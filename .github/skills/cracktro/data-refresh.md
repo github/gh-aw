@@ -27,6 +27,7 @@ Every slide that shows measured data has a refresh mini skill. Load only the one
 - **Repo widgets** (`repoWidget(id, name, stars, cls)` in `deck.js`, used on Ponytail Reviewer, Index & search and Skills): the slide shows the hard-coded `stars` default and fetches the live count on https pages only. Refresh the default with `gh api repositories/<id> --jq .stargazers_count` and update the snapshot date in the slide's Exception bullet.
 
 The wizard is not a slide: refresh it with `refresh/wizard.md`.
+Show evidence excerpts are not measured data: add, check and re-pin them with `refresh/evidence.md`.
 
 | Slide | Refresh skill |
 |---|---|
@@ -48,11 +49,13 @@ The wizard is not a slide: refresh it with `refresh/wizard.md`.
 | Personas · Probe · Patch | `refresh/personas-probe-patch.md` |
 | Personas test the guide. Agent fixes it. | `refresh/personas-probe-patch.md` (step 5.6) |
 | Workflows evolve. Runs select. | `refresh/workflows-evolve-runs-select.md` |
+| Chaos PR Bundle Fuzzer | `refresh/chaos-pr-bundle-fuzzer.md` |
 | Scan · Fix · Learn | `refresh/scan-fix-learn.md` |
 | CLI vs MCP | `refresh/cli-vs-mcp.md` |
 | Terminal Stylist | `refresh/terminal-stylist.md` |
 | Delight | `refresh/delight.md` |
 | Skills in review | `refresh/skills-in-review.md` |
+| Instructions Janitor | `refresh/instructions-janitor.md` |
 | Ponytail Reviewer | `refresh/ponytail-reviewer.md` |
 | Inlined Skills & Agents | `refresh/inlined-skills-agents.md` |
 | It’s ok to say no(op) | `refresh/its-ok-to-say-noop.md` |

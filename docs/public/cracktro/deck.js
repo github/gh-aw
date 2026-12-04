@@ -941,6 +941,47 @@
   .cpr-cap span.on { opacity: 1; }
   .cpr-cap span.g { color: #79c0ff; } .cpr-cap span.r { color: #ffa657; } .cpr-cap span.o { color: #e3b341; }
   .cpr-cap.swap b { animation: rise .6s cubic-bezier(.2,.9,.2,1) both; }
+  .cpf-svg { position: absolute; left: 60px; top: 290px; width: 1800px; height: 560px; overflow: visible; font-family: var(--sans); --c: #79c0ff; }
+  .cpf-run { fill: #9198a1; font: 600 18px var(--mono); letter-spacing: .14em; }
+  .cpf-lbl { fill: #6e7681; font: 600 14px var(--mono); letter-spacing: .14em; }
+  .cpf-reel rect { fill: #0d1117e6; stroke: #3d444d; stroke-width: 2; transition: stroke .3s, filter .3s; }
+  .cpf-reel text { fill: #c9d1d9; font: 600 26px var(--mono); text-anchor: middle; }
+  .cpf-reel.spin text { fill: #6e7681; filter: blur(1.2px); }
+  .cpf-reel.on rect { stroke: var(--c); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--c) 33%, transparent)); } .cpf-reel.on text { fill: #f0f6fc; }
+  .cpf-chip rect { fill: #151b23; stroke: #3d444d; stroke-width: 1.5; transition: stroke .3s, fill .3s; }
+  .cpf-chip.low rect { stroke-dasharray: 5 4; }
+  .cpf-chip text { fill: #9198a1; font: 500 15px var(--mono); }
+  .cpf-chip .n { text-anchor: end; fill: #6e7681; font-weight: 700; }
+  .cpf-chip.on rect { stroke: var(--c); stroke-dasharray: 0; fill: #161b22; } .cpf-chip.on text { fill: #f0f6fc; } .cpf-chip.on .n { fill: var(--c); }
+  .cpf-br { fill: #6e7681; font: 500 22px var(--mono); text-anchor: middle; opacity: 0; transition: opacity .3s; } .cpf-br.on { opacity: 1; } .cpf-br tspan { fill: var(--c); font-weight: 700; }
+  .cpf-g { display: none; } .cpf-g.on { display: inline; }
+  .cpf-ge { fill: none; stroke: #3d444d; stroke-width: 3; opacity: 0; transition: opacity .3s, stroke .3s; } .cpf-ge.on { opacity: 1; stroke: color-mix(in srgb, var(--c) 70%, #3d444d); }
+  .cpf-gn { opacity: 0; transition: opacity .3s; } .cpf-gn.on { opacity: 1; }
+  .cpf-gn circle { fill: #161b22; stroke: var(--c); stroke-width: 3; }
+  .cpf-gn.base circle { stroke: #6e7681; } .cpf-gn.m circle { fill: color-mix(in srgb, var(--c) 30%, #161b22); stroke-width: 4; }
+  .cpf-gn text { fill: #c9d1d9; font: 500 16px var(--mono); text-anchor: middle; }
+  .cpf-gn.ghost circle { stroke: #6e7681; stroke-dasharray: 4 4; fill: none; } .cpf-gn.ghost text { fill: #6e7681; text-decoration: line-through; }
+  .cpf-box { opacity: .35; transition: opacity .3s; } .cpf-box.on { opacity: 1; }
+  .cpf-box rect { fill: #0d1117e6; stroke: #3d444d; stroke-width: 2; } .cpf-box.on rect { stroke: var(--c); }
+  .cpf-box text { fill: #c9d1d9; font: 500 18px var(--mono); } .cpf-box .k { fill: #9198a1; font-size: 14px; letter-spacing: .1em; }
+  .cpf-w { fill: none; stroke: #3d444d; stroke-width: 2; stroke-dasharray: 6 6; }
+  .cpf-ck { opacity: .45; transition: opacity .3s; } .cpf-ck.on { opacity: 1; }
+  .cpf-ck rect { fill: #151b23; stroke: #3d444d; stroke-width: 1.5; } .cpf-ck.on rect { stroke: color-mix(in srgb, var(--c) 60%, #3d444d); }
+  .cpf-ck text { fill: #c9d1d9; font: 500 16px var(--mono); } .cpf-ck .v { fill: var(--c); font: 700 20px var(--mono); text-anchor: end; opacity: 0; } .cpf-ck.on .v { opacity: 1; }
+  .cpf-pr { opacity: 0; transition: opacity .4s; } .cpf-pr.on { opacity: 1; }
+  .cpf-pr.hit { animation: cpr-hit .5s cubic-bezier(.3,1.6,.4,1); transform-box: fill-box; transform-origin: center; }
+  .cpf-pr > rect { fill: #161b22; stroke: var(--c); stroke-width: 2; filter: drop-shadow(0 0 12px color-mix(in srgb, var(--c) 33%, transparent)); }
+  .cpf-pr .t { fill: #f0f6fc; font: 600 20px var(--sans); } .cpf-pr .s { fill: #9198a1; font: 500 14px var(--mono); }
+  .cpf-pr .b rect { fill: none; stroke: #6e7681; stroke-width: 1.5; } .cpf-pr .b text { fill: #c9d1d9; font: 500 14px var(--mono); text-anchor: middle; }
+  .cpf-pr .b.a rect { stroke: var(--c); } .cpf-pr .b.a text { fill: var(--c); }
+  .cpf-nt { fill: #9198a1; font: 500 15px var(--mono); opacity: 0; transition: opacity .4s; } .cpf-nt.on { opacity: 1; }
+  .cpf-dot { fill: #f0f6fc; filter: drop-shadow(0 0 8px #f0f6fc55); transition: opacity .2s; }
+  .dhm.cpf-m { left: 160px; width: 1640px; gap: 40px; } .cpf-m .dhm-k { gap: 30px; }
+  .cpf-m .dhm-tl rect { fill: #79c0ff; } .cpf-m .dhm-tl rect.lo { fill: #79c0ff66; }
+  .cpf-m .dhm-tl .v { fill: #c9d1d9; font: 600 13px var(--mono); text-anchor: middle; }
+  .cpf-m .dhm-tl .m { font-size: 12px; }
+  .dhm-cap.cpf-cap { left: 160px; }
+  .cpr-evb { position: absolute; left: 1010px; top: 404px; }
   .fv-chip rect { fill: #0d1117; stroke: #9198a1; stroke-width: 2; transition: all .3s; }
   .fv-chip.on rect { stroke: #3fb950; filter: drop-shadow(0 0 10px #3fb950); }
   .fv-chip text { fill: #f0f6fc; font: 600 20px var(--sans); text-anchor: middle; }
@@ -4046,6 +4087,35 @@
   .sir-fade { opacity: 0; transition: opacity .6s; } .sir-in .sir-fade { opacity: 1; }
   .sir-ev { fill: #a5d6ff; font: 600 17px var(--mono); }
   .sir-cap { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .06em; }
+  .ij { --lg: #d2a8ff; }
+  .ij-svg { position: absolute; left: 110px; top: 258px; width: 1700px; height: 790px; overflow: visible; }
+  .ij-card { fill: #0d1117e0; stroke: #3d444d; stroke-width: 2; }
+  .ij-h { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .1em; }
+  .ij-tag { fill: #d2a8ff; font: 600 14px var(--mono); letter-spacing: .12em; }
+  .ij-f { fill: #c9d1d9; font: 500 16px var(--mono); }
+  .ij-n { fill: #9198a1; font: 500 15px var(--mono); }
+  .ij-ax { fill: #6e7681; font: 500 15px var(--mono); }
+  .ij-lim { stroke-width: 2; stroke-dasharray: 6 5; }
+  .ij-lim.c { stroke: #d2a8ff; } .ij-lim.x { stroke: #9198a1; }
+  .ij-lt { font: 600 15px var(--mono); } .ij-lt.c { fill: #d2a8ff; } .ij-lt.x { fill: #9198a1; }
+  .ij-old { fill: #db6d2826; stroke: #ffa657; stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .ij-bar { fill: #db6d28; transition: fill .5s; }
+  .ij-bar.ok { fill: #4493f8; }
+  .ij-base { stroke: #3d444d; stroke-width: 2; }
+  .ij-v { fill: #f0f6fc; font: 700 46px var(--display); }
+  .ij-v.s { font-size: 38px; }
+  .ij-l { fill: #9198a1; font: 500 16px var(--mono); }
+  .ij-st { fill: #c9d1d9; font: 500 16px var(--mono); transition: fill .3s; }
+  .ij-st.on { fill: #f0f6fc; }
+  .ij-sn { fill: #6e7681; font: 700 16px var(--mono); transition: fill .3s; }
+  .ij-sn.on { fill: #d2a8ff; }
+  .ij-hl { fill: #d2a8ff1f; stroke: #d2a8ff; stroke-width: 1.5; transition: transform .45s cubic-bezier(.2,.9,.2,1); }
+  .ij-mb { fill: #d2a8ff; transform-box: fill-box; transform-origin: center bottom; transform: scaleY(0); transition: transform .9s cubic-bezier(.2,.9,.2,1); }
+  .ij-in .ij-mb { transform: scaleY(1); }
+  .ij-ms line { stroke: #9198a1; stroke-width: 1.5; stroke-dasharray: 4 5; }
+  .ij-ms text { fill: #c9d1d9; font: 600 14px var(--mono); }
+  .ij-low { opacity: 0; transition: opacity .7s; } .ij-in .ij-low { opacity: 1; }
+  .ij-cap { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .06em; }
 
   /* --- Workflow Maintenance: simulated terminal + synthetic file tree + who-does-what legend + step rail --- */
   .wlc { --lg: #d2a8ff; --k: #d2a8ff; }
@@ -7944,6 +8014,27 @@
     slides.push({
       key: "safe-outputs",
       group: "security",
+      evidence: {
+        kind: "yaml",
+        title: "Real safe-outputs: declared writes, with limits",
+        file: ".github/workflows/semantic-function-refactor.md",
+        first: 25,
+        lines: [
+          "safe-outputs:",
+          "  close-issue:",
+          "    required-title-prefix: \"[refactor] \"",
+          "    target: \"*\"",
+          "    max: 10",
+          "  create-issue:",
+          "    expires: 2d",
+          "    title-prefix: \"[refactor] \"",
+          "    labels: [refactoring, code-quality, automated-analysis, scooby-snack]",
+          "    max: 1",
+        ],
+        mark: [27, 28, 29, 32, 33, 34],
+        note: "Each write the agent may propose is declared here, with its max, labels, title-prefix and target; nothing else is applied.",
+        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34",
+      },
       notes:
         "What: An illustrative run with a synthetic issue. Front matter declares safe-outputs: create-issue with title-prefix, labels and max: 3, plus add-comment limited by target: triggering. The read-only agent's direct write is refused, so it proposes the issue through the typed create_issue tool. An isolated threat-detection job with no tools checks the proposal; only on a clean verdict does a separate job with issues: write create it, adding the declared prefix and labels.\nWhy: Model output never mutates the repository directly; the YAML, not the prompt, fixes which types, how many (max), where (target) and what extras (labels, title-prefix) a run may write. Options such as close-older-issues and hide-older-comments keep reruns tidy.\nWhen: Declare a safe output for every repository write an agent needs: issues, comments, pull requests, labels. Start with low max values and widen them deliberately.",
       enter() {
@@ -9344,6 +9435,24 @@
       );
       slides.push({
         group: "process",
+        evidence: {
+          kind: "yaml",
+          title: "Real slash and label commands",
+          file: ".github/workflows/cloclo.md",
+          first: 4,
+          lines: [
+            "on:",
+            "  slash_command:",
+            "    name: cloclo",
+            "    strategy: centralized",
+            "  label_command:",
+            "    name: cloclo",
+            "    strategy: decentralized",
+          ],
+          mark: [5, 6, 8, 9],
+          note: "One slash_command and one label_command entry; the compiler expands them into the real issue, comment, pull request and discussion events.",
+          href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L4-L10",
+        },
         key: "commands",
         notes:
           "What: An illustrative example with a synthetic thread and pull request. Actions has no slash-command or label-command events, so gh-aw expands one line, such as on: /review or label_command: deploy, into the real triggers plus a guard. /review fires only as the first word; the deploy label is removed when the run starts so it can be reapplied.\nWhy: Fewer accidental runs, admission limited to admin, maintainer or write roles by default, and visible feedback in the thread.\nWhen: Use commands when people should pull an agent into a conversation on demand.",
@@ -14823,6 +14932,21 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "Real engine and model provider",
+        file: ".github/workflows/cloclo.md",
+        first: 30,
+        lines: [
+          "model: router/balanced",
+          "engine:",
+          "  id: codex",
+          "  model-provider: github",
+        ],
+        mark: [32, 33],
+        note: "engine.id picks the coding agent and model-provider picks where its model calls go; the guardrails stay the same.",
+        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L30-L33",
+      },
       key: "providers",
       notes:
         "What: One synthetic workflow switched between coding agents and model providers by changing two front-matter lines: engine (copilot, claude, codex or pi) and model-provider (github, anthropic or openai). Token counts are simulated.\nWhy: The compiler keeps the same guardrails whichever agent runs: the runner and lock file, the network firewall, and a sandbox with no secrets and only read-only tokens. Changing vendor doesn't mean rewriting your automation.\nWhen: Use it to compare agents on one task or follow your provider policy; not every engine runs on every provider, so check the engines reference for availability.",
@@ -15686,6 +15810,21 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real fuzzy daily schedule",
+        file: ".github/workflows/actions-aw-lint-rule-minter.md",
+        first: 5,
+        lines: [
+          "on:",
+          "  schedule: daily",
+          "  workflow_dispatch:",
+          "  skip-if-match: 'is:pr is:open in:title \"[aw-lint-rule]\"'",
+        ],
+        mark: [6, 8],
+        note: "schedule: daily compiles to a stable, scattered time for this workflow; skip-if-match skips the run while its last pull request is still open.",
+        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8",
+      },
       key: "schedules",
       notes:
         "What: Left, measured on gh-aw, snapshot 17 November 2026: the compiled UTC hour and minute of the 111 workflows written as daily or daily on weekdays. The midnight spike is illustrative: the same workflows if all were pinned to 0 0 * * *. The table shows real compiled crons from gh-aw lock files. Right, an illustrative All You Can Eat loop with synthetic issues: a 30-minute schedule plus skip-if-match serves one issue at a time, Mona closes it, and the close reason steers the next one.\nWhy: Fixed crons collide, bursting APIs and rate limits. A fuzzy schedule hashes each workflow's path to a stable hour and minute that avoids 00 and 01 UTC, favours 02 to 05 UTC and dodges quarter-hour peaks: 45 of 111 land in 02 to 05, none at 00 or 01, 98 distinct times.\nWhen: Write daily, weekly or daily around 14:00 instead of a raw cron, unless a run must happen at an exact time.",
@@ -15979,6 +16118,23 @@
     const setNotes = n => (ledgerD.textContent = `${n} notes · queried read-only in SQLite`);
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "Real cache and repository memory",
+        file: ".github/workflows/firewall-escape.md",
+        first: 59,
+        lines: [
+          "  cache-memory: true",
+          "  repo-memory:",
+          "    branch-name: memory/firewall-escape",
+          "    description: \"Persistent storage for firewall escape attempt history and strategies\"",
+          "    max-file-size: 524288  # 512KB",
+          "    max-file-count: 50",
+        ],
+        mark: [59, 60, 61],
+        note: "cache-memory and repo-memory are restored read-only before the agent starts; trusted jobs persist them afterwards, repo-memory on its own branch.",
+        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/firewall-escape.md?plain=1#L59-L64",
+      },
       notes:
         "What: An illustrative run with synthetic files and counts. Four memories are restored read-only before the agent starts: cache-memory (Actions cache, seven days, split by writer trust level), repo-memory (a git branch), comment-memory (a managed comment) and ledgers (append-only records). Trusted jobs persist changes afterwards, the cache only after threat detection.\nWhy: Agents start every run empty; memory lets them build on earlier work without write access. Restored memory is untrusted data, never instructions.\nWhen: Use cache for scratch, repo-memory for durable notes, comment-memory beside the work, ledgers for history.",
       enter() {
@@ -16704,6 +16860,22 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "Real outputs that carry their own end",
+        file: ".github/workflows/daily-news.md",
+        first: 65,
+        lines: [
+          "  create-discussion:",
+          "    expires: 3d",
+          "    category: \"daily-news\"",
+          "    max: 1",
+          "    close-older-discussions: true",
+        ],
+        mark: [66, 69],
+        note: "expires closes the discussion after three days, and close-older-discussions closes the previous report when a new one is posted.",
+        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/daily-news.md?plain=1#L65-L69",
+      },
       notes:
         "What: Three illustrative weeks with synthetic issues: agents try to write nineteen items and only four still need attention. close-older-issues replaces the last report, deduplicate-by-title drops repeats, expires adds a checked expiry marker that a maintenance workflow honours, hide-older-comments minimizes rather than deletes, and stop-after ends a schedule at a deadline.\nWhy: Agents write tirelessly, and human attention is a repository's scarcest resource.\nWhen: Give every recurring output an end; for low-stakes reports, consider discussions or a side repository.",
       enter() {
@@ -18033,6 +18205,175 @@
           low = true;
           svg.classList.add("sir-in");
           sfx.compile();
+        }
+      },
+      el,
+    });
+  }
+
+  // Instructions Janitor: a daily workflow keeps .github/aw instruction contracts inside the first 7,500 bytes, dedupes topics and splits long files; measured byte offsets from its latest run and its pull-request history
+  {
+    resetIndex();
+    // [file, byte where the contract ended before → after the 30 Nov 2026 run]
+    const FILES = [
+      ["safe-outputs-runtime", 27097, 2305],
+      ["debug-playbook", 24175, 4191],
+      ["safe-outputs-management", 21894, 575],
+      ["memory", 21565, 3918],
+      ["otel", 17239, 6744],
+      ["maintainer", 15928, 6939],
+      ["debug-security-review", 13980, 7467],
+      ["skills", 8244, 7376],
+    ];
+    // [value, suffix, label] counters for the latest run
+    const RUN = [
+      [27, " → 0", "files past 7,500 bytes"],
+      [2, " → 0", "files over 400 lines, split"],
+      [106, " / 106", "files pass the prefix check"],
+    ];
+    const STEPS = [
+      "read changes since the latest release",
+      "measure bytes and lines per file",
+      "pack rules and routes above the marker",
+      "move duplicates to one home plus a link",
+      "split files over 400 lines",
+      "open an [instructions] pull request",
+    ];
+    // merged [instructions] pull requests per month, Oct 2025 – Nov 2026
+    const MONTH = [2, 7, 20, 9, 15, 22, 21, 22, 20, 24, 19, 12, 24, 10];
+    // [month index, label, text-anchor]
+    const MS = [
+      [7, "topic files", "middle"],
+      [13, "byte contract", "end"],
+    ];
+    // [value, label]
+    const TOT = [
+      ["238", "pull requests opened"],
+      ["227", "merged · 11 closed"],
+      ["+5,133 −2,794", "lines merged"],
+      ["12", "median lines per PR"],
+    ];
+    const BX = 440,
+      BW = 800,
+      MAXB = 28000,
+      bx = b => BX + (b / MAXB) * BW,
+      fmt = n => n.toLocaleString("en-US");
+    let g = `<rect class="ij-card" x="0" y="0" width="1700" height="360" rx="16"/><text class="ij-h" x="24" y="34">WHERE EACH CONTRACT ENDS · BYTES INTO THE FILE · LATEST RUN</text>`;
+    g += `<line class="ij-lim c" x1="${bx(7500)}" y1="62" x2="${bx(7500)}" y2="340"/><line class="ij-lim x" x1="${bx(8000)}" y1="62" x2="${bx(8000)}" y2="340"/>`;
+    g += `<text class="ij-lt c" x="${bx(7500) - 10}" y="56" text-anchor="end">7,500 contract</text><text class="ij-lt x" x="${bx(8000) + 10}" y="56">8,000 read by Copilot CLI</text>`;
+    FILES.forEach(([f, b, a], i) => {
+      const y = 92 + i * 32;
+      g += `<text class="ij-f" x="24" y="${y}">${f}.md</text><text class="ij-n" x="${BX - 16}" y="${y}" text-anchor="end"><tspan>${fmt(b)}</tspan> → <tspan fill="#79c0ff" font-weight="700">${fmt(a)}</tspan></text>`;
+      g += `<rect class="ij-old" x="${BX}" y="${y - 15}" width="${(bx(b) - BX).toFixed(1)}" height="18" rx="3"/><rect class="ij-bar" id="ijB${i}" x="${BX}" y="${y - 15}" width="${(bx(b) - BX).toFixed(1)}" height="18" rx="3"/>`;
+    });
+    g += `<text class="ij-ax" x="${BX}" y="352">dashed: before the run · solid: after</text>`;
+    g += `<line class="ij-base" x1="1262" y1="28" x2="1262" y2="332"/>`;
+    RUN.forEach(([, , lab], i) => (g += `<text class="ij-v" id="ijR${i}" x="1296" y="${100 + i * 100}">0</text><text class="ij-l" x="1296" y="${128 + i * 100}">${lab}</text>`));
+
+    g += `<g class="ij-low"><rect class="ij-card" x="0" y="380" width="620" height="360" rx="16"/><text class="ij-h" x="24" y="414">EVERY DAY</text><text class="ij-tag" x="596" y="414" text-anchor="end">ILLUSTRATIVE</text>`;
+    g += `<rect class="ij-hl" id="ijHl" x="14" y="430" width="592" height="40" rx="8"/>`;
+    STEPS.forEach((s, i) => {
+      const y = 457 + i * 44;
+      g += `<text class="ij-sn" id="ijN${i}" x="30" y="${y}">${i + 1}</text><text class="ij-st" id="ijS${i}" x="60" y="${y}">${s}</text>`;
+    });
+    g += `<text class="ij-ax" x="24" y="726">nothing to fix: no pull request</text>`;
+
+    g += `<rect class="ij-card" x="640" y="380" width="560" height="360" rx="16"/><text class="ij-h" x="664" y="414">MERGED PULL REQUESTS PER MONTH</text>`;
+    const MX = 672,
+      MSTEP = 500 / MONTH.length,
+      MBASE = 690,
+      MSC = 190 / Math.max(...MONTH);
+    MS.forEach(([i, lab, an]) => {
+      const x = MX + i * MSTEP + MSTEP / 2;
+      g += `<g class="ij-ms"><line x1="${x.toFixed(1)}" y1="456" x2="${x.toFixed(1)}" y2="${MBASE}"/><text x="${(an === "end" ? x + 6 : x).toFixed(1)}" y="448" text-anchor="${an}">${lab}</text></g>`;
+    });
+    MONTH.forEach((n, i) => {
+      const hh = n * MSC;
+      g += `<rect class="ij-mb" style="transition-delay:${(i * 0.05).toFixed(2)}s" x="${(MX + i * MSTEP + 4).toFixed(1)}" y="${(MBASE - hh).toFixed(1)}" width="${(MSTEP - 8).toFixed(1)}" height="${hh.toFixed(1)}" rx="2"/>`;
+    });
+    g += `<line class="ij-base" x1="${MX}" y1="${MBASE}" x2="${MX + 500}" y2="${MBASE}"/>`;
+    [
+      [0, "Oct 2025", "start"],
+      [MONTH.length, "Nov 2026", "end"],
+    ].forEach(([i, m, an]) => (g += `<text class="ij-ax" x="${MX + i * MSTEP}" y="${MBASE + 26}" text-anchor="${an}">${m}</text>`));
+
+    g += `<rect class="ij-card" x="1220" y="380" width="480" height="360" rx="16"/><text class="ij-h" x="1244" y="414">ALL RUNS</text>`;
+    TOT.forEach(([v, lab], i) => (g += `<text class="ij-v s" x="1244" y="${470 + i * 76}">${v}</text><text class="ij-l" x="1244" y="${494 + i * 76}">${lab}</text>`));
+    g += `</g><text class="ij-cap" x="0" y="776">MEASURED · workflow PRs 24 Oct 2025 – 30 Nov 2026 · bytes from the 30 Nov run · snapshot 3 Dec 2026 · daily loop illustrative</text>`;
+
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "ij-svg");
+    svg.setAttribute("viewBox", "0 0 1700 790");
+    svg.innerHTML = g;
+    const $ = id => svg.querySelector("#" + id),
+      bars = FILES.map((_, i) => $("ijB" + i)),
+      run = RUN.map((_, i) => $("ijR" + i)),
+      hl = $("ijHl"),
+      sn = STEPS.map((_, i) => $("ijN" + i)),
+      st = STEPS.map((_, i) => $("ijS" + i));
+    const el = h(
+      "section",
+      { class: "slide ij" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Daily workflow · keeps .github/aw instructions readable in the first 8,000 bytes"), h("h2", {}, letters("Instructions Janitor", "l-grad"))),
+      svg
+    );
+    // ms: bars start shrinking, shrink length, lower cards appear, loop step length
+    const FIX_AT = 900,
+      FIX = 2400,
+      LOW_AT = 2000,
+      STEP_MS = 1100;
+    let t0 = 0,
+      done = -1,
+      low = false,
+      step = -1;
+    const set = p => {
+      const e = 1 - (1 - p) ** 3;
+      FILES.forEach(([, b, a], i) => {
+        const v = b + (a - b) * e;
+        bars[i].setAttribute("width", (bx(v) - BX).toFixed(1));
+        const ok = v <= 7500;
+        bars[i].classList.toggle("ok", ok);
+        if (ok && i > done) {
+          done = i;
+          sfx.pop(i);
+        }
+      });
+      run.forEach((r, i) => {
+        const [n, suf] = RUN[i];
+        r.textContent = i < 2 ? (p >= 1 ? n + suf : String(n)) : Math.round(n * e) + suf;
+      });
+    };
+    const show = k => {
+      hl.style.transform = `translateY(${k * 44}px)`;
+      sn.forEach((s, i) => s.classList.toggle("on", i === k));
+      st.forEach((s, i) => s.classList.toggle("on", i === k));
+    };
+    slides.push({
+      group: "engineering",
+      notes:
+        "What: Instructions Janitor is a daily agentic workflow that tidies the instruction files under .github/aw. Copilot CLI may read only the first 8,000 bytes of a prompt file, so each file keeps its contract, meaning the objective, rules, routes and stop conditions, in the first 7,500 bytes, ending at a marker. The bars are measured from its 30 November 2026 run: 27 contracts ended past the cut, and afterwards all 106 files passed the prefix check. The six-step loop is illustrative. Since October 2025 it opened 238 pull requests and maintainers merged 227, a median of 12 changed lines each.\nWhy: Instructions drift and grow; past the cut, an agent silently loses rules.\nWhen: Use a janitor like this when agents read long guidance files you maintain by hand.",
+      enter() {
+        t0 = 0;
+        done = -1;
+        low = false;
+        step = -1;
+        svg.classList.remove("ij-in");
+        set(0);
+        show(0);
+      },
+      tick(t) {
+        if (!t0) t0 = t;
+        const e = t - t0;
+        set(Math.min(1, Math.max(0, (e - FIX_AT) / FIX)));
+        if (!low && e >= LOW_AT) {
+          low = true;
+          svg.classList.add("ij-in");
+          sfx.compile();
+        }
+        const k = low ? Math.floor((e - LOW_AT) / STEP_MS) % STEPS.length : 0;
+        if (k !== step) {
+          step = k;
+          show(k);
         }
       },
       el,
@@ -30045,6 +30386,18 @@
     const runT = h("i", {}),
       runB = h("b", {}),
       runR = h("span", {});
+    // Show evidence: the real create-pull-request config behind the file-policy branches, bundled (no fetch) and pinned
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "A real create-pull-request config",
+      file: ".github/workflows/cloclo.md",
+      first: 49,
+      lines: ["safe-outputs:", "  create-pull-request:", "    draft: true", '    title-prefix: "[cloclo] "', "    labels: [automation, cloclo]", "    excluded-files:", '      - ".github/workflows/*.lock.yml"', "    protected-files: fallback-to-issue"],
+      mark: [54, 55, 56],
+      note: "excluded-files drops compiled lock files before the patch is built; protected-files: fallback-to-issue turns a protected edit into a review issue instead of a pull request (run 2).",
+      href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L49-L56",
+    });
+    evb.classList.add("cpr-evb");
     const cap = h("div", { class: "cpr-cap" }, runT, runB, runR);
     const INTRO = 500,
       HOP = 360,
@@ -30068,14 +30421,19 @@
       runB.textContent = title;
       runR.textContent = result;
       runR.className = tone;
+      // the protected-file run is where the config decides the outcome: cue the evidence button there
+      evb.classList.toggle("cue", i === 1);
+      svg.dataset.run = String(i);
+      svg.dataset.step = "-1";
       cap.classList.remove("swap");
       void cap.offsetWidth;
       cap.classList.add("swap");
     };
     slides.push({
       group: "data",
+      key: "patch-to-pr",
       notes:
-        "What: An approximate, illustrative decision diagram of gh-aw's create-pull-request safe output; the six runs are synthetic. The agent only commits locally. Its changes travel as a bundle or patch; detection scans them, then the safe-outputs job checks file policy and size, applies the patch (retrying at the original base on conflict), replays signed commits so they show Verified, and opens the pull request, or an issue if Actions may not.\nWhy: Every step between agent and pull request is a checked policy, not agent discretion.\nWhen: Read it when tuning create-pull-request or debugging a missing pull request.",
+        "What: An approximate, illustrative decision diagram of gh-aw's create-pull-request safe output; the six runs are synthetic. The agent only commits locally. Its changes travel as a bundle or patch; detection scans them, then the safe-outputs job checks file policy and size, applies the patch (retrying at the original base on conflict), replays signed commits so they show Verified, and opens the pull request, or an issue if Actions may not. Show evidence (lit during run 2) pauses the diagram over a real, pinned create-pull-request config whose excluded-files and protected-files lines drive those policy branches.\nWhy: Every step between agent and pull request is a checked policy, not agent discretion.\nWhen: Read it when tuning create-pull-request or debugging a missing pull request.",
       enter() {
         t0 = 0;
         cur = -1;
@@ -30096,6 +30454,7 @@
         const at = Math.min(k, path.length - 1);
         while (reached < at) {
           reached++;
+          svg.dataset.step = String(reached);
           const id = path[reached];
           nEl[id].classList.add("on");
           if (reached) eEl[`${path[reached - 1]}>${id}`].classList.add("on");
@@ -30115,7 +30474,308 @@
           dot.setAttribute("cy", p.y);
         } else dot.style.opacity = 0;
       },
-      el: h("section", { class: "slide", "--lg": "#79c0ff" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "create-pull-request, decoded"), h("h2", {}, letters("Patch to "), letters("PR", "l-grad"))), cap, svg),
+      el: h("section", { class: "slide", "--lg": "#79c0ff" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "create-pull-request, decoded"), h("h2", {}, letters("Patch to "), letters("PR", "l-grad"))), cap, svg, evb),
+    });
+  }
+
+  // Chaos PR Bundle Fuzzer: a weekly agent picks a persona and an under-tested git strategy from its cache-memory ledger, commits a tiny sandboxed change and requests one draft test PR, so odd git shapes exercise the Patch to PR packaging; measured strip of its test PRs
+  {
+    resetIndex();
+    const VW = 1800,
+      VH = 560;
+    const PERSONAS = ["cautious maintainer", "rushed intern", "refactor zealot", "docs tidy bot", "flaky fixer"];
+    const STRATS = ["single commit", "two commits", "amend", "staged subset", "minor rename", "line-ending variant", "multi-parent merge", "octopus merge", "diverged history"];
+    const CHIPS = ["single", "two commits", "amend", "staged", "rename", "CRLF", "merge", "octopus", "diverged"];
+    const INIT = [2, 2, 0, 1, 1, 0, 1, 0, 0];
+    // illustrative runs: persona, strategy index, branch, edited file, package, PR title, graph nodes [id, x, y, label, cls, amends], edges
+    const RUNS = [
+      {
+        p: 2,
+        s: 7,
+        br: "chaos/zealot-octopus",
+        file: "tmp/chaos/fanout.md   +3 −0",
+        pkg: "git bundle · 4 commits · octopus merge",
+        title: "[chaos-test] octopus merge · refactor zealot",
+        nodes: [
+          ["b0", 620, 230, "base", "base"],
+          ["a", 790, 150, "a"],
+          ["b", 790, 230, "b"],
+          ["c", 790, 310, "c"],
+          ["m", 980, 230, "merge ×3", "m"],
+        ],
+        edges: [
+          ["b0", "a"],
+          ["b0", "b"],
+          ["b0", "c"],
+          ["a", "m"],
+          ["b", "m"],
+          ["c", "m"],
+        ],
+      },
+      {
+        p: 1,
+        s: 2,
+        br: "chaos/intern-amend",
+        file: "scratchpad/chaos/notes.md   +2 −1",
+        pkg: "git bundle · 1 commit · amended",
+        title: "[chaos-test] amend · rushed intern",
+        nodes: [
+          ["b0", 620, 230, "base", "base"],
+          ["c1", 820, 230, "c1"],
+          ["c2", 820, 140, "c1′ amend", "", "c1"],
+        ],
+        edges: [
+          ["b0", "c1"],
+          ["b0", "c2"],
+        ],
+      },
+      {
+        p: 3,
+        s: 5,
+        br: "chaos/tidy-crlf",
+        file: "tests/chaos/eol.txt   +2 −2",
+        pkg: "git bundle · 2 commits · CRLF bytes",
+        title: "[chaos-test] line endings · docs tidy bot",
+        nodes: [
+          ["b0", 620, 230, "base", "base"],
+          ["c1", 800, 230, "add eol.txt"],
+          ["c2", 980, 230, "LF → CRLF"],
+        ],
+        edges: [
+          ["b0", "c1"],
+          ["c1", "c2"],
+        ],
+      },
+      {
+        p: 0,
+        s: 8,
+        br: "chaos/cautious-diverged",
+        file: "tmp/chaos/ledger.md   +4 −1",
+        pkg: "git bundle · 2 commits · 1 merge",
+        title: "[chaos-test] diverged · cautious maintainer",
+        nodes: [
+          ["b0", 620, 230, "base", "base"],
+          ["c1", 790, 150, "chaos"],
+          ["m1", 790, 310, "main moved"],
+          ["r", 980, 230, "reconcile", "m"],
+        ],
+        edges: [
+          ["b0", "c1"],
+          ["b0", "m1"],
+          ["c1", "r"],
+          ["m1", "r"],
+        ],
+      },
+    ];
+    const SI = [7, 2, 5, 8];
+    const CHECKS = [
+      ["detection", "threat scan"],
+      ["allowed-files", "tmp/chaos/** · 2 more"],
+      ["excluded-files", ".github/workflows/**"],
+      ["protected-files", "blocked"],
+    ];
+    let g = `<rect class="fm-lane" x="0" y="0" width="${VW}" height="50"/>`;
+    [
+      [0, 540, "PICK · CACHE-MEMORY"],
+      [540, 1220, "GIT · SANDBOX"],
+      [1220, 1800, "SAFE OUTPUT"],
+    ].forEach(([x0, x1, t]) => {
+      g += `<text class="fm-lane-t" x="${(x0 + x1) / 2}" y="33">${t}</text>`;
+      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH}"/>`;
+    });
+    g += `<text class="cpf-run" id="cpfRun" x="40" y="92"></text>`;
+    [
+      ["PERSONA", "cpfP", 142],
+      ["STRATEGY", "cpfS", 248],
+    ].forEach(([l, id, y]) => {
+      g += `<text class="cpf-lbl" x="40" y="${y - 12}">${l}</text><g class="cpf-reel" id="${id}"><rect x="40" y="${y}" width="460" height="62" rx="10"/><text x="270" y="${y + 41}"></text></g>`;
+    });
+    g += `<text class="cpf-lbl" x="40" y="350">LEDGER · UNDER-TESTED FIRST</text>`;
+    CHIPS.forEach((n, i) => {
+      const x = 40 + (i % 3) * 155,
+        y = 364 + Math.floor(i / 3) * 60;
+      g += `<g class="cpf-chip" id="cpfC${i}"><rect x="${x}" y="${y}" width="145" height="48" rx="8"/><text x="${x + 12}" y="${y + 30}">${n}</text><text class="n" x="${x + 133}" y="${y + 30}"></text></g>`;
+    });
+    g += `<text class="cpf-br" id="cpfBr" x="880" y="92">git switch -c <tspan></tspan></text>`;
+    const curve = ([x1, y1], [x2, y2]) => (y1 === y2 ? `M${x1} ${y1}L${x2} ${y2}` : `M${x1} ${y1}C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`);
+    RUNS.forEach((r, k) => {
+      const at = Object.fromEntries(r.nodes.map(([id, x, y]) => [id, [x, y]]));
+      g += `<g class="cpf-g" id="cpfG${k}">`;
+      r.edges.forEach(([a, b]) => (g += `<path class="cpf-ge" id="cpfE${k}_${a}_${b}" d="${curve(at[a], at[b])}"/>`));
+      r.nodes.forEach(([id, x, y, l, cls = ""]) => (g += `<g class="cpf-gn ${cls}" id="cpfN${k}_${id}"><circle cx="${x}" cy="${y}" r="${cls === "m" ? 22 : 18}"/><text x="${x}" y="${y + 46}">${l}</text></g>`));
+      g += `</g>`;
+    });
+    [
+      ["cpfF", 372, "EDIT · ALLOWED PATH ONLY"],
+      ["cpfK", 456, "PACKAGE"],
+    ].forEach(([id, y, k]) => (g += `<g class="cpf-box" id="${id}"><rect x="580" y="${y}" width="600" height="64" rx="10"/><text class="k" x="600" y="${y + 24}">${k}</text><text class="v" x="600" y="${y + 50}"></text></g>`));
+    g += `<path class="cpf-w" id="cpfW" d="M1180 488L1205 488Q1210 488 1210 483L1210 122Q1210 117 1215 117L1240 117"/>`;
+    CHECKS.forEach(([n, v], i) => {
+      const y = 96 + i * 52;
+      g += `<g class="cpf-ck" id="cpfX${i}"><rect x="1240" y="${y}" width="530" height="42" rx="8"/><text x="1256" y="${y + 27}">${n}</text><text x="1420" y="${y + 27}" style="fill:#9198a1">${v}</text><text class="v" x="1754" y="${y + 28}">✓</text></g>`;
+    });
+    let bx = 1260,
+      badges = "";
+    [
+      ["draft", ""],
+      ["test-in-progress", "a"],
+      ["expires 4h", ""],
+    ].forEach(([t, c]) => {
+      const w = t.length * 8.6 + 22;
+      badges += `<g class="b ${c}"><rect x="${bx}" y="440" width="${w}" height="26" rx="13"/><text x="${bx + w / 2}" y="458">${t}</text></g>`;
+      bx += w + 10;
+    });
+    g += `<g class="cpf-pr" id="cpfPR"><rect x="1240" y="330" width="530" height="150" rx="12"/><text class="s" x="1260" y="360">PULL REQUEST · ONE PER RUN</text><text class="t" id="cpfPRt" x="1260" y="394"></text><text class="s" id="cpfPRb" x="1260" y="424"></text>${badges}</g>`;
+    g += `<text class="cpf-nt" id="cpfNt" x="1240" y="514">next run closes it · close-older-pull-requests</text>`;
+    g += `<text class="cpf-lbl" x="1240" y="550">↑ RUNS THE PATCH TO PR CHECKS</text>`;
+    g += `<circle class="cpf-dot" r="9" cx="-50" cy="-50" style="opacity:0"/>`;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "cpf-svg");
+    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg.innerHTML = g;
+    const $ = id => svg.querySelector("#" + id),
+      dot = svg.querySelector(".cpf-dot"),
+      wire = $("cpfW"),
+      reelP = $("cpfP"),
+      reelS = $("cpfS");
+    const ease = f => (f < 0.5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2);
+    let counts = INIT.slice(),
+      cyc = -1,
+      cs = 0,
+      len = 0,
+      ev = [],
+      evI = 0,
+      fly = -1,
+      spinP = -1,
+      spinS = -1;
+    const chips = () => {
+      const lo = Math.min(...counts);
+      counts.forEach((n, i) => {
+        $(`cpfC${i}`).classList.toggle("low", n === lo);
+        $(`cpfC${i}`).querySelector(".n").textContent = n;
+      });
+    };
+    const reset = c => {
+      const k = c % RUNS.length,
+        r = RUNS[k];
+      if (!k) counts = INIT.slice();
+      svg.querySelectorAll(".on, .hit, .ghost").forEach(x => x.classList.remove("on", "hit", "ghost"));
+      $(`cpfG${k}`).classList.add("on");
+      $("cpfRun").textContent = `WEEK ${k + 1} · ONE RUN`;
+      $("cpfBr").querySelector("tspan").textContent = r.br;
+      $("cpfF").querySelector(".v").textContent = r.file;
+      $("cpfK").querySelector(".v").textContent = r.pkg;
+      $("cpfPRt").textContent = r.title;
+      $("cpfPRb").textContent = `${r.br} → main`;
+      reelP.classList.add("spin");
+      reelS.classList.add("spin");
+      chips();
+      dot.style.opacity = 0;
+      fly = spinP = spinS = -1;
+      ev = [];
+      evI = 0;
+      const at = (ms, fn) => ev.push([ms, fn]);
+      at(900, () => (reelP.classList.replace("spin", "on"), (reelP.querySelector("text").textContent = PERSONAS[r.p]), sfx.key()));
+      at(1500, () => (reelS.classList.replace("spin", "on"), (reelS.querySelector("text").textContent = STRATS[r.s]), $(`cpfC${SI[k]}`).classList.add("on"), sfx.key()));
+      at(1800, () => (counts[SI[k]]++, chips(), sfx.pop(3)));
+      at(2100, () => ($("cpfBr").classList.add("on"), sfx.pop(4)));
+      r.nodes.forEach(([id, , , , , amends], i) =>
+        at(2400 + i * 400, () => {
+          $(`cpfN${k}_${id}`).classList.add("on");
+          r.edges.forEach(([a, b]) => b === id && $(`cpfE${k}_${a}_${b}`).classList.add("on"));
+          if (amends) $(`cpfN${k}_${amends}`).classList.add("ghost");
+          sfx.pop(5 + i);
+        })
+      );
+      const G = 2400 + r.nodes.length * 400;
+      at(G + 200, () => ($("cpfF").classList.add("on"), sfx.pop(9)));
+      at(G + 700, () => ($("cpfK").classList.add("on"), sfx.pop(10)));
+      at(G + 1000, () => (fly = G + 1000));
+      at(G + 1800, () => ((fly = -1), (dot.style.opacity = 0)));
+      CHECKS.forEach((_, j) => at(G + 1800 + j * 360, () => ($(`cpfX${j}`).classList.add("on"), sfx.pop(j + 2))));
+      const C = G + 1800 + CHECKS.length * 360;
+      at(C + 200, () => ($("cpfPR").classList.add("on", "hit"), sfx.notify(false)));
+      at(C + 900, () => $("cpfNt").classList.add("on"));
+      return C + 3200;
+    };
+    // measured: "[chaos-test]" PRs on chaos/ branches; strategy mentions in title or branch (a PR can name several)
+    const MIX = [
+      ["amend", 149],
+      ["staged", 140],
+      ["two", 138],
+      ["CRLF", 113],
+      ["rename", 98],
+      ["single", 45],
+      ["diverge", 34],
+      ["octopus", 30],
+      ["merge", 24],
+    ];
+    const TW = 560,
+      BW = 40,
+      PITCH = TW / MIX.length;
+    let tl = `<text class="t" x="0" y="16">STRATEGY MENTIONS · A PR CAN NAME SEVERAL</text><line class="ax" x1="0" y1="112" x2="${TW}" y2="112"/>`;
+    MIX.forEach(([l, n], i) => {
+      const x = i * PITCH + (PITCH - BW) / 2,
+        hh = (n / 149) * 70;
+      tl += `<rect class="${n < 50 ? "lo" : ""}" style="--i:${i}" x="${x}" y="${112 - hh}" width="${BW}" height="${hh}" rx="2"/><text class="v" x="${x + BW / 2}" y="${106 - hh}">${n}</text><text class="m" x="${x + BW / 2}" y="130">${l}</text>`;
+    });
+    const tlSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    tlSvg.setAttribute("class", "dhm-tl");
+    tlSvg.setAttribute("width", TW);
+    tlSvg.setAttribute("height", 136);
+    tlSvg.innerHTML = tl;
+    const kpi = (n, name, what, cls = "") => h("div", {}, h("b", { class: cls }, n), h("span", {}, h("i", {}, name), h("br"), ...[what].flat()));
+    const strip = h(
+      "div",
+      { class: "dhm cpf-m" },
+      h(
+        "div",
+        { class: "dhm-k" },
+        kpi("507", "test PRs", "in 200 days"),
+        kpi("0", "merged", "by design"),
+        kpi("1 file", "median", "5 lines changed"),
+        kpi("423 → 84", "PRs while", ["every 4 h → weekly"])
+      ),
+      tlSvg
+    );
+    slides.push({
+      id: "chaos-pr-bundle-fuzzer",
+      group: "data",
+      under: "patch-to-pr",
+      notes:
+        "What: An illustrative loop of the Chaos PR Bundle Fuzzer; the personas, branches, files and four runs are synthetic. Once a week an agent picks a persona and one git strategy, preferring strategies its cache-memory ledger has tried least. It commits a tiny change under a chaos path and requests one draft test pull request through create-pull-request, so the bundle passes the same detection and file-policy checks as Patch to PR.\nWhy: Odd git shapes, such as amends, octopus merges, CRLF bytes and diverged history, are where packaging breaks; a fuzzer meets them before a real agent does. Measured, snapshot 4 December 2026: 507 test pull requests from 15 May to 1 December, none merged by design, median one file and five lines; 423 came while it ran every 4 hours, 84 after the switch to weekly.\nWhen: Use the pattern when a safe output must handle inputs you cannot enumerate.",
+      enter() {
+        cyc = -1;
+      },
+      tick(t) {
+        if (cyc < 0 || t - cs >= len) {
+          cs = t;
+          len = reset(++cyc);
+        }
+        const u = t - cs;
+        while (evI < ev.length && ev[evI][0] <= u) ev[evI++][1]();
+        if (u < 900) {
+          const i = Math.floor(u / 70) % PERSONAS.length;
+          if (i !== spinP) reelP.querySelector("text").textContent = PERSONAS[(spinP = i)];
+        }
+        if (u < 1500) {
+          const i = Math.floor(u / 60) % STRATS.length;
+          if (i !== spinS) reelS.querySelector("text").textContent = STRATS[(spinS = i)];
+        }
+        if (fly < 0) return;
+        const q = wire.getPointAtLength(wire.getTotalLength() * ease(Math.min(1, (u - fly) / 800)));
+        dot.style.opacity = 1;
+        dot.setAttribute("cx", q.x);
+        dot.setAttribute("cy", q.y);
+      },
+      el: h(
+        "section",
+        { class: "slide", "--lg": "#79c0ff" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "A weekly chaos agent feeds create-pull-request odd git shapes"), h("h2", {}, letters("Chaos PR Bundle "), letters("Fuzzer", "l-grad"))),
+        svg,
+        strip,
+        h("div", { class: "dhm-cap cpf-cap" }, "MEASURED · snapshot 4 Dec 2026 · test PRs 15 May–1 Dec 2026 (200 d) · loop illustrative")
+      ),
     });
   }
 
@@ -30267,10 +30927,20 @@
       "Generate an agentic workflow that runs daily and update docs with features from the last 24h\n\n- scan merged PRs and code changes from the last 24h\n- summarize features added, removed, modified\n- for each missing docs feature, update docs following the documenation instructions (tell LLM to load th instructions file)",
     ],
     "Hunt · Falsify · Fix": ["daily-vulnhunter-scan", "Create a daily agentic workflow that runs capitalone/VulnHunter on the sandbox", "Create a daily agentic workflow that runs capitalone/VulnHunter on the sandbox"],
+    "Chaos PR Bundle Fuzzer": [
+      "chaos-pr-bundle-fuzzer",
+      "Create an agentic workflow that runs every 4 hours and create pull requests with branch prefix chaos/ … test … git changes bundling",
+      'Create an agentic workflow that runs every 4 hours and create pull requests with branch prefix chaos/\n\nThe purpose of this agent is to test the implementation of safe- output create-pull-request git changes bundling. To do so, the agent should generate "agent personas" that will execute a scenario, do file changes and git operations, then eventually call create-pull-request. The goal is to explore and test the robustness of the gh-aw infrastructure to generate and package git patches/bundles.\n\n- max 5 PRs per round, expires in 4h\n- avoid .github/workflows and protected files\n- use cache memory to remember strategies, also use fuzziness and random strategies\n- focus on small changes, size testing is not a goal\n- add a note in the description that this PR is a test\n- label with "test-in-progress"',
+    ],
     "Speech To Agent": [
       "dictation-prompt",
       "Create an agentic workflow … generates a dictation prompt … designed to rephrase text generated by text-to-speech recognition",
       "Create an agentic workflow that runs on workflow dispatch and generates a dictation prompt.\n\nThe prompt is designed to rephrase text generated by text-to-speech recognition and optimize it for the context of this repository.\n\n- scan the repository and extract a 100 words glossary specific to the project, on top of known technical terms for software engineering. Provide glossary in prompt (no descriptions)\n- fix ambiguous sentences by correcting the terminology to use the glossary or technical/software development.\n- rephrase the tone to create a planning Agentic prompt that will be used on GitHub copilot agentic tasks.\n\nWrite results in a pull request to .github/instructions/dictation.instructions.md",
+    ],
+    "Instructions Janitor": [
+      "instructions-janitor",
+      'Create an agentic workflow "instructions janitor" that runs daily … analyzes the documentation changes since the latest release',
+      'Create an agentic workflow "instructions janitor" that runs daily.\n\nThe goal of the agent is to maintain the github-agentic-workflows*.instructions.md file up to date.\n\nThe agent analyzes the documentation changes since the latest release and make sure that the instructions are up to date.\n\nThe agent uses the best known prompting style and strategy to provide an optimized instructions file for agents. Smaller changes are better, avoid too many examples.',
     ],
   };
   for (const s of slides) {
