@@ -39,8 +39,8 @@ type workQueueWorkMetadata struct {
 	CancellationCommitID string                 `json:"cancellation_commit_id,omitempty"`
 	DependsOn            []workqueue.Dependency `json:"depends_on"`
 	Subject              *workqueue.Resource    `json:"subject,omitempty"`
-	BackingIssue         *workqueue.Resource    `json:"backing_issue,omitempty"`
-	IssueComment         string                 `json:"issue_comment,omitempty"`
+	Tracker              *workqueue.Resource    `json:"tracker,omitempty"`
+	TrackerUpdate        string                 `json:"tracker_update,omitempty"`
 	Ready                bool                   `json:"ready"`
 	Reason               string                 `json:"reason"`
 }
@@ -99,7 +99,7 @@ func workQueueWorkMetadataOf(state workqueue.Projection, work *workqueue.WorkSta
 		ClaimID: work.ClaimID, CompletionID: work.CompletionID, Effects: work.Effects,
 		CancellationReason: work.CancellationReason, CancellationCommitID: work.CancellationCommitID,
 		DependsOn: append([]workqueue.Dependency{}, work.DependsOn...), Subject: work.Subject,
-		BackingIssue: work.BackingIssue, IssueComment: work.IssueComment, Ready: ready, Reason: reason,
+		Tracker: work.Tracker, TrackerUpdate: work.TrackerUpdate, Ready: ready, Reason: reason,
 	}
 }
 
@@ -169,8 +169,12 @@ func workQueueInspectionText(state workqueue.Projection, inspection workQueueIns
 			workQueueText(work.FairnessKey), workQueueText(work.WorkerProfile), workQueueText(work.State), workQueueText(work.Reason), work.Position.Commit, work.Position.Operation,
 			work.Attempts, workQueueText(work.ClaimID), workQueueText(work.CompletionID), workQueueEffectCount(work.Effects), workQueueText(work.CancellationReason)),
 	}
-	if work.BackingIssue != nil {
-		blocks = append(blocks, fmt.Sprintf("Backing Issue: %s #%s", workQueueText(work.BackingIssue.Repository), workQueueText(work.BackingIssue.Number)))
+	if work.Tracker != nil {
+		if work.Tracker.Kind == "project_item" {
+			blocks = append(blocks, fmt.Sprintf("Tracker: project #%s item %s", workQueueText(work.Tracker.Number), workQueueText(work.Tracker.ResourceID)))
+		} else {
+			blocks = append(blocks, fmt.Sprintf("Tracker: issue %s #%s", workQueueText(work.Tracker.Repository), workQueueText(work.Tracker.Number)))
+		}
 	}
 	if claim := inspection.Claim; claim != nil {
 		blocks = append(blocks, fmt.Sprintf("CLAIM %s\nState: %s | current: %t\nHandle: %s\nClaim commit: %s\nRequest: %s\nTerminal commit: %s\nReason: %s\nEffects: %d",

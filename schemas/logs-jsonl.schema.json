@@ -679,7 +679,7 @@
                                         ],
                                         "additionalProperties": false
                                       },
-                                      "backing_issue": {
+                                      "tracker": {
                                         "type": [
                                           "null",
                                           "object"
@@ -714,7 +714,7 @@
                                         ],
                                         "additionalProperties": false
                                       },
-                                      "issue_comment": {
+                                      "tracker_update": {
                                         "type": "string"
                                       },
                                       "ready": {
@@ -9220,7 +9220,7 @@
                                             ],
                                             "additionalProperties": false
                                           },
-                                          "backing_issue": {
+                                          "tracker": {
                                             "type": [
                                               "null",
                                               "object"
@@ -9255,7 +9255,7 @@
                                             ],
                                             "additionalProperties": false
                                           },
-                                          "issue_comment": {
+                                          "tracker_update": {
                                             "type": "string"
                                           },
                                           "ready": {

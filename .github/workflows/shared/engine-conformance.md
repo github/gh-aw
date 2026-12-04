@@ -43,7 +43,7 @@ pre-agent-steps:
       let claimHandle;
       if (process.env.GH_AW_WORK_QUEUE_ENABLED === "true") {
         assert.equal(process.env.GH_AW_WORK_QUEUE_ROLE, "worker", "Conformance requires the compiler-provided worker role");
-        assert.equal(JSON.parse(rawAssignment).version, 4, "Conformance requires a v4 dispatch assignment");
+        assert.equal(JSON.parse(rawAssignment).version, 5, "Conformance requires a v5 dispatch assignment");
         const assignment = JSON.parse(fs.readFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT || "/tmp/gh-aw/work-queue.snapshot.json", "utf8")).worker;
         assert.ok(assignment, "Conformance requires an open Claim assignment");
         assert.equal(assignment.dispatch_id, JSON.parse(rawAssignment).dispatch_id);

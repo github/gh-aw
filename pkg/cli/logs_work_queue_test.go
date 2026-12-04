@@ -25,7 +25,7 @@ func writeWorkQueueFixture(t *testing.T, dir string) logsWQFixture {
 	data, err := json.Marshal(envelope)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, workQueueSnapshotFile), data, 0o600))
-	logsWQWriteFinish(t, dir, `{"version":4,"claim_handle":"h1","outcome":"completed"}`)
+	logsWQWriteFinish(t, dir, `{"version":5,"claim_handle":"h1","outcome":"completed"}`)
 	return fixture
 }
 
@@ -73,7 +73,7 @@ func TestWorkQueueReportMissingAndLogOnly(t *testing.T) {
 	report, err := extractWorkQueueReport(dir)
 	require.NoError(t, err)
 	assert.Nil(t, report)
-	logsWQWriteFinish(t, dir, `{"version":4,"claim_handle":"h1","outcome":"completed"}`)
+	logsWQWriteFinish(t, dir, `{"version":5,"claim_handle":"h1","outcome":"completed"}`)
 	report, err = extractWorkQueueReport(dir)
 	require.NoError(t, err)
 	assert.Nil(t, report, "finish intents without a captured assignment are not reported")
@@ -97,7 +97,7 @@ func TestWorkQueueCurrentArtifactErrorsAreReported(t *testing.T) {
 			require.NoError(t, os.WriteFile(filepath.Join(dir, workQueueSnapshotFile), []byte("invalid"), 0o600))
 		},
 		"invalid finish intent": func(t *testing.T, dir string) {
-			logsWQWriteFinish(t, dir, `{"version":4,"claim_handle":"h1","outcome":"cancelled"}`)
+			logsWQWriteFinish(t, dir, `{"version":5,"claim_handle":"h1","outcome":"cancelled"}`)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

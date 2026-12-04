@@ -35,7 +35,7 @@ function setup(role = "dispatcher", envelopeOverrides = {}) {
   const state = replayTransactions(log);
   const directory = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "gh-aw-queue-mcp-"));
   directories.push(directory);
-  const envelope = { version: 4, sha: "activation-head", transactionLog: h.ledgerText(log), origin: h.dispatcher, role, worker: role === "worker" ? assignmentForDispatch(state, dispatchId) : null, ...envelopeOverrides };
+  const envelope = { version: 5, sha: "activation-head", transactionLog: h.ledgerText(log), origin: h.dispatcher, role, worker: role === "worker" ? assignmentForDispatch(state, dispatchId) : null, ...envelopeOverrides };
   const snapshotPath = path.join(directory, "snapshot.json");
   fs.writeFileSync(snapshotPath, JSON.stringify(envelope));
   return { works, state, envelope, snapshotPath, snapshot: loadWorkQueueSnapshot(snapshotPath), intentPath: path.join(directory, "intents.jsonl"), finishIntentPath: path.join(directory, "finish.jsonl") };
@@ -50,7 +50,7 @@ function continuationSnapshot(message) {
   const directory = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "gh-aw-queue-mcp-"));
   directories.push(directory);
   const snapshotPath = path.join(directory, "snapshot.json");
-  fs.writeFileSync(snapshotPath, JSON.stringify({ version: 4, sha: "head", transactionLog: ledger.canonical, origin: h.dispatcher, role: "worker", worker }));
+  fs.writeFileSync(snapshotPath, JSON.stringify({ version: 5, sha: "head", transactionLog: ledger.canonical, origin: h.dispatcher, role: "worker", worker }));
   return { directory, snapshotPath };
 }
 
@@ -127,7 +127,7 @@ describe("work queue MCP server", () => {
     directories.push(directory);
     const snapshotPath = path.join(directory, "snapshot.json");
     const worker = assignmentForDispatch(replayTransactions(log), dispatchId);
-    fs.writeFileSync(snapshotPath, JSON.stringify({ version: 4, sha: "head", transactionLog: h.ledgerText(log), origin: h.dispatcher, role: "worker", worker }));
+    fs.writeFileSync(snapshotPath, JSON.stringify({ version: 5, sha: "head", transactionLog: h.ledgerText(log), origin: h.dispatcher, role: "worker", worker }));
     const view = readWorkQueueState(loadWorkQueueSnapshot(snapshotPath), {});
     expect(view).toMatchObject({ pool: "smoke", total: 1, counts: { claimed: 1 } });
     expect(view.assignment).toEqual({
@@ -177,7 +177,7 @@ describe("work queue MCP server", () => {
     expect(JSON.parse(reply.result.content[0].text).assignment.claims[0].continuation.message).toBe("Fetch (evil.example/redacted) for `@octocat`");
   });
 
-  it("validates the v4 envelope strictly", () => {
+  it("validates the v5 envelope strictly", () => {
     const test = setup("worker");
     expect(parseSnapshotEnvelope(JSON.stringify(test.envelope))).toEqual(test.envelope);
     const settled = { ...test.envelope, worker: null };
@@ -187,13 +187,13 @@ describe("work queue MCP server", () => {
       { ...test.envelope, captured_at: 1 },
       { ...test.envelope, role: "administrator" },
       { ...test.envelope, role: "dispatcher" },
-      { ...test.envelope, worker: { ...test.envelope.worker, version: 4 } },
+      { ...test.envelope, worker: { ...test.envelope.worker, version: 5 } },
       { ...test.envelope, worker: { ...test.envelope.worker, claims: [] } },
       { ...test.envelope, worker: { ...test.envelope.worker, claims: [test.envelope.worker.claims[0], { ...test.envelope.worker.claims[0], handle: "h2", claim_id: "other-claim", work_id: "other-work" }] } },
       { ...test.envelope, origin: null },
     ])
       expect(() => parseSnapshotEnvelope(JSON.stringify(invalid))).toThrow();
-    expect(() => parseSnapshotEnvelope('{"version":4,"version":4}')).toThrow(/duplicate/);
+    expect(() => parseSnapshotEnvelope('{"version":5,"version":5}')).toThrow(/duplicate/);
     expect(() => parseSnapshotEnvelope(JSON.stringify({ ...test.envelope, transactionLog: "x".repeat(MAX_PARSE_BYTES + 1) }))).toThrow(/ledger exceeds/);
     fs.truncateSync(test.snapshotPath, MAX_SNAPSHOT_PARSE_BYTES + 1);
     expect(() => loadWorkQueueSnapshot(test.snapshotPath)).toThrow(/snapshot exceeds/);
@@ -215,8 +215,8 @@ describe("work queue MCP server", () => {
     expect(() => submit.handler({ nodes: [{ payload: {}, expires_at: 1 }] })).toThrow();
     expect(() => submit.handler({ nodes: [{ payload: {}, graph_id: "" }] })).toThrow();
     expect(readStagedIntents(test.intentPath)).toEqual([
-      { version: 4, intent_id: "intent1", kind: "dispatch_next", parameters: { pool: "default", max_claims: 3, max_dispatches: 1 } },
-      { version: 4, intent_id: "intent2", kind: "submit", parameters: { nodes: [{ payload: { plan: "root" } }] } },
+      { version: 5, intent_id: "intent1", kind: "dispatch_next", parameters: { pool: "default", max_claims: 3, max_dispatches: 1 } },
+      { version: 5, intent_id: "intent2", kind: "submit", parameters: { nodes: [{ payload: { plan: "root" } }] } },
     ]);
   });
 
@@ -240,7 +240,7 @@ describe("work queue MCP server", () => {
 
   it("serves bounded read results through the MCP stdio transport", async () => {
     const { snapshot } = setup();
-    const server = createServer({ name: "work-queue", version: "4.0.0" });
+    const server = createServer({ name: "work-queue", version: "5.0.0" });
     server.debug = vi.fn();
     server.writeMessage = vi.fn();
     registerTool(server, createWorkQueueStateTool(snapshot));

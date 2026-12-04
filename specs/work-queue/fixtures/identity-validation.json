@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "identity_max_utf8_bytes": 256,
   "decimal_max_digits": 256,
   "identity": [

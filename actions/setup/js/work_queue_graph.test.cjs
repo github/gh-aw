@@ -54,7 +54,7 @@ describe("Work structure", () => {
     fails(() => validateWork({ ...h.work("a"), depends_on: Array.from({ length: PREDECESSORS + 1 }, (_, index) => gate(index + 1)) }), "resource_limit");
     fails(() => validateWork({ ...h.work("a"), depends_on: [gate(1), gate(1)] }), "dependency_invalid");
     fails(() => validateWork({ ...h.work("a"), depends_on: [{ kind: "issue", resource: issue(1), condition: "merged" }] }), "dependency_invalid");
-    fails(() => validateWork({ ...h.work("a"), backing_issue: issue(1, { kind: "pull_request" }) }), "resource_invalid");
+    fails(() => validateWork({ ...h.work("a"), tracker: issue(1, { kind: "pull_request" }) }), "resource_invalid");
     fails(() => validateWork({ ...h.work("a"), replacement_of: { work_id: h.work("a").work_id } }), "work_invalid");
     fails(() => validateWork({ ...h.work("a"), expires_at: 1 }), "request_invalid");
     const edges = Math.floor(ASSIGNMENT_BYTES / EFFECTS_BYTES);
@@ -79,9 +79,9 @@ describe("graph admission", () => {
   });
 
   it("allows one Work per backing Issue across the ledger and within a batch", () => {
-    const state = replayTransactions(h.submit([], [h.work("a", { backing_issue: issue(7) })]));
-    fails(() => validateGraphAdmission(state, [h.work("b", { backing_issue: issue(7, { repository: "owner/renamed" }) })]), "issue_binding_conflict");
-    fails(() => validateGraphAdmission(replayTransactions(h.submit([], [h.work("z")])), [h.work("b", { backing_issue: issue(8) }), h.work("c", { backing_issue: issue(8) })]), "issue_binding_conflict");
+    const state = replayTransactions(h.submit([], [h.work("a", { tracker: issue(7) })]));
+    fails(() => validateGraphAdmission(state, [h.work("b", { tracker: issue(7, { repository: "owner/renamed" }) })]), "tracker_binding_conflict");
+    fails(() => validateGraphAdmission(replayTransactions(h.submit([], [h.work("z")])), [h.work("b", { tracker: issue(8) }), h.work("c", { tracker: issue(8) })]), "tracker_binding_conflict");
   });
 
   it("counts Work and distinct gates against the graph bound", () => {
@@ -112,7 +112,7 @@ describe("dependency readiness", () => {
 });
 
 describe("continuation Work", () => {
-  const parent = h.work("p", { payload: { task: "audit pages" }, priority: 2, fairness_key: "account", subject: issue(7), backing_issue: issue(8), replacement_of: { work_id: "older" } });
+  const parent = h.work("p", { payload: { task: "audit pages" }, priority: 2, fairness_key: "account", subject: issue(7), tracker: issue(8), replacement_of: { work_id: "older" } });
 
   it("inherits exactly the parent's scheduling and payload behind a deterministic key", () => {
     const child = continuationChild(parent, { route: "workqueue", message: "Audit page 2", remaining: 1 });

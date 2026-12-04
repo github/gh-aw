@@ -138,7 +138,7 @@ func parseCurrentWorkQueueSnapshot(data []byte) (*WorkQueueSnapshot, error) {
 	return &WorkQueueSnapshot{Version: workqueue.Version, SHA: envelope.SHA, Current: current}, nil
 }
 
-// replayCurrentWorkQueueSnapshot validates a v4 activation snapshot and replays its captured ledger.
+// replayCurrentWorkQueueSnapshot validates a v5 activation snapshot and replays its captured ledger.
 func replayCurrentWorkQueueSnapshot(data []byte) (currentWorkQueueEnvelope, workqueue.Projection, error) {
 	var envelope currentWorkQueueEnvelope
 	state := workqueue.NewProjection()
@@ -194,7 +194,7 @@ func currentWorkQueueAssignmentReceipt(state workqueue.Projection, assignment wo
 	return &WorkQueueAssignmentReceipt{DispatchID: dispatch.DispatchID, State: dispatch.State, Run: dispatch.Run, Claims: claims}, nil
 }
 
-// readCurrentWorkQueueFinishIntents reads staged `{"version":4,"claim_handle","outcome"}` lines.
+// readCurrentWorkQueueFinishIntents reads staged `{"version":5,"claim_handle","outcome"}` lines.
 func readCurrentWorkQueueFinishIntents(path string, snapshot *WorkQueueCurrentSnapshot) ([]WorkQueueFinishReceipt, error) {
 	data, err := readBoundedWorkQueueArtifact(path, 4<<20)
 	if errors.Is(err, fs.ErrNotExist) {

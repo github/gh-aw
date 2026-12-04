@@ -6,7 +6,7 @@ import path from "node:path";
 import { prepareMemorySnapshot, validateMemorySchema } from "./work_queue_memory.cjs";
 import Ajv from "ajv";
 
-/** A v4 snapshot assignment of `count` Claims. */
+/** A v5 snapshot assignment of `count` Claims. */
 function queueFixture({ count }) {
   return { assignment: { dispatch_id: "d1", claims: Array.from({ length: count }, (_, index) => ({ handle: `h${index + 1}`, claim_id: `c${index + 1}`, work_id: `w${index + 1}`, work: { plan: `task ${index + 1}` }, result_refs: [] })) } };
 }

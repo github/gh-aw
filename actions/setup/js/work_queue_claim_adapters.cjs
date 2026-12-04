@@ -41,7 +41,7 @@ function builtinTargetNumber(message) {
 }
 
 // `verifier` (github_rest) and `verifier-id` are accepted for compiled-config
-// compatibility but unused: v4 records effects without delivery readback.
+// compatibility but unused: v5 records effects without delivery readback.
 function validateAdapter(adapter) {
   closed(adapter, ["mode", "effect-type", "target-repo"], ["field-map", "expected", "request", "verifier", "git-tree", "graphql", "verifier-id"], "trusted Claim adapter");
   if (!["prepared", "script"].includes(adapter.mode) || !ADAPTER_EFFECT_TYPES.has(adapter["effect-type"])) throw new Error("Unsupported trusted Claim adapter effect");

@@ -28,7 +28,7 @@ function setup(queueOptions = {}) {
   vi.stubEnv("GITHUB_WORKFLOW_REF", queue.workflowRef);
   const intents = tempFile("finish.jsonl");
   const effects = tempFile("effects.jsonl");
-  const stage = (handle, outcome) => fs.appendFileSync(intents, `${JSON.stringify({ version: 4, claim_handle: handle, outcome })}\n`);
+  const stage = (handle, outcome) => fs.appendFileSync(intents, `${JSON.stringify({ version: 5, claim_handle: handle, outcome })}\n`);
   return { queue, intents, effects, stage, core: core() };
 }
 

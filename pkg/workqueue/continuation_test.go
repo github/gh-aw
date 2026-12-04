@@ -73,7 +73,7 @@ func TestContinuationChildShape(t *testing.T) {
 	require.Equal(t, parent.Priority, child.Priority)
 	require.Equal(t, parent.FairnessKey, child.FairnessKey)
 	require.JSONEq(t, string(parent.Payload), string(child.Payload))
-	require.Nil(t, child.BackingIssue)
+	require.Nil(t, child.Tracker)
 	require.Nil(t, child.ReplacementOf)
 
 	gated, err := ContinuationChild(parent, WorkContinuation{Route: "issue", Message: "Audit page 2"}, &testApproval)
