@@ -126,6 +126,10 @@
     }
   })();
   const reducedMotion = () => motionOff || osReduced.matches;
+  // The current slide's clock: performance.now() minus the time it spent parked off screen (a tour left by a jump and
+  // resumed with B), so its timed steps continue from where they stopped. tick(t) gets the same clock.
+  let clockOff = 0;
+  const now = () => performance.now() - clockOff;
   const motionSubs = new Set();
   osReduced.addEventListener?.("change", () => motionSubs.forEach(f => f()));
   // original media text of each reduced-motion rule; while animations are off it is rewritten to always match
@@ -727,6 +731,9 @@
   .bh-row li.out { opacity: .3; }
   .tourp { position: fixed; top: 12px; right: calc(24px + var(--sr)); display: none; z-index: 5; font: 600 13px/1 var(--mono); }
   body.touring .tourp { display: flex; }
+  /* after a jump out of a tour the pill stays as a way back (B), dashed so it reads as a return point, not the tour */
+  body.tour-ret .tourp { display: flex; }
+  body.tour-ret .tourp button { border-style: dashed; }
   .tourp button { border: 1px solid #3d444d; background: #151b23cc; color: #9198a1; cursor: pointer; font: inherit; transition: color .2s, border-color .2s; }
   .tourp button:hover { color: #f0f6fc; border-color: #9198a1; }
   .tourp-b { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: min(60vw, 560px); padding: 9px 12px; border-radius: 8px 0 0 8px; }
@@ -1204,7 +1211,8 @@
     vcb.disabled = !VOICE;
     vcb.innerHTML =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M17 6.5a4 4 0 0 1 0 5M19.5 4a7.5 7.5 0 0 1 0 10"/></svg>';
-    // tour pill (top right, only during a tour): the tour title and position open the map; × shows every slide again
+    // tour pill (top right, only during a tour): the tour title and position open the map; × shows every slide again.
+    // After a jump out of a tour it stays as a way back: it resumes the tour where it was left (B); × forgets it.
     const tourT = h("span", { class: "tourp-t" }),
       tourN = h("span", { class: "tourp-n" });
     const tourB = h(
@@ -1216,33 +1224,30 @@
         "aria-keyshortcuts": "G",
         onclick: e => {
           e.stopPropagation();
-          openMap();
+          if (ret) resumeTour();
+          else openMap();
         },
       },
       h("i", {}, "Tour"),
       tourT,
       tourN
     );
-    const tourP = h(
-      "div",
-      { class: "tourp" },
-      tourB,
-      h(
-        "button",
-        {
-          class: "tourp-x",
-          type: "button",
-          "aria-label": "Leave the tour and show all slides",
-          title: "Show all slides (X)",
-          "aria-keyshortcuts": "X",
-          onclick: e => {
-            e.stopPropagation();
-            setView(null);
-          },
+    const tourX = h(
+      "button",
+      {
+        class: "tourp-x",
+        type: "button",
+        "aria-label": "Leave the tour and show all slides",
+        title: "Show all slides (X)",
+        "aria-keyshortcuts": "X",
+        onclick: e => {
+          e.stopPropagation();
+          setView(null);
         },
-        "×"
-      )
+      },
+      "×"
     );
+    const tourP = h("div", { class: "tourp" }, tourB, tourX);
     for (const t of ["touchstart", "touchend"]) tourP.addEventListener(t, e => e.stopPropagation(), { passive: true });
 
     // ---------- ink ----------
@@ -1816,7 +1821,9 @@
 
     // ---------- tours ----------
     // A tour is a filtered view of the deck: only its slides are walked, dotted and counted; jumping to any other slide
-    // (search, map, band header) leaves it. config.tours holds named tours { title, bands?, slides? } (group and slide ids);
+    // (search, map, slide number, band header) leaves it but keeps a return point: the tour and its slide, parked as it
+    // was. B, the pill or reaching that slide again resumes from exactly that point; X, starting a view or resuming forgets it.
+    // Further jumps outside keep the first return point. config.tours holds named tours { title, bands?, slides? } (group and slide ids);
     // a view designed in the slide map travels as base64url JSON { t: title, b: bands, s: slide ids }.
     // Hash: #<slide-id>, #<slide-id>&tour=<name> or #<slide-id>&view=<payload>.
     const b64e = o =>
@@ -1857,6 +1864,24 @@
     };
     /** @type {{ key: string, tour?: string, title: string, set: Set<number>, order: number[] } | null} */
     let view = null;
+    // Where a jump left the tour: its slide is parked as it was (no enter on return, no tick while away, its clock
+    // stopped at the jump), so B resumes the exact step it showed, timed steps included.
+    /** @type {{ view: NonNullable<typeof view>, n: number, at: number, off: number } | null} */
+    let ret = null;
+    /** @type {typeof ret} */
+    let resumed = null; // the parked slide to show again without enter
+    // the left slide is still on screen while its exit transition runs: frozen, no tick and no steps
+    const parked = () => !!ret && ret.n === cur;
+    function resumeTour() {
+      const r = ret;
+      if (!r || redT) return;
+      setView(r.view);
+      if (r.n === cur) clockOff = r.off + performance.now() - r.at;
+      else {
+        resumed = r;
+        go(r.n);
+      }
+    }
     const vis = i => !view || view.set.has(i);
     const firstVis = () => slides.findIndex((s, i) => vis(i));
     const lastVis = () => {
@@ -1873,8 +1898,15 @@
     // entering a "red" slide forward: the current slide first fades to red, then the red slide enters under the wash
     function go(n) {
       n = Math.max(0, Math.min(slides.length - 1, n));
-      if (!vis(n)) setView(null); // jumping outside the tour leaves it
-      if (n === cur || redT) return;
+      if (redT) return;
+      // coming back to the slide a jump left, by any route, resumes the tour there
+      if (ret && !view && n === ret.n) return resumeTour();
+      if (!vis(n)) {
+        // jumping outside the tour leaves it, parking its slide (a jump from outside keeps the first return point)
+        if (view && cur >= 0 && vis(cur)) ret = { view, n: cur, at: performance.now(), off: clockOff };
+        setView(null, true);
+      }
+      if (n === cur) return;
       if (cur >= 0 && n > cur && slides[n].red && !slides[cur].red && !reducedMotion()) {
         paintWash(THEME[slides[n].group]);
         wash.classList.add("on", "cover");
@@ -1942,7 +1974,13 @@
       cur = n;
       if (n !== goalKeep) goal = Math.max(0, posOf(n));
       goalKeep = -1;
-      slides[n].enter?.(dir);
+      const r = resumed?.n === n ? resumed : null;
+      resumed = null;
+      if (r) clockOff = r.off + performance.now() - r.at;
+      else {
+        clockOff = 0;
+        slides[n].enter?.(dir);
+      }
       chrome(n);
       if (capOn) capEnter();
       if (voiceOn) voiceEnter();
@@ -2049,8 +2087,8 @@
         const i = prevTop(cur);
         if (i != null) go(i);
       },
-      stepNext = () => (slides[cur].onNext?.() ? (sfx.touch(), sfx.step(1)) : next()),
-      stepPrev = () => (slides[cur].onPrev?.() ? (sfx.touch(), sfx.step(-1)) : prev());
+      stepNext = () => parked() || (slides[cur].onNext?.() ? (sfx.touch(), sfx.step(1)) : next()),
+      stepPrev = () => parked() || (slides[cur].onPrev?.() ? (sfx.touch(), sfx.step(-1)) : prev());
 
     let jumpBuf = "",
       jumpT = null;
@@ -2091,7 +2129,7 @@
         return;
       }
       if ((e.key === "Enter" || e.key === " ") && target.closest?.("a, button, input, textarea, select, [contenteditable]")) return;
-      if (slides[cur].onKey?.(e)) {
+      if (!parked() && slides[cur].onKey?.(e)) {
         sfx.touch();
         e.preventDefault();
         return;
@@ -2142,8 +2180,11 @@
       else if ((e.key === "w" || e.key === "W") && wizard && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
         e.preventDefault();
         openWizard();
-      } else if ((e.key === "x" || e.key === "X") && view) setView(null);
-      else if ((e.key === "s" || e.key === "S") && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
+      } else if ((e.key === "x" || e.key === "X") && (view || ret)) setView(null);
+      else if ((e.key === "b" || e.key === "B") && ret && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
+        e.preventDefault();
+        resumeTour();
+      } else if ((e.key === "s" || e.key === "S") && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
         e.preventDefault();
         openShare();
       } else if ((e.key === "t" || e.key === "T") && SKIN_NAMES.length > 1 && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
@@ -2317,18 +2358,40 @@
     // an embedded slide stays on the slide it loaded with
     addEventListener("hashchange", () => EMBED || followHash());
     // Start, switch or (with null) leave a tour; dots, band-header tiles and the dock show only its slides.
-    function setView(v) {
+    // Any call but a jump out of the tour (keep) forgets the return point.
+    function setView(v, keep = false) {
       view = v && { ...v, order: [...v.set].sort((a, b) => a - b) };
+      if (!keep) ret = null;
       document.body.classList.toggle("touring", !!view);
       dotBtns.forEach((d, i) => d.classList.toggle("out", !vis(i)));
       [...dots.children].forEach((r, b) => r.classList.toggle("out", !slides.some((s, i) => s.band === b && vis(i))));
       for (const li of stage.querySelectorAll(".bh-row li[data-go]")) li.classList.toggle("out", !vis(+li.dataset.go));
-      tourT.textContent = view?.title || "";
-      tourB.firstChild.textContent = view?.tour ? "Tour" : "View";
-      tourB.title = view ? `${view.tour ? "Tour" : "Custom view"}: ${view.title}. Open the slide map (G)` : "Open the slide map (G)";
-      tourB.setAttribute("aria-label", tourB.title);
+      paintTourP();
       if (cur >= 0 && vis(cur)) chrome(cur);
       if (smpTiles) smpPaint();
+    }
+    // the pill names the tour in use or, after a jump out of one, the way back to it
+    function paintTourP() {
+      const v = view || ret?.view,
+        kind = v?.tour ? "Tour" : "View";
+      document.body.classList.toggle("tour-ret", !view && !!ret);
+      tourT.textContent = v?.title || "";
+      if (!view && ret) {
+        const at = `${ret.view.order.indexOf(ret.n) + 1}/${ret.view.order.length}`;
+        tourB.firstChild.textContent = "Back to";
+        tourN.textContent = at;
+        tourB.title = `Back to the ${kind.toLowerCase()} “${ret.view.title}” at ${at}, as you left it (B)`;
+        tourB.setAttribute("aria-keyshortcuts", "B");
+        tourX.setAttribute("aria-label", `Stay here and forget the way back to ${ret.view.title}`);
+        tourX.title = "Forget the way back (X)";
+      } else {
+        tourB.firstChild.textContent = kind;
+        tourB.title = view ? `${view.tour ? "Tour" : "Custom view"}: ${view.title}. Open the slide map (G)` : "Open the slide map (G)";
+        tourB.setAttribute("aria-keyshortcuts", "G");
+        tourX.setAttribute("aria-label", "Leave the tour and show all slides");
+        tourX.title = "Show all slides (X)";
+      }
+      tourB.setAttribute("aria-label", tourB.title);
     }
 
     // ---------- search ----------
@@ -2612,7 +2675,7 @@
           [["U"], "Back to the pattern of an example"],
         ],
       ],
-      ["Jump", [[["Shift+Home"], "First slide of the band"], [["Home", "End"], "First or last slide"], [["1…9+Enter"], "Slide by number"], [["/", "Ctrl+K", "⌘+K"], "Search slides"], [["G"], "Slide map (this screen)"], ...WIZARD_KEYS]],
+      ["Jump", [[["Shift+Home"], "First slide of the band"], [["Home", "End"], "First or last slide"], [["1…9+Enter"], "Slide by number"], [["/", "Ctrl+K", "⌘+K"], "Search slides"], [["G"], "Slide map (this screen)"], [["B"], "Back to the tour after a jump out of it, at the same slide and step"], ...WIZARD_KEYS]],
       [
         "Show",
         [
@@ -2625,7 +2688,7 @@
           ...SKIN_KEYS,
           [["Q"], "Animations on or off (also a link's motion=0)"],
           [["S"], "Share a link: kiosk, sound, tour, CC, voice"],
-          [["X"], "Leave the tour or view"],
+          [["X"], "Leave the tour or view, or forget the way back to it"],
           [["Esc"], "Close notes or dialogs"],
         ],
       ],
@@ -2745,7 +2808,7 @@
       "[": "spot",
       "]": "spot",
       R: "red",
-      B: "blue",
+      B: "resume",
       O: "orange",
       Y: "yellow",
       P: "pink",
@@ -3437,6 +3500,7 @@
       el.classList.remove("active");
       void el.offsetWidth;
       el.classList.add("active");
+      clockOff = 0;
       slides[cur].enter?.(1);
     }
     // the Start click: sound, the current slide's entrance replayed from the top, then kiosk mode (fullscreen, CC, voice)
@@ -3875,7 +3939,7 @@
       }
 
       if (capOn) capFrame();
-      if (!lobby) slides[cur]?.tick?.(t);
+      if (!lobby && !parked()) slides[cur]?.tick?.(t - clockOff);
       requestAnimationFrame(frame);
     }
 
@@ -3915,5 +3979,5 @@
     };
   }
 
-  window.CracktroDeck = { h, letters, resetIndex, create, font, reducedMotion, embed: EMBED };
+  window.CracktroDeck = { h, letters, resetIndex, create, font, reducedMotion, now, embed: EMBED };
 })();

@@ -4108,7 +4108,7 @@
       group: "platform",
       key: "continuous-ai",
       enter() {
-        gaT0 = performance.now();
+        gaT0 = CracktroDeck.now();
         gaM = -1;
         gaSvg.classList.remove("ga-flip");
         gaLabel(0);
@@ -4116,7 +4116,7 @@
         gaRender(0, -1);
       },
       tick() {
-        const u = performance.now() - gaT0 - GA_START,
+        const u = CracktroDeck.now() - gaT0 - GA_START,
           A = gaLen(0),
           B = gaLen(1),
           cyc = A + B + 2 * GA_MORPH;
@@ -4226,12 +4226,12 @@
       group: "platform",
       under: "continuous-ai",
       enter() {
-        caiT0 = performance.now();
+        caiT0 = CracktroDeck.now();
         caiHot = -1;
         caiCards.forEach(c => c.classList.remove("hot"));
       },
       tick() {
-        const u = performance.now() - caiT0 - CAI_START,
+        const u = CracktroDeck.now() - caiT0 - CAI_START,
           k = u < 0 ? -1 : Math.floor(u / CAI_STEP) % caiCards.length;
         if (k === caiHot) return;
         if (caiHot >= 0) caiCards[caiHot].classList.remove("hot");
@@ -5677,20 +5677,21 @@
       } else if (kind === "cmd") {
         const ln = h("div", { class: "atk-ln cmd typing" });
         body.append(ln);
-        typing = { ln, text: l[1], start: performance.now(), ty, n: 0 };
+        typing = { ln, text: l[1], start: CracktroDeck.now(), ty, n: 0 };
       } else {
         const [, layer, caught, reason] = l;
         fly(layer);
         const g = gen;
         setTimeout(() => {
-          if (g !== gen || !self.el.classList.contains("active")) return;
+          // a slide parked by a jump out of a tour still lands the block, silently, so B resumes the same line
+          if (g !== gen) return;
           const r = rows[layer];
           r.classList.remove("hit", "warn");
           void r.offsetWidth;
           r.classList.add(caught ? "warn" : "hit");
           r.stamp.textContent = caught ? "CAUGHT" : "BLOCKED";
           body.append(h("div", { class: `atk-ln blk${caught ? " warn" : ""}` }, h("em", {}, caught ? "CAUGHT" : "BLOCKED"), DEFS[layer][1], ": ", reason));
-          sfx.block(caught);
+          if (self.el.classList.contains("active")) sfx.block(caught);
         }, PK);
       }
     };
@@ -5728,7 +5729,7 @@
           emit(SC[sc].lines[li], ty);
         }
         if (typing) {
-          const k = Math.min(typing.text.length, Math.ceil((typing.text.length * (performance.now() - typing.start)) / typing.ty));
+          const k = Math.min(typing.text.length, Math.ceil((typing.text.length * (CracktroDeck.now() - typing.start)) / typing.ty));
           if (k > typing.n) {
             typing.n = k;
             typing.ln.textContent = typing.text.slice(0, k);
@@ -10027,7 +10028,7 @@
     };
     const setStep = s => {
       step = s;
-      tStep = performance.now();
+      tStep = CracktroDeck.now();
       hist = [];
       render(s);
       bars.forEach((b, i) => {
@@ -10168,7 +10169,7 @@
         if (!t0) t0 = t;
         const dt = last ? Math.min(50, t - last) : 16;
         last = t;
-        if (step < STEPS.length && t - t0 > 2600 && performance.now() - tStep > 3000) {
+        if (step < STEPS.length && t - t0 > 2600 && CracktroDeck.now() - tStep > 3000) {
           setStep(step + 1);
           sfx.step(1);
         }
@@ -10665,7 +10666,7 @@
     );
     const begin = s => {
       stage = s;
-      tS = performance.now();
+      tS = CracktroDeck.now();
       q = ACTS[s].slice();
     };
     const jump = s => {
@@ -10711,7 +10712,7 @@
         return false;
       },
       tick(t) {
-        const now = performance.now();
+        const now = CracktroDeck.now();
         while (q.length && now - tS >= q[0][0]) q.shift()[1]();
         const dt = last ? Math.min(50, t - last) : 16;
         last = t;
@@ -11041,7 +11042,7 @@
     };
     const begin = s => {
       stage = s;
-      tS = performance.now();
+      tS = CracktroDeck.now();
       q = STEPS[s].slice();
       done = null;
     };
@@ -11099,7 +11100,7 @@
         return false;
       },
       tick(t) {
-        const now = performance.now();
+        const now = CracktroDeck.now();
         while (q.length && now - tS >= q[0][0]) q.shift()[1]();
         const dt = last ? Math.min(50, t - last) : 16;
         last = t;
@@ -11533,12 +11534,12 @@
       },
       onNext() {
         if (build >= 2) return false;
-        setBuild(build + 1, performance.now());
+        setBuild(build + 1, CracktroDeck.now());
         return true;
       },
       onPrev() {
         if (!build) return false;
-        setBuild(build - 1, performance.now());
+        setBuild(build - 1, CracktroDeck.now());
         return true;
       },
       tick(t) {
