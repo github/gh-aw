@@ -15,10 +15,8 @@ function matchesPlanningStatus(status, selector) {
   return typeof selector === "number" ? status.id === selector : typeof selector === "string" && status.name.trim().toLowerCase() === selector.trim().toLowerCase();
 }
 
-/** Resolve native statuses before any write: unsupported previews must never fall back to issue state. */
-async function resolvePlanningStatus(client, owner, repo, selector, allowed = [], initial = false) {
-  if (!isPlanningStatusSelector(selector)) throw new Error(`${ERR_VALIDATION}: Planning status must be a non-empty name or a positive integer ID`);
-  if (!Array.isArray(allowed) || allowed.some(value => !isPlanningStatusSelector(value))) throw new Error(`${ERR_VALIDATION}: Allowed planning statuses must be names or positive integer IDs`);
+/** The repository's planning statuses in display order; throws when native issue statuses are unavailable. */
+async function listPlanningStatuses(client, owner, repo) {
   let data;
   try {
     ({ data } = await client.request("GET /repos/{owner}/{repo}/planning-statuses", { owner, repo, headers: PLANNING_STATUS_HEADERS }));
@@ -28,6 +26,14 @@ async function resolvePlanningStatus(client, owner, repo, selector, allowed = []
     throw error;
   }
   if (!Array.isArray(data)) throw new Error(`${ERR_API}: Invalid planning-statuses response; native issue statuses are unavailable`);
+  return data;
+}
+
+/** Resolve native statuses before any write: unsupported previews must never fall back to issue state. */
+async function resolvePlanningStatus(client, owner, repo, selector, allowed = [], initial = false) {
+  if (!isPlanningStatusSelector(selector)) throw new Error(`${ERR_VALIDATION}: Planning status must be a non-empty name or a positive integer ID`);
+  if (!Array.isArray(allowed) || allowed.some(value => !isPlanningStatusSelector(value))) throw new Error(`${ERR_VALIDATION}: Allowed planning statuses must be names or positive integer IDs`);
+  const data = await listPlanningStatuses(client, owner, repo);
   const matches = data.filter(candidate => candidate && typeof candidate.name === "string" && matchesPlanningStatus(candidate, selector));
   if (matches.length > 1) throw new Error(`${ERR_VALIDATION}: Ambiguous planning status: ${JSON.stringify(selector)}; use a unique integer ID`);
   const status = matches[0];
@@ -99,4 +105,4 @@ function planningStatusSnapshot(issue, duplicate = null) {
   };
 }
 
-module.exports = { PLANNING_STATUS_HEADERS, isPlanningStatusSelector, resolvePlanningStatus, planningStatusState, verifyPlanningStatus, planningStatusSnapshot, fetchIssueDuplicate };
+module.exports = { PLANNING_STATUS_HEADERS, isPlanningStatusSelector, listPlanningStatuses, resolvePlanningStatus, planningStatusState, verifyPlanningStatus, planningStatusSnapshot, fetchIssueDuplicate };

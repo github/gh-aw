@@ -374,10 +374,12 @@ When `issues` is configured, per run the projector handles at most 50 Work of th
 
 - `available` or `claimed` Work without `tracker`: create an Issue titled with `title_prefix` and labelled `label`, or adopt an open labelled Issue that the projector's principal authored and that carries the Work's marker, then publish `TrackerLink`.
 - A claimed Work whose open Claim has no `tracker_update` and whose Dispatch is `bound`: comment and publish `TrackerUpdate{claim_id}` with the comment ID.
-- `completed` or `cancelled` Work without `tracker_update`: comment, close the Issue if open, and publish `TrackerUpdate` with the comment ID.
-- An open labelled Issue that the projector's principal authored and whose marked Work is absent from the ledger: comment and close it.
+- `completed` or `cancelled` Work without `tracker_update`: comment, close the Issue if open (reason `completed` or `not_planned`), and publish `TrackerUpdate` with the comment ID.
+- An open labelled Issue that the projector's principal authored and whose marked Work is absent from the ledger: comment and close it with reason `not_planned`.
 
 The projector's principal is the account of its token (GraphQL `viewer.databaseId`); markers are editable text, so an Issue or comment by any other account MUST NOT be adopted, reused, or closed for its marker. If the principal cannot be verified, nothing is reused. The projector writes only Issues of its own repository: Work whose `tracker.repository_id` differs is skipped without counting toward the 50, and a tracking Issue's live `id` must equal its `resource_id`.
+
+Where an Issue carries a native status, the projector SHOULD keep each task Issue it created in the status category of its Work: `planned` for `available`, `started` for `claimed`, `completed` for `completed`, and `not_planned` for `cancelled`. A status of the right category is left unchanged. Status writes are not recorded in the ledger.
 
 Comments carry `<!-- gh-aw-work-queue:<work_id>:<state> -->` markers and are not repeated when the marker is among the principal's recent comments. Closing the tracking Issue of `available` Work publishes `cancel_work` with `[WorkCancellation{reason:"tracker_closed"}]`; closing one of `claimed` Work publishes `release` with `[Release{reason:"operator"}, WorkCancellation{reason:"tracker_closed", claim_id}]`; terminal Work is unchanged. A comment on a tracking Issue by a writer publishes `tracker_link` with `[WorkSteer]` ([section 8.3](#83-steering)).
 
