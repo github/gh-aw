@@ -4,7 +4,9 @@
 // granted. The smoke dispatcher workflow only admits Work; the generated
 // work_queue_dispatch_smoke_work_queue job in agentics-maintenance.yml claims it, FIFO, so
 // ownership comes from that tick's own dispatch_next grant, and terminal state from each
-// granted Claim (never from the Work, which a retry can reuse).
+// granted Claim (never from the Work, which a retry can reuse). A tick that grants nothing
+// commits nothing, so dispatch that has stopped is judged by the smoke admissions waiting
+// behind the newest grant.
 
 // Same revision as the queue logger, so both apply one request-ID redaction rule.
 const { getGitHubRequestId, ownValue, validGitHubRequestId } = require("../../actions/setup/js/work_queue_logging.cjs");
@@ -12,6 +14,11 @@ const { getGitHubRequestId, ownValue, validGitHubRequestId } = require("../../ac
 const POOL = "smoke-work-queue";
 const DISPATCHER_WORKFLOW = ".github/workflows/agentics-maintenance.yml";
 const WORKER_WORKFLOW = ".github/workflows/smoke-work-queue-worker.lock.yml";
+const ADMISSION_WORKFLOW = ".github/workflows/smoke-work-queue-dispatcher.lock.yml";
+// Smoke dispatcher runs admitted since the newest grant before dispatch counts as stalled.
+// Admission and dispatch share a six-hour cadence, so a working pool has at most two
+// waiting, even when a tick starts late; three means two ticks in a row granted nothing.
+const STALLED_ADMISSIONS = 3;
 const ACTIVE_RUN_STATES = new Set(["queued", "in_progress", "waiting", "pending", "requested"]);
 const UNBOUND_DISPATCH_STATES = new Set(["reserved", "started"]);
 const MAX_CANDIDATES = 6;
@@ -69,7 +76,7 @@ async function collectSmokeCycle({ github, context, core, loadSnapshot, readStat
   const { owner, repo } = context.repo;
   const repository = `${owner}/${repo}`;
   const serverUrl = context.serverUrl || "https://github.com";
-  const report = { dispatcher_runs: [], dispatcher: null, queue: { available: false, claims: [] }, workers: [], errors: [], healthy: false };
+  const report = { dispatcher_runs: [], dispatcher: null, queue: { available: false, claims: [] }, workers: [], admissions_since_grant: 0, stalled: false, errors: [], healthy: false };
   const recordError = (errors, operation, error) => {
     const summary = safeError(operation, error);
     errors.push(summary);
@@ -88,6 +95,13 @@ async function collectSmokeCycle({ github, context, core, loadSnapshot, readStat
   // Ledger segments, newest first: the activation snapshot, then each log a checkpoint folded.
   const segments = snapshot ? [{ sha: snapshot.sha, projection: snapshot.projection }] : [];
 
+  /** Claims a maintenance tick granted in the smoke pool; empty for any other commit. */
+  const grantedClaims = ({ actor, request, operations }) => {
+    if (request.kind !== "dispatch_next" || request.parameters.pool !== POOL) return [];
+    if (actor.role !== "dispatcher" || actor.repository !== repository || actor.workflow !== DISPATCHER_WORKFLOW) return [];
+    return operations.filter(operation => operation.kind === "Claim");
+  };
+
   // Maintenance ticks that granted smoke Claims, newest first, discovered one segment at a time;
   // each grant remembers the segment that holds it.
   const candidates = [];
@@ -95,11 +109,9 @@ async function collectSmokeCycle({ github, context, core, loadSnapshot, readStat
   const indexGrants = segment => {
     const found = [];
     for (const commit of segments[segment].projection.transactions) {
-      const { actor, request } = commit;
-      if (request.kind !== "dispatch_next" || request.parameters.pool !== POOL) continue;
-      if (actor.role !== "dispatcher" || actor.repository !== repository || actor.workflow !== DISPATCHER_WORKFLOW) continue;
-      const claims = commit.operations.filter(operation => operation.kind === "Claim");
+      const claims = grantedClaims(commit);
       if (claims.length === 0) continue;
+      const { actor, request } = commit;
       const key = runKey(actor.run_id, actor.run_attempt);
       if (!grants.has(key)) {
         grants.set(key, []);
@@ -246,6 +258,25 @@ async function collectSmokeCycle({ github, context, core, loadSnapshot, readStat
     evidence = result;
   }
 
+  // A tick that grants nothing commits nothing, so dispatch that stopped shows only as smoke
+  // dispatcher admissions piling up behind the newest grant. The search above loaded every
+  // segment back to that grant unless it recorded a history error.
+  const admissionsSinceGrant = () => {
+    const runs = new Set();
+    for (const { projection } of segments) {
+      for (let index = projection.transactions.length - 1; index >= 0; index--) {
+        const commit = projection.transactions[index];
+        if (grantedClaims(commit).length > 0) return runs.size;
+        const { actor, request, operations } = commit;
+        if (request.kind === "submit" && actor.repository === repository && actor.workflow === ADMISSION_WORKFLOW && operations.some(operation => operation.kind === "Work" && operation.pool === POOL))
+          runs.add(runKey(actor.run_id, actor.run_attempt));
+      }
+    }
+    return runs.size;
+  };
+  report.admissions_since_grant = admissionsSinceGrant();
+  report.stalled = report.admissions_since_grant >= STALLED_ADMISSIONS;
+
   if (selected) {
     report.dispatcher = { id: selected.id, run_attempt: selected.run_attempt, url: selected.url, conclusion: selected.conclusion };
     report.queue.claims = evidence.claims;
@@ -258,6 +289,7 @@ async function collectSmokeCycle({ github, context, core, loadSnapshot, readStat
       selected.conclusion === "success" &&
       report.queue.available &&
       report.errors.length === 0 &&
+      !report.stalled &&
       evidence.grantCount > 0 &&
       evidence.distinct === evidence.grantCount &&
       runIds.size === evidence.grantCount &&

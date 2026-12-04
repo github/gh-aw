@@ -485,6 +485,27 @@ normalization, rewrite, agent-generated code, gh aw lint, lint rules, action-pin
 - Flagging is helpful, but does anything actually get fixed, or just reported?
 - The compiler rewrites them into commit SHA pins, environment variables and detection-gated jobs, so the lock file lints clean.
 
+### Actions Linting {#actions-linting}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+gh aw lint is read-only static analysis: one rule runner checks authored agentic workflows and native GitHub Actions YAML through two ASTs, and each rule carries a CTR threat ID and a severity. Findings cover expressions and secret flow, action integrity, permissions and triggers, network and sandbox, and outputs and caches. Diagnostics name file paths, never secret values. AW policy findings are errors in strict mode, external scanners such as actionlint, zizmor and poutine add depth on lock files, and agentic workflows keep adding new rules.
+
+#### Keywords
+
+gh aw lint, Actions Linting, static analysis, linter, AST, rule runner, CTR threat IDs, strict mode, action-pin, template-injection, secret-leak, otlp-secret-leak, permission-scope, dangerous-triggers, network-scope, remote-script-execution, unpinned-package-exec, cache-poisoning, artipacked, impostor-commit, pull_request_target, write-all, actionlint, zizmor, poutine, runner-guard, shellcheck, Linter Factory, Lint Rule Minter, supply chain, SAST
+
+#### Captions
+
+- Next up: static analysis. Can we catch a supply chain attack before the workflow ever runs?
+- gh aw lint runs one read-only rule runner over two trees: the authored agentic workflow and plain GitHub Actions YAML.
+- Every rule maps to a threat ID, like unpinned actions, template injection, write-all permissions or secrets leaking into logs, and diagnostics point at paths, never values.
+- In strict mode, policy errors fail the compile. Scanners like actionlint and zizmor add depth, and agents keep minting new rules.
+
 ### Safe outputs {#safe-outputs}
 
 #### Notes
@@ -497,7 +518,7 @@ Front matter declares each allowed write under safe-outputs, with options such a
 
 #### Keywords
 
-writes, threat detection, safe-outputs, scoped jobs, permissions, proposals, YAML, front matter, create-issue, add-comment, max, title-prefix, labels, target, triggering, close-older-issues, hide-older-comments, limits
+writes, threat detection, safe-outputs, scoped jobs, permissions, proposals, YAML, front matter, create-issue, add-comment, max, title-prefix, labels, target, triggering, close-older-issues, hide-older-comments, limits, show evidence
 
 #### Captions
 
@@ -675,7 +696,7 @@ Slash commands and label commands are synthetic triggers: one front matter line 
 
 #### Keywords
 
-slash command, ChatOps, label command, triggers, reaction, comment command
+slash command, ChatOps, label command, triggers, reaction, comment command, show evidence
 
 #### Captions
 
@@ -1020,6 +1041,46 @@ Go, golang, dependencies, modules, releases, upgrades
 - Every day it compares each Go dependency's new releases with how your code actually uses it.
 - So it reads release notes so the team does not have to?
 - Exactly, and it files review issues that Copilot then turns into fixes. Upgrades stop piling up.
+
+### Terminal Stylist {#terminal-stylist}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A daily agent audits the CLI's console output against the shared formatters and terminal settings, then files one checklist issue that Copilot fixes, turning plain or hand-typed lines into consistently styled ones.
+
+#### Keywords
+
+terminal, console output, CLI, styling, formatting, prettify, before and after, warnings, headings, Lip Gloss, NO_COLOR, TTY, consistency, checklist issue
+
+#### Captions
+
+- Next, the terminal. A CLI's output drifts one hand-typed warning at a time.
+- Every day an agent audits the console output against our shared formatters and terminal settings.
+- A hand-typed WARNING becomes a yellow warning line; a row of equals signs becomes a real heading.
+- And it opens a ticket for every nit?
+- No, one checklist issue a day at most. Copilot fixes it and a maintainer merges.
+
+### Delight {#delight}
+
+#### Summary
+
+A daily UX agent's issue template evolved from broad plans, to grouped one-file tasks with the report elsewhere, to one cookie issue holding the report and its one-file tasks; small scope plus context in one issue turned findings into merges.
+
+#### Keywords
+
+issue template, template evolution, user experience, UX, polish, safe outputs, create-issue, cookie label, sub-issues, group, footer, checklist, single-file tasks, documentation, CLI help, error messages
+
+#### Captions
+
+- Then there is delight: a daily agent that reviews docs, help texts and error messages.
+- What changed most was not the reviewer but the issue it files.
+- First, broad plans. None of them shipped as a pull request.
+- Then one-file tasks, with the report kept in a separate discussion. About half merged.
+- Now a single issue holds the report and one or two small tasks. So far, every one has merged within a day.
 
 ### Continuous Web Accessibility {#continuous-web-accessibility}
 
@@ -1679,7 +1740,7 @@ One Markdown workflow switches its coding agent and model provider with two fron
 
 #### Keywords
 
-engines, Copilot, Claude, Codex, Gemini, models, providers
+engines, Copilot, Claude, Codex, Gemini, models, providers, show evidence
 
 #### Captions
 
@@ -1786,7 +1847,7 @@ Fuzzy schedules such as daily hash each workflow to its own stable, off-peak tim
 
 #### Keywords
 
-cron, schedule, daily, hourly, off-peak, scatter, all you can eat
+cron, schedule, daily, hourly, off-peak, scatter, all you can eat, show evidence
 
 #### Captions
 
@@ -1824,7 +1885,7 @@ Configured memories are restored read-only into each run, and trusted jobs persi
 
 #### Keywords
 
-memory, cache-memory, repo-memory, persistence, state
+memory, cache-memory, repo-memory, persistence, state, show evidence
 
 #### Captions
 
@@ -1908,7 +1969,7 @@ Safe outputs carry their own end, so old reports, discussions, comments and draf
 
 #### Keywords
 
-expires, expiry, close, cleanup, hide, noise
+expires, expiry, close, cleanup, hide, noise, show evidence
 
 #### Captions
 
@@ -2040,6 +2101,27 @@ skills reviewer, metrics, OpenTelemetry, inventory, conflicts
 - Because every review comment cites its skill, you can track comments by skill week by week.
 - Can you also see what happened after a comment landed?
 - Yes, what authors and Copilot did next, plus skill inventory and conflict events exported to OpenTelemetry.
+
+### Instructions Janitor {#instructions-janitor}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A daily agentic workflow keeps instruction files readable by agents that see only a file's first bytes: it packs each file's contract above a marker, moves duplicates to one home and splits long files, then proposes the fix as a pull request.
+
+#### Keywords
+
+instructions janitor, instruction prefix, 8,000 bytes, 7,500-byte contract, prompt truncation, instruction-prefix-end, check-instruction-prefixes, deduplication, line limits, .github/aw, Copilot CLI, daily workflow, measured
+
+#### Captions
+
+- Some agents only read the first eight thousand bytes of an instruction file. What happens to the rules below that?
+- They vanish. So a daily janitor packs every file's must-follow rules near the top, above a marker.
+- And when the same rule lives in three files?
+- It keeps one home and links to it, splits files that grow too long, and opens a pull request, or does nothing when all is clean.
 
 ### Experiments, graders & evals {#experiments-graders-and-evals}
 
@@ -2648,7 +2730,7 @@ The create-pull-request safe output turns an agent's local commits into a pull r
 
 #### Keywords
 
-create-pull-request, patch, signed commits, git push, safe output
+create-pull-request, patch, signed commits, git push, safe output, show evidence, excluded-files, protected-files, fallback-to-issue, draft
 
 #### Captions
 
@@ -2656,6 +2738,27 @@ create-pull-request, patch, signed commits, git push, safe output
 - The create-pull-request safe output turns local commits into a pull request through scanning and file policy checks.
 - And can reviewers trust the pushes that come out of it?
 - They are signed, and if a pull request cannot be created, it falls back to opening issues.
+
+### Chaos PR Bundle Fuzzer {#chaos-pr-bundle-fuzzer}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A scheduled chaos agent stress-tests the create-pull-request safe output: it picks a persona and the least-tested git strategy from cache memory, builds a tiny branch shaped by amends, staged edits, renames, line endings or merges, and opens a short-lived draft pull request through the same patch and bundle checks.
+
+#### Keywords
+
+chaos testing, fuzzing, fuzzer, create-pull-request, git bundle, patch, safe output, cache-memory, persona, octopus merge, amend, line endings, CRLF, diverged history, draft pull request, expires, close-older-pull-requests, stress test
+
+#### Captions
+
+- How do you know create-pull-request survives strange git histories?
+- A chaos agent runs every week, picks a persona and the least-tested strategy, and shapes a tiny branch: an amend, a rename, an octopus merge.
+- And those branches go through the real safe output?
+- Yes, the same patch and bundle checks, ending in a draft pull request that expires and is closed by the next run.
 
 ### Choose your own workflow {#choose-your-own-workflow}
 

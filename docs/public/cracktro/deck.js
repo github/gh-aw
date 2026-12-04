@@ -675,6 +675,48 @@
   .gf-ship-m { fill: #ab7df8; font: 600 19px var(--mono); letter-spacing: .06em; }
   .gf-ship-t { fill: #f0f6fc; font: 600 26px var(--sans); }
   .gf-add { fill: #3fb950; } .gf-del { fill: #f85149; }
+  /* --- Polish loop (pol-): Terminal Stylist (tst) and Delight (dlt); blue accent, orange only for the picked "before" line, −/+ diff markers as the non-colour cue --- */
+  .tst, .dlt { --lg: #79c0ff; }
+  .pol-svg { left: 150px; top: 282px; width: 1620px; height: 540px; }
+  .pol-svg .fm-wire.g { stroke: #9198a1; stroke-dasharray: 10 8; } .pol-svg .mra-l.g { fill: #9198a1; }
+  .pol-card { fill: #0d1117d9; stroke: #3d444d; stroke-width: 2; }
+  .pol-card-t { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .1em; }
+  .pol-row rect { fill: transparent; stroke: transparent; stroke-width: 2; transition: all .3s; }
+  .pol-row text { font: 500 19px var(--mono); white-space: pre; }
+  .pol-was { fill: #9198a1; transition: fill .3s; }
+  .pol-now { fill: #79c0ff; opacity: .4; transition: opacity .5s; }
+  .pol-dot { fill: #3d444d; }
+  .dlt-svg { position: absolute; left: 60px; top: 282px; width: 1800px; height: 530px; overflow: visible; font-family: var(--sans); }
+  .dlt-gen { opacity: .18; transition: opacity .6s; } .dlt-gen.on { opacity: .55; } .dlt-gen.cur { opacity: 1; }
+  .dlt-card { fill: #0d1117d9; stroke: #3d444d; stroke-width: 2; transition: all .4s; }
+  .dlt-gen.cur .dlt-card { stroke: #4493f8; filter: drop-shadow(0 0 12px #1f6feb55); }
+  .dlt-tag { fill: #79c0ff; font: 600 17px var(--mono); letter-spacing: .1em; }
+  .dlt-ico circle { fill: none; stroke: #9198a1; stroke-width: 3; } .dlt-ico circle + circle { fill: #9198a1; }
+  .dlt-title { fill: #f0f6fc; font: 600 23px var(--sans); }
+  .dlt-lab rect { fill: #4493f826; stroke: #4493f8; } .dlt-lab.ck rect { fill: #db6d2826; stroke: #db6d28; }
+  .dlt-lab text { fill: #f0f6fc; font: 500 15px var(--mono); text-anchor: middle; }
+  .dlt-hr { stroke: #3d444d; stroke-width: 2; }
+  .dlt-body { fill: #e6edf3; font: 500 19px var(--mono); white-space: pre; } .dlt-body.ft { fill: #9198a1; }
+  .dlt-scope { fill: #9198a1; font: 500 17px var(--mono); }
+  .dlt-track { fill: #21262d; } .dlt-fill { fill: #4493f8; } .dlt-miss { fill: none; stroke: #db6d28; stroke-width: 2; stroke-dasharray: 6 5; }
+  .dlt-out { fill: #f0f6fc; font: 600 21px var(--mono); }
+  .dlt-step { opacity: 0; transition: opacity .6s; } .dlt-step.on { opacity: 1; }
+  .dlt-step path { stroke: #79c0ff; stroke-width: 3; fill: none; }
+  .dlt-step text { fill: #79c0ff; font: 600 17px var(--mono); text-anchor: middle; }
+  .tst .pol-now { fill: #e6edf3; }
+  .pol-t-ok { fill: #3fb950; font-weight: 700; font-size: 24px; } .pol-t-wn { fill: #e3b341; font-weight: 700; font-size: 24px; } .pol-t-li { fill: #ab7df8; } .pol-t-hd { fill: #f0f6fc; font-weight: 800; text-decoration: underline; }
+  .pol-row.pick rect { fill: #db6d2814; stroke: #db6d28; filter: drop-shadow(0 0 10px #db6d2855); }
+  .pol-row.pick .pol-was { fill: #ffa657; }
+  .pol-row.fix rect { fill: #4493f814; stroke: #4493f8; }
+  .pol-row.fix .pol-was { fill: #6e7681; text-decoration: line-through; }
+  .pol-row.fix .pol-now { opacity: 1; }
+  .pol-chip rect { fill: #0d1117; stroke: #9198a1; stroke-width: 2; }
+  .pol-chip text { fill: #f0f6fc; font: 600 20px var(--sans); }
+  .pol-cap { fill: #9198a1; font: 500 16px var(--mono); letter-spacing: .06em; text-anchor: middle; }
+  .pol-ship { opacity: 0; transition: opacity .5s; } .pol-ship.on { opacity: 1; }
+  .pol-ship-m { fill: #9198a1; font: 600 19px var(--mono); letter-spacing: .06em; }
+  .pol-ship-t { fill: #f0f6fc; font: 600 24px var(--sans); }
+  .pol-add { fill: #79c0ff; } .pol-del { fill: #ffa657; }
   /* --- Continuous Web Accessibility (a11y-): measured docs-site fixes, blue accent, orange only for regressions --- */
   .a11y { --lg: #79c0ff; }
   .a11y .slide-head h2 { font-size: 96px; }
@@ -899,6 +941,47 @@
   .cpr-cap span.on { opacity: 1; }
   .cpr-cap span.g { color: #79c0ff; } .cpr-cap span.r { color: #ffa657; } .cpr-cap span.o { color: #e3b341; }
   .cpr-cap.swap b { animation: rise .6s cubic-bezier(.2,.9,.2,1) both; }
+  .cpf-svg { position: absolute; left: 60px; top: 290px; width: 1800px; height: 560px; overflow: visible; font-family: var(--sans); --c: #79c0ff; }
+  .cpf-run { fill: #9198a1; font: 600 18px var(--mono); letter-spacing: .14em; }
+  .cpf-lbl { fill: #6e7681; font: 600 14px var(--mono); letter-spacing: .14em; }
+  .cpf-reel rect { fill: #0d1117e6; stroke: #3d444d; stroke-width: 2; transition: stroke .3s, filter .3s; }
+  .cpf-reel text { fill: #c9d1d9; font: 600 26px var(--mono); text-anchor: middle; }
+  .cpf-reel.spin text { fill: #6e7681; filter: blur(1.2px); }
+  .cpf-reel.on rect { stroke: var(--c); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--c) 33%, transparent)); } .cpf-reel.on text { fill: #f0f6fc; }
+  .cpf-chip rect { fill: #151b23; stroke: #3d444d; stroke-width: 1.5; transition: stroke .3s, fill .3s; }
+  .cpf-chip.low rect { stroke-dasharray: 5 4; }
+  .cpf-chip text { fill: #9198a1; font: 500 15px var(--mono); }
+  .cpf-chip .n { text-anchor: end; fill: #6e7681; font-weight: 700; }
+  .cpf-chip.on rect { stroke: var(--c); stroke-dasharray: 0; fill: #161b22; } .cpf-chip.on text { fill: #f0f6fc; } .cpf-chip.on .n { fill: var(--c); }
+  .cpf-br { fill: #6e7681; font: 500 22px var(--mono); text-anchor: middle; opacity: 0; transition: opacity .3s; } .cpf-br.on { opacity: 1; } .cpf-br tspan { fill: var(--c); font-weight: 700; }
+  .cpf-g { display: none; } .cpf-g.on { display: inline; }
+  .cpf-ge { fill: none; stroke: #3d444d; stroke-width: 3; opacity: 0; transition: opacity .3s, stroke .3s; } .cpf-ge.on { opacity: 1; stroke: color-mix(in srgb, var(--c) 70%, #3d444d); }
+  .cpf-gn { opacity: 0; transition: opacity .3s; } .cpf-gn.on { opacity: 1; }
+  .cpf-gn circle { fill: #161b22; stroke: var(--c); stroke-width: 3; }
+  .cpf-gn.base circle { stroke: #6e7681; } .cpf-gn.m circle { fill: color-mix(in srgb, var(--c) 30%, #161b22); stroke-width: 4; }
+  .cpf-gn text { fill: #c9d1d9; font: 500 16px var(--mono); text-anchor: middle; }
+  .cpf-gn.ghost circle { stroke: #6e7681; stroke-dasharray: 4 4; fill: none; } .cpf-gn.ghost text { fill: #6e7681; text-decoration: line-through; }
+  .cpf-box { opacity: .35; transition: opacity .3s; } .cpf-box.on { opacity: 1; }
+  .cpf-box rect { fill: #0d1117e6; stroke: #3d444d; stroke-width: 2; } .cpf-box.on rect { stroke: var(--c); }
+  .cpf-box text { fill: #c9d1d9; font: 500 18px var(--mono); } .cpf-box .k { fill: #9198a1; font-size: 14px; letter-spacing: .1em; }
+  .cpf-w { fill: none; stroke: #3d444d; stroke-width: 2; stroke-dasharray: 6 6; }
+  .cpf-ck { opacity: .45; transition: opacity .3s; } .cpf-ck.on { opacity: 1; }
+  .cpf-ck rect { fill: #151b23; stroke: #3d444d; stroke-width: 1.5; } .cpf-ck.on rect { stroke: color-mix(in srgb, var(--c) 60%, #3d444d); }
+  .cpf-ck text { fill: #c9d1d9; font: 500 16px var(--mono); } .cpf-ck .v { fill: var(--c); font: 700 20px var(--mono); text-anchor: end; opacity: 0; } .cpf-ck.on .v { opacity: 1; }
+  .cpf-pr { opacity: 0; transition: opacity .4s; } .cpf-pr.on { opacity: 1; }
+  .cpf-pr.hit { animation: cpr-hit .5s cubic-bezier(.3,1.6,.4,1); transform-box: fill-box; transform-origin: center; }
+  .cpf-pr > rect { fill: #161b22; stroke: var(--c); stroke-width: 2; filter: drop-shadow(0 0 12px color-mix(in srgb, var(--c) 33%, transparent)); }
+  .cpf-pr .t { fill: #f0f6fc; font: 600 20px var(--sans); } .cpf-pr .s { fill: #9198a1; font: 500 14px var(--mono); }
+  .cpf-pr .b rect { fill: none; stroke: #6e7681; stroke-width: 1.5; } .cpf-pr .b text { fill: #c9d1d9; font: 500 14px var(--mono); text-anchor: middle; }
+  .cpf-pr .b.a rect { stroke: var(--c); } .cpf-pr .b.a text { fill: var(--c); }
+  .cpf-nt { fill: #9198a1; font: 500 15px var(--mono); opacity: 0; transition: opacity .4s; } .cpf-nt.on { opacity: 1; }
+  .cpf-dot { fill: #f0f6fc; filter: drop-shadow(0 0 8px #f0f6fc55); transition: opacity .2s; }
+  .dhm.cpf-m { left: 160px; width: 1640px; gap: 40px; } .cpf-m .dhm-k { gap: 30px; }
+  .cpf-m .dhm-tl rect { fill: #79c0ff; } .cpf-m .dhm-tl rect.lo { fill: #79c0ff66; }
+  .cpf-m .dhm-tl .v { fill: #c9d1d9; font: 600 13px var(--mono); text-anchor: middle; }
+  .cpf-m .dhm-tl .m { font-size: 12px; }
+  .dhm-cap.cpf-cap { left: 160px; }
+  .cpr-evb { position: absolute; left: 1010px; top: 404px; }
   .fv-chip rect { fill: #0d1117; stroke: #9198a1; stroke-width: 2; transition: all .3s; }
   .fv-chip.on rect { stroke: #3fb950; filter: drop-shadow(0 0 10px #3fb950); }
   .fv-chip text { fill: #f0f6fc; font: 600 20px var(--sans); text-anchor: middle; }
@@ -2613,6 +2696,60 @@
   .nz-rej.hot { background: #db6d2826; box-shadow: 0 0 34px -8px #db6d2899; }
   .nz-rej b { font: 700 16px/1 var(--mono); letter-spacing: .08em; color: #ffa657; }
   .nz-rej span { font: 500 13px/1 var(--mono); color: #d1d7e0; }
+  .awl-file, .awl-run, .awl-out { position: absolute; border-radius: 16px; background: #0d1117f2; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; opacity: 0; }
+  .active .awl-file, .active .awl-run, .active .awl-out { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 300ms + 250ms); }
+  .awl-file { left: 90px; width: 560px; }
+  .awl-file .cm-tab, .awl-run .cm-tab, .awl-out .cm-tab { height: 44px; font-size: 18px; }
+  .awl-file .cm-tab .sv, .awl-run .cm-tab .sv, .awl-out .cm-tab .sv { margin-left: auto; font-size: 13px; letter-spacing: .08em; color: #79c0ff; }
+  .awl-code { padding: 10px 0 12px; font: 500 15px/22px var(--mono); color: #d1d7e0; white-space: pre; }
+  .awl-l { position: relative; height: 22px; padding: 0 20px; transition: background .3s, box-shadow .3s; }
+  .awl-l.cur { background: #4493f81a; box-shadow: inset 3px 0 #4493f8; }
+  .awl-l.bad { background: #db6d2814; box-shadow: inset 3px 0 #db6d28; }
+  .awl-l.bad.hot { background: #db6d2838; }
+  .awl-m { position: absolute; right: 12px; top: 0; font: 700 13px/22px var(--mono); font-style: normal; color: #ffa657; opacity: 0; }
+  .awl-l.bad .awl-m { opacity: 1; }
+  .awl-run { left: 690px; top: 290px; width: 560px; height: 545px; }
+  .awl-lab { display: block; font: 600 12px/1 var(--mono); font-style: normal; letter-spacing: .12em; color: #656c76; }
+  .awl-asts { display: flex; align-items: center; gap: 10px; padding: 18px 22px 6px; }
+  .awl-asts .awl-lab { margin-right: 4px; }
+  .awl-asts em { margin-left: auto; font: 500 14px/1 var(--mono); font-style: normal; color: #656c76; }
+  .awl-ast { padding: 6px 11px; border-radius: 8px; border: 1px solid #3d444d; font: 600 14px/1 var(--mono); color: #9198a1; transition: border-color .3s, background .3s, color .3s; }
+  .awl-ast.on { border-color: #4493f8; background: #4493f826; color: #f0f6fc; }
+  .awl-rule { margin: 14px 22px 0; padding: 12px 16px; border-radius: 12px; background: #161b22; border: 1px solid #30363d; font: 500 16px/28px var(--mono); color: #9198a1; transition: border-color .3s, box-shadow .3s; }
+  .awl-run.live .awl-rule { border-color: #db6d28; box-shadow: 0 0 34px -12px #db6d28aa; }
+  .awl-rh { color: #656c76; }
+  .awl-f { display: grid; grid-template-columns: 112px 1fr; padding-left: 20px; }
+  .awl-f i { font-style: normal; color: #79c0ff; }
+  .awl-f span { color: #d1d7e0; white-space: nowrap; }
+  .awl-f .id { color: #f0f6fc; font-weight: 700; }
+  .awl-f .sev { color: #ffa657; font-weight: 700; }
+  .awl-f .sev.w { color: #d1d7e0; }
+  .awl-detail { padding: 16px 22px 0; opacity: 0; }
+  .awl-run.live .awl-detail { opacity: 1; }
+  .awl-run.swap .awl-rule > .awl-f span, .awl-run.swap .awl-detail p, .awl-run.swap .awl-detail pre { animation: awl-swap .45s ease both; }
+  @keyframes awl-swap { from { opacity: 0; transform: translateY(6px); } }
+  .awl-why { margin: 8px 0 16px; min-height: 48px; font: 500 17px/1.4 var(--sans); color: #f0f6fc; }
+  .awl-fix { margin: 8px 0 0; padding: 10px 14px; border-radius: 10px; background: #4493f814; box-shadow: inset 3px 0 #4493f8; font: 500 14px/22px var(--mono); color: #79c0ff; white-space: pre; overflow: hidden; }
+  .awl-out { left: 1290px; top: 290px; width: 540px; height: 545px; }
+  .awl-d { display: grid; grid-template-columns: 34px 1fr auto; column-gap: 8px; align-items: baseline; margin: 0 14px; padding: 7px 8px; border-bottom: 1px solid #21262d; opacity: 0; transform: translateX(-12px); transition: opacity .35s, transform .35s, background .3s; }
+  .awl-d.on { opacity: 1; transform: none; }
+  .awl-d.hot { background: #db6d2826; border-radius: 8px; }
+  .awl-d > i { grid-row: span 2; font: 700 18px/1 var(--mono); font-style: normal; color: #ffa657; }
+  .awl-d.w > i { color: #d1d7e0; }
+  .awl-d b { font: 600 15px/1.25 var(--mono); color: #f0f6fc; }
+  .awl-d em { font: 600 12px/1 var(--mono); font-style: normal; letter-spacing: .06em; color: #ffa657; }
+  .awl-d.w em { color: #9198a1; }
+  .awl-d span { grid-column: 2 / span 2; font: 500 13px/1.35 var(--mono); color: #9198a1; white-space: nowrap; }
+  .awl-wire { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; opacity: 0; transition: opacity .3s; }
+  .awl-wire.on { opacity: 1; }
+  .awl-wire path { fill: none; stroke: #ffa657; stroke-width: 2.5; stroke-dasharray: 8 8; filter: drop-shadow(0 0 6px #db6d28); animation: nz-flow .9s linear infinite; }
+  .awl-wire circle { fill: #ffa657; }
+  .awl-foot { position: absolute; left: 90px; top: 866px; width: 1740px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .awl-card { padding: 14px 20px; border-radius: 14px; background: #0d1117f8; border: 1px solid #3d444d; opacity: 0; }
+  .active .awl-card { animation: rise .7s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 140ms + 1.1s); }
+  .awl-card b { display: block; font-size: 20px; line-height: 1.2; font-variation-settings: "wght" 700, "wdth" var(--wdth); color: #f0f6fc; }
+  .awl-card b i { font-style: normal; color: #79c0ff; margin-right: 8px; }
+  .awl-card span { display: block; margin-top: 6px; font: 500 14px/1.4 var(--mono); color: #9198a1; }
 
   /* ---- Sandboxed Steps (sbx-) ---- */
   .sbx { --lg: #79c0ff; }
@@ -3950,6 +4087,35 @@
   .sir-fade { opacity: 0; transition: opacity .6s; } .sir-in .sir-fade { opacity: 1; }
   .sir-ev { fill: #a5d6ff; font: 600 17px var(--mono); }
   .sir-cap { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .06em; }
+  .ij { --lg: #d2a8ff; }
+  .ij-svg { position: absolute; left: 110px; top: 258px; width: 1700px; height: 790px; overflow: visible; }
+  .ij-card { fill: #0d1117e0; stroke: #3d444d; stroke-width: 2; }
+  .ij-h { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .1em; }
+  .ij-tag { fill: #d2a8ff; font: 600 14px var(--mono); letter-spacing: .12em; }
+  .ij-f { fill: #c9d1d9; font: 500 16px var(--mono); }
+  .ij-n { fill: #9198a1; font: 500 15px var(--mono); }
+  .ij-ax { fill: #6e7681; font: 500 15px var(--mono); }
+  .ij-lim { stroke-width: 2; stroke-dasharray: 6 5; }
+  .ij-lim.c { stroke: #d2a8ff; } .ij-lim.x { stroke: #9198a1; }
+  .ij-lt { font: 600 15px var(--mono); } .ij-lt.c { fill: #d2a8ff; } .ij-lt.x { fill: #9198a1; }
+  .ij-old { fill: #db6d2826; stroke: #ffa657; stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .ij-bar { fill: #db6d28; transition: fill .5s; }
+  .ij-bar.ok { fill: #4493f8; }
+  .ij-base { stroke: #3d444d; stroke-width: 2; }
+  .ij-v { fill: #f0f6fc; font: 700 46px var(--display); }
+  .ij-v.s { font-size: 38px; }
+  .ij-l { fill: #9198a1; font: 500 16px var(--mono); }
+  .ij-st { fill: #c9d1d9; font: 500 16px var(--mono); transition: fill .3s; }
+  .ij-st.on { fill: #f0f6fc; }
+  .ij-sn { fill: #6e7681; font: 700 16px var(--mono); transition: fill .3s; }
+  .ij-sn.on { fill: #d2a8ff; }
+  .ij-hl { fill: #d2a8ff1f; stroke: #d2a8ff; stroke-width: 1.5; transition: transform .45s cubic-bezier(.2,.9,.2,1); }
+  .ij-mb { fill: #d2a8ff; transform-box: fill-box; transform-origin: center bottom; transform: scaleY(0); transition: transform .9s cubic-bezier(.2,.9,.2,1); }
+  .ij-in .ij-mb { transform: scaleY(1); }
+  .ij-ms line { stroke: #9198a1; stroke-width: 1.5; stroke-dasharray: 4 5; }
+  .ij-ms text { fill: #c9d1d9; font: 600 14px var(--mono); }
+  .ij-low { opacity: 0; transition: opacity .7s; } .ij-in .ij-low { opacity: 1; }
+  .ij-cap { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .06em; }
 
   /* --- Workflow Maintenance: simulated terminal + synthetic file tree + who-does-what legend + step rail --- */
   .wlc { --lg: #d2a8ff; --k: #d2a8ff; }
@@ -7492,6 +7658,246 @@
     });
   }
 
+  // Actions Linting: gh aw lint runs one read-only rule runner over the authored AW AST and native Actions ASTs; findings wire from line to rule to diagnostic
+  {
+    resetIndex();
+    // [file, line, finding index or -1]
+    const FILES = [
+      {
+        name: "triage.md",
+        tag: "AUTHORED · AW AST",
+        top: 290,
+        lines: [
+          ["on:"],
+          ["  pull_request_target:", 0],
+          ["permissions: write-all", 1],
+          ["network:"],
+          ['  allowed: ["*"]', 2],
+          ["steps:"],
+          ["  - uses: actions/checkout@v4", 3],
+          ['  - run: echo "${{ github.event.pull_request.title }}"', 4],
+        ],
+      },
+      {
+        name: "release.yml",
+        tag: "NATIVE · ACTIONS AST",
+        top: 562,
+        lines: [
+          ["on:"],
+          ["  push: { tags: [v*] }"],
+          ["jobs:"],
+          ["  publish:"],
+          ["    steps:"],
+          ["      - uses: actions/cache@v4", 5],
+          ['      - run: curl -fsSL "$INSTALLER" | bash', 6],
+          ["      - run: npx semantic-release", 7],
+          ['      - run: echo "${{ secrets.NPM_TOKEN }}"', 8],
+        ],
+      },
+    ];
+    // [rule, threat ID, severity, file · AST path]
+    const FINDINGS = [
+      ["dangerous-triggers", "CTR-008", "w", "triage.md · on.pull_request_target"],
+      ["permission-scope", "CTR-001", "e", "triage.md · permissions"],
+      ["network-scope", "CTR-011", "e", "triage.md · network.allowed[0]"],
+      ["action-pin", "CTR-002", "e", "triage.md · steps[0].uses"],
+      ["template-injection", "CTR-006", "e", "triage.md · steps[1].run"],
+      ["cache-poisoning", "", "w", "release.yml · jobs.publish.steps[0]"],
+      ["remote-script-execution", "", "w", "release.yml · jobs.publish.steps[1].run"],
+      ["unpinned-package-exec", "", "w", "release.yml · jobs.publish.steps[2].run"],
+      ["secret-leak", "CTR-017", "e", "release.yml · jobs.publish.steps[3].run"],
+    ];
+    // per finding: [targets, what the check sees, fix lines]
+    const RULES = [
+      ["AWAST | ActionsAST", "Fork pull requests run with base-repository secrets and write tokens.", ["on: pull_request", "# or keep roles: admin, maintainer, write"]],
+      ["AWAST | ActionsAST", "Blanket write-all grants every scope to every step.", ["permissions:", "  contents: read"]],
+      ["AWAST", "A bare * lets the agent reach any domain.", ["network:", "  allowed: [defaults, github]"]],
+      ["AWAST | ActionsAST", "A tag can be moved to new code after review.", ["- uses: actions/checkout@<commit-sha> # v4"]],
+      ["AWAST | ActionsAST", "An attacker-controlled title is spliced into shell code.", ["env: { TITLE: ${{ github.event.pull_request.title }} }", 'run: echo "$TITLE"']],
+      ["AWAST | ActionsAST", "A tag release restores a cache any branch could have written.", ["# release jobs: no actions/cache", "# build from a clean tree"]],
+      ["AWAST | ActionsAST", "Downloaded code runs straight from the network.", ['curl -fsSLo install.sh "$INSTALLER"', "sha256sum -c install.sh.sha256 && bash install.sh"]],
+      ["AWAST | ActionsAST", "npx fetches whatever version is published today.", ["- run: npx semantic-release@24.2.0"]],
+      ["AWAST | ActionsAST", "The secret flows into the job log.", ["env: { NPM_TOKEN: ${{ secrets.NPM_TOKEN }} }", "run: npm publish   # never echo it"]],
+    ];
+    const tint = s => {
+      const m = s.match(/^(\s*(?:- )?)([\w-]+)(:)(.*)$/);
+      return m ? [m[1], h("span", { class: "ch-k" }, m[2]), m[3], h("span", { class: "ch-v" }, m[4])] : h("span", { class: "ch-v" }, s);
+    };
+    const seq = [];
+    const cards = FILES.map((f, i) =>
+      h(
+        "div",
+        { class: "awl-file", "--i": i, style: { top: `${f.top}px` } },
+        h("div", { class: "cm-tab" }, f.name, h("span", { class: "sv" }, f.tag)),
+        h(
+          "div",
+          { class: "awl-code" },
+          f.lines.map(([s, k]) => {
+            const el = h("div", { class: "awl-l" }, tint(s), k === undefined ? null : h("i", { class: "awl-m" }, FINDINGS[k][2] === "e" ? "✗" : "⚠"));
+            seq.push({ el, k: k === undefined ? -1 : k });
+            return el;
+          })
+        )
+      )
+    );
+    const astEls = [h("span", { class: "awl-ast" }, "AW AST"), h("span", { class: "awl-ast" }, "Actions AST")];
+    const rf = {};
+    const field = (k, cls) => h("div", { class: "awl-f" }, h("i", {}, k), (rf[k] = h("span", { class: cls || "" }, "")));
+    const rule = h("div", { class: "awl-rule" }, h("div", { class: "awl-rh" }, "Rule{"), field("ID", "id"), field("Threat"), field("Severity", "sev"), field("Targets"), h("div", { class: "awl-rh" }, "}"));
+    const checkEl = h("p", { class: "awl-why" });
+    const fixEl = h("pre", { class: "awl-fix" });
+    const detail = h("div", { class: "awl-detail" }, h("i", { class: "awl-lab" }, "CHECKS"), checkEl, h("i", { class: "awl-lab" }, "FIX"), fixEl);
+    const run = h(
+      "div",
+      { class: "awl-run", "--i": 2 },
+      h("div", { class: "cm-tab" }, "$ gh aw lint", h("span", { class: "sv" }, "READ-ONLY · NO RECOMPILE")),
+      h("div", { class: "awl-asts" }, h("i", { class: "awl-lab" }, "PARSES"), astEls, h("em", {}, "→ one runner")),
+      rule,
+      detail
+    );
+    const showRule = k => {
+      const [id, ctr, sev, path] = FINDINGS[k],
+        [targets, why, fix] = RULES[k];
+      rf.ID.textContent = id;
+      rf.Threat.textContent = ctr || "—";
+      rf.Severity.textContent = sev === "e" ? "Error" : "Warning";
+      rf.Severity.className = "sev" + (sev === "w" ? " w" : "");
+      rf.Targets.textContent = targets;
+      checkEl.textContent = why;
+      fixEl.textContent = fix.join("\n");
+      const aw = path.startsWith("triage");
+      astEls[0].classList.toggle("on", aw);
+      astEls[1].classList.toggle("on", !aw);
+      run.classList.remove("swap");
+      void run.offsetWidth;
+      run.classList.add("swap", "live");
+    };
+    const diags = FINDINGS.map(([rule, ctr, sev, path]) =>
+      h("div", { class: "awl-d" + (sev === "w" ? " w" : "") }, h("i", {}, sev === "e" ? "✗" : "⚠"), h("b", {}, rule), h("em", {}, (sev === "e" ? "ERROR" : "WARN") + (ctr ? ` · ${ctr}` : "")), h("span", {}, path))
+    );
+    const out = h("div", { class: "awl-out", "--i": 3 }, h("div", { class: "cm-tab" }, "diagnostics", h("span", { class: "sv" }, "PATHS, NEVER VALUES")), diags);
+    const wire = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    const dots = [0, 1, 2].map(() => document.createElementNS("http://www.w3.org/2000/svg", "circle"));
+    dots.forEach(d => d.setAttribute("r", "5"));
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "awl-wire");
+    svg.setAttribute("viewBox", "0 0 1920 1080");
+    svg.append(wire, ...dots);
+    const foot = h(
+      "div",
+      { class: "awl-foot" },
+      h("div", { class: "awl-card", "--i": 0 }, h("b", {}, h("i", {}, "+"), "External scanners"), h("span", {}, "compile --actionlint --zizmor --poutine on lock files")),
+      h("div", { class: "awl-card", "--i": 1 }, h("b", {}, h("i", {}, "!"), "Strict by default"), h("span", {}, "AW policy findings fail the compile; native Actions warn")),
+      h("div", { class: "awl-card", "--i": 2 }, h("b", {}, h("i", {}, "↻"), "Rules grow daily"), h("span", {}, "Linter Factory and Rule Minter agents draft new rules"))
+    );
+    const sec = h(
+      "section",
+      { class: "slide awl" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Static analysis · two ASTs, one rule runner"), h("h2", {}, letters("Actions "), letters("Linting", "l-grad"))),
+      cards,
+      run,
+      out,
+      svg,
+      foot
+    );
+    // finding k → its source line
+    const lineOf = FINDINGS.map((_, k) => seq.find(s => s.k === k).el);
+    const REVEAL = 1.6,
+      STEP = 0.2,
+      DWELL = 1.3,
+      HOT = 2.4;
+    const at = [];
+    let acc = REVEAL;
+    for (const s of seq) {
+      at.push(acc);
+      acc += s.k >= 0 ? DWELL : STEP;
+    }
+    const DONE = acc;
+    const box = el => {
+      const r = el.getBoundingClientRect(),
+        b = sec.getBoundingClientRect(),
+        z = b.width / 1920 || 1;
+      return { x: (r.left - b.left) / z, y: (r.top - b.top) / z, w: r.width / z, h: r.height / z };
+    };
+    let t0 = 0,
+      seen = 0,
+      found = 0,
+      skip = false,
+      hot = -2;
+    const focus = k => {
+      if (k === hot) return;
+      hot = k;
+      lineOf.forEach((l, i) => l.classList.toggle("hot", i === k));
+      diags.forEach((d, i) => d.classList.toggle("hot", i === k));
+      svg.classList.toggle("on", k >= 0);
+      if (k < 0) return;
+      showRule(k);
+      const a = box(lineOf[k]),
+        c = box(rule),
+        d = box(diags[k]);
+      const p = [650, a.y + a.h / 2],
+        q1 = [690, c.y + c.h / 2],
+        q2 = [1250, c.y + c.h / 2],
+        r = [d.x, d.y + d.h / 2];
+      wire.setAttribute(
+        "d",
+        `M${p[0]},${p[1]} C${p[0] + 24},${p[1]} ${q1[0] - 24},${q1[1]} ${q1[0]},${q1[1]} M${q2[0]},${q2[1]} C${q2[0] + 24},${q2[1]} ${r[0] - 24},${r[1]} ${r[0]},${r[1]}`
+      );
+      [p, q1, r].forEach(([x, y], i) => {
+        dots[i].setAttribute("cx", x);
+        dots[i].setAttribute("cy", y);
+      });
+    };
+    slides.push({
+      group: "security",
+      under: "supply-chain",
+      notes:
+        "What: gh aw lint runs one read-only rule runner over two ASTs, authored AW Markdown and native Actions YAML, without recompiling. Each rule declares an id, an optional compiler threat ID (CTR), the ASTs it targets and a check. Diagnostics carry rule, threat ID, severity and an AST path, never secret values; secret-leak follows secrets through env, shell and step outputs to logs and other sinks. Both workflows and every finding here are synthetic.\nWhy: Supply chain attacks arrive through workflow files: mutable tags, injected expressions, piped installers, unpinned packages, leaked tokens. Static analysis stops them before anything runs, for hand-written Actions too. Strict AW makes policy findings errors; native Actions findings are warnings.\nWhen: Run gh aw lint in CI and before review. Add --actionlint, --zizmor or --poutine to gh aw compile for external scanners. The daily Actions and AW Linter Factory and Lint Rule Minter workflows propose new rules from evidence as draft pull requests.",
+      enter() {
+        t0 = 0;
+        seen = found = 0;
+        skip = false;
+        hot = -2;
+        seq.forEach(s => s.el.classList.remove("cur", "bad", "hot"));
+        diags.forEach(d => d.classList.remove("on", "hot"));
+        run.classList.remove("live", "swap");
+        astEls.forEach(a => a.classList.remove("on"));
+        focus(-1);
+      },
+      onNext() {
+        if (found >= FINDINGS.length) return false;
+        skip = true;
+        return true;
+      },
+      tick(t) {
+        if (!t0) t0 = t;
+        if (skip) {
+          skip = false;
+          const next = seq.findIndex((s, i) => i >= seen && s.k >= 0);
+          t0 = Math.min(t0, t - at[next] * 1000);
+        }
+        const e = (t - t0) / 1000;
+        let n = 0;
+        while (n < seq.length && at[n] <= e) n++;
+        while (seen < n) {
+          if (seen) seq[seen - 1].el.classList.remove("cur");
+          const s = seq[seen];
+          s.el.classList.add("cur");
+          if (s.k >= 0) {
+            s.el.classList.add("bad");
+            diags[s.k].classList.add("on");
+            sfx.pop(FINDINGS[s.k][2] === "e" ? 0 : s.k + 3);
+            found++;
+          }
+          seen++;
+        }
+        if (e >= DONE && seen) seq[seen - 1].el.classList.remove("cur");
+        focus(e < DONE ? (seen && seq[seen - 1].k >= 0 ? seq[seen - 1].k : hot >= 0 && e - at[seen - 1] < STEP ? hot : -1) : Math.floor((e - DONE) / HOT) % FINDINGS.length);
+      },
+      el: sec,
+    });
+  }
+
   // Safe outputs: the boxed agent can't create an issue, so it proposes create-issue; threat detection scans it; a separate job writes it
   {
     const AG = pickAgent();
@@ -7608,6 +8014,27 @@
     slides.push({
       key: "safe-outputs",
       group: "security",
+      evidence: {
+        kind: "yaml",
+        title: "Real safe-outputs: declared writes, with limits",
+        file: ".github/workflows/semantic-function-refactor.md",
+        first: 25,
+        lines: [
+          "safe-outputs:",
+          "  close-issue:",
+          "    required-title-prefix: \"[refactor] \"",
+          "    target: \"*\"",
+          "    max: 10",
+          "  create-issue:",
+          "    expires: 2d",
+          "    title-prefix: \"[refactor] \"",
+          "    labels: [refactoring, code-quality, automated-analysis, scooby-snack]",
+          "    max: 1",
+        ],
+        mark: [27, 28, 29, 32, 33, 34],
+        note: "Each write the agent may propose is declared here, with its max, labels, title-prefix and target; nothing else is applied.",
+        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34",
+      },
       notes:
         "What: An illustrative run with a synthetic issue. Front matter declares safe-outputs: create-issue with title-prefix, labels and max: 3, plus add-comment limited by target: triggering. The read-only agent's direct write is refused, so it proposes the issue through the typed create_issue tool. An isolated threat-detection job with no tools checks the proposal; only on a clean verdict does a separate job with issues: write create it, adding the declared prefix and labels.\nWhy: Model output never mutates the repository directly; the YAML, not the prompt, fixes which types, how many (max), where (target) and what extras (labels, title-prefix) a run may write. Options such as close-older-issues and hide-older-comments keep reruns tidy.\nWhen: Declare a safe output for every repository write an agent needs: issues, comments, pull requests, labels. Start with low max values and widen them deliberately.",
       enter() {
@@ -9008,6 +9435,24 @@
       );
       slides.push({
         group: "process",
+        evidence: {
+          kind: "yaml",
+          title: "Real slash and label commands",
+          file: ".github/workflows/cloclo.md",
+          first: 4,
+          lines: [
+            "on:",
+            "  slash_command:",
+            "    name: cloclo",
+            "    strategy: centralized",
+            "  label_command:",
+            "    name: cloclo",
+            "    strategy: decentralized",
+          ],
+          mark: [5, 6, 8, 9],
+          note: "One slash_command and one label_command entry; the compiler expands them into the real issue, comment, pull request and discussion events.",
+          href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L4-L10",
+        },
         key: "commands",
         notes:
           "What: An illustrative example with a synthetic thread and pull request. Actions has no slash-command or label-command events, so gh-aw expands one line, such as on: /review or label_command: deploy, into the real triggers plus a guard. /review fires only as the first word; the deploy label is removed when the run starts so it can be reapplied.\nWhy: Fewer accidental runs, admission limited to admin, maintainer or write roles by default, and visible feedback in the thread.\nWhen: Use commands when people should pull an agent into a conversation on demand.",
@@ -14487,6 +14932,21 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "Real engine and model provider",
+        file: ".github/workflows/cloclo.md",
+        first: 30,
+        lines: [
+          "model: router/balanced",
+          "engine:",
+          "  id: codex",
+          "  model-provider: github",
+        ],
+        mark: [32, 33],
+        note: "engine.id picks the coding agent and model-provider picks where its model calls go; the guardrails stay the same.",
+        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L30-L33",
+      },
       key: "providers",
       notes:
         "What: One synthetic workflow switched between coding agents and model providers by changing two front-matter lines: engine (copilot, claude, codex or pi) and model-provider (github, anthropic or openai). Token counts are simulated.\nWhy: The compiler keeps the same guardrails whichever agent runs: the runner and lock file, the network firewall, and a sandbox with no secrets and only read-only tokens. Changing vendor doesn't mean rewriting your automation.\nWhen: Use it to compare agents on one task or follow your provider policy; not every engine runs on every provider, so check the engines reference for availability.",
@@ -15350,6 +15810,21 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real fuzzy daily schedule",
+        file: ".github/workflows/actions-aw-lint-rule-minter.md",
+        first: 5,
+        lines: [
+          "on:",
+          "  schedule: daily",
+          "  workflow_dispatch:",
+          "  skip-if-match: 'is:pr is:open in:title \"[aw-lint-rule]\"'",
+        ],
+        mark: [6, 8],
+        note: "schedule: daily compiles to a stable, scattered time for this workflow; skip-if-match skips the run while its last pull request is still open.",
+        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8",
+      },
       key: "schedules",
       notes:
         "What: Left, measured on gh-aw, snapshot 17 November 2026: the compiled UTC hour and minute of the 111 workflows written as daily or daily on weekdays. The midnight spike is illustrative: the same workflows if all were pinned to 0 0 * * *. The table shows real compiled crons from gh-aw lock files. Right, an illustrative All You Can Eat loop with synthetic issues: a 30-minute schedule plus skip-if-match serves one issue at a time, Mona closes it, and the close reason steers the next one.\nWhy: Fixed crons collide, bursting APIs and rate limits. A fuzzy schedule hashes each workflow's path to a stable hour and minute that avoids 00 and 01 UTC, favours 02 to 05 UTC and dodges quarter-hour peaks: 45 of 111 land in 02 to 05, none at 00 or 01, 98 distinct times.\nWhen: Write daily, weekly or daily around 14:00 instead of a raw cron, unless a run must happen at an exact time.",
@@ -15643,6 +16118,23 @@
     const setNotes = n => (ledgerD.textContent = `${n} notes · queried read-only in SQLite`);
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "Real cache and repository memory",
+        file: ".github/workflows/firewall-escape.md",
+        first: 59,
+        lines: [
+          "  cache-memory: true",
+          "  repo-memory:",
+          "    branch-name: memory/firewall-escape",
+          "    description: \"Persistent storage for firewall escape attempt history and strategies\"",
+          "    max-file-size: 524288  # 512KB",
+          "    max-file-count: 50",
+        ],
+        mark: [59, 60, 61],
+        note: "cache-memory and repo-memory are restored read-only before the agent starts; trusted jobs persist them afterwards, repo-memory on its own branch.",
+        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/firewall-escape.md?plain=1#L59-L64",
+      },
       notes:
         "What: An illustrative run with synthetic files and counts. Four memories are restored read-only before the agent starts: cache-memory (Actions cache, seven days, split by writer trust level), repo-memory (a git branch), comment-memory (a managed comment) and ledgers (append-only records). Trusted jobs persist changes afterwards, the cache only after threat detection.\nWhy: Agents start every run empty; memory lets them build on earlier work without write access. Restored memory is untrusted data, never instructions.\nWhen: Use cache for scratch, repo-memory for durable notes, comment-memory beside the work, ledgers for history.",
       enter() {
@@ -16368,6 +16860,22 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "Real outputs that carry their own end",
+        file: ".github/workflows/daily-news.md",
+        first: 65,
+        lines: [
+          "  create-discussion:",
+          "    expires: 3d",
+          "    category: \"daily-news\"",
+          "    max: 1",
+          "    close-older-discussions: true",
+        ],
+        mark: [66, 69],
+        note: "expires closes the discussion after three days, and close-older-discussions closes the previous report when a new one is posted.",
+        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/daily-news.md?plain=1#L65-L69",
+      },
       notes:
         "What: Three illustrative weeks with synthetic issues: agents try to write nineteen items and only four still need attention. close-older-issues replaces the last report, deduplicate-by-title drops repeats, expires adds a checked expiry marker that a maintenance workflow honours, hide-older-comments minimizes rather than deletes, and stop-after ends a schedule at a deadline.\nWhy: Agents write tirelessly, and human attention is a repository's scarcest resource.\nWhen: Give every recurring output an end; for low-stakes reports, consider discussions or a side repository.",
       enter() {
@@ -17697,6 +18205,175 @@
           low = true;
           svg.classList.add("sir-in");
           sfx.compile();
+        }
+      },
+      el,
+    });
+  }
+
+  // Instructions Janitor: a daily workflow keeps .github/aw instruction contracts inside the first 7,500 bytes, dedupes topics and splits long files; measured byte offsets from its latest run and its pull-request history
+  {
+    resetIndex();
+    // [file, byte where the contract ended before → after the 30 Nov 2026 run]
+    const FILES = [
+      ["safe-outputs-runtime", 27097, 2305],
+      ["debug-playbook", 24175, 4191],
+      ["safe-outputs-management", 21894, 575],
+      ["memory", 21565, 3918],
+      ["otel", 17239, 6744],
+      ["maintainer", 15928, 6939],
+      ["debug-security-review", 13980, 7467],
+      ["skills", 8244, 7376],
+    ];
+    // [value, suffix, label] counters for the latest run
+    const RUN = [
+      [27, " → 0", "files past 7,500 bytes"],
+      [2, " → 0", "files over 400 lines, split"],
+      [106, " / 106", "files pass the prefix check"],
+    ];
+    const STEPS = [
+      "read changes since the latest release",
+      "measure bytes and lines per file",
+      "pack rules and routes above the marker",
+      "move duplicates to one home plus a link",
+      "split files over 400 lines",
+      "open an [instructions] pull request",
+    ];
+    // merged [instructions] pull requests per month, Oct 2025 – Nov 2026
+    const MONTH = [2, 7, 20, 9, 15, 22, 21, 22, 20, 24, 19, 12, 24, 10];
+    // [month index, label, text-anchor]
+    const MS = [
+      [7, "topic files", "middle"],
+      [13, "byte contract", "end"],
+    ];
+    // [value, label]
+    const TOT = [
+      ["238", "pull requests opened"],
+      ["227", "merged · 11 closed"],
+      ["+5,133 −2,794", "lines merged"],
+      ["12", "median lines per PR"],
+    ];
+    const BX = 440,
+      BW = 800,
+      MAXB = 28000,
+      bx = b => BX + (b / MAXB) * BW,
+      fmt = n => n.toLocaleString("en-US");
+    let g = `<rect class="ij-card" x="0" y="0" width="1700" height="360" rx="16"/><text class="ij-h" x="24" y="34">WHERE EACH CONTRACT ENDS · BYTES INTO THE FILE · LATEST RUN</text>`;
+    g += `<line class="ij-lim c" x1="${bx(7500)}" y1="62" x2="${bx(7500)}" y2="340"/><line class="ij-lim x" x1="${bx(8000)}" y1="62" x2="${bx(8000)}" y2="340"/>`;
+    g += `<text class="ij-lt c" x="${bx(7500) - 10}" y="56" text-anchor="end">7,500 contract</text><text class="ij-lt x" x="${bx(8000) + 10}" y="56">8,000 read by Copilot CLI</text>`;
+    FILES.forEach(([f, b, a], i) => {
+      const y = 92 + i * 32;
+      g += `<text class="ij-f" x="24" y="${y}">${f}.md</text><text class="ij-n" x="${BX - 16}" y="${y}" text-anchor="end"><tspan>${fmt(b)}</tspan> → <tspan fill="#79c0ff" font-weight="700">${fmt(a)}</tspan></text>`;
+      g += `<rect class="ij-old" x="${BX}" y="${y - 15}" width="${(bx(b) - BX).toFixed(1)}" height="18" rx="3"/><rect class="ij-bar" id="ijB${i}" x="${BX}" y="${y - 15}" width="${(bx(b) - BX).toFixed(1)}" height="18" rx="3"/>`;
+    });
+    g += `<text class="ij-ax" x="${BX}" y="352">dashed: before the run · solid: after</text>`;
+    g += `<line class="ij-base" x1="1262" y1="28" x2="1262" y2="332"/>`;
+    RUN.forEach(([, , lab], i) => (g += `<text class="ij-v" id="ijR${i}" x="1296" y="${100 + i * 100}">0</text><text class="ij-l" x="1296" y="${128 + i * 100}">${lab}</text>`));
+
+    g += `<g class="ij-low"><rect class="ij-card" x="0" y="380" width="620" height="360" rx="16"/><text class="ij-h" x="24" y="414">EVERY DAY</text><text class="ij-tag" x="596" y="414" text-anchor="end">ILLUSTRATIVE</text>`;
+    g += `<rect class="ij-hl" id="ijHl" x="14" y="430" width="592" height="40" rx="8"/>`;
+    STEPS.forEach((s, i) => {
+      const y = 457 + i * 44;
+      g += `<text class="ij-sn" id="ijN${i}" x="30" y="${y}">${i + 1}</text><text class="ij-st" id="ijS${i}" x="60" y="${y}">${s}</text>`;
+    });
+    g += `<text class="ij-ax" x="24" y="726">nothing to fix: no pull request</text>`;
+
+    g += `<rect class="ij-card" x="640" y="380" width="560" height="360" rx="16"/><text class="ij-h" x="664" y="414">MERGED PULL REQUESTS PER MONTH</text>`;
+    const MX = 672,
+      MSTEP = 500 / MONTH.length,
+      MBASE = 690,
+      MSC = 190 / Math.max(...MONTH);
+    MS.forEach(([i, lab, an]) => {
+      const x = MX + i * MSTEP + MSTEP / 2;
+      g += `<g class="ij-ms"><line x1="${x.toFixed(1)}" y1="456" x2="${x.toFixed(1)}" y2="${MBASE}"/><text x="${(an === "end" ? x + 6 : x).toFixed(1)}" y="448" text-anchor="${an}">${lab}</text></g>`;
+    });
+    MONTH.forEach((n, i) => {
+      const hh = n * MSC;
+      g += `<rect class="ij-mb" style="transition-delay:${(i * 0.05).toFixed(2)}s" x="${(MX + i * MSTEP + 4).toFixed(1)}" y="${(MBASE - hh).toFixed(1)}" width="${(MSTEP - 8).toFixed(1)}" height="${hh.toFixed(1)}" rx="2"/>`;
+    });
+    g += `<line class="ij-base" x1="${MX}" y1="${MBASE}" x2="${MX + 500}" y2="${MBASE}"/>`;
+    [
+      [0, "Oct 2025", "start"],
+      [MONTH.length, "Nov 2026", "end"],
+    ].forEach(([i, m, an]) => (g += `<text class="ij-ax" x="${MX + i * MSTEP}" y="${MBASE + 26}" text-anchor="${an}">${m}</text>`));
+
+    g += `<rect class="ij-card" x="1220" y="380" width="480" height="360" rx="16"/><text class="ij-h" x="1244" y="414">ALL RUNS</text>`;
+    TOT.forEach(([v, lab], i) => (g += `<text class="ij-v s" x="1244" y="${470 + i * 76}">${v}</text><text class="ij-l" x="1244" y="${494 + i * 76}">${lab}</text>`));
+    g += `</g><text class="ij-cap" x="0" y="776">MEASURED · workflow PRs 24 Oct 2025 – 30 Nov 2026 · bytes from the 30 Nov run · snapshot 3 Dec 2026 · daily loop illustrative</text>`;
+
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "ij-svg");
+    svg.setAttribute("viewBox", "0 0 1700 790");
+    svg.innerHTML = g;
+    const $ = id => svg.querySelector("#" + id),
+      bars = FILES.map((_, i) => $("ijB" + i)),
+      run = RUN.map((_, i) => $("ijR" + i)),
+      hl = $("ijHl"),
+      sn = STEPS.map((_, i) => $("ijN" + i)),
+      st = STEPS.map((_, i) => $("ijS" + i));
+    const el = h(
+      "section",
+      { class: "slide ij" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Daily workflow · keeps .github/aw instructions readable in the first 8,000 bytes"), h("h2", {}, letters("Instructions Janitor", "l-grad"))),
+      svg
+    );
+    // ms: bars start shrinking, shrink length, lower cards appear, loop step length
+    const FIX_AT = 900,
+      FIX = 2400,
+      LOW_AT = 2000,
+      STEP_MS = 1100;
+    let t0 = 0,
+      done = -1,
+      low = false,
+      step = -1;
+    const set = p => {
+      const e = 1 - (1 - p) ** 3;
+      FILES.forEach(([, b, a], i) => {
+        const v = b + (a - b) * e;
+        bars[i].setAttribute("width", (bx(v) - BX).toFixed(1));
+        const ok = v <= 7500;
+        bars[i].classList.toggle("ok", ok);
+        if (ok && i > done) {
+          done = i;
+          sfx.pop(i);
+        }
+      });
+      run.forEach((r, i) => {
+        const [n, suf] = RUN[i];
+        r.textContent = i < 2 ? (p >= 1 ? n + suf : String(n)) : Math.round(n * e) + suf;
+      });
+    };
+    const show = k => {
+      hl.style.transform = `translateY(${k * 44}px)`;
+      sn.forEach((s, i) => s.classList.toggle("on", i === k));
+      st.forEach((s, i) => s.classList.toggle("on", i === k));
+    };
+    slides.push({
+      group: "engineering",
+      notes:
+        "What: Instructions Janitor is a daily agentic workflow that tidies the instruction files under .github/aw. Copilot CLI may read only the first 8,000 bytes of a prompt file, so each file keeps its contract, meaning the objective, rules, routes and stop conditions, in the first 7,500 bytes, ending at a marker. The bars are measured from its 30 November 2026 run: 27 contracts ended past the cut, and afterwards all 106 files passed the prefix check. The six-step loop is illustrative. Since October 2025 it opened 238 pull requests and maintainers merged 227, a median of 12 changed lines each.\nWhy: Instructions drift and grow; past the cut, an agent silently loses rules.\nWhen: Use a janitor like this when agents read long guidance files you maintain by hand.",
+      enter() {
+        t0 = 0;
+        done = -1;
+        low = false;
+        step = -1;
+        svg.classList.remove("ij-in");
+        set(0);
+        show(0);
+      },
+      tick(t) {
+        if (!t0) t0 = t;
+        const e = t - t0;
+        set(Math.min(1, Math.max(0, (e - FIX_AT) / FIX)));
+        if (!low && e >= LOW_AT) {
+          low = true;
+          svg.classList.add("ij-in");
+          sfx.compile();
+        }
+        const k = low ? Math.floor((e - LOW_AT) / STEP_MS) % STEPS.length : 0;
+        if (k !== step) {
+          step = k;
+          show(k);
         }
       },
       el,
@@ -26783,6 +27460,407 @@
     });
   }
 
+  // Polish loop: builder for the Terminal Stylist slide. A daily agent samples user-facing output, files one issue, Copilot ships the fix and the matching card row flips from before to after
+  const polishLoop = cfg => {
+    const P = cfg.id,
+      VW = 1800,
+      VH = 600;
+    const ico = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / (n === "merge" ? 16 : 24)})" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
+    const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const pill = (x, y, w, label, cls = "") => `<g class="fm-pill ${cls}"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>`;
+    const agent = (id, x, y, w, label) => `<g class="fm-task" id="${P}${id}">${pill(x, y, w, label)}<circle cx="${x}" cy="${y}" r="34" fill="#8957e5"/>${ico("copilot", x, y + 1, 38)}</g>`;
+    const dev = (id, x, y, w, label, who) =>
+      `<g class="fm-task mra-dev" id="${P}${id}">${pill(x, y, w, label, "b")}<circle cx="${x}" cy="${y}" r="34" fill="#0d1117" stroke="#4493f8" stroke-width="3"/><image href="assets/avatars/${who}.jpg" x="${x - 31}" y="${y - 31}" width="62" height="62" clip-path="url(#${P}Clip)"/></g>`;
+    const box = (id, x, y, icon, cap = []) =>
+      `<g class="fm-out" id="${P}${id}"><rect x="${x - 36}" y="${y - 34}" width="72" height="68" rx="14"/>${ico(icon, x, y, 34)}</g>` + cap.map((l, k) => `<text class="pol-cap" x="${x}" y="${y + 64 + k * 20}">${l}</text>`).join("");
+    const chip = (cx, y, w, icon, label) => `<rect x="${cx - w / 2}" y="${y - 26}" width="${w}" height="52" rx="14"/>${ico(icon, cx - w / 2 + 26, y, 24)}<text x="${cx - w / 2 + 46}" y="${y + 7}">${label}</text>`;
+    const chips = (y, list) => {
+      let x = 586,
+        s = "";
+      for (const [w, icon, label] of list) {
+        s += chip(x + w / 2, y, w, icon, label);
+        x += w + 10;
+      }
+      return s;
+    };
+    const L = cfg.labels;
+    // [edge id, path, color, label lines, lx, ly, anchor]; g = schedule, p = agents, b = people
+    const EDGES = [
+      ["e0", "M100 170 H132", "g", [], 0, 0, "start"],
+      ["e1", "M540 170 H582", "p", [], 0, 0, "start"],
+      ["e2", "M820 196 V298", "p", L.e2, 836, 256, "start"],
+      ["e3", "M820 358 V438", "p", L.e3, 836, 404, "start"],
+      ["e4", `M${820 + cfg.chipB[0] / 2} 470 H1130 V210`, "p", L.e4, 1146, 300, "start"],
+      ["e5", "M1168 170 H1252", "p", L.e5, 1210, 142, "middle"],
+      ["e6", "M1466 170 H1580", "p", ["opens PR"], 1523, 142, "middle"],
+      ["e7", "M1620 206 V362", "b", ["reviews"], 1636, 290, "start"],
+      ["e8", "M1584 400 H1398", "b", ["merges"], 1491, 380, "middle"],
+    ];
+    const SEQ = [
+      ["e0", "Card", 800],
+      ["e1", "Agent"],
+      ["e2", "Look", 1200],
+      ["e3", "Plan", 1200],
+      ["e4", "Issue"],
+      ["e5", "Copilot"],
+      ["e6", "PR"],
+      ["e7", "Dev"],
+      ["e8", "Merge"],
+    ];
+    const LANE = { Sched: 0, Card: 0, Agent: 1, Look: 1, Plan: 1, Issue: 2, Copilot: 2, PR: 2, Dev: 2, Merge: 2 };
+    const MK = { g: [P + "G", "#9198a1"], b: [P + "B", "#4493f8"], p: [P + "P", "#ab7df8"] };
+    let g = `<defs><clipPath id="${P}Clip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>`;
+    for (const [id, col] of Object.values(MK)) g += `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
+    g += `</defs><rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
+    [
+      [0, 560],
+      [560, 1060],
+      [1060, VW],
+    ].forEach(([x0, x1], i) => {
+      g += `<text class="fm-lane-t mra-lane" id="${P}Lane${i}" x="${(x0 + x1) / 2}" y="40">${cfg.lanes[i]}</text>`;
+      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH - 50}"/>`;
+    });
+    for (const [id, d, c, lab, lx, ly, an] of EDGES) {
+      g += `<path class="fm-wire ${c}" id="${P}${id}" d="${d}" marker-end="url(#${MK[c][0]})"/>`;
+      g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
+    }
+    g += box("Sched", 64, 170, "calendar", ["daily"]);
+    const term = cfg.term ? [0, 1, 2].map(k => `<circle class="pol-dot" cx="${160 + k * 22}" cy="112" r="7"/>`).join("") : "";
+    g += `<g id="${P}Card"><rect class="pol-card" x="136" y="82" width="400" height="478" rx="16"/>${term}<text class="pol-card-t" x="${cfg.term ? 236 : 156}" y="118">${cfg.card}</text>`;
+    // an "after" line is plain text or [[text, style], ...] segments styled like the real console formatters
+    const seg = now => (Array.isArray(now) ? now.map(([t, c]) => `<tspan${c ? ` class="pol-t-${c}"` : ""}>${esc(t)}</tspan>`).join("") : esc(now));
+    cfg.rows.forEach(([was, now], i) => {
+      const y = 168 + i * 100;
+      g += `<g class="pol-row" id="${P}Row${i}"><rect x="146" y="${y - 30}" width="380" height="84" rx="10"/><text class="pol-was" x="162" y="${y}">− ${esc(was)}</text><text class="pol-now" x="162" y="${y + 34}">+ ${seg(now)}</text></g>`;
+    });
+    g += `</g>`;
+    g += agent("Agent", 620, 170, cfg.agentW, cfg.agent);
+    g += `<g class="fm-out pol-chip" id="${P}Look">${chips(330, cfg.chipsA)}</g>`;
+    g += `<g class="fm-out pol-chip" id="${P}Plan">${chip(820, 470, ...cfg.chipB)}</g>`;
+    g += box("Issue", 1130, 170, "issue") + agent("Copilot", 1290, 170, 170, "Copilot") + box("PR", 1620, 170, "pr");
+    g += dev("Dev", 1620, 400, 200, cfg.dev[0], cfg.dev[1]) + box("Merge", 1360, 400, "merge");
+    g += `<g class="pol-ship" id="${P}Ship"><text class="pol-ship-m" x="1180" y="500">Copilot PR · <tspan class="pol-add" id="${P}ShipA"></tspan> <tspan class="pol-del" id="${P}ShipD"></tspan> · merged</text><text class="pol-ship-t" x="1180" y="540" id="${P}ShipT"></text></g>`;
+    g += `<circle class="fm-dot mra-dot" r="8"/>`;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "fm-svg pol-svg");
+    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", cfg.aria);
+    svg.style.setProperty("--c", "#79c0ff");
+    svg.innerHTML = g;
+    const $ = id => svg.querySelector("#" + P + id),
+      dot = svg.querySelector(".mra-dot");
+    const fmt = (v, d) => v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+    const nums = cfg.stats.map(([, sfx]) => h("div", { class: "ct-num" }, "0" + sfx));
+    const stats = h("div", { class: "ct-stats" }, ...cfg.stats.map(([, , lab], i) => h("div", { class: "ct-stat", style: "--a:#79c0ff;--b:#79c0ff" }, nums[i], h("div", { class: "ct-lab" }, lab))));
+    const count = f => nums.forEach((n, i) => (n.textContent = fmt(cfg.stats[i][0] * f, cfg.stats[i][3] || 0) + cfg.stats[i][1]));
+    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const STEP = 1000,
+      START = 700,
+      HOLD = 2600,
+      T = [];
+    let END = START;
+    for (const s of SEQ) {
+      T.push(END);
+      END += s[2] || STEP;
+    }
+    const CYC = END + HOLD;
+    let t0 = 0,
+      cyc = -1,
+      popK = -1;
+    const light = nid => {
+      $(nid).classList.add("on");
+      if (nid in LANE) $("Lane" + LANE[nid]).classList.add("on");
+    };
+    const pick = c => {
+      const i = c % cfg.rows.length,
+        [, , title, add, del] = cfg.rows[i];
+      svg.querySelectorAll(".pol-row.pick").forEach(r => r.classList.remove("pick"));
+      $("Row" + i).classList.add("pick");
+      $("ShipA").textContent = "+" + add;
+      $("ShipD").textContent = "−" + del;
+      $("ShipT").textContent = title;
+      return $("Row" + i);
+    };
+    // fixed rows stay fixed for the rest of the visit, so the card fills up with after lines
+    const fix = c => {
+      const row = pick(c);
+      row.classList.remove("pick");
+      row.classList.add("fix");
+      $("Ship").classList.add("on");
+    };
+    // animations off: the whole loop at once, every row fixed, the still example's pull request in the ship caption
+    const still = () => {
+      svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
+      ["Sched", ...SEQ.map(s => s[1])].forEach(light);
+      cfg.rows.forEach((_, i) => i !== cfg.still && fix(i));
+      fix(cfg.still);
+      dot.style.opacity = 0;
+      count(1);
+    };
+    return {
+      svg,
+      stats,
+      enter() {
+        t0 = 0;
+        cyc = -1;
+        svg.querySelectorAll(".fix").forEach(x => x.classList.remove("fix"));
+        count(0);
+      },
+      tick(t) {
+        if (CracktroDeck.reducedMotion()) {
+          if (cyc !== -2) ((cyc = -2), still());
+          t0 = 0;
+          return;
+        }
+        if (!t0) t0 = t;
+        const e = t - t0,
+          c = Math.floor(e / CYC),
+          u = e % CYC;
+        count(ease(Math.min(1, Math.max(0, (e - 600) / 2200))));
+        if (c !== cyc) {
+          cyc = c;
+          svg.querySelectorAll(".on, .hot, .pick").forEach(x => x.classList.remove("on", "hot", "pick"));
+          if (c % cfg.rows.length === 0) svg.querySelectorAll(".fix").forEach(x => x.classList.remove("fix"));
+          light("Sched");
+          popK = -1;
+        }
+        svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
+        if (u < START || u >= END) {
+          dot.style.opacity = 0;
+          return;
+        }
+        let k = 0;
+        while (k + 1 < SEQ.length && T[k + 1] <= u) k++;
+        const [eid, nid, dur = STEP] = SEQ[k],
+          fr = (u - T[k]) / dur,
+          p = $(eid),
+          n = p.getTotalLength(),
+          q = p.getPointAtLength(n * ease(Math.min(1, fr / 0.8)));
+        p.classList.add("hot");
+        if (dot.style.opacity !== "1") sfx.pop(0);
+        dot.style.opacity = 1;
+        dot.setAttribute("cx", q.x);
+        dot.setAttribute("cy", q.y);
+        dot.setAttribute("fill", MK[p.classList[1]][1]);
+        for (let j = 0; j < k; j++) light(SEQ[j][1]);
+        if (fr >= 0.8) {
+          if (popK !== k) {
+            popK = k;
+            sfx.pop(k);
+            if (nid === "Card") pick(cyc);
+            if (nid === "Merge") fix(cyc);
+          }
+          light(nid);
+        }
+      },
+    };
+  };
+
+  // Terminal Stylist: a daily agent audits the CLI's console output (formatters, Lip Gloss, NO_COLOR, TTY) and files one checklist issue; Copilot fixes it. Counts and pull request titles are mined from gh-aw's discussions, issues and merged PRs
+  {
+    pickAgent();
+    resetIndex();
+    // measured: one row per [terminal-stylist] checklist issue, a representative finding from it, and the merged Copilot pull request that closed it (titles shortened)
+    const loop = polishLoop({
+      id: "tst",
+      term: 1,
+      lanes: ["SCAN", "AUDIT", "SHIP"],
+      card: "CONSOLE OUTPUT · pkg/",
+      rows: [
+        ["i ✓ Compiled 3 workflows", [["✓", "ok"], [" Compiled 3 workflows"]], "Respect terminal settings, standardize output", 276, 130],
+        ["i ═══════════════════", [["Dependency Health Report", "hd"]], "Standardize terminal headings and separators", 253, 45],
+        ["- unknown property (3)", [["  • ", "li"], ["unknown property (3)"]], "Use console formatting for lists and warnings", 189, 20],
+        ["WARNING: import not found", [["⚠", "wn"], [" import not found"]], "Format compiler import warnings", 159, 21],
+      ],
+      still: 3,
+      agent: "Terminal Stylist",
+      agentW: 250,
+      chipsA: [
+        [140, "file", "fmt.Print"],
+        [142, "tag", "Lip Gloss"],
+        [168, "tasklist", "NO_COLOR"],
+      ],
+      chipB: [300, "repo", "rechecks last audit"],
+      labels: { e2: ["audits"], e3: ["dedupes"], e4: ["files one", "checklist issue"], e5: ["assigned"] },
+      dev: ["Maintainer", "mona"],
+      aria: "Terminal Stylist loop: every day an agent audits the CLI's console output for formatters, Lip Gloss styles, NO_COLOR and terminal detection, rechecks its last audit, and files one checklist issue that Copilot turns into a merged pull request, flipping each terminal line from before to after",
+      // measured on gh-aw: [terminal-stylist] discussions, then checklist issues and the merged Copilot pull requests that closed them
+      stats: [
+        [45, "", "daily audits as discussions"],
+        [4, "", "issues, all fixed by Copilot"],
+        [1093, "", "lines changed (+877 −216)"],
+        [5.6, " h", "median issue to merge", 1],
+      ],
+    });
+    slides.push({
+      group: "process",
+      under: "improvers",
+      notes:
+        "What: The loop is illustrative. Each day Terminal Stylist reads the Go console output under pkg/: fmt.Print calls, the shared console formatters, Lip Gloss styles, NO_COLOR and terminal detection. It rechecks its previous audit and open work, then files one checklist issue or nothing; Copilot fixes it and a maintainer merges. Measured on gh-aw, snapshot 4 December 2026: 45 daily audits were posted as discussions from 12 October to 28 November; after the switch to issues, all 4 checklist issues (29 November to 2 December) were closed by merged Copilot pull requests, +877 −216 lines, median 5.6 hours from issue to merge. Card lines show one finding per issue; titles are shortened.\nWhy: Small output slips, like a success tick inside an info line or a hand-typed WARNING, pile up and nobody owns them.\nWhen: Use it when a CLI has shared formatters or a style guide that new code keeps bypassing.",
+      enter: loop.enter,
+      tick: loop.tick,
+      el: h(
+        "section",
+        { class: "slide tst" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Polish the terminal · one checklist a day"), h("h2", {}, letters("Terminal "), letters("Stylist", "l-grad"))),
+        loop.svg,
+        loop.stats,
+        h("div", { class: "ct-src" }, "measured · gh-aw discussions 12 Oct–28 Nov, issues 29 Nov–2 Dec 2026 and their Copilot PRs · snapshot 4 Dec 2026 · loop illustrative")
+      ),
+    });
+  }
+
+  // Delight: how the issue a daily UX agent files evolved, from broad plans to grouped one-file tasks to one cookie issue that carries the report and its tasks. Generations, templates and outcomes are mined from gh-aw's issues, discussions and merged PRs
+  {
+    pickAgent();
+    resetIndex();
+    const VW = 1800,
+      VH = 530,
+      CW = 500,
+      GAP = 150;
+    const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    // measured: one card per issue-template generation; title and body skeleton from a real issue of that generation (titles shortened), outcome = how its issues closed
+    const GEN = [
+      {
+        tag: "GEN 1 · JAN 2026",
+        title: ["[plan] Transform README into", "an inviting front door"],
+        labels: ["plan", "delight"],
+        body: ["## Objective", "## Context", "## Approach", "## Files to Review"],
+        scope: "scope: a whole surface",
+        out: "4 issues · no linked PR",
+        bar: [[0, 4]],
+      },
+      {
+        tag: "GEN 2 · MAR–OCT 2026",
+        title: ["Improve compile command help", "text: clarify what gets produced"],
+        labels: ["delight", "cookie"],
+        body: ["> sub-issue of Delight · Issue Group", "### Current Experience", "### Solution", "### File to Modify", "### Success Criteria", "> 📊 footer · ◷ history"],
+        scope: "scope: one file · report in a discussion",
+        out: "13 tasks · 6 merged · 7 not planned",
+        bar: [[6, 13]],
+      },
+      {
+        tag: "GEN 3 · SINCE 29 NOV 2026",
+        title: ["[delight] UX review: setup guide", "toolset gap and scheduled runs"],
+        labels: ["delight", "cookie"],
+        body: ["### Executive Summary", "### 🎯 Actionable Tasks", "  ▸ <details> Task 1 · one file", "    - [ ] ⚠️ → ✅", "> 📊 footer · engine · AIC · history"],
+        scope: "scope: 1–2 one-file tasks · report inside",
+        out: "4 issues · 4 merged PRs",
+        bar: [[4, 4]],
+      },
+    ];
+    const LESSON = [
+      ["one file", "per task"],
+      ["report +", "tasks in", "one issue"],
+    ];
+    let g = "";
+    GEN.forEach((c, i) => {
+      const x = i * (CW + GAP);
+      let s = `<rect class="dlt-card" x="${x}" y="0" width="${CW}" height="${VH}" rx="16"/><text class="dlt-tag" x="${x + 24}" y="40">${c.tag}</text>`;
+      s += `<g class="dlt-ico">${`<circle cx="${x + 36}" cy="84" r="12"/><circle cx="${x + 36}" cy="84" r="3"/>`}</g>`;
+      c.title.forEach((t, k) => (s += `<text class="dlt-title" x="${x + 60}" y="${92 + k * 30}">${esc(t)}</text>`));
+      let lx = x + 60;
+      for (const l of c.labels) {
+        const w = 22 + l.length * 10.5;
+        s += `<g class="dlt-lab${l === "cookie" ? " ck" : ""}"><rect x="${lx}" y="140" width="${w}" height="28" rx="14"/><text x="${lx + w / 2}" y="160">${l}</text></g>`;
+        lx += w + 8;
+      }
+      s += `<line class="dlt-hr" x1="${x + 24}" y1="186" x2="${x + CW - 24}" y2="186"/>`;
+      c.body.forEach((b, k) => (s += `<text class="dlt-body${b.startsWith(">") ? " ft" : ""}" x="${x + 28}" y="${220 + k * 30}">${esc(b)}</text>`));
+      s += `<text class="dlt-scope" x="${x + 28}" y="410">${esc(c.scope)}</text>`;
+      const [m, n] = c.bar[0],
+        bw = CW - 56;
+      s += `<rect class="dlt-track" x="${x + 28}" y="440" width="${bw}" height="22" rx="11"/>`;
+      if (m) s += `<rect class="dlt-fill" x="${x + 28}" y="440" width="${(bw * m) / n}" height="22" rx="11"/>`;
+      if (m < n) s += `<rect class="dlt-miss" x="${x + 28 + (bw * m) / n + (m ? 4 : 0)}" y="440" width="${(bw * (n - m)) / n - (m ? 4 : 0)}" height="22" rx="11"/>`;
+      s += `<text class="dlt-out" x="${x + 28}" y="504">${c.out}</text>`;
+      g += `<g class="dlt-gen" id="dltGen${i}">${s}</g>`;
+      if (i < LESSON.length) {
+        const ax = x + CW + 18;
+        g += `<g class="dlt-step" id="dltStep${i}"><path d="M${ax} 280 H${ax + GAP - 44}" marker-end="url(#dltA)"/>${LESSON[i].map((l, k) => `<text x="${ax + (GAP - 36) / 2}" y="${200 + k * 24 - (LESSON[i].length - 2) * 12}">${l}</text>`).join("")}</g>`;
+      }
+    });
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "dlt-svg");
+    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg.setAttribute("role", "img");
+    svg.setAttribute(
+      "aria-label",
+      "Delight issue templates in three generations: in January broad plan issues with Objective, Context, Approach and Files to Review sections, none closed by a pull request; from March to October one-file task issues grouped under a parent with the report in a separate discussion, 6 of 13 merged; since 29 November one cookie issue holding the report and one or two one-file tasks with checklists, 4 of 4 merged"
+    );
+    svg.innerHTML = `<defs><marker id="dltA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#79c0ff"/></marker></defs>${g}`;
+    const STATS = [
+      [6, "/13", "gen 2 tasks merged"],
+      [21, "", "Oct–Nov reports, no tasks filed"],
+      [4, "/4", "gen 3 issues merged"],
+      [7, " h", "gen 3 median issue to merge"],
+    ];
+    const nums = STATS.map(([, sfx]) => h("div", { class: "ct-num" }, "0" + sfx));
+    const stats = h("div", { class: "ct-stats" }, ...STATS.map(([, , lab], i) => h("div", { class: "ct-stat", style: "--a:#79c0ff;--b:#79c0ff" }, nums[i], h("div", { class: "ct-lab" }, lab))));
+    const count = f => nums.forEach((n, i) => (n.textContent = Math.round(STATS[i][0] * f) + STATS[i][1]));
+    // k = generations shown; steps advance on a timer or with →, and the last step lights every card
+    const STEP = 3600;
+    let t0 = 0,
+      k = -1,
+      man = 0;
+    const show = n => {
+      if (n === k) return;
+      if (n > k && n > 0) sfx.pop(n);
+      k = n;
+      GEN.forEach((_, i) => {
+        const el = svg.querySelector("#dltGen" + i);
+        el.classList.toggle("on", i <= n);
+        el.classList.toggle("cur", i === n || n >= GEN.length);
+      });
+      LESSON.forEach((_, i) => svg.querySelector("#dltStep" + i).classList.toggle("on", i < n));
+    };
+    slides.push({
+      group: "process",
+      under: "improvers",
+      notes:
+        "What: Delight is a daily agent that samples a few user-facing touchpoints (docs pages, CLI help, workflow messages, validation errors) and rates them for clarity, tone and trust. The slide shows how the issue it files evolved, measured on gh-aw, snapshot 4 December 2026. January: broad plan issues covering a whole surface; all 4 were closed, none by a pull request. March to October: one-file task issues with a footer and history link, grouped under a parent issue while the report lived in a discussion; Copilot merged 6 of 13 and 7 were closed as not planned. 20 October to 29 November: 21 discussion reports and no task issues. Since 29 November: one cookie issue that holds the report and one or two one-file tasks with checklists; all 4 were closed by merged Copilot pull requests, median 7 hours from issue to merge. Titles are shortened.\nWhy: The template is the agent's interface to Copilot and reviewers: small scope, context and a checklist in one place turn findings into merges.\nWhen: Use it when an audit agent's findings stall; read how its issues close and reshape the template.",
+      enter() {
+        t0 = 0;
+        k = -1;
+        man = 0;
+        show(0);
+        count(0);
+      },
+      tick(t) {
+        if (CracktroDeck.reducedMotion()) {
+          show(GEN.length);
+          count(1);
+          return;
+        }
+        if (!t0) t0 = t;
+        const e = t - t0;
+        count(Math.min(1, Math.max(0, (e - 600) / 2200)));
+        if (!man) show(Math.min(GEN.length, Math.floor(e / STEP)));
+      },
+      onNext() {
+        if (k >= GEN.length) return false;
+        man = 1;
+        show(k + 1);
+        return true;
+      },
+      onPrev() {
+        if (k <= 0) return false;
+        man = 1;
+        show(k - 1);
+        return true;
+      },
+      el: h(
+        "section",
+        { class: "slide dlt" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Sweat the small stuff · the issue template learns"), h("h2", {}, letters("Delight", "l-grad"))),
+        svg,
+        stats,
+        h("div", { class: "ct-src" }, "measured · gh-aw delight issues Jan–Dec 2026, discussions 20 Oct–29 Nov and Copilot PRs · snapshot 4 Dec 2026")
+      ),
+    });
+  }
+
   // Continuous Web Accessibility: the daily multi-device docs tester reports accessibility findings on the docs website; Copilot ships one small fix at a time. The timeline, categories and latest check are mined from gh-aw's merged pull requests and report issues
   {
     resetIndex();
@@ -29308,6 +30386,18 @@
     const runT = h("i", {}),
       runB = h("b", {}),
       runR = h("span", {});
+    // Show evidence: the real create-pull-request config behind the file-policy branches, bundled (no fetch) and pinned
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "A real create-pull-request config",
+      file: ".github/workflows/cloclo.md",
+      first: 49,
+      lines: ["safe-outputs:", "  create-pull-request:", "    draft: true", '    title-prefix: "[cloclo] "', "    labels: [automation, cloclo]", "    excluded-files:", '      - ".github/workflows/*.lock.yml"', "    protected-files: fallback-to-issue"],
+      mark: [54, 55, 56],
+      note: "excluded-files drops compiled lock files before the patch is built; protected-files: fallback-to-issue turns a protected edit into a review issue instead of a pull request (run 2).",
+      href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L49-L56",
+    });
+    evb.classList.add("cpr-evb");
     const cap = h("div", { class: "cpr-cap" }, runT, runB, runR);
     const INTRO = 500,
       HOP = 360,
@@ -29331,14 +30421,19 @@
       runB.textContent = title;
       runR.textContent = result;
       runR.className = tone;
+      // the protected-file run is where the config decides the outcome: cue the evidence button there
+      evb.classList.toggle("cue", i === 1);
+      svg.dataset.run = String(i);
+      svg.dataset.step = "-1";
       cap.classList.remove("swap");
       void cap.offsetWidth;
       cap.classList.add("swap");
     };
     slides.push({
       group: "data",
+      key: "patch-to-pr",
       notes:
-        "What: An approximate, illustrative decision diagram of gh-aw's create-pull-request safe output; the six runs are synthetic. The agent only commits locally. Its changes travel as a bundle or patch; detection scans them, then the safe-outputs job checks file policy and size, applies the patch (retrying at the original base on conflict), replays signed commits so they show Verified, and opens the pull request, or an issue if Actions may not.\nWhy: Every step between agent and pull request is a checked policy, not agent discretion.\nWhen: Read it when tuning create-pull-request or debugging a missing pull request.",
+        "What: An approximate, illustrative decision diagram of gh-aw's create-pull-request safe output; the six runs are synthetic. The agent only commits locally. Its changes travel as a bundle or patch; detection scans them, then the safe-outputs job checks file policy and size, applies the patch (retrying at the original base on conflict), replays signed commits so they show Verified, and opens the pull request, or an issue if Actions may not. Show evidence (lit during run 2) pauses the diagram over a real, pinned create-pull-request config whose excluded-files and protected-files lines drive those policy branches.\nWhy: Every step between agent and pull request is a checked policy, not agent discretion.\nWhen: Read it when tuning create-pull-request or debugging a missing pull request.",
       enter() {
         t0 = 0;
         cur = -1;
@@ -29359,6 +30454,7 @@
         const at = Math.min(k, path.length - 1);
         while (reached < at) {
           reached++;
+          svg.dataset.step = String(reached);
           const id = path[reached];
           nEl[id].classList.add("on");
           if (reached) eEl[`${path[reached - 1]}>${id}`].classList.add("on");
@@ -29378,7 +30474,308 @@
           dot.setAttribute("cy", p.y);
         } else dot.style.opacity = 0;
       },
-      el: h("section", { class: "slide", "--lg": "#79c0ff" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "create-pull-request, decoded"), h("h2", {}, letters("Patch to "), letters("PR", "l-grad"))), cap, svg),
+      el: h("section", { class: "slide", "--lg": "#79c0ff" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "create-pull-request, decoded"), h("h2", {}, letters("Patch to "), letters("PR", "l-grad"))), cap, svg, evb),
+    });
+  }
+
+  // Chaos PR Bundle Fuzzer: a weekly agent picks a persona and an under-tested git strategy from its cache-memory ledger, commits a tiny sandboxed change and requests one draft test PR, so odd git shapes exercise the Patch to PR packaging; measured strip of its test PRs
+  {
+    resetIndex();
+    const VW = 1800,
+      VH = 560;
+    const PERSONAS = ["cautious maintainer", "rushed intern", "refactor zealot", "docs tidy bot", "flaky fixer"];
+    const STRATS = ["single commit", "two commits", "amend", "staged subset", "minor rename", "line-ending variant", "multi-parent merge", "octopus merge", "diverged history"];
+    const CHIPS = ["single", "two commits", "amend", "staged", "rename", "CRLF", "merge", "octopus", "diverged"];
+    const INIT = [2, 2, 0, 1, 1, 0, 1, 0, 0];
+    // illustrative runs: persona, strategy index, branch, edited file, package, PR title, graph nodes [id, x, y, label, cls, amends], edges
+    const RUNS = [
+      {
+        p: 2,
+        s: 7,
+        br: "chaos/zealot-octopus",
+        file: "tmp/chaos/fanout.md   +3 −0",
+        pkg: "git bundle · 4 commits · octopus merge",
+        title: "[chaos-test] octopus merge · refactor zealot",
+        nodes: [
+          ["b0", 620, 230, "base", "base"],
+          ["a", 790, 150, "a"],
+          ["b", 790, 230, "b"],
+          ["c", 790, 310, "c"],
+          ["m", 980, 230, "merge ×3", "m"],
+        ],
+        edges: [
+          ["b0", "a"],
+          ["b0", "b"],
+          ["b0", "c"],
+          ["a", "m"],
+          ["b", "m"],
+          ["c", "m"],
+        ],
+      },
+      {
+        p: 1,
+        s: 2,
+        br: "chaos/intern-amend",
+        file: "scratchpad/chaos/notes.md   +2 −1",
+        pkg: "git bundle · 1 commit · amended",
+        title: "[chaos-test] amend · rushed intern",
+        nodes: [
+          ["b0", 620, 230, "base", "base"],
+          ["c1", 820, 230, "c1"],
+          ["c2", 820, 140, "c1′ amend", "", "c1"],
+        ],
+        edges: [
+          ["b0", "c1"],
+          ["b0", "c2"],
+        ],
+      },
+      {
+        p: 3,
+        s: 5,
+        br: "chaos/tidy-crlf",
+        file: "tests/chaos/eol.txt   +2 −2",
+        pkg: "git bundle · 2 commits · CRLF bytes",
+        title: "[chaos-test] line endings · docs tidy bot",
+        nodes: [
+          ["b0", 620, 230, "base", "base"],
+          ["c1", 800, 230, "add eol.txt"],
+          ["c2", 980, 230, "LF → CRLF"],
+        ],
+        edges: [
+          ["b0", "c1"],
+          ["c1", "c2"],
+        ],
+      },
+      {
+        p: 0,
+        s: 8,
+        br: "chaos/cautious-diverged",
+        file: "tmp/chaos/ledger.md   +4 −1",
+        pkg: "git bundle · 2 commits · 1 merge",
+        title: "[chaos-test] diverged · cautious maintainer",
+        nodes: [
+          ["b0", 620, 230, "base", "base"],
+          ["c1", 790, 150, "chaos"],
+          ["m1", 790, 310, "main moved"],
+          ["r", 980, 230, "reconcile", "m"],
+        ],
+        edges: [
+          ["b0", "c1"],
+          ["b0", "m1"],
+          ["c1", "r"],
+          ["m1", "r"],
+        ],
+      },
+    ];
+    const SI = [7, 2, 5, 8];
+    const CHECKS = [
+      ["detection", "threat scan"],
+      ["allowed-files", "tmp/chaos/** · 2 more"],
+      ["excluded-files", ".github/workflows/**"],
+      ["protected-files", "blocked"],
+    ];
+    let g = `<rect class="fm-lane" x="0" y="0" width="${VW}" height="50"/>`;
+    [
+      [0, 540, "PICK · CACHE-MEMORY"],
+      [540, 1220, "GIT · SANDBOX"],
+      [1220, 1800, "SAFE OUTPUT"],
+    ].forEach(([x0, x1, t]) => {
+      g += `<text class="fm-lane-t" x="${(x0 + x1) / 2}" y="33">${t}</text>`;
+      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH}"/>`;
+    });
+    g += `<text class="cpf-run" id="cpfRun" x="40" y="92"></text>`;
+    [
+      ["PERSONA", "cpfP", 142],
+      ["STRATEGY", "cpfS", 248],
+    ].forEach(([l, id, y]) => {
+      g += `<text class="cpf-lbl" x="40" y="${y - 12}">${l}</text><g class="cpf-reel" id="${id}"><rect x="40" y="${y}" width="460" height="62" rx="10"/><text x="270" y="${y + 41}"></text></g>`;
+    });
+    g += `<text class="cpf-lbl" x="40" y="350">LEDGER · UNDER-TESTED FIRST</text>`;
+    CHIPS.forEach((n, i) => {
+      const x = 40 + (i % 3) * 155,
+        y = 364 + Math.floor(i / 3) * 60;
+      g += `<g class="cpf-chip" id="cpfC${i}"><rect x="${x}" y="${y}" width="145" height="48" rx="8"/><text x="${x + 12}" y="${y + 30}">${n}</text><text class="n" x="${x + 133}" y="${y + 30}"></text></g>`;
+    });
+    g += `<text class="cpf-br" id="cpfBr" x="880" y="92">git switch -c <tspan></tspan></text>`;
+    const curve = ([x1, y1], [x2, y2]) => (y1 === y2 ? `M${x1} ${y1}L${x2} ${y2}` : `M${x1} ${y1}C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`);
+    RUNS.forEach((r, k) => {
+      const at = Object.fromEntries(r.nodes.map(([id, x, y]) => [id, [x, y]]));
+      g += `<g class="cpf-g" id="cpfG${k}">`;
+      r.edges.forEach(([a, b]) => (g += `<path class="cpf-ge" id="cpfE${k}_${a}_${b}" d="${curve(at[a], at[b])}"/>`));
+      r.nodes.forEach(([id, x, y, l, cls = ""]) => (g += `<g class="cpf-gn ${cls}" id="cpfN${k}_${id}"><circle cx="${x}" cy="${y}" r="${cls === "m" ? 22 : 18}"/><text x="${x}" y="${y + 46}">${l}</text></g>`));
+      g += `</g>`;
+    });
+    [
+      ["cpfF", 372, "EDIT · ALLOWED PATH ONLY"],
+      ["cpfK", 456, "PACKAGE"],
+    ].forEach(([id, y, k]) => (g += `<g class="cpf-box" id="${id}"><rect x="580" y="${y}" width="600" height="64" rx="10"/><text class="k" x="600" y="${y + 24}">${k}</text><text class="v" x="600" y="${y + 50}"></text></g>`));
+    g += `<path class="cpf-w" id="cpfW" d="M1180 488L1205 488Q1210 488 1210 483L1210 122Q1210 117 1215 117L1240 117"/>`;
+    CHECKS.forEach(([n, v], i) => {
+      const y = 96 + i * 52;
+      g += `<g class="cpf-ck" id="cpfX${i}"><rect x="1240" y="${y}" width="530" height="42" rx="8"/><text x="1256" y="${y + 27}">${n}</text><text x="1420" y="${y + 27}" style="fill:#9198a1">${v}</text><text class="v" x="1754" y="${y + 28}">✓</text></g>`;
+    });
+    let bx = 1260,
+      badges = "";
+    [
+      ["draft", ""],
+      ["test-in-progress", "a"],
+      ["expires 4h", ""],
+    ].forEach(([t, c]) => {
+      const w = t.length * 8.6 + 22;
+      badges += `<g class="b ${c}"><rect x="${bx}" y="440" width="${w}" height="26" rx="13"/><text x="${bx + w / 2}" y="458">${t}</text></g>`;
+      bx += w + 10;
+    });
+    g += `<g class="cpf-pr" id="cpfPR"><rect x="1240" y="330" width="530" height="150" rx="12"/><text class="s" x="1260" y="360">PULL REQUEST · ONE PER RUN</text><text class="t" id="cpfPRt" x="1260" y="394"></text><text class="s" id="cpfPRb" x="1260" y="424"></text>${badges}</g>`;
+    g += `<text class="cpf-nt" id="cpfNt" x="1240" y="514">next run closes it · close-older-pull-requests</text>`;
+    g += `<text class="cpf-lbl" x="1240" y="550">↑ RUNS THE PATCH TO PR CHECKS</text>`;
+    g += `<circle class="cpf-dot" r="9" cx="-50" cy="-50" style="opacity:0"/>`;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "cpf-svg");
+    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg.innerHTML = g;
+    const $ = id => svg.querySelector("#" + id),
+      dot = svg.querySelector(".cpf-dot"),
+      wire = $("cpfW"),
+      reelP = $("cpfP"),
+      reelS = $("cpfS");
+    const ease = f => (f < 0.5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2);
+    let counts = INIT.slice(),
+      cyc = -1,
+      cs = 0,
+      len = 0,
+      ev = [],
+      evI = 0,
+      fly = -1,
+      spinP = -1,
+      spinS = -1;
+    const chips = () => {
+      const lo = Math.min(...counts);
+      counts.forEach((n, i) => {
+        $(`cpfC${i}`).classList.toggle("low", n === lo);
+        $(`cpfC${i}`).querySelector(".n").textContent = n;
+      });
+    };
+    const reset = c => {
+      const k = c % RUNS.length,
+        r = RUNS[k];
+      if (!k) counts = INIT.slice();
+      svg.querySelectorAll(".on, .hit, .ghost").forEach(x => x.classList.remove("on", "hit", "ghost"));
+      $(`cpfG${k}`).classList.add("on");
+      $("cpfRun").textContent = `WEEK ${k + 1} · ONE RUN`;
+      $("cpfBr").querySelector("tspan").textContent = r.br;
+      $("cpfF").querySelector(".v").textContent = r.file;
+      $("cpfK").querySelector(".v").textContent = r.pkg;
+      $("cpfPRt").textContent = r.title;
+      $("cpfPRb").textContent = `${r.br} → main`;
+      reelP.classList.add("spin");
+      reelS.classList.add("spin");
+      chips();
+      dot.style.opacity = 0;
+      fly = spinP = spinS = -1;
+      ev = [];
+      evI = 0;
+      const at = (ms, fn) => ev.push([ms, fn]);
+      at(900, () => (reelP.classList.replace("spin", "on"), (reelP.querySelector("text").textContent = PERSONAS[r.p]), sfx.key()));
+      at(1500, () => (reelS.classList.replace("spin", "on"), (reelS.querySelector("text").textContent = STRATS[r.s]), $(`cpfC${SI[k]}`).classList.add("on"), sfx.key()));
+      at(1800, () => (counts[SI[k]]++, chips(), sfx.pop(3)));
+      at(2100, () => ($("cpfBr").classList.add("on"), sfx.pop(4)));
+      r.nodes.forEach(([id, , , , , amends], i) =>
+        at(2400 + i * 400, () => {
+          $(`cpfN${k}_${id}`).classList.add("on");
+          r.edges.forEach(([a, b]) => b === id && $(`cpfE${k}_${a}_${b}`).classList.add("on"));
+          if (amends) $(`cpfN${k}_${amends}`).classList.add("ghost");
+          sfx.pop(5 + i);
+        })
+      );
+      const G = 2400 + r.nodes.length * 400;
+      at(G + 200, () => ($("cpfF").classList.add("on"), sfx.pop(9)));
+      at(G + 700, () => ($("cpfK").classList.add("on"), sfx.pop(10)));
+      at(G + 1000, () => (fly = G + 1000));
+      at(G + 1800, () => ((fly = -1), (dot.style.opacity = 0)));
+      CHECKS.forEach((_, j) => at(G + 1800 + j * 360, () => ($(`cpfX${j}`).classList.add("on"), sfx.pop(j + 2))));
+      const C = G + 1800 + CHECKS.length * 360;
+      at(C + 200, () => ($("cpfPR").classList.add("on", "hit"), sfx.notify(false)));
+      at(C + 900, () => $("cpfNt").classList.add("on"));
+      return C + 3200;
+    };
+    // measured: "[chaos-test]" PRs on chaos/ branches; strategy mentions in title or branch (a PR can name several)
+    const MIX = [
+      ["amend", 149],
+      ["staged", 140],
+      ["two", 138],
+      ["CRLF", 113],
+      ["rename", 98],
+      ["single", 45],
+      ["diverge", 34],
+      ["octopus", 30],
+      ["merge", 24],
+    ];
+    const TW = 560,
+      BW = 40,
+      PITCH = TW / MIX.length;
+    let tl = `<text class="t" x="0" y="16">STRATEGY MENTIONS · A PR CAN NAME SEVERAL</text><line class="ax" x1="0" y1="112" x2="${TW}" y2="112"/>`;
+    MIX.forEach(([l, n], i) => {
+      const x = i * PITCH + (PITCH - BW) / 2,
+        hh = (n / 149) * 70;
+      tl += `<rect class="${n < 50 ? "lo" : ""}" style="--i:${i}" x="${x}" y="${112 - hh}" width="${BW}" height="${hh}" rx="2"/><text class="v" x="${x + BW / 2}" y="${106 - hh}">${n}</text><text class="m" x="${x + BW / 2}" y="130">${l}</text>`;
+    });
+    const tlSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    tlSvg.setAttribute("class", "dhm-tl");
+    tlSvg.setAttribute("width", TW);
+    tlSvg.setAttribute("height", 136);
+    tlSvg.innerHTML = tl;
+    const kpi = (n, name, what, cls = "") => h("div", {}, h("b", { class: cls }, n), h("span", {}, h("i", {}, name), h("br"), ...[what].flat()));
+    const strip = h(
+      "div",
+      { class: "dhm cpf-m" },
+      h(
+        "div",
+        { class: "dhm-k" },
+        kpi("507", "test PRs", "in 200 days"),
+        kpi("0", "merged", "by design"),
+        kpi("1 file", "median", "5 lines changed"),
+        kpi("423 → 84", "PRs while", ["every 4 h → weekly"])
+      ),
+      tlSvg
+    );
+    slides.push({
+      id: "chaos-pr-bundle-fuzzer",
+      group: "data",
+      under: "patch-to-pr",
+      notes:
+        "What: An illustrative loop of the Chaos PR Bundle Fuzzer; the personas, branches, files and four runs are synthetic. Once a week an agent picks a persona and one git strategy, preferring strategies its cache-memory ledger has tried least. It commits a tiny change under a chaos path and requests one draft test pull request through create-pull-request, so the bundle passes the same detection and file-policy checks as Patch to PR.\nWhy: Odd git shapes, such as amends, octopus merges, CRLF bytes and diverged history, are where packaging breaks; a fuzzer meets them before a real agent does. Measured, snapshot 4 December 2026: 507 test pull requests from 15 May to 1 December, none merged by design, median one file and five lines; 423 came while it ran every 4 hours, 84 after the switch to weekly.\nWhen: Use the pattern when a safe output must handle inputs you cannot enumerate.",
+      enter() {
+        cyc = -1;
+      },
+      tick(t) {
+        if (cyc < 0 || t - cs >= len) {
+          cs = t;
+          len = reset(++cyc);
+        }
+        const u = t - cs;
+        while (evI < ev.length && ev[evI][0] <= u) ev[evI++][1]();
+        if (u < 900) {
+          const i = Math.floor(u / 70) % PERSONAS.length;
+          if (i !== spinP) reelP.querySelector("text").textContent = PERSONAS[(spinP = i)];
+        }
+        if (u < 1500) {
+          const i = Math.floor(u / 60) % STRATS.length;
+          if (i !== spinS) reelS.querySelector("text").textContent = STRATS[(spinS = i)];
+        }
+        if (fly < 0) return;
+        const q = wire.getPointAtLength(wire.getTotalLength() * ease(Math.min(1, (u - fly) / 800)));
+        dot.style.opacity = 1;
+        dot.setAttribute("cx", q.x);
+        dot.setAttribute("cy", q.y);
+      },
+      el: h(
+        "section",
+        { class: "slide", "--lg": "#79c0ff" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "A weekly chaos agent feeds create-pull-request odd git shapes"), h("h2", {}, letters("Chaos PR Bundle "), letters("Fuzzer", "l-grad"))),
+        svg,
+        strip,
+        h("div", { class: "dhm-cap cpf-cap" }, "MEASURED · snapshot 4 Dec 2026 · test PRs 15 May–1 Dec 2026 (200 d) · loop illustrative")
+      ),
     });
   }
 
@@ -29530,10 +30927,20 @@
       "Generate an agentic workflow that runs daily and update docs with features from the last 24h\n\n- scan merged PRs and code changes from the last 24h\n- summarize features added, removed, modified\n- for each missing docs feature, update docs following the documenation instructions (tell LLM to load th instructions file)",
     ],
     "Hunt · Falsify · Fix": ["daily-vulnhunter-scan", "Create a daily agentic workflow that runs capitalone/VulnHunter on the sandbox", "Create a daily agentic workflow that runs capitalone/VulnHunter on the sandbox"],
+    "Chaos PR Bundle Fuzzer": [
+      "chaos-pr-bundle-fuzzer",
+      "Create an agentic workflow that runs every 4 hours and create pull requests with branch prefix chaos/ … test … git changes bundling",
+      'Create an agentic workflow that runs every 4 hours and create pull requests with branch prefix chaos/\n\nThe purpose of this agent is to test the implementation of safe- output create-pull-request git changes bundling. To do so, the agent should generate "agent personas" that will execute a scenario, do file changes and git operations, then eventually call create-pull-request. The goal is to explore and test the robustness of the gh-aw infrastructure to generate and package git patches/bundles.\n\n- max 5 PRs per round, expires in 4h\n- avoid .github/workflows and protected files\n- use cache memory to remember strategies, also use fuzziness and random strategies\n- focus on small changes, size testing is not a goal\n- add a note in the description that this PR is a test\n- label with "test-in-progress"',
+    ],
     "Speech To Agent": [
       "dictation-prompt",
       "Create an agentic workflow … generates a dictation prompt … designed to rephrase text generated by text-to-speech recognition",
       "Create an agentic workflow that runs on workflow dispatch and generates a dictation prompt.\n\nThe prompt is designed to rephrase text generated by text-to-speech recognition and optimize it for the context of this repository.\n\n- scan the repository and extract a 100 words glossary specific to the project, on top of known technical terms for software engineering. Provide glossary in prompt (no descriptions)\n- fix ambiguous sentences by correcting the terminology to use the glossary or technical/software development.\n- rephrase the tone to create a planning Agentic prompt that will be used on GitHub copilot agentic tasks.\n\nWrite results in a pull request to .github/instructions/dictation.instructions.md",
+    ],
+    "Instructions Janitor": [
+      "instructions-janitor",
+      'Create an agentic workflow "instructions janitor" that runs daily … analyzes the documentation changes since the latest release',
+      'Create an agentic workflow "instructions janitor" that runs daily.\n\nThe goal of the agent is to maintain the github-agentic-workflows*.instructions.md file up to date.\n\nThe agent analyzes the documentation changes since the latest release and make sure that the instructions are up to date.\n\nThe agent uses the best known prompting style and strategy to provide an optimized instructions file for agents. Smaller changes are better, avoid too many examples.',
     ],
   };
   for (const s of slides) {

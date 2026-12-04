@@ -9,6 +9,8 @@ declare namespace CracktroDeck {
     id?: string;
     notes?: string;
     experimental?: string;
+    /** A Show evidence button the runtime pins top right (below a badge); place `evidence(cfg)` by hand instead to tie it to a demo step. */
+    evidence?: Evidence;
     key?: string;
     under?: string;
     techno?: number;
@@ -255,10 +257,32 @@ declare namespace CracktroDeck {
     motion(on?: boolean): boolean;
   }
 
+  /** A bundled excerpt for the Show evidence panel; `evidence(cfg)` validates it and returns the slide's trigger button. */
+  interface Evidence {
+    /** `yaml` (a workflow config excerpt), `diff` (a pull request diff) or `run` (a recorded run log); sets the panel label. */
+    kind: "yaml" | "diff" | "run";
+    /** The panel heading. */
+    title: string;
+    /** Source path shown under the heading, e.g. `.github/workflows/example.md`. */
+    file?: string;
+    /** The excerpt, one string per source line, bundled in the deck so opening the panel makes no network request. */
+    lines: string[];
+    /** 1-based source line number of `lines[0]`. */
+    first: number;
+    /** Source line numbers to highlight (each within the excerpt). */
+    mark?: number[];
+    /** One sentence tying the highlighted lines to the slide's claim. */
+    note?: string;
+    /** https link to the source; for `yaml`, a code-view blob permalink at a full commit SHA (`?plain=1`) whose `#L<first>-L<last>` anchor matches the excerpt. */
+    href: string;
+  }
+
   interface API {
     h(tag: string, attrs?: Record<string, any>, ...children: Child[]): HTMLElement;
     letters(text: string, className?: string): HTMLElement;
     resetIndex(): number;
+    /** A Show evidence button for a slide: it opens `cfg` in a modal panel and holds the slide (clock, tick, CSS animations) until Esc or Close returns focus to it; a linked presenter or audience window opens and closes the same panel. Throws on an invalid config. */
+    evidence(cfg: Evidence): HTMLButtonElement;
     create(config?: Config): Controller;
     /** The controller the last `create()` returned, or `null` before one ran; scripts and tests reach the running deck here. */
     deck(): Controller | null;
