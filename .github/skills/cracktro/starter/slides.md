@@ -93,7 +93,7 @@ reveal, steps, interaction, ArrowRight, pacing, loop, simulation
 - What happens inside an agent loop?
 - Step through this illustrative run: ask, run a tool, and respond.
 
-### A run at a glance {#feature-data-story}
+### One slow run stands out {#feature-data-story}
 
 #### Notes
 
@@ -101,16 +101,16 @@ illustrative
 
 #### Summary
 
-An animated synthetic chart and compact metrics give an illustrative agent run a visual shape.
+A stepped synthetic chart compares eight run durations with an illustrative guide, median and outlier.
 
 #### Keywords
 
-chart, bars, data, metrics, illustration, synthetic, dashboard
+chart, bars, data story, median, threshold, outlier, illustration, synthetic
 
 #### Captions
 
-- Can a few numbers make a story visible?
-- This animated synthetic chart gives a fictional run a shape; it is not measured data.
+- Can a few numbers reveal an outlier?
+- In this synthetic example, the slowest run takes fourteen minutes, six above the fictional guide.
 
 ### Build with the skill {#build-with-the-skill}
 
@@ -131,11 +131,11 @@ authoring, agent skill, editing, workflow
 
 #### Summary
 
-The /cracktro skill keeps core rules always loaded, pulls reference guides on demand and hands themes, voice and notes to sibling skills.
+The /cracktro skill keeps core rules always loaded, pulls slide-pattern and data-story guides on demand and hands themes, voice and notes to sibling skills.
 
 #### Keywords
 
-/cracktro, slash command, SKILL.md, reference guides, lazy loading, cracktro-theme, cracktro-voice, cracktro-speaker-notes
+/cracktro, slash command, SKILL.md, reference guides, slide patterns, data stories, lazy loading, cracktro-theme, cracktro-voice, cracktro-speaker-notes
 
 #### Captions
 
@@ -157,7 +157,7 @@ slide object, id, group, notes, summary, keywords, captions, slides.md
 - What is a slide, really?
 - One object in deck.js that draws it and one section in the slide list that describes it.
 
-### Data-driven augmentation {#data-driven-augmentation}
+### One array, many cards {#data-driven-augmentation}
 
 #### Notes
 
@@ -165,16 +165,16 @@ illustrative
 
 #### Summary
 
-Use structured data to add consistent cards or diagrams to slides; label examples and give measured figures a refresh source.
+Step through an illustrative array and the cards rendered from each row; measured figures also need a refresh source.
 
 #### Keywords
 
-data-driven, augmentation, arrays, map, generated cards, charts, synthetic, refresh
+data-driven, augmentation, arrays, map, code, generated cards, slide patterns, illustrative, refresh
 
 #### Captions
 
-- How do I add many similar details without drawing each one by hand?
-- Keep them in a small data set and render the same slide pattern for each. Measured figures need a source and refresh guide.
+- How does one array become a set of cards?
+- Each illustrative row becomes one card; measured figures also need a source and refresh guide.
 
 ### Show evidence {#show-evidence}
 

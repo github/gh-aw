@@ -171,23 +171,33 @@
     .ct-loop-board .ct-loop-step:not(.on) { opacity: .28; }
     .ct-data-board { display: grid; grid-template-columns: 1.25fr 1fr; gap: 32px; padding: 34px; }
     .ct-chart { min-height: 480px; display: grid; grid-template-rows: auto 1fr auto; gap: 20px; padding: 24px; border: 1px solid #30363d; border-radius: 16px; background: #151b23; }
-    .ct-chart-bars { position: relative; overflow: hidden; display: flex; align-items: end; gap: 18px; padding: 20px 18px 0; border-bottom: 2px solid #3d444d;
-      background: repeating-linear-gradient(to top, transparent 0 71px, #30363d 72px 73px); }
-    .ct-chart-bars::after { content: ""; position: absolute; inset: 0 auto 0 -18%; width: 18%; pointer-events: none;
-      background: linear-gradient(90deg, transparent, #8cf2a61a, transparent); animation: ct-chart-scan 6s linear infinite; }
-    .ct-chart-bars i { flex: 1; height: var(--h); border-radius: 6px 6px 0 0; background: linear-gradient(#8cf2a6, #16843b);
-      transform-origin: bottom; animation: ct-chart-wave 4.8s ease-in-out infinite; animation-delay: calc(var(--i) * -.42s); }
-    @keyframes ct-chart-wave { 0%, 100% { transform: scaleY(.48); } 25% { transform: scaleY(.82); } 50% { transform: scaleY(.58); } 75% { transform: scaleY(1); } }
-    @keyframes ct-chart-scan { to { transform: translateX(660%); } }
+    .ct-chart-plot { display: grid; grid-template-columns: 36px 1fr; gap: 14px; min-height: 340px; padding-top: 30px; }
+    .ct-chart-y { display: flex; flex-direction: column; justify-content: space-between; color: #9198a1; font: 500 18px var(--mono); text-align: right; }
+    .ct-chart-bars { position: relative; display: flex; align-items: end; gap: 16px; border-bottom: 2px solid #8b949e; }
+    .ct-chart-bar { position: relative; display: flex; flex: 1; height: 100%; flex-direction: column; justify-content: end; text-align: center; }
+    .ct-chart-bar b { color: #c9d1d9; font: 500 18px var(--mono); padding-bottom: 5px; }
+    .ct-chart-bar i { display: block; height: var(--h); border-radius: 6px 6px 0 0; background: #6e7681; transform-origin: bottom; }
+    .ct-chart-bar.focus i { background: #5fed83; }
+    .ct-chart-bar.focus b { color: #bfffd1; }
+    .slide.active .ct-chart-bar i { animation: ct-chart-grow .65s ease-out both; animation-delay: calc(var(--i) * 55ms); }
+    @keyframes ct-chart-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+    .ct-chart-line { position: absolute; left: 0; right: 0; border-top: 2px dashed #c9d1d9; pointer-events: none; }
+    .ct-chart-line.target { bottom: 50%; }
+    .ct-chart-line.median { bottom: 34.375%; border-color: #9198a1; }
+    .ct .ct-chart-line[data-at]:not(.on) { opacity: 0; }
+    .ct-chart-line span { position: absolute; right: 0; bottom: 5px; padding: 2px 6px; background: #151b23; color: #e6edf3; font: 500 17px var(--mono); }
     .ct-chart-axis { display: flex; justify-content: space-between; color: #9198a1; font: 500 18px var(--mono); }
     .ct-data-details { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-content: start; }
     .ct-data-metric { padding: 24px; border: 1px solid #30363d; border-radius: 16px; background: #151b23; }
     .ct-data-metric strong { display: block; margin: 14px 0 8px; color: #bfffd1; font: 700 50px/1 var(--display); }
     .ct-data-metric p { margin: 0; color: #c9d1d9; font-size: 23px; }
     .ct-data-note { grid-column: 1 / -1; margin: 8px 0 0; color: #9198a1; font-size: 23px; }
+    .ct-data-items { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .ct-data-items .ct-card { padding: 20px; }
+    .ct-code-line { display: block; }
     @media (prefers-reduced-motion: reduce) {
-      .ct-ring, .ct-core::after, .ct-flow-svg .packet, .ct-chart-bars i, .ct-chart-bars::after { animation: none; }
-      .ct-core::after, .ct-flow-svg .packet, .ct-chart-bars::after { display: none; }
+      .ct-ring, .ct-core::after, .ct-flow-svg .packet, .slide.active .ct-chart-bar i { animation: none; }
+      .ct-core::after, .ct-flow-svg .packet { display: none; }
     }
   `;
 
@@ -385,37 +395,73 @@
     }
 
     {
-      const bars = [28, 42, 38, 61, 53, 76, 68, 88].map((height, i) => h("i", { "--h": `${height}%`, "--i": i }));
+      const values = [3, 4, 5, 5, 6, 7, 8, 14];
+      const bars = values.map((value, i) => h("span", { class: `ct-chart-bar${i === values.length - 1 ? " outlier" : ""}`, "--h": `${(value / 16) * 100}%`, "--i": i }, h("b", {}, String(value)), h("i", {})));
+      const chart = h(
+        "div",
+        { class: "ct-chart", role: "img" },
+        h("div", { class: "ct-demo-label" }, "Illustrative · run time in minutes"),
+        h(
+          "div",
+          { class: "ct-chart-plot", "aria-hidden": "true" },
+          h(
+            "div",
+            { class: "ct-chart-y" },
+            [16, 12, 8, 4, 0].map(n => h("span", {}, String(n)))
+          ),
+          h("div", { class: "ct-chart-bars" }, bars, at(1, h("div", { class: "ct-chart-line target" }, h("span", {}, "8 MIN · EXAMPLE GUIDE"))), at(2, h("div", { class: "ct-chart-line median" }, h("span", {}, "5.5 MIN · MEDIAN"))))
+        ),
+        h("div", { class: "ct-chart-axis", "aria-hidden": "true" }, h("span", {}, "RUN 1"), h("span", {}, "RUN 8"))
+      );
+      const el = h(
+        "section",
+        { class: "slide ct features" },
+        head("Features · data story", ["One slow run ", em("stands out")], "Eight fictional runs; press → to build the comparison."),
+        h(
+          "div",
+          { class: "ct-demo ct-data-board" },
+          chart,
+          h(
+            "div",
+            { class: "ct-data-details" },
+            at(0, h("div", { class: "ct-data-metric" }, h("div", { class: "ct-demo-label" }, "Sample"), h("strong", {}, "8 runs"), h("p", {}, "synthetic durations"))),
+            at(1, h("div", { class: "ct-data-metric" }, h("div", { class: "ct-demo-label" }, "Example guide"), h("strong", {}, "8 min"), h("p", {}, "fictional reference"))),
+            at(2, h("div", { class: "ct-data-metric" }, h("div", { class: "ct-demo-label" }, "Median"), h("strong", {}, "5.5 min"), h("p", {}, "half above, half below"))),
+            at(3, h("div", { class: "ct-data-metric" }, h("div", { class: "ct-demo-label" }, "Longest run"), h("strong", {}, "14 min"), h("p", {}, "6 min above the guide"))),
+            h("p", { class: "ct-data-note" }, "Illustrative data and reference; not a measured result.")
+          )
+        )
+      );
+      const st = steps(el, 3);
+      const paint = () => {
+        const step = Number(el.dataset.step);
+        bars[bars.length - 1].classList.toggle("focus", step >= 3);
+        chart.setAttribute(
+          "aria-label",
+          `Illustrative bar chart of eight run durations in minutes, on a zero to 16 minute scale: ${values.join(", ")}.${step >= 1 ? " The fictional reference is 8 minutes." : ""}${step >= 2 ? " The median is 5.5 minutes." : ""}${step >= 3 ? " The longest run is 14 minutes, 6 above the reference." : ""}`
+        );
+      };
+      paint();
       out.push({
         id: "feature-data-story",
         group: "features",
         notes:
-          "What: An animated illustrative chart and compact metrics show a fictional agent run. The bars and numbers are synthetic; their motion does not show measured activity or a real performance trend.\nWhy: The gh-aw deck combines diagrams with data panels so an audience can see both a story and its supporting shape.\nWhen: Read the bars as a visual rhythm, then move on to the skill's authoring guide.",
-        el: h(
-          "section",
-          { class: "slide ct features" },
-          head("Features · data story", ["A run at a ", em("glance")], "A living chart and a few numbers give a story shape."),
-          h(
-            "div",
-            { class: "ct-demo ct-data-board" },
-            h(
-              "div",
-              { class: "ct-chart", role: "img", "aria-label": "Illustrative chart with eight animated synthetic bars showing fictional activity." },
-              h("div", { class: "ct-demo-label" }, "Synthetic activity · eight steps"),
-              h("div", { class: "ct-chart-bars", "aria-hidden": "true" }, bars),
-              h("div", { class: "ct-chart-axis" }, h("span", {}, "START"), h("span", {}, "FINISH"))
-            ),
-            h(
-              "div",
-              { class: "ct-data-details" },
-              h("div", { class: "ct-data-metric" }, h("div", { class: "ct-demo-label" }, "Steps"), h("strong", {}, "08"), h("p", {}, "in the example")),
-              h("div", { class: "ct-data-metric" }, h("div", { class: "ct-demo-label" }, "Actions"), h("strong", {}, "03"), h("p", {}, "illustrative tools")),
-              h("div", { class: "ct-data-metric" }, h("div", { class: "ct-demo-label" }, "Result"), h("strong", {}, "01"), h("p", {}, "answer to review")),
-              h("div", { class: "ct-data-metric" }, h("div", { class: "ct-demo-label" }, "Source"), h("strong", {}, "Demo"), h("p", {}, "not live data")),
-              h("p", { class: "ct-data-note" }, "An illustrative example, not a measured result.")
-            )
-          )
-        ),
+          "What: Eight synthetic run durations share a zero baseline. Reveal a fictional eight-minute guide, the 5.5-minute median, and the 14-minute outlier.\nWhy: The reference and summary make the comparison legible; the highlighted run is six minutes above the example guide. None of these values is measured.\nWhen: Step through the layers with the right arrow, then adapt the pattern to sourced data and a real question.",
+        el,
+        enter(dir) {
+          st.enter(CracktroDeck.reducedMotion() ? -1 : dir);
+          paint();
+        },
+        onNext() {
+          const moved = st.onNext();
+          paint();
+          return moved;
+        },
+        onPrev() {
+          const moved = st.onPrev();
+          paint();
+          return moved;
+        },
       });
     }
 
@@ -450,7 +496,7 @@
               h(
                 "div",
                 { class: "ct-chips" },
-                ["setup.md", "mechanics.md", "content-rules.md", "brand.md", "concept-style.md", "guide-style.md", "perf.md", "data-refresh.md"].map(t => h("span", {}, t))
+                ["setup.md", "slide-patterns.md", "data-stories.md", "mechanics.md", "content-rules.md", "brand.md", "guide-style.md", "perf.md", "data-refresh.md"].map(t => h("span", {}, t))
               )
             )
           ),
@@ -852,48 +898,44 @@
         { title: "Kiosk", key: "K", detail: "run a loop" },
         { title: "Timer", key: "Ctrl+3", detail: "take a break" },
       ];
+      const el = h(
+        "section",
+        { class: "slide ct build" },
+        head("Build · data", ["One array, ", em("many cards")], "Press → to connect each data row to its rendered card."),
+        h(
+          "div",
+          { class: "ct-cols" },
+          h(
+            "pre",
+            { class: "ct-code" },
+            "const ",
+            h("b", {}, "items"),
+            " = [\n",
+            entries.map((item, i) => at(i + 1, h("span", { class: "ct-code-line" }, `  { title: "${item.title}", key: "${item.key}",`, `\n    detail: "${item.detail}" },`))),
+            "];\n\n",
+            "items.",
+            h("b", {}, "map"),
+            "(item => card(item.key, item.title,\n  h('p', {}, item.detail)));"
+          ),
+          h(
+            "div",
+            { class: "ct-body" },
+            h("div", { class: "ct-lbl" }, "ILLUSTRATIVE EXAMPLE"),
+            h("div", { class: "ct-data-items" }, ...entries.map((item, i) => at(i + 1, card(item.key, item.title, h("p", {}, item.detail))))),
+            h("p", { class: "ct-note" }, "For measured data, label the time window and snapshot, cite the source, and keep a refresh guide beside the deck.")
+          )
+        )
+      );
+      const st = steps(el, entries.length);
       out.push({
         id: "data-driven-augmentation",
         group: "build",
         notes:
-          "What: A synthetic example of data-driven augmentation: a small array supplies the same fields to repeated cards, while one renderer keeps layout consistent.\nWhy: Data separates content from presentation and makes repeated comparisons easy to update; measured values need a source, window, snapshot and refresh guide.\nWhen: Use this for repeated content or a chart, not to disguise unsupported figures; keep the example explicitly illustrative.",
-        el: h(
-          "section",
-          { class: "slide ct build" },
-          head("Build · data", ["Data-driven ", em("augmentation")], "Keep repeatable content in a small data set, then render consistent cards, diagrams or slides from it."),
-          h(
-            "div",
-            { class: "ct-cols" },
-            h(
-              "pre",
-              { class: "ct-code" },
-              "const ",
-              h("b", {}, "items"),
-              " = [\n",
-              "  { title: ",
-              h("b", {}, '"Map"'),
-              ", key: ",
-              h("b", {}, '"G"'),
-              " },\n",
-              "  { title: ",
-              h("b", {}, '"Kiosk"'),
-              ", key: ",
-              h("b", {}, '"K"'),
-              " },\n",
-              "];\n\n",
-              "items.",
-              h("b", {}, "map"),
-              "(item => card(item.title, item.detail,\n  keys(item.key)));"
-            ),
-            h(
-              "div",
-              { class: "ct-body" },
-              h("div", { class: "ct-lbl" }, "SYNTHETIC EXAMPLE"),
-              h("div", { class: "ct-cols" }, ...entries.map(item => card(item.key, item.title, h("p", {}, item.detail)))),
-              h("p", { class: "ct-note" }, "For measured data, label the time window and snapshot, cite the source, and keep a refresh guide beside the deck.")
-            )
-          )
-        ),
+          "What: An illustrative array supplies three cards; each step highlights a source row and the card it renders.\nWhy: Keeping content in data and rendering it consistently makes repeated visuals easier to update. The code and cards use the same fields.\nWhen: Use this pattern for a catalog or chart; measured figures also need a source, time window, snapshot and refresh guide.",
+        el,
+        enter: st.enter,
+        onNext: st.onNext,
+        onPrev: st.onPrev,
       });
     }
 

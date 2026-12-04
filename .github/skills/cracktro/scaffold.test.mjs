@@ -5,7 +5,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkSource, installSource, LAYOUT, rawUrl, readLayout, starterSlides } from "./scaffold.mjs";
+import { runInNewContext } from "node:vm";
+import { checkSource, installSource, LAYOUT, rawUrl, readLayout, starterDeck, starterSlides } from "./scaffold.mjs";
 import { parseSlides } from "../../../docs/src/lib/cracktro/slides.js";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -105,4 +106,97 @@ test("scaffold follows the layout file and refuses to guess without one", () => 
   assert.ok(existsSync(join(dir, "site/static/talk/runtime.js")));
   assert.ok(existsSync(join(dir, ".github/talk/slides.md")));
   assert.ok(!existsSync(join(dir, "site/static/talk/slides.md")));
+});
+
+class TestElement {
+  constructor(tag, attrs = {}, children = []) {
+    this.tag = tag;
+    this.attrs = { ...attrs };
+    this.dataset = {};
+    this.children = children.flat(Infinity).filter(child => child != null);
+    const classes = new Set((attrs.class || "").split(/\s+/).filter(Boolean));
+    this.classList = {
+      contains: name => classes.has(name),
+      toggle: (name, enabled) => (enabled ? classes.add(name) : classes.delete(name)),
+    };
+  }
+  setAttribute(name, value) {
+    this.attrs[name] = String(value);
+  }
+  getAttribute(name) {
+    return this.attrs[name];
+  }
+  descendants() {
+    return this.children.flatMap(child => (child instanceof TestElement ? [child, ...child.descendants()] : []));
+  }
+  querySelectorAll(selector) {
+    assert.equal(selector, "[data-at]");
+    return this.descendants().filter(child => child.getAttribute("data-at") !== undefined);
+  }
+  get textContent() {
+    return this.children.map(child => (child instanceof TestElement ? child.textContent : String(child))).join("");
+  }
+}
+
+function loadStarter(reducedMotion = false) {
+  let config;
+  const api = { synth: () => ({}), create: value => (config = value), reducedMotion: () => reducedMotion };
+  runInNewContext(starterDeck("Test"), {
+    window: { CracktroDeck: api },
+    CracktroDeck: api,
+    document: { createElementNS: (_namespace, tag) => new TestElement(tag) },
+  });
+  return config.slides({
+    h: (tag, attrs, ...children) => new TestElement(tag, attrs, children),
+    letters: text => text,
+    resetIndex: () => {},
+  });
+}
+
+test("starter chart builds an honest, accessible data story and supports reduced motion", () => {
+  const slide = loadStarter().find(item => item.id === "feature-data-story");
+  const nodes = slide.el.descendants();
+  const chart = nodes.find(node => node.classList.contains("ct-chart"));
+  const bars = nodes.filter(node => node.classList.contains("ct-chart-bar"));
+  const lines = nodes.filter(node => node.classList.contains("ct-chart-line"));
+  assert.deepEqual(
+    bars.map(bar => Number(bar.textContent)),
+    [3, 4, 5, 5, 6, 7, 8, 14]
+  );
+  slide.enter(1);
+  assert.match(chart.getAttribute("aria-label"), /Illustrative.*zero to 16/);
+  assert.ok(lines.every(line => !line.classList.contains("on")));
+  slide.onNext();
+  assert.match(chart.getAttribute("aria-label"), /fictional reference is 8 minutes/);
+  assert.ok(lines[0].classList.contains("on"));
+  slide.onNext();
+  assert.match(chart.getAttribute("aria-label"), /median is 5\.5 minutes/);
+  slide.onNext();
+  assert.match(chart.getAttribute("aria-label"), /14 minutes, 6 above/);
+  assert.ok(bars[7].classList.contains("focus"));
+  assert.equal(slide.onNext(), false);
+  slide.onPrev();
+  assert.ok(!bars[7].classList.contains("focus"));
+
+  const still = loadStarter(true).find(item => item.id === "feature-data-story");
+  still.enter(1);
+  assert.equal(still.el.dataset.step, "3");
+});
+
+test("starter data example reveals matching source rows and cards", () => {
+  const slide = loadStarter().find(item => item.id === "data-driven-augmentation");
+  const nodes = slide.el.descendants();
+  const rows = nodes.filter(node => node.classList.contains("ct-code-line"));
+  const cards = nodes.filter(node => node.classList.contains("ct-data-items"))[0].children;
+  slide.enter(1);
+  for (let i = 0; i < cards.length; i++) {
+    assert.match(rows[i].textContent, new RegExp(cards[i].children[1].textContent));
+    slide.onNext();
+    assert.ok(rows[i].classList.contains("on"));
+    assert.ok(cards[i].classList.contains("on"));
+    if (i + 1 < cards.length) assert.ok(!cards[i + 1].classList.contains("on"));
+  }
+  slide.onPrev();
+  assert.ok(!rows[2].classList.contains("on"));
+  assert.ok(!cards[2].classList.contains("on"));
 });
