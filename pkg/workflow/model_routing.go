@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/parser"
 )
 
 const modelRoutingConversationFile = "/tmp/gh-aw/routing-conversation.json"
@@ -525,8 +526,7 @@ func validateModelRouting(workflowData *WorkflowData, engineName string) error {
 func validateModelRoutingGoal(goal string) error {
 	if goal == "cost-speed" {
 		return NewValidationError("engine.model-routing.goal", goal,
-			"cost-speed model routing is no longer supported",
-			"Choose a cost level explicitly with model: router, router/economy, router/balanced, or router/robust (or set engine.model-routing.goal to cost with economy, balanced, robust, or auto). The retired cost-speed goal is not an alias for cost.")
+			parser.RemovedCostSpeedReason, parser.RemovedCostSpeedSuggestion)
 	}
 	if goal != "cost" {
 		return NewValidationError("engine.model-routing.goal", goal, "unsupported model-routing goal", "Use cost.")

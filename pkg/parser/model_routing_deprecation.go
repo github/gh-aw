@@ -2,7 +2,10 @@ package parser
 
 import "fmt"
 
-const removedCostSpeedGuidance = "cost-speed model routing is no longer supported; choose a cost level explicitly with model: router, router/economy, router/balanced, or router/robust (or set goal: cost with economy, balanced, robust, or auto). The retired cost-speed goal is not an alias for cost."
+const (
+	RemovedCostSpeedReason     = "cost-speed model routing is no longer supported"
+	RemovedCostSpeedSuggestion = "Choose a cost level explicitly with model: router, router/economy, router/balanced, or router/robust (or set goal: cost with mode economy, balanced, robust, or auto). The retired cost-speed goal is not an alias for cost."
+)
 
 func legacyModelRouting(frontmatter map[string]any) (string, any) {
 	engine, ok := frontmatter["engine"].(map[string]any)
@@ -20,7 +23,7 @@ func legacyModelRouting(frontmatter map[string]any) (string, any) {
 func validateRemovedModelRoutingCostSpeed(frontmatter map[string]any) error {
 	path, routing := legacyModelRouting(frontmatter)
 	if block, ok := routing.(map[string]any); ok && block["goal"] == "cost-speed" {
-		return fmt.Errorf("%s.goal: %s", path, removedCostSpeedGuidance)
+		return fmt.Errorf("%s.goal: %s. %s", path, RemovedCostSpeedReason, RemovedCostSpeedSuggestion)
 	}
 	return nil
 }

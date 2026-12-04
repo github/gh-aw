@@ -640,6 +640,8 @@ A router value is accepted only as the main agent's model (top-level `model`, `e
 
 Routing behavior, shortlists (`model-routing.allowed-models`), top-level opt-out (`model-routing: false`), `cost-speed` rejection, and runtime expression resolution of router values are specified in the [Automatic Model Selection Specification §6](/gh-aw/specs/automatic-model-selection-specification/#6-routed-selection). See also [Model Routing](/gh-aw/reference/model-routing/).
 
+The `cost-speed` migration window described in the version 1.6.0 changelog below has ended. The legacy `engine.model-routing` block still accepts `goal: cost`.
+
 ---
 
 ## 10. Merge Precedence
