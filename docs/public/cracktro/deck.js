@@ -2101,7 +2101,7 @@
   .uas-ln.gr .ev { fill: #79c0ff; } .uas-ln.gr .src { fill: #79c0ff; }
   .uas-ln rect { fill: transparent; transition: fill .3s; } .uas-ln.hot rect { fill: #8957e533; }
   .uas .sfl-row.mc-find text { font-size: 16px; } .uas .sfl-row .ok { fill: #79c0ff; } .uas .sfl-row .k { fill: #9198a1; }
-  /* --- agl: An Agent Is Just a Loop (engine, conversation, cloud LLM; cached / uncached / output tokens; illustrative ledger) --- */
+  /* --- agl: An Agent Is a Loop (engine, conversation, cloud LLM; cached / uncached / output tokens; illustrative ledger) --- */
   .agl { --lg: #d2a8ff; }
   .agl-svg { position: absolute; left: 110px; top: 300px; width: 1700px; height: 740px; overflow: visible; font-family: var(--sans); }
   .agl-zone { fill: #0d1117b3; stroke: #30363d; stroke-width: 2; }
@@ -12648,7 +12648,7 @@
     });
   }
 
-  // An Agent Is Just a Loop: a stepped, simulated run of the foundational engine loop (one bash tool) with prompt caching and an illustrative cost ledger
+  // An Agent Is a Loop: a stepped, simulated run of the foundational engine loop (one bash tool) with prompt caching and an illustrative cost ledger
   {
     resetIndex();
     const VW = 1700,
@@ -12888,7 +12888,7 @@
     slides.push({
       group: "engineering",
       under: "uas",
-      id: "agent-is-just-a-loop",
+      id: "agent-is-a-loop",
       notes:
         "What: A simulated run of the foundational agent loop with one tool, bash. The local engine sends the conversation plus tool definitions to a stateless cloud LLM, runs each bash call locally, appends the result and resends, until a reply has no tool call. Prices are illustrative.\nWhy: Every request resends the whole history, so a verbose tool result is paid again on each later turn. Prompt caching bills a matching prefix at a lower rate when it hits; hits are never guaranteed, and some providers charge extra to write the cache.\nWhen: Use it before cost or context discussions. Press H to flip cache hit or miss and L for verbose or filtered output; real engines add context management, compaction, permissions, hooks, recovery and subagents.",
       enter(dir) {
@@ -12937,7 +12937,7 @@
       el: h(
         "section",
         { class: "slide agl" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Simulated run · one tool: bash · illustrative pricing"), h("h2", {}, letters("An Agent Is "), letters("Just a Loop", "l-grad"))),
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Simulated run · one tool: bash · illustrative pricing"), h("h2", {}, letters("An Agent Is "), letters("a Loop", "l-grad"))),
         svg,
         ledger,
         caveat

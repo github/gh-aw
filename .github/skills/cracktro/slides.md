@@ -1556,7 +1556,7 @@ UAS, unified agent session, unified agentic session, multi-agent, multi-engine, 
 - And what reads that file?
 - Audit builds a bill of materials from it, graders score it, and search and debugging tools read the same record.
 
-### An Agent Is Just a Loop {#agent-is-just-a-loop}
+### An Agent Is a Loop {#agent-is-a-loop}
 
 #### Notes
 
