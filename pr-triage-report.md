@@ -1,59 +1,38 @@
-### Overview
-
-- Repository: `github/gh-aw`
-- Run: [§46881421839](https://github.com/github/gh-aw/actions/runs/46881421839)
-- Scanned open PRs: 34
-- Eligible open `app/github-copilot` PRs: 0
-- After author + cooldown filters: 0 eligible PRs
-
 ### Executive totals
+- Scanned open PRs: 15
+- Eligible app/github-copilot PRs: 0
+- PRs skipped by 1-hour cooldown: 0
+- Auto-merge candidates: 0
+- Fast-track items: 0
+- Batch opportunities: 0
+- Close candidates: 0
 
-- Total eligible PRs: 0
-- Categorized by type: docs=0, test=0, formatting=0, chore=0, refactor=0, bug=0, feature=0
-- Categorized by risk: low=0, medium=0, high=0
-- Categorized by priority: low=0, medium=0, high=0
-- Recommended actions: auto_merge=0, fast_track=0, batch_review=0, defer=0, close=0
+### Distribution
+- Category: docs 0, test 0, formatting 0, chore 0, refactor 0, bug 0, feature 0
+- Risk: low 0, medium 0, high 0
+- Priority: low 0, medium 0, high 0
+- Action: auto_merge 0, fast_track 0, batch_review 0, defer 0, close 0
 
-#### Top-priority PRs
-
-- None. No open `app/github-copilot` PRs remained after the author and freshness filters.
-
-#### Auto-merge candidates
-
-- None.
-
-#### Fast-track items
-
-- None.
-
-#### Batch opportunities
-
-- None.
-
-#### Close candidates
-
-- None.
-
-### Key trends and next actions
-
-- 34 open PRs were scanned in this run; none matched the exact `app/github-copilot` author gate.
-- The 1-hour freshness gate eliminated the same no eligible items; no candidate PRs remained after filtering.
-- No labels or comments were added because no eligible Copilot-authored PRs remained after filtering.
-- Re-run after the cooldown window passes or when a qualifying `app/github-copilot` PR appears.
-
+### Top-priority PRs
 <details>
-<summary>Open PR authors scanned</summary>
+<summary>No eligible PRs</summary>
 
-- app/github-copilot
-- gh-aw-bot
-- github-actions[bot]
-- pelikhan
-- elefthei
-- dependabot[bot]
-- davidslater
-
+No open PR currently meets the required author gate (`app/github-copilot`) and freshness window.
 </details>
 
-**References:**
-- [§46881421839](https://github.com/github/gh-aw/actions/runs/46881421839)
+### Auto-merge candidates
+None.
 
+### Fast-track items
+None.
+
+### Batch opportunities
+None.
+
+### Close candidates
+None.
+
+### Key trends and next actions
+- The current open PR list is dominated by repo-internal and Dependabot authors rather than `app/github-copilot`.
+- No eligible Copilot-authored work remains after applying the exact author filter and 60-minute cooldown.
+- Re-run the triage when a new `app/github-copilot` PR is created or after the current set becomes older than one hour.
