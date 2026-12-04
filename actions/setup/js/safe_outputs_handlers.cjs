@@ -2276,6 +2276,9 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     resolvedTitle = applyTitlePrefix(sanitizeTitle(resolvedTitle, createIssueTitlePrefix), createIssueTitlePrefix);
 
     if (deduplicateByTitle.enabled || deduplicateByLabels.length > 0) {
+      const tempIdResult = getOrGenerateTemporaryId(entry, "issue");
+      if (tempIdResult.error) return buildIntentErrorResponse(tempIdResult.error);
+      entry.temporary_id = tempIdResult.temporaryId;
       const normalizedTitle = normalizeTitleForDedup(resolvedTitle);
       const seenTitles = seenIssueTitlesByRepo.get(scopedKey(resolvedRepo)) || [];
       const duplicate = findDuplicateIssue(normalizedTitle, seenTitles, deduplicateByTitle);

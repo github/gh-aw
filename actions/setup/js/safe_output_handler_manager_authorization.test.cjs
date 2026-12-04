@@ -66,6 +66,40 @@ function deny() {
 }
 
 describe("manager prepared authorization boundary", () => {
+  it("defers an MCP duplicate alias before authorization until its canonical issue is produced", async () => {
+    const authorize = allow();
+    const producerObservations = [];
+    vi.spyOn(nativeModule, "main").mockResolvedValue(async (message, resolved) => {
+      if (message._dropped_duplicate_by_title) {
+        return { success: true, dropped_duplicate: true, temporaryId: message.temporary_id, ...resolved.aw_canonical };
+      }
+      return { success: true, temporaryId: message.temporary_id, repo: "org/repo", number: 42 };
+    });
+    vi.spyOn(require("./create_discussion.cjs"), "main").mockResolvedValue(async () => {
+      producerObservations.push(authorize.mock.calls.length);
+      return { success: true, temporaryId: "aw_canonical", repo: "org/repo", number: 42 };
+    });
+    const handlers = await loadHandlers({ create_issue: { authorization: requirement }, create_discussion: {} });
+    const result = await processMessages(handlers, [
+      { type: "create_issue", title: "Duplicate", temporary_id: "aw_duplicate", _dropped_duplicate_by_title: true, _duplicate_temporary_id: "aw_canonical" },
+      { type: "create_discussion", title: "Canonical producer" },
+    ]);
+    expect(producerObservations).toEqual([0]);
+    expect(authorize).toHaveBeenCalledOnce();
+    expect(result.results[0]).toMatchObject({ success: true, deferred: false, result: { dropped_duplicate: true, temporaryId: "aw_duplicate", repo: "org/repo", number: 42 } });
+    expect(result.temporaryIdMap.aw_duplicate).toEqual({ repo: "org/repo", number: 42 });
+  });
+
+  it("never requests authorization for a permanently unresolved MCP duplicate alias", async () => {
+    const authorize = allow();
+    const factory = vi.spyOn(nativeModule, "main");
+    const handlers = await loadHandlers({ create_issue: { authorization: requirement } });
+    const result = await processMessages(handlers, [{ type: "create_issue", title: "Duplicate", temporary_id: "aw_duplicate", _dropped_duplicate_by_title: true, _duplicate_temporary_id: "aw_missing" }]);
+    expect(authorize).not.toHaveBeenCalled();
+    expect(factory).not.toHaveBeenCalled();
+    expect(result.results[0]).toMatchObject({ success: false, deferred: true });
+  });
+
   it.each([
     ["add_labels", "item_number", '"AW_later"'],
     ["replace_label", "pull_number", "#AW_later"],

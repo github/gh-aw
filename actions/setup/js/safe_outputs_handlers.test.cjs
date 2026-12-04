@@ -4355,6 +4355,18 @@ describe("safe_outputs_handlers", () => {
       expect(JSON.parse(second.content[0].text).result).toBe(expected);
     });
 
+    it.each([" aw_canonical ", "invalid-id", undefined])("keeps the canonical temporary ID consistent for MCP duplicate aliases (%j)", temporary_id => {
+      const h = createHandlers(mockServer, mockAppendSafeOutput, { create_issue: { deduplicate_by_title: true } });
+      h.createIssueHandler({ title: "Weekly Audit", temporary_id });
+      h.createIssueHandler({ title: "Weekly Audit", temporary_id: "aw_duplicate" });
+      const canonical = mockAppendSafeOutput.mock.calls[0][0];
+      const duplicate = mockAppendSafeOutput.mock.calls[1][0];
+      expect(canonical.temporary_id).toMatch(/^aw_[A-Za-z0-9_]{3,12}$/);
+      expect(duplicate._duplicate_temporary_id).toBe(canonical.temporary_id);
+      expect(duplicate.temporary_id).toBe("aw_duplicate");
+      if (temporary_id === " aw_canonical ") expect(canonical.temporary_id).toBe("aw_canonical");
+    });
+
     it("should deduplicate against fallback title derived from first meaningful body line", () => {
       const h = createHandlers(mockServer, mockAppendSafeOutput, {
         create_issue: {

@@ -1401,6 +1401,16 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
       if (authorizationConfigured) authorizations.set(index, { state: descriptor.builtin === true && trustedConfig.authorization ? "exempt_builtin" : "not_configured" });
       return handler(message, resolvedTemporaryIds, temporaryIdMap);
     }
+    if (
+      type === "create_issue" &&
+      !scriptTypes.has(type) &&
+      !actionTypes.has(type) &&
+      message._dropped_duplicate_by_title === true &&
+      typeof message._duplicate_temporary_id === "string" &&
+      !temporaryIdMap.get(normalizeTemporaryId(message._duplicate_temporary_id))?.number
+    ) {
+      return { deferred: true, reason: "Waiting for canonical duplicate issue resolution" };
+    }
     const effectiveTargets = getEffectiveTemporaryTargets(type, message, descriptor);
     const preservedTargetFields = new Set();
     const numericTargetValues = new Map();

@@ -958,7 +958,7 @@ async function main(config = {}) {
       };
     }
     // At this point, temporaryId is guaranteed to be a string (not null)
-    const temporaryId = /** @type {string} */ tempIdResult.temporaryId;
+    const temporaryId = String(tempIdResult.temporaryId);
     core.info(`Processing create_issue: title=${message.title}, bodyLength=${message.body?.length ?? 0}, temporaryId=${temporaryId}, repo=${qualifiedItemRepo}`);
 
     // Resolve parent: check if it's a temporary ID reference
