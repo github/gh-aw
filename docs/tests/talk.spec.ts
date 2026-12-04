@@ -834,7 +834,9 @@ test("keeps the recorded voice track in sync with slides.md and voice.json", () 
   // node .github/skills/cracktro-voice/voice.mjs build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"
   // the persona reference clips define the cloned voices, so their bytes are part of the fingerprint
   const { refs, fingerprint } = readVoiceFingerprint();
-  const missing = Object.values(refs).filter(ref => ref.sha === "missing").map(ref => ref.file);
+  const missing = Object.values(refs)
+    .filter(ref => ref.sha === "missing")
+    .map(ref => ref.file);
   expect(missing, `persona reference clips missing; see ${voiceSetup}; run: node .github/skills/cracktro-voice/voice.mjs voices ${voicePython}`).toEqual([]);
   expect(voice.config).toBe(fingerprint);
   expect(Object.keys(voice.slides)).toEqual(SLIDES.map(slide => slide.id));
