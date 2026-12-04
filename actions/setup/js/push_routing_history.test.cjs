@@ -380,22 +380,25 @@ describe("push_routing_history saves", () => {
     ];
     fs.appendFileSync(session, events.map(event => JSON.stringify(event)).join("\n") + "\n");
     await save(remote, 1, outcome, { session });
-    const [{ quality, environment, errors }] = remoteRuns(remote);
+    const [line] = remoteRuns(remote);
+    const { quality, environment, errors } = line;
     expect({ ...(quality ? { quality } : {}), ...(environment ? { environment } : {}), ...(errors ? { errors } : {}) }).toEqual(expected);
     if (outcome === "success") {
       const scope = remoteState(remote).scopes["copilot/cost/shared"];
+      expect(line).toMatchObject({ counted: true, note: null });
       expect(scope.pairs[PAIR].history.at(-1)[2]).toBe(false);
       expect(scope.pairs[PAIR].streak).toBe(0);
       expect(scope.last_success_seq).toBe(1);
     } else if (outcome === "failure") {
-      const scope = remoteState(remote).scopes["copilot/cost/shared"];
-      expect(scope.pairs[PAIR].history.at(-1)[2]).toBe(false);
-      expect(scope.pairs[PAIR].streak).toBe(1);
-      expect(scope.last_success_seq).toBe(0);
+      const state = remoteState(remote);
+      expect(line).toMatchObject({ counted: false, note: "environment_failure", environment: "YES", errors: ["invocation_cap_exceeded", "transport_wedge"] });
+      expect(state.seq).toBe(0);
+      expect(state.scopes["copilot/cost/shared"].pairs[PAIR]).toBeUndefined();
     }
     const rendered = global.core.summary.addRaw.mock.calls.at(-1)[0];
     if (summary) expect(rendered).toContain(summary);
     else expect(rendered).not.toContain("Routing judge:");
+    if (outcome === "failure") expect(rendered).toContain("not counted (environment_failure)");
   });
 
   it("creates the branch on the first write and records the run", async () => {
