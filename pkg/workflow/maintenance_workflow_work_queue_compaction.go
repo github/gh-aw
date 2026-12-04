@@ -58,13 +58,3 @@ func workQueueRepositoryPolicyJSON(workflowDataList []*WorkflowData) string {
 	}
 	return selected
 }
-
-func writeWorkQueueRepositoryPolicyEnvironment(b *strings.Builder, policy string) {
-	if policy == "" {
-		return
-	}
-	b.WriteString("        env:\n")
-	for _, line := range workQueuePolicyJSONEnvironment(policy) {
-		b.WriteString(line)
-	}
-}
