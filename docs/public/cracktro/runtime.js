@@ -75,7 +75,10 @@
     const body = Object.entries(TYPE_BODY)
       .filter(([k]) => t[k] != null)
       .map(([k, v]) => `${v}: ${cssVal(t[k])};`);
-    return [...faces, vars.length ? `:root { ${vars.join(" ")} }` : "", body.length ? `body { ${body.join(" ")} }` : ""].filter(Boolean).join("\n");
+    return {
+      faces: faces.join("\n"),
+      rules: [vars.length ? `:root { ${vars.join(" ")} }` : "", body.length ? `body { ${body.join(" ")} }` : ""].filter(Boolean).join("\n"),
+    };
   };
   // Resolved font family lists for canvas text (ctx.font cannot read CSS variables); cleared on a skin change.
   let FONTS = null;
@@ -306,7 +309,7 @@
   .bh-row.many.lots li { padding: 16px 14px; }
   .bh-row.many.lots .bh-t { font-size: 21px; }
   .bh-row.many li { height: 150px; padding: 18px 22px; }
-  .bh-row.many .bh-t { font-size: 25px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .bh-row.many .bh-t { font-size: 25px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding-bottom: .2em; margin-bottom: -.2em; }
   .bh-t { font-size: 28px; line-height: 1.15; font-variation-settings: "wght" 600, "wdth" var(--wdth); }
   .arrows { position: fixed; left: calc(12px + var(--sl)); bottom: calc(10px + var(--sb)); display: none; gap: 6px; z-index: 5; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
   .arrows button { width: 34px; height: 34px; padding: 7px; border: 1px solid var(--ui-line); border-radius: 8px; background: var(--ui-bg);
@@ -760,14 +763,19 @@
     const rowName = g => BANDS[g]?.[0] || SOLO[g] || g;
     document.head.append(Object.assign(document.createElement("style"), { textContent: runtimeCss(W, H) }));
     if (css) document.head.append(Object.assign(document.createElement("style"), { textContent: css }));
-    // Typography: config.type overlaid by the skin's type, rendered after the deck CSS so it wins.
+    // Typography: config.type overlaid by the skin's type, rendered after the deck CSS so it wins. The @font-face rules
+    // sit in their own element, rewritten only when they change: rewriting them reloads every face, and text would be
+    // measured (band-header tiles fitted) with fallback metrics until the reload ends.
     const typeEl = Object.assign(document.createElement("style"), { id: "cracktro-type" });
-    document.head.append(typeEl);
+    const typeVarsEl = document.createElement("style");
+    document.head.append(typeEl, typeVarsEl);
     let tokenKeys = [];
     const paintSkin = () => {
       const sk = SKINS[skin] || {};
       const type = { ...config.type, ...sk.type, faces: [...(config.type?.faces || []), ...(sk.type?.faces || [])] };
-      typeEl.textContent = typeCss(type);
+      const tc = typeCss(type);
+      if (typeEl.textContent !== tc.faces) typeEl.textContent = tc.faces;
+      typeVarsEl.textContent = tc.rules;
       const root = document.documentElement;
       for (const k of tokenKeys) root.style.removeProperty(k);
       const tokens = { ...config.tokens, ...sk.tokens };
@@ -1462,6 +1470,29 @@
       notes,
       tourP
     );
+    // Band-header tiles have a fixed height: shrink a row's labels together, a pixel at a time down to 60%, until every
+    // label fits its tile both ways (no overflow, no clamp, no word wider than the tile). Fonts and skins change the
+    // metrics, so it reruns when fonts load and on a skin switch.
+    const fitTiles = () => {
+      for (const ol of stage.querySelectorAll(".bh-row")) {
+        const ts = [...ol.querySelectorAll(".bh-t")];
+        ts.forEach(t => t.style.removeProperty("font-size"));
+        if (!ts.length || !ol.clientHeight) continue;
+        const fits = () =>
+          ts.every(t => {
+            const li = t.parentElement;
+            return li.scrollHeight <= li.clientHeight + 1 && t.scrollHeight <= t.clientHeight + 1 && t.scrollWidth <= t.clientWidth + 1;
+          });
+        const base = parseFloat(getComputedStyle(ts[0]).fontSize);
+        for (let fs = base; !fits() && fs > base * 0.6; ) {
+          fs--;
+          ts.forEach(t => (t.style.fontSize = `${fs}px`));
+        }
+      }
+    };
+    fitTiles();
+    document.fonts?.ready.then(fitTiles);
+    document.fonts?.addEventListener?.("loadingdone", fitTiles);
     // the pressed state (sound on) and the struck-out icon (.off) always follow the sound service
     const paintSound = () => {
       snd.classList.toggle("off", !!sfx.muted);
@@ -1489,6 +1520,8 @@
           r.header.el.style.setProperty("--bh", c[0]);
           r.header.el.style.setProperty("--bh2", c[2]);
         }
+      fitTiles();
+      document.fonts?.ready.then(fitTiles);
       for (const s of slides) s.red = !!THEME[s.group].red;
       if (cur >= 0 && !redT) {
         if (slides[cur].red) paintWash(THEME[slides[cur].group]);
