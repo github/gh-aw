@@ -27,6 +27,9 @@ test("resolveRepo prefers env, then gh, then origin", () => {
   assert.equal(resolveRepo({}, run), "gh/view");
   assert.equal(resolveRepo({}, stub({ git: "git@github.com:origin/remote.git" })), "origin/remote");
   assert.throws(() => resolveRepo({}, stub({})), /cannot resolve the repository/);
+  // the working directory's checkout (gh, then origin) wins over the skill's install location
+  assert.equal(resolveRepo({}, [stub({ git: "https://github.com/user/talk.git" }), stub({ gh: "skill/source" })]), "user/talk");
+  assert.equal(resolveRepo({}, [stub({}), stub({ gh: "skill/source" })]), "skill/source");
 });
 
 test("repo() and repo.sh honour the REPO override", () => {

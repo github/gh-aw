@@ -7,12 +7,13 @@ description: Edit, preview, and verify the standalone interactive talk deck in d
 
 Use Claude Opus 5.5 (`claude-opus-5.5`) for deck work, including subagents.
 
-Published at `<site><base>cracktro/` from `docs/astro.config.mjs` (here `https://github.github.com/gh-aw/cracktro/`): a dependency-free deck of horizontal bands, separate from the homepage slideshow. The engine is repository-agnostic; to start a deck elsewhere, see Reuse in another repository.
+Published at `<site><base>cracktro/` from `docs/astro.config.mjs` (here `https://github.github.com/gh-aw/cracktro/`): a dependency-free deck of horizontal bands, separate from the homepage slideshow. The engine is repository-agnostic; to start a deck in your repository, see Install in another repository.
 
 ## Repository context (mandatory)
 
 - Never hard-code the repository slug, owner, Pages URL or base path in commands, scripts or skill text; resolve them from context.
 - Repository: shell `. .github/skills/cracktro/refresh/repo.sh`, Node `import { repo } from "./repo.mjs"` then `repo()` where the slug is needed (order: `$REPO`, `$GH_REPO`, `$GITHUB_REPOSITORY`, `gh repo view`, `origin` remote). Write `-R "$REPO"`, `repos/$REPO/...`, `repo:$REPO`.
+- Skill paths: `.github/skills/<skill>/` means that skill's directory (`.agents/skills/<skill>/` after `gh skill install`); run scripts from your checkout root, which they resolve with `git`.
 - Published URL: `site` + `base` in `docs/astro.config.mjs`; the docs integration builds absolute slide URLs from them.
 - Name another repository's slug only when a slide measures or credits that repository (Scan · Fix · Learn: `dotnet/runtime`; wizard: `githubnext/gh-aw-wizard`).
 
@@ -105,15 +106,26 @@ A PR that adds or changes a slide must show it: upload a 16:9 `.stage` capture (
 - `docs/src/lib/cracktro/`: `slides.js` parses `slides.md` and renders JSON-LD and the agent-guide slide index; `integration.js` (Astro) applies it.
 - `docs/README.md` "Interactive talk": user-facing description (keys, public-content rules).
 
-## Reuse in another repository
+## Install in another repository
 
-Engine (copy as is): `runtime.js`, `wizard.js` (its flow comes from generated `wizard-data.js`), `fonts/`, `docs/src/lib/cracktro/` and the skills `cracktro-theme`, `cracktro-voice`, `cracktro-speaker-notes`, plus `refresh/repo.sh`, `refresh/repo.mjs` and `refresh/evidence.mjs`. None of them names a repository.
+Install the skills into your repository (`.agents/skills/`; `.github/skills` is hidden, so pass `--allow-hidden-dirs`; pin `main` until a release ships them; `gh skill update` refreshes them):
 
-Talk content (replace with your own): `deck.js` slides, `ops-visuals.js`, `wizard-data.js`, `PROMPTS`, `TOURS`, `slides.md`, `voice/`, `og-image.png`, `content-rules.md` URL allowlist and per-slide Exceptions, `workflow-prompts.md` exact references, `refresh/<slug>.md|.sh|.mjs` mini-skills, and the `EVIDENCE_LINK`/`EVIDENCE_PERMALINKS` allowlists in `docs/tests/talk.spec.ts`.
+```bash
+for s in cracktro cracktro-theme cracktro-speaker-notes cracktro-voice; do
+  gh skill install github/gh-aw "$s" --allow-hidden-dirs --pin main
+done
+node .agents/skills/cracktro/scaffold.mjs   # [--dir DIR] [--title TEXT]
+```
 
-1. Set `site` and `base` in your Astro config; the published deck is `<site><base>cracktro/`. In `index.html`, update the canonical, Open Graph, Twitter and JSON-LD `url` to that address (the build fails when JSON-LD `url` differs) and the docs link in `deck.js` (`DOCS_URL`).
+`scaffold.mjs` vendors the engine (`runtime.js`, `runtime.d.ts`, Monaspace and Mona Sans fonts) from the repository and ref recorded in the installed `SKILL.md` metadata (else `github/gh-aw` `main`; `--source OWNER/REPO --ref REF` or a local `--from PATH` override it) into `docs/public/cracktro/` (or `cracktro/` without `docs/public/`). It writes a starter `index.html`, `deck.js` and `slides.md` only when missing, titled with your repository name; rerun it to update the engine. Preview with the Preview loop, serving the directory that holds the deck.
+
+In a scaffolded deck, `slides.md` sits beside `deck.js`. Captions, JSON-LD, the agent-guide slide index, the voice track and `talk.spec.ts` come from gh-aw's docs build (`docs/src/lib/cracktro/`); copy it to use them, else skip those steps. The shared helpers `refresh/repo.sh`, `refresh/repo.mjs` and `refresh/evidence.mjs` name no repository.
+
+Talk content to write yourself (never copy gh-aw's): `deck.js` slides, `ops-visuals.js`, `wizard-data.js`, `PROMPTS`, `TOURS`, `slides.md`, `voice/`, `og-image.png`, `content-rules.md` URL allowlist and per-slide Exceptions, `workflow-prompts.md` references, `refresh/<slug>.*` mini-skills and the test evidence allowlists.
+
+1. Publishing: set canonical, Open Graph and Twitter URLs in `index.html` to your deck's address (with gh-aw's docs build, `site` + `base` in the Astro config and the JSON-LD `url`, which the build checks).
 2. Resolve the repository from context (Repository context); run refresh helpers from your checkout or with `REPO=<owner>/<name>`.
-3. Start `slides.md` and `deck.js` with a title slide and one band; add slides per Agent navigation, then rebuild voice and evidence.
+3. Add slides and bands per Agent navigation and `mechanics.md`; keep each `slides.md` Id equal to its slide `id`.
 4. Data slides: write one `refresh/<slug>.md` per slide per `data-refresh.md`, mining your own workflows with `$REPO`.
 
 ## Layout (search for these markers)

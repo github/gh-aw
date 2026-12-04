@@ -10,10 +10,11 @@
 import { execFile } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
-import { repo } from "./repo.mjs";
+import { pathToFileURL } from "node:url";
+import { repo, repoRoot } from "./repo.mjs";
 
 const sh = promisify(execFile);
-const ROOT = new URL("../../../../", import.meta.url);
+const ROOT = pathToFileURL(`${repoRoot()}/`);
 const DECK = new URL("docs/public/cracktro/deck.js", ROOT);
 const SPEC = new URL("docs/tests/talk.spec.ts", ROOT);
 const PIN = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/blob\/([0-9a-f]{40})\/([^#?\s]+)\?plain=1#L(\d+)(?:-L(\d+))?$/;

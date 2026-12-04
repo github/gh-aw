@@ -6,8 +6,7 @@
 //   node .github/skills/cracktro/refresh/from-delivery-to-value.mjs [END] [REF] [WITNESSES] [EARLY_END]
 //   defaults: 2026-11-17 origin/main 63949,72028,74061 2026-06-30
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { repo } from "./repo.mjs";
+import { repo, repoRoot } from "./repo.mjs";
 const REPO = repo(); // from context (env, gh, origin)
 
 const [, , END = "2026-11-17", REF = "origin/main", WITNESSES = "63949,72028,74061", EARLY_END = "2026-06-30"] = process.argv;
@@ -17,7 +16,7 @@ const SCHEMA = "pkg/parser/schemas/main_workflow_schema.json";
 const QUERY = `repo:${REPO} is:pr author:app/github-actions "workflow_id: schema-feature-coverage" in:body`;
 const FOOTER = new RegExp(`<!-- gh-aw-agentic-workflow: [^\\n]*workflow_id: schema-feature-coverage, run: https://github\\.com/${REPO.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/actions/runs/\\d+`);
 const DAY = 864e5;
-const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
+const ROOT = repoRoot();
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28 });
 const git = (...args) => run("git", args).trim();
 const iso = ms => new Date(ms).toISOString().replace(".000Z", "Z");
