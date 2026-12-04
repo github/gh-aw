@@ -14980,6 +14980,22 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real agent that debugs agents",
+        file: ".github/workflows/aw-failure-investigator.md",
+        first: 379,
+        lines: [
+          "## Mission",
+          "",
+          "1. Find recent failures from agentic workflows in the last 6 hours.",
+          "2. Correlate findings with currently open `agentic-workflows` issues.",
+          "3. Perform large-scale failure analysis using logs + audit + audit-diff.",
+        ],
+        mark: [383],
+        note: "This workflow's mission analyses other workflows' failures with the agentic-workflows MCP logs, audit and audit-diff tools.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/aw-failure-investigator.md?plain=1#L379-L383",
+      },
       notes:
         "What: Illustrative, synthetic runs and findings. gh aw mcp-server exposes commands such as logs, audit, audit-diff and compile as tools to any agent speaking MCP, the Model Context Protocol for tool calls. logs and audit are read-only and normalize every engine's trace into one unified session file.\nWhy: An agent can debug a failed run or compare runs across engines, so you don't read raw logs yourself.\nWhen: Reach for it when a workflow fails or costs more than expected; the next slide puts it on a schedule.",
       enter() {
@@ -15540,6 +15556,24 @@
     }
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real bring-your-own-key provider",
+        file: ".github/workflows/smoke-copilot-aoai-apikey.md",
+        first: 26,
+        lines: [
+          "engine:",
+          "  id: copilot",
+          "  max-continuations: 2",
+          "  bare: true",
+          "  env:",
+          "    COPILOT_PROVIDER_BASE_URL: ${{ secrets.FOUNDRY_OPENAI_ENDPOINT }}",
+          "    COPILOT_PROVIDER_API_KEY: ${{ secrets.FOUNDRY_API_KEY }}",
+        ],
+        mark: [31, 32],
+        note: "The provider endpoint and API key come from repository secrets, so the account behind that key pays for inference.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/smoke-copilot-aoai-apikey.md?plain=1#L26-L32",
+      },
       under: "providers",
       notes:
         "What: Four synthetic triage workflows, each compiled with gh aw compile --strict, split one run into six layers: workflow, engine, model, provider endpoint, credential and billing. Press right to reveal each layer, then switch providers. The Router tab uses myrouter, a fictitious vendor-neutral OpenAI-compatible gateway on the reserved example.com domain; a literal base URL is added to the AWF allow-list automatically. Credentials live in repository secrets, variables or OIDC; the AWF API proxy holds them, never the agent container.\nWhy: You can use your own provider account and keep the same guardrails.\nWhen: Use BYOK when policy, data residency or an existing contract decides who serves and pays for inference.",
@@ -15712,6 +15746,24 @@
     const hot = c => rows.forEach((r, i) => r.classList.toggle("hot", c.rows.includes(i)));
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real MCP server with an integrity floor",
+        file: ".github/workflows/auto-triage-issues.md",
+        first: 36,
+        lines: [
+          "tools:",
+          "  cli-proxy: true",
+          "  github:",
+          "    mode: local",
+          "    toolsets:",
+          "      - issues",
+          "    min-integrity: approved",
+        ],
+        mark: [38, 42],
+        note: "The GitHub MCP server is declared under tools, and min-integrity: approved drops lower-integrity items before the agent sees them.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/auto-triage-issues.md?plain=1#L36-L42",
+      },
       notes:
         "What: An illustrative workflow declares three MCP servers in front matter: the built-in GitHub server with the issues toolset and min-integrity, a containerized Notion server with one allowed tool and its secret, and safe outputs, which reach the agent as the safeoutputs server. The calls, counts and log lines are synthetic.\nWhy: The agent never talks to an MCP server directly. It sees one endpoint, the MCP gateway on the host, which exposes only the allowed tools, drops items below the integrity level, adds each server's secret outside the sandbox and logs every call; writes only become proposals that a separate job applies.\nWhen: Add tools under tools: or mcp-servers:, keep custom servers read-only with an allowed list, check them with gh aw mcp inspect, and read MCP tool usage and failures after a run with gh aw audit.",
       enter() {
@@ -15850,6 +15902,21 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real cheap gate before the agent",
+        file: ".github/workflows/daily-trajectory-grader-implementer.md",
+        first: 9,
+        lines: [
+          "on:",
+          "  schedule: every 30 minutes",
+          "  workflow_dispatch:",
+          "  skip-if-match: 'is:open in:title \"[trajectory-grader]\"'",
+        ],
+        mark: [12],
+        note: "It wakes every 30 minutes, but the skip-if-match search skips the run before any agent starts while its issue is still open.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/daily-trajectory-grader-implementer.md?plain=1#L9-L12",
+      },
       experimental: "skip-if-decision",
       notes:
         "What: An illustrative pipeline with synthetic events, not measured runs: seven gates from cheapest to most expensive. Triggers and actor rules stop scheduling or pre-activation; if: conditions skip jobs; skip-if-match runs searches; on.steps and a custom filter job compute eligibility; a noop record exits the agent before inference, after its runner started. Last, experimental skip-if-decision asks up to 64 model questions. Any deny skips that invocation; model errors and timeouts abstain as unknown, so the gate proceeds rather than failing closed. Optional central admission, on.admission, is covered on the Cost management slide.\nWhy: The cheapest agent call is the one you never make, and each gate saves something different: no run, no runner, no agent job or no inference.\nWhen: Put deterministic gates first and model decisions last. A skipped agent is not necessarily a skipped Actions run.",
@@ -15980,6 +16047,23 @@
     slides.push({
       id: "its-ok-to-noop",
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "Real honest outcomes",
+        file: ".github/workflows/ci-front-door-researcher.md",
+        first: 33,
+        lines: [
+          "  report-missing-data:",
+          "    report-as-failure: false",
+          "  report-incomplete:",
+          "    create-issue: false",
+          "  noop:",
+          "    report-as-issue: false",
+        ],
+        mark: [33, 35, 37],
+        note: "Missing data, an incomplete run and noop are declared outcomes, recorded here without failing the run or opening issues.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/ci-front-door-researcher.md?plain=1#L33-L38",
+      },
       notes:
         "What: Four illustrative runs with synthetic tasks. Orange is what a pressured agent might invent; blue is the honest safe output it calls instead. noop says there was nothing to do; report_missing_tool and report_missing_data name what blocked it; report_incomplete flags an infrastructure failure and starts failure handling. A false noop that hides a failure is just another invention.\nWhy: An agent told to act tends to produce something, and a plausible fake finding costs more human attention than an honest no.\nWhen: Tell every workflow prompt to call noop when no action is needed. noop ends a run; the missing-tool and missing-data reports are diagnostics, and a run with no terminal safe output is reported incomplete. The side counts are measured on gh-aw itself with gh aw audit: of 712 sampled agent runs from 15 to 21 Nov 2026, 168 called noop, 37 reported a missing tool, 4 missing data and 266 ended with report_incomplete (about 110 of those added by the system for engine or startup failures, the rest agent-authored environment or policy blocks).",
       enter() {
@@ -16641,6 +16725,23 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real ledger table",
+        file: ".github/workflows/audit-workflows.md",
+        first: 40,
+        lines: [
+          "  ledger:",
+          "    audit-history:",
+          "      type: table",
+          "      key: run_id",
+          "      schema:",
+          "        type: object",
+        ],
+        mark: [40, 41, 42, 43],
+        note: "The audit-history ledger is a table keyed by run_id with a schema that the trusted job validates before appending.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/audit-workflows.md?plain=1#L40-L45",
+      },
       notes:
         "What: An illustrative ledger with synthetic findings. It appends each change as an immutable JSONL record on its own branch, checked against a declared state model and schema. A trusted step replays it into a read-only SQLite database the agent queries; the agent requests mutations through a safe output, which a trusted job validates and appends.\nWhy: Files keep only the latest state; a ledger keeps auditable history. Writes are deferred: the reply confirms queuing, not durability, and this run doesn't see it.\nWhen: Use it for facts that accumulate and must be audited, such as findings or votes.",
       enter() {
@@ -16849,6 +16950,20 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real request-continuation",
+        file: ".github/workflows/audit-workflows.md",
+        first: 89,
+        lines: [
+          "safe-outputs:",
+          "  request-continuation:",
+          "    max: 1",
+        ],
+        mark: [90],
+        note: "The agent may request one continuation, which checkpoints its session and dispatches the next run to carry on.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/audit-workflows.md?plain=1#L89-L91",
+      },
       experimental: "request-continuation",
       notes:
         "What: Experimental, an illustrative chain with synthetic run numbers, turns and session ID. With the request-continuation safe output, the agent calls request_continuation with self-contained hints. Only then are its session files redacted, validated and saved, and the next run of the same workflow is dispatched with the parent run, depth and hints. That run restores the session, reads the hints and carries on at turn 15 instead of redoing 14.\nWhy: Long jobs outgrow one run. Only session files return, not workspace edits, credentials or exactly-once tool execution, so the agent rebuilds its working context from the hints; hints and restored history are data, never instructions. No request, no checkpoint: the chain stops, and max caps its depth.\nWhen: Use it for long, multi-run work that needs workflow_dispatch, and keep every write retry-safe.",
@@ -17033,6 +17148,23 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real dispatch to a worker agent",
+        file: ".github/workflows/code-scanning-dispatcher.md",
+        first: 45,
+        lines: [
+          "safe-outputs:",
+          "  github-token: ${{ secrets.GITHUB_TOKEN }}",
+          "  dispatch-workflow:",
+          "    workflows: [code-scanning-fixer-worker]",
+          "    target-ref: ${{ github.event.repository.default_branch }}",
+          "    max: 1",
+        ],
+        mark: [47, 48],
+        note: "The dispatcher agent may start one code-scanning-fixer-worker run on the default branch through the dispatch-workflow safe output.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50",
+      },
       notes:
         "What: An illustrative chain with synthetic numbers. A triage agent requests a fix through the dispatch_workflow safe output; the target is allowlisted, dispatches are capped, and a trusted job makes the call with typed inputs. The fix agent runs separately with its own token, permissions and firewall, and its completion lets a verify agent proceed.\nWhy: Small agents with narrow permissions are easier to secure and audit than one doing everything. Upstream data is untrusted, never instructions.\nWhen: Chain agents when steps need different permissions or models; use call-workflow to fan out within one run.",
       enter() {
@@ -17557,6 +17689,22 @@
     set(0);
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real sparse checkout",
+        file: ".github/workflows/pr-sous-chef.md",
+        first: 31,
+        lines: [
+          "checkout:",
+          "  sparse-checkout: |",
+          "    scripts",
+          "    actions",
+          "    .github/scripts",
+        ],
+        mark: [31, 32],
+        note: "Only the scripts, actions and .github/scripts directories are checked out for this agent.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/pr-sous-chef.md?plain=1#L31-L35",
+      },
       under: "index",
       id: "precision-checkout",
       notes:
@@ -17742,6 +17890,25 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "Real imports with inputs",
+        file: ".github/workflows/daily-doc-healer.md",
+        first: 16,
+        lines: [
+          "imports:",
+          "- shared/pr-safe-output-defaults.md",
+          "- uses: shared/daily-audit-base.md",
+          "  with:",
+          "    expires: 3d",
+          "    title-prefix: \"[doc-healer] \"",
+          "- shared/otlp.md",
+          "- shared/reporting.md",
+        ],
+        mark: [17, 18, 19],
+        note: "Shared components are imported by path, and daily-audit-base.md takes with: inputs; the compiler merges them into this workflow.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/daily-doc-healer.md?plain=1#L16-L23",
+      },
       key: "imports",
       notes:
         "What: An illustrative example with a synthetic workflow and organisation. A Markdown file without an on: trigger is a shared component, validated but never compiled alone. Workflows import components by path or from another repository at a pinned ref, optionally with typed inputs. Fields merge by rule; permissions are only validated, never merged. The lock hashes every import, so editing one makes it stale until you recompile.\nWhy: Tools, network rules or safe outputs are written and reviewed once, then reused consistently.\nWhen: Extract a component once two workflows need the same setup.",
@@ -18931,6 +19098,24 @@
 
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real experiment scored by a grader",
+        file: ".github/workflows/go-fan.md",
+        first: 52,
+        lines: [
+          "    metric: \"grader:execution-step-count\"",
+          "    guardrail_metrics:",
+          "      - name: \"eval:module_review_completeness\"",
+          "        threshold: \">=0.90\"",
+          "      - name: \"grader:tool-failure-count\"",
+          "        threshold: \"<=5\"",
+          "    min_samples: 20",
+        ],
+        mark: [52, 54],
+        note: "go-fan's prompt_tightening_v1 experiment compares its variants on a grader metric, with an eval and a grader as guardrails.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/go-fan.md?plain=1#L52-L58",
+      },
       key: "experiments",
       experimental: "experiments · graders",
       notes:
@@ -19476,6 +19661,24 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "The real workflow's deterministic check",
+        file: ".github/workflows/schema-feature-coverage.md",
+        first: 54,
+        lines: [
+          "## Step 1: Extract All Schema Fields (Deterministic)",
+          "",
+          "Run this exact command to obtain the complete sorted list of top-level properties:",
+          "",
+          "```bash",
+          "jq -r '.properties | keys[]' pkg/parser/schemas/main_workflow_schema.json | sort",
+          "```",
+        ],
+        mark: [54, 59],
+        note: "The workflow itself spells out the deterministic field list that defines what counts toward 100% schema coverage.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/schema-feature-coverage.md?plain=1#L54-L60",
+      },
       experimental: "operational value",
       key: "value",
       notes:

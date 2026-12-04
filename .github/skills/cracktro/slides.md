@@ -1719,7 +1719,7 @@ The agentic-workflows MCP server exposes logs, audit and audit-diff so any agent
 
 #### Keywords
 
-debugging, logs, audit, audit-diff, MCP server, troubleshooting
+debugging, logs, audit, audit-diff, MCP server, troubleshooting, show evidence
 
 #### Captions
 
@@ -1761,7 +1761,7 @@ Bring your own key separates the workflow, engine, model, provider endpoint, cre
 
 #### Keywords
 
-BYOK, bring your own key, COPILOT_PROVIDER_BASE_URL, COPILOT_PROVIDER_API_KEY, COPILOT_PROVIDER_WIRE_API, engine.env, model-provider, COPILOT_PROVIDER_WIRE_MODEL, OpenAI-compatible, router, gateway, LLM gateway, vendor-neutral, myrouter, MYROUTER_API_KEY, endpoint, allow-list, Anthropic, ANTHROPIC_API_KEY, copilot-requests, COPILOT_GITHUB_TOKEN, OIDC, workload identity federation, WIF, engine.auth, id-token, API proxy, AWF, credentials, secrets, gh aw secrets set, billing, AI Credits, inference
+BYOK, bring your own key, COPILOT_PROVIDER_BASE_URL, COPILOT_PROVIDER_API_KEY, COPILOT_PROVIDER_WIRE_API, engine.env, model-provider, COPILOT_PROVIDER_WIRE_MODEL, OpenAI-compatible, router, gateway, LLM gateway, vendor-neutral, myrouter, MYROUTER_API_KEY, endpoint, allow-list, Anthropic, ANTHROPIC_API_KEY, copilot-requests, COPILOT_GITHUB_TOKEN, OIDC, workload identity federation, WIF, engine.auth, id-token, API proxy, AWF, credentials, secrets, gh aw secrets set, billing, AI Credits, inference, show evidence
 
 #### Captions
 
@@ -1782,7 +1782,7 @@ Front matter declares MCP servers under tools, mcp-servers and safe-outputs; the
 
 #### Keywords
 
-Model Context Protocol, MCP servers, mcp-servers, tools, allowed, tool allowlist, min-integrity, integrity filtering, safeoutputs, GitHub MCP server, toolsets, container, secrets, gh aw mcp inspect, gh aw audit, MCP tool usage, gateway log
+Model Context Protocol, MCP servers, mcp-servers, tools, allowed, tool allowlist, min-integrity, integrity filtering, safeoutputs, GitHub MCP server, toolsets, container, secrets, gh aw mcp inspect, gh aw audit, MCP tool usage, gateway log, show evidence
 
 #### Captions
 
@@ -1805,7 +1805,7 @@ The cheapest agent call is the one never made: cheap deterministic gates from tr
 
 #### Keywords
 
-skip, gates, noop, skip-if, pre-activation, cheap checks
+skip, gates, noop, skip-if, pre-activation, cheap checks, show evidence
 
 #### Captions
 
@@ -1826,7 +1826,7 @@ When there is nothing to do an agent calls the noop safe output instead of inven
 
 #### Keywords
 
-noop, no-op, hallucination, report_missing_tool, report_missing_data, report_incomplete, missing tool, missing data, honest failure, diagnostics, gh aw audit, measured
+noop, no-op, hallucination, report_missing_tool, report_missing_data, report_incomplete, missing tool, missing data, honest failure, diagnostics, gh aw audit, measured, show evidence
 
 #### Captions
 
@@ -1906,7 +1906,7 @@ Ledgers keep append-only records on their own branch, agents read a disposable S
 
 #### Keywords
 
-ledger, SQLite, append-only, branch, history, state
+ledger, SQLite, append-only, branch, history, state, show evidence
 
 #### Captions
 
@@ -1927,7 +1927,7 @@ Experimental: when the agent calls the request-continuation safe output with hin
 
 #### Keywords
 
-request-continuation, request_continuation, safe outputs, durable, resume, checkpoint, continuation, hints, dispatch, aw_context, chain, max, session, experimental
+request-continuation, request_continuation, safe outputs, durable, resume, checkpoint, continuation, hints, dispatch, aw_context, chain, max, session, experimental, show evidence
 
 #### Captions
 
@@ -1948,7 +1948,7 @@ Agents chain through safe-output dispatches with typed inputs and completion sig
 
 #### Keywords
 
-dispatch, workflow_dispatch, chaining, orchestration, call workflow
+dispatch, workflow_dispatch, chaining, orchestration, call workflow, show evidence
 
 #### Captions
 
@@ -2011,7 +2011,7 @@ Narrow a large repository checkout to what an agentic task needs with fetch-dept
 
 #### Keywords
 
-checkout, sparse checkout, sparse-checkout, shallow clone, fetch-depth, monorepo, ref, fetch, path, repository, multiple checkouts, github-token, submodules, lfs, partial clone, blobless, blob filter, merge-base, git blame, agent context, checkout time
+checkout, sparse checkout, sparse-checkout, shallow clone, fetch-depth, monorepo, ref, fetch, path, repository, multiple checkouts, github-token, submodules, lfs, partial clone, blobless, blob filter, merge-base, git blame, agent context, checkout time, show evidence
 
 #### Captions
 
@@ -2034,7 +2034,7 @@ Shared Markdown components are written and reviewed once, imported by path or fr
 
 #### Keywords
 
-imports, shared components, includes, modules, reuse
+imports, shared components, includes, modules, reuse, show evidence
 
 #### Captions
 
@@ -2135,7 +2135,7 @@ Experimental: A/B experiments assign a workflow variant to each run, graders mea
 
 #### Keywords
 
-A/B testing, experiments, graders, evals, variants, grading
+A/B testing, experiments, graders, evals, variants, grading, show evidence
 
 #### Captions
 
@@ -2173,7 +2173,7 @@ Experimental: the same Markdown that becomes automation also defines value: a de
 
 #### Keywords
 
-value function, intent, goals, metrics, acceptance criteria, deterministic measurement, experimental
+value function, intent, goals, metrics, acceptance criteria, deterministic measurement, experimental, show evidence
 
 #### Captions
 
