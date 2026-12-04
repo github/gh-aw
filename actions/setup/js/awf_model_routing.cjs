@@ -57,18 +57,24 @@ const AWF_MODEL_SELECTOR_TIMEOUT_MS = 15000;
 /** @type {Readonly<Record<string, AWFModelRoutingPolicy>>} */
 const MODEL_ROUTING_ENGINES = Object.freeze(
   Object.fromEntries(
-    Object.entries(MODEL_ROUTING_ENGINES_TABLE.engines).map(([engine, entry]) => [
-      engine.toLowerCase(),
-      Object.freeze({
-        endpoints: Object.freeze([...entry.endpoints]),
-        allowEndpointOverride: Boolean(entry.allow_endpoint_override),
-        candidateModels: Array.isArray(entry.candidate_models) && entry.candidate_models.length > 0 ? Object.freeze([...entry.candidate_models]) : null,
-        supportedEfforts: Array.isArray(entry.supported_efforts) ? Object.freeze([...entry.supported_efforts]) : null,
-        effortMinVersions: Object.freeze({ ...(entry.effort_min_versions || {}) }),
-        effortMap: Object.freeze({ ...(entry.effort_map || {}) }),
-        selectorProviders: Array.isArray(entry.selector_providers) && entry.selector_providers.length > 0 ? Object.freeze(entry.selector_providers.map(provider => canonicalProviderName(provider)).filter(Boolean)) : Object.freeze([]),
-      }),
-    ])
+    Object.entries(MODEL_ROUTING_ENGINES_TABLE.engines).map(([engine, entry]) => {
+      const efforts = entry.supported_efforts;
+      if (efforts !== null && (!Array.isArray(efforts) || !efforts.every(isRoutingReasoningEffort))) {
+        throw new Error(`Invalid supported_efforts for the ${engine} engine: expected null or an array of supported reasoning efforts`);
+      }
+      return [
+        engine.toLowerCase(),
+        Object.freeze({
+          endpoints: Object.freeze([...entry.endpoints]),
+          allowEndpointOverride: Boolean(entry.allow_endpoint_override),
+          candidateModels: Array.isArray(entry.candidate_models) && entry.candidate_models.length > 0 ? Object.freeze([...entry.candidate_models]) : null,
+          supportedEfforts: efforts === null ? null : Object.freeze([...efforts]),
+          effortMinVersions: Object.freeze({ ...(entry.effort_min_versions || {}) }),
+          effortMap: Object.freeze({ ...(entry.effort_map || {}) }),
+          selectorProviders: Array.isArray(entry.selector_providers) && entry.selector_providers.length > 0 ? Object.freeze(entry.selector_providers.map(provider => canonicalProviderName(provider)).filter(Boolean)) : Object.freeze([]),
+        }),
+      ];
+    })
   )
 );
 

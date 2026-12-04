@@ -227,6 +227,25 @@ describe("awf_model_routing.cjs", () => {
     expect(fs.readFileSync(path.join(__dirname, "model_routing_engines.json"), "utf8")).toBe(fs.readFileSync(path.join(__dirname, "../../../pkg/workflow/data/model_routing_engines.json"), "utf8"));
   });
 
+  it.each([
+    ["missing", {}],
+    ["not an array", { supported_efforts: "low" }],
+    ["an unknown effort", { supported_efforts: ["ultra"] }],
+  ])("rejects routing metadata with supported_efforts %s", (_label, fields) => {
+    const modulePath = require.resolve("./awf_model_routing.cjs");
+    const cachedModule = require.cache[modulePath];
+    const { engines } = require("./model_routing_engines.json");
+    const { goose } = engines;
+    try {
+      engines.goose = { endpoints: goose.endpoints, ...fields };
+      delete require.cache[modulePath];
+      expect(() => require(modulePath)).toThrow(/Invalid supported_efforts for the goose engine/);
+    } finally {
+      engines.goose = goose;
+      require.cache[modulePath] = cachedModule;
+    }
+  });
+
   it("engine_capability_table_drives_policies_efforts_and_selector_constraints", () => {
     const table = JSON.parse(fs.readFileSync(path.join(__dirname, "model_routing_engines.json"), "utf8"));
     const { getAWFModelRoutingPolicy, getAWFSelectorConstraints } = require("./awf_model_routing.cjs");
