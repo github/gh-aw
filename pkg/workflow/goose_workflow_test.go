@@ -487,7 +487,8 @@ func TestGooseHarnessTierSelector(t *testing.T) {
 		require.NoError(t, decodeErr)
 		assert.Equal(t, "copilot", receivedReq["provider"])
 		assert.Equal(t, []any{"/chat/completions"}, receivedReq["endpoints"])
-		assert.Equal(t, []any{}, receivedReq["supported_efforts"])
+		assert.Contains(t, receivedReq, "supported_efforts")
+		assert.Nil(t, receivedReq["supported_efforts"])
 
 		content, err := os.ReadFile(outputPath)
 		require.NoError(t, err)

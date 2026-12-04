@@ -8,7 +8,7 @@ engine:
     model-selection:
       endpoints: ["/chat/completions"]
       allow-endpoint-override: false
-      supported-efforts: []
+      supported-efforts: null
       selector-providers: [copilot]
   description: Goose CLI with headless execution and MCP support
   experimental: true
@@ -223,16 +223,19 @@ The harness runs inside AWF, discovers the selected OpenAI-compatible endpoint
 through `/reflect`, and passes `OPENAI_HOST` and the complete `OPENAI_BASE_PATH`
 to Goose's `openai` provider. Workflow models use `provider/model`; only the
 first provider prefix is removed, preserving slashes in the model ID.
-On GitHub Copilot inside AWF v0.29.22+ with the model catalogue enabled, an
+On GitHub Copilot inside AWF v0.29.23+ with the model catalogue enabled, an
 unshadowed automatic model such as `copilot/auto` uses the shared
 `selectDeclarativeModelFromAWF` helper (`POST /select-model`) with Goose's
-`/chat/completions` endpoint declared above (omitting reasoning
-effort because Goose's `openai` chat-completions adapter does not apply
-`GOOSE_THINKING_EFFORT` uniformly across Copilot model families), binds the
-selected wire model in `GOOSE_MODEL`, and records selection provenance in
-`usage/aw_session.jsonl`. Concrete pins, shadowed `models.auto` aliases,
-non-Copilot providers, `engine.model-catalog: false`, and older AWF proxies
-without `/select-model` keep their existing passthrough behavior.
+`/chat/completions` endpoint and `supported_efforts: null` declared above for
+model-only tier selection (omitting reasoning effort because Goose's `openai`
+chat-completions adapter does not apply `GOOSE_THINKING_EFFORT` uniformly across
+Copilot model families), binds the selected wire model in `GOOSE_MODEL`, clears
+inherited effort env vars, and records selection provenance (`effort: null`) in
+`usage/aw_session.jsonl`. On AWF v0.29.22, `supported_efforts: null` keeps that
+release's strict omitted-effort selection behavior. Concrete pins, shadowed
+`models.auto` aliases, non-Copilot providers, `engine.model-catalog: false`, and
+older AWF proxies without `/select-model` keep their existing passthrough
+behavior.
 `permissions: { copilot-requests: write }` uses the workflow's GitHub token for
 Copilot inference without a PAT or `COPILOT_GITHUB_TOKEN` secret.
 
