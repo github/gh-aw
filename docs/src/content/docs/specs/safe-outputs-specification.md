@@ -8,7 +8,7 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.39.1<br>
+**Version**: 1.39.2<br>
 **Status**: Working Draft<br>
 **Publication Date**: 2026-12-03<br>
 **Editor**: GitHub Agentic Workflows Team<br>
@@ -4382,8 +4382,25 @@ authoritative credential, resource, typed-input, staging, and migration contract
 4. **Allowed Workflows**: The handler MUST fetch the workflow metadata and permit the run only when the workflow filename matches an `allowed-workflows` wildcard pattern. It MUST compare filenames rather than paths and MUST treat `.yml` and `.yaml` extensions as equivalent.
 5. **Authorization**: A run is eligible only when every associated pull request is either the pull request that triggered the workflow or is listed in `allowed-pull-requests`. This permits all pending workflow runs for the triggering or explicitly allowed pull requests without authorizing mixed runs that include another pull request.
 6. **Head Repositories and Events**: The handler MUST reject `pull_request_target` events. It MUST resolve the head repository of every associated pull request and reject the run unless each head repository is the current repository or matches an `allowed-repos` entry. A pull request whose head repository is unavailable or cannot be resolved MUST be rejected.
-7. **Protected Files**: Before approval, the handler MUST list the files modified by every pull request associated with the run and reject approval when any file is protected. `protected-files.exclude` MAY remove specific filenames or path prefixes from the default protected set.
-8. **Execution**: Only after all preceding checks pass MAY the handler invoke GitHub's workflow-run approval API and consume one max-count slot.
+7. **Complete, Revision-Bound Protected-File Validation**: The handler MUST require
+   `run.head_sha` to be a nonempty string. For every pull request associated with
+   the run, it MUST fetch the pull request head SHA and require it to equal
+   `run.head_sha` before listing changed files. The handler MUST retrieve the
+   complete paginated changed-file result and MUST reject approval unless the
+   result is an array, every `filename` is a string, every present
+   `previous_filename` is a string, and the number of returned files equals the
+   pull request's `changed_files` count. The handler MUST evaluate both
+   `filename` and every nonempty `previous_filename` against the protected-file
+   rules. After listing files and before the protection decision, it MUST re-fetch
+   each pull request head and reject approval if any head SHA differs from the
+   previously evaluated SHA or from `run.head_sha`. Missing, malformed, truncated, or
+   revision-mismatched file evidence MUST fail closed. This includes pull
+   requests whose changed-file count exceeds the available listing limit.
+   `protected-files.exclude` MAY remove specific filenames or path prefixes from
+   the default protected set.
+8. **Execution**: Only after all preceding checks, including complete
+   revision-bound protected-file validation, pass MAY the handler invoke GitHub's
+   workflow-run approval API and consume one max-count slot.
 9. **Comment**: After a successful approval, when `comment` is not explicitly false, the handler MUST post a comment on each pull request associated with the approved run announcing the workflow run has started, linking to the run's HTML URL, and including the standard generated attribution footer. Comment posting failures MUST be logged as warnings and MUST NOT fail the approval.
 
 **Configuration Parameters**:
@@ -4402,7 +4419,7 @@ authoritative credential, resource, typed-input, staging, and migration contract
 
 - Live approvals MUST use an explicit external `github-token` or a GitHub App token; implementations MUST NOT use the default `github.token`.
 - The handler MUST reject `pull_request_target` events, and associated pull requests whose head repository is neither the current repository nor listed in `allowed-repos`.
-- The handler MUST reject a run that is not a pull request run, is not from an allowed workflow, has any associated pull request that is not authorized, or has modified protected files. A run that is no longer awaiting approval MUST be skipped rather than rejected as a failure.
+- The handler MUST reject a run that is not a pull request run, is not from an allowed workflow, has any associated pull request that is not authorized, lacks a nonempty `head_sha`, has a head SHA that does not match every associated pull request, has missing or incomplete changed-file evidence, has a changed-file count exceeding the available listing limit, or has modified protected files, including through a protected rename source path. The handler MUST revalidate the associated pull request head after changed-file inspection and MUST reject approval if that revision changed. A run that is no longer awaiting approval MUST be skipped rather than rejected as a failure.
 - The handler MUST be classified as an Abort type for warn-mode threat-detection failures.
 
 **Required Permissions**:
@@ -8726,6 +8743,11 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 - **v0.40.1**: append-only status comment behavior was documented for smoke workflow execution.
 - **Earlier changelog entry**: status comments were decoupled from default AI reaction behavior; explicit `on.status-comment` configuration is required when status comments are desired.
 - **Earlier changelog entry**: `command` trigger was renamed to `slash_command` with deprecation compatibility.
+
+**Version 1.39.2** (2026-12-03):
+
+- **Specified**: `approve_workflow_run` approval is bound to the workflow run head revision and requires complete changed-file evidence.
+- **Specified**: Rename source paths are checked against protected-file rules, truncated or malformed file listings fail closed, and pull request head changes during validation block approval.
 
 **Version 1.39.1** (2026-12-03):
 

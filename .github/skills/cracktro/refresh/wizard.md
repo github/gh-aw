@@ -18,7 +18,7 @@ node .github/skills/cracktro/refresh/wizard.mjs
 node --check docs/public/cracktro/wizard-data.js
 ```
 
-The script drops the upstream assistant, footer links, `top_repos` and `anti_patterns`, strips ESM `import`/`export`, keeps the MIT notice and fails on any 40-hex SHA.
+The script drops the upstream assistant, footer links, `top_repos` and `anti_patterns`, strips ESM `import`/`export` and unused network loaders/icon helpers, keeps the MIT notice and fails on any 40-hex SHA.
 
 ## 4. Update steps
 
