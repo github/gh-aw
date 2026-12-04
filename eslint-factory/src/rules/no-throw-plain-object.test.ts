@@ -1,4 +1,5 @@
 import { RuleTester } from "eslint";
+import tsParser from "@typescript-eslint/parser";
 import { describe, expect, it } from "vitest";
 import { noThrowPlainObjectRule } from "./no-throw-plain-object";
 
@@ -16,6 +17,147 @@ describe("no-throw-plain-object", () => {
 
   it("hasSuggestions enabled", () => {
     expect(noThrowPlainObjectRule.meta.hasSuggestions).toBe(true);
+  });
+
+  it("checks conditional and logical result branches, including parentheses", () => {
+    ruleTester.run("no-throw-plain-object", noThrowPlainObjectRule, {
+      valid: [
+        `throw cond ? new Error("a") : new Error("b");`,
+        `throw cond && new Error("x");`,
+        `throw err || new Error("x");`,
+        `throw err ?? new Error("x");`,
+        `throw ({}) && new Error("x");`,
+        `throw ({ test: true }) ? new Error("a") : new Error("b");`,
+        `throw cond ? { code: -32602, message: "x" } : new Error("b");`,
+        `throw err || { code: -32602, message: "x" };`,
+      ],
+      invalid: [
+        `throw cond ? { message: "x" } : new Error("b");`,
+        `throw cond ? new Error("a") : { message: "x" };`,
+        `throw cond && ({ message: "x" });`,
+        `throw err || { message: "x" };`,
+        `throw err ?? { message: "x" };`,
+        `throw ({ message: "x" }) || err;`,
+        `throw ({ message: "x" }) ?? err;`,
+        `throw cond ? (err || ({ message: "x" })) : new Error("b");`,
+      ].map(code => ({
+        code,
+        errors: [
+          {
+            messageId: "noThrowPlainObject",
+            suggestions: [{ messageId: "useObjectAssign", output: code.replace('{ message: "x" }', 'new Error("x")') }],
+          },
+        ],
+      })),
+    });
+  });
+
+  it("reports each unsafe branch independently", () => {
+    ruleTester.run("no-throw-plain-object", noThrowPlainObjectRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `throw cond ? { message: "a" } : { message: "b" };`,
+          errors: [
+            {
+              messageId: "noThrowPlainObject",
+              suggestions: [{ messageId: "useObjectAssign", output: `throw cond ? new Error("a") : { message: "b" };` }],
+            },
+            {
+              messageId: "noThrowPlainObject",
+              suggestions: [{ messageId: "useObjectAssign", output: `throw cond ? { message: "a" } : new Error("b");` }],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("checks TypeScript expression wrappers", () => {
+    ruleTester.run("no-throw-plain-object", noThrowPlainObjectRule, {
+      valid: [`throw (new Error("x") as unknown);`, `throw ({ code: -32602, message: "x" } as const);`, `Promise.reject(({ code: -32602, message: "x" }) as const);`].map(code => ({ code, languageOptions: { parser: tsParser } })),
+      invalid: [
+        `throw (({ message: "x" }) as unknown);`,
+        `throw (<unknown>{ message: "x" });`,
+        `throw ({ message: "x" }!);`,
+        `throw ({ message: "x" } satisfies object);`,
+        `throw ((cond ? { message: "x" } : new Error("b")) as unknown);`,
+        `Promise.reject(({ message: "x" } as unknown));`,
+        `new Promise((_, reject) => reject(({ message: "x" } as unknown)));`,
+      ].map(code => ({
+        code,
+        languageOptions: { parser: tsParser },
+        errors: [
+          {
+            messageId: "noThrowPlainObject",
+            suggestions: [{ messageId: "useObjectAssign", output: code.replace('{ message: "x" }', 'new Error("x")') }],
+          },
+        ],
+      })),
+    });
+  });
+
+  it("checks Promise.reject and inline executor rejection bindings", () => {
+    ruleTester.run("no-throw-plain-object", noThrowPlainObjectRule, {
+      valid: [
+        `Promise.reject(new Error("x"));`,
+        `Promise.reject({ code: -32602, message: "x", data: {} });`,
+        `new Promise((_, reject) => reject(new Error("x")));`,
+        `new Promise((_, reject) => reject({ code: -32602, message: "x" }));`,
+        `new Promise((_, reject) => { function f(reject) { reject({ message: "x" }); } });`,
+        `new Promise((_, reject) => { reject = other; reject({ message: "x" }); });`,
+        `new Promise((resolve) => resolve({ message: "x" }));`,
+        `new Promise(({ reject }) => reject({ message: "x" }));`,
+        `new OtherPromise((_, reject) => reject({ message: "x" }));`,
+        `function f(Promise) { Promise.reject({ message: "x" }); new Promise((_, reject) => reject({ message: "x" })); }`,
+        `const Promise = { reject(x) {} }; Promise.reject({ message: "x" });`,
+        `reject({ message: "x" });`,
+        `object.reject({ message: "x" });`,
+        `Promise.resolve({ message: "x" });`,
+        `Promise[method]({ message: "x" });`,
+        `Promise.reject();`,
+        `Promise.reject(...args);`,
+        `new Promise((_, reject) => reject());`,
+      ],
+      invalid: [
+        `Promise.reject({ message: "x" });`,
+        `return Promise.reject({ message: "x" });`,
+        `Promise["reject"]({ message: "x" });`,
+        `Promise.reject(cond ? { message: "x" } : new Error("b"));`,
+        `new Promise((_, reject) => reject({ message: "x" }));`,
+        `new Promise((resolve, fail) => fail({ message: "x" }));`,
+        `new Promise(function(resolve, fail) { fail({ message: "x" }); });`,
+        `new Promise((_, reject) => { function nested() { reject({ message: "x" }); } });`,
+        `new Promise((_, reject) => reject(err || { message: "x" }));`,
+      ].map(code => ({
+        code,
+        errors: [
+          {
+            messageId: "noThrowPlainObject",
+            suggestions: [{ messageId: "useObjectAssign", output: code.replace('{ message: "x" }', 'new Error("x")') }],
+          },
+        ],
+      })),
+    });
+  });
+
+  it("resolves const object bindings without suggesting a declaration rewrite", () => {
+    ruleTester.run("no-throw-plain-object", noThrowPlainObjectRule, {
+      valid: [
+        `let e = { message: "x" }; e = new Error("x"); throw e;`,
+        `var e = { message: "x" }; throw e;`,
+        `const e = new Error("x"); throw e;`,
+        `const e = { code: -32602, message: "x" }; throw e;`,
+        `const e = { code: -32602, message: "x" }; Promise.reject(e);`,
+        `const e = { message: "x" }; function f(e) { throw e; }`,
+        `const { e } = source; throw e;`,
+        `const e = makeError(); throw e;`,
+      ],
+      invalid: [`const e = { message: "x" }; throw e;`, `const e = {}; throw cond ? e : new Error("b");`, `const e = {}; Promise.reject(e);`, `const e = {}; new Promise((_, reject) => reject(e));`].map(code => ({
+        code,
+        errors: [{ messageId: "noThrowPlainObject", type: "Identifier", suggestions: [] }],
+      })),
+    });
   });
 
   it("valid: throwing Error instances is allowed", () => {

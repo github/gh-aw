@@ -61,7 +61,7 @@ negative controls and validated readable traces without live effects.
 | [`no-single-char-string-replace`](#no-single-char-string-replace) | Disallow `String.prototype.replace()` with a single-character string pattern, which replaces only the first occurrence |
 | [`no-split-filter-trim-without-trim-map`](#no-split-filter-trim-without-trim-map) | Require split values to be trimmed before filtering out empty entries |
 | [`no-string-fallback-for-non-string-message`](#no-string-fallback-for-non-string-message) | Disallow stringifying a container object instead of its non-string `.message` value in a fallback |
-| [`no-throw-plain-object`](#no-throw-plain-object) | Disallow throwing plain object literals |
+| [`no-throw-plain-object`](#no-throw-plain-object) | Disallow throwing or rejecting with plain object literals |
 | [`no-unsafe-catch-error-property`](#no-unsafe-catch-error-property) | Disallow unsafe property access on `catch` error bindings |
 | [`no-unsafe-promise-catch-error-property`](#no-unsafe-promise-catch-error-property) | Disallow unsafe property access in promise rejection handlers |
 | [`prefer-get-error-message`](#prefer-get-error-message) | Prefer `getErrorMessage(err)` over the inline ternary pattern |
@@ -319,20 +319,28 @@ The rule suggests replacing the round trip with `structuredClone(value)` unless 
 
 ### `no-throw-plain-object`
 
-Disallow throwing plain object literals (`throw { ... }`). Plain objects lack a `.stack` trace and a meaningful `.message` string, making errors hard to debug and incompatible with catch-clause error utilities such as `getErrorMessage`.
+Disallow throwing or rejecting with plain object literals. Plain objects lack a `.stack` trace and a meaningful `.message` string, making errors hard to debug and incompatible with catch-clause error utilities such as `getErrorMessage`.
 
 **Detected forms:**
 - `throw { message: "not found" }` — object literal with a `message` property.
 - `throw { code: 500, message: "internal" }` — object literal with extra fields.
 - `throw {}` — empty object literal.
 - `throw { ...base, code: 1 }` — spread elements or computed keys (no autofix suggestion, only an error).
+- `throw cond ? { message: "x" } : new Error("y")` — conditional result branches.
+- `throw err || { message: "x" }` — logical result branches (`&&`, `||`, `??`).
+- `const e = { message: "x" }; throw e` — `const` object-literal bindings (no suggestion).
+- `Promise.reject({ message: "x" })` — rejection through the unshadowed global `Promise`.
+- `new Promise((_, reject) => reject({ message: "x" }))` — calls to the second parameter of an inline executor, resolved by binding rather than parameter name.
+
+Parentheses and TypeScript assertions are unwrapped. The same result-branch and `const` checks apply to rejection arguments. Reassigned executor callbacks are not checked.
 
 **Out of scope:**
-- `throw err` — identifier references are not checked.
+- `throw err` — identifier references other than direct `const` object-literal bindings are not checked.
+- Aliased Promise APIs and executors defined outside `new Promise(...)` are not resolved.
 - `throw new Error(...)` — `Error` constructor calls are always accepted.
 - `throw Object.assign(new Error(...), { ... })` — already in the recommended form.
 
-**JSON-RPC exemption:** Objects that match the JSON-RPC error shape `{ code: <negative integer literal>, message: <any>, data?: <any> }` are intentionally exempt. At protocol boundaries, the receiver reads these fields directly instead of using a stack trace. Only plain `code`, `message`, and optional `data` keys are allowed, and `message` must appear once. Parentheses, as in `-(32602)`, are allowed; named constants, positive or fractional codes, and missing required keys do not qualify.
+**JSON-RPC exemption:** Objects that match the JSON-RPC error shape `{ code: <negative integer literal>, message: <any>, data?: <any> }` are intentionally exempt in all detected forms, including rejections. At protocol boundaries, the receiver reads these fields directly instead of using a stack trace. Only plain `code`, `message`, and optional `data` keys are allowed, and `message` must appear once. Parentheses, as in `-(32602)`, are allowed; named constants, positive or fractional codes, and missing required keys do not qualify.
 
 **Safe alternatives:**
 - `throw new Error(message)` — minimal form.

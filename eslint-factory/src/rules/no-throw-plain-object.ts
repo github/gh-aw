@@ -1,4 +1,4 @@
-import { AST_NODE_TYPES, ESLintUtils, TSESLint, TSESTree } from "@typescript-eslint/utils";
+import { AST_NODE_TYPES, ASTUtils, ESLintUtils, TSESLint, TSESTree } from "@typescript-eslint/utils";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
 
@@ -86,6 +86,19 @@ function isJsonRpcErrorShape(props: TSESTree.ObjectLiteralElement[]): boolean {
   return hasNegativeCode && hasMessage;
 }
 
+function unwrapExpression(node: TSESTree.Expression): TSESTree.Expression {
+  switch (node.type) {
+    case AST_NODE_TYPES.TSAsExpression:
+    case AST_NODE_TYPES.TSTypeAssertion:
+    case AST_NODE_TYPES.TSNonNullExpression:
+    case AST_NODE_TYPES.TSSatisfiesExpression:
+      return unwrapExpression(node.expression);
+    default:
+      // JavaScript parentheses are already removed by the parser.
+      return node;
+  }
+}
+
 export const noThrowPlainObjectRule = createRule({
   name: "no-throw-plain-object",
   meta: {
@@ -93,58 +106,113 @@ export const noThrowPlainObjectRule = createRule({
     hasSuggestions: true,
     docs: {
       description:
-        "Disallow throwing plain object literals (`throw { ... }`). Plain objects lack a `.stack` trace and a meaningful `.message` string, making errors hard to debug and incompatible with catch-clause error utilities (getErrorMessage, etc.). Use `new Error(...)` instead, and attach extra context via `Object.assign` or the `cause` option.",
+        "Disallow throwing or rejecting with plain object literals. Plain objects lack a `.stack` trace and a meaningful `.message` string, making errors hard to debug and incompatible with catch-clause error utilities (getErrorMessage, etc.). Use `new Error(...)` instead, and attach extra context via `Object.assign` or the `cause` option.",
     },
     schema: [],
     messages: {
       noThrowPlainObject:
-        "Throwing a plain object literal loses the stack trace. Use `new Error(message)` instead; attach extra fields with `Object.assign(new Error(message), { ... })` if needed. JSON-RPC error objects with only a negative integer literal `code`, a `message`, and optional `data` are exempt.",
+        "Throwing or rejecting with a plain object literal loses the stack trace. Use `new Error(message)` instead; attach extra fields with `Object.assign(new Error(message), { ... })` if needed. JSON-RPC error objects with only a negative integer literal `code`, a `message`, and optional `data` are exempt.",
       useObjectAssign: "Rewrite as `Object.assign(new Error(...), { ... })`.",
     },
   },
   defaultOptions: [],
   create(context) {
+    const src = context.sourceCode;
+
+    function binding(node: TSESTree.Identifier): TSESLint.Scope.Variable | null {
+      return ASTUtils.findVariable(src.getScope(node), node);
+    }
+
+    function isGlobalPromise(node: TSESTree.Expression): boolean {
+      return node.type === AST_NODE_TYPES.Identifier && node.name === "Promise" && !binding(node)?.defs.length;
+    }
+
+    function isExecutorReject(node: TSESTree.Identifier): boolean {
+      const variable = binding(node);
+      if (!variable || variable.defs.length !== 1 || variable.references.some(ref => ref.isWrite() && !ref.init)) return false;
+      const def = variable.defs[0];
+      if (def.type !== "Parameter") return false;
+      const executor = def.node;
+      if (executor.type !== AST_NODE_TYPES.ArrowFunctionExpression && executor.type !== AST_NODE_TYPES.FunctionExpression) return false;
+      const promise = executor.parent;
+      return executor.params[1] === def.name && promise.type === AST_NODE_TYPES.NewExpression && promise.arguments[0] === executor && isGlobalPromise(promise.callee);
+    }
+
+    function checkExpression(expression: TSESTree.Expression): void {
+      const arg = unwrapExpression(expression);
+      if (arg.type === AST_NODE_TYPES.ConditionalExpression) {
+        checkExpression(arg.consequent);
+        checkExpression(arg.alternate);
+        return;
+      }
+      if (arg.type === AST_NODE_TYPES.LogicalExpression) {
+        // A truthy left operand of && is never the resulting value.
+        if (arg.operator !== "&&") checkExpression(arg.left);
+        checkExpression(arg.right);
+        return;
+      }
+      if (arg.type === AST_NODE_TYPES.Identifier) {
+        const variable = binding(arg);
+        if (!variable || variable.defs.length !== 1 || variable.references.some(ref => ref.isWrite() && !ref.init)) return;
+        const def = variable.defs[0];
+        if (def.type !== "Variable" || def.parent.kind !== "const" || def.node.id.type !== AST_NODE_TYPES.Identifier || !def.node.init) return;
+        const init = unwrapExpression(def.node.init);
+        if (init.type === AST_NODE_TYPES.ObjectExpression && !isJsonRpcErrorShape(init.properties)) {
+          context.report({ node: arg, messageId: "noThrowPlainObject" });
+        }
+        return;
+      }
+      if (arg.type !== AST_NODE_TYPES.ObjectExpression) return;
+
+      const { properties: props } = arg;
+
+      // Exempt intentional JSON-RPC error throws: { code: <negative int>, message: <any>, data?: <any> }
+      if (isJsonRpcErrorShape(props)) return;
+
+      const msgProp = props.find((prop): prop is TSESTree.Property => prop.type === AST_NODE_TYPES.Property && !prop.computed && getPropertyName(prop) === "message");
+      if (hasUnsafeProperties(props) || src.getCommentsInside(arg).length > 0 || (msgProp && !canMoveMessageToConstructor(msgProp, props))) {
+        context.report({ node: arg, messageId: "noThrowPlainObject" });
+        return;
+      }
+
+      context.report({
+        node: arg,
+        messageId: "noThrowPlainObject",
+        suggest: [
+          {
+            messageId: "useObjectAssign",
+            fix(fixer: TSESLint.RuleFixer) {
+              const errorArg = msgProp ? src.getText(msgProp.value) : "";
+              const residual = props.filter(p => p !== msgProp);
+              const newErr = errorArg ? `new Error(${errorArg})` : "new Error()";
+
+              // With no remaining fields, just throw the Error.
+              if (residual.length === 0) {
+                return fixer.replaceText(arg, newErr);
+              }
+
+              // throw { code, message, data } → throw Object.assign(new Error(message), { code, data })
+              const residualText = residual.map(p => src.getText(p)).join(", ");
+              return fixer.replaceText(arg, `Object.assign(${newErr}, { ${residualText} })`);
+            },
+          },
+        ],
+      });
+    }
+
     return {
       ThrowStatement(node) {
-        const arg = node.argument;
-        if (!arg) return;
-        if (arg.type !== AST_NODE_TYPES.ObjectExpression) return;
-
-        const { properties: props } = arg;
-
-        // Exempt intentional JSON-RPC error throws: { code: <negative int>, message: <any>, data?: <any> }
-        if (isJsonRpcErrorShape(props)) return;
-
-        const src = context.sourceCode;
-        const msgProp = props.find((prop): prop is TSESTree.Property => prop.type === AST_NODE_TYPES.Property && !prop.computed && getPropertyName(prop) === "message");
-        if (hasUnsafeProperties(props) || src.getCommentsInside(arg).length > 0 || (msgProp && !canMoveMessageToConstructor(msgProp, props))) {
-          context.report({ node: arg, messageId: "noThrowPlainObject" });
-          return;
-        }
-
-        context.report({
-          node: arg,
-          messageId: "noThrowPlainObject",
-          suggest: [
-            {
-              messageId: "useObjectAssign",
-              fix(fixer: TSESLint.RuleFixer) {
-                const errorArg = msgProp ? src.getText(msgProp.value) : "";
-                const residual = props.filter(p => p !== msgProp);
-                const newErr = errorArg ? `new Error(${errorArg})` : "new Error()";
-
-                // With no remaining fields, just throw the Error.
-                if (residual.length === 0) {
-                  return fixer.replaceText(arg, newErr);
-                }
-
-                // throw { code, message, data } → throw Object.assign(new Error(message), { code, data })
-                const residualText = residual.map(p => src.getText(p)).join(", ");
-                return fixer.replaceText(arg, `Object.assign(${newErr}, { ${residualText} })`);
-              },
-            },
-          ],
-        });
+        if (node.argument) checkExpression(node.argument);
+      },
+      CallExpression(node) {
+        const callee = node.callee;
+        const isPromiseReject =
+          callee.type === AST_NODE_TYPES.MemberExpression &&
+          isGlobalPromise(callee.object) &&
+          (callee.computed ? callee.property.type === AST_NODE_TYPES.Literal && callee.property.value === "reject" : callee.property.type === AST_NODE_TYPES.Identifier && callee.property.name === "reject");
+        if (!isPromiseReject && !(callee.type === AST_NODE_TYPES.Identifier && isExecutorReject(callee))) return;
+        const arg = node.arguments[0];
+        if (arg && arg.type !== AST_NODE_TYPES.SpreadElement) checkExpression(arg);
       },
     };
   },
