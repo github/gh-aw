@@ -116,17 +116,79 @@
     .ct-steps p { margin: 0; font-size: 28px; color: #c9d1d9; }
     .ct-steps p:first-child { color: #f0f6fc; font-weight: 600; }
     .ct-steps .ct-code { margin-top: 10px; font-size: 22px; padding: 14px 20px; }
-    .ct-feature-stage { position: relative; display: grid; align-content: center; gap: 18px; min-height: 430px; padding: 48px 56px;
-      overflow: hidden; border: 1px solid #5fed8355; border-radius: 24px; background: radial-gradient(ellipse at 50% 45%, #0d291d, #0d1117 72%); }
-    .ct-feature-word { margin: 0; color: #f0f6fc; font: 800 148px/1 var(--display); letter-spacing: -.03em; text-shadow: 0 0 28px #5fed8340; }
-    .ct-feature-bars { display: flex; align-items: end; gap: 8px; height: 54px; }
-    .ct-feature-bars i { flex: 1; height: var(--h); border-radius: 4px; background: linear-gradient(90deg, var(--ac2), var(--ac)); opacity: .7;
-      transform: scaleY(.88); transform-origin: bottom; animation: ct-feature-breathe 4s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -.23s); }
-    @keyframes ct-feature-breathe { to { transform: scaleY(1); opacity: .95; } }
-    .ct-feature-live { font: 700 54px/1.1 var(--display); color: var(--ac); }
-    .ct-feature-pills { display: flex; flex-wrap: wrap; gap: 16px; }
-    .ct-feature-pills span { padding: 10px 18px; border: 1px solid #5fed8344; border-radius: 999px; background: #0d1117bb; color: #c9d1d9; font: 500 22px/1.2 var(--mono); }
-    @media (prefers-reduced-motion: reduce) { .ct-feature-bars i { animation: none; transform: none; } }
+    /* Showcase: orbital instrument, animated hand-off, stepped loop and synthetic data story. */
+    .ct-demo { min-height: 0; border: 1px solid #3fb95055; border-radius: 24px; background: #0d1117e8; overflow: hidden; }
+    .ct-demo-label { color: #8cf2a6; font: 500 20px/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+    .ct-orbit-board { display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; padding: 28px 65px; min-height: 590px; }
+    .ct-orbit { position: relative; width: 520px; height: 520px; margin: auto; display: grid; place-items: center; }
+    .ct-orbit::before { content: ""; position: absolute; inset: 18px; border-radius: 50%; background: radial-gradient(circle, #0a3d1f99, transparent 70%); }
+    .ct-ring { position: absolute; border: 2px solid #5fed8355; border-radius: 50%; animation: ct-orbit-spin 24s linear infinite; }
+    .ct-ring:nth-child(1) { width: 94%; height: 94%; border-style: dashed; }
+    .ct-ring:nth-child(2) { width: 72%; height: 72%; animation-duration: 17s; animation-direction: reverse; }
+    .ct-ring:nth-child(3) { width: 50%; height: 50%; border-style: dotted; animation-duration: 12s; }
+    .ct-ring::after { content: ""; position: absolute; top: 10%; left: 18%; width: 14px; height: 14px; border-radius: 50%; background: #8cf2a6; box-shadow: 0 0 18px #5fed8355; }
+    @keyframes ct-orbit-spin { to { transform: rotate(360deg); } }
+    .ct-core { position: relative; display: grid; place-content: center; text-align: center; width: 168px; height: 168px;
+      border: 2px solid #5fed83; border-radius: 50%; background: #0d2118; color: #bfffd1; font: 700 27px/1.2 var(--mono); }
+    .ct-core::after { content: ""; position: absolute; inset: -10px; border: 2px solid #8cf2a6; border-radius: 50%; animation: ct-sonar 3s ease-out infinite; }
+    @keyframes ct-sonar { from { transform: scale(.9); opacity: .7; } to { transform: scale(1.7); opacity: 0; } }
+    .ct-orbit-copy { display: grid; gap: 24px; }
+    .ct-orbit-copy strong { color: #f0f6fc; font: 700 64px/1.05 var(--display); }
+    .ct-orbit-copy p { margin: 0; max-width: 610px; color: #c9d1d9; font-size: 30px; }
+    .ct-demo-status { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .ct-demo-status div { border-top: 2px solid #3fb950; padding-top: 12px; color: #c9d1d9; font: 500 20px/1.5 var(--mono); }
+    .ct-demo-status b { display: block; color: #8cf2a6; font-size: 28px; }
+    .ct-flow-board { padding: 26px 36px 30px; }
+    .ct-flow-svg { display: block; width: 100%; height: 510px; }
+    .ct-flow-svg .lane { fill: #151b23; stroke: #30363d; stroke-width: 2; }
+    .ct-flow-svg .node { fill: #0d2118; stroke: #3fb950; stroke-width: 2; }
+    .ct-flow-svg .wire { fill: none; stroke: #3fb95099; stroke-width: 3; }
+    .ct-flow-svg text { fill: #e6edf3; font: 600 24px var(--sans); }
+    .ct-flow-svg .label { fill: #8cf2a6; font: 500 16px var(--mono); letter-spacing: 1px; }
+    .ct-flow-svg .sub { fill: #9198a1; font: 400 17px var(--mono); }
+    .ct-flow-svg .packet { fill: #bfffd1; opacity: 0; animation: ct-packet 5s ease-in-out infinite; }
+    .ct-flow-svg .packet.upper { --branch: -120px; }
+    .ct-flow-svg .packet.lower { --branch: 120px; animation-delay: -1.7s; }
+    .ct-flow-svg .packet.middle { --branch: 0px; animation-delay: -3.4s; }
+    @keyframes ct-packet {
+      0% { transform: translate(0, 0); opacity: 0; }
+      8% { opacity: 1; } 24% { transform: translate(0, var(--branch)); }
+      34% { transform: translate(60px, var(--branch)); }
+      70% { transform: translate(560px, var(--branch)); }
+      84% { transform: translate(680px, var(--branch)); }
+      96% { transform: translate(680px, 0); opacity: 1; }
+      100% { transform: translate(710px, 0); opacity: 0; }
+    }
+    .ct-loop-board { display: grid; grid-template-columns: 1fr 1.1fr; gap: 28px; padding: 34px; }
+    .ct-terminal { padding: 28px; border: 1px solid #30363d; border-radius: 16px; background: #090e0c; }
+    .ct-terminal-lines { display: grid; gap: 18px; margin: 28px 0 0; color: #c9d1d9; font: 400 24px/1.5 var(--mono); }
+    .ct-terminal-lines b { color: #8cf2a6; font-weight: 500; }
+    .ct-loop-steps { display: grid; gap: 16px; }
+    .ct-loop-step { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: 22px; padding: 20px 24px; border: 1px solid #30363d; border-radius: 16px; background: #151b23; }
+    .ct-loop-step > b { display: grid; place-items: center; width: 62px; height: 62px; border: 2px solid #3fb950; border-radius: 50%; color: #8cf2a6; font: 600 25px var(--mono); }
+    .ct-loop-step strong { display: block; color: #f0f6fc; font: 700 30px var(--display); }
+    .ct-loop-step span { color: #c9d1d9; font-size: 24px; }
+    .ct-loop-board .ct-loop-step:not(.on) { opacity: .28; }
+    .ct-data-board { display: grid; grid-template-columns: 1.25fr 1fr; gap: 32px; padding: 34px; }
+    .ct-chart { min-height: 480px; display: grid; grid-template-rows: auto 1fr auto; gap: 20px; padding: 24px; border: 1px solid #30363d; border-radius: 16px; background: #151b23; }
+    .ct-chart-bars { position: relative; overflow: hidden; display: flex; align-items: end; gap: 18px; padding: 20px 18px 0; border-bottom: 2px solid #3d444d;
+      background: repeating-linear-gradient(to top, transparent 0 71px, #30363d 72px 73px); }
+    .ct-chart-bars::after { content: ""; position: absolute; inset: 0 auto 0 -18%; width: 18%; pointer-events: none;
+      background: linear-gradient(90deg, transparent, #8cf2a61a, transparent); animation: ct-chart-scan 6s linear infinite; }
+    .ct-chart-bars i { flex: 1; height: var(--h); border-radius: 6px 6px 0 0; background: linear-gradient(#8cf2a6, #16843b);
+      transform-origin: bottom; animation: ct-chart-wave 4.8s ease-in-out infinite; animation-delay: calc(var(--i) * -.42s); }
+    @keyframes ct-chart-wave { 0%, 100% { transform: scaleY(.48); } 25% { transform: scaleY(.82); } 50% { transform: scaleY(.58); } 75% { transform: scaleY(1); } }
+    @keyframes ct-chart-scan { to { transform: translateX(660%); } }
+    .ct-chart-axis { display: flex; justify-content: space-between; color: #9198a1; font: 500 18px var(--mono); }
+    .ct-data-details { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-content: start; }
+    .ct-data-metric { padding: 24px; border: 1px solid #30363d; border-radius: 16px; background: #151b23; }
+    .ct-data-metric strong { display: block; margin: 14px 0 8px; color: #bfffd1; font: 700 50px/1 var(--display); }
+    .ct-data-metric p { margin: 0; color: #c9d1d9; font-size: 23px; }
+    .ct-data-note { grid-column: 1 / -1; margin: 8px 0 0; color: #9198a1; font-size: 23px; }
+    @media (prefers-reduced-motion: reduce) {
+      .ct-ring, .ct-core::after, .ct-flow-svg .packet, .ct-chart-bars i, .ct-chart-bars::after { animation: none; }
+      .ct-core::after, .ct-flow-svg .packet, .ct-chart-bars::after { display: none; }
+    }
   `;
 
   // ---------- slides ----------
@@ -135,8 +197,7 @@
     const kbd = k => h("kbd", {}, k);
     const keys = (...ks) => h("span", { class: "ct-keys" }, ks.map(kbd));
     const row = (ks, text) => h("div", { class: "ct-row" }, keys(...ks), h("span", {}, text));
-    const head = (kicker, title, lede) =>
-      h("header", { class: "ct-h" }, h("div", { class: "kicker" }, kicker), h("h2", {}, ...[].concat(title)), lede ? h("p", { class: "ct-lede" }, ...[].concat(lede)) : null);
+    const head = (kicker, title, lede) => h("header", { class: "ct-h" }, h("div", { class: "kicker" }, kicker), h("h2", {}, ...[].concat(title)), lede ? h("p", { class: "ct-lede" }, ...[].concat(lede)) : null);
     const em = t => h("em", {}, t);
     const card = (label, title, ...body) => h("div", { class: "ct-card" }, label ? h("div", { class: "ct-lbl" }, label) : null, title ? h("h3", {}, title) : null, ...body);
     const at = (n, el) => (el.setAttribute("data-at", String(n)), el);
@@ -190,84 +251,93 @@
         el: h(
           "section",
           { class: "slide ct ct-title home" },
-          h("div", { class: "ct-bars", "aria-hidden": "true" }, [0, 1, 2, 3, 4].map(n => h("i", { "--n": n }))),
+          h(
+            "div",
+            { class: "ct-bars", "aria-hidden": "true" },
+            [0, 1, 2, 3, 4].map(n => h("i", { "--n": n }))
+          ),
           h("div", { class: "kicker" }, "SELF-TEACHING TALK DECK"),
           h("h1", {}, letters(TITLE, "l-grad")),
-          h("div", { class: "ct-title-commands" },
+          h(
+            "div",
+            { class: "ct-title-commands" },
             h("div", { class: "ct-title-command" }, h("b", {}, "INSTALL THE SKILL"), h("code", {}, "gh skill install github/gh-aw cracktro --allow-hidden-dirs --pin main")),
             h("div", { class: "ct-title-command" }, h("b", {}, "TRY IT IN YOUR AGENT"), h("code", {}, "/cracktro build a deck for this repo"))
-          ),
+          )
         ),
       });
     }
 
-    // Features: three quick demonstrations of the stage, theme and interaction.
+    // Features: illustrative scenes inspired by the gh-aw deck's diagrams and simulations.
     {
-      const bars = [24, 38, 48, 30, 52, 34, 44, 26, 50, 32, 42, 22].map((height, i) =>
-        h("i", { "--i": i, "--h": `${height}px` })
-      );
       out.push({
         id: "feature-stage",
         group: "features",
         notes:
-          "What: A short visual opening with a luminous stage, a few moving lights and a quiet green glow.\nWhy: It gives the audience an impression of the deck's atmosphere before the walkthrough begins.\nWhen: Let the visual settle, then continue into the live look and interactive reveal.",
+          "What: An illustrative workflow sits inside three rotating rings, representing input checks, limited permissions and controlled outputs. The scene borrows the layered visual language of the gh-aw deck's supply-chain slide; it is not a security assessment.\nWhy: Motion can make layers of protection visible before a speaker explains them. The static labels carry the same story when motion is reduced.\nWhen: Let the orbit settle before moving on to the hand-off.",
         el: h(
           "section",
           { class: "slide ct features" },
-          head("Features · opening", ["Welcome to the ", em("afterglow")], "Color blooms. The beat waits. The stage is yours."),
+          head("Features · animated illustration", ["Layers around a ", em("workflow")], "A living diagram makes the invisible visible."),
           h(
             "div",
-            { class: "ct-feature-stage" },
-            h("h1", { class: "ct-feature-word" }, letters("CRACKTRO", "l-grad")),
-            h("p", { class: "ct-lede" }, "GREETINGS FROM THE GRID"),
-            h("div", { class: "ct-feature-bars", "aria-hidden": "true" }, bars),
-            h("div", { class: "ct-feature-pills" }, ["TAKE YOUR TIME", "ENJOY THE SHOW", "WELCOME"].map(label => h("span", {}, label)))
+            { class: "ct-demo ct-orbit-board" },
+            h(
+              "div",
+              { class: "ct-orbit", role: "img", "aria-label": "An illustrative workflow at the center of three moving rings: input checks, limited permissions and controlled outputs." },
+              [0, 1, 2].map(() => h("span", { class: "ct-ring", "aria-hidden": "true" })),
+              h("div", { class: "ct-core" }, "WORKFLOW", h("span", {}, "●"))
+            ),
+            h(
+              "div",
+              { class: "ct-orbit-copy" },
+              h("div", { class: "ct-demo-label" }, "Illustrative · layered checks"),
+              h("strong", {}, "Defense in depth."),
+              h("p", {}, "An animated model brings the layers around an automated workflow into focus."),
+              h("div", { class: "ct-demo-status" }, h("div", {}, h("b", {}, "INPUT"), "CHECKS"), h("div", {}, h("b", {}, "TOKEN"), "LIMITS"), h("div", {}, h("b", {}, "OUTPUT"), "REVIEW"))
+            )
           )
         ),
       });
     }
 
     {
-      let active = "";
-      const skinName = h("div", { class: "ct-feature-live" }),
-        soundState = h("b", {});
-      const paint = () => {
-        const deck = window.CracktroDeck.deck();
-        const skin = deck?.skin() || "";
-        if (skin !== active) {
-          active = skin;
-          skinName.textContent = SKINS[skin]?.title || skin || "Night";
-        }
-        soundState.textContent = sound.muted ? "Muted · press M to listen" : "On · press M to mute";
-      };
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("class", "ct-flow-svg");
+      svg.setAttribute("viewBox", "0 0 1400 470");
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", "Illustrative hand-off: a scheduled trigger starts three agent tasks, then a maintainer reviews the results.");
+      svg.innerHTML = `
+        <rect class="lane" x="0" y="0" width="300" height="470" rx="18"/>
+        <rect class="lane" x="365" y="0" width="610" height="470" rx="18"/>
+        <rect class="lane" x="1040" y="0" width="360" height="470" rx="18"/>
+        <text class="label" x="28" y="42">01 / TRIGGER</text><text class="label" x="393" y="42">02 / AGENT WORK</text><text class="label" x="1068" y="42">03 / REVIEW</text>
+        <path class="wire" d="M265 235 H330 M330 115 V355 M330 115 H390 M330 235 H390 M330 355 H390"/>
+        <path class="wire" d="M890 115 H1010 M890 235 H1040 M890 355 H1010 M1010 115 V355"/>
+        <rect class="node" x="35" y="188" width="230" height="94" rx="16"/>
+        <text x="60" y="226">Schedule</text><text class="sub" x="60" y="255">start a run</text>
+        <rect class="node" x="390" y="74" width="500" height="82" rx="16"/>
+        <rect class="node" x="390" y="194" width="500" height="82" rx="16"/>
+        <rect class="node" x="390" y="314" width="500" height="82" rx="16"/>
+        <text x="420" y="123">Investigate an issue</text><text x="420" y="243">Propose a fix</text><text x="420" y="363">Update the docs</text>
+        <text class="sub" x="748" y="123">RESEARCH</text><text class="sub" x="748" y="243">PATCH</text><text class="sub" x="748" y="363">DOCS</text>
+        <rect class="node" x="1065" y="180" width="290" height="110" rx="16"/>
+        <text x="1092" y="226">Maintainer</text><text class="sub" x="1092" y="258">reviews the results</text>
+        <circle class="packet upper" cx="330" cy="235" r="8" aria-hidden="true"/>
+        <circle class="packet middle" cx="330" cy="235" r="8" aria-hidden="true"/>
+        <circle class="packet lower" cx="330" cy="235" r="8" aria-hidden="true"/>
+      `;
       out.push({
         id: "feature-sound-and-skins",
         group: "features",
         notes:
-          "What: A live color change and optional soundtrack, with the current look and sound state shown on stage.\nWhy: Give the audience a taste of the deck's atmosphere while leaving both sound and motion in their control.\nWhen: Press T or Shift+T to change the look, and M to toggle the soundtrack.",
+          "What: An illustrative scheduled run branches into research, a proposed patch and documentation, then a maintainer reviews the results. The paths borrow the swimlane style of the gh-aw deck's event-driven hand-offs.\nWhy: A moving signal draws the eye across a complex flow while preserving the human decision at the end.\nWhen: Follow the paths from left to right, then continue to the interactive scene.",
         el: h(
           "section",
           { class: "slide ct features" },
-          head("Features · atmosphere", ["Try a new ", em("world")], "Press T to cycle the look; press M if you would like a soundtrack."),
-          h(
-            "div",
-            { class: "ct-cols" },
-            card(
-              "T / SHIFT+T · LIVE LOOK",
-              null,
-              skinName,
-              h("p", {}, "A new hue, a different mood.")
-            ),
-            card(
-              "M · SOUNDTRACK",
-              null,
-              h("p", {}, soundState),
-              h("p", {}, "The deck starts muted. Turn it on only if you want to hear it.")
-            )
-          )
+          head("Features · animated flow", ["A hand-off in ", em("motion")], "Follow work from a trigger to a human decision."),
+          h("div", { class: "ct-demo ct-flow-board" }, h("div", { class: "ct-demo-label" }, "Illustrative hand-off"), svg)
         ),
-        enter: () => ((active = ""), paint()),
-        tick: paint,
       });
     }
 
@@ -275,13 +345,30 @@
       const el = h(
         "section",
         { class: "slide ct features" },
-        head("Features · finale", ["Ride the ", em("rhythm")], "Three beats. One story. Follow each reveal at your own pace."),
+        head("Features · interactive simulation", ["An agent is a ", em("loop")], "An illustrative run unfolds one step at a time. Press → to play."),
         h(
           "div",
-          { class: "ct-cols" },
-          at(1, card("01 · SIGNAL", "Wake the grid", h("p", {}, "A pulse moves across the night."))),
-          at(2, card("02 · IGNITION", "Colors in motion", h("p", {}, "The next scene comes alive."))),
-          at(3, card("03 · LAUNCH", "The stage is yours", h("p", {}, "Now take the controls.")))
+          { class: "ct-demo ct-loop-board" },
+          h(
+            "div",
+            { class: "ct-terminal" },
+            h("div", { class: "ct-demo-label" }, "Illustrative run · conversation"),
+            h(
+              "div",
+              { class: "ct-terminal-lines" },
+              h("div", {}, h("b", {}, "USER  "), "Why did the test fail?"),
+              at(1, h("div", {}, h("b", {}, "AGENT "), "Check the test output.")),
+              at(2, h("div", {}, h("b", {}, "TOOL  "), "Expected 3; got 2.")),
+              at(3, h("div", {}, h("b", {}, "AGENT "), "The last item is missing."))
+            )
+          ),
+          h(
+            "div",
+            { class: "ct-loop-steps" },
+            at(1, h("div", { class: "ct-loop-step" }, h("b", {}, "01"), h("div", {}, h("strong", {}, "Ask"), h("span", {}, "The agent selects a tool.")))),
+            at(2, h("div", { class: "ct-loop-step" }, h("b", {}, "02"), h("div", {}, h("strong", {}, "Run"), h("span", {}, "The tool returns an observation.")))),
+            at(3, h("div", { class: "ct-loop-step" }, h("b", {}, "03"), h("div", {}, h("strong", {}, "Respond"), h("span", {}, "The agent uses the result."))))
+          )
         )
       );
       const st = steps(el, 3);
@@ -289,11 +376,46 @@
         id: "feature-interaction",
         group: "features",
         notes:
-          "What: A three-step visual sequence that moves from signal to launch.\nWhy: A little anticipation makes the reveal feel like part of the performance.\nWhen: Press → to bring each beat into focus.",
+          "What: A simulated agent loop sends a request, runs a tool and returns a result. The terminal and three reveals echo the stepped agent-loop demonstration in the gh-aw deck; this is not a real run.\nWhy: Showing one state at a time keeps a process legible while the presenter controls its pace.\nWhen: Press → for each beat and ← to retrace it; the slide navigation buttons skip the beats.",
         el,
         enter: st.enter,
         onNext: st.onNext,
         onPrev: st.onPrev,
+      });
+    }
+
+    {
+      const bars = [28, 42, 38, 61, 53, 76, 68, 88].map((height, i) => h("i", { "--h": `${height}%`, "--i": i }));
+      out.push({
+        id: "feature-data-story",
+        group: "features",
+        notes:
+          "What: An animated illustrative chart and compact metrics show a fictional agent run. The bars and numbers are synthetic; their motion does not show measured activity or a real performance trend.\nWhy: The gh-aw deck combines diagrams with data panels so an audience can see both a story and its supporting shape.\nWhen: Read the bars as a visual rhythm, then move on to the skill's authoring guide.",
+        el: h(
+          "section",
+          { class: "slide ct features" },
+          head("Features · data story", ["A run at a ", em("glance")], "A living chart and a few numbers give a story shape."),
+          h(
+            "div",
+            { class: "ct-demo ct-data-board" },
+            h(
+              "div",
+              { class: "ct-chart", role: "img", "aria-label": "Illustrative chart with eight animated synthetic bars showing fictional activity." },
+              h("div", { class: "ct-demo-label" }, "Synthetic activity · eight steps"),
+              h("div", { class: "ct-chart-bars", "aria-hidden": "true" }, bars),
+              h("div", { class: "ct-chart-axis" }, h("span", {}, "START"), h("span", {}, "FINISH"))
+            ),
+            h(
+              "div",
+              { class: "ct-data-details" },
+              h("div", { class: "ct-data-metric" }, h("div", { class: "ct-demo-label" }, "Steps"), h("strong", {}, "08"), h("p", {}, "in the example")),
+              h("div", { class: "ct-data-metric" }, h("div", { class: "ct-demo-label" }, "Actions"), h("strong", {}, "03"), h("p", {}, "illustrative tools")),
+              h("div", { class: "ct-data-metric" }, h("div", { class: "ct-demo-label" }, "Result"), h("strong", {}, "01"), h("p", {}, "answer to review")),
+              h("div", { class: "ct-data-metric" }, h("div", { class: "ct-demo-label" }, "Source"), h("strong", {}, "Demo"), h("p", {}, "not live data")),
+              h("p", { class: "ct-data-note" }, "An illustrative example, not a measured result.")
+            )
+          )
+        ),
       });
     }
 
@@ -312,7 +434,11 @@
               "div",
               { class: "ct-tier" },
               h("div", { class: "ct-lbl" }, "Always loaded", h("b", {}, "cracktro SKILL.md")),
-              h("div", { class: "ct-chips" }, ["deck layout", "repository context", "slide list upkeep", "people and mascots", "preview loop", "tests", "pull requests"].map(t => h("span", {}, t)))
+              h(
+                "div",
+                { class: "ct-chips" },
+                ["deck layout", "repository context", "slide list upkeep", "people and mascots", "preview loop", "tests", "pull requests"].map(t => h("span", {}, t))
+              )
             )
           ),
           at(
@@ -321,7 +447,11 @@
               "div",
               { class: "ct-tier" },
               h("div", { class: "ct-lbl" }, "Loaded on demand", h("b", {}, "reference guides")),
-              h("div", { class: "ct-chips" }, ["setup.md", "mechanics.md", "content-rules.md", "brand.md", "concept-style.md", "guide-style.md", "perf.md", "data-refresh.md"].map(t => h("span", {}, t)))
+              h(
+                "div",
+                { class: "ct-chips" },
+                ["setup.md", "mechanics.md", "content-rules.md", "brand.md", "concept-style.md", "guide-style.md", "perf.md", "data-refresh.md"].map(t => h("span", {}, t))
+              )
             )
           ),
           at(
@@ -330,13 +460,7 @@
               "div",
               { class: "ct-tier" },
               h("div", { class: "ct-lbl" }, "Sibling skills", h("b", {}, "one job each")),
-              h(
-                "div",
-                { class: "ct-chips" },
-                h("span", {}, h("b", {}, "cracktro-theme"), " skins"),
-                h("span", {}, h("b", {}, "cracktro-voice"), " voice track"),
-                h("span", {}, h("b", {}, "cracktro-speaker-notes"), " notes")
-              )
+              h("div", { class: "ct-chips" }, h("span", {}, h("b", {}, "cracktro-theme"), " skins"), h("span", {}, h("b", {}, "cracktro-voice"), " voice track"), h("span", {}, h("b", {}, "cracktro-speaker-notes"), " notes"))
             )
           ),
           at(
@@ -401,7 +525,12 @@
                   .map(s => {
                     const kids = items.filter(k => k.parent === s.id);
                     const cell = h("i", { class: `ct-mc${s.header ? " hd" : ""}${s.id === me ? " me" : ""}`, title: s.heading });
-                    return h("div", { class: `ct-mcol${kids.length ? " col" : ""}` }, cell, kids.map(k => h("i", { class: `ct-mc kid${k.id === me ? " me" : ""}`, title: k.heading })));
+                    return h(
+                      "div",
+                      { class: `ct-mcol${kids.length ? " col" : ""}` },
+                      cell,
+                      kids.map(k => h("i", { class: `ct-mc kid${k.id === me ? " me" : ""}`, title: k.heading }))
+                    );
                   })
               )
             );
@@ -419,13 +548,7 @@
             "div",
             { class: "ct-body" },
             map,
-            h(
-              "div",
-              { class: "ct-legend" },
-              h("span", {}, h("i", { class: "ct-mc me" }), "you are here"),
-              h("span", {}, h("i", { class: "ct-mc hd" }), "themed header"),
-              h("span", {}, h("i", { class: "ct-mc kid" }), "example")
-            )
+            h("div", { class: "ct-legend" }, h("span", {}, h("i", { class: "ct-mc me" }), "you are here"), h("span", {}, h("i", { class: "ct-mc hd" }), "themed header"), h("span", {}, h("i", { class: "ct-mc kid" }), "example"))
           ),
           h(
             "div",
@@ -511,16 +634,8 @@
         h(
           "div",
           { class: "ct-cols" },
-          card(
-            "Pattern slide",
-            "Names the column",
-            h("pre", { class: "ct-code" }, "{\n  group: ", h("b", {}, '"move"'), ",\n  key: ", h("b", {}, '"examples"'), ",\n  …\n}")
-          ),
-          card(
-            "Example slide",
-            "Hangs below it",
-            h("pre", { class: "ct-code" }, "{\n  group: ", h("b", {}, '"move"'), ",\n  under: ", h("b", {}, '"examples"'), ",\n  …\n}")
-          )
+          card("Pattern slide", "Names the column", h("pre", { class: "ct-code" }, "{\n  group: ", h("b", {}, '"move"'), ",\n  key: ", h("b", {}, '"examples"'), ",\n  …\n}")),
+          card("Example slide", "Hangs below it", h("pre", { class: "ct-code" }, "{\n  group: ", h("b", {}, '"move"'), ",\n  under: ", h("b", {}, '"examples"'), ",\n  …\n}"))
         )
       ),
     });
@@ -536,13 +651,7 @@
         "section",
         { class: "slide ct nav" },
         head("Navigate · one level down", ["You found the ", em("example")], "Examples sit below the main line. Kiosk mode and band headers skip them, so the main line stays short."),
-        h(
-          "div",
-          { class: "ct-card" },
-          row(["↑", "U"], "Back to the pattern slide"),
-          row(["→", "⌘/Alt+→"], "Continue along the main line from the pattern"),
-          row(["G"], "See the whole grid in the slide map")
-        )
+        h("div", { class: "ct-card" }, row(["↑", "U"], "Back to the pattern slide"), row(["→", "⌘/Alt+→"], "Continue along the main line from the pattern"), row(["G"], "See the whole grid in the slide map"))
       ),
     });
 
@@ -579,7 +688,13 @@
           h("dt", {}, "Captions"),
           h("dd", {}, caps ? "Captions from the slide list (captions.js)" : "Fallback: each slide's heading, then the first line of its notes"),
           h("dt", {}, "Voice track"),
-          h("dd", {}, report && window.CracktroVoice ? `${report.synced.length} of ${report.synced.length + report.stale.length + report.missing.length + report.unverified.length} slides recorded and in sync` : "None: V reads the captions with a local browser voice"),
+          h(
+            "dd",
+            {},
+            report && window.CracktroVoice
+              ? `${report.synced.length} of ${report.synced.length + report.stale.length + report.missing.length + report.unverified.length} slides recorded and in sync`
+              : "None: V reads the captions with a local browser voice"
+          ),
           h("dt", {}, "Browser speech"),
           h("dd", {}, tts ? "Available (local voices only; no network)" : "Unavailable: V stays off without a recorded track")
         );
@@ -801,29 +916,14 @@
             h("div", { class: "ct-lbl" }, "ILLUSTRATIVE PANEL · NOT A LIVE SOURCE"),
             h("h3", {}, "Workflow schedule"),
             h("p", { class: "ct-note" }, "example.yml · lines 12–14"),
-            h(
-              "pre",
-              { class: "ct-code" },
-              "12  schedule:\n",
-              "13    - cron: ",
-              h("b", {}, '"0 9 * * 1-5"'),
-              "\n14  permissions: {}"
-            ),
+            h("pre", { class: "ct-code" }, "12  schedule:\n", "13    - cron: ", h("b", {}, '"0 9 * * 1-5"'), "\n14  permissions: {}"),
             h("p", { class: "ct-note" }, "Highlight only the lines that support this slide's claim.")
           ),
           h(
             "div",
             { class: "ct-card" },
             h("div", { class: "ct-lbl" }, "ADD TO A SLIDE"),
-            h(
-              "pre",
-              { class: "ct-code" },
-              "evidence: {\n  kind: ",
-              h("b", {}, '"yaml"'),
-              ",\n  file, title, first, lines,\n  mark, note, href: ",
-              h("b", {}, "pinnedPermalink"),
-              ",\n}"
-            ),
+            h("pre", { class: "ct-code" }, "evidence: {\n  kind: ", h("b", {}, '"yaml"'), ",\n  file, title, first, lines,\n  mark, note, href: ", h("b", {}, "pinnedPermalink"), ",\n}"),
             row(["Button"], "The runtime opens a modal with the bundled lines"),
             row(["Esc"], "Close and return focus to the same slide"),
             h("p", { class: "ct-note" }, "Opening it holds the slide clock and animations. YAML/Markdown links point to exact lines at a pinned commit.")
@@ -844,16 +944,19 @@
           at(0, card("1 · Write", "Captions", h("p", {}, "Two hosts take turns in each slide's Captions field of the slide list."))),
           at(1, card("2 · Build", "captions.js", h("p", {}, "A docs-build integration turns them into the deck's caption script."))),
           at(2, card("3 · Record", "voice/<id>.webm", h("p", {}, "The cracktro-voice skill synthesizes one clip per slide and a table of caption hashes."))),
-          at(
-            3,
-            card(
-              "4 · Play",
-              "V in kiosk",
-              h("div", { class: "ct-fork" }, h("div", {}, "Hash matches: the clip plays"), h("div", {}, "Changed, missing or no track: browser speech with a local voice"))
-            )
-          )
+          at(3, card("4 · Play", "V in kiosk", h("div", { class: "ct-fork" }, h("div", {}, "Hash matches: the clip plays"), h("div", {}, "Changed, missing or no track: browser speech with a local voice"))))
         ),
-        at(3, h("p", { class: "ct-note" }, h("b", {}, "This starter ships neither file."), " V reads each heading and the first line of its notes. The recorded track needs captions.js; check sync with the skill's ", h("code", {}, "voice.mjs check"), "."))
+        at(
+          3,
+          h(
+            "p",
+            { class: "ct-note" },
+            h("b", {}, "This starter ships neither file."),
+            " V reads each heading and the first line of its notes. The recorded track needs captions.js; check sync with the skill's ",
+            h("code", {}, "voice.mjs check"),
+            "."
+          )
+        )
       );
       const st = steps(el, 3);
       out.push({
@@ -1018,17 +1121,12 @@
           { class: "ct-steps" },
           h("div", {}, h("div", {}, h("p", {}, "Discover the layout once"), h("p", {}, "setup.md writes .github/cracktro.md: deck, slides, serve and the published url."))),
           h("div", {}, h("div", {}, h("p", {}, "Scaffold, and rerun to update"), h("p", {}, "scaffold.mjs refreshes runtime.js and the fonts; it never overwrites index.html, deck.js or the slide list."))),
+          h("div", {}, h("div", {}, h("p", {}, "Preview"), h("pre", { class: "ct-code" }, "python3 -m http.server 4329 --bind 127.0.0.1 --directory ", h("b", {}, "<serve>")))),
           h(
             "div",
             {},
-            h(
-              "div",
-              {},
-              h("p", {}, "Preview"),
-              h("pre", { class: "ct-code" }, "python3 -m http.server 4329 --bind 127.0.0.1 --directory ", h("b", {}, "<serve>"))
-            )
-          ),
-          h("div", {}, h("div", {}, h("p", {}, "Publish"), h("p", {}, "Follow the layout's Before publishing steps; point the canonical and Open Graph links in index.html at its url; attach a 16:9 capture of each changed slide to the pull request.")))
+            h("div", {}, h("p", {}, "Publish"), h("p", {}, "Follow the layout's Before publishing steps; point the canonical and Open Graph links in index.html at its url; attach a 16:9 capture of each changed slide to the pull request."))
+          )
         )
       ),
     });
@@ -1044,7 +1142,11 @@
         el: h(
           "section",
           { class: "slide ct ct-title home" },
-          h("div", { class: "ct-bars", "aria-hidden": "true" }, [0, 1, 2, 3, 4].map(n => h("i", { "--n": n }))),
+          h(
+            "div",
+            { class: "ct-bars", "aria-hidden": "true" },
+            [0, 1, 2, 3, 4].map(n => h("i", { "--n": n }))
+          ),
           h("div", { class: "kicker" }, "Your turn"),
           h("h1", {}, letters("Make it yours", "l-grad")),
           h("p", {}, "Replace these slides and their slide list sections with your talk. Keep the engine; rerun the scaffold to update it."),
@@ -1092,7 +1194,7 @@
   // ---------- bands ----------
   // group -> [header title, subtitle, pinned header id]; groups without an entry (intro, finale) get no header slide.
   const BANDS = {
-    features: ["Features", "Color, motion, sound and a few moments to play", "features"],
+    features: ["Features", "Animated worlds, moving diagrams and interactive stories", "features"],
     build: ["Build with the skill", "Prompts, slides, voices, themes, sound and publishing", "build-with-the-skill"],
     move: ["Navigate", "Bands, steps, columns, search and the map", "navigate"],
     show: ["Present", "Kiosk, captions, voice and pointing tools", "present"],

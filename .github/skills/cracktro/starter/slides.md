@@ -24,61 +24,93 @@ cracktro, tutorial, starter, getting started, keyboard, demo scene
 
 #### Summary
 
-Band header (Features): a short audiovisual showcase of the stage, changing looks and interactive reveals.
+Band header (Features): animated illustrations, moving diagrams, interactive scenes and synthetic data.
 
 #### Keywords
 
-features, showcase, stage, visuals, soundtrack, interactive, demo
+features, showcase, stage, visuals, diagrams, interaction, data, demo
 
 #### Captions
 
 - First, a glimpse of the stage in action.
-- Color, motion, sound and a few moments to play.
+- Animated worlds, moving diagrams and interactive stories.
 
-### A welcome from the grid {#feature-stage}
+### Layers around a workflow {#feature-stage}
 
-#### Summary
+#### Notes
 
-A visual opener pairs the Cracktro wordmark with a softly lit stage and a little motion.
-
-#### Keywords
-
-opening, wordmark, stage, grid, motion, cracktro
-
-#### Captions
-
-- What greets you on the stage?
-- A little color, a little motion, and a signal to begin.
-
-### A new world {#feature-sound-and-skins}
+illustrative
 
 #### Summary
 
-Cycle the look and optionally turn on the soundtrack, both live from the feature slide.
+An illustrative workflow sits at the center of layered, moving rings.
 
 #### Keywords
 
-skin, T key, Shift T, soundtrack, mute, M key, live
+opening, orbit, rings, workflow, security, motion, illustration
 
 #### Captions
 
-- What happens when the room changes?
-- T shifts the look; M turns the optional soundtrack on or off.
+- What sits at the center of these rings?
+- An illustrative workflow, surrounded by layers of checks.
+- It is a visual model, not a security assessment.
 
-### Ride the rhythm {#feature-interaction}
+### A hand-off in motion {#feature-sound-and-skins}
+
+#### Notes
+
+illustrative
 
 #### Summary
 
-Three reveals turn the feature slide into a tiny interactive sequence.
+An illustrative hand-off branches a scheduled run into agent tasks before a maintainer reviews the results.
 
 #### Keywords
 
-reveal, steps, interaction, ArrowRight, pacing, rhythm
+flow, swimlane, hand-off, agent, trigger, review, branching, animated signal
 
 #### Captions
 
-- How does this little story move?
-- Follow the signal, watch each beat appear, then take control.
+- What happens after a scheduled run starts?
+- This illustrative flow branches into agent tasks, then returns to a maintainer for review.
+
+### An agent is a loop {#feature-interaction}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Three presenter-controlled reveals show an illustrative agent loop.
+
+#### Keywords
+
+reveal, steps, interaction, ArrowRight, pacing, loop, simulation
+
+#### Captions
+
+- What happens inside an agent loop?
+- Step through this illustrative run: ask, run a tool, and respond.
+
+### A run at a glance {#feature-data-story}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+An animated synthetic chart and compact metrics give an illustrative agent run a visual shape.
+
+#### Keywords
+
+chart, bars, data, metrics, illustration, synthetic, dashboard
+
+#### Captions
+
+- Can a few numbers make a story visible?
+- This animated synthetic chart gives a fictional run a shape; it is not measured data.
 
 ### Build with the skill {#build-with-the-skill}
 

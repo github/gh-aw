@@ -40,8 +40,8 @@ test("scaffold writes a valid starter deck and keeps existing talk files", () =>
   const slides = parseSlides(readFileSync(join(dir, "deck/slides.md"), "utf8"));
   assert.equal(slides[0].heading, "My <talk>");
   assert.deepEqual(
-    slides.slice(1, 5).map(slide => slide.id),
-    ["features", "feature-stage", "feature-sound-and-skins", "feature-interaction"]
+    slides.slice(1, 6).map(slide => slide.id),
+    ["features", "feature-stage", "feature-sound-and-skins", "feature-interaction", "feature-data-story"]
   );
   const deck = readFileSync(join(dir, "deck/deck.js"), "utf8");
   assert.match(deck, /const TITLE = "My <talk>";/);
@@ -55,6 +55,7 @@ test("scaffold writes a valid starter deck and keeps existing talk files", () =>
     "feature-stage",
     "feature-sound-and-skins",
     "feature-interaction",
+    "feature-data-story",
     "prompt-the-skill",
     "data-driven-augmentation",
     "show-evidence",
@@ -64,7 +65,10 @@ test("scaffold writes a valid starter deck and keeps existing talk files", () =>
     "sound-is-data",
     "make-it-yours",
   ])
-    assert.ok(slides.some(s => s.id === id), id);
+    assert.ok(
+      slides.some(s => s.id === id),
+      id
+    );
   assert.match(deck, /CracktroDeck\.synth\(\{\s*muted: true/);
   execFileSync("node", ["--check", join(dir, "deck/deck.js")]);
   assert.match(readFileSync(join(dir, "deck/index.html"), "utf8"), /<title>My &lt;talk&gt;<\/title>/);
