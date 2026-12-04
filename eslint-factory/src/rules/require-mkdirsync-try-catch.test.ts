@@ -45,8 +45,70 @@ describe("require-mkdirsync-try-catch", () => {
 
   it("valid: other fs methods remain out of scope", () => {
     cjsRuleTester.run("require-mkdirsync-try-catch", requireMkdirSyncTryCatchRule, {
-      valid: [`fs.existsSync(path);`, `fs.unlinkSync(path);`, `fs.statSync(path);`, `fs.readdirSync(dir);`],
+      valid: [`fs.existsSync(path);`, `fs.unlinkSync(path);`, `fs.statSync(path);`, `fs.readdirSync(dir);`, `const fs = require("fs"); fs.promises.mkdir(dir);`, `const fsPromises = require("fs").promises; fsPromises.mkdir(dir);`],
       invalid: [],
+    });
+  });
+
+  it("valid: locally shadowed fs bindings are ignored", () => {
+    cjsRuleTester.run("require-mkdirsync-try-catch", requireMkdirSyncTryCatchRule, {
+      valid: [
+        `const fs = require("fs"); function f(fs) { fs.mkdirSync(dir); }`,
+        `const { mkdirSync } = require("fs"); function f(mkdirSync) { mkdirSync(dir); }`,
+        `const { mkdirSync } = require("fs"); function f() { const mkdirSync = mock; mkdirSync(dir); }`,
+      ],
+      invalid: [],
+    });
+  });
+
+  it("distinguishes protected calls from calls across try boundaries", () => {
+    cjsRuleTester.run("require-mkdirsync-try-catch", requireMkdirSyncTryCatchRule, {
+      valid: [
+        `try { try {} catch { fs.mkdirSync(dir); } } catch {}`,
+        `try { try {} finally { fs.mkdirSync(dir); } } catch {}`,
+        `try { new Promise(resolve => { try { fs.mkdirSync(dir); } catch {} }); } catch {}`,
+        `try { [dir].forEach(d => { fs.mkdirSync(d); }); } catch {}`,
+        `try { function f() { try { fs.mkdirSync(dir); } catch {} } } catch {}`,
+      ],
+      invalid: [
+        `try {} catch { fs.mkdirSync(dir); }`,
+        `try {} finally { fs.mkdirSync(dir); }`,
+        `try { new Promise(resolve => { fs.mkdirSync(dir); }); } catch {}`,
+        `try { Promise.resolve().then(() => { fs.mkdirSync(dir); }); } catch {}`,
+        `try { function f() { fs.mkdirSync(dir); } } catch {}`,
+      ].map(code => ({
+        code,
+        errors: [{ messageId: "requireTryCatchNonRecursive", data: { arg: "dir" }, suggestions: 1 }],
+      })),
+    });
+  });
+
+  it("suggests valid try statements for unbraced if and else branches", () => {
+    const wrapped = `try {\n  fs.mkdirSync(dir, { recursive: true });\n} catch (err) {\n  // TODO: handle filesystem failure for this fs.mkdirSync call.\n  throw new Error(\n    "fs.mkdirSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`;
+    cjsRuleTester.run("require-mkdirsync-try-catch", requireMkdirSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        { code: `if (x) fs.mkdirSync(dir, { recursive: true });`, output: `if (x) ${wrapped}` },
+        { code: `if (x) work(); else fs.mkdirSync(dir, { recursive: true });`, output: `if (x) work(); else ${wrapped}` },
+      ].map(({ code, output }) => ({
+        code,
+        errors: [{ messageId: "requireTryCatch", data: { arg: "dir" }, suggestions: [{ messageId: "wrapInTryCatch", output }] }],
+      })),
+    });
+  });
+
+  it("does not suggest wrapping declarations or expression-bodied arrows", () => {
+    esmRuleTester.run("require-mkdirsync-try-catch", requireMkdirSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        `const made = fs.mkdirSync(dir, { recursive: true });`,
+        `export const made = fs.mkdirSync(dir, { recursive: true });`,
+        `export default fs.mkdirSync(dir, { recursive: true });`,
+        `const make = () => fs.mkdirSync(dir, { recursive: true });`,
+      ].map(code => ({
+        code,
+        errors: [{ messageId: "requireTryCatch", data: { arg: "dir" }, suggestions: 0 }],
+      })),
     });
   });
 

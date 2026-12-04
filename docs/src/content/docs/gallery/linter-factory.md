@@ -14,7 +14,7 @@ The ESLint factory coordinates three workers through one daily dispatcher. Worke
 | [Dispatcher](https://github.com/github/gh-aw/blob/main/.github/workflows/eslint-factory-dispatcher.md) | Admit the daily cohort and request eligible work | Seven independent tasks and a dispatch request |
 | [Miner](https://github.com/github/gh-aw/blob/main/.github/workflows/eslint-miner.md) | Implement a useful ESLint rule | One draft PR per Claim |
 | [Refiner](https://github.com/github/gh-aw/blob/main/.github/workflows/eslint-refiner.md) | Find false positives, edge cases, and weak diagnostics of the assigned rule | Up to three issues, a discussion, and one memory snapshot |
-| [Monster](https://github.com/github/gh-aw/blob/main/.github/workflows/eslint-monster.md) | Group the assigned rule's diagnostics and arrange remediation | Bounded issue changes, one Copilot assignment, and a discussion |
+| [Monster](https://github.com/github/gh-aw/blob/main/.github/workflows/eslint-monster.md) | Group the assigned rule's diagnostics into one remediation issue | Bounded issue changes and a discussion; the issue stays unassigned |
 
 These are complete workflow sources, not a pre-provisioned deployment. Follow [native queue setup](/gh-aw/patterns/workqueue-ops/#deploy-a-native-queue) to compile the workers, allow them as dispatch targets, and configure shared scheduling.
 
@@ -36,7 +36,7 @@ This is **not** a miner → refiner → monster pipeline. A PR or refinement iss
 
 Shared `aw.json` gives pool `eslint-factory` concurrency 21, a pending-task limit of 30, three attempts, and a daily dispatcher `frequency`. The dispatcher workflow only admits the cohort; the scheduled `work_queue_dispatch_eslint_factory` job in `agentics-maintenance.yml` claims the Work and launches one worker per Claim. The first trusted submission creates the queue branch with its Work; dispatch alone cannot bootstrap an absent queue.
 
-Each monster Work authorizes at most one issue and one Copilot assignment per Claim, so a cohort has a maximum of three successful assignments. This is a per-cohort bound, not a calendar-day cap: queued work from earlier cohorts may also be dispatched later.
+Each monster Work authorizes at most one new issue per Claim, so a cohort creates at most three remediation issues. This is a per-cohort bound, not a calendar-day cap: queued work from earlier cohorts may also be dispatched later. Monster never assigns its issues; they carry the `scooby-snack` label, and the [Scooby Doo](https://github.com/github/gh-aw/blob/main/.github/workflows/scooby-doo-dispatcher.md) work queue hands unassigned `scooby-snack` issues to the Copilot coding agent.
 
 ## Assignment-scoped outputs
 

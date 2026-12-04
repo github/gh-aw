@@ -15,6 +15,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -75,7 +76,7 @@ func TestWorkQueueDispatchTokenActualCompilation(t *testing.T) {
 					}
 					var policy map[string]any
 					require.NoError(t, json.Unmarshal([]byte(step.Env["GH_AW_WORK_QUEUE_POLICY"]), &policy))
-					require.EqualValues(t, 4, policy["version"])
+					require.EqualValues(t, workqueue.PolicyEnvVersion, policy["version"])
 					assertWorkQueueScriptSyntax(t, step.With["script"])
 				case "process_safe_outputs":
 					handlers = index

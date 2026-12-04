@@ -930,6 +930,98 @@ test("publishes a social card for link previews", async ({ page, request }) => {
   expect(response.headers()["content-type"]).toContain("image/png");
 });
 
+// Show evidence panels in deck.js source order: [slide heading, panel title, pinned code-view permalink].
+// Regenerate with .github/skills/cracktro/refresh/evidence.mjs (repin rewrites these permalinks too).
+const EVIDENCE_PERMALINKS: [string, string, string][] = [
+  ["GitHub Actions, in five steps", "A real plain Actions workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-local-settings-security.yml?plain=1#L6-L15"],
+  ["CI/CD meetsContinuous AI", "A real agent job in a compiled lock file", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.lock.yml?plain=1#L580-L588"],
+  ["Anatomy of a workflow", "A real workflow: front matter, then prompt", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/dev.md?plain=1#L21-L30"],
+  ["Reuse your CI", "A real custom Actions job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ace-editor.md?plain=1#L21-L30"],
+  ["Turn Intent to Workflows", "A real compiled lock file header", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.lock.yml?plain=1#L20-L22"],
+  ["Workflows evolve. Runs select.", "Real evals and an A/B experiment", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L43-L49"],
+  ["Turn Workflows to Value", "A real value report prompt", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/objective-impact-report.md?plain=1#L62-L65"],
+  ["Ask once. The agent picks the guide.", "The real routing agent", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/agents/agentic-workflows.md?plain=1#L1-L10"],
+  ["Personas test the guide. Agent fixes it.", "Real persona and prefix evals", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-persona-explorer.md?plain=1#L64-L70"],
+  ["Safety and control", "Real sandbox and declared writes", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L38-L47"],
+  ["Integrity filtering", "A real minimum-integrity filter", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L47-L52"],
+  ["Zero-secret agents", "A real micro-VM agent sandbox", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-work-queue.md?plain=1#L18-L21"],
+  ["Safe outputs", "Real safe-outputs: declared writes, with limits", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34"],
+  ["Extend safe outputs", "A real custom safe job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-choice-test.md?plain=1#L40-L47"],
+  ["Model-checked", "A real daily model check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-workflow-security-model.md?plain=1#L6-L9"],
+  ["Build The Factory That Works For You", "A real Dispatcher workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L4-L13"],
+  ["Repo Commands", "Real slash and label commands", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L4-L10"],
+  ["Issue statuses", "Real status safe output", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L89-L92"],
+  ["Pull Request Review²", "Real ready-for-review trigger", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-code-quality-reviewer.md?plain=1#L6-L13"],
+  ["Ponytail Reviewer", "Real comment-only review", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ponytail-reviewer.md?plain=1#L95-L100"],
+  ["Cost management", "Real cost levers in one frontmatter", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/example-workflow-analyzer.md?plain=1#L6-L15"],
+  ["Cost guardrails", "Real execution controls and a daily budget", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ai-moderator.md?plain=1#L23-L29"],
+  ["Budget steering", "The real token-steering setting", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/frontmatter-full.md?plain=1#L2937-L2941"],
+  ["Model routing", "A real routed workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-updater.md?plain=1#L40-L43"],
+  ["Adaptive routing", "Real adaptive routing, switched on", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-go-test-parallelizer.md?plain=1#L14-L17"],
+  ["DeterministicOps", "A real deterministic data step", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/workflow-health-manager.md?plain=1#L42-L50"],
+  ["CLI vs MCP", "Real gh-proxy and cli-proxy tools", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/org-health-report.md?plain=1#L18-L21"],
+  ["Inlined Skills & Agents", "A real inline agent on a smaller model", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-simplifier.md?plain=1#L288-L292"],
+  ["Agents that debug agents", "A real agent that debugs agents", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L379-L383"],
+  ["Any agent, any provider", "Real engine and model provider", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L30-L33"],
+  ["Bring your own key", "A real bring-your-own-key provider", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-aoai-apikey.md?plain=1#L26-L32"],
+  ["MCP through the gateway", "A real MCP server with an integrity floor", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L36-L42"],
+  ["Don’t Run the Agent", "A real cheap gate before the agent", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-trajectory-grader-implementer.md?plain=1#L9-L12"],
+  ["It’s ok to say no(op)", "Real honest outcomes", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ci-front-door-researcher.md?plain=1#L33-L38"],
+  ["Fuzzy schedules", "A real fuzzy daily schedule", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8"],
+  ["Agent memory", "Real cache and repository memory", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L59-L64"],
+  ["Memory with a History", "A real ledger table", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L40-L45"],
+  ["Durable execution", "A real request-continuation", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L89-L91"],
+  ["Agents Trigger Agents", "A real dispatch to a worker agent", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50"],
+  ["Ephemerals", "Real outputs that carry their own end", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-news.md?plain=1#L65-L69"],
+  ["Index & search", "The documented indexing job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/qmd.md?plain=1#L69-L74"],
+  ["Precision checkout", "A real sparse checkout", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L31-L35"],
+  ["Imports & reuse", "Real imports with inputs", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L16-L23"],
+  ["Experiments, graders & evals", "A real experiment scored by a grader", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L52-L58"],
+  ["Turn Intent into Value", "The real workflow's deterministic check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/schema-feature-coverage.md?plain=1#L54-L60"],
+  ["Audit & Optimize", "A real audit-and-optimize agent", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/q.md?plain=1#L65-L71"],
+  ["Token efficiency is security", "Real routing on the GitHub provider", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L19-L24"],
+  ["Need-to-know enclaves", "The documented enclaves contract", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/enclaves.md?plain=1#L6-L8"],
+  ["Continuous Red Teaming", "The real red-team workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L4-L9"],
+  ["Responsible AI", "A real staged, screened workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/designer-drift-audit.md?plain=1#L20-L24"],
+  ["Infrastructure as code", "A real workflow on an Arm runner", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29"],
+  ["OpenTelemetry", "Documented organisation-wide OTLP defaults", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110"],
+  ["GitHub-native governance", "A real job held by a protected environment", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/release.md?plain=1#L584-L588"],
+  ["GitHub App permissions", "A real shared GitHub App import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/app-config.md?plain=1#L1-L6"],
+  ["OIDC token broker", "The documented broker exchange", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/token-broker.md?plain=1#L54-L61"],
+  ["Agentic SBOM", "The documented SSDF toolchain inventories", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/ssdf.md?plain=1#L91-L94"],
+  ["Hyperscale Agentics", "A real shared OTLP import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/otlp.md?plain=1#L6-L14"],
+  ["Dispatcher & worker", "Real dispatcher: only the listed worker, once per run", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50"],
+  ["AW maintenance", "Real failure triage: duplicates folded into one issue", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L50-L55"],
+  ["Session data lake", "The specified redaction boundary", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/specs/unified-agent-session-specification.md?plain=1#L515-L521"],
+  ["Ops data for Agents", "Real optimizer: one costly workflow per weekday", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6"],
+  ["Connectors", "A real workflow importing a connector", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-issues.md?plain=1#L19-L23"],
+  ["Azure Intelligence Connectors", "A real engine on Azure with no stored key", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-azure-codex.md?plain=1#L14-L21"],
+  ["Webhook gateway", "A documented gateway subscription", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/webhook-triggers.mdx?plain=1#L42-L48"],
+  ["Issue Monster", "Real assign-to-agent gate", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L546-L552"],
+  ["Hunt · Falsify · Fix", "Real bounded scan scope", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-vulnhunter-scan.md?plain=1#L78-L83"],
+  ["Instrument · Debug · Repeat", "Real Go Logger rules", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-logger.md?plain=1#L265-L270"],
+  ["Mine · Refine · Apply", "Real mining brief", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/linter-miner.md?plain=1#L214-L218"],
+  ["Explore · Reuse · Lint", "Real strategy split", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/sergo.md?plain=1#L111-L114"],
+  ["Semantic clustering", "Real grouping rule", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L129-L132"],
+  ["Spec · Model · Test", "Real TLC test workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-tlc-test-expert.md?plain=1#L2-L4"],
+  ["Work queue, modeled", "Real work queue check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-work-queue-formal-verification.md?plain=1#L2-L7"],
+  ["Go Fan", "Real Go Fan workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L26-L29"],
+  ["Continuous Web Accessibility", "Real accessibility audit step", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L231-L236"],
+  ["Decide · Draft · Record", "Real ADR write scope", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/design-decision-gate.md?plain=1#L86-L95"],
+  ["Spec-driven testing", "Real spec enforcer", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/spec-enforcer.md?plain=1#L27-L36"],
+  ["Docs that heal", "Real doc healer", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L33-L41"],
+  ["Multi-device tester", "Real device matrix", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L6-L13"],
+  ["Personas · Probe · Patch", "Real prefix probe", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-persona-explorer.md?plain=1#L82-L85"],
+  ["Speech To Agent", "Real dictation brief", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/dictation-prompt.md?plain=1#L69-L71"],
+  ["PR Sous Chef", "Real Copilot hand-off", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L125-L131"],
+  ["Patch to PR", "A real create-pull-request config", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L49-L56"],
+];
+// The panel's source link reads "View lines <first>–<last> at commit <short SHA>".
+const evidencePin = (href: string) => {
+  const [, sha, first, last] = /\/blob\/([0-9a-f]{7})[0-9a-f]{33}\/.*#L(\d+)-L(\d+)$/.exec(href)!;
+  return { sha, first: Number(first), last: Number(last), link: new RegExp(`lines ${first}–${last} at commit ${sha}`) };
+};
+
 test("publishes synthetic examples without profile assets or private source references", async ({ page, request }) => {
   const allowedAvatar = /^assets\/avatars\/(?:mona\.jpg|ducky\.jpg|mona-full\.png)$/;
   for (const asset of readdirSync(new URL("../public/cracktro/assets/", import.meta.url), { recursive: true }) as string[]) {
@@ -939,11 +1031,16 @@ test("publishes synthetic examples without profile assets or private source refe
   // index.html loads runtime.js, captions.js, then deck.js; check all, in load order.
   const source = (await Promise.all(["runtime.js", "captions.js", "deck.js"].map(async file => (await request.get(`/gh-aw/cracktro/${file}`)).text()))).join("\n");
   const GO_FAN_PR = "https://github.com/github/gh-aw/pull/42945";
-  expect(source.replaceAll(GO_FAN_PR, "").match(/\bwho:\s|(?<![.\w])github(?:next)?\/(?!squad\b)[\w.-]+|\b[a-f0-9]{40}\b/i)).toBeNull();
+  // Show evidence panels link their bundled excerpts to the exact lines of public gh-aw files at a full commit SHA, in code view:
+  // workflows (including shared imports and lock files), .github/aw and .github/agents instructions, and docs pages.
+  const EVIDENCE_LINK = /https:\/\/github\.com\/github\/gh-aw\/blob\/[0-9a-f]{40}\/(?:\.github\/(?:workflows|aw|agents)|docs\/src\/content\/docs)\/[\w./-]+\.(?:md|mdx|ya?ml)\?plain=1#L\d+-L\d+/g;
+  expect(source.match(EVIDENCE_LINK)).toEqual(EVIDENCE_PERMALINKS.map(([, , href]) => href));
+  const unpinned = source.replace(EVIDENCE_LINK, "");
+  expect(unpinned.replaceAll(GO_FAN_PR, "").match(/\bwho:\s|(?<![.\w])github(?:next)?\/(?!squad\b)[\w.-]+|\b[a-f0-9]{40}\b/i)).toBeNull();
   for (const ref of source.match(/assets\/avatars\/[^"'`\s)]*/g) ?? []) expect(ref).toMatch(allowedAvatar);
   // Bring your own key shows a fictitious vendor-neutral router as a literal COPILOT_PROVIDER_BASE_URL (code text, not a link).
   const BYOK_ENDPOINT = "https://myrouter.example.com/v1";
-  expect(source.match(/https:\/\/[^"'\s]+/g)).toEqual(["https://github.github.com/gh-aw/introduction/overview/", "https://api.github.com/repositories/", BYOK_ENDPOINT, GO_FAN_PR, "https://github.com/chrizbo/agentics-beyond-code"]);
+  expect(unpinned.match(/https:\/\/[^"'\s]+/g)).toEqual(["https://github.github.com/gh-aw/introduction/overview/", "https://api.github.com/repositories/", BYOK_ENDPOINT, GO_FAN_PR, "https://github.com/chrizbo/agentics-beyond-code"]);
 
   const externalRequests: string[] = [];
   const errors: string[] = [];
@@ -1029,6 +1126,85 @@ test("pulses glows by fading static layers instead of re-blurring shadows every 
       .map(effect => [...new Set(effect.getKeyframes().flatMap(k => Object.keys(k).filter(p => !["offset", "computedOffset", "easing", "composite"].includes(p))))])
   );
   expect(pulses).toEqual([["opacity"], ["opacity"], ["opacity"], ["opacity"]]);
+});
+
+test("each slide's Evidence button opens its bundled excerpt with a code-view permalink", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  for (const [heading, title, href] of EVIDENCE_PERMALINKS) {
+    await page.goto(`/gh-aw/cracktro/#${slideNo(heading)}`);
+    await expect(page.locator(".slide.active h2")).toHaveText(heading);
+    const trigger = page.locator(".slide.active").getByRole("button", { name: "Show evidence" });
+    await expect(trigger).toHaveText("");
+    await trigger.click();
+    const panel = page.getByRole("dialog", { name: title });
+    await expect(panel).toBeVisible();
+    await expect(panel.locator("mark.evd-l").first()).toBeVisible();
+    await expect(panel.getByRole("link", { name: evidencePin(href).link })).toHaveAttribute("href", href);
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(trigger).toBeFocused();
+  }
+  expect(errors).toEqual([]);
+});
+
+test("Show evidence holds the Patch to PR demo over a bundled, pinned YAML excerpt and resumes it", async ({ page }) => {
+  const errors: string[] = [];
+  const requests: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1000);
+  await page.goto(`/gh-aw/cracktro/#${slideNo("Patch to PR")}`);
+  await expect(page.locator(".slide.active h2")).toHaveText("Patch to PR");
+  await page.clock.runFor(1500);
+  const diagram = page.locator(".slide.active svg[data-run]");
+  const run = await diagram.getAttribute("data-run");
+  const step = await diagram.getAttribute("data-step");
+  expect(Number(step)).toBeGreaterThan(0);
+  // Opening the panel must not touch the network: the excerpt ships in deck.js (a lazily loaded webfont is the only allowed request).
+  page.on("request", request => {
+    if (request.resourceType() !== "font") requests.push(request.url());
+  });
+
+  const trigger = page.locator(".slide.active").getByRole("button", { name: "Show evidence" });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const panel = page.getByRole("dialog", { name: "A real create-pull-request config" });
+  await expect(panel).toBeVisible();
+  await expect(panel.locator(".evd-code")).toContainText("create-pull-request:");
+  await expect(panel.locator(".evd-code")).toContainText("protected-files: fallback-to-issue");
+  await expect(panel.locator("mark.evd-l")).toHaveText([/excluded-files:/, /\.lock\.yml/, /protected-files: fallback-to-issue/]);
+  // Lines 6-8 of the excerpt (excluded-files, its lock-file glob, protected-files) are highlighted, wherever the pin puts them.
+  const href = EVIDENCE_PERMALINKS.find(([heading]) => heading === "Patch to PR")![2];
+  const pin = evidencePin(href);
+  expect(await panel.locator("mark.evd-l").evaluateAll(marks => marks.map(m => (m as HTMLElement).dataset.line))).toEqual([5, 6, 7].map(k => String(pin.first + k)));
+  const source = panel.getByRole("link", { name: pin.link });
+  await expect(source).toHaveAttribute("href", href);
+  await expect(source).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(panel.getByRole("button", { name: /Close/ })).toBeFocused();
+  // Tab cycles inside the panel instead of reaching the slide or the toolbar.
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("Tab");
+    expect(await panel.evaluate(d => d.contains(document.activeElement))).toBe(true);
+  }
+  // The demo holds while the panel is open.
+  await page.clock.runFor(10_000);
+  await expect(diagram).toHaveAttribute("data-run", run!);
+  await expect(diagram).toHaveAttribute("data-step", step!);
+
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(page.locator(".slide.active h2")).toHaveText("Patch to PR");
+  expect(new URL(page.url()).hash).toBe("#patch-to-pr");
+  await expect(diagram).toHaveAttribute("data-run", run!);
+  await expect(diagram).toHaveAttribute("data-step", step!);
+  // ...and resumes from that point.
+  await page.clock.runFor(800);
+  await expect(diagram).toHaveAttribute("data-run", run!);
+  expect(Number(await diagram.getAttribute("data-step"))).toBeGreaterThan(Number(step));
+  expect(requests).toEqual([]);
+  expect(errors).toEqual([]);
 });
 
 test.describe("agentic engineering slides", () => {
@@ -1631,7 +1807,7 @@ const TINY_DECK = `<!doctype html><html lang="en"><head><meta charset="utf-8"><t
         slide("outro", "Goodbye", reveal),
         slide("part", "Alpha", { notes: "What: <b>bold</b> stays text\\nWhy: Labels split cues.", ...(examples ? { key: "alpha" } : {}) }),
         ...(examples ? [slide("part", "Alpha example", { under: "alpha" })] : []),
-        slide("part", "Beta"),
+        slide("part", "Beta", query.has("evidence") ? { evidence: { kind: "run", title: "Tiny run", lines: ["ok"], first: 1, href: "https://github.github.com/gh-aw/introduction/overview/" } } : {}),
       ];
     },
     bands: { part: ["Part one", "The only band"] },
@@ -2292,6 +2468,38 @@ test.describe("reusable runtime", () => {
 
     await presenter.close({ runBeforeUnload: true });
     await expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(errors).toEqual([]);
+    expect(pErrors).toEqual([]);
+  });
+
+  test("opens and closes a Show evidence panel in both linked presenter and audience windows", async ({ page }) => {
+    await fakeFullscreen(page);
+    await page.context().route("**/gh-aw/cracktro/tiny.html*", route => route.fulfill({ contentType: "text/html", body: TINY_DECK }));
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?fs=none&evidence#beta");
+    await page.keyboard.press("k");
+    const [presenter] = await Promise.all([page.waitForEvent("popup"), page.keyboard.press("p")]);
+    const pErrors: string[] = [];
+    presenter.on("pageerror", error => pErrors.push(error.message));
+    await expect(presenter.locator(".prv-st")).toHaveText("Audience connected");
+    await expect(heading(presenter)).toHaveText("Beta");
+    // opened in the presenter window: the audience sees the same panel and stays in kiosk mode
+    await presenter.locator(".slide.active").getByRole("button", { name: "Show evidence" }).click();
+    const panel = (p: typeof page) => p.getByRole("dialog", { name: "Tiny run" });
+    await expect(panel(presenter)).toBeVisible();
+    await expect(panel(page)).toBeVisible();
+    await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
+    await expect(page.locator("body")).toHaveClass(/\bevd-hold\b/);
+    // closed in either window: both resume
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+    await expect(panel(presenter)).toBeHidden();
+    await expect(presenter.locator("body")).not.toHaveClass(/\bevd-hold\b/);
+    await presenter.locator(".slide.active").getByRole("button", { name: "Show evidence" }).click();
+    await expect(panel(page)).toBeVisible();
+    await presenter.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+    await expect(page.locator("body")).not.toHaveClass(/\bevd-hold\b/);
+    await presenter.close({ runBeforeUnload: true });
     expect(errors).toEqual([]);
     expect(pErrors).toEqual([]);
   });

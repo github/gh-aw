@@ -1,6 +1,6 @@
 ---
 name: Smoke Work Queue Monitor
-description: Use a read-only queue snapshot to check the latest settled maintenance dispatcher tick of the smoke pool for dispatch, worker and Claim failures, and open an issue only when something failed
+description: Use a read-only queue snapshot to check the latest settled maintenance dispatcher tick of the smoke pool for dispatch, worker and Claim failures and for dispatch that stopped granting Claims, and open a scooby-snack issue only when something failed
 intent: Close the loop on work queue smoke diagnostics by detecting failed or stuck synthetic Work and reporting it, without changing queue state.
 on:
   schedule: "30 1-23/6 * * *"
@@ -27,7 +27,7 @@ safe-outputs:
   max-bot-mentions: 1
   create-issue:
     title-prefix: "[WorkQueue Health] "
-    labels: [automation, testing, "backlog:run-alerts"]
+    labels: [automation, testing, "backlog:run-alerts", scooby-snack]
     close-older-issues: true
     expires: 2d
     max: 1
@@ -62,7 +62,7 @@ steps:
         const dispatcher = report.dispatcher ? `§${report.dispatcher.id} attempt ${report.dispatcher.run_attempt} ${report.dispatcher.conclusion}` : "not found";
         await core.summary
           .addHeading("Smoke work queue cycle", 2)
-          .addRaw(`Maintenance dispatcher tick ${dispatcher}. Queue snapshot ${report.queue.available ? "available" : "unavailable"}; tick Claims ${completed}/${report.queue.claims.length} completed, ${planned} planned fail-once failures; bound worker attempts ${succeeded}/${report.workers.length} succeeded; ${report.healthy ? "healthy" : "unhealthy"}.${errorSummary ? ` Read failures: ${errorSummary}.` : ""}`, true)
+          .addRaw(`Maintenance dispatcher tick ${dispatcher}. Queue snapshot ${report.queue.available ? "available" : "unavailable"}; tick Claims ${completed}/${report.queue.claims.length} completed, ${planned} planned fail-once failures; bound worker attempts ${succeeded}/${report.workers.length} succeeded; ${report.admissions_since_grant} smoke admissions since the newest grant${report.stalled ? " (dispatch stalled)" : ""}; ${report.healthy ? "healthy" : "unhealthy"}.${errorSummary ? ` Read failures: ${errorSummary}.` : ""}`, true)
           .write();
 timeout-minutes: 15
 strict: true
@@ -87,12 +87,21 @@ completed attempt that did not succeed, whose evidence is missing or
 unreadable, or whose granted Claims have no worker still pending or running.
 Dispatch is FIFO, so a tick may claim Work admitted by any earlier smoke
 dispatcher run. `dispatcher` is that maintenance run attempt; `queue.claims`
-lists the Claims it granted (one up to the pool concurrency of three), each
+lists the Claims it granted (one up to the pool concurrency of two), each
 with its own terminal state, cancellation reason and bound worker attempt;
 `workers` contains only those bound attempts. The run conclusion covers every
 job of that maintenance run. `healthy` is the trusted verdict over these
 values. Use the provided values as given; never infer ownership from Work graph
 IDs or current Work state.
+
+A tick that grants nothing writes nothing to the ledger, so the walk above
+cannot see dispatch that has stopped. `admissions_since_grant` counts the
+`smoke-work-queue-dispatcher` runs whose admitted Work entered the ledger after
+the newest tick that granted smoke Claims; that tick is `dispatcher_runs[0]`
+when the list is not empty. `stalled: true` means three or more such runs are
+waiting: scheduled dispatch stopped granting, and `dispatcher` is then an older
+tick that says nothing about the present. `healthy` is `false` whenever
+`stalled` is `true`.
 
 1. Dispatcher run. Expected: `dispatcher` present with conclusion `success`.
    Record `dispatcher.id` as DISPATCH_RUN.
@@ -105,34 +114,44 @@ IDs or current Work state.
    bound attempt has status `completed` and conclusion `success`. A later rerun
    of the same run does not count. A missing run or API read error is a
    failure.
-4. Queue read. Use the read-only CLI proxy to call
+4. Dispatch progress. Expected: `stalled: false`. Observed:
+   `admissions_since_grant` and the newest granting tick. `stalled: true` is a
+   failure even when checks 1 to 3 pass.
+5. Queue read. Use the read-only CLI proxy to call
    `work-queue work_queue_read '{"pool":"smoke-work-queue","limit":128}'`.
    Follow `next_offset` if present. This is the activation snapshot; never use
    the live `state` or `inspect` operations. A tool error is a failure, not an
    empty queue. Other `available`, `claimed` or `cancelled` Work in the pool is
    not evidence about this tick; do not report it as a failure.
-5. Decide. Any `errors` entry, unavailable queue snapshot, missing dispatcher
-   run, `healthy: false`, or queue read tool error is a failure in its own
-   right; never treat unreadable evidence as a healthy queue.
+6. Decide. Any `errors` entry, unavailable queue snapshot, missing dispatcher
+   run, `stalled: true`, `healthy: false`, or queue read tool error is a
+   failure in its own right; never treat unreadable evidence as a healthy queue.
    - No failures: call `noop` with one line:
      `smoke-work-queue healthy: dispatcher §<DISPATCH_RUN> ok, <completed>/<claims> Claims completed, <planned> planned failures, <workers>/<workers> workers succeeded`.
    - Otherwise create one issue titled
-     `Smoke Work Queue Failures - dispatcher §<DISPATCH_RUN or "none">` (the safe
-     output prefixes it with `[WorkQueue Health] `) using the `reporting` skill.
-     Visible first: a table with rows Dispatcher run, Dispatcher Claims, Bound
-     worker runs, Queue read; columns Expected, Observed, Status. Then the
-     flagged Claims: Claim ID prefix, Work ID prefix, Claim state, dispatch
+     `Smoke Work Queue Failures - dispatcher §<DISPATCH_RUN or "none">`, or, when
+     `stalled` is `true`,
+     `Smoke Work Queue Dispatch Stalled - last grant §<dispatcher_runs[0].id or "none">`
+     (the safe output prefixes it with `[WorkQueue Health] `) using the
+     `reporting` skill. Visible first: a table with rows Dispatcher run,
+     Dispatcher Claims, Bound worker runs, Dispatch progress, Queue read;
+     columns Expected, Observed, Status. For a stall, add one sentence under
+     the table: how many smoke dispatcher runs admitted Work since the last
+     grant, and that the `work_queue_dispatch_smoke_work_queue` job in later
+     scheduled `agentics-maintenance.yml` runs is where dispatch stopped. Then
+     the flagged Claims: Claim ID prefix, Work ID prefix, Claim state, dispatch
      state, cancellation reason, bound run link as
      `[§RUN_ID attempt RUN_ATTEMPT](${{ github.server_url }}/${{ github.repository }}/actions/runs/RUN_ID/attempts/RUN_ATTEMPT)`.
      In `<details>`, include only sanitized diagnostic summaries with allowlisted
      fields: operation, HTTP status, safe code/category, a short redacted message,
      and trace/correlation ID when present. Never include raw tool output, raw
      JSON, Work payloads or bodies, headers, tokens, stack traces, or full error
-     text. End with `**References:**` listing the dispatcher run, up to one failed
-     worker run, and this run:
+     text. End with `**References:**` listing the dispatcher run (for a stall,
+     the newest granting tick), up to one failed worker run, and this run:
      `${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}`.
      Do not include payloads, Issue numbers, or unredacted error text.
 
 The `create-issue` safe output closes the previous open `[WorkQueue Health]`
-issue when it creates a new one; do not close, comment on or search for older
-issues yourself.
+issue when it creates a new one, and labels the new one `scooby-snack` so the
+Scooby Doo work queue hands it to the Copilot coding agent. Do not close,
+comment on or search for older issues yourself.

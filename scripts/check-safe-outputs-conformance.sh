@@ -809,7 +809,8 @@ check_cache_integrity_branches() {
     
     # Per spec CI11: commit script must invoke git gc --auto for compaction
     if [ -f "$commit_script" ]; then
-        if ! grep -q "git gc" "$commit_script"; then
+        # The script may call git via the cache_memory_git wrapper, so match "gc --auto" too
+        if ! grep -qE "git gc|[[:space:]]gc --auto" "$commit_script"; then
             log_medium "CI-002: Commit script missing 'git gc --auto' (CI11 repository compaction)"
             failed=1
         fi
@@ -1619,6 +1620,14 @@ check_wtd_reviewable_annotation() {
         elif [ -f "$threat_warning_file" ] && grep -q "agentic threat detected" "$threat_warning_file" 2>/dev/null; then
             label_found=1
         fi
+    elif grep -q "getDetectionWarningMessage" "$footer_file" 2>/dev/null; then
+        # Footer delegates to messages_run_status.cjs, which renders threat_detection_caution.md
+        local status_file="actions/setup/js/messages_run_status.cjs"
+        local caution_template="actions/setup/md/threat_detection_caution.md"
+        if [ -f "$status_file" ] && grep -q "threat_detection_caution.md" "$status_file" 2>/dev/null &&
+            [ -f "$caution_template" ] && grep -q "agentic threat detected" "$caution_template" 2>/dev/null; then
+            label_found=1
+        fi
     fi
     if [ $label_found -eq 0 ]; then
         log_critical "WTD-001: Footer generator missing 'agentic threat detected' label string (WTD1 requirement 2)"
@@ -1633,6 +1642,13 @@ check_wtd_reviewable_annotation() {
     elif [ -f "$threat_warning_file" ] && grep -q "gh-aw-threat-detected" "$threat_warning_file" 2>/dev/null; then
         # Footer delegates to threat_detection_warning.cjs via getThreatDetectedMarker
         if grep -q "getThreatDetectedMarker" "$footer_file"; then
+            marker_found=1
+        fi
+    fi
+    if [ $marker_found -eq 0 ] && grep -q "getDetectionWarningMessage" "$footer_file" 2>/dev/null; then
+        # Footer delegates to messages_run_status.cjs, which emits the gh-aw-threat-detected marker
+        local status_file="actions/setup/js/messages_run_status.cjs"
+        if [ -f "$status_file" ] && grep -q "gh-aw-threat-detected" "$status_file" 2>/dev/null; then
             marker_found=1
         fi
     fi

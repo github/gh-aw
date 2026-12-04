@@ -148,7 +148,7 @@ describe("native work queue smoke verification", () => {
     const controls = lock.jobs.safe_outputs.steps.find(step => step.id === "work_queue_controls");
     const policy = compiledPolicy(controls.env);
     expect(policy.version).toBe(5);
-    expect(policy.pools["smoke-work-queue"]).toEqual({ concurrency: 3, per_account_limit: 0, max_attempts: 3 });
+    expect(policy.pools["smoke-work-queue"]).toEqual({ concurrency: 2, per_account_limit: 0, max_attempts: 3 });
     expect(policy.workers).toContain("smoke-work-queue-worker");
     expect(policy.effect_scope).toBe("${{ github.repository }}");
   });
@@ -382,7 +382,9 @@ describe("native work queue smoke verification", () => {
     });
     expect(report.children[2].rows[2]).toEqual([[{ type: "text", value: "verify_smoke_admission", agentTainted: false }], [{ type: "text", value: "failure", agentTainted: false }]]);
     expect(publications).toHaveLength(1);
-    expect(publications[0]).toMatchObject({ owner: "github", repo: "gh-aw", title: "[WorkQueue Health] Smoke Work Queue admission failed - run 123", assignees: ["elefthei"], labels: ["automation", "testing", "backlog:run-alerts"] });
+    expect(publications[0]).toMatchObject({ owner: "github", repo: "gh-aw", title: "[WorkQueue Health] Smoke Work Queue admission failed - run 123", labels: ["automation", "testing", "backlog:run-alerts", "scooby-snack"] });
+    // Scooby Doo skips assigned issues.
+    expect(publications[0]).not.toHaveProperty("assignees");
     expect(publications[0].body).toContain("## Smoke Work Queue admission failure");
     expect(publications[0].body).toContain("[https://github.com/github/gh-aw/actions/runs/123/attempts/1](https://github.com/github/gh-aw/actions/runs/123/attempts/1)");
     expect(publications[0].body).toContain("| Job | Result |");
@@ -906,6 +908,38 @@ describe("smoke work queue monitor collector", () => {
     expect(report.dispatcher.id).toBe("1002");
     expect(report.healthy).toBe(false);
     expect(report.errors).toEqual([expect.objectContaining({ operation: "match_claim_records", code, category: "evidence" })]);
+  });
+
+  it.each([
+    ["still in the live log", false],
+    ["folded into a checkpoint", true],
+  ])("reports dispatch that stopped granting while smoke admissions pile up, %s", async (_name, checkpoint) => {
+    const incident = fifoIncident();
+    const { ledger } = incident;
+    ledger.submit("103");
+    ledger.submit("104");
+    expect((await monitor(incident)).report).toMatchObject({ admissions_since_grant: 2, stalled: false, healthy: true });
+    ledger.submit("105");
+    if (checkpoint) ledger.checkpoint();
+    const { report } = await monitor(incident);
+    expect(report).toMatchObject({ admissions_since_grant: 3, stalled: true, healthy: false, errors: [], dispatcher: { id: "1002", conclusion: "success" } });
+    expect(report.dispatcher_runs[0].id).toBe("1002");
+  });
+
+  it("counts only smoke-pool admissions and clears the stall once a tick grants again", async () => {
+    const incident = fifoIncident();
+    const { ledger, attempts } = incident;
+    ["201", "202", "203"].forEach(runId => ledger.submit(runId, "other-pool"));
+    expect((await monitor(incident)).report).toMatchObject({ admissions_since_grant: 0, stalled: false, healthy: true });
+    ["103", "104", "105"].forEach(runId => ledger.submit(runId));
+    expect((await monitor(incident)).report).toMatchObject({ admissions_since_grant: 3, stalled: true, healthy: false });
+    attempts.set("1006/1", attemptRow(1006, 1));
+    ledger.grant(dispatcherActor("1006")).forEach((claim, index) => {
+      ledger.bind(claim.dispatch_id, `700${index + 1}`);
+      ledger.finish(claim.dispatch_id, `700${index + 1}`);
+      attempts.set(`700${index + 1}/1`, attemptRow(7001 + index, 1));
+    });
+    expect((await monitor(incident)).report).toMatchObject({ admissions_since_grant: 0, stalled: false, healthy: true, dispatcher: { id: "1006" } });
   });
 });
 
