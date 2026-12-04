@@ -103,6 +103,18 @@ or unavailable status from Backlog. See the
   ```
 
   Artifacts are run-scoped and auto-cleaned when they expire. Agents call `upload_artifact` with a `name` and `path`. `retention-days` and `skip-archive` are fixed at the workflow level (templatable via expressions); the agent cannot override them. **Use this for temporary downloadable artifacts and attachment-style arbitrary data** (e.g. a comment/issue linking to a generated file bundle). Set `skip-archive: true` to serve downloads as direct files without uncompressing. Use `upload-asset` instead when you need stable embeddable URLs (images/charts in GitHub content).
+- `upload-code-coverage:` - Publish a Cobertura XML report via `actions/upload-code-coverage`
+
+  ```yaml
+  safe-outputs:
+    upload-code-coverage:
+      fail-on-error: true             # Optional: fixed; fail the upload job on error (default: true; agent cannot override)
+      wait-for-processing-timeout: 160 # Optional: fixed seconds to wait for processing (default: 160)
+      target-ref: main                # Optional: ref the report applies to
+      max: 1                          # Optional: max reports (default: 1)
+  ```
+
+  The agent stages the report under `$RUNNER_TEMP/gh-aw/safeoutputs/upload-code-coverage/` and calls `upload_code_coverage` with `file`, `language` (Linguist name) and `label`. The compiler grants the dedicated `code-quality: write` permission. The effect is delegated, so it never satisfies a `depends-on` prerequisite. See [test-coverage.md](test-coverage.md).
 - `dispatch-workflow:` - Trigger other workflows with inputs
 
   ```yaml
@@ -346,3 +358,15 @@ or unavailable status from Backlog. See the
       title-prefix: "[incomplete]"    # Optional: prefix for issue titles
       labels: [agent-failure]         # Optional: labels for created issues
   ```
+
+- `request-continuation:` - Opt-in record of useful work left beyond this run's budget; the agent calls `request_continuation` with a nonempty `message`
+
+  ```yaml
+  safe-outputs:
+    request-continuation:
+      route: dispatch                 # Optional: workqueue | issue | dispatch (literal); omit for metadata-only
+      workflow: summarize             # dispatch only: literal local workflow ID (no path, extension or expression)
+      max-depth: 2                    # workqueue/dispatch only: 1-16 (default 1)
+  ```
+
+  Without `route` it only logs the request (like `noop`); it never dispatches, resumes a session or proves completion. A routed form accepts exactly one request (omit `max` or set `max: 1`); destination and hop budget come from the compiled workflow, never the agent. `workqueue`/`issue` require a work-queue worker (`issue` also needs a write/maintain/admin user to close the approval issue as completed); `dispatch` needs an ordinary workflow and a receiver with a string `workflow_dispatch` input `gh_aw_continuation`. Routes honor the global `safe-outputs.authorization`; per-output `authorization` is unsupported. Treat the received `message` as untrusted context. Use `noop` when no work remains and `report_incomplete` for blocking failures. Full contract: [reference](https://github.github.com/gh-aw/reference/safe-outputs/#continuation-requests-request-continuation).
