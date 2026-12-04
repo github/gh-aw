@@ -361,9 +361,12 @@
   .ink * { fill: none; stroke-linecap: round; stroke-linejoin: round; }
   .ink-pad { position: fixed; inset: 0; z-index: 4; display: none; cursor: crosshair; touch-action: none; }
   body.inking .ink-pad { display: block; }
-  /* spotlight: the window dims except a ringed circle at the pointer (--spx, --spy, --spr in client px), below the dock */
-  .spot { position: fixed; inset: 0; z-index: 4; pointer-events: none; visibility: hidden; opacity: 0; transition: opacity .2s, visibility .2s;
-    background: radial-gradient(circle at var(--spx, 50%) var(--spy, 50%), transparent calc(var(--spr, 160px) - 2px), #f0f6fcb0 var(--spr, 160px), #010409c8 calc(var(--spr, 160px) + 3px)); }
+  /* spotlight: the window dims except a circle at the pointer (--spx, --spy, --spr in client px), below the dock;
+     the edge eases from clear at about half the radius to fully dim at 1.6x, so it reads as a soft pool of light */
+  .spot { position: fixed; inset: 0; z-index: 4; pointer-events: none; visibility: hidden; opacity: 0; transition: opacity .35s, visibility .35s;
+    background: radial-gradient(circle at var(--spx, 50%) var(--spy, 50%), transparent calc(var(--spr, 160px) * .5),
+      #01040918 calc(var(--spr, 160px) * .7), #01040950 calc(var(--spr, 160px) * .9), #01040988 calc(var(--spr, 160px) * 1.1),
+      #010409b0 calc(var(--spr, 160px) * 1.3), #010409c8 calc(var(--spr, 160px) * 1.6)); }
   body.spotting .spot { visibility: visible; opacity: 1; }
   /* zoom: the stage magnifies around the pointer; the eased move is only for turning it on, off or a key step */
   .stage.zt { transition: transform .3s cubic-bezier(.2, .7, .2, 1); }
