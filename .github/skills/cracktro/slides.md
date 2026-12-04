@@ -2213,6 +2213,27 @@ third-party, integrations, Slack, Jira, connectors, services
 - Does every workflow get all of that access?
 - No, a workflow imports the connector and selects only the reads and writes it needs.
 
+### Azure Intelligence Connectors {#azure-intelligence-connectors}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Experimental Azure AI Gateway, Web IQ, Foundry IQ, Azure Monitor and Azure DevOps connectors, plus supported Azure OpenAI and Azure MCP options, each take their own credential route; Microsoft Entra workload identity federation replaces stored Azure secrets where supported.
+
+#### Keywords
+
+Azure, Microsoft Azure, Azure AI Gateway, Web IQ, Foundry IQ, Azure AI Search, knowledge base, Azure Monitor, Log Analytics, Azure DevOps, Azure OpenAI, BYOK, Codex, Azure MCP server, Microsoft Entra ID, workload identity federation, OIDC, azure-oidc, credential broker, connectors, grounding, inference
+
+#### Captions
+
+- On Azure: one workflow run can reach seven Azure services through connectors, engines and MCP servers.
+- Inference, grounding, operations data and work items each take their own lane and their own credential.
+- Does every Azure call need a stored secret?
+- No, where supported, Microsoft Entra trades the run's OIDC token for a short-lived access token, outside the agent.
+
 ### Webhook gateway {#webhook-gateway}
 
 #### Notes
