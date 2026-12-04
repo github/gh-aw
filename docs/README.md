@@ -120,7 +120,12 @@ mode, R/G/B/O/Y/P pick the colour (yellow by default), Ctrl+Z undoes and E erase
 navigate; the eraser button or Esc clears them.
 The [speaker-notes skill](../.github/skills/cracktro-speaker-notes/SKILL.md)
 sets the research-informed authoring tone. Notes are public and appear on the
-same screen as the slides, not in a private presenter view.
+same screen as the slides; while kiosk mode runs, P (or the presenter button in the kiosk dock) also opens
+them in a private presenter window: the live slide with the notes, a still of the next slide, the elapsed time
+(Pause, Reset), the clock and step, slide and drawing controls. The two windows stay in sync over a
+same-origin `BroadcastChannel`: moving, stepping or drawing in either one updates the other, and the audience
+window stays clean (no notes or panel; arrows and boxes the speaker draws appear on its slide). While they are
+linked, kiosk mode stops rotating and leaving fullscreen keeps the audience window in kiosk mode.
 K (or the kiosk dock button) starts kiosk mode for unattended
 screens: the deck goes fullscreen where the browser allows it (otherwise it stays in
 the window) and advances every 15 seconds through the main-line slides of the current tour or

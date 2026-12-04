@@ -28,7 +28,9 @@
       (1-based position) still works but is not stable; prefer ids.
       Extra hash parameters: `&tour=<name>` (filtered tour), `&view=<payload>`, `&kiosk=1`,
       `&cc=1` (captions), `&voice=1`, `&sound=1`, `&embed=1` (one slide as an iframe
-      illustration: no chrome, input, navigation or sound; its steps autoplay and loop).
+      illustration: no chrome, input, navigation or sound; its steps autoplay and loop),
+      `&presenter=1` (presenter window: live slide, notes, next slide, timer and controls,
+      synced with the audience window over BroadcastChannel; P opens it in kiosk mode).
 
       DOM (after scripts run): `.stage` holds one `section.slide` per slide in
       deck order; the visible one has class `active`. `.dots` holds one
@@ -42,7 +44,8 @@
       PageDown/PageUp = start of next band/previous band; Home/End = first/last slide;
       digits+Enter = jump to slide N; U = up to column head; / = search
       (matches headings, summaries, keywords, notes); G = slide map;
-      N = speaker notes; C = captions; V = voice; K = kiosk; M = sound;
+      N = speaker notes; C = captions; V = voice; K = kiosk; P = presenter
+      window (kiosk); M = sound;
       T/Shift+T = next/previous skin (look); `?skin=<name>` or `#<id>&skin=<name>`
       picks one, and <html data-skin> names the current one. Q or the dock's
       .mob button = animations off/on (`?motion=0` turns them off;
