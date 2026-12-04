@@ -1,17 +1,17 @@
 {
   "last_run_window": {
-    "start": "2026-12-02T07:55:58Z",
-    "end": "2026-12-03T07:55:58Z",
-    "coverage": "Partial: 339 cached runs created 2026-12-03T02:15:01Z to 07:55:58Z including current run; count limit, earlier requested window missing."
+    "start": "2026-12-03T07:56:26Z",
+    "end": "2026-12-04T07:56:26Z",
+    "coverage": "Partial: 265 cached runs created 2026-12-04T02:23:08Z to 07:55:18Z; count limit; earlier requested window missing."
   },
   "key_themes": [
-    "Docs accessibility report prompted automated assignment and linked PR, with visual checker failing",
-    "Six ESLint refiner runs failed claim adapter preparation and output processing",
-    "Other publication and agent-routing failures remain distinct, causes unknown"
+    "Merged docs accessibility fix followed by successful tester run; specific heading verification unproven",
+    "Step Name Alignment token-generation failure recurs; RAI safe-output processing failed separately",
+    "Auditor latest evidence collection failed after four sampled successes"
   ],
   "carry_forward_questions": [
-    "Did PR 83759 receive review and pass visual checks?",
-    "What caused repeated ESLint claim adapter preparation and safe output failures?",
-    "Do provider routing failures and Step Name Alignment token generation failures recur?"
+    "Did the original heading warning remain absent in a heading-specific test and did visual checks recover?",
+    "What caused repeated Step Name Alignment app-token generation failures and RAI output processing failure?",
+    "Does Auditor collection recover and what caused its latest failure?"
   ]
 }
