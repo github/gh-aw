@@ -1300,8 +1300,11 @@
       paintInk();
     }
     // spotlight radius in stage units (it scales with the window, not with zoom); zoom level and centre in stage units
-    const SPOT_R = [60, 720],
-      ZOOM_LV = [1.25, 6];
+    /** @type {[number, number]} */
+    const SPOT_R = [60, 720];
+    /** @type {[number, number]} */
+    const ZOOM_LV = [1.25, 6];
+    /** @type {(v: number, range: [number, number]) => number} */
     const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
     const spot = h("div", { class: "spot", "aria-hidden": "true" }),
       spotTint = h("div", { class: "spot-tint", "aria-hidden": "true" });
@@ -1329,6 +1332,7 @@
       stage.style.transform = stageXf();
     }
     // the pointer (client px) in stage units of the unzoomed, fitted stage, kept on the slide
+    /** @type {(p: number[]) => [number, number]} */
     const zoomFrom = ([cx, cy]) => [clamp((cx - innerWidth / 2) / fitS + W / 2, [0, W]), clamp((cy - innerHeight / 2) / fitS + H / 2, [0, H])];
     function paintSpot() {
       const [x, y] = ptr || [innerWidth / 2, innerHeight / 2],
@@ -1378,7 +1382,7 @@
     addEventListener(
       "wheel",
       e => {
-        if (!(zoomOn || spotOn) || e.ctrlKey || inkBlocked() || e.target.closest?.(".notes")) return;
+        if (!(zoomOn || spotOn) || e.ctrlKey || inkBlocked() || /** @type {Element} */ (e.target).closest?.(".notes")) return;
         e.preventDefault();
         const f = Math.exp(-Math.max(-1, Math.min(1, e.deltaY / 100)) * 0.12);
         if (zoomOn) zoomBy(f, false);
