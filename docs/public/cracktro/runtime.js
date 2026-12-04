@@ -853,6 +853,8 @@
   // config: { slides (array, or factory receiving services), themes, bands, solo, prototypes, tours, last, sound, css, width, height }.
   // Returns a controller: { slides, rows, go, next, prev, band, current }.
   /** @param {CracktroDeck.Config} config */
+  /** @type {CracktroDeck.Controller | null} the deck the last create() built, for scripts and tests */
+  let DECK = null;
   function create(config = {}) {
     const { width: W = 1920, height: H = 1080, css = "", bands: BANDS = {}, solo: SOLO = {}, prototypes: PROTO = {}, tours: TOURS = {}, last = null } = config;
     // the presenter window stays silent: the audience window plays the sound
@@ -4528,6 +4530,26 @@
       if (!Array.isArray(rec) || !Array.isArray(lines) || rec[0] !== voiceHash(lines.map(String)) || !/^[\w-]+$/.test(id)) return null;
       return `${base}${id}.webm`;
     };
+    // The voice clip check that voiceClip runs, without playing anything or needing an audio-capable browser.
+    /** @returns {CracktroDeck.VoiceStatus} */
+    const voiceStatus = (/** @type {number} */ i) => {
+      const id = slides[i].id || "",
+        rec = VT?.slides[id],
+        lines = CAP.scripts?.[id];
+      if (!Array.isArray(rec)) return "missing";
+      if (!Array.isArray(lines)) return "unverified";
+      return rec[0] === voiceHash(lines.map(String)) ? "synced" : "stale";
+    };
+    /** @returns {CracktroDeck.VoiceReport} */
+    const voiceSync = () => {
+      /** @type {Record<CracktroDeck.VoiceStatus, string[]>} */
+      const by = { synced: [], stale: [], missing: [], unverified: [] };
+      slides.forEach((s, i) => by[voiceStatus(i)].push(s.id || ""));
+      const ids = new Set(slides.map(s => s.id));
+      const orphans = Object.keys(VT?.slides || {}).filter(id => !ids.has(id));
+      const ok = !by.stale.length && !by.missing.length && !by.unverified.length && !orphans.length;
+      return { ok, captions: !!CAP.scripts, playable: REC, ...by, orphans };
+    };
     // play a slide's recorded file; when it cannot load or start, speech synthesis reads the slide instead
     function voicePlay(/** @type {{ done: boolean }} */ s, /** @type {string} */ src) {
       if (!va) {
@@ -4781,9 +4803,21 @@
       setSkin(name);
       return skin;
     };
-    return {
+    /** @type {CracktroDeck.Controller} */
+    const controller = {
       slides,
       rows,
+      list: () =>
+        slides.map((s, i) => ({
+          index: i,
+          id: s.id || "",
+          heading: headingText(s),
+          group: s.group,
+          parent: s.parent?.id ?? null,
+          header: !!s.header,
+          voice: voiceStatus(i),
+        })),
+      voiceSync,
       go,
       next,
       prev,
@@ -4799,7 +4833,9 @@
       voice: on => setVoice((voicePref = (on ?? !voiceOn) && VOICE)),
       motion: on => setMotion(on ?? motionOff),
     };
+    DECK = controller;
+    return controller;
   }
 
-  window.CracktroDeck = { h, letters, resetIndex, create, font, reducedMotion, now, embed: EMBED, presenter: PRESENTER };
+  window.CracktroDeck = { h, letters, resetIndex, create, deck: () => DECK, font, reducedMotion, now, embed: EMBED, presenter: PRESENTER };
 })();

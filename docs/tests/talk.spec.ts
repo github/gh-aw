@@ -906,6 +906,19 @@ test("keeps the recorded voice track in sync with slides.md and voice.json", () 
   }
 });
 
+test("lists every slide and reports the voice track in sync at runtime", async ({ page }) => {
+  await page.goto("/gh-aw/cracktro/");
+  const { list, sync } = await page.evaluate(() => {
+    const deck = CracktroDeck.deck()!;
+    return { list: deck.list(), sync: deck.voiceSync() };
+  });
+  expect(list.map(s => s.id)).toEqual(SLIDES.map(slide => slide.id));
+  expect(list.map(s => s.index)).toEqual(SLIDES.map((_, i) => i));
+  expect(list.every(s => s.voice === "synced")).toBe(true);
+  expect(sync).toMatchObject({ ok: true, captions: true, stale: [], missing: [], unverified: [], orphans: [] });
+  expect(sync.synced).toEqual(SLIDES.map(slide => slide.id));
+});
+
 test("publishes a social card for link previews", async ({ page, request }) => {
   await page.goto("/gh-aw/cracktro/");
   const image = "https://github.github.com/gh-aw/cracktro/og-image.png";
