@@ -16,7 +16,7 @@ function factoryContract(profile) {
   else if (profile === "eslint-refiner") {
     outputs.push({ type: "create_issue", min: 0, max: 3 }, { type: "create_discussion", min: 0, max: 1 }, { type: "persist_eslint_memory", min: 1, max: 1 });
   } else if (profile === "eslint-monster") {
-    outputs.push({ type: "create_issue", min: 0, max: 1 }, { type: "close_issue", min: 0, max: 10 }, { type: "update_issue", min: 0, max: 10 }, { type: "assign_to_agent", min: 0, max: 1 }, { type: "create_discussion", min: 0, max: 1 });
+    outputs.push({ type: "create_issue", min: 0, max: 1 }, { type: "close_issue", min: 0, max: 10 }, { type: "update_issue", min: 0, max: 10 }, { type: "create_discussion", min: 0, max: 1 });
   } else throw new Error("ESLint worker profile is not approved");
   return { version: 1, outputs };
 }
