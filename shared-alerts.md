@@ -405,3 +405,8 @@
 - **New, untracked:** `eslint-refiner` 0/24 and `eslint-monster` 0/22, created 2026-12-02T20:42Z. Failing jobs are `work_queue_prepare_persist_eslint_memory_0` and `safe_outputs`. Agent, detection, and evals steps pass. Root cause unverified (step logs integrity-filtered). Route to Workflow Health for ownership.
 - **New, untracked:** `pr-triage-agent` 0/4 on scheduled runs (12-03 00:47, 06:34, 12:29Z). Root cause unverified.
 - Open-issue duplicate search for both returned only integrity-filtered items, so it is inconclusive. Filed one issue covering both.
+
+## Update — 2026-12-04 (Agent Performance Analyzer)
+- **Correction:** the 12-03 "filed one issue" entry has no issue number and could not be verified. Searches remain fully integrity-filtered (17 of 17 and 30 of 30 removed). Treat it as unverified.
+- **Still 0 successes:** eslint-monster 0/22, eslint-refiner 0/24, pr-triage-agent 0/4, contribution-check 0/6 (scheduled, `Execute GitHub Copilot CLI`). Root causes unverified (logs integrity-filtered).
+- **Action this run:** one issue covering the eslint pair, pr-triage-agent, and contribution-check, with the duplicate-check caveat. Plumbing ownership routed to Workflow Health.

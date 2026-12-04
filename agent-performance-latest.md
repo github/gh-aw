@@ -1,4 +1,17 @@
-# Agent Performance Analyzer - Latest Run (2026-12-02)
+# Agent Performance Analyzer - Latest Run (2026-12-04)
+
+## 2026-12-04 run (issue)
+- Data basis: live 24h `list_workflow_runs` window, 7,250 runs. Pages 1–25 at 100/page and 51–146 at 50/page cover contiguous offsets 0–7249, so there is no gap. Outcomes: success 4241, skipped 1797, failure 518, action_required 507, cancelled 147, startup_failure 36. `list_issues` pagination is cursor-based (`after`), not `page`. The 2026-11-17 snapshot remains the last complete scored one.
+- Zero or low success (executed >= 3): eslint-monster 0/22 and eslint-refiner 0/24 (workflow_dispatch, created 12-02T20:42Z; failing jobs `work_queue_prepare_persist_eslint_memory_0` and `safe_outputs`; `Run ESLint factory pre-check` on run 47320877154). pr-triage-agent 0/4 (scheduled; failing step `Execute GitHub Copilot CLI`, run 47333453516). contribution-check 0/6 (scheduled; same failing step). AI Moderator 60/73 (82.2%), Auditor 20/24 (83.3%), Avenger 17/24 (70.8%), Auto-Triage 8/13, Work Queue Stress 15/21.
+- Healthy: Issue Monster 83/83, PR Sous Chef 103/104, Test Quality Sentinel 65/69, Ponytail 64/67, PR Code Quality 65/67, Agent local settings security 418/441, PR Specification Reviewer 180/203 (88.7%), Matt Pocock 58/68 (85.3%).
+- Expected gating (not failures): Agentic Commands (238 action_required, command-triggered), Squad (234 action_required), Q (201 skipped), Deployment Incident Monitor (198 skipped), Agentic Workqueue (157 skipped).
+- Plain CI workflows (CI, CGO, CJS, CWI, Doc Build) reported separately; not agentic.
+- Tracker check: `search_issues` for eslint-refiner, pr-triage-agent, and date-bounded eslint and PR Triage queries was fully integrity-filtered (17 of 17, 30 of 30 removed). Absence is not proven. Open-issue page 1 (49 issues) has no ESLint, PR Triage, or Contribution Check tracker. #84315 is an eslint-factory rule issue, not a workflow failure.
+- Root cause for the eslint pair is unverified (step logs integrity-filtered). Whether #84315 is related is unverified.
+- The 12-03 decision was to file one issue. No issue number was recorded, so whether it was filed is unknown.
+- Decision: this run files one issue for eslint pair, pr-triage-agent, and contribution-check (issue number not known at memory write time). The issue states the duplicate-check caveat and routes the plumbing part to Workflow Health.
+
+## 2026-12-02 run (noop)
 
 ## 2026-12-02 run (noop)
 - Data basis: `metrics/latest.json` (2026-12-02T03:02Z) is partial (4.7h, 513 executed, 87.9%). Not scored. Live `list_workflow_runs` paging covered 2,100 runs from 00:55Z to 12:52Z (about 12h of the 24h window). Page 22 returned an oversized wrapper, so the window was not extended further. Logs and safe outputs unavailable. No output sampling.
