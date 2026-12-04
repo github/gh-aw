@@ -27,10 +27,11 @@
 
   // Show evidence: evidence(cfg) returns a button a slide places where its demo makes a claim. It opens a modal panel
   // with an excerpt bundled in the deck (no network request) while the slide's clock and CSS animations hold still;
-  // Esc or Close returns focus to the button and the demo resumes from the same point. A YAML excerpt must link to
-  // its exact lines at a pinned commit: a blob permalink with a full SHA, ?plain=1 (code view, so Markdown files show
-  // line numbers instead of rendering) and a matching #L<first>-L<last> anchor.
-  const EVIDENCE_KINDS = { yaml: "YAML excerpt", diff: "Pull request diff", run: "Recorded run" };
+  // Esc or Close returns focus to the button and the demo resumes from the same point. A file excerpt (YAML or Markdown)
+  // must link to its exact lines at a pinned commit: a blob permalink with a full SHA, ?plain=1 (code view, so Markdown
+  // files show line numbers instead of rendering) and a matching #L<first>-L<last> anchor.
+  const EVIDENCE_KINDS = { yaml: "YAML excerpt", markdown: "Markdown excerpt", diff: "Pull request diff", run: "Recorded run" };
+  const EVIDENCE_FILE_KINDS = new Set(["yaml", "markdown"]);
   const EVIDENCE_PIN = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/([0-9a-f]{40})\/[^#?\s]+\?plain=1#L(\d+)(?:-L(\d+))?$/;
   let evidenceShow = null; // set by create(): opens the panel for a config and its trigger button
   const evidenceCfg = new WeakMap(); // button -> config, so a linked presenter or audience window opens the same panel
@@ -47,7 +48,7 @@
     const last = first + lines.length - 1;
     if (mark.some(n => !Number.isInteger(n) || n < first || n > last)) fail(`mark lines must lie in ${first}-${last}`);
     if (!/^https:\/\//.test(href || "")) fail("href must be an https link to the source");
-    if (kind === "yaml") {
+    if (EVIDENCE_FILE_KINDS.has(kind)) {
       const pin = EVIDENCE_PIN.exec(href);
       if (!pin || +pin[2] !== first || +(pin[3] ?? pin[2]) !== last) fail(`href must link lines L${first}-L${last} at a pinned commit (full SHA) in code view (?plain=1)`);
     }
@@ -61,7 +62,7 @@
     });
     evidenceCfg.set(b, cfg);
     b.innerHTML =
-      '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/><path d="m10 12-2 2 2 2M14 12l2 2-2 2"/></svg><span>Evidence</span>';
+      '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/><path d="m10 12-2 2 2 2M14 12l2 2-2 2"/></svg>';
     return b;
   };
 
@@ -885,10 +886,10 @@
   body.light .tourp-t { color: #1f2328; }
   body.light .tourp-b i { color: #0969da; }
   /* --- show evidence: an in-slide button (stage px) opens a bundled excerpt over the held slide --- */
-  .evb { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px 7px 9px; font: 600 16px/1 var(--mono); letter-spacing: .04em; color: #79c0ff;
-    background: #0d1117e6; border: 1.5px solid #4493f899; border-radius: 8px; cursor: pointer; pointer-events: auto; transition: background .2s, border-color .2s, box-shadow .3s; }
+  .evb { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; color: #8b949e; opacity: .55;
+    background: transparent; border: 1px solid #30363d; border-radius: 8px; cursor: pointer; pointer-events: auto; transition: opacity .2s, color .2s, background .2s, border-color .2s, box-shadow .3s; }
   .evb svg { width: 20px; height: 20px; flex: none; }
-  .evb:hover, .evb.cue { background: #4493f826; border-color: #4493f8; box-shadow: 0 0 18px #4493f866; }
+  .evb:hover, .evb:focus-visible, .evb.cue { opacity: 1; color: #79c0ff; background: #4493f826; border-color: #4493f8; box-shadow: 0 0 18px #4493f866; }
   .evb:focus-visible { outline: 4px solid #ab7df8; outline-offset: 4px; }
   .evb-slot { position: absolute; right: 110px; top: 76px; z-index: 5; }
   .evb-slot.evb-low { top: 150px; }

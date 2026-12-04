@@ -908,6 +908,7 @@
   .wqm-dot { fill: #79c0ff; opacity: 0; filter: drop-shadow(0 0 8px #4493f855); }
   .smt-led { position: absolute; right: 60px; top: 50px; width: 640px; padding: 16px 24px 12px; border: 2px solid #3d444d; border-radius: 16px; background: #0d1117d9; font: 500 17px var(--mono); color: #9198a1; }
   .active .smt-led { animation: mra-in .8s .2s both; }
+  .smt-evb { position: absolute; right: 110px; bottom: 52px; z-index: 5; }
   .smt-h { font-weight: 600; letter-spacing: .1em; color: #ab7df8; }
   .smt-k { display: flex; justify-content: space-between; margin: 8px 0 6px; }
   .smt-k b { display: block; font: 700 40px var(--display); color: #f0f6fc; line-height: 1.05; }
@@ -982,6 +983,8 @@
   .cpf-m .dhm-tl .m { font-size: 12px; }
   .dhm-cap.cpf-cap { left: 160px; }
   .cpr-evb { position: absolute; left: 1010px; top: 404px; }
+  .dto-evb { position: absolute; left: 1200px; top: 76px; z-index: 5; }
+  .cg-evb { position: absolute; right: 110px; top: 250px; z-index: 5; }
   .fv-chip rect { fill: #0d1117; stroke: #9198a1; stroke-width: 2; transition: all .3s; }
   .fv-chip.on rect { stroke: #3fb950; filter: drop-shadow(0 0 10px #3fb950); }
   .fv-chip text { fill: #f0f6fc; font: 600 20px var(--sans); text-anchor: middle; }
@@ -2394,6 +2397,7 @@
   .ix-shared { left: 110px; top: 870px; width: 1700px; height: 76px; padding: 0 30px; display: flex; align-items: center; gap: 22px; font: 500 22px/1 var(--mono); color: #9198a1; }
   .ix-shared b { color: #79c0ff; font-weight: 600; }
   .ix-shared i { font: 600 17px/1 var(--mono); letter-spacing: .18em; color: #79c0ff; font-style: normal; white-space: nowrap; }
+  .ix-evb { position: absolute; right: 110px; top: 214px; z-index: 5; }
 
   /* --- precision checkout: a synthetic monorepo narrowed by fetch-depth, sparse-checkout, ref/fetch and path; simulated metrics --- */
   .pck { --lg: #d2a8ff; --pk: #ab7df8; }
@@ -2558,6 +2562,7 @@
   .sx-pill span { display: none; color: #79c0ff; }
   .sx-pill.ok { border-style: solid; }
   .sx-pill.ok span { display: inline; }
+  .sx-evb { position: absolute; right: 22px; top: 18px; }
   .sx-foot { position: absolute; left: 110px; top: 950px; width: 1700px; font: 500 24px/1.3 var(--sans); color: #9198a1; opacity: .55; transition: opacity .5s, color .5s; }
   .sx-foot b { font-weight: 600; color: #79c0ff; }
   .sx.p-end .sx-foot { opacity: 1; color: #e6edf3; }
@@ -3317,6 +3322,7 @@
   .bst-fill { position: absolute; left: 4px; right: 4px; bottom: 4px; border-radius: 11px; background: var(--c); box-shadow: 0 0 34px -4px var(--c); transition: background .6s, box-shadow .6s, opacity .6s; }
   .bst-mt.r .bst-fill { animation: bstPulse 1.1s ease-in-out infinite; }
   .bst-foot { position: absolute; left: 110px; top: 1034px; margin: 0; font: 500 16px/1 var(--sans); color: #e6edf3; }
+  .bst-evb { position: absolute; left: 110px; top: 326px; z-index: 5; }
   /* the loop: the finished run fades out before the slide restarts from an empty session */
   .bst-msgs, .bst-pin { transition: opacity .6s; }
   .bst-out .bst-msgs, .bst-out .bst-pin, .bst-out .bst-aud, .bst-out .bst-fill { opacity: 0; }
@@ -4610,6 +4616,27 @@
     };
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "yaml",
+        title: "A real plain Actions workflow",
+        file: ".github/workflows/agent-local-settings-security.yml",
+        first: 6,
+        lines: [
+          "  pull_request:",
+          "    types: [opened, synchronize, reopened, ready_for_review]",
+          "  workflow_dispatch:",
+          "",
+          "permissions:",
+          "  contents: read",
+          "",
+          "jobs:",
+          "  check-agent-local-settings:",
+          "    runs-on: ubuntu-latest",
+        ],
+        mark: [6, 13, 15],
+        note: "A plain GitHub Actions workflow in this repository: it triggers on pull requests, and its one job runs on an ubuntu-latest runner.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-local-settings-security.yml?plain=1#L6-L15",
+      },
       id: "actions-basics",
       notes:
         "What: An illustrative ci.yml beside the run it produces; the repository and jobs are synthetic. Press → to walk the five parts: the pull_request trigger, the workflow, two jobs each on its own runner, their ordered steps, and the checks named workflow / job.\nWhy: A workflow is a YAML file in .github/workflows that names triggers and jobs. When an event matches, GitHub starts a run; jobs run in parallel by default, each on a fresh runner, and its steps run top to bottom. The pull request shows one check per job, with step logs one click away.\nWhen: Use this model when you open a failed check or need to find where automation is defined. gh-aw compiles its Markdown workflows into Actions workflow YAML, so its agent jobs run in this same system.",
@@ -4817,6 +4844,26 @@
     const gaLen = p => GA_RUNS[p][5].reduce((a, j) => a + j[3], 0) + GA_HOLD[p];
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "yaml",
+        title: "A real agent job in a compiled lock file",
+        file: ".github/workflows/go-fan.lock.yml",
+        first: 580,
+        lines: [
+          "  agent:",
+          "    name: agent",
+          "    needs: activation",
+          "    if: >",
+          "      needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'",
+          "    runs-on: ubuntu-latest",
+          "    # Permissions for the agent job (workflow permissions default to none).",
+          "    permissions:",
+          "      contents: read",
+        ],
+        mark: [580, 582, 585],
+        note: "In a compiled lock file the agent is an ordinary Actions job: it waits for the activation job and runs on a standard ubuntu-latest runner with read-only permissions.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.lock.yml?plain=1#L580-L588",
+      },
       key: "continuous-ai",
       enter() {
         gaT0 = CracktroDeck.now();
@@ -5070,6 +5117,27 @@
     };
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "yaml",
+        title: "A real workflow: front matter, then prompt",
+        file: ".github/workflows/dev.md",
+        first: 21,
+        lines: [
+          "timeout-minutes: 5",
+          "evals:",
+          "  - id: auto_inference_completed",
+          "    question: Did the agent call noop exactly once with message AUTO_MODEL_OK without performing any other task?",
+          "---",
+          "",
+          "# Auto Model Smoke Test",
+          "",
+          "Call the `noop` safe-output tool exactly once with message `AUTO_MODEL_OK`.",
+          "Do not inspect the repository, run commands, or perform any other task.",
+        ],
+        mark: [22, 25, 29],
+        note: "Front matter between the --- fences configures the run, here with an eval, and the Markdown body after them is the agent's prompt.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/dev.md?plain=1#L21-L30",
+      },
       key: "anatomy",
       notes:
         "What: A synthetic docs-audit workflow dissected. Front matter between the --- fences declares triggers, permissions, tools such as repo-memory (a git branch for notes), pre-agent steps and allowed writes; the Markdown body is the agent's prompt. gh aw compile turns it into a hardened lock file, and daily on weekdays becomes a concrete, scattered cron.\nWhy: Security configuration stays deterministic and independent of the model. The read-only agent can only request one issue, which a separate job validates and writes.\nWhen: Read this before writing your first workflow.",
@@ -5257,6 +5325,27 @@
     };
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "yaml",
+        title: "A real custom Actions job",
+        file: ".github/workflows/ace-editor.md",
+        first: 21,
+        lines: [
+          "jobs:",
+          "  post_ace_link:",
+          "    runs-on: ubuntu-latest",
+          "    needs: [activation]",
+          "    permissions:",
+          "      pull-requests: write",
+          "      issues: write",
+          "    steps:",
+          "      - name: Post ACE editor session link",
+          "        uses: actions/github-script@v9.0.0",
+        ],
+        mark: [21, 23, 24, 30],
+        note: "A custom job runs on its own Actions runner after activation, with its own write permissions and a marketplace action, outside the agent's sandbox.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ace-editor.md?plain=1#L21-L30",
+      },
       under: "anatomy",
       notes:
         "What: An illustrative, synthetic workflow mixing the agent with existing Actions features: environments with required reviewers, hosted, larger or self-hosted runners, OpenID Connect (OIDC) into Microsoft Entra ID, HashiCorp Vault, GitHub App tokens, marketplace actions, custom jobs and reusable workflows.\nWhy: An agentic workflow compiles to plain Actions YAML. Custom steps and jobs run outside the agent's sandbox with standard Actions security, so credentials stay out of the agent's reach.\nWhen: Choose this when your organisation already has Actions infrastructure and approvals it must keep.",
@@ -5390,6 +5479,20 @@
     };
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "yaml",
+        title: "A real compiled lock file header",
+        file: ".github/workflows/go-fan.lock.yml",
+        first: 20,
+        lines: [
+          "# To update this file, edit the corresponding .md file and run:",
+          "#   gh aw compile",
+          "# Not all edits will cause changes to this file.",
+        ],
+        mark: [20, 21],
+        note: "Every lock file gh aw compile writes says where it came from: edit the Markdown workflow, then recompile; the YAML itself is generated.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.lock.yml?plain=1#L20-L22",
+      },
       id: "turn-intent-to-workflow",
       key: "intent",
       notes:
@@ -5596,6 +5699,24 @@
     };
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "yaml",
+        title: "Real evals and an A/B experiment",
+        file: ".github/workflows/go-fan.md",
+        first: 43,
+        lines: [
+          "evals:",
+          "  - id: module_review_completeness",
+          "    question: \"Did the agent produce a complete module review — covering the module's overview, current project usage, research findings, and at least one improvement opportunity — saved to scratchpad/mods/<module>.md, plus a matching issue?\"",
+          "",
+          "experiments:",
+          "  prompt_tightening_v1:",
+          "    variants: [control, candidate]",
+        ],
+        mark: [44, 47, 49],
+        note: "Go Fan grades each run with an eval question and splits runs between control and candidate prompt variants, so measured runs pick the next edit.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L43-L49",
+      },
       id: "workflows-evolve",
       experimental: "experiments \u00b7 graders",
       notes:
@@ -5825,6 +5946,21 @@
       done = false;
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "yaml",
+        title: "A real value report prompt",
+        file: ".github/workflows/objective-impact-report.md",
+        first: 62,
+        lines: [
+          "### Impact Efficiency Report",
+          "",
+          "Report delivery, adoption, and measured attributed value as separate layers.",
+          "Use deterministic evidence; do not use an LLM judge or invent a combined score.",
+        ],
+        mark: [64, 65],
+        note: "gh-aw's own impact report keeps delivery, adoption and measured value as separate layers, built from deterministic evidence rather than an LLM judge.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/objective-impact-report.md?plain=1#L62-L65",
+      },
       id: "turn-workflow-to-value",
       notes:
         "What: An illustrative dashboard with synthetic data for a sample repository twelve weeks after enabling agentic workflows: backlog burndown, rising test coverage, fewer escaped bugs, shorter pull request lead time, more deploys.\nWhy: Outcomes, not run counts, show whether automation helps. These numbers are not measured and imply no savings; they show the kind of signals worth tracking. gh-aw's own measured history comes later, in the AW factory band.\nWhen: Pick a few outcome metrics like these before rollout, so you have a baseline to compare against.",
@@ -5912,6 +6048,27 @@
     };
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "markdown",
+        title: "The real routing agent",
+        file: ".github/agents/agentic-workflows.md",
+        first: 1,
+        lines: [
+          "---",
+          "name: Agentic Workflows",
+          "description: Routes GitHub Agentic Workflows tasks to focused authoring, debugging, and reference guidance.",
+          "disable-model-invocation: true",
+          "---",
+          "",
+          "# GitHub Agentic Workflows Agent",
+          "",
+          "Dispatch gh-aw tasks to the matching prompt or reference. Load only what the task",
+          "needs; follow its instructions and the target repository's `.github/aw/instructions.md`",
+        ],
+        mark: [3, 9],
+        note: "The repository's agentic-workflows agent is a router: it dispatches each gh-aw task to the matching prompt or reference and loads only what that task needs.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/agents/agentic-workflows.md?plain=1#L1-L10",
+      },
       under: "intent",
       id: "agentic-workflows-router",
       notes:
@@ -6166,6 +6323,24 @@
       k = -1;
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "yaml",
+        title: "Real persona and prefix evals",
+        file: ".github/workflows/agent-persona-explorer.md",
+        first: 64,
+        lines: [
+          "evals:",
+          "  - id: personas_generated",
+          "    question: Did the agent generate software personas for exploring custom agent behavior?",
+          "  - id: analysis_produced",
+          "    question: Was an analysis produced comparing agent responses across different automation tasks?",
+          "  - id: prefix_comprehension",
+          "    question: Did the agent compare one identical persona scenario under full and first-8000-UTF-8-byte guidance, record missing constraints/routes and quality deltas separately from invocation failures, and recommend density improvements supported by evidence?",
+        ],
+        mark: [65, 69],
+        note: "Each daily run is graded on whether it generated personas and compared answers from the full guide with answers from only its first 8,000 bytes.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-persona-explorer.md?plain=1#L64-L70",
+      },
       under: "intent",
       id: "persona-optimization",
       notes:
@@ -6522,6 +6697,27 @@
       last = 0;
     slides.push({
       group: "security",
+      evidence: {
+        kind: "yaml",
+        title: "Real sandbox and declared writes",
+        file: ".github/workflows/firewall-escape.md",
+        first: 38,
+        lines: [
+          "sandbox:",
+          "  agent:",
+          "    id: awf",
+          "",
+          "safe-outputs:",
+          "  create-discussion:",
+          "    expires: 1d",
+          "    category: \"audits\"",
+          "    title-prefix: \"[Firewall Escape] \"",
+          "    max: 1",
+        ],
+        mark: [38, 40, 42, 43],
+        note: "The agent runs inside the AWF firewall sandbox, and its only write is one declared, capped discussion that a separate job applies.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L38-L47",
+      },
       notes:
         "What: The security architecture as one pipeline: inputs filtered and sanitized; the agent sandboxed (a container or an experimental micro-VM) with a read-only token; model calls through an API proxy, so no keys live inside; traffic through an egress firewall and the MCP gateway, which brokers tool calls; writes only requested as safe outputs, scanned, then applied by a separate job.\nWhy: Assume the agent can be manipulated: it should hold nothing worth stealing and change nothing directly.\nWhen: This is the default posture for every workflow; the next slides zoom into each layer.",
       enter() {
@@ -6758,6 +6954,23 @@
     };
     slides.push({
       group: "security",
+      evidence: {
+        kind: "yaml",
+        title: "A real minimum-integrity filter",
+        file: ".github/workflows/pr-sous-chef.md",
+        first: 47,
+        lines: [
+          "tools:",
+          "  cli-proxy: true",
+          "  github:",
+          "    mode: gh-proxy",
+          "    min-integrity: approved",
+          "    toolsets: [pull_requests, repos, issues]",
+        ],
+        mark: [49, 51],
+        note: "The GitHub tools pass the agent only items whose authors meet the approved integrity level; everything below is filtered out first.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L47-L52",
+      },
       notes:
         "What: A synthetic public pull request in an illustrative flow. Untrusted accounts posted a prompt injection, a token exfiltration attempt and a merge request. With min-integrity: approved, the public-repository default, the MCP gateway rates each item by its author's association with the repository and removes anything below the threshold before the model sees it.\nWhy: An agent cannot be steered by text it never reads, and it could still only propose a review comment.\nWhen: Keep the default on public repositories; trusted users or approval labels can raise an item, and blocked users are always denied.",
       enter() {
@@ -6918,6 +7131,21 @@
     const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
     slides.push({
       group: "security",
+      evidence: {
+        kind: "yaml",
+        title: "A real micro-VM agent sandbox",
+        file: ".github/workflows/smoke-work-queue.md",
+        first: 18,
+        lines: [
+          "sandbox:",
+          "  agent:",
+          "    id: awf",
+          "    runtime: cloud-hypervisor",
+        ],
+        mark: [18, 21],
+        note: "This smoke test runs the agent in the AWF sandbox on the experimental cloud-hypervisor micro-VM runtime.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-work-queue.md?plain=1#L18-L21",
+      },
       key: "zero-secret-agents",
       experimental: "microVM runtime",
       notes:
@@ -8033,7 +8261,7 @@
         ],
         mark: [27, 28, 29, 32, 33, 34],
         note: "Each write the agent may propose is declared here, with its max, labels, title-prefix and target; nothing else is applied.",
-        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34",
       },
       notes:
         "What: An illustrative run with a synthetic issue. Front matter declares safe-outputs: create-issue with title-prefix, labels and max: 3, plus add-comment limited by target: triggering. The read-only agent's direct write is refused, so it proposes the issue through the typed create_issue tool. An isolated threat-detection job with no tools checks the proposal; only on a clean verdict does a separate job with issues: write create it, adding the declared prefix and labels.\nWhy: Model output never mutates the repository directly; the YAML, not the prompt, fixes which types, how many (max), where (target) and what extras (labels, title-prefix) a run may write. Options such as close-older-issues and hide-older-comments keep reruns tidy.\nWhen: Declare a safe output for every repository write an agent needs: issues, comments, pull requests, labels. Start with low max values and widen them deliberately.",
@@ -8155,6 +8383,27 @@
     const sLines = SCRIPT.map(yl);
     const jLines = JOB.map(yl);
     const res = [h("div", { class: "sx-res" }), h("div", { class: "sx-res" }), h("div", { class: "sx-res" })];
+    // Show evidence: a real safe job, placed in the Safe jobs card header (the top-right slot sits on the agent box)
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "A real custom safe job",
+      file: ".github/workflows/daily-choice-test.md",
+      first: 40,
+      lines: [
+        "safe-outputs:",
+        "  staged: true",
+        "  jobs:",
+        "    test_environment:",
+        "      name: test_environment",
+        "      description: \"A test job with choice input\"",
+        "      runs-on: ubuntu-latest",
+        "      inputs:",
+      ],
+      mark: [42, 43, 47],
+      note: "A safe job under safe-outputs.jobs becomes a typed tool with its own inputs; its Actions job runs outside the sandbox, here staged as a preview.",
+      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-choice-test.md?plain=1#L40-L47",
+    });
+    evb.classList.add("sx-evb");
     const COLS = [
       ["01 · BUILT IN", "Built-in handlers", "Typed writes gh-aw maintains", h("ul", { class: "sx-list" }, chips), ["no code", "max · target · labels"]],
       ["02 · SCRIPTS", "Safe scripts", "Inline JavaScript, once per call", h("div", { class: "sx-code" }, sLines), ["in-process", "no secrets"]],
@@ -8173,7 +8422,8 @@
           { class: "sx-tags" },
           tags.map(x => h("span", {}, x))
         ),
-        res[i]
+        res[i],
+        i === 2 ? evb : null
       )
     );
     // [tool call typed by the agent, highlighted rows, result line]
@@ -8508,6 +8758,21 @@
     slides.push({
       under: "safe-outputs",
       group: "security",
+      evidence: {
+        kind: "yaml",
+        title: "A real daily model check",
+        file: ".github/workflows/daily-workflow-security-model.md",
+        first: 6,
+        lines: [
+          "description: Model-check and refine the compiled-workflow TLA+ security architecture, preserving concrete counterexamples.",
+          "on:",
+          "  schedule: daily",
+          "  workflow_dispatch:",
+        ],
+        mark: [6, 8],
+        note: "This workflow model-checks the compiled-workflow TLA+ security architecture every day and keeps concrete counterexamples.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-workflow-security-model.md?plain=1#L6-L9",
+      },
       notes:
         "What: A bounded TLA+ model (a formal specification language) of the activation, agent, threat-detection and safe-output jobs. The TLC model checker explores every modeled interleaving within the configured bounds, including failures and hostile inputs, against invariants such as DetectionGate. A counterexample and a witness differ in one event, Detect:deny versus Detect:pass. Names are real; layout and timing are illustrative.\nWhy: Seeded faults must fail, so a model that checks nothing cannot pass.\nWhen: Cite it for job-ordering assurance. A bounded model is evidence, not a proof; a synthetic counterexample is not a product vulnerability.",
       enter() {
@@ -8846,6 +9111,27 @@
     };
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "yaml",
+        title: "A real Dispatcher workflow",
+        file: ".github/workflows/issue-monster.md",
+        first: 4,
+        lines: [
+          "description: The Cookie Monster of issues - assigns Copilot to resolve up to three independent issues",
+          "concurrency:",
+          "  group: ${{ github.workflow }}-dispatch",
+          "  cancel-in-progress: false",
+          "on:",
+          "  workflow_dispatch:",
+          "  schedule: every 15m",
+          "  skip-if-match:",
+          "    query: \"is:pr is:open author:app/copilot-swe-agent -label:broccoli\"",
+          "    max: 5",
+        ],
+        mark: [4, 10],
+        note: "Issue Monster wakes every 15 minutes to assign Copilot up to three independent issues, and skips the run while five of its pull requests are still open.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L4-L13",
+      },
       id: "workflows-process-factory",
       notes:
         "What: An illustrative factory: processes create factories. The Repo Factory recipe is the process a coding agent follows to give a repository a small set of agentic workflows in five roles. It starts small: a Coder opens a pull request and iterates on CI, then grows step by step. Several Researchers file scoped issues, never pull requests. One Dispatcher admits issues into three shared coding slots on weekdays, so up to three pull request flows run at once. In each flow a Coder opens the pull request, several Reviewers leave at most three findings and Finisher repairs them, looping back for re-review for at most two rounds; then the pull request is ready or escalated, and a maintainer merges. Dreamer observes runs, costs and outcomes, then proposes one reversible change as a new issue; each pass here adds a Researcher and a Reviewer as the factory grows.\nWhy: Handoffs go through issues and pull requests, and capacity is capped, so agents cannot flood the repository and people stay at the gates.\nWhen: Use it to bootstrap continuous improvement in a repository that already has CI and maintainers who review.",
@@ -9451,7 +9737,7 @@
           ],
           mark: [5, 6, 8, 9],
           note: "One slash_command and one label_command entry; the compiler expands them into the real issue, comment, pull request and discussion events.",
-          href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L4-L10",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L4-L10",
         },
         key: "commands",
         notes:
@@ -9816,6 +10102,21 @@
       };
       slides.push({
         group: "process",
+        evidence: {
+          kind: "yaml",
+          title: "Real status safe output",
+          file: ".github/workflows/auto-triage-issues.md",
+          first: 89,
+          lines: [
+            "  set-issue-status:",
+            "    target: \"*\"",
+            "    allowed: [Backlog]",
+            "    max: 10",
+          ],
+          mark: [89, 91],
+          note: "Auto-triage may set an issue's project status, but only to the allowed Backlog value and on at most 10 issues per run.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L89-L92",
+        },
         under: "commands",
         notes:
           "What: An illustrative lifecycle of a synthetic issue; Mona stands in for a maintainer. GitHub's native issue statuses (public preview) give each issue one status in a category: Backlog, Todo, In progress and In review keep it open; Done, Not planned and Duplicate close it. GitHub advances the status itself when a person or Copilot is assigned or a pull request is linked. Agents change it only through safe outputs: create-issue sets an initial open status with planning-status (limited by allowed-statuses), and set-issue-status moves existing issues to statuses on its allowed list. Closing needs allow-close, reopening needs allow-reopen, and Duplicate needs duplicate_of, which is verified. The issues trigger accepts status_changed, filtered by status-categories or status-ids before the agent starts.\nWhy: Status is native to the issue, its search and synced project boards, so people, GitHub and agents share one state machine without label conventions, and an agent cannot close work it was not allowed to close.\nWhen: Use statuses where the repository has the preview; keep LabelOps state machines for custom states. Select explicit issue types, because an unrestricted issues trigger also wakes on every automatic status change.",
@@ -10030,6 +10331,25 @@
       };
       slides.push({
         group: "process",
+        evidence: {
+          kind: "yaml",
+          title: "Real ready-for-review trigger",
+          file: ".github/workflows/pr-code-quality-reviewer.md",
+          first: 6,
+          lines: [
+            "on:",
+            "  pull_request:",
+            "    types: [ready_for_review]",
+            "    paths-ignore:",
+            "      - '*.md'",
+            "      - 'docs/**'",
+            "      - '.changeset/**'",
+            "      - 'scratchpad/**'",
+          ],
+          mark: [7, 8],
+          note: "The code quality reviewer starts when a pull request is marked ready for review, skipping docs-only and changeset-only changes.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-code-quality-reviewer.md?plain=1#L6-L13",
+        },
         id: "pull-request-review-squared",
         key: "prr",
         notes:
@@ -10234,6 +10554,23 @@
       const repo = repoWidget(1266797999, "ponytail · ponytail-review skill", 192360, "pnt-rw");
       slides.push({
         group: "process",
+        evidence: {
+          kind: "yaml",
+          title: "Real comment-only review",
+          file: ".github/workflows/ponytail-reviewer.md",
+          first: 95,
+          lines: [
+            "safe-outputs:",
+            "  create-pull-request-review-comment:",
+            "    max: 10",
+            "  submit-pull-request-review:",
+            "    max: 1",
+            "    allowed-events: [COMMENT]",
+          ],
+          mark: [96, 100],
+          note: "The reviewer can post line comments and submit one review, but only as COMMENT, never approve or request changes.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ponytail-reviewer.md?plain=1#L95-L100",
+        },
         under: "prr",
         notes:
           "What: Ponytail Reviewer, one agentic reviewer behind Pull Request Review², asking only whether anything is more complicated than it needs to be. The workflow is real; the diff and findings are illustrative, a synthetic Go change. On ready for review or /ponytail it runs on Codex, read-only, with the open-source ponytail-review skill, and posts at most ten inline cuts in a non-blocking comment review. The strip is measured on gh-aw, 8 August to 16 November 2026 (snapshot 17 November): 2,928 runs; 469 reviews on 467 pull requests; 580 findings, 57% acted on—outdated, resolved or replied to; 10,219 lines claimed as removable; in a one-in-five sample from 19 August to 16 November, 79% of runs with saved output said Lean already. Ship. Median credits per review fell from about 20 to 5 after a model and routing change. The badge fetches the skill repo's star count live.\nWhy: Other reviewers cover bugs and security; this one targets unneeded code.\nWhen: Add it when code keeps growing abstractions or helpers nobody needs.",
@@ -11268,6 +11605,27 @@
     };
     slides.push({
       group: "cost",
+      evidence: {
+        kind: "yaml",
+        title: "Real cost levers in one frontmatter",
+        file: ".github/workflows/example-workflow-analyzer.md",
+        first: 6,
+        lines: [
+          "  schedule: weekly on monday around 09:00",
+          "  workflow_dispatch:",
+          "permissions:",
+          "  contents: read",
+          "  issues: read",
+          "  pull-requests: read",
+          "  actions: read",
+          "  copilot-requests: write",
+          "max-ai-credits: 250",
+          "model: router/economy",
+        ],
+        mark: [6, 14, 15],
+        note: "A weekly schedule, a 250 AI-credit cap per run and model: router/economy are three of the slide's levers in one workflow's frontmatter.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/example-workflow-analyzer.md?plain=1#L6-L15",
+      },
       experimental: "model: router",
       notes:
         "What: Five illustrative ways to cut the cost of a daily pull request summary, stepped with Space: run weekly; fetch data in a plain gh step; cap spend with AI-credit limits and optional central admission; fan work out to a sub-agent on a smaller model; and, experimental, model: router. AIC means AI credits; about 2,800 to 110 AIC a week is illustrative, not usage or billing data.\nWhy: Every run costs credits; frequency, input, limits and model each trade against freshness or quality.\nWhen: Walk through these in order before you tune prompts.",
@@ -11777,12 +12135,33 @@
         ],
       ],
     ];
+    // Show evidence: real execution controls and a daily budget, placed below the mode cards (the top-right slot holds them)
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "Real execution controls and a daily budget",
+      file: ".github/workflows/ai-moderator.md",
+      first: 23,
+      lines: [
+        "max-daily-ai-credits: 10000",
+        "user-rate-limit:",
+        "  max-runs-per-window: 5",
+        "  window: 60",
+        "concurrency:",
+        "  group: \"gh-aw-${{ github.workflow }}-${{ github.event.issue.number || github.event.pull_request.number }}\"",
+        "  cancel-in-progress: false",
+      ],
+      mark: [23, 24, 27],
+      note: "user-rate-limit (5 runs per user per 60 minutes) and concurrency throttle a burst of events, and max-daily-ai-credits is the daily budget that blocks further runs.",
+      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ai-moderator.md?plain=1#L23-L29",
+    });
+    evb.classList.add("cg-evb");
     const DUR = ACTS.map(a => a[a.length - 1][0] + 3600);
     const root = h(
       "section",
       { class: "slide cg" },
       h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Stop runaway agents"), h("h2", {}, letters("Cost "), letters("guardrails", "l-grad"))),
       h("div", { class: "cg-modes" }, modes),
+      evb,
       pipe,
       ed,
       meter,
@@ -12174,6 +12553,23 @@
       q = STEPS[s].slice();
       done = null;
     };
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "The real token-steering setting",
+      file: "docs/src/content/docs/reference/frontmatter-full.md",
+      first: 2937,
+      lines: [
+        "    # Enable or disable AWF budget notices, which warn the agent when the run's AI",
+        "    # credits or time are nearly spent. Notices are on by default; set to false to",
+        "    # turn them off. Steering never changes the provider or model.",
+        "    # (optional)",
+        "    token-steering: true",
+      ],
+      mark: [2937, 2938, 2941],
+      note: "The full front matter reference documents sandbox.agent.token-steering: AWF budget notices that warn the agent when AI credits or time are nearly spent, on by default.",
+      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/frontmatter-full.md?plain=1#L2937-L2941",
+    });
+    evb.classList.add("bst-evb");
     const root = h(
       "section",
       { class: "slide bst" },
@@ -12182,6 +12578,7 @@
       cv,
       meter,
       fly,
+      evb,
       h("p", { class: "bst-foot" }, "Illustrative: synthetic run and numbers. Notices are on by default; sandbox.agent.token-steering: false turns them off.")
     );
     const jump = s => {
@@ -12630,6 +13027,21 @@
     };
     slides.push({
       group: "cost",
+      evidence: {
+        kind: "yaml",
+        title: "A real routed workflow",
+        file: ".github/workflows/daily-doc-updater.md",
+        first: 40,
+        lines: [
+          "model: router/balanced",
+          "engine:",
+          "  id: codex",
+          "  model-provider: github",
+        ],
+        mark: [40],
+        note: "model: router/balanced lets the router pick the cheapest model and reasoning effort good enough for each run at balanced stakes, while the engine stays Codex.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-updater.md?plain=1#L40-L43",
+      },
       experimental: "model: router",
       notes:
         "What: Experimental. With model: router, a router reads each run's task before the agent starts, labels its kind, scope and difficulty, weighs the stakes (economy, balanced or robust) and picks the cheapest model and reasoning effort it judges good enough, using benchmarks shipped with the AWF firewall. Tasks, labels, picks and the week of runs in the animation are illustrative. The results panel is measured on gh-aw's own workflows: 127 routed workflows and 3,097 runs through 12 November 2026, each against its own two weeks before routing: AI credits per run 65 to 16, run success 87.6% to 88.5%, judged quality 83.9 to 83.6 out of 100.\nWhy: Pinning one strong model overpays for easy runs. That before-and-after comparison is not a controlled experiment, so read it as evidence, not a guaranteed saving.\nWhen: Try it on repeated, unattended workflows within your model policy, or choose a fixed level with router/economy, router/balanced or router/robust. Eligible workflows on GitHub Copilot inference that set no model already route this way; omit model and set model-routing: false to opt out. gh aw audit shows what it picked and why.",
@@ -13120,6 +13532,21 @@
     slides.push({
       id: "adaptive-routing",
       group: "cost",
+      evidence: {
+        kind: "yaml",
+        title: "Real adaptive routing, switched on",
+        file: ".github/workflows/daily-go-test-parallelizer.md",
+        first: 14,
+        lines: [
+          "model: router/economy",
+          "model-routing:",
+          "  learning: true",
+          "engine:",
+        ],
+        mark: [15, 16],
+        note: "learning: true under model-routing makes this routed workflow learn from its own judged runs which of the router's picks to use; learning: observe only records.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-go-test-parallelizer.md?plain=1#L14-L17",
+      },
       experimental: "model: router",
       notes:
         "What: Experimental. With learning: true under model-routing, the router's top three picks for a workflow compete on its own runs; the faded box stands for the rest of its ranking, which never gets a run. Time runs left to right, one column per run of the workflow. Every run is judged and updates that model's success rate on this workflow. The router's first pick serves first; a cheaper rival gets a trial on at most every other run and takes over only if its success rate, weighed against its price, earns it. When the model doing the work starts failing now and then, a stronger pick becomes worth trials and takes over once it keeps passing, while static routing would keep the first pick and its failures. Models, efforts, prices, simplified success rates, trial counts and runs are illustrative.\nWhy: The router is right on average, but one workflow may run cheaper, or only succeed, on another model, and models change.\nWhen: Use it on repeated, routed workflows. Start with learning: observe, which changes no run, and check gh aw routing status.",
@@ -13345,6 +13772,28 @@
       dot.setAttribute("cy", q.y);
       dot.setAttribute("fill", id === "dtoW0" ? "#d29922" : "#4493f8");
     };
+    // Show evidence: a real deterministic data step, placed left of the dial (the top-right slot would cover its arc)
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "A real deterministic data step",
+      file: ".github/workflows/workflow-health-manager.md",
+      first: 42,
+      lines: [
+        "steps:",
+        "  - name: Build Inventory",
+        "    env:",
+        "      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}",
+        "    run: |",
+        "      set -euo pipefail",
+        "      mkdir -p /tmp/gh-aw/agent",
+        "      # Run compilation validation and capture output",
+        "      gh aw compile --validate > /tmp/gh-aw/agent/compile-validate.txt 2>&1 || true",
+      ],
+      mark: [42, 50],
+      note: "A plain step runs gh aw compile --validate once and writes the result to a file, and the prompt tells the agent to read that file instead of re-running it.",
+      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/workflow-health-manager.md?plain=1#L42-L50",
+    });
+    evb.classList.add("dto-evb");
     slides.push({
       group: "cost",
       notes:
@@ -13430,6 +13879,7 @@
         { class: "slide dto" },
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Agentic → deterministic · mined from run history"), h("h2", {}, letters("Deterministic"), letters("Ops", "l-grad"))),
         dial,
+        evb,
         svg
       ),
     });
@@ -13581,6 +14031,21 @@
     const shellIds = ["cvmP", ...SHELL.map((_, i) => "cvmS" + i)];
     slides.push({
       group: "cost",
+      evidence: {
+        kind: "yaml",
+        title: "Real gh-proxy and cli-proxy tools",
+        file: ".github/workflows/org-health-report.md",
+        first: 18,
+        lines: [
+          "tools:",
+          "  cli-proxy: true",
+          "  github:",
+          "    mode: gh-proxy",
+        ],
+        mark: [19, 21],
+        note: "mode: gh-proxy gives the agent a pre-authenticated gh CLI, and cli-proxy: true exposes MCP servers as shell commands, so responses can be filtered with jq in bash.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/org-health-report.md?plain=1#L18-L21",
+      },
       notes:
         "What: An illustrative flow with synthetic alerts, files and paths. Through the GitHub MCP server, listing code scanning alerts pours every full JSON object, page after page, into the agent's context. Two front-matter lines change the surface: tools.github.mode: gh-proxy gives the agent a pre-authenticated gh CLI, and tools.cli-proxy: true exposes other MCP servers as commands that still pass through the MCP gateway. The agent saves responses to a file and keeps only the answer with jq, sort and head.\nWhy: Data grows on disk, not in context, under the same policies. The caption is the only measured figure, and covers tool schemas only: one gh-aw workflow, same model, 15 runs per side, 23 August to 3 September 2026, median first request 16,690 to 12,766 tokens, whole-run tokens and credits within a few percent. A confounded 21-workflow switch ranged from minus 78 to plus 123 percent, so no run-level claim. Snapshot 17 November 2026.\nWhen: Use it for large API responses; both modes need bash.",
       enter() {
@@ -13648,7 +14113,7 @@
       el: h(
         "section",
         { class: "slide cvm" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh-proxy + cli-proxy · bash, files and pipes, not context"), h("h2", {}, letters("CLI"), letters("vs", "l-out"), letters("MCP", "l-grad"))),
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh-proxy + cli-proxy · bash, files and pipes, not context"), h("h2", {}, letters("CLI "), letters("vs ", "l-out"), letters("MCP", "l-grad"))),
         svg
       ),
     });
@@ -13797,6 +14262,22 @@
     );
     slides.push({
       group: "cost",
+      evidence: {
+        kind: "yaml",
+        title: "A real inline agent on a smaller model",
+        file: ".github/workflows/code-simplifier.md",
+        first: 288,
+        lines: [
+          "## agent: `simplification-scout`",
+          "---",
+          "description: Extractive scout that proposes low-risk simplification opportunities per file",
+          "model: claude-haiku-4.5",
+          "---",
+        ],
+        mark: [288, 291],
+        note: "An ## agent: block in the workflow's own Markdown runs a narrow scouting job on a smaller model; the same file defers language standards to ## skill: blocks.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-simplifier.md?plain=1#L288-L292",
+      },
       notes:
         "What: The diagram is illustrative and synthetic: one Markdown workflow split without new files. The main prompt stays a short plan; long checklists and templates move into ## skill: blocks the agent loads only when needed; narrow jobs move into ## agent: blocks with their own context and, if you choose, a smaller model. Bars show instruction context only, not billing or measured savings; a loaded skill stays in the conversation. The strip is measured on gh-aw main, snapshot 17 November 2026: 41 of 291 top-level non-smoke workflow files declare inline blocks (13 skills, 33 agents, 5 both), shared imports excluded. The three named workflows' runs succeeded 28 of 30, 948 of 1,093 and 6 of 6 from 18 October to 16 November 2026: whole-workflow results, not invocation counts or savings evidence.\nWhy: Deferred detail cuts upfront context; real cost depends on pricing, caching and delegation overhead.\nWhen: Split when one prompt mixes a plan with long reference material or side jobs.",
       enter(dir) {
@@ -14647,6 +15128,22 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real agent that debugs agents",
+        file: ".github/workflows/aw-failure-investigator.md",
+        first: 379,
+        lines: [
+          "## Mission",
+          "",
+          "1. Find recent failures from agentic workflows in the last 6 hours.",
+          "2. Correlate findings with currently open `agentic-workflows` issues.",
+          "3. Perform large-scale failure analysis using logs + audit + audit-diff.",
+        ],
+        mark: [383],
+        note: "This workflow's mission analyses other workflows' failures with the agentic-workflows MCP logs, audit and audit-diff tools.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L379-L383",
+      },
       notes:
         "What: Illustrative, synthetic runs and findings. gh aw mcp-server exposes commands such as logs, audit, audit-diff and compile as tools to any agent speaking MCP, the Model Context Protocol for tool calls. logs and audit are read-only and normalize every engine's trace into one unified session file.\nWhy: An agent can debug a failed run or compare runs across engines, so you don't read raw logs yourself.\nWhen: Reach for it when a workflow fails or costs more than expected; the next slide puts it on a schedule.",
       enter() {
@@ -14945,7 +15442,7 @@
         ],
         mark: [32, 33],
         note: "engine.id picks the coding agent and model-provider picks where its model calls go; the guardrails stay the same.",
-        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L30-L33",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L30-L33",
       },
       key: "providers",
       notes:
@@ -15207,6 +15704,24 @@
     }
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real bring-your-own-key provider",
+        file: ".github/workflows/smoke-copilot-aoai-apikey.md",
+        first: 26,
+        lines: [
+          "engine:",
+          "  id: copilot",
+          "  max-continuations: 2",
+          "  bare: true",
+          "  env:",
+          "    COPILOT_PROVIDER_BASE_URL: ${{ secrets.FOUNDRY_OPENAI_ENDPOINT }}",
+          "    COPILOT_PROVIDER_API_KEY: ${{ secrets.FOUNDRY_API_KEY }}",
+        ],
+        mark: [31, 32],
+        note: "The provider endpoint and API key come from repository secrets, so the account behind that key pays for inference.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-aoai-apikey.md?plain=1#L26-L32",
+      },
       under: "providers",
       notes:
         "What: Four synthetic triage workflows, each compiled with gh aw compile --strict, split one run into six layers: workflow, engine, model, provider endpoint, credential and billing. Press right to reveal each layer, then switch providers. The Router tab uses myrouter, a fictitious vendor-neutral OpenAI-compatible gateway on the reserved example.com domain; a literal base URL is added to the AWF allow-list automatically. Credentials live in repository secrets, variables or OIDC; the AWF API proxy holds them, never the agent container.\nWhy: You can use your own provider account and keep the same guardrails.\nWhen: Use BYOK when policy, data residency or an existing contract decides who serves and pays for inference.",
@@ -15379,6 +15894,24 @@
     const hot = c => rows.forEach((r, i) => r.classList.toggle("hot", c.rows.includes(i)));
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real MCP server with an integrity floor",
+        file: ".github/workflows/auto-triage-issues.md",
+        first: 36,
+        lines: [
+          "tools:",
+          "  cli-proxy: true",
+          "  github:",
+          "    mode: local",
+          "    toolsets:",
+          "      - issues",
+          "    min-integrity: approved",
+        ],
+        mark: [38, 42],
+        note: "The GitHub MCP server is declared under tools, and min-integrity: approved drops lower-integrity items before the agent sees them.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L36-L42",
+      },
       notes:
         "What: An illustrative workflow declares three MCP servers in front matter: the built-in GitHub server with the issues toolset and min-integrity, a containerized Notion server with one allowed tool and its secret, and safe outputs, which reach the agent as the safeoutputs server. The calls, counts and log lines are synthetic.\nWhy: The agent never talks to an MCP server directly. It sees one endpoint, the MCP gateway on the host, which exposes only the allowed tools, drops items below the integrity level, adds each server's secret outside the sandbox and logs every call; writes only become proposals that a separate job applies.\nWhen: Add tools under tools: or mcp-servers:, keep custom servers read-only with an allowed list, check them with gh aw mcp inspect, and read MCP tool usage and failures after a run with gh aw audit.",
       enter() {
@@ -15517,6 +16050,21 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real cheap gate before the agent",
+        file: ".github/workflows/daily-trajectory-grader-implementer.md",
+        first: 9,
+        lines: [
+          "on:",
+          "  schedule: every 30 minutes",
+          "  workflow_dispatch:",
+          "  skip-if-match: 'is:open in:title \"[trajectory-grader]\"'",
+        ],
+        mark: [12],
+        note: "It wakes every 30 minutes, but the skip-if-match search skips the run before any agent starts while its issue is still open.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-trajectory-grader-implementer.md?plain=1#L9-L12",
+      },
       experimental: "skip-if-decision",
       notes:
         "What: An illustrative pipeline with synthetic events, not measured runs: seven gates from cheapest to most expensive. Triggers and actor rules stop scheduling or pre-activation; if: conditions skip jobs; skip-if-match runs searches; on.steps and a custom filter job compute eligibility; a noop record exits the agent before inference, after its runner started. Last, experimental skip-if-decision asks up to 64 model questions. Any deny skips that invocation; model errors and timeouts abstain as unknown, so the gate proceeds rather than failing closed. Optional central admission, on.admission, is covered on the Cost management slide.\nWhy: The cheapest agent call is the one you never make, and each gate saves something different: no run, no runner, no agent job or no inference.\nWhen: Put deterministic gates first and model decisions last. A skipped agent is not necessarily a skipped Actions run.",
@@ -15647,6 +16195,23 @@
     slides.push({
       id: "its-ok-to-noop",
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "Real honest outcomes",
+        file: ".github/workflows/ci-front-door-researcher.md",
+        first: 33,
+        lines: [
+          "  report-missing-data:",
+          "    report-as-failure: false",
+          "  report-incomplete:",
+          "    create-issue: false",
+          "  noop:",
+          "    report-as-issue: false",
+        ],
+        mark: [33, 35, 37],
+        note: "Missing data, an incomplete run and noop are declared outcomes, recorded here without failing the run or opening issues.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ci-front-door-researcher.md?plain=1#L33-L38",
+      },
       notes:
         "What: Four illustrative runs with synthetic tasks. Orange is what a pressured agent might invent; blue is the honest safe output it calls instead. noop says there was nothing to do; report_missing_tool and report_missing_data name what blocked it; report_incomplete flags an infrastructure failure and starts failure handling. A false noop that hides a failure is just another invention.\nWhy: An agent told to act tends to produce something, and a plausible fake finding costs more human attention than an honest no.\nWhen: Tell every workflow prompt to call noop when no action is needed. noop ends a run; the missing-tool and missing-data reports are diagnostics, and a run with no terminal safe output is reported incomplete. The side counts are measured on gh-aw itself with gh aw audit: of 712 sampled agent runs from 15 to 21 Nov 2026, 168 called noop, 37 reported a missing tool, 4 missing data and 266 ended with report_incomplete (about 110 of those added by the system for engine or startup failures, the rest agent-authored environment or policy blocks).",
       enter() {
@@ -15823,7 +16388,7 @@
         ],
         mark: [6, 8],
         note: "schedule: daily compiles to a stable, scattered time for this workflow; skip-if-match skips the run while its last pull request is still open.",
-        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8",
       },
       key: "schedules",
       notes:
@@ -16133,7 +16698,7 @@
         ],
         mark: [59, 60, 61],
         note: "cache-memory and repo-memory are restored read-only before the agent starts; trusted jobs persist them afterwards, repo-memory on its own branch.",
-        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/firewall-escape.md?plain=1#L59-L64",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L59-L64",
       },
       notes:
         "What: An illustrative run with synthetic files and counts. Four memories are restored read-only before the agent starts: cache-memory (Actions cache, seven days, split by writer trust level), repo-memory (a git branch), comment-memory (a managed comment) and ledgers (append-only records). Trusted jobs persist changes afterwards, the cache only after threat detection.\nWhy: Agents start every run empty; memory lets them build on earlier work without write access. Restored memory is untrusted data, never instructions.\nWhen: Use cache for scratch, repo-memory for durable notes, comment-memory beside the work, ledgers for history.",
@@ -16308,6 +16873,23 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real ledger table",
+        file: ".github/workflows/audit-workflows.md",
+        first: 40,
+        lines: [
+          "  ledger:",
+          "    audit-history:",
+          "      type: table",
+          "      key: run_id",
+          "      schema:",
+          "        type: object",
+        ],
+        mark: [40, 41, 42, 43],
+        note: "The audit-history ledger is a table keyed by run_id with a schema that the trusted job validates before appending.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L40-L45",
+      },
       notes:
         "What: An illustrative ledger with synthetic findings. It appends each change as an immutable JSONL record on its own branch, checked against a declared state model and schema. A trusted step replays it into a read-only SQLite database the agent queries; the agent requests mutations through a safe output, which a trusted job validates and appends.\nWhy: Files keep only the latest state; a ledger keeps auditable history. Writes are deferred: the reply confirms queuing, not durability, and this run doesn't see it.\nWhen: Use it for facts that accumulate and must be audited, such as findings or votes.",
       enter() {
@@ -16516,6 +17098,20 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real request-continuation",
+        file: ".github/workflows/audit-workflows.md",
+        first: 89,
+        lines: [
+          "safe-outputs:",
+          "  request-continuation:",
+          "    max: 1",
+        ],
+        mark: [90],
+        note: "The agent may request one continuation, which checkpoints its session and dispatches the next run to carry on.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L89-L91",
+      },
       experimental: "request-continuation",
       notes:
         "What: Experimental, an illustrative chain with synthetic run numbers, turns and session ID. With the request-continuation safe output, the agent calls request_continuation with self-contained hints. Only then are its session files redacted, validated and saved, and the next run of the same workflow is dispatched with the parent run, depth and hints. That run restores the session, reads the hints and carries on at turn 15 instead of redoing 14.\nWhy: Long jobs outgrow one run. Only session files return, not workspace edits, credentials or exactly-once tool execution, so the agent rebuilds its working context from the hints; hints and restored history are data, never instructions. No request, no checkpoint: the chain stops, and max caps its depth.\nWhen: Use it for long, multi-run work that needs workflow_dispatch, and keep every write retry-safe.",
@@ -16700,6 +17296,23 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real dispatch to a worker agent",
+        file: ".github/workflows/code-scanning-dispatcher.md",
+        first: 45,
+        lines: [
+          "safe-outputs:",
+          "  github-token: ${{ secrets.GITHUB_TOKEN }}",
+          "  dispatch-workflow:",
+          "    workflows: [code-scanning-fixer-worker]",
+          "    target-ref: ${{ github.event.repository.default_branch }}",
+          "    max: 1",
+        ],
+        mark: [47, 48],
+        note: "The dispatcher agent may start one code-scanning-fixer-worker run on the default branch through the dispatch-workflow safe output.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50",
+      },
       notes:
         "What: An illustrative chain with synthetic numbers. A triage agent requests a fix through the dispatch_workflow safe output; the target is allowlisted, dispatches are capped, and a trusted job makes the call with typed inputs. The fix agent runs separately with its own token, permissions and firewall, and its completion lets a verify agent proceed.\nWhy: Small agents with narrow permissions are easier to secure and audit than one doing everything. Upstream data is untrusted, never instructions.\nWhen: Chain agents when steps need different permissions or models; use call-workflow to fan out within one run.",
       enter() {
@@ -16874,7 +17487,7 @@
         ],
         mark: [66, 69],
         note: "expires closes the discussion after three days, and close-older-discussions closes the previous report when a new one is posted.",
-        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/daily-news.md?plain=1#L65-L69",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-news.md?plain=1#L65-L69",
       },
       notes:
         "What: Three illustrative weeks with synthetic issues: agents try to write nineteen items and only four still need attention. close-older-issues replaces the last report, deduplicate-by-title drops repeats, expires adds a checked expiry marker that a maintenance workflow honours, hide-older-comments minimizes rather than deletes, and stop-after ends a schedule at a deadline.\nWhy: Agents write tirelessly, and human attention is a repository's scarcest resource.\nWhen: Give every recurring output an end; for low-stakes reports, consider discussions or a side repository.",
@@ -16981,6 +17594,24 @@
     const cache = h("div", { class: "ix-cache" }, h("i", {}, "ACTIONS CACHE"), cyl, h("div", { class: "n" }, "index.sqlite"), h("div", { class: "k" }, "key: qmd-docs"), ioSave, ioRestore);
     const shared = h("div", { class: "ix-shared", "--c": "#79c0ff", "--i": 2 }, h("i", {}, "SHARED AGENTIC WORKFLOW"), h("span", {}, h("b", {}, "imports"), ": [shared/qmd.md] adds both jobs · one cache key links them, run after run"));
     const repo = repoWidget(1112365301, "qmd", 31177, "ix-rw");
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "The documented indexing job",
+      file: "docs/src/content/docs/experimental/qmd.md",
+      first: 69,
+      lines: [
+        "jobs:",
+        "  indexing:",
+        "    runs-on: ubuntu-latest",
+        "    permissions:",
+        "      contents: read",
+        "    restore-memory: true",
+      ],
+      mark: [70, 73],
+      note: "The documented QMD example builds the index in a plain custom job, the only job granted contents: read; the consuming agent runs with checkout off and only queries it.",
+      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/qmd.md?plain=1#L69-L74",
+    });
+    evb.classList.add("ix-evb");
     const el = h(
       "section",
       { class: "slide ix" },
@@ -16990,7 +17621,8 @@
       cache,
       agt,
       shared,
-      repo.el
+      repo.el,
+      evb
     );
     // ms into the cycle when each indexing step, the handoff and each agent step light up
     const IDX_AT = [700, 1500, 2300, 3100],
@@ -17224,6 +17856,22 @@
     set(0);
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real sparse checkout",
+        file: ".github/workflows/pr-sous-chef.md",
+        first: 31,
+        lines: [
+          "checkout:",
+          "  sparse-checkout: |",
+          "    scripts",
+          "    actions",
+          "    .github/scripts",
+        ],
+        mark: [31, 32],
+        note: "Only the scripts, actions and .github/scripts directories are checked out for this agent.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L31-L35",
+      },
       under: "index",
       id: "precision-checkout",
       notes:
@@ -17409,6 +18057,25 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "Real imports with inputs",
+        file: ".github/workflows/daily-doc-healer.md",
+        first: 16,
+        lines: [
+          "imports:",
+          "- shared/pr-safe-output-defaults.md",
+          "- uses: shared/daily-audit-base.md",
+          "  with:",
+          "    expires: 3d",
+          "    title-prefix: \"[doc-healer] \"",
+          "- shared/otlp.md",
+          "- shared/reporting.md",
+        ],
+        mark: [17, 18, 19],
+        note: "Shared components are imported by path, and daily-audit-base.md takes with: inputs; the compiler merges them into this workflow.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L16-L23",
+      },
       key: "imports",
       notes:
         "What: An illustrative example with a synthetic workflow and organisation. A Markdown file without an on: trigger is a shared component, validated but never compiled alone. Workflows import components by path or from another repository at a pinned ref, optionally with typed inputs. Fields merge by rule; permissions are only validated, never merged. The lock hashes every import, so editing one makes it stale until you recompile.\nWhy: Tools, network rules or safe outputs are written and reviewed once, then reused consistently.\nWhen: Extract a component once two workflows need the same setup.",
@@ -18598,6 +19265,24 @@
 
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real experiment scored by a grader",
+        file: ".github/workflows/go-fan.md",
+        first: 52,
+        lines: [
+          "    metric: \"grader:execution-step-count\"",
+          "    guardrail_metrics:",
+          "      - name: \"eval:module_review_completeness\"",
+          "        threshold: \">=0.90\"",
+          "      - name: \"grader:tool-failure-count\"",
+          "        threshold: \"<=5\"",
+          "    min_samples: 20",
+        ],
+        mark: [52, 54],
+        note: "go-fan's prompt_tightening_v1 experiment compares its variants on a grader metric, with an eval and a grader as guardrails.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L52-L58",
+      },
       key: "experiments",
       experimental: "experiments · graders",
       notes:
@@ -19143,6 +19828,24 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "The real workflow's deterministic check",
+        file: ".github/workflows/schema-feature-coverage.md",
+        first: 54,
+        lines: [
+          "## Step 1: Extract All Schema Fields (Deterministic)",
+          "",
+          "Run this exact command to obtain the complete sorted list of top-level properties:",
+          "",
+          "```bash",
+          "jq -r '.properties | keys[]' pkg/parser/schemas/main_workflow_schema.json | sort",
+          "```",
+        ],
+        mark: [54, 59],
+        note: "The workflow itself spells out the deterministic field list that defines what counts toward 100% schema coverage.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/schema-feature-coverage.md?plain=1#L54-L60",
+      },
       experimental: "operational value",
       key: "value",
       notes:
@@ -19948,6 +20651,24 @@
     };
     slides.push({
       group: "cost",
+      evidence: {
+        kind: "yaml",
+        title: "A real audit-and-optimize agent",
+        file: ".github/workflows/q.md",
+        first: 65,
+        lines: [
+          "When invoked with the `/q` command in an issue, pull request, or discussion comment, analyze the current GitHub context and improve the target agentic workflows by:",
+          "",
+          "1. **Investigating workflow performance** using live logs and audits",
+          "2. **Identifying missing tools** and permission issues",
+          "3. **Detecting inefficiencies** through excessive repetitive MCP calls",
+          "4. **Extracting common patterns** and generating reusable workflow steps",
+          "5. **Creating a pull request** with optimized workflow configurations",
+        ],
+        mark: [67, 69, 71],
+        note: "Q audits live logs and runs, flags excessive repetitive MCP calls and opens a pull request with the optimized workflow.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/q.md?plain=1#L65-L71",
+      },
       notes:
         "What: Every run, number, finding and diff here is illustrative and synthetic. A scheduled health agent spots a regressed triage workflow and hands it to Copilot. Copilot runs gh aw audit, which gathers logs, firewall records, token usage and the session timeline, finds repeated calls and oversized reads, edits the workflow and recompiles. A developer approves the pull request.\nWhy: Failures and cost regressions surface without anyone watching dashboards, and a human still approves every fix.\nWhen: Add this once you run more workflows than you can check by hand.",
       enter() {
@@ -20205,6 +20926,23 @@
       };
       slides.push({
         group: "cost",
+        evidence: {
+          kind: "yaml",
+          title: "Real routing on the GitHub provider",
+          file: ".github/workflows/auto-triage-issues.md",
+          first: 19,
+          lines: [
+            "model: router/economy",
+            "model-routing:",
+            "  learning: observe",
+            "engine:",
+            "  id: codex",
+            "  model-provider: github",
+          ],
+          mark: [19, 24],
+          note: "Auto-Triage Issues keeps the Codex engine but routes it through GitHub's model provider with model: router/economy, so its lock file needs no OpenAI secret.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L19-L24",
+        },
         id: "token-efficiency-is-security",
         notes:
           "What: The U-shaped curve, its zones and the loop's findings are illustrative, not measured: token waste is high when a workflow's privileges are too restrictive (blocked calls, retries, workarounds) and when they are too permissive (unused tools, excessive context, unnecessary authority), and lowest at least privilege. Each audit-and-optimize iteration moves the workflow toward that minimum. The two blue cards are measured, not illustrative, from one change to gh-aw's own Auto-Triage Issues workflow (snapshot 2 Dec 2026): on 2 Nov 2026 it replaced a pinned OpenAI model with cost-optimized model routing. `gh aw logs` usage shows 1,894 AI Credits in the 7 days before the switch (44 runs) and 219 in 10 to 16 Nov (48 runs, of which 5 failed runs had no usage artifact), about 88% lower; the first week after the switch (621) mixed gpt-5.6-sol and gpt-5.6-luna runs before routing settled on gpt-6.1-terra on 8 Nov. The compiled lock file went from 16 OpenAI secret references (8 OPENAI_API_KEY, 8 CODEX_API_KEY) to none, and api.openai.com left its network allowlist. The idea follows GitHub Next's \"Token efficiency is security\" (November 2026); its published figures (about 96% on idle days; an estimated 5,200 to 150 AI Credits per week) are not shown: the July runs behind the first are past artifact retention, and this workflow's logged usage gives the figures above instead.\nWhy: Excess and missing privileges both show up in the logs as token waste, so optimizing for cost also moves a workflow toward least privilege.\nWhen: Run the audit-and-optimize loop on your most expensive workflows and review every removed tool, domain and secret as an attack-surface win.",
@@ -20389,6 +21127,20 @@
     };
     slides.push({
       group: "security",
+      evidence: {
+        kind: "markdown",
+        title: "The documented enclaves contract",
+        file: "docs/src/content/docs/experimental/enclaves.md",
+        first: 6,
+        lines: [
+          "The top-level `enclaves` array enables finite-disclosure access to approved private repositories. The compiler registers `enclave_run_script` or `enclave_run_agent` from the keyed entries present on the `awf-enclave` MCP route. Omit the array to disable enclaves.",
+          "",
+          "Enclaves require AWF network isolation, which every supported `sandbox.agent.runtime` profile provides, so the compiler launches mcpg in bridge mode and AWF can attach it to the isolated topology.",
+        ],
+        mark: [6, 8],
+        note: "The enclaves reference: a top-level enclaves array grants finite-disclosure access to approved private repositories, and enclaves require AWF network isolation.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/enclaves.md?plain=1#L6-L8",
+      },
       experimental: "enclaves",
       notes:
         "What: Experimental, an illustrative flow with a synthetic issue, project and date. A public issue asks about an internal integration. The public agent never reads the private repository; a trusted broker launches a single-use, read-only enclave agent there. Its output gate drops free text: only schema values leave, here six answers within an eight-bit budget. Then the enclave is destroyed.\nWhy: In the real GitLost attack, a public issue made a privileged agent leak private contents. Enclaves bound what crosses to public.\nWhen: Consider them when public answers depend on private repositories.",
@@ -20563,6 +21315,23 @@
     };
     slides.push({
       group: "security",
+      evidence: {
+        kind: "yaml",
+        title: "The real red-team workflow",
+        file: ".github/workflows/firewall-escape.md",
+        first: 4,
+        lines: [
+          "name: The Great Escapi",
+          "description: Security testing to find escape paths in the AWF (Agent Workflow Firewall)",
+          "",
+          "on:",
+          "  workflow_dispatch:",
+          "  schedule: daily",
+        ],
+        mark: [5, 9],
+        note: "The Great Escapi runs daily to hunt for escape paths out of the agent workflow firewall.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L4-L9",
+      },
       notes:
         "What: The Great Escapi, gh-aw's own red-team workflow: each day an agent inside the agent workflow firewall (AWF) tries a new escape, recorded in repo memory so it never repeats one. The squares are measured from that memory: 426 techniques, 15 February to 22 September 2026. The first 400 were blocked. Attempt 401, on 14 September, escaped by tunnelling to an allowed host on a shared CDN and naming a forbidden site in the TLS SNI field, which the proxy did not check; 12 variants followed, 13 escapes in all. On 22 September the firewall shipped a fix that checks the SNI against the allowlist. The attack diagram is illustrative and simplified.\nWhy: Static rules miss creative attacks; a persistent adversary finds them early.\nWhen: Run a red-team loop against any sandbox or policy you depend on, and route its findings to the owners.",
       enter() {
@@ -20723,6 +21492,22 @@
     };
     slides.push({
       group: "security",
+      evidence: {
+        kind: "yaml",
+        title: "A real staged, screened workflow",
+        file: ".github/workflows/designer-drift-audit.md",
+        first: 20,
+        lines: [
+          "safe-outputs:",
+          "  # Keep preview-only until independent review is enforced for protected instructions.",
+          "  staged: true",
+          "  threat-detection:",
+          "    report-as-issue: false",
+        ],
+        mark: [22, 23],
+        note: "Staged mode keeps this workflow's writes preview-only while owners review it, and threat detection still screens each proposal.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/designer-drift-audit.md?plain=1#L20-L24",
+      },
       notes:
         "What: Six responsible AI principles, each paired with gh-aw controls that support them; Space steps through them. Reliability, privacy and accountability come from the sandbox, read-only token, safe outputs and approval gates; transparency from AI-generated footers, reviewable lock files and audits.\nWhy: Principles help only when they become defaults you can inspect. These are safeguards, not guarantees: nothing here certifies that an output is accurate or fair.\nWhen: Before rollout, name who a workflow affects, trial it in staged mode on representative, multilingual and adversarial inputs, and keep a person on impactful writes.",
       enter(dir) {
@@ -20933,6 +21718,24 @@
     };
     slides.push({
       group: "enterprise",
+      evidence: {
+        kind: "yaml",
+        title: "A real workflow on an Arm runner",
+        file: ".github/workflows/smoke-copilot-arm.md",
+        first: 23,
+        lines: [
+          "name: Smoke Copilot ARM64",
+          "engine:",
+          "  id: copilot",
+          "  fallback-models:",
+          "    - copilot/gpt-5.6-luna",
+          "    - copilot/claude-sonnet-5",
+          "runs-on: ubuntu-24.04-arm",
+        ],
+        mark: [29],
+        note: "This repository's ARM64 smoke workflow chooses its runner with an ordinary runs-on line, which the compiler carries into the plain Actions lock file.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29",
+      },
       notes:
         "What: A synthetic, illustrative workflow compiled to a plain Actions lock file, on hosted, larger, Arm or self-hosted runners. The agent sits behind an egress firewall allowing only listed domains, optionally in an experimental micro-VM on eligible hosted runners. Traces export over the OpenTelemetry Protocol (OTLP) to your backend.\nWhy: Identity and governance stay standard: GitHub App tokens, OpenID Connect (OIDC) for short-lived cloud credentials, organisation secrets, environments with reviewers, rulesets and the audit log.\nWhen: Use it when security teams must review agents with the same Actions controls as other CI.",
       enter() {
@@ -21198,6 +22001,27 @@
   for (const s of [
     {
       key: "observability",
+      evidence: {
+        kind: "markdown",
+        title: "Documented organisation-wide OTLP defaults",
+        file: "docs/src/content/docs/reference/open-telemetry.mdx",
+        first: 101,
+        lines: [
+          "### Organization-wide defaults",
+          "",
+          "When a workflow does not configure `observability.otlp` (in its own frontmatter or through an import), the compiler falls back to a default OTLP configuration read from the GitHub Actions environment:",
+          "",
+          "| Name | Kind | Purpose |",
+          "| --- | --- | --- |",
+          "| `GH_AW_DEFAULT_OTLP_ENDPOINT` | Secret or variable | OTLP endpoint URL used when no endpoint is configured in frontmatter |",
+          "| `GH_AW_DEFAULT_OTLP_HEADERS` | Secret | Exporter headers (`key=value` pairs, comma-separated) sent to that endpoint |",
+          "",
+          "Because these values are resolved at run time, setting defaults at the repository or organization level enables telemetry for agentic workflows that have not opted out.",
+        ],
+        mark: [103, 107, 110],
+        note: "The OpenTelemetry reference: with GH_AW_DEFAULT_OTLP_* set at repository or organisation level, workflows without their own observability.otlp still export telemetry.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110",
+      },
       color: "#4493f8",
       kicker: "Observability",
       head: [["OpenTelemetry", "l-grad"]],
@@ -21213,6 +22037,22 @@
     },
     {
       key: "governance",
+      evidence: {
+        kind: "yaml",
+        title: "A real job held by a protected environment",
+        file: ".github/workflows/release.md",
+        first: 584,
+        lines: [
+          "    runs-on: ubuntu-latest",
+          "    environment: gh-aw-actions-release",
+          "    steps:",
+          "      - name: Await manual approval",
+          "        run: echo \"Manual approval received. Continuing release.\"",
+        ],
+        mark: [585, 587],
+        note: "This repository's release workflow holds its sync_actions job on the gh-aw-actions-release environment, so the release continues only after that environment's manual approval.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/release.md?plain=1#L584-L588",
+      },
       color: "#4493f8",
       kicker: "Governance stays in GitHub",
       head: [["GitHub-native "], ["governance", "l-grad"]],
@@ -21270,7 +22110,7 @@
       ),
       h("div", { class: "ops-own" }, ...s.own)
     );
-    slides.push({ group: "enterprise", notes: s.notes, el });
+    slides.push({ group: "enterprise", evidence: s.evidence, notes: s.notes, el });
     if (s.key === "observability") pushTracingSlide();
   }
 
@@ -21356,6 +22196,23 @@
     );
     slides.push({
       group: "enterprise",
+      evidence: {
+        kind: "yaml",
+        title: "A real shared GitHub App import",
+        file: ".github/workflows/shared/app-config.md",
+        first: 1,
+        lines: [
+          "---",
+          "safe-outputs:",
+          "  github-app:",
+          "    client-id: ${{ vars.APP_ID }}",
+          "    private-key: ${{ secrets.APP_PRIVATE_KEY }}",
+          "---",
+        ],
+        mark: [2, 3],
+        note: "This shared import sets safe-outputs.github-app, so the importing workflow's safe-output jobs mint a GitHub App installation token from these credentials and use it for their writes.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/app-config.md?plain=1#L1-L6",
+      },
       notes:
         "What: A synthetic, illustrative org with one GitHub App on selected repositories. gh-aw mints a short-lived installation token at job start and revokes it at job end, even on failure. The agent's token is read-only; the safe-outputs job gets a separate write token. A pull request in api succeeds; a comment in web is refused because the token covers api only.\nWhy: Personal tokens can be longer-lived and broader than job-scoped installation tokens. A write needs installation, token, job permission and an allowed repository.\nWhen: Use an App whenever a workflow works outside its own repository.",
       enter() {
@@ -21519,6 +22376,25 @@
     );
     slides.push({
       group: "enterprise",
+      evidence: {
+        kind: "markdown",
+        title: "The documented broker exchange",
+        file: "docs/src/content/docs/experimental/token-broker.md",
+        first: 54,
+        lines: [
+          "    Job->>OIDC: Request identity with broker URL as audience",
+          "    OIDC-->>Job: Signed OIDC JWT",
+          "    Job->>Broker: POST token_type and oidc_token",
+          "    Note over Broker: Verify identity and authorize<br/>execution and capability",
+          "    Broker->>API: Issue credential under enrolled policy",
+          "    API-->>Broker: Credential and expiry",
+          "    Broker-->>Job: token and expires_at",
+          "    Job->>API: Use credential for authorized operations",
+        ],
+        mark: [54, 57, 60],
+        note: "The documented exchange: the job sends a signed OIDC token with the broker as audience; the broker verifies and authorizes it, then returns a credential with its expiry.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/token-broker.md?plain=1#L54-L61",
+      },
       experimental: "deployment-owned broker",
       notes:
         "What: Experimental, with synthetic claims and illustrative timing. A job presents GitHub's OpenID Connect (OIDC) token to a broker you deploy; it verifies signature, issuer, expiry and run claims, then returns a short-lived credential, revoked in a post-step. gh-aw ships the client; workflows opt in with token-broker.\nWhy: Per-job credentials bound to verified identity replace stored secrets. Any failure fails the job, with no fallback.\nWhen: Consider it if you can run a broker. It covers threat-detection and evals inference only; main-agent inference stays blocked until the firewall gains a renewable credential provider.",
@@ -21601,6 +22477,21 @@
     );
     slides.push({
       group: "enterprise",
+      evidence: {
+        kind: "markdown",
+        title: "The documented SSDF toolchain inventories",
+        file: "docs/src/content/docs/reference/ssdf.md",
+        first: 91,
+        lines: [
+          "gh-aw generates machine-readable inventories of the agentic toolchain in",
+          "CycloneDX 1.7 JSON. These support toolchain evidence (PO.3.3), release integrity",
+          "information (PS.2.1), component provenance (PS.3.2), and component maintenance",
+          "(PW.4.1, PW.4.4); they are not SBOMs for the software an agent produces.",
+        ],
+        mark: [91, 92, 94],
+        note: "The SSDF reference: gh-aw writes CycloneDX 1.7 inventories of the agentic toolchain that support SSDF evidence tasks, and says they are not SBOMs for the software an agent produces.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/ssdf.md?plain=1#L91-L94",
+      },
       id: "agentic-sbom",
       notes:
         "What: Illustrative components and run. gh aw compile --sbom writes a CycloneDX 1.7 software bill of materials (SBOM) beside each lock file, listing the actions, containers, agent engine, skills, MCP servers and compiler the workflow declares, bound to the lock's SHA-256. Anything it cannot resolve stays marked incomplete. gh aw audit then writes a run's operational BOM (OBOM) of what was observed, linked back by BOM-Link.\nWhy: Agentic workflows pull in more than code. NIST's Secure Software Development Framework (SSDF, SP 800-218) asks for component provenance (PS.3.2) and tool-generated evidence (PO.3.3). These files are evidence, not signatures, attestations or conformance.\nWhen: Turn it on when auditors ask what your agents ran with: commit the SBOMs and review audits on a schedule.",
@@ -21726,6 +22617,26 @@
     };
     slides.push({
       group: "cao",
+      evidence: {
+        kind: "yaml",
+        title: "A real shared OTLP import",
+        file: ".github/workflows/shared/otlp.md",
+        first: 6,
+        lines: [
+          "observability:",
+          "  otlp:",
+          "    endpoint:",
+          "      - url: ${{ secrets.GH_AW_OTEL_SENTRY_ENDPOINT }}",
+          "        headers:",
+          "          Authorization: ${{ secrets.GH_AW_OTEL_SENTRY_AUTHORIZATION }}",
+          "      - url: ${{ secrets.GH_AW_OTEL_GRAFANA_ENDPOINT }}",
+          "        headers:",
+          "          Authorization: ${{ secrets.GH_AW_OTEL_GRAFANA_AUTHORIZATION }}",
+        ],
+        mark: [6, 9, 12],
+        note: "The telemetry leg already ships: this shared import sends each importing workflow's spans to two OTLP backends, with endpoints and headers kept in secrets; the operations database and lake remain a prototype.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/otlp.md?plain=1#L6-L14",
+      },
       notes:
         "What: Illustrative and simulated: counts, telemetry, costs and percentages are synthetic, and each square stands for more repositories as the grid scales to a million. Runs report into OpenTelemetry, an operations database and a session data lake kept on premises. Central Agentic Ops, the gh cao research prototype, reads that data and sends cost, upgrade and fix campaigns across the fleet in waves; drift keeps reappearing and the next wave fixes it.\nWhy: At that scale nobody reads individual runs. The falling cost per fix is an illustrative goal, not a measured result.\nWhen: Think this way once you operate agents across many organisations.",
       enter() {
@@ -22563,6 +23474,23 @@
       skip = false;
     slides.push({
       group: "cao",
+      evidence: {
+        kind: "yaml",
+        title: "Real dispatcher: only the listed worker, once per run",
+        file: ".github/workflows/code-scanning-dispatcher.md",
+        first: 45,
+        lines: [
+          "safe-outputs:",
+          "  github-token: ${{ secrets.GITHUB_TOKEN }}",
+          "  dispatch-workflow:",
+          "    workflows: [code-scanning-fixer-worker]",
+          "    target-ref: ${{ github.event.repository.default_branch }}",
+          "    max: 1",
+        ],
+        mark: [47, 48, 50],
+        note: "gh-aw's own code scanning dispatcher may dispatch only its listed worker, at most once per run; the cross-repository EU CRA campaign pair on the slide is the illustrative gh cao prototype.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50",
+      },
       notes:
         "What: An illustrative, condensed pair from the EU CRA campaign in gh cao, a research prototype whose interfaces may change. The dispatcher and each worker import the same shared control component with a different role; the dispatcher may only dispatch the listed workers, each worker gets one target repository and files one advisory issue. Only the mission stays in each prompt.\nWhy: Admission, credentials, caps and reporting live in one reviewed file, so campaign authors write short prompts and cannot widen authority.\nWhen: Use this shape when one campaign fans out over many repositories.",
       enter() {
@@ -22686,6 +23614,23 @@
     const count = () => (healthy.textContent = String(tiles.filter(p => p.kind === "ok").length));
     slides.push({
       group: "cao",
+      evidence: {
+        kind: "yaml",
+        title: "Real failure triage: duplicates folded into one issue",
+        file: ".github/workflows/aw-failure-investigator.md",
+        first: 50,
+        lines: [
+          "  close-issue:",
+          "    target: \"*\"",
+          "    required-labels: [agentic-workflows]",
+          "    required-title-prefix: \"[aw]\"",
+          "    state-reason: duplicate",
+          "    max: 100",
+        ],
+        mark: [50, 53, 54],
+        note: "gh-aw's own failure investigator closes repeated [aw] failure issues as duplicates of the open tracking issue, so each root cause stays one issue; the fleet and its other loops on the slide are the illustrative gh cao prototype.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L50-L55",
+      },
       notes:
         "What: An illustrative, simulated fleet with synthetic names and counts; gh cao is a research prototype. Amber tiles show why they need attention: an old gh-aw version, a lock file drifted from its Markdown, failing runs, or heavy token use. Four loops sweep them: an atomic version bump and recompile, a drift check, a failure investigator filing one issue per root cause, and a token optimizer.\nWhy: Dozens of workflows decay quietly, and hand-editing lock files doesn't scale.\nWhen: Consider it once you maintain agentic workflows in many repositories.",
       enter() {
@@ -22825,6 +23770,24 @@
     };
     slides.push({
       group: "cao",
+      evidence: {
+        kind: "markdown",
+        title: "The specified redaction boundary",
+        file: "docs/src/content/docs/specs/unified-agent-session-specification.md",
+        first: 515,
+        lines: [
+          "**T-UAS-060 — Publication boundary.** Both persisted canonical agent events and",
+          "the unified session MUST apply the artifact secret/add-mask policy before JSON",
+          "serialization. Redaction MUST process decoded string values, including native",
+          "IDs and nested structured payloads, without mutating internal traces. Private",
+          "correlation-key exemptions used by display renderers MUST NOT exempt persisted",
+          "artifact fields. Registered masks from agent stdio MUST apply even when a native",
+          "session file is preferred.",
+        ],
+        mark: [515, 516, 517],
+        note: "The data lake itself is a research prototype; this excerpt shows the redaction rule the unified session specification sets for persisted session artifacts before JSON serialization.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/specs/unified-agent-session-specification.md?plain=1#L515-L521",
+      },
       notes:
         "What: An illustrative, simulated flow with synthetic counts; gh cao is a research prototype. Each gh-aw run writes one session file of prompts, tool calls and tokens. Capture is off by default and separately approved. A gate drops out-of-scope repositories and redacts sensitive fields; the rest becomes immutable Parquet partitions, published atomically so readers see complete snapshots.\nWhy: Fleet questions need session detail, but sessions are sensitive, so collection is opt-in and minimized. The dashboard's PostgreSQL store stays separate, with no automatic join.\nWhen: Consider it when aggregate metrics can't explain agent behaviour.",
       enter() {
@@ -23020,6 +23983,22 @@
     };
     slides.push({
       group: "cao",
+      evidence: {
+        kind: "yaml",
+        title: "Real optimizer: one costly workflow per weekday",
+        file: ".github/workflows/agentic-token-optimizer.md",
+        first: 2,
+        lines: [
+          "description: Daily optimizer that identifies a high-AIC agentic workflow, audits its runs, and recommends efficiency improvements including inline sub-agent refactors when warranted",
+          "on:",
+          "  schedule:",
+          "    - cron: \"daily around 14:00 on weekdays\"",
+          "  workflow_dispatch:",
+        ],
+        mark: [2, 5],
+        note: "gh-aw's own token optimizer picks a high-AIC workflow from its run data each weekday and recommends fixes; the Dashboard Language and gh cao MCP server on the slide are the illustrative research prototype.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6",
+      },
       notes:
         "What: An illustrative, simulated query with synthetic names and AI Credit numbers; gh cao is a research prototype. Dashboard Language is a small YAML query language that cannot run SQL, scripts or network requests, so answers stay deterministic and reviewable. A read-only, loopback MCP server exposes the queries, and results report completeness and freshness. Here it ranks workflows by spend, and audit smells point to fixes.\nWhy: Agents and people can query operations data without database access.\nWhen: Use it when an agent should choose what to optimise from fleet data.",
       enter() {
@@ -23505,6 +24484,22 @@
       group: "enterprise",
       key: "connectors",
       experimental: "connectors",
+      evidence: {
+        kind: "yaml",
+        title: "A real workflow importing a connector",
+        file: ".github/workflows/smoke-issues.md",
+        first: 19,
+        lines: [
+          "  - uses: \".github/workflows/connectors/linear.md\"",
+          "    with:",
+          "      writer-secret: LINEAR_API_KEY",
+          "      create-team-secret: LINEAR_TEAM_ID",
+          "      create-project-slug: \"810f57a7e383\"",
+        ],
+        mark: [19, 21],
+        note: "This repository's issues smoke test imports the Linear connector and passes its own inputs, such as the writer secret's name; its safe-outputs then list only the writes it needs.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-issues.md?plain=1#L19-L23",
+      },
       notes:
         "What: Experimental: a synthetic workflow and illustrative request flow; capability names come from real declarations. A connector is a Markdown file declaring one service's endpoint, separate reader and writer secret names, grants, triggers, read tools and writes. A workflow imports it and selects only what it needs; importing alone grants nothing.\nWhy: The agent sees only the chosen readers and holds no writer secret; a separate safe-outputs job performs the write, here staged as a preview.\nWhen: Use one when a workflow must work with a tracker outside GitHub, such as Jira, Linear or GitLab.",
       enter() {
@@ -23724,6 +24719,25 @@
     slides.push({
       group: "enterprise",
       under: "connectors",
+      evidence: {
+        kind: "yaml",
+        title: "A real engine on Azure with no stored key",
+        file: ".github/workflows/smoke-azure-codex.md",
+        first: 14,
+        lines: [
+          "engine:",
+          "  id: codex",
+          "  auth:",
+          "    type: github-oidc",
+          "    provider: azure",
+          "    azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}",
+          "    azure-client-id: ${{ vars.AZURE_CLIENT_ID }}",
+          "    azure-scope: ${{ vars.AI_GATEWAY_SCOPE }}",
+        ],
+        mark: [16, 17],
+        note: "This repository's Azure Codex smoke test authenticates inference with the run's GitHub OIDC token federated to Microsoft Entra, using only variables for tenant, client and scope.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-azure-codex.md?plain=1#L14-L21",
+      },
       notes:
         "What: An illustrative architecture: one run reaching seven Azure routes. Experimental connectors: Azure AI Gateway, Web IQ, Foundry IQ, Azure Monitor and Azure DevOps; supported options: Azure OpenAI and the Azure MCP server. Step through inference, grounding, ops data, work items and credentials.\nWhy: Each lane keeps its own credential. Where supported, Microsoft Entra trades the run's GitHub OIDC token for a short-lived Azure token outside the agent, with no stored-secret fallback; writes stay in safe outputs.\nWhen: Use when Azure hosts your models, knowledge or work tracking. Caveat: gh-aw publishes no Azure roadmap, so nothing here is planned.",
       enter(dir) {
@@ -23806,6 +24820,24 @@
     slides.push({
       group: "enterprise",
       experimental: "hosted receiver required",
+      evidence: {
+        kind: "yaml",
+        title: "A documented gateway subscription",
+        file: "docs/src/content/docs/reference/webhook-triggers.mdx",
+        first: 42,
+        lines: [
+          "on:",
+          "  roles: [admin, maintainer, write]",
+          "  bots: [cao-gateway]",
+          "  gateway-dispatch:",
+          "    projects-items:",
+          "      project_id: PVT_kwDOExample",
+          "      types: [edited]",
+        ],
+        mark: [44, 45, 46],
+        note: "The webhook triggers reference subscribes a workflow to Projects item edits through on.gateway-dispatch, dispatched only by the gateway's bot.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/webhook-triggers.mdx?plain=1#L42-L48",
+      },
       notes:
         "What: Experimental, with synthetic events and an illustrative flow; this is not the MCP gateway. A workflow subscribes to GitHub, Jira or Linear events. A hosted receiver, a gh cao research prototype that gh-aw doesn't ship, batches matching deliveries into a restricted repository dispatch; a compiled provenance job verifies the sending App and an OpenID Connect (OIDC) admission check before the agent reads the batch as untrusted input.\nWhy: Some events have no Actions trigger. Your deployment owns receiver, App and dispatch authority; the docs advise keeping it non-activating until that contract is enforced.\nWhen: Only if you can operate the receiver.",
       enter: () => stage.enter(),
@@ -24871,6 +25903,24 @@
     );
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real assign-to-agent gate",
+        file: ".github/workflows/issue-monster.md",
+        first: 546,
+        lines: [
+          "safe-outputs:",
+          "  assign-to-agent:",
+          "    name: copilot",
+          "    allowed: [copilot]",
+          "    required-labels: [cookie]",
+          "    max: 3",
+          "    target: \"*\"",
+        ],
+        mark: [547, 550, 551],
+        note: "Issue Monster hands at most three cookie-labelled issues per run to Copilot.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L546-L552",
+      },
       under: "prr",
       notes:
         "What: Issue Monster drains the cookie label, a queue of follow-ups filed by other workflows, every 15 minutes. The animated queue, scores and gates are illustrative. Cheap pre-activation gates check open Copilot pull requests, green builds and recent rate limits; a script filters and scores issues; only then does an agent pick up to three and assign them to Copilot.\nWhy: Deterministic gates avoid paying for an agent when nothing can proceed. Measured strip, snapshot 16 November 2026: from 19 April, 2,630 picks; 1,416 (54 percent) closed by merged Copilot pull requests, median 8.1 hours. 567 of 615 runs, 9 to 15 November, stopped before the agent. The maintainer attributed the September–October dip to an expired assign-to-agent token that was not refreshed; the gates don't check it.\nWhen: Use it to turn a backlog label into steady, capped work.",
@@ -25486,6 +26536,23 @@
     );
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real bounded scan scope",
+        file: ".github/workflows/daily-vulnhunter-scan.md",
+        first: 78,
+        lines: [
+          "          # Bounded per-run scope: the highest-risk core plus a window that rotates",
+          "          # daily through the remainder, so coverage accumulates across runs.",
+          "          CORE=20",
+          "          ROTATING=20",
+          "          DAY=$((10#$(date -u +%j)))",
+          "          TOTAL=$(wc -l < \"$RANKED\")",
+        ],
+        mark: [80, 81, 82],
+        note: "A deterministic step scopes each run to the 20 highest-risk files plus 20 from a window that rotates daily, so coverage accumulates across runs.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-vulnhunter-scan.md?plain=1#L78-L83",
+      },
       under: "improvers",
       notes:
         "What: A daily vulnerability hunt on gh-aw using the vulnhunt skill from capitalone/VulnHunter. A deterministic job picks the 20 riskiest files plus a rotating 20-file window. The agent hunts injection-class bugs, then tries to falsify each candidate: reachable, attacker-controlled, a real new capability? Survivors become one issue for Copilot to fix with a test. The files, candidates and fix in the loop are illustrative.\nWhy: Falsifying first keeps noise down. Measured, snapshot 15 November 2026: 12 findings from 22 July to 15 November, six CWE-88 argument injection; ten fixed by merged Copilot pull requests, median 9.6 hours, two superseded. 108 of 122 runs succeeded; early failures were cost caps and runtime issues.\nWhen: Use it to spread a security review across a codebase over time.",
@@ -25881,6 +26948,23 @@
     slides.push({
       id: "instrument-debug-repeat",
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real Go Logger rules",
+        file: ".github/workflows/go-logger.md",
+        first: 265,
+        lines: [
+          "2. **Add meaningful logging calls:**",
+          "   - Add logging at function entry for important functions",
+          "   - Add logging before/after state changes",
+          "   - Add logging for control flow decisions",
+          "   - Ensure log arguments don't have side effects",
+          "   - Use `log.Enabled()` check for expensive debug info",
+        ],
+        mark: [269, 270],
+        note: "The daily Go Logger workflow tells its agent to add log calls without side effects and to guard expensive debug output.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-logger.md?plain=1#L265-L270",
+      },
       under: "improvers",
       notes:
         "What: An illustrative, synthetic flow. A run fails without context, so the agent reruns it with DEBUG scoped to one namespace and DEBUG_COLORS=0; plain debug lines arrive on stderr, each naming its namespace, event and key=value state, and the agent follows it to a typo in the engine id and fixes it. Below, gh-aw's daily Go Logger workflow takes a bounded manifest, edits at most five Go files with side-effect-free log.Printf calls, runs build and fmt, and opens a pull request a human reviews and merges. Measured: every [log] pull request the workflow opened from 20 Oct to 18 Nov 2026, 13 opened and 13 merged, 52 file touches (changed files summed) and +280 lines; the latest touched one file with four log calls; snapshot 19 Nov 2026. The schedule is daily, but not every day yields a pull request, and these numbers show delivery, not a debugging speedup.\nWhy: Debug logs give an agent evidence instead of guesses. They explain behaviour; they do not prove correctness, and they must never carry tokens or payloads.\nWhen: Use it when agents debug your CLI or service and failures are silent.",
@@ -26196,6 +27280,22 @@
     const stats = h("div", { class: "ct-stats" }, ...STATS.map(([, lab, a, b], i) => h("div", { class: "ct-stat", style: `--a:${a};--b:${b}` }, nums[i], h("div", { class: "ct-lab" }, lab))));
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real mining brief",
+        file: ".github/workflows/linter-miner.md",
+        first: 214,
+        lines: [
+          "Look for:",
+          "- Review comments mentioning specific Go constructs (e.g. \"forgot defer\", \"ignored error\", \"nil check\", \"context not passed\")",
+          "- Bug reports that could have been caught by a linter",
+          "- Discussions about code quality, linting, or static analysis",
+          "- Repeating patterns mentioned across multiple threads",
+        ],
+        mark: [215, 218],
+        note: "Linter Miner searches recent discussions and issues for recurring review corrections that a Go linter could catch.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/linter-miner.md?plain=1#L214-L218",
+      },
       under: "dreaming",
       notes:
         "What: The loop is illustrative of three gh-aw workflows; the feed and numbers are mined from gh-aw history, 15 May to 11 November 2026. Linter Miner finds one uncaught pattern a day and opens a Go analyzer pull request: 73 opened, 65 merged, most after review fixes. LintMonster runs merged analyzers daily and keeps one tracking issue per category, 235 so far; 92 merged Copilot pull requests closed them, changing 54,128 lines. For example, sortslice merged on 8 June and the next day every sort.Slice call moved to slices.SortFunc.\nWhy: Human review corrections become deterministic checks, so no model is needed to catch them again.\nWhen: Use it when reviewers keep flagging the same code pattern.",
@@ -26551,6 +27651,21 @@
     };
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real strategy split",
+        file: ".github/workflows/sergo.md",
+        first: 111,
+        lines: [
+          "3) Select strategy using a strict 50/50 split.",
+          "- 50% cached reuse: prefer proven strategies with high success and stale recency.",
+          "- 50% new exploration: use underused Serena tools, novel combinations, or new target areas.",
+          "- Document strategy name, tools, targets, success criteria, and rationale.",
+        ],
+        mark: [111, 112, 113],
+        note: "Sergo splits each run evenly between reusing proven cached strategies and exploring new ones.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/sergo.md?plain=1#L111-L114",
+      },
       under: "dreaming",
       notes:
         "What: The animation and pattern grid are illustrative and synthetic, showing the idea behind early Sergo, gh-aw's daily Go analysis agent. Each run reads a strategy cache, a JSONL log of past strategies and scores, then spends half its effort reusing what worked and half exploring something untried. Repeated findings become deterministic linters. The bottom strip is measured from Sergo's repo memory and labelled sergo issues and pull requests, 16 April to 14 November 2026: 128 cached runs, 667 findings, falling from 8.3 per run in May to 3.3 in October, with no runs cached in August; 287 issues, 164 merged fix pull requests, and 17 merged pull requests Sergo opened itself, 13 from one cached strategy. Cache lines are real but shortened.\nWhy: Memory turns independent coin tosses into a systematic search that doesn't repeat itself.\nWhen: Use it for open-ended analysis that should cover new ground each run.",
@@ -26706,6 +27821,21 @@
     };
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real grouping rule",
+        file: ".github/workflows/semantic-function-refactor.md",
+        first: 129,
+        lines: [
+          "Group the supplied functions by naming, receiver/data types and purpose.",
+          "Compare bodies for nontrivial duplicate logic, or identify a clear mismatch",
+          "between a function's purpose and its file's feature. Similar names alone, routine",
+          "Go idioms, helpers under five lines and speculative generics are not findings.",
+        ],
+        mark: [129, 130, 131],
+        note: "The refactoring agent groups functions by naming, types and purpose, and flags a function whose purpose does not match its file.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L129-L132",
+      },
       under: "improvers",
       notes:
         "What: A real report from gh-aw's Semantic Function Refactoring workflow, issue 30711 of 7 May 2026; the scan, beams and chip animation are illustrative. Instead of matching text, the agent read what each function is for and grouped 3,727 functions across 762 Go files by intent, using Serena language-server analysis. It found no true duplicates, but misplaced code: env.go held only YAML helpers, and five validators sat in unrelated files. Copilot's pull request 30770 merged the same day, moving them.\nWhy: Text-based duplicate detectors miss code that is in the wrong place rather than copied.\nWhen: Use it for package structure clean-up. The workflow now reviews a small rotating slice of functions each day.",
@@ -26897,6 +28027,22 @@
       el.setAttribute("class", el.id === "fvStat" ? "fv-stat " + cls : "fv-count");
       return s;
     };
+    // Show evidence, placed bottom right, clear of the measured card
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "Real TLC test workflow",
+      file: ".github/workflows/daily-tlc-test-expert.md",
+      first: 2,
+      lines: [
+        "name: Daily TLC Test Expert",
+        "description: Check one existing TLA+ specification daily and maintain implementation-level unit tests derived from its invariants and traces.",
+        "intent: Keep implementation regression tests aligned with existing formal specifications using reproducible, bounded model-checking evidence.",
+      ],
+      mark: [3, 4],
+      note: "A daily workflow checks one TLA+ specification and keeps unit tests derived from its invariants and traces.",
+      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-tlc-test-expert.md?plain=1#L2-L4",
+    });
+    evb.classList.add("smt-evb");
     slides.push({
       group: "process",
       under: "specs",
@@ -27019,7 +28165,8 @@
           h("div", { class: "smt-run" }, h("i", { class: "g" }, "✓"), "2 Oct – 14 Nov · 35 merged PRs changed the spec"),
           h("div", { class: "smt-cap" }, "specs/work-queue · TLC 7 Oct, 11 Nov · flow illustrative")
         ),
-        svg
+        svg,
+        evb
       ),
     });
   }
@@ -27214,6 +28361,23 @@
       fired = new Set();
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real work queue check",
+        file: ".github/workflows/daily-work-queue-formal-verification.md",
+        first: 2,
+        lines: [
+          "name: Daily Work Queue Formal Verification",
+          "engine:",
+          "  id: copilot",
+          "  copilot-sdk: true",
+          "description: Collect bounded TLC evidence for the work queue v4 model (WorkQueueV4) and prepare an artifact handoff for later agents.",
+          "intent: Give maintainers and analysis agents reproducible evidence about unresolved work-queue formal verification without treating partial searches as proofs.",
+        ],
+        mark: [6, 7],
+        note: "A daily job collects bounded TLC evidence for the WorkQueueV4 model and does not treat partial searches as proofs.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-work-queue-formal-verification.md?plain=1#L2-L7",
+      },
       under: "specs",
       notes:
         "What: An illustrative, simplified grouping of gh-aw's work-queue TLA+ modules; names are real. Lifecycle: work stays open until one claim wins; completion is terminal. Compare-and-swap: the queue branch's git log is the only authority, and appends succeed only if the base still equals the head. Dependencies: successors start after predecessors' verified results. Broken mutants must fail; witnesses must be reached.\nWhy: It shows what a durable agent queue must guarantee. Bounded checks are strong evidence, not a proof.\nWhen: Use it as a template when designing coordination between agents.",
@@ -27389,6 +28553,21 @@
     };
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real Go Fan workflow",
+        file: ".github/workflows/go-fan.md",
+        first: 26,
+        lines: [
+          "    title-prefix: \"[go-fan] \"",
+          "- shared/go-source-analysis.md",
+          "- shared/otlp.md",
+          "description: \"Daily Go module usage reviewer - analyzes direct dependencies prioritizing recently updated ones\"",
+        ],
+        mark: [26, 29],
+        note: "Go Fan files [go-fan] issues after reviewing direct Go dependencies, prioritizing recently updated ones.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L26-L29",
+      },
       under: "improvers",
       notes:
         "What: The loop is illustrative. Each weekday Go Fan reads go.mod, picks the next direct dependency it has not reviewed, studies the README, release notes and changelog, and compares them with how the code uses it: ignored APIs, deprecated calls, changed defaults. It files one review issue; maintainers assign good ones to Copilot. Measured from gh-aw history, February to November 2026: 121 review issues covering 28 modules; 43 merged Copilot pull requests closed them, changing 16,372 lines. Titles are shortened; earlier reviews were discussions and are not counted. Example: the lipgloss review ranked one recommendation High, honoring NO_COLOR and degrading colour depth through a colour-profile writer; Copilot's merged pull request 42945 shipped it across 17 files (+205 −56), linked in the caption.\nWhy: Dependabot bumps versions; Go Fan explains what changed and how to use it.\nWhen: Use it for dependencies you rely on heavily but rarely reread.",
@@ -28034,6 +29213,23 @@
     };
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real accessibility audit step",
+        file: ".github/workflows/daily-multi-device-docs-tester.md",
+        first: 231,
+        lines: [
+          "For each device viewport, use playwright-cli to:",
+          "- Open browser with `--config \"${{ github.workspace }}/.playwright/cli.config.json\"` once per run",
+          "- Set viewport size and navigate to `http://localhost:4321/gh-aw/`",
+          "- Take screenshots and run accessibility audits",
+          "- Test interactions (navigation, search, buttons)",
+          "- Check for layout issues (overflow, truncation, broken layouts)",
+        ],
+        mark: [233, 234],
+        note: "For each device viewport, the docs tester takes screenshots and runs accessibility audits.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L231-L236",
+      },
       under: "improvers",
       notes:
         "What: The loop on the left is illustrative. Every day the Multi-Device Docs Tester builds the docs site, drives Playwright across ten phone, tablet and desktop viewports and files one severity report with accessibility findings; Copilot fixes it and a maintainer merges. Press → to walk the loop. The timeline is measured: 17 merged accessibility fixes that closed those reports, 13 Jan to 3 Dec 2026, by category; success criteria are mapped from the pull request descriptions. The skip link and the page heading regressed and were fixed again. Reports are agent checklists, not axe or Lighthouse scores, so there is no score trend; the line counts fixes. The latest report, 3 Dec 2026, passed all ten viewports with one warning, multiple h1, fixed that day.\nWhy: Accessibility drifts as a site changes; a daily check catches drift while the fix is still one small, reviewable pull request.\nWhen: Point it at any site with a preview build. Automated checks do not establish WCAG conformance, so keep manual audits with assistive technology.",
@@ -28232,6 +29428,27 @@
     );
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real ADR write scope",
+        file: ".github/workflows/design-decision-gate.md",
+        first: 86,
+        lines: [
+          "safe-outputs:",
+          "  add-comment:",
+          "    max: 2",
+          "    hide-older-comments: true",
+          "  push-to-pull-request-branch:",
+          "    allowed-files:",
+          "      - docs/adr/**",
+          "    patch-format: bundle",
+          "    exclude-lock-yml: true",
+          "    ignore-missing-branch-failure: true",
+        ],
+        mark: [90, 91, 92],
+        note: "The gate may comment and push to the pull request branch, but only files under docs/adr.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/design-decision-gate.md?plain=1#L86-L95",
+      },
       under: "prr",
       notes:
         "What: The pull request, decision record, review and next agent in the flow are an illustrative example. When a pull request is ready for review and carries a design decision with no linked architecture decision record (ADR), the Design Decision Gate drafts one: context, decision, alternatives and consequences. The author and a maintainer finish it, and it merges with the code. Measured on gh-aw main, snapshot 16 November 2026: 980 ADR files since 11 April 2026, 163 in the last 30 days, 582 with the drafting agent's footer; 799 still say Draft.\nWhy: Agents and people later read ADRs to learn why code was built that way. Limitation: drafts merge but are rarely finalised.\nWhen: Use it when design reasoning tends to vanish into pull request threads.",
@@ -28477,6 +29694,29 @@
       scanAt = 0;
       script();
     };
+    // Show evidence, placed below the top-right slot, clear of the long kicker
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "Real spec enforcer",
+      file: ".github/workflows/spec-enforcer.md",
+      first: 27,
+      lines: [
+        "safe-outputs:",
+        "  create-pull-request:",
+        "    expires: 3d",
+        "    labels:",
+        "    - pkg-specifications",
+        "    - testing",
+        "    - automation",
+        "    title-prefix: \"[spec-enforcer] \"",
+        "  upload-code-coverage:",
+        "description: Generates and maintains specification-driven test suites for each Go package, relying on README.md specifications rather than source code",
+      ],
+      mark: [28, 34, 36],
+      note: "Spec Enforcer opens pull requests with test suites generated from each Go package's README.md specification rather than its source code.",
+      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/spec-enforcer.md?plain=1#L27-L36",
+    });
+    evb.classList.add("evb-slot", "evb-low");
     slides.push({
       group: "process",
       key: "specs",
@@ -28518,7 +29758,8 @@
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Humans state intent, agents write the RFC spec, test it and extract it from every change"), h("h2", {}, letters("Spec-driven "), letters("testing", "l-grad"))),
         svg,
         sdmStrip,
-        h("div", { class: "sdm-cap" }, h("b", {}, "MEASURED "), "all-time · 30 Mar – 14 Nov 2026 (229 days) · snapshot 14 Nov 2026 · PRs/issues by title prefix · flow illustrative")
+        h("div", { class: "sdm-cap" }, h("b", {}, "MEASURED "), "all-time · 30 Mar – 14 Nov 2026 (229 days) · snapshot 14 Nov 2026 · PRs/issues by title prefix · flow illustrative"),
+        evb
       ),
     });
   }
@@ -28762,6 +30003,28 @@
       scanAt = 0;
       script();
     };
+    // Show evidence, placed below the top-right slot, clear of the long kicker
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "Real doc healer",
+      file: ".github/workflows/daily-doc-healer.md",
+      first: 33,
+      lines: [
+        "  create-pull-request:",
+        "    expires: 3d",
+        "    draft: true",
+        "    labels:",
+        "    - documentation",
+        "    - automation",
+        "    title-prefix: \"[docs] \"",
+        "  noop: null",
+        "description: Self-healing companion to the Daily Documentation Updater that detects documentation gaps missed by DDUw and proposes corrections",
+      ],
+      mark: [33, 41],
+      note: "The healer detects documentation gaps the daily updater missed and proposes corrections as draft pull requests.",
+      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L33-L41",
+    });
+    evb.classList.add("evb-slot", "evb-low");
     slides.push({
       group: "process",
       key: "docs",
@@ -28803,7 +30066,8 @@
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Agents write, trim and test the docs every day, and a healer teaches the writer what it missed"), h("h2", {}, letters("Docs that "), letters("heal", "l-grad"))),
         svg,
         dhm,
-        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 14 Nov 2026 · PRs 10 Oct 2025–14 Nov 2026 (400 d) · healer issues 26 Feb–30 Oct 2026 (246 d) · loop illustrative")
+        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 14 Nov 2026 · PRs 10 Oct 2025–14 Nov 2026 (400 d) · healer issues 26 Feb–30 Oct 2026 (246 d) · loop illustrative"),
+        evb
       ),
     });
   }
@@ -29106,6 +30370,27 @@
       scanning = null;
       script();
     };
+    // Show evidence, placed below the top-right slot, clear of the long kicker
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "Real device matrix",
+      file: ".github/workflows/daily-multi-device-docs-tester.md",
+      first: 6,
+      lines: [
+        "on:",
+        "  schedule: daily",
+        "  workflow_dispatch:",
+        "    inputs:",
+        "      devices:",
+        "        description: 'Device types to test (comma-separated: mobile,tablet,desktop)'",
+        "        required: false",
+        "        default: 'mobile,tablet,desktop'",
+      ],
+      mark: [7, 13],
+      note: "The docs tester runs daily and defaults to mobile, tablet and desktop devices.",
+      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L6-L13",
+    });
+    evb.classList.add("evb-slot", "evb-low");
     slides.push({
       group: "process",
       under: "docs",
@@ -29155,7 +30440,8 @@
         ),
         svg,
         mdm,
-        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 15 Nov 2026 · reports 7 Dec 2025–15 Nov 2026 (343 d) · loop illustrative")
+        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 15 Nov 2026 · reports 7 Dec 2025–15 Nov 2026 (343 d) · loop illustrative"),
+        evb
       ),
     });
   }
@@ -29469,6 +30755,23 @@
       fly = null;
       script();
     };
+    // Show evidence, placed below the top-right slot, clear of the long kicker
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "Real prefix probe",
+      file: ".github/workflows/agent-persona-explorer.md",
+      first: 82,
+      lines: [
+        "- Test information availability as well as response quality. Copilot CLI",
+        "  prompt-file queries may expose only the first **8,000 UTF-8 bytes**.",
+        "  Run the [paired prefix probe](#paired-prefix-probe) on one selected scenario,",
+        "  holding task, persona, model and scoring rubric fixed.",
+      ],
+      mark: [83, 84],
+      note: "The persona explorer reruns one scenario on only the first 8,000 bytes of guidance to find rules the cut hides.",
+      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-persona-explorer.md?plain=1#L82-L85",
+    });
+    evb.classList.add("evb-slot", "evb-low");
     slides.push({
       group: "process",
       under: "docs",
@@ -29510,7 +30813,8 @@
         ),
         svg,
         ppm,
-        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 15 Nov 2026 · reports 8 Jun–15 Nov 2026 (160 d) · loop illustrative")
+        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 15 Nov 2026 · reports 8 Jun–15 Nov 2026 (160 d) · loop illustrative"),
+        evb
       ),
     });
   }
@@ -29642,6 +30946,20 @@
     };
     slides.push({
       group: "process",
+      evidence: {
+        kind: "yaml",
+        title: "Real dictation brief",
+        file: ".github/workflows/dictation-prompt.md",
+        first: 69,
+        lines: [
+          "Create a concise dictation instruction file at `DICTATION.md` that:",
+          "1. Contains a glossary of exactly 256 project-specific terms extracted from documentation",
+          "2. Provides instructions for fixing speech-to-text errors (ambiguous terms, spacing, hyphenation)",
+        ],
+        mark: [70, 71],
+        note: "A weekly workflow regenerates DICTATION.md with a 256-term glossary and rules for fixing speech-to-text errors.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/dictation-prompt.md?plain=1#L69-L71",
+      },
       notes:
         "What: Illustrative: phrases come from gh-aw's real DICTATION.md, but grep counts and renames are synthetic, and the maintainer is the Mona avatar. Speech-to-text writes cash memory for cache-memory, so grep finds nothing. DICTATION.md, pasted into your dictation app, maps spoken forms to exact identifiers. A daily agent proposes speakable function names, and a weekly one adds new terms by pull request for the maintainer to review.\nWhy: Agents search exact tokens; dictation produces words. A shared glossary bridges them.\nWhen: Use it if you prompt agents by voice in a codebase full of compound identifiers.",
       enter() {
@@ -30225,6 +31543,26 @@
       h("div", { class: "dhm-k" }, kpi("5,826", "@copilot", "nudges"), kpi("2,623", "pull requests", "nudged"), kpi("71%", "answered", "by Copilot", "g"), kpi("90%", "merged, median", "1.8 h after a nudge", "g")),
       tlSvg
     );
+    // Show evidence, placed below the top-right slot, clear of the long kicker
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "Real Copilot hand-off",
+      file: ".github/workflows/pr-sous-chef.md",
+      first: 125,
+      lines: [
+        "  mentions:",
+        "    allowed: [\"@copilot\"]",
+        "  assign-to-agent:",
+        "    name: copilot",
+        "    allowed: [copilot]",
+        "    target: \"*\"",
+        "    max: 4",
+      ],
+      mark: [126, 127, 128],
+      note: "Sous Chef may mention only @copilot and assign up to four pull requests to Copilot per run.",
+      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L125-L131",
+    });
+    evb.classList.add("evb-slot", "evb-low");
     slides.push({
       group: "process",
       under: "prr",
@@ -30262,7 +31600,8 @@
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Finds pull requests that sit idle with work waiting, and nudges Copilot to pick them back up"), h("h2", {}, letters("PR Sous "), letters("Chef", "l-grad"))),
         svg,
         pscm,
-        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 17 Nov 2026 · PR comments 13 May–16 Nov 2026 (188 d) · flow illustrative")
+        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 17 Nov 2026 · PR comments 13 May–16 Nov 2026 (188 d) · flow illustrative"),
+        evb
       ),
     });
   }
@@ -30395,7 +31734,7 @@
       lines: ["safe-outputs:", "  create-pull-request:", "    draft: true", '    title-prefix: "[cloclo] "', "    labels: [automation, cloclo]", "    excluded-files:", '      - ".github/workflows/*.lock.yml"', "    protected-files: fallback-to-issue"],
       mark: [54, 55, 56],
       note: "excluded-files drops compiled lock files before the patch is built; protected-files: fallback-to-issue turns a protected edit into a review issue instead of a pull request (run 2).",
-      href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L49-L56",
+      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L49-L56",
     });
     evb.classList.add("cpr-evb");
     const cap = h("div", { class: "cpr-cap" }, runT, runB, runR);

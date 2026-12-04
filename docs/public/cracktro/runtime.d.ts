@@ -259,8 +259,8 @@ declare namespace CracktroDeck {
 
   /** A bundled excerpt for the Show evidence panel; `evidence(cfg)` validates it and returns the slide's trigger button. */
   interface Evidence {
-    /** `yaml` (a workflow config excerpt), `diff` (a pull request diff) or `run` (a recorded run log); sets the panel label. */
-    kind: "yaml" | "diff" | "run";
+    /** `yaml` (a workflow or config excerpt), `markdown` (a prompt, agent or docs excerpt), `diff` (a pull request diff) or `run` (a recorded run log); sets the panel label. `yaml` and `markdown` must link their exact lines at a pinned commit in code view. */
+    kind: "yaml" | "markdown" | "diff" | "run";
     /** The panel heading. */
     title: string;
     /** Source path shown under the heading, e.g. `.github/workflows/example.md`. */
