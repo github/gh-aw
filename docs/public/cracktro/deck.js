@@ -27525,6 +27525,46 @@
             osc("sine", hz(human ? 76 : 79), t, 0.08, 0.015);
           });
       })(),
+      // break timer (runtime `timer`): a mechanical tick-tock and a Casio-style alarm. They use play, not cue, so they
+      // sound minutes after the last slide change, and they go to the dry bus: an echo would blur the beat.
+      clock: (() => {
+        const vol = () => Math.max(0, sk.volume ?? 1);
+        const snap = (t, f, v, q, rel) => {
+          const src = ac.createBufferSource(),
+            bp = ac.createBiquadFilter(),
+            g = ac.createGain();
+          src.buffer = noise();
+          bp.type = "bandpass";
+          bp.frequency.value = f;
+          bp.Q.value = q;
+          src.connect(bp);
+          bp.connect(g);
+          g.connect(dry);
+          env(g, t, 0.0008, v, rel);
+          src.start(t, Math.random() * 0.5);
+          src.stop(t + rel + 0.02);
+        };
+        return {
+          // one escapement beat `at` seconds from now; odd seconds tock a little lower, like a pendulum clock
+          tick: (n, at = 0) =>
+            play(t => {
+              const v = vol(),
+                lo = n % 2 ? 0.82 : 1;
+              t += Math.max(0, at);
+              snap(t, 3600 * lo, 0.16 * v, 7, 0.016);
+              snap(t + 0.009, 2300 * lo, 0.07 * v, 9, 0.012);
+              osc("sine", 1350 * lo, t, 0.045, 0.014 * v, { dest: dry, a: 0.001 });
+              osc("triangle", 190 * lo, t, 0.03, 0.03 * v, { f1: 120, dest: dry, a: 0.001 });
+            }),
+          // zero: three bursts of four square pips, a digital watch alarm
+          ring: () =>
+            play(t => {
+              const v = vol();
+              for (let b = 0; b < 3; b++)
+                for (let i = 0; i < 4; i++) osc("square", 2730, t + b * 0.8 + i * 0.1, 0.045, 0.022 * v, { dest: dry, a: 0.002 });
+            }),
+        };
+      })(),
       // model routing: a tiny dot per routed call; expensive = deep bass, economy = high tick
       route: (() => {
         let last = 0;
