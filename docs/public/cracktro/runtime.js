@@ -153,6 +153,370 @@
   const PRESENTER = !EMBED && loadFlag("presenter");
   const PRESENTER_SID = PRESENTER ? String(loadParam("presenter")) : "";
 
+  // ---------- synth ----------
+  // synth(def) builds a CracktroDeck.Sound from a declaration: a tiny WebAudio synth with shared voices (tone, bell,
+  // pad, osc, click, whoosh), a per-slide bus and the mute, skin and in-slide cue rules every deck needs. `def` (or a
+  // function of the voice kit returning it) names band music and in-slide sounds as event lists or functions; see
+  // runtime.d.ts SynthDef. Nothing touches WebAudio until the first unmuted sound, so a muted deck costs nothing.
+  /**
+   * @param {CracktroDeck.SynthDef | ((kit: CracktroDeck.SynthKit) => CracktroDeck.SynthDef)} [def]
+   * @returns {CracktroDeck.Sound & Record<string, any>}
+   */
+  const synth = (def = {}) => {
+    // `out` is the current slide's bus; cut() fades and replaces it on every slide change, so long themes and drones
+    // scheduled for one slide never leak into the next. `master` persists (delay and compressor); `dry` skips the echo.
+    let ac = null,
+      master = null,
+      out = null,
+      dry = null,
+      fbG = null,
+      wetG = null,
+      tr = 0, // semitone shift for tone/bell/pad while a band's music is scheduled
+      sk = {}, // the active skin's sound style (theme()): { wave, bell, detune, transpose, music, echo, volume }
+      cueSince = 0,
+      noiseBuf = null;
+    const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
+    const hz = m => 440 * 2 ** ((m - 69) / 12);
+    const mix = () => {
+      if (!ac) return;
+      const echo = Math.max(0, sk.echo ?? 1);
+      master.gain.value = 0.5 * Math.max(0, sk.volume ?? 1);
+      fbG.gain.value = Math.min(0.85, 0.38 * echo);
+      wetG.gain.value = 0.32 * echo;
+    };
+    const init = () => {
+      if (ac) {
+        if (ac.state === "suspended") ac.resume();
+        return ac;
+      }
+      const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
+      if (!AC) return null;
+      ac = new AC();
+      master = ac.createGain();
+      master.gain.value = 0.5;
+      out = ac.createGain();
+      out.connect(master);
+      const comp = ac.createDynamicsCompressor();
+      dry = ac.createGain();
+      dry.gain.value = 0.5;
+      dry.connect(comp);
+      const dl = ac.createDelay(1),
+        fb = ac.createGain(),
+        wet = ac.createGain(),
+        lp = ac.createBiquadFilter();
+      dl.delayTime.value = 0.27;
+      fb.gain.value = 0.38;
+      wet.gain.value = 0.32;
+      lp.type = "lowpass";
+      lp.frequency.value = 2600;
+      master.connect(comp);
+      master.connect(dl);
+      dl.connect(lp);
+      lp.connect(fb);
+      fb.connect(dl);
+      lp.connect(wet);
+      wet.connect(comp);
+      comp.connect(ac.destination);
+      fbG = fb;
+      wetG = wet;
+      mix();
+      return ac;
+    };
+    const cut = () => {
+      if (!ac) return;
+      cueSince = ac.currentTime;
+      const old = out,
+        t = ac.currentTime;
+      old.gain.cancelScheduledValues(t);
+      old.gain.setValueAtTime(old.gain.value, t);
+      old.gain.linearRampToValueAtTime(0, t + 0.25);
+      setTimeout(() => old.disconnect(), 400);
+      out = ac.createGain();
+      out.connect(master);
+    };
+    const noise = () => {
+      if (noiseBuf) return noiseBuf;
+      noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      return noiseBuf;
+    };
+    // A GainNode passes at full gain (1) until its first scheduled event, so silence it right away:
+    // a source started before `t` must not blast an unshaped burst into the speaker.
+    const env = (g, t, a, peak, rel) => {
+      g.gain.value = 0.0001;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(peak, t + a);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + a + rel);
+    };
+    const tone = (m, t, { type = "triangle", dur = 0.5, vol = 0.18, cutoff = 3000, detune = 7, dest = out } = {}) => {
+      const f = ac.createBiquadFilter(),
+        g = ac.createGain();
+      f.type = "lowpass";
+      f.Q.value = 6;
+      f.frequency.setValueAtTime(cutoff, t);
+      f.frequency.exponentialRampToValueAtTime(400, t + dur);
+      [-detune, detune].forEach(dt => {
+        const o = ac.createOscillator();
+        o.type = sk.wave || type;
+        o.frequency.value = hz(m + tr);
+        o.detune.value = dt * (sk.detune ?? 1);
+        o.connect(f);
+        o.start(t);
+        o.stop(t + dur + 0.05);
+      });
+      f.connect(g);
+      g.connect(dest);
+      env(g, t, 0.008, vol, dur);
+    };
+    const whoosh = (t, dir) => {
+      const src = ac.createBufferSource(),
+        f = ac.createBiquadFilter(),
+        g = ac.createGain(),
+        pan = ac.createStereoPanner?.();
+      src.buffer = noise();
+      f.type = "bandpass";
+      f.Q.value = 1.4;
+      const [a, b] = dir > 0 ? [300, 5200] : [5200, 300];
+      f.frequency.setValueAtTime(a, t);
+      f.frequency.exponentialRampToValueAtTime(b, t + 0.42);
+      src.connect(f);
+      f.connect(g);
+      if (pan) {
+        pan.pan.setValueAtTime(-0.8 * dir, t);
+        pan.pan.linearRampToValueAtTime(0.8 * dir, t + 0.45);
+        g.connect(pan);
+        pan.connect(out);
+      } else g.connect(out);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.115, t + 0.18);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+      src.start(t, Math.random() * 0.4);
+      src.stop(t + 0.55);
+      // sub drop for weight: starts silent with the envelope and swells in, so small speakers get no click
+      const o = ac.createOscillator(),
+        og = ac.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(dir > 0 ? 90 : 60, t + 0.12);
+      o.frequency.exponentialRampToValueAtTime(dir > 0 ? 50 : 80, t + 0.5);
+      o.connect(og);
+      og.connect(out);
+      env(og, t + 0.12, 0.06, 0.16, 0.36);
+      o.start(t + 0.12);
+      o.stop(t + 0.6);
+    };
+    const osc = (type, f0, t, dur, vol, { f1 = f0, dest = out, a = 0.005 } = {}) => {
+      const o = ac.createOscillator(),
+        g = ac.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f0, t);
+      if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      o.connect(g);
+      g.connect(dest);
+      env(g, t, a, vol, dur);
+      o.start(t);
+      o.stop(t + a + dur + 0.05);
+    };
+    const bell = (m, t, vol = 0.08, dur = 1.6, dest = out) =>
+      [
+        [1, 1],
+        [2.76, 0.4],
+        [5.4, 0.18],
+        [8.93, 0.08],
+      ].forEach(([r, v]) => osc(sk.bell || "sine", hz(m + tr) * r, t, dur / r ** 0.4, vol * v, { dest }));
+    const pan = p => {
+      const n = ac.createStereoPanner?.();
+      if (!n) return out;
+      n.pan.value = p;
+      n.connect(out);
+      return n;
+    };
+    const click = (t, f = 3000, vol = 0.12, q = 4, dest = out) => {
+      const src = ac.createBufferSource(),
+        bp = ac.createBiquadFilter(),
+        g = ac.createGain();
+      src.buffer = noise();
+      bp.type = "bandpass";
+      bp.frequency.value = f;
+      bp.Q.value = q;
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(dest);
+      env(g, t, 0.001, vol, 0.03);
+      src.start(t, Math.random() * 0.5);
+      src.stop(t + 0.05);
+    };
+    const pad = (ms, t, dur, vol = 0.05, type = "sawtooth", cut = 1800, dest = out) =>
+      ms.forEach(m => {
+        const f = ac.createBiquadFilter(),
+          g = ac.createGain();
+        f.type = "lowpass";
+        f.frequency.setValueAtTime(300, t);
+        f.frequency.linearRampToValueAtTime(cut, t + dur * 0.5);
+        f.frequency.linearRampToValueAtTime(400, t + dur);
+        [-9, 9].forEach(d => {
+          const o = ac.createOscillator();
+          o.type = sk.wave || type;
+          o.frequency.value = hz(m + tr);
+          o.detune.value = d * (sk.detune ?? 1);
+          o.connect(f);
+          o.start(t);
+          o.stop(t + dur + 0.1);
+        });
+        f.connect(g);
+        g.connect(dest);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.4);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      });
+    // One declarative event (SynthEvent) at time base `t`: `note` may be a list, played together, or `every` seconds
+    // apart; `pan` (-1..1) places it; `dry` skips the echo. Unset fields keep each voice's defaults.
+    const VOICES = {
+      tone: (e, m, t, dest) => tone(m, t, { type: e.type, dur: e.dur, vol: e.vol, cutoff: e.cutoff, detune: e.detune, dest }),
+      bell: (e, m, t, dest) => bell(m, t, e.vol, e.dur, dest),
+      osc: (e, m, t, dest) => osc(e.type || "sine", e.hz ?? hz(m), t, e.dur ?? 0.2, e.vol ?? 0.05, { f1: e.to ?? (e.toNote != null ? hz(e.toNote) : undefined), dest, a: e.attack }),
+      click: (e, m, t, dest) => click(t, e.hz, e.vol, e.q, dest),
+    };
+    const schedule = (events, t0) => {
+      for (const e of events) {
+        const t = t0 + (e.at || 0),
+          dest = e.dry ? dry : e.pan != null ? pan(e.pan) : out;
+        if (e.voice === "pad") {
+          pad([].concat(e.note), t, e.dur ?? 2, e.vol, e.type, e.cutoff, dest);
+          continue;
+        }
+        const play = VOICES[e.voice];
+        if (!play) throw new Error(`CracktroDeck.synth: unknown voice "${e.voice}"`);
+        const notes = e.note == null ? [undefined] : [].concat(e.note);
+        notes.forEach((m, i) => play(e, m, t + i * (e.every || 0), dest));
+      }
+    };
+    const play = fn => {
+      if (muted || !init()) return;
+      fn(ac.currentTime + 0.01);
+    };
+    // In-slide event sounds (pops, keys, pings) only play while the slide is fresh, so looping animations don't
+    // repeat their melody forever. Entering a slide or stepping restarts the window.
+    const CUE_WINDOW = 15;
+    const cue = fn => {
+      if (ac && ac.currentTime - cueSince > CUE_WINDOW) return;
+      play(fn);
+    };
+    let muted = true;
+    const kit = {
+      get ac() {
+        return ac;
+      },
+      get out() {
+        return out;
+      },
+      get master() {
+        return master;
+      },
+      get dry() {
+        return dry;
+      },
+      get style() {
+        return sk;
+      },
+      get muted() {
+        return muted;
+      },
+      init,
+      hz,
+      env,
+      noise,
+      tone,
+      bell,
+      osc,
+      click,
+      pad,
+      pan,
+      whoosh,
+      play,
+      cue,
+      schedule,
+    };
+    /** @type {CracktroDeck.SynthDef} */
+    const spec = (typeof def === "function" ? def(kit) : def) || {};
+    const key = spec.storage || "aw-mute";
+    // an embedded slide and the presenter window stay silent without touching the saved preference
+    muted =
+      EMBED ||
+      PRESENTER ||
+      (() => {
+        try {
+          const v = localStorage.getItem(key);
+          return v == null ? !!spec.muted : v === "1";
+        } catch {
+          return !!spec.muted;
+        }
+      })();
+    const run = (x, t, args) => (typeof x === "function" ? x(t, ...args) : schedule(x, t));
+    const MUSIC = spec.music || {};
+    const api = {
+      unlock: init,
+      cut,
+      // a presenter step inside a slide restarts the in-slide sound window
+      touch: () => ac && (cueSince = ac.currentTime),
+      techno(_level) {},
+      // a slide change: the whoosh, then the band's music shifted by `shift` semitones. The skin may transpose it,
+      // swap in one theme for every band (`music: "<name>"`) or drop it (`music: false`).
+      slide: (dir, music, shift = 0) =>
+        play(t => {
+          if (spec.whoosh !== false) whoosh(t, dir);
+          if (sk.music === false) return;
+          tr = shift + (sk.transpose || 0);
+          try {
+            const m = MUSIC[typeof sk.music === "string" && MUSIC[sk.music] ? sk.music : music];
+            if (m) run(m, t, []);
+          } finally {
+            tr = 0;
+          }
+        }),
+      step: (dir = 1) =>
+        play(t => {
+          const m = 72 + SCALE[(Math.random() * 6) | 0];
+          tone(dir > 0 ? m : m - 5, t, { type: "square", dur: 0.18, vol: 0.06, cutoff: 4200, detune: 4 });
+          tone(dir > 0 ? m + 12 : m - 17, t + 0.06, { type: "triangle", dur: 0.25, vol: 0.05, cutoff: 5000, detune: 2 });
+        }),
+      // runtime skin hook (CracktroDeck create `skins[*].sound`): restyles voices, music and mix live
+      theme(o) {
+        sk = o || {};
+        mix();
+      },
+      toggle() {
+        muted = !muted;
+        if (muted) this.techno(0);
+        try {
+          localStorage.setItem(key, muted ? "1" : "0");
+        } catch {}
+        if (!muted) this.step();
+        return muted;
+      },
+      get muted() {
+        return muted;
+      },
+    };
+    // Named sounds become methods: an event list or { events | play(t, ...args), gap, always }. `gap` drops repeats
+    // closer than that many seconds; `always` plays past the in-slide cue window (timers, alarms).
+    for (const [name, s] of Object.entries(spec.sounds || {})) {
+      /** @type {{ events?: CracktroDeck.SynthEvent[], play?: (t: number, ...args: any[]) => void, gap?: number, always?: boolean }} */
+      const o = Array.isArray(s) || typeof s === "function" ? { play: /** @type {any} */ (s) } : s,
+        body = o.play || o.events,
+        gap = o.gap || 0;
+      let last = 0;
+      api[name] = (...args) =>
+        (o.always ? play : cue)(t => {
+          if (gap && t - last < gap) return;
+          last = t;
+          run(body, t, args);
+        });
+    }
+    Object.assign(api, spec.extend?.(kit, api) || {});
+    return api;
+  };
+
   // ---------- motion ----------
   // Animations off (Q, a link's motion=0, controller.motion) makes the deck behave as under the OS "reduce motion"
   // setting: every `prefers-reduced-motion: reduce` media rule applies, reducedMotion() is true for slide code, and
@@ -5005,5 +5369,5 @@
     return controller;
   }
 
-  window.CracktroDeck = { h, letters, resetIndex, evidence, create, deck: () => DECK, font, reducedMotion, now, embed: EMBED, presenter: PRESENTER };
+  window.CracktroDeck = { h, letters, resetIndex, evidence, create, synth, deck: () => DECK, font, reducedMotion, now, embed: EMBED, presenter: PRESENTER };
 })();

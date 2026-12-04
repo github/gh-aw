@@ -5,7 +5,8 @@
 // Engine files (runtime.js, runtime.d.ts, fonts) are vendored from the skill's source repository at the installed
 // ref (SKILL.md `metadata.github-repo`/`github-ref`, else github/gh-aw main), or copied from a local checkout with
 // --from; rerun to update them. A --source/--ref that differs from the installed source fetches executable JS from
-// elsewhere, so it also needs --trust-source. Talk files (index.html, deck.js, slides.md) are written only when missing.
+// elsewhere, so it also needs --trust-source. Talk files (index.html, deck.js, slides.md) are written only when missing;
+// deck.js and slides.md start as the self-teaching tutorial in starter/ (a cracktro about cracktro).
 // Paths come from the repository's deck layout, LAYOUT front matter (`deck`, `slides`, `serve`), written on first
 // run per setup.md; --dir overrides `deck` (slides.md then sits beside it). No layout and no --dir is an error:
 // the layout differs per repository, so it is discovered, never assumed.
@@ -13,7 +14,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { repo as currentRepo, repoRoot } from "./refresh/repo.mjs";
+import { repoRoot } from "./refresh/repo.mjs";
 
 export const LAYOUT = ".github/cracktro.md";
 
@@ -71,94 +72,13 @@ export const starterIndex = title => `<!doctype html>
 </html>
 `;
 
-export const starterDeck = title => `// Talk content for the cracktro runtime (runtime.js): slides, band themes and typography.
-// Keep slides.md (Id, Summary, Keywords, Captions) in step with every slide added, moved or reworded here.
-(() => {
-  // ---------- styles ----------
-  const css = \`
-    .slide { display: grid; place-content: center; text-align: center; gap: 40px; color: #f0f6fc; }
-    .slide h1 { margin: 0; font: 800 150px/1 var(--display); }
-    .slide h2 { margin: 0; font: 700 96px/1.1 var(--display); }
-    .slide p { margin: 0; font: 400 44px/1.4 var(--sans); color: #9198a1; }
-    .slide code { font-family: var(--mono); color: #79c0ff; }
-  \`;
+// The starter talk (starter/deck.js and starter/slides.md): a tutorial deck about the deck and this skill.
+const STARTER = join(dirname(fileURLToPath(import.meta.url)), "starter");
+const fill = (file, value) => readFileSync(join(STARTER, file), "utf8").split(file.endsWith(".js") ? '"%TITLE%"' : "%TITLE%").join(value);
 
-  // ---------- slides ----------
-  const slides = ({ h, letters, resetIndex }) => {
-    const out = [];
-    // Title: what this talk is about
-    {
-      resetIndex();
-      out.push({
-        id: "title",
-        group: "intro",
-        notes: "What: The talk title.\\nWhy: Sets the topic.\\nWhen: Opening.",
-        el: h("section", { class: "slide" }, h("h1", {}, letters(${JSON.stringify(title)}, "l-grad")), h("p", {}, "Press → to start")),
-      });
-    }
-    // Getting started: how to add the next slide
-    out.push({
-      id: "getting-started",
-      group: "intro",
-      notes: "What: How this deck is built.\\nWhy: Each slide is one object in deck.js.\\nWhen: Replace with your first real slide.",
-      el: h("section", { class: "slide" }, h("h2", {}, "Getting started"), h("p", {}, "Add one ", h("code", {}, "slides.push"), " block per slide in deck.js")),
-    });
-    return out;
-  };
+export const starterDeck = title => fill("deck.js", JSON.stringify(String(title)));
 
-  // ---------- band themes ----------
-  const themes = { intro: { accent: ["#79c0ff", "#4493f8", "#cae8ff", "#0d419d"] } }; // fields: runtime.js DEFAULT_THEME
-  const bands = { intro: ["Introduction", "What this talk covers"] };
-
-  // ---------- start ----------
-  const type = {
-    sans: '"Mona Sans", -apple-system, "Segoe UI", sans-serif',
-    mono: '"Monaspace Neon", ui-monospace, Menlo, monospace',
-    width: 100,
-    faces: [
-      { family: "Mona Sans", src: 'url("fonts/MonaSansVF.woff2") format("woff2")', weight: "200 900", stretch: "100% 125%", display: "block" },
-      { family: "Monaspace Neon", src: 'url("fonts/MonaspaceNeonVF.woff") format("woff")', weight: "200 800", display: "block" },
-    ],
-  };
-  window.CracktroDeck.create({ width: 1920, height: 1080, css, slides, themes, bands, type });
-})();
-`;
-
-export const starterSlides = title => `# Cracktro slide list
-
-Ordered slides of this deck, linked by stable Id (\`#<id>\`), never by position. Format: one \`###\` section
-\`<Heading> {#<id>}\` per slide, then \`####\` fields Notes (optional: \`illustrative\`), Summary, Keywords, Captions.
-
-### ${title} {#title}
-
-#### Summary
-
-The talk title and topic.
-
-#### Keywords
-
-introduction, overview
-
-#### Captions
-
-- Welcome to the talk.
-- Let's get started.
-
-### Getting started {#getting-started}
-
-#### Summary
-
-Every slide is one object in deck.js, listed here with a stable Id.
-
-#### Keywords
-
-deck.js, slides.push, authoring
-
-#### Captions
-
-- How is a slide added?
-- One block in deck.js and one section in this list.
-`;
+export const starterSlides = title => fill("slides.md", String(title).replace(/\s+/g, " ").trim());
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
@@ -185,14 +105,7 @@ if (isMain) {
   const dir = join(root, o.dir || layout.deck);
   const slidesFile = o.dir || !layout.slides ? join(dir, "slides.md") : join(root, layout.slides);
   const serve = layout.serve && !o.dir ? join(root, layout.serve) : dirname(dir);
-  let title = o.title;
-  if (!title) {
-    try {
-      title = currentRepo().split("/")[1];
-    } catch {
-      title = "My talk";
-    }
-  }
+  const title = o.title || "Cracktro";
 
   for (const [from, to] of ENGINE) {
     let data;

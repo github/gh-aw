@@ -38,14 +38,49 @@ test("scaffold writes a valid starter deck and keeps existing talk files", () =>
   const run = () => execFileSync("node", [SCAFFOLD, "--from", ROOT, "--dir", "deck", "--title", "My <talk>"], { cwd: dir, encoding: "utf8" });
   assert.match(run(), /new: deck\/index\.html, deck\/deck\.js, deck\/slides\.md/);
   const slides = parseSlides(readFileSync(join(dir, "deck/slides.md"), "utf8"));
-  assert.deepEqual(slides.map(s => s.id), ["title", "getting-started"]);
+  assert.equal(slides[0].heading, "My <talk>");
+  assert.deepEqual(
+    slides.slice(1, 5).map(slide => slide.id),
+    ["features", "feature-stage", "feature-sound-and-skins", "feature-interaction"]
+  );
   const deck = readFileSync(join(dir, "deck/deck.js"), "utf8");
-  for (const s of slides) assert.match(deck, new RegExp(`id: "${s.id}"`));
+  assert.match(deck, /const TITLE = "My <talk>";/);
+  assert.ok(deck.indexOf('group: "features"') < deck.indexOf('group: "build"'));
+  // Every slide list section matches a slide object id, or a band header's pinned id in BANDS.
+  for (const s of slides) assert.match(deck, new RegExp(`id: "${s.id}"|\\[[^\\]]*"${s.id}"\\],`), s.id);
+  for (const id of [
+    "navigate",
+    "kiosk-captions-and-voice",
+    "features",
+    "feature-stage",
+    "feature-sound-and-skins",
+    "feature-interaction",
+    "prompt-the-skill",
+    "data-driven-augmentation",
+    "show-evidence",
+    "slide-map-and-timer",
+    "how-the-voice-works",
+    "design-a-theme",
+    "sound-is-data",
+    "make-it-yours",
+  ])
+    assert.ok(slides.some(s => s.id === id), id);
+  assert.match(deck, /CracktroDeck\.synth\(\{\s*muted: true/);
   execFileSync("node", ["--check", join(dir, "deck/deck.js")]);
   assert.match(readFileSync(join(dir, "deck/index.html"), "utf8"), /<title>My &lt;talk&gt;<\/title>/);
   assert.deepEqual(readFileSync(join(dir, "deck/runtime.js")), readFileSync(join(ROOT, "docs/public/cracktro/runtime.js")));
+  writeFileSync(join(dir, "deck/deck.js"), "// my talk\n");
   assert.match(run(), /new: none/);
+  assert.equal(readFileSync(join(dir, "deck/deck.js"), "utf8"), "// my talk\n");
   assert.equal(parseSlides(starterSlides("Talk"))[0].heading, "Talk");
+});
+
+test("scaffold defaults the starter title to Cracktro", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cracktro-default-title-"));
+  execFileSync("node", [SCAFFOLD, "--from", ROOT, "--dir", "deck"], { cwd: dir, encoding: "utf8" });
+  assert.match(readFileSync(join(dir, "deck/index.html"), "utf8"), /<title>Cracktro<\/title>/);
+  assert.match(readFileSync(join(dir, "deck/deck.js"), "utf8"), /const TITLE = "Cracktro";/);
+  assert.equal(parseSlides(readFileSync(join(dir, "deck/slides.md"), "utf8"))[0].heading, "Cracktro");
 });
 
 test("readLayout parses front matter keys", () => {
