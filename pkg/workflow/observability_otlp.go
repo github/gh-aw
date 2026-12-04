@@ -228,7 +228,6 @@ func getOTLPWorkloadIdentity(config *FrontmatterConfig, frontmatter map[string]a
 	serviceAccount, _ := workloadIdentity["service-account"].(string)
 	tenantID, _ := workloadIdentity["azure-tenant-id"].(string)
 	clientID, _ := workloadIdentity["azure-client-id"].(string)
-	scope, _ := workloadIdentity["azure-scope"].(string)
 	cloud, _ := workloadIdentity["azure-cloud"].(string)
 	return &OTLPWorkloadIdentityConfig{
 		Provider:       provider,
@@ -236,7 +235,6 @@ func getOTLPWorkloadIdentity(config *FrontmatterConfig, frontmatter map[string]a
 		ServiceAccount: serviceAccount,
 		AzureTenantID:  tenantID,
 		AzureClientID:  clientID,
-		AzureScope:     scope,
 		AzureCloud:     cloud,
 	}
 }
@@ -465,9 +463,24 @@ func generateOTLPAttributesMaskStep() string {
 // environment variable as a JSON array.  Each entry carries the endpoint URL and
 // its optional normalized (comma-separated key=value) headers string.
 type otlpEndpointEntry struct {
-	URL        string `json:"url"`
-	Headers    string `json:"headers,omitempty"`
-	MetricsURL string `json:"metrics_url,omitempty"`
+	URL                  string `json:"url"`
+	Headers              string `json:"headers,omitempty"`
+	MetricsURL           string `json:"metrics_url,omitempty"`
+	MetricsURLConfigured bool   `json:"-"`
+	MetricsHeaders       string `json:"metrics_headers,omitempty"`
+}
+
+func (entry otlpEndpointEntry) MarshalJSON() ([]byte, error) {
+	var metricsURL *string
+	if entry.MetricsURLConfigured || entry.MetricsURL != "" {
+		metricsURL = &entry.MetricsURL
+	}
+	return json.Marshal(struct {
+		URL            string  `json:"url"`
+		Headers        string  `json:"headers,omitempty"`
+		MetricsURL     *string `json:"metrics_url,omitempty"`
+		MetricsHeaders string  `json:"metrics_headers,omitempty"`
+	}{URL: entry.URL, Headers: entry.Headers, MetricsURL: metricsURL, MetricsHeaders: entry.MetricsHeaders})
 }
 
 // collectOTLPCustomAttributes reads the `observability.otlp.attributes` map from
@@ -624,8 +637,12 @@ func collectAllOTLPEndpoints(frontmatter map[string]any) []otlpEndpointEntry {
 		// Backward-compat string form: endpoint: "https://..."
 		if ep != "" {
 			headers := normalizeOTLPHeadersForEndpoint(topHeadersRaw, ep)
-			metricsURL, _ := otlpMap["metrics-endpoint"].(string)
-			entries = append(entries, otlpEndpointEntry{URL: ep, Headers: headers, MetricsURL: metricsURL})
+			metricsURL, metricsURLConfigured := otlpMap["metrics-endpoint"].(string)
+			metricsHeaders := ""
+			if metricsURL != "" {
+				metricsHeaders = normalizeOTLPHeadersForEndpoint(topHeadersRaw, metricsURL)
+			}
+			entries = append(entries, otlpEndpointEntry{URL: ep, Headers: headers, MetricsURL: metricsURL, MetricsURLConfigured: metricsURLConfigured, MetricsHeaders: metricsHeaders})
 		}
 	case map[string]any:
 		// Object form: endpoint: {url: "...", headers: {...}}
@@ -634,8 +651,12 @@ func collectAllOTLPEndpoints(frontmatter map[string]any) []otlpEndpointEntry {
 			if h, hasH := ep["headers"]; hasH {
 				headers = normalizeOTLPHeadersForEndpoint(h, url)
 			}
-			metricsURL, _ := ep["metrics-url"].(string)
-			entries = append(entries, otlpEndpointEntry{URL: url, Headers: headers, MetricsURL: metricsURL})
+			metricsURL, metricsURLConfigured := ep["metrics-url"].(string)
+			metricsHeaders := ""
+			if h, hasH := ep["headers"]; hasH && metricsURL != "" {
+				metricsHeaders = normalizeOTLPHeadersForEndpoint(h, metricsURL)
+			}
+			entries = append(entries, otlpEndpointEntry{URL: url, Headers: headers, MetricsURL: metricsURL, MetricsURLConfigured: metricsURLConfigured, MetricsHeaders: metricsHeaders})
 		}
 	case []any:
 		// Array form: endpoint: [{url: ..., headers: {...}}, ...]
@@ -652,8 +673,12 @@ func collectAllOTLPEndpoints(frontmatter map[string]any) []otlpEndpointEntry {
 			if h, hasH := itemMap["headers"]; hasH {
 				headers = normalizeOTLPHeadersForEndpoint(h, url)
 			}
-			metricsURL, _ := itemMap["metrics-url"].(string)
-			entries = append(entries, otlpEndpointEntry{URL: url, Headers: headers, MetricsURL: metricsURL})
+			metricsURL, metricsURLConfigured := itemMap["metrics-url"].(string)
+			metricsHeaders := ""
+			if h, hasH := itemMap["headers"]; hasH && metricsURL != "" {
+				metricsHeaders = normalizeOTLPHeadersForEndpoint(h, metricsURL)
+			}
+			entries = append(entries, otlpEndpointEntry{URL: url, Headers: headers, MetricsURL: metricsURL, MetricsURLConfigured: metricsURLConfigured, MetricsHeaders: metricsHeaders})
 		}
 	}
 

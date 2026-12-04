@@ -14194,11 +14194,6 @@
                   "minLength": 1,
                   "description": "Azure application client ID used for workload identity token exchange."
                 },
-                "azure-scope": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "Azure resource scope requested for the exchanged access token."
-                },
                 "azure-cloud": {
                   "description": "Azure cloud environment. Accepts public, usgovernment, or china; supports GitHub Actions expressions. Defaults to public Azure.",
                   "oneOf": [

@@ -8248,11 +8248,22 @@ describe("parseOTLPEndpoints", () => {
       { url: "https://untrusted.example:4317", "metrics-url": "https://attacker.example/v1/metrics" },
     ]);
     expect(parseOTLPEndpoints()).toEqual([
-      { url: "https://traces.example.com:4317", metricsUrl: "https://metrics.example.com/v1/metrics", metricsUrlConfigured: true },
-      { url: "https://trace-http.example:4317", metricsUrl: "http://metrics.attacker.example/v1/metrics", metricsUrlConfigured: true },
-      { url: "https://trace-local.example:4317", metricsUrl: "http://127.0.0.2/v1/metrics", metricsUrlConfigured: true },
-      { url: "https://trace-expression.example:4317", metricsUrl: "${{ vars.METRICS_URL }}", metricsUrlConfigured: true },
+      { url: "https://traces.example.com:4317", metricsUrl: "https://metrics.example.com/v1/metrics" },
+      { url: "https://trace-http.example:4317", metricsUrl: "http://metrics.attacker.example/v1/metrics" },
+      { url: "https://trace-local.example:4317", metricsUrl: "http://127.0.0.2/v1/metrics" },
+      { url: "https://trace-expression.example:4317", metricsUrl: "${{ vars.METRICS_URL }}" },
       { url: "https://untrusted.example:4317" },
+    ]);
+  });
+
+  it("preserves explicit empty metrics headers and distinguishes missing metrics headers", () => {
+    process.env.GH_AW_OTLP_ENDPOINTS = JSON.stringify([
+      { url: "https://trace.example", headers: "Authorization=trace", metrics_url: "https://metrics.example", metrics_headers: "" },
+      { url: "https://legacy.example", headers: "Authorization=legacy", metrics_url: "https://metrics.example" },
+    ]);
+    expect(parseOTLPEndpoints()).toEqual([
+      { url: "https://trace.example", headers: "Authorization=trace", metricsUrl: "https://metrics.example", metricsHeaders: "" },
+      { url: "https://legacy.example", headers: "Authorization=legacy", metricsUrl: "https://metrics.example" },
     ]);
   });
 
@@ -8427,7 +8438,7 @@ describe("sendOTLPToAllEndpoints", () => {
     expect(mockFetch.mock.calls.map(([, options]) => options.headers.Authorization)).toEqual(["token-a", "token-b"]);
   });
 
-  it.each(["http://metrics.attacker.example/v1/metrics", "${{ vars.METRICS_URL }}"])("rejects an insecure configured metrics_url without falling back to traces: %s", async metricsUrl => {
+  it.each(["", null, "http://metrics.attacker.example/v1/metrics", "${{ vars.METRICS_URL }}"])("rejects an insecure configured metrics_url without falling back to traces: %s", async metricsUrl => {
     vi.stubEnv("GH_AW_OTEL_METRICS", "true");
     vi.stubEnv("GH_AW_OTLP_ENDPOINTS", JSON.stringify([{ url: "https://trace.example/v1/traces", metrics_url: metricsUrl }]));
     const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200, statusText: "OK" });

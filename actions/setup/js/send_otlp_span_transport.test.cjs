@@ -29,6 +29,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 function overflow(headers) {
@@ -177,21 +178,21 @@ describe("bounded curl response status", () => {
     }
   );
 
-  it("does not forward Authorization to a redirect destination through curl", async () => {
+  it.each(["Authorization", "X-Sentry-Auth"])("does not forward bearer %s to a redirect destination through curl", async header => {
     const server = new Worker(
       `
       const { parentPort } = require("worker_threads");
       const http = require("http");
       const requests = [];
       const sink = http.createServer((req, res) => {
-        requests.push({ target: "sink", url: req.url, authorization: req.headers.authorization || "" });
+        requests.push({ target: "sink", url: req.url, authorization: req.headers[${JSON.stringify(header.toLowerCase())}] || "" });
         req.resume();
         req.on("end", () => res.writeHead(200).end("{}"));
       });
       sink.listen(0, "127.0.0.1", () => {
         const sinkPort = sink.address().port;
         const source = http.createServer((req, res) => {
-          requests.push({ target: "source", url: req.url, authorization: req.headers.authorization || "" });
+          requests.push({ target: "source", url: req.url, authorization: req.headers[${JSON.stringify(header.toLowerCase())}] || "" });
           req.resume();
           req.on("end", () => res.writeHead(307, { Location: "http://127.0.0.1:" + sinkPort + "/final" }).end());
         });
@@ -208,7 +209,7 @@ describe("bounded curl response status", () => {
         server.once("message", resolve);
         server.once("error", reject);
       });
-      vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", ["Authorization=Bearer", "credential"].join("%20"));
+      vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", [`${header}=Bearer`, "credential"].join("%20"));
       spawn.mockImplementation(runCurlWithoutProxy);
 
       await expect(sendOTLPSpan(`http://127.0.0.1:${sourcePort}`, {}, { skipJSONL: true, baseDelayMs: 1 })).resolves.toBe(false);
@@ -227,6 +228,77 @@ describe("bounded curl response status", () => {
     }
   });
 
+  it.each([false, true])("retries DNS errors mentioning redirect with bearer protection: %s", async bearer => {
+    vi.stubEnv("HTTPS_PROXY", "");
+    vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", bearer ? ["Authorization=Bearer", "credential"].join("%20") : "");
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo EAI_AGAIN redirect.example.com"), { code: "EAI_AGAIN" }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(sendOTLPSpan("https://redirect.example.com", {}, { skipJSONL: true, baseDelayMs: 1 })).resolves.toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("redirect rejected");
+  });
+
+  it("rejects a real fetch redirect with bearer x-sentry-auth", async () => {
+    vi.stubEnv("HTTPS_PROXY", "");
+    vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", ["X-Sentry-Auth=Bearer", "credential"].join("%20"));
+    const server = new Worker(
+      `
+          const { parentPort } = require("worker_threads");
+          const http = require("http");
+          let requests = 0;
+          const server = http.createServer((req, res) => {
+            requests++;
+            req.resume();
+            req.on("end", () => res.writeHead(307, { Location: "/destination" }).end());
+          });
+          server.listen(0, "127.0.0.1", () => parentPort.postMessage(server.address().port));
+          parentPort.on("message", () => parentPort.postMessage(requests));
+          `,
+      { eval: true }
+    );
+    try {
+      const port = await new Promise((resolve, reject) => {
+        server.once("message", resolve);
+        server.once("error", reject);
+      });
+      await expect(sendOTLPSpan(`http://127.0.0.1:${port}`, {}, { skipJSONL: true, baseDelayMs: 1 })).resolves.toBe(false);
+      const requests = await new Promise(resolve => {
+        server.once("message", resolve);
+        server.postMessage("report");
+      });
+      expect(requests).toBe(1);
+      expect(warn).toHaveBeenCalledWith("OTLP export redirect rejected; configure the collector URL directly");
+    } finally {
+      await server.terminate();
+    }
+  });
+
+  it.each([false, true])("handles explicit redirect errors only when protected: %s", async bearer => {
+    vi.stubEnv("HTTPS_PROXY", "");
+    vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", bearer ? ["x-sentry-auth=Bearer", "credential"].join("%20") : "");
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError("fetch failed", { cause: new Error("unexpected redirect") }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(sendOTLPSpan("https://collector.example", {}, { skipJSONL: true, baseDelayMs: 1 })).resolves.toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(bearer ? 1 : 3);
+    expect(JSON.stringify(warn.mock.calls).includes("redirect rejected")).toBe(bearer);
+  });
+
+  it.each([
+    [false, 302, true, 3],
+    [true, 302, true, 1],
+    [true, 302, false, 3],
+    [true, 304, true, 3],
+  ])("classifies curl response only for protected redirects: protected=%s status=%s location=%s", async (bearer, status, location, attempts) => {
+    vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", bearer ? ["Authorization=Bearer", "credential"].join("%20") : "");
+    spawn.mockReturnValue({
+      status: 0,
+      stdout: Buffer.from(`HTTP/1.1 ${status} Response\r\n${location ? "Location: /next\r\n" : ""}\r\n\n${status}\n`),
+      stderr: Buffer.alloc(0),
+    });
+    await expect(sendOTLPSpan("https://collector.example", {}, { skipJSONL: true, baseDelayMs: 1 })).resolves.toBe(false);
+    expect(spawn).toHaveBeenCalledTimes(attempts);
+    expect(JSON.stringify(warn.mock.calls).includes("redirect rejected")).toBe(attempts === 1);
+  });
   it.each([200, 401, 403, 503].flatMap(status => [false, true].map(forceOverflow => [status, forceOverflow])))("retains real curl HTTP %s status on a chunked oversized body (force ENOBUFS: %s)", async (status, forceOverflow) => {
     // The server must run outside this thread because spawnSync blocks its loop.
     const server = new Worker(

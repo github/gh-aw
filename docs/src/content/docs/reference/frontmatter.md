@@ -725,7 +725,7 @@ observability:
 
 The separate metrics setting is honored by gh-aw's in-process metrics exporter. Child engines and the MCP gateway retain their own exporter configuration and do not honor it.
 
-`workload-identity` supports `google` or `azure`. Azure requires `azure-tenant-id` and `azure-client-id` UUIDs; `azure-scope` is optional and defaults to the pinned Azure Monitor scope for `azure-cloud`, which accepts `public`, `usgovernment`, or `china` and defaults to `public`. Azure trace and metrics endpoints must use HTTPS Azure Monitor ingestion hosts, except loopback HTTP collectors. Static OTLP headers remain supported; when no Authorization header is present, gh-aw adds the exchanged identity token and preserves an existing Authorization header.
+`workload-identity` supports `google` or `azure`. Azure requires `azure-tenant-id` and `azure-client-id` UUIDs and uses the pinned Azure Monitor scope for `azure-cloud`, which accepts `public`, `usgovernment`, or `china` and defaults to `public`. Azure trace and metrics endpoints must use HTTPS Azure Monitor ingestion hosts, except loopback HTTP collectors. Static OTLP headers remain supported; when no Authorization header is present, gh-aw adds the exchanged identity token and preserves an existing Authorization header.
 
 `attributes` adds custom span attributes, and `resource-attributes` appends OTel resource attributes; these are exported to external backends and are not secret-safe, so use only static strings or expressions there, never `secrets.*` or `vars.*`. See the [OpenTelemetry guide](/gh-aw/reference/open-telemetry/) and [attribute reference](/gh-aw/reference/open-telemetry-attributes/).
 

@@ -92,7 +92,8 @@ function mergeAuthorizationIntoOTLPEndpoints(endpointsRaw, token) {
     if (!entry || typeof entry !== "object") return entry;
     const currentHeaders = typeof entry.headers === "string" ? entry.headers : "";
     const mergedHeaders = mergeAuthorizationHeader(currentHeaders, token);
-    return { ...entry, headers: mergedHeaders };
+    const metricsHeaders = typeof entry.metrics_headers === "string" ? { metrics_headers: mergeAuthorizationHeader(entry.metrics_headers, token) } : {};
+    return { ...entry, headers: mergedHeaders, ...metricsHeaders };
   });
   return JSON.stringify(updated);
 }

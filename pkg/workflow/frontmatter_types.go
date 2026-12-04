@@ -271,7 +271,6 @@ type OTLPWorkloadIdentityConfig struct {
 	ServiceAccount string `json:"service-account,omitempty"`
 	AzureTenantID  string `json:"azure-tenant-id,omitempty"`
 	AzureClientID  string `json:"azure-client-id,omitempty"`
-	AzureScope     string `json:"azure-scope,omitempty"`
 	AzureCloud     string `json:"azure-cloud,omitempty"`
 }
 

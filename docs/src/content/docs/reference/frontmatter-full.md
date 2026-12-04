@@ -25534,10 +25534,6 @@ observability:
       # (optional)
       azure-client-id: "example-value"
 
-      # Azure resource scope requested for the exchanged access token.
-      # (optional)
-      azure-scope: "example-value"
-
       # Azure cloud environment. Accepts public, usgovernment, or china; supports GitHub
       # Actions expressions. Defaults to public Azure.
       # (optional)

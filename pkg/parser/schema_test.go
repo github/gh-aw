@@ -2580,7 +2580,6 @@ func TestValidateMainWorkflowFrontmatterWithSchemaAndLocation_OTLPMetricsAndAzur
 					"provider":        "azure",
 					"azure-tenant-id": "${{ vars.AZURE_TENANT_ID }}",
 					"azure-client-id": "${{ vars.AZURE_CLIENT_ID }}",
-					"azure-scope":     "https://monitor.azure.com/.default",
 					"azure-cloud":     "${{ vars.AZURE_CLOUD }}",
 				},
 			},
@@ -2610,11 +2609,12 @@ func TestValidateMainWorkflowFrontmatterWithSchemaAndLocation_OTLPMetricsAndAzur
 	}
 	delete(otlp, "metrics-endpoint")
 
-	delete(workloadIdentity, "azure-scope")
-	err = ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "/tmp/gh-aw/otlp-azure-optional-scope-schema-test.md")
-	if err != nil {
-		t.Fatalf("expected Azure workload identity without optional azure-scope to pass schema validation, got: %v", err)
+	workloadIdentity["azure-scope"] = "https://monitor.azure.com/.default"
+	err = ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "otlp-azure-removed-scope-schema-test.md")
+	if err == nil {
+		t.Fatal("expected removed Azure workload identity azure-scope to fail schema validation")
 	}
+	delete(workloadIdentity, "azure-scope")
 
 	delete(workloadIdentity, "azure-client-id")
 	err = ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "/tmp/gh-aw/otlp-azure-missing-client-id-schema-test.md")

@@ -2,8 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
+import childProcess from "node:child_process";
+import { once } from "node:events";
 
-const { main } = createRequire(import.meta.url)("./exchange_otlp_azure_workload_identity.cjs");
+const { main, exchange } = createRequire(import.meta.url)("./exchange_otlp_azure_workload_identity.cjs");
 const coreMock = { getIDToken: vi.fn(), setSecret: vi.fn(), setOutput: vi.fn() };
 const tenant = "00000000-0000-0000-0000-000000000001";
 const client = "00000000-0000-0000-0000-000000000002";
@@ -11,7 +13,6 @@ const defaults = {
   GH_AW_OTLP_AZURE_TENANT_ID: tenant,
   GH_AW_OTLP_AZURE_CLIENT_ID: client,
   GH_AW_OTLP_AZURE_CLOUD: "",
-  GH_AW_OTLP_AZURE_SCOPE: "",
   GH_AW_OTLP_WIF_AUDIENCE: "",
   GH_AW_OTLP_ENDPOINTS: JSON.stringify([{ url: "https://example.region.ingest.monitor.azure.com/path?api-version=1" }]),
   OTEL_EXPORTER_OTLP_ENDPOINT: "",
@@ -19,6 +20,13 @@ const defaults = {
   OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: "",
   OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: "",
   GH_AW_OTLP_METRICS_ENDPOINT: "",
+  GH_AW_OTLP_IF_MISSING: "",
+  HTTPS_PROXY: "",
+  https_proxy: "",
+  ALL_PROXY: "",
+  all_proxy: "",
+  NO_PROXY: "",
+  no_proxy: "",
 };
 const json = value => new Response(JSON.stringify(value));
 
@@ -43,7 +51,6 @@ describe("Azure Monitor workload identity exchange", () => {
     ["china", "cn", "login.chinacloudapi.cn"],
   ])("pins %s authority, scope and endpoints", async (cloud, suffix, authority) => {
     vi.stubEnv("GH_AW_OTLP_AZURE_CLOUD", cloud);
-    vi.stubEnv("GH_AW_OTLP_AZURE_SCOPE", `https://monitor.azure.${suffix}/.default`);
     vi.stubEnv("GH_AW_OTLP_ENDPOINTS", JSON.stringify([{ url: `https://example.ingest.monitor.azure.${suffix}/traces`, metrics_url: `https://example.metrics.ingest.monitor.azure.${suffix}/metrics` }]));
     expect(await main()).toBe("access-token");
     expect(coreMock.getIDToken).toHaveBeenCalledExactlyOnceWith("api://AzureADTokenExchange");
@@ -85,6 +92,137 @@ describe("Azure Monitor workload identity exchange", () => {
     await expect(main()).resolves.toBe("access-token");
   });
 
+  it("allows only the logs URL derived from the same Azure stream, path and query", async () => {
+    const base = "https://example.ingest.monitor.azure.com/dataCollectionRules/dcr-id/streams/Microsoft-OTLP-Traces/otlp/v1/traces/?api-version=1";
+    const logs = "https://example.ingest.monitor.azure.com/dataCollectionRules/dcr-id/streams/Microsoft-OTLP-Logs/otlp/v1/logs?api-version=1";
+    vi.stubEnv("GH_AW_OTLP_ENDPOINTS", JSON.stringify([{ url: base }]));
+    vi.stubEnv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", logs);
+    await expect(main()).resolves.toBe("access-token");
+    for (const invalid of [logs.replace("dcr-id", "other"), logs.replace("api-version=1", "api-version=2"), logs.replace("example.ingest", "other.ingest"), logs.replace("/v1/logs", "/v1/traces")]) {
+      vi.stubEnv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", invalid);
+      await expect(main()).rejects.toThrow("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT");
+    }
+    expect(coreMock.getIDToken).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["", "[]", '[{"url":""}]', '[{"url":"   "}]'])("skips missing endpoint %s only in ignore mode", async value => {
+    vi.stubEnv("GH_AW_OTLP_ENDPOINTS", value);
+    vi.stubEnv("GH_AW_OTLP_IF_MISSING", "ignore");
+    vi.stubEnv("GH_AW_OTLP_AZURE_TENANT_ID", "");
+    await expect(main()).resolves.toBeUndefined();
+    expect(coreMock.getIDToken).not.toHaveBeenCalled();
+    expect(coreMock.setOutput).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(['[{"url":"https://evil.example"}]', '[{"url":""},{"url":"https://evil.example"}]', '[{"url":"","metrics_url":"https://evil.example"}]', '[{"url":null}]', "{"])(
+    "rejects unsafe or malformed endpoints in ignore mode: %s",
+    async value => {
+      vi.stubEnv("GH_AW_OTLP_IF_MISSING", "ignore");
+      vi.stubEnv("GH_AW_OTLP_ENDPOINTS", value);
+      await expect(main()).rejects.toThrow("GH_AW_OTLP_ENDPOINTS");
+      expect(coreMock.getIDToken).not.toHaveBeenCalled();
+    }
+  );
+
+  it("does not ignore unsafe signal overrides when the endpoint is missing", async () => {
+    vi.stubEnv("GH_AW_OTLP_IF_MISSING", "ignore");
+    vi.stubEnv("GH_AW_OTLP_ENDPOINTS", '[{"url":""}]');
+    vi.stubEnv("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", "https://evil.example");
+    await expect(main()).rejects.toThrow("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT");
+    expect(coreMock.getIDToken).not.toHaveBeenCalled();
+  });
+
+  it.each(["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"])("uses curl with %s and preserves NO_PROXY without exposing assertions in arguments", async key => {
+    vi.stubEnv(key, "******proxy.example:3128");
+    vi.stubEnv("NO_PROXY", ".microsoftonline.com");
+    const spawn = vi.spyOn(childProcess, "spawnSync").mockReturnValue({ status: 0, stdout: '{"access_token":"access-token","token_type":"Bearer"}\n200', stderr: "" });
+    await expect(main()).resolves.toBe("access-token");
+    expect(fetch).not.toHaveBeenCalled();
+    const [command, args, options] = spawn.mock.calls[0];
+    expect(command).toBe("curl");
+    expect(args[0]).toBe("--disable");
+    expect(args).not.toContain("--location");
+    expect(args).toContain("--max-filesize");
+    expect(args).toContain("--data-binary");
+    expect(JSON.stringify(args)).not.toContain("oidc-assertion");
+    expect(JSON.stringify(args)).not.toContain("proxy-secret");
+    expect(options.input).toContain("client_assertion=oidc-assertion");
+    expect(options.env).toBeUndefined();
+    expect(process.env.NO_PROXY).toBe(".microsoftonline.com");
+  });
+
+  it.each([
+    [{ status: 0, stdout: "secret provider detail\n302", stderr: "" }, "HTTP 302"],
+    [{ status: 0, stdout: "secret provider detail\n401", stderr: "" }, "HTTP 401"],
+    [{ status: 63, stdout: "", stderr: "proxy-secret" }, "request failed"],
+    [{ status: 0, stdout: `${"x".repeat(65537)}\n200`, stderr: "" }, "size limit"],
+    [{ status: 0, stdout: "{\n200", stderr: "" }, "valid JSON"],
+  ])("fails safely for proxy response %#", async (result, reason) => {
+    vi.stubEnv("HTTPS_PROXY", "http://proxy.example");
+    vi.spyOn(childProcess, "spawnSync").mockReturnValue(result);
+    const error = await main().catch(error => error);
+    expect(error.message).toContain(reason);
+    expect(error.message).not.toMatch(/proxy-secret|provider detail|oidc-assertion/);
+    expect(coreMock.setOutput).not.toHaveBeenCalled();
+  });
+
+  it("uses a real proxy CONNECT for Entra without sending the assertion to the proxy", async () => {
+    const proxy = childProcess.spawn(
+      process.execPath,
+      [
+        "-e",
+        `const http = require("node:http");
+         const server = http.createServer();
+         server.on("connect", (req, socket) => {
+           console.log(req.url + " " + JSON.stringify(req.headers));
+           socket.end("HTTP/1.1 403 Forbidden\\r\\nContent-Length: 0\\r\\n\\r\\n");
+         });
+         server.listen(0, "127.0.0.1", () => console.log(server.address().port));`,
+      ],
+      { stdio: ["ignore", "pipe", "pipe"] }
+    );
+    try {
+      const [ready] = await once(proxy.stdout, "data");
+      vi.stubEnv("HTTPS_PROXY", `http://127.0.0.1:${ready.toString().trim()}`);
+      const observed = once(proxy.stdout, "data");
+      await expect(main()).rejects.toThrow("Entra request failed");
+      const [data] = await observed;
+      expect(data.toString()).toContain("login.microsoftonline.com:443");
+      expect(data.toString()).not.toContain("oidc-assertion");
+      expect(coreMock.setOutput).not.toHaveBeenCalled();
+    } finally {
+      proxy.kill();
+    }
+  });
+
+  it("honors NO_PROXY with a real curl transport", async () => {
+    const server = childProcess.spawn(
+      process.execPath,
+      [
+        "-e",
+        `const net = require("node:net");
+         const target = net.createServer(socket => {
+           console.log("direct");
+           socket.destroy();
+         });
+         target.listen(0, "127.0.0.1", () => console.log(target.address().port));`,
+      ],
+      { stdio: ["ignore", "pipe", "pipe"] }
+    );
+    try {
+      const [ready] = await once(server.stdout, "data");
+      vi.stubEnv("HTTPS_PROXY", "http://127.0.0.1:1");
+      vi.stubEnv("NO_PROXY", "127.0.0.1");
+      const observed = once(server.stdout, "data");
+      await expect(exchange(`https://127.0.0.1:${ready.toString().trim()}/`, new URLSearchParams())).rejects.toThrow("Entra request failed");
+      const [data] = await observed;
+      expect(data.toString()).toContain("direct");
+    } finally {
+      server.kill();
+    }
+  });
+
   it("uses a configured audience and defaults to public cloud and scope", async () => {
     vi.stubEnv("GH_AW_OTLP_WIF_AUDIENCE", "api://custom-audience");
     await main();
@@ -97,9 +235,8 @@ describe("Azure Monitor workload identity exchange", () => {
     ["  UsGoVeRnMeNt ", "us", "login.microsoftonline.us"],
     [" ChInA ", "cn", "login.chinacloudapi.cn"],
     ["   ", "com", "login.microsoftonline.com"],
-  ])("normalizes cloud %s and accepts the matching scope regardless of case", async (cloud, suffix, authority) => {
+  ])("normalizes cloud %s and derives its pinned scope", async (cloud, suffix, authority) => {
     vi.stubEnv("GH_AW_OTLP_AZURE_CLOUD", cloud);
-    vi.stubEnv("GH_AW_OTLP_AZURE_SCOPE", `  HTTPS://MONITOR.AZURE.${suffix.toUpperCase()}/.DeFaUlT  `);
     vi.stubEnv("GH_AW_OTLP_ENDPOINTS", JSON.stringify([{ url: `https://example.ingest.monitor.azure.${suffix}/traces` }]));
     await expect(main()).resolves.toBe("access-token");
     const [url, options] = vi.mocked(fetch).mock.calls[0];
@@ -116,8 +253,6 @@ describe("Azure Monitor workload identity exchange", () => {
     ["unknown cloud", "GH_AW_OTLP_AZURE_CLOUD", "constructor"],
     ["invalid tenant", "GH_AW_OTLP_AZURE_TENANT_ID", "../common"],
     ["invalid client", "GH_AW_OTLP_AZURE_CLIENT_ID", "client"],
-    ["unpinned scope", "GH_AW_OTLP_AZURE_SCOPE", "https://evil.example/.default"],
-    ["wrong cloud scope", "GH_AW_OTLP_AZURE_SCOPE", "https://monitor.azure.us/.default"],
     ["invalid audience", "GH_AW_OTLP_WIF_AUDIENCE", "bad\nvalue"],
     ["missing endpoints", "GH_AW_OTLP_ENDPOINTS", ""],
     ["malformed endpoints", "GH_AW_OTLP_ENDPOINTS", "{"],
@@ -161,9 +296,21 @@ describe("Azure Monitor workload identity exchange", () => {
 
   it("fails safely when minting the assertion fails or returns an invalid token", async () => {
     coreMock.getIDToken.mockRejectedValueOnce(new Error("private diagnostic")).mockResolvedValueOnce("bad\nassertion");
-    await expect(main()).rejects.toThrow(/^Azure Monitor workload identity unavailable/);
-    await expect(main()).rejects.toThrow(/^Azure Monitor workload identity unavailable/);
+    await expect(main()).rejects.toThrow("GitHub OIDC assertion request failed");
+    await expect(main()).rejects.toThrow("GitHub OIDC assertion is invalid");
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("reports safe actionable configuration and HTTP reasons without echoing values or bodies", async () => {
+    vi.stubEnv("GH_AW_OTLP_ENDPOINTS", JSON.stringify([{ url: "http://localhost:4318" }, { url: "******evil.example/path?secret=1" }]));
+    const configError = await main().catch(error => error);
+    expect(configError.message).toContain("GH_AW_OTLP_ENDPOINTS[1].url");
+    expect(configError.message).not.toContain("secret");
+    vi.stubEnv("GH_AW_OTLP_ENDPOINTS", defaults.GH_AW_OTLP_ENDPOINTS);
+    vi.mocked(fetch).mockResolvedValueOnce(new Response("secret provider body", { status: 401 }));
+    const httpError = await main().catch(error => error);
+    expect(httpError.message).toContain("HTTP 401");
+    expect(httpError.message).not.toContain("secret");
   });
 
   it.each([
