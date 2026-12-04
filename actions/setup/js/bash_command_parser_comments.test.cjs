@@ -345,6 +345,62 @@ describe("comment parser security boundaries", () => {
     expect(checkPermission({ kind: "shell", fullCommandText }).kind).toBe("reject");
   });
 
+  it.each(["PATH=./payload ls", "PATH=./payload:$PATH ls -la", "X=1 BASH_ENV=./payload.sh ls", "LD_PRELOAD=./evil.so ls", "IFS=/ ls", "PATH=./payload; ls", "PATH=./payload\nls", "for PATH in ./payload; do ls; done"])(
+    "rejects execution-sensitive assignments under shell(ls:*): %j",
+    fullCommandText => {
+      const handler = buildCopilotSDKPermissionHandler({ allowedTools: ["shell(ls:*)"] }, () => ({ kind: "approve-once" }));
+      expect(handler({ kind: "shell", fullCommandText }).kind).toBe("reject");
+    }
+  );
+
+  it("allows an execution-sensitive assignment only when a rule spells it out", () => {
+    const handler = buildCopilotSDKPermissionHandler({ allowedTools: ["shell(GIT_PAGER=cat git log:*)"] }, () => ({ kind: "approve-once" }));
+    expect(handler({ kind: "shell", fullCommandText: "GIT_PAGER=cat git log --oneline" }).kind).toBe("approve-once");
+    expect(handler({ kind: "shell", fullCommandText: "GIT_PAGER=./evil git log --oneline" }).kind).toBe("reject");
+  });
+
+  it.each(["GOFLAGS", "RUSTC_WRAPPER", "npm_config_script_shell", "XDG_CONFIG_HOME", "PERLLIB", "PYTHONUSERBASE", "OPENSSL_CONF", "OPENSSL_MODULES", "OPENSSL_ENGINES", "GEM_HOME"])("rejects code-loading assignment %s", name => {
+    const handler = buildCopilotSDKPermissionHandler({ allowedTools: ["shell(ls:*)"] }, () => ({ kind: "approve-once" }));
+    expect(handler({ kind: "shell", fullCommandText: `${name}=payload ls` }).kind).toBe("reject");
+    expect(handler({ kind: "shell", fullCommandText: "DATA=x ls" }).kind).toBe("approve-once");
+  });
+
+  it.each(["printf -v PATH %s ./payload", "printf '-v' PATH %s ./payload", "printf -vPATH %s ./payload", "printf $OPT PATH %s ./payload", "printf >/dev/null -v PATH %s ./payload", "printf * PATH %s ./payload"])(
+    "rejects variable-writing printf: %s",
+    command => {
+      const handler = buildCopilotSDKPermissionHandler({ allowedTools: ["shell(printf)", "shell(ls)"] }, () => ({ kind: "approve-once" }));
+      expect(handler({ kind: "shell", fullCommandText: `${command}; ls` }).kind).toBe("reject");
+      expect(handler({ kind: "shell", fullCommandText: "printf '%s' hello; ls" }).kind).toBe("approve-once");
+    }
+  );
+
+  it.each(["if printf -v PATH %s ./payload; then ls; fi", "while printf -v PATH %s ./payload; do ls; done", "printf {-v,PATH} %s ./payload; ls"])("rejects disguised variable-writing printf: %s", fullCommandText => {
+    const handler = buildCopilotSDKPermissionHandler({ allowedTools: ["shell(printf)", "shell(ls)"] }, () => ({ kind: "approve-once" }));
+    expect(handler({ kind: "shell", fullCommandText }).kind).toBe("reject");
+  });
+
+  it("does not extend an exact grant to individual compound segments", () => {
+    const handler = buildCopilotSDKPermissionHandler({ allowedTools: ["shell(GIT_PAGER=cat git log)"] }, () => ({ kind: "approve-once" }));
+    expect(handler({ kind: "shell", fullCommandText: "GIT_PAGER=cat git log" }).kind).toBe("approve-once");
+    expect(handler({ kind: "shell", fullCommandText: "GIT_PAGER=cat git log && GIT_PAGER=cat git log" }).kind).toBe("reject");
+  });
+
+  it("does not allow an assignment-only wildcard to authorize other assignments", () => {
+    const handler = buildCopilotSDKPermissionHandler({ allowedTools: ["shell(DATA=x:*)"] }, () => ({ kind: "approve-once" }));
+    expect(handler({ kind: "shell", fullCommandText: "DATA=x PATH=./payload ls" }).kind).toBe("reject");
+    const exact = buildCopilotSDKPermissionHandler({ allowedTools: ["shell(PATH=./trusted)"] }, () => ({ kind: "approve-once" }));
+    expect(exact({ kind: "shell", fullCommandText: "PATH=./trusted" }).kind).toBe("approve-once");
+    expect(exact({ kind: "shell", fullCommandText: "PATH=./trusted; PATH=./trusted" }).kind).toBe("reject");
+  });
+
+  it("matches sensitive assignment values without normalizing quoted or escaped whitespace", () => {
+    for (const prefix of ["PATH='./trusted tools' ls", String.raw`PATH=./trusted\ tools ls`]) {
+      const handler = buildCopilotSDKPermissionHandler({ allowedTools: [`shell(${prefix}:*)`] }, () => ({ kind: "approve-once" }));
+      expect(handler({ kind: "shell", fullCommandText: `${prefix} -l` }).kind).toBe("approve-once");
+      expect(handler({ kind: "shell", fullCommandText: `${prefix.replace(" tools", "  tools")} -l` }).kind).toBe("reject");
+    }
+  });
+
   it.each([
     "echo ok & echo done &",
     "echo ok & # Background command\ncat data.json",

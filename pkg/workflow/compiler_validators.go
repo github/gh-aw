@@ -605,6 +605,7 @@ var experimentalFeatureChecks = []struct {
 	id      string
 	enabled func(*WorkflowData) bool
 }{
+	{"sandboxed-run-steps", hasSandboxedRunSteps},
 	{"copilot-dynamic-workflows", func(w *WorkflowData) bool {
 		return ResolveEngineID(w) == string(constants.CopilotEngine) && w.EngineConfig.DynamicWorkflowsEnabled()
 	}},

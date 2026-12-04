@@ -40,7 +40,7 @@ function routeFields(route) {
 }
 
 // The adapter `verifier` key is accepted for compiled-config compatibility but
-// unused: v4 records effects without delivery readback.
+// unused: v5 records effects without delivery readback.
 function validateRestAdapter(adapter) {
   closed(adapter.request, ["method", "route", "permission"], [], "trusted REST adapter request");
   if (!["POST", "PUT", "PATCH"].includes(adapter.request.method)) throw new Error("Trusted REST adapter requires an explicit supported mutation method");

@@ -74,6 +74,7 @@ describe("close_discussion", () => {
 
     mockContext = {
       repo: { owner: "test-owner", repo: "test-repo" },
+      eventName: "discussion",
       payload: {
         discussion: { number: 42 },
       },
@@ -117,7 +118,7 @@ describe("close_discussion", () => {
 
   describe("handleCloseDiscussion", () => {
     it("should close a discussion using explicit discussion_number", async () => {
-      const handler = await main({ max: 10 });
+      const handler = await main({ max: 10, target: "*" });
       const closeCalls = /** @type {any[]} */ [];
 
       const originalGraphql = mockGithub.graphql;
@@ -250,7 +251,7 @@ describe("close_discussion", () => {
     });
 
     it("should return error when discussion_number is invalid", async () => {
-      const handler = await main({ max: 10 });
+      const handler = await main({ max: 10, target: "*" });
       const result = await handler({ discussion_number: "not-a-number" }, {});
 
       expect(result.success).toBe(false);
@@ -460,7 +461,7 @@ describe("close_discussion", () => {
           };
         };
 
-        const handler = await main({ max: 10 });
+        const handler = await main({ max: 10, target: "*" });
         const resolvedTemporaryIds = { aw_disc1: { repo: "owner/repo", number: 99 } };
         const result = await handler({ discussion_number: "aw_disc1" }, resolvedTemporaryIds);
 
@@ -502,7 +503,7 @@ describe("close_discussion", () => {
           };
         };
 
-        const handler = await main({ max: 10 });
+        const handler = await main({ max: 10, target: "*" });
         const resolvedTemporaryIds = { aw_disc1: { repo: "owner/repo", number: 99 } };
         const result = await handler({ discussion_number: "#aw_disc1" }, resolvedTemporaryIds);
 
@@ -511,7 +512,7 @@ describe("close_discussion", () => {
       });
 
       it("should fail when temporary ID is not found in the map", async () => {
-        const handler = await main({ max: 10 });
+        const handler = await main({ max: 10, target: "*" });
         const result = await handler({ discussion_number: "aw_disc1" }, {});
 
         expect(result.success).toBe(false);
@@ -520,7 +521,7 @@ describe("close_discussion", () => {
       });
 
       it("should fail when temporary ID has no resolved number", async () => {
-        const handler = await main({ max: 10 });
+        const handler = await main({ max: 10, target: "*" });
         const resolvedTemporaryIds = { aw_disc1: { repo: "owner/repo" } };
         const result = await handler({ discussion_number: "aw_disc1" }, resolvedTemporaryIds);
 
@@ -669,6 +670,7 @@ describe("close_discussion", () => {
     it("should use target-repo config for getDiscussionDetails query", async () => {
       const handler = await main({
         max: 10,
+        target: "*",
         "target-repo": "external-org/external-repo",
       });
 
@@ -755,6 +757,7 @@ describe("close_discussion", () => {
     it("should use item.repo when it is in allowed_repos", async () => {
       const handler = await main({
         max: 10,
+        target: "*",
         "target-repo": "default-org/default-repo",
         allowed_repos: ["default-org/default-repo", "other-org/other-repo"],
       });

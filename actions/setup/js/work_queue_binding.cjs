@@ -23,7 +23,7 @@ async function loadQueue({ githubClient, context, role, branch = undefined, core
   const target = { githubClient, owner: context.repo.owner, repo: context.repo.repo, ...(branch === undefined ? {} : { branch }), core: coreApi };
   let current = await readWorkQueueLog({ ...target, allowLegacy: true });
   if (current.protocol === 3) {
-    if (!CONVERTING_ROLES.includes(role)) throw queueError("unsupported_protocol", "work queue protocol v4 required; run the v3 converter");
+    if (!CONVERTING_ROLES.includes(role)) throw queueError("unsupported_protocol", "work queue protocol v5 required; run the v3 converter");
     const resolved = policy ?? readWorkQueuePolicyEnv();
     if (!resolved) throw queueError("policy_missing", "v3 conversion requires the compiled work queue policy");
     const { convertV3Ledger } = require("./work_queue_convert_v3.cjs");

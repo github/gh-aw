@@ -69,7 +69,7 @@ function assertBoundedCheckpoint(before, checkpoint) {
   const gates = new Set();
   for (const [id, work] of restored.works) {
     sameRecord(work, before.works.get(id), `checkpoint invented or changed Work ${id}`);
-    if (!reads.has(id)) assert.ok(work.backing_issue && work.issue_comment === undefined, `checkpoint retained unread terminal Work ${id}`);
+    if (!reads.has(id)) assert.ok(work.tracker && work.tracker_update === undefined, `checkpoint retained unread terminal Work ${id}`);
     sameRecord(restored.workCreators.get(id), before.workCreators.get(id), `checkpoint lost the creator of Work ${id}`);
     for (const edge of work.depends_on) if (edge.kind !== "work") gates.add(gateKey(edge.resource, edge.condition));
   }

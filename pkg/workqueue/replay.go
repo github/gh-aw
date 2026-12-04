@@ -28,12 +28,12 @@ var opFields = map[string]operationFields{
 	"WorkCancellation":  {[]string{"kind", "work_id", "reason"}, []string{"claim_id"}},
 	"Release":           {[]string{"kind", "dispatch_id", "reason"}, nil},
 	"Checkpoint":        {[]string{"kind", "prior_tip", "state"}, nil},
-	"IssueLink":         {[]string{"kind", "work_id", "resource"}, []string{"claim_id"}},
-	"IssueComment":      {[]string{"kind", "work_id", "comment_id"}, []string{"claim_id"}},
+	"TrackerLink":       {[]string{"kind", "work_id", "tracker"}, []string{"claim_id"}},
+	"TrackerUpdate":     {[]string{"kind", "work_id", "update_id"}, []string{"claim_id"}},
 	"WorkSteer":         {[]string{"kind", "work_id", "comment_id", "message"}, nil},
 }
 
-var operationIdentityFields = []string{"work_id", "claim_id", "dispatch_id", "handle", "claim_handle", "observation_id", "comment_id", "prior_tip"}
+var operationIdentityFields = []string{"work_id", "claim_id", "dispatch_id", "handle", "claim_handle", "observation_id", "comment_id", "update_id", "prior_tip"}
 
 func validateObservationValue(operation object) error {
 	resource, err := validateResourceValue(operation["resource"])
@@ -94,7 +94,7 @@ type operationRecord struct {
 	data   Operation
 }
 
-// validateOperationValue is the structural validation of one closed v4 operation.
+// validateOperationValue is the structural validation of one closed v5 operation.
 func validateOperationValue(value any) (operationRecord, error) {
 	operation, ok := value.(map[string]any)
 	kind, isString := operation["kind"].(string)
@@ -157,11 +157,8 @@ func validateOperationFields(kind string, operation object) error {
 		if !plainObject(operation["state"]) {
 			err = queueError("checkpoint_invalid", "checkpoint requires a projection state object")
 		}
-	case "IssueLink":
-		var resource Resource
-		if resource, err = validateResourceValue(operation["resource"]); err == nil && resource.Kind != "issue" {
-			err = queueError("resource_invalid", "IssueLink requires an Issue")
-		}
+	case "TrackerLink":
+		_, err = validateTrackerValue(operation["tracker"])
 	case "WorkSteer":
 		err = validateSteerMessage(operation["message"])
 	}
@@ -221,7 +218,7 @@ func validateCommitRecord(value any) (commitRecord, error) {
 	if err != nil {
 		return commitRecord{}, err
 	}
-	if request.kind == "issue_link" {
+	if request.kind == "tracker_link" {
 		if err := requireSameOperations(request.parameters["operations"], record["operations"]); err != nil {
 			return commitRecord{}, err
 		}
@@ -243,8 +240,8 @@ func validateCommitRecord(value any) (commitRecord, error) {
 // validateCommitHeader checks the protocol version, the closed commit fields, the
 // commit identity, its predecessor and its informational time.
 func validateCommitHeader(record object) (string, *string, error) {
-	if version, isNumber := record["version"].(json.Number); !isNumber || string(version) != "4" {
-		return "", nil, queueError("unsupported_protocol", "work queue protocol v4 required; run the v3 converter")
+	if version, isNumber := record["version"].(json.Number); !isNumber || string(version) != "5" {
+		return "", nil, queueError("unsupported_protocol", "work queue protocol v5 required; run the v3 converter")
 	}
 	if _, err := closed(record, []string{"version", "id", "previous", "request", "actor", "at", "operations"}, nil, "QueueCommit", "ledger_invalid"); err != nil {
 		return "", nil, err
@@ -291,7 +288,7 @@ func validateCommitOperations(value any, role, requestKind string) ([]operationR
 	return records, nil
 }
 
-// requireSameOperations requires an issue_link commit to carry exactly the
+// requireSameOperations requires an tracker_link commit to carry exactly the
 // operations its request names.
 func requireSameOperations(requested, committed any) error {
 	left, err := canonicalGeneric(requested)
@@ -303,7 +300,7 @@ func requireSameOperations(requested, committed any) error {
 		return err
 	}
 	if !bytes.Equal(left, right) {
-		return queueError("request_invalid", "issue_link operations differ from its request")
+		return queueError("request_invalid", "tracker_link operations differ from its request")
 	}
 	return nil
 }

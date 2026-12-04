@@ -20,7 +20,15 @@ type Settings struct {
 	Retry        SettingsRetry           `json:"retry"`
 	Pools        map[string]PoolSettings `json:"pools"`
 	Issues       *IssuesSettings         `json:"issues,omitempty"`
+	// Mode is the repository default tracker mode: ModeIssue or ModeProject.
+	Mode string `json:"mode,omitempty"`
 }
+
+// Work queue tracker modes.
+const (
+	ModeIssue   = "issue"
+	ModeProject = "project"
+)
 
 type SettingsRetry struct {
 	MaxAttempts int `json:"max_attempts"`
@@ -35,6 +43,7 @@ type PoolSettings struct {
 	PerAccountLimit int           `json:"per_account_limit,omitempty"`
 	Retry           SettingsRetry `json:"retry"`
 	Frequency       string        `json:"frequency,omitempty"`
+	Mode            string        `json:"mode,omitempty"`
 }
 
 // DefaultFrequency schedules a pool's dispatcher when aw.json omits frequency.
@@ -45,7 +54,7 @@ func defaultSettings() Settings {
 	return Settings{
 		Concurrency: 1, PendingLimit: 4096,
 		Retry: SettingsRetry{MaxAttempts: 1},
-		Pools: map[string]PoolSettings{},
+		Pools: map[string]PoolSettings{}, Mode: ModeIssue,
 	}
 }
 
@@ -57,7 +66,7 @@ func (s Settings) ResolvedPools() map[string]PoolSettings {
 		pools = map[string]PoolSettings{}
 	}
 	if _, ok := pools["default"]; !ok {
-		pools["default"] = PoolSettings{Concurrency: s.Concurrency, Retry: s.Retry, Frequency: DefaultFrequency}
+		pools["default"] = PoolSettings{Concurrency: s.Concurrency, Retry: s.Retry, Frequency: DefaultFrequency, Mode: s.Mode}
 	}
 	return pools
 }
@@ -69,7 +78,7 @@ func ParseSettings(data []byte) (Settings, error) {
 	if len(data) == 0 {
 		return settings, nil
 	}
-	object, err := settingsObject(data, "work_queue", []string{"concurrency", "pending_limit", "retry", "pools", "issues"})
+	object, err := settingsObject(data, "work_queue", []string{"concurrency", "pending_limit", "retry", "pools", "issues", "mode"})
 	if err != nil {
 		return Settings{}, err
 	}
@@ -79,6 +88,11 @@ func ParseSettings(data []byte) (Settings, error) {
 	if value, ok := object["retry"]; ok {
 		settings.Retry, err = parseSettingsRetry(value, "work_queue.retry", settings.Retry)
 		if err != nil {
+			return Settings{}, err
+		}
+	}
+	if value, ok := object["mode"]; ok {
+		if settings.Mode, err = parseSettingsMode(value, "work_queue.mode"); err != nil {
 			return Settings{}, err
 		}
 	}

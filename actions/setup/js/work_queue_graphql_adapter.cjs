@@ -36,7 +36,7 @@ const RESERVED = new Set([
 ]);
 
 // `fields`, `number-field` and `resource-kind` are accepted for compiled-config
-// compatibility but unused: v4 records effects without delivery readback.
+// compatibility but unused: v5 records effects without delivery readback.
 function validateGraphqlAdapter(adapter) {
   const config = adapter.graphql;
   closed(config, ["mutation", "input-type", "response-field", "resource-type", "repository-field", "repository-input", "permission"], ["fields", "number-field", "resource-kind"], "trusted GraphQL adapter");

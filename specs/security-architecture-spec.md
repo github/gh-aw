@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Agentic Workflows Security Architecture Specification
 
-**Version**: 1.1.13<br>
+**Version**: 1.1.14<br>
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/security-architecture-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -317,7 +317,8 @@ This prevents unintended notifications and bot trigger abuse.
 
 #### 4.3.4 URL Filtering and Validation
 
-**IS-07**: The implementation MUST validate and filter URLs:
+**IS-07**: Before URL validation, allowlist matching, protocol sanitization, or redaction, the implementation MUST decode ASCII-producing HTML5 named character references in URL-bearing content, including repeatedly encoded or double-encoded forms. The implementation MUST then validate and filter URLs:
+- URL destination checks MUST account for tabs, carriage returns, and newlines ignored by browsers. When the code-region preservation policy is enabled, literal code-region content MUST remain unchanged by this decoding.
 - Only HTTPS URLs SHOULD be allowed (HTTP URLs MAY be permitted for specific allowlisted domains)
 - URLs MUST match the network allowlist configuration
 - Non-compliant URLs MUST be replaced with `(redacted)`
@@ -328,6 +329,7 @@ This prevents unintended notifications and bot trigger abuse.
 - Compare against allowed domains from network configuration
 - Support wildcard matching (e.g., `*.github.com` matches `api.github.com`)
 - Log redacted domains for security audit
+- Domain extraction and comparison MUST use the decoded URL.
 
 **IS-07b**: Protocol sanitization MUST:
 - Strip `javascript:` pseudo-protocol to prevent XSS
@@ -2126,6 +2128,14 @@ roles: [admin, maintainer]  # Restrict to trusted roles
 ---
 
 ## Change Log
+
+### Version 1.1.14 (HTML Entity Decoding Before URL Validation)
+
+**Published**: December 3, 2026
+
+- Clarifies that ASCII-producing HTML5 named entities, including double-encoded forms, MUST be decoded before URL allowlist, domain, protocol, and redaction checks.
+- Preserves all existing IS-07, IS-07a, and IS-07b security obligations.
+- Adds no new threat identifier or permission.
 
 ### Version 1.1.13 (Opt-In npm Lockfile Corroboration)
 

@@ -19,7 +19,7 @@ describe("work_queue_requests output", () => {
       },
     ];
     const result = controlResult(/** @type {any} */ receipts, 1);
-    expect(result).toMatchObject({ version: 4, success: true, status: "committed", receipts, remaining_dispatches: 1 });
+    expect(result).toMatchObject({ version: 5, success: true, status: "committed", receipts, remaining_dispatches: 1 });
     expect(result.summary).toContain("Started launches: 1");
     expect(result.summary).toContain("`d_2` failed (`http_5xx`)");
   });

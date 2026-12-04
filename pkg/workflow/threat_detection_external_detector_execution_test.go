@@ -12,6 +12,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestCodexDetectorRequiresAWFWritePolicy(t *testing.T) {
+	data := &WorkflowData{AI: "codex", NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Version: "v0.29.21"}}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
+	steps := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(data), "")
+	require.NotContains(t, steps, "--awf-codex-sandbox")
+	require.NotContains(t, steps, "--candidate")
+}
+
 func TestNativeCustomCopilotCommandKeepsStandardExternalDetectorInstallation(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{

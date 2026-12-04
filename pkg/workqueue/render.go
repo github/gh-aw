@@ -177,7 +177,7 @@ func renderGraph(out *strings.Builder, works []*WorkState) []string {
 // renderCard is one kanban card: Issue reference, short Work ID and column details.
 func renderCard(state Projection, work *WorkState) string {
 	parts := []string{}
-	if issue := work.BackingIssue; issue != nil {
+	if issue := work.Tracker; issue != nil && issue.Kind == "issue" {
 		ref := "#" + renderLabel(issue.Number, 20)
 		if issue.Repository != state.Repository {
 			ref = renderLabel(issue.Repository, 100) + ref

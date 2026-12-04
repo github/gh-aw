@@ -25,15 +25,21 @@ parse_and_override() {
     AWF_INSTALL_DIR="/usr/local/bin"
     AWF_LIB_DIR="/usr/local/lib/awf"
     ROOTLESS=false
+    SANDBOXED_RUN_INSTALL=false
     for arg in "${@:1}"; do
       case "$arg" in
         --rootless) ROOTLESS=true ;;
+        --sandboxed-run) SANDBOXED_RUN_INSTALL=true ;;
       esac
     done
     if [ "$ROOTLESS" = "true" ]; then
       AWF_USER_PREFIX="${HOME}/.local"
       AWF_INSTALL_DIR="${AWF_USER_PREFIX}/bin"
       AWF_LIB_DIR="${AWF_USER_PREFIX}/lib/awf"
+    fi
+    if [ "$SANDBOXED_RUN_INSTALL" = "true" ]; then
+      AWF_INSTALL_DIR="${RUNNER_TEMP}/gh-aw-sandboxed-run-awf/bin"
+      AWF_LIB_DIR="${RUNNER_TEMP}/gh-aw-sandboxed-run-awf/lib/awf"
     fi
     echo "AWF_INSTALL_DIR=${AWF_INSTALL_DIR}"
     echo "AWF_LIB_DIR=${AWF_LIB_DIR}"
@@ -62,8 +68,18 @@ else
   fail "AWF_LIB_DIR was not ${expected_lib_dir}" "$result"
 fi
 
-# Test 3: without --rootless, AWF_INSTALL_DIR stays /usr/local/bin
-echo "Test 3: without --rootless, AWF_INSTALL_DIR stays /usr/local/bin..."
+# Test 3: sandboxed run install stays outside HOME and has a dedicated lib directory
+echo "Test 3: --sandboxed-run installs under RUNNER_TEMP..."
+result=$(RUNNER_TEMP="${TEST_ROOT}/runner-temp" parse_and_override --rootless --sandboxed-run)
+if echo "$result" | grep -q "AWF_INSTALL_DIR=${TEST_ROOT}/runner-temp/gh-aw-sandboxed-run-awf/bin" &&
+  echo "$result" | grep -q "AWF_LIB_DIR=${TEST_ROOT}/runner-temp/gh-aw-sandboxed-run-awf/lib/awf"; then
+  pass "sandboxed AWF install uses RUNNER_TEMP"
+else
+  fail "sandboxed AWF install did not use RUNNER_TEMP" "$result"
+fi
+
+# Test 4: without --rootless, AWF_INSTALL_DIR stays /usr/local/bin
+echo "Test 4: without --rootless, AWF_INSTALL_DIR stays /usr/local/bin..."
 result=$(parse_and_override)
 if echo "$result" | grep -q "AWF_INSTALL_DIR=/usr/local/bin"; then
   pass "AWF_INSTALL_DIR is /usr/local/bin"
@@ -71,23 +87,24 @@ else
   fail "AWF_INSTALL_DIR was not /usr/local/bin" "$result"
 fi
 
-# Test 4: without --rootless, AWF_LIB_DIR stays /usr/local/lib/awf
-echo "Test 4: without --rootless, AWF_LIB_DIR stays /usr/local/lib/awf..."
+# Test 5: without --rootless, AWF_LIB_DIR stays /usr/local/lib/awf
+echo "Test 5: without --rootless, AWF_LIB_DIR stays /usr/local/lib/awf..."
 if echo "$result" | grep -q "AWF_LIB_DIR=/usr/local/lib/awf"; then
   pass "AWF_LIB_DIR is /usr/local/lib/awf"
 else
   fail "AWF_LIB_DIR was not /usr/local/lib/awf" "$result"
 fi
 
-# Test 5: GITHUB_PATH export — install dir is written when GITHUB_PATH is set
-echo "Test 5: AWF_INSTALL_DIR is appended to GITHUB_PATH in rootless mode..."
+# Test 6: GITHUB_PATH export — install dir is written when GITHUB_PATH is set
+echo "Test 6: AWF_INSTALL_DIR is appended to GITHUB_PATH in rootless mode..."
 FAKE_GITHUB_PATH="${TEST_ROOT}/github-path"
 : > "$FAKE_GITHUB_PATH"
 bash -c '
   AWF_INSTALL_DIR="${HOME}/.local/bin"
   ROOTLESS=true
+  SANDBOXED_RUN_INSTALL=false
   GITHUB_PATH="'"${FAKE_GITHUB_PATH}"'"
-  if [ "$ROOTLESS" = "true" ]; then
+  if [ "$ROOTLESS" = "true" ] && [ "$SANDBOXED_RUN_INSTALL" != "true" ]; then
     if [ -n "${GITHUB_PATH:-}" ]; then
       echo "${AWF_INSTALL_DIR}" >> "${GITHUB_PATH}"
     else
@@ -103,8 +120,46 @@ else
 fi
 rm -f "${FAKE_GITHUB_PATH}"
 
-# Test 6: --retry-all-errors is used only when curl supports it
-echo "Test 6: --retry-all-errors is conditional on curl support..."
+# Test 7: sandboxed run installation validates its dedicated install context
+echo "Test 7: --sandboxed-run validates its installation context..."
+if RUNNER_TEMP="${TEST_ROOT}/runner-temp" bash "${SCRIPT_DIR}/install_awf_binary.sh" v0.28.62 --sandboxed-run >"${TEST_ROOT}/private-no-rootless" 2>&1; then
+  fail "--sandboxed-run was accepted without --rootless" "$(cat "${TEST_ROOT}/private-no-rootless")"
+elif ! grep -q -- "--sandboxed-run requires --rootless" "${TEST_ROOT}/private-no-rootless"; then
+  fail "--sandboxed-run failed for an unexpected reason" "$(cat "${TEST_ROOT}/private-no-rootless")"
+else
+  pass "--sandboxed-run requires --rootless"
+fi
+
+if env -u RUNNER_TEMP bash "${SCRIPT_DIR}/install_awf_binary.sh" v0.28.62 --rootless --sandboxed-run >"${TEST_ROOT}/private-no-runner-temp" 2>&1; then
+  fail "--sandboxed-run was accepted without RUNNER_TEMP" "$(cat "${TEST_ROOT}/private-no-runner-temp")"
+elif ! grep -q -- "--sandboxed-run requires an absolute RUNNER_TEMP path" "${TEST_ROOT}/private-no-runner-temp"; then
+  fail "--sandboxed-run failed for an unexpected reason" "$(cat "${TEST_ROOT}/private-no-runner-temp")"
+else
+  pass "--sandboxed-run requires absolute RUNNER_TEMP"
+fi
+
+# Test 8: sandboxed run installs are not exposed through GITHUB_PATH
+echo "Test 8: --sandboxed-run does not add the private AWF directory to GITHUB_PATH..."
+FAKE_GITHUB_PATH="${TEST_ROOT}/private-github-path"
+: > "$FAKE_GITHUB_PATH"
+bash -c '
+  AWF_INSTALL_DIR="${RUNNER_TEMP}/gh-aw-sandboxed-run-awf/bin"
+  ROOTLESS=true
+  SANDBOXED_RUN_INSTALL=true
+  GITHUB_PATH="'"${FAKE_GITHUB_PATH}"'"
+  if [ "$ROOTLESS" = "true" ] && [ "$SANDBOXED_RUN_INSTALL" != "true" ]; then
+    echo "${AWF_INSTALL_DIR}" >> "${GITHUB_PATH}"
+  fi
+'
+if [ ! -s "$FAKE_GITHUB_PATH" ]; then
+  pass "private AWF directory is not added to GITHUB_PATH"
+else
+  fail "private AWF directory was added to GITHUB_PATH" "$(cat "$FAKE_GITHUB_PATH")"
+fi
+rm -f "$FAKE_GITHUB_PATH"
+
+# Test 9: --retry-all-errors is used only when curl supports it
+echo "Test 9: --retry-all-errors is conditional on curl support..."
 test_curl_retry_all_errors() {
   local curl_help_all="$1"
   local expected="$2"
@@ -221,6 +276,7 @@ EOF
   fi
   if [ -e "${test_dir}/gh-calls" ] || [ ! -x "${test_dir}/home/.local/bin/awf" ]; then
     TEST_FAILURE_REASON="checksum-verified installation must succeed without invoking gh"
+    cat "${test_dir}/output"
     rm -rf "$test_dir"
     return 1
   fi
@@ -340,7 +396,7 @@ else
 fi
 
 # Test 7: warning emitted when GITHUB_PATH is unset in rootless mode
-echo "Test 7: warning emitted when GITHUB_PATH is unset in rootless mode..."
+echo "Test 10: warning emitted when GITHUB_PATH is unset in rootless mode..."
 warning_output=$(bash -c '
   AWF_INSTALL_DIR="${HOME}/.local/bin"
   ROOTLESS=true

@@ -5,14 +5,14 @@ const { WORKER_REVISION, WORKER_WORKFLOW, bind, dispatchNext, dispatcher, fakeQu
 const { replayTransactions } = require("./work_queue_replay.cjs");
 const { assignmentForDispatch } = require("./work_queue_scheduler.cjs");
 
-/** Compiled v4 policy env: pool "default" routes to worker "worker". */
+/** Compiled v5 policy env: pool "default" routes to worker "worker". */
 function workerPolicy({ maxAttempts = 3, effectScope = repository } = {}) {
-  return { version: 4, pending_limit: 30, issues: false, effect_scope: effectScope, workers: ["worker"], pools: { default: { concurrency: 16, per_account_limit: 0, max_attempts: maxAttempts } } };
+  return { version: 5, pending_limit: 30, issues: false, effect_scope: effectScope, workers: ["worker"], pools: { default: { concurrency: 16, per_account_limit: 0, max_attempts: maxAttempts } } };
 }
 
 /** The worker job's Actions context for one run attempt of a Dispatch, checked out at the launched revision. */
 function workerContext(dispatchId, runId = "200", runAttempt = 1) {
-  return { repo: { owner: "owner", repo: "repo" }, runId: Number(runId), runAttempt, sha: WORKER_REVISION, payload: { inputs: { work_queue_assignment: JSON.stringify({ version: 4, dispatch_id: dispatchId }) } } };
+  return { repo: { owner: "owner", repo: "repo" }, runId: Number(runId), runAttempt, sha: WORKER_REVISION, payload: { inputs: { work_queue_assignment: JSON.stringify({ version: 5, dispatch_id: dispatchId }) } } };
 }
 
 /**

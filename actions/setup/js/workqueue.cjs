@@ -181,7 +181,7 @@ async function dispatchTasks(target, dispatcher) {
 /**
  * Entry point of a generated work_queue_dispatch_<pool> maintenance job.
  * A thrown queue error fails the step; a failed launch returned its Work to the pool.
- * @param {{core?: any, githubClient?: any, context?: any, branch?: string, policy?: PolicyEnv | null, dispatcher?: DispatcherConfig}} [options]
+ * @param {{core?: any, githubClient?: any, context?: any, branch?: string, policy?: PolicyEnv | null, dispatcher?: DispatcherConfig, projectClient?: any}} [options]
  * @returns {Promise<ControlResult>}
  */
 async function main(options = {}) {
@@ -195,11 +195,26 @@ async function main(options = {}) {
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   };
   const dispatcher = options.dispatcher ?? parseDispatcherConfig(process.env.GH_AW_WORK_QUEUE_DISPATCHER);
-  const receipt = await dispatchTasks(target, dispatcher);
-  // Cards and boards follow the claims this tick made; the projection never fails the job.
   const policy = requirePolicy(target);
-  if (policy.issues) await require("./work_queue_issues.cjs").projectIssues({ githubClient: target.githubClient, context: target.context, core: coreApi, policy, ...branchOption(target) });
+  // Project mode: cancel Work whose Pending card was removed before this tick can claim it.
+  const project = policy.pools[dispatcher.pool]?.mode === "project";
+  const projectCards = () =>
+    require("./work_queue_projects.cjs").projectCards({
+      githubClient: target.githubClient,
+      context: target.context,
+      core: coreApi,
+      policy,
+      pools: [dispatcher.pool],
+      ...(options.projectClient === undefined ? {} : { projectClient: options.projectClient }),
+      ...branchOption(target),
+    });
+  if (project) await projectCards();
+  const receipt = await dispatchTasks({ ...target, policy }, dispatcher);
   const dispatches = receipt.dispatches ?? 0;
+  // Cards and boards follow the claims this tick made; the projection never fails the job.
+  if (policy.issues) await require("./work_queue_issues.cjs").projectIssues({ githubClient: target.githubClient, context: target.context, core: coreApi, policy, ...branchOption(target) });
+  // New Claims show as Running on the pool's project board.
+  if (project && dispatches > 0) await projectCards();
   const result = controlResult([receipt], Math.min(dispatcher.parallel, MAX_TICK_CLAIMS) - dispatches);
   coreApi.setOutput("work_queue_requests", JSON.stringify(result));
   coreApi.info(`Work queue dispatcher: pool ${dispatcher.pool} (frequency ${dispatcher.frequency}); ${dispatches} dispatches`);

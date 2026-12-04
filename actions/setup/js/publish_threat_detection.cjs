@@ -21,7 +21,7 @@ if (require.main === module) {
     publishCandidate(...process.argv.slice(2));
   } catch {
     // Never echo raw candidate data, parser errors or private reasons.
-    console.error("Could not validate and publish the imported detector report.");
+    console.error("Could not validate and publish the detector candidate.");
     process.exitCode = 1;
   }
 }

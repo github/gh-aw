@@ -1,14 +1,11 @@
 // @ts-check
 "use strict";
 
-const { splitOnPipelineOperators, extractCommandName, skipRestrictedAssignmentWords, getRestrictedAssignmentNames } = require("./bash_command_parser.cjs");
+const { splitOnPipelineOperators, extractCommandName, skipRestrictedAssignmentWords, getRestrictedAssignmentNames, isExecutionSensitiveAssignmentName, hasUnsafePrintfOption } = require("./bash_command_parser.cjs");
 const { parseMaxToolCalls } = require("./copilot_sdk_tool_budget.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const { getErrorMessage } = require("./error_helpers.cjs");
-
-const EXECUTION_SENSITIVE_ASSIGNMENT_RE =
-  /^(?:PATH|BASH_ENV|ENV|GIT_[A-Za-z0-9_]+|LD_[A-Za-z0-9_]+|DYLD_[A-Za-z0-9_]+|NODE_OPTIONS|NODE_PATH|PYTHONPATH|PYTHONHOME|PYTHONSTARTUP|PERL5OPT|PERL5LIB|RUBYOPT|RUBYLIB|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|_JAVA_OPTIONS|PAGER|MANPAGER|LESSOPEN|LESSCLOSE|EDITOR|VISUAL)$/;
 
 /** @param {string} kind @param {number} count @param {number|undefined} limit @returns {number} */
 function reservePiBudget(kind, count, limit) {
@@ -66,7 +63,7 @@ function maskQuotedLiterals(command) {
  */
 function resolvePiExecutable(segment) {
   const assignmentNames = getRestrictedAssignmentNames(segment);
-  if (!assignmentNames || assignmentNames.some(name => EXECUTION_SENSITIVE_ASSIGNMENT_RE.test(name))) return null;
+  if (!assignmentNames || assignmentNames.some(isExecutionSensitiveAssignmentName)) return null;
   const commandText = skipRestrictedAssignmentWords(segment);
   if (!commandText) return null;
   const executable = extractCommandName(commandText);
@@ -88,6 +85,7 @@ function isPiBashAllowed(command, allowed) {
   return (
     segments.length > 0 &&
     segments.every(segment => {
+      if (hasUnsafePrintfOption(segment)) return false;
       const executable = resolvePiExecutable(segment);
       if (!executable) return false;
       return allowed.some(pattern => {

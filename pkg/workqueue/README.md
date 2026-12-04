@@ -4,7 +4,7 @@
 
 ## Overview
 
-The `workqueue` package implements protocol version 4 of gh-aw's native work queue in Go. `work-queue.jsonl` on the `work-queue` branch is the only authority: an append-only JSONL log with one `QueueCommit` per line. Every write is a Git commit whose parent is the observed head, published with a non-force ref update (compare-and-swap); a lost race re-reads the ledger and re-plans. Issues can be used as a projection, but are not queue storage.
+The `workqueue` package implements protocol version 5 of gh-aw's native work queue in Go. `work-queue.jsonl` on the `work-queue` branch is the only authority: an append-only JSONL log with one `QueueCommit` per line. Every write is a Git commit whose parent is the observed head, published with a non-force ref update (compare-and-swap); a lost race re-reads the ledger and re-plans. Issues can be used as a projection, but are not queue storage.
 
 The package parses and validates commits, replays them into a `Projection`, plans `dispatch_next` selections, and publishes requests through `Branch`. Scheduling settings come from the `work_queue` section of `aw.json`, compiled into the `GH_AW_WORK_QUEUE_POLICY` environment (`PolicyEnv`); they are not stored in the ledger.
 
@@ -25,8 +25,8 @@ For the full queue behavior and operator configuration, see the [work-queue refe
 | `Replacement` | struct | Optional `replacement_of` reference on a Work definition. |
 | `WorkContinuation` | struct | Follow-up route, remaining-work message, and hop budget carried beside the inherited payload. |
 | `WorkDefinition` | struct | Work operation: identity, pool, priority, fairness key, worker profile, payload, and dependencies. |
-| `ObservationOperation`, `ClaimOperation`, `DispatchOperation`, `BoundOperation`, `CompletionOperation`, `ClaimCancellationOperation`, `WorkCancellationOperation`, `ReleaseOperation`, `CheckpointOperation`, `IssueLinkOperation`, `IssueCommentOperation` | struct | Remaining closed operation variants. |
-| `WorkIDsParameters`, `DispatchParameters`, `DispatchProfile`, `DispatchIDParameters`, `ReleaseParameters`, `CancelWorkParameters`, `CheckpointParameters`, `IssueLinkParameters` | struct | Closed request parameters per request kind. |
+| `ObservationOperation`, `ClaimOperation`, `DispatchOperation`, `BoundOperation`, `CompletionOperation`, `ClaimCancellationOperation`, `WorkCancellationOperation`, `ReleaseOperation`, `CheckpointOperation`, `TrackerLinkOperation`, `TrackerUpdateOperation` | struct | Remaining closed operation variants. |
+| `WorkIDsParameters`, `DispatchParameters`, `DispatchProfile`, `DispatchIDParameters`, `ReleaseParameters`, `CancelWorkParameters`, `CheckpointParameters`, `TrackerLinkParameters` | struct | Closed request parameters per request kind. |
 | `Position` | struct | FIFO position: commit ordinal and operation index. |
 | `Projection` | struct | State derived by replaying the ledger: Work, Claims, Dispatches, Observations, committed requests, and `Stats`. |
 | `WorkState` | struct | Work definition plus state, position, attempts, Completion effects, and cancellation data. |
@@ -52,7 +52,8 @@ For the full queue behavior and operator configuration, see the [work-queue refe
 |------|-------|-------------|
 | `FileName` | `work-queue.jsonl` | Ledger file name. |
 | `DefaultBranch` | `work-queue` | Default queue branch. |
-| `Version`, `PolicyEnvVersion` | `4` | Ledger and policy-environment protocol versions. |
+| `Version`, `PolicyEnvVersion` | `5` | Ledger and policy-environment protocol versions. |
+| `ModeIssue`, `ModeProject` | `issue`, `project` | Tracker modes of `work_queue.mode` and `work_queue.pools.<pool>.mode`; a pool inherits the repository mode and `PoolEnv.Mode` is set only for `project`. |
 | `PayloadBytes` | 16 KiB | Maximum Work payload. |
 | `OperationsPerCommit` | 256 | Maximum operations per commit. |
 | `GraphNodes` | 4096 | Maximum replayed graph vertices. |

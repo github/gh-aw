@@ -599,7 +599,7 @@ function parseArgs(args) {
   return optionsFor(options);
 }
 
-const HELP = `Local real-Git work-queue (protocol v4) stress simulator (no GitHub credentials/network).
+const HELP = `Local real-Git work-queue (protocol v5) stress simulator (no GitHub credentials/network).
 
 node .github/scripts/work-queue-stress.cjs --items 32 --workers 2 --seed 7
 node .github/scripts/work-queue-stress.cjs --items 100000 --workers 4 --queue-items 128 --timeout-seconds 86400

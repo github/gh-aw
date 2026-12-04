@@ -57,8 +57,8 @@ const workRecord = (work_id, overrides = {}) => ({ work_id, graph_id: "g", node_
  */
 function runWorkerPreAgent(claim, records) {
   const files = {
-    "/event": JSON.stringify({ inputs: { work_queue_assignment: '{"version":4,"dispatch_id":"d1"}' } }),
-    "/tmp/gh-aw/work-queue.snapshot.json": JSON.stringify({ version: 4, worker: { dispatch_id: "d1", claims: [claim] } }),
+    "/event": JSON.stringify({ inputs: { work_queue_assignment: '{"version":5,"dispatch_id":"d1"}' } }),
+    "/tmp/gh-aw/work-queue.snapshot.json": JSON.stringify({ version: 5, worker: { dispatch_id: "d1", claims: [claim] } }),
   };
   const written = {};
   const sandbox = createContext({
@@ -86,7 +86,7 @@ const successfulJobs = { SMOKE_ACTIVATION_RESULT: "success", SMOKE_AGENT_RESULT:
 const PLAN_INTENT_ID = `plan:${"a".repeat(64)}:submit`;
 // Shape emitted by the trusted control step (`work_queue_requests`), not agent intents.
 const admissionReceipt = (overrides = {}, extra = []) => ({
-  version: 4,
+  version: 5,
   success: true,
   status: "committed",
   receipts: [{ intent_id: PLAN_INTENT_ID, request_id: "request:submit", commit_id: "q_submit", status: "committed", ...overrides }, ...extra],
@@ -122,12 +122,12 @@ describe("native work queue smoke verification", () => {
       const file = path.join(runnerTemp, "gh-aw/safeoutputs/work-queue/work-queue.intents.jsonl");
       const batch = intents.readStagedIntentBatch(file);
       expect(batch.errors).toEqual([]);
-      expect(batch.intents).toEqual([{ version: 4, intent_id: expect.stringMatching(/^plan:[0-9a-f]{64}:submit$/), kind: "submit", parameters: { nodes } }]);
+      expect(batch.intents).toEqual([{ version: 5, intent_id: expect.stringMatching(/^plan:[0-9a-f]{64}:submit$/), kind: "submit", parameters: { nodes } }]);
       expect(intents.validatePreparedPlanIntentBatch(batch.intents, batch.errors)).toBeNull();
       // The admission verifier accepts the receipt of exactly this intent.
       expect(() => verification("dispatcher").run(admissionEnv(admissionReceipt({ intent_id: batch.intents[0].intent_id })))).not.toThrow();
       // An agent-staged dispatch cannot ride along with the trusted admission.
-      intents.stageIntent(file, { version: 4, intent_id: "agent:dispatch", kind: "dispatch_next", parameters: { pool: "smoke-work-queue", max_claims: 3, max_dispatches: 3 } });
+      intents.stageIntent(file, { version: 5, intent_id: "agent:dispatch", kind: "dispatch_next", parameters: { pool: "smoke-work-queue", max_claims: 3, max_dispatches: 3 } });
       const mixed = intents.readStagedIntentBatch(file);
       expect(intents.validatePreparedPlanIntentBatch(mixed.intents, mixed.errors)).toBe("work_queue_plan_intent_batch_invalid");
     } finally {
@@ -147,7 +147,7 @@ describe("native work queue smoke verification", () => {
     const lock = readWorkflow("dispatcher", true);
     const controls = lock.jobs.safe_outputs.steps.find(step => step.id === "work_queue_controls");
     const policy = compiledPolicy(controls.env);
-    expect(policy.version).toBe(4);
+    expect(policy.version).toBe(5);
     expect(policy.pools["smoke-work-queue"]).toEqual({ concurrency: 3, per_account_limit: 0, max_attempts: 3 });
     expect(policy.workers).toContain("smoke-work-queue-worker");
     expect(policy.effect_scope).toBe("${{ github.repository }}");
@@ -230,10 +230,10 @@ describe("native work queue smoke verification", () => {
     expect(() => run({ ...withoutActivation, SMOKE_QUEUE_OUTCOME: "completed" })).toThrow();
   });
 
-  it("validates the v4 assignment from the activation snapshot and a version-4 finish intent", () => {
+  it("validates the v5 assignment from the activation snapshot and a version-5 finish intent", () => {
     const worker = readWorkflow("worker");
     const pre = worker["pre-agent-steps"][0].run;
-    expect(pre).toContain("assert.equal(input.version, 4)");
+    expect(pre).toContain("assert.equal(input.version, 5)");
     expect(pre).toContain("/tmp/gh-aw/work-queue.snapshot.json");
     expect(pre).toContain('assert.equal(work.smoke, "work-queue-v1")');
     expect(pre).toContain('assert.equal(claim.continuation.route, "workqueue"');
@@ -241,7 +241,7 @@ describe("native work queue smoke verification", () => {
     expect(pre).toContain("continuation:${claim.work_id}");
     expect(pre).not.toContain("normalizeAssignment");
     const post = worker["post-steps"][0].run;
-    expect(post).toContain("{ version: 4, claim_handle: handle, outcome: expected.outcome }");
+    expect(post).toContain("{ version: 5, claim_handle: handle, outcome: expected.outcome }");
     expect(post).toContain('item.type.replace(/-/g, "_") === "request_continuation"');
     expect(post).not.toContain("keep_open");
   });
@@ -302,9 +302,9 @@ describe("native work queue smoke verification", () => {
 
     function runPostStep({ outcome = "failed", expectedOutcome = "failed", requests = [smokeMessage("W")] } = {}) {
       const files = {
-        "/tmp/gh-aw/work-queue.snapshot.json": JSON.stringify({ version: 4, worker: { dispatch_id: "d1", claims: [root("W")] } }),
+        "/tmp/gh-aw/work-queue.snapshot.json": JSON.stringify({ version: 5, worker: { dispatch_id: "d1", claims: [root("W")] } }),
         "/tmp/gh-aw/agent/smoke-work-queue-claim.json": JSON.stringify({ work_id: "W", attempts: 0, outcome: expectedOutcome, message: smokeMessage("W") }),
-        "/so/work-queue/work-queue.finish.jsonl": `${JSON.stringify({ version: 4, claim_handle: "h1", outcome })}\n`,
+        "/so/work-queue/work-queue.finish.jsonl": `${JSON.stringify({ version: 5, claim_handle: "h1", outcome })}\n`,
         "/so/safeoutputs.jsonl": requests.map(message => `${JSON.stringify({ type: "request_continuation", claim_handle: "h1", message })}\n`).join(""),
       };
       runInNewContext(workerStepScript("post-steps"), {
@@ -401,7 +401,7 @@ describe("native work queue smoke verification", () => {
       const steps = compiled.jobs.safe_outputs.steps;
       const controls = steps.find(step => step.id === "work_queue_controls");
       expect(controls.env.GH_AW_WORK_QUEUE_ROLE).toBe(name === "worker" ? "worker" : "dispatcher");
-      expect(compiledPolicy(controls.env).version).toBe(4);
+      expect(compiledPolicy(controls.env).version).toBe(5);
       expect(controls.with.script).toContain("work_queue_control_adapter.cjs");
       expect(controls.with.script).toContain("await main({ core, github, context");
       if (name === "worker") {
@@ -427,7 +427,7 @@ describe("native work queue smoke verification", () => {
         expect(compiled.jobs[id].steps.some(step => step.uses?.startsWith("actions/download-artifact@") && step.with?.name === "smoke-work-queue-claim")).toBe(true);
         expect(compiled.jobs.agent.outputs.continuation_evidence).toBe("${{ steps.bind_continuation_evidence.outputs.continuation_evidence }}");
         const termination = compiled.jobs.conclusion.steps.find(step => step.id === "worker_termination");
-        expect(compiledPolicy(termination.env).version).toBe(4);
+        expect(compiledPolicy(termination.env).version).toBe(5);
       } else {
         expect(steps.some(step => step.id === "work_queue_finish")).toBe(false);
       }
@@ -969,7 +969,7 @@ describe("code scanning work queue regression", () => {
       writeFileSync: (file, data) => written.set(file, JSON.parse(data)),
       readFileSync: file => {
         if (file !== SNAPSHOT) throw new Error(`Unexpected read ${file}`);
-        return JSON.stringify({ version: 4, worker: assignment });
+        return JSON.stringify({ version: 5, worker: assignment });
       },
     };
     const require = name => {
@@ -989,7 +989,7 @@ describe("code scanning work queue regression", () => {
     }
   }
 
-  // Applies staged dispatcher submissions to a v4 ledger, as trusted control processing would;
+  // Applies staged dispatcher submissions to a v5 ledger, as trusted control processing would;
   // `tick` grants Claims as the generated agentics-maintenance dispatcher job does.
   function codeScanningQueue() {
     let log = [];
@@ -1039,7 +1039,7 @@ describe("code scanning work queue regression", () => {
     const assignment = [...queue.state().dispatches.values()].map(dispatch => assignmentForDispatch(queue.state(), dispatch.dispatch_id)).find(candidate => candidate.claims[0].work.ai_scan);
     const workerRun = {
       github: fakeGithub({ pulls: [{ number: 302, title: "Tidy b.go", body: "" }], files: { 302: [{ filename: "pkg/x/b.go" }] } }),
-      context: { repo, payload: { inputs: { work_queue_assignment: JSON.stringify({ version: 4, dispatch_id: assignment.dispatch_id }) } } },
+      context: { repo, payload: { inputs: { work_queue_assignment: JSON.stringify({ version: 5, dispatch_id: assignment.dispatch_id }) } } },
       assignment,
     };
     const selected = await runScript(select, { ...workerRun, env: { GH_AW_WORK_QUEUE_ROLE: "worker" } });

@@ -93,7 +93,7 @@ async function resolveAdmissionResources(options, works) {
       if (edge.kind !== "work" && incomplete(edge.resource)) references.push({ apply: binding => (work.depends_on[index] = { ...edge, resource: binding }), resource: { ...edge.resource, condition: edge.condition } });
     });
     if (incomplete(work.subject)) references.push({ apply: binding => (work.subject = binding), resource: { ...work.subject, condition: work.subject.kind === "issue" ? "completed" : "merged" } });
-    if (incomplete(work.backing_issue)) references.push({ apply: binding => (work.backing_issue = binding), resource: { ...work.backing_issue, condition: "completed" } });
+    if (incomplete(work.tracker)) references.push({ apply: binding => (work.tracker = binding), resource: { ...work.tracker, condition: "completed" } });
   }
   if (!references.length) return works;
   if (!options.dependencyResolver) throw queueError("external_admission_unverified", "external references need the dependency resolver");
@@ -221,7 +221,7 @@ async function launchDispatch(options, policy, dispatch, allowed) {
       const response = await postQueueDispatch(
         client,
         { ...destination, ref: options.config?.["target-ref"] || process.env.GITHUB_REF || options.context.ref },
-        { work_queue_assignment: JSON.stringify({ version: 4, dispatch_id: dispatchId }) }
+        { work_queue_assignment: JSON.stringify({ version: 5, dispatch_id: dispatchId }) }
       );
       launch = await launchedRunEvidence(client, destination, response);
     } catch (error) {

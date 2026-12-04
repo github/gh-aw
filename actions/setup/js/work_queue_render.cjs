@@ -101,7 +101,7 @@ function renderGraph(works) {
 /** One kanban card: Issue reference, short Work ID and column details. */
 function card(state, work) {
   const parts = [];
-  const issue = work.backing_issue;
+  const issue = work.tracker?.kind === "issue" ? work.tracker : undefined;
   if (issue) parts.push(`${issue.repository === state.repository ? "" : label(issue.repository, 100)}#${label(issue.number, 20)}`);
   parts.push(`\`${id8(work)}\``);
   if (work.state === "available") {

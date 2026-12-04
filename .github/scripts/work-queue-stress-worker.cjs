@@ -116,7 +116,7 @@ async function lifecycle(job) {
   // Dispatcher: POST the worker launch, read back the created run, then record it as the
   // dispatcher attempt that reserved the Dispatch, the only actor replay lets record it.
   const destination = { owner: OWNER, repo: REPO, workflow: reserved.workflow };
-  const response = await postQueueDispatch(githubClient, { ...destination, ref: LAUNCH_REF }, { work_queue_assignment: JSON.stringify({ version: 4, dispatch_id: dispatchId }) });
+  const response = await postQueueDispatch(githubClient, { ...destination, ref: LAUNCH_REF }, { work_queue_assignment: JSON.stringify({ version: 5, dispatch_id: dispatchId }) });
   const evidence = await launchedRunEvidence(githubClient, destination, response);
   const launcher = queueActor("dispatcher", reserved.reserved_by.run_id, reserved.reserved_by.run_attempt);
   const launched = await publish(job.branch, launcher, "launch", { dispatch_id: dispatchId }, state =>

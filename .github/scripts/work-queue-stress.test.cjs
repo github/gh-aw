@@ -242,10 +242,10 @@ test("real-Git adapter refuses stale non-fast-forward candidates and foreign rep
     await assert.rejects(git.updateRef({ ...common, ref: "heads/adapter", sha: b.data.sha, force: true }), /must not force/);
     // A launch at the branch ref yields a readable run at the resolved revision.
     const destination = { ...common, workflow: WORKFLOW };
-    const response = await postQueueDispatch(host.client, { ...destination, ref: LAUNCH_REF }, { work_queue_assignment: JSON.stringify({ version: 4, dispatch_id: "d_adapter" }) });
+    const response = await postQueueDispatch(host.client, { ...destination, ref: LAUNCH_REF }, { work_queue_assignment: JSON.stringify({ version: 5, dispatch_id: "d_adapter" }) });
     assert.deepEqual(await launchedRunEvidence(host.client, destination, response), { run_id: "1000", revision: host.ref });
     assert.deepEqual(host.launches.get("d_adapter").run_ids, ["1000"]);
-    await assert.rejects(postQueueDispatch(host.client, { ...destination, ref: "refs/heads/adapter" }, { work_queue_assignment: JSON.stringify({ version: 4, dispatch_id: "d_adapter" }) }));
+    await assert.rejects(postQueueDispatch(host.client, { ...destination, ref: "refs/heads/adapter" }, { work_queue_assignment: JSON.stringify({ version: 5, dispatch_id: "d_adapter" }) }));
     assert.equal(host.metrics.native_posts, 1);
     await host.git(["fsck", "--strict", "--no-dangling"]);
   } finally {
