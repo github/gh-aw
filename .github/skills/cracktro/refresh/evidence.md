@@ -51,5 +51,5 @@ node .github/skills/cracktro/refresh/evidence.mjs                     # confirm 
 ## 5. Validation
 
 - `node --check docs/public/cracktro/deck.js`; the check above exits 0.
-- Preview loop: open the slide, press the Evidence button, confirm highlighted lines and that the link lands on them in code view.
+- Preview loop: open the slide, press the evidence icon button, confirm highlighted lines and that the link lands on them in code view.
 - `npx playwright test tests/talk.spec.ts -g evidence` from `docs/` when the browser can run.
