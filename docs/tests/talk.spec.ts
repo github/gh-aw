@@ -930,6 +930,18 @@ test("publishes a social card for link previews", async ({ page, request }) => {
   expect(response.headers()["content-type"]).toContain("image/png");
 });
 
+// Show evidence panels in deck.js source order: [slide heading, panel title, permalink path under .github/workflows/].
+const EVIDENCE_PIN = "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/";
+const EVIDENCE_PERMALINKS: [string, string, string][] = [
+  ["Safe outputs", "Real safe-outputs: declared writes, with limits", "semantic-function-refactor.md?plain=1#L25-L34"],
+  ["Repo Commands", "Real slash and label commands", "cloclo.md?plain=1#L4-L10"],
+  ["Any agent, any provider", "Real engine and model provider", "cloclo.md?plain=1#L30-L33"],
+  ["Fuzzy schedules", "A real fuzzy daily schedule", "actions-aw-lint-rule-minter.md?plain=1#L5-L8"],
+  ["Agent memory", "Real cache and repository memory", "firewall-escape.md?plain=1#L59-L64"],
+  ["Ephemerals", "Real outputs that carry their own end", "daily-news.md?plain=1#L65-L69"],
+  ["Patch to PR", "A real create-pull-request config", "cloclo.md?plain=1#L49-L56"],
+];
+
 test("publishes synthetic examples without profile assets or private source references", async ({ page, request }) => {
   const allowedAvatar = /^assets\/avatars\/(?:mona\.jpg|ducky\.jpg|mona-full\.png)$/;
   for (const asset of readdirSync(new URL("../public/cracktro/assets/", import.meta.url), { recursive: true }) as string[]) {
@@ -939,13 +951,15 @@ test("publishes synthetic examples without profile assets or private source refe
   // index.html loads runtime.js, captions.js, then deck.js; check all, in load order.
   const source = (await Promise.all(["runtime.js", "captions.js", "deck.js"].map(async file => (await request.get(`/gh-aw/cracktro/${file}`)).text()))).join("\n");
   const GO_FAN_PR = "https://github.com/github/gh-aw/pull/42945";
-  // Show evidence links its bundled excerpt to the exact lines of a public workflow at a full commit SHA (a pinned permalink).
-  const EVIDENCE_URL = "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md#L49-L56";
-  expect(source.replaceAll(GO_FAN_PR, "").replaceAll(EVIDENCE_URL, "").match(/\bwho:\s|(?<![.\w])github(?:next)?\/(?!squad\b)[\w.-]+|\b[a-f0-9]{40}\b/i)).toBeNull();
+  // Show evidence panels link their bundled excerpts to the exact lines of public gh-aw workflows at a full commit SHA, in code view.
+  const EVIDENCE_LINK = /https:\/\/github\.com\/github\/gh-aw\/blob\/[0-9a-f]{40}\/\.github\/workflows\/[\w.-]+\.md\?plain=1#L\d+-L\d+/g;
+  expect((source.match(EVIDENCE_LINK) ?? []).map(url => url.replace(/^.*\/workflows\//, ""))).toEqual(EVIDENCE_PERMALINKS.map(([, , path]) => path));
+  const unpinned = source.replace(EVIDENCE_LINK, "");
+  expect(unpinned.replaceAll(GO_FAN_PR, "").match(/\bwho:\s|(?<![.\w])github(?:next)?\/(?!squad\b)[\w.-]+|\b[a-f0-9]{40}\b/i)).toBeNull();
   for (const ref of source.match(/assets\/avatars\/[^"'`\s)]*/g) ?? []) expect(ref).toMatch(allowedAvatar);
   // Bring your own key shows a fictitious vendor-neutral router as a literal COPILOT_PROVIDER_BASE_URL (code text, not a link).
   const BYOK_ENDPOINT = "https://myrouter.example.com/v1";
-  expect(source.match(/https:\/\/[^"'\s]+/g)).toEqual(["https://github.github.com/gh-aw/introduction/overview/", "https://api.github.com/repositories/", BYOK_ENDPOINT, GO_FAN_PR, "https://github.com/chrizbo/agentics-beyond-code", EVIDENCE_URL]);
+  expect(unpinned.match(/https:\/\/[^"'\s]+/g)).toEqual(["https://github.github.com/gh-aw/introduction/overview/", "https://api.github.com/repositories/", BYOK_ENDPOINT, GO_FAN_PR, "https://github.com/chrizbo/agentics-beyond-code"]);
 
   const externalRequests: string[] = [];
   const errors: string[] = [];
@@ -1033,6 +1047,26 @@ test("pulses glows by fading static layers instead of re-blurring shadows every 
   expect(pulses).toEqual([["opacity"], ["opacity"], ["opacity"], ["opacity"]]);
 });
 
+test("each slide's Evidence button opens its bundled excerpt with a code-view permalink", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  for (const [heading, title, path] of EVIDENCE_PERMALINKS) {
+    await page.goto(`/gh-aw/cracktro/#${slideNo(heading)}`);
+    await expect(page.locator(".slide.active h2")).toHaveText(heading);
+    const trigger = page.locator(".slide.active").getByRole("button", { name: "Show evidence" });
+    await expect(trigger).toHaveText("Evidence");
+    await trigger.click();
+    const panel = page.getByRole("dialog", { name: title });
+    await expect(panel).toBeVisible();
+    await expect(panel.locator("mark.evd-l").first()).toBeVisible();
+    await expect(panel.getByRole("link", { name: /at commit efc3115/ })).toHaveAttribute("href", EVIDENCE_PIN + path);
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(trigger).toBeFocused();
+  }
+  expect(errors).toEqual([]);
+});
+
 test("Show evidence holds the Patch to PR demo over a bundled, pinned YAML excerpt and resumes it", async ({ page }) => {
   const errors: string[] = [];
   const requests: string[] = [];
@@ -1061,7 +1095,7 @@ test("Show evidence holds the Patch to PR demo over a bundled, pinned YAML excer
   await expect(panel.locator("mark.evd-l")).toHaveText([/excluded-files:/, /\.lock\.yml/, /protected-files: fallback-to-issue/]);
   expect(await panel.locator("mark.evd-l").evaluateAll(marks => marks.map(m => (m as HTMLElement).dataset.line))).toEqual(["54", "55", "56"]);
   const source = panel.getByRole("link", { name: /lines 49–56 at commit efc3115/ });
-  await expect(source).toHaveAttribute("href", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md#L49-L56");
+  await expect(source).toHaveAttribute("href", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L49-L56");
   await expect(source).toHaveAttribute("rel", "noopener noreferrer");
   await expect(panel.getByRole("button", { name: /Close/ })).toBeFocused();
   // Tab cycles inside the panel instead of reaching the slide or the toolbar.

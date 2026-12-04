@@ -497,7 +497,7 @@ Front matter declares each allowed write under safe-outputs, with options such a
 
 #### Keywords
 
-writes, threat detection, safe-outputs, scoped jobs, permissions, proposals, YAML, front matter, create-issue, add-comment, max, title-prefix, labels, target, triggering, close-older-issues, hide-older-comments, limits
+writes, threat detection, safe-outputs, scoped jobs, permissions, proposals, YAML, front matter, create-issue, add-comment, max, title-prefix, labels, target, triggering, close-older-issues, hide-older-comments, limits, show evidence
 
 #### Captions
 
@@ -675,7 +675,7 @@ Slash commands and label commands are synthetic triggers: one front matter line 
 
 #### Keywords
 
-slash command, ChatOps, label command, triggers, reaction, comment command
+slash command, ChatOps, label command, triggers, reaction, comment command, show evidence
 
 #### Captions
 
@@ -1679,7 +1679,7 @@ One Markdown workflow switches its coding agent and model provider with two fron
 
 #### Keywords
 
-engines, Copilot, Claude, Codex, Gemini, models, providers
+engines, Copilot, Claude, Codex, Gemini, models, providers, show evidence
 
 #### Captions
 
@@ -1786,7 +1786,7 @@ Fuzzy schedules such as daily hash each workflow to its own stable, off-peak tim
 
 #### Keywords
 
-cron, schedule, daily, hourly, off-peak, scatter, all you can eat
+cron, schedule, daily, hourly, off-peak, scatter, all you can eat, show evidence
 
 #### Captions
 
@@ -1824,7 +1824,7 @@ Configured memories are restored read-only into each run, and trusted jobs persi
 
 #### Keywords
 
-memory, cache-memory, repo-memory, persistence, state
+memory, cache-memory, repo-memory, persistence, state, show evidence
 
 #### Captions
 
@@ -1908,7 +1908,7 @@ Safe outputs carry their own end, so old reports, discussions, comments and draf
 
 #### Keywords
 
-expires, expiry, close, cleanup, hide, noise
+expires, expiry, close, cleanup, hide, noise, show evidence
 
 #### Captions
 

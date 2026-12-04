@@ -9,6 +9,8 @@ declare namespace CracktroDeck {
     id?: string;
     notes?: string;
     experimental?: string;
+    /** A Show evidence button the runtime pins top right (below a badge); place `evidence(cfg)` by hand instead to tie it to a demo step. */
+    evidence?: Evidence;
     key?: string;
     under?: string;
     techno?: number;
@@ -271,7 +273,7 @@ declare namespace CracktroDeck {
     mark?: number[];
     /** One sentence tying the highlighted lines to the slide's claim. */
     note?: string;
-    /** https link to the source; for `yaml`, a blob permalink at a full commit SHA whose `#L<first>-L<last>` anchor matches the excerpt. */
+    /** https link to the source; for `yaml`, a code-view blob permalink at a full commit SHA (`?plain=1`) whose `#L<first>-L<last>` anchor matches the excerpt. */
     href: string;
   }
 

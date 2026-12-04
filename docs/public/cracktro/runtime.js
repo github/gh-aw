@@ -28,9 +28,10 @@
   // Show evidence: evidence(cfg) returns a button a slide places where its demo makes a claim. It opens a modal panel
   // with an excerpt bundled in the deck (no network request) while the slide's clock and CSS animations hold still;
   // Esc or Close returns focus to the button and the demo resumes from the same point. A YAML excerpt must link to
-  // its exact lines at a pinned commit (a blob permalink with a full SHA and a matching #L<first>-L<last> anchor).
+  // its exact lines at a pinned commit: a blob permalink with a full SHA, ?plain=1 (code view, so Markdown files show
+  // line numbers instead of rendering) and a matching #L<first>-L<last> anchor.
   const EVIDENCE_KINDS = { yaml: "YAML excerpt", diff: "Pull request diff", run: "Recorded run" };
-  const EVIDENCE_PIN = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/([0-9a-f]{40})\/[^#\s]+#L(\d+)(?:-L(\d+))?$/;
+  const EVIDENCE_PIN = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/([0-9a-f]{40})\/[^#?\s]+\?plain=1#L(\d+)(?:-L(\d+))?$/;
   let evidenceShow = null; // set by create(): opens the panel for a config and its trigger button
   /** @param {CracktroDeck.Evidence} cfg */
   const evidence = cfg => {
@@ -47,19 +48,18 @@
     if (!/^https:\/\//.test(href || "")) fail("href must be an https link to the source");
     if (kind === "yaml") {
       const pin = EVIDENCE_PIN.exec(href);
-      if (!pin || +pin[2] !== first || +(pin[3] ?? pin[2]) !== last) fail(`href must link lines L${first}-L${last} at a pinned commit (full SHA)`);
+      if (!pin || +pin[2] !== first || +(pin[3] ?? pin[2]) !== last) fail(`href must link lines L${first}-L${last} at a pinned commit (full SHA) in code view (?plain=1)`);
     }
-    const b = h(
-      "button",
-      {
-        class: "evb",
-        type: "button",
-        "aria-haspopup": "dialog",
-        title: `Show evidence: ${EVIDENCE_KINDS[kind]}`,
-        onclick: e => (e.stopPropagation(), evidenceShow?.(cfg, b)),
-      },
-      "Show evidence"
-    );
+    const b = h("button", {
+      class: "evb",
+      type: "button",
+      "aria-haspopup": "dialog",
+      "aria-label": "Show evidence",
+      title: `Show evidence: ${EVIDENCE_KINDS[kind]}`,
+      onclick: e => (e.stopPropagation(), evidenceShow?.(cfg, b)),
+    });
+    b.innerHTML =
+      '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/><path d="m10 12-2 2 2 2M14 12l2 2-2 2"/></svg><span>Evidence</span>';
     return b;
   };
 
@@ -883,11 +883,13 @@
   body.light .tourp-t { color: #1f2328; }
   body.light .tourp-b i { color: #0969da; }
   /* --- show evidence: an in-slide button (stage px) opens a bundled excerpt over the held slide --- */
-  .evb { display: inline-flex; align-items: center; gap: 12px; padding: 12px 20px; font: 600 22px/1 var(--mono); letter-spacing: .04em; color: #79c0ff;
-    background: #0d1117e6; border: 2px solid #4493f8; border-radius: 10px; cursor: pointer; pointer-events: auto; transition: background .2s, box-shadow .3s; }
-  .evb::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 4px #4493f833; }
-  .evb:hover, .evb.cue { background: #4493f826; box-shadow: 0 0 18px #4493f866; }
+  .evb { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px 7px 9px; font: 600 16px/1 var(--mono); letter-spacing: .04em; color: #79c0ff;
+    background: #0d1117e6; border: 1.5px solid #4493f899; border-radius: 8px; cursor: pointer; pointer-events: auto; transition: background .2s, border-color .2s, box-shadow .3s; }
+  .evb svg { width: 20px; height: 20px; flex: none; }
+  .evb:hover, .evb.cue { background: #4493f826; border-color: #4493f8; box-shadow: 0 0 18px #4493f866; }
   .evb:focus-visible { outline: 4px solid #ab7df8; outline-offset: 4px; }
+  .evb-slot { position: absolute; right: 110px; top: 76px; z-index: 5; }
+  .evb-slot.evb-low { top: 150px; }
   body.evd-hold .slide.active, body.evd-hold .slide.active * { animation-play-state: paused !important; }
   .evd { width: min(1180px, calc(100% - 32px)); max-height: calc(100% - 32px); padding: 0; border: 2px solid #4493f8; border-radius: 16px; background: #0d1117; color: #f0f6fc;
     font-family: var(--sans); overflow-y: auto; box-shadow: 0 24px 80px #000c; }
@@ -1101,6 +1103,12 @@
           s.red = !!THEME[s.group].red;
           if (PROTO[s.group]) s.el.append(h("div", { class: "proto", "aria-label": `Research prototype: ${PROTO[s.group]}` }, h("i"), h("b", {}, "Research prototype"), h("span", {}, PROTO[s.group])));
           else if (s.experimental) s.el.append(h("div", { class: "xbadge", "aria-label": `Experimental: ${s.experimental}` }, "Experimental", h("span", {}, s.experimental)));
+          if (s.evidence) {
+            const b = evidence(s.evidence);
+            b.classList.add("evb-slot");
+            if (PROTO[s.group] || s.experimental) b.classList.add("evb-low");
+            s.el.append(b);
+          }
           slides.push(s);
         });
       });
