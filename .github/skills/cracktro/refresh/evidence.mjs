@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+// Check or re-pin every Show evidence excerpt bundled in deck.js (slide `evidence: {...}` fields and
+// `CracktroDeck.evidence({...})` calls) against its pinned public source. Run from the repo root:
+//   node .github/skills/cracktro/refresh/evidence.mjs               check: JSON report, exit 1 on drift
+//   node .github/skills/cracktro/refresh/evidence.mjs repin [ref]   re-pin at ref (default origin/main)
+// repin finds each excerpt verbatim at the new commit, then rewrites only `first`, `mark` and `href` in
+// deck.js and the matching permalinks in docs/tests/talk.spec.ts. An excerpt whose lines changed upstream
+// is reported as "stale" and keeps its old pin: edit its `lines` (and `mark`) by hand, then repin again.
+// Sources come from local git objects (`git fetch origin` first), else `gh api` raw contents. No secrets.
+import { execFile } from "node:child_process";
+import { readFile, writeFile } from "node:fs/promises";
+import { promisify } from "node:util";
+
+const sh = promisify(execFile);
+const ROOT = new URL("../../../../", import.meta.url);
+const DECK = new URL("docs/public/cracktro/deck.js", ROOT);
+const SPEC = new URL("docs/tests/talk.spec.ts", ROOT);
+const PIN = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/blob\/([0-9a-f]{40})\/([^#?\s]+)\?plain=1#L(\d+)(?:-L(\d+))?$/;
+
+// Returns [start, end) of the object literal whose "{" is at `open`, skipping strings and comments.
+const literalEnd = (src, open) => {
+  let depth = 0;
+  for (let i = open; i < src.length; i++) {
+    const c = src[i];
+    if (c === '"' || c === "'" || c === "`") {
+      for (i++; i < src.length && src[i] !== c; i++) if (src[i] === "\\") i++;
+    } else if (c === "/" && src[i + 1] === "/") i = src.indexOf("\n", i);
+    else if (c === "/" && src[i + 1] === "*") i = src.indexOf("*/", i) + 1;
+    else if (c === "{") depth++;
+    else if (c === "}" && --depth === 0) return i + 1;
+  }
+  throw new Error(`unterminated evidence literal at offset ${open}`);
+};
+
+const findConfigs = src => {
+  const out = [];
+  for (const m of src.matchAll(/(?:\bevidence:\s*|CracktroDeck\.evidence\(\s*)\{/g)) {
+    const start = m.index + m[0].length - 1,
+      end = literalEnd(src, start),
+      text = src.slice(start, end);
+    const cfg = Function(`"use strict"; return (${text});`)();
+    const pin = PIN.exec(cfg.href || "");
+    if (!pin) throw new Error(`"${cfg.title}": href is not a pinned ?plain=1 blob permalink: ${cfg.href}`);
+    const [, owner, repo, sha, path] = pin;
+    out.push({ start, end, text, cfg, owner, repo, sha, path, line: src.slice(0, start).split("\n").length });
+  }
+  return out;
+};
+
+const cache = new Map();
+const source = async (owner, repo, sha, path) => {
+  const key = `${owner}/${repo}@${sha}:${path}`;
+  if (!cache.has(key)) {
+    let text;
+    try {
+      text = (await sh("git", ["cat-file", "-p", `${sha}:${path}`], { cwd: ROOT, maxBuffer: 1 << 26 })).stdout;
+    } catch {
+      try {
+        text = (await sh("gh", ["api", "-H", "Accept: application/vnd.github.raw", `repos/${owner}/${repo}/contents/${path}?ref=${sha}`], { maxBuffer: 1 << 26 })).stdout;
+      } catch {
+        text = null; // the file does not exist at that commit
+      }
+    }
+    cache.set(key, text === null ? null : text.replace(/\r\n/g, "\n").split("\n"));
+  }
+  return cache.get(key);
+};
+
+const resolve = async ref => {
+  try {
+    return (await sh("git", ["rev-parse", "--verify", `${ref}^{commit}`], { cwd: ROOT })).stdout.trim();
+  } catch {
+    return (await sh("gh", ["api", `repos/github/gh-aw/commits/${ref}`, "--jq", ".sha"])).stdout.trim();
+  }
+};
+
+const [mode = "check", ref = "origin/main"] = process.argv.slice(2);
+if (!["check", "repin"].includes(mode)) {
+  console.error("usage: evidence.mjs [check | repin [ref]]");
+  process.exit(2);
+}
+let deck = await readFile(DECK, "utf8");
+const configs = findConfigs(deck);
+const report = [];
+
+if (mode === "check") {
+  for (const { cfg, owner, repo, sha, path, line } of configs) {
+    const src = await source(owner, repo, sha, path);
+    const got = src?.slice(cfg.first - 1, cfg.first - 1 + cfg.lines.length);
+    const drift = !src ? ["file missing at pin"] : cfg.lines.flatMap((l, i) => (l === got[i] ? [] : [`L${cfg.first + i}: deck ${JSON.stringify(l)} != source ${JSON.stringify(got[i] ?? null)}`]));
+    if (cfg.file && cfg.file !== path) drift.push(`file "${cfg.file}" != href path "${path}"`);
+    report.push({ deckLine: line, title: cfg.title, href: cfg.href, status: drift.length ? "drift" : "ok", ...(drift.length && { drift }) });
+  }
+} else {
+  const sha = await resolve(ref);
+  if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`could not resolve ${ref} to a full commit SHA`);
+  let spec = await readFile(SPEC, "utf8");
+  // Rewrite from the end so earlier offsets stay valid.
+  for (const c of [...configs].reverse()) {
+    const { cfg, owner, repo, path } = c;
+    const src = await source(owner, repo, sha, path);
+    const n = cfg.lines.length,
+      hits = [];
+    if (src) for (let i = 0; i + n <= src.length; i++) if (cfg.lines.every((l, k) => src[i + k] === l)) hits.push(i + 1);
+    if (!hits.length) {
+      report.unshift({ deckLine: c.line, title: cfg.title, status: src ? "stale" : "missing", note: `excerpt not found verbatim in ${path} at ${sha.slice(0, 7)}; old pin kept` });
+      continue;
+    }
+    const first = hits.reduce((a, b) => (Math.abs(b - cfg.first) < Math.abs(a - cfg.first) ? b : a)),
+      shift = first - cfg.first,
+      last = first + n - 1,
+      href = `https://github.com/${owner}/${repo}/blob/${sha}/${path}?plain=1#L${first}-L${last}`,
+      mark = (cfg.mark || []).map(x => x + shift);
+    let text = c.text.replace(/(\bfirst:\s*)\d+/, `$1${first}`).replace(/(\bhref:\s*)(["'])[^"']*\2/, `$1"${href}"`);
+    if (cfg.mark) text = text.replace(/(\bmark:\s*)\[[^\]]*\]/, `$1[${mark.join(", ")}]`);
+    deck = deck.slice(0, c.start) + text + deck.slice(c.end);
+    spec = spec.replaceAll(cfg.href, href);
+    report.unshift({ deckLine: c.line, title: cfg.title, status: href === cfg.href ? "unchanged" : "repinned", href, ...(shift && { shift }) });
+  }
+  await writeFile(DECK, deck);
+  await writeFile(SPEC, spec);
+}
+
+console.log(JSON.stringify(report, null, 2));
+process.exitCode = report.some(r => !["ok", "unchanged", "repinned"].includes(r.status)) ? 1 : 0;

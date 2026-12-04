@@ -271,7 +271,7 @@ describe("issue report publication boundary", () => {
     const create = vi.fn().mockResolvedValue({ data: { id: 1, number: 2 } });
     const github = { rest: { issues: { create } } };
     const body = parseReportMarkdown("<img src=x>\n\n<!-- gh-aw-work-queue-issue:w_abc -->", { allowMetadata: true, agentTainted: false });
-    const issue = await createIssue(github, { owner: "o", repo: "r" }, { title: " Work\n title ", body, label: "work", workflowName: "Queue" });
+    const issue = await createIssue(github, { owner: "o", repo: "r" }, { title: " Work\n title ", body, labels: ["work"], workflowName: "Queue" });
     expect(issue).toEqual({ id: 1, number: 2 });
     expect(create).toHaveBeenCalledTimes(1);
     const published = create.mock.calls[0][0];
