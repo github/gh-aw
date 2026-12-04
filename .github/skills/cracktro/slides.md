@@ -485,6 +485,27 @@ normalization, rewrite, agent-generated code, gh aw lint, lint rules, action-pin
 - Flagging is helpful, but does anything actually get fixed, or just reported?
 - The compiler rewrites them into commit SHA pins, environment variables and detection-gated jobs, so the lock file lints clean.
 
+### Actions Linting {#actions-linting}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+gh aw lint is read-only static analysis: one rule runner checks authored agentic workflows and native GitHub Actions YAML through two ASTs, and each rule carries a CTR threat ID and a severity. Findings cover expressions and secret flow, action integrity, permissions and triggers, network and sandbox, and outputs and caches. Diagnostics name file paths, never secret values. AW policy findings are errors in strict mode, external scanners such as actionlint, zizmor and poutine add depth on lock files, and agentic workflows keep adding new rules.
+
+#### Keywords
+
+gh aw lint, Actions Linting, static analysis, linter, AST, rule runner, CTR threat IDs, strict mode, action-pin, template-injection, secret-leak, otlp-secret-leak, permission-scope, dangerous-triggers, network-scope, remote-script-execution, unpinned-package-exec, cache-poisoning, artipacked, impostor-commit, pull_request_target, write-all, actionlint, zizmor, poutine, runner-guard, shellcheck, Linter Factory, Lint Rule Minter, supply chain, SAST
+
+#### Captions
+
+- Next up: static analysis. Can we catch a supply chain attack before the workflow ever runs?
+- gh aw lint runs one read-only rule runner over two trees: the authored agentic workflow and plain GitHub Actions YAML.
+- Every rule maps to a threat ID, like unpinned actions, template injection, write-all permissions or secrets leaking into logs, and diagnostics point at paths, never values.
+- In strict mode, policy errors fail the compile. Scanners like actionlint and zizmor add depth, and agents keep minting new rules.
+
 ### Safe outputs {#safe-outputs}
 
 #### Notes
