@@ -449,15 +449,19 @@ Why: without an abort signal, a stalled network call can block the action until 
 - `fetch(url, null);`
 - `fetch(url, undefined);`
 - `fetch(url, { method: "GET" });`
+- `const options = { method: "GET" }; fetch(url, options);`
 - `fetch(url, { signal: null });`
 - `globalThis.fetch(url, { method: "GET" });`
 
 **Not flagged:**
 - `fetch(url, { signal: AbortSignal.timeout(10_000) });`
 - `fetch(url, { signal: controller.signal });`
-- `fetch(url, options);` (options object is not statically resolved)
+- `const options = { signal }; fetch(url, options);`
+- `fetch(url, options);` (parameters and other unresolvable options are not inspected)
 - `fetch(url, { ...options });` (spread may already include `signal`)
 - `obj.fetch(url);` (only global `fetch` calls are in scope)
+
+The rule inspects same-scope `const` object initializers only when the binding has no other uses that could mutate or expose the object. Object spreads remain permissive. Choose an appropriate timeout for the request, following the `AbortSignal.timeout(...)` convention in `actions/setup/js`.
 
 ### `require-fs-io-try-catch`
 
