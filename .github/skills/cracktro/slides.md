@@ -1827,6 +1827,29 @@ search index, retrieval, tokens, query, experimental
 - Why not just let the agent read the files?
 - Reading whole files burns tokens. Querying the index cuts that cost while keeping the agent read-only.
 
+### Precision checkout {#precision-checkout}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Narrow a large repository checkout to what an agentic task needs with fetch-depth, sparse-checkout patterns, ref and fetch, and per-entry paths; gh-aw keeps full blobs, sparse checkout is not a security boundary, and shallow history limits Git operations.
+
+#### Keywords
+
+checkout, sparse checkout, sparse-checkout, shallow clone, fetch-depth, monorepo, ref, fetch, path, repository, multiple checkouts, github-token, submodules, lfs, partial clone, blobless, blob filter, merge-base, git blame, agent context, checkout time
+
+#### Captions
+
+- Big monorepo, small task. Does the agent really need every file and every commit?
+- No. Set fetch depth to one, then list sparse checkout patterns for just the packages the task touches.
+- Does sparse checkout download less?
+- Not in gh-aw. It narrows the working tree, but full blobs still arrive, because the agent has no credentials to fetch more later.
+- Add a ref, extra branches to fetch, or a second repository at its own path.
+- And remember: sparse is not a security boundary, and shallow history limits log, blame and merge base.
+
 ### Imports & reuse {#imports-and-reuse}
 
 #### Notes

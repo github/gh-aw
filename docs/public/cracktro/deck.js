@@ -2190,6 +2190,54 @@
   .ix-shared { left: 110px; top: 870px; width: 1700px; height: 76px; padding: 0 30px; display: flex; align-items: center; gap: 22px; font: 500 22px/1 var(--mono); color: #9198a1; }
   .ix-shared b { color: #79c0ff; font-weight: 600; }
   .ix-shared i { font: 600 17px/1 var(--mono); letter-spacing: .18em; color: #79c0ff; font-style: normal; white-space: nowrap; }
+
+  /* --- precision checkout: a synthetic monorepo narrowed by fetch-depth, sparse-checkout, ref/fetch and path; simulated metrics --- */
+  .pck { --lg: #d2a8ff; --pk: #ab7df8; }
+  .pck-tree, .pck-hist, .pck-yaml, .pck-met { position: absolute; box-sizing: border-box; border: 2px solid #3d444d; background: #0d1117ee; border-radius: 22px; opacity: 0; }
+  .active :is(.pck-tree, .pck-hist, .pck-yaml, .pck-met) { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 220ms + 300ms); }
+  .pck :is(.pck-tree, .pck-hist, .pck-yaml, .pck-met) > i { display: block; font: 600 16px/1 var(--mono); letter-spacing: .16em; color: var(--pk); font-style: normal; white-space: nowrap; }
+  .pck-tree { left: 110px; top: 290px; width: 560px; height: 556px; padding: 20px 24px; }
+  .pck-tree .n { margin: 10px 0 12px; font: 500 19px/1 var(--mono); color: #9198a1; } .pck-tree .n b { color: #f0f6fc; font-weight: 600; }
+  .pck-row { display: flex; align-items: baseline; gap: 10px; height: 27px; font: 500 19px/27px var(--mono); color: #c9d1d9; white-space: nowrap; transition: color .4s, opacity .4s; }
+  .pck-row .p { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+  .pck-row .t { font-size: 14px; letter-spacing: .06em; color: #9198a1; border: 1px solid #3d444d; border-radius: 99px; padding: 0 8px; line-height: 20px; }
+  .pck-row .c { min-width: 74px; text-align: right; color: #9198a1; }
+  .pck-row .m { width: 40px; font-size: 14px; letter-spacing: .08em; text-align: right; }
+  .pck-row.in .p, .pck-row.in .m { color: #79c0ff; }
+  .pck-row.out { opacity: .55; } .pck-row.out .p { color: #ffa657; text-decoration: line-through; text-decoration-color: #db6d28; } .pck-row.out .m { color: #ffa657; }
+  .pck-row.x2 { border-top: 1px dashed #3d444d; margin-top: 6px; padding-top: 4px; opacity: 0; } .pck-row.x2.on { opacity: 1; }
+  .pck-hist { left: 694px; top: 290px; width: 340px; height: 556px; padding: 20px 20px; }
+  .pck-hist svg { display: block; width: 296px; height: 488px; margin-top: 8px; overflow: visible; }
+  .pck-hist .ln { fill: none; stroke: #3d444d; stroke-width: 3; }
+  .pck-hist circle { stroke-width: 3; fill: #d2a8ff; stroke: #d2a8ff; transition: fill .4s, stroke .4s, opacity .4s; }
+  .pck-hist circle.gone { fill: #0d1117; stroke: #6e7681; stroke-dasharray: 4 4; opacity: .7; }
+  .pck-hist text { font: 600 16px var(--mono); fill: #9198a1; } .pck-hist text.hd { fill: #f0f6fc; }
+  .pck-hist .bd { stroke: #ffa657; stroke-width: 2; stroke-dasharray: 8 6; opacity: 0; transition: opacity .4s; } .pck-hist .bd.on { opacity: 1; }
+  .pck-hist text.bdl { fill: #ffa657; font-size: 14px; opacity: 0; transition: opacity .4s; } .pck-hist text.bdl.on { opacity: 1; }
+  .pck-hist .lg { font: 500 15px/1.5 var(--mono); color: #9198a1; position: absolute; left: 20px; bottom: 16px; } .pck-hist .lg b { color: #d2a8ff; font-weight: 600; }
+  .pck-yaml { left: 1058px; top: 290px; width: 752px; height: 556px; padding: 20px 24px; border-color: var(--pk); box-shadow: 0 0 50px -26px var(--pk); }
+  .pck-tabs { display: flex; gap: 8px; margin: 14px 0 12px; }
+  .pck-tabs button { flex: 1; padding: 8px 0; border-radius: 10px; border: 1px solid #3d444d; background: #161b22; color: #9198a1; font: 600 16px/1 var(--mono); cursor: pointer; }
+  .pck-tabs button:hover, .pck-tabs button:focus-visible { color: #f0f6fc; border-color: #8b949e; outline: none; }
+  .pck-tabs button[aria-pressed="true"] { color: #f0f6fc; border-color: var(--pk); background: #ab7df826; }
+  .pck-code { margin: 0; font: 500 19px/22px var(--mono); color: #c9d1d9; white-space: pre; transition: opacity .4s; }
+  .pck-code span { display: block; padding-left: 10px; border-left: 3px solid transparent; }
+  .pck-code .k { color: #d2a8ff; } .pck-code .cm, .pck-code .fm { color: #8b949e; }
+  .pck-code span.new { border-left-color: var(--pk); background: #ab7df81a; color: #f0f6fc; }
+  .pck-note { position: absolute; left: 24px; right: 24px; bottom: 18px; padding: 12px 16px; border-radius: 12px; border: 1px solid #30363d; background: #161b22; font: 500 18px/1.35 var(--sans); color: #c9d1d9; }
+  .pck-note b { color: #f0f6fc; font-weight: 600; } .pck-note code { font: 500 16px var(--mono); color: #d2a8ff; }
+  .pck-cav { position: absolute; left: 24px; right: 24px; top: 128px; display: grid; gap: 14px; opacity: 0; visibility: hidden; transition: opacity .4s, visibility .4s; }
+  .pck.cav .pck-cav { opacity: 1; visibility: visible; } .pck.cav .pck-code { opacity: 0; } .pck.cav .pck-note { opacity: 0; }
+  .pck-cav div { padding: 16px 18px; border-radius: 14px; border: 2px dashed #db6d28; background: #0d1117f5; font: 500 19px/1.35 var(--sans); color: #c9d1d9; }
+  .pck-cav b { display: block; margin-bottom: 6px; font: 700 24px/1.1 var(--sans); color: #ffa657; } .pck-cav code { font: 500 17px var(--mono); color: #d2a8ff; white-space: nowrap; }
+  .pck-met { left: 110px; top: 866px; width: 1700px; height: 116px; padding: 0 26px; display: flex; align-items: center; gap: 30px; }
+  .pck-met > i { width: 150px; white-space: normal !important; line-height: 1.35 !important; color: #ffa657 !important; }
+  .pck-m { flex: 1; }
+  .pck-m .h { display: flex; justify-content: space-between; font: 500 17px/1 var(--mono); color: #9198a1; } .pck-m .h b { color: #f0f6fc; font-weight: 600; }
+  .pck-m .bar { position: relative; height: 16px; margin-top: 12px; border-radius: 8px; border: 1px dashed #6e7681; overflow: hidden; }
+  .pck-m .bar s { position: absolute; inset: 0; background: linear-gradient(90deg, #8957e5, #d2a8ff); transform-origin: left; transition: transform .8s cubic-bezier(.2,.9,.2,1); }
+  .pck-m .f { margin-top: 8px; font: 500 15px/1 var(--mono); color: #6e7681; }
+  @media (prefers-reduced-motion: reduce) { .pck-m .bar s, .pck-row, .pck-hist circle, .pck-code, .pck-cav { transition: none; } }
   .eph { --lg: #d2a8ff; }
   .eph-board, .eph-side, .eph-foot { position: absolute; box-sizing: border-box; border: 2px solid var(--c); background: #0d1117ee; opacity: 0; border-radius: 22px; }
   .active .eph-board, .active .eph-side, .active .eph-foot { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 260ms + 400ms); }
@@ -14847,6 +14895,7 @@
     };
     slides.push({
       group: "engineering",
+      key: "index",
       experimental: "QMD search",
       notes:
         "What: An illustrative run with synthetic files and token counts. A non-agentic job with contents: read updates a qmd search index and caches it. The agent job, with no checkout, restores the index read-only, queries it over MCP and reads only the hits. The badge shows qmd's live star count.\nWhy: Agents spend much of their budget reading whole files; the job boundary also stops the agent from rebuilding or poisoning the index.\nWhen: Use it for large docs or code that agents search repeatedly. QMD support is experimental.",
@@ -14882,6 +14931,209 @@
         idx.classList.toggle("hot", u >= IDX_AT[0] && u < IDX_AT[3] + 600);
         cache.classList.toggle("hot", u >= IDX_AT[3] && u < AGT_AT[0] + 700);
         agt.classList.toggle("hot", u >= AGT_AT[0] && u < CYC - 1500);
+      },
+      el,
+    });
+  }
+
+  // Precision checkout: a synthetic monorepo narrowed step by step with fetch-depth, sparse-checkout, ref/fetch and a second path; metrics are simulated; ends with the sparse and shallow caveats
+  {
+    resetIndex();
+    // [path, files, tag, in sparse patterns]; the counts are synthetic
+    const ROWS = [
+      ["./ (root files)", 14, "", true],
+      [".github/", 42, "", true],
+      ["assets/", 4000, "LFS pointers", false],
+      ["docs/", 6100, "", false],
+      ["infra/", 2600, "", false],
+      ["packages/api/", 1810, "", true],
+      ["packages/billing/", 3300, "", false],
+      ["packages/mobile/", 7100, "", false],
+      ["packages/search/", 2900, "", false],
+      ["packages/shared/", 640, "", true],
+      ["packages/web/", 9400, "", false],
+      ["services/ingest/", 4200, "", false],
+      ["services/worker/", 3800, "", false],
+      ["tools/", 2300, "", false],
+      ["vendor/", 0, "submodule off", false],
+    ];
+    const X2 = ["libs/config/policies/", 60, "2nd repo"];
+    const fmt = n => n.toLocaleString("en-US");
+    const row = ([p, c, t], cls = "") => h("div", { class: `pck-row ${cls}` }, h("span", { class: "p" }, p), t ? h("span", { class: "t" }, t) : null, h("span", { class: "c" }, c ? fmt(c) : "—"), h("span", { class: "m" }));
+    const rows = ROWS.map(r => row(r));
+    const x2 = row(X2, "x2 in");
+    const count = h("b", {});
+    const tree = h("div", { class: "pck-tree", "--i": 0, role: "group", "aria-label": "Synthetic monorepo tree" }, h("i", {}, "MONOREPO · SYNTHETIC"), h("div", { class: "n" }, count, " files in the working tree"), rows, x2);
+
+    // Git history: HEAD lane (x 70) branched from main (x 210) at the merge base
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 296 488");
+    svg.setAttribute("aria-hidden", "true");
+    svg.innerHTML =
+      '<path class="ln" d="M210 60V440M70 60V180C70 230 210 210 210 262"/>' +
+      '<text class="hd" x="70" y="22" text-anchor="middle">HEAD</text><text x="210" y="22" text-anchor="middle">main</text>' +
+      '<line class="bd" x1="20" y1="92" x2="276" y2="92"/><text class="bdl" x="140" y="114" text-anchor="middle">depth 1</text>' +
+      '<text class="bdl mb" x="140" y="300" text-anchor="middle">merge-base ✕</text>';
+    const dot = (x, y, cls) => {
+      const c = document.createElementNS(NS, "circle");
+      c.setAttribute("cx", x);
+      c.setAttribute("cy", y);
+      c.setAttribute("r", 11);
+      c.setAttribute("class", cls);
+      svg.append(c);
+      return c;
+    };
+    const headTip = dot(70, 60, "a"),
+      headOld = [120, 180].map(y => dot(70, y, "a")),
+      mainTip = dot(210, 60, "b"),
+      mainOld = [130, 200, 262, 320, 380, 440].map(y => dot(210, y, "b"));
+    const headLbl = svg.querySelector(".hd"),
+      bound = svg.querySelectorAll(".bd, .bdl:not(.mb)"),
+      mbLbl = svg.querySelector(".mb");
+    const hist = h("div", { class: "pck-hist", "--i": 1, role: "img", "aria-label": "Git history: fetched versus not fetched commits" }, h("i", {}, "GIT HISTORY"), svg, h("div", { class: "lg" }, h("b", {}, "●"), " fetched  ○ not fetched"));
+
+    // checkout: YAML per step; "+" marks a line new at that step
+    const SPARSE = ["    sparse-checkout: |", "      .github/", "      packages/api/", "      packages/shared/"];
+    const YAML = [
+      ["checkout:", "+  - fetch-depth: 0        # every commit"],
+      ["checkout:", "+  - fetch-depth: 1        # tip only, the default"],
+      ["checkout:", "  - fetch-depth: 1", ...SPARSE.map(l => "+" + l)],
+      ["checkout:", "+  - ref: release/v2       # branch, tag or SHA", "    fetch-depth: 1", '+    fetch: ["main"]      # same depth', ...SPARSE],
+      [
+        "checkout:",
+        "  - ref: release/v2",
+        "    fetch-depth: 1",
+        '    fetch: ["main"]',
+        ...SPARSE,
+        "+  - repository: acme/platform-config",
+        "+    path: libs/config",
+        "+    sparse-checkout: |",
+        "+      policies/",
+        "+    github-token: ${{ secrets.CROSS_REPO_PAT }}",
+      ],
+    ];
+    const hl = line => {
+      const isNew = line[0] === "+",
+        s = isNew ? line.slice(1) : line,
+        [code, cm] = s.split(/(?=#)/),
+        m = code.match(/^(\s*(?:- )?)([\w-]+:)(.*)$/);
+      if (s === "---") return h("span", { class: "fm" }, s);
+      return h("span", { class: isNew ? "new" : "" }, m ? [m[1], h("b", { class: "k" }, m[2]), m[3]] : code, cm ? h("b", { class: "cm" }, cm) : null);
+    };
+    const code = h("pre", { class: "pck-code" });
+    const NOTES = [
+      "<b>Full clone.</b> <code>fetch-depth: 0</code> fetches every commit of every branch and puts all 48k files in front of the agent.",
+      "<b>Shallow.</b> <code>fetch-depth: 1</code>, the default, fetches only the tip commit: far fewer bytes, but history stops at the boundary.",
+      "<b>Sparse.</b> Patterns narrow the working tree, not the download. gh-aw keeps full blobs, no blobless partial clone, because the agent has no credentials for lazy fetches.",
+      "<b>Refs.</b> <code>ref</code> picks the branch, tag or SHA; <code>fetch</code> adds refs now, at the same depth, because the agent cannot fetch later.",
+      "<b>Paths.</b> A second entry clones another repo into its own <code>path</code>. Submodules and LFS stay off unless set; see also <code>current</code>, <code>github-app</code>, <code>checkout: false</code>.",
+      "",
+    ];
+    const note = h("div", { class: "pck-note", "aria-live": "polite" });
+    const cav = h(
+      "div",
+      { class: "pck-cav" },
+      h("div", {}, h("b", {}, "Sparse is not a security boundary"), "Excluded files are still objects in ", h("code", {}, ".git"), "; any process can read them with ", h("code", {}, "git show"), ". Limit access with permissions and safe outputs."),
+      h("div", {}, h("b", {}, "Shallow history changes Git"), h("code", {}, "log"), ", ", h("code", {}, "blame"), " and ", h("code", {}, "merge-base"), " stop at the boundary, and the agent cannot unshallow. Need full diffs or push-to-pull-request-branch? Use ", h("code", {}, "fetch-depth: 0"), ".")
+    );
+    const STEPS = ["Full clone", "Shallow", "Sparse", "Refs", "Paths", "Caveats"];
+    const tabs = STEPS.map((name, i) =>
+      h("button", { type: "button", "aria-pressed": "false", "aria-keyshortcuts": "Space Backspace", title: `${name} (Space/Backspace step through)`, onclick: () => i !== step && (set(i), sfx.step()) }, `${i + 1} ${name.split(" ")[0]}`)
+    );
+    const yaml = h("div", { class: "pck-yaml", "--i": 2 }, h("i", {}, "WORKFLOW FRONTMATTER"), h("div", { class: "pck-tabs", role: "group", "aria-label": "Checkout steps" }, tabs), code, note, cav);
+
+    // simulated metrics per step: checkout seconds, transferred MB, workspace MB (working tree + .git)
+    const SIM = [
+      [96, 2100, 3400],
+      [31, 610, 1750],
+      [27, 610, 720],
+      [29, 660, 760],
+      [33, 690, 790],
+      [33, 690, 790],
+    ];
+    const ALL = ROWS.reduce((a, r) => a + r[1], 0),
+      SPARSE_N = ROWS.reduce((a, r) => a + (r[3] ? r[1] : 0), 0),
+      FILES = [ALL, ALL, SPARSE_N, SPARSE_N, SPARSE_N + X2[1], SPARSE_N + X2[1]];
+    const mb = v => (v >= 1000 ? `${(v / 1000).toFixed(1)} GB` : `${v} MB`);
+    const METRICS = [
+      ["checkout time", i => `${SIM[i][0]} s`, i => SIM[i][0] / SIM[0][0]],
+      ["transferred", i => mb(SIM[i][1]), i => SIM[i][1] / SIM[0][1]],
+      ["workspace size", i => mb(SIM[i][2]), i => SIM[i][2] / SIM[0][2]],
+      ["agent context", i => `${fmt(FILES[i])} files`, i => FILES[i] / ALL],
+    ].map(([name, val, frac]) => {
+      const v = h("b", {}),
+        bar = h("s", {}),
+        f = h("div", { class: "f" });
+      return { el: h("div", { class: "pck-m" }, h("div", { class: "h" }, h("span", {}, name), v), h("div", { class: "bar" }, bar), f), v, bar, f, val, frac };
+    });
+    const met = h("div", { class: "pck-met", "--i": 3, "aria-live": "polite" }, h("i", {}, "SIMULATED · NOT MEASURED"), METRICS.map(m => m.el));
+
+    const el = h(
+      "section",
+      { class: "slide pck" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Fetch what the task needs · nothing more"), h("h2", {}, letters("Precision "), letters("checkout", "l-grad"))),
+      tree,
+      hist,
+      yaml,
+      met
+    );
+    let step = 0;
+    const set = i => {
+      step = i;
+      const sparse = i >= 2,
+        refs = i >= 3;
+      tabs.forEach((b, j) => b.setAttribute("aria-pressed", String(j === i)));
+      code.replaceChildren(...["---", ...YAML[Math.min(i, 4)], "---"].map(hl));
+      note.innerHTML = NOTES[i];
+      el.classList.toggle("cav", i === 5);
+      count.textContent = fmt(FILES[i]);
+      rows.forEach((r, j) => {
+        const inc = ROWS[j][3];
+        r.classList.toggle("in", sparse && inc);
+        r.classList.toggle("out", sparse && !inc);
+        r.querySelector(".m").textContent = sparse ? (inc ? "in" : "out") : "";
+      });
+      x2.classList.toggle("on", i >= 4);
+      x2.querySelector(".m").textContent = "in";
+      headLbl.textContent = refs ? "release/v2" : "HEAD";
+      headTip.classList.remove("gone");
+      [...headOld, ...mainOld].forEach(c => c.classList.toggle("gone", i >= 1));
+      mainTip.classList.toggle("gone", i >= 1 && !refs);
+      bound.forEach(b => b.classList.toggle("on", i >= 1));
+      mbLbl.classList.toggle("on", i === 5);
+      METRICS.forEach(m => {
+        const fr = m.frac(i);
+        m.v.textContent = m.val(i);
+        m.bar.style.transform = `scaleX(${Math.max(fr, 0.01)})`;
+        m.f.textContent = i ? `${Math.round(fr * 100)}% of full clone` : "full clone baseline";
+      });
+    };
+    set(0);
+    slides.push({
+      group: "engineering",
+      under: "index",
+      id: "precision-checkout",
+      notes:
+        "What: An illustrative monorepo with synthetic file counts and simulated timings, narrowed one Space at a time: fetch-depth, sparse-checkout patterns, ref plus fetch, then a second repository at its own path.\nWhy: Every extra file and commit costs checkout time and agent context. gh-aw keeps full blobs, since the agent has no credentials to fetch later.\nWhen: Use it for large repos. Sparse checkout is not a security boundary, and shallow history limits log, blame and merge-base.",
+      enter(dir) {
+        set(dir < 0 ? STEPS.length - 1 : 0);
+      },
+      onNext() {
+        if (step < STEPS.length - 1) {
+          set(step + 1);
+          sfx.step();
+          return true;
+        }
+        return false;
+      },
+      onPrev() {
+        if (step > 0) {
+          set(step - 1);
+          sfx.step(-1);
+          return true;
+        }
+        return false;
       },
       el,
     });
