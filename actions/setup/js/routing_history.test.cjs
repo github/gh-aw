@@ -359,6 +359,62 @@ describe("live no_agent exploration accounting", () => {
     expect(result.state.scopes[SCOPE].last_role).toBe("test");
     expect(result.lines).toMatchObject([{ note: "no_agent", role: null, pair: CHALLENGER, counted: false }]);
   });
+
+  it("records proven live pre-selection failures as no_agent without incrementing unexplained, changing last_role, or creating a scope", () => {
+    const preSelectionRun = {
+      workflow: "pr-sous-chef",
+      run: { id: "45000000010", number: 1, attempt: 1 },
+      at: "2026-11-01T00:00:00Z",
+      generation: GENERATION,
+      mode: "live",
+      scope: SCOPE,
+      observation: null,
+      pair: null,
+      cost: null,
+      receipt: null,
+      prepare: { explore_allowed: true },
+      pre_selection_failure: true,
+    };
+
+    const first = applyRun(emptyState("pr-sous-chef"), [], preSelectionRun);
+    expect(first.state.unexplained).toBe(0);
+    expect(first.state.scopes).toEqual({});
+    expect(first.lines).toMatchObject([{ note: "no_agent", role: null, pair: null, outcome: null, counted: false }]);
+
+    const { state, runs } = baseLiveState();
+    const afterServe = applyRun(state, runs, {
+      ...preSelectionRun,
+      run: { id: "45000000011", number: 2, attempt: 1 },
+      at: "2026-11-02T00:00:00Z",
+    });
+    expect(afterServe.state.unexplained).toBe(0);
+    expect(afterServe.state.scopes[SCOPE].last_role).toBe("serve");
+    expect(afterServe.lines).toMatchObject([{ note: "no_agent", role: null, pair: null, outcome: null, counted: false }]);
+  });
+
+  it.each([
+    ["pre_selection_failure absent", { pre_selection_failure: undefined, receipt: null, pair: null }],
+    ["pre_selection_failure false", { pre_selection_failure: false, receipt: null, pair: null }],
+    ["unbound receipt present", { pre_selection_failure: true, pair: null, receipt: {} }],
+    ["selected pair present", { pre_selection_failure: true, receipt: null, pair: CHALLENGER }],
+  ])("keeps live no_agent unexplained when %s", (_label, overrides) => {
+    const { state, runs } = baseLiveState();
+    const result = applyRun(state, runs, {
+      workflow: "pr-sous-chef",
+      run: { id: "45000000012", number: 2, attempt: 1 },
+      at: "2026-11-02T00:00:00Z",
+      generation: GENERATION,
+      mode: "live",
+      scope: SCOPE,
+      observation: null,
+      cost: null,
+      prepare: { explore_allowed: true },
+      ...overrides,
+    });
+    expect(result.state.unexplained).toBe(1);
+    expect(result.state.scopes[SCOPE].last_role).toBe("test");
+    expect(result.lines).toMatchObject([{ note: "no_agent", role: null, pair: overrides.pair, counted: false }]);
+  });
 });
 
 describe("sibling-effort suspension settlement", () => {

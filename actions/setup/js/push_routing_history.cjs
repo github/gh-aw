@@ -130,19 +130,33 @@ function readSession(file) {
   return [...readJsonlFile(file, { strict: true })];
 }
 
-// Only canonical AWF-masked firewall log/audit directories are trusted for selection receipts.
-const PROTECTED_RECEIPT_PATHS = new Set(["sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl", "sandbox/firewall/audit/api-proxy-logs/adaptive-selection.jsonl"]);
+// Only canonical AWF-masked firewall log/audit directories are trusted for selection receipts
+// and positive pre-selection failure proofs; legacy sibling directories are agent-writable.
+const PROTECTED_FIREWALL_DIRS = ["sandbox/firewall/logs/api-proxy-logs/", "sandbox/firewall/audit/api-proxy-logs/"];
+const PROTECTED_ROUTING_FILES = new Set(["adaptive-selection.jsonl", "model-routing.jsonl", "token-usage.jsonl"]);
 
-/** @param {unknown} p */
-function isProtectedReceiptPath(p) {
-  return typeof p === "string" && PROTECTED_RECEIPT_PATHS.has(p.replace(/\\/g, "/"));
+/**
+ * @param {unknown} p
+ * @param {string} [file]
+ */
+function isProtectedFirewallPath(p, file) {
+  if (typeof p !== "string") return false;
+  const normalized = p.replace(/\\/g, "/");
+  return PROTECTED_FIREWALL_DIRS.some(dir => (file ? normalized === `${dir}${file}` : normalized.startsWith(dir) && PROTECTED_ROUTING_FILES.has(normalized.slice(dir.length))));
 }
 
 /** @param {unknown[]} events */
 function selectionReceipt(events) {
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i];
-    if (isRecord(event) && event.type === "firewall.routing_learning" && isRecord(event.data) && event.provenance?.component === "firewall" && event.provenance?.phase === "agent" && isProtectedReceiptPath(event.provenance?.path)) {
+    if (
+      isRecord(event) &&
+      event.type === "firewall.routing_learning" &&
+      isRecord(event.data) &&
+      event.provenance?.component === "firewall" &&
+      event.provenance?.phase === "agent" &&
+      isProtectedFirewallPath(event.provenance?.path, "adaptive-selection.jsonl")
+    ) {
       return event.data;
     }
   }
@@ -182,6 +196,43 @@ function servedPrimaryEvidence(routing, usage, subAgentModels) {
 }
 
 /**
+ * Request IDs whose agent-phase routing record identifies them as classifier calls.
+ * @param {Map<string, Record<string, any> | null>} routes
+ */
+const classifierIds = routes => new Set([...routes].flatMap(([id, route]) => (route?.purpose === CLASSIFIER_PURPOSE ? [id] : [])));
+
+/**
+ * Positive proof from protected AWF logs that routing failed before selecting a model.
+ * Disqualified by any selection, receipt, primary-phase failure, non-classifier activity,
+ * or collector warning on protected AWF proxy logs (for example, a malformed receipt).
+ * @param {unknown[]} events
+ * @param {Record<string, any>[]} routingEvents
+ * @param {Record<string, any>[]} usageEvents
+ * @param {Record<string, any> | null} receipt
+ */
+function isPreSelectionFailure(events, routingEvents, usageEvents, receipt) {
+  if (receipt) return false;
+  if (routingEvents.some(event => event.data.stage === "selection" || (event.data.stage === "failure" && event.data.phase === "primary"))) return false;
+  const hasProtectedPreSelectionFailure = routingEvents.some(event => isProtectedFirewallPath(event.provenance?.path, "model-routing.jsonl") && event.data.stage === "failure" && event.data.phase !== "primary");
+  if (!hasProtectedPreSelectionFailure) return false;
+  const hasProtectedCollectionWarning = events.some(
+    event => isRecord(event) && event.type === "session.collection_warning" && event.provenance?.component === "collector" && event.provenance?.phase === "conclusion" && isProtectedFirewallPath(event.data?.path)
+  );
+  if (hasProtectedCollectionWarning) return false;
+  // Only protected routing and usage logs may excuse classifier-only activity before selection.
+  const protectedRouting = routingEvents
+    .filter(event => isProtectedFirewallPath(event.provenance?.path, "model-routing.jsonl"))
+    .map(event => ({ ...event.data, request_id: event.data.requestId, requested_model: event.data.requestedModel }));
+  const protectedClassifier = classifierIds(routedRequests(protectedRouting));
+  if (routingEvents.some(event => event.data.stage === "request" && !(isProtectedFirewallPath(event.provenance?.path, "model-routing.jsonl") && event.data.purpose === CLASSIFIER_PURPOSE))) return false;
+  return !usageEvents.some(event => {
+    const id = typeof event.data.requestId === "string" && event.data.requestId ? event.data.requestId : null;
+    const isProtectedClassifierUsage = isProtectedFirewallPath(event.provenance?.path, "token-usage.jsonl") && (event.data.purpose === CLASSIFIER_PURPOSE || (id !== null && protectedClassifier.has(id)));
+    return !isProtectedClassifierUsage;
+  });
+}
+
+/**
  * What the run's session says about it: the routing verdict (contract 4), the pair AWF selected
  * (contract 1) and the run's cost from AWF's records. Only agent-phase AWF records count; threat
  * detection's are not the agent's.
@@ -193,13 +244,15 @@ function sessionEvidence(events, subAgentModels) {
    * @param {string} type
    * @returns {Record<string, any>[]}
    */
-  const agentRecords = type => events.flatMap(event => (isRecord(event) && event.type === type && isRecord(event.data) && event.provenance?.component === "firewall" && event.provenance?.phase === "agent" ? [event.data] : []));
+  const agentFirewallEvents = type => events.flatMap(event => (isRecord(event) && event.type === type && isRecord(event.data) && event.provenance?.component === "firewall" && event.provenance?.phase === "agent" ? [event] : []));
   // T-UAS-094: only the conclusion job's collector emits the verdict; any other source is dropped.
   const verdict = events.filter(event => isRecord(event) && event.type === "routing.observation" && isRecord(event.data) && event.provenance?.component === "collector" && event.provenance?.phase === "conclusion").at(-1);
   // routing_analytics attributes AWF's records by their raw field names.
+  const routingEvents = agentFirewallEvents("firewall.model_routing");
+  const usageEvents = agentFirewallEvents("firewall.token_usage");
   /** @type {Record<string, any>[]} */
-  const routing = agentRecords("firewall.model_routing").map(record => ({ ...record, request_id: record.requestId, requested_model: record.requestedModel }));
-  const usage = agentRecords("firewall.token_usage");
+  const routing = routingEvents.map(event => ({ ...event.data, request_id: event.data.requestId, requested_model: event.data.requestedModel }));
+  const usage = usageEvents.map(event => event.data);
   const rawReceipt = selectionReceipt(events);
   /** @type {Record<string, any> | null} */
   const receipt = rawReceipt
@@ -210,6 +263,7 @@ function sessionEvidence(events, subAgentModels) {
       }
     : null;
   const selection = routing.filter(record => record.stage === "selection").at(-1);
+  const preSelectionFailure = isPreSelectionFailure(events, routingEvents, usageEvents, receipt);
   let observation = isRecord(verdict) ? validObservation(verdict.data) : null;
   const pair = selection ? pairName(selection) : null;
   const { actualPair, servedMain } = servedPrimaryEvidence(routing, usage, subAgentModels);
@@ -238,6 +292,7 @@ function sessionEvidence(events, subAgentModels) {
     ...(actualPair ? { actualPair } : {}),
     ...(receipt && servedMain ? { servedMain: true } : {}),
     ...(receipt ? { receipt } : {}),
+    ...(preSelectionFailure ? { preSelectionFailure: true } : {}),
     ...(selectionSource ? { selectionSource } : {}),
     ...(fallbackReason ? { fallbackReason } : {}),
     ...(fallbackTier ? { fallbackTier } : {}),
@@ -304,7 +359,7 @@ function requestTokens(used, provider) {
  */
 function runCost(usage, routing, subAgentModels) {
   const routes = routedRequests(routing);
-  const classifier = new Set([...routes].flatMap(([id, route]) => (route?.purpose === CLASSIFIER_PURPOSE ? [id] : [])));
+  const classifier = classifierIds(routes);
   const seen = new Set();
   /** @type {number | null} */
   let credits = 0;
@@ -845,6 +900,7 @@ async function main(options = {}) {
       receipt: evidence.receipt ?? null,
       prepare: config.prepare,
       quality: evidence.quality ?? null,
+      pre_selection_failure: Boolean(evidence.preSelectionFailure),
       listing,
       reconciliation,
     };
@@ -854,7 +910,8 @@ async function main(options = {}) {
     if (ownLine && ownLine.note !== "before_reset" && ownLine.note !== "older_definition") {
       const isBound = receiptBound(receipt, runEvidence) || (config.mode === "observe" && isRecord(receipt) && receipt.role === "ordinary" && receiptBound({ ...receipt, role: "observe" }, runEvidence));
       const scopeRecord = result.state.scopes[config.scope];
-      if (scopeRecord && config.mode === "live" && scopeRecord.last_role !== null) scopeRecord.last_live_role = scopeRecord.last_role;
+      const isPreSelectionNoAgent = ownLine.note === "no_agent" && runEvidence.pre_selection_failure && !receipt && !runEvidence.pair;
+      if (scopeRecord && config.mode === "live" && scopeRecord.last_role !== null && !isPreSelectionNoAgent) scopeRecord.last_live_role = scopeRecord.last_role;
       if (isBound && isRecord(receipt) && typeof receipt.reason === "string" && receipt.reason) {
         ownLine.reason = receipt.reason;
         const cap = receipt.concurrency?.capacity;
