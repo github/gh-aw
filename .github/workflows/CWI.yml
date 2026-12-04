@@ -223,8 +223,11 @@ jobs:
                 per_page: 100,
               });
             } catch (error) {
-              if (error.status !== 429 && (error.status !== 403 || !/rate limit exceeded|exceeded a secondary rate limit/i.test(error.message))) throw error;
-              const message = 'Workflow timing is unavailable because the GitHub Actions API rate limit was exceeded. Build and test results are unchanged; see the individual job logs.';
+              const rateLimited = error.status === 429 || (error.status === 403 && /rate limit exceeded|exceeded a secondary rate limit/i.test(error.message));
+              const serverError = Number.isInteger(error.status) && error.status >= 500 && error.status < 600;
+              if (!rateLimited && !serverError) throw error;
+              const reason = rateLimited ? 'rate limit was exceeded' : `returned HTTP ${error.status} after retries`;
+              const message = `Workflow timing is unavailable because the GitHub Actions API ${reason}. Build and test results are unchanged; see the individual job logs.`;
               core.warning(message);
               fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Workflow timing summary\n\n${message}\n`);
               return;

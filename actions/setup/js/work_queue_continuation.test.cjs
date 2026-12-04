@@ -88,7 +88,7 @@ async function runFinish(queue, options = {}) {
   const sha = crypto.createHash("sha256").update(bytes).digest("hex");
   const intents = path.join(directory, "finish.jsonl");
   const effects = path.join(directory, "effects.jsonl");
-  const staged = Object.entries(outcomes).map(([handle, value]) => `${JSON.stringify({ version: 4, claim_handle: handle, outcome: value })}\n`);
+  const staged = Object.entries(outcomes).map(([handle, value]) => `${JSON.stringify({ version: 5, claim_handle: handle, outcome: value })}\n`);
   if (staged.length) fs.writeFileSync(intents, staged.join(""));
   vi.stubEnv("GITHUB_WORKFLOW_REF", WORKER_REF);
   vi.stubEnv("GH_AW_CONTINUATION_ROUTE", route);
@@ -116,7 +116,7 @@ async function runFinish(queue, options = {}) {
 async function runManager(queue, { directory, intents, effects, context, policy: compiled, github = { rest: {} } }) {
   const snapshot = path.join(directory, "snapshot.json");
   const state = replayTransactionLog(queue.fake.contents());
-  fs.writeFileSync(snapshot, JSON.stringify({ version: 4, sha: "head", transactionLog: queue.fake.contents(), origin: { role: "worker", repository: "owner/repo" }, worker: assignmentForDispatch(state, queue.dispatchId), role: "worker" }));
+  fs.writeFileSync(snapshot, JSON.stringify({ version: 5, sha: "head", transactionLog: queue.fake.contents(), origin: { role: "worker", repository: "owner/repo" }, worker: assignmentForDispatch(state, queue.dispatchId), role: "worker" }));
   vi.stubEnv("GH_AW_WORK_QUEUE_ENABLED", "true");
   vi.stubEnv("GH_AW_WORK_QUEUE_ROLE", "worker");
   vi.stubEnv("GH_AW_WORK_QUEUE_SNAPSHOT", snapshot);
@@ -249,7 +249,7 @@ describe("workqueue continuation end to end", () => {
     expect(lastCommit(queue).request).toMatchObject({ kind: "finish", parameters: { dispatch_id: queue.dispatchId } });
     expect(lastCommit(queue).operations).toEqual([{ kind: "Completion", work_id: parent.work_id, claim_id: queue.assignment.claims[0].claim_id, dispatch_id: queue.dispatchId, claim_handle: "h1", effects: [] }, child]);
     expect(child).toMatchObject({ payload: TASK, depends_on: [{ kind: "work", work_id: parent.work_id }], continuation: { route: "workqueue", message: MESSAGE, remaining: 0 } });
-    expect(child).not.toHaveProperty("backing_issue");
+    expect(child).not.toHaveProperty("tracker");
     expect(result).toMatchObject({ outcome: "completed", committed: true, continuations: [{ claim_handle: "h1", status: "admitted", work_id: child.work_id }] });
 
     const { receipt, posts } = await dispatch(queue);
@@ -263,7 +263,7 @@ describe("workqueue continuation end to end", () => {
     const snapshotPath = path.join(tempDir(), "snapshot.json");
     fs.writeFileSync(
       snapshotPath,
-      JSON.stringify({ version: 4, sha: "head", transactionLog: h.ledgerText(bound), origin: h.dispatcher, role: "worker", worker: assignmentForDispatch(replayTransactionLog(h.ledgerText(bound)), dispatchId) })
+      JSON.stringify({ version: 5, sha: "head", transactionLog: h.ledgerText(bound), origin: h.dispatcher, role: "worker", worker: assignmentForDispatch(replayTransactionLog(h.ledgerText(bound)), dispatchId) })
     );
     const view = readWorkQueueState(loadWorkQueueSnapshot(snapshotPath), {});
     expect(view.assignment.claims).toEqual([
@@ -549,7 +549,7 @@ describe("issue-gated continuation end to end", () => {
       ],
       continuation: { route: "issue", message: MESSAGE, remaining: 0 },
     });
-    expect(child).not.toHaveProperty("backing_issue");
+    expect(child).not.toHaveProperty("tracker");
     const { receipt, posts } = await dispatch(queue);
     expect(receipt.dispatches).toBe(0);
     expect(posts).not.toHaveBeenCalled();

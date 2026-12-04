@@ -2,9 +2,9 @@
 import { describe, expect, it } from "vitest";
 import { normalizeWorkQueueContext, readInboundWorkQueueAssignment, readWorkQueueAssignment, resolveWorkQueueRuntime } from "./aw_context.cjs";
 
-const assignment = { version: 4, dispatch_id: "d_1" };
+const assignment = { version: 5, dispatch_id: "d_1" };
 
-describe("v4 work queue assignment input", () => {
+describe("v5 work queue assignment input", () => {
   it("reads the dispatch reference from inputs, client payloads and aw_context", () => {
     const parsed = readInboundWorkQueueAssignment({ inputs: { work_queue_assignment: JSON.stringify(assignment) } });
     expect(parsed).toEqual(assignment);
@@ -21,7 +21,7 @@ describe("v4 work queue assignment input", () => {
     }
     expect(() => readInboundWorkQueueAssignment({ inputs: { work_queue_assignment: assignment, aw_context: JSON.stringify({ work_queue_assignment: assignment }) } })).toThrow(/exactly one source/);
     expect(() => readInboundWorkQueueAssignment({ inputs: { work_queue_assignment: assignment }, client_payload: { work_queue_assignment: assignment } })).toThrow(/exactly one source/);
-    const invalid = [null, "", [], { dispatch_id: "d_1" }, { version: 3, dispatch_id: "d_1" }, { ...assignment, claims: [] }, { version: 4, dispatch_id: "" }, '{"version":4,"dispatch_id":"d1","dispatch_id":"d2"}'];
+    const invalid = [null, "", [], { dispatch_id: "d_1" }, { version: 3, dispatch_id: "d_1" }, { ...assignment, claims: [] }, { version: 5, dispatch_id: "" }, '{"version":5,"dispatch_id":"d1","dispatch_id":"d2"}'];
     for (const value of invalid) {
       expect(() => readInboundWorkQueueAssignment({ inputs: { work_queue_assignment: value } })).toThrow(/work_queue_assignment_invalid/);
     }

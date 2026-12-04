@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -139,6 +140,12 @@ func (c *Compiler) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder
 // folder into the workspace. Each repository import is checked out into a temporary
 // folder so the merge script can copy files from it.
 func (c *Compiler) generateImportCheckoutAndMergeSteps(yaml *strings.Builder, data *WorkflowData) error {
+	hasLegacyAgentImport := data.AgentFile != "" && data.AgentImportSpec != ""
+	hasRepositoryImports := len(data.RepositoryImports) > 0
+	if (hasRepositoryImports || hasLegacyAgentImport) && strings.Contains(strings.ToLower(data.RunsOn), "windows") {
+		return errors.New("remote .github imports require a Linux runner for symlink-safe merging; Windows runners are unsupported")
+	}
+
 	if len(data.RepositoryImports) > 0 {
 		compilerYamlLog.Printf("Adding checkout steps for %d repository imports", len(data.RepositoryImports))
 		c.generateRepositoryImportCheckouts(yaml, data.RepositoryImports)
@@ -146,7 +153,6 @@ func (c *Compiler) generateImportCheckoutAndMergeSteps(yaml *strings.Builder, da
 
 	// Add checkout step for legacy agent import (if present)
 	// This handles the older import format where a specific agent file is imported
-	hasLegacyAgentImport := data.AgentFile != "" && data.AgentImportSpec != ""
 	if hasLegacyAgentImport {
 		compilerYamlLog.Printf("Adding checkout step for legacy agent import: %s", data.AgentImportSpec)
 		c.generateLegacyAgentImportCheckout(yaml, data.AgentImportSpec)

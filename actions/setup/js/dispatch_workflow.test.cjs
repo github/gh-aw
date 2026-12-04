@@ -94,7 +94,7 @@ describe("dispatch_workflow handler factory", () => {
       const publisher = { ...fake.githubClient, rest: { ...fake.githubClient.rest, actions: { ...fake.githubClient.rest.actions, createWorkflowDispatch: post } } };
       registerQueueLedgerClient(publisher, publisher);
       const policy = {
-        version: 4,
+        version: 5,
         pending_limit: 30,
         issues: false,
         effect_scope: "owner/repo",
@@ -117,7 +117,7 @@ describe("dispatch_workflow handler factory", () => {
         const [parameters] = post.mock.calls[0];
         expect(parameters).toMatchObject({ owner: "owner", repo: "repo", workflow_id: "worker.lock.yml", ref: "refs/heads/main" });
         const dispatchId = result.launches[0].dispatch_id;
-        expect(JSON.parse(parameters.inputs.work_queue_assignment)).toEqual({ version: 4, dispatch_id: dispatchId });
+        expect(JSON.parse(parameters.inputs.work_queue_assignment)).toEqual({ version: 5, dispatch_id: dispatchId });
         const state = replayTransactionLog(fake.contents());
         if (mode === "approved") {
           expect(result.launches).toEqual([{ dispatch_id: dispatchId, state: "started" }]);

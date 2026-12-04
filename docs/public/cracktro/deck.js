@@ -4108,7 +4108,7 @@
       group: "platform",
       key: "continuous-ai",
       enter() {
-        gaT0 = performance.now();
+        gaT0 = CracktroDeck.now();
         gaM = -1;
         gaSvg.classList.remove("ga-flip");
         gaLabel(0);
@@ -4116,7 +4116,7 @@
         gaRender(0, -1);
       },
       tick() {
-        const u = performance.now() - gaT0 - GA_START,
+        const u = CracktroDeck.now() - gaT0 - GA_START,
           A = gaLen(0),
           B = gaLen(1),
           cyc = A + B + 2 * GA_MORPH;
@@ -4226,12 +4226,12 @@
       group: "platform",
       under: "continuous-ai",
       enter() {
-        caiT0 = performance.now();
+        caiT0 = CracktroDeck.now();
         caiHot = -1;
         caiCards.forEach(c => c.classList.remove("hot"));
       },
       tick() {
-        const u = performance.now() - caiT0 - CAI_START,
+        const u = CracktroDeck.now() - caiT0 - CAI_START,
           k = u < 0 ? -1 : Math.floor(u / CAI_STEP) % caiCards.length;
         if (k === caiHot) return;
         if (caiHot >= 0) caiCards[caiHot].classList.remove("hot");
@@ -4810,19 +4810,32 @@
       h("div", { class: "gd-lab", style: { left: "40px", top: "26px" } }, "G0 \u00b7 prompt"),
       h("div", { class: "gd-box gde-cell" }, h("q", {}, "Every weekday, review one Go dependency and suggest improvements.")),
       h("div", { class: "gd-lab", style: { left: "40px", top: "228px" } }, "G1 \u2192 genome \u00b7 go-fan.md"),
-      h("div", { class: "gd-box gde-gen" }, genes.map(g => g.el)),
+      h(
+        "div",
+        { class: "gd-box gde-gen" },
+        genes.map(g => g.el)
+      ),
       h("div", { class: "gd-lab", style: { left: "470px", top: "26px" } }, "Lineage \u00b7 8 of 42 commits"),
       rows,
       h("div", { class: "gd-lab", style: { left: "1276px", top: "26px" } }, "Selection"),
       nodes,
       mid,
       h("div", { class: "gd-lab", style: { left: "1276px", top: "382px" } }, "Fitness today"),
-      h("div", { class: "gd-box gde-fit" }, h("div", {}, h("b", {}, "graders"), " steps \u00b7 tool failures"), h("div", {}, h("b", {}, "eval"), " review completeness"), h("div", {}, h("b", {}, "A/B"), " control vs candidate"), h("div", {}, h("b", {}, "min"), " 20 runs per variant"))
+      h(
+        "div",
+        { class: "gd-box gde-fit" },
+        h("div", {}, h("b", {}, "graders"), " steps \u00b7 tool failures"),
+        h("div", {}, h("b", {}, "eval"), " review completeness"),
+        h("div", {}, h("b", {}, "A/B"), " control vs candidate"),
+        h("div", {}, h("b", {}, "min"), " 20 runs per variant")
+      )
     );
-    board.querySelector(".gde-cell").insertAdjacentHTML(
-      "afterbegin",
-      `<svg viewBox="0 0 86 86"><ellipse cx="43" cy="43" rx="38" ry="34" fill="#0d2a52" stroke="#4493f8" stroke-width="3"/><circle cx="50" cy="38" r="12" fill="#4493f8" opacity=".85"/><circle cx="24" cy="52" r="4" fill="#79c0ff"/><circle cx="34" cy="64" r="3" fill="#79c0ff"/><circle cx="62" cy="62" r="3.5" fill="#79c0ff"/></svg>`
-    );
+    board
+      .querySelector(".gde-cell")
+      .insertAdjacentHTML(
+        "afterbegin",
+        `<svg viewBox="0 0 86 86"><ellipse cx="43" cy="43" rx="38" ry="34" fill="#0d2a52" stroke="#4493f8" stroke-width="3"/><circle cx="50" cy="38" r="12" fill="#4493f8" opacity=".85"/><circle cx="24" cy="52" r="4" fill="#79c0ff"/><circle cx="34" cy="64" r="3" fill="#79c0ff"/><circle cx="62" cy="62" r="3.5" fill="#79c0ff"/></svg>`
+      );
     board.insertAdjacentHTML(
       "afterbegin",
       `<svg viewBox="0 0 1700 600"><line x1="452" y1="91" x2="452" y2="539" class="gd-wire"/><circle cx="1465" cy="230" r="120" class="gd-wire"/><g class="gde-spin"><circle cx="1465" cy="110" r="11" class="gdl-dot"/></g></svg>`
@@ -5664,20 +5677,21 @@
       } else if (kind === "cmd") {
         const ln = h("div", { class: "atk-ln cmd typing" });
         body.append(ln);
-        typing = { ln, text: l[1], start: performance.now(), ty, n: 0 };
+        typing = { ln, text: l[1], start: CracktroDeck.now(), ty, n: 0 };
       } else {
         const [, layer, caught, reason] = l;
         fly(layer);
         const g = gen;
         setTimeout(() => {
-          if (g !== gen || !self.el.classList.contains("active")) return;
+          // a slide parked by a jump out of a tour still lands the block, silently, so B resumes the same line
+          if (g !== gen) return;
           const r = rows[layer];
           r.classList.remove("hit", "warn");
           void r.offsetWidth;
           r.classList.add(caught ? "warn" : "hit");
           r.stamp.textContent = caught ? "CAUGHT" : "BLOCKED";
           body.append(h("div", { class: `atk-ln blk${caught ? " warn" : ""}` }, h("em", {}, caught ? "CAUGHT" : "BLOCKED"), DEFS[layer][1], ": ", reason));
-          sfx.block(caught);
+          if (self.el.classList.contains("active")) sfx.block(caught);
         }, PK);
       }
     };
@@ -5715,7 +5729,7 @@
           emit(SC[sc].lines[li], ty);
         }
         if (typing) {
-          const k = Math.min(typing.text.length, Math.ceil((typing.text.length * (performance.now() - typing.start)) / typing.ty));
+          const k = Math.min(typing.text.length, Math.ceil((typing.text.length * (CracktroDeck.now() - typing.start)) / typing.ty));
           if (k > typing.n) {
             typing.n = k;
             typing.ln.textContent = typing.text.slice(0, k);
@@ -10014,7 +10028,7 @@
     };
     const setStep = s => {
       step = s;
-      tStep = performance.now();
+      tStep = CracktroDeck.now();
       hist = [];
       render(s);
       bars.forEach((b, i) => {
@@ -10155,7 +10169,7 @@
         if (!t0) t0 = t;
         const dt = last ? Math.min(50, t - last) : 16;
         last = t;
-        if (step < STEPS.length && t - t0 > 2600 && performance.now() - tStep > 3000) {
+        if (step < STEPS.length && t - t0 > 2600 && CracktroDeck.now() - tStep > 3000) {
           setStep(step + 1);
           sfx.step(1);
         }
@@ -10652,7 +10666,7 @@
     );
     const begin = s => {
       stage = s;
-      tS = performance.now();
+      tS = CracktroDeck.now();
       q = ACTS[s].slice();
     };
     const jump = s => {
@@ -10698,7 +10712,7 @@
         return false;
       },
       tick(t) {
-        const now = performance.now();
+        const now = CracktroDeck.now();
         while (q.length && now - tS >= q[0][0]) q.shift()[1]();
         const dt = last ? Math.min(50, t - last) : 16;
         last = t;
@@ -11028,7 +11042,7 @@
     };
     const begin = s => {
       stage = s;
-      tS = performance.now();
+      tS = CracktroDeck.now();
       q = STEPS[s].slice();
       done = null;
     };
@@ -11086,7 +11100,7 @@
         return false;
       },
       tick(t) {
-        const now = performance.now();
+        const now = CracktroDeck.now();
         while (q.length && now - tS >= q[0][0]) q.shift()[1]();
         const dt = last ? Math.min(50, t - last) : 16;
         last = t;
@@ -11520,12 +11534,12 @@
       },
       onNext() {
         if (build >= 2) return false;
-        setBuild(build + 1, performance.now());
+        setBuild(build + 1, CracktroDeck.now());
         return true;
       },
       onPrev() {
         if (!build) return false;
-        setBuild(build - 1, performance.now());
+        setBuild(build - 1, CracktroDeck.now());
         return true;
       },
       tick(t) {
@@ -12415,10 +12429,10 @@
     // sources
     SRC.forEach(([n, t, d], s) => {
       const y = srcY(s),
-        mark = s
-          ? ico(n, 56, y, 30)
-          : ENGS.map((a, j) => `<g class="uas-eng" id="uasEng${j}"><circle cx="56" cy="${y}" r="22" ${agDisc(a)}/>${ico(a, 56, y + 1, 26, agFg(a))}</g>`).join(""),
-        sub = s ? `<text class="uas-d" x="88" y="${y + 20}">${d}</text>` : ENGS.map((a, j) => `<g class="uas-mini" id="uasMini${j}"><circle cx="${100 + j * 32}" cy="${y + 15}" r="12" ${agDisc(a)}/>${ico(a, 100 + j * 32, y + 15, 15, agFg(a))}</g>`).join("");
+        mark = s ? ico(n, 56, y, 30) : ENGS.map((a, j) => `<g class="uas-eng" id="uasEng${j}"><circle cx="56" cy="${y}" r="22" ${agDisc(a)}/>${ico(a, 56, y + 1, 26, agFg(a))}</g>`).join(""),
+        sub = s
+          ? `<text class="uas-d" x="88" y="${y + 20}">${d}</text>`
+          : ENGS.map((a, j) => `<g class="uas-mini" id="uasMini${j}"><circle cx="${100 + j * 32}" cy="${y + 15}" r="12" ${agDisc(a)}/>${ico(a, 100 + j * 32, y + 15, 15, agFg(a))}</g>`).join("");
       g += `<g class="mc-chip" id="uasSrc${s}"><rect x="20" y="${y - 36}" width="320" height="72" rx="10"/>${mark}<text class="mc-n" x="88" y="${y - 6}">${t}</text>${sub}</g>`;
     });
     g += `<text class="mc-eng" x="180" y="${srcY(4) + 74}">+ Gemini · LangGraph · custom</text>`;
@@ -12526,7 +12540,7 @@
         }
         if (u < START || u >= END) {
           dot.style.opacity = 0;
-          if (hotWire) hotWire.classList.remove("hot"), (hotWire = null);
+          if (hotWire) (hotWire.classList.remove("hot"), (hotWire = null));
           if (u >= END) while (done < SEQ.length) finish(SEQ[done++]);
           return;
         }
@@ -12538,10 +12552,10 @@
           f = (u - T[k]) / dur;
         if (kind === "ROW" || kind === "FIND") {
           dot.style.opacity = 0;
-          if (hotWire) hotWire.classList.remove("hot"), (hotWire = null);
+          if (hotWire) (hotWire.classList.remove("hot"), (hotWire = null));
           if (kind === "ROW") {
             mark(lines[i]);
-            if (popK !== k) (popK = k), sfx.key();
+            if (popK !== k) ((popK = k), sfx.key());
           } else {
             finish(["OUT", i]);
             finds[i].forEach((r, j) => r.classList.toggle("seen", f >= (j + 0.3) / finds[i].length));
@@ -13306,12 +13320,7 @@
       el: h(
         "section",
         { class: "slide mgw" },
-        h(
-          "div",
-          { class: "slide-head" },
-          h("div", { class: "kicker" }, "Model Context Protocol · every tool call through one gateway"),
-          h("h2", {}, letters("MCP through the "), letters("gateway", "l-grad"))
-        ),
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Model Context Protocol · every tool call through one gateway"), h("h2", {}, letters("MCP through the "), letters("gateway", "l-grad"))),
         h("div", { class: "mgw-ed" }, h("div", { class: "mgw-tab" }, "triage.md", h("span", {}, "SYNTHETIC")), h("div", { class: "mgw-code" }, rows)),
         h("div", { class: "mgw-sb" }, h("b", {}, "SANDBOX"), h("div", { class: "mgw-ag" }, h("div", {}, h("strong", {}, "agent"), h("small", {}, "ONE MCP ENDPOINT"))), h("span", {}, "0 secrets", h("br"), "no direct server access")),
         h("div", { class: "mgw-gw" }, h("b", {}, "MCP GATEWAY"), h("i", {}, "on the host, outside the sandbox"), layers, slot),
@@ -16914,205 +16923,205 @@
     svg.setAttribute("class", "ek-svg");
     svg.setAttribute("viewBox", "0 0 1800 600");
     svg.setAttribute("role", "img");
-  // Token efficiency is security: an illustrative U-shaped curve of token waste against agent privileges; the audit → optimize loop hops a workflow from too permissive past too restrictive to least privilege, then two measured results from one gh-aw workflow change appear and the slide closes on "Optimize cost. Shrink the attack surface."
-  {
-    resetIndex();
-    const VW = 1700,
-      VH = 660;
-    // illustrative waste curve: privilege p in [0,1], least privilege at PMIN; steeper on the restrictive side
-    const PMIN = 0.45,
-      X0 = 100,
-      XW = 880,
-      Y0 = 520,
-      YH = 400;
-    const waste = p => 0.06 + 0.64 * (p < PMIN ? ((PMIN - p) / PMIN) ** 2 : ((p - PMIN) / (1 - PMIN)) ** 2);
-    const px = p => X0 + p * XW,
-      py = p => Y0 - waste(p) * YH;
-    let curve = "";
-    for (let i = 0; i <= 80; i++) curve += `${i ? "L" : "M"}${px(i / 80).toFixed(1)} ${py(i / 80).toFixed(1)}`;
-    // the loop's stops on the curve and what each audit finds and optimization changes (illustrative)
-    const P = [0.94, 0.72, 0.28, 0.52, PMIN];
-    const FIX = [
-      ["audit: unused tools · excess context", "optimize: narrow the toolsets"],
-      ["audit: idle domain · oversized model", "optimize: drop domain · right-size model"],
-      ["audit: blocked call · retries · workaround", "optimize: allow the one domain it needs"],
-      ["audit: payloads filtered in context", "optimize: filter in a deterministic step"],
-    ];
-    const RC = [546, 168],
-      RR = 62,
-      RLEN = 2 * Math.PI * RR;
-    const NODES = [
-      ["run", -90, 0, -26, "middle"],
-      ["audit", 20, 18, 30, "start"],
-      ["optimize", 160, -18, 30, "end"],
-    ];
-    const DRAW = 900,
-      L0 = 1700,
-      ITER = 1750,
-      LEND = L0 + FIX.length * ITER,
-      EX1 = LEND + 700,
-      EX2 = EX1 + 1800,
-      MSG = EX2 + 1900,
-      CYC = MSG + 5200;
-    let g = `<rect class="sfl-card" x="0" y="0" width="1020" height="600" rx="14"/><text class="tes-ill" x="24" y="36">ILLUSTRATIVE CURVE · NOT MEASURED</text><text class="sfl-title" x="996" y="36" text-anchor="end">AUDIT → OPTIMIZE · LOOP</text>`;
-    g += `<rect class="tes-zone" id="tesZl" x="${X0}" y="64" width="${px(0.27) - X0}" height="${Y0 - 64}" rx="8"/><rect class="tes-zone" id="tesZr" x="${px(0.7)}" y="64" width="${px(1) - px(0.7)}" height="${Y0 - 64}" rx="8"/><rect class="tes-zone ok" id="tesZm" x="${px(0.39)}" y="340" width="${px(0.51) - px(0.39)}" height="${Y0 - 340}" rx="8"/>`;
-    g += `<line class="tes-ax" x1="${X0 - 20}" y1="64" x2="${X0 - 20}" y2="${Y0 + 10}"/><line class="tes-ax" x1="${X0 - 20}" y1="${Y0 + 10}" x2="${px(1) + 10}" y2="${Y0 + 10}"/>`;
-    g += `<text class="tes-axl" transform="translate(${X0 - 34},${Y0 - 10}) rotate(-90)">TOKEN WASTE →</text><text class="tes-axl" x="${X0}" y="${Y0 + 40}">fewer</text><text class="tes-axl" x="${px(1)}" y="${Y0 + 40}" text-anchor="end">more</text><text class="tes-axl" x="${px(0.5)}" y="${Y0 + 40}" text-anchor="middle">AGENT PRIVILEGES →</text>`;
-    g += `<g class="tes-zt" id="tesTl"><text class="tes-zh" x="${X0 + 16}" y="98">TOO RESTRICTIVE</text>${["✕ blocked calls", "↻ retries", "… workarounds"].map((t, i) => `<text class="tes-zi" x="${X0 + 16}" y="${130 + i * 28}">${t}</text>`).join("")}</g>`;
-    g += `<g class="tes-zt" id="tesTr"><text class="tes-zh" x="${px(1) - 16}" y="98" text-anchor="end">TOO PERMISSIVE</text>${["+ unused tools", "+ excessive context", "+ unnecessary authority"].map((t, i) => `<text class="tes-zi" x="${px(1) - 16}" y="${130 + i * 28}" text-anchor="end">${t}</text>`).join("")}</g>`;
-    g += `<g class="tes-zt" id="tesTm"><text class="tes-zh ok" x="${px(PMIN)}" y="${Y0 + 70}" text-anchor="middle">▲ RIGHT-SIZED · LEAST PRIVILEGE · MINIMUM WASTE</text></g>`;
-    g += `<path class="tes-curve" id="tesCurve" d="${curve}"/>`;
-    g += P.map((p, i) => `<circle class="tes-ghost" id="tesG${i}" cx="${px(p).toFixed(1)}" cy="${py(p).toFixed(1)}" r="9" opacity="0"/>`).join("");
-    // the feedback loop, drawn in the bowl of the U
-    g += `<circle class="tes-ring" cx="${RC[0]}" cy="${RC[1]}" r="${RR}"/><circle class="tes-arc" id="tesArc" cx="${RC[0]}" cy="${RC[1]}" r="${RR}" transform="rotate(-90 ${RC[0]} ${RC[1]})" stroke-dasharray="0 ${RLEN}"/>`;
-    NODES.forEach(([t, a, dx, dy, an], i) => {
-      const x = RC[0] + RR * Math.cos((a * Math.PI) / 180),
-        y = RC[1] + RR * Math.sin((a * Math.PI) / 180);
-      g += `<g class="tes-node" id="tesN${i}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="11"/><text x="${(x + dx).toFixed(1)}" y="${(y + dy).toFixed(1)}" text-anchor="${an}">${t}</text></g>`;
-    });
-    g += `<text class="tes-it" id="tesIt" x="${RC[0]}" y="${RC[1] + 2}"></text><text class="tes-its" x="${RC[0]}" y="${RC[1] + 26}">ITERATION</text>`;
-    g += `<rect class="sfl-card tes-fb" id="tesFb" x="${RC[0] - 300}" y="${RC[1] + 92}" width="600" height="72" rx="10" opacity="0"/>`;
-    g += `<text class="tes-f a" id="tesF0" x="${RC[0]}" y="${RC[1] + 120}"></text><text class="tes-f" id="tesF1" x="${RC[0]}" y="${RC[1] + 148}"></text>`;
-    g += `<circle class="tes-dot" id="tesDot" r="15" opacity="0"/>`;
-    // measured results: one change to gh-aw's Auto-Triage Issues (gh aw logs usage; compiled lock files), snapshot 2 Dec 2026
-    const ex = (id, y, tag, big, unit, d, s, extra = "") =>
-      `<g class="tes-ex" id="${id}"><rect class="sfl-card" x="1060" y="${y}" width="640" height="278" rx="14"/><text class="tes-tag" x="1084" y="${y + 36}">${tag}</text><text class="tes-big" id="${id}N" x="1082" y="${y + 124}">${big}</text><text class="tes-unit" id="${id}U" x="1084" y="${y + 124}">${unit}</text><text class="tes-d" x="1084" y="${y + 166}">${d}</text>${s.map((t, i) => `<text class="tes-s" x="1084" y="${y + 200 + i * 26}">${t}</text>`).join("")}${extra}</g>`;
-    g += ex("tesE1", 0, "MEASURED · AUTO-TRIAGE ISSUES · gh aw logs", "1,894 → 219", "", "AI Credits per week", ["7 days before vs 10–16 Nov 2026 · 44 vs 48 runs", "pinned model → cost-optimized model routing"]);
-    const cut = (x, y, w, t) => `<g class="tes-cut"><rect x="${x}" y="${y - 22}" width="${w}" height="32" rx="6"/><text x="${x + 12}" y="${y}">${t}</text></g>`;
-    g += ex(
-      "tesE2",
-      300,
-      "VERIFIED · SAME CHANGE · COMPILED LOCK FILE",
-      "16 → 0",
-      "",
-      "OpenAI secret references",
-      [],
-      cut(1084, 300 + 214, 186, "✕ OPENAI_API_KEY") + cut(1282, 300 + 214, 178, "✕ CODEX_API_KEY") + cut(1084, 300 + 254, 300, "✕ api.openai.com egress")
-    );
-    g += `<text class="tes-src" x="1060" y="${VH - 22}">Source: gh-aw’s own runs and lock files · snapshot 2 Dec 2026</text>`;
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "tes-svg");
-    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
-    const $ = id => svg.querySelector("#" + id);
-    const path = $("tesCurve"),
-      dot = $("tesDot"),
-      arc = $("tesArc");
-    let plen = 0;
-    const msg = h("div", { class: "tes-msg" }, "Optimize cost. ", h("b", {}, "Shrink the attack surface."));
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
-    const clamp = u => Math.max(0, Math.min(1, u));
-    const fmt = n => Math.round(n).toLocaleString("en-US");
-    const set = (el, k, v) => el.getAttribute(k) !== String(v) && el.setAttribute(k, v);
-    const text = (el, v) => el.textContent !== v && (el.textContent = v);
-    let t0 = 0,
-      last = 0,
-      cyc = 0,
-      seen = new Set();
-    // one-shot sounds per cycle, keyed by event name
-    const once = (k, fn) => {
-      if (seen.has(k)) return;
-      seen.add(k);
-      fn();
-    };
-    const paint = e => {
-      if (!plen) {
-        plen = path.getTotalLength();
-        path.style.strokeDasharray = `${plen} ${plen}`;
-      }
-      path.style.strokeDashoffset = plen * (1 - ease(clamp(e / DRAW)));
-      $("tesZl").classList.toggle("on", e > DRAW - 200);
-      $("tesTl").classList.toggle("on", e > DRAW - 200);
-      $("tesZr").classList.toggle("on", e > DRAW + 200);
-      $("tesTr").classList.toggle("on", e > DRAW + 200);
-      const ok = e >= LEND;
-      $("tesZm").classList.toggle("on", ok);
-      $("tesTm").classList.toggle("on", ok);
-      // loop: i = iteration, u = progress within it; the ring sweeps run → audit → optimize, then the dot hops
-      let p = P[0],
-        lift = 0,
-        i = -1,
-        u = 0;
-      if (e >= L0 && !ok) {
-        i = Math.floor((e - L0) / ITER);
-        u = (e - L0 - i * ITER) / ITER;
-        const hop = ease(clamp((u - 0.55) / 0.4));
-        p = P[i] + (P[i + 1] - P[i]) * hop;
-        lift = Math.sin(Math.PI * hop) * 70;
-        once("i" + i, () => sfx.pop(i * 2));
-      } else if (ok) p = PMIN;
-      set(dot, "opacity", e > DRAW ? 1 : 0);
-      set(dot, "cx", px(p).toFixed(1));
-      set(dot, "cy", (py(p) - lift).toFixed(1));
-      dot.classList.toggle("ok", ok);
-      P.forEach((_, k) => set($("tesG" + k), "opacity", e > DRAW && (k < i || (k === i && u > 0.55) || (ok && k < P.length - 1)) ? 0.8 : 0));
-      const sweep = i >= 0 ? clamp(u / 0.5) : ok ? 1 : 0;
-      set(arc, "stroke-dasharray", `${(RLEN * sweep).toFixed(1)} ${RLEN}`);
-      NODES.forEach((_, k) => $("tesN" + k).classList.toggle("on", ok || (i >= 0 && sweep >= k / 3)));
-      text($("tesIt"), i >= 0 ? `${i + 1}/${FIX.length}` : ok ? "✓" : "");
-      const f0 = $("tesF0"),
-        f1 = $("tesF1");
-      set($("tesFb"), "opacity", (i >= 0 && sweep >= 1 / 3) || ok ? 1 : 0);
-      if (i >= 0) {
-        text(f0, sweep >= 1 / 3 ? FIX[i][0] : "");
-        text(f1, sweep >= 2 / 3 ? FIX[i][1] : "");
-        set(f0, "class", "tes-f a");
-      } else if (ok) {
-        text(f0, "✓ least privilege reached");
-        text(f1, "fewer tokens · tools · secrets");
-        set(f0, "class", "tes-f ok");
-        once("ok", () => sfx.pop(9));
-      } else {
-        text(f0, "");
-        text(f1, "");
-      }
-      // reported results count in
-      const k1 = clamp((e - EX1) / 900),
-        k2 = clamp((e - EX2) / 1100);
-      $("tesE1").classList.toggle("on", e >= EX1);
-      $("tesE2").classList.toggle("on", e >= EX2);
-      text($("tesE1N"), `1,894 → ${fmt(1894 - 1675 * ease(k1))}`);
-      text($("tesE2N"), `16 → ${Math.round(16 * (1 - ease(k2)))}`);
-      if (e >= EX1) once("e1", () => sfx.pop(10));
-      if (e >= EX2) once("e2", () => sfx.pop(12));
-      msg.classList.toggle("on", e >= MSG);
-      if (e >= MSG) once("msg", () => sfx.pop(14));
-    };
-    slides.push({
-      group: "cost",
-      id: "token-efficiency-is-security",
-      notes:
-        "What: The U-shaped curve, its zones and the loop's findings are illustrative, not measured: token waste is high when a workflow's privileges are too restrictive (blocked calls, retries, workarounds) and when they are too permissive (unused tools, excessive context, unnecessary authority), and lowest at least privilege. Each audit-and-optimize iteration moves the workflow toward that minimum. The two blue cards are measured, not illustrative, from one change to gh-aw's own Auto-Triage Issues workflow (snapshot 2 Dec 2026): on 2 Nov 2026 it replaced a pinned OpenAI model with cost-optimized model routing. `gh aw logs` usage shows 1,894 AI Credits in the 7 days before the switch (44 runs) and 219 in 10 to 16 Nov (48 runs, of which 5 failed runs had no usage artifact), about 88% lower; the first week after the switch (621) mixed gpt-5.6-sol and gpt-5.6-luna runs before routing settled on gpt-6.1-terra on 8 Nov. The compiled lock file went from 16 OpenAI secret references (8 OPENAI_API_KEY, 8 CODEX_API_KEY) to none, and api.openai.com left its network allowlist. The idea follows GitHub Next's \"Token efficiency is security\" (November 2026); its published figures (about 96% on idle days; an estimated 5,200 to 150 AI Credits per week) are not shown: the July runs behind the first are past artifact retention, and this workflow's logged usage gives the figures above instead.\nWhy: Excess and missing privileges both show up in the logs as token waste, so optimizing for cost also moves a workflow toward least privilege.\nWhen: Run the audit-and-optimize loop on your most expensive workflows and review every removed tool, domain and secret as an attack-surface win.",
-      enter() {
-        t0 = 0;
-        cyc = 0;
+    // Token efficiency is security: an illustrative U-shaped curve of token waste against agent privileges; the audit → optimize loop hops a workflow from too permissive past too restrictive to least privilege, then two measured results from one gh-aw workflow change appear and the slide closes on "Optimize cost. Shrink the attack surface."
+    {
+      resetIndex();
+      const VW = 1700,
+        VH = 660;
+      // illustrative waste curve: privilege p in [0,1], least privilege at PMIN; steeper on the restrictive side
+      const PMIN = 0.45,
+        X0 = 100,
+        XW = 880,
+        Y0 = 520,
+        YH = 400;
+      const waste = p => 0.06 + 0.64 * (p < PMIN ? ((PMIN - p) / PMIN) ** 2 : ((p - PMIN) / (1 - PMIN)) ** 2);
+      const px = p => X0 + p * XW,
+        py = p => Y0 - waste(p) * YH;
+      let curve = "";
+      for (let i = 0; i <= 80; i++) curve += `${i ? "L" : "M"}${px(i / 80).toFixed(1)} ${py(i / 80).toFixed(1)}`;
+      // the loop's stops on the curve and what each audit finds and optimization changes (illustrative)
+      const P = [0.94, 0.72, 0.28, 0.52, PMIN];
+      const FIX = [
+        ["audit: unused tools · excess context", "optimize: narrow the toolsets"],
+        ["audit: idle domain · oversized model", "optimize: drop domain · right-size model"],
+        ["audit: blocked call · retries · workaround", "optimize: allow the one domain it needs"],
+        ["audit: payloads filtered in context", "optimize: filter in a deterministic step"],
+      ];
+      const RC = [546, 168],
+        RR = 62,
+        RLEN = 2 * Math.PI * RR;
+      const NODES = [
+        ["run", -90, 0, -26, "middle"],
+        ["audit", 20, 18, 30, "start"],
+        ["optimize", 160, -18, 30, "end"],
+      ];
+      const DRAW = 900,
+        L0 = 1700,
+        ITER = 1750,
+        LEND = L0 + FIX.length * ITER,
+        EX1 = LEND + 700,
+        EX2 = EX1 + 1800,
+        MSG = EX2 + 1900,
+        CYC = MSG + 5200;
+      let g = `<rect class="sfl-card" x="0" y="0" width="1020" height="600" rx="14"/><text class="tes-ill" x="24" y="36">ILLUSTRATIVE CURVE · NOT MEASURED</text><text class="sfl-title" x="996" y="36" text-anchor="end">AUDIT → OPTIMIZE · LOOP</text>`;
+      g += `<rect class="tes-zone" id="tesZl" x="${X0}" y="64" width="${px(0.27) - X0}" height="${Y0 - 64}" rx="8"/><rect class="tes-zone" id="tesZr" x="${px(0.7)}" y="64" width="${px(1) - px(0.7)}" height="${Y0 - 64}" rx="8"/><rect class="tes-zone ok" id="tesZm" x="${px(0.39)}" y="340" width="${px(0.51) - px(0.39)}" height="${Y0 - 340}" rx="8"/>`;
+      g += `<line class="tes-ax" x1="${X0 - 20}" y1="64" x2="${X0 - 20}" y2="${Y0 + 10}"/><line class="tes-ax" x1="${X0 - 20}" y1="${Y0 + 10}" x2="${px(1) + 10}" y2="${Y0 + 10}"/>`;
+      g += `<text class="tes-axl" transform="translate(${X0 - 34},${Y0 - 10}) rotate(-90)">TOKEN WASTE →</text><text class="tes-axl" x="${X0}" y="${Y0 + 40}">fewer</text><text class="tes-axl" x="${px(1)}" y="${Y0 + 40}" text-anchor="end">more</text><text class="tes-axl" x="${px(0.5)}" y="${Y0 + 40}" text-anchor="middle">AGENT PRIVILEGES →</text>`;
+      g += `<g class="tes-zt" id="tesTl"><text class="tes-zh" x="${X0 + 16}" y="98">TOO RESTRICTIVE</text>${["✕ blocked calls", "↻ retries", "… workarounds"].map((t, i) => `<text class="tes-zi" x="${X0 + 16}" y="${130 + i * 28}">${t}</text>`).join("")}</g>`;
+      g += `<g class="tes-zt" id="tesTr"><text class="tes-zh" x="${px(1) - 16}" y="98" text-anchor="end">TOO PERMISSIVE</text>${["+ unused tools", "+ excessive context", "+ unnecessary authority"].map((t, i) => `<text class="tes-zi" x="${px(1) - 16}" y="${130 + i * 28}" text-anchor="end">${t}</text>`).join("")}</g>`;
+      g += `<g class="tes-zt" id="tesTm"><text class="tes-zh ok" x="${px(PMIN)}" y="${Y0 + 70}" text-anchor="middle">▲ RIGHT-SIZED · LEAST PRIVILEGE · MINIMUM WASTE</text></g>`;
+      g += `<path class="tes-curve" id="tesCurve" d="${curve}"/>`;
+      g += P.map((p, i) => `<circle class="tes-ghost" id="tesG${i}" cx="${px(p).toFixed(1)}" cy="${py(p).toFixed(1)}" r="9" opacity="0"/>`).join("");
+      // the feedback loop, drawn in the bowl of the U
+      g += `<circle class="tes-ring" cx="${RC[0]}" cy="${RC[1]}" r="${RR}"/><circle class="tes-arc" id="tesArc" cx="${RC[0]}" cy="${RC[1]}" r="${RR}" transform="rotate(-90 ${RC[0]} ${RC[1]})" stroke-dasharray="0 ${RLEN}"/>`;
+      NODES.forEach(([t, a, dx, dy, an], i) => {
+        const x = RC[0] + RR * Math.cos((a * Math.PI) / 180),
+          y = RC[1] + RR * Math.sin((a * Math.PI) / 180);
+        g += `<g class="tes-node" id="tesN${i}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="11"/><text x="${(x + dx).toFixed(1)}" y="${(y + dy).toFixed(1)}" text-anchor="${an}">${t}</text></g>`;
+      });
+      g += `<text class="tes-it" id="tesIt" x="${RC[0]}" y="${RC[1] + 2}"></text><text class="tes-its" x="${RC[0]}" y="${RC[1] + 26}">ITERATION</text>`;
+      g += `<rect class="sfl-card tes-fb" id="tesFb" x="${RC[0] - 300}" y="${RC[1] + 92}" width="600" height="72" rx="10" opacity="0"/>`;
+      g += `<text class="tes-f a" id="tesF0" x="${RC[0]}" y="${RC[1] + 120}"></text><text class="tes-f" id="tesF1" x="${RC[0]}" y="${RC[1] + 148}"></text>`;
+      g += `<circle class="tes-dot" id="tesDot" r="15" opacity="0"/>`;
+      // measured results: one change to gh-aw's Auto-Triage Issues (gh aw logs usage; compiled lock files), snapshot 2 Dec 2026
+      const ex = (id, y, tag, big, unit, d, s, extra = "") =>
+        `<g class="tes-ex" id="${id}"><rect class="sfl-card" x="1060" y="${y}" width="640" height="278" rx="14"/><text class="tes-tag" x="1084" y="${y + 36}">${tag}</text><text class="tes-big" id="${id}N" x="1082" y="${y + 124}">${big}</text><text class="tes-unit" id="${id}U" x="1084" y="${y + 124}">${unit}</text><text class="tes-d" x="1084" y="${y + 166}">${d}</text>${s.map((t, i) => `<text class="tes-s" x="1084" y="${y + 200 + i * 26}">${t}</text>`).join("")}${extra}</g>`;
+      g += ex("tesE1", 0, "MEASURED · AUTO-TRIAGE ISSUES · gh aw logs", "1,894 → 219", "", "AI Credits per week", ["7 days before vs 10–16 Nov 2026 · 44 vs 48 runs", "pinned model → cost-optimized model routing"]);
+      const cut = (x, y, w, t) => `<g class="tes-cut"><rect x="${x}" y="${y - 22}" width="${w}" height="32" rx="6"/><text x="${x + 12}" y="${y}">${t}</text></g>`;
+      g += ex(
+        "tesE2",
+        300,
+        "VERIFIED · SAME CHANGE · COMPILED LOCK FILE",
+        "16 → 0",
+        "",
+        "OpenAI secret references",
+        [],
+        cut(1084, 300 + 214, 186, "✕ OPENAI_API_KEY") + cut(1282, 300 + 214, 178, "✕ CODEX_API_KEY") + cut(1084, 300 + 254, 300, "✕ api.openai.com egress")
+      );
+      g += `<text class="tes-src" x="1060" y="${VH - 22}">Source: gh-aw’s own runs and lock files · snapshot 2 Dec 2026</text>`;
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("class", "tes-svg");
+      svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+      svg.innerHTML = g;
+      const $ = id => svg.querySelector("#" + id);
+      const path = $("tesCurve"),
+        dot = $("tesDot"),
+        arc = $("tesArc");
+      let plen = 0;
+      const msg = h("div", { class: "tes-msg" }, "Optimize cost. ", h("b", {}, "Shrink the attack surface."));
+      const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+      const clamp = u => Math.max(0, Math.min(1, u));
+      const fmt = n => Math.round(n).toLocaleString("en-US");
+      const set = (el, k, v) => el.getAttribute(k) !== String(v) && el.setAttribute(k, v);
+      const text = (el, v) => el.textContent !== v && (el.textContent = v);
+      let t0 = 0,
+        last = 0,
+        cyc = 0,
         seen = new Set();
-      },
-      tick(t) {
-        last = t;
-        if (!t0) t0 = t;
-        const c = Math.floor((t - t0) / CYC);
-        if (c !== cyc) {
-          cyc = c;
-          seen = new Set();
+      // one-shot sounds per cycle, keyed by event name
+      const once = (k, fn) => {
+        if (seen.has(k)) return;
+        seen.add(k);
+        fn();
+      };
+      const paint = e => {
+        if (!plen) {
+          plen = path.getTotalLength();
+          path.style.strokeDasharray = `${plen} ${plen}`;
         }
-        paint((t - t0) % CYC);
-      },
-      onNext() {
-        if (!t0 || (last - t0) % CYC >= MSG) return false;
-        t0 = last - cyc * CYC - MSG - 700;
-        seen = new Set(["i0", "i1", "i2", "i3", "ok", "e1", "e2"]);
-        return true;
-      },
-      el: h(
-        "section",
-        { class: "slide tes" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Measured on gh-aw · audit and optimize toward least privilege"), h("h2", {}, letters("Token efficiency "), letters("is security", "l-grad"))),
-        svg,
-        msg
-      ),
-    });
-  }
+        path.style.strokeDashoffset = plen * (1 - ease(clamp(e / DRAW)));
+        $("tesZl").classList.toggle("on", e > DRAW - 200);
+        $("tesTl").classList.toggle("on", e > DRAW - 200);
+        $("tesZr").classList.toggle("on", e > DRAW + 200);
+        $("tesTr").classList.toggle("on", e > DRAW + 200);
+        const ok = e >= LEND;
+        $("tesZm").classList.toggle("on", ok);
+        $("tesTm").classList.toggle("on", ok);
+        // loop: i = iteration, u = progress within it; the ring sweeps run → audit → optimize, then the dot hops
+        let p = P[0],
+          lift = 0,
+          i = -1,
+          u = 0;
+        if (e >= L0 && !ok) {
+          i = Math.floor((e - L0) / ITER);
+          u = (e - L0 - i * ITER) / ITER;
+          const hop = ease(clamp((u - 0.55) / 0.4));
+          p = P[i] + (P[i + 1] - P[i]) * hop;
+          lift = Math.sin(Math.PI * hop) * 70;
+          once("i" + i, () => sfx.pop(i * 2));
+        } else if (ok) p = PMIN;
+        set(dot, "opacity", e > DRAW ? 1 : 0);
+        set(dot, "cx", px(p).toFixed(1));
+        set(dot, "cy", (py(p) - lift).toFixed(1));
+        dot.classList.toggle("ok", ok);
+        P.forEach((_, k) => set($("tesG" + k), "opacity", e > DRAW && (k < i || (k === i && u > 0.55) || (ok && k < P.length - 1)) ? 0.8 : 0));
+        const sweep = i >= 0 ? clamp(u / 0.5) : ok ? 1 : 0;
+        set(arc, "stroke-dasharray", `${(RLEN * sweep).toFixed(1)} ${RLEN}`);
+        NODES.forEach((_, k) => $("tesN" + k).classList.toggle("on", ok || (i >= 0 && sweep >= k / 3)));
+        text($("tesIt"), i >= 0 ? `${i + 1}/${FIX.length}` : ok ? "✓" : "");
+        const f0 = $("tesF0"),
+          f1 = $("tesF1");
+        set($("tesFb"), "opacity", (i >= 0 && sweep >= 1 / 3) || ok ? 1 : 0);
+        if (i >= 0) {
+          text(f0, sweep >= 1 / 3 ? FIX[i][0] : "");
+          text(f1, sweep >= 2 / 3 ? FIX[i][1] : "");
+          set(f0, "class", "tes-f a");
+        } else if (ok) {
+          text(f0, "✓ least privilege reached");
+          text(f1, "fewer tokens · tools · secrets");
+          set(f0, "class", "tes-f ok");
+          once("ok", () => sfx.pop(9));
+        } else {
+          text(f0, "");
+          text(f1, "");
+        }
+        // reported results count in
+        const k1 = clamp((e - EX1) / 900),
+          k2 = clamp((e - EX2) / 1100);
+        $("tesE1").classList.toggle("on", e >= EX1);
+        $("tesE2").classList.toggle("on", e >= EX2);
+        text($("tesE1N"), `1,894 → ${fmt(1894 - 1675 * ease(k1))}`);
+        text($("tesE2N"), `16 → ${Math.round(16 * (1 - ease(k2)))}`);
+        if (e >= EX1) once("e1", () => sfx.pop(10));
+        if (e >= EX2) once("e2", () => sfx.pop(12));
+        msg.classList.toggle("on", e >= MSG);
+        if (e >= MSG) once("msg", () => sfx.pop(14));
+      };
+      slides.push({
+        group: "cost",
+        id: "token-efficiency-is-security",
+        notes:
+          "What: The U-shaped curve, its zones and the loop's findings are illustrative, not measured: token waste is high when a workflow's privileges are too restrictive (blocked calls, retries, workarounds) and when they are too permissive (unused tools, excessive context, unnecessary authority), and lowest at least privilege. Each audit-and-optimize iteration moves the workflow toward that minimum. The two blue cards are measured, not illustrative, from one change to gh-aw's own Auto-Triage Issues workflow (snapshot 2 Dec 2026): on 2 Nov 2026 it replaced a pinned OpenAI model with cost-optimized model routing. `gh aw logs` usage shows 1,894 AI Credits in the 7 days before the switch (44 runs) and 219 in 10 to 16 Nov (48 runs, of which 5 failed runs had no usage artifact), about 88% lower; the first week after the switch (621) mixed gpt-5.6-sol and gpt-5.6-luna runs before routing settled on gpt-6.1-terra on 8 Nov. The compiled lock file went from 16 OpenAI secret references (8 OPENAI_API_KEY, 8 CODEX_API_KEY) to none, and api.openai.com left its network allowlist. The idea follows GitHub Next's \"Token efficiency is security\" (November 2026); its published figures (about 96% on idle days; an estimated 5,200 to 150 AI Credits per week) are not shown: the July runs behind the first are past artifact retention, and this workflow's logged usage gives the figures above instead.\nWhy: Excess and missing privileges both show up in the logs as token waste, so optimizing for cost also moves a workflow toward least privilege.\nWhen: Run the audit-and-optimize loop on your most expensive workflows and review every removed tool, domain and secret as an attack-surface win.",
+        enter() {
+          t0 = 0;
+          cyc = 0;
+          seen = new Set();
+        },
+        tick(t) {
+          last = t;
+          if (!t0) t0 = t;
+          const c = Math.floor((t - t0) / CYC);
+          if (c !== cyc) {
+            cyc = c;
+            seen = new Set();
+          }
+          paint((t - t0) % CYC);
+        },
+        onNext() {
+          if (!t0 || (last - t0) % CYC >= MSG) return false;
+          t0 = last - cyc * CYC - MSG - 700;
+          seen = new Set(["i0", "i1", "i2", "i3", "ok", "e1", "e2"]);
+          return true;
+        },
+        el: h(
+          "section",
+          { class: "slide tes" },
+          h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Measured on gh-aw · audit and optimize toward least privilege"), h("h2", {}, letters("Token efficiency "), letters("is security", "l-grad"))),
+          svg,
+          msg
+        ),
+      });
+    }
 
     svg.setAttribute(
       "aria-label",
@@ -18421,9 +18430,7 @@
       `<g data-s="${s}" style="--hc:${c}"><rect class="card" x="${x}" y="${y}" width="${w}" height="${ht}" rx="16" style="stroke:${c};stroke-width:2"/><text class="k" x="${x + 24}" y="${y + 38}" style="fill:${c}">${k}</text><text class="t" x="${x + 24}" y="${y + 76}">${xEsc(title)}</text>`;
     // compile: one workflow, two companions
     g += card(0, 40, 360, 370, 0, "compile · opt-in", "gh aw compile --sbom");
-    ["workflow.md", "→ scan.lock.yml", "→ scan.lock.cdx.json", "", "CycloneDX 1.7", "same inputs, same bytes"].forEach(
-      (l, j) => (g += `<text class="m" x="24" y="${156 + j * 34}"${j === 2 ? ` style="fill:${B}"` : ""}>${xEsc(l)}</text>`)
-    );
+    ["workflow.md", "→ scan.lock.yml", "→ scan.lock.cdx.json", "", "CycloneDX 1.7", "same inputs, same bytes"].forEach((l, j) => (g += `<text class="m" x="24" y="${156 + j * 34}"${j === 2 ? ` style="fill:${B}"` : ""}>${xEsc(l)}</text>`));
     g += `</g>`;
     // workflow SBOM: what the lock declares
     g += card(440, 20, 620, 410, 1, "workflow SBOM · declared", "scan.lock.cdx.json") + `</g>`;
@@ -24083,7 +24090,7 @@
       },
       tick(t) {
         if (CracktroDeck.reducedMotion()) {
-          if (cyc !== -2) (cyc = -2), still();
+          if (cyc !== -2) ((cyc = -2), still());
           t0 = 0;
           return;
         }
@@ -27517,6 +27524,46 @@
             bell(human ? 95 : 98, t + 0.09, 0.01, 0.8);
             osc("sine", hz(human ? 76 : 79), t, 0.08, 0.015);
           });
+      })(),
+      // break timer (runtime `timer`): a mechanical tick-tock and a Casio-style alarm. They use play, not cue, so they
+      // sound minutes after the last slide change, and they go to the dry bus: an echo would blur the beat.
+      clock: (() => {
+        const vol = () => Math.max(0, sk.volume ?? 1);
+        const snap = (t, f, v, q, rel) => {
+          const src = ac.createBufferSource(),
+            bp = ac.createBiquadFilter(),
+            g = ac.createGain();
+          src.buffer = noise();
+          bp.type = "bandpass";
+          bp.frequency.value = f;
+          bp.Q.value = q;
+          src.connect(bp);
+          bp.connect(g);
+          g.connect(dry);
+          env(g, t, 0.0008, v, rel);
+          src.start(t, Math.random() * 0.5);
+          src.stop(t + rel + 0.02);
+        };
+        return {
+          // one escapement beat `at` seconds from now; odd seconds tock a little lower, like a pendulum clock
+          tick: (n, at = 0) =>
+            play(t => {
+              const v = vol(),
+                lo = n % 2 ? 0.82 : 1;
+              t += Math.max(0, at);
+              snap(t, 3600 * lo, 0.16 * v, 7, 0.016);
+              snap(t + 0.009, 2300 * lo, 0.07 * v, 9, 0.012);
+              osc("sine", 1350 * lo, t, 0.045, 0.014 * v, { dest: dry, a: 0.001 });
+              osc("triangle", 190 * lo, t, 0.03, 0.03 * v, { f1: 120, dest: dry, a: 0.001 });
+            }),
+          // zero: three bursts of four square pips, a digital watch alarm
+          ring: () =>
+            play(t => {
+              const v = vol();
+              for (let b = 0; b < 3; b++)
+                for (let i = 0; i < 4; i++) osc("square", 2730, t + b * 0.8 + i * 0.1, 0.045, 0.022 * v, { dest: dry, a: 0.002 });
+            }),
+        };
       })(),
       // model routing: a tiny dot per routed call; expensive = deep bass, economy = high tick
       route: (() => {

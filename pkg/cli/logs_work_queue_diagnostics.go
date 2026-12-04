@@ -73,8 +73,8 @@ func equalWorkQueueWorkMetadata(a, b workQueueWorkMetadata) bool {
 		slices.EqualFunc(a.DependsOn, b.DependsOn, func(x, y workqueue.Dependency) bool {
 			return x.Kind == y.Kind && x.WorkID == y.WorkID && x.Condition == y.Condition && equalWorkQueuePointers(x.Resource, y.Resource)
 		}) &&
-		equalWorkQueuePointers(a.Subject, b.Subject) && equalWorkQueuePointers(a.BackingIssue, b.BackingIssue) &&
-		a.IssueComment == b.IssueComment && a.Ready == b.Ready && a.Reason == b.Reason
+		equalWorkQueuePointers(a.Subject, b.Subject) && equalWorkQueuePointers(a.Tracker, b.Tracker) &&
+		a.TrackerUpdate == b.TrackerUpdate && a.Ready == b.Ready && a.Reason == b.Reason
 }
 
 func equalWorkQueueClaimMetadata(a, b workQueueClaimMetadata) bool {

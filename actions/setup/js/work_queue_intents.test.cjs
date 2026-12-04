@@ -29,7 +29,7 @@ const planOptions = { date: "2026-10-08", repository: "owner/repo", repositoryId
 
 const directories = [];
 const policy = {
-  version: 4,
+  version: 5,
   pending_limit: 30,
   issues: false,
   effect_scope: "owner/repo",
@@ -55,14 +55,14 @@ describe("staged control intents", () => {
   });
 
   it.each([
-    '{"version":4,"intent_id":"bad","intent_id":"other","kind":"dispatch_next","parameters":{}}',
-    '{"version":4,"intent_id":"bad","kind":"dispatch_next","parameters":{"max_claims":1e0}}',
+    '{"version":5,"intent_id":"bad","intent_id":"other","kind":"dispatch_next","parameters":{}}',
+    '{"version":5,"intent_id":"bad","kind":"dispatch_next","parameters":{"max_claims":1e0}}',
     '{"version":3,"intent_id":"bad","kind":"dispatch_next","parameters":{}}',
-    '{"version":4,"intent_id":"bad","kind":"finish","parameters":{}}',
-    '\ufeff{"version":4,"intent_id":"bad","kind":"dispatch_next","parameters":{}}',
+    '{"version":5,"intent_id":"bad","kind":"finish","parameters":{}}',
+    '\ufeff{"version":5,"intent_id":"bad","kind":"dispatch_next","parameters":{}}',
   ])("keeps strict validation and physical error positions for %j", invalid => {
     const file = filename();
-    const sibling = { version: 4, intent_id: "sibling", kind: "dispatch_next", parameters: {} };
+    const sibling = { version: 5, intent_id: "sibling", kind: "dispatch_next", parameters: {} };
     fs.writeFileSync(file, `\n${invalid}\n\n${JSON.stringify(sibling)}\n`);
     const batch = readStagedIntentBatch(file);
     expect(batch.intents).toEqual([sibling]);
@@ -73,7 +73,7 @@ describe("staged control intents", () => {
     const file = filename();
     const plan = buildPlan(planOptions);
     const staged = stagePlanIntents(file, plan);
-    expect(staged.map(intent => [intent.version, intent.kind])).toEqual([[4, "submit"]]);
+    expect(staged.map(intent => [intent.version, intent.kind])).toEqual([[5, "submit"]]);
     expect(staged[0].parameters).toEqual({ nodes: plan.nodes });
     expect(staged[0].intent_id).toMatch(/^plan:[^:]+:submit$/);
     expect(readStagedIntents(file)).toEqual(staged);
@@ -101,7 +101,7 @@ describe("staged control intents", () => {
     const staged = stagePlanIntents(file, plan);
     expect(() => stagePlanIntents(file, { ...plan, nodes: plan.nodes.slice(0, 1) })).toThrow(/conflict/);
     expect(validatePreparedPlanIntentBatch(staged, [])).toBeNull();
-    const dispatchNext = { version: 4, intent_id: "agent", kind: "dispatch_next", parameters: { pool: "default", max_claims: 1, max_dispatches: 1 } };
+    const dispatchNext = { version: 5, intent_id: "agent", kind: "dispatch_next", parameters: { pool: "default", max_claims: 1, max_dispatches: 1 } };
     expect(validatePreparedPlanIntentBatch([...staged, dispatchNext], [])).toBe("work_queue_plan_intent_batch_invalid");
     expect(validatePreparedPlanIntentBatch([{ ...staged[0], intent_id: "plan:tampered:submit" }], [])).toBe("work_queue_plan_intent_batch_invalid");
     expect(validatePreparedPlanIntentBatch([{ ...staged[0], parameters: { nodes: plan.nodes.slice(0, 1) } }], [])).toBe("work_queue_plan_intent_batch_invalid");
@@ -124,7 +124,7 @@ describe("staged control intents", () => {
 
   it("deduplicates identical intents, isolates malformed lines and rejects conflicting IDs", () => {
     const file = filename();
-    const first = { version: 4, intent_id: "first", kind: "dispatch_next", parameters: { pool: "default", max_claims: 1, max_dispatches: 1 } };
+    const first = { version: 5, intent_id: "first", kind: "dispatch_next", parameters: { pool: "default", max_claims: 1, max_dispatches: 1 } };
     stageIntent(file, first);
     stageIntent(file, first);
     expect(readStagedIntents(file)).toEqual([first]);
@@ -156,7 +156,7 @@ describe("intent normalization", () => {
     expect(() => normalizeDispatchParameters({ ...args, max_claims: 0 })).toThrow();
   });
 
-  it("builds v4 Work operations with policy defaults", () => {
+  it("builds v5 Work operations with policy defaults", () => {
     const [work] = normalizeSubmitParameters({ nodes: [{ graph_id: "g", node_key: "n", payload: { plan: "stored" } }] }, policy);
     // The default worker is the first approved worker ID.
     expect(work).toEqual({ kind: "Work", work_id: nodeId("g", "n"), graph_id: "g", node_key: "n", pool: "default", priority: 3, fairness_key: "", worker_profile: "alpha", payload: { plan: "stored" }, depends_on: [] });
@@ -197,7 +197,7 @@ describe("finish intents", () => {
     expect(() => stageFinishIntent(file, "h1", "failed")).toThrow(/finish_conflict/);
     expect(() => stageFinishIntent(file, "h2", "cancelled")).toThrow();
     stageFinishIntent(file, "h2", "failed");
-    expect(fs.readFileSync(file, "utf8")).toBe('{"claim_handle":"h1","outcome":"completed","version":4}\n{"claim_handle":"h2","outcome":"failed","version":4}\n');
+    expect(fs.readFileSync(file, "utf8")).toBe('{"claim_handle":"h1","outcome":"completed","version":5}\n{"claim_handle":"h2","outcome":"failed","version":5}\n');
     expect(readFinishIntents(file)).toEqual(
       new Map([
         ["h1", "completed"],
@@ -206,7 +206,7 @@ describe("finish intents", () => {
     );
   });
 
-  it.each(['{"version":3,"claim_handle":"h1","outcome":"completed"}', '{"version":4,"claim_handle":"h1","outcome":"completed","keep_open":true}', "{bad"])("rejects malformed finish intent %j", line => {
+  it.each(['{"version":3,"claim_handle":"h1","outcome":"completed"}', '{"version":5,"claim_handle":"h1","outcome":"completed","keep_open":true}', "{bad"])("rejects malformed finish intent %j", line => {
     const file = filename();
     fs.writeFileSync(file, `${line}\n`);
     expect(() => readFinishIntents(file)).toThrow("work_queue_finish_intent_invalid");

@@ -140,8 +140,10 @@ func (b Branch) snapshot(ctx context.Context) (Snapshot, error) {
 		snapshot.State = NewProjection()
 		return snapshot, nil
 	}
-	if version := LedgerProtocol(data); version != 0 && version < Version {
-		return Snapshot{}, queueError("unsupported_protocol", "the %s branch holds a v%d ledger; the next dispatcher or agentics-maintenance run converts it to v4", b.Name, version)
+	if version := LedgerProtocol(data); version == 4 {
+		return Snapshot{}, queueError("unsupported_protocol", "the %s branch holds a v4 ledger and v5 has no converter: archive and delete the branch, then let producers resubmit", b.Name)
+	} else if version != 0 && version < Version {
+		return Snapshot{}, queueError("unsupported_protocol", "the %s branch holds a v%d ledger; the next dispatcher or agentics-maintenance run converts it to v5", b.Name, version)
 	}
 	snapshot.State, err = ReplayLog(data)
 	if err != nil {

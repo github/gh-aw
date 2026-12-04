@@ -20,7 +20,7 @@ function expectAttribution(body) {
   expect(JSON.parse(markers[0][1])).toMatchObject({ repository: "owner/repo", run_id: "100", run_attempt: "2", run_url: "https://github.com/owner/repo/actions/runs/100", publishing_job: { key: "projector", check_run_id: "7" } });
 }
 const policy = {
-  version: 4,
+  version: 5,
   pending_limit: 30,
   issues: { label: "work", title_prefix: "[work queue]" },
   effect_scope: "owner/repo",
@@ -178,7 +178,7 @@ describe("projectIssues", () => {
     expect(board().body).toContain("| Pending (1) | Running (0) | Completed (0) |");
     expect(board().body).toContain(`#${issue.number} \`${work("a").work_id.slice(0, 8)}\` P3`);
     expectAttribution(board().body);
-    const linked = state().works.get(work("a").work_id).backing_issue;
+    const linked = state().works.get(work("a").work_id).tracker;
     expect(linked).toMatchObject({ kind: "issue", repository: "owner/repo", repository_id: "77", resource_id: String(issue.id), number: String(issue.number) });
     const before = writes.count;
     expect(await project()).toEqual(NONE);
@@ -192,7 +192,7 @@ describe("projectIssues", () => {
     queue.install(ledgerText(log().slice(0, 1)));
     expect((await project()).created).toBe(0);
     expect(issues.size).toBe(2);
-    expect(state().works.get(work("a").work_id).backing_issue.number).toBe(String(card().number));
+    expect(state().works.get(work("a").work_id).tracker.number).toBe(String(card().number));
   });
 
   it("comments on a bound Claim, refreshes its card and closes the final card when Work completes", async () => {
@@ -205,7 +205,7 @@ describe("projectIssues", () => {
     expect(card().body).toContain("**Running** (attempt 1 of 3)");
     expect(card().body).toContain("Current run: [run 200](https://github.com/owner/repo/actions/runs/200/attempts/1)");
     expect(board().body).toContain("| Pending (0) | Running (1) | Completed (0) |");
-    expect(state().claims.get(state().works.get(work("a").work_id).claim_id).issue_comment).toBeDefined();
+    expect(state().claims.get(state().works.get(work("a").work_id).claim_id).tracker_update).toBeDefined();
     expect(await project()).toMatchObject({ commented: 0, updated: 0 });
 
     queue.install(ledgerText(finish(log(), dispatchId)));
@@ -259,7 +259,7 @@ describe("projectIssues", () => {
     const claimComment = card().comments.at(-1);
     expect(claimComment).toMatchObject({ user: { id: PROJECTOR } });
     expect(claimComment.id).not.toBe(forgedClaim.id);
-    expect(state().claims.get(claimId).issue_comment).toBe(String(claimComment.id));
+    expect(state().claims.get(claimId).tracker_update).toBe(String(claimComment.id));
 
     queue.install(ledgerText(finish(log(), dispatchId)));
     const forgedTerminal = (await as(STRANGER, () => comment(number, `<!-- gh-aw-work-queue:${workId}:completed -->`))).data;
@@ -267,10 +267,10 @@ describe("projectIssues", () => {
     const terminal = card().comments.at(-1);
     expect(terminal).toMatchObject({ user: { id: PROJECTOR } });
     expect(terminal.id).not.toBe(forgedTerminal.id);
-    expect(state().works.get(workId).issue_comment).toBe(String(terminal.id));
+    expect(state().works.get(workId).tracker_update).toBe(String(terminal.id));
   });
 
-  it("reuses its own comment whose IssueComment commit was lost", async () => {
+  it("reuses its own comment whose TrackerUpdate commit was lost", async () => {
     const { queue, log, state, project, claimAndBind, card } = setup();
     await project();
     const { claimId } = claimAndBind();
@@ -280,7 +280,7 @@ describe("projectIssues", () => {
     queue.install(ledgerText(unlinked));
     expect(await project()).toEqual(NONE);
     expect(card().comments).toHaveLength(1);
-    expect(state().claims.get(claimId).issue_comment).toBe(String(own.id));
+    expect(state().claims.get(claimId).tracker_update).toBe(String(own.id));
   });
 
   it("never adopts or closes marked labelled Issues authored by other accounts", async () => {
@@ -292,17 +292,17 @@ describe("projectIssues", () => {
     expect(board().number).toBe(4);
     const own = [...issues.values()].find(item => item.user.id === PROJECTOR && item !== board());
     expect(own).toBeDefined();
-    expect(state().works.get(work("a").work_id).backing_issue).toMatchObject({ number: String(own?.number), resource_id: String(own?.id) });
+    expect(state().works.get(work("a").work_id).tracker).toMatchObject({ number: String(own?.number), resource_id: String(own?.id) });
     expect(card()).toBeDefined();
     for (const planted of [issues.get(1), issues.get(2), issues.get(3)]) expect(planted).toMatchObject({ state: "open", title: "planted", comments: [] });
   });
 
-  it("never rewrites a user-supplied backing Issue", async () => {
+  it("never rewrites a user-supplied tracking Issue", async () => {
     const queue = fakeQueueGitHub("");
     const { issues, as } = fakeIssues(queue.githubClient);
     const planted = (await as(STRANGER, () => queue.githubClient.rest.issues.create({ ...context.repo, title: "user task", body: "Please fix it", labels: ["work"] }))).data;
     const backing = { kind: "issue", host: "github.com", repository: "owner/repo", repository_id: "77", resource_id: String(planted.id), number: String(planted.number) };
-    queue.install(ledgerText(submit([], [work("a", { backing_issue: backing })])));
+    queue.install(ledgerText(submit([], [work("a", { tracker: backing })])));
     const project = () => projectIssues({ githubClient: queue.githubClient, context, policy });
     await project();
     const log = replayTransactions(
@@ -330,13 +330,13 @@ describe("projectIssues", () => {
     };
     const result = await project();
     expect(result).toMatchObject({ created: 1, warnings: [expect.stringContaining("viewer denied")] });
-    expect(state().works.get(work("a").work_id).backing_issue.number).toBe(String(issues.size));
+    expect(state().works.get(work("a").work_id).tracker.number).toBe(String(issues.size));
     expect(issues.get(first.number)).toMatchObject({ state: "open", comments: [] });
   });
 
-  it("never projects a backing Issue of another repository onto the same-numbered local Issue", async () => {
+  it("never projects a tracking Issue of another repository onto the same-numbered local Issue", async () => {
     const foreign = { kind: "issue", host: "github.com", repository: "other/repo", repository_id: "88", resource_id: "4242", number: "1" };
-    const { issues, queue, log, project, claimAndBind, issue } = setup([work("a", { backing_issue: foreign })]);
+    const { issues, queue, log, project, claimAndBind, issue } = setup([work("a", { tracker: foreign })]);
     await issue("unrelated local Issue", ["bug"]);
     const { dispatchId } = claimAndBind();
     const bound = queue.contents();
@@ -366,5 +366,26 @@ describe("projectIssues", () => {
     };
     expect((await project()).warnings[0]).toContain("ledger down");
     expect(issues.size).toBe(0);
+  });
+
+  it("leaves a project pool to the board projector but finishes Work an Issue already tracks", async () => {
+    const projectPolicy = { ...policy, pools: { default: { ...policy.pools.default, mode: "project" } } };
+    const fresh = setup();
+    expect(await fresh.project({ policy: projectPolicy })).toEqual(NONE);
+    expect(fresh.issues.size).toBe(0);
+
+    const { issues, queue, log, state, project, card } = setup();
+    await project(); // issue mode: the card of Work "a" and the pool's board
+    const before = issues.size;
+    queue.install(ledgerText(submit(log(), [work("b")])));
+    expect(await project({ policy: projectPolicy })).toMatchObject({ created: 0, commented: 0, closed: 0, warnings: [] });
+    expect(state().works.get(work("b").work_id).tracker).toBeUndefined();
+
+    const { log: claimed, decision } = dispatchNext(log(), { max_claims: 1, max_dispatches: 1 });
+    const dispatchId = decision.dispatches[0];
+    queue.install(ledgerText(finish(bind(launch(claimed, dispatchId), dispatchId), dispatchId)));
+    expect(await project({ policy: projectPolicy })).toMatchObject({ created: 0, commented: 1, closed: 1, warnings: [] });
+    expect(card("a").state).toBe("closed");
+    expect(issues.size).toBe(before);
   });
 });

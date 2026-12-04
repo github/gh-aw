@@ -25,7 +25,7 @@ const POOLS = {
 };
 
 function policy(approved = workers, pools = POOLS) {
-  return { version: 4, pending_limit: 4096, issues: false, effect_scope: "github/gh-aw", workers: approved, pools };
+  return { version: 5, pending_limit: 4096, issues: false, effect_scope: "github/gh-aw", workers: approved, pools };
 }
 
 const checkpointId = JSON.parse(v3).id;
@@ -55,22 +55,22 @@ const finished = (work_id, result = true) => [
   ...(result ? [{ operations: [{ kind: "Result", work_id, claim_id: `c_${work_id.slice(0, 8)}` }] }] : []),
 ];
 
-describe("v3 to v4 conversion", () => {
-  it("carries exactly the available v3 Work as v4 migrate commits", () => {
+describe("v3 to v5 conversion", () => {
+  it("carries exactly the available v3 Work as v5 migrate commits", () => {
     const warnings = [];
     const { commits, state } = convertV3Contents(v3, administrator, policy(), message => warnings.push(message), 1);
     expect(warnings).toEqual([]);
-    expect(commits.every(commit => commit.version === 4 && commit.request.kind === "migrate" && commit.actor.role === "administrator")).toBe(true);
+    expect(commits.every(commit => commit.version === 5 && commit.request.kind === "migrate" && commit.actor.role === "administrator")).toBe(true);
     expect(commits[0].previous).toBeNull();
     expect(available).toHaveLength(72);
     expect([...state.works.keys()].sort()).toEqual(available.map(work => work.work_id).sort());
     expect([...state.works.values()].filter(work => work.pool === "smoke-work-queue")).toHaveLength(3);
     expect(new Set([...state.works.values()].map(work => work.state))).toEqual(new Set(["available"]));
-    // v3 FIFO order survives as v4 positions; linked Issues stay linked.
+    // v3 FIFO order survives as v5 positions; linked Issues stay linked.
     const byV3Position = [...available].sort((a, b) => a.position.commit - b.position.commit || a.position.operation - b.position.operation).map(work => work.work_id);
     const byV4Position = [...state.works.values()].sort((a, b) => a.position.commit - b.position.commit || a.position.operation - b.position.operation).map(work => work.work_id);
     expect(byV4Position).toEqual(byV3Position);
-    for (const work of available) expect(state.works.get(work.work_id).backing_issue).toEqual(work.issue_link);
+    for (const work of available) expect(state.works.get(work.work_id).tracker).toEqual(work.issue_link);
     expect(replayTransactions(parseTransactionLog(commits.map(commit => canonical(commit) + "\n").join(""))).stats.available).toBe(72);
   });
 
@@ -129,7 +129,7 @@ describe("v3 to v4 conversion", () => {
     // Conversion reads no time: Work whose v3 deadline passed is carried, without the deadline.
     expect([...state.works.keys()]).toEqual([pending.work_id, retried.work_id, expired.work_id]);
     expect(state.works.get(pending.work_id)).toMatchObject({ state: "available", priority: 1 });
-    expect(warnings).toEqual([`v3 Work ${expired.work_id} carried without its deadline: v4 Work does not expire`]);
+    expect(warnings).toEqual([`v3 Work ${expired.work_id} carried without its deadline: v5 Work does not expire`]);
 
     const fake = h.fakeQueueGitHub(contents, { repository: "github/gh-aw" });
     expect(await convertV3Ledger(options(fake))).toMatchObject({ converted: true, carried: 3 });
@@ -194,7 +194,7 @@ describe("v3 to v4 conversion", () => {
     expect(state.works.has(unrelated.work_id)).toBe(true);
     for (const work of [...predecessors, ...dependents, successor]) expect(state.works.has(work.work_id)).toBe(false);
     expect(warnings).toEqual([
-      `v3 Work ${predecessors[3].work_id} skipped: it is still claimed by a v3 run that cannot finish into the v4 log`,
+      `v3 Work ${predecessors[3].work_id} skipped: it is still claimed by a v3 run that cannot finish into the v5 log`,
       `v3 Work ${dependents[0].work_id} skipped: predecessor ${predecessors[0].work_id} completed in v3 without a verified Result`,
       `v3 Work ${dependents[1].work_id} skipped: predecessor ${predecessors[1].work_id} failed delivery in v3`,
       `v3 Work ${dependents[2].work_id} skipped: predecessor ${predecessors[2].work_id} was cancelled in v3`,

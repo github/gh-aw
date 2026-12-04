@@ -24,7 +24,7 @@ function workerActor(runId = "200", runAttempt = 1, workflow = WORKER_WORKFLOW) 
   return { role: "worker", repository, workflow, run_id: runId, run_attempt: runAttempt };
 }
 
-/** A v4 Work operation in graph "graph", pool "default", profile "worker". */
+/** A v5 Work operation in graph "graph", pool "default", profile "worker". */
 function work(key, overrides = {}) {
   const graphId = overrides.graph_id ?? "graph";
   return { kind: "Work", work_id: nodeId(graphId, key), graph_id: graphId, node_key: key, pool: "default", priority: 3, fairness_key: "", worker_profile: "worker", payload: { task: key }, depends_on: [], ...overrides };

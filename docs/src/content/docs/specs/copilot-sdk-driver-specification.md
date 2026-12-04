@@ -8,7 +8,7 @@ sidebar:
 
 # Copilot SDK Driver Specification
 
-**Version**: 1.1.0<br />
+**Version**: 2.0.0<br />
 **Status**: Draft Specification  
 **Latest Version**: [copilot-sdk-driver-specification](/gh-aw/specs/copilot-sdk-driver-specification/)  
 **Editor**: GitHub Agentic Workflows Team
@@ -318,6 +318,11 @@ For scoped `shell(<rule>)` entries:
 - All parsed executable segments in a pipeline MUST satisfy the applicable rule set.
 - Active command substitutions, arithmetic expansions, process substitutions, malformed quoting, and here-documents MUST be denied.
 - Ordinary pipelines, quoted or escaped literals, comments, parameter expansions, and here-strings MUST remain matchable when restricted parsing accepts them.
+- Execution-sensitive leading assignments MUST be denied under ordinary command-name and prefix matching. This includes PATH-family variables, `BASH_*`, `ENV`, `IFS`, `LD_*`, `DYLD_*`, `GIT_*`, `NODE_OPTIONS`, Python/Perl/Ruby/Java loader variables, pager/editor variables, and related execution-sensitive variables.
+- An execution-sensitive leading assignment MAY be authorized only when the exact assignment is explicitly included in the shell rule, including when an explicitly matching `:*` prefix rule includes that assignment.
+- Exact multiword rules MUST match the complete request; wildcard assignment rules MUST include an executable and preserve quoted or escaped assignment bytes.
+- Scoped shell matching MUST reject `printf -v` and `printf` invocations whose first option cannot be determined safely.
+- Loop variables whose names are execution-sensitive variables MUST be treated as execution-sensitive assignments.
 - Explicit unrestricted shell grants MUST retain unrestricted behavior and MUST NOT apply these scoped-parser restrictions.
 
 ### 5.5 Rejection Contract
@@ -619,6 +624,13 @@ This specification MUST be revalidated whenever any of the following occurs:
 - Removed reliance on SDK command identifiers for scoped authorization.
 - Preserved unrestricted shell behavior.
 - Added conformance tests for restricted shell parsing and complete-text authorization.
+
+### Version 2.0.0 (Draft Specification) — 2026-12-03
+
+- Added mandatory denial of execution-sensitive leading assignments under ordinary scoped shell command-name and prefix matching.
+- Allowed such assignments only when explicitly authorized by the exact shell rule, including an explicitly matching `:*` prefix.
+- Applied the same protection to loop variables with execution-sensitive names.
+- Extended `T-CSD-113`, `T-CSD-115`, and `T-CSD-116` coverage without changing unrestricted shell grants.
 
 ### Version 1.0.3 (Draft Specification) — 2026-11-13
 

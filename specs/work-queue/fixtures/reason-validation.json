@@ -1,9 +1,9 @@
 {
-  "version": 4,
+  "version": 5,
   "description": "Closed reason enums per operation kind. Validate the operation {kind, reason} plus its other required fields; invalid reasons fail with reason_invalid.",
   "enums": {
     "ClaimCancellation": ["worker_failed", "worker_terminated", "launch_failed", "run_terminal", "run_missing", "operator"],
-    "WorkCancellation": ["attempts_exhausted", "operator", "related_issue_closed", "worker_contract_obsolete"],
+    "WorkCancellation": ["attempts_exhausted", "operator", "tracker_closed", "worker_contract_obsolete"],
     "Release": ["launch_failed", "worker_terminated", "run_terminal", "run_missing", "operator"]
   },
   "cases": [
@@ -13,7 +13,7 @@
     { "name": "launch failure release", "kind": "Release", "reason": "launch_failed", "valid": true },
     { "name": "worker failure is not a Release reason", "kind": "Release", "reason": "worker_failed", "valid": false },
     { "name": "exhausted attempts cancel Work", "kind": "WorkCancellation", "reason": "attempts_exhausted", "valid": true },
-    { "name": "closed related Issue cancels Work", "kind": "WorkCancellation", "reason": "related_issue_closed", "valid": true },
+    { "name": "closed tracker cancels Work", "kind": "WorkCancellation", "reason": "tracker_closed", "valid": true },
     { "name": "obsolete worker contract", "kind": "WorkCancellation", "reason": "worker_contract_obsolete", "valid": true },
     { "name": "time-based expiry no longer exists", "kind": "WorkCancellation", "reason": "work_expired", "valid": false },
     { "name": "v3 delivery failure reasons are gone", "kind": "ClaimCancellation", "reason": "verification_exhausted", "valid": false },

@@ -7,8 +7,8 @@ import { commit, dispatchNext, fakeQueueGitHub, ledgerText, projector, submit, w
 const resource = { kind: "issue", host: "github.com", repository: "owner/repo", repository_id: "77", resource_id: "1000", number: "1" };
 
 function linkedLog() {
-  const link = { kind: "IssueLink", work_id: work("a").work_id, resource };
-  return commit(submit([], [work("a")]), projector, "issue_link", { operations: [link] }, [link]);
+  const link = { kind: "TrackerLink", work_id: work("a").work_id, tracker: resource };
+  return commit(submit([], [work("a")]), projector, "tracker_link", { operations: [link] }, [link]);
 }
 
 function closedEvent(issueId = 1000) {
@@ -34,7 +34,7 @@ describe("cancel_work_queue_closed_issue", () => {
   it("cancels available Work backed by the closed Issue", async () => {
     const { result, state } = await run(linkedLog());
     expect(result).toEqual({ status: "cancelled", committed: true });
-    expect(state.works.get(work("a").work_id)).toMatchObject({ state: "cancelled", cancellation_reason: "related_issue_closed" });
+    expect(state.works.get(work("a").work_id)).toMatchObject({ state: "cancelled", cancellation_reason: "tracker_closed" });
   });
 
   it("does not cancel when the matching Issue has been reopened", async () => {
@@ -74,7 +74,7 @@ describe("cancel_work_queue_closed_issue", () => {
     expect(result).toEqual({ status: "cancelled", committed: true });
     expect(queue.state.writes).toBe(1);
     const item = state.works.get(work("a").work_id);
-    expect(item).toMatchObject({ state: "cancelled", cancellation_reason: "related_issue_closed" });
+    expect(item).toMatchObject({ state: "cancelled", cancellation_reason: "tracker_closed" });
     expect(state.dispatches.get(dispatchId).state).toBe("closed");
     expect([...state.claims.values()].find(claim => claim.dispatch_id === dispatchId)).toMatchObject({ state: "cancelled", cancellation_reason: "operator" });
   });

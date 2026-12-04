@@ -207,14 +207,14 @@ describe("ESLint factory producer and dispatcher", () => {
     expect(source).not.toContain("work-queue-policy:");
   });
 
-  it("compiles the v4 policy environment and the built-in token into the dispatcher controls", () => {
+  it("compiles the v5 policy environment and the built-in token into the dispatcher controls", () => {
     const source = fs.readFileSync(new URL("../../../.github/workflows/eslint-factory-dispatcher.md", import.meta.url), "utf8");
     const compiled = fs.readFileSync(new URL("../../../.github/workflows/eslint-factory-dispatcher.lock.yml", import.meta.url), "utf8");
     const environments = compiledPolicyEnvironments(compiled).map(environment => Object.fromEntries(Object.entries(environment).map(([name, value]) => [name, value.replaceAll("${{ github.repository }}", repository)])));
     expect(environments.length).toBeGreaterThanOrEqual(1);
     for (const environment of environments) {
       const policy = readWorkQueuePolicyEnv(environment);
-      expect(policy).toMatchObject({ version: 4, pending_limit: settings.pending_limit });
+      expect(policy).toMatchObject({ version: 5, pending_limit: settings.pending_limit });
       expect(policy.pools.default.concurrency).toBe(settings.concurrency);
       expect(policy.pools["eslint-factory"].concurrency).toBe(settings.pools["eslint-factory"].concurrency);
       for (const worker of ESLINT_WORKERS) expect(policyAllowsWorker(policy, "eslint-factory", worker), worker).toBe(true);

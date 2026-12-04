@@ -12,7 +12,7 @@ import (
 )
 
 // PolicyEnvVersion is the protocol version of the compiled policy environment.
-const PolicyEnvVersion = 4
+const PolicyEnvVersion = 5
 
 var (
 	policyEnvRepository = regexp.MustCompile(`^[^/\s]+/[^/\s]+$`)
@@ -49,9 +49,10 @@ type IssuesEnv struct {
 
 // PoolEnv holds one pool's scheduling limits. PerAccountLimit 0 means unlimited.
 type PoolEnv struct {
-	Concurrency     int `json:"concurrency"`
-	PerAccountLimit int `json:"per_account_limit"`
-	MaxAttempts     int `json:"max_attempts"`
+	Concurrency     int    `json:"concurrency"`
+	PerAccountLimit int    `json:"per_account_limit"`
+	MaxAttempts     int    `json:"max_attempts"`
+	Mode            string `json:"mode,omitempty"`
 }
 
 type policyEnvWire struct {
@@ -76,7 +77,7 @@ func (env PolicyEnv) MarshalJSON() ([]byte, error) {
 	return json.Marshal(policyEnvWire{Version: env.Version, PendingLimit: env.PendingLimit, Issues: issues, EffectScope: env.EffectScope, Workers: env.Workers, Pools: env.Pools})
 }
 
-// ParsePolicyEnv decodes and validates a closed v4 policy environment.
+// ParsePolicyEnv decodes and validates a closed v5 policy environment.
 func ParsePolicyEnv(data []byte) (PolicyEnv, error) {
 	var wire policyEnvWire
 	if err := decodeClosedJSON(data, &wire); err != nil {
@@ -106,11 +107,11 @@ func decodeClosedJSON(data []byte, target any) error {
 	return nil
 }
 
-// ValidatePolicyEnv checks the closed v4 shape and bounds; repository-bound
+// ValidatePolicyEnv checks the closed v5 shape and bounds; repository-bound
 // templates must already be bound.
 func ValidatePolicyEnv(env PolicyEnv) error {
 	if env.Version != PolicyEnvVersion {
-		return errors.New("unsupported_protocol: work queue policy environment v4 required")
+		return errors.New("unsupported_protocol: work queue policy environment v5 required")
 	}
 	if env.PendingLimit < 1 || env.PendingLimit > 4096 {
 		return errors.New("policy_invalid: pending_limit must be an integer in 1..4096")
@@ -150,11 +151,14 @@ func ValidatePolicyEnv(env PolicyEnv) error {
 		if pool.Concurrency < 1 || pool.Concurrency > 4096 || pool.PerAccountLimit < 0 || pool.PerAccountLimit > 4096 || pool.MaxAttempts < 1 || pool.MaxAttempts > 16 {
 			return fmt.Errorf("policy_invalid: pool %s limits are out of range", name)
 		}
+		if pool.Mode != "" && pool.Mode != ModeProject {
+			return fmt.Errorf("policy_invalid: pool %s mode must be project when set", name)
+		}
 	}
 	return nil
 }
 
-// BuildPolicyEnv derives the v4 environment from aw.json preferences and the
+// BuildPolicyEnv derives the v5 environment from aw.json preferences and the
 // approved AW worker workflow IDs. Every pool ("default" plus each configured
 // pool) may route to every worker. repository may be an Actions expression that
 // is bound at run time; callers validate after binding it.
@@ -171,7 +175,11 @@ func BuildPolicyEnv(settings Settings, repository string, workflows []string) (P
 		}
 	}
 	pool := func(preferences PoolSettings) PoolEnv {
-		return PoolEnv{Concurrency: preferences.Concurrency, PerAccountLimit: preferences.PerAccountLimit, MaxAttempts: preferences.Retry.MaxAttempts}
+		env := PoolEnv{Concurrency: preferences.Concurrency, PerAccountLimit: preferences.PerAccountLimit, MaxAttempts: preferences.Retry.MaxAttempts}
+		if preferences.Mode == ModeProject {
+			env.Mode = ModeProject
+		}
+		return env
 	}
 	env := PolicyEnv{Version: PolicyEnvVersion, PendingLimit: settings.PendingLimit, EffectScope: repository, Workers: names, Pools: map[string]PoolEnv{}}
 	for name, preferences := range settings.ResolvedPools() {

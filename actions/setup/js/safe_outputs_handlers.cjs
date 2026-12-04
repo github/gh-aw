@@ -3148,18 +3148,17 @@ function createHandlers(server, appendSafeOutput, config = {}) {
   // Per Safe Outputs Specification MCE1: these handlers validate that the
   // required triggering context (PR, issue, or discussion) is available
   // BEFORE writing to NDJSON. When a tool targets a triggering entity
-  // (no explicit item number supplied) on a scheduled or workflow_dispatch
+  // on a scheduled or workflow_dispatch
   // run that has no such context, the agent receives an actionable error
   // immediately rather than a downstream processing hard-failure.
   //
-  // Pattern: if an explicit target number is provided, bypass the context
-  // check and let the downstream handler resolve it normally. Only when the
-  // number is absent do we gate on triggering-context availability.
+  // Some handlers allow an explicit target number to bypass the context check;
+  // discussion handlers always require context when target is "triggering".
 
   /**
    * Build a handler that validates triggering context before recording to NDJSON.
-   * Used for tools that fall back to triggering entity context when no explicit
-   * target number is supplied (e.g. close_pull_request, close_issue, add_labels).
+   * Used for tools that target triggering entities (e.g. close_pull_request,
+   * close_issue, add_labels, update_discussion).
    *
    * Context validation only runs when the tool's configured `target` is `"triggering"`
    * (the default). When `target` is a fixed number (e.g. `"42"`) or `"*"` (wildcard),
@@ -3169,7 +3168,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
    * @param {Object} opts
    * @param {string} opts.toolName - Normalised tool name (e.g. "close_pull_request")
    * @param {string[]} opts.explicitNumberFields - Args fields that constitute an explicit target
-   *   (if any is present the context check is skipped)
+   *   (if any is present the context check is skipped; empty to always check)
    * @param {"pr"|"issue"|"issue_or_pr"|"discussion"} opts.contextType - Required triggering context
    * @param {(eventName: string) => string} opts.buildErrorMessage - Returns the error string to
    *   surface when the required context is missing
@@ -3353,32 +3352,32 @@ function createHandlers(server, appendSafeOutput, config = {}) {
 
   /**
    * Handler for update_discussion tool.
-   * Per Safe Outputs Specification MCE1: validates discussion context on egress when no
-   * explicit discussion_number is supplied.
+   * Per Safe Outputs Specification MCE1: validates discussion context on egress
+   * whenever the target is triggering.
    */
   const updateDiscussionHandler = createTriggeringContextHandler({
     toolName: "update_discussion",
-    explicitNumberFields: ["discussion_number"],
+    explicitNumberFields: [],
     contextType: "discussion",
     buildErrorMessage: eventName =>
       `update_discussion requires a discussion context but the workflow is running on a "${eventName}" event. ` +
       `The update-discussion handler auto-targets the discussion that triggered this workflow. ` +
-      `To update a specific discussion, supply discussion_number explicitly.`,
+      `To update a specific discussion, configure update-discussion: target: '*' and supply discussion_number explicitly.`,
   });
 
   /**
    * Handler for close_discussion tool.
-   * Per Safe Outputs Specification MCE1: validates discussion context on egress when no
-   * explicit discussion_number is supplied.
+   * Per Safe Outputs Specification MCE1: validates discussion context on egress
+   * whenever the target is triggering.
    */
   const closeDiscussionHandler = createTriggeringContextHandler({
     toolName: "close_discussion",
-    explicitNumberFields: ["discussion_number"],
+    explicitNumberFields: [],
     contextType: "discussion",
     buildErrorMessage: eventName =>
       `close_discussion requires a discussion context but the workflow is running on a "${eventName}" event. ` +
       `The close-discussion handler auto-targets the discussion that triggered this workflow. ` +
-      `To close a specific discussion, supply discussion_number explicitly.`,
+      `To close a specific discussion, configure close-discussion: target: '*' and supply discussion_number explicitly.`,
   });
 
   const handlers = {

@@ -4,9 +4,9 @@ description: Git-backed work queue agent instructions.
 
 # Work Queue
 
-`tools.work-queue` schedules Work DAGs and Claim-scoped effects (protocol v4).
+`tools.work-queue` schedules Work DAGs and Claim-scoped effects (protocol v5).
 `work-queue.jsonl` on branch `work-queue` is authoritative; there is no storage selector.
-Issues/PRs are dependencies or mirrors, never storage.
+Issues/PRs are dependencies or mirrors, never storage; a `project` mode pool mirrors Work as board cards.
 For issue-backed WorkQueueOps and the minimal deployment: [deployment](../../docs/src/content/docs/patterns/workqueue-ops.md).
 
 ## Select the role
@@ -15,11 +15,12 @@ For issue-backed WorkQueueOps and the minimal deployment: [deployment](../../doc
 - **Producer/dispatcher:** submit bounded, secret-free plans; request pool work
   with `work_queue_dispatch_next`; no arbitrary resource writes.
 - **Worker:** process only the Claims of its `work_queue_assignment`
-  (`{"version":4,"dispatch_id":…}`); never override that input or caller context.
+  (`{"version":5,"dispatch_id":…}`); never override that input or caller context.
 
 Absent branches are empty; reject malformed/unsupported logs.
 A v3 head is converted by the next dispatcher/producer/maintenance run;
 workers and observers fail with `unsupported_protocol` until then.
+A v4 head is never converted: an operator archives and deletes the queue branch.
 
 ## Configure deployment
 
@@ -55,7 +56,7 @@ by the projector's own token principal; other authors' markers are ignored.
 Backing Issues of another repository are not projected.
 Closing a backing Issue cancels its `available` Work (`related_issue_closed`)
 through generated `.github/workflows/agentic-workqueue.yml`.
-See [backing Issue reference](../../docs/src/content/docs/reference/work-queue.md#backing-issues).
+See [tracker reference](../../docs/src/content/docs/reference/work-queue.md#trackers).
 
 ## Plan and dispatch
 

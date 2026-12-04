@@ -12,9 +12,9 @@ var (
 	claimStates         = []string{"open", "completed", "cancelled"}
 	dispatchStates      = []string{"reserved", "started", "bound", "closed"}
 	workRecordRequired  = append(slices.Clone(workRequired), "state", "position", "attempts")
-	workRecordOptional  = append(slices.Clone(workOptional), "claim_id", "completion_id", "effects", "cancellation_reason", "cancellation_commit_id", "issue_comment", "steering")
+	workRecordOptional  = append(slices.Clone(workOptional), "claim_id", "completion_id", "effects", "cancellation_reason", "cancellation_commit_id", "tracker_update", "steering")
 	claimRecordRequired = []string{"claim_id", "work_id", "dispatch_id", "handle", "state", "commit_id", "request_id"}
-	claimRecordOptional = []string{"terminal_commit_id", "cancellation_reason", "effects", "issue_comment"}
+	claimRecordOptional = []string{"terminal_commit_id", "cancellation_reason", "effects", "tracker_update"}
 	dispatchFields      = []string{"dispatch_id", "request_id", "commit_id", "pool", "worker_profile", "workflow", "reserved_by", "state", "run", "launch", "claims"}
 )
 
@@ -49,7 +49,7 @@ func terminalWork(work *WorkState) bool {
 // checkpointProjection is the part of a projection a Checkpoint carries: what a future
 // valid commit can still read. Non-terminal Work keeps its `work` predecessors (their
 // effects feed result_refs); a terminal Work stays only as such a predecessor or while its
-// backing Issue awaits the projector's terminal IssueComment. Claims, Dispatches, creators
+// backing Issue awaits the projector's terminal TrackerUpdate. Claims, Dispatches, creators
 // and gate Observations follow the retained Work. Requests keep the dedupe window: the most
 // recent RetainedRequests of the log being folded, never the previous checkpoint's inherited ones.
 func checkpointProjection(state Projection) Projection {
@@ -63,7 +63,7 @@ func checkpointProjection(state Projection) Projection {
 					folded.Works[edge.WorkID] = state.Works[edge.WorkID]
 				}
 			}
-		} else if work.BackingIssue != nil && work.IssueComment == "" {
+		} else if work.Tracker != nil && work.TrackerUpdate == "" {
 			folded.Works[id] = work
 		}
 	}
@@ -268,7 +268,7 @@ func restoreWorks(state *Projection, works object, commits int64) error {
 		if err != nil {
 			return err
 		}
-		if err := validateRecordFields(record, []string{"claim_id", "completion_id", "cancellation_commit_id", "issue_comment"}, WorkCancellationReasons, "Work"); err != nil {
+		if err := validateRecordFields(record, []string{"claim_id", "completion_id", "cancellation_commit_id", "tracker_update"}, WorkCancellationReasons, "Work"); err != nil {
 			return err
 		}
 		if has(record, "steering") {
@@ -336,7 +336,7 @@ func restoreClaims(state *Projection, claims, dispatches object) error {
 		if err != nil {
 			return err
 		}
-		if err := validateRecordFields(record, []string{"handle", "commit_id", "request_id", "terminal_commit_id", "issue_comment"}, ClaimCancellationReasons, "Claim"); err != nil {
+		if err := validateRecordFields(record, []string{"handle", "commit_id", "request_id", "terminal_commit_id", "tracker_update"}, ClaimCancellationReasons, "Claim"); err != nil {
 			return err
 		}
 		workID, workNamed := record["work_id"].(string)

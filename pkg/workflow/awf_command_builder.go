@@ -20,8 +20,34 @@ const copilotAWFSessionStateDir = constants.TmpGhAwDir + "/sandbox/agent/session
 var otlpSandboxExcludedEnvVarNames = []string{
 	"OTEL_EXPORTER_OTLP_ENDPOINT",
 	"OTEL_EXPORTER_OTLP_HEADERS",
+	"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+	"OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+	"OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
+	"OTEL_EXPORTER_OTLP_METRICS_HEADERS",
+	"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
+	"OTEL_EXPORTER_OTLP_LOGS_HEADERS",
 	"GH_AW_OTLP_ENDPOINTS",
 	"GH_AW_OTLP_ALL_HEADERS",
+}
+
+// sandboxedRunStepHostPolicyEnvVarNames contains ambient variables that AWF
+// uses to add API endpoints to its network allowlist. Sandboxed run steps must
+// not inherit these host policy overrides.
+var sandboxedRunStepHostPolicyEnvVarNames = []string{
+	"GITHUB_SERVER_URL",
+	"GITHUB_API_URL",
+	"ENGINE_API_TARGET",
+	"COPILOT_API_TARGET",
+	"COPILOT_PROVIDER_BASE_URL",
+	"OPENAI_API_TARGET",
+	"OPENAI_ENDPOINT_OVERRIDE",
+	"OPENAI_BASE_URL",
+	"OPENAI_BASE_URL_ENV",
+	"ANTHROPIC_API_TARGET",
+	"ANTHROPIC_BASE_URL",
+	"GEMINI_API_TARGET",
+	"VERTEX_API_TARGET",
+	"FOUNDRY_API_TARGET",
 }
 
 // awfHostRuntimeTmpEnvVarNames are host-only temp-dir variables exported by
@@ -183,7 +209,7 @@ func buildExpandableAWFArgs(config AWFCommandConfig, isCloudHypervisor, isArcDin
 		detectionDir := rewriteArcDindPath(constants.ThreatDetectionDir)
 		expandableArgs += fmt.Sprintf(` --mount "%s:%s:rw"`, detectionDir, detectionDir)
 	}
-	if config.WorkflowData != nil && config.WorkflowData.importedDetectorCandidate {
+	if config.WorkflowData != nil && config.WorkflowData.hostPublishesDetectorCandidate {
 		expandableArgs += ` --mount "` + detectorCandidateDir + `:` + detectorCandidateDir + `:rw"`
 	}
 	if !isCloudHypervisor && !isNVXRuntime(config.WorkflowData) && config.WorkflowData != nil && usesSafeOutputsArtifactStaging(config.WorkflowData.SafeOutputs) {
@@ -731,7 +757,7 @@ func appendEnvAndMountArgs(config AWFCommandConfig, firewallConfig *FirewallConf
 	}
 	if !isCloudHypervisorRuntime(config.WorkflowData) && !isNVXRuntime(config.WorkflowData) {
 		mount := constants.DefaultTmpGhAwMount
-		if config.WorkflowData != nil && config.WorkflowData.importedDetectorCandidate {
+		if config.WorkflowData != nil && config.WorkflowData.hostPublishesDetectorCandidate {
 			mount = constants.TmpGhAwDir + ":" + constants.TmpGhAwDir + ":ro"
 		}
 		awfArgs = append(awfArgs, "--mount", mount)

@@ -309,7 +309,13 @@ test("draws ZoomIt-style arrows and boxes that stay on their slide until cleared
   await expect(ink).toHaveCount(1);
   // the arrow's head sits where the drag started (ZoomIt): its path starts at the tail and ends at the press point
   const [tx, ty, hx, hy] = ((await ink.first().locator("path").last().getAttribute("d")) || "").match(/[\d.]+/g)!.map(Number);
-  for (const [got, want] of [[tx, 1152], [ty, 648], [hx, 576], [hy, 324]]) expect(Math.abs(got - want)).toBeLessThan(4);
+  for (const [got, want] of [
+    [tx, 1152],
+    [ty, 648],
+    [hx, 576],
+    [hy, 324],
+  ])
+    expect(Math.abs(got - want)).toBeLessThan(4);
   await expect(ink.first().locator("path").last()).toHaveAttribute("stroke", "#ffe135");
   await expect(clear).toBeVisible();
   // leaving draw mode, a Ctrl+drag draws a box on any slide
@@ -328,6 +334,61 @@ test("draws ZoomIt-style arrows and boxes that stay on their slide until cleared
   await page.keyboard.press("Escape");
   await expect(ink).toHaveCount(0);
   await expect(clear).toBeHidden();
+});
+
+test("moves a spotlight and zooms around the pointer, leaving both on Escape before clearing drawings", async ({ page }) => {
+  await page.goto(`/gh-aw/cracktro/#${slideId("Security")}`);
+  const body = page.locator("body"),
+    spot = page.locator(".spot"),
+    stage = page.locator(".stage"),
+    ink = page.locator(".slide.active .ink g");
+  const box = (await stage.boundingBox())!;
+  const at = (fx: number, fy: number) => [box.x + box.width * fx, box.y + box.height * fy] as const;
+  const v = (name: string) => spot.evaluate((el, n) => parseFloat((el as HTMLElement).style.getPropertyValue(n)), name);
+  // the spotlight follows the pointer and the wheel resizes it
+  await page.mouse.move(...at(0.3, 0.4));
+  await page.getByRole("button", { name: "Spotlight", exact: true }).click();
+  await expect(body).toHaveClass(/\bspotting\b/);
+  await page.mouse.move(...at(0.5, 0.5));
+  expect(Math.abs((await v("--spx")) - at(0.5, 0.5)[0])).toBeLessThan(2);
+  const r = await v("--spr");
+  await page.mouse.wheel(0, -100);
+  expect(await v("--spr")).toBeGreaterThan(r);
+  await page.keyboard.press("[");
+  await page.keyboard.press("[");
+  expect(await v("--spr")).toBeLessThan(r);
+  // Ctrl+1 zooms about the point under the pointer; + steps in, the wheel steps out
+  await page.mouse.move(...at(0.25, 0.3));
+  await page.keyboard.press("Control+1");
+  await expect(page.getByRole("button", { name: "Zoom", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(stage).toHaveAttribute("style", /translate\(4[78]\d(\.\d+)?px, 3[12]\d(\.\d+)?px\) scale\(2\)/);
+  await page.keyboard.press("=");
+  await expect(stage).toHaveAttribute("style", /\) scale\(2\.5\)/);
+  await page.mouse.wheel(0, 100);
+  await expect(stage).not.toHaveAttribute("style", /\) scale\(2\.5\)/);
+  // ZoomIt-style panning keeps the slide point under the pointer, so a Ctrl+drag
+  // starting where (600,300) sits unzoomed draws from (600,300) while zoomed
+  const [sx, sy] = at(600 / 1920, 300 / 1080);
+  await page.mouse.move(sx, sy);
+  await page.keyboard.down("Control");
+  await page.mouse.down();
+  await page.mouse.move(sx + 60, sy + 40, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up("Control");
+  const [l, t] = ((await ink.last().locator("path").last().getAttribute("d")) || "").match(/[\d.]+/g)!.map(Number);
+  expect(Math.abs(l - 600) + Math.abs(t - 300)).toBeLessThan(4);
+  // Escape leaves the spotlight and zoom, keeping the drawing; the next one clears it
+  await page.keyboard.press("Escape");
+  await expect(body).not.toHaveClass(/\bspotting\b/);
+  await expect(stage).not.toHaveAttribute("style", /\) scale\(/);
+  await expect(ink).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(ink).toHaveCount(0);
+  // Ctrl+4 toggles the spotlight (Ctrl+3 is the break timer, as in ZoomIt)
+  await page.keyboard.press("Control+4");
+  await expect(body).toHaveClass(/\bspotting\b/);
+  await page.keyboard.press("Control+4");
+  await expect(body).not.toHaveClass(/\bspotting\b/);
 });
 
 test("gives every navigation button a keyboard shortcut", async ({ page }) => {
@@ -643,8 +704,7 @@ test.describe("compact navigation on touch screens", () => {
       const input = document.createElement("input");
       slide.append(input);
       const touch = (id: number, x: number, target = slide) => new Touch({ identifier: id, target, clientX: x, clientY: 300 });
-      const send = (type: string, touches: Touch[], target = slide) =>
-        !target.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches }));
+      const send = (type: string, touches: Touch[], target = slide) => !target.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches }));
       const gesture = (type: string) => !slide.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
       const pair = [touch(0, 60), touch(1, 260)];
       const first = send("touchstart", pair.slice(0, 1));
@@ -669,8 +729,18 @@ test.describe("compact navigation on touch screens", () => {
       return { first, second, start, beforeThreshold, change, openedEarly, afterCancel, mixed, zoomed, inward, afterOpen, afterEnd };
     });
     expect(canceled).toEqual({
-      first: false, second: true, start: true, beforeThreshold: true, change: true, openedEarly: false,
-      afterCancel: false, mixed: false, zoomed: false, inward: true, afterOpen: true, afterEnd: false,
+      first: false,
+      second: true,
+      start: true,
+      beforeThreshold: true,
+      change: true,
+      openedEarly: false,
+      afterCancel: false,
+      mixed: false,
+      zoomed: false,
+      inward: true,
+      afterOpen: true,
+      afterEnd: false,
     });
     await expect(page.locator("dialog.smp")).toBeVisible();
   });
@@ -819,7 +889,9 @@ test("keeps the recorded voice track in sync with slides.md and voice.json", () 
   // node .github/skills/cracktro-voice/voice.mjs build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"
   // the persona reference clips define the cloned voices, so their bytes are part of the fingerprint
   const { refs, fingerprint } = readVoiceFingerprint();
-  const missing = Object.values(refs).filter(ref => ref.sha === "missing").map(ref => ref.file);
+  const missing = Object.values(refs)
+    .filter(ref => ref.sha === "missing")
+    .map(ref => ref.file);
   expect(missing, `persona reference clips missing; see ${voiceSetup}; run: node .github/skills/cracktro-voice/voice.mjs voices ${voicePython}`).toEqual([]);
   expect(voice.config).toBe(fingerprint);
   expect(Object.keys(voice.slides)).toEqual(SLIDES.map(slide => slide.id));
@@ -1423,6 +1495,51 @@ test("ends the slide map with a keyboard manual of every shortcut and touch gest
   await expect(touch.locator(".ph-g.on .ph-lb")).toHaveText("Slide map");
 });
 
+test("runs a ZoomIt-style break timer from the slide map or Ctrl+3", async ({ page }) => {
+  await page.clock.install();
+  await page.goto("/gh-aw/cracktro/");
+  await page.keyboard.press("g");
+  const lengths = page.getByRole("group", { name: "Break timer lengths" });
+  await page.keyboard.press("b");
+  await expect(lengths.getByRole("button", { name: /^10 min/ })).toBeFocused();
+  await lengths.getByRole("button", { name: /^5 min/ }).click();
+  const timer = page.getByRole("dialog", { name: "Break timer" }),
+    time = timer.getByRole("timer");
+  await expect(page.locator("dialog.smp")).not.toHaveAttribute("open");
+  await expect(time).toHaveText("5:00");
+  await expect(timer).toContainText(/Back at/);
+  await page.keyboard.press("ArrowUp");
+  await expect(time).toHaveText("6:00");
+  await page.keyboard.press("Space");
+  await expect(timer).toContainText("Paused");
+  const tick = timer.getByRole("button", { name: "Tick" });
+  await expect(tick).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("t");
+  await expect(tick).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("t");
+  await expect(tick).toHaveAttribute("aria-pressed", "true");
+  await page.clock.fastForward(30000);
+  await expect(time).toHaveText("6:00");
+  await page.keyboard.press("Space");
+  await page.clock.fastForward(6 * 60000 + 5000);
+  await expect(time).toHaveText(/^\+0:0\d$/);
+  await expect(timer).toContainText("Time's up");
+  await page.keyboard.press("Escape");
+  await expect(timer).toBeHidden();
+
+  // Ctrl+3 toggles the timer with the remembered length; the deck keys are back once it is closed
+  await page.keyboard.press("Control+3");
+  await expect(time).toHaveText("6:00");
+  await page.keyboard.press("Control+3");
+  await expect(timer).toBeHidden();
+  await page.keyboard.press("g");
+  await expect(lengths.getByRole("button", { name: /^6 min/ })).toHaveAttribute("aria-pressed", "true");
+  // the map's top bar starts it at the remembered length too
+  await page.locator("dialog.smp .smp-bar").getByRole("button", { name: "Break timer" }).click();
+  await expect(time).toHaveText("6:00");
+  await expect(timer).toBeFocused();
+});
+
 test("keeps an example in a view only together with its pattern slide", async ({ page }) => {
   const view = (s: string[]) => Buffer.from(JSON.stringify({ s })).toString("base64url");
   await page.goto(`/gh-aw/cracktro/#github-agentic-workflows&view=${view(["github-agentic-workflows", "repo-assist"])}`);
@@ -1458,6 +1575,30 @@ const TINY_DECK = `<!doctype html><html lang="en"><head><meta charset="utf-8"><t
   const query = new URLSearchParams(location.search);
   const last = query.get("last");
   const examples = query.has("examples");
+  // ?reveal gives Goodbye three in-slide steps (window.shown); entering backwards shows them all
+  window.shown = 0;
+  const reveal = query.has("reveal")
+    ? {
+        enter: d => (window.shown = d < 0 ? 3 : 0),
+        onNext: () => window.shown < 3 && ++window.shown > 0,
+        onPrev: () => window.shown > 0 && --window.shown >= 0,
+      }
+    : {};
+  // ?auto reveals them on its own like the deck's timed slides, one per 700 ms of the slide clock (enter stamps
+  // CracktroDeck.now(), tick reads t); window.seen logs every step shown
+  window.seen = [];
+  let t0 = 0;
+  if (query.has("auto"))
+    Object.assign(reveal, {
+      enter: () => {
+        t0 = CracktroDeck.now();
+        window.seen.push((window.shown = 0));
+      },
+      tick: t => {
+        const k = Math.max(0, Math.min(3, Math.floor((t - t0) / 700)));
+        if (k !== window.shown) window.seen.push((window.shown = k));
+      },
+    });
   let muted = query.get("sound") === "off";
   const sound = query.has("sound")
     ? { get muted() { return muted; }, toggle: () => (muted = !muted), unlock: () => hooks.push("unlock"), theme: s => themes.push(s), cut() {}, techno() {}, slide() {}, touch() {}, step() {} }
@@ -1471,7 +1612,7 @@ const TINY_DECK = `<!doctype html><html lang="en"><head><meta charset="utf-8"><t
           onNext: () => steps++ < 1 && hooks.push("step") > 0,
           onKey: e => e.key === "x" && hooks.push("key:" + current().notes) > 0,
         }),
-        slide("outro", "Goodbye"),
+        slide("outro", "Goodbye", reveal),
         slide("part", "Alpha", { notes: "What: <b>bold</b> stays text\\nWhy: Labels split cues.", ...(examples ? { key: "alpha" } : {}) }),
         ...(examples ? [slide("part", "Alpha example", { under: "alpha" })] : []),
         slide("part", "Beta"),
@@ -1720,13 +1861,101 @@ test.describe("reusable runtime", () => {
     await expect(page).toHaveURL(/#alpha$/);
     await expect(page.locator(".tourp")).toBeHidden();
 
-    // jumping to a slide outside the tour (map, search, header tile) leaves it
+    // jumping to a slide outside the tour (map, search, header tile) leaves it; the pill stays as the way back
     await page.evaluate(() => (location.hash = "#alpha&tour=ends"));
     await expect(heading(page)).toHaveText("Hello");
     await page.getByRole("button", { name: "Slide 3", exact: true }).evaluate(b => (b as HTMLElement).click());
     await expect(heading(page)).toHaveText("Alpha");
     await expect(page).toHaveURL(/#alpha$/);
+    await expect(page.locator("body")).not.toHaveClass(/\btouring\b/);
+    await expect(page.locator(".tourp")).toContainText("Back to");
+    expect(errors).toEqual([]);
+  });
+
+  test("resume keeps a step reached on its own, its clock stopped while away", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?reveal&auto#goodbye&tour=ends");
+    const shown = () => page.evaluate(() => (window as unknown as { shown: number }).shown);
+    const seen = () => page.evaluate(() => (window as unknown as { seen: number[] }).seen.slice());
+    await expect(heading(page)).toHaveText("Goodbye");
+    await expect.poll(shown).toBe(1);
+    await page.keyboard.press("3");
+    await page.keyboard.press("Enter");
+    await expect(heading(page)).toHaveText("Alpha");
+    const left = await shown(),
+      before = (await seen()).length;
+    expect(left).toBeGreaterThan(0);
+    expect(left).toBeLessThan(3);
+
+    // away longer than the remaining steps take: the parked slide neither ticks nor re-enters
+    await page.waitForTimeout(2500);
+    expect(await shown()).toBe(left);
+    await page.locator(".tourp-b").click();
+    await expect(heading(page)).toHaveText("Goodbye");
+    await expect(page).toHaveURL(/#goodbye&tour=ends$/);
+
+    // the clock goes on from the jump: the next step follows the one left, with no restart (0) and no skip
+    await expect.poll(shown).toBe(left + 1);
+    expect((await seen()).slice(before)).toEqual([left + 1]);
+    expect(errors).toEqual([]);
+  });
+
+  test("resumes a tour where a number, search or map jump left it, reveal step included", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?reveal#goodbye&tour=ends");
+    const shown = () => page.evaluate(() => (window as unknown as { shown: number }).shown);
+    const back = page.getByRole("button", { name: /^Back to the tour “Both ends” at 2\/2/ });
+    await expect(heading(page)).toHaveText("Goodbye");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    expect(await shown()).toBe(2);
+
+    // a slide number outside the tour leaves it; the pill turns into the way back (B)
+    await page.keyboard.press("3");
+    await page.keyboard.press("Enter");
+    await expect(heading(page)).toHaveText("Alpha");
+    await expect(page).toHaveURL(/#alpha$/);
+    await expect(back).toHaveAttribute("aria-keyshortcuts", "B");
+    await expect(page.locator(".tourp-n")).toHaveText("2/2");
+
+    // more jumps (search, then a map tile) keep the first return point
+    await page.keyboard.press("/");
+    await page.getByRole("combobox", { name: "Search slides" }).fill("beta");
+    await page.keyboard.press("Enter");
+    await expect(heading(page)).toHaveText("Beta");
+    await page.keyboard.press("g");
+    await page.getByRole("button", { name: /^Go to slide 1:/ }).click();
+    await expect(heading(page)).toHaveText("Hello");
+    await expect(back).toBeVisible();
+
+    // B returns to the tour slide as it was left, and the return point is used up
+    await page.keyboard.press("b");
+    await expect(heading(page)).toHaveText("Goodbye");
+    await expect(page).toHaveURL(/#goodbye&tour=ends$/);
+    await expect(page.locator(".tourp-b")).toHaveAttribute("aria-keyshortcuts", "G");
+    await expect(page.locator(".tourp-n")).toHaveText("2/2");
+    await expect.poll(shown).toBe(2);
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(shown).toBe(3);
+
+    // coming back to the left slide by any route resumes the tour there, its step untouched
+    await page.keyboard.press("ArrowLeft");
+    await page.getByRole("button", { name: "Slide 4", exact: true }).evaluate(b => (b as HTMLElement).click());
+    await expect(heading(page)).toHaveText("Beta");
+    await expect(back).toBeVisible();
+    await page.keyboard.press("End");
+    await expect(heading(page)).toHaveText("Goodbye");
+    await expect(page).toHaveURL(/#goodbye&tour=ends$/);
+    await expect(page.locator(".tourp-b")).toHaveAttribute("aria-keyshortcuts", "G");
+    expect(await shown()).toBe(2);
+
+    // X forgets the way back
+    await page.keyboard.press("3");
+    await page.keyboard.press("Enter");
+    await expect(back).toBeVisible();
+    await page.keyboard.press("x");
     await expect(page.locator(".tourp")).toBeHidden();
+    await page.keyboard.press("b");
+    await expect(heading(page)).toHaveText("Alpha");
+    await expect(page).toHaveURL(/#alpha$/);
     expect(errors).toEqual([]);
   });
 

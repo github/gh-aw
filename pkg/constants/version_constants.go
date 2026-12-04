@@ -141,6 +141,10 @@ const AWFRoutingCandidateModelsMinVersion Version = "v0.28.33"
 // Workflows pinning an older AWF version must not emit --exclude-env flags or the run will fail.
 const AWFExcludeEnvMinVersion Version = "v0.25.3"
 
+// AWFHomeMinVersion is the minimum AWF version that supports the --home flag,
+// which sandboxed run steps use to replace the runner home with a fresh directory.
+const AWFHomeMinVersion Version = "v0.29.15"
+
 // AWFCopilotProviderHostAllowlistMinVersion is the minimum AWF version that derives the
 // Copilot API target from the runtime COPILOT_PROVIDER_BASE_URL value and adds exactly that
 // host to the firewall allow-list. Older versions require the host in network.allowed.

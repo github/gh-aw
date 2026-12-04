@@ -27,12 +27,27 @@
 
   // Fallbacks for decks that omit a theme, band label or sound service.
   // pattern: "grid" | "dots" | "cross" | "lines" | "none"; glow scales the drifting glows (0 hides them); drift scales their speed.
-  const DEFAULT_THEME = { base: [13, 17, 23], pal: ["#0d419d", "#5a32a3", "#196c2e", "#0a8a2e"], grid: [240, 246, 252, 0.028, 0.07], ang: 0, cell: 32, accent: ["#79c0ff", "#4493f8", "#cae8ff", "#0d419d"], prog: [0], pattern: "grid", glow: 1, drift: 1 };
+  const DEFAULT_THEME = {
+    base: [13, 17, 23],
+    pal: ["#0d419d", "#5a32a3", "#196c2e", "#0a8a2e"],
+    grid: [240, 246, 252, 0.028, 0.07],
+    ang: 0,
+    cell: 32,
+    accent: ["#79c0ff", "#4493f8", "#cae8ff", "#0d419d"],
+    prog: [0],
+    pattern: "grid",
+    glow: 1,
+    drift: 1,
+  };
   const PATTERNS = ["grid", "dots", "cross", "lines", "none"];
   const SKIN_KEY = "aw-skin";
   // A skin is a data-only overlay on the band themes (see resolveTheme in create); a deck lists them in config.skins.
   const skinParam = () => {
-    const pairs = location.hash.slice(1).split("&").filter(p => p.includes("=")).join("&");
+    const pairs = location.hash
+      .slice(1)
+      .split("&")
+      .filter(p => p.includes("="))
+      .join("&");
     return new URLSearchParams(pairs).get("skin") ?? new URLSearchParams(location.search).get("skin");
   };
   // Typography (config.type, skin.type): families become CSS variables, so slide CSS writes var(--sans),
@@ -44,12 +59,26 @@
   const typeCss = t => {
     const faces = (t.faces || []).map(f => {
       const src = /\b(url|local)\(/.test(f.src) ? cssVal(f.src) : `url(${JSON.stringify(String(f.src))})`;
-      const opt = [["font-weight", f.weight], ["font-stretch", f.stretch], ["font-style", f.style], ["unicode-range", f.range]].filter(([, v]) => v != null).map(([k, v]) => ` ${k}: ${cssVal(v)};`);
+      const opt = [
+        ["font-weight", f.weight],
+        ["font-stretch", f.stretch],
+        ["font-style", f.style],
+        ["unicode-range", f.range],
+      ]
+        .filter(([, v]) => v != null)
+        .map(([k, v]) => ` ${k}: ${cssVal(v)};`);
       return `@font-face { font-family: ${JSON.stringify(String(f.family))}; src: ${src};${opt.join("")} font-display: ${cssVal(f.display || "swap")}; }`;
     });
-    const vars = Object.entries(TYPE_VARS).filter(([k]) => t[k] != null).map(([k, v]) => `${v}: ${cssVal(t[k])};`);
-    const body = Object.entries(TYPE_BODY).filter(([k]) => t[k] != null).map(([k, v]) => `${v}: ${cssVal(t[k])};`);
-    return [...faces, vars.length ? `:root { ${vars.join(" ")} }` : "", body.length ? `body { ${body.join(" ")} }` : ""].filter(Boolean).join("\n");
+    const vars = Object.entries(TYPE_VARS)
+      .filter(([k]) => t[k] != null)
+      .map(([k, v]) => `${v}: ${cssVal(t[k])};`);
+    const body = Object.entries(TYPE_BODY)
+      .filter(([k]) => t[k] != null)
+      .map(([k, v]) => `${v}: ${cssVal(t[k])};`);
+    return {
+      faces: faces.join("\n"),
+      rules: [vars.length ? `:root { ${vars.join(" ")} }` : "", body.length ? `body { ${body.join(" ")} }` : ""].filter(Boolean).join("\n"),
+    };
   };
   // Resolved font family lists for canvas text (ctx.font cannot read CSS variables); cleared on a skin change.
   let FONTS = null;
@@ -65,7 +94,11 @@
   // Embed links (?slide=<id>&embed=1, or #<id>&embed=1) show one slide inside an iframe (see ---------- embed ----------).
   // Read once at load, before the deck script runs, so a deck can keep its sound silent (CracktroDeck.embed).
   const EMBED = (() => {
-    const pairs = location.hash.slice(1).split("&").filter(p => p.includes("=")).join("&"),
+    const pairs = location.hash
+        .slice(1)
+        .split("&")
+        .filter(p => p.includes("="))
+        .join("&"),
       v = new URLSearchParams(pairs).get("embed") ?? new URLSearchParams(location.search).get("embed");
     return v != null && !/^(0|off|false|no)$/i.test(v);
   })();
@@ -79,7 +112,11 @@
   const RM_ALL = new RegExp(RM_TEST.source, "gi");
   const osReduced = matchMedia("(prefers-reduced-motion: reduce)");
   const motionParam = () => {
-    const pairs = location.hash.slice(1).split("&").filter(p => p.includes("=")).join("&");
+    const pairs = location.hash
+      .slice(1)
+      .split("&")
+      .filter(p => p.includes("="))
+      .join("&");
     return new URLSearchParams(pairs).get("motion") ?? new URLSearchParams(location.search).get("motion");
   };
   let motionOff = (() => {
@@ -92,6 +129,10 @@
     }
   })();
   const reducedMotion = () => motionOff || osReduced.matches;
+  // The current slide's clock: performance.now() minus the time it spent parked off screen (a tour left by a jump and
+  // resumed with B), so its timed steps continue from where they stopped. tick(t) gets the same clock.
+  let clockOff = 0;
+  const now = () => performance.now() - clockOff;
   const motionSubs = new Set();
   osReduced.addEventListener?.("change", () => motionSubs.forEach(f => f()));
   // original media text of each reduced-motion rule; while animations are off it is rewritten to always match
@@ -227,7 +268,7 @@
   .dots button.sub { width: 4px; height: 6px; margin: 1px -1px 0; border-radius: 2px; background: #ffffff26; }
   .dots button.sub.on { width: 12px; background: #f0f6fc; }
   /* --- example column button (dock): only on a column's head and its examples --- */
-  .vnb { position: fixed; right: calc(424px + var(--wz, 0px) + var(--sr)); bottom: calc(10px + var(--sb)); height: 34px; padding: 0 10px 0 6px; display: none; align-items: center; gap: 4px; border: 1px solid var(--ui-line); border-radius: 8px;
+  .vnb { position: fixed; right: calc(504px + var(--wz, 0px) + var(--sr)); bottom: calc(10px + var(--sb)); height: 34px; padding: 0 10px 0 6px; display: none; align-items: center; gap: 4px; border: 1px solid var(--ui-line); border-radius: 8px;
     background: var(--ui-bg); color: var(--ui-fg); font: 600 13px/1 var(--mono); cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; touch-action: manipulation; }
   .vnb.on { display: flex; }
   .vnb:hover { color: var(--ui-hi); border-color: var(--ui-fg); }
@@ -272,7 +313,7 @@
   .bh-row.many.lots li { padding: 16px 14px; }
   .bh-row.many.lots .bh-t { font-size: 21px; }
   .bh-row.many li { height: 150px; padding: 18px 22px; }
-  .bh-row.many .bh-t { font-size: 25px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .bh-row.many .bh-t { font-size: 25px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding-bottom: .2em; margin-bottom: -.2em; }
   .bh-t { font-size: 28px; line-height: 1.15; font-variation-settings: "wght" 600, "wdth" var(--wdth); }
   .arrows { position: fixed; left: calc(12px + var(--sl)); bottom: calc(10px + var(--sb)); display: none; gap: 6px; z-index: 5; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
   .arrows button { width: 34px; height: 34px; padding: 7px; border: 1px solid var(--ui-line); border-radius: 8px; background: var(--ui-bg);
@@ -307,15 +348,17 @@
   /* workflow wizard (W): only when create() receives config.wizard */
   .wzb { right: calc(304px + var(--sr)); }
   .wzb:hover { color: #e3b341; border-color: #d29922; }
-  /* ink (ZoomIt-style annotations, see ---------- ink ----------): arrow and box tools left of the wizard (--wz is its
-     slot, 0 without one); the clear button shows only while the slide holds drawings */
+  /* ink (ZoomIt-style annotations, see ---------- ink ----------): arrow, box, spotlight and zoom tools left of the
+     wizard (--wz is its slot, 0 without one); the clear button shows only while the slide holds drawings */
   .drb { position: fixed; bottom: calc(10px + var(--sb)); width: 34px; height: 34px; padding: 6px; border: 1px solid var(--ui-line); border-radius: 8px;
     background: var(--ui-bg); color: var(--ui-fg); cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; }
   .drb:hover { color: var(--ui-hi); border-color: var(--ui-fg); }
   .drb svg { width: 100%; height: 100%; display: block; }
   .drb.ar { right: calc(304px + var(--wz, 0px) + var(--sr)); }
   .drb.bx { right: calc(344px + var(--wz, 0px) + var(--sr)); }
-  .drb.cl { right: calc(384px + var(--wz, 0px) + var(--sr)); display: none; }
+  .drb.sp { right: calc(384px + var(--wz, 0px) + var(--sr)); }
+  .drb.zm { right: calc(424px + var(--wz, 0px) + var(--sr)); }
+  .drb.cl { right: calc(464px + var(--wz, 0px) + var(--sr)); display: none; }
   .drb.cl.on { display: block; }
   .drb[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); box-shadow: inset 0 -3px var(--ink); }
   body.light .drb { border-color: #9ea7b3; background: #e6eaefcc; color: #424a53; }
@@ -325,11 +368,25 @@
   .ink * { fill: none; stroke-linecap: round; stroke-linejoin: round; }
   .ink-pad { position: fixed; inset: 0; z-index: 4; display: none; cursor: crosshair; touch-action: none; }
   body.inking .ink-pad { display: block; }
+  /* spotlight: the window dims except a circle at the pointer (--spx, --spy, --spr in client px), below the dock;
+     the edge eases from clear at about half the radius to a light dim at 1.6x, so the light stands out and the rest stays readable */
+  .spot { position: fixed; inset: 0; z-index: 4; pointer-events: none; visibility: hidden; opacity: 0; transition: opacity .35s, visibility .35s;
+    background: radial-gradient(circle at var(--spx, 50%) var(--spy, 50%), transparent calc(var(--spr, 160px) * .5),
+      #0104090e calc(var(--spr, 160px) * .7), #0104092c calc(var(--spr, 160px) * .9), #0104094a calc(var(--spr, 160px) * 1.1),
+      #01040962 calc(var(--spr, 160px) * 1.3), #01040970 calc(var(--spr, 160px) * 1.6)); }
+  /* inside the light the slide's colours shift slightly toward the band accent (--spc); a sibling layer, as .spot's own children
+     would blend only within its stacking context */
+  .spot-tint { position: fixed; inset: 0; z-index: 4; pointer-events: none; visibility: hidden; opacity: 0; transition: opacity .35s, visibility .35s;
+    mix-blend-mode: soft-light;
+    background: radial-gradient(circle at var(--spx, 50%) var(--spy, 50%), var(--spc, #79c0ff) calc(var(--spr, 160px) * .3), transparent calc(var(--spr, 160px) * 1.1)); }
+  body.spotting :is(.spot, .spot-tint) { visibility: visible; opacity: 1; }
+  /* zoom: the stage magnifies around the pointer; the eased move is only for turning it on, off or a key step */
+  .stage.zt { transition: transform .3s cubic-bezier(.2, .7, .2, 1); }
   .ntb[aria-pressed="true"] { color: #f0f6fc; border-color: currentColor; box-shadow: inset 0 -3px currentColor; }
   body.light .ntb[aria-pressed="true"] { color: #1f2328; }
   /* kiosk mode: slides rotate on their own; the chrome hides except the stop button and the sound toggle beside it,
      which fade (with the cursor) when idle */
-  body.kiosk :is(.dots, .arrows, .vnb, .fzb, .smb, .ntb, .wzb, .shb, .mob, .drb, .ink-pad, .tourp, .notes, .progress) { display: none !important; }
+  body.kiosk :is(.dots, .arrows, .vnb, .fzb, .smb, .ntb, .wzb, .shb, .mob, .drb, .ink-pad, .spot, .spot-tint, .tourp, .notes, .progress) { display: none !important; }
   body.kiosk :is(.ksb, .snd) { opacity: 1; color: #f0f6fc; border-color: #f0f6fc; transition: opacity .4s, color .2s, border-color .2s; }
   body.kiosk .snd { right: calc(144px + var(--sr)); }
   body.kiosk.nav-idle { cursor: none; }
@@ -375,7 +432,9 @@
     .drb { bottom: calc(52px + var(--sb)); }
     .drb.ar { right: calc(24px + var(--sr)); }
     .drb.bx { right: calc(64px + var(--sr)); }
-    .drb.cl { right: calc(104px + var(--sr)); }
+    .drb.sp { right: calc(104px + var(--sr)); }
+    .drb.zm { right: calc(144px + var(--sr)); }
+    .drb.cl { right: calc(184px + var(--sr)); }
     .vnb { right: calc(304px + var(--wz, 0px) + var(--sr)); }
     .notes { bottom: calc(94px + var(--sb)); }
   }
@@ -385,10 +444,12 @@
     .vnb { right: calc(224px + var(--sr)); }
     .wzb { right: auto; left: calc(12px + var(--sl)); }
     .shb { right: auto; left: calc(52px + var(--sl)); }
-    /* the drawing tools take a third row above the tools row, with the animations button; clear moves left of it */
+    /* the drawing tools take a third row above the tools row, with the animations button; spotlight, zoom and clear move left of it */
     .drb { bottom: calc(94px + var(--sb)); }
     .mob { bottom: calc(94px + var(--sb)); right: calc(104px + var(--sr)); }
-    .drb.cl { right: calc(144px + var(--sr)); }
+    .drb.sp { right: calc(144px + var(--sr)); }
+    .drb.zm { right: calc(184px + var(--sr)); }
+    .drb.cl { right: calc(224px + var(--sr)); }
     /* Translate rather than switch anchors so the arrows can slide beneath the toolbar. */
     .arrows { transform: translateX(calc(100vw - 100% - 36px - var(--sl) - var(--sr))); }
     .notes { bottom: calc(136px + var(--sb)); padding: 14px 16px; font-size: 16px; line-height: 1.5; }
@@ -551,10 +612,48 @@
   body.light .shr-seg label { color: #59636e; }
   body.light .shr-seg label:has(input:checked) { color: #ffffff; background: #0969da; }
   body.light .shr-note b { color: #1f2328; }
+  /* --- break timer (Ctrl+3 or the slide map): ZoomIt-style full-screen countdown; the ring empties, then a dashed orange ring counts the overtime --- */
+  .tmr { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; --c: #4493f8;
+    background: #0d1117eb; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: #f0f6fc; font-family: var(--sans); z-index: 20; }
+  .tmr[open] { display: flex; flex-direction: column; }
+  .tmr:focus { outline: none; }
+  .tmr::backdrop { background: transparent; }
+  .tmr.paused { --c: #9198a1; }
+  .tmr.over { --c: #ffa657; }
+  .tmr-body { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 0 24px calc(24px + var(--sb)); }
+  .tmr-dial { position: relative; width: min(60vh, 86vw); aspect-ratio: 1; display: grid; place-items: center; container-type: inline-size; }
+  .tmr-dial svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+  .tmr-dial circle { fill: none; stroke-width: 3; }
+  .tmr-tr { stroke: #3d444d; }
+  .tmr-dial .tmr-tr { fill: #0d1117; }
+  .tmr-arc { stroke: var(--c); stroke-linecap: round; stroke-dasharray: 1 1; transition: stroke-dashoffset .25s linear, stroke .3s; }
+  .tmr.over .tmr-arc { stroke-dasharray: .03 .02; }
+  .tmr-c { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3cqi; text-align: center; }
+  .tmr-c p { margin: 0; }
+  .tmr-k { font: 600 3.4cqi/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--c); }
+  .tmr-n { font: 700 18cqi/1 var(--mono); font-variant-numeric: tabular-nums; white-space: pre; }
+  .tmr.paused .tmr-n { opacity: .55; }
+  @keyframes tmr-p { 50% { opacity: .5; } }
+  .tmr.over .tmr-n { animation: tmr-p 1.2s ease-in-out infinite; }
+  .tmr-s { font: 500 3.4cqi/1.2 var(--mono); color: #9198a1; letter-spacing: .04em; }
+  .tmr-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .tmr-b { min-width: 96px; font: 600 14px/1 var(--mono); color: #c9d1d9; background: #151b23; border: 1px solid #3d444d; border-radius: 8px; padding: 10px 16px; cursor: pointer; }
+  .tmr-b:hover { color: #f0f6fc; border-color: #9198a1; }
+  .tmr-b:focus-visible { outline: 3px solid #ab7df8; outline-offset: 2px; }
+  .tmr-b[aria-pressed="false"] { color: #9198a1; border-style: dashed; text-decoration: line-through; }
+  .tmr-hint { margin: 0; font: 500 12px/1.4 var(--mono); color: #9198a1; text-align: center; }
+  @media (prefers-reduced-motion: reduce) { .tmr-arc { transition: none; } .tmr.over .tmr-n { animation: none; } }
+  body.light .tmr { --c: #0969da; background: #f6f8faf0; color: #1f2328; }
+  body.light .tmr.paused { --c: #59636e; }
+  body.light .tmr.over { --c: #bc4c00; }
+  body.light .tmr-tr { stroke: #d1d9e0; }
+  body.light .tmr-dial .tmr-tr { fill: #ffffff; }
+  body.light .tmr-b { background: #ffffff; border-color: #9ea7b3; color: #1f2328; }
+  body.light :is(.tmr-s, .tmr-hint) { color: #59636e; }
   /* --- kiosk lobby: a shared kiosk link waits for one click, the gesture that may start sound, fullscreen and the animations --- */
   .lby { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px;
     background: #0d1117e6; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #f0f6fc; text-align: center; font-family: var(--sans); }
-  body.lobby :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .drb, .ink-pad, .tourp, .notes, .progress) { display: none !important; }
+  body.lobby :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .drb, .ink-pad, .spot, .spot-tint, .tourp, .notes, .progress) { display: none !important; }
   body.lobby .stage * { animation-play-state: paused !important; }
   /* --- embed: one slide in an iframe, no chrome and no input (the stage is inert) --- */
   body.embed :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .tourp, .notes, .progress, .cc) { display: none !important; }
@@ -673,6 +772,9 @@
   .bh-row li.out { opacity: .3; }
   .tourp { position: fixed; top: 12px; right: calc(24px + var(--sr)); display: none; z-index: 5; font: 600 13px/1 var(--mono); }
   body.touring .tourp { display: flex; }
+  /* after a jump out of a tour the pill stays as a way back (B), dashed so it reads as a return point, not the tour */
+  body.tour-ret .tourp { display: flex; }
+  body.tour-ret .tourp button { border-style: dashed; }
   .tourp button { border: 1px solid #3d444d; background: #151b23cc; color: #9198a1; cursor: pointer; font: inherit; transition: color .2s, border-color .2s; }
   .tourp button:hover { color: #f0f6fc; border-color: #9198a1; }
   .tourp-b { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: min(60vw, 560px); padding: 9px 12px; border-radius: 8px 0 0 8px; }
@@ -726,14 +828,19 @@
     const rowName = g => BANDS[g]?.[0] || SOLO[g] || g;
     document.head.append(Object.assign(document.createElement("style"), { textContent: runtimeCss(W, H) }));
     if (css) document.head.append(Object.assign(document.createElement("style"), { textContent: css }));
-    // Typography: config.type overlaid by the skin's type, rendered after the deck CSS so it wins.
+    // Typography: config.type overlaid by the skin's type, rendered after the deck CSS so it wins. The @font-face rules
+    // sit in their own element, rewritten only when they change: rewriting them reloads every face, and text would be
+    // measured (band-header tiles fitted) with fallback metrics until the reload ends.
     const typeEl = Object.assign(document.createElement("style"), { id: "cracktro-type" });
-    document.head.append(typeEl);
+    const typeVarsEl = document.createElement("style");
+    document.head.append(typeEl, typeVarsEl);
     let tokenKeys = [];
     const paintSkin = () => {
       const sk = SKINS[skin] || {};
       const type = { ...config.type, ...sk.type, faces: [...(config.type?.faces || []), ...(sk.type?.faces || [])] };
-      typeEl.textContent = typeCss(type);
+      const tc = typeCss(type);
+      if (typeEl.textContent !== tc.faces) typeEl.textContent = tc.faces;
+      typeVarsEl.textContent = tc.rules;
       const root = document.documentElement;
       for (const k of tokenKeys) root.style.removeProperty(k);
       const tokens = { ...config.tokens, ...sk.tokens };
@@ -1150,7 +1257,8 @@
     vcb.disabled = !VOICE;
     vcb.innerHTML =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M17 6.5a4 4 0 0 1 0 5M19.5 4a7.5 7.5 0 0 1 0 10"/></svg>';
-    // tour pill (top right, only during a tour): the tour title and position open the map; × shows every slide again
+    // tour pill (top right, only during a tour): the tour title and position open the map; × shows every slide again.
+    // After a jump out of a tour it stays as a way back: it resumes the tour where it was left (B); × forgets it.
     const tourT = h("span", { class: "tourp-t" }),
       tourN = h("span", { class: "tourp-n" });
     const tourB = h(
@@ -1162,33 +1270,30 @@
         "aria-keyshortcuts": "G",
         onclick: e => {
           e.stopPropagation();
-          openMap();
+          if (ret) resumeTour();
+          else openMap();
         },
       },
       h("i", {}, "Tour"),
       tourT,
       tourN
     );
-    const tourP = h(
-      "div",
-      { class: "tourp" },
-      tourB,
-      h(
-        "button",
-        {
-          class: "tourp-x",
-          type: "button",
-          "aria-label": "Leave the tour and show all slides",
-          title: "Show all slides (X)",
-          "aria-keyshortcuts": "X",
-          onclick: e => {
-            e.stopPropagation();
-            setView(null);
-          },
+    const tourX = h(
+      "button",
+      {
+        class: "tourp-x",
+        type: "button",
+        "aria-label": "Leave the tour and show all slides",
+        title: "Show all slides (X)",
+        "aria-keyshortcuts": "X",
+        onclick: e => {
+          e.stopPropagation();
+          setView(null);
         },
-        "×"
-      )
+      },
+      "×"
     );
+    const tourP = h("div", { class: "tourp" }, tourB, tourX);
     for (const t of ["touchstart", "touchend"]) tourP.addEventListener(t, e => e.stopPropagation(), { passive: true });
 
     // ---------- ink ----------
@@ -1198,6 +1303,10 @@
     // its tail. Shapes live in stage units on each slide's own SVG layer, so they stay with the slide across
     // navigation. In draw mode R/G/B/O/Y/P pick the colour, E erases the slide, Ctrl+Z undoes; Esc (or the clear
     // button) erases the slide's drawings and leaves draw mode.
+    // Two pointer tools sit beside them and combine with each other and with drawing: the spotlight (Ctrl+4) dims the
+    // window except a circle that follows the pointer, and zoom (Ctrl+1, ZoomIt) magnifies the stage around the
+    // pointer, panning as it moves. The wheel zooms while zoomed, else resizes the spotlight; +/- step the zoom and
+    // [/] the spotlight. Esc leaves both first, keeping the drawings.
     const INK = { r: "#f85149", g: "#3fb950", b: "#4493f8", o: "#ffa657", y: "#ffe135", p: "#db61a2" };
     let inkTool = null,
       inkColor = INK.y,
@@ -1220,6 +1329,8 @@
     };
     const arBtn = inkBtn("ar", "Draw arrows", "Control+2", "Draw arrows (Ctrl+2; Ctrl+Shift+drag anywhere)", '<path d="M19 19 6 6M6 6h8M6 6v8"/>', () => setInk(inkTool === "arrow" ? null : "arrow"));
     const bxBtn = inkBtn("bx", "Draw boxes", "Control+2", "Draw boxes (Ctrl+drag anywhere)", '<rect x="4" y="6" width="16" height="12" rx="1"/>', () => setInk(inkTool === "box" ? null : "box"));
+    const spBtn = inkBtn("sp", "Spotlight", "Control+4", "Spotlight: follows the pointer, wheel resizes (Ctrl+4)", '<circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>', () => setSpot(!spotOn));
+    const zmBtn = inkBtn("zm", "Zoom", "Control+1", "Zoom: magnify around the pointer, wheel changes the level (Ctrl+1)", '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.9-4.9M10.5 7.5v6M7.5 10.5h6"/>', () => setZoom(!zoomOn));
     const clBtn = inkBtn("cl", "Clear drawings", "Escape", "Clear drawings (Esc)", '<path d="M9 20h11"/><path d="M4.6 15.4 13.4 6.6a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L12 20H9.2z"/><path d="M9 11l5 5"/>', () => inkClear(true));
     // draw mode catches the pointer over the whole window (below the dock), so slides never see the drag
     const inkPad = h("div", { class: "ink-pad", "aria-hidden": "true" });
@@ -1230,12 +1341,106 @@
       document.documentElement.style.setProperty("--ink", inkColor);
       arBtn.setAttribute("aria-pressed", String(inkTool === "arrow"));
       bxBtn.setAttribute("aria-pressed", String(inkTool === "box"));
+      spBtn.setAttribute("aria-pressed", String(spotOn));
+      zmBtn.setAttribute("aria-pressed", String(zoomOn));
       clBtn.classList.toggle("on", !!slides[cur]?.ink?.length);
+      if (spotOn) paintSpot();
     }
     function setInk(tool) {
       inkTool = tool;
       paintInk();
     }
+    // spotlight radius in stage units (it scales with the window, not with zoom); zoom level and centre in stage units
+    /** @type {[number, number]} */
+    const SPOT_R = [60, 720];
+    /** @type {[number, number]} */
+    const ZOOM_LV = [1.25, 6];
+    /** @type {(v: number, range: [number, number]) => number} */
+    const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
+    const spot = h("div", { class: "spot", "aria-hidden": "true" }),
+      spotTint = h("div", { class: "spot-tint", "aria-hidden": "true" });
+    let spotOn = false,
+      spotR = 240,
+      zoomOn = false,
+      zoomLv = 2,
+      zoomAt = [W / 2, H / 2],
+      zoomT = null,
+      fitS = 1,
+      ptr = null;
+    // the stage's fitted transform, then the zoom about zoomAt (a fixed point: the slide under the pointer stays put)
+    const stageXf = () => {
+      const base = `scale(${fitS}) translate(-50%, -50%)`;
+      if (!zoomOn) return base;
+      const [x, y] = zoomAt.map(v => v.toFixed(1));
+      return `${base} translate(${x}px, ${y}px) scale(${zoomLv.toFixed(3)}) translate(-${x}px, -${y}px)`;
+    };
+    function paintStage(ease) {
+      if (ease) {
+        stage.classList.add("zt");
+        clearTimeout(zoomT);
+        zoomT = setTimeout(() => stage.classList.remove("zt"), 320);
+      }
+      stage.style.transform = stageXf();
+    }
+    // the pointer (client px) in stage units of the unzoomed, fitted stage, kept on the slide
+    /** @type {(p: number[]) => [number, number]} */
+    const zoomFrom = ([cx, cy]) => [clamp((cx - innerWidth / 2) / fitS + W / 2, [0, W]), clamp((cy - innerHeight / 2) / fitS + H / 2, [0, H])];
+    function paintSpot() {
+      const [x, y] = ptr || [innerWidth / 2, innerHeight / 2],
+        c = THEME[slides[cur]?.group]?.accent?.[0];
+      for (const el of [spot, spotTint]) {
+        el.style.setProperty("--spx", `${x.toFixed(1)}px`);
+        el.style.setProperty("--spy", `${y.toFixed(1)}px`);
+        el.style.setProperty("--spr", `${(spotR * fitS).toFixed(1)}px`);
+      }
+      if (c) spotTint.style.setProperty("--spc", c);
+    }
+    function setSpot(on) {
+      spotOn = !!on && !inkBlocked();
+      if (spotOn) paintSpot();
+      document.body.classList.toggle("spotting", spotOn);
+      spBtn.setAttribute("aria-pressed", String(spotOn));
+    }
+    function setZoom(on) {
+      on = !!on && !inkBlocked();
+      if (on === zoomOn) return;
+      zoomOn = on;
+      if (on && ptr) zoomAt = zoomFrom(ptr);
+      zmBtn.setAttribute("aria-pressed", String(zoomOn));
+      paintStage(true);
+    }
+    function zoomBy(f, ease) {
+      zoomLv = clamp(zoomLv * f, ZOOM_LV);
+      paintStage(ease);
+    }
+    function spotBy(f) {
+      spotR = clamp(spotR * f, SPOT_R);
+      paintSpot();
+    }
+    addEventListener(
+      "pointermove",
+      e => {
+        ptr = [e.clientX, e.clientY];
+        if (spotOn) paintSpot();
+        // a drag in progress keeps the view still, so the shape stays under the pointer
+        if (zoomOn && !inkDrag) {
+          zoomAt = zoomFrom(ptr);
+          paintStage(false);
+        }
+      },
+      { passive: true }
+    );
+    addEventListener(
+      "wheel",
+      e => {
+        if (!(zoomOn || spotOn) || e.ctrlKey || inkBlocked() || /** @type {Element} */ (e.target).closest?.(".notes")) return;
+        e.preventDefault();
+        const f = Math.exp(-Math.max(-1, Math.min(1, e.deltaY / 100)) * 0.12);
+        if (zoomOn) zoomBy(f, false);
+        else spotBy(f);
+      },
+      { passive: false }
+    );
     // a slide's drawing layer, created on first use
     function inkLayer(s) {
       if (!s.inkEl) {
@@ -1268,7 +1473,10 @@
         w = [(W / 100 / 0.7) * 0.8, (W / 100) * 0.8];
       }
       g.replaceChildren(
-        ...[["#ffffff", w[0]], [color, w[1]]].map(([stroke, sw]) => {
+        ...[
+          ["#ffffff", w[0]],
+          [color, w[1]],
+        ].map(([stroke, sw]) => {
           const path = document.createElementNS(NS, "path");
           path.setAttribute("d", d);
           path.setAttribute("stroke", String(stroke));
@@ -1312,7 +1520,7 @@
       else s.ink.push(g);
       paintInk();
     }
-    const inkBlocked = () => kiosk || lobby || fz.open || smp.open || shr.open || wizOpen();
+    const inkBlocked = () => kiosk || lobby || fz.open || smp.open || shr.open || tmr.open || wizOpen();
     inkPad.addEventListener("pointerdown", e => {
       if (e.button !== 0 || inkBlocked()) return;
       inkStart(e, e.ctrlKey || e.metaKey ? (e.shiftKey ? "arrow" : "box") : inkTool);
@@ -1350,6 +1558,15 @@
         setInk(inkTool ? null : "arrow");
         return true;
       }
+      if (e.ctrlKey && !e.altKey && !e.metaKey && (e.code === "Digit1" || e.key === "1")) {
+        setZoom(!zoomOn);
+        return true;
+      }
+      // Ctrl+3 is ZoomIt's break timer, so the spotlight takes the next free slot
+      if (e.ctrlKey && !e.altKey && !e.metaKey && (e.code === "Digit4" || e.key === "4")) {
+        setSpot(!spotOn);
+        return true;
+      }
       const s = slides[cur];
       if (inkTool && (e.ctrlKey || e.metaKey) && !e.altKey && k === "z") {
         s.ink?.pop()?.remove();
@@ -1357,6 +1574,20 @@
         return true;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return false;
+      if (zoomOn && (e.key === "+" || e.key === "=" || e.key === "-" || e.key === "_")) {
+        zoomBy(e.key === "+" || e.key === "=" ? 1.25 : 0.8, true);
+        return true;
+      }
+      if (spotOn && (e.key === "[" || e.key === "]")) {
+        spotBy(e.key === "]" ? 1.2 : 1 / 1.2);
+        return true;
+      }
+      // Escape leaves the spotlight and zoom first; drawings stay for the next Escape
+      if (e.key === "Escape" && (spotOn || zoomOn)) {
+        setSpot(false);
+        setZoom(false);
+        return true;
+      }
       if (inkTool && INK[k] && !e.shiftKey) {
         inkColor = INK[k];
         paintInk();
@@ -1398,7 +1629,60 @@
     // voice is opt-in; once turned on it holds for later kiosk runs until it is turned off
     let voiceOn = false,
       voicePref = false;
-    document.body.append(canvas, wash, gridc, stage, inkPad, ccEl, progress, dots, arrows, vnb, ksb, ccb, vcb, shBtn, moBtn, ...(wzBtn ? [wzBtn] : []), arBtn, bxBtn, clBtn, notesBtn, smBtn, fzBtn, ...(config.sound ? [snd] : []), notes, tourP);
+    document.body.append(
+      canvas,
+      wash,
+      gridc,
+      stage,
+      inkPad,
+      spot,
+      spotTint,
+      ccEl,
+      progress,
+      dots,
+      arrows,
+      vnb,
+      ksb,
+      ccb,
+      vcb,
+      shBtn,
+      moBtn,
+      ...(wzBtn ? [wzBtn] : []),
+      arBtn,
+      bxBtn,
+      spBtn,
+      zmBtn,
+      clBtn,
+      notesBtn,
+      smBtn,
+      fzBtn,
+      ...(config.sound ? [snd] : []),
+      notes,
+      tourP
+    );
+    // Band-header tiles have a fixed height: shrink a row's labels together, a pixel at a time down to 60%, until every
+    // label fits its tile both ways (no overflow, no clamp, no word wider than the tile). Fonts and skins change the
+    // metrics, so it reruns when fonts load and on a skin switch.
+    const fitTiles = () => {
+      for (const ol of stage.querySelectorAll(".bh-row")) {
+        const ts = [...ol.querySelectorAll(".bh-t")];
+        ts.forEach(t => t.style.removeProperty("font-size"));
+        if (!ts.length || !ol.clientHeight) continue;
+        const fits = () =>
+          ts.every(t => {
+            const li = t.parentElement;
+            return li.scrollHeight <= li.clientHeight + 1 && t.scrollHeight <= t.clientHeight + 1 && t.scrollWidth <= t.clientWidth + 1;
+          });
+        const base = parseFloat(getComputedStyle(ts[0]).fontSize);
+        for (let fs = base; !fits() && fs > base * 0.6; ) {
+          fs--;
+          ts.forEach(t => (t.style.fontSize = `${fs}px`));
+        }
+      }
+    };
+    fitTiles();
+    document.fonts?.ready.then(fitTiles);
+    document.fonts?.addEventListener?.("loadingdone", fitTiles);
     // the pressed state (sound on) and the struck-out icon (.off) always follow the sound service
     const paintSound = () => {
       snd.classList.toggle("off", !!sfx.muted);
@@ -1426,6 +1710,8 @@
           r.header.el.style.setProperty("--bh", c[0]);
           r.header.el.style.setProperty("--bh2", c[2]);
         }
+      fitTiles();
+      document.fonts?.ready.then(fitTiles);
       for (const s of slides) s.red = !!THEME[s.group].red;
       if (cur >= 0 && !redT) {
         if (slides[cur].red) paintWash(THEME[slides[cur].group]);
@@ -1454,16 +1740,19 @@
       return on;
     }
 
-    // Dot map: left offset + the longest band of 8px dots with 5px gaps (example dots are 4px with 3px gaps) + 16px for the wide active dot; dock buttons need ~430px on the right (~470px with the wizard).
+    // Dot map: left offset + the longest band of 8px dots with 5px gaps (example dots are 4px with 3px gaps) + 16px for the wide active dot; dock buttons need ~510px on the right (~550px with the wizard).
     const dotsWidth = 28 + Math.max(...rows.map(r => r.items.reduce((w, s) => w + (s.parent ? 7 : 13), r.header ? 13 : 0))) + 16 + 400;
     const fit = () => {
       const s = Math.min(innerWidth / W, innerHeight / H);
-      ccF.style.transform = stage.style.transform = `scale(${s}) translate(-50%, -50%)`;
+      fitS = s;
+      ccF.style.transform = `scale(${s}) translate(-50%, -50%)`;
+      paintStage(false);
+      if (spotOn) paintSpot();
       // Captions sit 72px above the stage bottom; a letterbox below the stage (in stage px) lets them move down, off
       // the slide when it fits three rows (~176px) plus 16px, easing to 24px from the window bottom.
       const below = Math.max(0, (innerHeight / s - H) / 2);
       ccRows.style.bottom = `${Math.max(-192, 72 - below - Math.min(48, below))}px`;
-      document.body.classList.toggle("compact-nav", dotsWidth > innerWidth - (wzBtn ? 470 : 430));
+      document.body.classList.toggle("compact-nav", dotsWidth > innerWidth - (wzBtn ? 550 : 510));
     };
     addEventListener("resize", fit);
     fit();
@@ -1561,6 +1850,8 @@
       if (on) {
         kiosk = { t: null, hold: 0, full: !!fsEl(), entered: false };
         setInk(null);
+        setSpot(false);
+        setZoom(false);
         const k = kiosk;
         if (config.sound && !sfx.muted) sfx.unlock?.();
         const de = doc.documentElement,
@@ -1602,7 +1893,9 @@
 
     // ---------- tours ----------
     // A tour is a filtered view of the deck: only its slides are walked, dotted and counted; jumping to any other slide
-    // (search, map, band header) leaves it. config.tours holds named tours { title, bands?, slides? } (group and slide ids);
+    // (search, map, slide number, band header) leaves it but keeps a return point: the tour and its slide, parked as it
+    // was. B, the pill or reaching that slide again resumes from exactly that point; X, starting a view or resuming forgets it.
+    // Further jumps outside keep the first return point. config.tours holds named tours { title, bands?, slides? } (group and slide ids);
     // a view designed in the slide map travels as base64url JSON { t: title, b: bands, s: slide ids }.
     // Hash: #<slide-id>, #<slide-id>&tour=<name> or #<slide-id>&view=<payload>.
     const b64e = o =>
@@ -1643,6 +1936,24 @@
     };
     /** @type {{ key: string, tour?: string, title: string, set: Set<number>, order: number[] } | null} */
     let view = null;
+    // Where a jump left the tour: its slide is parked as it was (no enter on return, no tick while away, its clock
+    // stopped at the jump), so B resumes the exact step it showed, timed steps included.
+    /** @type {{ view: NonNullable<typeof view>, n: number, at: number, off: number } | null} */
+    let ret = null;
+    /** @type {typeof ret} */
+    let resumed = null; // the parked slide to show again without enter
+    // the left slide is still on screen while its exit transition runs: frozen, no tick and no steps
+    const parked = () => !!ret && ret.n === cur;
+    function resumeTour() {
+      const r = ret;
+      if (!r || redT) return;
+      setView(r.view);
+      if (r.n === cur) clockOff = r.off + performance.now() - r.at;
+      else {
+        resumed = r;
+        go(r.n);
+      }
+    }
     const vis = i => !view || view.set.has(i);
     const firstVis = () => slides.findIndex((s, i) => vis(i));
     const lastVis = () => {
@@ -1659,8 +1970,15 @@
     // entering a "red" slide forward: the current slide first fades to red, then the red slide enters under the wash
     function go(n) {
       n = Math.max(0, Math.min(slides.length - 1, n));
-      if (!vis(n)) setView(null); // jumping outside the tour leaves it
-      if (n === cur || redT) return;
+      if (redT) return;
+      // coming back to the slide a jump left, by any route, resumes the tour there
+      if (ret && !view && n === ret.n) return resumeTour();
+      if (!vis(n)) {
+        // jumping outside the tour leaves it, parking its slide (a jump from outside keeps the first return point)
+        if (view && cur >= 0 && vis(cur)) ret = { view, n: cur, at: performance.now(), off: clockOff };
+        setView(null, true);
+      }
+      if (n === cur) return;
       if (cur >= 0 && n > cur && slides[n].red && !slides[cur].red && !reducedMotion()) {
         paintWash(THEME[slides[n].group]);
         wash.classList.add("on", "cover");
@@ -1728,7 +2046,13 @@
       cur = n;
       if (n !== goalKeep) goal = Math.max(0, posOf(n));
       goalKeep = -1;
-      slides[n].enter?.(dir);
+      const r = resumed?.n === n ? resumed : null;
+      resumed = null;
+      if (r) clockOff = r.off + performance.now() - r.at;
+      else {
+        clockOff = 0;
+        slides[n].enter?.(dir);
+      }
       chrome(n);
       if (capOn) capEnter();
       if (voiceOn) voiceEnter();
@@ -1835,8 +2159,8 @@
         const i = prevTop(cur);
         if (i != null) go(i);
       },
-      stepNext = () => (slides[cur].onNext?.() ? (sfx.touch(), sfx.step(1)) : next()),
-      stepPrev = () => (slides[cur].onPrev?.() ? (sfx.touch(), sfx.step(-1)) : prev());
+      stepNext = () => parked() || (slides[cur].onNext?.() ? (sfx.touch(), sfx.step(1)) : next()),
+      stepPrev = () => parked() || (slides[cur].onPrev?.() ? (sfx.touch(), sfx.step(-1)) : prev());
 
     let jumpBuf = "",
       jumpT = null;
@@ -1852,10 +2176,21 @@
         }
         return;
       }
+      if (tmr.open) {
+        // the modal timer owns the keys, even if focus fell outside it (Escape included)
+        if (!tmr.contains(target)) e.key === "Escape" ? tmr.close() : tmrKey(e);
+        return;
+      }
       if (fz.open || smp.open || shr.open || wizOpen()) return; // the search, map, share and wizard dialogs handle their own keys
       if (target.closest?.(".notes") && !["n", "N", "Escape"].includes(e.key)) return;
       if (inkKey(e)) {
         e.preventDefault();
+        return;
+      }
+      // Ctrl+3 opens the break timer, as in ZoomIt
+      if (e.ctrlKey && !e.altKey && !e.metaKey && (e.code === "Digit3" || e.key === "3")) {
+        e.preventDefault();
+        openTimer();
         return;
       }
       if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === "k" || e.key === "K")) {
@@ -1877,7 +2212,7 @@
         return;
       }
       if ((e.key === "Enter" || e.key === " ") && target.closest?.("a, button, input, textarea, select, [contenteditable]")) return;
-      if (slides[cur].onKey?.(e)) {
+      if (!parked() && slides[cur].onKey?.(e)) {
         sfx.touch();
         e.preventDefault();
         return;
@@ -1928,9 +2263,11 @@
       else if ((e.key === "w" || e.key === "W") && wizard && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
         e.preventDefault();
         openWizard();
-      }
-      else if ((e.key === "x" || e.key === "X") && view) setView(null);
-      else if ((e.key === "s" || e.key === "S") && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
+      } else if ((e.key === "x" || e.key === "X") && (view || ret)) setView(null);
+      else if ((e.key === "b" || e.key === "B") && ret && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
+        e.preventDefault();
+        resumeTour();
+      } else if ((e.key === "s" || e.key === "S") && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
         e.preventDefault();
         openShare();
       } else if ((e.key === "t" || e.key === "T") && SKIN_NAMES.length > 1 && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
@@ -2104,18 +2441,40 @@
     // an embedded slide stays on the slide it loaded with
     addEventListener("hashchange", () => EMBED || followHash());
     // Start, switch or (with null) leave a tour; dots, band-header tiles and the dock show only its slides.
-    function setView(v) {
+    // Any call but a jump out of the tour (keep) forgets the return point.
+    function setView(v, keep = false) {
       view = v && { ...v, order: [...v.set].sort((a, b) => a - b) };
+      if (!keep) ret = null;
       document.body.classList.toggle("touring", !!view);
       dotBtns.forEach((d, i) => d.classList.toggle("out", !vis(i)));
       [...dots.children].forEach((r, b) => r.classList.toggle("out", !slides.some((s, i) => s.band === b && vis(i))));
       for (const li of stage.querySelectorAll(".bh-row li[data-go]")) li.classList.toggle("out", !vis(+li.dataset.go));
-      tourT.textContent = view?.title || "";
-      tourB.firstChild.textContent = view?.tour ? "Tour" : "View";
-      tourB.title = view ? `${view.tour ? "Tour" : "Custom view"}: ${view.title}. Open the slide map (G)` : "Open the slide map (G)";
-      tourB.setAttribute("aria-label", tourB.title);
+      paintTourP();
       if (cur >= 0 && vis(cur)) chrome(cur);
       if (smpTiles) smpPaint();
+    }
+    // the pill names the tour in use or, after a jump out of one, the way back to it
+    function paintTourP() {
+      const v = view || ret?.view,
+        kind = v?.tour ? "Tour" : "View";
+      document.body.classList.toggle("tour-ret", !view && !!ret);
+      tourT.textContent = v?.title || "";
+      if (!view && ret) {
+        const at = `${ret.view.order.indexOf(ret.n) + 1}/${ret.view.order.length}`;
+        tourB.firstChild.textContent = "Back to";
+        tourN.textContent = at;
+        tourB.title = `Back to the ${kind.toLowerCase()} “${ret.view.title}” at ${at}, as you left it (B)`;
+        tourB.setAttribute("aria-keyshortcuts", "B");
+        tourX.setAttribute("aria-label", `Stay here and forget the way back to ${ret.view.title}`);
+        tourX.title = "Forget the way back (X)";
+      } else {
+        tourB.firstChild.textContent = kind;
+        tourB.title = view ? `${view.tour ? "Tour" : "Custom view"}: ${view.title}. Open the slide map (G)` : "Open the slide map (G)";
+        tourB.setAttribute("aria-keyshortcuts", "G");
+        tourX.setAttribute("aria-label", "Leave the tour and show all slides");
+        tourX.title = "Show all slides (X)";
+      }
+      tourB.setAttribute("aria-label", tourB.title);
     }
 
     // ---------- search ----------
@@ -2354,9 +2713,200 @@
     fz.addEventListener("close", () => {
       /** @type {any} */
       const active = document.activeElement;
-      active?.blur?.();
+      if (!tmr.open) active?.blur?.();
     });
     for (const t of ["touchstart", "touchend"]) fz.addEventListener(t, e => e.stopPropagation(), { passive: true });
+
+    // ---------- timer ----------
+    // ZoomIt-style break timer: Ctrl+3 (ZoomIt's key), or a length in the slide map's Break timer row, opens a
+    // full-screen countdown over the blurred deck. ↑/→ (or wheel up) add a minute, ↓/← take one off, Space pauses,
+    // R restarts, T turns the ticking off or on, Esc or Ctrl+3 closes. With sound on it ticks every second (the
+    // talk's `sound.clock.tick`, scheduled on the audio clock so the beat is even) and rings at zero, then counts the
+    // overtime up beside "Time's up". Time comes from Date.now(), so a throttled tab stays exact; the interval runs
+    // only while the timer is open. The last length and the tick choice are remembered.
+    const TMR_TICK_KEY = "aw-timer-tick",
+      TMR_KEY = "aw-timer",
+      TMR_PRESETS = [5, 10, 15, 20, 30],
+      TMR_MIN = 60000,
+      TMR_MAX = 99 * TMR_MIN;
+    let tmrMin = 10,
+      tmrTotal = TMR_MIN,
+      tmrEnd = 0,
+      tmrLeft = 0,
+      tmrPaused = false,
+      tmrRang = false,
+      tmrIv = null,
+      tmrWheel = 0,
+      tmrTick = true,
+      tmrBeat = -1; // the last whole second whose tick is scheduled
+    try {
+      const v = Math.round(+localStorage.getItem(TMR_KEY));
+      if (v >= 1 && v <= 99) tmrMin = v;
+      tmrTick = localStorage.getItem(TMR_TICK_KEY) !== "0";
+    } catch {}
+    const tmrRem = () => (tmrPaused ? tmrLeft : tmrEnd - Date.now());
+    const tmrFmt = ms => {
+      const s = Math.floor(ms / 1000);
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    };
+    // wall-clock end, rounded up to the minute so "back at" is never early
+    const tmrWall = t => new Date(Math.ceil(t / TMR_MIN) * TMR_MIN).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const tmrDial = h("div", { class: "tmr-dial" });
+    tmrDial.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle class="tmr-tr" cx="50" cy="50" r="46"/><circle class="tmr-arc" cx="50" cy="50" r="46" pathLength="1"/></svg>';
+    const tmrArc = tmrDial.querySelector(".tmr-arc");
+    const tmrKind = h("p", { class: "tmr-k" }, "Break");
+    const tmrTime = h("p", { class: "tmr-n", role: "timer" });
+    const tmrSub = h("p", { class: "tmr-s", "aria-live": "polite" });
+    tmrDial.append(h("div", { class: "tmr-c" }, tmrKind, tmrTime, tmrSub));
+    const tmrBtn = (text, keys, title, fn) => h("button", { class: "tmr-b", type: "button", title, "aria-keyshortcuts": keys, onclick: fn }, text);
+    const tmrPause = tmrBtn("Pause", "Space", "Pause or resume (Space)", () => tmrToggle());
+    const tmrTickBtn = tmrBtn("Tick", "T", "Ticking sound on or off (T); M mutes all sound", () => tmrTickToggle());
+    tmrTickBtn.hidden = !sfx.clock?.tick;
+    const tmr = h(
+      "dialog",
+      { class: "tmr", tabIndex: -1, "aria-label": "Break timer" },
+      h(
+        "div",
+        { class: "smp-bar" },
+        h("h2", { class: "smp-h" }, "Break timer"),
+        h("button", { class: "fz-x", type: "button", "aria-label": "Close timer (Esc)", "aria-keyshortcuts": "Escape Control+3", title: "Close timer (Esc or Ctrl+3)", onclick: () => tmr.close() }, "Esc")
+      ),
+      h(
+        "div",
+        { class: "tmr-body" },
+        tmrDial,
+        h(
+          "div",
+          { class: "tmr-bar", role: "group", "aria-label": "Timer controls" },
+          tmrBtn("−1 min", "ArrowDown", "One minute less (↓ or ←)", () => tmrAdd(-1)),
+          tmrPause,
+          tmrBtn("Restart", "R", "Restart (R)", () => tmrStart(tmrTotal / TMR_MIN)),
+          tmrBtn("+1 min", "ArrowUp", "One minute more (↑ or →)", () => tmrAdd(1)),
+          tmrTickBtn
+        ),
+        h("p", { class: "tmr-hint" }, "↑ ↓ or the wheel: a minute more or less · Space: pause · R: restart · T: tick · Esc: close")
+      )
+    );
+    document.body.append(tmr);
+    function tmrPaint() {
+      const rem = tmrRem(),
+        over = rem <= 0;
+      if (over && !tmrRang) {
+        tmrRang = true;
+        if (sfx.clock?.ring) sfx.clock.ring();
+        else (sfx.touch?.(), sfx.notify?.(true)); // touch reopens the in-slide sound window, long gone after a break
+      }
+      // tick on each whole second still to come, a little ahead on the audio clock so a late frame keeps the beat
+      const beat = Math.floor(rem / 1000);
+      if (tmrTick && !tmrPaused && beat >= 1 && beat !== tmrBeat && rem - beat * 1000 < 250 && tmr.open) {
+        tmrBeat = beat;
+        sfx.clock?.tick?.(beat, (rem - beat * 1000) / 1000);
+      }
+      // the countdown rounds up (10:00 at the start, 0:00 only at zero); the overtime counts whole seconds
+      const text = over ? `+${tmrFmt(-rem)}` : tmrFmt(rem + 999),
+        sub = over ? "Time's up" : tmrPaused ? "Paused" : `Back at ${tmrWall(tmrEnd)}`;
+      if (tmrTime.textContent !== text) tmrTime.textContent = text;
+      if (tmrSub.textContent !== sub) tmrSub.textContent = sub;
+      tmrArc.style.strokeDashoffset = over ? "0" : (1 - rem / tmrTotal).toFixed(4);
+      tmr.classList.toggle("over", over);
+      tmr.classList.toggle("paused", tmrPaused && !over);
+      tmrPause.textContent = tmrPaused ? "Resume" : "Pause";
+      tmrTickBtn.setAttribute("aria-pressed", String(tmrTick));
+    }
+    function tmrTickToggle() {
+      tmrTick = !tmrTick;
+      try {
+        localStorage.setItem(TMR_TICK_KEY, tmrTick ? "1" : "0");
+      } catch {}
+      tmrPaint();
+    }
+    function tmrSet(rem) {
+      if (tmrPaused) tmrLeft = rem;
+      else tmrEnd = Date.now() + rem;
+      tmrMin = Math.max(1, Math.round(tmrTotal / TMR_MIN));
+      try {
+        localStorage.setItem(TMR_KEY, String(tmrMin));
+      } catch {}
+      tmrPaint();
+    }
+    function tmrStart(min) {
+      tmrTotal = Math.min(99, Math.max(1, Math.round(min))) * TMR_MIN;
+      tmrPaused = tmrRang = false;
+      tmrBeat = -1;
+      tmrSet(tmrTotal);
+    }
+    // a minute more or less; after zero, a minute more starts a fresh one-minute countdown
+    function tmrAdd(d) {
+      let rem = tmrRem();
+      if (d > 0) {
+        if (rem <= 0) ((rem = 0), (tmrTotal = 0), (tmrRang = false));
+        tmrTotal = Math.min(TMR_MAX, tmrTotal + TMR_MIN);
+        rem = Math.min(tmrTotal, rem + TMR_MIN);
+      } else {
+        if (rem <= TMR_MIN) return;
+        rem -= TMR_MIN;
+        tmrTotal = Math.max(rem, tmrTotal - TMR_MIN);
+      }
+      tmrSet(rem);
+    }
+    function tmrToggle() {
+      if (tmrPaused) ((tmrEnd = Date.now() + tmrLeft), (tmrPaused = false));
+      else ((tmrLeft = tmrRem()), (tmrPaused = true));
+      tmrPaint();
+    }
+    function openTimer(min = tmrMin) {
+      if (EMBED || lobby) return;
+      for (const d of [fz, smp, shr]) if (d.open) d.close();
+      if (kiosk) setKiosk(false);
+      tmrStart(min);
+      if (!tmr.open) tmr.showModal();
+      // keys go to the dialog, not the first button, so Space pauses instead of pressing it
+      tmr.focus({ preventScroll: true });
+      clearInterval(tmrIv);
+      tmrIv = setInterval(tmrPaint, 100);
+    }
+    function tmrKey(e) {
+      /** @type {any} */
+      const target = e.target;
+      const k = e.key;
+      if (e.ctrlKey && !e.altKey && !e.metaKey && (e.code === "Digit3" || k === "3")) {
+        e.preventDefault();
+        e.stopPropagation(); // else the window's Ctrl+3 reopens it
+        tmr.close();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || ((k === " " || k === "Enter") && target.closest?.("button"))) return;
+      if (k === "ArrowUp" || k === "ArrowRight") tmrAdd(1);
+      else if (k === "ArrowDown" || k === "ArrowLeft") tmrAdd(-1);
+      else if (k === " ") tmrToggle();
+      else if ((k === "r" || k === "R") && !e.repeat) tmrStart(tmrTotal / TMR_MIN);
+      else if ((k === "t" || k === "T") && !e.repeat && !tmrTickBtn.hidden) tmrTickToggle();
+      else if ((k === "m" || k === "M") && !e.repeat) toggleSound();
+      else return; // Escape closes the dialog natively
+      e.preventDefault();
+    }
+    tmr.addEventListener("keydown", tmrKey);
+    tmr.addEventListener(
+      "wheel",
+      e => {
+        e.preventDefault();
+        tmrWheel += e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+        while (Math.abs(tmrWheel) >= 100) {
+          tmrAdd(tmrWheel < 0 ? 1 : -1);
+          tmrWheel -= Math.sign(tmrWheel) * 100;
+        }
+      },
+      { passive: false }
+    );
+    tmr.addEventListener("close", () => {
+      clearInterval(tmrIv);
+      tmrIv = null;
+      tmrWheel = 0;
+      /** @type {any} */
+      const active = document.activeElement;
+      active?.blur?.();
+    });
+    for (const t of ["touchstart", "touchend"]) tmr.addEventListener(t, e => e.stopPropagation(), { passive: true });
 
     // ---------- slide map ----------
     // G (or the dock's map button) opens a full-screen overview: per band a header (title and slide range) above a grid of tiles,
@@ -2377,6 +2927,14 @@
       { class: "smp-row smp-tours", "--c": "#4493f8", "aria-labelledby": "smp-tours-h" },
       h("h3", { class: "smp-l", id: "smp-tours-h" }, "Tours", " ", h("small", {}, "filtered views of the deck, shareable by link")),
       smpTourList
+    );
+    // Break timer (below the tours): one button per length starts the countdown; the remembered length is pressed.
+    const smpTimerList = h("div", { class: "smp-tl", role: "group", "aria-label": "Break timer lengths" });
+    const smpTimer = h(
+      "section",
+      { class: "smp-row smp-tmr", "--c": "#4493f8", "aria-labelledby": "smp-tmr-h" },
+      h("h3", { class: "smp-l", id: "smp-tmr-h" }, "Break timer", " ", h("small", {}, "a ZoomIt-style countdown over the deck (Ctrl+3)")),
+      smpTimerList
     );
     // Keyboard manual (below the tours): a game-style controls screen, a full keyboard plus one card per group of
     // shortcuts. Each entry is [keys, action]; a key is a string whose "+" joins a chord ("Shift+Home").
@@ -2399,20 +2957,22 @@
           [["U"], "Back to the pattern of an example"],
         ],
       ],
-      [
-        "Jump",
-        [
-          [["Shift+Home"], "First slide of the band"],
-          [["Home", "End"], "First or last slide"],
-          [["1…9+Enter"], "Slide by number"],
-          [["/", "Ctrl+K", "⌘+K"], "Search slides"],
-          [["G"], "Slide map (this screen)"],
-          ...WIZARD_KEYS,
-        ],
-      ],
+      ["Jump", [[["Shift+Home"], "First slide of the band"], [["Home", "End"], "First or last slide"], [["1…9+Enter"], "Slide by number"], [["/", "Ctrl+K", "⌘+K"], "Search slides"], [["G"], "Slide map (this screen)"], [["B"], "Back to the tour after a jump out of it, at the same slide and step"], ...WIZARD_KEYS]],
       [
         "Show",
-        [[["N"], "Speaker notes"], [["F"], "Fullscreen"], [["K"], "Kiosk: auto-advance (Esc stops)"], [["C"], "Closed captioning (CC) in kiosk mode"], [["V"], "Voice: read captions aloud in kiosk mode"], ...SOUND_KEYS, ...SKIN_KEYS, [["Q"], "Animations on or off (also a link's motion=0)"], [["S"], "Share a link: kiosk, sound, tour, CC, voice"], [["X"], "Leave the tour or view"], [["Esc"], "Close notes or dialogs"]],
+        [
+          [["N"], "Speaker notes"],
+          [["F"], "Fullscreen"],
+          [["K"], "Kiosk: auto-advance (Esc stops)"],
+          [["C"], "Closed captioning (CC) in kiosk mode"],
+          [["V"], "Voice: read captions aloud in kiosk mode"],
+          ...SOUND_KEYS,
+          ...SKIN_KEYS,
+          [["Q"], "Animations on or off (also a link's motion=0)"],
+          [["S"], "Share a link: kiosk, sound, tour, CC, voice"],
+          [["X"], "Leave the tour or view, or forget the way back to it"],
+          [["Esc"], "Close notes or dialogs"],
+        ],
       ],
       [
         "Draw",
@@ -2423,7 +2983,22 @@
           [["R", "G", "B", "O", "Y", "P"], "In draw mode: red, green, blue, orange, yellow or pink"],
           [["E"], "In draw mode: erase the slide's drawings"],
           [["Ctrl+Z", "⌘+Z"], "In draw mode: undo the last shape"],
-          [["Esc"], "Clear the slide's drawings and leave draw mode"],
+          [["Ctrl+1"], "Zoom on or off: magnify around the pointer, which pans the view (or the dock's zoom tool)"],
+          [["+", "-"], "While zoomed: zoom in or out (or the wheel)"],
+          [["Ctrl+4"], "Spotlight on or off: dim all but a circle at the pointer (or the dock's spotlight tool)"],
+          [["[", "]"], "With the spotlight: smaller or larger (or the wheel, when not zoomed)"],
+          [["Esc"], "Leave zoom and spotlight; again, clear the slide's drawings and leave draw mode"],
+        ],
+      ],
+      [
+        "Break timer",
+        [
+          [["Ctrl+3"], "Break timer on or off (or pick a length in the slide map)"],
+          [["↑", "↓"], "In the timer: a minute more or less (also → ←, or the wheel)"],
+          [["Space"], "In the timer: pause or resume"],
+          [["R"], "In the timer: restart"],
+          [["T"], "In the timer: ticking sound on or off"],
+          [["Esc"], "Close the timer"],
         ],
       ],
       [
@@ -2434,6 +3009,7 @@
           [["Home", "End"], "First or last tile"],
           [["Enter"], "Open the slide"],
           [["T"], "Tours"],
+          [["B"], "Break timer lengths"],
           [["D"], "Design a view"],
           [["Esc", "G"], "Close the map"],
         ],
@@ -2521,8 +3097,12 @@
       L: "link",
       E: "erase",
       Z: "undo",
+      "+": "zoom",
+      "-": "zoom",
+      "[": "spot",
+      "]": "spot",
       R: "red",
-      B: "blue",
+      B: "resume",
       O: "orange",
       Y: "yellow",
       P: "pink",
@@ -2817,6 +3397,18 @@
           ),
         ].filter(Boolean)
       );
+      smpTimerList.replaceChildren(
+        ...[...new Set([...TMR_PRESETS, tmrMin])]
+          .sort((a, b) => a - b)
+          .map(m =>
+            h(
+              "button",
+              { class: "smp-tb", type: "button", "aria-pressed": String(m === tmrMin), title: `Start a ${m}-minute break timer (B to reach the timer, Tab, Enter)`, onclick: () => openTimer(m) },
+              h("b", {}, `${m} min`),
+              h("span", {}, `back at ${tmrWall(Date.now() + m * TMR_MIN)}`)
+            )
+          )
+      );
       if (!smpDesign) return;
       const spec = smpSpec(),
         first = slides.findIndex((s, i) => smpSel.has(i));
@@ -2827,7 +3419,13 @@
     const smp = h(
       "dialog",
       { class: "smp", "aria-label": "Slide map" },
-      h("div", { class: "smp-bar" }, smpHead, h("button", { class: "fz-x", type: "button", "aria-label": "Close slide map (Esc)", "aria-keyshortcuts": "Escape G", title: "Close slide map (Esc or G)", onclick: () => smp.close() }, "Esc")),
+      h(
+        "div",
+        { class: "smp-bar" },
+        smpHead,
+        h("button", { class: "fz-x", type: "button", "aria-keyshortcuts": "Control+3", title: "Start a break timer at the last length (Ctrl+3; B picks another length)", onclick: () => openTimer() }, "Break timer"),
+        h("button", { class: "fz-x", type: "button", "aria-label": "Close slide map (Esc)", "aria-keyshortcuts": "Escape G", title: "Close slide map (Esc or G)", onclick: () => smp.close() }, "Esc")
+      ),
       smpBody,
       smpDBar
     );
@@ -2899,6 +3497,7 @@
           );
         }),
         smpTours,
+        smpTimer,
         smpKeys
       );
     };
@@ -2953,8 +3552,8 @@
       const target = e.target;
       // typing a view title, or toggling a band checkbox, keeps its own keys
       if (target.matches?.("input") && e.key !== "Escape" && !(target.type === "checkbox" && e.key.startsWith("Arrow"))) return;
-      // settle the entrance so Up/Down measure final tile positions
-      for (const a of smp.getAnimations?.({ subtree: true }) || []) a.finish();
+      // settle the entrance so Up/Down measure final tile positions (finish() throws on the manual's looping gestures)
+      for (const a of smp.getAnimations?.({ subtree: true }) || []) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
       const i = smpTiles.indexOf(document.activeElement);
       let to = null;
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") to = smpTiles[Math.min(slides.length - 1, Math.max(0, (i < 0 ? cur : i) + (e.key === "ArrowRight" ? 1 : -1)))];
@@ -2965,18 +3564,18 @@
         e.preventDefault();
         smpDesignMode(false);
         return;
-      } else if (/^[tdaclTDACL]$/.test(e.key) || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) {
-        // map shortcuts: T tours, D design mode; in design mode A select all, C clear, L copy link, Ctrl+Enter apply
-        const k = e.key.toLowerCase();
-        const btn =
-          k === "t"
-            ? smpTourList.querySelector('[aria-pressed="true"]') || smpTourList.firstElementChild
-            : k === "d"
-              ? smpTourList.querySelector(".design")
-              : smpDesign && { a: smpDBar.children[1], c: smpDBar.children[2], l: smpCopy, enter: smpApply }[k];
+      } else if (/^[tdaclbTDACLB]$/.test(e.key) || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) {
+        // map shortcuts: T tours, B break timer, D design mode; in design mode A select all, C clear, L copy link, Ctrl+Enter apply
+        const k = e.key.toLowerCase(),
+          list = { t: smpTourList, b: smpTimerList }[k];
+        const btn = list
+          ? list.querySelector('[aria-pressed="true"]') || list.firstElementChild
+          : k === "d"
+            ? smpTourList.querySelector(".design")
+            : smpDesign && { a: smpDBar.children[1], c: smpDBar.children[2], l: smpCopy, enter: smpApply }[k];
         if (!btn) return;
         e.preventDefault();
-        if (k === "t") (btn.focus({ preventScroll: true }), btn.scrollIntoView({ block: "nearest" }));
+        if (list) (btn.focus({ preventScroll: true }), btn.scrollIntoView({ block: "nearest" }));
         else if (!btn.disabled) btn.click();
         return;
       } else if (e.key === "Escape" || e.key === "g" || e.key === "G") {
@@ -2992,7 +3591,7 @@
       if (smpDesign) smpDesignMode(false);
       /** @type {any} */
       const active = document.activeElement;
-      active?.blur?.();
+      if (!tmr.open) active?.blur?.(); // a length button opened the timer: keep its focus
     });
     for (const t of ["touchstart", "touchend"]) smp.addEventListener(t, e => e.stopPropagation(), { passive: true });
 
@@ -3214,6 +3813,7 @@
       el.classList.remove("active");
       void el.offsetWidth;
       el.classList.add("active");
+      clockOff = 0;
       slides[cur].enter?.(1);
     }
     // the Start click: sound, the current slide's entrance replayed from the top, then kiosk mode (fullscreen, CC, voice)
@@ -3387,13 +3987,19 @@
       VOICE_ROBOTIC = /\b(eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|fred|ralph|kathy|espeak)\b/i,
       VOICE_NATURAL = /natural|neural|premium|enhanced|studio/i,
       VOICE_ANCHOR = /\b(andrew|guy|davis|brian|christopher|eric|roger|steffan|aria|jenny|ava|emma|michelle|evan|nathan|tom|alex|aaron|samantha|allison|zoe|daniel)\b/i;
-    const voiceScore = (/** @type {SpeechSynthesisVoice} */ v) =>
-      (VOICE_NATURAL.test(v.name) ? 4 : 0) + (VOICE_ANCHOR.test(v.name) ? 2 : 0) + (VOICE_ROBOTIC.test(v.name) ? -3 : 0);
+    const voiceScore = (/** @type {SpeechSynthesisVoice} */ v) => (VOICE_NATURAL.test(v.name) ? 4 : 0) + (VOICE_ANCHOR.test(v.name) ? 2 : 0) + (VOICE_ROBOTIC.test(v.name) ? -3 : 0);
     const voicePick = () => {
       const all = (TTS.getVoices?.() || []).filter(v => v.localService && !VOICE_NOVELTY.test(v.name)),
         lang = (document.documentElement.lang || navigator.language || "en").slice(0, 2).toLowerCase(),
-        mine = all.filter(v => String(v.lang || "").toLowerCase().startsWith(lang)),
-        pool = (mine.length ? mine : all).map((v, i) => ({ v, s: voiceScore(v) * 100 - i })).sort((a, b) => b.s - a.s).map(x => x.v),
+        mine = all.filter(v =>
+          String(v.lang || "")
+            .toLowerCase()
+            .startsWith(lang)
+        ),
+        pool = (mine.length ? mine : all)
+          .map((v, i) => ({ v, s: voiceScore(v) * 100 - i }))
+          .sort((a, b) => b.s - a.s)
+          .map(x => x.v),
         first = pool[0] || null;
       return [first, pool[1] || first];
     };
@@ -3646,7 +4252,7 @@
       }
 
       if (capOn) capFrame();
-      if (!lobby) slides[cur]?.tick?.(t);
+      if (!lobby && !parked()) slides[cur]?.tick?.(t - clockOff);
       requestAnimationFrame(frame);
     }
 
@@ -3686,5 +4292,5 @@
     };
   }
 
-  window.CracktroDeck = { h, letters, resetIndex, create, font, reducedMotion, embed: EMBED };
+  window.CracktroDeck = { h, letters, resetIndex, create, font, reducedMotion, now, embed: EMBED };
 })();
