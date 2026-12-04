@@ -50,13 +50,13 @@
 package workflow
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
 )
 
@@ -313,7 +313,7 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 
 		// Parse guard policy fields directly under github.
 		if _, ok := configMap["repos"]; ok {
-			config.reposParseErr = errors.New("'tools.github.repos' is no longer supported; use 'tools.github.allowed-repos' instead")
+			config.reposParseErr = parser.ErrRemovedGitHubRepos
 		} else if allowedRepos, ok := configMap["allowed-repos"]; ok {
 			config.AllowedRepos, config.reposParseErr = parseGitHubReposScope(allowedRepos)
 			if config.reposParseErr != nil {

@@ -70,7 +70,7 @@ func TestDeriveWriteSinkGuardPolicyFromWorkflow(t *testing.T) {
 			workflowData: &WorkflowData{
 				Tools: map[string]any{
 					"github": map[string]any{
-						"repos":         "all",
+						"allowed-repos": "all",
 						"min-integrity": "none",
 					},
 				},
@@ -84,7 +84,7 @@ func TestDeriveWriteSinkGuardPolicyFromWorkflow(t *testing.T) {
 			workflowData: &WorkflowData{
 				Tools: map[string]any{
 					"github": map[string]any{
-						"repos":         "myorg/myrepo",
+						"allowed-repos": "myorg/myrepo",
 						"min-integrity": "approved",
 					},
 				},
@@ -327,7 +327,7 @@ func TestAllNonGitHubMCPServersGetWriteSinkWhenGitHubHasAllowOnly(t *testing.T) 
 		{
 			name: "repos=all min-integrity=none",
 			githubConfig: map[string]any{
-				"repos":         "all",
+				"allowed-repos": "all",
 				"min-integrity": "none",
 			},
 			expectedAccept: []string{"*"},
@@ -336,7 +336,7 @@ func TestAllNonGitHubMCPServersGetWriteSinkWhenGitHubHasAllowOnly(t *testing.T) 
 		{
 			name: "repos=public min-integrity=approved",
 			githubConfig: map[string]any{
-				"repos":         "public",
+				"allowed-repos": "public",
 				"min-integrity": "approved",
 			},
 			expectedAccept: []string{"*"},
@@ -345,7 +345,7 @@ func TestAllNonGitHubMCPServersGetWriteSinkWhenGitHubHasAllowOnly(t *testing.T) 
 		{
 			name: "repos=specific-repo min-integrity=approved",
 			githubConfig: map[string]any{
-				"repos":         "myorg/myrepo",
+				"allowed-repos": "myorg/myrepo",
 				"min-integrity": "approved",
 			},
 			expectedAccept: []string{"private:myorg/myrepo"},
@@ -354,7 +354,7 @@ func TestAllNonGitHubMCPServersGetWriteSinkWhenGitHubHasAllowOnly(t *testing.T) 
 		{
 			name: "repos=owner-wildcard min-integrity=merged",
 			githubConfig: map[string]any{
-				"repos":         "myorg/*",
+				"allowed-repos": "myorg/*",
 				"min-integrity": "merged",
 			},
 			expectedAccept: []string{"private:myorg"},
@@ -441,7 +441,7 @@ func TestNonGitHubMCPServersGetGuardPoliciesWhenGitHubConfigured(t *testing.T) {
 	workflowData := &WorkflowData{
 		Tools: map[string]any{
 			"github": map[string]any{
-				"repos":         "all",
+				"allowed-repos": "all",
 				"min-integrity": "none",
 			},
 		},

@@ -320,6 +320,15 @@ func isExactGitHubRepositoryExpression(value string) bool {
 	return value == githubRepositoryExpression
 }
 
+func githubGuardRepositoryScope(githubTool map[string]any) (any, bool) {
+	if _, exists := githubTool["repos"]; exists {
+		// Invalid raw configurations must not widen to the default "all" scope.
+		return []string{}, true
+	}
+	repos, exists := githubTool["allowed-repos"]
+	return repos, exists
+}
+
 func normalizeGitHubRepositoryInReposScope(repos any) any {
 	switch r := repos.(type) {
 	case string:

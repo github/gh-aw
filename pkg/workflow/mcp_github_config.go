@@ -477,7 +477,7 @@ func getGitHubGuardPolicies(githubTool map[string]any) map[string]any {
 	}
 	hasToolCallLimits := len(toolCallLimits) > 0
 
-	repos, hasRepos := githubTool["allowed-repos"]
+	repos, hasRepos := githubGuardRepositoryScope(githubTool)
 	integrity, hasIntegrity := githubTool["min-integrity"]
 	if hasRepos || hasIntegrity || hasToolCallLimits {
 		policy := map[string]any{}

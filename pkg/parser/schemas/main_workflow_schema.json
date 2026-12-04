@@ -5191,6 +5191,7 @@
                 "repos": {
                   "description": "Unsupported. Use 'allowed-repos' instead.",
                   "deprecated": true,
+                  "not": {},
                   "x-deprecation-message": "'tools.github.repos' is no longer supported. Use 'tools.github.allowed-repos' instead. Run 'gh aw fix' to automatically migrate."
                 },
                 "min-integrity": {

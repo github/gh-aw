@@ -18,6 +18,10 @@ and mixed edits continue to require write-or-higher repository permission.
 
 ### Breaking changes
 
+`tools.github.repos` is no longer supported. Rename it to
+`tools.github.allowed-repos`, or run `gh aw fix` to migrate, then recompile.
+If both fields are present, remove `repos` and review `allowed-repos`.
+
 Cursor and Kiro vendor API, authentication, and CLI download hosts are no
 longer included in engine defaults. Workflows importing either engine must append
 `cursor-vendor` or `kiro-vendor` to their existing `network.allowed` list,
