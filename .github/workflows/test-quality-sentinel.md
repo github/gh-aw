@@ -116,9 +116,18 @@ pre-agent-steps:
         exit 0
       fi
 
-      # List of changed test files
-      if ! gh pr diff "$PR_NUMBER" --name-only > /tmp/gh-aw/agent/changed-files.txt; then
-        write_prefetch_fallback "unable to fetch PR file list"
+      BASE_SHA="${EXPR_GITHUB_EVENT_PULL_REQUEST_BASE_SHA:-}"
+      if [ -z "$BASE_SHA" ]; then
+        BASE_SHA="$(jq -r '.baseRefOid // empty' /tmp/gh-aw/agent/pr-meta.json)"
+      fi
+      if [ -z "$BASE_SHA" ] || [ "$(git rev-parse HEAD)" != "$CURRENT_HEAD_SHA" ]; then
+        write_prefetch_fallback "PR checkout or base history is unavailable"
+        exit 0
+      fi
+
+      # Use local history because GitHub's whole-PR diff endpoint rejects large PRs.
+      if ! git diff "$BASE_SHA...HEAD" --name-only > /tmp/gh-aw/agent/changed-files.txt; then
+        write_prefetch_fallback "unable to compute PR file list from local base history"
         exit 0
       fi
       grep -E '(_test\.go|\.test\.cjs|\.test\.js)$' \
@@ -126,13 +135,12 @@ pre-agent-steps:
 
       # Diff for test files only; capped at 40 KB to control cache token costs
       if [ -s /tmp/gh-aw/agent/test-files.txt ]; then
-        # gh pr diff accepts a PR argument, not git-style pathspecs.
-        if ! gh pr diff "$PR_NUMBER" --color=never \
+        if ! git diff "$BASE_SHA...HEAD" --no-ext-diff --no-color \
           | awk '
               /^diff --git / { keep = ($0 ~ / "?b\/.*(_test\.go|\.test\.cjs|\.test\.js)"?$/) }
               keep { print }
             ' > /tmp/gh-aw/agent/test-diff-full.txt; then
-          write_prefetch_fallback "unable to fetch test file diff"
+          write_prefetch_fallback "unable to compute test file diff"
           exit 0
         fi
         if [ ! -s /tmp/gh-aw/agent/test-diff-full.txt ] || \
@@ -147,10 +155,6 @@ pre-agent-steps:
         : > /tmp/gh-aw/agent/test-diff.txt
       fi
 
-      BASE_SHA="${EXPR_GITHUB_EVENT_PULL_REQUEST_BASE_SHA:-}"
-      if [ -z "$BASE_SHA" ]; then
-        BASE_SHA="$(jq -r '.baseRefOid // empty' /tmp/gh-aw/agent/pr-meta.json)"
-      fi
       if [ -z "$BASE_SHA" ] || \
          ! git diff "$BASE_SHA...HEAD" --numstat > /tmp/gh-aw/agent/diff-numstat.txt; then
         write_prefetch_fallback "unable to compute PR diff statistics from local base history"

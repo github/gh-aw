@@ -138,13 +138,15 @@ func TestSentinelPrefetchDiffEvidence(t *testing.T) {
 	}{
 		{name: "Go and JS sections with spaces", diff: diff},
 		{name: "quoted diff paths", diff: strings.Replace(diff, "a/scripts/a test.test.cjs b/scripts/a test.test.cjs", `"a/scripts/a test.test.cjs" "b/scripts/a test.test.cjs"`, 1)},
+		{name: "more than 300 changed files", mode: "large-pr", diff: diff},
 		{name: "exact byte limit", diff: section + strings.Repeat("x", 40000-len(section)-1) + "\n"},
-		{name: "fetch error", mode: "fail-diff", diff: diff, unavailable: "unable to fetch test file diff"},
+		{name: "diff error", mode: "fail-diff", diff: diff, unavailable: "unable to compute test file diff"},
 		{name: "empty test diff", diff: "diff --git a/main.go b/main.go\n+code\n", unavailable: "test file diff is missing"},
 		{name: "over byte limit", diff: section + strings.Repeat("x", 40001-len(section)), unavailable: "exceeds the 40 KB"},
 		{name: "stale metadata", mode: "stale-metadata", diff: diff, unavailable: "PR metadata does not match"},
 		{name: "head changes during fetch", mode: "changed-head", diff: diff, unavailable: "PR head changed"},
-		{name: "local diff unavailable", mode: "fail-git", diff: diff, unavailable: "unable to compute PR diff statistics"},
+		{name: "wrong checkout", mode: "wrong-checkout", diff: diff, unavailable: "PR checkout or base history is unavailable"},
+		{name: "local diff unavailable", mode: "fail-git", diff: diff, unavailable: "unable to compute PR file list"},
 		{name: "slash-command head and base resolution", mode: "slash-command", diff: diff},
 		{name: "no tests clears restored evidence", mode: "no-tests", cache: true},
 		{name: "wrong PR cache is refreshed", diff: diff, cache: true},
@@ -171,25 +173,28 @@ if [ "$1 $2" = "pr view" ]; then
   else
     echo "Unexpected metadata arguments: $*" >&2; exit 1
   fi
-elif [ "$*" = "pr diff 42 --name-only" ]; then
-  if [ "$MODE" != no-tests ]; then
-    printf '%s\n' pkg/example_test.go
-    if [ "$TEST_COUNT" = 2 ]; then printf '%s\n' 'scripts/a test.test.cjs'; fi
-  fi
-elif [ "$*" = "pr diff 42 --color=never" ]; then
-  if [ "$MODE" = fail-diff ]; then
-    printf 'diff --git a/pkg/example_test.go b/pkg/example_test.go\n+partial\n'
-    echo 'gh: fixture HTTP 503' >&2; exit 1
-  fi
-  cat "$FIXTURE/diff"
 else
   echo "Unexpected gh arguments: $*" >&2; exit 1
 fi
 `
 			require.NoError(t, os.WriteFile(filepath.Join(bin, "gh"), []byte(gh), 0o700))
 			require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(`#!/bin/bash
-if [ "$MODE" = fail-git ]; then echo 'fatal: fixture missing base history' >&2; exit 1; fi
 case "$*" in
+  "rev-parse HEAD")
+    if [ "$MODE" = wrong-checkout ]; then echo wrong-head; else echo head-42; fi ;;
+  "diff base-42...HEAD --name-only")
+    if [ "$MODE" = fail-git ]; then echo 'fatal: fixture missing base history' >&2; exit 1; fi
+    if [ "$MODE" = large-pr ]; then for i in {1..301}; do echo "generated/$i.lock.yml"; done; fi
+    if [ "$MODE" != no-tests ]; then
+      printf '%s\n' pkg/example_test.go
+      if [ "$TEST_COUNT" = 2 ]; then printf '%s\n' 'scripts/a test.test.cjs'; fi
+    fi ;;
+  "diff base-42...HEAD --no-ext-diff --no-color")
+    if [ "$MODE" = fail-diff ]; then
+      printf 'diff --git a/pkg/example_test.go b/pkg/example_test.go\n+partial\n'
+      echo 'fatal: fixture diff failure' >&2; exit 1
+    fi
+    cat "$FIXTURE/diff" ;;
   "diff base-42...HEAD --numstat"|"diff base-42...HEAD --diff-filter=A --name-only") exit 0 ;;
   *) echo "Unexpected git arguments: $*" >&2; exit 1 ;;
 esac
@@ -234,7 +239,7 @@ esac
 				assert.Empty(t, read("test-diff.txt"))
 				assert.NoFileExists(t, filepath.Join(agent, "test-data-head-sha.txt"))
 				if tc.mode == "fail-diff" {
-					assert.Contains(t, string(output), "gh: fixture HTTP 503", "Fetch stderr must remain visible")
+					assert.Contains(t, string(output), "fatal: fixture diff failure", "Diff stderr must remain visible")
 				}
 				return
 			}
