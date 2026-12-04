@@ -78,7 +78,7 @@ After the agent starts on a learning run, the evals job asks one built-in questi
 
 A generic `infrastructure_error` report does not make an otherwise passing run incomplete. When a run does need an environment diagnosis, the judge receives a bounded list of report details without that generic reason. If the run reports that secret redaction failed, no evidence is sent to the judge.
 
-The routing history keeps the quality answer for a pass, the environment answer and error categories for a failure, and neither answer for a skipped run. Check the routing history step summary or `gh aw routing status` to see the answers. When the judge grades a passing run `NO`, that run counts as a failure in the model's success rate without extending its failure streak, benching the model, or keeping a workflow on hold. A `YES` or `UNKNOWN` quality answer, no answer, and the environment answer on failures do not change how a run counts or its failure report. The evidence sent to the judge is not added to the evals artifact or routing history. The built-in judge skips runs if the workflow's own evals could not be evaluated or the current model identity is unavailable for anonymization.
+The routing history keeps the quality answer for a pass, the environment answer and error categories for a failure, and neither answer for a skipped run. Check the routing history step summary or `gh aw routing status` to see the answers. When the judge grades a passing run `NO`, that run counts as a failure in the model's success rate without extending its failure streak, benching the model, or keeping a workflow on hold. When the judge grades a failing run `environment: YES`, the run is recorded as `not counted (environment_failure)` so it does not lower the model's success rate, extend its failure streak, or trigger a model switch, while `NO`, `UNKNOWN`, or missing answers still count as failures. A `YES` or `UNKNOWN` quality answer or no quality answer does not change how a passing run counts. The evidence sent to the judge is not added to the evals artifact or routing history. The built-in judge skips runs if the workflow's own evals could not be evaluated or the current model identity is unavailable for anonymization.
 
 While Decisions usage is [unpriced](https://github.com/github/gh-aw/issues/82243), the daily credit guard's artifact backend can estimate the whole run at its configured per-run credit limit. The judge does not add a dependency to the repo-memory ledger, which continues to stage evals usage only for workflows with their own evals questions.
 
@@ -117,6 +117,13 @@ gh aw routing status issue-triage
 When every model adaptive routing would try has failed since the workflow last succeeded, live learning holds the workflow on its best-known model. The model still runs, but failures during the hold don't count against it. The next successful run or an edit to the workflow ends the hold.
 
 The failure issue and the routing history step summary explain the hold. In observe mode they show what live learning would have done, without changing which model runs. Use `gh aw routing status <workflow>` to see the recorded routing state.
+
+When the agent job fails on a learning run and the routing judge answers `YES` or `NO` to its environment-failure question, the failure issue adds one fixed sentence to that same note (or its own note when the workflow is not held):
+
+- `YES`: "The routing judge thinks this failure was outside the model's control, so the workflow itself probably needs a fix." The run is not counted against the model, and the failure likely comes from the workflow, repository, permissions, or an external outage rather than model quality.
+- `NO`: "The routing judge thinks this failure came from the model, not the workflow." The run counts against the model as a normal failure.
+
+An `UNKNOWN` answer, no answer, or a failure after a succeeding agent job adds nothing to the failure issue, and the judge's own words are never copied into the issue.
 
 ## Verify an observe pilot
 

@@ -195,6 +195,17 @@ function servedPrimaryEvidence(routing, usage, subAgentModels) {
   return { actualPair, servedMain };
 }
 
+/** @param {unknown[]} events */
+function routingJudgeAnswers(events) {
+  const answers = new Map();
+  for (const event of events) {
+    if (!isRecord(event) || event.type !== "eval.result" || event.provenance?.component !== "eval" || event.provenance?.phase !== "evals") continue;
+    const { id, answer } = event.data ?? {};
+    if (ROUTING_JUDGE_IDS.includes(id) && ["YES", "NO", "UNKNOWN"].includes(answer)) answers.set(id, answer);
+  }
+  return answers;
+}
+
 /**
  * Request IDs whose agent-phase routing record identifies them as classifier calls.
  * @param {Map<string, Record<string, any> | null>} routes
@@ -272,12 +283,7 @@ function sessionEvidence(events, subAgentModels) {
   const selectionSource = typeof selection?.selectionSource === "string" ? selection.selectionSource : null;
   const fallbackReason = typeof selection?.fallbackReason === "string" ? selection.fallbackReason : null;
   const fallbackTier = typeof selection?.fallbackTier === "string" ? selection.fallbackTier : null;
-  const answers = new Map();
-  for (const event of events) {
-    if (!isRecord(event) || event.type !== "eval.result" || event.provenance?.component !== "eval" || event.provenance?.phase !== "evals") continue;
-    const { id, answer } = event.data ?? {};
-    if (ROUTING_JUDGE_IDS.includes(id) && ["YES", "NO", "UNKNOWN"].includes(answer)) answers.set(id, answer);
-  }
+  const answers = routingJudgeAnswers(events);
   const execution = events.filter(event => isRecord(event) && event.type === "agent.execution" && event.provenance?.component === "execution" && event.provenance?.phase === "agent").at(-1);
   let errors;
   try {
@@ -900,6 +906,7 @@ async function main(options = {}) {
       receipt: evidence.receipt ?? null,
       prepare: config.prepare,
       quality: evidence.quality ?? null,
+      environment: evidence.environment ?? null,
       pre_selection_failure: Boolean(evidence.preSelectionFailure),
       listing,
       reconciliation,
@@ -1060,4 +1067,4 @@ function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalie
   return lines.join("\n") + "\n";
 }
 
-module.exports = { BRANCH_PREFIX, RUNS_FILE, checkoutHistoryBranch, formatRunSummary, holdNotice, ineligibility, listRuns, main, pairName, readConfig, readHistory, runCost, selectionReceipt, sessionEvidence };
+module.exports = { BRANCH_PREFIX, RUNS_FILE, checkoutHistoryBranch, formatRunSummary, holdNotice, ineligibility, listRuns, main, pairName, readConfig, readHistory, routingJudgeAnswers, runCost, selectionReceipt, sessionEvidence };
