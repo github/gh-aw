@@ -186,6 +186,7 @@ Nonempty `safeoutputs.jsonl` != publication.
 | `NO_LABELS_PROVIDED`|Requested/existing labels.|Supply valid labels; don't claim mutation.|
 | `REQUIRED_LABELS_MISMATCH`, `REQUIRED_TITLE_PREFIX_MISMATCH`|Labels/title vs guards.|Respect deliberate skip; fix mistaken target/config only.|
 | `TARGET_LOCKED`, `NOT_AWAITING_APPROVAL`|Lock/approval state.|Respect state; no unrelated unlock/approval.|
+| `STALE_WORKFLOW_RUN_HEAD`|Run head SHA vs the pull request's current head.|Approve a run for the current head; never approve a stale run.|
 | `DAILY_AIC_QUOTA_STOP`, `quota_reserve`, `quota_exhausted`, `rate_limited`|Quota/retry-not-before.|Stop/defer within bounds; missing accounting != zero.|
 | `AIC_USAGE_UNKNOWN`, `AIC_USAGE_UNPRICED`|Missing/unpriced usage.|Fix access/pricing; budget unknown.|
 | `permission_denied`|Business response; operation authority.|Fix authorized credentials/permissions, not quota.|
@@ -262,6 +263,7 @@ or bypass profiles/effect scope.
 | `dispatch_missing`, `dispatch_state_conflict`, `run_binding_conflict`, `work_queue_assignment_unknown`|Dispatch state; bound workflow/run/attempt.|Rerun only the bound run; else `release`.|
 | `work_queue_effect_scope_denied` (E004)|Target repo vs profile `effect_scope`.|Target the worker's repository.|
 | `issue_binding_conflict`, `issue_binding_invalid`|Unique Work-to-Issue binding; valid Issue-closed event.|Use the bound Issue and a valid closure event; never adopt another Work's Issue.|
+| `tracker_binding_conflict`|One Work per tracker; immutable tracker link and update.|Keep the Work's existing tracker; never link one tracker to two Work.|
 | `approval_required`|Issue continuation's approval observation.|Wait until the approval gate is ready before claiming the continuation.|
 | `continuation_receipt_missing`, `continuation_authorization_scope_changed`|Accepted receipt and authorized successor scope.|Provide the accepted receipt and keep the successor within its authorized scope.|
 | `continuation_writes_prohibited`|Work effect contract and requested continuation route.|Use a route permitted by the effect contract; do not create an approval Issue for prohibited writes.|
