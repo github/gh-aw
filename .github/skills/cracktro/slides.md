@@ -378,6 +378,29 @@ sandbox, firewall, read-only token, MCP gateway, defense layers, AWF
 - And if the agent needs to change something, say open an issue, how does that happen?
 - Writes happen only through safe outputs, and those are scanned before anything is applied.
 
+### Sandboxed Steps {#sandboxed-steps}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Experimental sandboxed run steps put individual deterministic workflow steps inside the firewall sandbox with their own network policy: allowed domains, wildcards and ecosystems, blocked destinations that win over a matching wildcard, an empty list that denies all egress, and an optional memory cap. Least privilege extends beyond the agent, but the sandbox limits network egress only and is not yet a boundary for untrusted code.
+
+#### Keywords
+
+sandboxed run steps, step sandbox, experimental, AWF, network allowed, network blocked, deny all egress, egress firewall, ecosystem identifiers, memory limit, least privilege, deterministic steps, pre-steps, post-steps
+
+#### Captions
+
+- Least privilege is not just for the agent. Can a plain workflow step get its own sandbox too?
+- Yes, with experimental sandboxed run steps. Add network or sandbox to a run step, and it runs inside the firewall.
+- So an install step only reaches the package registry, and a processing step reaches nothing at all?
+- Exactly. An empty allowed list denies all egress, and blocked entries win over a matching wildcard.
+- And what does the sandbox not cover?
+- It limits network egress only. The workspace stays writable, and it is not yet a boundary for untrusted code.
+
 ### Integrity filtering {#integrity-filtering}
 
 #### Notes

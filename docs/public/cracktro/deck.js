@@ -2445,6 +2445,63 @@
   .nz-rej b { font: 700 16px/1 var(--mono); letter-spacing: .08em; color: #ffa657; }
   .nz-rej span { font: 500 13px/1 var(--mono); color: #d1d7e0; }
 
+  /* ---- Sandboxed Steps (sbx-) ---- */
+  .sbx { --lg: #79c0ff; }
+  .slide-head h2.sbx-h { font-size: 100px; }
+  .sbx-src { position: absolute; left: 110px; top: 250px; font: 500 17px/1 var(--mono); color: #9198a1; letter-spacing: .02em; }
+  .sbx-sim { position: absolute; left: 850px; top: 250px; font: 600 16px/1 var(--mono); letter-spacing: .14em; color: #79c0ff; }
+  .sbx-yaml { position: absolute; left: 90px; top: 296px; width: 720px; border-radius: 16px; background: #0d1117f2; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; }
+  .active .sbx-yaml { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .25s; }
+  .sbx-yaml .cm-tab { height: 44px; font-size: 18px; }
+  .sbx-yaml .cm-tab .sv { font-size: 14px; letter-spacing: .08em; }
+  .sbx-code { padding: 12px 0 14px; font: 500 19px/26px var(--mono); color: #e6edf3; white-space: pre; }
+  .sbx-l { padding: 0 22px; transition: background .35s, opacity .35s, box-shadow .35s; }
+  .sbx-l.hot { background: #4493f81f; box-shadow: inset 4px 0 #4493f8; }
+  .sbx-l.dim { opacity: .38; }
+  .sbx-k { color: #79c0ff; } .sbx-v { color: #e6edf3; } .sbx-c { color: #8b949e; }
+  .sbx-lane { position: absolute; left: 850px; width: 980px; height: 176px; cursor: pointer; opacity: .4; transition: opacity .4s; }
+  .active .sbx-box { animation: rise .7s cubic-bezier(.2,.9,.2,1) both .5s; }
+  .sbx-lane.on { opacity: 1; }
+  .sbx-lane:focus-visible { outline: 3px solid #79c0ff; outline-offset: 6px; border-radius: 18px; }
+  .sbx-box { position: absolute; left: 0; top: 0; width: 330px; height: 176px; box-sizing: border-box; padding: 16px 20px; border-radius: 16px; border: 2px dashed #4493f8; background: #0d1117f2; display: flex; flex-direction: column; gap: 9px; transition: background .4s, box-shadow .4s; }
+  .sbx-lane.hot .sbx-box { background: #4493f81a; box-shadow: 0 0 40px -14px #4493f855; }
+  .sbx-box i { display: flex; align-items: center; gap: 10px; font: 600 14px/1 var(--mono); font-style: normal; letter-spacing: .14em; color: #79c0ff; }
+  .sbx-box i b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #4493f8; color: #0d1117; font-size: 15px; letter-spacing: 0; }
+  .sbx-box strong { font-size: 26px; line-height: 1.1; color: #f0f6fc; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
+  .sbx-box code { font: 500 15px/1.2 var(--mono); color: #c9d1d9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sbx-pol { margin-top: auto; align-self: flex-start; padding: 6px 10px; border-radius: 8px; border: 1px solid #3d444d; background: #161b22; font: 500 15px/1 var(--mono); color: #e6edf3; }
+  .sbx-gate { position: absolute; left: 503px; top: 4px; bottom: 4px; border-left: 3px dashed #6e7681; }
+  .sbx-rqs { position: absolute; left: 360px; top: 7px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+  .sbx-rq { display: flex; align-items: center; gap: 14px; height: 46px; visibility: hidden; }
+  .sbx-lane.on .sbx-rq { visibility: visible; }
+  .sbx-trk { position: relative; width: 200px; height: 4px; border-radius: 2px; background: #30363d; }
+  .sbx-trk::before { content: ""; position: absolute; inset: 0; border-radius: 2px; transform-origin: 0 50%; }
+  .sbx-rq.ok .sbx-trk::before { background: #4493f8; }
+  .sbx-rq.no .sbx-trk::before { right: 38%; background: #db6d28; }
+  .sbx-rq.no .sbx-trk::after { content: "✕"; position: absolute; left: calc(62% - 8px); top: -9px; font: 700 22px/1 var(--mono); color: #ffa657; }
+  .active .sbx-lane.on .sbx-trk::before { animation: sbx-go .5s cubic-bezier(.4,0,.2,1) both calc(var(--r) * 420ms + 200ms); }
+  .active .sbx-lane.on .sbx-rq.no .sbx-trk::after { animation: sbx-in .3s ease-out both calc(var(--r) * 420ms + 700ms); }
+  @keyframes sbx-go { from { transform: scaleX(0); } to { transform: none; } }
+  @keyframes sbx-in { from { opacity: 0; } }
+  .sbx-chip { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 14px; row-gap: 3px; align-items: baseline; width: 380px; box-sizing: border-box; padding: 6px 14px; border-radius: 10px; border: 2px solid #4493f8; background: #4493f81a; }
+  .active .sbx-lane.on .sbx-chip { animation: rise .45s cubic-bezier(.2,.9,.2,1) both calc(var(--r) * 420ms + 650ms); }
+  .sbx-chip b { font: 600 18px/1.1 var(--mono); color: #f0f6fc; white-space: nowrap; }
+  .sbx-chip em { justify-self: end; font: 700 14px/1 var(--mono); font-style: normal; letter-spacing: .08em; color: #79c0ff; white-space: nowrap; }
+  .sbx-chip small { grid-column: 1 / -1; font: 500 13px/1.1 var(--mono); color: #9198a1; white-space: nowrap; }
+  .sbx-rq.no .sbx-chip { border-style: dashed; border-color: #db6d28; background: #db6d2814; }
+  .sbx-rq.no .sbx-chip b { color: #c9d1d9; text-decoration: line-through 2px #ffa657; }
+  .sbx-rq.no .sbx-chip em { color: #ffa657; }
+  .sbx-hint { position: absolute; left: 110px; top: 888px; width: 1700px; margin: 0; font: 500 30px/1.3 var(--sans); color: #e6edf3; transition: opacity .4s; }
+  .sbx.p-end .sbx-hint { opacity: 0; }
+  .sbx-bounds { position: absolute; left: 90px; top: 872px; width: 1740px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; pointer-events: none; }
+  .sbx-card { height: 138px; box-sizing: border-box; padding: 16px 20px; border-radius: 14px; border: 1px solid #3d444d; border-top: 4px solid #4493f8; background: #161b22f2; opacity: 0; transform: translateY(12px); transition: opacity .4s, transform .4s; transition-delay: calc(var(--i) * 90ms); }
+  .sbx-card:nth-child(4) { border-top-color: #db6d28; }
+  .sbx.p-end .sbx-card { opacity: 1; transform: none; }
+  .sbx-card i { display: block; margin-bottom: 10px; font: 600 15px/1 var(--mono); font-style: normal; letter-spacing: .14em; color: #79c0ff; }
+  .sbx-card:nth-child(4) i { color: #ffa657; }
+  .sbx-card span { font: 500 20px/1.3 var(--sans); color: #e6edf3; }
+  /* ---- /Sandboxed Steps ---- */
+
   /* --- turn automation into value --- */
   .tv .slide-head h2 { --lg: #5fed83; }
   .tv-live { position: absolute; right: 110px; top: 120px; display: flex; align-items: center; gap: 14px; padding: 16px 26px; border-radius: 99px; background: #161b22e8; border: 1px solid #3d444d;
@@ -5811,6 +5868,7 @@
       last = 0;
     slides.push({
       group: "security",
+      key: "safety-and-control",
       notes:
         "What: The security architecture as one pipeline: inputs filtered and sanitized; the agent sandboxed (a container or an experimental micro-VM) with a read-only token; model calls through an API proxy, so no keys live inside; traffic through an egress firewall and the MCP gateway, which brokers tool calls; writes only requested as safe outputs, scanned, then applied by a separate job.\nWhy: Assume the agent can be manipulated: it should hold nothing worth stealing and change nothing directly.\nWhen: This is the default posture for every workflow; the next slides zoom into each layer.",
       enter() {
@@ -5901,6 +5959,162 @@
         [0, 1].map(i => h("div", { class: "sec-arrow", "--i": i, style: { left: `${BX[i] + 500}px` } }, "→")),
         lane
       ),
+    });
+  }
+
+  // Sandboxed Steps: experimental sandboxed run steps; three run: steps each get their own AWF sandbox and egress policy
+  // (python ecosystem only, allowed: [] deny-all with a memory cap, allow-list plus a blocked subdomain); simulated requests pass or are refused
+  {
+    const YAML = [
+      "steps:",
+      "  - name: Install dependencies",
+      "    run: pip install -r requirements.txt",
+      "    network:",
+      "      allowed: [python]",
+      "  - name: Process data",
+      "    run: python3 analyze.py",
+      "    network:",
+      "      allowed: []        # deny all egress",
+      "    sandbox:",
+      "      memory: 4g",
+      "  - name: Sync results",
+      "    run: ./sync.sh",
+      "    network:",
+      '      allowed: [api.example.com, "*.example.org"]',
+      "      blocked: [metrics.example.org]",
+      "      firewall:",
+      "        log-level: debug",
+    ];
+    // each step: YAML line range, sandbox card, simulated requests [host, allowed?, reason]
+    const STEPS = [
+      {
+        lines: [1, 4],
+        name: "Install dependencies",
+        cmd: "pip install -r requirements.txt",
+        policy: "allowed: [python]",
+        reqs: [
+          ["pypi.org", true, "python ecosystem"],
+          ["files.pythonhosted.org", true, "python ecosystem"],
+          ["github.com", false, "not in allowed"],
+        ],
+        hint: "Install: only the python ecosystem is reachable, so PyPI answers and github.com is refused.",
+      },
+      {
+        lines: [5, 10],
+        name: "Process data",
+        cmd: "python3 analyze.py",
+        policy: "allowed: [] · memory: 4g",
+        reqs: [
+          ["pypi.org", false, "allowed: [] denies all"],
+          ["api.example.com", false, "allowed: [] denies all"],
+          ["github.com", false, "allowed: [] denies all"],
+        ],
+        hint: "Process: an empty allowed list denies all egress, and the container memory is capped at 4g.",
+      },
+      {
+        lines: [11, 17],
+        name: "Sync results",
+        cmd: "./sync.sh",
+        policy: "allowed + blocked lists",
+        reqs: [
+          ["api.example.com", true, "listed in allowed"],
+          ["data.example.org", true, 'matches "*.example.org"'],
+          ["metrics.example.org", false, "blocked wins over wildcard"],
+        ],
+        hint: "Integrate: listed hosts and wildcards pass, and a blocked entry wins over a matching wildcard.",
+      },
+    ];
+    const LAST = STEPS.length + 1;
+    const INTRO = "Each run: step gets its own AWF sandbox and egress policy. Press → to run step 1.";
+    const tint = s => {
+      const m = s.match(/^(\s*(?:- )?)([\w-]+)(:)(.*?)(\s+#.*)?$/);
+      if (!m) return h("span", { class: "sbx-v" }, s);
+      return [m[1], h("span", { class: "sbx-k" }, m[2]), m[3], h("span", { class: "sbx-v" }, m[4]), m[5] ? h("span", { class: "sbx-c" }, m[5]) : null];
+    };
+    const yLines = YAML.map(s => h("div", { class: "sbx-l" }, tint(s)));
+    const hint = h("p", { class: "sbx-hint", "aria-live": "polite" }, INTRO);
+    let p = 0;
+    const lanes = STEPS.map((st, i) =>
+      h(
+        "div",
+        {
+          class: "sbx-lane",
+          role: "button",
+          tabindex: "0",
+          "aria-label": `Show step ${i + 1}: ${st.name}, ${st.policy}`,
+          onclick: e => (e.stopPropagation(), show(i + 1)),
+          style: { top: `${296 + i * 190}px` },
+        },
+        h("div", { class: "sbx-box" }, h("i", {}, h("b", {}, String(i + 1)), "AWF SANDBOX"), h("strong", {}, st.name), h("code", {}, "$ " + st.cmd), h("span", { class: "sbx-pol" }, st.policy)),
+        h("div", { class: "sbx-gate", "aria-hidden": "true" }),
+        h(
+          "ul",
+          { class: "sbx-rqs" },
+          st.reqs.map(([host, ok, why], r) =>
+            h(
+              "li",
+              { class: "sbx-rq " + (ok ? "ok" : "no"), "--r": r, "aria-label": `${host}: ${ok ? "allowed" : "blocked"}, ${why}` },
+              h("span", { class: "sbx-trk", "aria-hidden": "true" }),
+              h("span", { class: "sbx-chip" }, h("b", {}, host), h("em", {}, ok ? "✓ ALLOWED" : "✕ BLOCKED"), h("small", {}, why))
+            )
+          )
+        )
+      )
+    );
+    const cards = [
+      ["RESTRICTS", "Network egress per step, plus an optional memory cap. The top-level network: is not inherited."],
+      ["DOES NOT ISOLATE", "The workspace and /tmp/gh-aw stay writable; secrets you pass stay visible to the script."],
+      ["SUPPORTED", "run: steps on Linux with Docker · bash, sh, python · sequential only · AWF v0.29.15+"],
+      ["EXPERIMENTAL", "Not yet a security boundary for untrusted code; sandbox mounts are disabled for now."],
+    ].map(([t, b], i) => h("div", { class: "sbx-card", "--i": i }, h("i", {}, t), h("span", {}, b)));
+    const bounds = h("div", { class: "sbx-bounds", role: "list", "aria-label": "Sandbox boundaries" }, cards.map(c => (c.setAttribute("role", "listitem"), c)));
+    const el = h(
+      "section",
+      { class: "slide sbx" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Least privilege · beyond the agent"), h("h2", { class: "sbx-h" }, letters("Sandboxed "), letters("Steps", "l-grad"))),
+      h("div", { class: "sbx-src" }, "gh-aw PR #83551 · docs: reference/steps-jobs · reference/network"),
+      h("div", { class: "sbx-yaml" }, h("div", { class: "cm-tab" }, "workflow.md", h("span", { class: "sv" }, "FRONTMATTER · STEPS")), h("div", { class: "sbx-code" }, yLines)),
+      h("div", { class: "sbx-sim" }, "SIMULATED REQUESTS · ILLUSTRATIVE HOSTS"),
+      lanes,
+      hint,
+      bounds
+    );
+    function show(n) {
+      p = Math.max(0, Math.min(LAST, n));
+      lanes.forEach((l, i) => {
+        l.classList.toggle("on", p > i);
+        l.classList.toggle("hot", p === i + 1);
+        l.setAttribute("aria-pressed", String(p === i + 1));
+      });
+      const hot = STEPS[p - 1];
+      yLines.forEach((l, j) => {
+        l.classList.toggle("hot", !!hot && j >= hot.lines[0] && j <= hot.lines[1]);
+        l.classList.toggle("dim", !!hot && (j < hot.lines[0] || j > hot.lines[1]) && j > 0);
+      });
+      el.classList.toggle("p-end", p === LAST);
+      hint.textContent = p === LAST ? "Boundaries: what the step sandbox restricts, and what it does not." : hot ? hot.hint : INTRO;
+    }
+    slides.push({
+      group: "security",
+      under: "safety-and-control",
+      experimental: "sandboxed run steps",
+      notes:
+        "What: Three run: steps from one synthetic workflow, each in its own AWF sandbox (the Agent Workflow Firewall) with its own network policy. Install reaches only the python ecosystem; processing sets allowed: [] so all egress is denied, with a memory cap; sync allows two hosts and a wildcard, and a blocked subdomain wins. The requests are simulated.\nWhy: Install and sync scripts run third-party code too, so least privilege should not stop at the agent. It limits network egress only: the workspace stays writable, passed secrets stay visible, and while experimental it is not a security boundary for untrusted code.\nWhen: Use it for install, build or upload steps that need one registry or API, and declare each step's policy explicitly.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0);
+      },
+      onNext() {
+        if (p >= LAST) return false;
+        show(p + 1);
+        sfx.pop(p * 2 + 2);
+        return true;
+      },
+      onPrev() {
+        if (p <= 0) return false;
+        show(p - 1);
+        return true;
+      },
+      el,
     });
   }
 
