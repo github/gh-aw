@@ -3446,6 +3446,61 @@
   .cn-p { padding: 7px 13px; border-radius: 99px; border: 1.5px solid #3d444d; background: #161b22; font: 500 15px/1 var(--mono); color: #9198a1; white-space: nowrap; transition: all .4s; }
   .cn-p.on { color: #0d1117; background: var(--pc); border-color: var(--pc); box-shadow: 0 0 26px -4px color-mix(in srgb, var(--pc) 33%, transparent); }
 
+  /* --- Azure Intelligence Connectors (azc-): run architecture + Azure lanes, presenter steps, per-integration panel --- */
+  .azc { --lg: #79c0ff; --o: #79c0ff; --s: #9198a1; --w: #ffa657; --x: #e3b341; }
+  .slide-head h2.azc-h { font-size: 100px; }
+  .azc-sv { position: absolute; left: 110px; top: 272px; width: 1029px; height: 660px; overflow: visible; opacity: 0; }
+  .active .azc-sv { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .3s; }
+  .azc-sv text { fill: #9198a1; font: 500 14px var(--mono); }
+  .azc-sv .t { fill: #f0f6fc; font: 700 22px var(--sans); }
+  .azc-sv .ti { fill: #f0f6fc; font: 600 18px var(--sans); }
+  .azc-sv .k { font: 600 13px var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+  .azc-sv .tag { fill: var(--x); font: 700 12px var(--mono); letter-spacing: .1em; }
+  .azc-sv .fr { fill: #0d111780; stroke: #3d444d; stroke-width: 1.5; }
+  .azc-sv .bx { fill: #161b22; stroke: #79c0ff; stroke-width: 2; }
+  .azc-sv .bx.exp { stroke: var(--x); stroke-dasharray: 9 6; }
+  .azc-sv .bx.in { fill: #0d1117; stroke: #3d444d; }
+  .azc-sv [data-k] { opacity: .28; transition: opacity .4s; }
+  .azc-sv [data-k].on { opacity: 1; }
+  .azc-sv .azc-e[data-k] { opacity: 0; }
+  .azc-sv .azc-e[data-k].on { opacity: 1; }
+  .azc-e { fill: none; stroke-width: 3; stroke-linecap: round; opacity: 0; transition: opacity .4s; }
+  .azc-e.on { opacity: 1; animation: azc-flow 1.1s linear infinite; }
+  .azc-e.o { stroke: var(--o); stroke-dasharray: 16 10; }
+  .azc-e.s { stroke: var(--s); stroke-dasharray: 2 9; }
+  .azc-e.w { stroke: var(--w); stroke-dasharray: 16 10; }
+  @keyframes azc-flow { to { stroke-dashoffset: -26; } }
+  .azc-e.s.on { animation-name: azc-dot; }
+  @keyframes azc-dot { to { stroke-dashoffset: -22; } }
+  .azc-pn { position: absolute; left: 1190px; top: 272px; width: 620px; height: 660px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; opacity: 0; }
+  .active .azc-pn { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .5s; }
+  .azc-tab { display: flex; align-items: center; height: 46px; padding: 0 22px; background: #151b23; border-bottom: 1px solid #3d444d; font: 600 15px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #79c0ff; white-space: nowrap; }
+  .azc-tab > span { margin-left: auto; color: #9198a1; letter-spacing: .1em; }
+  .azc-pg { padding: 14px 22px 0; }
+  .azc-pg.swap { animation: cn-swap .45s cubic-bezier(.3,1.4,.4,1); }
+  .azc-pg > h3 { margin: 0 0 4px; font: 700 30px/1.15 var(--sans); color: #f0f6fc; }
+  .azc-pg > p { margin: 0 0 10px; font: 500 17px/1.35 var(--sans); color: #c9d1d9; }
+  .azc-c { padding: 8px 0; border-top: 1px solid #21262d; }
+  .azc-c > b { display: flex; align-items: center; gap: 10px; font: 700 21px/1.2 var(--sans); color: #f0f6fc; }
+  .azc-st { padding: 3px 9px; border-radius: 99px; border: 1.5px solid; font: 700 12px/1.2 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+  .azc-st.exp { color: var(--x); border-color: var(--x); border-style: dashed; }
+  .azc-st.sup { color: #79c0ff; border-color: #79c0ff; }
+  .azc-st.no { color: #9198a1; border-color: #9198a1; }
+  .azc-c > div { margin-top: 5px; font: 500 16px/1.35 var(--sans); color: #c9d1d9; }
+  .azc-c > div > i { font-style: normal; font: 600 13px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #9198a1; margin-right: 8px; }
+  .azc-c pre { margin: 7px 0 0; padding: 8px 12px; border-radius: 8px; background: #151b23; border: 1px solid #30363d; font: 500 15px/1.4 var(--mono); color: #e6edf3; white-space: pre; overflow: hidden; }
+  .azc-c pre em { font-style: normal; color: #79c0ff; }
+  .azc-c > small { display: block; margin-top: 6px; font: 500 13px/1.3 var(--mono); color: #9198a1; }
+  .azc-nav { position: absolute; left: 110px; right: 110px; top: 952px; display: flex; align-items: center; gap: 10px; opacity: 0; }
+  .active .azc-nav { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .7s; }
+  .azc-b { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 99px; border: 1.5px solid #3d444d; background: #161b22; font: 500 16px/1 var(--mono); color: #c9d1d9; cursor: pointer; white-space: nowrap; transition: all .3s; }
+  .azc-b i { font-style: normal; color: #9198a1; }
+  .azc-b[aria-pressed="true"] { color: #0d1117; background: #79c0ff; border-color: #79c0ff; }
+  .azc-b[aria-pressed="true"] i { color: #0d1117; }
+  .azc-b:focus-visible { outline: 3px solid #f0f6fc; outline-offset: 3px; }
+  .azc-lg { margin-left: auto; display: flex; align-items: center; gap: 14px; font: 500 14px/1 var(--mono); color: #9198a1; white-space: nowrap; }
+  .azc-lg svg { width: 34px; height: 10px; vertical-align: middle; margin-right: 6px; }
+
   /* --- Imports & reuse: shared components imported by a workflow, merged and hashed into its lock --- */
   .imp { --lg: #d2a8ff; }
   .imp-col { position: absolute; top: 290px; opacity: 0; }
@@ -20925,6 +20980,7 @@
     };
     slides.push({
       group: "enterprise",
+      key: "connectors",
       experimental: "connectors",
       notes:
         "What: Experimental: a synthetic workflow and illustrative request flow; capability names come from real declarations. A connector is a Markdown file declaring one service's endpoint, separate reader and writer secret names, grants, triggers, read tools and writes. A workflow imports it and selects only what it needs; importing alone grants nothing.\nWhy: The agent sees only the chosen readers and holds no writer secret; a separate safe-outputs job performs the write, here staged as a preview.\nWhen: Use one when a workflow must work with a tracker outside GitHub, such as Jira, Linear or GitLab.",
@@ -20969,6 +21025,198 @@
           paint();
         }
         packets(t);
+      },
+      el,
+    });
+  }
+
+  // Azure Intelligence Connectors: one illustrative run reaches seven Azure routes (inference, grounding, ops data, work items);
+  // presenter steps light each lane and its credential; Entra workload identity federation exchanges GitHub OIDC outside the agent
+  {
+    resetIndex();
+    const NS = "http://www.w3.org/2000/svg";
+    const sv = document.createElementNS(NS, "svg");
+    sv.setAttribute("class", "azc-sv");
+    sv.setAttribute("viewBox", "0 0 1060 680");
+    sv.setAttribute("role", "img");
+    sv.setAttribute("aria-label", "Illustrative architecture: a GitHub Actions run with an agent job (agent sandbox, AWF API proxy, MCP gateway, credential broker) and a safe-outputs job, connected to Azure AI Gateway, Azure OpenAI, Microsoft Entra ID, Web IQ, Foundry IQ, Azure Monitor, Azure MCP server and Azure DevOps");
+    // [x, y, w, h, title, subtitle, status (e experimental, s supported, "" neutral), steps]
+    const node = (x, y, w, hh, t, sub, st, k) =>
+      `<g data-k="${k}"><rect class="bx${st === "e" ? " exp" : ""}" x="${x}" y="${y}" width="${w}" height="${hh}" rx="12"/>` +
+      `<text class="ti" x="${x + 16}" y="${y + 30}">${t}</text><text x="${x + 16}" y="${y + 54}">${sub}</text>` +
+      (st ? `<text class="tag" x="${x + w - 14}" y="${y + 30}" text-anchor="end" ${st === "s" ? 'style="fill:#79c0ff"' : ""}>${st === "e" ? "⚗ EXP" : "✓ SUP"}</text>` : "") +
+      "</g>";
+    const inner = (x, y, t, sub, k) =>
+      `<g data-k="${k}"><rect class="bx in" x="${x}" y="${y}" width="260" height="62" rx="10"/><text class="ti" x="${x + 14}" y="${y + 27}">${t}</text><text x="${x + 14}" y="${y + 50}">${sub}</text></g>`;
+    // edges: [class o (OIDC) | s (stored secret) | w (writer), path, steps]
+    const EDGES = [
+      ["o", "M400 192 C350 192 352 95 300 95", "1"],
+      ["o", "M400 204 C350 204 352 235 300 235", "1"],
+      ["o", "M380 612 H300", "1 3 5"],
+      ["o", "M300 500 H318 Q328 500 328 490 V224 Q328 214 338 214 H400", "1 5"],
+      ["o", "M300 530 H330 Q340 530 340 520 V306 Q340 296 350 296 H400", "5"],
+      ["o", "M300 560 H342 Q352 560 352 550 V386 Q352 376 362 376 H400", "3 5"],
+      ["s", "M660 270 C712 270 708 40 760 40", "2"],
+      ["s", "M660 280 C712 280 708 135 760 135", "2"],
+      ["o", "M660 366 C714 366 706 230 760 230", "3 5"],
+      ["s", "M660 290 C710 290 710 325 760 325", "3"],
+      ["s", "M660 300 C716 300 704 505 760 505", "4"],
+      ["w", "M680 528 C720 528 720 550 760 550", "4"],
+    ];
+    sv.innerHTML =
+      `<rect class="fr" x="360" y="4" width="340" height="672" rx="18"/><text class="k" x="380" y="32" style="fill:#79c0ff">GitHub Actions run</text>` +
+      `<g data-k="1 2 3 4 5"><rect class="fr" x="380" y="48" width="300" height="424" rx="14"/><text class="k" x="396" y="462">agent job · no writer secret</text></g>` +
+      inner(400, 62, "Agent sandbox", "no Azure secret held", "1 2 3 4") +
+      inner(400, 164, "AWF API proxy", "inference · token exchange", "1 5") +
+      inner(400, 250, "MCP gateway", "connector reads · MCP auth", "2 3 4 5") +
+      inner(400, 344, "Credential broker", "socket · federated reader", "3 5") +
+      node(380, 490, 300, 76, "Safe-outputs job", "writes after the agent", "", "4") +
+      node(380, 590, 300, 70, "GitHub OIDC token", "id-token: write · short-lived", "", "1 3 5") +
+      `<text class="k" x="0" y="24" style="fill:#79c0ff">inference</text>` +
+      node(0, 40, 300, 110, "Azure AI Gateway", "Copilot engine · OIDC or key", "e", "1") +
+      node(0, 180, 300, 110, "Azure OpenAI", "Copilot BYOK · Codex", "s", "1") +
+      `<text class="k" x="0" y="434" style="fill:#79c0ff">identity</text>` +
+      node(0, 450, 300, 170, "Microsoft Entra ID", "workload identity federation", "", "1 3 5") +
+      `<g data-k="1 3 5"><text x="16" y="532">trusts GitHub issuer,</text><text x="16" y="556">exact subject, audience</text><text x="16" y="580" style="fill:#79c0ff">→ short-lived access token</text></g>` +
+      node(760, 0, 300, 80, "Web IQ", "web · news · browse", "e", "2") +
+      node(760, 95, 300, 80, "Foundry IQ", "AI Search knowledge base", "e", "2") +
+      node(760, 190, 300, 80, "Azure Monitor", "Logs query · activity count", "e", "3") +
+      node(760, 285, 300, 80, "Azure MCP server", "read-only resource lists", "s", "3") +
+      `<text class="k" x="760" y="444" style="fill:#79c0ff">work items</text>` +
+      node(760, 460, 300, 120, "Azure DevOps", "work items · repos · builds", "e", "4") +
+      `<g data-k="4"><text x="776" y="564" style="fill:#ffa657">write: safe outputs only</text></g>` +
+      EDGES.map(([c, d, k]) => `<path class="azc-e ${c}" data-k="${k}" d="${d}"/>`).join("");
+    const lit = [...sv.querySelectorAll("[data-k]")].map(n => [n, n.dataset.k.split(" ").map(Number)]);
+    const EXP = "Experimental ⚗",
+      SUP = "Supported ✓";
+    // Panel pages; config verified against .github/workflows/connectors/azure-*.md and docs/reference (azure-ai-gateway, azure-openai-byok, auth, connectors)
+    const PAGES = [
+      {
+        n: "Overview",
+        h: "Seven Azure routes, one run",
+        p: "Five experimental connectors plus two supported options. Each lane keeps its own credential; the agent never holds a writer secret.",
+        c: [
+          { b: "Experimental", st: "exp", t: EXP, d: [["status", "connector declares experimental: true; opt in, may change"], ["here", "AI Gateway, Web IQ, Foundry IQ, Azure Monitor, Azure DevOps"]] },
+          { b: "Supported", st: "sup", t: SUP, d: [["status", "documented engine and MCP options, no experimental flag"], ["here", "Azure OpenAI (Copilot BYOK, Codex), Azure MCP server import"]] },
+          { b: "Planned", st: "no", t: "none listed", d: [["status", "gh-aw publishes no Azure roadmap, so nothing is shown as planned"], ["not today", "sovereign clouds, Azure DevOps Server, embeddings"]] },
+        ],
+      },
+      {
+        n: "Inference",
+        h: "Inference: models behind Azure",
+        p: "The AWF API proxy talks to the model endpoint and refreshes tokens outside the agent sandbox.",
+        c: [
+          { b: "Azure AI Gateway", st: "exp", t: EXP, d: [["purpose", "routes Copilot engine inference through a gateway"], ["auth", "azure-oidc via Entra; -key profiles use AZURE_AI_GATEWAY_KEY"]], code: "engine:\n  id: copilot\n  inference:\n    <em>connector: azure-ai-gateway</em>\n    profile: responses", ref: "gh-aw reference/azure-ai-gateway · ai.gateway.azure.com docs" },
+          { b: "Azure OpenAI", st: "sup", t: SUP, d: [["purpose", "Copilot BYOK or Codex on your Azure OpenAI resource"], ["auth", "API key secret, or Entra OIDC via engine.auth"]], code: "engine:\n  id: codex\n  auth:\n    <em>type: github-oidc</em>\n    provider: azure", ref: "gh-aw reference/azure-openai-byok · reference/auth" },
+        ],
+      },
+      {
+        n: "Grounding",
+        h: "Grounding: web and knowledge",
+        p: "Read-only MCP tools behind the MCP gateway; exact allowlists and response caps bound what reaches the agent.",
+        c: [
+          { b: "Web IQ", st: "exp", t: EXP, d: [["purpose", "web, news and page browse results"], ["auth", "stored Entra app token AZURE_WEB_IQ_READ_ACCESS_TOKEN; no OIDC"]], code: "tools:\n  <em>azure-web-iq:</em>\n    search: [web]", ref: "query and URL allowlists · 128 KiB cap · Microsoft Learn: Web IQ" },
+          { b: "Foundry IQ", st: "exp", t: EXP, d: [["purpose", "agentic retrieval from an Azure AI Search knowledge base"], ["auth", "stored FOUNDRY_IQ_SEARCH_ACCESS_TOKEN, Search Index Data Reader; no OIDC"]], code: "tools:\n  <em>azure-foundry-iq:</em>\n    knowledge-base: [knowledge_base_retrieve]", ref: "256 KiB cap · Microsoft Learn: agentic retrieval" },
+        ],
+      },
+      {
+        n: "Ops data",
+        h: "Ops data: logs and resources",
+        p: "Fixed, read-only questions about the Azure estate; the federated reader gets its token from the credential broker socket.",
+        c: [
+          { b: "Azure Monitor", st: "exp", t: EXP, d: [["purpose", "fixed Logs query: AzureActivity event count, last hour"], ["auth", "reader: stored token · federated-reader: azure-oidc via the broker, no fallback"]], code: "tools:\n  azure-monitor:\n    - <em>get-activity-count-federated</em>", ref: "AWF credential broker, privileged Docker · Microsoft Learn: Logs query API" },
+          { b: "Azure MCP server", st: "sup", t: SUP, d: [["purpose", "read-only subscription, group and resource lists"], ["auth", "service principal env: AZURE_TENANT_ID, _CLIENT_ID, _CLIENT_SECRET"]], code: "imports:\n  - <em>shared/mcp/azure.md</em>", ref: "gh-aw guides/mcps" },
+        ],
+      },
+      {
+        n: "Work items",
+        h: "Work items: read now, write later",
+        p: "The agent reads Boards, Repos and Pipelines; a comment or state change runs in the separate safe-outputs job.",
+        c: [
+          { b: "Azure DevOps", st: "exp", t: EXP, d: [["reads", "remote MCP with delegated Entra token, or REST reader tokens"], ["writes", "AZURE_DEVOPS_WRITE_TOKEN, safe-outputs job only"], ["limits", "Azure DevOps Services only; triggers need the webhook gateway"]], code: "tools:\n  azure-devops: [get-work-item-description]\nsafe-outputs:\n  staged: true\n  <em>azure-devops-comment-on-work-item:</em>", ref: "gh-aw reference/connectors · Microsoft Learn: Azure DevOps remote MCP, Entra OAuth" },
+        ],
+      },
+      {
+        n: "Credentials",
+        h: "Credentials: federation first",
+        p: "Entra trusts GitHub's OIDC token and returns a short-lived Azure token; the exchange happens outside the agent, with no stored-secret fallback.",
+        c: [
+          { b: "OIDC where supported", st: "sup", t: "OIDC", d: [["trust", "issuer token.actions.githubusercontent.com, exact subject, audience AzureADTokenExchange"], ["used by", "AI Gateway, Azure OpenAI engine.auth, Monitor federated-reader, gateway MCP servers"], ["grant", "id-token: write only on jobs that need it"]] },
+          { b: "Stored secrets elsewhere", st: "no", t: "secret", d: [["used by", "Web IQ, Foundry IQ, Monitor reader, Azure DevOps, Azure MCP, key-based gateway profiles"]], code: "gh aw connector azure-ai-gateway setup --phase inference\ngh aw compile --strict --no-emit", ref: "gh-aw reference/connectors: Entra federation" },
+        ],
+      },
+    ];
+    let step = 0;
+    const pg = h("div", { class: "azc-pg" });
+    const tabN = h("span", {});
+    const btns = PAGES.map((p, i) =>
+      h(
+        "button",
+        { class: "azc-b", type: "button", "aria-pressed": "false", "aria-label": `Show step ${i + 1}: ${p.n}`, "aria-keyshortcuts": "Space Backspace", onclick: () => i !== step && (set(i), sfx.step()) },
+        h("i", {}, String(i + 1)),
+        p.n
+      )
+    );
+    const card = c =>
+      h(
+        "div",
+        { class: "azc-c" },
+        h("b", {}, c.b, h("span", { class: `azc-st ${c.st}` }, c.t)),
+        ...c.d.map(([k, v]) => h("div", {}, h("i", {}, k), v)),
+        c.code ? (() => { const pre = h("pre", {}); pre.innerHTML = c.code; return pre; })() : null,
+        c.ref ? h("small", {}, "→ " + c.ref) : null
+      );
+    const set = i => {
+      step = i;
+      const P = PAGES[i];
+      for (const [n, ks] of lit) n.classList.toggle("on", n.classList.contains("azc-e") ? ks.includes(i) : i === 0 || ks.includes(i));
+      btns.forEach((b, j) => b.setAttribute("aria-pressed", String(j === i)));
+      tabN.textContent = `${i + 1} / ${PAGES.length}`;
+      pg.replaceChildren(h("h3", {}, P.h), h("p", {}, P.p), ...P.c.map(card));
+      pg.classList.remove("swap");
+      void pg.offsetWidth;
+      pg.classList.add("swap");
+    };
+    const leg = (cls, label) => {
+      const s = document.createElementNS(NS, "svg");
+      s.setAttribute("viewBox", "0 0 34 10");
+      s.setAttribute("aria-hidden", "true");
+      s.innerHTML = `<path class="azc-e on ${cls}" d="M2 5 H32" style="opacity:1"/>`;
+      return h("span", {}, s, label);
+    };
+    const el = h(
+      "section",
+      { class: "slide azc" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Enterprise · Azure ecosystem · illustrative flow"), h("h2", { class: "azc-h" }, letters("Azure "), letters("Intelligence Connectors", "l-grad"))),
+      sv,
+      h("div", { class: "azc-pn", "aria-live": "polite" }, h("div", { class: "azc-tab" }, "Integration", tabN), pg),
+      h(
+        "nav",
+        { class: "azc-nav", "aria-label": "Azure Intelligence Connectors steps" },
+        ...btns,
+        h("div", { class: "azc-lg" }, leg("o", "OIDC"), leg("s", "stored secret"), leg("w", "writer"), h("span", { style: { color: "#e3b341" } }, "dashed box ⚗ = experimental"), "· illustrative")
+      )
+    );
+    set(0);
+    slides.push({
+      group: "enterprise",
+      under: "connectors",
+      notes:
+        "What: An illustrative architecture: one run reaching seven Azure routes. Experimental connectors: Azure AI Gateway, Web IQ, Foundry IQ, Azure Monitor and Azure DevOps; supported options: Azure OpenAI and the Azure MCP server. Step through inference, grounding, ops data, work items and credentials.\nWhy: Each lane keeps its own credential. Where supported, Microsoft Entra trades the run's GitHub OIDC token for a short-lived Azure token outside the agent, with no stored-secret fallback; writes stay in safe outputs.\nWhen: Use when Azure hosts your models, knowledge or work tracking. Caveat: gh-aw publishes no Azure roadmap, so nothing here is planned.",
+      enter(dir) {
+        set(dir < 0 ? PAGES.length - 1 : 0);
+      },
+      onNext() {
+        if (step >= PAGES.length - 1) return false;
+        set(step + 1);
+        sfx.step();
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        set(step - 1);
+        sfx.step();
+        return true;
       },
       el,
     });
