@@ -899,6 +899,7 @@ function collectUnifiedSession({
     [["agent_execution.json", "usage/agent/execution.json"], "execution", "agent", "execution.result"],
     [["threat-detection/execution.json", "usage/detection/execution.json"], "execution", "detection", "execution.result"],
     [["evals/evals/execution.json", "evals/execution.json", "usage/evals/execution.json"], "execution", "evals", "execution.result"],
+    [["sandboxed-run-steps.jsonl"], "workflow", "agent", "execution.result"],
     // The sanitized conclusion result includes job outcomes as well as structured or inline verdicts.
     [["usage/detection/detection_result.json", "threat-detection/detection_result.json"], "detection", "detection", "detection.result"],
   ];

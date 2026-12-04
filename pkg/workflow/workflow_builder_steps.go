@@ -19,6 +19,11 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 		if err := yaml.Unmarshal([]byte(importsResult.CopilotSetupSteps), &copilotSetupSteps); err != nil {
 			workflowBuilderLog.Printf("Failed to unmarshal copilot-setup steps: %v", err)
 		} else {
+			var err error
+			copilotSetupSteps, err = expandSandboxedRunSteps(copilotSetupSteps, "steps", workflowData)
+			if err != nil {
+				return fmt.Errorf("copilot-setup steps: %w", err)
+			}
 			// Convert to typed steps for action pinning
 			typedCopilotSteps, err := SliceToSteps(copilotSetupSteps)
 			if err != nil {
@@ -40,6 +45,11 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 	if importsResult.MergedSteps != "" {
 		if err := yaml.Unmarshal([]byte(importsResult.MergedSteps), &otherImportedSteps); err != nil {
 			return fmt.Errorf("imported steps YAML is not recognized, expected a valid list of GitHub Actions steps: %w", err)
+		}
+		var err error
+		otherImportedSteps, err = expandSandboxedRunSteps(otherImportedSteps, "steps", workflowData)
+		if err != nil {
+			return fmt.Errorf("imported steps: %w", err)
 		}
 		// Convert to typed steps for action pinning
 		typedOtherSteps, err := SliceToSteps(otherImportedSteps)
@@ -64,7 +74,11 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 		}
 		if mainStepsVal, hasSteps := mainStepsWrapper["steps"]; hasSteps {
 			if steps, ok := mainStepsVal.([]any); ok {
-				mainSteps = steps
+				var err error
+				mainSteps, err = expandSandboxedRunSteps(steps, "steps", workflowData)
+				if err != nil {
+					return err
+				}
 				// Convert to typed steps for action pinning
 				typedMainSteps, err := SliceToSteps(mainSteps)
 				if err != nil {
@@ -117,6 +131,15 @@ func (c *Compiler) processAndMergePreAgentSteps(frontmatter map[string]any, work
 	if len(importsResult.EnginePrerequisites) > 0 {
 		workflowData.enginePrerequisites = make(map[string]parser.EnginePrerequisites, len(importsResult.EnginePrerequisites))
 		for id, prereqs := range importsResult.EnginePrerequisites {
+			if prereqs.PreAgentSteps != "" {
+				var steps []any
+				if err := yaml.Unmarshal([]byte(prereqs.PreAgentSteps), &steps); err != nil {
+					return fmt.Errorf("engine %q prerequisites: invalid pre-agent-steps: %w", id, err)
+				}
+				if err := validateNoSandboxedRunSteps("engine "+id+" prerequisites pre-agent-steps", steps); err != nil {
+					return err
+				}
+			}
 			var pinned string
 			if err := c.processAndMergePreStepSection(nil, workflowData, "pre-agent-steps", prereqs.PreAgentSteps, &pinned); err != nil {
 				return fmt.Errorf("engine %q prerequisites: %w", id, err)
@@ -139,6 +162,11 @@ func (c *Compiler) processAndMergePreStepSection(frontmatter map[string]any, wor
 		if err := yaml.Unmarshal([]byte(importedYAML), &importedSteps); err != nil {
 			return fmt.Errorf("imported %s YAML is not recognized, expected a valid list of GitHub Actions steps: %w", sectionName, err)
 		}
+		var err error
+		importedSteps, err = expandSandboxedRunSteps(importedSteps, sectionName, workflowData)
+		if err != nil {
+			return fmt.Errorf("imported %s: %w", sectionName, err)
+		}
 		typedImported, err := SliceToSteps(importedSteps)
 		if err != nil {
 			return fmt.Errorf("imported %s could not be converted to typed steps, expected each entry to be a valid step object: %w", sectionName, err)
@@ -158,7 +186,11 @@ func (c *Compiler) processAndMergePreStepSection(frontmatter map[string]any, wor
 		}
 		if mainVal, ok := mainWrapper[sectionName]; ok {
 			if steps, ok := mainVal.([]any); ok {
-				mainSteps = steps
+				var err error
+				mainSteps, err = expandSandboxedRunSteps(steps, sectionName, workflowData)
+				if err != nil {
+					return err
+				}
 				typedMain, err := SliceToSteps(mainSteps)
 				if err != nil {
 					return fmt.Errorf("%s could not be converted to typed steps, expected each entry to be a valid step object: %w", sectionName, err)
@@ -200,6 +232,11 @@ func (c *Compiler) processAndMergePostSteps(frontmatter map[string]any, workflow
 		if err := yaml.Unmarshal([]byte(importsResult.MergedPostSteps), &importedPostSteps); err != nil {
 			return fmt.Errorf("imported post-steps YAML is not recognized, expected a valid list of GitHub Actions steps: %w", err)
 		}
+		var err error
+		importedPostSteps, err = expandSandboxedRunSteps(importedPostSteps, "post-steps", workflowData)
+		if err != nil {
+			return fmt.Errorf("imported post-steps: %w", err)
+		}
 		typedImported, err := SliceToSteps(importedPostSteps)
 		if err != nil {
 			return fmt.Errorf("imported post-steps could not be converted to typed steps, expected each entry to be a valid step object: %w", err)
@@ -220,7 +257,11 @@ func (c *Compiler) processAndMergePostSteps(frontmatter map[string]any, workflow
 		}
 		if mainVal, ok := mainWrapper["post-steps"]; ok {
 			if steps, ok := mainVal.([]any); ok {
-				mainPostSteps = steps
+				var err error
+				mainPostSteps, err = expandSandboxedRunSteps(steps, "post-steps", workflowData)
+				if err != nil {
+					return err
+				}
 				typedMain, err := SliceToSteps(mainPostSteps)
 				if err != nil {
 					return fmt.Errorf("post-steps could not be converted to typed steps, expected each entry to be a valid step object: %w", err)

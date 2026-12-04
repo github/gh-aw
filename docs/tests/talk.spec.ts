@@ -309,7 +309,13 @@ test("draws ZoomIt-style arrows and boxes that stay on their slide until cleared
   await expect(ink).toHaveCount(1);
   // the arrow's head sits where the drag started (ZoomIt): its path starts at the tail and ends at the press point
   const [tx, ty, hx, hy] = ((await ink.first().locator("path").last().getAttribute("d")) || "").match(/[\d.]+/g)!.map(Number);
-  for (const [got, want] of [[tx, 1152], [ty, 648], [hx, 576], [hy, 324]]) expect(Math.abs(got - want)).toBeLessThan(4);
+  for (const [got, want] of [
+    [tx, 1152],
+    [ty, 648],
+    [hx, 576],
+    [hy, 324],
+  ])
+    expect(Math.abs(got - want)).toBeLessThan(4);
   await expect(ink.first().locator("path").last()).toHaveAttribute("stroke", "#ffe135");
   await expect(clear).toBeVisible();
   // leaving draw mode, a Ctrl+drag draws a box on any slide
@@ -643,8 +649,7 @@ test.describe("compact navigation on touch screens", () => {
       const input = document.createElement("input");
       slide.append(input);
       const touch = (id: number, x: number, target = slide) => new Touch({ identifier: id, target, clientX: x, clientY: 300 });
-      const send = (type: string, touches: Touch[], target = slide) =>
-        !target.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches }));
+      const send = (type: string, touches: Touch[], target = slide) => !target.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches }));
       const gesture = (type: string) => !slide.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
       const pair = [touch(0, 60), touch(1, 260)];
       const first = send("touchstart", pair.slice(0, 1));
@@ -669,8 +674,18 @@ test.describe("compact navigation on touch screens", () => {
       return { first, second, start, beforeThreshold, change, openedEarly, afterCancel, mixed, zoomed, inward, afterOpen, afterEnd };
     });
     expect(canceled).toEqual({
-      first: false, second: true, start: true, beforeThreshold: true, change: true, openedEarly: false,
-      afterCancel: false, mixed: false, zoomed: false, inward: true, afterOpen: true, afterEnd: false,
+      first: false,
+      second: true,
+      start: true,
+      beforeThreshold: true,
+      change: true,
+      openedEarly: false,
+      afterCancel: false,
+      mixed: false,
+      zoomed: false,
+      inward: true,
+      afterOpen: true,
+      afterEnd: false,
     });
     await expect(page.locator("dialog.smp")).toBeVisible();
   });
@@ -810,14 +825,19 @@ test("generates the kiosk closed captions from slides.md, in deck order, as one 
 });
 
 test("keeps the recorded voice track in sync with slides.md and voice.json", () => {
+  const voiceSetup = ".github/skills/cracktro-voice/SKILL.md#setup-once-per-machine";
+  const voicePython = '--python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"';
   const scope: { CracktroVoice?: { config: string; slides: Record<string, [string, number]> } } = {};
   new Function("window", readFileSync(new URL("../public/cracktro/voice/index.js", import.meta.url), "utf8"))(scope);
   const voice = scope.CracktroVoice!;
-  // stale entries mean captions or voice.json changed: node .github/skills/cracktro-voice/voice.mjs build
+  // stale entries mean captions or voice.json changed; see .github/skills/cracktro-voice/SKILL.md#setup-once-per-machine, then run:
+  // node .github/skills/cracktro-voice/voice.mjs build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"
   // the persona reference clips define the cloned voices, so their bytes are part of the fingerprint
   const { refs, fingerprint } = readVoiceFingerprint();
-  const missing = Object.values(refs).filter(ref => ref.sha === "missing").map(ref => ref.file);
-  expect(missing, "persona reference clips missing: node .github/skills/cracktro-voice/voice.mjs voices").toEqual([]);
+  const missing = Object.values(refs)
+    .filter(ref => ref.sha === "missing")
+    .map(ref => ref.file);
+  expect(missing, `persona reference clips missing; see ${voiceSetup}; run: node .github/skills/cracktro-voice/voice.mjs voices ${voicePython}`).toEqual([]);
   expect(voice.config).toBe(fingerprint);
   expect(Object.keys(voice.slides)).toEqual(SLIDES.map(slide => slide.id));
   const files = readdirSync(new URL("../public/cracktro/voice/", import.meta.url)).sort();

@@ -108,12 +108,11 @@ func validateConclusionIssueReporting(data *WorkflowData) error {
 	return nil
 }
 
-func withoutConclusionIssueReporting(data *WorkflowData) *WorkflowData {
-	if !conclusionIssueReportingDisabled(data) {
-		return data
-	}
-	result := *data
-	outputs := *data.SafeOutputs
+// disableConclusionIssueReporting turns off every conclusion-job path that would open
+// or update an issue (failure reports, failed-job reports, missing-tool, incomplete,
+// noop and threat-detection reports). It mutates outputs in place; callers must pass
+// a shallow copy so shared configuration is not modified.
+func disableConclusionIssueReporting(outputs *SafeOutputsConfig) {
 	disabled := TemplatableBool("false")
 	outputs.ReportFailureAsIssue = &disabled
 	outputs.ReportFailedJobs = &disabled
@@ -131,6 +130,15 @@ func withoutConclusionIssueReporting(data *WorkflowData) *WorkflowData {
 		detection.ReportAsIssue = &value
 		outputs.ThreatDetection = &detection
 	}
+}
+
+func withoutConclusionIssueReporting(data *WorkflowData) *WorkflowData {
+	if !conclusionIssueReportingDisabled(data) {
+		return data
+	}
+	result := *data
+	outputs := *data.SafeOutputs
+	disableConclusionIssueReporting(&outputs)
 	result.SafeOutputs = &outputs
 	return &result
 }
