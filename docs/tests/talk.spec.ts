@@ -1484,6 +1484,14 @@ const TINY_DECK = `<!doctype html><html lang="en"><head><meta charset="utf-8"><t
         onPrev: () => window.shown > 0 && --window.shown >= 0,
       }
     : {};
+  // ?timed arms each step like the deck's clocked slides: refused before the first tick, applied by the next one
+  let t0 = 0, skip = false;
+  if (query.has("timed"))
+    Object.assign(reveal, {
+      enter: d => ((window.shown = d < 0 ? 3 : 0), (t0 = 0), (skip = false)),
+      tick: t => ((t0 ||= t), skip && ((skip = false), window.shown++)),
+      onNext: () => !!t0 && window.shown < 3 && (skip = true),
+    });
   let muted = query.get("sound") === "off";
   const sound = query.has("sound")
     ? { get muted() { return muted; }, toggle: () => (muted = !muted), unlock: () => hooks.push("unlock"), theme: s => themes.push(s), cut() {}, techno() {}, slide() {}, touch() {}, step() {} }
@@ -1757,6 +1765,29 @@ test.describe("reusable runtime", () => {
     expect(errors).toEqual([]);
   });
 
+  test("resume replays every step of a slide whose steps wait for its tick", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?reveal&timed#goodbye&tour=ends");
+    const shown = () => page.evaluate(() => (window as unknown as { shown: number }).shown);
+    await expect(heading(page)).toHaveText("Goodbye");
+    for (const n of [1, 2]) {
+      await page.keyboard.press("ArrowRight");
+      await expect.poll(shown).toBe(n);
+    }
+    await page.keyboard.press("3");
+    await page.keyboard.press("Enter");
+    await expect(heading(page)).toHaveText("Alpha");
+
+    // back-to-back replay would be refused before the first tick, then merge into one armed step
+    await page.keyboard.press("b");
+    await expect(heading(page)).toHaveText("Goodbye");
+    await expect.poll(shown).toBe(2);
+    await page.waitForTimeout(200);
+    expect(await shown()).toBe(2);
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(shown).toBe(3);
+    expect(errors).toEqual([]);
+  });
+
   test("resumes a tour where a number, search or map jump left it, reveal step included", async ({ page }) => {
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?reveal#goodbye&tour=ends");
     const shown = () => page.evaluate(() => (window as unknown as { shown: number }).shown);
@@ -1790,9 +1821,9 @@ test.describe("reusable runtime", () => {
     await expect(page).toHaveURL(/#goodbye&tour=ends$/);
     await expect(page.locator(".tourp-b")).toHaveAttribute("aria-keyshortcuts", "G");
     await expect(page.locator(".tourp-n")).toHaveText("2/2");
-    expect(await shown()).toBe(2);
+    await expect.poll(shown).toBe(2);
     await page.keyboard.press("ArrowRight");
-    expect(await shown()).toBe(3);
+    await expect.poll(shown).toBe(3);
 
     // back on the left slide by other means, the pill restores its steps in place
     await page.keyboard.press("ArrowLeft");
@@ -1803,7 +1834,7 @@ test.describe("reusable runtime", () => {
     expect(await shown()).toBe(0);
     await back.click();
     await expect(page).toHaveURL(/#goodbye&tour=ends$/);
-    expect(await shown()).toBe(2);
+    await expect.poll(shown).toBe(2);
 
     // X forgets the way back
     await page.keyboard.press("3");

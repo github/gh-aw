@@ -1722,11 +1722,19 @@
       if (ok) entry.net += d;
       return ok;
     };
+    // Steps still to replay on slide n, one per frame after its tick: many slides only arm a step (a flag or a clock
+    // their tick reads), so steps fired back to back would merge or be refused before the first tick.
+    /** @type {{ n: number, d: number, k: number } | null} */
+    let pending = null;
+    const netNow = () => entry.net + (pending?.n === cur ? pending.d * pending.k : 0);
+    const replayStep = () => {
+      if (pending.n !== cur || !stepRun(pending.d) || --pending.k <= 0) pending = null;
+    };
     /** @param {number} n @param {{ dir: number, net: number }} r */
     const restoreSteps = (n, r) => {
       slides[n].enter?.(r.dir);
       entry = { dir: r.dir, net: 0 };
-      for (let k = Math.abs(r.net), d = Math.sign(r.net); k > 0 && stepRun(d); k--);
+      pending = r.net ? { n, d: Math.sign(r.net), k: Math.abs(r.net) } : null;
     };
     function resumeTour() {
       const r = ret;
@@ -1759,7 +1767,7 @@
       n = Math.max(0, Math.min(slides.length - 1, n));
       if (!vis(n)) {
         // jumping outside the tour leaves it, remembering where (a jump from outside keeps the first return point)
-        if (view && cur >= 0 && vis(cur)) ret = { view, n: cur, dir: entry.dir, net: entry.net };
+        if (view && cur >= 0 && vis(cur)) ret = { view, n: cur, dir: entry.dir, net: netNow() };
         setView(null, true);
       }
       if (n === cur || redT) return;
@@ -1834,6 +1842,7 @@
       replay = null;
       if (r) restoreSteps(n, r);
       else {
+        pending = null;
         slides[n].enter?.(dir);
         entry = { dir, net: 0 };
       }
@@ -1943,8 +1952,15 @@
         const i = prevTop(cur);
         if (i != null) go(i);
       },
-      stepNext = () => (stepRun(1) ? (sfx.touch(), sfx.step(1)) : next()),
-      stepPrev = () => (stepRun(-1) ? (sfx.touch(), sfx.step(-1)) : prev());
+      // a step pressed while a resume is still replaying queues behind the replayed ones (or cancels one of them)
+      queueStep = d => {
+        if (pending?.n !== cur) return (pending = null), false;
+        if (pending.d === d) pending.k++;
+        else if (--pending.k <= 0) pending = null;
+        return true;
+      },
+      stepNext = () => queueStep(1) || (stepRun(1) ? (sfx.touch(), sfx.step(1)) : next()),
+      stepPrev = () => queueStep(-1) || (stepRun(-1) ? (sfx.touch(), sfx.step(-1)) : prev());
 
     let jumpBuf = "",
       jumpT = null;
@@ -3350,6 +3366,7 @@
       el.classList.add("active");
       slides[cur].enter?.(1);
       entry = { dir: 1, net: 0 };
+      pending = null;
     }
     // the Start click: sound, the current slide's entrance replayed from the top, then kiosk mode (fullscreen, CC, voice)
     function startLobby() {
@@ -3787,7 +3804,10 @@
       }
 
       if (capOn) capFrame();
-      if (!lobby) slides[cur]?.tick?.(t);
+      if (!lobby) {
+        slides[cur]?.tick?.(t);
+        if (pending) replayStep();
+      }
       requestAnimationFrame(frame);
     }
 
