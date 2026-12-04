@@ -67,7 +67,28 @@ export const noMathMinMaxArraySpreadRule = createRule({
     }
 
     /**
-     * Returns true unless a const binding starts with a fixed-size array literal
+     * Later references in a shared loop or captured function may execute before use.
+     */
+    function mayExecuteBeforeUse(identifier: TSESTree.Node, use: TSESTree.Node, bindingScope: TSESTree.Node): boolean {
+      for (let ancestor = identifier.parent; ancestor; ancestor = ancestor.parent) {
+        if (ancestor !== bindingScope && (ancestor.type === AST_NODE_TYPES.FunctionDeclaration || ancestor.type === AST_NODE_TYPES.FunctionExpression || ancestor.type === AST_NODE_TYPES.ArrowFunctionExpression)) return true;
+        if (
+          (ancestor.type === AST_NODE_TYPES.ForStatement ||
+            ancestor.type === AST_NODE_TYPES.ForInStatement ||
+            ancestor.type === AST_NODE_TYPES.ForOfStatement ||
+            ancestor.type === AST_NODE_TYPES.WhileStatement ||
+            ancestor.type === AST_NODE_TYPES.DoWhileStatement) &&
+          ancestor.range[0] <= use.range[0] &&
+          ancestor.range[1] >= use.range[1]
+        )
+          return true;
+        if (ancestor === bindingScope) break;
+      }
+      return false;
+    }
+
+    /**
+     * Returns true when a const binding starts with a fixed-size array literal
      * and only passes through size-non-increasing array methods.
      */
     function isBoundedArrayExpression(node: TSESTree.Node, seen = new Set<TSESTree.Node>(), usePosition = node.range[0], spreadArgument: TSESTree.Node = node): boolean {
@@ -92,13 +113,15 @@ export const noMathMinMaxArraySpreadRule = createRule({
             if (variable.defs.length !== 1 || variable.references.some(ref => ref.isWrite() && !ref.init)) return false;
             const def = variable.defs[0];
             if (def.type !== "Variable" || def.parent.kind !== "const" || def.node.id.type !== AST_NODE_TYPES.Identifier || seen.has(def.node)) return false;
-            // Const fixes the binding, not the array's length. Reject prior uses
-            // that could mutate or pass the array to code that mutates it.
+            // Const fixes the binding, not the array's length. Source order only
+            // rules out later mutations outside shared loops and captured functions.
+            const bindingScope = scope.block;
             if (
               variable.references.some(ref => {
                 const identifier = ref.identifier;
-                if (ref.init || identifier === node || identifier.range[0] >= usePosition) return false;
+                if (ref.init || identifier === node) return false;
                 if (identifier.range[0] >= spreadArgument.range[0] && identifier.range[1] <= spreadArgument.range[1]) return false;
+                if (identifier.range[0] >= usePosition && !mayExecuteBeforeUse(identifier, spreadArgument, bindingScope)) return false;
                 const parent = identifier.parent;
                 if (parent.type !== AST_NODE_TYPES.MemberExpression || parent.object !== identifier || parent.computed || parent.property.type !== AST_NODE_TYPES.Identifier || parent.property.name !== "length") return true;
                 const use = parent.parent;
