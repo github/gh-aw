@@ -11774,8 +11774,9 @@
       [after(7), "Sol keeps passing, so it takes over."],
       [END, "The cheapest model that still works, chosen run by run."],
     ];
-    // Space and Backspace jump between these beats
-    const BEATS = [0, START[0] - 600, before(1), START[3] - 600, before(4)];
+    // Space and Backspace jump between these beats, each landing just before its change plays: the takeover and the final
+    // comparison included, so stepping never leaves the slide before the outcome
+    const BEATS = [0, START[0] - 600, before(1), START[3] - 600, before(4), after(7) - 1000, END - 600];
 
     // stage geometry: the router (y is its centre), the pick cards and below them the rest of the router's ranking on the left,
     // one lane column per run with the time arrow above, the chart below
@@ -12103,26 +12104,29 @@
       notes:
         "What: Experimental. With learning: true under model-routing, the router's top three picks for a workflow compete on its own runs; the faded box stands for the rest of its ranking, which never gets a run. Time runs left to right, one column per run of the workflow. Every run is judged and updates that model's success rate on this workflow. The router's first pick serves first; a cheaper rival gets a trial on at most every other run and takes over only if its success rate, weighed against its price, earns it. When the model doing the work starts failing now and then, a stronger pick becomes worth trials and takes over once it keeps passing, while static routing would keep the first pick and its failures. Models, efforts, prices, simplified success rates, trial counts and runs are illustrative.\nWhy: The router is right on average, but one workflow may run cheaper, or only succeed, on another model, and models change.\nWhen: Use it on repeated, routed workflows. Start with learning: observe, which changes no run, and check gh aw routing status.",
       enter(dir) {
-        // forward: from the start, once the slide has slid in; back from the next slide: the outcome
-        if (dir < 0) seek(END, performance.now());
-        else seek(0, performance.now() + 600);
+        // forward: from the start, once the slide has slid in; back from the next slide: the outcome. Times use the deck's
+        // slide clock, which tick also gets, so a tour parked and resumed keeps the story where it was
+        if (dir < 0) seek(END, CracktroDeck.now());
+        else seek(0, CracktroDeck.now() + 600);
       },
       onNext() {
         // during the short lead-in after entering, the story clock is still below zero
-        const e = Math.max(0, performance.now() - s0),
+        const now = CracktroDeck.now(),
+          e = Math.max(0, now - s0),
           next = BEATS.find(b => b > e + 300);
         if (next === undefined) return false;
-        seek(next, performance.now());
+        seek(next, now);
         return true;
       },
       onPrev() {
-        const e = performance.now() - s0;
+        const now = CracktroDeck.now(),
+          e = now - s0;
         let k = BEATS.length - 1;
         while (k > 0 && BEATS[k] > e) k--;
         // back to the start of this beat, or to the previous beat when this one has only just begun
         const to = e - BEATS[k] > 1500 ? BEATS[k] : BEATS[k - 1];
         if (to === undefined) return false;
-        seek(to, performance.now());
+        seek(to, now);
         return true;
       },
       tick(t) {
