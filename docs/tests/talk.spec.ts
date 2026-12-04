@@ -1902,6 +1902,49 @@ test.describe("reusable runtime", () => {
     expect(errors).toEqual([]);
   });
 
+  test("gives every deck the agentic workflow kit (CracktroDeck.aw)", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html");
+    await expect(heading(page)).toHaveText("Hello");
+    const got = await page.evaluate(() => {
+      const { aw } = (window as unknown as { CracktroDeck: { aw: Record<string, any> } }).CracktroDeck;
+      const a = aw.pickEngine(),
+        b = aw.pickEngine();
+      const seq = Array.from({ length: 12 }, () => a());
+      const throws = (fn: () => unknown) => {
+        try {
+          fn();
+          return "";
+        } catch (e) {
+          return (e as Error).message;
+        }
+      };
+      const svg = aw.svg({ viewBox: "0 0 400 200", label: "Flow" }, aw.arrows("t") + aw.agent({ id: "a1", x: 60, y: 60, w: 200, engine: "claude" }) + aw.contributor({ x: 60, y: 150, w: 220 }) + aw.wire({ d: "M0 0H10", color: "b", prefix: "t" }));
+      document.body.append(svg);
+      return {
+        same: seq.join() === Array.from({ length: 12 }, () => b()).join(),
+        known: seq.every(e => aw.engines.includes(e)),
+        merge: aw.icon("merge", 0, 0, 32),
+        unknownIcon: throws(() => aw.icon("nope", 0, 0, 24)),
+        realPerson: throws(() => aw.developer({ x: 0, y: 0, avatar: "octocat" })),
+        role: svg.getAttribute("role"),
+        label: svg.getAttribute("aria-label"),
+        disc: svg.querySelector("#a1 circle")?.getAttribute("fill"),
+        pill: svg.querySelector("#a1 .fm-pill text")?.textContent,
+        avatar: svg.querySelector("image")?.getAttribute("href"),
+        clip: svg.querySelector("clipPath")?.id === svg.querySelector("image")?.getAttribute("clip-path")?.slice(5, -1),
+        marker: svg.querySelector(".fm-wire.b")?.getAttribute("marker-end"),
+        taskOpacity: getComputedStyle(svg.querySelector("#a1")!).opacity,
+      };
+    });
+    expect(got.same).toBe(true);
+    expect(got.known).toBe(true);
+    expect(got.merge).toContain("scale(2)");
+    expect(got.unknownIcon).toMatch(/unknown icon "nope"/);
+    expect(got.realPerson).toMatch(/people are only the mascots mona, ducky/);
+    expect(got).toMatchObject({ role: "img", label: "Flow", disc: "#d97757", pill: "Claude", avatar: "assets/avatars/ducky.jpg", clip: true, marker: "url(#tB)", taskOpacity: "0.45" });
+    expect(errors).toEqual([]);
+  });
+
   test("calls slide hooks and follows the URL hash", async ({ page }) => {
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html");
     await expect(heading(page)).toHaveText("Hello");

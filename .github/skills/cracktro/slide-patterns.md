@@ -8,7 +8,7 @@ Every reference slide, prefix and helper below comes from the **GitHub Agentic W
 
 - Watch it: https://github.github.com/gh-aw/cracktro/ ; open a reference as `https://github.github.com/gh-aw/cracktro/#<id>` (→/Space steps through it).
 - Read it: `docs/public/cracktro/deck.js` in https://github.com/github/gh-aw (slide list `.github/skills/cracktro/slides.md`). Grep for the `// <Title>:` comment or the anchor in backticks; never read the file whole.
-- Runtime vs deck code: `h`, `letters`, `resetIndex`, `font`, `evidence`, `CracktroDeck.now()` and `CracktroDeck.reducedMotion()` come from `runtime.js` and exist in every deck. Everything else named here (`ico`/`OCTI`, `octicon`, `pickAgent`/`agDisc`, `polishLoop`, `xSvg`/`xStage`/`xEsc`, `sfx`, the `.slide-head`/`gd-`/`fm-`/`xsv`/`tp-`/`du-grow` CSS) is gh-aw deck code: reimplement the idea in your own `deck.js` under your own prefixes.
+- Runtime vs deck code: `h`, `letters`, `resetIndex`, `font`, `evidence`, `CracktroDeck.now()`, `CracktroDeck.reducedMotion()` and the agentic workflow kit `CracktroDeck.aw` (engines, Octicons, flow nodes and the base `fm-` CSS) come from `runtime.js` and exist in every deck. Everything else named here (`octicon`, `polishLoop`, `xSvg`/`xStage`/`xEsc`, `sfx`, the `.slide-head`/`gd-`/`xsv`/`tp-`/`du-grow` CSS) is gh-aw deck code: reimplement the idea in your own `deck.js` under your own prefixes.
 - Inside gh-aw, the reference slides are also your local `slides.md` rows; link them as `#<id>`.
 
 ## What every strong slide shares
@@ -162,8 +162,8 @@ onNext() { if (!t0 || done) return false; t0 = Math.min(t0, now - (START + DUR) 
 
 - **Build DOM** with `h(tag, attrs, ...kids)`; set CSS variables through attrs (`{ "--i": 3 }`) for staggers.
 - **Build SVG** as a markup string assigned to `svg.innerHTML` (`h()` creates HTML only), then query nodes by id. Prefix ids per slide (`${P}Lane0`) so several instances can coexist. Escape text (`xEsc`).
-- **Icons** (gh-aw deck code; bring your own icon paths): a local `ico(name, x, y, size, fill)` emitting `<g transform="translate(...) scale(size / grid)">` from `OCTI` paths; canvases use `octicon(ctx, "repo-16", …)`.
-- **Agents** (gh-aw deck code): `pickAgent()` once per slide for engine diversity, coloured with `agDisc(n)`/`agFg(n)`; nodes for the Copilot coding agent itself (assignee, PR author) keep `ico("copilot")`. **People:** only `assets/avatars/{mona,ducky}.jpg`, as an SVG `<image>` clipped to a circle.
+- **Icons:** `aw.icon(name, x, y, size, fill)` (runtime) emits `<g transform="translate(...) scale(size / grid)">` from `aw.icons` (Octicons plus engine marks; add paths there when a slide needs another); gh-aw slides alias it as `ico` and its table as `OCTI`. Canvases use the deck code `octicon(ctx, "repo-16", …)`.
+- **Agents** (runtime `aw`): draw one engine per slide from a seeded `aw.pickEngine()` (gh-aw: `pickAgent()`) for engine diversity, as `aw.agent({ id, x, y, w, label, engine })` (brand disc and mark via `aw.disc`/`aw.fg`); nodes for the Copilot coding agent itself (assignee, PR author) keep `engine: "copilot"`. **People:** `aw.developer`/`aw.maintainer`/`aw.contributor` draw only the mascots `assets/avatars/{mona,ducky}.jpg`, clipped to a circle (pass `clip` to share one `aw.avatarClip(id)`); output boxes `aw.box`, edges `aw.wire` with `aw.arrows(prefix)` markers.
 - **Travelling dot:** cache `len ||= path.getTotalLength()`, then `getPointAtLength(u * len)` each tick.
 - **Timing:** drive everything from `tick(t)` (slide clock; paused outside the slide and during tour parks). Throttle discrete changes (`if (t - last < 110) return;`). Phase tables (`PH`, `SEQ`, `STEPS`) beat nested timeouts; if you must `setTimeout`, guard with a generation counter.
 - **Typing effect:** store `{ el, text, start, n }`, and in `tick` reveal `text.slice(0, (now - start) / msPerChar)`.
@@ -171,7 +171,7 @@ onNext() { if (!t0 || done) return false; t0 = Math.min(t0, now - (START + DUR) 
 - **Sound:** one `sfx` cue per meaningful event (`sfx.pop(i)` on reveal, `sfx.block`, `sfx.review` at completion); skip sounds when the slide is not `.active`.
 - **Reduced motion:** check `CracktroDeck.reducedMotion()` and render the finished state (`still()`), never `matchMedia` directly.
 - **Accessibility:** composite visuals get `role="img"` and a full `aria-label` sentence; decorative line numbers and arrows `aria-hidden`; interactive parts are real buttons.
-- **Shared vocabularies:** build one class family per recurring element and reuse it before inventing another. gh-aw's: `.slide-head` + `.kicker` (title block), `gd-*` (guide boards, wires, ✓/✗), `fm-*` / `mra-*` (lanes, tasks, pills, dots), `xsv` / `xcap` (staged enterprise SVG and caption), `tp-l`/`tp-r`/`tp-lo`/`tp-ro` (horizontal enter/exit keyframes), `du-grow` (bar growth).
+- **Shared vocabularies:** build one class family per recurring element and reuse it before inventing another. gh-aw's: `.slide-head` + `.kicker` (title block), `gd-*` (guide boards, wires, ✓/✗), `fm-*` (runtime base: lanes, wires, tasks, pills, outputs, dots) / `mra-*`, `xsv` / `xcap` (staged enterprise SVG and caption), `tp-l`/`tp-r`/`tp-lo`/`tp-ro` (horizontal enter/exit keyframes), `du-grow` (bar growth).
 
 ## Anti-patterns
 

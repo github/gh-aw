@@ -377,6 +377,113 @@ declare namespace CracktroDeck {
     href: string;
   }
 
+  /** An agentic engine with a mark in `CracktroDeck.aw` (gh-aw engine ids; `agy` is Antigravity). */
+  type Engine = "codex" | "claude" | "copilot" | "pi" | "agy";
+
+  /** Engine brand colours: disc fill (`bg`), mark on the disc (`fg`), optional disc ring, bare mark on the dark canvas (`mark`). */
+  interface Brand {
+    bg: string;
+    fg: string;
+    ring?: string;
+    mark?: string;
+  }
+
+  /** The only people a deck shows: the GitHub mascots. */
+  type Mascot = "mona" | "ducky";
+
+  /** Common placement of an `aw` node, in the SVG's user units: `x`,`y` is the node centre; a pill extends right of it. */
+  interface AwNode {
+    /** Element id on the node group (`.fm-task` or `.fm-out`); slides light it with `.on` and `--c`. */
+    id?: string;
+    x: number;
+    y: number;
+    /** Extra classes on the node group. */
+    cls?: string;
+  }
+
+  interface AwAgent extends AwNode {
+    /** Pill width; omit for a bare disc. */
+    w?: number;
+    /** SVG markup; defaults to the engine name. */
+    label?: string;
+    /** Default `copilot`. */
+    engine?: Engine;
+  }
+
+  interface AwPerson extends AwNode {
+    /** Pill width (default 200); 0 for a bare avatar. */
+    w?: number;
+    /** SVG markup; defaults to the role (Developer, Maintainer, Community). */
+    label?: string;
+    /** `developer` and `maintainer`: mona, blue ring; `community`: ducky, green ring. */
+    role?: "developer" | "maintainer" | "community";
+    /** Overrides the role's mascot; throws on anything else. */
+    avatar?: Mascot;
+    /** Id of a circular clipPath in the same SVG (see `avatarClip`); omitted, the node embeds its own. */
+    clip?: string;
+  }
+
+  /**
+   * `CracktroDeck.aw`: helpers for drawing GitHub Agentic Workflows. Builders return SVG markup strings for an
+   * `<svg>`'s innerHTML (or `svg()`), styled by the runtime's base `fm-*` classes, which a deck's CSS may override.
+   * Labels are inserted as markup: pass untrusted text through `esc`.
+   */
+  interface AW {
+    /** Engines in seed order. */
+    readonly engines: readonly Engine[];
+    /** Display names by engine. */
+    readonly names: Readonly<Record<Engine, string>>;
+    readonly brands: Readonly<Record<Engine, Readonly<Brand>>>;
+    /** Octicon and engine-mark path lists (24 grid, `merge` 16); `icon()` names. */
+    readonly icons: Readonly<Record<string, readonly string[]>>;
+    /** Avatar asset paths by mascot. */
+    readonly avatars: Readonly<Record<Mascot, string>>;
+    /** Escapes `& < > "` for use as a label. */
+    esc(text: unknown): string;
+    /** An engine's brand; unknown engines get Copilot's. */
+    brand(engine: string): Brand;
+    /** An engine's display name, else the id. */
+    name(engine: string): string;
+    /** `fill` (and ring `stroke`) attributes for an engine's disc. */
+    disc(engine: string): string;
+    /** Colour of the mark on an engine's disc. */
+    fg(engine: string): string;
+    /** Colour of an engine's bare mark on the dark canvas. */
+    mark(engine: string): string;
+    /** Inline style (`background`, `boxShadow`) for an HTML engine avatar. */
+    avatarStyle(engine: string): { background: string; boxShadow: string };
+    /** A deterministic engine picker: each call draws the next engine of a seeded sequence (default seed `0x6a77`, all engines). */
+    pickEngine(seed?: number, list?: readonly string[]): () => string;
+    /** Path grid of an icon (24, `merge` 16). */
+    grid(name: string): number;
+    /** An icon centred at `x`,`y`, `size` units square (default fill `#f0f6fc`). Throws on an unknown icon. */
+    icon(name: string, x: number, y: number, size: number, fill?: string): string;
+    /** A standalone `<svg>` of an icon, for HTML. */
+    iconSvg(name: string, fill?: string): string;
+    /** An agent node: engine disc and mark, with an optional label pill. */
+    agent(o: AwAgent): string;
+    /** A person node: mascot avatar in a ring, with a role pill. Throws on an unknown role or a non-mascot avatar. */
+    person(o: AwPerson): string;
+    developer(o: Omit<AwPerson, "role">): string;
+    maintainer(o: Omit<AwPerson, "role">): string;
+    /** A community contributor (ducky, green ring). */
+    contributor(o: Omit<AwPerson, "role">): string;
+    /** A circular `<clipPath>` for avatars, to share one across person nodes. */
+    avatarClip(id: string): string;
+    /** An output box (`.fm-out`): an icon in a rounded square. */
+    box(o: AwNode & { icon: string; fill?: string }): string;
+    /** A label pill (`.fm-pill`, `cls` `b` blue, `g` grey); the text centres right of `x`, leaving room for a node disc. */
+    pill(o: { x: number; y: number; w: number; label: string; cls?: string }): string;
+    /** A rounded chip with an icon and label centred at `cx`. */
+    chip(o: { cx: number; y: number; w: number; icon: string; label: string }): string;
+    /** Arrowhead markers `<prefix>P` (purple, agent work) and `<prefix>B` (blue, people and GitHub); place inside `<defs>`. */
+    arrows(prefix: string): string;
+    /** A flow edge (`.fm-wire`); with `prefix`, it ends in that prefix's arrowhead. */
+    wire(o: { id?: string; d: string; color?: "p" | "b"; prefix?: string }): string;
+    /** An `<svg>` element (default class `fm-svg`) with the markup as children; `label` makes it an accessible image. */
+    svg(o: { cls?: string; viewBox?: string; label?: string }, markup?: string): SVGSVGElement;
+  }
+
   interface API {
     h(tag: string, attrs?: Record<string, any>, ...children: Child[]): HTMLElement;
     letters(text: string, className?: string): HTMLElement;
@@ -398,6 +505,8 @@ declare namespace CracktroDeck {
     readonly embed: boolean;
     /** True in the presenter window (`#<id>&presenter=<sid>`, <sid> pairing it with the audience window that opened it): live slide beside notes, next slide, timer and controls, synced with the audience window. */
     readonly presenter: boolean;
+    /** Helpers for drawing agentic workflows: engines, Octicons and flow nodes (agents, people, outputs, wires). */
+    readonly aw: AW;
   }
 }
 
