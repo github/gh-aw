@@ -2244,6 +2244,10 @@ describe("routing history writer parity between full agent artifact and fallback
         },
       ]).preSelectionFailure
     ).toBeUndefined();
+    for (const path of [receiptPath, routingPath, usagePath]) {
+      const unrecognized = { type: "firewall.event", data: {}, provenance: { component: "firewall", phase: "agent", path } };
+      expect(sessionEvidence([failureEvent, unrecognized]).preSelectionFailure, path).toBeUndefined();
+    }
 
     expect(
       sessionEvidence([

@@ -218,10 +218,8 @@ const classifierIds = routes => new Set([...routes].flatMap(([id, route]) => (ro
  * @param {unknown[]} events
  * @param {Record<string, any>[]} routingEvents
  * @param {Record<string, any>[]} usageEvents
- * @param {Record<string, any> | null} receipt
  */
-function isPreSelectionFailure(events, routingEvents, usageEvents, receipt) {
-  if (receipt) return false;
+function isPreSelectionFailure(events, routingEvents, usageEvents) {
   let hasFailure = false;
   for (const event of routingEvents) {
     if (!isProtectedFirewallPath(event.provenance?.path, "model-routing.jsonl")) return false;
@@ -233,15 +231,23 @@ function isPreSelectionFailure(events, routingEvents, usageEvents, receipt) {
     if ((stage !== "classification" && stage !== "request") || purpose !== CLASSIFIER_PURPOSE) return false;
   }
   if (!hasFailure) return false;
-  const incompleteRoutingLogs = events.some(event => {
-    if (!isRecord(event) || event.type !== "session.collection_warning" || event.provenance?.component !== "collector" || event.provenance?.phase !== "conclusion") return false;
+  const hasReceiptOrIncompleteLogs = events.some(event => {
+    if (!isRecord(event)) return false;
+    const { component, phase, path } = event.provenance ?? {};
+    if (component === "firewall" && phase === "agent") {
+      // The collector can preserve unrecognized rows as generic firewall events.
+      if (isProtectedFirewallPath(path, "adaptive-selection.jsonl")) return true;
+      if (isProtectedFirewallPath(path, "model-routing.jsonl")) return event.type !== "firewall.model_routing" || !isRecord(event.data);
+      if (isProtectedFirewallPath(path, "token-usage.jsonl")) return event.type !== "firewall.token_usage" || !isRecord(event.data);
+    }
+    if (event.type !== "session.collection_warning" || component !== "collector" || phase !== "conclusion") return false;
     const source = event.data?.path;
     if (typeof source !== "string" || !source.trim()) return true;
     // The collector can report a skipped directory rather than the file within it.
     const normalized = source.replace(/\\/g, "/").replace(/\/+$/, "");
     return PROTECTED_ROUTING_FILES.some(file => file === normalized || file.startsWith(`${normalized}/`));
   });
-  if (incompleteRoutingLogs) return false;
+  if (hasReceiptOrIncompleteLogs) return false;
   const routing = routingEvents.map(event => ({ ...event.data, request_id: event.data.requestId, requested_model: event.data.requestedModel }));
   const classifier = classifierIds(routedRequests(routing));
   return usageEvents.every(event => {
@@ -283,7 +289,7 @@ function sessionEvidence(events, subAgentModels) {
       }
     : null;
   const selection = routing.filter(record => record.stage === "selection").at(-1);
-  const preSelectionFailure = isPreSelectionFailure(events, routingEvents, usageEvents, receipt);
+  const preSelectionFailure = isPreSelectionFailure(events, routingEvents, usageEvents);
   let observation = isRecord(verdict) ? validObservation(verdict.data) : null;
   const pair = selection ? pairName(selection) : null;
   const { actualPair, servedMain } = servedPrimaryEvidence(routing, usage, subAgentModels);
