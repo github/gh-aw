@@ -2116,7 +2116,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
             }
           }
         }
-      } else if (result && result.number && result.repo) {
+      } else if (result && !result.dropped_duplicate && result.number && result.repo) {
         // Handle create_issue, create_discussion
         const contentToCheck = getContentToCheck(messageType, message, result);
         if (contentToCheck && hasUnresolvedTemporaryIds(contentToCheck, temporaryIdMap, artifactUrlMap)) {
@@ -2264,7 +2264,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
             // Check if this output was created with unresolved temporary IDs
             // For create_issue, create_discussion - check if body has unresolved IDs
             // This enables synthetic updates to resolve references after all items are created
-            if (result && result.number && result.repo) {
+            if (result && !result.dropped_duplicate && result.number && result.repo) {
               const contentToCheck = getContentToCheck(deferred.type, deferred.message, result);
               if (contentToCheck && hasUnresolvedTemporaryIds(contentToCheck, temporaryIdMap, artifactUrlMap)) {
                 core.info(`Output ${result.repo}#${result.number} was created with unresolved temporary IDs - tracking for update`);

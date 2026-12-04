@@ -1344,6 +1344,35 @@ describe("Safe Output Handler Manager", () => {
   });
 
   describe("processMessages", () => {
+    it("registers a deferred duplicate alias without logging a creation or scheduling a body update", async () => {
+      const handler = vi.fn(async (message, resolved) => {
+        if (message.temporary_id === "aw_duplicate" && !resolved.aw_canonical) return { success: false, deferred: true };
+        return {
+          success: true,
+          temporaryId: message.temporary_id,
+          repo: "owner/repo",
+          number: 42,
+          url: "https://github.com/owner/repo/issues/42",
+          ...(message.temporary_id === "aw_duplicate" ? { dropped_duplicate: true } : {}),
+        };
+      });
+      const onItemCreated = vi.fn();
+      const result = await processMessages(
+        new Map([["create_issue", handler]]),
+        [
+          { type: "create_issue", temporary_id: "aw_duplicate", title: "Duplicate", body: "Unused body #aw_missing" },
+          { type: "create_issue", temporary_id: "aw_canonical", title: "Canonical" },
+        ],
+        onItemCreated
+      );
+      expect(result.success).toBe(true);
+      expect(handler).toHaveBeenCalledTimes(3);
+      expect(result.temporaryIdMap.aw_duplicate).toEqual({ repo: "owner/repo", number: 42 });
+      expect(result.outputsWithUnresolvedIds).toEqual([]);
+      expect(onItemCreated).toHaveBeenCalledTimes(1);
+      expect(result.results[0]).toMatchObject({ success: true, deferred: false, result: { dropped_duplicate: true, number: 42 } });
+    });
+
     it.each([false, true])("preserves non-merge indeterminate failures in summaries and persisted outcomes (deferred=%s)", async deferred => {
       const handler = vi.fn().mockResolvedValue({
         success: false,

@@ -4362,7 +4362,7 @@ describe("safe_outputs_handlers", () => {
         },
       });
 
-      const first = h.createIssueHandler({ body: "\n\n## Incident Summary\n\nBody A details" });
+      const first = h.createIssueHandler({ body: "\n\n## Incident Summary\n\nBody A details", temporary_id: "aw_canonical" });
       const second = h.createIssueHandler({ title: "Incident Summary", body: "Body B details" });
 
       const firstResponse = JSON.parse(first.content[0].text);
@@ -4371,6 +4371,7 @@ describe("safe_outputs_handlers", () => {
       expect(secondResponse.result).toBe("duplicate_dropped");
       const droppedEntry = mockAppendSafeOutput.mock.calls[1][0];
       expect(droppedEntry._dropped_duplicate_by_title).toBe(true);
+      expect(droppedEntry._duplicate_temporary_id).toBe("aw_canonical");
     });
 
     it("should fall back to Agent Output when title and body are blank", () => {

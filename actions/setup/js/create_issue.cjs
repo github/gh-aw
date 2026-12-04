@@ -645,7 +645,7 @@ async function submitIssueFieldMutation({ githubClient, owner, repo, issueNumber
   );
 }
 
-async function searchTitleDedupIssues(githubClient, query) {
+async function searchTitleDedupIssues(githubClient, query, repo) {
   const candidates = [];
   let fetchedItems = 0;
   let totalCount = 0;
@@ -675,7 +675,7 @@ async function searchTitleDedupIssues(githubClient, query) {
 
     for (const item of items) {
       if (!item.pull_request && typeof item.title === "string") {
-        candidates.push({ title: item.title });
+        candidates.push({ title: item.title, repo, number: item.number, url: item.html_url });
       }
     }
 
@@ -704,7 +704,7 @@ async function searchTitleDedupIssues(githubClient, query) {
  * @param {string} owner
  * @param {string} repo
  * @param {string[]} labels
- * @returns {Promise<Array<{title: string}>>}
+ * @returns {Promise<Array<import("./issue_title_dedup.cjs").TitleCandidate>>}
  */
 async function getRepoTitleDedupCandidates(githubClient, owner, repo, labels) {
   const sinceDate = new Date(Date.now() - RECENTLY_CLOSED_DEDUP_DAYS * MS_PER_DAY).toISOString().slice(0, 10);
@@ -718,8 +718,8 @@ async function getRepoTitleDedupCandidates(githubClient, owner, repo, labels) {
     )
     .join("");
   const [openIssues, recentlyClosedIssues] = await Promise.all([
-    searchTitleDedupIssues(githubClient, `repo:${owner}/${repo} is:issue is:open${labelQualifiers}`),
-    searchTitleDedupIssues(githubClient, `repo:${owner}/${repo} is:issue is:closed closed:>=${sinceDate}${labelQualifiers}`),
+    searchTitleDedupIssues(githubClient, `repo:${owner}/${repo} is:issue is:open${labelQualifiers}`, `${owner}/${repo}`),
+    searchTitleDedupIssues(githubClient, `repo:${owner}/${repo} is:issue is:closed closed:>=${sinceDate}${labelQualifiers}`, `${owner}/${repo}`),
   ]);
 
   if (openIssues.truncated) {
@@ -863,9 +863,9 @@ async function main(config = {}) {
   const createdIssues = [];
 
   // Track seen issue titles by repo for within-run deduplication
-  /** @type {Map<string, Array<{title: string, normalizedTitle: string}>>} */
+  /** @type {Map<string, Array<import("./issue_title_dedup.cjs").TitleCandidate>>} */
   const createdTitlesByRepo = new Map();
-  /** @type {Map<string, Promise<Array<{title: string}>>>} */
+  /** @type {Map<string, Promise<Array<import("./issue_title_dedup.cjs").TitleCandidate>>>} */
   const repoTitleDedupCandidatesCache = new Map();
   let skipRepoLevelSearch = false;
 
@@ -873,11 +873,12 @@ async function main(config = {}) {
    * @param {string} repo
    * @param {string} seenTitle
    * @param {string} seenNormalizedTitle
+   * @param {{repo?: string, number?: number, url?: string, temporaryId?: string}} [identity]
    * @returns {void}
    */
-  function recordSeenTitle(repo, seenTitle, seenNormalizedTitle) {
+  function recordSeenTitle(repo, seenTitle, seenNormalizedTitle, identity = {}) {
     const titles = createdTitlesByRepo.get(repo) || [];
-    titles.push({ title: seenTitle, normalizedTitle: seenNormalizedTitle });
+    titles.push({ ...identity, title: seenTitle, normalizedTitle: seenNormalizedTitle });
     createdTitlesByRepo.set(repo, titles);
   }
 
@@ -902,7 +903,8 @@ async function main(config = {}) {
     if (resolvedTemporaryIds) {
       // The current invocation's resolutions replace cached entries from earlier invocations.
       for (const [tempId, resolved] of Object.entries(resolvedTemporaryIds)) {
-        temporaryIdMap.set(tempId, resolved);
+        const cached = temporaryIdMap.get(tempId);
+        temporaryIdMap.set(tempId, { ...(cached?.repo === resolved.repo && cached?.number === resolved.number ? cached : {}), ...resolved });
       }
     }
 
@@ -1089,18 +1091,35 @@ async function main(config = {}) {
 
     const normalizedTitle = normalizeTitleForDedup(title);
 
-    if (message._dropped_duplicate_by_title === true) {
-      const existingTitle = typeof message._duplicate_title === "string" ? message._duplicate_title : title;
-      const distance = typeof message._duplicate_distance === "number" ? message._duplicate_distance : 0;
-      core.warning(`Dropping duplicate create_issue from MCP pre-check in ${qualifiedItemRepo}: "${title}" (matched "${existingTitle}", distance=${distance})`);
+    function duplicateResult(source, duplicate) {
+      const identity = !stagedForInvocation && duplicate.repo && duplicate.number ? { repo: duplicate.repo, number: duplicate.number, ...(duplicate.url ? { url: duplicate.url } : {}) } : {};
+      if (identity.number) {
+        temporaryIdMap.set(normalizeTemporaryId(temporaryId), identity);
+      }
       return {
         success: true,
         dropped_duplicate: true,
-        dedup_source: "mcp-precheck",
+        dedup_source: source,
         title,
-        duplicate_of_title: existingTitle,
-        duplicate_distance: distance,
+        duplicate_of_title: duplicate.title,
+        duplicate_distance: duplicate.distance,
+        temporaryId,
+        ...identity,
       };
+    }
+
+    if (message._dropped_duplicate_by_title === true) {
+      const existingTitle = typeof message._duplicate_title === "string" ? message._duplicate_title : title;
+      const distance = typeof message._duplicate_distance === "number" ? message._duplicate_distance : 0;
+      const canonical =
+        typeof message._duplicate_temporary_id === "string"
+          ? temporaryIdMap.get(normalizeTemporaryId(message._duplicate_temporary_id))
+          : findDuplicateIssue(normalizeTitleForDedup(existingTitle), createdTitlesByRepo.get(qualifiedItemRepo) || [], deduplicateByTitle);
+      if (!stagedForInvocation && !canonical?.number) {
+        return { success: false, deferred: true, error: `Canonical issue for duplicate "${existingTitle}" has not resolved yet` };
+      }
+      core.warning(`Dropping duplicate create_issue from MCP pre-check in ${qualifiedItemRepo}: "${title}" (matched "${existingTitle}", distance=${distance})`);
+      return duplicateResult("mcp-precheck", { ...canonical, title: existingTitle, distance });
     }
 
     if (deduplicationEnabled) {
@@ -1108,14 +1127,7 @@ async function main(config = {}) {
       const withinRunDuplicate = findDuplicateIssue(normalizedTitle, withinRunCandidates, deduplicateByTitle);
       if (withinRunDuplicate) {
         core.warning(`Dropping duplicate create_issue (within-run) in ${qualifiedItemRepo}: "${title}" (matched "${withinRunDuplicate.title}", distance=${withinRunDuplicate.distance})`);
-        return {
-          success: true,
-          dropped_duplicate: true,
-          dedup_source: "within-run",
-          title,
-          duplicate_of_title: withinRunDuplicate.title,
-          duplicate_distance: withinRunDuplicate.distance,
-        };
+        return duplicateResult("within-run", withinRunDuplicate);
       }
 
       try {
@@ -1139,17 +1151,10 @@ async function main(config = {}) {
           const repoDuplicate = findDuplicateIssue(normalizedTitle, repoCandidates, deduplicateByTitle);
           if (repoDuplicate) {
             if (hasDeduplicationLabels(labels, deduplicateByLabels)) {
-              recordSeenTitle(qualifiedItemRepo, title, normalizedTitle);
+              recordSeenTitle(qualifiedItemRepo, title, normalizedTitle, repoDuplicate);
             }
             core.warning(`Dropping duplicate create_issue (repo-level) in ${qualifiedItemRepo}: "${title}" (matched "${repoDuplicate.title}", distance=${repoDuplicate.distance})`);
-            return {
-              success: true,
-              dropped_duplicate: true,
-              dedup_source: "repo-level",
-              title,
-              duplicate_of_title: repoDuplicate.title,
-              duplicate_distance: repoDuplicate.distance,
-            };
+            return duplicateResult("repo-level", repoDuplicate);
           }
         }
       } catch (error) {
@@ -1297,10 +1302,10 @@ async function main(config = {}) {
       core.info(`Created issue ${qualifiedItemRepo}#${issue.number}: ${issue.html_url}`);
       createdIssues.push({ ...issue, _repo: qualifiedItemRepo });
       if (deduplicationEnabled && hasDeduplicationLabels(labels, deduplicateByLabels)) {
-        recordSeenTitle(qualifiedItemRepo, title, normalizedTitle);
+        recordSeenTitle(qualifiedItemRepo, title, normalizedTitle, { repo: qualifiedItemRepo, number: issue.number, url: issue.html_url, temporaryId });
       }
       const normalizedTempId = normalizeTemporaryId(String(temporaryId));
-      temporaryIdMap.set(normalizedTempId, { repo: qualifiedItemRepo, number: issue.number });
+      temporaryIdMap.set(normalizedTempId, { repo: qualifiedItemRepo, number: issue.number, url: issue.html_url });
       core.info(`Stored temporary ID mapping: ${temporaryId} -> ${qualifiedItemRepo}#${issue.number}`);
 
       if (planningStatus) {

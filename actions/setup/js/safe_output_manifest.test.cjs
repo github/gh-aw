@@ -644,6 +644,10 @@ describe("safe_output_manifest", () => {
   });
 
   describe("extractCreatedItemFromResult", () => {
+    it("does not count a reused duplicate issue as a new creation", () => {
+      expect(extractCreatedItemFromResult("create_issue", { success: true, dropped_duplicate: true, temporaryId: "aw_duplicate", repo: "owner/repo", number: 42, url: "https://github.com/owner/repo/issues/42" })).toBeNull();
+    });
+
     it("persists an explicit create-pull-request fallback issue discriminator", () => {
       const item = extractCreatedItemFromResult("create_pull_request", {
         success: true,
