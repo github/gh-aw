@@ -48,6 +48,7 @@ The wizard is not a slide: refresh it with `refresh/wizard.md`.
 | Personas · Probe · Patch | `refresh/personas-probe-patch.md` |
 | Personas test the guide. Agent fixes it. | `refresh/personas-probe-patch.md` (step 5.6) |
 | Workflows evolve. Runs select. | `refresh/workflows-evolve-runs-select.md` |
+| Chaos PR Bundle Fuzzer | `refresh/chaos-pr-bundle-fuzzer.md` |
 | Scan · Fix · Learn | `refresh/scan-fix-learn.md` |
 | CLI vs MCP | `refresh/cli-vs-mcp.md` |
 | Skills in review | `refresh/skills-in-review.md` |

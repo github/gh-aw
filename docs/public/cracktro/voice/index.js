@@ -129,5 +129,6 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "how-prs-land":["cbcdc46b",18.654],
   "how-workflows-evolve":["91757f4a",18.761],
   "patch-to-pr":["349d43cd",20.308],
+  "chaos-pr-bundle-fuzzer":["c72261e6",26.139],
   "choose-your-own-workflow":["8cbe6e25",14.759],
   "finale":["c58f21b6",18.512]}};

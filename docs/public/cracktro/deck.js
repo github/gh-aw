@@ -899,6 +899,46 @@
   .cpr-cap span.on { opacity: 1; }
   .cpr-cap span.g { color: #79c0ff; } .cpr-cap span.r { color: #ffa657; } .cpr-cap span.o { color: #e3b341; }
   .cpr-cap.swap b { animation: rise .6s cubic-bezier(.2,.9,.2,1) both; }
+  .cpf-svg { position: absolute; left: 60px; top: 290px; width: 1800px; height: 560px; overflow: visible; font-family: var(--sans); --c: #79c0ff; }
+  .cpf-run { fill: #9198a1; font: 600 18px var(--mono); letter-spacing: .14em; }
+  .cpf-lbl { fill: #6e7681; font: 600 14px var(--mono); letter-spacing: .14em; }
+  .cpf-reel rect { fill: #0d1117e6; stroke: #3d444d; stroke-width: 2; transition: stroke .3s, filter .3s; }
+  .cpf-reel text { fill: #c9d1d9; font: 600 26px var(--mono); text-anchor: middle; }
+  .cpf-reel.spin text { fill: #6e7681; filter: blur(1.2px); }
+  .cpf-reel.on rect { stroke: var(--c); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--c) 33%, transparent)); } .cpf-reel.on text { fill: #f0f6fc; }
+  .cpf-chip rect { fill: #151b23; stroke: #3d444d; stroke-width: 1.5; transition: stroke .3s, fill .3s; }
+  .cpf-chip.low rect { stroke-dasharray: 5 4; }
+  .cpf-chip text { fill: #9198a1; font: 500 15px var(--mono); }
+  .cpf-chip .n { text-anchor: end; fill: #6e7681; font-weight: 700; }
+  .cpf-chip.on rect { stroke: var(--c); stroke-dasharray: 0; fill: #161b22; } .cpf-chip.on text { fill: #f0f6fc; } .cpf-chip.on .n { fill: var(--c); }
+  .cpf-br { fill: #6e7681; font: 500 22px var(--mono); text-anchor: middle; opacity: 0; transition: opacity .3s; } .cpf-br.on { opacity: 1; } .cpf-br tspan { fill: var(--c); font-weight: 700; }
+  .cpf-g { display: none; } .cpf-g.on { display: inline; }
+  .cpf-ge { fill: none; stroke: #3d444d; stroke-width: 3; opacity: 0; transition: opacity .3s, stroke .3s; } .cpf-ge.on { opacity: 1; stroke: color-mix(in srgb, var(--c) 70%, #3d444d); }
+  .cpf-gn { opacity: 0; transition: opacity .3s; } .cpf-gn.on { opacity: 1; }
+  .cpf-gn circle { fill: #161b22; stroke: var(--c); stroke-width: 3; }
+  .cpf-gn.base circle { stroke: #6e7681; } .cpf-gn.m circle { fill: color-mix(in srgb, var(--c) 30%, #161b22); stroke-width: 4; }
+  .cpf-gn text { fill: #c9d1d9; font: 500 16px var(--mono); text-anchor: middle; }
+  .cpf-gn.ghost circle { stroke: #6e7681; stroke-dasharray: 4 4; fill: none; } .cpf-gn.ghost text { fill: #6e7681; text-decoration: line-through; }
+  .cpf-box { opacity: .35; transition: opacity .3s; } .cpf-box.on { opacity: 1; }
+  .cpf-box rect { fill: #0d1117e6; stroke: #3d444d; stroke-width: 2; } .cpf-box.on rect { stroke: var(--c); }
+  .cpf-box text { fill: #c9d1d9; font: 500 18px var(--mono); } .cpf-box .k { fill: #9198a1; font-size: 14px; letter-spacing: .1em; }
+  .cpf-w { fill: none; stroke: #3d444d; stroke-width: 2; stroke-dasharray: 6 6; }
+  .cpf-ck { opacity: .45; transition: opacity .3s; } .cpf-ck.on { opacity: 1; }
+  .cpf-ck rect { fill: #151b23; stroke: #3d444d; stroke-width: 1.5; } .cpf-ck.on rect { stroke: color-mix(in srgb, var(--c) 60%, #3d444d); }
+  .cpf-ck text { fill: #c9d1d9; font: 500 16px var(--mono); } .cpf-ck .v { fill: var(--c); font: 700 20px var(--mono); text-anchor: end; opacity: 0; } .cpf-ck.on .v { opacity: 1; }
+  .cpf-pr { opacity: 0; transition: opacity .4s; } .cpf-pr.on { opacity: 1; }
+  .cpf-pr.hit { animation: cpr-hit .5s cubic-bezier(.3,1.6,.4,1); transform-box: fill-box; transform-origin: center; }
+  .cpf-pr > rect { fill: #161b22; stroke: var(--c); stroke-width: 2; filter: drop-shadow(0 0 12px color-mix(in srgb, var(--c) 33%, transparent)); }
+  .cpf-pr .t { fill: #f0f6fc; font: 600 20px var(--sans); } .cpf-pr .s { fill: #9198a1; font: 500 14px var(--mono); }
+  .cpf-pr .b rect { fill: none; stroke: #6e7681; stroke-width: 1.5; } .cpf-pr .b text { fill: #c9d1d9; font: 500 14px var(--mono); text-anchor: middle; }
+  .cpf-pr .b.a rect { stroke: var(--c); } .cpf-pr .b.a text { fill: var(--c); }
+  .cpf-nt { fill: #9198a1; font: 500 15px var(--mono); opacity: 0; transition: opacity .4s; } .cpf-nt.on { opacity: 1; }
+  .cpf-dot { fill: #f0f6fc; filter: drop-shadow(0 0 8px #f0f6fc55); transition: opacity .2s; }
+  .dhm.cpf-m { left: 160px; width: 1640px; gap: 40px; } .cpf-m .dhm-k { gap: 30px; }
+  .cpf-m .dhm-tl rect { fill: #79c0ff; } .cpf-m .dhm-tl rect.lo { fill: #79c0ff66; }
+  .cpf-m .dhm-tl .v { fill: #c9d1d9; font: 600 13px var(--mono); text-anchor: middle; }
+  .cpf-m .dhm-tl .m { font-size: 12px; }
+  .dhm-cap.cpf-cap { left: 160px; }
   .fv-chip rect { fill: #0d1117; stroke: #9198a1; stroke-width: 2; transition: all .3s; }
   .fv-chip.on rect { stroke: #3fb950; filter: drop-shadow(0 0 10px #3fb950); }
   .fv-chip text { fill: #f0f6fc; font: 600 20px var(--sans); text-anchor: middle; }
@@ -29631,6 +29671,7 @@
     };
     slides.push({
       group: "data",
+      key: "patch-to-pr",
       notes:
         "What: An approximate, illustrative decision diagram of gh-aw's create-pull-request safe output; the six runs are synthetic. The agent only commits locally. Its changes travel as a bundle or patch; detection scans them, then the safe-outputs job checks file policy and size, applies the patch (retrying at the original base on conflict), replays signed commits so they show Verified, and opens the pull request, or an issue if Actions may not.\nWhy: Every step between agent and pull request is a checked policy, not agent discretion.\nWhen: Read it when tuning create-pull-request or debugging a missing pull request.",
       enter() {
@@ -29673,6 +29714,307 @@
         } else dot.style.opacity = 0;
       },
       el: h("section", { class: "slide", "--lg": "#79c0ff" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "create-pull-request, decoded"), h("h2", {}, letters("Patch to "), letters("PR", "l-grad"))), cap, svg),
+    });
+  }
+
+  // Chaos PR Bundle Fuzzer: a weekly agent picks a persona and an under-tested git strategy from its cache-memory ledger, commits a tiny sandboxed change and requests one draft test PR, so odd git shapes exercise the Patch to PR packaging; measured strip of its test PRs
+  {
+    resetIndex();
+    const VW = 1800,
+      VH = 560;
+    const PERSONAS = ["cautious maintainer", "rushed intern", "refactor zealot", "docs tidy bot", "flaky fixer"];
+    const STRATS = ["single commit", "two commits", "amend", "staged subset", "minor rename", "line-ending variant", "multi-parent merge", "octopus merge", "diverged history"];
+    const CHIPS = ["single", "two commits", "amend", "staged", "rename", "CRLF", "merge", "octopus", "diverged"];
+    const INIT = [2, 2, 0, 1, 1, 0, 1, 0, 0];
+    // illustrative runs: persona, strategy index, branch, edited file, package, PR title, graph nodes [id, x, y, label, cls, amends], edges
+    const RUNS = [
+      {
+        p: 2,
+        s: 7,
+        br: "chaos/zealot-octopus",
+        file: "tmp/chaos/fanout.md   +3 −0",
+        pkg: "git bundle · 4 commits · octopus merge",
+        title: "[chaos-test] octopus merge · refactor zealot",
+        nodes: [
+          ["b0", 620, 230, "base", "base"],
+          ["a", 790, 150, "a"],
+          ["b", 790, 230, "b"],
+          ["c", 790, 310, "c"],
+          ["m", 980, 230, "merge ×3", "m"],
+        ],
+        edges: [
+          ["b0", "a"],
+          ["b0", "b"],
+          ["b0", "c"],
+          ["a", "m"],
+          ["b", "m"],
+          ["c", "m"],
+        ],
+      },
+      {
+        p: 1,
+        s: 2,
+        br: "chaos/intern-amend",
+        file: "scratchpad/chaos/notes.md   +2 −1",
+        pkg: "git bundle · 1 commit · amended",
+        title: "[chaos-test] amend · rushed intern",
+        nodes: [
+          ["b0", 620, 230, "base", "base"],
+          ["c1", 820, 230, "c1"],
+          ["c2", 820, 140, "c1′ amend", "", "c1"],
+        ],
+        edges: [
+          ["b0", "c1"],
+          ["b0", "c2"],
+        ],
+      },
+      {
+        p: 3,
+        s: 5,
+        br: "chaos/tidy-crlf",
+        file: "tests/chaos/eol.txt   +2 −2",
+        pkg: "git bundle · 2 commits · CRLF bytes",
+        title: "[chaos-test] line endings · docs tidy bot",
+        nodes: [
+          ["b0", 620, 230, "base", "base"],
+          ["c1", 800, 230, "add eol.txt"],
+          ["c2", 980, 230, "LF → CRLF"],
+        ],
+        edges: [
+          ["b0", "c1"],
+          ["c1", "c2"],
+        ],
+      },
+      {
+        p: 0,
+        s: 8,
+        br: "chaos/cautious-diverged",
+        file: "tmp/chaos/ledger.md   +4 −1",
+        pkg: "git bundle · 2 commits · 1 merge",
+        title: "[chaos-test] diverged · cautious maintainer",
+        nodes: [
+          ["b0", 620, 230, "base", "base"],
+          ["c1", 790, 150, "chaos"],
+          ["m1", 790, 310, "main moved"],
+          ["r", 980, 230, "reconcile", "m"],
+        ],
+        edges: [
+          ["b0", "c1"],
+          ["b0", "m1"],
+          ["c1", "r"],
+          ["m1", "r"],
+        ],
+      },
+    ];
+    const SI = [7, 2, 5, 8];
+    const CHECKS = [
+      ["detection", "threat scan"],
+      ["allowed-files", "tmp/chaos/** · 2 more"],
+      ["excluded-files", ".github/workflows/**"],
+      ["protected-files", "blocked"],
+    ];
+    let g = `<rect class="fm-lane" x="0" y="0" width="${VW}" height="50"/>`;
+    [
+      [0, 540, "PICK · CACHE-MEMORY"],
+      [540, 1220, "GIT · SANDBOX"],
+      [1220, 1800, "SAFE OUTPUT"],
+    ].forEach(([x0, x1, t]) => {
+      g += `<text class="fm-lane-t" x="${(x0 + x1) / 2}" y="33">${t}</text>`;
+      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH}"/>`;
+    });
+    g += `<text class="cpf-run" id="cpfRun" x="40" y="92"></text>`;
+    [
+      ["PERSONA", "cpfP", 142],
+      ["STRATEGY", "cpfS", 248],
+    ].forEach(([l, id, y]) => {
+      g += `<text class="cpf-lbl" x="40" y="${y - 12}">${l}</text><g class="cpf-reel" id="${id}"><rect x="40" y="${y}" width="460" height="62" rx="10"/><text x="270" y="${y + 41}"></text></g>`;
+    });
+    g += `<text class="cpf-lbl" x="40" y="350">LEDGER · UNDER-TESTED FIRST</text>`;
+    CHIPS.forEach((n, i) => {
+      const x = 40 + (i % 3) * 155,
+        y = 364 + Math.floor(i / 3) * 60;
+      g += `<g class="cpf-chip" id="cpfC${i}"><rect x="${x}" y="${y}" width="145" height="48" rx="8"/><text x="${x + 12}" y="${y + 30}">${n}</text><text class="n" x="${x + 133}" y="${y + 30}"></text></g>`;
+    });
+    g += `<text class="cpf-br" id="cpfBr" x="880" y="92">git switch -c <tspan></tspan></text>`;
+    const curve = ([x1, y1], [x2, y2]) => (y1 === y2 ? `M${x1} ${y1}L${x2} ${y2}` : `M${x1} ${y1}C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`);
+    RUNS.forEach((r, k) => {
+      const at = Object.fromEntries(r.nodes.map(([id, x, y]) => [id, [x, y]]));
+      g += `<g class="cpf-g" id="cpfG${k}">`;
+      r.edges.forEach(([a, b]) => (g += `<path class="cpf-ge" id="cpfE${k}_${a}_${b}" d="${curve(at[a], at[b])}"/>`));
+      r.nodes.forEach(([id, x, y, l, cls = ""]) => (g += `<g class="cpf-gn ${cls}" id="cpfN${k}_${id}"><circle cx="${x}" cy="${y}" r="${cls === "m" ? 22 : 18}"/><text x="${x}" y="${y + 46}">${l}</text></g>`));
+      g += `</g>`;
+    });
+    [
+      ["cpfF", 372, "EDIT · ALLOWED PATH ONLY"],
+      ["cpfK", 456, "PACKAGE"],
+    ].forEach(([id, y, k]) => (g += `<g class="cpf-box" id="${id}"><rect x="580" y="${y}" width="600" height="64" rx="10"/><text class="k" x="600" y="${y + 24}">${k}</text><text class="v" x="600" y="${y + 50}"></text></g>`));
+    g += `<path class="cpf-w" id="cpfW" d="M1180 488L1205 488Q1210 488 1210 483L1210 122Q1210 117 1215 117L1240 117"/>`;
+    CHECKS.forEach(([n, v], i) => {
+      const y = 96 + i * 52;
+      g += `<g class="cpf-ck" id="cpfX${i}"><rect x="1240" y="${y}" width="530" height="42" rx="8"/><text x="1256" y="${y + 27}">${n}</text><text x="1420" y="${y + 27}" style="fill:#9198a1">${v}</text><text class="v" x="1754" y="${y + 28}">✓</text></g>`;
+    });
+    let bx = 1260,
+      badges = "";
+    [
+      ["draft", ""],
+      ["test-in-progress", "a"],
+      ["expires 4h", ""],
+    ].forEach(([t, c]) => {
+      const w = t.length * 8.6 + 22;
+      badges += `<g class="b ${c}"><rect x="${bx}" y="440" width="${w}" height="26" rx="13"/><text x="${bx + w / 2}" y="458">${t}</text></g>`;
+      bx += w + 10;
+    });
+    g += `<g class="cpf-pr" id="cpfPR"><rect x="1240" y="330" width="530" height="150" rx="12"/><text class="s" x="1260" y="360">PULL REQUEST · ONE PER RUN</text><text class="t" id="cpfPRt" x="1260" y="394"></text><text class="s" id="cpfPRb" x="1260" y="424"></text>${badges}</g>`;
+    g += `<text class="cpf-nt" id="cpfNt" x="1240" y="514">next run closes it · close-older-pull-requests</text>`;
+    g += `<text class="cpf-lbl" x="1240" y="550">↑ RUNS THE PATCH TO PR CHECKS</text>`;
+    g += `<circle class="cpf-dot" r="9" cx="-50" cy="-50" style="opacity:0"/>`;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "cpf-svg");
+    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg.innerHTML = g;
+    const $ = id => svg.querySelector("#" + id),
+      dot = svg.querySelector(".cpf-dot"),
+      wire = $("cpfW"),
+      reelP = $("cpfP"),
+      reelS = $("cpfS");
+    const ease = f => (f < 0.5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2);
+    let counts = INIT.slice(),
+      cyc = -1,
+      cs = 0,
+      len = 0,
+      ev = [],
+      evI = 0,
+      fly = -1,
+      spinP = -1,
+      spinS = -1;
+    const chips = () => {
+      const lo = Math.min(...counts);
+      counts.forEach((n, i) => {
+        $(`cpfC${i}`).classList.toggle("low", n === lo);
+        $(`cpfC${i}`).querySelector(".n").textContent = n;
+      });
+    };
+    const reset = c => {
+      const k = c % RUNS.length,
+        r = RUNS[k];
+      if (!k) counts = INIT.slice();
+      svg.querySelectorAll(".on, .hit, .ghost").forEach(x => x.classList.remove("on", "hit", "ghost"));
+      $(`cpfG${k}`).classList.add("on");
+      $("cpfRun").textContent = `WEEK ${k + 1} · ONE RUN`;
+      $("cpfBr").querySelector("tspan").textContent = r.br;
+      $("cpfF").querySelector(".v").textContent = r.file;
+      $("cpfK").querySelector(".v").textContent = r.pkg;
+      $("cpfPRt").textContent = r.title;
+      $("cpfPRb").textContent = `${r.br} → main`;
+      reelP.classList.add("spin");
+      reelS.classList.add("spin");
+      chips();
+      dot.style.opacity = 0;
+      fly = spinP = spinS = -1;
+      ev = [];
+      evI = 0;
+      const at = (ms, fn) => ev.push([ms, fn]);
+      at(900, () => (reelP.classList.replace("spin", "on"), (reelP.querySelector("text").textContent = PERSONAS[r.p]), sfx.key()));
+      at(1500, () => (reelS.classList.replace("spin", "on"), (reelS.querySelector("text").textContent = STRATS[r.s]), $(`cpfC${SI[k]}`).classList.add("on"), sfx.key()));
+      at(1800, () => (counts[SI[k]]++, chips(), sfx.pop(3)));
+      at(2100, () => ($("cpfBr").classList.add("on"), sfx.pop(4)));
+      r.nodes.forEach(([id, , , , , amends], i) =>
+        at(2400 + i * 400, () => {
+          $(`cpfN${k}_${id}`).classList.add("on");
+          r.edges.forEach(([a, b]) => b === id && $(`cpfE${k}_${a}_${b}`).classList.add("on"));
+          if (amends) $(`cpfN${k}_${amends}`).classList.add("ghost");
+          sfx.pop(5 + i);
+        })
+      );
+      const G = 2400 + r.nodes.length * 400;
+      at(G + 200, () => ($("cpfF").classList.add("on"), sfx.pop(9)));
+      at(G + 700, () => ($("cpfK").classList.add("on"), sfx.pop(10)));
+      at(G + 1000, () => (fly = G + 1000));
+      at(G + 1800, () => ((fly = -1), (dot.style.opacity = 0)));
+      CHECKS.forEach((_, j) => at(G + 1800 + j * 360, () => ($(`cpfX${j}`).classList.add("on"), sfx.pop(j + 2))));
+      const C = G + 1800 + CHECKS.length * 360;
+      at(C + 200, () => ($("cpfPR").classList.add("on", "hit"), sfx.notify(false)));
+      at(C + 900, () => $("cpfNt").classList.add("on"));
+      return C + 3200;
+    };
+    // measured: "[chaos-test]" PRs on chaos/ branches; strategy mentions in title or branch (a PR can name several)
+    const MIX = [
+      ["amend", 149],
+      ["staged", 140],
+      ["two", 138],
+      ["CRLF", 113],
+      ["rename", 98],
+      ["single", 45],
+      ["diverge", 34],
+      ["octopus", 30],
+      ["merge", 24],
+    ];
+    const TW = 560,
+      BW = 40,
+      PITCH = TW / MIX.length;
+    let tl = `<text class="t" x="0" y="16">STRATEGY MENTIONS · A PR CAN NAME SEVERAL</text><line class="ax" x1="0" y1="112" x2="${TW}" y2="112"/>`;
+    MIX.forEach(([l, n], i) => {
+      const x = i * PITCH + (PITCH - BW) / 2,
+        hh = (n / 149) * 70;
+      tl += `<rect class="${n < 50 ? "lo" : ""}" style="--i:${i}" x="${x}" y="${112 - hh}" width="${BW}" height="${hh}" rx="2"/><text class="v" x="${x + BW / 2}" y="${106 - hh}">${n}</text><text class="m" x="${x + BW / 2}" y="130">${l}</text>`;
+    });
+    const tlSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    tlSvg.setAttribute("class", "dhm-tl");
+    tlSvg.setAttribute("width", TW);
+    tlSvg.setAttribute("height", 136);
+    tlSvg.innerHTML = tl;
+    const kpi = (n, name, what, cls = "") => h("div", {}, h("b", { class: cls }, n), h("span", {}, h("i", {}, name), h("br"), ...[what].flat()));
+    const strip = h(
+      "div",
+      { class: "dhm cpf-m" },
+      h(
+        "div",
+        { class: "dhm-k" },
+        kpi("507", "test PRs", "in 200 days"),
+        kpi("0", "merged", "by design"),
+        kpi("1 file", "median", "5 lines changed"),
+        kpi("423 → 84", "PRs while", ["every 4 h → weekly"])
+      ),
+      tlSvg
+    );
+    slides.push({
+      id: "chaos-pr-bundle-fuzzer",
+      group: "data",
+      under: "patch-to-pr",
+      notes:
+        "What: An illustrative loop of the Chaos PR Bundle Fuzzer; the personas, branches, files and four runs are synthetic. Once a week an agent picks a persona and one git strategy, preferring strategies its cache-memory ledger has tried least. It commits a tiny change under a chaos path and requests one draft test pull request through create-pull-request, so the bundle passes the same detection and file-policy checks as Patch to PR.\nWhy: Odd git shapes, such as amends, octopus merges, CRLF bytes and diverged history, are where packaging breaks; a fuzzer meets them before a real agent does. Measured, snapshot 4 December 2026: 507 test pull requests from 15 May to 1 December, none merged by design, median one file and five lines; 423 came while it ran every 4 hours, 84 after the switch to weekly.\nWhen: Use the pattern when a safe output must handle inputs you cannot enumerate.",
+      enter() {
+        cyc = -1;
+      },
+      tick(t) {
+        if (cyc < 0 || t - cs >= len) {
+          cs = t;
+          len = reset(++cyc);
+        }
+        const u = t - cs;
+        while (evI < ev.length && ev[evI][0] <= u) ev[evI++][1]();
+        if (u < 900) {
+          const i = Math.floor(u / 70) % PERSONAS.length;
+          if (i !== spinP) reelP.querySelector("text").textContent = PERSONAS[(spinP = i)];
+        }
+        if (u < 1500) {
+          const i = Math.floor(u / 60) % STRATS.length;
+          if (i !== spinS) reelS.querySelector("text").textContent = STRATS[(spinS = i)];
+        }
+        if (fly < 0) return;
+        const q = wire.getPointAtLength(wire.getTotalLength() * ease(Math.min(1, (u - fly) / 800)));
+        dot.style.opacity = 1;
+        dot.setAttribute("cx", q.x);
+        dot.setAttribute("cy", q.y);
+      },
+      el: h(
+        "section",
+        { class: "slide", "--lg": "#79c0ff" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "A weekly chaos agent feeds create-pull-request odd git shapes"), h("h2", {}, letters("Chaos PR Bundle "), letters("Fuzzer", "l-grad"))),
+        svg,
+        strip,
+        h("div", { class: "dhm-cap cpf-cap" }, "MEASURED · snapshot 4 Dec 2026 · test PRs 15 May–1 Dec 2026 (200 d) · loop illustrative")
+      ),
     });
   }
 
@@ -29824,6 +30166,11 @@
       "Generate an agentic workflow that runs daily and update docs with features from the last 24h\n\n- scan merged PRs and code changes from the last 24h\n- summarize features added, removed, modified\n- for each missing docs feature, update docs following the documenation instructions (tell LLM to load th instructions file)",
     ],
     "Hunt · Falsify · Fix": ["daily-vulnhunter-scan", "Create a daily agentic workflow that runs capitalone/VulnHunter on the sandbox", "Create a daily agentic workflow that runs capitalone/VulnHunter on the sandbox"],
+    "Chaos PR Bundle Fuzzer": [
+      "chaos-pr-bundle-fuzzer",
+      "Create an agentic workflow that runs every 4 hours and create pull requests with branch prefix chaos/ … test … git changes bundling",
+      'Create an agentic workflow that runs every 4 hours and create pull requests with branch prefix chaos/\n\nThe purpose of this agent is to test the implementation of safe- output create-pull-request git changes bundling. To do so, the agent should generate "agent personas" that will execute a scenario, do file changes and git operations, then eventually call create-pull-request. The goal is to explore and test the robustness of the gh-aw infrastructure to generate and package git patches/bundles.\n\n- max 5 PRs per round, expires in 4h\n- avoid .github/workflows and protected files\n- use cache memory to remember strategies, also use fuzziness and random strategies\n- focus on small changes, size testing is not a goal\n- add a note in the description that this PR is a test\n- label with "test-in-progress"',
+    ],
     "Speech To Agent": [
       "dictation-prompt",
       "Create an agentic workflow … generates a dictation prompt … designed to rephrase text generated by text-to-speech recognition",

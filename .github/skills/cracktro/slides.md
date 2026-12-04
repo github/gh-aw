@@ -2678,6 +2678,27 @@ create-pull-request, patch, signed commits, git push, safe output
 - And can reviewers trust the pushes that come out of it?
 - They are signed, and if a pull request cannot be created, it falls back to opening issues.
 
+### Chaos PR Bundle Fuzzer {#chaos-pr-bundle-fuzzer}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A scheduled chaos agent stress-tests the create-pull-request safe output: it picks a persona and the least-tested git strategy from cache memory, builds a tiny branch shaped by amends, staged edits, renames, line endings or merges, and opens a short-lived draft pull request through the same patch and bundle checks.
+
+#### Keywords
+
+chaos testing, fuzzing, fuzzer, create-pull-request, git bundle, patch, safe output, cache-memory, persona, octopus merge, amend, line endings, CRLF, diverged history, draft pull request, expires, close-older-pull-requests, stress test
+
+#### Captions
+
+- How do you know create-pull-request survives strange git histories?
+- A chaos agent runs every week, picks a persona and the least-tested strategy, and shapes a tiny branch: an amend, a rename, an octopus merge.
+- And those branches go through the real safe output?
+- Yes, the same patch and bundle checks, ending in a draft pull request that expires and is closed by the next run.
+
 ### Choose your own workflow {#choose-your-own-workflow}
 
 #### Summary
