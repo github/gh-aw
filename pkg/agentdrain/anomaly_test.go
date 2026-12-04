@@ -575,6 +575,8 @@ func TestAnalyze_NilResult(t *testing.T) {
 	assert.Equal(t, "no anomaly detected", reportWithArgs.Reason, "isNew and cluster must be ignored when result is nil")
 	assert.InDelta(t, 0.0, reportWithArgs.AnomalyScore, 1e-9, "AnomalyScore must be zero when result is nil")
 	assert.False(t, reportWithArgs.IsNewTemplate, "IsNewTemplate must be false when result is nil")
+	assert.False(t, reportWithArgs.LowSimilarity, "LowSimilarity must be false when result is nil")
+	assert.False(t, reportWithArgs.RareCluster, "RareCluster must be false when result is nil")
 }
 
 func TestAnalyze_FlagMutualExclusivity(t *testing.T) {
