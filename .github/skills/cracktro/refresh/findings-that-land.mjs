@@ -4,7 +4,8 @@
 // Needs an authenticated `gh`; makes only read queries.
 import { execFileSync } from "node:child_process";
 
-const REPO = process.env.REPO || "github/gh-aw";
+import { repo } from "./repo.mjs";
+const REPO = repo(); // from context (env, gh, origin)
 const END = process.argv[2] || new Date().toISOString().slice(0, 10);
 const CUTOFF = Date.parse(END + "T23:59:59Z");
 const DAY = 864e5;

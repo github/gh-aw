@@ -1,0 +1,202 @@
+# Default deck: a repository's agentic workflows, as a talk
+
+Load when a user launches cracktro in a repository that has no talk yet (only the scaffold starter, or an
+empty `slides` list), or asks for "the default deck" / "a deck about our workflows". Output: a complete deck
+that tells the story of this repository's agentic workflows (AWs) and GitHub Actions: researched context,
+clustered bands, one slide per AW with mined data and Show evidence, and a skin and synth designed from the
+context.
+
+Paths use gh-aw's layout; substitute the layout's `deck`, `slides` and skill directory.
+
+## Rules
+
+- Prerequisites: `.github/cracktro.md` exists (else `setup.md` first) and `scaffold.mjs` has run.
+- Read-only research: `git`, `gh`, `jq`, `gh aw` read commands. Never dispatch, enable, disable or edit a
+  workflow; never read secrets.
+- Everything ships publicly (`content-rules.md`): no people, handles or avatars (mascots only), no private
+  repository data. Visibility gate: `gh repo view "$REPO" --json visibility --jq .visibility`. Not `PUBLIC`:
+  build every data strip as illustrative and say so, unless the user confirms the deck stays private.
+- Never invent a number. A figure on a slide comes from a query recorded in a `refresh/<slug>.md`
+  (`data-refresh.md`); anything else is labelled `ILLUSTRATIVE` and its notes match
+  `/illustrative|synthetic|simulated/i`.
+- Scratch goes to `$TMPDIR/cracktro-default/` (never committed): `context.md`, `inventory.json`,
+  `clusters.json`, `story.md`.
+- Gate after phase 4: show the context brief, cluster table and story outline. Interactive: confirm with the
+  user. Autopilot: state the assumptions and continue.
+
+## Phases
+
+| # | Phase | Output |
+|---|---|---|
+| 1 | Research the context | `context.md` brief |
+| 2 | Inventory AWs and Actions | `inventory.json` |
+| 3 | Mine data and evidence | measured fields and evidence ranges in `inventory.json` |
+| 4 | Cluster and write the story | `clusters.json`, `story.md` (gate) |
+| 5 | Design the skin and synth | `SKINS`, `THEME`, `MUSIC`, `sound` in `deck.js` |
+| 6 | Generate slides | `deck.js`, `slides`, `refresh/<slug>.md`, voice |
+| 7 | Verify and publish | preview captures, tests, PR |
+
+## 1. Research the context
+
+Goal: know what the repository builds, for whom and how it works, before counting anything.
+
+```bash
+. .github/skills/cracktro/refresh/repo.sh
+gh repo view "$REPO" --json name,description,repositoryTopics,primaryLanguage,languages,homepageUrl,visibility,createdAt,stargazerCount,licenseInfo
+gh api "repos/$REPO/releases?per_page=5" --jq '.[] | {tag_name, published_at}'
+gh api "repos/$REPO/labels?per_page=100" --jq '.[].name'
+```
+
+Read only what the brief needs: `README.md` (first screen), `CONTRIBUTING.md`, `AGENTS.md`,
+`.github/copilot-instructions.md`, the docs landing page. Count activity for the window (default the last
+30 days; keep the snapshot date): merged PRs, opened and closed issues, bot-authored vs human-authored shares
+(counts only, never names).
+
+Write `context.md`, at most 15 lines:
+
+- Product: one sentence; Audience; Domain; Maturity (age, release cadence); Team shape (counts).
+- Pain points the automation answers (from labels, issue titles, CONTRIBUTING).
+- Tone: three words (for example calm, precise, playful).
+- Visual motifs: three concrete images from the domain (for example circuit traces, tide charts, ledger
+  lines); never logos or third-party marks.
+- Sound mood: tempo, mode, texture (for example 92 bpm, dorian, soft pads with plucks).
+- Thesis: one sentence the talk proves ("Agents keep <product> <promise> while the team <does what>").
+
+## 2. Inventory AWs and Actions
+
+Agentic workflows (`.github/workflows/*.md` with a sibling `.lock.yml`; skip `shared/`, imports and
+README-like files):
+
+```bash
+gh aw list --json                                  # workflow, engine_id, compiled, labels, on, source
+gh aw health --days 30 --json                      # runs and success rates per workflow
+```
+
+From each source's front matter record: id, `name`, `description`, `on` (trigger kind: schedule, event,
+slash command, label, manual; schedule in words), `engine`, `tools`, `safe-outputs` kinds, `permissions`,
+`network`, `imports`, `source:` (upstream-managed), and the line ranges of `on:` and `safe-outputs:` for
+evidence. Mark `status`: active (a run in the window), dormant, failing (success under 50%), uncompiled.
+
+Plain Actions (`.github/workflows/*.yml` that are not `.lock.yml`): name, triggers, job count, notable
+`uses:` (deploy, release, test, copilot-setup-steps). They are the conveyor the agents ride on; they get one
+overview slide, not one slide each.
+
+No AWs at all: the deck becomes "Our automation today" (Actions clusters) plus a finale proposing where AWs
+fit, driven by the context's pain points; skip the per-AW mining and slides.
+
+## 3. Mine data and evidence
+
+Per active AW, in the window, attribute outputs by the workflow footer (`gh-aw-workflow-id: <id>`) in PR,
+issue and comment bodies, never by fuzzy title alone:
+
+- Runs: total, success rate (`gh aw health`).
+- PRs: opened, merged, median open-to-merge; issues: opened, closed, closed by a merged PR; comments or
+  reviews posted; labels applied. Keep only the 2 to 4 signals the AW's safe outputs make meaningful.
+- One concrete sample: the latest merged PR or closed issue, as counts and a shortened title (no number on
+  the slide, no people).
+- Prompt provenance (optional): the creating session's first message (`workflow-prompts.md`).
+- Evidence: one excerpt per AW, 3 to 10 verbatim lines of `on:` plus `safe-outputs:` from its `.md` at a
+  pinned SHA, `kind: "yaml"` (`refresh/evidence.md`).
+
+Respect caps: search stops at 1,000 results, so window by date; batch `gh api` calls; cache raw JSON in
+scratch. Any number that does not reproduce on a second run is dropped, not rounded.
+
+## 4. Cluster and write the story
+
+Cluster by job-to-be-done, from safe outputs first, then trigger, then name and description:
+
+| Signal | Cluster (rename in the repository's vocabulary) |
+|---|---|
+| labels or comments on new issues/PRs, event trigger | Triage and intake |
+| PR reviews or review comments | Review |
+| scheduled `create-pull-request` | Continuous improvement |
+| scheduled `create-issue` or discussions, reports | Research and reporting |
+| tests, fuzzing, browsers, benchmarks | Quality |
+| scanning, dependencies, firewall, threat findings | Security |
+| docs or changelog edits | Docs |
+| releases, deploys, incident follow-up | Release and operations |
+| workflows that maintain workflows or instructions | Meta |
+
+- 3 to 7 clusters. Merge clusters with one AW into the nearest neighbour or "More workflows".
+- Each cluster is a band (`group`) with a header (`Band header (<band>):` in `slides`) naming the problem it
+  solves. Inside a band, order AWs as a pipeline (intake before review before improvement) and, for more than
+  6, make the strongest AW the column head (`key`) and hang the rest `under` it (`mechanics.md`).
+- Over about 40 AWs: per-AW slides for the active ones with the most measured impact; the rest appear on the
+  band's roster slide. Dormant and failing AWs appear on the inventory slide, honestly labelled.
+
+Story arc (`story.md`, one line per slide: id, claim, data, evidence):
+
+1. Title: repository name and the thesis.
+2. Context: what the repository builds and for whom; measured activity strip.
+3. Inventory: every AW as a tile coloured by cluster, triggers on a 24 h clock (event vs schedule), counts.
+4. One band per cluster: header (problem), then one slide per AW.
+5. Hand-offs: where one AW's output is another's input (an issue filed by A, assigned by B, fixed by the
+   coding agent, reviewed by C), from shared labels, footers and triggers.
+6. Guardrails: aggregate permissions, safe outputs, network and threat detection across the fleet, with
+   evidence.
+7. Results: window totals that the per-AW refresh skills already measure (no new queries).
+8. Finale: gaps (clusters without AWs, top pain points left), next workflows to add, the docs link the
+   content rules allow.
+
+Every slide states one claim as its headline (an outcome, not the workflow name); the workflow name is the
+kicker.
+
+## 5. Design the skin and synth
+
+Visual (`brand.md`, `../cracktro-theme/SKILL.md`): one skin derived from `context.md`, first in `SKINS`.
+
+- Pattern from the motifs: structured or infrastructure `grid`; data or science `dots`; security or
+  compliance `cross`; writing or docs `lines`; calm or minimal `none`. Angle and `cell` echo the motif
+  (diagonal for motion, wide cells for calm).
+- One accent hue per band from the semantic hues; neutral canvas; titles `#f0f6fc` or a single-hue gradient.
+- Check contrast with the cracktro-theme command; never red against green for opposing states.
+
+Synth: the scaffold ships no sound. Implement `Sound` from `runtime.d.ts` in a deck.js
+`// ---------- sound: <summary> ----------` section (required `muted`, `toggle`, `cut`, `techno`, `slide`, `touch`,
+`step`; optional `theme`, `unlock`, `clock`, `notify`) and pass it to `create({ sound })`.
+
+- One WebAudio context created on the first gesture; a persistent `master` gain into a compressor and delay;
+  a per-slide `out` bus that `cut()` fades and replaces, so themes never leak (`mechanics.md`, Audio
+  isolation). Respect the mute state the runtime persists.
+- `MUSIC`: one short loop per band from the sound mood (tempo, mode, texture); `title` and `finale` themes
+  bookend; each band's `THEME.prog` shifts semitones along its slides so the band evolves.
+- Map moods: calm or mature, slow pads, major or lydian; fast-moving, arpeggios, minor pentatonic; security,
+  low drone with sparse bells; playful, square-wave plucks. Volume low; no samples, no fetched audio.
+
+## 6. Generate slides
+
+Keep `deck.js` data-driven: one `AW` table (one row per slide: id, cluster, claim, trigger, engine, safe
+outputs, `MEAS` numbers, window, snapshot, sample, evidence config) and one `awSlide(row)` factory. Refresh
+skills edit rows, never layout code. Bespoke tweaks go in an optional per-row hook.
+
+`awSlide` anatomy, 1920x1080, steps on Right/Space:
+
+1. Kicker (workflow name, trigger chip, engine) and the claim headline.
+2. Flow: trigger, agent with its tools, safe outputs, human gate, outcome; animated SVG
+   (`EDGES`/`SEQ`/`LANE`, `mechanics.md`), the AW's cluster accent.
+3. Measured strip: `MEASURED · <WINDOW> · snapshot <date>` plus 2 to 4 numbers, or an `ILLUSTRATIVE` label.
+4. Pinned `evidence:` button top right; optional `/agentic-workflows` prompt line.
+
+For every slide, in the same change:
+
+- `slides` section: Heading `{#id}`, Notes (`illustrative` or empty), Summary, Keywords (workflow id,
+  trigger, safe outputs, cluster, `show evidence`), Captions.
+- Speaker notes per `../cracktro-speaker-notes/SKILL.md`; a "Measured:" sentence names the window.
+- `refresh/<slug>.md` (and optional read-only helper) for each measured strip, plus its row in
+  `data-refresh.md` and its Exception bullet in `content-rules.md`.
+- Evidence permalinks pinned with `refresh/evidence.mjs`; the test allowlist when tests exist.
+- Voice clip when the layout marks voice available (`../cracktro-voice/SKILL.md`).
+- `TOURS`: `short` (title, context, inventory, one AW per band, finale) and `full`.
+
+Replace the scaffold's starter slides; keep `index.html` meta pointing at the layout's `url`.
+
+## 7. Verify and publish
+
+- `node --check` each edited JS file; `node .github/skills/cracktro/refresh/evidence.mjs` exits 0.
+- Re-run each refresh query once and compare with the slide's numbers.
+- Preview loop (`SKILL.md`): open every slide, step to its last step, capture `.stage`; check the skin cycle
+  (T) and sound toggle; no console warnings from `create` (tours, ids).
+- Tests and the performance guard (`perf.md`) when the layout marks them available; otherwise report them as
+  not run.
+- PR per `SKILL.md` Pull requests: inline captures of the title, inventory, one slide per band and the
+  finale; list the context brief and cluster table in the description; name every illustrative strip.

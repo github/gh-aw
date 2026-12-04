@@ -11,7 +11,7 @@ Recompute with `instructions-janitor.sh` (gh and jq) plus the latest janitor pul
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/instructions-janitor.md` | gh-aw | the whole slide: daily run, pull request, merge | pull requests titled `[instructions] …` by `app/github-actions` (state, dates, additions, deletions); the latest merged one's body table of contract-end bytes |
+| `.github/workflows/instructions-janitor.md` | `$REPO` | the whole slide: daily run, pull request, merge | pull requests titled `[instructions] …` by `app/github-actions` (state, dates, additions, deletions); the latest merged one's body table of contract-end bytes |
 
 ## 1. Slide
 
@@ -41,8 +41,9 @@ Recompute with `instructions-janitor.sh` (gh and jq) plus the latest janitor pul
 ## 4. Queries
 
 ```bash
+. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
 .github/skills/cracktro/refresh/instructions-janitor.sh 2026-12-03 > "$TMPDIR/ij.json"
-gh pr view "$(jq .latest.number "$TMPDIR/ij.json")" -R github/gh-aw --json body --jq .body   # read the before → after table
+gh pr view "$(jq .latest.number "$TMPDIR/ij.json")" -R "$REPO" --json body --jq .body   # read the before → after table
 python3 scripts/check-instruction-prefixes.py .github/aw/*.md; ls .github/aw/*.md | wc -l     # exit 0 = all files pass
 ```
 

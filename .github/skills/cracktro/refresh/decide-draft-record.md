@@ -11,8 +11,8 @@ Recompute with `decide-draft-record.sh`, then patch `deck.js`. Read-only (git on
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/design-decision-gate.md` | gh-aw | Gate: the agent drafts an ADR and pushes it to the PR branch | ADR files in `docs/adr` on main, their first-add dates and `Status:` lines |
-| `.github/agents/adr-writer.agent.md` (imported by the gate) | gh-aw | ADR template and footer | ADR files containing `ADR created by [adr-writer agent]` |
+| `.github/workflows/design-decision-gate.md` | `$REPO` | Gate: the agent drafts an ADR and pushes it to the PR branch | ADR files in `docs/adr` on main, their first-add dates and `Status:` lines |
+| `.github/agents/adr-writer.agent.md` (imported by the gate) | `$REPO` | ADR template and footer | ADR files containing `ADR created by [adr-writer agent]` |
 
 ## 1. Slide
 

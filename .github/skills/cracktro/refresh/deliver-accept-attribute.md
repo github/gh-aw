@@ -11,7 +11,7 @@ Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/schema-feature-coverage.md` | github/gh-aw | the one pull request followed from delivery to attributed value | its 28 Sep 2026 pull request (producer run 36389625388): GitHub metadata, native adoption record, daily samples and full-window survival of its merge |
+| `.github/workflows/schema-feature-coverage.md` | `$REPO` | the one pull request followed from delivery to attributed value | its 28 Sep 2026 pull request (producer run 36389625388): GitHub metadata, native adoption record, daily samples and full-window survival of its merge |
 
 ## 1. Slide
 
@@ -27,19 +27,20 @@ Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/
 ## 3. Sources
 
 - Samples, parent and survival: the helper's window `Sep 28` (`before`, `samples`, `survival`, `delivered`, `first`). Survival counts first-parent main commits after the merge through the window end that touch any file the merge changed.
-- Pull request: `gh api repos/github/gh-aw/pulls/63949` (`title`, `labels`, `additions`, `deletions`, `changed_files`, `created_at`, `merged_at`, `merged_by.type`).
+- Pull request: `gh api repos/$REPO/pulls/63949` (`title`, `labels`, `additions`, `deletions`, `changed_files`, `created_at`, `merged_at`, `merged_by.type`).
 - Adoption: `gh aw audit 36389625388 --adoption --json` (main build; gh aw v1.2.3 lacks it): `.adoption[0].adoption.acceptance_kind` must be `explicit_human`. Its native `survival.coverage` is only `snapshot`; full-window survival comes from the helper, never from the snapshot.
 - Not shared: no other merge in the helper's `merges` within 7 days of T.
 
 ## 4. Queries
 
 ```bash
+. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
 jq -c '.windows[] | select(.label == "Sep 28") | {delivered: .delivered[0][0:16], accepted: .first[0:16], parent: .before, samples, end, survival}' "$TMPDIR/dtv.json"
 jq -r '.merges[].merged' "$TMPDIR/dtv.json"
-gh api repos/github/gh-aw/pulls/63949 --jq '{title, labels: [.labels[].name], additions, deletions, changed_files, created_at, merged_at, by: .merged_by.type}'
-gh api repos/github/gh-aw/pulls/63949/reviews --jq '[.[] | [.user.type, .state]]'
+gh api repos/$REPO/pulls/63949 --jq '{title, labels: [.labels[].name], additions, deletions, changed_files, created_at, merged_at, by: .merged_by.type}'
+gh api repos/$REPO/pulls/63949/reviews --jq '[.[] | [.user.type, .state]]'
 go build -o "$TMPDIR/gh-aw-main" ./cmd/gh-aw
-"$TMPDIR/gh-aw-main" audit 36389625388 --repo github/gh-aw --adoption --json > "$TMPDIR/daa-audit.json"
+"$TMPDIR/gh-aw-main" audit 36389625388 --repo "$REPO" --adoption --json > "$TMPDIR/daa-audit.json"
 jq -c '.adoption[0] | {kind: .adoption.acceptance_kind, human: .adoption.human_verified, at: .adoption.at, survival: .survival.coverage}' "$TMPDIR/daa-audit.json"
 ```
 

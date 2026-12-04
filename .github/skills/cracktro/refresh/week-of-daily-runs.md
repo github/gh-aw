@@ -11,7 +11,7 @@ Recompute with `week-of-daily-runs.sh`, then patch `deck.js`. Reads the local ch
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| every `.github/workflows/*.md` whose front matter has a `schedule:` or `- cron:` starting with `daily` (plain, `on weekdays`, `around HH:MM`, `between A and B`) | gh-aw | one run per scheduled day in its weekday × UTC hour cell | the first `cron:` in its compiled `.lock.yml` (UTC hour and day-of-week field) |
+| every `.github/workflows/*.md` whose front matter has a `schedule:` or `- cron:` starting with `daily` (plain, `on weekdays`, `around HH:MM`, `between A and B`) | `$REPO` | one run per scheduled day in its weekday × UTC hour cell | the first `cron:` in its compiled `.lock.yml` (UTC hour and day-of-week field) |
 
 ## 1. Slide
 

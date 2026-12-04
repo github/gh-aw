@@ -10,9 +10,11 @@
 import { execFile } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
+import { pathToFileURL } from "node:url";
+import { repo, repoRoot } from "./repo.mjs";
 
 const sh = promisify(execFile);
-const ROOT = new URL("../../../../", import.meta.url);
+const ROOT = pathToFileURL(`${repoRoot()}/`);
 const DECK = new URL("docs/public/cracktro/deck.js", ROOT);
 const SPEC = new URL("docs/tests/talk.spec.ts", ROOT);
 const PIN = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/blob\/([0-9a-f]{40})\/([^#?\s]+)\?plain=1#L(\d+)(?:-L(\d+))?$/;
@@ -70,7 +72,7 @@ const resolve = async ref => {
   try {
     return (await sh("git", ["rev-parse", "--verify", `${ref}^{commit}`], { cwd: ROOT })).stdout.trim();
   } catch {
-    return (await sh("gh", ["api", `repos/github/gh-aw/commits/${ref}`, "--jq", ".sha"])).stdout.trim();
+    return (await sh("gh", ["api", `repos/${repo()}/commits/${ref}`, "--jq", ".sha"])).stdout.trim();
   }
 };
 

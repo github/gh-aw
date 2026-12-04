@@ -11,8 +11,8 @@ Recompute with `personas-probe-patch.mjs`, then patch `deck.js`. Read-only on Gi
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/agent-persona-explorer.md` | gh-aw | Explorer: role-plays personas, scores the `agentic-workflows` agent, runs the 8,000-byte prefix probe, files one report | `Agent Persona Exploration - ` issues (label `agent-research`); their closing PRs, classified by the files they change |
-| `.github/agents/agentic-workflows.md` | gh-aw | The agent under test | File size in bytes (the probe reads the first 8,000) |
+| `.github/workflows/agent-persona-explorer.md` | `$REPO` | Explorer: role-plays personas, scores the `agentic-workflows` agent, runs the 8,000-byte prefix probe, files one report | `Agent Persona Exploration - ` issues (label `agent-research`); their closing PRs, classified by the files they change |
+| `.github/agents/agentic-workflows.md` | `$REPO` | The agent under test | File size in bytes (the probe reads the first 8,000) |
 
 ## 1. Slide
 

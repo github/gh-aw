@@ -11,7 +11,7 @@ Recompute with `issue-monster.sh`, then patch `deck.js`. Read-only on GitHub; ed
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/issue-monster.md` | gh-aw | 15-minute scheduler: pre-activation gates, a filter/score script, then an agent assigns up to three `cookie` issues to Copilot | `Issue Monster selected this for Copilot` comments, the merged Copilot PRs that closed those issues, and the agent job's conclusion per run |
+| `.github/workflows/issue-monster.md` | `$REPO` | 15-minute scheduler: pre-activation gates, a filter/score script, then an agent assigns up to three `cookie` issues to Copilot | `Issue Monster selected this for Copilot` comments, the merged Copilot PRs that closed those issues, and the agent job's conclusion per run |
 
 ## 1. Slide
 

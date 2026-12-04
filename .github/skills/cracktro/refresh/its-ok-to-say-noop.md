@@ -11,7 +11,7 @@ Recompute with `its-ok-to-say-noop.sh` (wraps `gh aw audit`), then patch `deck.j
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| every `.github/workflows/*.lock.yml` with a completed (success or failure) run in the window | gh-aw | one run each in the denominator; a count on a "WHERE IT LANDS" row when it emitted that type | `noops`, `missing_tools`, `missing_data`, `report_incomplete` arrays and `metrics.turns` of `gh aw audit --json --artifacts agent` |
+| every `.github/workflows/*.lock.yml` with a completed (success or failure) run in the window | `$REPO` | one run each in the denominator; a count on a "WHERE IT LANDS" row when it emitted that type | `noops`, `missing_tools`, `missing_data`, `report_incomplete` arrays and `metrics.turns` of `gh aw audit --json --artifacts agent` |
 
 ## 1. Slide
 

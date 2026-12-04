@@ -11,14 +11,14 @@ Recompute with `findings-that-land.mjs`, then patch `deck.js`. Read-only on GitH
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/enterprise-docs-audit.md` | gh-aw | Persona walks the enterprise docs | `[enterprise-docs] ` issues |
-| `.github/workflows/spec-librarian.md` | gh-aw | Checks specs against code | `[spec-librarian] ` issues |
-| `.github/workflows/daily-multi-device-docs-tester.md` | gh-aw | Browses the docs on 10 viewports | `🔍 Multi-Device Doc…` issues |
-| `.github/workflows/cli-consistency-checker.md` | gh-aw | Compares CLI help with the docs | `[cli-consistency] ` issues |
-| `.github/workflows/daily-doc-healer.md` | gh-aw | Fixes docs the updater missed | `[doc-healer] ` issues |
-| `.github/workflows/daily-spec-coverage-kiro.md` | gh-aw | Rolling spec coverage report | `[spec-coverage] ` issues |
-| `.github/workflows/daily-github-docs-seo-optimizer.md` | gh-aw | Rolling SEO report on the docs | `[github-docs-seo] ` issues |
-| `.github/workflows/designer-drift-audit.md` | gh-aw | Reference docs vs designer skill | `Designer Drift Audit…` issues |
+| `.github/workflows/enterprise-docs-audit.md` | `$REPO` | Persona walks the enterprise docs | `[enterprise-docs] ` issues |
+| `.github/workflows/spec-librarian.md` | `$REPO` | Checks specs against code | `[spec-librarian] ` issues |
+| `.github/workflows/daily-multi-device-docs-tester.md` | `$REPO` | Browses the docs on 10 viewports | `🔍 Multi-Device Doc…` issues |
+| `.github/workflows/cli-consistency-checker.md` | `$REPO` | Compares CLI help with the docs | `[cli-consistency] ` issues |
+| `.github/workflows/daily-doc-healer.md` | `$REPO` | Fixes docs the updater missed | `[doc-healer] ` issues |
+| `.github/workflows/daily-spec-coverage-kiro.md` | `$REPO` | Rolling spec coverage report | `[spec-coverage] ` issues |
+| `.github/workflows/daily-github-docs-seo-optimizer.md` | `$REPO` | Rolling SEO report on the docs | `[github-docs-seo] ` issues |
+| `.github/workflows/designer-drift-audit.md` | `$REPO` | Reference docs vs designer skill | `Designer Drift Audit…` issues |
 
 For every issue: merged closing PRs (`closedByPullRequestsReferences`), their author, and whether `Copilot` is an assignee.
 
