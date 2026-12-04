@@ -48,6 +48,10 @@ describe("CLI proxy diagnostic redaction", () => {
       "docker",
       `printf '%s\\n' "$*" >> "$TEST_CALLS"
 case "$1" in
+  network)
+    [ "$TEST_GATEWAY_FAILURE" != true ] || exit 1
+    printf '%s\\n' "$TEST_DOCKER_GATEWAY"
+    ;;
   run)
     if [ "$TEST_OVERSIZED_RUN" = true ]; then
       "$TEST_NODE" -e 'process.stdout.write("x".repeat(2 * 1024 * 1024) + process.env.GH_TOKEN + "\\n")'
@@ -117,6 +121,9 @@ exec /bin/rm "$@"`
         GH_TOKEN: custom,
         CLI_PROXY_IMAGE: options.noImage ? "" : "synthetic-proxy:latest",
         GITHUB_SERVER_URL: "https://github.com",
+        GH_AW_NETWORK_ISOLATION: options.networkIsolation ? "true" : "false",
+        TEST_DOCKER_GATEWAY: options.dockerGateway ?? "172.19.0.1",
+        TEST_GATEWAY_FAILURE: options.gatewayFailure ? "true" : "false",
         TEST_DIAGNOSTICS: options.diagnostics || diagnostics,
         TEST_CALLS: path.join(root, "calls"),
         TEST_TLS_DIR: tls,
@@ -179,6 +186,35 @@ exec /bin/rm "$@"`
     expect(result.output).toContain("CLI proxy ready on port 18443");
     expect(result.output).toContain("connection refused: ***");
     expect(result.calls).not.toContain("logs awmg-cli-proxy");
+  });
+
+  it("publishes only loopback and the discovered Docker gateway for AWF clients", () => {
+    const result = runProxy({ ready: true });
+    expect(result.status).toBe(0);
+    expect(result.calls).toContain("network inspect bridge --format {{(index .IPAM.Config 0).Gateway}}");
+    expect(result.calls).toContain("--network bridge -p 127.0.0.1:18443:18443 -p 172.19.0.1:18443:18443");
+  });
+
+  it("preserves loopback-only publication in the isolated topology", () => {
+    const result = runProxy({ ready: true, networkIsolation: true, gatewayFailure: true });
+    expect(result.status).toBe(0);
+    expect(result.calls).not.toContain("network inspect");
+    expect(result.calls).toContain("--network bridge -p 127.0.0.1:18443:18443");
+    expect(result.calls).not.toContain("-p 172.19.0.1:18443:18443");
+  });
+
+  it.each(["", "0.0.0.0", "::", "172.19.0.1\n0.0.0.0", "172.19.0.1:18443", "999.1.1.1", "172.256.0.1", "172.019.0.1", "127.0.0.1", "224.1.1.1"])("fails closed for an invalid gateway %j", dockerGateway => {
+    const result = runProxy({ dockerGateway });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("CLI proxy requires a concrete IPv4 Docker bridge gateway");
+    expect(result.calls).not.toContain("run -d");
+  });
+
+  it("fails closed when Docker bridge discovery fails", () => {
+    const result = runProxy({ gatewayFailure: true });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("CLI proxy could not resolve the Docker bridge gateway");
+    expect(result.calls).not.toContain("run -d");
   });
 
   it("trusts Copilot reviews and agentic autofix PRs without disabling integrity filtering", () => {
