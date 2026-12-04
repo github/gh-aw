@@ -899,6 +899,7 @@
   .cpr-cap span.on { opacity: 1; }
   .cpr-cap span.g { color: #79c0ff; } .cpr-cap span.r { color: #ffa657; } .cpr-cap span.o { color: #e3b341; }
   .cpr-cap.swap b { animation: rise .6s cubic-bezier(.2,.9,.2,1) both; }
+  .cpr-evb { position: absolute; left: 1010px; top: 404px; }
   .fv-chip rect { fill: #0d1117; stroke: #9198a1; stroke-width: 2; transition: all .3s; }
   .fv-chip.on rect { stroke: #3fb950; filter: drop-shadow(0 0 10px #3fb950); }
   .fv-chip text { fill: #f0f6fc; font: 600 20px var(--sans); text-anchor: middle; }
@@ -7931,6 +7932,27 @@
     slides.push({
       key: "safe-outputs",
       group: "security",
+      evidence: {
+        kind: "yaml",
+        title: "Real safe-outputs: declared writes, with limits",
+        file: ".github/workflows/semantic-function-refactor.md",
+        first: 25,
+        lines: [
+          "safe-outputs:",
+          "  close-issue:",
+          "    required-title-prefix: \"[refactor] \"",
+          "    target: \"*\"",
+          "    max: 10",
+          "  create-issue:",
+          "    expires: 2d",
+          "    title-prefix: \"[refactor] \"",
+          "    labels: [refactoring, code-quality, automated-analysis, scooby-snack]",
+          "    max: 1",
+        ],
+        mark: [27, 28, 29, 32, 33, 34],
+        note: "Each write the agent may propose is declared here, with its max, labels, title-prefix and target; nothing else is applied.",
+        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34",
+      },
       notes:
         "What: An illustrative run with a synthetic issue. Front matter declares safe-outputs: create-issue with title-prefix, labels and max: 3, plus add-comment limited by target: triggering. The read-only agent's direct write is refused, so it proposes the issue through the typed create_issue tool. An isolated threat-detection job with no tools checks the proposal; only on a clean verdict does a separate job with issues: write create it, adding the declared prefix and labels.\nWhy: Model output never mutates the repository directly; the YAML, not the prompt, fixes which types, how many (max), where (target) and what extras (labels, title-prefix) a run may write. Options such as close-older-issues and hide-older-comments keep reruns tidy.\nWhen: Declare a safe output for every repository write an agent needs: issues, comments, pull requests, labels. Start with low max values and widen them deliberately.",
       enter() {
@@ -9331,6 +9353,24 @@
       );
       slides.push({
         group: "process",
+        evidence: {
+          kind: "yaml",
+          title: "Real slash and label commands",
+          file: ".github/workflows/cloclo.md",
+          first: 4,
+          lines: [
+            "on:",
+            "  slash_command:",
+            "    name: cloclo",
+            "    strategy: centralized",
+            "  label_command:",
+            "    name: cloclo",
+            "    strategy: decentralized",
+          ],
+          mark: [5, 6, 8, 9],
+          note: "One slash_command and one label_command entry; the compiler expands them into the real issue, comment, pull request and discussion events.",
+          href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L4-L10",
+        },
         key: "commands",
         notes:
           "What: An illustrative example with a synthetic thread and pull request. Actions has no slash-command or label-command events, so gh-aw expands one line, such as on: /review or label_command: deploy, into the real triggers plus a guard. /review fires only as the first word; the deploy label is removed when the run starts so it can be reapplied.\nWhy: Fewer accidental runs, admission limited to admin, maintainer or write roles by default, and visible feedback in the thread.\nWhen: Use commands when people should pull an agent into a conversation on demand.",
@@ -14810,6 +14850,21 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "Real engine and model provider",
+        file: ".github/workflows/cloclo.md",
+        first: 30,
+        lines: [
+          "model: router/balanced",
+          "engine:",
+          "  id: codex",
+          "  model-provider: github",
+        ],
+        mark: [32, 33],
+        note: "engine.id picks the coding agent and model-provider picks where its model calls go; the guardrails stay the same.",
+        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L30-L33",
+      },
       key: "providers",
       notes:
         "What: One synthetic workflow switched between coding agents and model providers by changing two front-matter lines: engine (copilot, claude, codex or pi) and model-provider (github, anthropic or openai). Token counts are simulated.\nWhy: The compiler keeps the same guardrails whichever agent runs: the runner and lock file, the network firewall, and a sandbox with no secrets and only read-only tokens. Changing vendor doesn't mean rewriting your automation.\nWhen: Use it to compare agents on one task or follow your provider policy; not every engine runs on every provider, so check the engines reference for availability.",
@@ -15673,6 +15728,21 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real fuzzy daily schedule",
+        file: ".github/workflows/actions-aw-lint-rule-minter.md",
+        first: 5,
+        lines: [
+          "on:",
+          "  schedule: daily",
+          "  workflow_dispatch:",
+          "  skip-if-match: 'is:pr is:open in:title \"[aw-lint-rule]\"'",
+        ],
+        mark: [6, 8],
+        note: "schedule: daily compiles to a stable, scattered time for this workflow; skip-if-match skips the run while its last pull request is still open.",
+        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8",
+      },
       key: "schedules",
       notes:
         "What: Left, measured on gh-aw, snapshot 17 November 2026: the compiled UTC hour and minute of the 111 workflows written as daily or daily on weekdays. The midnight spike is illustrative: the same workflows if all were pinned to 0 0 * * *. The table shows real compiled crons from gh-aw lock files. Right, an illustrative All You Can Eat loop with synthetic issues: a 30-minute schedule plus skip-if-match serves one issue at a time, Mona closes it, and the close reason steers the next one.\nWhy: Fixed crons collide, bursting APIs and rate limits. A fuzzy schedule hashes each workflow's path to a stable hour and minute that avoids 00 and 01 UTC, favours 02 to 05 UTC and dodges quarter-hour peaks: 45 of 111 land in 02 to 05, none at 00 or 01, 98 distinct times.\nWhen: Write daily, weekly or daily around 14:00 instead of a raw cron, unless a run must happen at an exact time.",
@@ -15966,6 +16036,23 @@
     const setNotes = n => (ledgerD.textContent = `${n} notes · queried read-only in SQLite`);
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "Real cache and repository memory",
+        file: ".github/workflows/firewall-escape.md",
+        first: 59,
+        lines: [
+          "  cache-memory: true",
+          "  repo-memory:",
+          "    branch-name: memory/firewall-escape",
+          "    description: \"Persistent storage for firewall escape attempt history and strategies\"",
+          "    max-file-size: 524288  # 512KB",
+          "    max-file-count: 50",
+        ],
+        mark: [59, 60, 61],
+        note: "cache-memory and repo-memory are restored read-only before the agent starts; trusted jobs persist them afterwards, repo-memory on its own branch.",
+        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/firewall-escape.md?plain=1#L59-L64",
+      },
       notes:
         "What: An illustrative run with synthetic files and counts. Four memories are restored read-only before the agent starts: cache-memory (Actions cache, seven days, split by writer trust level), repo-memory (a git branch), comment-memory (a managed comment) and ledgers (append-only records). Trusted jobs persist changes afterwards, the cache only after threat detection.\nWhy: Agents start every run empty; memory lets them build on earlier work without write access. Restored memory is untrusted data, never instructions.\nWhen: Use cache for scratch, repo-memory for durable notes, comment-memory beside the work, ledgers for history.",
       enter() {
@@ -16691,6 +16778,22 @@
     };
     slides.push({
       group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "Real outputs that carry their own end",
+        file: ".github/workflows/daily-news.md",
+        first: 65,
+        lines: [
+          "  create-discussion:",
+          "    expires: 3d",
+          "    category: \"daily-news\"",
+          "    max: 1",
+          "    close-older-discussions: true",
+        ],
+        mark: [66, 69],
+        note: "expires closes the discussion after three days, and close-older-discussions closes the previous report when a new one is posted.",
+        href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/daily-news.md?plain=1#L65-L69",
+      },
       notes:
         "What: Three illustrative weeks with synthetic issues: agents try to write nineteen items and only four still need attention. close-older-issues replaces the last report, deduplicate-by-title drops repeats, expires adds a checked expiry marker that a maintenance workflow honours, hide-older-comments minimizes rather than deletes, and stop-after ends a schedule at a deadline.\nWhy: Agents write tirelessly, and human attention is a repository's scarcest resource.\nWhen: Give every recurring output an end; for low-stakes reports, consider discussions or a side repository.",
       enter() {
@@ -29800,6 +29903,18 @@
     const runT = h("i", {}),
       runB = h("b", {}),
       runR = h("span", {});
+    // Show evidence: the real create-pull-request config behind the file-policy branches, bundled (no fetch) and pinned
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "A real create-pull-request config",
+      file: ".github/workflows/cloclo.md",
+      first: 49,
+      lines: ["safe-outputs:", "  create-pull-request:", "    draft: true", '    title-prefix: "[cloclo] "', "    labels: [automation, cloclo]", "    excluded-files:", '      - ".github/workflows/*.lock.yml"', "    protected-files: fallback-to-issue"],
+      mark: [54, 55, 56],
+      note: "excluded-files drops compiled lock files before the patch is built; protected-files: fallback-to-issue turns a protected edit into a review issue instead of a pull request (run 2).",
+      href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L49-L56",
+    });
+    evb.classList.add("cpr-evb");
     const cap = h("div", { class: "cpr-cap" }, runT, runB, runR);
     const INTRO = 500,
       HOP = 360,
@@ -29823,6 +29938,10 @@
       runB.textContent = title;
       runR.textContent = result;
       runR.className = tone;
+      // the protected-file run is where the config decides the outcome: cue the evidence button there
+      evb.classList.toggle("cue", i === 1);
+      svg.dataset.run = String(i);
+      svg.dataset.step = "-1";
       cap.classList.remove("swap");
       void cap.offsetWidth;
       cap.classList.add("swap");
@@ -29830,7 +29949,7 @@
     slides.push({
       group: "data",
       notes:
-        "What: An approximate, illustrative decision diagram of gh-aw's create-pull-request safe output; the six runs are synthetic. The agent only commits locally. Its changes travel as a bundle or patch; detection scans them, then the safe-outputs job checks file policy and size, applies the patch (retrying at the original base on conflict), replays signed commits so they show Verified, and opens the pull request, or an issue if Actions may not.\nWhy: Every step between agent and pull request is a checked policy, not agent discretion.\nWhen: Read it when tuning create-pull-request or debugging a missing pull request.",
+        "What: An approximate, illustrative decision diagram of gh-aw's create-pull-request safe output; the six runs are synthetic. The agent only commits locally. Its changes travel as a bundle or patch; detection scans them, then the safe-outputs job checks file policy and size, applies the patch (retrying at the original base on conflict), replays signed commits so they show Verified, and opens the pull request, or an issue if Actions may not. Show evidence (lit during run 2) pauses the diagram over a real, pinned create-pull-request config whose excluded-files and protected-files lines drive those policy branches.\nWhy: Every step between agent and pull request is a checked policy, not agent discretion.\nWhen: Read it when tuning create-pull-request or debugging a missing pull request.",
       enter() {
         t0 = 0;
         cur = -1;
@@ -29851,6 +29970,7 @@
         const at = Math.min(k, path.length - 1);
         while (reached < at) {
           reached++;
+          svg.dataset.step = String(reached);
           const id = path[reached];
           nEl[id].classList.add("on");
           if (reached) eEl[`${path[reached - 1]}>${id}`].classList.add("on");
@@ -29870,7 +29990,7 @@
           dot.setAttribute("cy", p.y);
         } else dot.style.opacity = 0;
       },
-      el: h("section", { class: "slide", "--lg": "#79c0ff" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "create-pull-request, decoded"), h("h2", {}, letters("Patch to "), letters("PR", "l-grad"))), cap, svg),
+      el: h("section", { class: "slide", "--lg": "#79c0ff" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "create-pull-request, decoded"), h("h2", {}, letters("Patch to "), letters("PR", "l-grad"))), cap, svg, evb),
     });
   }
 
