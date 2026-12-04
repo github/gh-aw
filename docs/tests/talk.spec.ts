@@ -76,6 +76,24 @@ test("preserves navigation, slide links, speaker notes, and sound controls", asy
   await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(TOTAL));
 });
 
+test("keeps the arrow cursor across controls, dialogs, drawing, and idle kiosk mode", async ({ page }) => {
+  await page.goto(`/gh-aw/cracktro/#${slideId("Security")}`);
+  await expect(page.locator(".slide.active")).toHaveCSS("cursor", "default");
+  await expect(page.locator(".snd")).toHaveCSS("cursor", "default");
+  await page.getByRole("button", { name: "Draw arrows", exact: true }).click();
+  await expect(page.locator(".ink-pad")).toHaveCSS("cursor", "default");
+  await page.keyboard.press("Control+2");
+  await page.getByRole("button", { name: "Search slides (/)", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Search slides" })).toHaveCSS("cursor", "default");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("w");
+  await expect(page.locator("dialog.wz .wz-b").first()).toHaveCSS("cursor", "default");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => document.body.classList.add("kiosk", "nav-idle"));
+  await expect(page.locator("body")).toHaveCSS("cursor", "default");
+  await expect(page.locator(".slide.active")).toHaveCSS("cursor", "default");
+});
+
 test("toggles speaker notes from the toolbar and keyboard without advancing slides", async ({ page }) => {
   await page.goto(`/gh-aw/cracktro/#${slideId("Safe outputs")}`);
   const toggle = page.getByRole("button", { name: "Toggle speaker notes (N)", exact: true });
