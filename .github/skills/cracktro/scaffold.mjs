@@ -5,11 +5,28 @@
 // Engine files (runtime.js, runtime.d.ts, fonts) are vendored from the skill's source repository at the installed
 // ref (SKILL.md `metadata.github-repo`/`github-ref`, else github/gh-aw main), or copied from a local checkout with
 // --from; rerun to update them. Talk files (index.html, deck.js, slides.md) are written only when missing.
-// DIR defaults to docs/public/cracktro when docs/public exists, else cracktro.
+// Paths come from the repository's deck layout, LAYOUT front matter (`deck`, `slides`, `serve`), written on first
+// run per setup.md; --dir overrides `deck` (slides.md then sits beside it). No layout and no --dir is an error:
+// the layout differs per repository, so it is discovered, never assumed.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { repo as currentRepo, repoRoot } from "./refresh/repo.mjs";
+
+export const LAYOUT = ".github/cracktro.md";
+
+// `key: value` lines of the layout file's front matter (values may carry a trailing `# comment`).
+export const readLayout = text => {
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] || "";
+  return Object.fromEntries(
+    fm
+      .split(/\r?\n/)
+      .map(l => /^([\w-]+):\s*(.*?)\s*(?:#.*)?$/.exec(l))
+      .filter(m => m && m[2])
+      .map(m => [m[1], m[2].replace(/^["']|["']$/g, "")])
+  );
+};
 
 // [path in the source repository, path inside the deck directory]
 export const ENGINE = [
@@ -146,12 +163,20 @@ if (isMain) {
   const src = installSource(skillMd);
   const repo = o.source || src.repo;
   const ref = o.ref || src.ref;
-  const dir = o.dir || (existsSync("docs/public") ? "docs/public/cracktro" : "cracktro");
+  const root = repoRoot();
+  const layoutFile = join(root, LAYOUT);
+  const layout = existsSync(layoutFile) ? readLayout(readFileSync(layoutFile, "utf8")) : {};
+  if (!o.dir && !layout.deck) {
+    console.error(`scaffold: no deck layout; follow ${join(here, "setup.md")} to discover this repository's docs and write ${LAYOUT}, or pass --dir DIR`);
+    process.exit(1);
+  }
+  const dir = join(root, o.dir || layout.deck);
+  const slidesFile = o.dir || !layout.slides ? join(dir, "slides.md") : join(root, layout.slides);
+  const serve = layout.serve && !o.dir ? join(root, layout.serve) : dirname(dir);
   let title = o.title;
   if (!title) {
     try {
-      const { repo: current } = await import("./refresh/repo.mjs");
-      title = current().split("/")[1];
+      title = currentRepo().split("/")[1];
     } catch {
       title = "My talk";
     }
@@ -169,12 +194,13 @@ if (isMain) {
     writeFileSync(join(dir, to), data);
   }
   const wrote = [];
-  for (const [name, text] of [["index.html", starterIndex(title)], ["deck.js", starterDeck(title)], ["slides.md", starterSlides(title)]]) {
-    if (existsSync(join(dir, name))) continue;
-    writeFileSync(join(dir, name), text);
-    wrote.push(name);
+  for (const [file, text] of [[join(dir, "index.html"), starterIndex(title)], [join(dir, "deck.js"), starterDeck(title)], [slidesFile, starterSlides(title)]]) {
+    if (existsSync(file)) continue;
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+    wrote.push(relative(root, file));
   }
   const origin = o.from ? o.from : `${repo}@${ref}`;
-  console.log(`cracktro: engine from ${origin} in ${dir}/; new: ${wrote.join(", ") || "none (kept existing talk files)"}`);
-  console.log(`preview: python3 -m http.server 4329 --bind 127.0.0.1 --directory ${dirname(dir) || "."}  then open http://127.0.0.1:4329/${dir.split("/").pop()}/`);
+  console.log(`cracktro: engine from ${origin} in ${relative(root, dir)}/; new: ${wrote.join(", ") || "none (kept existing talk files)"}`);
+  console.log(`preview: python3 -m http.server 4329 --bind 127.0.0.1 --directory ${relative(root, serve) || "."}  then open http://127.0.0.1:4329/${relative(serve, dir)}/`);
 }
