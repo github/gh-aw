@@ -106,7 +106,8 @@ func TestTopReviewWorkflowsHaveHeadAwarePRDataCacheKeys(t *testing.T) {
 	sentinelContent, err := os.ReadFile(sentinelWorkflowPath)
 	require.NoError(t, err, "Should read test-quality-sentinel workflow")
 	text := string(sentinelContent)
-	assert.Contains(t, text, "key: pr-test-prefetch-v2-${{ github.event.pull_request.number || github.event.issue.number ||", "Test Quality Sentinel should isolate cache data by PR")
+	assert.Contains(t, text, "key: pr-test-prefetch-v3-${{ github.event.pull_request.number || github.event.issue.number ||", "Test Quality Sentinel should isolate cache data by PR")
+	assert.Contains(t, text, "- pr-test-prefetch-v3-${{ github.event.pull_request.number || github.event.issue.number ||", "Test Quality Sentinel should not restore old raw-diff caches")
 	assert.Contains(t, text, "${{ github.event.pull_request.head.sha || 'unknown' }}-${{ github.run_id }}-${{ github.run_attempt }}", "Test Quality Sentinel should save refreshed cache revisions")
 	assert.Contains(t, text, "item_type == 'pull_request'", "Test Quality Sentinel should resolve centralized slash-command PR context")
 	assert.Contains(t, text, "pre-agent-steps:", "Test Quality Sentinel should validate evidence after cache restoration")
@@ -138,13 +139,17 @@ func TestSentinelPrefetchDiffEvidence(t *testing.T) {
 	}{
 		{name: "Go and JS sections with spaces", diff: diff},
 		{name: "quoted diff paths", diff: strings.Replace(diff, "a/scripts/a test.test.cjs b/scripts/a test.test.cjs", `"a/scripts/a test.test.cjs" "b/scripts/a test.test.cjs"`, 1)},
+		{name: "more than 300 changed files", mode: "large-pr", diff: diff},
 		{name: "exact byte limit", diff: section + strings.Repeat("x", 40000-len(section)-1) + "\n"},
-		{name: "fetch error", mode: "fail-diff", diff: diff, unavailable: "unable to fetch test file diff"},
+		{name: "diff error", mode: "fail-diff", diff: diff, unavailable: "unable to compute test file diff"},
+		{name: "metrics error", mode: "fail-metrics", diff: diff, unavailable: "unable to compute test file change metrics"},
+		{name: "inconsistent metrics", mode: "inconsistent-metrics", diff: diff, unavailable: "test file change metrics are missing or inconsistent"},
 		{name: "empty test diff", diff: "diff --git a/main.go b/main.go\n+code\n", unavailable: "test file diff is missing"},
 		{name: "over byte limit", diff: section + strings.Repeat("x", 40001-len(section)), unavailable: "exceeds the 40 KB"},
 		{name: "stale metadata", mode: "stale-metadata", diff: diff, unavailable: "PR metadata does not match"},
 		{name: "head changes during fetch", mode: "changed-head", diff: diff, unavailable: "PR head changed"},
-		{name: "local diff unavailable", mode: "fail-git", diff: diff, unavailable: "unable to compute PR diff statistics"},
+		{name: "wrong checkout", mode: "wrong-checkout", diff: diff, unavailable: "PR checkout or base history is unavailable"},
+		{name: "local diff unavailable", mode: "fail-git", diff: diff, unavailable: "unable to compute PR file list"},
 		{name: "slash-command head and base resolution", mode: "slash-command", diff: diff},
 		{name: "no tests clears restored evidence", mode: "no-tests", cache: true},
 		{name: "wrong PR cache is refreshed", diff: diff, cache: true},
@@ -171,25 +176,32 @@ if [ "$1 $2" = "pr view" ]; then
   else
     echo "Unexpected metadata arguments: $*" >&2; exit 1
   fi
-elif [ "$*" = "pr diff 42 --name-only" ]; then
-  if [ "$MODE" != no-tests ]; then
-    printf '%s\n' pkg/example_test.go
-    if [ "$TEST_COUNT" = 2 ]; then printf '%s\n' 'scripts/a test.test.cjs'; fi
-  fi
-elif [ "$*" = "pr diff 42 --color=never" ]; then
-  if [ "$MODE" = fail-diff ]; then
-    printf 'diff --git a/pkg/example_test.go b/pkg/example_test.go\n+partial\n'
-    echo 'gh: fixture HTTP 503' >&2; exit 1
-  fi
-  cat "$FIXTURE/diff"
 else
   echo "Unexpected gh arguments: $*" >&2; exit 1
 fi
 `
 			require.NoError(t, os.WriteFile(filepath.Join(bin, "gh"), []byte(gh), 0o700))
 			require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(`#!/bin/bash
-if [ "$MODE" = fail-git ]; then echo 'fatal: fixture missing base history' >&2; exit 1; fi
 case "$*" in
+  "rev-parse HEAD")
+    if [ "$MODE" = wrong-checkout ]; then echo wrong-head; else echo head-42; fi ;;
+  "diff base-42...HEAD --name-only")
+    if [ "$MODE" = fail-git ]; then echo 'fatal: fixture missing base history' >&2; exit 1; fi
+    if [ "$MODE" = large-pr ]; then for i in {1..301}; do echo "generated/$i.lock.yml"; done; fi
+    if [ "$MODE" != no-tests ]; then
+      printf '%s\n' pkg/example_test.go
+      if [ "$TEST_COUNT" = 2 ]; then printf '%s\n' 'scripts/a test.test.cjs'; fi
+    fi ;;
+  "diff base-42...HEAD --no-ext-diff --no-color")
+    if [ "$MODE" = fail-diff ]; then
+      printf 'diff --git a/pkg/example_test.go b/pkg/example_test.go\n+partial\n'
+      echo 'fatal: fixture diff failure' >&2; exit 1
+    fi
+    cat "$FIXTURE/diff" ;;
+  "diff base-42...HEAD --numstat -- :"*)
+    if [ "$MODE" = fail-metrics ]; then exit 1; fi
+    printf '1\t1\tpkg/example_test.go\n'
+    if [ "$TEST_COUNT" = 2 ] && [ "$MODE" != inconsistent-metrics ]; then printf '1\t1\tscripts/a test.test.cjs\n'; fi ;;
   "diff base-42...HEAD --numstat"|"diff base-42...HEAD --diff-filter=A --name-only") exit 0 ;;
   *) echo "Unexpected git arguments: $*" >&2; exit 1 ;;
 esac
@@ -223,6 +235,7 @@ esac
 			}
 			output, err := command.CombinedOutput()
 			require.NoError(t, err, "%s", output)
+			assert.NoFileExists(t, filepath.Join(agent, "test-diff-analysis.txt"))
 			read := func(file string) string {
 				t.Helper()
 				data, readErr := os.ReadFile(filepath.Join(agent, file))
@@ -234,7 +247,7 @@ esac
 				assert.Empty(t, read("test-diff.txt"))
 				assert.NoFileExists(t, filepath.Join(agent, "test-data-head-sha.txt"))
 				if tc.mode == "fail-diff" {
-					assert.Contains(t, string(output), "gh: fixture HTTP 503", "Fetch stderr must remain visible")
+					assert.Contains(t, string(output), "fatal: fixture diff failure", "Diff stderr must remain visible")
 				}
 				return
 			}
@@ -244,18 +257,111 @@ esac
 			if tc.mode == "no-tests" {
 				assert.Empty(t, actual)
 				assert.Empty(t, read("go-new-test-funcs.txt"))
-			} else if tc.name == "exact byte limit" {
-				assert.Len(t, actual, 40000)
 			} else {
-				assert.Contains(t, actual, "+go behavior")
-				assert.Contains(t, actual, "+js behavior")
+				assert.Contains(t, actual, "1\t1\tpkg/example_test.go\n")
+				if strings.Contains(tc.diff, "+js behavior") {
+					assert.Contains(t, actual, "1\t1\tscripts/a test.test.cjs\n")
+					assert.Contains(t, string(output), "Pre-fetched 2 test files")
+				}
+				assert.NotContains(t, actual, "+go behavior")
+				assert.NotContains(t, actual, "+js behavior")
 				assert.NotContains(t, actual, "non-test")
 				assert.NotContains(t, actual, "documentation")
 				assert.NotContains(t, actual, "stale evidence")
-				assert.Contains(t, string(output), "Pre-fetched 2 test files")
 			}
 		})
 	}
+}
+
+func TestPonytailPrefetchDiffEvidence(t *testing.T) {
+	t.Parallel()
+	repoRoot, err := gitutil.FindGitRoot()
+	require.NoError(t, err)
+	content, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "ponytail-reviewer.md"))
+	require.NoError(t, err)
+	document, err := aw.Parse(string(content))
+	require.NoError(t, err)
+	step := document.Frontmatter["pre-agent-steps"].([]any)[0].(map[string]any)
+	script := step["run"].(string)
+	dir := t.TempDir()
+	runGit := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		output, runErr := cmd.CombinedOutput()
+		require.NoError(t, runErr, "%s", output)
+		return strings.TrimSpace(string(output))
+	}
+	runGit("init", "-q")
+	runGit("config", "user.email", "test@example.invalid")
+	runGit("config", "user.name", "Test")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "source.go"), []byte("before\n"), 0o600))
+	runGit("add", ".")
+	runGit("commit", "-qm", "base")
+	base := runGit("rev-parse", "HEAD")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "source.go"), []byte("after\n"), 0o600))
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "generated"), 0o755))
+	for i := range 301 {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "generated", fmt.Sprintf("%d.lock.yml", i)), []byte("generated\n"), 0o600))
+	}
+	runGit("add", ".")
+	runGit("commit", "-qm", "head")
+	head := runGit("rev-parse", "HEAD")
+	bin := filepath.Join(dir, "bin")
+	agent := filepath.Join(dir, "agent")
+	require.NoError(t, os.Mkdir(bin, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "gh"), []byte(`#!/bin/bash
+if [ "$*" = "pr view 42 --json baseRefOid,headRefOid" ]; then
+  printf '{"baseRefOid":"%s","headRefOid":"%s"}\n' "$BASE" "$HEAD"
+elif [ "$*" = "pr view 42 --json headRefOid --jq .headRefOid" ]; then
+  echo "$FINAL_HEAD"
+else
+  exit 1
+fi
+`), 0o700))
+	for _, tc := range []struct {
+		name, base, expectedHead, finalHead, unavailable string
+	}{
+		{name: "large PR", base: base, expectedHead: head, finalHead: head},
+		{name: "missing history", base: strings.Repeat("0", 40), expectedHead: head, finalHead: head, unavailable: "local base history"},
+		{name: "stale checkout", base: base, expectedHead: base, finalHead: head, unavailable: "checkout"},
+		{name: "head changed", base: base, expectedHead: head, finalHead: base, unavailable: "head changed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.Command("bash", "-c", strings.ReplaceAll(script, "/tmp/gh-aw/agent", agent))
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+				"PR_NUMBER=42", "PR_HEAD_SHA="+tc.expectedHead, "BASE="+tc.base, "HEAD="+head, "FINAL_HEAD="+tc.finalHead)
+			output, runErr := cmd.CombinedOutput()
+			require.NoError(t, runErr, "%s", output)
+			if tc.unavailable != "" {
+				marker, readErr := os.ReadFile(filepath.Join(agent, "ponytail-diff-unavailable.txt"))
+				require.NoError(t, readErr)
+				assert.Contains(t, string(marker), tc.unavailable)
+				assert.NoFileExists(t, filepath.Join(agent, "ponytail-diff.patch"))
+				return
+			}
+			assert.NoFileExists(t, filepath.Join(agent, "ponytail-diff-unavailable.txt"))
+			diff, readErr := os.ReadFile(filepath.Join(agent, "ponytail-diff.patch"))
+			require.NoError(t, readErr)
+			assert.Contains(t, string(diff), "+after")
+			assert.NotContains(t, string(diff), ".lock.yml")
+		})
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "source.go"), []byte(strings.Repeat("changed\n", 2100)), 0o600))
+	runGit("add", ".")
+	runGit("commit", "-qm", "oversized")
+	largeHead := runGit("rev-parse", "HEAD")
+	cmd := exec.Command("bash", "-c", strings.ReplaceAll(script, "/tmp/gh-aw/agent", agent))
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"PR_NUMBER=42", "PR_HEAD_SHA="+largeHead, "BASE="+base, "HEAD="+largeHead, "FINAL_HEAD="+largeHead)
+	output, runErr := cmd.CombinedOutput()
+	require.NoError(t, runErr, "%s", output)
+	marker, err := os.ReadFile(filepath.Join(agent, "ponytail-diff-unavailable.txt"))
+	require.NoError(t, err)
+	assert.Contains(t, string(marker), "2000-line")
+	assert.NoFileExists(t, filepath.Join(agent, "ponytail-diff.patch"))
 }
 
 func TestImpeccableSkillsReviewerHasDeterministicSkillSelectionGuidance(t *testing.T) {
