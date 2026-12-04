@@ -1,6 +1,7 @@
 package workqueue
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -53,6 +54,24 @@ func TestParseSettingsMode(t *testing.T) {
 	settings, err = ParseSettings([]byte(`{"pools":{"a":{"mode":"project"}}}`))
 	require.NoError(t, err)
 	assert.Equal(t, ModeProject, settings.Pools["a"].Mode)
+	assert.Equal(t, &IssuesSettings{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30}, settings.Issues, "project mode tracks Work with task Issues")
+
+	settings, err = ParseSettings([]byte(`{"pools":{"a":{"mode":"project"}},"issues":{"label":"tasks"}}`))
+	require.NoError(t, err)
+	assert.Equal(t, "tasks", settings.Issues.Label)
+
+	_, err = ParseSettings([]byte(`{"pools":{"a":{"mode":"project"}},"issues":false}`))
+	require.ErrorContains(t, err, "work_queue.issues: must not be false: project-mode pool a tracks its Work with task Issues")
+
+	settings, err = ParseSettings([]byte(`{"pools":{"a":{}}}`))
+	require.NoError(t, err)
+	assert.Nil(t, settings.Issues, "issue mode leaves Issues projection off unless configured")
+
+	long := strings.Repeat("p", 46)
+	_, err = ParseSettings([]byte(`{"pools":{"` + long + `":{"mode":"project"}}}`))
+	require.ErrorContains(t, err, `work_queue.pools.`+long+`.mode: project mode labels task Issues "work:`+long+`"`)
+	_, err = ParseSettings([]byte(`{"pools":{"` + long[:45] + `":{"mode":"project"}}}`))
+	require.NoError(t, err, "a 50-character pool label fits")
 
 	for _, input := range []string{`{"mode":"kanban"}`, `{"pools":{"a":{"mode":"kanban"}}}`, `{"mode":1}`} {
 		_, err := ParseSettings([]byte(input))

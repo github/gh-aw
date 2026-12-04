@@ -90,7 +90,7 @@
           "type": "string",
           "enum": ["issue", "project"],
           "default": "issue",
-          "description": "Repository default tracker mode for every pool. issue tracks Work with backing Issues when issues projection is enabled; project gives each pool a GitHub Projects v2 board with one draft card per Work (Pending, Running, Done, Cancelled), and removing a Pending card cancels its Work. Project mode needs the GH_AW_PROJECT_GITHUB_TOKEN secret with Projects read/write access."
+          "description": "Repository default tracker mode for every pool. issue tracks Work with task Issues and a board Issue per pool when issues projection is enabled; project tracks Work with task Issues labelled <label>:<pool> for a GitHub Project that follows their issue statuses, with no board Issue, and turns on issues projection with its defaults when issues is absent."
         },
         "issues": {
           "description": "Best-effort backing Issue projection: one labelled Issue per pending Work, closed when the Work completes or is cancelled. Omitted or false disables projection; true uses label work and title prefix [WQ]. orphaned_after_days is accepted but unused.",
@@ -121,7 +121,7 @@
                 "type": "string",
                 "enum": ["issue", "project"],
                 "default": "issue",
-                "description": "Tracker mode of this pool, overriding work_queue.mode. project needs the GH_AW_PROJECT_GITHUB_TOKEN secret with Projects read/write access."
+                "description": "Tracker mode of this pool, overriding work_queue.mode. project labels the pool's task Issues <label>:<pool> for a GitHub Project and gives the pool no board Issue."
               },
               "frequency": {
                 "type": "string",

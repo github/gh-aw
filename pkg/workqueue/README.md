@@ -53,7 +53,7 @@ For the full queue behavior and operator configuration, see the [work-queue refe
 | `FileName` | `work-queue.jsonl` | Ledger file name. |
 | `DefaultBranch` | `work-queue` | Default queue branch. |
 | `Version`, `PolicyEnvVersion` | `5` | Ledger and policy-environment protocol versions. |
-| `ModeIssue`, `ModeProject` | `issue`, `project` | Tracker modes of `work_queue.mode` and `work_queue.pools.<pool>.mode`; a pool inherits the repository mode and `PoolEnv.Mode` is set only for `project`. |
+| `ModeIssue`, `ModeProject` | `issue`, `project` | Tracker modes of `work_queue.mode` and `work_queue.pools.<pool>.mode`; a pool inherits the repository mode and `PoolEnv.Mode` is set only for `project`. Project mode implies `issues` with its defaults; its task Issues carry the pool label `<label>:<pool>` (at most 50 characters). |
 | `PayloadBytes` | 16 KiB | Maximum Work payload. |
 | `OperationsPerCommit` | 256 | Maximum operations per commit. |
 | `GraphNodes` | 4096 | Maximum replayed graph vertices. |

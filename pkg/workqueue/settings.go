@@ -108,10 +108,40 @@ func ParseSettings(data []byte) (Settings, error) {
 			return Settings{}, err
 		}
 	}
+	_, issuesSet := object["issues"]
+	if err := resolveProjectMode(&settings, issuesSet); err != nil {
+		return Settings{}, err
+	}
 	if _, err := decodeStrict(data); err != nil {
 		return Settings{}, settingsError("work_queue", fmt.Sprintf("must be valid scheduling JSON: %v", err))
 	}
 	return settings, nil
+}
+
+// maxLabelLength is GitHub's limit on label names, in characters.
+const maxLabelLength = 50
+
+// resolveProjectMode gives project-mode pools task Issues, with the default label and title
+// prefix when `issues` is omitted. Their cards also carry the pool label `<label>:<pool>`,
+// which must fit GitHub's label limit.
+func resolveProjectMode(settings *Settings, issuesSet bool) error {
+	pools := settings.ResolvedPools()
+	names := slices.Sorted(maps.Keys(pools))
+	for _, name := range names {
+		if pools[name].Mode != ModeProject {
+			continue
+		}
+		if settings.Issues == nil {
+			if issuesSet {
+				return settingsError("work_queue.issues", fmt.Sprintf("must not be false: project-mode pool %s tracks its Work with task Issues", name))
+			}
+			settings.Issues = defaultIssuesSettings()
+		}
+		if label := settings.Issues.Label + ":" + name; utf8.RuneCountInString(label) > maxLabelLength {
+			return settingsError("work_queue.pools."+name+".mode", fmt.Sprintf("project mode labels task Issues %q, which exceeds GitHub's %d-character label limit; shorten the pool name or work_queue.issues.label", label, maxLabelLength))
+		}
+	}
+	return nil
 }
 
 func settingsError(property, message string) error {
