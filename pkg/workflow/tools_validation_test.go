@@ -296,7 +296,7 @@ func TestValidateGitHubGuardPolicy(t *testing.T) {
 			shouldError: false,
 		},
 		{
-			name: "allowed-repos and deprecated repos cannot both be set",
+			name: "deprecated repos is rejected alongside allowed-repos",
 			toolsMap: map[string]any{
 				"github": map[string]any{
 					"allowed-repos": "all",
@@ -305,7 +305,7 @@ func TestValidateGitHubGuardPolicy(t *testing.T) {
 				},
 			},
 			shouldError: true,
-			errorMsg:    "'tools.github.allowed-repos' and 'tools.github.repos' cannot both be set",
+			errorMsg:    "'tools.github.repos' is no longer supported; use 'tools.github.allowed-repos' instead",
 		},
 		{
 			name: "conflicting repository fields are rejected even when null",
@@ -316,7 +316,13 @@ func TestValidateGitHubGuardPolicy(t *testing.T) {
 				},
 			},
 			shouldError: true,
-			errorMsg:    "'tools.github.allowed-repos' and 'tools.github.repos' cannot both be set",
+			errorMsg:    "'tools.github.repos' is no longer supported; use 'tools.github.allowed-repos' instead",
+		},
+		{
+			name:        "deprecated repos alone is rejected",
+			toolsMap:    map[string]any{"github": map[string]any{"repos": "all", "min-integrity": "approved"}},
+			shouldError: true,
+			errorMsg:    "'tools.github.repos' is no longer supported; use 'tools.github.allowed-repos' instead",
 		},
 		{
 			name: "valid guard policy with allowed-repos=public",
@@ -658,11 +664,27 @@ func TestValidateGitHubGuardPolicy(t *testing.T) {
 	}
 }
 
-func TestParseToolsConfigRejectsConflictingRepos(t *testing.T) {
-	_, err := ParseToolsConfig(map[string]any{
-		"github": map[string]any{"allowed-repos": "all", "repos": "public"},
-	})
-	require.ErrorContains(t, err, "'tools.github.allowed-repos' and 'tools.github.repos' cannot both be set")
+func TestParseToolsConfigRejectsDeprecatedRepos(t *testing.T) {
+	for _, github := range []map[string]any{
+		{"repos": "public"},
+		{"repos": nil},
+		{"allowed-repos": "all", "repos": "public"},
+	} {
+		_, err := ParseToolsConfig(map[string]any{"github": github})
+		require.ErrorContains(t, err, "'tools.github.repos' is no longer supported; use 'tools.github.allowed-repos' instead")
+	}
+}
+
+func TestParseWorkflowStringRejectsDeprecatedRepos(t *testing.T) {
+	for _, scope := range []string{
+		"repos: public",
+		"repos: null",
+		"repos: [owner/repo]\n    allowed-repos: all",
+	} {
+		source := "---\non: workflow_dispatch\nstrict: false\ntools:\n  github:\n    " + scope + "\n    min-integrity: approved\n---\nTask\n"
+		_, err := NewCompiler().ParseWorkflowString(source, "workflow.md")
+		require.ErrorContains(t, err, "'tools.github.repos' is no longer supported; use 'tools.github.allowed-repos' instead")
+	}
 }
 
 func TestValidateGitHubGuardPolicyLockdownWarning(t *testing.T) {
@@ -692,7 +714,8 @@ func TestValidateGitHubGuardPolicyLockdownWarning(t *testing.T) {
 					"min-integrity": "approved",
 				},
 			},
-			shouldError: false,
+			shouldError: true,
+			errorMsg:    "'tools.github.repos' is no longer supported; use 'tools.github.allowed-repos' instead",
 		},
 		{
 			name: "allowed-repos without min-integrity still fails under lockdown",

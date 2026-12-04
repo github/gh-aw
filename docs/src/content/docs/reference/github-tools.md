@@ -98,7 +98,7 @@ tools:
 ```
 
 :::note
-`tools.github.repos` is a deprecated alias of `tools.github.allowed-repos`. Use `allowed-repos` for new workflows.
+`tools.github.repos` is no longer supported. Use `tools.github.allowed-repos` instead. Run `gh aw fix` to migrate when `allowed-repos` is not already set; otherwise, remove `repos` manually after reviewing both values.
 :::
 
 ## GitHub Cross-Repository Reading

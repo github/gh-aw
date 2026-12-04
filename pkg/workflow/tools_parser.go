@@ -311,23 +311,13 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 			}
 		}
 
-		// Parse guard policy fields (flat syntax: allowed-repos/repos and min-integrity directly under github:)
-		if allowedRepos, ok := configMap["allowed-repos"]; ok {
-			if _, hasRepos := configMap["repos"]; hasRepos {
-				config.reposParseErr = errors.New("'tools.github.allowed-repos' and 'tools.github.repos' cannot both be set; remove the deprecated 'repos' field")
-			} else {
-				config.AllowedRepos, config.reposParseErr = parseGitHubReposScope(allowedRepos)
-				if config.reposParseErr != nil {
-					config.reposParseErr = fmt.Errorf("github.allowed-repos: %w", config.reposParseErr)
-				}
-			}
-		} else if repos, ok := configMap["repos"]; ok {
-			// Deprecated: use 'allowed-repos' instead of 'repos'.
-			// The deprecation warning is emitted by the generic schema-driven walker in
-			// warnDeprecatedFrontmatterFields; no extra hard-coded warning is needed here.
-			config.AllowedRepos, config.reposParseErr = parseGitHubReposScope(repos)
+		// Parse guard policy fields directly under github.
+		if _, ok := configMap["repos"]; ok {
+			config.reposParseErr = errors.New("'tools.github.repos' is no longer supported; use 'tools.github.allowed-repos' instead")
+		} else if allowedRepos, ok := configMap["allowed-repos"]; ok {
+			config.AllowedRepos, config.reposParseErr = parseGitHubReposScope(allowedRepos)
 			if config.reposParseErr != nil {
-				config.reposParseErr = fmt.Errorf("github.repos: %w", config.reposParseErr)
+				config.reposParseErr = fmt.Errorf("github.allowed-repos: %w", config.reposParseErr)
 			}
 		}
 
