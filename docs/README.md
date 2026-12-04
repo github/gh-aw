@@ -132,8 +132,8 @@ The [speaker-notes skill](../.github/skills/cracktro-speaker-notes/SKILL.md)
 sets the research-informed authoring tone. Notes are public and appear on the
 same screen as the slides; while kiosk mode runs, P (or the presenter button in the kiosk dock) also opens
 them in a private presenter window: the live slide with the notes, a still of the next slide, the elapsed time
-(Pause, Reset), the clock and step, slide and drawing controls. The two windows stay in sync over a
-same-origin `BroadcastChannel`: moving, stepping or drawing in either one updates the other, and the audience
+(Alt+Shift+P pauses or resumes; Alt+Shift+R resets), the clock and step, slide and drawing controls. The two windows stay in sync over a
+session-specific, same-origin `BroadcastChannel`: changing views, moving, stepping or drawing in either one updates the other, and the audience
 window stays clean (no notes or panel; arrows and boxes the speaker draws appear on its slide). While they are
 linked, kiosk mode stops rotating and leaving fullscreen keeps the audience window in kiosk mode.
 K (or the kiosk dock button) starts kiosk mode for unattended

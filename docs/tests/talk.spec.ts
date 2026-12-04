@@ -1603,6 +1603,23 @@ const TINY_DECK = `<!doctype html><html lang="en"><head><meta charset="utf-8"><t
   const sound = query.has("sound")
     ? { get muted() { return muted; }, toggle: () => (muted = !muted), unlock: () => hooks.push("unlock"), theme: s => themes.push(s), cut() {}, techno() {}, slide() {}, touch() {}, step() {} }
     : undefined;
+  const svgSlide = (h, title) => {
+    const el = h("section", { class: "slide" }, h("h2", {}, title));
+    el.insertAdjacentHTML(
+      "beforeend",
+      '<svg class="refs" viewBox="0 0 100 60" width="300" height="180"><defs>' +
+        '<linearGradient id="tinyGrad"><stop offset="0" stop-color="#f00"/><stop offset="1" stop-color="#00f"/></linearGradient>' +
+        '<marker id="tinyMark" viewBox="0 0 4 4" refX="2" refY="2" markerWidth="4" markerHeight="4"><circle cx="2" cy="2" r="2" fill="#0f0"/></marker>' +
+        '<clipPath id="tinyClip"><rect width="50" height="60"/></clipPath>' +
+        '<mask id="tinyMask"><rect width="100" height="60" fill="#fff"/></mask>' +
+        '<symbol id="tinySym" viewBox="0 0 10 10"><rect width="10" height="10" fill="#ff0"/></symbol></defs>' +
+        '<rect width="100" height="30" fill="url(#tinyGrad)" clip-path="url(#tinyClip)"/>' +
+        '<line x1="0" y1="40" x2="90" y2="40" stroke="#fff" marker-end="url(#tinyMark)" mask="url(#tinyMask)"/>' +
+        '<use href="#tinySym" x="60" y="40" width="10" height="10"/>' +
+        '<rect y="50" width="20" height="10" style="fill: url(#tinyGrad)"/></svg>'
+    );
+    return el;
+  };
   window.deck = window.CracktroDeck.create({
     slides: ({ h, letters, current }) => {
       const slide = (group, title, extra = {}) => ({ group, notes: title + " notes", el: h("section", { class: "slide" }, h("h2", {}, letters(title))), ...extra });
@@ -1615,10 +1632,13 @@ const TINY_DECK = `<!doctype html><html lang="en"><head><meta charset="utf-8"><t
         slide("outro", "Goodbye", reveal),
         slide("part", "Alpha", { notes: "What: <b>bold</b> stays text\\nWhy: Labels split cues.", ...(examples ? { key: "alpha" } : {}) }),
         ...(examples ? [slide("part", "Alpha example", { under: "alpha" })] : []),
-        slide("part", "Beta"),
+        // ?svg gives Beta an SVG whose paint, clip, marker, mask and <use> reference definitions by #fragment
+        slide("part", "Beta", query.has("svg") ? { el: svgSlide(h, letters("Beta")) } : {}),
       ];
     },
     bands: { part: ["Part one", "The only band"] },
+    // ?red turns the part band red: entering it forward from Hello is a staged 900 ms transition (redT)
+    ...(query.has("red") ? { themes: { part: { red: true } } } : {}),
     tours: { ends: { title: "Both ends", summary: "first and last", slides: ["hello", "goodbye"] }, part: { title: "Just the part", bands: ["part"] }, ghost: { slides: ["nope"] } },
     last: last === "none" ? null : last || "outro",
     kioskInterval: +query.get("kiosk") || undefined,
@@ -1667,7 +1687,7 @@ test.describe("reusable runtime", () => {
     await page.goto(path);
     return { requests, errors };
   };
-  const heading = (page: Page) => page.locator(".slide.active h2");
+  const heading = (page: Page) => page.locator(".stage .slide.active h2");
 
   test("runs a second deck without the talk's content, theme or sound", async ({ page }) => {
     const { requests, errors } = await open(page, "/gh-aw/cracktro/tiny.html#2");
@@ -2231,7 +2251,7 @@ test.describe("reusable runtime", () => {
     const [presenter] = await Promise.all([page.waitForEvent("popup"), button.click()]);
     const pErrors: string[] = [];
     presenter.on("pageerror", error => pErrors.push(error.message));
-    await expect(presenter).toHaveURL(/tiny\.html\?fs=none#hello&presenter=1$/);
+    await expect(presenter).toHaveURL(/tiny\.html\?fs=none#hello&presenter=1&session=[0-9a-f]{32}$/);
     const panel = presenter.getByRole("complementary", { name: "Presenter view" });
     await expect(panel).toBeVisible();
     await expect(presenter.locator(".prv-st")).toHaveText("Audience connected");
@@ -2665,5 +2685,367 @@ test.describe("reusable runtime", () => {
     await expect(notes).toBeHidden();
     await expect(notesBtn).toHaveAttribute("aria-pressed", "false");
     expect(errors).toEqual([]);
+  });
+
+  // Regression tests for the presenter window review (PR #84126). Every window lives in one browser context, so
+  // BroadcastChannel messages reach all of them, like tabs of one browser profile.
+  test.describe("presenter window pairing", () => {
+    const live = (p: Page) => p.locator(".stage .slide.active h2");
+    // starts kiosk mode in the audience page and opens its presenter window from the dock
+    const openPair = async (page: Page, path: string) => {
+      await fakeFullscreen(page);
+      await page.context().route("**/gh-aw/cracktro/tiny.html*", route => route.fulfill({ contentType: "text/html", body: TINY_DECK }));
+      const { errors } = await open(page, path);
+      await page.keyboard.press("k");
+      await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
+      const button = page.getByRole("button", { name: "Presenter view: notes, next slide and timer in a second window (P)" });
+      const [presenter] = await Promise.all([page.waitForEvent("popup"), button.click()]);
+      const pErrors: string[] = [];
+      presenter.on("pageerror", error => pErrors.push(error.message));
+      const panel = presenter.getByRole("complementary", { name: "Presenter view" });
+      await expect(panel).toBeVisible();
+      await expect(presenter.locator(".prv-st")).toHaveText("Audience connected");
+      await expect(button).toHaveAttribute("aria-pressed", "true");
+      return { presenter, panel, button, errors, pErrors };
+    };
+    // records every message a window posts on any BroadcastChannel (window.sent), before its scripts run
+    const recordBroadcasts = (page: Page) =>
+      page.context().addInitScript(() => {
+        const w = window as unknown as { sent: unknown[] };
+        w.sent = [];
+        const post = BroadcastChannel.prototype.postMessage;
+        BroadcastChannel.prototype.postMessage = function (this: BroadcastChannel, m: unknown) {
+          w.sent.push(JSON.parse(JSON.stringify(m)));
+          return post.call(this, m);
+        };
+      });
+    // logs the live slide heading each time it changes (window.visits)
+    const recordVisits = (p: Page) =>
+      p.evaluate(() => {
+        const w = window as unknown as { visits: string[] };
+        w.visits = [];
+        const rec = () => {
+          const t = (document.querySelector(".stage .slide.active h2")?.textContent || "").replace(/\s+/g, " ").trim();
+          if (t && t !== w.visits.at(-1)) w.visits.push(t);
+        };
+        rec();
+        new MutationObserver(rec).observe(document.querySelector(".stage")!, { subtree: true, attributes: true, attributeFilter: ["class"] });
+      });
+    const visits = (p: Page) => p.evaluate(() => (window as unknown as { visits: string[] }).visits.slice());
+    const drawArrow = async (p: Page, from: [number, number], to: [number, number]) => {
+      const box = (await p.locator(".stage").boundingBox())!;
+      await p.mouse.move(box.x + box.width * from[0], box.y + box.height * from[1]);
+      await p.mouse.down();
+      await p.mouse.move(box.x + box.width * to[0], box.y + box.height * to[1], { steps: 4 });
+      await p.mouse.up();
+    };
+
+    test("pairs the presenter only with the audience window that opened it, never an unrelated tab of the deck", async ({ page }) => {
+      await page.context().route("**/gh-aw/cracktro/tiny.html*", route => route.fulfill({ contentType: "text/html", body: TINY_DECK }));
+      // an ordinary tab of the same deck, opened first and left on another slide
+      const other = await page.context().newPage();
+      const oErrors: string[] = [];
+      other.on("pageerror", error => oErrors.push(error.message));
+      await other.goto("/gh-aw/cracktro/tiny.html#beta");
+      await expect(live(other)).toHaveText("Beta");
+
+      const { presenter, panel, button, errors, pErrors } = await openPair(page, "/gh-aw/cracktro/tiny.html?fs=none#hello");
+      // the presenter carries its audience's session id and adopts that window's slide, not the unrelated tab's
+      await expect(presenter).toHaveURL(/#hello&presenter=1&session=[0-9a-f]{32}$/);
+      const session = new URL(presenter.url()).hash.match(/&session=([0-9a-f]{32})$/)![1];
+      await expect(live(presenter)).toHaveText("Hello");
+      await expect(presenter.locator(".prv-notes")).toContainText("Hello notes");
+      await expect(other.locator(".pwb")).toHaveAttribute("aria-pressed", "false");
+
+      // presenter moves reach its audience only
+      await presenter.keyboard.press("Alt+ArrowRight");
+      await expect(live(page)).toHaveText("Part one");
+      await expect(live(presenter)).toHaveText("Part one");
+      await page.waitForTimeout(300);
+      await expect(live(other)).toHaveText("Beta");
+      await expect(other).toHaveURL(/#beta$/);
+
+      // the unrelated tab's moves reach neither paired window
+      await other.keyboard.press("Alt+ArrowLeft");
+      await expect(live(other)).toHaveText("Alpha");
+      await page.waitForTimeout(300);
+      await expect(live(page)).toHaveText("Part one");
+      await expect(live(presenter)).toHaveText("Part one");
+
+      // drawings in the presenter reach its audience only
+      await panel.getByRole("button", { name: "Draw arrows (Ctrl+2)" }).click();
+      await drawArrow(presenter, [0.3, 0.3], [0.6, 0.6]);
+      await expect(page.locator(".stage .slide.active svg.ink g")).toHaveCount(1);
+      await expect(other.locator(".stage .slide svg.ink g")).toHaveCount(0);
+
+      // a reloaded presenter pairs with the same audience again, and still not with the other tab
+      await presenter.reload();
+      await expect(presenter).toHaveURL(new RegExp(`&presenter=1&session=${session}$`));
+      await expect(presenter.locator(".prv-st")).toHaveText("Audience connected");
+      await expect(live(presenter)).toHaveText("Part one");
+      await expect(presenter.locator(".stage .slide.active svg.ink g")).toHaveCount(1);
+      await expect(other.locator(".pwb")).toHaveAttribute("aria-pressed", "false");
+      await presenter.keyboard.press("Alt+ArrowLeft");
+      await expect(live(page)).toHaveText("Hello");
+      await page.waitForTimeout(300);
+      await expect(live(other)).toHaveText("Alpha");
+
+      // closing the presenter unlinks its audience; the other tab never saw a "bye" that changed it
+      await presenter.close({ runBeforeUnload: true });
+      await expect(button).toHaveAttribute("aria-pressed", "false");
+      await expect(live(other)).toHaveText("Alpha");
+      expect(errors).toEqual([]);
+      expect(pErrors).toEqual([]);
+      expect(oErrors).toEqual([]);
+    });
+
+    test("never sends the presenter back when it advances twice while the audience runs a staged transition", async ({ page }) => {
+      const { presenter, errors, pErrors } = await openPair(page, "/gh-aw/cracktro/tiny.html?fs=none&red#hello");
+      // the presenter moves at once; the audience fades to red for 900 ms before the red band's first slide enters
+      // (the presenter turns animations off with the motion setting, which the audience reads only at load)
+      await presenter.evaluate(() => (window as unknown as { deck: { motion(on?: boolean): boolean } }).deck.motion(false));
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(false);
+      await expect(live(presenter)).toHaveText("Hello");
+      await recordVisits(presenter);
+      await recordVisits(page);
+
+      await presenter.keyboard.press("Alt+ArrowRight");
+      await presenter.keyboard.press("Alt+ArrowRight");
+      await expect(live(presenter)).toHaveText("Alpha");
+      await expect(live(page)).toHaveText("Alpha", { timeout: 5000 });
+      await expect(page).toHaveURL(/#alpha$/);
+      // let any late echo of the intermediate slide arrive
+      await page.waitForTimeout(1200);
+      await expect(live(presenter)).toHaveText("Alpha");
+      await expect(live(page)).toHaveText("Alpha");
+      expect(await visits(presenter)).toEqual(["Hello", "Part one", "Alpha"]);
+      // the audience may skip Part one, but never returns to it once at Alpha
+      const seen = await visits(page);
+      expect(seen.at(-1)).toBe("Alpha");
+      expect(seen.slice(seen.indexOf("Alpha"))).toEqual(["Alpha"]);
+      expect(errors).toEqual([]);
+      expect(pErrors).toEqual([]);
+    });
+
+    test("keeps the active tour or custom view in sync between the presenter and audience windows", async ({ page }) => {
+      const { presenter, errors, pErrors } = await openPair(page, "/gh-aw/cracktro/tiny.html?fs=none#hello&tour=ends");
+      const pos = presenter.locator(".prv-pos"),
+        nextTitle = presenter.locator(".prv-nt");
+      await expect(pos).toHaveText("Slide 1 / 2");
+      await expect(nextTitle).toHaveText("Goodbye");
+      await expect(presenter).toHaveURL(/#hello&tour=ends&presenter=1&session=[0-9a-f]{32}$/);
+
+      await presenter.keyboard.press("Alt+ArrowRight");
+      await expect(live(page)).toHaveText("Goodbye");
+      await expect(pos).toHaveText("Slide 2 / 2");
+
+      // leaving the tour with X in the audience (Hello would take X as its own key) leaves it in the presenter too
+      await page.keyboard.press("Shift+X");
+      await expect(page).toHaveURL(/#goodbye$/);
+      await expect(pos).toHaveText("Slide 5 / 5");
+      await expect(presenter).not.toHaveURL(/[&#](?:tour|view)=/);
+      // the presenter's controls now reach the slides the tour skipped, in both windows
+      await presenter.keyboard.press("Alt+ArrowLeft");
+      await expect(live(presenter)).toHaveText("Beta");
+      await expect(live(page)).toHaveText("Beta");
+      await expect(nextTitle).toHaveText("Goodbye");
+
+      // a tour started in the presenter starts in the audience
+      await presenter.evaluate(() => (window as unknown as { deck: { tour(name: string | null): void } }).deck.tour("part"));
+      await expect(live(presenter)).toHaveText("Part one");
+      await expect(page).toHaveURL(/#part-one&tour=part$/);
+      await expect(page.locator(".tourp")).toContainText("Just the part");
+      await expect(pos).toHaveText("Slide 1 / 3");
+
+      // a custom view opened in the audience (here by its link) reaches the presenter
+      const payload = Buffer.from(JSON.stringify({ t: "Ends only", s: ["hello", "goodbye"] })).toString("base64url");
+      await page.evaluate(p => (location.hash = `#goodbye&view=${p}`), payload);
+      await expect(live(page)).toHaveText("Goodbye");
+      await expect(live(presenter)).toHaveText("Goodbye");
+      await expect(pos).toHaveText("Slide 2 / 2");
+      await expect(presenter).toHaveURL(new RegExp(`#goodbye&view=${payload}&presenter=1&session=[0-9a-f]{32}$`));
+      // the presenter's controls walk the view, skipping the slides outside it, in both windows
+      await presenter.keyboard.press("Alt+ArrowLeft");
+      await expect(live(presenter)).toHaveText("Hello");
+      await expect(live(page)).toHaveText("Hello");
+      await expect(page).toHaveURL(new RegExp(`#hello&view=${payload}$`));
+      await expect(nextTitle).toHaveText("Goodbye");
+      expect(errors).toEqual([]);
+      expect(pErrors).toEqual([]);
+    });
+
+    test("keeps a parked tour slide's steps in both windows across a jump out of the tour and B back", async ({ page }) => {
+      const { presenter, errors, pErrors } = await openPair(page, "/gh-aw/cracktro/tiny.html?fs=none&reveal#goodbye&tour=ends");
+      const shown = (p: Page) => p.evaluate(() => (window as unknown as { shown: number }).shown);
+      const both = async (n: number) => {
+        await expect.poll(() => shown(presenter)).toBe(n);
+        await expect.poll(() => shown(page)).toBe(n);
+      };
+      await expect(live(presenter)).toHaveText("Goodbye");
+      await both(0);
+      await presenter.keyboard.press("ArrowRight");
+      await presenter.keyboard.press("ArrowRight");
+      await both(2);
+
+      // a number jump in the presenter leaves the tour in both windows, parking Goodbye at its second step
+      await presenter.keyboard.press("3");
+      await presenter.keyboard.press("Enter");
+      await expect(live(presenter)).toHaveText("Alpha");
+      await expect(live(page)).toHaveText("Alpha");
+      await expect(page).toHaveURL(/#alpha$/);
+      await expect(page.locator(".tourp-b")).toHaveAttribute("aria-keyshortcuts", "B");
+      await expect(page.locator(".tourp-n")).toHaveText("2/2");
+      await both(2);
+
+      // B in the audience resumes the tour in both windows without re-entering Goodbye: the step survives
+      await page.keyboard.press("b");
+      await expect(live(page)).toHaveText("Goodbye");
+      await expect(live(presenter)).toHaveText("Goodbye");
+      await expect(page).toHaveURL(/#goodbye&tour=ends$/);
+      await expect(presenter).toHaveURL(/#goodbye&tour=ends&presenter=1&session=[0-9a-f]{32}$/);
+      await expect(presenter.locator(".prv-pos")).toHaveText("Slide 2 / 2");
+      await both(2);
+      // the next step continues from there, mirrored to the other window
+      await page.keyboard.press("ArrowRight");
+      await both(3);
+      expect(errors).toEqual([]);
+      expect(pErrors).toEqual([]);
+    });
+
+    test("previews the next slide with its SVG fragment references intact and ids unique", async ({ page }) => {
+      const { presenter, errors, pErrors } = await openPair(page, "/gh-aw/cracktro/tiny.html?fs=none&svg#alpha");
+      await expect(presenter.locator(".prv-nt")).toHaveText("Beta");
+      await expect(presenter.locator(".prv-next svg.refs")).toHaveCount(1);
+      // every url(#id) and #id href, in attributes and inline styles, resolves to a unique element of the same tree
+      const refs = (p: Page, root: string) =>
+        p.locator(root).evaluate(scope => {
+          const out: { attr: string; id: string; ok: boolean }[] = [];
+          for (const el of scope.querySelectorAll("svg.refs *")) {
+            for (const a of el.attributes) {
+              const ids = [...a.value.matchAll(/url\(\s*['"]?#([^)'"\s]+)/g)].map(m => m[1]);
+              if ((a.name === "href" || a.name === "xlink:href") && a.value.startsWith("#")) ids.push(a.value.slice(1));
+              for (const id of ids) {
+                const all = document.querySelectorAll(`[id="${CSS.escape(id)}"]`);
+                out.push({ attr: a.name, id, ok: all.length === 1 && scope.contains(all[0]) });
+              }
+            }
+          }
+          return out;
+        });
+      const preview = await refs(presenter, ".prv-next");
+      expect(preview.map(r => r.attr).sort()).toEqual(["clip-path", "fill", "href", "marker-end", "mask", "style"]);
+      expect(preview.filter(r => !r.ok)).toEqual([]);
+      // the rewrite leaves the live slides alone: Beta's own references still point into Beta
+      const beta = `.stage .slide:has(svg.refs)`;
+      const own = await refs(presenter, beta);
+      expect(own.map(r => r.id).sort()).toEqual(["tinyClip", "tinyGrad", "tinyGrad", "tinyMark", "tinyMask", "tinySym"]);
+      expect(own.filter(r => !r.ok)).toEqual([]);
+      const ids = await presenter.evaluate(() => [...document.querySelectorAll("[id]")].map(e => e.id));
+      expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+      // the referenced definitions render in the preview: the <use> draws its symbol
+      const used = await presenter.locator(".prv-next svg.refs use").evaluate(u => {
+        const r = u.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      });
+      expect(used).toBe(true);
+
+      // moving on keeps the live Beta intact and previews the next slide
+      await presenter.keyboard.press("Alt+ArrowRight");
+      await expect(live(presenter)).toHaveText("Beta");
+      await expect(presenter.locator(".prv-nt")).toHaveText("Goodbye");
+      expect((await refs(presenter, beta)).filter(r => !r.ok)).toEqual([]);
+      expect(errors).toEqual([]);
+      expect(pErrors).toEqual([]);
+    });
+
+    test("pauses, resumes and resets the presenter's elapsed time from named keyboard shortcuts", async ({ page }) => {
+      const { presenter, panel, errors, pErrors } = await openPair(page, "/gh-aw/cracktro/tiny.html?fs=none#hello");
+      const elapsed = presenter.locator(".prv-el");
+      const pause = panel.getByRole("button", { name: /^Pause\b/ });
+      const reset = panel.getByRole("button", { name: /^Reset\b/ });
+      // each control names its presenter-only shortcut in its title and declares it for assistive technology
+      await expect(pause).toHaveAttribute("title", "Pause (Alt+Shift+P)");
+      await expect(pause).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+P");
+      await expect(reset).toHaveAttribute("title", "Reset (Alt+Shift+R)");
+      await expect(reset).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+R");
+
+      await presenter.keyboard.press("Alt+Shift+P");
+      const resume = panel.getByRole("button", { name: /^Resume\b/ });
+      await expect(resume).toBeVisible();
+      await expect(resume).toHaveAttribute("title", "Resume (Alt+Shift+P)");
+      await expect(resume).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+P");
+      await expect(elapsed).toHaveClass(/\bpaused\b/);
+      const held = await elapsed.textContent();
+      await presenter.waitForTimeout(1300);
+      await expect(elapsed).toHaveText(held!);
+      // the keys belong to the presenter window: pressed in the audience window they leave its timer alone
+      await page.keyboard.press("Alt+Shift+P");
+      await page.keyboard.press("Alt+Shift+R");
+      await expect(resume).toBeVisible();
+      await expect(elapsed).toHaveText(held!);
+      await presenter.keyboard.press("Alt+Shift+P");
+      await expect(pause).toBeVisible();
+      await expect(pause).toHaveAttribute("title", "Pause (Alt+Shift+P)");
+      await expect(elapsed).not.toHaveClass(/\bpaused\b/);
+      await expect(elapsed).not.toHaveText(held!, { timeout: 3000 });
+
+      await presenter.keyboard.press("Alt+Shift+R");
+      await expect(elapsed).toHaveText("0:00");
+      // the timer keys move neither window nor run a step
+      await expect(live(presenter)).toHaveText("Hello");
+      await expect(live(page)).toHaveText("Hello");
+      expect(await page.evaluate(() => (window as unknown as { hooks: string[] }).hooks.filter(x => x === "step"))).toEqual([]);
+      expect(errors).toEqual([]);
+      expect(pErrors).toEqual([]);
+    });
+
+    test("streams a drag to the audience without resending every drawing on each pointer move", async ({ page }) => {
+      await recordBroadcasts(page);
+      const { presenter, panel, errors, pErrors } = await openPair(page, "/gh-aw/cracktro/tiny.html?fs=none#hello");
+      const audienceInk = page.locator(".stage .slide.active svg.ink g");
+      await panel.getByRole("button", { name: "Draw arrows (Ctrl+2)" }).click();
+      await drawArrow(presenter, [0.1, 0.1], [0.3, 0.2]);
+      await drawArrow(presenter, [0.1, 0.3], [0.3, 0.4]);
+      await drawArrow(presenter, [0.1, 0.5], [0.3, 0.6]);
+      await expect(audienceInk).toHaveCount(3);
+
+      // a real press starts the fourth arrow; then a burst of moves in one task, faster than any frame
+      const MOVES = 40;
+      const box = (await presenter.locator(".stage").boundingBox())!;
+      await presenter.evaluate(() => {
+        const w = window as unknown as { sent: unknown[]; pointerId: number };
+        addEventListener("pointerdown", e => (w.pointerId = e.pointerId), { capture: true, once: true });
+      });
+      await presenter.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+      await presenter.mouse.down();
+      const shapesIn = (m: unknown): number =>
+        Array.isArray(m) ? (m.length === 6 && (m[0] === "arrow" || m[0] === "box") ? 1 : m.reduce((n: number, v) => n + shapesIn(v), 0)) : m && typeof m === "object" ? Object.values(m).reduce((n: number, v) => n + shapesIn(v), 0) : 0;
+      await presenter.evaluate(
+        ({ moves, x0, y0, dx, dy }) => {
+          const w = window as unknown as { sent: unknown[]; pointerId: number };
+          w.sent.length = 0;
+          const pad = document.querySelector(".ink-pad")!;
+          for (let i = 1; i <= moves; i++)
+            pad.dispatchEvent(new PointerEvent("pointermove", { pointerId: w.pointerId, pointerType: "mouse", isPrimary: true, buttons: 1, bubbles: true, cancelable: true, clientX: x0 + (dx * i) / moves, clientY: y0 + (dy * i) / moves }));
+        },
+        { moves: MOVES, x0: box.x + box.width * 0.5, y0: box.y + box.height * 0.5, dx: box.width * 0.3, dy: box.height * 0.3 }
+      );
+      // the in-progress arrow still shows live in the audience window
+      await expect(audienceInk).toHaveCount(4);
+      await presenter.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const during = await presenter.evaluate(() => (window as unknown as { sent: unknown[] }).sent.slice());
+      // at most one message per move, and none carrying the three finished drawings again and again
+      expect(during.length).toBeLessThanOrEqual(MOVES);
+      expect(during.map(shapesIn).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(MOVES + 8);
+
+      // the release sends the complete, final state: both windows show the same four arrows
+      await presenter.mouse.up();
+      await expect(audienceInk).toHaveCount(4);
+      const markup = (p: Page) => p.locator(".stage .slide.active svg.ink").evaluate(svg => [...svg.querySelectorAll("g")].map(g => g.innerHTML));
+      await expect.poll(() => markup(page)).toEqual(await markup(presenter));
+      expect(errors).toEqual([]);
+      expect(pErrors).toEqual([]);
+    });
   });
 });
