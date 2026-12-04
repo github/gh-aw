@@ -22,6 +22,8 @@ import (
 )
 
 func TestComputeOutcomeSummary(t *testing.T) {
+	t.Parallel()
+
 	reports := []OutcomeReport{
 		{Type: "create_pull_request", OutcomeEvaluation: OutcomeEvaluation{OutcomeStatus: OutcomeStatusAccepted}, ZeroTouch: true, TimeToOutcomeHours: 2.0},
 		{Type: "create_pull_request", OutcomeEvaluation: OutcomeEvaluation{OutcomeStatus: OutcomeStatusAccepted}, ZeroTouch: false, TimeToOutcomeHours: 8.0},
@@ -58,6 +60,8 @@ func TestComputeOutcomeSummary(t *testing.T) {
 }
 
 func TestComputeOutcomeSummaryEmpty(t *testing.T) {
+	t.Parallel()
+
 	s := ComputeOutcomeSummary(nil, github.DefaultObjectiveMapping())
 
 	assert.Equal(t, 0, s.Total, "empty total")
@@ -67,6 +71,8 @@ func TestComputeOutcomeSummaryEmpty(t *testing.T) {
 }
 
 func TestComputeOutcomeSummaryReconcilesUnknownAndErrors(t *testing.T) {
+	t.Parallel()
+
 	reports := []OutcomeReport{
 		{OutcomeEvaluation: outcomeEvidence(OutcomeStatusUnknown, EvidenceNone, "missing_reference")},
 		{OutcomeEvaluation: outcomeEvidence(OutcomeStatusError, EvidenceWeak, "evaluation_error")},
@@ -80,6 +86,8 @@ func TestComputeOutcomeSummaryReconcilesUnknownAndErrors(t *testing.T) {
 }
 
 func TestParseNumberFromURL(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name     string
 		url      string
@@ -96,12 +104,15 @@ func TestParseNumberFromURL(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			assert.Equal(t, tt.expected, parseNumberFromURL(tt.url), "parsed number from URL")
 		})
 	}
 }
 
 func TestNormalizeRepoForAPI(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name          string
 		repo          string
@@ -115,6 +126,7 @@ func TestNormalizeRepoForAPI(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			ownerRepo, host := repoutil.NormalizeRepoForAPI(tt.repo)
 			assert.Equal(t, tt.wantOwnerRepo, ownerRepo, "owner/repo portion")
 			assert.Equal(t, tt.wantHost, host, "host portion")
@@ -123,6 +135,8 @@ func TestNormalizeRepoForAPI(t *testing.T) {
 }
 
 func TestEscapeOwnerRepo(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name      string
 		ownerRepo string
@@ -136,12 +150,15 @@ func TestEscapeOwnerRepo(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			assert.Equal(t, tt.want, escapeOwnerRepo(tt.ownerRepo))
 		})
 	}
 }
 
 func TestValidateAPIEndpoint(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name     string
 		endpoint string
@@ -154,6 +171,7 @@ func TestValidateAPIEndpoint(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			err := validateAPIEndpoint(tt.endpoint)
 			if tt.wantErr == "" {
 				require.NoError(t, err)
@@ -166,6 +184,8 @@ func TestValidateAPIEndpoint(t *testing.T) {
 }
 
 func TestIsBotUser(t *testing.T) {
+	t.Parallel()
+
 	assert.True(t, isBotUser("github-actions[bot]"), "github-actions[bot] is a bot")
 	assert.True(t, isBotUser("github-actions"), "github-actions is a bot")
 	assert.True(t, isBotUser("copilot-swe-agent"), "copilot-swe-agent is a bot")
@@ -173,6 +193,8 @@ func TestIsBotUser(t *testing.T) {
 }
 
 func TestIsLatestCloseByBot(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name      string
 		events    []map[string]any
@@ -200,6 +222,7 @@ func TestIsLatestCloseByBot(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			getEvents := func(_ context.Context, endpoint, repo string) ([]map[string]any, error) {
 				require.Equal(t, "issues/42/events", endpoint)
 				require.Equal(t, "owner/repo", repo)
@@ -214,6 +237,8 @@ func TestIsLatestCloseByBot(t *testing.T) {
 }
 
 func TestIsLatestCloseByBotRequiresCloseEvent(t *testing.T) {
+	t.Parallel()
+
 	getEvents := func(_ context.Context, endpoint, repo string) ([]map[string]any, error) {
 		return []map[string]any{{"event": "reopened"}}, nil
 	}
@@ -224,6 +249,8 @@ func TestIsLatestCloseByBotRequiresCloseEvent(t *testing.T) {
 }
 
 func TestExtractCommentID(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name     string
 		url      string
@@ -237,12 +264,15 @@ func TestExtractCommentID(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			assert.Equal(t, tt.expected, extractCommentID(tt.url), "extracted comment ID")
 		})
 	}
 }
 
 func TestResolveItemRepo(t *testing.T) {
+	t.Parallel()
+
 	item := CreatedItemReport{Repo: "explicit/repo"}
 	assert.Equal(t, "explicit/repo", resolveItemRepo(item, "fallback/repo"), "prefers item repo")
 
@@ -254,6 +284,8 @@ func TestResolveItemRepo(t *testing.T) {
 }
 
 func TestResolveItemNumber(t *testing.T) {
+	t.Parallel()
+
 	item := CreatedItemReport{Number: 42}
 	assert.Equal(t, 42, resolveItemNumber(item), "prefers item number")
 
@@ -265,6 +297,8 @@ func TestResolveItemNumber(t *testing.T) {
 }
 
 func TestMedianFloat(t *testing.T) {
+	t.Parallel()
+
 	assert.InDelta(t, 0.0, medianFloat(nil), 1e-12, "empty slice")
 	assert.InDelta(t, 5.0, medianFloat([]float64{5.0}), 1e-12, "single element")
 	assert.InDelta(t, 3.0, medianFloat([]float64{1.0, 3.0, 5.0}), 1e-12, "odd count")
@@ -273,6 +307,8 @@ func TestMedianFloat(t *testing.T) {
 }
 
 func TestLabelsToStringsUseSharedConversion(t *testing.T) {
+	t.Parallel()
+
 	assert.Equal(t, []string{"bug", "feature"}, labelsToStringsFromNodes([]any{
 		map[string]any{"name": "bug"},
 		map[string]any{"name": "feature"},
@@ -286,6 +322,8 @@ func TestLabelsToStringsUseSharedConversion(t *testing.T) {
 }
 
 func TestTimeBetween(t *testing.T) {
+	t.Parallel()
+
 	hours := timeBetween("2026-05-12T00:00:00Z", "2026-05-12T02:30:00Z")
 	assert.InDelta(t, 2.5, hours, 0.01, "2.5 hours between timestamps")
 
@@ -294,6 +332,8 @@ func TestTimeBetween(t *testing.T) {
 }
 
 func TestEvaluateOutcomesSkipsNoopAndMetadata(t *testing.T) {
+	t.Parallel()
+
 	items := []CreatedItemReport{
 		{Type: "noop", Timestamp: "2026-05-12T00:00:00Z"},
 		{Type: "request_continuation", Timestamp: "2026-05-12T00:00:00Z"},
@@ -309,6 +349,8 @@ func TestEvaluateOutcomesSkipsNoopAndMetadata(t *testing.T) {
 }
 
 func TestEvaluateOutcomesErrorOnMissingData(t *testing.T) {
+	t.Parallel()
+
 	items := []CreatedItemReport{
 		{Type: "create_pull_request", Timestamp: "2026-05-12T00:00:00Z"},
 	}
@@ -382,6 +424,8 @@ func TestEnrichOutcomeWithObjectiveValue_TracesPullRequestToRootIssue(t *testing
 }
 
 func TestBuildGraphQLArgs(t *testing.T) {
+	t.Parallel()
+
 	t.Run("strings use -f and are never rewritten into -F", func(t *testing.T) {
 		args, err := buildGraphQLArgs("query($owner: String!) { x }", map[string]any{
 			"owner": `@file/etc/passwd`,
@@ -536,6 +580,8 @@ func TestEnrichOutcomeWithObjectiveValue_MultipleClosingIssuesRemainAmbiguous(t 
 }
 
 func TestNormalizeOutcomeEvaluationTargetExistsOnly(t *testing.T) {
+	t.Parallel()
+
 	report := OutcomeReport{
 		Type:              "add_labels",
 		OutcomeEvaluation: OutcomeEvaluation{OutcomeStatus: OutcomeStatusUnknown},
@@ -568,6 +614,8 @@ func TestEvalGenericStickyTargetExistsOnlyFallback(t *testing.T) {
 }
 
 func TestOutcomeSummaryExcludesExistsOnlyFromAccepted(t *testing.T) {
+	t.Parallel()
+
 	reports := []OutcomeReport{
 		{
 			Type: "add_labels",
@@ -595,6 +643,8 @@ func TestOutcomeSummaryExcludesExistsOnlyFromAccepted(t *testing.T) {
 }
 
 func TestOutcomeReportJSONCarriesSingleOutcomeStatus(t *testing.T) {
+	t.Parallel()
+
 	report := OutcomeReport{
 		Type: "dispatch_workflow",
 		OutcomeEvaluation: OutcomeEvaluation{
@@ -614,6 +664,8 @@ func TestOutcomeReportJSONCarriesSingleOutcomeStatus(t *testing.T) {
 }
 
 func TestOutcomeSummaryCountsEvalErrorsFromNormalizedStatus(t *testing.T) {
+	t.Parallel()
+
 	reports := []OutcomeReport{
 		{
 			Type: "dispatch_workflow",
@@ -629,6 +681,8 @@ func TestOutcomeSummaryCountsEvalErrorsFromNormalizedStatus(t *testing.T) {
 }
 
 func TestWriteOutcomeJSONLEmitsNormalizedFields(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	deliveredAt := time.Date(2026, 5, 12, 0, 0, 0, 0, time.UTC)
 	observedAt := deliveredAt.Add(time.Hour)
@@ -921,11 +975,15 @@ func TestEvalAddReviewerUsesLatestReviewerState(t *testing.T) {
 }
 
 func TestTimestampOnOrAfterMalformedReturnsFalse(t *testing.T) {
+	t.Parallel()
+
 	assert.False(t, timestampOnOrAfter("invalid", "2026-05-12T00:00:00Z"))
 	assert.False(t, timestampOnOrAfter("2026-05-12T00:00:00Z", "invalid"))
 }
 
 func TestTimestampOnOrAfterEmptyCandidateAndThresholdHandling(t *testing.T) {
+	t.Parallel()
+
 	assert.False(t, timestampOnOrAfter("", "2026-05-12T00:00:00Z"))
 	assert.True(t, timestampOnOrAfter("2026-05-12T00:00:00Z", ""))
 }
