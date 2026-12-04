@@ -128,9 +128,10 @@ declare namespace CracktroDeck {
     unlock?(): unknown;
     /** Optional: apply the active skin's sound style; called on load and on every skin change. */
     theme?(style: SoundStyle): void;
-    /** Optional break-timer sounds. */
-    clock?: { tick?(beat: number, delay: number): void; ring?(): void };
-    notify?(human: boolean): void;
+    /** Optional: the break timer's sounds; `tick(n, at)` schedules beat `n` `at` seconds ahead, `ring()` sounds at zero. */
+    clock?: { tick?(n: number, at?: number): void; ring?(): void };
+    /** Optional: a short chime; the break timer falls back to it when `clock.ring` is missing. */
+    notify?(human?: boolean): void;
   }
 
   interface Services {
