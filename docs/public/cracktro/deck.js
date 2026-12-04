@@ -20933,6 +20933,24 @@
     };
     slides.push({
       group: "enterprise",
+      evidence: {
+        kind: "yaml",
+        title: "A real workflow on an Arm runner",
+        file: ".github/workflows/smoke-copilot-arm.md",
+        first: 23,
+        lines: [
+          "name: Smoke Copilot ARM64",
+          "engine:",
+          "  id: copilot",
+          "  fallback-models:",
+          "    - copilot/gpt-5.6-luna",
+          "    - copilot/claude-sonnet-5",
+          "runs-on: ubuntu-24.04-arm",
+        ],
+        mark: [29],
+        note: "This repository's ARM64 smoke workflow chooses its runner with an ordinary runs-on line, which the compiler carries into the plain Actions lock file.",
+        href: "https://github.com/github/gh-aw/blob/ffea9f650172ecc5d8341172f7a3a332c5aee4db/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29",
+      },
       notes:
         "What: A synthetic, illustrative workflow compiled to a plain Actions lock file, on hosted, larger, Arm or self-hosted runners. The agent sits behind an egress firewall allowing only listed domains, optionally in an experimental micro-VM on eligible hosted runners. Traces export over the OpenTelemetry Protocol (OTLP) to your backend.\nWhy: Identity and governance stay standard: GitHub App tokens, OpenID Connect (OIDC) for short-lived cloud credentials, organisation secrets, environments with reviewers, rulesets and the audit log.\nWhen: Use it when security teams must review agents with the same Actions controls as other CI.",
       enter() {
@@ -21213,6 +21231,22 @@
     },
     {
       key: "governance",
+      evidence: {
+        kind: "yaml",
+        title: "A real job held by a protected environment",
+        file: ".github/workflows/release.md",
+        first: 584,
+        lines: [
+          "    runs-on: ubuntu-latest",
+          "    environment: gh-aw-actions-release",
+          "    steps:",
+          "      - name: Await manual approval",
+          "        run: echo \"Manual approval received. Continuing release.\"",
+        ],
+        mark: [585, 587],
+        note: "This repository's release workflow holds its sync_actions job on the gh-aw-actions-release environment, so the release continues only after that environment's manual approval.",
+        href: "https://github.com/github/gh-aw/blob/ffea9f650172ecc5d8341172f7a3a332c5aee4db/.github/workflows/release.md?plain=1#L584-L588",
+      },
       color: "#4493f8",
       kicker: "Governance stays in GitHub",
       head: [["GitHub-native "], ["governance", "l-grad"]],
@@ -21270,7 +21304,7 @@
       ),
       h("div", { class: "ops-own" }, ...s.own)
     );
-    slides.push({ group: "enterprise", notes: s.notes, el });
+    slides.push({ group: "enterprise", evidence: s.evidence, notes: s.notes, el });
     if (s.key === "observability") pushTracingSlide();
   }
 
@@ -23555,6 +23589,22 @@
       group: "enterprise",
       key: "connectors",
       experimental: "connectors",
+      evidence: {
+        kind: "yaml",
+        title: "A real workflow importing a connector",
+        file: ".github/workflows/smoke-issues.md",
+        first: 19,
+        lines: [
+          "  - uses: \".github/workflows/connectors/linear.md\"",
+          "    with:",
+          "      writer-secret: LINEAR_API_KEY",
+          "      create-team-secret: LINEAR_TEAM_ID",
+          "      create-project-slug: \"810f57a7e383\"",
+        ],
+        mark: [19, 21],
+        note: "This repository's issues smoke test imports the Linear connector and passes its own inputs, such as the writer secret's name; its safe-outputs then list only the writes it needs.",
+        href: "https://github.com/github/gh-aw/blob/ffea9f650172ecc5d8341172f7a3a332c5aee4db/.github/workflows/smoke-issues.md?plain=1#L19-L23",
+      },
       notes:
         "What: Experimental: a synthetic workflow and illustrative request flow; capability names come from real declarations. A connector is a Markdown file declaring one service's endpoint, separate reader and writer secret names, grants, triggers, read tools and writes. A workflow imports it and selects only what it needs; importing alone grants nothing.\nWhy: The agent sees only the chosen readers and holds no writer secret; a separate safe-outputs job performs the write, here staged as a preview.\nWhen: Use one when a workflow must work with a tracker outside GitHub, such as Jira, Linear or GitLab.",
       enter() {
@@ -23774,6 +23824,25 @@
     slides.push({
       group: "enterprise",
       under: "connectors",
+      evidence: {
+        kind: "yaml",
+        title: "A real engine on Azure with no stored key",
+        file: ".github/workflows/smoke-azure-codex.md",
+        first: 14,
+        lines: [
+          "engine:",
+          "  id: codex",
+          "  auth:",
+          "    type: github-oidc",
+          "    provider: azure",
+          "    azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}",
+          "    azure-client-id: ${{ vars.AZURE_CLIENT_ID }}",
+          "    azure-scope: ${{ vars.AI_GATEWAY_SCOPE }}",
+        ],
+        mark: [16, 17],
+        note: "This repository's Azure Codex smoke test authenticates inference with the run's GitHub OIDC token federated to Microsoft Entra, using only variables for tenant, client and scope.",
+        href: "https://github.com/github/gh-aw/blob/ffea9f650172ecc5d8341172f7a3a332c5aee4db/.github/workflows/smoke-azure-codex.md?plain=1#L14-L21",
+      },
       notes:
         "What: An illustrative architecture: one run reaching seven Azure routes. Experimental connectors: Azure AI Gateway, Web IQ, Foundry IQ, Azure Monitor and Azure DevOps; supported options: Azure OpenAI and the Azure MCP server. Step through inference, grounding, ops data, work items and credentials.\nWhy: Each lane keeps its own credential. Where supported, Microsoft Entra trades the run's GitHub OIDC token for a short-lived Azure token outside the agent, with no stored-secret fallback; writes stay in safe outputs.\nWhen: Use when Azure hosts your models, knowledge or work tracking. Caveat: gh-aw publishes no Azure roadmap, so nothing here is planned.",
       enter(dir) {
@@ -23856,6 +23925,24 @@
     slides.push({
       group: "enterprise",
       experimental: "hosted receiver required",
+      evidence: {
+        kind: "yaml",
+        title: "A real gateway subscription",
+        file: ".github/workflows/smoke-security-alerts.md",
+        first: 6,
+        lines: [
+          "on:",
+          "  gateway-dispatch:",
+          "    repos: [github/gh-aw]",
+          "    code-scanning-alert:",
+          "      types: [created]",
+          "    dependabot-alerts:",
+          "      types: [created]",
+        ],
+        mark: [7, 9, 11],
+        note: "This repository's security-alerts smoke test subscribes through gateway-dispatch to code scanning and Dependabot alert events for github/gh-aw.",
+        href: "https://github.com/github/gh-aw/blob/ffea9f650172ecc5d8341172f7a3a332c5aee4db/.github/workflows/smoke-security-alerts.md?plain=1#L6-L12",
+      },
       notes:
         "What: Experimental, with synthetic events and an illustrative flow; this is not the MCP gateway. A workflow subscribes to GitHub, Jira or Linear events. A hosted receiver, a gh cao research prototype that gh-aw doesn't ship, batches matching deliveries into a restricted repository dispatch; a compiled provenance job verifies the sending App and an OpenID Connect (OIDC) admission check before the agent reads the batch as untrusted input.\nWhy: Some events have no Actions trigger. Your deployment owns receiver, App and dispatch authority; the docs advise keeping it non-activating until that contract is enforced.\nWhen: Only if you can operate the receiver.",
       enter: () => stage.enter(),

@@ -942,6 +942,11 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Dispatcher & worker", "Real dispatcher: only the listed worker, once per run", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50"],
   ["AW maintenance", "Real failure triage: duplicates folded into one issue", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/aw-failure-investigator.md?plain=1#L50-L55"],
   ["Ops data for Agents", "Real optimizer: one costly workflow per weekday", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6"],
+  ["Infrastructure as code", "A real workflow on an Arm runner", "https://github.com/github/gh-aw/blob/ffea9f650172ecc5d8341172f7a3a332c5aee4db/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29"],
+  ["GitHub-native governance", "A real job held by a protected environment", "https://github.com/github/gh-aw/blob/ffea9f650172ecc5d8341172f7a3a332c5aee4db/.github/workflows/release.md?plain=1#L584-L588"],
+  ["Connectors", "A real workflow importing a connector", "https://github.com/github/gh-aw/blob/ffea9f650172ecc5d8341172f7a3a332c5aee4db/.github/workflows/smoke-issues.md?plain=1#L19-L23"],
+  ["Azure Intelligence Connectors", "A real engine on Azure with no stored key", "https://github.com/github/gh-aw/blob/ffea9f650172ecc5d8341172f7a3a332c5aee4db/.github/workflows/smoke-azure-codex.md?plain=1#L14-L21"],
+  ["Webhook gateway", "A real gateway subscription", "https://github.com/github/gh-aw/blob/ffea9f650172ecc5d8341172f7a3a332c5aee4db/.github/workflows/smoke-security-alerts.md?plain=1#L6-L12"],
   ["Patch to PR", "A real create-pull-request config", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L49-L56"],
 ];
 // The panel's source link reads "View lines <first>–<last> at commit <short SHA>".

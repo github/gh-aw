@@ -2248,7 +2248,7 @@ Workflows compile to plain Actions YAML, so they run on any runner, reuse the Ac
 
 #### Keywords
 
-YAML, IaC, runners, actions, enterprise controls, compile
+YAML, IaC, runners, actions, enterprise controls, compile, show evidence
 
 #### Captions
 
@@ -2311,7 +2311,7 @@ Defaults and policy variables are set at enterprise, organization or repository 
 
 #### Keywords
 
-policy, variables, organization, protected environments, defaults, admins
+policy, variables, organization, protected environments, defaults, admins, show evidence
 
 #### Captions
 
@@ -2458,7 +2458,7 @@ Experimental: a connector declares everything a third-party service offers; a wo
 
 #### Keywords
 
-third-party, integrations, Slack, Jira, connectors, services
+third-party, integrations, Slack, Jira, connectors, services, show evidence
 
 #### Captions
 
@@ -2479,7 +2479,7 @@ Experimental Azure AI Gateway, Web IQ, Foundry IQ, Azure Monitor and Azure DevOp
 
 #### Keywords
 
-Azure, Microsoft Azure, Azure AI Gateway, Web IQ, Foundry IQ, Azure AI Search, knowledge base, Azure Monitor, Log Analytics, Azure DevOps, Azure OpenAI, BYOK, Codex, Azure MCP server, Microsoft Entra ID, workload identity federation, OIDC, azure-oidc, credential broker, connectors, grounding, inference
+Azure, Microsoft Azure, Azure AI Gateway, Web IQ, Foundry IQ, Azure AI Search, knowledge base, Azure Monitor, Log Analytics, Azure DevOps, Azure OpenAI, BYOK, Codex, Azure MCP server, Microsoft Entra ID, workload identity federation, OIDC, azure-oidc, credential broker, connectors, grounding, inference, show evidence
 
 #### Captions
 
@@ -2500,7 +2500,7 @@ Experimental: a hosted receiver, a gh cao research prototype, authenticates exte
 
 #### Keywords
 
-webhooks, external events, receiver, dispatch, integrations, CAO, gh cao, research prototype
+webhooks, external events, receiver, dispatch, integrations, CAO, gh cao, research prototype, show evidence
 
 #### Captions
 
