@@ -51,13 +51,13 @@ Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`dec
 |---|---|
 | `setup.md` | First run in a repository (no `.github/cracktro.md`), or the docs system or deployment changed: discover and write the deck layout. |
 | `default-deck.md` | No talk yet (scaffold starter only) or asked for the default deck: research the repository, inventory and cluster its agentic workflows and Actions, mine data and evidence, design skin and synth, tell the story. |
-| `mechanics.md` | Changing bands, slide order, `group`, navigation, transitions, backgrounds, audio or SVG flows (`EDGES`/`SEQ`/`LANE`). |
+| `mechanics.md` | Changing bands, slide order, `group`, navigation, transitions, backgrounds, audio or SVG process flows (`aw.lanes`/`aw.edges`/`aw.process`/`aw.cues`). |
 | `content-rules.md` | Adding public text, data, avatars or images; per-slide Exception bullets for measured data. |
 | `workflow-prompts.md` | Adding or refreshing a slide's `/agentic-workflows` prompt (`PROMPTS`, phone dialog); prompt mining and PR/task/session references. |
 | `data-refresh.md` | Adding, changing or refreshing a data slide; refresh mini-skills and the slide→`refresh/<slug>.md` index. |
 | `refresh/evidence.md` | Adding (encouraged), checking or re-pinning a Show evidence excerpt; regenerate with `refresh/evidence.mjs`. |
 | `brand.md` | Any colour, gradient, glow, title or font change; brand/Primer palette, semantic hues, regularization pass. |
-| `concept-style.md` | Adding or restyling a concept slide like The factory mindset or Trust the process (light header-less row, problem/answer statements, one live metaphor, horizontal split motion). |
+| `concept-style.md` | Adding or restyling a concept slide like The factory mindset or Trust the process (`aw.concept`, `aw.conceptTheme`, `aw.tiles`, `aw.race`: light header-less row, problem/answer statements, one live metaphor, horizontal split motion). |
 | `guide-style.md` | Adding or restyling a guide slide like the `/agentic-workflows` router, authoring loop or persona optimization (column under Turn Intent to Workflows, title block, one looping board, blue accent). |
 | `slide-patterns.md` | Designing a new slide or reworking a weak one: generic layout archetypes, step engines and visual techniques, each illustrated by a slide in the gh-aw reference deck (https://github.github.com/gh-aw/cracktro/). |
 | `data-stories.md` | Designing or reviewing a slide that carries numbers (chart, heat map, funnel, dashboard): research-backed rules for story arc, encoding, attention, animation, honesty, colour and accessibility, data story recipes and a review checklist. |
@@ -131,7 +131,7 @@ done
 Then, from the repository root:
 
 1. Discover the layout: follow `setup.md` (docs system, static folder, Pages deployment, preview, integrations) and write `.github/cracktro.md`.
-2. Scaffold: `node .agents/skills/cracktro/scaffold.mjs [--title TEXT]`. It vendors the engine (`runtime.js`, `runtime.d.ts`, Monaspace and Mona Sans fonts) into `deck` from the repository and ref in the installed `SKILL.md` metadata (else `github/gh-aw` `main`; `--source OWNER/REPO --ref REF`, which also need `--trust-source`, or a local `--from PATH` override it), and writes a starter `index.html`, `deck.js` and `slides` file only when missing, titled with your repository name. The starter (`starter/`) is a cracktro about cracktro: a tutorial on navigation, kiosk, drawing, prompting this skill, the voice, themes (`../cracktro-theme/SKILL.md`), declarative sound and publishing; replace its slides with your talk. Rerun it to update the engine. Without a layout it stops; `--dir DIR` bypasses it.
+2. Scaffold: `node .agents/skills/cracktro/scaffold.mjs [--title TEXT]`. It vendors the engine (`runtime.js`, `runtime.d.ts`, Monaspace and Mona Sans fonts, the mascot avatars) into `deck` from the repository and ref in the installed `SKILL.md` metadata (else `github/gh-aw` `main`; `--source OWNER/REPO --ref REF`, which also need `--trust-source`, or a local `--from PATH` override it), and writes a starter `index.html`, `deck.js` and `slides` file only when missing, titled with your repository name. The starter (`starter/`) is a cracktro about cracktro: a tutorial on navigation, kiosk, drawing, prompting this skill, the voice, themes (`../cracktro-theme/SKILL.md`), declarative sound and publishing; replace its slides with your talk. Rerun it to update the engine. Without a layout it stops; `--dir DIR` bypasses it.
 3. Default deck (optional): follow `default-deck.md` to generate a talk about this repository's agentic workflows.
 4. Preview per the layout's Preview entry; publish per its Before publishing entry.
 
@@ -144,9 +144,9 @@ Talk content to write yourself (never copy gh-aw's): `deck.js` slides, `ops-visu
 | Marker | Contents |
 |---|---|
 | `---------- styles ----------` | Deck CSS string. Slide classes use prefixes (`atk-`, `mra-`, `eph-`, `bh-` band headers, ...); check a new prefix is unused. |
-| `---------- helpers ----------` | From the runtime: `h(tag, attrs, ...kids)` DOM; `letters(text, cls)` per-letter headings (`l-grad`, `l-out`); `resetIndex()`; `font(role)` resolved `sans`/`display`/`mono` family for canvas text. |
+| `---------- helpers ----------` | From the runtime: `h(tag, attrs, ...kids)` DOM; `letters(text, cls)` per-letter headings (`l-grad`, `l-out`); `resetIndex()`; `font(role)` resolved `sans`/`display`/`mono` family for canvas text; `aw` (below). gh-aw aliases `pickAgent = aw.pickEngine()`, `agDisc`/`agFg`/`agBrand`/`agAvatar` and `OCTI = aw.icons`. |
 | `---------- slides ----------` | One `{ ... slides.push({...}) }` block per slide after a `// Title: summary` comment. |
-| `const OCTI` | Octicon paths for `ico(name,x,y,size,fill)`. |
+| runtime.js `agentic workflows` | `CracktroDeck.aw` (types `AW` in runtime.d.ts), for drawing workflows in every deck: `engines`/`brand`/`disc`/`fg`/`mark`/`name` and a seeded `pickEngine()`; Octicons and engine marks (`icons`, `icon(name,x,y,size,fill)`, `iconSvg`); SVG builders `agent`, `developer`/`maintainer`/`contributor` (mascots only; throws otherwise), `box`, `pill`, `chip`, `wire`, `arrows`, `svg`; base `fm-*` CSS in `runtimeCss`. Slides wrap them as local `ico`/`agent`/`dev`/`box`. |
 | `---------- sound:` | `CracktroDeck.synth({ music, sounds, … })` builds `sfx`: band `music` and named in-slide `sounds` as voice-event lists, or kit functions (`mechanics.md` Sound); `slide(dir, music, shift)` transposes `shift` semitones. |
 | `---------- band themes ----------` | `THEME` per band (see `mechanics.md`). |
 | `---------- start ----------` | `CracktroDeck.create({ width, height, css, slides, themes, bands, solo, prototypes, last, sound, tours, type, tokens, skins, skin })`; `TOURS` above it holds the hard-coded tours (`mechanics.md`), then `TYPE` (typography) and `SKINS` (`../cracktro-theme/SKILL.md`); `slides` may be a factory of `{ h, letters, resetIndex, sound, current }`. |

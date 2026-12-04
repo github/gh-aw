@@ -38,6 +38,9 @@ export const ENGINE = [
   ["docs/public/cracktro/fonts/Monaspace-LICENSE.txt", "fonts/Monaspace-LICENSE.txt"],
   ["docs/public/fonts/MonaSansVF.woff2", "fonts/MonaSansVF.woff2"],
   ["docs/public/fonts/MonaSans-LICENSE.txt", "fonts/MonaSans-LICENSE.txt"],
+  // Mascot avatars drawn by CracktroDeck.aw person nodes (aw.developer, aw.maintainer, aw.contributor).
+  ["docs/public/cracktro/assets/avatars/mona.jpg", "assets/avatars/mona.jpg"],
+  ["docs/public/cracktro/assets/avatars/ducky.jpg", "assets/avatars/ducky.jpg"],
 ];
 
 // Source repository and ref from the frontmatter `gh skill install` adds to SKILL.md.

@@ -312,6 +312,8 @@
     }
 
     {
+      // CracktroDeck.aw draws agentic workflow nodes: engine discs (aw.agent) and mascot people (aw.maintainer).
+      const { aw } = window.CracktroDeck;
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("class", "ct-flow-svg");
       svg.setAttribute("viewBox", "0 0 1400 470");
@@ -330,9 +332,11 @@
         <rect class="node" x="390" y="194" width="500" height="82" rx="16"/>
         <rect class="node" x="390" y="314" width="500" height="82" rx="16"/>
         <text x="420" y="123">Investigate an issue</text><text x="420" y="243">Propose a fix</text><text x="420" y="363">Update the docs</text>
-        <text class="sub" x="748" y="123">RESEARCH</text><text class="sub" x="748" y="243">PATCH</text><text class="sub" x="748" y="363">DOCS</text>
+        <text class="sub" x="700" y="123">RESEARCH</text><text class="sub" x="700" y="243">PATCH</text><text class="sub" x="700" y="363">DOCS</text>
+        ${aw.agent({ x: 848, y: 115, engine: "copilot", cls: "on" })}${aw.agent({ x: 848, y: 235, engine: "claude", cls: "on" })}${aw.agent({ x: 848, y: 355, engine: "codex", cls: "on" })}
         <rect class="node" x="1065" y="180" width="290" height="110" rx="16"/>
         <text x="1092" y="226">Maintainer</text><text class="sub" x="1092" y="258">reviews the results</text>
+        ${aw.maintainer({ x: 1210, y: 120, w: 0, cls: "on" })}
         <circle class="packet upper" cx="330" cy="235" r="8" aria-hidden="true"/>
         <circle class="packet middle" cx="330" cy="235" r="8" aria-hidden="true"/>
         <circle class="packet lower" cx="330" cy="235" r="8" aria-hidden="true"/>

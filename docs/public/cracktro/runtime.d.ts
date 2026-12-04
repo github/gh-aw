@@ -377,6 +377,284 @@ declare namespace CracktroDeck {
     href: string;
   }
 
+  /** An agentic engine with a mark in `CracktroDeck.aw` (gh-aw engine ids; `agy` is Antigravity). */
+  type Engine = "codex" | "claude" | "copilot" | "pi" | "agy";
+
+  /** Engine brand colours: disc fill (`bg`), mark on the disc (`fg`), optional disc ring, bare mark on the dark canvas (`mark`). */
+  interface Brand {
+    bg: string;
+    fg: string;
+    ring?: string;
+    mark?: string;
+  }
+
+  /** The only people a deck shows: the GitHub mascots. */
+  type Mascot = "mona" | "ducky";
+
+  /** Common placement of an `aw` node, in the SVG's user units: `x`,`y` is the node centre; a pill extends right of it. */
+  interface AwNode {
+    /** Element id on the node group (`.fm-task` or `.fm-out`); slides light it with `.on` and `--c`. */
+    id?: string;
+    x: number;
+    y: number;
+    /** Extra classes on the node group. */
+    cls?: string;
+  }
+
+  interface AwAgent extends AwNode {
+    /** Pill width; omit for a bare disc. */
+    w?: number;
+    /** SVG markup; defaults to the engine name. */
+    label?: string;
+    /** Default `copilot`. */
+    engine?: Engine;
+  }
+
+  interface AwPerson extends AwNode {
+    /** Pill width (default 200); 0 for a bare avatar. */
+    w?: number;
+    /** SVG markup; defaults to the role (Developer, Maintainer, Community). */
+    label?: string;
+    /** `developer` and `maintainer`: mona, blue ring; `community`: ducky, green ring. */
+    role?: "developer" | "maintainer" | "community";
+    /** Overrides the role's mascot; throws on anything else. */
+    avatar?: Mascot;
+    /** Id of a circular clipPath in the same SVG (see `avatarClip`); omitted, the node embeds its own. */
+    clip?: string;
+  }
+
+  /** A swimlane title: `[x0, x1, title]` (title markup centred between x0 and x1). */
+  type AwLane = readonly [x0: number, x1: number, title: string];
+
+  /** A flow edge: `[id, d, class, label, lx, ly, anchor?, labelClass?]`; label markup, a list of lines, or null for none. */
+  type AwEdge = readonly [id: string, d: string, cls: string, label?: string | readonly string[] | null, lx?: number, ly?: number, anchor?: "start" | "middle" | "end", labelClass?: string];
+
+  interface AwEdgeOptions {
+    /** Arrowhead prefix (see `arrows`): classes starting with `p` end in `<prefix>P`, others in `<prefix>B`. */
+    prefix?: string;
+    /** Marker id for an edge, or "" for none; overrides `prefix`. */
+    marker?(cls: string, id: string): string;
+    /** Element id for an edge id (default: unchanged). */
+    id?(id: string): string;
+  }
+
+  /** A process step: `[edgeId, nodeId(s), ms?]`; a null edge (or one named in `stages`) is a stage, not a move. */
+  type AwStep = readonly [edge: string | null, node: string | readonly string[], ms?: number];
+
+  interface AwProcessOptions {
+    /** The flow's root; ids resolve inside it. */
+    svg: Element;
+    seq: readonly AwStep[];
+    /** Ms before the first step (default 900). */
+    start?: number;
+    /** Default step length in ms (default 1000). */
+    step?: number;
+    /** Ms after the last step before the next cycle (default 1200). */
+    hold?: number;
+    /** Node(s) lit at the start of every cycle. */
+    first?: string | readonly string[];
+    /** Lane index by resolved node id; lighting the node lights `<lanePrefix><index>`. */
+    lane?: Readonly<Record<string, number | string>>;
+    lanePrefix?: string;
+    /** Classes cleared from the flow each cycle (default `on`, `hot`). */
+    clear?: readonly string[];
+    /** Stage drawers by edge id: `fn(f, k, cycle)` with `f` 0..1 through the step. */
+    stages?: Readonly<Record<string, (f: number, k: number, cycle: number) => void>>;
+    /** Fraction of a step the dot takes to arrive (default 0.8). */
+    arrive?: number;
+    /** The token (default the first `.fm-dot`). */
+    dot?: SVGElement;
+    /** Maps edge and node ids per cycle (for flows that vary by cycle). */
+    resolve?(id: string, cycle: number): string;
+    /** Dot colour for an edge (default blue for class `b`, else purple). */
+    colour?(path: SVGGeometryElement): string;
+    /** Sound for step `k` (0 when the dot appears). */
+    pop?(k: number): void;
+    /** Reduced motion: draws the final state once instead of animating. */
+    still?(): void;
+    onFrame?(elapsed: number, cycle: number): void;
+    onCycle?(cycle: number): void;
+    /** Before the first step and after the last (`done` true). */
+    onRest?(done: boolean, cycle: number): void;
+    onMove?(k: number, f: number, arrived: boolean, cycle: number): void;
+    /** Once per step, when the dot reaches its node. */
+    onArrive?(k: number, node: string | readonly string[], cycle: number): void;
+    onLight?(id: string, cycle: number): void;
+  }
+
+  interface AwProcess {
+    /** Start of each step, ms into the cycle. */
+    readonly at: readonly number[];
+    /** End of the last step. */
+    readonly end: number;
+    /** Cycle length (end + hold). */
+    readonly cycle: number;
+    /** Call from the slide's `tick(t)`. */
+    tick(t: number): void;
+    /** Lights node(s) and their lanes. */
+    light(nodes: string | readonly string[]): void;
+    /** Call from the slide's `enter`: restarts at cycle 0. */
+    reset(): void;
+    readonly cycleIndex: number;
+  }
+
+  interface AwCuesOptions {
+    svg: Element;
+    /** The token (default the first `.fm-dot`). */
+    dot?: SVGElement;
+    /** Sound when a flight starts. */
+    pop?(k: number): void;
+  }
+
+  /** A cue sheet: a slide's script schedules cues and dot flights for one cycle, then plays them each frame. */
+  interface AwCues {
+    at(ms: number, fn: () => void): void;
+    /** Flies the dot along edge `id` from `ms` for `dur` ms in `colour`; the edge is `.hot` meanwhile and `pop(k)` sounds at take-off. */
+    flight(ms: number, id: string, dur: number, colour: string, k?: number): void;
+    /** Drops every cue and the dot's flight; returns the sheet for `const { at, flight } = cues.clear()`. */
+    clear(): AwCues;
+    /** Runs due cues and places the dot at `u` ms into the cycle. */
+    play(u: number): void;
+  }
+
+  /** A live visual for a concept slide: an element, reset on enter and ticked each frame. */
+  interface AwVisual {
+    el: HTMLElement;
+    reset?(): void;
+    tick?(time: number): void;
+  }
+
+  /** A concept slide: a kicker, a neutral problem line, the green answer line(s) and one live visual, moving horizontally. */
+  interface AwConceptOptions extends Partial<Omit<Slide, "el">> {
+    group: string;
+    kicker: string;
+    problem: string;
+    answer: string | readonly string[];
+    /** `split` (default): copy left, a 770px visual square right; `center`: the visual between problem and answer. */
+    layout?: "split" | "center";
+    visual?: HTMLElement | AwVisual;
+    /** A full-body mascot leaning in from the bottom left: an image path, or its size and lean (default 411x565, 14°). */
+    mascot?: string | { href: string; width?: number; height?: number; rotate?: number };
+    /** Extra classes on the slide section. */
+    cls?: string;
+  }
+
+  interface AwTilesOptions {
+    /** Board size (n×n, default 7). */
+    n?: number;
+    /** Glyphs: `aw.icons` names render as icons, anything else as mono text. */
+    glyphs?: readonly string[];
+    /** Swatch colours. */
+    palette?: readonly string[];
+    /** Chance a tile lands as a glyph (default 0.2) and a glyph tile is grey (default 0.3). */
+    mix?: number;
+    grey?: number;
+    /** Tiles flipped every `every` ms (default 2 per 110 ms). */
+    flips?: number;
+    every?: number;
+    /** Random source (default Math.random), for deterministic boards. */
+    rand?(): number;
+  }
+
+  interface AwRaceOptions {
+    /** The blue lane: one lap of `ms` lands one mark. */
+    slow: { label: string; ms: number };
+    /** The green lane: each lap of `ms` lands a mark, up to `max`. */
+    fast: { label: string; ms: number };
+    max?: number;
+    /** Wait before the first lap (default 1100 ms) and pause after the slow lap (default 1600 ms). */
+    delay?: number;
+    rest?: number;
+    /** Separator between the lanes (default "VS"). */
+    sep?: string;
+    /** Mark icon (default "merge"). */
+    icon?: string;
+    onSlow?(): void;
+    /** Called with the fast lane's count after each fast mark. */
+    onFast?(count: number): void;
+  }
+
+  /**
+   * `CracktroDeck.aw`: helpers for drawing GitHub Agentic Workflows. Builders return SVG markup strings for an
+   * `<svg>`'s innerHTML (or `svg()`), styled by the runtime's base `fm-*` classes, which a deck's CSS may override.
+   * Labels are inserted as markup: pass untrusted text through `esc`.
+   */
+  interface AW {
+    /** Engines in seed order. */
+    readonly engines: readonly Engine[];
+    /** Display names by engine. */
+    readonly names: Readonly<Record<Engine, string>>;
+    readonly brands: Readonly<Record<Engine, Readonly<Brand>>>;
+    /** Octicon and engine-mark path lists (24 grid, `merge` 16); `icon()` names. */
+    readonly icons: Readonly<Record<string, readonly string[]>>;
+    /** Avatar asset paths by mascot. */
+    readonly avatars: Readonly<Record<Mascot, string>>;
+    /** Escapes `& < > "` for use as a label. */
+    esc(text: unknown): string;
+    /** An engine's brand; unknown engines get Copilot's. */
+    brand(engine: string): Brand;
+    /** An engine's display name, else the id. */
+    name(engine: string): string;
+    /** `fill` (and ring `stroke`) attributes for an engine's disc. */
+    disc(engine: string): string;
+    /** Colour of the mark on an engine's disc. */
+    fg(engine: string): string;
+    /** Colour of an engine's bare mark on the dark canvas. */
+    mark(engine: string): string;
+    /** Inline style (`background`, `boxShadow`) for an HTML engine avatar. */
+    avatarStyle(engine: string): { background: string; boxShadow: string };
+    /** A deterministic engine picker: each call draws the next engine of a seeded sequence (default seed `0x6a77`, all engines). */
+    pickEngine(seed?: number, list?: readonly string[]): () => string;
+    /** Path grid of an icon (24, `merge` 16). */
+    grid(name: string): number;
+    /** An icon centred at `x`,`y`, `size` units square (default fill `#f0f6fc`). Throws on an unknown icon. */
+    icon(name: string, x: number, y: number, size: number, fill?: string): string;
+    /** A standalone `<svg>` of an icon, for HTML. */
+    iconSvg(name: string, fill?: string): string;
+    /** An agent node: engine disc and mark, with an optional label pill. */
+    agent(o: AwAgent): string;
+    /** A person node: mascot avatar in a ring, with a role pill. Throws on an unknown role or a non-mascot avatar. */
+    person(o: AwPerson): string;
+    developer(o: Omit<AwPerson, "role">): string;
+    maintainer(o: Omit<AwPerson, "role">): string;
+    /** A community contributor (ducky, green ring). */
+    contributor(o: Omit<AwPerson, "role">): string;
+    /** A circular `<clipPath>` for avatars, to share one across person nodes. */
+    avatarClip(id: string): string;
+    /** An output box (`.fm-out`): an icon in a rounded square. */
+    box(o: AwNode & { icon: string; fill?: string }): string;
+    /** A label pill (`.fm-pill`, `cls` `b` blue, `g` grey); the text centres right of `x`, leaving room for a node disc. */
+    pill(o: { x: number; y: number; w: number; label: string; cls?: string }): string;
+    /** A rounded chip with an icon and label centred at `cx`. */
+    chip(o: { cx: number; y: number; w: number; icon: string; label: string }): string;
+    /** Arrowhead markers `<prefix>P` (purple, agent work) and `<prefix>B` (blue, people and GitHub); place inside `<defs>`. */
+    arrows(prefix: string): string;
+    /** A flow edge (`.fm-wire`); with `prefix`, it ends in that prefix's arrowhead. */
+    wire(o: { id?: string; d: string; color?: "p" | "b"; prefix?: string }): string;
+    /** An `<svg>` element (default class `fm-svg`) with the markup as children; `label` makes it an accessible image. */
+    svg(o: { cls?: string; viewBox?: string; label?: string }, markup?: string): SVGSVGElement;
+    /** A swimlane header: the band, lane titles (ids `<id><i>`, `.mra-lane`) and dividers `height` tall. */
+    lanes(rows: readonly AwLane[], o: { id: string; width: number; height: number }): string;
+    /** Flow edges (`.fm-wire`), each followed by its `.mra-l` label, which lights while the edge is `.hot`. */
+    edges(rows: readonly AwEdge[], o?: AwEdgeOptions): string;
+    /** Ease in-out (quadratic) on 0..1. */
+    ease(u: number): number;
+    /** Start of each step and the end of the last, for steps of `ms` or `step`. */
+    timeline(seq: readonly AwStep[], start: number, step: number): { at: number[]; end: number };
+    /** A looping process: a token walks `seq`, lighting nodes and lanes, with hooks for slide-specific drawing. */
+    process(o: AwProcessOptions): AwProcess;
+    /** A scripted process: cues and dot flights a slide schedules per cycle and plays each frame. */
+    cues(o: AwCuesOptions): AwCues;
+    /** A concept slide (`.cn`), ready for `slides.push`; it resets and ticks its visual before the slide's own hooks. */
+    concept(o: AwConceptOptions): Slide;
+    /** A light, gridless concept band theme (soft grey, black glows); override `ang`, `accent`, `music` and the rest. */
+    conceptTheme(o?: Partial<Theme>): Theme;
+    /** A board of green swatches and code glyphs flipping over: code turning into features. */
+    tiles(o?: AwTilesOptions): AwVisual;
+    /** Two lanes racing: one slow lap against many fast ones, each landing a mark in its tray. */
+    race(o: AwRaceOptions): AwVisual;
+  }
+
   interface API {
     h(tag: string, attrs?: Record<string, any>, ...children: Child[]): HTMLElement;
     letters(text: string, className?: string): HTMLElement;
@@ -398,6 +676,8 @@ declare namespace CracktroDeck {
     readonly embed: boolean;
     /** True in the presenter window (`#<id>&presenter=<sid>`, <sid> pairing it with the audience window that opened it): live slide beside notes, next slide, timer and controls, synced with the audience window. */
     readonly presenter: boolean;
+    /** Helpers for drawing agentic workflows: engines, Octicons and flow nodes (agents, people, outputs, wires). */
+    readonly aw: AW;
   }
 }
 

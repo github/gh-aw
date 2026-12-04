@@ -153,6 +153,581 @@
   const PRESENTER = !EMBED && loadFlag("presenter");
   const PRESENTER_SID = PRESENTER ? String(loadParam("presenter")) : "";
 
+  // ---------- agentic workflows ----------
+  // CracktroDeck.aw: the kit every cracktro deck gets for drawing GitHub Agentic Workflows. It covers agentic engines
+  // (brands, marks, a seeded picker), Octicons, and SVG markup builders for flow nodes: engine agents, people
+  // (developer, maintainer, community), output boxes, pills, chips and wire markers. Builders return markup strings
+  // for an <svg>'s innerHTML, in that SVG's user units. Labels are SVG markup, so pass untrusted text through aw.esc.
+  // The base fm-* classes they emit are styled in runtimeCss; a deck's own CSS overrides them.
+  // Engines in AW_ENGINES order; the order seeds pickEngine, so append new engines at the end.
+  /** @type {CracktroDeck.Engine[]} */
+  const AW_ENGINES = ["codex", "claude", "copilot", "pi", "agy"];
+  const AW_NAMES = { copilot: "Copilot", claude: "Claude", codex: "Codex", pi: "Pi", agy: "Antigravity" };
+  // Brand colours: disc (bg), mark on the disc (fg), optional disc ring, bare mark on the dark canvas (mark).
+  // OpenAI (Codex) and Pi brands are monochrome.
+  const AW_BRAND = {
+    copilot: { bg: "#8957e5", fg: "#f0f6fc" },
+    claude: { bg: "#d97757", fg: "#ffffff", mark: "#d97757" },
+    codex: { bg: "#f0f6fc", fg: "#0d0d0d", mark: "#f0f6fc" },
+    pi: { bg: "#111111", fg: "#f6f6f6", ring: "#f6f6f6", mark: "#f6f6f6" },
+    agy: { bg: "#3186ff", fg: "#ffffff", mark: "#3186ff" },
+  };
+  // People are only the GitHub mascots: mona (maintainer) and ducky (community contributor); a developer is either.
+  const AW_AVATARS = { mona: "assets/avatars/mona.jpg", ducky: "assets/avatars/ducky.jpg" };
+  const AW_ROLES = {
+    developer: { label: "Developer", avatar: "mona", pill: "b", ring: "#4493f8" },
+    maintainer: { label: "Maintainer", avatar: "mona", pill: "b", ring: "#4493f8" },
+    community: { label: "Community", avatar: "ducky", pill: "g", ring: "#3fb950" },
+  };
+  // Primer Octicons (© GitHub, Inc., MIT license) as path lists on a 24 grid, except those listed in AW_GRID.
+  const AW_ICONS = {
+    copilot: [
+      "M23.922 16.992c-.861 1.495-5.859 5.023-11.922 5.023-6.063 0-11.061-3.528-11.922-5.023A.641.641 0 0 1 0 16.736v-2.869a.841.841 0 0 1 .053-.22c.372-.935 1.347-2.292 2.605-2.656.167-.429.414-1.055.644-1.517a10.195 10.195 0 0 1-.052-1.086c0-1.331.282-2.499 1.132-3.368.397-.406.89-.717 1.474-.952 1.399-1.136 3.392-2.093 6.122-2.093 2.731 0 4.767.957 6.166 2.093.584.235 1.077.546 1.474.952.85.869 1.132 2.037 1.132 3.368 0 .368-.014.733-.052 1.086.23.462.477 1.088.644 1.517 1.258.364 2.233 1.721 2.605 2.656a.832.832 0 0 1 .053.22v2.869a.641.641 0 0 1-.078.256ZM12.172 11h-.344a4.323 4.323 0 0 1-.355.508C10.703 12.455 9.555 13 7.965 13c-1.725 0-2.989-.359-3.782-1.259a2.005 2.005 0 0 1-.085-.104L4 11.741v6.585c1.435.779 4.514 2.179 8 2.179 3.486 0 6.565-1.4 8-2.179v-6.585l-.098-.104s-.033.045-.085.104c-.793.9-2.057 1.259-3.782 1.259-1.59 0-2.738-.545-3.508-1.492a4.323 4.323 0 0 1-.355-.508h-.016.016Zm.641-2.935c.136 1.057.403 1.913.878 2.497.442.544 1.134.938 2.344.938 1.573 0 2.292-.337 2.657-.751.384-.435.558-1.15.558-2.361 0-1.14-.243-1.847-.705-2.319-.477-.488-1.319-.862-2.824-1.025-1.487-.161-2.192.138-2.533.529-.269.307-.437.808-.438 1.578v.021c0 .265.021.562.063.893Zm-1.626 0c.042-.331.063-.628.063-.894v-.02c-.001-.77-.169-1.271-.438-1.578-.341-.391-1.046-.69-2.533-.529-1.505.163-2.347.537-2.824 1.025-.462.472-.705 1.179-.705 2.319 0 1.211.175 1.926.558 2.361.365.414 1.084.751 2.657.751 1.21 0 1.902-.394 2.344-.938.475-.584.742-1.44.878-2.497Z",
+      "M14.5 14.25a1 1 0 0 1 1 1v2a1 1 0 0 1-2 0v-2a1 1 0 0 1 1-1Zm-5 0a1 1 0 0 1 1 1v2a1 1 0 0 1-2 0v-2a1 1 0 0 1 1-1Z",
+    ],
+    // Engine marks for workflow nodes (pickEngine): Claude, OpenAI/Codex from Simple Icons (CC0), Pi from pi.dev,
+    // Antigravity (agy) from antigravity.google, normalised to a 24 grid. Trademarks belong to their respective owners.
+    claude: [
+      "m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z",
+    ],
+    codex: [
+      "M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z",
+    ],
+    pi: ["M17 12H12V7H2V2H17V12Z", "M22 22H17V12H22V22Z", "M7 22H2V7H7V12H12V17H7V22Z"],
+    agy: [
+      "M21.191 22.28C22.463 23.235 24.373 22.599 22.623 20.849C17.373 15.758 18.486 1.758 11.963 1.758C5.441 1.758 6.554 15.758 1.304 20.849C-0.605 22.758 1.463 23.235 2.736 22.28C7.668 18.94 7.35 13.053 11.963 13.053C16.577 13.053 16.259 18.94 21.191 22.28Z",
+    ],
+    tag: [
+      "M7.75 6.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Z",
+      "M2.5 1h8.44a1.5 1.5 0 0 1 1.06.44l10.25 10.25a1.5 1.5 0 0 1 0 2.12l-8.44 8.44a1.5 1.5 0 0 1-2.12 0L1.44 12A1.497 1.497 0 0 1 1 10.94V2.5A1.5 1.5 0 0 1 2.5 1Zm0 1.5v8.44l10.25 10.25 8.44-8.44L10.94 2.5Z",
+    ],
+    comment: [
+      "M1.5 4.25c0-.966.784-1.75 1.75-1.75h17.5c.966 0 1.75.784 1.75 1.75v12.5a1.75 1.75 0 0 1-1.75 1.75h-9.69l-3.573 3.573A1.458 1.458 0 0 1 5 21.043V18.5H3.25a1.75 1.75 0 0 1-1.75-1.75ZM3.25 4a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h2.5a.75.75 0 0 1 .75.75v3.19l3.72-3.72a.749.749 0 0 1 .53-.22h10a.25.25 0 0 0 .25-.25V4.25a.25.25 0 0 0-.25-.25Z",
+    ],
+    pr: [
+      "M16 19.25a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0Zm-14.5 0a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0Zm0-14.5a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0ZM4.75 3a1.75 1.75 0 1 0 .001 3.501A1.75 1.75 0 0 0 4.75 3Zm0 14.5a1.75 1.75 0 1 0 .001 3.501A1.75 1.75 0 0 0 4.75 17.5Zm14.5 0a1.75 1.75 0 1 0 .001 3.501 1.75 1.75 0 0 0-.001-3.501Z",
+      "M13.405 1.72a.75.75 0 0 1 0 1.06L12.185 4h4.065A3.75 3.75 0 0 1 20 7.75v8.75a.75.75 0 0 1-1.5 0V7.75a2.25 2.25 0 0 0-2.25-2.25h-4.064l1.22 1.22a.75.75 0 0 1-1.061 1.06l-2.5-2.5a.75.75 0 0 1 0-1.06l2.5-2.5a.75.75 0 0 1 1.06 0ZM4.75 7.25A.75.75 0 0 1 5.5 8v8A.75.75 0 0 1 4 16V8a.75.75 0 0 1 .75-.75Z",
+    ],
+    issue: ["M12 1c6.075 0 11 4.925 11 11s-4.925 11-11 11S1 18.075 1 12 5.925 1 12 1ZM2.5 12a9.5 9.5 0 0 0 9.5 9.5 9.5 9.5 0 0 0 9.5-9.5A9.5 9.5 0 0 0 12 2.5 9.5 9.5 0 0 0 2.5 12Zm9.5 2a2 2 0 1 1-.001-3.999A2 2 0 0 1 12 14Z"],
+    repo: [
+      "M3 2.75A2.75 2.75 0 0 1 5.75 0h14.5a.75.75 0 0 1 .75.75v20.5a.75.75 0 0 1-.75.75h-6a.75.75 0 0 1 0-1.5h5.25v-4H6A1.5 1.5 0 0 0 4.5 18v.75c0 .716.43 1.334 1.05 1.605a.75.75 0 0 1-.6 1.374A3.251 3.251 0 0 1 3 18.75ZM19.5 1.5H5.75c-.69 0-1.25.56-1.25 1.25v12.651A2.989 2.989 0 0 1 6 15h13.5Z",
+      "M7 18.25a.25.25 0 0 1 .25-.25h5a.25.25 0 0 1 .25.25v5.01a.25.25 0 0 1-.397.201l-2.206-1.604a.25.25 0 0 0-.294 0L7.397 23.46a.25.25 0 0 1-.397-.2v-5.01Z",
+    ],
+    discussion: [
+      "M1.75 1h12.5c.966 0 1.75.784 1.75 1.75v9.5A1.75 1.75 0 0 1 14.25 14H8.061l-2.574 2.573A1.458 1.458 0 0 1 3 15.543V14H1.75A1.75 1.75 0 0 1 0 12.25v-9.5C0 1.784.784 1 1.75 1ZM1.5 2.75v9.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h6.5a.25.25 0 0 0 .25-.25v-9.5a.25.25 0 0 0-.25-.25H1.75a.25.25 0 0 0-.25.25Z",
+      "M22.5 8.75a.25.25 0 0 0-.25-.25h-3.5a.75.75 0 0 1 0-1.5h3.5c.966 0 1.75.784 1.75 1.75v9.5A1.75 1.75 0 0 1 22.25 20H21v1.543a1.457 1.457 0 0 1-2.487 1.03L15.939 20H10.75A1.75 1.75 0 0 1 9 18.25v-1.465a.75.75 0 0 1 1.5 0v1.465c0 .138.112.25.25.25h5.5a.75.75 0 0 1 .53.22l2.72 2.72v-2.19a.75.75 0 0 1 .75-.75h2a.25.25 0 0 0 .25-.25v-9.5Z",
+    ],
+    tasklist: [
+      "M3 6a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Zm1.5 4.5h4v-4h-4Zm8.25-5a.75.75 0 0 0 0 1.5h7.5a.75.75 0 0 0 0-1.5h-7.5Zm0 6a.75.75 0 0 0 0 1.5h7.5a.75.75 0 0 0 0-1.5h-7.5Zm0 6a.75.75 0 0 0 0 1.5h7.5a.75.75 0 0 0 0-1.5h-7.5Zm-2.97-2.53a.75.75 0 0 1 0 1.06l-3.5 3.5a.75.75 0 0 1-1.06 0l-2-2a.75.75 0 1 1 1.06-1.06l1.47 1.47 2.97-2.97a.75.75 0 0 1 1.06 0Z",
+    ],
+    stopwatch: [
+      "M10.25 0h3.5a.75.75 0 0 1 0 1.5h-1v1.278a9.954 9.954 0 0 1 5.636 2.276L19.72 3.72a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042l-1.315 1.316A9.959 9.959 0 0 1 22 12.75c0 5.523-4.477 10-10 10s-10-4.477-10-10a9.959 9.959 0 0 1 2.535-6.654L3.22 4.78a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l1.335 1.334a9.958 9.958 0 0 1 5.635-2.276V1.5h-1a.75.75 0 0 1 0-1.5ZM12 21.25a8.5 8.5 0 1 0-.001-17.001A8.5 8.5 0 0 0 12 21.25Z",
+    ],
+    merge: [
+      "M5.45 5.154A4.25 4.25 0 0 0 9.25 7.5h1.378a2.251 2.251 0 1 1 0 1.5H9.25A5.734 5.734 0 0 1 5 7.123v3.505a2.25 2.25 0 1 1-1.5 0V5.372a2.25 2.25 0 1 1 1.95-.218ZM4.25 13.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm8.5-4.5a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5ZM5 3.25a.75.75 0 1 0 0 .005V3.25Z",
+    ],
+    person: ["M12 2.5a5.5 5.5 0 0 1 3.096 10.047 9.005 9.005 0 0 1 5.9 8.181.75.75 0 1 1-1.499.044 7.5 7.5 0 0 0-14.993 0 .75.75 0 0 1-1.5-.045 9.005 9.005 0 0 1 5.9-8.18A5.5 5.5 0 0 1 12 2.5ZM8 8a4 4 0 1 0 8 0 4 4 0 0 0-8 0Z"],
+    calendar: [
+      "M6.75 0a.75.75 0 0 1 .75.75V3h9V.75a.75.75 0 0 1 1.5 0V3h2.75c.966 0 1.75.784 1.75 1.75v16a1.75 1.75 0 0 1-1.75 1.75H3.25a1.75 1.75 0 0 1-1.75-1.75v-16C1.5 3.784 2.284 3 3.25 3H6V.75A.75.75 0 0 1 6.75 0ZM21 9.5H3v11.25c0 .138.112.25.25.25h17.5a.25.25 0 0 0 .25-.25Zm-17.75-5a.25.25 0 0 0-.25.25V8h18V4.75a.25.25 0 0 0-.25-.25Z",
+    ],
+    key: [
+      "M16.75 8.5a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5Z",
+      "M15.75 0a8.25 8.25 0 1 1-2.541 16.101l-1.636 1.636a1.744 1.744 0 0 1-1.237.513H9.25a.25.25 0 0 0-.25.25v1.448a.876.876 0 0 1-.256.619l-.214.213a.75.75 0 0 1-.545.22H5.25a.25.25 0 0 0-.25.25v1A1.75 1.75 0 0 1 3.25 24h-1.5A1.75 1.75 0 0 1 0 22.25v-2.836c0-.464.185-.908.513-1.236l7.386-7.388A8.249 8.249 0 0 1 15.75 0ZM9 8.25a6.733 6.733 0 0 0 .463 2.462.75.75 0 0 1-.168.804l-7.722 7.721a.25.25 0 0 0-.073.177v2.836c0 .138.112.25.25.25h1.5a.25.25 0 0 0 .25-.25v-1c0-.966.784-1.75 1.75-1.75H7.5v-1c0-.966.784-1.75 1.75-1.75h1.086a.25.25 0 0 0 .177-.073l1.971-1.972a.75.75 0 0 1 .804-.168A6.75 6.75 0 1 0 9 8.25Z",
+    ],
+    lock: [
+      "M6 9V7.25C6 3.845 8.503 1 12 1s6 2.845 6 6.25V9h.5a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 19.5v-8A2.5 2.5 0 0 1 5.5 9Zm-1.5 2.5v8a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-13a1 1 0 0 0-1 1Zm3-4.25V9h9V7.25c0-2.67-1.922-4.75-4.5-4.75-2.578 0-4.5 2.08-4.5 4.75Z",
+    ],
+    repoLocked: [
+      "M3 2.75A2.75 2.75 0 0 1 5.75 0h14.5a.75.75 0 0 1 .75.75v8a.75.75 0 0 1-1.5 0V1.5H5.75c-.69 0-1.25.56-1.25 1.25v12.651A2.987 2.987 0 0 1 6 15h5.25a.75.75 0 0 1 0 1.5H6A1.5 1.5 0 0 0 4.5 18v1.25c0 .69.56 1.25 1.25 1.25h5a.75.75 0 0 1 0 1.5h-5A2.75 2.75 0 0 1 3 19.25V2.75Z",
+      "M15 14.5a3.5 3.5 0 1 1 7 0V16h.25c.966 0 1.75.784 1.75 1.75v4.5A1.75 1.75 0 0 1 22.25 24h-7.5A1.75 1.75 0 0 1 13 22.25v-4.5c0-.966.784-1.75 1.75-1.75H15Zm3.5-2a2 2 0 0 0-2 2V16h4v-1.5a2 2 0 0 0-2-2Z",
+    ],
+    github: [
+      "M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943",
+    ],
+    globe: [
+      "M12 1c6.075 0 11 4.925 11 11s-4.925 11-11 11S1 18.075 1 12 5.925 1 12 1Zm3.241 10.5v-.001c-.1-2.708-.992-4.904-1.89-6.452a13.919 13.919 0 0 0-1.304-1.88L12 3.11l-.047.059c-.354.425-.828 1.06-1.304 1.88-.898 1.547-1.79 3.743-1.89 6.451Zm-12.728 0h4.745c.1-3.037 1.1-5.49 2.093-7.204.39-.672.78-1.233 1.119-1.673C6.11 3.329 2.746 7 2.513 11.5Zm18.974 0C21.254 7 17.89 3.329 13.53 2.623c.339.44.729 1.001 1.119 1.673.993 1.714 1.993 4.167 2.093 7.204ZM8.787 13c.182 2.478 1.02 4.5 1.862 5.953.382.661.818 1.29 1.304 1.88l.047.057.047-.059c.354-.425.828-1.06 1.304-1.88.842-1.451 1.679-3.471 1.862-5.951Zm-1.504 0H2.552a9.505 9.505 0 0 0 7.918 8.377 15.773 15.773 0 0 1-1.119-1.673C8.413 18.085 7.47 15.807 7.283 13Zm9.434 0c-.186 2.807-1.13 5.085-2.068 6.704-.39.672-.78 1.233-1.118 1.673A9.506 9.506 0 0 0 21.447 13Z",
+    ],
+    package: [
+      "M12.876.64V.639l8.25 4.763c.541.313.875.89.875 1.515v9.525a1.75 1.75 0 0 1-.875 1.516l-8.25 4.762a1.748 1.748 0 0 1-1.75 0l-8.25-4.763a1.75 1.75 0 0 1-.875-1.515V6.917c0-.625.334-1.202.875-1.515L11.126.64a1.748 1.748 0 0 1 1.75 0Zm-1 1.298L4.251 6.34l7.75 4.474 7.75-4.474-7.625-4.402a.248.248 0 0 0-.25 0Zm.875 19.123 7.625-4.402a.25.25 0 0 0 .125-.216V7.639l-7.75 4.474ZM3.501 7.64v8.803c0 .09.048.172.125.216l7.625 4.402v-8.947Z",
+    ],
+    xCircle: [
+      "M9.036 7.976a.75.75 0 0 0-1.06 1.06L10.939 12l-2.963 2.963a.75.75 0 1 0 1.06 1.06L12 13.06l2.963 2.964a.75.75 0 0 0 1.061-1.06L13.061 12l2.963-2.964a.75.75 0 1 0-1.06-1.06L12 10.939 9.036 7.976Z",
+      "M12 1c6.075 0 11 4.925 11 11s-4.925 11-11 11S1 18.075 1 12 5.925 1 12 1ZM2.5 12a9.5 9.5 0 0 0 9.5 9.5 9.5 9.5 0 0 0 9.5-9.5A9.5 9.5 0 0 0 12 2.5 9.5 9.5 0 0 0 2.5 12Z",
+    ],
+    shieldCheck: [
+      "M16.53 9.78a.75.75 0 0 0-1.06-1.06L11 13.19l-1.97-1.97a.75.75 0 0 0-1.06 1.06l2.5 2.5a.75.75 0 0 0 1.06 0l5-5Z",
+      "m12.54.637 8.25 2.675A1.75 1.75 0 0 1 22 4.976V10c0 6.19-3.771 10.704-9.401 12.83a1.704 1.704 0 0 1-1.198 0C5.77 20.705 2 16.19 2 10V4.976c0-.758.489-1.43 1.21-1.664L11.46.637a1.748 1.748 0 0 1 1.08 0Zm-.617 1.426-8.25 2.676a.249.249 0 0 0-.173.237V10c0 5.46 3.28 9.483 8.43 11.426a.199.199 0 0 0 .14 0C17.22 19.483 20.5 15.461 20.5 10V4.976a.25.25 0 0 0-.173-.237l-8.25-2.676a.253.253 0 0 0-.154 0Z",
+    ],
+    file: [
+      "M3 3a2 2 0 0 1 2-2h9.982a2 2 0 0 1 1.414.586l4.018 4.018A2 2 0 0 1 21 7.018V21a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm2-.5a.5.5 0 0 0-.5.5v18a.5.5 0 0 0 .5.5h14a.5.5 0 0 0 .5-.5V8.5h-4a2 2 0 0 1-2-2v-4Zm10 0v4a.5.5 0 0 0 .5.5h4a.5.5 0 0 0-.146-.336l-4.018-4.018A.5.5 0 0 0 15 2.5Z",
+    ],
+    star: [
+      "M12 .25a.75.75 0 0 1 .673.418l3.058 6.197 6.839.994a.75.75 0 0 1 .415 1.279l-4.948 4.823 1.168 6.811a.751.751 0 0 1-1.088.791L12 18.347l-6.117 3.216a.75.75 0 0 1-1.088-.79l1.168-6.812-4.948-4.823a.75.75 0 0 1 .416-1.28l6.838-.993L11.327.668A.75.75 0 0 1 12 .25Z",
+    ],
+    branch: [
+      "M15 4.75a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0ZM2.5 19.25a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0Zm0-14.5a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0ZM5.75 6.5a1.75 1.75 0 1 0-.001-3.501A1.75 1.75 0 0 0 5.75 6.5Zm0 14.5a1.75 1.75 0 1 0-.001-3.501A1.75 1.75 0 0 0 5.75 21Zm12.5-14.5a1.75 1.75 0 1 0-.001-3.501A1.75 1.75 0 0 0 18.25 6.5Z",
+      "M5.75 16.75A.75.75 0 0 1 5 16V8a.75.75 0 0 1 1.5 0v8a.75.75 0 0 1-.75.75Z",
+      "M17.5 8.75v-1H19v1a3.75 3.75 0 0 1-3.75 3.75h-7a1.75 1.75 0 0 0-1.75 1.75H5A3.25 3.25 0 0 1 8.25 11h7a2.25 2.25 0 0 0 2.25-2.25Z",
+    ],
+    check: ["M21.03 5.72a.75.75 0 0 1 0 1.06l-11.5 11.5a.747.747 0 0 1-1.072-.012l-5.5-5.75a.75.75 0 1 1 1.084-1.036l4.97 5.195L19.97 5.72a.75.75 0 0 1 1.06 0Z"],
+  };
+  const AW_GRID = { merge: 16 };
+  const awEsc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const awBrand = n => AW_BRAND[n] || AW_BRAND.copilot;
+  const awDisc = n => `fill="${awBrand(n).bg}"${awBrand(n).ring ? ` stroke="${awBrand(n).ring}" stroke-width="2"` : ""}`;
+  const awFg = n => awBrand(n).fg;
+  const awMark = n => awBrand(n).mark || "#f0f6fc";
+  const awAvatarStyle = n => ({ background: awBrand(n).bg, boxShadow: awBrand(n).ring ? `inset 0 0 0 2px ${awBrand(n).ring}` : "" });
+  // A deterministic engine sequence (mulberry32 over the engine list): the same seed draws the same engines on every
+  // load, so a deck can show engine diversity without slides changing between runs.
+  /** @param {number} [seed] @param {readonly string[]} [list] @returns {() => string} */
+  const awPickEngine = (seed = 0x6a77, list = AW_ENGINES) => {
+    let a = seed | 0;
+    return () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return list[Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * list.length)];
+    };
+  };
+  const awGrid = n => AW_GRID[n] || 24;
+  const awPaths = n => {
+    if (!AW_ICONS[n]) throw new Error(`CracktroDeck.aw: unknown icon "${n}"; known: ${Object.keys(AW_ICONS).join(", ")}`);
+    return AW_ICONS[n].map(d => `<path d="${d}"/>`).join("");
+  };
+  const awIcon = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / awGrid(n)})" fill="${fill}">${awPaths(n)}</g>`;
+  const awIconSvg = (n, fill) => `<svg viewBox="0 0 ${awGrid(n)} ${awGrid(n)}"${fill ? ` fill="${fill}"` : ""}>${awPaths(n)}</svg>`;
+  /** @param {{ x: number, y: number, w: number, label: string, cls?: string }} o */
+  const awPill = ({ x, y, w, label, cls = "" }) => `<g class="fm-pill${cls ? " " + cls : ""}"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>`;
+  const awNode = (base, { id, cls }) => `<g class="${base}${cls ? " " + cls : ""}"${id ? ` id="${id}"` : ""}>`;
+  /** @param {CracktroDeck.AwAgent} o */
+  const awAgent = ({ id, x, y, w, label, engine = "copilot", cls }) =>
+    awNode("fm-task", { id, cls }) + (w ? awPill({ x, y, w, label: label ?? AW_NAMES[engine] ?? engine }) : "") + `<circle cx="${x}" cy="${y}" r="34" ${awDisc(engine)}/>${awIcon(engine, x, y + 1, 38, awFg(engine))}</g>`;
+  let awClipN = 0;
+  const awAvatarClip = id => `<clipPath id="${id}" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>`;
+  /** @param {CracktroDeck.AwPerson} o */
+  const awPerson = ({ id, x, y, w = 200, label, role = "developer", avatar, clip, cls }) => {
+    const r = AW_ROLES[role];
+    if (!r) throw new Error(`CracktroDeck.aw: unknown role "${role}"; known: ${Object.keys(AW_ROLES).join(", ")}`);
+    const href = AW_AVATARS[avatar || r.avatar];
+    if (!href) throw new Error(`CracktroDeck.aw: unknown avatar "${avatar}"; people are only the mascots ${Object.keys(AW_AVATARS).join(", ")}`);
+    const own = clip ? "" : awAvatarClip((clip = `awAvatar${++awClipN}`));
+    return (
+      awNode("fm-task", { id, cls }) +
+      own +
+      (w ? awPill({ x, y, w, label: label ?? r.label, cls: r.pill }) : "") +
+      `<circle cx="${x}" cy="${y}" r="34" fill="#0d1117" stroke="${r.ring}" stroke-width="3"/><image href="${href}" x="${x - 31}" y="${y - 31}" width="62" height="62" clip-path="url(#${clip})"/></g>`
+    );
+  };
+  /** @param {CracktroDeck.AwNode & { icon: string, fill?: string }} o */
+  const awBox = ({ id, x, y, icon, fill, cls }) => awNode("fm-out", { id, cls }) + `<rect x="${x - 36}" y="${y - 34}" width="72" height="68" rx="14"/>${awIcon(icon, x, y, 34, fill)}</g>`;
+  /** @param {{ cx: number, y: number, w: number, icon: string, label: string }} o */
+  const awChip = ({ cx, y, w, icon, label }) => `<rect x="${cx - w / 2}" y="${y - 26}" width="${w}" height="52" rx="14"/>${awIcon(icon, cx - w / 2 + 26, y, 24)}<text x="${cx - w / 2 + 46}" y="${y + 7}">${label}</text>`;
+  // Arrowheads for fm-wire edges: url(#<prefix>P) purple (agent work), url(#<prefix>B) blue (people and GitHub).
+  const awArrow = (id, fill) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${fill}"/></marker>`;
+  const awArrows = prefix => awArrow(prefix + "P", "#ab7df8") + awArrow(prefix + "B", "#4493f8");
+  /** @param {{ id?: string, d: string, color?: "p" | "b", prefix?: string }} o */
+  const awWire = ({ id, d, color = "p", prefix }) => `<path class="fm-wire ${color}"${id ? ` id="${id}"` : ""} d="${d}"${prefix ? ` marker-end="url(#${prefix}${color === "b" ? "B" : "P"})"` : ""}/>`;
+  // An <svg> for a flow: class, viewBox and accessible name set, markup as its children.
+  /** @param {{ cls?: string, viewBox?: string, label?: string }} o @param {string} [markup] */
+  const awSvg = ({ cls = "fm-svg", viewBox, label }, markup = "") => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", cls);
+    if (viewBox) svg.setAttribute("viewBox", viewBox);
+    if (label) {
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", label);
+    }
+    svg.innerHTML = markup;
+    return svg;
+  };
+
+  // Processes: a swimlane flow whose token (.fm-dot) walks a SEQ of edges, lighting each node (.on) and its lane on arrival.
+  // Swimlane header: the band, a title per [x0, x1, title] (id `<id><i>`, .mra-lane lights with .on) and a divider at each inner x0.
+  /** @param {readonly CracktroDeck.AwLane[]} rows @param {{ id: string, width: number, height: number }} o */
+  const awLanes = (rows, { id, width, height }) => {
+    let g = `<rect class="fm-lane" x="0" y="0" width="${width}" height="60"/>`;
+    rows.forEach(([x0, x1, t], i) => {
+      g += `<text class="fm-lane-t mra-lane" id="${id}${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
+      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${height}"/>`;
+    });
+    return g;
+  };
+  // Edges: an .fm-wire per [id, path, class, label, lx, ly, anchor, labelClass], each followed by its .mra-l label (markup;
+  // a list stacks tspans 26 apart; null omits it), so `.fm-wire.hot + .mra-l` lights it. `prefix` picks url(#<prefix>P) for classes
+  // starting with p, else B; `marker(cls, edgeId)` returns any marker id, or "" for none; `id(edgeId)` maps element ids.
+  /** @param {readonly CracktroDeck.AwEdge[]} rows @param {CracktroDeck.AwEdgeOptions} [o] */
+  const awEdges = (rows, { prefix, marker, id = x => x } = {}) => {
+    const mk = marker || (c => (prefix ? prefix + (c.startsWith("p") ? "P" : "B") : ""));
+    let g = "";
+    for (const [eid, d, c, lab, lx, ly, an = "middle", extra] of rows) {
+      const m = mk(c, eid);
+      g += `<path class="fm-wire ${c}" id="${id(eid)}" d="${d}"${m ? ` marker-end="url(#${m})"` : ""}/>`;
+      if (lab != null)
+        g += `<text class="mra-l ${c}${extra ? " " + extra : ""}" x="${lx}" y="${ly}" text-anchor="${an}">${typeof lab === "string" ? lab : lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
+    }
+    return g;
+  };
+  const awEase = (/** @type {number} */ u) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+  // Start time of each step (ms from cycle start) and when the last one ends; a step lasts s[2] or `step`.
+  /** @param {readonly CracktroDeck.AwStep[]} seq @param {number} start @param {number} step */
+  const awTimeline = (seq, start, step) => {
+    const at = [];
+    let end = start;
+    for (const s of seq) {
+      at.push(end);
+      end += s[2] || step;
+    }
+    return { at, end };
+  };
+  // The process engine: call reset() in enter and tick(t) in tick. Each cycle (start + steps + hold) clears `clear`
+  // classes and lights `first`; a step [edge, node(s), ms?] moves the dot along the edge (eased over `arrive` of the
+  // step, coloured by `colour(path)`) and lights the node once it arrives. A null edge, or one named in `stages`, is a
+  // stage: the dot hides, nodes up to it light and stages[edge](f, k, cycle) draws it (f 0..1).
+  /** @param {CracktroDeck.AwProcessOptions} o @returns {CracktroDeck.AwProcess} */
+  const awProcess = o => {
+    const { svg: root, seq, start = 900, step = 1000, hold = 1200, first, lane = {}, lanePrefix = "", clear = ["on", "hot"], stages = {}, arrive = 0.8 } = o;
+    const $ = (/** @type {string} */ id) => /** @type {SVGElement} */ (root.querySelector("#" + id));
+    const dot = /** @type {SVGElement} */ (o.dot || root.querySelector(".fm-dot"));
+    const resolve = o.resolve || (id => id);
+    const colour = o.colour || (p => (p.classList.contains("b") ? "#4493f8" : "#ab7df8"));
+    const pop = o.pop || (() => {});
+    const { at, end } = awTimeline(seq, start, step);
+    const cycle = end + hold;
+    const sel = clear.map(c => "." + c).join(", ");
+    let t0 = 0,
+      cyc = -1,
+      popK = -1;
+    /** @param {string | readonly string[]} nids */
+    const light = nids => {
+      for (const n of [].concat(/** @type {any} */ (nids))) {
+        const id = resolve(n, cyc);
+        $(id).classList.add("on");
+        if (id in lane) $(lanePrefix + lane[id]).classList.add("on");
+        if (o.onLight) o.onLight(id, cyc);
+      }
+    };
+    const isStage = (/** @type {string | null} */ eid) => eid == null || Object.prototype.hasOwnProperty.call(stages, eid);
+    /** @param {number} t */
+    const tick = t => {
+      if (o.still && reducedMotion()) {
+        if (cyc !== -2) ((cyc = -2), o.still());
+        t0 = 0;
+        return;
+      }
+      if (!t0) t0 = t;
+      const e = t - t0,
+        c = Math.floor(e / cycle),
+        u = e % cycle;
+      if (o.onFrame) o.onFrame(e, c);
+      if (c !== cyc) {
+        cyc = c;
+        root.querySelectorAll(sel).forEach(x => x.classList.remove(...clear));
+        if (o.onCycle) o.onCycle(c);
+        if (first) light(first);
+        popK = -1;
+      }
+      root.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
+      if (u < start || u >= end) {
+        dot.style.opacity = "0";
+        if (o.onRest) o.onRest(u >= end, c);
+        return;
+      }
+      let k = 0;
+      while (k + 1 < seq.length && at[k + 1] <= u) k++;
+      const [eid, nid, dur] = seq[k],
+        f = (u - at[k]) / (dur || step);
+      if (isStage(eid)) {
+        dot.style.opacity = "0";
+        for (let j = 0; j <= k; j++) light(seq[j][1]);
+        const fn = stages[String(eid)];
+        if (fn) fn(f, k, c);
+        return;
+      }
+      const p = /** @type {SVGGeometryElement} */ (/** @type {unknown} */ ($(resolve(/** @type {string} */ (eid), c)))),
+        q = p.getPointAtLength(p.getTotalLength() * awEase(Math.min(1, f / arrive)));
+      p.classList.add("hot");
+      if (dot.style.opacity !== "1") pop(0);
+      dot.style.opacity = "1";
+      dot.setAttribute("cx", String(q.x));
+      dot.setAttribute("cy", String(q.y));
+      dot.setAttribute("fill", colour(p));
+      for (let j = 0; j < k; j++) light(seq[j][1]);
+      if (o.onMove) o.onMove(k, f, f >= arrive, c);
+      if (f >= arrive) {
+        if (popK !== k) {
+          popK = k;
+          pop(k);
+          if (o.onArrive) o.onArrive(k, nid, c);
+        }
+        light(nid);
+      }
+    };
+    return {
+      at,
+      end,
+      cycle,
+      tick,
+      light,
+      reset() {
+        t0 = 0;
+        cyc = -1;
+      },
+      get cycleIndex() {
+        return cyc;
+      },
+    };
+  };
+  // A scripted process (cue sheet): build one cycle with at(ms, fn) cues and flight(ms, edgeId, ms, colour, k) dot moves
+  // (the edge is .hot and pop(k) sounds while it flies), then call play(u) each frame with the ms into the cycle. clear()
+  // forgets the cues and returns the sheet, so a cycle script starts with `const { at, flight } = cues.clear()`.
+  /** @param {CracktroDeck.AwCuesOptions} o @returns {CracktroDeck.AwCues} */
+  const awCues = o => {
+    const root = o.svg,
+      dot = /** @type {SVGElement} */ (o.dot || root.querySelector(".fm-dot")),
+      pop = o.pop || (() => {});
+    /** @type {[number, () => void][]} */
+    let ev = [],
+      evI = 0;
+    /** @type {{ p: SVGGeometryElement, start: number, dur: number, col: string } | null} */
+    let fly = null;
+    /** @type {CracktroDeck.AwCues} */
+    const cues = {
+      at: (ms, fn) => void ev.push([ms, fn]),
+      flight(ms, id, dur, col, k = 0) {
+        const p = /** @type {SVGGeometryElement} */ (/** @type {unknown} */ (root.querySelector("#" + id)));
+        cues.at(ms, () => {
+          fly = { p, start: ms, dur, col };
+          p.classList.add("hot");
+          pop(k);
+        });
+        cues.at(ms + dur, () => {
+          fly = null;
+          p.classList.remove("hot");
+        });
+      },
+      clear() {
+        ev = [];
+        evI = 0;
+        fly = null;
+        return cues;
+      },
+      play(u) {
+        while (evI < ev.length && ev[evI][0] <= u) ev[evI++][1]();
+        if (!fly) {
+          dot.style.opacity = "0";
+          return;
+        }
+        const q = fly.p.getPointAtLength(fly.p.getTotalLength() * awEase(Math.min(1, (u - fly.start) / fly.dur)));
+        dot.style.opacity = "1";
+        dot.setAttribute("cx", String(q.x));
+        dot.setAttribute("cy", String(q.y));
+        dot.setAttribute("fill", fly.col);
+      },
+    };
+    return cues;
+  };
+  // Concept slides: one idea of the talk as a manifesto (a kicker, a neutral problem line, the largest green answer
+  // line(s) and one live visual), entering and leaving horizontally on a light, gridless band (conceptTheme). Layout
+  // "split" puts the copy left and a 770px visual square right; "center" stacks the copy with the visual between the
+  // problem and answer lines. A visual is an element or { el, reset?, tick? }: concept() resets it on enter and ticks it.
+  /** @param {Partial<CracktroDeck.Theme>} [o] @returns {CracktroDeck.Theme} */
+  const awConceptTheme = (o = {}) => ({
+    light: true,
+    base: [200, 209, 218],
+    pal: ["#000000", "#000000", "#000000", "#000000"],
+    grid: [200, 209, 218, 0, 0],
+    ang: 0,
+    cell: 32,
+    accent: ["#56d364", "#2ea043", "#aff5b4", "#4493f8"],
+    prog: [0],
+    ...o,
+  });
+  /** @param {CracktroDeck.AwConceptOptions} o @returns {CracktroDeck.Slide} */
+  const awConcept = o => {
+    const { kicker, problem, answer, layout = "split", visual, mascot, cls, enter, tick, ...rest } = o;
+    /** @type {CracktroDeck.AwVisual | null} */
+    const vis = !visual ? null : visual instanceof Element ? { el: visual } : visual;
+    if (vis) vis.el.classList.add("cn-vis");
+    const copy = h(
+      "div",
+      { class: "cn-copy" },
+      h("div", { class: "kicker" }, kicker),
+      h("h2", { class: "cn-stop" }, problem),
+      layout === "center" && vis ? vis.el : null,
+      [answer].flat().map(a => h("h2", { class: "cn-go" }, a))
+    );
+    let lean = null;
+    if (mascot) {
+      const m = typeof mascot === "string" ? { href: mascot } : mascot;
+      const { width = 411, height = 565, rotate = 14 } = m;
+      lean = h("div", { class: "cn-mascot", "aria-hidden": "true" });
+      lean.innerHTML = `<svg viewBox="0 0 ${width} ${height}"><image href="${awEsc(m.href)}" width="${width}" height="${height}" transform="rotate(${rotate} 120 ${height})"/></svg>`;
+    }
+    /** @type {CracktroDeck.Slide} */
+    const slide = {
+      ...rest,
+      el: h("section", { class: `slide cn cn-${layout}${cls ? " " + cls : ""}` }, copy, layout === "center" || !vis ? null : vis.el, lean),
+      enter(dir) {
+        if (vis && vis.reset) vis.reset();
+        if (enter) enter.call(slide, dir);
+      },
+      tick(t) {
+        if (vis && vis.tick) vis.tick(t);
+        if (tick) tick.call(slide, t);
+      },
+    };
+    return slide;
+  };
+  // Tiles: an n×n board of green swatches and code glyphs (text, or aw.icons names) where `flips` random tiles turn
+  // over every `every` ms and land as a glyph with probability `mix`, the factory turning code into features.
+  /** @param {CracktroDeck.AwTilesOptions} [o] @returns {CracktroDeck.AwVisual} */
+  const awTiles = (o = {}) => {
+    const {
+      n = 7,
+      glyphs = ["=", "(", ")", "<", "{", "}", "/>", "pr", "branch", "check"],
+      palette = ["#aff5b4", "#7ee787", "#3fb950", "#3fb950", "#2ea043", "#238636", "#30363d", "#161b22", "#0d1117"],
+      mix = 0.2,
+      grey = 0.3,
+      flips = 2,
+      every = 110,
+      rand = Math.random,
+    } = o;
+    const pick = (/** @type {readonly any[]} */ a) => a[(rand() * a.length) | 0];
+    /** @type {HTMLElement[]} */
+    const tiles = [];
+    const paint = (/** @type {HTMLElement} */ c, /** @type {boolean} */ glyph) => {
+      if (glyph) {
+        const g = pick(glyphs);
+        c.className = "cn-tile g" + (rand() < grey ? " grey" : "");
+        c.style.background = "";
+        c.innerHTML = AW_ICONS[g] ? awIconSvg(g) : `<b>${awEsc(g)}</b>`;
+      } else {
+        c.className = "cn-tile";
+        c.innerHTML = "";
+        c.style.background = pick(palette);
+      }
+    };
+    const el = h("div", { class: "cn-tiles", "--n": n });
+    for (let i = 0; i < n * n; i++) {
+      const c = h("div", { class: "cn-tile", "--i": (i % n) + Math.floor(i / n) });
+      paint(c, rand() < mix);
+      el.append(c);
+      tiles.push(c);
+    }
+    let last = 0;
+    return {
+      el,
+      reset: () => void (last = 0),
+      tick(t) {
+        if (t - last < every) return;
+        last = t;
+        for (let k = 0; k < flips; k++) {
+          const c = pick(tiles);
+          c.classList.add("flip");
+          setTimeout(() => {
+            paint(c, rand() < mix);
+            c.classList.add("flop");
+            setTimeout(() => c.classList.remove("flop"), 260);
+          }, 200);
+        }
+      },
+    };
+  };
+  // Race: two labelled pills, blue "slow" vs green "fast", fill side by side; each fast lap drops an icon into its tray
+  // (onFast(count), up to max) and the one slow lap drops one at the end (onSlow), then both reset after `rest` ms.
+  /** @param {CracktroDeck.AwRaceOptions} o @returns {CracktroDeck.AwVisual} */
+  const awRace = o => {
+    const { slow, fast, max = 30, delay = 1100, rest = 1600, sep = "VS", icon = "merge", onSlow, onFast } = o;
+    const mark = awIconSvg(icon);
+    const lane = (/** @type {string} */ cls, /** @type {string} */ label) => {
+      const fill = h("i"),
+        tray = h("div", { class: "cn-tray" });
+      return { fill, tray, el: h("div", { class: `cn-lane ${cls}` }, h("div", { class: "cn-pill" }, fill, h("span", {}, label)), tray) };
+    };
+    const a = lane("cn-slow", slow.label),
+      b = lane("cn-fast", fast.label);
+    let t0 = 0,
+      nA = 0,
+      nB = 0;
+    return {
+      el: h("div", { class: "cn-vs" }, a.el, h("b", {}, sep), b.el),
+      reset() {
+        t0 = 0;
+        nA = nB = 0;
+        for (const l of [a, b]) {
+          l.tray.replaceChildren();
+          l.fill.style.width = "0";
+        }
+      },
+      tick(t) {
+        if (!t0) t0 = t + delay;
+        const e = t - t0;
+        if (e < 0) return;
+        const loop = e % (slow.ms + rest);
+        if (loop < 30 && (nA || nB)) {
+          nA = nB = 0;
+          a.tray.replaceChildren();
+          b.tray.replaceChildren();
+        }
+        const ls = Math.min(loop, slow.ms);
+        a.fill.style.width = `${(ls / slow.ms) * 100}%`;
+        b.fill.style.width = `${ls >= slow.ms ? 100 : ((ls % fast.ms) / fast.ms) * 100}%`;
+        const f = Math.min(max, Math.floor(ls / fast.ms));
+        while (nB < f) {
+          b.tray.insertAdjacentHTML("beforeend", mark);
+          if (onFast) onFast(++nB);
+          else nB++;
+        }
+        if (loop >= slow.ms && !nA) {
+          a.tray.insertAdjacentHTML("beforeend", mark);
+          nA = 1;
+          if (onSlow) onSlow();
+        }
+      },
+    };
+  };
+  const aw = Object.freeze({
+    engines: Object.freeze([...AW_ENGINES]),
+    names: Object.freeze({ ...AW_NAMES }),
+    brands: /** @type {CracktroDeck.AW["brands"]} */ (Object.freeze(Object.fromEntries(Object.entries(AW_BRAND).map(([k, v]) => [k, Object.freeze({ ...v })])))),
+    icons: Object.freeze(Object.fromEntries(Object.entries(AW_ICONS).map(([k, v]) => [k, Object.freeze([...v])]))),
+    avatars: Object.freeze({ ...AW_AVATARS }),
+    esc: awEsc,
+    brand: awBrand,
+    name: n => AW_NAMES[n] || n,
+    disc: awDisc,
+    fg: awFg,
+    mark: awMark,
+    avatarStyle: awAvatarStyle,
+    pickEngine: awPickEngine,
+    grid: awGrid,
+    icon: awIcon,
+    iconSvg: awIconSvg,
+    agent: awAgent,
+    person: awPerson,
+    developer: o => awPerson({ ...o, role: "developer" }),
+    maintainer: o => awPerson({ ...o, role: "maintainer" }),
+    contributor: o => awPerson({ ...o, role: "community" }),
+    avatarClip: awAvatarClip,
+    box: awBox,
+    pill: awPill,
+    chip: awChip,
+    arrows: awArrows,
+    wire: awWire,
+    svg: awSvg,
+    lanes: awLanes,
+    edges: awEdges,
+    ease: awEase,
+    timeline: awTimeline,
+    process: awProcess,
+    cues: awCues,
+    concept: awConcept,
+    conceptTheme: awConceptTheme,
+    tiles: awTiles,
+    race: awRace,
+  });
+
   // ---------- synth ----------
   // synth(def) builds a CracktroDeck.Sound from a declaration: a tiny WebAudio synth with shared voices (tone, bell,
   // pad, osc, click, whoosh), a per-slide bus and the mute, skin and in-slide cue rules every deck needs. `def` (or a
@@ -1282,6 +1857,106 @@
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; } }
   /* animations off (Q): on top of the reduced-motion rules, staggered entrances and transitions finish at once */
   html.motion-off *, html.motion-off *::before, html.motion-off *::after { animation-delay: 0s !important; transition-duration: .001s !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+  /* agentic workflow flows (CracktroDeck.aw): lanes, wires, pills, task nodes and output boxes; a lit node or box has .on and --c */
+  .fm-lane { fill: #ffffff0d; }
+  .fm-lane-t { fill: #9198a1; font: 600 20px var(--mono); letter-spacing: .2em; text-anchor: middle; }
+  .fm-div { stroke: #ffffff1a; stroke-width: 1; }
+  .fm-wire { fill: none; stroke-width: 2; opacity: .55; transition: opacity .4s; }
+  .fm-wire.p { stroke: #ab7df8; } .fm-wire.b { stroke: #4493f8; }
+  .fm-pill rect { fill: #0d1117; stroke: #ab7df8; stroke-width: 2; filter: drop-shadow(0 0 10px #8957e566); transition: all .4s; }
+  .fm-pill.b rect { stroke: #4493f8; filter: drop-shadow(0 0 10px #1f6feb66); }
+  .fm-pill text { fill: #f0f6fc; font: 600 22px var(--sans); text-anchor: middle; }
+  .fm-task, .fm-sched, .fm-maint { transition: opacity .4s; }
+  .fm-task { opacity: .45; } .fm-task.on { opacity: 1; }
+  .fm-task.on rect, .fm-sched.on rect { stroke: var(--c); fill: #161b22; filter: drop-shadow(0 0 18px var(--c)); }
+  .fm-maint.on circle { filter: drop-shadow(0 0 18px #4493f8); }
+  .fm-out rect { fill: #0d1117; stroke: #9198a1; stroke-width: 2; }
+  .fm-out { opacity: .35; transform-box: fill-box; transform-origin: center; transition: opacity .3s; }
+  .fm-out.on { opacity: 1; animation: fm-pop .5s cubic-bezier(.3,1.6,.4,1); }
+  .fm-out.on rect { stroke: var(--c); filter: drop-shadow(0 0 14px var(--c)); }
+  .fm-pill.g rect { stroke: #9198a1; filter: none; }
+  .fm-dot { filter: drop-shadow(0 0 8px currentColor); opacity: 0; }
+  .fm-wire.hot { opacity: 1; stroke-width: 3; }
+  .mra-l { font: 600 21px var(--sans); fill: #ab7df8; opacity: .55; transition: opacity .4s; }
+  .mra-l.b { fill: #79c0ff; }
+  .fm-wire.hot + .mra-l { opacity: 1; }
+  .mra-lane { transition: fill .4s; } .mra-lane.on { fill: #f0f6fc; }
+  @keyframes fm-pop { from { transform: scale(.4); } }
+  /* concept slides (CracktroDeck.aw.concept): neutral problem line, green answer line(s), one live visual; light bands via body.light */
+  .cn-copy h2 { margin: 0; letter-spacing: -.02em; }
+  .cn-stop { color: #f0f6fc; } .cn-go { color: #3fb950; }
+  .cn-split .cn-copy { position: absolute; left: 110px; top: 150px; width: 860px; }
+  .cn-split .cn-copy h2 { font-variation-settings: "wght" 560, "wdth" var(--wdth); }
+  .cn-split .cn-stop { margin-top: 30px; font-size: 80px; line-height: 1.04; }
+  .cn-split .cn-go { margin-top: 44px; font-size: 100px; line-height: 1.02; }
+  .cn-split .cn-vis { position: absolute; left: 1050px; top: 110px; width: 770px; height: 770px; border-radius: 36px; overflow: hidden;
+    box-shadow: 0 30px 120px #0008, 0 0 0 1px #ffffff14; }
+  .cn-center { display: grid; place-items: center; }
+  .cn-center .cn-copy { position: absolute; left: 160px; right: 160px; top: 150px; text-align: center; }
+  .cn-center .cn-copy h2 { font-variation-settings: "wght" 520, "wdth" var(--wdth); }
+  .cn-center .cn-stop { margin-top: 26px; font-size: 76px; line-height: 1.1; }
+  .cn-center .cn-go { font-size: 112px; line-height: 1.04; }
+  .cn-center .cn-vis { margin: 64px 0 60px; }
+  .cn-tiles { display: grid; grid-template: repeat(var(--n), 1fr) / repeat(var(--n), 1fr); }
+  .cn-tile { display: grid; place-items: center; transition: background .3s, transform .2s ease-in; color: #0d1117; background: #f6f8fa; }
+  .active .cn-tile { animation: cn-tile .6s cubic-bezier(.3,1.5,.4,1) both calc(var(--i) * 45ms + 300ms); }
+  .cn-tile.g { background: #f6f8fa; } .cn-tile.g.grey { background: #d0d7de; }
+  .cn-tile b { font: 700 38px/1 var(--mono); }
+  .cn-tile svg { width: 38px; height: 38px; fill: #0d1117; }
+  .cn-tile.flip { transform: rotateY(90deg); }
+  .cn-tile.flop { transform: rotateY(0); transition: transform .26s cubic-bezier(.3,1.6,.4,1); }
+  .cn-vs { display: flex; justify-content: center; align-items: flex-start; gap: 70px; }
+  .cn-vs > b { font: 500 40px/86px var(--mono); color: #8b949e; }
+  .cn-lane { width: 400px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  .cn-pill { position: relative; overflow: hidden; width: 100%; height: 86px; border: 2px solid var(--c); border-radius: 43px; color: var(--c);
+    font: 500 38px/82px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+  .cn-pill i { position: absolute; inset: 0; width: 0; background: var(--c); opacity: .22; }
+  .cn-pill span { position: relative; }
+  .cn-tray { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; min-height: 52px; width: 100%; }
+  .cn-tray svg { width: 30px; height: 30px; fill: var(--c); animation: cn-pop .35s cubic-bezier(.3,1.6,.4,1) both; }
+  .cn-slow { --c: #4493f8; } .cn-fast { --c: #3fb950; }
+  .cn-mascot { position: absolute; left: 0; bottom: 0; width: 440px; height: 900px; overflow: hidden; pointer-events: none; }
+  .cn-mascot svg { position: absolute; left: -240px; bottom: -80px; width: 480px; height: 660px; overflow: visible; }
+  body.light .cn-stop { color: #1f2328; } body.light .cn-go { color: #116329; }
+  body.light .cn-split .cn-vis { box-shadow: 0 30px 90px #1f232826, 0 0 0 1px #1f23281f; }
+  body.light .cn-vs > b { color: #424a53; }
+  body.light .cn-slow { --c: #0550ae; } body.light .cn-fast { --c: #116329; }
+  body.light .cn-pill i { opacity: .14; }
+  /* horizontal motion only: no vertical band push or fade for the slide itself; split copy enters left and the visual right,
+     centred copy alternates sides (the visual's first child left, last right, a <b> separator pops); all leave the way they came */
+  .slide.cn:is(.up-in, .down-in, .leaving) { animation: none; }
+  .slide.cn.fadeout { opacity: 1; }
+  .slide.cn-split.active .cn-copy > * { animation: cn-l .9s cubic-bezier(.2,.9,.25,1) both; }
+  .slide.cn-split.active .cn-copy > :nth-child(2) { animation-delay: .12s; }
+  .slide.cn-split.active .cn-copy > :nth-child(3) { animation-delay: .24s; }
+  .slide.cn-split.active .cn-copy > :nth-child(n+4) { animation-delay: .36s; }
+  .slide.cn-split.active .cn-vis { animation: cn-r .9s cubic-bezier(.2,.9,.25,1) both .1s; }
+  .slide.cn-split:is(.fadeout, .leaving) .cn-copy > * { animation: cn-lo .55s cubic-bezier(.6,0,.85,.3) both !important; }
+  .slide.cn-split:is(.fadeout, .leaving) .cn-vis { animation: cn-ro .55s cubic-bezier(.6,0,.85,.3) both !important; }
+  .cn-center.active .cn-copy > :nth-child(odd):not(.cn-vs), .cn-center.active .cn-vs > :first-child { animation: cn-l .9s cubic-bezier(.2,.9,.25,1) both; }
+  .cn-center.active .cn-copy > :nth-child(even):not(.cn-vs), .cn-center.active .cn-vs > :last-child { animation: cn-r .9s cubic-bezier(.2,.9,.25,1) both; }
+  .cn-center.active .cn-copy > :nth-child(2) { animation-delay: .15s !important; }
+  .cn-center.active .cn-copy > .cn-vis:not(.cn-vs), .cn-center.active .cn-vs > * { animation-delay: .45s !important; }
+  .cn-center.active .cn-vs > b { animation: cn-vs .5s cubic-bezier(.3,1.6,.4,1) both 1.05s !important; }
+  .cn-center.active .cn-copy > :nth-child(4) { animation-delay: .8s !important; }
+  .cn-center.active .cn-copy > :nth-child(5) { animation-delay: .95s !important; }
+  .cn-center.active .cn-copy > :nth-child(n+6) { animation-delay: 1.1s !important; }
+  .cn-center:is(.fadeout, .leaving) .cn-copy > :nth-child(odd):not(.cn-vs), .cn-center:is(.fadeout, .leaving) .cn-vs > :first-child {
+    animation: cn-lo .55s cubic-bezier(.6,0,.85,.3) both !important; }
+  .cn-center:is(.fadeout, .leaving) .cn-copy > :nth-child(even):not(.cn-vs), .cn-center:is(.fadeout, .leaving) .cn-vs > :last-child {
+    animation: cn-ro .55s cubic-bezier(.6,0,.85,.3) both !important; }
+  .cn-center:is(.fadeout, .leaving) .cn-vs > b { animation: cn-vso .25s ease-in both !important; }
+  .cn.active .cn-mascot svg { animation: cn-l 1s cubic-bezier(.2,.9,.25,1) both .3s, cn-bob 3.2s ease-in-out infinite 1.3s; }
+  .cn:is(.fadeout, .leaving) .cn-mascot svg { animation: cn-lo .55s cubic-bezier(.6,0,.85,.3) both !important; }
+  @keyframes cn-l { from { opacity: 0; transform: translateX(-1500px); } }
+  @keyframes cn-r { from { opacity: 0; transform: translateX(1500px); } }
+  @keyframes cn-lo { to { opacity: 0; transform: translateX(-1500px); } }
+  @keyframes cn-ro { to { opacity: 0; transform: translateX(1500px); } }
+  @keyframes cn-vs { from { opacity: 0; transform: scale(0); } }
+  @keyframes cn-vso { to { opacity: 0; transform: scale(0); } }
+  @keyframes cn-pop { from { transform: scale(0); } }
+  @keyframes cn-bob { 50% { transform: translateY(-14px); } }
+  @keyframes cn-tile { from { transform: scale(0) rotate(-20deg); } }
   `;
 
   // ---------- create ----------
@@ -5371,5 +6046,5 @@
     return controller;
   }
 
-  window.CracktroDeck = { h, letters, resetIndex, evidence, create, synth, deck: () => DECK, font, reducedMotion, now, embed: EMBED, presenter: PRESENTER };
+  window.CracktroDeck = { h, letters, resetIndex, evidence, create, synth, deck: () => DECK, font, reducedMotion, now, embed: EMBED, presenter: PRESENTER, aw };
 })();
