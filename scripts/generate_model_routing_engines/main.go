@@ -101,8 +101,9 @@ func readCapabilities(path, id string) (parser.EngineModelSelection, error) {
 	if err := yaml.UnmarshalWithOptions(data, &capabilities, yaml.DisallowUnknownField()); err != nil {
 		return capabilities, err
 	}
-	if _, ok := raw["allow-endpoint-override"].(bool); !ok || len(capabilities.Endpoints) == 0 || capabilities.SupportedEfforts == nil {
-		return capabilities, errors.New("model-selection requires endpoints, allow-endpoint-override, and supported-efforts (which can be empty)")
+	_, hasSupportedEfforts := raw["supported-efforts"]
+	if _, ok := raw["allow-endpoint-override"].(bool); !ok || len(capabilities.Endpoints) == 0 || !hasSupportedEfforts {
+		return capabilities, errors.New("model-selection requires endpoints, allow-endpoint-override, and supported-efforts (which can be empty or null)")
 	}
 	if err := validateValues("endpoints", capabilities.Endpoints, endpoints); err != nil {
 		return capabilities, err

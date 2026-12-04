@@ -320,6 +320,29 @@ describe("detect_agent_errors.cjs", () => {
       expect(MODEL_NOT_SUPPORTED_PATTERN.test("model 'claude-3-5-sonnet@20241022' not found")).toBe(true);
     });
 
+    it("does not mistake an unavailable model catalogue for a model name", () => {
+      const outage = "[ERROR] Fatal error: Model routing failed (provider_unavailable): The selected provider model catalogue is unavailable";
+      for (const message of [outage, "The selected provider model catalog is not available", "MODEL CATALOGUE IS UNAVAILABLE", "Error: Model catalog: unavailable"]) {
+        expect(MODEL_NOT_SUPPORTED_PATTERN.test(message)).toBe(false);
+        expect(detectErrors(message).modelNotSupportedError).toBe(false);
+      }
+
+      expect(agentErrorDiagnosticText(outage)).toBe(outage);
+      expect(detectErrors(agentErrorDiagnosticText(outage)).modelNotSupportedError).toBe(false);
+      expect(agentErrorDiagnosticText("Error: Model catalog: unavailable")).toBe("");
+      for (const error of [
+        "model 'claude-fake' is unavailable",
+        "The requested model is not supported",
+        "model 'catalogue' is unavailable",
+        "model catalogue-v1 is unavailable",
+        "model catalog:v1 is unavailable",
+        "model name catalog is not supported",
+      ]) {
+        expect(detectErrors(agentErrorDiagnosticText(error)).modelNotSupportedError).toBe(true);
+        expect(detectErrors(`${outage}\n${error}`).modelNotSupportedError).toBe(true);
+      }
+    });
+
     it("matches the Copilot SDK driver policy-enablement error", () => {
       const errorOutput = "[copilot-sdk-driver] [sdk-driver] error: Execution failed: Error: No model available. Check policy enablement under GitHub Settings > Copilot";
       expect(MODEL_NOT_SUPPORTED_PATTERN.test(errorOutput)).toBe(true);

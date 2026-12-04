@@ -123,7 +123,7 @@
         "/chat/completions"
       ],
       "allow_endpoint_override": false,
-      "supported_efforts": [],
+      "supported_efforts": null,
       "selector_providers": [
         "copilot"
       ]
