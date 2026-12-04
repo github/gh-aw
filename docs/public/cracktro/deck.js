@@ -4370,6 +4370,8 @@
   const pickAgent = aw.pickEngine(0x6a77);
   // Engine brand colours and Octicon paths (OCTI) come from the runtime kit; see CracktroDeck.aw in runtime.d.ts.
   const { brand: agBrand, disc: agDisc, fg: agFg, avatarStyle: agAvatar, icons: OCTI } = aw;
+  // A metric for a .dhm-k strip under a data slide: big number, then a name and a note (string or [nodes]).
+  const kpi = (n, name, what, cls = "") => h("div", {}, h("b", { class: cls }, n), h("span", {}, h("i", {}, name), h("br"), ...[what].flat()));
 
   // Primer Octicons (© GitHub, Inc., MIT license), drawn into canvases as Path2D.
   // Keys are the octicon name plus the grid size its path is drawn on.
@@ -6709,9 +6711,9 @@
       "aria-label",
       "Integrity filtering: a pull request in a public repository has a description from a member, a review from a collaborator and three malicious comments from untrusted authors asking the agent to push to main, print a token and approve the merge; the MCP gateway, configured with min-integrity approved, rates each item by its author and drops the three low-integrity comments as DIFC_FILTERED, so the agent's context only holds the description and the review, and it posts a review comment"
     );
-    const ico = (n, x, y, sz, fill) => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})"${fill ? ` fill="${fill}"` : ""}>${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
+    const ico = (n, x, y, sz, fill = null) => aw.icon(n, x, y, sz, fill);
     const pill = (x, y, w, t, c) => `<g class="igf-pill ${c}"><rect x="${x}" y="${y}" width="${w}" height="28" rx="14"/><text x="${x + w / 2}" y="${y + 19}">${t}</text></g>`;
-    const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const esc = aw.esc;
     // levels, highest first; min-integrity: approved lets the first two through
     const LV = ["merged", "approved", "unapproved", "none", "blocked"];
     const PASS = 2;
@@ -6760,7 +6762,7 @@
       g += `<line class="igf-th" x1="720" y1="305" x2="1080" y2="305"/><text class="igf-thl" x="1080" y="300" text-anchor="end">MIN-INTEGRITY</text>`;
       g += `<g class="igf-log"><rect x="720" y="464" width="360" height="100" rx="10"/><text class="igf-s" x="740" y="490">gateway log</text><text id="igfCount" class="igf-m x" x="740" y="520">DIFC_FILTERED × 0</text><text id="igfLast" class="igf-s" x="740" y="548"> </text></g></g>`;
       // C: the agent, what it actually sees, and what it proposes
-      g += `<g class="igf-area" style="--i:3"><rect class="igf-card p" x="1200" y="40" width="600" height="160" rx="16"/><circle cx="1264" cy="104" r="38" ${agDisc(AG)}/>${ico(AG, 1264, 106, 48, agFg(AG))}`;
+      g += `<g class="igf-area" style="--i:3"><rect class="igf-card p" x="1200" y="40" width="600" height="160" rx="16"/>${aw.badge({ x: 1264, y: 104, r: 38, engine: AG, size: 48, dy: 2 })}`;
       g += `<text class="igf-t" x="1320" y="98">Review agent</text><text class="igf-s" x="1320" y="126">reads the PR through the gateway</text>${pill(1320, 148, 200, "read-only token", "b")}`;
       g += `<rect class="igf-ctx" x="1200" y="220" width="600" height="216" rx="16"/><text id="igfSeen" class="igf-s" x="1220" y="252">sees 0 items</text>`;
       passed.forEach(n => {
@@ -6945,14 +6947,14 @@
     const CYC = T + HOLD;
     const build = () => {
       // fill = null leaves the colour to CSS
-      const ico = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})"${fill ? ` fill="${fill}"` : ""}>${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
+      const ico = aw.icon;
       const key = (x, y) => `<g class="zs-key">${ico("key", x + 15, y, 30, null)}</g>`;
       const folder = (x, y, w, ht, cls = "") => `<path class="zs-folder ${cls}" d="M${x} ${y + 8} q0 -8 8 -8 h${w * 0.32} l10 12 h${w * 0.68 - 26} q8 0 8 8 v${ht - 28} q0 8 -8 8 h${-(w - 16)} q-8 0 -8 -8z"/>`;
       const box = (id, x, y, w, ht, name, sub, isKey) =>
         `<g class="zs-node${isKey ? " key" : ""}" id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${ht}" rx="12"/><text class="zs-n" x="${x + w / 2}" y="${y + (isKey ? 38 : ht / 2 + (sub ? -2 : 8))}">${name}</text>${
           isKey ? key(x + w / 2 - 15, y + ht - 28) : sub ? `<text class="zs-s" x="${x + w / 2}" y="${y + ht / 2 + 24}">${sub}</text>` : ""
         }</g>`;
-      let g = `<defs><marker id="zsM" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8b949e"/></marker>`;
+      let g = `<defs>${aw.arrow("zsM", "#8b949e", 6)}`;
       g += `</defs>`;
       // build order: the agent's micro-VM seals first, then the host and its services, the wires between them, the exits, and finally the kernels and runner underneath
       g += `<g class="zs-area" style="--d:3.1s"><rect class="zs-kern r" x="0" y="540" width="1500" height="56" rx="14"/><text class="zs-kt r" x="750" y="577">GitHub Actions Runner VM</text></g>`;
@@ -6961,7 +6963,7 @@
       g += `<g class="zs-area" style="--d:2.1s"><rect class="zs-host" x="330" y="0" width="1170" height="450" rx="18"/><text class="zs-at h" x="356" y="34">HOST · HOLDS THE KEYS</text></g>`;
       g += `<g class="zs-area zs-vm-g" style="--d:.3s"><rect class="zs-wall" x="-10" y="-10" width="320" height="470" rx="26"/><rect class="zs-vm" x="0" y="0" width="300" height="450" rx="18"/>`;
       g += `<text class="zs-vt" x="150" y="58">Agent micro-VM</text><text class="zs-at g" x="150" y="84">ISOLATED · NO AUTH</text>`;
-      g += `<circle cx="150" cy="156" r="48" ${agDisc(AG)}/>${ico(AG, 150, 156, 58, agFg(AG))}<text class="zs-s" x="150" y="232">CODING AGENT RUNTIME</text>`;
+      g += `${aw.badge({ x: 150, y: 156, r: 48, engine: AG, size: 58, dy: 0 })}<text class="zs-s" x="150" y="232">CODING AGENT RUNTIME</text>`;
       [
         ["copilot", 14],
         ["claude", 107],
@@ -7012,7 +7014,7 @@
       seal = 0;
     const SEAL = 2400;
     const $ = id => svg.querySelector("#" + id);
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const ease = aw.ease;
     slides.push({
       group: "security",
       evidence: {
@@ -8509,7 +8511,7 @@
     };
     const onK = q => [`on:${T.check + q.L * 250 + q.j * 30}:${T.fault}`, q.L <= 6 && `on:${T.fault + 300 + q.L * 230 + q.j * 20}:${T.wit}`, `on:${T.wit + 200 + q.L * 50}:${CYC}`, `ok:${T.check + 2500}:${T.fault}`];
     const witAt = id => T.wit + 900 + WIT.indexOf(id) * 230;
-    const mk = c => `<marker id="tso${c}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="${{ B: "#4493f8", O: "#ffa657", P: "#ab7df8" }[c]}"/></marker>`;
+    const mk = c => aw.arrow(`tso${c}`, { B: "#4493f8", O: "#ffa657", P: "#ab7df8" }[c], 6);
     let g = `<defs>${mk("B")}${mk("O")}${mk("P")}</defs>`;
     g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
     [
@@ -8766,9 +8768,9 @@
     ];
     const EST = Object.fromEntries(EDGES.map(x => [x[0], x[7]]));
     const LANE = { nResearch: 0, nIssue: 0, nDispatch: 1, nSlots: 1, nCoder: 2, nPR: 2, nReview: 3, nFind: 3, nFinish: 4, nFix: 4 };
-    let g = `<defs><clipPath id="rfClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
-      <marker id="rfP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3fb950"/></marker>
-      <marker id="rfB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
+    let g = `<defs>${aw.avatarClip("rfClip")}
+      ${aw.arrow("rfP", "#3fb950")}
+      ${aw.arrow("rfB", "#4493f8")}</defs>`;
     // code, review and finish run as one pull request flow per coding slot; the ghost frames behind are the concurrent ones
     let fr = "";
     [2, 1].forEach(i => (fr += `<rect class="rf-pr rf-ghost" x="${682 + i * 10}" y="${78 - i * 12}" width="986" height="544" rx="26"/>`));
@@ -8812,7 +8814,7 @@
     svg.innerHTML = g;
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".mra-dot");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const ease = aw.ease;
     const STEP = 950,
       START = 700,
       HOLD = 900,
@@ -8977,8 +8979,7 @@
     const AG = pickAgent(), // Event-driven Hand-offs
       AG_RA = pickAgent(); // Repo Assist
     resetIndex();
-    const ICON = OCTI;
-    const ico = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})" fill="${fill}">${ICON[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
+    const ico = aw.icon;
     const LOOPS = [
       {
         key: "Repo Assist",
@@ -9001,12 +9002,11 @@
       MX = 930,
       MY = 330,
       OX = 790;
-    const agent = (p, x, y, r = 30) => `<circle cx="${x}" cy="${y}" r="${r}" ${agDisc(AG_RA)}/>${ico(AG_RA, x, y + 1, r * 1.15, agFg(AG_RA))}`;
+    const agent = (p, x, y, r = 30) => aw.badge({ x, y, r, engine: AG_RA, size: r * 1.15 });
     const pill = (x, y, w, label, cls = "") => `<g class="fm-pill ${cls}"><rect x="${x}" y="${y - 23}" width="${w}" height="46" rx="23"/><text x="${x + 15 + w / 2}" y="${y + 8}">${label}</text></g>`;
     const svgFor = (L, p) => {
-      let g = `<defs><marker id="${p}ArrP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
-        <marker id="${p}ArrB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker>
-        <clipPath id="${p}Clip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath></defs>`;
+      let g = `<defs>${aw.arrows(`${p}Arr`)}
+        ${aw.avatarClip(`${p}Clip`)}</defs>`;
       g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
       [
         [0, 250, "SCHEDULE"],
@@ -9100,7 +9100,7 @@
         g += `<line id="bdHead" class="bd-head" x1="${X0}" y1="${YT - 10}" x2="${X0}" y2="${YB}"/>`;
         g += `<line id="bdAdopt" class="bd-adopt" x1="${XA}" y1="${YT - 30}" x2="${XA}" y2="${YB}" pathLength="1"/>`;
         g += `<g id="bdPill" class="bd-pill"><rect x="${XA - 120}" y="${YT - 62}" width="240" height="48" rx="24"/>${ico("calendar", XA - 82, YT - 38, 26)}<text x="${XA + 18}" y="${YT - 30}">Adoption day</text></g>`;
-        g += `<g id="bdBot" class="bd-bot"><circle cx="0" cy="0" r="22" ${agDisc(AG_RA)}/>${ico(AG_RA, 0, 1, 26, agFg(AG_RA))}</g>`;
+        g += `<g id="bdBot" class="bd-bot">${aw.badge({ x: 0, y: 0, r: 22, engine: AG_RA })}</g>`;
         g += `<g id="bdRes" class="bd-res"><text x="${X1 + 34}" y="${y(med[med.length - 1]) + 2}">−${drop}%</text><text class="s" x="${X1 + 36}" y="${y(med[med.length - 1]) + 26}">median</text></g>`;
         g += `<text class="bd-note" x="${(X0 + X1) / 2}" y="${YB + 100}">illustrative redraw · F# open-source repositories</text>`;
         return g;
@@ -9163,7 +9163,7 @@
           q = p.getPointAtLength(n * Math.min(1, Math.max(0, u)));
         return q;
       };
-      const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+      const ease = aw.ease;
       const CYCLE = 6200;
       const step = t => {
         if (!t0) t0 = t;
@@ -9286,8 +9286,7 @@
       HY = [130, 260, 390, 520];
     const hapSvgFor = () => {
       let g = `<defs>
-        <marker id="hapArrP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
-        <marker id="hapArrB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
+        ${aw.arrows("hapArr")}</defs>`;
       g += `<rect class="fm-lane" x="0" y="0" width="${HVW}" height="60" rx="10"/><text class="fm-lane-t hap-lt" x="24" y="40">PATTERN</text>`;
       ["TRIGGER", "AGENT", "OUTPUT", "HUMAN"].forEach((t, k) => {
         g += `<text class="fm-lane-t" x="${HCX[k] + HPW / 2 - 10}" y="40">${t}</text>`;
@@ -9306,7 +9305,7 @@
         });
         nodes.forEach(([kind, icon, label], k) => {
           const x = HCX[k];
-          const disc = kind === "a" ? `<circle cx="${x}" cy="${y}" r="32" ${agDisc(icon)}/>${ico(icon, x, y + 1, 36, agFg(icon))}` : `<circle class="hap-disc ${kind}" cx="${x}" cy="${y}" r="32"/>${ico(icon, x, y, kind === "h" ? 38 : 30)}`;
+          const disc = kind === "a" ? aw.badge({ x, y, r: 32, engine: icon }) : `<circle class="hap-disc ${kind}" cx="${x}" cy="${y}" r="32"/>${ico(icon, x, y, kind === "h" ? 38 : 30)}`;
           g += `<g class="hap-node" id="hapN${r}_${k}"><g class="fm-pill${kind === "h" ? " b" : kind === "e" ? " g" : ""}"><rect x="${x}" y="${y - 25}" width="${HPW}" height="50" rx="25"/><text x="${x + 16 + HPW / 2}" y="${y + 8}">${label}</text></g>${disc}</g>`;
         });
         g += `<g class="hap-m" id="hapM${r}"><text x="${HMX}" y="${y - 6}"><tspan class="hap-mn" fill="${c}">${num}</tspan><tspan class="hap-mw" dx="10">${what}</tspan></text><text class="hap-mf" x="${HMX}" y="${y + 20}">${wf}</text><text class="hap-mo" x="${HMX}" y="${y + 42}">${of}</text></g>`;
@@ -9538,12 +9537,11 @@
         ["e4", "progress", "d", "Ducky (triage role) applies implement · Copilot is assigned → state:in-progress"],
         ["e5", "done", "m", "Mona (maintainer) merges the pull request → state:done"],
       ];
-      const ico = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
+      const ico = aw.icon;
       let g = `<defs>
-        <marker id="lsmArrP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
-        <marker id="lsmArrB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker>
-        <marker id="lsmArrO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#db6d28"/></marker>
-        <clipPath id="lsmClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath></defs>`;
+        ${aw.arrows("lsmArr")}
+        ${aw.arrow("lsmArrO", "#db6d28")}
+        ${aw.avatarClip("lsmClip")}</defs>`;
       EDGES.forEach(([id, d, k, text, lx, ly, anchor]) => {
         g += `<path class="lsm-e ${k}" id="lsm_${id}" d="${d}" marker-end="url(#lsmArr${k === "a" ? "P" : k === "h" ? "B" : "O"})"/>`;
         g += `<text class="lsm-el ${k}" id="lsm_${id}t" x="${lx}" y="${ly}" text-anchor="${anchor}">${text}</text>`;
@@ -9552,7 +9550,7 @@
       Object.entries(NODES).forEach(([k, [x, y]]) => {
         g += `<g class="lsm-n" id="lsm_${k}"><rect x="${x - NW / 2}" y="${y - NH / 2}" width="${NW}" height="${NH}" rx="${NH / 2}"/>${ico("tag", x - NW / 2 + 30, y, 24)}<text x="${x + 20}" y="${y + 8}">${NAME[k]}</text></g>`;
       });
-      g += `<g class="lsm-who" id="lsmWho"><g class="a"><circle r="28" cx="0" cy="0" ${agDisc(AG)}/>${ico(AG, 0, 1, 30, agFg(AG))}</g>`;
+      g += `<g class="lsm-who" id="lsmWho"><g class="a">${aw.badge({ x: 0, y: 0, r: 28, engine: AG, size: 30 })}</g>`;
       g += `<g class="d"><circle r="28" cx="0" cy="0" class="ring"/><image href="assets/avatars/ducky.jpg" x="-25" y="-25" width="50" height="50" clip-path="url(#lsmClip)"/></g>`;
       g += `<g class="m"><circle r="28" cx="0" cy="0" class="ring"/><image href="assets/avatars/mona.jpg" x="-25" y="-25" width="50" height="50" clip-path="url(#lsmClip)"/></g></g>`;
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -9606,7 +9604,7 @@
         CYCLE = START + SEQ.length * STEP + 2600;
       const who = svg.querySelector("#lsmWho"),
         no = svg.querySelector("#lsmNo");
-      const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+      const ease = aw.ease;
       let t0 = 0,
         cyc = -1,
         seen = -1,
@@ -9755,12 +9753,11 @@
         ["x0", null, "a", "An agent asks for Done · closing needs allow-close, rejected"],
         ["e3", "done", "m", "Mona (maintainer) merges the pull request · the issue closes as Done"],
       ];
-      const ico = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
+      const ico = aw.icon;
       let g = `<defs>
-        <marker id="istArrP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
-        <marker id="istArrB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker>
-        <marker id="istArrO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#db6d28"/></marker>
-        <clipPath id="istClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath></defs>`;
+        ${aw.arrows("istArr")}
+        ${aw.arrow("istArrO", "#db6d28")}
+        ${aw.avatarClip("istClip")}</defs>`;
       g += `<text class="ist-zone" x="30" y="40">OPEN</text><path class="ist-div" d="M0 330 H1100"/><text class="ist-zone" x="30" y="375">CLOSED</text>`;
       EDGES.forEach(([id, d, k, text, lx, ly, anchor]) => {
         g += `<path class="ist-e ${k}" id="ist_${id}" d="${d}" marker-end="url(#istArr${k === "a" ? "P" : k === "g" ? "B" : "O"})"/>`;
@@ -9772,7 +9769,7 @@
         g += `<g class="ist-n" id="ist_${k}"><rect x="${x - NW / 2}" y="${y - NH / 2}" width="${NW}" height="${NH}" rx="16"/><g class="ist-g">${glyph(k === "review" ? "review" : cat, x - NW / 2 + 28, y)}</g><text class="nm" x="${x + 14}" y="${y - 2}">${name}</text><text class="ct" x="${x + 14}" y="${y + 22}">${cat}</text></g>`;
       });
       g += `<text class="ist-note" x="410" y="545">needs duplicate_of</text>`;
-      g += `<g class="ist-who" id="istWho"><g class="a"><circle r="28" cx="0" cy="0" ${agDisc(AG)}/>${ico(AG, 0, 1, 30, agFg(AG))}</g>`;
+      g += `<g class="ist-who" id="istWho"><g class="a">${aw.badge({ x: 0, y: 0, r: 28, engine: AG, size: 30 })}</g>`;
       g += `<g class="g"><circle r="28" cx="0" cy="0" class="ring"/>${ico("github", 0, 0, 32)}</g>`;
       g += `<g class="m"><circle r="28" cx="0" cy="0" class="ring"/><image href="assets/avatars/mona.jpg" x="-25" y="-25" width="50" height="50" clip-path="url(#istClip)"/></g></g>`;
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -9828,7 +9825,7 @@
       const who = svg.querySelector("#istWho"),
         no = svg.querySelector("#istNo"),
         trg = svg.querySelector("#istTrg");
-      const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+      const ease = aw.ease;
       let t0 = 0,
         cyc = -1,
         seen = -1,
@@ -10003,10 +10000,9 @@
       const THREADS = { 1: 3, 4: 1, 7: 0 };
       const LANE = { nAuthor: 0, nPRq: 0, nRevA: 1, nRevB: 1, nRevC: 1, nChef: 1, nCopilotq: 1, nMaint: 2, nMergeq: 2 };
       let g = `<defs>
-        <marker id="prqP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
-        <marker id="prqB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker>
-        <clipPath id="prqClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
-        <marker id="prqG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9198a1"/></marker></defs>`;
+        ${aw.arrows("prq")}
+        ${aw.avatarClip("prqClip")}
+        ${aw.arrow("prqG", "#9198a1")}</defs>`;
       g += aw.lanes(
         [
           [0, 380, "AUTHOR"],
@@ -10186,7 +10182,6 @@
             return `<rect class="y" style="--i:${i}" x="${x}" y="${96 - hh}" width="30" height="${hh}" rx="2"/><text class="v" x="${x + 15}" y="${90 - hh}">${v}</text><text class="m" x="${x + 15}" y="116">${m}</text>`;
           }).join("")
       );
-      const kpi = (n, name, what, cls = "") => h("div", {}, h("b", { class: cls }, n), h("span", {}, h("i", {}, name), h("br"), ...[what].flat()));
       const strip = h(
         "div",
         { class: "dhm pnt-m" },
@@ -10357,8 +10352,8 @@
       ];
       const LANE = { nRun: 0, nUser: 0, nDebug: 0, nData: 0, nIssue: 1, nMaint: 1, nCopilot: 2, nPR: 2, nReview: 3, nLead: 3, nMerge: 3 };
       const MK = { g: ["ctG", "#3fb950"], o: ["ctO", "#d29922"], r: ["ctR", "#f85149"], b: ["ctB", "#4493f8"], p: ["ctP", "#ab7df8"] };
-      let g = `<defs><clipPath id="ctClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>`;
-      for (const [id, col] of Object.values(MK)) g += `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
+      let g = `<defs>${aw.avatarClip("ctClip")}`;
+      for (const [id, col] of Object.values(MK)) g += aw.arrow(id, col);
       g += `</defs>`;
       g += aw.lanes(
         [
@@ -10512,7 +10507,7 @@
       c += `<text class="rpa-badge" x="24" y="446">≈ duplicate block · 94% similar</text>`;
       // the beam is carried by two researcher agents, one on each side of the files
       c += `<g class="rpa-scan" id="rpaScan"><rect x="24" y="-28" width="462" height="28" fill="url(#rpaBeam)"/><line x1="24" y1="0" x2="486" y2="0"/>`;
-      for (const x of [8, 502]) c += `<circle cx="${x}" cy="0" r="14" ${agDisc(AG)}/>${ico(AG, x, 1, 18, agFg(AG))}`;
+      for (const x of [8, 502]) c += aw.badge({ x, y: 0, r: 14, engine: AG });
       return c + `</g></g>`;
     };
     const scan = f => {
@@ -10550,10 +10545,10 @@
       ["e8", "nResearch", 1800],
     ];
     const LANE = { nResearch: 0, nCode: 0, nIssue: 1, nCopilot: 2, nPR: 2, nDev: 2, nMerge: 2 };
-    let g = `<defs><clipPath id="rpaClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
-      <marker id="rpaP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
+    let g = `<defs>${aw.avatarClip("rpaClip")}
+      ${aw.arrow("rpaP", "#ab7df8")}
       <linearGradient id="rpaBeam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ab7df8" stop-opacity="0"/><stop offset="1" stop-color="#ab7df8" stop-opacity=".35"/></linearGradient>
-      <marker id="rpaB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
+      ${aw.arrow("rpaB", "#4493f8")}</defs>`;
     g += aw.lanes(
       [
         [0, 560, "RESEARCH"],
@@ -10639,7 +10634,7 @@
   {
     const AG = pickAgent();
     resetIndex();
-    const ico = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
+    const ico = aw.icon;
     const CYC = 12800,
       A_N = 3,
       A_SPAN = 3800,
@@ -10705,11 +10700,11 @@
         <g class="us-card"><rect class="c" x="0" y="-20" width="350" height="104" rx="14"/>${ico("pr", 36, 32, 34, "#9198a1")}<text id="usPrN" x="68" y="14">PR #1</text><text class="us-round" id="usRound" x="68" y="42">round 0</text><text class="us-diff" x="68" y="70"><tspan class="add">+1,240</tspan> <tspan class="del">−380</tspan> · 46 files</text><circle cx="334" cy="-6" r="8" fill="#d29922"/></g></g>`;
     for (let i = 0; i < B_N; i++) {
       const x = B_X(i);
-      g += `<g transform="translate(${x - 20},${LB - 112})"><g class="us-pr" id="usP${i}"><rect x="0" y="0" width="40" height="40" rx="8"/>${ico("pr", 20, 20, 22, "#e6edf3")}<circle cx="38" cy="2" r="9" fill="#8957e5"/>${ico("copilot", 38, 2, 13)}</g></g>`;
+      g += `<g transform="translate(${x - 20},${LB - 112})"><g class="us-pr" id="usP${i}"><rect x="0" y="0" width="40" height="40" rx="8"/>${ico("pr", 20, 20, 22, "#e6edf3")}${aw.badge({ x: 38, y: 2, r: 9, dy: 0 })}</g></g>`;
       g += `<circle class="us-commit" id="usC${i}" cx="${x}" cy="${LB}" r="11"/>`;
       SPECKS[i].forEach(([dx, dy], j) => (g += `<circle class="us-slop" id="usS${i}_${j}" cx="${x + dx}" cy="${LB + dy}" r="5"/>`));
     }
-    g += `<g class="us-chomp" id="usChomp"><circle cx="0" cy="${LB}" r="30" ${agDisc(AG)}/>${ico(AG, 0, LB + 1, 34, agFg(AG))}<text x="0" y="${LB - 44}">daily improvers</text></g>
+    g += `<g class="us-chomp" id="usChomp">${aw.badge({ x: 0, y: LB, r: 30, engine: AG })}<text x="0" y="${LB - 44}">daily improvers</text></g>
       <text class="us-bots" x="0" y="${LB + 100}">${UNSLOP.map(([n, c]) => `${n} <tspan class="n">${c}</tspan>`).join(" · ")}</text>
       <text class="us-meas" x="0" y="${LB + 132}">MEASURED · improver PRs, all time · 26 Sep 2025 – 12 Nov 2026 · 427 merged, +34,691 −44,700 · lanes illustrative</text>
       <text class="us-num" id="usNA" x="1620" y="${LA - 50}">0%</text><text class="us-cap" x="1620" y="${LA - 16}">of feature</text><text class="us-cap" id="usMA" x="1620" y="${LA + 16}"></text><text class="us-cap bad" id="usCA" x="1620" y="${LA + 44}"></text>
@@ -10725,7 +10720,7 @@
       round = $("usRound"),
       prN = $("usPrN"),
       chomp = $("usChomp");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const ease = aw.ease;
     let t0 = 0,
       cyc = -1,
       fired = new Set();
@@ -11798,7 +11793,7 @@
       [95, 498, "#db6d28"],
       [99, 616, "#db6d28"],
     ];
-    const ico = (n, x, y, sz, fill) => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
+    const ico = (n, x, y, sz, fill = null) => aw.icon(n, x, y, sz, fill);
     const sparkle = (x, y, r, fill) => `<path transform="translate(${x},${y}) scale(${r / 14})" fill="${fill}" d="M0,-14 C1.5,-4 4,-1.5 14,0 C4,1.5 1.5,4 0,14 C-1.5,4 -4,1.5 -14,0 C-4,-1.5 -1.5,-4 0,-14Z"/>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 950 700");
@@ -13138,7 +13133,7 @@
     resetIndex();
     const VW = 1620,
       VH = 648;
-    const esc = x => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const esc = aw.esc;
     const FETCH = 22;
     // synthetic runs: [id, reasoning bars, tokens]
     const RUNS = [
@@ -13171,8 +13166,8 @@
       BW = 448,
       AG0 = 100,
       AG1 = 29;
-    let g = `<defs><marker id="dtoG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d29922"/></marker>
-      <marker id="dtoB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
+    let g = `<defs>${aw.arrow("dtoG", "#d29922")}
+      ${aw.arrow("dtoB", "#4493f8")}</defs>`;
     g += aw.lanes(
       [
         [0, 540, "RUN HISTORY"],
@@ -13263,7 +13258,7 @@
     };
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".mra-dot");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const ease = aw.ease;
     // phases: [name, start ms, duration ms]
     const P = { SCAN: [600, 2200], MINE: [2800, 1400], AUDIT: [4200, 1600], W0: [5800, 1000], MOVE: [6800, 1400], W1: [8200, 800], RES: [9000, 1600] };
     const CYC = 13600;
@@ -13431,7 +13426,7 @@
     resetIndex();
     const VW = 1620,
       VH = 684;
-    const esc = x => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const esc = aw.esc;
     // synthetic list_code_scanning_alerts response: one alert of many, every field into context
     const CALL = '→ list_code_scanning_alerts {"state":"open"}';
     const WALL = [
@@ -13473,8 +13468,8 @@
       ["", "      9 src/db.js"],
       ["", "      3 src/api/user.js"],
     ];
-    let g = `<defs><marker id="cvmG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#db6d28"/></marker>
-      <marker id="cvmC" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
+    let g = `<defs>${aw.arrow("cvmG", "#db6d28")}
+      ${aw.arrow("cvmC", "#4493f8")}</defs>`;
     g += aw.lanes(
       [
         [0, 600, "MCP · RESPONSE INTO CONTEXT"],
@@ -13529,7 +13524,7 @@
     svg.innerHTML = g;
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".mra-dot");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const ease = aw.ease;
     const clamp = u => Math.min(1, Math.max(0, u));
     // phases: [start ms, duration ms]
     const P = { CALL: [400, 500], SCH: [1100, 3000], W0: [4400, 700], FLIP: [5100, 700], BIN: [5800, 1200], W1: [7100, 700], SH: [7800, 3600], BIG: [11600, 1] };
@@ -13664,9 +13659,9 @@
     resetIndex();
     const VW = 1620,
       VH = 648;
-    const esc = x => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const esc = aw.esc;
     const clamp = u => Math.max(0, Math.min(1, u));
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const ease = aw.ease;
     // synthetic issue-triage prompt: [role, monolith label, inlined label, height in the monolith, y once inlined]
     const BLK = [
       ["core", "Plan · read the issue, decide, report", "plan · read, decide, report", 52, 112],
@@ -13916,8 +13911,8 @@
     resetIndex();
     const VW = 1700,
       VH = 680;
-    const ico = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
-    const esc = x => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const ico = aw.icon;
+    const esc = aw.esc;
     // each loop replays the run with another agent engine: same events, same schema
     const ENGS = ["copilot", "claude", "codex", "pi"];
     const SRC = [
@@ -13980,8 +13975,7 @@
       rowY = i => 138 + i * 37,
       useY = c => 76 + c * 146,
       outY = c => 190 + c * 100;
-    let g = `<defs><marker id="uasP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
-      <marker id="uasB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
+    let g = `<defs>${aw.arrows("uas")}</defs>`;
     g += aw.lanes(
       [
         [0, 370, "SOURCES"],
@@ -14007,10 +14001,10 @@
     // sources
     SRC.forEach(([n, t, d], s) => {
       const y = srcY(s),
-        mark = s ? ico(n, 56, y, 30) : ENGS.map((a, j) => `<g class="uas-eng" id="uasEng${j}"><circle cx="56" cy="${y}" r="22" ${agDisc(a)}/>${ico(a, 56, y + 1, 26, agFg(a))}</g>`).join(""),
+        mark = s ? ico(n, 56, y, 30) : ENGS.map((a, j) => `<g class="uas-eng" id="uasEng${j}">${aw.badge({ x: 56, y, r: 22, engine: a })}</g>`).join(""),
         sub = s
           ? `<text class="uas-d" x="88" y="${y + 20}">${d}</text>`
-          : ENGS.map((a, j) => `<g class="uas-mini" id="uasMini${j}"><circle cx="${100 + j * 32}" cy="${y + 15}" r="12" ${agDisc(a)}/>${ico(a, 100 + j * 32, y + 15, 15, agFg(a))}</g>`).join("");
+          : ENGS.map((a, j) => `<g class="uas-mini" id="uasMini${j}">${aw.badge({ x: 100 + j * 32, y: y + 15, r: 12, engine: a, size: 15, dy: 0 })}</g>`).join("");
       g += `<g class="mc-chip" id="uasSrc${s}"><rect x="20" y="${y - 36}" width="320" height="72" rx="10"/>${mark}<text class="mc-n" x="88" y="${y - 6}">${t}</text>${sub}</g>`;
     });
     g += `<text class="mc-eng" x="180" y="${srcY(4) + 74}">+ Gemini · LangGraph · custom</text>`;
@@ -14050,7 +14044,7 @@
       engTags.forEach(x => (x.textContent = ENGS[j]));
       infoDt.textContent = "engine " + ENGS[j];
     };
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const ease = aw.ease;
     // [kind, index, duration]: ROW appears, IN source → line, OUT session → reader, FIND reader rows, BACK graders → line
     const SEQ = [["ROW", 0, 700]];
     for (let i = 1; i < LINES.length - 1; i++) SEQ.push(["IN", i, 760]);
@@ -14214,7 +14208,7 @@
     };
     const n = v => v.toLocaleString("en-US");
     const usd = v => "$" + v.toFixed(4);
-    const esc = x => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const esc = aw.esc;
 
     const CODE = ["msgs = [system, user]", "loop:", "  reply = llm(msgs, tools=[bash])", "  msgs.append(reply)", "  if no tool call: break", "  out = bash(reply.command)", "  msgs.append(tool_result(out))"];
     let g = `<defs><pattern id="agl-hatch" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)"><rect width="10" height="10" fill="#4493f833"/><line x1="0" y1="0" x2="0" y2="10" stroke="#79c0ff" stroke-width="4"/></pattern></defs>`;
@@ -14480,7 +14474,7 @@
     const VW = 1700,
       VH = 680;
     const ico = aw.icon;
-    const esc = x => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const esc = aw.esc;
     // the three calls: [verb, call text, chip index, selected run rows, findings [class, text][]]
     const CALLS = [
       [
@@ -14545,9 +14539,8 @@
       rowY = r => 140 + r * 56,
       cardY = p => 80 + p * 156,
       runY = p => (p === 1 ? 280 : rowY(CALLS[p][3][CALLS[p][3].length - 1]));
-    let g = `<defs><clipPath id="mcClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
-      <marker id="mcP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
-      <marker id="mcB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
+    let g = `<defs>${aw.avatarClip("mcClip")}
+      ${aw.arrows("mc")}</defs>`;
     g += aw.lanes(
       [
         [0, 380, "ANY AGENT"],
@@ -14570,7 +14563,7 @@
     });
     for (const [id, d, c] of EDGES) g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#mc${c === "p" ? "P" : "B"})"/>`;
     // the caller: any agent that speaks MCP
-    g += `<g class="fm-task" id="mcCaller"><g class="fm-pill"><rect x="70" y="105" width="270" height="50" rx="25"/><text x="223" y="138">any agent</text></g><circle cx="70" cy="130" r="34" ${agDisc(AG)}/>${ico(AG, 70, 131, 38, agFg(AG))}</g>`;
+    g += `${aw.agent({ id: "mcCaller", x: 70, y: 130, w: 270, label: "any agent", engine: AG })}`;
     g += `<text class="mc-eng" x="190" y="206">Copilot · Claude · Codex</text><text class="mc-eng" x="190" y="230">IDE · terminal · workflow</text>`;
     g += `<g class="sfl-box" id="mcCalls"><rect class="sfl-card" x="24" y="250" width="332" height="290" rx="12"/><text class="sfl-title" x="40" y="276">MCP TOOL CALLS</text>`;
     CALLS.forEach(([v, c], p) => {
@@ -14619,7 +14612,7 @@
     svg.innerHTML = g;
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".mra-dot");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const ease = aw.ease;
     // [edge id | CALL | SCAN | FIND, node lit on arrival, duration, call index]
     const SEQ = [];
     CALLS.forEach((_, p) => {
@@ -15522,7 +15515,7 @@
       VH = 620,
       PY = 250,
       RY = 70;
-    const ico = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
+    const ico = aw.icon;
     // [title, code line 1, code line 2, when it runs, cost, cost colour, what a skip saves]
     const GATES = [
       ["TRIGGERS", "on: types", "branches · paths", "GitHub · pre-run", "free", "#79c0ff", "no run"],
@@ -15553,7 +15546,7 @@
       g += `</g>`;
     });
     // the AI engine at the end of the pipeline, and the optional central admission service
-    g += `<g class="sfl-box dra-eng" id="draE"><rect class="sfl-card" x="${EX}" y="150" width="220" height="190" rx="16"/><circle cx="${EX + 110}" cy="206" r="32" ${agDisc(AG)}/>${ico(AG, EX + 110, 207, 38, agFg(AG))}`;
+    g += `<g class="sfl-box dra-eng" id="draE"><rect class="sfl-card" x="${EX}" y="150" width="220" height="190" rx="16"/>${aw.badge({ x: EX + 110, y: 206, r: 32, engine: AG, size: 38 })}`;
     g += `<text class="aex-t" x="${EX + 110}" y="276" text-anchor="middle">AI ENGINE</text><text class="aex-d" x="${EX + 110}" y="304" text-anchor="middle">allow · unknown</text><text class="aex-d" x="${EX + 110}" y="324" text-anchor="middle">→ run as planned</text></g>`;
     g += `<g class="dra-adm" id="draA"><rect x="${EX}" y="372" width="220" height="150" rx="14"/><text class="dra-exp" x="${EX + 110}" y="400">OPTIONAL</text>`;
     g += `<text class="aex-c" x="${EX + 18}" y="430">on.admission</text><text class="aex-d" x="${EX + 18}" y="456">central service</text><text class="aex-d" x="${EX + 18}" y="476">may deny activation</text><text class="aex-c k" x="${EX + 18}" y="506">→ Cost management</text></g>`;
@@ -15567,7 +15560,7 @@
     svg.innerHTML = g;
     const $ = id => svg.querySelector("#" + id),
       tok = svg.querySelector(".dra-tok");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const ease = aw.ease;
     // event k is stopped by gate k; event 7 survives every gate and reaches the engine
     const START = k => 700 + k * 2300,
       RUN = x => 380 + x * 0.85,
@@ -15782,7 +15775,7 @@
     resetIndex();
     const VW = 1620,
       VH = 620;
-    const ico = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
+    const ico = aw.icon;
     // MEASURED: compiled UTC hour and minute of gh-aw's 111 `daily` / `daily on weekdays` workflows, snapshot 17 Nov 2026 (refresh/fuzzy-schedules.sh)
     const HOURS = [0, 0, 7, 13, 8, 17, 4, 3, 7, 4, 3, 6, 3, 2, 4, 5, 0, 3, 5, 3, 6, 1, 3, 4];
     const MINS = [0, 0, 0, 0, 0, 2, 4, 7, 3, 4, 0, 6, 0, 0, 0, 0, 0, 0, 0, 5, 5, 6, 1, 5, 4, 2, 8, 0, 0, 0, 0, 0, 0, 0, 1, 3, 4, 5, 5, 4, 5, 5, 0, 0, 0, 0, 0, 0, 0, 4, 3, 4, 1, 2, 3, 0, 0, 0, 0, 0];
@@ -15801,7 +15794,7 @@
     });
     for (let k = 0; k < N; k++) SPOT.push([cx(0) + ((k % 3) - 1) * 10, AX - 8 - Math.floor(k / 3) * 10]);
     let g = `<defs><pattern id="fzsHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#db6d2814"/><line x1="0" y1="0" x2="0" y2="8" stroke="#db6d28" stroke-width="2" opacity=".55"/></pattern>
-      <clipPath id="fzsClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath></defs>`;
+      ${aw.avatarClip("fzsClip")}</defs>`;
     // left: the schedule line, its mode, and the hash that picks a stable time
     g += `<text class="fzs-lbl" x="0" y="16">SCHEDULE · ${N} DAILY WORKFLOWS</text>`;
     g += `<text class="fzs-code fix" x="0" y="58">schedule: "0 0 * * *"</text><text class="fzs-code fuz" x="0" y="58">schedule: daily</text>`;
@@ -16324,8 +16317,8 @@
     resetIndex();
     const VW = 1620,
       VH = 620;
-    const ico = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
-    let g = `<defs><marker id="mhlP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker></defs>`;
+    const ico = aw.icon;
+    let g = `<defs>${aw.arrow("mhlP", "#ab7df8")}</defs>`;
     // left: the declared state model, then the append-only history on its branch
     const FM = [
       [0, "tools:", ""],
@@ -16358,7 +16351,7 @@
     STATE.forEach(([k, v], i) => (g += `<g class="aex-row" id="mhlS${i}"><text class="aex-c" x="760" y="${128 + i * 30}">${k}</text><text class="aex-c" x="880" y="${128 + i * 30}">${v}</text></g>`));
     g += `<g class="aex-row" id="mhlS3"><text class="aex-c k" x="660" y="236">records</text><text class="aex-c" x="760" y="236">4 rows of history</text></g>`;
     g += `<text class="aex-d" x="660" y="276">queued writes not visible this run</text></g>`;
-    g += `<g class="sfl-box" id="mhlA"><rect class="sfl-card" x="640" y="360" width="420" height="220" rx="14"/><circle cx="684" cy="402" r="22" ${agDisc(AG)}/>${ico(AG, 684, 403, 26, agFg(AG))}<text class="aex-t" x="718" y="410">AGENT</text>`;
+    g += `<g class="sfl-box" id="mhlA"><rect class="sfl-card" x="640" y="360" width="420" height="220" rx="14"/>${aw.badge({ x: 684, y: 402, r: 22, engine: AG })}<text class="aex-t" x="718" y="410">AGENT</text>`;
     g += `<g class="aex-row" id="mhlA1"><text class="aex-c" x="660" y="452">SELECT … FROM state</text></g>`;
     g += `<g class="aex-chip" id="mhlA2" style="--c:#ab7df8"><rect x="660" y="472" width="380" height="64" rx="12"/><text class="aex-c k" x="676" y="498">ledger_append</text><text class="aex-c" x="676" y="524">update F-2 → fixed</text></g>`;
     g += `<text class="aex-st" id="mhlAst" x="660" y="564"></text></g>`;
@@ -16381,7 +16374,7 @@
     svg.innerHTML = g;
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".mhl-dot");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const ease = aw.ease;
     const setSt = (t, c = "") => {
       const x = $("mhlAst");
       x.textContent = t;
@@ -16520,16 +16513,16 @@
     resetIndex();
     const VW = 1620,
       VH = 640;
-    const ico = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
+    const ico = aw.icon;
     // turns per run, the turn the first run requests continuation at, and each turn cell's x
     const N = 24,
       CUT = 14,
       CX = i => 250 + i * 34;
-    let g = `<defs><marker id="durP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker></defs>`;
+    let g = `<defs>${aw.arrow("durP", "#ab7df8")}</defs>`;
     // one run: agent badge, title, status, restore chip and a bar of turn cells
     const attempt = (k, y, title, restoreText) => {
       let s = `<g class="sfl-box dur-card" id="dur${k}"><rect class="sfl-card" x="0" y="${y}" width="1120" height="180" rx="16"/>`;
-      s += `<circle cx="266" cy="${y + 28}" r="16" ${agDisc(AG)}/>${ico(AG, 266, y + 29, 20, agFg(AG))}`;
+      s += aw.badge({ x: 266, y: y + 28, r: 16, engine: AG });
       s += `<text class="sfl-title" x="292" y="${y + 34}">${title}</text><text class="dur-st" id="dur${k}st" x="1096" y="${y + 34}"></text>`;
       s += `<g class="dur-chip${k === "C" ? " ok" : ""}" id="dur${k}r"><rect x="24" y="${y + 58}" width="196" height="72" rx="12"/><text class="n" x="40" y="${y + 90}">↻ restore</text><text class="d" x="40" y="${y + 116}">${restoreText}</text></g>`;
       for (let i = 0; i < N; i++) s += `<rect class="dur-cell" id="dur${k}${i}" x="${CX(i)}" y="${y + 64}" width="28" height="60" rx="5"/>`;
@@ -16593,7 +16586,7 @@
     svg.innerHTML = g;
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".dur-dot");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const ease = aw.ease;
     const setText = (id, t, c = "") => {
       const x = $(id);
       x.textContent = t;
@@ -16754,8 +16747,8 @@
     resetIndex();
     const VW = 1620,
       VH = 620;
-    const ico = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
-    let g = `<defs><marker id="attP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker></defs>`;
+    const ico = aw.icon;
+    let g = `<defs>${aw.arrow("attP", "#ab7df8")}</defs>`;
     // [x, run, agent, trigger, what it does, safe output]
     const RUNS = [
       [0, "RUN 301", "TRIAGE AGENT", "on: issues opened", "classify #88", "dispatch_workflow"],
@@ -16765,7 +16758,7 @@
     RUNS.forEach(([x, run, name, on, act, out], i) => {
       g += `<g class="sfl-box att-run" id="attR${i}"><rect class="att-edge" x="${x}" y="170" width="440" height="270" rx="18"/><rect class="sfl-card" x="${x + 14}" y="196" width="412" height="230" rx="14"/>`;
       g += `<text class="att-tag" x="${x + 16}" y="160">${run} · own job · own token · own firewall</text>`;
-      g += `<circle cx="${x + 62}" cy="244" r="26" ${agDisc(AG)}/>${ico(AG, x + 62, 245, 30, agFg(AG))}<text class="aex-t" x="${x + 102}" y="252">${name}</text>`;
+      g += `${aw.badge({ x: x + 62, y: 244, r: 26, engine: AG })}<text class="aex-t" x="${x + 102}" y="252">${name}</text>`;
       g += `<g class="aex-row" id="attR${i}a"><text class="aex-c k" x="${x + 34}" y="306">${on}</text></g>`;
       g += `<g class="aex-row" id="attR${i}b"><text class="aex-c" x="${x + 34}" y="338">${act}</text></g>`;
       g += `<g class="aex-chip" id="attR${i}c" style="--c:#79c0ff"><rect x="${x + 34}" y="358" width="300" height="44" rx="10"/><text class="aex-c" x="${x + 50}" y="386">${out}</text></g>`;
@@ -16804,7 +16797,7 @@
     svg.innerHTML = g;
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".att-dot");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const ease = aw.ease;
     const setT = (id, t, c = "") => {
       const x = $(id);
       x.textContent = t;
@@ -19995,7 +19988,7 @@
     const agent = (id, x, y, w, label) => aw.agent({ id, x, y, w, label, engine: label === "Copilot" ? "copilot" : AG });
     const dev = (id, x, y) => aw.developer({ id, x, y, avatar: "ducky", cls: "mra-dev", clip: "aoClip" });
     const box = (id, x, y, icon) => aw.box({ id, x, y, icon });
-    const esc = x => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const esc = aw.esc;
     // synthetic run metrics: [label, before, after, format]
     const MET = [
       ["turns", 41, 17, v => `${Math.round(v)}`],
@@ -20100,10 +20093,10 @@
       ["RERUN", "aoRun", 2200],
     ];
     const LANE = { aoRun: 0, aoHealth: 0, aoCop: 1, aoTerm: 1, aoSess: 2, aoDiff: 3, aoPR: 3, aoDev: 3 };
-    let g = `<defs><clipPath id="aoClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
-      <marker id="aoP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
+    let g = `<defs>${aw.avatarClip("aoClip")}
+      ${aw.arrow("aoP", "#ab7df8")}
       <linearGradient id="aoBeamG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ab7df8" stop-opacity="0"/><stop offset="1" stop-color="#ab7df8" stop-opacity=".35"/></linearGradient>
-      <marker id="aoB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
+      ${aw.arrow("aoB", "#4493f8")}</defs>`;
     g += aw.lanes(
       [
         [0, 380, "HEALTH"],
@@ -20118,7 +20111,7 @@
       { prefix: "ao" }
     );
     g += run + term + sess + diff;
-    const badge = (x, y) => `<g class="ao-badge"><circle cx="${x}" cy="${y}" r="17" ${agDisc(AG)}/>${ico(AG, x, y + 1, 20, agFg(AG))}</g>`;
+    const badge = (x, y) => `<g class="ao-badge">${aw.badge({ x, y, r: 17, engine: AG, size: 20 })}</g>`;
     g += badge(1232, 444) + badge(1666, 394);
 
     g += agent("aoHealth", 90, 580, 170, "health") + agent("aoCop", 450, 580, 290, "agentic-workflows") + box("aoPR", 1330, 580, "pr") + dev("aoDev", 1440, 580);
@@ -20331,7 +20324,7 @@
         arc = $("tesArc");
       let plen = 0;
       const msg = h("div", { class: "tes-msg" }, "Optimize cost. ", h("b", {}, "Shrink the attack surface."));
-      const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+      const ease = aw.ease;
       const clamp = u => Math.max(0, Math.min(1, u));
       const fmt = n => Math.round(n).toLocaleString("en-US");
       const set = (el, k, v) => el.getAttribute(k) !== String(v) && el.setAttribute(k, v);
@@ -20466,7 +20459,7 @@
       "aria-label",
       "Need-to-know enclaves: a public issue asks whether version 2 is compatible with an internal integration; the primary agent hands the task through a trusted broker to a single-use enclave agent with read access to a private repository; the enclave tries to return a confidential launch date but the output gate drops anything outside the response schema; only compatibility and migrationRequired values reach the public comment, and the enclave is cleaned up"
     );
-    const ico = (n, x, y, sz, fill) => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})"${fill ? ` fill="${fill}"` : ""}>${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
+    const ico = (n, x, y, sz, fill = null) => aw.icon(n, x, y, sz, fill);
     const bot = (cx, cy, s, c) => ico(AG, cx, cy, 60 * s, c);
     const pill = (x, y, w, t, c) => `<g class="ek-pill ${c}"><rect x="${x}" y="${y}" width="${w}" height="28" rx="14"/><text x="${x + w / 2}" y="${y + 19}">${t}</text></g>`;
     const PATHS = {
@@ -20478,7 +20471,7 @@
       ekP6: "M440 440 H380",
     };
     const build = () => {
-      let g = `<defs><clipPath id="ekClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath></defs>`;
+      let g = `<defs>${aw.avatarClip("ekClip")}</defs>`;
       // headers
       g += `<g class="ek-area" style="--i:0"><text class="ek-hd b" x="0" y="22">PUBLIC ISSUE</text><text class="ek-hd g" x="440" y="22">AGENTIC WORKFLOW</text><text class="ek-hd o" x="890" y="22">ISOLATED ENCLAVE · SINGLE USE</text><text class="ek-hd o" x="1360" y="22">PRIVATE REPOSITORY</text></g>`;
       // A: public issue + comment
@@ -20707,7 +20700,7 @@
       "The Great Escapi: 426 recorded escape attempts; the first 400 are blocked, attempt 401 escapes by opening a tunnel to an allowed host on a shared CDN and asking for a different host in the TLS SNI, and the firewall fix checks the SNI against the allowlist"
     );
     const build = () => {
-      const ico = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
+      const ico = aw.icon;
       // [id, path, color, label, lx, ly]
       const EDGES = [
         ["geW1", "M300 200 H520", "b", ["CONNECT", "registry.npmjs.org"], 410, 126],
@@ -20722,7 +20715,7 @@
         ["g", "#4493f8"],
         ["r", "#f85149"],
       ])
-        g += `<marker id="geM${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`;
+        g += `${aw.arrow(`geM${k}`, c)}`;
       g += `</defs>`;
       g += `<rect class="ge-box" x="20" y="70" width="270" height="260" rx="22"/><text class="ge-box-t" x="155" y="104">AWF SANDBOX</text>`;
       for (const [id, d, c, lab, lx, ly] of EDGES) {
@@ -20783,7 +20776,7 @@
       seen.add(name);
       fn();
     };
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const ease = aw.ease;
     const along = (id, f, col) => {
       const p = $(id),
         q = p.getPointAtLength(p.getTotalLength() * ease(Math.max(0, Math.min(1, f)))),
@@ -21722,7 +21715,7 @@
       BLUE2 = "#79c0ff",
       ORANGE = "#db6d28",
       ORANGE2 = "#ffa657";
-    const ico = (n, x, y, sz, fill) => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
+    const ico = (n, x, y, sz, fill = null) => aw.icon(n, x, y, sz, fill);
     // abbreviated front matter: [text, role (r read · w write · p pull requests · "" none)]; "..." marks omitted details
     const YAML = [
       ["checkout:", ""],
@@ -22053,7 +22046,7 @@
       h("div", { class: "hyp-outs", style: "--i:3" }, h("i", {}, "gh cao closes the loop"), ...outEls.map(o => o.e), valBox)
     );
     const fmt = n => (n >= 1e9 ? (n / 1e9).toFixed(1) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "K" : Math.round(n).toLocaleString("en-US"));
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const ease = aw.ease;
     const hash = (i, j) => {
       const x = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
       return x - Math.floor(x);
@@ -22496,7 +22489,7 @@
       ctx.lineTo(...at(r, d1));
       ctx.stroke();
     };
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const ease = aw.ease;
     const box = (g, x0, y0, x1, y1, o) => {
       const r = o.r ?? 18,
         lx = x0 + 22;
@@ -23236,7 +23229,7 @@
       h("div", { class: "lake-wrap" }, svg),
       h("div", { class: "lake-foot" }, h("span", {}, "private"), h("span", {}, "default off"), h("span", {}, "separately approved"), h("span", {}, "atomic generation pointer"))
     );
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const ease = aw.ease;
     const lerp = (a, b, u) => a + (b - a) * ease(Math.min(1, Math.max(0, u)));
     let t0 = 0,
       last = 0,
@@ -25197,8 +25190,8 @@
       ["qgaE2", "M1782 106 H1863", "p", "assign ×3", 1822, 168],
       ["qgaE3", `M1800 ${PY + 308} V612 H${QX + QW / 2} V${QY + 438}`, "g", "merged · next tick in 15 min", 1140, 600],
     ];
-    let g = `<defs><marker id="qgaP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
-      <marker id="qgaG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3fb950"/></marker></defs>`;
+    let g = `<defs>${aw.arrow("qgaP", "#ab7df8")}
+      ${aw.arrow("qgaG", "#3fb950")}</defs>`;
     g += aw.lanes(
       [
         [0, 700, "QUEUE · COOKIE ISSUES"],
@@ -25353,7 +25346,6 @@
     tlSvg.setAttribute("width", TW);
     tlSvg.setAttribute("height", 126);
     tlSvg.innerHTML = tl;
-    const kpi = (n, name, what, cls = "") => h("div", {}, h("b", { class: cls }, n), h("span", {}, h("i", {}, name), h("br"), ...[what].flat()));
     const strip = h(
       "div",
       { class: "dhm qga-m" },
@@ -25468,9 +25460,8 @@
       ["#3fb950", 0.25],
       ["#d29922", 0.15],
     ];
-    let g = `<defs><clipPath id="raoClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
-      <marker id="raoP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
-      <marker id="raoB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
+    let g = `<defs>${aw.avatarClip("raoClip")}
+      ${aw.arrows("rao")}</defs>`;
     g += aw.lanes(
       [
         [0, 440, "RESEARCH"],
@@ -25788,10 +25779,9 @@
       ["hffE3", `M1985 ${PY + PH + 4} V606`, "b", "review", 2050, 556],
       ["hffE4", "M1886 638 H300 V532", "g", "merged · tomorrow the window rotates", 1100, 624],
     ];
-    let g = `<defs><clipPath id="hffClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
-      <marker id="hffP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
-      <marker id="hffB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker>
-      <marker id="hffG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3fb950"/></marker></defs>`;
+    let g = `<defs>${aw.avatarClip("hffClip")}
+      ${aw.arrows("hff")}
+      ${aw.arrow("hffG", "#3fb950")}</defs>`;
     g += aw.lanes(
       [
         [0, 720, "SCOPE · DETERMINISTIC"],
@@ -25924,7 +25914,6 @@
     tlSvg.setAttribute("width", TW);
     tlSvg.setAttribute("height", 122);
     tlSvg.innerHTML = tl;
-    const kpi = (n, name, what, cls = "") => h("div", {}, h("b", { class: cls }, n), h("span", {}, h("i", {}, name), h("br"), ...[what].flat()));
     const strip = h(
       "div",
       { class: "dhm hff-m" },
@@ -26005,7 +25994,7 @@
       VH = 680;
     const ico = aw.icon;
     const box = (id, x, y, icon) => aw.box({ id, x, y, icon });
-    const agent = (id, x, y, name, sub) => `<g class="fm-task" id="${id}"><circle cx="${x}" cy="${y}" r="34" fill="#8957e5"/>${ico("copilot", x, y + 1, 38)}
+    const agent = (id, x, y, name, sub) => `<g class="fm-task" id="${id}">${aw.badge({ x, y })}
       <text class="rao-h" x="${x}" y="${y + 66}" text-anchor="middle">${name}</text>${sub ? `<text class="rao-sub" x="${x}" y="${y + 90}" text-anchor="middle">${sub}</text>` : ""}</g>`;
     // [attribute, DevOps question it unblocks, already visible in Grafana before the fix]
     const ROWS = [
@@ -26039,9 +26028,9 @@
     const STEPS = ["qS", "eAsk", "eIssue", "eAssign", "ePR", "eExp"];
     const LANE = [0, 1, 2, 2, 2, 2];
     let g = `<defs>
-      <marker id="otgP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
-      <marker id="otgO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#f0883e"/></marker>
-      <marker id="otgB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
+      ${aw.arrow("otgP", "#ab7df8")}
+      ${aw.arrow("otgO", "#f0883e")}
+      ${aw.arrow("otgB", "#4493f8")}</defs>`;
     g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
     [
       [0, 700, "QUERY"],
@@ -26229,9 +26218,9 @@
     const VW = 1700,
       VH = 680;
     const ico = aw.icon;
-    const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const esc = aw.esc;
     const tx = (s, x, y, cls, text, a = "start") => `<text class="idr-s t ${cls}" data-s="${s}" x="${x}" y="${y}" text-anchor="${a}">${esc(text)}</text>`;
-    let g = `<defs><marker id="idrB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
+    let g = `<defs>${aw.arrow("idrB", "#4493f8")}</defs>`;
     g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="52"/>`;
     [
       [0, 515, "SILENT"],
@@ -26545,9 +26534,8 @@
       ["e10", "nMonster"],
     ];
     const LANE = { nComment: 0, nPR1: 0, nDev1: 1, nIssue: 1, nPR2: 1, nRefiner: 1, nMonster: 2, nPR3: 2, nDev2: 2, nMerge: 2 };
-    let g = `<defs><clipPath id="mraClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
-      <marker id="mraP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
-      <marker id="mraB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
+    let g = `<defs>${aw.avatarClip("mraClip")}
+      ${aw.arrows("mra")}</defs>`;
     g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
     g += `<text class="fm-lane-t mra-lane on" x="${RX / 2}" y="40">MINED FROM GH-AW</text><line class="fm-div" x1="${RX}" y1="0" x2="${RX}" y2="${VH}"/>
       <clipPath id="mraFeedClip"><rect x="16" y="164" width="${RX - 32}" height="${VH - 172}"/></clipPath>
@@ -26583,7 +26571,7 @@
     svg.innerHTML = g;
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".mra-dot");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const ease = aw.ease;
     const STEP = 1050,
       START = 900,
       HOLD = 2600,
@@ -26618,7 +26606,7 @@
     let rows = [],
       fi = 0,
       lastAdd = 0;
-    const esc = x => x.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const esc = aw.esc;
     const addRow = instant => {
       const [kind, date, msg, nth] = FEED[fi++ % FEED.length],
         el = document.createElementNS("http://www.w3.org/2000/svg", "g");
@@ -26627,7 +26615,7 @@
       el.setAttribute("class", "mra-row " + kind + (instant ? "" : " new"));
       el.innerHTML =
         (kind === "m"
-          ? `<circle cx="58" cy="0" r="26" fill="#8957e5"/>${ico("copilot", 58, 1, 30)}`
+          ? aw.badge({ x: 58, y: 0, r: 26 })
           : kind === "i"
             ? `<circle cx="58" cy="0" r="26" fill="#0d1117" stroke="#ab7df8" stroke-width="2"/>${ico("issue", 58, 0, 28, "#c297ff")}`
             : `<circle cx="58" cy="0" r="26" fill="#0d1117" stroke="#3fb950" stroke-width="2"/>${ico("merge", 58, 0, 26, "#3fb950")}`) +
@@ -26846,7 +26834,7 @@
     g += `<rect class="exr-card" x="16" y="78" width="408" height="${VH - 88}" rx="16"/><text class="exr-card-t" x="36" y="116">▣ sergo-strategies.jsonl</text><g class="exr-log" id="exrLog"></g>`;
     g += `<rect class="exr-card" x="1376" y="78" width="408" height="${VH - 88}" rx="16"/><text class="exr-card-t" x="1396" y="116">▣ pkg/linters</text><text class="exr-n" id="exrN" x="1764" y="117">0</text><g class="exr-lint-l" id="exrLint"></g>`;
     g += `<g id="exrBeams"></g>`;
-    g += `<g class="fm-task on" id="nSergo"><g class="fm-pill"><rect x="500" y="87" width="150" height="50" rx="25"/><text x="593" y="120">Sergo</text></g><circle cx="500" cy="112" r="34" fill="#8957e5"/>${ico("copilot", 500, 113, 38)}</g>`;
+    g += `${aw.agent({ id: "nSergo", x: 500, y: 112, w: 150, label: "Sergo", cls: "on" })}`;
     g += `<text class="exr-leg" x="700" y="120"><tspan fill="#c297ff">◆ reuse 50%</tspan><tspan dx="28" fill="#3fb950">◆ explore 50%</tspan><tspan dx="28" fill="#79c0ff">◆ pattern</tspan></text>`;
     g += `<text class="exr-day" id="exrDay" x="${GX + NC * CW - 11}" y="122"></text>`;
     ROWS.forEach(([lab], r) => {
@@ -27120,8 +27108,8 @@
       { cx: 1645, cy: 280, r: 150, ly: 116, ys: [-48, 0, 48], to: "→ yaml_env_helpers.go" },
       { cx: 1310, cy: 280, r: 175, ly: 91, ys: [-100, -50, 0, 50, 100], to: "→ *_validation.go" },
     ];
-    const ico = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / 24})" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
-    const esc = x => x.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const ico = aw.icon;
+    const esc = aw.esc;
     const code = line => (line.startsWith("//") ? `<tspan class="c">${esc(line)}</tspan>` : esc(line.replace(/^ +/, s => "\u00a0".repeat(s.length))).replace(/\b(func|return)\b/g, '<tspan class="k">$1</tspan>'));
     const pos = CARDS.map((_, i) => [10 + (i % 4) * 270, 80 + Math.floor(i / 4) * 190]);
     const seen = [0, 0];
@@ -27151,7 +27139,7 @@
       g += `<g class="sd-chip" id="sdChip${i}" style="--k:${KC[k]}"><rect x="-135" y="-18" width="270" height="36" rx="18"/><text x="0" y="5">${fn}</text></g>`;
     });
     g += `<g id="sdBeams"></g>
-      <g id="nSdAgent"><circle cx="${AX}" cy="${AY}" r="34" fill="#8957e5"/>${ico("copilot", AX, AY + 1, 38)}
+      <g id="nSdAgent">${aw.badge({ x: AX, y: AY })}
         <text class="sd-agent-t" x="${AX}" y="${AY + 62}">Semantic Function</text><text class="sd-agent-t" x="${AX}" y="${AY + 86}">Refactoring</text></g>
       <g class="sd-out" id="sdOut"><rect x="1240" y="555" width="550" height="112" rx="14"/>
         <text class="sd-out-m" x="1262" y="587">[refactor] #30711 → PR #30770 · MERGED</text>
@@ -27264,7 +27252,7 @@
     resetIndex();
     const VW = 1800,
       VH = 680;
-    const esc = x => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const esc = aw.esc;
     // invariant, mutant and witness names are gh-aw's real work-queue TLA+ names; the excerpt itself is abridged
     const REQ = [
       ["R1", "A committed Completion", "MUST stay durable."],
@@ -27331,7 +27319,7 @@
     };
     const BAD = pathTo(NODES.find(q => q.L === 5 && q.j === 1).id),
       WIT = pathTo(NODES.find(q => q.L === 6 && q.j === 4).id);
-    let g = `<defs><marker id="fvP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker></defs>`;
+    let g = `<defs>${aw.arrow("fvP", "#ab7df8")}</defs>`;
     g += aw.lanes(
       [
         [0, 400, "SPEC"],
@@ -27398,7 +27386,7 @@
       const i = path.indexOf(a);
       return i >= 0 && path[i + 1] === b;
     };
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const ease = aw.ease;
     // phase starts (ms into the cycle)
     const T = { model: 600, check: 2600, mutant: 6000, witness: 9400, back: 13200 },
       EXPLORE = 2600,
@@ -27585,7 +27573,7 @@
       ["WorkQueue", "QueueService", "DispatchReservationRecovery", "ClaimDeliveryHealth", "ClaimDeliveryRecovery"],
       ["FairWorkQueue", "IssueProjection", "IssueClosureCancellation"],
     ];
-    const mk = (id, c) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`;
+    const mk = (id, c) => aw.arrow(id, c, 6);
     let g = `<defs>${mk("wqmA", "#9198a1")}${mk("wqmO", "#ffa657")}</defs>`;
     // module map
     g += `<g class="wqm-pan"${K(`hot:${END}:${CYC}`)}><rect x="0" y="0" width="380" height="${VH}" rx="16"/><text class="wqm-pt" x="22" y="36">MODULES · BY CONCERN</text></g>`;
@@ -27855,8 +27843,8 @@
     ];
     const LANE = { nSched: 0, nMod: 0, nFan: 1, nUp: 1, nOurs: 1, nIssue: 2, nCopilot: 2, nPR: 2, nDev: 2, nMerge: 2 };
     const MK = { g: ["gfG", "#3fb950"], b: ["gfB", "#4493f8"], p: ["gfP", "#ab7df8"] };
-    let g = `<defs><clipPath id="gfClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>`;
-    for (const [id, col] of Object.values(MK)) g += `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
+    let g = `<defs>${aw.avatarClip("gfClip")}`;
+    for (const [id, col] of Object.values(MK)) g += aw.arrow(id, col);
     g += `</defs>`;
     g += aw.lanes(
       [
@@ -27989,7 +27977,7 @@
       VW = 1800,
       VH = 600;
     const ico = aw.icon;
-    const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const esc = aw.esc;
     const pill = (x, y, w, label, cls = "") => aw.pill({ x, y, w, label, cls });
     const agent = (id, x, y, w, label) => aw.agent({ id: P + id, x, y, w, label });
     const dev = (id, x, y, w, label, who) => aw.developer({ id: P + id, x, y, w, label, avatar: who, cls: "mra-dev", clip: P + "Clip" });
@@ -28031,8 +28019,8 @@
     ];
     const LANE = { Sched: 0, Card: 0, Agent: 1, Look: 1, Plan: 1, Issue: 2, Copilot: 2, PR: 2, Dev: 2, Merge: 2 };
     const MK = { g: [P + "G", "#9198a1"], b: [P + "B", "#4493f8"], p: [P + "P", "#ab7df8"] };
-    let g = `<defs><clipPath id="${P}Clip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>`;
-    for (const [id, col] of Object.values(MK)) g += `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
+    let g = `<defs>${aw.avatarClip(`${P}Clip`)}`;
+    for (const [id, col] of Object.values(MK)) g += aw.arrow(id, col);
     g += `</defs>`;
     g += aw.lanes(
       [
@@ -28196,7 +28184,7 @@
       VH = 530,
       CW = 500,
       GAP = 150;
-    const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const esc = aw.esc;
     // measured: one card per issue-template generation; title and body skeleton from a real issue of that generation (titles shortened), outcome = how its issues closed
     const GEN = [
       {
@@ -28266,7 +28254,7 @@
       "aria-label",
       "Delight issue templates in three generations: in January broad plan issues with Objective, Context, Approach and Files to Review sections, none closed by a pull request; from March to October one-file task issues grouped under a parent with the report in a separate discussion, 6 of 13 merged; since 29 November one cookie issue holding the report and one or two one-file tasks with checklists, 4 of 4 merged"
     );
-    svg.innerHTML = `<defs><marker id="dltA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#79c0ff"/></marker></defs>${g}`;
+    svg.innerHTML = `<defs>${aw.arrow("dltA", "#79c0ff")}</defs>${g}`;
     const STATS = [
       [6, "/13", "gen 2 tasks merged"],
       [21, "", "Oct–Nov reports, no tasks filed"],
@@ -28612,9 +28600,9 @@
       ["ddrE2", "M1780 544 V630 H1028", "g", "merged with the code", 1520, 614],
       ["ddrE3", "M954 630 H458", "p", "why was it built this way?", 704, 614],
     ];
-    let g = `<defs><clipPath id="ddrClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
-      <marker id="ddrP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
-      <marker id="ddrG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3fb950"/></marker></defs>`;
+    let g = `<defs>${aw.avatarClip("ddrClip")}
+      ${aw.arrow("ddrP", "#ab7df8")}
+      ${aw.arrow("ddrG", "#3fb950")}</defs>`;
     g += aw.lanes(
       [
         [0, 620, "READY"],
@@ -28699,7 +28687,6 @@
     tlSvg.setAttribute("width", TW);
     tlSvg.setAttribute("height", 122);
     tlSvg.innerHTML = tl;
-    const kpi = (n, name, what, cls = "") => h("div", {}, h("b", { class: cls }, n), h("span", {}, h("i", {}, name), h("br"), ...[what].flat()));
     const ddm = h(
       "div",
       { class: "dhm" },
@@ -28773,8 +28760,7 @@
     const ico = aw.icon;
     const agent = (id, c, y, w, label) => {
       const x = c - (w - 34) / 2;
-      return `<g class="fm-task" id="${id}"><g class="fm-pill"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>
-      <circle cx="${x}" cy="${y}" r="34" fill="#8957e5"/>${ico("copilot", x, y + 1, 38)}</g>`;
+      return aw.agent({ id, x, y, w, label });
     };
     // an illustrative excerpt of gh-aw's own ctxutil package: the change, its README.md spec and the spec-derived tests
     const PANELS = [
@@ -28830,8 +28816,8 @@
       ["sddE4", "M1104 106 H1120", "p", [], 0, 0, "middle"],
     ];
     let g = `<defs>
-      <marker id="sddP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
-      <marker id="sddG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3fb950"/></marker></defs>`;
+      ${aw.arrow("sddP", "#ab7df8")}
+      ${aw.arrow("sddG", "#3fb950")}</defs>`;
     g += aw.lanes(
       [
         [0, 695, "EXTRACT"],
@@ -29076,8 +29062,8 @@
       ["dhE4", `M950 618 H${PX[0] + PW / 2} V${PY + PH + 10}`, "g", ["fix the gap, teach the updater"], 600, 600, "middle"],
     ];
     let g = `<defs>
-      <marker id="dhP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
-      <marker id="dhG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3fb950"/></marker></defs>`;
+      ${aw.arrow("dhP", "#ab7df8")}
+      ${aw.arrow("dhG", "#3fb950")}</defs>`;
     g += aw.lanes(
       [
         [0, 695, "WRITE"],
@@ -29106,7 +29092,7 @@
       g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#dh${c === "g" ? "G" : "P"})"/>`;
       if (lab.length) g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
     }
-    g += `<g class="fm-task" id="dhMerge"><circle cx="88" cy="106" r="32" fill="#8957e5"/>${ico("merge", 88, 106, 30)}</g>`;
+    g += `<g class="fm-task" id="dhMerge">${aw.badge({ x: 88, y: 106, r: 32, icon: "merge", size: 30 })}</g>`;
     g += agent("dhUpdater", 400, 106, 240, "Doc Updater") + agent("dhUnbloat", 1080, 106, 300, "Unbloat · Glossary") + agent("dhTester", 1850, 106, 240, "Noob Tester");
     g += agent("dhHealer", 1080, 618, 220, "Doc Healer", "g");
     g += `<circle class="fm-dot sdd-dot" r="9"/>`;
@@ -29206,7 +29192,6 @@
     tlSvg.setAttribute("width", TW);
     tlSvg.setAttribute("height", 122);
     tlSvg.innerHTML = tl;
-    const kpi = (n, name, what, cls = "") => h("div", {}, h("b", { class: cls }, n), h("span", {}, h("i", {}, name), h("br"), ...[what].flat()));
     const dhm = h(
       "div",
       { class: "dhm" },
@@ -29374,9 +29359,9 @@
       ["mdtE3", `M1800 ${PY + PH + 4} V609`, "p", ["review"], 1858, 586],
       ["mdtE4", "M1764 645 H435 V572", "g", ["merged · next run re-tests"], 1360, 631],
     ];
-    let g = `<defs><clipPath id="mdtClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
-      <marker id="mdtP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
-      <marker id="mdtG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3fb950"/></marker></defs>`;
+    let g = `<defs>${aw.avatarClip("mdtClip")}
+      ${aw.arrow("mdtP", "#ab7df8")}
+      ${aw.arrow("mdtG", "#3fb950")}</defs>`;
     g += aw.lanes(
       [
         [0, 1250, "BROWSE · 10 VIEWPORTS"],
@@ -29408,7 +29393,7 @@
       g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#mdt${c === "g" ? "G" : "P"})"/>`;
       g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="middle">${lab[0]}</text>`;
     }
-    g += `<g class="fm-task" id="mdtSched"><circle cx="88" cy="106" r="32" fill="#8957e5"/>${ico("calendar", 88, 106, 30)}</g>`;
+    g += `<g class="fm-task" id="mdtSched">${aw.badge({ x: 88, y: 106, r: 32, icon: "calendar", size: 30 })}</g>`;
     g += agent("mdtTester", 520, 106, 300, "Multi-Device Tester") + agent("mdtCopilot", 1960, 106, 200, "Copilot", "g");
     g += `<g class="fm-task" id="mdtDev"><g class="fm-pill b"><rect x="1800" y="620" width="210" height="50" rx="25"/><text x="${1800 + 18 + 105}" y="653">Developer</text></g>
       <circle cx="1800" cy="645" r="34" fill="#0d1117" stroke="#4493f8" stroke-width="3"/><image href="assets/avatars/ducky.jpg" x="1769" y="614" width="62" height="62" clip-path="url(#mdtClip)"/></g>`;
@@ -29552,7 +29537,6 @@
     tlSvg.setAttribute("width", TW);
     tlSvg.setAttribute("height", 122);
     tlSvg.innerHTML = tl;
-    const kpi = (n, name, what, cls = "") => h("div", {}, h("b", { class: cls }, n), h("span", {}, h("i", {}, name), h("br"), ...[what].flat()));
     const mdm = h(
       "div",
       { class: "dhm" },
@@ -29671,7 +29655,6 @@
       card("g", 0, "illustrative · finding", "[cli-consistency] compile --help lists a flag the docs never mention", "Copilot", "One defect, its evidence, a fix anyone can check", "PR merged · 4 h"),
       card("x", 1, "illustrative · report", "[github-docs-seo] Daily report: 12 pages to improve", "none", "Tomorrow's report replaces it; it expires in 7 days", "Closed as not planned")
     );
-    const kpi = (n, name, what, cls = "") => h("div", {}, h("b", { class: cls }, n), h("span", {}, h("i", {}, name), h("br"), ...[what].flat()));
     const ftm = h(
       "div",
       { class: "dhm" },
@@ -29773,9 +29756,9 @@
       ["ppxE5", `M1800 ${PY + PH + 4} V609`, "p", "review", 1858, 586],
       ["ppxE6", `M1764 645 H815 V${PY + PH + 8}`, "g", "merged · next run re-scores", 1300, 631],
     ];
-    let g = `<defs><clipPath id="ppxClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
-      <marker id="ppxP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
-      <marker id="ppxG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3fb950"/></marker></defs>`;
+    let g = `<defs>${aw.avatarClip("ppxClip")}
+      ${aw.arrow("ppxP", "#ab7df8")}
+      ${aw.arrow("ppxG", "#3fb950")}</defs>`;
     g += aw.lanes(
       [
         [0, 560, "PERSONAS"],
@@ -29787,7 +29770,7 @@
     );
     PERS.forEach(([role, icon, ask], i) => {
       const y = 220 + i * 100;
-      g += `<g class="fm-task" id="ppxP${i}"><g class="fm-pill"><rect x="100" y="${y - 25}" width="370" height="50" rx="25"/><text x="303" y="${y + 8}">${role}</text></g>
+      g += `<g class="fm-task" id="ppxP${i}">${aw.pill({ x: 100, y, w: 370, label: role })}
         <circle class="ppx-pc" cx="100" cy="${y}" r="30"/>${ico(icon, 100, y, 28)}<text class="ppx-sc" x="303" y="${y + 52}">${ask}</text></g>`;
     });
     // the guidance file, to scale: the 8,000-byte cut and the rule it hides (byte 11,225 of 16,120)
@@ -29799,7 +29782,7 @@
       <text class="ppx-an" id="ppxSeen" x="${DX + DW + 26}" y="${CUT - 70}">agent reads ↑</text><text class="ppx-an r" id="ppxUnseen" x="${DX + DW + 26}" y="${CUT + 80}">never seen ↓</text>
       <text class="sdd-stamp ppx-st" id="ppxDrop" x="${DX + DW + 26}" y="${PY + PH - 6}">completeness 4 → 3</text>
       <text class="sdd-stamp ppx-st g" id="ppxBack" x="${DX + DW + 26}" y="${PY + PH - 6}">now in the prefix ✓</text></g>`;
-    g += `<g class="fm-task" id="ppxIssue"><circle cx="1420" cy="106" r="30" fill="#8957e5"/>${ico("issue", 1420, 106, 28)}</g>`;
+    g += `<g class="fm-task" id="ppxIssue">${aw.badge({ x: 1420, y: 106, r: 30, icon: "issue", size: 28 })}</g>`;
     const sp = s => s.replace(/ /g, "\u00a0");
     PANELS.forEach(([x, w, file, tag, lines], i) => {
       g += `<g class="sdd-panel" id="ppxS${i}"><rect class="sdd-card" x="${x}" y="${PY}" width="${w}" height="${PH}" rx="16"/>
@@ -29812,7 +29795,7 @@
       g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#ppx${c === "g" ? "G" : "P"})"/>`;
       if (lab) g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="middle">${lab}</text>`;
     }
-    g += `<g class="fm-task" id="ppxSched"><circle cx="70" cy="106" r="32" fill="#8957e5"/>${ico("calendar", 70, 106, 30)}</g>`;
+    g += `<g class="fm-task" id="ppxSched">${aw.badge({ x: 70, y: 106, r: 32, icon: "calendar", size: 30 })}</g>`;
     g += agent("ppxExp", 360, 106, 290, "Persona Explorer") + agent("ppxAgent", 880, 106, 300, "agentic-workflows") + agent("ppxCopilot", 1960, 106, 200, "Copilot", "g");
     g += `<g class="fm-task" id="ppxDev"><g class="fm-pill b"><rect x="1800" y="620" width="230" height="50" rx="25"/><text x="${1800 + 18 + 115}" y="653">Maintainer</text></g>
       <circle cx="1800" cy="645" r="34" fill="#0d1117" stroke="#4493f8" stroke-width="3"/><image href="assets/avatars/mona.jpg" x="1769" y="614" width="62" height="62" clip-path="url(#ppxClip)"/></g>`;
@@ -29902,7 +29885,6 @@
     tlSvg.setAttribute("width", TW);
     tlSvg.setAttribute("height", 122);
     tlSvg.innerHTML = tl;
-    const kpi = (n, name, what, cls = "") => h("div", {}, h("b", { class: cls }, n), h("span", {}, h("i", {}, name), h("br"), ...[what].flat()));
     const ppm = h(
       "div",
       { class: "dhm" },
@@ -29984,8 +29966,7 @@
     const VW = 1800,
       VH = 620;
     const ico = aw.icon;
-    const pill = (x, y, w, label) => `<g class="fm-pill"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>`;
-    const agent = (id, x, y, w, label) => `<g class="fm-task" id="${id}">${pill(x, y, w, label)}<circle cx="${x}" cy="${y}" r="34" fill="#8957e5"/>${ico("copilot", x, y + 1, 38)}</g>`;
+    const agent = (id, x, y, w, label) => aw.agent({ id, x, y, w, label });
     // illustrative: misheard speech-to-text, the glossary identifier it maps to, and synthetic grep counts
     const EX = [
       ["cash memory", "cache-memory", 214, 31],
@@ -30026,7 +30007,7 @@
     const LANE = { nMic: 0, nRaw: 0, nMaint: 0, nDict: 1, nAgent: 2, nGrep: 2 };
     const MK = { g: ["dgG", "#3fb950"], b: ["dgB", "#4493f8"], p: ["dgP", "#ab7df8"] };
     let g = `<defs>`;
-    for (const [id, col] of Object.values(MK)) g += `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
+    for (const [id, col] of Object.values(MK)) g += aw.arrow(id, col);
     g += `<clipPath id="dgClip"><circle cx="200" cy="350" r="31"/></clipPath>`;
     g += `</defs>`;
     g += aw.lanes(
@@ -30201,10 +30182,10 @@
       ["sflE6", "sflScan", 1800],
     ];
     const LANE = { sflScan: 0, sflPipes: 0, sflKbe: 1, sflFixer: 1, sflOut0: 1, sflOut1: 1, sflOut2: 1, sflDev: 1, sflFeed: 2, sflKpi: 2, sflRubric: 2, sflDev2: 2 };
-    let g = `<defs><clipPath id="sflClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
-      <marker id="sflP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
+    let g = `<defs>${aw.avatarClip("sflClip")}
+      ${aw.arrow("sflP", "#ab7df8")}
       <linearGradient id="sflBeamG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ab7df8" stop-opacity="0"/><stop offset="1" stop-color="#ab7df8" stop-opacity=".35"/></linearGradient>
-      <marker id="sflB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
+      ${aw.arrow("sflB", "#4493f8")}</defs>`;
     g += aw.lanes(
       [
         [0, 520, "SCAN · EVERY 12H"],
@@ -30472,8 +30453,8 @@
       ["pscE1", "M1234 106 H1470", "p", "nudge", 1352, 90],
       ["pscE2", "M1780 544 V626 H420 V546", "g", "back in motion · humans review and merge", 1100, 610],
     ];
-    let g = `<defs><marker id="pscP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
-      <marker id="pscG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3fb950"/></marker></defs>`;
+    let g = `<defs>${aw.arrow("pscP", "#ab7df8")}
+      ${aw.arrow("pscG", "#3fb950")}</defs>`;
     g += aw.lanes(
       [
         [0, 830, "OPEN PULL REQUESTS"],
@@ -30569,7 +30550,6 @@
     tlSvg.setAttribute("width", TW);
     tlSvg.setAttribute("height", 122);
     tlSvg.innerHTML = tl;
-    const kpi = (n, name, what, cls = "") => h("div", {}, h("b", { class: cls }, n), h("span", {}, h("i", {}, name), h("br"), ...[what].flat()));
     const pscm = h(
       "div",
       { class: "dhm psc-m" },
@@ -30712,7 +30692,7 @@
       ["Actions may not open PRs", [...PRE, "pr", "t8"], "→ fallback issue, compare link", "o"],
     ];
     const pts = p => p.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join(" ");
-    let g = `<defs><marker id="cprA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6e7681"/></marker></defs>`;
+    let g = `<defs>${aw.arrow("cprA", "#6e7681", 6)}</defs>`;
     g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="50"/>`;
     [
       [0, 500, "AGENT · PACKAGE"],
@@ -31000,7 +30980,7 @@
       wire = $("cpfW"),
       reelP = $("cpfP"),
       reelS = $("cpfS");
-    const ease = f => (f < 0.5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2);
+    const ease = aw.ease;
     let counts = INIT.slice(),
       cyc = -1,
       cs = 0,
@@ -31086,7 +31066,6 @@
     tlSvg.setAttribute("width", TW);
     tlSvg.setAttribute("height", 136);
     tlSvg.innerHTML = tl;
-    const kpi = (n, name, what, cls = "") => h("div", {}, h("b", { class: cls }, n), h("span", {}, h("i", {}, name), h("br"), ...[what].flat()));
     const strip = h(
       "div",
       { class: "dhm cpf-m" },
