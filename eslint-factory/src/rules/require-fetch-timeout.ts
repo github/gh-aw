@@ -1,12 +1,7 @@
-import { AST_NODE_TYPES, ESLintUtils, TSESTree } from "@typescript-eslint/utils";
+import { AST_NODE_TYPES, ASTUtils, ESLintUtils, TSESTree } from "@typescript-eslint/utils";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
 
-/**
- * Returns true when the fetch call's options object argument (if any) carries
- * a `signal` property, which is how callers wire in `AbortSignal.timeout(...)`
- * or an `AbortController`-backed abort deadline.
- */
 function isStaticallyNullish(node: TSESTree.Node): boolean {
   if (node.type === AST_NODE_TYPES.Literal && node.value == null) return true;
   if (node.type === AST_NODE_TYPES.Identifier && node.name === "undefined") return true;
@@ -14,8 +9,12 @@ function isStaticallyNullish(node: TSESTree.Node): boolean {
   return false;
 }
 
-function hasSignalOption(callExpression: TSESTree.CallExpression): boolean {
-  const optionsArg = callExpression.arguments[1];
+/**
+ * Returns true when the fetch call's options object argument (if any) carries
+ * a `signal` property, which is how callers wire in `AbortSignal.timeout(...)`
+ * or an `AbortController`-backed abort deadline, or cannot be inspected.
+ */
+function hasSignalOption(optionsArg: TSESTree.CallExpression["arguments"][number] | undefined): boolean {
   if (!optionsArg) return false;
   if (isStaticallyNullish(optionsArg)) return false;
 
@@ -36,8 +35,7 @@ function hasSignalOption(callExpression: TSESTree.CallExpression): boolean {
     return false;
   }
 
-  // Options passed as an identifier/expression (e.g. a shared config object)
-  // can't be statically inspected; assume it may already carry a signal.
+  // Other expressions can't be statically inspected.
   return true;
 }
 
@@ -50,7 +48,8 @@ export const requireFetchTimeoutRule = createRule({
     },
     schema: [],
     messages: {
-      requireSignal: "fetch() call has no `signal` option. Pass `signal: AbortSignal.timeout(<ms>)` (or an AbortController-backed signal) so a stalled network request cannot hang the job indefinitely.",
+      requireSignal:
+        "fetch() call has no `signal` option. Follow the actions/setup/js convention: pass `signal: AbortSignal.timeout(<ms>)` (or an AbortController-backed signal) so a stalled network request cannot hang the job indefinitely.",
     },
   },
   defaultOptions: [],
@@ -82,6 +81,19 @@ export const requireFetchTimeoutRule = createRule({
       return callee.object.type === AST_NODE_TYPES.Identifier && (callee.object.name === "globalThis" || callee.object.name === "global");
     }
 
+    function resolveOptions(optionsArg: TSESTree.CallExpression["arguments"][number] | undefined) {
+      if (optionsArg?.type !== AST_NODE_TYPES.Identifier) return optionsArg;
+      const scope = sourceCode.getScope(optionsArg);
+      const variable = ASTUtils.findVariable(scope, optionsArg);
+      if (!variable || variable.scope !== scope || variable.defs.length !== 1) return optionsArg;
+      const def = variable.defs[0];
+      if (def.type !== "Variable" || def.parent.kind !== "const" || def.node.id.type !== AST_NODE_TYPES.Identifier || def.node.init?.type !== AST_NODE_TYPES.ObjectExpression) return optionsArg;
+      if (def.parent.parent?.type === AST_NODE_TYPES.ExportNamedDeclaration) return optionsArg;
+      // Other uses may mutate or expose the object, even though its binding is const.
+      if (variable.references.some(ref => !ref.init && ref.identifier !== optionsArg)) return optionsArg;
+      return def.node.init;
+    }
+
     return {
       CallExpression(node: TSESTree.CallExpression) {
         const callee = node.callee;
@@ -91,7 +103,7 @@ export const requireFetchTimeoutRule = createRule({
         if (isBareFetch && hasLocalBinding(node, "fetch")) return;
         if (isMemberFetch && callee.object.type === AST_NODE_TYPES.Identifier && hasLocalBinding(node, callee.object.name)) return;
 
-        if (hasSignalOption(node)) return;
+        if (hasSignalOption(resolveOptions(node.arguments[1]))) return;
 
         context.report({ node, messageId: "requireSignal" });
       },
