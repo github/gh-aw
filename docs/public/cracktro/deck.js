@@ -26996,8 +26996,8 @@
       master = null,
       out = null,
       dry = null,
-      // an embedded slide (CracktroDeck.embed) stays silent without touching the saved preference
-      muted = window.CracktroDeck.embed || localStorage.getItem("aw-mute") === "1",
+      // an embedded slide (CracktroDeck.embed) and the presenter window stay silent without touching the saved preference
+      muted = window.CracktroDeck.embed || window.CracktroDeck.presenter || localStorage.getItem("aw-mute") === "1",
       tr = 0, // semitone shift for tone/bell/pad while a band's music is scheduled
       // the active skin's sound style (theme()): { wave, bell, detune, transpose, music, echo, volume }
       sk = {},

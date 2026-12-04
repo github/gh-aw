@@ -229,6 +229,8 @@ declare namespace CracktroDeck {
     now(): number;
     /** True when the page loaded as an embedded slide (`?slide=<id>&embed=1`): one slide, no chrome, input or sound. */
     readonly embed: boolean;
+    /** True in the presenter window (`#<id>&presenter=<sid>`, <sid> pairing it with the audience window that opened it): live slide beside notes, next slide, timer and controls, synced with the audience window. */
+    readonly presenter: boolean;
   }
 }
 
