@@ -518,7 +518,7 @@ Front matter declares each allowed write under safe-outputs, with options such a
 
 #### Keywords
 
-writes, threat detection, safe-outputs, scoped jobs, permissions, proposals, YAML, front matter, create-issue, add-comment, max, title-prefix, labels, target, triggering, close-older-issues, hide-older-comments, limits
+writes, threat detection, safe-outputs, scoped jobs, permissions, proposals, YAML, front matter, create-issue, add-comment, max, title-prefix, labels, target, triggering, close-older-issues, hide-older-comments, limits, show evidence
 
 #### Captions
 
@@ -696,7 +696,7 @@ Slash commands and label commands are synthetic triggers: one front matter line 
 
 #### Keywords
 
-slash command, ChatOps, label command, triggers, reaction, comment command
+slash command, ChatOps, label command, triggers, reaction, comment command, show evidence
 
 #### Captions
 
@@ -1700,7 +1700,7 @@ One Markdown workflow switches its coding agent and model provider with two fron
 
 #### Keywords
 
-engines, Copilot, Claude, Codex, Gemini, models, providers
+engines, Copilot, Claude, Codex, Gemini, models, providers, show evidence
 
 #### Captions
 
@@ -1807,7 +1807,7 @@ Fuzzy schedules such as daily hash each workflow to its own stable, off-peak tim
 
 #### Keywords
 
-cron, schedule, daily, hourly, off-peak, scatter, all you can eat
+cron, schedule, daily, hourly, off-peak, scatter, all you can eat, show evidence
 
 #### Captions
 
@@ -1845,7 +1845,7 @@ Configured memories are restored read-only into each run, and trusted jobs persi
 
 #### Keywords
 
-memory, cache-memory, repo-memory, persistence, state
+memory, cache-memory, repo-memory, persistence, state, show evidence
 
 #### Captions
 
@@ -1929,7 +1929,7 @@ Safe outputs carry their own end, so old reports, discussions, comments and draf
 
 #### Keywords
 
-expires, expiry, close, cleanup, hide, noise
+expires, expiry, close, cleanup, hide, noise, show evidence
 
 #### Captions
 
@@ -2061,6 +2061,27 @@ skills reviewer, metrics, OpenTelemetry, inventory, conflicts
 - Because every review comment cites its skill, you can track comments by skill week by week.
 - Can you also see what happened after a comment landed?
 - Yes, what authors and Copilot did next, plus skill inventory and conflict events exported to OpenTelemetry.
+
+### Instructions Janitor {#instructions-janitor}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A daily agentic workflow keeps instruction files readable by agents that see only a file's first bytes: it packs each file's contract above a marker, moves duplicates to one home and splits long files, then proposes the fix as a pull request.
+
+#### Keywords
+
+instructions janitor, instruction prefix, 8,000 bytes, 7,500-byte contract, prompt truncation, instruction-prefix-end, check-instruction-prefixes, deduplication, line limits, .github/aw, Copilot CLI, daily workflow, measured
+
+#### Captions
+
+- Some agents only read the first eight thousand bytes of an instruction file. What happens to the rules below that?
+- They vanish. So a daily janitor packs every file's must-follow rules near the top, above a marker.
+- And when the same rule lives in three files?
+- It keeps one home and links to it, splits files that grow too long, and opens a pull request, or does nothing when all is clean.
 
 ### Experiments, graders & evals {#experiments-graders-and-evals}
 
@@ -2669,7 +2690,7 @@ The create-pull-request safe output turns an agent's local commits into a pull r
 
 #### Keywords
 
-create-pull-request, patch, signed commits, git push, safe output
+create-pull-request, patch, signed commits, git push, safe output, show evidence, excluded-files, protected-files, fallback-to-issue, draft
 
 #### Captions
 

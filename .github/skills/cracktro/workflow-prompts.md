@@ -44,6 +44,7 @@ Slides built on a gh-aw agentic workflow show, at `top: 30px`, the first user me
 | Hunt · Falsify · Fix | daily-vulnhunter-scan | #46742 | task `47b76064-1f05-4c71-b671-c2939ad34ef1`, session `5287d715-09be-492d-ba81-44e6b8175b31` (VulnHunter URL replaced by the `capitalone/VulnHunter` slug) |
 | Speech To Agent | dictation-prompt | #2147 | PR body |
 | Chaos PR Bundle Fuzzer | chaos-pr-bundle-fuzzer | #32249 | task `e398e4bd-42ca-4b45-bb35-9bc89bbe8d43`, session `d22629d2-a24d-4f67-b46b-2985b9e3b291` |
+| Instructions Janitor | instructions-janitor | #2215 | PR body "Original prompt" |
 
 Alternates that were not used:
 - lint-monster: #32687, task `906f95f4-b0fb-4743-a58d-44bcc5693072`, session `57e5e168-24eb-4ba4-8dcc-15bf71e21dd5`.

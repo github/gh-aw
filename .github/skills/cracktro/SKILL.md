@@ -37,6 +37,7 @@ Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`dec
 | `content-rules.md` | Adding public text, data, avatars or images; per-slide Exception bullets for measured data. |
 | `workflow-prompts.md` | Adding or refreshing a slide's `/agentic-workflows` prompt (`PROMPTS`, phone dialog); prompt mining and PR/task/session references. |
 | `data-refresh.md` | Adding, changing or refreshing a data slide; refresh mini-skills and the slide→`refresh/<slug>.md` index. |
+| `refresh/evidence.md` | Adding (encouraged), checking or re-pinning a Show evidence excerpt; regenerate with `refresh/evidence.mjs`. |
 | `brand.md` | Any colour, gradient, glow, title or font change; brand/Primer palette, semantic hues, regularization pass. |
 | `concept-style.md` | Adding or restyling a concept slide like The factory mindset or Trust the process (light header-less row, problem/answer statements, one live metaphor, horizontal split motion). |
 | `guide-style.md` | Adding or restyling a guide slide like the `/agentic-workflows` router, authoring loop or persona optimization (column under Turn Intent to Workflows, title block, one looping board, blue accent). |
@@ -52,7 +53,7 @@ Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`dec
 - Follow https://brand.github.com/graphic-elements/mascots: mascots sparingly, never as logos or on serious topics (security, enterprise, money); use role icons there.
 - Never generate or redraw mascots. Avatars are 160x160 clips of brand.github.com 3D art (`mona.jpg`: dark-mode purple Mona, `mona-2026-versions.png`; `ducky.jpg`: middle Ducky, `mascots-03.png`), background `#0d1117`, never white.
 
-Core rules (`content-rules.md`): everything is public; no real people; no 40-hex SHAs or private repos; the only URLs are `https://github.github.com/gh-aw/introduction/overview/`, the For PMs source link `https://github.com/chrizbo/agentics-beyond-code`, the Go Fan example link `https://github.com/github/gh-aw/pull/42945` and the repo-widget star endpoint `https://api.github.com/repositories/` (https pages only), plus the BYOK slide's fictitious `myrouter.example.com` base URL as code text; speaker notes of illustrative slides must match `/illustrative|synthetic|simulated/i`.
+Core rules (`content-rules.md`): everything is public; no real people; no 40-hex SHAs (except evidence permalinks) or private repos; the only URLs are `https://github.github.com/gh-aw/introduction/overview/`, the For PMs source link `https://github.com/chrizbo/agentics-beyond-code`, the Go Fan example link `https://github.com/github/gh-aw/pull/42945`, Show evidence permalinks (`content-rules.md`) and the repo-widget star endpoint `https://api.github.com/repositories/` (https pages only), plus the BYOK slide's fictitious `myrouter.example.com` base URL as code text; speaker notes of illustrative slides must match `/illustrative|synthetic|simulated/i`.
 
 Brand (`brand.md`): neutral canvas and text with one accent hue per slide; titles solid `#f0f6fc` or a single-hue gradient, never rainbow; Mona Sans at `"wdth" 100`, Monaspace for code and labels.
 
@@ -110,6 +111,7 @@ A PR that adds or changes a slide must show it: upload a 16:9 `.stage` capture (
 | `---------- start ----------` | `CracktroDeck.create({ width, height, css, slides, themes, bands, solo, prototypes, last, sound, tours, type, tokens, skins, skin })`; `TOURS` above it holds the hard-coded tours (`mechanics.md`), then `TYPE` (typography) and `SKINS` (`../cracktro-theme/SKILL.md`); `slides` may be a factory of `{ h, letters, resetIndex, sound, current }`. |
 | runtime.js `create`, `navigation`, `search`, `slide map`, `animated background` | Rows, headers, chrome; `go()`, keys, dots, notes, hash; `fz-` search; map; `THEME` canvas grid. |
 | runtime.js `ink` | ZoomIt-style arrows/boxes: per-slide SVG in stage units (`s.ink`), dock `.drb` buttons, Ctrl+2/Ctrl+drag keys, Esc clears; spotlight (Ctrl+4, `.spot` overlay) and zoom (Ctrl+1, `stageXf()` on `.stage`), Esc leaves them first. |
+| runtime.js `evidence` | Show evidence: a slide's `evidence: cfg` field pins a compact icon + "Evidence" button top right (`.evb-slot`, accessible name "Show evidence"); `evidence(cfg)` returns a `.evb` button a slide places itself (Patch to PR); `dialog.evd` shows the bundled excerpt (`kind` `yaml`/`diff`/`run`, `title`, `file`, `lines`, `first`, `mark`, `note`, pinned `href`), holds the slide clock, ticks and CSS animations while open, traps Tab, and Esc/Close returns focus to the button; a linked presenter/audience window opens and closes the same panel (`evd` message). |
 | runtime.js `timer` | ZoomIt-style break timer `dialog.tmr`: Ctrl+3 or the slide map's top-bar button and Break timer row (B); Date-based countdown, interval only while open, ticks via `sfx.clock` (T toggles, `aw-timer-tick`), length in localStorage `aw-timer`. |
 
 The stage is a fixed 1920x1080 frame (`W`/`H`) scaled to the window.
