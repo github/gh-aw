@@ -156,6 +156,7 @@ func TestSpec_PublicAPI_DefaultBuiltInRules(t *testing.T) {
 		{"OTLPSecretLeakRule", lint.OTLPSecretLeakRule},
 		{"OverprovisionedSecretsRule", lint.OverprovisionedSecretsRule},
 		{"ActionPinRule", lint.ActionPinRule},
+		{"KnownVulnerableActionsRule", lint.KnownVulnerableActionsRule},
 		{"VersionCheckRule", lint.VersionCheckRule},
 		{"JobTimeoutRule", lint.JobTimeoutRule},
 		{"NeedsConsistencyRule", lint.NeedsConsistencyRule},
@@ -186,6 +187,7 @@ func TestSpec_PublicAPI_DefaultBuiltInRules(t *testing.T) {
 		{"ToolScopeRule", lint.ToolScopeRule},
 		{"ImageArgumentRule", lint.ImageArgumentRule},
 		{"UnpinnedImagesRule", lint.UnpinnedImagesRule},
+		{"HardcodedContainerCredentialsRule", lint.HardcodedContainerCredentialsRule},
 		{"SandboxConfigRule", lint.SandboxConfigRule},
 		{"FirewallSSLBumpRule", lint.FirewallSSLBumpRule},
 		{"SafeOutputShellExpansionRule", lint.SafeOutputShellExpansionRule},
@@ -238,6 +240,48 @@ func TestSpec_PublicAPI_UnquotedCommandAssignmentExclusions(t *testing.T) {
 	}
 }
 
+// TestSpec_PublicAPI_UnpinnedPackageExecWarnings checks README.md / Built-in
+// Rules: package commands without exact or immutable versions produce warnings
+// in MCP scripts. Scripts are lint inputs only and are never executed.
+func TestSpec_PublicAPI_UnpinnedPackageExecWarnings(t *testing.T) {
+	rule := lint.UnpinnedPackageExecRule()
+	runner, err := lint.New(rule)
+	require.NoError(t, err, "the documented package execution rule must construct a runner")
+	for _, tt := range []struct {
+		name   string
+		script string
+	}{
+		{"npx", "npx prettier"},
+		{"npm exec", "npm exec -- prettier"},
+		{"npm global install", "npm install -g prettier"},
+		{"uvx", "uvx ruff"},
+		{"uv tool", "uv tool install ruff"},
+		{"pipx", "pipx run ruff"},
+		{"pip", "pip install ruff"},
+		{"uv pip", "uv pip install ruff"},
+		// SPEC_AMBIGUITY: Without @version, Go commands may use dependency
+		// versions selected by the current module. Use explicitly floating
+		// @latest to exercise the documented unpinned-package contract.
+		{"go install", "go install example.com/tools/check@latest"},
+		{"go run", "go run example.com/tools/check@latest"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			diagnostics, err := runner.Run(context.Background(), lint.Input{
+				Document:           &aw.Document{},
+				SourcePath:         "workflow.md",
+				ResolvedMCPScripts: map[string]string{"example": tt.script},
+			})
+			require.NoError(t, err, "package execution linting must succeed for %s", tt.name)
+			require.NotEmpty(t, diagnostics, "%s without an exact or immutable package version must produce a finding", tt.name)
+			for _, diagnostic := range diagnostics {
+				assert.Equal(t, rule.ID, diagnostic.RuleID, "the finding must identify the package execution rule for %s", tt.name)
+				assert.Equal(t, lint.Warning, diagnostic.Severity, "unversioned package execution must be warning-only for %s", tt.name)
+				assert.NotEmpty(t, diagnostic.Path, "the finding must identify a source path for %s", tt.name)
+			}
+		})
+	}
+}
+
 func TestSpec_PublicAPI_SeverityString(t *testing.T) {
 	// SPEC_MISMATCH: README.md promises Severity.String, but Severity does not
 	// implement that method. Keep the regression visible and enable its label
@@ -255,4 +299,5 @@ func TestSpec_PublicAPI_SeverityString(t *testing.T) {
 }
 
 // SPEC_AMBIGUITY: README.md does not specify custom-rule validation criteria,
-// exact severity labels, or the individual built-in detection policies.
+// exact severity labels, exact/immutable package-version syntax, or most
+// individual built-in detection policies.
