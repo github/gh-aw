@@ -314,6 +314,13 @@ func goodParenPanicEarlyExit(arr []int, idx int) int {
 	return arr[idx]
 }
 
+func goodParenPanicExpressionEarlyExit(arr []int, idx int) int {
+	if idx < 0 || idx >= len(arr) {
+		((panic)("index out of range"))
+	}
+	return arr[idx]
+}
+
 func badParenPanicNotBuiltin(arr []int, idx int) int {
 	panic := func(string) {}
 	if idx < 0 || idx >= len(arr) {
