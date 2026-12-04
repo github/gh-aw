@@ -2231,7 +2231,10 @@ test.describe("reusable runtime", () => {
     const [presenter] = await Promise.all([page.waitForEvent("popup"), button.click()]);
     const pErrors: string[] = [];
     presenter.on("pageerror", error => pErrors.push(error.message));
-    await expect(presenter).toHaveURL(/tiny\.html\?fs=none#hello&presenter=1$/);
+    await expect(presenter).toHaveURL(/tiny\.html\?fs=none#hello&presenter=[0-9a-f]{16}$/);
+    // another tab of the same deck has no pairing id: it neither links nor follows
+    const other = await page.context().newPage();
+    await other.goto("/gh-aw/cracktro/tiny.html?fs=none#hello");
     const panel = presenter.getByRole("complementary", { name: "Presenter view" });
     await expect(panel).toBeVisible();
     await expect(presenter.locator(".prv-st")).toHaveText("Audience connected");
@@ -2246,10 +2249,18 @@ test.describe("reusable runtime", () => {
     await presenter.keyboard.press("Alt+ArrowRight");
     await expect(heading(page)).toHaveText("Part one");
     await expect(heading(presenter)).toHaveText("Part one");
+    await expect(heading(other)).toHaveText("Hello");
+    await other.close();
     await page.keyboard.press("Alt+ArrowLeft");
     await expect(heading(presenter)).toHaveText("Hello");
     await expect(presenter.locator(".prv-notes")).toContainText("Hello notes");
     await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
+
+    // a tour started or left in the audience window is the presenter's too: its next-slide still follows
+    await page.evaluate(() => (window as any).deck.tour("ends"));
+    await expect(presenter.locator(".prv-nt")).toHaveText("Goodbye");
+    await page.keyboard.press("Shift+X");
+    await expect(presenter.locator(".prv-nt")).toHaveText("Part one");
 
     // an arrow drawn in the presenter shows on the audience slide; Clear empties both
     await panel.getByRole("button", { name: "Draw arrows (Ctrl+2)" }).click();
