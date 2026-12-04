@@ -14,6 +14,8 @@ This changelog records the version history and the dated mapping audits for `spe
 
 ## Version History
 
+Version rows marked “Unreleased” record changes that have not yet been released; the date records the change, not a release date.
+
 The 1.0.90 transport contract additionally requires fail-closed rejection of gateway `${NAME}` references after runtime-data substitution, including boundary-assembled references and mixed authored/runtime strings. The pinned gateway expands raw JSON and parsed header/environment values again; launcher-local single-pass replacement does not prevent that downstream credential-expansion path. Regression evidence covers dummy-credential payloads and both downstream expansion stages without live endpoint calls.
 
 Review corrections for 1.0.90 require proven Bash-decoded quoted delimiters, mount expression transport across all JSON engine renderers, and canonical binding values for whitespace-equivalent expressions. Legacy-reference and mixed-value compatibility MUST NOT weaken the downstream expansion check.

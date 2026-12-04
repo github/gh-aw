@@ -4,10 +4,39 @@ package parser
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"strings"
 	"testing"
 )
+
+func TestValidateMainWorkflowFrontmatterRejectsLegacyGitHubRepos(t *testing.T) {
+	schema, err := getCompiledMainWorkflowSchema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []any{nil, "public", []any{"owner/repo"}, true, map[string]any{}} {
+		frontmatter := map[string]any{
+			"on": "workflow_dispatch", "tools": map[string]any{
+				"github": map[string]any{"repos": value, "min-integrity": "approved"},
+			},
+		}
+		if err := schema.Validate(frontmatter); err == nil {
+			t.Errorf("repos=%v: expected raw schema rejection", value)
+		}
+		err := ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "workflow.md")
+		if err == nil {
+			t.Errorf("repos=%v: expected schema rejection", value)
+		}
+		if !errors.Is(err, ErrRemovedGitHubRepos) {
+			t.Errorf("repos=%v: expected migration guidance, got %v", value, err)
+		}
+		delete(frontmatter, "on")
+		if err := ValidateIncludedFileFrontmatterWithSchemaAndLocation(frontmatter, "shared.md"); !errors.Is(err, ErrRemovedGitHubRepos) {
+			t.Errorf("shared repos=%v: expected migration guidance, got %v", value, err)
+		}
+	}
+}
 
 func TestValidateMainWorkflowFrontmatter_CheckoutAllowPrivateRepos(t *testing.T) {
 	for _, value := range []any{true, false, nil, "true", 1, "${{ vars.ALLOW_PRIVATE_REPOS }}"} {

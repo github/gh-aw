@@ -16,6 +16,18 @@ import (
 
 var schemaValidationLog = logger.New("parser:schema_validation")
 
+// ErrRemovedGitHubRepos provides migration guidance for the removed repository scope alias.
+var ErrRemovedGitHubRepos = errors.New("'tools.github.repos' is no longer supported; use 'tools.github.allowed-repos' instead")
+
+func validateRemovedGitHubRepos(frontmatter map[string]any) error {
+	tools, _ := frontmatter["tools"].(map[string]any)
+	github, _ := tools["github"].(map[string]any)
+	if _, exists := github["repos"]; exists {
+		return ErrRemovedGitHubRepos
+	}
+	return nil
+}
+
 // sharedWorkflowForbiddenFields is a map for O(1) lookup of forbidden fields in shared workflows
 var sharedWorkflowForbiddenFields = buildForbiddenFieldsMap()
 
@@ -185,6 +197,9 @@ func ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter map[string
 	if err := validateRemovedOperationalValueRun(filtered); err != nil {
 		return err
 	}
+	if err := validateRemovedGitHubRepos(filtered); err != nil {
+		return err
+	}
 
 	// First run custom validation for command trigger conflicts (provides better error messages)
 	if err := validateCommandTriggerConflicts(filtered); err != nil {
@@ -241,6 +256,9 @@ func ValidateIncludedFileFrontmatterWithSchemaAndLocation(frontmatter map[string
 	// Filter out ignored fields before validation
 	filtered := filterIgnoredFields(frontmatter)
 	if err := validateRemovedOperationalValueRun(filtered); err != nil {
+		return err
+	}
+	if err := validateRemovedGitHubRepos(filtered); err != nil {
 		return err
 	}
 

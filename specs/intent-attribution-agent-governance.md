@@ -91,6 +91,8 @@ Implementation status, operational sync guidance, and the runtime enforcement ma
 
 ### Safeguards
 
+**Drift escalation status**: The three-consecutive-CI-run escalation norm is planned, not enforced; see the [implementation status](intent-attribution-agent-governance-implementation.md#sync-notes).
+
 In this repository, `.github/intent-policy.json` is an illustrative future migration path; the checked-in attribution source is `.github/objective-mapping.json`.
 
 When governance policy resolution fails because `.github/objective-mapping.json`,

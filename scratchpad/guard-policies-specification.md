@@ -108,7 +108,7 @@ tools:
     min-integrity: none
 ```
 
-> **Note**: The field was originally named `repos` and renamed to `allowed-repos` in PR #22331. The old name is retained as a deprecated alias; run `gh aw fix` to migrate automatically.
+> **Note**: The field was originally named `repos` and renamed to `allowed-repos` in PR #22331. The old name is no longer supported; run `gh aw fix` to migrate automatically.
 
 Runtime precedence is defined by the canonical [Evaluation Order](#41-evaluation-order) in Operations.
 
@@ -459,7 +459,7 @@ This section defines the normative data entities of the guard policies framework
 
 Implementations MUST reject any other type (e.g., integers, booleans, nested maps) with a descriptive compilation error.
 
-**Deprecated alias**: The YAML field `repos` is a deprecated alias for `allowed-repos` with identical semantics. Implementations MUST accept `repos` for backwards compatibility and SHOULD emit a deprecation warning when `repos` is used. New authoring MUST use `allowed-repos`. See [Deprecation: `repos` Field](#deprecation-repos-field).
+**Removed alias**: Implementations MUST reject the YAML field `repos` and recommend `allowed-repos`. See [Deprecation: `repos` Field](#deprecation-repos-field).
 
 ### Entity: `GitHubIntegrityLevel`
 
@@ -483,18 +483,17 @@ Any value outside the four literals above MUST be rejected with a compilation er
 | Field | YAML Key | Type | Required | Description |
 |---|---|---|---|---|
 | `AllowedRepos` | `allowed-repos` | `GitHubReposScope` | No | Repository access scope. Defaults to `"all"` when `min-integrity` is present. |
-| `Repos` | `repos` | `GitHubReposScope` | No | **Deprecated** alias for `allowed-repos`. |
 | `MinIntegrity` | `min-integrity` | `GitHubIntegrityLevel` | Conditionally | Required when `allowed-repos` is explicitly configured, including `allowed-repos: "all"`; also required by `blocked-users`, `trusted-users`, and `approval-labels`. |
 
-Implementations MUST ensure `AllowedRepos` and `Repos` are not both set simultaneously; if both are present, implementations SHOULD error or use `AllowedRepos` and warn.
+Implementations MUST reject `repos`, whether or not `allowed-repos` is present.
 
 ### Deprecation: `repos` Field
 
 The YAML key `repos` under `tools.github` is **deprecated** as of guard-policy specification version 0.2.0. It was renamed to `allowed-repos` to avoid collision with the `repos` toolset name.
 
-**Migration path**: Use `gh aw fix` to automatically migrate `repos:` to `allowed-repos:` in workflow frontmatter.
+**Migration path**: Use `gh aw fix` to migrate `repos:` to `allowed-repos:` when the latter is absent. If both are present, review their values and remove `repos` manually.
 
-**Retention decision (2026-11-16)**: Retain the `repos` alias for backward compatibility; no removal version is scheduled. Any future removal requires an explicit versioned migration decision and an update to issue [#44357](https://github.com/github/gh-aw/issues/44357). Until then, implementations MUST accept the alias and SHOULD emit a deprecation warning.
+**Removal decision (2026-12-04)**: The alias is no longer supported; compilation errors direct authors to `allowed-repos`.
 
 ---
 
@@ -552,9 +551,7 @@ Implementations MUST reject the combination `{ allowed-repos: <any explicit scop
 
 ### GP-S004: Legacy Field Isolation
 
-When the deprecated `repos` field is used alongside `allowed-repos` in the same `tools.github` block, implementations MUST NOT silently merge the two values. Implementations MUST either: (a) reject the combination with an error explaining that `repos` and `allowed-repos` cannot both be set, or (b) use `allowed-repos` and emit a warning that `repos` is ignored when `allowed-repos` is present.
-
-In no case MUST the deprecated `repos` field silently override or supplement the normative `allowed-repos` field.
+Implementations MUST reject the removed `repos` field, whether used alone or alongside `allowed-repos`, with an error recommending `allowed-repos`.
 
 ### GP-S005: Absent Policy is Not Permissive
 
@@ -587,6 +584,15 @@ This section maps normative sections of this specification to the implementation
 and default-scope behavior are enforced by `validateGitHubGuardPolicy()` and
 covered by `pkg/workflow/tools_validation_test.go`.
 
+**2026-12-04 sync note**: GP-S004 is enforced by `parseGitHubTool()`: setting
+the removed `repos` field fails configuration parsing and
+guard-policy validation. `pkg/workflow/tools_validation_test.go` covers both paths.
+The package and published `mcp-gateway-config.schema.json` copies differ:
+the published copy has custom server schemas, while the package copy has
+server `required` and delegation-controller fields. Their stdio and HTTP
+`guard-policies` properties and `writeSinkGuardPolicyConfig` definitions match.
+Reconcile the remaining schema differences separately.
+
 ### Safe-Outputs Guard Policy Derivation
 
 | Spec Requirement | Description | Implementation File(s) |
@@ -598,14 +604,9 @@ covered by `pkg/workflow/tools_validation_test.go`.
 
 ### Legacy `repos` Field Migration
 
-The deprecated `repos` field (YAML key: `repos`) is handled alongside `allowed-repos` in:
+The removed `repos` field (YAML key: `repos`) is rejected by `parseGitHubTool()`.
 
-- **`pkg/workflow/mcp_github_config.go`** — The `deriveSafeOutputsGuardPolicyFromGitHub()` function reads `"allowed-repos"` first and falls back to `"repos"` when `"allowed-repos"` is absent (lines: `repos, hasRepos := githubTool["allowed-repos"]` then `repos, hasRepos = githubTool["repos"]`).
-- **`pkg/workflow/tools_types.go`** — `GitHubToolConfig` declares both `AllowedRepos` (`yaml:"allowed-repos,omitempty"`) and the deprecated `Repos` (`yaml:"repos,omitempty"`) fields.
-
-**Migration command**: `gh aw fix` applies a codemod that replaces `repos:` with `allowed-repos:` in workflow frontmatter. The codemod is idempotent and safe to run multiple times.
-
-**Removal tracking**: The `repos` alias is tracked for removal. When it is removed, update `pkg/workflow/tools_types.go` (delete the `Repos` field), `pkg/workflow/mcp_github_config.go` (remove the fallback lookup), and `pkg/workflow/tools_validation_github.go` (adjust any `repos`-specific validation paths). Update doc-comments in `pkg/workflow/tools_types.go` to reference this spec version after the removal.
+**Migration command**: `gh aw fix` replaces `repos:` with `allowed-repos:` when the latter is absent. The codemod leaves configurations containing both fields unchanged for manual review.
 
 ---
 
@@ -655,7 +656,7 @@ When the extensibility model for future MCP servers (Jira, WorkIQ) changes:
 
 ### Version 0.2.0
 
-- Records `repos` as a deprecated alias for `allowed-repos`. A dedicated removal tracker has not been opened, so removal is not scheduled.
+- Originally recorded `repos` as a deprecated alias for `allowed-repos`; the alias was subsequently removed.
 
 ### 2026-11-04
 

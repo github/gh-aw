@@ -139,7 +139,7 @@ func TestHasDIFCProxyNeeded(t *testing.T) {
 				Tools: map[string]any{
 					"github": map[string]any{
 						"min-integrity": "approved",
-						"repos":         "all",
+						"allowed-repos": "all",
 					},
 				},
 				RepoMemoryConfig: &RepoMemoryConfig{
@@ -261,10 +261,10 @@ func TestGetDIFCProxyPolicyJSON(t *testing.T) {
 			expectedAbsent:   []string{"blocked-users", "approval-labels", "steps.parse-guard-vars", "__GH_AW_GUARD_EXPR"},
 		},
 		{
-			name: "min-integrity and repos",
+			name: "min-integrity and allowed-repos",
 			githubTool: map[string]any{
 				"min-integrity": "merged",
-				"repos":         "all",
+				"allowed-repos": "all",
 			},
 			expectedContains: []string{`"allow-only"`, `"min-integrity":"merged"`, `"repos":"all"`},
 			expectedAbsent:   []string{"blocked-users", "approval-labels"},
@@ -334,33 +334,60 @@ func TestGitHubGuardPolicyRepositoryScopes(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		for _, field := range []string{"allowed-repos", "repos"} {
-			t.Run(tt.name+"/"+field, func(t *testing.T) {
-				config := map[string]any{
-					field:           tt.repos,
-					"min-integrity": "approved",
+		t.Run(tt.name, func(t *testing.T) {
+			config := map[string]any{
+				"allowed-repos": tt.repos,
+				"min-integrity": "approved",
+			}
+			gatewayJSON, err := json.Marshal(getGitHubGuardPolicies(config))
+			require.NoError(t, err)
+			expectedJSON, err := json.Marshal(tt.expected)
+			require.NoError(t, err)
+			for name, policyJSON := range map[string]string{
+				"gateway":    string(gatewayJSON),
+				"CLI proxy":  buildCLIProxyPolicyJSON(config, &WorkflowData{SandboxConfig: &SandboxConfig{}}),
+				"DIFC proxy": getDIFCProxyPolicyJSON(config, nil, nil),
+			} {
+				t.Run(name, func(t *testing.T) {
+					var policy struct {
+						AllowOnly struct {
+							Repos json.RawMessage `json:"repos"`
+						} `json:"allow-only"`
+					}
+					require.NoError(t, json.Unmarshal([]byte(policyJSON), &policy))
+					assert.JSONEq(t, string(expectedJSON), string(policy.AllowOnly.Repos))
+				})
+			}
+		})
+	}
+}
+
+func TestGitHubGuardPolicyLegacyReposFailsClosed(t *testing.T) {
+	for _, config := range []map[string]any{
+		{"repos": "owner/repo"},
+		{"repos": nil, "min-integrity": "approved"},
+		{"repos": "owner/repo", "allowed-repos": "all", "min-integrity": "approved"},
+	} {
+		gatewayJSON, err := json.Marshal(getGitHubGuardPolicies(config))
+		require.NoError(t, err)
+		for name, policyJSON := range map[string]string{
+			"gateway":    string(gatewayJSON),
+			"CLI proxy":  buildCLIProxyPolicyJSON(config, &WorkflowData{SandboxConfig: &SandboxConfig{}}),
+			"DIFC proxy": getDIFCProxyPolicyJSON(config, nil, nil),
+		} {
+			t.Run(name, func(t *testing.T) {
+				var policy struct {
+					AllowOnly struct {
+						Repos json.RawMessage `json:"repos"`
+					} `json:"allow-only"`
 				}
-				gatewayJSON, err := json.Marshal(getGitHubGuardPolicies(config))
-				require.NoError(t, err)
-				expectedJSON, err := json.Marshal(tt.expected)
-				require.NoError(t, err)
-				for name, policyJSON := range map[string]string{
-					"gateway":    string(gatewayJSON),
-					"CLI proxy":  buildCLIProxyPolicyJSON(config, &WorkflowData{SandboxConfig: &SandboxConfig{}}),
-					"DIFC proxy": getDIFCProxyPolicyJSON(config, nil, nil),
-				} {
-					t.Run(name, func(t *testing.T) {
-						var policy struct {
-							AllowOnly struct {
-								Repos json.RawMessage `json:"repos"`
-							} `json:"allow-only"`
-						}
-						require.NoError(t, json.Unmarshal([]byte(policyJSON), &policy))
-						assert.JSONEq(t, string(expectedJSON), string(policy.AllowOnly.Repos))
-					})
-				}
+				require.NoError(t, json.Unmarshal([]byte(policyJSON), &policy))
+				assert.JSONEq(t, `[]`, string(policy.AllowOnly.Repos))
 			})
 		}
+		_, repos, _ := githubLockdownStepConfiguredGuardValues(config)
+		assert.Equal(t, "[]", repos)
+		assert.Equal(t, []string{}, deriveSafeOutputsGuardPolicyFromGitHub(config)["write-sink"].(map[string]any)["accept"])
 	}
 }
 

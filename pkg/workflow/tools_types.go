@@ -420,9 +420,7 @@ type GitHubToolConfig struct {
 	// Guard policy fields (flat syntax under github:)
 	// AllowedRepos defines the access scope for policy enforcement.
 	// Supports: "all", "public", or an array of patterns ["owner/repo", "owner/*"] (lowercase)
-	AllowedRepos GitHubReposScope `yaml:"allowed-repos,omitempty"`
-	// Repos is deprecated. Use AllowedRepos (yaml:"allowed-repos") instead.
-	Repos                          GitHubReposScope `yaml:"repos,omitempty"`
+	AllowedRepos                   GitHubReposScope `yaml:"allowed-repos,omitempty"`
 	reposParseErr                  error
 	unsupportedAccessControlFields []string
 	// MinIntegrity defines the minimum integrity level required: "none", "unapproved", "approved", "merged"

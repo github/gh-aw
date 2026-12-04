@@ -5189,25 +5189,10 @@
                   ]
                 },
                 "repos": {
-                  "description": "Deprecated. Use 'allowed-repos' instead.",
+                  "description": "Unsupported. Use 'allowed-repos' instead.",
                   "deprecated": true,
-                  "x-deprecation-message": "'tools.github.repos' is deprecated. Use 'tools.github.allowed-repos' instead. Run 'gh aw fix' to automatically migrate.",
-                  "oneOf": [
-                    {
-                      "type": "string",
-                      "enum": ["all", "public", "${{ github.repository }}"],
-                      "description": "Allow access to all repositories ('all'), only public repositories ('public'), or the current repository ('${{ github.repository }}')"
-                    },
-                    {
-                      "type": "array",
-                      "description": "Allow access to specific repositories using patterns (e.g., 'owner/repo', 'owner/*', 'owner/prefix*')",
-                      "items": {
-                        "type": "string",
-                        "description": "Repository pattern in the format 'owner/repo', 'owner/*' (all repos under owner), or 'owner/prefix*' (repos with name prefix)"
-                      },
-                      "minItems": 1
-                    }
-                  ]
+                  "not": {},
+                  "x-deprecation-message": "'tools.github.repos' is no longer supported. Use 'tools.github.allowed-repos' instead. Run 'gh aw fix' to automatically migrate."
                 },
                 "min-integrity": {
                   "type": "string",
