@@ -25,6 +25,7 @@ var testSHAResolutionRetryDelays = []time.Duration{
 }
 
 func TestFetchLocalWorkflow(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		content     string
@@ -57,6 +58,7 @@ This is a test.
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			// Create a temporary file
 			tempDir := t.TempDir()
 			tempFile := filepath.Join(tempDir, "test-workflow.md")
@@ -84,6 +86,7 @@ This is a test.
 }
 
 func TestFetchLocalWorkflow_NonExistentFile(t *testing.T) {
+	t.Parallel()
 	spec := &WorkflowSpec{
 		WorkflowPath: "/nonexistent/path/to/workflow.md",
 		WorkflowName: "nonexistent-workflow",
@@ -97,6 +100,7 @@ func TestFetchLocalWorkflow_NonExistentFile(t *testing.T) {
 }
 
 func TestFetchLocalWorkflow_DirectoryInsteadOfFile(t *testing.T) {
+	t.Parallel()
 	tempDir := t.TempDir()
 
 	spec := &WorkflowSpec{
@@ -237,6 +241,7 @@ func TestResolveCommitSHAWithRetries_ContextCanceledDuringBackoff(t *testing.T) 
 }
 
 func TestFetchIncludeFromSource_WorkflowSpecParsing(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		includePath   string
@@ -307,6 +312,7 @@ func TestFetchIncludeFromSource_WorkflowSpecParsing(t *testing.T) {
 }
 
 func TestFetchIncludeFromSource_SectionExtraction(t *testing.T) {
+	t.Parallel()
 	// Test that section is consistently extracted regardless of path type
 	tests := []struct {
 		name          string
@@ -350,6 +356,7 @@ func TestFetchIncludeFromSource_SectionExtraction(t *testing.T) {
 }
 
 func TestGetParentDir(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		path     string
@@ -393,6 +400,7 @@ func TestGetParentDir(t *testing.T) {
 // TestFetchAndSaveRemoteFrontmatterImports_NoImports verifies that the function
 // is a no-op when the workflow has no imports field.
 func TestFetchAndSaveRemoteFrontmatterImports_NoImports(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 ---
@@ -420,6 +428,7 @@ engine: copilot
 // TestFetchAndSaveRemoteFrontmatterImports_EmptyRepoSlug verifies that the function
 // is a no-op when the spec has no remote repo (local workflow).
 func TestFetchAndSaveRemoteFrontmatterImports_EmptyRepoSlug(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 imports:
@@ -447,6 +456,7 @@ imports:
 // TestFetchAndSaveRemoteFrontmatterImports_WorkflowSpecSkipped verifies that imports
 // that are already in workflowspec format (owner/repo/path@ref) are skipped.
 func TestFetchAndSaveRemoteFrontmatterImports_WorkflowSpecSkipped(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 imports:
@@ -479,6 +489,7 @@ imports:
 // equivalent string-form import would be.  This exercises the map-item branch added to
 // handle uses:/path: object imports.
 func TestFetchAndSaveRemoteFrontmatterImports_UsesFormSkippedWhenWorkflowSpec(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 imports:
@@ -509,6 +520,7 @@ imports:
 }
 
 func TestFetchAndSaveRemoteFrontmatterImports_NoImportsNoOpTracker(t *testing.T) {
+	t.Parallel()
 	// Build a minimal FileTracker without calling NewFileTracker (which requires a real
 	// git repository). We only need the tracking lists populated.
 	tracker := &FileTracker{
@@ -540,6 +552,7 @@ engine: copilot
 // pointing to the same file via different #section fragments are treated as one file
 // (deduplication via the shared seen set).
 func TestFetchAndSaveRemoteFrontmatterImports_SectionStrippedDedup(t *testing.T) {
+	t.Parallel()
 	// Both imports resolve to the same base file after stripping the #section fragment.
 	// The first triggers a (failing) download attempt; the second is deduplicated and never
 	// even reaches the download step.  Both use relative paths so the workflowspec-format
@@ -580,6 +593,7 @@ imports:
 // import whose target file already exists on disk is skipped (not re-downloaded) when force=false.
 // Because the existence check happens before the download, this test requires no network access.
 func TestFetchAndSaveRemoteFrontmatterImports_SkipExistingWithoutForce(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	sharedDir := filepath.Join(tmpDir, "shared")
 	require.NoError(t, os.MkdirAll(sharedDir, 0755))
@@ -628,6 +642,7 @@ imports:
 // workflowBaseDir="" and path.Join("", "../etc/passwd") = "../etc/passwd", which
 // triggers the explicit ".." rejection before any network call.
 func TestFetchAndSaveRemoteFrontmatterImports_PathTraversal(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		importPath string
@@ -770,6 +785,7 @@ func TestRunRemoteDependencyStepsPolicies(t *testing.T) {
 }
 
 func TestFetchAndSaveRemoteIncludes_PathTraversalRejected(t *testing.T) {
+	t.Parallel()
 	mockFetch := func(_ context.Context, _ string, _ *WorkflowSpec, _ bool) ([]byte, string, error) {
 		return []byte("# include body\n"), "", nil
 	}
@@ -791,6 +807,7 @@ func TestFetchAndSaveRemoteIncludes_PathTraversalRejected(t *testing.T) {
 }
 
 func TestFetchAndSaveRemoteIncludes_NestedTraversalRejected(t *testing.T) {
+	t.Parallel()
 	mockFetch := func(_ context.Context, _ string, _ *WorkflowSpec, _ bool) ([]byte, string, error) {
 		return []byte("# include body\n"), "", nil
 	}
@@ -813,6 +830,7 @@ func TestFetchAndSaveRemoteIncludes_NestedTraversalRejected(t *testing.T) {
 }
 
 func TestFetchAndSaveRemoteIncludes_SharedIncludeStaysUnderSharedDir(t *testing.T) {
+	t.Parallel()
 	mockFetch := func(_ context.Context, _ string, _ *WorkflowSpec, _ bool) ([]byte, string, error) {
 		return []byte("# include body\n"), "", nil
 	}
@@ -834,6 +852,7 @@ func TestFetchAndSaveRemoteIncludes_SharedIncludeStaysUnderSharedDir(t *testing.
 }
 
 func TestFetchAndSaveRemoteIncludes_ReturnsScannerErrors(t *testing.T) {
+	t.Parallel()
 	spec := &WorkflowSpec{RepoSpec: RepoSpec{RepoSlug: "github/gh-aw"}}
 	err := fetchAndSaveRemoteIncludesWithOptions(t.Context(), strings.Repeat("x", 64*1024+1), includesFetchOptions{spec: spec})
 	require.ErrorContains(t, err, "failed to scan workflow content for includes")
@@ -842,6 +861,7 @@ func TestFetchAndSaveRemoteIncludes_ReturnsScannerErrors(t *testing.T) {
 // TestFetchAndSaveRemoteFrontmatterImports_InvalidRepoSlug verifies that an invalid
 // RepoSlug (not in owner/repo format) causes the function to return early without error.
 func TestFetchAndSaveRemoteFrontmatterImports_InvalidRepoSlug(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 imports:
@@ -870,6 +890,7 @@ imports:
 // is resolved relative to the importing file's directory rather than the original
 // workflow base directory. This mirrors the compiler's determineNestedBaseDir logic.
 func TestFetchFrontmatterImportsRecursive_SiblingPathResolution(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 
 	// Track which remote paths the downloader is asked for, and return minimal content.
@@ -923,6 +944,7 @@ imports:
 // also covers sibling-path resolution: the transitive dep uses a bare filename, so it
 // should resolve to the shared file's directory, not the workflow root.
 func TestFetchFrontmatterImportsRecursive_RecurseIntoExistingFile(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	sharedDir := filepath.Join(tmpDir, "shared")
 	require.NoError(t, os.MkdirAll(sharedDir, 0755))
@@ -1079,6 +1101,7 @@ func TestFetchFrontmatterImportsRecursive_PreservesRelativeLayout(t *testing.T) 
 }
 
 func TestFetchFrontmatterImportsRecursive_RejectsUnsafeDestinations(t *testing.T) {
+	t.Parallel()
 	for _, strict := range []bool{false, true} {
 		for _, tt := range []struct {
 			baseDir    string
@@ -1122,6 +1145,7 @@ func TestFetchFrontmatterImportsRecursive_RejectsUnsafeDestinations(t *testing.T
 }
 
 func TestFetchFrontmatterImportsRecursive_RejectsSymlinkEscape(t *testing.T) {
+	t.Parallel()
 	repoRoot := t.TempDir()
 	require.NoError(t, initTestGitRepo(repoRoot))
 	outside := t.TempDir()
@@ -1143,6 +1167,7 @@ func TestFetchFrontmatterImportsRecursive_RejectsSymlinkEscape(t *testing.T) {
 }
 
 func TestFetchFrontmatterImportsRecursive_CustomDestinationBoundary(t *testing.T) {
+	t.Parallel()
 	repoRoot := t.TempDir()
 	require.NoError(t, initTestGitRepo(repoRoot))
 	opts := frontmatterImportsOpts{
@@ -1160,6 +1185,7 @@ func TestFetchFrontmatterImportsRecursive_CustomDestinationBoundary(t *testing.T
 }
 
 func TestFetchFrontmatterImportsRecursive_CustomDestinationInDirectory(t *testing.T) {
+	t.Parallel()
 	repoRoot := t.TempDir()
 	require.NoError(t, initTestGitRepo(repoRoot))
 	targetDir := filepath.Join(repoRoot, "workflows")
@@ -1182,6 +1208,7 @@ func TestFetchFrontmatterImportsRecursive_CustomDestinationInDirectory(t *testin
 }
 
 func TestFetchFrontmatterImportsRecursive_CustomDestinationRejectsEscapingImport(t *testing.T) {
+	t.Parallel()
 	repoRoot := t.TempDir()
 	require.NoError(t, initTestGitRepo(repoRoot))
 	targetDir := filepath.Join(repoRoot, "workflows")
@@ -1201,6 +1228,7 @@ func TestFetchFrontmatterImportsRecursive_CustomDestinationRejectsEscapingImport
 }
 
 func TestFetchFrontmatterImportsRecursive_AbsoluteInRootSymlinks(t *testing.T) {
+	t.Parallel()
 	repoRoot := t.TempDir()
 	require.NoError(t, initTestGitRepo(repoRoot))
 	promptsDir := filepath.Join(repoRoot, ".github", "prompts")
@@ -1240,6 +1268,7 @@ func TestFetchFrontmatterImportsRecursive_AbsoluteInRootSymlinks(t *testing.T) {
 }
 
 func TestFetchFrontmatterImportsRecursive_AbsoluteInRootSymlinkParent(t *testing.T) {
+	t.Parallel()
 	repoRoot := t.TempDir()
 	require.NoError(t, initTestGitRepo(repoRoot))
 	targetDir := filepath.Join(repoRoot, ".github", "shared-prompts")
@@ -1262,6 +1291,7 @@ func TestFetchFrontmatterImportsRecursive_AbsoluteInRootSymlinkParent(t *testing
 }
 
 func TestFetchFrontmatterImportsRecursive_RejectsImportOutsideGitHubBoundary(t *testing.T) {
+	t.Parallel()
 	repoRoot := t.TempDir()
 	require.NoError(t, initTestGitRepo(repoRoot))
 	opts := frontmatterImportsOpts{
@@ -1300,6 +1330,7 @@ func TestFetchFrontmatterImportsRecursive_WarnsWhenDestinationRootCannotOpen(t *
 }
 
 func TestFetchFrontmatterImportsRecursive_RejectsDanglingSymlinkEscape(t *testing.T) {
+	t.Parallel()
 	repoRoot := t.TempDir()
 	require.NoError(t, initTestGitRepo(repoRoot))
 	outsidePath := filepath.Join(t.TempDir(), "review.md")
@@ -1321,6 +1352,7 @@ func TestFetchFrontmatterImportsRecursive_RejectsDanglingSymlinkEscape(t *testin
 }
 
 func TestFetchAndSaveRemoteRuntimeImports_EmptyRepoSlug(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
 	require.NoError(t, os.MkdirAll(workflowsDir, 0o755))
@@ -1339,6 +1371,7 @@ func TestFetchAndSaveRemoteRuntimeImports_EmptyRepoSlug(t *testing.T) {
 }
 
 func TestFetchAndSaveRemoteRuntimeImports_RejectsRemoteImportsWithoutFetching(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
 	require.NoError(t, os.MkdirAll(workflowsDir, 0o755))
@@ -1375,6 +1408,7 @@ func TestFetchAndSaveRemoteRuntimeImports_RejectsRemoteImportsWithoutFetching(t 
 // path contains a "/" (e.g. "shared/helper.md"), the path is used as-is
 // rather than being incorrectly prefixed with currentBaseDir.
 func TestFetchFrontmatterImportsRecursive_RepoRootSlashPath(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 
 	var downloadedPaths []string
@@ -1420,6 +1454,7 @@ imports:
 // TestExtractDispatchWorkflowNames_ArrayFormat verifies that workflow names are extracted
 // from the dispatch-workflow array (shorthand) format.
 func TestExtractDispatchWorkflowNames_ArrayFormat(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 safe-outputs:
@@ -1437,6 +1472,7 @@ safe-outputs:
 // TestExtractDispatchWorkflowNames_MapFormat verifies that workflow names are extracted
 // from the dispatch-workflow map format (with explicit workflows key).
 func TestExtractDispatchWorkflowNames_MapFormat(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 safe-outputs:
@@ -1455,6 +1491,7 @@ safe-outputs:
 // TestExtractDispatchWorkflowNames_SkipMacros verifies that workflow names containing
 // GitHub Actions expression syntax are filtered out.
 func TestExtractDispatchWorkflowNames_SkipMacros(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 safe-outputs:
@@ -1474,6 +1511,7 @@ safe-outputs:
 // TestExtractDispatchWorkflowNames_NoSafeOutputs verifies that an empty slice is returned
 // when there is no safe-outputs section.
 func TestExtractDispatchWorkflowNames_NoSafeOutputs(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 ---
@@ -1487,6 +1525,7 @@ engine: copilot
 // TestExtractDispatchWorkflowNames_NoDispatchWorkflow verifies that an empty slice is returned
 // when safe-outputs exists but has no dispatch-workflow key.
 func TestExtractDispatchWorkflowNames_NoDispatchWorkflow(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 safe-outputs:
@@ -1501,6 +1540,7 @@ safe-outputs:
 
 // TestExtractDispatchWorkflowNames_AllMacros verifies that all-macro lists return an empty slice.
 func TestExtractDispatchWorkflowNames_AllMacros(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 safe-outputs:
@@ -1520,6 +1560,7 @@ safe-outputs:
 // TestFetchAndSaveRemoteDispatchWorkflows_NoSafeOutputs verifies that the function is a
 // no-op when the workflow has no safe-outputs section.
 func TestFetchAndSaveRemoteDispatchWorkflows_NoSafeOutputs(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 ---
@@ -1546,6 +1587,7 @@ engine: copilot
 // TestFetchAndSaveRemoteDispatchWorkflows_EmptyRepoSlug verifies that the function is a
 // no-op when the spec has no remote repo (local workflow).
 func TestFetchAndSaveRemoteDispatchWorkflows_EmptyRepoSlug(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 safe-outputs:
@@ -1574,6 +1616,7 @@ safe-outputs:
 // TestFetchAndSaveRemoteDispatchWorkflows_OnlyMacros verifies that when all workflow names
 // are GitHub Actions macro syntax, no download is attempted and the function is a no-op.
 func TestFetchAndSaveRemoteDispatchWorkflows_OnlyMacros(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 safe-outputs:
@@ -1604,6 +1647,7 @@ safe-outputs:
 // TestFetchAndSaveRemoteDispatchWorkflows_SkipExistingWithoutForce verifies that an existing
 // dispatch workflow file is not re-downloaded when force=false.
 func TestFetchAndSaveRemoteDispatchWorkflows_SkipExistingWithoutForce(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	// Pre-existing file with a matching source field so it is treated as same-source (skip).
 	existingContent := []byte(`---
@@ -1644,6 +1688,7 @@ safe-outputs:
 // TestFetchAndSaveRemoteDispatchWorkflows_TrackerUpdated verifies that a pre-existing file
 // that is skipped due to force=false does NOT appear in any tracker list.
 func TestFetchAndSaveRemoteDispatchWorkflows_TrackerNoOpOnExisting(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	existingFile := filepath.Join(tmpDir, "dep.md")
 	// Pre-existing file with a matching source field so it is treated as same-source (skip).
@@ -1685,6 +1730,7 @@ safe-outputs:
 // TestFetchAndSaveRemoteDispatchWorkflows_InvalidRepoSlug verifies that an invalid
 // RepoSlug (not in owner/repo format) causes the function to return early without error.
 func TestFetchAndSaveRemoteDispatchWorkflows_InvalidRepoSlug(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 safe-outputs:
@@ -1714,6 +1760,7 @@ safe-outputs:
 // TestFetchAndSaveRemoteCallWorkflows_NoSafeOutputs verifies the function is a no-op when
 // the workflow has no safe-outputs section.
 func TestFetchAndSaveRemoteCallWorkflows_NoSafeOutputs(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 ---
@@ -1740,6 +1787,7 @@ engine: copilot
 // TestFetchAndSaveRemoteCallWorkflows_EmptyRepoSlug verifies the function is a no-op for
 // local workflows.
 func TestFetchAndSaveRemoteCallWorkflows_EmptyRepoSlug(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 safe-outputs:
@@ -1768,6 +1816,7 @@ safe-outputs:
 // TestFetchAndSaveRemoteCallWorkflows_OnlyMacros verifies that macro-only worker lists
 // are skipped without error.
 func TestFetchAndSaveRemoteCallWorkflows_OnlyMacros(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 safe-outputs:
@@ -1797,6 +1846,7 @@ safe-outputs:
 // TestFetchAndSaveRemoteCallWorkflows_SkipExistingWithoutForce verifies that a pre-existing
 // worker from the same source is silently skipped.
 func TestFetchAndSaveRemoteCallWorkflows_SkipExistingWithoutForce(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	// Pre-existing worker whose source matches what we would install.
 	existingContent := []byte(`---
@@ -1837,6 +1887,7 @@ safe-outputs:
 // TestFetchAndSaveRemoteCallWorkflows_ConflictDifferentSource verifies that an existing
 // worker from a different source causes an error when force=false.
 func TestFetchAndSaveRemoteCallWorkflows_ConflictDifferentSource(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	conflictContent := `---
 source: otherorg/other-repo/.github/workflows/worker.md@v1
@@ -1871,6 +1922,7 @@ safe-outputs:
 // TestFetchAndSaveRemoteCallWorkflows_DownloadsWorker verifies that a worker is fetched
 // from the remote repository and written with a source field.
 func TestFetchAndSaveRemoteCallWorkflows_DownloadsWorker(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 
 	workerContent := `---
@@ -1923,6 +1975,7 @@ safe-outputs:
 // TestFetchAndSaveRemoteCallWorkflows_YmlFallback verifies that when the .md download
 // fails, the function retries with a .yml extension.
 func TestFetchAndSaveRemoteCallWorkflows_YmlFallback(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 
 	ymlContent := `name: Reusable worker
@@ -1976,6 +2029,7 @@ safe-outputs:
 }
 
 func TestFetchAndSaveRemoteDispatchWorkflows_YmlFallback(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	ymlContent := `name: Dispatched workflow
 on:
@@ -2015,6 +2069,7 @@ safe-outputs:
 // TestFetchAndSaveRemoteDispatchWorkflows_ConflictDifferentSource verifies that an existing
 // dispatch workflow from a different source causes an error when force=false.
 func TestFetchAndSaveRemoteDispatchWorkflows_ConflictDifferentSource(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	conflictContent := `---
 source: otherorg/other-repo/.github/workflows/worker.md@v1
@@ -2055,6 +2110,7 @@ safe-outputs:
 // called with the original file content (i.e. before os.WriteFile overwrites it), so that
 // RollbackAllFiles can restore the correct previous state.
 func TestFetchAndSaveRemoteDispatchWorkflows_TrackingBeforeWrite(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 
 	originalContent := `---
@@ -2114,6 +2170,7 @@ safe-outputs:
 // called with the original file content (i.e. before os.WriteFile overwrites it), so that
 // RollbackAllFiles can restore the correct previous state.
 func TestFetchAndSaveRemoteCallWorkflows_TrackingBeforeWrite(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 
 	originalContent := `---
@@ -2172,6 +2229,7 @@ safe-outputs:
 // TestFetchAndSaveRemoteCallWorkflows_MapFormConfig verifies that the map-form
 // call-workflow configuration (workflows: [...]) is also handled.
 func TestFetchAndSaveRemoteCallWorkflows_MapFormConfig(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 
 	downloader := func(_ context.Context, _, _, remotePath, _ string) ([]byte, error) {
@@ -2212,6 +2270,7 @@ safe-outputs:
 // TestFetchAndSaveRemoteResources_NoResources verifies that the function is a no-op when the
 // workflow has no resources field.
 func TestFetchAndSaveRemoteResources_NoResources(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 on: issues
@@ -2238,6 +2297,7 @@ on: issues
 
 // TestFetchAndSaveRemoteResources_EmptyRepoSlug verifies that the function is a no-op for local workflows.
 func TestFetchAndSaveRemoteResources_EmptyRepoSlug(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 on: issues
@@ -2265,6 +2325,7 @@ resources:
 
 // TestFetchAndSaveRemoteResources_MacroRejected verifies that resources with macro syntax return an error.
 func TestFetchAndSaveRemoteResources_MacroRejected(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 on: issues
@@ -2295,6 +2356,7 @@ resources:
 // TestFetchAndSaveRemoteResources_SkipExistingWithoutForce verifies that an existing resource
 // file is not re-downloaded when force=false.
 func TestFetchAndSaveRemoteResources_SkipExistingWithoutForce(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	// Pre-existing file with a matching source field so it is treated as same-source (skip).
 	existingContent := []byte(`---
@@ -2333,6 +2395,7 @@ resources:
 
 // TestFetchAndSaveRemoteResources_PathTraversal verifies that path traversal attempts are rejected.
 func TestFetchAndSaveRemoteResources_PathTraversal(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 on: issues
@@ -2362,6 +2425,7 @@ resources:
 
 // TestFetchAndSaveRemoteResources_InvalidRepoSlug verifies early return for invalid slug.
 func TestFetchAndSaveRemoteResources_InvalidRepoSlug(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 on: issues
@@ -2389,6 +2453,7 @@ resources:
 // TestFetchAndSaveRemoteResources_TrackerNoOpOnExisting verifies that a pre-existing resource
 // that is skipped (force=false) does NOT appear in any tracker list.
 func TestFetchAndSaveRemoteResources_TrackerNoOpOnExisting(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	existingFile := filepath.Join(tmpDir, "resource.md")
 	// Pre-existing file with a matching source field so it is treated as same-source (skip).
@@ -2436,6 +2501,7 @@ resources:
 // TestFetchAndSaveDispatchWorkflowsFromParsedFile_EmptyRepoSlug verifies that a local
 // (non-remote) workflow is a no-op.
 func TestFetchAndSaveDispatchWorkflowsFromParsedFile_EmptyRepoSlug(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	spec := &WorkflowSpec{
 		RepoSpec:     RepoSpec{RepoSlug: ""},
@@ -2452,6 +2518,7 @@ func TestFetchAndSaveDispatchWorkflowsFromParsedFile_EmptyRepoSlug(t *testing.T)
 // TestFetchAndSaveDispatchWorkflowsFromParsedFile_InvalidRepoSlug verifies that an invalid
 // RepoSlug (not owner/repo format) is a no-op.
 func TestFetchAndSaveDispatchWorkflowsFromParsedFile_InvalidRepoSlug(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	spec := &WorkflowSpec{
 		RepoSpec:     RepoSpec{RepoSlug: "not-valid"},
@@ -2468,6 +2535,7 @@ func TestFetchAndSaveDispatchWorkflowsFromParsedFile_InvalidRepoSlug(t *testing.
 // TestFetchAndSaveDispatchWorkflowsFromParsedFile_ParseFailure verifies that a missing or
 // unparseable workflow file is handled silently (best-effort no-op).
 func TestFetchAndSaveDispatchWorkflowsFromParsedFile_ParseFailure(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	spec := &WorkflowSpec{
 		RepoSpec:     RepoSpec{RepoSlug: "github/gh-aw", Version: "main"},
@@ -2485,6 +2553,7 @@ func TestFetchAndSaveDispatchWorkflowsFromParsedFile_ParseFailure(t *testing.T) 
 // TestFetchAndSaveDispatchWorkflowsFromParsedFile_NoDispatchWorkflows verifies that a
 // workflow with no safe-outputs dispatch-workflow config is a no-op.
 func TestFetchAndSaveDispatchWorkflowsFromParsedFile_NoDispatchWorkflows(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
 	require.NoError(t, os.MkdirAll(workflowsDir, 0755))
@@ -2531,6 +2600,7 @@ permissions:
 // parsed (merged) safe-outputs config, finds the file already present, and skips without
 // modifying it.
 func TestFetchAndSaveDispatchWorkflowsFromParsedFile_SharedWorkflow_SkipExisting(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
 	sharedDir := filepath.Join(workflowsDir, "shared")
@@ -2589,6 +2659,7 @@ Process incoming issues.
 // that a pre-existing dispatch workflow discovered via a shared workflow import does NOT appear
 // in the tracker's created or modified lists when force=false.
 func TestFetchAndSaveDispatchWorkflowsFromParsedFile_SharedWorkflow_TrackerNoOpOnExisting(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
 	sharedDir := filepath.Join(workflowsDir, "shared")
@@ -2647,6 +2718,7 @@ imports:
 // that workflow names containing GitHub Actions expression syntax (${{) in the merged
 // dispatch-workflow list are silently skipped.
 func TestFetchAndSaveDispatchWorkflowsFromParsedFile_SharedWorkflow_MacroWorkflowSkipped(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
 	sharedDir := filepath.Join(workflowsDir, "shared")
@@ -2704,14 +2776,17 @@ imports:
 // ---------------------------------------------------------------------------
 
 func TestSourceRepoLabel_NonEmpty(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, "github/gh-aw", sourceRepoLabel("github/gh-aw"), "non-empty repo should pass through")
 }
 
 func TestSourceRepoLabel_Empty(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, "(no source field)", sourceRepoLabel(""), "empty repo should return placeholder label")
 }
 
 func TestReadSourceRepoFromFile_ValidSource(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	f := filepath.Join(dir, "wf.md")
 	content := `---
@@ -2724,6 +2799,7 @@ source: github/gh-aw/.github/workflows/wf.md@abc123
 }
 
 func TestReadSourceRepoFromFile_NoSource(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	f := filepath.Join(dir, "wf.md")
 	content := "---\non: push\n---\n# No source\n"
@@ -2732,10 +2808,12 @@ func TestReadSourceRepoFromFile_NoSource(t *testing.T) {
 }
 
 func TestReadSourceRepoFromFile_MissingFile(t *testing.T) {
+	t.Parallel()
 	assert.Empty(t, readSourceRepoFromFile("/nonexistent/file.md"), "should return empty string for missing file")
 }
 
 func TestReadSourceRepoFromFile_ShortSource(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	f := filepath.Join(dir, "wf.md")
 	content := "---\nsource: only-one-segment\n---\n# Workflow\n"
@@ -2750,6 +2828,7 @@ func TestReadSourceRepoFromFile_ShortSource(t *testing.T) {
 // TestFetchDispatchWorkflows_ConflictDifferentSource verifies that an error is returned
 // when a dispatch-workflow target file already exists with a different source repo.
 func TestFetchDispatchWorkflows_ConflictDifferentSource(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	workflowsDir := dir
 
@@ -2786,6 +2865,7 @@ safe-outputs:
 // TestFetchDispatchWorkflows_SameSourceSkips verifies that an existing dispatch-workflow
 // file from the SAME source repo is silently skipped without error.
 func TestFetchDispatchWorkflows_SameSourceSkips(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	workflowsDir := dir
 
@@ -2823,6 +2903,7 @@ safe-outputs:
 // TestFetchDispatchWorkflows_NoSourceConflict verifies that a file with no source field
 // is treated as a conflict (unknown origin).
 func TestFetchDispatchWorkflows_NoSourceConflict(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	workflowsDir := dir
 
@@ -2851,6 +2932,7 @@ safe-outputs:
 
 // TestFetchDispatchWorkflows_ForceOverwritesConflict verifies that --force bypasses conflict detection.
 func TestFetchDispatchWorkflows_ForceOverwritesConflict(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	// Pre-existing file from a DIFFERENT source — would conflict without force
@@ -2887,6 +2969,7 @@ safe-outputs:
 }
 
 func TestFetchAndSaveRemoteDispatchWorkflows_FetchesNestedFrontmatterImports(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	originalDownloadRemoteImportFile := downloadRemoteImportFile
 	t.Cleanup(func() {
@@ -2946,6 +3029,7 @@ imports:
 // TestFetchResources_MarkdownConflictDifferentSource verifies that an error is returned
 // when a markdown resource file exists from a different source.
 func TestFetchResources_MarkdownConflictDifferentSource(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	// Pre-existing markdown resource from a DIFFERENT source
@@ -2976,6 +3060,7 @@ resources:
 // TestFetchResources_NonMarkdownConflict verifies that a non-markdown resource that already
 // exists always triggers a conflict error (no source tracking for non-markdown files).
 func TestFetchResources_NonMarkdownConflict(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	// Pre-existing .yml resource (no source tracking)
@@ -3001,6 +3086,7 @@ resources:
 // TestFetchResources_MarkdownSameSourceSkips verifies that an existing markdown resource
 // from the same source repo is silently skipped without error.
 func TestFetchResources_MarkdownSameSourceSkips(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	// Pre-existing markdown resource from the SAME source
@@ -3034,6 +3120,7 @@ resources:
 // TestFetchDispatchWorkflowsFromParsed_ConflictWarnsAndContinues verifies that a conflict
 // in the post-write phase emits a warning but does NOT return an error (best-effort).
 func TestFetchDispatchWorkflowsFromParsed_ConflictWarnsAndContinues(t *testing.T) {
+	t.Parallel()
 	workflowsDir := t.TempDir()
 
 	// Main workflow: has dispatch-workflow: [triage-issue]
@@ -3082,6 +3169,7 @@ source: otherorg/other-repo/.github/workflows/triage-issue.md@v1
 // TestFetchAllRemoteDependencies_NoDependencies verifies that a workflow with no
 // includes, imports, dispatch workflows, or resources succeeds with no files created.
 func TestFetchAllRemoteDependencies_NoDependencies(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 ---
@@ -3105,6 +3193,7 @@ engine: copilot
 // TestFetchAllRemoteDependencies_LocalSpecNoOp verifies that when the spec has an empty
 // RepoSlug (a local workflow), all fetch operations are skipped and the function succeeds.
 func TestFetchAllRemoteDependencies_LocalSpecNoOp(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 safe-outputs:
@@ -3132,6 +3221,7 @@ safe-outputs:
 // are treated as best-effort: a non-optional @include that cannot be resolved does not
 // cause fetchAllRemoteDependencies to return an error.
 func TestFetchAllRemoteDependencies_IncludeErrorSwallowed(t *testing.T) {
+	t.Parallel()
 	// A non-optional @include with a relative path and no RepoSlug will fail to resolve,
 	// but that error should be swallowed by fetchAllRemoteDependencies.
 	content := `---
@@ -3156,6 +3246,7 @@ engine: copilot
 // detected when fetching dispatch-workflow dependencies is returned to the caller.
 // The conflict is detected before any network call, so no real download occurs.
 func TestFetchAllRemoteDependencies_DispatchConflictPropagated(t *testing.T) {
+	t.Parallel()
 	tmpDir := t.TempDir()
 
 	// Pre-existing dispatch workflow from a DIFFERENT source repo.
@@ -3190,6 +3281,7 @@ safe-outputs:
 // path containing GitHub Actions expression syntax causes an error that is propagated.
 // This check occurs before any network call, so no download is attempted.
 func TestFetchAllRemoteDependencies_ResourceMacroErrorPropagated(t *testing.T) {
+	t.Parallel()
 	content := `---
 engine: copilot
 resources:
