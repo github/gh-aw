@@ -136,6 +136,8 @@ on:
 
 `on.gateway-dispatch.projects-items.status-transitions` is a nonempty list of objects with required, nonempty literal `from` and `to` status names. The compiler emits CAO-side predicates requiring one complete pair, a configured project ID, `field_type: single_select`, and `field_name: Status`. Entries are alternatives, not independent lists of old and new values: `Todo → Ready` and `In progress → Done` do not also match `Todo → Done`.
 
+![Two alternative status transition pairs: Todo to Ready or In progress to Done](../../../assets/diagrams/webhook-triggers-2026-12-04.svg)
+
 CAO evaluates `changes.field_value.from.name` and `changes.field_value.to.name` directly from the original delivery, as shown in [GitHub's published project field-change payload](https://github.blog/changelog/2024-06-27-github-issues-projects-graphql-and-webhook-support-for-project-status-updates-and-more/). Missing, cleared, or non-select values do not match. There is no API lookup, state cache, or inferred previous value.
 
 These predicates are enforced by CAO before dispatch. No additional pre-activation step, configuration, or job output is emitted for transitions. Native triggers and selected security alert subscriptions are not subject to the Projects transition predicates. The separate App-token provenance requirement applies to every gateway family, regardless of transition filters.
