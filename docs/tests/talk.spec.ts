@@ -1457,6 +1457,12 @@ test("runs a ZoomIt-style break timer from the slide map or Ctrl+3", async ({ pa
   await expect(time).toHaveText("6:00");
   await page.keyboard.press("Space");
   await expect(timer).toContainText("Paused");
+  const tick = timer.getByRole("button", { name: "Tick" });
+  await expect(tick).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("t");
+  await expect(tick).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("t");
+  await expect(tick).toHaveAttribute("aria-pressed", "true");
   await page.clock.fastForward(30000);
   await expect(time).toHaveText("6:00");
   await page.keyboard.press("Space");

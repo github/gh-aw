@@ -613,6 +613,7 @@
   .tmr-b { min-width: 96px; font: 600 14px/1 var(--mono); color: #c9d1d9; background: #151b23; border: 1px solid #3d444d; border-radius: 8px; padding: 10px 16px; cursor: pointer; }
   .tmr-b:hover { color: #f0f6fc; border-color: #9198a1; }
   .tmr-b:focus-visible { outline: 3px solid #ab7df8; outline-offset: 2px; }
+  .tmr-b[aria-pressed="false"] { color: #9198a1; border-style: dashed; text-decoration: line-through; }
   .tmr-hint { margin: 0; font: 500 12px/1.4 var(--mono); color: #9198a1; text-align: center; }
   @media (prefers-reduced-motion: reduce) { .tmr-arc { transition: none; } .tmr.over .tmr-n { animation: none; } }
   body.light .tmr { --c: #0969da; background: #f6f8faf0; color: #1f2328; }
@@ -2471,10 +2472,12 @@
     // ---------- timer ----------
     // ZoomIt-style break timer: Ctrl+3 (ZoomIt's key), or a length in the slide map's Break timer row, opens a
     // full-screen countdown over the blurred deck. ↑/→ (or wheel up) add a minute, ↓/← take one off, Space pauses,
-    // R restarts, Esc or Ctrl+3 closes. At zero it chimes (sound on) and counts the overtime up beside "Time's up".
-    // Time comes from Date.now(), so a throttled tab stays exact; the interval runs only while the timer is open.
-    // The last length is remembered.
-    const TMR_KEY = "aw-timer",
+    // R restarts, T turns the ticking off or on, Esc or Ctrl+3 closes. With sound on it ticks every second (the
+    // talk's `sound.clock.tick`, scheduled on the audio clock so the beat is even) and rings at zero, then counts the
+    // overtime up beside "Time's up". Time comes from Date.now(), so a throttled tab stays exact; the interval runs
+    // only while the timer is open. The last length and the tick choice are remembered.
+    const TMR_TICK_KEY = "aw-timer-tick",
+      TMR_KEY = "aw-timer",
       TMR_PRESETS = [5, 10, 15, 20, 30],
       TMR_MIN = 60000,
       TMR_MAX = 99 * TMR_MIN;
@@ -2485,10 +2488,13 @@
       tmrPaused = false,
       tmrRang = false,
       tmrIv = null,
-      tmrWheel = 0;
+      tmrWheel = 0,
+      tmrTick = true,
+      tmrBeat = -1; // the last whole second whose tick is scheduled
     try {
       const v = Math.round(+localStorage.getItem(TMR_KEY));
       if (v >= 1 && v <= 99) tmrMin = v;
+      tmrTick = localStorage.getItem(TMR_TICK_KEY) !== "0";
     } catch {}
     const tmrRem = () => (tmrPaused ? tmrLeft : tmrEnd - Date.now());
     const tmrFmt = ms => {
@@ -2506,6 +2512,8 @@
     tmrDial.append(h("div", { class: "tmr-c" }, tmrKind, tmrTime, tmrSub));
     const tmrBtn = (text, keys, title, fn) => h("button", { class: "tmr-b", type: "button", title, "aria-keyshortcuts": keys, onclick: fn }, text);
     const tmrPause = tmrBtn("Pause", "Space", "Pause or resume (Space)", () => tmrToggle());
+    const tmrTickBtn = tmrBtn("Tick", "T", "Ticking sound on or off (T); M mutes all sound", () => tmrTickToggle());
+    tmrTickBtn.hidden = !sfx.clock?.tick;
     const tmr = h(
       "dialog",
       { class: "tmr", tabIndex: -1, "aria-label": "Break timer" },
@@ -2525,9 +2533,10 @@
           tmrBtn("−1 min", "ArrowDown", "One minute less (↓ or ←)", () => tmrAdd(-1)),
           tmrPause,
           tmrBtn("Restart", "R", "Restart (R)", () => tmrStart(tmrTotal / TMR_MIN)),
-          tmrBtn("+1 min", "ArrowUp", "One minute more (↑ or →)", () => tmrAdd(1))
+          tmrBtn("+1 min", "ArrowUp", "One minute more (↑ or →)", () => tmrAdd(1)),
+          tmrTickBtn
         ),
-        h("p", { class: "tmr-hint" }, "↑ ↓ or the wheel: a minute more or less · Space: pause · R: restart · Esc: close")
+        h("p", { class: "tmr-hint" }, "↑ ↓ or the wheel: a minute more or less · Space: pause · R: restart · T: tick · Esc: close")
       )
     );
     document.body.append(tmr);
@@ -2536,7 +2545,14 @@
         over = rem <= 0;
       if (over && !tmrRang) {
         tmrRang = true;
-        sfx.notify?.(true);
+        if (sfx.clock?.ring) sfx.clock.ring();
+        else (sfx.touch?.(), sfx.notify?.(true)); // touch reopens the in-slide sound window, long gone after a break
+      }
+      // tick on each whole second still to come, a little ahead on the audio clock so a late frame keeps the beat
+      const beat = Math.floor(rem / 1000);
+      if (tmrTick && !tmrPaused && beat >= 1 && beat !== tmrBeat && rem - beat * 1000 < 250 && tmr.open) {
+        tmrBeat = beat;
+        sfx.clock?.tick?.(beat, (rem - beat * 1000) / 1000);
       }
       // the countdown rounds up (10:00 at the start, 0:00 only at zero); the overtime counts whole seconds
       const text = over ? `+${tmrFmt(-rem)}` : tmrFmt(rem + 999),
@@ -2547,6 +2563,14 @@
       tmr.classList.toggle("over", over);
       tmr.classList.toggle("paused", tmrPaused && !over);
       tmrPause.textContent = tmrPaused ? "Resume" : "Pause";
+      tmrTickBtn.setAttribute("aria-pressed", String(tmrTick));
+    }
+    function tmrTickToggle() {
+      tmrTick = !tmrTick;
+      try {
+        localStorage.setItem(TMR_TICK_KEY, tmrTick ? "1" : "0");
+      } catch {}
+      tmrPaint();
     }
     function tmrSet(rem) {
       if (tmrPaused) tmrLeft = rem;
@@ -2560,6 +2584,7 @@
     function tmrStart(min) {
       tmrTotal = Math.min(99, Math.max(1, Math.round(min))) * TMR_MIN;
       tmrPaused = tmrRang = false;
+      tmrBeat = -1;
       tmrSet(tmrTotal);
     }
     // a minute more or less; after zero, a minute more starts a fresh one-minute countdown
@@ -2590,7 +2615,7 @@
       // keys go to the dialog, not the first button, so Space pauses instead of pressing it
       tmr.focus({ preventScroll: true });
       clearInterval(tmrIv);
-      tmrIv = setInterval(tmrPaint, 250);
+      tmrIv = setInterval(tmrPaint, 100);
     }
     function tmrKey(e) {
       /** @type {any} */
@@ -2607,6 +2632,8 @@
       else if (k === "ArrowDown" || k === "ArrowLeft") tmrAdd(-1);
       else if (k === " ") tmrToggle();
       else if ((k === "r" || k === "R") && !e.repeat) tmrStart(tmrTotal / TMR_MIN);
+      else if ((k === "t" || k === "T") && !e.repeat && !tmrTickBtn.hidden) tmrTickToggle();
+      else if ((k === "m" || k === "M") && !e.repeat) toggleSound();
       else return; // Escape closes the dialog natively
       e.preventDefault();
     }
@@ -2718,6 +2745,7 @@
           [["↑", "↓"], "In the timer: a minute more or less (also → ←, or the wheel)"],
           [["Space"], "In the timer: pause or resume"],
           [["R"], "In the timer: restart"],
+          [["T"], "In the timer: ticking sound on or off"],
           [["Esc"], "Close the timer"],
         ],
       ],
