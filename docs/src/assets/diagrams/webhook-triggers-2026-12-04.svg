@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 224" role="img" aria-labelledby="webhook-transitions-title webhook-transitions-desc">
+  <title id="webhook-transitions-title">Matching status transition pairs</title>
+  <desc id="webhook-transitions-desc">A transition matches either Todo to Ready or In progress to Done; Todo to Done is not a match.</desc>
+  <rect width="640" height="224" fill="#ffffff"/>
+  <g font-family="Mona Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="16" fill="#1f2328">
+    <text x="24" y="28" font-weight="600">Match either complete pair</text>
+    <text x="44" y="60" font-size="12" fill="#59636e">FROM</text>
+    <text x="320" y="60" font-size="12" fill="#59636e">TO</text>
+    <rect x="24" y="72" width="200" height="48" rx="4" fill="#f6f8fa" stroke="#d0d7de"/>
+    <rect x="300" y="72" width="200" height="48" rx="4" fill="#f6f8fa" stroke="#d0d7de"/>
+    <rect x="24" y="152" width="200" height="48" rx="4" fill="#f6f8fa" stroke="#d0d7de"/>
+    <rect x="300" y="152" width="200" height="48" rx="4" fill="#f6f8fa" stroke="#d0d7de"/>
+    <text x="44" y="100">Todo</text>
+    <text x="320" y="100">Ready</text>
+    <text x="44" y="180">In progress</text>
+    <text x="320" y="180">Done</text>
+    <text x="540" y="100" font-size="12" fill="#59636e">PAIR 1</text>
+    <text x="540" y="180" font-size="12" fill="#59636e">PAIR 2</text>
+    <text x="536" y="140" font-size="12" font-weight="600" fill="#59636e">OR</text>
+  </g>
+  <g fill="none" stroke="#0969da" stroke-width="1">
+    <path d="M224 96H288 M280 92L288 96L280 100"/>
+    <path d="M224 176H288 M280 172L288 176L280 180"/>
+  </g>
+</svg>
