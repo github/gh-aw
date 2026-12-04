@@ -1,4 +1,4 @@
-// Cracktro voice-track fingerprint: .github/skills/cracktro-voice/voice.mjs stamps it into docs/public/cracktro/voice/index.js
+// Cracktro voice-track fingerprint: .github/skills/cracktro/tts/voice.mjs stamps it into docs/public/cracktro/voice/index.js
 // and the Playwright tests check the committed track against it, so both share this one implementation.
 
 import { createHash } from "node:crypto";
@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, extname, isAbsolute, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const VOICE_CONFIG_FILE = new URL("../../../../.github/skills/cracktro-voice/voice.json", import.meta.url);
+export const VOICE_CONFIG_FILE = new URL("../../../../.github/skills/cracktro/tts/voice.json", import.meta.url);
 
 const sha256 = buf => createHash("sha256").update(buf).digest("hex");
 

@@ -11,7 +11,7 @@ on:
       - 'Makefile'
       - '.github/workflows/ci.yml'
       - '.github/workflows/cjs.yml'
-      - '.github/skills/cracktro-voice/**'
+      - '.github/skills/cracktro/tts/**'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
@@ -22,7 +22,7 @@ on:
       - 'Makefile'
       - '.github/workflows/ci.yml'
       - '.github/workflows/cjs.yml'
-      - '.github/skills/cracktro-voice/**'
+      - '.github/skills/cracktro/tts/**'
   workflow_dispatch:
 
 jobs:

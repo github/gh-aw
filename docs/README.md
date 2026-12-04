@@ -105,7 +105,7 @@ typography and sound style); a link picks one with `?skin=<name>`, and the last 
 dock's animations button turns animations off or back on (remembered; a link turns them off with `?motion=0`):
 the deck then behaves as under the
 system reduced-motion setting, and entrances and transitions finish at once. The
-[theme skill](../.github/skills/cracktro-theme/SKILL.md) designs new ones. W (or the book button in the toolbar) opens a choose-your-own-workflow wizard: a
+[theme guide](../.github/skills/cracktro/theme.md) designs new ones. W (or the book button in the toolbar) opens a choose-your-own-workflow wizard: a
 gamebook replay of the gh-aw wizard whose chapters pick a quest, trigger, outputs, extras and engine, then
 copy a workflow generator prompt (in the wizard, Left/Right turn pages, Up/Down move between choices, 1-9
 pick one, R rolls the die, Esc closes). G opens the slide map, whose bottom section is a keyboard manual: a full
@@ -132,7 +132,7 @@ time you are back. Up/Down (or Right/Left, or the wheel) add or take off a minut
 or Ctrl+3 closes it. With sound on (M) it ticks like a mechanical clock, tick-tock, every second (T turns the ticking
 off), and at zero it beeps like a digital watch alarm, then counts the overtime up beside "Time's up"; the deck
 remembers the last length and the tick choice.
-The [speaker-notes skill](../.github/skills/cracktro-speaker-notes/SKILL.md)
+The [speaker-notes guide](../.github/skills/cracktro/speaker-notes.md)
 sets the research-informed authoring tone. Notes are public and appear on the
 same screen as the slides; while kiosk mode runs, P (or the presenter button in the kiosk dock) also opens
 them in a private presenter window: the live slide with the notes, a still of the next slide, the elapsed time

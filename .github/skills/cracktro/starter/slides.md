@@ -131,11 +131,11 @@ authoring, agent skill, editing, workflow
 
 #### Summary
 
-The /cracktro skill keeps core rules always loaded, pulls slide-pattern and data-story guides on demand and hands themes, voice and notes to sibling skills.
+The /cracktro skill keeps core rules always loaded, pulls slide-pattern and data-story guides on demand and loads its theme, voice and speaker-notes guides only when a task needs them.
 
 #### Keywords
 
-/cracktro, slash command, SKILL.md, reference guides, slide patterns, data stories, lazy loading, cracktro-theme, cracktro-voice, cracktro-speaker-notes
+/cracktro, slash command, SKILL.md, reference guides, slide patterns, data stories, lazy loading, theme.md, voice.md, speaker-notes.md
 
 #### Captions
 
@@ -203,7 +203,7 @@ Recorded clips play only while their caption hash still matches; otherwise a loc
 
 #### Keywords
 
-voice track, text to speech, caption hash, stale clip, speechSynthesis, cracktro-voice
+voice track, text to speech, caption hash, stale clip, speechSynthesis, voice.md
 
 #### Captions
 
@@ -218,7 +218,7 @@ Skins are pure data that restyle backgrounds, chrome, type and sound, cycled liv
 
 #### Keywords
 
-skin, theme, T key, palette, contrast, tokens, cracktro-theme
+skin, theme, T key, palette, contrast, tokens, theme.md
 
 #### Captions
 

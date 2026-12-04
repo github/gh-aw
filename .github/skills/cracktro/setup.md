@@ -48,7 +48,7 @@ folder (default `cracktro/`) and ask whether to publish it.
 Each is optional; mark it available only with evidence.
 
 - Captions, JSON-LD, agent-guide slide index: need gh-aw's `docs/src/lib/cracktro/` wired into the docs build.
-- Voice track: needs `../cracktro-voice/SKILL.md` and its parser import.
+- Voice track: needs `voice.md` and its parser import.
 - Deck tests: need Playwright and a `talk.spec.ts`.
 - Show evidence and data refresh: need `refresh/` helpers and the repository from `refresh/repo.sh`.
 
