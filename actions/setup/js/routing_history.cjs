@@ -28,7 +28,7 @@ const PROVEN_RUNS = 20;
 const BOUNDS = Object.freeze({ history: MEMORY_RUNS, pairs: 32, scopes: 4, state_bytes: 512 * 1024, runs_lines: 500, runs_bytes: 512 * 1024, unresolved_runs: 200 });
 
 /** Notes on runs.jsonl lines that did not count, besides the observation's skip reasons. */
-const NOTES = Object.freeze(["before_reset", "older_definition", "unsaved", "no_agent", "receipt_missing", "receipt_mismatch", "awaiting_success"]);
+const NOTES = Object.freeze(["before_reset", "older_definition", "unsaved", "no_agent", "receipt_missing", "receipt_mismatch", "awaiting_success", "environment_failure"]);
 const LIVE_ROLES = new Set(["serve", "test", "probe", "ordinary"]);
 
 /**
@@ -41,7 +41,7 @@ const LIVE_ROLES = new Set(["serve", "test", "probe", "ordinary"]);
  * @typedef {{ credits?: number | null, model_credits?: number | null, tokens?: (number | null)[] | null }} RunCost
  * @typedef {{ id: string, number: number, conclusion: string, agent_ran?: boolean | null, generation?: string | null }} ListedRun
  * @typedef {{ verified: boolean, ceiling?: number, unresolved?: number[], resolved?: number[] }} ReconciliationCoverage
- * @typedef {{ workflow: string, run: { id: string, number: number, attempt: number }, at: string, generation: string, mode: string, scope: string, observation: { outcome: string, reason?: string } | null, pair: string | null, cost?: RunCost | null, receipt?: Record<string, any> | null, prepare?: { explore_allowed?: boolean } | null, listing?: ListedRun[], reconciliation?: ReconciliationCoverage | null }} RunEvidence
+ * @typedef {{ workflow: string, run: { id: string, number: number, attempt: number }, at: string, generation: string, mode: string, scope: string, observation: { outcome: string, reason?: string } | null, pair: string | null, cost?: RunCost | null, receipt?: Record<string, any> | null, prepare?: { explore_allowed?: boolean } | null, quality?: string | null, environment?: string | null, pre_selection_failure?: boolean, listing?: ListedRun[], reconciliation?: ReconciliationCoverage | null }} RunEvidence
  */
 
 /** @param {string} at */
@@ -228,14 +228,15 @@ function baseOf(pairName) {
  * @param {string} at
  * @param {RunCost} cost
  * @param {Array<[string, string]>} events
+ * @param {boolean} [recordedOk]
  */
-function recordOutcome(state, scope, pairName, ok, at, cost, events) {
+function recordOutcome(state, scope, pairName, ok, at, cost, events, recordedOk = ok) {
   const pair = scope.pairs[pairName] || (scope.pairs[pairName] = newPair(at));
   pair.seen = at;
   /** @returns {HistoryEntry} */
   const entry = () => {
     state.seq += 1;
-    return [state.seq, at, ok, cost.credits ?? null, cost.model_credits ?? null, cost.tokens ?? null];
+    return [state.seq, at, recordedOk, cost.credits ?? null, cost.model_credits ?? null, cost.tokens ?? null];
   };
   const suspended = pair.suspended;
   if (suspended !== null) {
@@ -564,7 +565,7 @@ function applyRun(input, runs, run, options = {}) {
   }
 
   const live = run.mode === "live";
-  if (!run.observation && !live) {
+  if (!run.observation && (!live || (run.pre_selection_failure === true && !run.receipt && !run.pair))) {
     lines.push(own("no_agent"));
     return finish();
   }
@@ -631,7 +632,13 @@ function applyRun(input, runs, run, options = {}) {
     lines.push(own(receipt ? "receipt_mismatch" : "receipt_missing", { pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null }));
     return finish();
   }
-  const counted = recordOutcome(state, scope, pairName, observation.outcome === "success", at, cost, events);
+  if (observation.outcome === "failure" && run.environment === "YES") {
+    lines.push(own("environment_failure", { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null }));
+    return finish();
+  }
+  const passed = observation.outcome === "success";
+  const recordedOk = passed && run.quality !== "NO";
+  const counted = recordOutcome(state, scope, pairName, passed, at, cost, events, recordedOk);
   lines.push(own(counted ? null : "awaiting_success", { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null, counted }));
   return finish();
 }

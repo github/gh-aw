@@ -80,12 +80,16 @@ test("scaffold writes a valid starter deck and keeps existing talk files", () =>
   assert.equal(parseSlides(starterSlides("Talk"))[0].heading, "Talk");
 });
 
-test("scaffold defaults the starter title to Cracktro", () => {
+test("scaffold defaults the starter title to the repository name", () => {
   const dir = mkdtempSync(join(tmpdir(), "cracktro-default-title-"));
-  execFileSync("node", [SCAFFOLD, "--from", ROOT, "--dir", "deck"], { cwd: dir, encoding: "utf8" });
-  assert.match(readFileSync(join(dir, "deck/index.html"), "utf8"), /<title>Cracktro<\/title>/);
-  assert.match(readFileSync(join(dir, "deck/deck.js"), "utf8"), /const TITLE = "Cracktro";/);
-  assert.equal(parseSlides(readFileSync(join(dir, "deck/slides.md"), "utf8"))[0].heading, "Cracktro");
+  execFileSync("node", [SCAFFOLD, "--from", ROOT, "--dir", "deck"], {
+    cwd: dir,
+    encoding: "utf8",
+    env: { ...process.env, REPO: "octo/sample-project" },
+  });
+  assert.match(readFileSync(join(dir, "deck/index.html"), "utf8"), /<title>sample-project<\/title>/);
+  assert.match(readFileSync(join(dir, "deck/deck.js"), "utf8"), /const TITLE = "sample-project";/);
+  assert.equal(parseSlides(readFileSync(join(dir, "deck/slides.md"), "utf8"))[0].heading, "sample-project");
 });
 
 test("readLayout parses front matter keys", () => {

@@ -597,6 +597,8 @@
   :where(.stage) :where(h1, h2, h3, .ch) { font-family: var(--display); }
   :root { --ui-accent: #3fb950; --ui-bg: #151b23cc; --ui-line: #3d444d; --ui-fg: #9198a1; --ui-hi: #f0f6fc; --ui-dot: #ffffff40; }
   *, *::before, *::after { box-sizing: border-box; }
+  /* Keep the arrow over deck content, controls, and overlays. */
+  *, *::before, *::after, *::backdrop { cursor: default !important; }
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #0d1117; color: #f0f6fc;
     font-family: var(--sans); -webkit-font-smoothing: antialiased; }
   canvas.bg { position: fixed; inset: 0; width: 100vw; height: 100vh; }
@@ -800,11 +802,10 @@
   .ntb[aria-pressed="true"] { color: #f0f6fc; border-color: currentColor; box-shadow: inset 0 -3px currentColor; }
   body.light .ntb[aria-pressed="true"] { color: #1f2328; }
   /* kiosk mode: slides rotate on their own; the chrome hides except the stop button and the sound toggle beside it,
-     which fade (with the cursor) when idle */
+     which fade when idle */
   body.kiosk :is(.dots, .arrows, .vnb, .fzb, .smb, .ntb, .wzb, .shb, .mob, .drb, .ink-pad, .spot, .spot-tint, .tourp, .notes, .progress) { display: none !important; }
   body.kiosk :is(.ksb, .snd) { opacity: 1; color: #f0f6fc; border-color: #f0f6fc; transition: opacity .4s, color .2s, border-color .2s; }
   body.kiosk .snd { right: calc(144px + var(--sr)); }
-  body.kiosk.nav-idle { cursor: none; }
   body.kiosk.nav-idle :is(.ksb, .snd):not(:focus-visible) { opacity: 0; }
   body.light.kiosk :is(.ksb, .snd) { color: #1f2328; border-color: #1f2328; }
   /* closed captioning (CC): kiosk mode with the muted-TV captions of a bar or an airport gate. Two speakers talk each

@@ -359,6 +359,62 @@ describe("live no_agent exploration accounting", () => {
     expect(result.state.scopes[SCOPE].last_role).toBe("test");
     expect(result.lines).toMatchObject([{ note: "no_agent", role: null, pair: CHALLENGER, counted: false }]);
   });
+
+  it("records proven live pre-selection failures as no_agent without incrementing unexplained, changing last_role, or creating a scope", () => {
+    const preSelectionRun = {
+      workflow: "pr-sous-chef",
+      run: { id: "45000000010", number: 1, attempt: 1 },
+      at: "2026-11-01T00:00:00Z",
+      generation: GENERATION,
+      mode: "live",
+      scope: SCOPE,
+      observation: null,
+      pair: null,
+      cost: null,
+      receipt: null,
+      prepare: { explore_allowed: true },
+      pre_selection_failure: true,
+    };
+
+    const first = applyRun(emptyState("pr-sous-chef"), [], preSelectionRun);
+    expect(first.state.unexplained).toBe(0);
+    expect(first.state.scopes).toEqual({});
+    expect(first.lines).toMatchObject([{ note: "no_agent", role: null, pair: null, outcome: null, counted: false }]);
+
+    const { state, runs } = baseLiveState();
+    const afterServe = applyRun(state, runs, {
+      ...preSelectionRun,
+      run: { id: "45000000011", number: 2, attempt: 1 },
+      at: "2026-11-02T00:00:00Z",
+    });
+    expect(afterServe.state.unexplained).toBe(0);
+    expect(afterServe.state.scopes[SCOPE].last_role).toBe("serve");
+    expect(afterServe.lines).toMatchObject([{ note: "no_agent", role: null, pair: null, outcome: null, counted: false }]);
+  });
+
+  it.each([
+    ["pre_selection_failure absent", { pre_selection_failure: undefined, receipt: null, pair: null }],
+    ["pre_selection_failure false", { pre_selection_failure: false, receipt: null, pair: null }],
+    ["unbound receipt present", { pre_selection_failure: true, pair: null, receipt: {} }],
+    ["selected pair present", { pre_selection_failure: true, receipt: null, pair: CHALLENGER }],
+  ])("keeps live no_agent unexplained when %s", (_label, overrides) => {
+    const { state, runs } = baseLiveState();
+    const result = applyRun(state, runs, {
+      workflow: "pr-sous-chef",
+      run: { id: "45000000012", number: 2, attempt: 1 },
+      at: "2026-11-02T00:00:00Z",
+      generation: GENERATION,
+      mode: "live",
+      scope: SCOPE,
+      observation: null,
+      cost: null,
+      prepare: { explore_allowed: true },
+      ...overrides,
+    });
+    expect(result.state.unexplained).toBe(1);
+    expect(result.state.scopes[SCOPE].last_role).toBe("test");
+    expect(result.lines).toMatchObject([{ note: "no_agent", role: null, pair: overrides.pair, counted: false }]);
+  });
 });
 
 describe("sibling-effort suspension settlement", () => {
@@ -793,5 +849,168 @@ describe("verified reconciliation coverage", () => {
     expect(unverified.state).not.toHaveProperty("first_write_run");
     expect(unverified.state).not.toHaveProperty("unresolved_run_ids");
     expect(unverified.state).not.toHaveProperty("unresolved_lookup_cursor");
+  });
+});
+
+describe("routing judge quality answer", () => {
+  const GEN = "9f2c41d0";
+  const SCOPE = "copilot/cost/shared";
+  const PAIR = "github-copilot/model-a@high";
+  const OTHER = "github-copilot/model-b@high";
+
+  const makeRun = (number, outcome, overrides = {}) => ({
+    workflow: "triage",
+    run: { id: String(8000 + number), number, attempt: 1 },
+    at: `2026-12-04T0${number}:00:00Z`,
+    generation: GEN,
+    mode: "observe",
+    scope: SCOPE,
+    observation: { outcome },
+    pair: PAIR,
+    cost: { credits: 5, model_credits: 5, tokens: null },
+    ...overrides,
+  });
+
+  it("counts a pass graded NO as a failed history entry while resetting streak and advancing last_success_seq", () => {
+    let state = emptyState("triage");
+    let runs = [];
+    // Two failures build a streak of 2 (one short of STREAK_NEW=3).
+    for (const n of [1, 2]) {
+      const step = applyRun(state, runs, makeRun(n, "failure"));
+      state = step.state;
+      runs = trimRuns([...runs, ...step.lines]);
+    }
+    expect(state.scopes[SCOPE].pairs[PAIR].streak).toBe(2);
+    expect(state.scopes[SCOPE].last_success_seq).toBe(0);
+
+    const noPass = applyRun(state, runs, makeRun(3, "success", { quality: "NO" }));
+    const pair = noPass.state.scopes[SCOPE].pairs[PAIR];
+    expect(pair.history.at(-1)[2]).toBe(false);
+    expect(pair.streak).toBe(0);
+    expect(pair.suspended).toBeNull();
+    expect(noPass.state.scopes[SCOPE].last_success_seq).toBe(3);
+    expect(noPass.lines).toMatchObject([{ number: 3, outcome: "success", counted: true, note: null }]);
+
+    // Compare against a normal pass from the same starting state: rate is strictly lower.
+    const normalPass = applyRun(state, runs, makeRun(3, "success"));
+    expect(pair.summary.rate).toBeLessThan(normalPass.state.scopes[SCOPE].pairs[PAIR].summary.rate);
+  });
+
+  const failUntilSuspended = (state, runs, pair, startNumber) => {
+    let next = { state, runs };
+    for (let i = 0; i < 3; i += 1) {
+      const step = applyRun(next.state, next.runs, makeRun(startNumber + i, "failure", { pair }));
+      next = { state: step.state, runs: trimRuns([...next.runs, ...step.lines]) };
+    }
+    return next;
+  };
+
+  it("releases a suspended pair and a workflow hold on a pass graded NO while storing a failed entry", () => {
+    let { state, runs } = failUntilSuspended(emptyState("triage"), [], PAIR, 1);
+    ({ state, runs } = failUntilSuspended(state, runs, OTHER, 4));
+    expect(state.scopes[SCOPE].pairs[PAIR].suspended).toEqual({ since_seq: 3, pending: 3 });
+    expect(state.scopes[SCOPE].pairs[OTHER].suspended).toEqual({ since_seq: 6, pending: 3 });
+
+    const events = [];
+    const result = applyRun(state, runs, makeRun(7, "success", { quality: "NO" }), { events });
+    const scope = result.state.scopes[SCOPE];
+    expect(events).toEqual([[PAIR, "back"]]);
+    expect(scope.pairs[PAIR].suspended).toBeNull();
+    expect(scope.pairs[PAIR].streak).toBe(0);
+    expect(scope.pairs[PAIR].history.map(e => [e[0], e[2]])).toEqual([[7, false]]);
+    // Advancing last_success_seq ends the hold and makes the other suspended pair's retry due.
+    expect(scope.last_success_seq).toBe(7);
+    expect(scope.last_success_seq).toBeGreaterThan(scope.pairs[OTHER].suspended.since_seq);
+  });
+
+  it("releases a suspended same-base sibling on a pass graded NO while storing a failed entry", () => {
+    const sibling = "github-copilot/model-a@low";
+    const { state, runs } = failUntilSuspended(emptyState("triage"), [], sibling, 1);
+    expect(state.scopes[SCOPE].pairs[sibling].suspended).toEqual({ since_seq: 3, pending: 3 });
+
+    const events = [];
+    const result = applyRun(state, runs, makeRun(4, "success", { quality: "NO" }), { events });
+    const scope = result.state.scopes[SCOPE];
+    expect(events).toEqual([[PAIR, "back"]]);
+    expect(scope.pairs[sibling].suspended).toBeNull();
+    expect(scope.pairs[sibling].streak).toBe(0);
+    expect(scope.pairs[PAIR].history.map(e => [e[0], e[2]])).toEqual([[4, false]]);
+    expect(scope.last_success_seq).toBe(4);
+  });
+
+  it.each(["YES", "UNKNOWN", null, undefined])("keeps a pass unchanged when quality is %s", quality => {
+    const overrides = quality === undefined ? {} : { quality };
+    const result = applyRun(emptyState("triage"), [], makeRun(1, "success", overrides));
+    const pair = result.state.scopes[SCOPE].pairs[PAIR];
+    expect(pair.history.at(-1)[2]).toBe(true);
+    expect(pair.streak).toBe(0);
+    expect(result.state.scopes[SCOPE].last_success_seq).toBe(1);
+  });
+
+  it.each(["NO", "UNKNOWN", null, undefined])("keeps a failure counted when environment is %s", environment => {
+    const overrides = environment === undefined ? {} : { environment };
+    const result = applyRun(emptyState("triage"), [], makeRun(1, "failure", { quality: "YES", ...overrides }));
+    const pair = result.state.scopes[SCOPE].pairs[PAIR];
+    expect(pair.history.at(-1)[2]).toBe(false);
+    expect(pair.streak).toBe(1);
+    expect(result.state.scopes[SCOPE].last_success_seq).toBe(0);
+    expect(result.lines).toMatchObject([{ number: 1, outcome: "failure", counted: true, note: null }]);
+  });
+
+  const makeLiveReceipt = (number, pair, role, incumbent = pair) => ({
+    workflow: "triage",
+    run: { id: String(8000 + number), attempt: 1 },
+    generation: GEN,
+    mode: "live",
+    scope: SCOPE,
+    role,
+    selected: pair,
+    incumbent: { before: incumbent, after: incumbent },
+  });
+
+  it.each(["observe", "live"])("records a failure graded environment YES as not counted (%s mode) without changing model state", mode => {
+    // Seed an active incumbent and a suspended pair with a due retry so every invariant is exercised.
+    let { state, runs } = failUntilSuspended(emptyState("triage"), [], PAIR, 1);
+    const okStep = applyRun(state, runs, makeRun(4, "success", { pair: OTHER }));
+    state = okStep.state;
+    runs = trimRuns([...runs, ...okStep.lines]);
+    state.scopes[SCOPE].incumbent = OTHER;
+
+    const beforeScope = structuredClone(state.scopes[SCOPE]);
+    const beforeSeq = state.seq;
+    const events = [];
+    const run = makeRun(5, "failure", {
+      mode,
+      pair: PAIR,
+      environment: "YES",
+      ...(mode === "live" ? { receipt: makeLiveReceipt(5, PAIR, "probe", OTHER) } : {}),
+    });
+    const result = applyRun(state, runs, run, { events });
+    const afterScope = result.state.scopes[SCOPE];
+
+    expect(events).toEqual([]);
+    expect(result.lines).toMatchObject([{ number: 5, role: mode === "live" ? "probe" : "observe", pair: PAIR, outcome: "failure", credits: 5, counted: false, note: "environment_failure" }]);
+    expect(result.state.seq).toBe(beforeSeq);
+    expect(afterScope.incumbent).toBe(beforeScope.incumbent);
+    expect(afterScope.last_success_seq).toBe(beforeScope.last_success_seq);
+    expect(afterScope.pairs[PAIR]).toEqual(beforeScope.pairs[PAIR]);
+    expect(afterScope.pairs[OTHER]).toEqual(beforeScope.pairs[OTHER]);
+  });
+
+  it.each([
+    ["receipt_missing", null],
+    ["receipt_mismatch", { ...makeLiveReceipt(1, PAIR, "serve"), selected: OTHER }],
+  ])("preserves %s on a live failure even when environment is YES", (expectedNote, receipt) => {
+    const result = applyRun(emptyState("triage"), [], makeRun(1, "failure", { mode: "live", environment: "YES", receipt }));
+    expect(result.lines).toMatchObject([{ number: 1, outcome: "failure", counted: false, note: expectedNote }]);
+    expect(result.state.seq).toBe(0);
+  });
+
+  it("still counts a passing run as a success even when environment is YES", () => {
+    const result = applyRun(emptyState("triage"), [], makeRun(1, "success", { environment: "YES" }));
+    const pair = result.state.scopes[SCOPE].pairs[PAIR];
+    expect(result.lines).toMatchObject([{ number: 1, outcome: "success", counted: true, note: null }]);
+    expect(pair.history.at(-1)[2]).toBe(true);
+    expect(result.state.scopes[SCOPE].last_success_seq).toBe(1);
   });
 });
