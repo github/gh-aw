@@ -6,8 +6,8 @@
 //
 // Run from the repository root:
 //   node .github/skills/cracktro-voice/voice.mjs check              # dependency-free sync report; exit 1 when stale
-//   node .github/skills/cracktro-voice/voice.mjs build [--force] [--slides a,b] [--jobs N] [--threads N] [--device D] [--python PATH] [--deps DIR] [--cache DIR] [--ffmpeg PATH]
-//   node .github/skills/cracktro-voice/voice.mjs voices [--personas a,b] [--force] [--seeds 1,2,3,4 [--out DIR]] [--threads N] [--device D] [--python PATH]
+//   node .github/skills/cracktro-voice/voice.mjs build --python PATH [--force] [--slides a,b] [--jobs N] [--threads N] [--device D] [--deps DIR] [--cache DIR] [--ffmpeg PATH]
+//   node .github/skills/cracktro-voice/voice.mjs voices --python PATH [--personas a,b] [--force] [--seeds 1,2,3,4 [--out DIR]] [--threads N] [--device D]
 // build first regenerates any persona reference clip (voices/<id>.flac) whose voice.json description, refText or
 // designSeed changed (voices regenerates only those; --seeds only auditions candidates), then the stale slides.
 // Both run the Qwen3-TTS worker voice.py in a Python venv; build also needs ffmpeg-static (see SKILL.md for setup);
@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { availableParallelism, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -132,7 +132,10 @@ function ffmpegPath(o) {
 }
 
 // A caption turn is synthesized whole, so the model phrases it as one utterance.
-const clipKey = (text, p) => createHash("sha256").update(JSON.stringify([CONFIG.engine, p, REFS[p.id].sha, text])).digest("hex");
+const clipKey = (text, p) =>
+  createHash("sha256")
+    .update(JSON.stringify([CONFIG.engine, p, REFS[p.id].sha, text]))
+    .digest("hex");
 const clipFile = (o, text, p) => join(resolve(o.cache), `${clipKey(text, p)}.f32`);
 
 // Every [text, persona] clip a slide list needs, in order: one per caption turn, anchors alternating.
@@ -222,7 +225,11 @@ function voices(o) {
     console.log(`auditions in ${resolve(o.out)}; set the chosen designSeed in voice.json, then run build`);
     return 0;
   }
-  const todo = o.force ? CONFIG.personas.filter(p => !want || want.has(p.id)) : staleVoices().map(([p]) => p).filter(p => !want || want.has(p.id));
+  const todo = o.force
+    ? CONFIG.personas.filter(p => !want || want.has(p.id))
+    : staleVoices()
+        .map(([p]) => p)
+        .filter(p => !want || want.has(p.id));
   if (!todo.length) return 0;
   const tmp = mkdtempSync(join(process.env.TMPDIR || tmpdir(), "cracktro-voice-design-"));
   try {
@@ -282,15 +289,43 @@ async function build(o) {
         sum = 0,
         n = 0,
         peak = 0;
-      for (const p of parts) all.set(p, off), (off += p.length);
+      for (const p of parts) (all.set(p, off), (off += p.length));
       // one gain per slide: target RMS (dBFS) over speech, never past -1 dBFS peak, so every slide plays equally loud
-      for (const x of all) if (Math.abs(x) > 0.01) (sum += x * x), n++, (peak = Math.max(peak, Math.abs(x)));
+      for (const x of all) if (Math.abs(x) > 0.01) ((sum += x * x), n++, (peak = Math.max(peak, Math.abs(x))));
       const gain = Math.min(10 ** (encode.loudness / 20) / Math.sqrt(sum / Math.max(1, n)), 10 ** (-1 / 20) / Math.max(peak, 1e-6));
       for (let i = 0; i < all.length; i++) all[i] *= gain;
       const tmp = join(resolve(o.cache), `${s.id}.${process.pid}.wav`);
       writeFileSync(tmp, wav(all, rate));
       const out = voiceFile(s.id);
-      execFileSync(ffmpeg, ["-hide_banner", "-loglevel", "error", "-y", "-i", tmp, "-ac", "1", "-c:a", encode.codec, "-b:a", encode.bitrate, "-vbr", "on", "-application", encode.application, "-compression_level", "10", "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact", "-f", "webm", out]);
+      execFileSync(ffmpeg, [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-i",
+        tmp,
+        "-ac",
+        "1",
+        "-c:a",
+        encode.codec,
+        "-b:a",
+        encode.bitrate,
+        "-vbr",
+        "on",
+        "-application",
+        encode.application,
+        "-compression_level",
+        "10",
+        "-map_metadata",
+        "-1",
+        "-fflags",
+        "+bitexact",
+        "-flags:a",
+        "+bitexact",
+        "-f",
+        "webm",
+        out,
+      ]);
       rmSync(tmp);
       const duration = +(all.length / rate).toFixed(3);
       const decoded = decodedSeconds(ffmpeg, out);
@@ -319,7 +354,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     options: {
       force: { type: "boolean", default: false },
       deps: { type: "string", default: join(process.env.TMPDIR || tmpdir(), "voicegen") },
-      python: { type: "string", default: join(process.env.TMPDIR || tmpdir(), "qwen-tts-venv/bin/python") },
+      python: { type: "string" },
       device: { type: "string", default: "cpu" },
       cache: { type: "string", default: join(process.env.TMPDIR || tmpdir(), "cracktro-voice-cache") },
       ffmpeg: { type: "string" },
@@ -333,14 +368,21 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   });
   const cmd = positionals[0] || "check";
   try {
-  if (cmd === "check") {
-    const problems = check();
-    problems.forEach(p => console.log(p));
-    console.log(problems.length ? `${problems.length} voice problems; run: node .github/skills/cracktro-voice/voice.mjs build` : "voice track in sync");
-    process.exitCode = problems.length ? 1 : 0;
-  } else if (cmd === "build") process.exitCode = await build(o);
-  else if (cmd === "voices") process.exitCode = voices(o);
-  else throw new Error(`unknown command ${cmd}: use check, build or voices`);
+    if ((cmd === "build" || cmd === "voices") && (!o.python || !isAbsolute(o.python))) {
+      throw new Error("set --python to the absolute path of a trusted Qwen3-TTS venv interpreter");
+    }
+    if (cmd === "check") {
+      const problems = check();
+      problems.forEach(p => console.log(p));
+      console.log(
+        problems.length
+          ? `${problems.length} voice problems; see .github/skills/cracktro-voice/SKILL.md#setup-once-per-machine; run: HF_HOME="$TMPDIR/hf" node .github/skills/cracktro-voice/voice.mjs build --python "\${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python" --jobs 3`
+          : "voice track in sync"
+      );
+      process.exitCode = problems.length ? 1 : 0;
+    } else if (cmd === "build") process.exitCode = await build(o);
+    else if (cmd === "voices") process.exitCode = voices(o);
+    else throw new Error(`unknown command ${cmd}: use check, build or voices`);
   } catch (e) {
     console.error(e.stack || e);
     process.exit(1);
