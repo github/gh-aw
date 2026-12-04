@@ -1953,6 +1953,23 @@ A/B testing, experiments, graders, evals, variants, grading
 - So who gets to decide which version actually wins the matchup?
 - Evals do. They judge which variant is better, so improvements are measured, not guessed.
 
+### The Grader Catalog {#the-grader-catalog}
+
+#### Summary
+
+Experimental: every built-in grader, grouped by what it measures, with its unit, formula, the Unified Agent Session data it reads and its research provenance, separating paper-derived metrics from engineering-native ones.
+
+#### Keywords
+
+grader catalog, built-in graders, trace graders, deterministic grading, metrics, Unified Agent Session, UAS, provenance, research-derived, engineering-native, arXiv, recurrence quantification analysis, RQA, nDTW, Lempel-Ziv complexity, entropy rate, working-set rebuild factor, grounding accuracy, tool success rate, retry recovery, default graders
+
+#### Captions
+
+- From the lab: the grader catalog, every built-in grader in one grid.
+- Each grader is deterministic. It reads one Unified Agent Session and never calls a model.
+- Open a card and you get the unit, the formula and the session records behind the number.
+- Some come straight from research papers, others from running the system. Each says which, so the numbers stay honest.
+
 ### Turn Intent into Value {#turn-intent-into-value}
 
 #### Notes
