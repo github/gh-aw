@@ -44,6 +44,22 @@ func TestJavaScriptSummaryCatalogSourceIdentity(t *testing.T) {
 	require.NotEmpty(t, files)
 }
 
+func TestJavaScriptSummaryOTLPMetricsHeaders(t *testing.T) {
+	options := summaryTestOptions(t)
+	for _, name := range []string{"getOTLPSecretValues", "getOTLPRunnerMaskValues"} {
+		t.Run(name, func(t *testing.T) {
+			result, err := AnalyzeJavaScript(JavaScriptInput{
+				Name:   "entry.cjs",
+				Source: `console.log(require("./actions/setup/js/otlp_header_helpers.cjs").` + name + `())`,
+				Env:    map[string][]Source{"GH_AW_OTLP_ENDPOINTS": {{Reference: "secrets.metrics", Path: "env.GH_AW_OTLP_ENDPOINTS"}}},
+			}, SecretLeakRule(), *options)
+			require.NoError(t, err)
+			assert.Empty(t, result.Gaps)
+			assert.NotEmpty(t, result.Findings)
+		})
+	}
+}
+
 func TestJavaScriptFastSummaryEffects(t *testing.T) {
 	options := summaryTestOptions(t)
 	tests := []struct {
