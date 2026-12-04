@@ -128,6 +128,10 @@ declare namespace CracktroDeck {
     unlock?(): unknown;
     /** Optional: apply the active skin's sound style; called on load and on every skin change. */
     theme?(style: SoundStyle): void;
+    /** Optional: the break timer's sounds; `tick(n, at)` schedules beat `n` `at` seconds ahead, `ring()` sounds at zero. */
+    clock?: { tick?(n: number, at?: number): void; ring?(): void };
+    /** Optional: a short chime; the break timer falls back to it when `clock.ring` is missing. */
+    notify?(human?: boolean): void;
   }
 
   interface Services {
@@ -225,6 +229,8 @@ declare namespace CracktroDeck {
     now(): number;
     /** True when the page loaded as an embedded slide (`?slide=<id>&embed=1`): one slide, no chrome, input or sound. */
     readonly embed: boolean;
+    /** True in the presenter window (`#<id>&presenter=<sid>`, <sid> pairing it with the audience window that opened it): live slide beside notes, next slide, timer and controls, synced with the audience window. */
+    readonly presenter: boolean;
   }
 }
 
