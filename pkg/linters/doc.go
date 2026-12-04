@@ -1,6 +1,6 @@
 // Package linters is a namespace for gh-aw's custom Go analysis linters.
 //
-// All 106 active analyzers:
+// All 107 active analyzers:
 //
 //   - appendbytestring — flags append(b, []byte(s)...) calls where s is a string that can be simplified to append(b, s...)
 //   - appendoneelement — flags append(s, []T{x}...) calls where a single-element slice literal is spread and can be simplified to append(s, x)
@@ -55,6 +55,7 @@
 //   - mapclearloop — reports range-over-map loops that delete every entry and can be replaced with clear(m)
 //   - mapdeletecheck — reports redundant map membership checks before delete(m, k) calls since delete is already a no-op for missing keys
 //   - nilctxpassed — flags function calls where nil is passed as a context.Context argument
+//   - osexitafterdefer — flags os.Exit and log.Fatal calls following a defer in the same function
 //   - osexitinlibrary — flags os.Exit calls in library packages
 //   - osgetenvlibrary — flags os.Getenv calls in library packages
 //   - osisnotexist — flags legacy os error predicates that should use errors.Is or errors.As for wrapped errors

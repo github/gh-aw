@@ -93,15 +93,24 @@
   const SILENT = { cut() {}, techno() {}, slide() {}, touch() {}, step() {}, toggle: () => true, muted: true };
   // Embed links (?slide=<id>&embed=1, or #<id>&embed=1) show one slide inside an iframe (see ---------- embed ----------).
   // Read once at load, before the deck script runs, so a deck can keep its sound silent (CracktroDeck.embed).
-  const EMBED = (() => {
+  const loadParam = name => {
     const pairs = location.hash
-        .slice(1)
-        .split("&")
-        .filter(p => p.includes("="))
-        .join("&"),
-      v = new URLSearchParams(pairs).get("embed") ?? new URLSearchParams(location.search).get("embed");
+      .slice(1)
+      .split("&")
+      .filter(p => p.includes("="))
+      .join("&");
+    return new URLSearchParams(pairs).get(name) ?? new URLSearchParams(location.search).get(name);
+  };
+  const loadFlag = name => {
+    const v = loadParam(name);
     return v != null && !/^(0|off|false|no)$/i.test(v);
-  })();
+  };
+  const EMBED = loadFlag("embed");
+  // The private presenter window (#<id>&presenter=<sid>, opened from the kiosk dock; see ---------- presenter ----------):
+  // read once at load like EMBED, so a deck can keep its own sound silent there (CracktroDeck.presenter). <sid> is the
+  // pairing id of the audience window that opened it.
+  const PRESENTER = !EMBED && loadFlag("presenter");
+  const PRESENTER_SID = PRESENTER ? String(loadParam("presenter")) : "";
 
   // ---------- motion ----------
   // Animations off (Q, a link's motion=0, controller.motion) makes the deck behave as under the OS "reduce motion"
@@ -242,7 +251,7 @@
   @keyframes proto-blink { 50% { opacity: .25; } }
   .bh .proto { top: 96px; right: 140px; }
   /* experimental badge on every slide that sets experimental (same spot as .proto) */
-  .xbadge { position: absolute; right: 110px; top: 76px; display: flex; align-items: center; gap: 12px; padding: 12px 22px; border: 2px dashed #f0883e; border-radius: 999px; background: #0d1117cc; font: 600 18px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #f0883e; z-index: 5; }
+  .xbadge { position: absolute; right: 110px; top: 76px; display: flex; align-items: center; gap: 12px; padding: 12px 22px; border: 2px solid #f0883e; border-radius: 999px; background: #0d1117cc; font: 600 18px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #f0883e; z-index: 5; }
   .xbadge span { color: #9198a1; letter-spacing: .04em; text-transform: none; padding-left: 12px; border-left: 1px solid #3d444d; }
   /* --- chrome --- */
   .progress { position: fixed; left: 0; bottom: 0; height: 5px; width: 100%; transform-origin: 0 50%;
@@ -407,6 +416,55 @@
   body.light.kiosk .vcb { color: #1f2328; border-color: #1f2328; }
   .vcb[aria-pressed="true"] { box-shadow: inset 0 -3px currentColor; }
   body.kiosk .vcb:disabled { opacity: .35; cursor: not-allowed; }
+  /* presenter window (see ---------- presenter ----------): its dock button shows only in kiosk mode, left of the stop button */
+  .pwb { display: none; position: fixed; right: calc(224px + var(--sr)); bottom: calc(10px + var(--sb)); width: 34px; height: 34px; padding: 6px; border: 1px solid #f0f6fc; border-radius: 8px;
+    background: var(--ui-bg); color: #f0f6fc; cursor: pointer; z-index: 5; transition: opacity .4s, color .2s, border-color .2s; }
+  .pwb svg { width: 100%; height: 100%; display: block; }
+  body.kiosk .pwb { display: block; }
+  body.kiosk.nav-idle .pwb:not(:focus-visible) { opacity: 0; }
+  body.light.kiosk .pwb { color: #1f2328; border-color: #1f2328; background: #e6eaefcc; }
+  .pwb[aria-pressed="true"] { box-shadow: inset 0 -3px currentColor; }
+  /* the presenter window: the live slide on the left (the deck's own stage, synced with the audience window), and a
+     side panel with the clock, elapsed time, next slide, speaker notes and controls */
+  body.presenter :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .pwb, .wzb, .shb, .mob, .drb, .tourp, .notes, .progress, .cc) { display: none !important; }
+  .prv { display: none; }
+  body.presenter .prv { position: fixed; top: 0; right: 0; bottom: 0; width: var(--pvw); z-index: 6; display: flex; flex-direction: column; gap: 14px; padding: 16px 18px;
+    background: #0d1117; border-left: 1px solid #3d444d; color: #f0f6fc; font: 400 15px/1.4 var(--sans); }
+  .prv-top { position: fixed; left: 0; top: 0; right: var(--pvw); height: 44px; display: none; align-items: center; gap: 14px; padding: 0 18px; z-index: 6;
+    background: #0d1117cc; border-bottom: 1px solid #3d444d; font: 500 14px/1 var(--mono); color: #9198a1; }
+  body.presenter .prv-top { display: flex; }
+  .prv-top b { color: #f0f6fc; font-weight: 600; }
+  .prv-top .prv-ttl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #f0f6fc; font-family: var(--sans); font-size: 16px; }
+  .prv-st { margin-left: auto; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .prv-st i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid #ffa657; }
+  .prv-st.on i { border-color: #4493f8; background: #4493f8; }
+  .prv-time { display: flex; align-items: center; gap: 12px; }
+  .prv-el { font: 600 44px/1 var(--mono); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+  .prv-el.paused { color: #9198a1; }
+  .prv-clk { margin-left: auto; font: 500 20px/1 var(--mono); color: #9198a1; font-variant-numeric: tabular-nums; }
+  .prv h3 { margin: 0; font: 600 12px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #9198a1; }
+  .prv-next { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid #3d444d; border-radius: 8px; background: #0d1117; flex: none; }
+  .prv-ns { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(var(--pvs, .15)); overflow: hidden; pointer-events: none; }
+  body.presenter .stage { overflow: hidden; }
+  .prv-ns .slide { visibility: visible; }
+  /* the preview is a still of the next slide: every entrance animation jumps to its end and holds */
+  .prv-ns *, .prv-ns *::before, .prv-ns *::after, .prv-ns .slide { animation-delay: -60s !important; animation-play-state: paused !important; transition: none !important; }
+  .prv-end { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #9198a1; font: 500 16px/1 var(--mono); }
+  .prv-nt { font-size: 14px; color: #c9d1d9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prv-notes { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px; border: 1px solid #3d444d; border-radius: 8px; background: #151b23;
+    font: 400 20px/1.5 var(--sans); white-space: pre-line; overflow-wrap: anywhere; }
+  .prv-notes:empty::before { content: "No speaker notes for this slide."; color: #9198a1; }
+  .prv-notes .cue { display: grid; grid-template-columns: 5.5em 1fr; align-items: baseline; gap: 4px 16px; margin: 0; }
+  .prv-notes .cue + .cue { margin-top: 14px; padding-top: 14px; border-top: 1px solid #3d444d; }
+  .prv-notes .cue-k { font: 600 13px/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #79c0ff; white-space: nowrap; }
+  .prv-ctl { display: flex; flex-wrap: wrap; gap: 8px; }
+  .prv-ctl button { height: 38px; min-width: 38px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid #3d444d; border-radius: 8px;
+    background: #151b23; color: #c9d1d9; font: 600 13px/1 var(--mono); cursor: pointer; }
+  .prv-ctl button:hover { color: #f0f6fc; border-color: #9198a1; }
+  .prv-ctl button:disabled { opacity: .35; cursor: default; }
+  .prv-ctl button[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); box-shadow: inset 0 -3px var(--ink); }
+  .prv-ctl svg { width: 20px; height: 20px; display: block; flex: none; }
+  .prv-ctl .gap { flex: 1; min-width: 4px; }
   .cc { position: fixed; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; display: none; }
   body.cc-on .cc { display: block; }
   .cc-f { position: absolute; left: 50%; top: 50%; width: ${W}px; height: ${H}px; transform-origin: 0 0; }
@@ -440,6 +498,8 @@
   }
   @media (max-width: 640px) {
     .snd, .fzb, .smb, .ntb, .ksb, .vnb { bottom: calc(52px + var(--sb)); }
+    /* kiosk's stop and sound buttons move up a row: the presenter button closes up beside captions */
+    .pwb { right: calc(144px + var(--sr)); }
     /* the tools row is full on a phone: the column button keeps its old slot and the wizard joins the arrows' row, at the left */
     .vnb { right: calc(224px + var(--sr)); }
     .wzb { right: auto; left: calc(12px + var(--sl)); }
@@ -795,7 +855,8 @@
   /** @param {CracktroDeck.Config} config */
   function create(config = {}) {
     const { width: W = 1920, height: H = 1080, css = "", bands: BANDS = {}, solo: SOLO = {}, prototypes: PROTO = {}, tours: TOURS = {}, last = null } = config;
-    const sfx = (!EMBED && config.sound) || SILENT;
+    // the presenter window stays silent: the audience window plays the sound
+    const sfx = (!EMBED && !PRESENTER && config.sound) || SILENT;
     const services = { h, letters, resetIndex, font, sound: sfx, current: () => slides[cur] };
     const slides = typeof config.slides === "function" ? config.slides(services) : [...(config.slides || [])];
     if (!slides.length) throw new Error("CracktroDeck.create: no slides");
@@ -1011,6 +1072,7 @@
       stage.inert = true;
       document.body.classList.add("embed");
     }
+    if (PRESENTER) document.body.classList.add("presenter");
     const progress = h("div", { class: "progress" });
     // the dots are a mini-map of the table: one row of dots per band
     const dotBtns = slides.map((s, i) =>
@@ -1139,11 +1201,11 @@
     notesBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>';
     // Notes whose every line is "Label: text" (the What/Why/When convention) render as labelled cue blocks;
     // anything else stays plain text. Built with text nodes only, so notes are never parsed as HTML.
-    function renderNotes(text) {
+    function renderNotes(text, el) {
       const lines = text.split("\n").filter(l => l.trim());
       const cues = lines.map(l => /^([A-Z][A-Za-z]{0,15}):\s+(\S.*)$/.exec(l.trim()));
-      if (!cues.length || cues.some(c => !c)) notes.textContent = text;
-      else notes.replaceChildren(...cues.map(([, k, v]) => h("p", { class: "cue" }, h("span", { class: "cue-k" }, `${k}:`), " ", v)));
+      if (!cues.length || cues.some(c => !c)) el.textContent = text;
+      else el.replaceChildren(...cues.map(([, k, v]) => h("p", { class: "cue" }, h("span", { class: "cue-k" }, `${k}:`), " ", v)));
     }
     function toggleNotes() {
       const visible = notes.classList.toggle("on");
@@ -1257,6 +1319,22 @@
     vcb.disabled = !VOICE;
     vcb.innerHTML =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M17 6.5a4 4 0 0 1 0 5M19.5 4a7.5 7.5 0 0 1 0 10"/></svg>';
+    // presenter view (P): opens the private presenter window; its dock button shows only while kiosk mode runs
+    const pwb = h("button", {
+      class: "pwb",
+      type: "button",
+      "aria-pressed": "false",
+      "aria-keyshortcuts": "P",
+      "aria-label": "Presenter view: notes, next slide and timer in a second window (P)",
+      title: "Presenter view: notes, next slide and timer in a second window (P)",
+      onclick: e => {
+        e.stopPropagation();
+        openPresenter();
+      },
+    });
+    pwb.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="13" height="10" rx="1.5"/><path d="M6 18h5M8.5 14v4"/><rect x="17" y="4" width="5" height="14" rx="1"/><path d="M18.5 8h2M18.5 11h2"/></svg>';
+    for (const t of ["touchstart", "touchend"]) pwb.addEventListener(t, e => e.stopPropagation(), { passive: true });
     // tour pill (top right, only during a tour): the tour title and position open the map; × shows every slide again.
     // After a jump out of a tour it stays as a way back: it resumes the tour where it was left (B); × forgets it.
     const tourT = h("span", { class: "tourp-t" }),
@@ -1345,6 +1423,7 @@
       zmBtn.setAttribute("aria-pressed", String(zoomOn));
       clBtn.classList.toggle("on", !!slides[cur]?.ink?.length);
       if (spotOn) paintSpot();
+      if (PRESENTER) for (const b of document.querySelectorAll(".prv-ctl [data-ink]")) b.setAttribute("aria-pressed", String(inkTool === /** @type {HTMLElement} */ (b).dataset.ink));
     }
     function setInk(tool) {
       inkTool = tool;
@@ -1366,6 +1445,7 @@
       zoomAt = [W / 2, H / 2],
       zoomT = null,
       fitS = 1,
+      fitC = [innerWidth / 2, innerHeight / 2], // the stage centre in client px (the presenter window offsets it)
       ptr = null;
     // the stage's fitted transform, then the zoom about zoomAt (a fixed point: the slide under the pointer stays put)
     const stageXf = () => {
@@ -1384,7 +1464,7 @@
     }
     // the pointer (client px) in stage units of the unzoomed, fitted stage, kept on the slide
     /** @type {(p: number[]) => [number, number]} */
-    const zoomFrom = ([cx, cy]) => [clamp((cx - innerWidth / 2) / fitS + W / 2, [0, W]), clamp((cy - innerHeight / 2) / fitS + H / 2, [0, H])];
+    const zoomFrom = ([cx, cy]) => [clamp((cx - fitC[0]) / fitS + W / 2, [0, W]), clamp((cy - fitC[1]) / fitS + H / 2, [0, H])];
     function paintSpot() {
       const [x, y] = ptr || [innerWidth / 2, innerHeight / 2],
         c = THEME[slides[cur]?.group]?.accent?.[0];
@@ -1510,6 +1590,7 @@
       inkDrag.shape[4] = x;
       inkDrag.shape[5] = y;
       inkShape(inkDrag.g, inkDrag.shape);
+      inkLive();
     }
     function inkEnd(e) {
       if (!inkDrag || e.pointerId !== inkDrag.id) return;
@@ -1517,8 +1598,12 @@
       inkDrag = null;
       // a click (no real drag) or a cancelled pointer leaves nothing behind
       if (e.type === "pointercancel" || Math.hypot(shape[4] - shape[2], shape[5] - shape[3]) < 8) g.remove();
-      else s.ink.push(g);
+      else {
+        g._shape = shape;
+        s.ink.push(g);
+      }
       paintInk();
+      inkSync(s);
     }
     const inkBlocked = () => kiosk || lobby || fz.open || smp.open || shr.open || tmr.open || wizOpen();
     inkPad.addEventListener("pointerdown", e => {
@@ -1549,6 +1634,7 @@
       }
       if (leave) inkTool = null;
       paintInk();
+      if (s) inkSync(s);
     }
     // Draw keys (before the slide's own keys); returns true when the key was used.
     function inkKey(e) {
@@ -1571,6 +1657,7 @@
       if (inkTool && (e.ctrlKey || e.metaKey) && !e.altKey && k === "z") {
         s.ink?.pop()?.remove();
         paintInk();
+        inkSync(s);
         return true;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return false;
@@ -1645,6 +1732,7 @@
       ksb,
       ccb,
       vcb,
+      ...(EMBED || PRESENTER ? [] : [pwb]),
       shBtn,
       moBtn,
       ...(wzBtn ? [wzBtn] : []),
@@ -1743,8 +1831,10 @@
     // Dot map: left offset + the longest band of 8px dots with 5px gaps (example dots are 4px with 3px gaps) + 16px for the wide active dot; dock buttons need ~510px on the right (~550px with the wizard).
     const dotsWidth = 28 + Math.max(...rows.map(r => r.items.reduce((w, s) => w + (s.parent ? 7 : 13), r.header ? 13 : 0))) + 16 + 400;
     const fit = () => {
+      if (PRESENTER) return fitPresenter();
       const s = Math.min(innerWidth / W, innerHeight / H);
       fitS = s;
+      fitC = [innerWidth / 2, innerHeight / 2];
       ccF.style.transform = `scale(${s}) translate(-50%, -50%)`;
       paintStage(false);
       if (spotOn) paintSpot();
@@ -1794,6 +1884,10 @@
     // still rotate in the window. Escape, K, the button or leaving fullscreen stop it; a manual move restarts the
     // countdown. One timer at a time, cleared on every re-arm and stop.
     const KIOSK_MS = Math.max(1000, Number(config.kioskInterval) || 15000);
+    // presenter link state (see ---------- presenter ----------): while a presenter window drives this one, kiosk mode
+    // holds the slide instead of rotating, and leaving fullscreen keeps it running
+    let linked = false,
+      pwOpening = false;
     /** @type {{ t: ReturnType<typeof setTimeout> | null, hold: number, full: boolean, entered: boolean } | null} */
     let kiosk = null;
     /** @type {any} */
@@ -1815,6 +1909,7 @@
     const kioskArm = ms => {
       if (!kiosk) return;
       clearTimeout(kiosk.t);
+      if (linked) return;
       // a fresh countdown (new slide, manual move, toggle) restarts the voice hold; only the 500 ms re-polls keep it
       if (ms == null) kiosk.hold = 0;
       kiosk.t = setTimeout(
@@ -1845,7 +1940,7 @@
       document.body.classList.toggle("kiosk", !!kiosk);
     };
     function setKiosk(on) {
-      on = !!on;
+      on = !!on && !PRESENTER;
       if (on === !!kiosk) return on;
       if (on) {
         kiosk = { t: null, hold: 0, full: !!fsEl(), entered: false };
@@ -1886,6 +1981,9 @@
     const onFullscreen = () => {
       if (!kiosk) return;
       if (fsEl()) kiosk.full = true;
+      // with a presenter window linked (or opening: some browsers leave fullscreen for a popup), the audience window
+      // may leave fullscreen to move to a projector; K or the stop button still ends kiosk mode
+      else if (kiosk.full && (linked || pwOpening)) kiosk.full = false;
       else if (kiosk.full) setKiosk(false);
     };
     for (const t of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(t, onFullscreen);
@@ -1961,7 +2059,7 @@
       return -1;
     };
     // an embed keeps its skin in the hash so a reload shows the same look without touching the viewer's saved pick
-    const hashFor = n => `#${slides[n].id}${view ? "&" + view.key : ""}${EMBED ? `${skin ? `&skin=${encodeURIComponent(skin)}` : ""}&embed=1` : ""}`;
+    const hashFor = n => `#${slides[n].id}${view ? "&" + view.key : ""}${EMBED ? `${skin ? `&skin=${encodeURIComponent(skin)}` : ""}&embed=1` : ""}${PRESENTER ? `&presenter=${encodeURIComponent(PRESENTER_SID)}` : ""}`;
 
     // ---------- navigation ----------
     let cur = -1,
@@ -2057,6 +2155,7 @@
       if (capOn) capEnter();
       if (voiceOn) voiceEnter();
       kioskArm();
+      syncShow(n);
     }
     // progress, dots, dock buttons, notes and hash for slide n (also refreshed when a tour starts or ends)
     function chrome(n) {
@@ -2072,8 +2171,9 @@
       lineStartBtn.disabled = n === mainLine(slides[n].band)[0];
       paintColumn(n);
       paintInk();
-      renderNotes(slides[n].notes || "");
+      renderNotes(slides[n].notes || "", notes);
       notes.scrollTop = 0;
+      paintPresenter(n);
       if (view) tourN.textContent = `${at + 1}/${len}`;
       history.replaceState(null, "", hashFor(n));
     }
@@ -2159,8 +2259,9 @@
         const i = prevTop(cur);
         if (i != null) go(i);
       },
-      stepNext = () => parked() || (slides[cur].onNext?.() ? (sfx.touch(), sfx.step(1)) : next()),
-      stepPrev = () => parked() || (slides[cur].onPrev?.() ? (sfx.touch(), sfx.step(-1)) : prev());
+      // a consumed step is mirrored to a linked presenter or audience window (see ---------- presenter ----------)
+      stepNext = () => parked() || (slides[cur].onNext?.() ? (sfx.touch(), sfx.step(1), post({ t: "step", d: 1, n: cur })) : next()),
+      stepPrev = () => parked() || (slides[cur].onPrev?.() ? (sfx.touch(), sfx.step(-1), post({ t: "step", d: -1, n: cur })) : prev());
 
     let jumpBuf = "",
       jumpT = null;
@@ -2215,6 +2316,7 @@
       if (!parked() && slides[cur].onKey?.(e)) {
         sfx.touch();
         e.preventDefault();
+        post({ t: "key", n: cur, key: e.key, code: e.code, shiftKey: e.shiftKey });
         return;
       }
       // typing a slide number then Enter jumps there (the dots' shortcut); the digits expire after 2 s
@@ -2250,9 +2352,11 @@
       else if (e.key === "Home") go(firstVis());
       else if (e.key === "End") go(lastVis());
       else if (e.key === "f" || e.key === "F") toggleFullscreen();
-      else if ((e.key === "k" || e.key === "K") && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) setKiosk(!kiosk);
-      else if ((e.key === "c" || e.key === "C") && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) toggleCap();
-      else if ((e.key === "v" || e.key === "V") && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) toggleVoice();
+      else if ((e.key === "k" || e.key === "K") && !e.repeat && !PRESENTER && !target.closest?.("input, textarea, select, [contenteditable]")) setKiosk(!kiosk);
+      else if ((e.key === "c" || e.key === "C") && !e.repeat && !PRESENTER && !target.closest?.("input, textarea, select, [contenteditable]")) toggleCap();
+      else if ((e.key === "v" || e.key === "V") && !e.repeat && !PRESENTER && !target.closest?.("input, textarea, select, [contenteditable]")) toggleVoice();
+      else if ((e.key === "p" || e.key === "P") && kiosk && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) openPresenter();
+      else if ((e.key === "h" || e.key === "H") && PRESENTER && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) (e.shiftKey ? pvReset : pvPause).click();
       else if (e.key === "Escape" && kiosk && !e.defaultPrevented) {
         e.preventDefault();
         setKiosk(false);
@@ -2369,6 +2473,402 @@
       },
       { passive: false }
     );
+    // ---------- presenter ----------
+    // P (or the kiosk dock's presenter button) opens a private presenter window, #<id>&presenter=<sid>: the same deck,
+    // silent, with the live slide, the next slide, speaker notes, a clock, the elapsed time and controls. The two windows
+    // talk over a BroadcastChannel named after the deck's path and <sid>, a random pairing id the opening audience window
+    // keeps in sessionStorage (so either window can reload and re-pair): slide changes, the active tour or view, consumed
+    // in-slide steps and slide keys, and drawings travel both ways, so annotations drawn in the presenter window appear on
+    // the audience's clean kiosk view. Only that pair syncs: other tabs of the deck have no <sid> and join no channel.
+    // While linked, the audience window's kiosk rotation holds (the presenter drives) until the presenter window closes.
+    // Messages: hello (on load) is answered by here { n, v, ink } (the newcomer adopts that slide, view and drawings);
+    // go { n }; view { v } (a tour or view key, or null; sent before the move it causes); step { d, n };
+    // key { n, key, code, shiftKey }; ink { n, shapes }; inkd { n, shape } (a drag in progress, at most once a frame);
+    // bye (on pagehide).
+    const ROLE = PRESENTER ? "presenter" : "audience";
+    const SID_KEY = `cracktro-presenter:${location.pathname}`;
+    const sidLoad = () => {
+      try {
+        return sessionStorage.getItem(SID_KEY) || "";
+      } catch {
+        return "";
+      }
+    };
+    /** @type {BroadcastChannel | null} */
+    let bc = null,
+      sid = PRESENTER ? PRESENTER_SID : sidLoad(),
+      peerN = -1, // the slide the peer window last reported, so an applied move is never echoed back
+      pendingGo = null, // a peer move that arrived during a staged transition (redT)
+      peerView = false, // applying a peer's view change: not sent back
+      pw = null;
+    // joins the pair's channel once a pairing id exists (an audience window creates one when it opens the presenter)
+    function connect() {
+      if (bc || !sid || EMBED || typeof BroadcastChannel !== "function") return;
+      bc = new BroadcastChannel(`${SID_KEY}:${sid}`);
+      bc.addEventListener("message", onPeer);
+    }
+    function post(m, force = false) {
+      if (!bc || !(linked || force)) return;
+      try {
+        bc.postMessage({ ...m, role: ROLE });
+      } catch {}
+    }
+    // finished drawings only; a drag in progress travels as inkd and joins the full state on pointerup
+    const inkOf = s => (s.ink || []).map(g => g._shape).filter(Boolean);
+    function inkSync(s) {
+      if (linked) post({ t: "ink", n: slides.indexOf(s), shapes: inkOf(s) });
+    }
+    // a drag sends only its shape, at most once an animation frame
+    let inkLiveQ = false;
+    function inkLive() {
+      if (!linked || inkLiveQ) return;
+      inkLiveQ = true;
+      requestAnimationFrame(() => {
+        inkLiveQ = false;
+        if (linked && inkDrag) post({ t: "inkd", n: slides.indexOf(inkDrag.s), shape: inkDrag.shape });
+      });
+    }
+    // the peer's drag in progress: one reusable group, dropped when a full state, a move or a bye arrives
+    let inkLiveG = null;
+    function inkLiveShow(s, shape) {
+      if (!s || !okShape(shape)) return;
+      const layer = inkLayer(s);
+      inkLiveG ||= document.createElementNS("http://www.w3.org/2000/svg", "g");
+      if (inkLiveG.parentNode !== layer) layer.append(inkLiveG);
+      inkShape(inkLiveG, shape);
+    }
+    const inkLiveDrop = () => inkLiveG?.remove();
+    const okShape = v =>
+      Array.isArray(v) && v.length === 6 && (v[0] === "arrow" || v[0] === "box") && typeof v[1] === "string" && /^#[0-9a-f]{6}$/i.test(v[1]) && v.slice(2).every(Number.isFinite);
+    // replaces a slide's drawings with a peer's (no rebroadcast)
+    function inkSet(s, shapes) {
+      if (!s || !Array.isArray(shapes)) return;
+      inkLiveDrop();
+      if (s.ink) {
+        s.ink.forEach(g => g.remove());
+        s.ink.length = 0;
+      }
+      const ok = shapes.filter(okShape);
+      if (ok.length) {
+        const layer = inkLayer(s);
+        for (const shape of ok) {
+          const g = /** @type {any} */ (document.createElementNS("http://www.w3.org/2000/svg", "g"));
+          g._shape = shape.slice();
+          inkShape(g, shape);
+          layer.append(g);
+          s.ink.push(g);
+        }
+      }
+      paintInk();
+    }
+    function setLinked(on) {
+      if (on === linked) return;
+      linked = on;
+      if (!on) {
+        peerN = -1;
+        pw = null;
+      }
+      pwb.setAttribute("aria-pressed", String(linked));
+      if (!PRESENTER) kioskArm(); // linking holds the kiosk rotation; unlinking restarts its countdown
+      paintLink();
+    }
+    function adopt(n) {
+      peerN = n;
+      if (redT) pendingGo = n;
+      else if (n !== cur) go(n);
+    }
+    // called at the end of show(): apply a peer move that waited for a staged transition (the slide it replaces is never
+    // reported), else report a local move
+    function syncShow(n) {
+      if (pendingGo != null) {
+        const p = pendingGo;
+        pendingGo = null;
+        if (p !== n) return go(p);
+      }
+      if (linked && n !== peerN) {
+        peerN = n;
+        post({ t: "go", n });
+      }
+    }
+    // called by setView for a tour or view started, left or resumed here (not a jump out of one, which go reproduces)
+    function syncView() {
+      if (linked && !peerView) post({ t: "view", v: view?.key ?? null });
+    }
+    // applies a peer's tour or view key; its B resumes this window's own parked tour slide, now if it shows that slide,
+    // else through the go that follows
+    function applyView(v) {
+      const key = typeof v === "string" ? v : null;
+      if (key === (view?.key ?? null) && (key || !ret)) return;
+      if (key && !view && ret?.view.key === key) return ret.n === cur && resumeTour();
+      const i = key ? key.indexOf("=") : -1,
+        nv = i > 0 ? viewFrom({ [key.slice(0, i)]: key.slice(i + 1) }) : null;
+      if (!key || nv) setView(nv);
+    }
+    function onPeer({ data: m }) {
+      if (!m || typeof m !== "object" || m.role === ROLE || lobby) return;
+      peerView = true;
+      try {
+        onPeerMsg(m);
+      } finally {
+        peerView = false;
+      }
+    }
+    function onPeerMsg(m) {
+      const n = Number.isInteger(m.n) && m.n >= 0 && m.n < slides.length ? m.n : -1;
+      if (m.t === "hello") {
+        // a (re)loaded peer starts fresh: reset this slide's steps and send the slide and drawings to adopt
+        setLinked(true);
+        peerN = -1;
+        inkLiveDrop();
+        if (cur >= 0) slides[cur].enter?.(1);
+        post({ t: "here", n: cur, v: view?.key ?? null, ink: slides.map(s => (s.ink?.length ? inkOf(s) : null)) });
+      } else if (m.t === "here") {
+        setLinked(true);
+        if (Array.isArray(m.ink)) m.ink.forEach((shapes, i) => shapes && slides[i] && inkSet(slides[i], shapes));
+        applyView(m.v);
+        if (n >= 0) adopt(n);
+      } else if (!linked) return;
+      else if (m.t === "bye") {
+        inkLiveDrop();
+        setLinked(false);
+      } else if (m.t === "go" && n >= 0) {
+        inkLiveDrop();
+        adopt(n);
+      } else if (m.t === "step" && n === cur && !redT) slides[cur][m.d < 0 ? "onPrev" : "onNext"]?.();
+      else if (m.t === "key" && n === cur && !redT && typeof m.key === "string")
+        slides[cur].onKey?.(
+          /** @type {any} */ ({
+            key: m.key,
+            code: String(m.code || ""),
+            shiftKey: !!m.shiftKey,
+            ctrlKey: false,
+            metaKey: false,
+            altKey: false,
+            repeat: false,
+            target: document.body,
+            preventDefault() {},
+            stopPropagation() {},
+          })
+        );
+      else if (m.t === "view") applyView(m.v);
+      else if (m.t === "ink" && n >= 0) inkSet(slides[n], m.shapes);
+      else if (m.t === "inkd" && n >= 0) inkLiveShow(slides[n], m.shape);
+    }
+    connect();
+    addEventListener("pagehide", () => post({ t: "bye" }));
+    function openPresenter() {
+      if (PRESENTER || EMBED) return;
+      if (typeof BroadcastChannel !== "function") return toast("Presenter view needs a browser with BroadcastChannel");
+      if (pw && !pw.closed) return pw.focus();
+      // linked to a presenter window this one did not open (it reloaded): reopening by name would reload that window
+      if (linked) return toast("The presenter view is already open in another window");
+      if (!sid) {
+        const r = new Uint8Array(8);
+        if (globalThis.crypto?.getRandomValues) crypto.getRandomValues(r);
+        else for (let i = 0; i < r.length; i++) r[i] = (Math.random() * 256) | 0;
+        sid = Array.from(r, b => b.toString(16).padStart(2, "0")).join("");
+        try {
+          sessionStorage.setItem(SID_KEY, sid);
+        } catch {}
+        connect();
+      }
+      pwOpening = true;
+      setTimeout(() => (pwOpening = false), 3000);
+      pw = window.open(`${location.pathname}${location.search}${hashFor(cur)}&presenter=${sid}`, `cracktro-presenter-${sid}`, "popup,width=1280,height=800");
+      if (!pw) toast("Allow pop-ups to open the presenter view");
+    }
+    function toast(text) {
+      skt.replaceChildren(text);
+      skt.classList.add("on");
+      clearTimeout(sktT);
+      sktT = setTimeout(() => skt.classList.remove("on"), 2400);
+    }
+
+    // the presenter window's own chrome: a top bar over the live slide and a side panel
+    const pvPos = h("span", { class: "prv-pos" }),
+      pvTtl = h("span", { class: "prv-ttl" }),
+      pvStT = h("span", {}),
+      pvSt = h("span", { class: "prv-st", role: "status" }, h("i", { "aria-hidden": "true" }), pvStT),
+      pvEl = h("span", { class: "prv-el", "aria-label": "Elapsed time" }, "0:00"),
+      pvClk = h("span", { class: "prv-clk", "aria-label": "Clock" }),
+      pvNt = h("div", { class: "prv-nt" }),
+      pvNext = h("div", { class: "prv-next", "aria-label": "Next slide" }),
+      pvNotes = h("div", { class: "prv-notes", "aria-label": "Speaker notes", tabindex: "0" });
+    const PVI = {
+      first: '<path d="M6 5v14M19 5l-9 7 9 7z"/>',
+      back: '<path d="M15 5l-7 7 7 7"/>',
+      step: '<path d="M9 5l7 7-7 7"/>',
+      last: '<path d="M18 5v14M5 5l9 7-9 7z"/>',
+      arrow: '<path d="M19 19 6 6M6 6h8M6 6v8"/>',
+      box: '<rect x="4" y="6" width="16" height="12" rx="1"/>',
+      clear: '<path d="M9 20h11"/><path d="M4.6 15.4 13.4 6.6a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L12 20H9.2z"/><path d="M9 11l5 5"/>',
+    };
+    const pvBtn = (label, icon, fn, attrs = {}) => {
+      const b = h("button", { type: "button", "aria-label": label, title: label, ...attrs, onclick: fn });
+      b.innerHTML = icon ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PVI[icon]}</svg>` : "";
+      if (!icon) b.textContent = label;
+      return b;
+    };
+    // elapsed time, from the presenter window's opening; Pause (H) holds it, Reset (Shift+H) restarts it
+    let pvStart = performance.now(),
+      pvHeld = 0,
+      pvSec = -1;
+    const pvPauseT = held => `${held ? "Resume" : "Pause"} the elapsed time (H)`;
+    const pvPause = pvBtn(
+      "Pause",
+      "",
+      () => {
+        const now = performance.now();
+        if (pvHeld) pvStart += now - pvHeld;
+        pvHeld = pvHeld ? 0 : now;
+        pvPause.textContent = pvHeld ? "Resume" : "Pause";
+        pvPause.setAttribute("aria-label", pvPause.textContent);
+        pvPause.title = pvPauseT(pvHeld);
+        pvEl.classList.toggle("paused", !!pvHeld);
+        pvSec = -1;
+        pvTick();
+      },
+      { title: pvPauseT(0), "aria-keyshortcuts": "H" }
+    );
+    const pvReset = pvBtn(
+      "Reset",
+      "",
+      () => {
+        pvStart = performance.now();
+        if (pvHeld) pvHeld = pvStart;
+        pvSec = -1;
+        pvTick();
+      },
+      { title: "Reset the elapsed time (Shift+H)", "aria-keyshortcuts": "Shift+H" }
+    );
+    const pvDur = s => {
+      const p = v => String(v).padStart(2, "0");
+      return s >= 3600 ? `${Math.floor(s / 3600)}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`;
+    };
+    // once a second from frame(): no timer of its own
+    function pvTick() {
+      const sec = Math.floor(((pvHeld || performance.now()) - pvStart) / 1000);
+      if (sec === pvSec) return;
+      pvSec = sec;
+      pvEl.textContent = pvDur(Math.max(0, sec));
+      pvClk.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+    const pvFirst = pvBtn("Previous slide (⌘/Alt+←)", "first", () => prev()),
+      pvLast = pvBtn("Next slide (⌘/Alt+→)", "last", () => next());
+    const pv = h(
+      "aside",
+      { class: "prv", "aria-label": "Presenter view" },
+      h("div", { class: "prv-time" }, pvEl, h("div", { class: "prv-ctl" }, pvPause, pvReset), pvClk),
+      h("h3", {}, "Next"),
+      pvNext,
+      pvNt,
+      h("h3", {}, "Notes"),
+      pvNotes,
+      h(
+        "div",
+        { class: "prv-ctl", role: "toolbar", "aria-label": "Slide controls" },
+        pvFirst,
+        pvBtn("Previous step (←)", "back", () => stepPrev()),
+        pvBtn("Next step (→)", "step", () => stepNext()),
+        pvLast,
+        h("span", { class: "gap" }),
+        pvBtn("Draw arrows (Ctrl+2)", "arrow", () => setInk(inkTool === "arrow" ? null : "arrow"), { "data-ink": "arrow", "aria-pressed": "false" }),
+        pvBtn("Draw boxes", "box", () => setInk(inkTool === "box" ? null : "box"), { "data-ink": "box", "aria-pressed": "false" }),
+        pvBtn("Clear drawings (Esc)", "clear", () => inkClear(true))
+      )
+    );
+    const pvTop = h("div", { class: "prv-top" }, pvPos, pvTtl, pvSt);
+    for (const el of [pv, pvTop]) for (const t of ["touchstart", "touchend"]) el.addEventListener(t, e => e.stopPropagation(), { passive: true });
+    pvNotes.addEventListener("keydown", e => ["ArrowDown", "ArrowUp", "PageDown", "PageUp", " "].includes(e.key) && e.stopPropagation());
+    if (PRESENTER) {
+      document.body.append(pvTop, pv);
+      fit();
+    }
+    function paintLink() {
+      if (!PRESENTER) return;
+      pvSt.classList.toggle("on", linked);
+      pvStT.textContent = linked ? "Audience connected" : "Waiting for the audience window";
+    }
+    paintLink();
+    // the live stage fills the pane left of the panel, under the top bar
+    function fitPresenter() {
+      const pvw = Math.round(Math.min(innerWidth * 0.4, 620)),
+        pad = 16,
+        top = 44,
+        aw = Math.max(1, innerWidth - pvw - 2 * pad),
+        ah = Math.max(1, innerHeight - top - 2 * pad),
+        s = Math.min(aw / W, ah / H);
+      const root = document.documentElement.style;
+      root.setProperty("--pvw", `${pvw}px`);
+      root.setProperty("--pvs", String((pvw - 38) / W));
+      fitS = s;
+      fitC = [pad + aw / 2, top + pad + ah / 2];
+      stage.style.left = `${fitC[0]}px`;
+      stage.style.top = `${fitC[1]}px`;
+      paintStage(false);
+      if (spotOn) paintSpot();
+    }
+    // A cloned slide repeats the live slide's ids: prefix them so they stay unique, and point the clone's own
+    // url(#id), href="#id" and id-list references (gradients, markers, masks, clip paths, filters, <use>) at the copies.
+    const PV_IDREFS = new Set(["aria-labelledby", "aria-describedby", "aria-controls", "aria-owns", "for"]);
+    function pvIds(el) {
+      const ids = new Set();
+      for (const e of [el, ...el.querySelectorAll("[id]")])
+        if (e.id) {
+          ids.add(e.id);
+          e.id = `pv-${e.id}`;
+        }
+      if (!ids.size) return;
+      const url = v => v.replace(/url\(\s*(['"]?)#([^'")\s]+)\1\s*\)/g, (m, q, id) => (ids.has(id) ? `url(${q}#pv-${id}${q})` : m));
+      for (const e of [el, ...el.querySelectorAll("*")]) {
+        for (const a of Array.from(e.attributes)) {
+          const v = a.value;
+          if (a.localName === "href" && v[0] === "#") ids.has(v.slice(1)) && (a.value = `#pv-${v.slice(1)}`);
+          else if (PV_IDREFS.has(a.name)) a.value = v.replace(/\S+/g, id => (ids.has(id) ? `pv-${id}` : id));
+          else if (v.includes("url(")) a.value = url(v);
+        }
+        if (e.localName === "style" && e.textContent?.includes("url(")) e.textContent = url(e.textContent);
+      }
+    }
+    // top bar, notes and a still of the next main-line slide (the slide a step past the last in-slide step opens)
+    function paintPresenter(n) {
+      if (!PRESENTER) return;
+      const at = view ? view.order.indexOf(n) : n,
+        len = view ? view.order.length : slides.length;
+      pvPos.replaceChildren("Slide ", h("b", {}, String(at + 1)), ` / ${len}`);
+      pvTtl.textContent = headingText(slides[n]) || slides[n].id;
+      document.title = `Presenter · ${pvTtl.textContent}`;
+      renderNotes(slides[n].notes || "", pvNotes);
+      pvNotes.scrollTop = 0;
+      pvFirst.disabled = prevTop(n) == null;
+      const k = nextTop(n);
+      pvLast.disabled = k == null;
+      if (k == null) {
+        pvNt.textContent = "";
+        pvNext.style.background = "";
+        pvNext.replaceChildren(h("div", { class: "prv-end" }, "End of deck"));
+        return;
+      }
+      const s = slides[k],
+        el = /** @type {HTMLElement} */ (s.el.cloneNode(true));
+      el.classList.remove("leaving", "fadeout", "up-in", "up-out", "down-in", "down-out");
+      el.classList.add("active");
+      el.querySelector(":scope > svg.ink")?.remove();
+      pvIds(el);
+      // canvases clone blank: copy their pixels
+      const from = s.el.querySelectorAll("canvas"),
+        to = el.querySelectorAll("canvas");
+      to.forEach((c, i) => {
+        try {
+          if (from[i]?.width && from[i].height) c.getContext("2d")?.drawImage(from[i], 0, 0);
+        } catch {}
+      });
+      const base = THEME[s.group]?.base || [13, 17, 23];
+      pvNext.style.background = `rgb(${base.join(",")})`;
+      pvNext.replaceChildren(h("div", { class: "prv-ns", inert: "", "aria-hidden": "true", style: { width: `${W}px`, height: `${H}px` } }, el));
+      pvNt.textContent = headingText(s) || s.id;
+    }
+
     // #id selects a slide; a legacy numeric #N still opens the Nth slide and is rewritten to its #id.
     // &tour=<name> or &view=<payload> after it starts (or keeps) a tour; a slide outside the tour opens its first slide.
     // The share dialog's launch options (&kiosk, &sound, &cc, &voice = 1 or 0) apply once and leave the hash.
@@ -2402,8 +2902,8 @@
     };
     // Shared links carry the same state as query parameters (?slide=<id>&tour=...&kiosk=1): social sites such as
     // LinkedIn drop the #fragment of a posted URL. Without a hash, the last value of each deck key moves into it.
-    // `embed` rides along (hashFor keeps it) but is read once at load, never as a launch option.
-    const DEEP = ["slide", "tour", "view", ...LAUNCH, "skin", "embed"];
+    // `embed` and `presenter` ride along (hashFor keeps them) but are read once at load, never as launch options.
+    const DEEP = ["slide", "tour", "view", ...LAUNCH, "skin", "embed", "presenter"];
     const deepLink = parts => {
       let base = location.href.split("#")[0];
       // a query that queryToHash left in place (the URL also had a hash) must not repeat or contradict the parts
@@ -2452,6 +2952,7 @@
       paintTourP();
       if (cur >= 0 && vis(cur)) chrome(cur);
       if (smpTiles) smpPaint();
+      if (!keep) syncView();
     }
     // the pill names the tour in use or, after a jump out of one, the way back to it
     function paintTourP() {
@@ -2944,6 +3445,8 @@
     const SKIN_KEYS = SKIN_NAMES.length > 1 ? [[["T", "Shift+T"], `Theme: next or previous look (${SKIN_NAMES.map(n => SKINS[n].title || n).join(", ")})`]] : [];
     /** @type {Array<[string[], string]>} */
     const WIZARD_KEYS = wizard ? [[["W"], `${wizard.title || "Wizard"}: choose your own workflow`]] : [];
+    /** @type {Array<[string[], string]>} */
+    const PRESENTER_KEYS = PRESENTER ? [[["H", "Shift+H"], "Presenter view: pause or resume the elapsed time, or reset it"]] : [];
     /** @type {Array<[string, Array<[string[], string]>]>} */
     const KEYMAP = [
       [
@@ -2966,6 +3469,8 @@
           [["K"], "Kiosk: auto-advance (Esc stops)"],
           [["C"], "Closed captioning (CC) in kiosk mode"],
           [["V"], "Voice: read captions aloud in kiosk mode"],
+          [["P"], "Presenter view: notes, next slide and timer in a second window (kiosk mode)"],
+          ...PRESENTER_KEYS,
           ...SOUND_KEYS,
           ...SKIN_KEYS,
           [["Q"], "Animations on or off (also a link's motion=0)"],
@@ -3106,6 +3611,7 @@
       O: "orange",
       Y: "yellow",
       P: "pink",
+      H: "clock",
       Shift: "mod",
       Ctrl: "mod ⌘",
       Alt: "mod ⌘",
@@ -3806,6 +4312,7 @@
       lobby = null;
       lby.remove();
       document.body.classList.remove("lobby");
+      post({ t: "hello" }, true); // a presenter window's reply was ignored while the lobby waited
     }
     // replays the current slide from its entrance (CSS animations and enter state)
     function replayEntrance() {
@@ -4253,11 +4760,13 @@
 
       if (capOn) capFrame();
       if (!lobby && !parked()) slides[cur]?.tick?.(t - clockOff);
+      if (PRESENTER) pvTick();
       requestAnimationFrame(frame);
     }
 
     followHash();
     if (EMBED) embedPlay();
+    post({ t: "hello" }, true);
     requestAnimationFrame(frame);
     // tour(name) starts a config.tours entry at its first slide; tour(null) shows every slide again
     const tour = name => {
@@ -4292,5 +4801,5 @@
     };
   }
 
-  window.CracktroDeck = { h, letters, resetIndex, create, font, reducedMotion, now, embed: EMBED };
+  window.CracktroDeck = { h, letters, resetIndex, create, font, reducedMotion, now, embed: EMBED, presenter: PRESENTER };
 })();

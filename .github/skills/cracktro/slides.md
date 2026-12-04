@@ -1413,6 +1413,29 @@ router, cheapest model, reasoning effort, model selection, experimental, router/
 - Cheap is great, but can we see why it chose what it chose?
 - Yes. Audit shows the reasoning behind each choice, so savings never become a mystery.
 
+### Adaptive routing {#adaptive-routing}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Experimental: with learning: true, the router's top three picks for a routed workflow compete on its runs. Every run is judged and updates that model's success rate, so the workflow tries cheaper models, and when its model starts failing now and then, it moves to a stronger pick that keeps passing.
+
+#### Keywords
+
+routing learning, model-routing learning, learning: observe, router top three, champion, challenger, trial, routing judge, success rate, bandit, intermittent failures, step up, cost per success, gh aw routing status
+
+#### Captions
+
+- The router picks a good model on average. But what if one workflow needs something different?
+- That is adaptive routing, and it is experimental. The router's top three picks compete, and every run is judged and updates that model's success rate.
+- So it can try cheaper models without risking every run?
+- Right. A cheaper model gets a trial every other run, and only takes over once it keeps passing.
+- And when the model doing the work starts failing now and then?
+- A stronger pick gets trials, and once it keeps passing it takes over, so the failures stop instead of piling up.
+
 ### DeterministicOps {#deterministic-ops}
 
 #### Notes
@@ -2212,6 +2235,27 @@ third-party, integrations, Slack, Jira, connectors, services
 - A connector declares everything a third-party service offers, all in one place.
 - Does every workflow get all of that access?
 - No, a workflow imports the connector and selects only the reads and writes it needs.
+
+### Azure Intelligence Connectors {#azure-intelligence-connectors}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Experimental Azure AI Gateway, Web IQ, Foundry IQ, Azure Monitor and Azure DevOps connectors, plus supported Azure OpenAI and Azure MCP options, each take their own credential route; Microsoft Entra workload identity federation replaces stored Azure secrets where supported.
+
+#### Keywords
+
+Azure, Microsoft Azure, Azure AI Gateway, Web IQ, Foundry IQ, Azure AI Search, knowledge base, Azure Monitor, Log Analytics, Azure DevOps, Azure OpenAI, BYOK, Codex, Azure MCP server, Microsoft Entra ID, workload identity federation, OIDC, azure-oidc, credential broker, connectors, grounding, inference
+
+#### Captions
+
+- On Azure: one workflow run can reach seven Azure services through connectors, engines and MCP servers.
+- Inference, grounding, operations data and work items each take their own lane and their own credential.
+- Does every Azure call need a stored secret?
+- No, where supported, Microsoft Entra trades the run's OIDC token for a short-lived access token, outside the agent.
 
 ### Webhook gateway {#webhook-gateway}
 

@@ -57,6 +57,7 @@ import (
 	"github.com/github/gh-aw/pkg/linters/mapdeletecheck"
 	"github.com/github/gh-aw/pkg/linters/nilctxpassed"
 	osstatignoredeerrorderef "github.com/github/gh-aw/pkg/linters/os-stat-ignored-error-deref"
+	"github.com/github/gh-aw/pkg/linters/osexitafterdefer"
 	"github.com/github/gh-aw/pkg/linters/osexitinlibrary"
 	"github.com/github/gh-aw/pkg/linters/osgetenvlibrary"
 	"github.com/github/gh-aw/pkg/linters/osisnotexist"
@@ -168,6 +169,7 @@ var allAnalyzers = []*analysis.Analyzer{
 	mapclearloop.Analyzer,
 	mapdeletecheck.Analyzer,
 	nilctxpassed.Analyzer,
+	osexitafterdefer.Analyzer,
 	osexitinlibrary.Analyzer,
 	osgetenvlibrary.Analyzer,
 	osisnotexist.Analyzer,

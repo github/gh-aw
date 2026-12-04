@@ -3058,6 +3058,114 @@
   .mr-rf em b { font-size: 18px; color: #f0f6fc; font-variant-numeric: tabular-nums; }
   .mr-cv { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; }
 
+  /* --- adaptive routing --- */
+  /* no kicker here, so the heading sits where the kicker-led headings of the band put theirs */
+  .ar .slide-head { top: 104px; }
+  .ar .slide-head h2 { --lg: #e3b341; }
+  .ar-board { position: absolute; inset: 0; pointer-events: none; transition: opacity .45s; }
+  .ar-board.out { opacity: 0; }
+  /* a jump to another beat lands at once, without replaying every transition */
+  .ar-board.snap .ar-in * { transition: none !important; animation: none !important; }
+  .ar-in { position: absolute; inset: 0; }
+  .active .ar-in { animation: ar-rise .9s cubic-bezier(.2,.9,.2,1) both .35s; }
+  @keyframes ar-rise { from { opacity: 0; transform: translateY(28px); } }
+  .ar-cap { position: absolute; left: 110px; right: 110px; top: 258px; font: 600 34px/46px var(--sans); color: #f0f6fc; white-space: nowrap; }
+  .ar-cap.in { animation: ar-cap .8s cubic-bezier(.2,.9,.2,1) both; }
+  @keyframes ar-cap { from { opacity: 0; transform: translateY(10px); } }
+  /* the router hands the workflow its top three picks: a small box on the left with one numbered wire to each pick's card */
+  .ar-router { position: absolute; width: 112px; height: 92px; box-sizing: border-box; display: grid; place-items: center; border: 2px solid #ab7df8; border-radius: 18px;
+    background: color-mix(in srgb, #ab7df8 16%, #0d1117); box-shadow: 0 0 40px -18px #ab7df8; font: 700 24px/1 var(--sans); color: #f0f6fc; transition: border-color .3s, box-shadow .3s; }
+  .ar-router.go { border-color: #e2c5ff; box-shadow: 0 0 44px -10px #ab7df8; }
+  .ar-wires { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: visible; }
+  .ar-wire { fill: none; stroke: #ab7df8; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0;
+    transition: stroke-dashoffset 1.2s cubic-bezier(.5,0,.2,1), stroke .3s, stroke-width .3s; }
+  .ar-wire.pre { stroke-dashoffset: 1; }
+  .ar-wire.go { stroke: #e2c5ff; stroke-width: 5; }
+  /* the rest of the router's ranking, below its top three: faded names in a dashed outline that never get a run. The outline is
+     an SVG rect in the wire layer, whose dashes stay even around the corners where a dashed CSS border breaks up */
+  .ar-ghost { position: absolute; width: 440px; height: 64px; box-sizing: border-box; display: flex; align-items: center; gap: 24px; padding-left: 34px;
+    font: 600 22px/1 var(--sans); color: #b1bac4; }
+  .ar-ghost-box { fill: none; stroke: #8b949e; stroke-width: 2; stroke-dasharray: .55 .45; }
+  .ar-ghost-wire { fill: none; stroke: #ab7df8; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 3 9; opacity: .8; }
+  /* one card per pick, flown out of the router in its order: name, effort and price, then its learned success rate on this workflow */
+  .ar-card { position: absolute; width: 440px; height: 100px; box-sizing: border-box; padding: 14px 14px 0 34px; border: 2px solid #3d444d; border-radius: 16px; background: #161b22;
+    transition: transform 1.2s cubic-bezier(.5,0,.2,1), opacity .6s, border-color .5s, box-shadow .6s; }
+  .ar-card.pre { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.25); }
+  .ar-card.champion { border-color: #e3b341; box-shadow: 0 0 44px -14px #e3b341; }
+  .ar-card.go { border-color: #f0f6fc; }
+  /* the pick's rank sits where its wire meets the card */
+  .ar-rank { position: absolute; left: -17px; top: 33px; width: 32px; height: 32px; box-sizing: border-box; display: grid; place-items: center; border: 2px solid #ab7df8; border-radius: 50%;
+    background: #0d1117; font: 700 17px/1 var(--mono); font-style: normal; color: #f0f6fc; }
+  .ar-card > b { font: 700 30px/36px var(--sans); color: #f0f6fc; }
+  .ar-card > small { margin-left: 12px; font: 700 18px/36px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #e6edf3; }
+  .ar-card > em { margin-left: 12px; font: 700 22px/36px var(--mono); font-style: normal; letter-spacing: .06em; color: #e3b341; }
+  .ar-meter { position: absolute; left: 34px; top: 64px; width: 190px; height: 14px; border-radius: 7px; background: #ffffff24; overflow: hidden; }
+  .ar-meter i { position: absolute; inset: 0; background: #4493f8; transform-origin: 0 50%; transform: scaleX(0); transition: transform .8s cubic-bezier(.3,.9,.3,1); }
+  .ar-card.unknown .ar-meter { background: none; box-shadow: inset 0 0 0 2px #ffffff4d; }
+  .ar-pct { position: absolute; left: 240px; top: 54px; font: 700 24px/32px var(--mono); color: #f0f6fc; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ar-pct small { margin-left: 8px; font: 600 16px/32px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #e6edf3; }
+  .ar-card.unknown .ar-pct b { font-size: 18px; letter-spacing: .08em; text-transform: uppercase; }
+  .ar-card.unknown .ar-pct small { display: none; }
+  /* role pills slide between the cards when a role changes hands; solid outlines, since dashed ones break up on the rounded ends */
+  .ar-pill { position: absolute; right: 1164px; top: 0; padding: 9px 12px; border: 2px solid #e3b341; border-radius: 99px; font: 700 16px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase;
+    transition: transform 1s cubic-bezier(.6,0,.2,1), opacity .4s; }
+  .ar-pill.champ { background: #e3b341; color: #0d1117; }
+  .ar-pill.chall { background: #0d1117; color: #e3b341; }
+  .ar-pill.off { opacity: 0; }
+  /* one column per run, in the lane of the model that served it: running, judged, then passed (blue, check) or failed (orange, cross) */
+  .ar-lane { position: absolute; height: 76px; border: 1px solid #ffffff1f; border-radius: 16px; background: #ffffff08; transition: opacity .6s .3s; }
+  .ar-lane.pre { opacity: 0; }
+  .ar-tile { position: absolute; width: 54px; height: 54px; box-sizing: border-box; display: grid; place-items: center; border: 2px dashed #e6edf3; border-radius: 12px; background: #0d1117;
+    opacity: 0; transform: scale(.6); transition: opacity .4s, transform .5s cubic-bezier(.3,1.5,.4,1), background .35s, border-color .35s; }
+  .ar-tile svg { grid-area: 1 / 1; width: 36px; height: 36px; fill: none; stroke: #fff; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transform: scale(.5);
+    transition: opacity .3s, transform .45s cubic-bezier(.3,1.5,.4,1); }
+  .ar-tile .j { width: 40px; height: 40px; stroke-width: 1.6; }
+  .ar-tile .j .pan { fill: #fff; stroke: none; }
+  .ar-tile .v, .ar-tile .x { stroke-width: 3.2; }
+  .ar-tile.run { opacity: 1; transform: none; }
+  .ar-tile.judge { opacity: 1; transform: scale(1.12); border-style: solid; border-color: #f0f6fc; box-shadow: 0 0 0 6px #f0f6fc1f, 0 0 34px -6px #f0f6fc; }
+  .ar-tile.judge .j { opacity: 1; transform: none; }
+  .ar-tile.ok, .ar-tile.bad { opacity: 1; transform: none; border-style: solid; }
+  .ar-tile.ok { border-color: #4493f8; background: #4493f8; box-shadow: 0 10px 26px -12px #4493f8; }
+  .ar-tile.bad { border-color: #db6d28; background: #db6d28; box-shadow: 0 10px 26px -12px #db6d28; }
+  .ar-tile.ok .v, .ar-tile.bad .x { opacity: 1; transform: none; }
+  /* each judged result travels back to its model's card */
+  .ar-fly { position: absolute; left: 0; top: 0; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; opacity: 0; }
+  .ar-fly.ok { opacity: 1; background: #79c0ff; box-shadow: 0 0 16px 3px #4493f8; }
+  .ar-fly.bad { opacity: 1; background: #ffa657; box-shadow: 0 0 16px 3px #db6d28; }
+  /* the running count of failed runs against keeping the router's first pick for every run; it appears once the picks are in */
+  .ar-chart { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: visible; transition: opacity .8s; }
+  .ar-chart.pre { opacity: 0; }
+  .ar-axis { fill: none; stroke: #c9d1d9; stroke-width: 2; }
+  .ar-tick { font: 600 18px var(--mono); fill: #e6edf3; text-anchor: end; dominant-baseline: middle; }
+  .ar-ytitle { font: 700 18px var(--mono); letter-spacing: .1em; fill: #f0f6fc; }
+  .ar-runs { font: 600 16px var(--mono); letter-spacing: .14em; fill: #c9d1d9; text-anchor: end; }
+  /* time runs left to right over the lanes: one column per run of this workflow */
+  .ar-time path { fill: none; stroke: #c9d1d9; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .ar-time text { font: 600 16px var(--mono); letter-spacing: .14em; fill: #e6edf3; dominant-baseline: middle; }
+  .ar-ls, .ar-key .s { fill: none; stroke: #f0f6fc; stroke-width: 3; stroke-dasharray: 10 9; stroke-linecap: round; }
+  .ar-la, .ar-key .a { fill: none; stroke: #e3b341; stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; }
+  /* the key sits in the plot's top-left corner, which both lines stay clear of */
+  .ar-key text { font: 600 22px var(--sans); fill: #f0f6fc; dominant-baseline: middle; }
+  .ar-ends { opacity: 0; }
+  .ar-ends.on { opacity: 1; }
+  .ar-ends .a { fill: #e3b341; }
+  .ar-ends .s { fill: #f0f6fc; }
+  /* a dark halo keeps each running total legible where it crosses the axis or the other line */
+  .ar-ends text { font: 700 24px var(--mono); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: #0d1117; stroke-width: 6px; stroke-linejoin: round; }
+  .ar-delta { opacity: 0; transition: opacity .6s; }
+  .ar-delta.on { opacity: 1; }
+  .ar-delta path { fill: none; stroke: #e3b341; stroke-width: 3; stroke-linejoin: round; }
+  .ar-delta text { font: 700 48px var(--mono); fill: #e3b341; dominant-baseline: central; }
+  /* reduced motion keeps the run-by-run story but drops the movement: picks and tiles fade in place, wires fade instead of drawing, pills jump */
+  @media (prefers-reduced-motion: reduce) {
+    .ar-tile, .ar-tile svg, .ar-card { transform: none !important; }
+    .ar-wire { stroke-dasharray: none; transition: opacity .4s; }
+    .ar-wire.pre { opacity: 0; }
+    .ar-pill { transition: opacity .4s; }
+    .ar-meter i { transition: none; }
+  }
+
   /* --- experiments, graders & evals --- */
   .xp .slide-head h2 { font-size: 100px; }
   /* yes/no use cyan vs orange plus fill and glyph, so they stay distinct for red-green colour blindness */
@@ -3337,6 +3445,61 @@
   .cn-cat small { margin-right: 6px; font: 600 15px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #9198a1; }
   .cn-p { padding: 7px 13px; border-radius: 99px; border: 1.5px solid #3d444d; background: #161b22; font: 500 15px/1 var(--mono); color: #9198a1; white-space: nowrap; transition: all .4s; }
   .cn-p.on { color: #0d1117; background: var(--pc); border-color: var(--pc); box-shadow: 0 0 26px -4px color-mix(in srgb, var(--pc) 33%, transparent); }
+
+  /* --- Azure Intelligence Connectors (azc-): run architecture + Azure lanes, presenter steps, per-integration panel --- */
+  .azc { --lg: #79c0ff; --o: #79c0ff; --s: #9198a1; --w: #ffa657; --x: #e3b341; }
+  .slide-head h2.azc-h { font-size: 100px; }
+  .azc-sv { position: absolute; left: 110px; top: 272px; width: 1029px; height: 660px; overflow: visible; opacity: 0; }
+  .active .azc-sv { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .3s; }
+  .azc-sv text { fill: #9198a1; font: 500 14px var(--mono); }
+  .azc-sv .t { fill: #f0f6fc; font: 700 22px var(--sans); }
+  .azc-sv .ti { fill: #f0f6fc; font: 600 18px var(--sans); }
+  .azc-sv .k { font: 600 13px var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+  .azc-sv .tag { fill: var(--x); font: 700 12px var(--mono); letter-spacing: .1em; }
+  .azc-sv .fr { fill: #0d111780; stroke: #3d444d; stroke-width: 1.5; }
+  .azc-sv .bx { fill: #161b22; stroke: #79c0ff; stroke-width: 2; }
+  .azc-sv .bx.exp { stroke: var(--x); stroke-dasharray: 9 6; }
+  .azc-sv .bx.in { fill: #0d1117; stroke: #3d444d; }
+  .azc-sv [data-k] { opacity: .28; transition: opacity .4s; }
+  .azc-sv [data-k].on { opacity: 1; }
+  .azc-sv .azc-e[data-k] { opacity: 0; }
+  .azc-sv .azc-e[data-k].on { opacity: 1; }
+  .azc-e { fill: none; stroke-width: 3; stroke-linecap: round; opacity: 0; transition: opacity .4s; }
+  .azc-e.on { opacity: 1; animation: azc-flow 1.1s linear infinite; }
+  .azc-e.o { stroke: var(--o); stroke-dasharray: 16 10; }
+  .azc-e.s { stroke: var(--s); stroke-dasharray: 2 9; }
+  .azc-e.w { stroke: var(--w); stroke-dasharray: 16 10; }
+  @keyframes azc-flow { to { stroke-dashoffset: -26; } }
+  .azc-e.s.on { animation-name: azc-dot; }
+  @keyframes azc-dot { to { stroke-dashoffset: -22; } }
+  .azc-pn { position: absolute; left: 1190px; top: 272px; width: 620px; height: 660px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; opacity: 0; }
+  .active .azc-pn { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .5s; }
+  .azc-tab { display: flex; align-items: center; height: 46px; padding: 0 22px; background: #151b23; border-bottom: 1px solid #3d444d; font: 600 15px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #79c0ff; white-space: nowrap; }
+  .azc-tab > span { margin-left: auto; color: #9198a1; letter-spacing: .1em; }
+  .azc-pg { padding: 14px 22px 0; }
+  .azc-pg.swap { animation: cn-swap .45s cubic-bezier(.3,1.4,.4,1); }
+  .azc-pg > h3 { margin: 0 0 4px; font: 700 30px/1.15 var(--sans); color: #f0f6fc; }
+  .azc-pg > p { margin: 0 0 10px; font: 500 17px/1.35 var(--sans); color: #c9d1d9; }
+  .azc-c { padding: 8px 0; border-top: 1px solid #21262d; }
+  .azc-c > b { display: flex; align-items: center; gap: 10px; font: 700 21px/1.2 var(--sans); color: #f0f6fc; }
+  .azc-st { padding: 3px 9px; border-radius: 99px; border: 1.5px solid; font: 700 12px/1.2 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+  .azc-st.exp { color: var(--x); border-color: var(--x); border-style: dashed; }
+  .azc-st.sup { color: #79c0ff; border-color: #79c0ff; }
+  .azc-st.no { color: #9198a1; border-color: #9198a1; }
+  .azc-c > div { margin-top: 5px; font: 500 16px/1.35 var(--sans); color: #c9d1d9; }
+  .azc-c > div > i { font-style: normal; font: 600 13px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #9198a1; margin-right: 8px; }
+  .azc-c pre { margin: 7px 0 0; padding: 8px 12px; border-radius: 8px; background: #151b23; border: 1px solid #30363d; font: 500 15px/1.4 var(--mono); color: #e6edf3; white-space: pre; overflow: hidden; }
+  .azc-c pre em { font-style: normal; color: #79c0ff; }
+  .azc-c > small { display: block; margin-top: 6px; font: 500 13px/1.3 var(--mono); color: #9198a1; }
+  .azc-nav { position: absolute; left: 110px; right: 110px; top: 952px; display: flex; align-items: center; gap: 10px; opacity: 0; }
+  .active .azc-nav { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .7s; }
+  .azc-b { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 99px; border: 1.5px solid #3d444d; background: #161b22; font: 500 16px/1 var(--mono); color: #c9d1d9; cursor: pointer; white-space: nowrap; transition: all .3s; }
+  .azc-b i { font-style: normal; color: #9198a1; }
+  .azc-b[aria-pressed="true"] { color: #0d1117; background: #79c0ff; border-color: #79c0ff; }
+  .azc-b[aria-pressed="true"] i { color: #0d1117; }
+  .azc-b:focus-visible { outline: 3px solid #f0f6fc; outline-offset: 3px; }
+  .azc-lg { margin-left: auto; display: flex; align-items: center; gap: 14px; font: 500 14px/1 var(--mono); color: #9198a1; white-space: nowrap; }
+  .azc-lg svg { width: 34px; height: 10px; vertical-align: middle; margin-right: 6px; }
 
   /* --- Imports & reuse: shared components imported by a workflow, merged and hashed into its lock --- */
   .imp { --lg: #d2a8ff; }
@@ -11606,6 +11769,436 @@
     });
   }
 
+  // Adaptive routing: the router hands a workflow its top three models, then each run, one column each, goes to one of them.
+  // Every run is judged and updates that model's success rate. The workflow starts on the router's first pick and trials a
+  // cheaper one; when its model starts failing now and then, a stronger pick gets trials and takes over. Below, the running
+  // count of failed runs against always using the router's first pick. All illustrative.
+  {
+    resetIndex();
+    // the router's top three for this workflow, in its order; static routing always uses the first
+    const MODELS = [
+      { key: "T", name: "Terra 6.1", effort: "medium", price: "$$", pitch: 1 },
+      { key: "S", name: "Sol 6.1", effort: "medium", price: "$$$", pitch: 0 },
+      { key: "H", name: "Haiku 5.5", effort: "high", price: "$", pitch: 2 },
+    ];
+    // one letter per run: the key of the model that served it, lowercase when the run failed
+    const RUNS = "ThTtSTStSSSS";
+    // what static routing would have done: Terra on every run, failing every other run once it starts to
+    const STATIC = "TTTtTtTtTtTt";
+    // the router hands out its picks one at a time; then the first pick takes the champion's role and the chart appears
+    const EMIT = [1200, 2300, 3400],
+      SETTLE = 4800;
+    // slow on purpose: each run is routed, judged, gets its verdict, sends it to its model's card, then the success rate updates
+    const INTRO = 9200,
+      RUN = 2900,
+      P_JUDGE = 800,
+      P_VERDICT = 1500,
+      P_FLY = 1800,
+      FLY = 1000,
+      P_LEARN = 2800,
+      SEG = 600,
+      HOLD = 7000;
+    // extra beats after the runs where something changes
+    const PAUSE = { 0: 1600, 1: 1800, 3: 1800, 7: 2800 };
+    const START = [];
+    for (let i = 0, t = INTRO; i < RUNS.length; i++) {
+      START.push(t);
+      t += RUN + (PAUSE[i] || 0);
+    }
+    const before = i => START[i] - 1100,
+      after = i => START[i] + P_LEARN + 700,
+      END = START[RUNS.length - 1] + P_LEARN + 900,
+      LOOP = END + HOLD;
+    // [from, champion, challenger]
+    const ROLES = [
+      [0, "", ""],
+      [SETTLE, "T", ""],
+      [before(1), "T", "H"],
+      [after(1), "T", ""],
+      [before(4), "T", "S"],
+      [after(7), "S", ""],
+    ];
+    const CAPTIONS = [
+      [0, "The router picks its top three models for this workflow."],
+      [SETTLE, "Each workflow learns its cheapest reliable model from its own runs."],
+      [START[0] - 600, "Every run is judged and updates that model's success rate."],
+      [before(1), "The cheapest pick, Haiku, gets a trial."],
+      [after(1), "Haiku fails, so Terra keeps the job."],
+      [START[3] - 600, "Then Terra starts failing now and then."],
+      [before(4), "So Sol gets trials, even though it costs more."],
+      [after(7), "Sol keeps passing, so it takes over."],
+      [END, "The cheapest model that still works, chosen run by run."],
+    ];
+    // Space and Backspace jump between these beats, each landing just before its change plays: the takeover and the final
+    // comparison included, so stepping never leaves the slide before the outcome
+    const BEATS = [0, START[0] - 600, before(1), START[3] - 600, before(4), after(7) - 1000, END - 600];
+
+    // stage geometry: the router (y is its centre), the pick cards and below them the rest of the router's ranking on the left,
+    // one lane column per run with the time arrow above, the chart below
+    const COLS = RUNS.length,
+      ROUTER = { x: 110, w: 112, y: 606 },
+      CARD = { x: 330, w: 440 },
+      ROW = [396, 512, 628],
+      GHOST = { y: 744, h: 64 },
+      // the router's wires leave its right edge this far apart, in rank order, the rest of its ranking last
+      PORT = 22,
+      // verdicts land at the right end of a card's success meter (.ar-card's left padding plus .ar-meter's width)
+      METER_END = CARD.x + 34 + 190,
+      X0 = 884,
+      CW = 62,
+      BASE = 985,
+      CH = 170,
+      VMAX = 6,
+      XB = X0 + CW * COLS + 38;
+    const colX = i => X0 + CW * i + CW / 2,
+      y = v => BASE - (v / VMAX) * CH,
+      laneOf = run => MODELS.findIndex(m => m.key === run.toUpperCase()),
+      failed = run => run !== run.toUpperCase(),
+      reduced = () => CracktroDeck.reducedMotion();
+    const latest = (list, e) => {
+      let hit = list[0];
+      for (const item of list) if (item[0] <= e) hit = item;
+      return hit;
+    };
+    // a run's tile at time t after it started
+    const phaseOf = (i, t) => {
+      if (t < 0) return "";
+      if (t < P_JUDGE) return "run";
+      if (t < P_VERDICT) return "judge";
+      return failed(RUNS[i]) ? "bad" : "ok";
+    };
+    // the running count of failed runs after each run, [adaptive, static]
+    let lostA = 0,
+      lostS = 0;
+    const TOTALS = [...RUNS].map((run, i) => [(lostA += failed(run) ? 1 : 0), (lostS += failed(STATIC[i]) ? 1 : 0)]);
+    const [lastA, lastS] = TOTALS[COLS - 1];
+    // a model's success rate on this workflow at time e: its passing runs out of its judged runs so far, or null while untried.
+    // The real selector smooths this with an optimistic prior; the plain rate keeps a failure visibly lowering the bar.
+    const successRate = (m, e) => {
+      let won = 0,
+        lost = 0;
+      for (let i = 0; i < COLS && START[i] + P_LEARN <= e; i++) {
+        if (laneOf(RUNS[i]) !== m) continue;
+        if (failed(RUNS[i])) lost++;
+        else won++;
+      }
+      return won + lost ? won / (won + lost) : null;
+    };
+
+    const GLYPHS =
+      '<svg class="j" viewBox="0 0 24 24"><path d="M12 4v15M8 19h8M4.5 7h15M4.5 7 2 13M4.5 7 7 13M19.5 7 17 13M19.5 7 22 13"/><path class="pan" d="M1.5 13h6a3 3 0 0 1-6 0ZM16.5 13h6a3 3 0 0 1-6 0Z"/></svg>' +
+      '<svg class="v" viewBox="0 0 24 24"><path d="M5 12.5l4.6 4.6L19 7.5"/></svg><svg class="x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>';
+    const router = h("div", { class: "ar-router", style: { left: `${ROUTER.x}px`, top: `${ROUTER.y - 46}px` } }, "Router");
+    // one wire from the router to each pick's card, drawn as that pick flies out, and a faint one to the rest of its ranking
+    const wirePath = (rank, y1) => {
+      const x0 = ROUTER.x + ROUTER.w,
+        y0 = ROUTER.y + (rank - 1.5) * PORT,
+        mid = (x0 + CARD.x) / 2;
+      return `M${x0} ${y0}C${mid} ${y0} ${mid} ${y1} ${CARD.x} ${y1}`;
+    };
+    const wireLayer = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    wireLayer.setAttribute("class", "ar-wires");
+    wireLayer.setAttribute("viewBox", "0 0 1920 1080");
+    wireLayer.innerHTML =
+      ROW.map((top, m) => `<path class="ar-wire pre" pathLength="1" d="${wirePath(m, top + 50)}"/>`).join("") +
+      `<path class="ar-ghost-wire" d="${wirePath(3, GHOST.y + GHOST.h / 2)}"/>` +
+      `<rect class="ar-ghost-box" x="${CARD.x + 1}" y="${GHOST.y + 1}" width="${CARD.w - 2}" height="${GHOST.h - 2}" rx="15" pathLength="64"/>`;
+    const wires = [...wireLayer.querySelectorAll(".ar-wire")];
+    // the rest of the router's ranking: never among the picks, so they never get a run
+    const ghost = h(
+      "div",
+      { class: "ar-ghost", style: { left: `${CARD.x}px`, top: `${GHOST.y}px` } },
+      ["Opus 5.5", "Sonnet 5.5", "Luna 6", "…"].map(name => h("span", {}, name))
+    );
+    const lanes = ROW.map(top => h("i", { class: "ar-lane pre", style: { left: `${X0 - 14}px`, top: `${top + 12}px`, width: `${CW * COLS + 28}px` } }));
+    const tiles = [...RUNS].map((run, i) => {
+      const tile = h("b", { class: "ar-tile", style: { left: `${colX(i) - 27}px`, top: `${ROW[laneOf(run)] + 23}px` } });
+      tile.innerHTML = GLYPHS;
+      return tile;
+    });
+    // one card per pick, numbered in the router's order and flown out of the router: model, reasoning effort, price, then its
+    // learned success rate; --dx and --dy put it back inside the router until its turn
+    const cards = MODELS.map((model, m) => {
+      const fill = h("i"),
+        rate = h("b");
+      const el = h(
+        "div",
+        {
+          class: "ar-card pre",
+          style: { left: `${CARD.x}px`, top: `${ROW[m]}px` },
+          "--dx": `${ROUTER.x + ROUTER.w / 2 - CARD.x - CARD.w / 2}px`,
+          "--dy": `${ROUTER.y - ROW[m] - 50}px`,
+        },
+        h("i", { class: "ar-rank" }, `${m + 1}`),
+        h("b", {}, model.name),
+        h("small", {}, model.effort),
+        h("em", {}, model.price),
+        h("div", { class: "ar-meter" }, fill),
+        h("span", { class: "ar-pct" }, rate, h("small", {}, "success"))
+      );
+      return { el, fill, rate };
+    });
+    const pills = [
+      ["champ", "Champion"],
+      ["chall", "Challenger"],
+    ].map(([cls, text]) => ({ el: h("div", { class: `ar-pill ${cls} off` }, text) }));
+    // moves a role pill to a model's card, or hides it; a hidden pill reappears in place instead of sliding from its old card
+    const place = (p, letter) => {
+      if (p.at === letter) return;
+      const was = p.at;
+      p.at = letter;
+      if (!letter) {
+        p.el.classList.add("off");
+        return;
+      }
+      const to = `translateY(${ROW[laneOf(letter)] + 14}px)`;
+      if (!was) {
+        p.el.style.transition = "none";
+        p.el.style.transform = to;
+        void p.el.offsetWidth;
+        p.el.style.transition = "";
+      } else p.el.style.transform = to;
+      p.el.classList.remove("off");
+    };
+    const chart = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    chart.setAttribute("class", "ar-chart pre");
+    chart.setAttribute("viewBox", "0 0 1920 1080");
+    const ticks = [0, 2, 4, 6].map(v => `<path class="ar-axis" d="M${X0 - 24} ${y(v)}h10"/><text class="ar-tick" x="${X0 - 32}" y="${y(v)}">${v}</text>`).join("");
+    // the time arrow over the lanes, after its label (mono, so the label's width is known)
+    const TIME_Y = ROW[0] - 14,
+      T0 = X0 - 14,
+      T1 = X0 + CW * COLS + 14;
+    // the key, in the plot's top-left corner: neither running total gets that high in the first runs
+    const KX = X0 + 18,
+      KY = y(VMAX) + 10;
+    chart.innerHTML =
+      `<g class="ar-time"><text x="${T0}" y="${TIME_Y}">RUNS OVER TIME</text><path d="M${T0 + 190} ${TIME_Y}H${T1}M${T1 - 10} ${TIME_Y - 6}L${T1} ${TIME_Y}L${T1 - 10} ${TIME_Y + 6}"/></g>` +
+      `<path class="ar-axis" d="M${X0 - 14} ${y(VMAX)}V${BASE}H${X0 + CW * COLS}"/>${ticks}<text class="ar-ytitle" x="${X0 - 14}" y="${y(VMAX) - 24}">FAILED RUNS</text>` +
+      `<g class="ar-key"><path class="a" d="M${KX} ${KY}h48"/><text x="${KX + 62}" y="${KY}">Adaptive routing</text>` +
+      `<path class="s" d="M${KX} ${KY + 32}h48"/><text x="${KX + 62}" y="${KY + 32}">Static routing, always ${MODELS[0].name}</text></g>` +
+      `<text class="ar-runs" x="${X0 + CW * COLS}" y="${BASE + 36}">RUNS →</text><path class="ar-ls"/><path class="ar-la"/>` +
+      `<g class="ar-ends"><circle class="s" r="6"/><circle class="a" r="8"/><text class="s"/><text class="a"/></g>` +
+      `<g class="ar-delta"><path d="M${XB} ${y(lastS)}h12V${y(lastA)}h-12"/><text x="${XB + 28}" y="${(y(lastA) + y(lastS)) / 2}">−${Math.round((1 - lastA / lastS) * 100)}%</text></g>`;
+    const lineS = chart.querySelector(".ar-ls"),
+      lineA = chart.querySelector(".ar-la"),
+      ends = chart.querySelector(".ar-ends"),
+      [dotS, dotA] = ends.querySelectorAll("circle"),
+      [valS, valA] = ends.querySelectorAll("text"),
+      delta = chart.querySelector(".ar-delta");
+    const fly = h("i", { class: "ar-fly" }),
+      cap = h("div", { class: "ar-cap" });
+    const board = h(
+      "div",
+      { class: "ar-board" },
+      h(
+        "div",
+        { class: "ar-in" },
+        cap,
+        wireLayer,
+        router,
+        ghost,
+        lanes,
+        chart,
+        cards.map(c => c.el),
+        pills.map(p => p.el),
+        tiles,
+        fly
+      )
+    );
+    const sec = h("section", { class: "slide ar" }, h("div", { class: "slide-head" }, h("h2", {}, letters("Adaptive "), letters("routing", "l-grad"))), board);
+
+    // s0 is when the story's clock started; shown caches what is on screen, so render writes only what changed
+    let s0 = 0,
+      fadeAt = 0,
+      shown = { tiles: [] };
+    const say = text => {
+      cap.textContent = text;
+      cap.classList.remove("in");
+      void cap.offsetWidth;
+      cap.classList.add("in");
+    };
+    // both running totals up to run n, its newest segment u of the way drawn in
+    const draw = (n, u) => {
+      ends.classList.toggle("on", n > 0);
+      if (!n) {
+        lineA.setAttribute("d", "");
+        lineS.setAttribute("d", "");
+        return;
+      }
+      const pt = i => (i < 0 ? [X0, BASE, BASE] : [colX(i), y(TOTALS[i][0]), y(TOTALS[i][1])]),
+        [px, pa, ps] = pt(n - 2),
+        [cx, ca, cs] = pt(n - 1),
+        k = 1 - (1 - u) ** 3,
+        x = px + (cx - px) * k,
+        ya = pa + (ca - pa) * k,
+        ys = ps + (cs - ps) * k;
+      const path = (j, end) => {
+        const landed = TOTALS.slice(0, n - 1).map((_, i) => `L${colX(i)} ${pt(i)[j].toFixed(1)}`);
+        return `M${X0} ${BASE}${landed.join("")}L${x.toFixed(1)} ${end.toFixed(1)}`;
+      };
+      lineA.setAttribute("d", path(1, ya));
+      lineS.setAttribute("d", path(2, ys));
+      // each total's label sits beside its point, the pair nudged apart around their midpoint when the points are close
+      const aboveA = ya <= ys,
+        mid = (ya + ys) / 2,
+        close = Math.abs(ya - ys) < 28;
+      [
+        [dotA, valA, ya, aboveA, TOTALS[n - 1][0]],
+        [dotS, valS, ys, !aboveA, TOTALS[n - 1][1]],
+      ].forEach(([dot, val, vy, up, total]) => {
+        dot.setAttribute("cx", x.toFixed(1));
+        dot.setAttribute("cy", vy.toFixed(1));
+        val.setAttribute("x", (x + 16).toFixed(1));
+        val.setAttribute("y", ((close ? mid + (up ? -14 : 14) : vy) + 8).toFixed(1));
+        val.textContent = total;
+      });
+    };
+    // the whole slide at e ms into the story; quiet skips the sounds (jumps between beats)
+    const render = (e, quiet) => {
+      e = Math.max(0, e);
+      const rm = reduced(),
+        caption = latest(CAPTIONS, e);
+      if (caption !== shown.caption) {
+        shown.caption = caption;
+        say(caption[1]);
+      }
+      // the router hands out its picks one at a time, then the chart appears
+      const emitted = EMIT.filter(t => t <= e).length;
+      if (emitted !== shown.emitted) {
+        if (!quiet && emitted > shown.emitted) sfx.pop(emitted * 2);
+        shown.emitted = emitted;
+        cards.forEach((c, m) => [c.el, lanes[m], wires[m]].forEach(el => el.classList.toggle("pre", m >= emitted)));
+      }
+      const settled = e >= SETTLE;
+      if (settled !== shown.settled) {
+        shown.settled = settled;
+        chart.classList.toggle("pre", !settled);
+      }
+      const roles = latest(ROLES, e);
+      if (roles !== shown.roles) {
+        const was = shown.roles,
+          [, champion, challenger] = roles;
+        shown.roles = roles;
+        [champion, challenger].forEach((key, k) => place(pills[k], key));
+        cards.forEach((c, m) => c.el.classList.toggle("champion", MODELS[m].key === champion));
+        if (!quiet && was && was[1] && champion !== was[1]) sfx.review();
+      }
+      // each run: the router lights the wire to the model it routes to, the run's tile is judged, then the result travels to that card
+      let hot = EMIT.findIndex(t => e >= t && e < t + 900),
+        flight = -1;
+      tiles.forEach((tile, i) => {
+        const t = e - START[i],
+          phase = phaseOf(i, t);
+        if (phase !== shown.tiles[i]) {
+          const live = !quiet && shown.tiles[i] === "judge";
+          shown.tiles[i] = phase;
+          tile.className = phase ? `ar-tile ${phase}` : "ar-tile";
+          if (live && phase === "bad") sfx.bug();
+          else if (live) sfx.route(MODELS[laneOf(RUNS[i])].pitch);
+        }
+        if (t >= 0 && t < 900) hot = laneOf(RUNS[i]);
+        if (t >= P_FLY && t < P_FLY + FLY && !rm) flight = i;
+      });
+      if (hot !== shown.hot) {
+        if (shown.hot >= 0) [cards[shown.hot].el, wires[shown.hot]].forEach(el => el.classList.remove("go"));
+        shown.hot = hot;
+        if (hot >= 0) [cards[hot].el, wires[hot]].forEach(el => el.classList.add("go"));
+        router.classList.toggle("go", hot >= 0);
+      }
+      if (flight !== shown.flight) {
+        shown.flight = flight;
+        fly.className = flight < 0 ? "ar-fly" : `ar-fly ${failed(RUNS[flight]) ? "bad" : "ok"}`;
+      }
+      if (flight >= 0) {
+        const m = laneOf(RUNS[flight]),
+          u = (e - START[flight] - P_FLY) / FLY,
+          k = u < 0.5 ? 4 * u ** 3 : 1 - (2 - 2 * u) ** 3 / 2;
+        fly.style.transform = `translate(${colX(flight) + (METER_END - colX(flight)) * k}px, ${ROW[m] + 50 + 23 * k}px)`;
+      }
+      cards.forEach((c, m) => {
+        const p = successRate(m, e);
+        if (p === c.value) return;
+        c.value = p;
+        c.el.classList.toggle("unknown", p === null);
+        c.fill.style.transform = `scaleX(${p ?? 0})`;
+        c.rate.textContent = p === null ? "untried" : `${Math.round(p * 100)}%`;
+      });
+      let n = 0;
+      while (n < COLS && START[n] + P_VERDICT <= e) n++;
+      const u = n && !rm ? Math.min(1, (e - START[n - 1] - P_VERDICT) / SEG) : 1;
+      if (n !== shown.n || u !== shown.u) {
+        shown.n = n;
+        shown.u = u;
+        draw(n, u);
+      }
+      const done = e >= END;
+      if (done !== shown.done) {
+        shown.done = done;
+        delta.classList.toggle("on", done);
+        if (done && !quiet) sfx.mr.saved();
+      }
+    };
+    // shows the story at T ms at once, its clock then running from there
+    const seek = (T, now) => {
+      s0 = now - T;
+      fadeAt = 0;
+      shown = { tiles: [] };
+      cards.forEach(c => (c.value = undefined));
+      [router, ...wires, ...cards.map(c => c.el)].forEach(el => el.classList.remove("go"));
+      pills.forEach(p => (p.at = undefined));
+      board.classList.remove("out");
+      board.classList.add("snap");
+      render(T, true);
+      void board.offsetWidth;
+      board.classList.remove("snap");
+    };
+    slides.push({
+      id: "adaptive-routing",
+      group: "cost",
+      experimental: "model: router",
+      notes:
+        "What: Experimental. With learning: true under model-routing, the router's top three picks for a workflow compete on its own runs; the faded box stands for the rest of its ranking, which never gets a run. Time runs left to right, one column per run of the workflow. Every run is judged and updates that model's success rate on this workflow. The router's first pick serves first; a cheaper rival gets a trial on at most every other run and takes over only if its success rate, weighed against its price, earns it. When the model doing the work starts failing now and then, a stronger pick becomes worth trials and takes over once it keeps passing, while static routing would keep the first pick and its failures. Models, efforts, prices, simplified success rates, trial counts and runs are illustrative.\nWhy: The router is right on average, but one workflow may run cheaper, or only succeed, on another model, and models change.\nWhen: Use it on repeated, routed workflows. Start with learning: observe, which changes no run, and check gh aw routing status.",
+      enter(dir) {
+        // forward: from the start, once the slide has slid in; back from the next slide: the outcome. Times use the deck's
+        // slide clock, which tick also gets, so a tour parked and resumed keeps the story where it was
+        if (dir < 0) seek(END, CracktroDeck.now());
+        else seek(0, CracktroDeck.now() + 600);
+      },
+      onNext() {
+        // during the short lead-in after entering, the story clock is still below zero
+        const now = CracktroDeck.now(),
+          e = Math.max(0, now - s0),
+          next = BEATS.find(b => b > e + 300);
+        if (next === undefined) return false;
+        seek(next, now);
+        return true;
+      },
+      onPrev() {
+        const now = CracktroDeck.now(),
+          e = now - s0;
+        let k = BEATS.length - 1;
+        while (k > 0 && BEATS[k] > e) k--;
+        // back to the start of this beat, or to the previous beat when this one has only just begun
+        const to = e - BEATS[k] > 1500 ? BEATS[k] : BEATS[k - 1];
+        if (to === undefined) return false;
+        seek(to, now);
+        return true;
+      },
+      tick(t) {
+        const e = t - s0;
+        if (e < LOOP) {
+          render(e, false);
+          return;
+        }
+        // the story is over: fade out, then start again from the top
+        if (!fadeAt) {
+          fadeAt = t;
+          board.classList.add("out");
+        } else if (t - fadeAt > 450) seek(0, t + 400);
+      },
+      el: sec,
+    });
+  }
   // DeterministicOps: run history shows the same prompt lines turning into the same data-gathering calls in every run; audit flags them, they become commands in deterministic steps: that write a file the agent reads, a dial swings from 100% agentic toward deterministic, and the next run spends fewer tokens
   {
     resetIndex();
@@ -20387,6 +20980,7 @@
     };
     slides.push({
       group: "enterprise",
+      key: "connectors",
       experimental: "connectors",
       notes:
         "What: Experimental: a synthetic workflow and illustrative request flow; capability names come from real declarations. A connector is a Markdown file declaring one service's endpoint, separate reader and writer secret names, grants, triggers, read tools and writes. A workflow imports it and selects only what it needs; importing alone grants nothing.\nWhy: The agent sees only the chosen readers and holds no writer secret; a separate safe-outputs job performs the write, here staged as a preview.\nWhen: Use one when a workflow must work with a tracker outside GitHub, such as Jira, Linear or GitLab.",
@@ -20431,6 +21025,198 @@
           paint();
         }
         packets(t);
+      },
+      el,
+    });
+  }
+
+  // Azure Intelligence Connectors: one illustrative run reaches seven Azure routes (inference, grounding, ops data, work items);
+  // presenter steps light each lane and its credential; Entra workload identity federation exchanges GitHub OIDC outside the agent
+  {
+    resetIndex();
+    const NS = "http://www.w3.org/2000/svg";
+    const sv = document.createElementNS(NS, "svg");
+    sv.setAttribute("class", "azc-sv");
+    sv.setAttribute("viewBox", "0 0 1060 680");
+    sv.setAttribute("role", "img");
+    sv.setAttribute("aria-label", "Illustrative architecture: a GitHub Actions run with an agent job (agent sandbox, AWF API proxy, MCP gateway, credential broker) and a safe-outputs job, connected to Azure AI Gateway, Azure OpenAI, Microsoft Entra ID, Web IQ, Foundry IQ, Azure Monitor, Azure MCP server and Azure DevOps");
+    // [x, y, w, h, title, subtitle, status (e experimental, s supported, "" neutral), steps]
+    const node = (x, y, w, hh, t, sub, st, k) =>
+      `<g data-k="${k}"><rect class="bx${st === "e" ? " exp" : ""}" x="${x}" y="${y}" width="${w}" height="${hh}" rx="12"/>` +
+      `<text class="ti" x="${x + 16}" y="${y + 30}">${t}</text><text x="${x + 16}" y="${y + 54}">${sub}</text>` +
+      (st ? `<text class="tag" x="${x + w - 14}" y="${y + 30}" text-anchor="end" ${st === "s" ? 'style="fill:#79c0ff"' : ""}>${st === "e" ? "⚗ EXP" : "✓ SUP"}</text>` : "") +
+      "</g>";
+    const inner = (x, y, t, sub, k) =>
+      `<g data-k="${k}"><rect class="bx in" x="${x}" y="${y}" width="260" height="62" rx="10"/><text class="ti" x="${x + 14}" y="${y + 27}">${t}</text><text x="${x + 14}" y="${y + 50}">${sub}</text></g>`;
+    // edges: [class o (OIDC) | s (stored secret) | w (writer), path, steps]
+    const EDGES = [
+      ["o", "M400 192 C350 192 352 95 300 95", "1"],
+      ["o", "M400 204 C350 204 352 235 300 235", "1"],
+      ["o", "M380 612 H300", "1 3 5"],
+      ["o", "M300 500 H318 Q328 500 328 490 V224 Q328 214 338 214 H400", "1 5"],
+      ["o", "M300 530 H330 Q340 530 340 520 V306 Q340 296 350 296 H400", "5"],
+      ["o", "M300 560 H342 Q352 560 352 550 V386 Q352 376 362 376 H400", "3 5"],
+      ["s", "M660 270 C712 270 708 40 760 40", "2"],
+      ["s", "M660 280 C712 280 708 135 760 135", "2"],
+      ["o", "M660 366 C714 366 706 230 760 230", "3 5"],
+      ["s", "M660 290 C710 290 710 325 760 325", "3"],
+      ["s", "M660 300 C716 300 704 505 760 505", "4"],
+      ["w", "M680 528 C720 528 720 550 760 550", "4"],
+    ];
+    sv.innerHTML =
+      `<rect class="fr" x="360" y="4" width="340" height="672" rx="18"/><text class="k" x="380" y="32" style="fill:#79c0ff">GitHub Actions run</text>` +
+      `<g data-k="1 2 3 4 5"><rect class="fr" x="380" y="48" width="300" height="424" rx="14"/><text class="k" x="396" y="462">agent job · no writer secret</text></g>` +
+      inner(400, 62, "Agent sandbox", "no Azure secret held", "1 2 3 4") +
+      inner(400, 164, "AWF API proxy", "inference · token exchange", "1 5") +
+      inner(400, 250, "MCP gateway", "connector reads · MCP auth", "2 3 4 5") +
+      inner(400, 344, "Credential broker", "socket · federated reader", "3 5") +
+      node(380, 490, 300, 76, "Safe-outputs job", "writes after the agent", "", "4") +
+      node(380, 590, 300, 70, "GitHub OIDC token", "id-token: write · short-lived", "", "1 3 5") +
+      `<text class="k" x="0" y="24" style="fill:#79c0ff">inference</text>` +
+      node(0, 40, 300, 110, "Azure AI Gateway", "Copilot engine · OIDC or key", "e", "1") +
+      node(0, 180, 300, 110, "Azure OpenAI", "Copilot BYOK · Codex", "s", "1") +
+      `<text class="k" x="0" y="434" style="fill:#79c0ff">identity</text>` +
+      node(0, 450, 300, 170, "Microsoft Entra ID", "workload identity federation", "", "1 3 5") +
+      `<g data-k="1 3 5"><text x="16" y="532">trusts GitHub issuer,</text><text x="16" y="556">exact subject, audience</text><text x="16" y="580" style="fill:#79c0ff">→ short-lived access token</text></g>` +
+      node(760, 0, 300, 80, "Web IQ", "web · news · browse", "e", "2") +
+      node(760, 95, 300, 80, "Foundry IQ", "AI Search knowledge base", "e", "2") +
+      node(760, 190, 300, 80, "Azure Monitor", "Logs query · activity count", "e", "3") +
+      node(760, 285, 300, 80, "Azure MCP server", "read-only resource lists", "s", "3") +
+      `<text class="k" x="760" y="444" style="fill:#79c0ff">work items</text>` +
+      node(760, 460, 300, 120, "Azure DevOps", "work items · repos · builds", "e", "4") +
+      `<g data-k="4"><text x="776" y="564" style="fill:#ffa657">write: safe outputs only</text></g>` +
+      EDGES.map(([c, d, k]) => `<path class="azc-e ${c}" data-k="${k}" d="${d}"/>`).join("");
+    const lit = [...sv.querySelectorAll("[data-k]")].map(n => [n, n.dataset.k.split(" ").map(Number)]);
+    const EXP = "Experimental ⚗",
+      SUP = "Supported ✓";
+    // Panel pages; config verified against .github/workflows/connectors/azure-*.md and docs/reference (azure-ai-gateway, azure-openai-byok, auth, connectors)
+    const PAGES = [
+      {
+        n: "Overview",
+        h: "Seven Azure routes, one run",
+        p: "Five experimental connectors plus two supported options. Each lane keeps its own credential; the agent never holds a writer secret.",
+        c: [
+          { b: "Experimental", st: "exp", t: EXP, d: [["status", "connector declares experimental: true; opt in, may change"], ["here", "AI Gateway, Web IQ, Foundry IQ, Azure Monitor, Azure DevOps"]] },
+          { b: "Supported", st: "sup", t: SUP, d: [["status", "documented engine and MCP options, no experimental flag"], ["here", "Azure OpenAI (Copilot BYOK, Codex), Azure MCP server import"]] },
+          { b: "Planned", st: "no", t: "none listed", d: [["status", "gh-aw publishes no Azure roadmap, so nothing is shown as planned"], ["not today", "sovereign clouds, Azure DevOps Server, embeddings"]] },
+        ],
+      },
+      {
+        n: "Inference",
+        h: "Inference: models behind Azure",
+        p: "The AWF API proxy talks to the model endpoint and refreshes tokens outside the agent sandbox.",
+        c: [
+          { b: "Azure AI Gateway", st: "exp", t: EXP, d: [["purpose", "routes Copilot engine inference through a gateway"], ["auth", "azure-oidc via Entra; -key profiles use AZURE_AI_GATEWAY_KEY"]], code: "engine:\n  id: copilot\n  inference:\n    <em>connector: azure-ai-gateway</em>\n    profile: responses", ref: "gh-aw reference/azure-ai-gateway · ai.gateway.azure.com docs" },
+          { b: "Azure OpenAI", st: "sup", t: SUP, d: [["purpose", "Copilot BYOK or Codex on your Azure OpenAI resource"], ["auth", "API key secret, or Entra OIDC via engine.auth"]], code: "engine:\n  id: codex\n  auth:\n    <em>type: github-oidc</em>\n    provider: azure", ref: "gh-aw reference/azure-openai-byok · reference/auth" },
+        ],
+      },
+      {
+        n: "Grounding",
+        h: "Grounding: web and knowledge",
+        p: "Read-only MCP tools behind the MCP gateway; exact allowlists and response caps bound what reaches the agent.",
+        c: [
+          { b: "Web IQ", st: "exp", t: EXP, d: [["purpose", "web, news and page browse results"], ["auth", "stored Entra app token AZURE_WEB_IQ_READ_ACCESS_TOKEN; no OIDC"]], code: "tools:\n  <em>azure-web-iq:</em>\n    search: [web]", ref: "query and URL allowlists · 128 KiB cap · Microsoft Learn: Web IQ" },
+          { b: "Foundry IQ", st: "exp", t: EXP, d: [["purpose", "agentic retrieval from an Azure AI Search knowledge base"], ["auth", "stored FOUNDRY_IQ_SEARCH_ACCESS_TOKEN, Search Index Data Reader; no OIDC"]], code: "tools:\n  <em>azure-foundry-iq:</em>\n    knowledge-base: [knowledge_base_retrieve]", ref: "256 KiB cap · Microsoft Learn: agentic retrieval" },
+        ],
+      },
+      {
+        n: "Ops data",
+        h: "Ops data: logs and resources",
+        p: "Fixed, read-only questions about the Azure estate; the federated reader gets its token from the credential broker socket.",
+        c: [
+          { b: "Azure Monitor", st: "exp", t: EXP, d: [["purpose", "fixed Logs query: AzureActivity event count, last hour"], ["auth", "reader: stored token · federated-reader: azure-oidc via the broker, no fallback"]], code: "tools:\n  azure-monitor:\n    - <em>get-activity-count-federated</em>", ref: "AWF credential broker, privileged Docker · Microsoft Learn: Logs query API" },
+          { b: "Azure MCP server", st: "sup", t: SUP, d: [["purpose", "read-only subscription, group and resource lists"], ["auth", "service principal env: AZURE_TENANT_ID, _CLIENT_ID, _CLIENT_SECRET"]], code: "imports:\n  - <em>shared/mcp/azure.md</em>", ref: "gh-aw guides/mcps" },
+        ],
+      },
+      {
+        n: "Work items",
+        h: "Work items: read now, write later",
+        p: "The agent reads Boards, Repos and Pipelines; a comment or state change runs in the separate safe-outputs job.",
+        c: [
+          { b: "Azure DevOps", st: "exp", t: EXP, d: [["reads", "remote MCP with delegated Entra token, or REST reader tokens"], ["writes", "AZURE_DEVOPS_WRITE_TOKEN, safe-outputs job only"], ["limits", "Azure DevOps Services only; triggers need the webhook gateway"]], code: "tools:\n  azure-devops: [get-work-item-description]\nsafe-outputs:\n  staged: true\n  <em>azure-devops-comment-on-work-item:</em>", ref: "gh-aw reference/connectors · Microsoft Learn: Azure DevOps remote MCP, Entra OAuth" },
+        ],
+      },
+      {
+        n: "Credentials",
+        h: "Credentials: federation first",
+        p: "Entra trusts GitHub's OIDC token and returns a short-lived Azure token; the exchange happens outside the agent, with no stored-secret fallback.",
+        c: [
+          { b: "OIDC where supported", st: "sup", t: "OIDC", d: [["trust", "issuer token.actions.githubusercontent.com, exact subject, audience AzureADTokenExchange"], ["used by", "AI Gateway, Azure OpenAI engine.auth, Monitor federated-reader, gateway MCP servers"], ["grant", "id-token: write only on jobs that need it"]] },
+          { b: "Stored secrets elsewhere", st: "no", t: "secret", d: [["used by", "Web IQ, Foundry IQ, Monitor reader, Azure DevOps, Azure MCP, key-based gateway profiles"]], code: "gh aw connector azure-ai-gateway setup --phase inference\ngh aw compile --strict --no-emit", ref: "gh-aw reference/connectors: Entra federation" },
+        ],
+      },
+    ];
+    let step = 0;
+    const pg = h("div", { class: "azc-pg" });
+    const tabN = h("span", {});
+    const btns = PAGES.map((p, i) =>
+      h(
+        "button",
+        { class: "azc-b", type: "button", "aria-pressed": "false", "aria-label": `Show step ${i + 1}: ${p.n}`, "aria-keyshortcuts": "Space Backspace", onclick: () => i !== step && (set(i), sfx.step()) },
+        h("i", {}, String(i + 1)),
+        p.n
+      )
+    );
+    const card = c =>
+      h(
+        "div",
+        { class: "azc-c" },
+        h("b", {}, c.b, h("span", { class: `azc-st ${c.st}` }, c.t)),
+        ...c.d.map(([k, v]) => h("div", {}, h("i", {}, k), v)),
+        c.code ? (() => { const pre = h("pre", {}); pre.innerHTML = c.code; return pre; })() : null,
+        c.ref ? h("small", {}, "→ " + c.ref) : null
+      );
+    const set = i => {
+      step = i;
+      const P = PAGES[i];
+      for (const [n, ks] of lit) n.classList.toggle("on", n.classList.contains("azc-e") ? ks.includes(i) : i === 0 || ks.includes(i));
+      btns.forEach((b, j) => b.setAttribute("aria-pressed", String(j === i)));
+      tabN.textContent = `${i + 1} / ${PAGES.length}`;
+      pg.replaceChildren(h("h3", {}, P.h), h("p", {}, P.p), ...P.c.map(card));
+      pg.classList.remove("swap");
+      void pg.offsetWidth;
+      pg.classList.add("swap");
+    };
+    const leg = (cls, label) => {
+      const s = document.createElementNS(NS, "svg");
+      s.setAttribute("viewBox", "0 0 34 10");
+      s.setAttribute("aria-hidden", "true");
+      s.innerHTML = `<path class="azc-e on ${cls}" d="M2 5 H32" style="opacity:1"/>`;
+      return h("span", {}, s, label);
+    };
+    const el = h(
+      "section",
+      { class: "slide azc" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Enterprise · Azure ecosystem · illustrative flow"), h("h2", { class: "azc-h" }, letters("Azure "), letters("Intelligence Connectors", "l-grad"))),
+      sv,
+      h("div", { class: "azc-pn", "aria-live": "polite" }, h("div", { class: "azc-tab" }, "Integration", tabN), pg),
+      h(
+        "nav",
+        { class: "azc-nav", "aria-label": "Azure Intelligence Connectors steps" },
+        ...btns,
+        h("div", { class: "azc-lg" }, leg("o", "OIDC"), leg("s", "stored secret"), leg("w", "writer"), h("span", { style: { color: "#e3b341" } }, "dashed box ⚗ = experimental"), "· illustrative")
+      )
+    );
+    set(0);
+    slides.push({
+      group: "enterprise",
+      under: "connectors",
+      notes:
+        "What: An illustrative architecture: one run reaching seven Azure routes. Experimental connectors: Azure AI Gateway, Web IQ, Foundry IQ, Azure Monitor and Azure DevOps; supported options: Azure OpenAI and the Azure MCP server. Step through inference, grounding, ops data, work items and credentials.\nWhy: Each lane keeps its own credential. Where supported, Microsoft Entra trades the run's GitHub OIDC token for a short-lived Azure token outside the agent, with no stored-secret fallback; writes stay in safe outputs.\nWhen: Use when Azure hosts your models, knowledge or work tracking. Caveat: gh-aw publishes no Azure roadmap, so nothing here is planned.",
+      enter(dir) {
+        set(dir < 0 ? PAGES.length - 1 : 0);
+      },
+      onNext() {
+        if (step >= PAGES.length - 1) return false;
+        set(step + 1);
+        sfx.step();
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        set(step - 1);
+        sfx.step();
+        return true;
       },
       el,
     });
@@ -26996,8 +27782,8 @@
       master = null,
       out = null,
       dry = null,
-      // an embedded slide (CracktroDeck.embed) stays silent without touching the saved preference
-      muted = window.CracktroDeck.embed || localStorage.getItem("aw-mute") === "1",
+      // an embedded slide (CracktroDeck.embed) and the presenter window stay silent without touching the saved preference
+      muted = window.CracktroDeck.embed || window.CracktroDeck.presenter || localStorage.getItem("aw-mute") === "1",
       tr = 0, // semitone shift for tone/bell/pad while a band's music is scheduled
       // the active skin's sound style (theme()): { wave, bell, detune, transpose, music, echo, volume }
       sk = {},

@@ -1090,7 +1090,8 @@ test("places the enterprise tracing, access and event slides beside their neighb
   expect(slideNo("GitHub App permissions")).toBe(slideNo("Operator-owned infrastructure") + 1);
   expect(slideNo("Multi-repo PRs")).toBe(slideNo("GitHub App permissions") + 1);
   expect(slideNo("OIDC token broker")).toBe(slideNo("Multi-repo PRs") + 1);
-  expect(slideNo("Webhook gateway")).toBe(slideNo("Connectors") + 1);
+  expect(slideNo("Azure Intelligence Connectors")).toBe(slideNo("Connectors") + 1);
+  expect(slideNo("Webhook gateway")).toBe(slideNo("Azure Intelligence Connectors") + 1);
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   const NEW: [string, string | null][] = [
@@ -2217,6 +2218,67 @@ test.describe("reusable runtime", () => {
     await sound.click();
     await expect(sound).toHaveAttribute("aria-pressed", "true");
     expect(errors).toEqual([]);
+  });
+
+  test("opens a presenter window from kiosk mode that syncs slides and drawings with the clean audience window", async ({ page }) => {
+    await fakeFullscreen(page);
+    await page.context().route("**/gh-aw/cracktro/tiny.html*", route => route.fulfill({ contentType: "text/html", body: TINY_DECK }));
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?fs=none#hello");
+    const button = page.getByRole("button", { name: "Presenter view: notes, next slide and timer in a second window (P)" });
+    await expect(button).toBeHidden();
+    await page.keyboard.press("k");
+    await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
+    await expect(button).toBeVisible();
+    const [presenter] = await Promise.all([page.waitForEvent("popup"), button.click()]);
+    const pErrors: string[] = [];
+    presenter.on("pageerror", error => pErrors.push(error.message));
+    await expect(presenter).toHaveURL(/tiny\.html\?fs=none#hello&presenter=[0-9a-f]{16}$/);
+    // another tab of the same deck has no pairing id: it neither links nor follows
+    const other = await page.context().newPage();
+    await other.goto("/gh-aw/cracktro/tiny.html?fs=none#hello");
+    const panel = presenter.getByRole("complementary", { name: "Presenter view" });
+    await expect(panel).toBeVisible();
+    await expect(presenter.locator(".prv-st")).toHaveText("Audience connected");
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect(presenter.locator(".prv-notes")).toContainText("Hello notes");
+    await expect(presenter.locator(".prv-nt")).toHaveText("Part one");
+    // the audience stays clean: no notes, no presenter panel
+    await expect(page.locator(".prv")).toHaveCount(0);
+    await expect(page.locator(".notes")).toBeHidden();
+
+    // either window moves both, and kiosk rotation holds while linked
+    await presenter.keyboard.press("Alt+ArrowRight");
+    await expect(heading(page)).toHaveText("Part one");
+    await expect(heading(presenter)).toHaveText("Part one");
+    await expect(heading(other)).toHaveText("Hello");
+    await other.close();
+    await page.keyboard.press("Alt+ArrowLeft");
+    await expect(heading(presenter)).toHaveText("Hello");
+    await expect(presenter.locator(".prv-notes")).toContainText("Hello notes");
+    await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
+
+    // a tour started or left in the audience window is the presenter's too: its next-slide still follows
+    await page.evaluate(() => (window as any).deck.tour("ends"));
+    await expect(presenter.locator(".prv-nt")).toHaveText("Goodbye");
+    await page.keyboard.press("Shift+X");
+    await expect(presenter.locator(".prv-nt")).toHaveText("Part one");
+
+    // an arrow drawn in the presenter shows on the audience slide; Clear empties both
+    await panel.getByRole("button", { name: "Draw arrows (Ctrl+2)" }).click();
+    const box = (await presenter.locator(".stage").boundingBox())!;
+    await presenter.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.3);
+    await presenter.mouse.down();
+    await presenter.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.6, { steps: 4 });
+    await presenter.mouse.up();
+    await expect(presenter.locator(".slide.active svg.ink g")).toHaveCount(1);
+    await expect(page.locator(".slide.active svg.ink g")).toHaveCount(1);
+    await panel.getByRole("button", { name: "Clear drawings (Esc)" }).click();
+    await expect(page.locator(".slide.active svg.ink g")).toHaveCount(0);
+
+    await presenter.close({ runBeforeUnload: true });
+    await expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(errors).toEqual([]);
+    expect(pErrors).toEqual([]);
   });
 
   test("shares a deep link whose kiosk lobby starts sound, captions and fullscreen kiosk from one click", async ({ page }) => {

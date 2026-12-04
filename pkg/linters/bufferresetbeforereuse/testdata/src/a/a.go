@@ -13,6 +13,15 @@ func okSingleWrite() {
 	_ = buf.String()
 }
 
+// okLenDoesNotConsume is OK - inspecting the length does not consume the buffer.
+func okLenDoesNotConsume() {
+	var buf bytes.Buffer
+	buf.WriteString("first")
+	_ = buf.Len()
+	buf.WriteString("second")
+	_ = buf.String()
+}
+
 // okResetBetweenWrites is OK - Reset called between writes
 func okResetBetweenWrites() {
 	var buf bytes.Buffer
