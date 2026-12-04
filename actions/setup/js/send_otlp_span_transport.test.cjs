@@ -41,6 +41,11 @@ function overflow(headers) {
   };
 }
 
+function runCurlWithoutProxy(command, args, options) {
+  const curlArgs = args[0] === "--disable" ? ["--disable", "--noproxy", "*", ...args.slice(1)] : ["--noproxy", "*", ...args];
+  return realSpawnSync(command, curlArgs, options);
+}
+
 describe("bounded curl response status", () => {
   it.each(["traces", "logs"].flatMap(signal => ["http/json", "http/protobuf"].map(protocol => [signal, protocol])))("does not retry oversized known-2xx %s %s exports", async (signal, protocol) => {
     vi.stubEnv("OTEL_EXPORTER_OTLP_PROTOCOL", protocol);
@@ -98,15 +103,29 @@ describe("bounded curl response status", () => {
     expect(JSON.stringify(warn.mock.calls)).toContain(status === 200 ? "acceptance unknown" : status === 503 ? "retrying" : "authorization failed");
   });
 
-  it("uses the final complete response status after informational and redirect headers", async () => {
+  it("preserves non-bearer redirect handling and reads the final response headers", async () => {
     spawn.mockReturnValue(overflow("HTTP/1.1 302 Found\r\nLocation: /next\r\n\r\nHTTP/1.1 100 Continue\r\n\r\nHTTP/2 503\r\n\r\n"));
-    await sendOTLPSpan("https://collector.invalid", {}, { skipJSONL: true, baseDelayMs: 1 });
+    await expect(sendOTLPSpan("https://collector.invalid", {}, { skipJSONL: true, baseDelayMs: 1 })).resolves.toBe(false);
     expect(spawn).toHaveBeenCalledTimes(3);
+    expect(spawn.mock.calls[0][1][0]).not.toBe("--disable");
+    expect(spawn.mock.calls[0][1]).toContain("--location");
     expect(append.mock.calls[0][1]).toContain('"status":503');
+    expect(warn.mock.calls[0][0]).toContain("retrying");
+  });
+
+  it("rejects bearer-authenticated redirects without parsing subsequent headers", async () => {
+    vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", ["Authorization=Bearer", "credential"].join("%20"));
+    spawn.mockReturnValue(overflow("HTTP/1.1 302 Found\r\nLocation: /next\r\n\r\nHTTP/1.1 100 Continue\r\n\r\nHTTP/2 503\r\n\r\n"));
+    await expect(sendOTLPSpan("https://collector.invalid", {}, { skipJSONL: true, baseDelayMs: 1 })).resolves.toBe(false);
+    expect(spawn).toHaveBeenCalledOnce();
+    expect(spawn.mock.calls[0][1][0]).toBe("--disable");
+    expect(spawn.mock.calls[0][1]).not.toContain("--location");
+    expect(append.mock.calls[0][1]).toContain('"status":302');
+    expect(warn.mock.calls[0][0]).toContain("redirect rejected");
   });
 
   it.each(["http/json", "http/protobuf"].flatMap(protocol => [false, true].flatMap(redirect => [false, true].map(partial => [protocol, redirect, partial]))))(
-    "parses real curl %s response bodies (redirect: %s, partial rejection: %s)",
+    "handles real curl %s response bodies (redirect: %s, partial rejection: %s)",
     async (protocol, redirect, partial) => {
       vi.stubEnv("OTEL_EXPORTER_OTLP_PROTOCOL", protocol);
       const type = protocol === "http/json" ? "application/json" : "application/x-protobuf";
@@ -136,17 +155,77 @@ describe("bounded curl response status", () => {
           server.once("message", resolve);
           server.once("error", reject);
         });
-        spawn.mockImplementation((command, args, options) => realSpawnSync(command, ["--noproxy", "*", ...args], options));
-        await sendOTLPSpan(`http://127.0.0.1:${port}`, {}, { skipJSONL: true, baseDelayMs: 1 });
+        spawn.mockImplementation(runCurlWithoutProxy);
+        if (redirect) vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", ["Authorization=Bearer", "credential"].join("%20"));
+        const result = await sendOTLPSpan(`http://127.0.0.1:${port}`, {}, { skipJSONL: true, baseDelayMs: 1 });
         expect(spawn).toHaveBeenCalledOnce();
-        expect(warn).toHaveBeenCalledTimes(partial ? 1 : 0);
-        expect(append).toHaveBeenCalledTimes(partial ? 1 : 0);
-        if (partial) expect(append.mock.calls[0][1]).toContain("rejected_spans=2");
+        expect(result).toBe(!redirect && !partial);
+        expect(warn).toHaveBeenCalledTimes(redirect || partial ? 1 : 0);
+        expect(append).toHaveBeenCalledTimes(redirect || partial ? 1 : 0);
+        const args = spawn.mock.calls[0][1];
+        if (redirect) {
+          expect(args[0]).toBe("--disable");
+          expect(args).not.toContain("--location");
+        } else {
+          expect(args[0]).not.toBe("--disable");
+          expect(args).toContain("--location");
+        }
+        if (partial && !redirect) expect(append.mock.calls[0][1]).toContain("rejected_spans=2");
       } finally {
         await server.terminate();
       }
     }
   );
+
+  it("does not forward Authorization to a redirect destination through curl", async () => {
+    const server = new Worker(
+      `
+      const { parentPort } = require("worker_threads");
+      const http = require("http");
+      const requests = [];
+      const sink = http.createServer((req, res) => {
+        requests.push({ target: "sink", url: req.url, authorization: req.headers.authorization || "" });
+        req.resume();
+        req.on("end", () => res.writeHead(200).end("{}"));
+      });
+      sink.listen(0, "127.0.0.1", () => {
+        const sinkPort = sink.address().port;
+        const source = http.createServer((req, res) => {
+          requests.push({ target: "source", url: req.url, authorization: req.headers.authorization || "" });
+          req.resume();
+          req.on("end", () => res.writeHead(307, { Location: "http://127.0.0.1:" + sinkPort + "/final" }).end());
+        });
+        source.listen(0, "127.0.0.1", () => parentPort.postMessage({ type: "ports", sourcePort: source.address().port }));
+        parentPort.on("message", message => {
+          if (message === "report") parentPort.postMessage({ type: "requests", requests });
+        });
+      });
+      `,
+      { eval: true }
+    );
+    try {
+      const { sourcePort } = await new Promise((resolve, reject) => {
+        server.once("message", resolve);
+        server.once("error", reject);
+      });
+      vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", ["Authorization=Bearer", "credential"].join("%20"));
+      spawn.mockImplementation(runCurlWithoutProxy);
+
+      await expect(sendOTLPSpan(`http://127.0.0.1:${sourcePort}`, {}, { skipJSONL: true, baseDelayMs: 1 })).resolves.toBe(false);
+
+      const { requests } = await new Promise(resolve => {
+        server.once("message", resolve);
+        server.postMessage("report");
+      });
+      expect(requests).toHaveLength(1);
+      expect(requests[0]).toMatchObject({ target: "source", url: "/v1/traces" });
+      expect(requests[0].authorization).not.toBe("");
+      expect(spawn.mock.calls[0][1][0]).toBe("--disable");
+      expect(spawn.mock.calls[0][1]).not.toContain("--location");
+    } finally {
+      await server.terminate();
+    }
+  });
 
   it.each([200, 401, 403, 503].flatMap(status => [false, true].map(forceOverflow => [status, forceOverflow])))("retains real curl HTTP %s status on a chunked oversized body (force ENOBUFS: %s)", async (status, forceOverflow) => {
     // The server must run outside this thread because spawnSync blocks its loop.
@@ -176,7 +255,7 @@ describe("bounded curl response status", () => {
         // bodies, ensuring Node's real ENOBUFS path is exercised on modern curl.
         const index = args.indexOf("--max-filesize");
         const boundedArgs = forceOverflow ? [...args.slice(0, index), ...args.slice(index + 2)] : args;
-        const result = realSpawnSync(command, ["--noproxy", "*", ...boundedArgs], options);
+        const result = runCurlWithoutProxy(command, boundedArgs, options);
         results.push(result);
         return result;
       });
@@ -228,7 +307,7 @@ describe("bounded curl response status", () => {
           // Shorten the actual curl deadline, not the production configuration.
           const boundedArgs = [...args];
           boundedArgs[index + 1] = "0.1";
-          const result = realSpawnSync(command, ["--noproxy", "*", ...boundedArgs], options);
+          const result = runCurlWithoutProxy(command, boundedArgs, options);
           results.push(result);
           return result;
         });
@@ -272,7 +351,7 @@ describe("bounded curl response status", () => {
       });
       const results = [];
       spawn.mockImplementation((command, args, options) => {
-        const result = realSpawnSync(command, ["--noproxy", "*", ...args], options);
+        const result = runCurlWithoutProxy(command, args, options);
         results.push(result);
         return result;
       });

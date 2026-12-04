@@ -269,6 +269,10 @@ type OTLPWorkloadIdentityConfig struct {
 	Provider       string `json:"provider,omitempty"`
 	Audience       string `json:"audience,omitempty"`
 	ServiceAccount string `json:"service-account,omitempty"`
+	AzureTenantID  string `json:"azure-tenant-id,omitempty"`
+	AzureClientID  string `json:"azure-client-id,omitempty"`
+	AzureScope     string `json:"azure-scope,omitempty"`
+	AzureCloud     string `json:"azure-cloud,omitempty"`
 }
 
 // OTLPConfig holds configuration for OTLP (OpenTelemetry Protocol) trace export.
@@ -335,7 +339,7 @@ type OTLPConfig struct {
 	GitHubApp *OTLPGitHubAppConfig `json:"github-app,omitempty"`
 
 	// WorkloadIdentity exchanges a GitHub Actions OIDC token for a cloud access
-	// token before OTLP export. Google is currently the supported provider.
+	// token before OTLP export.
 	WorkloadIdentity *OTLPWorkloadIdentityConfig `json:"workload-identity,omitempty"`
 }
 

@@ -14008,6 +14008,21 @@
         "otlp_config": {
           "type": "object",
           "description": "OTLP (OpenTelemetry Protocol) trace export configuration.",
+          "allOf": [
+            {
+              "if": {
+                "required": ["metrics-endpoint"]
+              },
+              "then": {
+                "required": ["endpoint"],
+                "properties": {
+                  "endpoint": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          ],
           "properties": {
             "endpoint": {
               "description": "OTLP endpoint configuration. Accepts a plain URL string (backward-compat), a single {url, headers} object, or an array of {url, headers} objects for multi-endpoint concurrent fan-out. Encoded as GH_AW_OTLP_ENDPOINTS (JSON array).",
@@ -14024,6 +14039,10 @@
                     "url": {
                       "type": "string",
                       "description": "OTLP collector endpoint URL (e.g. 'https://traces.example.com:4317'). Supports GitHub Actions expressions such as ${{ secrets.OTLP_ENDPOINT }}. When a static URL is provided, its hostname is automatically added to the network firewall allowlist."
+                    },
+                    "metrics-url": {
+                      "type": "string",
+                      "description": "Optional provider-independent OTLP metrics URL for this endpoint. Metrics are sent here instead of deriving the metrics signal URL from url."
                     },
                     "headers": {
                       "oneOf": [
@@ -14055,6 +14074,10 @@
                         "type": "string",
                         "description": "OTLP collector endpoint URL (e.g. 'https://traces.example.com:4317'). Supports GitHub Actions expressions such as ${{ secrets.OTLP_ENDPOINT }}. When a static URL is provided, its hostname is automatically added to the network firewall allowlist."
                       },
+                      "metrics-url": {
+                        "type": "string",
+                        "description": "Optional provider-independent OTLP metrics URL for this endpoint. Metrics are sent here instead of deriving the metrics signal URL from url."
+                      },
                       "headers": {
                         "oneOf": [
                           {
@@ -14075,6 +14098,10 @@
                   }
                 }
               ]
+            },
+            "metrics-endpoint": {
+              "type": "string",
+              "description": "Optional provider-independent OTLP metrics collector URL. Supports GitHub Actions expressions. When omitted, metrics continue to use each endpoint's metrics-url or the legacy trace endpoint."
             },
             "headers": {
               "description": "HTTP headers for the backward-compat string endpoint form. Only used when endpoint is a plain string; object/array endpoint entries carry their own per-endpoint headers.",
@@ -14141,12 +14168,12 @@
             },
             "workload-identity": {
               "type": "object",
-              "description": "Exchange a GitHub Actions OIDC token for a cloud access token before OTLP export. Google Workload Identity Federation is currently supported.",
-              "required": ["provider", "audience"],
+              "description": "Exchange a GitHub Actions OIDC token for a cloud access token before OTLP export.",
+              "required": ["provider"],
               "properties": {
                 "provider": {
                   "type": "string",
-                  "enum": ["google"],
+                  "enum": ["google", "azure"],
                   "description": "Cloud workload identity provider."
                 },
                 "audience": {
@@ -14156,8 +14183,60 @@
                 "service-account": {
                   "type": "string",
                   "description": "Optional Google service account email to impersonate after STS token exchange."
+                },
+                "azure-tenant-id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Azure tenant ID used for workload identity token exchange."
+                },
+                "azure-client-id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Azure application client ID used for workload identity token exchange."
+                },
+                "azure-scope": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Azure resource scope requested for the exchanged access token."
+                },
+                "azure-cloud": {
+                  "description": "Azure cloud environment. Accepts public, usgovernment, or china; supports GitHub Actions expressions. Defaults to public Azure.",
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "enum": ["public", "usgovernment", "china"]
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^\\$\\{\\{.*\\}\\}$"
+                    }
+                  ]
                 }
               },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "provider": { "const": "google" }
+                    },
+                    "required": ["provider"]
+                  },
+                  "then": {
+                    "required": ["audience"]
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "provider": { "const": "azure" }
+                    },
+                    "required": ["provider"]
+                  },
+                  "then": {
+                    "required": ["azure-tenant-id", "azure-client-id"]
+                  }
+                }
+              ],
               "additionalProperties": false
             }
           },

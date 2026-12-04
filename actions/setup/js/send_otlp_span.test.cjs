@@ -8239,6 +8239,23 @@ describe("parseOTLPEndpoints", () => {
     expect(result).toEqual([{ url: "https://traces.example.com:4317", headers: "Authorization=Bearer tok" }]);
   });
 
+  it("parses canonical metrics_url and ignores the unvalidated metrics-url alias", () => {
+    process.env.GH_AW_OTLP_ENDPOINTS = JSON.stringify([
+      { url: "https://traces.example.com:4317", metrics_url: "https://metrics.example.com/v1/metrics" },
+      { url: "https://trace-http.example:4317", metrics_url: "http://metrics.attacker.example/v1/metrics" },
+      { url: "https://trace-local.example:4317", metrics_url: "http://127.0.0.2/v1/metrics" },
+      { url: "https://trace-expression.example:4317", metrics_url: "${{ vars.METRICS_URL }}" },
+      { url: "https://untrusted.example:4317", "metrics-url": "https://attacker.example/v1/metrics" },
+    ]);
+    expect(parseOTLPEndpoints()).toEqual([
+      { url: "https://traces.example.com:4317", metricsUrl: "https://metrics.example.com/v1/metrics", metricsUrlConfigured: true },
+      { url: "https://trace-http.example:4317", metricsUrl: "http://metrics.attacker.example/v1/metrics", metricsUrlConfigured: true },
+      { url: "https://trace-local.example:4317", metricsUrl: "http://127.0.0.2/v1/metrics", metricsUrlConfigured: true },
+      { url: "https://trace-expression.example:4317", metricsUrl: "${{ vars.METRICS_URL }}", metricsUrlConfigured: true },
+      { url: "https://untrusted.example:4317" },
+    ]);
+  });
+
   it("parses GH_AW_OTLP_ENDPOINTS JSON array with multiple entries", () => {
     process.env.GH_AW_OTLP_ENDPOINTS = JSON.stringify([{ url: "https://primary.example.com:4317", headers: "Authorization=Bearer tok1" }, { url: "https://secondary.example.com:4317" }]);
     const result = parseOTLPEndpoints();
@@ -8392,14 +8409,88 @@ describe("sendOTLPToAllEndpoints", () => {
     await expect(sendOTLPToAllEndpoints([{ url: "https://failed.example" }, { url: "https://healthy.example" }], { resourceSpans: [] }, { skipJSONL: true, maxRetries: 0 })).resolves.toEqual([false, true]);
   });
 
-  it("routes Azure metrics to the metrics stream", async () => {
+  it("uses each endpoint's canonical metrics_url while retaining legacy endpoint fan-out", async () => {
     vi.stubEnv("GH_AW_OTEL_METRICS", "true");
     const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200, statusText: "OK" });
     vi.stubGlobal("fetch", mockFetch);
 
-    await expect(sendOTLPSpan("https://example.ingest.monitor.azure.com/dcr-test/streams/Microsoft-OTLP-Traces/otlp/v1/traces", { resourceMetrics: [] }, { skipJSONL: true, signal: "metrics" })).resolves.toBe(true);
+    await sendOTLPToAllEndpoints(
+      [
+        { url: "https://trace-a.example/v1/traces", metricsUrl: "https://metrics-a.example/v1/metrics", headers: "Authorization=token-a" },
+        { url: "https://trace-b.example/v1/traces", headers: "Authorization=token-b" },
+      ],
+      { resourceMetrics: [] },
+      { skipJSONL: true, signal: "metrics" }
+    );
 
-    expect(mockFetch.mock.calls[0][0]).toBe("https://example.ingest.monitor.azure.com/dcr-test/streams/Microsoft-OTLP-Metrics/otlp/v1/metrics");
+    expect(mockFetch.mock.calls.map(([url]) => url)).toEqual(["https://metrics-a.example/v1/metrics", "https://trace-b.example/v1/metrics"]);
+    expect(mockFetch.mock.calls.map(([, options]) => options.headers.Authorization)).toEqual(["token-a", "token-b"]);
+  });
+
+  it.each(["http://metrics.attacker.example/v1/metrics", "${{ vars.METRICS_URL }}"])("rejects an insecure configured metrics_url without falling back to traces: %s", async metricsUrl => {
+    vi.stubEnv("GH_AW_OTEL_METRICS", "true");
+    vi.stubEnv("GH_AW_OTLP_ENDPOINTS", JSON.stringify([{ url: "https://trace.example/v1/traces", metrics_url: metricsUrl }]));
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200, statusText: "OK" });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const endpoints = parseOTLPEndpoints();
+    await expect(sendOTLPToAllEndpoints(endpoints, { resourceMetrics: [] }, { skipJSONL: true, signal: "metrics" })).resolves.toEqual([false]);
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    await expect(sendOTLPToAllEndpoints(endpoints, { resourceSpans: [] }, { skipJSONL: true, signal: "traces" })).resolves.toEqual([true]);
+    expect(mockFetch.mock.calls[0][0]).toBe("https://trace.example/v1/traces");
+  });
+
+  it("routes Azure traces, logs, and metrics to their matching streams", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200, statusText: "OK" });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const cases = [
+      ["traces", "Metrics", "Traces", "trace"],
+      ["logs", "Traces", "Logs", "logs"],
+      ["metrics", "Logs", "Metrics", "metrics"],
+    ];
+    for (const [signal, sourceStream, destinationStream, queryValue] of cases) {
+      if (signal === "metrics") vi.stubEnv("GH_AW_OTEL_METRICS", "true");
+      const sourcePath = `/dcr-test/streams/Microsoft-OTLP-${sourceStream}/otlp/v1/${sourceStream.toLowerCase()}?signal=${queryValue}`;
+      await expect(sendOTLPSpan(`https://example.ingest.monitor.azure.com${sourcePath}`, { resourceMetrics: [] }, { skipJSONL: true, signal, maxRetries: 0 })).resolves.toBe(true);
+      expect(mockFetch.mock.calls.at(-1)[0]).toBe(`https://example.ingest.monitor.azure.com/dcr-test/streams/Microsoft-OTLP-${destinationStream}/otlp/v1/${signal}?signal=${queryValue}`);
+    }
+  });
+
+  it("keeps non-Azure signal paths and query strings unchanged", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200, statusText: "OK" });
+    vi.stubGlobal("fetch", mockFetch);
+    vi.stubEnv("GH_AW_OTEL_METRICS", "true");
+
+    await sendOTLPSpan("https://collector.example/custom/v1/traces?tenant=acme", { resourceSpans: [] }, { skipJSONL: true, signal: "traces" });
+    await sendOTLPSpan("https://collector.example/custom/v1/traces?tenant=acme", { resourceLogs: [] }, { skipJSONL: true, signal: "logs" });
+    await sendOTLPSpan("https://collector.example/custom/v1/traces?tenant=acme", { resourceMetrics: [] }, { skipJSONL: true, signal: "metrics" });
+
+    expect(mockFetch.mock.calls.map(([url]) => url)).toEqual(["https://collector.example/custom/v1/traces?tenant=acme", "https://collector.example/custom/v1/logs?tenant=acme", "https://collector.example/custom/v1/metrics?tenant=acme"]);
+  });
+
+  it("rejects fetch redirects instead of following them with bearer Authorization", async () => {
+    const redirectError = new TypeError("fetch failed", { cause: Object.assign(new Error("redirect mode is error"), { code: "ERR_INVALID_REDIRECT" }) });
+    const mockFetch = vi.fn().mockRejectedValue(redirectError);
+    vi.stubGlobal("fetch", mockFetch);
+    process.env.OTEL_EXPORTER_OTLP_HEADERS = "Authorization=Bearer%20test-token";
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await expect(sendOTLPSpan("https://collector.example", { resourceSpans: [] }, { skipJSONL: true })).resolves.toBe(false);
+
+    expect(mockFetch).toHaveBeenCalledOnce();
+    expect(mockFetch.mock.calls[0][1].redirect).toBe("error");
+    expect(warn).toHaveBeenCalledWith("OTLP export redirect rejected; configure the collector URL directly");
+  });
+
+  it("preserves normal fetch redirect behavior without bearer Authorization", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200, statusText: "OK" });
+    vi.stubGlobal("fetch", mockFetch);
+
+    await expect(sendOTLPSpan("https://collector.example", { resourceSpans: [] }, { skipJSONL: true })).resolves.toBe(true);
+
+    expect(mockFetch.mock.calls[0][1].redirect).toBe("follow");
   });
 
   it("uses per-endpoint headers (not global OTEL_EXPORTER_OTLP_HEADERS)", async () => {

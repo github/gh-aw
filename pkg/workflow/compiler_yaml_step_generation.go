@@ -165,6 +165,22 @@ func (c *Compiler) generateOTLPOIDCMintStep(data *WorkflowData) []string { //nol
 		return nil
 	}
 
+	if workloadIdentity != nil && strings.EqualFold(strings.TrimSpace(workloadIdentity.Provider), "azure") {
+		lines := []string{
+			"      - name: Exchange OTLP workload identity token\n",
+			fmt.Sprintf("        id: %s\n", otlpWIFExchangeStepID),
+			fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+			"        env:\n",
+		}
+		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_TENANT_ID", workloadIdentity.AzureTenantID))
+		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_CLIENT_ID", workloadIdentity.AzureClientID))
+		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_SCOPE", workloadIdentity.AzureScope))
+		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_CLOUD", workloadIdentity.AzureCloud))
+		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_WIF_AUDIENCE", workloadIdentity.Audience))
+		lines = append(lines, "        with:\n", "          script: |\n")
+		return append(lines, FormatJavaScriptForYAML(getExchangeOTLPAzureWorkloadIdentityScript())...)
+	}
+
 	compilerYamlStepGenerationLog.Print("Generating OTLP OIDC token mint step before setup")
 	var audience string
 	var stsAudience string

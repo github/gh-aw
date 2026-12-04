@@ -5,6 +5,7 @@ const { iterateJsonl, iterateLines, readJsonlFile } = require("./jsonl_helpers.c
 const childProcess = require("child_process");
 const { randomBytes } = require("crypto");
 const fs = require("fs");
+const { isIP } = require("net");
 const { buildWorkflowCallId, resolveParentHopId } = require("./aw_context.cjs");
 const path = require("path");
 const { nowMs } = require("./performance_now.cjs");
@@ -1048,14 +1049,17 @@ function hasProxyConfigured(endpoint) {
  * @param {string} url
  * @param {Record<string, string>} headers
  * @param {string | Buffer} body
+ * @param {boolean} allowRedirects
  * @returns {{ ok: boolean, status: number, statusText: string, responseBody: Buffer, contentType: string, diagnosticsUnavailable: boolean }}
  */
-function sendOTLPViaCurl(url, headers, body) {
+function sendOTLPViaCurl(url, headers, body, allowRedirects = true) {
   /** @type {string[]} */
   const args = [
+    // Must be first when redirects are blocked: ignore curlrc settings that could re-enable them.
+    ...(!allowRedirects ? ["--disable"] : []),
     "--silent",
     "--show-error",
-    "--location",
+    ...(allowRedirects ? ["--location"] : []),
     "--suppress-connect-headers",
     "--dump-header",
     "-",
@@ -1092,7 +1096,8 @@ function sendOTLPViaCurl(url, headers, body) {
   const output = Buffer.from(result.stdout || "");
   // curl writes headers to stdout before each body. Unlike /dev/fd paths, "-"
   // works with Node's socket-backed stdio on Linux as well as macOS.
-  // Stop at the final response's body: body bytes must never supply a status.
+  // Followed redirects produce multiple headers; in protected mode, the first
+  // redirect response is final. Body bytes must never supply a status.
   let bodyOffset = 0;
   let headerStatus = 0;
   while (output.subarray(bodyOffset, bodyOffset + 5).toString() === "HTTP/") {
@@ -1102,10 +1107,8 @@ function sendOTLPViaCurl(url, headers, body) {
     if (!header) break;
     bodyOffset += header[0].length;
     headerStatus = Number(header[1]);
-    if (headerStatus >= 200 && (headerStatus < 300 || headerStatus >= 400)) break;
-    if (headerStatus >= 300 && !/\r?\nlocation:/i.test(header[0])) break;
-    // Informational responses require a final response. curl suppresses
-    // redirect bodies when following Location, leaving the next header here.
+    if (headerStatus >= 200 && !(allowRedirects && headerStatus >= 300 && headerStatus < 400 && /\r?\nlocation:/i.test(header[0]))) break;
+    // Informational responses require a final response.
     if (headerStatus < 200) headerStatus = 0;
   }
   const responseOutput = output.subarray(bodyOffset);
@@ -1279,6 +1282,8 @@ function formatOTLPExportFailureMessage(response, reason) {
  * @typedef {Object} OTLPEndpointEntry
  * @property {string} url      - OTLP base URL (e.g. https://traces.example.com:4317)
  * @property {string} [headers] - Per-endpoint headers in "key=value,key=value" format
+ * @property {string} [metricsUrl] - Optional per-endpoint metrics URL
+ * @property {boolean} [metricsUrlConfigured] - True when a metrics URL was supplied, even if it is empty
  */
 
 /**
@@ -1349,6 +1354,12 @@ function parseOTLPEndpoints() {
         .map(e => ({
           url: e.url,
           ...(typeof e.headers === "string" && e.headers ? { headers: e.headers } : {}),
+          ...(Object.prototype.hasOwnProperty.call(e, "metrics_url")
+            ? {
+                metricsUrl: typeof e.metrics_url === "string" ? e.metrics_url.trim() : "",
+                metricsUrlConfigured: true,
+              }
+            : {}),
         }));
       return valid;
     }
@@ -1356,6 +1367,28 @@ function parseOTLPEndpoints() {
     // Invalid JSON — ignored, no endpoints available.
   }
   return [];
+}
+
+/**
+ * Allow HTTPS metrics collectors and HTTP only for literal loopback destinations.
+ * @param {string} value
+ * @returns {boolean}
+ */
+function isSafeOTLPMetricsURL(value) {
+  if (typeof value !== "string" || value.trim() === "") return false;
+  try {
+    const url = new URL(value.trim());
+    if (url.username || url.password) return false;
+    if (url.protocol === "https:") return Boolean(url.hostname);
+    if (url.protocol !== "http:") return false;
+    const hostname = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    if (hostname === "localhost") return true;
+    const ipVersion = isIP(hostname);
+    if (ipVersion === 4) return Number(hostname.split(".")[0]) === 127;
+    return ipVersion === 6 && hostname === "::1";
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -1372,21 +1405,27 @@ function parseOTLPEndpoints() {
  */
 async function sendOTLPToAllEndpoints(endpoints, payload, opts = {}) {
   const results = await Promise.allSettled(
-    endpoints.map(ep =>
-      sendOTLPSpan(ep.url, payload, {
+    endpoints.map(ep => {
+      const hasMetricsURL = ep.metricsUrlConfigured === true || typeof ep.metricsUrl === "string";
+      if (opts.signal === "metrics" && hasMetricsURL && !isSafeOTLPMetricsURL(ep.metricsUrl || "")) {
+        console.warn("OTLP metrics export skipped: metrics_url must use HTTPS or HTTP loopback");
+        return Promise.resolve(false);
+      }
+      return sendOTLPSpan(opts.signal === "metrics" && hasMetricsURL ? ep.metricsUrl : ep.url, payload, {
         ...opts,
         // Pass per-endpoint headers so each collector receives only its own
         // credentials (not the merged set from a different endpoint).
         headersOverride: ep.headers !== undefined ? ep.headers : "",
-      })
-    )
+      });
+    })
   );
   return results.map(result => result.status === "fulfilled" && result.value === true);
 }
 
 /**
  * POST an OTLP payload with automatic retries. Base endpoints gain the signal path;
- * Azure Monitor logs use their own stream, not the traces stream.
+ * Azure Monitor endpoints are rewritten to the matching signal stream. Redirects
+ * are rejected for bearer-authenticated exports to protect credentials.
  *
  * Failures are surfaced as `console.warn` messages and never thrown; OTLP
  * export failures must not break the workflow.  Uses exponential back-off
@@ -1422,14 +1461,17 @@ async function sendOTLPSpan(endpoint, payload, { maxRetries = 2, baseDelayMs = 1
   const suffix = suffixIndex < 0 ? "" : endpoint.slice(suffixIndex);
   const signalBase = base.replace(/\/v1\/(?:traces|logs|metrics)$/, "");
   const azureSignal = signal === "metrics" ? "Metrics" : signal === "logs" ? "Logs" : "Traces";
-  const signalBaseForExport = signalBase.replace(/\/streams\/Microsoft-OTLP-(?:Traces|Logs|Metrics)\/otlp$/, () => `/streams/Microsoft-OTLP-${azureSignal}/otlp`);
-  const url = (signal === "traces" ? base + (base.endsWith("/v1/traces") ? "" : "/v1/traces") : signalBaseForExport + `/v1/${signal}`) + suffix;
+  const isAzureStreamEndpoint = /\/streams\/Microsoft-OTLP-(?:Traces|Logs|Metrics)\/otlp$/.test(signalBase);
+  const azureStreamEndpoint = signalBase.replace(/\/streams\/Microsoft-OTLP-(?:Traces|Logs|Metrics)\/otlp$/, () => `/streams/Microsoft-OTLP-${azureSignal}/otlp`);
+  const url = isAzureStreamEndpoint ? azureStreamEndpoint + `/v1/${signal}` + suffix : (signal === "traces" ? base + (base.endsWith("/v1/traces") ? "" : "/v1/traces") : signalBase + `/v1/${signal}`) + suffix;
   // Use headersOverride when explicitly provided (including empty string, which means
   // "this endpoint has no configured headers" in the multi-endpoint fan-out path).
   // Fall back to OTEL_EXPORTER_OTLP_HEADERS only when headersOverride is absent
   // (undefined), which is the legacy single-endpoint case.
   const rawHeaders = headersOverride !== undefined ? headersOverride : process.env.OTEL_EXPORTER_OTLP_HEADERS || "";
   const extraHeaders = parseOTLPHeaders(rawHeaders);
+  // Only bearer-authenticated exports reject redirects; uncredentialed exports keep legacy behavior.
+  const rejectRedirects = Object.entries(extraHeaders).some(([key, value]) => key.toLowerCase() === "authorization" && /^\s*bearer\s+\S/i.test(value));
   const signalProtocol = process.env[`OTEL_EXPORTER_OTLP_${signal.toUpperCase()}_PROTOCOL`];
   const protocol = signalProtocol || process.env.OTEL_EXPORTER_OTLP_PROTOCOL || "http/json";
   /** @type {string | Buffer} */
@@ -1461,11 +1503,12 @@ async function sendOTLPSpan(endpoint, payload, { maxRetries = 2, baseDelayMs = 1
     }
     try {
       const response = hasProxyConfigured(endpoint)
-        ? sendOTLPViaCurl(url, headers, sanitizedBody)
+        ? sendOTLPViaCurl(url, headers, sanitizedBody, !rejectRedirects)
         : await fetch(url, {
             method: "POST",
             headers,
             body: sanitizedBody,
+            redirect: rejectRedirects ? "error" : "follow",
             signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
           });
       if (response.ok) {
@@ -1491,6 +1534,11 @@ async function sendOTLPSpan(endpoint, payload, { maxRetries = 2, baseDelayMs = 1
         recordOTLPExportError({ endpoint, status: response.status, reason });
         return false;
       }
+      if (response.status >= 300 && response.status < 400) {
+        console.warn("OTLP export redirect rejected; configure the collector URL directly");
+        recordOTLPExportError({ endpoint, status: response.status, reason: "redirect rejected" });
+        return false;
+      }
       if (attempt < maxRetries) {
         console.warn(`OTLP export attempt ${attempt + 1}/${maxRetries + 1} failed: ${msg}, retrying…`);
       } else {
@@ -1503,6 +1551,13 @@ async function sendOTLPSpan(endpoint, payload, { maxRetries = 2, baseDelayMs = 1
       }
     } catch (err) {
       const msg = getErrorMessage(err);
+      const cause = err && typeof err === "object" ? err.cause : undefined;
+      const redirectError = /redirect/i.test(msg) || (cause && typeof cause === "object" && /redirect/i.test(`${cause.code || ""} ${cause.message || ""}`));
+      if (redirectError) {
+        console.warn("OTLP export redirect rejected; configure the collector URL directly");
+        recordOTLPExportError({ endpoint, reason: "redirect rejected" });
+        return false;
+      }
       if (attempt < maxRetries) {
         console.warn(`OTLP export attempt ${attempt + 1}/${maxRetries + 1} error: ${msg}, retrying…`);
       } else {
