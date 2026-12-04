@@ -1625,6 +1625,27 @@ UAS, unified agent session, unified agentic session, multi-agent, multi-engine, 
 - And what reads that file?
 - Audit builds a bill of materials from it, graders score it, and search and debugging tools read the same record.
 
+### An Agent Is a Loop {#agent-is-a-loop}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+At its core an agent engine is a loop: it sends the whole conversation and tool definitions to a stateless cloud model, runs each requested tool call locally, appends the result and resends until the model answers without a tool call, so verbose tool output is paid again on every later request and prompt caching can discount the repeated prefix when it hits, while modern engines layer context management, compaction, permissions, hooks, recovery and subagents on top.
+
+#### Keywords
+
+agent loop, agentic loop, engine loop, tool calling, tool use, function calling, bash tool, conversation history, context window, stateless LLM, prompt caching, cache hit, cache miss, cached input tokens, uncached input tokens, output tokens, token cost, cost ledger, illustrative pricing, verbose tool output, context management, compaction, subagents
+
+#### Captions
+
+- Strip an agent down and you find a loop: send the conversation to the model, run the bash command it asks for, append the result, send again.
+- The model is stateless, so every request resends the whole history, and a long tool log is paid for again on every later turn.
+- So what makes that affordable?
+- Prompt caching bills a matching prefix at a lower rate when it hits, though hits are never guaranteed, and real engines add compaction, permissions, hooks and subagents on top.
+
 ### Agents that debug agents {#agents-that-debug-agents}
 
 #### Notes
