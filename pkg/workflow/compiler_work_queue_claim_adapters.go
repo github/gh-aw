@@ -167,6 +167,11 @@ func (c *Compiler) buildWorkQueuePreparedAdapterSetup(data *WorkflowData, name s
 		"        id: claim_adapter_context\n",
 		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/github-script")),
 		"        env:\n",
+	)
+	if data.WorkQueuePolicy != nil && data.WorkQueuePolicy.PolicyJSON != "" {
+		steps = append(steps, workQueuePolicyJSONEnvironment(data.WorkQueuePolicy.PolicyJSON)...)
+	}
+	steps = append(steps,
 		"          GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}\n",
 		fmt.Sprintf("          GH_AW_CLAIM_ADAPTER_TYPE: %q\n", name),
 		fmt.Sprintf("          GH_AW_CLAIM_ADAPTER_CONFIG: %q\n", string(configuration)),

@@ -83,7 +83,8 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	}
 	data := &WorkflowData{
 		Name: "Claim adapter", Tools: map[string]any{"work-queue": map[string]any{"worker": true}},
-		Env: "env:\n  PRIVATE_TOKEN: ${{ secrets.WRITE_TOKEN }}\n  GITHUB_TOKEN: ${{ secrets.WRITE_TOKEN }}\n",
+		WorkQueuePolicy: &WorkQueuePolicyConfig{PolicyJSON: `{"version":5,"effect_scope":"owner/repo"}`},
+		Env:             "env:\n  PRIVATE_TOKEN: ${{ secrets.WRITE_TOKEN }}\n  GITHUB_TOKEN: ${{ secrets.WRITE_TOKEN }}\n",
 		SafeOutputs: &SafeOutputsConfig{
 			ClaimAdapters: map[string]*WorkQueueClaimAdapter{"custom": adapter},
 			Jobs: map[string]*SafeJobConfig{"custom": {Steps: []any{map[string]any{
@@ -137,6 +138,7 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 			}
 		}
 		require.Equal(t, "${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}", preparationEnv["GH_AW_AGENT_OUTPUT"], "Claim adapter preparer must load the downloaded assignment-level agent output")
+		require.Equal(t, data.WorkQueuePolicy.PolicyJSON, preparationEnv["GH_AW_WORK_QUEUE_POLICY"])
 	}
 	data.SafeOutputs.Jobs["custom"].Permissions = map[string]string{"contents": "write"}
 	require.ErrorContains(t, validateWorkQueueConfiguration(data), "cannot obtain")
