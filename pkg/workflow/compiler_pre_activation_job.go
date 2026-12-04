@@ -858,6 +858,9 @@ func extractOnSteps(frontmatter map[string]any) ([]map[string]any, error) {
 	if !ok {
 		return nil, fmt.Errorf("on.steps must be an array of step objects, got %T. Example:\non:\n  steps:\n    - run: echo hello", stepsValue)
 	}
+	if err := validateNoSandboxedRunSteps("on.steps", stepsList); err != nil {
+		return nil, err
+	}
 
 	result := make([]map[string]any, 0, len(stepsList))
 	for i, step := range stepsList {

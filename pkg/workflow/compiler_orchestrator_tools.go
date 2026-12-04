@@ -60,6 +60,9 @@ type toolsAndConfigData struct {
 // and runtimes configuration ahead of markdown include expansion.
 func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markdownDir string,
 	agenticEngine CodingAgentEngine, engineSetting string, importsResult *parser.ImportsResult) (*toolsAndConfigData, error) {
+	if err := validateUnsupportedSandboxedRunSteps(result.Frontmatter, importsResult); err != nil {
+		return nil, err
+	}
 	effectiveMarkdown, err := c.extractEffectiveMarkdown(importsResult, result.Markdown)
 	if err != nil {
 		return nil, err

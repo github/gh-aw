@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.39.2<br>
+**Version**: 1.39.3<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-12-03<br>
+**Publication Date**: 2026-12-04<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -6610,11 +6610,11 @@ Unless an explicit container user is configured, gateway startup MUST run the bu
 
 The generated safeoutputs `config.json`, `tools.json`, `tools_meta.json`, `validation.json`, and output files MUST use mode `0600` both when created and when replacing or appending to existing files. Writes MUST reject symbolic links and MUST NOT broaden permissions to compensate for mismatched ownership.
 
-Guarded staging MUST exclusively create regular files with mode `0600`; private subdirectories created by the guard, including Claim-specific directories, MUST use mode `0700`. The ownership contract MUST keep those files and directories readable and traversable by the host uploader without broadening their modes. Source and destination symlink rejection, hard-link and nonregular-source rejection, descriptor-relative path checks, bounded reads, and content-derived metadata MUST remain enforced. Implementations MUST NOT repair ownership by following agent-controlled links, recursively changing arbitrary trees, or disabling these guards.
+Guarded staging MUST exclusively create regular files with mode `0600`; private subdirectories created by the guard, including Claim-specific directories, MUST use mode `0700`. The ownership contract MUST keep those files and directories readable and traversable by the host uploader without broadening their modes. Host-side copies of agent-selected files MUST pin source parent directories while enumerating and opening files, open leaves without following links, verify that each opened descriptor still identifies the enumerated regular file, and stream content in bounded chunks. Destination parents MUST also be guarded; copies MUST be written to exclusive temporary files and published only after the complete write succeeds, with temporary files removed on failure. If the required no-follow or descriptor-relative primitives are unavailable, staging MUST fail closed. Hard-link and nonregular-source rejection, bounded reads, and content-derived metadata MUST remain enforced. Implementations MUST NOT repair ownership by following agent-controlled links, recursively changing arbitrary trees, or disabling these guards.
 
 Unreadable staging MUST fail the artifact upload rather than report successful publication. An absent producer artifact and the downstream missing-asset errors MUST remain distinguishable from a Git push failure or an artifact-storage quota error. Owner equality and successful upload establish access, not trusted content, detector acceptance, or authorization for additional effects.
 
-Implementation and regression mappings are maintained in the [compiler threat specification's runtime staging boundary](https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md#79-safe-output-staging-ownership-boundary). Linux conformance coverage MUST exercise guarded `0600` asset files and `0700` Claim directories written with the selected backend identity and read by a separate host-uploader process. Configuration-only or non-Linux tests MUST NOT be presented as live container-to-host verification.
+Implementation and regression mappings are maintained in the [compiler threat specification's runtime staging boundary](https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md#79-safe-output-staging-ownership-boundary). Linux conformance coverage MUST exercise guarded `0600` asset files and `0700` Claim directories written with the selected backend identity and read by a separate host-uploader process. Safe-output upload staging tests MUST also cover source leaf and parent replacement attempts, failure without partial publication, and fail-closed behavior when descriptor-relative no-follow access is unavailable. Configuration-only or non-Linux tests MUST NOT be presented as live container-to-host verification.
 
 ---
 
@@ -8748,6 +8748,10 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 
 - **Specified**: `approve_workflow_run` approval is bound to the workflow run head revision and requires complete changed-file evidence.
 - **Specified**: Rename source paths are checked against protected-file rules, truncated or malformed file listings fail closed, and pull request head changes during validation block approval.
+
+**Version 1.39.3** (2026-12-04):
+
+- **Specified**: Safe-output staging copies pin source and destination directories, reject link-following reads, stream verified regular files in bounded chunks, and publish complete files atomically or fail closed.
 
 **Version 1.39.1** (2026-12-03):
 

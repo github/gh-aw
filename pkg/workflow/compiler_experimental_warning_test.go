@@ -46,6 +46,41 @@ func TestExperimentalWarningAccounting(t *testing.T) {
 	}
 }
 
+func TestSandboxedRunStepsExperimentalNoticeClassification(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name string
+		data *WorkflowData
+		want int
+	}{
+		{name: "plain steps", data: &WorkflowData{}},
+		{name: "top-level network only", data: &WorkflowData{NetworkPermissions: &NetworkPermissions{Allowed: []string{"defaults"}}}},
+		{name: "agent steps", data: &WorkflowData{sandboxedRunStepSections: map[string]bool{"steps": true, "post-steps": true}}, want: 1},
+		{name: "custom job steps", data: &WorkflowData{Jobs: map[string]any{"build": map[string]any{"steps": []any{map[string]any{"run": "echo hi", "network": map[string]any{}}}}}}, want: 1},
+		{name: "custom job pre-steps", data: &WorkflowData{Jobs: map[string]any{"build": map[string]any{"pre-steps": []any{map[string]any{"run": "echo hi", "sandbox": map[string]any{}}}}}}, want: 1},
+		{name: "plain custom job", data: &WorkflowData{Jobs: map[string]any{"build": map[string]any{"steps": []any{map[string]any{"run": "echo hi"}}}}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, batch := range []bool{false, true} {
+				compiler := NewCompiler()
+				compiler.SetBatchMode(batch)
+				var output bytes.Buffer
+				compiler.emitExperimentalFeatureWarningsTo(tt.data, &output)
+				assert.Equal(t, tt.want, compiler.GetExperimentalWarningCount())
+				assert.Equal(t, tt.want, compiler.GetWarningCount())
+				const warning = "Using experimental feature: sandboxed run steps"
+				if batch {
+					assert.Empty(t, output.String())
+					assert.Equal(t, tt.want, compiler.GetExperimentalFeatureUsage()[warning])
+				} else {
+					assert.Equal(t, tt.want, bytes.Count(output.Bytes(), []byte(warning)))
+					assert.Empty(t, compiler.GetExperimentalFeatureUsage())
+				}
+			}
+		})
+	}
+}
+
 func TestSkipIfDecisionExperimentalNoticeClassification(t *testing.T) {
 	t.Parallel()
 	for _, batch := range []bool{false, true} {

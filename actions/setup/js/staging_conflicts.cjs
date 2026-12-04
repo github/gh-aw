@@ -213,6 +213,55 @@ function copyDirectoryExclusive(sourceDir, destDir, copyContents) {
   }
 }
 
+function copyOpenedFile(sourceFd, size, tempPath) {
+  const destFd = fs.openSync(tempPath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+  try {
+    const buffer = Buffer.allocUnsafe(READ_BUFFER_SIZE);
+    let position = 0;
+    while (position < size) {
+      const length = Math.min(READ_BUFFER_SIZE, size - position);
+      const bytesRead = readChunk(sourceFd, buffer, length, position);
+      if (bytesRead !== length) throw new FileChangedError("Source file changed while copying");
+      let written = 0;
+      while (written < bytesRead) written += fs.writeSync(destFd, buffer, written, bytesRead - written);
+      position += length;
+    }
+    try {
+      fs.fchmodSync(destFd, 0o600);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`Failed to set staging file permissions: ${message}`, { cause: error });
+    }
+  } finally {
+    fs.closeSync(destFd);
+  }
+}
+
+function copySourceFileNoFollowAt(directory, name, tempPath) {
+  if (fs.constants.O_NOFOLLOW === undefined) {
+    throw new Error("Cannot safely copy staging source: O_NOFOLLOW is unavailable");
+  }
+  const sourcePath = path.join(directory, name);
+  const expectedStat = fs.lstatSync(sourcePath);
+  if (expectedStat.isSymbolicLink()) throw new Error(`symlinks are not allowed: ${sourcePath}`);
+  if (!expectedStat.isFile()) throw new Error(`not a regular file: ${sourcePath}`);
+  const sourceFd = fs.openSync(sourcePath, FILE_OPEN_FLAGS);
+  try {
+    assertStableFile(directory, name, sourceFd, expectedStat);
+    copyOpenedFile(sourceFd, expectedStat.size, tempPath);
+    assertStableFile(directory, name, sourceFd, expectedStat);
+  } finally {
+    fs.closeSync(sourceFd);
+  }
+}
+
+// Copy without following symlinks: every ancestor is pinned through withGuardedDirectory
+// (which fails closed outside Linux) and the leaf is opened with O_NOFOLLOW and checked via
+// fstat, so a symlink swapped in after the caller's lstat/realpath validation is rejected.
+function copySourceFileNoFollow(sourcePath, tempPath) {
+  withGuardedDirectory(path.dirname(sourcePath), false, directory => copySourceFileNoFollowAt(directory, path.basename(sourcePath), tempPath));
+}
+
 function copyFileExclusive(sourcePath, destPath) {
   let tempDir;
   try {
@@ -223,8 +272,7 @@ function copyFileExclusive(sourcePath, destPath) {
   const tempPath = path.join(tempDir, "file");
   try {
     try {
-      fs.copyFileSync(sourcePath, tempPath, fs.constants.COPYFILE_EXCL);
-      fs.chmodSync(tempPath, 0o600);
+      copySourceFileNoFollow(sourcePath, tempPath);
     } catch (error) {
       throw new Error(error instanceof Error ? error.message : String(error), { cause: error });
     }
