@@ -24356,7 +24356,7 @@
     function card(i) {
       cur = i;
       const [d, pr, li, fix, before, after, sc, re] = FIX[i];
-      cMeta.textContent = `PR #${pr} · ${day(d)} · ${LANES[li][0]} · ${sc}${re ? " · ↺ re-fix" : ""}`;
+      cMeta.textContent = `PR #${pr} · ${day(d)} · ${LANES[li][0]} · ${sc}${re ? " · ↺\u00a0re\u2011fix" : ""}`;
       cTitle.textContent = fix;
       cBefore.textContent = before;
       cAfter.textContent = after;
