@@ -52,14 +52,14 @@ func TestBuildAWFExcludeEnvVersionError(t *testing.T) {
 			name:        "HTTP MCP OIDC with default version",
 			subject:     "mcp-servers.<name>.auth.type: github-oidc",
 			credentials: "Actions OIDC credentials",
-			want:        "mcp-servers.<name>.auth.type: github-oidc requires AWF v0.25.3 or newer to keep Actions OIDC credentials out of the agent container.\n\nThe effective AWF version is v0.29.22. Set firewall.version to v0.25.3 or newer",
+			want:        "mcp-servers.<name>.auth.type: github-oidc requires AWF v0.25.3 or newer to keep Actions OIDC credentials out of the agent container.\n\nThe effective AWF version is " + string(constants.DefaultFirewallVersion) + ". Set firewall.version to v0.25.3 or newer",
 		},
 		{
 			name:           "Codex with empty firewall version uses default",
 			subject:        "codex with the GitHub provider",
 			credentials:    "GitHub credentials",
 			firewallConfig: &FirewallConfig{},
-			want:           "codex with the GitHub provider requires AWF v0.25.3 or newer to keep GitHub credentials out of the agent container.\n\nThe effective AWF version is v0.29.22. Set firewall.version to v0.25.3 or newer",
+			want:           "codex with the GitHub provider requires AWF v0.25.3 or newer to keep GitHub credentials out of the agent container.\n\nThe effective AWF version is " + string(constants.DefaultFirewallVersion) + ". Set firewall.version to v0.25.3 or newer",
 		},
 		{
 			name:           "Codex with explicit version",
