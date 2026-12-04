@@ -7,6 +7,7 @@ const require = createRequire(import.meta.url);
 const protocol = require("./safe_output_authorization.cjs");
 const nativeModule = require("./create_issue.cjs");
 const { loadHandlers, processMessages } = require("./safe_output_handler_manager.cjs");
+const { computeSafeOutputsStatus } = require("./safe_outputs_status.cjs");
 const { currentSafeOutputInvocation, buildSafeOutputExecutions, authorizeSafeOutputInvocation } = require("./safe_output_execution.cjs");
 const root = path.resolve(`.manager-authorization-${process.pid}`);
 const scriptPath = path.join(root, "gh-aw/actions/protected.cjs");
@@ -71,6 +72,7 @@ describe("manager prepared authorization boundary", () => {
     const producerObservations = [];
     vi.spyOn(nativeModule, "main").mockResolvedValue(async (message, resolved) => {
       if (message._dropped_duplicate_by_title) {
+        expect(message._duplicate_temporary_id).toBe("aw_canonical");
         return { success: true, dropped_duplicate: true, temporaryId: message.temporary_id, ...resolved.aw_canonical };
       }
       return { success: true, temporaryId: message.temporary_id, repo: "org/repo", number: 42 };
@@ -97,7 +99,26 @@ describe("manager prepared authorization boundary", () => {
     const result = await processMessages(handlers, [{ type: "create_issue", title: "Duplicate", temporary_id: "aw_duplicate", _dropped_duplicate_by_title: true, _duplicate_temporary_id: "aw_missing" }]);
     expect(authorize).not.toHaveBeenCalled();
     expect(factory).not.toHaveBeenCalled();
-    expect(result.results[0]).toMatchObject({ success: false, deferred: true });
+    expect(result.results[0]).toMatchObject({ success: false, deferred: false, error: expect.stringContaining("Canonical issue") });
+    expect(computeSafeOutputsStatus(result.results)).toMatchObject({ itemsDeferred: 0, itemsFailed: 1, status: "failure" });
+  });
+
+  it("fails an MCP duplicate alias after canonical issue creation fails", async () => {
+    const authorize = allow();
+    const factory = vi.spyOn(nativeModule, "main").mockResolvedValue(async message => ({
+      success: false,
+      error: `Creation failed for ${message.title}`,
+    }));
+    const handlers = await loadHandlers({ create_issue: { authorization: requirement } });
+    const result = await processMessages(handlers, [
+      { type: "create_issue", title: "Canonical", temporary_id: "aw_canonical" },
+      { type: "create_issue", title: "Duplicate", temporary_id: "aw_duplicate", _dropped_duplicate_by_title: true, _duplicate_title: "Canonical", _duplicate_temporary_id: "aw_canonical" },
+    ]);
+
+    expect(factory).toHaveBeenCalledOnce();
+    expect(authorize).toHaveBeenCalledOnce();
+    expect(result.results[1]).toMatchObject({ success: false, deferred: false, error: expect.stringContaining("Canonical issue") });
+    expect(computeSafeOutputsStatus(result.results)).toMatchObject({ itemsDeferred: 0, itemsFailed: 2, status: "failure" });
   });
 
   it.each([

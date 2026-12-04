@@ -1243,9 +1243,15 @@ async function main(config = {}) {
           // No issue was created (content was grouped into a comment), so free
           // the reserved slot for subsequent create_issue calls.
           processedCount--;
+          const groupedIssue = { repo: qualifiedItemRepo, number: todayIssue.number, url: todayIssue.html_url };
+          const normalizedTempId = normalizeTemporaryId(temporaryId);
+          temporaryIdMap.set(normalizedTempId, groupedIssue);
+          _temporaryIdMap?.set(normalizedTempId, groupedIssue);
           return {
             success: true,
             grouped: true,
+            temporaryId,
+            ...groupedIssue,
             existingIssueNumber: todayIssue.number,
             existingIssueUrl: todayIssue.html_url,
             commentUrl: comment.html_url,
@@ -1305,7 +1311,9 @@ async function main(config = {}) {
         recordSeenTitle(qualifiedItemRepo, title, normalizedTitle, { repo: qualifiedItemRepo, number: issue.number, url: issue.html_url, temporaryId });
       }
       const normalizedTempId = normalizeTemporaryId(String(temporaryId));
-      temporaryIdMap.set(normalizedTempId, { repo: qualifiedItemRepo, number: issue.number, url: issue.html_url });
+      const issueHandle = { repo: qualifiedItemRepo, number: issue.number, url: issue.html_url };
+      temporaryIdMap.set(normalizedTempId, issueHandle);
+      _temporaryIdMap?.set(normalizedTempId, issueHandle);
       core.info(`Stored temporary ID mapping: ${temporaryId} -> ${qualifiedItemRepo}#${issue.number}`);
 
       if (planningStatus) {

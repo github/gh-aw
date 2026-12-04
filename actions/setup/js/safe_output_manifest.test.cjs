@@ -743,6 +743,9 @@ describe("safe_output_manifest", () => {
         extractCreatedItemFromResult("create_issue", {
           success: true,
           grouped: true,
+          repo: "owner/repo",
+          number: 12,
+          url: "https://github.com/owner/repo/issues/12",
           existingIssueNumber: 12,
           existingIssueUrl: "https://github.com/owner/repo/issues/12",
           commentUrl: "https://github.com/owner/repo/issues/12#issuecomment-456",
@@ -751,6 +754,9 @@ describe("safe_output_manifest", () => {
         type: "create_issue",
         status: "success",
         provider: "github",
+        number: 12,
+        repo: "owner/repo",
+        target: { provider: "github", repository: "owner/repo", number: 12 },
         url: "https://github.com/owner/repo/issues/12#issuecomment-456",
       });
     });
