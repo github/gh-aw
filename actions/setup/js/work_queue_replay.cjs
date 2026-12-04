@@ -13,26 +13,27 @@ const {
   WORK_OPTIONAL,
   WORK_REQUIRED,
   approvalGate,
-  backingIssueOwner,
+  trackerOwner,
   continuationChild,
   gateKey,
   issueKey,
   trackAdmittedWork,
-  trackBackingIssue,
+  trackTracker,
   trackWorkState,
   validateGraphAdmission,
   validateResource,
   validateSteerMessage,
   validateSteering,
+  validateTracker,
   validateWork,
   workDefinition,
 } = require("./work_queue_graph.cjs");
 
-/** @type {4} */
-const PROTOCOL_VERSION = 4;
+/** @type {5} */
+const PROTOCOL_VERSION = 5;
 
 const CLAIM_CANCELLATION_REASONS = ["worker_failed", "worker_terminated", "launch_failed", "run_terminal", "run_missing", "operator"];
-const WORK_CANCELLATION_REASONS = ["attempts_exhausted", "operator", "related_issue_closed", "worker_contract_obsolete"];
+const WORK_CANCELLATION_REASONS = ["attempts_exhausted", "operator", "tracker_closed", "worker_contract_obsolete"];
 const RELEASE_REASONS = ["launch_failed", "worker_terminated", "run_terminal", "run_missing", "operator"];
 // The worker revision a dispatcher recorded for its launched run: a full Git object ID.
 const LAUNCH_REVISION = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -51,8 +52,8 @@ const OP_FIELDS = {
   WorkCancellation: [["kind", "work_id", "reason"], ["claim_id"]],
   Release: [["kind", "dispatch_id", "reason"], []],
   Checkpoint: [["kind", "prior_tip", "state"], []],
-  IssueLink: [["kind", "work_id", "resource"], ["claim_id"]],
-  IssueComment: [["kind", "work_id", "comment_id"], ["claim_id"]],
+  TrackerLink: [["kind", "work_id", "tracker"], ["claim_id"]],
+  TrackerUpdate: [["kind", "work_id", "update_id"], ["claim_id"]],
   WorkSteer: [["kind", "work_id", "comment_id", "message"], []],
 };
 
@@ -67,7 +68,7 @@ const REQUEST_KINDS = {
   release: { operations: ["Release", "WorkCancellation"], parameters: ["dispatch_id", "reason"] },
   cancel_work: { operations: ["WorkCancellation"], parameters: ["work_ids", "reason"] },
   checkpoint: { operations: ["Checkpoint"], parameters: ["prior_tip"] },
-  issue_link: { operations: ["IssueLink", "IssueComment", "WorkSteer"], parameters: ["operations"] },
+  tracker_link: { operations: ["TrackerLink", "TrackerUpdate", "WorkSteer"], parameters: ["operations"] },
   migrate: { operations: ["Work"], parameters: ["work_ids"] },
 };
 
@@ -82,8 +83,8 @@ const OP_ROLES = {
   WorkCancellation: ["producer", "administrator", "reconciler", "worker", "dispatcher"],
   Release: ["dispatcher", "reconciler", "administrator"],
   Checkpoint: ["administrator", "reconciler"],
-  IssueLink: ["projector"],
-  IssueComment: ["projector"],
+  TrackerLink: ["projector"],
+  TrackerUpdate: ["projector"],
   WorkSteer: ["projector"],
 };
 
@@ -91,15 +92,15 @@ const WORK_STATES = ["available", "claimed", "completed", "cancelled"];
 const CLAIM_STATES = ["open", "completed", "cancelled"];
 const DISPATCH_STATES = ["reserved", "started", "bound", "closed"];
 const CHECKPOINT_FIELDS = ["repository", "tip", "commits", "works", "claims", "dispatches", "observations", "requests", "work_creators"];
-const WORK_RECORD_OPTIONAL = [...WORK_OPTIONAL, "claim_id", "completion_id", "effects", "cancellation_reason", "cancellation_commit_id", "issue_comment", "steering"];
+const WORK_RECORD_OPTIONAL = [...WORK_OPTIONAL, "claim_id", "completion_id", "effects", "cancellation_reason", "cancellation_commit_id", "tracker_update", "steering"];
 const CLAIM_RECORD_REQUIRED = ["claim_id", "work_id", "dispatch_id", "handle", "state", "commit_id", "request_id"];
-const CLAIM_RECORD_OPTIONAL = ["terminal_commit_id", "cancellation_reason", "effects", "issue_comment"];
+const CLAIM_RECORD_OPTIONAL = ["terminal_commit_id", "cancellation_reason", "effects", "tracker_update"];
 const DISPATCH_RECORD_FIELDS = ["dispatch_id", "request_id", "commit_id", "pool", "worker_profile", "workflow", "reserved_by", "state", "run", "launch", "claims"];
 
 /**
  * @typedef {{role: string, repository: string, workflow?: string, run_id?: string, run_attempt?: number}} QueueActor
  * @typedef {{id: string, kind: string, parameters: Record<string, any>}} QueueRequest
- * @typedef {{version: 4, id: string, previous: string | null, request: QueueRequest, actor: QueueActor, at: number, operations: Array<Record<string, any>>}} QueueCommit
+ * @typedef {{version: 5, id: string, previous: string | null, request: QueueRequest, actor: QueueActor, at: number, operations: Array<Record<string, any>>}} QueueCommit
  */
 
 function sha256(text) {
@@ -149,11 +150,11 @@ function validateObservation(operation) {
   }
 }
 
-/** Structural validation of one closed v4 operation. */
+/** Structural validation of one closed v5 operation. */
 function validateOperation(operation) {
   if (!operation || typeof operation !== "object" || Array.isArray(operation) || typeof operation.kind !== "string" || !Object.hasOwn(OP_FIELDS, operation.kind)) throw queueError("request_invalid", "unknown queue operation");
   closed(operation, OP_FIELDS[operation.kind][0], OP_FIELDS[operation.kind][1], operation.kind, "request_invalid");
-  for (const field of ["work_id", "claim_id", "dispatch_id", "handle", "claim_handle", "observation_id", "comment_id", "prior_tip"]) if (Object.hasOwn(operation, field)) identity(operation[field], field);
+  for (const field of ["work_id", "claim_id", "dispatch_id", "handle", "claim_handle", "observation_id", "update_id", "prior_tip"]) if (Object.hasOwn(operation, field)) identity(operation[field], field);
   switch (operation.kind) {
     case "Work":
       validateWork(operation);
@@ -186,8 +187,8 @@ function validateOperation(operation) {
     case "Checkpoint":
       if (!operation.state || typeof operation.state !== "object" || Array.isArray(operation.state)) throw queueError("checkpoint_invalid", "checkpoint requires a projection state object");
       break;
-    case "IssueLink":
-      if (validateResource(operation.resource).kind !== "issue") throw queueError("resource_invalid", "IssueLink requires an Issue");
+    case "TrackerLink":
+      validateTracker(operation.tracker);
       break;
     case "WorkSteer":
       validateSteerMessage(operation.message);
@@ -234,8 +235,8 @@ function validateParameters(kind, parameters) {
     case "checkpoint":
       identity(parameters.prior_tip, "prior tip");
       break;
-    case "issue_link":
-      if (!Array.isArray(parameters.operations) || parameters.operations.length < 1 || parameters.operations.length > OPERATIONS_PER_COMMIT) throw queueError("request_invalid", "issue_link requires 1..256 operations");
+    case "tracker_link":
+      if (!Array.isArray(parameters.operations) || parameters.operations.length < 1 || parameters.operations.length > OPERATIONS_PER_COMMIT) throw queueError("request_invalid", "tracker_link requires 1..256 operations");
       break;
   }
 }
@@ -277,7 +278,7 @@ function authorizeOperation(commit, operation) {
 /** @returns {QueueCommit} */
 function validateCommit(commit) {
   if (!commit || typeof commit !== "object" || Array.isArray(commit)) throw queueError("ledger_invalid", "QueueCommit must be an object");
-  if (commit.version !== PROTOCOL_VERSION) throw queueError("unsupported_protocol", "work queue protocol v4 required; run the v3 converter");
+  if (commit.version !== PROTOCOL_VERSION) throw queueError("unsupported_protocol", "work queue protocol v5 required; run the v3 converter");
   closed(commit, ["version", "id", "previous", "request", "actor", "at", "operations"], [], "QueueCommit");
   identity(commit.id, "commit ID");
   if (commit.previous !== null) identity(commit.previous, "predecessor");
@@ -289,7 +290,7 @@ function validateCommit(commit) {
     validateOperation(operation);
     authorizeOperation(commit, operation);
   }
-  if (commit.request.kind === "issue_link" && canonical(commit.request.parameters.operations) !== canonical(commit.operations)) throw queueError("request_invalid", "issue_link operations differ from its request");
+  if (commit.request.kind === "tracker_link" && canonical(commit.request.parameters.operations) !== canonical(commit.operations)) throw queueError("request_invalid", "tracker_link operations differ from its request");
   if (commit.id !== commitId(commit.previous, commit.request.id)) throw queueError("ledger_invalid", "commit ID does not bind its predecessor and request");
   return commit;
 }
@@ -475,31 +476,31 @@ function applyRelease(state, operation, commit) {
   dispatch.state = "closed";
 }
 
-function applyIssueLink(state, operation) {
+function applyTrackerLink(state, operation) {
   const work = requireWork(state, operation.work_id);
-  if (operation.claim_id !== undefined && state.claims.get(operation.claim_id)?.work_id !== work.work_id) throw queueError("claim_scope_invalid", "IssueLink Claim belongs to another Work");
-  if (work.backing_issue) {
-    if (issueKey(work.backing_issue) === issueKey(operation.resource)) return;
-    throw queueError("issue_binding_conflict", "Work already has a backing Issue");
+  if (operation.claim_id !== undefined && state.claims.get(operation.claim_id)?.work_id !== work.work_id) throw queueError("claim_scope_invalid", "TrackerLink Claim belongs to another Work");
+  if (work.tracker) {
+    if (issueKey(work.tracker) === issueKey(operation.tracker)) return;
+    throw queueError("tracker_binding_conflict", "Work already has a tracker");
   }
-  const owner = backingIssueOwner(state, operation.resource);
-  if (owner !== undefined && owner !== work.work_id) throw queueError("issue_binding_conflict", "one Work per backing Issue");
-  work.backing_issue = operation.resource;
-  trackBackingIssue(state, work);
+  const owner = trackerOwner(state, operation.tracker);
+  if (owner !== undefined && owner !== work.work_id) throw queueError("tracker_binding_conflict", "one Work per tracker");
+  work.tracker = operation.tracker;
+  trackTracker(state, work);
 }
 
-function applyIssueComment(state, operation) {
+function applyTrackerUpdate(state, operation) {
   const work = requireWork(state, operation.work_id);
   let target = work;
   if (operation.claim_id !== undefined) {
     target = requireClaim(state, operation.claim_id);
-    if (target.work_id !== work.work_id) throw queueError("claim_scope_invalid", "IssueComment Claim belongs to another Work");
+    if (target.work_id !== work.work_id) throw queueError("claim_scope_invalid", "TrackerUpdate Claim belongs to another Work");
   }
-  if (target.issue_comment !== undefined) {
-    if (target.issue_comment === operation.comment_id) return;
-    throw queueError("issue_binding_conflict", "Issue comment binding is immutable");
+  if (target.tracker_update !== undefined) {
+    if (target.tracker_update === operation.update_id) return;
+    throw queueError("tracker_binding_conflict", "tracker update binding is immutable");
   }
-  target.issue_comment = operation.comment_id;
+  target.tracker_update = operation.update_id;
 }
 
 function applyWorkSteer(state, operation) {
@@ -567,10 +568,10 @@ function applyOperation(state, operation, commit, ordinal, index) {
       return applyWorkCancellation(state, operation, commit);
     case "Release":
       return applyRelease(state, operation, commit);
-    case "IssueLink":
-      return applyIssueLink(state, operation);
-    case "IssueComment":
-      return applyIssueComment(state, operation);
+    case "TrackerLink":
+      return applyTrackerLink(state, operation);
+    case "TrackerUpdate":
+      return applyTrackerUpdate(state, operation);
     case "WorkSteer":
       return applyWorkSteer(state, operation);
     case "Checkpoint":
@@ -648,8 +649,8 @@ function terminalWork(work) {
 /**
  * The part of a projection a Checkpoint carries: what a future valid commit can still read.
  * Non-terminal Work keeps its `work` predecessors (their effects feed result_refs); a terminal
- * Work stays only as such a predecessor or while its backing Issue awaits the projector's
- * terminal IssueComment. Claims, Dispatches, creators and gate Observations follow the
+ * Work stays only as such a predecessor or while its tracker awaits the projector's
+ * terminal TrackerUpdate. Claims, Dispatches, creators and gate Observations follow the
  * retained Work. Requests keep the dedupe window: the most recent RETAINED_REQUESTS of the
  * log being folded, never the previous checkpoint's inherited ones.
  */
@@ -659,7 +660,7 @@ function checkpointProjection(state) {
     if (!terminalWork(work)) {
       works.set(work.work_id, work);
       for (const edge of work.depends_on) if (edge.kind === "work") works.set(edge.work_id, state.works.get(edge.work_id));
-    } else if (work.backing_issue && work.issue_comment === undefined) works.set(work.work_id, work);
+    } else if (work.tracker && work.tracker_update === undefined) works.set(work.work_id, work);
   }
   const observations = new Map();
   for (const work of works.values()) {
@@ -714,7 +715,7 @@ function restoreCheckpointState(commit) {
   state.repository = snapshot.repository;
   for (const [id, record] of Object.entries(snapshot.works)) {
     closed(record, [...WORK_REQUIRED, "state", "position", "attempts"], WORK_RECORD_OPTIONAL, "checkpoint Work", "checkpoint_invalid");
-    for (const field of ["claim_id", "completion_id", "cancellation_commit_id", "issue_comment"]) if (Object.hasOwn(record, field)) identity(record[field], field);
+    for (const field of ["claim_id", "completion_id", "cancellation_commit_id", "tracker_update"]) if (Object.hasOwn(record, field)) identity(record[field], field);
     if (Object.hasOwn(record, "cancellation_reason")) reason(record.cancellation_reason, WORK_CANCELLATION_REASONS, "Work");
     if (Object.hasOwn(record, "effects")) recordEffects(record.effects);
     if (Object.hasOwn(record, "steering")) validateSteering(record.steering);
@@ -734,7 +735,7 @@ function restoreCheckpointState(commit) {
   }
   for (const [id, record] of Object.entries(snapshot.claims)) {
     closed(record, CLAIM_RECORD_REQUIRED, CLAIM_RECORD_OPTIONAL, "checkpoint Claim", "checkpoint_invalid");
-    for (const field of ["handle", "commit_id", "request_id", "terminal_commit_id", "issue_comment"]) if (Object.hasOwn(record, field)) identity(record[field], field);
+    for (const field of ["handle", "commit_id", "request_id", "terminal_commit_id", "tracker_update"]) if (Object.hasOwn(record, field)) identity(record[field], field);
     if (Object.hasOwn(record, "cancellation_reason")) reason(record.cancellation_reason, CLAIM_CANCELLATION_REASONS, "Claim");
     if (Object.hasOwn(record, "effects")) recordEffects(record.effects);
     const work = state.works.get(record.work_id);
@@ -791,7 +792,7 @@ function restoreCheckpointState(commit) {
 }
 
 /**
- * Replay a v4 log in causal (file) order. A Checkpoint may only be line 1.
+ * Replay a v5 log in causal (file) order. A Checkpoint may only be line 1.
  * @param {unknown[]} transactions
  * @returns {QueueState}
  */

@@ -8,7 +8,7 @@ const { applyCommit, buildCommit, checkpointCommit, newRequest, newState, replay
 const { main, maintenance } = require("./reconcile_work_queue_run.cjs");
 
 const POLICY = {
-  version: 4,
+  version: 5,
   pending_limit: 4096,
   issues: false,
   effect_scope: "owner/repo",
@@ -47,7 +47,7 @@ describe("worker termination", () => {
     job: "conclusion",
     runId: 200,
     runAttempt: 1,
-    payload: { inputs: { work_queue_assignment: JSON.stringify({ version: 4, dispatch_id: dispatchId }) } },
+    payload: { inputs: { work_queue_assignment: JSON.stringify({ version: 5, dispatch_id: dispatchId }) } },
   });
 
   it("releases the run's own Dispatch while its Claim is open", async () => {
@@ -278,7 +278,7 @@ describe("maintenance", () => {
     expect(result.checkpointed).toBe(true);
     const lines = fake.contents().trimEnd().split("\n");
     expect(lines).toHaveLength(1);
-    expect(JSON.parse(lines[0])).toMatchObject({ version: 4, previous: null, request: { kind: "checkpoint" }, operations: [{ kind: "Checkpoint" }] });
+    expect(JSON.parse(lines[0])).toMatchObject({ version: 5, previous: null, request: { kind: "checkpoint" }, operations: [{ kind: "Checkpoint" }] });
     expect(replayTransactionLog(fake.contents()).works.size).toBe(513);
   });
 });

@@ -9,7 +9,7 @@ const { validateActor } = require("./work_queue_policy.cjs");
 const { writeWorkQueueUpdateSummary } = require("./work_queue_summary_renderer.cjs");
 const { queueLedgerClient } = require("./work_queue_git_transport.cjs");
 const { observeQueueOperation, publicationAttempt, publicationRecovery } = require("./work_queue_telemetry.cjs");
-const { appendCommit, buildCommit, checkpointCommit, committedRequest, newRequest, newState, replayTransactionLog } = require("./work_queue_replay.cjs");
+const { PROTOCOL_VERSION, appendCommit, buildCommit, checkpointCommit, committedRequest, newRequest, newState, replayTransactionLog } = require("./work_queue_replay.cjs");
 
 const WORK_QUEUE_BRANCH = "work-queue";
 const WORK_QUEUE_LOG_PATH = "work-queue.jsonl";
@@ -124,7 +124,7 @@ function ledgerProtocol(contents) {
 
 /**
  * Read and replay the ledger. A v3 head is returned unreplayed only when `allowLegacy`
- * (the converter); every other reader gets unsupported_protocol.
+ * (the converter); every other reader, and every reader of a v4 head, gets unsupported_protocol.
  * @param {QueueReadOptions & {allowLegacy?: boolean}} options
  * @returns {Promise<QueueLog>}
  */
@@ -145,17 +145,20 @@ async function readWorkQueueLogImpl({ githubClient, owner, repo, branch = WORK_Q
     return { sha: null, treeSha: null, contents: "", protocol: null, transactions: [], state: newState(), branch, logPath: WORK_QUEUE_LOG_PATH };
   }
   const { treeSha, contents } = await readQueueContentsAtSHA({ githubClient, owner, repo }, sha);
-  // A conversion that carried no Work leaves an empty v4 log.
-  if (!contents) return { sha, treeSha, contents, protocol: 4, transactions: [], state: newState(), branch, logPath: WORK_QUEUE_LOG_PATH };
+  // A conversion that carried no Work leaves an empty log.
+  if (!contents) return { sha, treeSha, contents, protocol: PROTOCOL_VERSION, transactions: [], state: newState(), branch, logPath: WORK_QUEUE_LOG_PATH };
   const protocol = ledgerProtocol(contents);
-  if (protocol !== null && protocol < 4) {
-    if (allowLegacy) return { sha, treeSha, contents, protocol, transactions: [], state: null, branch, logPath: WORK_QUEUE_LOG_PATH };
-    throw queueError("unsupported_protocol", "work queue protocol v4 required; run the v3 converter");
+  if (protocol !== null && protocol < PROTOCOL_VERSION) {
+    if (allowLegacy && protocol < 4) return { sha, treeSha, contents, protocol, transactions: [], state: null, branch, logPath: WORK_QUEUE_LOG_PATH };
+    throw queueError(
+      "unsupported_protocol",
+      protocol === 4 ? "the work queue ledger is protocol v4 and v5 has no converter: archive and delete the queue branch, then let producers resubmit" : "work queue protocol v5 required; run the v3 converter"
+    );
   }
   const state = replayTransactionLog(contents);
   coreApi?.info?.(`Work queue: replayed ${state.transactions.length} commits`);
   log.debug("ledger.read.complete", { bytes: Buffer.byteLength(contents, "utf8"), transactions: state.transactions.length, works: state.works.size });
-  return { sha, treeSha, contents, protocol: 4, transactions: state.transactions, state, branch, logPath: WORK_QUEUE_LOG_PATH };
+  return { sha, treeSha, contents, protocol: PROTOCOL_VERSION, transactions: state.transactions, state, branch, logPath: WORK_QUEUE_LOG_PATH };
 }
 
 async function prepareEmptyRepository(githubClient, owner, repo, branch) {

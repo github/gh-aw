@@ -98,7 +98,7 @@ func parseSettingsPools(data []byte, settings Settings) (map[string]PoolSettings
 		}
 		names[folded] = name
 		pool, err := parsePoolSettings(values[name], property, PoolSettings{
-			Concurrency: settings.Concurrency, Retry: settings.Retry, Frequency: DefaultFrequency,
+			Concurrency: settings.Concurrency, Retry: settings.Retry, Frequency: DefaultFrequency, Mode: settings.Mode,
 		})
 		if err != nil {
 			return nil, err
@@ -109,9 +109,14 @@ func parseSettingsPools(data []byte, settings Settings) (map[string]PoolSettings
 }
 
 func parsePoolSettings(data []byte, property string, defaults PoolSettings) (PoolSettings, error) {
-	fields, err := settingsObject(data, property, []string{"concurrency", "per_account_limit", "retry", "frequency"})
+	fields, err := settingsObject(data, property, []string{"concurrency", "per_account_limit", "retry", "frequency", "mode"})
 	if err != nil {
 		return PoolSettings{}, err
+	}
+	if raw, ok := fields["mode"]; ok {
+		if defaults.Mode, err = parseSettingsMode(raw, property+".mode"); err != nil {
+			return PoolSettings{}, err
+		}
 	}
 	for _, field := range []string{"concurrency", "per_account_limit"} {
 		if raw, ok := fields[field]; ok {
@@ -143,4 +148,13 @@ func parsePoolSettings(data []byte, property string, defaults PoolSettings) (Poo
 		}
 	}
 	return defaults, nil
+}
+
+// parseSettingsMode accepts only the tracker modes "issue" and "project".
+func parseSettingsMode(raw json.RawMessage, property string) (string, error) {
+	var mode string
+	if json.Unmarshal(raw, &mode) != nil || mode != ModeIssue && mode != ModeProject {
+		return "", settingsError(property, `must be "issue" or "project"`)
+	}
+	return mode, nil
 }

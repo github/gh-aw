@@ -231,7 +231,7 @@ func workPublishWork(cmd *cobra.Command, works []workqueue.WorkDefinition) (work
 
 func workSubmitGraphCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use: "submit-graph", Short: "Atomically submit 1..256 complete v4 Work operations",
+		Use: "submit-graph", Short: "Atomically submit 1..256 complete v5 Work operations",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			data, err := workReadJSON(cmd)
@@ -262,6 +262,6 @@ func workSubmitGraphCommand() *cobra.Command {
 			return workPrint(cmd, workPublicationSummary(published), fmt.Sprintf("Admitted %d graph nodes atomically", len(published.Commit.Operations)))
 		},
 	}
-	cmd.Flags().String("file", "", "JSON array of v4 Work operations (- for stdin)")
+	cmd.Flags().String("file", "", "JSON array of v5 Work operations (- for stdin)")
 	return cmd
 }

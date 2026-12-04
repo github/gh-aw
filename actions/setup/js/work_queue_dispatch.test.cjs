@@ -18,7 +18,7 @@ const DISPATCHER_REF = "owner/repo/.github/workflows/dispatcher.lock.yml@refs/he
 const WORKER_REF = "owner/repo/.github/workflows/worker.lock.yml@refs/heads/main";
 
 function policy(overrides = {}) {
-  return { version: 4, pending_limit: 30, issues: false, effect_scope: "owner/repo", workers: ["worker"], pools: { default: { concurrency: 3, per_account_limit: 0, max_attempts: 3 } }, ...overrides };
+  return { version: 5, pending_limit: 30, issues: false, effect_scope: "owner/repo", workers: ["worker"], pools: { default: { concurrency: 3, per_account_limit: 0, max_attempts: 3 } }, ...overrides };
 }
 
 function fakeCore() {
@@ -77,7 +77,7 @@ afterEach(() => {
 });
 
 function stage(...intents) {
-  fs.writeFileSync(intentPath, intents.map(intent => JSON.stringify({ version: 4, ...intent }) + "\n").join(""));
+  fs.writeFileSync(intentPath, intents.map(intent => JSON.stringify({ version: 5, ...intent }) + "\n").join(""));
 }
 
 function stateOf(fake) {
@@ -103,7 +103,7 @@ describe("dispatcher controls", () => {
     expect(new Set(launches.map(launch => launch.dispatch_id)).size).toBe(3);
     expect(result.remaining_dispatches).toBe(1);
     expect(core.setFailed).not.toHaveBeenCalled();
-    expect(JSON.parse(core.setOutput.mock.calls.find(([name]) => name === "work_queue_requests")[1])).toMatchObject({ version: 4, success: true, status: "committed" });
+    expect(JSON.parse(core.setOutput.mock.calls.find(([name]) => name === "work_queue_requests")[1])).toMatchObject({ version: 5, success: true, status: "committed" });
     expect(post).toHaveBeenCalledTimes(3);
     for (const [parameters] of post.mock.calls) {
       expect(parameters).toMatchObject({ owner: "owner", repo: "repo", workflow_id: "worker.lock.yml", ref: "refs/heads/main" });
@@ -341,7 +341,7 @@ describe("dispatcher controls", () => {
     const fake = h.fakeQueueGitHub(h.ledgerText(log));
     process.env.GITHUB_WORKFLOW_REF = WORKER_REF;
     stage({ intent_id: "child", kind: "submit", parameters: { nodes: [{ node_key: "child", payload: { step: 2 } }] } });
-    const context = { repo: { owner: "owner", repo: "repo" }, runId: 200, runAttempt: 1, payload: { inputs: { work_queue_assignment: JSON.stringify({ version: 4, dispatch_id: dispatchId }) } } };
+    const context = { repo: { owner: "owner", repo: "repo" }, runId: 200, runAttempt: 1, payload: { inputs: { work_queue_assignment: JSON.stringify({ version: 5, dispatch_id: dispatchId }) } } };
     const result = await main({ githubClient: fake.githubClient, context, core: fakeCore(), policy: policy(), intentPath, role: "worker" });
 
     expect(result.success).toBe(true);

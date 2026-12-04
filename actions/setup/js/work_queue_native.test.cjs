@@ -31,7 +31,7 @@ function expectReadsOfRun200(client, count) {
 describe("worker launch transport", () => {
   it("posts workflow_dispatch for the worker workflow at the configured ref and asks for the created run", async () => {
     const createWorkflowDispatch = vi.fn(async () => ({ status: 200, data: { workflow_run_id: 200 } }));
-    const inputs = { work_queue_assignment: JSON.stringify({ version: 4, dispatch_id: "d_1" }) };
+    const inputs = { work_queue_assignment: JSON.stringify({ version: 5, dispatch_id: "d_1" }) };
     await postQueueDispatch({ rest: { actions: { createWorkflowDispatch } } }, { owner: "owner", repo: "repo", workflow: ".github/workflows/worker.lock.yml", ref: "refs/heads/main" }, inputs);
     expect(createWorkflowDispatch).toHaveBeenCalledWith(expect.objectContaining({ owner: "owner", repo: "repo", workflow_id: "worker.lock.yml", ref: "refs/heads/main", inputs, return_run_details: true }));
   });

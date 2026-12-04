@@ -3,7 +3,7 @@ title: Work queues
 description: Native work-queue configuration, Claim-scoped tools, lifecycle rules, and operator commands.
 ---
 
-`tools.work-queue` provides a native, Git-backed queue with priority-then-FIFO scheduling and task dependencies. The protocol version 4 transaction log, `work-queue.jsonl` on the `work-queue` branch, is authoritative. Issues can mirror tasks but cannot store the queue. There is no `storage` option.
+`tools.work-queue` provides a native, Git-backed queue with priority-then-FIFO scheduling and task dependencies. The protocol version 5 transaction log, `work-queue.jsonl` on the `work-queue` branch, is authoritative. Issues or a project board can mirror tasks but cannot store the queue. There is no `storage` option.
 
 For architecture, a [minimal deployment example](/gh-aw/patterns/workqueue-ops/#deploy-a-native-queue), and lightweight alternatives, see [WorkQueueOps](/gh-aw/patterns/workqueue-ops/). The [protocol specification](/gh-aw/specs/work-queue-specification/) and the [formal model](https://github.com/github/gh-aw/blob/main/specs/work-queue/README.md) cover implementation contracts and verification.
 
@@ -35,10 +35,11 @@ Configure the optional `work_queue` object in `.github/workflows/aw.json`. A mis
 | `concurrency` | 1 | Integer 1–4,096; maximum non-closed Dispatches per pool |
 | `pending_limit` | 4,096 | Integer 1–4,096; maximum `available` plus `claimed` Work per pool |
 | `retry.max_attempts` | 1 | Integer 1–16; Claims per Work, including the first, before `attempts_exhausted`; 1 means no retries |
-| `pools` | One `default` pool | Up to 64 named objects overriding `concurrency`, `retry.max_attempts`, `per_account_limit`, and `frequency` |
+| `mode` | `"issue"` | `"issue"` or `"project"`; how pools track their Work, see [Trackers](#trackers) |
+| `pools` | One `default` pool | Up to 64 named objects overriding `concurrency`, `retry.max_attempts`, `per_account_limit`, `frequency`, and `mode` |
 | `pools.<name>.per_account_limit` | Unlimited | Integer 1–4,096; open Claims per `fairness_key` in the pool |
 | `pools.<name>.frequency` | `"every 1h"` | [Schedule expression](/gh-aw/reference/schedule-syntax/) such as `"every 10m"`, `"hourly"`, `"daily"`, or a cron expression; when the pool's [scheduled dispatcher](#scheduled-dispatchers) runs |
-| `issues` | Disabled | Boolean or settings object; see [Backing Issues](#backing-issues) |
+| `issues` | Disabled | Boolean or settings object; see [Issue mode](#issue-mode) |
 
 ```json title=".github/workflows/aw.json"
 {
@@ -87,7 +88,7 @@ When listed in `<mcp-clis>`, invoke tools as `work-queue work_queue_read '{}'`. 
 
 The trusted control step publishes one `dispatch_next` commit per staged request. The scheduler takes eligible Work of the pool in priority order (1 first), then submission order, while the pool has fewer non-closed Dispatches than `concurrency`, the Work's `fairness_key` is under `per_account_limit`, and fewer than `min(max_claims, max_dispatches)` Claims were taken. Each Dispatch carries one Claim. Work is eligible when every Work predecessor is `completed` and every Issue or pull request dependency has a `ready` observation; the dispatcher refreshes those observations in the same commit.
 
-For each new Dispatch the step sends one `workflow_dispatch` of the worker at the dispatcher's `target-ref` with the input `work_queue_assignment: {"version":4,"dispatch_id":"d_…"}`. A successful request is recorded as `Dispatch{started}`. A failed request releases the Dispatch with reason `launch_failed`, returning its Work to the pool; it does not fail the step.
+For each new Dispatch the step sends one `workflow_dispatch` of the worker at the dispatcher's `target-ref` with the input `work_queue_assignment: {"version":5,"dispatch_id":"d_…"}`. A successful request is recorded as `Dispatch{started}`. A failed request releases the Dispatch with reason `launch_failed`, returning its Work to the pool; it does not fail the step.
 
 ### Scheduled dispatchers
 
@@ -141,15 +142,29 @@ Recovery is driven by GitHub run state, never by elapsed time:
 
 A worker whose Dispatch has no recorded launch yet fails activation at once instead of waiting. The dispatcher records the launch seconds after its request, so this is rare; the failed run consumes one attempt and the Work returns to the pool.
 
-Maintenance runs in `agentics-maintenance.yml`. It also converts a protocol version 3 ledger, writes a checkpoint when the log exceeds 512 lines, and runs the Issue projection. A run that starts after its Dispatch was released finds no open Claim and exits without effects.
+Maintenance runs in `agentics-maintenance.yml`. It also converts a protocol version 3 ledger, writes a checkpoint when the log exceeds 512 lines, and runs the tracker projection. A run that starts after its Dispatch was released finds no open Claim and exits without effects.
 
-A checkpoint keeps the live queue and drops finished history. That bounds the ledger by the work in flight, not by how much work the queue has ever run. Completed and cancelled Work stays in the checkpoint only while available or claimed Work depends on it, or while its backing Issue still needs its final comment. Their Claims and Dispatches stay with it. Request IDs stay deduplicated for at least one more checkpoint interval, up to the most recent 4096. After that, a dropped Work ID is unknown: resubmitting the same graph node creates new Work that runs again, and new Work that depends on a dropped Work is rejected with `dependency_invalid`. `gh aw work-queue` commands show only the retained records. The checkpoint commit's Git parent still holds the full history (`git log work-queue`).
+A checkpoint keeps the live queue and drops finished history. That bounds the ledger by the work in flight, not by how much work the queue has ever run. Completed and cancelled Work stays in the checkpoint only while available or claimed Work depends on it, or while its tracker still needs its final update. Their Claims and Dispatches stay with it. Request IDs stay deduplicated for at least one more checkpoint interval, up to the most recent 4096. After that, a dropped Work ID is unknown: resubmitting the same graph node creates new Work that runs again, and new Work that depends on a dropped Work is rejected with `dependency_invalid`. `gh aw work-queue` commands show only the retained records. The checkpoint commit's Git parent still holds the full history (`git log work-queue`).
 
 ### Version 3 ledgers
 
 The first dispatcher, producer, administrator, or maintenance job that reads a version 3 head converts it. The converter keeps `available` Work whose pool and worker profile are still configured, in their original order, and writes it as administrator `migrate` commits into a new log whose Git parent is the version 3 head. Claimed, completed, and cancelled version 3 Work is not carried; the old log stays in Git history. Workers, observers, and projectors fail with `unsupported_protocol` until conversion has run.
 
-## Backing Issues
+### Version 4 ledgers
+
+A version 4 ledger is not converted: every job fails with `unsupported_protocol` until it is reset. Wait for running workers to finish, archive the branch, and delete it; producers resubmit pending Work on their next run:
+
+```bash
+git fetch origin work-queue
+git push origin origin/work-queue:refs/heads/work-queue-v4
+git push origin --delete work-queue
+```
+
+## Trackers
+
+Each pool tracks its Work in one of two modes, set by `work_queue.mode` (repository default) or `work_queue.pools.<name>.mode` (per pool) in `aw.json`. Tracking is best-effort and never fails a job; the ledger stays authoritative.
+
+### Issue mode
 
 ```json title=".github/workflows/aw.json"
 {
@@ -169,7 +184,7 @@ The first dispatcher, producer, administrator, or maintenance job that reads a v
 
 The projection is best-effort and never fails a job. It runs after dispatcher controls, worker finish and termination, and maintenance, and handles at most 50 Work per run, oldest first:
 
-- `available` or `claimed` Work without a backing Issue gets a new labelled task Issue titled `[WQ] <pool> <first 8 characters of the Work ID>` (or adopts a labelled Issue the projector created that carries its marker), bound by an immutable `IssueLink`.
+- `available` or `claimed` Work without a tracker gets a new labelled task Issue titled `[WQ] <pool> <first 8 characters of the Work ID>` (or adopts a labelled Issue the projector created that carries its marker), bound by an immutable `TrackerLink`.
 - A Claim whose Dispatch is bound gets one comment on the Work's Issue.
 - `completed` or `cancelled` Work gets a final comment and its Issue is closed.
 - A labelled open Issue the projector created whose marked Work is absent from the ledger is commented on and closed.
@@ -183,7 +198,7 @@ Maintainers act on a task through its Issue:
 
 New Issues and comments include a **Generated by** footer linking to the workflow run that published them. When the workflow has a `tracker-id`, the body also records it as `gh-aw-tracker-id` metadata.
 
-Comments carry `<!-- gh-aw-work-queue:… -->` markers so a repeated projection does not duplicate them. Only Issues and comments authored by the projector token's own account count: copying a marker into another Issue or comment has no effect. Submitted Work can also name an existing Issue in `backing_issue`; the projection comments on and closes it only when it is in the queue's repository:
+Comments carry `<!-- gh-aw-work-queue:… -->` markers so a repeated projection does not duplicate them. Only Issues and comments authored by the projector token's own account count: copying a marker into another Issue or comment has no effect. Submitted Work can also name an existing Issue in `tracker`; the projection comments on and closes it only when it is in the queue's repository:
 
 ```json
 {
@@ -196,7 +211,25 @@ Comments carry `<!-- gh-aw-work-queue:… -->` markers so a repeated projection 
 }
 ```
 
-Resource hosts must match `GITHUB_SERVER_URL` (default `github.com`); one Issue backs at most one Work. The projector rewrites only task Issues it created, never a backing Issue supplied with the Work. The compiler generates `agentic-workqueue.yml` for Issue events: closing a backing Issue removes its `available` or claimed Work as described above and leaves terminal Work unchanged, and a comment on a backing Issue steers its Work.
+Resource hosts must match `GITHUB_SERVER_URL` (default `github.com`); one tracker tracks at most one Work. The projector rewrites only task Issues it created, never a tracking Issue supplied with the Work. The compiler generates `agentic-workqueue.yml` for Issue events: closing a tracking Issue removes its `available` or claimed Work as described above and leaves terminal Work unchanged, and a comment on a tracking Issue steers its Work.
+
+### Project mode
+
+```json title=".github/workflows/aw.json"
+{
+  "work_queue": {
+    "pools": { "triage": { "mode": "project", "frequency": "every 30m" } }
+  }
+}
+```
+
+A project-mode pool gets a GitHub Projects board titled `Work queue: <pool>`, linked to the repository and created on first use. Its `Status` field has the columns `Pending`, `Running`, `Done`, and `Cancelled`; an existing board with that title is adopted and its `Todo` and `In Progress` options are renamed. Each Work is one draft card:
+
+- The pool's scheduled dispatcher adds a card in `Pending` for new Work, before and after it dispatches.
+- A claimed Work's card moves to `Running` and links the worker run; a completed or cancelled Work's card moves to `Done` or `Cancelled`. Maintenance applies these moves on every scheduled run.
+- Deleting a `Pending` card cancels its Work with reason `tracker_closed` at the next dispatcher run, before it can be claimed. Archiving a card, or deleting the card of a running Work, changes nothing, and a removed card is not recreated.
+
+Project mode needs the `GH_AW_PROJECT_GITHUB_TOKEN` secret: a token with Projects read and write access for the repository owner and read access to the repository. Without it the board is skipped with a warning and dispatch proceeds. Project-mode pools never get task Issues or a board Issue, even when `issues` is configured.
 
 ## Operator commands
 
@@ -272,7 +305,7 @@ Events go to stderr with sanitized counts, flags, and error categories, not payl
 
 | Code | Meaning and recovery |
 | --- | --- |
-| `unsupported_protocol` | The ledger is version 3 and this job cannot convert it, or a line is not version 4. Run a dispatcher or maintenance first. |
+| `unsupported_protocol` | The ledger is version 3 and this job cannot convert it, or it is version 4 and must be reset ([Version 4 ledgers](#version-4-ledgers)). Run a dispatcher or maintenance first for version 3. |
 | `cas_exhausted` | The branch head changed on all 8 publication attempts. Rerun the job; publication is idempotent by request ID. |
 | `work_queue_pending_limit` | A submission would exceed the pool's `pending_limit`. |
 | `work_queue_profile_not_approved` | The Work names a worker profile that is not configured for its pool. Declare the worker with `tools.work-queue.worker: true` and recompile. |
@@ -287,7 +320,7 @@ The `safe_outputs` job exposes `work_queue_outcome` (`completed` when the Dispat
 
 ```json
 {
-  "version": 4,
+  "version": 5,
   "success": true,
   "status": "committed",
   "receipts": [

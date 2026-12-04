@@ -28,7 +28,7 @@ function snapshotFile(log, assignment) {
   const directory = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "gh-aw-queue-summary-"));
   directories.push(directory);
   const filename = path.join(directory, "snapshot.json");
-  fs.writeFileSync(filename, JSON.stringify({ version: 4, sha: "activation", transactionLog: h.ledgerText(log), origin: h.workerActor("200", 1), role: "worker", worker: assignment }));
+  fs.writeFileSync(filename, JSON.stringify({ version: 5, sha: "activation", transactionLog: h.ledgerText(log), origin: h.workerActor("200", 1), role: "worker", worker: assignment }));
   return filename;
 }
 

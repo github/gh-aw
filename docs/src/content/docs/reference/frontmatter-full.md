@@ -5391,7 +5391,7 @@ tools:
     # (optional)
     allow-write-tools: true
 
-  # Read the version-4 activation snapshot of the Git-backed work queue. Workflows
+  # Read the version-5 activation snapshot of the Git-backed work queue. Workflows
   # without approved dispatch targets are read-only observers; workers and approved
   # dispatchers may stage queue intents that trusted steps publish. Pool limits come
   # from aw.json work_queue at compile time. Only Git storage is supported.

@@ -1,14 +1,14 @@
 ---
 title: Work Queue Specification
 spec: true
-description: Normative protocol version 4 for the gh-aw Git-backed work queue — ledger format, roles, operations, scheduling, worker lifecycle, maintenance, and conversion from version 3.
+description: Normative protocol version 5 for the gh-aw Git-backed work queue — ledger format, roles, operations, scheduling, worker lifecycle, maintenance, and conversion from version 3.
 sidebar:
   order: 1380
 ---
 
 # Work Queue Specification
 
-This page is the normative contract of work queue protocol version 4. For configuration and operator commands, see [Work queues](/gh-aw/reference/work-queue/). The bounded formal model and the shared conformance fixtures live in [`specs/work-queue/`](https://github.com/github/gh-aw/tree/main/specs/work-queue).
+This page is the normative contract of work queue protocol version 5. For configuration and operator commands, see [Work queues](/gh-aw/reference/work-queue/). The bounded formal model and the shared conformance fixtures live in [`specs/work-queue/`](https://github.com/github/gh-aw/tree/main/specs/work-queue).
 
 The key words MUST, MUST NOT, SHOULD, and MAY are used as described in RFC 2119. The reference implementations are `actions/setup/js/work_queue_replay.cjs` (JavaScript) and `pkg/workqueue` (Go); both MUST accept and reject the same ledgers with the same error codes.
 
@@ -47,7 +47,7 @@ Identity strings (IDs, pool and profile names) are non-empty, at most 256 UTF-8 
 ## 3. Commit line
 
 ```json
-{"version":4,"id":"q_<sha256>","previous":"q_<sha256>"|null,
+{"version":5,"id":"q_<sha256>","previous":"q_<sha256>"|null,
  "request":{"id":"request:<sha256>","kind":"<kind>","parameters":{}},
  "actor":{"role":"<role>","repository":"owner/repo","workflow":".github/workflows/x.lock.yml","run_id":"123","run_attempt":1},
  "at":1795099690785,"operations":[]}
@@ -55,7 +55,7 @@ Identity strings (IDs, pool and profile names) are non-empty, at most 256 UTF-8 
 
 | Field | Rule |
 | --- | --- |
-| `version` | MUST be `4`; any other value fails with `unsupported_protocol`. |
+| `version` | MUST be `5`; any other value fails with `unsupported_protocol`. |
 | `request.id` | `"request:" + sha256(canonical({actor, kind, parameters}))`. A request ID already in the ledger fails with `request_reused`. |
 | `id` | `"q_" + sha256(previous + "\n" + request.id)`, or `"q_" + sha256(request.id)` when `previous` is null. |
 | `previous` | The `id` of the preceding line, or `null` on line 1. Otherwise `ledger_invalid`. |
@@ -83,7 +83,7 @@ The first commit MAY be published by any non-worker role and sets `state.reposit
 | `release` | `dispatch_id`, `reason` | `Release`, `WorkCancellation` |
 | `cancel_work` | `work_ids`, `reason` | `WorkCancellation` |
 | `checkpoint` | `prior_tip` | `Checkpoint` |
-| `issue_link` | `operations` (MUST equal the commit's operations) | `IssueLink`, `IssueComment`, `WorkSteer` |
+| `tracker_link` | `operations` (MUST equal the commit's operations) | `TrackerLink`, `TrackerUpdate`, `WorkSteer` |
 | `migrate` | `work_ids` | `Work` |
 
 An operation outside its request kind fails with `request_invalid`. `dispatch_next` parameters: `max_claims` and `max_dispatches` 1–256, `concurrency` 1–4,096, `per_account_limit` 0–4,096, `profiles` an object of 1–256 entries `{"<profile>": {"workflow": ".github/workflows/<name>.lock.yml"}}`. Replay uses `profiles` only to record each Dispatch's workflow; it does not enforce the limits. `migrate` commits MUST be published by an `administrator` and MUST form a prefix of the ledger.
@@ -96,7 +96,7 @@ Every operation is a closed object. Unknown or missing fields fail with `request
 
 | Kind | Required fields | Optional fields |
 | --- | --- | --- |
-| `Work` | `kind`, `work_id`, `graph_id`, `node_key`, `pool`, `priority`, `fairness_key`, `worker_profile`, `payload`, `depends_on` | `subject`, `backing_issue`, `replacement_of`, `continuation` |
+| `Work` | `kind`, `work_id`, `graph_id`, `node_key`, `pool`, `priority`, `fairness_key`, `worker_profile`, `payload`, `depends_on` | `subject`, `tracker`, `replacement_of`, `continuation` |
 | `Observation` | `kind`, `observation_id`, `resource`, `condition`, `state` | `state_reason`, `merged`, `merge_commit`, `approved_by` |
 | `Claim` | `kind`, `work_id`, `claim_id`, `dispatch_id`, `handle` | — |
 | `Dispatch` | `kind`, `dispatch_id`, `state`, `run_id`, `revision` | — |
@@ -106,8 +106,8 @@ Every operation is a closed object. Unknown or missing fields fail with `request
 | `WorkCancellation` | `kind`, `work_id`, `reason` | `claim_id` |
 | `Release` | `kind`, `dispatch_id`, `reason` | — |
 | `Checkpoint` | `kind`, `prior_tip`, `state` | — |
-| `IssueLink` | `kind`, `work_id`, `resource` | `claim_id` |
-| `IssueComment` | `kind`, `work_id`, `comment_id` | `claim_id` |
+| `TrackerLink` | `kind`, `work_id`, `tracker` | `claim_id` |
+| `TrackerUpdate` | `kind`, `work_id`, `update_id` | `claim_id` |
 | `WorkSteer` | `kind`, `work_id`, `comment_id`, `message` | — |
 
 Field rules:
@@ -116,7 +116,9 @@ Field rules:
 - `depends_on` holds at most `PREDECESSORS` unique edges: `{"kind":"work","work_id":…}`, `{"kind":"issue","resource":…,"condition":"completed"|"closed"|"approved"}`, or `{"kind":"pull_request","resource":…,"condition":"merged"}` (`dependency_invalid`). The payload plus `continuation` plus `EFFECTS_BYTES` per Work edge MUST fit `ASSIGNMENT_BYTES` (`assignment_limit`).
 - `continuation` is `{"route","message","remaining"}`: `route` is `workqueue` or `issue`; `message` is a nonblank string of at most 16,384 UTF-8 bytes (`resource_limit` when longer); `remaining` is an integer 0–15, and `0` for `issue`. Other values fail with `request_invalid`. The continuation is kept beside, never inside, `payload`: the canonical bytes of `payload` plus `continuation` MUST fit `PAYLOAD_BYTES` (`resource_limit`). Oversized values are rejected, never truncated.
 - An `approved` edge appears exactly on Work whose `continuation.route` is `issue`, and at most once (`request_invalid`).
-- A resource is `{"kind","host","repository","repository_id","resource_id","number"}` with decimal-string IDs. `host` MUST equal the configured GitHub server (`resource_unauthorized`). `backing_issue` and `IssueLink.resource` MUST be Issues.
+- A resource is `{"kind","host","repository","repository_id","resource_id","number"}` with decimal-string IDs. `host` MUST equal the configured GitHub server (`resource_unauthorized`).
+- A tracker (`Work.tracker`, `TrackerLink.tracker`) is a resource of kind `issue` or `project_item` (`resource_invalid` otherwise). An `issue` tracker follows the resource rules. A `project_item` tracker is a GitHub Projects card: `number` is the project number and `resource_id` is the project item's node ID, a non-empty string of at most 256 bytes without control characters that is not all digits (`resource_invalid`); `host`, `repository`, and `repository_id` follow the resource rules. Issue and item trackers therefore never share a `resource_id`.
+- `TrackerUpdate.update_id` identifies the tracker's last update: the Issue comment ID for an `issue` tracker; for a `project_item` tracker the Status option ID the card was moved to, or `untracked` when the card is gone, archived, or not on the pool's board.
 - `Observation.state` is `ready`, `waiting`, `failed`, or `unknown`; `condition` matches the resource kind; `state_reason` is `completed`, `not_planned`, or `reopened`. A `ready` pull request observation requires `merged: true` and `merge_commit`; a `ready` `completed` or `approved` Issue observation requires `state_reason: "completed"` (`observation_invalid`). `approved_by` is the positive decimal account ID of the writer who closed the Issue; it is REQUIRED on a `ready` `approved` observation and forbidden on every other observation (`observation_invalid`).
 - `Dispatch.state` MUST be `"started"`. `Bound.run_id` is a decimal string and `run_attempt` 1–4,096.
 - `Completion.effects` is an array of objects of at most `EFFECTS_BYTES` canonical bytes.
@@ -129,7 +131,7 @@ Reasons are closed enums; any other value fails with `reason_invalid`.
 | Operation | Reasons |
 | --- | --- |
 | `ClaimCancellation` | `worker_failed`, `worker_terminated`, `launch_failed`, `run_terminal`, `run_missing`, `operator` |
-| `WorkCancellation` | `attempts_exhausted`, `operator`, `related_issue_closed`, `worker_contract_obsolete` |
+| `WorkCancellation` | `attempts_exhausted`, `operator`, `tracker_closed`, `worker_contract_obsolete` |
 | `Release` | `launch_failed`, `worker_terminated`, `run_terminal`, `run_missing`, `operator` |
 
 ### 6.3 Roles
@@ -142,7 +144,7 @@ Reasons are closed enums; any other value fails with `reason_invalid`.
 | `WorkCancellation` | `producer`, `administrator`, `reconciler`; `worker` only in `finish`; `dispatcher` only in `launch` |
 | `Release` | `reconciler`, `administrator`; `dispatcher` only with reason `launch_failed` |
 | `Checkpoint` | `administrator`, `reconciler` |
-| `IssueLink`, `IssueComment`, `WorkSteer` | `projector` |
+| `TrackerLink`, `TrackerUpdate`, `WorkSteer` | `projector` |
 
 A role outside this table fails with `unauthorized_operation`.
 
@@ -153,8 +155,8 @@ Replay produces:
 | Field | Content |
 | --- | --- |
 | `repository`, `tip`, `commits` | Queue repository, last commit ID, and commit ordinal (including history folded into a checkpoint) |
-| `works` | Work definition plus `state`, `position {commit, operation}`, `attempts`, and when applicable `claim_id`, `completion_id`, `effects`, `cancellation_reason`, `cancellation_commit_id`, `backing_issue`, `issue_comment`, `steering` (`[{comment_id, message}]` in recording order) |
-| `claims` | `claim_id`, `work_id`, `dispatch_id`, `handle`, `state` (`open`, `completed`, `cancelled`), `commit_id`, `request_id`, and when applicable `terminal_commit_id`, `cancellation_reason`, `effects`, `issue_comment` |
+| `works` | Work definition plus `state`, `position {commit, operation}`, `attempts`, and when applicable `claim_id`, `completion_id`, `effects`, `cancellation_reason`, `cancellation_commit_id`, `tracker`, `tracker_update`, `steering` (`[{comment_id, message}]` in recording order) |
+| `claims` | `claim_id`, `work_id`, `dispatch_id`, `handle`, `state` (`open`, `completed`, `cancelled`), `commit_id`, `request_id`, and when applicable `terminal_commit_id`, `cancellation_reason`, `effects`, `tracker_update` |
 | `dispatches` | `dispatch_id`, `request_id`, `commit_id`, `pool`, `worker_profile`, `workflow`, `reserved_by` (`{run_id, run_attempt}` of the dispatcher run attempt whose `dispatch_next` reserved it), `state` (`reserved`, `started`, `bound`, `closed`), `launch` (`{run_id, revision}` of the launched run, or null), `run` (`{run_id, run_attempt}` or null), `claims` (a one-element array naming the Dispatch's sole Claim) |
 | `observations` | Latest Observation per gate key `canonical({host, repository_id, resource_id, kind, condition})` |
 | `requests`, `work_creators` | Committed request IDs and the actor that created each Work |
@@ -167,7 +169,7 @@ Operations apply in order within a commit; a commit applies atomically or fails 
 
 | Operation | Precondition (error code) | Effect |
 | --- | --- | --- |
-| `Work` | If `work_id` exists: no-op. Otherwise graph admission: Work predecessors exist in the same graph and pool or the same commit (`dependency_invalid`), no cycle (`dependency_cycle`), one pool per graph and unique node keys per commit (`graph_invalid`), one Work per backing Issue (`issue_binding_conflict`), at most `GRAPH_NODES` Work and gate vertices per graph and `MAX_PENDING_WORK` pending Work per pool (`resource_limit`). | Work `available`, `attempts` 0. |
+| `Work` | If `work_id` exists: no-op. Otherwise graph admission: Work predecessors exist in the same graph and pool or the same commit (`dependency_invalid`), no cycle (`dependency_cycle`), one pool per graph and unique node keys per commit (`graph_invalid`), one Work per tracker (`tracker_binding_conflict`), at most `GRAPH_NODES` Work and gate vertices per graph and `MAX_PENDING_WORK` pending Work per pool (`resource_limit`). | Work `available`, `attempts` 0. |
 | `Observation` | — | Replace the observation of its gate key. |
 | `Claim` | Work exists (`work_missing`), is `available` and unowned (`ownership_conflict`); `claim_id` unused (`claim_conflict`); Work profile in request `profiles` (`request_invalid`); an `issue` continuation's `approved` gate has a `ready` observation in the projection at that operation (`approval_required`); `dispatch_id` unused, because a Dispatch carries exactly one Claim (`dispatch_state_conflict`); the actor carries `run_id` and `run_attempt` (`actor_unauthorized`). Replay does not re-plan the selection. Several Claims of one request use distinct Dispatches. | Claim `open`; Work `claimed` with `claim_id`; Dispatch created `reserved` with `claims = [claim_id]`, `workflow = profiles[worker_profile].workflow` and `reserved_by = {actor.run_id, actor.run_attempt}`. |
 | `Dispatch` | `state` is `"started"`, `run_id` a canonical positive integer, `revision` a 40- or 64-digit lowercase hex commit (`request_invalid`); Dispatch exists (`dispatch_missing`) and is `reserved` (`dispatch_state_conflict`); `actor.run_id` and `actor.run_attempt` equal `reserved_by` (`actor_unauthorized`), so only the reserving dispatcher attempt records a launch. | Dispatch `started`, `launch = {run_id, revision}`. |
@@ -177,8 +179,8 @@ Operations apply in order within a commit; a commit applies atomically or fails 
 | `WorkCancellation` | Work exists (`work_missing`) and is not `completed` (`work_terminal`). Already `cancelled`: no-op with the same reason, else `work_terminal`. `claimed` Work fails (`ownership_conflict`). A `claim_id` MUST name a cancelled Claim of this Work (`claim_scope_invalid`). | Work `cancelled`, `cancellation_reason`, `cancellation_commit_id`. |
 | `Release` | Dispatch exists and is not `closed` (`dispatch_state_conflict`). | The Dispatch's open Claim is cancelled with the Release reason (as `ClaimCancellation`); Dispatch `closed`. |
 | `Checkpoint` | Only as the sole operation of line 1 (`checkpoint_invalid`). | See [section 14](#14-checkpoint). |
-| `IssueLink` | Work exists; optional Claim belongs to it (`claim_scope_invalid`). The Work has no other backing Issue and the Issue backs no other Work (`issue_binding_conflict`); the same binding is a no-op. | `work.backing_issue` set. |
-| `IssueComment` | Work (and optional Claim) exists; an existing different `issue_comment` fails (`issue_binding_conflict`); the same value is a no-op. | `issue_comment` set on the Claim, or on the Work without `claim_id`. |
+| `TrackerLink` | Work exists; optional Claim belongs to it (`claim_scope_invalid`). The Work has no other tracker and the tracker tracks no other Work (`tracker_binding_conflict`); the same binding is a no-op. | `work.tracker` set. |
+| `TrackerUpdate` | Work (and optional Claim) exists; an existing different `tracker_update` fails (`tracker_binding_conflict`); the same value is a no-op. | `tracker_update` set on the Claim, or on the Work without `claim_id`. |
 | `WorkSteer` | Work exists (`work_missing`) and is not `completed` or `cancelled` (`work_terminal`). A `comment_id` already in `steering` is a no-op. The Work holds fewer than `STEER_MESSAGES` messages (`resource_limit`). | `{comment_id, message}` appended to `work.steering`. |
 
 ### 8.1 Attempts rule
@@ -190,7 +192,7 @@ Replay never cancels Work on its own. Whenever a publisher cancels a Claim (`fin
 A `finish` commit MAY admit the continuation successor of a Claim it completes. The `Work` operation MUST immediately follow that Claim's `Completion` of the commit's Dispatch in the same commit, and MUST equal the successor derived from the completed parent:
 
 - `node_key` is `"continuation:" + parent.work_id` and `work_id` is `sha256(canonical({graph_id, node_key}))` in the parent's graph;
-- `graph_id`, `pool`, `priority`, `fairness_key`, `worker_profile`, `payload`, and `subject` (when present) are copied from the parent; `backing_issue` and `replacement_of` are absent;
+- `graph_id`, `pool`, `priority`, `fairness_key`, `worker_profile`, `payload`, and `subject` (when present) are copied from the parent; `tracker` and `replacement_of` are absent;
 - `depends_on` is `[{"kind":"work","work_id":parent.work_id}]` for `workqueue`, followed by exactly one `{"kind":"issue","resource":…,"condition":"approved"}` edge for `issue`;
 - `continuation` is present, and when the parent itself carries a `workqueue` continuation its `remaining` is strictly smaller than the parent's.
 
@@ -198,7 +200,7 @@ An unpaired, duplicate, pre-existing, foreign-parent, or capability-widening suc
 
 An `approved` gate is distinct from `completed`: its gate key includes the condition, so an observation of the same Issue under another condition never satisfies it. The dispatcher publishes a `ready` `approved` observation only when the Issue was closed as completed by a GitHub `User` with `write`, `maintain`, or `admin` permission, and only in the same `dispatch_next` commit that claims the pinned successor.
 
-Compatibility: a version 4 reader that predates this section rejects a `finish` commit carrying `Work`. Every reader of a shared ledger (workers, dispatchers, maintenance, and the operator CLI) MUST be upgraded before any workflow enables a `request_continuation` route. Ledgers without these fields replay identically.
+Compatibility: a reader that predates this section rejects a `finish` commit carrying `Work`. Every reader of a shared ledger (workers, dispatchers, maintenance, and the operator CLI) MUST be upgraded before any workflow enables a `request_continuation` route. Ledgers without these fields replay identically.
 
 ### 8.3 Steering
 
@@ -211,12 +213,12 @@ Compatibility: a version 4 reader that predates this section rejects an `issue_l
 The compiler emits `GH_AW_WORK_QUEUE_POLICY` (chunked when large) to every queue job:
 
 ```json
-{"version":4,"pending_limit":30,"issues":{"label":"work","title_prefix":"[WQ]"},
+{"version":5,"pending_limit":30,"issues":{"label":"work","title_prefix":"[WQ]"},
  "effect_scope":"owner/repo","workers":["reviewer","worker"],
- "pools":{"default":{"concurrency":3,"per_account_limit":0,"max_attempts":3}}}
+ "pools":{"default":{"concurrency":3,"per_account_limit":0,"max_attempts":3},"board":{"concurrency":1,"per_account_limit":0,"max_attempts":3,"mode":"project"}}}
 ```
 
-The object is closed. `pending_limit` 1–4,096; `effect_scope` is `owner/repo`; `workers` lists 1–256 approved worker workflow IDs, sorted and unique, each with a workflow path `.github/workflows/<id>.lock.yml` of at most 256 bytes; per pool `concurrency` 1–4,096, `per_account_limit` 0–4,096 (0 is unlimited) and `max_attempts` 1–16. Every pool routes to every worker: worker profile `<id>` runs `.github/workflows/<id>.lock.yml` and its effects stay within the shared `effect_scope`. `issues` is `false` or `{label, title_prefix, orphaned_after_days?}`. Invalid environments fail with `policy_invalid`. The environment is derived from `.github/workflows/aw.json` `work_queue` and the workflows declaring `tools.work-queue.worker: true`; see [repository scheduling settings](/gh-aw/reference/work-queue/#repository-scheduling-settings).
+The object is closed. `pending_limit` 1–4,096; `effect_scope` is `owner/repo`; `workers` lists 1–256 approved worker workflow IDs, sorted and unique, each with a workflow path `.github/workflows/<id>.lock.yml` of at most 256 bytes; per pool `concurrency` 1–4,096, `per_account_limit` 0–4,096 (0 is unlimited), `max_attempts` 1–16, and optional `mode`, which is present only as `"project"` (absent means issue mode, [section 16](#16-tracker-projection)). Every pool routes to every worker: worker profile `<id>` runs `.github/workflows/<id>.lock.yml` and its effects stay within the shared `effect_scope`. `issues` is `false` or `{label, title_prefix, orphaned_after_days?}`. Invalid environments fail with `policy_invalid`. The environment is derived from `.github/workflows/aw.json` `work_queue` and the workflows declaring `tools.work-queue.worker: true`; see [repository scheduling settings](/gh-aw/reference/work-queue/#repository-scheduling-settings).
 
 ## 10. Submission
 
@@ -248,7 +250,7 @@ The dispatcher copies `concurrency` and `per_account_limit` from the configurati
 For each new `reserved` Dispatch the dispatcher re-checks `dispatch.workflow` against the same allowlist (a workflow outside it is never requested and its launch is `launch_failed` with reason `not_allowlisted`), then sends exactly one `workflow_dispatch` request for `dispatch.workflow` at its configured `target-ref` with `return_run_details: true` and input:
 
 ```text
-work_queue_assignment = {"version":4,"dispatch_id":"d_…"}
+work_queue_assignment = {"version":5,"dispatch_id":"d_…"}
 ```
 
 It reads back the run named by the response's `workflow_run_id` and verifies it is that run of this repository, of `dispatch.workflow`, with event `workflow_dispatch` and a full commit `head_sha`. A just-created run may not be visible to the Actions API yet: when that read returns HTTP 404, the dispatcher MAY repeat the same read of the same run ID at most twice, waiting 1 s before the first repetition and 2 s before the second. Any other read failure, a run that is readable but fails verification, or a third 404 ends the read. The waits pace these HTTP reads only; they add no timestamp, deadline, ledger backoff, wire field or worker-side wait. It then publishes a `launch` commit: `[Dispatch{state:"started", run_id, revision: head_sha}]` for that verified run, or `[Release{reason:"launch_failed"}]` plus the attempts rule after any failure, including a response without a run ID or a run that cannot be read or verified (receipt reason `unverified`). If the Dispatch is no longer `reserved` when the launch commit is planned, nothing is committed. The dispatcher MUST NOT discover other runs, poll for a run's state or completion, or resend the `workflow_dispatch` request. If the launch commit cannot be published, the Dispatch stays `reserved`, no run can bind it, and maintenance resolves it.
@@ -258,7 +260,7 @@ It reads back the run named by the response's `workflow_run_id` and verifies it 
 Trusted controls set the step output `work_queue_requests`:
 
 ```json
-{"version":4,"success":true,"status":"committed",
+{"version":5,"success":true,"status":"committed",
  "receipts":[{"intent_id":"…","request_id":"request:…","commit_id":"q_…","status":"committed","dispatches":1,
    "launches":[{"dispatch_id":"d_…","state":"started"}]}],
  "remaining_dispatches":0,"summary":"…"}
@@ -270,7 +272,7 @@ A receipt is `committed` or `blocked` (with `reason`). A launch is `started` or 
 
 ### 12.1 Bind and snapshot
 
-The worker's activation step reads the ledger once as `worker` (a version 3 head fails with `unsupported_protocol`) and finds `dispatch_id` (`work_queue_assignment_unknown` if absent). A Dispatch that is still `reserved` has no recorded launch, so the run fails at once with `work_queue_launch_unverified`; it never waits or re-reads for the dispatcher's launch commit. If the Dispatch has an open Claim, the run MUST prove launch provenance before it binds or receives any Claim data: `dispatch.launch.run_id` equals this run, the run read from the Actions API is that run of this repository, of `dispatch.workflow`, with event `workflow_dispatch` and `head_sha = dispatch.launch.revision`, and the job's checked-out `GITHUB_SHA` equals that revision. Any missing or mismatched evidence fails with `work_queue_launch_unverified`; a failed run read fails the step. Either way nothing is bound and no snapshot is written. With provenance, it publishes `bind` with `[Bound{dispatch_id, run_id, run_attempt}]` for its own run; when the Dispatch is already bound to this attempt it publishes nothing. A re-run attempt rebinds the Dispatch.
+The worker's activation step reads the ledger once as `worker` (a version 3 or 4 head fails with `unsupported_protocol`) and finds `dispatch_id` (`work_queue_assignment_unknown` if absent). A Dispatch that is still `reserved` has no recorded launch, so the run fails at once with `work_queue_launch_unverified`; it never waits or re-reads for the dispatcher's launch commit. If the Dispatch has an open Claim, the run MUST prove launch provenance before it binds or receives any Claim data: `dispatch.launch.run_id` equals this run, the run read from the Actions API is that run of this repository, of `dispatch.workflow`, with event `workflow_dispatch` and `head_sha = dispatch.launch.revision`, and the job's checked-out `GITHUB_SHA` equals that revision. Any missing or mismatched evidence fails with `work_queue_launch_unverified`; a failed run read fails the step. Either way nothing is bound and no snapshot is written. With provenance, it publishes `bind` with `[Bound{dispatch_id, run_id, run_attempt}]` for its own run; when the Dispatch is already bound to this attempt it publishes nothing. A re-run attempt rebinds the Dispatch.
 
 The dispatcher commits the launch right after its POST, normally seconds before a worker reaches activation. A worker that activates before that commit lands fails. Its conclusion job releases the Dispatch when the launch has landed by then ([section 12.5](#125-termination)); otherwise maintenance releases it, judging the completed worker run once the launch lands or the ended dispatcher attempt if it never does. Either way one attempt is consumed.
 
@@ -279,7 +281,7 @@ If no Claim is open, the step sets output `work_queue_assignment_settled=true`; 
 The snapshot `/tmp/gh-aw/work-queue.snapshot.json` is:
 
 ```json
-{"version":4,"sha":"<git sha>","transactionLog":"<jsonl>","origin":{"role":"worker"},"role":"worker",
+{"version":5,"sha":"<git sha>","transactionLog":"<jsonl>","origin":{"role":"worker"},"role":"worker",
  "worker":{"dispatch_id":"d_…","claims":[{"handle":"h1","claim_id":"c_…","work_id":"…","work":{},
    "result_refs":[{"work_id":"…","result_commit_id":"q_…","descriptor":[]}],
    "continuation":{"route":"workqueue","message":"…","remaining":0},
@@ -293,7 +295,7 @@ The snapshot `/tmp/gh-aw/work-queue.snapshot.json` is:
 The agent stages one line for its Claim in `work-queue.finish.jsonl`; `claim_handle` MAY be omitted and otherwise MUST equal the member's handle:
 
 ```json
-{"version":4,"claim_handle":"h1","outcome":"completed"}
+{"version":5,"claim_handle":"h1","outcome":"completed"}
 ```
 
 `outcome` is `completed` or `failed`. A missing intent means `failed`; conflicting outcomes are invalid, and an invalid file fails the Claim.
@@ -336,13 +338,13 @@ A checkpoint replaces the file content with one root line (`previous: null`) who
 
 The builder MUST fold the projection as follows:
 
-1. **Work.** Keep every `available` and `claimed` Work, and each Work named by one of their `work` dependencies, because its completion and effects feed `result_refs`. Also keep a `completed` or `cancelled` Work that has a `backing_issue` but no `issue_comment`, because the Issue projection's terminal `IssueComment` still names it. Drop every other terminal Work. A kept terminal Work can name a dropped predecessor, since nothing reads it again.
+1. **Work.** Keep every `available` and `claimed` Work, and each Work named by one of their `work` dependencies, because its completion and effects feed `result_refs`. Also keep a `completed` or `cancelled` Work that has a `tracker` but no `tracker_update`, because the projector's terminal `TrackerUpdate` still names it. Drop every other terminal Work. A kept terminal Work can name a dropped predecessor, since nothing reads it again.
 2. **Claims and Dispatches.** Keep every Claim of a kept Work and the Dispatch whose sole Claim it is. Drop the rest. A dropped Work is terminal, so its Claims are settled and their Dispatches closed.
 3. **`work_creators`.** Keep the entries of kept Work.
 4. **`observations`.** Keep the Observation of each external gate (`issue` or `pull_request` edge) of a kept Work. Observations are read only through a Work's gate edges, by eligibility and by the approval check on `Claim`. A later Work naming a dropped gate is `external_unobserved` until a dispatcher observes it again, the same as a gate that was never observed.
 5. **`requests`.** Keep only the request IDs committed in the log being folded: its lines from line 1, including a previous checkpoint's own request, but not the `requests` that checkpoint inherited. Cap them at the most recent `RETAINED_REQUESTS` by log order. Every request therefore stays deduplicated (`request_reused`) for the rest of its own checkpoint interval and the whole next one, or for 4096 commits when an interval is longer. That outlasts a publisher's bounded compare-and-swap retry loop. An older retry is no longer recognized. A committed request whose commit was folded stays known to `committedRequest` (returning `null`) only while it is inside the window.
 
-A dropped Work ID is unknown to later commits. Resubmitting the same graph and node creates new Work, which runs again. Submitting Work that depends on a dropped Work fails with `dependency_invalid`, like any missing predecessor. `WorkCancellation`, `IssueLink`, `IssueComment`, and `WorkSteer` naming a dropped Work fail with `work_missing`. The one-Work-per-backing-Issue and one-successor-per-approval-Issue rules hold among retained Work. Graph vertex counts and the one-pool-per-graph rule also count only retained Work. Inspect folded records in the checkpoint commit's Git parent.
+A dropped Work ID is unknown to later commits. Resubmitting the same graph and node creates new Work, which runs again. Submitting Work that depends on a dropped Work fails with `dependency_invalid`, like any missing predecessor. `WorkCancellation`, `TrackerLink`, `TrackerUpdate`, and `WorkSteer` naming a dropped Work fail with `work_missing`. The one-Work-per-tracker and one-successor-per-approval-Issue rules hold among retained Work. Graph vertex counts and the one-pool-per-graph rule also count only retained Work. Inspect folded records in the checkpoint commit's Git parent.
 
 Restoring a checkpoint MUST validate every record and cross-reference (`checkpoint_invalid`): open Claims and `claimed` Work agree, completed Work carries its completion and effects, cancelled Work carries its reason, every Dispatch carries a closed `reserved_by {run_id, run_attempt}`, only bound or closed Dispatches carry a run, every Dispatch's `claims` holds exactly one Claim whose `dispatch_id` names it back (so no second Claim may point at a Dispatch), its pool and profile match that Claim's Work, a Dispatch is non-closed exactly when its Claim is open, and every Work has a creator. Every Claim must name a present Work. Every `work` predecessor of a non-terminal Work must be present. `requests` must be unique and must hold at most `RETAINED_REQUESTS` IDs. Restore is strict about missing records that are read and permissive about extra terminal records: a checkpoint that keeps an unneeded terminal Work is valid. A grouped Dispatch is rejected, never split or truncated. Work `continuation` and observation `approved_by` are validated with the same rules as their operations. A Work's `steering` holds 1–`STEER_MESSAGES` closed `{comment_id, message}` entries with distinct `comment_id`s (`checkpoint_invalid`), each message validated like its `WorkSteer` operation. Replay continues with the following lines; the checkpoint's own request ID joins `requests` and `commits` increases by one.
 
@@ -351,27 +353,44 @@ Restoring a checkpoint MUST validate every record and cross-reference (`checkpoi
 A job with role `dispatcher`, `producer`, `administrator`, or `reconciler` that reads a version 3 head MUST convert it before any other publication; other roles fail with `unsupported_protocol`. Only the converter reads version 3 fields.
 
 1. If line 1 is a version 3 `Checkpoint` (root commit, sole operation), start from its Work map with each Work's state and delivery status; otherwise start empty and replay from line 1, which MUST be the version 3 genesis (`previous: null`).
-2. Apply the remaining version 3 lines in order. Each line MUST parse as a version 3 commit whose `previous` is the prior line's `id`. `Work` adds Work, `Claim` marks it claimed, `ClaimCancellation` returns claimed Work to available, `Completion` completes it (or returns it when the version 3 Completion kept the Work open) with delivery pending, `Result` verifies delivery (or reopens kept-open Work), a version 3 delivery failure fails it, `WorkCancellation` cancels the Work, `WorkPriority` sets its effective priority, and `IssueLink` links its Issue. Conversion MUST NOT expire or otherwise exclude available Work based on the conversion time, any commit's `at` field, or a version 3 deadline.
+2. Apply the remaining version 3 lines in order. Each line MUST parse as a version 3 commit whose `previous` is the prior line's `id`. `Work` adds Work, `Claim` marks it claimed, `ClaimCancellation` returns claimed Work to available, `Completion` completes it (or returns it when the version 3 Completion kept the Work open) with delivery pending, `Result` verifies delivery (or reopens kept-open Work), a version 3 delivery failure fails it, `WorkCancellation` cancels the Work, `WorkPriority` sets its effective priority, and a version 3 Issue link records its Issue. Conversion MUST NOT expire or otherwise exclude available Work based on the conversion time, any commit's `at` field, or a version 3 deadline.
 3. Abort with `ledger_invalid`, without writing, when a line is unreadable or not a version 3 commit, breaks the `previous` chain, carries a `Checkpoint` after line 1, or names unknown Work in an event. The converter never replaces a version 3 log it cannot replay completely.
-4. Keep `available` Work, sorted by version 3 position. Skip, with a warning each, Work whose pool or worker profile is not configured, Work that is invalid as version 4 `Work`, and claimed Work (its version 3 run cannot finish into the version 4 log).
-5. Resolve Work predecessors that are not carried. A predecessor completed with a verified version 3 `Result` satisfies the edge: the edge is removed from `depends_on` with a warning, and the version 3 Result is not forwarded as a result reference. Any other predecessor (completed without a verified Result, failed delivery, cancelled, claimed, or skipped) can never complete in version 4; its dependent is skipped with a warning, transitively. Edges to carried Work are kept.
-6. Map each to a version 4 `Work` operation with `work_id`, `graph_id`, `node_key`, `pool`, `priority` (the version 3 effective priority when present), `fairness_key`, `worker_profile`, `payload`, `depends_on`, and optional `subject`, `backing_issue`, and `replacement_of`. A version 3 deadline is not carried (warning).
+4. Keep `available` Work, sorted by version 3 position. Skip, with a warning each, Work whose pool or worker profile is not configured, Work that is invalid as version 5 `Work`, and claimed Work (its version 3 run cannot finish into the version 5 log).
+5. Resolve Work predecessors that are not carried. A predecessor completed with a verified version 3 `Result` satisfies the edge: the edge is removed from `depends_on` with a warning, and the version 3 Result is not forwarded as a result reference. Any other predecessor (completed without a verified Result, failed delivery, cancelled, claimed, or skipped) can never complete in version 5; its dependent is skipped with a warning, transitively. Edges to carried Work are kept.
+6. Map each to a version 5 `Work` operation with `work_id`, `graph_id`, `node_key`, `pool`, `priority` (the version 3 effective priority when present), `fairness_key`, `worker_profile`, `payload`, `depends_on`, and optional `subject`, `tracker` (the version 3 linked Issue), and `replacement_of`. A version 3 deadline is not carried (warning).
 7. Write `migrate` commits by an `administrator` actor, at most `OPERATIONS_PER_COMMIT` operations each and the first with `previous: null`, as the new file content (empty when no Work is pending). The Git parent is the version 3 head. Retry on compare-and-swap conflicts like any publication.
 
 Claims, Dispatches, completed and cancelled Work, and request history of version 3 are not carried.
 
-## 16. Issue projection
+A version 4 ledger is not converted. Every role, the converter included, fails with `unsupported_protocol` on a version 4 head until an operator archives the queue branch and deletes it; producers then resubmit their pending Work into a new version 5 ledger.
 
-When `issues` is configured, a `projector` publishes best-effort `issue_link` commits, each carrying the operations of one Issue mutation. Per run it handles at most 50 Work of the configured pools in FIFO order:
+## 16. Tracker projection
 
-- `available` or `claimed` Work without `backing_issue`: create an Issue titled with `title_prefix` and labelled `label`, or adopt an open labelled Issue that the projector's principal authored and that carries the Work's marker, then publish `IssueLink`.
-- A claimed Work whose open Claim has no `issue_comment` and whose Dispatch is `bound`: comment and publish `IssueComment{claim_id}`.
-- `completed` or `cancelled` Work without `issue_comment`: comment, close the Issue if open, and publish `IssueComment`.
+A `projector` publishes best-effort `tracker_link` commits, each carrying the operations of one tracker mutation. A pool's mode decides its tracker: issue mode (the default) uses Issues when `issues` is configured; project mode uses a GitHub Projects board. Projection failures MUST NOT fail the calling job.
+
+### 16.1 Issue mode
+
+When `issues` is configured, per run the projector handles at most 50 Work of the configured pools in FIFO order. It skips Work tracked by a `project_item`, and untracked Work of a project-mode pool:
+
+- `available` or `claimed` Work without `tracker`: create an Issue titled with `title_prefix` and labelled `label`, or adopt an open labelled Issue that the projector's principal authored and that carries the Work's marker, then publish `TrackerLink`.
+- A claimed Work whose open Claim has no `tracker_update` and whose Dispatch is `bound`: comment and publish `TrackerUpdate{claim_id}` with the comment ID.
+- `completed` or `cancelled` Work without `tracker_update`: comment, close the Issue if open, and publish `TrackerUpdate` with the comment ID.
 - An open labelled Issue that the projector's principal authored and whose marked Work is absent from the ledger: comment and close it.
 
-The projector's principal is the account of its token (GraphQL `viewer.databaseId`); markers are editable text, so an Issue or comment by any other account MUST NOT be adopted, reused, or closed for its marker. If the principal cannot be verified, nothing is reused. The projector writes only Issues of its own repository: Work whose `backing_issue.repository_id` differs is skipped without counting toward the 50, and a backing Issue's live `id` must equal its `resource_id`.
+The projector's principal is the account of its token (GraphQL `viewer.databaseId`); markers are editable text, so an Issue or comment by any other account MUST NOT be adopted, reused, or closed for its marker. If the principal cannot be verified, nothing is reused. The projector writes only Issues of its own repository: Work whose `tracker.repository_id` differs is skipped without counting toward the 50, and a tracking Issue's live `id` must equal its `resource_id`.
 
-Comments carry `<!-- gh-aw-work-queue:<work_id>:<state> -->` markers and are not repeated when the marker is among the principal's recent comments. Projection failures MUST NOT fail the calling job. Closing a backing Issue of `available` Work publishes `cancel_work` with `[WorkCancellation{reason:"related_issue_closed"}]`; closing one of `claimed` Work publishes `release` with `[Release{reason:"operator"}, WorkCancellation{reason:"related_issue_closed", claim_id}]`; terminal Work is unchanged. A comment on a backing Issue by a writer publishes `issue_link` with `[WorkSteer]` ([section 8.3](#83-steering)).
+Comments carry `<!-- gh-aw-work-queue:<work_id>:<state> -->` markers and are not repeated when the marker is among the principal's recent comments. Closing the tracking Issue of `available` Work publishes `cancel_work` with `[WorkCancellation{reason:"tracker_closed"}]`; closing one of `claimed` Work publishes `release` with `[Release{reason:"operator"}, WorkCancellation{reason:"tracker_closed", claim_id}]`; terminal Work is unchanged. A comment on a tracking Issue by a writer publishes `tracker_link` with `[WorkSteer]` ([section 8.3](#83-steering)).
+
+### 16.2 Project mode
+
+Each project-mode pool has one board: the open GitHub Projects v2 project linked to the repository and titled `Work queue: <pool>` (lowest number when several match), created when absent. Its single-select `Status` field carries the options `Pending`, `Running`, `Done`, and `Cancelled`; existing `Todo` and `In Progress` options are renamed to `Pending` and `Running`, and other options are kept. Each Work has at most one draft card on its pool's board. The projector uses the token in `GH_AW_PROJECT_GITHUB_TOKEN`; without it, the board is skipped with a warning. Per run it handles at most 50 card mutations, in FIFO order:
+
+- `available` Work whose card on this board no longer exists (a deleted card; not an archived card or a card of another project): publish `cancel_work` with `[WorkCancellation{reason:"tracker_closed"}]` as `producer`. Removing the card of `claimed` Work changes nothing.
+- `available` or `claimed` Work without `tracker`: add a draft card in `Pending` and publish `TrackerLink` with a `project_item` tracker. A card created for Work that another writer linked first is deleted.
+- A claimed Work whose open Claim has no `tracker_update`: move the card to `Running`, link the worker run in its body, and publish `TrackerUpdate{claim_id}` with the `Running` option ID.
+- `completed` or `cancelled` Work without `tracker_update`: move the card to `Done` or `Cancelled` and publish `TrackerUpdate` with that option ID.
+
+When the card is missing, archived, or on another board, the `TrackerUpdate` carries `update_id: "untracked"`. A pool's dispatcher syncs its board before and after it dispatches; maintenance only applies the `Running` and terminal transitions.
 
 ## 17. Limits
 
@@ -396,7 +415,7 @@ These are protocol constants, not configuration. Publication makes at most 8 com
 
 | Code | Meaning |
 | --- | --- |
-| `unsupported_protocol` | A line or head is not version 4 |
+| `unsupported_protocol` | A line or head is not version 5 |
 | `ledger_invalid` | Malformed envelope, chain, identity, or log framing |
 | `request_invalid` | Unknown field, kind, or operation outside its request kind |
 | `request_reused` | Request ID already committed in the ledger or inside the checkpoint's request window ([section 14](#14-checkpoint)) |
@@ -412,7 +431,8 @@ These are protocol constants, not configuration. Publication makes at most 8 com
 | `run_binding_conflict` | Bind from another workflow, run, or older attempt |
 | `claim_ineffective`, `claim_scope_invalid` | Settling a non-open Claim or a Claim outside the bound run |
 | `work_terminal` | Cancelling completed Work, re-cancelling with another reason, or steering terminal Work |
-| `issue_binding_conflict` | Changing an immutable Issue binding, or a second successor pinned to one approval Issue |
+| `issue_binding_conflict` | A second successor pinned to one approval Issue |
+| `tracker_binding_conflict` | Changing an immutable tracker binding or tracker update, or a second Work for one tracker |
 | `approval_required` | Claiming an `issue` continuation before its `approved` gate is ready |
 | `checkpoint_invalid` | Misplaced or inconsistent checkpoint |
 | `noncanonical_number`, `invalid_unicode`, `codec_invalid` | Canonical JSON violations |

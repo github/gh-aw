@@ -512,10 +512,10 @@ describe("worker manager receipts", () => {
     process.env.GH_AW_WORK_QUEUE_SNAPSHOT = path.join(root, "snapshot.json");
     process.env.GH_AW_WORK_QUEUE_EFFECTS = path.join(root, "effects.jsonl");
     fs.rmSync(process.env.GH_AW_WORK_QUEUE_EFFECTS, { force: true });
-    fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT, JSON.stringify({ version: 4, sha: "head", transactionLog: "", origin: { role: "worker", repository: "owner/repo" }, worker: assignment, role: "worker" }));
+    fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT, JSON.stringify({ version: 5, sha: "head", transactionLog: "", origin: { role: "worker", repository: "owner/repo" }, worker: assignment, role: "worker" }));
     process.env.GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG = JSON.stringify({ request_continuation: { max: 1, route, ...(route === "issue" ? {} : { max_depth: maxDepth }) } });
     process.env.GITHUB_RUN_ID = runId;
-    global.context = { ...sourceContext({ runId: Number(runId), inputs: { work_queue_assignment: JSON.stringify({ version: 4, dispatch_id: "dispatch" }) } }), eventName: "workflow_dispatch" };
+    global.context = { ...sourceContext({ runId: Number(runId), inputs: { work_queue_assignment: JSON.stringify({ version: 5, dispatch_id: "dispatch" }) } }), eventName: "workflow_dispatch" };
     bindOutput(items, { runId });
     return assignment;
   }

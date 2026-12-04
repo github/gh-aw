@@ -32,9 +32,10 @@ function message(error) {
 
 /**
  * Best-effort Issue projection of the queue state. Never throws: every failure
- * becomes a warning. Each Issue mutation is followed by its own `issue_link` commit.
+ * becomes a warning. Each Issue mutation is followed by its own `tracker_link` commit.
  * Task Issues the projector created are kept as cards of their Work; each configured
  * pool with Work gets one board Issue showing its graph and kanban.
+ * Work in a `project` mode pool is left to the board projector unless an Issue already tracks it.
  * @param {{githubClient: any, context: any, core?: any, policy: import("./work_queue_policy.cjs").PolicyEnv | null | undefined, state?: any, branch?: string}} options
  * @returns {Promise<{created: number, commented: number, closed: number, updated: number, warnings: string[]}>}
  */
@@ -56,9 +57,9 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
     const queue = { githubClient, context, role: "projector", core: coreApi, ...(branch === undefined ? {} : { branch }) };
     let current = state ?? (await loadQueue({ ...queue, policy })).state;
 
-    /** Publish one `issue_link` operation; later views render from the published state. @param {any} operation @param {(state: any) => boolean} absent */
+    /** Publish one `tracker_link` operation; later views render from the published state. @param {any} operation @param {(state: any) => boolean} absent */
     const link = async (operation, absent) => {
-      const published = await publishRequest({ ...queue, kind: "issue_link", parameters: { operations: [operation] }, operationsFor: latest => (absent(latest) ? [operation] : []) });
+      const published = await publishRequest({ ...queue, kind: "tracker_link", parameters: { operations: [operation] }, operationsFor: latest => (absent(latest) ? [operation] : []) });
       current = published.state;
       return published;
     };
@@ -199,7 +200,7 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
 
     /** @param {any} work @returns {(() => Promise<void>) | undefined} */
     const projection = work => {
-      if (!work.backing_issue) {
+      if (!work.tracker) {
         if (work.state !== "available" && work.state !== "claimed") return undefined;
         return async () => {
           const id = await localRepoId();
@@ -210,20 +211,20 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
             written.add(work.work_id);
           }
           const resource = issueResource(issue, repository, id);
-          await link({ kind: "IssueLink", work_id: work.work_id, resource }, latest => !latest.works.get(work.work_id)?.backing_issue);
+          await link({ kind: "TrackerLink", work_id: work.work_id, tracker: resource }, latest => !latest.works.get(work.work_id)?.tracker);
         };
       }
-      const target = { number: Number(work.backing_issue.number), resourceId: work.backing_issue.resource_id };
+      const target = { number: Number(work.tracker.number), resourceId: work.tracker.resource_id };
       if (work.state === "claimed") {
         const claim = current.claims.get(work.claim_id);
         const dispatch = claim && current.dispatches.get(claim.dispatch_id);
-        if (claim?.state !== "open" || claim.issue_comment !== undefined || dispatch?.state !== "bound") return undefined;
+        if (claim?.state !== "open" || claim.tracker_update !== undefined || dispatch?.state !== "bound") return undefined;
         return async () => {
           const { comment } = await commentOnce(target, commentMarker(work.work_id, `claim-${claim.claim_id}`), claimComment(work, claim, dispatch, repository));
-          await link({ kind: "IssueComment", work_id: work.work_id, comment_id: String(comment.id), claim_id: claim.claim_id }, latest => latest.claims.get(claim.claim_id)?.issue_comment === undefined);
+          await link({ kind: "TrackerUpdate", work_id: work.work_id, update_id: String(comment.id), claim_id: claim.claim_id }, latest => latest.claims.get(claim.claim_id)?.tracker_update === undefined);
         };
       }
-      if ((work.state === "completed" || work.state === "cancelled") && work.issue_comment === undefined) {
+      if ((work.state === "completed" || work.state === "cancelled") && work.tracker_update === undefined) {
         return async () => {
           const { comment, issue } = await commentOnce(target, commentMarker(work.work_id, work.state), terminalComment(work));
           // The final card: an Issue the projector created for this Work is rewritten and closed together.
@@ -233,14 +234,16 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
             written.add(work.work_id);
           } else if (issue.state === "open") await closeIssue(githubClient, repo, target.number);
           if (issue.state === "open") result.closed++;
-          await link({ kind: "IssueComment", work_id: work.work_id, comment_id: String(comment.id) }, latest => latest.works.get(work.work_id)?.issue_comment === undefined);
+          await link({ kind: "TrackerUpdate", work_id: work.work_id, update_id: String(comment.id) }, latest => latest.works.get(work.work_id)?.tracker_update === undefined);
         };
       }
       return undefined;
     };
 
     const pools = new Set(configured);
-    const works = [...current.works.values()].filter(work => pools.has(work.pool)).sort(fifoCompare);
+    /** @param {any} work */
+    const issueTracked = work => (work.tracker ? work.tracker.kind === "issue" : policy.pools[work.pool].mode !== "project");
+    const works = [...current.works.values()].filter(work => pools.has(work.pool) && issueTracked(work)).sort(fifoCompare);
     /** @type {Array<{work: any, run: () => Promise<void>}>} */
     const tasks = [];
     for (const work of works) {
@@ -248,8 +251,8 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
       if (!run) continue;
       // The REST calls address this repository by Issue number, so a backing Issue of another
       // repository is skipped (without spending the per-run budget), never resolved locally.
-      if (work.backing_issue && work.backing_issue.repository_id !== (await localRepoId())) {
-        coreApi?.info(`Work ${work.work_id}: backing Issue ${work.backing_issue.repository}#${work.backing_issue.number} is in another repository and is not projected`);
+      if (work.tracker && work.tracker.repository_id !== (await localRepoId())) {
+        coreApi?.info(`Work ${work.work_id}: tracking Issue ${work.tracker.repository}#${work.tracker.number} is in another repository and is not projected`);
         continue;
       }
       tasks.push({ work, run });

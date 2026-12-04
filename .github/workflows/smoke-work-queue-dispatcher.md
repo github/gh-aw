@@ -46,7 +46,7 @@ jobs:
           assert.equal(process.env.SMOKE_AGENT_RESULT, "success", "Smoke agent job must run and succeed");
           assert.equal(process.env.SMOKE_SAFE_OUTPUTS_RESULT, "success", "Trusted smoke admission processing must succeed");
           const result = JSON.parse(process.env.SMOKE_ADMISSION_RECEIPT);
-          assert.equal(result.version, 4);
+          assert.equal(result.version, 5);
           assert.equal(result.success, true, "Trusted queue controls must succeed");
           assert.ok(result.receipts.every(receipt => !Object.hasOwn(receipt, "dispatches")), "Admission-only smoke must not dispatch");
           assert.equal(result.receipts.length, 1, "Smoke requires exactly one trusted admission receipt");

@@ -11,7 +11,7 @@ const activeOperation = new AsyncLocalStorage();
 const PREFIX = "gh-aw.work_queue.";
 const OUTCOMES = new Set(["started", "launch_failed", "bound", "released", "settled", "blocked"]);
 const REASONS = new Set(["no_work", "no_eligible_work", "capacity_blocked", "account_capacity_blocked", "claim_budget_reached", "prefix_complete"]);
-const REQUESTS = new Set(["submit", "dispatch_next", "launch", "bind", "finish", "release", "cancel_work", "checkpoint", "issue_link", "migrate"]);
+const REQUESTS = new Set(["submit", "dispatch_next", "launch", "bind", "finish", "release", "cancel_work", "checkpoint", "tracker_link", "migrate"]);
 const TRANSITIONS = new Set(["Work", "Claim", "Dispatch", "Bound", "Completion", "ClaimCancellation", "WorkCancellation", "Release"]);
 const QUEUE_ERRORS = new Set(["ledger_invalid", "checkpoint_invalid", "resource_limit", "ledger_limit", "repository_unavailable", "branch_invalid", "unsupported_protocol", "cas_exhausted"]);
 

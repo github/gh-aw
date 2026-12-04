@@ -93,7 +93,7 @@ function checkCheckpoint(ledger, { dropped, observations }) {
 }
 
 function registerTests({ describe, it }) {
-  describe("shared v4 queue conformance fixtures", () => {
+  describe("shared v5 queue conformance fixtures", () => {
     it("regenerates the shared lifecycle fixture byte for byte", () => assert.equal(canonical(buildFixtures()), canonical(sharedPrefix)));
     it("replays every prefix of the shared lifecycle ledger", () => checkLedger(sharedPrefix));
     it("restores the shared checkpoint to the pruned projection", () => checkCheckpoint(sharedPrefix, { dropped: ["c"], observations: 0 }));

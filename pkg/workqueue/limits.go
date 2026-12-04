@@ -1,6 +1,6 @@
 package workqueue
 
-// Protocol v4 bounds. They are constants of the wire format, never Policy: the
+// Protocol v5 bounds. They are constants of the wire format, never Policy: the
 // compiled policy environment carries only pool scheduling preferences.
 const (
 	PayloadBytes         = 16 * 1024
