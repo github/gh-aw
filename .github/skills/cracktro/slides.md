@@ -1436,6 +1436,29 @@ router, cheapest model, reasoning effort, model selection, experimental, router/
 - Cheap is great, but can we see why it chose what it chose?
 - Yes. Audit shows the reasoning behind each choice, so savings never become a mystery.
 
+### Adaptive routing {#adaptive-routing}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Experimental: with learning: true, the router's top three picks for a routed workflow compete on its runs. Every run is judged and updates that model's success rate, so the workflow tries cheaper models, and when its model starts failing now and then, it moves to a stronger pick that keeps passing.
+
+#### Keywords
+
+routing learning, model-routing learning, learning: observe, router top three, champion, challenger, trial, routing judge, success rate, bandit, intermittent failures, step up, cost per success, gh aw routing status
+
+#### Captions
+
+- The router picks a good model on average. But what if one workflow needs something different?
+- That is adaptive routing, and it is experimental. The router's top three picks compete, and every run is judged and updates that model's success rate.
+- So it can try cheaper models without risking every run?
+- Right. A cheaper model gets a trial every other run, and only takes over once it keeps passing.
+- And when the model doing the work starts failing now and then?
+- A stronger pick gets trials, and once it keeps passing it takes over, so the failures stop instead of piling up.
+
 ### DeterministicOps {#deterministic-ops}
 
 #### Notes

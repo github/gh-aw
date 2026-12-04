@@ -171,7 +171,8 @@
       "docs": ["/reference/model-routing/"],
       "cracktro": [
         { "slide": "Cost management", "badge": "model: router" },
-        { "slide": "Model routing", "badge": "model: router" }
+        { "slide": "Model routing", "badge": "model: router" },
+        { "slide": "Adaptive routing", "badge": "model: router" }
       ]
     },
     {
