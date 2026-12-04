@@ -321,13 +321,24 @@ describe("detect_agent_errors.cjs", () => {
     });
 
     it("does not mistake an unavailable model catalogue for a model name", () => {
-      for (const message of ["Model routing failed (provider_unavailable): The selected provider model catalogue is unavailable", "The selected provider model catalog is not available", "MODEL CATALOGUE IS UNAVAILABLE"]) {
+      const outage = "[ERROR] Fatal error: Model routing failed (provider_unavailable): The selected provider model catalogue is unavailable";
+      for (const message of [outage, "The selected provider model catalog is not available", "MODEL CATALOGUE IS UNAVAILABLE", "Error: Model catalog: unavailable"]) {
         expect(MODEL_NOT_SUPPORTED_PATTERN.test(message)).toBe(false);
         expect(detectErrors(message).modelNotSupportedError).toBe(false);
       }
 
-      const outage = "Model routing failed (provider_unavailable): The selected provider model catalogue is unavailable";
-      for (const error of ["model 'claude-fake' is unavailable", "The requested model is not supported", "model 'catalogue' is unavailable", "model catalogue-v1 is unavailable"]) {
+      expect(agentErrorDiagnosticText(outage)).toBe(outage);
+      expect(detectErrors(agentErrorDiagnosticText(outage)).modelNotSupportedError).toBe(false);
+      expect(agentErrorDiagnosticText("Error: Model catalog: unavailable")).toBe("");
+      for (const error of [
+        "model 'claude-fake' is unavailable",
+        "The requested model is not supported",
+        "model 'catalogue' is unavailable",
+        "model catalogue-v1 is unavailable",
+        "model catalog:v1 is unavailable",
+        "model name catalog is not supported",
+      ]) {
+        expect(detectErrors(agentErrorDiagnosticText(error)).modelNotSupportedError).toBe(true);
         expect(detectErrors(`${outage}\n${error}`).modelNotSupportedError).toBe(true);
       }
     });
