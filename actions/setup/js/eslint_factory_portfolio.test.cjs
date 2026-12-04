@@ -69,7 +69,7 @@ describe("ESLint factory producer and dispatcher", () => {
     expect(contract("eslint-miner")).toContainEqual({ type: "create_pull_request", min: 0, max: 1 });
     expect(plan.nodes.every(node => node.payload.plan.includes("finish the Claim as failed instead of completing this write-capable Work with only noop"))).toBe(true);
     expect(contract("eslint-refiner")).toContainEqual({ type: "persist_eslint_memory", min: 1, max: 1 });
-    expect(contract("eslint-monster")).toContainEqual({ type: "assign_to_agent", min: 0, max: 1 });
+    expect(contract("eslint-monster").map(output => output.type)).not.toContain("assign_to_agent");
     expect(contract("eslint-monster")).toContainEqual({ type: "create_issue", min: 0, max: 1 });
   });
 
