@@ -226,7 +226,12 @@ function copyOpenedFile(sourceFd, size, tempPath) {
       while (written < bytesRead) written += fs.writeSync(destFd, buffer, written, bytesRead - written);
       position += length;
     }
-    fs.fchmodSync(destFd, 0o600);
+    try {
+      fs.fchmodSync(destFd, 0o600);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`Failed to set staging file permissions: ${message}`, { cause: error });
+    }
   } finally {
     fs.closeSync(destFd);
   }
