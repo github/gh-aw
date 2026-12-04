@@ -126,6 +126,10 @@
     }
   })();
   const reducedMotion = () => motionOff || osReduced.matches;
+  // The current slide's clock: performance.now() minus the time it spent parked off screen (a tour left by a jump and
+  // resumed with B), so its timed steps continue from where they stopped. tick(t) gets the same clock.
+  let clockOff = 0;
+  const now = () => performance.now() - clockOff;
   const motionSubs = new Set();
   osReduced.addEventListener?.("change", () => motionSubs.forEach(f => f()));
   // original media text of each reduced-motion rule; while animations are off it is rewritten to always match
@@ -1666,8 +1670,8 @@
 
     // ---------- tours ----------
     // A tour is a filtered view of the deck: only its slides are walked, dotted and counted; jumping to any other slide
-    // (search, map, slide number, band header) leaves it but keeps a return point: the tour, its slide and the in-slide
-    // steps taken there. B (or the pill) resumes from exactly that point; X, starting a view or resuming forgets it.
+    // (search, map, slide number, band header) leaves it but keeps a return point: the tour and its slide, parked as it
+    // was. B, the pill or reaching that slide again resumes from exactly that point; X, starting a view or resuming forgets it.
     // Further jumps outside keep the first return point. config.tours holds named tours { title, bands?, slides? } (group and slide ids);
     // a view designed in the slide map travels as base64url JSON { t: title, b: bands, s: slide ids }.
     // Hash: #<slide-id>, #<slide-id>&tour=<name> or #<slide-id>&view=<payload>.
@@ -1709,43 +1713,21 @@
     };
     /** @type {{ key: string, tour?: string, title: string, set: Set<number>, order: number[] } | null} */
     let view = null;
-    // Reveal state of the current slide: the direction it was entered with and the net in-slide steps since
-    // (onNext +1, onPrev -1). Re-entering with the same direction and replaying them restores what was shown.
-    let entry = { dir: 1, net: 0 };
-    /** @type {{ view: NonNullable<typeof view>, n: number, dir: number, net: number } | null} */
-    let ret = null; // where a jump left the tour
-    /** @type {{ n: number, dir: number, net: number } | null} */
-    let replay = null; // reveal state to restore when slide n next enters
-    /** @param {number} d */
-    const stepRun = d => {
-      const ok = !!(d > 0 ? slides[cur].onNext?.() : slides[cur].onPrev?.());
-      if (ok) entry.net += d;
-      return ok;
-    };
-    // Steps still to replay on slide n, one per frame after its tick: many slides only arm a step (a flag or a clock
-    // their tick reads), so steps fired back to back would merge or be refused before the first tick.
-    /** @type {{ n: number, d: number, k: number } | null} */
-    let pending = null;
-    const netNow = () => entry.net + (pending?.n === cur ? pending.d * pending.k : 0);
-    const replayStep = () => {
-      if (pending.n !== cur || !stepRun(pending.d) || --pending.k <= 0) pending = null;
-    };
-    /** @param {number} n @param {{ dir: number, net: number }} r */
-    const restoreSteps = (n, r) => {
-      slides[n].enter?.(r.dir);
-      entry = { dir: r.dir, net: 0 };
-      pending = r.net ? { n, d: Math.sign(r.net), k: Math.abs(r.net) } : null;
-    };
+    // Where a jump left the tour: its slide is parked as it was (no enter on return, no tick while away, its clock
+    // stopped at the jump), so B resumes the exact step it showed, timed steps included.
+    /** @type {{ view: NonNullable<typeof view>, n: number, at: number, off: number } | null} */
+    let ret = null;
+    /** @type {typeof ret} */
+    let resumed = null; // the parked slide to show again without enter
+    // the left slide is still on screen while its exit transition runs: frozen, no tick and no steps
+    const parked = () => !!ret && ret.n === cur;
     function resumeTour() {
       const r = ret;
-      if (!r) return;
-      ret = null;
+      if (!r || redT) return;
       setView(r.view);
-      if (r.n === cur) {
-        restoreSteps(cur, r);
-        chrome(cur);
-      } else {
-        replay = r;
+      if (r.n === cur) clockOff = r.off + performance.now() - r.at;
+      else {
+        resumed = r;
         go(r.n);
       }
     }
@@ -1765,12 +1747,15 @@
     // entering a "red" slide forward: the current slide first fades to red, then the red slide enters under the wash
     function go(n) {
       n = Math.max(0, Math.min(slides.length - 1, n));
+      if (redT) return;
+      // coming back to the slide a jump left, by any route, resumes the tour there
+      if (ret && !view && n === ret.n) return resumeTour();
       if (!vis(n)) {
-        // jumping outside the tour leaves it, remembering where (a jump from outside keeps the first return point)
-        if (view && cur >= 0 && vis(cur)) ret = { view, n: cur, dir: entry.dir, net: netNow() };
+        // jumping outside the tour leaves it, parking its slide (a jump from outside keeps the first return point)
+        if (view && cur >= 0 && vis(cur)) ret = { view, n: cur, at: performance.now(), off: clockOff };
         setView(null, true);
       }
-      if (n === cur || redT) return;
+      if (n === cur) return;
       if (cur >= 0 && n > cur && slides[n].red && !slides[cur].red && !reducedMotion()) {
         paintWash(THEME[slides[n].group]);
         wash.classList.add("on", "cover");
@@ -1838,13 +1823,12 @@
       cur = n;
       if (n !== goalKeep) goal = Math.max(0, posOf(n));
       goalKeep = -1;
-      const r = replay?.n === n ? replay : null;
-      replay = null;
-      if (r) restoreSteps(n, r);
+      const r = resumed?.n === n ? resumed : null;
+      resumed = null;
+      if (r) clockOff = r.off + performance.now() - r.at;
       else {
-        pending = null;
+        clockOff = 0;
         slides[n].enter?.(dir);
-        entry = { dir, net: 0 };
       }
       chrome(n);
       if (capOn) capEnter();
@@ -1952,15 +1936,8 @@
         const i = prevTop(cur);
         if (i != null) go(i);
       },
-      // a step pressed while a resume is still replaying queues behind the replayed ones (or cancels one of them)
-      queueStep = d => {
-        if (pending?.n !== cur) return (pending = null), false;
-        if (pending.d === d) pending.k++;
-        else if (--pending.k <= 0) pending = null;
-        return true;
-      },
-      stepNext = () => queueStep(1) || (stepRun(1) ? (sfx.touch(), sfx.step(1)) : next()),
-      stepPrev = () => queueStep(-1) || (stepRun(-1) ? (sfx.touch(), sfx.step(-1)) : prev());
+      stepNext = () => parked() || (slides[cur].onNext?.() ? (sfx.touch(), sfx.step(1)) : next()),
+      stepPrev = () => parked() || (slides[cur].onPrev?.() ? (sfx.touch(), sfx.step(-1)) : prev());
 
     let jumpBuf = "",
       jumpT = null;
@@ -2001,7 +1978,7 @@
         return;
       }
       if ((e.key === "Enter" || e.key === " ") && target.closest?.("a, button, input, textarea, select, [contenteditable]")) return;
-      if (slides[cur].onKey?.(e)) {
+      if (!parked() && slides[cur].onKey?.(e)) {
         sfx.touch();
         e.preventDefault();
         return;
@@ -3364,9 +3341,8 @@
       el.classList.remove("active");
       void el.offsetWidth;
       el.classList.add("active");
+      clockOff = 0;
       slides[cur].enter?.(1);
-      entry = { dir: 1, net: 0 };
-      pending = null;
     }
     // the Start click: sound, the current slide's entrance replayed from the top, then kiosk mode (fullscreen, CC, voice)
     function startLobby() {
@@ -3394,7 +3370,7 @@
         t = setTimeout(fn, ms);
       };
       const step = () => {
-        if (stepRun(1)) return arm(STEP_MS, step);
+        if (slides[cur].onNext?.()) return arm(STEP_MS, step);
         arm(HOLD_MS, () => {
           replayEntrance();
           arm(STEP_MS, step);
@@ -3804,10 +3780,7 @@
       }
 
       if (capOn) capFrame();
-      if (!lobby) {
-        slides[cur]?.tick?.(t);
-        if (pending) replayStep();
-      }
+      if (!lobby && !parked()) slides[cur]?.tick?.(t - clockOff);
       requestAnimationFrame(frame);
     }
 
@@ -3847,5 +3820,5 @@
     };
   }
 
-  window.CracktroDeck = { h, letters, resetIndex, create, font, reducedMotion, embed: EMBED };
+  window.CracktroDeck = { h, letters, resetIndex, create, font, reducedMotion, now, embed: EMBED };
 })();

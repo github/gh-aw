@@ -1484,13 +1484,20 @@ const TINY_DECK = `<!doctype html><html lang="en"><head><meta charset="utf-8"><t
         onPrev: () => window.shown > 0 && --window.shown >= 0,
       }
     : {};
-  // ?timed arms each step like the deck's clocked slides: refused before the first tick, applied by the next one
-  let t0 = 0, skip = false;
-  if (query.has("timed"))
+  // ?auto reveals them on its own like the deck's timed slides, one per 700 ms of the slide clock (enter stamps
+  // CracktroDeck.now(), tick reads t); window.seen logs every step shown
+  window.seen = [];
+  let t0 = 0;
+  if (query.has("auto"))
     Object.assign(reveal, {
-      enter: d => ((window.shown = d < 0 ? 3 : 0), (t0 = 0), (skip = false)),
-      tick: t => ((t0 ||= t), skip && ((skip = false), window.shown++)),
-      onNext: () => !!t0 && window.shown < 3 && (skip = true),
+      enter: () => {
+        t0 = CracktroDeck.now();
+        window.seen.push((window.shown = 0));
+      },
+      tick: t => {
+        const k = Math.max(0, Math.min(3, Math.floor((t - t0) / 700)));
+        if (k !== window.shown) window.seen.push((window.shown = k));
+      },
     });
   let muted = query.get("sound") === "off";
   const sound = query.has("sound")
@@ -1765,26 +1772,30 @@ test.describe("reusable runtime", () => {
     expect(errors).toEqual([]);
   });
 
-  test("resume replays every step of a slide whose steps wait for its tick", async ({ page }) => {
-    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?reveal&timed#goodbye&tour=ends");
+  test("resume keeps a step reached on its own, its clock stopped while away", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?reveal&auto#goodbye&tour=ends");
     const shown = () => page.evaluate(() => (window as unknown as { shown: number }).shown);
+    const seen = () => page.evaluate(() => (window as unknown as { seen: number[] }).seen.slice());
     await expect(heading(page)).toHaveText("Goodbye");
-    for (const n of [1, 2]) {
-      await page.keyboard.press("ArrowRight");
-      await expect.poll(shown).toBe(n);
-    }
+    await expect.poll(shown).toBe(1);
     await page.keyboard.press("3");
     await page.keyboard.press("Enter");
     await expect(heading(page)).toHaveText("Alpha");
+    const left = await shown(),
+      before = (await seen()).length;
+    expect(left).toBeGreaterThan(0);
+    expect(left).toBeLessThan(3);
 
-    // back-to-back replay would be refused before the first tick, then merge into one armed step
-    await page.keyboard.press("b");
+    // away longer than the remaining steps take: the parked slide neither ticks nor re-enters
+    await page.waitForTimeout(2500);
+    expect(await shown()).toBe(left);
+    await page.locator(".tourp-b").click();
     await expect(heading(page)).toHaveText("Goodbye");
-    await expect.poll(shown).toBe(2);
-    await page.waitForTimeout(200);
-    expect(await shown()).toBe(2);
-    await page.keyboard.press("ArrowRight");
-    await expect.poll(shown).toBe(3);
+    await expect(page).toHaveURL(/#goodbye&tour=ends$/);
+
+    // the clock goes on from the jump: the next step follows the one left, with no restart (0) and no skip
+    await expect.poll(shown).toBe(left + 1);
+    expect((await seen()).slice(before)).toEqual([left + 1]);
     expect(errors).toEqual([]);
   });
 
@@ -1815,7 +1826,7 @@ test.describe("reusable runtime", () => {
     await expect(heading(page)).toHaveText("Hello");
     await expect(back).toBeVisible();
 
-    // B returns to the tour slide with its steps replayed, and the return point is used up
+    // B returns to the tour slide as it was left, and the return point is used up
     await page.keyboard.press("b");
     await expect(heading(page)).toHaveText("Goodbye");
     await expect(page).toHaveURL(/#goodbye&tour=ends$/);
@@ -1825,16 +1836,16 @@ test.describe("reusable runtime", () => {
     await page.keyboard.press("ArrowRight");
     await expect.poll(shown).toBe(3);
 
-    // back on the left slide by other means, the pill restores its steps in place
+    // coming back to the left slide by any route resumes the tour there, its step untouched
     await page.keyboard.press("ArrowLeft");
     await page.getByRole("button", { name: "Slide 4", exact: true }).evaluate(b => (b as HTMLElement).click());
     await expect(heading(page)).toHaveText("Beta");
+    await expect(back).toBeVisible();
     await page.keyboard.press("End");
     await expect(heading(page)).toHaveText("Goodbye");
-    expect(await shown()).toBe(0);
-    await back.click();
     await expect(page).toHaveURL(/#goodbye&tour=ends$/);
-    await expect.poll(shown).toBe(2);
+    await expect(page.locator(".tourp-b")).toHaveAttribute("aria-keyshortcuts", "G");
+    expect(await shown()).toBe(2);
 
     // X forgets the way back
     await page.keyboard.press("3");

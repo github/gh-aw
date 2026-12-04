@@ -221,6 +221,8 @@ declare namespace CracktroDeck {
     font(role?: "sans" | "display" | "mono"): string;
     /** True when the viewer turned animations off (Q, a link's `motion=0`) or the system asks for reduced motion; slide code checks it instead of `matchMedia`. */
     reducedMotion(): boolean;
+    /** The current slide's clock in ms, `performance.now()` less the time it spent parked by a jump out of a tour (the clock `tick(t)` gets); slide code times its steps with it so a resumed tour continues from the exact step it left. */
+    now(): number;
     /** True when the page loaded as an embedded slide (`?slide=<id>&embed=1`): one slide, no chrome, input or sound. */
     readonly embed: boolean;
   }
