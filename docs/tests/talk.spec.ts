@@ -930,6 +930,23 @@ test("publishes a social card for link previews", async ({ page, request }) => {
   expect(response.headers()["content-type"]).toContain("image/png");
 });
 
+// Show evidence panels in deck.js source order: [slide heading, panel title, pinned code-view permalink].
+// Regenerate with .github/skills/cracktro/refresh/evidence.mjs (repin rewrites these permalinks too).
+const EVIDENCE_PERMALINKS: [string, string, string][] = [
+  ["Safe outputs", "Real safe-outputs: declared writes, with limits", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34"],
+  ["Repo Commands", "Real slash and label commands", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L4-L10"],
+  ["Any agent, any provider", "Real engine and model provider", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L30-L33"],
+  ["Fuzzy schedules", "A real fuzzy daily schedule", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8"],
+  ["Agent memory", "Real cache and repository memory", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/firewall-escape.md?plain=1#L59-L64"],
+  ["Ephemerals", "Real outputs that carry their own end", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/daily-news.md?plain=1#L65-L69"],
+  ["Patch to PR", "A real create-pull-request config", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L49-L56"],
+];
+// The panel's source link reads "View lines <first>–<last> at commit <short SHA>".
+const evidencePin = (href: string) => {
+  const [, sha, first, last] = /\/blob\/([0-9a-f]{7})[0-9a-f]{33}\/.*#L(\d+)-L(\d+)$/.exec(href)!;
+  return { sha, first: Number(first), last: Number(last), link: new RegExp(`lines ${first}–${last} at commit ${sha}`) };
+};
+
 test("publishes synthetic examples without profile assets or private source references", async ({ page, request }) => {
   const allowedAvatar = /^assets\/avatars\/(?:mona\.jpg|ducky\.jpg|mona-full\.png)$/;
   for (const asset of readdirSync(new URL("../public/cracktro/assets/", import.meta.url), { recursive: true }) as string[]) {
@@ -939,11 +956,15 @@ test("publishes synthetic examples without profile assets or private source refe
   // index.html loads runtime.js, captions.js, then deck.js; check all, in load order.
   const source = (await Promise.all(["runtime.js", "captions.js", "deck.js"].map(async file => (await request.get(`/gh-aw/cracktro/${file}`)).text()))).join("\n");
   const GO_FAN_PR = "https://github.com/github/gh-aw/pull/42945";
-  expect(source.replaceAll(GO_FAN_PR, "").match(/\bwho:\s|(?<![.\w])github(?:next)?\/(?!squad\b)[\w.-]+|\b[a-f0-9]{40}\b/i)).toBeNull();
+  // Show evidence panels link their bundled excerpts to the exact lines of public gh-aw workflows at a full commit SHA, in code view.
+  const EVIDENCE_LINK = /https:\/\/github\.com\/github\/gh-aw\/blob\/[0-9a-f]{40}\/\.github\/workflows\/[\w.-]+\.md\?plain=1#L\d+-L\d+/g;
+  expect(source.match(EVIDENCE_LINK)).toEqual(EVIDENCE_PERMALINKS.map(([, , href]) => href));
+  const unpinned = source.replace(EVIDENCE_LINK, "");
+  expect(unpinned.replaceAll(GO_FAN_PR, "").match(/\bwho:\s|(?<![.\w])github(?:next)?\/(?!squad\b)[\w.-]+|\b[a-f0-9]{40}\b/i)).toBeNull();
   for (const ref of source.match(/assets\/avatars\/[^"'`\s)]*/g) ?? []) expect(ref).toMatch(allowedAvatar);
   // Bring your own key shows a fictitious vendor-neutral router as a literal COPILOT_PROVIDER_BASE_URL (code text, not a link).
   const BYOK_ENDPOINT = "https://myrouter.example.com/v1";
-  expect(source.match(/https:\/\/[^"'\s]+/g)).toEqual(["https://github.github.com/gh-aw/introduction/overview/", "https://api.github.com/repositories/", BYOK_ENDPOINT, GO_FAN_PR, "https://github.com/chrizbo/agentics-beyond-code"]);
+  expect(unpinned.match(/https:\/\/[^"'\s]+/g)).toEqual(["https://github.github.com/gh-aw/introduction/overview/", "https://api.github.com/repositories/", BYOK_ENDPOINT, GO_FAN_PR, "https://github.com/chrizbo/agentics-beyond-code"]);
 
   const externalRequests: string[] = [];
   const errors: string[] = [];
@@ -1029,6 +1050,85 @@ test("pulses glows by fading static layers instead of re-blurring shadows every 
       .map(effect => [...new Set(effect.getKeyframes().flatMap(k => Object.keys(k).filter(p => !["offset", "computedOffset", "easing", "composite"].includes(p))))])
   );
   expect(pulses).toEqual([["opacity"], ["opacity"], ["opacity"], ["opacity"]]);
+});
+
+test("each slide's Evidence button opens its bundled excerpt with a code-view permalink", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  for (const [heading, title, href] of EVIDENCE_PERMALINKS) {
+    await page.goto(`/gh-aw/cracktro/#${slideNo(heading)}`);
+    await expect(page.locator(".slide.active h2")).toHaveText(heading);
+    const trigger = page.locator(".slide.active").getByRole("button", { name: "Show evidence" });
+    await expect(trigger).toHaveText("Evidence");
+    await trigger.click();
+    const panel = page.getByRole("dialog", { name: title });
+    await expect(panel).toBeVisible();
+    await expect(panel.locator("mark.evd-l").first()).toBeVisible();
+    await expect(panel.getByRole("link", { name: evidencePin(href).link })).toHaveAttribute("href", href);
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(trigger).toBeFocused();
+  }
+  expect(errors).toEqual([]);
+});
+
+test("Show evidence holds the Patch to PR demo over a bundled, pinned YAML excerpt and resumes it", async ({ page }) => {
+  const errors: string[] = [];
+  const requests: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1000);
+  await page.goto(`/gh-aw/cracktro/#${slideNo("Patch to PR")}`);
+  await expect(page.locator(".slide.active h2")).toHaveText("Patch to PR");
+  await page.clock.runFor(1500);
+  const diagram = page.locator(".slide.active svg[data-run]");
+  const run = await diagram.getAttribute("data-run");
+  const step = await diagram.getAttribute("data-step");
+  expect(Number(step)).toBeGreaterThan(0);
+  // Opening the panel must not touch the network: the excerpt ships in deck.js (a lazily loaded webfont is the only allowed request).
+  page.on("request", request => {
+    if (request.resourceType() !== "font") requests.push(request.url());
+  });
+
+  const trigger = page.locator(".slide.active").getByRole("button", { name: "Show evidence" });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const panel = page.getByRole("dialog", { name: "A real create-pull-request config" });
+  await expect(panel).toBeVisible();
+  await expect(panel.locator(".evd-code")).toContainText("create-pull-request:");
+  await expect(panel.locator(".evd-code")).toContainText("protected-files: fallback-to-issue");
+  await expect(panel.locator("mark.evd-l")).toHaveText([/excluded-files:/, /\.lock\.yml/, /protected-files: fallback-to-issue/]);
+  // Lines 6-8 of the excerpt (excluded-files, its lock-file glob, protected-files) are highlighted, wherever the pin puts them.
+  const href = EVIDENCE_PERMALINKS.find(([heading]) => heading === "Patch to PR")![2];
+  const pin = evidencePin(href);
+  expect(await panel.locator("mark.evd-l").evaluateAll(marks => marks.map(m => (m as HTMLElement).dataset.line))).toEqual([5, 6, 7].map(k => String(pin.first + k)));
+  const source = panel.getByRole("link", { name: pin.link });
+  await expect(source).toHaveAttribute("href", href);
+  await expect(source).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(panel.getByRole("button", { name: /Close/ })).toBeFocused();
+  // Tab cycles inside the panel instead of reaching the slide or the toolbar.
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("Tab");
+    expect(await panel.evaluate(d => d.contains(document.activeElement))).toBe(true);
+  }
+  // The demo holds while the panel is open.
+  await page.clock.runFor(10_000);
+  await expect(diagram).toHaveAttribute("data-run", run!);
+  await expect(diagram).toHaveAttribute("data-step", step!);
+
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(page.locator(".slide.active h2")).toHaveText("Patch to PR");
+  expect(new URL(page.url()).hash).toBe("#patch-to-pr");
+  await expect(diagram).toHaveAttribute("data-run", run!);
+  await expect(diagram).toHaveAttribute("data-step", step!);
+  // ...and resumes from that point.
+  await page.clock.runFor(800);
+  await expect(diagram).toHaveAttribute("data-run", run!);
+  expect(Number(await diagram.getAttribute("data-step"))).toBeGreaterThan(Number(step));
+  expect(requests).toEqual([]);
+  expect(errors).toEqual([]);
 });
 
 test.describe("agentic engineering slides", () => {
@@ -1631,7 +1731,7 @@ const TINY_DECK = `<!doctype html><html lang="en"><head><meta charset="utf-8"><t
         slide("outro", "Goodbye", reveal),
         slide("part", "Alpha", { notes: "What: <b>bold</b> stays text\\nWhy: Labels split cues.", ...(examples ? { key: "alpha" } : {}) }),
         ...(examples ? [slide("part", "Alpha example", { under: "alpha" })] : []),
-        slide("part", "Beta"),
+        slide("part", "Beta", query.has("evidence") ? { evidence: { kind: "run", title: "Tiny run", lines: ["ok"], first: 1, href: "https://github.github.com/gh-aw/introduction/overview/" } } : {}),
       ];
     },
     bands: { part: ["Part one", "The only band"] },
@@ -2292,6 +2392,38 @@ test.describe("reusable runtime", () => {
 
     await presenter.close({ runBeforeUnload: true });
     await expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(errors).toEqual([]);
+    expect(pErrors).toEqual([]);
+  });
+
+  test("opens and closes a Show evidence panel in both linked presenter and audience windows", async ({ page }) => {
+    await fakeFullscreen(page);
+    await page.context().route("**/gh-aw/cracktro/tiny.html*", route => route.fulfill({ contentType: "text/html", body: TINY_DECK }));
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?fs=none&evidence#beta");
+    await page.keyboard.press("k");
+    const [presenter] = await Promise.all([page.waitForEvent("popup"), page.keyboard.press("p")]);
+    const pErrors: string[] = [];
+    presenter.on("pageerror", error => pErrors.push(error.message));
+    await expect(presenter.locator(".prv-st")).toHaveText("Audience connected");
+    await expect(heading(presenter)).toHaveText("Beta");
+    // opened in the presenter window: the audience sees the same panel and stays in kiosk mode
+    await presenter.locator(".slide.active").getByRole("button", { name: "Show evidence" }).click();
+    const panel = (p: typeof page) => p.getByRole("dialog", { name: "Tiny run" });
+    await expect(panel(presenter)).toBeVisible();
+    await expect(panel(page)).toBeVisible();
+    await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
+    await expect(page.locator("body")).toHaveClass(/\bevd-hold\b/);
+    // closed in either window: both resume
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+    await expect(panel(presenter)).toBeHidden();
+    await expect(presenter.locator("body")).not.toHaveClass(/\bevd-hold\b/);
+    await presenter.locator(".slide.active").getByRole("button", { name: "Show evidence" }).click();
+    await expect(panel(page)).toBeVisible();
+    await presenter.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+    await expect(page.locator("body")).not.toHaveClass(/\bevd-hold\b/);
+    await presenter.close({ runBeforeUnload: true });
     expect(errors).toEqual([]);
     expect(pErrors).toEqual([]);
   });

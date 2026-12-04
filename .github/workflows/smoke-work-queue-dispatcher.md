@@ -76,7 +76,7 @@ jobs:
         uses: ./actions/setup
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
-      - name: Open smoke failure issue assigned to elefthei
+      - name: Open smoke failure issue for Scooby Doo
         uses: actions/github-script@v9.0.0
         env:
           SMOKE_AGENT_RESULT: ${{ needs.agent.result }}
@@ -128,8 +128,8 @@ jobs:
               owner,
               repo,
               title,
-              labels: ["automation", "testing", "backlog:run-alerts"],
-              assignees: ["elefthei"],
+              // Unassigned on purpose: Scooby Doo skips issues that already have an assignee.
+              labels: ["automation", "testing", "backlog:run-alerts", "scooby-snack"],
             }, report);
             core.info(`Opened issue #${issue.data.number}`);
 steps:
@@ -198,10 +198,11 @@ resource effects.
 
 Trusted admission verification rejects a missing or blocked submission and any
 dispatch; an always-running downstream check also rejects skipped or failed
-jobs. A failed check opens a `[WorkQueue Health]` issue assigned to
-`elefthei`. The companion `smoke-work-queue-monitor` workflow judges dispatch
-and worker health from the maintenance dispatcher's Claims; do not wait for
-workers in this run.
+jobs. A failed check opens an unassigned `[WorkQueue Health]` issue labelled
+`scooby-snack`, which the Scooby Doo work queue hands to the Copilot coding
+agent. The companion `smoke-work-queue-monitor` workflow judges dispatch and
+worker health from the maintenance dispatcher's Claims; do not wait for workers
+in this run.
 
 `effect_contract: {kind: "none"}` forbids Claim resource effects, not framework
 queue bookkeeping. Queue ledger commits, tracking Issues, labels, and Claim
