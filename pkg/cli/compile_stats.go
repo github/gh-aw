@@ -201,7 +201,7 @@ func printCompilationSummary(stats *CompilationStats, showAllErrors bool) {
 				}
 
 				if report.RecoveryPlan != nil && len(report.RecoveryPlan.Steps) > 0 {
-					fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr("💡 Recovery plan:"))
+					fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr("Recovery plan:"))
 					for i, step := range report.RecoveryPlan.Steps {
 						fmt.Fprintln(os.Stderr, console.FormatListItemStderr(fmt.Sprintf("%d. %s", i+1, step)))
 					}

@@ -11,6 +11,15 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 )
 
+func TestDisplaySecurityAdvisoriesPlainHeader(t *testing.T) {
+	output := captureAuditGroupStderr(t, func() {
+		DisplaySecurityAdvisories([]SecurityAdvisory{{Severity: "high", Package: "example"}})
+	})
+	if !strings.HasPrefix(output, "✗ SECURITY ADVISORIES\n") {
+		t.Errorf("unexpected advisory header: %q", output)
+	}
+}
+
 func TestFormatAge(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
