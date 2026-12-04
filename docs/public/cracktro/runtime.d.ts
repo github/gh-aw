@@ -95,7 +95,7 @@ declare namespace CracktroDeck {
     detune?: number;
     /** Semitones added to the band music. */
     transpose?: number;
-    /** A MUSIC key played on every band, or false for the slide whoosh only. */
+    /** A synth `music` key played on every band, or false for the slide whoosh only. */
     music?: string | false;
     /** Echo (delay feedback and wet) multiplier. */
     echo?: number;
@@ -134,6 +134,106 @@ declare namespace CracktroDeck {
     clock?: { tick?(n: number, at?: number): void; ring?(): void };
     /** Optional: a short chime; the break timer falls back to it when `clock.ring` is missing. */
     notify?(human?: boolean): void;
+  }
+
+  /** One declarative note for CracktroDeck.synth, `at` seconds after the sound starts. */
+  interface SynthEvent {
+    /** tone: two detuned oscillators through a closing filter; bell: four inharmonic partials; pad: a slow filtered chord; osc: one oscillator with an optional pitch slide; click: a short noise tick. */
+    voice: "tone" | "bell" | "pad" | "osc" | "click";
+    /** Seconds after the start; default 0. */
+    at?: number;
+    /** MIDI note number (69 = A4), or a list: together, or `every` seconds apart (a pad always plays a list as one chord). tone, bell and pad follow the band's `prog` shift and the skin's transpose. */
+    note?: number | number[];
+    /** Seconds between the notes of a list (an arpeggio); default 0. */
+    every?: number;
+    /** Length in seconds. */
+    dur?: number;
+    /** Peak gain, about 0.01 (quiet) to 0.2 (loud). */
+    vol?: number;
+    /** Oscillator type (a skin's `wave` overrides it for tone and pad). */
+    type?: OscillatorType;
+    /** tone and pad: lowpass cutoff in Hz. */
+    cutoff?: number;
+    /** tone: detune spread in cents. */
+    detune?: number;
+    /** osc and click: frequency in Hz (osc may use `note` instead). */
+    hz?: number;
+    /** osc: end frequency in Hz of a slide over `dur`, or `toNote` as a MIDI note. */
+    to?: number;
+    toNote?: number;
+    /** osc: attack in seconds. */
+    attack?: number;
+    /** click: bandpass Q. */
+    q?: number;
+    /** Stereo position -1 (left) to 1 (right). */
+    pan?: number;
+    /** Skip the echo (the dry bus that outlives slide changes); for timers and alarms. */
+    dry?: boolean;
+  }
+
+  /** A sound body: an event list, or a function scheduling voices at audio time `t` with the method's arguments. */
+  type SynthBody = SynthEvent[] | ((t: number, ...args: any[]) => void);
+
+  /** A named in-slide sound (`sfx.<name>(...args)`). */
+  type SynthSound =
+    | SynthBody
+    | {
+        events?: SynthEvent[];
+        play?: (t: number, ...args: any[]) => void;
+        /** Drop a call closer than this many seconds to the last one played (rapid demo events). */
+        gap?: number;
+        /** Play even after the 15-second in-slide cue window (break-timer and alarm sounds). */
+        always?: boolean;
+      };
+
+  /** Declaration for CracktroDeck.synth. */
+  interface SynthDef {
+    /** Band music by name (Theme.music), played on each slide change after the whoosh. */
+    music?: Record<string, SynthBody>;
+    /** In-slide sounds, each exposed as a method on the returned Sound. */
+    sounds?: Record<string, SynthSound>;
+    /** Muted until the viewer presses M (when no choice is saved); default false. */
+    muted?: boolean;
+    /** localStorage key for the mute choice; default "aw-mute". */
+    storage?: string;
+    /** Set false to drop the slide-change whoosh. */
+    whoosh?: boolean;
+    /** Extra or replacement methods (e.g. `techno`, `clock`) built from the voice kit. */
+    extend?(kit: SynthKit, sound: Sound): Record<string, any>;
+  }
+
+  /** Voices and buses for synth functions; `ac`, `out`, `master` and `dry` are null until the first unmuted sound. */
+  interface SynthKit {
+    readonly ac: AudioContext | null;
+    /** The current slide's bus (faded by every slide change). */
+    readonly out: GainNode | null;
+    /** Persistent bus into the echo and compressor. */
+    readonly master: GainNode | null;
+    /** Persistent echo-free bus. */
+    readonly dry: GainNode | null;
+    /** The active skin's sound style. */
+    readonly style: SoundStyle;
+    readonly muted: boolean;
+    /** Create or resume the audio context; null without WebAudio. */
+    init(): AudioContext | null;
+    /** MIDI note to Hz. */
+    hz(note: number): number;
+    env(gain: GainNode, t: number, attack: number, peak: number, release: number): void;
+    noise(): AudioBuffer;
+    tone(note: number, t: number, opts?: { type?: OscillatorType; dur?: number; vol?: number; cutoff?: number; detune?: number; dest?: AudioNode }): void;
+    bell(note: number, t: number, vol?: number, dur?: number, dest?: AudioNode): void;
+    osc(type: OscillatorType, hz: number, t: number, dur: number, vol: number, opts?: { f1?: number; dest?: AudioNode; a?: number }): void;
+    click(t: number, hz?: number, vol?: number, q?: number, dest?: AudioNode): void;
+    pad(notes: number[], t: number, dur: number, vol?: number, type?: OscillatorType, cutoff?: number, dest?: AudioNode): void;
+    /** A stereo panner into the slide bus. */
+    pan(position: number): AudioNode;
+    whoosh(t: number, direction: number): void;
+    /** Run `fn(t)` now unless muted. */
+    play(fn: (t: number) => void): void;
+    /** Like play, but only within 15 seconds of the last slide change or step. */
+    cue(fn: (t: number) => void): void;
+    /** Schedule an event list at `t`. */
+    schedule(events: SynthEvent[], t: number): void;
   }
 
   interface Services {
@@ -284,6 +384,8 @@ declare namespace CracktroDeck {
     /** A Show evidence button for a slide: it opens `cfg` in a modal panel and holds the slide (clock, tick, CSS animations) until Esc or Close returns focus to it; a linked presenter or audience window opens and closes the same panel. Throws on an invalid config. */
     evidence(cfg: Evidence): HTMLButtonElement;
     create(config?: Config): Controller;
+    /** A WebAudio synth for `config.sound` from a declaration of band music and in-slide sounds (or a function of the voice kit returning one). */
+    synth(def?: SynthDef | ((kit: SynthKit) => SynthDef)): Sound & Record<string, any>;
     /** The controller the last `create()` returned, or `null` before one ran; scripts and tests reach the running deck here. */
     deck(): Controller | null;
     /** The resolved family list for a type role, for canvas text (ctx.font cannot read CSS variables). */

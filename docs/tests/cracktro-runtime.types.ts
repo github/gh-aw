@@ -62,3 +62,19 @@ const listed: CracktroDeck.SlideInfo[] = controller.list();
 const report: CracktroDeck.VoiceReport = controller.voiceSync();
 const running: CracktroDeck.Controller | null = CracktroDeck.deck();
 void [listed, report, running];
+
+const declared = CracktroDeck.synth({
+  muted: true,
+  storage: "my-mute",
+  music: { intro: [{ voice: "bell", note: [60, 64, 67], every: 0.09, vol: 0.06 }], drone: t => void t },
+  sounds: {
+    chime: [{ voice: "osc", type: "triangle", hz: 220, to: 880, pan: 0.6, dry: true }],
+    pop: { gap: 0.07, play: (t, n: number) => void (t + n) },
+    ring: { events: [{ voice: "click", hz: 2000, q: 3 }], always: true },
+  },
+});
+declared.chime();
+CracktroDeck.create({ sound: declared });
+CracktroDeck.synth(kit => ({ extend: () => ({ techno: (k: number) => kit.osc("sine", kit.hz(36), kit.ac?.currentTime ?? 0, k, 0.1, { dest: kit.dry ?? undefined }) }) }));
+// @ts-expect-error unknown voice
+CracktroDeck.synth({ sounds: { x: [{ voice: "kazoo" }] } });

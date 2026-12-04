@@ -5,7 +5,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkSource, installSource, LAYOUT, rawUrl, readLayout, starterSlides } from "./scaffold.mjs";
+import { runInNewContext } from "node:vm";
+import { checkSource, installSource, LAYOUT, rawUrl, readLayout, starterDeck, starterSlides } from "./scaffold.mjs";
 import { parseSlides } from "../../../docs/src/lib/cracktro/slides.js";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -38,14 +39,53 @@ test("scaffold writes a valid starter deck and keeps existing talk files", () =>
   const run = () => execFileSync("node", [SCAFFOLD, "--from", ROOT, "--dir", "deck", "--title", "My <talk>"], { cwd: dir, encoding: "utf8" });
   assert.match(run(), /new: deck\/index\.html, deck\/deck\.js, deck\/slides\.md/);
   const slides = parseSlides(readFileSync(join(dir, "deck/slides.md"), "utf8"));
-  assert.deepEqual(slides.map(s => s.id), ["title", "getting-started"]);
+  assert.equal(slides[0].heading, "My <talk>");
+  assert.deepEqual(
+    slides.slice(1, 6).map(slide => slide.id),
+    ["features", "feature-stage", "feature-sound-and-skins", "feature-interaction", "feature-data-story"]
+  );
   const deck = readFileSync(join(dir, "deck/deck.js"), "utf8");
-  for (const s of slides) assert.match(deck, new RegExp(`id: "${s.id}"`));
+  assert.match(deck, /const TITLE = "My <talk>";/);
+  assert.ok(deck.indexOf('group: "features"') < deck.indexOf('group: "build"'));
+  // Every slide list section matches a slide object id, or a band header's pinned id in BANDS.
+  for (const s of slides) assert.match(deck, new RegExp(`id: "${s.id}"|\\[[^\\]]*"${s.id}"\\],`), s.id);
+  for (const id of [
+    "navigate",
+    "kiosk-captions-and-voice",
+    "features",
+    "feature-stage",
+    "feature-sound-and-skins",
+    "feature-interaction",
+    "feature-data-story",
+    "prompt-the-skill",
+    "data-driven-augmentation",
+    "show-evidence",
+    "slide-map-and-timer",
+    "how-the-voice-works",
+    "design-a-theme",
+    "sound-is-data",
+    "make-it-yours",
+  ])
+    assert.ok(
+      slides.some(s => s.id === id),
+      id
+    );
+  assert.match(deck, /CracktroDeck\.synth\(\{\s*muted: true/);
   execFileSync("node", ["--check", join(dir, "deck/deck.js")]);
   assert.match(readFileSync(join(dir, "deck/index.html"), "utf8"), /<title>My &lt;talk&gt;<\/title>/);
   assert.deepEqual(readFileSync(join(dir, "deck/runtime.js")), readFileSync(join(ROOT, "docs/public/cracktro/runtime.js")));
+  writeFileSync(join(dir, "deck/deck.js"), "// my talk\n");
   assert.match(run(), /new: none/);
+  assert.equal(readFileSync(join(dir, "deck/deck.js"), "utf8"), "// my talk\n");
   assert.equal(parseSlides(starterSlides("Talk"))[0].heading, "Talk");
+});
+
+test("scaffold defaults the starter title to Cracktro", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cracktro-default-title-"));
+  execFileSync("node", [SCAFFOLD, "--from", ROOT, "--dir", "deck"], { cwd: dir, encoding: "utf8" });
+  assert.match(readFileSync(join(dir, "deck/index.html"), "utf8"), /<title>Cracktro<\/title>/);
+  assert.match(readFileSync(join(dir, "deck/deck.js"), "utf8"), /const TITLE = "Cracktro";/);
+  assert.equal(parseSlides(readFileSync(join(dir, "deck/slides.md"), "utf8"))[0].heading, "Cracktro");
 });
 
 test("readLayout parses front matter keys", () => {
@@ -66,4 +106,112 @@ test("scaffold follows the layout file and refuses to guess without one", () => 
   assert.ok(existsSync(join(dir, "site/static/talk/runtime.js")));
   assert.ok(existsSync(join(dir, ".github/talk/slides.md")));
   assert.ok(!existsSync(join(dir, "site/static/talk/slides.md")));
+});
+
+class TestElement {
+  constructor(tag, attrs = {}, children = []) {
+    this.tag = tag;
+    this.attrs = { ...attrs };
+    this.dataset = {};
+    this.children = children.flat(Infinity).filter(child => child != null);
+    const classes = new Set((attrs.class || "").split(/\s+/).filter(Boolean));
+    this.classList = {
+      contains: name => classes.has(name),
+      toggle: (name, enabled) => (enabled ? classes.add(name) : classes.delete(name)),
+    };
+  }
+  setAttribute(name, value) {
+    this.attrs[name] = String(value);
+  }
+  getAttribute(name) {
+    return this.attrs[name];
+  }
+  descendants() {
+    return this.children.flatMap(child => (child instanceof TestElement ? [child, ...child.descendants()] : []));
+  }
+  querySelectorAll(selector) {
+    assert.equal(selector, "[data-at]");
+    return this.descendants().filter(child => child.getAttribute("data-at") !== undefined);
+  }
+  get textContent() {
+    return this.children.map(child => (child instanceof TestElement ? child.textContent : String(child))).join("");
+  }
+}
+
+function loadStarter(reducedMotion = false, testSound = {}) {
+  let config;
+  const api = { synth: () => testSound, create: value => (config = value), reducedMotion: () => reducedMotion };
+  runInNewContext(starterDeck("Test"), {
+    window: { CracktroDeck: api },
+    CracktroDeck: api,
+    document: { createElementNS: (_namespace, tag) => new TestElement(tag) },
+  });
+  return config.slides({
+    h: (tag, attrs, ...children) => new TestElement(tag, attrs, children),
+    letters: text => text,
+    resetIndex: () => {},
+  });
+}
+
+test("starter chart builds an honest, accessible data story and supports reduced motion", () => {
+  const slide = loadStarter().find(item => item.id === "feature-data-story");
+  const nodes = slide.el.descendants();
+  const chart = nodes.find(node => node.classList.contains("ct-chart"));
+  const bars = nodes.filter(node => node.classList.contains("ct-chart-bar"));
+  const lines = nodes.filter(node => node.classList.contains("ct-chart-line"));
+  assert.deepEqual(
+    bars.map(bar => Number(bar.textContent)),
+    [3, 4, 5, 5, 6, 7, 8, 14]
+  );
+  slide.enter(1);
+  assert.match(chart.getAttribute("aria-label"), /Illustrative.*zero to 16/);
+  assert.ok(lines.every(line => !line.classList.contains("on")));
+  slide.onNext();
+  assert.match(chart.getAttribute("aria-label"), /fictional reference is 8 minutes/);
+  assert.ok(lines[0].classList.contains("on"));
+  slide.onNext();
+  assert.match(chart.getAttribute("aria-label"), /median is 5\.5 minutes/);
+  slide.onNext();
+  assert.match(chart.getAttribute("aria-label"), /14 minutes, 6 above/);
+  assert.ok(bars[7].classList.contains("focus"));
+  assert.equal(slide.onNext(), false);
+  slide.onPrev();
+  assert.ok(!bars[7].classList.contains("focus"));
+
+  const still = loadStarter(true).find(item => item.id === "feature-data-story");
+  still.enter(1);
+  assert.equal(still.el.dataset.step, "3");
+});
+
+test("starter data example reveals matching source rows and cards", () => {
+  const slide = loadStarter().find(item => item.id === "data-driven-augmentation");
+  const nodes = slide.el.descendants();
+  const rows = nodes.filter(node => node.classList.contains("ct-code-line"));
+  const cards = nodes.filter(node => node.classList.contains("ct-data-items"))[0].children;
+  slide.enter(1);
+  for (let i = 0; i < cards.length; i++) {
+    assert.match(rows[i].textContent, new RegExp(cards[i].children[1].textContent));
+    slide.onNext();
+    assert.ok(rows[i].classList.contains("on"));
+    assert.ok(cards[i].classList.contains("on"));
+    if (i + 1 < cards.length) assert.ok(!cards[i + 1].classList.contains("on"));
+  }
+  slide.onPrev();
+  assert.ok(!rows[2].classList.contains("on"));
+  assert.ok(!cards[2].classList.contains("on"));
+});
+
+test("sound demo reopens its cue window before playing a reveal", () => {
+  const calls = [];
+  const sound = {
+    muted: false,
+    touch: () => calls.push("touch"),
+    chime: () => calls.push("chime"),
+    chord: () => calls.push("chord"),
+    sweep: () => calls.push("sweep"),
+  };
+  const slide = loadStarter(false, sound).find(item => item.id === "sound-is-data");
+  slide.enter(1);
+  assert.equal(slide.onNext(), true);
+  assert.deepEqual(calls, ["touch", "chime"]);
 });

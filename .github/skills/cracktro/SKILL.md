@@ -131,7 +131,7 @@ done
 Then, from the repository root:
 
 1. Discover the layout: follow `setup.md` (docs system, static folder, Pages deployment, preview, integrations) and write `.github/cracktro.md`.
-2. Scaffold: `node .agents/skills/cracktro/scaffold.mjs [--title TEXT]`. It vendors the engine (`runtime.js`, `runtime.d.ts`, Monaspace and Mona Sans fonts) into `deck` from the repository and ref in the installed `SKILL.md` metadata (else `github/gh-aw` `main`; `--source OWNER/REPO --ref REF`, which also need `--trust-source`, or a local `--from PATH` override it), and writes a starter `index.html`, `deck.js` and `slides` file only when missing, titled with your repository name. Rerun it to update the engine. Without a layout it stops; `--dir DIR` bypasses it.
+2. Scaffold: `node .agents/skills/cracktro/scaffold.mjs [--title TEXT]`. It vendors the engine (`runtime.js`, `runtime.d.ts`, Monaspace and Mona Sans fonts) into `deck` from the repository and ref in the installed `SKILL.md` metadata (else `github/gh-aw` `main`; `--source OWNER/REPO --ref REF`, which also need `--trust-source`, or a local `--from PATH` override it), and writes a starter `index.html`, `deck.js` and `slides` file only when missing, titled with your repository name. The starter (`starter/`) is a cracktro about cracktro: a tutorial on navigation, kiosk, drawing, prompting this skill, the voice, themes (`../cracktro-theme/SKILL.md`), declarative sound and publishing; replace its slides with your talk. Rerun it to update the engine. Without a layout it stops; `--dir DIR` bypasses it.
 3. Default deck (optional): follow `default-deck.md` to generate a talk about this repository's agentic workflows.
 4. Preview per the layout's Preview entry; publish per its Before publishing entry.
 
@@ -147,7 +147,7 @@ Talk content to write yourself (never copy gh-aw's): `deck.js` slides, `ops-visu
 | `---------- helpers ----------` | From the runtime: `h(tag, attrs, ...kids)` DOM; `letters(text, cls)` per-letter headings (`l-grad`, `l-out`); `resetIndex()`; `font(role)` resolved `sans`/`display`/`mono` family for canvas text. |
 | `---------- slides ----------` | One `{ ... slides.push({...}) }` block per slide after a `// Title: summary` comment. |
 | `const OCTI` | Octicon paths for `ico(name,x,y,size,fill)`. |
-| `---------- sound:` | WebAudio synth `sfx` (methods in `mechanics.md`); `MUSIC` themes; `slide(dir, music, shift)` transposes `shift` semitones. |
+| `---------- sound:` | `CracktroDeck.synth({ music, sounds, … })` builds `sfx`: band `music` and named in-slide `sounds` as voice-event lists, or kit functions (`mechanics.md` Sound); `slide(dir, music, shift)` transposes `shift` semitones. |
 | `---------- band themes ----------` | `THEME` per band (see `mechanics.md`). |
 | `---------- start ----------` | `CracktroDeck.create({ width, height, css, slides, themes, bands, solo, prototypes, last, sound, tours, type, tokens, skins, skin })`; `TOURS` above it holds the hard-coded tours (`mechanics.md`), then `TYPE` (typography) and `SKINS` (`../cracktro-theme/SKILL.md`); `slides` may be a factory of `{ h, letters, resetIndex, sound, current }`. |
 | runtime.js `create`, `navigation`, `search`, `slide map`, `animated background` | Rows, headers, chrome; `go()`, keys, dots, notes, hash; `fz-` search; map; `THEME` canvas grid. |

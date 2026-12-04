@@ -1,6 +1,6 @@
 # Concept slide style
 
-The house style of the two "concept" slides, The factory mindset (`fmm-`) and Trust the process (`tp-`). Load it to restyle a slide in this look or to add a new concept slide. Also follow `brand.md` (colour, type) and `mechanics.md` (bands, `THEME`, `MUSIC`).
+The house style of the two "concept" slides, The factory mindset (`fmm-`) and Trust the process (`tp-`). Load it to restyle a slide in this look or to add a new concept slide. Also follow `brand.md` (colour, type) and `mechanics.md` (bands, `THEME`, Sound).
 
 A concept slide states one idea of the talk as a manifesto: a light, quiet canvas, a problem line, a green answer line and one live visual metaphor. Use it sparingly, for the talk's turning points, never for product features, data or flows.
 
@@ -14,7 +14,7 @@ A concept slide states one idea of the talk as a manifesto: a light, quiet canva
    - Both: Mona Sans `"wght" 520–560, "wdth" 100`, `letter-spacing: -.02em`, `margin: 0` with explicit `margin-top` per line. This tight tracking is the established exception for these display statements; do not add more.
 4. **One live metaphor.** A single visual that animates in `tick(t)` and loops forever, built from the deck's own vocabulary (code glyphs, octicons such as `OCTI.merge`, pills, tiles); reset all state in `enter()`. Examples: the 7×7 tile grid flipping between code glyphs and green swatches (`fmm-grid`); the two-lane race of a slow and a fast pill filling while merge icons pop into a tray (`tp-vs`). Throttle work (`if (t - last < 110) return;`), use `setTimeout` only for short flip halves.
 5. **Horizontal split motion.** Elements fly in from the sides and leave the way they came; the slide itself does not take the vertical band push or fade (see CSS skeleton).
-6. **Own music.** One short `MUSIC` theme keyed by the `THEME`'s `music` that sonifies the metaphor (factory: metallic machinery ticks; trust: one heavy review `bell` against quick merge blips, then a resolving `pad`). Sync per-event `sfx` calls (`sfx.pop`, `sfx.step`) with visual events, sparingly (every 3rd blip).
+6. **Own music.** One short synth `music` theme keyed by the `THEME`'s `music` that sonifies the metaphor (factory: metallic machinery ticks; trust: one heavy review `bell` against quick merge blips, then a resolving `pad`). Sync per-event `sfx` calls (`sfx.pop`, `sfx.step`) with visual events, sparingly (every 3rd blip).
 7. **Notes.** Read the slide aloud as a short manifesto. If the visual implies numbers (durations, counts), say it is illustrative and mark the `slides.md` entry with Notes `illustrative`.
 
 ## Layouts
@@ -76,7 +76,7 @@ body.light .<p>-stop { color: #1f2328; } body.light .<p>-go { color: #116329; }
   const vis = h("div", { class: "<p>-vis" });
   let last = 0;
   slides.push({
-    group: "<id>", // own SOLO row + light THEME entry + MUSIC key
+    group: "<id>", // own SOLO row + light THEME entry + synth music key
     notes: "<Kicker>. <Problem line> <Answer line>.",
     enter() { last = 0; /* reset visual state */ },
     tick(t) { if (t - last < 110) return; last = t; /* advance the metaphor */ },
@@ -97,7 +97,7 @@ Optional and at most one per concept slide. Trust the process uses the only full
 ## Checklist
 
 - New, unused CSS prefix; base dark rules plus `body.light` overrides.
-- `SOLO`, `THEME` (light, gridless), `MUSIC` and `slides.md` section added together.
+- `SOLO`, `THEME` (light, gridless), the synth `music` entry and `slides.md` section added together.
 - One accent (green); a second hue only for a labelled comparison.
 - Answer line is the largest text; no `letters()`, gradients or glows.
 - Enter and exit are horizontal; slide-level `up-in`/`down-in`/`leaving` animations disabled.

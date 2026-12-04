@@ -52,7 +52,7 @@ First load `../cracktro/SKILL.md` and `../cracktro/brand.md`. `../cracktro/mecha
    - `faces: [{ family, src, weight?, stretch?, style?, range?, display? }]` is appended to the deck's faces. Ship any new font under `docs/public/cracktro/fonts/` with its licence.
 
    Canvas text follows the skin through `font(role)`.
-5. **Sound.** `sound` restyles the `sfx` synth:
+5. **Sound.** `sound` restyles the deck's `CracktroDeck.synth` voices and music:
 
    | Field | Effect |
    |---|---|
@@ -62,9 +62,9 @@ First load `../cracktro/SKILL.md` and `../cracktro/brand.md`. `../cracktro/mecha
    | `transpose` | shift in semitones |
    | `echo` | delay multiplier; 0 is dry |
    | `volume` | master volume multiplier |
-   | `music` | `false` plays only the transition whoosh; a `MUSIC` key (such as `title`, `process`, `finale`) plays that theme for every band |
+   | `music` | `false` plays only the transition whoosh; a `music` key of the synth declaration (such as `title`, `process`, `finale`) plays that theme for every band |
 
-   Grep `const MUSIC = ` for the keys.
+   Grep `CracktroDeck.synth(` and read its `music` keys.
 6. **Brand check** (`brand.md`): neutral canvas, one accent hue, no rainbow; Mona Sans stays the default sans. Body text `#e6edf3` needs at least 7:1 contrast and muted `#8b949e` at least 4:1 against the brightest glow overlap (`base` plus each `pal` colour). Never use red and green alone for opposing states. To check contrast, pass background colours as arguments:
    ```bash
    node -e 'const L=h=>{const c=h.match(/\w\w/g).map(x=>parseInt(x,16)/255).map(v=>v<=.03928?v/12.92:((v+.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2]};const r=(a,b)=>{const[x,y]=[L(a),L(b)].sort((p,q)=>q-p);return((x+.05)/(y+.05)).toFixed(2)};for(const bg of process.argv.slice(1))console.log(bg,"text",r("e6edf3",bg),"muted",r("8b949e",bg))' 030a18 06285e 0b3166
