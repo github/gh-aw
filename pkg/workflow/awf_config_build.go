@@ -69,14 +69,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 
 	// ── Network section ──────────────────────────────────────────────────────
 	if config.AllowedDomains != "" || (config.WorkflowData != nil && config.WorkflowData.NetworkPermissions != nil && config.WorkflowData.NetworkPermissions.ExplicitlyDefined) {
-		allowList := splitDomainList(config.AllowedDomains)
-		// AWF's domain validator rejects the IPv6 loopback literal.
-		allowList = slices.DeleteFunc(allowList, func(domain string) bool {
-			return domain == "::1"
-		})
-		if len(allowList) == 0 {
-			allowList = []string{}
-		}
+		allowList := buildAWFAllowDomains(splitDomainList(config.AllowedDomains))
 		awfConfig.Network = &AWFNetworkConfig{
 			AllowDomains: allowList,
 		}
@@ -372,14 +365,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	awfConfig.APIProxy = apiProxy
 
 	// ── Container section ─────────────────────────────────────────────────────
-	awfImageTag := buildAWFImageTagWithDigests(getAWFImageTag(firewallConfig), config.WorkflowData)
-	// A custom image manifest (sandbox.agent.images) is a closed set of digest-pinned
-	// references. AWF rejects it alongside imageTag, which would select a different
-	// effective image, so the compiler-owned tag is suppressed when it is configured.
-	containerImages := getSandboxAgentImages(config.WorkflowData)
-	if len(containerImages) > 0 {
-		awfImageTag = ""
-	}
+	awfImageTag, containerImages := resolveAWFContainerImages(config.WorkflowData, firewallConfig)
 	agentTimeout := resolveAWFAgentTimeoutMinutes(config.WorkflowData, firewallConfig)
 	if awfImageTag != "" || isArcDindTopology(config.WorkflowData) || agentTimeout > 0 || len(containerImages) > 0 || isNVXRuntime(config.WorkflowData) {
 		container := &AWFContainerConfig{
@@ -449,6 +435,38 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	}
 	awfConfigLog.Printf("Logging section: proxyLogsDir=%s, auditDir=%s", awfConfig.Logging.ProxyLogsDir, awfConfig.Logging.AuditDir)
 
+	return marshalAWFConfigJSON(&awfConfig, config.WorkflowData)
+}
+
+// buildAWFAllowDomains normalizes an allow list for network.allowDomains. An empty
+// list is kept as [] so that AWF blocks all egress.
+func buildAWFAllowDomains(domains []string) []string {
+	// AWF's domain validator rejects the IPv6 loopback literal.
+	allowList := slices.DeleteFunc(slices.Clone(domains), func(domain string) bool {
+		return domain == "::1"
+	})
+	if len(allowList) == 0 {
+		return []string{}
+	}
+	return allowList
+}
+
+// resolveAWFContainerImages returns the container image tag (with pinned digests)
+// and the custom image manifest for the AWF container section.
+func resolveAWFContainerImages(workflowData *WorkflowData, firewallConfig *FirewallConfig) (string, map[string]string) {
+	// A custom image manifest (sandbox.agent.images) is a closed set of digest-pinned
+	// references. AWF rejects it alongside imageTag, which would select a different
+	// effective image, so the compiler-owned tag is suppressed when it is configured.
+	containerImages := getSandboxAgentImages(workflowData)
+	if len(containerImages) > 0 {
+		return "", containerImages
+	}
+	return buildAWFImageTagWithDigests(getAWFImageTag(firewallConfig), workflowData), nil
+}
+
+// marshalAWFConfigJSON serializes an AWF config as compact JSON and, when the
+// compiler validates AWF configs, checks it against the embedded schema.
+func marshalAWFConfigJSON(awfConfig *AWFConfigFile, workflowData *WorkflowData) (string, error) {
 	jsonStr, err := jsonutil.MarshalCompactNoHTMLEscape(awfConfig)
 	if err != nil {
 		return "", fmt.Errorf("invalid AWF config values: expected generated output to be JSON-serializable; encountered serialization error: %w. This indicates a compiler bug; please report it", err)
@@ -456,7 +474,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 
 	awfConfigLog.Printf("AWF config JSON generated: %d bytes", len(jsonStr))
 
-	if config.WorkflowData != nil && config.WorkflowData.ValidateAWFConfig {
+	if workflowData != nil && workflowData.ValidateAWFConfig {
 		if err := validateAWFConfigJSON(jsonStr); err != nil {
 			return "", fmt.Errorf("invalid generated AWF config: expected awf-config JSON to satisfy the embedded schema; review the referenced field path and fix that workflow/frontmatter value: %w", err)
 		}

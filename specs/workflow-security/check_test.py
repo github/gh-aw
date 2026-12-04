@@ -478,7 +478,7 @@ class RuntimeCheckoutModelTest(unittest.TestCase):
             self.assertEqual(report["additional_models"],
                              ["RuntimeRepositoryCheckout", "StatusOnlyJob", "MCPCompile",
                               "HostArtifactCopy", "ActivationAdmission", "AdmissionConclusion",
-                              "IssueRelationshipAuthorization"])
+                              "IssueRelationshipAuthorization", "SafeOutputTargetAuthorization"])
             cases = {case["case"] for case in report["cases"]
                      if case["model"] == "RuntimeRepositoryCheckout"}
             self.assertEqual(cases, {"secure-runtime-checkout"} |
@@ -495,6 +495,30 @@ class RuntimeCheckoutModelTest(unittest.TestCase):
             self.assertEqual(sum(case["model"] == "AdmissionConclusion"
                                  for case in report["cases"]),
                              2 + len(check.CONCLUSION_MUTATIONS) + len(check.CONCLUSION_WITNESSES))
+            self.assertEqual(sum(case["model"] == "SafeOutputTargetAuthorization"
+                                 for case in report["cases"]), 23)
+
+
+class SafeOutputTargetModelTest(unittest.TestCase):
+    def test_runner_checks_declared_controls_and_witnesses(self):
+        model = (check.ROOT / "SafeOutputTargetAuthorization.tla").read_text()
+        config = (check.ROOT / "SafeOutputTargetAuthorization.cfg").read_text()
+        with patch.object(check, "run_case", return_value={}) as run_case:
+            cases = check.check_safe_output_targets("java", Path("fixture.jar"), Path("results"))
+        self.assertEqual(len(cases), 23)
+        self.assertEqual(run_case.call_args_list[0].args[3], "secure-safe-output-targets")
+        for call in run_case.call_args_list:
+            self.assertEqual(call.kwargs["model"], "SafeOutputTargetAuthorization")
+            invariant = call.kwargs.get("invariant")
+            if invariant is None:
+                continue
+            with self.subTest(case=call.args[3]):
+                self.assertRegex(model, rf"(?m)^{invariant}\s*==")
+                if call.kwargs.get("witness"):
+                    self.assertNotRegex(config, rf"(?m)^\s+{invariant}$")
+                else:
+                    self.assertIn(f'"{call.args[4]}"', model)
+                    self.assertRegex(config, rf"(?m)^\s+{invariant}$")
 
 
 class MCPCompileModelTest(unittest.TestCase):

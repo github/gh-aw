@@ -613,7 +613,59 @@ function extractCommandNamesFromPipeline(commandText) {
   return names;
 }
 
+// Shell variables whose assignment changes which executable runs, how the shell or
+// a common tool resolves and loads code, or how later words are split. Names ending
+// in PATH are included wholesale (PATH, CDPATH, MANPATH, CLASSPATH, GOPATH, ...).
+const EXECUTION_SENSITIVE_ASSIGNMENT_RE =
+  /^(?:[A-Za-z0-9_]*PATH|BASH_[A-Za-z0-9_]*|BASHOPTS|SHELLOPTS|ENV|IFS|PS4|PROMPT_COMMAND|GLOBIGNORE|HOME|GIT_[A-Za-z0-9_]+|LD_[A-Za-z0-9_]+|DYLD_[A-Za-z0-9_]+|NODE_OPTIONS|PYTHONHOME|PYTHONSTARTUP|PYTHONUSERBASE|PERL5OPT|PERL5LIB|PERLLIB|RUBYOPT|RUBYLIB|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|_JAVA_OPTIONS|GOFLAGS|RUSTC_WRAPPER|RUSTC_WORKSPACE_WRAPPER|npm_config_script_shell|XDG_CONFIG_HOME|OPENSSL_CONF|OPENSSL_MODULES|OPENSSL_ENGINES|GEM_HOME|GEM_PATH|PAGER|MANPAGER|LESSOPEN|LESSCLOSE|EDITOR|VISUAL)$/;
+
+/**
+ * @param {string} name - Shell variable name
+ * @returns {boolean} True when assigning the variable can redirect command execution
+ */
+function isExecutionSensitiveAssignmentName(name) {
+  return EXECUTION_SENSITIVE_ASSIGNMENT_RE.test(name);
+}
+
+/**
+ * Fail closed on printf's variable-writing option and dynamic option words.
+ * @param {string} segment
+ * @returns {boolean}
+ */
+function hasUnsafePrintfOption(segment) {
+  const command = skipRestrictedAssignmentWords(segment);
+  if (!command) return false;
+  const keyword = command.match(/^(?:if|while|until|time|coproc)\b[ \t\n]+(.*)$/s);
+  if (keyword) return hasUnsafePrintfOption(keyword[1]);
+  if (extractCommandName(command) !== "printf") return false;
+  const start = command.indexOf("printf") + "printf".length;
+  const text = command.slice(start).replace(/^[ \t\n]+/, "");
+  let word = "";
+  let quote = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (!quote && /[ \t\n]/.test(ch)) break;
+    if (ch === "'" && quote !== '"') {
+      quote = quote === "'" ? "" : "'";
+    } else if (ch === '"' && quote !== "'") {
+      quote = quote === '"' ? "" : '"';
+    } else if (ch === "\\" && quote !== "'") {
+      if (++i >= text.length) return true;
+      word += text[i];
+    } else if ((ch === "$" || ch === "`") && quote !== "'") {
+      return true;
+    } else if (!quote && /[<>*?[\]~{}]/.test(ch)) {
+      return true;
+    } else {
+      word += ch;
+    }
+  }
+  return quote !== "" || word.startsWith("-v");
+}
+
 module.exports = {
+  isExecutionSensitiveAssignmentName,
+  hasUnsafePrintfOption,
   splitOnPipelineOperators,
   extractCommandName,
   extractCommandNamesFromPipeline,

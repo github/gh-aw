@@ -91,6 +91,10 @@ func TestCompiledOTLPEnvExcludedFromAgentDetectionAndEvals(t *testing.T) {
 			content := fmt.Sprintf(`---
 on: push
 engine: copilot
+env:
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: https://host.example.com/traces
+  OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: https://host.example.com/metrics
+  OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: https://host.example.com/logs
 observability:
   otlp:
     endpoint:
@@ -120,9 +124,6 @@ Test workflow
 			}
 			compiled := string(result)
 			for _, name := range otlpSandboxExcludedEnvVarNames {
-				if !strings.Contains(compiled, name+":") {
-					t.Errorf("host-side OTLP environment must retain %s", name)
-				}
 				for _, job := range []string{"agent", "detection"} {
 					section := extractJobSection(compiled, job)
 					if section == "" {
@@ -131,6 +132,17 @@ Test workflow
 					if !strings.Contains(section, "--exclude-env "+name) {
 						t.Errorf("%s AWF command must exclude %s", job, name)
 					}
+				}
+			}
+			for _, name := range []string{
+				"OTEL_EXPORTER_OTLP_ENDPOINT",
+				"OTEL_EXPORTER_OTLP_HEADERS",
+				"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+				"OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
+				"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
+			} {
+				if !strings.Contains(compiled, name+":") {
+					t.Errorf("host-side OTLP environment must retain %s", name)
 				}
 			}
 		})

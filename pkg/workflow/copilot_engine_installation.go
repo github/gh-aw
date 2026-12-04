@@ -483,6 +483,39 @@ func generateAWFInstallationStep(version string, agentConfig *AgentSandboxConfig
 	return GitHubActionStep(stepLines)
 }
 
+// generateSandboxedRunAWFInstallationStep installs a native AWF executable in
+// runner-temp storage that is not mounted into sandboxed steps. It deliberately
+// does not add the private directory to PATH; callers use its absolute path.
+func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentSandboxConfig) GitHubActionStep {
+	if version == "" {
+		version = string(constants.DefaultFirewallVersion)
+	}
+
+	installCmd := "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /bin/bash \"${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh\" " + version
+	if agentConfig != nil && agentConfig.ChecksumsSHA256 != "" {
+		installCmd += " --checksums-sha256 " + agentConfig.ChecksumsSHA256
+	}
+	installCmd += " --rootless --sandboxed-run"
+
+	step := GitHubActionStep{
+		"      - name: Install AWF binary for sandboxed run steps",
+		"        if: always()",
+		"        shell: /bin/bash --noprofile --norc -e -o pipefail {0}",
+		"        env:",
+	}
+	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
+		step = append(step, "          "+name+": ''")
+	}
+	return append(step,
+		"        run: |",
+		"          test ! -e \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\"",
+		"          test ! -L \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\"",
+		"          umask 077",
+		"          mkdir \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\"",
+		"          "+installCmd,
+	)
+}
+
 // Docker enclaves keep the orchestrator rootless and delegate storage operations
 // only to the authenticated, version-matched upstream helper.
 const dockerEnclaveHelperInstallerSHA = "cff7d304f9a3fa7240dda32a101aef1bf2dad828759f8d1ecddea22ea2798cb7"

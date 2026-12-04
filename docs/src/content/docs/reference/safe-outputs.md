@@ -1671,6 +1671,8 @@ safe-outputs:
 
 **Target**: `"triggering"` (requires discussion event), `"*"` (any discussion), or number (specific discussion).
 
+Triggering and fixed targets ignore agent-supplied `discussion_number` values. With `target: "*"`, the agent must provide a discussion number or supported temporary ID.
+
 **Resolution Reasons**: `RESOLVED`, `DUPLICATE`, `OUTDATED`, `ANSWERED`.
 
 **`allow-body: false`**: When set, any `body` field the agent provides is dropped (a warning is logged) and the discussion is closed without posting a comment. Use this when you want to guarantee a clean close with no duplicate comment — for example, when a prior `add-comment` step already posted the summary.
@@ -1696,7 +1698,7 @@ safe-outputs:
 
 **Target**: `"triggering"` (requires discussion event), `"*"` (any discussion), or number (specific discussion).
 
-When using `target: "*"`, the agent must provide `discussion_number` in the output to identify which discussion to update.
+Triggering and fixed targets ignore agent-supplied `discussion_number` values. When using `target: "*"`, the agent must provide `discussion_number` (a number or a supported temporary ID) in the output to identify which discussion to update.
 
 ### Workflow Dispatch (`dispatch-workflow:`)
 
@@ -1903,7 +1905,7 @@ safe-outputs:
 
 #### Security
 
-- **Cross-repo allowlist** — At runtime the handler validates the target repository against the configured `repository` or `allowed_repositories` before calling the API (SEC-005).
+- **Repository allowlist** — At runtime the handler accepts only the configured `repository` or a target matching `allowed_repositories`, including when the agent selects the workflow's own repository. An empty allowlist does not permit overriding a configured repository (SEC-005).
 - **Staged mode** — Supports `staged: true` for preview without dispatching.
 
 ### Agent Session Creation (`create-agent-session:`)

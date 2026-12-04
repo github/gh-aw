@@ -3033,6 +3033,12 @@
                     }
                   ]
                 },
+                "network": {
+                  "$ref": "#/$defs/runStepNetwork"
+                },
+                "sandbox": {
+                  "$ref": "#/$defs/runStepSandbox"
+                },
                 "timeout-minutes": {
                   "description": "The maximum number of minutes to run the step before killing the process.",
                   "oneOf": [
@@ -4759,7 +4765,15 @@
               },
               {
                 "type": "object",
-                "additionalProperties": true
+                "additionalProperties": true,
+                "properties": {
+                  "network": {
+                    "$ref": "#/$defs/runStepNetwork"
+                  },
+                  "sandbox": {
+                    "$ref": "#/$defs/runStepSandbox"
+                  }
+                }
               }
             ]
           },
@@ -4806,7 +4820,15 @@
               },
               {
                 "type": "object",
-                "additionalProperties": true
+                "additionalProperties": true,
+                "properties": {
+                  "network": {
+                    "$ref": "#/$defs/runStepNetwork"
+                  },
+                  "sandbox": {
+                    "$ref": "#/$defs/runStepSandbox"
+                  }
+                }
               }
             ]
           },
@@ -4841,7 +4863,15 @@
               },
               {
                 "type": "object",
-                "additionalProperties": true
+                "additionalProperties": true,
+                "properties": {
+                  "network": {
+                    "$ref": "#/$defs/runStepNetwork"
+                  },
+                  "sandbox": {
+                    "$ref": "#/$defs/runStepSandbox"
+                  }
+                }
               }
             ]
           },
@@ -4872,7 +4902,15 @@
               },
               {
                 "type": "object",
-                "additionalProperties": true
+                "additionalProperties": true,
+                "properties": {
+                  "network": {
+                    "$ref": "#/$defs/runStepNetwork"
+                  },
+                  "sandbox": {
+                    "$ref": "#/$defs/runStepSandbox"
+                  }
+                }
               }
             ]
           },
@@ -17322,6 +17360,75 @@
         {
           "client-id": "${{ vars.APP_ID }}",
           "private-key": "${{ secrets.APP_PRIVATE_KEY }}"
+        }
+      ]
+    },
+    "runStepNetwork": {
+      "type": "object",
+      "description": "Step-level network policy for a run step. Declaring it runs the step's script inside the Agent Workflow Firewall (AWF) through a generated custom shell. An empty object or empty allowed list blocks all network access. The top-level network configuration is not inherited.",
+      "properties": {
+        "allowed": {
+          "type": "array",
+          "description": "Domains or ecosystem identifiers (e.g., defaults, node, python) the step may reach. Omit or leave empty to block all network access.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "blocked": {
+          "type": "array",
+          "description": "Domains or ecosystem identifiers to block. Blocked domains take precedence over allowed domains.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "firewall": {
+          "type": "object",
+          "description": "Firewall options for the step.",
+          "properties": {
+            "log-level": {
+              "type": "string",
+              "description": "AWF log level (default: info).",
+              "enum": ["debug", "info", "warn", "error"]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "examples": [
+        {
+          "allowed": ["defaults", "node"]
+        },
+        {
+          "allowed": []
+        }
+      ]
+    },
+    "runStepSandbox": {
+      "type": "object",
+      "description": "Step-level sandbox options for a run step. Declaring it runs the step's script inside the Agent Workflow Firewall (AWF). Without a step-level network, the step may reach the defaults ecosystem.",
+      "properties": {
+        "mounts": {
+          "type": "array",
+          "description": "Additional bind mounts in host-path:container-path[:ro|rw] format, using literal absolute paths.",
+          "items": {
+            "type": "string",
+            "pattern": "^/[^:]*:/[^:]*(:(ro|rw))?$"
+          }
+        },
+        "memory": {
+          "type": "string",
+          "description": "Container memory limit (e.g., 512m, 4g).",
+          "pattern": "^[0-9]+[bkmgBKMG]?$"
+        }
+      },
+      "additionalProperties": false,
+      "examples": [
+        {
+          "memory": "4g",
+          "mounts": ["/opt/cache:/opt/cache:ro"]
         }
       ]
     },
