@@ -33,6 +33,7 @@
   const EVIDENCE_KINDS = { yaml: "YAML excerpt", diff: "Pull request diff", run: "Recorded run" };
   const EVIDENCE_PIN = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/([0-9a-f]{40})\/[^#?\s]+\?plain=1#L(\d+)(?:-L(\d+))?$/;
   let evidenceShow = null; // set by create(): opens the panel for a config and its trigger button
+  const evidenceCfg = new WeakMap(); // button -> config, so a linked presenter or audience window opens the same panel
   /** @param {CracktroDeck.Evidence} cfg */
   const evidence = cfg => {
     const { kind, title, lines, first, mark = [], href } = cfg || /** @type {any} */ ({});
@@ -58,6 +59,7 @@
       title: `Show evidence: ${EVIDENCE_KINDS[kind]}`,
       onclick: e => (e.stopPropagation(), evidenceShow?.(cfg, b)),
     });
+    evidenceCfg.set(b, cfg);
     b.innerHTML =
       '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/><path d="m10 12-2 2 2 2M14 12l2 2-2 2"/></svg><span>Evidence</span>';
     return b;
@@ -2558,7 +2560,8 @@
     // Messages: hello (on load) is answered by here { n, v, ink } (the newcomer adopts that slide, view and drawings);
     // go { n }; view { v } (a tour or view key, or null; sent before the move it causes); step { d, n };
     // key { n, key, code, shiftKey }; ink { n, shapes }; inkd { n, shape } (a drag in progress, at most once a frame);
-    // bye (on pagehide).
+    // evd { n, i } (the Show evidence panel of slide n's i-th .evb button opened, or i -1 closed: both windows hold and
+    // resume the slide together; see ---------- evidence ----------); bye (on pagehide).
     const ROLE = PRESENTER ? "presenter" : "audience";
     const SID_KEY = `cracktro-presenter:${location.pathname}`;
     const sidLoad = () => {
@@ -2694,6 +2697,7 @@
         setLinked(true);
         peerN = -1;
         inkLiveDrop();
+        evdDrop();
         if (cur >= 0) slides[cur].enter?.(1);
         post({ t: "here", n: cur, v: view?.key ?? null, ink: slides.map(s => (s.ink?.length ? inkOf(s) : null)) });
       } else if (m.t === "here") {
@@ -2704,9 +2708,11 @@
       } else if (!linked) return;
       else if (m.t === "bye") {
         inkLiveDrop();
+        evdDrop();
         setLinked(false);
       } else if (m.t === "go" && n >= 0) {
         inkLiveDrop();
+        evdDrop();
         adopt(n);
       } else if (m.t === "step" && n === cur && !redT) slides[cur][m.d < 0 ? "onPrev" : "onNext"]?.();
       else if (m.t === "key" && n === cur && !redT && typeof m.key === "string")
@@ -2727,6 +2733,7 @@
       else if (m.t === "view") applyView(m.v);
       else if (m.t === "ink" && n >= 0) inkSet(slides[n], m.shapes);
       else if (m.t === "inkd" && n >= 0) inkLiveShow(slides[n], m.shape);
+      else if (m.t === "evd" && n >= 0) evdPeerMsg(n, m.i);
     }
     connect();
     addEventListener("pagehide", () => post({ t: "bye" }));
@@ -3487,16 +3494,21 @@
     // The panel a slide's CracktroDeck.evidence(cfg) button opens (see helpers). While it is open the slide holds:
     // no tick, its CSS animations paused, and on close its clock skips the time held, so tick(t) continues from the
     // exact step. Native modal dialog: the rest of the page is inert; Tab wraps inside; Esc or Close dismisses it.
+    // A linked presenter or audience window opens and closes the same panel (evd message, see ---------- presenter ----------).
     const evd = h("dialog", { class: "evd", "aria-labelledby": "evd-t" });
     let evdTrigger = null,
       evdAt = 0,
-      evdSlide = -1;
+      evdSlide = -1,
+      evdPeer = false; // closed on a peer's message: not sent back, focus stays put
     const evdOpen = () => evd.open;
     document.body.append(evd);
+    const evbs = n => [...slides[n].el.querySelectorAll(".evb")];
     evidenceShow = (cfg, trigger) => {
       if (lobby || evd.open) return;
+      const peer = peerView;
       for (const d of [fz, smp, shr]) if (d.open) d.close();
-      if (kiosk) setKiosk(false);
+      // a peer's panel leaves this audience window's kiosk view as it is
+      if (kiosk && !peer) setKiosk(false);
       const { kind, title, file, lines, first, mark = [], note, href } = cfg;
       const last = first + lines.length - 1,
         pin = EVIDENCE_PIN.exec(href),
@@ -3528,7 +3540,21 @@
       document.body.classList.add("evd-hold");
       evd.showModal();
       close.focus({ preventScroll: true });
+      const i = linked && !peer && cur >= 0 ? evbs(cur).indexOf(trigger) : -1;
+      if (i >= 0) post({ t: "evd", n: cur, i });
     };
+    // a peer opened slide n's i-th evidence panel (i >= 0) or closed its panel (i < 0)
+    function evdPeerMsg(n, i) {
+      if (!Number.isInteger(i) || i < 0) return evdDrop();
+      const b = n === cur && !redT ? evbs(n)[i] : null,
+        cfg = b && evidenceCfg.get(b);
+      if (cfg) evidenceShow(cfg, b);
+    }
+    function evdDrop() {
+      if (!evd.open) return;
+      evdPeer = true;
+      evd.close();
+    }
     evd.addEventListener("keydown", e => {
       if (e.key !== "Tab") return;
       const f = [...evd.querySelectorAll("button, a[href], [tabindex='0']")];
@@ -3544,7 +3570,11 @@
       document.body.classList.remove("evd-hold");
       const t = evdTrigger;
       evdTrigger = null;
-      t?.focus({ preventScroll: true });
+      if (evdPeer) evdPeer = false;
+      else {
+        post({ t: "evd", n: evdSlide, i: -1 });
+        t?.focus({ preventScroll: true });
+      }
     });
     for (const t of ["touchstart", "touchend"]) evd.addEventListener(t, e => e.stopPropagation(), { passive: true });
 

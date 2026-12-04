@@ -281,7 +281,7 @@ declare namespace CracktroDeck {
     h(tag: string, attrs?: Record<string, any>, ...children: Child[]): HTMLElement;
     letters(text: string, className?: string): HTMLElement;
     resetIndex(): number;
-    /** A Show evidence button for a slide: it opens `cfg` in a modal panel and holds the slide (clock, tick, CSS animations) until Esc or Close returns focus to it. Throws on an invalid config. */
+    /** A Show evidence button for a slide: it opens `cfg` in a modal panel and holds the slide (clock, tick, CSS animations) until Esc or Close returns focus to it; a linked presenter or audience window opens and closes the same panel. Throws on an invalid config. */
     evidence(cfg: Evidence): HTMLButtonElement;
     create(config?: Config): Controller;
     /** The controller the last `create()` returned, or `null` before one ran; scripts and tests reach the running deck here. */

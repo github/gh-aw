@@ -1731,7 +1731,7 @@ const TINY_DECK = `<!doctype html><html lang="en"><head><meta charset="utf-8"><t
         slide("outro", "Goodbye", reveal),
         slide("part", "Alpha", { notes: "What: <b>bold</b> stays text\\nWhy: Labels split cues.", ...(examples ? { key: "alpha" } : {}) }),
         ...(examples ? [slide("part", "Alpha example", { under: "alpha" })] : []),
-        slide("part", "Beta"),
+        slide("part", "Beta", query.has("evidence") ? { evidence: { kind: "run", title: "Tiny run", lines: ["ok"], first: 1, href: "https://github.github.com/gh-aw/introduction/overview/" } } : {}),
       ];
     },
     bands: { part: ["Part one", "The only band"] },
@@ -2392,6 +2392,38 @@ test.describe("reusable runtime", () => {
 
     await presenter.close({ runBeforeUnload: true });
     await expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(errors).toEqual([]);
+    expect(pErrors).toEqual([]);
+  });
+
+  test("opens and closes a Show evidence panel in both linked presenter and audience windows", async ({ page }) => {
+    await fakeFullscreen(page);
+    await page.context().route("**/gh-aw/cracktro/tiny.html*", route => route.fulfill({ contentType: "text/html", body: TINY_DECK }));
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?fs=none&evidence#beta");
+    await page.keyboard.press("k");
+    const [presenter] = await Promise.all([page.waitForEvent("popup"), page.keyboard.press("p")]);
+    const pErrors: string[] = [];
+    presenter.on("pageerror", error => pErrors.push(error.message));
+    await expect(presenter.locator(".prv-st")).toHaveText("Audience connected");
+    await expect(heading(presenter)).toHaveText("Beta");
+    // opened in the presenter window: the audience sees the same panel and stays in kiosk mode
+    await presenter.locator(".slide.active").getByRole("button", { name: "Show evidence" }).click();
+    const panel = (p: typeof page) => p.getByRole("dialog", { name: "Tiny run" });
+    await expect(panel(presenter)).toBeVisible();
+    await expect(panel(page)).toBeVisible();
+    await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
+    await expect(page.locator("body")).toHaveClass(/\bevd-hold\b/);
+    // closed in either window: both resume
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+    await expect(panel(presenter)).toBeHidden();
+    await expect(presenter.locator("body")).not.toHaveClass(/\bevd-hold\b/);
+    await presenter.locator(".slide.active").getByRole("button", { name: "Show evidence" }).click();
+    await expect(panel(page)).toBeVisible();
+    await presenter.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+    await expect(page.locator("body")).not.toHaveClass(/\bevd-hold\b/);
+    await presenter.close({ runBeforeUnload: true });
     expect(errors).toEqual([]);
     expect(pErrors).toEqual([]);
   });
