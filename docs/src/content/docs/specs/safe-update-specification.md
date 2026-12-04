@@ -25,21 +25,6 @@ This specification defines safe update behavior in GitHub Agentic Workflows comp
 
 This is a working draft and may change. It describes behavior implemented in `pkg/workflow/` and exercised by `pkg/workflow/*safe_update*` and `pkg/cli/compile_safe_update_integration_test.go`.
 
-## Table of Contents
-
-1. [Introduction](#1-introduction)
-2. [Conformance](#2-conformance)
-3. [Safe Update Activation Model](#3-safe-update-activation-model)
-4. [Baseline Manifest Resolution and Trust](#4-baseline-manifest-resolution-and-trust)
-5. [Violation Detection Rules](#5-violation-detection-rules)
-6. [Compiler Output and Approval Flow](#6-compiler-output-and-approval-flow)
-7. [Manifest Format Requirements](#7-manifest-format-requirements)
-8. [Compliance Testing](#8-compliance-testing)
-9. [References](#9-references)
-10. [Change Log](#10-change-log)
-
----
-
 ## 1. Introduction
 
 ### 1.1 Purpose
@@ -48,16 +33,7 @@ This document defines normative requirements for safe update enforcement during 
 
 ### 1.2 Scope
 
-This specification covers:
-
-- safe update activation and disablement behavior
-- baseline manifest lookup precedence and trust guarantees
-- restricted secret and action change detection
-- redirect and event-trigger escalation detection
-- warning/prompt emission and approval workflow
-- `gh-aw-manifest` content used for future comparisons
-
-This specification does NOT cover runtime execution policy in GitHub Actions jobs.
+This specification covers safe update activation and disablement, baseline manifest lookup precedence and trust, restricted secret and action change detection, redirect and event-trigger escalation detection, warning and approval flow, and `gh-aw-manifest` content used for future comparisons. It does NOT cover runtime execution policy in GitHub Actions jobs.
 
 ### 1.3 Design Goals
 
@@ -125,15 +101,7 @@ When a non-nil baseline manifest is resolved, the compiler SHOULD retain that fi
 
 Secret names MUST be normalized by removing the `secrets.` prefix before comparison.
 
-The following secrets MUST always be allowed even when absent from prior manifest data:
-
-- `GITHUB_TOKEN`
-- `GH_AW_GITHUB_TOKEN`
-- `GH_AW_GITHUB_MCP_SERVER_TOKEN`
-- `GH_AW_AGENT_TOKEN`
-- `GH_AW_CI_TRIGGER_TOKEN`
-- `GH_AW_PROJECT_GITHUB_TOKEN`
-- `COPILOT_GITHUB_TOKEN`
+The following secrets MUST always be allowed even when absent from prior manifest data: `GITHUB_TOKEN`, `GH_AW_GITHUB_TOKEN`, `GH_AW_GITHUB_MCP_SERVER_TOKEN`, `GH_AW_AGENT_TOKEN`, `GH_AW_CI_TRIGGER_TOKEN`, `GH_AW_PROJECT_GITHUB_TOKEN`, and `COPILOT_GITHUB_TOKEN`.
 
 Any other normalized secret name not present in the baseline manifest MUST be reported as a violation.
 
@@ -141,27 +109,15 @@ Any other normalized secret name not present in the baseline manifest MUST be re
 
 Action comparison MUST use repository identity (owner/repo) as the key. Pin or version changes for an already approved repository MUST NOT be treated as violations.
 
-Compiler implementations MUST report:
+Compiler implementations MUST report added unapproved action repositories and removed previously approved action repositories.
 
-- added unapproved action repositories
-- removed previously approved action repositories
-
-The following repositories MUST be treated as trusted and MUST NOT generate add/remove violations:
-
-- `actions/*`
-- `github/gh-aw/actions/*`
-- `github/gh-aw-actions/*`
-- runtime-manager trusted repositories defined by compiler runtime mapping
+The following repositories MUST be treated as trusted and MUST NOT generate add/remove violations: `actions/*`, `github/gh-aw/actions/*`, `github/gh-aw-actions/*`, and runtime-manager trusted repositories defined by compiler runtime mapping.
 
 ### 5.3 Redirect Violations
 
 Redirect values MUST be whitespace-trimmed before comparison.
 
-If redirect changes relative to baseline, the compiler MUST report:
-
-- newly added redirect
-- removed previously approved redirect
-- both signals when one redirect is replaced by another
+If redirect changes relative to baseline, the compiler MUST report a newly added redirect, a removed previously approved redirect, or both signals when one redirect is replaced by another.
 
 ### 5.4 Event Escalation Violations
 
@@ -175,22 +131,13 @@ Adding `pull_request_target` while retaining `pull_request` MUST NOT be treated 
 
 ### 6.1 Warning-Only Enforcement
 
-Safe update violations MUST be emitted as warnings, not hard compilation failures. Compilation MUST continue, and lock output SHOULD still be written.
+Safe update violations MUST be emitted as warnings, not hard compilation failures. Compilation MUST continue, and lock output SHOULD still be written. When `--approve` is provided, enforcement MUST be skipped for that compile invocation.
 
 ### 6.2 Warning Content
 
-Violation output MUST include:
+Violation output MUST include grouped violation details (secrets, added/removed actions, redirect changes, event escalation) and remediation guidance with approval and revert options. A security-review prompt SHOULD instruct calling agents to review the flagged changes and include a review note in pull request descriptions.
 
-- grouped violation details (secrets, added/removed actions, redirect changes, event escalation)
-- remediation guidance that includes approval and revert options
-
-A security-review prompt SHOULD instruct calling agents to review the flagged changes and include a review note in pull request descriptions.
-
-### 6.3 Approval Behavior
-
-When `--approve` is provided, safe update enforcement MUST be skipped for that compile invocation.
-
-### 6.4 First-Compile Baseline Establishment
+### 6.3 First-Compile Baseline Establishment
 
 For workflows with no prior lock file, compilers MUST compare against an empty non-nil baseline, surface new restricted changes as warnings, and emit a lock file with `gh-aw-manifest` so future compiles have baseline state.
 
@@ -220,38 +167,29 @@ Manifest content used by safe update comparisons SHOULD reflect secrets and acti
 
 ## 8. Compliance Testing
 
-### 8.1 Required Tests
+All tests below are required. The Level column gives the conformance class (Section 2.2) that each test verifies.
 
-- **T-SU-001**: Safe update enabled when strict mode is effective and `--approve` is not set
-- **T-SU-002**: `strict: false` disables safe update warnings
-- **T-SU-003**: `--approve` disables safe update enforcement regardless of strict mode
-- **T-SU-004**: Baseline resolution order follows prior-manifest cache → HEAD lock → filesystem lock → empty baseline
-- **T-SU-005**: Legacy lock file without `gh-aw-manifest` skips enforcement
-- **T-SU-006**: New non-allowlisted secrets are reported; `GITHUB_TOKEN` and internal secrets are exempt
-- **T-SU-007**: Action add/remove detection is repo-based; pin changes do not violate
-- **T-SU-008**: Trusted action repos are exempt from add/remove violations
-- **T-SU-009**: Redirect add/remove/change violations are reported after trim normalization
-- **T-SU-010**: `pull_request` → `pull_request_target` conversion is reported as escalation
-- **T-SU-011**: Violations are emitted as warnings while compilation still succeeds
-- **T-SU-012**: First compile emits warning and writes baseline manifest
-- **T-SU-013**: Manifest includes data from imported/transitively imported workflow content
-
-### 8.2 Compliance Checklist
-
-| Requirement | Test ID | Level | Status |
+| Test ID | Requirement | Level | Assertion |
 |---|---|---|---|
-| Safe update activation/deactivation rules | T-SU-001, T-SU-002, T-SU-003 | C1 | Required |
-| Baseline trust and legacy compatibility | T-SU-004, T-SU-005 | C1 | Required |
-| Secret and action violation detection | T-SU-006, T-SU-007, T-SU-008 | C1/C2 | Required |
-| Redirect and trigger escalation detection | T-SU-009, T-SU-010 | C1 | Required |
-| Warning-only enforcement and baseline creation | T-SU-011, T-SU-012 | C1 | Required |
-| Manifest completeness for imports | T-SU-013 | C2 | Required |
+| T-SU-001 | Activation | C1 | Safe update is enabled when strict mode is effective and `--approve` is not set |
+| T-SU-002 | Activation | C1 | `strict: false` disables safe update warnings |
+| T-SU-003 | Activation | C1 | `--approve` disables enforcement regardless of strict mode |
+| T-SU-004 | Baseline trust | C1 | Baseline resolution follows prior-manifest cache → HEAD lock → filesystem lock → empty baseline |
+| T-SU-005 | Baseline trust | C1 | A legacy lock file without `gh-aw-manifest` skips enforcement |
+| T-SU-006 | Secret and action violations | C1/C2 | New non-allowlisted secrets are reported; `GITHUB_TOKEN` and internal secrets are exempt |
+| T-SU-007 | Secret and action violations | C1/C2 | Action add/remove detection is repo-based; pin changes do not violate |
+| T-SU-008 | Secret and action violations | C1/C2 | Trusted action repositories are exempt from add/remove violations |
+| T-SU-009 | Redirect and trigger escalation | C1 | Redirect add/remove/change violations are reported after trim normalization |
+| T-SU-010 | Redirect and trigger escalation | C1 | `pull_request` → `pull_request_target` conversion is reported as escalation |
+| T-SU-011 | Warning-only enforcement | C1 | Violations are emitted as warnings while compilation still succeeds |
+| T-SU-012 | Warning-only enforcement | C1 | First compile emits a warning and writes the baseline manifest |
+| T-SU-013 | Manifest completeness | C2 | Manifest includes data from imported and transitively imported workflows |
 
 ---
 
 ## 9. References
 
-The [TLA+ baseline lifecycle model](https://github.com/github/gh-aw/blob/main/specs/safe-update/SafeUpdate.tla) and [TLC configuration](https://github.com/github/gh-aw/blob/main/specs/safe-update/SafeUpdate.cfg) cover two compilations in one compiler instance. The model checks baseline precedence, retention of the first trusted manifest, legacy-lock handling, and warning-only publication under effective strict mode and explicit approval. It uses symbolic manifests and one representative restricted change; it does not verify policy matching, manifest parsing, Git or filesystem trust, or who supplies `--approve`.
+The [TLA+ baseline lifecycle model](https://github.com/github/gh-aw/blob/main/specs/safe-update/SafeUpdate.tla) and [TLC configuration](https://github.com/github/gh-aw/blob/main/specs/safe-update/SafeUpdate.cfg) check baseline precedence, first-trusted-manifest retention, legacy-lock handling, and warning-only publication across two compilations in one compiler instance. They use symbolic manifests and one representative restricted change, and do not verify policy matching, manifest parsing, Git or filesystem trust, or who supplies `--approve`.
 
 ### Normative References
 
