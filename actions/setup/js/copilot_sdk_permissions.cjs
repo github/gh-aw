@@ -14,7 +14,7 @@
 "use strict";
 
 const path = require("path");
-const { extractCommandNamesFromPipeline, skipRestrictedAssignmentWords, splitOnPipelineOperators } = require("./bash_command_parser.cjs");
+const { extractCommandNamesFromPipeline, getRestrictedAssignmentNames, hasUnsafePrintfOption, isExecutionSensitiveAssignmentName, skipRestrictedAssignmentWords, splitOnPipelineOperators } = require("./bash_command_parser.cjs");
 
 /** @const {number} Default maximum number of permission denials before the session is stopped. */
 const MAX_TOOL_DENIALS_DEFAULT = 5;
@@ -270,7 +270,8 @@ function buildCopilotSDKPermissionHandler(permissionConfig, approveAll, logOptio
   function isNonExecutableShellSegment(segmentText) {
     if (/[$][(]|[`]|[<>][(]/.test(segmentText)) return false;
     if (skipRestrictedAssignmentWords(segmentText) === "") return true;
-    if (/^(?:for|select)\s+[A-Za-z_][A-Za-z0-9_]*(?:\s+in(?:\s+.*)?)?$/.test(segmentText)) return true;
+    const loopMatch = segmentText.match(/^(?:for|select)\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s+in(?:\s+.*)?)?$/);
+    if (loopMatch) return !isExecutionSensitiveAssignmentName(loopMatch[1]);
     if (/^case\s+.+\s+in$/.test(segmentText)) return true;
     return /^(?:then|else|do|fi|done|esac|\{|\})$/.test(segmentText);
   }
@@ -300,6 +301,20 @@ function buildCopilotSDKPermissionHandler(permissionConfig, approveAll, logOptio
     // assignment value cannot make a later argument look like the command name.
     const commandText = skipRestrictedAssignmentWords(trimmedSegment);
     if (commandText === null) return false;
+    // Assignments such as PATH=./payload or BASH_ENV=... change which code runs, either
+    // for the prefixed command or (standalone) for every later segment. Only a
+    // wildcard rule that spells out the assignment and command can authorize them.
+    const assignmentNames = getRestrictedAssignmentNames(trimmedSegment) || [];
+    if (assignmentNames.some(isExecutionSensitiveAssignmentName)) {
+      return shellRules.some(rule => {
+        if (!rule.endsWith(":*")) return false;
+        const prefix = rule.slice(0, -2).trim();
+        if (!/^[A-Za-z_][A-Za-z0-9_]*=/.test(prefix)) return false;
+        if (!skipRestrictedAssignmentWords(prefix)) return false;
+        if (/[`]|[$][(]|[<>][(]|&/.test(trimmedSegment)) return false;
+        return trimmedSegment === prefix || trimmedSegment.startsWith(`${prefix} `) || trimmedSegment.startsWith(`${prefix}\t`);
+      });
+    }
     const name = extractCommandNamesFromPipeline(commandText)[0];
     if (!name) {
       const keywordMatch = trimmedSegment.match(/^(if|while|until|time|coproc)\b\s*(.*)$/s);
@@ -338,8 +353,9 @@ function buildCopilotSDKPermissionHandler(permissionConfig, approveAll, logOptio
         if (typeof request.fullCommandText !== "string") return false;
         const segments = splitOnPipelineOperators(request.fullCommandText, true);
         if (segments.length === 0) return false;
+        if (segments.some(hasUnsafePrintfOption)) return false;
         const fullCommand = request.fullCommandText.trim();
-        return shellRules.some(rule => rule.includes(" ") && !rule.endsWith(":*") && fullCommand === rule) || segments.every(segment => isSegmentAllowedByShellRules(segment));
+        return shellRules.some(rule => (rule.includes(" ") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(rule)) && !rule.endsWith(":*") && fullCommand === rule) || segments.every(segment => isSegmentAllowedByShellRules(segment));
       }
       case "write":
         return allowedToolEntries.has("write");

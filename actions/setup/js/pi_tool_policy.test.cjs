@@ -119,6 +119,16 @@ describe("Pi tool policy", () => {
     expect(isPiBashAllowed("X=1", ["echo"])).toBe(false);
   });
 
+  it.each(["GOFLAGS", "RUSTC_WRAPPER", "npm_config_script_shell", "XDG_CONFIG_HOME", "PERLLIB", "PYTHONUSERBASE", "OPENSSL_CONF", "OPENSSL_MODULES", "OPENSSL_ENGINES", "GEM_HOME"])("rejects code-loading assignment %s", name => {
+    expect(isPiBashAllowed(`${name}=payload echo ok`, ["echo"])).toBe(false);
+    expect(isPiBashAllowed("DATA=x echo ok", ["echo"])).toBe(true);
+  });
+
+  it.each(["printf -v PATH %s ./payload", "printf '-v' PATH %s ./payload", "printf -vPATH %s ./payload"])("rejects variable-writing printf: %s", command => {
+    expect(isPiBashAllowed(`${command}; ls`, ["printf", "ls"])).toBe(false);
+    expect(isPiBashAllowed("printf '%s' hello; ls", ["printf", "ls"])).toBe(true);
+  });
+
   it("allows shell whitespace without trimming other trailing characters", () => {
     expect(isPiBashAllowed("! echo ok\u00a0", ["echo"])).toBe(true);
     expect(isPiBashAllowed("! echo ok\r", ["echo"])).toBe(true);
