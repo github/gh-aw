@@ -51,7 +51,7 @@ Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`dec
 |---|---|
 | `setup.md` | First run in a repository (no `.github/cracktro.md`), or the docs system or deployment changed: discover and write the deck layout. |
 | `default-deck.md` | No talk yet (scaffold starter only) or asked for the default deck: research the repository, inventory and cluster its agentic workflows and Actions, mine data and evidence, design skin and synth, tell the story. |
-| `mechanics.md` | Changing bands, slide order, `group`, navigation, transitions, backgrounds, audio or SVG flows (`EDGES`/`SEQ`/`LANE`). |
+| `mechanics.md` | Changing bands, slide order, `group`, navigation, transitions, backgrounds, audio or SVG process flows (`aw.lanes`/`aw.edges`/`aw.process`/`aw.cues`). |
 | `content-rules.md` | Adding public text, data, avatars or images; per-slide Exception bullets for measured data. |
 | `workflow-prompts.md` | Adding or refreshing a slide's `/agentic-workflows` prompt (`PROMPTS`, phone dialog); prompt mining and PR/task/session references. |
 | `data-refresh.md` | Adding, changing or refreshing a data slide; refresh mini-skills and the slide→`refresh/<slug>.md` index. |

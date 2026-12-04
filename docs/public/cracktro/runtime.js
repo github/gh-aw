@@ -335,6 +335,192 @@
     svg.innerHTML = markup;
     return svg;
   };
+
+  // Processes: a swimlane flow whose token (.fm-dot) walks a SEQ of edges, lighting each node (.on) and its lane on arrival.
+  // Swimlane header: the band, a title per [x0, x1, title] (id `<id><i>`, .mra-lane lights with .on) and a divider at each inner x0.
+  /** @param {readonly CracktroDeck.AwLane[]} rows @param {{ id: string, width: number, height: number }} o */
+  const awLanes = (rows, { id, width, height }) => {
+    let g = `<rect class="fm-lane" x="0" y="0" width="${width}" height="60"/>`;
+    rows.forEach(([x0, x1, t], i) => {
+      g += `<text class="fm-lane-t mra-lane" id="${id}${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
+      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${height}"/>`;
+    });
+    return g;
+  };
+  // Edges: an .fm-wire per [id, path, class, label, lx, ly, anchor, labelClass], each followed by its .mra-l label (markup;
+  // a list stacks tspans 26 apart; null omits it), so `.fm-wire.hot + .mra-l` lights it. `prefix` picks url(#<prefix>P) for classes
+  // starting with p, else B; `marker(cls, edgeId)` returns any marker id, or "" for none; `id(edgeId)` maps element ids.
+  /** @param {readonly CracktroDeck.AwEdge[]} rows @param {CracktroDeck.AwEdgeOptions} [o] */
+  const awEdges = (rows, { prefix, marker, id = x => x } = {}) => {
+    const mk = marker || (c => (prefix ? prefix + (c.startsWith("p") ? "P" : "B") : ""));
+    let g = "";
+    for (const [eid, d, c, lab, lx, ly, an = "middle", extra] of rows) {
+      const m = mk(c, eid);
+      g += `<path class="fm-wire ${c}" id="${id(eid)}" d="${d}"${m ? ` marker-end="url(#${m})"` : ""}/>`;
+      if (lab != null)
+        g += `<text class="mra-l ${c}${extra ? " " + extra : ""}" x="${lx}" y="${ly}" text-anchor="${an}">${typeof lab === "string" ? lab : lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
+    }
+    return g;
+  };
+  const awEase = (/** @type {number} */ u) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+  // Start time of each step (ms from cycle start) and when the last one ends; a step lasts s[2] or `step`.
+  /** @param {readonly CracktroDeck.AwStep[]} seq @param {number} start @param {number} step */
+  const awTimeline = (seq, start, step) => {
+    const at = [];
+    let end = start;
+    for (const s of seq) {
+      at.push(end);
+      end += s[2] || step;
+    }
+    return { at, end };
+  };
+  // The process engine: call reset() in enter and tick(t) in tick. Each cycle (start + steps + hold) clears `clear`
+  // classes and lights `first`; a step [edge, node(s), ms?] moves the dot along the edge (eased over `arrive` of the
+  // step, coloured by `colour(path)`) and lights the node once it arrives. A null edge, or one named in `stages`, is a
+  // stage: the dot hides, nodes up to it light and stages[edge](f, k, cycle) draws it (f 0..1).
+  /** @param {CracktroDeck.AwProcessOptions} o @returns {CracktroDeck.AwProcess} */
+  const awProcess = o => {
+    const { svg: root, seq, start = 900, step = 1000, hold = 1200, first, lane = {}, lanePrefix = "", clear = ["on", "hot"], stages = {}, arrive = 0.8 } = o;
+    const $ = (/** @type {string} */ id) => /** @type {SVGElement} */ (root.querySelector("#" + id));
+    const dot = /** @type {SVGElement} */ (o.dot || root.querySelector(".fm-dot"));
+    const resolve = o.resolve || (id => id);
+    const colour = o.colour || (p => (p.classList.contains("b") ? "#4493f8" : "#ab7df8"));
+    const pop = o.pop || (() => {});
+    const { at, end } = awTimeline(seq, start, step);
+    const cycle = end + hold;
+    const sel = clear.map(c => "." + c).join(", ");
+    let t0 = 0,
+      cyc = -1,
+      popK = -1;
+    /** @param {string | readonly string[]} nids */
+    const light = nids => {
+      for (const n of [].concat(/** @type {any} */ (nids))) {
+        const id = resolve(n, cyc);
+        $(id).classList.add("on");
+        if (id in lane) $(lanePrefix + lane[id]).classList.add("on");
+        if (o.onLight) o.onLight(id, cyc);
+      }
+    };
+    const isStage = (/** @type {string | null} */ eid) => eid == null || Object.prototype.hasOwnProperty.call(stages, eid);
+    /** @param {number} t */
+    const tick = t => {
+      if (o.still && reducedMotion()) {
+        if (cyc !== -2) ((cyc = -2), o.still());
+        t0 = 0;
+        return;
+      }
+      if (!t0) t0 = t;
+      const e = t - t0,
+        c = Math.floor(e / cycle),
+        u = e % cycle;
+      if (o.onFrame) o.onFrame(e, c);
+      if (c !== cyc) {
+        cyc = c;
+        root.querySelectorAll(sel).forEach(x => x.classList.remove(...clear));
+        if (o.onCycle) o.onCycle(c);
+        if (first) light(first);
+        popK = -1;
+      }
+      root.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
+      if (u < start || u >= end) {
+        dot.style.opacity = "0";
+        if (o.onRest) o.onRest(u >= end, c);
+        return;
+      }
+      let k = 0;
+      while (k + 1 < seq.length && at[k + 1] <= u) k++;
+      const [eid, nid, dur] = seq[k],
+        f = (u - at[k]) / (dur || step);
+      if (isStage(eid)) {
+        dot.style.opacity = "0";
+        for (let j = 0; j <= k; j++) light(seq[j][1]);
+        const fn = stages[String(eid)];
+        if (fn) fn(f, k, c);
+        return;
+      }
+      const p = /** @type {SVGGeometryElement} */ (/** @type {unknown} */ ($(resolve(/** @type {string} */ (eid), c)))),
+        q = p.getPointAtLength(p.getTotalLength() * awEase(Math.min(1, f / arrive)));
+      p.classList.add("hot");
+      if (dot.style.opacity !== "1") pop(0);
+      dot.style.opacity = "1";
+      dot.setAttribute("cx", String(q.x));
+      dot.setAttribute("cy", String(q.y));
+      dot.setAttribute("fill", colour(p));
+      for (let j = 0; j < k; j++) light(seq[j][1]);
+      if (o.onMove) o.onMove(k, f, f >= arrive, c);
+      if (f >= arrive) {
+        if (popK !== k) {
+          popK = k;
+          pop(k);
+          if (o.onArrive) o.onArrive(k, nid, c);
+        }
+        light(nid);
+      }
+    };
+    return {
+      at,
+      end,
+      cycle,
+      tick,
+      light,
+      reset() {
+        t0 = 0;
+        cyc = -1;
+      },
+      get cycleIndex() {
+        return cyc;
+      },
+    };
+  };
+  // A scripted process (cue sheet): build one cycle with at(ms, fn) cues and flight(ms, edgeId, ms, colour, k) dot moves
+  // (the edge is .hot and pop(k) sounds while it flies), then call play(u) each frame with the ms into the cycle. clear()
+  // forgets the cues and returns the sheet, so a cycle script starts with `const { at, flight } = cues.clear()`.
+  /** @param {CracktroDeck.AwCuesOptions} o @returns {CracktroDeck.AwCues} */
+  const awCues = o => {
+    const root = o.svg,
+      dot = /** @type {SVGElement} */ (o.dot || root.querySelector(".fm-dot")),
+      pop = o.pop || (() => {});
+    /** @type {[number, () => void][]} */
+    let ev = [],
+      evI = 0;
+    /** @type {{ p: SVGGeometryElement, start: number, dur: number, col: string } | null} */
+    let fly = null;
+    /** @type {CracktroDeck.AwCues} */
+    const cues = {
+      at: (ms, fn) => void ev.push([ms, fn]),
+      flight(ms, id, dur, col, k = 0) {
+        const p = /** @type {SVGGeometryElement} */ (/** @type {unknown} */ (root.querySelector("#" + id)));
+        cues.at(ms, () => {
+          fly = { p, start: ms, dur, col };
+          p.classList.add("hot");
+          pop(k);
+        });
+        cues.at(ms + dur, () => {
+          fly = null;
+          p.classList.remove("hot");
+        });
+      },
+      clear() {
+        ev = [];
+        evI = 0;
+        fly = null;
+        return cues;
+      },
+      play(u) {
+        while (evI < ev.length && ev[evI][0] <= u) ev[evI++][1]();
+        if (!fly) {
+          dot.style.opacity = "0";
+          return;
+        }
+        const q = fly.p.getPointAtLength(fly.p.getTotalLength() * awEase(Math.min(1, (u - fly.start) / fly.dur)));
+        dot.style.opacity = "1";
+        dot.setAttribute("cx", String(q.x));
+        dot.setAttribute("cy", String(q.y));
+        dot.setAttribute("fill", fly.col);
+      },
+    };
+    return cues;
+  };
   const aw = Object.freeze({
     engines: Object.freeze([...AW_ENGINES]),
     names: Object.freeze({ ...AW_NAMES }),
@@ -364,6 +550,12 @@
     arrows: awArrows,
     wire: awWire,
     svg: awSvg,
+    lanes: awLanes,
+    edges: awEdges,
+    ease: awEase,
+    timeline: awTimeline,
+    process: awProcess,
+    cues: awCues,
   });
 
   // ---------- synth ----------
@@ -1514,6 +1706,11 @@
   .fm-out.on rect { stroke: var(--c); filter: drop-shadow(0 0 14px var(--c)); }
   .fm-pill.g rect { stroke: #9198a1; filter: none; }
   .fm-dot { filter: drop-shadow(0 0 8px currentColor); opacity: 0; }
+  .fm-wire.hot { opacity: 1; stroke-width: 3; }
+  .mra-l { font: 600 21px var(--sans); fill: #ab7df8; opacity: .55; transition: opacity .4s; }
+  .mra-l.b { fill: #79c0ff; }
+  .fm-wire.hot + .mra-l { opacity: 1; }
+  .mra-lane { transition: fill .4s; } .mra-lane.on { fill: #f0f6fc; }
   @keyframes fm-pop { from { transform: scale(.4); } }
   `;
 

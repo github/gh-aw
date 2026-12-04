@@ -75,7 +75,7 @@ const show = s => { stage = s; el.classList.toggle("focus", s > 0);
 ### Swimlane hand-off loop
 
 - **Layout:** 2–3 labelled lanes (schedule · agents · people), octicon nodes and pills, a measured stats strip or before/after card beside it. 1800×600 SVG.
-- **Mechanics:** `EDGES`/`SEQ`/`LANE` (see `mechanics.md`); a dot travels each edge with `getPointAtLength`, arriving lights the node and lane. gh-aw factors this into `polishLoop(cfg)` (grep `const polishLoop`); build an equivalent builder when the story is "agent files issue → Copilot fixes → a card row flips before → after": config supplies lanes, labels, rows, chips and stats; it returns `{ svg, stats, enter, tick }`.
+- **Mechanics:** `aw.lanes`, `aw.edges` and `aw.process` (see `mechanics.md`); the token travels each edge, arriving lights the node and lane. Use `aw.cues` when the cycle branches (a gate rejects, a candidate dies). gh-aw factors the card variant into `polishLoop(cfg)` (grep `const polishLoop`); build an equivalent builder when the story is "agent files issue → Copilot fixes → a card row flips before → after": config supplies lanes, labels, rows, chips and stats; it returns `{ svg, stats, enter, tick }`.
 - **Why:** asynchronous collaboration becomes a visible relay; the flipping card ties the loop to one shipped change.
 
 ### Boundary map with travelling packets

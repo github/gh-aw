@@ -552,7 +552,7 @@
   .rf-pr.rf-ghost { fill: #0d1117; stroke-opacity: .2; }
   .rf-ghost-a { fill: #0d1117; stroke: #3fb950; stroke-opacity: .35; stroke-width: 2; }
   .rf-bg { fill: #0d1117; fill-opacity: .88; stroke: #ffffff1f; stroke-width: 1.5; }
-  .rf-svg .mra-l { fill: #7ee787; opacity: .9; } .rf-svg .mra-l.b { fill: #a5d6ff; } .rf-svg .fm-wire { opacity: .8; }
+  .rf-svg .mra-l { fill: #7ee787; opacity: .9; } .rf-svg .mra-l.b { fill: #a5d6ff; } .rf-svg .fm-wire { opacity: .8; } .rf-svg .fm-wire.hot { opacity: 1; }
   .rf-svg .fm-lane-t, .rf-svg .rf-cap, .rf-svg .rf-zone { fill: #c9d1d9; } .rf-svg .rf-prt { fill: #7ee787; } .rf-svg .fm-div { stroke: #ffffff2e; }
   .rf-st, .rf-crowd { transition: opacity .6s ease; } .rf-st.rf-hide, .rf-crowd.rf-hide { opacity: 0; }
   .rf-svg .fm-pill:not(.b) rect { stroke: #3fb950; filter: drop-shadow(0 0 10px #23863666); }
@@ -1080,11 +1080,6 @@
   .sd-out-m { fill: #ab7df8; font: 600 17px var(--mono); letter-spacing: .06em; }
   .sd-out-t { fill: #f0f6fc; font: 600 24px var(--sans); }
   .sd-out-s { fill: #9198a1; font: 500 18px var(--mono); }
-  .mra-l { font: 600 21px var(--sans); fill: #ab7df8; opacity: .55; transition: opacity .4s; }
-  .mra-l.b { fill: #79c0ff; }
-  .mra-lane { transition: fill .4s; } .mra-lane.on { fill: #f0f6fc; }
-  .fm-wire.hot { opacity: 1; stroke-width: 3; }
-  .fm-wire.hot + .mra-l { opacity: 1; }
   .mra-dev.on rect { stroke: #4493f8; filter: drop-shadow(0 0 18px #4493f8); }
   .exr-svg { left: 180px; top: 268px; width: 1560px; height: 520px; }
   .exm-svg { position: absolute; left: 470px; top: 802px; width: 1400px; height: 210px; overflow: visible; }
@@ -10104,56 +10099,54 @@
         ["classic", "M90 374 V640 H1460 V598", "classic", ["classic review: straight to a human"], 760, 626, "middle"],
         ["p0", "M90 174 V302", "b", ["opens draft", "pull request"], 112, 236, "start"],
         ["p1", "M126 340 H462", "b", ["ready for", "review"], 250, 300, "middle"],
-        ["p1a", "M400 340 V220 H462", "b", [], 0, 0, "start"],
-        ["p1b", "M400 340 V460 H462", "b", [], 0, 0, "start"],
+        ["p1a", "M400 340 V220 H462", "b"],
+        ["p1b", "M400 340 V460 H462", "b"],
         ["p2", "M790 340 H860 V140 H1042", "p", ["review comments"], 950, 122, "middle"],
-        ["p2a", "M790 220 H860", "p", [], 0, 0, "start"],
-        ["p2b", "M790 460 H860 V340", "p", [], 0, 0, "start"],
+        ["p2a", "M790 220 H860", "p"],
+        ["p2b", "M790 460 H860 V340", "p"],
         ["p3", "M1080 174 V522", "p", ["nudges", "@copilot"], 1102, 330, "start"],
         ["p4", "M1042 560 H500 V498", "p", ["pushes fixes · re-review"], 770, 544, "middle"],
         ["p5", "M1322 140 H1460 V302", "p", ["threads", "resolved"], 1482, 206, "start"],
         ["p6", "M1460 374 V522", "b", ["reviews &", "merges"], 1482, 438, "start"],
       ];
       const FAN = { p1: ["p1a", "p1b"], p2: ["p2a", "p2b"] };
-      // [edge, node(s) lit on arrival, open threads shown on arrival]
+      // [edge, node(s) lit on arrival]
       const SEQ = [
         ["p0", "nPRq"],
-        ["p1", REV, 3],
+        ["p1", REV],
         ["p2", "nChef"],
         ["p3", "nCopilotq"],
-        ["p4", REV, 1],
+        ["p4", REV],
         ["p2", "nChef"],
         ["p3", "nCopilotq"],
-        ["p4", REV, 0],
+        ["p4", REV],
         ["p2", "nChef"],
         ["p5", "nMaint"],
         ["p6", "nMergeq"],
       ];
+      // open threads shown once the step at that index arrives
+      const THREADS = { 1: 3, 4: 1, 7: 0 };
       const LANE = { nAuthor: 0, nPRq: 0, nRevA: 1, nRevB: 1, nRevC: 1, nChef: 1, nCopilotq: 1, nMaint: 2, nMergeq: 2 };
       let g = `<defs>
         <marker id="prqP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
         <marker id="prqB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker>
         <clipPath id="prqClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
         <marker id="prqG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9198a1"/></marker></defs>`;
-      g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-      [
-        [0, 380, "AUTHOR"],
-        [380, 1340, "REVIEW²"],
-        [1340, VW, "MERGE"],
-      ].forEach(([x0, x1, t], i) => {
-        g += `<text class="fm-lane-t mra-lane" id="prqLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-        if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="664"/>`;
-      });
+      g += aw.lanes(
+        [
+          [0, 380, "AUTHOR"],
+          [380, 1340, "REVIEW²"],
+          [1340, VW, "MERGE"],
+        ],
+        { id: "prqLane", width: VW, height: 664 },
+      );
       g += `<rect class="prq-card" x="0" y="680" width="${VW}" height="150" rx="16"/><text class="prq-cap" x="24" y="716">MEASURED · only PRs merged 15 Oct – 13 Nov 2026 (30 days), snapshot 14 Nov · flow above is illustrative</text>`;
       STATS.forEach(([, v, lab], i) => {
         const x = 24 + i * 280;
         g += `<g class="prq-stat" id="prqS${i}"><text class="prq-v" x="${x}" y="768">${v}</text>${lab.map((l, k) => `<text class="prq-sl" x="${x}" y="${794 + k * 24}">${l}</text>`).join("")}</g>`;
       });
-      for (const [id, d, c, lab, lx, ly, an] of EDGES) {
-        const fan = id === "p2a" || id === "p2b";
-        g += `<path class="fm-wire ${c}" id="${id}" d="${d}"${fan ? "" : ` marker-end="url(#prq${c === "p" ? "P" : c === "b" ? "B" : "G"})"`}/>`;
-        if (lab.length) g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
-      }
+      // the review-comment fan-in wires (p2a, p2b) join p2 without an arrowhead
+      g += aw.edges(EDGES, { marker: (c, id) => (id === "p2a" || id === "p2b" ? "" : "prq" + (c === "p" ? "P" : c === "b" ? "B" : "G")) });
       g += human("nAuthor", 90, 140, 200, "Developer", "ducky") + box("nPRq", 90, 340, "pr");
       g += agent("nRevA", 500, 220, 290, "Matt Pocock skills") + agent("nRevB", 500, 340, 290, "Code quality") + agent("nRevC", 500, 460, 290, "Test quality");
       g += agent("nChef", 1080, 140, 242, "PR Sous Chef") + agent("nCopilotq", 1080, 560, 200, "Copilot");
@@ -10166,35 +10159,34 @@
       svg.style.setProperty("--c", "#ab7df8");
       svg.innerHTML = g;
       const $ = id => svg.querySelector("#" + id),
-        dot = svg.querySelector(".mra-dot"),
         thr = $("prqThr");
-      const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
-      const STEP = 1050,
-        START = 900,
-        HOLD = 1800,
-        T = [];
-      let END = START;
-      for (let i = 0; i < SEQ.length; i++) {
-        T.push(END);
-        END += STEP;
-      }
-      const CYC = END + HOLD;
-      let t0 = 0,
-        cyc = -1,
-        popK = -1;
-      const light = nids => {
-        for (const nid of [].concat(nids)) {
-          $(nid).classList.add("on");
-          $("prqLane" + LANE[nid]).classList.add("on");
-        }
-      };
       const threads = k => {
         let n = null;
-        for (let j = 0; j <= k; j++) if (SEQ[j][2] !== undefined) n = SEQ[j][2];
+        for (let j = 0; j <= k; j++) if (j in THREADS) n = THREADS[j];
         thr.classList.toggle("show", n !== null);
         thr.classList.toggle("ok", n === 0);
         thr.textContent = n === null ? "" : n === 0 ? "✓ 0 open threads" : `${n} open thread${n > 1 ? "s" : ""}`;
       };
+      const flow = aw.process({
+        svg,
+        seq: SEQ,
+        start: 900,
+        step: 1050,
+        hold: 1800,
+        first: "nAuthor",
+        lane: LANE,
+        lanePrefix: "prqLane",
+        pop: n => sfx.pop(n),
+        onCycle: () => thr.classList.remove("show", "ok"),
+        onRest: done => done && STATS.forEach((_, i) => $("prqS" + i).classList.add("on")),
+        // fan wires light with their main edge; a stat lights once the step it measures has arrived
+        onMove: (k, f, arrived) => {
+          for (const w of FAN[SEQ[k][0]] || []) $(w).classList.add("hot");
+          threads(arrived ? k : k - 1);
+          const done = SEQ.slice(0, arrived ? k + 1 : k).map(x => x[0]);
+          STATS.forEach(([se], i) => $("prqS" + i).classList.toggle("on", done.includes(se)));
+        },
+      });
       slides.push({
         group: "process",
         evidence: {
@@ -10221,54 +10213,9 @@
         notes:
           "What: The classic author-to-reviewer flow gains one step: marking a pull request ready for review starts agentic reviewers (skills, code quality, test quality). PR Sous Chef nudges Copilot to fix unresolved threads, which starts another round until they are resolved; a human still reviews and merges. The flow is illustrative and its open-thread counter synthetic. The bottom strip is measured only on gh-aw pull requests merged 15 October to 13 November 2026 (snapshot 14 November): 938 of 1,263 checked, 1,337 reviews, 1,612 threads, 517 nudges, 965 Copilot fix commits, median 1.8 hours from ready to merge. Reviewers are identified by workflow footers; this is one repository, not a controlled comparison.\nWhy: The human reviewer sees a cleaner pull request.\nWhen: Add this once pull requests arrive faster than reviewers can comfortably read them.",
         enter() {
-          t0 = 0;
-          cyc = -1;
+          flow.reset();
         },
-        tick(t) {
-          if (!t0) t0 = t;
-          const e = t - t0,
-            c = Math.floor(e / CYC),
-            u = e % CYC;
-          if (c !== cyc) {
-            cyc = c;
-            svg.querySelectorAll(".on, .hot").forEach(x => x.classList.remove("on", "hot"));
-            thr.classList.remove("show", "ok");
-            light("nAuthor");
-            popK = -1;
-          }
-          svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
-          if (u < START || u >= END) {
-            if (u >= END) STATS.forEach((_, i) => $("prqS" + i).classList.add("on"));
-            dot.style.opacity = 0;
-            return;
-          }
-          let k = 0;
-          while (k + 1 < SEQ.length && T[k + 1] <= u) k++;
-          const [eid, nid] = SEQ[k],
-            f = (u - T[k]) / STEP;
-          const p = $(eid),
-            n = p.getTotalLength(),
-            q = p.getPointAtLength(n * ease(Math.min(1, f / 0.8)));
-          p.classList.add("hot");
-          for (const w of FAN[eid] || []) $(w).classList.add("hot");
-          if (dot.style.opacity !== "1") sfx.pop(0);
-          dot.style.opacity = 1;
-          dot.setAttribute("cx", q.x);
-          dot.setAttribute("cy", q.y);
-          dot.setAttribute("fill", p.classList.contains("b") ? "#4493f8" : "#ab7df8");
-          for (let j = 0; j < k; j++) light(SEQ[j][1]);
-          threads(k - 1);
-          const done = SEQ.slice(0, f >= 0.8 ? k + 1 : k).map(x => x[0]);
-          STATS.forEach(([se], i) => $("prqS" + i).classList.toggle("on", done.includes(se)));
-          if (f >= 0.8) {
-            if (popK !== k) {
-              popK = k;
-              sfx.pop(k);
-            }
-            light(nid);
-            threads(k);
-          }
-        },
+        tick: flow.tick,
         el: h("section", { class: "slide" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Ready for review · agentic reviewers · PR Sous Chef"), h("h2", {}, letters("Pull Request "), letters("Review²", "l-grad"))), svg),
       });
     }
@@ -10537,21 +10484,18 @@
       const MK = { g: ["ctG", "#3fb950"], o: ["ctO", "#d29922"], r: ["ctR", "#f85149"], b: ["ctB", "#4493f8"], p: ["ctP", "#ab7df8"] };
       let g = `<defs><clipPath id="ctClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>`;
       for (const [id, col] of Object.values(MK)) g += `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
-      g += `</defs><rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
+      g += `</defs>`;
+      g += aw.lanes(
+        [
+          [0, 560, "ON PREM"],
+          [560, 900, "INTENT"],
+          [900, 1320, "CODE"],
+          [1320, VW, "REVIEW"],
+        ],
+        { id: "ctLane", width: VW, height: VH - 60 },
+      );
       g += `<rect class="ct-prem" x="4" y="78" width="518" height="470" rx="22"/>${lock(40, 520)}<text class="ct-prem-t" x="62" y="527">live data never leaves</text>`;
-      [
-        [0, 560, "ON PREM"],
-        [560, 900, "INTENT"],
-        [900, 1320, "CODE"],
-        [1320, VW, "REVIEW"],
-      ].forEach(([x0, x1, t], i) => {
-        g += `<text class="fm-lane-t mra-lane" id="ctLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-        if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH - 60}"/>`;
-      });
-      for (const [id, d, c, lab, lx, ly, an] of EDGES) {
-        g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#${MK[c][0]})"/>`;
-        g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
-      }
+      g += aw.edges(EDGES, { marker: c => MK[c][0] });
       g += run("nRun", 70, 170) + user("nUser", 290, 170, 200) + agent("nDebug", 290, 430, 222, "debug.md agent") + data("nData", 36, 350);
       g += box("nIssue", 730, 170, "issue") + dev("nMaint", 640, 430, 210, "Maintainer");
       g += agent("nCopilot", 960, 170, 200, "Copilot") + box("nPR", 1250, 430, "pr");
@@ -10563,8 +10507,7 @@
       svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
       svg.style.setProperty("--c", "#ab7df8");
       svg.innerHTML = g;
-      const $ = id => svg.querySelector("#" + id),
-        dot = svg.querySelector(".mra-dot");
+      const $ = id => svg.querySelector("#" + id);
       // real counts for gh-aw issues labelled "community" and the merged pull requests that closed them, snapshot November 2026
       const STATS = [
         [450, "", "people filed community issues", "#79c0ff", "#79c0ff"],
@@ -10574,75 +10517,36 @@
       ];
       const nums = STATS.map(([, sfx]) => h("div", { class: "ct-num" }, "0" + sfx));
       const stats = h("div", { class: "ct-stats" }, ...STATS.map(([, , lab, a, b], i) => h("div", { class: "ct-stat", style: `--a:${a};--b:${b}` }, nums[i], h("div", { class: "ct-lab" }, lab))));
-      const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
-      const STEP = 1000,
-        START = 900,
-        HOLD = 1200,
-        T = [];
-      let END = START;
-      for (const s of SEQ) {
-        T.push(END);
-        END += s[2] || STEP;
-      }
-      const CYC = END + HOLD;
-      let t0 = 0,
-        cyc = -1,
-        popK = -1;
-      const light = nid => {
-        $(nid).classList.add("on");
-        $("ctLane" + LANE[nid]).classList.add("on");
-      };
+      const flow = aw.process({
+        svg,
+        seq: SEQ,
+        start: 900,
+        step: 1000,
+        hold: 1200,
+        first: "nRun",
+        lane: LANE,
+        lanePrefix: "ctLane",
+        colour: p => MK[p.classList[1]][1],
+        pop: n => sfx.pop(n),
+        onFrame: e => {
+          const f = aw.ease(Math.min(1, Math.max(0, (e - 600) / 2200)));
+          nums.forEach((n, i) => (n.textContent = Math.round(STATS[i][0] * f).toLocaleString("en-US") + STATS[i][1]));
+        },
+        onCycle: () => ($("ctRound").textContent = ""),
+        // steps 8-13 are the two agentic review rounds
+        onMove: k => {
+          if (k >= 8) $("ctRound").textContent = `review round ${k >= 11 ? 2 : 1}`;
+        },
+      });
       slides.push({
         group: "process",
         notes:
           "What: How outside contributions to gh-aw are made. The flow is illustrative with simulated data; Ducky stands in for an external contributor and Mona for the maintainers. A self-hosted run fails; the contributor runs the debug.md agent locally on their logs, audit data and configuration, and it files an anonymized issue with the bug and intent, without private names, payloads or secrets. Maintainers plan it and assign Copilot; agentic reviewers loop; a maintainer merges. Counts are real for gh-aw issues labelled community, November 2026 snapshot: 1,501 issues from 450 people, 1,383 completed, closed by 1,039 merged pull requests, 96% authored by Copilot.\nWhy: Users contribute intent, not their data.\nWhen: Use this when users run your tool in environments you cannot see.",
         enter() {
-          t0 = 0;
-          cyc = -1;
+          flow.reset();
           nums.forEach((n, i) => (n.textContent = "0" + STATS[i][1]));
         },
-        tick(t) {
-          if (!t0) t0 = t;
-          const e = t - t0,
-            c = Math.floor(e / CYC),
-            u = e % CYC,
-            f = ease(Math.min(1, Math.max(0, (e - 600) / 2200)));
-          nums.forEach((n, i) => (n.textContent = Math.round(STATS[i][0] * f).toLocaleString("en-US") + STATS[i][1]));
-          if (c !== cyc) {
-            cyc = c;
-            svg.querySelectorAll(".on, .hot").forEach(x => x.classList.remove("on", "hot"));
-            $("ctRound").textContent = "";
-            light("nRun");
-            popK = -1;
-          }
-          svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
-          if (u < START || u >= END) {
-            dot.style.opacity = 0;
-            return;
-          }
-          let k = 0;
-          while (k + 1 < SEQ.length && T[k + 1] <= u) k++;
-          const [eid, nid, dur = STEP] = SEQ[k],
-            fr = (u - T[k]) / dur,
-            p = $(eid),
-            n = p.getTotalLength(),
-            q = p.getPointAtLength(n * ease(Math.min(1, fr / 0.8)));
-          p.classList.add("hot");
-          if (dot.style.opacity !== "1") sfx.pop(0);
-          dot.style.opacity = 1;
-          dot.setAttribute("cx", q.x);
-          dot.setAttribute("cy", q.y);
-          dot.setAttribute("fill", MK[p.classList[1]][1]);
-          for (let j = 0; j < k; j++) light(SEQ[j][1]);
-          if (k >= 8) $("ctRound").textContent = `review round ${k >= 11 ? 2 : 1}`;
-          if (fr >= 0.8) {
-            if (popK !== k) {
-              popK = k;
-              sfx.pop(k);
-            }
-            light(nid);
-          }
-        },
+        tick: flow.tick,
         el: h(
           "section",
           { class: "slide" },
@@ -10758,10 +10662,10 @@
       ["e7", "M1522 512 V168", "b", ["iterates"], 1544, 350, "start"],
       ["e8", "M1624 574 V650 H10 V140 H82", "p day", ["every day, the loop runs again"], 860, 636, "middle"],
     ];
-    // the token's journey: [edge, node lit on arrival, duration]; a null edge is the duplicate-code scan
+    // the token's journey: [edge, node lit on arrival, duration]; the SCAN stage is the duplicate-code scan
     const SEQ = [
       ["e0", "nCode"],
-      [null, "nCode", 3000],
+      ["SCAN", "nCode", 3000],
       ["e1", "nIssue"],
       ["e2", "nCopilot"],
       ["e4", "nPR"],
@@ -10775,19 +10679,15 @@
       <marker id="rpaP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
       <linearGradient id="rpaBeam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ab7df8" stop-opacity="0"/><stop offset="1" stop-color="#ab7df8" stop-opacity=".35"/></linearGradient>
       <marker id="rpaB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    [
-      [0, 560, "RESEARCH"],
-      [560, 1160, "ASSIGN"],
-      [1160, VW, "REFINE"],
-    ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="rpaLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH}"/>`;
-    });
-    for (const [id, d, c, lab, lx, ly, an] of EDGES) {
-      g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#rpa${c.startsWith("p") ? "P" : "B"})"/>`;
-      g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
-    }
+    g += aw.lanes(
+      [
+        [0, 560, "RESEARCH"],
+        [560, 1160, "ASSIGN"],
+        [1160, VW, "REFINE"],
+      ],
+      { id: "rpaLane", width: VW, height: VH },
+    );
+    g += aw.edges(EDGES, { prefix: "rpa" });
     g += agent("nResearch", 120, 140, 250, "Deep Research") + agent("nCopilot", 1300, 140, 236, "Copilot");
     g += codeScan() + box("nIssue", 860, 340, "issue") + box("nPR", 1300, 332, "pr") + box("nMerge", 1624, 540, "merge");
     g += dev("nDev", 1300, 540);
@@ -10829,82 +10729,33 @@
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.style.setProperty("--c", "#ab7df8");
     svg.innerHTML = g;
-    const $ = id => svg.querySelector("#" + id),
-      dot = svg.querySelector(".mra-dot");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
-    const STEP = 1050,
-      START = 900,
-      HOLD = 800,
-      T = [];
-    let END = START;
-    for (const s of SEQ) {
-      T.push(END);
-      END += s[2] || STEP;
-    }
-    const CYC = END + HOLD;
-    let t0 = 0,
-      cyc = -1,
-      popK = -1;
-    const light = nid => {
-      $(nid).classList.add("on");
-      $("rpaLane" + LANE[nid]).classList.add("on");
-    };
+    const $ = id => svg.querySelector("#" + id);
+    const flow = aw.process({
+      svg,
+      seq: SEQ,
+      start: 900,
+      step: 1050,
+      hold: 800,
+      first: "nResearch",
+      lane: LANE,
+      lanePrefix: "rpaLane",
+      clear: ["on", "hot", "seen"],
+      pop: n => sfx.pop(n),
+      stages: { SCAN: f => scan(f) },
+      onCycle: c => {
+        $("rpaDay").textContent = `DAY ${c + 1}`;
+        $("rpaScan").style.opacity = 0;
+      },
+    });
     slides.push({
       group: "process",
       key: "improvers",
       notes:
         "What: The research, assign, refine loop behind workflows such as Duplicate Code Detector, Daily Test Improver and Daily Perf Improver. A research agent finds near-duplicate code and files an issue; Copilot opens a pull request; the developer refines, reviews and merges; the next day research starts again. The flow and files are illustrative. The middle panel is measured on gh-aw, 7 October 2025 to 26 October 2026 (snapshot 14 November 2026): 211 duplicate-code issues, 144 assigned to Copilot, 115 closed by merged pull requests, median 3.8 hours from issue to merge. Since 27 October the detector opens pull requests directly.\nWhy: You separate slow research from cheap fixes, and a human still decides at the merge.\nWhen: Use it for a quality problem you can detect repeatedly but rarely find time to fix.",
       enter() {
-        t0 = 0;
-        cyc = -1;
+        flow.reset();
       },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          $("rpaDay").textContent = `DAY ${c + 1}`;
-          svg.querySelectorAll(".on, .hot, .seen").forEach(x => x.classList.remove("on", "hot", "seen"));
-          $("rpaScan").style.opacity = 0;
-          $("nResearch").classList.add("on");
-          $("rpaLane0").classList.add("on");
-          popK = -1;
-        }
-        svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
-        if (u < START || u >= END) {
-          dot.style.opacity = 0;
-          return;
-        }
-        let k = 0;
-        while (k + 1 < SEQ.length && T[k + 1] <= u) k++;
-        const [eid, nid, dur = STEP] = SEQ[k],
-          f = (u - T[k]) / dur;
-        if (!eid) {
-          dot.style.opacity = 0;
-          for (let j = 0; j <= k; j++) light(SEQ[j][1]);
-          scan(f);
-          return;
-        }
-        const p = $(eid),
-          n = p.getTotalLength(),
-          q = p.getPointAtLength(n * ease(Math.min(1, f / 0.8)));
-        p.classList.add("hot");
-        if (dot.style.opacity !== "1") sfx.pop(0);
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", p.classList.contains("b") ? "#4493f8" : "#ab7df8");
-        for (let j = 0; j < k; j++) light(SEQ[j][1]);
-        if (f >= 0.8) {
-          if (popK !== k) {
-            popK = k;
-            sfx.pop(k);
-          }
-          light(nid);
-        }
-      },
+      tick: flow.tick,
       el: h("section", { class: "slide" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Duplicate Code Detector · Daily Test Improver · …"), h("h2", {}, letters("Daily "), letters("Improvers", "l-grad"))), svg),
     });
   }
@@ -13492,15 +13343,14 @@
       AG1 = 29;
     let g = `<defs><marker id="dtoG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d29922"/></marker>
       <marker id="dtoB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    [
-      [0, 540, "RUN HISTORY"],
-      [540, 1100, "AGENTIC → DETERMINISTIC"],
-      [1100, VW, "NEXT RUN"],
-    ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="dtoLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH}"/>`;
-    });
+    g += aw.lanes(
+      [
+        [0, 540, "RUN HISTORY"],
+        [540, 1100, "AGENTIC → DETERMINISTIC"],
+        [1100, VW, "NEXT RUN"],
+      ],
+      { id: "dtoLane", width: VW, height: VH }
+    );
     g += `<path class="fm-wire" id="dtoW0" d="M524 560 C 560 560, 548 230, 586 230" stroke="#d29922" marker-end="url(#dtoG)"/>`;
     g += `<path class="fm-wire b" id="dtoW1" d="M1070 470 C 1094 470, 1090 330, 1116 330" marker-end="url(#dtoB)"/>`;
     // history: every run repeats the same data-gathering prefix before any reasoning
@@ -13795,15 +13645,14 @@
     ];
     let g = `<defs><marker id="cvmG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#db6d28"/></marker>
       <marker id="cvmC" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    [
-      [0, 600, "MCP · RESPONSE INTO CONTEXT"],
-      [600, 1020, "FRONT MATTER"],
-      [1020, VW, "BASH · DISCOVER · FILES · PIPES"],
-    ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="cvmLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH}"/>`;
-    });
+    g += aw.lanes(
+      [
+        [0, 600, "MCP · RESPONSE INTO CONTEXT"],
+        [600, 1020, "FRONT MATTER"],
+        [1020, VW, "BASH · DISCOVER · FILES · PIPES"],
+      ],
+      { id: "cvmLane", width: VW, height: VH }
+    );
     g += `<path class="fm-wire" id="cvmW0" d="M584 450 C 606 450, 594 230, 614 230" stroke="#db6d28" marker-end="url(#cvmG)"/>`;
     g += `<path class="fm-wire" id="cvmW1" d="M1004 400 C 1026 400, 1014 180, 1034 180" stroke="#4493f8" marker-end="url(#cvmC)"/>`;
     // what ends up in the context: qualitative, synthetic
@@ -14303,15 +14152,14 @@
       outY = c => 190 + c * 100;
     let g = `<defs><marker id="uasP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
       <marker id="uasB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    [
-      [0, 370, "SOURCES"],
-      [370, 1010, "UNIFIED SESSION"],
-      [1010, VW, "READERS"],
-    ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="uasLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH}"/>`;
-    });
+    g += aw.lanes(
+      [
+        [0, 370, "SOURCES"],
+        [370, 1010, "UNIFIED SESSION"],
+        [1010, VW, "READERS"],
+      ],
+      { id: "uasLane", width: VW, height: VH }
+    );
     // wires: source → session line, session → reader, graders → published grader.result
     LINES.forEach(([s], i) => {
       if (s < 0) return;
@@ -14870,16 +14718,15 @@
     let g = `<defs><clipPath id="mcClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
       <marker id="mcP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
       <marker id="mcB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    [
-      [0, 380, "ANY AGENT"],
-      [380, 800, "AGENTIC-WORKFLOWS MCP"],
-      [800, 1270, "RUNS · UNIFIED SESSIONS"],
-      [1270, VW, "DEBUG · AUDIT · OPTIMIZE"],
-    ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="mcLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH}"/>`;
-    });
+    g += aw.lanes(
+      [
+        [0, 380, "ANY AGENT"],
+        [380, 800, "AGENTIC-WORKFLOWS MCP"],
+        [800, 1270, "RUNS · UNIFIED SESSIONS"],
+        [1270, VW, "DEBUG · AUDIT · OPTIMIZE"],
+      ],
+      { id: "mcLane", width: VW, height: VH }
+    );
     // edges: per call, agent → tool, tool → runs, runs → findings
     const EDGES = [];
     CALLS.forEach(([, , ci], p) => {
@@ -20401,8 +20248,8 @@
       ["aoE0", "M90 400 V542", "p", ["on schedule · gh aw health", "picks issue-triage"], 112, 446, "start"],
       ["aoE1", "M292 580 H410", "p", ["/agentic-workflows", "debug run 1842"], 340, 522, "middle"],
       ["aoE2", "M450 544 V396", "p", ["audit"], 472, 478, "start"],
-      ["aoE3", "M804 240 H834", "p", [], 0, 0, "start"],
-      ["aoE4", "M1260 240 H1284", "p", [], 0, 0, "start"],
+      ["aoE3", "M804 240 H834", "p"],
+      ["aoE4", "M1260 240 H1284", "p"],
       ["aoE5", "M1330 424 V542", "p", ["opens PR"], 1352, 490, "start"],
       ["aoE7", "M1368 580 H1402", "b", ["✓ approves"], 1500, 534, "middle"],
       ["aoE6", "M1440 616 V652 H8 V200 H20", "b day", ["merged · health keeps watching the next runs"], 760, 640, "middle"],
@@ -20427,20 +20274,19 @@
       <marker id="aoP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
       <linearGradient id="aoBeamG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ab7df8" stop-opacity="0"/><stop offset="1" stop-color="#ab7df8" stop-opacity=".35"/></linearGradient>
       <marker id="aoB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    [
-      [0, 380, "HEALTH"],
-      [380, 820, "AUDIT"],
-      [820, 1270, "AGENT · ANALYZE"],
-      [1270, VW, "AGENT · OPTIMIZE · FIX"],
-    ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="aoLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH}"/>`;
-    });
-    for (const [id, d, c, lab, lx, ly, an] of EDGES) {
-      g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#ao${c.startsWith("p") ? "P" : "B"})"/>`;
-      if (lab.length) g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${esc(l)}</tspan>`).join("")}</text>`;
-    }
+    g += aw.lanes(
+      [
+        [0, 380, "HEALTH"],
+        [380, 820, "AUDIT"],
+        [820, 1270, "AGENT · ANALYZE"],
+        [1270, VW, "AGENT · OPTIMIZE · FIX"],
+      ],
+      { id: "aoLane", width: VW, height: VH }
+    );
+    g += aw.edges(
+      EDGES.map(([id, d, c, lab, ...rest]) => [id, d, c, lab && lab.map(esc), ...rest]),
+      { prefix: "ao" }
+    );
     g += run + term + sess + diff;
     const badge = (x, y) => `<g class="ao-badge"><circle cx="${x}" cy="${y}" r="17" ${agDisc(AG)}/>${ico(AG, x, y + 1, 20, agFg(AG))}</g>`;
     g += badge(1232, 444) + badge(1666, 394);
@@ -20454,30 +20300,10 @@
     svg.style.setProperty("--c", "#ab7df8");
     svg.innerHTML = g;
     const $ = id => svg.querySelector("#" + id),
-      dot = svg.querySelector(".mra-dot"),
       bars = [...svg.querySelectorAll(".ao-bar")],
       finds = [...svg.querySelectorAll(".ao-find")];
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
-    const STEP = 1050,
-      START = 900,
-      HOLD = 2400,
-      T = [];
-    let END = START;
-    for (const s of SEQ) {
-      T.push(END);
-      END += s[2] || STEP;
-    }
-    const CYC = END + HOLD;
-    let t0 = 0,
-      cyc = -1,
-      popK = -1,
-      typed = 0,
+    let typed = 0,
       done = 0;
-    const light = nid => {
-      $(nid).classList.add("on");
-      $("aoLane" + LANE[nid]).classList.add("on");
-      if (nid === "aoHealth") $("aoPick").classList.add("on");
-    };
     const setRun = (f, state) => {
       const r = $("aoRun");
       r.classList.toggle("bad", state === "bad");
@@ -20488,6 +20314,14 @@
       MET.forEach(([, a, b, fmt], i) => ($("aoV" + i).textContent = fmt(a + (b - a) * f)));
     };
     const reveal = (rows, f) => rows.forEach((r, i) => r.classList.toggle("seen", f >= (i + 0.4) / rows.length));
+    // typing rows click a key each time another one appears
+    const keys = sel => {
+      const n = svg.querySelectorAll(sel).length;
+      if (n !== typed) {
+        typed = n;
+        if (n) sfx.key();
+      }
+    };
     const scan = f => {
       const b = $("aoBeam"),
         x = BX + Math.min(1, f / 0.8) * (NB * BW + 4),
@@ -20508,6 +20342,38 @@
         if (k === "late") $("aoLate").classList.add("on");
       });
     };
+    const flow = aw.process({
+      svg,
+      seq: SEQ,
+      step: 1050,
+      hold: 2400,
+      first: "aoRun",
+      lane: LANE,
+      lanePrefix: "aoLane",
+      clear: ["on", "hot", "seen"],
+      pop: k => sfx.pop(k),
+      onLight: id => id === "aoHealth" && $("aoPick").classList.add("on"),
+      onCycle() {
+        FIND.forEach((_, i) => ($("aoF" + i).textContent = ""));
+        $("aoBeam").style.opacity = 0;
+        setRun(0, "bad");
+        typed = 0;
+        done = 0;
+      },
+      stages: {
+        TYPE: f => (reveal([...svg.querySelectorAll(".ao-term")], f / 0.9), keys(".ao-term.seen")),
+        SCAN: f => scan(f),
+        DIFF: f => (reveal([...svg.querySelectorAll(".ao-dl")], f / 0.9), keys(".ao-dl.seen")),
+        RERUN(f) {
+          setRun(Math.min(1, Math.max(0, (f - 0.15) / 0.6)), f < 0.8 ? "run" : "good");
+          if (f >= 0.8 && !done) {
+            done = 1;
+            $("aoDelta").classList.add("on");
+            sfx.pop(9);
+          }
+        },
+      },
+    });
     slides.push({
       group: "cost",
       evidence: {
@@ -20530,78 +20396,8 @@
       },
       notes:
         "What: Every run, number, finding and diff here is illustrative and synthetic. A scheduled health agent spots a regressed triage workflow and hands it to Copilot. Copilot runs gh aw audit, which gathers logs, firewall records, token usage and the session timeline, finds repeated calls and oversized reads, edits the workflow and recompiles. A developer approves the pull request.\nWhy: Failures and cost regressions surface without anyone watching dashboards, and a human still approves every fix.\nWhen: Add this once you run more workflows than you can check by hand.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          svg.querySelectorAll(".on, .hot, .seen").forEach(x => x.classList.remove("on", "hot", "seen"));
-          FIND.forEach((_, i) => ($("aoF" + i).textContent = ""));
-          $("aoBeam").style.opacity = 0;
-          setRun(0, "bad");
-          light("aoRun");
-          popK = -1;
-          typed = 0;
-          done = 0;
-        }
-        svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
-        if (u < START || u >= END) {
-          dot.style.opacity = 0;
-          return;
-        }
-        let k = 0;
-        while (k + 1 < SEQ.length && T[k + 1] <= u) k++;
-        const [eid, nid, dur = STEP] = SEQ[k],
-          f = (u - T[k]) / dur;
-        if (["TYPE", "SCAN", "DIFF", "RERUN"].includes(eid)) {
-          dot.style.opacity = 0;
-          for (let j = 0; j <= k; j++) light(SEQ[j][1]);
-          if (eid === "TYPE") reveal([...svg.querySelectorAll(".ao-term")], f / 0.9);
-          else if (eid === "SCAN") scan(f);
-          else if (eid === "DIFF") reveal([...svg.querySelectorAll(".ao-dl")], f / 0.9);
-          else {
-            const g2 = Math.min(1, Math.max(0, (f - 0.15) / 0.6));
-            setRun(g2, f < 0.8 ? "run" : "good");
-            if (f >= 0.8 && !done) {
-              done = 1;
-              $("aoDelta").classList.add("on");
-              sfx.pop(9);
-            }
-          }
-          const rows = eid === "TYPE" ? ".ao-term.seen" : eid === "DIFF" ? ".ao-dl.seen" : null;
-          if (rows) {
-            const n = svg.querySelectorAll(rows).length;
-            if (n !== typed) {
-              typed = n;
-              if (n) sfx.key();
-            }
-          }
-          return;
-        }
-        const p = $(eid),
-          n = p.getTotalLength(),
-          q = p.getPointAtLength(n * ease(Math.min(1, f / 0.8)));
-        p.classList.add("hot");
-        if (dot.style.opacity !== "1") sfx.pop(0);
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", p.classList.contains("b") ? "#4493f8" : "#ab7df8");
-        for (let j = 0; j < k; j++) light(SEQ[j][1]);
-        if (f >= 0.8) {
-          if (popK !== k) {
-            popK = k;
-            sfx.pop(k);
-          }
-          light(nid);
-        }
-      },
+      enter: flow.reset,
+      tick: flow.tick,
       el: h(
         "section",
         { class: "slide ao" },
@@ -25573,15 +25369,14 @@
     ];
     let g = `<defs><marker id="qgaP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
       <marker id="qgaG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3fb950"/></marker></defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    [
-      [0, 700, "QUEUE · COOKIE ISSUES"],
-      [700, 1440, "GATE · EVERY 15 MIN"],
-      [1440, VW, "ASSIGN · COPILOT"],
-    ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="qgaLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH - 90}"/>`;
-    });
+    g += aw.lanes(
+      [
+        [0, 700, "QUEUE · COOKIE ISSUES"],
+        [700, 1440, "GATE · EVERY 15 MIN"],
+        [1440, VW, "ASSIGN · COPILOT"],
+      ],
+      { id: "qgaLane", width: VW, height: VH - 90 }
+    );
     SRC.forEach((t, i) => {
       const y = 126 + i * 84;
       g += `<g class="qga-src" id="qgaS${i}"><rect x="20" y="${y - 22}" width="224" height="44" rx="22"/><text x="132" y="${y + 6}">${t}</text></g>
@@ -25628,16 +25423,13 @@
     svg.innerHTML = g;
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".sdd-dot");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const cues = aw.cues({ svg, dot, pop: k => sfx.pop(k) });
     const on = (id, cls = "on") => $(id).classList.add(cls);
     const off = (id, cls = "on") => $(id).classList.remove(cls);
     const SKIP = 1700;
     let cs = 0,
       cyc = -1,
-      len = 0,
-      ev = [],
-      evI = 0,
-      fly = null;
+      len = 0;
     const clearGates = () =>
       GATES.forEach((_, i) => {
         off(`qgaG${i}`, "ok");
@@ -25645,20 +25437,7 @@
         $(`qgaV${i}`).textContent = "";
       });
     const script = c => {
-      ev = [];
-      evI = 0;
-      const at = (ms, fn) => ev.push([ms, fn]);
-      const flight = (ms, id, dur, col, k) => {
-        at(ms, () => {
-          fly = { p: $(id), start: ms, dur, col };
-          $(id).classList.add("hot");
-          sfx.pop(k);
-        });
-        at(ms + dur, () => {
-          fly = null;
-          $(id).classList.remove("hot");
-        });
-      };
+      const { at, flight } = cues.clear();
       at(100, () => (on("qgaLane0"), on("qgaQ"), sfx.key(0.6)));
       SRC.forEach((_, i) => at(200 + i * 160, () => (on(`qgaS${i}`), on(`qgaQ${i}`), sfx.key(0.5))));
       Q.forEach((_, j) => j >= SRC.length && at(1000 + (j - SRC.length) * 160, () => on(`qgaQ${j}`)));
@@ -25713,7 +25492,6 @@
       clearGates();
       $("qgaTick").textContent = `TICK ${c * BLOCK.length + 1}`;
       dot.style.opacity = 0;
-      fly = null;
       len = script(c);
     };
     // measured: picks and picks closed by a merged Copilot PR, grouped by the issue's creation month (Apr–Nov 2026)
@@ -25792,17 +25570,7 @@
           reset(++cyc);
         }
         const u = t - cs;
-        while (evI < ev.length && ev[evI][0] <= u) ev[evI++][1]();
-        if (!fly) {
-          dot.style.opacity = 0;
-          return;
-        }
-        const n = fly.p.getTotalLength(),
-          q = fly.p.getPointAtLength(n * ease(Math.min(1, (u - fly.start) / fly.dur)));
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", fly.col);
+        cues.play(u);
       },
       el: h(
         "section",
@@ -25873,19 +25641,15 @@
     let g = `<defs><clipPath id="raoClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
       <marker id="raoP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
       <marker id="raoB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    [
-      [0, 440, "RESEARCH"],
-      [440, 820, "ASSIGN"],
-      [820, VW, "OBSERVE"],
-    ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="raoLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH}"/>`;
-    });
-    for (const [id, d, c, lab, lx, ly, an] of EDGES) {
-      g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#rao${c === "p" ? "P" : "B"})"/>`;
-      g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
-    }
+    g += aw.lanes(
+      [
+        [0, 440, "RESEARCH"],
+        [440, 820, "ASSIGN"],
+        [820, VW, "OBSERVE"],
+      ],
+      { id: "raoLane", width: VW, height: VH }
+    );
+    g += aw.edges(EDGES, { prefix: "rao" });
     // OTLP export wires from each server to the collector
     const wire = i => [PX - 2, SRV[i][3] + 50, CR + 2, 150 + i * 70];
     SRV.forEach((_, i) => {
@@ -25964,8 +25728,7 @@
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.style.setProperty("--c", "#ab7df8");
     svg.innerHTML = g;
-    const $ = id => svg.querySelector("#" + id),
-      dot = svg.querySelector(".mra-dot");
+    const $ = id => svg.querySelector("#" + id);
     const pkts = [];
     for (let i = 0; i < 28; i++) {
       const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
@@ -25984,14 +25747,7 @@
         .toString(16)
         .padStart(4, "0");
     const fmt = n => Math.round(n).toLocaleString("en-US");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
-    const STEP = 1050,
-      START = 1600,
-      HOLD = 4600,
-      CYC = START + SEQ.length * STEP + HOLD;
     let t0 = 0,
-      cyc = -1,
-      popK = -1,
       deployed = false,
       lastSample = 0,
       lastPkt = 0,
@@ -26000,10 +25756,6 @@
       hist = SRV.map((_, i) => Array.from({ length: N }, () => 430 + i * 35 + (Math.random() - 0.5) * 50)),
       agg = Array.from({ length: N }, () => 465 + (Math.random() - 0.5) * 30),
       spans = [];
-    const light = nid => {
-      $(nid).classList.add("on");
-      $("raoLane" + LANE[nid]).classList.add("on");
-    };
     const deploy = () => {
       deployed = true;
       SRV.forEach((_, i) => ($("raoVer" + i).textContent = "v1.4.3"));
@@ -26081,6 +25833,29 @@
       }
     };
     let prevT = 0;
+    const flow = aw.process({
+      svg,
+      seq: SEQ,
+      start: 1600,
+      step: 1050,
+      hold: 4600,
+      lane: LANE,
+      lanePrefix: "raoLane",
+      clear: ["hot"],
+      pop: k => sfx.pop(k),
+      onCycle() {
+        svg.querySelectorAll(".fm-task.on, .fm-out.on, .mra-lane.on, .rao-prod.on").forEach(x => x.classList.remove("on"));
+        $("raoLane2").classList.add("on");
+        deployed = false;
+        SRV.forEach((_, i) => ($("raoVer" + i).textContent = "v1.4.2"));
+      },
+      onRest(done) {
+        if (!done) return;
+        if (!deployed) deploy();
+        flow.light(SEQ.map(s => s[1]));
+      },
+      onArrive: (k, nid) => nid === "nProd" && deploy(),
+    });
     slides.push({
       group: "process",
       under: "improvers",
@@ -26088,7 +25863,7 @@
         "What: The green panel is measured from gh-aw's daily-cli-performance workflow, snapshot 14 November 2026. It benchmarks the compiler daily, keeping 101 snapshots in repo memory from 5 April to 13 November, and files regression issues; from 13 March to 25 October: 116 filed, 101 assigned to Copilot, 72 picked by Issue Monster, 62 closed by merged fixes, median 6.8 hours. The five rows are real regressions. The production fleet, telemetry and loop above are simulated: a research agent reads OpenTelemetry data, sees a latency objective breached and files issues for Copilot.\nWhy: An agent that observes results after each fix closes the loop instead of only reporting problems.\nWhen: Use it where you have a repeatable measurement, such as benchmarks or service-level objectives, that the next run can recheck.",
       enter() {
         t0 = prevT = lastSample = lastPkt = 0;
-        cyc = -1;
+        flow.reset();
       },
       tick(t) {
         if (!t0) t0 = prevT = t;
@@ -26101,47 +25876,7 @@
           sample();
         }
         pump(t, dt);
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          svg.querySelectorAll(".fm-task.on, .fm-out.on, .mra-lane.on, .rao-prod.on, .hot").forEach(x => x.classList.remove("on", "hot"));
-          $("raoLane2").classList.add("on");
-          deployed = false;
-          SRV.forEach((_, i) => ($("raoVer" + i).textContent = "v1.4.2"));
-          popK = -1;
-        }
-        const k = Math.floor((u - START) / STEP),
-          f = ((u - START) % STEP) / STEP;
-        svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
-        if (u < START || k >= SEQ.length) {
-          if (k >= SEQ.length) {
-            if (!deployed) deploy();
-            SEQ.forEach(([, id]) => light(id));
-          }
-          dot.style.opacity = 0;
-          return;
-        }
-        const [eid, nid] = SEQ[k],
-          p = $(eid),
-          n = p.getTotalLength(),
-          q = p.getPointAtLength(n * ease(Math.min(1, f / 0.8)));
-        p.classList.add("hot");
-        if (dot.style.opacity !== "1") sfx.pop(0);
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", p.classList.contains("b") ? "#4493f8" : "#ab7df8");
-        for (let j = 0; j < k; j++) light(SEQ[j][1]);
-        if (f >= 0.8) {
-          if (popK !== k) {
-            popK = k;
-            sfx.pop(k);
-            if (nid === "nProd") deploy();
-          }
-          light(nid);
-        }
+        flow.tick(t);
       },
       el: h("section", { class: "slide" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Agentic feedback loop"), h("h2", {}, letters("Research · Assign · "), letters("Observe", "l-grad"))), svg),
     });
@@ -26227,15 +25962,14 @@
       <marker id="hffP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
       <marker id="hffB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker>
       <marker id="hffG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3fb950"/></marker></defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    [
-      [0, 720, "SCOPE · DETERMINISTIC"],
-      [720, 1440, "HUNT · FALSIFY · SANDBOXED"],
-      [1440, VW, "FIX · COPILOT"],
-    ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="hffLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH - 90}"/>`;
-    });
+    g += aw.lanes(
+      [
+        [0, 720, "SCOPE · DETERMINISTIC"],
+        [720, 1440, "HUNT · FALSIFY · SANDBOXED"],
+        [1440, VW, "FIX · COPILOT"],
+      ],
+      { id: "hffLane", width: VW, height: VH - 90 }
+    );
     g += `<g class="rpa-day">${ico("calendar", 40, 106, 26, "#ab7df8")}<text id="hffDay" x="62" y="115">DAY 1</text></g>`;
     FUNNEL.forEach(([w, t], i) => (g += `<g class="hff-bar" id="hffF${i}"><rect x="${360 - w / 2}" y="${150 + i * 72}" width="${w}" height="56" rx="10"/><text x="360" y="${185 + i * 72}">${t}</text></g>`));
     // 20 core files, then a ranked tail where a 20-file window rotates daily
@@ -26270,7 +26004,8 @@
     svg.innerHTML = g;
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".sdd-dot");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const cues = aw.cues({ svg, dot, pop: k => sfx.pop(k) });
+    const ease = aw.ease;
     // falsification: every live candidate walks right; a candidate stops at the gate that falsifies it
     const HUNT = 5600,
       WALK = 3600,
@@ -26279,27 +26014,11 @@
     let cs = 0,
       cyc = -1,
       len = 0,
-      ev = [],
-      evI = 0,
-      fly = null,
       dead = [];
     const on = (id, cls = "on") => $(id).classList.add(cls);
     const off = (id, cls = "on") => $(id).classList.remove(cls);
     const script = c => {
-      ev = [];
-      evI = 0;
-      const at = (ms, fn) => ev.push([ms, fn]);
-      const flight = (ms, id, dur, col, k) => {
-        at(ms, () => {
-          fly = { p: $(id), start: ms, dur, col };
-          $(id).classList.add("hot");
-          sfx.pop(k);
-        });
-        at(ms + dur, () => {
-          fly = null;
-          $(id).classList.remove("hot");
-        });
-      };
+      const { at, flight } = cues.clear();
       const kill = KILL[c % 2];
       at(150, () => (on("hffLane0"), sfx.key(0.6)));
       FUNNEL.forEach((_, i) => at(400 + i * 380, () => (on(`hffF${i}`), sfx.key(0.7))));
@@ -26338,7 +26057,6 @@
       CAND.forEach((_, i) => $(`hffC${i}`).setAttribute("transform", `translate(${CX},0)`));
       $("hffDay").textContent = `DAY ${c + 1}`;
       dot.style.opacity = 0;
-      fly = null;
       dead = [];
       len = script(c);
     };
@@ -26423,7 +26141,7 @@
         }
         const u = t - cs,
           kill = KILL[cyc % 2];
-        while (evI < ev.length && ev[evI][0] <= u) ev[evI++][1]();
+        cues.play(u);
         if (u >= HUNT) {
           const x = CX + (X1 - CX) * ease(Math.min(1, (u - HUNT) / WALK));
           CAND.forEach((_, i) => {
@@ -26438,16 +26156,6 @@
             }
           });
         }
-        if (!fly) {
-          dot.style.opacity = 0;
-          return;
-        }
-        const n = fly.p.getTotalLength(),
-          q = fly.p.getPointAtLength(n * ease(Math.min(1, (u - fly.start) / fly.dur)));
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", fly.col);
       },
       el: h(
         "section",
@@ -27794,16 +27502,15 @@
     const BAD = pathTo(NODES.find(q => q.L === 5 && q.j === 1).id),
       WIT = pathTo(NODES.find(q => q.L === 6 && q.j === 4).id);
     let g = `<defs><marker id="fvP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker></defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    [
-      [0, 400, "SPEC"],
-      [400, 860, "MODEL"],
-      [860, 1340, "CHECK"],
-      [1340, 1800, "TEST"],
-    ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="fvLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH - 64}"/>`;
-    });
+    g += aw.lanes(
+      [
+        [0, 400, "SPEC"],
+        [400, 860, "MODEL"],
+        [860, 1340, "CHECK"],
+        [1340, 1800, "TEST"],
+      ],
+      { id: "fvLane", width: VW, height: VH - 64 }
+    );
     g += `<rect class="fv-card" x="16" y="80" width="368" height="520" rx="16"/><text class="fv-t" x="38" y="116">SPEC · WORK QUEUE</text>`;
     REQ.forEach(([id, a, b], i) => {
       const y = 170 + i * 104;
@@ -28320,19 +28027,16 @@
     const MK = { g: ["gfG", "#3fb950"], b: ["gfB", "#4493f8"], p: ["gfP", "#ab7df8"] };
     let g = `<defs><clipPath id="gfClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>`;
     for (const [id, col] of Object.values(MK)) g += `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
-    g += `</defs><rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    [
-      [0, 520, "PICK"],
-      [520, 1060, "LEARN"],
-      [1060, VW, "SHIP"],
-    ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="gfLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH - 50}"/>`;
-    });
-    for (const [id, d, c, lab, lx, ly, an] of EDGES) {
-      g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#${MK[c][0]})"/>`;
-      g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
-    }
+    g += `</defs>`;
+    g += aw.lanes(
+      [
+        [0, 520, "PICK"],
+        [520, 1060, "LEARN"],
+        [1060, VW, "SHIP"],
+      ],
+      { id: "gfLane", width: VW, height: VH - 50 },
+    );
+    g += aw.edges(EDGES, { marker: c => MK[c][0] });
     g += box("nSched", 64, 170, "calendar", ["weekdays"]);
     g += `<g id="nMod"><rect class="gf-card" x="136" y="82" width="344" height="478" rx="16"/><text class="gf-card-t" x="156" y="118">GO.MOD DEPS</text><text class="gf-card-t" x="458" y="118" text-anchor="end">REVIEWS</text>`;
     REAL.forEach(([m, n], i) => {
@@ -28357,8 +28061,7 @@
     );
     svg.style.setProperty("--c", "#3fb950");
     svg.innerHTML = g;
-    const $ = id => svg.querySelector("#" + id),
-      dot = svg.querySelector(".mra-dot");
+    const $ = id => svg.querySelector("#" + id);
     // measured on gh-aw: [go-fan] review issues and the merged pull requests that closed them, February to November 2026
     const STATS = [
       [121, "", "daily module reviews filed", "#79c0ff", "#79c0ff"],
@@ -28368,24 +28071,6 @@
     ];
     const nums = STATS.map(([, sfx]) => h("div", { class: "ct-num" }, "0" + sfx));
     const stats = h("div", { class: "ct-stats" }, ...STATS.map(([, , lab, a, b], i) => h("div", { class: "ct-stat", style: `--a:${a};--b:${b}` }, nums[i], h("div", { class: "ct-lab" }, lab))));
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
-    const STEP = 1000,
-      START = 700,
-      HOLD = 1800,
-      T = [];
-    let END = START;
-    for (const s of SEQ) {
-      T.push(END);
-      END += s[2] || STEP;
-    }
-    const CYC = END + HOLD;
-    let t0 = 0,
-      cyc = -1,
-      popK = -1;
-    const light = nid => {
-      $(nid).classList.add("on");
-      if (nid in LANE) $("gfLane" + LANE[nid]).classList.add("on");
-    };
     const pick = c => {
       const i = c % REAL.length,
         [m, , title, add, del] = REAL[i];
@@ -28399,12 +28084,34 @@
     // animations off: the whole loop at once, on the lipgloss review the caption links
     const still = () => {
       svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
-      ["nSched", ...SEQ.map(s => s[1])].forEach(light);
+      ["nSched", ...SEQ.map(s => s[1])].forEach(flow.light);
       pick(4);
       $("gfShip").classList.add("on");
-      dot.style.opacity = 0;
+      svg.querySelector(".fm-dot").style.opacity = 0;
       nums.forEach((n, i) => (n.textContent = STATS[i][0].toLocaleString("en-US") + STATS[i][1]));
     };
+    const flow = aw.process({
+      svg,
+      seq: SEQ,
+      start: 700,
+      step: 1000,
+      hold: 1800,
+      first: "nSched",
+      lane: LANE,
+      lanePrefix: "gfLane",
+      clear: ["on", "hot", "pick"],
+      colour: p => MK[p.classList[1]][1],
+      pop: n => sfx.pop(n),
+      still,
+      onFrame: e => {
+        const f = aw.ease(Math.min(1, Math.max(0, (e - 600) / 2200)));
+        nums.forEach((n, i) => (n.textContent = Math.round(STATS[i][0] * f).toLocaleString("en-US") + STATS[i][1]));
+      },
+      onArrive: (k, nid, c) => {
+        if (nid === "nMod") pick(c);
+        if (nid === "nPR") $("gfShip").classList.add("on");
+      },
+    });
     slides.push({
       group: "process",
       evidence: {
@@ -28426,57 +28133,10 @@
       notes:
         "What: The loop is illustrative. Each weekday Go Fan reads go.mod, picks the next direct dependency it has not reviewed, studies the README, release notes and changelog, and compares them with how the code uses it: ignored APIs, deprecated calls, changed defaults. It files one review issue; maintainers assign good ones to Copilot. Measured from gh-aw history, February to November 2026: 121 review issues covering 28 modules; 43 merged Copilot pull requests closed them, changing 16,372 lines. Titles are shortened; earlier reviews were discussions and are not counted. Example: the lipgloss review ranked one recommendation High, honoring NO_COLOR and degrading colour depth through a colour-profile writer; Copilot's merged pull request 42945 shipped it across 17 files (+205 −56), linked in the caption.\nWhy: Dependabot bumps versions; Go Fan explains what changed and how to use it.\nWhen: Use it for dependencies you rely on heavily but rarely reread.",
       enter() {
-        t0 = 0;
-        cyc = -1;
+        flow.reset();
         nums.forEach((n, i) => (n.textContent = "0" + STATS[i][1]));
       },
-      tick(t) {
-        if (CracktroDeck.reducedMotion()) {
-          if (cyc !== -2) ((cyc = -2), still());
-          t0 = 0;
-          return;
-        }
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC,
-          f = ease(Math.min(1, Math.max(0, (e - 600) / 2200)));
-        nums.forEach((n, i) => (n.textContent = Math.round(STATS[i][0] * f).toLocaleString("en-US") + STATS[i][1]));
-        if (c !== cyc) {
-          cyc = c;
-          svg.querySelectorAll(".on, .hot, .pick").forEach(x => x.classList.remove("on", "hot", "pick"));
-          light("nSched");
-          popK = -1;
-        }
-        svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
-        if (u < START || u >= END) {
-          dot.style.opacity = 0;
-          return;
-        }
-        let k = 0;
-        while (k + 1 < SEQ.length && T[k + 1] <= u) k++;
-        const [eid, nid, dur = STEP] = SEQ[k],
-          fr = (u - T[k]) / dur,
-          p = $(eid),
-          n = p.getTotalLength(),
-          q = p.getPointAtLength(n * ease(Math.min(1, fr / 0.8)));
-        p.classList.add("hot");
-        if (dot.style.opacity !== "1") sfx.pop(0);
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", MK[p.classList[1]][1]);
-        for (let j = 0; j < k; j++) light(SEQ[j][1]);
-        if (fr >= 0.8) {
-          if (popK !== k) {
-            popK = k;
-            sfx.pop(k);
-            if (nid === "nMod") pick(cyc);
-            if (nid === "nPR") $("gfShip").classList.add("on");
-          }
-          light(nid);
-        }
-      },
+      tick: flow.tick,
       el: h(
         "section",
         { class: "slide gf" },
@@ -28543,19 +28203,16 @@
     const MK = { g: [P + "G", "#9198a1"], b: [P + "B", "#4493f8"], p: [P + "P", "#ab7df8"] };
     let g = `<defs><clipPath id="${P}Clip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>`;
     for (const [id, col] of Object.values(MK)) g += `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
-    g += `</defs><rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    [
-      [0, 560],
-      [560, 1060],
-      [1060, VW],
-    ].forEach(([x0, x1], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="${P}Lane${i}" x="${(x0 + x1) / 2}" y="40">${cfg.lanes[i]}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH - 50}"/>`;
-    });
-    for (const [id, d, c, lab, lx, ly, an] of EDGES) {
-      g += `<path class="fm-wire ${c}" id="${P}${id}" d="${d}" marker-end="url(#${MK[c][0]})"/>`;
-      g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
-    }
+    g += `</defs>`;
+    g += aw.lanes(
+      [
+        [0, 560, cfg.lanes[0]],
+        [560, 1060, cfg.lanes[1]],
+        [1060, VW, cfg.lanes[2]],
+      ],
+      { id: P + "Lane", width: VW, height: VH - 50 },
+    );
+    g += aw.edges(EDGES, { marker: c => MK[c][0], id: x => P + x });
     g += box("Sched", 64, 170, "calendar", ["daily"]);
     const term = cfg.term ? [0, 1, 2].map(k => `<circle class="pol-dot" cx="${160 + k * 22}" cy="112" r="7"/>`).join("") : "";
     g += `<g id="${P}Card"><rect class="pol-card" x="136" y="82" width="400" height="478" rx="16"/>${term}<text class="pol-card-t" x="${cfg.term ? 236 : 156}" y="118">${cfg.card}</text>`;
@@ -28580,30 +28237,11 @@
     svg.setAttribute("aria-label", cfg.aria);
     svg.style.setProperty("--c", "#79c0ff");
     svg.innerHTML = g;
-    const $ = id => svg.querySelector("#" + P + id),
-      dot = svg.querySelector(".mra-dot");
+    const $ = id => svg.querySelector("#" + P + id);
     const fmt = (v, d) => v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
     const nums = cfg.stats.map(([, sfx]) => h("div", { class: "ct-num" }, "0" + sfx));
     const stats = h("div", { class: "ct-stats" }, ...cfg.stats.map(([, , lab], i) => h("div", { class: "ct-stat", style: "--a:#79c0ff;--b:#79c0ff" }, nums[i], h("div", { class: "ct-lab" }, lab))));
     const count = f => nums.forEach((n, i) => (n.textContent = fmt(cfg.stats[i][0] * f, cfg.stats[i][3] || 0) + cfg.stats[i][1]));
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
-    const STEP = 1000,
-      START = 700,
-      HOLD = 2600,
-      T = [];
-    let END = START;
-    for (const s of SEQ) {
-      T.push(END);
-      END += s[2] || STEP;
-    }
-    const CYC = END + HOLD;
-    let t0 = 0,
-      cyc = -1,
-      popK = -1;
-    const light = nid => {
-      $(nid).classList.add("on");
-      if (nid in LANE) $("Lane" + LANE[nid]).classList.add("on");
-    };
     const pick = c => {
       const i = c % cfg.rows.length,
         [, , title, add, del] = cfg.rows[i];
@@ -28624,68 +28262,45 @@
     // animations off: the whole loop at once, every row fixed, the still example's pull request in the ship caption
     const still = () => {
       svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
-      ["Sched", ...SEQ.map(s => s[1])].forEach(light);
+      ["Sched", ...SEQ.map(s => s[1])].forEach(flow.light);
       cfg.rows.forEach((_, i) => i !== cfg.still && fix(i));
       fix(cfg.still);
-      dot.style.opacity = 0;
+      svg.querySelector(".fm-dot").style.opacity = 0;
       count(1);
     };
+    // ids are prefixed with P: steps and lanes name them unprefixed
+    const flow = aw.process({
+      svg,
+      seq: SEQ,
+      start: 700,
+      step: 1000,
+      hold: 2600,
+      first: "Sched",
+      resolve: id => P + id,
+      lane: Object.fromEntries(Object.entries(LANE).map(([k, v]) => [P + k, v])),
+      lanePrefix: P + "Lane",
+      clear: ["on", "hot", "pick"],
+      colour: p => MK[p.classList[1]][1],
+      pop: n => sfx.pop(n),
+      still,
+      onFrame: e => count(aw.ease(Math.min(1, Math.max(0, (e - 600) / 2200)))),
+      onCycle: c => {
+        if (c % cfg.rows.length === 0) svg.querySelectorAll(".fix").forEach(x => x.classList.remove("fix"));
+      },
+      onArrive: (k, nid, c) => {
+        if (nid === "Card") pick(c);
+        if (nid === "Merge") fix(c);
+      },
+    });
     return {
       svg,
       stats,
       enter() {
-        t0 = 0;
-        cyc = -1;
+        flow.reset();
         svg.querySelectorAll(".fix").forEach(x => x.classList.remove("fix"));
         count(0);
       },
-      tick(t) {
-        if (CracktroDeck.reducedMotion()) {
-          if (cyc !== -2) ((cyc = -2), still());
-          t0 = 0;
-          return;
-        }
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        count(ease(Math.min(1, Math.max(0, (e - 600) / 2200))));
-        if (c !== cyc) {
-          cyc = c;
-          svg.querySelectorAll(".on, .hot, .pick").forEach(x => x.classList.remove("on", "hot", "pick"));
-          if (c % cfg.rows.length === 0) svg.querySelectorAll(".fix").forEach(x => x.classList.remove("fix"));
-          light("Sched");
-          popK = -1;
-        }
-        svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
-        if (u < START || u >= END) {
-          dot.style.opacity = 0;
-          return;
-        }
-        let k = 0;
-        while (k + 1 < SEQ.length && T[k + 1] <= u) k++;
-        const [eid, nid, dur = STEP] = SEQ[k],
-          fr = (u - T[k]) / dur,
-          p = $(eid),
-          n = p.getTotalLength(),
-          q = p.getPointAtLength(n * ease(Math.min(1, fr / 0.8)));
-        p.classList.add("hot");
-        if (dot.style.opacity !== "1") sfx.pop(0);
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", MK[p.classList[1]][1]);
-        for (let j = 0; j < k; j++) light(SEQ[j][1]);
-        if (fr >= 0.8) {
-          if (popK !== k) {
-            popK = k;
-            sfx.pop(k);
-            if (nid === "Card") pick(cyc);
-            if (nid === "Merge") fix(cyc);
-          }
-          light(nid);
-        }
-      },
+      tick: flow.tick,
     };
   };
 
@@ -29170,15 +28785,14 @@
     let g = `<defs><clipPath id="ddrClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
       <marker id="ddrP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
       <marker id="ddrG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3fb950"/></marker></defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    [
-      [0, 620, "READY"],
-      [620, 1400, "DRAFT"],
-      [1400, VW, "DECIDE"],
-    ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="ddrLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH - 90}"/>`;
-    });
+    g += aw.lanes(
+      [
+        [0, 620, "READY"],
+        [620, 1400, "DRAFT"],
+        [1400, VW, "DECIDE"],
+      ],
+      { id: "ddrLane", width: VW, height: VH - 90 }
+    );
     const sp = s => s.replace(/ /g, "\u00a0");
     PANELS.forEach(([x, w, file, tag, lines], i) => {
       g += `<g class="sdd-panel" id="ddrP${i}"><rect class="sdd-card" x="${x}" y="${PY}" width="${w}" height="${PH}" rx="16"/>
@@ -29205,31 +28819,14 @@
     svg.innerHTML = g;
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".sdd-dot");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const cues = aw.cues({ svg, dot, pop: k => sfx.pop(k) });
     let start = 0,
-      len = 0,
-      ev = [],
-      evI = 0,
-      fly = null;
+      len = 0;
     const on = (id, cls = "on") => $(id).classList.add(cls);
     const begin = () => {
       svg.querySelectorAll(".on, .hot, .ok, .gone").forEach(x => x.classList.remove("on", "hot", "ok", "gone"));
       dot.style.opacity = 0;
-      fly = null;
-      ev = [];
-      evI = 0;
-      const at = (ms, fn) => ev.push([ms, fn]);
-      const flight = (ms, id, dur, col, n) => {
-        at(ms, () => {
-          fly = { p: $(id), start: ms, dur, col };
-          $(id).classList.add("hot");
-          sfx.pop(n);
-        });
-        at(ms + dur, () => {
-          fly = null;
-          $(id).classList.remove("hot");
-        });
-      };
+      const { at, flight } = cues.clear();
       at(200, () => (on("ddrLane0"), on("ddrPR"), on("ddrP0"), sfx.key(0.6)));
       [0, 1, 2, 3, 4].forEach(j => at(400 + j * 230, () => (on(`ddrL0_${j}`), sfx.key(0.5))));
       at(1600, () => (on("ddrP0", "ok"), sfx.pop(2)));
@@ -29319,17 +28916,7 @@
           u = 0;
           begin();
         }
-        while (evI < ev.length && ev[evI][0] <= u) ev[evI++][1]();
-        if (!fly) {
-          dot.style.opacity = 0;
-          return;
-        }
-        const n = fly.p.getTotalLength(),
-          q = fly.p.getPointAtLength(n * ease(Math.min(1, (u - fly.start) / fly.dur)));
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", fly.col);
+        cues.play(u);
       },
       el: h(
         "section",
@@ -29415,15 +29002,14 @@
     let g = `<defs>
       <marker id="sddP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
       <marker id="sddG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3fb950"/></marker></defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    [
-      [0, 695, "EXTRACT"],
-      [695, 1465, "SPECIFY"],
-      [1465, VW, "ENFORCE"],
-    ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="sddLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH - 90}"/>`;
-    });
+    g += aw.lanes(
+      [
+        [0, 695, "EXTRACT"],
+        [695, 1465, "SPECIFY"],
+        [1465, VW, "ENFORCE"],
+      ],
+      { id: "sddLane", width: VW, height: VH - 90 }
+    );
     const sp = s => s.replace(/ /g, "\u00a0");
     PANELS.forEach(([file, tag, lines], i) => {
       const x = PX[i];
@@ -29494,30 +29080,14 @@
       }),
       h("div", { class: "sdm-c" }, h("div", { class: "sdm-w" }, "TestSpec_ in pkg/"), h("div", { class: "sdm-n" }, "0 → 415"), h("div", { class: "sdm-l" }, "48 spec_test.go"), spark)
     );
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const cues = aw.cues({ svg, dot, pop: k => sfx.pop(k) });
     const CYC = 15500;
     let t0 = 0,
       cyc = -1,
-      ev = [],
-      evI = 0,
-      fly = null,
       scanAt = 0;
     const on = (id, cls = "on") => $(id).classList.add(cls);
     const script = () => {
-      ev = [];
-      evI = 0;
-      const at = (ms, fn) => ev.push([ms, fn]);
-      const flight = (ms, id, dur, col, k) => {
-        at(ms, () => {
-          fly = { p: $(id), start: ms, dur, col };
-          $(id).classList.add("hot");
-          sfx.pop(k);
-        });
-        at(ms + dur, () => {
-          fly = null;
-          $(id).classList.remove("hot");
-        });
-      };
+      const { at, flight } = cues.clear();
       at(300, () => (on("sddLane0"), on("sddP0")));
       PANELS[0][2].forEach((_, j) => at(500 + j * 190, () => (on(`sddL0_${j}`), sfx.key(0.6))));
       at(2400, () => on("sddExtractor"));
@@ -29543,7 +29113,6 @@
       svg.querySelectorAll(".on, .hot, .ok").forEach(x => x.classList.remove("on", "hot", "ok"));
       scan.style.opacity = 0;
       dot.style.opacity = 0;
-      fly = null;
       scanAt = 0;
       script();
     };
@@ -29588,22 +29157,12 @@
           cyc = c;
           reset();
         }
-        while (evI < ev.length && ev[evI][0] <= u) ev[evI++][1]();
+        cues.play(u);
         if (scanAt) {
           const f = Math.min(1, (u - scanAt) / 1300);
           scan.style.opacity = 1;
           scan.setAttribute("y", PY + 56 + f * (PH - 66));
         }
-        if (!fly) {
-          dot.style.opacity = 0;
-          return;
-        }
-        const n = fly.p.getTotalLength(),
-          q = fly.p.getPointAtLength(n * ease(Math.min(1, (u - fly.start) / fly.dur)));
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", fly.col);
       },
       el: h(
         "section",
@@ -29689,15 +29248,14 @@
     let g = `<defs>
       <marker id="dhP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
       <marker id="dhG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3fb950"/></marker></defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    [
-      [0, 695, "WRITE"],
-      [695, 1465, "SIMPLIFY"],
-      [1465, VW, "TEST · HEAL"],
-    ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="dhLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH - 90}"/>`;
-    });
+    g += aw.lanes(
+      [
+        [0, 695, "WRITE"],
+        [695, 1465, "SIMPLIFY"],
+        [1465, VW, "TEST · HEAL"],
+      ],
+      { id: "dhLane", width: VW, height: VH - 90 }
+    );
     const sp = s => s.replace(/ /g, "\u00a0");
     PANELS.forEach(([file, tag, lines], i) => {
       const x = PX[i];
@@ -29730,30 +29288,14 @@
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".sdd-dot"),
       scan = $("dhScan");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const cues = aw.cues({ svg, dot, pop: k => sfx.pop(k) });
     const CYC = 18000;
     let t0 = 0,
       cyc = -1,
-      ev = [],
-      evI = 0,
-      fly = null,
       scanAt = 0;
     const on = (id, cls = "on") => $(id).classList.add(cls);
     const script = () => {
-      ev = [];
-      evI = 0;
-      const at = (ms, fn) => ev.push([ms, fn]);
-      const flight = (ms, id, dur, col, k) => {
-        at(ms, () => {
-          fly = { p: $(id), start: ms, dur, col };
-          $(id).classList.add("hot");
-          sfx.pop(k);
-        });
-        at(ms + dur, () => {
-          fly = null;
-          $(id).classList.remove("hot");
-        });
-      };
+      const { at, flight } = cues.clear();
       at(200, () => (on("dhLane0"), on("dhP0"), on("dhMerge")));
       [0, 1, 2, 3, 4, 5, 6].forEach(j => at(400 + j * 170, () => (on(`dhL0_${j}`), sfx.key(0.5))));
       flight(1500, "dhE0", 500, "#ab7df8", 0);
@@ -29852,7 +29394,6 @@
       svg.querySelectorAll(".on, .hot, .ok, .bad, .gone").forEach(x => x.classList.remove("on", "hot", "ok", "bad", "gone"));
       scan.style.opacity = 0;
       dot.style.opacity = 0;
-      fly = null;
       scanAt = 0;
       script();
     };
@@ -29896,22 +29437,12 @@
           cyc = c;
           reset();
         }
-        while (evI < ev.length && ev[evI][0] <= u) ev[evI++][1]();
+        cues.play(u);
         if (scanAt) {
           const f = Math.min(1, (u - scanAt) / 1300);
           scan.style.opacity = 1;
           scan.setAttribute("y", PY + 56 + f * (PH - 66));
         }
-        if (!fly) {
-          dot.style.opacity = 0;
-          return;
-        }
-        const n = fly.p.getTotalLength(),
-          q = fly.p.getPointAtLength(n * ease(Math.min(1, (u - fly.start) / fly.dur)));
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", fly.col);
       },
       el: h(
         "section",
@@ -30016,15 +29547,14 @@
     let g = `<defs><clipPath id="mdtClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
       <marker id="mdtP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
       <marker id="mdtG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3fb950"/></marker></defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    [
-      [0, 1250, "BROWSE · 10 VIEWPORTS"],
-      [1250, 1700, "REPORT"],
-      [1700, VW, "FIX"],
-    ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="mdtLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH - 90}"/>`;
-    });
+    g += aw.lanes(
+      [
+        [0, 1250, "BROWSE · 10 VIEWPORTS"],
+        [1250, 1700, "REPORT"],
+        [1700, VW, "FIX"],
+      ],
+      { id: "mdtLane", width: VW, height: VH - 90 }
+    );
     DEV.forEach((d, i) => {
       const [x, y, w, h, label] = d;
       g += `<g class="mdt-dev" id="mdtD${i}"><rect class="mdt-frame" x="${x}" y="${y}" width="${w}" height="${h}" rx="${i === 2 ? 10 : 22}"/>`;
@@ -30061,31 +29591,15 @@
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".sdd-dot"),
       scan = $("mdtScan");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const cues = aw.cues({ svg, dot, pop: k => sfx.pop(k) });
     const CYC = 18000;
     let t0 = 0,
       cyc = -1,
-      ev = [],
-      evI = 0,
-      fly = null,
       scanning = null;
     const on = (id, cls = "on") => $(id).classList.add(cls);
     const off = (id, cls = "on") => $(id).classList.remove(cls);
     const script = () => {
-      ev = [];
-      evI = 0;
-      const at = (ms, fn) => ev.push([ms, fn]);
-      const flight = (ms, id, dur, col, k) => {
-        at(ms, () => {
-          fly = { p: $(id), start: ms, dur, col };
-          $(id).classList.add("hot");
-          sfx.pop(k);
-        });
-        at(ms + dur, () => {
-          fly = null;
-          $(id).classList.remove("hot");
-        });
-      };
+      const { at, flight } = cues.clear();
       at(200, () => (on("mdtLane0"), on("mdtSched")));
       flight(500, "mdtE0", 500, "#ab7df8", 0);
       at(1000, () => (on("mdtTester"), sfx.key(0.6)));
@@ -30219,7 +29733,6 @@
       svg.querySelectorAll(".on, .hot, .ok, .bad, .gone, .fixed").forEach(x => x.classList.remove("on", "hot", "ok", "bad", "gone", "fixed"));
       scan.style.opacity = 0;
       dot.style.opacity = 0;
-      fly = null;
       scanning = null;
       script();
     };
@@ -30262,7 +29775,7 @@
           cyc = c;
           reset();
         }
-        while (evI < ev.length && ev[evI][0] <= u) ev[evI++][1]();
+        cues.play(u);
         if (scanning) {
           const [x, y, w, hh] = DEV[scanning.i],
             f = Math.min(1, (u - scanning.start) / 900);
@@ -30271,16 +29784,6 @@
           scan.setAttribute("width", w - 16);
           scan.setAttribute("y", y + 8 + f * (hh - 24));
         }
-        if (!fly) {
-          dot.style.opacity = 0;
-          return;
-        }
-        const n = fly.p.getTotalLength(),
-          q = fly.p.getPointAtLength(n * ease(Math.min(1, (u - fly.start) / fly.dur)));
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", fly.col);
       },
       el: h(
         "section",
@@ -30443,16 +29946,15 @@
     let g = `<defs><clipPath id="ppxClip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>
       <marker id="ppxP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
       <marker id="ppxG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3fb950"/></marker></defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    [
-      [0, 560, "PERSONAS"],
-      [560, 1100, "ASK · SCORE"],
-      [1100, 1670, "PROBE · 8,000 B"],
-      [1670, VW, "PATCH"],
-    ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="ppxLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH - 90}"/>`;
-    });
+    g += aw.lanes(
+      [
+        [0, 560, "PERSONAS"],
+        [560, 1100, "ASK · SCORE"],
+        [1100, 1670, "PROBE · 8,000 B"],
+        [1670, VW, "PATCH"],
+      ],
+      { id: "ppxLane", width: VW, height: VH - 90 }
+    );
     PERS.forEach(([role, icon, ask], i) => {
       const y = 220 + i * 100;
       g += `<g class="fm-task" id="ppxP${i}"><g class="fm-pill"><rect x="100" y="${y - 25}" width="370" height="50" rx="25"/><text x="303" y="${y + 8}">${role}</text></g>
@@ -30494,30 +29996,14 @@
       dot = svg.querySelector(".sdd-dot"),
       comp = $("ppxL0_5"),
       avg = $("ppxL0_6");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const cues = aw.cues({ svg, dot, pop: k => sfx.pop(k) });
     const CYC = 18000;
     let t0 = 0,
-      cyc = -1,
-      ev = [],
-      evI = 0,
-      fly = null;
+      cyc = -1;
     const on = (id, cls = "on") => $(id).classList.add(cls);
     const off = (id, cls = "on") => $(id).classList.remove(cls);
     const script = () => {
-      ev = [];
-      evI = 0;
-      const at = (ms, fn) => ev.push([ms, fn]);
-      const flight = (ms, id, dur, col, k) => {
-        at(ms, () => {
-          fly = { p: $(id), start: ms, dur, col };
-          $(id).classList.add("hot");
-          sfx.pop(k);
-        });
-        at(ms + dur, () => {
-          fly = null;
-          $(id).classList.remove("hot");
-        });
-      };
+      const { at, flight } = cues.clear();
       at(200, () => (on("ppxLane0"), on("ppxSched")));
       flight(500, "ppxE0", 500, "#ab7df8", 0);
       at(1000, () => (on("ppxExp"), sfx.key(0.6)));
@@ -30605,7 +30091,6 @@
       comp.textContent = sp(FULL);
       avg.textContent = sp(AVG);
       dot.style.opacity = 0;
-      fly = null;
       script();
     };
     // Show evidence, placed below the top-right slot, clear of the long kicker
@@ -30643,17 +30128,7 @@
           cyc = c;
           reset();
         }
-        while (evI < ev.length && ev[evI][0] <= u) ev[evI++][1]();
-        if (!fly) {
-          dot.style.opacity = 0;
-          return;
-        }
-        const n = fly.p.getTotalLength(),
-          q = fly.p.getPointAtLength(n * ease(Math.min(1, (u - fly.start) / fly.dur)));
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", fly.col);
+        cues.play(u);
       },
       el: h(
         "section",
@@ -30723,20 +30198,17 @@
     let g = `<defs>`;
     for (const [id, col] of Object.values(MK)) g += `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
     g += `<clipPath id="dgClip"><circle cx="200" cy="350" r="31"/></clipPath>`;
-    g += `</defs><rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/><rect class="dg-band" x="0" y="470" width="${VW}" height="150"/>`;
-    g += `<text class="fm-lane-t" x="1680" y="546">KEEP IN SYNC</text>`;
-    [
-      [0, 520, "SPEAK"],
-      [520, 1150, "MAP"],
-      [1150, VW, "GREP"],
-    ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="dgLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="430"/>`;
-    });
-    for (const [id, d, c, lab, lx, ly, an] of EDGES) {
-      g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#${MK[c][0]})"/>`;
-      g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
-    }
+    g += `</defs>`;
+    g += aw.lanes(
+      [
+        [0, 520, "SPEAK"],
+        [520, 1150, "MAP"],
+        [1150, VW, "GREP"],
+      ],
+      { id: "dgLane", width: VW, height: 430 },
+    );
+    g += `<rect class="dg-band" x="0" y="470" width="${VW}" height="150"/><text class="fm-lane-t" x="1680" y="546">KEEP IN SYNC</text>`;
+    g += aw.edges(EDGES, { marker: c => MK[c][0] });
     g += `<g class="dg-mic" id="nMic"><circle class="dg-ring" cx="70" cy="190" r="34"/><circle cx="70" cy="190" r="34" fill="#1f6feb"/><rect x="62" y="170" width="16" height="26" rx="8" fill="#f0f6fc"/><path d="M57 190a13 13 0 0 0 26 0M70 203v9M63 212h14" fill="none" stroke="#f0f6fc" stroke-width="3" stroke-linecap="round"/></g>`;
     g += `<text class="dg-cap" x="70" y="254">voice</text>`;
     g += `<g class="fm-out" id="nRaw"><rect x="146" y="120" width="328" height="142" rx="14"/><text class="dg-hd" x="166" y="156">SPEECH-TO-TEXT</text><text class="dg-raw" x="166" y="206" id="dgRaw"></text><text class="dg-miss" x="166" y="242">grep → 0 matches</text></g>`;
@@ -30763,28 +30235,7 @@
     );
     svg.style.setProperty("--c", "#4493f8");
     svg.innerHTML = g;
-    const $ = id => svg.querySelector("#" + id),
-      dot = svg.querySelector(".mra-dot");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
-    const STEP = 1000,
-      START = 900,
-      HOLD = 2000,
-      T = [];
-    let END = START;
-    for (const s of SEQ) {
-      T.push(END);
-      END += s[2] || STEP;
-    }
-    const CYC = END + HOLD;
-    let t0 = 0,
-      cyc = -1,
-      popK = -1;
-    const light = nid => {
-      $(nid).classList.add("on");
-      if (nid in LANE) $("dgLane" + LANE[nid]).classList.add("on");
-      if (nid === "nDict") $("dgRow" + (cyc % EX.length)).classList.add("pick");
-      if (nid === "nAgent") $("dgIdent").classList.add("on");
-    };
+    const $ = id => svg.querySelector("#" + id);
     const fill = c => {
       const [s, id, n, f] = EX[c % EX.length],
         [old, nn, rs, ri] = REN[c % REN.length];
@@ -30797,6 +30248,24 @@
       $("dgNewS").textContent = `+ "${rs}"`;
       $("dgNewI").textContent = ri;
     };
+    const flow = aw.process({
+      svg,
+      seq: SEQ,
+      start: 900,
+      step: 1000,
+      hold: 2000,
+      first: "nMic",
+      lane: LANE,
+      lanePrefix: "dgLane",
+      clear: ["on", "hot", "pick"],
+      colour: p => MK[p.classList[1]][1],
+      pop: n => sfx.pop(n),
+      onCycle: fill,
+      onLight: (id, c) => {
+        if (id === "nDict") $("dgRow" + (c % EX.length)).classList.add("pick");
+        if (id === "nAgent") $("dgIdent").classList.add("on");
+      },
+    });
     slides.push({
       group: "process",
       evidence: {
@@ -30816,48 +30285,9 @@
       notes:
         "What: Illustrative: phrases come from gh-aw's real DICTATION.md, but grep counts and renames are synthetic, and the maintainer is the Mona avatar. Speech-to-text writes cash memory for cache-memory, so grep finds nothing. DICTATION.md, pasted into your dictation app, maps spoken forms to exact identifiers. A daily agent proposes speakable function names, and a weekly one adds new terms by pull request for the maintainer to review.\nWhy: Agents search exact tokens; dictation produces words. A shared glossary bridges them.\nWhen: Use it if you prompt agents by voice in a codebase full of compound identifiers.",
       enter() {
-        t0 = 0;
-        cyc = -1;
+        flow.reset();
       },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          svg.querySelectorAll(".on, .hot, .pick").forEach(x => x.classList.remove("on", "hot", "pick"));
-          fill(c);
-          light("nMic");
-          popK = -1;
-        }
-        svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
-        if (u < START || u >= END) {
-          dot.style.opacity = 0;
-          return;
-        }
-        let k = 0;
-        while (k + 1 < SEQ.length && T[k + 1] <= u) k++;
-        const [eid, nid, dur = STEP] = SEQ[k],
-          fr = (u - T[k]) / dur,
-          p = $(eid),
-          n = p.getTotalLength(),
-          q = p.getPointAtLength(n * ease(Math.min(1, fr / 0.8)));
-        p.classList.add("hot");
-        if (dot.style.opacity !== "1") sfx.pop(0);
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", MK[p.classList[1]][1]);
-        for (let j = 0; j < k; j++) light(SEQ[j][1]);
-        if (fr >= 0.8) {
-          if (popK !== k) {
-            popK = k;
-            sfx.pop(k);
-          }
-          light(nid);
-        }
-      },
+      tick: flow.tick,
       el: h(
         "section",
         { class: "slide" },
@@ -30945,19 +30375,15 @@
       <marker id="sflP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
       <linearGradient id="sflBeamG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ab7df8" stop-opacity="0"/><stop offset="1" stop-color="#ab7df8" stop-opacity=".35"/></linearGradient>
       <marker id="sflB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4493f8"/></marker></defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    [
-      [0, 520, "SCAN · EVERY 12H"],
-      [520, 1160, "FIX · WEEKDAYS"],
-      [1160, VW, "LEARN · BI-WEEKLY"],
-    ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="sflLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH}"/>`;
-    });
-    for (const [id, d, c, lab, lx, ly, an, extra = ""] of EDGES) {
-      g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#sfl${c.startsWith("p") ? "P" : "B"})"/>`;
-      g += `<text class="mra-l ${c} ${extra}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
-    }
+    g += aw.lanes(
+      [
+        [0, 520, "SCAN · EVERY 12H"],
+        [520, 1160, "FIX · WEEKDAYS"],
+        [1160, VW, "LEARN · BI-WEEKLY"],
+      ],
+      { id: "sflLane", width: VW, height: VH }
+    );
+    g += aw.edges(EDGES, { prefix: "sfl" });
     g += agent("sflScan", 110, 140, 230, "CI Scanner") + agent("sflFixer", 860, 140, 200, "CI Fixer") + agent("sflFeed", 1252, 140, 210, "Feedback");
     g += pipes + box("sflKbe", 640, 340, "issue");
     g += box("sflOut0", 760, 360, "pr") + box("sflOut1", 900, 360, "pr") + box("sflOut2", 1040, 360, "comment");
@@ -30970,27 +30396,28 @@
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.style.setProperty("--c", "#ab7df8");
     svg.innerHTML = g;
-    const $ = id => svg.querySelector("#" + id),
-      dot = svg.querySelector(".mra-dot");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
-    const STEP = 1050,
-      START = 900,
-      HOLD = 900,
-      T = [];
-    let END = START;
-    for (const s of SEQ) {
-      T.push(END);
-      END += s[2] || STEP;
-    }
-    const CYC = END + HOLD;
-    let t0 = 0,
-      cyc = -1,
-      popK = -1;
-    const at = (s, o) => s.replace("{o}", o);
-    const light = nid => {
-      $(nid).classList.add("on");
-      $("sflLane" + LANE[nid]).classList.add("on");
-    };
+    const $ = id => svg.querySelector("#" + id);
+    const flow = aw.process({
+      svg,
+      seq: SEQ,
+      step: 1050,
+      hold: 900,
+      first: "sflScan",
+      lane: LANE,
+      lanePrefix: "sflLane",
+      clear: ["on", "hot", "seen"],
+      // {o} picks this cycle's outcome
+      resolve: (id, c) => id.replace("{o}", c % 3),
+      pop: k => sfx.pop(k),
+      onCycle(c) {
+        const o = c % 3;
+        $("sflCycle").textContent = `CYCLE ${c + 1}`;
+        svg.querySelectorAll(".sfl-pipe").forEach((r, i) => r.classList.toggle("bad", i === FAIL[o]));
+        $("sflBadge").textContent = `✕ ${PIPES[FAIL[o]]}: ${KIND[o]}`;
+        $("sflBeam").style.opacity = 0;
+      },
+      stages: { SCAN: (f, k, c) => scanPipes(f, c), RUBRIC: f => readRubric(f) },
+    });
     // measured: the public .NET runtime repo's three CI workflows, 5 May to 14 Nov 2026 (scanner issues per month; Nov is partial)
     const KBE_MONTHS = [
       ["May", 65],
@@ -31020,60 +30447,8 @@
       under: "dreaming",
       notes:
         "What: A simplified rendering of the public .NET runtime repository's three CI-health workflows; pipelines, failures and rubric results in the loop are synthetic. Every twelve hours a scanner files Known Build Error issues with exact error signatures, never touching code. On weekdays a fixer attempts real fixes as draft or help-wanted pull requests and never mutes tests. Every two weeks a feedback workflow scores both against rubrics and proposes prompt edits that humans apply. Measured, 5 May to 14 November 2026: 305 scan issues, 270 closed; 22 fix pull requests, 5 merged; 12 merged prompt-edit pull requests; 882 runs.\nWhy: Separating detection, fixing and learning keeps each agent narrow and lets maintainer reactions improve the prompts.\nWhen: Use it for flaky or failing CI in a large repository.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC,
-          o = c % 3;
-        if (c !== cyc) {
-          cyc = c;
-          $("sflCycle").textContent = `CYCLE ${c + 1}`;
-          svg.querySelectorAll(".on, .hot, .seen").forEach(x => x.classList.remove("on", "hot", "seen"));
-          svg.querySelectorAll(".sfl-pipe").forEach((r, i) => r.classList.toggle("bad", i === FAIL[o]));
-          $("sflBadge").textContent = `✕ ${PIPES[FAIL[o]]}: ${KIND[o]}`;
-          $("sflBeam").style.opacity = 0;
-          light("sflScan");
-          popK = -1;
-        }
-        svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
-        if (u < START || u >= END) {
-          dot.style.opacity = 0;
-          return;
-        }
-        let k = 0;
-        while (k + 1 < SEQ.length && T[k + 1] <= u) k++;
-        const [eid, nid, dur = STEP] = SEQ[k],
-          f = (u - T[k]) / dur;
-        if (eid === "SCAN" || eid === "RUBRIC") {
-          dot.style.opacity = 0;
-          for (let j = 0; j <= k; j++) light(at(SEQ[j][1], o));
-          if (eid === "SCAN") scanPipes(f, c);
-          else readRubric(f);
-          return;
-        }
-        const p = $(at(eid, o)),
-          n = p.getTotalLength(),
-          q = p.getPointAtLength(n * ease(Math.min(1, f / 0.8)));
-        p.classList.add("hot");
-        if (dot.style.opacity !== "1") sfx.pop(0);
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", p.classList.contains("b") ? "#4493f8" : "#ab7df8");
-        for (let j = 0; j < k; j++) light(at(SEQ[j][1], o));
-        if (f >= 0.8) {
-          if (popK !== k) {
-            popK = k;
-            sfx.pop(k);
-          }
-          light(at(nid, o));
-        }
-      },
+      enter: flow.reset,
+      tick: flow.tick,
       el: h(
         "section",
         { class: "slide" },
@@ -31269,15 +30644,14 @@
     ];
     let g = `<defs><marker id="pscP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ab7df8"/></marker>
       <marker id="pscG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3fb950"/></marker></defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
-    [
-      [0, 830, "OPEN PULL REQUESTS"],
-      [830, 1420, "SOUS CHEF"],
-      [1420, VW, "COPILOT"],
-    ].forEach(([x0, x1, t], i) => {
-      g += `<text class="fm-lane-t mra-lane" id="pscLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH - 90}"/>`;
-    });
+    g += aw.lanes(
+      [
+        [0, 830, "OPEN PULL REQUESTS"],
+        [830, 1420, "SOUS CHEF"],
+        [1420, VW, "COPILOT"],
+      ],
+      { id: "pscLane", width: VW, height: VH - 90 }
+    );
     const sp = s => s.replace(/ /g, "\u00a0");
     g += `<g class="sdd-panel" id="pscQ"><rect class="sdd-card" x="40" y="${PY}" width="760" height="${PH}" rx="16"/>
       <line class="sdd-hd" x1="40" y1="${PY + 50}" x2="800" y2="${PY + 50}"/>
@@ -31313,31 +30687,14 @@
     svg.innerHTML = g;
     const $ = id => svg.querySelector("#" + id),
       dot = svg.querySelector(".sdd-dot");
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const cues = aw.cues({ svg, dot, pop: k => sfx.pop(k) });
     let start = 0,
-      len = 0,
-      ev = [],
-      evI = 0,
-      fly = null;
+      len = 0;
     const on = (id, cls = "on") => $(id).classList.add(cls);
     const begin = () => {
       svg.querySelectorAll(".on, .hot, .ok, .gone").forEach(x => x.classList.remove("on", "hot", "ok", "gone"));
       dot.style.opacity = 0;
-      fly = null;
-      ev = [];
-      evI = 0;
-      const at = (ms, fn) => ev.push([ms, fn]);
-      const flight = (ms, id, dur, col, n) => {
-        at(ms, () => {
-          fly = { p: $(id), start: ms, dur, col };
-          $(id).classList.add("hot");
-          sfx.pop(n);
-        });
-        at(ms + dur, () => {
-          fly = null;
-          $(id).classList.remove("hot");
-        });
-      };
+      const { at, flight } = cues.clear();
       at(200, () => (on("pscLane0"), on("pscOpen"), on("pscQ"), sfx.key(0.6)));
       PRS.forEach((_, j) => at(400 + j * 120, () => (on(`pscQ${j}`), sfx.key(0.4))));
       flight(1200, "pscE0", 700, "#ab7df8", 3);
@@ -31428,17 +30785,7 @@
           u = 0;
           begin();
         }
-        while (evI < ev.length && ev[evI][0] <= u) ev[evI++][1]();
-        if (!fly) {
-          dot.style.opacity = 0;
-          return;
-        }
-        const n = fly.p.getTotalLength(),
-          q = fly.p.getPointAtLength(n * ease(Math.min(1, (u - fly.start) / fly.dur)));
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", fly.col);
+        cues.play(u);
       },
       el: h(
         "section",

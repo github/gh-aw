@@ -1945,6 +1945,79 @@ test.describe("reusable runtime", () => {
     expect(errors).toEqual([]);
   });
 
+  test("runs agentic workflow processes (aw.lanes, aw.edges, aw.process, aw.cues)", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html");
+    await expect(heading(page)).toHaveText("Hello");
+    const got = await page.evaluate(() => {
+      const { aw } = (window as unknown as { CracktroDeck: { aw: Record<string, any> } }).CracktroDeck;
+      const svg = aw.svg(
+        { viewBox: "0 0 800 300" },
+        aw.lanes([[0, 400, "AGENTS"], [400, 800, "PEOPLE"]], { id: "pL", width: 800, height: 300 }) +
+          aw.arrows("p") +
+          aw.edges([["e1", "M100 100H300", "p", ["opens", "PR"], 200, 80], ["e2", "M300 100H600", "b", null]], { prefix: "p" }) +
+          aw.agent({ id: "n0", x: 100, y: 100 }) + aw.box({ id: "n1", x: 300, y: 100, icon: "pr" }) + aw.maintainer({ id: "n2", x: 600, y: 100, w: 0 }) +
+          `<circle class="fm-dot" r="9"/>`
+      );
+      document.body.append(svg);
+      const log: string[] = [];
+      const flow = aw.process({
+        svg,
+        seq: [["e1", "n1"], [null, "n1", 500], ["e2", "n2"]],
+        start: 100,
+        step: 1000,
+        hold: 400,
+        first: "n0",
+        lane: { n0: 0, n1: 0, n2: 1 },
+        lanePrefix: "pL",
+        stages: { null: (f: number, k: number) => log.push(`stage ${k}`) },
+        pop: (k: number) => log.push(`pop ${k}`),
+        onArrive: (k: number, n: string) => log.push(`arrive ${k} ${n}`),
+      });
+      const dot = svg.querySelector(".fm-dot") as SVGElement;
+      const at = (ms: number) => (flow.tick(1 + ms), { on: [...svg.querySelectorAll(".on")].map(e => e.id).join(), hot: [...svg.querySelectorAll(".hot")].map(e => e.id).join(), dot: dot.style.opacity });
+      flow.reset();
+      const s = [at(0), at(500), at(950), at(1300), at(2000), at(2500), at(2700)];
+      const wrapped = at(flow.cycle + 10);
+      const cues = aw.cues({ svg, pop: (k: number) => log.push(`fly ${k}`) });
+      const { at: cue, flight } = cues.clear();
+      cue(50, () => log.push("cue"));
+      flight(100, "e2", 200, "#4493f8", 3);
+      cues.play(150);
+      const flying = { hot: svg.querySelector("#e2")!.classList.contains("hot"), fill: dot.getAttribute("fill"), dot: dot.style.opacity };
+      cues.play(400);
+      return {
+        lanes: [...svg.querySelectorAll(".mra-lane")].map(e => e.id + ":" + e.textContent).join(),
+        dividers: svg.querySelectorAll(".fm-div").length,
+        label: svg.querySelector("#e1 + .mra-l")?.textContent,
+        tspans: svg.querySelectorAll("#e1 + .mra-l tspan").length,
+        unlabelled: svg.querySelector("#e2")?.nextElementSibling?.classList.contains("mra-l"),
+        marker: svg.querySelector("#e2")?.getAttribute("marker-end"),
+        timeline: aw.timeline([["a", "x"], [null, "y", 500]], 100, 1000),
+        cycle: flow.cycle,
+        s,
+        wrapped,
+        flying,
+        landed: { hot: svg.querySelector("#e2")!.classList.contains("hot"), dot: dot.style.opacity },
+        log,
+      };
+    });
+    expect(got).toMatchObject({ lanes: "pL0:AGENTS,pL1:PEOPLE", dividers: 1, label: "opensPR", tspans: 2, unlabelled: false, marker: "url(#pB)", timeline: { at: [100, 1100], end: 1600 }, cycle: 3000 });
+    expect(got.s).toEqual([
+      { on: "pL0,n0", hot: "", dot: "0" },
+      { on: "pL0,n0", hot: "e1", dot: "1" },
+      { on: "pL0,n0,n1", hot: "e1", dot: "1" },
+      { on: "pL0,n0,n1", hot: "", dot: "0" },
+      { on: "pL0,n0,n1", hot: "e2", dot: "1" },
+      { on: "pL0,pL1,n0,n1,n2", hot: "e2", dot: "1" },
+      { on: "pL0,pL1,n0,n1,n2", hot: "", dot: "0" },
+    ]);
+    expect(got.wrapped).toEqual({ on: "pL0,n0", hot: "", dot: "0" });
+    expect(got.flying).toEqual({ hot: true, fill: "#4493f8", dot: "1" });
+    expect(got.landed).toEqual({ hot: false, dot: "0" });
+    expect(got.log).toEqual(["pop 0", "pop 0", "arrive 0 n1", "stage 1", "pop 0", "pop 2", "arrive 2 n2", "cue", "fly 3"]);
+    expect(errors).toEqual([]);
+  });
+
   test("calls slide hooks and follows the URL hash", async ({ page }) => {
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html");
     await expect(heading(page)).toHaveText("Hello");

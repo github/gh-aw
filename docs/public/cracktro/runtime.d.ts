@@ -423,6 +423,100 @@ declare namespace CracktroDeck {
     clip?: string;
   }
 
+  /** A swimlane title: `[x0, x1, title]` (title markup centred between x0 and x1). */
+  type AwLane = readonly [x0: number, x1: number, title: string];
+
+  /** A flow edge: `[id, d, class, label, lx, ly, anchor?, labelClass?]`; label markup, a list of lines, or null for none. */
+  type AwEdge = readonly [id: string, d: string, cls: string, label?: string | readonly string[] | null, lx?: number, ly?: number, anchor?: "start" | "middle" | "end", labelClass?: string];
+
+  interface AwEdgeOptions {
+    /** Arrowhead prefix (see `arrows`): classes starting with `p` end in `<prefix>P`, others in `<prefix>B`. */
+    prefix?: string;
+    /** Marker id for an edge, or "" for none; overrides `prefix`. */
+    marker?(cls: string, id: string): string;
+    /** Element id for an edge id (default: unchanged). */
+    id?(id: string): string;
+  }
+
+  /** A process step: `[edgeId, nodeId(s), ms?]`; a null edge (or one named in `stages`) is a stage, not a move. */
+  type AwStep = readonly [edge: string | null, node: string | readonly string[], ms?: number];
+
+  interface AwProcessOptions {
+    /** The flow's root; ids resolve inside it. */
+    svg: Element;
+    seq: readonly AwStep[];
+    /** Ms before the first step (default 900). */
+    start?: number;
+    /** Default step length in ms (default 1000). */
+    step?: number;
+    /** Ms after the last step before the next cycle (default 1200). */
+    hold?: number;
+    /** Node(s) lit at the start of every cycle. */
+    first?: string | readonly string[];
+    /** Lane index by resolved node id; lighting the node lights `<lanePrefix><index>`. */
+    lane?: Readonly<Record<string, number | string>>;
+    lanePrefix?: string;
+    /** Classes cleared from the flow each cycle (default `on`, `hot`). */
+    clear?: readonly string[];
+    /** Stage drawers by edge id: `fn(f, k, cycle)` with `f` 0..1 through the step. */
+    stages?: Readonly<Record<string, (f: number, k: number, cycle: number) => void>>;
+    /** Fraction of a step the dot takes to arrive (default 0.8). */
+    arrive?: number;
+    /** The token (default the first `.fm-dot`). */
+    dot?: SVGElement;
+    /** Maps edge and node ids per cycle (for flows that vary by cycle). */
+    resolve?(id: string, cycle: number): string;
+    /** Dot colour for an edge (default blue for class `b`, else purple). */
+    colour?(path: SVGGeometryElement): string;
+    /** Sound for step `k` (0 when the dot appears). */
+    pop?(k: number): void;
+    /** Reduced motion: draws the final state once instead of animating. */
+    still?(): void;
+    onFrame?(elapsed: number, cycle: number): void;
+    onCycle?(cycle: number): void;
+    /** Before the first step and after the last (`done` true). */
+    onRest?(done: boolean, cycle: number): void;
+    onMove?(k: number, f: number, arrived: boolean, cycle: number): void;
+    /** Once per step, when the dot reaches its node. */
+    onArrive?(k: number, node: string | readonly string[], cycle: number): void;
+    onLight?(id: string, cycle: number): void;
+  }
+
+  interface AwProcess {
+    /** Start of each step, ms into the cycle. */
+    readonly at: readonly number[];
+    /** End of the last step. */
+    readonly end: number;
+    /** Cycle length (end + hold). */
+    readonly cycle: number;
+    /** Call from the slide's `tick(t)`. */
+    tick(t: number): void;
+    /** Lights node(s) and their lanes. */
+    light(nodes: string | readonly string[]): void;
+    /** Call from the slide's `enter`: restarts at cycle 0. */
+    reset(): void;
+    readonly cycleIndex: number;
+  }
+
+  interface AwCuesOptions {
+    svg: Element;
+    /** The token (default the first `.fm-dot`). */
+    dot?: SVGElement;
+    /** Sound when a flight starts. */
+    pop?(k: number): void;
+  }
+
+  /** A cue sheet: a slide's script schedules cues and dot flights for one cycle, then plays them each frame. */
+  interface AwCues {
+    at(ms: number, fn: () => void): void;
+    /** Flies the dot along edge `id` from `ms` for `dur` ms in `colour`; the edge is `.hot` meanwhile and `pop(k)` sounds at take-off. */
+    flight(ms: number, id: string, dur: number, colour: string, k?: number): void;
+    /** Drops every cue and the dot's flight; returns the sheet for `const { at, flight } = cues.clear()`. */
+    clear(): AwCues;
+    /** Runs due cues and places the dot at `u` ms into the cycle. */
+    play(u: number): void;
+  }
+
   /**
    * `CracktroDeck.aw`: helpers for drawing GitHub Agentic Workflows. Builders return SVG markup strings for an
    * `<svg>`'s innerHTML (or `svg()`), styled by the runtime's base `fm-*` classes, which a deck's CSS may override.
@@ -482,6 +576,18 @@ declare namespace CracktroDeck {
     wire(o: { id?: string; d: string; color?: "p" | "b"; prefix?: string }): string;
     /** An `<svg>` element (default class `fm-svg`) with the markup as children; `label` makes it an accessible image. */
     svg(o: { cls?: string; viewBox?: string; label?: string }, markup?: string): SVGSVGElement;
+    /** A swimlane header: the band, lane titles (ids `<id><i>`, `.mra-lane`) and dividers `height` tall. */
+    lanes(rows: readonly AwLane[], o: { id: string; width: number; height: number }): string;
+    /** Flow edges (`.fm-wire`), each followed by its `.mra-l` label, which lights while the edge is `.hot`. */
+    edges(rows: readonly AwEdge[], o?: AwEdgeOptions): string;
+    /** Ease in-out (quadratic) on 0..1. */
+    ease(u: number): number;
+    /** Start of each step and the end of the last, for steps of `ms` or `step`. */
+    timeline(seq: readonly AwStep[], start: number, step: number): { at: number[]; end: number };
+    /** A looping process: a token walks `seq`, lighting nodes and lanes, with hooks for slide-specific drawing. */
+    process(o: AwProcessOptions): AwProcess;
+    /** A scripted process: cues and dot flights a slide schedules per cycle and plays each frame. */
+    cues(o: AwCuesOptions): AwCues;
   }
 
   interface API {

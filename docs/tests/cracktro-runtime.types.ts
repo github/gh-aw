@@ -91,3 +91,38 @@ void [pick, flow, claude, aw.icon("merge", 0, 0, 24), aw.esc("<b>")];
 aw.developer({ x: 0, y: 0, avatar: "octocat" });
 // @ts-expect-error engines are the known agentic engines
 aw.agent({ x: 0, y: 0, engine: "gpt" });
+
+const lanes: string = aw.lanes(
+  [
+    [0, 600, "AGENTS"],
+    [600, 1200, "PEOPLE"],
+  ],
+  { id: "hfLane", width: 1200, height: 400 }
+);
+const edges: string = aw.edges(
+  [
+    ["hfE1", "M96 60H364", "p", ["files", "issue"], 230, 40],
+    ["hfE2", "M400 96V150", "b"],
+  ],
+  { prefix: "hf" }
+);
+const proc: CracktroDeck.AwProcess = aw.process({
+  svg: flow,
+  seq: [
+    ["hfE1", "t1"],
+    [null, "t2", 1600],
+    ["hfE2", ["t3", "t4"]],
+  ],
+  lane: { t1: 0, t2: 1 },
+  lanePrefix: "hfLane",
+  stages: { null: (f, k, c) => void [f, k, c] },
+  onArrive: (k, node) => void [k, node],
+});
+proc.reset();
+proc.tick(CracktroDeck.now());
+const { at, flight } = aw.cues({ svg: flow, pop: k => void k }).clear();
+at(0, () => {});
+flight(200, "hfE1", 900, "#ab7df8", 1);
+void [lanes, edges, proc.cycle, aw.ease(0.5), aw.timeline([["hfE1", "t1"]], 900, 1000).end];
+// @ts-expect-error a step needs its edge and node
+aw.process({ svg: flow, seq: [["hfE1"]] });
