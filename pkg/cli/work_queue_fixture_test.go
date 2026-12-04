@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// workQueueTestLog builds valid v4 ledgers for CLI tests through the public
+// workQueueTestLog builds valid v5 ledgers for CLI tests through the public
 // workqueue API, so every fixture replays exactly like a published branch.
 type workQueueTestLog struct {
 	t       testing.TB

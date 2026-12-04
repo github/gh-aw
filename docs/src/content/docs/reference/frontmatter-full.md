@@ -5413,7 +5413,7 @@ tools:
     require-assignment: true
 
     # Declare this workflow as a work-queue worker. Every pool may route Claims to it;
-    # it receives work_queue_assignment {version: 4, dispatch_id} when dispatched.
+    # it receives work_queue_assignment {version: 5, dispatch_id} when dispatched.
     # (optional)
     worker: true
 
