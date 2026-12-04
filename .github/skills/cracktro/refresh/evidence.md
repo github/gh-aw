@@ -1,0 +1,54 @@
+---
+name: cracktro-refresh-evidence
+description: Add, check or re-pin the cracktro Show evidence excerpts (bundled YAML from public gh-aw files) and keep their permalinks reproducible.
+---
+
+# Show evidence excerpts
+
+Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/deck.js` whole; `grep -n 'evidence:'`, then `view_range`.
+
+Evidence is encouraged: when a slide claims something a real public gh-aw file shows (a frontmatter option, a safe output, a trigger), give it a panel. Every excerpt must be regenerable by `evidence.mjs`, never hand-maintained.
+
+## 1. Rules
+
+- Source: a public `github/gh-aw` file, usually `.github/workflows/<name>.md`. Never private repos or people.
+- Excerpt: 3 to 10 **verbatim** contiguous lines (no edits, elisions or reindenting) so `evidence.mjs` can find it again.
+- `href`: `https://github.com/github/gh-aw/blob/<40-hex>/<path>?plain=1#L<first>-L<last>`. `?plain=1` opens code view; the runtime rejects anything else.
+- `mark`: 1 to 4 absolute line numbers carrying the slide's point; `note`: one sentence on what they do.
+- Prefer the slide field `evidence: { kind: "yaml", title, file, first, lines, mark, note, href }` (top-right `.evb-slot` button). Use `CracktroDeck.evidence(cfg)` only when the demo needs the button elsewhere (Patch to PR).
+- Captions don't change, so no voice rebuild; add `show evidence` to the slide's Keywords in `slides.md`.
+
+## 2. Add a panel
+
+1. Pick the file and lines at a fixed commit: `git fetch origin && git rev-parse origin/main`.
+2. Print them numbered: `git show <sha>:<path> | sed -n '<first>,<last>p' | cat -n`.
+3. Insert the config after the slide's `group:` line; copy `lines` exactly (JSON-escape quotes).
+4. Add `[heading, title, href]` to `EVIDENCE_PERMALINKS` in `docs/tests/talk.spec.ts`, in `deck.js` source order.
+5. Run the check below.
+
+## 3. Check (read-only)
+
+```bash
+node .github/skills/cracktro/refresh/evidence.mjs   # JSON per panel: ok | drift; exit 1 on drift
+```
+
+It finds every `evidence: {...}` and `CracktroDeck.evidence({...})` in `deck.js`, reads the pinned file (local git objects, else `gh api` raw) and compares each line.
+
+## 4. Re-pin (regenerate)
+
+```bash
+git fetch origin
+node .github/skills/cracktro/refresh/evidence.mjs repin origin/main   # or any ref / SHA
+node .github/skills/cracktro/refresh/evidence.mjs                     # confirm all ok
+```
+
+`repin` finds each excerpt verbatim at the new commit, shifts `first` and `mark` if it moved, and rewrites `href` in `deck.js` and the same permalinks in `talk.spec.ts`. Tests derive line numbers and the short SHA from those permalinks.
+
+- `stale`: the lines changed upstream; the old pin is kept and still valid. Either leave it, or update `lines`/`mark`/`note` from the new file (step 2.2) and repin again.
+- `missing`: the file was renamed or deleted; pick a new source or drop the panel.
+
+## 5. Validation
+
+- `node --check docs/public/cracktro/deck.js`; the check above exits 0.
+- Preview loop: open the slide, press the Evidence button, confirm highlighted lines and that the link lands on them in code view.
+- `npx playwright test tests/talk.spec.ts -g evidence` from `docs/` when the browser can run.

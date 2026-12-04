@@ -930,17 +930,22 @@ test("publishes a social card for link previews", async ({ page, request }) => {
   expect(response.headers()["content-type"]).toContain("image/png");
 });
 
-// Show evidence panels in deck.js source order: [slide heading, panel title, permalink path under .github/workflows/].
-const EVIDENCE_PIN = "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/";
+// Show evidence panels in deck.js source order: [slide heading, panel title, pinned code-view permalink].
+// Regenerate with .github/skills/cracktro/refresh/evidence.mjs (repin rewrites these permalinks too).
 const EVIDENCE_PERMALINKS: [string, string, string][] = [
-  ["Safe outputs", "Real safe-outputs: declared writes, with limits", "semantic-function-refactor.md?plain=1#L25-L34"],
-  ["Repo Commands", "Real slash and label commands", "cloclo.md?plain=1#L4-L10"],
-  ["Any agent, any provider", "Real engine and model provider", "cloclo.md?plain=1#L30-L33"],
-  ["Fuzzy schedules", "A real fuzzy daily schedule", "actions-aw-lint-rule-minter.md?plain=1#L5-L8"],
-  ["Agent memory", "Real cache and repository memory", "firewall-escape.md?plain=1#L59-L64"],
-  ["Ephemerals", "Real outputs that carry their own end", "daily-news.md?plain=1#L65-L69"],
-  ["Patch to PR", "A real create-pull-request config", "cloclo.md?plain=1#L49-L56"],
+  ["Safe outputs", "Real safe-outputs: declared writes, with limits", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34"],
+  ["Repo Commands", "Real slash and label commands", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L4-L10"],
+  ["Any agent, any provider", "Real engine and model provider", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L30-L33"],
+  ["Fuzzy schedules", "A real fuzzy daily schedule", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8"],
+  ["Agent memory", "Real cache and repository memory", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/firewall-escape.md?plain=1#L59-L64"],
+  ["Ephemerals", "Real outputs that carry their own end", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/daily-news.md?plain=1#L65-L69"],
+  ["Patch to PR", "A real create-pull-request config", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L49-L56"],
 ];
+// The panel's source link reads "View lines <first>–<last> at commit <short SHA>".
+const evidencePin = (href: string) => {
+  const [, sha, first, last] = /\/blob\/([0-9a-f]{7})[0-9a-f]{33}\/.*#L(\d+)-L(\d+)$/.exec(href)!;
+  return { sha, first: Number(first), last: Number(last), link: new RegExp(`lines ${first}–${last} at commit ${sha}`) };
+};
 
 test("publishes synthetic examples without profile assets or private source references", async ({ page, request }) => {
   const allowedAvatar = /^assets\/avatars\/(?:mona\.jpg|ducky\.jpg|mona-full\.png)$/;
@@ -953,7 +958,7 @@ test("publishes synthetic examples without profile assets or private source refe
   const GO_FAN_PR = "https://github.com/github/gh-aw/pull/42945";
   // Show evidence panels link their bundled excerpts to the exact lines of public gh-aw workflows at a full commit SHA, in code view.
   const EVIDENCE_LINK = /https:\/\/github\.com\/github\/gh-aw\/blob\/[0-9a-f]{40}\/\.github\/workflows\/[\w.-]+\.md\?plain=1#L\d+-L\d+/g;
-  expect((source.match(EVIDENCE_LINK) ?? []).map(url => url.replace(/^.*\/workflows\//, ""))).toEqual(EVIDENCE_PERMALINKS.map(([, , path]) => path));
+  expect(source.match(EVIDENCE_LINK)).toEqual(EVIDENCE_PERMALINKS.map(([, , href]) => href));
   const unpinned = source.replace(EVIDENCE_LINK, "");
   expect(unpinned.replaceAll(GO_FAN_PR, "").match(/\bwho:\s|(?<![.\w])github(?:next)?\/(?!squad\b)[\w.-]+|\b[a-f0-9]{40}\b/i)).toBeNull();
   for (const ref of source.match(/assets\/avatars\/[^"'`\s)]*/g) ?? []) expect(ref).toMatch(allowedAvatar);
@@ -1050,7 +1055,7 @@ test("pulses glows by fading static layers instead of re-blurring shadows every 
 test("each slide's Evidence button opens its bundled excerpt with a code-view permalink", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  for (const [heading, title, path] of EVIDENCE_PERMALINKS) {
+  for (const [heading, title, href] of EVIDENCE_PERMALINKS) {
     await page.goto(`/gh-aw/cracktro/#${slideNo(heading)}`);
     await expect(page.locator(".slide.active h2")).toHaveText(heading);
     const trigger = page.locator(".slide.active").getByRole("button", { name: "Show evidence" });
@@ -1059,7 +1064,7 @@ test("each slide's Evidence button opens its bundled excerpt with a code-view pe
     const panel = page.getByRole("dialog", { name: title });
     await expect(panel).toBeVisible();
     await expect(panel.locator("mark.evd-l").first()).toBeVisible();
-    await expect(panel.getByRole("link", { name: /at commit efc3115/ })).toHaveAttribute("href", EVIDENCE_PIN + path);
+    await expect(panel.getByRole("link", { name: evidencePin(href).link })).toHaveAttribute("href", href);
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
     await expect(trigger).toBeFocused();
@@ -1093,9 +1098,12 @@ test("Show evidence holds the Patch to PR demo over a bundled, pinned YAML excer
   await expect(panel.locator(".evd-code")).toContainText("create-pull-request:");
   await expect(panel.locator(".evd-code")).toContainText("protected-files: fallback-to-issue");
   await expect(panel.locator("mark.evd-l")).toHaveText([/excluded-files:/, /\.lock\.yml/, /protected-files: fallback-to-issue/]);
-  expect(await panel.locator("mark.evd-l").evaluateAll(marks => marks.map(m => (m as HTMLElement).dataset.line))).toEqual(["54", "55", "56"]);
-  const source = panel.getByRole("link", { name: /lines 49–56 at commit efc3115/ });
-  await expect(source).toHaveAttribute("href", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L49-L56");
+  // Lines 6-8 of the excerpt (excluded-files, its lock-file glob, protected-files) are highlighted, wherever the pin puts them.
+  const href = EVIDENCE_PERMALINKS.find(([heading]) => heading === "Patch to PR")![2];
+  const pin = evidencePin(href);
+  expect(await panel.locator("mark.evd-l").evaluateAll(marks => marks.map(m => (m as HTMLElement).dataset.line))).toEqual([5, 6, 7].map(k => String(pin.first + k)));
+  const source = panel.getByRole("link", { name: pin.link });
+  await expect(source).toHaveAttribute("href", href);
   await expect(source).toHaveAttribute("rel", "noopener noreferrer");
   await expect(panel.getByRole("button", { name: /Close/ })).toBeFocused();
   // Tab cycles inside the panel instead of reaching the slide or the toolbar.
