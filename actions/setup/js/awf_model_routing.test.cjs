@@ -242,7 +242,10 @@ describe("awf_model_routing.cjs", () => {
       expect(policy.supportedEfforts).toEqual(entry.supported_efforts);
       expect(policy.candidateModels).toEqual(entry.candidate_models || null);
       for (const effort of table.reasoning_efforts) {
-        const expected = entry.supported_efforts.includes(effort) ? { effort: entry.effort_map?.[effort] ?? effort, error: null } : { effort: null, error: `AWF model routing effort "${effort}" is not supported by the ${engine} engine` };
+        const expected =
+          Array.isArray(entry.supported_efforts) && entry.supported_efforts.includes(effort)
+            ? { effort: entry.effort_map?.[effort] ?? effort, error: null }
+            : { effort: null, error: `AWF model routing effort "${effort}" is not supported by the ${engine} engine` };
         expect(mapAWFRoutingEffort(engine, effort)).toEqual(expected);
       }
       expect(mapAWFRoutingEffort(engine, null)).toEqual({ effort: null, error: null });
@@ -555,6 +558,7 @@ describe("AWF POST /select-model tier selector core", () => {
     ["effort ignoring effort_override", { effortOverride: "medium" }, { effort: "high" }, "no_eligible_candidate", /requested reasoning effort "medium"/],
     ["omitted effort when allow_no_effort is false", { allowNoEffort: false }, { effort: null }, "no_eligible_candidate", /explicit reasoning effort/],
     ["effort outside supported_efforts", { supportedEfforts: ["low", "medium"] }, { effort: "high" }, "no_eligible_candidate", /outside supported_efforts/],
+    ["non-null effort when supported_efforts is null", { engine: "goose" }, { endpoint: "/chat/completions", effort: "medium" }, "no_eligible_candidate", /outside supported_efforts/],
   ])("selectModelFromAWF rejects %s and emits a failed record", async (_label, reqOverrides, respOverrides, cause, pattern) => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "awf-select-validate-"));
     try {
@@ -583,7 +587,7 @@ describe("AWF POST /select-model tier selector core", () => {
       ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: cause, rejectedSelection: true, message: expect.stringMatching(pattern) });
       expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent/model-resolution.json"), "utf8"))).toEqual([
         {
-          engine: "copilot",
+          engine: "engine" in reqOverrides && reqOverrides.engine ? reqOverrides.engine : "copilot",
           role: "reviewer",
           configured_model: "auto",
           resolved_model: null,
@@ -773,28 +777,44 @@ describe("AWF POST /select-model tier selector core", () => {
         },
       ]);
 
-      // Effort omission is allowed by default.
-      const omitted = await selectDeclarativeModelFromAWF({
-        engine: "aider",
-        configuredModel: "copilot/auto",
-        provider: "github",
-        reflectData,
-        env,
-        fetchImpl: async () => /** @type {any} */ ({
-          ok: true,
-          status: 200,
-          json: async () => ({
-            status: "selected",
-            provider: "copilot",
-            wire_model: "gpt-5.4-mini",
-            endpoint: "/chat/completions",
-            effort: null,
-            tier: "lightweight",
-            selection_source: "tier_fallback",
-          }),
-        }),
-      });
-      expect(omitted).toMatchObject({ status: "selected", mappedEffort: null, selection: { wire_model: "gpt-5.4-mini", effort: null } });
+      // Effort omission is allowed by default; Goose sends model-only supported_efforts: null.
+      /** @type {Array<[string, string[] | null]>} */
+      const omittedCases = [
+        ["aider", ["none", "minimal", "low", "medium", "high", "xhigh", "max"]],
+        ["goose", null],
+      ];
+      for (const [engine, expectedSupportedEfforts] of omittedCases) {
+        let omittedBody = null;
+        const omitted = await selectDeclarativeModelFromAWF({
+          engine,
+          configuredModel: "copilot/auto",
+          provider: "github",
+          reflectData,
+          env,
+          fetchImpl: async (_url, init) => {
+            omittedBody = JSON.parse(String(init?.body || "{}"));
+            return /** @type {any} */ {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                status: "selected",
+                provider: "copilot",
+                wire_model: "gpt-5.4-mini",
+                endpoint: "/chat/completions",
+                effort: null,
+                tier: "lightweight",
+                selection_source: "tier_fallback",
+              }),
+            };
+          },
+        });
+        expect(omittedBody, engine).toEqual({
+          provider: "copilot",
+          endpoints: ["/chat/completions"],
+          supported_efforts: expectedSupportedEfforts,
+        });
+        expect(omitted, engine).toMatchObject({ status: "selected", mappedEffort: null, selection: { wire_model: "gpt-5.4-mini", effort: null } });
+      }
 
       // Out-of-constraint endpoint answer is rejected and writes a failed record immediately.
       fs.unlinkSync(recordPath);
@@ -879,11 +899,11 @@ describe("AWF POST /select-model tier selector core", () => {
       expect(unsupported).toEqual({ status: "unsupported_provider", provider: "copilot" });
       expect(fs.existsSync(recordPath)).toBe(false);
 
-      // Goose opts into /chat/completions on Copilot with effort omission only (supported_efforts: []).
+      // Goose opts into /chat/completions on Copilot with model-only selection (supported_efforts: null).
       expect(getAWFModelRoutingPolicy("goose")).toMatchObject({
         endpoints: ["/chat/completions"],
         allowEndpointOverride: false,
-        supportedEfforts: [],
+        supportedEfforts: null,
         selectorProviders: ["copilot"],
       });
 

@@ -8,9 +8,9 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.7.0\
+**Version**: 1.7.1\
 **Status**: Draft\
-**Publication Date**: 2026-12-01\
+**Publication Date**: 2026-12-04\
 **Editor**: GitHub Agentic Workflows Team\
 **This Version**: [automatic-model-selection-specification](/gh-aw/specs/automatic-model-selection-specification/)\
 **Latest Published Version**: This document
@@ -119,7 +119,7 @@ The generator rejects unknown or duplicate values in `endpoints` and `supported-
 - `endpoints`: Ordered wire API paths the engine can drive.
 - `allow-endpoint-override`: Whether a **routed** runtime harness may reconcile AWF's reported endpoint with a verified engine-compatible endpoint advertised in `/reflect` `routing_models` when `candidate_metadata_complete: true` and Section 6.2 permits reconciliation. For Claude and Codex, a nonempty `apiProxy.routing.endpoints` list in the runtime AWF configuration disables reconciliation. This flag does not relax non-routed `POST /select-model` validation, which always requires the returned endpoint to be in the requested `endpoints`.
 - `candidate-models` (optional): Model-family glob patterns restricting eligible models.
-- `supported-efforts`: Subset of `reasoning_efforts` accepted by the engine. An empty list, as in Goose, allows only selections with no explicit effort.
+- `supported-efforts`: Subset of `reasoning_efforts` accepted by the engine, an empty list (`[]`) when only models verified to allow omitted effort are eligible, or `null` (as in Goose) for effort-unaware, model-only selection on AWF v0.29.23+ (omitting reasoning effort).
 - `effort-min-versions` (optional): Map of effort name to minimum engine version required to accept that effort.
 - `effort-map` (optional): Map of canonical selector effort names to engine-native spellings.
 - `selector-providers` (optional): Providers for which the engine may use the non-routed selector. Selection MUST be restricted to the listed providers for declarative engines using this opt-in.
@@ -214,7 +214,7 @@ When the compatibility gate in Section 5.2 is satisfied, the selector helper bui
 |---|---|---|
 | `provider` | Yes | Canonical target provider (`copilot`, `anthropic`, `openai`, etc.) |
 | `endpoints` | Yes | Non-empty list of allowed wire API paths from Section 4 (narrowed) |
-| `supported_efforts` | Yes | Allowed effort values from the selector vocabulary (may be `[]` when only omission is allowed) |
+| `supported_efforts` | Yes | Allowed effort values from the selector vocabulary (`[]` when only verified effort omission is allowed, or `null` for model-only selection on AWF v0.29.23+) |
 | `candidate_models` | Optional | Glob patterns restricting eligible model IDs (for example `["claude-*"]`) |
 | `allow_no_effort` | Optional | Sent as `false` when an omitted (`null`) effort is disallowed; defaults to `true` when omitted |
 | `effort_override` | Optional | Canonical selector effort requested explicitly (engine spellings such as Pi `off` are mapped back before sending; `?effort=auto` requests no override) |
@@ -265,7 +265,7 @@ For non-routed native main-agent launches (`copilot`, `claude`, `codex`, `pi`) m
 
 For Claude main-agent selection with no CLI `--effort` override, when `CLAUDE_CODE_EFFORT_LEVEL=unset`, the harness MUST request only omitted effort by sending `supported_efforts: []` and MUST NOT send `effort_override`, even when the automatic model includes an `?effort` parameter. The harness MUST preserve `CLAUDE_CODE_EFFORT_LEVEL=unset` so Claude Code omits effort on the wire and MUST record `effort: null` in `model.resolution`.
 
-For a declarative Goose main-agent launch, an unshadowed `copilot/auto` selector MUST invoke `POST /select-model` only when the AWF model catalogue and selector are available. The request MUST use the Goose capability entry (`provider: "copilot"`, `endpoints: ["/chat/completions"]`, and `supported_efforts: []`). The harness MUST validate the selected endpoint and effort using the shared selector helper, fail closed on terminal selector errors, bind the selected wire model, clear inherited effort environment variables, and publish standard `model.resolution` provenance under `role: "main"`. Explicit pins, shadowed aliases, non-Copilot providers, a disabled catalogue, or a missing selector MUST retain compatibility passthrough.
+For a declarative Goose main-agent launch, an unshadowed `copilot/auto` selector MUST invoke `POST /select-model` only when the AWF model catalogue and selector are available. The request MUST use the Goose capability entry (`provider: "copilot"`, `endpoints: ["/chat/completions"]`, and `supported_efforts: null`). On AWF v0.29.23+, `supported_efforts: null` enables effort-unaware, model-only selection returning `effort: null`; on AWF v0.29.22, it retains strict omitted-effort selection. The harness MUST validate the selected endpoint and effort using the shared selector helper (rejecting any non-null effort or out-of-constraint endpoint), fail closed on terminal selector errors, bind the selected wire model, clear inherited effort environment variables, and publish standard `model.resolution` provenance (`effort: null`) under `role: "main"`. Explicit pins, shadowed aliases, non-Copilot providers, a disabled catalogue, or a missing selector MUST retain compatibility passthrough.
 
 For an OpenCode launch meeting the Section 5.2 gate, unshadowed `copilot/auto` with or without `?effort=...` MUST use the shared declarative selector with provider `copilot` and endpoint `/chat/completions`. The harness MUST bind the selected wire model and mapped effort to OpenCode's Chat Completions adapter, omit effort from the request when the selector returns `null`, and publish main-agent provenance only after the launch configuration is ready. This path remains separate from explicit task routing (Sections 6.1 and 6.2) and MUST NOT change optional roster entries or selection for other providers.
 
@@ -342,7 +342,7 @@ All built-in engines inherit the Section 4 capability table (endpoints, `candida
 
 ### 9.6 Goose
 
-Goose is a declarative, non-routed selector engine. Its capability entry permits only the Copilot provider, `/chat/completions`, and omission of reasoning effort. A Goose harness MUST use the shared selector path for an unshadowed `copilot/auto` selector only when the AWF model catalogue and `model_selector` are available.
+Goose is a declarative, non-routed selector engine. Its capability entry permits only the Copilot provider, `/chat/completions`, and `supported_efforts: null` (model-only selection without reasoning effort on AWF v0.29.23+, keeping strict omitted-effort selection on AWF v0.29.22). A Goose harness MUST use the shared selector path for an unshadowed `copilot/auto` selector only when the AWF model catalogue and `model_selector` are available.
 
 The harness MUST validate the selector answer through the shared helper, fail closed on terminal selector errors, bind the selected wire model, and clear inherited effort environment variables before launch. It MUST publish the standard `model.resolution` provenance record after successful binding.
 
@@ -417,7 +417,7 @@ The Crush workflow and model-routing regression suites exercise these runtime ca
 
 #### 10.1.9 Goose Selection Tests
 
-- **T-MAF-089**: An eligible Goose `copilot/auto` selection sends `/chat/completions` with `supported_efforts: []`, validates the selected endpoint and effort through the shared helper, binds the selected wire model, clears inherited effort environment variables, publishes standard `model.resolution` provenance, fails closed on terminal selector errors, and preserves compatibility passthrough for explicit pins, shadowed aliases, non-Copilot providers, a disabled catalogue, or a missing selector.
+- **T-MAF-089**: An eligible Goose `copilot/auto` selection sends `/chat/completions` with `supported_efforts: null`, validates the selected endpoint and effort through the shared helper (accepting `effort: null` and rejecting any non-null effort or incompatible endpoint), binds the selected wire model, clears inherited effort environment variables, publishes standard `model.resolution` provenance, fails closed on terminal selector errors, and preserves compatibility passthrough for explicit pins, shadowed aliases, non-Copilot providers, a disabled catalogue, or a missing selector.
 
 #### 10.1.10 Aider Task Routing Tests
 
@@ -484,6 +484,10 @@ This table maps specification sections to their primary implementation files and
 ---
 
 ## 13. Change Log
+
+### Version 1.7.1 (Draft)
+
+- **Changed**: Goose's declarative Copilot tier-selector entry now sends `supported_efforts: null` for effort-unaware, model-only selection on AWF v0.29.23+ (retaining strict omitted-effort selection on AWF v0.29.22 and passthrough on older proxies without `/select-model`), while rejecting any non-null effort or incompatible endpoint before launch (§4.2, §7.1, §8.1, §9.6, `T-MAF-089`).
 
 ### Version 1.7.0 (Draft)
 
