@@ -928,8 +928,8 @@ test("publishes synthetic examples without profile assets or private source refe
   const GO_FAN_PR = "https://github.com/github/gh-aw/pull/42945";
   expect(source.replaceAll(GO_FAN_PR, "").match(/\bwho:\s|(?<![.\w])github(?:next)?\/(?!squad\b)[\w.-]+|\b[a-f0-9]{40}\b/i)).toBeNull();
   for (const ref of source.match(/assets\/avatars\/[^"'`\s)]*/g) ?? []) expect(ref).toMatch(allowedAvatar);
-  // Bring your own key shows a fictitious Azure Foundry resource as a literal COPILOT_PROVIDER_BASE_URL (code text, not a link).
-  const BYOK_ENDPOINT = "https://contoso-llm.openai.azure.com/openai/v1";
+  // Bring your own key shows a fictitious vendor-neutral router as a literal COPILOT_PROVIDER_BASE_URL (code text, not a link).
+  const BYOK_ENDPOINT = "https://myrouter.example.com/v1";
   expect(source.match(/https:\/\/[^"'\s]+/g)).toEqual(["https://github.github.com/gh-aw/introduction/overview/", "https://api.github.com/repositories/", BYOK_ENDPOINT, GO_FAN_PR, "https://github.com/chrizbo/agentics-beyond-code"]);
 
   const externalRequests: string[] = [];

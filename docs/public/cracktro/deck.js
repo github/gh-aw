@@ -13230,31 +13230,29 @@
         where: ["repository Actions secrets", "your Anthropic Console"],
       },
       {
-        tab: ["Azure Foundry", "Copilot BYOK"],
+        tab: ["Router", "OpenAI-compatible"],
         lines: [
           ["on: issues", [0]],
           ["engine:", []],
           ["  id: copilot", [1]],
-          ["  model: gpt-5.4-2026-03-05", [2]],
+          ["  model: gpt-5.4", [2]],
           ["  env:", []],
-          ["    COPILOT_PROVIDER_BASE_URL: >-", [3]],
-          ["      https://contoso-llm.openai.azure.com/openai/v1", [3]],
-          ["    COPILOT_PROVIDER_API_KEY: ${{ secrets.FOUNDRY_API_KEY }}", [4, 5]],
-          ["    COPILOT_PROVIDER_WIRE_MODEL: gpt-5.4", [2]],
-          ["    COPILOT_PROVIDER_WIRE_API: responses", [3]],
+          ["    COPILOT_PROVIDER_BASE_URL: https://myrouter.example.com/v1", [3]],
+          ["    COPILOT_PROVIDER_API_KEY: ${{ secrets.MYROUTER_API_KEY }}", [4, 5]],
+          ["    COPILOT_PROVIDER_WIRE_MODEL: team-default", [2]],
         ],
-        cmd: "$ gh aw secrets set FOUNDRY_API_KEY",
+        cmd: "$ gh aw secrets set MYROUTER_API_KEY",
         ly: [
           ["copilot · BYOK mode", "on when COPILOT_PROVIDER_BASE_URL is set"],
-          ["gpt-5.4-2026-03-05", "sent as the Foundry deployment gpt-5.4"],
-          ["contoso-llm (fictitious)", "Azure Foundry OpenAI v1 · responses wire API"],
-          ["secrets.FOUNDRY_API_KEY", "BASE_URL, API_KEY, BEARER_TOKEN may be secrets"],
-          ["Your Azure subscription", "the Foundry resource behind the key"],
+          ["gpt-5.4", "sent to the router as its alias team-default"],
+          ["myrouter (fictitious)", "any OpenAI-compatible gateway or server"],
+          ["secrets.MYROUTER_API_KEY", "BASE_URL, API_KEY, BEARER_TOKEN may be secrets"],
+          ["Whoever runs the router", "and the upstream accounts it calls"],
         ],
-        src: ["Repo secrets", "FOUNDRY_API_KEY"],
+        src: ["Repo secrets", "MYROUTER_API_KEY"],
         px: "holds the key",
-        dst: ["contoso-llm", "literal host · auto-allowed"],
-        where: ["repository Actions secrets", "the contoso-llm Foundry resource"],
+        dst: ["myrouter", "literal host · auto-allowed"],
+        where: ["repository Actions secrets", "your myrouter gateway"],
       },
       {
         tab: ["Keyless", "OIDC · Anthropic"],
@@ -13389,7 +13387,7 @@
       group: "engineering",
       under: "providers",
       notes:
-        "What: Four synthetic triage workflows, each compiled with gh aw compile --strict, split one run into six layers: workflow, engine, model, provider endpoint, credential and billing. Press right to reveal each layer, then switch providers. The Azure Foundry tab uses contoso-llm, a fictitious Foundry resource; a literal base URL is added to the AWF allow-list automatically. Credentials live in repository secrets, variables or OIDC; the AWF API proxy holds them, never the agent container.\nWhy: You can use your own provider account and keep the same guardrails.\nWhen: Use BYOK when policy, data residency or an existing contract decides who serves and pays for inference.",
+        "What: Four synthetic triage workflows, each compiled with gh aw compile --strict, split one run into six layers: workflow, engine, model, provider endpoint, credential and billing. Press right to reveal each layer, then switch providers. The Router tab uses myrouter, a fictitious vendor-neutral OpenAI-compatible gateway on the reserved example.com domain; a literal base URL is added to the AWF allow-list automatically. Credentials live in repository secrets, variables or OIDC; the AWF API proxy holds them, never the agent container.\nWhy: You can use your own provider account and keep the same guardrails.\nWhen: Use BYOK when policy, data residency or an existing contract decides who serves and pays for inference.",
       enter(dir) {
         cfg = dir < 0 ? CFG.length - 1 : 0;
         rev = dir < 0 ? 5 : 0;
