@@ -1796,6 +1796,15 @@ describe("safe_outputs_handlers", () => {
       expect(mockAppendSafeOutput).not.toHaveBeenCalled();
     });
 
+    it("should require explicit discussion_number when close_discussion target is '*'", () => {
+      const wildcardHandlers = createHandlers(mockServer, mockAppendSafeOutput, { close_discussion: { target: "*" } });
+      const result = wildcardHandlers.closeDiscussionHandler({ body: "Resolved." });
+
+      expect(result.isError).toBe(true);
+      expect(JSON.parse(result.content[0].text).error).toContain("requires discussion_number");
+      expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+    });
+
     it("should require explicit pull_request_number when close_pull_request target is '*'", () => {
       const wildcardHandlers = createHandlers(mockServer, mockAppendSafeOutput, {
         close_pull_request: {
@@ -5988,10 +5997,14 @@ describe("safe_outputs_handlers", () => {
       }
     });
 
-    it("should write entry when explicit discussion_number is provided", () => {
+    it("should reject an explicit discussion_number without discussion context", () => {
       const result = handlers.updateDiscussionHandler({ discussion_number: 7, body: "Updated body" });
-      expect(result.isError).toBeUndefined();
-      expect(mockAppendSafeOutput).toHaveBeenCalledWith(expect.objectContaining({ type: "update_discussion", discussion_number: 7 }));
+      expect(result.isError).toBe(true);
+      const responseData = JSON.parse(result.content[0].text);
+      expect(responseData.error).toContain('"push"');
+      expect(responseData.error).toContain("update-discussion: target: '*'");
+      expect(responseData.error).toContain("discussion_number");
+      expect(mockAppendSafeOutput).not.toHaveBeenCalled();
     });
 
     it("should write entry when in discussion context with no explicit number", () => {
@@ -6036,10 +6049,14 @@ describe("safe_outputs_handlers", () => {
       }
     });
 
-    it("should write entry when explicit discussion_number is provided", () => {
+    it("should reject an explicit discussion_number without discussion context", () => {
       const result = handlers.closeDiscussionHandler({ discussion_number: 2 });
-      expect(result.isError).toBeUndefined();
-      expect(mockAppendSafeOutput).toHaveBeenCalledWith(expect.objectContaining({ type: "close_discussion", discussion_number: 2 }));
+      expect(result.isError).toBe(true);
+      const responseData = JSON.parse(result.content[0].text);
+      expect(responseData.error).toContain('"push"');
+      expect(responseData.error).toContain("close-discussion: target: '*'");
+      expect(responseData.error).toContain("discussion_number");
+      expect(mockAppendSafeOutput).not.toHaveBeenCalled();
     });
 
     it("should write entry when in discussion context with no explicit number", () => {
@@ -6052,6 +6069,51 @@ describe("safe_outputs_handlers", () => {
       } finally {
         global.context = savedContext;
       }
+    });
+  });
+
+  describe.each([
+    ["update_discussion", "updateDiscussionHandler", { body: "Updated" }],
+    ["close_discussion", "closeDiscussionHandler", { body: "Resolved" }],
+  ])("%s target context validation", (toolName, handlerName, args) => {
+    it("rejects an explicit number with explicitly configured triggering target on schedule", () => {
+      const savedContext = global.context;
+      global.context = { ...global.context, eventName: "schedule", payload: {} };
+      try {
+        const h = createHandlers(mockServer, mockAppendSafeOutput, { [toolName]: { target: "triggering" } });
+        const result = h[handlerName]({ ...args, discussion_number: 42 });
+        expect(result.isError).toBe(true);
+        expect(JSON.parse(result.content[0].text).error).toContain('"schedule"');
+        expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+      } finally {
+        global.context = savedContext;
+      }
+    });
+
+    it.each(["discussion", "discussion_comment"])("accepts an explicit number in %s context", eventName => {
+      const savedContext = global.context;
+      global.context = { ...global.context, eventName, payload: { discussion: { number: 3 } } };
+      try {
+        const result = handlers[handlerName]({ ...args, discussion_number: 42 });
+        expect(result.isError).toBeUndefined();
+        expect(mockAppendSafeOutput).toHaveBeenCalledWith(expect.objectContaining({ type: toolName, discussion_number: 42 }));
+      } finally {
+        global.context = savedContext;
+      }
+    });
+
+    it("accepts a wildcard target with an explicit number without discussion context", () => {
+      const h = createHandlers(mockServer, mockAppendSafeOutput, { [toolName]: { target: "*" } });
+      const result = h[handlerName]({ ...args, discussion_number: 42 });
+      expect(result.isError).toBeUndefined();
+      expect(mockAppendSafeOutput).toHaveBeenCalledWith(expect.objectContaining({ type: toolName, discussion_number: 42 }));
+    });
+
+    it("accepts a fixed target without discussion context", () => {
+      const h = createHandlers(mockServer, mockAppendSafeOutput, { [toolName]: { target: "42" } });
+      const result = h[handlerName](args);
+      expect(result.isError).toBeUndefined();
+      expect(mockAppendSafeOutput).toHaveBeenCalledWith(expect.objectContaining({ type: toolName, ...args }));
     });
   });
 

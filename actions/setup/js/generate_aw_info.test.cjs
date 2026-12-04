@@ -44,7 +44,7 @@ const mockGithub = {
   },
 };
 
-const queueAssignment = { version: 4, dispatch_id: "d1" };
+const queueAssignment = { version: 5, dispatch_id: "d1" };
 
 describe("generate_aw_info.cjs", () => {
   let main;

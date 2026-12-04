@@ -195,6 +195,15 @@ function conclude(resultFile, env) {
     return fail("agent_failure", "ERR_SYSTEM: Detection execution or result staging did not complete.", [], false);
   }
 
+  if (env.DETECTION_VALIDATION_OUTCOME && env.DETECTION_VALIDATION_OUTCOME !== "success") {
+    // Preserve the detector's failure classification when it produced no verdict.
+    // Never consume a file the host validation step rejected.
+    const log = env.DETECTION_LOG_FILE || path.join(path.dirname(resultFile), "detection.log");
+    const failure = readFailureStatus(log);
+    if (failure.status) return fail(failure.reason, `Detection failed before publication (${failure.status}).`);
+    return fail("parse_error", "ERR_PARSE: Host validation of the public and full detection reports did not succeed.");
+  }
+
   const commandFiles = [env.GITHUB_OUTPUT, env.GITHUB_ENV].filter(Boolean);
   if (commandFiles.some(file => pathsAlias(resultFile, file)) || (commandFiles.length === 2 && pathsAlias(...commandFiles))) {
     console.error("ERR_SYSTEM: Threat detection result and Actions command files must be separate.");

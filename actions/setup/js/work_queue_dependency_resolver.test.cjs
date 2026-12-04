@@ -16,7 +16,7 @@ function client({ repository = { full_name: "owner/repo", id: 1 }, data = { id: 
 }
 
 describe("external dependency resolver", () => {
-  it("maps Issue and pull request reads to v4 Observation fields", () => {
+  it("maps Issue and pull request reads to v5 Observation fields", () => {
     expect(predicate(issue, { state: "closed", state_reason: "completed" })).toEqual({ state: "ready", state_reason: "completed" });
     expect(predicate(issue, { state: "closed", state_reason: "not_planned" })).toEqual({ state: "failed", state_reason: "not_planned" });
     expect(predicate(issue, { state: "open" })).toEqual({ state: "waiting", state_reason: "reopened" });

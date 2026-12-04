@@ -3,7 +3,7 @@
 
 const { canonicalBytes, integer, queueError } = require("./work_queue_codec.cjs");
 
-// Protocol v4 bounds. They are constants of the wire format, never Policy: the
+// Protocol v5 bounds. They are constants of the wire format, never Policy: the
 // compiled policy environment carries only pool scheduling preferences.
 const PAYLOAD_BYTES = 16 * 1024;
 const OPERATIONS_PER_COMMIT = 256;

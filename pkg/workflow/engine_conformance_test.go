@@ -115,11 +115,11 @@ func conformanceQueueEnv(t *testing.T, engine string) []string {
 	require.NoError(t, err)
 	directory := t.TempDir()
 	snapshot := filepath.Join(directory, "work-queue.snapshot.json")
-	require.NoError(t, os.WriteFile(snapshot, []byte(`{"version":4,"worker":`+string(worker)+`}`), 0o600))
+	require.NoError(t, os.WriteFile(snapshot, []byte(`{"version":5,"worker":`+string(worker)+`}`), 0o600))
 	return []string{
 		"CONFORMANCE_ASSIGNMENT=" + string(worker), "GH_AW_ACTIONS_DIR=" + actionsDir,
 		"GH_AW_WORK_QUEUE_SNAPSHOT=" + snapshot,
-		"GITHUB_EVENT_PATH=" + conformanceEventPath(t, `{"version":4,"dispatch_id":"dispatch"}`),
+		"GITHUB_EVENT_PATH=" + conformanceEventPath(t, `{"version":5,"dispatch_id":"dispatch"}`),
 		"GH_AW_WORK_QUEUE_ENABLED=true", "GH_AW_WORK_QUEUE_ROLE=worker",
 	}
 }
@@ -320,9 +320,9 @@ func TestEngineConformanceRequiresOriginalSingletonAssignment(t *testing.T) {
 				"CONFORMANCE_STATE="+host)
 			script := `
 let supplied = JSON.parse(process.env.CONFORMANCE_ASSIGNMENT);
-let input = { version: 4, dispatch_id: "dispatch" };
+let input = { version: 5, dispatch_id: "dispatch" };
 ` + test.mutate + `
-require("node:fs").writeFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT, JSON.stringify({ version: 4, worker: supplied }));
+require("node:fs").writeFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT, JSON.stringify({ version: 5, worker: supplied }));
 require("node:fs").writeFileSync(process.env.GITHUB_EVENT_PATH, JSON.stringify({
   inputs: { work_queue_assignment: typeof input === "object" ? JSON.stringify(input) : input },
 }));

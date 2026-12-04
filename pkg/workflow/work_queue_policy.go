@@ -9,7 +9,7 @@ import (
 const workQueueWorkerRunName = `run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.work_queue_assignment != '' && format('gh-aw work-queue {0}', fromJSON(inputs.work_queue_assignment).dispatch_id) || 'gh-aw work-queue unassigned' }}"`
 
 // WorkQueuePolicyConfig holds the compiled per-invocation queue policy. PolicyJSON
-// is the v4 GH_AW_WORK_QUEUE_POLICY value for participants and empty for observers.
+// is the v5 GH_AW_WORK_QUEUE_POLICY value for participants and empty for observers.
 type WorkQueuePolicyConfig struct {
 	PolicyJSON string
 }
@@ -128,7 +128,7 @@ func resolveWorkQueueWorkerSource(name, markdownPath string) (string, error) {
 }
 
 // workQueuePolicyEnvironment renders the env block shared by every queue step:
-// the runtime role and, for participants, the compiled v4 policy.
+// the runtime role and, for participants, the compiled v5 policy.
 func workQueuePolicyEnvironment(data *WorkflowData) []string {
 	if data == nil || data.WorkQueuePolicy == nil {
 		return nil

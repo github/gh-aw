@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// BenchmarkQueueColdReplay measures cold parsing and replay of a v4 log, not Git
+// BenchmarkQueueColdReplay measures cold parsing and replay of a v5 log, not Git
 // transfer or API latency. Each size is a full ledger of submitted Work with
 // near-maximal payloads, spread over graphs and pools to stay within the
 // per-graph and per-pool pending bounds.

@@ -655,6 +655,42 @@ def check_issue_relationships(java, jar, results):
     return cases
 
 
+def check_safe_output_targets(java, jar, results):
+    model = "SafeOutputTargetAuthorization"
+    cases = [run_case(java, jar, results, "secure-safe-output-targets", model=model)]
+    for fault, invariant in {
+        "message-override": "TrustedDiscussion",
+        "ignored-temp-deferral": "EffectiveDeferralOnly",
+        "egress-context-bypass": "EgressContextRequired",
+        "wildcard-number-omitted": "WildcardNumberRequired",
+        "raw-context": "RoutedContextAvailable",
+        "live-context": "BoundEffect",
+        "live-temporary": "BoundEffect",
+        "empty-allowlist": "DispatchContainment",
+        "wildcard-default": "DispatchContainment",
+        "context-default": "DispatchContainment",
+        "case-sensitive": "DispatchAvailability",
+        "lowercase-effect": "BoundEffect",
+        "staged-write": "StagedNoEffect",
+    }.items():
+        cases.append(run_case(java, jar, results, f"safe-output-targets-{fault}",
+                              fault, invariant=invariant, model=model))
+    for name, invariant in {
+        "update": "NoUpdate",
+        "close": "NoClose",
+        "routed-update": "NoRoutedUpdate",
+        "deferred-retry": "NoDeferredRetry",
+        "ignored-temporary": "NoIgnoredTemporary",
+        "frozen-context": "NoFrozenContext",
+        "dispatch": "NoDispatch",
+        "wildcard-dispatch": "NoWildcardDispatch",
+        "rejected-dispatch": "NoRejectedDispatch",
+    }.items():
+        cases.append(run_case(java, jar, results, f"safe-output-targets-{name}",
+                              invariant=invariant, witness=True, model=model))
+    return cases
+
+
 def check_activation_admission(java, jar, results):
     cases = []
     for policy in ["ignore", "block"]:
@@ -781,8 +817,8 @@ def check_workflow_models(java, jar, results):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", choices=["all", "admission", "conclusion", "issue-relationships"], default="all",
-                        help="Check all models, admission and conclusion, only conclusion, or issue relationships")
+    parser.add_argument("--model", choices=["all", "admission", "conclusion", "issue-relationships", "safe-output-targets"], default="all",
+                        help="Check all models or a selected boundary (admission includes conclusion)")
     parser.add_argument("--results", type=Path, help="New directory for all reports and traces")
     parser.add_argument("--compiler", type=Path, help="Local gh-aw binary for source acceptance/rejection checks")
     parser.add_argument("--write-examples", action="store_true", help="Regenerate checked-in representative traces")
@@ -814,6 +850,8 @@ def main():
         cases.extend(check_admission_conclusion(java, jar, results))
     if args.model in {"all", "issue-relationships"}:
         cases.extend(check_issue_relationships(java, jar, results))
+    if args.model in {"all", "safe-output-targets"}:
+        cases.extend(check_safe_output_targets(java, jar, results))
     current_hashes = {model: hashlib.sha256((ROOT / f"{model}.tla").read_bytes()).hexdigest()
                       for model in {case["model"] for case in cases}}
     if any(case["model_sha256"] != current_hashes[case["model"]] for case in cases):

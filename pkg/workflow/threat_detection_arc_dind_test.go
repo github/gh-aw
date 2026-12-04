@@ -116,6 +116,23 @@ func TestCompileArcDindThreatDetectionStaging(t *testing.T) {
 						}
 						require.True(t, foundAgentInstaller)
 					}
+					if engine == "codex" {
+						publish, _ := find("Validate and publish detector candidate")
+						validate, _ := find("Validate threat detection verdict files")
+						require.Greater(t, publish, execute)
+						require.Greater(t, validate, publish)
+						require.Greater(t, upload, validate)
+						run := execution["run"].(string)
+						require.Contains(t, run, "--awf-codex-sandbox")
+						require.Contains(t, run, `--candidate "`+detectorCandidateDir+`/report.json"`)
+						require.Contains(t, run, `--mount "`+detectorCandidateDir+`:`+detectorCandidateDir+`:rw"`)
+						require.Contains(t, run, `\"allowWrite\":[\"`+detectorCandidateDir+`\"]`)
+						require.NotContains(t, run, "--output /tmp/gh-aw/threat-detection")
+						if tc.arc {
+							require.Contains(t, run, `"${RUNNER_TEMP}/gh-aw/threat-detection-inputs"`)
+						}
+						return
+					}
 					if !tc.arc {
 						require.Less(t, reset, prepare)
 						require.GreaterOrEqual(t, reset, 0)
@@ -145,11 +162,7 @@ func TestCompileArcDindThreatDetectionStaging(t *testing.T) {
 					require.Contains(t, run, `--mount "${RUNNER_TEMP}/gh-aw/threat-detection:${RUNNER_TEMP}/gh-aw/threat-detection:rw"`)
 					require.NotContains(t, run, "--mount /tmp/gh-aw/threat-detection:")
 					require.Contains(t, run, `--output "${RUNNER_TEMP}/gh-aw/threat-detection/detection_result.json" "${RUNNER_TEMP}/gh-aw/threat-detection-inputs"`)
-					if engine == "codex" {
-						_, config := find("Prepare Codex config for threat-detect")
-						require.Contains(t, config["run"], `"/tmp/gh-aw/threat-detection/codex-home/config.toml"`)
-						require.Contains(t, run, `export CODEX_HOME="${RUNNER_TEMP}/gh-aw/threat-detection/codex-home"`)
-					}
+
 				})
 			}
 		})

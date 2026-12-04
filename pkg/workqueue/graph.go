@@ -11,7 +11,7 @@ import (
 
 var (
 	workRequired       = []string{"kind", "work_id", "graph_id", "node_key", "pool", "priority", "fairness_key", "worker_profile", "payload", "depends_on"}
-	workOptional       = []string{"subject", "backing_issue", "replacement_of", "continuation"}
+	workOptional       = []string{"subject", "tracker", "replacement_of", "continuation"}
 	resourceFields     = []string{"kind", "host", "repository", "repository_id", "resource_id", "number"}
 	issueConditions    = []string{"completed", "closed", "approved"}
 	pullConditions     = []string{"merged"}
@@ -85,6 +85,53 @@ func validateResourceValue(value any) (Resource, error) {
 		return Resource{}, err
 	}
 	return Resource{Kind: kind, Host: host, Repository: repository, RepositoryID: repositoryID, ResourceID: resourceID, Number: number}, nil
+}
+
+// validateTrackerValue validates a Work tracker: an Issue, or a project item
+// identified by its ProjectV2Item node ID and its project number.
+func validateTrackerValue(value any) (Resource, error) {
+	resource, err := closed(value, resourceFields, nil, "tracker", "resource_invalid")
+	if err != nil {
+		return Resource{}, err
+	}
+	switch resource["kind"] {
+	case "issue":
+		return validateResourceValue(value)
+	case "project_item":
+	default:
+		return Resource{}, queueError("resource_invalid", "tracker must be an Issue or a project item")
+	}
+	host, err := identity(resource["host"], "host")
+	if err != nil {
+		return Resource{}, err
+	}
+	repository, err := identity(resource["repository"], "repository")
+	if err != nil {
+		return Resource{}, err
+	}
+	expected, err := expectedResourceHost()
+	if err != nil {
+		return Resource{}, err
+	}
+	if host != expected || !repositoryPattern.MatchString(repository) {
+		return Resource{}, queueError("resource_unauthorized", "resource host/repository must be normalized GitHub coordinates")
+	}
+	repositoryID, err := decimal(resource["repository_id"], "repository_id", "resource_invalid")
+	if err != nil {
+		return Resource{}, err
+	}
+	resourceID, ok := resource["resource_id"].(string)
+	if !ok || resourceID == "" || len(resourceID) > 256 || strings.ContainsFunc(resourceID, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return Resource{}, queueError("resource_invalid", "invalid resource_id")
+	}
+	if strings.Trim(resourceID, "0123456789") == "" {
+		return Resource{}, queueError("resource_invalid", "a project item tracker is identified by its node ID")
+	}
+	number, err := decimal(resource["number"], "number", "resource_invalid")
+	if err != nil {
+		return Resource{}, err
+	}
+	return Resource{Kind: "project_item", Host: host, Repository: repository, RepositoryID: repositoryID, ResourceID: resourceID, Number: number}, nil
 }
 
 // validateDependencyValue validates one predecessor edge and returns its edge key.
@@ -312,13 +359,9 @@ func validateWorkReferences(node object, workID string) error {
 			return err
 		}
 	}
-	if has(node, "backing_issue") {
-		resource, err := validateResourceValue(node["backing_issue"])
-		if err != nil {
+	if has(node, "tracker") {
+		if _, err := validateTrackerValue(node["tracker"]); err != nil {
 			return err
-		}
-		if resource.Kind != "issue" {
-			return queueError("resource_invalid", "backing Issue must be an Issue")
 		}
 	}
 	if has(node, "replacement_of") {
@@ -405,13 +448,13 @@ type graphIndex struct {
 type admissionIndex struct {
 	graphs    map[string]*graphIndex
 	pending   map[string]int
-	issues    map[string]string
+	trackers  map[string]string
 	approvals map[string]string
 }
 
 func (state *Projection) admissionIndex() *admissionIndex {
 	if state.admission == nil {
-		index := &admissionIndex{graphs: map[string]*graphIndex{}, pending: map[string]int{}, issues: map[string]string{}, approvals: map[string]string{}}
+		index := &admissionIndex{graphs: map[string]*graphIndex{}, pending: map[string]int{}, trackers: map[string]string{}, approvals: map[string]string{}}
 		for _, work := range state.Works {
 			index.add(work)
 		}
@@ -435,8 +478,8 @@ func (index *admissionIndex) add(work *WorkState) {
 	if pendingWork(work.State) {
 		index.pending[work.Pool]++
 	}
-	if work.BackingIssue != nil {
-		index.issues[issueKey(*work.BackingIssue)] = work.WorkID
+	if work.Tracker != nil {
+		index.trackers[issueKey(*work.Tracker)] = work.WorkID
 	}
 	if approval := approvalGate(work.WorkDefinition); approval != nil {
 		index.approvals[issueKey(*approval.Resource)] = work.WorkID
@@ -499,15 +542,15 @@ func admitWorkNodes(index *admissionIndex, nodes []any) (map[string]WorkDefiniti
 // approval Issue; finish admits continuations one at a time, so the approval
 // check consults only the index.
 func (index *admissionIndex) checkIssueBindings(work WorkDefinition, admitted map[string]WorkDefinition, earlier []string) error {
-	if work.BackingIssue != nil {
-		key := issueKey(*work.BackingIssue)
-		if owner, ok := index.issues[key]; ok && owner != work.WorkID {
-			return queueError("issue_binding_conflict", "one Work per backing Issue")
+	if work.Tracker != nil {
+		key := issueKey(*work.Tracker)
+		if owner, ok := index.trackers[key]; ok && owner != work.WorkID {
+			return queueError("tracker_binding_conflict", "one Work per tracker")
 		}
 		for _, id := range earlier {
 			other := admitted[id]
-			if other.BackingIssue != nil && issueKey(*other.BackingIssue) == key {
-				return queueError("issue_binding_conflict", "one Work per backing Issue")
+			if other.Tracker != nil && issueKey(*other.Tracker) == key {
+				return queueError("tracker_binding_conflict", "one Work per tracker")
 			}
 		}
 	}

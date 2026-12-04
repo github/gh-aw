@@ -46,10 +46,15 @@
       (matches headings, summaries, keywords, notes); G = slide map;
       N = speaker notes; C = captions; V = voice; K = kiosk; P = presenter
       window (kiosk); M = sound;
+      X = leave the tour or view; a digit, search or map jump outside a tour
+      leaves it too, and B then resumes it at the same slide and in-slide step;
       T/Shift+T = next/previous skin (look); `?skin=<name>` or `#<id>&skin=<name>`
       picks one, and <html data-skin> names the current one. Q or the dock's
       .mob button = animations off/on (`?motion=0` turns them off;
-      <html class="motion-off"> while off).
+      <html class="motion-off"> while off). Ctrl+2 = draw mode (Ctrl+drag box,
+      Ctrl+Shift+drag arrow); Ctrl+1 = zoom around the pointer (body .stage
+      transform; +/- or wheel = level); Ctrl+3 = spotlight (<body class="spotting">,
+      [/] or wheel = size); Esc leaves zoom and spotlight, then clears drawings.
 
       Content per slide: heading text in the slide, speaker notes (N), and
       kiosk captions (captions.js, keyed by slide id). Scripts: runtime.js is

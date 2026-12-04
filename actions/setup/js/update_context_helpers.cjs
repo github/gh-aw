@@ -78,6 +78,34 @@ function getDiscussionNumber(payload) {
   return payload?.discussion?.number;
 }
 
+/**
+ * Resolve a discussion target using the configured selector.
+ * @param {any} item
+ * @param {string} target
+ * @param {any} context
+ * @param {any} resolvedTemporaryIds
+ * @returns {{success: true, number: number} | {success: false, error: string}}
+ */
+function resolveDiscussionTarget(item, target, context, resolvedTemporaryIds) {
+  if (target === "*") {
+    if (item.discussion_number === undefined) return { success: false, error: 'Target is "*" but no discussion_number specified' };
+    const resolution = require("./temporary_id.cjs").resolveNumberFromTemporaryId(item.discussion_number, resolvedTemporaryIds);
+    if (resolution.errorMessage || resolution.resolved === null) return { success: false, error: resolution.errorMessage ?? "Failed to resolve discussion number" };
+    if (resolution.wasTemporaryId) core.info(`Resolved temporary ID '${item.discussion_number}' to discussion #${resolution.resolved}`);
+    return { success: true, number: resolution.resolved };
+  }
+  if (target !== "triggering") {
+    const number = parseInt(target, 10);
+    return Number.isNaN(number) || number <= 0 ? { success: false, error: `Invalid discussion number in target: ${target}` } : { success: true, number };
+  }
+  const state = require("./safe_output_execution.cjs").currentSafeOutputInvocation();
+  if (state?.discussionTarget) return state.discussionTarget;
+  const invocation = require("./invocation_context_helpers.cjs").resolveInvocationContext(context);
+  if (!isDiscussionContext(invocation.eventName, invocation.eventPayload)) return { success: false, error: "Not in discussion context" };
+  const number = getDiscussionNumber(invocation.eventPayload);
+  return number ? { success: true, number } : { success: false, error: "No discussion number available" };
+}
+
 module.exports = {
   isIssueContext,
   getIssueNumber,
@@ -85,4 +113,5 @@ module.exports = {
   getPRNumber,
   isDiscussionContext,
   getDiscussionNumber,
+  resolveDiscussionTarget,
 };

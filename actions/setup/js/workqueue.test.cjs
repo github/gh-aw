@@ -11,7 +11,7 @@ const MAINTENANCE_REF = "owner/repo/.github/workflows/agentics-maintenance.yml@r
 const context = { repo: { owner: "owner", repo: "repo" }, runId: 100, runAttempt: 1, payload: {}, ref: "refs/heads/main" };
 
 function policy() {
-  return { version: 4, pending_limit: 30, issues: false, effect_scope: "owner/repo", workers: ["worker"], pools: { default: { concurrency: 3, per_account_limit: 0, max_attempts: 3 } } };
+  return { version: 5, pending_limit: 30, issues: false, effect_scope: "owner/repo", workers: ["worker"], pools: { default: { concurrency: 3, per_account_limit: 0, max_attempts: 3 } } };
 }
 
 function fakeCore() {
@@ -63,7 +63,7 @@ describe("workqueue dispatcher", () => {
     expect(works.map(node => state.works.get(node.work_id).state)).toEqual(["claimed", "claimed", "available", "available"]);
     expect([...state.dispatches.values()].map(dispatch => dispatch.state)).toEqual(["started", "started"]);
     expect(result.success).toBe(true);
-    expect(JSON.parse(core.setOutput.mock.calls.find(([name]) => name === "work_queue_requests")[1])).toMatchObject({ version: 4, success: true, status: "committed" });
+    expect(JSON.parse(core.setOutput.mock.calls.find(([name]) => name === "work_queue_requests")[1])).toMatchObject({ version: 5, success: true, status: "committed" });
     expect(accessed.has("issues")).toBe(false);
   });
 
@@ -136,6 +136,38 @@ describe("workqueue dispatcher", () => {
     const receipt = await dispatchTasks({ githubClient: fake.githubClient, context, policy: policy() }, { pool: "default", parallel: 2, retry: 3, frequency: "every 10m" });
     expect(receipt.dispatches).toBe(0);
     expect(fake.contents()).toBeUndefined();
+  });
+
+  it("cancels Work whose Pending card was removed before claiming in a project pool", async () => {
+    const node = h.work("a");
+    const tracker = { kind: "project_item", host: "github.com", repository: "owner/repo", repository_id: "77", resource_id: "PVTI_gone", number: "4" };
+    const link = [{ kind: "TrackerLink", work_id: node.work_id, tracker }];
+    const fake = h.fakeQueueGitHub(h.ledgerText(h.commit(h.submit([], [node]), h.projector, "tracker_link", { operations: link }, link)));
+    const options = ["Pending", "Running", "Done", "Cancelled"].map(name => ({ id: `opt_${name}`, name, color: "GRAY", description: "" }));
+    const graphql = vi.fn(async (query, variables) => {
+      if (query.includes("projectsV2("))
+        return { repository: { projectsV2: { pageInfo: { hasNextPage: false }, nodes: [{ id: "PVT_4", number: 4, title: "Work queue: default", closed: false, viewerCanUpdate: true, field: { id: "PVTSSF_4", options } }] } } };
+      if (query.includes("nodes(ids")) throw Object.assign(new Error("Could not resolve"), { errors: [{ type: "NOT_FOUND" }], data: { nodes: variables.ids.map(() => null) } });
+      throw new Error(`unexpected query ${query}`);
+    });
+    const projectPolicy = policy();
+    projectPolicy.pools.default.mode = "project";
+    process.env.GH_AW_WORK_QUEUE_DISPATCHER = JSON.stringify({ pool: "default", parallel: 2, retry: 3, frequency: "every 10m" });
+
+    const result = await main({ githubClient: fake.githubClient, context, core: fakeCore(), policy: projectPolicy, projectClient: { graphql } });
+
+    expect(fake.posts).toHaveLength(0);
+    expect(JSON.parse(JSON.stringify(result))).toMatchObject({ success: true });
+    expect(stateOf(fake).works.get(node.work_id)).toMatchObject({ state: "cancelled", cancellation_reason: "tracker_closed" });
+  });
+
+  it("never calls the Projects API for an issue-mode pool", async () => {
+    const fake = h.fakeQueueGitHub(h.ledgerText(h.submit([], [h.work("a")])));
+    const graphql = vi.fn();
+    process.env.GH_AW_WORK_QUEUE_DISPATCHER = JSON.stringify({ pool: "default", parallel: 1, retry: 3, frequency: "every 10m" });
+    await main({ githubClient: fake.githubClient, context, core: fakeCore(), policy: policy(), projectClient: { graphql } });
+    expect(fake.posts).toHaveLength(1);
+    expect(graphql).not.toHaveBeenCalled();
   });
 });
 

@@ -16,7 +16,7 @@ func TestGenerateWorkQueueEventWorkflowWhenIssueMirroringIsEnabled(t *testing.T)
 	dir := t.TempDir()
 	data := []*WorkflowData{{
 		Tools:           map[string]any{"work-queue": map[string]any{"issues": true}},
-		WorkQueuePolicy: &WorkQueuePolicyConfig{PolicyJSON: `{"version":4}`},
+		WorkQueuePolicy: &WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`},
 	}}
 
 	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), data, dir, nil))
@@ -28,7 +28,7 @@ func TestGenerateWorkQueueEventWorkflowWhenIssueMirroringIsEnabled(t *testing.T)
 	require.Contains(t, string(content), "work_queue_issue_events.cjs")
 	require.Contains(t, string(content), "github.event.comment.user.type != 'Bot'")
 	require.Contains(t, string(content), `GH_AW_WORKFLOW_ID: "agentic-workqueue"`)
-	require.Contains(t, string(content), `GH_AW_WORK_QUEUE_POLICY: "{\"version\":4}"`)
+	require.Contains(t, string(content), `GH_AW_WORK_QUEUE_POLICY: "{\"version\":5}"`)
 }
 
 func TestGenerateWorkQueueEventWorkflowRemovesWhenIssueMirroringIsUnused(t *testing.T) {

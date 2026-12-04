@@ -535,7 +535,7 @@ Read the queue and dispatch an available Work identity.
 	require.NotContains(t, string(compiled), "capture_work_queue_intent_origin.cjs")
 	require.NotContains(t, string(compiled), "GH_AW_WORK_QUEUE_INTENT_ORIGIN")
 	require.Contains(t, string(compiled), "GH_AW_WORK_QUEUE_POLICY:")
-	require.Contains(t, string(compiled), `\"version\":4`)
+	require.Contains(t, string(compiled), `\"version\":5`)
 	inputs, err := extractWorkflowDispatchInputs(filepath.Join(workflowsDir, "dispatcher.lock.yml"))
 	require.NoError(t, err)
 	require.NotContains(t, inputs, WorkQueueClaimInputName)

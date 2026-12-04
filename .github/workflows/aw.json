@@ -20,7 +20,7 @@
       "daily-reports": { "concurrency": 3, "per_account_limit": 1, "frequency": "daily around 12:00" },
       "engine-conformance": { "concurrency": 3, "per_account_limit": 1, "frequency": "daily around 09:00" },
       "eslint-factory": { "concurrency": 21, "frequency": "daily" },
-      "scooby-doo": { "concurrency": 3, "retry": { "max_attempts": 1 }, "frequency": "every 1h" }
+      "scooby-doo": { "concurrency": 3, "retry": { "max_attempts": 1 }, "frequency": "every 1h", "mode": "project" }
     }
   }
 }

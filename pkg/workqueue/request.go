@@ -19,7 +19,7 @@ var (
 // Closed cancellation and release reasons.
 var (
 	ClaimCancellationReasons = []string{"worker_failed", "worker_terminated", "launch_failed", "run_terminal", "run_missing", "operator"}
-	WorkCancellationReasons  = []string{"attempts_exhausted", "operator", "related_issue_closed", "worker_contract_obsolete"}
+	WorkCancellationReasons  = []string{"attempts_exhausted", "operator", "tracker_closed", "worker_contract_obsolete"}
 	ReleaseReasons           = []string{"launch_failed", "worker_terminated", "run_terminal", "run_missing", "operator"}
 )
 
@@ -34,12 +34,12 @@ var requestKinds = map[string]requestKind{
 	"launch":        {[]string{"Dispatch", "Release", "WorkCancellation"}, []string{"dispatch_id"}},
 	"bind":          {[]string{"Bound"}, []string{"dispatch_id"}},
 	// A finish may admit one continuation Work right after each paired Completion.
-	"finish":      {[]string{"Completion", "ClaimCancellation", "WorkCancellation", "Work"}, []string{"dispatch_id"}},
-	"release":     {[]string{"Release", "WorkCancellation"}, []string{"dispatch_id", "reason"}},
-	"cancel_work": {[]string{"WorkCancellation"}, []string{"work_ids", "reason"}},
-	"checkpoint":  {[]string{"Checkpoint"}, []string{"prior_tip"}},
-	"issue_link":  {[]string{"IssueLink", "IssueComment", "WorkSteer"}, []string{"operations"}},
-	"migrate":     {[]string{"Work"}, []string{"work_ids"}},
+	"finish":       {[]string{"Completion", "ClaimCancellation", "WorkCancellation", "Work"}, []string{"dispatch_id"}},
+	"release":      {[]string{"Release", "WorkCancellation"}, []string{"dispatch_id", "reason"}},
+	"cancel_work":  {[]string{"WorkCancellation"}, []string{"work_ids", "reason"}},
+	"checkpoint":   {[]string{"Checkpoint"}, []string{"prior_tip"}},
+	"tracker_link": {[]string{"TrackerLink", "TrackerUpdate", "WorkSteer"}, []string{"operations"}},
+	"migrate":      {[]string{"Work"}, []string{"work_ids"}},
 }
 
 var operationRoles = map[string][]string{
@@ -53,8 +53,8 @@ var operationRoles = map[string][]string{
 	"WorkCancellation":  {"producer", "administrator", "reconciler", "worker", "dispatcher"},
 	"Release":           {"dispatcher", "reconciler", "administrator"},
 	"Checkpoint":        {"administrator", "reconciler"},
-	"IssueLink":         {"projector"},
-	"IssueComment":      {"projector"},
+	"TrackerLink":       {"projector"},
+	"TrackerUpdate":     {"projector"},
 	"WorkSteer":         {"projector"},
 }
 
@@ -109,7 +109,7 @@ func validateActorCoordinates(actor object) error {
 	return nil
 }
 
-// ValidateActor checks a typed actor against the closed v4 actor rules.
+// ValidateActor checks a typed actor against the closed v5 actor rules.
 func ValidateActor(actor Actor) error {
 	value, err := genericValue(actor)
 	if err != nil {
@@ -176,10 +176,10 @@ func validateParameterValues(kind string, parameters object) error {
 		}
 	case "checkpoint":
 		_, err = identity(parameters["prior_tip"], "prior tip")
-	case "issue_link":
+	case "tracker_link":
 		operations, ok := parameters["operations"].([]any)
 		if !ok || len(operations) < 1 || len(operations) > OperationsPerCommit {
-			return queueError("request_invalid", "issue_link requires 1..256 operations")
+			return queueError("request_invalid", "tracker_link requires 1..256 operations")
 		}
 	}
 	return err

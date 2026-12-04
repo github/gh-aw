@@ -118,6 +118,10 @@ The dock's arrow and box tools (or Ctrl+2) draw ZoomIt-style annotations on the 
 you press and the drag pulls its tail. Without draw mode, Ctrl+drag draws a box and Ctrl+Shift+drag an arrow. In draw
 mode, R/G/B/O/Y/P pick the colour (yellow by default), Ctrl+Z undoes and E erases. Drawings stay on their slide as you
 navigate; the eraser button or Esc clears them.
+Beside them, the spotlight tool (or Ctrl+3) dims the window except a circle that follows the pointer, and the zoom
+tool (or Ctrl+1, as in ZoomIt) magnifies the slide around the pointer, panning as it moves. While zoomed, the wheel
+or +/- change the level; otherwise the wheel resizes the spotlight ([ and ] always do). Both work together and with
+drawing; Esc leaves them first and keeps the drawings for the next Esc.
 The [speaker-notes skill](../.github/skills/cracktro-speaker-notes/SKILL.md)
 sets the research-informed authoring tone. Notes are public and appear on the
 same screen as the slides; while kiosk mode runs, P (or the presenter button in the kiosk dock) also opens
@@ -155,7 +159,10 @@ right-aligned under the toolbar). Each slide has a stable id
 added or moved slides; old `#N` links redirect to the id. Tours are curated
 subsets of the deck (Overview, Security deep dive, ...), listed at the bottom of
 the slide map: picking one adds `&tour=<name>` to the hash, a pill shows the tour
-and position, navigation skips the other slides, and × (or X) leaves the tour. Examples
+and position, navigation skips the other slides, and × (or X) leaves the tour. A slide-number,
+search or slide-map jump outside the tour also leaves it, but the pill stays as "Back to" the tour:
+B (or the pill, or reaching that slide any other way) resumes at the slide and in-slide step you left,
+timed steps included, even after more jumps, and × (or X) forgets it. Examples
 in a pattern's column only appear together with their pattern. "Design a view"
 in the slide map lets you tick slides or whole bands and copy a link that
 encodes the selection as `view=<base64url>`. The share dock button (or S) opens a dialog that

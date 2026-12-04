@@ -4,13 +4,13 @@
 const { loadQueue, publishRequest } = require("./work_queue_binding.cjs");
 const { queueError } = require("./work_queue_codec.cjs");
 
-const REASON = "related_issue_closed";
+const REASON = "tracker_closed";
 
-/** Work whose backing Issue is the given native Issue id in this repository. @param {any} state @param {string} repository @param {string} issueId */
+/** Work tracked by the given native Issue id in this repository. @param {any} state @param {string} repository @param {string} issueId */
 function backedWork(state, repository, issueId) {
   for (const work of state.works.values()) {
-    const issue = work.backing_issue;
-    if (issue && issue.resource_id === issueId && issue.repository.toLowerCase() === repository.toLowerCase()) return work;
+    const issue = work.tracker;
+    if (issue?.kind === "issue" && issue.resource_id === issueId && issue.repository.toLowerCase() === repository.toLowerCase()) return work;
   }
   return undefined;
 }
@@ -46,7 +46,7 @@ async function main(options = {}) {
     return { status: work.state };
   }
   // Re-read the live Issue on every publication attempt: a delayed or rerun close event
-  // must not cancel Work after the backing Issue was reopened (or replaced).
+  // must not cancel Work after the tracking Issue was reopened (or replaced).
   const stillClosed = async () => {
     if (await issueStillClosed(githubClient, context, issue.number, issueId)) return true;
     coreApi?.info(`Issue #${issue.number} is no longer closed; Work ${work.work_id} stays ${work.state}`);

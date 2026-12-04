@@ -7,7 +7,7 @@ const { replayTransactions } = require("./work_queue_replay.cjs");
 const { exhaustedCancellation, maxAttempts, publishRequest, releaseOperations } = require("./work_queue_binding.cjs");
 
 const policy = attempts => ({
-  version: 4,
+  version: 5,
   pending_limit: 10,
   issues: false,
   effect_scope: "owner/repo",

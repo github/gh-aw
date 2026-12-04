@@ -6,7 +6,7 @@ const { queueControlErrorExplanation } = require("./work_queue_logging.cjs");
 /**
  * @typedef {{dispatch_id: string, state: "started" | "launch_failed", reason?: string}} LaunchReceipt
  * @typedef {{intent_id?: string, request_id?: string, commit_id?: string, status: "committed" | "blocked", reason?: string, dispatches?: number, launches?: LaunchReceipt[]}} ControlReceipt
- * @typedef {{version: 4, success: boolean, status: "committed" | "blocked", receipts: ControlReceipt[], remaining_dispatches: number, summary: string}} ControlResult
+ * @typedef {{version: 5, success: boolean, status: "committed" | "blocked", receipts: ControlReceipt[], remaining_dispatches: number, summary: string}} ControlResult
  */
 
 /**
@@ -43,7 +43,7 @@ function controlResult(receipts, remaining) {
     ...blocked.map(receipt => `- Blocked (\`${receipt.reason}\`): ${queueControlErrorExplanation(receipt.reason ?? "")}`),
     ...launches.filter(launch => launch.state === "launch_failed").map(launch => `- Launch of \`${launch.dispatch_id}\` failed (\`${launch.reason}\`); its Work is available again.`),
   ].join("\n");
-  return { version: 4, success: blocked.length === 0, status: blocked.length ? "blocked" : "committed", receipts, remaining_dispatches: remaining, summary };
+  return { version: 5, success: blocked.length === 0, status: blocked.length ? "blocked" : "committed", receipts, remaining_dispatches: remaining, summary };
 }
 
 module.exports = { blockedReceipt, controlResult };

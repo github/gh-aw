@@ -5535,7 +5535,7 @@
           "examples": [true, null]
         },
         "work-queue": {
-          "description": "Read the version-4 activation snapshot of the Git-backed work queue. Workflows without approved dispatch targets are read-only observers; workers and approved dispatchers may stage queue intents that trusted steps publish. Pool limits come from aw.json work_queue at compile time. Only Git storage is supported.",
+          "description": "Read the version-5 activation snapshot of the Git-backed work queue. Workflows without approved dispatch targets are read-only observers; workers and approved dispatchers may stage queue intents that trusted steps publish. Pool limits come from aw.json work_queue at compile time. Only Git storage is supported.",
           "oneOf": [
             {
               "type": "boolean",
@@ -5556,7 +5556,7 @@
                 },
                 "worker": {
                   "type": "boolean",
-                  "description": "Declare this workflow as a work-queue worker. Every pool may route Claims to it; it receives work_queue_assignment {version: 4, dispatch_id} when dispatched."
+                  "description": "Declare this workflow as a work-queue worker. Every pool may route Claims to it; it receives work_queue_assignment {version: 5, dispatch_id} when dispatched."
                 },
                 "issues": {
                   "description": "Workflow-level Issue projection setting; conflicts with aw.json work_queue.issues, which is preferred. Git remains authoritative; projection is best-effort.",

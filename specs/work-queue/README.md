@@ -1,11 +1,12 @@
 ---
 title: Work Queue protocol model
-description: Bounded TLA+ model of work queue protocol v4 and how to check it with TLC.
+description: Bounded TLA+ model of the work queue protocol lifecycle (v4, unchanged in v5) and how to check it with TLC.
 ---
 
 # Work Queue protocol model
 
-[`WorkQueueV4.tla`](WorkQueueV4.tla) models work queue protocol v4: the
+[`WorkQueueV4.tla`](WorkQueueV4.tla) models the work queue protocol lifecycle,
+introduced in v4 and unchanged by v5 (which renamed tracker fields only): the
 time-free protocol replayed by `actions/setup/js/work_queue_replay.cjs` and
 `pkg/workqueue`. [`WorkQueueV4.cfg`](WorkQueueV4.cfg) is its only TLC
 configuration. Earlier models of protocol v3 (installed Policy, epochs,

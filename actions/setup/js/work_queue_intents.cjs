@@ -10,13 +10,13 @@ const { policyAllowsWorker, poolEnv } = require("./work_queue_policy.cjs");
 const { nodeId } = require("./work_queue_graph.cjs");
 const { OPERATIONS_PER_COMMIT } = require("./work_queue_limits.cjs");
 
-const INTENT_VERSION = 4;
+const INTENT_VERSION = 5;
 const MAX_INTENT_BYTES = 4 * 1024 * 1024;
 const MAX_INTENTS = 256;
 const INTENT_KINDS = ["submit", "dispatch_next"];
 const FINISH_OUTCOMES = ["completed", "failed"];
 // Fields a staged Work node may carry; the trusted publisher fills the rest.
-const NODE_OPTIONAL = ["graph_id", "node_key", "work_id", "pool", "priority", "fairness_key", "worker_profile", "depends_on", "subject", "backing_issue", "replacement_of"];
+const NODE_OPTIONAL = ["graph_id", "node_key", "work_id", "pool", "priority", "fairness_key", "worker_profile", "depends_on", "subject", "tracker", "replacement_of"];
 
 /** @param {string} filename */
 function readIntentText(filename) {
@@ -142,7 +142,7 @@ function normalizeDispatchParameters(parameters) {
 }
 
 /**
- * Build v4 Work operations from a staged submission. Defaults: graph_id = payload
+ * Build v5 Work operations from a staged submission. Defaults: graph_id = payload
  * digest, node_key "root", pool "default", priority 3, fairness_key "", profile =
  * the first approved worker. Replay validates the result structurally.
  * @param {{nodes: Array<Record<string, any>>}} parameters
@@ -174,14 +174,14 @@ function normalizeSubmitParameters(parameters, policy) {
       payload: node.payload,
       depends_on: node.depends_on ?? [],
       ...(node.subject === undefined ? {} : { subject: node.subject }),
-      ...(node.backing_issue === undefined ? {} : { backing_issue: node.backing_issue }),
+      ...(node.tracker === undefined ? {} : { tracker: node.tracker }),
       ...(node.replacement_of === undefined ? {} : { replacement_of: node.replacement_of }),
     };
   });
 }
 
 /**
- * Finish intents: `{"version":4,"claim_handle":"h1","outcome":"completed"|"failed"}`.
+ * Finish intents: `{"version":5,"claim_handle":"h1","outcome":"completed"|"failed"}`.
  * @param {string} filename
  * @returns {Map<string, "completed" | "failed">}
  */

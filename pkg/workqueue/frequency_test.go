@@ -47,11 +47,11 @@ func TestParseSettingsFrequency(t *testing.T) {
 
 	settings, err := ParseSettings([]byte(`{"concurrency":3,"pools":{"reports":{}}}`))
 	require.NoError(t, err)
-	assert.Equal(t, PoolSettings{Concurrency: 3, Retry: SettingsRetry{MaxAttempts: 1}, Frequency: DefaultFrequency}, settings.Pools["reports"])
-	assert.Equal(t, PoolSettings{Concurrency: 3, Retry: SettingsRetry{MaxAttempts: 1}, Frequency: "every 1h"}, settings.ResolvedPools()["default"])
+	assert.Equal(t, PoolSettings{Concurrency: 3, Retry: SettingsRetry{MaxAttempts: 1}, Frequency: DefaultFrequency, Mode: ModeIssue}, settings.Pools["reports"])
+	assert.Equal(t, PoolSettings{Concurrency: 3, Retry: SettingsRetry{MaxAttempts: 1}, Frequency: "every 1h", Mode: ModeIssue}, settings.ResolvedPools()["default"])
 	defaults, err := ParseSettings(nil)
 	require.NoError(t, err)
-	assert.Equal(t, map[string]PoolSettings{"default": {Concurrency: 1, Retry: SettingsRetry{MaxAttempts: 1}, Frequency: "every 1h"}}, defaults.ResolvedPools())
+	assert.Equal(t, map[string]PoolSettings{"default": {Concurrency: 1, Retry: SettingsRetry{MaxAttempts: 1}, Frequency: "every 1h", Mode: ModeIssue}}, defaults.ResolvedPools())
 }
 
 func TestParseSettingsPoolJobIDCollisions(t *testing.T) {

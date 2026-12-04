@@ -376,7 +376,7 @@
         },
         "discussion_number": {
           "type": ["number", "string"],
-          "description": "Discussion number to close. This is the numeric ID from the GitHub URL (e.g., 678 in github.com/owner/repo/discussions/678). If omitted, closes the discussion that triggered this workflow (requires a discussion event trigger).",
+          "description": "Discussion number to close. Required when the workflow target is '*' (any discussion); ignored for triggering or fixed targets.",
           "x-synonyms": ["discussionNumber"]
         },
         "secrecy": {
@@ -389,6 +389,12 @@
         }
       },
       "additionalProperties": false
+    },
+    "x-safe-outputs-target-requirements": {
+      "*": {
+        "primary": "discussion_number",
+        "anyOf": ["discussion_number"]
+      }
     }
   },
   {

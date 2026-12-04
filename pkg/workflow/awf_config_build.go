@@ -98,7 +98,9 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	}
 
 	// ── Filesystem section ───────────────────────────────────────────────────
-	if config.WorkflowData != nil &&
+	if config.WorkflowData != nil && config.WorkflowData.codexDetectorAWFSandbox {
+		awfConfig.Filesystem = &AWFFilesystemConfig{AllowWrite: []string{detectorCandidateDir}}
+	} else if config.WorkflowData != nil &&
 		config.WorkflowData.SandboxConfig != nil &&
 		config.WorkflowData.SandboxConfig.Agent != nil &&
 		config.WorkflowData.SandboxConfig.Agent.Config != nil &&

@@ -54,8 +54,8 @@ function activate(count, items, options = {}) {
   process.env.GH_AW_WORK_QUEUE_ENABLED = "true";
   process.env.GH_AW_WORK_QUEUE_ROLE = "worker";
   process.env.GH_AW_WORK_QUEUE_SNAPSHOT = path.join(root, "snapshot.json");
-  fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT, JSON.stringify({ version: 4, sha: "head", transactionLog: "", origin: { role: "worker", repository: "owner/repo" }, worker: value, role: "worker" }));
-  global.context = { repo: { owner: "owner", repo: "repo" }, runId: 42, runAttempt: 1, payload: { inputs: { work_queue_assignment: JSON.stringify({ version: 4, dispatch_id: value.dispatch_id }) } } };
+  fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT, JSON.stringify({ version: 5, sha: "head", transactionLog: "", origin: { role: "worker", repository: "owner/repo" }, worker: value, role: "worker" }));
+  global.context = { repo: { owner: "owner", repo: "repo" }, runId: 42, runAttempt: 1, payload: { inputs: { work_queue_assignment: JSON.stringify({ version: 5, dispatch_id: value.dispatch_id }) } } };
   writeOutput(items(value.claims));
   return { assignment: value };
 }
@@ -198,7 +198,7 @@ describe("real immutable Claim routing", () => {
     process.env.GH_AW_WORK_QUEUE_FINISH_INTENT = path.join(root, "bound-finish.jsonl");
     process.env.GH_AW_WORK_QUEUE_EFFECTS = path.join(root, "bound-effects.jsonl");
     fs.rmSync(process.env.GH_AW_WORK_QUEUE_EFFECTS, { force: true });
-    fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT, JSON.stringify({ version: 4, sha: "head", transactionLog: "", origin: { role: "worker", repository: "owner/repo" }, role: "worker", worker: queue.assignment }));
+    fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT, JSON.stringify({ version: 5, sha: "head", transactionLog: "", origin: { role: "worker", repository: "owner/repo" }, role: "worker", worker: queue.assignment }));
     process.env.GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG = JSON.stringify({ create_issue: { max: 1, footer: false } });
     global.context = { ...queue.context, eventName: "workflow_dispatch" };
     global.github.rest.repos = { get: vi.fn(async () => ({ data: { full_name: "owner/repo", id: 7 } })) };
@@ -209,7 +209,7 @@ describe("real immutable Claim routing", () => {
     expect(result.settlements[0]).toMatchObject({ success: true, suppressed: true, state: "failed" });
     expect(global.github.rest.issues.create).not.toHaveBeenCalled();
 
-    fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_FINISH_INTENT, `${JSON.stringify({ version: 4, claim_handle: "h1", outcome: "completed" })}\n`);
+    fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_FINISH_INTENT, `${JSON.stringify({ version: 5, claim_handle: "h1", outcome: "completed" })}\n`);
     result = await manager.main({ queueClient: queue.githubClient });
     expect(result.settlements[0], JSON.stringify(global.core.setFailed.mock.calls)).toMatchObject({ claim_handle: "h1", success: true });
     expect(global.github.rest.issues.create).toHaveBeenCalledTimes(1);
@@ -234,8 +234,8 @@ describe("real immutable Claim routing", () => {
     process.env.GH_AW_WORK_QUEUE_FINISH_INTENT = path.join(root, "removed-finish.jsonl");
     process.env.GH_AW_WORK_QUEUE_EFFECTS = path.join(root, "removed-effects.jsonl");
     fs.rmSync(process.env.GH_AW_WORK_QUEUE_EFFECTS, { force: true });
-    fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT, JSON.stringify({ version: 4, sha: "head", transactionLog: "", origin: { role: "worker", repository: "owner/repo" }, role: "worker", worker: queue.assignment }));
-    fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_FINISH_INTENT, `${JSON.stringify({ version: 4, claim_handle: "h1", outcome: "completed" })}\n`);
+    fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT, JSON.stringify({ version: 5, sha: "head", transactionLog: "", origin: { role: "worker", repository: "owner/repo" }, role: "worker", worker: queue.assignment }));
+    fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_FINISH_INTENT, `${JSON.stringify({ version: 5, claim_handle: "h1", outcome: "completed" })}\n`);
     process.env.GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG = JSON.stringify({ create_issue: { max: 1, footer: false } });
     global.context = { ...queue.context, eventName: "workflow_dispatch" };
     global.github.rest.repos = { get: vi.fn(async () => ({ data: { full_name: "owner/repo", id: 7 } })) };
@@ -254,7 +254,7 @@ describe("real immutable Claim routing", () => {
     process.env.GH_AW_WORK_QUEUE_ENABLED = "true";
     process.env.GH_AW_WORK_QUEUE_ROLE = "dispatcher";
     process.env.GH_AW_WORK_QUEUE_SNAPSHOT = path.join(root, "absent-dispatcher-snapshot.json");
-    const snapshot = { version: 4, sha: null, transactionLog: "", origin: { role: "dispatcher", repository: "owner/repo" }, worker: null, role: "dispatcher" };
+    const snapshot = { version: 5, sha: null, transactionLog: "", origin: { role: "dispatcher", repository: "owner/repo" }, worker: null, role: "dispatcher" };
     fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT, JSON.stringify(snapshot));
     const outputFile = path.join(root, "absent-dispatcher-output.jsonl");
     fs.writeFileSync(outputFile, "");

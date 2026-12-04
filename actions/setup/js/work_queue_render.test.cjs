@@ -52,4 +52,18 @@ describe("work_queue_render renderPool", () => {
     expect(rows).toHaveLength(RENDER_BOARD_ROWS + 1);
     expect(rows.at(-1)).toBe(`| +${RENDER_GRAPH_WORKS + 1 - RENDER_BOARD_ROWS} more |  |  |`);
   });
+
+  it("references only Issue trackers", () => {
+    const a = h.work("a");
+    const b = h.work("b");
+    const issue = { kind: "issue", host: "github.com", repository: "owner/repo", repository_id: "1", resource_id: "90", number: "9" };
+    const card = { kind: "project_item", host: "github.com", repository: "owner/repo", repository_id: "1", resource_id: "PVTI_x", number: "7" };
+    const operations = [
+      { kind: "TrackerLink", work_id: a.work_id, tracker: issue },
+      { kind: "TrackerLink", work_id: b.work_id, tracker: card },
+    ];
+    const board = renderPool(replayTransactions(h.commit(h.submit([], [a, b]), h.projector, "tracker_link", { operations }, operations)), "default");
+    expect(board).toContain(`\n| #9 \`${a.work_id.slice(0, 8)}\` P3 |  |  |\n`);
+    expect(board).toContain(`\n| \`${b.work_id.slice(0, 8)}\` P3 |  |  |\n`);
+  });
 });

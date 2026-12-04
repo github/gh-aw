@@ -444,8 +444,8 @@ func pruningLedger(t *testing.T) ([]QueueCommit, map[string]WorkDefinition) {
 	log, dispatches := grant(testSubmit(t, nil, works["x"], works["y"], works["z"], works["gated"], works["lost"], works["backed"]), first, waiting("71"), waiting("72"))
 	require.Len(t, dispatches, 2)
 	log = run(run(log, dispatches[0], "7"), dispatches[1], "8")
-	link := mustOps(t, IssueLinkOperation{Kind: "IssueLink", WorkID: works["backed"].WorkID, Resource: issueResource("73")})
-	log = appendTestCommit(t, log, testProjector, "issue_link", IssueLinkParameters{Operations: link}, link)
+	link := mustOps(t, TrackerLinkOperation{Kind: "TrackerLink", WorkID: works["backed"].WorkID, Tracker: issueResource("73")})
+	log = appendTestCommit(t, log, testProjector, "tracker_link", TrackerLinkParameters{Operations: link}, link)
 	log, dispatches = grant(log, second)
 	require.Len(t, dispatches, 1)
 	log = run(log, dispatches[0], "9")
@@ -513,8 +513,8 @@ func pruningCases(t *testing.T) []groupedDispatchCase {
 	require.Equal(t, works["y"].WorkID, assignment.Claims[0].ResultRefs[0].WorkID)
 
 	// Once the projector records the terminal comment, the next checkpoint drops `backed`.
-	comment := mustOps(t, IssueCommentOperation{Kind: "IssueComment", WorkID: works["backed"].WorkID, CommentID: "IC_9"})
-	commented := appendTestCommit(t, []QueueCommit{built}, testProjector, "issue_link", IssueLinkParameters{Operations: comment}, comment)
+	comment := mustOps(t, TrackerUpdateOperation{Kind: "TrackerUpdate", WorkID: works["backed"].WorkID, UpdateID: "IC_9"})
+	commented := appendTestCommit(t, []QueueCommit{built}, testProjector, "tracker_link", TrackerLinkParameters{Operations: comment}, comment)
 	commentedState, err := Replay(commented)
 	require.NoError(t, err)
 	next, err := CheckpointCommit(commentedState, testReconciler, 1)

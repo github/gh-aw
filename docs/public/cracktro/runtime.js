@@ -130,6 +130,10 @@
     }
   })();
   const reducedMotion = () => motionOff || osReduced.matches;
+  // The current slide's clock: performance.now() minus the time it spent parked off screen (a tour left by a jump and
+  // resumed with B), so its timed steps continue from where they stopped. tick(t) gets the same clock.
+  let clockOff = 0;
+  const now = () => performance.now() - clockOff;
   const motionSubs = new Set();
   osReduced.addEventListener?.("change", () => motionSubs.forEach(f => f()));
   // original media text of each reduced-motion rule; while animations are off it is rewritten to always match
@@ -265,7 +269,7 @@
   .dots button.sub { width: 4px; height: 6px; margin: 1px -1px 0; border-radius: 2px; background: #ffffff26; }
   .dots button.sub.on { width: 12px; background: #f0f6fc; }
   /* --- example column button (dock): only on a column's head and its examples --- */
-  .vnb { position: fixed; right: calc(424px + var(--wz, 0px) + var(--sr)); bottom: calc(10px + var(--sb)); height: 34px; padding: 0 10px 0 6px; display: none; align-items: center; gap: 4px; border: 1px solid var(--ui-line); border-radius: 8px;
+  .vnb { position: fixed; right: calc(504px + var(--wz, 0px) + var(--sr)); bottom: calc(10px + var(--sb)); height: 34px; padding: 0 10px 0 6px; display: none; align-items: center; gap: 4px; border: 1px solid var(--ui-line); border-radius: 8px;
     background: var(--ui-bg); color: var(--ui-fg); font: 600 13px/1 var(--mono); cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; touch-action: manipulation; }
   .vnb.on { display: flex; }
   .vnb:hover { color: var(--ui-hi); border-color: var(--ui-fg); }
@@ -345,15 +349,17 @@
   /* workflow wizard (W): only when create() receives config.wizard */
   .wzb { right: calc(304px + var(--sr)); }
   .wzb:hover { color: #e3b341; border-color: #d29922; }
-  /* ink (ZoomIt-style annotations, see ---------- ink ----------): arrow and box tools left of the wizard (--wz is its
-     slot, 0 without one); the clear button shows only while the slide holds drawings */
+  /* ink (ZoomIt-style annotations, see ---------- ink ----------): arrow, box, spotlight and zoom tools left of the
+     wizard (--wz is its slot, 0 without one); the clear button shows only while the slide holds drawings */
   .drb { position: fixed; bottom: calc(10px + var(--sb)); width: 34px; height: 34px; padding: 6px; border: 1px solid var(--ui-line); border-radius: 8px;
     background: var(--ui-bg); color: var(--ui-fg); cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; }
   .drb:hover { color: var(--ui-hi); border-color: var(--ui-fg); }
   .drb svg { width: 100%; height: 100%; display: block; }
   .drb.ar { right: calc(304px + var(--wz, 0px) + var(--sr)); }
   .drb.bx { right: calc(344px + var(--wz, 0px) + var(--sr)); }
-  .drb.cl { right: calc(384px + var(--wz, 0px) + var(--sr)); display: none; }
+  .drb.sp { right: calc(384px + var(--wz, 0px) + var(--sr)); }
+  .drb.zm { right: calc(424px + var(--wz, 0px) + var(--sr)); }
+  .drb.cl { right: calc(464px + var(--wz, 0px) + var(--sr)); display: none; }
   .drb.cl.on { display: block; }
   .drb[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); box-shadow: inset 0 -3px var(--ink); }
   body.light .drb { border-color: #9ea7b3; background: #e6eaefcc; color: #424a53; }
@@ -363,11 +369,25 @@
   .ink * { fill: none; stroke-linecap: round; stroke-linejoin: round; }
   .ink-pad { position: fixed; inset: 0; z-index: 4; display: none; cursor: crosshair; touch-action: none; }
   body.inking .ink-pad { display: block; }
+  /* spotlight: the window dims except a circle at the pointer (--spx, --spy, --spr in client px), below the dock;
+     the edge eases from clear at about half the radius to a light dim at 1.6x, so the light stands out and the rest stays readable */
+  .spot { position: fixed; inset: 0; z-index: 4; pointer-events: none; visibility: hidden; opacity: 0; transition: opacity .35s, visibility .35s;
+    background: radial-gradient(circle at var(--spx, 50%) var(--spy, 50%), transparent calc(var(--spr, 160px) * .5),
+      #0104090e calc(var(--spr, 160px) * .7), #0104092c calc(var(--spr, 160px) * .9), #0104094a calc(var(--spr, 160px) * 1.1),
+      #01040962 calc(var(--spr, 160px) * 1.3), #01040970 calc(var(--spr, 160px) * 1.6)); }
+  /* inside the light the slide's colours shift slightly toward the band accent (--spc); a sibling layer, as .spot's own children
+     would blend only within its stacking context */
+  .spot-tint { position: fixed; inset: 0; z-index: 4; pointer-events: none; visibility: hidden; opacity: 0; transition: opacity .35s, visibility .35s;
+    mix-blend-mode: soft-light;
+    background: radial-gradient(circle at var(--spx, 50%) var(--spy, 50%), var(--spc, #79c0ff) calc(var(--spr, 160px) * .3), transparent calc(var(--spr, 160px) * 1.1)); }
+  body.spotting :is(.spot, .spot-tint) { visibility: visible; opacity: 1; }
+  /* zoom: the stage magnifies around the pointer; the eased move is only for turning it on, off or a key step */
+  .stage.zt { transition: transform .3s cubic-bezier(.2, .7, .2, 1); }
   .ntb[aria-pressed="true"] { color: #f0f6fc; border-color: currentColor; box-shadow: inset 0 -3px currentColor; }
   body.light .ntb[aria-pressed="true"] { color: #1f2328; }
   /* kiosk mode: slides rotate on their own; the chrome hides except the stop button and the sound toggle beside it,
      which fade (with the cursor) when idle */
-  body.kiosk :is(.dots, .arrows, .vnb, .fzb, .smb, .ntb, .wzb, .shb, .mob, .drb, .ink-pad, .tourp, .notes, .progress) { display: none !important; }
+  body.kiosk :is(.dots, .arrows, .vnb, .fzb, .smb, .ntb, .wzb, .shb, .mob, .drb, .ink-pad, .spot, .spot-tint, .tourp, .notes, .progress) { display: none !important; }
   body.kiosk :is(.ksb, .snd) { opacity: 1; color: #f0f6fc; border-color: #f0f6fc; transition: opacity .4s, color .2s, border-color .2s; }
   body.kiosk .snd { right: calc(144px + var(--sr)); }
   body.kiosk.nav-idle { cursor: none; }
@@ -462,7 +482,9 @@
     .drb { bottom: calc(52px + var(--sb)); }
     .drb.ar { right: calc(24px + var(--sr)); }
     .drb.bx { right: calc(64px + var(--sr)); }
-    .drb.cl { right: calc(104px + var(--sr)); }
+    .drb.sp { right: calc(104px + var(--sr)); }
+    .drb.zm { right: calc(144px + var(--sr)); }
+    .drb.cl { right: calc(184px + var(--sr)); }
     .vnb { right: calc(304px + var(--wz, 0px) + var(--sr)); }
     .notes { bottom: calc(94px + var(--sb)); }
   }
@@ -474,10 +496,12 @@
     .vnb { right: calc(224px + var(--sr)); }
     .wzb { right: auto; left: calc(12px + var(--sl)); }
     .shb { right: auto; left: calc(52px + var(--sl)); }
-    /* the drawing tools take a third row above the tools row, with the animations button; clear moves left of it */
+    /* the drawing tools take a third row above the tools row, with the animations button; spotlight, zoom and clear move left of it */
     .drb { bottom: calc(94px + var(--sb)); }
     .mob { bottom: calc(94px + var(--sb)); right: calc(104px + var(--sr)); }
-    .drb.cl { right: calc(144px + var(--sr)); }
+    .drb.sp { right: calc(144px + var(--sr)); }
+    .drb.zm { right: calc(184px + var(--sr)); }
+    .drb.cl { right: calc(224px + var(--sr)); }
     /* Translate rather than switch anchors so the arrows can slide beneath the toolbar. */
     .arrows { transform: translateX(calc(100vw - 100% - 36px - var(--sl) - var(--sr))); }
     .notes { bottom: calc(136px + var(--sb)); padding: 14px 16px; font-size: 16px; line-height: 1.5; }
@@ -643,7 +667,7 @@
   /* --- kiosk lobby: a shared kiosk link waits for one click, the gesture that may start sound, fullscreen and the animations --- */
   .lby { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px;
     background: #0d1117e6; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #f0f6fc; text-align: center; font-family: var(--sans); }
-  body.lobby :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .drb, .ink-pad, .tourp, .notes, .progress) { display: none !important; }
+  body.lobby :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .drb, .ink-pad, .spot, .spot-tint, .tourp, .notes, .progress) { display: none !important; }
   body.lobby .stage * { animation-play-state: paused !important; }
   /* --- embed: one slide in an iframe, no chrome and no input (the stage is inert) --- */
   body.embed :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .tourp, .notes, .progress, .cc) { display: none !important; }
@@ -762,6 +786,9 @@
   .bh-row li.out { opacity: .3; }
   .tourp { position: fixed; top: 12px; right: calc(24px + var(--sr)); display: none; z-index: 5; font: 600 13px/1 var(--mono); }
   body.touring .tourp { display: flex; }
+  /* after a jump out of a tour the pill stays as a way back (B), dashed so it reads as a return point, not the tour */
+  body.tour-ret .tourp { display: flex; }
+  body.tour-ret .tourp button { border-style: dashed; }
   .tourp button { border: 1px solid #3d444d; background: #151b23cc; color: #9198a1; cursor: pointer; font: inherit; transition: color .2s, border-color .2s; }
   .tourp button:hover { color: #f0f6fc; border-color: #9198a1; }
   .tourp-b { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: min(60vw, 560px); padding: 9px 12px; border-radius: 8px 0 0 8px; }
@@ -1257,7 +1284,8 @@
     pwb.innerHTML =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="13" height="10" rx="1.5"/><path d="M6 18h5M8.5 14v4"/><rect x="17" y="4" width="5" height="14" rx="1"/><path d="M18.5 8h2M18.5 11h2"/></svg>';
     for (const t of ["touchstart", "touchend"]) pwb.addEventListener(t, e => e.stopPropagation(), { passive: true });
-    // tour pill (top right, only during a tour): the tour title and position open the map; × shows every slide again
+    // tour pill (top right, only during a tour): the tour title and position open the map; × shows every slide again.
+    // After a jump out of a tour it stays as a way back: it resumes the tour where it was left (B); × forgets it.
     const tourT = h("span", { class: "tourp-t" }),
       tourN = h("span", { class: "tourp-n" });
     const tourB = h(
@@ -1269,33 +1297,30 @@
         "aria-keyshortcuts": "G",
         onclick: e => {
           e.stopPropagation();
-          openMap();
+          if (ret) resumeTour();
+          else openMap();
         },
       },
       h("i", {}, "Tour"),
       tourT,
       tourN
     );
-    const tourP = h(
-      "div",
-      { class: "tourp" },
-      tourB,
-      h(
-        "button",
-        {
-          class: "tourp-x",
-          type: "button",
-          "aria-label": "Leave the tour and show all slides",
-          title: "Show all slides (X)",
-          "aria-keyshortcuts": "X",
-          onclick: e => {
-            e.stopPropagation();
-            setView(null);
-          },
+    const tourX = h(
+      "button",
+      {
+        class: "tourp-x",
+        type: "button",
+        "aria-label": "Leave the tour and show all slides",
+        title: "Show all slides (X)",
+        "aria-keyshortcuts": "X",
+        onclick: e => {
+          e.stopPropagation();
+          setView(null);
         },
-        "×"
-      )
+      },
+      "×"
     );
+    const tourP = h("div", { class: "tourp" }, tourB, tourX);
     for (const t of ["touchstart", "touchend"]) tourP.addEventListener(t, e => e.stopPropagation(), { passive: true });
 
     // ---------- ink ----------
@@ -1305,6 +1330,10 @@
     // its tail. Shapes live in stage units on each slide's own SVG layer, so they stay with the slide across
     // navigation. In draw mode R/G/B/O/Y/P pick the colour, E erases the slide, Ctrl+Z undoes; Esc (or the clear
     // button) erases the slide's drawings and leaves draw mode.
+    // Two pointer tools sit beside them and combine with each other and with drawing: the spotlight (Ctrl+3) dims the
+    // window except a circle that follows the pointer, and zoom (Ctrl+1, ZoomIt) magnifies the stage around the
+    // pointer, panning as it moves. The wheel zooms while zoomed, else resizes the spotlight; +/- step the zoom and
+    // [/] the spotlight. Esc leaves both first, keeping the drawings.
     const INK = { r: "#f85149", g: "#3fb950", b: "#4493f8", o: "#ffa657", y: "#ffe135", p: "#db61a2" };
     let inkTool = null,
       inkColor = INK.y,
@@ -1327,6 +1356,8 @@
     };
     const arBtn = inkBtn("ar", "Draw arrows", "Control+2", "Draw arrows (Ctrl+2; Ctrl+Shift+drag anywhere)", '<path d="M19 19 6 6M6 6h8M6 6v8"/>', () => setInk(inkTool === "arrow" ? null : "arrow"));
     const bxBtn = inkBtn("bx", "Draw boxes", "Control+2", "Draw boxes (Ctrl+drag anywhere)", '<rect x="4" y="6" width="16" height="12" rx="1"/>', () => setInk(inkTool === "box" ? null : "box"));
+    const spBtn = inkBtn("sp", "Spotlight", "Control+3", "Spotlight: follows the pointer, wheel resizes (Ctrl+3)", '<circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>', () => setSpot(!spotOn));
+    const zmBtn = inkBtn("zm", "Zoom", "Control+1", "Zoom: magnify around the pointer, wheel changes the level (Ctrl+1)", '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.9-4.9M10.5 7.5v6M7.5 10.5h6"/>', () => setZoom(!zoomOn));
     const clBtn = inkBtn("cl", "Clear drawings", "Escape", "Clear drawings (Esc)", '<path d="M9 20h11"/><path d="M4.6 15.4 13.4 6.6a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L12 20H9.2z"/><path d="M9 11l5 5"/>', () => inkClear(true));
     // draw mode catches the pointer over the whole window (below the dock), so slides never see the drag
     const inkPad = h("div", { class: "ink-pad", "aria-hidden": "true" });
@@ -1337,13 +1368,108 @@
       document.documentElement.style.setProperty("--ink", inkColor);
       arBtn.setAttribute("aria-pressed", String(inkTool === "arrow"));
       bxBtn.setAttribute("aria-pressed", String(inkTool === "box"));
+      spBtn.setAttribute("aria-pressed", String(spotOn));
+      zmBtn.setAttribute("aria-pressed", String(zoomOn));
       clBtn.classList.toggle("on", !!slides[cur]?.ink?.length);
-      if (PRESENTER) for (const b of document.querySelectorAll(".prv-ctl [data-ink]")) b.setAttribute("aria-pressed", String(inkTool === b.dataset.ink));
+      if (spotOn) paintSpot();
+      if (PRESENTER) for (const b of document.querySelectorAll(".prv-ctl [data-ink]")) b.setAttribute("aria-pressed", String(inkTool === /** @type {HTMLElement} */ (b).dataset.ink));
     }
     function setInk(tool) {
       inkTool = tool;
       paintInk();
     }
+    // spotlight radius in stage units (it scales with the window, not with zoom); zoom level and centre in stage units
+    /** @type {[number, number]} */
+    const SPOT_R = [60, 720];
+    /** @type {[number, number]} */
+    const ZOOM_LV = [1.25, 6];
+    /** @type {(v: number, range: [number, number]) => number} */
+    const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
+    const spot = h("div", { class: "spot", "aria-hidden": "true" }),
+      spotTint = h("div", { class: "spot-tint", "aria-hidden": "true" });
+    let spotOn = false,
+      spotR = 240,
+      zoomOn = false,
+      zoomLv = 2,
+      zoomAt = [W / 2, H / 2],
+      zoomT = null,
+      fitS = 1,
+      fitC = [innerWidth / 2, innerHeight / 2], // the stage centre in client px (the presenter window offsets it)
+      ptr = null;
+    // the stage's fitted transform, then the zoom about zoomAt (a fixed point: the slide under the pointer stays put)
+    const stageXf = () => {
+      const base = `scale(${fitS}) translate(-50%, -50%)`;
+      if (!zoomOn) return base;
+      const [x, y] = zoomAt.map(v => v.toFixed(1));
+      return `${base} translate(${x}px, ${y}px) scale(${zoomLv.toFixed(3)}) translate(-${x}px, -${y}px)`;
+    };
+    function paintStage(ease) {
+      if (ease) {
+        stage.classList.add("zt");
+        clearTimeout(zoomT);
+        zoomT = setTimeout(() => stage.classList.remove("zt"), 320);
+      }
+      stage.style.transform = stageXf();
+    }
+    // the pointer (client px) in stage units of the unzoomed, fitted stage, kept on the slide
+    /** @type {(p: number[]) => [number, number]} */
+    const zoomFrom = ([cx, cy]) => [clamp((cx - fitC[0]) / fitS + W / 2, [0, W]), clamp((cy - fitC[1]) / fitS + H / 2, [0, H])];
+    function paintSpot() {
+      const [x, y] = ptr || [innerWidth / 2, innerHeight / 2],
+        c = THEME[slides[cur]?.group]?.accent?.[0];
+      for (const el of [spot, spotTint]) {
+        el.style.setProperty("--spx", `${x.toFixed(1)}px`);
+        el.style.setProperty("--spy", `${y.toFixed(1)}px`);
+        el.style.setProperty("--spr", `${(spotR * fitS).toFixed(1)}px`);
+      }
+      if (c) spotTint.style.setProperty("--spc", c);
+    }
+    function setSpot(on) {
+      spotOn = !!on && !inkBlocked();
+      if (spotOn) paintSpot();
+      document.body.classList.toggle("spotting", spotOn);
+      spBtn.setAttribute("aria-pressed", String(spotOn));
+    }
+    function setZoom(on) {
+      on = !!on && !inkBlocked();
+      if (on === zoomOn) return;
+      zoomOn = on;
+      if (on && ptr) zoomAt = zoomFrom(ptr);
+      zmBtn.setAttribute("aria-pressed", String(zoomOn));
+      paintStage(true);
+    }
+    function zoomBy(f, ease) {
+      zoomLv = clamp(zoomLv * f, ZOOM_LV);
+      paintStage(ease);
+    }
+    function spotBy(f) {
+      spotR = clamp(spotR * f, SPOT_R);
+      paintSpot();
+    }
+    addEventListener(
+      "pointermove",
+      e => {
+        ptr = [e.clientX, e.clientY];
+        if (spotOn) paintSpot();
+        // a drag in progress keeps the view still, so the shape stays under the pointer
+        if (zoomOn && !inkDrag) {
+          zoomAt = zoomFrom(ptr);
+          paintStage(false);
+        }
+      },
+      { passive: true }
+    );
+    addEventListener(
+      "wheel",
+      e => {
+        if (!(zoomOn || spotOn) || e.ctrlKey || inkBlocked() || /** @type {Element} */ (e.target).closest?.(".notes")) return;
+        e.preventDefault();
+        const f = Math.exp(-Math.max(-1, Math.min(1, e.deltaY / 100)) * 0.12);
+        if (zoomOn) zoomBy(f, false);
+        else spotBy(f);
+      },
+      { passive: false }
+    );
     // a slide's drawing layer, created on first use
     function inkLayer(s) {
       if (!s.inkEl) {
@@ -1467,6 +1593,14 @@
         setInk(inkTool ? null : "arrow");
         return true;
       }
+      if (e.ctrlKey && !e.altKey && !e.metaKey && (e.code === "Digit1" || e.key === "1")) {
+        setZoom(!zoomOn);
+        return true;
+      }
+      if (e.ctrlKey && !e.altKey && !e.metaKey && (e.code === "Digit3" || e.key === "3")) {
+        setSpot(!spotOn);
+        return true;
+      }
       const s = slides[cur];
       if (inkTool && (e.ctrlKey || e.metaKey) && !e.altKey && k === "z") {
         s.ink?.pop()?.remove();
@@ -1475,6 +1609,20 @@
         return true;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return false;
+      if (zoomOn && (e.key === "+" || e.key === "=" || e.key === "-" || e.key === "_")) {
+        zoomBy(e.key === "+" || e.key === "=" ? 1.25 : 0.8, true);
+        return true;
+      }
+      if (spotOn && (e.key === "[" || e.key === "]")) {
+        spotBy(e.key === "]" ? 1.2 : 1 / 1.2);
+        return true;
+      }
+      // Escape leaves the spotlight and zoom first; drawings stay for the next Escape
+      if (e.key === "Escape" && (spotOn || zoomOn)) {
+        setSpot(false);
+        setZoom(false);
+        return true;
+      }
       if (inkTool && INK[k] && !e.shiftKey) {
         inkColor = INK[k];
         paintInk();
@@ -1522,6 +1670,8 @@
       gridc,
       stage,
       inkPad,
+      spot,
+      spotTint,
       ccEl,
       progress,
       dots,
@@ -1536,6 +1686,8 @@
       ...(wzBtn ? [wzBtn] : []),
       arBtn,
       bxBtn,
+      spBtn,
+      zmBtn,
       clBtn,
       notesBtn,
       smBtn,
@@ -1599,17 +1751,21 @@
       return on;
     }
 
-    // Dot map: left offset + the longest band of 8px dots with 5px gaps (example dots are 4px with 3px gaps) + 16px for the wide active dot; dock buttons need ~430px on the right (~470px with the wizard).
+    // Dot map: left offset + the longest band of 8px dots with 5px gaps (example dots are 4px with 3px gaps) + 16px for the wide active dot; dock buttons need ~510px on the right (~550px with the wizard).
     const dotsWidth = 28 + Math.max(...rows.map(r => r.items.reduce((w, s) => w + (s.parent ? 7 : 13), r.header ? 13 : 0))) + 16 + 400;
     const fit = () => {
       if (PRESENTER) return fitPresenter();
       const s = Math.min(innerWidth / W, innerHeight / H);
-      ccF.style.transform = stage.style.transform = `scale(${s}) translate(-50%, -50%)`;
+      fitS = s;
+      fitC = [innerWidth / 2, innerHeight / 2];
+      ccF.style.transform = `scale(${s}) translate(-50%, -50%)`;
+      paintStage(false);
+      if (spotOn) paintSpot();
       // Captions sit 72px above the stage bottom; a letterbox below the stage (in stage px) lets them move down, off
       // the slide when it fits three rows (~176px) plus 16px, easing to 24px from the window bottom.
       const below = Math.max(0, (innerHeight / s - H) / 2);
       ccRows.style.bottom = `${Math.max(-192, 72 - below - Math.min(48, below))}px`;
-      document.body.classList.toggle("compact-nav", dotsWidth > innerWidth - (wzBtn ? 470 : 430));
+      document.body.classList.toggle("compact-nav", dotsWidth > innerWidth - (wzBtn ? 550 : 510));
     };
     addEventListener("resize", fit);
     fit();
@@ -1712,6 +1868,8 @@
       if (on) {
         kiosk = { t: null, hold: 0, full: !!fsEl(), entered: false };
         setInk(null);
+        setSpot(false);
+        setZoom(false);
         const k = kiosk;
         if (config.sound && !sfx.muted) sfx.unlock?.();
         const de = doc.documentElement,
@@ -1756,7 +1914,9 @@
 
     // ---------- tours ----------
     // A tour is a filtered view of the deck: only its slides are walked, dotted and counted; jumping to any other slide
-    // (search, map, band header) leaves it. config.tours holds named tours { title, bands?, slides? } (group and slide ids);
+    // (search, map, slide number, band header) leaves it but keeps a return point: the tour and its slide, parked as it
+    // was. B, the pill or reaching that slide again resumes from exactly that point; X, starting a view or resuming forgets it.
+    // Further jumps outside keep the first return point. config.tours holds named tours { title, bands?, slides? } (group and slide ids);
     // a view designed in the slide map travels as base64url JSON { t: title, b: bands, s: slide ids }.
     // Hash: #<slide-id>, #<slide-id>&tour=<name> or #<slide-id>&view=<payload>.
     const b64e = o =>
@@ -1797,6 +1957,24 @@
     };
     /** @type {{ key: string, tour?: string, title: string, set: Set<number>, order: number[] } | null} */
     let view = null;
+    // Where a jump left the tour: its slide is parked as it was (no enter on return, no tick while away, its clock
+    // stopped at the jump), so B resumes the exact step it showed, timed steps included.
+    /** @type {{ view: NonNullable<typeof view>, n: number, at: number, off: number } | null} */
+    let ret = null;
+    /** @type {typeof ret} */
+    let resumed = null; // the parked slide to show again without enter
+    // the left slide is still on screen while its exit transition runs: frozen, no tick and no steps
+    const parked = () => !!ret && ret.n === cur;
+    function resumeTour() {
+      const r = ret;
+      if (!r || redT) return;
+      setView(r.view);
+      if (r.n === cur) clockOff = r.off + performance.now() - r.at;
+      else {
+        resumed = r;
+        go(r.n);
+      }
+    }
     const vis = i => !view || view.set.has(i);
     const firstVis = () => slides.findIndex((s, i) => vis(i));
     const lastVis = () => {
@@ -1813,8 +1991,15 @@
     // entering a "red" slide forward: the current slide first fades to red, then the red slide enters under the wash
     function go(n) {
       n = Math.max(0, Math.min(slides.length - 1, n));
-      if (!vis(n)) setView(null); // jumping outside the tour leaves it
-      if (n === cur || redT) return;
+      if (redT) return;
+      // coming back to the slide a jump left, by any route, resumes the tour there
+      if (ret && !view && n === ret.n) return resumeTour();
+      if (!vis(n)) {
+        // jumping outside the tour leaves it, parking its slide (a jump from outside keeps the first return point)
+        if (view && cur >= 0 && vis(cur)) ret = { view, n: cur, at: performance.now(), off: clockOff };
+        setView(null, true);
+      }
+      if (n === cur) return;
       if (cur >= 0 && n > cur && slides[n].red && !slides[cur].red && !reducedMotion()) {
         paintWash(THEME[slides[n].group]);
         wash.classList.add("on", "cover");
@@ -1882,7 +2067,13 @@
       cur = n;
       if (n !== goalKeep) goal = Math.max(0, posOf(n));
       goalKeep = -1;
-      slides[n].enter?.(dir);
+      const r = resumed?.n === n ? resumed : null;
+      resumed = null;
+      if (r) clockOff = r.off + performance.now() - r.at;
+      else {
+        clockOff = 0;
+        slides[n].enter?.(dir);
+      }
       chrome(n);
       if (capOn) capEnter();
       if (voiceOn) voiceEnter();
@@ -1992,8 +2183,8 @@
         if (i != null) go(i);
       },
       // a consumed step is mirrored to a linked presenter or audience window (see ---------- presenter ----------)
-      stepNext = () => (slides[cur].onNext?.() ? (sfx.touch(), sfx.step(1), post({ t: "step", d: 1, n: cur })) : next()),
-      stepPrev = () => (slides[cur].onPrev?.() ? (sfx.touch(), sfx.step(-1), post({ t: "step", d: -1, n: cur })) : prev());
+      stepNext = () => parked() || (slides[cur].onNext?.() ? (sfx.touch(), sfx.step(1), post({ t: "step", d: 1, n: cur })) : next()),
+      stepPrev = () => parked() || (slides[cur].onPrev?.() ? (sfx.touch(), sfx.step(-1), post({ t: "step", d: -1, n: cur })) : prev());
 
     let jumpBuf = "",
       jumpT = null;
@@ -2034,7 +2225,7 @@
         return;
       }
       if ((e.key === "Enter" || e.key === " ") && target.closest?.("a, button, input, textarea, select, [contenteditable]")) return;
-      if (slides[cur].onKey?.(e)) {
+      if (!parked() && slides[cur].onKey?.(e)) {
         sfx.touch();
         e.preventDefault();
         post({ t: "key", n: cur, key: e.key, code: e.code, shiftKey: e.shiftKey });
@@ -2087,8 +2278,11 @@
       else if ((e.key === "w" || e.key === "W") && wizard && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
         e.preventDefault();
         openWizard();
-      } else if ((e.key === "x" || e.key === "X") && view) setView(null);
-      else if ((e.key === "s" || e.key === "S") && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
+      } else if ((e.key === "x" || e.key === "X") && (view || ret)) setView(null);
+      else if ((e.key === "b" || e.key === "B") && ret && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
+        e.preventDefault();
+        resumeTour();
+      } else if ((e.key === "s" || e.key === "S") && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
         e.preventDefault();
         openShare();
       } else if ((e.key === "t" || e.key === "T") && SKIN_NAMES.length > 1 && !e.repeat && !target.closest?.("input, textarea, select, [contenteditable]")) {
@@ -2227,7 +2421,7 @@
       if (ok.length) {
         const layer = inkLayer(s);
         for (const shape of ok) {
-          const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+          const g = /** @type {any} */ (document.createElementNS("http://www.w3.org/2000/svg", "g"));
           g._shape = shape.slice();
           inkShape(g, shape);
           layer.append(g);
@@ -2422,9 +2616,12 @@
       const root = document.documentElement.style;
       root.setProperty("--pvw", `${pvw}px`);
       root.setProperty("--pvs", String((pvw - 38) / W));
-      stage.style.left = `${pad + aw / 2}px`;
-      stage.style.top = `${top + pad + ah / 2}px`;
-      stage.style.transform = `scale(${s}) translate(-50%, -50%)`;
+      fitS = s;
+      fitC = [pad + aw / 2, top + pad + ah / 2];
+      stage.style.left = `${fitC[0]}px`;
+      stage.style.top = `${fitC[1]}px`;
+      paintStage(false);
+      if (spotOn) paintSpot();
     }
     // top bar, notes and a still of the next main-line slide (the slide a step past the last in-slide step opens)
     function paintPresenter(n) {
@@ -2537,18 +2734,40 @@
     // an embedded slide stays on the slide it loaded with
     addEventListener("hashchange", () => EMBED || followHash());
     // Start, switch or (with null) leave a tour; dots, band-header tiles and the dock show only its slides.
-    function setView(v) {
+    // Any call but a jump out of the tour (keep) forgets the return point.
+    function setView(v, keep = false) {
       view = v && { ...v, order: [...v.set].sort((a, b) => a - b) };
+      if (!keep) ret = null;
       document.body.classList.toggle("touring", !!view);
       dotBtns.forEach((d, i) => d.classList.toggle("out", !vis(i)));
       [...dots.children].forEach((r, b) => r.classList.toggle("out", !slides.some((s, i) => s.band === b && vis(i))));
       for (const li of stage.querySelectorAll(".bh-row li[data-go]")) li.classList.toggle("out", !vis(+li.dataset.go));
-      tourT.textContent = view?.title || "";
-      tourB.firstChild.textContent = view?.tour ? "Tour" : "View";
-      tourB.title = view ? `${view.tour ? "Tour" : "Custom view"}: ${view.title}. Open the slide map (G)` : "Open the slide map (G)";
-      tourB.setAttribute("aria-label", tourB.title);
+      paintTourP();
       if (cur >= 0 && vis(cur)) chrome(cur);
       if (smpTiles) smpPaint();
+    }
+    // the pill names the tour in use or, after a jump out of one, the way back to it
+    function paintTourP() {
+      const v = view || ret?.view,
+        kind = v?.tour ? "Tour" : "View";
+      document.body.classList.toggle("tour-ret", !view && !!ret);
+      tourT.textContent = v?.title || "";
+      if (!view && ret) {
+        const at = `${ret.view.order.indexOf(ret.n) + 1}/${ret.view.order.length}`;
+        tourB.firstChild.textContent = "Back to";
+        tourN.textContent = at;
+        tourB.title = `Back to the ${kind.toLowerCase()} “${ret.view.title}” at ${at}, as you left it (B)`;
+        tourB.setAttribute("aria-keyshortcuts", "B");
+        tourX.setAttribute("aria-label", `Stay here and forget the way back to ${ret.view.title}`);
+        tourX.title = "Forget the way back (X)";
+      } else {
+        tourB.firstChild.textContent = kind;
+        tourB.title = view ? `${view.tour ? "Tour" : "Custom view"}: ${view.title}. Open the slide map (G)` : "Open the slide map (G)";
+        tourB.setAttribute("aria-keyshortcuts", "G");
+        tourX.setAttribute("aria-label", "Leave the tour and show all slides");
+        tourX.title = "Show all slides (X)";
+      }
+      tourB.setAttribute("aria-label", tourB.title);
     }
 
     // ---------- search ----------
@@ -2832,7 +3051,7 @@
           [["U"], "Back to the pattern of an example"],
         ],
       ],
-      ["Jump", [[["Shift+Home"], "First slide of the band"], [["Home", "End"], "First or last slide"], [["1…9+Enter"], "Slide by number"], [["/", "Ctrl+K", "⌘+K"], "Search slides"], [["G"], "Slide map (this screen)"], ...WIZARD_KEYS]],
+      ["Jump", [[["Shift+Home"], "First slide of the band"], [["Home", "End"], "First or last slide"], [["1…9+Enter"], "Slide by number"], [["/", "Ctrl+K", "⌘+K"], "Search slides"], [["G"], "Slide map (this screen)"], [["B"], "Back to the tour after a jump out of it, at the same slide and step"], ...WIZARD_KEYS]],
       [
         "Show",
         [
@@ -2846,7 +3065,7 @@
           ...SKIN_KEYS,
           [["Q"], "Animations on or off (also a link's motion=0)"],
           [["S"], "Share a link: kiosk, sound, tour, CC, voice"],
-          [["X"], "Leave the tour or view"],
+          [["X"], "Leave the tour or view, or forget the way back to it"],
           [["Esc"], "Close notes or dialogs"],
         ],
       ],
@@ -2859,7 +3078,11 @@
           [["R", "G", "B", "O", "Y", "P"], "In draw mode: red, green, blue, orange, yellow or pink"],
           [["E"], "In draw mode: erase the slide's drawings"],
           [["Ctrl+Z", "⌘+Z"], "In draw mode: undo the last shape"],
-          [["Esc"], "Clear the slide's drawings and leave draw mode"],
+          [["Ctrl+1"], "Zoom on or off: magnify around the pointer, which pans the view (or the dock's zoom tool)"],
+          [["+", "-"], "While zoomed: zoom in or out (or the wheel)"],
+          [["Ctrl+3"], "Spotlight on or off: dim all but a circle at the pointer (or the dock's spotlight tool)"],
+          [["[", "]"], "With the spotlight: smaller or larger (or the wheel, when not zoomed)"],
+          [["Esc"], "Leave zoom and spotlight; again, clear the slide's drawings and leave draw mode"],
         ],
       ],
       [
@@ -2957,8 +3180,12 @@
       L: "link",
       E: "erase",
       Z: "undo",
+      "+": "zoom",
+      "-": "zoom",
+      "[": "spot",
+      "]": "spot",
       R: "red",
-      B: "blue",
+      B: "resume",
       O: "orange",
       Y: "yellow",
       P: "pink",
@@ -3651,6 +3878,7 @@
       el.classList.remove("active");
       void el.offsetWidth;
       el.classList.add("active");
+      clockOff = 0;
       slides[cur].enter?.(1);
     }
     // the Start click: sound, the current slide's entrance replayed from the top, then kiosk mode (fullscreen, CC, voice)
@@ -4089,7 +4317,7 @@
       }
 
       if (capOn) capFrame();
-      if (!lobby) slides[cur]?.tick?.(t);
+      if (!lobby && !parked()) slides[cur]?.tick?.(t - clockOff);
       if (PRESENTER) pvTick();
       requestAnimationFrame(frame);
     }
@@ -4131,5 +4359,5 @@
     };
   }
 
-  window.CracktroDeck = { h, letters, resetIndex, create, font, reducedMotion, embed: EMBED, presenter: PRESENTER };
+  window.CracktroDeck = { h, letters, resetIndex, create, font, reducedMotion, now, embed: EMBED, presenter: PRESENTER };
 })();
