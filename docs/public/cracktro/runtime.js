@@ -27,10 +27,11 @@
 
   // Show evidence: evidence(cfg) returns a button a slide places where its demo makes a claim. It opens a modal panel
   // with an excerpt bundled in the deck (no network request) while the slide's clock and CSS animations hold still;
-  // Esc or Close returns focus to the button and the demo resumes from the same point. A YAML excerpt must link to
-  // its exact lines at a pinned commit: a blob permalink with a full SHA, ?plain=1 (code view, so Markdown files show
-  // line numbers instead of rendering) and a matching #L<first>-L<last> anchor.
-  const EVIDENCE_KINDS = { yaml: "YAML excerpt", diff: "Pull request diff", run: "Recorded run" };
+  // Esc or Close returns focus to the button and the demo resumes from the same point. A file excerpt (YAML or Markdown)
+  // must link to its exact lines at a pinned commit: a blob permalink with a full SHA, ?plain=1 (code view, so Markdown
+  // files show line numbers instead of rendering) and a matching #L<first>-L<last> anchor.
+  const EVIDENCE_KINDS = { yaml: "YAML excerpt", markdown: "Markdown excerpt", diff: "Pull request diff", run: "Recorded run" };
+  const EVIDENCE_FILE_KINDS = new Set(["yaml", "markdown"]);
   const EVIDENCE_PIN = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/([0-9a-f]{40})\/[^#?\s]+\?plain=1#L(\d+)(?:-L(\d+))?$/;
   let evidenceShow = null; // set by create(): opens the panel for a config and its trigger button
   const evidenceCfg = new WeakMap(); // button -> config, so a linked presenter or audience window opens the same panel
@@ -47,7 +48,7 @@
     const last = first + lines.length - 1;
     if (mark.some(n => !Number.isInteger(n) || n < first || n > last)) fail(`mark lines must lie in ${first}-${last}`);
     if (!/^https:\/\//.test(href || "")) fail("href must be an https link to the source");
-    if (kind === "yaml") {
+    if (EVIDENCE_FILE_KINDS.has(kind)) {
       const pin = EVIDENCE_PIN.exec(href);
       if (!pin || +pin[2] !== first || +(pin[3] ?? pin[2]) !== last) fail(`href must link lines L${first}-L${last} at a pinned commit (full SHA) in code view (?plain=1)`);
     }
