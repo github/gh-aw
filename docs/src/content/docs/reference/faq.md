@@ -38,6 +38,14 @@ head:
           },
           {
             "@type": "Question",
+            "name": "Can I use Copilot Fusion in agentic workflows?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Agentic workflows use Copilot's bring-your-own-key (BYOK) routes, which do not support Copilot Fusion. Use model routing, designed for automation, to select a model for each workflow run."
+            }
+          },
+          {
+            "@type": "Question",
             "name": "Can I run Claude Code on a schedule in GitHub Actions using gh-aw?",
             "acceptedAnswer": {
               "@type": "Answer",
@@ -109,6 +117,10 @@ It runs on top of GitHub Actions. `gh aw compile` turns the Markdown into a `.lo
 ### Which AI engine should I use?
 
 GitHub Copilot is the default. Claude Code supports fine-grained turn control (`max-turns`). Codex and Gemini use their provider models, and Pi can route to multiple providers but has additional proxy requirements. Credentials are covered in [Who pays for the use of AI?](#who-pays-for-the-use-of-ai). Compare [AI engines](/gh-aw/reference/engines/) before selecting one.
+
+### Can I use Copilot Fusion in agentic workflows?
+
+No. Agentic workflows use Copilot's bring-your-own-key (BYOK) routes, which do not support Copilot Fusion. Instead, use [model routing](/gh-aw/reference/model-routing/), which selects a model for each workflow run and is designed for automation.
 
 ### Can I run Claude Code on a schedule in GitHub Actions using gh-aw?
 
