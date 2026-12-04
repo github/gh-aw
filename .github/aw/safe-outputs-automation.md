@@ -110,11 +110,11 @@ or unavailable status from Backlog. See the
     upload-code-coverage:
       fail-on-error: true             # Optional: fixed; fail the upload job on error (default: true; agent cannot override)
       wait-for-processing-timeout: 160 # Optional: fixed seconds to wait for processing (default: 160)
-      target-ref: main                # Optional: ref the report applies to
+      target-ref: refs/heads/main     # Work-queue delivery only: literal refs/heads/ or refs/tags/ target
       max: 1                          # Optional: max reports (default: 1)
   ```
 
-  The agent stages the report under `$RUNNER_TEMP/gh-aw/safeoutputs/upload-code-coverage/` and calls `upload_code_coverage` with `file`, `language` (Linguist name) and `label`. The compiler grants the dedicated `code-quality: write` permission. The effect is delegated, so it never satisfies a `depends-on` prerequisite. See [test-coverage.md](test-coverage.md).
+  The agent stages the report under `$RUNNER_TEMP/gh-aw/safeoutputs/upload-code-coverage/` and calls `upload_code_coverage` with `file`, `language` (Linguist name) and `label`. The compiler grants the dedicated `code-quality: write` permission. The effect is delegated, so it never satisfies a `depends-on` prerequisite. `target-ref` is required for trusted per-Claim work-queue delivery; it does not retarget ordinary uploads, which use the event context. See [test-coverage.md](test-coverage.md).
 - `dispatch-workflow:` - Trigger other workflows with inputs
 
   ```yaml
