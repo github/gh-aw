@@ -635,7 +635,7 @@ func appendThreatDetectionRWMount(mounts []string) []string {
 }
 
 // buildExternalDetectorExecutionStep creates the AWF execution step for the external
-// detector. Imported harnesses submit a candidate; built-ins write the result.
+// detector. Imported harnesses and AWF-confined Codex submit candidates for host publication.
 //
 //nolint:largefunc // Existing external detector assembly is intentionally kept together.
 func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []string {
@@ -696,9 +696,10 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	if data.NetworkPermissions != nil {
 		threatDetectionData.NetworkPermissions.Blocked = slices.Clone(data.NetworkPermissions.Blocked)
 	}
-	// Only built-ins may mount the host publication directory read-write.
-	threatDetectionData.importedDetectorCandidate = importedHarness
-	if !importedHarness {
+	// Keep the final publication directory outside the candidate-producing shell's write policy.
+	threatDetectionData.codexDetectorAWFSandbox = useCodexDetectorAWFSandbox(data, engineID)
+	threatDetectionData.hostPublishesDetectorCandidate = importedHarness || threatDetectionData.codexDetectorAWFSandbox
+	if !threatDetectionData.hostPublishesDetectorCandidate {
 		threatDetectionData.SandboxConfig.Agent.Mounts = appendThreatDetectionRWMount(threatDetectionData.SandboxConfig.Agent.Mounts)
 	}
 	if !isArcDindTopology(threatDetectionData) {
@@ -762,7 +763,6 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	if engineID == "codex" && (isCodexAzureOIDC(threatDetectionData) || isCodexOpenAIWIF(threatDetectionData)) {
 		npmPathSetup += " && " + codexOIDCReflectionGuard(threatDetectionData.EngineConfig.Auth.Provider)
 	}
-	threatDetectCmd := buildThreatDetectCommand(npmPathSetup, data.SafeOutputs.ThreatDetection, isArcDindTopology(threatDetectionData), importedHarness)
 
 	// Build the complete AWF command. BuildAWFCommand handles config file setup,
 	// ARC/DinD probes, tool cache mount, and the log tee pattern.
@@ -771,13 +771,24 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	// ${RUNNER_TEMP}/gh-aw/bin/ directory on the host when required. The paired
 	// command prefix prepends that staged bin dir to PATH in the AWF container.
 	pathSetup := c.buildExternalDetectorPathSetup(threatDetectionData, engineID)
+	if threatDetectionData.codexDetectorAWFSandbox {
+		// Use the same read-only provider configuration on single-host and split-fs runners.
+		// Only the dedicated handoff is writable on the host.
+		pathSetup.commandPrefix += `export CODEX_HOME="` + detectorCandidateDir + `/codex-home" GH_AW_HARNESS_TELEMETRY_DIR="` + detectorCandidateDir + `" && mkdir -p "$CODEX_HOME" && cp "${RUNNER_TEMP}/gh-aw/mcp-config/config.toml" "$CODEX_HOME/config.toml" && `
+	}
+	threatDetectCmd := buildThreatDetectCommand(npmPathSetup, data.SafeOutputs.ThreatDetection, isArcDindTopology(threatDetectionData), threatDetectionData.hostPublishesDetectorCandidate)
 	if pathSetup.commandPrefix != "" {
 		threatDetectCmd = pathSetup.commandPrefix + threatDetectCmd
 	}
 
 	stageArgs := shellEscapeArg(engineID)
-	if importedHarness {
+	if threatDetectionData.codexDetectorAWFSandbox {
+		stageArgs += " --awf-codex-sandbox"
+	}
+	if threatDetectionData.hostPublishesDetectorCandidate {
 		pathSetup.hostSetup += "\n" + `rm -rf -- "` + detectorCandidateDir + `" && mkdir -m 700 -- "` + detectorCandidateDir + `" || exit 1`
+	}
+	if importedHarness {
 		execution := imported.behavior().Execution
 		binary := execution.CommandName
 		if override := threatDetectionData.EngineConfig.Command; override != "" {
@@ -916,6 +927,12 @@ func codexOIDCReflectionGuard(provider string) string {
 	return "node -e " + shellEscapeArg(script)
 }
 
+// This AWF release has private /tmp and preserves its required control-plane mounts
+// when a Docker filesystem.allowWrite policy narrows the workspace and host aliases.
+func useCodexDetectorAWFSandbox(data *WorkflowData, engineID string) bool {
+	return engineID == "codex" && awfVersionAtLeast(getFirewallConfig(data), "v0.29.22")
+}
+
 const detectorCandidateDir = constants.GhAwRootDirShell + "/threat-detection-candidate"
 
 func buildThreatDetectCommand(npmPathSetup string, config *ThreatDetectionConfig, arcDind, candidateOnly bool) string {
@@ -1003,7 +1020,7 @@ func (c *Compiler) buildUploadDetectionArtifactStep(data *WorkflowData) []string
 	detectionArtifactName := artifactPrefixExprForAgentDownstreamJob(data) + constants.DetectionArtifactName.String()
 	steps := []string{
 		"      - name: Upload threat detection artifact\n",
-		"        if: " + detectionArtifactsRedactedCondition + " && steps.detection_staging_reset.outcome == 'success'\n",
+		"        if: " + detectionArtifactsRedactedCondition + " && steps.detection_staging_reset.outcome == 'success' && steps.validate_detection_results.outcome == 'success' && steps.validate_detection_results.outputs.valid == 'true'\n",
 		fmt.Sprintf("        uses: %s\n", c.getActionPin("actions/upload-artifact")),
 		"        with:\n",
 		"          name: " + detectionArtifactName + "\n",
@@ -1059,6 +1076,7 @@ func (c *Compiler) buildExternalDetectorConcludeStep(data *WorkflowData) []strin
 		"        env:\n",
 		"          RUN_DETECTION: ${{ steps.detection_guard.outputs.run_detection }}\n",
 		"          DETECTION_AGENTIC_EXECUTION_OUTCOME: ${{ steps.detection_agentic_execution.outcome }}\n",
+		"          DETECTION_VALIDATION_OUTCOME: ${{ steps.validate_detection_results.outcome }}\n",
 		"          DETECTION_RESET_OUTCOME: ${{ steps.detection_staging_reset.outcome }}\n",
 	}...)
 	if isArcDindTopology(data) {

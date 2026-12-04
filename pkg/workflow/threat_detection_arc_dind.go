@@ -8,9 +8,9 @@ import (
 
 const threatDetectionRWMount = constants.ThreatDetectionDir + ":" + constants.ThreatDetectionDir + ":rw"
 
-func buildPublishImportedDetectionStep() []string {
+func buildPublishDetectionCandidateStep() []string {
 	return []string{
-		"      - name: Validate and publish imported detector report\n",
+		"      - name: Validate and publish detector candidate\n",
 		"        id: detection_collect\n",
 		"        if: always() && steps.detection_staging_reset.outcome == 'success' && steps.detection_agentic_execution.outcome == 'success'\n",
 		"        continue-on-error: true\n",
