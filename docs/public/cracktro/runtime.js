@@ -1390,7 +1390,7 @@
       const ls = hd ? [...hd.querySelectorAll(".line")] : [];
       return (ls.length ? ls.map(l => l.textContent).join(" ") : hd?.textContent || "")
         .replace(/\s+/g, " ")
-        .replace(/ ([,.])/g, "$1")
+        .replace(/ ([,.])(?=\s|$)/g, "$1")
         .trim();
     };
     // A short tile label: the heading, or the kicker when the heading is long; band headers and the slide map reuse it.
@@ -5370,5 +5370,544 @@
     return controller;
   }
 
-  window.CracktroDeck = { h, letters, resetIndex, evidence, create, synth, deck: () => DECK, font, reducedMotion, now, embed: EMBED, presenter: PRESENTER };
+
+  // ---------- aw kit ----------
+  // CracktroDeck.aw: data-driven building blocks for slides about agentic workflows (AWs) in any repository or
+  // organization: octicons, trigger and safe-output vocabularies, an in-slide step engine, measured/illustrative
+  // captions, stat tiles, bar lists, a heat matrix, rosters, animated flows (nodes, edges, packets) and a per-workflow
+  // slide factory. It holds no talk content: decks pass their own data (for example a refresh script's output).
+  // Classes use the awk- prefix; the kit's CSS is injected once, on first use. Accent: the slide's --ac, else blue.
+  // Primer Octicons (© GitHub, Inc., MIT license), 24px grid: name -> path list.
+  const AW_ICONS = {
+    "zap": ["M15.716 1.329a1.341 1.341 0 0 1 2.109 1.55L15.147 9h4.161c1.623 0 2.372 2.016 1.143 3.075L8.102 22.721a1.148 1.148 0 0 1-1.81-1.317L8.996 15H4.674c-1.619 0-2.37-2.008-1.148-3.07l12.19-10.6Zm.452 1.595L4.51 13.061a.25.25 0 0 0 .164.439h5.45a.749.749 0 0 1 .692 1.041l-2.559 6.066 11.215-9.668a.25.25 0 0 0-.164-.439H14a.75.75 0 0 1-.687-1.05Z"],
+    "comment": ["M1.5 4.25c0-.966.784-1.75 1.75-1.75h17.5c.966 0 1.75.784 1.75 1.75v12.5a1.75 1.75 0 0 1-1.75 1.75h-9.69l-3.573 3.573A1.458 1.458 0 0 1 5 21.043V18.5H3.25a1.75 1.75 0 0 1-1.75-1.75ZM3.25 4a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h2.5a.75.75 0 0 1 .75.75v3.19l3.72-3.72a.749.749 0 0 1 .53-.22h10a.25.25 0 0 0 .25-.25V4.25a.25.25 0 0 0-.25-.25Z"],
+    "tag": ["M7.75 6.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Z","M2.5 1h8.44a1.5 1.5 0 0 1 1.06.44l10.25 10.25a1.5 1.5 0 0 1 0 2.12l-8.44 8.44a1.5 1.5 0 0 1-2.12 0L1.44 12A1.497 1.497 0 0 1 1 10.94V2.5A1.5 1.5 0 0 1 2.5 1Zm0 1.5v8.44l10.25 10.25 8.44-8.44L10.94 2.5Z"],
+    "git-pull-request": ["M16 19.25a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0Zm-14.5 0a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0Zm0-14.5a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0ZM4.75 3a1.75 1.75 0 1 0 .001 3.501A1.75 1.75 0 0 0 4.75 3Zm0 14.5a1.75 1.75 0 1 0 .001 3.501A1.75 1.75 0 0 0 4.75 17.5Zm14.5 0a1.75 1.75 0 1 0 .001 3.501 1.75 1.75 0 0 0-.001-3.501Z","M13.405 1.72a.75.75 0 0 1 0 1.06L12.185 4h4.065A3.75 3.75 0 0 1 20 7.75v8.75a.75.75 0 0 1-1.5 0V7.75a2.25 2.25 0 0 0-2.25-2.25h-4.064l1.22 1.22a.75.75 0 0 1-1.061 1.06l-2.5-2.5a.75.75 0 0 1 0-1.06l2.5-2.5a.75.75 0 0 1 1.06 0ZM4.75 7.25A.75.75 0 0 1 5.5 8v8A.75.75 0 0 1 4 16V8a.75.75 0 0 1 .75-.75Z"],
+    "issue-opened": ["M12 1c6.075 0 11 4.925 11 11s-4.925 11-11 11S1 18.075 1 12 5.925 1 12 1ZM2.5 12a9.5 9.5 0 0 0 9.5 9.5 9.5 9.5 0 0 0 9.5-9.5A9.5 9.5 0 0 0 12 2.5 9.5 9.5 0 0 0 2.5 12Zm9.5 2a2 2 0 1 1-.001-3.999A2 2 0 0 1 12 14Z"],
+    "issue-closed": ["M17.28 9.28a.75.75 0 0 0-1.06-1.06l-5.97 5.97-2.47-2.47a.75.75 0 0 0-1.06 1.06l3 3a.75.75 0 0 0 1.06 0l6.5-6.5Z","M12 1c6.075 0 11 4.925 11 11s-4.925 11-11 11S1 18.075 1 12 5.925 1 12 1ZM2.5 12a9.5 9.5 0 0 0 9.5 9.5 9.5 9.5 0 0 0 9.5-9.5A9.5 9.5 0 0 0 12 2.5 9.5 9.5 0 0 0 2.5 12Z"],
+    "calendar": ["M6.75 0a.75.75 0 0 1 .75.75V3h9V.75a.75.75 0 0 1 1.5 0V3h2.75c.966 0 1.75.784 1.75 1.75v16a1.75 1.75 0 0 1-1.75 1.75H3.25a1.75 1.75 0 0 1-1.75-1.75v-16C1.5 3.784 2.284 3 3.25 3H6V.75A.75.75 0 0 1 6.75 0ZM21 9.5H3v11.25c0 .138.112.25.25.25h17.5a.25.25 0 0 0 .25-.25Zm-17.75-5a.25.25 0 0 0-.25.25V8h18V4.75a.25.25 0 0 0-.25-.25Z"],
+    "play": ["M9.5 15.584V8.416a.5.5 0 0 1 .77-.42l5.576 3.583a.5.5 0 0 1 0 .842l-5.576 3.584a.5.5 0 0 1-.77-.42Z","M1 12C1 5.925 5.925 1 12 1s11 4.925 11 11-4.925 11-11 11S1 18.075 1 12Zm11-9.5A9.5 9.5 0 0 0 2.5 12a9.5 9.5 0 0 0 9.5 9.5 9.5 9.5 0 0 0 9.5-9.5A9.5 9.5 0 0 0 12 2.5Z"],
+    "command-palette": ["M3.045 18.894 9.94 12 3.045 5.106a.75.75 0 0 1 1.06-1.061l7.425 7.425a.75.75 0 0 1 0 1.06l-7.424 7.425a.75.75 0 0 1-1.061-1.06Zm8.205.606a.75.75 0 0 0 0 1.5h9.5a.75.75 0 0 0 0-1.5h-9.5Z"],
+    "eye": ["M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z","M12 3.5c3.432 0 6.124 1.534 8.054 3.241 1.926 1.703 3.132 3.61 3.616 4.46a1.6 1.6 0 0 1 0 1.598c-.484.85-1.69 2.757-3.616 4.461-1.929 1.706-4.622 3.24-8.054 3.24-3.432 0-6.124-1.534-8.054-3.24C2.02 15.558.814 13.65.33 12.8a1.6 1.6 0 0 1 0-1.598c.484-.85 1.69-2.757 3.616-4.462C5.875 5.034 8.568 3.5 12 3.5ZM1.633 11.945a.115.115 0 0 0-.017.055c.001.02.006.039.017.056.441.774 1.551 2.527 3.307 4.08C6.691 17.685 9.045 19 12 19c2.955 0 5.31-1.315 7.06-2.864 1.756-1.553 2.866-3.306 3.307-4.08a.111.111 0 0 0 .017-.056.111.111 0 0 0-.017-.056c-.441-.773-1.551-2.527-3.307-4.08C17.309 6.315 14.955 5 12 5 9.045 5 6.69 6.314 4.94 7.865c-1.756 1.552-2.866 3.306-3.307 4.08Z"],
+    "code-review": ["M10.3 6.74a.75.75 0 0 1-.04 1.06l-2.908 2.7 2.908 2.7a.75.75 0 1 1-1.02 1.1l-3.5-3.25a.75.75 0 0 1 0-1.1l3.5-3.25a.75.75 0 0 1 1.06.04Zm3.44 1.06a.75.75 0 1 1 1.02-1.1l3.5 3.25a.75.75 0 0 1 0 1.1l-3.5 3.25a.75.75 0 1 1-1.02-1.1l2.908-2.7-2.908-2.7Z","M1.5 4.25c0-.966.784-1.75 1.75-1.75h17.5c.966 0 1.75.784 1.75 1.75v12.5a1.75 1.75 0 0 1-1.75 1.75h-9.69l-3.573 3.573A1.458 1.458 0 0 1 5 21.043V18.5H3.25a1.75 1.75 0 0 1-1.75-1.75ZM3.25 4a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h2.5a.75.75 0 0 1 .75.75v3.19l3.72-3.72a.749.749 0 0 1 .53-.22h10a.25.25 0 0 0 .25-.25V4.25a.25.25 0 0 0-.25-.25Z"],
+    "shield-check": ["M16.53 9.78a.75.75 0 0 0-1.06-1.06L11 13.19l-1.97-1.97a.75.75 0 0 0-1.06 1.06l2.5 2.5a.75.75 0 0 0 1.06 0l5-5Z","m12.54.637 8.25 2.675A1.75 1.75 0 0 1 22 4.976V10c0 6.19-3.771 10.704-9.401 12.83a1.704 1.704 0 0 1-1.198 0C5.77 20.705 2 16.19 2 10V4.976c0-.758.489-1.43 1.21-1.664L11.46.637a1.748 1.748 0 0 1 1.08 0Zm-.617 1.426-8.25 2.676a.249.249 0 0 0-.173.237V10c0 5.46 3.28 9.483 8.43 11.426a.199.199 0 0 0 .14 0C17.22 19.483 20.5 15.461 20.5 10V4.976a.25.25 0 0 0-.173-.237l-8.25-2.676a.253.253 0 0 0-.154 0Z"],
+    "shield-lock": ["M11.46 1.137a1.748 1.748 0 0 1 1.08 0l8.25 2.675A1.75 1.75 0 0 1 22 5.476V10.5c0 6.19-3.77 10.705-9.401 12.83a1.704 1.704 0 0 1-1.198 0C5.771 21.204 2 16.69 2 10.5V5.476c0-.76.49-1.43 1.21-1.664Zm.617 1.426a.253.253 0 0 0-.154 0L3.673 5.24a.25.25 0 0 0-.173.237V10.5c0 5.461 3.28 9.483 8.43 11.426a.199.199 0 0 0 .14 0c5.15-1.943 8.43-5.965 8.43-11.426V5.476a.25.25 0 0 0-.173-.237ZM13 12.232V15a1 1 0 0 1-2 0v-2.768a2 2 0 1 1 2 0Z"],
+    "check-circle": ["M17.28 9.28a.75.75 0 0 0-1.06-1.06l-5.97 5.97-2.47-2.47a.75.75 0 0 0-1.06 1.06l3 3a.75.75 0 0 0 1.06 0l6.5-6.5Z","M12 1c6.075 0 11 4.925 11 11s-4.925 11-11 11S1 18.075 1 12 5.925 1 12 1ZM2.5 12a9.5 9.5 0 0 0 9.5 9.5 9.5 9.5 0 0 0 9.5-9.5A9.5 9.5 0 0 0 12 2.5 9.5 9.5 0 0 0 2.5 12Z"],
+    "x-circle": ["M9.036 7.976a.75.75 0 0 0-1.06 1.06L10.939 12l-2.963 2.963a.75.75 0 1 0 1.06 1.06L12 13.06l2.963 2.964a.75.75 0 0 0 1.061-1.06L13.061 12l2.963-2.964a.75.75 0 1 0-1.06-1.06L12 10.939 9.036 7.976Z","M12 1c6.075 0 11 4.925 11 11s-4.925 11-11 11S1 18.075 1 12 5.925 1 12 1ZM2.5 12a9.5 9.5 0 0 0 9.5 9.5 9.5 9.5 0 0 0 9.5-9.5A9.5 9.5 0 0 0 12 2.5 9.5 9.5 0 0 0 2.5 12Z"],
+    "skip": ["M17.28 7.78a.75.75 0 0 0-1.06-1.06l-9.5 9.5a.75.75 0 1 0 1.06 1.06l9.5-9.5Z","M12 1c6.075 0 11 4.925 11 11s-4.925 11-11 11S1 18.075 1 12 5.925 1 12 1ZM2.5 12a9.5 9.5 0 0 0 9.5 9.5 9.5 9.5 0 0 0 9.5-9.5A9.5 9.5 0 0 0 12 2.5 9.5 9.5 0 0 0 2.5 12Z"],
+    "book": ["M0 3.75A.75.75 0 0 1 .75 3h7.497c1.566 0 2.945.8 3.751 2.014A4.495 4.495 0 0 1 15.75 3h7.5a.75.75 0 0 1 .75.75v15.063a.752.752 0 0 1-.755.75l-7.682-.052a3 3 0 0 0-2.142.878l-.89.891a.75.75 0 0 1-1.061 0l-.902-.901a2.996 2.996 0 0 0-2.121-.879H.75a.75.75 0 0 1-.75-.75Zm12.75 15.232a4.503 4.503 0 0 1 2.823-.971l6.927.047V4.5h-6.75a3 3 0 0 0-3 3ZM11.247 7.497a3 3 0 0 0-3-2.997H1.5V18h6.947c1.018 0 2.006.346 2.803.98Z"],
+    "graph": ["M2.5 2.75a.75.75 0 0 0-1.5 0v18.5c0 .414.336.75.75.75H20a.75.75 0 0 0 0-1.5H2.5V2.75Z","M22.28 7.78a.75.75 0 0 0-1.06-1.06l-5.72 5.72-3.72-3.72a.75.75 0 0 0-1.06 0l-6 6a.75.75 0 1 0 1.06 1.06l5.47-5.47 3.72 3.72a.75.75 0 0 0 1.06 0l6.25-6.25Z"],
+    "sync": ["M3.38 8A9.502 9.502 0 0 1 12 2.5a9.502 9.502 0 0 1 9.215 7.182.75.75 0 1 0 1.456-.364C21.473 4.539 17.15 1 12 1a10.995 10.995 0 0 0-9.5 5.452V4.75a.75.75 0 0 0-1.5 0V8.5a1 1 0 0 0 1 1h3.75a.75.75 0 0 0 0-1.5H3.38Zm-.595 6.318a.75.75 0 0 0-1.455.364C2.527 19.461 6.85 23 12 23c4.052 0 7.592-2.191 9.5-5.451v1.701a.75.75 0 0 0 1.5 0V15.5a1 1 0 0 0-1-1h-3.75a.75.75 0 0 0 0 1.5h2.37A9.502 9.502 0 0 1 12 21.5c-4.446 0-8.181-3.055-9.215-7.182Z"],
+    "workflow": ["M1 3a2 2 0 0 1 2-2h6.5a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2H7v4.063C7 16.355 7.644 17 8.438 17H12.5v-2.5a2 2 0 0 1 2-2H21a2 2 0 0 1 2 2V21a2 2 0 0 1-2 2h-6.5a2 2 0 0 1-2-2v-2.5H8.437A2.939 2.939 0 0 1 5.5 15.562V11.5H3a2 2 0 0 1-2-2Zm2-.5a.5.5 0 0 0-.5.5v6.5a.5.5 0 0 0 .5.5h6.5a.5.5 0 0 0 .5-.5V3a.5.5 0 0 0-.5-.5ZM14.5 14a.5.5 0 0 0-.5.5V21a.5.5 0 0 0 .5.5H21a.5.5 0 0 0 .5-.5v-6.5a.5.5 0 0 0-.5-.5Z"],
+    "package": ["M12.876.64V.639l8.25 4.763c.541.313.875.89.875 1.515v9.525a1.75 1.75 0 0 1-.875 1.516l-8.25 4.762a1.748 1.748 0 0 1-1.75 0l-8.25-4.763a1.75 1.75 0 0 1-.875-1.515V6.917c0-.625.334-1.202.875-1.515L11.126.64a1.748 1.748 0 0 1 1.75 0Zm-1 1.298L4.251 6.34l7.75 4.474 7.75-4.474-7.625-4.402a.248.248 0 0 0-.25 0Zm.875 19.123 7.625-4.402a.25.25 0 0 0 .125-.216V7.639l-7.75 4.474ZM3.501 7.64v8.803c0 .09.048.172.125.216l7.625 4.402v-8.947Z"],
+    "file": ["M3 3a2 2 0 0 1 2-2h9.982a2 2 0 0 1 1.414.586l4.018 4.018A2 2 0 0 1 21 7.018V21a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm2-.5a.5.5 0 0 0-.5.5v18a.5.5 0 0 0 .5.5h14a.5.5 0 0 0 .5-.5V8.5h-4a2 2 0 0 1-2-2v-4Zm10 0v4a.5.5 0 0 0 .5.5h4a.5.5 0 0 0-.146-.336l-4.018-4.018A.5.5 0 0 0 15 2.5Z"],
+    "pulse": ["M9.002 2.5a.75.75 0 0 1 .691.464l6.302 15.305 2.56-6.301a.75.75 0 0 1 .695-.468h4a.75.75 0 0 1 0 1.5h-3.495l-3.06 7.532a.75.75 0 0 1-1.389.004L8.997 5.21l-3.054 7.329A.75.75 0 0 1 5.25 13H.75a.75.75 0 0 1 0-1.5h4l3.558-8.538a.75.75 0 0 1 .694-.462Z"],
+    "bug": ["M7.72.22a.75.75 0 0 1 1.06 0l1.204 1.203A4.98 4.98 0 0 1 12 1c.717 0 1.4.151 2.016.423L15.22.22a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042l-.971.972A4.991 4.991 0 0 1 17 6v1.104a2.755 2.755 0 0 1 1.917 1.974l1.998-.999a.75.75 0 0 1 .67 1.342L19 10.714V13.5l3.25.003a.75.75 0 0 1 0 1.5L19 15.001V16c0 .568-.068 1.134-.204 1.686l.04.018 2.75 1.375a.75.75 0 1 1-.671 1.342l-2.638-1.319A6.998 6.998 0 0 1 12 23a6.998 6.998 0 0 1-6.197-3.742l-2.758 1.181a.752.752 0 0 1-1.064-.776.752.752 0 0 1 .474-.602l2.795-1.199A6.976 6.976 0 0 1 5 16v-.996H1.75a.75.75 0 0 1 0-1.5H5v-2.79L2.415 9.42a.75.75 0 0 1 .67-1.342l1.998.999A2.756 2.756 0 0 1 7 7.104V6a4.99 4.99 0 0 1 1.69-3.748l-.97-.972a.75.75 0 0 1 0-1.06ZM6.5 9.75V16a5.5 5.5 0 1 0 11 0V9.75c0-.69-.56-1.25-1.25-1.25h-8.5c-.69 0-1.25.56-1.25 1.25ZM8.5 7h7V6a3.5 3.5 0 1 0-7 0Z"],
+    "git-merge": ["M15 13.25a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0Zm-12.5 6a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0Zm0-14.5a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0ZM5.75 6.5a1.75 1.75 0 1 0-.001-3.501A1.75 1.75 0 0 0 5.75 6.5Zm0 14.5a1.75 1.75 0 1 0-.001-3.501A1.75 1.75 0 0 0 5.75 21Zm12.5-6a1.75 1.75 0 1 0-.001-3.501A1.75 1.75 0 0 0 18.25 15Z","M6.5 7.25c0 2.9 2.35 5.25 5.25 5.25h4.5V14h-4.5A6.75 6.75 0 0 1 5 7.25Z","M5.75 16.75A.75.75 0 0 1 5 16V8a.75.75 0 0 1 1.5 0v8a.75.75 0 0 1-.75.75Z"],
+    "person": ["M12 2.5a5.5 5.5 0 0 1 3.096 10.047 9.005 9.005 0 0 1 5.9 8.181.75.75 0 1 1-1.499.044 7.5 7.5 0 0 0-14.993 0 .75.75 0 0 1-1.5-.045 9.005 9.005 0 0 1 5.9-8.18A5.5 5.5 0 0 1 12 2.5ZM8 8a4 4 0 1 0 8 0 4 4 0 0 0-8 0Z"],
+    "lock": ["M6 9V7.25C6 3.845 8.503 1 12 1s6 2.845 6 6.25V9h.5a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 19.5v-8A2.5 2.5 0 0 1 5.5 9Zm-1.5 2.5v8a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-13a1 1 0 0 0-1 1Zm3-4.25V9h9V7.25c0-2.67-1.922-4.75-4.5-4.75-2.578 0-4.5 2.08-4.5 4.75Z"],
+    "repo": ["M3 2.75A2.75 2.75 0 0 1 5.75 0h14.5a.75.75 0 0 1 .75.75v20.5a.75.75 0 0 1-.75.75h-6a.75.75 0 0 1 0-1.5h5.25v-4H6A1.5 1.5 0 0 0 4.5 18v.75c0 .716.43 1.334 1.05 1.605a.75.75 0 0 1-.6 1.374A3.251 3.251 0 0 1 3 18.75ZM19.5 1.5H5.75c-.69 0-1.25.56-1.25 1.25v12.651A2.989 2.989 0 0 1 6 15h13.5Z","M7 18.25a.25.25 0 0 1 .25-.25h5a.25.25 0 0 1 .25.25v5.01a.25.25 0 0 1-.397.201l-2.206-1.604a.25.25 0 0 0-.294 0L7.397 23.46a.25.25 0 0 1-.397-.2v-5.01Z"],
+    "dependabot": ["M8.75 11a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5a.75.75 0 0 1 .75-.75Zm7.25.75a.75.75 0 0 0-1.5 0v3.5a.75.75 0 0 0 1.5 0v-3.5Z","M9.813 1h2.437a.75.75 0 0 1 .75.75V5h6.75A2.25 2.25 0 0 1 22 7.25v5.25h1.25a.75.75 0 0 1 0 1.5H22v5.75A2.25 2.25 0 0 1 19.75 22H4.25A2.25 2.25 0 0 1 2 19.75V14H.75a.75.75 0 0 1 0-1.5H2V7.25A2.25 2.25 0 0 1 4.25 5h7.25V2.5H9.813A.75.75 0 0 1 9.812 1ZM3.5 7.25v12.5c0 .414.336.75.75.75h15.5a.75.75 0 0 0 .75-.75V7.25a.75.75 0 0 0-.75-.75H4.25a.75.75 0 0 0-.75.75Z"],
+    "telescope": ["M.408 15.13a2 2 0 0 1 .59-2.642L17.038 1.33a1.999 1.999 0 0 1 2.85.602l2.828 4.644a2 2 0 0 1-.851 2.847l-17.762 8.43a2 2 0 0 1-2.59-.807Zm5.263-4.066 1.987 3.44 8.712-4.135-2.857-4.76Zm12.06-1.34.001-.001 3.49-1.656a.498.498 0 0 0 .212-.712l-2.826-4.644a.503.503 0 0 0-.713-.151l-3.148 2.19Zm-13.295 2.2L1.854 13.72a.5.5 0 0 0-.147.66l1.105 1.915a.5.5 0 0 0 .648.201l2.838-1.347ZM17.155 22.87a.75.75 0 0 0 .226-1.036l-4-6.239a.75.75 0 0 0-.941-.278l-2.75 1.25a.75.75 0 0 0-.318.274l-3.25 4.989a.75.75 0 0 0 1.256.819l3.131-4.806.51-.232v5.64a.75.75 0 1 0 1.5 0v-6.22l3.6 5.613a.75.75 0 0 0 1.036.226Z"],
+    "checklist": ["M3.5 3.75a.25.25 0 0 1 .25-.25h13.5a.25.25 0 0 1 .25.25v10a.75.75 0 0 0 1.5 0v-10A1.75 1.75 0 0 0 17.25 2H3.75A1.75 1.75 0 0 0 2 3.75v16.5c0 .966.784 1.75 1.75 1.75h7a.75.75 0 0 0 0-1.5h-7a.25.25 0 0 1-.25-.25V3.75Z","M6.25 7a.75.75 0 0 0 0 1.5h8.5a.75.75 0 0 0 0-1.5h-8.5Zm-.75 4.75a.75.75 0 0 1 .75-.75h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1-.75-.75Zm16.28 4.53a.75.75 0 1 0-1.06-1.06l-4.97 4.97-1.97-1.97a.75.75 0 1 0-1.06 1.06l2.5 2.5a.75.75 0 0 0 1.06 0l5.5-5.5Z"],
+    "copilot": ["M23.922 16.992c-.861 1.495-5.859 5.023-11.922 5.023-6.063 0-11.061-3.528-11.922-5.023A.641.641 0 0 1 0 16.736v-2.869a.841.841 0 0 1 .053-.22c.372-.935 1.347-2.292 2.605-2.656.167-.429.414-1.055.644-1.517a10.195 10.195 0 0 1-.052-1.086c0-1.331.282-2.499 1.132-3.368.397-.406.89-.717 1.474-.952 1.399-1.136 3.392-2.093 6.122-2.093 2.731 0 4.767.957 6.166 2.093.584.235 1.077.546 1.474.952.85.869 1.132 2.037 1.132 3.368 0 .368-.014.733-.052 1.086.23.462.477 1.088.644 1.517 1.258.364 2.233 1.721 2.605 2.656a.832.832 0 0 1 .053.22v2.869a.641.641 0 0 1-.078.256ZM12.172 11h-.344a4.323 4.323 0 0 1-.355.508C10.703 12.455 9.555 13 7.965 13c-1.725 0-2.989-.359-3.782-1.259a2.005 2.005 0 0 1-.085-.104L4 11.741v6.585c1.435.779 4.514 2.179 8 2.179 3.486 0 6.565-1.4 8-2.179v-6.585l-.098-.104s-.033.045-.085.104c-.793.9-2.057 1.259-3.782 1.259-1.59 0-2.738-.545-3.508-1.492a4.323 4.323 0 0 1-.355-.508h-.016.016Zm.641-2.935c.136 1.057.403 1.913.878 2.497.442.544 1.134.938 2.344.938 1.573 0 2.292-.337 2.657-.751.384-.435.558-1.15.558-2.361 0-1.14-.243-1.847-.705-2.319-.477-.488-1.319-.862-2.824-1.025-1.487-.161-2.192.138-2.533.529-.269.307-.437.808-.438 1.578v.021c0 .265.021.562.063.893Zm-1.626 0c.042-.331.063-.628.063-.894v-.02c-.001-.77-.169-1.271-.438-1.578-.341-.391-1.046-.69-2.533-.529-1.505.163-2.347.537-2.824 1.025-.462.472-.705 1.179-.705 2.319 0 1.211.175 1.926.558 2.361.365.414 1.084.751 2.657.751 1.21 0 1.902-.394 2.344-.938.475-.584.742-1.44.878-2.497Z","M14.5 14.25a1 1 0 0 1 1 1v2a1 1 0 0 1-2 0v-2a1 1 0 0 1 1-1Zm-5 0a1 1 0 0 1 1 1v2a1 1 0 0 1-2 0v-2a1 1 0 0 1 1-1Z"],
+    "report": ["M1.5 4.25c0-.966.784-1.75 1.75-1.75h17.5c.966 0 1.75.784 1.75 1.75v12.5a1.75 1.75 0 0 1-1.75 1.75h-9.586a.25.25 0 0 0-.177.073l-3.5 3.5A1.458 1.458 0 0 1 5 21.043V18.5H3.25a1.75 1.75 0 0 1-1.75-1.75ZM3.25 4a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h2.5a.75.75 0 0 1 .75.75v3.19l3.427-3.427A1.75 1.75 0 0 1 11.164 17h9.586a.25.25 0 0 0 .25-.25V4.25a.25.25 0 0 0-.25-.25ZM12 6a.75.75 0 0 1 .75.75v4a.75.75 0 0 1-1.5 0v-4A.75.75 0 0 1 12 6Zm0 9a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"],
+    "sparkle-fill": ["M11.296 1.924c.24-.656 1.168-.656 1.408 0l.717 1.958a11.25 11.25 0 0 0 6.697 6.697l1.958.717c.657.24.657 1.168 0 1.408l-1.958.717a11.25 11.25 0 0 0-6.697 6.697l-.717 1.958c-.24.657-1.168.657-1.408 0l-.717-1.958a11.25 11.25 0 0 0-6.697-6.697l-1.958-.717c-.656-.24-.656-1.168 0-1.408l1.958-.717a11.25 11.25 0 0 0 6.697-6.697l.717-1.958Z"],
+    "history": ["M11.998 2.5A9.503 9.503 0 0 0 3.378 8H5.75a.75.75 0 0 1 0 1.5H2a1 1 0 0 1-1-1V4.75a.75.75 0 0 1 1.5 0v1.697A10.997 10.997 0 0 1 11.998 1C18.074 1 23 5.925 23 12s-4.926 11-11.002 11C6.014 23 1.146 18.223 1 12.275a.75.75 0 0 1 1.5-.037 9.5 9.5 0 0 0 9.498 9.262c5.248 0 9.502-4.253 9.502-9.5s-4.254-9.5-9.502-9.5Z","M12.5 7.25a.75.75 0 0 0-1.5 0v5.5c0 .27.144.518.378.651l3.5 2a.75.75 0 0 0 .744-1.302L12.5 12.315V7.25Z"],
+    "filter": ["M2.75 6a.75.75 0 0 0 0 1.5h18.5a.75.75 0 0 0 0-1.5H2.75ZM6 11.75a.75.75 0 0 1 .75-.75h10.5a.75.75 0 0 1 0 1.5H6.75a.75.75 0 0 1-.75-.75Zm4 4.938a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z"],
+    "inbox": ["M4.801 3.57A1.75 1.75 0 0 1 6.414 2.5h11.174c.702 0 1.337.42 1.611 1.067l3.741 8.828c.04.092.06.192.06.293v7.562A1.75 1.75 0 0 1 21.25 22H2.75A1.75 1.75 0 0 1 1 20.25v-7.5c0-.1.02-.199.059-.291L4.8 3.571ZM6.414 4a.25.25 0 0 0-.23.153L2.88 12H8a.75.75 0 0 1 .648.372L10.18 15h3.638l1.533-2.628a.75.75 0 0 1 .64-.372l5.13-.051-3.304-7.797a.25.25 0 0 0-.23-.152ZM21.5 13.445l-5.067.05-1.535 2.633a.75.75 0 0 1-.648.372h-4.5a.75.75 0 0 1-.648-.372L7.57 13.5H2.5v6.75c0 .138.112.25.25.25h18.5a.25.25 0 0 0 .25-.25Z"],
+    "alert": ["M13 17.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0Zm-.25-8.25a.75.75 0 0 0-1.5 0v4.5a.75.75 0 0 0 1.5 0v-4.5Z","M9.836 3.244c.963-1.665 3.365-1.665 4.328 0l8.967 15.504c.963 1.667-.24 3.752-2.165 3.752H3.034c-1.926 0-3.128-2.085-2.165-3.752Zm3.03.751a1.002 1.002 0 0 0-1.732 0L2.168 19.499A1.002 1.002 0 0 0 3.034 21h17.932a1.002 1.002 0 0 0 .866-1.5L12.866 3.994Z"],
+    "hubot": ["M0 13C0 6.373 5.373 1 12 1s12 5.373 12 12v8.657a.75.75 0 0 1-1.5 0V13c0-5.799-4.701-10.5-10.5-10.5S1.5 7.201 1.5 13v8.657a.75.75 0 0 1-1.5 0V13Z","M8 19.75a.75.75 0 0 1 .75-.75h6.5a.75.75 0 0 1 0 1.5h-6.5a.75.75 0 0 1-.75-.75ZM5.25 9.5h13.5c.966 0 1.75.784 1.75 1.75v3.5a1.75 1.75 0 0 1-1.75 1.75H5.25a1.75 1.75 0 0 1-1.75-1.75v-3.5c0-.966.784-1.75 1.75-1.75Zm.22 1.47a.75.75 0 0 0 0 1.06l3 3a.75.75 0 0 0 1.06 0L12 12.56l2.47 2.47a.75.75 0 0 0 1.06 0l3-3a.749.749 0 0 0-.326-1.275.749.749 0 0 0-.734.215L15 13.44l-2.47-2.47a.75.75 0 0 0-1.06 0L9 13.44l-2.47-2.47a.75.75 0 0 0-1.06 0Z"],
+  };
+  const AW_AGENTS = {
+    copilot: { bg: "#8957e5", fg: "#f0f6fc", label: "Copilot" },
+    claude: { bg: "#d97757", fg: "#ffffff", label: "Claude" },
+    codex: { bg: "#f0f6fc", fg: "#0d0d0d", label: "Codex" },
+    gemini: { bg: "#3186ff", fg: "#ffffff", label: "Gemini" },
+    custom: { bg: "#3d444d", fg: "#f0f6fc", label: "Custom" },
+  };
+  // How a workflow starts (the `on:` block, as classified by refresh/fleet.mjs).
+  const AW_TRIGGERS = {
+    schedule: { icon: "calendar", label: "Schedule" },
+    event: { icon: "zap", label: "Event" },
+    command: { icon: "command-palette", label: "Slash command" },
+    label: { icon: "tag", label: "Label" },
+    dispatch: { icon: "play", label: "Dispatch" },
+    called: { icon: "workflow", label: "Called" },
+  };
+  // Safe outputs: the only writes an agent may request; a separate job with write permission applies them.
+  const AW_OUTPUTS = {
+    "create-pull-request": { icon: "git-pull-request", label: "Open pull request" },
+    "push-to-pull-request-branch": { icon: "git-pull-request", label: "Push to PR branch" },
+    "update-pull-request": { icon: "git-pull-request", label: "Update pull request" },
+    "mark-pull-request-as-ready-for-review": { icon: "git-pull-request", label: "Mark ready for review" },
+    "close-pull-request": { icon: "x-circle", label: "Close pull request" },
+    "merge-pull-request": { icon: "git-merge", label: "Merge pull request" },
+    "create-pull-request-review-comment": { icon: "code-review", label: "Review comment" },
+    "submit-pull-request-review": { icon: "code-review", label: "Submit review" },
+    "reply-to-pull-request-review-comment": { icon: "comment", label: "Reply to review" },
+    "resolve-pull-request-review-thread": { icon: "check-circle", label: "Resolve thread" },
+    "add-comment": { icon: "comment", label: "Comment" },
+    "add-labels": { icon: "tag", label: "Add labels" },
+    "remove-labels": { icon: "tag", label: "Remove labels" },
+    "create-issue": { icon: "issue-opened", label: "Open issue" },
+    "update-issue": { icon: "issue-opened", label: "Update issue" },
+    "close-issue": { icon: "issue-closed", label: "Close issue" },
+    "set-issue-type": { icon: "issue-opened", label: "Set issue type" },
+    "create-discussion": { icon: "comment", label: "Discussion" },
+    "assign-to-agent": { icon: "copilot", label: "Assign to agent" },
+    "assign-to-user": { icon: "person", label: "Assign to person" },
+    "create-agent-session": { icon: "copilot", label: "Agent session" },
+    "create-code-scanning-alert": { icon: "shield-check", label: "Code scanning alert" },
+    "custom-jobs": { icon: "workflow", label: "Custom safe job" },
+  };
+  const awNum = n => (Number.isFinite(n) ? Math.round(n).toLocaleString("en-US") : "—");
+  const awPct = (a, b) => (b > 0 ? `${Math.round((100 * a) / b)}%` : "—");
+  const awEsc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const AW_CSS = `
+  .awk { --ac: #79c0ff; --ac2: #4493f8; }
+  .awk-card { background: #151b23e0; border: 1px solid #30363d; border-radius: 22px; padding: 26px 30px; display: grid; gap: 14px; align-content: start; min-width: 0; }
+  .awk-lbl { font: 500 19px/1.2 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ac, #79c0ff); }
+  .awk-ico { display: inline-block; vertical-align: -0.16em; fill: currentColor; flex: none; }
+  .awk-cap { display: inline-flex; align-items: center; gap: 12px; margin: 0; font: 400 21px/1.35 var(--mono); color: #9198a1; }
+  .awk-cap b { padding: 3px 10px 2px; border-radius: 8px; font: 600 17px/1.3 var(--mono); letter-spacing: .08em; color: #0d1117; background: #79c0ff; }
+  .awk-cap.illustrative b { background: #ffa657; }
+  .awk-stats { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 18px; }
+  .awk-stat { display: grid; gap: 6px; padding: 22px 26px; border-radius: 20px; background: #0d1117d8; border: 1px solid #30363d; min-width: 0; }
+  .awk-stat > b { font: 700 64px/1 var(--display); font-variation-settings: "wght" 700, "wdth" var(--wdth, 100); color: #f0f6fc; font-variant-numeric: tabular-nums; }
+  .awk-stat > b.ac { color: var(--ac, #79c0ff); }
+  .awk-stat > span { font: 500 20px/1.25 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: #9198a1; }
+  .awk-stat > small { font: 400 21px/1.3 var(--sans); color: #8b949e; }
+  .awk-bars { display: grid; gap: 12px; }
+  .awk-bar { display: grid; grid-template-columns: var(--lw, 300px) 1fr var(--vw, 120px); gap: 18px; align-items: center; font-size: 24px; color: #c9d1d9; }
+  .awk-bar > span:first-child { display: flex; gap: 10px; align-items: center; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .awk-bar > i { position: relative; height: 26px; border-radius: 7px; background: #21262d; overflow: hidden; }
+  .awk-bar > i > s { position: absolute; inset: 0 auto 0 0; width: var(--w); border-radius: 7px; background: linear-gradient(90deg, var(--ac2, #4493f8), var(--ac, #79c0ff));
+    transform-origin: left; transition: transform .7s cubic-bezier(.2,.9,.2,1); }
+  .awk-bar > i > s.alt { background: repeating-linear-gradient(135deg, #db6d28 0 10px, #ffa657 10px 20px); }
+  .awk-bar > b { font: 600 24px/1 var(--mono); color: #f0f6fc; text-align: right; font-variant-numeric: tabular-nums; }
+  .awk-bars[data-at]:not(.on) .awk-bar > i > s { transform: scaleX(0); }
+  .awk-mx { display: grid; grid-template-columns: var(--lw, 240px) repeat(var(--cols), minmax(0, 1fr)); gap: 6px; font: 500 19px/1.15 var(--mono); color: #9198a1; }
+  .awk-mx > .h { display: flex; align-items: end; justify-content: center; padding: 0 2px 6px; text-align: center; letter-spacing: .04em; text-transform: uppercase; font-size: 16px; }
+  .awk-mx > .r { display: flex; align-items: center; color: #c9d1d9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 20px; }
+  .awk-mx > .c { display: grid; place-items: center; height: 38px; border-radius: 7px; color: #f0f6fc; font-weight: 600;
+    background: color-mix(in srgb, var(--ac, #79c0ff) calc(var(--v) * 78%), #161b22); transition: background .5s, opacity .5s; }
+  .awk-mx > .c.z { color: #484f58; background: #11161d; }
+  .awk-mx.dim > .c:not(.hl) { opacity: .25; }
+  .awk-roster { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 14px; }
+  .awk-tile { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; align-items: center; padding: 16px 20px; border-radius: 16px; background: #0d1117d8; border: 1px solid #30363d; min-width: 0; }
+  .awk-tile > .awk-ico { grid-row: span 2; color: var(--ac, #79c0ff); }
+  .awk-tile > b { font: 600 23px/1.2 var(--sans); color: #f0f6fc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .awk-tile > span { font: 400 18px/1.25 var(--mono); color: #9198a1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .awk-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .awk-chip { display: inline-flex; gap: 8px; align-items: center; padding: 5px 12px 4px; border-radius: 999px; border: 1px solid #3d444d; background: #0d1117; font: 500 18px/1.2 var(--mono); color: #c9d1d9; white-space: nowrap; }
+  .awk-chip .awk-ico { color: var(--ac, #79c0ff); }
+  /* animated flow: nodes light up in sequence, a packet runs along the active edge */
+  .awk-flow { width: 100%; height: auto; display: block; overflow: visible; }
+  .awk-flow .awk-e { fill: none; stroke: #3d444d; stroke-width: 3; stroke-dasharray: 7 9; transition: stroke .35s; }
+  .awk-flow .awk-e.seen { stroke: color-mix(in srgb, var(--ac, #79c0ff) 55%, #3d444d); stroke-dasharray: none; }
+  .awk-flow .awk-e.hot { stroke: var(--ac, #79c0ff); stroke-dasharray: none; }
+  .awk-flow .awk-pk { fill: var(--ac, #79c0ff); opacity: 0; filter: drop-shadow(0 0 8px var(--ac, #79c0ff)); }
+  .awk-flow .awk-pk.hot { opacity: 1; }
+  .awk-flow .awk-n rect { fill: #0d1117; stroke: #3d444d; stroke-width: 2; transition: stroke .35s, fill .35s; }
+  .awk-flow .awk-n .ic { fill: #8b949e; transition: fill .35s; }
+  .awk-flow .awk-n text { fill: #c9d1d9; font: 600 25px var(--sans); }
+  .awk-flow .awk-n text.sub { fill: #8b949e; font: 400 18px var(--mono); }
+  .awk-flow .awk-n.on rect { stroke: var(--ac, #79c0ff); fill: color-mix(in srgb, var(--ac, #79c0ff) 12%, #0d1117); }
+  .awk-flow .awk-n.on .ic { fill: var(--ac, #79c0ff); }
+  .awk-flow .awk-n.on text { fill: #f0f6fc; }
+  .awk-flow .awk-n.gate rect { stroke-dasharray: 8 6; }
+  .awk-flow .awk-n.agent .disc { transition: opacity .35s; opacity: .55; }
+  .awk-flow .awk-n.agent.on .disc { opacity: 1; }
+  .awk-flow .awk-lane { fill: #ffffff05; stroke: #30363d; stroke-width: 1.5; }
+  .awk-flow .awk-lt { fill: #8b949e; font: 500 16px var(--mono); letter-spacing: .1em; }
+  /* per-workflow slide */
+  .awk-wf { color: #e6edf3; font: 400 30px/1.4 var(--sans); box-sizing: border-box; padding: 96px 140px 150px; display: grid; grid-template-rows: auto 1fr; gap: 34px; }
+  .awk-wf *, .awk-wf *::before, .awk-wf *::after { box-sizing: border-box; }
+  .awk-wf header { display: grid; gap: 14px; align-content: start; max-width: 1500px; }
+  .awk-wf .kicker { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; color: #9198a1; }
+  .awk-wf .kicker .awk-chip { font-size: 20px; }
+  .awk-wf h2 { margin: 0; font: 700 76px/1.04 var(--display); font-variation-settings: "wght" 700, "wdth" var(--wdth, 100); color: #f0f6fc; }
+  .awk-wf h2 em { font-style: normal; color: var(--ac, #79c0ff); }
+  .awk-wf .lede { margin: 0; font-size: 29px; color: #c9d1d9; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .awk-wf-body { display: grid; grid-template-columns: 1.5fr 1fr; gap: 30px; align-items: start; min-height: 0; }
+  .awk-wf-side { display: grid; gap: 18px; }
+  .awk [data-at], .awk-wf [data-at] { transition: opacity .45s ease, transform .45s cubic-bezier(.2,.9,.2,1); }
+  .awk [data-at]:not(.on), .awk-wf [data-at]:not(.on) { opacity: .14; transform: translateY(10px); }
+  @media (prefers-reduced-motion: reduce) {
+    .awk [data-at], .awk-wf [data-at], .awk-bar > i > s, .awk-flow * { transition: none !important; }
+    .awk [data-at]:not(.on), .awk-wf [data-at]:not(.on) { transform: none; }
+    .awk-flow .awk-pk { display: none; }
+  }
+  `;
+  let awStyled = false;
+  const awStyle = () => {
+    if (awStyled) return;
+    awStyled = true;
+    document.head.append(h("style", { id: "awk-style" }, AW_CSS));
+  };
+  const SVGNS = "http://www.w3.org/2000/svg";
+  // SVG markup for an octicon centred at (x, y), `size` stage units wide; unknown names draw nothing.
+  const awIcon = (name, x, y, size, fill) => {
+    const p = AW_ICONS[name];
+    if (!p) return "";
+    return `<g class="ic" transform="translate(${x - size / 2},${y - size / 2}) scale(${size / 24})"${fill ? ` style="fill:${fill}"` : ""}>${p.map(d => `<path d="${d}"/>`).join("")}</g>`;
+  };
+  // Inline <svg> element for HTML text (inherits currentColor).
+  const awSvgIcon = (name, size = 24) => {
+    const s = document.createElementNS(SVGNS, "svg");
+    s.setAttribute("class", "awk-ico");
+    s.setAttribute("viewBox", "0 0 24 24");
+    s.setAttribute("width", String(size));
+    s.setAttribute("height", String(size));
+    s.setAttribute("aria-hidden", "true");
+    s.innerHTML = (AW_ICONS[name] || []).map(d => `<path d="${d}"/>`).join("");
+    return s;
+  };
+  const awTrigger = kind => AW_TRIGGERS[kind] || { icon: "play", label: String(kind || "manual") };
+  const awOutput = kind => AW_OUTPUTS[kind] || { icon: "file", label: String(kind).replace(/-/g, " ") };
+  const awAgent = name => AW_AGENTS[name] || { ...AW_AGENTS.custom, label: String(name || "agent") };
+
+  // In-slide steps: elements with data-at="k" get .on once the step reaches k; → walks 0..n, ← walks back.
+  const awSteps = (el, n, onPaint) => {
+    let i = 0;
+    const paint = () => {
+      el.dataset.step = String(i);
+      el.querySelectorAll("[data-at]").forEach(x => x.classList.toggle("on", Number(x.getAttribute("data-at")) <= i));
+      onPaint?.(i);
+    };
+    paint();
+    return {
+      get step() {
+        return i;
+      },
+      enter(dir) {
+        i = dir < 0 ? n : 0;
+        paint();
+      },
+      onNext() {
+        if (i >= n) return false;
+        i++;
+        paint();
+        return true;
+      },
+      onPrev() {
+        if (i <= 0) return false;
+        i--;
+        paint();
+        return true;
+      },
+    };
+  };
+  const at = (k, el) => (k != null && el.setAttribute("data-at", String(k)), el);
+  // A measured strip names its window and snapshot; an illustrative strip says the scene is not data.
+  const awCaption = (kind, text) => (awStyle(), h("p", { class: `awk-cap ${kind === "illustrative" ? "illustrative" : "measured"}` }, h("b", {}, kind === "illustrative" ? "ILLUSTRATIVE" : "MEASURED"), h("span", {}, text)));
+  const awChip = (icon, label) => h("span", { class: "awk-chip" }, icon ? awSvgIcon(icon, 20) : null, label);
+  const awStats = (items, { cols = 2, at: k } = {}) => (
+    awStyle(),
+    at(
+      k,
+      h(
+        "div",
+        { class: "awk-stats", "--cols": String(cols) },
+        items.map(s => at(s.at, h("div", { class: "awk-stat" }, h("b", { class: s.accent ? "ac" : "" }, typeof s.value === "number" ? awNum(s.value) : s.value), h("span", {}, s.label), s.sub ? h("small", {}, s.sub) : null)))
+      )
+    )
+  );
+  // Horizontal bars, scaled to `max` (default: the largest value); alt bars are hatched orange (a non-colour cue).
+  const awBars = (rows, { max, fmt = awNum, at: k, labelWidth = 300, valueWidth = 120 } = {}) => {
+    awStyle();
+    const top = max ?? Math.max(1, ...rows.map(r => r.value));
+    return at(
+      k,
+      h(
+        "div",
+        { class: "awk-bars", "--lw": `${labelWidth}px`, "--vw": `${valueWidth}px` },
+        rows.map(r =>
+          at(
+            r.at,
+            h(
+              "div",
+              { class: "awk-bar", title: r.title || "" },
+              h("span", {}, r.icon ? awSvgIcon(r.icon, 24) : null, r.label),
+              h("i", {}, h("s", { class: r.alt ? "alt" : "", "--w": `${Math.max(0.6, (100 * r.value) / top)}%` })),
+              h("b", {}, r.text ?? fmt(r.value))
+            )
+          )
+        )
+      )
+    );
+  };
+  // Heat matrix: rows x cols of counts; cells shade with the slide accent, zero cells stay dark with a dot.
+  const awMatrix = ({ rows, cols, value, fmt = awNum, labelWidth = 240, at: k, label }) => {
+    awStyle();
+    const vals = rows.map(r => cols.map(c => value(r, c) || 0));
+    const top = Math.max(1, ...vals.flat());
+    const el = h("div", { class: "awk-mx", "--cols": String(cols.length), "--lw": `${labelWidth}px`, role: "table", "aria-label": label || "" }, h("span", { class: "h" }));
+    cols.forEach(c => el.append(h("span", { class: "h", role: "columnheader" }, c.label ?? c)));
+    rows.forEach((r, i) => {
+      el.append(h("span", { class: "r", role: "rowheader" }, r.label ?? r));
+      cols.forEach((c, j) => {
+        const v = vals[i][j];
+        el.append(h("span", { class: `c${v ? "" : " z"}`, role: "cell", "data-r": String(i), "data-c": String(j), "--v": String(v ? 0.25 + (0.75 * v) / top : 0) }, v ? fmt(v) : "·"));
+      });
+    });
+    return at(k, el);
+  };
+  const awRoster = (items, { cols = 3, at: k } = {}) => (
+    awStyle(),
+    at(
+      k,
+      h(
+        "div",
+        { class: "awk-roster", "--cols": String(cols) },
+        items.map(it => at(it.at, h("div", { class: "awk-tile", title: it.title || "" }, awSvgIcon(it.icon || "workflow", 30), h("b", {}, it.label), h("span", {}, it.sub || ""))))
+      )
+    )
+  );
+
+  // Animated flow. nodes: { id, x, y, w, h, icon, label, sub, kind?: "agent" | "gate", agent? }; edges: { id, from,
+  // to, d? } (d overrides the auto curve from the right edge of `from` to the left edge of `to`); seq: [edgeId|null,
+  // nodeId, ms?] steps that light a node after a packet crosses the edge. Loops: steps, then `hold` ms, then resets.
+  // Returns { el, enter(), tick(t) }: call enter from the slide's enter and tick from its tick.
+  const awFlow = ({ w, h: ht, nodes, edges = [], seq, lanes = [], step = 650, hold = 2600, label = "" }) => {
+    awStyle();
+    const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+    const curve = (a, b) => {
+      const x1 = a.x + a.w,
+        y1 = a.y + a.h / 2,
+        x2 = b.x,
+        y2 = b.y + b.h / 2,
+        mx = (x1 + x2) / 2;
+      return `M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`;
+    };
+    const svg = document.createElementNS(SVGNS, "svg");
+    svg.setAttribute("class", "awk-flow");
+    svg.setAttribute("viewBox", `0 0 ${w} ${ht}`);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", label);
+    const laneSvg = lanes.map(l => `<rect class="awk-lane" x="${l.x}" y="${l.y}" width="${l.w}" height="${l.h}" rx="16"/>${l.label ? `<text class="awk-lt" x="${l.x + 18}" y="${l.y + 30}">${awEsc(l.label)}</text>` : ""}`).join("");
+    const edgeSvg = edges.map(e => `<path class="awk-e" data-e="${e.id}" d="${e.d || curve(byId[e.from], byId[e.to])}"/>`).join("");
+    const nodeSvg = nodes
+      .map(n => {
+        const cy = n.y + n.h / 2,
+          hasIcon = !!n.icon || n.kind === "agent",
+          ix = n.x + 22 + 18,
+          tx = hasIcon ? n.x + 80 : n.x + 22;
+        const brand = n.kind === "agent" ? awAgent(n.agent) : null;
+        const icon = brand ? `<circle class="disc" cx="${ix}" cy="${cy}" r="24" fill="${brand.bg}"/>${awIcon("copilot", ix, cy, 30, brand.fg)}` : awIcon(n.icon, ix, cy, 34);
+        // Fit text to the node: estimate its width, shrink the font to 70%, then squeeze glyphs as a last resort.
+        const room = n.x + n.w - tx - 14;
+        const fit = (str, fs, em) => {
+          const est = String(str).length * em * fs;
+          if (est <= room) return "";
+          const f = Math.max(fs * 0.7, (room / est) * fs);
+          return ` style="font-size:${f.toFixed(1)}px"${(est * f) / fs > room ? ` textLength="${room}" lengthAdjust="spacingAndGlyphs"` : ""}`;
+        };
+        const lab = y => `<text x="${tx}" y="${y}"${fit(n.label, 25, 0.56)}>${awEsc(n.label)}</text>`;
+        const lines = n.sub ? `${lab(cy - 5)}<text class="sub" x="${tx}" y="${cy + 23}"${fit(n.sub, 18, 0.6)}>${awEsc(n.sub)}</text>` : lab(cy + 9);
+        return `<g class="awk-n${n.kind ? ` ${n.kind}` : ""}" data-n="${n.id}"><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="16"/>${hasIcon ? icon : ""}${lines}</g>`;
+      })
+      .join("");
+    svg.innerHTML = `${laneSvg}<g>${edgeSvg}</g>${edges.map(e => `<circle class="awk-pk" data-p="${e.id}" r="9"/>`).join("")}${nodeSvg}`;
+    const nodeEl = Object.fromEntries([...svg.querySelectorAll("[data-n]")].map(g => [g.getAttribute("data-n"), g]));
+    const edgeEl = Object.fromEntries([...svg.querySelectorAll("[data-e]")].map(p => [p.getAttribute("data-e"), p]));
+    const pkEl = Object.fromEntries([...svg.querySelectorAll("[data-p]")].map(p => [p.getAttribute("data-p"), p]));
+    const order = seq || nodes.map((n, i) => [i ? edges.find(e => e.to === n.id)?.id ?? null : null, n.id]);
+    const spans = order.map(s => s[2] ?? step);
+    const loop = spans.reduce((a, b) => a + b, 0) + hold;
+    let t0 = null,
+      last = -2;
+    const paint = (idx, frac) => {
+      order.forEach(([e, n], i) => {
+        nodeEl[n]?.classList.toggle("on", i < idx || (i === idx && frac >= 1));
+        if (e) {
+          edgeEl[e]?.classList.toggle("seen", i < idx);
+          edgeEl[e]?.classList.toggle("hot", i === idx && frac < 1);
+        }
+      });
+      const sequenced = new Set(order.map(s => s[0]));
+      edges.forEach(e => !sequenced.has(e.id) && edgeEl[e.id]?.classList.toggle("seen", !!nodeEl[e.to]?.classList.contains("on")));
+      for (const [id, pk] of Object.entries(pkEl)) {
+        const cur = order[idx]?.[0] === id && frac < 1;
+        pk.classList.toggle("hot", cur);
+        if (cur) {
+          const path = edgeEl[id];
+          const pt = path.getPointAtLength(path.getTotalLength() * Math.min(1, frac / 0.8));
+          pk.setAttribute("cx", String(pt.x));
+          pk.setAttribute("cy", String(pt.y));
+        }
+      }
+    };
+    const all = () => paint(order.length, 1);
+    return {
+      el: svg,
+      enter() {
+        t0 = null;
+        last = -2;
+        if (reducedMotion()) all();
+        else paint(0, 0);
+      },
+      tick(t) {
+        if (reducedMotion()) {
+          if (last !== -1) (all(), (last = -1));
+          return;
+        }
+        t0 ??= t;
+        let u = (t - t0) % loop,
+          idx = 0;
+        while (idx < spans.length && u >= spans[idx]) u -= spans[idx++];
+        if (idx >= spans.length) {
+          if (last !== spans.length) (all(), (last = spans.length));
+          return;
+        }
+        const e = order[idx][0];
+        const frac = e ? u / spans[idx] : 1;
+        if (!e && last === idx) return;
+        last = idx;
+        paint(idx, frac);
+      },
+    };
+  };
+
+  // The canonical AW pipeline as a flow: trigger -> agent (read-only) -> safe outputs (fan) -> outcome.
+  // stages: [{ icon, label, sub, kind?, agent? } | { fan: [{ icon, label, sub? }] }]; laid out left to right in w x h.
+  const awPipeline = (stages, { w = 1040, h: ht = 470, gap = 46, label = "" } = {}) => {
+    const n = stages.length;
+    const colW = (w - gap * (n - 1)) / n;
+    const nodes = [],
+      edges = [],
+      seq = [];
+    let prev = [];
+    stages.forEach((s, i) => {
+      const x = i * (colW + gap);
+      const items = s.fan ? s.fan : [s];
+      const nh = s.fan ? Math.min(92, (ht - 14 * (items.length - 1)) / items.length) : 104;
+      const total = items.length * nh + (items.length - 1) * 14;
+      const ids = items.map((it, j) => {
+        const id = `s${i}-${j}`;
+        nodes.push({ id, x, y: (ht - total) / 2 + j * (nh + 14), w: colW, h: nh, icon: it.icon, label: it.label, sub: it.sub, kind: it.kind, agent: it.agent });
+        return id;
+      });
+      ids.forEach((id, j) => {
+        const from = prev.length === 1 ? prev[0] : prev[j] ?? prev[prev.length - 1];
+        if (!from) return seq.push([null, id, 300]);
+        const eid = `e${i}-${j}`;
+        edges.push({ id: eid, from, to: id });
+        seq.push([eid, id, ids.length > 1 ? 420 : undefined]);
+      });
+      if (prev.length > 1 && ids.length === 1) {
+        prev.slice(1).forEach((p, j) => edges.push({ id: `x${i}-${j}`, from: p, to: ids[0] }));
+      }
+      prev = ids;
+    });
+    return awFlow({ w, h: ht, nodes, edges, seq, label });
+  };
+
+  // Workflow descriptions are Markdown; a lede shows their first sentence as plain text, before any list.
+  const awLede = text => {
+    const plain = String(text || "")
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/[`*_]+/g, "")
+      .split(/\s(?:\d+\.|[-*])\s/)[0]
+      .replace(/\s+/g, " ")
+      .trim();
+    const m = plain.match(/^.{20,}?[.!?](?=\s|$)/);
+    return (m ? m[0] : plain).replace(/[:;,]$/, ".");
+  };
+
+  // One slide for one workflow from refresh/fleet.mjs data. cfg: { id, group, wf, window: { since, until }, snapshot,
+  // notes, title?, lede?, kicker?, outcome?: { icon, label, sub }, outputs? (max fan nodes, default 3), cls? }.
+  // wf: { repo, name, description, kind, cron, engine, outputs, runs, agent, success, skipped, evidence }.
+  const awSlide = cfg => {
+    awStyle();
+    const { wf, window: win = {}, snapshot = "" } = cfg;
+    const trig = awTrigger(wf.kind);
+    const outs = (wf.outputs || []).filter(o => o !== "custom-jobs" || wf.outputs.length === 1);
+    const maxFan = cfg.outputs ?? 3;
+    const fan = outs.slice(0, maxFan).map(o => ({ icon: awOutput(o).icon, label: awOutput(o).label }));
+    if (outs.length > maxFan) fan[maxFan - 1] = { icon: "inbox", label: `+${outs.length - maxFan + 1} more outputs` };
+    if (!fan.length) fan.push({ icon: "workflow", label: "Shared safe outputs", sub: "imported" });
+    const outcome = cfg.outcome || { icon: "person", label: "Maintainers", sub: "review and decide", kind: "gate" };
+    const flow = awPipeline(
+      [
+        { icon: trig.icon, label: trig.label, sub: wf.kind === "schedule" ? wf.cron || "cron" : (wf.triggers || []).filter(t => !/^(roles|bots|reaction|status-comment|permissions|steps|workflow_dispatch|forks|skip-.*)$/.test(t)).slice(0, 2).join(" · ") || undefined },
+        { kind: "agent", agent: wf.engine, label: `${awAgent(wf.engine).label} agent`, sub: "read-only" },
+        { fan },
+        outcome,
+      ],
+      { w: 1200, h: 470, label: `${wf.name}: ${trig.label} starts a ${awAgent(wf.engine).label} agent that can only request ${fan.map(f => f.label).join(", ")}; ${outcome.label} ${outcome.sub || ""}.` }
+    );
+    const rate = wf.agent > 0 ? awPct(wf.success, wf.agent) : "—";
+    const stats = awStats(
+      [
+        { value: wf.runs, label: "Runs", sub: "workflow runs started" },
+        { value: wf.agent, label: "Agent ran", sub: "past the activation gate" },
+        { value: rate, label: "Succeeded", sub: wf.agent ? "of agent runs" : "no agent runs in window", accent: true },
+        { value: wf.skipped, label: "Stopped at gate", sub: "skipped: event did not qualify" },
+      ],
+      { at: 1 }
+    );
+    const el = h(
+      "section",
+      { class: `slide awk awk-wf ${cfg.cls || ""}` },
+      h(
+        "header",
+        {},
+        h("div", { class: "kicker" }, awChip("repo", wf.repo), awChip(trig.icon, trig.label), cfg.kicker ? h("span", {}, cfg.kicker) : null),
+        h("h2", {}, ...[].concat(cfg.title || wf.name)),
+        h("p", { class: "lede" }, cfg.lede || awLede(wf.description))
+      ),
+      h(
+        "div",
+        { class: "awk-wf-body" },
+        h("div", { class: "awk-card" }, h("div", { class: "awk-lbl" }, "How it runs"), flow.el),
+        h("div", { class: "awk-wf-side" }, stats, at(1, awCaption("measured", `runs created ${win.since}–${win.until} · snapshot ${snapshot}`)))
+      )
+    );
+    const st = awSteps(el, 1);
+    return {
+      id: cfg.id,
+      group: cfg.group,
+      notes: cfg.notes,
+      evidence: wf.evidence || undefined,
+      el,
+      enter(dir) {
+        st.enter(dir);
+        flow.enter();
+      },
+      tick: t => flow.tick(t),
+      onNext: () => st.onNext(),
+      onPrev: () => st.onPrev(),
+    };
+  };
+
+  const aw = {
+    icons: AW_ICONS,
+    triggers: AW_TRIGGERS,
+    outputs: AW_OUTPUTS,
+    agents: AW_AGENTS,
+    css: AW_CSS,
+    style: awStyle,
+    icon: awIcon,
+    svgIcon: awSvgIcon,
+    trigger: awTrigger,
+    output: awOutput,
+    agent: awAgent,
+    num: awNum,
+    pct: awPct,
+    steps: awSteps,
+    caption: awCaption,
+    chip: awChip,
+    stats: awStats,
+    bars: awBars,
+    matrix: awMatrix,
+    roster: awRoster,
+    flow: awFlow,
+    pipeline: awPipeline,
+    slide: awSlide,
+    lede: awLede,
+  };
+
+  window.CracktroDeck = { h, letters, resetIndex, evidence, create, synth, aw, deck: () => DECK, font, reducedMotion, now, embed: EMBED, presenter: PRESENTER };
 })();

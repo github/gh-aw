@@ -8,6 +8,7 @@ Load when a change touches `runtime.js` (frame loop, background, transitions), a
 npm --prefix docs run perf:cracktro                      # whole deck, ~9 min, exit 0 pass / 1 budget exceeded / 2 tool error
 npm --prefix docs run perf:cracktro -- --slides security,dreaming --revisits 1   # changed slides only (ids from slides.md)
 npm --prefix docs run test:cracktro-perf                 # guard regression test on a runaway fixture deck
+npm --prefix docs run perf:cracktro -- --path /cracktro/dotnet/   # another deck under docs/public
 ```
 
 - Dependency-free Node (`docs/scripts/cracktro-perf.mjs`): serves `docs/public`, drives the real deck in headless Chrome over the DevTools pipe at 1920x1080, DPR 1.

@@ -7,6 +7,9 @@
 // deck.js and the matching permalinks in docs/tests/talk.spec.ts. An excerpt whose lines changed upstream
 // is reported as "stale" and keeps its old pin: edit its `lines` (and `mark`) by hand, then repin again.
 // Sources come from local git objects (`git fetch origin` first), else `gh api` raw contents. No secrets.
+//   node .github/skills/cracktro/refresh/evidence.mjs check --deck docs/public/cracktro/dotnet/fleet-data.js
+// --deck FILE checks another bundle (a deck.js or a generated data file with JSON `"evidence": {...}` keys).
+// Only the main deck repins; generated data files re-pin by rerunning their miner (refresh/fleet.mjs).
 import { execFile } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
@@ -15,7 +18,7 @@ import { repo, repoRoot } from "./repo.mjs";
 
 const sh = promisify(execFile);
 const ROOT = pathToFileURL(`${repoRoot()}/`);
-const DECK = new URL("docs/public/cracktro/deck.js", ROOT);
+const MAIN = new URL("docs/public/cracktro/deck.js", ROOT);
 const SPEC = new URL("docs/tests/talk.spec.ts", ROOT);
 const PIN = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/blob\/([0-9a-f]{40})\/([^#?\s]+)\?plain=1#L(\d+)(?:-L(\d+))?$/;
 
@@ -36,7 +39,7 @@ const literalEnd = (src, open) => {
 
 const findConfigs = src => {
   const out = [];
-  for (const m of src.matchAll(/(?:\bevidence:\s*|CracktroDeck\.evidence\(\s*)\{/g)) {
+  for (const m of src.matchAll(/(?:\bevidence:\s*|"evidence":\s*|CracktroDeck\.evidence\(\s*)\{/g)) {
     const start = m.index + m[0].length - 1,
       end = literalEnd(src, start),
       text = src.slice(start, end);
@@ -76,9 +79,13 @@ const resolve = async ref => {
   }
 };
 
-const [mode = "check", ref = "origin/main"] = process.argv.slice(2);
-if (!["check", "repin"].includes(mode)) {
-  console.error("usage: evidence.mjs [check | repin [ref]]");
+const argv = process.argv.slice(2);
+const at = argv.indexOf("--deck");
+const DECK = at < 0 ? MAIN : new URL(argv[at + 1] || "", ROOT);
+if (at >= 0) argv.splice(at, 2);
+const [mode = "check", ref = "origin/main"] = argv;
+if (!["check", "repin"].includes(mode) || (mode === "repin" && DECK.href !== MAIN.href)) {
+  console.error("usage: evidence.mjs [check | repin [ref]] [--deck FILE]  (repin: main deck only; rerun the data miner for generated files)");
   process.exit(2);
 }
 let deck = await readFile(DECK, "utf8");

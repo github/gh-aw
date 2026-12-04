@@ -160,6 +160,7 @@ onNext() { if (!t0 || done) return false; t0 = Math.min(t0, now - (START + DUR) 
 
 ## Technique cookbook
 
+- **AW kit** (`CracktroDeck.aw`, runtime, any deck): `aw.slide(cfg)` builds a whole workflow slide from mined data; `aw.flow`/`aw.pipeline` lay out trigger → agent → safe-output fans as SVG with labels shrunk to fit their nodes; `aw.steps(el, n)` reveals `[data-step]` children on Right/Space; `aw.stats`, `aw.bars`, `aw.matrix` and `aw.roster` render measured numbers in the slide accent; `aw.caption("measured" | "illustrative", text)` labels the data. Reference: the dotnet org deck (`docs/public/cracktro/dotnet/deck.js`).
 - **Build DOM** with `h(tag, attrs, ...kids)`; set CSS variables through attrs (`{ "--i": 3 }`) for staggers.
 - **Build SVG** as a markup string assigned to `svg.innerHTML` (`h()` creates HTML only), then query nodes by id. Prefix ids per slide (`${P}Lane0`) so several instances can coexist. Escape text (`xEsc`).
 - **Icons** (gh-aw deck code; bring your own icon paths): a local `ico(name, x, y, size, fill)` emitting `<g transform="translate(...) scale(size / grid)">` from `OCTI` paths; canvases use `octicon(ctx, "repo-16", …)`.

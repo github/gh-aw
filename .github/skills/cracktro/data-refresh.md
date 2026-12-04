@@ -28,6 +28,8 @@ Every slide that shows measured data has a refresh mini skill. Load only the one
 - **Repo widgets** (`repoWidget(id, name, stars, cls)` in `deck.js`, used on Ponytail Reviewer, Index & search and Skills): the slide shows the hard-coded `stars` default and fetches the live count on https pages only. Refresh the default with `gh api repositories/<id> --jq .stargazers_count` and update the snapshot date in the slide's Exception bullet.
 
 The wizard is not a slide: refresh it with `refresh/wizard.md`.
+
+Org decks (for example `docs/public/cracktro/dotnet/`) derive every number from one generated data file; refresh the whole deck with `refresh/fleet.md` instead of per-slide skills.
 Show evidence excerpts are not measured data: add, check and re-pin them with `refresh/evidence.md`.
 
 | Slide | Refresh skill |

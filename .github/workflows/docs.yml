@@ -13,6 +13,7 @@ on:
       - 'docs/**'
       - '!docs/adr/**'
       - '.github/skills/cracktro/slides.md'
+      - '.github/skills/cracktro/decks/*/slides.md'
       - '.github/workflows/docs.yml'
   push:
     branches:
@@ -23,6 +24,7 @@ on:
       - 'cmd/gh-aw-wasm/**'
       - 'scripts/bundle-wasm-docs.sh'
       - '.github/skills/cracktro/slides.md'
+      - '.github/skills/cracktro/decks/*/slides.md'
       - '.github/workflows/docs.yml'
       - 'Makefile'
 

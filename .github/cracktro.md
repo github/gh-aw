@@ -15,7 +15,7 @@ Astro 5 with Starlight in `docs/` (`docs/astro.config.mjs`). Static files live i
 
 ## Deployment
 
-The `Doc Build - Deploy` workflow (`.github/workflows/docs.yml`) runs `npm run build` in `docs/`, uploads `docs/dist` with `actions/upload-pages-artifact` and deploys with `actions/deploy-pages`. It runs on pushes to `main`, releases and a daily schedule. Its trigger paths include `docs/**` and `.github/skills/cracktro/slides.md`.
+The `Doc Build - Deploy` workflow (`.github/workflows/docs.yml`) runs `npm run build` in `docs/`, uploads `docs/dist` with `actions/upload-pages-artifact` and deploys with `actions/deploy-pages`. It runs on pushes to `main`, releases and a daily schedule. Its trigger paths include `docs/**`, `.github/skills/cracktro/slides.md` and `.github/skills/cracktro/decks/*/slides.md`.
 
 ## Preview
 
@@ -27,6 +27,7 @@ The `Doc Build - Deploy` workflow (`.github/workflows/docs.yml`) runs `npm run b
 - Captions, JSON-LD and the agent-guide slide index: available. `docs/src/lib/cracktro/` is wired in through `cracktroMetadata()` in `docs/astro.config.mjs`.
 - Voice track: available (`.github/skills/cracktro-voice/`, output in `docs/public/cracktro/voice/`).
 - Tests: available (`docs/tests/talk.spec.ts`, Playwright, run from `docs/`).
+- Org decks: `docs/public/cracktro/<name>/` with slide list `.github/skills/cracktro/decks/<name>/slides.md`, registered in `DECKS` (`docs/src/lib/cracktro/slides.js`); published at `<url><name>/`. Current: `dotnet` (`docs/tests/talk-dotnet.spec.ts`, data from `.github/skills/cracktro/refresh/fleet.md`, no voice track).
 - Evidence and data refresh: available (`.github/skills/cracktro/refresh/`).
 
 ## Before publishing

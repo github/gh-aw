@@ -82,7 +82,9 @@ to verify that the locked versions can be downloaded.
 The [interactive talk](https://github.github.com/gh-aw/cracktro/) is served from
 `public/cracktro/` and ships with the normal docs build and Pages deployment.
 It is a standalone slide deck, separate from the homepage slideshow, linked
-from the site footer. The deck is laid out as a table of horizontal bands: the
+from the site footer. A second deck, [Agentic workflows across .NET](https://github.github.com/gh-aw/cracktro/dotnet/)
+(`public/cracktro/dotnet/`), runs on the same runtime and shows the agentic workflows of the public `dotnet`
+repositories, each with its measured runs and a Show evidence link; it has no recorded voice track. The main deck is laid out as a table of horizontal bands: the
 title, the factory mindset, trust the process and the finale are rows of their own, and every other band (Workflows,
 Security, Human agent processes, FinOps, Agentic Engineering, Enterprise, Central Agentic Ops, AW factory) starts with a header
 slide that lists the band's slides (click or tap a tile to jump) and a map of all bands.

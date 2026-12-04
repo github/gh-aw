@@ -35,6 +35,8 @@ node .github/skills/cracktro/refresh/evidence.mjs   # JSON per panel: ok | drift
 
 It finds every `evidence: {...}` and `CracktroDeck.evidence({...})` in `deck.js`, reads the pinned file (local git objects, else `gh api` raw) and compares each line.
 
+Another deck or generated data file: `--deck FILE` (for example `--deck docs/public/cracktro/dotnet/fleet-data.js`; JSON `"evidence": {...}` objects match too). `repin` refuses any deck but the main one: org decks re-pin by rerunning their miner (`refresh/fleet.md`).
+
 ## 4. Re-pin (regenerate)
 
 ```bash

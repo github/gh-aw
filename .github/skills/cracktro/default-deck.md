@@ -165,6 +165,11 @@ Synth: the scaffold ships no sound. Implement `Sound` from `runtime.d.ts` in a d
 
 ## 6. Generate slides
 
+Build with the runtime's AW kit (`CracktroDeck.aw`, `runtime.d.ts` `AwKit`) instead of new layout code:
+`aw.slide(cfg)` is the `awSlide` below (kicker chips, claim, auto-fitting trigger → agent → safe outputs →
+maintainers flow, measured stats, caption and evidence); `aw.stats`, `aw.bars`, `aw.matrix`, `aw.roster`,
+`aw.pipeline` and `aw.steps` cover inventory, trigger, output and roster slides.
+
 Keep `deck.js` data-driven: one `AW` table (one row per slide: id, cluster, claim, trigger, engine, safe
 outputs, `MEAS` numbers, window, snapshot, sample, evidence config) and one `awSlide(row)` factory. Refresh
 skills edit rows, never layout code. Bespoke tweaks go in an optional per-row hook.
@@ -189,6 +194,25 @@ For every slide, in the same change:
 - `TOURS`: `short` (title, context, inventory, one AW per band, finale) and `full`.
 
 Replace the scaffold's starter slides; keep `index.html` meta pointing at the layout's `url`.
+
+## Org deck (many repositories)
+
+For an owner's public repositories (for example "a deck for the dotnet/* projects"), adapt the phases:
+
+- Layout: a sibling deck `<deck>/<name>/` (`index.html` loading `../runtime.js`, `./fleet-data.js`,
+  `./captions.js`, `./deck.js`) and slide list `decks/<name>/slides.md`; register both in `DECKS`
+  (`docs/src/lib/cracktro/slides.js`) and add the slide list to the docs workflow's trigger paths.
+- Phases 2 and 3: one run of `refresh/fleet.mjs` (`refresh/fleet.md`) replaces per-AW mining and per-slide
+  refresh skills; the deck reads only the generated file, so a refresh changes no layout code.
+- Phase 4: `fleet.mjs` `CLUSTERS` assigns bands. Per band: header, 1 to 2 picked AWs (`aw.slide`, measured,
+  with evidence) and a roster of every AW in the band. Fleet slides: repositories × bands (`aw.matrix`),
+  triggers and the activation gate, safe outputs, repeated patterns, finale.
+- Phase 5: one skin; no voice track unless recorded (the voice falls back to browser speech; say so in the
+  slide list preamble).
+- Content rules: one Exception bullet for the whole deck (owner, data file, permalink pattern) and a test
+  file `docs/tests/talk-<name>.spec.ts` (slide order, notes, evidence permalinks, public data, JSON-LD).
+- Claims in prose (band ledes, finale) must hold for every AW in the data: check each against the outputs
+  and triggers before publishing.
 
 ## 7. Verify and publish
 

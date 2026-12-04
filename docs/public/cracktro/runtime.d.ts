@@ -377,6 +377,98 @@ declare namespace CracktroDeck {
     href: string;
   }
 
+  /** One agentic workflow as `refresh/fleet.mjs` mines it (counts over the run window). */
+  interface AwWorkflow {
+    id: string;
+    repo: string;
+    file: string;
+    name: string;
+    description?: string;
+    /** How it starts: `schedule`, `event`, `command`, `label`, `dispatch` or `called`. */
+    kind: string;
+    triggers?: string[];
+    cron?: string;
+    engine?: string;
+    /** Safe-output kinds (`custom-jobs` when only custom safe jobs write). */
+    outputs?: string[];
+    cluster?: string;
+    runs: number;
+    /** Runs whose agent job ran (success + failure); the rest stopped at the activation gate or were cancelled. */
+    agent: number;
+    success: number;
+    failure?: number;
+    cancelled?: number;
+    skipped: number;
+    evidence?: Evidence;
+  }
+
+  interface AwStep {
+    /** Show this item once the in-slide step reaches `at` (`steps()`). */
+    at?: number;
+  }
+
+  interface AwFlowNode {
+    id: string;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    icon?: string;
+    label: string;
+    sub?: string;
+    /** `agent` draws the engine's brand disc (`agent` names it); `gate` dashes the border (a human or check decides). */
+    kind?: "agent" | "gate";
+    agent?: string;
+  }
+
+  interface AwFlow {
+    el: SVGSVGElement;
+    /** Reset to the first step (all lit under reduced motion); call from the slide's `enter`. */
+    enter(): void;
+    /** Advance the loop; call from the slide's `tick(t)`. */
+    tick(t: number): void;
+  }
+
+  /** `CracktroDeck.aw`: data-driven building blocks for slides about agentic workflows; classes use the `awk-` prefix and the slide accent `--ac`. */
+  interface AwKit {
+    /** Primer Octicons (MIT), 24px grid: name -> SVG path data. */
+    readonly icons: Record<string, string[]>;
+    readonly triggers: Record<string, { icon: string; label: string }>;
+    readonly outputs: Record<string, { icon: string; label: string }>;
+    readonly agents: Record<string, { bg: string; fg: string; label: string }>;
+    readonly css: string;
+    /** Inject the kit CSS once (the builders call it). */
+    style(): void;
+    /** SVG markup for an octicon centred at (x, y), `size` units wide. */
+    icon(name: string, x: number, y: number, size: number, fill?: string): string;
+    /** An inline `<svg>` octicon for HTML text (`currentColor`). */
+    svgIcon(name: string, size?: number): SVGSVGElement;
+    trigger(kind: string): { icon: string; label: string };
+    output(kind: string): { icon: string; label: string };
+    agent(name?: string): { bg: string; fg: string; label: string };
+    num(n: number): string;
+    pct(part: number, whole: number): string;
+    /** In-slide steps over `[data-at]` descendants of `el` (`.on` once reached); spread the result into the slide object. */
+    steps(el: Element, n: number, onPaint?: (step: number) => void): { readonly step: number; enter(dir: number): void; onNext(): boolean; onPrev(): boolean };
+    /** A `MEASURED` (window and snapshot) or `ILLUSTRATIVE` strip. */
+    caption(kind: "measured" | "illustrative", text: string): HTMLElement;
+    chip(icon: string | null, label: string): HTMLElement;
+    stats(items: (AwStep & { value: number | string; label: string; sub?: string; accent?: boolean })[], opts?: AwStep & { cols?: number }): HTMLElement;
+    /** Horizontal bars scaled to `max` (default the largest); `alt` bars are hatched orange. */
+    bars(rows: (AwStep & { label: string; value: number; text?: string; icon?: string; alt?: boolean; title?: string })[], opts?: AwStep & { max?: number; fmt?: (n: number) => string; labelWidth?: number; valueWidth?: number }): HTMLElement;
+    /** A rows x cols heat matrix of counts shaded with the slide accent. */
+    matrix<R, C>(cfg: AwStep & { rows: R[]; cols: C[]; value(row: R, col: C): number; fmt?: (n: number) => string; labelWidth?: number; label?: string }): HTMLElement;
+    roster(items: (AwStep & { icon?: string; label: string; sub?: string; title?: string })[], opts?: AwStep & { cols?: number }): HTMLElement;
+    /** An SVG flow whose nodes light in `seq` order while a packet crosses each edge, looping; reduced motion shows it all lit. */
+    flow(cfg: { w: number; h: number; nodes: AwFlowNode[]; edges?: { id: string; from: string; to: string; d?: string }[]; seq?: [string | null, string, number?][]; lanes?: { x: number; y: number; w: number; h: number; label?: string }[]; step?: number; hold?: number; label?: string }): AwFlow;
+    /** Left-to-right stages laid out as a flow; a `fan` stage stacks parallel nodes (safe outputs). */
+    pipeline(stages: (Partial<AwFlowNode> | { fan: Partial<AwFlowNode>[] })[], opts?: { w?: number; h?: number; gap?: number; label?: string }): AwFlow;
+    /** A complete slide for one workflow: kicker, title, description, trigger -> agent -> safe outputs -> outcome flow, measured stats and the workflow's Show evidence. */
+    /** First sentence of a Markdown workflow description as plain text (the slide's default lede). */
+    lede(description: string): string;
+    slide(cfg: { id?: string; group?: string; wf: AwWorkflow; window?: { since: string; until: string }; snapshot?: string; notes?: string; title?: Child; lede?: string; kicker?: string; outcome?: Partial<AwFlowNode>; outputs?: number; cls?: string }): Record<string, any>;
+  }
+
   interface API {
     h(tag: string, attrs?: Record<string, any>, ...children: Child[]): HTMLElement;
     letters(text: string, className?: string): HTMLElement;
@@ -386,6 +478,8 @@ declare namespace CracktroDeck {
     create(config?: Config): Controller;
     /** A WebAudio synth for `config.sound` from a declaration of band music and in-slide sounds (or a function of the voice kit returning one). */
     synth(def?: SynthDef | ((kit: SynthKit) => SynthDef)): Sound & Record<string, any>;
+    /** Building blocks for slides about agentic workflows (icons, steps, stats, bars, matrix, roster, flows, per-workflow slides). */
+    readonly aw: AwKit;
     /** The controller the last `create()` returned, or `null` before one ran; scripts and tests reach the running deck here. */
     deck(): Controller | null;
     /** The resolved family list for a type role, for canvas text (ctx.font cannot read CSS variables). */
