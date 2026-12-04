@@ -149,7 +149,7 @@ A workflow is one Markdown file: front matter declares triggers, tools, permissi
 
 #### Keywords
 
-frontmatter, front matter, triggers, tools, permissions, prompt, file structure, yaml
+frontmatter, front matter, triggers, tools, permissions, prompt, file structure, yaml, show evidence
 
 #### Captions
 
@@ -170,7 +170,7 @@ Agentic workflows compile to plain GitHub Actions, so teams keep their environme
 
 #### Keywords
 
-runners, OIDC, Entra ID, Vault, GitHub Apps, marketplace, reusable workflows, custom jobs
+runners, OIDC, Entra ID, Vault, GitHub Apps, marketplace, reusable workflows, custom jobs, show evidence
 
 #### Captions
 
@@ -250,7 +250,7 @@ Agent Persona Explorer role-plays many kinds of users against /agentic-workflows
 
 #### Keywords
 
-Agent Persona Explorer, personas, evaluation, scoring, prefix probe, 8000 bytes, prompt truncation, guidance optimization, Copilot, measured data, daily report
+Agent Persona Explorer, personas, evaluation, scoring, prefix probe, 8000 bytes, prompt truncation, guidance optimization, Copilot, measured data, daily report, show evidence
 
 #### Captions
 
@@ -271,7 +271,7 @@ Agentic workflows evolve like organisms: a prompt becomes a simple first workflo
 
 #### Keywords
 
-workflow evolution, natural selection, mutation, fitness, lineage, iteration, refinement, optimization, Go Fan, go-fan, prompt to workflow, audit, gh aw audit, graders, evals, A/B experiment, experiments, model routing, router/economy, strict mode, shared imports, cache-memory, measured data, git history
+workflow evolution, natural selection, mutation, fitness, lineage, iteration, refinement, optimization, Go Fan, go-fan, prompt to workflow, audit, gh aw audit, graders, evals, A/B experiment, experiments, model routing, router/economy, strict mode, shared imports, cache-memory, measured data, git history, show evidence
 
 #### Captions
 
@@ -292,7 +292,7 @@ Track outcomes such as backlog burndown, quality and delivery speed to show what
 
 #### Keywords
 
-ROI, metrics, outcomes, backlog burndown, delivery speed, value
+ROI, metrics, outcomes, backlog burndown, delivery speed, value, show evidence
 
 #### Captions
 
@@ -313,7 +313,7 @@ Processes create factories: the Repo Factory recipe gives a repository five agen
 
 #### Keywords
 
-Build The Factory That Works For You, A Factory of Factories, Workflows → Process → Factory, Turn Workflows into Factories, factory factory, processes create factories, Repo Factory, workflows, process, composition, blueprint, factory, roles, Researchers, Dispatcher, Reviewers, Finisher, Dreamer, Coder, coding agents, capacity, coding slots, concurrent pull requests, pull request flow, review loop, re-review, CI loop, iterate, weekdays, handoffs, recipe, bootstrap, Issue Monster, PR Sous Chef, maintainer gate
+Build The Factory That Works For You, A Factory of Factories, Workflows → Process → Factory, Turn Workflows into Factories, factory factory, processes create factories, Repo Factory, workflows, process, composition, blueprint, factory, roles, Researchers, Dispatcher, Reviewers, Finisher, Dreamer, Coder, coding agents, capacity, coding slots, concurrent pull requests, pull request flow, review loop, re-review, CI loop, iterate, weekdays, handoffs, recipe, bootstrap, Issue Monster, PR Sous Chef, maintainer gate, show evidence
 
 #### Captions
 

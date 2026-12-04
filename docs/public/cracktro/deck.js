@@ -5070,6 +5070,27 @@
     };
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "yaml",
+        title: "A real workflow: front matter, then prompt",
+        file: ".github/workflows/dev.md",
+        first: 21,
+        lines: [
+          "timeout-minutes: 5",
+          "evals:",
+          "  - id: auto_inference_completed",
+          "    question: Did the agent call noop exactly once with message AUTO_MODEL_OK without performing any other task?",
+          "---",
+          "",
+          "# Auto Model Smoke Test",
+          "",
+          "Call the `noop` safe-output tool exactly once with message `AUTO_MODEL_OK`.",
+          "Do not inspect the repository, run commands, or perform any other task.",
+        ],
+        mark: [22, 25, 29],
+        note: "Front matter between the --- fences configures the run, here with an eval, and the Markdown body after them is the agent's prompt.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/dev.md?plain=1#L21-L30",
+      },
       key: "anatomy",
       notes:
         "What: A synthetic docs-audit workflow dissected. Front matter between the --- fences declares triggers, permissions, tools such as repo-memory (a git branch for notes), pre-agent steps and allowed writes; the Markdown body is the agent's prompt. gh aw compile turns it into a hardened lock file, and daily on weekdays becomes a concrete, scattered cron.\nWhy: Security configuration stays deterministic and independent of the model. The read-only agent can only request one issue, which a separate job validates and writes.\nWhen: Read this before writing your first workflow.",
@@ -5257,6 +5278,27 @@
     };
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "yaml",
+        title: "A real custom Actions job",
+        file: ".github/workflows/ace-editor.md",
+        first: 21,
+        lines: [
+          "jobs:",
+          "  post_ace_link:",
+          "    runs-on: ubuntu-latest",
+          "    needs: [activation]",
+          "    permissions:",
+          "      pull-requests: write",
+          "      issues: write",
+          "    steps:",
+          "      - name: Post ACE editor session link",
+          "        uses: actions/github-script@v9.0.0",
+        ],
+        mark: [21, 23, 24, 30],
+        note: "A custom job runs on its own Actions runner after activation, with its own write permissions and a marketplace action, outside the agent's sandbox.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/ace-editor.md?plain=1#L21-L30",
+      },
       under: "anatomy",
       notes:
         "What: An illustrative, synthetic workflow mixing the agent with existing Actions features: environments with required reviewers, hosted, larger or self-hosted runners, OpenID Connect (OIDC) into Microsoft Entra ID, HashiCorp Vault, GitHub App tokens, marketplace actions, custom jobs and reusable workflows.\nWhy: An agentic workflow compiles to plain Actions YAML. Custom steps and jobs run outside the agent's sandbox with standard Actions security, so credentials stay out of the agent's reach.\nWhen: Choose this when your organisation already has Actions infrastructure and approvals it must keep.",
@@ -5596,6 +5638,24 @@
     };
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "yaml",
+        title: "Real evals and an A/B experiment",
+        file: ".github/workflows/go-fan.md",
+        first: 43,
+        lines: [
+          "evals:",
+          "  - id: module_review_completeness",
+          "    question: \"Did the agent produce a complete module review — covering the module's overview, current project usage, research findings, and at least one improvement opportunity — saved to scratchpad/mods/<module>.md, plus a matching issue?\"",
+          "",
+          "experiments:",
+          "  prompt_tightening_v1:",
+          "    variants: [control, candidate]",
+        ],
+        mark: [44, 47, 49],
+        note: "Go Fan grades each run with an eval question and splits runs between control and candidate prompt variants, so measured runs pick the next edit.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/go-fan.md?plain=1#L43-L49",
+      },
       id: "workflows-evolve",
       experimental: "experiments \u00b7 graders",
       notes:
@@ -5825,6 +5885,21 @@
       done = false;
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "yaml",
+        title: "A real value report prompt",
+        file: ".github/workflows/objective-impact-report.md",
+        first: 62,
+        lines: [
+          "### Impact Efficiency Report",
+          "",
+          "Report delivery, adoption, and measured attributed value as separate layers.",
+          "Use deterministic evidence; do not use an LLM judge or invent a combined score.",
+        ],
+        mark: [64, 65],
+        note: "gh-aw's own impact report keeps delivery, adoption and measured value as separate layers, built from deterministic evidence rather than an LLM judge.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/objective-impact-report.md?plain=1#L62-L65",
+      },
       id: "turn-workflow-to-value",
       notes:
         "What: An illustrative dashboard with synthetic data for a sample repository twelve weeks after enabling agentic workflows: backlog burndown, rising test coverage, fewer escaped bugs, shorter pull request lead time, more deploys.\nWhy: Outcomes, not run counts, show whether automation helps. These numbers are not measured and imply no savings; they show the kind of signals worth tracking. gh-aw's own measured history comes later, in the AW factory band.\nWhen: Pick a few outcome metrics like these before rollout, so you have a baseline to compare against.",
@@ -6166,6 +6241,24 @@
       k = -1;
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "yaml",
+        title: "Real persona and prefix evals",
+        file: ".github/workflows/agent-persona-explorer.md",
+        first: 64,
+        lines: [
+          "evals:",
+          "  - id: personas_generated",
+          "    question: Did the agent generate software personas for exploring custom agent behavior?",
+          "  - id: analysis_produced",
+          "    question: Was an analysis produced comparing agent responses across different automation tasks?",
+          "  - id: prefix_comprehension",
+          "    question: Did the agent compare one identical persona scenario under full and first-8000-UTF-8-byte guidance, record missing constraints/routes and quality deltas separately from invocation failures, and recommend density improvements supported by evidence?",
+        ],
+        mark: [65, 69],
+        note: "Each daily run is graded on whether it generated personas and compared answers from the full guide with answers from only its first 8,000 bytes.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/agent-persona-explorer.md?plain=1#L64-L70",
+      },
       under: "intent",
       id: "persona-optimization",
       notes:
@@ -8846,6 +8939,27 @@
     };
     slides.push({
       group: "platform",
+      evidence: {
+        kind: "yaml",
+        title: "A real Dispatcher workflow",
+        file: ".github/workflows/issue-monster.md",
+        first: 4,
+        lines: [
+          "description: The Cookie Monster of issues - assigns Copilot to resolve up to three independent issues",
+          "concurrency:",
+          "  group: ${{ github.workflow }}-dispatch",
+          "  cancel-in-progress: false",
+          "on:",
+          "  workflow_dispatch:",
+          "  schedule: every 15m",
+          "  skip-if-match:",
+          "    query: \"is:pr is:open author:app/copilot-swe-agent -label:broccoli\"",
+          "    max: 5",
+        ],
+        mark: [4, 10],
+        note: "Issue Monster wakes every 15 minutes to assign Copilot up to three independent issues, and skips the run while five of its pull requests are still open.",
+        href: "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/issue-monster.md?plain=1#L4-L13",
+      },
       id: "workflows-process-factory",
       notes:
         "What: An illustrative factory: processes create factories. The Repo Factory recipe is the process a coding agent follows to give a repository a small set of agentic workflows in five roles. It starts small: a Coder opens a pull request and iterates on CI, then grows step by step. Several Researchers file scoped issues, never pull requests. One Dispatcher admits issues into three shared coding slots on weekdays, so up to three pull request flows run at once. In each flow a Coder opens the pull request, several Reviewers leave at most three findings and Finisher repairs them, looping back for re-review for at most two rounds; then the pull request is ready or escalated, and a maintainer merges. Dreamer observes runs, costs and outcomes, then proposes one reversible change as a new issue; each pass here adds a Researcher and a Reviewer as the factory grows.\nWhy: Handoffs go through issues and pull requests, and capacity is capped, so agents cannot flood the repository and people stay at the gates.\nWhen: Use it to bootstrap continuous improvement in a repository that already has CI and maintainers who review.",

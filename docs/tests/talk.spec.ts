@@ -933,7 +933,13 @@ test("publishes a social card for link previews", async ({ page, request }) => {
 // Show evidence panels in deck.js source order: [slide heading, panel title, pinned code-view permalink].
 // Regenerate with .github/skills/cracktro/refresh/evidence.mjs (repin rewrites these permalinks too).
 const EVIDENCE_PERMALINKS: [string, string, string][] = [
+  ["Anatomy of a workflow", "A real workflow: front matter, then prompt", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/dev.md?plain=1#L21-L30"],
+  ["Reuse your CI", "A real custom Actions job", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/ace-editor.md?plain=1#L21-L30"],
+  ["Workflows evolve. Runs select.", "Real evals and an A/B experiment", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/go-fan.md?plain=1#L43-L49"],
+  ["Turn Workflows to Value", "A real value report prompt", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/objective-impact-report.md?plain=1#L62-L65"],
+  ["Personas test the guide. Agent fixes it.", "Real persona and prefix evals", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/agent-persona-explorer.md?plain=1#L64-L70"],
   ["Safe outputs", "Real safe-outputs: declared writes, with limits", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34"],
+  ["Build The Factory That Works For You", "A real Dispatcher workflow", "https://github.com/github/gh-aw/blob/8877a64745d6adbdccfe36b4929dd13a927c0b8d/.github/workflows/issue-monster.md?plain=1#L4-L13"],
   ["Repo Commands", "Real slash and label commands", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L4-L10"],
   ["Any agent, any provider", "Real engine and model provider", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L30-L33"],
   ["Fuzzy schedules", "A real fuzzy daily schedule", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8"],
