@@ -5,7 +5,7 @@
  * @typedef {import('./types/handler-factory').HandlerFactoryFunction} HandlerFactoryFunction
  */
 
-const { isDiscussionContext, getDiscussionNumber } = require("./update_context_helpers.cjs");
+const { resolveDiscussionTarget } = require("./update_context_helpers.cjs");
 const { createUpdateHandlerFactory, createStandardFormatResult } = require("./update_handler_factory.cjs");
 const { sanitizeTitle } = require("./sanitize_title.cjs");
 const { ERR_NOT_FOUND } = require("./error_codes.cjs");
@@ -15,7 +15,6 @@ const { tryEnforceArrayLimit } = require("./limit_enforcement_helpers.cjs");
 const { MAX_LABELS } = require("./constants.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { logGraphQLError, fetchAllRepoLabels } = require("./github_api_helpers.cjs");
-const { resolveNumberFromTemporaryId } = require("./temporary_id.cjs");
 const { getBodyFooterMessage } = require("./messages_footer.cjs");
 const { buildWorkflowRunUrl } = require("./workflow_metadata_helpers.cjs");
 const { appendExecutionProvenance } = require("./execution_provenance.cjs");
@@ -222,52 +221,6 @@ async function executeDiscussionUpdate(github, context, discussionNumber, update
  * @param {Object} [resolvedTemporaryIds] - Resolved temporary IDs map
  * @returns {{success: true, number: number} | {success: false, error: string}} Resolution result
  */
-function resolveDiscussionNumber(item, updateTarget, context, resolvedTemporaryIds) {
-  // Discussions are special - they have their own context type separate from issues/PRs
-  // We need to handle them differently
-  if (item.discussion_number !== undefined) {
-    const resolution = resolveNumberFromTemporaryId(item.discussion_number, resolvedTemporaryIds);
-    if (resolution.errorMessage) {
-      return { success: false, error: resolution.errorMessage };
-    }
-    if (resolution.resolved === null) {
-      return { success: false, error: resolution.errorMessage ?? "Failed to resolve discussion number" };
-    }
-    const discussionNumber = resolution.resolved;
-    if (resolution.wasTemporaryId) {
-      core.info(`Resolved temporary ID '${item.discussion_number}' to discussion #${discussionNumber}`);
-    }
-    return { success: true, number: discussionNumber };
-  } else if (updateTarget !== "triggering") {
-    // Explicit number target
-    const discussionNumber = parseInt(updateTarget, 10);
-    if (Number.isNaN(discussionNumber) || discussionNumber <= 0) {
-      return {
-        success: false,
-        error: `Invalid discussion number in target: ${updateTarget}`,
-      };
-    }
-    return { success: true, number: discussionNumber };
-  } else {
-    // Use triggering context (default)
-    if (isDiscussionContext(context.eventName, context.payload)) {
-      const discussionNumber = getDiscussionNumber(context.payload);
-      if (!discussionNumber) {
-        return {
-          success: false,
-          error: "No discussion number available",
-        };
-      }
-      return { success: true, number: discussionNumber };
-    } else {
-      return {
-        success: false,
-        error: "Not in discussion context",
-      };
-    }
-  }
-}
-
 /**
  * Build update data from message
  * @param {Object} item - The message item
@@ -338,7 +291,7 @@ const main = createUpdateHandlerFactory({
   itemType: "update_discussion",
   itemTypeName: "discussion",
   supportsPR: false,
-  resolveItemNumber: resolveDiscussionNumber,
+  resolveItemNumber: (item, target, _effectiveContext, resolvedTemporaryIds) => resolveDiscussionTarget(item, target, context, resolvedTemporaryIds),
   buildUpdateData: buildDiscussionUpdateData,
   executeUpdate: executeDiscussionUpdate,
   formatSuccessResult: formatDiscussionSuccessResult,
