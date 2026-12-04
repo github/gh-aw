@@ -1,6 +1,6 @@
 # Slide patterns: layouts that work
 
-The patterns are generic: they work in any cracktro deck. Load this file before designing a new slide or reworking a weak one: pick the archetype that fits the message, study a reference slide, then reuse the technique, never the content (`SKILL.md` "Talk content to write yourself"). House styles with full specs live elsewhere: `concept-style.md` (manifesto rows), `guide-style.md` (usage boards), `mechanics.md` (`EDGES`/`SEQ`/`LANE` flows, bands, columns), `brand.md` (colour, type), `perf.md` (animation cost).
+The patterns are generic: they work in any cracktro deck. Load this file before designing a new slide or reworking a weak one: pick the archetype that fits the message, study a reference slide, then reuse the technique, never the content (`SKILL.md` "Talk content to write yourself"). For slides that carry numbers, also load `data-stories.md` (research-backed rules for story arc, encoding, attention, animation, honesty and accessibility, plus data story recipes). House styles with full specs live elsewhere: `concept-style.md` (manifesto rows), `guide-style.md` (usage boards), `mechanics.md` (`EDGES`/`SEQ`/`LANE` flows, bands, columns), `brand.md` (colour, type), `perf.md` (animation cost).
 
 ## Reference deck: gh-aw
 
@@ -128,6 +128,7 @@ onNext() { if (!t0 || done) return false; t0 = Math.min(t0, now - (START + DUR) 
 .active .x-b { animation: du-grow .6s cubic-bezier(.3,1.3,.4,1) forwards; animation-delay: calc(.6s + var(--i) * 60ms); }
 ```
 - **Rules:** label measured vs illustrative parts separately; add a `content-rules.md` Exception and a `refresh/<slug>.md` (`data-refresh.md`); tabular figures for numbers; regressions get a dashed orange outline, not colour alone.
+- **Story:** choose the idiom, step order and annotations with `data-stories.md` (task-to-idiom table, layer order data → reference → statistic → highlight → annotation, recipes).
 
 ### Side-by-side race / strike-out
 
