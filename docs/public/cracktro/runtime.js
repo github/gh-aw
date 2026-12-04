@@ -362,19 +362,24 @@
   .ink-pad { position: fixed; inset: 0; z-index: 4; display: none; cursor: crosshair; touch-action: none; }
   body.inking .ink-pad { display: block; }
   /* spotlight: the window dims except a circle at the pointer (--spx, --spy, --spr in client px), below the dock;
-     the edge eases from clear at about half the radius to fully dim at 1.6x, so it reads as a soft pool of light */
+     the edge eases from clear at about half the radius to a light dim at 1.6x, so the light stands out and the rest stays readable */
   .spot { position: fixed; inset: 0; z-index: 4; pointer-events: none; visibility: hidden; opacity: 0; transition: opacity .35s, visibility .35s;
     background: radial-gradient(circle at var(--spx, 50%) var(--spy, 50%), transparent calc(var(--spr, 160px) * .5),
-      #01040918 calc(var(--spr, 160px) * .7), #01040950 calc(var(--spr, 160px) * .9), #01040988 calc(var(--spr, 160px) * 1.1),
-      #010409b0 calc(var(--spr, 160px) * 1.3), #010409c8 calc(var(--spr, 160px) * 1.6)); }
-  body.spotting .spot { visibility: visible; opacity: 1; }
+      #0104090e calc(var(--spr, 160px) * .7), #0104092c calc(var(--spr, 160px) * .9), #0104094a calc(var(--spr, 160px) * 1.1),
+      #01040962 calc(var(--spr, 160px) * 1.3), #01040970 calc(var(--spr, 160px) * 1.6)); }
+  /* inside the light the slide's colours shift slightly toward the band accent (--spc); a sibling layer, as .spot's own children
+     would blend only within its stacking context */
+  .spot-tint { position: fixed; inset: 0; z-index: 4; pointer-events: none; visibility: hidden; opacity: 0; transition: opacity .35s, visibility .35s;
+    mix-blend-mode: soft-light;
+    background: radial-gradient(circle at var(--spx, 50%) var(--spy, 50%), var(--spc, #79c0ff) calc(var(--spr, 160px) * .3), transparent calc(var(--spr, 160px) * 1.1)); }
+  body.spotting :is(.spot, .spot-tint) { visibility: visible; opacity: 1; }
   /* zoom: the stage magnifies around the pointer; the eased move is only for turning it on, off or a key step */
   .stage.zt { transition: transform .3s cubic-bezier(.2, .7, .2, 1); }
   .ntb[aria-pressed="true"] { color: #f0f6fc; border-color: currentColor; box-shadow: inset 0 -3px currentColor; }
   body.light .ntb[aria-pressed="true"] { color: #1f2328; }
   /* kiosk mode: slides rotate on their own; the chrome hides except the stop button and the sound toggle beside it,
      which fade (with the cursor) when idle */
-  body.kiosk :is(.dots, .arrows, .vnb, .fzb, .smb, .ntb, .wzb, .shb, .mob, .drb, .ink-pad, .spot, .tourp, .notes, .progress) { display: none !important; }
+  body.kiosk :is(.dots, .arrows, .vnb, .fzb, .smb, .ntb, .wzb, .shb, .mob, .drb, .ink-pad, .spot, .spot-tint, .tourp, .notes, .progress) { display: none !important; }
   body.kiosk :is(.ksb, .snd) { opacity: 1; color: #f0f6fc; border-color: #f0f6fc; transition: opacity .4s, color .2s, border-color .2s; }
   body.kiosk .snd { right: calc(144px + var(--sr)); }
   body.kiosk.nav-idle { cursor: none; }
@@ -603,7 +608,7 @@
   /* --- kiosk lobby: a shared kiosk link waits for one click, the gesture that may start sound, fullscreen and the animations --- */
   .lby { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px;
     background: #0d1117e6; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #f0f6fc; text-align: center; font-family: var(--sans); }
-  body.lobby :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .drb, .ink-pad, .spot, .tourp, .notes, .progress) { display: none !important; }
+  body.lobby :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .drb, .ink-pad, .spot, .spot-tint, .tourp, .notes, .progress) { display: none !important; }
   body.lobby .stage * { animation-play-state: paused !important; }
   /* --- embed: one slide in an iframe, no chrome and no input (the stage is inert) --- */
   body.embed :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .tourp, .notes, .progress, .cc) { display: none !important; }
@@ -1288,6 +1293,7 @@
       spBtn.setAttribute("aria-pressed", String(spotOn));
       zmBtn.setAttribute("aria-pressed", String(zoomOn));
       clBtn.classList.toggle("on", !!slides[cur]?.ink?.length);
+      if (spotOn) paintSpot();
     }
     function setInk(tool) {
       inkTool = tool;
@@ -1297,7 +1303,8 @@
     const SPOT_R = [60, 720],
       ZOOM_LV = [1.25, 6];
     const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
-    const spot = h("div", { class: "spot", "aria-hidden": "true" });
+    const spot = h("div", { class: "spot", "aria-hidden": "true" }),
+      spotTint = h("div", { class: "spot-tint", "aria-hidden": "true" });
     let spotOn = false,
       spotR = 240,
       zoomOn = false,
@@ -1324,10 +1331,14 @@
     // the pointer (client px) in stage units of the unzoomed, fitted stage, kept on the slide
     const zoomFrom = ([cx, cy]) => [clamp((cx - innerWidth / 2) / fitS + W / 2, [0, W]), clamp((cy - innerHeight / 2) / fitS + H / 2, [0, H])];
     function paintSpot() {
-      const [x, y] = ptr || [innerWidth / 2, innerHeight / 2];
-      spot.style.setProperty("--spx", `${x.toFixed(1)}px`);
-      spot.style.setProperty("--spy", `${y.toFixed(1)}px`);
-      spot.style.setProperty("--spr", `${(spotR * fitS).toFixed(1)}px`);
+      const [x, y] = ptr || [innerWidth / 2, innerHeight / 2],
+        c = THEME[slides[cur]?.group]?.accent?.[0];
+      for (const el of [spot, spotTint]) {
+        el.style.setProperty("--spx", `${x.toFixed(1)}px`);
+        el.style.setProperty("--spy", `${y.toFixed(1)}px`);
+        el.style.setProperty("--spr", `${(spotR * fitS).toFixed(1)}px`);
+      }
+      if (c) spotTint.style.setProperty("--spc", c);
     }
     function setSpot(on) {
       spotOn = !!on && !inkBlocked();
@@ -1569,6 +1580,7 @@
       stage,
       inkPad,
       spot,
+      spotTint,
       ccEl,
       progress,
       dots,
