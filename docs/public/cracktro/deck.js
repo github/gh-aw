@@ -899,6 +899,7 @@
   .cpr-cap span.on { opacity: 1; }
   .cpr-cap span.g { color: #79c0ff; } .cpr-cap span.r { color: #ffa657; } .cpr-cap span.o { color: #e3b341; }
   .cpr-cap.swap b { animation: rise .6s cubic-bezier(.2,.9,.2,1) both; }
+  .cpr-evb { position: absolute; left: 1010px; top: 404px; }
   .fv-chip rect { fill: #0d1117; stroke: #9198a1; stroke-width: 2; transition: all .3s; }
   .fv-chip.on rect { stroke: #3fb950; filter: drop-shadow(0 0 10px #3fb950); }
   .fv-chip text { fill: #f0f6fc; font: 600 20px var(--sans); text-anchor: middle; }
@@ -29308,6 +29309,18 @@
     const runT = h("i", {}),
       runB = h("b", {}),
       runR = h("span", {});
+    // Show evidence: the real create-pull-request config behind the file-policy branches, bundled (no fetch) and pinned
+    const evb = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "A real create-pull-request config",
+      file: ".github/workflows/cloclo.md",
+      first: 49,
+      lines: ["safe-outputs:", "  create-pull-request:", "    draft: true", '    title-prefix: "[cloclo] "', "    labels: [automation, cloclo]", "    excluded-files:", '      - ".github/workflows/*.lock.yml"', "    protected-files: fallback-to-issue"],
+      mark: [54, 55, 56],
+      note: "excluded-files drops compiled lock files before the patch is built; protected-files: fallback-to-issue turns a protected edit into a review issue instead of a pull request (run 2).",
+      href: "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md#L49-L56",
+    });
+    evb.classList.add("cpr-evb");
     const cap = h("div", { class: "cpr-cap" }, runT, runB, runR);
     const INTRO = 500,
       HOP = 360,
@@ -29331,6 +29344,10 @@
       runB.textContent = title;
       runR.textContent = result;
       runR.className = tone;
+      // the protected-file run is where the config decides the outcome: cue the evidence button there
+      evb.classList.toggle("cue", i === 1);
+      svg.dataset.run = String(i);
+      svg.dataset.step = "-1";
       cap.classList.remove("swap");
       void cap.offsetWidth;
       cap.classList.add("swap");
@@ -29338,7 +29355,7 @@
     slides.push({
       group: "data",
       notes:
-        "What: An approximate, illustrative decision diagram of gh-aw's create-pull-request safe output; the six runs are synthetic. The agent only commits locally. Its changes travel as a bundle or patch; detection scans them, then the safe-outputs job checks file policy and size, applies the patch (retrying at the original base on conflict), replays signed commits so they show Verified, and opens the pull request, or an issue if Actions may not.\nWhy: Every step between agent and pull request is a checked policy, not agent discretion.\nWhen: Read it when tuning create-pull-request or debugging a missing pull request.",
+        "What: An approximate, illustrative decision diagram of gh-aw's create-pull-request safe output; the six runs are synthetic. The agent only commits locally. Its changes travel as a bundle or patch; detection scans them, then the safe-outputs job checks file policy and size, applies the patch (retrying at the original base on conflict), replays signed commits so they show Verified, and opens the pull request, or an issue if Actions may not. Show evidence (lit during run 2) pauses the diagram over a real, pinned create-pull-request config whose excluded-files and protected-files lines drive those policy branches.\nWhy: Every step between agent and pull request is a checked policy, not agent discretion.\nWhen: Read it when tuning create-pull-request or debugging a missing pull request.",
       enter() {
         t0 = 0;
         cur = -1;
@@ -29359,6 +29376,7 @@
         const at = Math.min(k, path.length - 1);
         while (reached < at) {
           reached++;
+          svg.dataset.step = String(reached);
           const id = path[reached];
           nEl[id].classList.add("on");
           if (reached) eEl[`${path[reached - 1]}>${id}`].classList.add("on");
@@ -29378,7 +29396,7 @@
           dot.setAttribute("cy", p.y);
         } else dot.style.opacity = 0;
       },
-      el: h("section", { class: "slide", "--lg": "#79c0ff" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "create-pull-request, decoded"), h("h2", {}, letters("Patch to "), letters("PR", "l-grad"))), cap, svg),
+      el: h("section", { class: "slide", "--lg": "#79c0ff" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "create-pull-request, decoded"), h("h2", {}, letters("Patch to "), letters("PR", "l-grad"))), cap, svg, evb),
     });
   }
 

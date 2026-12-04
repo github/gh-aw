@@ -2648,7 +2648,7 @@ The create-pull-request safe output turns an agent's local commits into a pull r
 
 #### Keywords
 
-create-pull-request, patch, signed commits, git push, safe output
+create-pull-request, patch, signed commits, git push, safe output, show evidence, excluded-files, protected-files, fallback-to-issue, draft
 
 #### Captions
 

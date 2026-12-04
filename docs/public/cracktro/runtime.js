@@ -25,6 +25,44 @@
     );
   const resetIndex = () => (charIndex = 0);
 
+  // Show evidence: evidence(cfg) returns a button a slide places where its demo makes a claim. It opens a modal panel
+  // with an excerpt bundled in the deck (no network request) while the slide's clock and CSS animations hold still;
+  // Esc or Close returns focus to the button and the demo resumes from the same point. A YAML excerpt must link to
+  // its exact lines at a pinned commit (a blob permalink with a full SHA and a matching #L<first>-L<last> anchor).
+  const EVIDENCE_KINDS = { yaml: "YAML excerpt", diff: "Pull request diff", run: "Recorded run" };
+  const EVIDENCE_PIN = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/([0-9a-f]{40})\/[^#\s]+#L(\d+)(?:-L(\d+))?$/;
+  let evidenceShow = null; // set by create(): opens the panel for a config and its trigger button
+  /** @param {CracktroDeck.Evidence} cfg */
+  const evidence = cfg => {
+    const { kind, title, lines, first, mark = [], href } = cfg || /** @type {any} */ ({});
+    const fail = why => {
+      throw new Error(`CracktroDeck.evidence: ${why}`);
+    };
+    if (!EVIDENCE_KINDS[kind]) fail(`unknown kind "${kind}" (${Object.keys(EVIDENCE_KINDS).join(", ")})`);
+    if (!title) fail("title is required");
+    if (!Array.isArray(lines) || !lines.length || lines.some(l => typeof l !== "string")) fail("lines must be a non-empty array of strings");
+    if (!Number.isInteger(first) || first < 1) fail("first must be the 1-based line number of the first excerpt line");
+    const last = first + lines.length - 1;
+    if (mark.some(n => !Number.isInteger(n) || n < first || n > last)) fail(`mark lines must lie in ${first}-${last}`);
+    if (!/^https:\/\//.test(href || "")) fail("href must be an https link to the source");
+    if (kind === "yaml") {
+      const pin = EVIDENCE_PIN.exec(href);
+      if (!pin || +pin[2] !== first || +(pin[3] ?? pin[2]) !== last) fail(`href must link lines L${first}-L${last} at a pinned commit (full SHA)`);
+    }
+    const b = h(
+      "button",
+      {
+        class: "evb",
+        type: "button",
+        "aria-haspopup": "dialog",
+        title: `Show evidence: ${EVIDENCE_KINDS[kind]}`,
+        onclick: e => (e.stopPropagation(), evidenceShow?.(cfg, b)),
+      },
+      "Show evidence"
+    );
+    return b;
+  };
+
   // Fallbacks for decks that omit a theme, band label or sound service.
   // pattern: "grid" | "dots" | "cross" | "lines" | "none"; glow scales the drifting glows (0 hides them); drift scales their speed.
   const DEFAULT_THEME = {
@@ -844,6 +882,32 @@
   body.light .tourp button { border-color: #9ea7b3; background: #e6eaefcc; color: #424a53; }
   body.light .tourp-t { color: #1f2328; }
   body.light .tourp-b i { color: #0969da; }
+  /* --- show evidence: an in-slide button (stage px) opens a bundled excerpt over the held slide --- */
+  .evb { display: inline-flex; align-items: center; gap: 12px; padding: 12px 20px; font: 600 22px/1 var(--mono); letter-spacing: .04em; color: #79c0ff;
+    background: #0d1117e6; border: 2px solid #4493f8; border-radius: 10px; cursor: pointer; pointer-events: auto; transition: background .2s, box-shadow .3s; }
+  .evb::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 4px #4493f833; }
+  .evb:hover, .evb.cue { background: #4493f826; box-shadow: 0 0 18px #4493f866; }
+  .evb:focus-visible { outline: 4px solid #ab7df8; outline-offset: 4px; }
+  body.evd-hold .slide.active, body.evd-hold .slide.active * { animation-play-state: paused !important; }
+  .evd { width: min(1180px, calc(100% - 32px)); max-height: calc(100% - 32px); padding: 0; border: 2px solid #4493f8; border-radius: 16px; background: #0d1117; color: #f0f6fc;
+    font-family: var(--sans); overflow-y: auto; box-shadow: 0 24px 80px #000c; }
+  .evd::backdrop { background: #0d1117b3; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .evd-b { display: flex; flex-direction: column; gap: clamp(10px, 1.6vh, 18px); padding: clamp(16px, 2.4vh, 28px) clamp(18px, 2.4vw, 36px); }
+  .evd-bar { display: flex; align-items: center; gap: 12px; }
+  .evd-k { flex: 1; margin: 0; font: 600 clamp(13px, 1.1vw, 17px)/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #79c0ff; }
+  .evd-t { margin: 0; font: 700 clamp(24px, 2.6vw, 40px)/1.15 var(--sans); }
+  .evd-f { margin: 0; font: 500 clamp(14px, 1.2vw, 19px)/1.3 var(--mono); color: #9198a1; overflow-wrap: anywhere; }
+  .evd-code { margin: 0; padding: clamp(10px, 1.4vh, 16px) 0; border: 1px solid #3d444d; border-radius: 10px; background: #010409; overflow-x: auto;
+    font: 500 clamp(17px, 1.75vw, 28px)/1.5 var(--mono); }
+  .evd-code:focus-visible { outline: 3px solid #ab7df8; outline-offset: 2px; }
+  .evd-l { display: grid; grid-template-columns: 4.2ch 2ch auto; padding-right: 1.5ch; white-space: pre; color: #c9d1d9; border-left: 6px solid transparent; }
+  .evd-n { text-align: right; padding-right: 1ch; color: #6e7681; user-select: none; }
+  .evd-m { color: #79c0ff; user-select: none; }
+  mark.evd-l { background: #4493f829; border-left-color: #4493f8; color: #f0f6fc; font-weight: 700; }
+  mark.evd-l .evd-n { color: #79c0ff; }
+  .evd-note { margin: 0; font: 500 clamp(16px, 1.45vw, 23px)/1.4 var(--sans); color: #c9d1d9; }
+  .evd-src { align-self: flex-start; font: 600 clamp(14px, 1.2vw, 19px)/1.3 var(--mono); color: #79c0ff; text-underline-offset: 4px; }
+  .evd-src:focus-visible, .evd .fz-x:focus-visible { outline: 3px solid #ab7df8; outline-offset: 3px; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; } }
   /* animations off (Q): on top of the reduced-motion rules, staggered entrances and transitions finish at once */
   html.motion-off *, html.motion-off *::before, html.motion-off *::after { animation-delay: 0s !important; transition-duration: .001s !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
@@ -1607,7 +1671,7 @@
       paintInk();
       inkSync(s);
     }
-    const inkBlocked = () => kiosk || lobby || fz.open || smp.open || shr.open || tmr.open || wizOpen();
+    const inkBlocked = () => kiosk || lobby || fz.open || smp.open || shr.open || tmr.open || wizOpen() || evdOpen();
     inkPad.addEventListener("pointerdown", e => {
       if (e.button !== 0 || inkBlocked()) return;
       inkStart(e, e.ctrlKey || e.metaKey ? (e.shiftKey ? "arrow" : "box") : inkTool);
@@ -2284,7 +2348,7 @@
         if (!tmr.contains(target)) e.key === "Escape" ? tmr.close() : tmrKey(e);
         return;
       }
-      if (fz.open || smp.open || shr.open || wizOpen()) return; // the search, map, share and wizard dialogs handle their own keys
+      if (fz.open || smp.open || shr.open || wizOpen() || evdOpen()) return; // the search, map, share, wizard and evidence dialogs handle their own keys
       if (target.closest?.(".notes") && !["n", "N", "Escape"].includes(e.key)) return;
       if (inkKey(e)) {
         e.preventDefault();
@@ -3410,6 +3474,71 @@
       active?.blur?.();
     });
     for (const t of ["touchstart", "touchend"]) tmr.addEventListener(t, e => e.stopPropagation(), { passive: true });
+
+    // ---------- evidence ----------
+    // The panel a slide's CracktroDeck.evidence(cfg) button opens (see helpers). While it is open the slide holds:
+    // no tick, its CSS animations paused, and on close its clock skips the time held, so tick(t) continues from the
+    // exact step. Native modal dialog: the rest of the page is inert; Tab wraps inside; Esc or Close dismisses it.
+    const evd = h("dialog", { class: "evd", "aria-labelledby": "evd-t" });
+    let evdTrigger = null,
+      evdAt = 0,
+      evdSlide = -1;
+    const evdOpen = () => evd.open;
+    document.body.append(evd);
+    evidenceShow = (cfg, trigger) => {
+      if (lobby || evd.open) return;
+      for (const d of [fz, smp, shr]) if (d.open) d.close();
+      if (kiosk) setKiosk(false);
+      const { kind, title, file, lines, first, mark = [], note, href } = cfg;
+      const last = first + lines.length - 1,
+        pin = EVIDENCE_PIN.exec(href),
+        range = first === last ? `line ${first}` : `lines ${first}–${last}`;
+      const close = h("button", { class: "fz-x", type: "button", "aria-keyshortcuts": "Escape", title: "Close (Esc)", onclick: () => evd.close() }, "Close · Esc");
+      evd.replaceChildren(
+        h(
+          "div",
+          { class: "evd-b" },
+          h("div", { class: "evd-bar" }, h("p", { class: "evd-k" }, `Evidence · ${EVIDENCE_KINDS[kind]}`), close),
+          h("h2", { class: "evd-t", id: "evd-t" }, title),
+          file ? h("p", { class: "evd-f" }, `${file} · ${range}`) : null,
+          h(
+            "pre",
+            { class: "evd-code", tabIndex: 0, "aria-label": `${EVIDENCE_KINDS[kind]}, ${range}${mark.length ? `; highlighted: ${mark.join(", ")}` : ""}` },
+            lines.map((text, i) => {
+              const n = first + i,
+                on = mark.includes(n);
+              return h(on ? "mark" : "span", { class: "evd-l", "data-line": n }, h("span", { class: "evd-n" }, String(n)), h("span", { class: "evd-m", "aria-hidden": "true" }, on ? "▶" : ""), text || " ");
+            })
+          ),
+          note ? h("p", { class: "evd-note" }, note) : null,
+          h("a", { class: "evd-src", href, target: "_blank", rel: "noopener noreferrer" }, pin ? `View ${range} at commit ${pin[1].slice(0, 7)} ↗` : "View the source ↗")
+        )
+      );
+      evdTrigger = trigger;
+      evdSlide = cur;
+      evdAt = performance.now();
+      document.body.classList.add("evd-hold");
+      evd.showModal();
+      close.focus({ preventScroll: true });
+    };
+    evd.addEventListener("keydown", e => {
+      if (e.key !== "Tab") return;
+      const f = [...evd.querySelectorAll("button, a[href], [tabindex='0']")];
+      const i = f.indexOf(/** @type {any} */ (document.activeElement)),
+        to = e.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : i === f.length - 1 ? 0 : i + 1;
+      e.preventDefault();
+      f[to]?.focus();
+    });
+    // a click on the backdrop (outside the panel box) closes it too
+    evd.addEventListener("click", e => e.target === evd && evd.close());
+    evd.addEventListener("close", () => {
+      if (evdSlide === cur) clockOff += performance.now() - evdAt;
+      document.body.classList.remove("evd-hold");
+      const t = evdTrigger;
+      evdTrigger = null;
+      t?.focus({ preventScroll: true });
+    });
+    for (const t of ["touchstart", "touchend"]) evd.addEventListener(t, e => e.stopPropagation(), { passive: true });
 
     // ---------- slide map ----------
     // G (or the dock's map button) opens a full-screen overview: per band a header (title and slide range) above a grid of tiles,
@@ -4781,7 +4910,7 @@
       }
 
       if (capOn) capFrame();
-      if (!lobby && !parked()) slides[cur]?.tick?.(t - clockOff);
+      if (!lobby && !parked() && !evdOpen()) slides[cur]?.tick?.(t - clockOff);
       if (PRESENTER) pvTick();
       requestAnimationFrame(frame);
     }
@@ -4837,5 +4966,5 @@
     return controller;
   }
 
-  window.CracktroDeck = { h, letters, resetIndex, create, deck: () => DECK, font, reducedMotion, now, embed: EMBED, presenter: PRESENTER };
+  window.CracktroDeck = { h, letters, resetIndex, evidence, create, deck: () => DECK, font, reducedMotion, now, embed: EMBED, presenter: PRESENTER };
 })();

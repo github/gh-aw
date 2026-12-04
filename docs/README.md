@@ -118,6 +118,10 @@ The dock's arrow and box tools (or Ctrl+2) draw ZoomIt-style annotations on the 
 you press and the drag pulls its tail. Without draw mode, Ctrl+drag draws a box and Ctrl+Shift+drag an arrow. In draw
 mode, R/G/B/O/Y/P pick the colour (yellow by default), Ctrl+Z undoes and E erases. Drawings stay on their slide as you
 navigate; the eraser button or Esc clears them.
+Some slides carry a **Show evidence** button (Patch to PR lights it on the protected-file run): it pauses the slide's demo
+and opens a panel with a short excerpt of a real gh-aw workflow, bundled with the deck so it needs no network, its
+relevant lines highlighted and a link to those lines at a pinned commit. Tab stays in the panel; Esc or Close returns to
+the button and the demo resumes where it stopped.
 Beside them, the spotlight tool (or Ctrl+4) dims the window except a circle that follows the pointer, and the zoom
 tool (or Ctrl+1, as in ZoomIt) magnifies the slide around the pointer, panning as it moves. While zoomed, the wheel
 or +/- change the level; otherwise the wheel resizes the spotlight ([ and ] always do). Both work together and with

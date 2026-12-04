@@ -939,11 +939,13 @@ test("publishes synthetic examples without profile assets or private source refe
   // index.html loads runtime.js, captions.js, then deck.js; check all, in load order.
   const source = (await Promise.all(["runtime.js", "captions.js", "deck.js"].map(async file => (await request.get(`/gh-aw/cracktro/${file}`)).text()))).join("\n");
   const GO_FAN_PR = "https://github.com/github/gh-aw/pull/42945";
-  expect(source.replaceAll(GO_FAN_PR, "").match(/\bwho:\s|(?<![.\w])github(?:next)?\/(?!squad\b)[\w.-]+|\b[a-f0-9]{40}\b/i)).toBeNull();
+  // Show evidence links its bundled excerpt to the exact lines of a public workflow at a full commit SHA (a pinned permalink).
+  const EVIDENCE_URL = "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md#L49-L56";
+  expect(source.replaceAll(GO_FAN_PR, "").replaceAll(EVIDENCE_URL, "").match(/\bwho:\s|(?<![.\w])github(?:next)?\/(?!squad\b)[\w.-]+|\b[a-f0-9]{40}\b/i)).toBeNull();
   for (const ref of source.match(/assets\/avatars\/[^"'`\s)]*/g) ?? []) expect(ref).toMatch(allowedAvatar);
   // Bring your own key shows a fictitious vendor-neutral router as a literal COPILOT_PROVIDER_BASE_URL (code text, not a link).
   const BYOK_ENDPOINT = "https://myrouter.example.com/v1";
-  expect(source.match(/https:\/\/[^"'\s]+/g)).toEqual(["https://github.github.com/gh-aw/introduction/overview/", "https://api.github.com/repositories/", BYOK_ENDPOINT, GO_FAN_PR, "https://github.com/chrizbo/agentics-beyond-code"]);
+  expect(source.match(/https:\/\/[^"'\s]+/g)).toEqual(["https://github.github.com/gh-aw/introduction/overview/", "https://api.github.com/repositories/", BYOK_ENDPOINT, GO_FAN_PR, "https://github.com/chrizbo/agentics-beyond-code", EVIDENCE_URL]);
 
   const externalRequests: string[] = [];
   const errors: string[] = [];
@@ -1029,6 +1031,62 @@ test("pulses glows by fading static layers instead of re-blurring shadows every 
       .map(effect => [...new Set(effect.getKeyframes().flatMap(k => Object.keys(k).filter(p => !["offset", "computedOffset", "easing", "composite"].includes(p))))])
   );
   expect(pulses).toEqual([["opacity"], ["opacity"], ["opacity"], ["opacity"]]);
+});
+
+test("Show evidence holds the Patch to PR demo over a bundled, pinned YAML excerpt and resumes it", async ({ page }) => {
+  const errors: string[] = [];
+  const requests: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1000);
+  await page.goto(`/gh-aw/cracktro/#${slideNo("Patch to PR")}`);
+  await expect(page.locator(".slide.active h2")).toHaveText("Patch to PR");
+  await page.clock.runFor(1500);
+  const diagram = page.locator(".slide.active svg[data-run]");
+  const run = await diagram.getAttribute("data-run");
+  const step = await diagram.getAttribute("data-step");
+  expect(Number(step)).toBeGreaterThan(0);
+  // Opening the panel must not touch the network: the excerpt ships in deck.js (a lazily loaded webfont is the only allowed request).
+  page.on("request", request => {
+    if (request.resourceType() !== "font") requests.push(request.url());
+  });
+
+  const trigger = page.locator(".slide.active").getByRole("button", { name: "Show evidence" });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const panel = page.getByRole("dialog", { name: "A real create-pull-request config" });
+  await expect(panel).toBeVisible();
+  await expect(panel.locator(".evd-code")).toContainText("create-pull-request:");
+  await expect(panel.locator(".evd-code")).toContainText("protected-files: fallback-to-issue");
+  await expect(panel.locator("mark.evd-l")).toHaveText([/excluded-files:/, /\.lock\.yml/, /protected-files: fallback-to-issue/]);
+  expect(await panel.locator("mark.evd-l").evaluateAll(marks => marks.map(m => (m as HTMLElement).dataset.line))).toEqual(["54", "55", "56"]);
+  const source = panel.getByRole("link", { name: /lines 49–56 at commit efc3115/ });
+  await expect(source).toHaveAttribute("href", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md#L49-L56");
+  await expect(source).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(panel.getByRole("button", { name: /Close/ })).toBeFocused();
+  // Tab cycles inside the panel instead of reaching the slide or the toolbar.
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("Tab");
+    expect(await panel.evaluate(d => d.contains(document.activeElement))).toBe(true);
+  }
+  // The demo holds while the panel is open.
+  await page.clock.runFor(10_000);
+  await expect(diagram).toHaveAttribute("data-run", run!);
+  await expect(diagram).toHaveAttribute("data-step", step!);
+
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(page.locator(".slide.active h2")).toHaveText("Patch to PR");
+  expect(new URL(page.url()).hash).toBe("#patch-to-pr");
+  await expect(diagram).toHaveAttribute("data-run", run!);
+  await expect(diagram).toHaveAttribute("data-step", step!);
+  // ...and resumes from that point.
+  await page.clock.runFor(800);
+  await expect(diagram).toHaveAttribute("data-run", run!);
+  expect(Number(await diagram.getAttribute("data-step"))).toBeGreaterThan(Number(step));
+  expect(requests).toEqual([]);
+  expect(errors).toEqual([]);
 });
 
 test.describe("agentic engineering slides", () => {
