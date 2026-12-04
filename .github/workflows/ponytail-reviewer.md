@@ -42,6 +42,40 @@ cache:
   path: /tmp/gh-aw/agent
   restore-keys:
     - pr-prefetch-v2-${{ github.event.pull_request.number || github.event.issue.number || (fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_type == 'pull_request' && fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_number) }}-${{ github.event.pull_request.head.sha && format('{0}-', github.event.pull_request.head.sha) || '' }}
+pre-agent-steps:
+  - name: Prepare complete review diff
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number || (fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_type == 'pull_request' && fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_number) }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    run: |
+      set -uo pipefail
+      mkdir -p /tmp/gh-aw/agent
+      rm -f /tmp/gh-aw/agent/ponytail-diff.patch /tmp/gh-aw/agent/ponytail-diff-unavailable.txt
+      if [[ ! "$PR_NUMBER" =~ ^[0-9]+$ ]] || \
+         ! PR_REFS=$(gh pr view "$PR_NUMBER" --json baseRefOid,headRefOid) || \
+         ! BASE_SHA=$(jq -er '.baseRefOid' <<< "$PR_REFS") || \
+         ! HEAD_SHA=$(jq -er '.headRefOid' <<< "$PR_REFS") || \
+         { [ -n "$PR_HEAD_SHA" ] && [ "$PR_HEAD_SHA" != "$HEAD_SHA" ]; } || \
+         [ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]; then
+        echo "PR refs or checkout are unavailable or stale" > /tmp/gh-aw/agent/ponytail-diff-unavailable.txt
+        exit 0
+      fi
+      if ! git diff --no-ext-diff --no-color "$BASE_SHA...$HEAD_SHA" -- . \
+        ':(exclude,glob)**/*.lock.yml' ':(exclude,glob).changeset/**' \
+        ':(exclude,glob)**/generated/**' ':(exclude,glob)**/dist/**' ':(exclude,glob)**/build/**' \
+        ':(exclude).github/aw/actions-lock.json' \
+        > /tmp/gh-aw/agent/ponytail-diff.patch; then
+        echo "PR diff is unavailable from local base history" > /tmp/gh-aw/agent/ponytail-diff-unavailable.txt
+      elif [ "$(wc -l < /tmp/gh-aw/agent/ponytail-diff.patch)" -gt 2000 ]; then
+        echo "PR diff exceeds the 2000-line review limit" > /tmp/gh-aw/agent/ponytail-diff-unavailable.txt
+      elif ! FINAL_HEAD_SHA=$(gh pr view "$PR_NUMBER" --json headRefOid --jq '.headRefOid') || \
+           [ "$FINAL_HEAD_SHA" != "$HEAD_SHA" ]; then
+        echo "PR head changed or became unavailable while preparing the diff" > /tmp/gh-aw/agent/ponytail-diff-unavailable.txt
+      fi
+      if [ -f /tmp/gh-aw/agent/ponytail-diff-unavailable.txt ]; then
+        rm -f /tmp/gh-aw/agent/ponytail-diff.patch
+      fi
 safe-outputs:
   create-pull-request-review-comment:
     max: 10
@@ -69,8 +103,8 @@ Review the pull request exclusively for unnecessary complexity and over-engineer
 
 ## Process
 
-1. Verify that `/tmp/gh-aw/agent/pr-meta.json` and `/tmp/gh-aw/agent/pr-diff.patch` exist and are non-empty. If not, call `noop` with a brief explanation and stop.
-2. Read the pre-fetched metadata, diff, and `/tmp/gh-aw/agent/pr-review-comments.json`. Do not fetch the pull request again.
+1. If `/tmp/gh-aw/agent/ponytail-diff-unavailable.txt` exists, call `report_incomplete` with its reason and stop. If metadata or `/tmp/gh-aw/agent/ponytail-diff.patch` is missing, call `report_incomplete` and stop. If the diff is empty, call `noop` with `Lean already. Ship.` and stop.
+2. Read `/tmp/gh-aw/agent/pr-meta.json`, `/tmp/gh-aw/agent/ponytail-diff.patch`, and `/tmp/gh-aw/agent/pr-review-comments.json`. Do not fetch the pull request again.
 3. Locate and read the installed `ponytail-review` skill's `SKILL.md`, then follow it exactly.
 4. Review changed lines only. Skip generated files, lock files, correctness bugs, security issues, and performance issues.
 5. Avoid duplicating existing review comments.

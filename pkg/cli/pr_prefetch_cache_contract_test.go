@@ -263,6 +263,97 @@ esac
 	}
 }
 
+func TestPonytailPrefetchDiffEvidence(t *testing.T) {
+	t.Parallel()
+	repoRoot, err := gitutil.FindGitRoot()
+	require.NoError(t, err)
+	content, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "ponytail-reviewer.md"))
+	require.NoError(t, err)
+	document, err := aw.Parse(string(content))
+	require.NoError(t, err)
+	step := document.Frontmatter["pre-agent-steps"].([]any)[0].(map[string]any)
+	script := step["run"].(string)
+	dir := t.TempDir()
+	runGit := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		output, runErr := cmd.CombinedOutput()
+		require.NoError(t, runErr, "%s", output)
+		return strings.TrimSpace(string(output))
+	}
+	runGit("init", "-q")
+	runGit("config", "user.email", "test@example.invalid")
+	runGit("config", "user.name", "Test")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "source.go"), []byte("before\n"), 0o600))
+	runGit("add", ".")
+	runGit("commit", "-qm", "base")
+	base := runGit("rev-parse", "HEAD")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "source.go"), []byte("after\n"), 0o600))
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "generated"), 0o755))
+	for i := range 301 {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "generated", fmt.Sprintf("%d.lock.yml", i)), []byte("generated\n"), 0o600))
+	}
+	runGit("add", ".")
+	runGit("commit", "-qm", "head")
+	head := runGit("rev-parse", "HEAD")
+	bin := filepath.Join(dir, "bin")
+	agent := filepath.Join(dir, "agent")
+	require.NoError(t, os.Mkdir(bin, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "gh"), []byte(`#!/bin/bash
+if [ "$*" = "pr view 42 --json baseRefOid,headRefOid" ]; then
+  printf '{"baseRefOid":"%s","headRefOid":"%s"}\n' "$BASE" "$HEAD"
+elif [ "$*" = "pr view 42 --json headRefOid --jq .headRefOid" ]; then
+  echo "$FINAL_HEAD"
+else
+  exit 1
+fi
+`), 0o700))
+	for _, tc := range []struct {
+		name, base, expectedHead, finalHead, unavailable string
+	}{
+		{name: "large PR", base: base, expectedHead: head, finalHead: head},
+		{name: "missing history", base: strings.Repeat("0", 40), expectedHead: head, finalHead: head, unavailable: "local base history"},
+		{name: "stale checkout", base: base, expectedHead: base, finalHead: head, unavailable: "checkout"},
+		{name: "head changed", base: base, expectedHead: head, finalHead: base, unavailable: "head changed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.Command("bash", "-c", strings.ReplaceAll(script, "/tmp/gh-aw/agent", agent))
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+				"PR_NUMBER=42", "PR_HEAD_SHA="+tc.expectedHead, "BASE="+tc.base, "HEAD="+head, "FINAL_HEAD="+tc.finalHead)
+			output, runErr := cmd.CombinedOutput()
+			require.NoError(t, runErr, "%s", output)
+			if tc.unavailable != "" {
+				marker, readErr := os.ReadFile(filepath.Join(agent, "ponytail-diff-unavailable.txt"))
+				require.NoError(t, readErr)
+				assert.Contains(t, string(marker), tc.unavailable)
+				assert.NoFileExists(t, filepath.Join(agent, "ponytail-diff.patch"))
+				return
+			}
+			assert.NoFileExists(t, filepath.Join(agent, "ponytail-diff-unavailable.txt"))
+			diff, readErr := os.ReadFile(filepath.Join(agent, "ponytail-diff.patch"))
+			require.NoError(t, readErr)
+			assert.Contains(t, string(diff), "+after")
+			assert.NotContains(t, string(diff), ".lock.yml")
+		})
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "source.go"), []byte(strings.Repeat("changed\n", 2100)), 0o600))
+	runGit("add", ".")
+	runGit("commit", "-qm", "oversized")
+	largeHead := runGit("rev-parse", "HEAD")
+	cmd := exec.Command("bash", "-c", strings.ReplaceAll(script, "/tmp/gh-aw/agent", agent))
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"PR_NUMBER=42", "PR_HEAD_SHA="+largeHead, "BASE="+base, "HEAD="+largeHead, "FINAL_HEAD="+largeHead)
+	output, runErr := cmd.CombinedOutput()
+	require.NoError(t, runErr, "%s", output)
+	marker, err := os.ReadFile(filepath.Join(agent, "ponytail-diff-unavailable.txt"))
+	require.NoError(t, err)
+	assert.Contains(t, string(marker), "2000-line")
+	assert.NoFileExists(t, filepath.Join(agent, "ponytail-diff.patch"))
+}
+
 func TestImpeccableSkillsReviewerHasDeterministicSkillSelectionGuidance(t *testing.T) {
 	t.Parallel()
 	repoRoot, err := gitutil.FindGitRoot()
