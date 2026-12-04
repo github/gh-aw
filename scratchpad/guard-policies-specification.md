@@ -587,6 +587,15 @@ This section maps normative sections of this specification to the implementation
 and default-scope behavior are enforced by `validateGitHubGuardPolicy()` and
 covered by `pkg/workflow/tools_validation_test.go`.
 
+**2026-12-04 sync note**: GP-S004 is enforced by `parseGitHubTool()`: setting
+both `allowed-repos` and deprecated `repos` fails configuration parsing and
+guard-policy validation. `pkg/workflow/tools_validation_test.go` covers both paths.
+The package and published `mcp-gateway-config.schema.json` copies differ:
+the published copy has custom server schemas, while the package copy has
+server `required` and delegation-controller fields. Their stdio and HTTP
+`guard-policies` properties and `writeSinkGuardPolicyConfig` definitions match.
+Reconcile the remaining schema differences separately.
+
 ### Safe-Outputs Guard Policy Derivation
 
 | Spec Requirement | Description | Implementation File(s) |

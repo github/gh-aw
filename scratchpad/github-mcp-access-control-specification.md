@@ -2830,7 +2830,8 @@ The 2026-11-10 review reconciled local field status and closed stale follow-ups.
 | Follow-up | Status |
 |---|---|
 | §8.5 evaluation order | Local model and fixture rechecked; carry forward external production-gateway confirmation for any future order change. |
-| §4.4 field changes | `roles` and `private-repos` remain deferred locally and are rejected by the compiler; track further support work in [#78412](https://github.com/github/gh-aw/issues/78412). |
+| §4.4 `roles` | Deferred and not enforced locally; the compiler rejects the field. Track support in [#78412](https://github.com/github/gh-aw/issues/78412). |
+| §4.4 `private-repos` | Deferred and not enforced locally; the compiler rejects the field. Track support in [#78412](https://github.com/github/gh-aw/issues/78412). |
 
 ### After Changing §8.5 Combined Evaluation Order
 

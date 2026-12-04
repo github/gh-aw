@@ -296,6 +296,29 @@ func TestValidateGitHubGuardPolicy(t *testing.T) {
 			shouldError: false,
 		},
 		{
+			name: "allowed-repos and deprecated repos cannot both be set",
+			toolsMap: map[string]any{
+				"github": map[string]any{
+					"allowed-repos": "all",
+					"repos":         []any{"owner/repo"},
+					"min-integrity": "approved",
+				},
+			},
+			shouldError: true,
+			errorMsg:    "'tools.github.allowed-repos' and 'tools.github.repos' cannot both be set",
+		},
+		{
+			name: "conflicting repository fields are rejected even when null",
+			toolsMap: map[string]any{
+				"github": map[string]any{
+					"allowed-repos": nil,
+					"repos":         nil,
+				},
+			},
+			shouldError: true,
+			errorMsg:    "'tools.github.allowed-repos' and 'tools.github.repos' cannot both be set",
+		},
+		{
 			name: "valid guard policy with allowed-repos=public",
 			toolsMap: map[string]any{
 				"github": map[string]any{
@@ -633,6 +656,13 @@ func TestValidateGitHubGuardPolicy(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestParseToolsConfigRejectsConflictingRepos(t *testing.T) {
+	_, err := ParseToolsConfig(map[string]any{
+		"github": map[string]any{"allowed-repos": "all", "repos": "public"},
+	})
+	require.ErrorContains(t, err, "'tools.github.allowed-repos' and 'tools.github.repos' cannot both be set")
 }
 
 func TestValidateGitHubGuardPolicyLockdownWarning(t *testing.T) {
