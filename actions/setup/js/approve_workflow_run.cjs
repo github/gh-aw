@@ -131,25 +131,75 @@ function getCurrentPullRequestNumber() {
 }
 
 /**
+ * Read a complete commit tree and return its non-directory entries by path.
+ *
  * @param {any} githubClient
- * @param {number} pullRequestNumber
- * @returns {Promise<string[]>}
+ * @param {string} repository
+ * @param {string} commitSha
+ * @returns {Promise<Map<string, {sha: string, type: string, mode: string}>>}
  */
-async function getModifiedPullRequestFiles(githubClient, pullRequestNumber) {
-  const files = await githubClient.paginate(githubClient.rest.pulls.listFiles, {
-    owner: context.repo.owner,
-    repo: context.repo.repo,
-    pull_number: pullRequestNumber,
-    per_page: 100,
-  });
-  if (!Array.isArray(files) || files.some(file => typeof file?.filename !== "string")) {
-    throw new Error(`${SAFE_OUTPUT_E007}: Unable to verify modified files for pull request #${pullRequestNumber}`);
+async function getCommitTreeEntries(githubClient, repository, commitSha) {
+  const [owner, repo, ...extra] = repository.split("/");
+  if (!owner || !repo || extra.length > 0) {
+    throw new Error(`${SAFE_OUTPUT_E007}: Unable to verify commit repository ${repository}`);
   }
-  return files.map(file => file.filename);
+  const { data: commit } = await githubClient.rest.repos.getCommit({
+    owner,
+    repo,
+    ref: commitSha,
+  });
+  const treeSha = commit?.commit?.tree?.sha;
+  if (commit?.sha !== commitSha || typeof treeSha !== "string" || treeSha === "") {
+    throw new Error(`${SAFE_OUTPUT_E007}: Unable to verify commit tree for ${commitSha}`);
+  }
+  const { data: tree } = await githubClient.rest.git.getTree({
+    owner,
+    repo,
+    tree_sha: treeSha,
+    recursive: "1",
+  });
+  if (tree?.sha !== treeSha || tree?.truncated !== false || !Array.isArray(tree.tree)) {
+    throw new Error(`${SAFE_OUTPUT_E007}: Unable to verify a complete commit tree for ${commitSha}`);
+  }
+  const entries = new Map();
+  for (const entry of tree.tree) {
+    if (typeof entry?.path !== "string" || entry.path === "" || typeof entry.sha !== "string" || entry.sha === "" || typeof entry.mode !== "string" || !["blob", "tree", "commit"].includes(entry.type)) {
+      throw new Error(`${SAFE_OUTPUT_E007}: Unable to verify a complete commit tree for ${commitSha}`);
+    }
+    if (entries.has(entry.path)) {
+      throw new Error(`${SAFE_OUTPUT_E007}: Unable to verify a complete commit tree for ${commitSha}`);
+    }
+    if (entry.type !== "tree") entries.set(entry.path, { sha: entry.sha, type: entry.type, mode: entry.mode });
+  }
+  return entries;
 }
 
 /**
- * Resolve the repository that owns the head branch of a pull request.
+ * Compare the trees for the base and head commits captured by the pending workflow run.
+ *
+ * @param {any} githubClient
+ * @param {string} headRepository
+ * @param {string} baseSha
+ * @param {string} headSha
+ * @returns {Promise<string[]>}
+ */
+async function getChangedCommitTreePaths(githubClient, headRepository, baseSha, headSha) {
+  const baseEntries = await getCommitTreeEntries(githubClient, `${context.repo.owner}/${context.repo.repo}`, baseSha);
+  const headEntries = await getCommitTreeEntries(githubClient, headRepository, headSha);
+  const changedPaths = new Set();
+  // The union retains removed source paths as well as added destinations for renames.
+  for (const [filePath, entry] of baseEntries) {
+    const headEntry = headEntries.get(filePath);
+    if (!headEntry || headEntry.sha !== entry.sha || headEntry.type !== entry.type || headEntry.mode !== entry.mode) changedPaths.add(filePath);
+  }
+  for (const filePath of headEntries.keys()) {
+    if (!baseEntries.has(filePath)) changedPaths.add(filePath);
+  }
+  return Array.from(changedPaths);
+}
+
+/**
+ * Resolve the pull request details needed to authorize a workflow run approval.
  *
  * The head repository identifies where the pull request branch lives: the current
  * repository for agent-initiated pull requests (for example `copilot/*` branches),
@@ -157,9 +207,9 @@ async function getModifiedPullRequestFiles(githubClient, pullRequestNumber) {
  *
  * @param {any} githubClient
  * @param {number} pullRequestNumber
- * @returns {Promise<string>} Head repository slug in "owner/repo" format
+ * @returns {Promise<{headRepo: string, headSha: string, changedFiles: number}>}
  */
-async function getPullRequestHeadRepo(githubClient, pullRequestNumber) {
+async function getPullRequestDetails(githubClient, pullRequestNumber) {
   const { data: pullRequest } = await githubClient.rest.pulls.get({
     owner: context.repo.owner,
     repo: context.repo.repo,
@@ -172,7 +222,15 @@ async function getPullRequestHeadRepo(githubClient, pullRequestNumber) {
   if (typeof fullName !== "string" || fullName === "") {
     throw new Error(`${SAFE_OUTPUT_E007}: Unable to verify the head repository for pull request #${pullRequestNumber}`);
   }
-  return fullName;
+  const headSha = pullRequest.head.sha;
+  if (typeof headSha !== "string" || headSha === "") {
+    throw new Error(`${SAFE_OUTPUT_E007}: Unable to verify the head commit for pull request #${pullRequestNumber}`);
+  }
+  const changedFiles = pullRequest.changed_files;
+  if (!Number.isSafeInteger(changedFiles) || changedFiles < 0) {
+    throw new Error(`${SAFE_OUTPUT_E007}: Unable to verify the changed-file count for pull request #${pullRequestNumber}`);
+  }
+  return { headRepo: fullName, headSha, changedFiles };
 }
 
 /**
@@ -355,6 +413,13 @@ async function main(config = {}) {
         return { success: false, error };
       }
 
+      const runHeadSha = run.head_sha;
+      if (typeof runHeadSha !== "string" || runHeadSha === "") {
+        const error = `Workflow run ${runId} has invalid head commit data`;
+        core.warning(error);
+        return { success: false, error };
+      }
+
       for (const pullRequest of run.pull_requests) {
         const pullRequestNumber = parsePositiveInt(pullRequest.number);
         if (pullRequestNumber === undefined) {
@@ -362,14 +427,33 @@ async function main(config = {}) {
           core.warning(error);
           return { success: false, error };
         }
-        const headRepo = await getPullRequestHeadRepo(githubClient, pullRequestNumber);
+        const runPullRequestHeadSha = pullRequest.head?.sha;
+        const runPullRequestBaseSha = pullRequest.base?.sha;
+        if (typeof runPullRequestHeadSha !== "string" || runPullRequestHeadSha !== runHeadSha || typeof runPullRequestBaseSha !== "string" || runPullRequestBaseSha === "") {
+          const error = `${SAFE_OUTPUT_E007}: Unable to verify the original base and head commits for pull request #${pullRequestNumber}`;
+          core.warning(error);
+          return { success: false, error };
+        }
+        const { headRepo, headSha } = await getPullRequestDetails(githubClient, pullRequestNumber);
         if (!isHeadRepoAllowed(headRepo, allowedRepos)) {
           const hint = allowedRepos.size === 0 ? "configure allowed-repos to approve pull requests from other repositories" : `allowed repositories: ${Array.from(allowedRepos).join(", ")}`;
           const error = `Workflow run ${runId} cannot be approved because pull request #${pullRequestNumber} comes from repository ${headRepo}, which is not in the allowed-repos list (${hint})`;
           core.warning(error);
           return { success: false, error };
         }
-        const files = await getModifiedPullRequestFiles(githubClient, pullRequestNumber);
+        if (headSha !== runHeadSha) {
+          const reason = `Workflow run ${runId} cannot be approved because it targets commit ${runHeadSha} but pull request #${pullRequestNumber} is at ${headSha}`;
+          core.warning(reason);
+          return { success: false, skipped: true, reasonCode: "STALE_WORKFLOW_RUN_HEAD", reason, error: reason };
+        }
+        const files = await getChangedCommitTreePaths(githubClient, headRepo, runPullRequestBaseSha, runHeadSha);
+        // Re-check the head after reading the pinned trees to preserve stale-run behavior.
+        const { headSha: verifiedHeadSha } = await getPullRequestDetails(githubClient, pullRequestNumber);
+        if (verifiedHeadSha !== runHeadSha) {
+          const reason = `Workflow run ${runId} cannot be approved because pull request #${pullRequestNumber} changed while its files were being verified`;
+          core.warning(reason);
+          return { success: false, skipped: true, reasonCode: "STALE_WORKFLOW_RUN_HEAD", reason, error: reason };
+        }
         const protection = checkFileProtectionPostApply(files, {
           ...config,
           protected_files_policy: "blocked",
@@ -433,8 +517,7 @@ module.exports = {
   isAllowedWorkflow,
   isAwaitingApproval,
   isPermissionDeniedError,
-  getModifiedPullRequestFiles,
-  getPullRequestHeadRepo,
+  getPullRequestDetails,
   isHeadRepoAllowed,
   buildApprovalCommentBody,
   postApprovalComment,

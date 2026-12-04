@@ -15,6 +15,8 @@ import (
 )
 
 func TestParseCommandParserParity(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name    string
 		content string
@@ -61,6 +63,8 @@ unknown-field: preserved
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			parsed, parseErr := parser.ExtractFrontmatterFromContent(tt.content)
 			if tt.name == "null frontmatter is an error" && parseErr == nil {
 				t.Fatal("expected top-level null frontmatter to fail")
@@ -129,6 +133,8 @@ unknown-field: preserved
 }
 
 func TestParseCommandResolvedImports(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	files := map[string]string{
 		"root.md":   "---\nname: root\nimports: [parent.md, leaf.md]\n---\n",
@@ -170,6 +176,8 @@ func TestParseCommandResolvedImports(t *testing.T) {
 }
 
 func TestParseCommandRepositoryImports(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "shared.md"), []byte("---\nname: shared\n---\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -297,6 +305,8 @@ func TestParseRepositoryImportPinnedSHA(t *testing.T) {
 }
 
 func TestParseCommandImportErrors(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "cycle.md"), []byte("---\nimports: [cycle.md]\n---\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -324,6 +334,8 @@ func TestParseCommandImportErrors(t *testing.T) {
 }
 
 func TestParseCommandErrors(t *testing.T) {
+	t.Parallel()
+
 	for _, args := range [][]string{nil, {"-", "extra"}, {filepath.Join(t.TempDir(), "missing.md")}} {
 		cmd := NewParseCommand()
 		cmd.SetArgs(args)
@@ -363,6 +375,8 @@ func TestParseCommandErrors(t *testing.T) {
 }
 
 func TestParseCommandSkipsRootHook(t *testing.T) {
+	t.Parallel()
+
 	root := &cobra.Command{
 		Use: "gh-aw",
 		PersistentPreRun: func(*cobra.Command, []string) {

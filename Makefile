@@ -660,8 +660,12 @@ test-agent-dev-loop:
 .PHONY: test-all
 test-all: test test-js test-wasm-golden test-scripts test-guidance
 
+.PHONY: test-cracktro-voice
+test-cracktro-voice:
+	node --test .github/skills/cracktro-voice/voice.test.mjs
+
 .PHONY: test-guidance
-test-guidance:
+test-guidance: test-cracktro-voice
 	python3 -m unittest discover -s .github/skills/agentic-workflows/tests -p 'test_*.py'
 	python3 -m unittest discover -s .github/skills/native-session-validation/scripts -p 'test_*.py'
 

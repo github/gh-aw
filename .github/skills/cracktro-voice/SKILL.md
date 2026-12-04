@@ -20,7 +20,7 @@ Adding a slide, or changing a slide's Captions, needs a new clip in the same cha
 
 ```bash
 node .github/skills/cracktro-voice/voice.mjs check           # dependency-free; exit 1 lists stale/missing/orphan slides
-HF_HOME="$TMPDIR/hf" node .github/skills/cracktro-voice/voice.mjs build --jobs 3
+HF_HOME="$TMPDIR/hf" node .github/skills/cracktro-voice/voice.mjs build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python" --jobs 3
 node .github/skills/cracktro-voice/voice.mjs check           # must print "voice track in sync"
 ```
 
@@ -31,13 +31,17 @@ changed slides through the fallback.
 ## Setup (once per machine)
 
 ```bash
-python3.12 -m venv "$TMPDIR/qwen-tts-venv"       # or: uv venv -p 3.12 "$TMPDIR/qwen-tts-venv"
-"$TMPDIR/qwen-tts-venv/bin/pip" install qwen-tts==0.1.1 soundfile
-npm install --prefix "$TMPDIR/voicegen" ffmpeg-static@5.3.0
+: "${TMPDIR:?Set TMPDIR to a writable temporary directory}"
+VOICE_VENV="$(mktemp -d "$TMPDIR/qwen-tts-venv.XXXXXX")" || { echo "Failed to create the private voice venv directory." >&2; exit 1; }
+export VOICE_VENV
+python3.12 -m venv "$VOICE_VENV" || exit 1  # or: uv venv -p 3.12 "$VOICE_VENV"
+"$VOICE_VENV/bin/pip" install qwen-tts==0.1.1 soundfile || exit 1
+npm install --prefix "$TMPDIR/voicegen" ffmpeg-static@5.3.0 || exit 1
+printf 'export VOICE_VENV=%q\n' "$VOICE_VENV"
 ```
 
 The first build downloads Qwen3-TTS 1.7B Base (Apache-2.0, about 4.2 GB) into the Hugging Face cache. VoiceDesign, another 4.2 GB, downloads only the first time a voice is redesigned. Set
-`HF_HOME="$TMPDIR/hf"` to keep it in scratch.
+`HF_HOME="$TMPDIR/hf"` to keep it in scratch. Save the printed `export VOICE_VENV=...` line for later shells, and use it only while that trusted venv still exists.
 
 `voice.py` refuses to run unless the installed `qwen-tts` matches `engine.runtime`, and loads each model from the commit in
 `engine.revisions`. To adopt new weights, set the new commit sha there, then rerun `voices` (for VoiceDesign) and `build`:
@@ -49,7 +53,8 @@ both are part of the fingerprint, so `check` reports the affected clips stale.
 - `--jobs N` sets the number of `voice.py` workers (each loads the model, about 8 GB RAM); `--threads N` sets torch threads per worker.
   On CPU, an 18-core Apple M-series laptop takes about 45 min with 3 jobs for a full rebuild; a single slide takes under a minute.
 - `--device mps` (Apple GPU) or `--device cuda` is much faster where the GPU is reachable; the command sandbox blocks Metal, so the default is `cpu`.
-- `--python PATH` (default `$TMPDIR/qwen-tts-venv/bin/python`) selects the venv; `--deps DIR` (default `$TMPDIR/voicegen`) holds ffmpeg-static, or pass `--ffmpeg PATH`.
+- `--python PATH` is required for `build` and `voices`: pass the absolute path of a trusted venv interpreter. There is no default or PATH lookup. Setup creates a private venv; keep `VOICE_VENV` in the same shell or set it to an existing trusted venv. `check` needs no interpreter.
+- `--deps DIR` (default `$TMPDIR/voicegen`) holds ffmpeg-static, or pass `--ffmpeg PATH`.
 - `--cache DIR` (default `$TMPDIR/cracktro-voice-cache`) caches one clip per caption turn by engine, persona, reference clip and text.
   Changing only timing or encoding still changes the fingerprint, but re-encodes from the cache without resynthesizing.
   A clip whose takes all miss the `engine.secondsPerWord` pace is not cached and fails the build; rerun to retry only those clips, or raise `engine.attempts` or reword the caption.
@@ -62,7 +67,7 @@ A voice is defined by its persona's `description` in `voice.json`, together with
 2. Optionally audition seeds. This renders one candidate per seed to `$TMPDIR/cracktro-voice-design/<persona>-<seed>.wav` and prints each take's median pitch. It leaves `voices/` untouched:
 
    ```bash
-   HF_HOME="$TMPDIR/hf" node .github/skills/cracktro-voice/voice.mjs voices --personas host --seeds 1,2,3,4
+   HF_HOME="$TMPDIR/hf" node .github/skills/cracktro-voice/voice.mjs voices --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python" --personas host --seeds 1,2,3,4
    ```
 
    Play the candidates in the browser canvas, let the author pick one, and set it as `designSeed`.
