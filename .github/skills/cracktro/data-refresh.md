@@ -52,6 +52,8 @@ Show evidence excerpts are not measured data: add, check and re-pin them with `r
 | Chaos PR Bundle Fuzzer | `refresh/chaos-pr-bundle-fuzzer.md` |
 | Scan · Fix · Learn | `refresh/scan-fix-learn.md` |
 | CLI vs MCP | `refresh/cli-vs-mcp.md` |
+| Terminal Stylist | `refresh/terminal-stylist.md` |
+| Delight | `refresh/delight.md` |
 | Skills in review | `refresh/skills-in-review.md` |
 | Instructions Janitor | `refresh/instructions-janitor.md` |
 | Ponytail Reviewer | `refresh/ponytail-reviewer.md` |

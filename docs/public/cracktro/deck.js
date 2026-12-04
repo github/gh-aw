@@ -675,6 +675,48 @@
   .gf-ship-m { fill: #ab7df8; font: 600 19px var(--mono); letter-spacing: .06em; }
   .gf-ship-t { fill: #f0f6fc; font: 600 26px var(--sans); }
   .gf-add { fill: #3fb950; } .gf-del { fill: #f85149; }
+  /* --- Polish loop (pol-): Terminal Stylist (tst) and Delight (dlt); blue accent, orange only for the picked "before" line, −/+ diff markers as the non-colour cue --- */
+  .tst, .dlt { --lg: #79c0ff; }
+  .pol-svg { left: 150px; top: 282px; width: 1620px; height: 540px; }
+  .pol-svg .fm-wire.g { stroke: #9198a1; stroke-dasharray: 10 8; } .pol-svg .mra-l.g { fill: #9198a1; }
+  .pol-card { fill: #0d1117d9; stroke: #3d444d; stroke-width: 2; }
+  .pol-card-t { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .1em; }
+  .pol-row rect { fill: transparent; stroke: transparent; stroke-width: 2; transition: all .3s; }
+  .pol-row text { font: 500 19px var(--mono); white-space: pre; }
+  .pol-was { fill: #9198a1; transition: fill .3s; }
+  .pol-now { fill: #79c0ff; opacity: .4; transition: opacity .5s; }
+  .pol-dot { fill: #3d444d; }
+  .dlt-svg { position: absolute; left: 60px; top: 282px; width: 1800px; height: 530px; overflow: visible; font-family: var(--sans); }
+  .dlt-gen { opacity: .18; transition: opacity .6s; } .dlt-gen.on { opacity: .55; } .dlt-gen.cur { opacity: 1; }
+  .dlt-card { fill: #0d1117d9; stroke: #3d444d; stroke-width: 2; transition: all .4s; }
+  .dlt-gen.cur .dlt-card { stroke: #4493f8; filter: drop-shadow(0 0 12px #1f6feb55); }
+  .dlt-tag { fill: #79c0ff; font: 600 17px var(--mono); letter-spacing: .1em; }
+  .dlt-ico circle { fill: none; stroke: #9198a1; stroke-width: 3; } .dlt-ico circle + circle { fill: #9198a1; }
+  .dlt-title { fill: #f0f6fc; font: 600 23px var(--sans); }
+  .dlt-lab rect { fill: #4493f826; stroke: #4493f8; } .dlt-lab.ck rect { fill: #db6d2826; stroke: #db6d28; }
+  .dlt-lab text { fill: #f0f6fc; font: 500 15px var(--mono); text-anchor: middle; }
+  .dlt-hr { stroke: #3d444d; stroke-width: 2; }
+  .dlt-body { fill: #e6edf3; font: 500 19px var(--mono); white-space: pre; } .dlt-body.ft { fill: #9198a1; }
+  .dlt-scope { fill: #9198a1; font: 500 17px var(--mono); }
+  .dlt-track { fill: #21262d; } .dlt-fill { fill: #4493f8; } .dlt-miss { fill: none; stroke: #db6d28; stroke-width: 2; stroke-dasharray: 6 5; }
+  .dlt-out { fill: #f0f6fc; font: 600 21px var(--mono); }
+  .dlt-step { opacity: 0; transition: opacity .6s; } .dlt-step.on { opacity: 1; }
+  .dlt-step path { stroke: #79c0ff; stroke-width: 3; fill: none; }
+  .dlt-step text { fill: #79c0ff; font: 600 17px var(--mono); text-anchor: middle; }
+  .tst .pol-now { fill: #e6edf3; }
+  .pol-t-ok { fill: #3fb950; font-weight: 700; font-size: 24px; } .pol-t-wn { fill: #e3b341; font-weight: 700; font-size: 24px; } .pol-t-li { fill: #ab7df8; } .pol-t-hd { fill: #f0f6fc; font-weight: 800; text-decoration: underline; }
+  .pol-row.pick rect { fill: #db6d2814; stroke: #db6d28; filter: drop-shadow(0 0 10px #db6d2855); }
+  .pol-row.pick .pol-was { fill: #ffa657; }
+  .pol-row.fix rect { fill: #4493f814; stroke: #4493f8; }
+  .pol-row.fix .pol-was { fill: #6e7681; text-decoration: line-through; }
+  .pol-row.fix .pol-now { opacity: 1; }
+  .pol-chip rect { fill: #0d1117; stroke: #9198a1; stroke-width: 2; }
+  .pol-chip text { fill: #f0f6fc; font: 600 20px var(--sans); }
+  .pol-cap { fill: #9198a1; font: 500 16px var(--mono); letter-spacing: .06em; text-anchor: middle; }
+  .pol-ship { opacity: 0; transition: opacity .5s; } .pol-ship.on { opacity: 1; }
+  .pol-ship-m { fill: #9198a1; font: 600 19px var(--mono); letter-spacing: .06em; }
+  .pol-ship-t { fill: #f0f6fc; font: 600 24px var(--sans); }
+  .pol-add { fill: #79c0ff; } .pol-del { fill: #ffa657; }
   /* --- Continuous Web Accessibility (a11y-): measured docs-site fixes, blue accent, orange only for regressions --- */
   .a11y { --lg: #79c0ff; }
   .a11y .slide-head h2 { font-size: 96px; }
@@ -27414,6 +27456,407 @@
           "mined from gh-aw [go-fan] issues and the merged PRs that closed them · Feb–Nov 2026 · e.g. lipgloss review (High: honor NO_COLOR) → ",
           h("a", { class: "gf-src", href: "https://github.com/github/gh-aw/pull/42945", target: "_blank", rel: "noopener" }, "PR #42945")
         )
+      ),
+    });
+  }
+
+  // Polish loop: builder for the Terminal Stylist slide. A daily agent samples user-facing output, files one issue, Copilot ships the fix and the matching card row flips from before to after
+  const polishLoop = cfg => {
+    const P = cfg.id,
+      VW = 1800,
+      VH = 600;
+    const ico = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / (n === "merge" ? 16 : 24)})" fill="${fill}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</g>`;
+    const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const pill = (x, y, w, label, cls = "") => `<g class="fm-pill ${cls}"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>`;
+    const agent = (id, x, y, w, label) => `<g class="fm-task" id="${P}${id}">${pill(x, y, w, label)}<circle cx="${x}" cy="${y}" r="34" fill="#8957e5"/>${ico("copilot", x, y + 1, 38)}</g>`;
+    const dev = (id, x, y, w, label, who) =>
+      `<g class="fm-task mra-dev" id="${P}${id}">${pill(x, y, w, label, "b")}<circle cx="${x}" cy="${y}" r="34" fill="#0d1117" stroke="#4493f8" stroke-width="3"/><image href="assets/avatars/${who}.jpg" x="${x - 31}" y="${y - 31}" width="62" height="62" clip-path="url(#${P}Clip)"/></g>`;
+    const box = (id, x, y, icon, cap = []) =>
+      `<g class="fm-out" id="${P}${id}"><rect x="${x - 36}" y="${y - 34}" width="72" height="68" rx="14"/>${ico(icon, x, y, 34)}</g>` + cap.map((l, k) => `<text class="pol-cap" x="${x}" y="${y + 64 + k * 20}">${l}</text>`).join("");
+    const chip = (cx, y, w, icon, label) => `<rect x="${cx - w / 2}" y="${y - 26}" width="${w}" height="52" rx="14"/>${ico(icon, cx - w / 2 + 26, y, 24)}<text x="${cx - w / 2 + 46}" y="${y + 7}">${label}</text>`;
+    const chips = (y, list) => {
+      let x = 586,
+        s = "";
+      for (const [w, icon, label] of list) {
+        s += chip(x + w / 2, y, w, icon, label);
+        x += w + 10;
+      }
+      return s;
+    };
+    const L = cfg.labels;
+    // [edge id, path, color, label lines, lx, ly, anchor]; g = schedule, p = agents, b = people
+    const EDGES = [
+      ["e0", "M100 170 H132", "g", [], 0, 0, "start"],
+      ["e1", "M540 170 H582", "p", [], 0, 0, "start"],
+      ["e2", "M820 196 V298", "p", L.e2, 836, 256, "start"],
+      ["e3", "M820 358 V438", "p", L.e3, 836, 404, "start"],
+      ["e4", `M${820 + cfg.chipB[0] / 2} 470 H1130 V210`, "p", L.e4, 1146, 300, "start"],
+      ["e5", "M1168 170 H1252", "p", L.e5, 1210, 142, "middle"],
+      ["e6", "M1466 170 H1580", "p", ["opens PR"], 1523, 142, "middle"],
+      ["e7", "M1620 206 V362", "b", ["reviews"], 1636, 290, "start"],
+      ["e8", "M1584 400 H1398", "b", ["merges"], 1491, 380, "middle"],
+    ];
+    const SEQ = [
+      ["e0", "Card", 800],
+      ["e1", "Agent"],
+      ["e2", "Look", 1200],
+      ["e3", "Plan", 1200],
+      ["e4", "Issue"],
+      ["e5", "Copilot"],
+      ["e6", "PR"],
+      ["e7", "Dev"],
+      ["e8", "Merge"],
+    ];
+    const LANE = { Sched: 0, Card: 0, Agent: 1, Look: 1, Plan: 1, Issue: 2, Copilot: 2, PR: 2, Dev: 2, Merge: 2 };
+    const MK = { g: [P + "G", "#9198a1"], b: [P + "B", "#4493f8"], p: [P + "P", "#ab7df8"] };
+    let g = `<defs><clipPath id="${P}Clip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>`;
+    for (const [id, col] of Object.values(MK)) g += `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
+    g += `</defs><rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
+    [
+      [0, 560],
+      [560, 1060],
+      [1060, VW],
+    ].forEach(([x0, x1], i) => {
+      g += `<text class="fm-lane-t mra-lane" id="${P}Lane${i}" x="${(x0 + x1) / 2}" y="40">${cfg.lanes[i]}</text>`;
+      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH - 50}"/>`;
+    });
+    for (const [id, d, c, lab, lx, ly, an] of EDGES) {
+      g += `<path class="fm-wire ${c}" id="${P}${id}" d="${d}" marker-end="url(#${MK[c][0]})"/>`;
+      g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
+    }
+    g += box("Sched", 64, 170, "calendar", ["daily"]);
+    const term = cfg.term ? [0, 1, 2].map(k => `<circle class="pol-dot" cx="${160 + k * 22}" cy="112" r="7"/>`).join("") : "";
+    g += `<g id="${P}Card"><rect class="pol-card" x="136" y="82" width="400" height="478" rx="16"/>${term}<text class="pol-card-t" x="${cfg.term ? 236 : 156}" y="118">${cfg.card}</text>`;
+    // an "after" line is plain text or [[text, style], ...] segments styled like the real console formatters
+    const seg = now => (Array.isArray(now) ? now.map(([t, c]) => `<tspan${c ? ` class="pol-t-${c}"` : ""}>${esc(t)}</tspan>`).join("") : esc(now));
+    cfg.rows.forEach(([was, now], i) => {
+      const y = 168 + i * 100;
+      g += `<g class="pol-row" id="${P}Row${i}"><rect x="146" y="${y - 30}" width="380" height="84" rx="10"/><text class="pol-was" x="162" y="${y}">− ${esc(was)}</text><text class="pol-now" x="162" y="${y + 34}">+ ${seg(now)}</text></g>`;
+    });
+    g += `</g>`;
+    g += agent("Agent", 620, 170, cfg.agentW, cfg.agent);
+    g += `<g class="fm-out pol-chip" id="${P}Look">${chips(330, cfg.chipsA)}</g>`;
+    g += `<g class="fm-out pol-chip" id="${P}Plan">${chip(820, 470, ...cfg.chipB)}</g>`;
+    g += box("Issue", 1130, 170, "issue") + agent("Copilot", 1290, 170, 170, "Copilot") + box("PR", 1620, 170, "pr");
+    g += dev("Dev", 1620, 400, 200, cfg.dev[0], cfg.dev[1]) + box("Merge", 1360, 400, "merge");
+    g += `<g class="pol-ship" id="${P}Ship"><text class="pol-ship-m" x="1180" y="500">Copilot PR · <tspan class="pol-add" id="${P}ShipA"></tspan> <tspan class="pol-del" id="${P}ShipD"></tspan> · merged</text><text class="pol-ship-t" x="1180" y="540" id="${P}ShipT"></text></g>`;
+    g += `<circle class="fm-dot mra-dot" r="8"/>`;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "fm-svg pol-svg");
+    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", cfg.aria);
+    svg.style.setProperty("--c", "#79c0ff");
+    svg.innerHTML = g;
+    const $ = id => svg.querySelector("#" + P + id),
+      dot = svg.querySelector(".mra-dot");
+    const fmt = (v, d) => v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+    const nums = cfg.stats.map(([, sfx]) => h("div", { class: "ct-num" }, "0" + sfx));
+    const stats = h("div", { class: "ct-stats" }, ...cfg.stats.map(([, , lab], i) => h("div", { class: "ct-stat", style: "--a:#79c0ff;--b:#79c0ff" }, nums[i], h("div", { class: "ct-lab" }, lab))));
+    const count = f => nums.forEach((n, i) => (n.textContent = fmt(cfg.stats[i][0] * f, cfg.stats[i][3] || 0) + cfg.stats[i][1]));
+    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+    const STEP = 1000,
+      START = 700,
+      HOLD = 2600,
+      T = [];
+    let END = START;
+    for (const s of SEQ) {
+      T.push(END);
+      END += s[2] || STEP;
+    }
+    const CYC = END + HOLD;
+    let t0 = 0,
+      cyc = -1,
+      popK = -1;
+    const light = nid => {
+      $(nid).classList.add("on");
+      if (nid in LANE) $("Lane" + LANE[nid]).classList.add("on");
+    };
+    const pick = c => {
+      const i = c % cfg.rows.length,
+        [, , title, add, del] = cfg.rows[i];
+      svg.querySelectorAll(".pol-row.pick").forEach(r => r.classList.remove("pick"));
+      $("Row" + i).classList.add("pick");
+      $("ShipA").textContent = "+" + add;
+      $("ShipD").textContent = "−" + del;
+      $("ShipT").textContent = title;
+      return $("Row" + i);
+    };
+    // fixed rows stay fixed for the rest of the visit, so the card fills up with after lines
+    const fix = c => {
+      const row = pick(c);
+      row.classList.remove("pick");
+      row.classList.add("fix");
+      $("Ship").classList.add("on");
+    };
+    // animations off: the whole loop at once, every row fixed, the still example's pull request in the ship caption
+    const still = () => {
+      svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
+      ["Sched", ...SEQ.map(s => s[1])].forEach(light);
+      cfg.rows.forEach((_, i) => i !== cfg.still && fix(i));
+      fix(cfg.still);
+      dot.style.opacity = 0;
+      count(1);
+    };
+    return {
+      svg,
+      stats,
+      enter() {
+        t0 = 0;
+        cyc = -1;
+        svg.querySelectorAll(".fix").forEach(x => x.classList.remove("fix"));
+        count(0);
+      },
+      tick(t) {
+        if (CracktroDeck.reducedMotion()) {
+          if (cyc !== -2) ((cyc = -2), still());
+          t0 = 0;
+          return;
+        }
+        if (!t0) t0 = t;
+        const e = t - t0,
+          c = Math.floor(e / CYC),
+          u = e % CYC;
+        count(ease(Math.min(1, Math.max(0, (e - 600) / 2200))));
+        if (c !== cyc) {
+          cyc = c;
+          svg.querySelectorAll(".on, .hot, .pick").forEach(x => x.classList.remove("on", "hot", "pick"));
+          if (c % cfg.rows.length === 0) svg.querySelectorAll(".fix").forEach(x => x.classList.remove("fix"));
+          light("Sched");
+          popK = -1;
+        }
+        svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
+        if (u < START || u >= END) {
+          dot.style.opacity = 0;
+          return;
+        }
+        let k = 0;
+        while (k + 1 < SEQ.length && T[k + 1] <= u) k++;
+        const [eid, nid, dur = STEP] = SEQ[k],
+          fr = (u - T[k]) / dur,
+          p = $(eid),
+          n = p.getTotalLength(),
+          q = p.getPointAtLength(n * ease(Math.min(1, fr / 0.8)));
+        p.classList.add("hot");
+        if (dot.style.opacity !== "1") sfx.pop(0);
+        dot.style.opacity = 1;
+        dot.setAttribute("cx", q.x);
+        dot.setAttribute("cy", q.y);
+        dot.setAttribute("fill", MK[p.classList[1]][1]);
+        for (let j = 0; j < k; j++) light(SEQ[j][1]);
+        if (fr >= 0.8) {
+          if (popK !== k) {
+            popK = k;
+            sfx.pop(k);
+            if (nid === "Card") pick(cyc);
+            if (nid === "Merge") fix(cyc);
+          }
+          light(nid);
+        }
+      },
+    };
+  };
+
+  // Terminal Stylist: a daily agent audits the CLI's console output (formatters, Lip Gloss, NO_COLOR, TTY) and files one checklist issue; Copilot fixes it. Counts and pull request titles are mined from gh-aw's discussions, issues and merged PRs
+  {
+    pickAgent();
+    resetIndex();
+    // measured: one row per [terminal-stylist] checklist issue, a representative finding from it, and the merged Copilot pull request that closed it (titles shortened)
+    const loop = polishLoop({
+      id: "tst",
+      term: 1,
+      lanes: ["SCAN", "AUDIT", "SHIP"],
+      card: "CONSOLE OUTPUT · pkg/",
+      rows: [
+        ["i ✓ Compiled 3 workflows", [["✓", "ok"], [" Compiled 3 workflows"]], "Respect terminal settings, standardize output", 276, 130],
+        ["i ═══════════════════", [["Dependency Health Report", "hd"]], "Standardize terminal headings and separators", 253, 45],
+        ["- unknown property (3)", [["  • ", "li"], ["unknown property (3)"]], "Use console formatting for lists and warnings", 189, 20],
+        ["WARNING: import not found", [["⚠", "wn"], [" import not found"]], "Format compiler import warnings", 159, 21],
+      ],
+      still: 3,
+      agent: "Terminal Stylist",
+      agentW: 250,
+      chipsA: [
+        [140, "file", "fmt.Print"],
+        [142, "tag", "Lip Gloss"],
+        [168, "tasklist", "NO_COLOR"],
+      ],
+      chipB: [300, "repo", "rechecks last audit"],
+      labels: { e2: ["audits"], e3: ["dedupes"], e4: ["files one", "checklist issue"], e5: ["assigned"] },
+      dev: ["Maintainer", "mona"],
+      aria: "Terminal Stylist loop: every day an agent audits the CLI's console output for formatters, Lip Gloss styles, NO_COLOR and terminal detection, rechecks its last audit, and files one checklist issue that Copilot turns into a merged pull request, flipping each terminal line from before to after",
+      // measured on gh-aw: [terminal-stylist] discussions, then checklist issues and the merged Copilot pull requests that closed them
+      stats: [
+        [45, "", "daily audits as discussions"],
+        [4, "", "issues, all fixed by Copilot"],
+        [1093, "", "lines changed (+877 −216)"],
+        [5.6, " h", "median issue to merge", 1],
+      ],
+    });
+    slides.push({
+      group: "process",
+      under: "improvers",
+      notes:
+        "What: The loop is illustrative. Each day Terminal Stylist reads the Go console output under pkg/: fmt.Print calls, the shared console formatters, Lip Gloss styles, NO_COLOR and terminal detection. It rechecks its previous audit and open work, then files one checklist issue or nothing; Copilot fixes it and a maintainer merges. Measured on gh-aw, snapshot 4 December 2026: 45 daily audits were posted as discussions from 12 October to 28 November; after the switch to issues, all 4 checklist issues (29 November to 2 December) were closed by merged Copilot pull requests, +877 −216 lines, median 5.6 hours from issue to merge. Card lines show one finding per issue; titles are shortened.\nWhy: Small output slips, like a success tick inside an info line or a hand-typed WARNING, pile up and nobody owns them.\nWhen: Use it when a CLI has shared formatters or a style guide that new code keeps bypassing.",
+      enter: loop.enter,
+      tick: loop.tick,
+      el: h(
+        "section",
+        { class: "slide tst" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Polish the terminal · one checklist a day"), h("h2", {}, letters("Terminal "), letters("Stylist", "l-grad"))),
+        loop.svg,
+        loop.stats,
+        h("div", { class: "ct-src" }, "measured · gh-aw discussions 12 Oct–28 Nov, issues 29 Nov–2 Dec 2026 and their Copilot PRs · snapshot 4 Dec 2026 · loop illustrative")
+      ),
+    });
+  }
+
+  // Delight: how the issue a daily UX agent files evolved, from broad plans to grouped one-file tasks to one cookie issue that carries the report and its tasks. Generations, templates and outcomes are mined from gh-aw's issues, discussions and merged PRs
+  {
+    pickAgent();
+    resetIndex();
+    const VW = 1800,
+      VH = 530,
+      CW = 500,
+      GAP = 150;
+    const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    // measured: one card per issue-template generation; title and body skeleton from a real issue of that generation (titles shortened), outcome = how its issues closed
+    const GEN = [
+      {
+        tag: "GEN 1 · JAN 2026",
+        title: ["[plan] Transform README into", "an inviting front door"],
+        labels: ["plan", "delight"],
+        body: ["## Objective", "## Context", "## Approach", "## Files to Review"],
+        scope: "scope: a whole surface",
+        out: "4 issues · no linked PR",
+        bar: [[0, 4]],
+      },
+      {
+        tag: "GEN 2 · MAR–OCT 2026",
+        title: ["Improve compile command help", "text: clarify what gets produced"],
+        labels: ["delight", "cookie"],
+        body: ["> sub-issue of Delight · Issue Group", "### Current Experience", "### Solution", "### File to Modify", "### Success Criteria", "> 📊 footer · ◷ history"],
+        scope: "scope: one file · report in a discussion",
+        out: "13 tasks · 6 merged · 7 not planned",
+        bar: [[6, 13]],
+      },
+      {
+        tag: "GEN 3 · SINCE 29 NOV 2026",
+        title: ["[delight] UX review: setup guide", "toolset gap and scheduled runs"],
+        labels: ["delight", "cookie"],
+        body: ["### Executive Summary", "### 🎯 Actionable Tasks", "  ▸ <details> Task 1 · one file", "    - [ ] ⚠️ → ✅", "> 📊 footer · engine · AIC · history"],
+        scope: "scope: 1–2 one-file tasks · report inside",
+        out: "4 issues · 4 merged PRs",
+        bar: [[4, 4]],
+      },
+    ];
+    const LESSON = [
+      ["one file", "per task"],
+      ["report +", "tasks in", "one issue"],
+    ];
+    let g = "";
+    GEN.forEach((c, i) => {
+      const x = i * (CW + GAP);
+      let s = `<rect class="dlt-card" x="${x}" y="0" width="${CW}" height="${VH}" rx="16"/><text class="dlt-tag" x="${x + 24}" y="40">${c.tag}</text>`;
+      s += `<g class="dlt-ico">${`<circle cx="${x + 36}" cy="84" r="12"/><circle cx="${x + 36}" cy="84" r="3"/>`}</g>`;
+      c.title.forEach((t, k) => (s += `<text class="dlt-title" x="${x + 60}" y="${92 + k * 30}">${esc(t)}</text>`));
+      let lx = x + 60;
+      for (const l of c.labels) {
+        const w = 22 + l.length * 10.5;
+        s += `<g class="dlt-lab${l === "cookie" ? " ck" : ""}"><rect x="${lx}" y="140" width="${w}" height="28" rx="14"/><text x="${lx + w / 2}" y="160">${l}</text></g>`;
+        lx += w + 8;
+      }
+      s += `<line class="dlt-hr" x1="${x + 24}" y1="186" x2="${x + CW - 24}" y2="186"/>`;
+      c.body.forEach((b, k) => (s += `<text class="dlt-body${b.startsWith(">") ? " ft" : ""}" x="${x + 28}" y="${220 + k * 30}">${esc(b)}</text>`));
+      s += `<text class="dlt-scope" x="${x + 28}" y="410">${esc(c.scope)}</text>`;
+      const [m, n] = c.bar[0],
+        bw = CW - 56;
+      s += `<rect class="dlt-track" x="${x + 28}" y="440" width="${bw}" height="22" rx="11"/>`;
+      if (m) s += `<rect class="dlt-fill" x="${x + 28}" y="440" width="${(bw * m) / n}" height="22" rx="11"/>`;
+      if (m < n) s += `<rect class="dlt-miss" x="${x + 28 + (bw * m) / n + (m ? 4 : 0)}" y="440" width="${(bw * (n - m)) / n - (m ? 4 : 0)}" height="22" rx="11"/>`;
+      s += `<text class="dlt-out" x="${x + 28}" y="504">${c.out}</text>`;
+      g += `<g class="dlt-gen" id="dltGen${i}">${s}</g>`;
+      if (i < LESSON.length) {
+        const ax = x + CW + 18;
+        g += `<g class="dlt-step" id="dltStep${i}"><path d="M${ax} 280 H${ax + GAP - 44}" marker-end="url(#dltA)"/>${LESSON[i].map((l, k) => `<text x="${ax + (GAP - 36) / 2}" y="${200 + k * 24 - (LESSON[i].length - 2) * 12}">${l}</text>`).join("")}</g>`;
+      }
+    });
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "dlt-svg");
+    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg.setAttribute("role", "img");
+    svg.setAttribute(
+      "aria-label",
+      "Delight issue templates in three generations: in January broad plan issues with Objective, Context, Approach and Files to Review sections, none closed by a pull request; from March to October one-file task issues grouped under a parent with the report in a separate discussion, 6 of 13 merged; since 29 November one cookie issue holding the report and one or two one-file tasks with checklists, 4 of 4 merged"
+    );
+    svg.innerHTML = `<defs><marker id="dltA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#79c0ff"/></marker></defs>${g}`;
+    const STATS = [
+      [6, "/13", "gen 2 tasks merged"],
+      [21, "", "Oct–Nov reports, no tasks filed"],
+      [4, "/4", "gen 3 issues merged"],
+      [7, " h", "gen 3 median issue to merge"],
+    ];
+    const nums = STATS.map(([, sfx]) => h("div", { class: "ct-num" }, "0" + sfx));
+    const stats = h("div", { class: "ct-stats" }, ...STATS.map(([, , lab], i) => h("div", { class: "ct-stat", style: "--a:#79c0ff;--b:#79c0ff" }, nums[i], h("div", { class: "ct-lab" }, lab))));
+    const count = f => nums.forEach((n, i) => (n.textContent = Math.round(STATS[i][0] * f) + STATS[i][1]));
+    // k = generations shown; steps advance on a timer or with →, and the last step lights every card
+    const STEP = 3600;
+    let t0 = 0,
+      k = -1,
+      man = 0;
+    const show = n => {
+      if (n === k) return;
+      if (n > k && n > 0) sfx.pop(n);
+      k = n;
+      GEN.forEach((_, i) => {
+        const el = svg.querySelector("#dltGen" + i);
+        el.classList.toggle("on", i <= n);
+        el.classList.toggle("cur", i === n || n >= GEN.length);
+      });
+      LESSON.forEach((_, i) => svg.querySelector("#dltStep" + i).classList.toggle("on", i < n));
+    };
+    slides.push({
+      group: "process",
+      under: "improvers",
+      notes:
+        "What: Delight is a daily agent that samples a few user-facing touchpoints (docs pages, CLI help, workflow messages, validation errors) and rates them for clarity, tone and trust. The slide shows how the issue it files evolved, measured on gh-aw, snapshot 4 December 2026. January: broad plan issues covering a whole surface; all 4 were closed, none by a pull request. March to October: one-file task issues with a footer and history link, grouped under a parent issue while the report lived in a discussion; Copilot merged 6 of 13 and 7 were closed as not planned. 20 October to 29 November: 21 discussion reports and no task issues. Since 29 November: one cookie issue that holds the report and one or two one-file tasks with checklists; all 4 were closed by merged Copilot pull requests, median 7 hours from issue to merge. Titles are shortened.\nWhy: The template is the agent's interface to Copilot and reviewers: small scope, context and a checklist in one place turn findings into merges.\nWhen: Use it when an audit agent's findings stall; read how its issues close and reshape the template.",
+      enter() {
+        t0 = 0;
+        k = -1;
+        man = 0;
+        show(0);
+        count(0);
+      },
+      tick(t) {
+        if (CracktroDeck.reducedMotion()) {
+          show(GEN.length);
+          count(1);
+          return;
+        }
+        if (!t0) t0 = t;
+        const e = t - t0;
+        count(Math.min(1, Math.max(0, (e - 600) / 2200)));
+        if (!man) show(Math.min(GEN.length, Math.floor(e / STEP)));
+      },
+      onNext() {
+        if (k >= GEN.length) return false;
+        man = 1;
+        show(k + 1);
+        return true;
+      },
+      onPrev() {
+        if (k <= 0) return false;
+        man = 1;
+        show(k - 1);
+        return true;
+      },
+      el: h(
+        "section",
+        { class: "slide dlt" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Sweat the small stuff · the issue template learns"), h("h2", {}, letters("Delight", "l-grad"))),
+        svg,
+        stats,
+        h("div", { class: "ct-src" }, "measured · gh-aw delight issues Jan–Dec 2026, discussions 20 Oct–29 Nov and Copilot PRs · snapshot 4 Dec 2026")
       ),
     });
   }

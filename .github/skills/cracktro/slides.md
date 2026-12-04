@@ -1042,6 +1042,46 @@ Go, golang, dependencies, modules, releases, upgrades
 - So it reads release notes so the team does not have to?
 - Exactly, and it files review issues that Copilot then turns into fixes. Upgrades stop piling up.
 
+### Terminal Stylist {#terminal-stylist}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A daily agent audits the CLI's console output against the shared formatters and terminal settings, then files one checklist issue that Copilot fixes, turning plain or hand-typed lines into consistently styled ones.
+
+#### Keywords
+
+terminal, console output, CLI, styling, formatting, prettify, before and after, warnings, headings, Lip Gloss, NO_COLOR, TTY, consistency, checklist issue
+
+#### Captions
+
+- Next, the terminal. A CLI's output drifts one hand-typed warning at a time.
+- Every day an agent audits the console output against our shared formatters and terminal settings.
+- A hand-typed WARNING becomes a yellow warning line; a row of equals signs becomes a real heading.
+- And it opens a ticket for every nit?
+- No, one checklist issue a day at most. Copilot fixes it and a maintainer merges.
+
+### Delight {#delight}
+
+#### Summary
+
+A daily UX agent's issue template evolved from broad plans, to grouped one-file tasks with the report elsewhere, to one cookie issue holding the report and its one-file tasks; small scope plus context in one issue turned findings into merges.
+
+#### Keywords
+
+issue template, template evolution, user experience, UX, polish, safe outputs, create-issue, cookie label, sub-issues, group, footer, checklist, single-file tasks, documentation, CLI help, error messages
+
+#### Captions
+
+- Then there is delight: a daily agent that reviews docs, help texts and error messages.
+- What changed most was not the reviewer but the issue it files.
+- First, broad plans. None of them shipped as a pull request.
+- Then one-file tasks, with the report kept in a separate discussion. About half merged.
+- Now a single issue holds the report and one or two small tasks. So far, every one has merged within a day.
+
 ### Continuous Web Accessibility {#continuous-web-accessibility}
 
 #### Notes
