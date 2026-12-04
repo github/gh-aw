@@ -70,8 +70,10 @@ func TestLifecycleSubmitDispatchBindFinishRelease(t *testing.T) {
 	require.Equal(t, Stats{Work: 2, Completed: 1, Cancelled: 1, Claims: 2, Transactions: len(exhausted), Nodes: 2}, state.Stats)
 }
 
-func TestReplayRejectsNonV4AndDuplicateRequests(t *testing.T) {
+func TestReplayRejectsOtherVersionsAndDuplicateRequests(t *testing.T) {
 	_, err := ReplayLog([]byte(`{"version":3}` + "\n"))
+	requireCode(t, err, "unsupported_protocol")
+	_, err = ReplayLog([]byte(`{"version":4}` + "\n"))
 	requireCode(t, err, "unsupported_protocol")
 	log := testSubmit(t, nil, testWork(t, "a", nil))
 	duplicate := log[0]

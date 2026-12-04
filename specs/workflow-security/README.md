@@ -48,6 +48,7 @@ sandboxed agent principal, even when GitHub Actions runs both in the same job.
 | Pre-activation bot allowlist | [`BotAllowlistAdmission.tla`](BotAllowlistAdmission.tla) | `on.bots` matches only verified `Bot` accounts, User accounts fall through to `on.roles`, account-type lookups fail closed, and an uninstalled Bot is admitted only on `repository_dispatch` or, for an allowlisted Copilot identity, on `pull_request` and `pull_request_target`. |
 | Patch/bundle application | [`SafeOutputTransport.tla`](SafeOutputTransport.tla) | Captured bytes, trusted transformations, private snapshots, publication retries, sticky failures, bounded local checking cost, and finally cleanup. |
 | Issue relationships | [`IssueRelationshipAuthorization.tla`](IssueRelationshipAuthorization.tla) | Resolved repository authorization before reads, writes, or per-item mention lookups; fixed/triggering parents, staged isolation, and deferred revalidation. |
+| Discussion and dispatch targets | [`SafeOutputTargetAuthorization.tla`](SafeOutputTargetAuthorization.tla) | Wildcard-only discussion overrides and deferral, routed context, frozen authorization targets, and fail-closed, case-insensitive repository-dispatch policy. |
 | Bundle Git operations | [`SafeOutputGit.tla`](SafeOutputGit.tla) | Explicit prerequisite recovery, offline optional discovery, bounded comparison/history work, credential roles, and separate size/protection provenance. |
 | Host-side MCP compilation | [`MCPCompile.tla`](MCPCompile.tla) | Startup write capability, actor authorization, early option rejection, filesystem isolation, cached-only imports, repository-root cache selection, validation, and write-enabled emission. |
 | Post-agent host copies | [`HostArtifactCopy.tla`](HostArtifactCopy.tla) | Planted leaf, parent, and source links in agent-writable trees; no-follow copy, fail-closed refusal, `actions`-excluding consolidation, the secret-bearing trusted module load, and privacy-preserving copy diagnostics (CTR-040). |
@@ -104,6 +105,49 @@ TLA2TOOLS_JAR=/path/to/tla2tools.jar JAVA_BIN=/path/to/java \
 
 The checksum-pinned wrapper retains model/config hashes, state counts, logs,
 and counterexample traces, and rejects tooling failures as evidence.
+
+## Discussion and repository-dispatch authorization
+
+[`SafeOutputTargetAuthorization.tla`](SafeOutputTargetAuthorization.tla) models
+the [safe-output target contract](../../docs/src/content/docs/specs/safe-outputs-specification.md#discussion-target-policy).
+It separates discussion-number selection from repository-dispatch authorization;
+the case-sensitive issue-relationship policy above is unchanged.
+
+| Runtime boundary | Model transitions / invariants | Regression tests in `actions/setup/js/` |
+|---|---|---|
+| `safe_outputs_handlers.cjs` discussion egress | `Egress`, `EgressContextRequired`, `WildcardNumberRequired` | `safe_outputs_handlers.test.cjs` |
+| `update_context_helpers.cjs:resolveDiscussionTarget`, used by update and close handlers | `PrepareDiscussion`, `TrustedDiscussion`, `RoutedContextAvailable` | `update_discussion.test.cjs`, `close_discussion.test.cjs` |
+| `safe_output_handler_manager.cjs` effective targets and prepared invocation defaults | `Retry`, `Mutate`, `AuthorizeDiscussion`, `EffectiveDeferralOnly`, `DeferredBeforeAuthorization`, `BoundEffect` | `safe_output_handler_manager_authorization.test.cjs` |
+| `dispatch_repository.cjs` selection and policy check | `PrepareDispatch`, `DispatchContainment`, `DispatchAvailability`, `BoundEffect` | `dispatch_repository.test.cjs` |
+
+The finite model covers update/close, triggering (including omitted), fixed and
+wildcard selectors, native/routed/missing context, missing/numeric/temporary
+references, one deferred retry, and mutation during the authority wait.
+Dispatch covers absent/concrete/wildcard/pattern defaults, five allowlist classes,
+five concrete slugs including case variants, omitted and wildcard messages, and
+staged/live execution. All effects require authorization and preserve the prepared
+target; staged and rejected operations have no effects. The authority is abstracted
+as allowing prepared discussion invocations, not as a model of its OIDC protocol.
+
+Thirteen synthetic faults test message overrides, ignored-ID deferral, egress
+bypasses, raw-context lookup, live-context/temporary-map rereads, empty-allowlist
+and wildcard/context-default authorization, case-sensitive denial, destination
+case rewriting, and staged effects. Nine witnesses establish successful update,
+close, routed and frozen-context operations, effective and ignored temporary IDs,
+authorized dispatch, wildcard-allowlist dispatch, and rejected dispatch.
+
+Slug parsing, actual glob evaluation, discussion repository policy, API lookups,
+payload construction, counters, concurrent invocations, and authority denial or
+expiry are outside this model. There is no fairness, liveness, or implementation
+refinement claim; concrete behavior remains covered by the mapped runtime tests.
+The existing checksum-pinned checker runs the model in its default `all` suite
+and supports a focused run:
+
+```bash
+TLA2TOOLS_JAR=/path/to/tla2tools.jar JAVA_BIN=/path/to/java \
+  python3 specs/workflow-security/check.py --model safe-output-targets \
+  --results /tmp/safe-output-target-results
+```
 
 ## Cache lifecycle and read-only boundaries
 

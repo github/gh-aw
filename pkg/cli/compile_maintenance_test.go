@@ -609,7 +609,7 @@ func TestCompileDirectoryWorkQueueScheduleConflictsAreFatal(t *testing.T) {
 				data := &workflow.WorkflowData{
 					Name: "worker", WorkflowID: "worker",
 					Tools:           map[string]any{"work-queue": map[string]any{"worker": true}},
-					WorkQueuePolicy: &workflow.WorkQueuePolicyConfig{PolicyJSON: `{"version":4}`},
+					WorkQueuePolicy: &workflow.WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`},
 				}
 				err := runPostProcessingForDirectory(context.Background(), workflow.NewCompiler(), []*workflow.WorkflowData{data}, CompileConfig{Strict: strict}, ".github/workflows", root, 0, 0)
 				if !errors.Is(err, workflow.ErrWorkQueueDispatchSchedule) {

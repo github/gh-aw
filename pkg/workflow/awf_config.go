@@ -95,6 +95,9 @@ type AWFConfigFile struct {
 	// Container contains container execution configuration.
 	Container *AWFContainerConfig `json:"container,omitempty"`
 
+	// Environment controls which host environment variables reach the agent container.
+	Environment *AWFEnvironmentConfig `json:"environment,omitempty"`
+
 	// CloudHypervisor contains Cloud Hypervisor microVM execution configuration.
 	CloudHypervisor *AWFCloudHypervisorConfig `json:"cloudHypervisor,omitempty"`
 
@@ -329,6 +332,14 @@ type AWFContainerConfig struct {
 	// ContainerWorkDir selects the guest working directory.
 	ContainerWorkDir string `json:"containerWorkDir,omitempty"`
 
+	// Mounts are custom volume mounts ("host:container[:ro|rw]").
+	// Maps to: --mount <spec> (CLI --mount flags replace this list entirely)
+	Mounts []string `json:"mounts,omitempty"`
+
+	// MemoryLimit is the Docker memory limit for the agent container (e.g. "4g").
+	// Maps to: --memory-limit <value>
+	MemoryLimit string `json:"memoryLimit,omitempty"`
+
 	// Images is the closed manifest of digest-pinned AWF infrastructure images,
 	// keyed by AWF image role (squid, agent, apiProxy, ...). Mapped from the
 	// sandbox.agent.images frontmatter field. When present, AWF fails closed
@@ -391,6 +402,21 @@ type AWFLoggingConfig struct {
 	// AuditDir is the directory path for audit logs (policy-manifest.json, squid.conf, etc).
 	// Maps to: --audit-dir <path>
 	AuditDir string `json:"auditDir,omitempty"`
+
+	// LogLevel is the AWF log verbosity (debug, info, warn, error).
+	// Maps to: --log-level <level>
+	LogLevel string `json:"logLevel,omitempty"`
+}
+
+// AWFEnvironmentConfig is the "environment" section of the AWF config file.
+type AWFEnvironmentConfig struct {
+	// EnvAll forwards all host environment variables into the agent container.
+	// Maps to: --env-all
+	EnvAll bool `json:"envAll,omitempty"`
+
+	// ExcludeEnv lists variable names withheld when EnvAll is true.
+	// Maps to: --exclude-env <name> (repeatable)
+	ExcludeEnv []string `json:"excludeEnv,omitempty"`
 }
 
 // AWFChrootConfig is the "chroot" section of the AWF config file.

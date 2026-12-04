@@ -47,7 +47,7 @@ describe("worker activation snapshot", () => {
     expect(binds).toHaveLength(1);
     expect(binds[0].operations).toEqual([{ kind: "Bound", dispatch_id: queue.dispatchId, run_id: "200", run_attempt: 1 }]);
     expect(bound.state.dispatches.get(queue.dispatchId)).toMatchObject({ state: "bound", run: { run_id: "200", run_attempt: 1 } });
-    expect(snapshot).toMatchObject({ version: 4, sha: bound.sha, role: "worker", worker: queue.assignment, origin: { role: "worker", run_id: "200", run_attempt: 1 } });
+    expect(snapshot).toMatchObject({ version: 5, sha: bound.sha, role: "worker", worker: queue.assignment, origin: { role: "worker", run_id: "200", run_attempt: 1 } });
     expect(snapshot).not.toHaveProperty("captured_at");
     expect(options.core.setOutput).toHaveBeenCalledWith("work_queue_assignment_settled", "false");
 
@@ -182,14 +182,14 @@ describe("nonworker activation snapshot", () => {
     vi.stubEnv("GITHUB_WORKFLOW_REF", `owner/repo/${dispatcher.workflow}@refs/heads/main`);
     const before = await ledger(queue.githubClient);
     const snapshot = await main({ githubClient: queue.githubClient, context: { repo: { owner: "owner", repo: "repo" }, runId: 100, runAttempt: 1, payload: {} }, core: core(), snapshotPath: snapshotPath() });
-    expect(snapshot).toMatchObject({ version: 4, sha: before.sha, role: "dispatcher", worker: null, origin: { role: "dispatcher" } });
+    expect(snapshot).toMatchObject({ version: 5, sha: before.sha, role: "dispatcher", worker: null, origin: { role: "dispatcher" } });
     expect((await ledger(queue.githubClient)).sha).toBe(before.sha);
   });
 
   it("captures an absent queue for an observer", async () => {
     const fake = fakeQueueGitHub();
     const snapshot = await main({ githubClient: fake.githubClient, context: { repo: { owner: "owner", repo: "repo" }, payload: {} }, core: core(), role: "observer", snapshotPath: snapshotPath() });
-    expect(snapshot).toMatchObject({ version: 4, sha: null, transactionLog: "", role: "observer", worker: null });
+    expect(snapshot).toMatchObject({ version: 5, sha: null, transactionLog: "", role: "observer", worker: null });
   });
 
   it("rejects an observer that was handed an assignment", async () => {

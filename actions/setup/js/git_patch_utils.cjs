@@ -13,6 +13,9 @@
  */
 
 const fs = require("fs");
+const path = require("path");
+const zlib = require("zlib");
+const { spawnSync } = require("child_process");
 
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { execLocalGitSync: execGitSync } = require("./git_helpers.cjs");
@@ -130,23 +133,67 @@ function buildExcludePathspecs(excludedFiles) {
  *     before the first "@@" and are never inside a hunk.
  *   - A new "diff " line flushes the current file's net contribution and resets
  *     per-file counters.
+ *   - Binary files carry no hunks. For a "GIT binary patch" (`git diff --binary`)
+ *     the resulting file size from the first (forward) block is counted as added
+ *     bytes: N for "literal N", or the target size decoded from a "delta N" block
+ *     (N is only the delta payload size). An undecodable delta or a bare
+ *     "Binary files ... differ" line yields Infinity to fail closed.
  *
  * @param {string} patchContent - Output of `git diff` (unified diff format)
- * @returns {number} Sum of per-file net added bytes (≥ 0)
+ * @returns {number} Sum of per-file net added bytes (≥ 0), or Infinity when a binary size is unknown
  */
 function getPatchDiffSizeBytes(patchContent) {
   let inHunk = false;
+  let inBinaryPatch = false;
+  let binaryCounted = false;
+  /** @type {{ size: number, lines: string[] } | null} */
+  let pendingDelta = null;
   let fileAdd = 0;
   let fileDel = 0;
   let total = 0;
+  const flushDelta = () => {
+    if (pendingDelta) {
+      fileAdd += getGitBinaryDeltaTargetSize(pendingDelta.lines, pendingDelta.size);
+      pendingDelta = null;
+    }
+  };
   for (const line of patchContent.split("\n")) {
     if (line.startsWith("diff ")) {
+      flushDelta();
       total += Math.max(0, fileAdd - fileDel);
       fileAdd = 0;
       fileDel = 0;
       inHunk = false;
+      inBinaryPatch = false;
+      binaryCounted = false;
     } else if (line.startsWith("@@")) {
       inHunk = true;
+    } else if (!inHunk && line.startsWith("Binary files ") && line.endsWith(" differ")) {
+      return Infinity;
+    } else if (!inHunk && line === "GIT binary patch") {
+      inBinaryPatch = true;
+      continue;
+    }
+    if (inBinaryPatch) {
+      if (pendingDelta) {
+        if (line === "") {
+          flushDelta();
+        } else {
+          pendingDelta.lines.push(line);
+        }
+        continue;
+      }
+      const sizeMatch = line.match(/^(literal|delta) (\d+)$/);
+      if (sizeMatch && !binaryCounted) {
+        binaryCounted = true;
+        if (sizeMatch[1] === "literal") {
+          fileAdd += Number(sizeMatch[2]);
+        } else {
+          // "delta N" gives the delta payload size, not the resulting file size.
+          pendingDelta = { size: Number(sizeMatch[2]), lines: [] };
+        }
+      }
+      continue;
     }
     if (inHunk) {
       if (line.startsWith("+")) {
@@ -156,16 +203,74 @@ function getPatchDiffSizeBytes(patchContent) {
       }
     }
   }
+  flushDelta();
   total += Math.max(0, fileAdd - fileDel);
   return total;
+}
+
+const GIT_BASE85_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+-;<=>?@^_`{|}~";
+
+/**
+ * Decode the resulting (target) file size from a "GIT binary patch" delta block.
+ *
+ * Each data line is a length character (A-Z = 1-26, a-z = 27-52 bytes) followed
+ * by git base85 data; the decoded bytes are a zlib stream whose inflated payload
+ * starts with two varints: the source size and the target size.
+ *
+ * @param {string[]} lines - Encoded data lines of the delta block
+ * @param {number} deltaSize - Declared inflated delta size
+ * @returns {number} Target file size, or Infinity when the block cannot be decoded
+ */
+function getGitBinaryDeltaTargetSize(lines, deltaSize) {
+  try {
+    /** @type {number[]} */
+    const bytes = [];
+    for (const line of lines) {
+      const lenChar = line.charCodeAt(0);
+      let len;
+      if (lenChar >= 65 && lenChar <= 90) len = lenChar - 64;
+      else if (lenChar >= 97 && lenChar <= 122) len = lenChar - 96 + 26;
+      else return Infinity;
+      const data = line.slice(1);
+      if (data.length !== Math.ceil(len / 4) * 5) return Infinity;
+      const lineBytes = [];
+      for (let i = 0; i < data.length; i += 5) {
+        let acc = 0;
+        for (let j = 0; j < 5; j++) {
+          const digit = GIT_BASE85_ALPHABET.indexOf(data[i + j]);
+          if (digit < 0) return Infinity;
+          acc = acc * 85 + digit;
+        }
+        if (acc > 0xffffffff) return Infinity;
+        lineBytes.push((acc >>> 24) & 0xff, (acc >>> 16) & 0xff, (acc >>> 8) & 0xff, acc & 0xff);
+      }
+      bytes.push(...lineBytes.slice(0, len));
+    }
+    const inflated = zlib.inflateSync(Buffer.from(bytes), { maxOutputLength: Math.max(1, deltaSize) });
+    let pos = 0;
+    const readVarint = () => {
+      let value = 0;
+      let shift = 0;
+      for (;;) {
+        if (pos >= inflated.length || shift > 49) throw new Error("truncated delta header");
+        const byte = inflated[pos++];
+        value += (byte & 0x7f) * 2 ** shift;
+        shift += 7;
+        if (!(byte & 0x80)) return value;
+      }
+    };
+    readVarint();
+    return readVarint();
+  } catch {
+    return Infinity;
+  }
 }
 
 /**
  * Compute the net patch diff size for staged changes (git diff --cached).
  *
- * Returns the net bytes added by the staged diff: additions minus deletions,
- * clamped to zero.  This is the "diff size" used to enforce max-patch-size on
- * repo-memory pushes.
+ * Text files use per-file net diff accounting. Files containing NUL bytes on
+ * either side count their full staged blob size, independently of attributes.
  *
  * @param {Object} options
  * @param {(args: string[], opts?: Record<string, any>) => string} options.execGitSyncFn
@@ -177,12 +282,65 @@ function getStagedPatchDiffSizeBytes({ execGitSyncFn, cwd, pathspecs }) {
   if (Array.isArray(pathspecs) && pathspecs.length === 0) {
     return 0;
   }
-  const args = ["diff", "--cached", "--no-renames"];
+  const args = ["diff", "--cached", "--no-renames", "--no-abbrev", "--raw", "-z"];
   if (Array.isArray(pathspecs)) {
     args.push("--", ...pathspecs);
   }
-  const patchContent = execGitSyncFn(args, { stdio: "pipe", cwd });
-  return getPatchDiffSizeBytes(patchContent);
+  const raw = execGitSyncFn(args, { stdio: "pipe", cwd });
+  if (!raw) return 0;
+  const fields = raw.split("\0");
+  if (fields.pop() !== "" || fields.length % 2 !== 0) throw new Error("Invalid staged diff metadata");
+  const changes = [];
+  const ids = new Set();
+  for (let i = 0; i < fields.length; i += 2) {
+    const match = fields[i].match(/^:(\d{6}) (\d{6}) ([0-9a-f]{40,64}) ([0-9a-f]{40,64}) ([A-Z])$/);
+    if (!match || !fields[i + 1] || fields[i + 1].includes("\ufffd") || !["A", "M", "D", "T"].includes(match[5])) {
+      throw new Error("Invalid staged diff metadata");
+    }
+    // A deletion contributes zero regardless of its previous content.
+    if (match[5] === "D") continue;
+    const oldBlob = match[1] !== "000000" && match[1] !== "160000" ? match[3] : null;
+    const newBlob = match[2] !== "000000" && match[2] !== "160000" ? match[4] : null;
+    if (oldBlob) ids.add(oldBlob);
+    if (newBlob) ids.add(newBlob);
+    changes.push({ path: fields[i + 1], oldBlob, newBlob });
+  }
+  const blobs = inspectStagedBlobs([...ids], cwd);
+  let total = 0;
+  const textPaths = [];
+  for (const change of changes) {
+    const oldBlob = change.oldBlob && blobs[change.oldBlob];
+    const newBlob = change.newBlob && blobs[change.newBlob];
+    if (oldBlob?.binary || newBlob?.binary) {
+      total += newBlob?.size || 0;
+    } else {
+      textPaths.push(`:(literal)${change.path}`);
+    }
+  }
+  // Keep argument lists bounded on repositories with many staged files.
+  for (let i = 0; i < textPaths.length; i += 100) {
+    const patch = execGitSyncFn(["diff", "--cached", "--no-renames", "--text", "--no-ext-diff", "--no-textconv", "--", ...textPaths.slice(i, i + 100)], { stdio: "pipe", cwd });
+    total += getPatchDiffSizeBytes(patch);
+  }
+  return total;
+}
+
+/**
+ * @param {string[]} ids
+ * @param {string | undefined} cwd
+ * @returns {Record<string, {size: number, binary: boolean}>}
+ */
+function inspectStagedBlobs(ids, cwd) {
+  if (!ids.length) return {};
+  const result = spawnSync(process.execPath, [path.join(__dirname, "staged_blob_reader.cjs")], {
+    cwd,
+    input: JSON.stringify(ids),
+    encoding: "utf8",
+    maxBuffer: 100 * 1024 * 1024,
+    timeout: 60_000,
+  });
+  if (result.error || result.status !== 0) throw new Error("Unable to inspect staged Git blobs");
+  return JSON.parse(result.stdout);
 }
 
 /**

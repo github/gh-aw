@@ -15,7 +15,7 @@ import (
 )
 
 // workClearEnvironment isolates clear from CI detection, the checkout's aw.json
-// (max_attempts defaults to 3) and the REST API: v4 clear only uses the Git ledger.
+// (max_attempts defaults to 3) and the REST API: v5 clear only uses the Git ledger.
 func workClearEnvironment(t *testing.T) {
 	t.Helper()
 	for _, name := range []string{"CI", "CONTINUOUS_INTEGRATION", "GITHUB_ACTIONS", "COPILOT_AGENT_SESSION_ID"} {

@@ -4,12 +4,12 @@ import { main } from "./steer_work_queue_issue.cjs";
 import { replayTransactions } from "./work_queue_replay.cjs";
 import { commit, fakeQueueGitHub, ledgerText, projector, submit, work } from "./work_queue_test_helpers.cjs";
 
-const resource = { kind: "issue", host: "github.com", repository: "owner/repo", repository_id: "77", resource_id: "1000", number: "1" };
+const tracker = { kind: "issue", host: "github.com", repository: "owner/repo", repository_id: "77", resource_id: "1000", number: "1" };
 
 /** @param {any[]} [log] */
 function linkedLog(log = submit([], [work("a")])) {
-  const link = { kind: "IssueLink", work_id: work("a").work_id, resource };
-  return commit(log, projector, "issue_link", { operations: [link] }, [link]);
+  const link = { kind: "TrackerLink", work_id: work("a").work_id, tracker };
+  return commit(log, projector, "tracker_link", { operations: [link] }, [link]);
 }
 
 function commentEvent({ body = "Only touch Go files", login = "maintainer", type = "User", id = 31, action = "created", issueId = 1000 } = {}) {

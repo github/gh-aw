@@ -1270,12 +1270,12 @@ describe("safe_outputs_handlers", () => {
     it("should wrap staging copy failures for absolute-path files", () => {
       const srcFile = path.join(testWorkspaceDir, "copy-fail.png");
       fs.writeFileSync(srcFile, "png data");
-      const originalCopyFileSync = fs.copyFileSync;
-      const copySpy = vi.spyOn(fs, "copyFileSync").mockImplementation((source, destination, mode) => {
-        if (source === srcFile) {
+      const originalOpenSync = fs.openSync;
+      const copySpy = vi.spyOn(fs, "openSync").mockImplementation((filename, ...args) => {
+        if (String(filename).endsWith(`${path.sep}copy-fail.png`)) {
           throw new Error("disk full");
         }
-        return originalCopyFileSync.call(fs, source, destination, mode);
+        return originalOpenSync.call(fs, filename, ...args);
       });
 
       try {
@@ -1389,10 +1389,10 @@ describe("safe_outputs_handlers", () => {
       fs.writeFileSync(path.join(srcDir, "chart.png"), "same chart");
       handlers.uploadArtifactHandler({ path: srcDir });
 
-      const copySpy = vi.spyOn(fs, "copyFileSync");
+      const stageSpy = vi.spyOn(fs, "mkdtempSync");
       expect(() => handlers.uploadArtifactHandler({ path: srcDir })).not.toThrow();
 
-      expect(copySpy).not.toHaveBeenCalled();
+      expect(stageSpy).not.toHaveBeenCalled();
     });
 
     it("should remove a partial directory copy so the same source can be retried", () => {
@@ -1401,9 +1401,10 @@ describe("safe_outputs_handlers", () => {
       fs.writeFileSync(path.join(srcDir, "a.png"), "first chart");
       const secondFile = path.join(srcDir, "sub", "b.png");
       fs.writeFileSync(secondFile, "second chart");
-      const copySpy = vi.spyOn(fs, "copyFileSync").mockImplementation((source, dest) => {
-        if (source === secondFile) throw new Error("disk full");
-        fs.writeFileSync(dest, fs.readFileSync(source));
+      const originalOpenSync = fs.openSync;
+      const copySpy = vi.spyOn(fs, "openSync").mockImplementation((filename, ...args) => {
+        if (String(filename).endsWith(`${path.sep}b.png`)) throw new Error("disk full");
+        return originalOpenSync.call(fs, filename, ...args);
       });
 
       expect(() => handlers.uploadArtifactHandler({ path: srcDir })).toThrow(/disk full/);
@@ -1627,15 +1628,16 @@ describe("safe_outputs_handlers", () => {
       fs.writeFileSync(firstFile, "complete report");
       fs.writeFileSync(secondFile, kind === "same" ? "complete report" : "");
       const stagedPath = path.join(testStagingDir, "gh-aw", "safeoutputs", "upload-code-coverage", "lcov.info");
-      const originalCopy = fs.copyFileSync;
-      const copySpy = vi.spyOn(fs, "copyFileSync").mockImplementation((source, destination, flags) => {
-        if (source === firstFile) {
-          fs.writeFileSync(destination, "");
+      const originalFchmod = fs.fchmodSync;
+      let overlapped = false;
+      // fchmodSync runs once the first temporary copy is fully written, before it is published.
+      const copySpy = vi.spyOn(fs, "fchmodSync").mockImplementation((fd, mode) => {
+        if (!overlapped) {
+          overlapped = true;
           handlers.uploadCodeCoverageHandler({ file: secondFile });
           expect(fs.readFileSync(stagedPath, "utf8")).toBe(kind === "same" ? "complete report" : "");
-          fs.unlinkSync(destination);
         }
-        return originalCopy.call(fs, source, destination, flags);
+        return originalFchmod.call(fs, fd, mode);
       });
 
       try {
@@ -1661,11 +1663,10 @@ describe("safe_outputs_handlers", () => {
       const stagedDir = path.join(testStagingDir, "gh-aw", "safeoutputs", "upload-code-coverage");
       const failureSpy =
         failure === "copy"
-          ? vi.spyOn(fs, "copyFileSync").mockImplementation((_source, destination) => {
-              fs.writeFileSync(destination, "partial");
+          ? vi.spyOn(fs, "writeSync").mockImplementation(() => {
               throw new Error("disk full");
             })
-          : vi.spyOn(fs, "chmodSync").mockImplementation(() => {
+          : vi.spyOn(fs, "fchmodSync").mockImplementation(() => {
               throw new Error("disk full");
             });
       try {
@@ -1792,6 +1793,15 @@ describe("safe_outputs_handlers", () => {
       const responseData = JSON.parse(result.content[0].text);
       expect(responseData.result).toBe("error");
       expect(responseData.error).toContain("requires discussion_number");
+      expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+    });
+
+    it("should require explicit discussion_number when close_discussion target is '*'", () => {
+      const wildcardHandlers = createHandlers(mockServer, mockAppendSafeOutput, { close_discussion: { target: "*" } });
+      const result = wildcardHandlers.closeDiscussionHandler({ body: "Resolved." });
+
+      expect(result.isError).toBe(true);
+      expect(JSON.parse(result.content[0].text).error).toContain("requires discussion_number");
       expect(mockAppendSafeOutput).not.toHaveBeenCalled();
     });
 
@@ -5987,10 +5997,14 @@ describe("safe_outputs_handlers", () => {
       }
     });
 
-    it("should write entry when explicit discussion_number is provided", () => {
+    it("should reject an explicit discussion_number without discussion context", () => {
       const result = handlers.updateDiscussionHandler({ discussion_number: 7, body: "Updated body" });
-      expect(result.isError).toBeUndefined();
-      expect(mockAppendSafeOutput).toHaveBeenCalledWith(expect.objectContaining({ type: "update_discussion", discussion_number: 7 }));
+      expect(result.isError).toBe(true);
+      const responseData = JSON.parse(result.content[0].text);
+      expect(responseData.error).toContain('"push"');
+      expect(responseData.error).toContain("update-discussion: target: '*'");
+      expect(responseData.error).toContain("discussion_number");
+      expect(mockAppendSafeOutput).not.toHaveBeenCalled();
     });
 
     it("should write entry when in discussion context with no explicit number", () => {
@@ -6035,10 +6049,14 @@ describe("safe_outputs_handlers", () => {
       }
     });
 
-    it("should write entry when explicit discussion_number is provided", () => {
+    it("should reject an explicit discussion_number without discussion context", () => {
       const result = handlers.closeDiscussionHandler({ discussion_number: 2 });
-      expect(result.isError).toBeUndefined();
-      expect(mockAppendSafeOutput).toHaveBeenCalledWith(expect.objectContaining({ type: "close_discussion", discussion_number: 2 }));
+      expect(result.isError).toBe(true);
+      const responseData = JSON.parse(result.content[0].text);
+      expect(responseData.error).toContain('"push"');
+      expect(responseData.error).toContain("close-discussion: target: '*'");
+      expect(responseData.error).toContain("discussion_number");
+      expect(mockAppendSafeOutput).not.toHaveBeenCalled();
     });
 
     it("should write entry when in discussion context with no explicit number", () => {
@@ -6051,6 +6069,51 @@ describe("safe_outputs_handlers", () => {
       } finally {
         global.context = savedContext;
       }
+    });
+  });
+
+  describe.each([
+    ["update_discussion", "updateDiscussionHandler", { body: "Updated" }],
+    ["close_discussion", "closeDiscussionHandler", { body: "Resolved" }],
+  ])("%s target context validation", (toolName, handlerName, args) => {
+    it("rejects an explicit number with explicitly configured triggering target on schedule", () => {
+      const savedContext = global.context;
+      global.context = { ...global.context, eventName: "schedule", payload: {} };
+      try {
+        const h = createHandlers(mockServer, mockAppendSafeOutput, { [toolName]: { target: "triggering" } });
+        const result = h[handlerName]({ ...args, discussion_number: 42 });
+        expect(result.isError).toBe(true);
+        expect(JSON.parse(result.content[0].text).error).toContain('"schedule"');
+        expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+      } finally {
+        global.context = savedContext;
+      }
+    });
+
+    it.each(["discussion", "discussion_comment"])("accepts an explicit number in %s context", eventName => {
+      const savedContext = global.context;
+      global.context = { ...global.context, eventName, payload: { discussion: { number: 3 } } };
+      try {
+        const result = handlers[handlerName]({ ...args, discussion_number: 42 });
+        expect(result.isError).toBeUndefined();
+        expect(mockAppendSafeOutput).toHaveBeenCalledWith(expect.objectContaining({ type: toolName, discussion_number: 42 }));
+      } finally {
+        global.context = savedContext;
+      }
+    });
+
+    it("accepts a wildcard target with an explicit number without discussion context", () => {
+      const h = createHandlers(mockServer, mockAppendSafeOutput, { [toolName]: { target: "*" } });
+      const result = h[handlerName]({ ...args, discussion_number: 42 });
+      expect(result.isError).toBeUndefined();
+      expect(mockAppendSafeOutput).toHaveBeenCalledWith(expect.objectContaining({ type: toolName, discussion_number: 42 }));
+    });
+
+    it("accepts a fixed target without discussion context", () => {
+      const h = createHandlers(mockServer, mockAppendSafeOutput, { [toolName]: { target: "42" } });
+      const result = h[handlerName](args);
+      expect(result.isError).toBeUndefined();
+      expect(mockAppendSafeOutput).toHaveBeenCalledWith(expect.objectContaining({ type: toolName, ...args }));
     });
   });
 

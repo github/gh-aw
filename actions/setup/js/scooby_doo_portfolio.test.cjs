@@ -51,7 +51,7 @@ describe("buildScoobyDooPlan", () => {
     expect(plan([candidate(1, { score: 49.9 })]).nodes[0].priority).toBe(3);
     for (const node of result.nodes) {
       expect(node.subject).toEqual({ kind: "issue", host: "github.com", repository, repository_id: repositoryId, resource_id: String(1000 + node.payload.issue.number), number: String(node.payload.issue.number) });
-      expect(node).not.toHaveProperty("backing_issue");
+      expect(node).not.toHaveProperty("tracker");
       expect(node.graph_id).toBe(`scooby-doo:${node.payload.issue.number}`);
     }
     expect(policyAllowsWorker(compiledPolicy, POOL, WORKER)).toBe(true);

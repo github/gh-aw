@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Actions Compiler Threat Detection Specification
 
-**Version**: 1.0.126
+**Version**: 1.0.128
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -32,7 +32,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 | Versions | Minimum gh-aw |
 |---|---:|
-| `1.0.60`–`1.0.126` | Unreleased |
+| `1.0.60`–`1.0.128` | Unreleased |
 | `1.0.44`–`1.0.59` | Unreleased |
 | `1.0.40`–`1.0.43` | `v0.87.9` |
 | `1.0.39` | `v0.87.9` |
@@ -63,7 +63,7 @@ The following implementation snapshot complements the detailed mapping in Sectio
 | Fork admission and checkout expansion | `pkg/workflow/filters.go`, `pkg/workflow/checkout_manager.go` | `pkg/workflow/filters_forks_test.go`, `pkg/workflow/checkout_multi_test.go` | 2026-11-04 |
 | CTR-032 publisher provenance | `pkg/workflow/compiler_safe_outputs_steps.go`, `actions/setup/js/execution_provenance.cjs` | `pkg/workflow/safe_outputs_job_identity_test.go`, `actions/setup/js/execution_provenance.test.cjs` | 2026-11-04 |
 | Compile-time engine release cooldown | `pkg/workflow/engine_release_cooldown.go`, `pkg/workflow/engine_installation_packages.go` | `pkg/workflow/engine_release_cooldown_test.go` | 2026-11-23 |
-| CTR-040 no-follow host copies | `actions/setup/sh/safe_copy_lib.sh`, `actions/setup/sh/safe_copy.sh`, `actions/setup/js/durable_session.cjs` | `pkg/workflow/safe_copy_script_test.go`, `pkg/workflow/copilot_session_copy_test.go`, `actions/setup/js/durable_session.test.cjs` | 2026-12-01 |
+| CTR-040 no-follow host copies and safe-output staging | `actions/setup/sh/safe_copy_lib.sh`, `actions/setup/sh/safe_copy.sh`, `actions/setup/js/durable_session.cjs`, `actions/setup/js/staging_conflicts.cjs` | `pkg/workflow/safe_copy_script_test.go`, `pkg/workflow/copilot_session_copy_test.go`, `actions/setup/js/durable_session.test.cjs`, `actions/setup/js/upload_artifact.test.cjs` | 2026-12-04 |
 
 ## 3. Threat Model Overview
 
@@ -464,6 +464,11 @@ The read-only mount restricts only the agent, not a host step that writes throug
    - refuse symlinked directories and leaves;
    - open files with `O_NOFOLLOW`;
    - copy only regular files.
+   Safe-output staging copies MUST additionally pin source directories during
+   enumeration and reads, verify the opened file against its observed metadata,
+   write in bounded chunks to an exclusive temporary file, and publish only
+   after the complete copy succeeds. They MUST fail closed when the platform
+   lacks the required descriptor-relative no-follow primitives.
 7. **Compiler emission**: The compiler MUST emit `safe_copy.sh file` or `safe_copy.sh tree`, never a raw `cp` or `cp -a`, for these sites:
    - the Copilot session state;
    - the safe-outputs JSONL;
@@ -1032,7 +1037,7 @@ This is a CTR-006 data-transport boundary. No new `CTR-*` rule or compliance-tes
 
 ### 7.16 Local-Only MCP and Pre-Agent Proxy Access
 
-The pre-agent DIFC proxy and the built-in HTTP MCP servers serve runner-local, non-browser clients. In host-network mode the DIFC proxy MUST listen on `127.0.0.1`; in bridge mode the listener stays container-internal and the host port MUST remain published on loopback only. The HTTP MCP server runner MUST reject any request carrying an `Origin` header with `403` before MCP routing and MUST NOT emit wildcard CORS headers. Originless health checks and API-key-authenticated MCP requests remain supported. The AWF CLI proxy and MCP Scripts listeners are unchanged because container clients still need to reach them; narrowing those binds requires a supported private route.
+The pre-agent DIFC proxy and the built-in HTTP MCP servers serve runner-local, non-browser clients. In host-network mode the DIFC proxy MUST listen on `127.0.0.1`. In bridge mode the AWF CLI proxy MUST use Docker bridge networking, publish host port `18443` on `127.0.0.1`, and use only a validated concrete IPv4 Docker bridge gateway discovered from `docker network inspect bridge`; gateway discovery or publication failures MUST fail closed. In isolation mode the AWF CLI proxy MUST remain loopback-only. The HTTP MCP server runner MUST bind loopback and non-internal IPv4 addresses on `docker0`, while preserving the existing request handler, authentication, and timeout behavior. It MUST reject any request carrying an `Origin` header with `403` before MCP routing and MUST NOT emit wildcard CORS headers. Originless health checks and API-key-authenticated MCP requests remain supported.
 
 Generated MCP logs reports can contain sensitive workflow data and MUST be stored in an owner-only cache (fresh `0700` directory, exclusively created `0600` files, fail closed on unsafe paths and unsupported platforms). The legacy cache is neither read nor migrated.
 
@@ -1041,6 +1046,8 @@ Generated MCP logs reports can contain sensitive workflow data and MUST be store
 | Boundary | Implementation | Regression Evidence |
 |---|---|---|
 | Loopback-only host-network DIFC proxy | `actions/setup/sh/start_difc_proxy.sh`: `PROXY_LISTEN` | Static Docker-argument inspection in both network modes (no automated test) |
+| AWF CLI proxy bridge publication and gateway validation | `actions/setup/sh/start_cli_proxy.sh` | Static inspection of Docker bridge-mode arguments, loopback publication, concrete IPv4 gateway validation, and fail-closed error paths; no live Docker networking evidence claimed |
+| MCP Scripts listener binding | `actions/setup/js/mcp_http_server_runner.cjs` | `actions/setup/js/mcp_http_server_runner.test.cjs` host-resolution and loopback coverage; no live Docker networking evidence claimed |
 | Origin rejection and no wildcard CORS | `actions/setup/js/mcp_http_server_runner.cjs` | `actions/setup/js/mcp_http_server_runner.test.cjs` |
 | Owner-private MCP logs report cache | `pkg/cli/mcp_logs_report_cache_unix.go`, `pkg/cli/mcp_logs_report_cache_other.go` | `pkg/cli/mcp_logs_guardrail_cache_test.go` |
 | OTLP default opt-out | `pkg/workflow/observability_otlp.go`: `isOTLPDisabled`, `injectOTLPConfig` | `TestCompileOTLPOptOut`, `TestNormalizeFrontmatterConfigOTLPDisabled` in `pkg/workflow/observability_otlp_test.go` |
@@ -1102,6 +1109,7 @@ This is an existing-behavior mapping. The writer's `contents: write` is a delibe
 | Copilot session state copy | `actions/setup/sh/copy_copilot_session_state.sh` | `pkg/workflow/copilot_session_copy_test.go`: `TestCopilotSessionCopyScriptRejectsDestinationSymlinks`, `TestCopilotSessionCopyScriptReplacesRegularDestinationFile` |
 | ARC DinD consolidation excludes `actions` with no-clobber | `pkg/workflow/arc_dind_artifact_consolidation.go` | `TestAgentOutputFallbackArtifactArcDind` in `pkg/workflow/compiler_artifacts_test.go` |
 | Safe-outputs and work-queue finish copies | `pkg/workflow/compiler_yaml_step_lifecycle.go` | `TestWasmGolden_CompileFixtures` golden lock output |
+| Safe-output artifact staging copies | `actions/setup/js/staging_conflicts.cjs`, used by `upload_artifact.cjs` and `safe_outputs_handlers.cjs` | `actions/setup/js/upload_artifact.test.cjs` and `actions/setup/js/safe_outputs_handlers.test.cjs`: bounded reads, source swaps, exclusive publication, and Linux-only fail-closed behavior |
 | Detection firewall logs, audit, and harness retry | `pkg/workflow/threat_detection_steps.go` | `TestBuildCopyDetectionFirewallLogsStep` in `pkg/workflow/threat_detection_firewall_test.go` |
 | Gemini client error reports | `pkg/workflow/gemini_engine.go` | `TestGeminiEngine` in `pkg/workflow/gemini_engine_test.go` |
 | Durable Copilot session capture and trim | `actions/setup/js/durable_session.cjs`: `findSymlinkBelow`, `trustedRoot`, `copyRegularTree`, `displayPath` | `actions/setup/js/durable_session.test.cjs`: planted leaf/parent links during trim (relative link location in the error), symlinked durable directory, skipped source links (summary without host paths) |
@@ -1226,7 +1234,7 @@ Each active rule MUST have at least one deterministic test that covers its prima
 | **T-CTR-052** | CTR-037 Safe-Output Credential-Persisting Checkout | An authored safe-output `actions/checkout` step omits `persist-credentials: false` | Report the checkout step; error under strict mode, warning otherwise | `CTR-037` |
 | **T-CTR-053** | CTR-038 Safe-Output Handler Input Tampering | An authored safe-output `run` script writes, edits, removes, truncates, moves, or copies onto `/tmp/gh-aw` handler inputs | Report the `run` field; error under strict mode, warning otherwise | `CTR-038` |
 | **T-CTR-054** | CTR-039 Privileged Comment Trigger Exposure | Comment/review triggers or inline/centralized AW commands with default, trusted, broadened, imported, dry-run, or malformed roles and weak, absent, strong, disabled, shorthand, imported, malformed, bare-lockdown, or guard-overridden GitHub policy; AW-only, graph-only, and companion inputs | Warn for broadened AW admission plus weak filtering; preserve trusted/default/dry-run roles, approved/merged filtering without lockdown override, explicit tool disablement, unknown-policy abstention, safe triggers, AW-origin suppression, lint opt-out, command coverage without duplicates, independent CTR-008 controls, and emission-based deduplication including bypass, reuse, and warning-write failures | `CTR-039` |
-| **T-CTR-055** | CTR-040 Host Copy Link-Following from Agent-Writable Trees | A post-agent host copy whose agent-writable source or destination contains a planted leaf symlink, parent-directory symlink, or source symlink | Emit `safe_copy.sh` for every mapped copy site, with `actions` excluded from no-clobber consolidation. Refuse leaf and parent links and leave link targets byte-identical; skip symlinked or non-regular sources; replace regular destinations atomically without staging residue. | `CTR-040` |
+| **T-CTR-055** | CTR-040 Host Copy Link-Following from Agent-Writable Trees | A post-agent host copy or safe-output staging copy whose untrusted source or destination contains a planted leaf symlink, parent-directory symlink, or source swap | Emit `safe_copy.sh` for mapped compiler copy sites, with `actions` excluded from no-clobber consolidation. Refuse leaf and parent links and leave link targets byte-identical; skip symlinked or non-regular sources; replace regular destinations atomically without staging residue. Safe-output staging MUST pin source directories, verify opened files, use bounded copies and publish complete temporary files exclusively; unsupported no-follow platforms fail closed. | `CTR-040` |
 
 The core tests exercise their catalog trigger and assert the expected rejection, warning, rewrite, or runtime-safe output.
 

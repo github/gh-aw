@@ -9,7 +9,7 @@ const { releaseAssignment } = require("./work_queue_reconciler.cjs");
 
 const context = { repo: { owner: "owner", repo: "repo" }, runId: 300, runAttempt: 1, payload: {} };
 const policy = maxAttempts => ({
-  version: 4,
+  version: 5,
   pending_limit: 30,
   issues: false,
   effect_scope: "owner/repo",

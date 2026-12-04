@@ -6,7 +6,7 @@ const { STEER_MESSAGES, validateSteerMessage } = require("./work_queue_graph.cjs
 const { matchRepositoryRole, resolveRepositoryRole } = require("./check_permissions_utils.cjs");
 const { backedWork } = require("./cancel_work_queue_closed_issue.cjs");
 
-// Repository roles whose comments on a backing Issue steer its Work.
+// Repository roles whose comments on a tracking Issue steer its Work.
 const STEERING_ROLES = ["admin", "maintain", "write"];
 
 /** @param {any} work */
@@ -28,7 +28,7 @@ async function authorized(githubClient, context, username) {
 }
 
 /**
- * Issue-comment trigger: record a maintainer's comment on a backing Issue as a `WorkSteer`
+ * Issue-comment trigger: record a maintainer's comment on a tracking Issue as a `WorkSteer`
  * of its Work. The worker receives the steering with its next Claim. Reactions acknowledge
  * the outcome: `eyes` when recorded, `confused` when rejected; unauthorized comments get none.
  * @param {{githubClient?: any, context?: any, core?: any, branch?: string}} [options]
@@ -74,7 +74,7 @@ async function main(options = {}) {
   const operation = { kind: "WorkSteer", work_id: work.work_id, comment_id: commentId, message };
   const published = await publishRequest({
     ...queue,
-    kind: "issue_link",
+    kind: "tracker_link",
     parameters: { operations: [operation] },
     operationsFor: latest => {
       const current = latest.works.get(work.work_id);

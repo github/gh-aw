@@ -589,6 +589,7 @@ function getEffectiveTemporaryTargets(type, message, config) {
   }
 
   if (type === "update_discussion" || type === "close_discussion") {
+    if (configuredTarget !== "*") return [];
     return message.discussion_number == null ? [] : [{ field: "discussion_number", resolver: "strict" }];
   }
 
@@ -1442,9 +1443,12 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
             );
     const caller = protocol.buildAuthorizationCaller();
     const targetKind = TARGET_SELECTOR_KINDS[type];
+    const isNativeDiscussion = ["update_discussion", "close_discussion"].includes(type) && !scriptTypes.has(type) && !actionTypes.has(type) && !preparedAdapter;
+    const discussionTarget = isNativeDiscussion && (descriptor.target || "triggering") === "triggering" ? require("./update_context_helpers.cjs").resolveDiscussionTarget({}, "triggering", context, {}) : null;
     const defaults = freezeInvocationValue({
       repository: getDefaultTargetRepo(descriptor),
       ...(targetKind ? { target_selector: descriptor.target || "triggering" } : {}),
+      ...(discussionTarget ? { discussion_target: discussionTarget } : {}),
       ...(MENTION_HANDLER_TYPES.has(type) ? { mentions: descriptor.mentions ?? trustedConfig.mentions ?? {} } : {}),
     });
     const refs = [`source-repository-id:${caller.repository_id}`];
@@ -1459,6 +1463,10 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
       }
       if (repository.success && isExactRepoSlug(repository.repoParts)) {
         refs.push(`validated-repository-selector:${repository.repo}`);
+        if (isNativeDiscussion) {
+          const target = discussionTarget || require("./update_context_helpers.cjs").resolveDiscussionTarget(preparedMessage, descriptor.target || "triggering", context, resolvedTemporaryIds);
+          if (target.success && Number.isSafeInteger(target.number) && target.number > 0) refs.push(`validated-discussion-selector:${repository.repo}#${target.number}`);
+        }
         if (targetKind && preparedMessage.comment_id == null) {
           const targetMessage = { ...preparedMessage };
           for (const targetField of effectiveTargets) {
@@ -1501,7 +1509,15 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
       },
     });
     /** @type {any} */
-    const invocationState = { invocation, requirement, config: descriptor, batchDigest: invocationBatchDigest, recordIndex: sourceBatch?.indices[index] ?? index, authorization: undefined };
+    const invocationState = {
+      invocation,
+      requirement,
+      config: descriptor,
+      discussionTarget: boundInputs.defaults.discussion_target,
+      batchDigest: invocationBatchDigest,
+      recordIndex: sourceBatch?.indices[index] ?? index,
+      authorization: undefined,
+    };
     invocationState.authorize = options => require("./safe_output_authorization_gate.cjs").authorizeHandlerInvocation(options);
     // A workqueue continuation is admitted by the worker finalizer under its own
     // `request_continuation:admit` authorization; this pass only validates it.

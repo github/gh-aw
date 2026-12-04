@@ -12,7 +12,7 @@ const specificationPath = "docs/src/content/docs/specs/work-queue-specification.
 const instructionsPath = ".github/aw/work-queue.md";
 const queueDocs = [deploymentPath, referencePath, specificationPath, instructionsPath];
 
-// Protocol v3 concepts that v4 removed; current docs must not describe them.
+// Protocol v3 concepts that v5 removed; current docs must not describe them.
 const REMOVED_V3 =
   /policy epoch|policy_epoch|PoolInstall|DeliveryEvidence|DeliveryFailure|delivery barrier|keep_open|expires_at|retry_not_before|admission_paused|grants_paused|logical_limit|native_limit|class_weights|accounting_weights|backoff_seconds|work_queue_explain|sync-issues|transactions\.tsp|activation_pending|recovery_required|installed Policy/i;
 
@@ -31,10 +31,10 @@ function backticked(cell) {
   return [...cell.matchAll(/`([^`]+)`/g)].map(([, value]) => value);
 }
 
-describe("work-queue v4 documentation", () => {
-  it("documents the version-4 work-queue tool in the generated frontmatter reference", () => {
+describe("work-queue v5 documentation", () => {
+  it("documents the version-5 work-queue tool in the generated frontmatter reference", () => {
     const source = readRepositoryFile("docs/src/content/docs/reference/frontmatter-full.md");
-    const start = source.indexOf("  # Read the version-4 activation snapshot");
+    const start = source.indexOf("  # Read the version-5 activation snapshot");
     expect(start).toBeGreaterThan(-1);
     const queue = source.slice(start, source.indexOf("  # Cache memory MCP configuration", start));
     expect(queue).toMatch(/^  work-queue:\s*$/m);
@@ -44,10 +44,10 @@ describe("work-queue v4 documentation", () => {
     expect(queue).not.toMatch(/version-3|installed/i);
   });
 
-  it("keeps the specification tables in sync with the v4 replay contract", () => {
+  it("keeps the specification tables in sync with the v5 replay contract", () => {
     const spec = readRepositoryFile(specificationPath);
-    expect(PROTOCOL_VERSION).toBe(4);
-    expect(spec).toContain('{"version":4,');
+    expect(PROTOCOL_VERSION).toBe(5);
+    expect(spec).toContain('{"version":5,');
 
     for (const [kind, [required, optional]] of Object.entries(OP_FIELDS)) {
       const [, requiredCell, optionalCell] = tableRow(spec, kind);
@@ -85,7 +85,7 @@ describe("work-queue v4 documentation", () => {
     }
   });
 
-  it("describes only the v4 time-free protocol", () => {
+  it("describes only the v5 time-free protocol", () => {
     for (const file of queueDocs) {
       const source = readRepositoryFile(file);
       const stale = source.split("\n").filter(line => REMOVED_V3.test(line));

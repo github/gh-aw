@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const limits = require("./work_queue_limits.cjs");
 
-describe("v4 protocol bounds", () => {
+describe("v5 protocol bounds", () => {
   it("pins the wire bounds shared with the Go engine", () => {
     expect({
       PAYLOAD_BYTES: limits.PAYLOAD_BYTES,

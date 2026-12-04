@@ -42,6 +42,15 @@ func (c *Compiler) applyBuiltinJobPreSteps(data *WorkflowData) error {
 		if err := validateRestrictedBuiltinSteps(jobName, targetJobName, hasSteps); err != nil {
 			return err
 		}
+		if isBuiltinJobName(targetJobName) {
+			for _, field := range []string{"setup-steps", "pre-steps", "steps"} {
+				if steps, ok := configMap[field].([]any); ok {
+					if err := validateNoSandboxedRunSteps(fmt.Sprintf("jobs.%s.%s", jobName, field), steps); err != nil {
+						return err
+					}
+				}
+			}
+		}
 
 		job, exists := c.jobManager.GetJob(targetJobName)
 		if !exists {

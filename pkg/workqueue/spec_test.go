@@ -22,8 +22,8 @@ func TestSpec_Constants_ProtocolLimits(t *testing.T) {
 		got  int
 		want int
 	}{
-		{"Version", workqueue.Version, 4},
-		{"PolicyEnvVersion", workqueue.PolicyEnvVersion, 4},
+		{"Version", workqueue.Version, 5},
+		{"PolicyEnvVersion", workqueue.PolicyEnvVersion, 5},
 		{"PayloadBytes", workqueue.PayloadBytes, 16 * 1024},
 		{"OperationsPerCommit", workqueue.OperationsPerCommit, 256},
 		{"GraphNodes", workqueue.GraphNodes, 4096},

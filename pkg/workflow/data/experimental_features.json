@@ -2,6 +2,12 @@
   "$comment": "Single source of truth for experimental gh-aw features. compiler_warning is the text after 'Using experimental feature: ' in compiler notices; engine marks a built-in engine whose definition sets experimental: true; docs lists docs pages (site paths) that must state the feature is experimental; docs_group marks pages listed in the docs sidebar Experimental group; cracktro lists talk-deck slides (slides.md headings) that carry the Experimental badge and its exact label. Tests in pkg/workflow and docs/tests/talk.spec.ts enforce every field.",
   "features": [
     {
+      "id": "sandboxed-run-steps",
+      "name": "Sandboxed run steps",
+      "compiler_warning": "sandboxed run steps",
+      "docs": ["/reference/steps-jobs/", "/reference/network/"]
+    },
+    {
       "id": "agy-engine",
       "name": "Agy engine",
       "engine": "agy",

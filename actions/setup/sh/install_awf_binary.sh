@@ -2,7 +2,7 @@
 set +o histexpand
 
 # Install AWF (Agentic Workflow Firewall) with SHA256 checksum verification
-# Usage: install_awf_binary.sh VERSION [--checksums-sha256 DIGEST] [--rootless]
+# Usage: install_awf_binary.sh VERSION [--checksums-sha256 DIGEST] [--rootless] [--sandboxed-run]
 #
 # This script downloads the AWF bundle or binary from GitHub releases and verifies
 # its SHA256 checksum before installation to protect against supply chain attacks.
@@ -10,6 +10,7 @@ set +o histexpand
 # Arguments:
 #   VERSION - AWF version to install (e.g., v0.25.10)
 #   --checksums-sha256 - Independently trusted checksums.txt digest for VERSION
+#   --sandboxed-run - Install a native AWF binary under RUNNER_TEMP without adding it to PATH
 #
 # Install strategy:
 #   1. If Node.js >= 20 is available, download the lightweight awf-bundle.js (~357KB)
@@ -40,12 +41,14 @@ AWF_LIB_DIR="/usr/local/lib/awf"
 
 # Parse flags from remaining arguments
 ROOTLESS=false
+SANDBOXED_RUN_INSTALL=false
 AWF_CHECKSUMS_SHA256=""
 SEEN_CHECKSUMS_SHA256=false
 if [ "$#" -gt 0 ]; then shift; fi
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --rootless) ROOTLESS=true; shift ;;
+    --sandboxed-run) SANDBOXED_RUN_INSTALL=true; shift ;;
     --checksums-sha256)
       if [ "$SEEN_CHECKSUMS_SHA256" = true ] || [ "$#" -lt 2 ]; then
         echo "ERROR: --checksums-sha256 requires exactly one digest" >&2
@@ -71,6 +74,20 @@ if [ "$ROOTLESS" = "true" ]; then
   AWF_INSTALL_DIR="${AWF_USER_PREFIX}/bin"
   AWF_LIB_DIR="${AWF_USER_PREFIX}/lib/awf"
 fi
+if [ "$SANDBOXED_RUN_INSTALL" = "true" ]; then
+  if [ "$ROOTLESS" != "true" ]; then
+    echo "ERROR: --sandboxed-run requires --rootless" >&2
+    exit 1
+  fi
+  if [ -z "${RUNNER_TEMP:-}" ] || [[ "$RUNNER_TEMP" != /* ]]; then
+    echo "ERROR: --sandboxed-run requires an absolute RUNNER_TEMP path" >&2
+    exit 1
+  fi
+  SANDBOXED_RUN_DIR="${RUNNER_TEMP}/gh-aw-sandboxed-run-awf"
+  AWF_INSTALL_DIR="${SANDBOXED_RUN_DIR}/bin"
+  AWF_LIB_DIR="${SANDBOXED_RUN_DIR}/lib/awf"
+  umask 077
+fi
 
 # maybe_sudo runs a command with sudo unless --rootless was specified.
 # In network-isolation mode, AWF runs rootless so sudo is not available or needed.
@@ -84,7 +101,7 @@ maybe_sudo() {
 
 if [ -z "$AWF_VERSION" ]; then
   echo "ERROR: AWF version is required"
-  echo "Usage: $0 VERSION [--checksums-sha256 DIGEST] [--rootless]"
+  echo "Usage: $0 VERSION [--checksums-sha256 DIGEST] [--rootless] [--sandboxed-run]"
   exit 1
 fi
 AWF_VERSION="v${AWF_VERSION#v}"
@@ -322,8 +339,12 @@ install_platform_binary() {
   esac
 }
 
-# Try lightweight bundle first, fall back to platform binary
-if has_node_20; then
+# Use the native binary for sandboxed run steps so the executable has no
+# runtime dependency in a runner home directory that an earlier agent could
+# have modified.
+if [ "$SANDBOXED_RUN_INSTALL" = "true" ]; then
+  install_platform_binary
+elif has_node_20; then
   if ! install_bundle; then
     echo "⚠ Bundle install failed, falling back to platform binary..."
     install_platform_binary
@@ -335,7 +356,7 @@ fi
 
 # In rootless mode, add the install dir to PATH for subsequent steps.
 # $GITHUB_PATH is the mechanism for persisting PATH additions across steps in GitHub Actions.
-if [ "$ROOTLESS" = "true" ]; then
+if [ "$ROOTLESS" = "true" ] && [ "$SANDBOXED_RUN_INSTALL" != "true" ]; then
   if [ -n "${GITHUB_PATH:-}" ]; then
     echo "${AWF_INSTALL_DIR}" >> "${GITHUB_PATH}"
   else
