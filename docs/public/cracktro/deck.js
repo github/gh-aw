@@ -3232,6 +3232,55 @@
   .ae-tag em { font-style: normal; color: var(--ec); }
   .active .ae-tag { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1.1s; }
 
+  /* --- Bring your own key --- */
+  .byok { --a: #d2a8ff; --lg: #d2a8ff; --cr: #79c0ff; --no: #ffa657; }
+  .byok-tabs { position: absolute; left: 110px; top: 262px; width: 820px; display: flex; gap: 12px; }
+  .byok-tab { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; height: 74px; padding: 0 12px; border-radius: 14px; background: #161b22; border: 2px solid #3d444d; color: #9198a1; text-align: left; cursor: pointer; transition: border-color .3s, box-shadow .3s, color .3s; }
+  .byok-tab i { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; border: 2px solid currentColor; font: normal 700 16px/1 var(--mono); }
+  .byok-tab b { display: block; font: 700 20px/1.1 var(--sans); color: #c9d1d9; white-space: nowrap; }
+  .byok-tab em { display: block; margin-top: 6px; font: normal 500 12px/1 var(--mono); white-space: nowrap; }
+  .byok-tab.on { border-color: var(--a); color: var(--a); box-shadow: 0 0 34px -8px var(--a); }
+  .byok-tab.on b { color: #f0f6fc; }
+  .byok-tab:focus-visible { outline: 3px solid #f0f6fc; outline-offset: 3px; }
+  .byok-ed { position: absolute; left: 110px; top: 356px; width: 820px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; }
+  .byok-bar { display: flex; align-items: center; height: 46px; padding: 0 20px; background: #151b23; border-bottom: 1px solid #3d444d; font: 500 18px/1 var(--mono); color: #f0f6fc; }
+  .byok-bar span { margin-left: auto; color: #9198a1; font-size: 15px; letter-spacing: .12em; }
+  .byok-code { padding: 12px 0 14px; font: 500 18px/30px var(--mono); }
+  .byok-ln { display: flex; white-space: pre; transition: background .35s, opacity .35s; }
+  .byok-ln .no { width: 50px; padding-right: 18px; text-align: right; color: #656c76; flex: none; }
+  .byok-ln.hot { background: linear-gradient(90deg, color-mix(in srgb, var(--a) 24%, transparent), transparent 92%); box-shadow: inset 4px 0 0 var(--a); }
+  .byok-ref { color: var(--a); }
+  .byok-cmd { padding: 12px 20px; border-top: 1px solid #3d444d; background: #151b23; font: 500 18px/1 var(--mono); color: #c9d1d9; white-space: pre; }
+  .byok-cmd:empty { display: none; }
+  .byok-note { position: absolute; left: 110px; top: 892px; width: 820px; font: 500 16px/1.4 var(--mono); letter-spacing: .04em; color: #9198a1; }
+  .byok-layers { position: absolute; left: 990px; top: 262px; width: 820px; display: grid; gap: 8px; }
+  .byok-ly { display: grid; grid-template-columns: 40px 196px 1fr; align-items: center; gap: 14px; height: 64px; padding: 0 18px; border-radius: 12px; background: #161b22; border: 2px solid #30363d; opacity: .22; transition: opacity .4s, border-color .4s, box-shadow .4s; }
+  .byok-ly.on { opacity: 1; }
+  .byok-ly.hot { border-color: var(--a); box-shadow: 0 0 34px -10px var(--a), inset 0 0 26px -16px var(--a); }
+  .byok-ly > i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #30363d; font: normal 700 16px/1 var(--mono); color: #f0f6fc; }
+  .byok-ly.hot > i { background: var(--a); color: #0d1117; }
+  .byok-ly > small { font: 600 15px/1.15 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #9198a1; }
+  .byok-ly b { display: block; font: 700 23px/1.1 var(--sans); color: #f0f6fc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .byok-ly em { display: block; margin-top: 5px; font: normal 500 14px/1 var(--mono); color: #9198a1; white-space: nowrap; }
+  .byok-path { position: absolute; left: 990px; top: 708px; width: 820px; height: 206px; opacity: 0; transform: translateY(14px); transition: opacity .5s, transform .5s; }
+  .byok.path .byok-path { opacity: 1; transform: none; }
+  .byok-path svg { position: absolute; inset: 0; overflow: visible; }
+  .byok-path .flow { fill: none; stroke: var(--cr); stroke-width: 3; stroke-dasharray: 10 8; animation: byok-flow .8s linear infinite; }
+  .byok-path .deny { fill: none; stroke: var(--no); stroke-width: 3; stroke-dasharray: 4 7; }
+  @keyframes byok-flow { to { stroke-dashoffset: -18; } }
+  .byok-nd { position: absolute; top: 0; width: 180px; height: 76px; padding: 12px 14px; border-radius: 12px; background: #0d1117; border: 2px solid var(--cr); }
+  .byok-nd b { display: block; font: 700 19px/1.1 var(--sans); color: #f0f6fc; white-space: nowrap; }
+  .byok-nd em { display: block; margin-top: 6px; font: normal 500 13px/1.15 var(--mono); color: var(--cr); }
+  .byok-nd.px { background: color-mix(in srgb, var(--cr) 14%, #0d1117); box-shadow: 0 0 30px -8px var(--cr); }
+  .byok-ag { position: absolute; left: 400px; top: 128px; width: 232px; height: 74px; padding: 11px 14px; border-radius: 12px; background: #0d1117; border: 2px dashed var(--no); }
+  .byok-ag b { display: block; font: 700 19px/1.1 var(--sans); color: #f0f6fc; }
+  .byok-ag em { display: block; margin-top: 6px; font: normal 600 13px/1.15 var(--mono); color: var(--no); }
+  .byok-pay { position: absolute; left: 0; top: 132px; width: 390px; font: 500 15px/1.4 var(--mono); color: #9198a1; }
+  .byok-pay b { color: #f0f6fc; font-weight: 600; }
+  .byok-tag { position: absolute; left: 110px; top: 966px; width: 1700px; text-align: center; font: 600 30px/1 var(--sans); color: #f0f6fc; opacity: 0; transition: opacity .5s; }
+  .byok-tag em { font-style: normal; color: var(--a); }
+  .byok.paid .byok-tag { opacity: 1; }
+
   /* --- MCP through the gateway --- */
   .mgw { --a: #d2a8ff; --a2: #ab7df8; --ok: #79c0ff; --no: #ffa657; --lg: #d2a8ff; }
   .mgw-ed, .mgw-sb, .mgw-gw, .mgw-srv, .mgw-log { opacity: 0; }
@@ -13076,6 +13125,7 @@
     };
     slides.push({
       group: "engineering",
+      key: "providers",
       notes:
         "What: One synthetic workflow switched between coding agents and model providers by changing two front-matter lines: engine (copilot, claude, codex or pi) and model-provider (github, anthropic or openai). Token counts are simulated.\nWhy: The compiler keeps the same guardrails whichever agent runs: the runner and lock file, the network firewall, and a sandbox with no secrets and only read-only tokens. Changing vendor doesn't mean rewriting your automation.\nWhen: Use it to compare agents on one task or follow your provider policy; not every engine runs on every provider, so check the engines reference for availability.",
       enter() {
@@ -13119,6 +13169,247 @@
           }
         }
         drawToks(t, dt);
+      },
+      el,
+    });
+  }
+
+  // Bring your own key: one workflow, six separable layers (orchestration, engine, model, provider endpoint, credential, billing);
+  // four compiler-verified configs show where the credential is configured, that only the AWF API proxy holds it, and who pays for inference
+  {
+    resetIndex();
+    const K = "#79c0ff",
+      G = "#a5d6ff";
+    const LAYERS = ["Orchestration", "Agent engine", "Model", "Provider · endpoint", "Credential", "Inference billing"];
+    const ORCH = ["triage.md → triage.lock.yml", "gh aw compile · one GitHub Actions job"];
+    // Each example compiles with `gh aw compile --strict`; line tags name the layers a line sets.
+    const CFG = [
+      {
+        tab: ["GitHub", "copilot-requests"],
+        lines: [
+          ["on: issues", [0]],
+          ["model: sonnet", [2]],
+          ["permissions:", []],
+          ["  contents: read", []],
+          ["  copilot-requests: write", [4, 5]],
+          ["engine: copilot", [1, 3]],
+        ],
+        cmd: "",
+        ly: [
+          ["copilot", "Copilot CLI"],
+          ["sonnet", "alias resolved from the live model catalog"],
+          ["GitHub Copilot inference", "model-provider: github (the default)"],
+          ["github.token", "copilot-requests: write · no PAT stored"],
+          ["Your organization · AI Credits", "org policy allows Copilot CLI billed to the org"],
+        ],
+        src: ["GitHub token", "copilot-requests"],
+        px: "holds the token",
+        dst: ["Copilot API", "model-provider: github"],
+        where: ["the workflow permissions", "the org Copilot billing policy"],
+      },
+      {
+        tab: ["Anthropic", "ANTHROPIC_API_KEY"],
+        lines: [
+          ["on: issues", [0]],
+          ["model: sonnet", [2]],
+          ["engine:", []],
+          ["  id: claude", [1]],
+          ["  model-provider: anthropic", [3]],
+        ],
+        cmd: "$ gh aw secrets set ANTHROPIC_API_KEY",
+        ly: [
+          ["claude", "Claude Code"],
+          ["sonnet", "alias resolved from the live model catalog"],
+          ["Anthropic API", "model-provider: anthropic"],
+          ["secrets.ANTHROPIC_API_KEY", "a repository Actions secret"],
+          ["Your Anthropic account", "the account that issued the key"],
+        ],
+        src: ["Repo secret", "ANTHROPIC_API_KEY"],
+        px: "holds the key",
+        dst: ["Anthropic API", "your account"],
+        where: ["repository Actions secrets", "your Anthropic Console"],
+      },
+      {
+        tab: ["Azure", "Copilot BYOK"],
+        lines: [
+          ["on: issues", [0]],
+          ["engine:", []],
+          ["  id: copilot", [1]],
+          ["  model: gpt-5.4-2026-03-05", [2]],
+          ["  env:", []],
+          ["    COPILOT_PROVIDER_BASE_URL: ${{ secrets.AZURE_OPENAI_BASE_URL }}", [3]],
+          ["    COPILOT_PROVIDER_API_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}", [4, 5]],
+          ["    COPILOT_PROVIDER_WIRE_MODEL: gpt-5.4", [2]],
+          ["    COPILOT_PROVIDER_WIRE_API: responses", [3]],
+        ],
+        cmd: "$ gh aw secrets set AZURE_OPENAI_API_KEY",
+        ly: [
+          ["copilot · BYOK mode", "on when COPILOT_PROVIDER_BASE_URL is set"],
+          ["gpt-5.4-2026-03-05", "sent as the Azure deployment gpt-5.4"],
+          ["Azure OpenAI", "base URL from a secret · responses wire API"],
+          ["secrets.AZURE_OPENAI_API_KEY", "BASE_URL, API_KEY, BEARER_TOKEN may be secrets"],
+          ["Your Azure subscription", "the resource behind the key"],
+        ],
+        src: ["Repo secrets", "AZURE_OPENAI_*"],
+        px: "holds the key",
+        dst: ["Azure OpenAI", "host allowed at run time"],
+        where: ["repository Actions secrets", "your Azure resource"],
+      },
+      {
+        tab: ["Keyless", "OIDC · Anthropic"],
+        lines: [
+          ["on: issues", [0]],
+          ["permissions:", []],
+          ["  id-token: write", [4]],
+          ["engine:", []],
+          ["  id: claude", [1]],
+          ["  auth:", [4]],
+          ["    type: github-oidc", [4]],
+          ["    provider: anthropic", [3]],
+          ["    federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}", [4]],
+          ["    organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}", [5]],
+          ["    service-account-id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}", [4, 5]],
+          ["    workspace-id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}", [5]],
+        ],
+        cmd: "",
+        ly: [
+          ["claude", "Claude Code"],
+          ["engine default", "add model: to pin one"],
+          ["Anthropic API", "provider: anthropic"],
+          ["GitHub OIDC → short-lived token", "id-token: write · no stored key"],
+          ["Your Anthropic organization", "the federated service account"],
+        ],
+        src: ["GitHub OIDC", "id-token: write"],
+        px: "trades OIDC for a short-lived token",
+        dst: ["Anthropic API", "your organization"],
+        where: ["repository Actions variables", "an Anthropic federation rule"],
+      },
+    ];
+    const yaml = s => {
+      const m = /^(\s*)([\w-]+:)( ?)(.*)$/.exec(s);
+      if (!m) return [h("span", { style: { color: G } }, s)];
+      const [, ind, k, sp, v] = m;
+      return [ind, h("span", { style: { color: K } }, k), sp, v ? h("span", v.includes("${{") ? { class: "byok-ref" } : { style: { color: G } }, v) : ""].filter(Boolean);
+    };
+    let cfg = 0,
+      rev = 0,
+      built = -1,
+      lineEls = [];
+    const tabs = CFG.map((c, i) =>
+      h(
+        "button",
+        { class: "byok-tab", type: "button", "aria-pressed": "false", "aria-keyshortcuts": "Space Backspace", title: `${c.tab[0]}: ${c.tab[1]} (Space/Backspace step through providers)`, onclick: () => (pick(i), sfx.step()) },
+        h("i", {}, String(i + 1)),
+        h("div", {}, h("b", {}, c.tab[0]), h("em", {}, c.tab[1]))
+      )
+    );
+    const code = h("div", { class: "byok-code" });
+    const cmd = h("div", { class: "byok-cmd" });
+    const rows = LAYERS.map((name, i) => {
+      const b = h("b"),
+        em = h("em");
+      return { el: h("div", { class: "byok-ly" }, h("i", {}, String(i + 1)), h("small", {}, name), h("div", {}, b, em)), b, em };
+    });
+    const node = (cls, x) => {
+      const b = h("b"),
+        em = h("em");
+      return { el: h("div", { class: "byok-nd" + cls, style: { left: `${x}px` } }, b, em), b, em };
+    };
+    const nSrc = node("", 0),
+      nJob = node("", 213),
+      nPx = node(" px", 426),
+      nDst = node("", 639);
+    nJob.b.textContent = "Actions job";
+    nJob.em.textContent = "AWF step env only";
+    nPx.b.textContent = "AWF API proxy";
+    const pay = h("div", { class: "byok-pay" });
+    const path = h(
+      "div",
+      { class: "byok-path", role: "img", "aria-label": "Credential path: source, Actions job, AWF API proxy, provider. The agent container gets no real credential." },
+      nSrc.el,
+      nJob.el,
+      nPx.el,
+      nDst.el,
+      h("div", { class: "byok-ag" }, h("b", {}, "Agent container"), h("em", {}, "✕ no real credential · calls go via the proxy")),
+      pay
+    );
+    path.insertAdjacentHTML(
+      "afterbegin",
+      '<svg viewBox="0 0 820 210" width="820" height="210" aria-hidden="true">' +
+        [180, 393, 606].map(x => `<path class="flow" d="M${x + 2} 43 H${x + 30}"/><path class="flow" style="stroke-dasharray:none" d="M${x + 22} 35 L${x + 31} 43 L${x + 22} 51"/>`).join("") +
+        '<path class="deny" d="M516 126 V92"/><path class="deny" style="stroke-dasharray:none" d="M508 100 L516 90 L524 100"/></svg>'
+    );
+    const el = h(
+      "section",
+      { class: "slide byok" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "BYOK · engine.env · engine.auth · AWF API proxy · who pays"), h("h2", {}, letters("Bring your own "), letters("key", "l-grad"))),
+      h("div", { class: "byok-tabs", role: "group", "aria-label": "Provider examples" }, tabs),
+      h("div", { class: "byok-ed" }, h("div", { class: "byok-bar" }, "triage.md", h("span", {}, "SYNTHETIC")), code, cmd),
+      h("div", { class: "byok-note" }, "Synthetic workflows · each compiles with gh aw compile --strict", h("br"), "Secrets shown only as references, never values"),
+      h("div", { class: "byok-layers" }, rows.map(r => r.el)),
+      path,
+      h("div", { class: "byok-tag" }, "Your ", h("em", {}, "key"), ", your ", h("em", {}, "endpoint"), ", your ", h("em", {}, "bill"), ". The agent never holds the credential.")
+    );
+    function render() {
+      const c = CFG[cfg];
+      const focus = cfg === 0 ? [rev] : [3, 4];
+      const hot = l => l <= rev && focus.includes(l);
+      tabs.forEach((t, j) => (t.classList.toggle("on", j === cfg), t.setAttribute("aria-pressed", String(j === cfg))));
+      if (built !== cfg) {
+        built = cfg;
+        lineEls = c.lines.map(([s, ls], i) => [h("div", { class: "byok-ln" }, h("span", { class: "no" }, String(i + 1)), h("span", {}, yaml(s))), ls]);
+        code.replaceChildren(...lineEls.map(([e]) => e));
+        cmd.textContent = c.cmd;
+        nSrc.b.textContent = c.src[0];
+        nSrc.em.textContent = c.src[1];
+        nPx.em.textContent = c.px;
+        nDst.b.textContent = c.dst[0];
+        nDst.em.textContent = c.dst[1];
+        pay.replaceChildren("Configured in: ", h("b", {}, c.where[0]), " + ", h("b", {}, c.where[1]), h("br"), "Actions minutes: the repository owner");
+      }
+      lineEls.forEach(([e, ls]) => e.classList.toggle("hot", ls.some(hot)));
+      cmd.classList.toggle("hot", hot(4));
+      rows.forEach((r, j) => {
+        const [v, sub] = j ? c.ly[j - 1] : ORCH;
+        r.b.textContent = v;
+        r.em.textContent = sub;
+        r.el.classList.toggle("on", j <= rev);
+        r.el.classList.toggle("hot", hot(j));
+      });
+      el.classList.toggle("path", rev >= 4);
+      el.classList.toggle("paid", rev >= 5);
+    }
+    function pick(i) {
+      cfg = i;
+      rev = 5;
+      render();
+    }
+    slides.push({
+      group: "engineering",
+      under: "providers",
+      notes:
+        "What: Four synthetic triage workflows, each compiled with gh aw compile --strict, split one run into six layers: workflow, engine, model, provider endpoint, credential and billing. Press right to reveal each layer, then switch providers. Credentials live in repository secrets, variables or OIDC; the AWF API proxy holds them, never the agent container.\nWhy: You can use your own provider account and keep the same guardrails.\nWhen: Use BYOK when policy, data residency or an existing contract decides who serves and pays for inference.",
+      enter(dir) {
+        cfg = dir < 0 ? CFG.length - 1 : 0;
+        rev = dir < 0 ? 5 : 0;
+        built = -1;
+        render();
+      },
+      onNext() {
+        if (cfg === 0 && rev < 5) rev++;
+        else if (cfg < CFG.length - 1) cfg++;
+        else return false;
+        render();
+        sfx.step();
+        return true;
+      },
+      onPrev() {
+        if (cfg > 0) cfg--;
+        else if (rev > 0) rev--;
+        else return false;
+        render();
+        sfx.step();
+        return true;
       },
       el,
     });
