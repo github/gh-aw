@@ -50,6 +50,7 @@
 package workflow
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"strconv"
@@ -313,7 +314,7 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 		// Parse guard policy fields (flat syntax: allowed-repos/repos and min-integrity directly under github:)
 		if allowedRepos, ok := configMap["allowed-repos"]; ok {
 			if _, hasRepos := configMap["repos"]; hasRepos {
-				config.reposParseErr = fmt.Errorf("'tools.github.allowed-repos' and 'tools.github.repos' cannot both be set; remove the deprecated 'repos' field")
+				config.reposParseErr = errors.New("'tools.github.allowed-repos' and 'tools.github.repos' cannot both be set; remove the deprecated 'repos' field")
 			} else {
 				config.AllowedRepos, config.reposParseErr = parseGitHubReposScope(allowedRepos)
 				if config.reposParseErr != nil {
