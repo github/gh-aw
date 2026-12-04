@@ -120,7 +120,8 @@ mode, R/G/B/O/Y/P pick the colour (yellow by default), Ctrl+Z undoes and E erase
 navigate; the eraser button or Esc clears them.
 Ctrl+3 (ZoomIt's break timer key), the Break timer button in the slide map's top bar, or a length in its Break
 timer row (B jumps there) shows a
-full-screen countdown ring over the deck with the time you are back. Up/Down (or Right/Left, or the wheel) add or
+full-screen countdown ring over the deck, in monospace digits that hold still, with the time you are back. Up/Down
+(or Right/Left, or the wheel) add or
 take off a minute, Space pauses, R restarts, and Esc or Ctrl+3 closes it. With sound on (M) it ticks like a
 mechanical clock, tick-tock, every second (T turns the ticking off), and at zero it beeps like a digital watch alarm,
 then counts the overtime up beside "Time's up"; the deck remembers the last length and the tick choice.

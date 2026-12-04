@@ -604,7 +604,7 @@
   .tmr-c { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3cqi; text-align: center; }
   .tmr-c p { margin: 0; }
   .tmr-k { font: 600 3.4cqi/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--c); }
-  .tmr-n { font-family: var(--display); font-size: 21cqi; line-height: 1; font-variation-settings: "wght" 700, "wdth" var(--wdth); font-variant-numeric: tabular-nums; }
+  .tmr-n { font: 700 18cqi/1 var(--mono); font-variant-numeric: tabular-nums; white-space: pre; }
   .tmr.paused .tmr-n { opacity: .55; }
   @keyframes tmr-p { 50% { opacity: .5; } }
   .tmr.over .tmr-n { animation: tmr-p 1.2s ease-in-out infinite; }
