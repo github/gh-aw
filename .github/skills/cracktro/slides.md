@@ -2768,7 +2768,7 @@ Choose your own workflow: a gamebook wizard walks through a goal, a pattern, a t
 
 #### Keywords
 
-wizard, workflow wizard, gamebook, choose your own adventure, workflow generator, getting started, prompt, W key, quest, pattern, trigger, schedule, safe outputs, engine, agentic-workflows, show evidence
+wizard, workflow wizard, gamebook, choose your own adventure, workflow generator, getting started, prompt, W key, quest, pattern, trigger, schedule, safe outputs, engine, agentic-workflows
 
 #### Captions
 

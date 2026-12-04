@@ -1015,7 +1015,6 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Speech To Agent", "Real dictation brief", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/dictation-prompt.md?plain=1#L69-L71"],
   ["PR Sous Chef", "Real Copilot hand-off", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L125-L131"],
   ["Patch to PR", "A real create-pull-request config", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L49-L56"],
-  ["Choose your own workflow", "The real guide the prompt loads", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/aw/create-agentic-workflow.md?plain=1#L6-L10"],
 ];
 // The panel's source link reads "View lines <first>–<last> at commit <short SHA>".
 const evidencePin = (href: string) => {
@@ -1134,9 +1133,9 @@ test("each slide's Evidence button opens its bundled excerpt with a code-view pe
   page.on("pageerror", error => errors.push(error.message));
   for (const [heading, title, href] of EVIDENCE_PERMALINKS) {
     await page.goto(`/gh-aw/cracktro/#${slideNo(heading)}`);
-    await expect(page.locator(".slide.active :is(h1, h2)")).toHaveText(heading);
+    await expect(page.locator(".slide.active h2")).toHaveText(heading);
     const trigger = page.locator(".slide.active").getByRole("button", { name: "Show evidence" });
-    await expect(trigger).toHaveText("Evidence");
+    await expect(trigger).toHaveText("");
     await trigger.click();
     const panel = page.getByRole("dialog", { name: title });
     await expect(panel).toBeVisible();

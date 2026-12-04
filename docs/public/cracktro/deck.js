@@ -32158,7 +32158,7 @@
       ["tl", "tr", "bl", "br"].map(c => h("i", { class: `cyo-c ${c}`, "aria-hidden": "true" })),
       h("div", { class: "cyo-book", "aria-hidden": "true" }, h("i"), h("i"), h("i")),
       h("p", { class: "cyo-k" }, "A GitHub Agentic Workflows adventure"),
-      h("h1", {}, h("span", { class: "line" }, "Choose your own "), h("span", { class: "line" }, "workflow")),
+      h("h1", {}, h("span", { class: "line" }, "Choose your own"), h("span", { class: "line" }, "workflow")),
       h("p", { class: "cyo-l" }, "Pick a quest, the hour it wakes, what it may write and the agent at its side. The last page is a prompt that builds the workflow."),
       trail,
       go
@@ -32167,22 +32167,6 @@
       len = 0;
     slides.push({
       group: "adventure",
-      evidence: {
-        kind: "markdown",
-        title: "The real guide the prompt loads",
-        file: ".github/aw/create-agentic-workflow.md",
-        first: 6,
-        lines: [
-          "# GitHub Agentic Workflow Designer & Creator",
-          "",
-          "Create one `.github/workflows/<workflow-id>.md` and compile it with",
-          "`gh aw compile <workflow-id>`. Evaluation is recommendations only; do not",
-          "create/edit without an explicit implementation request.",
-        ],
-        mark: [8, 9],
-        note: "The wizard's final prompt points your agent at this create guide, which writes one Markdown workflow and compiles it with gh aw compile.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/aw/create-agentic-workflow.md?plain=1#L6-L10",
-      },
       id: "choose-your-own-workflow",
       notes:
         "What: The workflow wizard as a gamebook: seven short chapters choose a goal, a pattern, a trigger, the outputs it may write, extras and the engine, then the last page is a prompt that asks your agent to build the workflow.\nWhy: A blank page is the hardest part of a first workflow; the wizard turns patterns seen across many repositories into a few choices, each with sensible guardrails already set.\nWhen: Press W or Enter here, or the book button in the toolbar, at the end of a talk or whenever someone asks where to start. Copy the prompt into an agent in the repository you want to automate.",
