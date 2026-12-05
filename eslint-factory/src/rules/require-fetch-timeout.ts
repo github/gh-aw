@@ -30,9 +30,10 @@ function hasSignalOption(optionsArg: TSESTree.CallExpression["arguments"][number
         continue;
       }
       if (prop.type === AST_NODE_TYPES.Property) {
-        const isSignalProp = (!prop.computed && prop.key.type === AST_NODE_TYPES.Identifier && prop.key.name === "signal") || (prop.key.type === AST_NODE_TYPES.Literal && prop.key.value === "signal");
+        const staticKey = prop.key.type === AST_NODE_TYPES.TemplateLiteral && prop.key.expressions.length === 0 ? prop.key.quasis[0].value.cooked : prop.key.type === AST_NODE_TYPES.Literal ? prop.key.value : null;
+        const isSignalProp = (!prop.computed && prop.key.type === AST_NODE_TYPES.Identifier && prop.key.name === "signal") || staticKey === "signal";
         if (!isSignalProp) {
-          if (prop.computed && prop.key.type !== AST_NODE_TYPES.Literal) hasSignal = true;
+          if (prop.computed && staticKey === null) hasSignal = true;
           continue;
         }
 
@@ -81,8 +82,7 @@ export const requireFetchTimeoutRule = createRule({
           !id.properties.some(
             prop =>
               prop.type === AST_NODE_TYPES.Property &&
-              prop.value.type === AST_NODE_TYPES.Identifier &&
-              prop.value.name === name &&
+              ((prop.value.type === AST_NODE_TYPES.Identifier && prop.value.name === name) || (prop.value.type === AST_NODE_TYPES.AssignmentPattern && prop.value.left.type === AST_NODE_TYPES.Identifier && prop.value.left.name === name)) &&
               ((!prop.computed && prop.key.type === AST_NODE_TYPES.Identifier && prop.key.name === "fetch") || (prop.key.type === AST_NODE_TYPES.Literal && prop.key.value === "fetch"))
           )
         )
