@@ -1012,6 +1012,57 @@ func TestGetCopilotAllowlistTargets(t *testing.T) {
 			expected: []string{"host.docker.internal"},
 		},
 		{
+			name: "strips userinfo and ports from provider and api targets",
+			workflowData: &WorkflowData{
+				EngineConfig: &EngineConfig{
+					ID:        "copilot",
+					APITarget: "user" + ":pw@" + "api.example.com:8080",
+					Env: map[string]string{
+						constants.CopilotProviderBaseURL: "https://user" + ":pw@" + "provider.example.com:11434/v1",
+					},
+				},
+			},
+			expected: []string{"provider.example.com", "api.example.com"},
+		},
+		{
+			name: "skips malformed targets while preserving valid targets",
+			workflowData: &WorkflowData{
+				EngineConfig: &EngineConfig{
+					ID:        "copilot",
+					APITarget: "api.example.com:invalid",
+					Env: map[string]string{
+						constants.CopilotProviderBaseURL: "https://provider.example.com:11434/v1",
+					},
+				},
+			},
+			expected: []string{"provider.example.com"},
+		},
+		{
+			name: "skips malformed provider authority",
+			workflowData: &WorkflowData{
+				EngineConfig: &EngineConfig{
+					ID:        "copilot",
+					APITarget: "api.example.com",
+					Env: map[string]string{
+						constants.CopilotProviderBaseURL: "http://[::1:11434/v1",
+					},
+				},
+			},
+			expected: []string{"api.example.com"},
+		},
+		{
+			name: "normalizes bracketed IPv6 provider host",
+			workflowData: &WorkflowData{
+				EngineConfig: &EngineConfig{
+					ID: "copilot",
+					Env: map[string]string{
+						constants.CopilotProviderBaseURL: "http://[::1]:11434/v1",
+					},
+				},
+			},
+			expected: []string{"::1"},
+		},
+		{
 			name: "deduplicates identical provider and api targets",
 			workflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{

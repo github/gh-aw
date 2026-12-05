@@ -269,9 +269,11 @@ func GetCopilotAllowlistTargets(workflowData *WorkflowData) []string {
 		if !strings.Contains(authority, "://") {
 			authority = "//" + authority
 		}
-		if parsed, err := url.Parse(authority); err == nil && parsed.User == nil && parsed.Hostname() != "" {
-			target = parsed.Hostname()
+		parsed, err := url.Parse(authority)
+		if err != nil || parsed.Hostname() == "" {
+			return
 		}
+		target = parsed.Hostname()
 		if _, exists := seen[target]; exists {
 			return
 		}
