@@ -230,6 +230,7 @@ func trackAddInitializedFiles(tracker *FileTracker, files []addInitializedFile) 
 	for _, file := range files {
 		if file.wasExisting {
 			tracker.OriginalContent[file.path] = file.originalContent
+			tracker.OriginalMode[file.path] = file.originalMode
 			if _, err := os.Lstat(file.path); errors.Is(err, os.ErrNotExist) {
 				tracker.TrackDeleted(file.path)
 			} else {

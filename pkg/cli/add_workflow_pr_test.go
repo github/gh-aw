@@ -233,6 +233,9 @@ func TestRegularAddPRTracksInitialization(t *testing.T) {
 				path := filepath.Join(repoDir, filepath.FromSlash(name))
 				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 				require.NoError(t, os.WriteFile(path, []byte("old content\n"), 0o644))
+				if strings.Contains(name, "agentic-workflow-designer") {
+					require.NoError(t, os.Chmod(path, 0o755))
+				}
 			}
 			runGit(t, repoDir, append([]string{"add"}, extraPaths...)...)
 			runGit(t, repoDir, "commit", "-m", "Add legacy initialization files")
@@ -290,7 +293,13 @@ func TestRegularAddPRTracksInitialization(t *testing.T) {
 				assert.Equal(t, "legacy agent\n", string(content))
 				assert.Empty(t, createdBranch)
 				for _, name := range extraPaths {
-					assert.FileExists(t, filepath.Join(repoDir, filepath.FromSlash(name)))
+					path := filepath.Join(repoDir, filepath.FromSlash(name))
+					assert.FileExists(t, path)
+					if strings.Contains(name, "agentic-workflow-designer") {
+						info, statErr := os.Stat(path)
+						require.NoError(t, statErr)
+						assert.Equal(t, os.FileMode(0o755), info.Mode().Perm())
+					}
 				}
 				if tc.dirty {
 					assert.Contains(t, gitOutput(t, repoDir, "status", "--porcelain"), "README.md")
@@ -312,6 +321,37 @@ func TestRegularAddPRTracksInitialization(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRegularAddPRPreservesIgnoredInitFiles(t *testing.T) {
+	repoDir := initPRTransferRepo(t)
+	chdirForTest(t, repoDir)
+	prependFakeGH(t, "exit 0\n")
+	t.Setenv("CI", "true")
+	withMockAWMarkdownFileList(t, []string{"create-agentic-workflow.md"}, nil)
+	require.NoError(t, InitRepository(InitOptions{Ctx: context.Background(), Engine: "claude", Skill: true, Quiet: true}))
+	runGit(t, repoDir, "add", ".gitattributes", ".vscode", ".github/skills")
+	runGit(t, repoDir, "commit", "-m", "Initialize")
+	agent := filepath.Join(repoDir, filepath.FromSlash(legacyDispatcherAgentPath))
+	require.NoError(t, os.MkdirAll(filepath.Dir(agent), 0o755))
+	require.NoError(t, os.WriteFile(agent, []byte("legacy\n"), 0o644))
+	runGit(t, repoDir, "add", legacyDispatcherAgentPath)
+	runGit(t, repoDir, "commit", "-m", "Add legacy agent")
+	ignored := filepath.Join(repoDir, ".github", "prompts", "setup-agentic-workflows.prompt.md")
+	require.NoError(t, os.MkdirAll(filepath.Dir(ignored), 0o755))
+	require.NoError(t, os.WriteFile(ignored, []byte("ignored content\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(repoDir, ".git", "info", "exclude"), []byte(".github/prompts/setup-agentic-workflows.prompt.md\n"), 0o644))
+	resolved := &ResolvedWorkflows{Workflows: []*ResolvedWorkflow{{
+		Spec:    &WorkflowSpec{WorkflowName: "test-workflow", WorkflowPath: "test-workflow.yml"},
+		Content: []byte("name: Test\non: workflow_dispatch\njobs: {}\n"), IsActionWorkflow: true,
+	}}}
+	err := addResolvedWorkflowsWithInitialization(context.Background(), []string{"test-workflow.yml"}, resolved,
+		AddOptions{CreatePR: true, EngineOverride: "claude", NoGitattributes: true})
+	require.ErrorContains(t, err, "ignored initialization files")
+	assert.FileExists(t, agent)
+	content, err := os.ReadFile(ignored)
+	require.NoError(t, err)
+	assert.Equal(t, "ignored content\n", string(content))
 }
 
 func TestAddWizardDefaultInitializationMarkers(t *testing.T) {

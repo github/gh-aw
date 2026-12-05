@@ -401,7 +401,7 @@ obsolete template files under `pkg/cli/templates/` when present, and removes kno
 legacy agent files and `.github/aw/upgrade-agentic-workflow.md`. It removes
 `.github/agents/agentic-workflows.md` and `.github/agents/agentic-workflows.agent.md`
 even if the repository has no workflows, unless a workflow still references the agent. Remove
-`engine.agent: agentic-workflows`, use the dispatcher skill, and recompile workflows before
+`engine.agent: agentic-workflows` and legacy agent imports, use the dispatcher skill, and recompile workflows before
 retrying cleanup. It also refreshes
 `.github/skills/agentic-workflows/SKILL.md` when it differs from the bundled
 template. The cleanup and skill refresh are skipped when instruction-file updates

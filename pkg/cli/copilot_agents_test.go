@@ -27,6 +27,8 @@ func TestLegacyDispatcherCleanupPreservesReferencedAgents(t *testing.T) {
 	}{
 		{"engine mapping", "nested/workflow.md", "---\nengine:\n  id: copilot\n  agent: 'agentic-workflows'\n---\n", true},
 		{"inline engine", "workflow.md", "---\nengine: {id: copilot, agent: agentic-workflows}\n---\n", true},
+		{"agent import", "workflow.md", "---\nimports: [../agents/agentic-workflows.md]\n---\n", true},
+		{"variant import", "workflow.md", "---\nimports: [../agents/agentic-workflows.agent.md]\n---\n", true},
 		{"compiled workflow", "workflow.lock.yml", "run: copilot --agent agentic-workflows\n", true},
 		{"compiled SDK workflow", "workflow.lock.yml", `args: '[\"--agent\",\"agentic-workflows\"]'` + "\n", true},
 		{"unrelated agent timeout", "workflow.lock.yml", "run: awf --agent-timeout 5\nGITHUB_COPILOT_INTEGRATION_ID: agentic-workflows\n", false},
@@ -101,16 +103,17 @@ func TestLegacyDispatcherCleanupChecksCustomWorkflowDirectory(t *testing.T) {
 			custom := filepath.Join(dir, "custom")
 			require.NoError(t, os.MkdirAll(custom, 0o755))
 			require.NoError(t, os.WriteFile(filepath.Join(custom, "test.md"), []byte("---\nengine: {agent: agentic-workflows}\n---\n"), 0o644))
-			if mode == "configured from subdirectory" {
+			switch mode {
+			case "configured from subdirectory":
 				subdir := filepath.Join(dir, "subdir")
 				require.NoError(t, os.MkdirAll(subdir, 0o755))
 				chdirForTest(t, subdir)
 				t.Setenv("GH_AW_WORKFLOWS_DIR", "custom")
 				require.NoError(t, deleteLegacyDispatcherAgents(false))
-			} else if mode == "configured" {
+			case "configured":
 				t.Setenv("GH_AW_WORKFLOWS_DIR", custom)
 				require.NoError(t, deleteLegacyDispatcherAgents(false))
-			} else {
+			default:
 				t.Setenv("GH_AW_WORKFLOWS_DIR", ".github/workflows")
 				require.NoError(t, deleteLegacyDispatcherAgents(false, custom))
 			}

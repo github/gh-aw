@@ -23,6 +23,7 @@ type FileTracker struct {
 	CreatedFiles    []string
 	ModifiedFiles   []string
 	OriginalContent map[string][]byte // Store original content for rollback
+	OriginalMode    map[string]os.FileMode
 	gitRoot         string
 	deletedFiles    map[string]bool
 }
@@ -32,6 +33,7 @@ func NewFileTracker() *FileTracker {
 	fileTrackerLog.Print("Creating new file tracker")
 	return &FileTracker{
 		OriginalContent: make(map[string][]byte),
+		OriginalMode:    make(map[string]os.FileMode),
 	}
 }
 
@@ -206,9 +208,14 @@ func (ft *FileTracker) RollbackModifiedFiles(verbose bool) error {
 		// Restore original content if we have it
 		if originalContent, exists := ft.OriginalContent[file]; exists {
 			// Use owner-only read/write permissions (0600) for security best practices
-			err := os.WriteFile(file, originalContent, constants.FilePermSensitive)
-			if os.IsNotExist(err) {
-				err = ft.restoreFileWithParents(file, originalContent)
+			var err error
+			if mode := ft.OriginalMode[file]; mode != 0 {
+				err = ft.restoreFileWithParents(file, originalContent, mode)
+			} else {
+				err = os.WriteFile(file, originalContent, constants.FilePermSensitive)
+				if os.IsNotExist(err) {
+					err = ft.restoreFileWithParents(file, originalContent, 0)
+				}
 			}
 			if err != nil {
 				errors = append(errors, fmt.Sprintf("failed to restore %s: %v", file, err))
@@ -227,7 +234,7 @@ func (ft *FileTracker) RollbackModifiedFiles(verbose bool) error {
 	return nil
 }
 
-func (ft *FileTracker) restoreFileWithParents(file string, content []byte) error {
+func (ft *FileTracker) restoreFileWithParents(file string, content []byte, mode os.FileMode) error {
 	if err := ft.ensureGitRoot(); err != nil {
 		return err
 	}
@@ -243,7 +250,13 @@ func (ft *FileTracker) restoreFileWithParents(file string, content []byte) error
 	if err := root.MkdirAll(filepath.Dir(relative), constants.DirPermPublic); err != nil {
 		return err
 	}
-	return root.WriteFile(relative, content, constants.FilePermSensitive)
+	if err := root.WriteFile(relative, content, constants.FilePermSensitive); err != nil {
+		return err
+	}
+	if mode != 0 {
+		return root.Chmod(relative, mode)
+	}
+	return nil
 }
 
 // RollbackAllFiles rolls back both created and modified files

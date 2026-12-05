@@ -429,7 +429,7 @@ func deleteLegacyDispatcherAgents(verbose bool, workflowDirs ...string) error {
 	}
 	if reference != "" {
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf(
-			"Keeping legacy agent because %s references agentic-workflows. Remove engine.agent: agentic-workflows, use the agentic-workflows skill instead, and recompile workflows before running init or fix --write again.", reference)))
+			"Keeping legacy agent because %s references agentic-workflows. Remove engine.agent: agentic-workflows and legacy agent imports, use the agentic-workflows skill instead, and recompile workflows before running init or fix --write again.", reference)))
 		return nil
 	}
 
@@ -519,6 +519,11 @@ func findLegacyDispatcherReference(root *os.Root, workflowDirs []string) (string
 			if ext == ".md" {
 				frontmatter, err := parser.ExtractFrontmatterFromContent(text)
 				if err != nil {
+					reference = path
+					return fs.SkipAll
+				}
+				imports := fmt.Sprint(frontmatter.Frontmatter["imports"])
+				if strings.Contains(imports, "agentic-workflows.md") || strings.Contains(imports, "agentic-workflows.agent.md") {
 					reference = path
 					return fs.SkipAll
 				}
