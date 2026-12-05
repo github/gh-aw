@@ -152,7 +152,7 @@ func regradeCheckSourcePath(path string) error {
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		if err == nil && info.Mode()&os.ModeSymlink != 0 {
+		if err == nil && info.Mode()&os.ModeSymlink != 0 && !harborTrustedSymlink(current, info) {
 			return fmt.Errorf("regrading source must not contain symlinks: %s", current)
 		}
 		if err == nil && info.IsDir() {
