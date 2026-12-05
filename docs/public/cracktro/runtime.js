@@ -7,7 +7,7 @@
   const h = (tag, attrs = {}, ...kids) => {
     const el = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
-      if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+      if (k === "style" && typeof v === "object") for (const [p, x] of Object.entries(v)) p.startsWith("--") ? el.style.setProperty(p, x) : (el.style[p] = x);
       else if (k.startsWith("--")) el.style.setProperty(k, v);
       else if (k in el && k !== "class") el[k] = v;
       else el.setAttribute(k, v);
@@ -278,13 +278,23 @@
   const awFg = n => awBrand(n).fg;
   const awMark = n => awBrand(n).mark || "#f0f6fc";
   const awAvatarStyle = n => ({ background: awBrand(n).bg, boxShadow: awBrand(n).ring ? `inset 0 0 0 2px ${awBrand(n).ring}` : "" });
+  // Engine policy: the layout's `engines` setting, mirrored into the page as <meta name="cracktro-engines" content="...">.
+  // "workflow" (default, also when the tag is missing) draws each workflow with the engine it declares;
+  // "random" draws a seeded engine per slide for engine diversity.
+  /** @type {CracktroDeck.EnginesMode | ""} */
+  let awEnginesMode = "";
+  /** @returns {CracktroDeck.EnginesMode} */
+  const awEnginesPolicy = () =>
+    awEnginesMode || (awEnginesMode = document.querySelector('meta[name="cracktro-engines"]')?.getAttribute("content")?.trim() === "random" ? "random" : "workflow");
   // A deterministic engine sequence (mulberry32 over the engine list): the same seed draws the same engines on every
-  // load, so a deck can show engine diversity without slides changing between runs.
-  /** @param {number} [seed] @param {readonly string[]} [list] @returns {() => string} */
+  // load. Each call takes the workflow's declared engine: `workflow` mode returns it (copilot when omitted), `random`
+  // mode ignores it and advances the sequence, so a deck switches policy without changing its slides.
+  /** @param {number} [seed] @param {readonly string[]} [list] @returns {(engine?: string) => string} */
   const awPickEngine = (seed = 0x6a77, list = AW_ENGINES) => {
     let a = seed | 0;
-    return () => {
+    return engine => {
       a = (a + 0x6d2b79f5) | 0;
+      if (awEnginesPolicy() === "workflow") return engine || "copilot";
       let t = Math.imul(a ^ (a >>> 15), 1 | a);
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return list[Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * list.length)];
@@ -1126,6 +1136,7 @@
     mark: awMark,
     avatarStyle: awAvatarStyle,
     pickEngine: awPickEngine,
+    enginesMode: awEnginesPolicy,
     grid: awGrid,
     icon: awIcon,
     iconSvg: awIconSvg,

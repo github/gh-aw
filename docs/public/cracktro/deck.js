@@ -4443,8 +4443,9 @@
   // h, letters and resetIndex come from runtime.js; the deck's own CSS above is injected by CracktroDeck.create.
   const { h, letters, resetIndex, font, aw } = window.CracktroDeck;
 
-  // Agentic workflow nodes show a coding agent drawn from the runtime seeded engine picker, one per slide, to show
-  // engine diversity. Nodes for the Copilot coding agent itself (assignee, PR author) keep ico("copilot").
+  // Agentic workflow nodes show a coding agent from the runtime engine picker, one per slide. The layout sets
+  // `engines: random` (<meta name="cracktro-engines">), so it draws a seeded engine to show engine diversity.
+  // Nodes for the Copilot coding agent itself (assignee, PR author) keep ico("copilot").
   // Bare pickAgent() calls preserve the seeded sequence for later slides.
   const pickAgent = aw.pickEngine(0x6a77);
   // Engine brand colours and Octicon paths (OCTI) come from the runtime kit; see CracktroDeck.aw in runtime.d.ts.

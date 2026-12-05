@@ -4,6 +4,7 @@ slides: .github/skills/cracktro/slides.md
 serve: docs/public
 url: https://github.github.com/gh-aw/cracktro/
 people: mascots
+engines: random
 ---
 
 # Cracktro deck layout
@@ -26,6 +27,10 @@ The `Doc Build - Deploy` workflow (`.github/workflows/docs.yml`) runs `npm run b
 ## People
 
 `people: mascots`: every person in the deck is the mona or ducky mascot (`aw.who`, `aw.crew`, `aw.history`); no GitHub logins or avatars. `people: github` would show `@login` and `github.com/<login>.png` for people that carry a `login`. `scaffold.mjs` mirrors the value into `index.html` (`<meta name="cracktro-people">`) and a test keeps them in sync.
+
+## Engines
+
+`engines: random`: agent nodes draw a seeded engine per slide (`aw.pickEngine`, `pickAgent()` in `deck.js`) to show engine diversity, since the deck teaches gh-aw itself rather than one repository's workflows. The default `engines: workflow` would draw each workflow's declared engine. `scaffold.mjs` mirrors the value into `index.html` (`<meta name="cracktro-engines">`) and a test keeps them in sync.
 
 ## Integrations
 

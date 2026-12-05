@@ -591,6 +591,9 @@ declare namespace CracktroDeck {
     onFast?(count: number): void;
   }
 
+  /** How decks pick agent engines: `workflow` (default) uses each workflow's declared engine, `random` a seeded draw. Set by the layout's `engines` key (`<meta name="cracktro-engines">`). */
+  type EnginesMode = "workflow" | "random";
+
   /** How decks draw people: `mascots` (default) as mona or ducky, `github` as @login with the GitHub avatar. Set by the layout's `people` key (`<meta name="cracktro-people">`). */
   type PeopleMode = "mascots" | "github";
 
@@ -745,8 +748,10 @@ declare namespace CracktroDeck {
     mark(engine: string): string;
     /** Inline style (`background`, `boxShadow`) for an HTML engine avatar. */
     avatarStyle(engine: string): { background: string; boxShadow: string };
-    /** A deterministic engine picker: each call draws the next engine of a seeded sequence (default seed `0x6a77`, all engines). */
-    pickEngine(seed?: number, list?: readonly string[]): () => string;
+    /** An engine picker; pass each call the workflow's declared engine. `workflow` mode returns it (copilot when omitted); `random` mode draws the next engine of a seeded sequence (default seed `0x6a77`, all engines). */
+    pickEngine(seed?: number, list?: readonly string[]): (engine?: string) => string;
+    /** The deck's engines mode, from `<meta name="cracktro-engines">`; anything but `random` is `workflow`. */
+    enginesMode(): EnginesMode;
     /** Path grid of an icon (24, `merge` 16). */
     grid(name: string): number;
     /** An icon centred at `x`,`y`, `size` units square (default fill `#f0f6fc`; `null` or `""` inherits). Throws on an unknown icon. */
