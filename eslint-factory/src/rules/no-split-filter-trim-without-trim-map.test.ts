@@ -28,18 +28,37 @@ describe("no-split-filter-trim-without-trim-map", () => {
         `s.split(",").filter(v => v.trim()).map(v => { return v.trim(); });`,
       ],
       invalid: [
-        { code: `s.split(",").filter(n => n.trim());`, errors: [{ messageId: "filterTrimKeepsWhitespace" }] },
-        { code: `process.env.X?.split(",").filter(p => p.trim());`, errors: [{ messageId: "filterTrimKeepsWhitespace" }] },
-        { code: `s.split(",").filter(p => p.trim().length > 0);`, errors: [{ messageId: "filterTrimKeepsWhitespace" }] },
-        { code: `s.split(",").filter(p => 0 < p.trim().length);`, errors: [{ messageId: "filterTrimKeepsWhitespace" }] },
-        { code: `s.split(",").filter(p => p.trim().length >= 1);`, errors: [{ messageId: "filterTrimKeepsWhitespace" }] },
-        { code: `s.split(",").filter(p => p.trim().length !== 0);`, errors: [{ messageId: "filterTrimKeepsWhitespace" }] },
-        { code: `s.split(",").filter(p => p.trim() !== "");`, errors: [{ messageId: "filterTrimKeepsWhitespace" }] },
-        { code: `s.split(",").filter(p => "" != p.trim());`, errors: [{ messageId: "filterTrimKeepsWhitespace" }] },
-        { code: `s.split(",").filter(p => !!p.trim());`, errors: [{ messageId: "filterTrimKeepsWhitespace" }] },
-        { code: `s.split(",").filter(function (p) { return p.trim(); });`, errors: [{ messageId: "filterTrimKeepsWhitespace" }] },
-        { code: `s.split(";").filter(p => { return !!p.trim(); });`, errors: [{ messageId: "filterTrimKeepsWhitespace" }] },
-        { code: `s.split(",").filter(p => p.trim()).map(async p => p.trim());`, errors: [{ messageId: "filterTrimKeepsWhitespace" }] },
+        {
+          code: `s.split(",").filter(x => x.trim());`,
+          errors: [{ messageId: "filterTrimKeepsWhitespace", suggestions: [{ messageId: "trimBeforeFiltering", output: `s.split(",").map(x => x.trim()).filter(Boolean);` }] }],
+        },
+        {
+          code: `process.env.X?.split(",").filter(p => p.trim());`,
+          errors: [
+            {
+              messageId: "filterTrimKeepsWhitespace",
+              suggestions: [{ messageId: "trimBeforeFiltering", output: `process.env.X?.split(",").map(p => p.trim()).filter(Boolean);` }],
+            },
+          ],
+        },
+        {
+          code: `s.split(",").filter(p => { return !!p.trim(); });`,
+          errors: [{ messageId: "filterTrimKeepsWhitespace", suggestions: [{ messageId: "trimBeforeFiltering", output: `s.split(",").map(p => p.trim()).filter(Boolean);` }] }],
+        },
+        {
+          code: `s.split(",").filter(function (p) { return p.trim(); });`,
+          errors: [{ messageId: "filterTrimKeepsWhitespace", suggestions: [{ messageId: "trimBeforeFiltering", output: `s.split(",").map(p => p.trim()).filter(Boolean);` }] }],
+        },
+        { code: `s.split(",").filter(n => n.trim());`, errors: [{ messageId: "filterTrimKeepsWhitespace", suggestions: 1 }] },
+        { code: `s.split(",").filter(p => p.trim().length > 0);`, errors: [{ messageId: "filterTrimKeepsWhitespace", suggestions: 1 }] },
+        { code: `s.split(",").filter(p => 0 < p.trim().length);`, errors: [{ messageId: "filterTrimKeepsWhitespace", suggestions: 1 }] },
+        { code: `s.split(",").filter(p => p.trim().length >= 1);`, errors: [{ messageId: "filterTrimKeepsWhitespace", suggestions: 1 }] },
+        { code: `s.split(",").filter(p => p.trim().length !== 0);`, errors: [{ messageId: "filterTrimKeepsWhitespace", suggestions: 1 }] },
+        { code: `s.split(",").filter(p => p.trim() !== "");`, errors: [{ messageId: "filterTrimKeepsWhitespace", suggestions: 1 }] },
+        { code: `s.split(",").filter(p => "" != p.trim());`, errors: [{ messageId: "filterTrimKeepsWhitespace", suggestions: 1 }] },
+        { code: `s.split(",").filter(p => !!p.trim());`, errors: [{ messageId: "filterTrimKeepsWhitespace", suggestions: 1 }] },
+        { code: `s.split(";").filter(p => { return !!p.trim(); });`, errors: [{ messageId: "filterTrimKeepsWhitespace", suggestions: 1 }] },
+        { code: `s.split(",").filter(p => p.trim()).map(async p => p.trim());`, errors: [{ messageId: "filterTrimKeepsWhitespace", suggestions: 1 }] },
       ],
     });
   });

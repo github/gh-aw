@@ -28,7 +28,11 @@ function normalizeRoleName(role) {
  * @returns {string[]} Array of required permission levels
  */
 function parseRequiredPermissions() {
-  return process.env.GH_AW_REQUIRED_ROLES?.split(",").filter(p => p.trim()) ?? [];
+  return (
+    process.env.GH_AW_REQUIRED_ROLES?.split(",")
+      .map(p => p.trim())
+      .filter(Boolean) ?? []
+  );
 }
 
 /**
@@ -36,7 +40,11 @@ function parseRequiredPermissions() {
  * @returns {string[]} Array of allowed bot identifiers
  */
 function parseAllowedBots() {
-  return process.env.GH_AW_ALLOWED_BOTS?.split(",").filter(b => b.trim()) ?? [];
+  return (
+    process.env.GH_AW_ALLOWED_BOTS?.split(",")
+      .map(b => b.trim())
+      .filter(Boolean) ?? []
+  );
 }
 
 /**
