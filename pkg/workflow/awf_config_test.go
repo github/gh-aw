@@ -2416,6 +2416,11 @@ func TestValidateAWFConfigJSON_ModelRoutingGate(t *testing.T) {
 	err = validateAWFConfigJSON(`{"experimental":{"modelRouting":false},` + routing + `}`)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "modelRouting")
+
+	costSpeed := `"apiProxy":{"routing":{"objective":{"goal":"cost-speed","mode":"balanced"},"task":{"conversationFile":"/tmp/gh-aw/routing-conversation.json"}}}`
+	err = validateAWFConfigJSON(`{"experimental":{"modelRouting":true},` + costSpeed + `}`)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "goal")
 }
 
 func TestValidateAWFConfigJSON_RoutingEndpointsAndAdaptiveSummary(t *testing.T) {

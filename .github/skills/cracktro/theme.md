@@ -1,11 +1,6 @@
----
-name: cracktro-theme
-description: Design, add and verify a data-driven cracktro skin (palette, background pattern, chrome colours, typography, sound style) for the talk deck runtime.
----
-
 # Cracktro theme (skin) design
 
-Paths are gh-aw's deck layout; in another repository read `.github/cracktro.md` (first run: `../cracktro/setup.md`) and substitute its `deck` and `slides`.
+Paths are gh-aw's deck layout; in another repository read `.github/cracktro.md` (first run: `setup.md`) and substitute its `deck` and `slides`.
 
 A skin is **data only**: one entry in `SKINS` in `docs/public/cracktro/deck.js` (grep `const SKINS = `), passed to `CracktroDeck.create({ skins, skin, type, tokens })`.
 
@@ -17,7 +12,7 @@ Viewers choose skins in three ways:
 
 Never add skin logic to `runtime.js` or to slide code. If a look needs a new knob, add it to the runtime as data, with a default that keeps today's look. Then type it in `runtime.d.ts` and document it here.
 
-First load `../cracktro/SKILL.md` and `../cracktro/brand.md`. `../cracktro/mechanics.md` describes the band `THEME`s that skins overlay. Everything is public (`../cracktro/content-rules.md`).
+First load `SKILL.md` and `brand.md`. `mechanics.md` describes the band `THEME`s that skins overlay. Everything is public (`content-rules.md`).
 
 ## Steps
 
@@ -86,7 +81,7 @@ paper: {
 
 ## Verify
 
-1. Follow the Preview loop in `../cracktro/SKILL.md`. Open `http://127.0.0.1:4329/cracktro/?skin=<name>#security` (dark band), `#stop-manually-translating-intent-into-code` (light band) and the title slide, and capture `.stage` for each.
+1. Follow the Preview loop in `SKILL.md`. Open `http://127.0.0.1:4329/cracktro/?skin=<name>#security` (dark band), `#stop-manually-translating-intent-into-code` (light band) and the title slide, and capture `.stage` for each.
 2. Press T and Shift+T:
    - The toast shows the title and summary.
    - `document.documentElement.dataset.skin` matches the name.
@@ -98,5 +93,5 @@ paper: {
 5. Run from `docs/`:
    - `npm run check:cracktro`.
    - `npx playwright test tests/talk.spec.ts -g "skin"`. The deck test cycles every skin, so it covers a new one.
-   - If you changed `runtime.js`, keep the perf guard green (`../cracktro/perf.md`).
-6. In the PR, attach the `.stage` captures for each skin (`../cracktro/SKILL.md` Pull requests).
+   - If you changed `runtime.js`, keep the perf guard green (`perf.md`).
+6. In the PR, attach the `.stage` captures for each skin (`SKILL.md` Pull requests).

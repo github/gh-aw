@@ -359,6 +359,62 @@ describe("live no_agent exploration accounting", () => {
     expect(result.state.scopes[SCOPE].last_role).toBe("test");
     expect(result.lines).toMatchObject([{ note: "no_agent", role: null, pair: CHALLENGER, counted: false }]);
   });
+
+  it("records proven live pre-selection failures as no_agent without incrementing unexplained, changing last_role, or creating a scope", () => {
+    const preSelectionRun = {
+      workflow: "pr-sous-chef",
+      run: { id: "45000000010", number: 1, attempt: 1 },
+      at: "2026-11-01T00:00:00Z",
+      generation: GENERATION,
+      mode: "live",
+      scope: SCOPE,
+      observation: null,
+      pair: null,
+      cost: null,
+      receipt: null,
+      prepare: { explore_allowed: true },
+      pre_selection_failure: true,
+    };
+
+    const first = applyRun(emptyState("pr-sous-chef"), [], preSelectionRun);
+    expect(first.state.unexplained).toBe(0);
+    expect(first.state.scopes).toEqual({});
+    expect(first.lines).toMatchObject([{ note: "no_agent", role: null, pair: null, outcome: null, counted: false }]);
+
+    const { state, runs } = baseLiveState();
+    const afterServe = applyRun(state, runs, {
+      ...preSelectionRun,
+      run: { id: "45000000011", number: 2, attempt: 1 },
+      at: "2026-11-02T00:00:00Z",
+    });
+    expect(afterServe.state.unexplained).toBe(0);
+    expect(afterServe.state.scopes[SCOPE].last_role).toBe("serve");
+    expect(afterServe.lines).toMatchObject([{ note: "no_agent", role: null, pair: null, outcome: null, counted: false }]);
+  });
+
+  it.each([
+    ["pre_selection_failure absent", { pre_selection_failure: undefined, receipt: null, pair: null }],
+    ["pre_selection_failure false", { pre_selection_failure: false, receipt: null, pair: null }],
+    ["unbound receipt present", { pre_selection_failure: true, pair: null, receipt: {} }],
+    ["selected pair present", { pre_selection_failure: true, receipt: null, pair: CHALLENGER }],
+  ])("keeps live no_agent unexplained when %s", (_label, overrides) => {
+    const { state, runs } = baseLiveState();
+    const result = applyRun(state, runs, {
+      workflow: "pr-sous-chef",
+      run: { id: "45000000012", number: 2, attempt: 1 },
+      at: "2026-11-02T00:00:00Z",
+      generation: GENERATION,
+      mode: "live",
+      scope: SCOPE,
+      observation: null,
+      cost: null,
+      prepare: { explore_allowed: true },
+      ...overrides,
+    });
+    expect(result.state.unexplained).toBe(1);
+    expect(result.state.scopes[SCOPE].last_role).toBe("test");
+    expect(result.lines).toMatchObject([{ note: "no_agent", role: null, pair: overrides.pair, counted: false }]);
+  });
 });
 
 describe("sibling-effort suspension settlement", () => {
@@ -891,11 +947,70 @@ describe("routing judge quality answer", () => {
     expect(result.state.scopes[SCOPE].last_success_seq).toBe(1);
   });
 
-  it.each(["YES", "NO", "UNKNOWN", null])("keeps a failure unchanged regardless of environment=%s", environment => {
-    const result = applyRun(emptyState("triage"), [], makeRun(1, "failure", { quality: "YES", environment }));
+  it.each(["NO", "UNKNOWN", null, undefined])("keeps a failure counted when environment is %s", environment => {
+    const overrides = environment === undefined ? {} : { environment };
+    const result = applyRun(emptyState("triage"), [], makeRun(1, "failure", { quality: "YES", ...overrides }));
     const pair = result.state.scopes[SCOPE].pairs[PAIR];
     expect(pair.history.at(-1)[2]).toBe(false);
     expect(pair.streak).toBe(1);
     expect(result.state.scopes[SCOPE].last_success_seq).toBe(0);
+    expect(result.lines).toMatchObject([{ number: 1, outcome: "failure", counted: true, note: null }]);
+  });
+
+  const makeLiveReceipt = (number, pair, role, incumbent = pair) => ({
+    workflow: "triage",
+    run: { id: String(8000 + number), attempt: 1 },
+    generation: GEN,
+    mode: "live",
+    scope: SCOPE,
+    role,
+    selected: pair,
+    incumbent: { before: incumbent, after: incumbent },
+  });
+
+  it.each(["observe", "live"])("records a failure graded environment YES as not counted (%s mode) without changing model state", mode => {
+    // Seed an active incumbent and a suspended pair with a due retry so every invariant is exercised.
+    let { state, runs } = failUntilSuspended(emptyState("triage"), [], PAIR, 1);
+    const okStep = applyRun(state, runs, makeRun(4, "success", { pair: OTHER }));
+    state = okStep.state;
+    runs = trimRuns([...runs, ...okStep.lines]);
+    state.scopes[SCOPE].incumbent = OTHER;
+
+    const beforeScope = structuredClone(state.scopes[SCOPE]);
+    const beforeSeq = state.seq;
+    const events = [];
+    const run = makeRun(5, "failure", {
+      mode,
+      pair: PAIR,
+      environment: "YES",
+      ...(mode === "live" ? { receipt: makeLiveReceipt(5, PAIR, "probe", OTHER) } : {}),
+    });
+    const result = applyRun(state, runs, run, { events });
+    const afterScope = result.state.scopes[SCOPE];
+
+    expect(events).toEqual([]);
+    expect(result.lines).toMatchObject([{ number: 5, role: mode === "live" ? "probe" : "observe", pair: PAIR, outcome: "failure", credits: 5, counted: false, note: "environment_failure" }]);
+    expect(result.state.seq).toBe(beforeSeq);
+    expect(afterScope.incumbent).toBe(beforeScope.incumbent);
+    expect(afterScope.last_success_seq).toBe(beforeScope.last_success_seq);
+    expect(afterScope.pairs[PAIR]).toEqual(beforeScope.pairs[PAIR]);
+    expect(afterScope.pairs[OTHER]).toEqual(beforeScope.pairs[OTHER]);
+  });
+
+  it.each([
+    ["receipt_missing", null],
+    ["receipt_mismatch", { ...makeLiveReceipt(1, PAIR, "serve"), selected: OTHER }],
+  ])("preserves %s on a live failure even when environment is YES", (expectedNote, receipt) => {
+    const result = applyRun(emptyState("triage"), [], makeRun(1, "failure", { mode: "live", environment: "YES", receipt }));
+    expect(result.lines).toMatchObject([{ number: 1, outcome: "failure", counted: false, note: expectedNote }]);
+    expect(result.state.seq).toBe(0);
+  });
+
+  it("still counts a passing run as a success even when environment is YES", () => {
+    const result = applyRun(emptyState("triage"), [], makeRun(1, "success", { environment: "YES" }));
+    const pair = result.state.scopes[SCOPE].pairs[PAIR];
+    expect(result.lines).toMatchObject([{ number: 1, outcome: "success", counted: true, note: null }]);
+    expect(pair.history.at(-1)[2]).toBe(true);
+    expect(result.state.scopes[SCOPE].last_success_seq).toBe(1);
   });
 });

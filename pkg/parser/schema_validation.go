@@ -200,6 +200,9 @@ func ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter map[string
 	if err := validateRemovedGitHubRepos(filtered); err != nil {
 		return err
 	}
+	if err := validateRemovedModelRoutingCostSpeed(filtered); err != nil {
+		return err
+	}
 
 	// First run custom validation for command trigger conflicts (provides better error messages)
 	if err := validateCommandTriggerConflicts(filtered); err != nil {
@@ -259,6 +262,9 @@ func ValidateIncludedFileFrontmatterWithSchemaAndLocation(frontmatter map[string
 		return err
 	}
 	if err := validateRemovedGitHubRepos(filtered); err != nil {
+		return err
+	}
+	if err := validateRemovedModelRoutingCostSpeed(filtered); err != nil {
 		return err
 	}
 

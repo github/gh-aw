@@ -8,6 +8,8 @@ import (
 )
 
 func TestExtractResourceEntriesDoesNotInferGraderFiles(t *testing.T) {
+	t.Parallel()
+
 	entries, err := extractResourceEntries(`---
 on: workflow_dispatch
 resources:
