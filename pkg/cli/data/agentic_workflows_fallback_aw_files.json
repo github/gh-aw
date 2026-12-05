@@ -24,6 +24,7 @@
   "debug-agentic-workflow.md",
   "debug-bootstrap.md",
   "debug-compilation.md",
+  "debug-evidence-triage.md",
   "debug-live-testing.md",
   "debug-model-engine-misconfiguration.md",
   "debug-playbook.md",

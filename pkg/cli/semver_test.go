@@ -30,6 +30,7 @@ func TestIsSemanticVersionTag(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got := isSemanticVersionTag(tt.ref)
 			if got != tt.want {
 				t.Errorf("isSemanticVersionTag(%q) = %v, want %v", tt.ref, got, tt.want)
@@ -108,6 +109,7 @@ func TestParseVersion(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got := parseVersion(tt.input)
 
 			if tt.wantNil {
@@ -160,6 +162,7 @@ func TestVersionIsNewer(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			v := parseVersion(tt.version)
 			other := parseVersion(tt.other)
 

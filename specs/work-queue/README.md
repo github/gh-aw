@@ -50,7 +50,7 @@ which includes ending together.
 | `LaunchFail` | the reserving attempt's `workflow_dispatch` failed or returned no verifiable run; `launch` commit `[Release{launch_failed}]` (+ attempts rule) or lost; an ambiguous failure may still queue a run, which can never bind |
 | `DispatcherEnd` | the reserving dispatcher attempt completes, is cancelled or crashes, before or after its launch, while its Dispatch is `reserved` |
 | `RunStart`, `RunComplete` | GitHub run environment; a run can stop at any point |
-| `Rerun` | GitHub re-run: same run id, next run attempt, up to `MaxRunAttempts` |
+| `Rerun` | GitHub re-run: same run id, increment the run attempt while it is below `MaxRunAttempts` |
 | `Bind` | activation job `bind` commit `[Bound]` only for the run the launch recorded (`started`) or a later attempt of the bound run; a run without a recorded launch (`reserved`: `LAUNCH_UNVERIFIED` at once, no waiting) or open Claim gets no Claims and the agent is skipped |
 | `Complete`, `Fail` | finish step `[Completion]`, `[Completion, Work]` admitting one previously absent continuation successor, or `[ClaimCancellation{worker_failed}]` (+ attempts rule); rejected unless the Claim is open and the Dispatch is bound to this run attempt |
 | `Terminate` | conclusion job `[Release{worker_terminated}]` when the Dispatch still has an open Claim and was launched as or bound to this run; never for a `reserved` Dispatch |
@@ -94,11 +94,21 @@ needs no clock.
 
 ## Bounds
 
-`WorkQueueV4.cfg` checks one pool with 2 Work, `MaxAttempts = 2`,
-`Concurrency = 2` (the module accepts 1..2), `MaxRunAttempts = 2` and
-`DispatchSlots = 4`. Each Work needs at most `MaxAttempts` Dispatches, so the
-module assumes `DispatchSlots >= Cardinality(Works) * MaxAttempts`. Settled
-queues stop, so the configuration sets `CHECK_DEADLOCK FALSE`.
+`WorkQueueV4.cfg` checks these bounds:
+
+| Constant | Checked value |
+|---|---:|
+| `Works` | 2 |
+| `DispatchSlots` | 4 |
+| `Concurrency` | 2 |
+| `MaxAttempts` | 2 |
+| `MaxRunAttempts` | 2 |
+
+`MaxRunAttempts` includes the initial run attempt, so the checked value permits
+one re-run of a run. The module accepts `Concurrency` values 1..2 and requires
+`DispatchSlots >= Cardinality(Works) * MaxAttempts`; larger bounds are not
+model checked by this configuration. Settled queues stop, so the configuration
+sets `CHECK_DEADLOCK FALSE`.
 
 ## Run the model
 

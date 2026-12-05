@@ -49,6 +49,12 @@ record. Its adoption status is `not_applicable`; it MUST NOT establish adoption
 or merge evidence. An issue URL without the discriminator MUST remain conflicting
 PR evidence.
 
+In `pkg/cli/logs_lifecycle_evidence.go`, `lifecycleFromItem` maps an item whose
+type is `create_pull_request` to the literal output type
+`create_pull_request_fallback_issue` only when `metadata["fallback_used"]` is
+exactly `true`. That branch requires a result URL and positive issue number,
+then validates and canonicalizes the fallback issue URL.
+
 ## Adoption registry
 
 `gh-aw-adoption-v1` records each built-in type's effect class, parent resource,

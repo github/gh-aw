@@ -5,20 +5,23 @@ disable-model-invocation: true
 
 # Compile a Workflow Fix Without Running It
 
-Use this route for compile-only validation and diagnostic-lock inspection.
+Route for compile-only validation and diagnostic-lock inspection.
 Recommend `gh aw compile WORKFLOW --dry-run` as the first test of workflow changes.
-Read the [shared strategy](debug-agentic-workflow.md) before commands or edits;
-this reference specializes its compilation gate, not its execution policy.
-A run URL in the request does not turn compile-only work into an audit or rerun.
-For run failures use [the scenario index](debug-scenarios.md).
+Read the [shared strategy](debug-agentic-workflow.md) before commands or edits.
+The [branch-dispatch security gate](debug-security-review.md) is not required
+for compile-only validation.
+A run URL does not turn compile-only work into an audit or rerun.
+Run failures: use [the scenario index](debug-scenarios.md).
 
 ## Development Compilation
 
-The agent runs these checks. `--dry-run` must emit locks and cannot be combined
-with `--no-emit`. It is permitted to compile in the current checkout, preserve
-diagnostic outputs in session artifacts, and restore only the compiler's
-changes afterward. Follow the [compile-only snapshot/restore rules](debug-security-review.md#compile-only-validation);
-do not discard user edits or treat restoration as a way to bypass findings.
+Agent runs these checks. `--dry-run` must emit locks; it cannot combine with
+`--no-emit`. Before compiling in the current checkout, snapshot contents
+and existence of compiler-writable files, including user edits and untracked
+files. Keep diagnostic outputs in session artifacts. Restore only this
+invocation's generated changes and known new files; never reset the worktree or
+overwrite concurrent edits. Unclear ownership: stop and report the conflict.
+Restoration does not bypass findings.
 
 ```bash
 gh aw compile WORKFLOW --dry-run
@@ -35,81 +38,81 @@ gh aw compile WORKFLOW --dry-run --zizmor --actionlint --poutine
 Docker-based scanners and `--validate-images` are opt-in, not dry-run gate
 requirements. Run zizmor, actionlint and poutine when possible; report unavailable
 checks as unverified, not passed. Without Docker, use a native `shellcheck` binary
-for the required run-step linting. Enabled scanners scan the existing on-disk locks
-before compilation and compare finding identities and occurrence counts against
-the emitted diagnostic locks using the same result filters. Existing and added
-medium-or-higher or unclassified findings fail. Low-severity/informational findings
-remain visible but nonblocking. Zizmor's `secrets-outside-env` is excluded from
-dry-run results because repository/organization secrets are common in agentic workflows;
-ordinary compilation is unchanged. With no existing lock, actionable findings
-are all added. The baseline is the pre-compilation on-disk state, not a Git diff;
-do not overwrite a baseline to conceal regressions. Execution/parsing failures
-in either scan remain fatal.
+for required run-step linting. Enabled scanners scan existing on-disk locks
+before compilation, then compare finding identities and occurrence counts with
+the emitted diagnostic locks under the same result filters. Existing and added
+medium-or-higher or unclassified findings fail. Low/informational findings
+stay visible, nonblocking. Zizmor's `secrets-outside-env` is excluded from
+dry-run results (repository/organization secrets are common in agentic workflows);
+ordinary compilation is unchanged. No existing lock: all actionable findings
+are added. Baseline = pre-compilation on-disk state, not a Git diff;
+never overwrite a baseline to conceal regressions. Execution/parsing failures
+in either scan stay fatal.
 
-Built-in experimental-feature notices are low-severity and nonblocking;
-`--allow-experimental` additionally records explicit acknowledgement.
-Their counts remain visible in the dry-run summary. Validation errors, unclassified
-compiler warnings, model-inventory failures, built-in Actions/AW AST lint findings,
-and scanner execution/parsing failures remain fatal. Neither this policy nor
-explicit acknowledgement grants live execution or policy-installation authorization.
+Built-in experimental-feature notices are low-severity, nonblocking, counted in
+the dry-run summary; `--allow-experimental` records explicit acknowledgement.
+Fatal: validation errors, unclassified compiler warnings, model-inventory failures,
+built-in Actions/AW AST lint findings, scanner execution/parsing failures.
+Neither this policy nor acknowledgement grants live execution or
+policy-installation authorization.
 
-Built-in AST lint now runs by default as part of every compile, before zizmor/
-actionlint/poutine and before the lock file is emitted; it is distinct from those
-opt-in scanners. `--no-lint` disables it but is rejected together with
-`--dry-run`, so dry-run diagnostics always include lint findings — fix them
-rather than treating them as advisory. `add`, `update`, and `validate` also lint
-whenever they recompile but do not expose `--no-lint`.
+Built-in AST lint runs on every compile, before zizmor/actionlint/poutine and
+before lock emission; it is separate from those opt-in scanners. `--no-lint`
+disables it but is rejected with `--dry-run`, so dry-run diagnostics always
+include lint findings: fix them, not advisory. `add`, `update`, and `validate`
+also lint when they recompile; they do not expose `--no-lint`.
 
 `validate` uses `--no-emit`, which skips zizmor, actionlint and poutine. Only the
-scanner-enabled compile command above runs them; a passing `validate` command
-does not establish scanner coverage.
+scanner-enabled compile command above runs them; a passing `validate` does not
+establish scanner coverage.
 
 `--environment` replaces every lock-file job's environment, including approval,
 custom and framework jobs. Review changed protections before live testing.
-Reusable-workflow caller jobs cannot declare environments, so this override fails
-rather than skipping them; review callees separately without the override.
-`--dry-run` stages safe outputs and disables compiler-managed GitHub mutations:
-push jobs, memory/cache persistence, reusable safe-output calls, work-queue
-operations, reactions, status/failure comments and issues, label removal, and
-issue locking. Authored custom jobs and custom safe-output jobs become disabled,
-credential-free placeholders; neither step-level staging overrides nor
-`secrets: inherit` can reactivate them. Their declared output names remain
-available, but their outputs are empty and dependent jobs may be skipped.
-Reusable output bindings and self-hosted runner policy remain valid without
-retaining original executable targets or matrix-dependent runner expressions.
-Authored `steps` and `post-steps` are accepted but their code and credentials
-are omitted from dry-run locks before job construction and token wiring.
-Separate dispatch cannot execute them; review the reduced coverage from missing
-setup and cleanup. The agent and compiler-owned steps still execute on an
-authorized live test.
-Other host steps (`pre-steps`, `pre-agent-steps`, `on.steps`,
-safe-output/threat-detection/secret-masking steps, and unsafe built-in job
-overrides), custom MCP servers, `mcp-scripts`, custom safe-output scripts/actions,
-and authored OIDC permissions (including safe-output
-permissions) are rejected, including declarations from imports. Compiler-owned
-pull-request stack gates remain enabled. Remove those declarations
-from a separate diagnostic workflow; there is no unsafe dry-run override.
-Compiler-generated connector safe-output handlers are accepted with forced staging
-and no connector write credentials, even when an operation sets `staged: false`.
-This does not permit authored safe-output scripts or custom MCP servers.
-Diagnostics, summaries, and run artifacts remain available;
-`OTEL_*`, `GH_AW_OTLP_*`, `GITHUB_AW_OTEL_*`, `TRACEPARENT`, `TRACESTATE`,
-`BAGGAGE`, and `CLAUDE_CODE_ENABLE_TELEMETRY` environment variables and automatic telemetry
-configuration/authentication are omitted from dry-run locks.
-Review that emitted lock, not the previously published normal lock. If a live
+Reusable-workflow caller jobs cannot declare environments, so the override fails
+rather than skipping them; review callees separately without it.
+
+`--dry-run` effects:
+- Stages safe outputs; disables compiler-managed GitHub mutations: push jobs,
+  memory/cache persistence, reusable safe-output calls, work-queue operations,
+  reactions, status/failure comments and issues, label removal, issue locking.
+- Authored custom jobs and custom safe-output jobs become disabled,
+  credential-free placeholders; step-level staging overrides and
+  `secrets: inherit` cannot reactivate them. Declared output names remain but
+  are empty; dependent jobs may skip. Reusable output bindings and self-hosted
+  runner policy stay valid without original executable targets or
+  matrix-dependent runner expressions.
+- Authored `steps` and `post-steps` are accepted, but their code and credentials
+  are omitted before job construction and token wiring; separate dispatch cannot
+  execute them. Review reduced setup/cleanup coverage. The agent and
+  compiler-owned steps still execute on an authorized live test.
+- Rejected, including from imports: other host steps (`pre-steps`,
+  `pre-agent-steps`, `on.steps`, safe-output/threat-detection/secret-masking
+  steps, unsafe built-in job overrides), custom MCP servers, `mcp-scripts`,
+  custom safe-output scripts/actions, authored OIDC permissions (including
+  safe-output permissions). Compiler-owned pull-request stack gates stay enabled.
+  Remove those declarations from a separate diagnostic workflow; there is no unsafe dry-run override.
+- Compiler-generated connector safe-output handlers are accepted with forced
+  staging and no connector write credentials, even with `staged: false`. This
+  does not permit authored safe-output scripts or custom MCP servers.
+- Diagnostics, summaries and run artifacts remain. Omitted: `OTEL_*`,
+  `GH_AW_OTLP_*`, `GITHUB_AW_OTEL_*`, `TRACEPARENT`, `TRACESTATE`, `BAGGAGE`,
+  `CLAUDE_CODE_ENABLE_TELEMETRY` and automatic telemetry
+  configuration/authentication.
+- `aw_info.json` records `dry_run: true`.
+- Daily credit accounting and ledger/app wiring are removed. Existing per-run
+  caps/expressions stay; configured/imported daily limits replace an absent or
+  disabled per-run cap, else the normal per-run default applies.
+- Manual dispatch is enabled, existing inputs preserved, actor authorization
+  narrowed to maintainer/admin roles without bot exemptions.
+
+Review the emitted lock, not the previously published normal lock. If a live
 test is permitted, upload and dispatch the exact reviewed revision; restoring
 the normal lock before dispatch does not apply dry-run suppression to it.
-`aw_info.json` records `dry_run: true`.
-Daily credit accounting and its ledger/app wiring are removed. Existing per-run
-caps/expressions are retained; configured/imported daily limits replace an absent
-or disabled per-run cap, otherwise the normal per-run default applies.
-Manual dispatch is enabled, existing inputs are preserved, and actor authorization
-is narrowed to maintainer/admin roles without bot exemptions.
-Use `DEBUG=workflow:compiler_development,cli:compile_development` for mutation logs;
+Mutation logs: `DEBUG=workflow:compiler_development,cli:compile_development`;
 they report changed fields/keys and forced flags without configuration values.
 Compile text output reports excluded effects and scanner invocation coverage.
-Report the emitted artifact, outcome, checks run, and material missing coverage;
-say when no lock was emitted and never imply compilation executed the workflow.
+Report emitted artifact, outcome, checks run, material missing coverage;
+say when no lock was emitted; never imply compilation executed the workflow.
 
 <!-- instruction-prefix-end -->
 

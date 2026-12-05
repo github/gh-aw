@@ -8,67 +8,47 @@ description: Review agentic workflow changes for correctness, security posture, 
 Use this skill when asked to review `.github/workflows/*.md` agentic workflows or their generated `.lock.yml` outputs.
 Reference workflow authoring skill guidance at: https://raw.githubusercontent.com/github/gh-aw/main/.github/skills/agentic-workflows/SKILL.md
 
-## Goals
-
-1. Produce a security-first review of workflow changes.
-2. Compile workflows with validation and security scanners.
-3. Flag suspicious changes that weaken protections.
-4. Use run history (`logs`/`audit`) when available to find optimization opportunities.
-
 ## Agent ownership
 
-The agent performs setup, source and runtime-dependency inspection, independent
-single-reviewer coordination, compilation/scanners, evidence collection,
-finding resolution and cleanup. Do not give the user a technical preflight
-checklist to execute. Report concrete blockers and request only authorization
-or decisions the agent cannot supply. For debugging and live-test gates, follow
-the [shared security-review guidance](../../aw/debug-security-review.md);
-the agent prepares the evidence for human validation rather than asking the
-user to conduct the review.
+Agent inspects sources/dependencies, compiles, runs scanners, gathers
+evidence, resolves findings, cleans up. Never assign technical review to
+the user; report blockers; request only decisions/authorization the agent
+cannot supply. Modified-workflow branch dispatch: follow the
+[branch-dispatch gate](../../aw/debug-security-review.md); agent prepares
+evidence for human validation.
 
-Require exactly one read-only security-review agent per reviewed revision.
-Resolve coverage questions with that reviewer; do not require parallel judges,
-majority votes or a tie-breaker. Follow the shared
-[single-reviewer rules](../../aw/debug-security-review.md#single-reviewer).
+Explicit workflow review: exactly one read-only security-review agent per
+reviewed revision. Resolve coverage questions with that reviewer; no parallel
+judges, majority votes or tie-breaker. Reuse the same reviewer for follow-ups;
+never shop for a favorable verdict.
+This review task is independent of the branch-dispatch gate. Only dispatching
+a modified workflow from a published feature branch requires that gate's
+session authorization and live-dispatch steps.
 
-The user may explicitly authorize live debugging for the current session rather
-than approve each run. Record the grant and agreed scope/bounds; reuse it for
-in-scope revisions only after the agent repeats the required technical review.
-Any compiler security warning invalidates session approval immediately, even if
-later fixed: resolve it, re-review, and obtain fresh explicit authorization.
-Follow the shared [session authorization rules](../../aw/debug-security-review.md#session-authorization);
-a request to update this skill is not itself a session-wide execution grant.
+Modified-workflow branch dispatch: the user may explicitly authorize live
+debugging for the current session instead of each run. Record the grant
+and agreed scope/bounds; reuse it for in-scope revisions only after the agent
+repeats the required technical review. Any compiler security warning invalidates
+session approval immediately, even if later fixed: resolve it, re-review,
+obtain fresh explicit authorization. Follow the shared
+[session authorization rules](../../aw/debug-security-review.md#session-authorization);
+a request to update this skill is not a session-wide execution grant.
 
-Workflow registration/activation and secret presence, validity, or expiry are
+Workflow registration/activation and secret presence, validity or expiry are
 runtime readiness checks, not pre-dispatch review gates. Do not require workflow
 or secret inventories, organization-admin access, or proof of usable credentials
 before an otherwise authorized run. Dispatch and the workflow's startup/authentication
-checks establish readiness; report their actual failures without automatic retries
-or enabling workflows. Continue to review declared credential flows, authorized
-destinations, permissions, and redaction without retrieving secret values. Missing
-readiness metadata alone is not a security finding or an UNKNOWN safety verdict.
+checks establish readiness; report actual failures without automatic retries
+or enabling workflows. Still review declared credential flows, authorized
+destinations, permissions and redaction without retrieving secret values.
+Missing readiness metadata alone is not a security finding or an UNKNOWN safety verdict.
 
 ## Self-contained setup (do not assume environment is ready)
 
-### Step 0) Verify CLI availability
+### Step 0) Verify CLI
 
-Run from the repository root:
-
-```bash
-if gh aw --help >/dev/null 2>&1; then
-  echo "gh aw is installed"
-else
-  if [ -f ./install-gh-aw.sh ]; then
-    echo "gh aw is missing. The agent must run the install step before continuing:"
-    echo "  bash ./install-gh-aw.sh"
-    echo "The agent must then verify:"
-    echo "  gh aw --help"
-  else
-    echo "gh aw is missing and ./install-gh-aw.sh is not present in this checkout."
-  fi
-  return 1 2>/dev/null || exit 1
-fi
-```
+From the repository root, confirm `gh aw --help` works. If unavailable, run
+`./install-gh-aw.sh` when present and verify again; otherwise report the blocker.
 
 ## Review workflow
 
@@ -101,14 +81,13 @@ If `gh aw` extension is unavailable but local binary exists:
 ./gh-aw compile --strict --actionlint --zizmor --poutine --runner-guard --yamllint --shellcheck
 ```
 
-For debug/dry-run reviews, the agent runs `gh aw compile WORKFLOW --dry-run`,
-adding available scanners as required by the shared guidance. Do not combine
-`--dry-run` with `--no-emit`: emitted locks are part of the evidence. A
-disposable checkout is optional. Running in the current checkout and reverting
-only compiler-generated changes is permitted after snapshotting all affected
-files, preserving diagnostic outputs, and checking for concurrent edits.
-Restore pre-existing user changes exactly; never use a broad worktree reset.
-See the [snapshot/restore rules](../../aw/debug-security-review.md#compile-only-validation).
+Debug/dry-run reviews: agent runs `gh aw compile WORKFLOW --dry-run` plus
+available scanners required by the shared guidance. Never combine `--dry-run`
+with `--no-emit`: emitted locks are evidence. A disposable checkout is optional;
+compiling in the current checkout is permitted with snapshot/restore per
+[`debug-compilation.md`](../../aw/debug-compilation.md#development-compilation)
+(restore pre-existing user changes exactly; never a broad worktree reset).
+That compile-only step does not require the branch-dispatch security gate.
 
 Fail review on compilation errors or High/Critical security findings unless explicitly justified.
 
@@ -136,46 +115,22 @@ Treat these as suspicious until proven safe:
 
 Use targeted diffs and call out before/after impact.
 
-### 5) Audit history and optimize (when run data exists)
+### 5) Audit and optimize (when run data exists)
 
-If workflow run IDs/URLs are available, audit them:
-
-```bash
-gh aw audit <run-id-or-url>
-gh aw logs --start-date -14d --workflow-name <workflow-name>
-```
-
-Look for optimization opportunities:
-
-- high token/cost usage
-- repeated retries/tool failures
-- long-running steps or bottleneck jobs
-- unnecessary MCP/tool invocations
-- firewall denials causing retries or wasted turns
+Use `gh aw audit <run-id-or-url>` and `gh aw logs --start-date -14d
+--workflow-name <name>` when run IDs/URLs are available. Look for excess
+tokens/cost, retries, slow steps, redundant tools and firewall denials.
 
 Recommend minimal, safe optimizations that keep or improve security posture.
 
 ## Review output contract
 
-Show an annotated overview of changed authored `.md` files, excluding generated
-`.lock.yml` diffs from the overview. Link source lines, describe before/after
-behavior, and explain the security impact of each relevant change in plain
-language. Include preserved controls and unresolved evidence, not just findings.
-Keep generated locks in the execution-review evidence. Follow the shared
-[annotated overview contract](../../aw/debug-security-review.md#annotated-markdown-change-overview).
-
-Always provide a short user-visible result sentence for each security review and
-dry-run attempt, including failed, blocked, or unavailable checks. State the
-artifact/scope, outcome, what was actually checked, and any material finding or
-coverage gap. Do not leave results only in logs, artifacts, or subagent replies.
-Keep security-review and dry-run results separate; neither implies live execution
-or authorization. Follow the shared [review result](../../aw/debug-security-review.md#user-visible-result)
-and [dry-run result](../../aw/debug-compilation.md#user-visible-dry-run-result) rules.
-
-Return findings in three sections:
-
-1. **Security regressions (must-fix)** — high-confidence weakening changes.
-2. **Validation/scanner results** — compile and tool outcomes.
-3. **Optimization opportunities** — optional improvements backed by logs/audit evidence.
-
-Each finding should include severity, file(s), rationale, and a concrete remediation direction.
+Show an annotated before/after overview of changed authored Markdown with
+source links, security impact, preserved controls and evidence gaps. Exclude
+generated lock diffs, but include locks in execution-review evidence. State
+scope, outcome, checks, findings and gaps in visible result sentences; keep
+review and dry-run results separate.
+Return **Security regressions (must-fix)**, **Validation/scanner results**, and
+**Optimization opportunities** (only when supported by run evidence). Each
+finding names severity, files, rationale and remediation. Follow the shared
+[dry-run result](../../aw/debug-compilation.md#user-visible-dry-run-result) contract.

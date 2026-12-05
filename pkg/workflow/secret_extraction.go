@@ -89,34 +89,18 @@ func ExtractSecretsFromMap(values map[string]string) map[string]string {
 	return result
 }
 
-// Job output collections and individual outputs both carry upstream values that
-// must be excluded from the agent container, just like secrets.
+// Job objects, output collections and individual outputs can carry upstream
+// values that must be excluded from the agent container, just like secrets.
 func ContainsJobOutputExpr(value string) bool {
 	found := false
 	visitValueExpressions(value, func(_ string, expression *actionslanguageservice.Expression) {
-		actionslanguageservice.Walk(expression, func(node *actionslanguageservice.Expression) bool {
-			if node.Kind != "index" || node.Child(1).Kind != "literal" {
-				return true
-			}
-			property, ok := node.Child(1).Token.Value.(string)
-			if !ok || !strings.EqualFold(property, "outputs") {
-				return true
-			}
-			base := node.Child(0)
-			for base.Kind == "group" {
-				base = base.Child(0)
-			}
-			if base.Kind != "index" {
-				return true
-			}
-			for base.Kind == "index" || base.Kind == "group" {
-				base = base.Child(0)
-			}
-			if base.Kind == "context" && strings.EqualFold(base.Token.Text, "needs") {
+		for _, path := range actionslanguageservice.References(expression) {
+			if referenceHasPrefix(path, []string{"needs"}) &&
+				(len(path) < 3 || !strings.EqualFold(path[2], "result")) {
 				found = true
+				break
 			}
-			return !found
-		})
+		}
 	})
 	return found
 }
