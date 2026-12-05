@@ -1,0 +1,375 @@
+{
+  "id": "daily-cracktro-maintainer",
+  "workflows": [
+    "daily-cracktro-maintainer"
+  ],
+  "status": "measured",
+  "intent": {
+    "source": "frontmatter",
+    "provenance": [
+      ".github/workflows/daily-cracktro-maintainer.md front matter: intent, description, schedule daily, skip-if-match on an open footer PR, safe-outputs create-pull-request (title-prefix \"[cracktro] \", max 1, draft, auto-merge false, expires 7d, allowed-files), noop, report-incomplete",
+      ".github/workflows/daily-cracktro-maintainer.md body: Review and select (legendary workflows, basic concepts, data refresh; correct false claims first), Validate and publish (preview launcher, Playwright browser check, report_incomplete on failed checks, never claim success after failure)",
+      "Creating PR #78093 \"Add daily Cracktro deck maintenance workflow\" (merged 2026-11-15); body has no Original prompt block and the agents tasks API was not queried, so the original prompt was not recovered",
+      "Later PRs touching the workflow, found with gh search prs --repo github/gh-aw \"daily-cracktro-maintainer\": #78164, #78201, #78563, #80022, #82541",
+      "Local git history is a shallow clone (one commit, 14535ad 2026-12-04); the commits API for the file was not permitted in this session"
+    ],
+    "problem": "A hand-built talk deck about agentic workflows drifts from shipped behaviour, docs and data as gh-aw changes daily.",
+    "outcome": "Cracktro stays accurate and approachable for its audience, covering proven workflows and current gh-aw concepts without duplicate work.",
+    "mechanism": "A daily schedule (plus manual dispatch) skips while a prior footer PR is open; the agent reviews the deck against docs, workflows and recent merged PRs, picks one change, checks it in a local browser preview, and opens at most one draft PR limited to Cracktro files, or calls noop or report_incomplete.",
+    "beneficiaries": "Deck maintainers and reviewers, talk audiences and readers of the published deck, and agents that use slides.md as the slide inventory.",
+    "success": [
+      "False claims on slides or notes are corrected first (explicit in the body).",
+      "Proven repository workflows and missing basic concepts are added, and data slides refreshed with complete queries (explicit in intent and body).",
+      "No duplicate or previously rejected work; one PR at a time (explicit in intent and skip-if-match).",
+      "A run never claims success after a failed check; it reports incomplete instead (explicit in the body).",
+      "Draft PRs get merged by maintainers (implicit)."
+    ],
+    "evolution": [
+      {
+        "when": "2026-11-15",
+        "change": "Created (#78093) as a deck maintenance workflow on the Copilot engine, with browser checks and at most one draft PR."
+      },
+      {
+        "when": "2026-11-15..2026-11-16",
+        "change": "Preview path reworked twice (#78164 fixed-purpose preview launcher and loopback grant; #78201 browser readiness and screenshot staging) after the first runs reported incomplete."
+      },
+      {
+        "when": "2026-11-17",
+        "change": "Scope extended (#78563) to legendary workflows, basic concepts and data refreshes, with general docs and tests removed from the file allowlist."
+      },
+      {
+        "when": "2026-11-22",
+        "change": "An incomplete run was investigated (#80022); its body reports no conclusive fix for the localhost readiness denial."
+      },
+      {
+        "when": "2026-11-30",
+        "change": "Shared reporting guidance imported (#82541)."
+      },
+      {
+        "when": "by 2026-12-04 (exact date not recovered)",
+        "change": "Engine is pi with model copilot/claude-opus-5.5 in the current source; the creating PR describes the Copilot engine."
+      }
+    ],
+    "questions": [
+      "How often does a daily run end in a PR, a noop or an incomplete report, and why?",
+      "Do the maintainer's draft PRs get merged?",
+      "Which kinds of improvement land: corrections, data refreshes, new workflow slides or concepts?",
+      "Do merged changes remain in the deck?"
+    ]
+  },
+  "evidence": [
+    {
+      "id": "e1",
+      "level": "mechanism",
+      "claim": "Each run may open at most one draft [cracktro] PR, limited to listed Cracktro files, with auto-merge off; runs skip while a footer PR is open.",
+      "source": ".github/workflows/daily-cracktro-maintainer.md front matter: on.skip-if-match, safe-outputs.create-pull-request"
+    },
+    {
+      "id": "e2",
+      "level": "mechanism",
+      "claim": "Before publishing, the agent must serve the deck locally and check changed slides in a browser; missing tools or failed browser checks must end in report_incomplete, never a PR.",
+      "source": ".github/workflows/daily-cracktro-maintainer.md body: Validate and publish"
+    },
+    {
+      "id": "e3",
+      "level": "activity",
+      "claim": "20 runs (19 scheduled, 1 manual dispatch); 4 concluded success and 16 failure.",
+      "value": "20 runs: 4 success, 16 failure",
+      "source": "gh run list -R github/gh-aw --workflow daily-cracktro-maintainer.lock.yml --limit 100 --json databaseId,createdAt,conclusion,event,status",
+      "window": "2026-11-15..2026-12-04",
+      "snapshot": "2026-12-05",
+      "uncertainty": "Small n (20 runs). A failure conclusion here mostly marks the conclusion job's failure handling, not an agent crash (see e4)."
+    },
+    {
+      "id": "e4",
+      "level": "activity",
+      "claim": "Of the 16 failed runs, 15 were explicit report_incomplete signals: 13 named a blocked browser check or browser validation, 1 unavailable GitHub reads, 1 blocked data refreshes; 1 failed at Start MCP Gateway.",
+      "value": "15/16 report_incomplete; 13/20 runs browser-held",
+      "source": "for each failed run id from e3: gh run view <id> -R github/gh-aw --log-failed | grep -oE 'report_incomplete\\(reason: [^,]{0,90}' plus the failed job step names from gh run view <id> --json jobs",
+      "window": "2026-11-15..2026-12-04",
+      "snapshot": "2026-12-05",
+      "uncertainty": "Classified from the first 90 characters of each agent-declared reason (unverified by the agent's own account); gh aw health and gh aw logs were not run, so no independent failure clustering."
+    },
+    {
+      "id": "e5",
+      "level": "activity",
+      "claim": "Of the 4 successful runs, 3 opened a footer PR (2026-11-29, 2026-11-30, 2026-12-03) and 1 called noop (2026-11-24) because its one useful fix needed files outside the allowlist.",
+      "value": "3 PRs, 1 noop in 20 runs",
+      "source": "gh search prs --repo github/gh-aw \"gh-aw-workflow-id: daily-cracktro-maintainer\" in:body --json number,title,state,createdAt,closedAt --limit 200 (3 results: #82104, #82388, #83710; footer verified in each body with gh pr view N -R github/gh-aw --json body); noop: gh run view 45332286171 -R github/gh-aw --log | grep noop",
+      "window": "2026-11-15..2026-12-04",
+      "snapshot": "2026-12-05",
+      "uncertainty": "Noop rate observed over one window only (1/20); the noop message was truncated in the log line."
+    },
+    {
+      "id": "e6",
+      "level": "outcome",
+      "claim": "2 of 3 PRs merged, each a 2-line change (+2/-2), about 8.0 and 4.2 hours after opening.",
+      "value": "2/3 merged",
+      "source": "gh pr view 82104 -R github/gh-aw --json mergedAt,state,files,additions,deletions; gh pr view 82388 -R github/gh-aw --json mergedAt,state,files,additions,deletions; createdAt from the e5 search",
+      "window": "2026-11-29..2026-11-30",
+      "snapshot": "2026-12-05",
+      "uncertainty": "n = 3; two consecutive days, so no trend can be read."
+    },
+    {
+      "id": "e7",
+      "level": "outcome",
+      "claim": "1 of 3 PRs (Issue Monster speaker notes) was closed unmerged about 2 minutes after opening, with no comments; its proposed notes text is not in the deck at snapshot. The reason is not recorded.",
+      "value": "1/3 closed unmerged, 0 comments",
+      "source": "gh pr view 83710 -R github/gh-aw --json mergedAt,state,files,additions,deletions,comments,closedAt; gh api repos/github/gh-aw/issues/83710/timeline (closed event); grep -ci 'hourly work-queue variant' docs/public/cracktro/deck.js = 0",
+      "window": "2026-12-03",
+      "snapshot": "2026-12-05",
+      "uncertainty": "Closure reason unknown; it may be a duplicate, a rejection or a timing choice."
+    },
+    {
+      "id": "e8",
+      "level": "outcome",
+      "claim": "All 3 PRs were content corrections to speaker notes, a footer or slides.md keywords; none was a data refresh, a new workflow slide or a new concept.",
+      "value": "corrections 3; data refresh 0; workflow slide 0; concept 0",
+      "source": "gh pr view N -R github/gh-aw --json body,files for N in 82104, 82388, 83710 (\"### Improvement type\" section and changed files)",
+      "window": "2026-11-29..2026-12-03",
+      "snapshot": "2026-12-05",
+      "uncertainty": "Self-declared type in each PR body, cross-checked against changed files; n = 3."
+    },
+    {
+      "id": "e9",
+      "level": "outcome",
+      "claim": "Both merged corrections are still in the deck: the full guardrail exemption list on Cost guardrails and the routing levels in the Model routing notes.",
+      "value": "2/2 present",
+      "source": "grep -c 'slash or label command, workflow_call and repository_dispatch' docs/public/cracktro/deck.js = 1; grep -c 'router/economy, router/balanced or router/robust' docs/public/cracktro/deck.js = 1 (checkout at 14535ad)",
+      "window": "2026-11-29..2026-12-04",
+      "snapshot": "2026-12-05"
+    },
+    {
+      "id": "e10",
+      "level": "activity",
+      "claim": "Six human-authored PRs created or changed the workflow; three of them touched the preview launcher or browser readiness. Browser-held runs continued after each of them.",
+      "value": "6 workflow PRs; 3 on the preview path; 6 browser-held runs after the last preview-path merge (2026-11-22)",
+      "source": "gh search prs --repo github/gh-aw \"daily-cracktro-maintainer\" --json number,title,state,createdAt --limit 50; gh pr view N -R github/gh-aw --json mergedAt,files for N in 78093, 78164, 78201, 78563, 80022, 82541; run dates from e3 and reasons from e4",
+      "window": "2026-11-15..2026-12-04",
+      "snapshot": "2026-12-05",
+      "uncertainty": "Search may miss PRs that never name the workflow; the shallow clone and denied commits API prevented a full file history. Timing is \"after\", not cause."
+    },
+    {
+      "id": "e11",
+      "level": "outcome",
+      "claim": "The browser gate is intermittent: the three PR runs reported passing browser checks (82104 lists Playwright results), while browser-held runs occurred both before and after them (2026-12-01, 2026-12-02).",
+      "value": "3 PR runs passed; 2 browser-held runs after the first PR",
+      "source": "gh pr view 82104 -R github/gh-aw --json body (### Checks); run dates and reasons from e3 and e4",
+      "window": "2026-11-15..2026-12-04",
+      "snapshot": "2026-12-05",
+      "uncertainty": "Browser results for 82388 and 83710 not individually verified; the 2026-12-04 run was held on data refreshes, not the browser."
+    }
+  ],
+  "narrative": {
+    "patterns": [
+      "struggle",
+      "irony",
+      "unfinished",
+      "evolution"
+    ],
+    "thesis": "In its first 20 daily runs, the Cracktro maintainer opened 3 PRs and 2 merged, both 2-line note fixes; 15 runs ended in report_incomplete instead, 13 of them held at its own browser check.",
+    "structure": "recognition",
+    "techniques": [
+      "defamiliarization",
+      "juxtaposition",
+      "irony",
+      "specificity",
+      "extended-metaphor"
+    ],
+    "limits": [
+      "Small n: 20 runs, 3 PRs, one 20-day window; no trend can be claimed.",
+      "1 of 3 PRs was closed unmerged within about 2 minutes with no recorded reason.",
+      "None of the intended data refreshes, new workflow slides or concepts has shipped; only corrections.",
+      "Failure reasons are agent-declared and classified from truncated log lines; gh aw health and gh aw logs were not run.",
+      "Six workflow-maintenance PRs preceded or overlapped the window; held runs continued after them, and no fix can be credited or blamed.",
+      "One run failed on infrastructure (MCP gateway start), not on the agent's own check.",
+      "The engine changed from Copilot to pi at an unrecovered date; runs before and after may not be comparable."
+    ],
+    "beats": [
+      {
+        "assertion": "Each day the maintainer may propose one draft change to this deck, and only after the changed slides pass its own browser check.",
+        "evidence": [
+          "e1",
+          "e2"
+        ],
+        "visual": "The prompt-book rules page: one pencilled amendment at a time, a tech-check box that must be ticked before it reaches the director."
+      },
+      {
+        "assertion": "Twenty days, sixteen red runs: but 15 of them are the agent reporting incomplete, and 13 stopped at the browser check rather than crashing.",
+        "evidence": [
+          "e3",
+          "e4"
+        ],
+        "visual": "Twenty day columns open as red failure marks; a step re-stamps them by reason, revealing 13 'held at tech check' stamps, 1 'no GitHub reads', 1 'refresh blocked', 1 'gateway down'."
+      },
+      {
+        "assertion": "Three PRs reworked the preview path by day 8; held nights kept appearing afterwards, interleaved with the only three PR nights.",
+        "evidence": [
+          "e10",
+          "e11",
+          "e5"
+        ],
+        "visual": "Thin vertical rules mark the six workflow PRs on the same timeline; held stamps continue on both sides of every rule."
+      },
+      {
+        "assertion": "All three proposals were small corrections: two merged within hours, one closed unmerged in two minutes; no data refresh, workflow slide or concept yet.",
+        "evidence": [
+          "e6",
+          "e7",
+          "e8"
+        ],
+        "visual": "Three amendment slips side by side with old and new line, +2/-2 badges, 'accepted' or a struck-through 'withdrawn, reason unrecorded'."
+      },
+      {
+        "assertion": "Two lines of this talk are more accurate today; the broader goal of proven workflows, concepts and fresh data is still open.",
+        "evidence": [
+          "e9",
+          "e8"
+        ],
+        "visual": "The two accepted lines glow in place inside thumbnails of Cost guardrails and Model routing; an empty shelf labelled 'workflows · concepts · data' remains."
+      }
+    ]
+  },
+  "concepts": [
+    {
+      "stars": 5,
+      "name": "Twenty-day outcome strip",
+      "metaphor": "none",
+      "mechanics": "Annotated timeline: 20 day cells coloured by PR, noop or incomplete reason, PR outcomes below, workflow-change PRs as rules; Show evidence opens the run list query.",
+      "scores": {
+        "intent": 3,
+        "mapping": 3,
+        "evidence": 3,
+        "surprise": 1,
+        "comprehension": 3,
+        "originality": 1,
+        "feasibility": 3
+      },
+      "selected": false
+    },
+    {
+      "stars": 7,
+      "name": "The prompt book",
+      "metaphor": "theatre stage manager's prompt book",
+      "mechanics": "The deck is a show; the maintainer keeps its prompt book. Each night it may pencil one amendment to the script (a draft PR), but only after a technical rehearsal (browser check). Nights without a tech run are logged 'held'; the director (reviewer) accepts or strikes amendments. Steps re-stamp red failures as held nights.",
+      "scores": {
+        "intent": 3,
+        "mapping": 3,
+        "evidence": 3,
+        "surprise": 3,
+        "comprehension": 2,
+        "originality": 3,
+        "feasibility": 3
+      },
+      "selected": true,
+      "rationale": "It beat the errata slip because it carries the whole ledger: the browser gate (tech rehearsal), the held nights (report_incomplete), the one-amendment rule and the director's verdicts, and it makes the self-reference literal: the talk is the show whose book is being kept. The errata slip only explains the three PRs and hides the 15 held runs."
+    },
+    {
+      "stars": 9,
+      "name": "Errata slip",
+      "metaphor": "printer's errata slip tucked into a book",
+      "mechanics": "The audience leafs through the deck-as-book and pulls out errata slips: each slip is a PR with old and new wording, stamped accepted or withdrawn; blank slips stand for held nights. Clicking a slip opens the PR's diff via Show evidence.",
+      "scores": {
+        "intent": 2,
+        "mapping": 2,
+        "evidence": 2,
+        "surprise": 2,
+        "comprehension": 3,
+        "originality": 2,
+        "feasibility": 3
+      },
+      "selected": false
+    },
+    {
+      "stars": 11,
+      "name": "Mise en abyme",
+      "metaphor": "picture-within-a-picture recursion",
+      "mechanics": "An exhibit where the slide shows the deck, which shows this slide, zooming one level per maintainer run; held nights leave the inner frame frozen, merged fixes repaint two lines of it. Unconstrained: a live talk that pauses while the maintainer's latest run log is read aloud.",
+      "scores": {
+        "intent": 2,
+        "mapping": 1,
+        "evidence": 1,
+        "surprise": 3,
+        "comprehension": 1,
+        "originality": 3,
+        "feasibility": 1
+      },
+      "selected": false
+    }
+  ],
+  "metaphor": {
+    "world": "theatre stage manager's prompt book",
+    "mapping": [
+      {
+        "source": "the published Cracktro deck and its speaker notes",
+        "target": "the show and its script"
+      },
+      {
+        "source": "daily schedule",
+        "target": "the nightly pre-show check"
+      },
+      {
+        "source": "local preview plus Playwright browser check",
+        "target": "the technical rehearsal required before any script change"
+      },
+      {
+        "source": "draft [cracktro] PR (max 1, skipped while one is open)",
+        "target": "one pencilled amendment pending in the prompt book at a time"
+      },
+      {
+        "source": "report_incomplete",
+        "target": "a 'held' entry: no amendment tonight, reason logged"
+      },
+      {
+        "source": "noop",
+        "target": "a 'no change tonight' entry"
+      },
+      {
+        "source": "maintainer merge or close",
+        "target": "the director accepting or striking the amendment"
+      }
+    ],
+    "mechanics": [
+      "revelation: step 2 re-stamps the 16 red failure marks with their logged reasons, turning crashes into 13 'held at tech check' entries",
+      "visualization: 20 prompt-book page edges form the timeline; stamp shape (not colour alone) encodes PR, noop, held or infrastructure",
+      "composition: workflow-change PRs are drawn as margin notes between pages, so held stamps visibly continue after each note",
+      "evidence: each amendment slip and each stamp opens Show evidence with the exact query or PR diff"
+    ]
+  },
+  "layout": "Measured chart that animates into evidence: a 20-page prompt-book timeline with stamp glyphs, margin-note rules for workflow PRs, and three amendment slips below",
+  "interaction": "After the stepped story, hover any page for its run date and agent-declared reason; click an amendment slip to open its old/new lines via Show evidence.",
+  "band": {
+    "id": "meta",
+    "role": "Turns the camera on the deck itself: the workflow that keeps this talk current, shown with its held nights and small accepted fixes, as an honest unfinished coda."
+  },
+  "review": {
+    "stage": "plan",
+    "reviewer": "self",
+    "scores": {
+      "intent": 3,
+      "mechanism": 3,
+      "grounding": 2,
+      "significance": 2,
+      "metaphor": 2,
+      "delight": 2,
+      "visual": 2,
+      "originality": 3,
+      "honesty": 3,
+      "coherence": 1
+    },
+    "notes": "Grounding 2: reasons are agent-declared and classified from truncated log lines; gh aw health/logs and full file history were unavailable, so the browser-held count rests on one grep per run. Significance 2: the recognition (red runs are mostly the agent declining to publish) is worth hearing, but n is small and there is no trend. Metaphor 2: 'director' implies a single reviewer and intent the ledger does not show; keep it as a role, never a person. Delight 2: the re-stamp moment is the one surprise; it depends on the audience first reading red as broken. Visual 2: stage 6 not produced, no .stage capture reviewed; scores are for the plan. Coherence 1: no deck.json or band arc exists yet for 'meta', so neighbours are unknown. Change requests: label the 2026-12-04 refresh-blocked and 2026-11-23 gateway nights distinctly from browser holds; keep 'reason unrecorded' on the closed PR; rerun with gh aw health before shipping.",
+    "tests": {
+      "removal": "Stripped of the prompt book, the story still stands on the ledger: 20 runs, 15 report_incomplete (13 browser-held), 3 PRs, 2 merged small corrections, 0 of the broader improvement kinds. Verdict: pass.",
+      "substitution": "A 'stage manager's book' could fit any workflow with a pre-publish check, but here the show is literally this talk, amendments are script and notes edits, and the tech rehearsal is a preview of these slides; on another workflow the script/show mappings would be false. Verdict: pass, with a moderate-specificity caveat.",
+      "causality": "Thesis and beats use 'after', 'instead' and 'held at'; no claim that the preview fixes caused or failed to cause anything, and no claim that the maintainer made the deck accurate beyond the two merged lines (e9, outcome level). No impact entry exists. Verdict: pass."
+    }
+  },
+  "reconsider": [
+    "A 30-day window shows browser-held runs at or below half of all runs.",
+    "A data refresh, new workflow slide or concept PR from this workflow merges.",
+    "The closure reason for the Issue Monster notes PR becomes known, or another PR closes unmerged.",
+    "Either merged correction is reverted or rewritten by someone else.",
+    "gh aw health or gh aw logs classify failures differently from the log grep.",
+    "The engine change date is recovered and aligns with a shift in held-run frequency."
+  ]
+}

@@ -51,6 +51,7 @@ Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`dec
 |---|---|
 | `setup.md` | First run in a repository (no `.github/cracktro.md`), or the docs system or deployment changed: discover and write the deck layout. |
 | `default-deck.md` | No talk yet (scaffold starter only) or asked for the default deck: research the repository, inventory and cluster its agentic workflows and Actions, mine data and evidence, design skin and synth, tell the story. |
+| `storytelling.md` | Generating, reworking or refreshing a workflow slide or band: intent, evidence, narrative discovery, creative concepts and editorial review stages (`story-*.md`, loaded per stage), dossiers validated by `story/check.mjs`. |
 | `mechanics.md` | Changing bands, slide order, `group`, navigation, transitions, backgrounds, audio or SVG process flows (`aw.lanes`/`aw.edges`/`aw.process`/`aw.cues`). |
 | `content-rules.md` | Adding public text, data, avatars or images; per-slide Exception bullets for measured data. |
 | `workflow-prompts.md` | Adding or refreshing a slide's `/agentic-workflows` prompt (`PROMPTS`, phone dialog); prompt mining and PR/task/session references. |
@@ -119,7 +120,7 @@ A PR that adds or changes a slide must show it: upload a 16:9 `.stage` capture (
 - Skill folder, everything `gh skill install` ships (run from the checkout root; paths resolve from `.github/cracktro.md` via `build/layout.js`):
   - `engine/`: canonical runtime (`runtime.js`, `runtime.d.ts`), Monaspace and Mona Sans fonts with licences, mascot avatars; `scaffold.mjs` copies it into `deck`. gh-aw vendors it in `docs/public/cracktro/` (Mona Sans in `docs/public/fonts/`); `scaffold.test.mjs` fails when a copy drifts.
   - `build/`: `layout.js` reads the layout; `slides.js` parses `slides.md` and renders JSON-LD, captions and the agent-guide slide index; `integration.js` (Astro) applies them; `voiceFingerprint.js` stamps the voice track. gh-aw's `docs/astro.config.mjs` and `talk.spec.ts` import them from here.
-  - `tts/`: voice generator; `perf/`: slide performance guard (`perf.md`); `refresh/`: data and evidence helpers; `starter/`: starter talk.
+  - `tts/`: voice generator; `perf/`: slide performance guard (`perf.md`); `refresh/`: data and evidence helpers; `story/`: story dossier checker and examples (`storytelling.md`); `starter/`: starter talk.
 - `docs/README.md` "Interactive talk": user-facing description (keys, public-content rules).
 
 ## Install in another repository
