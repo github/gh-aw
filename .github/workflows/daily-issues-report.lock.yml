@@ -108,6 +108,7 @@ env:
 jobs:
   activation:
     name: activation
+    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
@@ -628,9 +629,7 @@ jobs:
   agent:
     name: agent
     needs: activation
-    if: >
-      (needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked') &&
-      needs.activation.outputs.work_queue_assignment_settled != 'true'
+    if: "${{ github.run_attempt == 1 && ((needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked') && needs.activation.outputs.work_queue_assignment_settled != 'true') }}"
     runs-on: aw-gpu-runner-T4
     # Permissions for the agent job (workflow permissions default to none).
     permissions:
@@ -1898,7 +1897,7 @@ jobs:
       - push_experiments_state
       - safe_outputs
       - update_cache_memory
-    if: always()
+    if: "${{ github.run_attempt == 1 && (always()) }}"
     runs-on: ubuntu-slim
     # Permissions for the conclusion job (workflow permissions default to none).
     permissions:
@@ -2215,7 +2214,7 @@ jobs:
     needs:
       - activation
       - agent
-    if: always() && needs.agent.result != 'skipped'
+    if: "${{ github.run_attempt == 1 && (always() && needs.agent.result != 'skipped') }}"
     runs-on: ubuntu-latest
     # Permissions for the detection job (workflow permissions default to none).
     permissions:
@@ -2577,7 +2576,7 @@ jobs:
       - activation
       - agent
       - detection
-    if: always() && needs.agent.result == 'success'
+    if: "${{ github.run_attempt == 1 && (always() && needs.agent.result == 'success') }}"
     runs-on: ubuntu-latest
     # Permissions for the evals job (workflow permissions default to none).
     permissions:
@@ -2757,7 +2756,7 @@ jobs:
     needs:
       - activation
       - evals
-    if: always() && (!cancelled()) && needs.evals.result != 'skipped'
+    if: "${{ github.run_attempt == 1 && (always() && (!cancelled()) && needs.evals.result != 'skipped') }}"
     runs-on: ubuntu-slim
     # Permissions for the push_evals_state job (workflow permissions default to none).
     permissions:
@@ -2842,7 +2841,7 @@ jobs:
   push_experiments_state:
     name: push_experiments_state
     needs: activation
-    if: always() && (!cancelled()) && needs.activation.result == 'success'
+    if: "${{ github.run_attempt == 1 && (always() && (!cancelled()) && needs.activation.result == 'success') }}"
     runs-on: ubuntu-slim
     # Permissions for the push_experiments_state job (workflow permissions default to none).
     permissions:
@@ -2928,9 +2927,7 @@ jobs:
       - activation
       - agent
       - detection
-    if: >
-      (!cancelled()) && needs.agent.result != 'skipped' && needs.activation.outputs.work_queue_assignment_settled != 'true' &&
-      needs.detection.result == 'success'
+    if: "${{ github.run_attempt == 1 && ((!cancelled()) && needs.agent.result != 'skipped' && needs.activation.outputs.work_queue_assignment_settled != 'true' && needs.detection.result == 'success') }}"
     runs-on: ubuntu-slim
     # Permissions for the safe_outputs job (workflow permissions default to none).
     permissions:
@@ -3169,11 +3166,7 @@ jobs:
       - activation
       - agent
       - detection
-    if: >
-      always() && needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' &&
-      needs.agent.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
-      github.event_name == 'repository_dispatch' || github.event_name == 'delete' || github.event_name == 'registry_package' ||
-      github.event_name == 'page_build' || github.event_name == 'schedule' || github.event_name == 'pull_request')
+    if: "${{ github.run_attempt == 1 && (always() && needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' && needs.agent.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'repository_dispatch' || github.event_name == 'delete' || github.event_name == 'registry_package' || github.event_name == 'page_build' || github.event_name == 'schedule' || github.event_name == 'pull_request')) }}"
     runs-on: ubuntu-slim
     # Permissions for the update_cache_memory job (workflow permissions default to none).
     permissions:

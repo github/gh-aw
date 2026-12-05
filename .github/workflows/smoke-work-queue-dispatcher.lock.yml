@@ -89,7 +89,7 @@ env:
 jobs:
   activation:
     name: activation
-    if: github.run_attempt == 1
+    if: "${{ github.run_attempt == 1 && (github.run_attempt == 1) }}"
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
@@ -530,8 +530,7 @@ jobs:
   agent:
     name: agent
     needs: activation
-    if: >
-      needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'
+    if: "${{ github.run_attempt == 1 && (needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked') }}"
     runs-on: ubuntu-latest
     # Permissions for the agent job (workflow permissions default to none).
     permissions:
@@ -1510,7 +1509,7 @@ jobs:
       - report_smoke_failure
       - safe_outputs
       - verify_smoke_admission
-    if: always()
+    if: "${{ github.run_attempt == 1 && (always()) }}"
     runs-on: ubuntu-slim
     # Permissions for the conclusion job (workflow permissions default to none).
     permissions:
@@ -1744,7 +1743,7 @@ jobs:
       - agent
       - safe_outputs
       - verify_smoke_admission
-    if: failure() && needs.verify_smoke_admission.result == 'failure' && github.run_attempt == 1
+    if: "${{ github.run_attempt == 1 && (failure() && needs.verify_smoke_admission.result == 'failure' && github.run_attempt == 1) }}"
     runs-on: ubuntu-slim
     # Permissions for the report_smoke_failure job (workflow permissions default to none).
     permissions:
@@ -1833,7 +1832,7 @@ jobs:
     needs:
       - activation
       - agent
-    if: (!cancelled()) && needs.agent.result != 'skipped'
+    if: "${{ github.run_attempt == 1 && ((!cancelled()) && needs.agent.result != 'skipped') }}"
     runs-on: ubuntu-slim
     # Permissions for the safe_outputs job (workflow permissions default to none).
     permissions:
@@ -1998,7 +1997,7 @@ jobs:
     needs:
       - agent
       - safe_outputs
-    if: always()
+    if: "${{ github.run_attempt == 1 && (always()) }}"
     runs-on: ubuntu-slim
     # Permissions for the verify_smoke_admission job (workflow permissions default to none).
     permissions: {}

@@ -107,6 +107,7 @@ jobs:
   activation:
     name: activation
     needs: preflight
+    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
@@ -542,8 +543,7 @@ jobs:
     needs:
       - activation
       - preflight
-    if: >
-      needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'
+    if: "${{ github.run_attempt == 1 && (needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked') }}"
     runs-on: ubuntu-latest
     # Permissions for the agent job (workflow permissions default to none).
     permissions:
@@ -1538,13 +1538,7 @@ jobs:
       - preflight
       - push_evals_state
       - safe_outputs
-    if: >
-      always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' ||
-      needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.stale_lock_file_failed == 'true' ||
-      needs.activation.outputs.daily_ai_credits_exceeded == 'true' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'structural_error' ||
-      needs.activation.outputs.daily_ai_credits_guardrail_status == 'transient_error' || (!cancelled()) &&
-      needs.activation.result == 'success' &&
-      needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked' && needs.preflight.result == 'failure')
+    if: "${{ github.run_attempt == 1 && (always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' || needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.stale_lock_file_failed == 'true' || needs.activation.outputs.daily_ai_credits_exceeded == 'true' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'structural_error' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'transient_error' || (!cancelled()) && needs.activation.result == 'success' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked' && needs.preflight.result == 'failure')) }}"
     runs-on: ubuntu-slim
     # Permissions for the conclusion job (workflow permissions default to none).
     permissions:
@@ -1982,7 +1976,7 @@ jobs:
     needs:
       - activation
       - agent
-    if: always() && needs.agent.result != 'skipped'
+    if: "${{ github.run_attempt == 1 && (always() && needs.agent.result != 'skipped') }}"
     runs-on: ubuntu-latest
     # Permissions for the detection job (workflow permissions default to none).
     permissions:
@@ -2338,7 +2332,7 @@ jobs:
       - activation
       - agent
       - detection
-    if: always() && needs.agent.result == 'success'
+    if: "${{ github.run_attempt == 1 && (always() && needs.agent.result == 'success') }}"
     runs-on: ubuntu-latest
     # Permissions for the evals job (workflow permissions default to none).
     permissions:
@@ -2510,6 +2504,7 @@ jobs:
 
   preflight:
     name: preflight
+    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-latest
     # Permissions for the preflight job (workflow permissions default to none).
     permissions:
@@ -2557,7 +2552,7 @@ jobs:
     needs:
       - activation
       - evals
-    if: always() && (!cancelled()) && needs.evals.result != 'skipped'
+    if: "${{ github.run_attempt == 1 && (always() && (!cancelled()) && needs.evals.result != 'skipped') }}"
     runs-on: ubuntu-slim
     # Permissions for the push_evals_state job (workflow permissions default to none).
     permissions:
@@ -2646,7 +2641,7 @@ jobs:
       - agent
       - detection
       - preflight
-    if: (!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success'
+    if: "${{ github.run_attempt == 1 && ((!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success') }}"
     runs-on: ubuntu-latest # Safe-output code publication checks out repository files; ubuntu-slim is limited to 15 minutes.
     # Permissions for the safe_outputs job (workflow permissions default to none).
     permissions:

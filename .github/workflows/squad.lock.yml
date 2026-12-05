@@ -118,7 +118,7 @@ jobs:
   activation:
     name: activation
     needs: pre_activation
-    if: "needs.pre_activation.outputs.activated == 'true' && ((github.event_name == 'issues' || github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment') && (github.event_name == 'issues' && (startsWith(github.event.issue.body, '/squad ') || startsWith(github.event.issue.body, '/squad\n') || startsWith(github.event.issue.body, '/squad\r') || github.event.issue.body == '/squad') || github.event_name == 'issue_comment' && (startsWith(github.event.comment.body, '/squad ') || startsWith(github.event.comment.body, '/squad\n') || startsWith(github.event.comment.body, '/squad\r') || github.event.comment.body == '/squad') && github.event.issue.pull_request == null || github.event_name == 'pull_request_review_comment' && (startsWith(github.event.comment.body, '/squad ') || startsWith(github.event.comment.body, '/squad\n') || startsWith(github.event.comment.body, '/squad\r') || github.event.comment.body == '/squad')) || !(github.event_name == 'issues' || github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment'))"
+    if: "${{ github.run_attempt == 1 && (needs.pre_activation.outputs.activated == 'true' && ((github.event_name == 'issues' || github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment') && (github.event_name == 'issues' && (startsWith(github.event.issue.body, '/squad ') || startsWith(github.event.issue.body, '/squad\n') || startsWith(github.event.issue.body, '/squad\r') || github.event.issue.body == '/squad') || github.event_name == 'issue_comment' && (startsWith(github.event.comment.body, '/squad ') || startsWith(github.event.comment.body, '/squad\n') || startsWith(github.event.comment.body, '/squad\r') || github.event.comment.body == '/squad') && github.event.issue.pull_request == null || github.event_name == 'pull_request_review_comment' && (startsWith(github.event.comment.body, '/squad ') || startsWith(github.event.comment.body, '/squad\n') || startsWith(github.event.comment.body, '/squad\r') || github.event.comment.body == '/squad')) || !(github.event_name == 'issues' || github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment'))) }}"
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
@@ -636,8 +636,7 @@ jobs:
   agent:
     name: agent
     needs: activation
-    if: >
-      needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'
+    if: "${{ github.run_attempt == 1 && (needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked') }}"
     runs-on: ubuntu-latest
     # Permissions for the agent job (workflow permissions default to none).
     permissions:
@@ -2151,11 +2150,7 @@ jobs:
       - agent
       - detection
       - safe_outputs
-    if: >
-      always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' ||
-      needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.stale_lock_file_failed == 'true' ||
-      needs.activation.outputs.daily_ai_credits_exceeded == 'true' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'structural_error' ||
-      needs.activation.outputs.daily_ai_credits_guardrail_status == 'transient_error')
+    if: "${{ github.run_attempt == 1 && (always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' || needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.stale_lock_file_failed == 'true' || needs.activation.outputs.daily_ai_credits_exceeded == 'true' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'structural_error' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'transient_error')) }}"
     runs-on: ubuntu-slim
     # Permissions for the conclusion job (workflow permissions default to none).
     permissions:
@@ -2623,7 +2618,7 @@ jobs:
     needs:
       - activation
       - agent
-    if: always() && needs.agent.result != 'skipped'
+    if: "${{ github.run_attempt == 1 && (always() && needs.agent.result != 'skipped') }}"
     runs-on: ubuntu-latest
     # Permissions for the detection job (workflow permissions default to none).
     permissions:
@@ -2972,7 +2967,7 @@ jobs:
 
   pre_activation:
     name: pre_activation
-    if: "(github.event_name != 'issue_comment' && github.event_name != 'pull_request_review_comment' || contains(fromJSON('[\"OWNER\",\"MEMBER\",\"COLLABORATOR\"]'), github.event.comment.author_association) || github.actor == 'github-actions[bot]') && ((github.event_name == 'issues' || github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment') && (github.event_name == 'issues' && (startsWith(github.event.issue.body, '/squad ') || startsWith(github.event.issue.body, '/squad\n') || startsWith(github.event.issue.body, '/squad\r') || github.event.issue.body == '/squad') || github.event_name == 'issue_comment' && (startsWith(github.event.comment.body, '/squad ') || startsWith(github.event.comment.body, '/squad\n') || startsWith(github.event.comment.body, '/squad\r') || github.event.comment.body == '/squad') && github.event.issue.pull_request == null || github.event_name == 'pull_request_review_comment' && (startsWith(github.event.comment.body, '/squad ') || startsWith(github.event.comment.body, '/squad\n') || startsWith(github.event.comment.body, '/squad\r') || github.event.comment.body == '/squad')) || !(github.event_name == 'issues' || github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment'))"
+    if: "${{ github.run_attempt == 1 && ((github.event_name != 'issue_comment' && github.event_name != 'pull_request_review_comment' || contains(fromJSON('[\"OWNER\",\"MEMBER\",\"COLLABORATOR\"]'), github.event.comment.author_association) || github.actor == 'github-actions[bot]') && ((github.event_name == 'issues' || github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment') && (github.event_name == 'issues' && (startsWith(github.event.issue.body, '/squad ') || startsWith(github.event.issue.body, '/squad\n') || startsWith(github.event.issue.body, '/squad\r') || github.event.issue.body == '/squad') || github.event_name == 'issue_comment' && (startsWith(github.event.comment.body, '/squad ') || startsWith(github.event.comment.body, '/squad\n') || startsWith(github.event.comment.body, '/squad\r') || github.event.comment.body == '/squad') && github.event.issue.pull_request == null || github.event_name == 'pull_request_review_comment' && (startsWith(github.event.comment.body, '/squad ') || startsWith(github.event.comment.body, '/squad\n') || startsWith(github.event.comment.body, '/squad\r') || github.event.comment.body == '/squad')) || !(github.event_name == 'issues' || github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment'))) }}"
     runs-on: ubuntu-slim
     # Permissions for the pre_activation job (workflow permissions default to none).
     permissions:
@@ -3045,7 +3040,7 @@ jobs:
       - activation
       - agent
       - detection
-    if: (!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success'
+    if: "${{ github.run_attempt == 1 && ((!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success') }}"
     runs-on: ubuntu-latest # Safe-output code publication checks out repository files; ubuntu-slim is limited to 15 minutes.
     # Permissions for the safe_outputs job (workflow permissions default to none).
     permissions:

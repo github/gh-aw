@@ -89,7 +89,7 @@ jobs:
       - gateway_admission
       - gateway_provenance
       - pre_activation
-    if: "${{ needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true' && needs.gateway_admission.result == 'success' && needs.gateway_admission.outputs.verified == 'true' && (needs.pre_activation.outputs.activated == 'true') }}"
+    if: "${{ github.run_attempt == 1 && (needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true' && needs.gateway_admission.result == 'success' && needs.gateway_admission.outputs.verified == 'true' && (needs.pre_activation.outputs.activated == 'true')) }}"
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
@@ -540,7 +540,7 @@ jobs:
       - activation
       - gateway_admission
       - gateway_provenance
-    if: "${{ needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true' && needs.gateway_admission.result == 'success' && needs.gateway_admission.outputs.verified == 'true' && (needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked') }}"
+    if: "${{ github.run_attempt == 1 && (needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true' && needs.gateway_admission.result == 'success' && needs.gateway_admission.outputs.verified == 'true' && (needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked')) }}"
     runs-on: ubuntu-latest
     # Permissions for the agent job (workflow permissions default to none).
     permissions:
@@ -1387,7 +1387,7 @@ jobs:
       - gateway_provenance
       - push_evals_state
       - safe_outputs
-    if: "${{ needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true' && needs.gateway_admission.result == 'success' && needs.gateway_admission.outputs.verified == 'true' && (always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' || needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.stale_lock_file_failed == 'true' || needs.activation.outputs.daily_ai_credits_exceeded == 'true' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'structural_error' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'transient_error')) }}"
+    if: "${{ github.run_attempt == 1 && (needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true' && needs.gateway_admission.result == 'success' && needs.gateway_admission.outputs.verified == 'true' && (always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' || needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.stale_lock_file_failed == 'true' || needs.activation.outputs.daily_ai_credits_exceeded == 'true' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'structural_error' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'transient_error'))) }}"
     runs-on: ubuntu-slim
     # Permissions for the conclusion job (workflow permissions default to none).
     permissions:
@@ -1823,7 +1823,7 @@ jobs:
       - agent
       - gateway_admission
       - gateway_provenance
-    if: "${{ needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true' && needs.gateway_admission.result == 'success' && needs.gateway_admission.outputs.verified == 'true' && (always() && needs.agent.result != 'skipped') }}"
+    if: "${{ github.run_attempt == 1 && (needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true' && needs.gateway_admission.result == 'success' && needs.gateway_admission.outputs.verified == 'true' && (always() && needs.agent.result != 'skipped')) }}"
     runs-on: ubuntu-latest
     # Permissions for the detection job (workflow permissions default to none).
     permissions:
@@ -2176,7 +2176,7 @@ jobs:
       - detection
       - gateway_admission
       - gateway_provenance
-    if: "${{ needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true' && needs.gateway_admission.result == 'success' && needs.gateway_admission.outputs.verified == 'true' && (always() && needs.agent.result == 'success') }}"
+    if: "${{ github.run_attempt == 1 && (needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true' && needs.gateway_admission.result == 'success' && needs.gateway_admission.outputs.verified == 'true' && (always() && needs.agent.result == 'success')) }}"
     runs-on: ubuntu-latest
     # Permissions for the evals job (workflow permissions default to none).
     permissions:
@@ -2348,7 +2348,7 @@ jobs:
   gateway_admission:
     name: Verify gateway workflow version
     needs: gateway_provenance
-    if: "${{ needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true' }}"
+    if: "${{ github.run_attempt == 1 && (needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true') }}"
     runs-on: ubuntu-slim
     # Permissions for the gateway_admission job (workflow permissions default to none).
     permissions:
@@ -2410,6 +2410,7 @@ jobs:
 
   gateway_provenance:
     name: Verify CAO App provenance
+    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-slim
     # Permissions for the gateway_provenance job (workflow permissions default to none).
     permissions:
@@ -2466,7 +2467,7 @@ jobs:
     needs:
       - gateway_admission
       - gateway_provenance
-    if: "${{ needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true' && needs.gateway_admission.result == 'success' && needs.gateway_admission.outputs.verified == 'true' }}"
+    if: "${{ github.run_attempt == 1 && (needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true' && needs.gateway_admission.result == 'success' && needs.gateway_admission.outputs.verified == 'true') }}"
     runs-on: ubuntu-slim
     # Permissions for the pre_activation job (workflow permissions default to none).
     permissions:
@@ -2509,7 +2510,7 @@ jobs:
       - evals
       - gateway_admission
       - gateway_provenance
-    if: "${{ needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true' && needs.gateway_admission.result == 'success' && needs.gateway_admission.outputs.verified == 'true' && (always() && (!cancelled()) && needs.evals.result != 'skipped') }}"
+    if: "${{ github.run_attempt == 1 && (needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true' && needs.gateway_admission.result == 'success' && needs.gateway_admission.outputs.verified == 'true' && (always() && (!cancelled()) && needs.evals.result != 'skipped')) }}"
     runs-on: ubuntu-slim
     # Permissions for the push_evals_state job (workflow permissions default to none).
     permissions:
@@ -2598,7 +2599,7 @@ jobs:
       - detection
       - gateway_admission
       - gateway_provenance
-    if: "${{ needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true' && needs.gateway_admission.result == 'success' && needs.gateway_admission.outputs.verified == 'true' && ((!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success') }}"
+    if: "${{ github.run_attempt == 1 && (needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true' && needs.gateway_admission.result == 'success' && needs.gateway_admission.outputs.verified == 'true' && ((!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success')) }}"
     runs-on: ubuntu-slim
     # Permissions for the safe_outputs job (workflow permissions default to none).
     permissions:

@@ -90,7 +90,7 @@ jobs:
   activation:
     name: activation
     needs: pre_activation
-    if: needs.pre_activation.outputs.activated == 'true' && (startsWith(github.event.issue.title, '[Workflow]'))
+    if: "${{ github.run_attempt == 1 && (needs.pre_activation.outputs.activated == 'true' && (startsWith(github.event.issue.title, '[Workflow]'))) }}"
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
@@ -557,8 +557,7 @@ jobs:
   agent:
     name: agent
     needs: activation
-    if: >
-      needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'
+    if: "${{ github.run_attempt == 1 && (needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked') }}"
     runs-on: ubuntu-latest
     # Permissions for the agent job (workflow permissions default to none).
     permissions:
@@ -1512,11 +1511,7 @@ jobs:
       - push_evals_state
       - safe_outputs
       - unlock
-    if: >
-      always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' ||
-      needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.stale_lock_file_failed == 'true' ||
-      needs.activation.outputs.secret_verification_result == 'failed' || needs.activation.outputs.daily_ai_credits_exceeded == 'true' ||
-      needs.activation.outputs.daily_ai_credits_guardrail_status == 'structural_error' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'transient_error')
+    if: "${{ github.run_attempt == 1 && (always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' || needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.stale_lock_file_failed == 'true' || needs.activation.outputs.secret_verification_result == 'failed' || needs.activation.outputs.daily_ai_credits_exceeded == 'true' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'structural_error' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'transient_error')) }}"
     runs-on: ubuntu-slim
     # Permissions for the conclusion job (workflow permissions default to none).
     permissions:
@@ -1947,7 +1942,7 @@ jobs:
     needs:
       - activation
       - agent
-    if: always() && needs.agent.result != 'skipped'
+    if: "${{ github.run_attempt == 1 && (always() && needs.agent.result != 'skipped') }}"
     runs-on: ubuntu-latest
     # Permissions for the detection job (workflow permissions default to none).
     permissions:
@@ -2302,7 +2297,7 @@ jobs:
       - activation
       - agent
       - detection
-    if: always() && needs.agent.result == 'success'
+    if: "${{ github.run_attempt == 1 && (always() && needs.agent.result == 'success') }}"
     runs-on: ubuntu-latest
     # Permissions for the evals job (workflow permissions default to none).
     permissions:
@@ -2472,7 +2467,7 @@ jobs:
 
   pre_activation:
     name: pre_activation
-    if: startsWith(github.event.issue.title, '[Workflow]')
+    if: "${{ github.run_attempt == 1 && (startsWith(github.event.issue.title, '[Workflow]')) }}"
     runs-on: ubuntu-slim
     # Permissions for the pre_activation job (workflow permissions default to none).
     permissions:
@@ -2545,7 +2540,7 @@ jobs:
     needs:
       - activation
       - evals
-    if: always() && (!cancelled()) && needs.evals.result != 'skipped'
+    if: "${{ github.run_attempt == 1 && (always() && (!cancelled()) && needs.evals.result != 'skipped') }}"
     runs-on: ubuntu-slim
     # Permissions for the push_evals_state job (workflow permissions default to none).
     permissions:
@@ -2633,7 +2628,7 @@ jobs:
       - agent
       - detection
       - unlock
-    if: (!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success'
+    if: "${{ github.run_attempt == 1 && ((!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success') }}"
     runs-on: ubuntu-slim
     # Permissions for the safe_outputs job (workflow permissions default to none).
     permissions:
@@ -2775,7 +2770,7 @@ jobs:
       - activation
       - agent
       - detection
-    if: always() && needs.activation.result != 'skipped'
+    if: "${{ github.run_attempt == 1 && (always() && needs.activation.result != 'skipped') }}"
     runs-on: ubuntu-slim
     # Permissions for the unlock job (workflow permissions default to none).
     permissions:
