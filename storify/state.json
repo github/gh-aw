@@ -1,17 +1,1 @@
-{
-  "last_run_window": {
-    "start": "2026-12-03T07:56:26Z",
-    "end": "2026-12-04T07:56:26Z",
-    "coverage": "Partial: 265 cached runs created 2026-12-04T02:23:08Z to 07:55:18Z; count limit; earlier requested window missing."
-  },
-  "key_themes": [
-    "Merged docs accessibility fix followed by successful tester run; specific heading verification unproven",
-    "Step Name Alignment token-generation failure recurs; RAI safe-output processing failed separately",
-    "Auditor latest evidence collection failed after four sampled successes"
-  ],
-  "carry_forward_questions": [
-    "Did the original heading warning remain absent in a heading-specific test and did visual checks recover?",
-    "What caused repeated Step Name Alignment app-token generation failures and RAI output processing failure?",
-    "Does Auditor collection recover and what caused its latest failure?"
-  ]
-}
+{"last_run_window":{"start":"2026-12-04T07:52:50Z","end":"2026-12-05T07:52:50Z","coverage":"Partial: 345 cached records including current run; earliest created 2026-12-05T00:44:43Z; count limit; earlier window missing."},"key_themes":["Human contribution request and multi-workflow review of tested-candidate PR, with unresolved review gaps","Recurring Step Name Alignment app-token generation failure after agent success","Seven detailed Auditor collections succeeded with agents skipped"],"carry_forward_questions":["Were PR 84476 review comments and ADR addressed, and were limited reviews rerun?","What causes recurring Step Name Alignment token generation failures?","Does Auditor execute end to end and maintain successful collection?"]}
