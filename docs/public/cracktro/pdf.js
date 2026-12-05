@@ -86,9 +86,9 @@
    * @returns {Node | null}
    */
   function clone(src, par, ctx) {
-    if (src.nodeType === Node.TEXT_NODE) return document.createTextNode(/** @type {Text} */ (src).data);
+    if (src.nodeType === Node.TEXT_NODE) return document.createTextNode(/** @type {Text} */ src.data);
     if (src.nodeType !== Node.ELEMENT_NODE) return null;
-    const el = /** @type {Element} */ (src),
+    const el = /** @type {Element} */ src,
       ns = el.namespaceURI,
       tag = el.localName;
     if (DROP.has(tag) || ctx.skip?.(el)) return null;
@@ -101,14 +101,14 @@
       out = document.createElementNS(XHTML, "img");
       ctx.raster++;
       try {
-        out.setAttribute("src", /** @type {HTMLCanvasElement} */ (el).toDataURL());
+        out.setAttribute("src", /** @type {HTMLCanvasElement} */ el.toDataURL());
       } catch {}
-    } else out = /** @type {Element} */ (el.cloneNode(false));
+    } else out = /** @type {Element} */ el.cloneNode(false);
     let style = styleText(m, defaultsOf(ns, tag), par, ctx.urls);
     if (tag === "canvas") style += `width:${m.get("width")};height:${m.get("height")};`;
     out.setAttribute("style", style);
     if (tag === "img") {
-      const img = /** @type {HTMLImageElement} */ (el),
+      const img = /** @type {HTMLImageElement} */ el,
         u = img.currentSrc || img.src;
       out.removeAttribute("srcset");
       out.removeAttribute("loading");
@@ -124,7 +124,7 @@
         out.removeAttribute("xlink:href");
         out.setAttribute("href", abs);
       }
-    } else if (tag === "input" || tag === "textarea") out.setAttribute("value", /** @type {HTMLInputElement} */ (el).value);
+    } else if (tag === "input" || tag === "textarea") out.setAttribute("value", /** @type {HTMLInputElement} */ el.value);
     for (const pe of ["before", "after"]) {
       const pcs = getComputedStyle(el, `::${pe}`),
         content = pcs.getPropertyValue("content");
@@ -208,7 +208,7 @@
   async function picture(el, { width, height, skip }) {
     /** @type {Ctx} */
     const ctx = { urls: new Set(), css: "", n: 0, raster: 0, skip };
-    const root = /** @type {Element} */ (clone(el, null, ctx));
+    const root = /** @type {Element} */ clone(el, null, ctx);
     root.setAttribute("style", `${root.getAttribute("style")}position:absolute;left:0;top:0;right:auto;bottom:auto;margin:0;width:${width}px;height:${height}px;transform:none;visibility:visible;`);
     const wrap = document.createElementNS(XHTML, "div");
     wrap.setAttribute("style", `position:relative;width:${width}px;height:${height}px;overflow:hidden;margin:0`);
@@ -348,10 +348,7 @@
       obj(id, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 ${id + 2} 0 R >> >> /Contents ${id + 1} 0 R >>`);
       obj(id + 1, `<< /Length ${draw.length} >>`, draw);
       obj(id + 2, `<< /Type /XObject /Subtype /Image /Width ${p.width} /Height ${p.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpeg.length} >>`, p.jpeg);
-      obj(
-        id + 3,
-        `<< /Title ${pdfText(p.title || `Slide ${i + 1}`)} /Parent 4 0 R${i ? ` /Prev ${P(i - 1) + 3} 0 R` : ""}${i < n - 1 ? ` /Next ${P(i + 1) + 3} 0 R` : ""} /Dest [${id} 0 R /Fit] >>`
-      );
+      obj(id + 3, `<< /Title ${pdfText(p.title || `Slide ${i + 1}`)} /Parent 4 0 R${i ? ` /Prev ${P(i - 1) + 3} 0 R` : ""}${i < n - 1 ? ` /Next ${P(i + 1) + 3} 0 R` : ""} /Dest [${id} 0 R /Fit] >>`);
     });
     const size = 5 + n * 4,
       xref = len;
