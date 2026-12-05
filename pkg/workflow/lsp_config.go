@@ -71,7 +71,7 @@ func decodeLSPObject(field string, raw any, target any) error {
 }
 
 func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
-	builtins, err := resolveBuiltInLSPServers(config.Languages)
+	builtins, err := resolveBuiltInLSPServers(config.Languages, config.StructuralDiffs)
 	if err != nil {
 		return resolvedWorkflowLSP{}, err
 	}
@@ -99,12 +99,15 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 	return result, nil
 }
 
-func resolveBuiltInLSPServers(languages []string) (map[string]LSPServerConfig, error) {
+func resolveBuiltInLSPServers(languages []string, structuralDiffs bool) (map[string]LSPServerConfig, error) {
 	servers := make(map[string]LSPServerConfig)
 	for _, language := range languages {
 		key, spec, ok := lookupBuiltInLSPLanguage(language)
 		if !ok {
-			return nil, fmt.Errorf("tools.lsp.languages: unknown language %q; supported languages: %s", language, supportedLSPLanguages())
+			return nil, fmt.Errorf("tools.lsp.languages: unknown language %q; supported languages: %s", language, supportedLSPLanguages(structuralDiffs))
+		}
+		if structuralDiffs && spec.AnalysisCommand == "" {
+			return nil, fmt.Errorf("tools.lsp.languages: %q does not support tools.lsp.structural-diffs; select only %s or set structural-diffs: false", language, supportedLSPLanguages(true))
 		}
 		server, exists := servers[key]
 		if !exists {
@@ -120,9 +123,12 @@ func resolveBuiltInLSPServers(languages []string) (map[string]LSPServerConfig, e
 	return servers, nil
 }
 
-func supportedLSPLanguages() string {
+func supportedLSPLanguages(structuralDiffs bool) string {
 	var languages []string
 	for _, spec := range lspInstallSpecs {
+		if structuralDiffs && spec.AnalysisCommand == "" {
+			continue
+		}
 		languages = slices.AppendSeq(languages, maps.Keys(spec.Languages))
 	}
 	slices.Sort(languages)

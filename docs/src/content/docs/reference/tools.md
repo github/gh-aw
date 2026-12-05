@@ -184,7 +184,23 @@ With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), ser
 
 ### Language Server Protocol (`lsp:`)
 
-`tools.lsp.languages` selects built-in servers for `go`, `typescript`, `javascript`, and `yaml`. TypeScript and JavaScript use the same installation, from a bundled npm lockfile. `agent` defaults to `true` and requires the Copilot engine. `structural-diffs` defaults to `false` and works independently of native engine LSP support.
+`tools.lsp.languages` selects built-in language servers and installs them automatically. `agent` defaults to `true` and requires the Copilot engine.
+
+| Language selector | Server | File extensions | Structural diffs |
+|---|---|---|---|
+| `bash` | Bash Language Server | `.sh`, `.bash`, `.command` | No |
+| `go` | gopls | `.go` | Yes |
+| `javascript` | TypeScript Language Server | `.js`, `.jsx`, `.mjs`, `.cjs` | Yes |
+| `php` | Intelephense | `.php`, `.phtml` | No |
+| `python` | Pyright | `.py`, `.pyi` | No |
+| `ruby` | Solargraph | `.rb`, `.rake`, `.gemspec` | No |
+| `rust` | rust-analyzer | `.rs` | No |
+| `typescript` | TypeScript Language Server | `.ts`, `.tsx`, `.mts`, `.cts` | Yes |
+| `yaml` | YAML Language Server | `.yaml`, `.yml` | Yes |
+
+JavaScript and TypeScript share an installation from the bundled npm lockfile. Rust uses the runner's `rustup` toolchain rather than a separate server package version.
+
+`structural-diffs` defaults to `false` and works independently of native engine LSP support. When it is `true`, every language in `languages` must support structural diffs; the compiler rejects agent-only selections because their installers are not configured for pinned, isolated analysis.
 
 ```aw wrap
 tools:
@@ -194,7 +210,7 @@ tools:
     structural-diffs: true
 ```
 
-Use `tools.lsp.servers` to override server commands, arguments, versions, and file extension mappings for agent LSP. Structural analysis uses only the built-in defaults selected by `tools.lsp.languages`, even when agent LSP uses overrides in the same workflow. The legacy top-level `lsp` map still configures agent LSP; run `gh aw fix` to move it to `tools.lsp.servers`. Do not use both forms in the same workflow.
+Use `tools.lsp.servers` to override server commands, arguments, supported versions, and file extension mappings for agent LSP. Structural analysis uses only the built-in defaults selected by `tools.lsp.languages`. In a workflow that uses both, configure any additional agent-only languages under `servers`. The legacy top-level `lsp` map still configures agent LSP; run `gh aw fix` to move it to `tools.lsp.servers`. Do not use both forms in the same workflow.
 
 See [Structural diff evidence](/gh-aw/explanation/structural-diffs/) for runner requirements, data handling, and coverage.
 

@@ -287,6 +287,9 @@ type lspInstallSpec struct {
 
 var lspInstallSpecs = map[string]lspInstallSpec{
 	"bash": {
+		Command:            "bash-language-server",
+		Args:               []string{"start"},
+		Languages:          map[string]map[string]string{"bash": {".sh": "shellscript", ".bash": "shellscript", ".command": "shellscript"}},
 		StepName:           "Install Bash LSP dependencies",
 		NpmPackages:        []string{"bash-language-server"},
 		NpmPackageVersions: map[string]string{"bash-language-server": "5.4.0"},
@@ -301,23 +304,34 @@ var lspInstallSpecs = map[string]lspInstallSpec{
 		RuntimeID:       "go",
 	},
 	"php": {
+		Command:            "intelephense",
+		Args:               []string{"--stdio"},
+		Languages:          map[string]map[string]string{"php": {".php": "php", ".phtml": "php"}},
 		StepName:           "Install PHP LSP dependencies",
 		NpmPackages:        []string{"intelephense"},
 		NpmPackageVersions: map[string]string{"intelephense": "1.14.1"},
 		RuntimeID:          "node",
 	},
 	"python": {
+		Command:            "pyright-langserver",
+		Args:               []string{"--stdio"},
+		Languages:          map[string]map[string]string{"python": {".py": "python", ".pyi": "python"}},
 		StepName:           "Install Python LSP dependencies",
 		NpmPackages:        []string{"pyright"},
 		NpmPackageVersions: map[string]string{"pyright": "1.1.399"},
 		RuntimeID:          "node",
 	},
 	"ruby": {
+		Command:        "solargraph",
+		Args:           []string{"stdio"},
+		Languages:      map[string]map[string]string{"ruby": {".rb": "ruby", ".rake": "ruby", ".gemspec": "ruby"}},
 		StepName:       "Install Ruby LSP dependencies",
 		DefaultVersion: "0.50.0",
 		RuntimeID:      "ruby",
 	},
 	"rust": {
+		Command:   "rust-analyzer",
+		Languages: map[string]map[string]string{"rust": {".rs": "rust"}},
 		StepName:  "Install Rust LSP dependencies",
 		RuntimeID: "", // Rust is not in knownRuntimes; runtime setup is done via rustup
 	},
