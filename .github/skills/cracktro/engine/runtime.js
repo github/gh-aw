@@ -2204,9 +2204,29 @@
   .shr-sel { flex: 1; min-width: 0; cursor: pointer; }
   .shr-l { display: flex; flex-wrap: wrap; gap: 8px; }
   .shr-in { flex: 1; min-width: 200px; font-weight: 500; color: #9198a1; }
-  .shr-pg { flex: 0 1 220px; min-width: 120px; color: #c9d1d9; }
-  .shr-pg[aria-invalid="true"] { border-color: #db6d28; }
-  #shr-pages-of { font-weight: 500; letter-spacing: 0; }
+  /* PDF and video slide picker: a collapsed summary that opens into check boxes per slide, grouped by band */
+  .shr-pk { border: 1px solid #3d444d; border-radius: 8px; background: #151b23; }
+  .shr-pk[aria-invalid="true"] { border-color: #db6d28; }
+  .shr-pk > summary { display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; font: 600 13px/1 var(--mono); color: #9198a1; letter-spacing: .04em;
+    list-style: none; }
+  .shr-pk > summary::-webkit-details-marker { display: none; }
+  .shr-pk > summary::before { content: "▸"; color: #9198a1; transition: transform .15s; }
+  .shr-pk[open] > summary::before { transform: rotate(90deg); }
+  .shr-pk > summary:focus-visible { outline: 3px solid #ab7df8; outline-offset: 2px; border-radius: 8px; }
+  .shr-pk-n { color: #f0f6fc; letter-spacing: 0; }
+  .shr-pk-b { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; }
+  .shr-pk-f { min-width: 140px; }
+  .shr-pk-l { display: flex; flex-direction: column; gap: 10px; max-height: min(44vh, 360px); overflow-y: auto; padding: 2px; }
+  .shr-pk-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 10px; }
+  .shr-pk-h, .shr-pk-s { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+  .shr-pk-h { grid-column: 1 / -1; border-radius: 0 6px 6px 0; box-shadow: inset 3px 0 0 var(--c, #3d444d); font: 600 12px/1.3 var(--mono); color: #f0f6fc; letter-spacing: .04em; text-transform: uppercase; }
+  .shr-pk-s { font: 500 13px/1.3 var(--sans); color: #c9d1d9; }
+  .shr-pk-s span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shr-pk-s.hd span { font-style: italic; color: #9198a1; }
+  .shr-pk-h:hover, .shr-pk-s:hover { background: #1f2630; }
+  .shr-pk input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: #4493f8; cursor: inherit; }
+  .shr-pk :is(.shr-pk-h, .shr-pk-s):has(:focus-visible) { outline: 3px solid #ab7df8; outline-offset: 1px; }
+  .shr-pk-e { margin: 0; font: 500 12px/1.4 var(--mono); color: #9198a1; }
   .shr-code { flex-basis: 100%; line-height: 1.45; resize: vertical; word-break: break-all; }
   .shr [hidden] { display: none; }
   .shr-seg { display: inline-flex; align-self: flex-start; padding: 3px; gap: 3px; border: 1px solid #3d444d; border-radius: 8px; background: #151b23; }
@@ -2229,7 +2249,10 @@
   .shr-pdf-p i { display: block; height: 100%; width: 0; background: #4493f8; }
   .shr :is(.shr-sel, .shr-in, .shr-db):focus-visible { outline: 3px solid #ab7df8; outline-offset: 2px; }
   body.light .shr { background: #f6f8fa; color: #1f2328; border-color: #9ea7b3; }
-  body.light :is(.shr-o, .shr-sel, .shr-in, .shr-db) { background: #ffffff; border-color: #9ea7b3; color: #1f2328; }
+  body.light :is(.shr-o, .shr-sel, .shr-in, .shr-db, .shr-pk) { background: #ffffff; border-color: #9ea7b3; color: #1f2328; }
+  body.light :is(.shr-pk-n, .shr-pk-h) { color: #1f2328; }
+  body.light .shr-pk-s { color: #1f2328; }
+  body.light :is(.shr-pk-h, .shr-pk-s):hover { background: #f6f8fa; }
   body.light .shr-o:has(input:checked) { border-color: #0969da; background: #0969da14; }
   body.light :is(.shr-h, .shr-tl, .shr-o small, .shr-in) { color: #59636e; }
   body.light .shr-db.go { color: #ffffff; background: #0969da; border-color: #0969da; }
@@ -6200,7 +6223,7 @@
         h("label", {}, shrAsPdf, "PDF"),
         h("label", {}, shrAsVideo, "Video")
       );
-    const shrTour = h("select", { class: "shr-sel", id: "shr-tour", onchange: () => shrPaint() });
+    const shrTour = h("select", { class: "shr-sel", id: "shr-tour", onchange: () => (pdfOff.clear(), shrPaint()) });
     const shrLink = h("input", { type: "text", class: "shr-in", readOnly: true, "aria-label": "Link to share", onfocus: e => e.target.select() });
     const shrCopyBtn = (field, text) => {
       const b = h(
@@ -6254,19 +6277,28 @@
       shrLinkOpts = h("div", { class: "shr-g" }, shrHere.el, shrKiosk.el, ...(config.sound ? [shrSound.el] : []), shrCc.el, shrVoice.el, ...(SKIN_NAMES.length > 1 ? [shrSkin.el] : [])),
       shrEmbedNote = h("p", { class: "shr-tl shr-note" }, shrSlide, h("span", {}, "plays its steps on its own: silent, no navigation")),
       shrEmbedRow = h("div", { class: "shr-l" }, shrEmbed, shrEmbedCopy, shrPreview),
-      shrPages = h("input", {
-        class: "shr-in shr-pg",
-        id: "shr-pages",
-        type: "text",
-        inputmode: "numeric",
+      // the PDF and video slide choice: a collapsed summary that opens into a check box per slide, grouped by band;
+      // the filter narrows the list and All/None act on the slides it shows
+      shrPickN = h("span", { class: "shr-pk-n" }),
+      shrPickFind = h("input", {
+        class: "shr-in shr-pk-f",
+        type: "search",
         autocomplete: "off",
         spellcheck: "false",
-        placeholder: "All",
-        "aria-describedby": "shr-pages-of",
-        oninput: () => shrPaint(),
+        placeholder: "Filter slides",
+        "aria-label": "Filter slides",
+        oninput: () => pdfFilter(),
       }),
-      shrPagesOf = h("span", { id: "shr-pages-of" }),
-      shrPagesRow = h("label", { class: "shr-tl", for: "shr-pages" }, "Pages", shrPages, shrPagesOf),
+      shrPickAll = h("button", { class: "shr-db", type: "button", onclick: () => pdfSet(true) }, "All"),
+      shrPickNone = h("button", { class: "shr-db", type: "button", onclick: () => pdfSet(false) }, "None"),
+      shrPickList = h("div", { class: "shr-pk-l", role: "group", "aria-label": "Slides to include" }),
+      shrPickNil = h("p", { class: "shr-pk-e", hidden: true }, "No slide matches the filter."),
+      shrPagesRow = h(
+        "details",
+        { class: "shr-pk", id: "shr-pick" },
+        h("summary", {}, "Slides", shrPickN),
+        h("div", { class: "shr-pk-b" }, h("div", { class: "shr-l" }, shrPickFind, shrPickAll, shrPickNone), shrPickNil, shrPickList)
+      ),
       shrStep = h(
         "select",
         {
@@ -6302,6 +6334,14 @@
       shrVidShare = h("button", { class: "shr-db", type: "button", hidden: true, onclick: () => vidShare() }, "Share…"),
       shrVidDrop = h("button", { class: "shr-db", type: "button", onclick: () => vidDrop() }, "Discard"),
       shrVidOut = h("div", { class: "shr-vo", hidden: true }, shrVidPlay, h("div", { class: "shr-l" }, shrVidSave, shrVidShare, shrVidDrop));
+    // deck indices left out of a PDF or video (ticked = included); the slide choice or a fresh dialog brings them all back
+    const pdfOff = new Set();
+    let pdfKey = "";
+    /** @type {{ n: number, box: HTMLInputElement, row: HTMLElement, text: string }[]} */
+    let pdfItems = [];
+    /** @typedef {{ key: number, box: HTMLInputElement, row: HTMLElement, grid: HTMLElement, name: string, items: typeof pdfItems }} PdfBand */
+    /** @type {PdfBand[]} */
+    let pdfBands = [];
     const shr = h(
       "dialog",
       { class: "shr", "aria-labelledby": "shr-h" },
@@ -6355,16 +6395,17 @@
       if (out) {
         const n = pdfSlides().length,
           { order, err } = pdfPick();
-        shrPagesOf.textContent = `of ${n} · e.g. 1-5, 8, 11-`;
+        pdfList();
+        shrPickN.textContent = order?.length === n ? `All ${n}` : `${order?.length || 0} of ${n}`;
         shrPdfCount.textContent = err ? `${n} slide${n === 1 ? "" : "s"}` : `${order.length < n ? `${order.length} of ` : ""}${n} slide${n === 1 ? "" : "s"}`;
         shrPdfWhat.textContent = vid
           ? `play their steps in real time, ${vidLength(order)}, recorded from this tab by the browser: share this tab when it asks`
           : "each at its last step, rendered in this browser into one file that fits a LinkedIn document post";
-        shrPages.setAttribute("aria-invalid", String(!!err));
+        shrPagesRow.setAttribute("aria-invalid", String(!!err));
         if (!pdfRun && !vidRun) {
           const why = err || (vid && !VIDEO_OK ? "This browser cannot record a tab: try Chrome, Edge or Firefox." : "");
           shrPdfBtn.disabled = shrVidBtn.disabled = !!why;
-          // a page-range error owns the status line only while it stands: a valid range clears it, not a result
+          // a slide-choice error owns the status line only while it stands: a valid choice clears it, not a result
           if (why) pdfSay(why, true);
           else if (shrPdfMsg.dataset.pages) pdfSay("");
           shrPdfMsg.dataset.pages = why ? "1" : "";
@@ -6403,7 +6444,9 @@
       shrSkin.small.textContent = SKINS[skin]?.title || skin;
       shrSkin.input.checked = skin !== SKIN_DEFAULT;
       shrAsLink.checked = true;
-      shrPages.value = "";
+      pdfOff.clear();
+      shrPickFind.value = "";
+      shrPagesRow.open = false;
       shrStep.value = String(vidStepS);
       pdfSay("");
       shrPaint();
@@ -6413,7 +6456,7 @@
 
     // ---------- pdf ----------
     // The share dialog's PDF tab renders the chosen slides (all, the current view or a tour, optionally narrowed to
-    // printer-style page ranges) into one PDF in the
+    // the slides ticked in its picker) into one PDF in the
     // browser: pdf.js (window.CracktroPdf, beside runtime.js) loads on first use. Each slide is shown, stepped to its
     // last step (onNext until it declines, then its still() frame, or else its clock run ahead for timed steps, finite
     // animations finished), then drawn over its background, wash and grid into a 1920x1080 JPEG page with the slide's
@@ -6439,25 +6482,87 @@
       const v = shrTour.value && viewFrom(Object.fromEntries(new URLSearchParams(shrTour.value)));
       return v ? [...v.set].sort((a, b) => a - b) : slides.map((_, i) => i);
     };
-    // printer-style page ranges over the chosen slides ("1-5, 8, 11-", 1-based, "" all): the deck indices to render
-    // in order, or why the range is invalid
+    // the chosen slides still ticked in the picker: the deck indices to render in order, or why there are none
     /** @returns {{ order: number[], err?: undefined } | { order?: undefined, err: string }} */
     function pdfPick() {
+      const order = pdfSlides().filter(n => !pdfOff.has(n));
+      return order.length ? { order } : { err: "No slide is ticked: choose at least one slide." };
+    }
+    // the picker's check boxes for the chosen slides, rebuilt when that choice changes: a band's slides sit under a
+    // band check box (mixed when only some are ticked); slides outside a band stand alone
+    function pdfList() {
       const all = pdfSlides(),
-        n = all.length,
-        text = shrPages.value.trim().replace(/\s*[-–]\s*/g, "-");
-      if (!text) return { order: all };
-      const keep = new Set();
-      for (const part of text.split(/[\s,;]+/).filter(Boolean)) {
-        const m = /^(\d+)?-(\d+)?$/.exec(part) || /^(\d+)$/.exec(part);
-        if (!m || part === "-") return { err: `"${part}" is not a page or range: write pages like 1-5, 8, 11-` };
-        const a = m.length > 2 ? +(m[1] || 1) : +m[1],
-          b = m.length > 2 ? +(m[2] || n) : a;
-        if (a < 1 || b > n) return { err: `Pages run from 1 to ${n}: "${part}" is outside them` };
-        if (a > b) return { err: `"${part}" runs backwards: write it ${b}-${a}` };
-        for (let p = a; p <= b; p++) keep.add(p - 1);
+        key = all.join();
+      if (key !== pdfKey) {
+        pdfKey = key;
+        pdfItems = [];
+        pdfBands = [];
+        const kids = [];
+        /** @type {PdfBand | null} */
+        let band = null;
+        for (const n of all) {
+          const s = slides[n],
+            text = label(s) || rowName(s.group),
+            box = h("input", { type: "checkbox", onchange: () => (box.checked ? pdfOff.delete(n) : pdfOff.add(n), shrPaint()) }),
+            row = h("label", { class: `shr-pk-s${s.header ? " hd" : ""}`, title: text }, box, h("span", {}, text)),
+            item = { n, box, row, text: text.toLowerCase() };
+          pdfItems.push(item);
+          if (BANDS[s.group]) {
+            if (band?.key !== s.band) {
+              const bbox = h("input", { type: "checkbox", "aria-label": `Every slide in ${rowName(s.group)}` }),
+                grid = h("div", { class: "shr-pk-g", role: "group", "aria-label": rowName(s.group) });
+              const b = (band = {
+                key: s.band,
+                box: bbox,
+                row: h("label", { class: "shr-pk-h", "--c": THEME[s.group].accent[0] }, bbox, rowName(s.group)),
+                grid,
+                name: rowName(s.group).toLowerCase(),
+                items: [],
+              });
+              bbox.onchange = () => {
+                for (const it of b.items) bbox.checked ? pdfOff.delete(it.n) : pdfOff.add(it.n);
+                shrPaint();
+              };
+              grid.append(band.row);
+              pdfBands.push(band);
+              kids.push(grid);
+            }
+            band.items.push(item);
+            band.grid.append(row);
+          } else {
+            band = null;
+            const last = kids.at(-1);
+            if (last?.classList.contains("solo")) last.append(row);
+            else kids.push(h("div", { class: "shr-pk-g solo" }, row));
+          }
+        }
+        shrPickList.replaceChildren(...kids);
+        pdfFilter();
       }
-      return { order: [...keep].sort((x, y) => x - y).map(p => all[p]) };
+      for (const it of pdfItems) it.box.checked = !pdfOff.has(it.n);
+      for (const b of pdfBands) {
+        const on = b.items.filter(it => !pdfOff.has(it.n)).length;
+        b.box.checked = on === b.items.length;
+        b.box.indeterminate = on > 0 && on < b.items.length;
+      }
+    }
+    // the filter hides slides whose title (or band name) misses it, and bands left empty
+    function pdfFilter() {
+      const q = shrPickFind.value.trim().toLowerCase();
+      let shown = 0;
+      for (const it of pdfItems) {
+        const band = pdfBands.find(b => b.items.includes(it));
+        it.row.hidden = !!q && !it.text.includes(q) && !band?.name.includes(q);
+        if (!it.row.hidden) shown++;
+      }
+      for (const b of pdfBands) b.row.hidden = b.grid.hidden = b.items.every(it => it.row.hidden);
+      for (const g of shrPickList.querySelectorAll(".solo")) g.hidden = [...g.children].every(r => r.hidden);
+      shrPickNil.hidden = shown > 0;
+    }
+    // All/None tick or clear the slides the filter shows
+    function pdfSet(on) {
+      for (const it of pdfItems) if (!it.row.hidden) on ? pdfOff.delete(it.n) : pdfOff.add(it.n);
+      shrPaint();
     }
     /** @param {string} text */
     function pdfSay(text, err = false) {
@@ -6527,12 +6632,9 @@
     const LINKEDIN = { pages: 300, bytes: 100 * 1048576 };
     const pdfName = (ext = "pdf") => {
       const v = shrTour.value && viewFrom(Object.fromEntries(new URLSearchParams(shrTour.value))),
-        pages =
-          shrPages.value.trim() &&
-          `pages ${shrPages.value
-            .trim()
-            .replace(/\s*[-–]\s*/g, "-")
-            .replace(/[\s,;]+/g, ",")}`;
+        n = pdfSlides().length,
+        order = pdfPick().order || [],
+        pages = order.length && order.length < n && (order.length === 1 ? label(slides[order[0]]) : `${order.length} of ${n} slides`);
       const base = [document.title || "slides", v?.title, pages].filter(Boolean).join(" - ");
       return `${
         base
@@ -6619,7 +6721,7 @@
     });
 
     // ---------- video ----------
-    // The share dialog's Video tab records the chosen slides (the same choice and page ranges as the PDF) playing in
+    // The share dialog's Video tab records the chosen slides (the same choice and ticked slides as the PDF) playing in
     // real time, transitions, steps and sound included, with the browser's own tab capture: getDisplayMedia asks to
     // share this tab (preferCurrentTab), Region Capture crops it to the stage where supported (Chromium), and
     // MediaRecorder encodes it as WebM (VP9 or VP8, Opus), else MP4 where WebM can't be recorded. No library, server or extension: the
@@ -6694,7 +6796,7 @@
         keepView = view,
         keepRet = ret,
         keepTour = shrTour.value,
-        keepPages = shrPages.value,
+        keepOff = [...pdfOff],
         title = document.title,
         loud = !!config.sound && !sfx.muted,
         wantSound = !!config.sound && vidSound.input.checked,
@@ -6888,7 +6990,7 @@
         if (shr.open) {
           shrAsVideo.checked = true;
           if ([...shrTour.options].some(o => o.value === keepTour)) shrTour.value = keepTour;
-          shrPages.value = keepPages;
+          for (const n of keepOff) pdfOff.add(n);
           shrStep.value = String(vidStepS);
           shrPaint();
           pdfSay(note, failed);
