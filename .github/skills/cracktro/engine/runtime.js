@@ -9,7 +9,7 @@
   const h = (tag, attrs = {}, ...kids) => {
     const el = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
-      if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+      if (k === "style" && typeof v === "object") for (const [p, x] of Object.entries(v)) p.startsWith("--") ? el.style.setProperty(p, x) : (el.style[p] = x);
       else if (k.startsWith("--")) el.style.setProperty(k, v);
       else if (k in el && k !== "class") el[k] = v;
       else el.setAttribute(k, v);
@@ -67,6 +67,80 @@
       '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/><path d="m10 12-2 2 2 2M14 12l2 2-2 2"/></svg>';
     return b;
   };
+
+  // Phone dialog: phone(cfg) opens a full-screen phone (GitHub app chat) showing one user message, e.g. the prompt that
+  // started a workflow. The phone slides down over a blue-glow dot-grid backdrop and back up on close before detaching.
+  // While open, the rest of the page is inert and a capturing keydown listener swallows deck keys (Esc closes, Tab cycles
+  // its controls); the overlay stops click and touch propagation, so swipes and clicks never reach the deck.
+  const phoneEl = h("div", { class: "awd", role: "dialog", "aria-modal": "true" });
+  let phoneBack = null,
+    phoneInert = [],
+    phoneT = 0,
+    phoneKeys = false;
+  const phoneClose = () => {
+    if (!phoneEl.classList.contains("on")) return;
+    phoneEl.classList.remove("on");
+    phoneT = setTimeout(() => phoneEl.remove(), 500);
+    for (const el of phoneInert) el.inert = false;
+    phoneInert = [];
+    phoneBack?.focus?.();
+  };
+  /** @param {CracktroDeck.Phone} cfg */
+  const phone = cfg => {
+    const { title, subtitle, chip, message, reply, label = "Message", time = "9:41" } = cfg || /** @type {any} */ ({});
+    if (!title) throw new Error("CracktroDeck.phone: title is required");
+    if (typeof message !== "string" || !message) throw new Error("CracktroDeck.phone: message must be a non-empty string");
+    if (!phoneKeys) {
+      phoneKeys = true;
+      phoneEl.addEventListener("click", e => (e.stopPropagation(), e.target === phoneEl && phoneClose()));
+      for (const t of ["touchstart", "touchend"]) phoneEl.addEventListener(t, e => e.stopPropagation(), { passive: true });
+      addEventListener(
+        "keydown",
+        e => {
+          if (!phoneEl.classList.contains("on")) return;
+          e.stopImmediatePropagation();
+          if (e.key === "Escape") (e.preventDefault(), phoneClose());
+          else if (e.key === "Tab") {
+            const f = [...phoneEl.querySelectorAll("button, [tabindex='0']")],
+              i = f.indexOf(document.activeElement);
+            e.preventDefault();
+            f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
+          }
+        },
+        true
+      );
+    }
+    if (!phoneEl.classList.contains("on")) phoneBack = document.activeElement;
+    phoneEl.setAttribute("aria-label", label);
+    const close = h("button", { type: "button", class: "awd-x", "aria-label": "Close", "aria-keyshortcuts": "Escape", title: "Close (Esc)", onclick: phoneClose }, "Done");
+    phoneEl.replaceChildren(
+      h(
+        "div",
+        { class: "awd-ph" },
+        h("div", { class: "awd-st", "aria-hidden": "true" }, h("span", {}, time), h("i", { class: "awd-di" }), h("span", { class: "awd-sig" }, "▂▄▆ ◔")),
+        h("div", { class: "awd-nav" }, h("span", { class: "awd-bk", "aria-hidden": "true" }, "‹"), h("div", { class: "awd-tt" }, h("b", {}, title), subtitle ? h("small", {}, ` · ${subtitle}`) : null), close),
+        h(
+          "div",
+          { class: "awd-chat", tabindex: "0", role: "region", "aria-label": label },
+          h("div", { class: "awd-me" }, chip ? h("span", { class: "awd-chip" }, chip) : null, message),
+          reply ? h("div", { class: "awd-bot" }, h("span", { class: "awd-av" }, reply.avatar ?? "✦"), h("div", {}, h("b", {}, reply.name ?? "Copilot"), h("p", {}, reply.text))) : null
+        ),
+        h("i", { class: "awd-home" })
+      )
+    );
+    clearTimeout(phoneT);
+    if (!phoneEl.classList.contains("on")) {
+      phoneInert = [...document.body.children].filter(el => el !== phoneEl && !el.inert);
+      for (const el of phoneInert) el.inert = true;
+    }
+    document.body.append(phoneEl);
+    phoneEl.offsetWidth; // commit the off-screen state so the phone slides down
+    phoneEl.classList.add("on");
+    close.focus({ preventScroll: true });
+    return phoneClose;
+  };
+  phone.close = phoneClose;
+  phone.isOpen = () => phoneEl.classList.contains("on");
 
   // Fallbacks for decks that omit a theme, band label or sound service.
   // pattern: "grid" | "dots" | "cross" | "lines" | "none"; glow scales the drifting glows (0 hides them); drift scales their speed.
@@ -280,13 +354,23 @@
   const awFg = n => awBrand(n).fg;
   const awMark = n => awBrand(n).mark || "#f0f6fc";
   const awAvatarStyle = n => ({ background: awBrand(n).bg, boxShadow: awBrand(n).ring ? `inset 0 0 0 2px ${awBrand(n).ring}` : "" });
+  // Engine policy: the layout's `engines` setting, mirrored into the page as <meta name="cracktro-engines" content="...">.
+  // "workflow" (default, also when the tag is missing) draws each workflow with the engine it declares;
+  // "random" draws a seeded engine per slide for engine diversity.
+  /** @type {CracktroDeck.EnginesMode | ""} */
+  let awEnginesMode = "";
+  /** @returns {CracktroDeck.EnginesMode} */
+  const awEnginesPolicy = () =>
+    awEnginesMode || (awEnginesMode = document.querySelector('meta[name="cracktro-engines"]')?.getAttribute("content")?.trim() === "random" ? "random" : "workflow");
   // A deterministic engine sequence (mulberry32 over the engine list): the same seed draws the same engines on every
-  // load, so a deck can show engine diversity without slides changing between runs.
-  /** @param {number} [seed] @param {readonly string[]} [list] @returns {() => string} */
+  // load. Each call takes the workflow's declared engine: `workflow` mode returns it (copilot when omitted), `random`
+  // mode ignores it and advances the sequence, so a deck switches policy without changing its slides.
+  /** @param {number} [seed] @param {readonly string[]} [list] @returns {(engine?: string) => string} */
   const awPickEngine = (seed = 0x6a77, list = AW_ENGINES) => {
     let a = seed | 0;
-    return () => {
+    return engine => {
       a = (a + 0x6d2b79f5) | 0;
+      if (awEnginesPolicy() === "workflow") return engine || "copilot";
       let t = Math.imul(a ^ (a >>> 15), 1 | a);
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return list[Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * list.length)];
@@ -1128,6 +1212,7 @@
     mark: awMark,
     avatarStyle: awAvatarStyle,
     pickEngine: awPickEngine,
+    enginesMode: awEnginesPolicy,
     grid: awGrid,
     icon: awIcon,
     iconSvg: awIconSvg,
@@ -1185,7 +1270,10 @@
       fbG = null,
       wetG = null,
       tr = 0, // semitone shift for tone/bell/pad while a band's music is scheduled
-      sk = {}, // the active skin's sound style (theme()): { wave, bell, detune, transpose, music, echo, volume }
+      sk = {}, // the active skin's sound style (theme()): { wave, bell, detune, transpose, music, echo, volume, ui }
+      ui = null, // button-feedback bus into `dry`, scaled by the skin's `ui` and `volume`
+      bus = null, // set while a ui sound schedules its events, so they land on the ui bus
+      played = 0, // sounds requested so far; a click that already made one gets no extra button tick
       cueSince = 0,
       noiseBuf = null;
     const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
@@ -1196,6 +1284,7 @@
       master.gain.value = 0.5 * Math.max(0, sk.volume ?? 1);
       fbG.gain.value = Math.min(0.85, 0.38 * echo);
       wetG.gain.value = 0.32 * echo;
+      ui.gain.value = Math.max(0, sk.ui ?? 1) * Math.max(0, sk.volume ?? 1);
     };
     const init = () => {
       if (ac) {
@@ -1232,6 +1321,8 @@
       comp.connect(ac.destination);
       fbG = fb;
       wetG = wet;
+      ui = ac.createGain();
+      ui.connect(dry);
       mix();
       return ac;
     };
@@ -1393,8 +1484,8 @@
     const schedule = (events, t0) => {
       for (const e of events) {
         const t = t0 + (e.at || 0),
-          bus = e.dry ? dry : out,
-          dest = e.pan != null ? pan(e.pan, bus) : bus;
+          to = bus || (e.dry ? dry : out),
+          dest = e.pan != null ? pan(e.pan, to) : to;
         if (e.voice === "pad") {
           pad([].concat(e.note), t, e.dur ?? 2, e.vol, e.type, e.cutoff, dest);
           continue;
@@ -1406,6 +1497,7 @@
       }
     };
     const play = fn => {
+      played++;
       if (muted || !init()) return;
       fn(ac.currentTime + 0.01);
     };
@@ -1429,6 +1521,9 @@
       },
       get dry() {
         return dry;
+      },
+      get ui() {
+        return ui;
       },
       get style() {
         return sk;
@@ -1468,6 +1563,18 @@
       })();
     const run = (x, t, args) => (typeof x === "function" ? x(t, ...args) : schedule(x, t));
     const MUSIC = spec.music || {};
+    // Button feedback (sfx.ui(kind)): subtle by default, a soft tick for a press and a short blip up or down for a
+    // toggle turned on or off. `spec.ui` replaces kinds (event lists or (t, kind) functions) or, false, drops them;
+    // events land on the echo-free ui bus, which outlives slide changes and follows the skin's `ui` and `volume`.
+    const UI =
+      spec.ui === false
+        ? null
+        : {
+            press: [{ voice: "click", hz: 2400, vol: 0.03, q: 5 }],
+            on: t => (click(t, 2600, 0.025, 5, ui), osc(sk.wave || "triangle", 1320, t, 0.05, 0.012, { f1: 1760, dest: ui })),
+            off: t => (click(t, 1800, 0.025, 5, ui), osc(sk.wave || "triangle", 1320, t, 0.05, 0.012, { f1: 990, dest: ui })),
+            ...(spec.ui || {}),
+          };
     const api = {
       unlock: init,
       cut,
@@ -1494,6 +1601,22 @@
           tone(dir > 0 ? m : m - 5, t, { type: "square", dur: 0.18, vol: 0.06, cutoff: 4200, detune: 4 });
           tone(dir > 0 ? m + 12 : m - 17, t + 0.06, { type: "triangle", dur: 0.25, vol: 0.05, cutoff: 5000, detune: 2 });
         }),
+      ui(kind = "press") {
+        const body = UI && (UI[kind] || UI.press);
+        if (!body || sk.ui === 0 || sk.ui === false) return;
+        play(t => {
+          bus = ui;
+          try {
+            run(body, t, [kind]);
+          } finally {
+            bus = null;
+          }
+        });
+      },
+      // how many sounds were requested; create() compares it around a click to avoid doubling feedback
+      get played() {
+        return played;
+      },
       // runtime skin hook (CracktroDeck create `skins[*].sound`): restyles voices, music and mix live
       theme(o) {
         sk = o || {};
@@ -2296,6 +2419,34 @@
   body.light .tourp button { border-color: #9ea7b3; background: #e6eaefcc; color: #424a53; }
   body.light .tourp-t { color: #1f2328; }
   body.light .tourp-b i { color: #0969da; }
+  /* --- phone dialog: phone(cfg) shows one user message in a full-screen phone (GitHub app chat) --- */
+  .awd { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; overflow: hidden; background: #010409eb; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); opacity: 0; pointer-events: none; transition: opacity .45s ease; }
+  .awd.on { opacity: 1; pointer-events: auto; }
+  /* backdrop: a Copilot-blue glow behind the phone over a dot grid fading to the edges; both swell in as the dialog opens */
+  .awd::before, .awd::after { content: ""; position: absolute; inset: 0; transition: transform 1s cubic-bezier(.16,1,.3,1), opacity .8s ease; }
+  .awd::before { background: radial-gradient(ellipse 60% 75% at 50% 45%, #1f6feb66, #8957e526 50%, transparent 80%); transform: scale(.6); opacity: 0; }
+  .awd::after { background: radial-gradient(#4493f859 1.3px, transparent 2px) 50% 50% / 28px 28px; mask: radial-gradient(ellipse 85% 85% at 50% 50%, #000 25%, transparent 85%); transform: scale(1.15); opacity: 0; }
+  .awd.on::before, .awd.on::after { transform: none; opacity: 1; }
+  .awd-ph { position: relative; display: flex; flex-direction: column; height: min(94vh, 980px); aspect-ratio: 9 / 16; max-width: 94vw; background: #0d1117; border: 10px solid #1c1c1e; border-radius: 46px; box-shadow: 0 0 0 2px #3d444d, 0 0 90px 10px #1f6feb40, 0 40px 120px #000c; font: 400 clamp(15px, 2vh, 19px)/1.5 var(--sans); color: #f0f6fc; z-index: 1; transform: translateY(calc(-50vh - 60%)); transition: transform .4s cubic-bezier(.55,0,.75,.2); }
+  .awd-ph::before, .awd-ph::after { content: ""; position: absolute; width: 4px; border-radius: 2px; background: #3d444d; }
+  .awd-ph::before { right: -16px; top: 22%; height: 9%; }
+  .awd-ph::after { left: -16px; top: 16%; height: 16%; background: linear-gradient(#3d444d 0 42%, transparent 0 58%, #3d444d 0); }
+  .awd-st { display: flex; justify-content: space-between; align-items: center; padding: 8px 26px 2px; font-size: .75em; font-weight: 600; }
+  .awd-di { width: 84px; height: 24px; border-radius: 14px; background: #000; }
+  .awd-sig { font-size: .8em; letter-spacing: .1em; }
+  .awd-home { position: absolute; left: 33%; right: 33%; bottom: 7px; height: 4px; border-radius: 2px; background: #f0f6fc; pointer-events: none; }
+  .awd.on .awd-ph { transform: none; transition: transform .75s cubic-bezier(.22,1.25,.36,1) .05s; }
+  @media (prefers-reduced-motion: reduce) { .awd::before, .awd::after, .awd-ph, .awd.on .awd-ph { transform: none; transition: opacity .2s; } }
+  .awd-nav { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid #262c36; font-size: .9em; }
+  .awd-bk { color: #4493f8; font-size: 1.3em; line-height: 1; }
+  .awd-tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .awd-tt small { color: #9198a1; font-size: .85em; }
+  .awd-x { all: unset; color: #4493f8; font-weight: 600; cursor: pointer; }
+  .awd-x:focus-visible, .awd-chat:focus-visible { outline: 2px solid #4493f8; outline-offset: 2px; }
+  .awd-chat { flex: 1; overflow-y: auto; padding: 14px 12px 24px; border-radius: 0 0 36px 36px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; }
+  .awd-me { background: #1f6feb; color: #fff; padding: 12px 16px; border-radius: 18px 18px 6px 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .awd-chip { display: inline-block; margin: 0 6px 4px 0; padding: 1px 8px; border-radius: 8px; background: #ffffff2e; font: 600 .8em var(--mono); }
+  .awd-bot { display: flex; gap: 10px; align-items: center; color: #9198a1; font-size: .85em; } .awd-bot b { color: #f0f6fc; } .awd-bot p { margin: 0; }
+  .awd-av { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #8957e5; color: #fff; }
   /* --- show evidence: an in-slide button (stage px) opens a bundled excerpt over the held slide --- */
   .evb { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; color: #8b949e; opacity: .55;
     background: transparent; border: 1px solid #30363d; border-radius: 8px; cursor: pointer; pointer-events: auto; transition: opacity .2s, color .2s, background .2s, border-color .2s, box-shadow .3s; }
@@ -3758,19 +3909,21 @@
       redT = null,
       pdfBusy = false, // a PDF export is stepping through slides (see share): the background snaps, peers stay put
       pdfStill = false, // the export holds the current slide's still() frame: no tick
-      bgN = null; // slide whose THEME the background shows while a staged light/dark swap is pending
+      bgN = null, // slide whose THEME the background shows while a staged light/dark swap is pending
+      navN = 0; // moves started; a click that navigates already gets the slide whoosh, so no button tick
     // entering a "red" slide forward: the current slide first fades to red, then the red slide enters under the wash
     function go(n) {
       n = Math.max(0, Math.min(slides.length - 1, n));
       if (redT) return;
       // coming back to the slide a jump left, by any route, resumes the tour there
-      if (ret && !view && n === ret.n) return resumeTour();
+      if (ret && !view && n === ret.n) return (navN++, resumeTour());
       if (!vis(n)) {
         // jumping outside the tour leaves it, parking its slide (a jump from outside keeps the first return point)
         if (view && cur >= 0 && vis(cur)) ret = { view, n: cur, at: performance.now(), off: clockOff };
         setView(null, true);
       }
       if (n === cur) return;
+      navN++;
       if (cur >= 0 && n > cur && slides[n].red && !slides[cur].red && !reducedMotion()) {
         paintWash(THEME[slides[n].group]);
         wash.classList.add("on", "cover");
@@ -4076,6 +4229,25 @@
         setMotion(motionOff);
       }
     });
+    // Button feedback: a real click on a control plays sfx.ui (subtle; "on"/"off" for a toggle's new state) once its
+    // handlers have run, unless the click already made a sound (a move's whoosh, a step, the mute toggle, a slide cue).
+    const UI_SEL = 'button, summary, input[type="checkbox"], input[type="radio"], [role="button"], [role="switch"], [role="tab"], [role^="menuitem"], [role="option"]';
+    addEventListener(
+      "click",
+      e => {
+        if (!e.isTrusted || typeof sfx.ui !== "function") return;
+        const el = e.target instanceof Element ? e.target.closest(UI_SEL) : null;
+        if (!el || el.matches(':disabled, [aria-disabled="true"]')) return;
+        const heard = sfx.played,
+          moved = navN;
+        setTimeout(() => {
+          if (sfx.played !== heard || navN !== moved) return;
+          const on = el instanceof HTMLInputElement ? String(el.checked) : (el.getAttribute("aria-pressed") ?? el.getAttribute("aria-checked"));
+          sfx.ui(on === "true" ? "on" : on === "false" ? "off" : "press");
+        });
+      },
+      true
+    );
     // Clicks never move between slides (only keys, the dock, swipes and jump targets do); a click on a
     // jump target (band-header tile) opens its slide. The listener sits on the stage so iOS Safari dispatches it.
     stage.addEventListener("click", e => {
@@ -6929,5 +7101,5 @@
     return controller;
   }
 
-  window.CracktroDeck = { h, letters, resetIndex, evidence, create, synth, deck: () => DECK, font, reducedMotion, now, embed: EMBED, presenter: PRESENTER, aw };
+  window.CracktroDeck = { h, letters, resetIndex, evidence, phone, create, synth, deck: () => DECK, font, reducedMotion, now, embed: EMBED, presenter: PRESENTER, aw };
 })();

@@ -190,3 +190,54 @@ test("mute default, saved choice, extend and unknown voices", () => {
     /unknown voice "kazoo"/
   );
 });
+
+test("button feedback: subtle default kinds on the ui bus, skin scale, overrides and opt-out", () => {
+  const a = load();
+  const s = a.synth({});
+  s.ui();
+  const uiBus = a.log.find(l => /^gain\d+->gain3$/.test(l))?.split("->")[0];
+  assert.ok(uiBus, "the ui bus feeds the dry bus");
+  const starts = () => a.log.filter(l => /^src\d+\.start/.test(l)).length;
+  assert.equal(starts(), 1, "a press is one soft tick");
+  assert.ok(
+    a.log.some(l => l.endsWith(`->${uiBus}`)),
+    "the tick lands on the ui bus"
+  );
+  const peaks = a.log.map(l => l.match(/\.gain\.exponentialRampToValueAtTime\(([\d.e-]+),/)?.[1]).filter(v => v && Number(v) !== 0.0001);
+  assert.ok(peaks.length && peaks.every(v => Number(v) <= 0.03), "default peaks stay subtle");
+  const n = a.log.length;
+  s.ui("on");
+  const on = a.log.slice(n);
+  assert.ok(
+    on.some(l => /osc\d+\.frequency\.exponentialRampToValueAtTime\(1760,/.test(l)),
+    "on blips up"
+  );
+  s.ui("off");
+  assert.ok(
+    a.log.slice(n + on.length).some(l => /osc\d+\.frequency\.exponentialRampToValueAtTime\(990,/.test(l)),
+    "off blips down"
+  );
+  const played = s.played;
+  s.step(1);
+  assert.equal(s.played, played + 1, "every requested sound counts, so create() can skip doubled feedback");
+
+  s.theme({ ui: 0 });
+  const before = a.log.length;
+  s.ui();
+  assert.equal(a.log.length, before, "a skin with ui: 0 silences clicks");
+
+  const b = load();
+  let kind = null;
+  const sb = b.synth(K => ({ ui: { on: (t, k) => ((kind = k), K.click(t, 500, 0.01, 2, K.ui)) } }));
+  sb.ui("on");
+  assert.equal(kind, "on");
+  sb.ui("off");
+  assert.equal(b.log.filter(l => /^src\d+\.start/.test(l)).length, 2, "a missing kind falls back to the default press");
+
+  const c = load();
+  c.synth({ ui: false }).ui();
+  assert.equal(c.log.length, 0, "ui: false drops button feedback");
+  const d = load();
+  d.synth({ muted: true }).ui();
+  assert.equal(d.log.length, 0, "muted decks stay silent");
+});

@@ -551,33 +551,6 @@
   .awp { position: absolute; left: 110px; right: 110px; top: 30px; font: 500 17px/1.3 var(--mono); color: #6e7681; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .awp button { all: unset; cursor: pointer; color: #a371f7; font-weight: 600; margin-right: .6em; border-bottom: 1px dashed #a371f780; }
   .awp button:hover, .awp button:focus-visible { color: #d2a8ff; border-bottom-color: #d2a8ff; }
-  .awd { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; overflow: hidden; background: #010409eb; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); opacity: 0; pointer-events: none; transition: opacity .45s ease; }
-  .awd.on { opacity: 1; pointer-events: auto; }
-  /* backdrop: a Copilot-blue glow behind the phone over a dot grid fading to the edges; both swell in as the dialog opens */
-  .awd::before, .awd::after { content: ""; position: absolute; inset: 0; transition: transform 1s cubic-bezier(.16,1,.3,1), opacity .8s ease; }
-  .awd::before { background: radial-gradient(ellipse 60% 75% at 50% 45%, #1f6feb66, #8957e526 50%, transparent 80%); transform: scale(.6); opacity: 0; }
-  .awd::after { background: radial-gradient(#4493f859 1.3px, transparent 2px) 50% 50% / 28px 28px; mask: radial-gradient(ellipse 85% 85% at 50% 50%, #000 25%, transparent 85%); transform: scale(1.15); opacity: 0; }
-  .awd.on::before, .awd.on::after { transform: none; opacity: 1; }
-  .awd-ph { position: relative; display: flex; flex-direction: column; height: min(94vh, 980px); aspect-ratio: 9 / 16; max-width: 94vw; background: #0d1117; border: 10px solid #1c1c1e; border-radius: 46px; box-shadow: 0 0 0 2px #3d444d, 0 0 90px 10px #1f6feb40, 0 40px 120px #000c; font: 400 clamp(15px, 2vh, 19px)/1.5 var(--sans); color: #f0f6fc; z-index: 1; transform: translateY(calc(-50vh - 60%)); transition: transform .4s cubic-bezier(.55,0,.75,.2); }
-  .awd-ph::before, .awd-ph::after { content: ""; position: absolute; width: 4px; border-radius: 2px; background: #3d444d; }
-  .awd-ph::before { right: -16px; top: 22%; height: 9%; }
-  .awd-ph::after { left: -16px; top: 16%; height: 16%; background: linear-gradient(#3d444d 0 42%, transparent 0 58%, #3d444d 0); }
-  .awd-st { display: flex; justify-content: space-between; align-items: center; padding: 8px 26px 2px; font-size: .75em; font-weight: 600; }
-  .awd-di { width: 84px; height: 24px; border-radius: 14px; background: #000; }
-  .awd-sig { font-size: .8em; letter-spacing: .1em; }
-  .awd-home { position: absolute; left: 33%; right: 33%; bottom: 7px; height: 4px; border-radius: 2px; background: #f0f6fc; pointer-events: none; }
-  .awd.on .awd-ph { transform: none; transition: transform .75s cubic-bezier(.22,1.25,.36,1) .05s; }
-  @media (prefers-reduced-motion: reduce) { .awd::before, .awd::after, .awd-ph, .awd.on .awd-ph { transform: none; transition: opacity .2s; } }
-  .awd-nav { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid #262c36; font-size: .9em; }
-  .awd-bk { color: #4493f8; font-size: 1.3em; line-height: 1; }
-  .awd-tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .awd-tt small { color: #9198a1; font-size: .85em; }
-  .awd-x { all: unset; color: #4493f8; font-weight: 600; cursor: pointer; }
-  .awd-x:focus-visible, .awd-chat:focus-visible { outline: 2px solid #4493f8; outline-offset: 2px; }
-  .awd-chat { flex: 1; overflow-y: auto; padding: 14px 12px 24px; border-radius: 0 0 36px 36px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; }
-  .awd-me { background: #1f6feb; color: #fff; padding: 12px 16px; border-radius: 18px 18px 6px 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .awd-chip { display: inline-block; margin: 0 6px 4px 0; padding: 1px 8px; border-radius: 8px; background: #ffffff2e; font: 600 .8em var(--mono); }
-  .awd-bot { display: flex; gap: 10px; align-items: center; color: #9198a1; font-size: .85em; } .awd-bot b { color: #f0f6fc; } .awd-bot p { margin: 0; }
-  .awd-av { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #8957e5; color: #fff; }
   .active .awp { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1.2s; }
   .gf-svg { left: 150px; top: 282px; width: 1620px; height: 540px; }
   .gf-svg .fm-wire.g { stroke: #3fb950; stroke-dasharray: 10 8; } .gf-svg .mra-l.g { fill: #3fb950; }
@@ -4443,8 +4416,9 @@
   // h, letters and resetIndex come from runtime.js; the deck's own CSS above is injected by CracktroDeck.create.
   const { h, letters, resetIndex, font, aw } = window.CracktroDeck;
 
-  // Agentic workflow nodes show a coding agent drawn from the runtime seeded engine picker, one per slide, to show
-  // engine diversity. Nodes for the Copilot coding agent itself (assignee, PR author) keep ico("copilot").
+  // Agentic workflow nodes show a coding agent from the runtime engine picker, one per slide. The layout sets
+  // `engines: random` (<meta name="cracktro-engines">), so it draws a seeded engine to show engine diversity.
+  // Nodes for the Copilot coding agent itself (assignee, PR author) keep ico("copilot").
   // Bare pickAgent() calls preserve the seeded sequence for later slides.
   const pickAgent = aw.pickEngine(0x6a77);
   // Engine brand colours and Octicon paths (OCTI) come from the runtime kit; see CracktroDeck.aw in runtime.d.ts.
@@ -31746,63 +31720,10 @@
     const onKey = s.onKey;
     s.onKey = e => (e.key === "p" || e.key === "P" ? (openPrompt(...p), true) : onKey?.call(s, e));
   }
-  // Full-screen phone (GitHub app) dialog showing the full prompt; isolates deck keys, clicks and swipes while open.
-  const phone = h("div", { class: "awd", role: "dialog", "aria-modal": "true", "aria-label": "Original prompt" });
-  let phoneBack = null,
-    phoneInert = [],
-    phoneT = 0;
+  // Full-screen phone (GitHub app) dialog showing the full prompt (CracktroDeck.phone).
   function openPrompt(wf, _, full) {
-    phoneBack = document.activeElement;
-    const close = h("button", { type: "button", class: "awd-x", "aria-label": "Close", "aria-keyshortcuts": "Escape", title: "Close (Esc)", onclick: closePrompt }, "Done");
-    phone.replaceChildren(
-      h(
-        "div",
-        { class: "awd-ph" },
-        h("div", { class: "awd-st", "aria-hidden": "true" }, h("span", {}, "9:41"), h("i", { class: "awd-di" }), h("span", { class: "awd-sig" }, "▂▄▆ ◔")),
-        h("div", { class: "awd-nav" }, h("span", { class: "awd-bk", "aria-hidden": "true" }, "‹"), h("div", { class: "awd-tt" }, h("b", {}, wf), h("small", {}, " · Copilot session")), close),
-        h(
-          "div",
-          { class: "awd-chat", tabindex: "0", role: "region", "aria-label": "Prompt" },
-          h("div", { class: "awd-me" }, h("span", { class: "awd-chip" }, "/agentic-workflows"), full),
-          h("div", { class: "awd-bot" }, h("span", { class: "awd-av" }, "✦"), h("div", {}, h("b", {}, "Copilot"), h("p", {}, `Started work on ${wf}…`)))
-        ),
-        h("i", { class: "awd-home" })
-      )
-    );
-    clearTimeout(phoneT);
-    phoneInert = [...document.body.children].filter(el => el !== phone && !el.inert);
-    for (const el of phoneInert) el.inert = true;
-    document.body.append(phone);
-    phone.offsetWidth; // commit the off-screen state so the phone slides down
-    phone.classList.add("on");
-    close.focus({ preventScroll: true });
+    CracktroDeck.phone({ title: wf, subtitle: "Copilot session", chip: "/agentic-workflows", message: full, reply: { name: "Copilot", text: `Started work on ${wf}…` }, label: "Original prompt" });
   }
-  // Slides the phone back up and fades the backdrop, then detaches it; the deck is usable again at once.
-  function closePrompt() {
-    if (!phone.classList.contains("on")) return;
-    phone.classList.remove("on");
-    phoneT = setTimeout(() => phone.remove(), 500);
-    for (const el of phoneInert) el.inert = false;
-    phoneInert = [];
-    phoneBack?.focus?.();
-  }
-  phone.addEventListener("click", e => (e.stopPropagation(), e.target === phone && closePrompt()));
-  for (const t of ["touchstart", "touchend"]) phone.addEventListener(t, e => e.stopPropagation(), { passive: true });
-  addEventListener(
-    "keydown",
-    e => {
-      if (!phone.classList.contains("on")) return;
-      e.stopImmediatePropagation();
-      if (e.key === "Escape") (e.preventDefault(), closePrompt());
-      else if (e.key === "Tab") {
-        const f = [...phone.querySelectorAll("button, [tabindex='0']")],
-          i = f.indexOf(document.activeElement);
-        e.preventDefault();
-        f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
-      }
-    },
-    true
-  );
 
   // ---------- band themes ----------
   // One theme per band, applied uniformly to its header and every slide in it (slides set none of these):
@@ -31995,7 +31916,7 @@
       summary: "slow glows, ruled lines, whoosh only",
       band: { drift: 0.3, glow: 0.6 },
       dark: { pattern: "lines" },
-      sound: { music: false, echo: 0.3, volume: 0.7 },
+      sound: { music: false, echo: 0.3, volume: 0.7, ui: 0.6 },
     },
   };
 
