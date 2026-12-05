@@ -357,6 +357,24 @@ declare namespace CracktroDeck {
     motion(on?: boolean): boolean;
   }
 
+  /** A phone dialog for `phone(cfg)`: one user message in a full-screen phone (GitHub app chat), e.g. the prompt that started a workflow. */
+  interface Phone {
+    /** Bold title in the phone's navigation bar, e.g. a workflow or chat name. */
+    title: string;
+    /** Muted text after the title, e.g. `Copilot session`. */
+    subtitle?: string;
+    /** Monospace chip leading the message, e.g. a slash command. */
+    chip?: string;
+    /** The user message, shown verbatim (newlines kept) in a scrollable chat bubble. */
+    message: string;
+    /** An optional answer under the message: `avatar` (default `✦`), `name` (default `Copilot`) and `text`. */
+    reply?: { name?: string; text: string; avatar?: string };
+    /** Accessible name of the dialog and its chat region (default `Message`). */
+    label?: string;
+    /** Status bar clock (default `9:41`). */
+    time?: string;
+  }
+
   /** A bundled excerpt for the Show evidence panel; `evidence(cfg)` validates it and returns the slide's trigger button. */
   interface Evidence {
     /** `yaml` (a workflow or config excerpt), `markdown` (a prompt, agent or docs excerpt), `diff` (a pull request diff) or `run` (a recorded run log); sets the panel label. `yaml` and `markdown` must link their exact lines at a pinned commit in code view. */
@@ -824,6 +842,8 @@ declare namespace CracktroDeck {
     resetIndex(): number;
     /** A Show evidence button for a slide: it opens `cfg` in a modal panel and holds the slide (clock, tick, CSS animations) until Esc or Close returns focus to it; a linked presenter or audience window opens and closes the same panel. Throws on an invalid config. */
     evidence(cfg: Evidence): HTMLButtonElement;
+    /** Opens `cfg` in a modal phone dialog over the deck (replacing an open one) and returns its close function. While open the page is inert and deck keys, clicks and swipes are swallowed; Esc, Done or a backdrop click closes it and returns focus. */
+    phone: ((cfg: Phone) => () => void) & { close(): void; isOpen(): boolean };
     create(config?: Config): Controller;
     /** A WebAudio synth for `config.sound` from a declaration of band music and in-slide sounds (or a function of the voice kit returning one). */
     synth(def?: SynthDef | ((kit: SynthKit) => SynthDef)): Sound & Record<string, any>;
