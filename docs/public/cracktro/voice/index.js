@@ -50,7 +50,7 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "semantic-clustering":["6e76a864",22.573],
   "go-fan":["27740121",20.289],
   "terminal-stylist":["103d601e",25.743],
-  "delight":["35907484",25.364],
+  "delight":["677b233a",35.701],
   "continuous-web-accessibility":["f1c5acc9",32.506],
   "merge-fast-unslop-daily":["6766378f",21.692],
   "dreaming":["3193bdb2",22.372],

@@ -1068,19 +1068,20 @@ terminal, console output, CLI, styling, formatting, prettify, before and after, 
 
 #### Summary
 
-A daily UX agent's issue template evolved from broad plans, to grouped one-file tasks with the report elsewhere, to one cookie issue holding the report and its one-file tasks; small scope plus context in one issue turned findings into merges.
+A daily UX agent files at most one short-lived cookie issue a day; its template evolved from broad plans, to grouped one-file tasks with the report elsewhere, to one issue holding the report and its one-file tasks, and the smaller, self-contained issues are the ones Copilot merged.
 
 #### Keywords
 
-issue template, template evolution, user experience, UX, polish, safe outputs, create-issue, cookie label, sub-issues, group, footer, checklist, single-file tasks, documentation, CLI help, error messages
+issue template, template evolution, user experience, UX, polish, safe outputs, create-issue, cookie label, fortune cookie, expires, max, Issue Monster, sub-issues, group, footer, checklist, single-file tasks, documentation, CLI help, error messages, show evidence
 
 #### Captions
 
 - Then there is delight: a daily agent that reviews docs, help texts and error messages.
-- What changed most was not the reviewer but the issue it files.
+- What changed most was not the reviewer but the issue it files: one cookie a day, which goes stale after two days.
 - First, broad plans. None of them shipped as a pull request.
-- Then one-file tasks, with the report kept in a separate discussion. About half merged.
-- Now a single issue holds the report and one or two small tasks. So far, every one has merged within a day.
+- Then one-file tasks, with the report kept in a separate discussion. About half merged; the rest went stale.
+- Now a single issue holds the report and one or two small tasks. Did that work?
+- So far every closed one merged within a day. Crack one open, though: the fix still touched a few files.
 
 ### Continuous Web Accessibility {#continuous-web-accessibility}
 
