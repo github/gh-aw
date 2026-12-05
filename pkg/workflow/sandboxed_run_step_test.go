@@ -204,6 +204,43 @@ func TestExpandSandboxedRunStepsMergesUserEnv(t *testing.T) {
 	}
 }
 
+func TestSandboxedRunStepExcludesInheritedCredentialEnv(t *testing.T) {
+	workflowData := &WorkflowData{
+		Env: "env:\n  WORKFLOW_SECRET: ${{ secrets.WORKFLOW_TOKEN }}\n  WORKFLOW_OUTPUT: ${{ needs.fetch.outputs.token }}\n  WORKFLOW_VALUE: plain\n",
+	}
+	configMap := map[string]any{
+		"env": map[string]any{
+			"JOB_SECRET": "${{ secrets.JOB_TOKEN }}",
+			"JOB_VALUE":  "plain",
+		},
+		"steps": []any{
+			map[string]any{
+				"run":     "echo ok",
+				"network": map[string]any{},
+				"env": map[string]any{
+					"WORKFLOW_SECRET": "step-scoped override",
+					"STEP_SECRET":     "${{ secrets.STEP_TOKEN }}",
+				},
+			},
+		},
+	}
+	expanded, hasSandboxed, err := expandCustomJobSandboxedRunSteps("prepare", configMap, workflowData)
+	require.NoError(t, err)
+	require.True(t, hasSandboxed)
+	steps, ok := expanded["steps"].([]any)
+	require.True(t, ok)
+	require.Len(t, steps, 1)
+	step, ok := steps[0].(map[string]any)
+	require.True(t, ok)
+	config, _ := decodeSandboxedRunStep(t, step)
+	for _, name := range []string{"WORKFLOW_SECRET", "WORKFLOW_OUTPUT", "JOB_SECRET"} {
+		assert.Contains(t, config.Environment.ExcludeEnv, name)
+	}
+	for _, name := range []string{"WORKFLOW_VALUE", "JOB_VALUE", "STEP_SECRET"} {
+		assert.NotContains(t, config.Environment.ExcludeEnv, name)
+	}
+}
+
 func TestSandboxedRunStepsRejectHostStartupEnv(t *testing.T) {
 	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
 		t.Run(name, func(t *testing.T) {

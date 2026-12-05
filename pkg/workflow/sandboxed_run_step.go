@@ -117,6 +117,10 @@ func isSandboxedRunStep(step map[string]any) bool {
 // expandSandboxedRunSteps rewrites sandboxed run steps in a raw step list into
 // plain run steps with an AWF custom shell. Other steps are returned unchanged.
 func expandSandboxedRunSteps(steps []any, sectionName string, workflowData *WorkflowData) ([]any, error) {
+	return expandSandboxedRunStepsWithJobEnv(steps, sectionName, workflowData, nil)
+}
+
+func expandSandboxedRunStepsWithJobEnv(steps []any, sectionName string, workflowData *WorkflowData, jobEnv map[string]any) ([]any, error) {
 	result := make([]any, 0, len(steps))
 	for i, raw := range steps {
 		step, ok := raw.(map[string]any)
@@ -129,7 +133,7 @@ func expandSandboxedRunSteps(steps []any, sectionName string, workflowData *Work
 			continue
 		}
 		workflowData.sandboxedRunStepCounter++
-		expanded, err := expandSandboxedRunStep(step, workflowData, workflowData.sandboxedRunStepCounter)
+		expanded, err := expandSandboxedRunStep(step, workflowData, workflowData.sandboxedRunStepCounter, jobEnv)
 		if err != nil {
 			return nil, fmt.Errorf("%s[%d]: %w", sectionName, i, err)
 		}
@@ -159,7 +163,7 @@ func containsSandboxedRunStep(group any) bool {
 	return false
 }
 
-func expandSandboxedRunStep(step map[string]any, workflowData *WorkflowData, stepIndex int) (map[string]any, error) {
+func expandSandboxedRunStep(step map[string]any, workflowData *WorkflowData, stepIndex int, jobEnv map[string]any) (map[string]any, error) {
 	if _, hasUses := step["uses"]; hasUses {
 		return nil, NewValidationError("network", "uses", "step-level 'network' and 'sandbox' are only supported on 'run' steps",
 			"Remove 'network'/'sandbox' from the 'uses' step, or replace it with a 'run' step.")
@@ -198,7 +202,7 @@ func expandSandboxedRunStep(step map[string]any, workflowData *WorkflowData, ste
 	if err != nil {
 		return nil, err
 	}
-	configJSON, err := buildSandboxedRunStepAWFConfig(cfg, workflowData)
+	configJSON, err := buildSandboxedRunStepAWFConfig(cfg, workflowData, jobEnv, step)
 	if err != nil {
 		return nil, err
 	}
@@ -543,21 +547,44 @@ func buildSandboxedRunStepCommand(innerShell, workingDir string) (string, error)
 
 // sandboxedRunStepExcludedEnvVarNames lists host variables that must not reach
 // the sandboxed script: host-only temp paths, the compiler's own variables, the
-// Actions OIDC request credentials, and OTLP endpoints/headers, matching what
-// the agent step excludes. OTLP variables are always excluded because the
-// workflow's OTLP env is injected after steps are expanded.
-func sandboxedRunStepExcludedEnvVarNames() []string {
+// Actions OIDC request credentials, and OTLP endpoints/headers. It also excludes
+// credential-bearing workflow and job env values unless the step explicitly
+// rebinds that variable.
+func sandboxedRunStepExcludedEnvVarNames(workflowData *WorkflowData, jobEnv map[string]any, step map[string]any) []string {
 	names := append(slices.Clone(awfHostRuntimeTmpEnvVarNames),
 		sandboxedRunStepConfigEnv, sandboxedRunStepCommandEnv, sandboxedRunStepMountsEnv, sandboxedRunStepIndexEnv,
 		"ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "DOCKER_CONFIG")
 	names = append(names, sandboxedRunStepHostStartupEnvVarNames...)
 	names = append(names, otlpSandboxExcludedEnvVarNames...)
-	return append(names, sandboxedRunStepHostPolicyEnvVarNames...)
+	names = append(names, sandboxedRunStepHostPolicyEnvVarNames...)
+
+	stepEnv, _ := step["env"].(map[string]any)
+	inheritedCredentialEnv := make(map[string]struct{})
+	if workflowData != nil {
+		addCredentialEnvNames(inheritedCredentialEnv, parseEnvYAMLSection(workflowData.Env))
+	}
+	addCredentialEnvNames(inheritedCredentialEnv, jobEnv)
+	for name := range inheritedCredentialEnv {
+		if _, explicitlySet := stepEnv[name]; !explicitlySet {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
+func addCredentialEnvNames(names map[string]struct{}, env map[string]any) {
+	for name, value := range env {
+		text, ok := value.(string)
+		if ok && (valueUsesCredentialReference(text) || ContainsJobOutputExpr(text)) {
+			names[name] = struct{}{}
+		}
+	}
 }
 
 // buildSandboxedRunStepAWFConfig builds the AWF config JSON for a sandboxed run
 // step with the same types and helpers as the agent step config.
-func buildSandboxedRunStepAWFConfig(cfg *sandboxedRunStepConfig, workflowData *WorkflowData) (string, error) {
+func buildSandboxedRunStepAWFConfig(cfg *sandboxedRunStepConfig, workflowData *WorkflowData, jobEnv map[string]any, step map[string]any) (string, error) {
 	firewallConfig := getFirewallConfig(workflowData)
 
 	allowed := GetAllowedDomains(&NetworkPermissions{Allowed: cfg.Allowed})
@@ -578,7 +605,7 @@ func buildSandboxedRunStepAWFConfig(cfg *sandboxedRunStepConfig, workflowData *W
 	}
 
 	// AWF --home (required above) postdates excludeEnv, so it is always supported.
-	environment := &AWFEnvironmentConfig{EnvAll: true, ExcludeEnv: sandboxedRunStepExcludedEnvVarNames()}
+	environment := &AWFEnvironmentConfig{EnvAll: true, ExcludeEnv: sandboxedRunStepExcludedEnvVarNames(workflowData, jobEnv, step)}
 
 	awfConfig := &AWFConfigFile{
 		Schema:      buildAWFConfigSchemaURL(firewallConfig),
