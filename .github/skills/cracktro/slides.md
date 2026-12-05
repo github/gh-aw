@@ -2684,6 +2684,45 @@ history, timeline, GA, general availability, commits, stats
 - So the project really was built with its own tools?
 - That is the story the history tells, agentic workflows helping build agentic workflows.
 
+### Road to GA {#road-to-ga}
+
+#### Summary
+
+Measured milestones of gh-aw on a scrolling timeline, from the first commit through tagged releases and the technical and public previews to general availability, beside a contribution grid of commits on main per day that fills as the date moves.
+
+#### Keywords
+
+timeline, milestones, releases, tags, roadmap, technical preview, public preview, GA, general availability, history, contribution graph, insights, activity, commits per day
+
+#### Captions
+
+- Here is the road to general availability, one milestone at a time.
+- From the first commit, tagged releases shipped more than once a day on average.
+- Behind them, commits landed on main almost every day.
+- When did people outside the team get to try it?
+- First a technical preview, then a public preview, and finally general availability.
+
+### The crew {#the-crew}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Illustrative crew of a project built with agentic workflows: maintainers and community contributors, drawn as mascots, working with the agents they direct.
+
+#### Keywords
+
+team, crew, contributors, maintainers, community, agents, engines, people, mascots
+
+#### Captions
+
+- Who builds a project like this? Meet the crew.
+- Maintainers and community contributors work side by side with agents.
+- So do the agents replace the people?
+- No, agents join as contributors, and people review and direct their work.
+
 ### How PRs land {#how-prs-land}
 
 #### Summary
