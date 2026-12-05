@@ -13,31 +13,17 @@ const cluster = id => RULES.find(([, re]) => re.test(id))[0];
 const repos = inv.repos
   .map(r => ({
     r: r.repo.replace(/^dotnet\//, ""),
-    prs: r.prs,
-    iss: r.issues,
-    mrg: r.mergedPrs,
+    prs: r.prs, iss: r.issues, mrg: r.mergedPrs,
     aws: r.aws.map(a => [a.id.replace(/\.agent$/, ""), cluster(a.id), a.runs.total, a.triggers.join(" "), a.safe.join(" "), a.runs.done, a.runs.ok, a.runs.skip]),
   }))
   .sort((a, b) => b.aws.reduce((s, x) => s + x[2], 0) - a.aws.reduce((s, x) => s + x[2], 0));
 const FLEET = { snapshot: inv.snapshot, since: inv.since, repos };
 const all = repos.flatMap(r => r.aws);
-const sum = k => all.reduce((s, x) => s + x[k], 0);
+const sum = (k) => all.reduce((s, x) => s + x[k], 0);
 const by = {};
 for (const a of all) by[a[1]] = (by[a[1]] || 0) + 1;
-console.log({
-  aws: all.length,
-  repos: repos.length,
-  active: all.filter(a => a[2] > 0).length,
-  runs: sum(2),
-  capped: all.filter(a => a[2] >= 2500).length,
-  done: sum(5),
-  ok: sum(6),
-  skip: sum(7),
-  by,
-  prs: repos.reduce((s, r) => s + r.prs, 0),
-  iss: repos.reduce((s, r) => s + r.iss, 0),
-  mrg: repos.reduce((s, r) => s + r.mrg, 0),
-});
+console.log({ aws: all.length, repos: repos.length, active: all.filter(a => a[2] > 0).length, runs: sum(2), capped: all.filter(a => a[2] >= 2500).length, done: sum(5), ok: sum(6), skip: sum(7), by,
+  prs: repos.reduce((s, r) => s + r.prs, 0), iss: repos.reduce((s, r) => s + r.iss, 0), mrg: repos.reduce((s, r) => s + r.mrg, 0) });
 const deck = "cracktro/deck.js";
 if (fs.existsSync(deck)) {
   const src = fs.readFileSync(deck, "utf8");

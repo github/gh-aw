@@ -15,10 +15,7 @@ test("extractBrand prefers the brand-named ramp and skips neutral ramps", () => 
   assert.equal(b.site, "Acme");
   assert.equal(b.primary, "#512bd4");
   assert.deepEqual(Object.keys(b.ramps), ["brand-violet", "ink", "night"]);
-  assert.deepEqual(
-    b.fonts.map(f => f.family),
-    ["Open Sans", "Space Grotesk"]
-  );
+  assert.deepEqual(b.fonts.map(f => f.family), ["Open Sans", "Space Grotesk"]);
 });
 
 test("suggested skin uses the darkest shade and only readable accents", () => {

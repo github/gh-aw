@@ -10,348 +10,10 @@
   // ---------- data ----------
   // FLEET.repos[]: { r: repo, prs, iss, mrg, aws: [id, cluster, runs, triggers, safe outputs, sampled done, ok, skipped] }
   // @fleet-begin
-  const FLEET = {
-    snapshot: "2026-12-05",
-    since: "2026-11-04",
-    repos: [
-      {
-        r: "maui",
-        prs: 148,
-        iss: 122,
-        mrg: 121,
-        aws: [
-          ["agentic-labeler", "triage", 1258, "issue manual pr", "add-labels", 100, 28, 0],
-          ["aw-actions-update", "upkeep", 5, "manual schedule", "create-pull-request", 5, 0, 0],
-          ["aw-version-update", "upkeep", 5, "manual schedule", "create-issue", 5, 5, 0],
-          ["ci-status-fix-net11", "ci", 0, "manual", "create-pull-request push-to-pull-request-branch add-comment update-pull-request mark-pull-request-as-ready-for-review add-labels", 0, 0, 0],
-          ["ci-status-fix", "ci", 0, "manual", "create-pull-request push-to-pull-request-branch add-comment update-pull-request mark-pull-request-as-ready-for-review add-labels", 0, 0, 0],
-          ["ci-status-main", "ci", 0, "manual schedule", "", 0, 0, 0],
-          ["ci-status-net11", "ci", 0, "manual", "", 0, 0, 0],
-          ["copilot-evaluate-tests", "review", 2500, "command manual", "add-comment", 100, 0, 100],
-          ["copilot-review-expert", "review", 2500, "issue manual", "create-pull-request-review-comment submit-pull-request-review", 100, 98, 0],
-          ["copilot-review-run-tests-mai", "review", 489, "manual", "", 99, 98, 0],
-          ["copilot-review-run-tests", "review", 2500, "command manual", "", 100, 52, 34],
-          ["daily-leak-hunter", "fix", 63, "manual schedule", "create-issue", 63, 39, 0],
-          ["daily-repo-status", "upkeep", 32, "manual schedule", "create-issue", 32, 30, 0],
-          ["issue-duplicate-detector", "triage", 245, "issue manual", "add-comment", 100, 1, 0],
-          ["issue-trace-regression", "triage", 2500, "command", "add-comment", 100, 0, 100],
-          ["issue-triage", "triage", 2500, "command manual", "add-labels remove-labels add-comment", 100, 100, 0],
-          ["leak-fixer", "fix", 63, "manual schedule", "create-pull-request push-to-pull-request-branch add-comment", 63, 59, 0],
-          ["maui-expert-autopilot-opus", "fix", 458, "manual", "", 100, 99, 0],
-          ["maui-expert-autopilot", "fix", 2500, "command manual", "push-to-pull-request-branch create-pull-request add-comment reply-to-pull-request-review-comment resolve-pull-request-review-thread", 100, 99, 0],
-          ["regression-corpus-scanner", "fix", 4, "manual schedule", "create-pull-request", 4, 4, 0],
-        ],
-      },
-      {
-        r: "sdk",
-        prs: 3,
-        iss: 121,
-        mrg: 2,
-        aws: [
-          ["add-tactics-template-on-comment", "triage", 1032, "command", "update-pull-request", 100, 0, 100],
-          ["build-failure-analysis-command", "ci", 1035, "command", "add-comment create-pull-request-review-comment", 100, 0, 100],
-          ["build-failure-analysis", "ci", 2500, "ci manual", "", 100, 1, 95],
-          ["ci-quality-monitor", "ci", 2500, "ci manual pr schedule", "create-issue", 100, 42, 53],
-          ["issue-monster-assigner", "fix", 41, "manual", "assign-to-agent", 41, 38, 0],
-          ["issue-monster", "fix", 43, "manual schedule", "dispatch-workflow add-comment remove-labels add-labels", 43, 43, 0],
-          ["issue-triage", "triage", 127, "issue manual", "add-labels remove-labels assign-to-user add-comment", 100, 89, 0],
-          ["parallel-safety-audit-command", "review", 1032, "command", "", 100, 0, 100],
-          ["resource-lock-refactoring", "fix", 31, "manual schedule", "create-pull-request", 31, 20, 0],
-          ["stale-reference-interpret", "triage", 0, "", "", 0, 0, 0],
-        ],
-      },
-      {
-        r: "aspnetcore",
-        prs: 100,
-        iss: 213,
-        mrg: 37,
-        aws: [
-          ["browsertesting-deps-update", "upkeep", 1, "manual schedule", "create-pull-request add-comment", 1, 1, 0],
-          ["community-pr-issue-check", "review", 795, "label pr", "add-comment", 100, 9, 81],
-          ["cswin32-update", "upkeep", 1, "manual schedule", "create-pull-request add-comment", 1, 1, 0],
-          ["issue-triage-agent", "triage", 238, "issue manual", "set-issue-type add-labels remove-labels add-comment", 100, 90, 0],
-          ["pr-attention-pulse", "triage", 33, "manual schedule", "update-issue", 33, 30, 0],
-          ["pr-docs-check", "review", 376, "manual", "", 100, 54, 17],
-          ["pull-request-review", "review", 2500, "command", "add-comment create-pull-request-review-comment submit-pull-request-review", 100, 15, 85],
-          ["test-quarantine", "ci", 15, "manual schedule", "create-pull-request add-comment add-labels", 15, 12, 0],
-        ],
-      },
-      {
-        r: "roslyn",
-        prs: 0,
-        iss: 3,
-        mrg: 0,
-        aws: [
-          ["ai-artifact-audit", "review", 4, "manual schedule", "create-issue", 4, 2, 0],
-          ["ai-issue-repro", "triage", 172, "issue label", "add-comment", 100, 0, 97],
-          ["build-failure-analysis-command", "ci", 1126, "issue", "", 100, 0, 99],
-          ["build-failure-analysis", "ci", 2500, "ci manual", "", 100, 6, 94],
-        ],
-      },
-      {
-        r: "fsharp",
-        prs: 9,
-        iss: 8,
-        mrg: 4,
-        aws: [
-          ["agentic-state-machine", "triage", 5, "manual schedule", "create-pull-request", 5, 0, 0],
-          ["aw-auto-update", "upkeep", 0, "manual", "create-agent-session", 0, 0, 0],
-          ["build-failure-analysis-command", "ci", 525, "command", "add-comment push-to-pull-request-branch create-pull-request-review-comment", 100, 0, 100],
-          ["build-failure-analysis", "ci", 2500, "ci manual", "add-comment push-to-pull-request-branch create-pull-request-review-comment", 100, 0, 100],
-          ["labelops-flake-fix", "fix", 0, "manual", "create-pull-request add-comment create-issue", 0, 0, 0],
-          ["labelops-pr-maintenance", "triage", 249, "manual schedule", "add-comment push-to-pull-request-branch add-labels dispatch-workflow", 100, 12, 0],
-          ["labelops-pr-security-scan", "review", 0, "pr schedule", "add-labels add-comment", 0, 0, 0],
-          ["msbuild-quality-review", "review", 5, "manual schedule", "create-issue create-pull-request", 5, 0, 0],
-          ["regression-pr-shepherd", "triage", 187, "manual schedule", "add-comment push-to-pull-request-branch remove-labels", 100, 9, 0],
-          ["regression-triage", "triage", 95, "issue label", "add-labels", 95, 40, 55],
-          ["repo-assist-scheduled", "fix", 63, "manual schedule", "add-comment create-pull-request push-to-pull-request-branch create-issue update-issue add-labels remove-labels", 63, 3, 0],
-        ],
-      },
-      {
-        r: "arcade",
-        prs: 0,
-        iss: 5,
-        mrg: 0,
-        aws: [
-          ["build-failure-analysis-command", "ci", 103, "command", "add-comment create-pull-request-review-comment", 100, 0, 95],
-          ["build-failure-analysis", "ci", 2500, "ci manual", "add-comment create-pull-request-review-comment", 100, 5, 92],
-          ["update-default-versions", "upkeep", 5, "schedule", "create-pull-request", 5, 0, 0],
-        ],
-      },
-      {
-        r: "macios",
-        prs: 0,
-        iss: 0,
-        mrg: 0,
-        aws: [
-          ["ci-postmortem", "ci", 0, "manual", "create-issue add-comment update-issue", 0, 0, 0],
-          ["code-radiator", "ci", 0, "manual schedule", "create-pull-request add-comment add-labels merge-pull-request push-to-pull-request-branch update-pull-request close-pull-request create-issue", 0, 0, 0],
-          ["macios-reviewer", "review", 2500, "command", "create-pull-request-review-comment submit-pull-request-review", 100, 0, 100],
-        ],
-      },
-      {
-        r: "runtime",
-        prs: 1,
-        iss: 30,
-        mrg: 1,
-        aws: [
-          ["breaking-change-doc", "upkeep", 2000, "manual pr", "add-comment", 100, 0, 88],
-          ["ci-failure-fix", "ci", 23, "manual schedule", "create-pull-request add-comment", 23, 13, 0],
-          ["ci-failure-scan-feedback", "ci", 3, "manual schedule", "create-issue update-issue", 3, 0, 0],
-          ["ci-failure-scan", "ci", 63, "manual schedule", "create-issue", 63, 38, 0],
-          ["closed-issue-reference-check", "triage", 5, "manual schedule", "add-comment", 5, 0, 0],
-          ["holistic-review", "review", 0, "manual", "create-pull-request-review-comment submit-pull-request-review", 0, 0, 0],
-        ],
-      },
-      {
-        r: "android",
-        prs: 161,
-        iss: 15,
-        mrg: 134,
-        aws: [
-          ["android-reviewer", "review", 1384, "command", "create-pull-request-review-comment submit-pull-request-review", 100, 13, 86],
-          ["nightly-fix-finder", "fix", 33, "manual pr schedule", "create-pull-request", 33, 32, 0],
-          ["skill-runner", "fix", 8, "manual pr schedule", "create-pull-request create-issue", 8, 5, 0],
-        ],
-      },
-      {
-        r: "msbuild",
-        prs: 28,
-        iss: 54,
-        mrg: 23,
-        aws: [
-          ["close-stale-prs", "upkeep", 4, "manual schedule", "close-pull-request add-comment", 4, 0, 0],
-          ["dreaming", "fix", 4, "manual schedule", "create-pull-request", 4, 1, 0],
-          ["flaky-test-detector", "ci", 31, "manual schedule", "create-issue add-comment create-pull-request", 31, 17, 0],
-          ["flaky-test-fixer", "fix", 31, "manual schedule", "add-comment create-pull-request", 31, 12, 0],
-          ["review-on-open", "review", 180, "pr", "", 100, 30, 20],
-          ["review", "review", 375, "command", "", 100, 0, 96],
-        ],
-      },
-      { r: "SqlClient", prs: 0, iss: 18, mrg: 0, aws: [["issue-triage", "triage", 535, "issue", "add-comment", 100, 3, 97]] },
-      {
-        r: "maui-labs",
-        prs: 47,
-        iss: 36,
-        mrg: 24,
-        aws: [
-          ["ai-docs-audit", "upkeep", 4, "manual schedule", "create-pull-request create-issue", 4, 0, 0],
-          ["pr-docs-check", "review", 51, "manual pr", "create-issue", 51, 0, 18],
-          ["review-on-open", "review", 79, "pr", "", 79, 59, 17],
-          ["review", "review", 76, "command manual", "", 76, 0, 75],
-        ],
-      },
-      { r: "wpf", prs: 0, iss: 0, mrg: 0, aws: [["issue-triage", "triage", 182, "issue manual", "", 100, 0, 100]] },
-      {
-        r: "skills",
-        prs: 0,
-        iss: 11,
-        mrg: 0,
-        aws: [
-          ["devops-health-check", "upkeep", 34, "manual schedule", "", 34, 27, 0],
-          ["devops-health-groom", "upkeep", 31, "manual schedule", "", 31, 21, 0],
-          ["devops-health-investigate", "triage", 0, "manual", "", 0, 0, 0],
-          ["issue-investigate", "triage", 2, "issue label", "add-comment create-pull-request add-labels", 2, 0, 2],
-          ["issue-triage", "triage", 9, "issue manual", "add-labels update-issue add-comment", 9, 5, 0],
-          ["markdown-linter", "upkeep", 23, "manual schedule", "create-issue", 23, 18, 0],
-          ["pr-malicious-scan", "review", 0, "manual", "create-code-scanning-alert add-comment add-labels", 0, 0, 0],
-          ["weekly-eval-insights", "upkeep", 8, "manual schedule", "", 8, 4, 0],
-        ],
-      },
-      { r: "xharness", prs: 0, iss: 25, mrg: 0, aws: [["runtime-failure-observer", "ci", 63, "manual schedule", "create-pull-request add-comment", 63, 5, 0]] },
-      { r: "Open-XML-SDK", prs: 0, iss: 0, mrg: 0, aws: [["dependabot-pr-bundler", "upkeep", 31, "manual schedule", "create-pull-request create-issue", 31, 0, 0]] },
-      { r: "docs-maui", prs: 0, iss: 0, mrg: 0, aws: [["docs-from-code", "upkeep", 12, "issue manual", "create-pull-request add-comment", 12, 0, 12]] },
-      { r: "maintenance-packages", prs: 0, iss: 0, mrg: 0, aws: [["version-maintenance", "upkeep", 7, "manual schedule", "create-pull-request", 7, 0, 0]] },
-      {
-        r: "core",
-        prs: 2,
-        iss: 11,
-        mrg: 0,
-        aws: [
-          ["api-diff-worker", "fix", 0, "manual", "create-pull-request push-to-pull-request-branch update-pull-request mark-pull-request-as-ready-for-review", 0, 0, 0],
-          ["release-notes", "upkeep", 0, "manual schedule", "create-pull-request push-to-pull-request-branch add-comment", 0, 0, 0],
-        ],
-      },
-      { r: "extensions", prs: 0, iss: 0, mrg: 0, aws: [["meai-otel-genai-worker", "fix", 0, "manual", "create-pull-request push-to-pull-request-branch update-pull-request add-comment mark-pull-request-as-ready-for-review", 0, 0, 0]] },
-      { r: "source-build", prs: 0, iss: 0, mrg: 0, aws: [["triage", "triage", 0, "manual schedule", "add-comment", 0, 0, 0]] },
-    ],
-  };
+  const FLEET = {"snapshot":"2026-12-05","since":"2026-11-04","repos":[{"r":"maui","prs":148,"iss":122,"mrg":121,"aws":[["agentic-labeler","triage",1258,"issue manual pr","add-labels",100,28,0],["aw-actions-update","upkeep",5,"manual schedule","create-pull-request",5,0,0],["aw-version-update","upkeep",5,"manual schedule","create-issue",5,5,0],["ci-status-fix-net11","ci",0,"manual","create-pull-request push-to-pull-request-branch add-comment update-pull-request mark-pull-request-as-ready-for-review add-labels",0,0,0],["ci-status-fix","ci",0,"manual","create-pull-request push-to-pull-request-branch add-comment update-pull-request mark-pull-request-as-ready-for-review add-labels",0,0,0],["ci-status-main","ci",0,"manual schedule","",0,0,0],["ci-status-net11","ci",0,"manual","",0,0,0],["copilot-evaluate-tests","review",2500,"command manual","add-comment",100,0,100],["copilot-review-expert","review",2500,"issue manual","create-pull-request-review-comment submit-pull-request-review",100,98,0],["copilot-review-run-tests-mai","review",489,"manual","",99,98,0],["copilot-review-run-tests","review",2500,"command manual","",100,52,34],["daily-leak-hunter","fix",63,"manual schedule","create-issue",63,39,0],["daily-repo-status","upkeep",32,"manual schedule","create-issue",32,30,0],["issue-duplicate-detector","triage",245,"issue manual","add-comment",100,1,0],["issue-trace-regression","triage",2500,"command","add-comment",100,0,100],["issue-triage","triage",2500,"command manual","add-labels remove-labels add-comment",100,100,0],["leak-fixer","fix",63,"manual schedule","create-pull-request push-to-pull-request-branch add-comment",63,59,0],["maui-expert-autopilot-opus","fix",458,"manual","",100,99,0],["maui-expert-autopilot","fix",2500,"command manual","push-to-pull-request-branch create-pull-request add-comment reply-to-pull-request-review-comment resolve-pull-request-review-thread",100,99,0],["regression-corpus-scanner","fix",4,"manual schedule","create-pull-request",4,4,0]]},{"r":"sdk","prs":3,"iss":121,"mrg":2,"aws":[["add-tactics-template-on-comment","triage",1032,"command","update-pull-request",100,0,100],["build-failure-analysis-command","ci",1035,"command","add-comment create-pull-request-review-comment",100,0,100],["build-failure-analysis","ci",2500,"ci manual","",100,1,95],["ci-quality-monitor","ci",2500,"ci manual pr schedule","create-issue",100,42,53],["issue-monster-assigner","fix",41,"manual","assign-to-agent",41,38,0],["issue-monster","fix",43,"manual schedule","dispatch-workflow add-comment remove-labels add-labels",43,43,0],["issue-triage","triage",127,"issue manual","add-labels remove-labels assign-to-user add-comment",100,89,0],["parallel-safety-audit-command","review",1032,"command","",100,0,100],["resource-lock-refactoring","fix",31,"manual schedule","create-pull-request",31,20,0],["stale-reference-interpret","triage",0,"","",0,0,0]]},{"r":"aspnetcore","prs":100,"iss":213,"mrg":37,"aws":[["browsertesting-deps-update","upkeep",1,"manual schedule","create-pull-request add-comment",1,1,0],["community-pr-issue-check","review",795,"label pr","add-comment",100,9,81],["cswin32-update","upkeep",1,"manual schedule","create-pull-request add-comment",1,1,0],["issue-triage-agent","triage",238,"issue manual","set-issue-type add-labels remove-labels add-comment",100,90,0],["pr-attention-pulse","triage",33,"manual schedule","update-issue",33,30,0],["pr-docs-check","review",376,"manual","",100,54,17],["pull-request-review","review",2500,"command","add-comment create-pull-request-review-comment submit-pull-request-review",100,15,85],["test-quarantine","ci",15,"manual schedule","create-pull-request add-comment add-labels",15,12,0]]},{"r":"roslyn","prs":0,"iss":3,"mrg":0,"aws":[["ai-artifact-audit","review",4,"manual schedule","create-issue",4,2,0],["ai-issue-repro","triage",172,"issue label","add-comment",100,0,97],["build-failure-analysis-command","ci",1126,"issue","",100,0,99],["build-failure-analysis","ci",2500,"ci manual","",100,6,94]]},{"r":"fsharp","prs":9,"iss":8,"mrg":4,"aws":[["agentic-state-machine","triage",5,"manual schedule","create-pull-request",5,0,0],["aw-auto-update","upkeep",0,"manual","create-agent-session",0,0,0],["build-failure-analysis-command","ci",525,"command","add-comment push-to-pull-request-branch create-pull-request-review-comment",100,0,100],["build-failure-analysis","ci",2500,"ci manual","add-comment push-to-pull-request-branch create-pull-request-review-comment",100,0,100],["labelops-flake-fix","fix",0,"manual","create-pull-request add-comment create-issue",0,0,0],["labelops-pr-maintenance","triage",249,"manual schedule","add-comment push-to-pull-request-branch add-labels dispatch-workflow",100,12,0],["labelops-pr-security-scan","review",0,"pr schedule","add-labels add-comment",0,0,0],["msbuild-quality-review","review",5,"manual schedule","create-issue create-pull-request",5,0,0],["regression-pr-shepherd","triage",187,"manual schedule","add-comment push-to-pull-request-branch remove-labels",100,9,0],["regression-triage","triage",95,"issue label","add-labels",95,40,55],["repo-assist-scheduled","fix",63,"manual schedule","add-comment create-pull-request push-to-pull-request-branch create-issue update-issue add-labels remove-labels",63,3,0]]},{"r":"arcade","prs":0,"iss":5,"mrg":0,"aws":[["build-failure-analysis-command","ci",103,"command","add-comment create-pull-request-review-comment",100,0,95],["build-failure-analysis","ci",2500,"ci manual","add-comment create-pull-request-review-comment",100,5,92],["update-default-versions","upkeep",5,"schedule","create-pull-request",5,0,0]]},{"r":"macios","prs":0,"iss":0,"mrg":0,"aws":[["ci-postmortem","ci",0,"manual","create-issue add-comment update-issue",0,0,0],["code-radiator","ci",0,"manual schedule","create-pull-request add-comment add-labels merge-pull-request push-to-pull-request-branch update-pull-request close-pull-request create-issue",0,0,0],["macios-reviewer","review",2500,"command","create-pull-request-review-comment submit-pull-request-review",100,0,100]]},{"r":"runtime","prs":1,"iss":30,"mrg":1,"aws":[["breaking-change-doc","upkeep",2000,"manual pr","add-comment",100,0,88],["ci-failure-fix","ci",23,"manual schedule","create-pull-request add-comment",23,13,0],["ci-failure-scan-feedback","ci",3,"manual schedule","create-issue update-issue",3,0,0],["ci-failure-scan","ci",63,"manual schedule","create-issue",63,38,0],["closed-issue-reference-check","triage",5,"manual schedule","add-comment",5,0,0],["holistic-review","review",0,"manual","create-pull-request-review-comment submit-pull-request-review",0,0,0]]},{"r":"android","prs":161,"iss":15,"mrg":134,"aws":[["android-reviewer","review",1384,"command","create-pull-request-review-comment submit-pull-request-review",100,13,86],["nightly-fix-finder","fix",33,"manual pr schedule","create-pull-request",33,32,0],["skill-runner","fix",8,"manual pr schedule","create-pull-request create-issue",8,5,0]]},{"r":"msbuild","prs":28,"iss":54,"mrg":23,"aws":[["close-stale-prs","upkeep",4,"manual schedule","close-pull-request add-comment",4,0,0],["dreaming","fix",4,"manual schedule","create-pull-request",4,1,0],["flaky-test-detector","ci",31,"manual schedule","create-issue add-comment create-pull-request",31,17,0],["flaky-test-fixer","fix",31,"manual schedule","add-comment create-pull-request",31,12,0],["review-on-open","review",180,"pr","",100,30,20],["review","review",375,"command","",100,0,96]]},{"r":"SqlClient","prs":0,"iss":18,"mrg":0,"aws":[["issue-triage","triage",535,"issue","add-comment",100,3,97]]},{"r":"maui-labs","prs":47,"iss":36,"mrg":24,"aws":[["ai-docs-audit","upkeep",4,"manual schedule","create-pull-request create-issue",4,0,0],["pr-docs-check","review",51,"manual pr","create-issue",51,0,18],["review-on-open","review",79,"pr","",79,59,17],["review","review",76,"command manual","",76,0,75]]},{"r":"wpf","prs":0,"iss":0,"mrg":0,"aws":[["issue-triage","triage",182,"issue manual","",100,0,100]]},{"r":"skills","prs":0,"iss":11,"mrg":0,"aws":[["devops-health-check","upkeep",34,"manual schedule","",34,27,0],["devops-health-groom","upkeep",31,"manual schedule","",31,21,0],["devops-health-investigate","triage",0,"manual","",0,0,0],["issue-investigate","triage",2,"issue label","add-comment create-pull-request add-labels",2,0,2],["issue-triage","triage",9,"issue manual","add-labels update-issue add-comment",9,5,0],["markdown-linter","upkeep",23,"manual schedule","create-issue",23,18,0],["pr-malicious-scan","review",0,"manual","create-code-scanning-alert add-comment add-labels",0,0,0],["weekly-eval-insights","upkeep",8,"manual schedule","",8,4,0]]},{"r":"xharness","prs":0,"iss":25,"mrg":0,"aws":[["runtime-failure-observer","ci",63,"manual schedule","create-pull-request add-comment",63,5,0]]},{"r":"Open-XML-SDK","prs":0,"iss":0,"mrg":0,"aws":[["dependabot-pr-bundler","upkeep",31,"manual schedule","create-pull-request create-issue",31,0,0]]},{"r":"docs-maui","prs":0,"iss":0,"mrg":0,"aws":[["docs-from-code","upkeep",12,"issue manual","create-pull-request add-comment",12,0,12]]},{"r":"maintenance-packages","prs":0,"iss":0,"mrg":0,"aws":[["version-maintenance","upkeep",7,"manual schedule","create-pull-request",7,0,0]]},{"r":"core","prs":2,"iss":11,"mrg":0,"aws":[["api-diff-worker","fix",0,"manual","create-pull-request push-to-pull-request-branch update-pull-request mark-pull-request-as-ready-for-review",0,0,0],["release-notes","upkeep",0,"manual schedule","create-pull-request push-to-pull-request-branch add-comment",0,0,0]]},{"r":"extensions","prs":0,"iss":0,"mrg":0,"aws":[["meai-otel-genai-worker","fix",0,"manual","create-pull-request push-to-pull-request-branch update-pull-request add-comment mark-pull-request-as-ready-for-review",0,0,0]]},{"r":"source-build","prs":0,"iss":0,"mrg":0,"aws":[["triage","triage",0,"manual schedule","add-comment",0,0,0]]}]};
   // @fleet-end
   // @evidence-begin
-  const EVIDENCE = {
-    triage: {
-      kind: "yaml",
-      title: "Labels come from an allowlist",
-      file: "dotnet/maui · .github/workflows/issue-triage.md",
-      lines: [
-        "  add-labels:",
-        "    max: 10",
-        "    target: ${{ github.event.issue.number || inputs.issue_number }}",
-        "    pull-requests: false",
-        "    allowed: &triage-labels",
-        '      - "area-*"',
-        '      - "platform/*"',
-        '      - "version/*"',
-        '      - "layout-*"',
-        '      - "collectionview-*"',
-        '      - "feature-blazor-*"',
-        '      - "testing-*"',
-        '      - "regressed-in-*"',
-        '      - "p/*"',
-        '      - "backport/*"',
-        '      - "fixed-in-*"',
-      ],
-      first: 230,
-      mark: [230, 231, 234],
-      note: "The triage agent can add at most ten labels, and only ones matching these patterns.",
-      href: "https://github.com/dotnet/maui/blob/f16eb7980531458370d47585f94719ad74e45708/.github/workflows/issue-triage.md?plain=1#L230-L245",
-    },
-    review: {
-      kind: "yaml",
-      title: "One comment, PR write only in the output job",
-      file: "dotnet/aspnetcore · .github/workflows/pull-request-review.md",
-      lines: [
-        "safe-outputs:",
-        "  # Use the built-in token, not an ambient PAT. Configurable reporting stays disabled.",
-        "  # gh-aw grants PR write to output/conclusion jobs, never the agent, and no issue write.",
-        "  # Its detector tracking helper can still attempt issue writes on warning/failure.",
-        "  github-token: ${{ secrets.GITHUB_TOKEN }}",
-        "  needs: [freeze_pr_head, verify_live_head]",
-        "  staged: false",
-        "  activation-comments: false",
-        "  footer: false",
-        "  report-incomplete:",
-        "    create-issue: false",
-        "  report-failed-jobs: false",
-        "  report-failure-as-issue: false",
-        "  noop:",
-        "    report-as-issue: false",
-        "  missing-tool:",
-        "    create-issue: false",
-        "  missing-data:",
-        "    create-issue: false",
-        "  add-comment:",
-        "    max: 1",
-        "    target: triggering",
-      ],
-      first: 124,
-      mark: [126, 129, 143, 144],
-      note: "The reviewer never holds write access; the output job posts at most one comment on the triggering PR.",
-      href: "https://github.com/dotnet/aspnetcore/blob/2f4d08a81d3dee954507f39b067fe7f89234f661/.github/workflows/pull-request-review.md?plain=1#L124-L145",
-    },
-    ci: {
-      kind: "yaml",
-      title: "Wake on a finished check, run only with a binlog",
-      file: "dotnet/fsharp · .github/workflows/build-failure-analysis.md",
-      lines: [
-        "on:",
-        "  check_run:",
-        "    types: [completed]",
-        "  roles: all",
-        "  workflow_dispatch:",
-        "    inputs:",
-        "      ado-build-id:",
-        '        description: "Azure DevOps build id to analyze (dnceng-public/public)."',
-        "        required: true",
-        "        type: string",
-        "      pr-number:",
-        '        description: "PR number to receive the analysis."',
-        "        required: true",
-        "        type: string",
-        "  needs: [fetch-binlog]",
-        "",
-        "if: needs.fetch-binlog.outputs.binlog-found == 'true'",
-      ],
-      first: 9,
-      mark: [10, 11, 23, 25],
-      note: "A completed check run wakes the workflow; the agent only starts when a pre-step found a build log to read.",
-      href: "https://github.com/dotnet/fsharp/blob/7f7651df68cf859ee6befaf0a5509285ee01eb6a/.github/workflows/build-failure-analysis.md?plain=1#L9-L25",
-    },
-    fix: {
-      kind: "yaml",
-      title: "Only proven leaks become issues",
-      file: "dotnet/maui · .github/workflows/daily-leak-hunter.md",
-      lines: [
-        "safe-outputs:",
-        "  create-issue:",
-        "    # No auto title-prefix: the agent writes the FULL title, starting with the mode tag —",
-        '    # The agent writes the FULL title, starting with the tag "[leak-scan] ". Up to `max`',
-        "    # issues per run — one per DISTINCT empirically-confirmed leak (sweep all focus areas).",
-        '    # ONLY proven leaks — never a coverage-gap / "missing test" proposal.',
-        '    labels: [agentic-workflows, "perf/memory-leak 💦"]',
-        '    allowed-labels: [agentic-workflows, "perf/memory-leak 💦"]',
-        "    max: 8",
-        "  noop:",
-        "    report-as-issue: false",
-      ],
-      first: 82,
-      mark: [85, 87, 90],
-      note: "Each run files up to eight [leak-scan] issues, one per empirically confirmed leak, for the companion fixer.",
-      href: "https://github.com/dotnet/maui/blob/cfdbf9195f0480689482dbc511ba83fd151718f7/.github/workflows/daily-leak-hunter.md?plain=1#L82-L92",
-    },
-    upkeep: {
-      kind: "yaml",
-      title: "Steady state is noop",
-      file: "dotnet/maui · .github/workflows/aw-version-update.md",
-      lines: [
-        "  noop:",
-        "    report-as-issue: false",
-        "  create-issue:",
-        '    title-prefix: "[Auto Update] "',
-        "    labels: [dependencies, agentic-workflows]",
-        "    max: 1",
-        "---",
-        "",
-        "# Agentic Workflow Version Auto-Update — Detection",
-        "",
-        "You detect whether the gh-aw infrastructure has a pending framework upgrade and, if so, file **one** tracking issue asking a maintainer to perform the upgrade locally. **You never commit, push, comment, open PRs, or create agent sessions.** Your only allowed safe outputs are `noop` (the normal/expected steady state) and `create-issue`.",
-      ],
-      first: 100,
-      mark: [100, 103, 105, 110],
-      note: "Most weeks the detector does nothing; an available gh-aw upgrade files exactly one tracking issue for a maintainer.",
-      href: "https://github.com/dotnet/maui/blob/bc0c25b046d8a868bf36a309dced228de912498b/.github/workflows/aw-version-update.md?plain=1#L100-L110",
-    },
-  };
+  const EVIDENCE = {"triage":{"kind":"yaml","title":"Labels come from an allowlist","file":"dotnet/maui · .github/workflows/issue-triage.md","lines":["  add-labels:","    max: 10","    target: ${{ github.event.issue.number || inputs.issue_number }}","    pull-requests: false","    allowed: &triage-labels","      - \"area-*\"","      - \"platform/*\"","      - \"version/*\"","      - \"layout-*\"","      - \"collectionview-*\"","      - \"feature-blazor-*\"","      - \"testing-*\"","      - \"regressed-in-*\"","      - \"p/*\"","      - \"backport/*\"","      - \"fixed-in-*\""],"first":230,"mark":[230,231,234],"note":"The triage agent can add at most ten labels, and only ones matching these patterns.","href":"https://github.com/dotnet/maui/blob/f16eb7980531458370d47585f94719ad74e45708/.github/workflows/issue-triage.md?plain=1#L230-L245"},"review":{"kind":"yaml","title":"One comment, PR write only in the output job","file":"dotnet/aspnetcore · .github/workflows/pull-request-review.md","lines":["safe-outputs:","  # Use the built-in token, not an ambient PAT. Configurable reporting stays disabled.","  # gh-aw grants PR write to output/conclusion jobs, never the agent, and no issue write.","  # Its detector tracking helper can still attempt issue writes on warning/failure.","  github-token: ${{ secrets.GITHUB_TOKEN }}","  needs: [freeze_pr_head, verify_live_head]","  staged: false","  activation-comments: false","  footer: false","  report-incomplete:","    create-issue: false","  report-failed-jobs: false","  report-failure-as-issue: false","  noop:","    report-as-issue: false","  missing-tool:","    create-issue: false","  missing-data:","    create-issue: false","  add-comment:","    max: 1","    target: triggering"],"first":124,"mark":[126,129,143,144],"note":"The reviewer never holds write access; the output job posts at most one comment on the triggering PR.","href":"https://github.com/dotnet/aspnetcore/blob/2f4d08a81d3dee954507f39b067fe7f89234f661/.github/workflows/pull-request-review.md?plain=1#L124-L145"},"ci":{"kind":"yaml","title":"Wake on a finished check, run only with a binlog","file":"dotnet/fsharp · .github/workflows/build-failure-analysis.md","lines":["on:","  check_run:","    types: [completed]","  roles: all","  workflow_dispatch:","    inputs:","      ado-build-id:","        description: \"Azure DevOps build id to analyze (dnceng-public/public).\"","        required: true","        type: string","      pr-number:","        description: \"PR number to receive the analysis.\"","        required: true","        type: string","  needs: [fetch-binlog]","","if: needs.fetch-binlog.outputs.binlog-found == 'true'"],"first":9,"mark":[10,11,23,25],"note":"A completed check run wakes the workflow; the agent only starts when a pre-step found a build log to read.","href":"https://github.com/dotnet/fsharp/blob/7f7651df68cf859ee6befaf0a5509285ee01eb6a/.github/workflows/build-failure-analysis.md?plain=1#L9-L25"},"fix":{"kind":"yaml","title":"Only proven leaks become issues","file":"dotnet/maui · .github/workflows/daily-leak-hunter.md","lines":["safe-outputs:","  create-issue:","    # No auto title-prefix: the agent writes the FULL title, starting with the mode tag —","    # The agent writes the FULL title, starting with the tag \"[leak-scan] \". Up to `max`","    # issues per run — one per DISTINCT empirically-confirmed leak (sweep all focus areas).","    # ONLY proven leaks — never a coverage-gap / \"missing test\" proposal.","    labels: [agentic-workflows, \"perf/memory-leak 💦\"]","    allowed-labels: [agentic-workflows, \"perf/memory-leak 💦\"]","    max: 8","  noop:","    report-as-issue: false"],"first":82,"mark":[85,87,90],"note":"Each run files up to eight [leak-scan] issues, one per empirically confirmed leak, for the companion fixer.","href":"https://github.com/dotnet/maui/blob/cfdbf9195f0480689482dbc511ba83fd151718f7/.github/workflows/daily-leak-hunter.md?plain=1#L82-L92"},"upkeep":{"kind":"yaml","title":"Steady state is noop","file":"dotnet/maui · .github/workflows/aw-version-update.md","lines":["  noop:","    report-as-issue: false","  create-issue:","    title-prefix: \"[Auto Update] \"","    labels: [dependencies, agentic-workflows]","    max: 1","---","","# Agentic Workflow Version Auto-Update — Detection","","You detect whether the gh-aw infrastructure has a pending framework upgrade and, if so, file **one** tracking issue asking a maintainer to perform the upgrade locally. **You never commit, push, comment, open PRs, or create agent sessions.** Your only allowed safe outputs are `noop` (the normal/expected steady state) and `create-issue`."],"first":100,"mark":[100,103,105,110],"note":"Most weeks the detector does nothing; an available gh-aw upgrade files exactly one tracking issue for a maintainer.","href":"https://github.com/dotnet/maui/blob/bc0c25b046d8a868bf36a309dced228de912498b/.github/workflows/aw-version-update.md?plain=1#L100-L110"}};
   // @evidence-end
   const AWS = FLEET.repos.flatMap(r => r.aws.map(a => ({ repo: r.r, id: a[0], cl: a[1], runs: a[2], trig: a[3] ? a[3].split(" ") : [], safe: a[4] ? a[4].split(" ") : [], done: a[5], ok: a[6], skip: a[7] })));
   const CAP = 2500; // the runs API reports at most this many per workflow in the window
@@ -581,15 +243,7 @@
               [Math.round((100 * STATS.skip) / STATS.done) + "%", "skipped", "by the activation gate"],
             ].map(([v, l, s], k) => at(k > 2 ? 1 : 0, h("div", { class: "dn-kpi" }, h("span", {}, l), h("b", {}, String(v)), h("small", {}, s))))
           ),
-          at(
-            2,
-            h(
-              "div",
-              { class: "dn-bars" },
-              h("div", { class: "dn-lbl" }, "How they wake up (a workflow can have several triggers)"),
-              TRIGGERS.map(([l, v], k) => bar(l, v, max, k, k ? "dim" : ""))
-            )
-          )
+          at(2, h("div", { class: "dn-bars" }, h("div", { class: "dn-lbl" }, "How they wake up (a workflow can have several triggers)"), TRIGGERS.map(([l, v], k) => bar(l, v, max, k, k ? "dim" : ""))))
         )
       );
       out.push({
@@ -613,9 +267,7 @@
           h(
             "div",
             { class: "dn-tiles" },
-            xs.map(a =>
-              h("div", { class: "dn-tile" + (a.runs ? "" : " zero") + (a.runs >= CAP ? " cap" : ""), "--o": 0.25 + (0.75 * Math.log10(a.runs + 1)) / max, title: `${a.repo}/${a.id}: ${runsLabel(a.runs)} runs` }, a.repo.slice(0, 2))
-            )
+            xs.map(a => h("div", { class: "dn-tile" + (a.runs ? "" : " zero") + (a.runs >= CAP ? " cap" : ""), "--o": 0.25 + (0.75 * Math.log10(a.runs + 1)) / max, title: `${a.repo}/${a.id}: ${runsLabel(a.runs)} runs` }, a.repo.slice(0, 2)))
           ),
           h("em", {}, `${xs.length} · ${new Set(xs.map(a => a.repo)).size} repos`)
         );
@@ -628,13 +280,7 @@
           "div",
           { class: "dn-inv" },
           rows,
-          h(
-            "div",
-            { class: "dn-legend" },
-            h("span", {}, h("i", {}), "ran (brightness = runs, log scale)"),
-            h("span", {}, h("i", { class: "z" }), `dormant: no runs in the window (${STATS.dormant})`),
-            h("span", {}, `white ring: ≥${fmt(CAP)} runs (${STATS.capped})`)
-          )
+          h("div", { class: "dn-legend" }, h("span", {}, h("i", {}), "ran (brightness = runs, log scale)"), h("span", {}, h("i", { class: "z" }), `dormant: no runs in the window (${STATS.dormant})`), h("span", {}, `white ring: ≥${fmt(CAP)} runs (${STATS.capped})`))
         )
       );
       out.push({
@@ -653,46 +299,17 @@
       const gate = h(
         "div",
         { class: "dn-gate", style: { display: "grid", gap: "36px" } },
-        h(
-          "div",
-          { class: "dn-stack" },
-          h("div", { class: "ok", "--v": STATS.ok / STATS.done }, pct(STATS.ok)),
-          h("div", { class: "sk", "--v": STATS.skip / STATS.done }, pct(STATS.skip)),
-          h("div", { class: "ot", "--v": other / STATS.done }, pct(other))
-        ),
+        h("div", { class: "dn-stack" }, h("div", { class: "ok", "--v": STATS.ok / STATS.done }, pct(STATS.ok)), h("div", { class: "sk", "--v": STATS.skip / STATS.done }, pct(STATS.skip)), h("div", { class: "ot", "--v": other / STATS.done }, pct(other))),
         h(
           "div",
           { class: "dn-keys" },
           h("div", { class: "dn-card" }, h("div", { class: "dn-lbl", style: { color: "#4493f8" } }, "■ succeeded"), h("h3", {}, fmt(STATS.ok) + " runs"), h("p", { class: "dn-note" }, "The agent ran and the output job finished.")),
-          at(
-            1,
-            h(
-              "div",
-              { class: "dn-card" },
-              h("div", { class: "dn-lbl", style: { color: "#c9d1d9" } }, "▨ skipped"),
-              h("h3", {}, fmt(STATS.skip) + " runs"),
-              h("p", { class: "dn-note" }, "Woken by a comment, label or check, then stopped by role, command or condition checks. No agent, no tokens.")
-            )
-          ),
-          at(
-            2,
-            h(
-              "div",
-              { class: "dn-card" },
-              h("div", { class: "dn-lbl", style: { color: "#ffa657" } }, "▲ failed or cancelled"),
-              h("h3", {}, fmt(other) + " runs"),
-              h("p", { class: "dn-note" }, "Any other conclusion: failure, cancellation or timeout.")
-            )
-          )
+          at(1, h("div", { class: "dn-card" }, h("div", { class: "dn-lbl", style: { color: "#c9d1d9" } }, "▨ skipped"), h("h3", {}, fmt(STATS.skip) + " runs"), h("p", { class: "dn-note" }, "Woken by a comment, label or check, then stopped by role, command or condition checks. No agent, no tokens."))),
+          at(2, h("div", { class: "dn-card" }, h("div", { class: "dn-lbl", style: { color: "#ffa657" } }, "▲ failed or cancelled"), h("h3", {}, fmt(other) + " runs"), h("p", { class: "dn-note" }, "Any other conclusion: failure, cancellation or timeout.")))
         ),
         h("p", { class: "dn-note" }, `Sample: up to 100 most recent completed runs per workflow (${fmt(STATS.done)} runs), ${snap}.`)
       );
-      const el = h(
-        "section",
-        { class: "slide dn outcomes" },
-        head("The activation gate", ["Half the runs ", em("never wake the agent")], "Event triggers fire on every comment and check; a cheap gate decides whether the agent is needed."),
-        gate
-      );
+      const el = h("section", { class: "slide dn outcomes" }, head("The activation gate", ["Half the runs ", em("never wake the agent")], "Event triggers fire on every comment and check; a cheap gate decides whether the agent is needed."), gate);
       out.push({
         id: "activation-gate",
         group: "intro",
@@ -815,12 +432,7 @@
         h(
           "div",
           { class: "dn-cols" },
-          h(
-            "div",
-            { class: "dn-bars" },
-            h("div", { class: "dn-lbl" }, "Workflows declaring each safe output"),
-            top.map(([k, v], i) => bar(k, v, top[0][1], i, i > 3 ? "dim" : ""))
-          ),
+          h("div", { class: "dn-bars" }, h("div", { class: "dn-lbl" }, "Workflows declaring each safe output"), top.map(([k, v], i) => bar(k, v, top[0][1], i, i > 3 ? "dim" : ""))),
           at(
             1,
             h(
@@ -850,21 +462,8 @@
       const res = h(
         "div",
         { class: "dn-res" },
-        h(
-          "div",
-          { class: "dn-legend" },
-          h("span", {}, h("i", { style: { background: "#4493f8" } }), "pull requests"),
-          h("span", {}, h("i", { style: { background: "#79c0ff", height: "8px" } }), "merged"),
-          h("span", {}, h("i", { style: { background: "#db6d28" } }), "issues")
-        ),
-        rs.map(r =>
-          h(
-            "div",
-            { class: "dn-rr" },
-            h("span", {}, r.r),
-            h("div", {}, h("i", { class: "p", "--v": r.prs / max, title: `${r.prs} PRs` }), h("i", { class: "m", "--v": r.mrg / max, title: `${r.mrg} merged` }), h("i", { class: "s", "--v": r.iss / max, title: `${r.iss} issues` }))
-          )
-        ),
+        h("div", { class: "dn-legend" }, h("span", {}, h("i", { style: { background: "#4493f8" } }), "pull requests"), h("span", {}, h("i", { style: { background: "#79c0ff", height: "8px" } }), "merged"), h("span", {}, h("i", { style: { background: "#db6d28" } }), "issues")),
+        rs.map(r => h("div", { class: "dn-rr" }, h("span", {}, r.r), h("div", {}, h("i", { class: "p", "--v": r.prs / max, title: `${r.prs} PRs` }), h("i", { class: "m", "--v": r.mrg / max, title: `${r.mrg} merged` }), h("i", { class: "s", "--v": r.iss / max, title: `${r.iss} issues` })))),
         all.length > rs.length ? h("p", { class: "dn-note" }, `+${all.length - rs.length} more repositories with smaller footprints.`) : null,
         h("p", { class: "dn-note" }, `Counts PRs and issues whose body or comments carry a gh-aw workflow footer, so they include human PRs an agent commented on. ${snap}.`)
       );
@@ -897,16 +496,7 @@
           h(
             "div",
             { class: "dn-cols" },
-            h(
-              "div",
-              { class: "dn-card" },
-              h("div", { class: "dn-lbl", style: { color: "#ffa657" } }, `Dormant this month (${dorm.length})`),
-              h(
-                "div",
-                { class: "dn-dorm" },
-                dorm.map(a => h("span", {}, h("i", {}, a.repo + "/"), a.id))
-              )
-            ),
+            h("div", { class: "dn-card" }, h("div", { class: "dn-lbl", style: { color: "#ffa657" } }, `Dormant this month (${dorm.length})`), h("div", { class: "dn-dorm" }, dorm.map(a => h("span", {}, h("i", {}, a.repo + "/"), a.id)))),
             h(
               "div",
               { class: "dn-card" },
@@ -943,18 +533,8 @@
   const RAD = Math.PI / 180;
   const band = (base, pal, grid, accent, music, ang, cell, prog) => ({ base, pal, grid, ang: ang * RAD, cell, accent, music, prog });
   // Brand ramps sniffed from the product landing page (data/brand.json): purple, blue, magenta, yellow, cyan, flamingo.
-  const PURPLE = [
-    [8, 4, 21],
-    ["#311a7f", "#201155", "#180d40", "#4122aa"],
-    [151, 128, 229, 0.03, 0.08],
-    ["#9780e5", "#7455dd", "#dcd5f6", "#512bd4"],
-  ];
-  const BLUE = [
-    [1, 11, 26],
-    ["#042b66", "#03204d", "#021633", "#074199"],
-    [109, 167, 255, 0.03, 0.08],
-    ["#6da7ff", "#3c89ff", "#cee2ff", "#0b6cff"],
-  ];
+  const PURPLE = [[8, 4, 21], ["#311a7f", "#201155", "#180d40", "#4122aa"], [151, 128, 229, 0.03, 0.08], ["#9780e5", "#7455dd", "#dcd5f6", "#512bd4"]];
+  const BLUE = [[1, 11, 26], ["#042b66", "#03204d", "#021633", "#074199"], [109, 167, 255, 0.03, 0.08], ["#6da7ff", "#3c89ff", "#cee2ff", "#0b6cff"]];
   const THEME = {
     intro: band(...PURPLE, "intro", 15, 40, [0]),
     triage: band(...BLUE, "triage", 0, 32, [0, 2, 5, 7]),
