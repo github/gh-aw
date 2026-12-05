@@ -606,11 +606,7 @@ func sandboxedRunStepMatrixSensitive(value any) bool {
 			}
 		}
 	case []any:
-		for _, item := range value {
-			if sandboxedRunStepMatrixSensitive(item) {
-				return true
-			}
-		}
+		return slices.ContainsFunc(value, sandboxedRunStepMatrixSensitive)
 	default:
 		text := marshalEnvValue(value)
 		return sandboxedRunStepSensitiveValue(text) || sandboxedRunStepReferencesContext(text, "matrix")
