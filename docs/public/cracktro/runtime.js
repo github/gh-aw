@@ -1842,9 +1842,16 @@
   body.kiosk.nav-idle .pwb:not(:focus-visible) { opacity: 0; }
   body.light.kiosk .pwb { color: #1f2328; border-color: #1f2328; background: #e6eaefcc; }
   .pwb[aria-pressed="true"] { box-shadow: inset 0 -3px currentColor; }
+  /* break timer in kiosk mode: its dock button shows only in kiosk mode, left of the presenter button; the rotation holds while it is open */
+  .tmb { display: none; position: fixed; right: calc(264px + var(--sr)); bottom: calc(10px + var(--sb)); width: 34px; height: 34px; padding: 6px; border: 1px solid #f0f6fc; border-radius: 8px;
+    background: var(--ui-bg); color: #f0f6fc; cursor: pointer; z-index: 5; transition: opacity .4s, color .2s, border-color .2s; }
+  .tmb svg { width: 100%; height: 100%; display: block; }
+  body.kiosk .tmb { display: block; }
+  body.kiosk.nav-idle .tmb:not(:focus-visible) { opacity: 0; }
+  body.light.kiosk .tmb { color: #1f2328; border-color: #1f2328; background: #e6eaefcc; }
   /* the presenter window: the live slide on the left (the deck's own stage, synced with the audience window), and a
      side panel with the clock, elapsed time, next slide, speaker notes and controls */
-  body.presenter :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .pwb, .wzb, .shb, .mob, .drb, .tourp, .notes, .progress, .cc) { display: none !important; }
+  body.presenter :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .pwb, .tmb, .wzb, .shb, .mob, .drb, .tourp, .notes, .progress, .cc) { display: none !important; }
   .prv { display: none; }
   body.presenter .prv { position: fixed; top: 0; right: 0; bottom: 0; width: var(--pvw); z-index: 6; display: flex; flex-direction: column; gap: 14px; padding: 16px 18px;
     background: #0d1117; border-left: 1px solid #3d444d; color: #f0f6fc; font: 400 15px/1.4 var(--sans); }
@@ -1918,6 +1925,7 @@
     .snd, .fzb, .smb, .ntb, .ksb, .vnb { bottom: calc(52px + var(--sb)); }
     /* kiosk's stop and sound buttons move up a row: the presenter button closes up beside captions */
     .pwb { right: calc(144px + var(--sr)); }
+    .tmb { right: calc(184px + var(--sr)); }
     /* the tools row is full on a phone: the column button keeps its old slot and the wizard joins the arrows' row, at the left */
     .vnb { right: calc(224px + var(--sr)); }
     .wzb { right: auto; left: calc(12px + var(--sl)); }
@@ -2121,6 +2129,16 @@
   .tmr-b[aria-pressed="false"] { color: #9198a1; border-style: dashed; text-decoration: line-through; }
   .tmr-hint { margin: 0; font: 500 12px/1.4 var(--mono); color: #9198a1; text-align: center; }
   @media (prefers-reduced-motion: reduce) { .tmr-arc { transition: none; } .tmr.over .tmr-n { animation: none; } }
+  /* opening and closing ride a View Transition where the browser has one (skipped under reduced motion or animations
+     off): the timer rises in and sinks away over the live deck, whose own snapshot does not crossfade */
+  .tmr[open] { view-transition-name: cracktro-timer; }
+  @keyframes tmr-in { from { opacity: 0; transform: scale(1.06); } }
+  @keyframes tmr-out { to { opacity: 0; transform: scale(.96); } }
+  ::view-transition-new(cracktro-timer):only-child { animation: tmr-in .34s cubic-bezier(.2, .7, .2, 1) both; }
+  ::view-transition-old(cracktro-timer):only-child { animation: tmr-out .22s cubic-bezier(.4, 0, 1, 1) both; }
+  html.tmr-vt::view-transition-old(root) { display: none; }
+  html.tmr-vt::view-transition-new(root) { animation: none; }
+  @media (prefers-reduced-motion: reduce) { ::view-transition-group(cracktro-timer), ::view-transition-old(cracktro-timer), ::view-transition-new(cracktro-timer) { animation: none; } }
   body.light .tmr { --c: #0969da; background: #f6f8faf0; color: #1f2328; }
   body.light .tmr.paused { --c: #59636e; }
   body.light .tmr.over { --c: #bc4c00; }
@@ -2955,6 +2973,22 @@
     pwb.innerHTML =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="13" height="10" rx="1.5"/><path d="M6 18h5M8.5 14v4"/><rect x="17" y="4" width="5" height="14" rx="1"/><path d="M18.5 8h2M18.5 11h2"/></svg>';
     for (const t of ["touchstart", "touchend"]) pwb.addEventListener(t, e => e.stopPropagation(), { passive: true });
+    // break timer (Ctrl+3): its dock button shows only while kiosk mode runs, which keeps running under the timer
+    const tmb = h("button", {
+      class: "tmb",
+      type: "button",
+      "aria-haspopup": "dialog",
+      "aria-keyshortcuts": "Control+3",
+      "aria-label": "Break timer (Ctrl+3)",
+      title: "Break timer (Ctrl+3)",
+      onclick: e => {
+        e.stopPropagation();
+        openTimer();
+      },
+    });
+    tmb.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M10 2h4M12 2v3"/></svg>';
+    for (const t of ["touchstart", "touchend"]) tmb.addEventListener(t, e => e.stopPropagation(), { passive: true });
     // tour pill (top right, only during a tour): the tour title and position open the map; × shows every slide again.
     // After a jump out of a tour it stays as a way back: it resumes the tour where it was left (B); × forgets it.
     const tourT = h("span", { class: "tourp-t" }),
@@ -3352,7 +3386,7 @@
       ksb,
       ccb,
       vcb,
-      ...(EMBED || PRESENTER ? [] : [pwb]),
+      ...(EMBED || PRESENTER ? [] : [pwb, tmb]),
       shBtn,
       moBtn,
       ...(wzBtn ? [wzBtn] : []),
@@ -3899,7 +3933,7 @@
       }
       if (tmr.open) {
         // the modal timer owns the keys, even if focus fell outside it (Escape included)
-        if (!tmr.contains(target)) e.key === "Escape" ? tmr.close() : tmrKey(e);
+        if (!tmr.contains(target)) e.key === "Escape" ? tmrClose() : tmrKey(e);
         return;
       }
       if (fz.open || smp.open || shr.open || wizOpen() || evdOpen()) return; // the search, map, share, wizard and evidence dialogs handle their own keys
@@ -4895,7 +4929,7 @@
         "div",
         { class: "smp-bar" },
         h("h2", { class: "smp-h" }, "Break timer"),
-        h("button", { class: "fz-x", type: "button", "aria-label": "Close timer (Esc)", "aria-keyshortcuts": "Escape Control+3", title: "Close timer (Esc or Ctrl+3)", onclick: () => tmr.close() }, "Esc")
+        h("button", { class: "fz-x", type: "button", "aria-label": "Close timer (Esc)", "aria-keyshortcuts": "Escape Control+3", title: "Close timer (Esc or Ctrl+3)", onclick: () => tmrClose() }, "Esc")
       ),
       h(
         "div",
@@ -4980,16 +5014,67 @@
       else ((tmrLeft = tmrRem()), (tmrPaused = true));
       tmrPaint();
     }
+    // Opening and closing animate as a View Transition where the browser has one; under reduced motion (OS setting,
+    // Q or motion=0), in a hidden tab or without the API the dialog opens and closes at once. The update runs exactly
+    // once; a newer transition skips an older one with an expected AbortError, and the class stays until the last ends.
+    let tmrVtLive = 0;
+    function tmrMotion(/** @type {() => void} */ update) {
+      const d = document;
+      if (typeof d.startViewTransition !== "function" || reducedMotion() || d.hidden) return update();
+      const root = d.documentElement;
+      let ran = false;
+      const once = () => {
+        if (ran) return;
+        ran = true;
+        update();
+      };
+      /** @type {Set<unknown>} */
+      const seen = new Set();
+      const report = (/** @type {unknown} */ e) => {
+        if ((e instanceof DOMException && e.name === "AbortError") || seen.has(e)) return;
+        seen.add(e);
+        console.error("cracktro: timer transition failed", e);
+      };
+      const end = () => {
+        if (--tmrVtLive <= 0) ((tmrVtLive = 0), root.classList.remove("tmr-vt"));
+        try {
+          once();
+        } catch (e) {
+          report(e);
+        }
+      };
+      tmrVtLive++;
+      root.classList.add("tmr-vt");
+      /** @type {ViewTransition} */
+      let vt;
+      try {
+        vt = d.startViewTransition(once);
+      } catch (e) {
+        report(e);
+        end();
+        return;
+      }
+      vt.updateCallbackDone.catch(report);
+      vt.ready.catch(report);
+      vt.finished.then(end, end);
+    }
+    // kiosk mode keeps running under the timer: its rotation holds while the dialog is open (see kioskArm)
     function openTimer(min = tmrMin) {
       if (EMBED || lobby) return;
       for (const d of [fz, smp, shr]) if (d.open) d.close();
-      if (kiosk) setKiosk(false);
       tmrStart(min);
-      if (!tmr.open) tmr.showModal();
       // keys go to the dialog, not the first button, so Space pauses instead of pressing it
-      tmr.focus({ preventScroll: true });
+      const show = () => {
+        if (!tmr.open) tmr.showModal();
+        tmr.focus({ preventScroll: true });
+      };
+      if (tmr.open) show();
+      else tmrMotion(show);
       clearInterval(tmrIv);
       tmrIv = setInterval(tmrPaint, 100);
+    }
+    function tmrClose() {
+      if (tmr.open) tmrMotion(() => tmr.open && tmr.close());
     }
     function tmrKey(e) {
       /** @type {any} */
@@ -4998,7 +5083,14 @@
       if (e.ctrlKey && !e.altKey && !e.metaKey && (e.code === "Digit3" || k === "3")) {
         e.preventDefault();
         e.stopPropagation(); // else the window's Ctrl+3 reopens it
-        tmr.close();
+        tmrClose();
+        return;
+      }
+      if (k === "Escape") {
+        // closed here (not natively) so it can animate; the window must not see it (notes, ink, kiosk take Escape)
+        e.preventDefault();
+        e.stopPropagation();
+        tmrClose();
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey || ((k === " " || k === "Enter") && target.closest?.("button"))) return;
@@ -5008,7 +5100,7 @@
       else if ((k === "r" || k === "R") && !e.repeat) tmrStart(tmrTotal / TMR_MIN);
       else if ((k === "t" || k === "T") && !e.repeat && !tmrTickBtn.hidden) tmrTickToggle();
       else if ((k === "m" || k === "M") && !e.repeat) toggleSound();
-      else return; // Escape closes the dialog natively
+      else return;
       e.preventDefault();
     }
     tmr.addEventListener("keydown", tmrKey);
@@ -5031,6 +5123,8 @@
       /** @type {any} */
       const active = document.activeElement;
       active?.blur?.();
+      // a kiosk slide gets a full dwell after the break
+      kioskArm();
     });
     for (const t of ["touchstart", "touchend"]) tmr.addEventListener(t, e => e.stopPropagation(), { passive: true });
 
