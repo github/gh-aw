@@ -822,54 +822,54 @@ func TestBuildAWFConfigJSONIncludesCopilotLiteralBYOKTarget(t *testing.T) {
 			name:      "HTTP scheme and port with default AWF",
 			baseURL:   "http://host.docker.internal:11434/v1",
 			wantHost:  "http://host.docker.internal:11434",
-			wantHosts: []string{"host.docker.internal:11434"},
+			wantHosts: []string{"host.docker.internal"},
 		},
 		{
 			name:      "HTTP at minimum supported AWF",
 			baseURL:   "http://host.docker.internal:11434/v1",
 			version:   string(constants.AWFHTTPAPITargetMinVersion),
 			wantHost:  "http://host.docker.internal:11434",
-			wantHosts: []string{"host.docker.internal:11434"},
+			wantHosts: []string{"host.docker.internal"},
 		},
 		{
 			name:      "HTTP with observed AWF version",
 			baseURL:   "http://host.docker.internal:11434/v1",
 			version:   "v0.28.70",
 			wantHost:  "http://host.docker.internal:11434",
-			wantHosts: []string{"host.docker.internal:11434"},
+			wantHosts: []string{"host.docker.internal"},
 		},
 		{
 			name:      "older AWF retains bare host and port",
 			baseURL:   "http://host.docker.internal:11434/v1",
 			version:   "v0.28.12",
 			wantHost:  "host.docker.internal:11434",
-			wantHosts: []string{"host.docker.internal:11434"},
+			wantHosts: []string{"host.docker.internal"},
 		},
 		{
 			name:      "unknown AWF version retains bare host and port",
 			baseURL:   "http://host.docker.internal:11434/v1",
 			version:   "custom-build",
 			wantHost:  "host.docker.internal:11434",
-			wantHosts: []string{"host.docker.internal:11434"},
+			wantHosts: []string{"host.docker.internal"},
 		},
 		{
 			name:      "latest AWF preserves HTTP",
 			baseURL:   "http://host.docker.internal:11434/v1",
 			version:   "latest",
 			wantHost:  "http://host.docker.internal:11434",
-			wantHosts: []string{"host.docker.internal:11434"},
+			wantHosts: []string{"host.docker.internal"},
 		},
 		{
 			name:      "HTTPS retains bare host and port",
 			baseURL:   "https://provider.example.com:8443/v1",
 			wantHost:  "provider.example.com:8443",
-			wantHosts: []string{"provider.example.com:8443"},
+			wantHosts: []string{"provider.example.com"},
 		},
 		{
 			name:      "bare host remains unchanged",
 			baseURL:   "provider.example.com:8080/v1",
 			wantHost:  "provider.example.com:8080",
-			wantHosts: []string{"provider.example.com:8080"},
+			wantHosts: []string{"provider.example.com"},
 		},
 		{
 			name:      "explicit api-target takes precedence over both URLs",
@@ -877,27 +877,27 @@ func TestBuildAWFConfigJSONIncludesCopilotLiteralBYOKTarget(t *testing.T) {
 			githubURL: "http://copilot.example.com:8080/v1",
 			apiTarget: "api.acme.ghe.com",
 			wantHost:  "api.acme.ghe.com",
-			wantHosts: []string{"host.docker.internal:11434", "api.acme.ghe.com"},
+			wantHosts: []string{"host.docker.internal", "api.acme.ghe.com"},
 		},
 		{
 			name:      "GitHub base URL takes precedence and remains host-only",
 			baseURL:   "https://provider.example.com/v1",
 			githubURL: "http://copilot.example.com:8080/v1",
 			wantHost:  "copilot.example.com:8080",
-			wantHosts: []string{"provider.example.com", "copilot.example.com:8080"},
+			wantHosts: []string{"provider.example.com", "copilot.example.com"},
 		},
 		{
 			name:      "non-BYOK HTTP GitHub base URL remains host-only",
 			githubURL: "http://copilot.example.com:8080/v1",
 			wantHost:  "copilot.example.com:8080",
-			wantHosts: []string{"copilot.example.com:8080"},
+			wantHosts: []string{"copilot.example.com"},
 		},
 		{
 			name:      "GitHub HTTPS URL is not changed by HTTP provider URL",
 			baseURL:   "http://host.docker.internal:11434/v1",
 			githubURL: "https://copilot.example.com",
 			wantHost:  "copilot.example.com",
-			wantHosts: []string{"host.docker.internal:11434", "copilot.example.com"},
+			wantHosts: []string{"host.docker.internal", "copilot.example.com"},
 		},
 		{
 			name:    "provider expression is not a literal target",
@@ -960,6 +960,7 @@ func TestBuildAWFConfigJSONIncludesCopilotLiteralBYOKTarget(t *testing.T) {
 			if parsed.Network != nil {
 				for _, host := range parsed.Network.AllowDomains {
 					assert.NotContains(t, host, "://", "firewall allowlist must remain host-only")
+					assert.NotContains(t, host, ":", "firewall domains must not contain ports")
 				}
 			}
 		})
@@ -995,7 +996,71 @@ func TestGetCopilotAllowlistTargets(t *testing.T) {
 					},
 				},
 			},
-			expected: []string{"localhost:11434"},
+			expected: []string{"localhost"},
+		},
+		{
+			name: "deduplicates targets with different ports after domain normalization",
+			workflowData: &WorkflowData{
+				EngineConfig: &EngineConfig{
+					ID:        "copilot",
+					APITarget: "http://host.docker.internal:8080",
+					Env: map[string]string{
+						constants.CopilotProviderBaseURL: "http://host.docker.internal:11434/v1",
+					},
+				},
+			},
+			expected: []string{"host.docker.internal"},
+		},
+		{
+			name: "strips userinfo and ports from provider and api targets",
+			workflowData: &WorkflowData{
+				EngineConfig: &EngineConfig{
+					ID:        "copilot",
+					APITarget: "user" + ":pw@" + "api.example.com:8080",
+					Env: map[string]string{
+						constants.CopilotProviderBaseURL: "https://user" + ":pw@" + "provider.example.com:11434/v1",
+					},
+				},
+			},
+			expected: []string{"provider.example.com", "api.example.com"},
+		},
+		{
+			name: "skips malformed targets while preserving valid targets",
+			workflowData: &WorkflowData{
+				EngineConfig: &EngineConfig{
+					ID:        "copilot",
+					APITarget: "api.example.com:invalid",
+					Env: map[string]string{
+						constants.CopilotProviderBaseURL: "https://provider.example.com:11434/v1",
+					},
+				},
+			},
+			expected: []string{"provider.example.com"},
+		},
+		{
+			name: "skips malformed provider authority",
+			workflowData: &WorkflowData{
+				EngineConfig: &EngineConfig{
+					ID:        "copilot",
+					APITarget: "api.example.com",
+					Env: map[string]string{
+						constants.CopilotProviderBaseURL: "http://[::1:11434/v1",
+					},
+				},
+			},
+			expected: []string{"api.example.com"},
+		},
+		{
+			name: "normalizes bracketed IPv6 provider host",
+			workflowData: &WorkflowData{
+				EngineConfig: &EngineConfig{
+					ID: "copilot",
+					Env: map[string]string{
+						constants.CopilotProviderBaseURL: "http://[::1]:11434/v1",
+					},
+				},
+			},
+			expected: []string{"::1"},
 		},
 		{
 			name: "deduplicates identical provider and api targets",
