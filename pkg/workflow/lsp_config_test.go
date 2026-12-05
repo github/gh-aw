@@ -230,6 +230,7 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 			"structural-diffs": true,
 			"servers": map[string]any{
 				"python": map[string]any{"command": "pyright-langserver", "args": []any{"--stdio"}, "version": "1.1.398", "fileExtensions": map[string]any{".py": "python"}},
+				"ruby":   map[string]any{"command": "solargraph", "args": []any{"stdio"}, "version": "0.48.0", "fileExtensions": map[string]any{".rb": "ruby"}},
 				"yaml":   map[string]any{"command": "custom-yaml", "version": "1.16.0", "fileExtensions": map[string]any{".yml": "yaml"}},
 			},
 		},
@@ -240,11 +241,14 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 	settings := buildCopilotSettingsContent(data)
 	require.Contains(t, settings, `"command":"custom-yaml"`)
 	require.Contains(t, settings, `"command":"pyright-langserver"`)
+	require.Contains(t, settings, `"ruby":{"command":"solargraph","args":["stdio"],"fileExtensions":{".rb":"ruby"},"version":"0.48.0"}`)
 	require.NotContains(t, settings, `".yaml"`)
 	agentSteps := stepsToString(NewLSPManager(data.LSP).GenerateInstallSteps(data))
 	require.Contains(t, agentSteps, "yaml-language-server@1.16.0")
 	require.Contains(t, agentSteps, "pyright@1.1.398")
+	require.Contains(t, agentSteps, "gem install solargraph -v 0.48.0")
 	require.NotContains(t, resolved.analysisServers, "python")
+	require.NotContains(t, resolved.analysisServers, "ruby")
 	require.Equal(t, "/tools/bin/yaml-language-server", resolved.analysisServers["yaml"].Command)
 	require.Contains(t, resolved.analysisServers["yaml"].FileExtensions, ".yaml")
 	data.LSPAnalysisServers = resolved.analysisServers
@@ -253,6 +257,8 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 	require.Contains(t, analysisSteps, "yaml-language-server@1.15.0")
 	require.NotContains(t, analysisSteps, "yaml-language-server@1.16.0")
 	require.NotContains(t, analysisSteps, "pyright")
+	require.NotContains(t, analysisSteps, "Setup Ruby")
+	require.NotContains(t, analysisSteps, "solargraph")
 	data.AI = "codex"
 	require.ErrorContains(t, NewCompiler().validateLSPSupport(data), "set tools.lsp.agent: false")
 }
