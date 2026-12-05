@@ -424,8 +424,7 @@ func isUnifiedSessionArtifactName(name string) bool {
 	if !ok {
 		return false
 	}
-	if strings.HasPrefix(prefix, "call-") {
-		id := strings.TrimPrefix(prefix, "call-")
+	if id, ok := strings.CutPrefix(prefix, "call-"); ok {
 		if len(id) == 0 || id[0] < '1' || id[0] > '9' {
 			return false
 		}
