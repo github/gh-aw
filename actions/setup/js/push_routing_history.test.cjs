@@ -1201,6 +1201,79 @@ describe("push_routing_history saves", () => {
     expect(reconciliation.unresolved).toContain(52);
   });
 
+  it("retries clean runs skipped by the definition budget until 50 verified runs clear the charges", async () => {
+    const contents = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`sha-${101 + i}:.github/workflows/triage.lock.yml`, `env:\n  GH_AW_ROUTING_GENERATION: "${GENERATION}"\n`]));
+    const github = fakeGitHub(null, { runs: Array.from({ length: 50 }, (_, i) => paginationRun(150 - i, { conclusion: "skipped", head_sha: `sha-${150 - i}` })), contents });
+    let state = {
+      ...emptyState("triage"),
+      generation: { hash: GENERATION, since_run: 1 },
+      last_run: 100,
+      reconciled_through: 100,
+      unexplained: 2,
+      unexplained_window: { runs: [99, 100], charged: [99, 100] },
+    };
+    let runs = [];
+    for (let n = 151; n <= 154; n += 1) {
+      const evidence = await listRuns({
+        githubClient: github,
+        owner: "octo",
+        repo: "repo",
+        workflowFile: "triage.lock.yml",
+        workflowPath: ".github/workflows/triage.lock.yml",
+        defaultBranch: "main",
+        runId: String(9000 + n),
+        runNumber: n,
+        state,
+        runs,
+        generation: GENERATION,
+      });
+      const result = applyRun(state, runs, {
+        workflow: "triage",
+        run: { id: String(9000 + n), number: n, attempt: 1 },
+        at: "2026-11-24T09:00:00Z",
+        generation: GENERATION,
+        mode: "observe",
+        scope: "copilot/cost/shared",
+        observation: null,
+        pair: null,
+        ...evidence,
+      });
+      state = result.state;
+      runs = trimRuns([...runs, ...result.lines]);
+      if (n === 151) {
+        expect(evidence.reconciliation.unresolved).toHaveLength(34);
+        expect(state.unresolved_runs).toHaveLength(34);
+        expect(state.unexplained).toBe(2);
+      }
+    }
+    expect(state.unresolved_runs).toEqual([]);
+    expect(state.unexplained).toBe(0);
+    expect(state.unexplained_window.runs).toHaveLength(50);
+    expect(github.calls.contents).toHaveLength(50);
+  });
+
+  it.each([false, true])("reports charge recovery without promising coverage recovery (workflow edit: %s)", async edited => {
+    const remote = bareRemote();
+    seedHistory(
+      remote,
+      {
+        ...emptyState("triage"),
+        generation: { hash: GENERATION, since_run: 1 },
+        last_run: 300,
+        reconciled_through: 0,
+        unexplained: 2,
+        unexplained_window: { runs: Array.from({ length: 49 }, (_, i) => 252 + i), charged: [], legacy: { count: 2, through: 251 } },
+      },
+      []
+    );
+    await save(remote, 301, "success", { generation: edited ? `${"c".repeat(64)}:${"d".repeat(64)}` : GENERATION });
+    expect(remoteState(remote)).toMatchObject({ unexplained: 0, reconciled_through: 0 });
+    const summary = global.core.summary.addRaw.mock.calls.map(([text]) => text).join("\n");
+    expect(summary).toContain("reconciliation_unverified");
+    expect(summary).not.toContain("exploration resumed");
+    if (!edited) expect(summary).toContain("unexplained-run pause cleared");
+  });
+
   it("verifies reconciled default-branch run definitions for sliding-window aging while keeping pull_request_target unsaved charges unverified", async () => {
     const remote = bareRemote();
     const OLD_GEN = `${"e".repeat(64)}:${"f".repeat(64)}`;

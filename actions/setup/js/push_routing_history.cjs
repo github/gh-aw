@@ -810,8 +810,8 @@ async function listRuns({
         if (jobs.length > 0 && (!writer || writer.conclusion === "success")) include = false;
       }
       if (include) {
-        if (!savedConclusion && hasVerifiableHeadSha(run) && !definitionCache.has(run.head_sha) && !attemptedShas.has(run.head_sha) && definitionBudget.remaining <= 0) {
-          // Defer non-saved runs whose definition lookup was skipped solely due to lookup budget exhaustion.
+        if ((!savedConclusion || num >= cleanWindowCutoff) && hasVerifiableHeadSha(run) && !definitionCache.has(run.head_sha) && !attemptedShas.has(run.head_sha) && definitionBudget.remaining <= 0) {
+          // Keep budget-skipped definition reads retryable, including clean runs that can age the window.
           unresolved.add(num);
           continue;
         }
@@ -989,12 +989,12 @@ async function main(options = {}) {
       }
     }
     const anomalies = [];
-    if (reconciliation.verified === false) anomalies.push("reconciliation_unverified");
+    if (reconciliation.verified === false || result.state.unexplained_window?.legacy?.ambiguous) anomalies.push("reconciliation_unverified");
     const unsavedCount = result.lines.filter(entry => entry.note === "unsaved" && entry.unexplained === true).length;
     if (unsavedCount > 0) anomalies.push(`charged ${unsavedCount} unsaved run(s)`);
     if (history.state.unexplained < 2 && result.state.unexplained >= 2) anomalies.push(`unexplained reached ${result.state.unexplained} (exploration paused)`);
     else if (history.state.unexplained >= 2 && result.state.unexplained < 2 && history.state.generation?.hash === result.state.generation?.hash) {
-      anomalies.push(`unexplained dropped to ${result.state.unexplained} (exploration resumed)`);
+      anomalies.push(`unexplained dropped to ${result.state.unexplained} (unexplained-run pause cleared; exploration still requires verified save coverage)`);
     }
     const prevIncumbent = history.state.scopes[config.scope]?.incumbent ?? null;
     const nextIncumbent = result.state.scopes[config.scope]?.incumbent ?? null;

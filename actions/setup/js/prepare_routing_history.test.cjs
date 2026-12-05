@@ -1385,6 +1385,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     };
     expect(isValidPersistedState(valid, "triage")).toBe(true);
     expect(isValidPersistedState(validWithUnverifiedAndLegacy, "triage")).toBe(true);
+    expect(isValidPersistedState({ ...valid, unexplained: 2 }, "triage")).toBe(true);
     expect(isValidPersistedState({ ...valid, unexplained_window: { runs: "bad", charged: [] } }, "triage")).toBe(false);
     // Tally mismatch: charged has 2 runs while unexplained claims 0.
     expect(isValidPersistedState({ ...valid, unexplained: 0, unexplained_window: { runs: [10, 11], charged: [10, 11] } }, "triage")).toBe(false);
@@ -1403,5 +1404,15 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       level: "balanced",
     });
     expect(resumed.explore).toMatchObject({ allowed: true, reason: "clear" });
+    const ambiguous = {
+      ...valid,
+      unexplained: 1,
+      unexplained_window: { runs: valid.unexplained_window.runs, charged: [], legacy: { count: 1, through: 1, ambiguous: true } },
+    };
+    expect(isValidPersistedState(ambiguous, "triage")).toBe(true);
+    expect(isValidPersistedState({ ...ambiguous, unexplained_window: { ...ambiguous.unexplained_window, legacy: { count: 1, through: 1, ambiguous: "yes" } } }, "triage")).toBe(false);
+    const run = { workflow: "triage", run: { id: "5200", number: 52, attempt: 1 }, at: "2026-11-27T10:10:00Z", generation: GEN_A, mode: "live", scope: "copilot/cost/balanced" };
+    expect(buildSummary({ state: ambiguous, run, level: "balanced" }).explore).toMatchObject({ allowed: false, reason: "listing_incomplete" });
+    expect(buildSummary({ state: ambiguous, run: { ...run, generation: GEN_B }, level: "balanced" }).explore).toMatchObject({ allowed: true, reason: "clear" });
   });
 });

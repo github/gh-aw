@@ -1318,6 +1318,68 @@ describe("50-run sliding unexplained-run window", () => {
     expect(edited.state.unexplained_window).toEqual({ runs: [201], charged: [] });
   });
 
+  it("carries scalar-only charges from an overlapping legacy writer for 50 more verified runs", () => {
+    let state = {
+      ...emptyState("triage"),
+      generation: { hash: GEN1, since_run: 1 },
+      last_run: 100,
+      reconciled_through: 100,
+      unexplained: 2,
+      unexplained_window: { runs: [100], charged: [100] },
+    };
+    let runs = [];
+    for (let n = 101; n <= 149; n += 1) {
+      const result = applyRun(state, runs, makeRun(n));
+      state = result.state;
+      runs = trimRuns([...runs, ...result.lines]);
+      expect(state.unexplained).toBe(2);
+    }
+    expect(state.unexplained_window.legacy).toEqual({ count: 1, through: 100 });
+    expect(applyRun(state, runs, makeRun(150)).state.unexplained).toBe(0);
+  });
+
+  it("anchors legacy migration at the first upgraded writer rather than the last pre-upgrade save", () => {
+    const old = { ...emptyState("triage"), generation: { hash: GEN1, since_run: 1 }, last_run: 100, reconciled_through: 100, unexplained: 2 };
+    const listing = Array.from({ length: 50 }, (_, i) => ({ id: String(101 + i), number: 101 + i, generation: GEN1, conclusion: "skipped" }));
+    let result = applyRun(old, [], makeRun(151, { listing, reconciliation: { verified: true, ceiling: 151 } }));
+    expect(result.state.unexplained_window.legacy).toEqual({ count: 2, through: 150 });
+    expect(result.state.unexplained).toBe(2);
+    let runs = result.lines;
+    for (let n = 152; n <= 199; n += 1) {
+      result = applyRun(result.state, runs, makeRun(n));
+      runs = trimRuns([...runs, ...result.lines]);
+    }
+    expect(result.state.unexplained).toBe(2);
+    expect(applyRun(result.state, runs, makeRun(200)).state.unexplained).toBe(0);
+  });
+
+  it.each([null, GEN1])("does not double-charge an evicted legacy failure with definition %s", generation => {
+    const old = { ...emptyState("triage"), generation: { hash: GEN1, since_run: 1 }, last_run: 100, reconciled_through: 0, unexplained: 1 };
+    const result = applyRun(
+      old,
+      [],
+      makeRun(101, {
+        listing: [{ id: "50", number: 50, conclusion: "failure", agent_ran: true, generation }],
+        reconciliation: { verified: true, ceiling: 101 },
+      })
+    );
+    expect(result.state.unexplained).toBe(1);
+    expect(result.lines.find(line => line.number === 50)).toMatchObject({ note: "unsaved", unexplained: false });
+    expect(result.state.unexplained_window.legacy).toEqual({ count: 1, through: 100, ambiguous: true });
+    let state = result.state;
+    let runs = result.lines;
+    for (let n = 102; n <= 151; n += 1) {
+      const next = applyRun(state, runs, makeRun(n));
+      state = next.state;
+      runs = trimRuns([...runs, ...next.lines]);
+    }
+    expect(state.unexplained_window.legacy.ambiguous).toBe(true);
+    expect(applyRun(state, runs, makeRun(152, { generation: GEN2 })).state.unexplained_window.legacy).toBeUndefined();
+    const reset = { ...state, reset_after_run: 151, unexplained: 0 };
+    delete reset.unexplained_window;
+    expect(applyRun(reset, runs, makeRun(152)).state.unexplained_window.legacy).toBeUndefined();
+  });
+
   it("records explicit generation and unexplained charge status on live receipt-denied, skip, and no_agent records", () => {
     const base = {
       ...emptyState("triage"),

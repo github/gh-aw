@@ -300,6 +300,7 @@ function buildSummary({ state: inputState, run, level, explore = null }) {
   if (beforeReset) denials.add("before_reset");
   if (olderDef) denials.add("older_definition");
   if (alreadyReconciled) denials.add("listing_incomplete");
+  if (state.unexplained_window?.legacy?.ambiguous) denials.add("listing_incomplete");
   if (state.unexplained >= UNEXPLAINED_STOP) denials.add("unexplained_runs");
   if (explore?.reason && explore.reason !== "clear") denials.add(explore.reason);
   if (denials.size > 0) {
@@ -427,13 +428,14 @@ function isValidPersistedState(parsed, workflow) {
         !Number.isSafeInteger(win.legacy.through) ||
         win.legacy.through < 0 ||
         (reset > 0 && win.legacy.through <= reset) ||
-        (cutoff > 0 && win.legacy.through < cutoff)
+        (win.legacy.ambiguous !== undefined && typeof win.legacy.ambiguous !== "boolean") ||
+        (win.legacy.ambiguous !== true && cutoff > 0 && win.legacy.through < cutoff)
       ) {
         return false;
       }
       legacyCount = win.legacy.count;
     }
-    if (win.charged.length + unverifiedCount + legacyCount !== parsed.unexplained) return false;
+    if (win.charged.length + unverifiedCount + legacyCount > parsed.unexplained) return false;
   }
   if (
     parsed.generation !== null &&

@@ -58,8 +58,9 @@ type routingHistoryState struct {
 }
 
 type routingUnexplainedLegacy struct {
-	Count   int64 `json:"count"`
-	Through int64 `json:"through"`
+	Count     int64 `json:"count"`
+	Through   int64 `json:"through"`
+	Ambiguous bool  `json:"ambiguous,omitempty"`
 }
 
 type routingUnexplainedWindow struct {
@@ -391,7 +392,7 @@ func routingScopeNextAction(scope *routingHistoryScope, allSuspended bool, curre
 	case currentMode == "observe" || (currentMode == "" && scope.LastRole != nil && *scope.LastRole == "observe"):
 		return "observe mode (ordinary pick runs)"
 	case unexplained >= 2:
-		return "exploration paused (2+ unexplained runs in the last 50; resumes automatically once fewer than 2 remain, or run gh aw routing reset)"
+		return "unexplained-run pause (2+ unexplained runs in the last 50; clears automatically once fewer than 2 remain; exploration also requires verified save coverage, or run gh aw routing reset)"
 	case len(suspendedBases) > 0 && !hasUsablePair && allSuspended:
 		return "all candidates suspended; check workflow health before resetting"
 	case len(suspendedBases) > 0 && !hasUsablePair:
@@ -482,10 +483,14 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 		NoTurnSkips: noTurnSkips, NoTurnCapacities: noTurnCapacities, Scopes: []RoutingScopeStatus{}, Recent: recent,
 	}
 	currentMode := latestRecordedMode(state.Generation, lines)
+	coveragePending := state.ReconciledThrough == nil || *state.ReconciledThrough < state.LastRun || (state.UnresolvedRuns != nil && len(*state.UnresolvedRuns) > 0) || (state.UnexplainedWindow != nil && state.UnexplainedWindow.Legacy != nil && state.UnexplainedWindow.Legacy.Ambiguous)
 	hasLiveScope, hasAllSuspended := false, false
 	var primaryRecommendation string
 	for _, name := range slices.Sorted(maps.Keys(state.Scopes)) {
 		view := buildRoutingScopeStatus(name, state.Scopes[name], currentMode, state.Unexplained)
+		if currentMode != "observe" && coveragePending {
+			view.NextAction = "exploration requires verified save coverage; run gh aw routing reset if bounded reconciliation cannot resolve it"
+		}
 		hasAllSuspended = hasAllSuspended || view.AllSuspended
 		scopeLive := currentMode == "live" || (currentMode == "" && view.LastRole != nil && *view.LastRole != "observe")
 		if scopeLive {
@@ -501,6 +506,9 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 			status.Recommendation = &primaryRecommendation
 		}
 		status.Note = liveRoutingStatusNote(hasAllSuspended, state.Unexplained)
+		if coveragePending {
+			status.Note += " Warning: save reconciliation is incomplete or ambiguous; clearing the unexplained-run pause does not clear this coverage guard."
+		}
 	}
 	return status
 }
@@ -536,7 +544,7 @@ func liveRoutingStatusNote(hasAllSuspended bool, unexplained int64) string {
 	case hasAllSuspended:
 		return "Warning: at least one scope served all_suspended on its last run; every candidate failing usually indicates a workflow issue rather than a model regression."
 	case unexplained >= 2:
-		return "Last recorded live run paused exploration with 2 or more unexplained runs in the 50-run sliding window; exploration resumes automatically once fewer than 2 remain, or run gh aw routing reset to resume immediately."
+		return "Last recorded live run paused exploration with 2 or more unexplained runs in the 50-run sliding window; the unexplained-run pause clears automatically once fewer than 2 remain. Exploration also requires verified save coverage; run gh aw routing reset to clear both guards."
 	default:
 		return "Last recorded run used live routing learning; each scope shows its incumbent and next action if live learning remains enabled."
 	}

@@ -37,7 +37,7 @@ const LIVE_ROLES = new Set(["serve", "test", "probe", "ordinary"]);
  * @typedef {{ since_seq: number, pending: number }} Suspension
  * @typedef {{ history: HistoryEntry[], credits: number | null, model_credits: number | null, bills: number, streak: number, tests: number, suspended: Suspension | null, seen: string, summary: { runs: number, rate: number, hopeful: number } | null }} PairRecord
  * @typedef {{ incumbent: string | null, last_role: string | null, last_live_role?: string | null, last_reason?: string, last_success_seq: number, pairs: Record<string, PairRecord> }} ScopeRecord
- * @typedef {{ count: number, through: number }} UnexplainedLegacy
+ * @typedef {{ count: number, through: number, ambiguous?: boolean }} UnexplainedLegacy
  * @typedef {{ runs: number[], charged: number[], unverified?: number[], legacy?: UnexplainedLegacy }} UnexplainedWindow
  * @typedef {{ v: number, workflow: string, seq: number, generation: { hash: string, since_run: number } | null, reset_after_run: number, last_run: number, reconciled_through?: number, unresolved_runs?: number[], unexplained: number, unexplained_window?: UnexplainedWindow, scopes: Record<string, ScopeRecord>, updated: { run: string | null, at: string } | null }} HistoryState
  * @typedef {{ run: string, number: number, attempt: number | null, at: string, generation: string | null, scope: string | null, mode: string | null, role: string | null, pair: string | null, outcome: string | null, credits: number | null, counted: boolean, unexplained?: boolean, note: string | null, reason?: string, capacity?: number, quality?: string, environment?: string, errors?: string[] }} RunLine
@@ -404,10 +404,12 @@ function sortedRunNumbers(values, minExclusive) {
  * forward any non-zero pre-window `state.unexplained` count anchored at the highest pre-cutover
  * run number so it stays active until 50 verified post-cutover runs displace it.
  * @param {HistoryState} state
+ * @param {number} cutoverRun
  * @returns {{ runs: Set<number>, charged: Set<number>, unverified: Set<number>, legacy: UnexplainedLegacy | null }}
  */
-function initUnexplainedWindow(state) {
+function initUnexplainedWindow(state, cutoverRun) {
   const reset = state.reset_after_run;
+  const through = Math.max(state.last_run, state.reconciled_through || 0, cutoverRun - 1);
   const raw = state.unexplained_window;
   if (raw && typeof raw === "object" && !Array.isArray(raw)) {
     const runs = new Set(sortedRunNumbers(raw.runs, reset));
@@ -427,16 +429,18 @@ function initUnexplainedWindow(state) {
       !(reset > 0 && rawLegacy.through <= reset)
     ) {
       legacy = { count: rawLegacy.count, through: rawLegacy.through };
+      if (rawLegacy.ambiguous === true) legacy.ambiguous = true;
+    }
+    // A still-running pre-upgrade writer can charge the scalar without updating the window.
+    const extra = state.unexplained - charged.size - unverified.size - (legacy?.count || 0);
+    if (extra > 0) {
+      legacy = { count: (legacy?.count || 0) + extra, through: Math.max(legacy?.through || 0, through), ...(legacy?.ambiguous ? { ambiguous: true } : {}) };
     }
     return { runs, charged, unverified, legacy };
   }
   /** @type {UnexplainedLegacy | null} */
   let legacy = null;
   if (Number.isSafeInteger(state.unexplained) && state.unexplained > 0) {
-    const through = Math.max(
-      Number.isSafeInteger(state.last_run) && state.last_run > 0 ? state.last_run : 0,
-      typeof state.reconciled_through === "number" && Number.isSafeInteger(state.reconciled_through) && state.reconciled_through > 0 ? state.reconciled_through : 0
-    );
     if (!(reset > 0 && through <= reset)) {
       legacy = { count: state.unexplained, through };
     }
@@ -467,7 +471,7 @@ function finalizeUnexplainedWindow(win, resetAfterRun, maxWindow) {
     .filter(n => Number.isSafeInteger(n) && n > 0 && n > resetAfterRun && !runSet.has(n) && n >= cutoff)
     .sort((a, b) => a - b)
     .slice(-maxWindow);
-  const legacy = win.legacy && win.legacy.count > 0 && !(resetAfterRun > 0 && win.legacy.through <= resetAfterRun) && (cutoff === 0 || win.legacy.through >= cutoff) ? { count: win.legacy.count, through: win.legacy.through } : null;
+  const legacy = win.legacy && win.legacy.count > 0 && !(resetAfterRun > 0 && win.legacy.through <= resetAfterRun) && (win.legacy.ambiguous || cutoff === 0 || win.legacy.through >= cutoff) ? { ...win.legacy } : null;
   /** @type {UnexplainedWindow} */
   const serialized = { runs, charged };
   if (unverified.length > 0) serialized.unverified = unverified;
@@ -560,7 +564,6 @@ function applyRun(input, runs, run, options = {}) {
     preserveReconciliation();
     return finish();
   }
-  let edited = false;
   if (state.generation === null) {
     state.generation = { hash: run.generation, since_run: number };
   } else if (run.generation !== state.generation.hash) {
@@ -573,10 +576,9 @@ function applyRun(input, runs, run, options = {}) {
     state.unexplained = 0;
     delete state.unexplained_window;
     state.generation = { hash: run.generation, since_run: number };
-    edited = true;
   }
 
-  const win = edited ? { runs: new Set(), charged: new Set(), unverified: new Set(), legacy: null } : initUnexplainedWindow(state);
+  const win = initUnexplainedWindow(state, number);
   /** @param {number} runNumber @param {boolean} charged */
   const recordVerifiedWindowRun = (runNumber, charged) => {
     if (!Number.isSafeInteger(runNumber) || runNumber <= 0 || runNumber <= state.reset_after_run) return;
@@ -674,6 +676,14 @@ function applyRun(input, runs, run, options = {}) {
       continue;
     }
     if (other.agent_ran) {
+      if (win.legacy && other.number <= win.legacy.through && !win.charged.has(other.number) && !win.unverified.has(other.number)) {
+        // An evicted failure may already be included in the unidentified legacy count.
+        // Do not charge it twice or claim automatic recovery without a proven identity.
+        win.legacy.ambiguous = true;
+        lines.push(line("unsaved", { run: other.id, number: other.number, attempt: 1, generation: otherGeneration, unexplained: false }));
+        written.add(other.id);
+        continue;
+      }
       lines.push(line("unsaved", { run: other.id, number: other.number, attempt: 1, generation: otherGeneration, unexplained: true }));
       if (otherGeneration === state.generation.hash) {
         recordVerifiedWindowRun(other.number, true);

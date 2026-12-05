@@ -578,5 +578,30 @@ func TestRoutingStatusSurfacesSlidingUnexplainedWindow(t *testing.T) {
 	require.NoError(t, printRoutingStatus(&text, status))
 	assert.Contains(t, text.String(), "Unexplained: 3 in last 50 runs (3/50 verified runs tracked, 1 unverified-definition, 1 carried forward)")
 	assert.Contains(t, text.String(), "50-run sliding window")
-	assert.Contains(t, text.String(), "resumes automatically once fewer than 2 remain")
+	assert.Contains(t, text.String(), "pause clears automatically once fewer than 2 remain")
+	assert.Contains(t, text.String(), "Exploration also requires verified save coverage")
+}
+
+func TestRoutingStatusKeepsCoverageWarningAfterChargeRecovery(t *testing.T) {
+	t.Parallel()
+	role := "serve"
+	floor := int64(100)
+	state := &routingHistoryState{
+		LastRun: 350, ReconciledThrough: &floor,
+		Scopes: map[string]*routingHistoryScope{"shared": {LastRole: &role, Pairs: map[string]*routingHistoryPair{}}},
+	}
+	for _, count := range []int64{2, 0} {
+		state.Unexplained = count
+		status := buildRoutingStatus("triage", "branch", "head", state, nil)
+		assert.Contains(t, status.Note, "save reconciliation is incomplete")
+		assert.NotContains(t, status.Note, "exploration resumes")
+		assert.Contains(t, status.Scopes[0].NextAction, "requires verified save coverage")
+	}
+	floor = state.LastRun
+	state.UnexplainedWindow = &routingUnexplainedWindow{Legacy: &routingUnexplainedLegacy{Count: 1, Through: 100, Ambiguous: true}}
+	status := buildRoutingStatus("triage", "branch", "head", state, nil)
+	assert.Contains(t, status.Note, "save reconciliation is incomplete or ambiguous")
+	state.UnexplainedWindow = nil
+	status = buildRoutingStatus("triage", "branch", "head", state, nil)
+	assert.NotContains(t, status.Note, "save reconciliation is incomplete")
 }
