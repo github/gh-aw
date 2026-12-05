@@ -57,6 +57,7 @@ First load `SKILL.md` and `brand.md`. `mechanics.md` describes the band `THEME`s
    | `transpose` | shift in semitones |
    | `echo` | delay multiplier; 0 is dry |
    | `volume` | master volume multiplier |
+   | `ui` | button-click feedback multiplier (default 1, already subtle); 0 silences clicks |
    | `music` | `false` plays only the transition whoosh; a `music` key of the synth declaration (such as `title`, `process`, `finale`) plays that theme for every band |
 
    Grep `CracktroDeck.synth(` and read its `music` keys.
