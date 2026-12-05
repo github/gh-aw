@@ -47,6 +47,167 @@ describe("Unified conclusion session", () => {
     return target;
   }
 
+  describe("structural diff evidence", () => {
+    const { diffStructuralSnapshots } = req("./lsp_structural_diff.cjs");
+    const pathId = `p1:${"1".repeat(64)}`;
+    const secondPathId = `p1:${"4".repeat(64)}`;
+    const fingerprint = `s1:${"2".repeat(64)}`;
+    const directory = () => path.join(root, "analysis-download");
+    const contents = () => ({
+      version: 1,
+      status: "partial",
+      provenance: { source: "agent-worktree-snapshots", analysis: "isolated-lsp", attested: false },
+      observations: [
+        { pathId, change: "modified", mode: "mixed", fingerprint, edits: [{ operation: "added", fingerprint, evidence: ["symbols"] }], omittedEdits: 0 },
+        { pathId: secondPathId, change: "added", mode: "structural", fingerprint, edits: [{ operation: "added", fingerprint, evidence: ["symbols"] }], omittedEdits: 0 },
+        { pathId: `p1:${"3".repeat(64)}`, change: "deleted", mode: "unavailable", fingerprint: null, edits: [], omittedEdits: 0 },
+      ],
+      groups: [{ fingerprint, operation: "added", occurrences: 2, pathIds: [pathId, secondPathId] }],
+      summary: { inputFiles: 3, structuralFiles: 1, mixedFiles: 1, textualFiles: 0, unavailableFiles: 1, unchangedFiles: 0, skippedFiles: 0, groups: 1, omittedGroups: 0 },
+      coverage: {
+        symbols: { available: 2, partial: 0, unsupported: 0, missing: 2 },
+        semanticTokens: { available: 0, partial: 1, unsupported: 0, missing: 3 },
+        selectionRanges: { available: 0, partial: 0, unsupported: 1, missing: 3 },
+        references: { available: 0, partial: 0, unsupported: 0, missing: 4 },
+      },
+      capture: { skippedFiles: 1 },
+    });
+    const structuralEvents = events => events.filter(event => event.type.startsWith("structural_diff."));
+    const persist = options => {
+      writeUnifiedSession({ rootDir: root, ...options });
+      const text = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
+      expect(validateSession(text)).toBeGreaterThan(0);
+      return {
+        text,
+        events: text
+          .trimEnd()
+          .split("\n")
+          .map(line => JSON.parse(line)),
+      };
+    };
+
+    it("publishes only allowlisted artifact fields as untimed, typed events with collector provenance", () => {
+      const clean = contents();
+      const artifact = contents();
+      artifact.provenance.command = "PRIVATE_SOURCE";
+      artifact.observations[0].path = "PRIVATE_PATH";
+      artifact.observations[0].edits[0].rawSource = "PRIVATE_SOURCE";
+      artifact.groups[0].metadata = { authorization: "PRIVATE_TOKEN" };
+      artifact.coverage.symbols.detail = "PRIVATE_SYMBOL";
+      artifact.summary.stdout = "::add-mask::unregistered-mask";
+      write("analysis-download/structural-diffs.json", artifact);
+      const { text, events } = persist({ structuralDiffs: { directory: directory() } });
+      const { observations, groups, ...coverage } = clean;
+      expect(structuralEvents(events)).toEqual(
+        [{ type: "structural_diff.coverage", data: coverage }, ...observations.map(data => ({ type: "structural_diff.observation", data })), ...groups.map(data => ({ type: "structural_diff.group", data }))].map((event, index) => ({
+          ...event,
+          provenance: { component: "structural_diff", phase: "conclusion", path: "structural-diffs.json", index },
+        }))
+      );
+      expect(text).not.toMatch(/PRIVATE_|unregistered-mask/);
+    });
+
+    it("does not trust structural diff claims from the agent or auto-load unconfigured files", () => {
+      write("structural-diffs.json", contents());
+      write("agent-session.jsonl", [
+        { type: "assistant.message", data: { content: "keep conversation" } },
+        { type: "structural_diff.observation", data: contents().observations[0], provenance: { component: "structural_diff", phase: "conclusion" } },
+      ]);
+      const disabled = collectUnifiedSession({ rootDir: root });
+      expect(disabled.events.some(event => event.type === "assistant.message")).toBe(true);
+      expect(structuralEvents(disabled.events)).toEqual([]);
+      const enabled = collectUnifiedSession({ rootDir: root, structuralDiffs: {}, warn: vi.fn() });
+      expect(structuralEvents(enabled.events).map(event => event.data)).toEqual([{ version: 1, status: "unavailable", reason: "download_unavailable" }]);
+    });
+
+    it("accepts the bounded producer's actual textual and unavailable reports", () => {
+      const { provenance } = contents();
+      const source = "private source in a textual edit";
+      const result = diffStructuralSnapshots([{ path: "private/real-path.ts", before: null, after: { text: source } }]);
+      write("analysis-download/structural-diffs.json", { ...result, status: "partial", provenance, capture: { skippedFiles: 0 } });
+      const options = { structuralDiffs: { directory: directory() } };
+      const { text, events } = persist(options);
+      expect(structuralEvents(events)).toMatchObject([
+        { type: "structural_diff.coverage", data: { status: "partial", summary: { textualFiles: 1 } } },
+        { type: "structural_diff.observation", data: result.observations[0] },
+      ]);
+      expect(text).not.toContain(source);
+      expect(text).not.toContain("private/real-path.ts");
+
+      write("analysis-download/structural-diffs.json", { ...diffStructuralSnapshots([]), status: "unavailable", provenance, capture: { skippedFiles: 1 } });
+      expect(structuralEvents(persist(options).events)).toMatchObject([{ type: "structural_diff.coverage", data: { status: "unavailable", capture: { skippedFiles: 1 } } }]);
+    });
+
+    it.each([
+      ["absent", "missing_artifact", () => fs.mkdirSync(directory())],
+      ["malformed JSON", "invalid_artifact", () => write("analysis-download/structural-diffs.json", "SECRET_ARTIFACT{")],
+      ["oversized", "invalid_artifact", () => write("analysis-download/structural-diffs.json", JSON.stringify(contents()).padEnd(512 * 1024 + 1))],
+      [
+        "symlink",
+        "invalid_artifact",
+        () => {
+          const outside = write("other/structural-diffs.json", contents());
+          fs.mkdirSync(directory());
+          fs.symlinkSync(outside, path.join(directory(), "structural-diffs.json"));
+        },
+      ],
+      [
+        "invalid nested digest",
+        "invalid_artifact",
+        () => {
+          const artifact = contents();
+          artifact.observations[0].edits[0].fingerprint = `${fingerprint}\n`;
+          write("analysis-download/structural-diffs.json", artifact);
+        },
+      ],
+      [
+        "too many edits",
+        "invalid_artifact",
+        () => {
+          const artifact = contents();
+          artifact.observations[0].edits = Array(17).fill(artifact.observations[0].edits[0]);
+          write("analysis-download/structural-diffs.json", artifact);
+        },
+      ],
+      [
+        "an attestation claim",
+        "invalid_artifact",
+        () => {
+          const artifact = contents();
+          artifact.provenance.attested = true;
+          write("analysis-download/structural-diffs.json", artifact);
+        },
+      ],
+      [
+        "a group unsupported by the edit occurrences",
+        "invalid_artifact",
+        () => {
+          const artifact = contents();
+          artifact.groups[0].occurrences++;
+          write("analysis-download/structural-diffs.json", artifact);
+        },
+      ],
+      [
+        "a masked digest",
+        "redacted",
+        () => {
+          write("analysis-download/structural-diffs.json", contents());
+          write("agent-stdio.log", `::add-mask::${fingerprint}\n`);
+        },
+      ],
+    ])("retains the ordinary session on %s evidence", (_label, reason, prepare) => {
+      prepare();
+      write("agent-session.jsonl", [{ type: "assistant.message", data: { content: "keep conversation" } }]);
+      const warn = vi.fn();
+      const { text, events } = persist({ structuralDiffs: { directory: directory() }, warn });
+      expect(events.some(event => event.type === "assistant.message")).toBe(true);
+      expect(structuralEvents(events).map(event => event.data)).toEqual([{ version: 1, status: "unavailable", reason }]);
+      expect(warn).toHaveBeenCalledWith(`Unified session: structural_diff_${reason} in structural-diffs.json`);
+      expect(text).not.toContain("SECRET_ARTIFACT");
+      expect(text).not.toContain(fingerprint);
+    });
+  });
+
   it("finalizes collected sources as a session artifact", () => {
     const result = finalizeUnifiedSession({
       sources: [],

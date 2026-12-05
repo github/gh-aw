@@ -14,6 +14,42 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestConclusionStructuralDiffEvidenceIntake(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		enabled bool
+		on      string
+		prefix  string
+	}{
+		{name: "disabled", on: "on: workflow_dispatch"},
+		{name: "enabled", enabled: true, on: "on: workflow_dispatch"},
+		{name: "reusable workflow", enabled: true, on: "on:\n  workflow_call:", prefix: "${{ needs.activation.outputs.artifact_prefix }}"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := &WorkflowData{AI: "copilot", On: tc.on, SafeOutputs: &SafeOutputsConfig{}, LSPStructuralDiffs: tc.enabled}
+			job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
+			require.NoError(t, err)
+			require.NotNil(t, job)
+			steps := strings.Join(job.Steps, "")
+			require.Contains(t, job.If, "always()")
+			require.NotContains(t, job.If, "needs.structural_diffs.result")
+			if !tc.enabled {
+				require.NotContains(t, job.Needs, "structural_diffs")
+				require.NotContains(t, steps, "GH_AW_STRUCTURAL_DIFFS_DIRECTORY")
+				require.NotContains(t, steps, "Download structural diff evidence")
+				return
+			}
+			require.Contains(t, job.Needs, "structural_diffs")
+			require.Contains(t, steps, "Download structural diff evidence\n        id: download-structural-diffs\n        if: always() && needs.structural_diffs.result == 'success' && needs.structural_diffs.outputs.produced == 'true' && steps.prepare-structural-diff-download.outcome == 'success'\n        continue-on-error: true\n")
+			require.Contains(t, steps, "          name: "+tc.prefix+"structural-diffs\n")
+			require.Contains(t, steps, "          path: ${{ steps.prepare-structural-diff-download.outputs.directory }}\n")
+			require.Contains(t, steps, "GH_AW_STRUCTURAL_DIFFS_DIRECTORY: ${{ steps.download-structural-diffs.outcome == 'success'")
+			require.Contains(t, steps, "await main({ structuralDiffs: { directory: process.env.GH_AW_STRUCTURAL_DIFFS_DIRECTORY } });")
+			require.Less(t, strings.Index(steps, "Download structural diff evidence"), strings.Index(steps, "Generate usage activity summary and unified session"))
+		})
+	}
+}
+
 func TestUnifiedSessionAgentArtifactPaths(t *testing.T) {
 	for _, id := range []string{"claude", "copilot", "codex", "gemini", "pi"} {
 		t.Run(id, func(t *testing.T) {

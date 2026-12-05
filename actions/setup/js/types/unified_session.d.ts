@@ -1048,8 +1048,79 @@ export interface CollectionData {
   absentComponents: string[];
 }
 
+/** @pattern ^p1:[a-f0-9]{64}(?![\s\S]) */
+export type StructuralDiffPathId = string;
+/** @pattern ^s1:[a-f0-9]{64}(?![\s\S]) */
+export type StructuralDiffFingerprint = string;
+export type StructuralDiffOperation = "added" | "deleted" | "modified";
+export type StructuralDiffFeature = "symbols" | "semanticTokens" | "selectionRanges" | "references";
+
+export interface StructuralDiffEdit {
+  operation: StructuralDiffOperation;
+  fingerprint: StructuralDiffFingerprint;
+  /** @maxItems 4 @uniqueItems true */
+  evidence: StructuralDiffFeature[];
+}
+
+export interface StructuralDiffObservationData {
+  pathId: StructuralDiffPathId;
+  change: StructuralDiffOperation;
+  mode: "structural" | "mixed" | "textual" | "unavailable";
+  fingerprint: StructuralDiffFingerprint | null;
+  /** @maxItems 16 */
+  edits: StructuralDiffEdit[];
+  omittedEdits: SessionCount;
+}
+
+export interface StructuralDiffGroupData {
+  fingerprint: StructuralDiffFingerprint;
+  operation: StructuralDiffOperation;
+  /** @minimum 2 @maximum 1024 @multipleOf 1 */
+  occurrences: number;
+  /** @minItems 2 @maxItems 64 @uniqueItems true */
+  pathIds: StructuralDiffPathId[];
+}
+
+export interface StructuralDiffFeatureCounts {
+  available: SessionCount;
+  partial: SessionCount;
+  unsupported: SessionCount;
+  missing: SessionCount;
+}
+
+export interface StructuralDiffSummary {
+  inputFiles: SessionCount;
+  structuralFiles: SessionCount;
+  mixedFiles: SessionCount;
+  textualFiles: SessionCount;
+  unavailableFiles: SessionCount;
+  unchangedFiles: SessionCount;
+  skippedFiles: SessionCount;
+  groups: SessionCount;
+  omittedGroups: SessionCount;
+}
+
+export type StructuralDiffCoverageData =
+  | {
+      version: 1;
+      status: "complete" | "partial" | "unavailable";
+      /** Describes the evidence sources, not an attestation of agent edits. */
+      provenance: { source: "agent-worktree-snapshots"; analysis: "isolated-lsp"; attested: false };
+      summary: StructuralDiffSummary;
+      coverage: Record<StructuralDiffFeature, StructuralDiffFeatureCounts>;
+      capture?: { skippedFiles: SessionCount };
+    }
+  | {
+      version: 1;
+      status: "unavailable";
+      reason: "download_unavailable" | "missing_artifact" | "invalid_artifact" | "redacted";
+    };
+
 /** Known essential payloads. Unknown native extensions remain open. */
 export interface UnifiedSessionEventDataMap {
+  "structural_diff.observation": StructuralDiffObservationData;
+  "structural_diff.group": StructuralDiffGroupData;
+  "structural_diff.coverage": StructuralDiffCoverageData;
   "durable.restore": DurableRestoreData;
   "durable.session": DurableStartupData;
   "workflow.job_result": WorkflowJobResultData;
