@@ -44,6 +44,9 @@ func TestResolveSecretValueForSet(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			if tt.fromFlag != "" {
+				t.Parallel()
+			}
 			// Set up environment
 			if tt.envValue != "" {
 				t.Setenv(tt.fromEnv, tt.envValue)
@@ -132,6 +135,7 @@ func TestEncryptWithPublicKeyInvalidKey(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			_, err := encryptWithPublicKey(tt.key, tt.plaintext)
 			if err == nil {
 				t.Fatal("encryptWithPublicKey() expected error, got nil")
