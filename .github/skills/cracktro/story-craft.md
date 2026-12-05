@@ -80,7 +80,8 @@ Never empty.
   grouping and bubble weights must not imply unmeasured ownership, contributions or team size.
 
 `layout` is `"<archetype>: detail"`, where the archetype is a `slide-patterns.md` Archetypes heading,
-`Concept manifesto`, `Guide board` or `custom`; the checker uses it to flag repeated structure + layout pairs.
+`Concept manifesto`, `Guide board` or `custom: <structure name>` (a bare `custom` fails); the checker uses it to
+flag repeated structure + layout pairs and same-band layout repeats, custom names included.
 Recipes for charts, encoding and honest uncertainty: `data-stories.md`. Archetypes and step engines:
 `slide-patterns.md`.
 

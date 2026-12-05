@@ -83,10 +83,11 @@ slide text still follows `content-rules.md`. Never name people anywhere.
 ## Deck inventory
 
 The checker prints the inventory (slide, band, patterns, structure, metaphor world, layout, interaction)
-with `--inventory`. Read it before stage 5 and at review: it fails on a reused metaphor world and on a missing
-band in `refresh/deck.json`, and warns when a structure + layout pair repeats more than twice or adjacent slides
-in a band share a primary pattern. Repetition is allowed only as a deliberate motif or callback named in
-`refresh/deck.json`.
+with `--inventory`. Read it before stage 5 and at review: it fails on a reused metaphor world, on a missing
+band in `refresh/deck.json` and on two slides in a planned band sharing a layout archetype or `custom: <name>`
+(unless the band's `layoutRepeats` maps it to a reason), and warns when a structure + layout pair repeats more than
+twice or adjacent slides in a band share a primary pattern. Repetition is allowed only as a deliberate motif,
+callback or justified layout repeat named in `refresh/deck.json`.
 
 ## Three levels
 
