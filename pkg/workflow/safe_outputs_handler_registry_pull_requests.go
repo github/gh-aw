@@ -248,6 +248,11 @@ func buildCreatePullRequestHandlerConfig(cfg *SafeOutputsConfig) map[string]any 
 	}
 	c := cfg.CreatePullRequests
 	builder := newCreatePullRequestHandlerConfigBuilder(cfg, c)
+	if c.Review != nil {
+		builder.AddDefault("review", newHandlerConfigBuilder().
+			AddTemplatableString("github-token", resolveHandlerGitHubTokenWithStepID(c.Review.GitHubApp, "create-pull-request-review-app-token", c.Review.GitHubToken)).
+			Build())
+	}
 	builder.AddIfTrue("allow_full_history_fetch", c.AllowFullHistoryFetch)
 	// Stacked pull requests are enabled by default; only emit the flag when disabled
 	// (e.g. GitHub Enterprise Server instances without stacked pull request support).
