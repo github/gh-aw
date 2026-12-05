@@ -112,7 +112,6 @@ safe-outputs:
     create-issue-artifact:
       target: "*"
       max: 1
-      github-token: ${{ secrets.GITHUB_TOKEN }}
     create-discussion:
       category: announcements
       labels: [ai-generated]
