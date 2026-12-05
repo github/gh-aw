@@ -247,9 +247,10 @@ func TestReviewStepTokenReferences(t *testing.T) {
 			var consumer []string
 			compiler.addHandlerManagerConfigEnvVar(&consumer, data)
 			steps := []string{"      - name: Use\n        env:\n" + strings.Join(consumer, "") + "        run: echo use\n"}
-			if tc.producer == "early" {
+			switch tc.producer {
+			case "early":
 				steps = append([]string{mint}, steps...)
-			} else if tc.producer == "late" {
+			case "late":
 				steps = append(steps, mint)
 			}
 			require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "safe_outputs", Steps: steps}))
