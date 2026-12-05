@@ -1759,6 +1759,33 @@ test("runs a ZoomIt-style break timer from the slide map or Ctrl+3", async ({ pa
   await expect(timer).toBeFocused();
 });
 
+test("animates the break timer in and out as a view transition unless motion is reduced", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/gh-aw/cracktro/");
+  const timer = page.getByRole("dialog", { name: "Break timer" });
+  const press = () =>
+    page.evaluate(() => {
+      dispatchEvent(new KeyboardEvent("keydown", { key: "3", code: "Digit3", ctrlKey: true, bubbles: true }));
+      return { open: (document.querySelector("dialog.tmr") as HTMLDialogElement).open, vt: document.documentElement.classList.contains("tmr-vt") };
+    });
+  // the dialog opens in the transition's update, after the old state is captured
+  expect(await press()).toEqual({ open: false, vt: true });
+  await expect(timer).toBeVisible();
+  await expect(timer).toHaveCSS("view-transition-name", "cracktro-timer");
+  await expect(page.locator("html")).not.toHaveClass(/\btmr-vt\b/);
+  await page.keyboard.press("Escape");
+  await expect(timer).toBeHidden();
+  await expect(page.locator("html")).not.toHaveClass(/\btmr-vt\b/);
+  // reduced motion (and browsers without the API) open and close it at once
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await press()).toEqual({ open: true, vt: false });
+  await page.keyboard.press("Escape");
+  await expect(timer).toBeHidden();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => ((document as any).startViewTransition = undefined));
+  expect(await press()).toEqual({ open: true, vt: false });
+});
+
 test("keeps an example in a view only together with its pattern slide", async ({ page }) => {
   const view = (s: string[]) => Buffer.from(JSON.stringify({ s })).toString("base64url");
   await page.goto(`/gh-aw/cracktro/#github-agentic-workflows&view=${view(["github-agentic-workflows", "repo-assist"])}`);
@@ -2691,6 +2718,25 @@ test.describe("reusable runtime", () => {
     await expect(page.locator(".smp")).toBeHidden();
     await expect(heading(page)).toHaveText("Alpha");
     await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
+
+    // the kiosk dock's break timer opens over kiosk mode without stopping it; the slide holds, then gets a full dwell
+    const timer = page.getByRole("dialog", { name: "Break timer" });
+    await page.getByRole("button", { name: "Break timer (Ctrl+3)" }).click();
+    await expect(timer).toBeVisible();
+    await page.clock.runFor(2 * KIOSK_MS);
+    await expect(heading(page)).toHaveText("Alpha");
+    await page.keyboard.press("Escape");
+    await expect(timer).toBeHidden();
+    await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
+    await page.keyboard.press("Control+3");
+    await expect(timer).toBeVisible();
+    await page.keyboard.press("Control+3");
+    await expect(timer).toBeHidden();
+    await expect(kiosk).toHaveAttribute("aria-pressed", "true");
+    await page.clock.runFor(KIOSK_MS - 1000);
+    await expect(heading(page)).toHaveText("Alpha");
+    await page.clock.runFor(1000);
+    await expect(heading(page)).toHaveText("Beta");
 
     // the button stops it, leaves the fullscreen it entered, restores the chrome and leaves no timer behind
     await kiosk.click();
