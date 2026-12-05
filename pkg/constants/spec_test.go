@@ -132,6 +132,26 @@ func TestSpec_Constants_VersionsAndURLs(t *testing.T) {
 	}
 }
 
+// TestSpec_Constants_AWFVersionGates enforces the explicit version-gate table
+// in README.md, "Additional exported constant families".
+func TestSpec_Constants_AWFVersionGates(t *testing.T) {
+	tests := []struct {
+		name string
+		got  constants.Version
+		want string
+	}{
+		{name: "private host socket directories", got: constants.AWFPrivateHostSocketDirsMinVersion, want: "v0.29.21"},
+		{name: "Databricks OIDC", got: constants.AWFDatabricksOIDCMinVersion, want: "v0.29.21"},
+		{name: "model routing fallback", got: constants.AWFModelRoutingFallbackMinVersion, want: "v0.29.21"},
+		{name: "routing supported efforts", got: constants.AWFRoutingSupportedEffortsMinVersion, want: "v0.29.22"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.got.String(), "the AWF compatibility gate should match the documented first supported release")
+		})
+	}
+}
+
 func TestSpec_PublicAPI_GetEngineOption(t *testing.T) {
 	// The README specifies lookup of configured options, without prescribing
 	// particular metadata values or the catalog ordering.
