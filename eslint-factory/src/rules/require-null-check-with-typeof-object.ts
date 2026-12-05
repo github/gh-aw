@@ -23,13 +23,13 @@ function isNullish(node: TSESTree.Node): boolean {
 }
 
 /** Matches `typeof <subject> <op> "object"` in either operand order. */
-function matchTypeofObject(node: TSESTree.BinaryExpression): { text: string; operator: string } | null {
+function matchTypeofObject(node: TSESTree.BinaryExpression): { text: string; operator: string; subject: TSESTree.Expression } | null {
   if (!TYPEOF_OBJECT_OPERATORS.has(node.operator)) return null;
   const isObjectLiteral = (n: TSESTree.Node) => n.type === AST_NODE_TYPES.Literal && n.value === "object";
   const typeofSide = isObjectLiteral(node.right) ? node.left : isObjectLiteral(node.left) ? node.right : null;
   if (!typeofSide || typeofSide.type !== AST_NODE_TYPES.UnaryExpression || typeofSide.operator !== "typeof") return null;
   const text = subjectText(typeofSide.argument);
-  return text === null ? null : { text, operator: node.operator };
+  return text === null ? null : { text, operator: node.operator, subject: typeofSide.argument };
 }
 
 type GuardEffect = "nonNull" | "nullish" | null;
@@ -89,28 +89,31 @@ function hasSameExpressionGuard(node: TSESTree.Node, text: string): boolean {
   return false;
 }
 
-function canSuggestNullCheck(node: TSESTree.BinaryExpression): boolean {
+function canSuggestNullCheck(node: TSESTree.BinaryExpression, sourceCode: TSESLint.SourceCode): boolean {
   const isTestExpression = (candidate: TSESTree.Node) =>
     (candidate.parent?.type === AST_NODE_TYPES.IfStatement && candidate.parent.test === candidate) || (candidate.parent?.type === AST_NODE_TYPES.ConditionalExpression && candidate.parent.test === candidate);
 
   let current: TSESTree.Node = node;
+  let negationCount = 0;
+  while (current.parent?.type === AST_NODE_TYPES.UnaryExpression && current.parent.operator === "!") {
+    current = current.parent;
+    negationCount++;
+  }
+  const negated = current !== node;
   let inLogicalChain = false;
-  let isLeftmost = true;
-  let isRightmost = true;
   while (current.parent?.type === AST_NODE_TYPES.LogicalExpression) {
     const parent: TSESTree.LogicalExpression = current.parent;
     if (parent.operator !== "&&") return false;
     inLogicalChain = true;
-    isLeftmost &&= parent.left === current;
-    isRightmost &&= parent.right === current;
     current = parent;
   }
 
-  if (!inLogicalChain) return isTestExpression(node);
-
-  const containsOnlyAnd = (candidate: TSESTree.Node): boolean => candidate.type !== AST_NODE_TYPES.LogicalExpression || (candidate.operator === "&&" && containsOnlyAnd(candidate.left) && containsOnlyAnd(candidate.right));
-
-  return (isLeftmost || isRightmost) && containsOnlyAnd(current);
+  if (negated) {
+    return negationCount % 2 === 1 && !inLogicalChain && current.parent?.type === AST_NODE_TYPES.IfStatement && current.parent.test === current && exitsUnconditionally(current.parent.consequent);
+  }
+  if (!inLogicalChain) return isTestExpression(current);
+  if (sourceCode.getTokens(current).some(token => token.value === "||")) return false;
+  return isTestExpression(current) || (current.parent?.type === AST_NODE_TYPES.VariableDeclarator && current.parent.init === current) || (current.parent?.type === AST_NODE_TYPES.ReturnStatement && current.parent.argument === current);
 }
 
 function enclosingFunction(node: TSESTree.Node): TSESTree.FunctionDeclaration | TSESTree.FunctionExpression | TSESTree.ArrowFunctionExpression | null {
@@ -146,8 +149,7 @@ export const requireNullCheckWithTypeofObjectRule = createRule({
     },
     schema: [],
     messages: {
-      missingNullCheck:
-        '`typeof {{subject}} {{operator}} "object"` is also satisfied by `null`. Guard `{{subject}}` in the same conjunction or exit early for null before this check; otherwise a null value is treated as an object and later property access throws.',
+      missingNullCheck: '`typeof {{subject}} {{operator}} "object"` is true for null; add `{{subject}} !== null` (or exit early on null).',
       addNullCheck: "Add a null check before this typeof expression.",
     },
   },
@@ -160,17 +162,20 @@ export const requireNullCheckWithTypeofObjectRule = createRule({
 
         if (hasSameExpressionGuard(node, match.text) || hasEarlierExitGuard(node, match.text)) return;
 
+        const subject = context.sourceCode.getText(match.subject);
         context.report({
           node,
           messageId: "missingNullCheck",
-          data: { subject: match.text, operator: match.operator },
-          ...(canSuggestNullCheck(node)
+          data: { subject, operator: match.operator },
+          ...(canSuggestNullCheck(node, context.sourceCode)
             ? {
                 suggest: [
                   {
                     messageId: "addNullCheck" as const,
                     fix(fixer: TSESLint.RuleFixer) {
-                      return fixer.insertTextBefore(node, `${match.text} !== null && `);
+                      const guarded = `${subject} !== null && ${context.sourceCode.getText(node)}`;
+                      const needsParens = node.parent.type === AST_NODE_TYPES.UnaryExpression;
+                      return fixer.replaceText(node, needsParens ? `(${guarded})` : guarded);
                     },
                   },
                 ],

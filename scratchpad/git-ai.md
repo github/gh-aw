@@ -8,11 +8,11 @@
 
 [Git AI](https://github.com/git-ai-project/git-ai) is an Apache-2.0 Git
 extension that records line-level AI authorship in `refs/notes/ai`. Its agent
-coverage overlaps strongly with the engines supported by GitHub Agentic
+coverage overlaps with the engines supported by GitHub Agentic
 Workflows (gh-aw), and its open note format could add code provenance,
 acceptance-rate, and model-level reporting to agent-created pull requests.
 
-The strongest opportunity is an opt-in integration that preserves Git AI
+The primary opportunity is an opt-in integration that preserves Git AI
 metadata through gh-aw's existing bundle-based safe-output path. A simple
 installation step is not sufficient: Git AI records checkpoints in the agent
 job, while gh-aw transports commits to a separate `safe_outputs` job and can
@@ -39,7 +39,7 @@ defines the portable data model:
 - Prompts are stored locally rather than copied into the repository in the
   default open source configuration.
 
-The CLI exposes useful integration surfaces:
+The CLI exposes the following integration surfaces:
 
 | Command | Potential gh-aw use |
 |---|---|
@@ -131,7 +131,7 @@ Add a shared reporting pattern that fetches `refs/notes/ai` and runs
 - Full-history and notes fetching conflict with the default shallow checkout.
 - A native parser would create schema-version maintenance work.
 
-**Assessment:** Low-risk and useful as a standalone example, but not a full
+**Assessment:** Low-risk and suitable as a standalone example, but not a full
 integration.
 
 ### Option 2: Attribute the agent run
@@ -180,7 +180,7 @@ Extend bundle-based `create-pull-request` and
 - Patch fallback, cross-repository targets, forks, multiple commits, and
   partial success all need defined semantics.
 
-**Assessment:** Highest-value native integration and the main technical
+**Assessment:** Native integration that closes the job-boundary attribution gap and is the main technical
 investigation.
 
 ### Option 4: Preserve notes after GitHub merges
@@ -205,7 +205,7 @@ Offer guidance or a reusable workflow based on `git ai ci github run` for
 
 ## Security and Privacy
 
-Git AI is a substantial executable in the trusted portion of the workflow. An
+Git AI is an executable that runs in the trusted portion of the workflow. An
 integration should meet these requirements:
 
 - **Opt in only.** Do not install or run Git AI in existing workflows by
@@ -256,7 +256,7 @@ Limit the first experiment to:
 5. No prompt database, secret, token, or control socket is uploaded.
 6. Telemetry produces no network request.
 7. The workflow remains correct when the safe-output job is retried.
-8. A missing or failed Git AI installation leaves the code change safe and
+8. A missing or failed Git AI installation leaves the code change unaffected and
    reports attribution as unavailable, never as successful.
 
 ### Test matrix before broader support
@@ -285,7 +285,7 @@ Limit the first experiment to:
    surface such as `attribution: git-ai`.
 7. Treat post-merge reconciliation as a separate reusable workflow.
 
-This order prevents a convenient setup option from shipping before gh-aw can
+This order prevents a setup option from shipping before gh-aw can
 preserve the attribution it claims to collect.
 
 ## Open Questions

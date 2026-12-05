@@ -4,7 +4,7 @@
 // It owns the stage, band headers, dock chrome, navigation, URL hash, search, slide map and animated background.
 (() => {
   // this script's URL, readable only while it runs: lazily loaded engine files (pdf.js) sit beside it
-  const RUNTIME_SRC = /** @type {HTMLScriptElement | null} */ document.currentScript?.src || "";
+  const RUNTIME_SRC = /** @type {HTMLScriptElement | null} */ (document.currentScript)?.src || "";
   // ---------- helpers ----------
   const h = (tag, attrs = {}, ...kids) => {
     const el = document.createElement(tag);
@@ -536,7 +536,7 @@
         if (fn) fn(f, k, c);
         return;
       }
-      const p = /** @type {SVGGeometryElement} */ /** @type {unknown} */ $(resolve(/** @type {string} */ eid, c)),
+      const p = /** @type {SVGGeometryElement} */ (/** @type {unknown} */ ($(resolve(/** @type {string} */ (eid), c)))),
         q = p.getPointAtLength(p.getTotalLength() * awEase(Math.min(1, f / arrive)));
       p.classList.add("hot");
       if (dot.style.opacity !== "1") pop(0);
@@ -587,7 +587,7 @@
     const cues = {
       at: (ms, fn) => void ev.push([ms, fn]),
       flight(ms, id, dur, col, k = 0) {
-        const p = /** @type {SVGGeometryElement} */ /** @type {unknown} */ root.querySelector("#" + id);
+        const p = /** @type {SVGGeometryElement} */ (/** @type {unknown} */ (root.querySelector("#" + id)));
         cues.at(ms, () => {
           fly = { p, start: ms, dur, col };
           p.classList.add("hot");
@@ -1203,7 +1203,7 @@
   const aw = Object.freeze({
     engines: Object.freeze([...AW_ENGINES]),
     names: Object.freeze({ ...AW_NAMES }),
-    brands: /** @type {CracktroDeck.AW["brands"]} */ Object.freeze(Object.fromEntries(Object.entries(AW_BRAND).map(([k, v]) => [k, Object.freeze({ ...v })]))),
+    brands: /** @type {CracktroDeck.AW["brands"]} */ (Object.freeze(Object.fromEntries(Object.entries(AW_BRAND).map(([k, v]) => [k, Object.freeze({ ...v })])))),
     icons: Object.freeze(Object.fromEntries(Object.entries(AW_ICONS).map(([k, v]) => [k, Object.freeze([...v])]))),
     avatars: Object.freeze({ ...AW_AVATARS }),
     esc: awEsc,
@@ -1293,7 +1293,7 @@
         if (ac.state === "suspended") ac.resume();
         return ac;
       }
-      const AC = window.AudioContext || /** @type {any} */ window.webkitAudioContext;
+      const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
       if (!AC) return null;
       ac = new AC();
       master = ac.createGain();
@@ -1641,7 +1641,7 @@
     // closer than that many seconds; `always` plays past the in-slide cue window (timers, alarms).
     for (const [name, s] of Object.entries(spec.sounds || {})) {
       /** @type {{ events?: CracktroDeck.SynthEvent[], play?: (t: number, ...args: any[]) => void, gap?: number, always?: boolean }} */
-      const o = Array.isArray(s) || typeof s === "function" ? { play: /** @type {any} */ s } : s,
+      const o = Array.isArray(s) || typeof s === "function" ? { play: /** @type {any} */ (s) } : s,
         body = o.play || o.events,
         gap = o.gap || 0;
       let last = -Infinity;
@@ -2223,6 +2223,8 @@
   .shr-db:disabled { opacity: .55; cursor: progress; }
   .shr-pdf-s { margin: 0; min-height: 1.4em; font: 500 12px/1.4 var(--mono); color: #9198a1; }
   .shr-pdf-s.err { color: #ffa657; }
+  .shr-vo { display: flex; flex-direction: column; gap: 10px; }
+  .shr-vid { display: block; width: 100%; max-height: 40vh; aspect-ratio: 16 / 9; background: #000; border: 1px solid #3d444d; border-radius: 6px; }
   .shr-pdf-p { width: 100%; height: 6px; border-radius: 999px; overflow: hidden; background: #151b23; border: 1px solid #3d444d; }
   .shr-pdf-p i { display: block; height: 100%; width: 0; background: #4493f8; }
   .shr :is(.shr-sel, .shr-in, .shr-db):focus-visible { outline: 3px solid #ab7df8; outline-offset: 2px; }
@@ -2294,6 +2296,10 @@
   body.lobby .stage * { animation-play-state: paused !important; }
   /* --- embed: one slide in an iframe, no chrome and no input (the stage is inert) --- */
   body.embed :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .tourp, .notes, .progress, .cc) { display: none !important; }
+  /* a video recording (share dialog, Video tab) films the stage alone: no chrome, no pointer */
+  body.rec :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .drb, .pwb, .tmb, .ink-pad, .spot, .spot-tint, .tourp, .notes, .progress, .evb-slot) { display: none !important; }
+  body.rec, body.rec * { cursor: none !important; }
+  body.rec .cc-box { bottom: 72px !important; }
   .lby-k { margin: 0; font: 600 14px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: #79c0ff; }
   .lby-t { margin: 0; max-width: 18ch; font-family: var(--display); font-size: clamp(36px, 6vw, 84px); line-height: 1.02; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
   .lby-s { margin: 0; font: 500 15px/1.5 var(--mono); color: #9198a1; }
@@ -3260,7 +3266,7 @@
       zmBtn.setAttribute("aria-pressed", String(zoomOn));
       clBtn.classList.toggle("on", !!slides[cur]?.ink?.length);
       if (spotOn) paintSpot();
-      if (PRESENTER) for (const b of document.querySelectorAll(".prv-ctl [data-ink]")) b.setAttribute("aria-pressed", String(inkTool === /** @type {HTMLElement} */ b.dataset.ink));
+      if (PRESENTER) for (const b of document.querySelectorAll(".prv-ctl [data-ink]")) b.setAttribute("aria-pressed", String(inkTool === /** @type {HTMLElement} */ (b).dataset.ink));
     }
     function setInk(tool) {
       inkTool = tool;
@@ -3356,7 +3362,7 @@
     addEventListener(
       "wheel",
       e => {
-        if (!(zoomOn || spotOn) || e.ctrlKey || inkBlocked() || /** @type {Element} */ e.target.closest?.(".notes")) return;
+        if (!(zoomOn || spotOn) || e.ctrlKey || inkBlocked() || /** @type {Element} */ (e.target).closest?.(".notes")) return;
         e.preventDefault();
         const f = Math.exp(-Math.max(-1, Math.min(1, e.deltaY / 100)) * 0.12);
         if (zoomOn) zoomBy(f, false);
@@ -3923,6 +3929,10 @@
     let cur = -1,
       redT = null,
       pdfBusy = false, // a PDF export is stepping through slides (see share): the background snaps, peers stay put
+      /** @type {{ stop: boolean, wake?: () => void } | null} */
+      vidRun = null, // a video recording is playing the slides (see share): peers stay put
+      /** @type {{ file: File, url: string } | null} */
+      vidOut = null, // the last recording, kept until it is saved, replaced or discarded (see share)
       pdfStill = false, // the export holds the current slide's still() frame: no tick
       bgN = null, // slide whose THEME the background shows while a staged light/dark swap is pending
       navN = 0; // moves started; a click that navigates already gets the slide whoosh, so no button tick
@@ -4433,7 +4443,7 @@
       if (ok.length) {
         const layer = inkLayer(s);
         for (const shape of ok) {
-          const g = /** @type {any} */ document.createElementNS("http://www.w3.org/2000/svg", "g");
+          const g = /** @type {any} */ (document.createElementNS("http://www.w3.org/2000/svg", "g"));
           g._shape = shape.slice();
           inkShape(g, shape);
           layer.append(g);
@@ -4466,7 +4476,7 @@
         pendingGo = null;
         if (p !== n) return go(p);
       }
-      if (linked && n !== peerN && !pdfBusy) {
+      if (linked && n !== peerN && !pdfBusy && !vidRun) {
         peerN = n;
         post({ t: "go", n });
       }
@@ -6149,8 +6159,9 @@
     // S (or the dock's share button) opens a dialog that builds a deep link: the current slide, a tour or the current
     // view, and launch options as hash parameters (&kiosk=1, &sound=1|0, &cc=1|0, &voice=1|0). Opening the link
     // applies them once (see launch below); a kiosk link first shows the lobby, whose Start click is the user
-    // gesture browsers require for sound, fullscreen and speech. The Link | Embed | PDF switch at the top turns the
-    // dialog into iframe code for the current slide alone (see embedCode) or a PDF of the chosen slides (see pdfExport).
+    // gesture browsers require for sound, fullscreen and speech. The Link | Embed | PDF | Video switch at the top turns
+    // the dialog into iframe code for the current slide alone (see embedCode), a PDF of the chosen slides (see
+    // pdfExport) or a recording of them playing (see vidExport).
     const shrOpt = (text, sub) => {
       const input = h("input", { type: "checkbox", onchange: () => shrPaint() }),
         small = h("small", {}, sub);
@@ -6161,12 +6172,34 @@
       shrSound = shrOpt("Sound", "Band music and effects"),
       shrCc = shrOpt("Captions (CC)", "Kiosk news captions"),
       shrVoice = shrOpt("Voice", VOICE ? "Captions read aloud" : "Not supported in this browser"),
-      shrSkin = shrOpt("Theme", "");
+      shrSkin = shrOpt("Theme", ""),
+      // the Video tab's own soundtrack and captions; the voice is the recorded track (REC): tab capture hears an audio
+      // element, not the system speech engine speechSynthesis talks through
+      vidSound = shrOpt("Sound", "Band music and effects"),
+      vidCc = shrOpt("Captions (CC)", "Burned into the picture"),
+      vidVoice = shrOpt("Voice", REC ? "The recorded voice track" : "Needs the recorded voice track"),
+      vidMic = shrOpt("Microphone", "Your live narration, mixed in");
+    // a video plays the talk as presented: sound and the recorded voice start on, captions off; choices then persist
+    vidSound.input.checked = true;
+    vidVoice.input.checked = REC;
+    // the microphone starts off; ticking it asks for permission once, which is also what reveals device names
+    const MIC_OK = !!navigator.mediaDevices?.getUserMedia,
+      MIC_KEY = "aw-mic";
+    vidMic.input.addEventListener("change", () => vidMic.input.checked && micList(true));
+    if (MIC_OK) navigator.mediaDevices.addEventListener?.("devicechange", () => vidMic.input.checked && micList(false));
     const shrMode = v => h("input", { type: "radio", name: "shr-mode", value: v, onchange: () => shrPaint() }),
       shrAsLink = shrMode("link"),
       shrAsEmbed = shrMode("embed"),
       shrAsPdf = shrMode("pdf"),
-      shrSeg = h("div", { class: "shr-seg", role: "radiogroup", "aria-label": "Share as" }, h("label", {}, shrAsLink, "Link"), h("label", {}, shrAsEmbed, "Embed"), h("label", {}, shrAsPdf, "PDF"));
+      shrAsVideo = shrMode("video"),
+      shrSeg = h(
+        "div",
+        { class: "shr-seg", role: "radiogroup", "aria-label": "Share as" },
+        h("label", {}, shrAsLink, "Link"),
+        h("label", {}, shrAsEmbed, "Embed"),
+        h("label", {}, shrAsPdf, "PDF"),
+        h("label", {}, shrAsVideo, "Video")
+      );
     const shrTour = h("select", { class: "shr-sel", id: "shr-tour", onchange: () => shrPaint() });
     const shrLink = h("input", { type: "text", class: "shr-in", readOnly: true, "aria-label": "Link to share", onfocus: e => e.target.select() });
     const shrCopyBtn = (field, text) => {
@@ -6234,13 +6267,41 @@
       }),
       shrPagesOf = h("span", { id: "shr-pages-of" }),
       shrPagesRow = h("label", { class: "shr-tl", for: "shr-pages" }, "Pages", shrPages, shrPagesOf),
+      shrStep = h(
+        "select",
+        {
+          class: "shr-sel shr-step",
+          id: "shr-step",
+          onchange: () => {
+            vidStepS = +shrStep.value || 2.5;
+            shrPaint();
+          },
+        },
+        ...[1.5, 2.5, 4, 6].map(s => h("option", { value: String(s) }, `${s} s per step`))
+      ),
+      shrStepRow = h("label", { class: "shr-tl", for: "shr-step" }, "Pace", shrStep),
+      shrVidOpts = h("div", { class: "shr-g" }, ...(config.sound ? [vidSound.el] : []), vidCc.el, vidVoice.el, ...(MIC_OK ? [vidMic.el] : [])),
+      shrMic = h(
+        "select",
+        { class: "shr-sel", id: "shr-mic", onchange: () => { try { localStorage.setItem(MIC_KEY, shrMic.value); } catch {} } },
+        h("option", { value: "" }, "Default microphone")
+      ),
+      shrMicRow = h("label", { class: "shr-tl", for: "shr-mic" }, "Mic", shrMic),
       shrPdfCount = h("b", {}),
-      shrPdfNote = h("p", { class: "shr-tl shr-note" }, shrPdfCount, h("span", {}, "each at its last step, rendered in this browser into one file that fits a LinkedIn document post")),
+      shrPdfWhat = h("span", {}),
+      shrPdfNote = h("p", { class: "shr-tl shr-note" }, shrPdfCount, shrPdfWhat),
       shrPdfBtn = h("button", { class: "shr-db go", type: "button", onclick: () => pdfExport() }, "Download PDF"),
+      shrVidBtn = h("button", { class: "shr-db go", type: "button", onclick: () => vidExport() }, "Record video"),
       shrPdfBar = h("i", {}),
       shrPdfProg = h("div", { class: "shr-pdf-p", role: "progressbar", "aria-label": "PDF progress", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "0", hidden: true }, shrPdfBar),
       shrPdfMsg = h("p", { class: "shr-pdf-s", role: "status", "aria-live": "polite" }),
-      shrPdfRow = h("div", { class: "shr-l" }, shrPdfBtn);
+      shrPdfRow = h("div", { class: "shr-l" }, shrPdfBtn, shrVidBtn),
+      // a finished recording waits here: play it, then save it where you choose, share it or discard it
+      shrVidPlay = h("video", { class: "shr-vid", controls: true, playsInline: true, preload: "metadata", "aria-label": "The recorded video" }),
+      shrVidSave = h("button", { class: "shr-db go", type: "button", onclick: () => vidSave() }, "Save video…"),
+      shrVidShare = h("button", { class: "shr-db", type: "button", hidden: true, onclick: () => vidShare() }, "Share…"),
+      shrVidDrop = h("button", { class: "shr-db", type: "button", onclick: () => vidDrop() }, "Discard"),
+      shrVidOut = h("div", { class: "shr-vo", hidden: true }, shrVidPlay, h("div", { class: "shr-l" }, shrVidSave, shrVidShare, shrVidDrop));
     const shr = h(
       "dialog",
       { class: "shr", "aria-labelledby": "shr-h" },
@@ -6255,39 +6316,58 @@
         shrEmbedNote,
         shrEmbedRow,
         shrPagesRow,
+        shrStepRow,
+        shrVidOpts,
+        shrMicRow,
         shrPdfNote,
         shrPdfRow,
         shrPdfProg,
-        shrPdfMsg
+        shrPdfMsg,
+        shrVidOut
       )
     );
     document.body.append(shr);
     shr.addEventListener("click", e => e.target === shr && shr.close());
     for (const t of ["touchstart", "touchend"]) shr.addEventListener(t, e => e.stopPropagation(), { passive: true });
     function shrPaint() {
-      // an embed is the current slide alone, silent, without kiosk mode: the link options do not apply; a PDF keeps
-      // only the slide choice
+      // an embed is the current slide alone, silent, without kiosk mode: the link options do not apply; a PDF or a
+      // video keeps only the slide choice (and a video its pace)
       const e = shrAsEmbed.checked,
         pdf = shrAsPdf.checked,
+        vid = shrAsVideo.checked,
+        out = pdf || vid,
         k = shrKiosk.input.checked;
-      shrHead.textContent = e ? "Embed a slide" : pdf ? "Download a PDF" : "Share a link";
+      shrHead.textContent = e ? "Embed a slide" : pdf ? "Download a PDF" : vid ? "Record a video" : "Share a link";
       shrSlides.hidden = e;
-      shrLinkOpts.hidden = shrLinkRow.hidden = e || pdf;
+      shrLinkOpts.hidden = shrLinkRow.hidden = e || out;
       shrEmbedNote.hidden = shrEmbedRow.hidden = !e;
-      shrPagesRow.hidden = shrPdfNote.hidden = shrPdfRow.hidden = shrPdfMsg.hidden = !pdf;
+      shrPagesRow.hidden = shrPdfNote.hidden = shrPdfRow.hidden = shrPdfMsg.hidden = !out;
+      shrStepRow.hidden = shrVidOpts.hidden = shrVidBtn.hidden = !vid;
+      vidVoice.input.disabled = !REC;
+      shrMicRow.hidden = !vid || !vidMic.input.checked;
+      shrPdfBtn.hidden = !pdf;
       shrPdfProg.hidden = !pdf || !pdfRun;
-      if (pdf) {
+      shrVidOut.hidden = !vid || !vidOut || !!vidRun;
+      // a result or error line belongs to the tab that wrote it
+      const mode = pdf ? "pdf" : vid ? "video" : "";
+      if (mode && shrPdfMsg.dataset.mode !== mode && !pdfRun && !vidRun) pdfSay("");
+      if (mode) shrPdfMsg.dataset.mode = mode;
+      if (out) {
         const n = pdfSlides().length,
           { order, err } = pdfPick();
         shrPagesOf.textContent = `of ${n} · e.g. 1-5, 8, 11-`;
         shrPdfCount.textContent = err ? `${n} slide${n === 1 ? "" : "s"}` : `${order.length < n ? `${order.length} of ` : ""}${n} slide${n === 1 ? "" : "s"}`;
+        shrPdfWhat.textContent = vid
+          ? `play their steps in real time, ${vidLength(order)}, recorded from this tab by the browser: share this tab when it asks`
+          : "each at its last step, rendered in this browser into one file that fits a LinkedIn document post";
         shrPages.setAttribute("aria-invalid", String(!!err));
-        if (!pdfRun) {
-          shrPdfBtn.disabled = !!err;
+        if (!pdfRun && !vidRun) {
+          const why = err || (vid && !VIDEO_OK ? "This browser cannot record a tab: try Chrome, Edge or Firefox." : "");
+          shrPdfBtn.disabled = shrVidBtn.disabled = !!why;
           // a page-range error owns the status line only while it stands: a valid range clears it, not a result
-          if (err) pdfSay(err, true);
+          if (why) pdfSay(why, true);
           else if (shrPdfMsg.dataset.pages) pdfSay("");
-          shrPdfMsg.dataset.pages = err ? "1" : "";
+          shrPdfMsg.dataset.pages = why ? "1" : "";
         }
       }
       shrSlide.textContent = label(slides[cur]);
@@ -6324,6 +6404,7 @@
       shrSkin.input.checked = skin !== SKIN_DEFAULT;
       shrAsLink.checked = true;
       shrPages.value = "";
+      shrStep.value = String(vidStepS);
       pdfSay("");
       shrPaint();
       shr.showModal();
@@ -6444,7 +6525,7 @@
     }
     // LinkedIn document posts take one page size (every page here is 1920x1080), at most 300 pages and 100 MB
     const LINKEDIN = { pages: 300, bytes: 100 * 1048576 };
-    const pdfName = () => {
+    const pdfName = (ext = "pdf") => {
       const v = shrTour.value && viewFrom(Object.fromEntries(new URLSearchParams(shrTour.value))),
         pages =
           shrPages.value.trim() &&
@@ -6459,7 +6540,7 @@
           .replace(/\s+/g, " ")
           .trim()
           .slice(0, 120) || "slides"
-      }.pdf`;
+      }.${ext}`;
     };
     async function pdfExport() {
       const pick = pdfPick();
@@ -6532,7 +6613,346 @@
         if (shr.open) shrPaint();
       }
     }
-    shr.addEventListener("close", () => pdfRun && (pdfRun.cancelled = true));
+    shr.addEventListener("close", () => {
+      if (pdfRun) pdfRun.cancelled = true;
+      shrVidPlay.pause();
+    });
+
+    // ---------- video ----------
+    // The share dialog's Video tab records the chosen slides (the same choice and page ranges as the PDF) playing in
+    // real time, transitions, steps and sound included, with the browser's own tab capture: getDisplayMedia asks to
+    // share this tab (preferCurrentTab), Region Capture crops it to the stage where supported (Chromium), and
+    // MediaRecorder encodes it as WebM (VP9 or VP8, Opus), else MP4 where WebM can't be recorded. No library, server or extension: the
+    // file is written in this browser. While recording, the chrome and pointer hide and every key and click is
+    // swallowed; Esc or the browser's Stop sharing ends early and still saves what was filmed. Each slide holds for
+    // one pace after it enters and after each step, the last one more; the deck then returns to the slide it showed.
+    // Its options pick the soundtrack and captions: Sound (band music and effects), Captions (the kiosk news captions,
+    // kept on the stage so the crop films them) and Voice (the recorded voice track, captured as tab audio); with
+    // captions or voice a slide also holds until its conversation is over (the voice at most VOICE_HOLD_MS).
+    // Microphone adds the presenter's live narration from the input chosen under Mic, mixed with the tab audio.
+    const VIDEO_OK = !!(navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder);
+    // fills the Mic picker with this machine's audio inputs, keeping the last choice; browsers name devices only after
+    // the page may use a microphone, so ask (from the Microphone tick) opens and closes one to get that permission
+    async function micList(ask) {
+      const md = navigator.mediaDevices;
+      let probe = null;
+      try {
+        const inputs = async () => (await md.enumerateDevices()).filter(d => d.kind === "audioinput");
+        let devs = await inputs();
+        if (ask && !devs.some(d => d.label)) {
+          probe = await md.getUserMedia({ audio: true });
+          devs = await inputs();
+        }
+        let keep = shrMic.value;
+        try {
+          keep ||= localStorage.getItem(MIC_KEY) || "";
+        } catch {}
+        shrMic.replaceChildren(
+          h("option", { value: "" }, "Default microphone"),
+          ...devs.filter(d => d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications").map((d, i) => h("option", { value: d.deviceId }, d.label || `Microphone ${i + 1}`))
+        );
+        shrMic.value = [...shrMic.options].some(o => o.value === keep) ? keep : "";
+      } catch (e) {
+        if (!ask) return;
+        vidMic.input.checked = false;
+        shrPaint();
+        pdfSay(
+          e?.name === "NotAllowedError" ? "Microphone blocked: allow it in this site's browser settings to narrate the video." : `No microphone available: ${e?.message || e}`,
+          true
+        );
+      } finally {
+        for (const t of probe?.getTracks() || []) t.stop();
+      }
+    }
+    let vidStepS = 2.5;
+    const VID_IN_MS = 900; // a slide's entrance transition
+    // a slide's least airtime after it enters: one pace, or its captions' dwell or recorded voice when they run longer
+    const vidHold = (n, cc, voice) => {
+      const v = voice && voiceClip(n) ? +(VT.slides[slides[n].id]?.[1] || 0) * 1000 : 0;
+      return Math.max(vidStepS * 1000, cc ? capDwell(n) : 0, Math.min(v, VOICE_HOLD_MS));
+    };
+    const vidLength = order => {
+      const cc = vidCc.input.checked,
+        voice = vidVoice.input.checked && REC,
+        s = Math.round(order.reduce((t, n) => t + VID_IN_MS + vidHold(n, cc, voice), vidStepS * 1000) / 1000);
+      return `at least ${s < 90 ? `${s} s` : `${Math.round(s / 60)} min`}`;
+    };
+    // the first container and codecs this browser records, WebM first; audio only when a type carries it
+    const vidType = audio =>
+      (audio
+        ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1.42E01E,mp4a.40.2"]
+        : ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4;codecs=avc1.640028", "video/mp4;codecs=avc1.42E01E", "video/mp4"]
+      ).find(t => MediaRecorder.isTypeSupported(t)) || "";
+    async function vidExport() {
+      const pick = pdfPick();
+      if (vidRun || pdfRun || !pick.order || !VIDEO_OK) return;
+      shrVidPlay.pause();
+      vidStepS = +shrStep.value || 2.5;
+      const run = (vidRun = /** @type {{ stop: boolean, wake?: () => void }} */ ({ stop: false })),
+        order = pick.order,
+        back = cur,
+        keepView = view,
+        keepRet = ret,
+        keepTour = shrTour.value,
+        keepPages = shrPages.value,
+        title = document.title,
+        loud = !!config.sound && !sfx.muted,
+        wantSound = !!config.sound && vidSound.input.checked,
+        wantCc = vidCc.input.checked,
+        wantVoice = vidVoice.input.checked && REC,
+        wantMic = MIC_OK && vidMic.input.checked,
+        micId = shrMic.value,
+        STEP = vidStepS * 1000;
+      shrVidBtn.disabled = true;
+      pdfSay("Choose this tab in the browser's share prompt…");
+      sfx.unlock?.();
+      /** @type {MediaStream | null} */
+      let stream = null,
+        /** @type {MediaStream | null} */
+        mic = null,
+        /** @type {AudioContext | null} */
+        mix = null,
+        rec = null,
+        note = "",
+        failed = false,
+        moved = false;
+      const swallow = e => {
+        if (e.type === "keydown" && e.key === "Escape") vidStop();
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      };
+      const BLOCK = ["keydown", "keyup", "pointerdown", "click", "wheel", "touchstart"];
+      const wait = ms =>
+        new Promise(ok => {
+          if (run.stop) return ok(null);
+          const t = setTimeout(ok, ms);
+          run.wake = () => (clearTimeout(t), ok(null));
+        });
+      // a staged move takes 1.5 s, longer in a throttled tab: wait for the slide itself, and never film the wrong one
+      const reach = async n => {
+        const t = performance.now();
+        while (!run.stop && (cur !== n || redT)) {
+          if (performance.now() - t > 20000) throw Object.assign(new Error(`Recording cancelled: the slide "${label(slides[n])}" did not come up.`), { name: "VidSlide" });
+          // a move asked for during another staged move is dropped: ask again once it lands
+          if (cur !== n && !redT) go(n);
+          await wait(100);
+        }
+      };
+      try {
+        // must run first in the click: the share prompt needs its user activation
+        stream = await navigator.mediaDevices.getDisplayMedia(
+          /** @type {any} */ ({
+            video: { displaySurface: "browser", frameRate: { ideal: 30, max: 60 } },
+            audio: wantSound || wantVoice ? { suppressLocalAudioPlayback: false } : false,
+            preferCurrentTab: true,
+            selfBrowserSurface: "include",
+            surfaceSwitching: "exclude",
+            systemAudio: "exclude",
+          })
+        );
+        const track = /** @type {MediaStreamTrack & { cropTo?: (target: unknown) => Promise<void> }} */ (stream.getVideoTracks()[0]);
+        track.addEventListener("ended", vidStop);
+        const Crop = /** @type {any} */ (window).CropTarget;
+        if (Crop && track.cropTo) {
+          try {
+            await track.cropTo(await Crop.fromElement(stage));
+          } catch {
+            throw Object.assign(new Error("Share this tab to record its slides: another tab or window cannot be cropped to the stage."), { name: "VidTab" });
+          }
+        } else note = " The whole shared surface was filmed: this browser cannot crop it to the stage.";
+        // the narrator's microphone joins the tab's audio: a recorder keeps one audio track, so both are mixed into one
+        let film = stream;
+        if (wantMic) {
+          pdfSay("Allow the microphone if the browser asks…");
+          try {
+            mic = await navigator.mediaDevices.getUserMedia({ audio: { ...(micId ? { deviceId: { exact: micId } } : {}), echoCancellation: true, noiseSuppression: true } });
+          } catch (e) {
+            throw Object.assign(new Error(`Recording cancelled: ${e?.name === "NotAllowedError" ? "the microphone was not allowed" : e?.name === "OverconstrainedError" || e?.name === "NotFoundError" ? "the chosen microphone is not connected" : `the microphone failed (${e?.message || e})`}.`), { name: "VidMic" });
+          }
+          const tab = stream.getAudioTracks();
+          if (tab.length) {
+            mix = new AudioContext();
+            const out = mix.createMediaStreamDestination();
+            mix.createMediaStreamSource(new MediaStream(tab)).connect(out);
+            mix.createMediaStreamSource(mic).connect(out);
+            await mix.resume();
+            film = new MediaStream([track, ...out.stream.getAudioTracks()]);
+          } else film = new MediaStream([track, ...mic.getAudioTracks()]);
+        }
+        let type = vidType(film.getAudioTracks().length > 0);
+        if (!type || (film.getAudioTracks().length && !/,/.test(type))) {
+          if (wantMic) throw Object.assign(new Error("Recording cancelled: this browser cannot record sound with the video, so the microphone would be lost."), { name: "VidAudio" });
+          if (film.getAudioTracks().length) note += " The sound was left out: this browser cannot record it with the video.";
+          for (const a of film.getAudioTracks()) film.removeTrack(a);
+          type = vidType(false);
+        }
+        if (shr.open) shr.close();
+        if (kiosk) setKiosk(false);
+        if (wizOpen()) wizard.close?.();
+        setInk(null);
+        setSpot(false);
+        setZoom(false);
+        applySound(wantSound);
+        document.body.classList.add("rec");
+        for (const t of BLOCK) addEventListener(t, swallow, { capture: true });
+        moved = true;
+        // the first slide waits off camera, then plays from its entrance
+        await reach(order[0]);
+        await wait(VID_IN_MS);
+        if (run.stop) throw Object.assign(new Error("Recording stopped before it began."), { name: "VidStop" });
+        const chunks = [];
+        rec = new MediaRecorder(film, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 8e6 });
+        rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+        const done = new Promise(ok => rec.addEventListener("stop", ok, { once: true }));
+        const t0 = performance.now();
+        rec.start(1000);
+        // captions and voice run as in kiosk mode, without its rotation: show() restarts them on every slide
+        capOn = wantCc;
+        voiceOn = wantVoice;
+        paintCap();
+        paintVoice();
+        replayEntrance();
+        if (capOn) capEnter();
+        if (voiceOn) voiceEnter();
+        for (const [i, n] of order.entries()) {
+          if (run.stop) break;
+          document.title = `● REC ${i + 1}/${order.length} · ${title}`;
+          await reach(n);
+          const at = performance.now();
+          await wait(VID_IN_MS + STEP);
+          for (let k = 0; k < 60 && !run.stop && slides[cur].onNext?.(); k++) {
+            sfx.touch?.();
+            sfx.step?.(1);
+            await wait(STEP);
+          }
+          // hold until the captions have aired and the voice has finished
+          if (capOn) await wait(at + capDwell(cur) - performance.now());
+          while (voiceOn && voiceBusy() && !run.stop && performance.now() - at < VOICE_HOLD_MS) await wait(200);
+        }
+        await wait(STEP);
+        const secs = (performance.now() - t0) / 1000;
+        // ending the share stops the recorder on its own
+        if (rec.state !== "inactive") rec.stop();
+        await done;
+        document.title = title;
+        const mime = (rec.mimeType || type || "video/webm").split(";")[0],
+          ext = /mp4/.test(mime) ? "mp4" : "webm",
+          blob = new Blob(chunks, { type: mime }),
+          name = pdfName(ext),
+          { width, height } = track.getSettings();
+        vidKeep(blob, name);
+        const ss = Math.round(secs);
+        note =
+          `Recorded ${name} (${order.length} slide${order.length === 1 ? "" : "s"}, ${ss < 90 ? `${ss} s` : `${Math.floor(ss / 60)} min ${ss % 60} s`}, ${vidSize(blob.size)}` +
+          (width && height ? `, ${width}x${height}` : "") +
+          `${run.stop ? ", stopped early" : ""}). Play it below, then Save video… to choose where it goes.` +
+          note;
+      } catch (e) {
+        const name = e?.name;
+        if (name !== "VidStop") console.warn("CracktroDeck: video recording failed", e);
+        note =
+          name === "NotAllowedError" || name === "AbortError"
+            ? "Recording cancelled: the browser was not allowed to share this tab."
+            : ["VidTab", "VidStop", "VidMic", "VidAudio", "VidSlide"].includes(name)
+              ? e.message
+              : `Video recording failed: ${e?.message || e}`;
+        failed = true;
+      } finally {
+        if (rec?.state === "recording") rec.stop();
+        for (const t of [...(stream?.getTracks() || []), ...(mic?.getTracks() || [])]) t.stop();
+        mix?.close().catch(() => {});
+        for (const t of BLOCK) removeEventListener(t, swallow, { capture: true });
+        if (capOn) {
+          capOn = false;
+          cc = null;
+          ccPaint();
+          paintCap();
+        }
+        if (voiceOn) {
+          voiceOn = false;
+          vc = null;
+          voiceStop();
+          paintVoice();
+        }
+        if (moved) applySound(loud);
+        document.body.classList.remove("rec");
+        document.title = title;
+        if (moved) {
+          ret = keepRet;
+          if (view !== keepView) setView(keepView, true);
+          if (back >= 0) show(back, true);
+        }
+        if (vidRun === run) vidRun = null;
+        shrVidBtn.disabled = false;
+        openShare();
+        if (shr.open) {
+          shrAsVideo.checked = true;
+          if ([...shrTour.options].some(o => o.value === keepTour)) shrTour.value = keepTour;
+          shrPages.value = keepPages;
+          shrStep.value = String(vidStepS);
+          shrPaint();
+          pdfSay(note, failed);
+          if (failed || !vidOut) shrVidBtn.focus();
+          else {
+            shrVidSave.focus();
+            shrVidOut.scrollIntoView({ block: "nearest" });
+          }
+        }
+      }
+      function vidStop() {
+        run.stop = true;
+        run.wake?.();
+      }
+    }
+    const vidSize = b => (b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`);
+    // The recording stays in this page until it is saved or discarded: a silent download can land in a folder the
+    // reader never sees, or nowhere in an embedded browser, so saving is an explicit step with a visible result.
+    function vidKeep(blob, name) {
+      if (vidOut) URL.revokeObjectURL(vidOut.url);
+      const file = new File([blob], name, { type: blob.type.split(";")[0] });
+      vidOut = { file, url: URL.createObjectURL(blob) };
+      shrVidPlay.src = vidOut.url;
+      shrVidShare.hidden = !navigator.canShare?.({ files: [file] });
+    }
+    // Save video… asks where to save it (the File System Access picker, Chromium) and names the file it wrote; other
+    // browsers get a regular download, and the player's own menu (right-click, Save video as) still works
+    async function vidSave() {
+      const o = vidOut;
+      if (!o) return;
+      const pick = /** @type {any} */ (window).showSaveFilePicker;
+      if (pick) {
+        try {
+          const ext = o.file.name.split(".").pop(),
+            fh = await pick({ suggestedName: o.file.name, types: [{ description: `${ext.toUpperCase()} video`, accept: { [o.file.type]: [`.${ext}`] } }] }),
+            w = await fh.createWritable();
+          await w.write(o.file);
+          await w.close();
+          return pdfSay(`Saved ${fh.name} in the folder you chose.`);
+        } catch (e) {
+          if (e?.name === "AbortError") return;
+          console.warn("CracktroDeck: save picker failed, downloading instead", e);
+        }
+      }
+      const a = h("a", { href: o.url, download: o.file.name });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      pdfSay(`Sent ${o.file.name} to this browser's downloads. Not there? Right-click the video and choose Save video as.`);
+    }
+    function vidShare() {
+      const o = vidOut;
+      o && navigator.share({ files: [o.file], title: o.file.name }).catch(e => e?.name !== "AbortError" && pdfSay(`Sharing failed: ${e?.message || e}`, true));
+    }
+    function vidDrop() {
+      if (!vidOut) return;
+      URL.revokeObjectURL(vidOut.url);
+      vidOut = null;
+      shrVidPlay.removeAttribute("src");
+      shrVidPlay.load();
+      pdfSay("");
+      shrPaint();
+      shrVidBtn.focus();
+    }
 
     // ---------- kiosk lobby ----------
     // Applies a link's launch options. Sound waits for the lobby's click on a kiosk link (an AudioContext needs a
@@ -6874,7 +7294,8 @@
       else voiceSpeak(s);
     }
     function voiceSpeak(/** @type {{ done: boolean }} */ s) {
-      if (!TTS) return void (s.done = true);
+      // a video recording hears only the recorded track: tab capture never carries the system speech engine
+      if (!TTS || vidRun) return void (s.done = true);
       const lines = capLines(cur).map(String).filter(Boolean),
         voices = voicePick();
       if (!lines.length) return void (s.done = true);

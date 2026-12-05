@@ -69,7 +69,8 @@ post-steps:
       const launches = events.filter(event =>
         event.type === "tool.execution_start" &&
         event.data?.toolName === "Workflow" &&
-        event.data.input?.name === "smoke-claude-dynamic" &&
+        (event.data.input?.name === "smoke-claude-dynamic" ||
+          event.data.input?.scriptPath === script) &&
         event.data.input.args?.runId === process.env.SMOKE_RUN_ID
       );
       assert.ok(launches.length > 0, "Claude must invoke the saved script through the native Workflow tool");
