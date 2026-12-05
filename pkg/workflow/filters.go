@@ -11,19 +11,21 @@ import (
 
 var filtersLog = logger.New("workflow:filters")
 
+// lookupOnSection returns the "on" section, preferring the cached ParsedFrontmatter.On
+// value when data is non-nil and falling back to the raw frontmatter map otherwise.
+func lookupOnSection(data *WorkflowData, frontmatter map[string]any) (any, bool) {
+	if data != nil && data.ParsedFrontmatter != nil && data.ParsedFrontmatter.On != nil {
+		return data.ParsedFrontmatter.On, true
+	}
+	onValue, exists := frontmatter["on"]
+	return onValue, exists
+}
+
 // applyPullRequestDraftFilter applies draft filter conditions for pull_request triggers
 func (c *Compiler) applyPullRequestDraftFilter(data *WorkflowData, frontmatter map[string]any) {
 	filtersLog.Print("Applying pull request draft filter")
 
-	// Use cached On field from ParsedFrontmatter if available, otherwise fall back to map access
-	var onValue any
-	var hasOn bool
-	if data.ParsedFrontmatter != nil && data.ParsedFrontmatter.On != nil {
-		onValue = data.ParsedFrontmatter.On
-		hasOn = true
-	} else {
-		onValue, hasOn = frontmatter["on"]
-	}
+	onValue, hasOn := lookupOnSection(data, frontmatter)
 
 	// Check if there's an "on" section in the frontmatter
 	if !hasOn {
@@ -109,15 +111,7 @@ func (c *Compiler) applyPullRequestDraftFilter(data *WorkflowData, frontmatter m
 func (c *Compiler) applyPullRequestForkFilter(data *WorkflowData, frontmatter map[string]any) {
 	filtersLog.Print("Applying pull request fork filter")
 
-	// Use cached On field from ParsedFrontmatter if available, otherwise fall back to map access
-	var onValue any
-	var hasOn bool
-	if data.ParsedFrontmatter != nil && data.ParsedFrontmatter.On != nil {
-		onValue = data.ParsedFrontmatter.On
-		hasOn = true
-	} else {
-		onValue, hasOn = frontmatter["on"]
-	}
+	onValue, hasOn := lookupOnSection(data, frontmatter)
 
 	// Check if there's an "on" section in the frontmatter
 	if !hasOn {
@@ -352,15 +346,7 @@ func extractStackMaxStackFromMap(onMap map[string]any) (int, bool) {
 func (c *Compiler) applyLabelFilter(data *WorkflowData, frontmatter map[string]any) {
 	filtersLog.Print("Applying label filter")
 
-	// Use cached On field from ParsedFrontmatter if available, otherwise fall back to map access
-	var onValue any
-	var hasOn bool
-	if data.ParsedFrontmatter != nil && data.ParsedFrontmatter.On != nil {
-		onValue = data.ParsedFrontmatter.On
-		hasOn = true
-	} else {
-		onValue, hasOn = frontmatter["on"]
-	}
+	onValue, hasOn := lookupOnSection(data, frontmatter)
 
 	// Check if there's an "on" section in the frontmatter
 	if !hasOn {

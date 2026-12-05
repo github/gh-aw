@@ -270,14 +270,7 @@ func extractSkipIfBoundFromOn(frontmatter map[string]any, key, boundField, examp
 	if len(workflowData) > 0 {
 		data = workflowData[0]
 	}
-	var onSection any
-	var exists bool
-	if data != nil && data.ParsedFrontmatter != nil && data.ParsedFrontmatter.On != nil {
-		onSection = data.ParsedFrontmatter.On
-		exists = true
-	} else {
-		onSection, exists = frontmatter["on"]
-	}
+	onSection, exists := lookupOnSection(data, frontmatter)
 
 	if !exists {
 		return nil, nil
@@ -393,14 +386,11 @@ func (c *Compiler) processSkipIfNoMatchConfiguration(frontmatter map[string]any,
 // extractSkipIfCheckFailingFromOn extracts the skip-if-check-failing value from the on: section
 func (c *Compiler) extractSkipIfCheckFailingFromOn(frontmatter map[string]any, workflowData ...*WorkflowData) (*SkipIfCheckFailingConfig, error) {
 	// Use cached On field from ParsedFrontmatter if available (when workflowData is provided)
-	var onSection any
-	var exists bool
-	if len(workflowData) > 0 && workflowData[0] != nil && workflowData[0].ParsedFrontmatter != nil && workflowData[0].ParsedFrontmatter.On != nil {
-		onSection = workflowData[0].ParsedFrontmatter.On
-		exists = true
-	} else {
-		onSection, exists = frontmatter["on"]
+	var data *WorkflowData
+	if len(workflowData) > 0 {
+		data = workflowData[0]
 	}
+	onSection, exists := lookupOnSection(data, frontmatter)
 
 	if !exists {
 		return nil, nil
