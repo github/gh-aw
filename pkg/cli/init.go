@@ -23,12 +23,13 @@ var initLog = logger.New("cli:init")
 
 // InitOptions contains all configuration options for repository initialization
 type InitOptions struct {
-	Ctx              context.Context
-	Verbose          bool
-	Quiet            bool
-	Engine           string
-	NoGitattributes  bool
-	Skill            bool
+	Ctx             context.Context
+	Verbose         bool
+	Quiet           bool
+	Engine          string
+	NoGitattributes bool
+	Skill           bool
+	// Deprecated: dispatcher agents are no longer installed.
 	Agent            bool
 	MCP              bool
 	CodespaceRepos   []string
@@ -70,6 +71,11 @@ func InitRepository(opts InitOptions) error {
 	}
 	initLog.Print("Verified git repository")
 
+	if err := deleteLegacyDispatcherAgents(opts.Verbose); err != nil {
+		initLog.Printf("Failed to delete legacy dispatcher agents: %v", err)
+		return err
+	}
+
 	// Auto-detect GHES deployment and configure aw.json ghes: true when needed.
 	// ensureGHESRepoConfig skips detection in CI, where gh-proxy can make the environment look like GHES.
 	if _, err := ensureGHESRepoConfig(opts.Verbose); err != nil {
@@ -106,18 +112,6 @@ func InitRepository(opts InitOptions) error {
 	}
 
 	if copilotArtifactsEnabled {
-		if opts.Agent {
-			initLog.Print("Writing agentic workflows custom agent")
-			if err := ensureAgenticWorkflowsAgent(opts.Verbose, true); err != nil {
-				initLog.Printf("Failed to write agentic workflows custom agent: %v", err)
-				return fmt.Errorf("failed to write agentic workflows custom agent: %w", err)
-			}
-			if opts.Verbose {
-				fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("Created agentic workflows custom agent"))
-			}
-		} else {
-			initLog.Print("Skipping agentic workflows custom agent")
-		}
 		if err := deleteLegacyAgentFiles(opts.Verbose); err != nil {
 			initLog.Printf("Failed to delete legacy agent files: %v", err)
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to delete legacy agent files: %v", err)))

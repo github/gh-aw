@@ -94,7 +94,11 @@ func addWorkflowsWithPR(ctx context.Context, workflows []*ResolvedWorkflow, opts
 		for _, initializedFile := range opts.addWizard.initializedFiles {
 			if initializedFile.wasExisting {
 				tracker.OriginalContent[initializedFile.path] = initializedFile.originalContent
-				tracker.TrackModified(initializedFile.path)
+				if isLegacyDispatcherAgentPath(initializedFile.displayPath) {
+					tracker.TrackDeleted(initializedFile.path)
+				} else {
+					tracker.TrackModified(initializedFile.path)
+				}
 			} else {
 				tracker.TrackCreated(initializedFile.path)
 			}

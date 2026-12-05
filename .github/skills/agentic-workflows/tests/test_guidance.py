@@ -369,8 +369,6 @@ class GuidanceTests(unittest.TestCase):
         for path, workflow_route in (
             (".github/skills/agentic-workflows/SKILL.md", "- Design workflows from scratch"),
             ("pkg/cli/data/agentic_workflows_skill.md", "- Design workflows from scratch"),
-            (".github/agents/agentic-workflows.md", "- **Creating new workflows**"),
-            ("pkg/cli/data/agentic_workflows_agent.md", "- **Creating new workflows**"),
         ):
             content = (ROOT / path).read_text()
             route = next(line for line in content.splitlines() if line.startswith("- ") and "Local SDLC issue bootstrap" in line)
@@ -379,31 +377,23 @@ class GuidanceTests(unittest.TestCase):
                 self.assertLessEqual(len(route.split()), 12)
                 self.assertIn(workflow_route, content)
 
-    def test_agent_lists_squad_after_workflow_routes(self):
-        for path in (".github/agents/agentic-workflows.md", "pkg/cli/data/agentic_workflows_agent.md"):
-            content = (ROOT / path).read_text()
-            section = content.split("## What This Agent Does\n", 1)[1].split("\nWorkflows may optionally include:", 1)[0]
-            routes = [line for line in section.splitlines() if line.startswith("- ")]
-            with self.subTest(agent=path):
-                self.assertTrue(routes[0].startswith("- **Creating new workflows**"))
-                self.assertTrue(routes[-1].startswith("- **Local SDLC issue bootstrap"))
-
-    def test_agent_entry_prompt_contract_fits_prefix(self):
-        paths = (".github/agents/agentic-workflows.md", "pkg/cli/data/agentic_workflows_agent.md")
-        self.assertEqual((ROOT / paths[0]).read_bytes(), (ROOT / paths[1]).read_bytes())
+    def test_dispatcher_entry_prompt_contract_fits_prefix(self):
+        paths = (".github/skills/agentic-workflows/SKILL.md", "pkg/cli/data/agentic_workflows_skill.md")
         for path in paths:
             data = (ROOT / path).read_bytes()
             marker = b"<!-- instruction-prefix-end -->"
             prefix, found, _ = data.partition(marker)
-            with self.subTest(agent=path):
+            with self.subTest(dispatcher=path):
                 self.assertTrue(found)
                 self.assertEqual(data.count(marker), 1)
                 self.assertLessEqual(len(prefix) + len(marker), 7500)
-                contract = (prefix + marker).decode("utf-8")
+                contract = normalized((prefix + marker).decode("utf-8"))
                 for required in (
-                    "Do not dispatch workflows to obtain evidence",
+                    "Do not create/edit workflows unless requested",
+                    "Do not dispatch for evidence",
+                    "never bypass gates or retry authorization failures",
                     "safe-outputs.md",
-                    "verification and output",
+                    "verification/output contract",
                     "`noop`",
                     "`report_incomplete`",
                     "failure clustering",
@@ -413,7 +403,9 @@ class GuidanceTests(unittest.TestCase):
                     "never merge manifest-only PRs",
                     "Bash is enabled by default",
                     "`gh aw run` over",
-                    "Also load it after the primary create/update/debug/upgrade prompt",
+                    "also load `.github/aw/work-queue.md` after the primary prompt",
+                    "Use only authorized tools/credentials",
+                    "never expose secrets",
                 ):
                     self.assertIn(required, contract)
 
@@ -818,8 +810,6 @@ class GuidanceTests(unittest.TestCase):
         for path in (
             SKILL / "SKILL.md",
             ROOT / "pkg/cli/data/agentic_workflows_skill.md",
-            ROOT / ".github/agents/agentic-workflows.md",
-            ROOT / "pkg/cli/data/agentic_workflows_agent.md",
         ):
             with self.subTest(router=path):
                 text = path.read_text()
@@ -827,10 +817,9 @@ class GuidanceTests(unittest.TestCase):
                 self.assertIn("only in a matching checkout", text)
                 self.assertIn("target repository's", text)
                 self.assertNotIn("not available locally", text)
-                if path.name in ("agentic-workflows.md", "agentic_workflows_agent.md"):
-                    self.assertNotIn("Use the MCP tool `agentic-workflows` when running", text)
-                    self.assertNotIn("--ref main", text)
-                    self.assertIn("gh aw logs [workflow-name] --repo HOST/OWNER/REPO", text)
+                self.assertNotIn("Use the MCP tool `agentic-workflows` when running", text)
+                self.assertNotIn("--ref main", text)
+                self.assertIn("gh aw logs [workflow-name] --repo HOST/OWNER/REPO", text)
         bootstrap = BOOTSTRAP.read_text()
         self.assertIn("use the guidance owner/repository/ref", bootstrap)
         self.assertIn("continue available read-only diagnosis", bootstrap)
@@ -941,8 +930,6 @@ class GuidanceTests(unittest.TestCase):
         for path in (
             SKILL / "SKILL.md",
             ROOT / "pkg/cli/data/agentic_workflows_skill.md",
-            ROOT / ".github/agents/agentic-workflows.md",
-            ROOT / "pkg/cli/data/agentic_workflows_agent.md",
         ):
             with self.subTest(router=path):
                 text = path.read_text()
@@ -1151,15 +1138,9 @@ class GuidanceTests(unittest.TestCase):
         for path in (
             SKILL / "SKILL.md",
             ROOT / "pkg/cli/data/agentic_workflows_skill.md",
-            ROOT / ".github/agents/agentic-workflows.md",
-            ROOT / "pkg/cli/data/agentic_workflows_agent.md",
         ):
             with self.subTest(router=path):
                 self.assertIn("https://raw.githubusercontent.com/github/gh-aw/main/.github/aw/debug-bootstrap.md", path.read_text())
-        self.assertEqual(
-            (ROOT / ".github/agents/agentic-workflows.md").read_text(),
-            (ROOT / "pkg/cli/data/agentic_workflows_agent.md").read_text(),
-        )
         template = (ROOT / "pkg/cli/data/agentic_workflows_skill.md").read_text()
         installed = (SKILL / "SKILL.md").read_text()
         before, after = template.split("{{AW_FILE_LIST}}")
@@ -1492,8 +1473,6 @@ class GuidanceTests(unittest.TestCase):
         for path in (
             SKILL / "SKILL.md",
             ROOT / "pkg/cli/data/agentic_workflows_skill.md",
-            ROOT / ".github/agents/agentic-workflows.md",
-            ROOT / "pkg/cli/data/agentic_workflows_agent.md",
         ):
             with self.subTest(path=path):
                 text = path.read_text()
@@ -1513,10 +1492,9 @@ class GuidanceTests(unittest.TestCase):
     def test_analyzing_runs_routes_and_evidence_contract(self):
         guide = (ROOT / ".github/aw/analyzing-runs.md").read_text()
         router = (SKILL / "SKILL.md").read_text()
+        embedded_router = (ROOT / "pkg/cli/data/agentic_workflows_skill.md").read_text()
         overlay = (ROOT / ".github/aw/instructions.md").read_text()
-        agent = (ROOT / ".github/agents/agentic-workflows.md").read_text()
-        embedded_agent = (ROOT / "pkg/cli/data/agentic_workflows_agent.md").read_text()
-        for text in (router, overlay, agent, embedded_agent):
+        for text in (router, overlay, embedded_router):
             self.assertIn("analyzing-runs.md", text)
             self.assertIn("failure clustering", text)
         for required in (
@@ -1576,8 +1554,8 @@ class GuidanceTests(unittest.TestCase):
         ad_hoc = text.split("## Ad Hoc Evaluation Mode\n", 1)[1].split(
             "\n### Invocation Surface", 1
         )[0]
-        self.assertIn("use only routed guidance", ad_hoc)
-        self.assertIn("never read `AGENTS.md`, skill files or git state", ad_hoc)
+        self.assertIn("Use routed guidance and the tested skill", ad_hoc)
+        self.assertIn("never read `AGENTS.md`, other skills or git state", ad_hoc)
         self.assertIn("## Final Steps", text)
         self.assertIn("Compilation does not execute", text)
 

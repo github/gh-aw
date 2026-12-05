@@ -209,7 +209,7 @@ gh aw update --create-pull-request     # Open a PR with the changes
 
 | Command | What it updates | When to use |
 |---------|----------------|-------------|
-| `gh aw upgrade` | Tooling: agent files, codemods, action pins, compiled lock files | After installing a new `gh aw` version; periodic maintenance |
+| `gh aw upgrade` | Tooling: repository setup, codemods, action pins, compiled lock files | After installing a new `gh aw` version; periodic maintenance |
 | `gh aw update` | Workflow content: markdown files sourced from other repositories | When upstream workflows have released new versions |
 
 > [!TIP]

@@ -63,9 +63,9 @@ all steps and additionally:
   4. Writes updated files back to disk.
   5. Delete deprecated .github/aw/schemas/agentic-workflow.json file if it exists.
   6. Delete old template files from previous versions if present.
-  7. Delete legacy files under .github/agents/ (.agent.md and .md) and .github/aw/upgrade-agentic-workflow.md.
-  8. Refresh the dispatcher skill and agent at .github/skills/agentic-workflows/SKILL.md
-     and .github/agents/agentic-workflows.md when they differ from the bundled templates;
+  7. Delete legacy files under .github/agents/ (including .github/agents/agentic-workflows.md) and .github/aw/upgrade-agentic-workflow.md.
+  8. Refresh the dispatcher skill at .github/skills/agentic-workflows/SKILL.md
+     when it differs from the bundled template;
      both refresh and legacy cleanup are skipped when instruction-file updates are disabled.
 
 ` + WorkflowIDExplanation,
@@ -222,10 +222,6 @@ func runFixCommandWithResults(ctx context.Context, workflowIDs []string, write b
 		if err := ensureAgenticWorkflowsDispatcher(ctx, verbose, false, write); err != nil {
 			fixLog.Printf("Failed to update dispatcher skill: %v", err)
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to update dispatcher skill: %v", err)))
-		}
-		if err := ensureAgenticWorkflowsAgent(verbose, write); err != nil {
-			fixLog.Printf("Failed to update agentic workflows custom agent: %v", err)
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to update agentic workflows custom agent: %v", err)))
 		}
 	}
 

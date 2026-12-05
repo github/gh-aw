@@ -24,14 +24,12 @@ import (
 var copilotAgentsLog = logger.New("cli:copilot_agents")
 
 const agenticWorkflowsSkillFileListPlaceholder = "{{AW_FILE_LIST}}"
-const agenticWorkflowsOTELSkillParagraph = "When the task involves OTEL, OTLP, traces, observability backends, or telemetry-driven analysis, also read and follow `skills/otel-queries/SKILL.md` after loading the matching workflow prompt or skill."
+const agenticWorkflowsOTELSkillParagraph = "For OTEL, OTLP, traces, observability or telemetry-driven analysis, also load\n`skills/otel-queries/SKILL.md` after the matching prompt or skill."
 const ghAWMarkdownFilesAPIURL = "https://api.github.com/repos/github/gh-aw/contents/.github/aw?ref=main"
 const ghAWMarkdownFilesRawURL = "https://raw.githubusercontent.com/github/gh-aw/main/pkg/cli/data/agentic_workflows_fallback_aw_files.json"
 const agenticWorkflowsSkillDirDescription = ".github/skills/agentic-workflows directory"
-const agenticWorkflowsAgentDirDescription = ".github/agents directory"
-
-//go:embed data/agentic_workflows_agent.md
-var agenticWorkflowsAgentTemplate string
+const legacyDispatcherAgentPath = ".github/agents/agentic-workflows.md"
+const legacyDispatcherAgentVariantPath = ".github/agents/agentic-workflows.agent.md"
 
 //go:embed data/agentic_workflows_skill.md
 var agenticWorkflowsSkillTemplate string
@@ -42,7 +40,7 @@ var agenticWorkflowsFallbackAWFiles string
 var listAgenticWorkflowsMarkdownFiles = fetchAgenticWorkflowsMarkdownFiles
 
 // ensureAgenticWorkflowsDispatcher ensures that .github/skills/agentic-workflows/SKILL.md
-// exists and contains the routing instructions loaded by the Agentic Workflows agent.
+// exists and contains the agentic workflows routing instructions.
 func ensureAgenticWorkflowsDispatcher(ctx context.Context, verbose bool, skipInstructions bool, write bool) error {
 	copilotAgentsLog.Print("Ensuring agentic workflows dispatcher skill")
 
@@ -109,65 +107,6 @@ func ensureAgenticWorkflowsDispatcher(ctx context.Context, verbose bool, skipIns
 	return nil
 }
 
-// ensureAgenticWorkflowsAgent ensures that .github/agents/agentic-workflows.md contains the custom agent.
-func ensureAgenticWorkflowsAgent(verbose bool, write bool) error {
-	copilotAgentsLog.Print("Ensuring agentic workflows custom agent")
-
-	gitRoot, err := gitutil.FindGitRoot()
-	if err != nil {
-		return err
-	}
-
-	targetDir := filepath.Join(gitRoot, ".github", "agents")
-	targetPath := filepath.Join(targetDir, "agentic-workflows.md")
-
-	existingContent, fileExists, err := readExistingRepositoryInstructionFile(targetPath, "Agentic Workflows custom agent")
-	if err != nil {
-		return err
-	}
-
-	agenticWorkflowsAgentContent, err := buildAgenticWorkflowsAgentContent(gitRoot)
-	if err != nil {
-		return err
-	}
-
-	expectedContent := strings.TrimSpace(agenticWorkflowsAgentContent)
-	if strings.TrimSpace(existingContent) == expectedContent {
-		copilotAgentsLog.Printf("Agentic Workflows custom agent is up-to-date: %s", targetPath)
-		if verbose {
-			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Agentic Workflows custom agent is up-to-date: "+targetPath))
-		}
-		return nil
-	}
-
-	if !write {
-		action := "update"
-		if !fileExists {
-			action = "create"
-		}
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Would %s Agentic Workflows custom agent: %s", action, targetPath)))
-		return nil
-	}
-
-	if err := writeGeneratedRepositoryInstructionFile(targetPath, []byte(agenticWorkflowsAgentContent), write, agenticWorkflowsAgentDirDescription, "Agentic Workflows custom agent"); err != nil {
-		return fmt.Errorf("failed to write Agentic Workflows custom agent: %w", err)
-	}
-
-	if !fileExists {
-		copilotAgentsLog.Printf("Created Agentic Workflows custom agent: %s", targetPath)
-		if verbose {
-			fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("Created Agentic Workflows custom agent: "+targetPath))
-		}
-	} else {
-		copilotAgentsLog.Printf("Updated Agentic Workflows custom agent: %s", targetPath)
-		if verbose {
-			fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("Updated Agentic Workflows custom agent: "+targetPath))
-		}
-	}
-
-	return nil
-}
-
 func writeGeneratedRepositoryInstructionFile(targetPath string, content []byte, write bool, parentDirDescription string, artifactDescription string) error {
 	if !write {
 		return fmt.Errorf("internal error: refusing to write %s without --write: %s", artifactDescription, targetPath)
@@ -194,10 +133,6 @@ func readExistingRepositoryInstructionFile(targetPath string, artifactDescriptio
 		return "", false, nil
 	}
 	return "", false, fmt.Errorf("failed to read existing %s: %w", artifactDescription, err)
-}
-
-func buildAgenticWorkflowsAgentContent(gitRoot string) (string, error) {
-	return agenticWorkflowsAgentTemplate, nil
 }
 
 func buildAgenticWorkflowsSkillContent(ctx context.Context) (string, error) {
@@ -453,6 +388,49 @@ func deleteOldTemplateFiles(verbose bool) error {
 	return nil
 }
 
+func deleteLegacyDispatcherAgents(verbose bool) error {
+	gitRoot, err := gitutil.FindGitRoot()
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(gitRoot)
+	if err != nil {
+		return fmt.Errorf("failed to open repository for legacy agent cleanup: %w", err)
+	}
+	defer root.Close()
+
+	var paths []string
+	for _, name := range []string{legacyDispatcherAgentPath, legacyDispatcherAgentVariantPath} {
+		path := filepath.Join(gitRoot, filepath.FromSlash(name))
+		info, err := root.Lstat(filepath.FromSlash(name))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("failed to inspect legacy agent %s: %w", path, err)
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("failed to remove legacy agent %s: not a regular file", path)
+		}
+		paths = append(paths, name)
+	}
+
+	for _, name := range paths {
+		path := filepath.Join(gitRoot, filepath.FromSlash(name))
+		if err := root.Remove(filepath.FromSlash(name)); err != nil {
+			return fmt.Errorf("failed to remove legacy agent %s: %w", path, err)
+		}
+		if verbose {
+			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Removed legacy agent: "+path))
+		}
+	}
+	return nil
+}
+
+func isLegacyDispatcherAgentPath(path string) bool {
+	return path == legacyDispatcherAgentPath || path == legacyDispatcherAgentVariantPath
+}
+
 // deleteLegacyAgentFiles deletes legacy workflow-specific agent files from .github/agents/.
 func deleteLegacyAgentFiles(verbose bool) error {
 	gitRoot, err := gitutil.FindGitRoot()
@@ -460,10 +438,13 @@ func deleteLegacyAgentFiles(verbose bool) error {
 		return nil // Not in a git repository, skip
 	}
 
+	if err := deleteLegacyDispatcherAgents(verbose); err != nil {
+		return err
+	}
+
 	// Map of subdirectory to list of files to delete
 	filesToDelete := map[string][]string{
 		"agents": {
-			"agentic-workflows.agent.md",
 			"create-agentic-workflow.agent.md",
 			"debug-agentic-workflow.agent.md",
 			"create-shared-agentic-workflow.agent.md",

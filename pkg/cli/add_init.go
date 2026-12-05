@@ -97,11 +97,35 @@ func ensureAddRepositoryInitializedFromPlan(ctx context.Context, markers []strin
 	if err != nil {
 		return nil, fmt.Errorf("failed to determine repository root for automatic initialization: %w", err)
 	}
+	root, err := os.OpenRoot(gitRoot)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open repository for automatic initialization: %w", err)
+	}
+	defer root.Close()
 
 	files := make([]addInitializedFile, 0, len(markers))
 	err = withWorkingDir(gitRoot, func() error {
 		for _, marker := range markers {
-			originalContent, readErr := os.ReadFile(marker)
+			var originalContent []byte
+			var readErr error
+			if isLegacyDispatcherAgentPath(marker) {
+				info, err := root.Lstat(filepath.FromSlash(marker))
+				if errors.Is(err, os.ErrNotExist) {
+					continue
+				}
+				if err != nil {
+					return fmt.Errorf("failed to inspect legacy agent %s: %w", marker, err)
+				}
+				if !info.Mode().IsRegular() {
+					return fmt.Errorf("failed to snapshot legacy agent %s: not a regular file", marker)
+				}
+				originalContent, readErr = root.ReadFile(filepath.FromSlash(marker))
+				if readErr != nil {
+					return fmt.Errorf("failed to snapshot legacy agent %s: %w", marker, readErr)
+				}
+			} else {
+				originalContent, readErr = os.ReadFile(marker)
+			}
 			files = append(files, addInitializedFile{
 				path: filepath.Join(gitRoot, filepath.FromSlash(marker)), displayPath: filepath.ToSlash(marker),
 				wasExisting: readErr == nil, originalContent: originalContent,

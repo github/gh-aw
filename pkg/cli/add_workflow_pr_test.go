@@ -5,6 +5,8 @@ package cli
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -120,6 +122,107 @@ func TestAddResolvedWorkflowsAutoMerge(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAddWizardStagesLegacyAgentRemoval(t *testing.T) {
+	repoDir := initPRTransferRepo(t)
+	chdirForTest(t, repoDir)
+	prependFakeGH(t, "exit 0\n")
+	t.Setenv("CI", "true")
+	withMockAWMarkdownFileList(t, []string{"create-agentic-workflow.md"}, nil)
+
+	require.NoError(t, InitRepository(InitOptions{Ctx: context.Background(), Engine: "claude", Skill: true, Quiet: true}))
+	runGit(t, repoDir, "add", ".gitattributes", ".vscode", ".github/skills")
+	runGit(t, repoDir, "commit", "-m", "Initialize")
+
+	missing, err := missingBootstrapInitMarkers(context.Background(), repoDir, "claude")
+	require.NoError(t, err)
+	assert.Empty(t, missing)
+	require.NoError(t, os.Remove(filepath.Join(repoDir, filepath.FromSlash(bootstrapAgenticSkillPath))))
+	missing, err = missingBootstrapInitMarkers(context.Background(), repoDir, "claude")
+	require.NoError(t, err)
+	assert.Equal(t, []string{bootstrapAgenticSkillPath}, missing)
+	require.NoError(t, InitRepository(InitOptions{Ctx: context.Background(), Engine: "claude", Skill: true, Quiet: true}))
+
+	for _, path := range []string{legacyDispatcherAgentPath, legacyDispatcherAgentVariantPath} {
+		fullPath := filepath.Join(repoDir, filepath.FromSlash(path))
+		require.NoError(t, os.MkdirAll(filepath.Dir(fullPath), 0o755))
+		require.NoError(t, os.WriteFile(fullPath, []byte(path+"\n"), 0o644))
+	}
+	runGit(t, repoDir, "add", legacyDispatcherAgentPath)
+	runGit(t, repoDir, "commit", "-m", "Add legacy dispatcher")
+
+	missing, err = missingBootstrapInitMarkers(context.Background(), repoDir, "claude")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{legacyDispatcherAgentPath, legacyDispatcherAgentVariantPath}, missing)
+	files, err := applyAddRepositoryInitialization(context.Background(), addRepositoryInitializationPlan{enabled: true, files: missing}, "claude", false, false)
+	require.NoError(t, err)
+	require.Len(t, files, 2)
+	for _, file := range files {
+		assert.True(t, file.wasExisting)
+		assert.Equal(t, file.displayPath+"\n", string(file.originalContent))
+		assert.NoFileExists(t, file.path)
+	}
+
+	originalCreatePR := createPRRunGHContextWithHost
+	t.Cleanup(func() { createPRRunGHContextWithHost = originalCreatePR })
+	var createdBranch string
+	createPRRunGHContextWithHost = func(_ context.Context, _, _ string, _ ...string) ([]byte, error) {
+		createdBranch = strings.TrimSpace(gitOutput(t, repoDir, "branch", "--show-current"))
+		return []byte("https://github.com/octo/repo/pull/42"), nil
+	}
+	resolved := &ResolvedWorkflows{Workflows: []*ResolvedWorkflow{{
+		Spec:             &WorkflowSpec{WorkflowName: "test-workflow", WorkflowPath: "test-workflow.yml"},
+		Content:          []byte("name: Test\non: workflow_dispatch\njobs: {}\n"),
+		IsActionWorkflow: true,
+	}}}
+	_, err = AddResolvedWorkflows(context.Background(), []string{"test-workflow.yml"}, resolved, AddOptions{
+		CreatePR:        true,
+		RepoSlug:        "octo/repo",
+		NoGitattributes: true,
+		Quiet:           true,
+		addWizard:       &addWizardOptions{initializedFiles: files, workingTreePrevalidated: true},
+	})
+	require.NoError(t, err)
+	require.NotEmpty(t, createdBranch)
+	tree := gitOutput(t, repoDir, "ls-tree", "-r", "--name-only", createdBranch)
+	assert.NotContains(t, tree, legacyDispatcherAgentPath)
+	assert.NotContains(t, tree, legacyDispatcherAgentVariantPath)
+	assert.Contains(t, tree, ".github/workflows/test-workflow.yml")
+}
+
+func TestAddWizardDefaultInitializationMarkers(t *testing.T) {
+	repoDir := initPRTransferRepo(t)
+	chdirForTest(t, repoDir)
+	prependFakeGH(t, "exit 0\n")
+	t.Setenv("CI", "true")
+	withMockAWMarkdownFileList(t, []string{"create-agentic-workflow.md"}, nil)
+
+	require.NoError(t, InitRepository(InitOptions{Ctx: context.Background(), Skill: true, MCP: true, Quiet: true}))
+	assert.NoFileExists(t, bootstrapMCPConfigPath)
+	assert.NoFileExists(t, bootstrapCopilotSetupPath)
+	missing, err := missingBootstrapInitMarkers(context.Background(), repoDir, "")
+	require.NoError(t, err)
+	assert.Empty(t, missing)
+}
+
+func TestAddWizardDoesNotSnapshotLegacyAgentOutsideRepository(t *testing.T) {
+	repoDir := initPRTransferRepo(t)
+	chdirForTest(t, repoDir)
+	prependFakeGH(t, "exit 0\n")
+	t.Setenv("CI", "true")
+	outside := filepath.Join(t.TempDir(), "outside.md")
+	require.NoError(t, os.WriteFile(outside, []byte("outside content"), 0o600))
+	legacy := filepath.Join(repoDir, filepath.FromSlash(legacyDispatcherAgentPath))
+	require.NoError(t, os.MkdirAll(filepath.Dir(legacy), 0o755))
+	require.NoError(t, os.Symlink(outside, legacy))
+
+	files, err := applyAddRepositoryInitialization(context.Background(), addRepositoryInitializationPlan{
+		enabled: true, files: []string{legacyDispatcherAgentPath},
+	}, "", false, false)
+	require.Error(t, err)
+	assert.Empty(t, files, "outside content must not be captured for rollback")
+	assert.FileExists(t, outside)
 }
 
 func TestSanitizeBranchName(t *testing.T) {

@@ -1335,9 +1335,9 @@ A failure category reported when one or more frontmatter skills could not be ins
 
 A GitHub Personal Access Token with granular permission control, specifying exactly which repositories the token can access and what permissions it has. Created at github.com/settings/personal-access-tokens.
 
-### Copilot-Only Artifacts (`--no-mcp`, `--no-agent`)
+### Copilot-Only Artifacts (`--no-mcp`)
 
-Configuration files that `gh aw init` creates only when the Copilot engine is selected (`--engine copilot`): the Agentic Workflows custom agent (`.github/agents/agentic-workflows.md`) and MCP server integration. Both are enabled by default with the Copilot engine; pass `--no-mcp` to skip MCP server integration or `--no-agent` to skip custom agent creation. Non-Copilot engines skip these artifacts automatically. See [CLI Reference](/gh-aw/setup/cli/#init).
+MCP server configuration files that `gh aw init` creates when `--engine copilot` is selected. Pass `--no-mcp` to skip them. The dispatcher skill is engine-independent, and the retired Agentic Workflows custom agent is removed during initialization. See [CLI Reference](/gh-aw/setup/cli/#init).
 
 ### `RUNNER_TEMP` / `${{ runner.temp }}`
 

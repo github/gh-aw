@@ -1,7 +1,7 @@
 ---
 private: true
 emoji: "🎭"
-description: Explores agentic-workflows custom agent behavior by generating software personas and analyzing responses to common automation tasks
+description: Explores agentic-workflows skill behavior by generating software personas and analyzing responses to common automation tasks
 on: daily
 max-daily-ai-credits: 10000
 model: router/economy
@@ -16,8 +16,8 @@ permissions:
   issues: read
   pull-requests: read
 experiments:
-  # New cohort: whole-run AIC and duration now include one fixed prefix probe.
-  sub_agent_strategy_prefix_v1:
+  # Skill-guided results are a new cohort; do not combine them with custom-agent results.
+  skill_sub_agent_strategy_prefix_v1:
     variants: [per_scenario, batch]
     description: "Test whether batch scenario testing reduces token costs vs. per-scenario sub-agent calls"
     hypothesis: "H0: no change in aic or duration. H1: batch reduces tokens by ≥20% and duration by ≥15% without quality loss"
@@ -30,7 +30,7 @@ experiments:
         threshold: ">=3"
     min_samples: 14
     weight: [50, 50]
-    start_date: "2026-11-13"
+    start_date: "2026-12-05"
     analysis_type: t_test
     tags: [cost_optimization, token_efficiency, sub_agents]
 # Token Budget Guardrails:
@@ -42,10 +42,11 @@ tools:
   cli-proxy: true
   github:
     mode: local
-  cache-memory: true
+  cache-memory:
+    key: skill-persona-explorer-v1
 safe-outputs:
   create-issue:
-    title-prefix: "Agent Persona Exploration - "
+    title-prefix: "Skill Persona Exploration - "
     labels: ["agent-research", "scooby-snack", "backlog:reports"]
     max: 1
     close-older-issues: true
@@ -63,7 +64,7 @@ features:
   gh-aw-detection: true
 evals:
   - id: personas_generated
-    question: Did the agent generate software personas for exploring custom agent behavior?
+    question: Did the agent generate software personas for exploring skill-guided behavior?
   - id: analysis_produced
     question: Was an analysis produced comparing agent responses across different automation tasks?
   - id: prefix_comprehension
@@ -71,9 +72,9 @@ evals:
 
 ---
 
-# Agent Persona Explorer
+# Skill Persona Explorer
 
-Explore `agentic-workflows` behavior across worker personas and automation tasks.
+Explore `agentic-workflows` skill behavior across worker personas and automation tasks.
 
 ## Execution contract
 
@@ -88,15 +89,15 @@ Explore `agentic-workflows` behavior across worker personas and automation tasks
   grammatical imperatives and precise terms; never reward lost safety,
   ambiguous shorthand or lower bytes at the expense of correct behavior.
 - Keep prefix-probe scores separate from primary scenario scores. Whole-run AIC
-  and duration include probe overhead; do not compare this new experiment cohort
-  with pre-probe runs. Failed invocations are unavailable evidence, never scores.
+  and duration include probe overhead; do not compare this skill experiment cohort
+  with earlier custom-agent or pre-probe runs. Failed invocations are unavailable evidence, never scores.
 - Publish one concise findings issue even for partial results, or `noop` if no
   data could be gathered. Preserve history only after publication as specified
   below. Recommendations target `.github/aw/*.md`, not `AGENTS.md`.
 
 ## Your Mission
 
-Systematically test the "agentic-workflows" custom agent to understand its capabilities, identify common patterns, and discover potential improvements in how it responds to various workflow creation requests. Each run should explore a **different slice** of the full persona space using `cache-memory` to remember what has already been covered.
+Systematically test the `agentic-workflows` skill to understand its capabilities, identify common patterns, and discover potential improvements in how it responds to various workflow creation requests. Each run should explore a **different slice** of the full persona space using `cache-memory` to remember what has already been covered.
 
 ## Full Persona Pool
 
@@ -116,7 +117,7 @@ The following 9 personas cover both technical and non-technical information work
 
 Use `cache-memory` to load the exploration history and select personas.
 
-1. **Load history**: Read `/tmp/gh-aw/cache-memory/agent-persona-explorer/explored-personas.json` and check whether `/tmp/gh-aw/cache-memory/agent-persona-explorer/baseline-completed.json` exists.
+1. **Load history**: Read `/tmp/gh-aw/cache-memory/skill-persona-explorer/explored-personas.json` and check whether `/tmp/gh-aw/cache-memory/skill-persona-explorer/baseline-completed.json` exists.
    - If the file does not exist, treat both lists as empty.
    - The stored value is a JSON object: `{ "explored": ["Backend Engineer"], "attempted": ["Backend Engineer", "DevOps Engineer"] }`. `explored` contains only personas with evaluated scenarios; `attempted` controls rotation.
    - For older history without `attempted`, initialize it from `explored`.
@@ -213,13 +214,13 @@ Summarize the recommendation; do not include full YAML. For successful invocatio
 
 **Assessment questions:** Does the suggestion include appropriate triggers (`on:`)? Correct tools (github, web-fetch, playwright, etc.)? Proper safe-outputs? Security best practices (minimal permissions, network restrictions)? A clear, actionable prompt?
 
-{{#if experiments.sub_agent_strategy_prefix_v1 == 'batch' }}
+{{#if experiments.skill_sub_agent_strategy_prefix_v1 == 'batch' }}
 Invoke the Pi `persona-evaluator` sub-agent with the `subagent` tool once for all 3-4 selected scenarios. Require one recommendation per scenario, and then record and score each response using the structured template above.
 {{#else}}
 Invoke the Pi `persona-evaluator` sub-agent with the `subagent` tool once per selected scenario, presenting it as a request from that persona. Record and score each response using the structured template above.
 {{/if}}
 
-The `persona-evaluator` is dynamically materialized as a Pi inline sub-agent from this workflow. `engine.bare: true` disables ambient context and skill discovery; each `subagent` call starts an isolated, ephemeral child session. The child follows the repository's `agentic-workflows` authoring guidance. Do not try to invoke the `agentic-workflows` CLI or MCP server with a freeform scenario because that interface only manages workflows and does not accept prompts.
+The `persona-evaluator` is dynamically materialized as a Pi inline sub-agent from this workflow. `engine.bare: true` disables ambient context and skill discovery; each `subagent` call starts an isolated, ephemeral child session. The child reads the selected `agentic-workflows` skill explicitly and follows its routed authoring guidance. Do not try to invoke the `agentic-workflows` CLI or MCP server with a freeform scenario because that interface only manages workflows and does not accept prompts.
 
 For every evaluator call, pass only its scenario, guidance mode and required
 response format. Do not pass parent analysis, prior responses, scores, ambient
@@ -311,7 +312,7 @@ Review all captured responses and identify:
 
 Create a GitHub issue with a **concise** summary report. Use the `create issue` safe-output to publish your findings. Even if only 1-2 scenarios were tested, create the issue with partial results. Treat invocation failures as a standard partial-results outcome and explicitly mark scoring as unavailable where applicable.
 
-**Issue title**: "Agent Persona Exploration - [DATE]" (e.g., "Agent Persona Exploration - 2024-01-16")
+**Issue title**: "Skill Persona Exploration - [DATE]" (e.g., "Skill Persona Exploration - 2026-12-05")
 
 **Issue content structure**:
 
@@ -376,9 +377,9 @@ Distinguish static risks from observed regressions.]
 3. [Third priority idea]
 ```
 
-Store the structured records in `/tmp/gh-aw/cache-memory/agent-persona-explorer/results-${{ github.run_id }}.json` for historical comparison across runs.
+Store the structured records in `/tmp/gh-aw/cache-memory/skill-persona-explorer/results-${{ github.run_id }}.json` for historical comparison across skill runs.
 
-**Update the exploration history**: After publishing the issue, update `/tmp/gh-aw/cache-memory/agent-persona-explorer/explored-personas.json`:
+**Update the exploration history**: After publishing the issue, update `/tmp/gh-aw/cache-memory/skill-persona-explorer/explored-personas.json`:
 - Add each persona for which at least one scenario invocation was attempted to `attempted`, even if it failed or was contaminated. Do not count selected personas with no invocation.
 - Add a persona to `explored` only if at least one of its scenarios was successfully evaluated with a clean canary. Do not add failed or contaminated invocations.
 - Keep both lists deduplicated and store as `{ "explored": ["Persona A"], "attempted": ["Persona A", "Persona B"] }`. If the updated list now contains all 9 personas, reset to an empty list at the next selection; otherwise preserve both lists.
@@ -420,10 +421,10 @@ Store the structured records in `/tmp/gh-aw/cache-memory/agent-persona-explorer/
 name: persona-evaluator
 description: Evaluates workflow scenarios using the repository's agentic-workflows authoring guidance
 ---
-Act as an isolated `agentic-workflows` evaluator. Use only the requested
+Act as an isolated `agentic-workflows` skill evaluator. Use only the requested
 guidance mode and the files it allows; do not use ambient `AGENTS.md`, injected
 skill inventories or prior parent context. By default use full guidance:
-read `.github/agents/agentic-workflows.md` and follow ad hoc evaluation in
+read `.github/skills/agentic-workflows/SKILL.md` and follow ad hoc evaluation in
 `.github/aw/create-agentic-workflow.md`. If `guidance_mode: prefix_8000`, use
 only the first 8,000 UTF-8 bytes of each guidance file, including metadata;
 follow only routes visible there and apply the same bound to linked guidance.
@@ -454,7 +455,7 @@ Your effectiveness is measured by:
 - **Concise documentation**: Report under 1000 words with progressive disclosure
 - **Consistency**: Maintain objective, research-focused methodology
 
-Execute all phases systematically and maintain an objective, research-focused approach to understanding the agentic-workflows custom agent's capabilities and limitations.
+Execute all phases systematically and maintain an objective, research-focused approach to understanding the agentic-workflows skill's capabilities and limitations.
 
 **CRITICAL**: You MUST call a safe-output tool before finishing. Choose one:
 1. Call `create issue` to publish findings (preferred — even partial results are valuable)

@@ -281,49 +281,6 @@ func TestDeleteOldTemplateFiles(t *testing.T) {
 	}
 }
 
-func TestBuildAgenticWorkflowsAgentContent(t *testing.T) {
-	t.Parallel()
-	tempDir := testutil.TempDir(t, "test-*")
-
-	content, err := buildAgenticWorkflowsAgentContent(tempDir)
-	if err != nil {
-		t.Fatalf("buildAgenticWorkflowsAgentContent() returned error: %v", err)
-	}
-
-	expected := agenticWorkflowsAgentTemplate
-	if content != expected {
-		t.Fatalf("Expected exact agent content:\n%s\ngot:\n%s", expected, content)
-	}
-	if strings.Contains(content, ".github/skills/agentic-workflows/SKILL.md") {
-		t.Fatalf("expected generated agent content to avoid skill cross-references:\n%s", content)
-	}
-	assert.Contains(t, content, ".github/aw/instructions.md")
-	assert.Contains(t, content, "target repository's overlay")
-}
-
-func TestCheckedInAgenticWorkflowsAgentMatchesGeneratedContent(t *testing.T) {
-	t.Parallel()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("Failed to locate test file")
-	}
-
-	gitRoot := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
-	expected, err := buildAgenticWorkflowsAgentContent(gitRoot)
-	if err != nil {
-		t.Fatalf("buildAgenticWorkflowsAgentContent() returned error: %v", err)
-	}
-
-	actual, err := os.ReadFile(filepath.Join(gitRoot, ".github", "agents", "agentic-workflows.md"))
-	if err != nil {
-		t.Fatalf("Failed to read checked-in agent file: %v", err)
-	}
-
-	if strings.TrimSpace(string(actual)) != strings.TrimSpace(expected) {
-		t.Fatalf("Checked-in agent file is out of sync with generated content\nexpected:\n%s\nactual:\n%s", expected, string(actual))
-	}
-}
-
 func TestBuildAgenticWorkflowsSkillContent(t *testing.T) {
 	withMockAWMarkdownFileList(t, []string{"workflow-z.md", "workflow-a.md"}, nil)
 

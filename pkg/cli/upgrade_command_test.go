@@ -162,28 +162,29 @@ func TestUpgradeCommandCopilotArtifacts(t *testing.T) {
 		{name: "claude", engines: []string{"engine: claude"}, wantSkill: true},
 		{name: "claude override", engines: []string{"engine: claude"}, args: []string{"--engine", "claude"}, wantSkill: true},
 		{name: "codex", engines: []string{"engine: codex"}, wantSkill: true},
-		{name: "copilot", engines: []string{"engine: copilot"}, wantAgent: true, wantSetup: true, wantSkill: true},
-		{name: "object engine", engines: []string{"engine:\n  id: copilot"}, wantAgent: true, wantSetup: true, wantSkill: true},
+		{name: "copilot", engines: []string{"engine: copilot"}, wantSetup: true, wantSkill: true},
+		{name: "object engine", engines: []string{"engine:\n  id: copilot"}, wantSetup: true, wantSkill: true},
 		{name: "object claude", engines: []string{"engine:\n  id: claude"}, wantSkill: true},
-		{name: "default engine", engines: []string{""}, wantAgent: true, wantSetup: true, wantSkill: true},
-		{name: "mixed engines", engines: []string{"engine: claude", "engine: copilot"}, wantAgent: true, wantSetup: true, wantSkill: true},
-		{name: "copilot override", engines: []string{"engine: claude"}, args: []string{"--engine", "copilot"}, wantAgent: true, wantSetup: true, wantSkill: true},
-		{name: "mixed case copilot override", engines: []string{"engine: claude"}, args: []string{"--engine", "COPILOT"}, wantAgent: true, wantSetup: true, wantSkill: true},
-		{name: "copilot with no fix", engines: []string{"engine: copilot"}, args: []string{"--no-fix"}, wantAgent: true, wantSetup: true, wantSkill: true},
-		{name: "copilot with retired cost-speed goal", engines: []string{"engine:\n  id: copilot\n  model-routing: {goal: cost-speed, mode: balanced}\nsandbox:\n  agent:\n    version: v0.29.16"}, args: []string{"--no-fix"}, wantAgent: true, wantSetup: true, wantSkill: true},
+		{name: "default engine", engines: []string{""}, wantSetup: true, wantSkill: true},
+		{name: "mixed engines", engines: []string{"engine: claude", "engine: copilot"}, wantSetup: true, wantSkill: true},
+		{name: "copilot override", engines: []string{"engine: claude"}, args: []string{"--engine", "copilot"}, wantSetup: true, wantSkill: true},
+		{name: "mixed case copilot override", engines: []string{"engine: claude"}, args: []string{"--engine", "COPILOT"}, wantSetup: true, wantSkill: true},
+		{name: "copilot with no fix", engines: []string{"engine: copilot"}, args: []string{"--no-fix"}, wantSetup: true, wantSkill: true},
+		{name: "copilot with retired cost-speed goal", engines: []string{"engine:\n  id: copilot\n  model-routing: {goal: cost-speed, mode: balanced}\nsandbox:\n  agent:\n    version: v0.29.16"}, args: []string{"--no-fix"}, wantSetup: true, wantSkill: true},
 		{name: "non-copilot override", engines: []string{"engine: copilot"}, args: []string{"--engine", "claude"}, wantSkill: true},
 		{name: "plain markdown is not a workflow", plainMarkdown: true, wantSkill: true},
 		{name: "inherited non-copilot engine", engines: []string{"imports:\n  - ./shared.md"}, wantSkill: true},
-		{name: "existing agent only", engines: []string{"engine: claude"}, existing: []string{"agent"}, wantAgent: true, wantSkill: true},
+		{name: "existing agent only", engines: []string{"engine: claude"}, existing: []string{"agent"}, wantSkill: true},
+		{name: "existing agent with no fix", engines: []string{"engine: copilot"}, existing: []string{"agent"}, args: []string{"--no-fix"}, wantSetup: true, wantSkill: true},
 		{name: "existing setup only", engines: []string{"engine: claude"}, existing: []string{"setup"}, wantSetup: true, wantSkill: true},
 		{name: "existing setup in custom workflow directory", engines: []string{"engine: claude"}, existing: []string{"setup"}, customDir: true, nested: true, wantSetup: true, wantSkill: true},
 		{name: "no agent", engines: []string{"engine: copilot"}, args: []string{"--no-agent"}, wantSetup: true, wantSkill: true},
-		{name: "no mcp", engines: []string{"engine: copilot"}, args: []string{"--no-mcp"}, wantAgent: true, wantSkill: true},
-		{name: "no skill", engines: []string{"engine: copilot"}, args: []string{"--no-skill"}, wantAgent: true, wantSetup: true},
+		{name: "no mcp", engines: []string{"engine: copilot"}, args: []string{"--no-mcp"}, wantSkill: true},
+		{name: "no skill", engines: []string{"engine: copilot"}, args: []string{"--no-skill"}, wantSetup: true},
 		{name: "skip existing files", engines: []string{"engine: copilot"}, existing: []string{"agent", "setup", "skill"}, args: []string{"--no-agent", "--no-mcp", "--no-skill"}, wantAgent: true, wantSetup: true, wantSkill: true},
 		{name: "no workflows", wantSkill: true},
-		{name: "custom workflow directory", engines: []string{"engine: copilot"}, customDir: true, wantAgent: true, wantSetup: true, wantSkill: true},
-		{name: "nested working directory", engines: []string{"engine: copilot"}, nested: true, wantAgent: true, wantSetup: true, wantSkill: true},
+		{name: "custom workflow directory", engines: []string{"engine: copilot"}, customDir: true, wantSetup: true, wantSkill: true},
+		{name: "nested working directory", engines: []string{"engine: copilot"}, nested: true, wantSetup: true, wantSkill: true},
 	}
 
 	for _, tt := range tests {
@@ -241,11 +242,6 @@ func TestUpgradeCommandCopilotArtifacts(t *testing.T) {
 				} else {
 					assert.NoFileExists(t, paths[artifact])
 				}
-			}
-			if tt.name == "existing agent only" {
-				content, err := os.ReadFile(paths["agent"])
-				require.NoError(t, err)
-				assert.NotEqual(t, existingContent, string(content), "existing agents should be refreshed")
 			}
 			if tt.name == "skip existing files" {
 				for _, path := range paths {
