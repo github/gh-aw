@@ -199,3 +199,16 @@ it("keeps every file observation but caps the run-wide edit detail and groups on
   expect(report.groups.every(group => group.occurrences === MAX_PUBLISHED_EDITS / MAX_EDITS_PER_FILE)).toBe(true);
   expect(new Set(report.observations.map(file => file.fingerprint)).size).toBe(1);
 });
+
+it("preserves in-run grouping without linking published identifiers across analysis keys", () => {
+  const after = { text: "new", symbols: [symbol("name", 0, 3)] };
+  const changes = ["a", "b"].map(path => ({ path, before: null, after }));
+  const key = Buffer.alloc(32, 1);
+  const first = diffStructuralSnapshots(changes, key);
+  const second = diffStructuralSnapshots(changes, Buffer.alloc(32, 2));
+  expect(diffStructuralSnapshots([...changes].reverse(), key)).toEqual(first);
+  expect(first.groups).toHaveLength(1);
+  expect(second.groups).toHaveLength(1);
+  expect(second.groups[0].fingerprint).not.toBe(first.groups[0].fingerprint);
+  expect(second.observations.every(file => first.observations.every(other => other.pathId !== file.pathId && other.fingerprint !== file.fingerprint))).toBe(true);
+});

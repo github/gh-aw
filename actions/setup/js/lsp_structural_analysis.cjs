@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
+const { randomBytes } = require("node:crypto");
 const { collectLspEvidence } = require("./lsp_client.cjs");
 const { diffStructuralSnapshots } = require("./lsp_structural_diff.cjs");
 const { MAX_TRANSFER_BYTES } = require("./lsp_snapshot_capture.cjs");
@@ -103,18 +104,18 @@ function readTransfer(file, languages) {
 
 /**
  * @param {{languages: import("./lsp_snapshot_capture.cjs").Language[], input: string, runnerTemp: string, goRoot: string, image: string}} config
- * @param {{warn: (message: string) => void, collect?: typeof collectLspEvidence, preflight?: () => void, now?: () => number}} options
+ * @param {{warn: (message: string) => void, collect?: typeof collectLspEvidence, preflight?: () => void, now?: () => number, key?: Buffer}} options
  */
-async function analyze({ languages, input, runnerTemp, goRoot, image }, { warn, collect = collectLspEvidence, preflight, now = Date.now }) {
+async function analyze({ languages, input, runnerTemp, goRoot, image }, { warn, collect = collectLspEvidence, preflight, now = Date.now, key = randomBytes(32) }) {
   const lookup = new Map(languages.map(language => [language.extension, language]));
   let transfer;
   try {
     transfer = readTransfer(input, lookup);
   } catch {
     warn("Structural diff snapshot artifact is missing or invalid");
-    return report([], "unavailable", 0);
+    return report([], "unavailable", 0, key);
   }
-  if (transfer.status === "unavailable") return report([], "unavailable", transfer.skippedFiles);
+  if (transfer.status === "unavailable") return report([], "unavailable", transfer.skippedFiles, key);
   let offline = true;
   const changedText = transfer.changes.some(change => change.before?.text !== change.after?.text && (typeof change.before?.text === "string" || typeof change.after?.text === "string"));
   if (changedText) {
@@ -162,7 +163,7 @@ async function analyze({ languages, input, runnerTemp, goRoot, image }, { warn, 
     changes.push({ path: change.path, languageId: language.languageId, before: await inspect(change.before), after: await inspect(change.after) });
   }
   if (exhaustedBudget) warn("Structural analysis deadline reached; using textual fallback for the remaining snapshots");
-  return report(changes, "ready", transfer.skippedFiles);
+  return report(changes, "ready", transfer.skippedFiles, key);
 }
 
 /** @param {string} runnerTemp @param {string} image */
@@ -173,9 +174,9 @@ function prepareSandbox(runnerTemp, image) {
   execFileSync("/usr/bin/docker", ["pull", image], { cwd: "/", env: dockerEnv, timeout: 60000, stdio: "ignore" });
 }
 
-/** @param {Parameters<typeof diffStructuralSnapshots>[0]} changes @param {string} captureStatus @param {number} skippedFiles */
-function report(changes, captureStatus, skippedFiles) {
-  const result = diffStructuralSnapshots(changes);
+/** @param {Parameters<typeof diffStructuralSnapshots>[0]} changes @param {string} captureStatus @param {number} skippedFiles @param {Buffer} key */
+function report(changes, captureStatus, skippedFiles, key) {
+  const result = diffStructuralSnapshots(changes, key);
   const incomplete =
     skippedFiles ||
     Object.values(result.coverage).some(feature => feature.missing || feature.partial || feature.unsupported) ||

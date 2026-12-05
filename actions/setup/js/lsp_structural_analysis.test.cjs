@@ -42,6 +42,22 @@ test("caps the transfer deterministically without treating omitted files as unch
   expect(transfer.skippedFiles).toBe(6);
 });
 
+test("omits changed files with recognizable secrets on either side", () => {
+  const extension = ".ts";
+  const credential = 'const password = "private-value";';
+  const before = new Map([["deleted", { extension, text: credential }]]);
+  const after = new Map([
+    ["added", { extension, text: credential }],
+    ["ordinary", { extension, text: "const count = 3;" }],
+  ]);
+  expect(collectChanges(before, after)).toEqual({
+    version: 1,
+    status: "ready",
+    skippedFiles: 2,
+    changes: [{ path: "ordinary", extension, before: null, after: { text: "const count = 3;" } }],
+  });
+});
+
 test("container has no checkout, network, credentials or unbounded resources", () => {
   const args = sandboxCommand("/runner", "/runner-tool-cache/go", image, language.command, language.args);
   expect(args).toEqual(

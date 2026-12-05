@@ -3,7 +3,7 @@
 // Large-Scale Multi-Repository Code Migrations," arXiv:2612.06202v1, section 4.1:
 // https://arxiv.org/html/2612.06202v1#S4.SS1. This implementation uses standard LSP
 // evidence and does not reproduce Compose's AST grouping or LLM clustering.
-const { createHash } = require("node:crypto");
+const { createHash, createHmac } = require("node:crypto");
 const { MAX_FILES, MAX_FILE_BYTES, MAX_EDITS_PER_FILE, MAX_PUBLISHED_EDITS, MAX_GROUPS } = require("./structural_diff_limits.cjs");
 
 const VERSION = 1;
@@ -24,11 +24,12 @@ const FEATURES = /** @type {const} */ ["symbols", "semanticTokens", "selectionRa
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const uint = value => Number.isSafeInteger(value) && value >= 0;
-const digest = (domain, value) =>
-  createHash("sha256")
+const hash = key => (key ? createHmac("sha256", key) : createHash("sha256"));
+const digest = (domain, value, key) =>
+  hash(key)
     .update(JSON.stringify([VERSION, domain, value]))
     .digest("hex");
-const fingerprint = (domain, value) => `s${VERSION}:${digest(domain, value)}`;
+const fingerprint = (domain, value, key) => `s${VERSION}:${digest(domain, value, key)}`;
 
 function lowerBound(length, test) {
   let lo = 0;
@@ -307,7 +308,7 @@ function editShape(before, after, a, b, c, d, evidence) {
   return evidence.includes("symbols") ? [kinds(before, a, b), kinds(after, c, d)] : evidence.length ? "localized" : "textual";
 }
 
-function observe(change, pathId, coverage, maxEdits) {
+function observe(change, pathId, coverage, maxEdits, key) {
   const before = snapshot(change.before, coverage);
   const after = snapshot(change.after, coverage);
   const operation = change.before === null ? "added" : change.after === null ? "deleted" : "modified";
@@ -316,7 +317,7 @@ function observe(change, pathId, coverage, maxEdits) {
   if (!before.doc || !after.doc) return observation;
   if (operation === "modified" && before.doc.text === after.doc.text) return null;
 
-  const fileHash = createHash("sha256").update(JSON.stringify([VERSION, "file", operation]));
+  const fileHash = hash(key).update(JSON.stringify([VERSION, "file", operation]));
   let structural = 0;
   let textual = 0;
   for (const [a, b, c, d] of changedSpans(before, after, operation)) {
@@ -328,7 +329,7 @@ function observe(change, pathId, coverage, maxEdits) {
     /** @type {Edit} */
     const edit = {
       operation: editOperation,
-      fingerprint: fingerprint("edit", [editOperation, editShape(before, after, a, b, c, d, evidence), before.doc.text.slice(a, b), after.doc.text.slice(c, d)]),
+      fingerprint: fingerprint("edit", [editOperation, editShape(before, after, a, b, c, d, evidence), before.doc.text.slice(a, b), after.doc.text.slice(c, d)], key),
       evidence,
     };
     fileHash.update(JSON.stringify(edit));
@@ -362,8 +363,9 @@ function repeatedEdits(observations) {
  * Coverage counts received evidence, not completeness of workspace resolution.
  *
  * @param {readonly Change[]} changes
+ * @param {Buffer} [key] Secret run-local key for published identifiers.
  */
-function diffStructuralSnapshots(changes) {
+function diffStructuralSnapshots(changes, key) {
   if (!Array.isArray(changes)) throw new TypeError("Structural diff snapshots must be an array");
   const coverage = Object.fromEntries(FEATURES.map(feature => [feature, { available: 0, partial: 0, unsupported: 0, missing: 0 }]));
   const summary = {
@@ -400,7 +402,7 @@ function diffStructuralSnapshots(changes) {
   // Choose retained detail in stable path order even when the input is reordered.
   for (const [path, change] of [...paths].sort(([a], [b]) => compare(a, b))) {
     if (!change) continue;
-    const result = observe(change, `p${VERSION}:${digest("path", path)}`, coverage, Math.min(MAX_EDITS_PER_FILE, remainingEdits));
+    const result = observe(change, `p${VERSION}:${digest("path", path, key)}`, coverage, Math.min(MAX_EDITS_PER_FILE, remainingEdits), key);
     if (result) {
       observations.push(result);
       summary[`${result.mode}Files`]++;

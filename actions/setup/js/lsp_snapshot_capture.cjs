@@ -1,9 +1,11 @@
 // @ts-check
 
 const { execFileSync } = require("node:child_process");
-const { createHash } = require("node:crypto");
+const { createHmac, randomBytes } = require("node:crypto");
+const fs = require("node:fs");
 const path = require("node:path");
-const { readGuardedFile, writeGuardedFile } = require("./symlink_guard.cjs");
+const { readGuardedFile, withGuardedDirectory, writeGuardedFile } = require("./symlink_guard.cjs");
+const { containsSensitiveContent } = require("./redact_secrets.cjs");
 const { MAX_FILE_BYTES, MAX_FILES } = require("./structural_diff_limits.cjs");
 
 const MAX_WORKTREE_FILES = 10000;
@@ -32,8 +34,9 @@ function isRepositoryPath(filename) {
  * worktree symlinks or running any Git conversion, checkout, or filter.
  * @param {string} workspace
  * @param {Set<string>} extensions
+ * @param {Buffer} key
  */
-function snapshot(workspace, extensions) {
+function snapshot(workspace, extensions, key) {
   if (process.platform !== "linux") throw new Error("Structural diff capture requires Linux guarded reads");
   const deadline = Date.now() + SNAPSHOT_TIMEOUT_MS;
   if (execFileSync("/usr/bin/git", ["rev-parse", "--show-prefix"], localGitOptions(workspace)).toString().trim()) {
@@ -48,7 +51,7 @@ function snapshot(workspace, extensions) {
     if (files.size >= MAX_WORKTREE_FILES || Date.now() > deadline || bytes > MAX_WORKTREE_BYTES) {
       throw new Error("Structural diff capture exceeded its worktree budget");
     }
-    const key = createHash("sha256").update(filename).digest("hex");
+    const pathId = createHmac("sha256", key).update(filename).digest("hex");
     /** @type {Source} */
     const source = { text: null };
     if (isRepositoryPath(filename)) {
@@ -62,7 +65,7 @@ function snapshot(workspace, extensions) {
         // Unsupported content is still a present side, not a deletion.
       }
     }
-    files.set(key, { extension, ...source });
+    files.set(pathId, { extension, ...source });
   }
   if (bytes > MAX_WORKTREE_BYTES) throw new Error("Structural diff capture exceeded its worktree budget");
   return files;
@@ -93,8 +96,9 @@ function localGitOptions(cwd) {
 /**
  * @param {Map<string,{extension: string, text: string|null}>} before
  * @param {Map<string,{extension: string, text: string|null}>} after
+ * @param {(text: string) => boolean} [isSensitive]
  */
-function collectChanges(before, after) {
+function collectChanges(before, after, isSensitive = containsSensitiveContent) {
   /** @type {Change[]} */
   const changes = [];
   let skippedFiles = 0;
@@ -109,6 +113,8 @@ function collectChanges(before, after) {
     const changeBytes = Buffer.byteLength(JSON.stringify(change));
     // Keep a deterministic prefix within both input bounds.
     if (changes.length >= MAX_FILES || bytes + changeBytes > MAX_TRANSFER_BYTES - 8192) {
+      skippedFiles++;
+    } else if ([old?.text, next?.text].some(text => typeof text === "string" && isSensitive(text))) {
       skippedFiles++;
     } else {
       changes.push(change);
@@ -127,8 +133,9 @@ function capture({ phase, languages, workspace, runnerTemp }, { warn, info }) {
   const extensions = new Set(languages.map(language => language.extension));
   if (phase === "before") {
     try {
-      const baseline = snapshot(workspace, extensions);
-      const bytes = Buffer.from(JSON.stringify([...baseline]));
+      const key = randomBytes(32);
+      const baseline = snapshot(workspace, extensions, key);
+      const bytes = Buffer.from(JSON.stringify({ key: key.toString("hex"), files: [...baseline] }));
       if (bytes.length > 2 * MAX_WORKTREE_BYTES) throw new Error("Oversized structural diff baseline");
       writeGuardedFile(beforePath, bytes);
       info(`Structural diff baseline: captured ${baseline.size} file(s)`);
@@ -140,8 +147,11 @@ function capture({ phase, languages, workspace, runnerTemp }, { warn, info }) {
   if (phase !== "after") throw new Error("Invalid structural diff capture phase");
   let transfer;
   try {
-    const baseline = JSON.parse(decoder.decode(readGuardedFile(beforePath, 2 * MAX_WORKTREE_BYTES)));
-    transfer = collectChanges(new Map(baseline), snapshot(workspace, extensions));
+    const baseline = readGuardedFile(beforePath, 2 * MAX_WORKTREE_BYTES);
+    withGuardedDirectory(runnerTemp, false, directory => fs.unlinkSync(path.join(directory, path.basename(beforePath))));
+    const { key, files } = JSON.parse(decoder.decode(baseline));
+    if (typeof key !== "string" || !/^[0-9a-f]{64}$/u.test(key) || !Array.isArray(files)) throw new Error("Invalid structural diff baseline");
+    transfer = collectChanges(new Map(files), snapshot(workspace, extensions, Buffer.from(key, "hex")));
   } catch {
     warn("Structural diff snapshots are unavailable");
     transfer = unavailable();

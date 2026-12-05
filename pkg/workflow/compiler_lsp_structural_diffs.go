@@ -79,6 +79,14 @@ func (c *Compiler) generateStructuralSnapshotUpload(yaml *strings.Builder, data 
 		return
 	}
 	c.stepOrderTracker.RecordArtifactUpload("Upload structural diff snapshots", []string{structuralSnapshotsPath})
+	yaml.WriteString(c.structuralSnapshotUploadStep(data))
+}
+
+func (c *Compiler) structuralSnapshotUploadStep(data *WorkflowData) string {
+	if !data.LSPStructuralDiffs || data.UseSamples {
+		return ""
+	}
+	var yaml strings.Builder
 	yaml.WriteString("      - name: Upload structural diff snapshots\n")
 	yaml.WriteString("        id: upload_structural_snapshots\n")
 	yaml.WriteString("        if: always() && !cancelled() && steps.capture_structural_snapshots.outcome == 'success' && " + secretRedactionSuccessCondition(data) + "\n")
@@ -89,6 +97,7 @@ func (c *Compiler) generateStructuralSnapshotUpload(yaml *strings.Builder, data 
 	yaml.WriteString("          path: " + structuralSnapshotsPath + "\n")
 	yaml.WriteString("          if-no-files-found: error\n")
 	yaml.WriteString("          retention-days: 1\n")
+	return yaml.String()
 }
 
 func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
@@ -106,24 +115,23 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 	setupRef := c.resolveActionReference("./actions/setup", data)
 	steps := c.generateCheckoutActionsFolder(data)
 	steps = append(steps, c.generateSetupStepForJob(structuralDiffsJobName, &WorkflowData{Name: data.Name}, setupRef, SetupActionDestination, false, "", "", "")...)
-	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
-		ArtifactName: prefix + structuralSnapshotsArtifact,
-		DownloadPath: "${{ runner.temp }}/gh-aw-lsp-input",
-		StepName:     "Download structural diff snapshots",
-		IfCondition:  "needs.agent.outputs.structural_snapshots == 'true'",
-		StepID:       "download_structural_snapshots",
-	}, c.getActionPin)...)
 	for _, step := range buildLSPAnalysisSetupSteps(data) {
 		for i, line := range step {
 			steps = append(steps, line+"\n")
 			if i == 0 {
 				steps = append(steps,
-					"        if: steps.download_structural_snapshots.outcome == 'success'\n",
+					"        if: needs.agent.outputs.structural_snapshots == 'true'\n",
 					"        continue-on-error: true\n",
 				)
 			}
 		}
 	}
+	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
+		ArtifactName: prefix + structuralSnapshotsArtifact,
+		DownloadPath: "${{ runner.temp }}/gh-aw-lsp-input",
+		StepName:     "Download structural diff snapshots",
+		IfCondition:  "needs.agent.outputs.structural_snapshots == 'true'",
+	}, c.getActionPin)...)
 	steps = append(steps,
 		"      - name: Analyze structural changes offline\n",
 		"        timeout-minutes: 3\n",
