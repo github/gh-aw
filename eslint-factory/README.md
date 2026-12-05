@@ -266,6 +266,8 @@ Disallow passing global `parseInt`, `Number.parseInt`, `globalThis.parseInt`, `w
 
 Optional chaining is supported. Computed property names are recognized when they are string literals or template literals without substitutions. Locally shadowed global bindings are ignored.
 
+The rule also flags `.filter()`, `.some()`, `.every()`, `.find()`, `.findIndex()`, and `.forEach()` callbacks: they pass the index as the second argument even when the callback result is used as a predicate or discarded. `.reduce()` and `.reduceRight()` are excluded because their callbacks use a different argument order.
+
 ### `no-path-startswith-without-separator`
 
 Disallow `value.startsWith(root)` where `root` is a bare `path.resolve()`/`path.join()`/`path.normalize()` result (directly or via a single-assignment variable). `/work/repo-evil` passes a `startsWith("/work/repo")` check. Compare against `root.endsWith(path.sep) ? root : root + path.sep` (plus `=== root`) or use `path.relative()` and reject `relative === ".."`, `relative.startsWith(".." + path.sep)`, or `path.isAbsolute(relative)`.
