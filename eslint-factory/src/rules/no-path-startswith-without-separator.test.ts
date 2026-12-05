@@ -73,8 +73,7 @@ describe("no-path-startswith-without-separator", () => {
         `const { join: j, sep } = require("path"); dest.startsWith(j(root, sep));`,
         `const path = require("path"); dest.startsWith(path.posix.normalize("/repo/"));`,
         `const path = require("path"); dest.startsWith(path.win32.join(root, path.win32.sep));`,
-        `const path = require("path"); dest.startsWith(path.win32.resolve("/")); dest.startsWith(path.win32.normalize("/"));`,
-        String.raw`const p = require("path/win32"); dest.startsWith(p.resolve("\\")); dest.startsWith(p.normalize("\\"));`,
+        String.raw`const p = require("path/win32"); dest.startsWith(p.normalize("\\"));`,
         `const { resolve } = require("path/posix"); dest.startsWith(resolve("/"));`,
         String.raw`const p = require("path/win32"); dest.startsWith(p.normalize("C:\\repo\\")); dest.startsWith(p.join(root, "\\"));`,
         String.raw`const { join } = require("node:path/win32"); dest.startsWith(join(root, "\\"));`,
@@ -115,6 +114,9 @@ describe("no-path-startswith-without-separator", () => {
         `const { "resolve": r } = require("path"); dest.startsWith(r(root));`,
         `const path = require("path"); dest.startsWith(path.resolve("/", "child"));`,
         String.raw`const p = require("path/posix"); dest.startsWith(p.resolve("\\"));`,
+        `const path = require("path"); dest.startsWith(path.win32.normalize("/"));`,
+        `const path = require("path"); dest.startsWith(path.win32.resolve("/"));`,
+        String.raw`const p = require("path/win32"); dest.startsWith(p.resolve("\\"));`,
       ].map((code, index) => ({
         code,
         errors: Array.from({ length: index === 2 ? 2 : 1 }, () => ({

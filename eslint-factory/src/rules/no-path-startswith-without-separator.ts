@@ -120,7 +120,7 @@ export const noPathStartsWithoutSeparatorRule = createRule({
       if (!binding) return false;
       const [module, method] = binding.split(":");
       const firstArgument = node.arguments[0];
-      if ((method === "normalize" || (method === "resolve" && node.arguments.length === 1)) && firstArgument?.type === "Literal" && (firstArgument.value === "/" || (module === "win32" && firstArgument.value === "\\"))) {
+      if (method === "resolve" && module !== "win32" && node.arguments.length === 1 && firstArgument?.type === "Literal" && firstArgument.value === "/") {
         return true;
       }
       if (method === "join") {
@@ -158,6 +158,8 @@ export const noPathStartsWithoutSeparatorRule = createRule({
 
     function suggestionSeparator(node: TSESTree.Node): string | null {
       if (node.type !== "CallExpression" || node.optional || node.callee.type !== "MemberExpression" || node.callee.computed || node.callee.optional) return null;
+      const firstArgument = node.arguments[0];
+      if (pathCallMethod(node)?.startsWith("win32:") && node.arguments.length === 1 && firstArgument?.type === "Literal" && (firstArgument.value === "/" || firstArgument.value === "\\")) return null;
       const object = node.callee.object;
       if (
         object.type !== "Identifier" &&
