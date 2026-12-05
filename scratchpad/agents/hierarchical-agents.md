@@ -160,7 +160,7 @@ Meta-orchestrators use a shared repository memory branch (`memory/meta-orchestra
 
 ### Safeguards
 
-The shared memory path `/tmp/gh-aw/repo-memory-default/memory/meta-orchestrators/` is ephemeral and may be absent or unreadable at runtime. Meta-orchestrators **must** treat it as optional and degrade gracefully under the following failure modes:
+The shared memory path `/tmp/gh-aw/repo-memory-default/memory/meta-orchestrators/` is ephemeral and may be absent or unreadable at runtime. Meta-orchestrators **must** treat it as optional and continue operating without it under the following failure modes:
 
 1. **Memory path missing (fresh environment):** The `/tmp/gh-aw/repo-memory-default/` directory may not exist on the first run or in a freshly provisioned runner. Each meta-orchestrator must check for path existence before reading and continue without historical context if the directory is absent. No error should be surfaced to the user; instead, the orchestrator starts with an empty baseline.
 
@@ -296,7 +296,7 @@ Meta-orchestrators provide detailed reports including:
 ### Campaign Manager Success Metrics
 - Campaign completion rates improving
 - Fewer campaign conflicts and resource contention
-- Better strategic alignment across portfolio
+- Higher share of campaigns aligned with stated strategic priorities
 - Higher ROI on campaign investments
 - Reduced time to identify and resolve issues
 
@@ -304,15 +304,15 @@ Meta-orchestrators provide detailed reports including:
 - Overall workflow success rate increasing
 - Faster detection and resolution of failures
 - Reduced cascading failures
-- Better resource utilization
+- Resource utilization within defined thresholds
 - Fewer manual interventions needed
 
 ### Agent Performance Analyzer Success Metrics
 - Agent quality scores improving over time
 - Higher PR merge rates for agent outputs
 - Fewer duplicate or low-quality outputs
-- Better coverage across repository areas
-- More effective agent collaboration
+- Higher coverage of repository areas, measured by file or directory count
+- More agent collaborations completed without manual handoff
 
 ## Future Enhancements
 
@@ -376,4 +376,4 @@ Potential improvements to the hierarchical system:
 
 ## Conclusion
 
-The hierarchical agent management system provides essential oversight and coordination for large-scale agentic workflow deployments. By using specialized meta-orchestrators to manage campaigns, workflow health, and agent performance, you can ensure a healthy, effective, and continuously improving agent ecosystem.
+The hierarchical agent management system provides oversight and coordination for large-scale agentic workflow deployments. By using specialized meta-orchestrators to manage campaigns, workflow health, and agent performance, you can maintain a healthy and continuously improving agent ecosystem.

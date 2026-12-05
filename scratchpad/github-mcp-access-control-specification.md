@@ -565,7 +565,7 @@ github-app:
 **Benefits**:
 - Fine-grained permissions per repository
 - Short-lived tokens (auto-expire)
-- Better security posture than PATs
+- Short-lived tokens instead of long-lived PATs
 - Audit trail through GitHub App
 
 **Example**:
@@ -1875,7 +1875,7 @@ The compiler SHOULD emit a warning when both `lockdown: true` and one or more gu
 
 **Example warning message:**
 
-```
+```text
 warning: 'tools.github.lockdown: true' is set; GitHub guard policy fields ('allowed-repos', 'min-integrity', 'blocked-users', 'trusted-users', 'approval-labels') will be ignored.
 Guard policies are only evaluated when lockdown is not active.
 ```
@@ -1898,7 +1898,7 @@ This subsection specifies normative failure-mode behavior for the case where gua
 
 ### 9.7 Resolved Decisions
 
-1. **Should the `--strict` compile-time guard-policy dry-run report (§4.7, deferred design in [guard-policies-specification.md Resolved Decisions, decision record #4](guard-policies-specification.md#resolved-decisions)) also surface the effective lockdown/guard-policy precedence outcome, so operators can see at a glance which fields are ignored?**
+1. **Should the `--strict` compile-time guard-policy dry-run report (§4.7, deferred design in [guard-policies-specification.md Resolved Decisions, decision record #4](guard-policies-specification.md#resolved-decisions)) also surface the effective lockdown/guard-policy precedence outcome, so operators can see which fields are ignored?**
 
    **Decision**: Yes. The `--strict` dry-run report MUST include a `lockdown` indicator alongside the reported `allowed-repos`/`min-integrity`/`blocked-users`/`trusted-users`/`approval-labels` values, so that operators reviewing the report can immediately see that guard-policy fields are ignored at runtime when `lockdown: true` is set (§9.5.1). This is implemented in `pkg/cli/compile_guard_policy_report.go` and covered by `pkg/cli/compile_guard_policy_report_test.go` (`TestBuildGuardPolicyDryRunReport_Lockdown`, `TestBuildGuardPolicyDryRunReport_LockdownDeprecatedRepos`).
    *Rationale*: A dry-run report that omits the lockdown/guard-policy precedence relationship would be misleading — it would list "permitted" repositories that are, in fact, never consulted at runtime because lockdown supersedes them. Surfacing the precedence outcome directly in the report keeps the report consistent with the runtime enforcement behavior it is meant to preview, and reuses the same conflict-detection logic (`hasGitHubLockdownGuardPolicyConflict()`) already used for the compile-time warning (§9.5.2).
@@ -2334,7 +2334,7 @@ tools:
     # Agent has full access to all accessible repositories
 ```
 
-**Use Case**: Trusted internal workflows, maximum flexibility
+**Use Case**: Trusted internal workflows that do not need scope restrictions
 
 #### A.7 Fine-Grained Tool Restriction with Access Control
 
@@ -2357,7 +2357,7 @@ tools:
     private-repos: false
 ```
 
-**Use Case**: Highly restricted documentation analysis agent with minimal tool access
+**Use Case**: Documentation analysis agent restricted to a limited tool set and repository scope
 
 **Note**: Using `toolsets` is recommended over individual `tools` for most workflows. See [GitHub MCP Server Documentation](/gh-aw/skills/github-mcp-server/) for details.
 
@@ -2391,7 +2391,7 @@ tools:
 
 #### A.9 Read-Only Mode with Access Control
 
-Combine read-only mode with repository access control for maximum security:
+Combine read-only mode with repository access control to layer restrictions:
 
 ```yaml
 tools:
@@ -2468,7 +2468,7 @@ tools:
 **GitHub App Benefits**:
 - Short-lived tokens (auto-expire)
 - Fine-grained permissions per repository
-- Better audit trail than PATs
+- Actions attributed to the App identity rather than a personal account
 - Automatic token invalidation at workflow end
 
 **Access Control Interaction**:
@@ -2541,7 +2541,7 @@ tools:
 4. The agent can now act on the item (`approved` ≥ `min-integrity: "approved"`)
 5. Items from `external-bot` are blocked regardless of labels
 
-**Use Case**: Open-source project workflows where external contributions must be human-vetted before agent automation triggers. Provides a clean audit trail via GitHub label history.
+**Use Case**: Open-source project workflows where external contributions must be human-vetted before agent automation triggers. Label changes are recorded in GitHub label history, providing an audit trail.
 
 
 #### B.1 Repository Not in Allowlist
@@ -2719,7 +2719,7 @@ GitHub API rate limits apply to:
 - Repository visibility queries
 
 **Best Practices**:
-- Implement aggressive caching (5-15 minute TTL)
+- Cache results with a 5-15 minute TTL
 - Use conditional requests (ETag headers)
 - Monitor rate limit consumption
 - Implement exponential backoff for rate limit errors

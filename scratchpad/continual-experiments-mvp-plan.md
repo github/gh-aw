@@ -25,7 +25,7 @@
    - Persist an explicit enrollment epoch key (seed + harness fingerprint) so new candidates start from first canary stage.
 
 2. **Decision ledger (runtime-consumable)**
-   - Add a compact, versioned decision record in experiment state branch.
+   - Add a versioned decision record with an explicit field list in the experiment state branch.
    - Keep workflow/frontmatter immutable; runtime reads/writes only ledger state.
 
 3. **Quality-gated ramp advancement**
@@ -38,7 +38,7 @@
 
 5. **Workflow enablement rollout**
    - Keep opt-in only; enable in additional workflows incrementally.
-   - Publish a short operator runbook for interpreting logs and pausing ramps.
+   - Publish an operator runbook covering log interpretation and ramp pause steps.
 
 ## Reference papers / source material
 

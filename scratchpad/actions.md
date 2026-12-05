@@ -20,7 +20,7 @@ This document describes the custom GitHub Actions build system implemented to su
 - [CI Integration](#ci-integration)
 - [Development Guide](#development-guide)
 - [Future Work](#future-work)
-- [Compiler Integration: Dev Action Mode](#compiler-integration-dev-action-mode)
+- [Compiler Integration: Action Modes](#compiler-integration-action-modes)
 
 ## Motivation
 
@@ -338,8 +338,8 @@ outputContent := filesRegex.ReplaceAllString(
 **Decision**: Use explicit map of action names to required files rather than automatic dependency resolution.
 
 **Rationale**:
-- Simpler implementation for initial version
-- Explicit dependencies are easier to understand
+- Smaller implementation scope for the initial version
+- Explicit dependencies can be read directly from the mapping
 - Fewer moving parts reduces complexity
 - Can migrate to automatic resolution later
 
@@ -357,7 +357,7 @@ outputContent := filesRegex.ReplaceAllString(
 **Rationale**:
 - GitHub Actions requires files to be in repository
 - No runtime build step needed in workflows
-- Easier for consumers to use actions
+- Consumers reference actions without a separate build step
 - Git diff shows what changed
 
 **Implications**:
@@ -370,9 +370,9 @@ outputContent := filesRegex.ReplaceAllString(
 **Decision**: Makefile targets run action commands via `go run ./cmd/gh-aw` instead of building binary first.
 
 **Rationale**:
-- Faster iteration during development
+- No separate binary build step during iteration
 - No stale binary issues
-- Simpler developer workflow
+- Fewer steps in the developer workflow
 - Commands are project-specific (not end-user facing)
 - Eliminates need to rebuild binary for every change
 
@@ -387,8 +387,8 @@ outputContent := filesRegex.ReplaceAllString(
 **Decision**: Use `node24` as the runtime for all actions.
 
 **Rationale**:
-- Latest stable Node.js version supported by GitHub Actions (v8.0.0+ of github-script)
-- Modern JavaScript features available
+- Node.js runtime supported by GitHub Actions (v8.0.0+ of github-script)
+- Supports the ECMAScript syntax used in action source files
 - Consistent with workflow compilation environment
 
 ## Usage Guide
@@ -667,14 +667,14 @@ The CI runs when:
 
 ## Summary
 
-The custom GitHub Actions build system provides a foundation for migrating from inline JavaScript to versioned, reusable actions. Key achievements:
+The custom GitHub Actions build system provides a foundation for migrating from inline JavaScript to versioned, reusable actions. Current status:
 
 ✅ **Structured directory layout** following GitHub Actions conventions
 ✅ **Go-based build system** reusing workflow bundler infrastructure  
 ✅ **Makefile integration** for action management
 ✅ **CI validation** ensuring actions stay buildable
 ✅ **Setup action** for workflow script management
-✅ **Complete documentation** for future development
+✅ **Documentation** for building and extending actions
 
 The system supports enhancement and migration of existing inline scripts via the extension points documented above.
 
@@ -1023,10 +1023,10 @@ jobs:
 
 ### Future Enhancements
 
-1. **Input parameter mapping**: Map environment variables to action inputs for better type safety
+1. **Input parameter mapping**: Map environment variables to action inputs to enable typed input validation
 2. **Action output handling**: Support custom action outputs in addition to standard outputs
 3. **Validation**: Add compile-time validation of action paths (check if action exists in `actions/` directory)
-4. **Cache support**: Cache compiled custom actions for faster subsequent compilations
+4. **Cache support**: Cache compiled custom actions to skip recompilation of unchanged actions
 5. **Automatic action creation**: Generate action scaffold from script registry entries
 6. **Release mode**: Support versioned action references like `github/gh-aw/.github/actions/create-issue@v1.0.0`
 7. **CLI integration**: Add `--action-mode=dev|inline` flag to compile command
