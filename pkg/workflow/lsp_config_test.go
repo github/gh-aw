@@ -54,7 +54,7 @@ func TestResolveWorkflowLSPRejectsInvalidConfiguration(t *testing.T) {
 		{name: "unknown language", config: map[string]any{"languages": []any{"unregistered"}}, message: `unknown language "unregistered"`},
 		{name: "no languages for analysis", config: map[string]any{"structural-diffs": true}, message: "requires at least one language"},
 		{
-			name: "overrides cannot enter analysis", message: "cannot be combined with tools.lsp.structural-diffs",
+			name: "overrides require agent LSP", message: "tools.lsp.servers requires agent LSP",
 			config: map[string]any{
 				"agent": false, "languages": []any{"go"}, "structural-diffs": true,
 				"servers": map[string]any{"go": map[string]any{"command": "./project-lsp", "fileExtensions": map[string]any{".go": "go"}}},
@@ -164,7 +164,8 @@ func TestWorkflowLSPToolDoesNotEnterMCPConfiguration(t *testing.T) {
 func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 	resolved, err := resolveWorkflowLSP(nil, map[string]any{
 		"lsp": map[string]any{
-			"languages": []any{"yaml"},
+			"languages":        []any{"yaml"},
+			"structural-diffs": true,
 			"servers": map[string]any{
 				"yaml": map[string]any{"command": "custom-yaml", "version": "1.16.0", "fileExtensions": map[string]any{".yml": "yaml"}},
 			},
@@ -177,7 +178,13 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 	require.Contains(t, settings, `"command":"custom-yaml"`)
 	require.NotContains(t, settings, `".yaml"`)
 	require.Contains(t, stepsToString(NewLSPManager(data.LSP).GenerateInstallSteps(data)), "yaml-language-server@1.16.0")
-	require.Empty(t, buildLSPAnalysisSetupSteps(data))
+	require.Equal(t, "/tools/bin/yaml-language-server", resolved.analysisServers["yaml"].Command)
+	require.Contains(t, resolved.analysisServers["yaml"].FileExtensions, ".yaml")
+	data.LSPAnalysisServers = resolved.analysisServers
+	data.LSPStructuralDiffs = true
+	analysisSteps := stepsToString(buildLSPAnalysisSetupSteps(data))
+	require.Contains(t, analysisSteps, "yaml-language-server@1.15.0")
+	require.NotContains(t, analysisSteps, "yaml-language-server@1.16.0")
 	data.AI = "codex"
 	require.ErrorContains(t, NewCompiler().validateLSPSupport(data), "set tools.lsp.agent: false")
 }

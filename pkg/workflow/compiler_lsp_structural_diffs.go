@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -17,7 +18,7 @@ const (
 	structuralAnalysisImage     = "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f"
 )
 
-func structuralDiffLanguages(data *WorkflowData) string {
+func structuralDiffLanguages(data *WorkflowData) (string, error) {
 	type language struct {
 		Extension  string   `json:"extension"`
 		LanguageID string   `json:"languageId"`
@@ -38,13 +39,20 @@ func structuralDiffLanguages(data *WorkflowData) string {
 	if languages == nil {
 		languages = []language{}
 	}
-	encoded, _ := json.Marshal(languages) //nolint:jsonmarshalignoredeerror // Contains only strings and slices of strings.
-	return string(encoded)
+	encoded, err := json.Marshal(languages)
+	if err != nil {
+		return "", fmt.Errorf("encode structural diff languages: %w", err)
+	}
+	return string(encoded), nil
 }
 
-func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *WorkflowData, phase string) {
+func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *WorkflowData, phase string) error {
 	if !data.LSPStructuralDiffs || data.UseSamples {
-		return
+		return nil
+	}
+	languages, err := structuralDiffLanguages(data)
+	if err != nil {
+		return err
 	}
 	yaml.WriteString("      - name: Capture structural diff snapshots (" + phase + ")\n")
 	if phase == "after" {
@@ -55,7 +63,7 @@ func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *W
 	yaml.WriteString("        timeout-minutes: 1\n")
 	yaml.WriteString("        uses: " + c.getActionPin("actions/github-script") + "\n")
 	yaml.WriteString("        env:\n")
-	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_LSP_LANGUAGES", structuralDiffLanguages(data)))
+	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_LSP_LANGUAGES", languages))
 	currentPath := normalizeCurrentCheckoutPatchPath(NewCheckoutManager(data.CheckoutConfigs).GetCurrentCheckoutPath())
 	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_LSP_CHECKOUT", currentPath))
 	yaml.WriteString("        with:\n")
@@ -63,6 +71,7 @@ func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *W
 	yaml.WriteString("            const path = require('node:path');\n")
 	yaml.WriteString("            const { capture } = require('" + SetupActionDestination + "/lsp_snapshot_capture.cjs');\n")
 	yaml.WriteString("            capture({ phase: '" + phase + "', languages: JSON.parse(process.env.GH_AW_LSP_LANGUAGES), workspace: path.join(process.env.GITHUB_WORKSPACE, process.env.GH_AW_LSP_CHECKOUT), runnerTemp: process.env.RUNNER_TEMP }, core.warning);\n")
+	return nil
 }
 
 func (c *Compiler) generateStructuralSnapshotUpload(yaml *strings.Builder, data *WorkflowData) {
@@ -87,7 +96,11 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 		return nil
 	}
 	if data.activationJobOmitted || data.SafeOutputs == nil || isWorkQueueParticipant(data) {
-		return fmt.Errorf("tools.lsp.structural-diffs requires a workflow with activation and unified-session publication")
+		return errors.New("tools.lsp.structural-diffs requires a workflow with activation and unified-session publication")
+	}
+	languages, err := structuralDiffLanguages(data)
+	if err != nil {
+		return err
 	}
 	prefix := artifactPrefixExprForDownstreamJob(data)
 	setupRef := c.resolveActionReference("./actions/setup", data)
@@ -117,7 +130,7 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 		"        shell: bash --noprofile --norc -eo pipefail {0}\n",
 		"        env:\n",
 		"          BASH_ENV: ''\n",
-		formatYAMLEnv("          ", "GH_AW_LSP_LANGUAGES", structuralDiffLanguages(data)),
+		formatYAMLEnv("          ", "GH_AW_LSP_LANGUAGES", languages),
 		formatYAMLEnv("          ", "GH_AW_LSP_IMAGE", structuralAnalysisImage),
 		"        run: |\n",
 		"          go_root=''\n",

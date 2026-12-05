@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -29,7 +30,7 @@ func resolveWorkflowLSP(frontmatter map[string]any, tools map[string]any) (resol
 	rawLegacy, legacy := frontmatter["lsp"]
 	rawTools, configured := tools["lsp"]
 	if legacy && configured {
-		return resolvedWorkflowLSP{}, fmt.Errorf("tools.lsp cannot be combined with top-level lsp; use only one declaration")
+		return resolvedWorkflowLSP{}, errors.New("tools.lsp cannot be combined with top-level lsp; use only one declaration")
 	}
 	if legacy {
 		var servers map[string]LSPServerConfig
@@ -74,11 +75,12 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 	if err != nil {
 		return resolvedWorkflowLSP{}, err
 	}
-	if config.StructuralDiffs && len(config.Servers) > 0 {
-		return resolvedWorkflowLSP{}, fmt.Errorf("tools.lsp.servers cannot be combined with tools.lsp.structural-diffs: use tools.lsp.languages to select trusted built-in servers")
+	agentEnabled := config.Agent == nil || *config.Agent
+	if !agentEnabled && len(config.Servers) > 0 {
+		return resolvedWorkflowLSP{}, errors.New("tools.lsp.servers requires agent LSP; use tools.lsp.languages to select trusted built-in servers for structural diffs")
 	}
 	if config.StructuralDiffs && len(builtins) == 0 {
-		return resolvedWorkflowLSP{}, fmt.Errorf("tools.lsp.structural-diffs requires at least one language in tools.lsp.languages")
+		return resolvedWorkflowLSP{}, errors.New("tools.lsp.structural-diffs requires at least one language in tools.lsp.languages")
 	}
 	result := resolvedWorkflowLSP{structuralDiffs: config.StructuralDiffs, agentConfigPath: "tools.lsp.servers"}
 	if config.StructuralDiffs {
@@ -90,7 +92,7 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 			result.analysisServers[key] = server
 		}
 	}
-	if config.Agent == nil || *config.Agent {
+	if agentEnabled {
 		result.agentServers = maps.Clone(builtins)
 		for key, server := range NewLSPManager(config.Servers).servers {
 			result.agentServers[key] = server

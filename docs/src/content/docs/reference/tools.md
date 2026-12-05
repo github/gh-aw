@@ -194,7 +194,7 @@ tools:
     structural-diffs: true
 ```
 
-Advanced agent-only workflows can use `tools.lsp.servers` to declare server commands, arguments, versions, and file extension mappings. Structural analysis only accepts built-in defaults, not server overrides. The legacy top-level `lsp` map still configures agent-only LSP; run `gh aw fix` to move it to `tools.lsp.servers`. Do not use both forms in the same workflow.
+Use `tools.lsp.servers` to override server commands, arguments, versions, and file extension mappings for agent LSP. Structural analysis uses only the built-in defaults selected by `tools.lsp.languages`, even when agent LSP uses overrides in the same workflow. The legacy top-level `lsp` map still configures agent LSP; run `gh aw fix` to move it to `tools.lsp.servers`. Do not use both forms in the same workflow.
 
 See [Structural diff evidence](/gh-aw/explanation/structural-diffs/) for runner requirements, data handling, and coverage.
 

@@ -817,7 +817,9 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 	}
 
 	// Add AI execution step using the agentic engine
-	c.generateStructuralSnapshotStep(yaml, data, "before")
+	if err := c.generateStructuralSnapshotStep(yaml, data, "before"); err != nil {
+		return nil, "", err
+	}
 	compilerYamlLog.Printf("Generating engine execution steps for %s", engine.GetID())
 	c.generateEngineExecutionSteps(yaml, data, engine, logFileFull)
 
@@ -834,7 +836,9 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 		}
 	}
 
-	c.generateStructuralSnapshotStep(yaml, data, "after")
+	if err := c.generateStructuralSnapshotStep(yaml, data, "after"); err != nil {
+		return nil, "", err
+	}
 
 	// Stop CLI proxy after AWF execution (always runs to ensure cleanup)
 	c.generateStopCliProxyStep(yaml, data)
