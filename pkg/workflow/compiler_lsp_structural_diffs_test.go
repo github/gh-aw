@@ -23,7 +23,7 @@ func TestStructuralDiffJobConsumers(t *testing.T) {
 		{"neither", "copilot", "", false, false},
 		{"agent only", "copilot", "    languages: [typescript, javascript]\n", true, false},
 		{"analysis only", "claude", "    languages: [go, typescript, javascript, yaml]\n    agent: false\n    structural-diffs: true\n", false, true},
-		{"both", "copilot", "    languages: [typescript, javascript]\n    structural-diffs: true\n", true, true},
+		{"both", "copilot", "    languages: [typescript, javascript]\n    structural-diffs: true\n    servers:\n      java:\n        command: gh-aw-jdtls\n        fileExtensions:\n          '.java': java\n", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "workflow.md")
@@ -55,6 +55,11 @@ func TestStructuralDiffJobConsumers(t *testing.T) {
 			assert.Less(t, strings.Index(analysis, "Install TypeScript LSP dependencies"), strings.Index(analysis, "Download structural diff snapshots"))
 			assert.NotContains(t, analysis, "id-token: write")
 			assert.NotContains(t, analysis, "lspServers")
+			if tc.name == "both" {
+				assert.Contains(t, agent, "Install Java LSP dependencies")
+				assert.NotContains(t, analysis, "Install Java LSP dependencies")
+				assert.NotContains(t, analysis, `"extension":".java"`)
+			}
 			assert.Contains(t, extractJobSection(lock, "conclusion"), structuralDiffsJobName)
 		})
 	}

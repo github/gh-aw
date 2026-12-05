@@ -51,7 +51,7 @@ permissions:
 engine: copilot
 tools:
   lsp:
-    languages: [bash, python, ruby, rust]
+    languages: [bash, java, python, ruby, rust]
 ---
 Inspect the code.
 `
@@ -65,6 +65,7 @@ Inspect the code.
 		name, settings, install string
 	}{
 		{"bash", `"bash":{"command":"bash-language-server","args":["start"],"fileExtensions":{".bash":"shellscript",".command":"shellscript",".sh":"shellscript"}}`, "npm install -g bash-language-server@5.4.0"},
+		{"java", `"java":{"command":"gh-aw-jdtls","fileExtensions":{".java":"java"}}`, "/install_java_lsp.sh"},
 		{"python", `"python":{"command":"pyright-langserver","args":["--stdio"],"fileExtensions":{".py":"python",".pyi":"python"}}`, "npm install -g pyright@1.1.399"},
 		{"ruby", `"ruby":{"command":"solargraph","args":["stdio"],"fileExtensions":{".gemspec":"ruby",".rake":"ruby",".rb":"ruby"}}`, "gem install solargraph -v 0.50.0"},
 		{"rust", `"rust":{"command":"rust-analyzer","fileExtensions":{".rs":"rust"}}`, "rustup component add rust-analyzer"},
@@ -78,11 +79,13 @@ Inspect the code.
 	require.Equal(t, 1, strings.Count(agent, "- name: Setup Node.js\n"))
 	require.Equal(t, 1, strings.Count(agent, "- name: Setup Ruby\n"))
 	require.Equal(t, 2, strings.Count(agent, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'"))
+	require.Contains(t, agent, javaLSPBinDir+`:$PATH`)
+	require.NotContains(t, agent, "name: Setup Java")
 	require.Empty(t, extractJobSection(lock, structuralDiffsJobName))
 }
 
 func TestResolveWorkflowLSPRejectsAgentOnlyStructuralSelections(t *testing.T) {
-	for _, language := range []string{"ruby", "rust"} {
+	for _, language := range []string{"java", "ruby", "rust"} {
 		t.Run(language, func(t *testing.T) {
 			_, err := resolveLSPToolConfig(LSPToolConfig{
 				Languages:       []string{"go", language},

@@ -146,6 +146,11 @@ func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated b
 			if workflowData != nil && isWindowsWSLRunner(workflowData.RunsOn) {
 				step = renderWindowsTypeScriptLSPInstallStep(step)
 			}
+		case language == "java":
+			if config.Command != javaLSPCommand {
+				continue
+			}
+			step = generateJavaLSPInstallStep(spec.StepName)
 		case len(spec.NpmPackages) > 0:
 			step = generateNpmLSPInstallStep(spec, effectiveVersion, runInstallScripts, cooldownEnabled, isolated)
 		default:
@@ -309,6 +314,11 @@ var lspInstallSpecs = map[string]lspInstallSpec{
 		StepName:        "Install Go LSP dependencies",
 		DefaultVersion:  "0.18.1",
 		RuntimeID:       "go",
+	},
+	"java": {
+		Command:   javaLSPCommand,
+		Languages: map[string]map[string]string{"java": {".java": "java"}},
+		StepName:  "Install Java LSP dependencies",
 	},
 	"python": {
 		Command: "pyright-langserver",

@@ -1,0 +1,26 @@
+package workflow
+
+import "github.com/github/gh-aw/pkg/constants"
+
+const (
+	javaLSPCommand = "gh-aw-jdtls"
+	javaLSPBinDir  = constants.GhAwRootDirShell + "/engine-cli/java-lsp/bin"
+)
+
+func generateJavaLSPInstallStep(name string) GitHubActionStep {
+	return GitHubActionStep{
+		"      - name: " + name,
+		"        shell: bash --noprofile --norc -eo pipefail {0}",
+		"        env:",
+		"          BASH_ENV: ''",
+		"        run: bash \"" + SetupActionDestinationShell + "/install_java_lsp.sh\"",
+		"        timeout-minutes: 5",
+	}
+}
+
+func prependJavaLSPPath(data *WorkflowData, command string) string {
+	if NewLSPManager(data.LSP).servers["java"].Command == javaLSPCommand {
+		return `export PATH="` + javaLSPBinDir + `:$PATH" && ` + command
+	}
+	return command
+}
