@@ -2,7 +2,8 @@
 // Cracktro slide performance guard: drives the real deck in headless Chrome over the DevTools protocol
 // (no npm dependencies), dwells on every slide, revisits the deck, and fails when a slide leaves work
 // running off screen, grows without bound, or keeps the main thread busy.
-// Usage and thresholds: .github/skills/cracktro/perf.md. Exit 0 pass, 1 budget exceeded, 2 tool error.
+// Serves the deck layout's `serve` folder and opens its deck (.github/cracktro.md); --root/--path override them.
+// Usage and thresholds: ../perf.md. Exit 0 pass, 1 budget exceeded, 2 tool error.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -10,8 +11,7 @@ import { tmpdir } from "node:os";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-
-const DOCS = fileURLToPath(new URL("..", import.meta.url));
+import { loadLayout } from "../build/layout.js";
 
 // Budgets; every value is overridable with the flag of the same name (see --help).
 export const BUDGETS = {
@@ -30,8 +30,8 @@ export const BUDGETS = {
 };
 
 const OPTIONS = {
-  root: { type: "string", default: join(DOCS, "public") },
-  path: { type: "string", default: "/cracktro/" },
+  root: { type: "string" },
+  path: { type: "string" },
   slides: { type: "string" },
   settle: { type: "string", default: "1300" },
   window: { type: "string", default: "800" },
@@ -219,7 +219,7 @@ export async function run(argv = process.argv.slice(2), log = console.log) {
   const { values: o } = parseArgs({ args: argv, options: OPTIONS, allowPositionals: false });
   if (o.help) {
     log(
-      `node docs/scripts/cracktro-perf.mjs [--slides id,id] [--settle ms] [--window ms] [--revisits n] [--json file] [--chrome path] [--root dir --path /page.html] [--heartbeat ms (0 off)] [--cdp-timeout ms]\nBudgets (flag = default):\n${Object.entries(
+      `node <skill-dir>/perf/perf.mjs [--slides id,id] [--settle ms] [--window ms] [--revisits n] [--json file] [--chrome path] [--root dir --path /page.html] [--heartbeat ms (0 off)] [--cdp-timeout ms]\nBudgets (flag = default):\n${Object.entries(
         BUDGETS
       )
         .map(([k, v]) => `  --${k}=${v}`)
@@ -241,6 +241,17 @@ export async function run(argv = process.argv.slice(2), log = console.log) {
     revisits = num("revisits", { integer: true }),
     cdpTimeout = num("cdp-timeout", { positive: true }),
     every = num("heartbeat");
+  // --root and --path together bypass the deck layout; otherwise a missing or invalid layout is a tool error.
+  if (o.root == null || o.path == null) {
+    let layout;
+    try {
+      layout = loadLayout();
+    } catch (e) {
+      throw new Error(`cannot resolve the deck layout (${e.message}); pass --root DIR --path /page.html to override`);
+    }
+    o.root ??= layout.serve;
+    o.path ??= `/${layout.page}`;
+  }
   const chrome = findChrome(o.chrome);
   if (!chrome) throw new Error("No Chrome/Chromium found; pass --chrome or set CHROME_PATH.");
   const server = await serve(resolve(o.root));

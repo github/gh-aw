@@ -41,5 +41,5 @@ Runs that `gh aw logs` skips with "no artifacts found" never started the agent a
 
 ## 4. Verify
 
-- `node .github/skills/cracktro-voice/voice.mjs check` (captions unchanged by a pure data refresh).
+- `node .github/skills/cracktro/tts/voice.mjs check` (captions unchanged by a pure data refresh).
 - `cd docs && npx playwright test tests/talk.spec.ts`.

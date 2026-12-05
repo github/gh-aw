@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
-const RUNTIME = readFileSync(new URL("../../../docs/public/cracktro/runtime.js", import.meta.url), "utf8");
+const RUNTIME = readFileSync(new URL("./engine/runtime.js", import.meta.url), "utf8");
 
 // Load runtime.js in a bare context with a WebAudio mock that logs every node call in creation order.
 const load = (stored = {}) => {

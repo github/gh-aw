@@ -509,8 +509,8 @@
             h(
               "div",
               { class: "ct-tier" },
-              h("div", { class: "ct-lbl" }, "Sibling skills", h("b", {}, "one job each")),
-              h("div", { class: "ct-chips" }, h("span", {}, h("b", {}, "cracktro-theme"), " skins"), h("span", {}, h("b", {}, "cracktro-voice"), " voice track"), h("span", {}, h("b", {}, "cracktro-speaker-notes"), " notes"))
+              h("div", { class: "ct-lbl" }, "Specialist guides", h("b", {}, "one job each")),
+              h("div", { class: "ct-chips" }, h("span", {}, h("b", {}, "theme.md"), " skins"), h("span", {}, h("b", {}, "voice.md"), " voice track"), h("span", {}, h("b", {}, "speaker-notes.md"), " notes"))
             )
           ),
           at(
@@ -524,9 +524,9 @@
               " skill: add a slide after ",
               h("b", {}, "#prompt-the-skill"),
               " on our release flow.\nUse ",
-              h("b", {}, "cracktro-theme"),
+              h("b", {}, "/cracktro"),
               " to add a high-contrast skin for a bright projector.\nUse ",
-              h("b", {}, "cracktro-speaker-notes"),
+              h("b", {}, "/cracktro"),
               " to tighten the notes on ",
               h("b", {}, "#kiosk-captions-and-voice"),
               "."
@@ -539,7 +539,7 @@
         id: "prompt-the-skill",
         group: "build",
         notes:
-          "What: The /cracktro skill in three layers: a core file the agent always reads, reference guides it loads only when a task needs them, and sibling skills for themes, voice and notes.\nWhy: Small always-on rules keep every edit consistent, and lazy guides keep the agent's context free for your slides.\nWhen: Name the skill, the outcome and the slide id in your prompt; the agent picks the guide.",
+          "What: The /cracktro skill in three layers: a core file the agent always reads, reference guides it loads only when a task needs them, and specialist guides for themes, voice and notes in the same skill.\nWhy: Small always-on rules keep every edit consistent, and lazy guides keep the agent's context free for your slides.\nWhen: Name the skill, the outcome and the slide id in your prompt; the agent picks the guide.",
         el,
         enter: st.enter,
         onNext: st.onNext,
@@ -989,7 +989,7 @@
           { class: "ct-pipe" },
           at(0, card("1 · Write", "Captions", h("p", {}, "Two hosts take turns in each slide's Captions field of the slide list."))),
           at(1, card("2 · Build", "captions.js", h("p", {}, "A docs-build integration turns them into the deck's caption script."))),
-          at(2, card("3 · Record", "voice/<id>.webm", h("p", {}, "The cracktro-voice skill synthesizes one clip per slide and a table of caption hashes."))),
+          at(2, card("3 · Record", "voice/<id>.webm", h("p", {}, "The /cracktro voice guide synthesizes one clip per slide and a table of caption hashes."))),
           at(3, card("4 · Play", "V in kiosk", h("div", { class: "ct-fork" }, h("div", {}, "Hash matches: the clip plays"), h("div", {}, "Changed, missing or no track: browser speech with a local voice"))))
         ),
         at(
@@ -1009,7 +1009,7 @@
         id: "how-the-voice-works",
         group: "build",
         notes:
-          "What: The voice pipeline: written captions, a generated caption script, recorded clips keyed by a hash of their captions, and playback that checks the hash first.\nWhy: A stale recording never speaks words the slide no longer says; the browser's local speech covers anything unrecorded.\nWhen: Rebuild clips with the cracktro-voice skill in the same change as any caption edit, once your docs build generates captions.",
+          "What: The voice pipeline: written captions, a generated caption script, recorded clips keyed by a hash of their captions, and playback that checks the hash first.\nWhy: A stale recording never speaks words the slide no longer says; the browser's local speech covers anything unrecorded.\nWhen: Rebuild clips with the /cracktro voice guide in the same change as any caption edit, once your docs build generates captions.",
         el,
         enter: st.enter,
         onNext: st.onNext,
@@ -1035,7 +1035,7 @@
         id: "design-a-theme",
         group: "build",
         notes:
-          "What: A skin is one data entry: background layers, chrome colours, type and sound. The panel shows the active skin and follows T as you press it.\nWhy: Rooms differ, from bright projectors to calm kiosks, and data-only skins restyle the whole deck without touching slide code or the runtime.\nWhen: Ask the cracktro-theme skill for a new skin with a one-line brief, then check contrast and every band.",
+          "What: A skin is one data entry: background layers, chrome colours, type and sound. The panel shows the active skin and follows T as you press it.\nWhy: Rooms differ, from bright projectors to calm kiosks, and data-only skins restyle the whole deck without touching slide code or the runtime.\nWhen: Ask the /cracktro skill (its theme guide) for a new skin with a one-line brief, then check contrast and every band.",
         el: h(
           "section",
           { class: "slide ct build" },
@@ -1074,7 +1074,7 @@
               row(["tokens"], "Dock, dots, map and dialog colours (--ui-*)"),
               row(["type"], "Families, width and faces for text and canvas"),
               row(["sound"], "Wave, echo, transpose and band music"),
-              h("p", { class: "ct-note" }, "Prompt: ", h("b", {}, "Use the cracktro-theme skill"), " with a one-line brief. It checks one accent hue and text contrast of 7:1, muted 4:1.")
+              h("p", { class: "ct-note" }, "Prompt: ", h("b", {}, "Use the /cracktro skill"), " with a one-line brief. It checks one accent hue and text contrast of 7:1, muted 4:1.")
             )
           )
         ),
@@ -1307,7 +1307,7 @@
       { family: "Monaspace Neon", src: 'url("fonts/MonaspaceNeonVF.woff") format("woff")', weight: "200 800", display: "block" },
     ],
   };
-  // Data-only looks: T / Shift+T cycle them, ?skin=<name> picks one. Design new ones with the cracktro-theme skill.
+  // Data-only looks: T / Shift+T cycle them, ?skin=<name> picks one. Design new ones with the /cracktro skill (theme.md).
   const SKINS = {
     night: { title: "Night", summary: "deep canvas, drifting glows and a grid" },
     projector: {

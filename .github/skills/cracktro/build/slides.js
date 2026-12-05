@@ -1,10 +1,9 @@
-// Canonical Cracktro slide list (.github/skills/cracktro/slides.md): parser, talk-page metadata injection and the
+// Canonical Cracktro slide list (the layout's `slides`, gh-aw: .github/skills/cracktro/slides.md): parser, talk-page metadata injection and the
 // generated kiosk closed-captions script (captions.js).
 // Dependency-free so the Astro config, the dev server and the Playwright tests share one implementation.
 
 import { readFileSync } from "node:fs";
-
-export const SLIDES_FILE = new URL("../../../../.github/skills/cracktro/slides.md", import.meta.url);
+import { loadLayout } from "./layout.js";
 
 // A slide: `### <Heading> {#<id>}`, then `#### <Field>` sections in FIELDS order (Notes optional).
 const SLIDE = /^### (.*?)\s*\{#([^}]*)\}\s*$/;
@@ -126,10 +125,10 @@ export function parseSlides(text, source = "slides.md") {
 }
 
 /**
- * Reads and parses the canonical slide list (fresh on every call).
+ * Reads and parses the canonical slide list (fresh on every call); defaults to the deck layout's `slides`.
  * @param {URL | string} [file]
  */
-export function loadSlides(file = SLIDES_FILE) {
+export function loadSlides(file = loadLayout().slides) {
   return parseSlides(readFileSync(file, "utf8"), file instanceof URL ? file.pathname : file);
 }
 
@@ -224,7 +223,7 @@ export function injectSlideMetadata(html, slides, pageUrl) {
  */
 export function renderCaptions(slides) {
   const scripts = Object.fromEntries(slides.map(slide => [slide.id, slide.captions]));
-  return `// Generated from .github/skills/cracktro/slides.md (Captions) by the docs build; do not edit.\nwindow.CracktroCaptions = ${serializeJsonLd({ scripts })};\n`;
+  return `// Generated from the deck layout's slides.md (Captions) by the docs build; do not edit.\nwindow.CracktroCaptions = ${serializeJsonLd({ scripts })};\n`;
 }
 
 /**
