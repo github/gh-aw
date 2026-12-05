@@ -221,6 +221,20 @@ func TestSpec_DesignDecision_MissingLockEvidence(t *testing.T) {
 			}
 			require.NoError(t, err, "an explained missing lock should permit OBOM export")
 			require.NoError(t, bom.Validate(data), "an OBOM with explained missing evidence should remain valid")
+			var document struct {
+				Metadata struct {
+					Properties []struct {
+						Name  string `json:"name"`
+						Value string `json:"value"`
+					} `json:"properties"`
+				} `json:"metadata"`
+			}
+			require.NoError(t, json.Unmarshal(data, &document), "the exported OBOM should decode")
+			assert.Contains(t, document.Metadata.Properties, struct {
+				Name  string `json:"name"`
+				Value string `json:"value"`
+			}{Name: "gh-aw:missing", Value: tt.missing[0]},
+				"the supplied missing-evidence explanation should be preserved")
 			assert.Error(t, bom.CheckBinding(data, []byte("specified workflow lock\n"), in.WorkflowHash),
 				"an OBOM without a lock digest cannot pass CheckBinding")
 		})
