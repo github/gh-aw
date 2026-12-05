@@ -620,6 +620,13 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 		}
 	}
 
+	for _, step := range NewLSPManager(data.LSP).GenerateInstallSteps(data) {
+		for _, line := range step {
+			yaml.WriteString(line)
+			yaml.WriteByte('\n')
+		}
+	}
+
 	if pluginInstaller, ok := engine.(PluginInstallationProvider); ok {
 		pluginAuthSteps := c.generatePluginAuthTokenSteps(data)
 		compilerYamlLog.Printf("Adding %d plugin auth token steps for %s", len(pluginAuthSteps), engine.GetID())

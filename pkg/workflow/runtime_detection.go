@@ -96,14 +96,12 @@ func DetectRuntimeRequirements(workflowData *WorkflowData) []RuntimeRequirement 
 		}
 	}
 
-	// Detect runtimes required by LSP server configurations.
+	// Detect runtimes required by the agent's LSP servers, not the isolated analysis job.
 	// Each known LSP server declares the runtime it needs (e.g. "go" for gopls,
 	// "ruby" for solargraph). Feeding these through the runtime manager ensures
 	// the runtime is set up via a properly SHA-pinned setup action rather than
 	// relying on whatever version happens to be pre-installed on the runner.
-	if len(workflowData.LSP) > 0 {
-		detectFromLSPServers(workflowData.LSP, requirements)
-	}
+	detectFromLSPServers(workflowData.LSP, requirements)
 
 	// Apply runtime overrides from frontmatter
 	if workflowData.Runtimes != nil {

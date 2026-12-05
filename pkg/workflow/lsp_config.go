@@ -1,0 +1,139 @@
+package workflow
+
+import (
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/github/gh-aw/pkg/sliceutil"
+)
+
+// LSPToolConfig configures language servers and their consumers under tools.lsp.
+type LSPToolConfig struct {
+	Languages       []string                   `json:"languages,omitempty" yaml:"languages,omitempty"`
+	Agent           *bool                      `json:"agent,omitempty" yaml:"agent,omitempty"`
+	StructuralDiffs bool                       `json:"structural-diffs,omitempty" yaml:"structural-diffs,omitempty"`
+	Servers         map[string]LSPServerConfig `json:"servers,omitempty" yaml:"servers,omitempty"`
+}
+
+type resolvedWorkflowLSP struct {
+	agentServers    map[string]LSPServerConfig
+	analysisServers map[string]LSPServerConfig
+	structuralDiffs bool
+	agentConfigPath string
+}
+
+func resolveWorkflowLSP(frontmatter map[string]any, tools map[string]any) (resolvedWorkflowLSP, error) {
+	rawLegacy, legacy := frontmatter["lsp"]
+	rawTools, configured := tools["lsp"]
+	if legacy && configured {
+		return resolvedWorkflowLSP{}, fmt.Errorf("tools.lsp cannot be combined with top-level lsp; use only one declaration")
+	}
+	if legacy {
+		var servers map[string]LSPServerConfig
+		if err := decodeLSPObject("lsp", rawLegacy, &servers); err != nil {
+			return resolvedWorkflowLSP{}, err
+		}
+		return resolvedWorkflowLSP{agentServers: servers, agentConfigPath: "lsp"}, nil
+	}
+	if !configured {
+		return resolvedWorkflowLSP{}, nil
+	}
+
+	var config LSPToolConfig
+	if err := decodeLSPObject("tools.lsp", rawTools, &config); err != nil {
+		return resolvedWorkflowLSP{}, err
+	}
+	return resolveLSPToolConfig(config)
+}
+
+func decodeLSPObject(field string, raw any, target any) error {
+	object, ok := raw.(map[string]any)
+	if !ok {
+		return fmt.Errorf("%s must be an object", field)
+	}
+	for _, key := range sliceutil.SortedKeys(object) {
+		if object[key] == nil {
+			return fmt.Errorf("%s.%s must not be null", field, key)
+		}
+	}
+	data, err := json.Marshal(object)
+	if err != nil {
+		return fmt.Errorf("encode %s: %w", field, err)
+	}
+	if err := json.Unmarshal(data, target); err != nil {
+		return fmt.Errorf("invalid %s configuration: %w", field, err)
+	}
+	return nil
+}
+
+func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
+	builtins, err := resolveBuiltInLSPServers(config.Languages)
+	if err != nil {
+		return resolvedWorkflowLSP{}, err
+	}
+	if config.StructuralDiffs && len(config.Servers) > 0 {
+		return resolvedWorkflowLSP{}, fmt.Errorf("tools.lsp.servers cannot be combined with tools.lsp.structural-diffs: use tools.lsp.languages to select trusted built-in servers")
+	}
+	if config.StructuralDiffs && len(builtins) == 0 {
+		return resolvedWorkflowLSP{}, fmt.Errorf("tools.lsp.structural-diffs requires at least one language in tools.lsp.languages")
+	}
+	result := resolvedWorkflowLSP{structuralDiffs: config.StructuralDiffs, agentConfigPath: "tools.lsp.servers"}
+	if config.StructuralDiffs {
+		result.analysisServers = make(map[string]LSPServerConfig, len(builtins))
+		for key, server := range builtins {
+			server.Command = lspInstallSpecs[key].AnalysisCommand
+			server.Args = slices.Clone(server.Args)
+			server.FileExtensions = maps.Clone(server.FileExtensions)
+			result.analysisServers[key] = server
+		}
+	}
+	if config.Agent == nil || *config.Agent {
+		result.agentServers = maps.Clone(builtins)
+		for key, server := range NewLSPManager(config.Servers).servers {
+			result.agentServers[key] = server
+		}
+	}
+	return result, nil
+}
+
+func resolveBuiltInLSPServers(languages []string) (map[string]LSPServerConfig, error) {
+	servers := make(map[string]LSPServerConfig)
+	for _, language := range languages {
+		key, spec, ok := lookupBuiltInLSPLanguage(language)
+		if !ok {
+			return nil, fmt.Errorf("tools.lsp.languages: unknown language %q; supported languages: %s", language, supportedLSPLanguages())
+		}
+		server, exists := servers[key]
+		if !exists {
+			server = LSPServerConfig{
+				Command:        spec.Command,
+				Args:           slices.Clone(spec.Args),
+				FileExtensions: make(map[string]string),
+			}
+		}
+		maps.Copy(server.FileExtensions, spec.Languages[language])
+		servers[key] = server
+	}
+	return servers, nil
+}
+
+func supportedLSPLanguages() string {
+	var languages []string
+	for _, spec := range lspInstallSpecs {
+		languages = slices.AppendSeq(languages, maps.Keys(spec.Languages))
+	}
+	slices.Sort(languages)
+	return strings.Join(languages, ", ")
+}
+
+func lookupBuiltInLSPLanguage(language string) (string, lspInstallSpec, bool) {
+	for key, spec := range lspInstallSpecs {
+		if _, ok := spec.Languages[language]; ok {
+			return key, spec, true
+		}
+	}
+	return "", lspInstallSpec{}, false
+}
