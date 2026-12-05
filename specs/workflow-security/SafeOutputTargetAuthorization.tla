@@ -6,7 +6,9 @@ ASSUME Fault \in {"none", "message-override", "ignored-temp-deferral",
                   "egress-context-bypass", "wildcard-number-omitted",
                   "raw-context", "live-context", "live-temporary",
                   "empty-allowlist", "wildcard-default", "context-default",
-                  "case-sensitive", "lowercase-effect", "staged-write"}
+                  "case-sensitive", "lowercase-effect", "staged-write",
+                  "artifact-warn-write", "artifact-unreadable-scan", "artifact-path-handoff",
+                  "artifact-ignore-limit"}
 
 VARIABLE s
 vars == <<s>>
@@ -51,7 +53,47 @@ InitDispatch ==
            staged |-> staged, prepared |-> "", effect |-> "",
            authorized |-> FALSE, rejected |-> FALSE, lastEvent |-> "Init"]
 
-Init == InitDiscussion \/ InitDispatch
+InitArtifact ==
+    \E input \in {"inline", "file", "unsafe-file"}, readable \in BOOLEAN,
+       verdict \in {"success", "warning", "failure", "skipped", "missing"},
+       allowed \in BOOLEAN, staged \in BOOLEAN,
+       guardrail \in {"within-limits", "count-exhausted", "body-too-large",
+                      "sanitized-body-too-large", "type-not-allowed"}:
+      s = [kind |-> "create_issue_artifact", stage |-> "egress",
+           input |-> input, readable |-> readable, verdict |-> verdict,
+           allowed |-> allowed, staged |-> staged, guardrail |-> guardrail, recorded |-> "",
+           authorized |-> FALSE, rejected |-> FALSE, effect |-> "",
+           lastEvent |-> "Init"]
+
+Init == InitDiscussion \/ InitDispatch \/ InitArtifact
+
+RecordArtifact ==
+    /\ s.kind = "create_issue_artifact" /\ s.stage = "egress"
+    /\ LET accept == s.input # "unsafe-file"
+       IN s' = [s EXCEPT !.stage = IF accept THEN "prepare" ELSE "done",
+            !.recorded = IF ~accept THEN "" ELSE
+                         IF s.input = "file" /\ Fault = "artifact-path-handoff" THEN "path" ELSE "body",
+            !.rejected = ~accept, !.lastEvent = "RecordArtifact"]
+
+GateArtifact ==
+    /\ s.kind = "create_issue_artifact" /\ s.stage = "prepare"
+    /\ LET accept == (s.readable \/ Fault = "artifact-unreadable-scan")
+                     /\ (s.verdict = "success" \/ (s.verdict = "warning" /\ Fault = "artifact-warn-write"))
+       IN s' = [s EXCEPT !.stage = IF accept THEN "authority" ELSE "done",
+            !.rejected = ~accept, !.lastEvent = "GateArtifact"]
+
+AuthorizeArtifact ==
+    /\ s.kind = "create_issue_artifact" /\ s.stage = "authority"
+    /\ s' = [s EXCEPT !.stage = IF s.allowed THEN "execute" ELSE "done",
+              !.authorized = s.allowed /\ ~s.staged, !.rejected = ~s.allowed,
+              !.lastEvent = "AuthorizeArtifact"]
+
+ExecuteArtifact ==
+    /\ s.kind = "create_issue_artifact" /\ s.stage = "execute"
+    /\ LET withinLimits == s.guardrail = "within-limits" \/ Fault = "artifact-ignore-limit"
+       IN s' = [s EXCEPT !.stage = "done",
+                !.effect = IF ~s.staged /\ withinLimits THEN "body" ELSE @,
+                !.rejected = ~withinLimits, !.lastEvent = "ExecuteArtifact"]
 
 Egress ==
     /\ s.kind \in Discussions /\ s.stage = "egress"
@@ -113,6 +155,7 @@ PrepareDispatch ==
 
 Execute ==
     /\ s.stage = "execute"
+    /\ s.kind # "create_issue_artifact"
     /\ LET target == IF s.kind \in Discussions
                      THEN IF Fault = "live-context" /\ s.selector = "triggering"
                           THEN s.liveContext
@@ -124,12 +167,13 @@ Execute ==
                         !.lastEvent = "Execute"]
 
 Next == Egress \/ PrepareDiscussion \/ Retry \/ Mutate \/
-        AuthorizeDiscussion \/ PrepareDispatch \/ Execute
+        AuthorizeDiscussion \/ PrepareDispatch \/ Execute \/
+        RecordArtifact \/ GateArtifact \/ AuthorizeArtifact \/ ExecuteArtifact
 Spec == Init /\ [][Next]_vars
 
 HasEffect == IF s.kind \in Discussions THEN s.effect # 0 ELSE s.effect # ""
 TypeOK ==
-    /\ s.kind \in Discussions \cup {"dispatch_repository"}
+    /\ s.kind \in Discussions \cup {"dispatch_repository", "create_issue_artifact"}
     /\ s.stage \in {"egress", "prepare", "deferred", "authority", "execute", "done"}
     /\ s.staged \in BOOLEAN /\ s.authorized \in BOOLEAN /\ s.rejected \in BOOLEAN
     /\ IF s.kind \in Discussions
@@ -140,6 +184,13 @@ TypeOK ==
             /\ s.liveContext \in 0..2 /\ s.liveTemporary \in 1..2
             /\ s.ready \in BOOLEAN /\ s.queued \in BOOLEAN
             /\ s.mutated \in BOOLEAN /\ s.retried \in BOOLEAN
+       ELSE IF s.kind = "create_issue_artifact"
+       THEN /\ s.input \in {"inline", "file", "unsafe-file"}
+            /\ s.readable \in BOOLEAN /\ s.allowed \in BOOLEAN
+            /\ s.verdict \in {"success", "warning", "failure", "skipped", "missing"}
+            /\ s.guardrail \in {"within-limits", "count-exhausted", "body-too-large",
+                                "sanitized-body-too-large", "type-not-allowed"}
+            /\ s.recorded \in {"", "body", "path"} /\ s.effect \in {"", "body"}
        ELSE /\ s.configured \in {"", "*", "acme/*", "Acme/Service"}
             /\ s.policy \in {"none", "exact", "org", "repo", "all"}
             /\ s.message \in Repos \cup {"", "*"}
@@ -161,7 +212,17 @@ EffectiveDeferralOnly ==
     s.kind \in Discussions =>
       (s.stage = "deferred" => s.selector = "*" /\ s.ref = "temporary")
 DeferredBeforeAuthorization == s.stage = "deferred" => ~s.authorized /\ ~HasEffect
-BoundEffect == HasEffect => s.authorized /\ s.effect = s.prepared
+BoundEffect ==
+    HasEffect => s.authorized /\
+      (IF s.kind = "create_issue_artifact" THEN s.allowed ELSE s.effect = s.prepared)
+ArtifactBodyOnly ==
+    s.kind = "create_issue_artifact" =>
+      (s.recorded # "" => s.recorded = "body" /\ s.input # "unsafe-file")
+ArtifactCleanDetection ==
+    s.kind = "create_issue_artifact" =>
+      (s.authorized \/ HasEffect => s.readable /\ s.verdict = "success")
+ArtifactGuardrails ==
+    s.kind = "create_issue_artifact" /\ HasEffect => s.guardrail = "within-limits"
 DispatchContainment ==
     s.kind = "dispatch_repository" =>
       (s.authorized => s.prepared \in Repos /\ Allowed(s.prepared, s.configured, s.policy))
@@ -173,6 +234,7 @@ StagedNoEffect == s.staged => ~HasEffect
 
 \* Deliberately false predicates establish secure-profile reachability.
 NoUpdate == ~(s.kind = "update_discussion" /\ HasEffect)
+NoFileArtifact == ~(s.kind = "create_issue_artifact" /\ s.input = "file" /\ HasEffect)
 NoClose == ~(s.kind = "close_discussion" /\ HasEffect)
 NoRoutedUpdate ==
     s.kind \in Discussions => ~(s.origin = "routed" /\ s.selector = "triggering" /\ HasEffect)

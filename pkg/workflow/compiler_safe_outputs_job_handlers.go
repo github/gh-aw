@@ -45,6 +45,7 @@ func hasHandlerManagerTypes(data *WorkflowData) bool {
 		data.SafeOutputs.CreateSecurityAdvisory != nil ||
 		data.SafeOutputs.AddSecurityAdvisoryComment != nil ||
 		data.SafeOutputs.CreateIssues != nil ||
+		data.SafeOutputs.CreateIssueArtifact != nil ||
 		data.SafeOutputs.AddComments != nil ||
 		data.SafeOutputs.CreateDiscussions != nil ||
 		data.SafeOutputs.CreateProjectStatusUpdates != nil ||

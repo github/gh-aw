@@ -209,21 +209,26 @@ describe("collect_ndjson_output.cjs", () => {
       expect(output.items[0].body.includes("<details>")).toBe(collapseData);
       expect(output.items[0].body.includes("Structured data:")).toBe(!collapseData);
     }),
-    it("neutralizes command markers in ingestion logs without changing the collected comment", async () => {
+    it("does not log raw issue artifact bodies", async () => {
       const outputFile = "/tmp/gh-aw/test-ndjson-output.txt";
       const body = "The quoted text is ##[error]not an annotation.";
       vi.stubEnv("GH_AW_SAFE_OUTPUTS", outputFile);
-      fs.writeFileSync(outputFile, JSON.stringify({ type: "add_comment", body }));
-      fs.writeFileSync(process.env.GH_AW_SAFE_OUTPUTS_CONFIG_PATH, JSON.stringify({ add_comment: { max: 1 } }));
+      const validationPath = process.env.GH_AW_VALIDATION_CONFIG_PATH;
+      const validation = JSON.parse(fs.readFileSync(validationPath, "utf8"));
+      validation.create_issue_artifact = { defaultMax: 1, fields: { artifact: { required: true, type: "object" }, issue_number: { issueNumberOrTemporaryId: true } } };
+      fs.writeFileSync(validationPath, JSON.stringify(validation));
+      fs.writeFileSync(outputFile, JSON.stringify({ type: "create_issue_artifact", issue_number: 42, artifact: { name: "Notes", body } }));
+      fs.writeFileSync(process.env.GH_AW_SAFE_OUTPUTS_CONFIG_PATH, JSON.stringify({ create_issue_artifact: { max: 1, target: "*" } }));
 
       await eval(`(async () => { ${collectScript}; await main(); })()`);
 
-      expect(mockCore.info).toHaveBeenCalledWith(expect.stringMatching(/^\[INGESTION\] First 500 chars of output: .*##\\\[error\]/));
-      expect(mockCore.info).toHaveBeenCalledWith(expect.stringMatching(/^\[INGESTION\] Processing line 1: .*##\\\[error\]/));
+      expect(mockCore.info).toHaveBeenCalledWith(`[INGESTION] Output file size: ${Buffer.byteLength(fs.readFileSync(outputFile, "utf8"), "utf8")} bytes`);
+      expect(mockCore.info).toHaveBeenCalledWith("[INGESTION] Processing line 1");
       expect(mockCore.info.mock.calls.flat().join("\n")).not.toContain("##[");
+      expect(mockCore.info.mock.calls.flat().join("\n")).not.toContain(body);
       const output = JSON.parse(mockCore.setOutput.mock.calls.find(([key]) => key === "output")[1]);
       expect(output.errors).toEqual([]);
-      expect(output.items[0].body).toBe(body);
+      expect(output.items[0].artifact.body).toBe(body);
     }),
     it("neutralizes untrusted output types in warnings and info without changing collected data", async () => {
       const outputFile = "/tmp/gh-aw/test-ndjson-output.txt";

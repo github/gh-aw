@@ -85,6 +85,49 @@ describe("safe_outputs_handlers", () => {
     handlers = createHandlers(mockServer, mockAppendSafeOutput);
   });
 
+  describe("create_issue_artifact", () => {
+    it("records the full body and a temporary issue ID in the same structured item", () => {
+      const configured = createHandlers(mockServer, mockAppendSafeOutput, { create_issue_artifact: { target: "*" } });
+      const artifact = { type: "plan", name: "Plan", body: "Implementation plan" };
+      configured.createIssueArtifactHandler({ issue_number: "aw_report", artifact });
+      expect(mockAppendSafeOutput).toHaveBeenCalledWith(expect.objectContaining({ type: "create_issue_artifact", issue_number: "aw_report", artifact }));
+    });
+
+    it("rejects unsafe paths before recording an artifact", () => {
+      expect(() => handlers.createIssueArtifactHandler({ artifact: { name: "Notes", path: "../notes.md" } })).toThrow(/absolute file path/);
+      expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+    });
+
+    it("rejects an oversized body before recording it", () => {
+      const configured = createHandlers(mockServer, mockAppendSafeOutput, { create_issue_artifact: { target: "123", max_size: 2 } });
+      expect(() => configured.createIssueArtifactHandler({ artifact: { name: "Notes", body: "éa" } })).toThrow("3 UTF-8 bytes, exceeding max-size");
+      expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+    });
+
+    it("requires allowed types before reading files or recording artifacts, including implicit generic", () => {
+      const configured = createHandlers(mockServer, mockAppendSafeOutput, { create_issue_artifact: { target: "123", allowed_types: ["plan"] } });
+      expect(() => configured.createIssueArtifactHandler({ artifact: { name: "Notes", path: "/not-read.md" } })).toThrow(/"generic" is not permitted by allowed-types/);
+      expect(() => configured.createIssueArtifactHandler({ artifact: { name: "Notes", type: "embedded_html", body: "Notes" } })).toThrow(/"embedded_html" is not permitted by allowed-types/);
+      expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+      configured.createIssueArtifactHandler({ artifact: { name: "Plan", type: "plan", body: "Notes" } });
+      expect(mockAppendSafeOutput).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not record a sixth artifact when the resolved max is five", () => {
+      const configured = createHandlers(mockServer, mockAppendSafeOutput, { create_issue_artifact: { target: "123", max: "5" } });
+      for (let index = 0; index < 5; index++) configured.createIssueArtifactHandler({ artifact: { name: `Notes ${index}`, body: "Notes" } });
+      expect(() => configured.createIssueArtifactHandler({ artifact: { name: "Sixth", body: "Notes" } })).toThrow(/5 of 5/);
+      expect(mockAppendSafeOutput).toHaveBeenCalledTimes(5);
+    });
+
+    it("uses the bounded agent-side maximum when a dynamic publication limit is unresolved", () => {
+      const configured = createHandlers(mockServer, mockAppendSafeOutput, { create_issue_artifact: { target: "123", max: "" } });
+      for (let index = 0; index < 5; index++) configured.createIssueArtifactHandler({ artifact: { name: `Notes ${index}`, body: "Notes" } });
+      expect(() => configured.createIssueArtifactHandler({ artifact: { name: "Sixth", body: "Notes" } })).toThrow(/5 of 5/);
+      expect(mockAppendSafeOutput).toHaveBeenCalledTimes(5);
+    });
+  });
+
   describe("update_issue artifact paths", () => {
     let restoreDescriptors;
 

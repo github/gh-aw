@@ -403,6 +403,18 @@ var safeOutputHandlers = []safeOutputHandlerDescriptor{
 		},
 	},
 	{
+		Key:         "create-issue-artifact",
+		StructField: "CreateIssueArtifact",
+		ToolName:    "create_issue_artifact",
+		NewConfig:   func() any { return &CreateIssueArtifactConfig{} },
+		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
+			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "CreateIssueArtifact") {
+				return nil
+			}
+			return NewPermissionsIssuesWrite()
+		},
+	},
+	{
 		Key:         "update-issue",
 		StructField: "UpdateIssues",
 		ToolName:    "update_issue",

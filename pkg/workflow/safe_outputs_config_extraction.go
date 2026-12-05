@@ -76,6 +76,8 @@ func (c *Compiler) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOut
 				config.CreateIssues = issuesConfig
 			}
 
+			config.CreateIssueArtifact = c.parseCreateIssueArtifactConfig(outputMap)
+
 			// Handle create-agent-session
 			agentSessionConfig := c.parseAgentSessionConfig(outputMap)
 			if agentSessionConfig != nil {
