@@ -11,6 +11,7 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 const { sanitizeProviderErrorMessage } = require("./pi_provider_error.cjs");
 const { readWorkflowSkillArgs } = require("./pi_workflow_skills.cjs");
 const { resolvePiExecutable } = require("./pi_runtime.cjs");
+const { piChildContextBoundary } = require("./pi_context.cjs");
 const maxPendingRecordLength = 16 * 1024 * 1024; // UTF-16 code units, including the record terminator.
 
 function getErrorCode(error) {
@@ -37,8 +38,8 @@ function subagentArgs(agent, promptPath) {
   return args;
 }
 
-/** @param {any} agent @param {string} task @param {any} ctx @param {AbortSignal|undefined} signal @param {typeof spawn} [launch] @param {string} [executable] */
-async function runPiSubagent(agent, task, ctx, signal, launch = spawn, executable) {
+/** @param {any} agent @param {string} task @param {any} ctx @param {AbortSignal|undefined} signal @param {typeof spawn} [launch] @param {string} [executable] @param {string} [parentToolCallId] */
+async function runPiSubagent(agent, task, ctx, signal, launch = spawn, executable, parentToolCallId) {
   if (signal?.aborted) throw new Error("Pi sub-agent was aborted before dispatch");
   const minutes = Number(process.env.GH_AW_TIMEOUT_MINUTES || "30");
   if (!Number.isFinite(minutes) || minutes <= 0) throw new Error("GH_AW_TIMEOUT_MINUTES must be positive");
@@ -71,7 +72,15 @@ async function runPiSubagent(agent, task, ctx, signal, launch = spawn, executabl
       "Safe-output actions required to perform the delegated task remain permitted.";
     fs.writeFileSync(promptPath, system + agent.prompt + "\n\n" + delegationScope, { mode: 0o600 });
     process.stdout.write(
-      JSON.stringify({ type: "gh_aw_subagent_dispatch", timestamp: new Date().toISOString(), invocation_id: invocationId, agent: agent.name, requested_model: agent.declaredModel || agent.modelId, resolved_model: agent.modelId }) + "\n"
+      JSON.stringify({
+        type: "gh_aw_subagent_dispatch",
+        timestamp: new Date().toISOString(),
+        invocation_id: invocationId,
+        agent: agent.name,
+        requested_model: agent.declaredModel || agent.modelId,
+        resolved_model: agent.modelId,
+        parentToolCallId,
+      }) + "\n"
     );
     return await new Promise((resolve, reject) => {
       const child = launch(executable || resolvePiExecutable(), subagentArgs(agent, promptPath), {
@@ -110,7 +119,8 @@ async function runPiSubagent(agent, task, ctx, signal, launch = spawn, executabl
           return;
         }
         if (event.type === "extension_error") failure = event.error ? getErrorMessage(event.error) : "Pi sub-agent extension failed";
-        if (event.type === "message_end" && event.message?.role === "assistant") {
+        const assistantEnd = event.type === "message_end" && event.message?.role === "assistant";
+        if (assistantEnd) {
           if (typeof event.message.errorMessage === "string") event.message.errorMessage = sanitizeProviderErrorMessage(event.message.errorMessage);
           output = (Array.isArray(event.message.content) ? event.message.content : [])
             .filter(part => part?.type === "text" && typeof part.text === "string")
@@ -118,9 +128,9 @@ async function runPiSubagent(agent, task, ctx, signal, launch = spawn, executabl
             .join("\n");
           if (["error", "aborted"].includes(event.message.stopReason))
             failure = typeof event.message.errorMessage === "string" && event.message.errorMessage ? event.message.errorMessage : `Pi sub-agent ended with ${event.message.stopReason}`;
-          // Preserve child telemetry without mixing it with the parent's session events.
-          process.stdout.write(JSON.stringify({ type: "gh_aw_subagent_event", timestamp: new Date().toISOString(), invocation_id: invocationId, agent: agent.name, event }) + "\n");
         }
+        const observation = assistantEnd ? event : piChildContextBoundary(event);
+        if (observation) process.stdout.write(JSON.stringify({ type: "gh_aw_subagent_event", timestamp: new Date().toISOString(), invocation_id: invocationId, agent: agent.name, event: observation }) + "\n");
       };
       const consumeEvents = events => {
         if (framingFailed) return;
@@ -208,7 +218,7 @@ function piSubagentExtension(pi) {
     label: "Sub-agent",
     description: `Delegate a task to a declared agent in an isolated Pi session. Available agents: ${agents.map(agent => agent.name).join("; ")}`,
     parameters: { type: "object", properties: { agent: { type: "string", enum: agents.map(agent => agent.name) }, task: { type: "string", minLength: 1 } }, required: ["agent", "task"], additionalProperties: false },
-    async execute(_id, params, signal, _onUpdate, ctx) {
+    async execute(id, params, signal, _onUpdate, ctx) {
       if (
         !params ||
         typeof params !== "object" ||
@@ -223,7 +233,7 @@ function piSubagentExtension(pi) {
         throw new Error("Choose a declared Pi sub-agent and provide a non-empty task");
       const agent = agents.find(candidate => candidate.name === params.agent);
       if (!agent) throw new Error("Choose a declared Pi sub-agent and provide a non-empty task");
-      return runPiSubagent(agent, params.task, ctx, signal, spawn, executable);
+      return runPiSubagent(agent, params.task, ctx, signal, spawn, executable, id);
     },
   });
 }

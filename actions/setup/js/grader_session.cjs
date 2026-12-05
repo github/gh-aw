@@ -394,6 +394,7 @@ function createSessionLookups(session) {
   return {
     eventsOfType,
     eventsOfSource,
+    eventIndex: event => eventIndices.get(event),
     toolCalls,
     toolCallsById,
     trace,

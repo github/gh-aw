@@ -256,6 +256,7 @@ func graderRuntimeArgs(directory, permissionFlag string, grader graderRunDefinit
 var graderRuntimeSources = []string{
 	"trace_graders.cjs", "grader_session.cjs", "error_codes.cjs", "trajectory_graders.cjs", "builtin_graders.json", "working_set_metrics_core.cjs", "custom_graders_runtime.cjs", "custom_grader_worker.cjs",
 	"request_evidence_graders.cjs", "retry_evidence_graders.cjs", "invocation_evidence_graders.cjs", "revision_evidence_graders.cjs", "enforcement_evidence_graders.cjs",
+	"context_evidence_graders.cjs", "context_memory_evidence_graders.cjs",
 	"agent_session.cjs", "provider_refusal.cjs", "harness_retry_record.cjs", "mask_value_matcher.cjs",
 }
 

@@ -3,15 +3,9 @@
 const { isTokenCount } = require("./agent_session.cjs");
 const { sourceInventoryIssue } = require("./grader_session.cjs");
 const { MASK_REPLACEMENT } = require("./mask_value_matcher.cjs");
+const { contextTokens } = require("./context_evidence_graders.cjs");
 
 const PROTECTED_USAGE_PATHS = new Set(["sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl", "sandbox/firewall/audit/api-proxy-logs/token-usage.jsonl"]);
-
-/** @param {import("./types/unified_session").UnifiedSessionUsage | null | undefined} usage @param {"inputTokens"|"outputTokens"|"cacheReadInputTokens"|"cacheCreationInputTokens"} key */
-function counter(usage, key) {
-  const value = usage?.[key];
-  const overflow = usage?.overflowedTokens;
-  return typeof value === "number" && isTokenCount(value) && (overflow === undefined || (Array.isArray(overflow) && !overflow.includes(key))) ? value : null;
-}
 
 /** @param {number|null} left @param {number|null} right */
 function add(left, right) {
@@ -22,13 +16,7 @@ function add(left, right) {
 
 /** @param {import("./types/unified_session").UsageReportData} data */
 function requestEvidence(data) {
-  const usage = data.usage;
-  const input = counter(usage, "inputTokens");
-  const output = counter(usage, "outputTokens");
-  const read = counter(usage, "cacheReadInputTokens");
-  const write = counter(usage, "cacheCreationInputTokens");
-  const included = usage?.inputTokensIncludeCache;
-  const logicalInput = included === true || (included === undefined && read === 0 && write === 0) ? input : included === false ? add(add(input, read), write) : null;
+  const { base: input, input: logicalInput, output } = contextTokens(data.usage);
   const declaredCaller = (data.purpose === "agent" || data.purpose === "subagent") && data.callerSource === "caller_header" ? data.purpose : null;
   const role = data.purpose === "routing_classification" && data.callerSource === "awf" ? "classifier" : declaredCaller;
   return { input, output, logicalInput, role, classifier: role === null ? null : role === "classifier", accountingConflict: false };
@@ -109,7 +97,7 @@ function analyzeRequestEvidence(lookups) {
 
   return {
     "token-accounting-coverage": result(conflictingCounts || !recordedRequests ? null : coveredRequests / recordedRequests, "Conflicting input or output counts for a repeated request ID.", { coveredRequests }),
-    "peak-context-tokens": result(peakInput, "Logical input is missing, ambiguous, conflicting, or overflowed."),
+    "peak-context-input-tokens": result(peakInput, "Logical input is missing, ambiguous, conflicting, or overflowed."),
     "subagent-token-ratio": result(
       agentAndSubagentTokens && subagentTokens !== null ? subagentTokens / agentAndSubagentTokens : null,
       unknownCaller
