@@ -64,9 +64,14 @@ const RUNTIME_TYPES = new Set([
   "otel.log",
 ]);
 
+/** @param {string} type */
+function isUnifiedRuntimeEventType(type) {
+  return RUNTIME_TYPES.has(type);
+}
+
 /** @param {Array<any>} events @returns {boolean} */
 function isUnifiedSessionTrace(events) {
-  return Array.isArray(events) && events.some(event => event?.provenance?.component || RUNTIME_TYPES.has(event?.type));
+  return Array.isArray(events) && events.some(event => event?.provenance?.component || isUnifiedRuntimeEventType(event?.type));
 }
 
 /** @param {Array<any>} events */
@@ -575,4 +580,4 @@ async function publishUnifiedSessionSummary(filePath) {
   } else if (core.summary?.addRaw) await core.summary.addRaw(generateCopilotCliStyleSummary(events)).write();
 }
 
-module.exports = { isUnifiedSessionTrace, validateSessionFileHeader, scopedAgentSessions, publicationAgentSessions, renderUnifiedSession, publishUnifiedSessionSummary };
+module.exports = { isUnifiedSessionTrace, isUnifiedRuntimeEventType, validateSessionFileHeader, scopedAgentSessions, publicationAgentSessions, renderUnifiedSession, publishUnifiedSessionSummary };

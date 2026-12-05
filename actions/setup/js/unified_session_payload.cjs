@@ -612,6 +612,11 @@ for (const type of Object.values(DYNAMIC_WORKFLOW_EVENT_TYPES)) {
   EVENT_FIELDS[type] = TASK_FIELDS;
 }
 
+/** @param {string} type */
+function hasUnifiedSessionPayload(type) {
+  return Object.hasOwn(EVENT_FIELDS, type);
+}
+
 /**
  * Prefer an explicitly supplied canonical field, including false, zero, and null.
  * @param {any} value
@@ -861,7 +866,7 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
       );
     }
   }
-  const known = Object.hasOwn(EVENT_FIELDS, event.type);
+  const known = hasUnifiedSessionPayload(event.type);
   const compactionFields = event.type === "session.compaction_start" ? CONTEXT_COMPACTION_START_FIELDS : event.type === "session.compaction_end" ? CONTEXT_COMPACTION_END_FIELDS : undefined;
   const data =
     event.type === "mcp.configuration"
@@ -1141,4 +1146,4 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
   };
 }
 
-module.exports = { normalizeUnifiedSessionEvent, normalizeModelInventoryData, evalResultRunId, azureBrokerEvent };
+module.exports = { normalizeUnifiedSessionEvent, normalizeModelInventoryData, evalResultRunId, azureBrokerEvent, hasUnifiedSessionPayload };
