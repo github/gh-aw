@@ -565,7 +565,7 @@ github-app:
 **Benefits**:
 - Fine-grained permissions per repository
 - Short-lived tokens (auto-expire)
-- Short-lived tokens instead of long-lived PATs
+- Actions attributed to the App identity rather than a personal account
 - Audit trail through GitHub App
 
 **Example**:

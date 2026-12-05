@@ -382,7 +382,7 @@ outputContent := filesRegex.ReplaceAllString(
 
 **Implementation**: Makefile uses `@go run ./cmd/gh-aw actions-build` pattern.
 
-### Decision 5: Node.js 20 Runtime
+### Decision 5: Node.js 24 Runtime
 
 **Decision**: Use `node24` as the runtime for all actions.
 
