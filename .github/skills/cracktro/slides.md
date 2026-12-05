@@ -1281,18 +1281,18 @@ illustrative
 
 #### Summary
 
-Small agents update, simplify and test documentation the way a newcomer reads it, then fix the gaps and teach the updater new rules.
+Small agents update, simplify and test documentation the way a newcomer reads it, and a healer turns each gap into a rule for the updater; calls it cannot settle alone need a human owner before they expire.
 
 #### Keywords
 
-documentation, docs, newcomer, unbloat, self-healing, tutorials, show evidence
+documentation, docs, newcomer, unbloat, glossary, self-healing, doc healer, prompt rules, rule learning, expiry, expires, not planned, tutorials, show evidence
 
 #### Captions
 
 - If you've ever been lost in a tutorial, you'll like this: docs that heal themselves.
 - Small agents update, simplify and test the documentation the way a newcomer would actually read it.
-- And what happens at the spots where a newcomer would get stuck?
-- They fix the gaps, then teach the updater new rules so the same gap does not come back.
+- A healer turns each gap into a new rule for the updater, and early on almost every rule landed.
+- Later the harder calls quietly expired after three days, so give those a human owner.
 
 ### Multi-device tester {#multi-device-tester}
 
