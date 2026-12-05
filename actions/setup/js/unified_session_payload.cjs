@@ -88,6 +88,27 @@ const TOOL_FIELDS = {
   parentToolCallId: ["parentToolCallId"],
   stepIndex: ["stepIndex", "step_index"],
 };
+const CONTEXT_ACTION_FIELDS = { conversationId: ["conversationId"], contextActionKind: ["contextActionKind"] };
+const CONTEXT_ACTION_KINDS = new Set(["task", "polling", "retry", "history"]);
+const CONTEXT_USAGE_FIELDS = ["inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens", "inputTokensIncludeCache"];
+const CONTEXT_COMPACTION_FIELDS = [
+  "compactionId",
+  "agentId",
+  "conversationId",
+  "beforeSegmentId",
+  "afterSegmentId",
+  "strategy",
+  "trigger",
+  "preContextTokens",
+  "postContextTokens",
+  "summaryTokens",
+  "inferenceCallIds",
+  "status",
+  "durationMs",
+];
+
+/** @param {string[]} keys @returns {Fields} */
+const exactFields = keys => Object.fromEntries(keys.map(key => [key, [key]]));
 /** @type {Fields} */
 const RUNTIME_FIELDS = {
   event: ["event", "type", "event_name", "eventName"],
@@ -296,7 +317,7 @@ const EVENT_FIELDS = {
   "assistant.refusal": { ...MESSAGE_FIELDS, reason: ["reason"], policyCategory: ["policyCategory"], explanation: ["explanation"] },
   "assistant.reasoning": MESSAGE_FIELDS,
   "assistant.message_update": { ...MESSAGE_FIELDS, sourceType: ["sourceType"], type: ["type"], usageSnapshot: ["usageSnapshot", "usage"] },
-  "tool.execution_start": { ...TOOL_FIELDS, input: ["input", "parameters", "arguments", "argumentText"], inputTruncated: ["inputTruncated"], command: ["command"] },
+  "tool.execution_start": { ...TOOL_FIELDS, ...CONTEXT_ACTION_FIELDS, input: ["input", "parameters", "arguments", "argumentText"], inputTruncated: ["inputTruncated"], command: ["command"] },
   "tool.execution_update": {
     ...TOOL_FIELDS,
     input: ["input", "parameters", "arguments"],
@@ -315,6 +336,7 @@ const EVENT_FIELDS = {
   },
   "tool.execution_complete": {
     ...TOOL_FIELDS,
+    ...CONTEXT_ACTION_FIELDS,
     success: ["success"],
     output: ["output"],
     outputTruncated: ["outputTruncated"],
@@ -592,6 +614,9 @@ const EVENT_FIELDS = {
 };
 EVENT_FIELDS["session.start"] = EVENT_FIELDS["session.init"];
 EVENT_FIELDS["usage.report"] = { ...EVENT_FIELDS["firewall.token_usage"], stepIndex: ["stepIndex", "step_index"] };
+EVENT_FIELDS["context.coverage"] = exactFields(["inference", "taskInference", "compaction", "history", "actions"]);
+EVENT_FIELDS["context.inference"] = exactFields(["callId", "agentId", "conversationId", "segmentId", "model", "provider", "contextWindowTokens", "purpose", "status", "durationMs"]);
+EVENT_FIELDS["history.retrieval"] = exactFields(["retrievalId", "agentId", "conversationId", "toolCallId", "mechanism", "status", "matchCount", "returnedTokens", "truncated", "durationMs", "sourceId", "sourceSequence"]);
 for (const type of Object.values(DYNAMIC_WORKFLOW_EVENT_TYPES)) {
   EVENT_FIELDS[type] = TASK_FIELDS;
 }
@@ -846,7 +871,24 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     }
   }
   const known = Object.hasOwn(EVENT_FIELDS, event.type);
-  const data = event.type === "mcp.configuration" ? normalizeMcpConfigurationData(source) : known ? selectFields(source, EVENT_FIELDS[event.type]) : structuredClone(source);
+  const data =
+    event.type === "mcp.configuration"
+      ? normalizeMcpConfigurationData(source)
+      : event.type === "session.compaction_end" && typeof source.compactionId === "string"
+        ? selectFields(source, exactFields(CONTEXT_COMPACTION_FIELDS))
+        : known
+          ? selectFields(source, EVENT_FIELDS[event.type])
+          : structuredClone(source);
+  if (event.type === "context.inference") data.usage = selectFields(source.usage, exactFields(CONTEXT_USAGE_FIELDS));
+  if (event.type === "history.retrieval") {
+    for (const [field, keys] of Object.entries({ attributions: ["callId", "tokens"], evidence: ["id", "sourceId", "sequence"] })) {
+      if (Array.isArray(source[field])) data[field] = source[field].map(entry => selectFields(entry, exactFields(keys)));
+    }
+  }
+  if (event.type === "tool.execution_start" || event.type === "tool.execution_complete") {
+    if (!CONTEXT_ACTION_KINDS.has(data.contextActionKind)) delete data.contextActionKind;
+    if (typeof data.conversationId !== "string") delete data.conversationId;
+  }
   if (event.type === "session.shutdown" && (copilotSource === true || (copilotSource === undefined && Object.hasOwn(source, "aiCreditsStatus")))) {
     const snapshot = copilotSource ? source.accountingSnapshot : source;
     const status = snapshot?.aiCreditsStatus;
@@ -1069,7 +1111,14 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     // Only non-array objects identify the normalized wrapper; otherwise preserve the raw assignment map.
     data.assignments = structuredClone(assignments && typeof assignments === "object" && !Array.isArray(assignments) ? assignments : source);
   }
-  if (event.type === "grader.manifest" && Array.isArray(source.graders)) data.graders = source.graders.map(grader => selectFields(grader, GRADER_FIELDS));
+  if (event.type === "grader.manifest" && Array.isArray(source.graders)) {
+    data.graders = source.graders.map(grader => {
+      const entry = selectFields(grader, GRADER_FIELDS);
+      const { reference, section, relationship } = grader?.research ?? {};
+      if ([reference, section, relationship].every(value => typeof value === "string" && value.trim() !== "")) entry.research = { reference, section, relationship };
+      return entry;
+    });
+  }
   if (event.type === "grader.result") {
     if (source.version !== undefined) data.version = structuredClone(source.version);
     if (source.run !== undefined) data.run = source.run === null ? null : selectFields(source.run, { id: ["id"], attempt: ["attempt"], graderCount: ["graderCount"], passed: ["passed"], failed: ["failed"], errors: ["errors"] });

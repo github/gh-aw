@@ -1,11 +1,15 @@
 import type {
   AgentExecutionData,
   AssistantRefusalData,
+  ContextCoverageData,
+  ContextInferenceData,
   DetectionResultData,
   EventMetadata,
+  HistoryRetrievalData,
   JsonValue,
   MessageData,
   SessionCount,
+  SessionCompactionEndData,
   SessionEvent,
   SessionEventDataMap,
   SessionFileFormatData,
@@ -648,7 +652,7 @@ export interface GraderData {
 
 export interface GraderManifestData {
   version?: JsonValue;
-  graders?: GraderData[];
+  graders?: (GraderData & { research?: { reference: string; section: string; relationship: string } })[];
   customGraders?: string[];
 }
 
@@ -1050,6 +1054,10 @@ export interface CollectionData {
 
 /** Known essential payloads. Unknown native extensions remain open. */
 export interface UnifiedSessionEventDataMap {
+  "context.coverage": ContextCoverageData;
+  "context.inference": ContextInferenceData;
+  "history.retrieval": HistoryRetrievalData;
+  "session.compaction_end": SessionCompactionEndData;
   "durable.restore": DurableRestoreData;
   "durable.session": DurableStartupData;
   "workflow.job_result": WorkflowJobResultData;
@@ -1125,7 +1133,9 @@ export interface UnifiedSessionEventDataMap {
     /** Observed native usage, not an additive accounting contribution. */
     usageSnapshot?: JsonValue;
   };
-  "tool.execution_start": Pick<ToolExecutionStartData, "toolCallId" | "stepIndex" | "toolName" | "input" | "inputTruncated" | "command" | "mcpServerName"> & Pick<UnifiedMessageData, "messageId" | "model"> & UnifiedSessionContextData;
+  "tool.execution_start": Pick<ToolExecutionStartData, "toolCallId" | "stepIndex" | "toolName" | "input" | "inputTruncated" | "command" | "mcpServerName" | "contextActionKind" | "conversationId"> &
+    Pick<UnifiedMessageData, "messageId" | "model"> &
+    UnifiedSessionContextData;
   "tool.execution_update": Pick<ToolExecutionStartData, "toolCallId" | "stepIndex" | "toolName" | "input" | "mcpServerName"> &
     Pick<UnifiedMessageData, "messageId" | "model"> & {
       output?: JsonValue;
@@ -1163,6 +1173,8 @@ export interface UnifiedSessionEventDataMap {
     | "taskType"
     | "workflowName"
     | "workflowRunId"
+    | "contextActionKind"
+    | "conversationId"
   > &
     Pick<UnifiedMessageData, "messageId" | "model"> &
     UnifiedSessionContextData;

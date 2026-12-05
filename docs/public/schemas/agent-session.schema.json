@@ -14,7 +14,11 @@
       { "if": { "properties": { "type": { "const": "assistant.message" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/MessageData" } } } },
       { "if": { "properties": { "type": { "const": "assistant.reasoning" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/MessageData" } } } },
       { "if": { "properties": { "type": { "const": "assistant.refusal" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/AssistantRefusalData" } } } },
+      { "if": { "properties": { "type": { "const": "context.coverage" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/ContextCoverageData" } } } },
+      { "if": { "properties": { "type": { "const": "context.inference" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/ContextInferenceData" } } } },
       { "if": { "properties": { "type": { "const": "detection.result" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/DetectionResultData" } } } },
+      { "if": { "properties": { "type": { "const": "history.retrieval" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/HistoryRetrievalData" } } } },
+      { "if": { "properties": { "type": { "const": "session.compaction_end" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SessionCompactionEndData" } } } },
       { "if": { "properties": { "type": { "const": "session.format" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SessionFileFormatData" } } } },
       { "if": { "properties": { "type": { "const": "session.init" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SessionInitData" } } } },
       { "if": { "properties": { "type": { "const": "session.result" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SessionResultData" } } } },
@@ -47,6 +51,43 @@
       "required": ["reason"],
       "additionalProperties": {}
     },
+    "ContextActionKind": { "type": "string", "enum": ["task", "polling", "retry", "history"] },
+    "ContextCoverageData": {
+      "type": "object",
+      "properties": { "inference": { "type": "boolean" }, "taskInference": { "type": "boolean" }, "compaction": { "type": "boolean" }, "history": { "type": "boolean" }, "actions": { "type": "boolean" } },
+      "additionalProperties": false,
+      "description": "Each true field attests complete observation across every scope in the run."
+    },
+    "ContextInferenceData": {
+      "type": "object",
+      "properties": {
+        "callId": { "$ref": "#/definitions/SessionDiagnosticName" },
+        "agentId": { "$ref": "#/definitions/SessionDiagnosticName" },
+        "conversationId": { "$ref": "#/definitions/SessionDiagnosticName" },
+        "segmentId": { "$ref": "#/definitions/SessionDiagnosticName" },
+        "usage": { "$ref": "#/definitions/ContextInferenceUsage" },
+        "model": { "type": "string" },
+        "provider": { "type": "string" },
+        "contextWindowTokens": { "$ref": "#/definitions/SessionCount" },
+        "purpose": { "type": "string", "enum": ["task", "compaction", "auxiliary"] },
+        "status": { "type": "string", "enum": ["completed", "failed"] },
+        "durationMs": { "$ref": "#/definitions/SessionMetric" }
+      },
+      "required": ["callId", "agentId", "conversationId", "usage", "purpose", "status"],
+      "additionalProperties": false
+    },
+    "ContextInferenceUsage": {
+      "type": "object",
+      "properties": {
+        "inputTokens": { "$ref": "#/definitions/SessionCount" },
+        "outputTokens": { "$ref": "#/definitions/SessionCount" },
+        "cacheReadInputTokens": { "$ref": "#/definitions/SessionCount" },
+        "cacheCreationInputTokens": { "$ref": "#/definitions/SessionCount" },
+        "inputTokensIncludeCache": { "type": "boolean" }
+      },
+      "required": ["inputTokens", "outputTokens"],
+      "additionalProperties": false
+    },
     "DetectionResultData": {
       "type": "object",
       "properties": {
@@ -60,6 +101,38 @@
       "additionalProperties": {}
     },
     "EventMetadata": { "type": "object", "properties": { "id": { "type": "string" }, "parentId": { "type": ["string", "null"] }, "timestamp": { "type": ["string", "number"] } }, "additionalProperties": {} },
+    "HistoryRetrievalData": {
+      "type": "object",
+      "properties": {
+        "retrievalId": { "$ref": "#/definitions/SessionDiagnosticName" },
+        "agentId": { "$ref": "#/definitions/SessionDiagnosticName" },
+        "conversationId": { "$ref": "#/definitions/SessionDiagnosticName" },
+        "toolCallId": { "$ref": "#/definitions/SessionDiagnosticName" },
+        "mechanism": { "$ref": "#/definitions/SessionDiagnosticName" },
+        "status": { "type": "string", "enum": ["success", "failed"] },
+        "matchCount": { "$ref": "#/definitions/SessionCount" },
+        "returnedTokens": { "$ref": "#/definitions/SessionCount" },
+        "attributions": {
+          "type": "array",
+          "items": { "type": "object", "properties": { "callId": { "$ref": "#/definitions/SessionDiagnosticName" }, "tokens": { "$ref": "#/definitions/SessionCount" } }, "required": ["callId", "tokens"], "additionalProperties": false }
+        },
+        "truncated": { "type": "boolean" },
+        "durationMs": { "$ref": "#/definitions/SessionMetric" },
+        "sourceId": { "$ref": "#/definitions/SessionDiagnosticName" },
+        "sourceSequence": { "$ref": "#/definitions/SessionCount" },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": { "id": { "$ref": "#/definitions/SessionDiagnosticName" }, "sourceId": { "$ref": "#/definitions/SessionDiagnosticName" }, "sequence": { "$ref": "#/definitions/SessionCount" } },
+            "required": ["id", "sourceId", "sequence"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["retrievalId", "agentId", "conversationId", "mechanism", "status"],
+      "additionalProperties": false
+    },
     "JsonValue": {
       "anyOf": [
         { "type": "string" },
@@ -71,6 +144,26 @@
       ]
     },
     "MessageData": { "type": "object", "properties": { "content": { "$ref": "#/definitions/JsonValue" } }, "additionalProperties": {} },
+    "SessionCompactionEndData": {
+      "type": "object",
+      "properties": {
+        "compactionId": { "$ref": "#/definitions/SessionDiagnosticName" },
+        "agentId": { "$ref": "#/definitions/SessionDiagnosticName" },
+        "conversationId": { "$ref": "#/definitions/SessionDiagnosticName" },
+        "beforeSegmentId": { "$ref": "#/definitions/SessionDiagnosticName" },
+        "afterSegmentId": { "$ref": "#/definitions/SessionDiagnosticName" },
+        "strategy": { "type": "string" },
+        "trigger": { "type": "string" },
+        "preContextTokens": { "$ref": "#/definitions/SessionCount" },
+        "postContextTokens": { "$ref": "#/definitions/SessionCount" },
+        "summaryTokens": { "$ref": "#/definitions/SessionCount" },
+        "inferenceCallIds": { "type": "array", "items": { "$ref": "#/definitions/SessionDiagnosticName" } },
+        "status": { "type": "string", "enum": ["success", "failed"] },
+        "durationMs": { "$ref": "#/definitions/SessionMetric" }
+      },
+      "additionalProperties": {},
+      "description": "Older engines may publish native observations without canonical fields."
+    },
     "SessionCount": { "type": "number", "minimum": 0, "maximum": 9007199254740991, "multipleOf": 1 },
     "SessionDiagnosticName": { "type": "string", "minLength": 1 },
     "SessionErrorNumber": { "type": "number", "minimum": -9007199254740991, "maximum": 9007199254740991, "multipleOf": 1 },
@@ -152,7 +245,9 @@
         "status": { "type": "string" },
         "is_error": { "type": "boolean" },
         "isError": { "type": "boolean" },
-        "mcpServerName": { "type": "string" }
+        "mcpServerName": { "type": "string" },
+        "contextActionKind": { "$ref": "#/definitions/ContextActionKind" },
+        "conversationId": { "type": "string" }
       },
       "additionalProperties": {}
     },
@@ -166,7 +261,9 @@
         "inputTruncated": { "type": "boolean" },
         "parameters": { "$ref": "#/definitions/JsonValue" },
         "command": { "type": "string" },
-        "mcpServerName": { "type": "string" }
+        "mcpServerName": { "type": "string" },
+        "contextActionKind": { "$ref": "#/definitions/ContextActionKind" },
+        "conversationId": { "type": "string" }
       },
       "additionalProperties": {}
     }
