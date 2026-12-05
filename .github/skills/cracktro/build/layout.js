@@ -37,6 +37,15 @@ export const peopleMode = (/** @type {string | undefined} */ v) => {
   return /** @type {"mascots" | "github"} */ (v);
 };
 
+// The layout's `engines` key: `workflow` (default) draws each workflow with its declared engine; `random` draws a seeded
+// engine per slide. The deck page mirrors it as <meta name="cracktro-engines"> for the runtime (aw.pickEngine).
+export const ENGINES = /** @type {const} */ (["workflow", "random"]);
+export const enginesMode = (/** @type {string | undefined} */ v) => {
+  if (!v) return "workflow";
+  if (!ENGINES.includes(/** @type {any} */ (v))) throw new Error(`cracktro: layout engines "${v}" is not one of ${ENGINES.join(", ")}`);
+  return /** @type {"workflow" | "random"} */ (v);
+};
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 /**
@@ -53,5 +62,5 @@ export function loadLayout(root = findLayoutRoot(HERE) || findLayoutRoot(process
   const serve = fm.serve ? resolve(root, fm.serve) : dirname(deck);
   const page = relative(serve, deck).split(sep).join("/");
   if (!page || page.startsWith("..")) throw new Error(`cracktro: layout deck ${fm.deck} is not inside serve ${fm.serve}`);
-  return { root, deck, slides: fm.slides ? resolve(root, fm.slides) : join(deck, "slides.md"), serve, page: `${page}/`, url: fm.url || "", people: peopleMode(fm.people) };
+  return { root, deck, slides: fm.slides ? resolve(root, fm.slides) : join(deck, "slides.md"), serve, page: `${page}/`, url: fm.url || "", people: peopleMode(fm.people), engines: enginesMode(fm.engines) };
 }

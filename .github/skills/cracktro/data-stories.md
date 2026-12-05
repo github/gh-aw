@@ -148,7 +148,7 @@ Each recipe lists its states in step order; one state is one presenter step. Rec
 4. There is one accent, context is grey, highlights pop out on one feature, and each step adds at most about four new things.
 5. Layers are revealed in order: data → reference → statistic → highlight → annotation.
 6. Animation has a named role; marks keep their identity across steps; compound changes are staged; every step ends on a readable static frame.
-7. Each number is labelled measured (n, period, source, evidence, refresh) or illustrative (a persistent label); big numbers have a perspective.
+7. Each number is labelled measured (n, period, source, evidence, refresh) or illustrative (a persistent label); big numbers have a perspective. Unknown is not zero: a count no query measured shows as a bound (`≤ 2`) or `?`, with the reason in the notes, never as 0.
 8. The scale kind matches the data (sequential, diverging or categorical), is uniform and colour-blind safe, and status is never colour-only.
 9. Each chart state has a four-level `aria-label`; reduced motion shows the final state; nothing flashes; sound is redundant.
 10. The voice captions name the Peak number at the step that reveals it.

@@ -797,6 +797,31 @@ test("draws edge to edge on phones and keeps the wide-screen dock opaque", async
   await expect(page.locator(".snd")).toHaveCSS("opacity", "1");
 });
 
+test("gives button clicks subtle feedback without doubling navigation sounds", async ({ page }) => {
+  await page.goto(`/gh-aw/cracktro/#${HANDOFFS}`);
+  await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(HANDOFFS));
+  await page.evaluate(() => {
+    const w = window as unknown as { sfx: { ui(kind: string): void }; uiKinds: string[] };
+    w.uiKinds = [];
+    w.sfx.ui = kind => w.uiKinds.push(kind);
+  });
+  const kinds = () => page.evaluate(() => (window as unknown as { uiKinds: string[] }).uiKinds);
+  const notes = page.getByRole("button", { name: "Toggle speaker notes (N)", exact: true });
+  await notes.click();
+  await expect.poll(kinds).toEqual(["on"]);
+  await notes.click();
+  await expect.poll(kinds).toEqual(["on", "off"]);
+  // a dot click moves the slide: its whoosh is the feedback, so no extra button tick
+  await page.getByRole("button", { name: `Slide ${HANDOFFS + 1}`, exact: true }).click();
+  await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(HANDOFFS + 1));
+  await page.evaluate(() => new Promise(r => setTimeout(r, 50)));
+  expect(await kinds()).toEqual(["on", "off"]);
+  // scripted clicks are not user feedback
+  await notes.evaluate(b => (b as HTMLButtonElement).click());
+  await page.evaluate(() => new Promise(r => setTimeout(r, 50)));
+  expect(await kinds()).toEqual(["on", "off"]);
+});
+
 test("starts the slide-change whoosh silent instead of with a full-scale bass burst", async ({ page }) => {
   await page.goto("/gh-aw/cracktro/#1");
   // render one slide change offline: a GainNode passes at full gain until its first scheduled event,
@@ -1962,6 +1987,8 @@ test.describe("reusable runtime", () => {
       return {
         same: seq.join() === Array.from({ length: 12 }, () => b()).join(),
         known: seq.every(e => aw.engines.includes(e)),
+        enginesMode: aw.enginesMode(),
+        declared: [aw.pickEngine()("claude"), aw.pickEngine()()],
         merge: aw.icon("merge", 0, 0, 32),
         inheritFill: aw.icon("pr", 0, 0, 24, null),
         badgeIsAgentDisc: aw.agent({ x: 50, y: 60, engine: "claude" }).includes(aw.badge({ x: 50, y: 60, engine: "claude" })),
@@ -1981,6 +2008,9 @@ test.describe("reusable runtime", () => {
     });
     expect(got.same).toBe(true);
     expect(got.known).toBe(true);
+    // Without a cracktro-engines meta the picker returns each workflow's declared engine (copilot when omitted).
+    expect(got.enginesMode).toBe("workflow");
+    expect(got.declared).toEqual(["claude", "copilot"]);
     expect(got.merge).toContain("scale(2)");
     expect(got.inheritFill).not.toContain("fill=");
     expect(got.badgeIsAgentDisc).toBe(true);
@@ -2290,6 +2320,26 @@ test.describe("reusable runtime", () => {
       anon: "mascot",
       invalid: 'CracktroDeck.aw: invalid GitHub login "-bad login"',
     });
+    expect(errors).toEqual([]);
+  });
+
+  test("draws seeded random engines when the layout sets engines: random", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.route("**/gh-aw/cracktro/tiny-rnd.html*", route => route.fulfill({ contentType: "text/html", body: TINY_DECK.replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta name="cracktro-engines" content="random">') }));
+    await page.goto("/gh-aw/cracktro/tiny-rnd.html");
+    await expect(heading(page)).toHaveText("Hello");
+    const got = await page.evaluate(() => {
+      const { aw } = (window as unknown as { CracktroDeck: { aw: Record<string, any> } }).CracktroDeck;
+      const a = aw.pickEngine(),
+        b = aw.pickEngine();
+      const seq = Array.from({ length: 12 }, () => a("claude"));
+      return { mode: aw.enginesMode(), same: seq.join() === Array.from({ length: 12 }, () => b()).join(), distinct: new Set(seq).size };
+    });
+    // Random mode ignores the declared engine and draws the same seeded sequence on every load.
+    expect(got.mode).toBe("random");
+    expect(got.same).toBe(true);
+    expect(got.distinct).toBeGreaterThan(1);
     expect(errors).toEqual([]);
   });
 

@@ -100,7 +100,7 @@ worked examples: a lit ↓ button with the example count appears in the toolbar,
 Up/Down walk down the column and back (past either end they switch bands, as
 they do on slides without a column), U goes back to the pattern, and Left/Right from an example return to
 the main line. Typing a slide number then Enter jumps to that slide, like clicking its dot. Home/End jump to the first/last slide, F for fullscreen, the notes toolbar button (or N) toggles speaker notes,
-and M to toggle sound. T (Shift+T back) switches between data-driven looks (skins: palette, background pattern,
+and M to toggle sound (with sound on, buttons answer a click with a subtle tick). T (Shift+T back) switches between data-driven looks (skins: palette, background pattern,
 typography and sound style); a link picks one with `?skin=<name>`, and the last pick is remembered. Q or the
 dock's animations button turns animations off or back on (remembered; a link turns them off with `?motion=0`):
 the deck then behaves as under the
@@ -190,6 +190,9 @@ for manual navigation. Clicks never change slides.
 The share dialog's Link | Embed switch also copies an `<iframe>` that embeds the current slide
 (`?slide=<id>&embed=1`; Preview opens it in a new tab) as an illustration in a blog post: no toolbar, keys, clicks, swipes, hash navigation or sound; the slide plays
 its steps, holds, and replays while it is in view.
+Its PDF tab renders all slides, the current view or a tour, optionally limited to printer-style pages
+(`1-5, 8, 11-13`), into one PDF in the browser (each slide at its last step; nothing is uploaded) that
+fits a LinkedIn document post (one page size; warns past 300 pages or 100 MB).
 On touch screens, swipe left or right within a band, up or down between bands,
 and pinch in for the slide map. On phones the toolbar dims after a
 few idle seconds and brightens on any touch, key or focus. iPhone Safari offers no

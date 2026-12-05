@@ -5,7 +5,7 @@ Slides built on a gh-aw agentic workflow show, at `top: 30px`, the first user me
 ## Code (deck.js)
 
 - `---------- workflow prompts ----------`: `PROMPTS = { "<h2 text>": [workflow, abridged line, full prompt] }`. The key is the slide h2's joined `.line` text, whitespace-collapsed.
-- `.awp` = top line (`button` = clickable prefix, `nowrap` + ellipsis); `.awd*` = dialog (`openPrompt`, `closePrompt`): the phone slides down over a blue-glow dot-grid backdrop (`.awd::before`/`::after`) and slides back up on close before detaching. While open (`.awd.on`), a capturing `keydown` listener swallows deck keys (Escape closes) and the overlay stops click/touch propagation.
+- `.awp` = top line (`button` = clickable prefix, `nowrap` + ellipsis; P opens it too); `openPrompt` calls the runtime's `CracktroDeck.phone({ title, subtitle, chip, message, reply, label })` (runtime.js helpers, typed `Phone` in runtime.d.ts, `.awd*` CSS in `runtimeCss`): the phone slides down over a blue-glow dot-grid backdrop (`.awd::before`/`::after`) and slides back up on close before detaching. While open (`.awd.on`, `phone.isOpen()`), the page is inert, a capturing `keydown` listener swallows deck keys (Escape closes, Tab cycles) and the overlay stops click/touch propagation; `phone.close()` closes it.
 - Abridged line: ≤ ~137 characters of prompt text (1700 px width at 17 px mono, prefix included). Check `scrollWidth === clientWidth` for every `.awp`.
 - Full prompt: verbatim, but strip blockquote `> `, drop URL lines, collapse blank runs. Must still pass `content-rules.md` (no `https://`, no `github/<repo>`, no 40-hex, no people).
 

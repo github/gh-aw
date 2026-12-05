@@ -19,6 +19,8 @@ declare namespace CracktroDeck {
     onNext?(): boolean | void;
     onPrev?(): boolean | void;
     onKey?(event: KeyboardEvent): boolean | void;
+    /** Shows a looping or clock-driven slide's finished frame for a still (PDF export), its tick paused until it leaves; without it the clock runs a minute ahead. */
+    still?(): void;
     header?: boolean;
     parent?: Slide;
     kids?: Slide[];
@@ -101,6 +103,8 @@ declare namespace CracktroDeck {
     echo?: number;
     /** Master volume multiplier. */
     volume?: number;
+    /** Button-click feedback volume multiplier (default 1, already subtle); 0 or false silences it. */
+    ui?: number | false;
   }
 
   /** A data-only look (T, ?skin=<name>): theme overlays in order band < dark or light (by the band's own flag) < bands[group]; `light` itself never changes. */
@@ -128,6 +132,10 @@ declare namespace CracktroDeck {
     step(direction: number): void;
     /** Optional: create or resume the audio context; kiosk mode calls it from the starting gesture while sound is on. */
     unlock?(): unknown;
+    /** Optional: button-click feedback; create() calls it after a trusted click on a control that made no other sound. */
+    ui?(kind?: SynthUiKind): void;
+    /** Optional: count of sounds requested so far; create() compares it around a click so feedback never doubles. */
+    readonly played?: number;
     /** Optional: apply the active skin's sound style; called on load and on every skin change. */
     theme?(style: SoundStyle): void;
     /** Optional: the break timer's sounds; `tick(n, at)` schedules beat `n` `at` seconds ahead, `ring()` sounds at zero. */
@@ -186,6 +194,9 @@ declare namespace CracktroDeck {
         always?: boolean;
       };
 
+  /** Button feedback kinds: a press, or a toggle (aria-pressed, aria-checked, checkbox) turned on or off. */
+  type SynthUiKind = "press" | "on" | "off";
+
   /** Declaration for CracktroDeck.synth. */
   interface SynthDef {
     /** Band music by name (Theme.music), played on each slide change after the whoosh. */
@@ -198,6 +209,8 @@ declare namespace CracktroDeck {
     storage?: string;
     /** Set false to drop the slide-change whoosh. */
     whoosh?: boolean;
+    /** Button-click feedback per kind (event lists or `(t, kind)` functions, played on the ui bus; a missing kind uses `press`), or false for none. Default: a soft tick, toggles blip up or down. */
+    ui?: false | Partial<Record<SynthUiKind, SynthBody>>;
     /** Extra or replacement methods (e.g. `techno`, `clock`) built from the voice kit. */
     extend?(kit: SynthKit, sound: Sound): Record<string, any>;
   }
@@ -211,6 +224,8 @@ declare namespace CracktroDeck {
     readonly master: GainNode | null;
     /** Persistent echo-free bus. */
     readonly dry: GainNode | null;
+    /** Button-feedback bus into `dry`, scaled by the skin's `ui` and `volume`. */
+    readonly ui: GainNode | null;
     /** The active skin's sound style. */
     readonly style: SoundStyle;
     readonly muted: boolean;
@@ -355,6 +370,24 @@ declare namespace CracktroDeck {
     voice(on?: boolean): boolean;
     /** Turn animations on (`true`), off (`false`) or toggle them (Q); the choice is remembered. Off applies the deck's reduced-motion rules and finishes CSS animations and transitions at once. Returns whether animations are on. */
     motion(on?: boolean): boolean;
+  }
+
+  /** A phone dialog for `phone(cfg)`: one user message in a full-screen phone (GitHub app chat), e.g. the prompt that started a workflow. */
+  interface Phone {
+    /** Bold title in the phone's navigation bar, e.g. a workflow or chat name. */
+    title: string;
+    /** Muted text after the title, e.g. `Copilot session`. */
+    subtitle?: string;
+    /** Monospace chip leading the message, e.g. a slash command. */
+    chip?: string;
+    /** The user message, shown verbatim (newlines kept) in a scrollable chat bubble. */
+    message: string;
+    /** An optional answer under the message: `avatar` (default `✦`), `name` (default `Copilot`) and `text`. */
+    reply?: { name?: string; text: string; avatar?: string };
+    /** Accessible name of the dialog and its chat region (default `Message`). */
+    label?: string;
+    /** Status bar clock (default `9:41`). */
+    time?: string;
   }
 
   /** A bundled excerpt for the Show evidence panel; `evidence(cfg)` validates it and returns the slide's trigger button. */
@@ -591,6 +624,9 @@ declare namespace CracktroDeck {
     onFast?(count: number): void;
   }
 
+  /** How decks pick agent engines: `workflow` (default) uses each workflow's declared engine, `random` a seeded draw. Set by the layout's `engines` key (`<meta name="cracktro-engines">`). */
+  type EnginesMode = "workflow" | "random";
+
   /** How decks draw people: `mascots` (default) as mona or ducky, `github` as @login with the GitHub avatar. Set by the layout's `people` key (`<meta name="cracktro-people">`). */
   type PeopleMode = "mascots" | "github";
 
@@ -745,8 +781,10 @@ declare namespace CracktroDeck {
     mark(engine: string): string;
     /** Inline style (`background`, `boxShadow`) for an HTML engine avatar. */
     avatarStyle(engine: string): { background: string; boxShadow: string };
-    /** A deterministic engine picker: each call draws the next engine of a seeded sequence (default seed `0x6a77`, all engines). */
-    pickEngine(seed?: number, list?: readonly string[]): () => string;
+    /** An engine picker; pass each call the workflow's declared engine. `workflow` mode returns it (copilot when omitted); `random` mode draws the next engine of a seeded sequence (default seed `0x6a77`, all engines). */
+    pickEngine(seed?: number, list?: readonly string[]): (engine?: string) => string;
+    /** The deck's engines mode, from `<meta name="cracktro-engines">`; anything but `random` is `workflow`. */
+    enginesMode(): EnginesMode;
     /** Path grid of an icon (24, `merge` 16). */
     grid(name: string): number;
     /** An icon centred at `x`,`y`, `size` units square (default fill `#f0f6fc`; `null` or `""` inherits). Throws on an unknown icon. */
@@ -819,6 +857,8 @@ declare namespace CracktroDeck {
     resetIndex(): number;
     /** A Show evidence button for a slide: it opens `cfg` in a modal panel and holds the slide (clock, tick, CSS animations) until Esc or Close returns focus to it; a linked presenter or audience window opens and closes the same panel. Throws on an invalid config. */
     evidence(cfg: Evidence): HTMLButtonElement;
+    /** Opens `cfg` in a modal phone dialog over the deck (replacing an open one) and returns its close function. While open the page is inert and deck keys, clicks and swipes are swallowed; Esc, Done or a backdrop click closes it and returns focus. */
+    phone: ((cfg: Phone) => () => void) & { close(): void; isOpen(): boolean };
     create(config?: Config): Controller;
     /** A WebAudio synth for `config.sound` from a declaration of band music and in-slide sounds (or a function of the voice kit returning one). */
     synth(def?: SynthDef | ((kit: SynthKit) => SynthDef)): Sound & Record<string, any>;
@@ -843,4 +883,13 @@ declare const CracktroDeck: CracktroDeck.API;
 
 interface Window {
   CracktroDeck: CracktroDeck.API;
+  /** The PDF engine (pdf.js beside runtime.js), loaded by the share dialog's PDF tab on first use. */
+  CracktroPdf?: {
+    /** Draws an element as one frame at width x height: computed styles inlined into an SVG foreignObject, canvases, fonts and images as data URLs; `skip` drops elements. */
+    picture(el: Element, opts: { width: number; height: number; skip?: (el: Element) => boolean }): Promise<HTMLImageElement>;
+    /** JPEG bytes of a canvas; rejects with a SecurityError where the browser taints foreignObject pictures. */
+    jpeg(canvas: HTMLCanvasElement, quality?: number): Promise<Uint8Array>;
+    /** One PDF of JPEG pages, each edge to edge with an outline entry named by its title. */
+    build(pages: { jpeg: Uint8Array; width: number; height: number; title?: string }[], meta?: { title?: string }): Blob;
+  };
 }

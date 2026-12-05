@@ -17,6 +17,7 @@ Safe outputs are the write path for agentic workflows. Keep the main agent job r
 
 - Prefer the most specific built-in safe output before creating a custom job.
 - Always scope mutating operations as tightly as possible.
+- For `update-issue` scope keys `target`, `required-labels`, and `required-title-prefix`, see [update operations](safe-outputs-management.md).
 - Use `set-issue-status` for native planning statuses; load the
   [status contract](safe-outputs-automation.md#native-issue-statuses) before
   configuring it. `update-issue.status` remains the legacy open/closed state.
