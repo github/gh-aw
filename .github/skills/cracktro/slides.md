@@ -882,18 +882,18 @@ illustrative
 
 #### Summary
 
-Scheduled research agents find problems such as duplicated code, assign them to Copilot, and developers refine the resulting pull requests.
+Scheduled research agents find problems such as duplicated code; the hand-off evolved from issues assigned to Copilot to draft pull requests opened directly, and developers still refine and decide every fix.
 
 #### Keywords
 
-DailyOps, research, duplicate code, scheduled, refactor, improvements
+DailyOps, research, duplicate code, Duplicate Code Detector, scheduled, refactor, refactoring, improvements, create-pull-request, draft pull request, assign to Copilot, hand-off
 
 #### Captions
 
 - Rise and shine, it is time for the Daily Improvers, agents that tidy up on a schedule.
-- Scheduled research agents find problems such as duplicated code, and assign them to Copilot.
-- So the agents find it and fix it, and the developers just get to relax?
-- Not quite. Developers refine the resulting pull requests, so people still shape the final change.
+- For a year, the duplicate code detector filed issues for Copilot, and more than half became merged fixes.
+- So why not skip the hand-off, and let the detector open the pull request itself?
+- That is what it does now. The fixes merge about as fast, and a developer still refines and decides each one.
 
 ### Repo Assist {#repo-assist}
 

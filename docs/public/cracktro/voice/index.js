@@ -41,7 +41,7 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "decide-draft-record":["50ddcd78",22.613],
   "pr-sous-chef":["c34d93af",21.616],
   "issues-as-intent":["008234c6",22.935],
-  "daily-improvers":["414c57bc",22.872],
+  "daily-improvers":["f5d4de85",23.853],
   "repo-assist":["a0cf978f",23.018],
   "research-assign-observe":["549eeb28",21.353],
   "hunt-falsify-fix":["04094676",23.746],

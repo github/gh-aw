@@ -500,12 +500,24 @@
   .du-card { fill: #0d1117d9; stroke: #3d444d; stroke-width: 2; }
   .du-t { fill: #9198a1; font: 600 14px var(--mono); letter-spacing: .1em; }
   .du-n { fill: #f0f6fc; font: 800 38px var(--sans); text-anchor: middle; }
-  .du-n.p { fill: #c297ff; } .du-n.g { fill: #3fb950; }
+  .du-n.p { fill: #c297ff; } .du-n.g { fill: #3fb950; } .du-n.b { fill: #79c0ff; }
   .du-l { fill: #9198a1; font: 500 14px var(--mono); text-anchor: middle; }
   .du-b { transform-box: fill-box; transform-origin: bottom; transform: scaleY(0); }
   .active .du-b { animation: du-grow .6s cubic-bezier(.3,1.3,.4,1) forwards; animation-delay: calc(.6s + var(--i) * 60ms); }
   .du-b.f { fill: #ab7df8; } .du-b.m { fill: #3fb950; }
   .du-ax { fill: #6e7681; font: 500 13px var(--mono); }
+  .du-y2, .du-y1, #eD, #eD + .mra-l, #nIssue, #e1, #e1 + .mra-l, #e2, #e2 + .mra-l, #e4, #e4 + .mra-l { transition: opacity .5s; }
+  .du-y2, #eD, #eD + .mra-l { opacity: 0; }
+  .now .du-y2 { opacity: 1; } .now .du-y1 { opacity: 0; }
+  .now #eD, .now #eD + .mra-l { opacity: .55; } .now #eD.hot, .now #eD.hot + .mra-l { opacity: 1; }
+  .now #nIssue, .now #e1, .now #e1 + .mra-l, .now #e2, .now #e2 + .mra-l, .now #e4, .now #e4 + .mra-l { opacity: .12; }
+  .du-u rect { fill: #4493f8; stroke: #79c0ff; stroke-width: 2; }
+  .du-u text { fill: #0d1117; font: 800 16px var(--sans); text-anchor: middle; }
+  .du-u.c rect { fill: none; stroke: #ffa657; } .du-u.c text { fill: #ffa657; }
+  .du-u.o rect { fill: none; stroke: #6e7681; stroke-dasharray: 4 3; } .du-u.o text { fill: #9198a1; }
+  .du-u { transform-box: fill-box; transform-origin: center; transform: scale(0); }
+  .active .now .du-u { animation: du-pop .4s cubic-bezier(.3,1.4,.4,1) forwards; animation-delay: calc(.3s + var(--i) * 70ms); }
+  @keyframes du-pop { to { transform: scale(1); } }
   @keyframes du-grow { to { transform: scaleY(1); } }
   .fm-wire.classic { stroke: #9198a1; stroke-dasharray: 6 8; opacity: .4; }
   .mra-l.classic { fill: #9198a1; font: 500 19px var(--mono); opacity: .8; }
@@ -10572,6 +10584,8 @@
       ["e6", "M1504 540 H1584", "b", ["review &", "merge"], 1544, 594, "middle"],
       ["e7", "M1522 512 V168", "b", ["iterates"], 1544, 350, "start"],
       ["e8", "M1624 574 V650 H10 V140 H82", "p day", ["every day, the loop runs again"], 860, 636, "middle"],
+      // since 27 Oct 2026 the detector opens the pull request itself (step 2)
+      ["eD", "M494 250 H1196 Q1226 250 1226 280 V332 H1252", "p", ["opens draft pull request"], 700, 238, "middle"],
     ];
     // the token's journey: [edge, node lit on arrival, duration]; the SCAN stage is the duplicate-code scan
     const SEQ = [
@@ -10585,6 +10599,8 @@
       ["e6", "nMerge"],
       ["e8", "nResearch", 1800],
     ];
+    // since 27 Oct 2026: the scan opens the pull request directly; the issue → Copilot hop is retired
+    const SEQ_NOW = [["e0", "nCode"], ["SCAN", "nCode", 3000], ["eD", "nPR"], ["e5", "nDev"], ["e7", "nCopilot"], ["e6", "nMerge"], ["e8", "nResearch", 1800]];
     const LANE = { nResearch: 0, nCode: 0, nIssue: 1, nCopilot: 2, nPR: 2, nDev: 2, nMerge: 2 };
     let g = `<defs>${aw.avatarClip("rpaClip")}
       ${aw.arrow("rpaP", "#ab7df8")}
@@ -10618,7 +10634,7 @@
       [0, 0],
       [32, 10],
     ];
-    g += `<g class="du"><rect class="du-card" x="584" y="386" width="552" height="226" rx="14"/><text class="du-t" x="602" y="410">MEASURED · [duplicate-code]</text><text class="du-t" x="1118" y="410" text-anchor="end">FLOW ILLUSTRATIVE</text><text class="du-ax" x="602" y="430">7 Oct 2025 – 26 Oct 2026 (385 days) · snapshot 14 Nov 2026</text>`;
+    g += `<g class="du"><rect class="du-card" x="584" y="386" width="552" height="226" rx="14"/><text class="du-t" x="1118" y="410" text-anchor="end">FLOW ILLUSTRATIVE</text><g class="du-y1"><text class="du-t" x="602" y="410">MEASURED · ISSUES</text><text class="du-ax" x="602" y="430">7 Oct 2025 – 26 Oct 2026 (385 days) · snapshot 5 Dec 2026</text>`;
     [
       ["211", "", "issues", "filed"],
       ["144", "p", "assigned", "to Copilot"],
@@ -10633,6 +10649,23 @@
       g += `<rect class="du-b f" style="--i:${i}" x="${x}" y="${584 - f}" width="14" height="${f}" rx="2"/><rect class="du-b m" style="--i:${i}" x="${x + 16}" y="${584 - m}" width="14" height="${m}" rx="2"/>`;
     });
     g += `<line x1="602" y1="585" x2="1118" y2="585" stroke="#3d444d" stroke-width="2"/><text class="du-ax" x="602" y="602">Oct 2025</text><text class="du-ax" x="860" y="602" text-anchor="middle"><tspan fill="#ab7df8">▮</tspan> filed  <tspan fill="#3fb950">▮</tspan> merged · per month</text><text class="du-ax" x="1118" y="602" text-anchor="end">Oct 2026</text></g>`;
+    // Measured: the detector's own [duplicate-code] pull requests since the switch, oldest first (m merged, c closed unmerged, o open)
+    const DU_PRS = "cmmmmmmmmmmcmoo";
+    g += `<g class="du-y2"><text class="du-t" x="602" y="410">MEASURED · DRAFT PRS</text><text class="du-ax" x="602" y="430">27 Oct – 4 Dec 2026 (39 days) · snapshot 5 Dec 2026</text>`;
+    [
+      ["15", "p", "draft PRs", "opened"],
+      ["11", "b", "merged", "of 15"],
+      ["5", "", "refined", "before merge"],
+      ["3.6 h", "", "median PR", "→ merge"],
+    ].forEach(([n, c, a, b], k) => {
+      const x = 653 + k * 138;
+      g += `<text class="du-n ${c}" x="${x}" y="472">${n}</text><text class="du-l" x="${x}" y="493">${a}</text><text class="du-l" x="${x}" y="509">${b}</text>`;
+    });
+    [...DU_PRS].forEach((s, i) => {
+      const x = 612 + i * 33;
+      g += `<g class="du-u ${s}" style="--i:${i}"><rect x="${x}" y="534" width="26" height="26" rx="5"/><text x="${x + 13}" y="553">${s === "m" ? "✓" : s === "c" ? "✕" : "…"}</text></g>`;
+    });
+    g += `<line x1="602" y1="574" x2="1118" y2="574" stroke="#3d444d" stroke-width="2"/><text class="du-ax" x="602" y="596">27 Oct</text><text class="du-ax" x="860" y="596" text-anchor="middle">per PR · ✓ merged  ✕ closed  … open</text><text class="du-ax" x="1118" y="596" text-anchor="end">4 Dec</text></g></g>`;
     g += `<g class="rpa-day">${ico("calendar", 30, 92, 26, "#ab7df8")}<text id="rpaDay" x="52" y="101">DAY 1</text></g>`;
     g += `<circle class="fm-dot mra-dot" r="8"/>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -10658,15 +10691,44 @@
         $("rpaScan").style.opacity = 0;
       },
     });
+    const flowNow = aw.process({
+      svg,
+      seq: SEQ_NOW,
+      start: 900,
+      step: 1050,
+      hold: 800,
+      first: "nResearch",
+      lane: LANE,
+      lanePrefix: "rpaLane",
+      clear: ["on", "hot", "seen"],
+      pop: n => sfx.pop(n),
+      stages: { SCAN: f => scan(f) },
+      onCycle: c => {
+        $("rpaDay").textContent = `DAY ${c + 1}`;
+        $("rpaScan").style.opacity = 0;
+      },
+    });
+    let now = false;
+    const era = on => {
+      if (on === now) return false;
+      now = on;
+      svg.classList.toggle("now", on);
+      svg.querySelectorAll(".on, .hot, .seen").forEach(x => x.classList.remove("on", "hot", "seen"));
+      (on ? flowNow : flow).reset();
+      return true;
+    };
     slides.push({
       group: "process",
       key: "improvers",
       notes:
-        "What: The research, assign, refine loop behind workflows such as Duplicate Code Detector, Daily Test Improver and Daily Perf Improver. A research agent finds near-duplicate code and files an issue; Copilot opens a pull request; the developer refines, reviews and merges; the next day research starts again. The flow and files are illustrative. The middle panel is measured on gh-aw, 7 October 2025 to 26 October 2026 (snapshot 14 November 2026): 211 duplicate-code issues, 144 assigned to Copilot, 115 closed by merged pull requests, median 3.8 hours from issue to merge. Since 27 October the detector opens pull requests directly.\nWhy: You separate slow research from cheap fixes, and a human still decides at the merge.\nWhen: Use it for a quality problem you can detect repeatedly but rarely find time to fix.",
-      enter() {
-        flow.reset();
+        "What: The research, assign, refine loop behind workflows such as Duplicate Code Detector, Daily Test Improver and Daily Perf Improver. A research agent finds near-duplicate code; a pull request fixes it; a developer refines, reviews and merges; the next day research starts again. The flow and files are illustrative. Step one is the first year: the detector filed issues and assigned them to Copilot. Measured on gh-aw, 7 October 2025 to 26 October 2026 (snapshot 5 December 2026): 211 duplicate-code issues, 144 assigned to Copilot, 115 closed by merged pull requests, median 3.8 hours from issue to merge. Press next for the second step: since 27 October 2026 the detector opens draft pull requests itself and the issue hop is gone. 27 October to 4 December 2026: 15 draft pull requests, 11 merged, 2 closed, 2 still open, 5 of the merged ones got follow-up commits first, median 3.6 hours from pull request to merge. Caveat: issues and pull requests are different units, the second window is short, and the timing match does not show why the switch was made.\nWhy: You separate slow research from cheap fixes; when findings are concrete enough, skip the hand-off, and a human still decides at the merge.\nWhen: Use it for a quality problem you can detect repeatedly but rarely find time to fix.",
+      enter(dir) {
+        now = !(dir < 0);
+        era(dir < 0);
       },
-      tick: flow.tick,
+      onNext: () => era(true),
+      onPrev: () => era(false),
+      tick: t => (now ? flowNow : flow).tick(t),
       el: h("section", { class: "slide" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Duplicate Code Detector · Daily Test Improver · …"), h("h2", {}, letters("Daily "), letters("Improvers", "l-grad"))), svg),
     });
   }
