@@ -170,6 +170,16 @@ issue and comment bodies, never by fuzzy title alone:
 Respect caps: search stops at 1,000 results, so window by date; batch `gh api` calls; cache raw JSON in
 scratch. Any number that does not reproduce on a second run is dropped, not rounded.
 
+- The Actions runs list also caps at 1,000 per query: on busy event-triggered AWs, query one UTC day at a
+  time (`created=<YYYY-MM-DD>`). `skipped` runs are pre-activation gates, not failures; report them apart.
+- `search/issues` hits the secondary rate limit after a few dozen calls: page REST
+  `repos/$REPO/issues?state=all&since=<from>` instead, drop pull requests and filter `created_at` locally
+  (`since` matches update time).
+- Label and comment events: attribute by actor (`github-actions[bot]` for safe outputs) from
+  `issues/<n>/events`; assignments made through another token are not the agent's.
+- Single-AW repository: one story, not a fleet. Spend the bands on its front door (input volume), its
+  steps and guardrails (prompt and safe outputs), then measured outcomes; skip clustering.
+
 ## 4. Cluster, discover stories and compose the arc
 
 Cluster by job-to-be-done, from safe outputs first, then trigger, then name and description:

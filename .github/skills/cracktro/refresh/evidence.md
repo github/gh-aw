@@ -33,7 +33,7 @@ Every workflow story and source-backed slide needs a visible evidence button whe
 node .github/skills/cracktro/refresh/evidence.mjs   # JSON per panel: ok | drift; exit 1 on drift
 ```
 
-It finds every `evidence: {...}` and `CracktroDeck.evidence({...})` in `deck.js`, reads the pinned file (local git objects, else `gh api` raw) and compares each line.
+It finds every `evidence: {...}` and `CracktroDeck.evidence({...})` in `deck.js`, reads the pinned file (local git objects, else `gh api` raw) and compares each line. It only sees inline object literals: an excerpt held in a variable (`evidence: ev`) is not checked, so write `const ev = { evidence: {...} }.evidence;` when a slide reuses one.
 
 ## 4. Re-pin (regenerate)
 
