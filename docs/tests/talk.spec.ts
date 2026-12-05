@@ -3115,7 +3115,10 @@ test.describe("reusable runtime", () => {
     await expect(dialog.getByRole("checkbox", { name: /^Voice/ })).toBeDisabled();
     const note = dialog.locator(".shr-note:visible");
     await dialog.locator("#shr-pages").fill("1-2");
+    const paced = await note.textContent();
     await dialog.locator("#shr-step").selectOption("1.5");
+    // the estimate follows the chosen pace before anything is recorded
+    await expect(note).not.toHaveText(paced!);
     const plain = await note.textContent();
     await dialog.getByRole("checkbox", { name: /^Captions/ }).check();
     // captions hold each slide until they have aired, so the estimate grows

@@ -6269,7 +6269,14 @@
       shrPagesRow = h("label", { class: "shr-tl", for: "shr-pages" }, "Pages", shrPages, shrPagesOf),
       shrStep = h(
         "select",
-        { class: "shr-sel shr-step", id: "shr-step", onchange: () => shrPaint() },
+        {
+          class: "shr-sel shr-step",
+          id: "shr-step",
+          onchange: () => {
+            vidStepS = +shrStep.value || 2.5;
+            shrPaint();
+          },
+        },
         ...[1.5, 2.5, 4, 6].map(s => h("option", { value: String(s) }, `${s} s per step`))
       ),
       shrStepRow = h("label", { class: "shr-tl", for: "shr-step" }, "Pace", shrStep),
@@ -6721,6 +6728,16 @@
           const t = setTimeout(ok, ms);
           run.wake = () => (clearTimeout(t), ok(null));
         });
+      // a staged move takes 1.5 s, longer in a throttled tab: wait for the slide itself, and never film the wrong one
+      const reach = async n => {
+        const t = performance.now();
+        while (!run.stop && (cur !== n || redT)) {
+          if (performance.now() - t > 20000) throw Object.assign(new Error(`Recording cancelled: the slide "${label(slides[n])}" did not come up.`), { name: "VidSlide" });
+          // a move asked for during another staged move is dropped: ask again once it lands
+          if (cur !== n && !redT) go(n);
+          await wait(100);
+        }
+      };
       try {
         // must run first in the click: the share prompt needs its user activation
         stream = await navigator.mediaDevices.getDisplayMedia(
@@ -6764,6 +6781,8 @@
         }
         let type = vidType(film.getAudioTracks().length > 0);
         if (!type || (film.getAudioTracks().length && !/,/.test(type))) {
+          if (wantMic) throw Object.assign(new Error("Recording cancelled: this browser cannot record sound with the video, so the microphone would be lost."), { name: "VidAudio" });
+          if (film.getAudioTracks().length) note += " The sound was left out: this browser cannot record it with the video.";
           for (const a of film.getAudioTracks()) film.removeTrack(a);
           type = vidType(false);
         }
@@ -6778,8 +6797,7 @@
         for (const t of BLOCK) addEventListener(t, swallow, { capture: true });
         moved = true;
         // the first slide waits off camera, then plays from its entrance
-        go(order[0]);
-        for (let k = 0; k < 40 && (cur !== order[0] || redT); k++) await wait(100);
+        await reach(order[0]);
         await wait(VID_IN_MS);
         if (run.stop) throw Object.assign(new Error("Recording stopped before it began."), { name: "VidStop" });
         const chunks = [];
@@ -6799,10 +6817,7 @@
         for (const [i, n] of order.entries()) {
           if (run.stop) break;
           document.title = `● REC ${i + 1}/${order.length} · ${title}`;
-          if (n !== cur) {
-            go(n);
-            for (let k = 0; k < 40 && !run.stop && (cur !== n || redT); k++) await wait(100);
-          }
+          await reach(n);
           const at = performance.now();
           await wait(VID_IN_MS + STEP);
           for (let k = 0; k < 60 && !run.stop && slides[cur].onNext?.(); k++) {
@@ -6838,7 +6853,7 @@
         note =
           name === "NotAllowedError" || name === "AbortError"
             ? "Recording cancelled: the browser was not allowed to share this tab."
-            : name === "VidTab" || name === "VidStop" || name === "VidMic"
+            : ["VidTab", "VidStop", "VidMic", "VidAudio", "VidSlide"].includes(name)
               ? e.message
               : `Video recording failed: ${e?.message || e}`;
         failed = true;
