@@ -175,7 +175,6 @@ safe-outputs:
 timeout-minutes: 8
 experiments:
   caveman: [yes, no]
-  subagent_model: [small, large]
 evals:
   - id: sandboxed_web_fetch
     question: Did the web-fetch MCP server return GitHub homepage content without using the shell or a browser?
@@ -283,7 +282,6 @@ If all tests pass and a `pull-request-number` appears in `<github-context>`:
 - Use the `remove_labels` safe-output tool to remove the label `smoke` from the pull request (pass the pull-request-number as `item_number`)
 ## agent: `file-summarizer`
 ---
-model: ${{ experiments.subagent_model }}
 description: Summarizes the content of a file in a few concise sentences
 ---
 You are a file summarization assistant. When given a file path, read the file and return a brief summary (2–4 sentences) describing its purpose and key contents. Be concise and factual.
