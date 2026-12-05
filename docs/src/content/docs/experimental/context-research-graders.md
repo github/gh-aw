@@ -87,14 +87,18 @@ Truncation is independent of success and match count.
 | `history-retrieval-depth` | Mean distance in source-local events from a retrieval to the evidence returned. | Inspired by [2] §3.2, §5.3. |
 
 Missing telemetry, unknown cache semantics, conflicting duplicates, and
-undefined denominators yield `unavailable`, not zero. Pi can expose exact
-observations where supported. A complete Pi trace can report task segment
-measurements and compaction counts, but Pi's estimated compaction sizes and
-aggregate summarization usage are not substitutes for measured sizes or
-per-call accounting. Pi does not currently attest whole-inference, historical
-retrieval, or classified action coverage. Engines and historical imports
-without coverage cannot produce complete-session results. GH-AW does not
-implement GrepMem.
+undefined denominators yield `unavailable`, not zero. All engines, including
+custom engines, use the same [UAS evidence contract](/gh-aw/specs/unified-agent-session-specification/#24-context-research-evidence)
+for conclusion and replay. Availability depends on what the adapter records:
+
+| Native engine | Observations currently collected |
+|---|---|
+| Pi | Task inference usage, segment boundaries, and compaction starts and outcomes. A complete trace can report task segment metrics and compaction counts. Estimated sizes and aggregate summarization usage do not qualify as measured context sizes or per-call usage. |
+| Claude Code and OpenCode | Identified terminal compaction receipts. These receipts do not attest that every attempt was captured. |
+| Other engines | Canonical receipts from trusted instrumentation, where supplied. Aggregate usage, ordinary tool calls, and missing receipts do not establish coverage. |
+
+The native adapters do not currently attest whole-inference, historical
+retrieval, or classified action coverage. GH-AW does not implement GrepMem.
 
 ## Compare experiments
 

@@ -18,6 +18,8 @@ const { dynamicWorkflow } = req("./fixtures/claude_dynamic_workflow.cjs");
 const { useModelOverrides } = req("./fixtures/model_overrides.cjs");
 const { computeGraders } = req("./trace_graders.cjs");
 const codexNoTools = fs.readFileSync(new URL("./test_data/codex_ci_no_tools.jsonl", import.meta.url), "utf8");
+const declaredEngines = JSON.parse(fs.readFileSync(new URL("../../../.github/aw/engines.json", import.meta.url), "utf8")).engines.map(({ id }) => id);
+const researchEngines = [...new Set(["agy", "claude", "codex", "copilot", "gemini", "pi", "custom", ...declaredEngines])];
 
 describe("Unified conclusion session", () => {
   let root;
@@ -48,29 +50,36 @@ describe("Unified conclusion session", () => {
     return target;
   }
 
-  it("grades published context research evidence identically to the redacted conclusion session", () => {
+  it.each(researchEngines)("grades canonical context evidence identically in %s conclusion and replay", engine => {
+    const scope = { agentId: "main", conversationId: "conversation" };
     write("agent-session.jsonl", [
       { type: "context.coverage", data: { inference: true, compaction: true, history: true } },
       {
         type: "context.inference",
         data: {
           callId: "call-1",
-          agentId: "main",
-          conversationId: "conversation",
+          ...scope,
           segmentId: "segment",
           purpose: "task",
           status: "completed",
           usage: { inputTokens: 10, outputTokens: 3, inputTokensIncludeCache: true },
         },
       },
+      { type: "session.compaction_start", data: { ...scope, compactionId: "compact-1" } },
+      { type: "session.compaction_end", data: { ...scope, compactionId: "compact-1", status: "success" } },
     ]);
     const graders = [{ id: "context-depth-work" }, { id: "compaction-count" }, { id: "history-retrieval-count" }];
-    writeUnifiedSession({ rootDir: root, graders, warn() {} });
+    writeUnifiedSession({ rootDir: root, engine, graders, warn() {} });
     const usage = path.join(root, "usage");
     const recorded = JSON.parse(fs.readFileSync(path.join(usage, "graders", "grader_results.json"), "utf8"));
     const published = fs.readFileSync(path.join(usage, "aw_session.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
     expect(computeGraders(published, graders).output).toEqual(recorded);
-    expect(recorded.results.slice(0, 3).map(({ value }) => value)).toEqual([33, 0, 0]);
+    expect(recorded.results.slice(0, 3).map(({ value }) => value)).toEqual([33, 1, 0]);
+
+    write("agent-session.jsonl", [{ type: "session.result", data: { usage: { inputTokens: 10, outputTokens: 3 } } }]);
+    writeUnifiedSession({ rootDir: root, engine, graders, warn() {} });
+    const uninstrumented = JSON.parse(fs.readFileSync(path.join(usage, "graders", "grader_results.json"), "utf8"));
+    expect(uninstrumented.results.slice(0, 3).map(({ value }) => value)).toEqual([null, null, null]);
   });
 
   it("finalizes collected sources as a session artifact", () => {

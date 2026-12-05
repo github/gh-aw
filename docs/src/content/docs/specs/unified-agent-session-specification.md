@@ -1717,7 +1717,8 @@ All mappings inherit Sections 3–6. The tables identify supported signatures an
 | Agent launch tool result with `agentId` and `resolvedModel` | Retain the tool completion and emit `subagent.configured` for the observed target model. |
 | `system/task_notification` for an observed local agent | `subagent.completed` or `subagent.failed`; retain observed token/tool/duration counters, and mark stopped tasks as cancelled. Other local-agent statuses remain native observations rather than dynamic-workflow events. |
 | Recognized non-init system status with textual message/content | Retain status metadata; use the established assistant-text compatibility view only for actual status text, not user prompts, permission-denial notices, or provider errors. |
-| `system/thinking_tokens`, VCS state, compaction boundary, or status notices | `session.info`; reasoning estimates remain `estimatedTokens`/`estimatedTokensDelta`, never measured usage. VCS kind, branch, and working directory remain available. |
+| `system/compact_boundary` with a native UUID and session ID | `session.compaction_end` for the observed successful boundary, without compaction-attempt coverage. Unidentified boundaries remain `session.info`. |
+| `system/thinking_tokens`, VCS state, or status notices | `session.info`; reasoning estimates remain `estimatedTokens`/`estimatedTokensDelta`, never measured usage. VCS kind, branch, and working directory remain available. |
 | `tool_progress` | Partial `tool.execution_update` with supplied tool identity and elapsed duration; not an inferred completion. |
 | Tool summaries, authentication status, and rate-limit notices | `session.info` with source subtype and observed content/status payloads. Authentication errors retain the error mapping above. |
 
@@ -2092,6 +2093,7 @@ assistant messages. The custom adapter also recognizes this signature.
 | `tool_use` with `part.callID`, `part.tool`, and `part.state.input` | `tool.execution_start` with native call ID, name, and input. |
 | Tool state `completed` / `error` | Correlated `tool.execution_complete` with explicit outcome, output/error, and duration only when valid native start/end times exist. |
 | Distinct `step_finish` parts | Accumulate observed turns, cost, native `tokens.total`, `tokens.input`, `tokens.output`, `tokens.reasoning`, and `tokens.cache.read`/`write` into `session.result`. |
+| Settled compaction export with a native message ID and explicit `completed` or `failed` status | `session.compaction_end` scoped to the native session, without compaction-attempt coverage. Retain the separate OpenCode accounting observation; do not treat it as an inference call. |
 | Structured `error` | Preserve `session.error` and terminal errors without inventing a turn count or successful outcome. |
 | Harness `opencode.max_turns` | Retain the explicit budget event and report `maxTurnsHit`. |
 | Native logfmt `message="server unavailable"` with a failed MCP server, or harness `opencode.mcp_failure` | Report the observed server name in `mcpFailures`; preserve harness events without interpreting arbitrary prose as failure evidence. |
