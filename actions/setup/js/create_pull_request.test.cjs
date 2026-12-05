@@ -2514,6 +2514,7 @@ ${diffs}
   it("should publish protected-file reviews with separate credentials only", async () => {
     writePatch("protected-separate-review", createPatchWithFiles(".github/aw/instructions.md"));
     const createReview = vi.fn().mockResolvedValue({ data: { id: 88 } });
+    const previousGetOctokit = Object.getOwnPropertyDescriptor(global, "getOctokit");
     global.getOctokit = vi.fn().mockReturnValue({ rest: { pulls: { createReview } } });
     try {
       const { main } = require("./create_pull_request.cjs");
@@ -2532,7 +2533,8 @@ ${diffs}
       expect(global.github.rest.pulls.create).toHaveBeenCalledOnce();
       expect(global.github.graphql).not.toHaveBeenCalledWith(expect.stringContaining("enablePullRequestAutoMerge"), expect.anything());
     } finally {
-      delete global.getOctokit;
+      if (previousGetOctokit) Object.defineProperty(global, "getOctokit", previousGetOctokit);
+      else delete global.getOctokit;
     }
   });
 
@@ -4480,6 +4482,7 @@ describe("create_pull_request - threat detection caution", () => {
   });
 
   it("should leave ordinary PR creation and auto-merge unchanged with review credentials", async () => {
+    const previousGetOctokit = Object.getOwnPropertyDescriptor(global, "getOctokit");
     global.getOctokit = vi.fn();
     try {
       const { main } = require("./create_pull_request.cjs");
@@ -4490,7 +4493,8 @@ describe("create_pull_request - threat detection caution", () => {
       expect(global.github.rest.pulls.createReview).not.toHaveBeenCalled();
       expect(global.github.graphql).toHaveBeenCalledWith(expect.stringContaining("enablePullRequestAutoMerge"), expect.anything());
     } finally {
-      delete global.getOctokit;
+      if (previousGetOctokit) Object.defineProperty(global, "getOctokit", previousGetOctokit);
+      else delete global.getOctokit;
     }
   });
 
@@ -4499,6 +4503,7 @@ describe("create_pull_request - threat detection caution", () => {
     process.env.GH_AW_DETECTION_REASON = "threat_detected";
     const createReview = vi.fn().mockResolvedValue({ data: { id: 88 } });
     if (mode === "review failure") createReview.mockRejectedValue(new Error("Review permission denied"));
+    const previousGetOctokit = Object.getOwnPropertyDescriptor(global, "getOctokit");
     global.getOctokit = vi.fn(() => {
       if (mode === "client failure") throw new Error("Client unavailable");
       return { rest: { pulls: { createReview } } };
@@ -4528,7 +4533,8 @@ describe("create_pull_request - threat detection caution", () => {
       if (mode !== "success") expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("Failed to create REQUEST_CHANGES review"));
       expect(global.github.graphql).not.toHaveBeenCalledWith(expect.stringContaining("enablePullRequestAutoMerge"), expect.anything());
     } finally {
-      delete global.getOctokit;
+      if (previousGetOctokit) Object.defineProperty(global, "getOctokit", previousGetOctokit);
+      else delete global.getOctokit;
     }
   });
 

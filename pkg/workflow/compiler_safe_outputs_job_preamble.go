@@ -63,10 +63,6 @@ func (c *Compiler) buildPreambleTokenSteps(data *WorkflowData, outputs map[strin
 	if pr := data.SafeOutputs.CreatePullRequests; pr != nil && pr.Review != nil && pr.Review.GitHubApp != nil {
 		repoSlug := pr.TargetRepoSlug
 		repoName := headRepoNameFromSlug(repoSlug)
-		if repoSlug == "" && hasWorkflowCallTrigger(data.On) {
-			repoSlug = activationTargetRepoExpr
-			repoName = activationTargetRepoNameExpr
-		}
 		reviewTokenSteps := c.buildGitHubAppTokenMintStepForJob(
 			"safe_outputs",
 			pr.Review.GitHubApp,

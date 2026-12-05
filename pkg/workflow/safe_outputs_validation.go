@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"path"
-	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -23,19 +22,24 @@ func validateCreatePullRequestReview(config *SafeOutputsConfig) error {
 	review := pr.Review
 	hasToken := strings.TrimSpace(review.GitHubToken) != ""
 	if hasToken == (review.GitHubApp != nil) {
-		return errors.New("safe-outputs.create-pull-request.review: configure exactly one of github-token or github-app")
+		return errors.New("safe-outputs.create-pull-request.review: configure exactly one of github-token or github-app. Example:\n  safe-outputs:\n    create-pull-request:\n      review:\n        github-token: ${{ secrets.REVIEW_TOKEN }}")
 	}
 	if app := review.GitHubApp; app != nil {
 		for scope, level := range app.Permissions {
 			if scope != "pull-requests" || level != "write" {
-				return errors.New("safe-outputs.create-pull-request.review.github-app.permissions: only pull-requests: write is supported for caution reviews")
+				return errors.New("safe-outputs.create-pull-request.review.github-app.permissions: only pull-requests: write is supported for caution reviews. Example:\n  safe-outputs:\n    create-pull-request:\n      review:\n        github-app:\n          client-id: ${{ vars.REVIEW_APP_ID }}\n          private-key: ${{ secrets.REVIEW_APP_KEY }}\n          permissions:\n            pull-requests: write")
 			}
 		}
-		if slices.Contains(app.Repositories, "*") {
-			return errors.New("safe-outputs.create-pull-request.review.github-app.repositories: list target repository names instead of '*'")
+		for _, repo := range app.Repositories {
+			if repo == "" || strings.Trim(repo, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != "" {
+				return errors.New("safe-outputs.create-pull-request.review.github-app.repositories: use nonempty literal repository names, not expressions or wildcards. Example:\n  safe-outputs:\n    create-pull-request:\n      review:\n        github-app:\n          client-id: ${{ vars.REVIEW_APP_ID }}\n          private-key: ${{ secrets.REVIEW_APP_KEY }}\n          owner: my-org\n          repositories: [my-repo]")
+			}
 		}
-		if (pr.TargetRepoSlug == "*" || strings.Contains(pr.TargetRepoSlug, "${{")) && len(app.Repositories) == 0 {
-			return errors.New("safe-outputs.create-pull-request.review.github-app.repositories: configure target repository names for a dynamic target-repo")
+		if pr.TargetRepoSlug == "*" && strings.TrimSpace(app.Owner) == "" {
+			return errors.New("safe-outputs.create-pull-request.review.github-app.owner: configure an owner for a wildcard target-repo. Example:\n  safe-outputs:\n    create-pull-request:\n      target-repo: '*'\n      review:\n        github-app:\n          client-id: ${{ vars.REVIEW_APP_ID }}\n          private-key: ${{ secrets.REVIEW_APP_KEY }}\n          owner: my-org\n          repositories: [my-repo]")
+		}
+		if (pr.TargetRepoSlug == "*" || strings.Contains(pr.TargetRepoSlug, "${{") || len(pr.AllowedRepos) > 0) && len(app.Repositories) == 0 {
+			return errors.New("safe-outputs.create-pull-request.review.github-app.repositories: configure target repository names for a dynamic target-repo or allowed-repos. Example:\n  safe-outputs:\n    create-pull-request:\n      review:\n        github-app:\n          client-id: ${{ vars.REVIEW_APP_ID }}\n          private-key: ${{ secrets.REVIEW_APP_KEY }}\n          owner: my-org\n          repositories: [my-repo]")
 		}
 	}
 	return nil

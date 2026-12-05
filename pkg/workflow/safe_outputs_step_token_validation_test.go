@@ -5,6 +5,7 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
@@ -223,6 +224,47 @@ func TestSameJobStepTokenMintedAfterConsumerFails(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "after the first step that consumes the token")
 	assert.Contains(t, err.Error(), "safe_outputs")
+}
+
+func TestReviewStepTokenReferences(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		producer string
+		agent    bool
+		wantErr  string
+	}{
+		{"missing", "", false, "has no step"},
+		{"agent only", "", true, "has no step"},
+		{"late", "late", false, "after the first step"},
+		{"ordered", "early", false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			compiler := NewCompiler()
+			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{
+				Review: &CreatePullRequestReviewConfig{GitHubToken: "${{ steps.review_mint.outputs.token }}"},
+			}}}
+			mint := "      - name: Mint\n        id: review_mint\n        run: echo mint\n"
+			var consumer []string
+			compiler.addHandlerManagerConfigEnvVar(&consumer, data)
+			steps := []string{"      - name: Use\n        env:\n" + strings.Join(consumer, "") + "        run: echo use\n"}
+			if tc.producer == "early" {
+				steps = append([]string{mint}, steps...)
+			} else if tc.producer == "late" {
+				steps = append(steps, mint)
+			}
+			require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "safe_outputs", Steps: steps}))
+			if tc.agent {
+				require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "agent", Steps: []string{mint}}))
+			}
+			err := compiler.validateSafeOutputStepTokenReferences(data)
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tc.wantErr)
+				require.ErrorContains(t, err, "safe-outputs.create-pull-request.review.github-token")
+			}
+		})
+	}
 }
 
 func TestCollectSafeOutputStepTokenIDs(t *testing.T) {
