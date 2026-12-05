@@ -66,6 +66,7 @@ Show evidence excerpts are not measured data: add, check and re-pin them with `r
 | From Delivery to Value | `refresh/from-delivery-to-value.md` |
 | Deliver · Accept · Attribute | `refresh/deliver-accept-attribute.md` |
 | Continuous Web Accessibility | `refresh/continuous-web-accessibility.md` |
+| Road to GA | `refresh/road-to-ga.md` |
 | Instrument · Debug · Repeat | embedded below: "Refresh: Instrument · Debug · Repeat" |
 
 ## Refresh: Instrument · Debug · Repeat

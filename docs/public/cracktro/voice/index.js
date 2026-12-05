@@ -129,6 +129,8 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "ops-data-for-agents":["d28dfbe1",18.456],
   "aw-factory":["3eed4aa1",14.706],
   "first-commit-to-ga":["15202ff4",18.227],
+  "road-to-ga":["27a86ebc",20.226],
+  "the-crew":["bdc7251d",15.583],
   "how-prs-land":["cbcdc46b",18.654],
   "how-workflows-evolve":["91757f4a",18.761],
   "patch-to-pr":["349d43cd",20.308],
