@@ -238,6 +238,34 @@ describe("require-null-check-with-typeof-object", () => {
           code: `function helper(x) { if (x) return; } const ok = typeof x === "object";`,
           errors: [{ message: messageFor("x") }],
         },
+        {
+          code: `if (value) { value = null; const ok = typeof value === "object"; }`,
+          errors: [{ message: messageFor("value") }],
+        },
+        {
+          code: `if (value) { function f(value) { return typeof value === "object"; } }`,
+          errors: [{ message: messageFor("value") }],
+        },
+        {
+          code: `function f(value) { if (value == null) return; const fn = () => typeof value === "object"; value = null; return fn; }`,
+          errors: [{ message: messageFor("value") }],
+        },
+        {
+          code: `function f(value) { if (value == null) return; function fn() { return typeof value === "object"; } return fn; }`,
+          errors: [{ message: messageFor("value") }],
+        },
+        {
+          code: `if (value) { use(value); } else { const ok = typeof value === "object"; }`,
+          errors: [{ message: messageFor("value") }],
+        },
+        {
+          code: `while (condition) { if (value == null) break; } const ok = typeof value === "object";`,
+          errors: [{ message: messageFor("value") }],
+        },
+        {
+          code: `if (obj.value) { obj.value = null; const ok = typeof obj.value === "object"; }`,
+          errors: [{ message: messageFor("obj.value") }],
+        },
       ],
     });
   });
@@ -264,12 +292,31 @@ describe("require-null-check-with-typeof-object", () => {
         { code: `function f(headers) { if (headers == null) { return false; } if (typeof headers === "object") { return true; } return false; }` },
         { code: `function f(value) { if (value === null) return 1; return typeof value === "object" ? 2 : 3; }` },
         { code: `function f(value) { if (!value) return 1; if (typeof value === "object") return 2; return 3; }` },
+        { code: `function f(obj) { if (obj.value == null) return; return typeof obj.value === "object"; }` },
+        { code: `if (value) { if (typeof value === "object") use(value); }` },
+        { code: `if (value == null) {} else { const ok = typeof value === "object"; }` },
+        { code: `const r = value != null ? (typeof value === "object" ? 1 : 2) : 3;` },
+        { code: `const r = value == null ? 3 : typeof value === "object";` },
+        { code: `function f(v) { if (v == null) return; return items.map(i => typeof v === "object"); }` },
+        { code: `function f(v) { if (v == null) return; return items.map(i => () => typeof v === "object"); }` },
+        { code: `if (v == null) throw new Error("x"); const ok = typeof v === "object";` },
+        { code: `for (const x of xs) { if (x == null) continue; if (typeof x === "object") use(x); }` },
+        { code: `for (const x of xs) { if (x == null) break; if (typeof x === "object") use(x); }` },
+        { code: `function f(v) { if (v == null) return; { const ok = typeof v === "object"; } }` },
         { code: `const isString = typeof value === "string";` },
         { code: `const isFn = typeof value === "function";` },
         { code: `const t = typeof value === kind;` },
         { code: `const t = typeof fn() === "object";` },
         { code: `const t = typeof value[key] === "object";` },
       ],
+      invalid: [],
+    });
+  });
+
+  it("accepts program-level exits in modules", () => {
+    const moduleRuleTester = new RuleTester({ languageOptions: { ecmaVersion: 2022, sourceType: "module" } });
+    moduleRuleTester.run("require-null-check-with-typeof-object", requireNullCheckWithTypeofObjectRule, {
+      valid: [{ code: `if (v == null) throw new Error("x"); const ok = typeof v === "object";` }],
       invalid: [],
     });
   });

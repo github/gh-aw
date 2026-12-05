@@ -94,6 +94,40 @@ func TestResolveAWFAgentTimeoutMinutesNeverBelowStepTimeout(t *testing.T) {
 	})
 }
 
+func TestResolveAWFAgentTimeoutMinutesUsesEffectiveStepTimeout(t *testing.T) {
+	for _, runtime := range []AgentRuntime{"", AgentRuntimeCloudHypervisor, AgentRuntimeNVX} {
+		name := string(runtime)
+		if name == "" {
+			name = "docker"
+		}
+		t.Run(name, func(t *testing.T) {
+			firewall := &FirewallConfig{Enabled: true, Version: string(constants.AWFAgentTimeoutSteeringMinVersion)}
+			data := &WorkflowData{
+				TimeoutMinutes: "timeout-minutes: 60",
+				NetworkPermissions: &NetworkPermissions{
+					Firewall: firewall,
+				},
+				SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: runtime}},
+			}
+
+			literal := TemplatableInt32("30")
+			data.ParsedFrontmatter = &FrontmatterConfig{TimeoutMinutes: &literal}
+			assert.Equal(t, 30, resolveAWFAgentTimeoutMinutes(data, firewall))
+
+			expression := TemplatableInt32("${{ fromJSON(vars.AGENT_TIMEOUT || '30') }}")
+			data.ParsedFrontmatter.TimeoutMinutes = &expression
+			assert.Zero(t, resolveAWFAgentTimeoutMinutes(data, firewall))
+			assert.Equal(t, expression.String(), awfRuntimeAgentTimeoutExpression(data))
+		})
+	}
+
+	t.Run("step default is independent of the compiler environment", func(t *testing.T) {
+		t.Setenv(compilerenv.DefaultTimeoutMinutes, "45")
+		firewall := &FirewallConfig{Enabled: true, Version: string(constants.AWFAgentTimeoutSteeringMinVersion)}
+		assert.Equal(t, 20, resolveAWFAgentTimeoutMinutes(&WorkflowData{}, firewall))
+	})
+}
+
 func TestBuildAWFConfigJSON_AgentTimeoutThreatDetection(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -245,6 +279,81 @@ sandbox:
 			}
 			assert.Contains(t, agentStep, agentTimeoutArg, "awf should receive the runtime step timeout")
 			assert.Contains(t, agentStep, "GH_AW_ENGINE_STEP_TIMEOUT_MINUTES: "+stepTimeoutExpr, "agent step env should carry the runtime step timeout")
+		})
+	}
+}
+
+func TestCompileWorkflow_AgentTimeoutExpressionMicroVM(t *testing.T) {
+	defaultExpression := compilerenv.BuildTimeoutMinutesExpression(compilerenv.DefaultTimeoutMinutes, int(constants.DefaultAgenticWorkflowTimeout.Minutes()))
+	const customExpression = "${{ fromJSON(vars.AGENT_TIMEOUT || '35') }}"
+	const agentTimeoutArg = `${GH_AW_ENGINE_STEP_TIMEOUT_MINUTES:+--agent-timeout "$GH_AW_ENGINE_STEP_TIMEOUT_MINUTES"}`
+	const nvxConfig = `
+    nvx:
+      preview: true
+      network-isolation: true
+      api-proxy: true
+      layer-path: /tmp/nvx/guest-layer
+      openvmm-path: /tmp/nvx/openvmm
+      kernel-path: /tmp/nvx/vmlinux
+      initramfs-path: /tmp/nvx/initramfs.cpio.gz
+      artifact-manifest-path: /tmp/nvx/nvx-test-x86_64.manifest.json
+      artifact-manifest-bundle-path: /tmp/nvx/nvx-test-x86_64.manifest.sigstore.jsonl`
+
+	tests := []struct {
+		name        string
+		runtime     string
+		version     string
+		extra       string
+		timeoutLine string
+		expression  string
+	}{
+		{name: "cloud default", runtime: "cloud-hypervisor", version: "v0.29.23", expression: defaultExpression},
+		{name: "cloud explicit expression", runtime: "cloud-hypervisor", version: "v0.29.23", timeoutLine: "timeout-minutes: " + customExpression, expression: customExpression},
+		{name: "cloud legacy hard timeout", runtime: "cloud-hypervisor", version: "v0.28.11", expression: defaultExpression},
+		{name: "nvx default", runtime: "nvx", version: "v0.29.23", extra: nvxConfig, expression: defaultExpression},
+		{name: "nvx explicit expression", runtime: "nvx", version: "v0.29.23", extra: nvxConfig, timeoutLine: "timeout-minutes: " + customExpression, expression: customExpression},
+		{name: "nvx legacy hard timeout", runtime: "nvx", version: "v0.28.49", extra: nvxConfig, expression: defaultExpression},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(compilerenv.DefaultTimeoutMinutes, "")
+			workflowsDir := t.TempDir()
+			markdown := `---
+on:
+  workflow_dispatch:
+engine:
+  id: copilot
+  model-routing: false
+strict: false
+` + tt.timeoutLine + `
+sandbox:
+  agent:
+    id: awf
+    runtime: ` + tt.runtime + `
+    version: ` + tt.version + tt.extra + `
+---
+
+# Test runtime agentTimeout
+`
+			testFile := filepath.Join(workflowsDir, "test-agent-timeout.md")
+			require.NoError(t, os.WriteFile(testFile, []byte(markdown), 0o644))
+			require.NoError(t, NewCompiler().CompileWorkflow(testFile))
+
+			lockBytes, err := os.ReadFile(filepath.Join(workflowsDir, "test-agent-timeout.lock.yml"))
+			require.NoError(t, err)
+			lockContent := string(lockBytes)
+			agentStepStart := strings.Index(lockContent, "id: agentic_execution")
+			require.NotEqual(t, -1, agentStepStart)
+			agentStep := lockContent[agentStepStart:]
+			if next := strings.Index(agentStep, "\n      - name:"); next != -1 {
+				agentStep = agentStep[:next]
+			}
+
+			assert.Contains(t, agentStep, "timeout-minutes: "+tt.expression, "agent step should use its timeout expression")
+			assert.NotRegexp(t, `\\"agentTimeout\\":\d+`, agentStep)
+			assert.Contains(t, agentStep, "GH_AW_ENGINE_STEP_TIMEOUT_MINUTES: "+tt.expression, "agent step should expose the timeout expression")
+			assert.Contains(t, agentStep, agentTimeoutArg, "AWF should receive the resolved timeout")
 		})
 	}
 }

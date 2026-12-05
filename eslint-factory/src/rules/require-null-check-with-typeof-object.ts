@@ -1,4 +1,4 @@
-import { AST_NODE_TYPES, ESLintUtils, TSESLint, TSESTree } from "@typescript-eslint/utils";
+import { AST_NODE_TYPES, ASTUtils, ESLintUtils, TSESLint, TSESTree } from "@typescript-eslint/utils";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
 
@@ -116,27 +116,50 @@ function canSuggestNullCheck(node: TSESTree.BinaryExpression, sourceCode: TSESLi
   return isTestExpression(current) || (current.parent?.type === AST_NODE_TYPES.VariableDeclarator && current.parent.init === current) || (current.parent?.type === AST_NODE_TYPES.ReturnStatement && current.parent.argument === current);
 }
 
-function enclosingFunction(node: TSESTree.Node): TSESTree.FunctionDeclaration | TSESTree.FunctionExpression | TSESTree.ArrowFunctionExpression | null {
-  let current: TSESTree.Node | undefined = node.parent;
-  while (current) {
-    if (current.type === AST_NODE_TYPES.FunctionDeclaration || current.type === AST_NODE_TYPES.FunctionExpression || current.type === AST_NODE_TYPES.ArrowFunctionExpression) {
-      return current;
-    }
-    current = current.parent;
-  }
-  return null;
-}
-
 function exitsUnconditionally(statement: TSESTree.Statement): boolean {
-  if (statement.type === AST_NODE_TYPES.ReturnStatement || statement.type === AST_NODE_TYPES.ThrowStatement) return true;
+  if (statement.type === AST_NODE_TYPES.ReturnStatement || statement.type === AST_NODE_TYPES.ThrowStatement || statement.type === AST_NODE_TYPES.BreakStatement || statement.type === AST_NODE_TYPES.ContinueStatement) return true;
   return statement.type === AST_NODE_TYPES.BlockStatement && statement.body.length > 0 && exitsUnconditionally(statement.body[statement.body.length - 1]);
 }
 
-/** Earlier guards count only when a top-level early exit excludes null before this check. */
-function hasEarlierExitGuard(node: TSESTree.Node, text: string): boolean {
-  const fn = enclosingFunction(node);
-  if (!fn || fn.body.type !== AST_NODE_TYPES.BlockStatement) return false;
-  return fn.body.body.some(statement => statement.range[1] < node.range[0] && statement.type === AST_NODE_TYPES.IfStatement && guardEffect(statement.test, text) === "nullish" && exitsUnconditionally(statement.consequent));
+/** Only propagate guards for stable identifier bindings, not mutable property accesses. */
+function hasEnclosingGuard(node: TSESTree.Node, subject: TSESTree.Expression, text: string, sourceCode: TSESLint.SourceCode): boolean {
+  if (subject.type !== AST_NODE_TYPES.Identifier) {
+    let current = node.parent;
+    while (current && current.type !== AST_NODE_TYPES.FunctionDeclaration && current.type !== AST_NODE_TYPES.FunctionExpression && current.type !== AST_NODE_TYPES.ArrowFunctionExpression) current = current.parent;
+    return (
+      !!current &&
+      current.body.type === AST_NODE_TYPES.BlockStatement &&
+      current.body.body.some(statement => statement.range[1] < node.range[0] && statement.type === AST_NODE_TYPES.IfStatement && guardEffect(statement.test, text) === "nullish" && exitsUnconditionally(statement.consequent))
+    );
+  }
+  if (!sourceCode.scopeManager?.globalScope) return false;
+  const variable = ASTUtils.findVariable(sourceCode.getScope(subject), subject);
+  const references = variable?.references ?? sourceCode.scopeManager.globalScope.through.filter(reference => reference.identifier.name === text);
+  let crossedFunction = false;
+
+  const stableSince = (test: TSESTree.Node) => {
+    if (ASTUtils.findVariable(sourceCode.getScope(test), text) !== variable) return false;
+    return !references.some(reference => reference.isWrite() && (reference.identifier.range[0] >= test.range[0] || (crossedFunction && !reference.init)));
+  };
+
+  let current: TSESTree.Node = node;
+  while (current.parent) {
+    const parent: TSESTree.Node = current.parent;
+    if (parent.type === AST_NODE_TYPES.IfStatement || parent.type === AST_NODE_TYPES.ConditionalExpression) {
+      const effect = guardEffect(parent.test, text);
+      if (((parent.consequent === current && effect === "nonNull") || (parent.alternate === current && effect === "nullish")) && stableSince(parent.test)) return true;
+    }
+    if (parent.type === AST_NODE_TYPES.BlockStatement || parent.type === AST_NODE_TYPES.Program) {
+      for (const statement of parent.body) {
+        if (statement === current) break;
+        if (statement.type === AST_NODE_TYPES.IfStatement && guardEffect(statement.test, text) === "nullish" && exitsUnconditionally(statement.consequent) && stableSince(statement.test)) return true;
+      }
+    }
+    if (parent.type === AST_NODE_TYPES.FunctionDeclaration) break;
+    if (parent.type === AST_NODE_TYPES.FunctionExpression || parent.type === AST_NODE_TYPES.ArrowFunctionExpression) crossedFunction = true;
+    current = parent;
+  }
+  return false;
 }
 
 export const requireNullCheckWithTypeofObjectRule = createRule({
@@ -160,7 +183,7 @@ export const requireNullCheckWithTypeofObjectRule = createRule({
         const match = matchTypeofObject(node);
         if (!match) return;
 
-        if (hasSameExpressionGuard(node, match.text) || hasEarlierExitGuard(node, match.text)) return;
+        if (hasSameExpressionGuard(node, match.text) || hasEnclosingGuard(node, match.subject, match.text, context.sourceCode)) return;
 
         const subject = context.sourceCode.getText(match.subject);
         context.report({

@@ -7,9 +7,9 @@ sidebar:
 
 # Sandboxed Run Step Specification
 
-**Version**: 0.1.0<br>
+**Version**: 0.1.1<br>
 **Status**: Working Draft (Experimental feature)<br>
-**Date**: 2026-12-02<br>
+**Date**: 2026-12-05<br>
 **Latest Version**: [specs/sandboxed-run-step-spec.md](sandboxed-run-step-spec.md)<br>
 **Editors**: GitHub gh-aw Team
 
@@ -253,7 +253,7 @@ AWF is not `exec`'d, so that the trap runs. Each command is chained with `&&`, s
 
 ### 8.1 Forwarded Environment
 
-**SRS-050**: The compiler MUST set `environment.envAll: true`, so that the step's `env:` and job env reach the script as in an ordinary step. Per [AWF-CONFIG] §8.2, AWF still overrides `PATH`, `HOME` and the proxy variables.
+**SRS-050**: The compiler MUST set `environment.envAll: true`. Step-level `env:` values and non-credential-bearing workflow-level or custom-job-level `env:` values MUST reach the script as in an ordinary step, except for conservatively excluded indirect `env` references and matrix references whose matrix may contain credentials. Credential-bearing values declared at workflow level or custom-job level MUST be added to `environment.excludeEnv`, unless the same variable is explicitly rebound to a non-null value in the sandboxed step's own `env:`. Job-level bindings override workflow-level bindings before classification. Step-level `env:` values, including explicit secret references, remain forwarded subject to SRS-051. Values added to the environment at runtime by earlier steps cannot be classified from workflow YAML. Per [AWF-CONFIG] §8.2, AWF still overrides `PATH`, `HOME` and the proxy variables.
 
 ### 8.2 Excluded Environment
 
@@ -261,14 +261,14 @@ AWF is not `exec`'d, so that the trap runs. Each command is chained with `&&`, s
 
 - the host runtime temp variables the agent step excludes;
 - `GH_AW_AWF_CONFIG` and `GH_AW_AWF_RUN`;
-- `ACTIONS_ID_TOKEN_REQUEST_URL` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN`;
+- `ACTIONS_RUNTIME_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_URL` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN`;
 - the OTLP endpoint and header variables, which the compiler injects after step expansion.
 
 **SRS-052**: When the configured AWF version does not support `environment.excludeEnv`, the compiler MUST prefix `GH_AW_AWF_RUN` with `unset` of the same variable names.
 
 ### 8.3 Secrets
 
-**SRS-053**: Secrets a workflow author places in a sandboxed step's `env:` are forwarded to the script by design. AWF's one-shot protection ([AWF-CONFIG] §9.4) applies to tokens in its protected list. Egress is limited to the step's allowlist. Authors SHOULD NOT give a sandboxed step secrets that the allowlisted domains could receive. [AWF-ENV] warns that `--env-all` values appear in the host compose file; that file is outside the sandbox's private `/tmp`.
+**SRS-053**: Secrets and other credential-bearing values explicitly declared in a sandboxed step's own `env:` are forwarded to the script by design, including when they rebind a variable excluded from workflow-level or custom-job-level `env:`. Credential-bearing values declared only at workflow level or custom-job level MUST be excluded unless explicitly rebound at step level. Reserved exclusions in SRS-051 remain mandatory. AWF's one-shot protection ([AWF-CONFIG] §9.4) applies to tokens in its protected list. Egress is limited to the step's allowlist. Authors SHOULD NOT give a sandboxed step secrets that the allowlisted domains could receive. [AWF-ENV] warns that `--env-all` values appear in the host compose file; that file is outside the sandbox's private `/tmp`.
 
 ### 8.4 Documented Differences From Host Steps
 
@@ -557,6 +557,11 @@ The gh-aw-firewall documents at tag `v0.29.22` were reviewed for this version. F
 - **[TLA-MODEL]** [specs/sandboxed-run-step/](sandboxed-run-step/README.md)
 
 ## Change Log
+
+### Version 0.1.1 (Working Draft)
+
+- **Changed**: Clarified SRS-050 and SRS-053 to require exclusion of credential-bearing workflow-level and custom-job-level environment values unless explicitly rebound in the sandboxed step, while preserving forwarding of step-level environment values and reserved exclusions.
+- **Changed**: Documented that runtime environment values added by earlier steps cannot be classified from workflow YAML.
 
 ### Version 0.1.0 (Working Draft)
 
