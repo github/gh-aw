@@ -4,9 +4,7 @@
 // It owns the stage, band headers, dock chrome, navigation, URL hash, search, slide map and animated background.
 (() => {
   // this script's URL, readable only while it runs: lazily loaded engine files (pdf.js) sit beside it
-  /** @type {any} */
-  const runtimeScript = document.currentScript;
-  const RUNTIME_SRC = runtimeScript?.src || "";
+  const RUNTIME_SRC = /** @type {HTMLScriptElement | null} */ document.currentScript?.src || "";
   // ---------- helpers ----------
   const h = (tag, attrs = {}, ...kids) => {
     const el = document.createElement(tag);
@@ -538,9 +536,8 @@
         if (fn) fn(f, k, c);
         return;
       }
-      /** @type {any} */
-      const p = $(resolve(/** @type {string} */ eid, c));
-      const q = p.getPointAtLength(p.getTotalLength() * awEase(Math.min(1, f / arrive)));
+      const p = /** @type {SVGGeometryElement} */ /** @type {unknown} */ $(resolve(/** @type {string} */ eid, c)),
+        q = p.getPointAtLength(p.getTotalLength() * awEase(Math.min(1, f / arrive)));
       p.classList.add("hot");
       if (dot.style.opacity !== "1") pop(0);
       dot.style.opacity = "1";
@@ -590,8 +587,7 @@
     const cues = {
       at: (ms, fn) => void ev.push([ms, fn]),
       flight(ms, id, dur, col, k = 0) {
-        /** @type {any} */
-        const p = root.querySelector("#" + id);
+        const p = /** @type {SVGGeometryElement} */ /** @type {unknown} */ root.querySelector("#" + id);
         cues.at(ms, () => {
           fly = { p, start: ms, dur, col };
           p.classList.add("hot");
@@ -1204,12 +1200,10 @@
     api.show(-Infinity);
     return api;
   };
-  /** @type {any} */
-  const brands = Object.freeze(Object.fromEntries(Object.entries(AW_BRAND).map(([k, v]) => [k, Object.freeze({ ...v })])));
   const aw = Object.freeze({
     engines: Object.freeze([...AW_ENGINES]),
     names: Object.freeze({ ...AW_NAMES }),
-    brands,
+    brands: /** @type {CracktroDeck.AW["brands"]} */ Object.freeze(Object.fromEntries(Object.entries(AW_BRAND).map(([k, v]) => [k, Object.freeze({ ...v })]))),
     icons: Object.freeze(Object.fromEntries(Object.entries(AW_ICONS).map(([k, v]) => [k, Object.freeze([...v])]))),
     avatars: Object.freeze({ ...AW_AVATARS }),
     esc: awEsc,
@@ -1299,9 +1293,7 @@
         if (ac.state === "suspended") ac.resume();
         return ac;
       }
-      /** @type {any} */
-      const audioWindow = window;
-      const AC = window.AudioContext || audioWindow.webkitAudioContext;
+      const AC = window.AudioContext || /** @type {any} */ window.webkitAudioContext;
       if (!AC) return null;
       ac = new AC();
       master = ac.createGain();
@@ -1648,7 +1640,7 @@
     // Named sounds become methods: an event list or { events | play(t, ...args), gap, always }. `gap` drops repeats
     // closer than that many seconds; `always` plays past the in-slide cue window (timers, alarms).
     for (const [name, s] of Object.entries(spec.sounds || {})) {
-      /** @type {{ events?: CracktroDeck.SynthEvent[], play?: CracktroDeck.SynthBody, gap?: number, always?: boolean }} */
+      /** @type {{ events?: CracktroDeck.SynthEvent[], play?: (t: number, ...args: any[]) => void, gap?: number, always?: boolean }} */
       const o = Array.isArray(s) || typeof s === "function" ? { play: /** @type {any} */ s } : s,
         body = o.play || o.events,
         gap = o.gap || 0;
@@ -3268,12 +3260,7 @@
       zmBtn.setAttribute("aria-pressed", String(zoomOn));
       clBtn.classList.toggle("on", !!slides[cur]?.ink?.length);
       if (spotOn) paintSpot();
-      if (PRESENTER)
-        for (const b of document.querySelectorAll(".prv-ctl [data-ink]")) {
-          /** @type {any} */
-          const button = b;
-          button.setAttribute("aria-pressed", String(inkTool === button.dataset.ink));
-        }
+      if (PRESENTER) for (const b of document.querySelectorAll(".prv-ctl [data-ink]")) b.setAttribute("aria-pressed", String(inkTool === /** @type {HTMLElement} */ b.dataset.ink));
     }
     function setInk(tool) {
       inkTool = tool;
@@ -3369,9 +3356,7 @@
     addEventListener(
       "wheel",
       e => {
-        /** @type {any} */
-        const target = e.target;
-        if (!(zoomOn || spotOn) || e.ctrlKey || inkBlocked() || target.closest?.(".notes")) return;
+        if (!(zoomOn || spotOn) || e.ctrlKey || inkBlocked() || /** @type {Element} */ e.target.closest?.(".notes")) return;
         e.preventDefault();
         const f = Math.exp(-Math.max(-1, Math.min(1, e.deltaY / 100)) * 0.12);
         if (zoomOn) zoomBy(f, false);
@@ -4448,8 +4433,7 @@
       if (ok.length) {
         const layer = inkLayer(s);
         for (const shape of ok) {
-          /** @type {any} */
-          const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+          const g = /** @type {any} */ document.createElementNS("http://www.w3.org/2000/svg", "g");
           g._shape = shape.slice();
           inkShape(g, shape);
           layer.append(g);
