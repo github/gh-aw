@@ -789,7 +789,9 @@ function findInlineJsonPayloadArg(args) {
  * @returns {string} Leading-space hint sentence, or "" when the error is unrelated
  */
 function describeRawControlCharacter(payload, err) {
-  const match = /position (\d+)/.exec(getErrorMessage(err));
+  const errorMessage = getErrorMessage(err);
+  if (!errorMessage.includes("Bad control character in string literal")) return "";
+  const match = /position (\d+)/.exec(errorMessage);
   if (!match) return "";
   const codePoint = payload.charCodeAt(Number(match[1]));
   if (!(codePoint <= 0x1f)) return "";
