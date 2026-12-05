@@ -113,9 +113,9 @@ function createTestedPullRequestHandler(config) {
     const { body } = renderSizedReport(buildIssueBodyReport(title, cleanBody, { repo: repoParts, itemType: "pull_request", allowedMentions, footer: parseBoolTemplatable(config.footer, true) }));
     // Do not mint another head on a rerun after a partial publication.
     const head = config.preserve_branch_name === true ? branch : `gh-aw-tested-${runId}`;
-    const maxBytes = Number(config.max_patch_size ?? 4096) * 1024;
-    if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) throw new Error("Invalid tested max-patch-size");
-    const signed = await pushTestedCandidate({ githubClient, repoParts, cwd, evidence, baseBranch, branch: head, message: title, maxBytes });
+    // pulls.create accepts a branch, not a commit precondition. The trusted
+    // reader step confirms that GitHub prevents updates and deletes on this head.
+    const signed = await pushTestedCandidate({ githubClient, repoParts, cwd, evidence, baseBranch, branch: head, message: title, protectedHead: process.env.GH_AW_PROTECTED_TESTED_HEAD });
     await assertTestedBranch(githubClient.rest.git, repoParts, baseBranch, evidence.base_commit);
     await assertTestedBranch(githubClient.rest.git, repoParts, head, signed);
     const { data: pr } = await githubClient.rest.pulls.create({ ...repoParts, title, body, head, base: baseBranch, draft: true });

@@ -13,6 +13,7 @@ const (
 	testedCandidateJobName = "tested_candidate"
 	testedTransportDir     = "${{ runner.temp }}/gh-aw-tested-transport"
 	testedAgentOutput      = testedTransportDir + "/agent_output.json"
+	testedEvidence         = "${{ needs." + testedCandidateJobName + ".outputs.evidence }}"
 )
 
 func testedCandidatePolicy(data *WorkflowData) *TestedCandidateConfig {
@@ -28,6 +29,30 @@ func testedCandidateSetupSteps(setupRef string) []string {
 		"        uses: " + setupRef + "\n",
 		"        with:\n",
 		"          destination: " + SetupActionDestination + "\n",
+	}
+}
+
+// GitHub creates PRs by head name, not by SHA. Check the provider's rules for
+// exactly that name, with a separately scoped reader, before consuming artifacts.
+func testedHeadProtectionStep(preserveBranch bool) []string {
+	head := "            const head = `gh-aw-tested-${process.env.GITHUB_RUN_ID}`;\n"
+	if preserveBranch {
+		head = "            const evidence = JSON.parse(process.env.GH_AW_TESTED_CANDIDATE_EVIDENCE);\n" +
+			"            const { validateTestProposal } = require('" + SetupActionDestination + "/tested_candidate_proposal.cjs');\n" +
+			"            const head = validateTestProposal({ branch: evidence.branch }, process.env).branch;\n"
+	}
+	return []string{
+		"      - name: Verify tested head protection\n",
+		"        id: tested_head_protection\n",
+		"        uses: " + getActionPin("actions/github-script") + "\n",
+		"        env:\n",
+		"          GH_AW_TESTED_CANDIDATE_EVIDENCE: " + testedEvidence + "\n",
+		"        with:\n",
+		"          github-token: ${{ secrets.GH_AW_TESTED_RULES_READER || github.token }}\n",
+		"          script: |\n",
+		head,
+		"            await require('" + SetupActionDestination + "/push_signed_commits.cjs').assertTestedHeadProtection(github, { owner: context.repo.owner, repo: context.repo.repo }, head);\n",
+		"            core.setOutput('head', head);\n",
 	}
 }
 

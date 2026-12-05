@@ -12,10 +12,12 @@ function queueFixture({ count }) {
 const { temporaryDirectory } = require("./work_queue_effect_test_helpers.cjs");
 const claimScope = require("./work_queue_claim_scope.cjs");
 const constants = require("./constants.cjs");
+const { readTestProposal } = require("./tested_candidate_proposal.cjs");
 const ENV_KEYS = ["RUNNER_TEMP", "GH_AW_AGENT_OUTPUT", "GH_AW_SAFE_OUTPUTS", "GH_AW_SAFE_OUTPUTS_CONFIG_PATH", "GH_AW_VALIDATION_CONFIG_PATH", "GH_AW_VALIDATION_CONFIG", "GH_AW_WORK_QUEUE_ENABLED", "GH_AW_WORK_QUEUE_ROLE"];
 const validation = {
   noop: { defaultMax: 1, fields: { message: { required: true, type: "string" } } },
   create_issue: { defaultMax: 1, fields: { title: { required: true, type: "string" }, body: { required: true, type: "string" } } },
+  create_pull_request: { defaultMax: 1, fields: { title: { required: true, type: "string" }, body: { required: true, type: "string" }, branch: { required: true, type: "string" } } },
 };
 
 async function fixture(options, callback) {
@@ -147,6 +149,21 @@ describe("safe-output ingestion queue compatibility", () => {
       assert.match(output.errors[0], /Too many items.*Maximum allowed: 1/);
       assert.equal(test.normalizationCalls, 0);
       assert.deepEqual(test.failures, []);
+    });
+  });
+
+  it("verifies one collected PR but not the survivor of a collection limit", async () => {
+    await fixture({ config: { create_pull_request: { max: 1 } } }, async test => {
+      const env = { GITHUB_EVENT_NAME: "push", GITHUB_SHA: "1".repeat(40), GITHUB_REPOSITORY: "owner/repo", GITHUB_REF: "refs/heads/main" };
+      const proposal = { type: "create_pull_request", title: "Test", body: "Candidate", branch: "topic" };
+      const read = () => readTestProposal(env, process.env.GH_AW_AGENT_OUTPUT);
+      await test.collect([proposal]);
+      assert.deepEqual(read(), { repository: env.GITHUB_REPOSITORY, base: env.GITHUB_SHA, branch: "topic" });
+
+      const output = await test.collect([proposal, { ...proposal, branch: "other" }]);
+      assert.deepEqual(output.items, [proposal]);
+      assert.match(output.errors[0], /Too many items.*Maximum allowed: 1/);
+      assert.throws(read, /Unsupported tested candidate proposal/);
     });
   });
 

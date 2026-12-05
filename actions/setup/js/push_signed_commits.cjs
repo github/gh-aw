@@ -1105,13 +1105,64 @@ async function assertTestedBranch(git, repoParts, branch, oid) {
   }
 }
 
+// Syncing upstream is an exception to "restrict updates" on forks. A same-repo
+// PR may still be in a fork. Only creation-time exceptions are immaterial here.
+function unconditionalHeadRule(rule) {
+  const p = rule.parameters;
+  return (
+    p === undefined ||
+    (p !== null &&
+      typeof p === "object" &&
+      !Array.isArray(p) &&
+      Object.entries(p).every(([key, value]) => (key === "do_not_enforce_on_create" && typeof value === "boolean") || (rule.type === "update" && key === "update_allows_fetch_and_merge" && value === false)))
+  );
+}
+
+/** Called only by the trusted ruleset-reader step, not with the publication client. */
+async function assertTestedHeadProtection(githubClient, repoParts, head) {
+  const refuse = reason => new Error(`${ERR_VALIDATION}: Cannot confirm immutable tested PR head: ${reason}`);
+  if (!head || typeof head !== "string") throw refuse("missing head branch");
+  // GitHub evaluates the exact name even before the ref exists; this is not a
+  // ruleset-name or ref-pattern match performed by the workflow.
+  const { data: rules, headers } = await githubClient.rest.repos.getBranchRules({ ...repoParts, branch: head, page: 1, per_page: 100 });
+  if (!Array.isArray(rules) || rules.length >= 100 || !headers || headers.link) throw refuse("incomplete or paginated effective branch rules");
+
+  const details = new Map();
+  for (const type of ["update", "deletion"]) {
+    const matches = rules.filter(rule => rule?.type === type);
+    if (matches.length !== 1) throw refuse(`expected one effective ${type} rule`);
+    if (!unconditionalHeadRule(matches[0])) throw refuse(`unsupported ${type} rule parameters`);
+    const [{ ruleset_id: id, ruleset_source_type: kind, ruleset_source: source }] = matches;
+    const { owner, repo } = repoParts;
+    if (!Number.isSafeInteger(id) || id < 1 || !((kind === "Repository" && source === `${owner}/${repo}`) || (kind === "Organization" && source === owner))) {
+      throw refuse("unknown ruleset ID or source");
+    }
+    if (!details.has(id)) {
+      const response =
+        kind === "Repository"
+          ? await githubClient.request("GET /repos/{owner}/{repo}/rulesets/{ruleset_id}", { owner, repo, ruleset_id: id, includes_parents: false })
+          : await githubClient.request("GET /orgs/{org}/rulesets/{ruleset_id}", { org: owner, ruleset_id: id });
+      details.set(id, response.data);
+    }
+    const detail = details.get(id);
+    const linked = Array.isArray(detail?.rules) ? detail.rules.filter(rule => rule?.type === type) : [];
+    if (detail?.id !== id || detail.source_type !== kind || detail.source !== source || detail.target !== "branch" || detail.enforcement !== "active" || linked.length !== 1 || !unconditionalHeadRule(linked[0])) {
+      throw refuse("ruleset details do not confirm the effective branch rule");
+    }
+    // GitHub may omit bypass_actors for this credential. Absence is not an empty list.
+    if (!Array.isArray(detail.bypass_actors) || detail.bypass_actors.length !== 0) throw refuse("ruleset bypass actors must be explicitly empty");
+  }
+  return head;
+}
+
 /**
  * Publish immutable Git objects, not a checkout, index, mutable ref, or
  * reconstructed text patch. Unlike pushSignedCommits this has no replay,
  * transformation, or fallback path. The only visible write is createRef.
  */
-async function pushTestedCandidate({ githubClient, repoParts, cwd, evidence, baseBranch, branch, message, maxBytes }) {
+async function pushTestedCandidate({ githubClient, repoParts, cwd, evidence, baseBranch, branch, message, protectedHead }) {
   const { base_commit: base, candidate_commit: tip, candidate_tree: tree } = evidence;
+  if (!protectedHead || protectedHead !== branch) throw new Error(`${ERR_VALIDATION}: Missing or mismatched tested head protection from the prerequisite step`);
   if (![base, tip, tree].every(oid => typeof oid === "string" && OID_PATTERN.test(oid)) || branch === baseBranch) {
     throw new Error(`${ERR_VALIDATION}: Invalid tested publication identity`);
   }
@@ -1128,7 +1179,6 @@ async function pushTestedCandidate({ githubClient, repoParts, cwd, evidence, bas
   if (records.pop() !== "" || !records.length || records.length % 2 !== 0) throw new Error(`${ERR_VALIDATION}: Empty or invalid tested tree change`);
 
   const entries = [];
-  let totalBytes = 0;
   for (let i = 0; i < records.length; i += 2) {
     const match = /^:(000000|100644|100755) (000000|100644|100755) [0-9a-f]{40} ([0-9a-f]{40}) ([AMD])$/.exec(records[i]);
     if (!match) throw new Error(`${ERR_VALIDATION}: Unsupported tested tree entry`);
@@ -1137,9 +1187,6 @@ async function pushTestedCandidate({ githubClient, repoParts, cwd, evidence, bas
     if (status === "D") {
       entries.push({ path, mode: before, type: "blob", sha: null });
     } else {
-      const size = Number(local(["cat-file", "-s", sha]).toString().trim());
-      totalBytes += size;
-      if (!Number.isSafeInteger(totalBytes) || totalBytes > maxBytes) throw new Error(`${ERR_VALIDATION}: Tested blob payload exceeds max-patch-size`);
       entries.push({ path, mode: after, type: "blob", sha });
     }
   }
@@ -1153,7 +1200,9 @@ async function pushTestedCandidate({ githubClient, repoParts, cwd, evidence, bas
   }
   for (const { sha } of entries) {
     if (sha === null) continue;
-    const content = local(["cat-file", "blob", sha], undefined, maxBytes).toString("base64");
+    // Preparation bounded these exact objects to 64 MiB each and 256 MiB per tree.
+    // max-patch-size limits the delta, not the complete blobs required by this API.
+    const content = local(["cat-file", "blob", sha], undefined, 64 * 1024 * 1024).toString("base64");
     const blob = await git.createBlob({ ...repoParts, encoding: "base64", content });
     if (blob.data?.sha !== sha) throw new Error(`${ERR_API}: GitHub created a different blob from the tested candidate`);
   }
@@ -1170,4 +1219,4 @@ async function pushTestedCandidate({ githubClient, repoParts, cwd, evidence, bas
   return signed.sha;
 }
 
-module.exports = { pushSignedCommits, pushTestedCandidate, assertTestedBranch, unquoteCPath };
+module.exports = { pushSignedCommits, pushTestedCandidate, assertTestedBranch, assertTestedHeadProtection, unquoteCPath };

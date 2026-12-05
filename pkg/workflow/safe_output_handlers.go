@@ -201,7 +201,7 @@ var safeOutputHandlers = []safeOutputHandlerDescriptor{
 			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "CreatePullRequests") {
 				return nil
 			}
-			if getFallbackAsIssue(safeOutputs.CreatePullRequests) {
+			if safeOutputs.CreatePullRequests.TestedCandidate == nil && getFallbackAsIssue(safeOutputs.CreatePullRequests) {
 				permissions := NewPermissionsContentsWriteIssuesWritePRWrite()
 				if safeOutputs.CreatePullRequests.AllowWorkflows {
 					permissions.Set(PermissionWorkflows, PermissionWrite)

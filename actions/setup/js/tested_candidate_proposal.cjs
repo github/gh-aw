@@ -40,7 +40,9 @@ function readTestProposal(env, file = path.join(env.GH_AW_TEST_ARTIFACT_DIR, "ag
     check(stat.isFile() && stat.size > 0 && stat.size <= MAX_PROPOSAL_BYTES);
     const data = Buffer.alloc(stat.size);
     check(fs.readSync(fd, data) === data.length);
-    const { items } = parseStrictJSON(new TextDecoder("utf-8", { fatal: true }).decode(data), { maxBytes: MAX_PROPOSAL_BYTES });
+    const { items, errors } = parseStrictJSON(new TextDecoder("utf-8", { fatal: true }).decode(data), { maxBytes: MAX_PROPOSAL_BYTES });
+    // The collector may have discarded an excess proposal before writing items.
+    check(errors === undefined || (Array.isArray(errors) && errors.length === 0));
     check(Array.isArray(items));
     // The collector emits canonical `type` records. Do not count a malformed
     // or alternate-spelling PR as some unrelated safe output.

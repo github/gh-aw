@@ -69,6 +69,11 @@ func (c *Compiler) buildConsolidatedSafeOutputsJob(data *WorkflowData, mainJobNa
 }
 
 func safeOutputsJobPermissions(data *WorkflowData) (*Permissions, bool) {
+	if testedCandidatePolicy(data) != nil {
+		// Diagnostic handler defaults normally contribute issue permissions.
+		// The bounded publisher can only create the tested commit, ref and PR.
+		return NewPermissionsContentsWritePRWrite(), IsDetectionJobEnabled(data.SafeOutputs)
+	}
 	permissions := ComputePermissionsForSafeOutputs(data.SafeOutputs)
 	addPRLifecycleReadPermission(data, permissions)
 	// OIDC auth mints the OTLP token from the safe-outputs job.
@@ -111,6 +116,7 @@ func (c *Compiler) buildSafeOutputsSetupAndDownloadSteps(data *WorkflowData, age
 			return nil, err
 		}
 		steps := testedCandidateSetupSteps(ref)
+		steps = append(steps, testedHeadProtectionStep(data.SafeOutputs.CreatePullRequests.PreserveBranchName)...)
 		steps = append(steps, testedCandidateDownloadSteps()...)
 		return append(steps, testedCandidateCheckoutSteps()...), nil
 	}

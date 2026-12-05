@@ -527,7 +527,8 @@ func (c *Compiler) addSafeOutputCoreEnvVars(steps *[]string, data *WorkflowData)
 		*steps = append(*steps,
 			"          GH_AW_AGENT_OUTPUT: "+testedAgentOutput+"\n",
 			"          GH_AW_TEST_ARTIFACT_DIR: "+testedTransportDir+"\n",
-			"          GH_AW_TESTED_CANDIDATE_EVIDENCE: ${{ needs."+testedCandidateJobName+".outputs.evidence }}\n",
+			"          GH_AW_TESTED_CANDIDATE_EVIDENCE: "+testedEvidence+"\n",
+			"          GH_AW_PROTECTED_TESTED_HEAD: ${{ steps.tested_head_protection.outputs.head }}\n",
 		)
 	} else {
 		*steps = append(*steps, "          GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}\n")

@@ -100,6 +100,12 @@ describe("untrusted agent output", () => {
     fs.writeFileSync(file, `{"items":[],"items":[${JSON.stringify(proposal)}]}`);
     expect(read).toThrow();
   });
+  it("rejects reported collection errors and malformed errors fields", () => {
+    for (const errors of [["collection failed"], [null], "collection failed", "", { length: 0 }, false, 0, null]) {
+      fs.writeFileSync(file, JSON.stringify({ items: [proposal], errors }));
+      expect(read).toThrow("Unsupported tested candidate proposal");
+    }
+  });
   it("rejects nonregular or oversized proposal files", () => {
     fs.writeFileSync(path.join(root, "target"), JSON.stringify({ items: [proposal] }));
     fs.symlinkSync("target", file);

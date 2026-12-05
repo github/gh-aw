@@ -35,6 +35,8 @@ func TestTestedCandidateCompiledWorkflow(t *testing.T) {
 	require.NoError(t, err)
 	compiled, err := c.CompileToYAML(data, path)
 	require.NoError(t, err)
+	require.Equal(t, 1, strings.Count(compiled, "secrets.GH_AW_TESTED_RULES_READER"), "the rules reader is exclusive to the pre-download guard")
+	require.Equal(t, 1, strings.Count(compiled, "GH_AW_PROTECTED_TESTED_HEAD:"), "only the write step consumes the guarded name")
 	var doc struct {
 		Jobs map[string]struct {
 			RunsOn      string            `yaml:"runs-on"`
@@ -80,8 +82,24 @@ func TestTestedCandidateCompiledWorkflow(t *testing.T) {
 	require.NotContains(t, test.Env, "GITHUB_TOKEN")
 
 	pub := doc.Jobs["safe_outputs"]
+	require.NotEqual(t, "write", pub.Permissions["issues"])
+	require.NotEqual(t, "write", doc.Jobs["conclusion"].Permissions["issues"])
 	require.Contains(t, pub.Needs, testedCandidateJobName)
 	require.Contains(t, pub.If, "needs.tested_candidate.result == 'success'")
+	require.GreaterOrEqual(t, len(pub.Steps), 4)
+	require.Equal(t, GitHubActionsOrgRepo+"/setup@"+sha, pub.Steps[0].Uses)
+	guard := pub.Steps[1]
+	require.Equal(t, "tested_head_protection", guard.ID)
+	require.Regexp(t, `^actions/github-script@[a-f0-9]{40}$`, guard.Uses)
+	require.Equal(t, "${{ secrets.GH_AW_TESTED_RULES_READER || github.token }}", guard.With["github-token"])
+	require.Equal(t, "${{ needs.tested_candidate.outputs.evidence }}", guard.Env["GH_AW_TESTED_CANDIDATE_EVIDENCE"])
+	guardScript := guard.With["script"].(string)
+	require.Contains(t, guardScript, "`gh-aw-tested-${process.env.GITHUB_RUN_ID}`")
+	require.NotContains(t, guardScript, "evidence.branch")
+	require.Contains(t, guardScript, "path.join(actionsDir, 'push_signed_commits.cjs')).assertTestedHeadProtection(github, { owner: context.repo.owner, repo: context.repo.repo }, head)")
+	require.Less(t, strings.Index(guardScript, "await require"), strings.Index(guardScript, "core.setOutput('head', head)"))
+	require.Regexp(t, `^actions/download-artifact@`, pub.Steps[2].Uses)
+	require.Regexp(t, `^actions/checkout@`, pub.Steps[3].Uses)
 	var downloads, managers int
 	for _, step := range pub.Steps {
 		if strings.HasPrefix(step.Uses, "actions/download-artifact@") {
@@ -90,6 +108,7 @@ func TestTestedCandidateCompiledWorkflow(t *testing.T) {
 		}
 		if step.ID == "process_safe_outputs" {
 			managers++
+			require.Equal(t, "${{ steps.tested_head_protection.outputs.head }}", step.Env["GH_AW_PROTECTED_TESTED_HEAD"])
 			require.Equal(t, "${{ needs.tested_candidate.outputs.evidence }}", step.Env["GH_AW_TESTED_CANDIDATE_EVIDENCE"])
 			require.Equal(t, test.Env["GH_AW_AGENT_OUTPUT"], step.Env["GH_AW_AGENT_OUTPUT"])
 			require.Equal(t, transport, step.Env["GH_AW_TEST_ARTIFACT_DIR"])
@@ -101,6 +120,18 @@ func TestTestedCandidateCompiledWorkflow(t *testing.T) {
 	}
 	require.Equal(t, 1, downloads)
 	require.Equal(t, 1, managers)
+
+	// Compile the opt-in branch selection too: the guard passes the evidence
+	// through the same trusted branch validator used by the supervisor.
+	preserved := strings.Replace(testedCandidateExample, "    tested-candidate:", "    preserve-branch-name: true\n    tested-candidate:", 1)
+	data, err = c.ParseWorkflowString(preserved, path)
+	require.NoError(t, err)
+	compiled, err = c.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.NoError(t, yaml.Unmarshal([]byte(compiled), &doc))
+	guardScript = doc.Jobs["safe_outputs"].Steps[1].With["script"].(string)
+	require.Contains(t, guardScript, "validateTestProposal({ branch: evidence.branch }, process.env).branch")
+	require.NotContains(t, guardScript, "gh-aw-tested-${process.env.GITHUB_RUN_ID}")
 }
 
 func TestTestedCandidateRejectsUnsafeConfiguration(t *testing.T) {
@@ -123,6 +154,8 @@ func TestTestedCandidateRejectsUnsafeConfiguration(t *testing.T) {
 		"not-draft":        {"    tested-candidate:", "    draft: false\n    tested-candidate:"},
 		"max":              {"    tested-candidate:", "    max: 2\n    tested-candidate:"},
 		"fallback":         {"    tested-candidate:", "    fallback-as-issue: true\n    tested-candidate:"},
+		"coerced-preserve": {"    tested-candidate:", "    preserve-branch-name: 'true'\n    tested-candidate:"},
+		"authored-guard":   {"    tested-candidate:", "    protected-tested-head: approved\n    tested-candidate:"},
 		"expr":             {"./test", "${{ github.sha }}"},
 		"downgrade":        {"    tested-candidate:", "    tested-candidate: null\n    ignored:"},
 	} {

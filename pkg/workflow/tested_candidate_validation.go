@@ -70,9 +70,16 @@ func validateTestedPolicy(policy *TestedCandidateConfig) error {
 func validateTestedPRFields(opts map[string]any) error {
 	for _, key := range sliceutil.SortedKeys(opts) {
 		value := fmt.Sprint(opts[key])
+		if strings.Contains(value, "${{") {
+			return testedCandidateError("expected static create-pull-request option: " + key)
+		}
 		switch key {
-		case "tested-candidate", "max-patch-size", "max-patch-files", "allowed-files", "protected-files", "preserve-branch-name":
+		case "tested-candidate", "max-patch-size", "max-patch-files", "allowed-files", "protected-files":
 			continue
+		case "preserve-branch-name":
+			if _, ok := opts[key].(bool); ok {
+				continue
+			}
 		case "draft", "signed-commits":
 			if value == "true" {
 				continue
@@ -148,17 +155,37 @@ func (c *Compiler) validateTestedCandidate(data *WorkflowData) error {
 	if c.environmentOverride != "" || c.dryRun || c.trialMode || c.forceStaged || c.useSamples || data.UseSamples || len(data.Jobs) != 0 || isWorkQueueEnabled(data) || len(data.ActionPinMappings)+len(data.ActionPinPrefixes) != 0 {
 		return testedCandidateError("job, environment, action redirection, execution mode or work queue overrides are not supported")
 	}
-	for _, key := range []string{"jobs", "runs-on", "runs-on-slim", "runner", "container", "services", "defaults", "environment", "env", "checkout", "imports", "steps", "pre-steps", "pre-agent-steps", "post-steps", "features", "evals", "graders", "mcp-servers", "mcp-scripts", "connectors", "github-app", "github-token"} {
-		if _, ok := authored[key]; ok {
+	for _, key := range sliceutil.SortedKeys(authored) {
+		switch key {
+		case "name", "description", "intent", "emoji", "labels", "metadata", "source", "source-sha",
+			"on", "if", "concurrency", "permissions", "timeout-minutes", "network", "strict", "engine", "model", "tools", "safe-outputs",
+			"tracker-id", "run-name", "max-ai-credits", "max-daily-ai-credits", "max-runs", "max-tool-calls", "max-turns":
+		default:
 			return testedCandidateError("workflow override is not supported: " + key)
 		}
 	}
-	for _, key := range []string{"work-queue", "repo-memory", "comment-memory", "ledger"} {
-		if tools, ok := authored["tools"].(map[string]any); ok {
-			if _, exists := tools[key]; !exists {
-				continue
+	if engine, ok := authored["engine"].(map[string]any); ok {
+		for key := range engine {
+			if key != "id" && key != "model" {
+				return testedCandidateError("custom engine configuration is not supported: " + key)
 			}
-			return testedCandidateError("additional mutation route is not supported: tools." + key)
+		}
+	}
+	if tools, ok := authored["tools"].(map[string]any); ok {
+		for _, key := range sliceutil.SortedKeys(tools) {
+			switch key {
+			case "bash", "edit":
+			case "github":
+				opts, _ := tools[key].(map[string]any)
+				for option, value := range opts {
+					if option == "toolsets" || (option == "read-only" && value == true) {
+						continue
+					}
+					return testedCandidateError("custom GitHub tool credentials or writes are not supported: tools.github." + option)
+				}
+			default:
+				return testedCandidateError("additional tool is not supported: tools." + key)
+			}
 		}
 	}
 	if perms := NewPermissionsParserFromValue(authored["permissions"]).ToPermissions(); perms.HasAnyWriteScope() {
@@ -167,8 +194,8 @@ func (c *Compiler) validateTestedCandidate(data *WorkflowData) error {
 	// Effective checks are independent of frontmatter spelling and defaults.
 	other := *data.SafeOutputs
 	other.CreatePullRequests = nil
-	if hasNonBuiltinSafeOutputsEnabled(&other) {
-		return testedCandidateError("additional mutation handlers are not supported")
+	if hasNonBuiltinSafeOutputsEnabled(&other) || other.Authorization != nil || other.TokenBroker || other.GitHubApp != nil || other.GitHubToken != "" {
+		return testedCandidateError("additional mutation handlers or custom publisher credentials are not supported")
 	}
 	return nil
 }

@@ -10,6 +10,7 @@ import { expectExecutionProvenance, useExecutionProvenanceFixture } from "./test
 const require = createRequire(import.meta.url);
 const { main } = require("./create_pull_request.cjs");
 const { prepareTestedCandidate } = require("./tested_candidate.cjs");
+const { assertTestedHeadProtection } = require("./push_signed_commits.cjs");
 const { embedBaseCommit } = require("./generate_git_patch.cjs");
 useExecutionProvenanceFixture();
 
@@ -18,6 +19,7 @@ const policy = { image: `example.invalid/check@sha256:${"a".repeat(64)}`, comman
 const config = { tested_candidate: policy };
 const baseBranch = "release/v1";
 const repository = "test-owner/test-repo";
+const generatedHead = "gh-aw-tested-12345";
 let root, cwd, artifactDir, base, evidence, api, remote;
 
 function git(dir, args, input) {
@@ -29,6 +31,34 @@ function git(dir, args, input) {
 // signs that actual tree and parent with an ephemeral fixture SSH key.
 function restDouble() {
   const refs = new Map([[`refs/heads/${baseBranch}`, base]]);
+  // Model the provider policy independently of the publisher. Both the rules
+  // lookup and a competing writer see the same rules on the exact head.
+  const rulesets = [
+    { id: 17, source_type: "Repository", source: repository, enforcement: "active", target: "branch", rules: [{ type: "update", parameters: { update_allows_fetch_and_merge: false, do_not_enforce_on_create: true } }], bypass_actors: [] },
+    { id: 28, source_type: "Organization", source: "test-owner", enforcement: "active", target: "branch", rules: [{ type: "deletion" }], bypass_actors: [] },
+  ];
+  const protectedHeads = new Set([generatedHead]);
+  const active = branch => (protectedHeads.has(branch) ? rulesets.filter(set => set.target === "branch" && set.enforcement === "active") : []);
+  function writerChange(branch, sha) {
+    const ref = `refs/heads/${branch}`;
+    const type = sha === null ? "deletion" : "update";
+    if (!refs.has(ref)) throw new Error("Unknown ref");
+    if (active(branch).some(set => set.rules.some(rule => rule.type === type) && !set.bypass_actors.some(actor => actor.actor_type === "RepositoryRole" && actor.actor_id === 5))) throw new Error(`Ruleset blocks ${type}`);
+    if (sha === null) refs.delete(ref);
+    else refs.set(ref, sha);
+  }
+  const request = vi.fn(async (route, params) => {
+    const set = rulesets.find(s => s.id === params.ruleset_id);
+    expect(set).toBeDefined();
+    if (set.source_type === "Repository") {
+      expect(route).toBe("GET /repos/{owner}/{repo}/rulesets/{ruleset_id}");
+      expect(params).toEqual({ owner: "test-owner", repo: "test-repo", ruleset_id: set.id, includes_parents: false });
+    } else {
+      expect(route).toBe("GET /orgs/{org}/rulesets/{ruleset_id}");
+      expect(params).toEqual({ org: "test-owner", ruleset_id: set.id });
+    }
+    return { data: structuredClone(set) };
+  });
   const key = path.join(root, "signer");
   execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-f", key, "-N", ""]);
   git(remote, ["config", "gpg.format", "ssh"]);
@@ -37,6 +67,13 @@ function restDouble() {
   fs.writeFileSync(signers, `tester ${fs.readFileSync(`${key}.pub`, "utf8")}`);
   git(remote, ["config", "gpg.ssh.allowedSignersFile", signers]);
   const rest = {
+    repos: {
+      getBranchRules: vi.fn(async ({ owner, repo, branch, per_page, page }) => {
+        expect(`${owner}/${repo}`).toBe(repository);
+        expect([page, per_page]).toEqual([1, 100]);
+        return { data: active(branch).flatMap(set => set.rules.map(rule => ({ ...rule, ruleset_source_type: set.source_type, ruleset_source: set.source, ruleset_id: set.id }))), headers: {} };
+      }),
+    },
     git: {
       getRef: vi.fn(async ({ ref }) => {
         const sha = refs.get(`refs/${ref}`);
@@ -76,14 +113,29 @@ function restDouble() {
       create: vi.fn(async ({ head, base }) => ({ data: { id: 1, number: 1, html_url: `https://github.com/${repository}/pull/1`, head: { sha: refs.get(`refs/heads/${head}`) }, base: { sha: refs.get(`refs/heads/${base}`) } } })),
     },
   };
-  return { refs, rest };
+  return { refs, rest, request, rulesets, protectedHeads, writerChange };
 }
 
 const setEvidence = data => vi.stubEnv("GH_AW_TESTED_CANDIDATE_EVIDENCE", JSON.stringify(data));
 const artifact = pathName => path.join(artifactDir, pathName);
-const invoke = async (cfg = config, item = message) => (await main(cfg))(item, {});
+const publish = async (cfg = config, item = message) => (await main(cfg))(item, {});
+async function bindProtection(head) {
+  const reader = { rest: { repos: api.rest.repos }, request: api.request };
+  const confirmed = await assertTestedHeadProtection(reader, { owner: "test-owner", repo: "test-repo" }, head);
+  vi.stubEnv("GH_AW_PROTECTED_TESTED_HEAD", confirmed);
+}
+async function invoke(cfg = config, item = message) {
+  await bindProtection(cfg.preserve_branch_name ? item.branch : generatedHead);
+  return publish(cfg, item);
+}
+
+function expectNoWrites() {
+  for (const method of ["createBlob", "createTree", "createCommit", "createRef"]) expect(api.rest.git[method]).not.toHaveBeenCalled();
+  expect(api.rest.pulls.create).not.toHaveBeenCalled();
+}
 
 beforeEach(() => {
+  vi.stubEnv("GH_AW_PROTECTED_TESTED_HEAD", undefined);
   root = fs.mkdtempSync(path.join(os.tmpdir(), "publisher-fixture-"));
   cwd = path.join(root, "checkout");
   remote = path.join(root, "api");
@@ -112,12 +164,14 @@ beforeEach(() => {
   git(cwd, ["init", "-q", "-b", baseBranch]);
   fs.writeFileSync(path.join(cwd, "old"), "remove\n");
   fs.writeFileSync(path.join(cwd, "stay"), "preserve\n");
+  fs.writeFileSync(path.join(cwd, "large"), "base line\n".repeat(2048));
   git(cwd, ["add", "."]);
   git(cwd, ["commit", "-qm", "base"]);
   base = git(cwd, ["rev-parse", "HEAD"]);
   vi.stubEnv("GITHUB_SHA", base);
   git(root, ["clone", "-q", "--no-local", cwd, remote]);
   git(cwd, ["checkout", "-qb", message.branch]);
+  fs.appendFileSync(path.join(cwd, "large"), "one new line\n");
   const executable = path.join(cwd, "binary");
   fs.writeFileSync(executable, Buffer.from([255, 0, 254, 10]), { mode: 0o755 });
   fs.unlinkSync(path.join(cwd, "old"));
@@ -129,7 +183,7 @@ beforeEach(() => {
   git(cwd, ["checkout", "-q", base]);
   fs.writeFileSync(artifact("agent_output.json"), JSON.stringify({ items: [message] }));
   api = restDouble();
-  vi.stubGlobal("github", { rest: api.rest });
+  vi.stubGlobal("github", { rest: { git: api.rest.git, pulls: api.rest.pulls } });
   vi.stubGlobal("context", { payload: {}, repo: { owner: "test-owner", repo: "test-repo" }, runId: 12345 });
   vi.stubGlobal("core", { warning: vi.fn(), info: vi.fn(), debug: vi.fn(), summary: { addRaw: vi.fn().mockReturnThis(), write: vi.fn() } });
   evidence = prepareTestedCandidate({ cwd, artifactDir, repository, base, branch: message.branch, policy, runId: "12345", runAttempt: "1" }).evidence;
@@ -143,6 +197,7 @@ afterEach(() => {
 
 describe("exact tested draft publisher", () => {
   it("publishes only the verified tree and parent; duplicate invocation and rerun cannot move or mint another head", async () => {
+    await bindProtection(generatedHead);
     const handler = await main(config);
     const result = await handler(message, {});
     const { head, body, base: target, draft } = api.rest.pulls.create.mock.calls[0][0];
@@ -160,6 +215,102 @@ describe("exact tested draft publisher", () => {
     await expect(invoke()).rejects.toThrow(/new head ref/);
     expect(api.rest.git.createRef).toHaveBeenCalledTimes(1);
     expect(api.rest.pulls.create).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])("blocks competing writes inside PR creation after the last ref read (preserve_branch_name: %s)", async preserve => {
+    const head = preserve ? message.branch : generatedHead;
+    api.protectedHeads.clear();
+    api.protectedHeads.add(head);
+    if (preserve) {
+      // A single repository ruleset may enforce both restrictions.
+      api.rulesets[0].rules.push(...api.rulesets.pop().rules);
+    }
+    const create = api.rest.pulls.create.getMockImplementation();
+    api.rest.pulls.create.mockImplementation(async payload => {
+      expect(payload.head).toBe(head);
+      // Control: the same writer can update and delete an unprotected branch.
+      api.refs.set("refs/heads/control", base);
+      api.writerChange("control", evidence.candidate_commit);
+      expect(api.refs.get("refs/heads/control")).toBe(evidence.candidate_commit);
+      api.writerChange("control", null);
+      expect(api.refs.has("refs/heads/control")).toBe(false);
+      expect(() => api.writerChange(head, base)).toThrow("Ruleset blocks update");
+      expect(() => api.writerChange(head, null)).toThrow("Ruleset blocks deletion");
+      return create(payload);
+    });
+    const result = await invoke({ ...config, preserve_branch_name: preserve });
+    expect(result.head_sha).toBe(api.refs.get(`refs/heads/${head}`));
+  });
+
+  it("applies max-patch-size to the patch, not the much larger complete changed blob", async () => {
+    const maxKiB = 2;
+    expect(fs.statSync(artifact(`aw-test-owner-test-repo-${message.branch}.patch`)).size).toBeLessThan(maxKiB * 1024);
+    const { head_sha } = await invoke({ ...config, max_patch_size: maxKiB });
+    expect(Number(git(remote, ["cat-file", "-s", `${head_sha}:large`]))).toBeGreaterThan(maxKiB * 1024);
+    expect(git(remote, ["rev-parse", `${head_sha}^{tree}`])).toBe(evidence.candidate_tree);
+  });
+
+  it.each([
+    [
+      "unprotected destination",
+      () => {
+        api.protectedHeads.clear();
+        api.protectedHeads.add(message.branch);
+      },
+    ],
+    ["missing update", () => Object.assign(api.rulesets[0], { rules: [{ type: "non_fast_forward" }] })],
+    ["missing deletion", () => Object.assign(api.rulesets[1], { rules: [] })],
+    ["evaluate only", () => Object.assign(api.rulesets[0], { enforcement: "evaluate" })],
+    ["upstream sync exception", () => Object.assign(api.rulesets[0].rules[0].parameters, { update_allows_fetch_and_merge: true })],
+    ["unknown rule parameters", () => Object.assign(api.rulesets[0].rules[0].parameters, { other_exception: true })],
+    ["unknown bypass", () => delete api.rulesets[0].bypass_actors],
+    ["malformed bypass", () => Object.assign(api.rulesets[1], { bypass_actors: null })],
+    ["writer bypass", () => api.rulesets[0].bypass_actors.push({ actor_type: "RepositoryRole", actor_id: 5, bypass_mode: "always" })],
+    ["PR-only bypass", () => api.rulesets[1].bypass_actors.push({ actor_type: "Team", actor_id: 7, bypass_mode: "pull_request" })],
+    ["unsupported source", () => Object.assign(api.rulesets[1], { source_type: "Enterprise" })],
+    ["wrong source owner", () => Object.assign(api.rulesets[1], { source: "other" })],
+    ["ambiguous effective update", () => api.rulesets[0].rules.push({ type: "update" })],
+    ["invalid ruleset ID", () => Object.assign(api.rulesets[0], { id: null })],
+    ["effective rules unavailable", () => api.rest.repos.getBranchRules.mockRejectedValue(new Error("Forbidden"))],
+    ["ruleset details unavailable", () => api.request.mockRejectedValue(new Error("Forbidden"))],
+  ])("makes no writes for %s", async (_name, change) => {
+    change();
+    await expect(invoke()).rejects.toThrow(/immutable tested PR head|Forbidden/);
+    expect(process.env.GH_AW_PROTECTED_TESTED_HEAD).toBeUndefined();
+    expectNoWrites();
+  });
+
+  it.each([
+    ["ID", { id: 10 }],
+    ["source type", { source_type: "Organization" }],
+    ["source name", { source: "other/repo" }],
+    ["target", { target: "tag" }],
+    ["enforcement", { enforcement: "disabled" }],
+    ["claimed rule", { rules: [{ type: "creation" }] }],
+    ["upstream sync exception", { rules: [{ type: "update", parameters: { update_allows_fetch_and_merge: true } }] }],
+  ])("does not trust effective rules with mismatched ruleset %s", async (_name, override) => {
+    api.request.mockResolvedValueOnce({ data: { ...api.rulesets[0], ...override } });
+    await expect(invoke()).rejects.toThrow("ruleset details do not confirm");
+    expectNoWrites();
+  });
+
+  it.each(["link", "full page"])("refuses an incomplete effective rules response (%s)", async reason => {
+    const lookup = api.rest.repos.getBranchRules;
+    const read = lookup.getMockImplementation();
+    lookup.mockImplementation(async args => {
+      const result = await read(args);
+      if (reason === "link") result.headers.link = '<https://api.github.com/example?page=2>; rel="next"';
+      else while (result.data.length < 100) result.data.push({ type: "pull_request" });
+      return result;
+    });
+    await expect(invoke()).rejects.toThrow("paginated");
+    expectNoWrites();
+  });
+
+  it.each([undefined, "", message.branch, `refs/heads/${generatedHead}`])("requires an exact nonempty protected head output before publisher writes (%s)", async head => {
+    vi.stubEnv("GH_AW_PROTECTED_TESTED_HEAD", head);
+    await expect(publish()).rejects.toThrow("Missing or mismatched tested head protection");
+    expectNoWrites();
   });
 
   it.each(["wrong base", "wrong tree", "changed policy", "missing field", "extra field", "missing output", "invalid JSON", "ambiguous proposal", "cross-repo", "file protection", "file limit", "tag", "staged"])(
@@ -183,8 +334,7 @@ describe("exact tested draft publisher", () => {
         vi.stubEnv("GH_AW_SAFE_OUTPUTS_STAGED", "true");
         await expect(invoke(settings, item)).resolves.toMatchObject({ staged: true });
       } else await expect(invoke(settings, item)).rejects.toThrow();
-      for (const method of ["createBlob", "createTree", "createCommit", "createRef"]) expect(api.rest.git[method]).not.toHaveBeenCalled();
-      expect(api.rest.pulls.create).not.toHaveBeenCalled();
+      expectNoWrites();
     }
   );
 
