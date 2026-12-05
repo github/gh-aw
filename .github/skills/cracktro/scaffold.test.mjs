@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
-import { ENGINE, ENGINE_DIR, LAYOUT, readLayout, starterDeck, starterIndex, starterSlides, syncPeopleMeta } from "./scaffold.mjs";
+import { ENGINE, ENGINE_DIR, LAYOUT, readLayout, starterDeck, starterIndex, starterSlides, syncMeta, syncPeopleMeta } from "./scaffold.mjs";
 import { loadLayout } from "./build/layout.js";
 import { parseSlides } from "./build/slides.js";
 
@@ -103,6 +103,7 @@ test("loadLayout resolves deck, slides, serve and page against the repository ro
     page: "talk/",
     url: "https://example.com/talk/",
     people: "mascots",
+    engines: "workflow",
   });
   writeFileSync(join(dir, LAYOUT), "---\ndeck: site/static/talk\nserve: site/static\npeople: github\n---\n");
   assert.equal(loadLayout(dir).people, "github");
@@ -131,6 +132,29 @@ test("scaffold mirrors the layout's people mode into the deck page", () => {
   assert.equal(syncPeopleMeta('<meta charset="utf-8">', "github"), '<meta charset="utf-8">\n<meta name="cracktro-people" content="github">\n');
   const { deck, people } = loadLayout(ROOT);
   assert.match(readFileSync(join(deck, "index.html"), "utf8"), new RegExp(`<meta name="cracktro-people" content="${people}">`), "index.html must carry the layout's people mode");
+});
+
+// The layout's engines mode reaches aw.pickEngine through the cracktro-engines meta: workflow (default) or random.
+test("scaffold mirrors the layout's engines mode into the deck page", () => {
+  assert.match(starterIndex("T"), /<meta name="cracktro-engines" content="workflow">/);
+  const dir = mkdtempSync(join(tmpdir(), "cracktro-engines-"));
+  mkdirSync(join(dir, ".github"));
+  const index = join(dir, "talk/index.html");
+  const run = engines => {
+    writeFileSync(join(dir, LAYOUT), `---\ndeck: talk\n${engines ? `engines: ${engines}\n` : ""}---\n`);
+    execFileSync("node", [SCAFFOLD, "--title", "T"], { cwd: dir, encoding: "utf8", stdio: "pipe" });
+    return readFileSync(index, "utf8").match(/<meta name="cracktro-engines" content="([^"]*)">/g);
+  };
+  assert.deepEqual(run(""), ['<meta name="cracktro-engines" content="workflow">']);
+  assert.deepEqual(run("random"), ['<meta name="cracktro-engines" content="random">']);
+  writeFileSync(index, readFileSync(index, "utf8").replace(/\s*<meta name="cracktro-engines"[^>]*>/, ""));
+  assert.deepEqual(run("workflow"), ['<meta name="cracktro-engines" content="workflow">']);
+  assert.equal(syncMeta('<meta charset="utf-8">', "engines", "random"), '<meta charset="utf-8">\n<meta name="cracktro-engines" content="random">\n');
+  writeFileSync(join(dir, LAYOUT), "---\ndeck: talk\nengines: shuffle\n---\n");
+  assert.throws(() => loadLayout(dir), /engines "shuffle" is not one of workflow, random/);
+  const { deck, engines } = loadLayout(ROOT);
+  assert.equal(engines, "random");
+  assert.match(readFileSync(join(deck, "index.html"), "utf8"), new RegExp(`<meta name="cracktro-engines" content="${engines}">`), "index.html must carry the layout's engines mode");
 });
 
 // This repository's deck vendors the engine (scaffold.mjs); engine/ is what `gh skill install` ships, so the copies

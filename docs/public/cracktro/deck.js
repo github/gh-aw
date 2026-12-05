@@ -551,33 +551,6 @@
   .awp { position: absolute; left: 110px; right: 110px; top: 30px; font: 500 17px/1.3 var(--mono); color: #6e7681; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .awp button { all: unset; cursor: pointer; color: #a371f7; font-weight: 600; margin-right: .6em; border-bottom: 1px dashed #a371f780; }
   .awp button:hover, .awp button:focus-visible { color: #d2a8ff; border-bottom-color: #d2a8ff; }
-  .awd { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; overflow: hidden; background: #010409eb; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); opacity: 0; pointer-events: none; transition: opacity .45s ease; }
-  .awd.on { opacity: 1; pointer-events: auto; }
-  /* backdrop: a Copilot-blue glow behind the phone over a dot grid fading to the edges; both swell in as the dialog opens */
-  .awd::before, .awd::after { content: ""; position: absolute; inset: 0; transition: transform 1s cubic-bezier(.16,1,.3,1), opacity .8s ease; }
-  .awd::before { background: radial-gradient(ellipse 60% 75% at 50% 45%, #1f6feb66, #8957e526 50%, transparent 80%); transform: scale(.6); opacity: 0; }
-  .awd::after { background: radial-gradient(#4493f859 1.3px, transparent 2px) 50% 50% / 28px 28px; mask: radial-gradient(ellipse 85% 85% at 50% 50%, #000 25%, transparent 85%); transform: scale(1.15); opacity: 0; }
-  .awd.on::before, .awd.on::after { transform: none; opacity: 1; }
-  .awd-ph { position: relative; display: flex; flex-direction: column; height: min(94vh, 980px); aspect-ratio: 9 / 16; max-width: 94vw; background: #0d1117; border: 10px solid #1c1c1e; border-radius: 46px; box-shadow: 0 0 0 2px #3d444d, 0 0 90px 10px #1f6feb40, 0 40px 120px #000c; font: 400 clamp(15px, 2vh, 19px)/1.5 var(--sans); color: #f0f6fc; z-index: 1; transform: translateY(calc(-50vh - 60%)); transition: transform .4s cubic-bezier(.55,0,.75,.2); }
-  .awd-ph::before, .awd-ph::after { content: ""; position: absolute; width: 4px; border-radius: 2px; background: #3d444d; }
-  .awd-ph::before { right: -16px; top: 22%; height: 9%; }
-  .awd-ph::after { left: -16px; top: 16%; height: 16%; background: linear-gradient(#3d444d 0 42%, transparent 0 58%, #3d444d 0); }
-  .awd-st { display: flex; justify-content: space-between; align-items: center; padding: 8px 26px 2px; font-size: .75em; font-weight: 600; }
-  .awd-di { width: 84px; height: 24px; border-radius: 14px; background: #000; }
-  .awd-sig { font-size: .8em; letter-spacing: .1em; }
-  .awd-home { position: absolute; left: 33%; right: 33%; bottom: 7px; height: 4px; border-radius: 2px; background: #f0f6fc; pointer-events: none; }
-  .awd.on .awd-ph { transform: none; transition: transform .75s cubic-bezier(.22,1.25,.36,1) .05s; }
-  @media (prefers-reduced-motion: reduce) { .awd::before, .awd::after, .awd-ph, .awd.on .awd-ph { transform: none; transition: opacity .2s; } }
-  .awd-nav { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid #262c36; font-size: .9em; }
-  .awd-bk { color: #4493f8; font-size: 1.3em; line-height: 1; }
-  .awd-tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .awd-tt small { color: #9198a1; font-size: .85em; }
-  .awd-x { all: unset; color: #4493f8; font-weight: 600; cursor: pointer; }
-  .awd-x:focus-visible, .awd-chat:focus-visible { outline: 2px solid #4493f8; outline-offset: 2px; }
-  .awd-chat { flex: 1; overflow-y: auto; padding: 14px 12px 24px; border-radius: 0 0 36px 36px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; }
-  .awd-me { background: #1f6feb; color: #fff; padding: 12px 16px; border-radius: 18px 18px 6px 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .awd-chip { display: inline-block; margin: 0 6px 4px 0; padding: 1px 8px; border-radius: 8px; background: #ffffff2e; font: 600 .8em var(--mono); }
-  .awd-bot { display: flex; gap: 10px; align-items: center; color: #9198a1; font-size: .85em; } .awd-bot b { color: #f0f6fc; } .awd-bot p { margin: 0; }
-  .awd-av { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #8957e5; color: #fff; }
   .active .awp { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1.2s; }
   .gf-svg { left: 150px; top: 282px; width: 1620px; height: 540px; }
   .gf-svg .fm-wire.g { stroke: #3fb950; stroke-dasharray: 10 8; } .gf-svg .mra-l.g { fill: #3fb950; }
@@ -4443,8 +4416,9 @@
   // h, letters and resetIndex come from runtime.js; the deck's own CSS above is injected by CracktroDeck.create.
   const { h, letters, resetIndex, font, aw } = window.CracktroDeck;
 
-  // Agentic workflow nodes show a coding agent drawn from the runtime seeded engine picker, one per slide, to show
-  // engine diversity. Nodes for the Copilot coding agent itself (assignee, PR author) keep ico("copilot").
+  // Agentic workflow nodes show a coding agent from the runtime engine picker, one per slide. The layout sets
+  // `engines: random` (<meta name="cracktro-engines">), so it draws a seeded engine to show engine diversity.
+  // Nodes for the Copilot coding agent itself (assignee, PR author) keep ico("copilot").
   // Bare pickAgent() calls preserve the seeded sequence for later slides.
   const pickAgent = aw.pickEngine(0x6a77);
   // Engine brand colours and Octicon paths (OCTI) come from the runtime kit; see CracktroDeck.aw in runtime.d.ts.
@@ -4586,18 +4560,7 @@
         title: "A real plain Actions workflow",
         file: ".github/workflows/agent-local-settings-security.yml",
         first: 6,
-        lines: [
-          "  pull_request:",
-          "    types: [opened, synchronize, reopened, ready_for_review]",
-          "  workflow_dispatch:",
-          "",
-          "permissions:",
-          "  contents: read",
-          "",
-          "jobs:",
-          "  check-agent-local-settings:",
-          "    runs-on: ubuntu-latest",
-        ],
+        lines: ["  pull_request:", "    types: [opened, synchronize, reopened, ready_for_review]", "  workflow_dispatch:", "", "permissions:", "  contents: read", "", "jobs:", "  check-agent-local-settings:", "    runs-on: ubuntu-latest"],
         mark: [6, 13, 15],
         note: "A plain GitHub Actions workflow in this repository: it triggers on pull requests, and its one job runs on an ubuntu-latest runner.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-local-settings-security.yml?plain=1#L6-L15",
@@ -5449,11 +5412,7 @@
         title: "A real compiled lock file header",
         file: ".github/workflows/go-fan.lock.yml",
         first: 20,
-        lines: [
-          "# To update this file, edit the corresponding .md file and run:",
-          "#   gh aw compile",
-          "# Not all edits will cause changes to this file.",
-        ],
+        lines: ["# To update this file, edit the corresponding .md file and run:", "#   gh aw compile", "# Not all edits will cause changes to this file."],
         mark: [20, 21],
         note: "Every lock file gh aw compile writes says where it came from: edit the Markdown workflow, then recompile; the YAML itself is generated.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.lock.yml?plain=1#L20-L22",
@@ -5672,7 +5631,7 @@
         lines: [
           "evals:",
           "  - id: module_review_completeness",
-          "    question: \"Did the agent produce a complete module review — covering the module's overview, current project usage, research findings, and at least one improvement opportunity — saved to scratchpad/mods/<module>.md, plus a matching issue?\"",
+          '    question: "Did the agent produce a complete module review — covering the module\'s overview, current project usage, research findings, and at least one improvement opportunity — saved to scratchpad/mods/<module>.md, plus a matching issue?"',
           "",
           "experiments:",
           "  prompt_tightening_v1:",
@@ -5916,12 +5875,7 @@
         title: "A real value report prompt",
         file: ".github/workflows/objective-impact-report.md",
         first: 62,
-        lines: [
-          "### Impact Efficiency Report",
-          "",
-          "Report delivery, adoption, and measured attributed value as separate layers.",
-          "Use deterministic evidence; do not use an LLM judge or invent a combined score.",
-        ],
+        lines: ["### Impact Efficiency Report", "", "Report delivery, adoption, and measured attributed value as separate layers.", "Use deterministic evidence; do not use an LLM judge or invent a combined score."],
         mark: [64, 65],
         note: "gh-aw's own impact report keeps delivery, adoption and measured value as separate layers, built from deterministic evidence rather than an LLM judge.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/objective-impact-report.md?plain=1#L62-L65",
@@ -6520,29 +6474,33 @@
       pkt.style.transform = `translate(1310px, ${300 + layer * 76 + 34}px)`;
       pkt.style.opacity = 0;
     };
-    const emit = (l, ty) => {
+    // now: a still lands every line at once, without typing, flight or sound
+    const emit = (l, ty, now = false) => {
       const [kind] = l;
       if (kind === "in") {
         body.append(h("div", { class: "atk-ln in" }, h("small", {}, "⚠ untrusted · ", l[1]), l[2]));
-        sfx.pop(2);
+        if (!now) sfx.pop(2);
       } else if (kind === "cmd") {
-        const ln = h("div", { class: "atk-ln cmd typing" });
+        const ln = h("div", { class: "atk-ln cmd" + (now ? "" : " typing") }, now ? l[1] : "");
         body.append(ln);
-        typing = { ln, text: l[1], start: CracktroDeck.now(), ty, n: 0 };
+        if (!now) typing = { ln, text: l[1], start: CracktroDeck.now(), ty, n: 0 };
       } else {
         const [, layer, caught, reason] = l;
-        fly(layer);
-        const g = gen;
-        setTimeout(() => {
-          // a slide parked by a jump out of a tour still lands the block, silently, so B resumes the same line
-          if (g !== gen) return;
+        const land = () => {
           const r = rows[layer];
           r.classList.remove("hit", "warn");
           void r.offsetWidth;
           r.classList.add(caught ? "warn" : "hit");
           r.stamp.textContent = caught ? "CAUGHT" : "BLOCKED";
           body.append(h("div", { class: `atk-ln blk${caught ? " warn" : ""}` }, h("em", {}, caught ? "CAUGHT" : "BLOCKED"), DEFS[layer][1], ": ", reason));
-          if (self.el.classList.contains("active")) sfx.block(caught);
+          if (!now && self.el.classList.contains("active")) sfx.block(caught);
+        };
+        if (now) return land();
+        fly(layer);
+        const g = gen;
+        setTimeout(() => {
+          // a slide parked by a jump out of a tour still lands the block, silently, so B resumes the same line
+          if (g === gen) land();
         }, PK);
       }
     };
@@ -6568,6 +6526,12 @@
           return true;
         }
         return false;
+      },
+      // the last attack played out: every line typed, every block landed
+      still() {
+        setScenario(sc);
+        for (const [, li] of plan[sc].ev) emit(SC[sc].lines[li], 0, true);
+        ix = plan[sc].ev.length;
       },
       tick(t) {
         if (!t0) t0 = t;
@@ -6667,18 +6631,7 @@
         title: "Real sandbox and declared writes",
         file: ".github/workflows/firewall-escape.md",
         first: 38,
-        lines: [
-          "sandbox:",
-          "  agent:",
-          "    id: awf",
-          "",
-          "safe-outputs:",
-          "  create-discussion:",
-          "    expires: 1d",
-          "    category: \"audits\"",
-          "    title-prefix: \"[Firewall Escape] \"",
-          "    max: 1",
-        ],
+        lines: ["sandbox:", "  agent:", "    id: awf", "", "safe-outputs:", "  create-discussion:", "    expires: 1d", '    category: "audits"', '    title-prefix: "[Firewall Escape] "', "    max: 1"],
         mark: [38, 40, 42, 43],
         note: "The agent runs inside the AWF firewall sandbox, and its only write is one declared, capped discussion that a separate job applies.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L38-L47",
@@ -6688,6 +6641,12 @@
       enter() {
         pk = [];
         lastSpawn = last = 0;
+      },
+      // a full lane: packets run six seconds so every stretch, gate and block holds dots
+      still() {
+        pk = [];
+        lastSpawn = last = 0;
+        for (let t = 16; t <= 6000; t += 16) this.tick(t);
       },
       tick(t) {
         const dt = last ? Math.min(50, t - last) : 16;
@@ -6924,14 +6883,7 @@
         title: "A real minimum-integrity filter",
         file: ".github/workflows/pr-sous-chef.md",
         first: 47,
-        lines: [
-          "tools:",
-          "  cli-proxy: true",
-          "  github:",
-          "    mode: gh-proxy",
-          "    min-integrity: approved",
-          "    toolsets: [pull_requests, repos, issues]",
-        ],
+        lines: ["tools:", "  cli-proxy: true", "  github:", "    mode: gh-proxy", "    min-integrity: approved", "    toolsets: [pull_requests, repos, issues]"],
         mark: [49, 51],
         note: "The GitHub tools pass the agent only items whose authors meet the approved integrity level; everything below is filtered out first.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L47-L52",
@@ -7101,12 +7053,7 @@
         title: "A real micro-VM agent sandbox",
         file: ".github/workflows/smoke-work-queue.md",
         first: 18,
-        lines: [
-          "sandbox:",
-          "  agent:",
-          "    id: awf",
-          "    runtime: cloud-hypervisor",
-        ],
+        lines: ["sandbox:", "  agent:", "    id: awf", "    runtime: cloud-hypervisor"],
         mark: [18, 21],
         note: "This smoke test runs the agent in the AWF sandbox on the experimental cloud-hypervisor micro-VM runtime.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-work-queue.md?plain=1#L18-L21",
@@ -7281,7 +7228,11 @@
       ["SUPPORTED", "run: steps on Linux with Docker · bash, sh, python · sequential only · AWF v0.29.15+"],
       ["EXPERIMENTAL", "Not yet a security boundary for untrusted code; sandbox mounts are disabled for now."],
     ].map(([t, b], i) => h("div", { class: "sbx-card", "--i": i }, h("i", {}, t), h("span", {}, b)));
-    const bounds = h("div", { class: "sbx-bounds", role: "list", "aria-label": "Sandbox boundaries" }, cards.map(c => (c.setAttribute("role", "listitem"), c)));
+    const bounds = h(
+      "div",
+      { class: "sbx-bounds", role: "list", "aria-label": "Sandbox boundaries" },
+      cards.map(c => (c.setAttribute("role", "listitem"), c))
+    );
     const el = h(
       "section",
       { class: "slide sbx" },
@@ -7860,16 +7811,7 @@
         name: "triage.md",
         tag: "AUTHORED · AW AST",
         top: 290,
-        lines: [
-          ["on:"],
-          ["  pull_request_target:", 0],
-          ["permissions: write-all", 1],
-          ["network:"],
-          ['  allowed: ["*"]', 2],
-          ["steps:"],
-          ["  - uses: actions/checkout@v4", 3],
-          ['  - run: echo "${{ github.event.pull_request.title }}"', 4],
-        ],
+        lines: [["on:"], ["  pull_request_target:", 0], ["permissions: write-all", 1], ["network:"], ['  allowed: ["*"]', 2], ["steps:"], ["  - uses: actions/checkout@v4", 3], ['  - run: echo "${{ github.event.pull_request.title }}"', 4]],
       },
       {
         name: "release.yml",
@@ -8032,10 +7974,7 @@
         q1 = [690, c.y + c.h / 2],
         q2 = [1250, c.y + c.h / 2],
         r = [d.x, d.y + d.h / 2];
-      wire.setAttribute(
-        "d",
-        `M${p[0]},${p[1]} C${p[0] + 24},${p[1]} ${q1[0] - 24},${q1[1]} ${q1[0]},${q1[1]} M${q2[0]},${q2[1]} C${q2[0] + 24},${q2[1]} ${r[0] - 24},${r[1]} ${r[0]},${r[1]}`
-      );
+      wire.setAttribute("d", `M${p[0]},${p[1]} C${p[0] + 24},${p[1]} ${q1[0] - 24},${q1[1]} ${q1[0]},${q1[1]} M${q2[0]},${q2[1]} C${q2[0] + 24},${q2[1]} ${r[0] - 24},${r[1]} ${r[0]},${r[1]}`);
       [p, q1, r].forEach(([x, y], i) => {
         dots[i].setAttribute("cx", x);
         dots[i].setAttribute("cy", y);
@@ -8215,12 +8154,12 @@
         lines: [
           "safe-outputs:",
           "  close-issue:",
-          "    required-title-prefix: \"[refactor] \"",
-          "    target: \"*\"",
+          '    required-title-prefix: "[refactor] "',
+          '    target: "*"',
           "    max: 10",
           "  create-issue:",
           "    expires: 2d",
-          "    title-prefix: \"[refactor] \"",
+          '    title-prefix: "[refactor] "',
           "    labels: [refactoring, code-quality, automated-analysis, scooby-snack]",
           "    max: 1",
         ],
@@ -8354,16 +8293,7 @@
       title: "A real custom safe job",
       file: ".github/workflows/daily-choice-test.md",
       first: 40,
-      lines: [
-        "safe-outputs:",
-        "  staged: true",
-        "  jobs:",
-        "    test_environment:",
-        "      name: test_environment",
-        "      description: \"A test job with choice input\"",
-        "      runs-on: ubuntu-latest",
-        "      inputs:",
-      ],
+      lines: ["safe-outputs:", "  staged: true", "  jobs:", "    test_environment:", "      name: test_environment", '      description: "A test job with choice input"', "      runs-on: ubuntu-latest", "      inputs:"],
       mark: [42, 43, 47],
       note: "A safe job under safe-outputs.jobs becomes a typed tool with its own inputs; its Actions job runs outside the sandbox, here staged as a preview.",
       href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-choice-test.md?plain=1#L40-L47",
@@ -8728,12 +8658,7 @@
         title: "A real daily model check",
         file: ".github/workflows/daily-workflow-security-model.md",
         first: 6,
-        lines: [
-          "description: Model-check and refine the compiled-workflow TLA+ security architecture, preserving concrete counterexamples.",
-          "on:",
-          "  schedule: daily",
-          "  workflow_dispatch:",
-        ],
+        lines: ["description: Model-check and refine the compiled-workflow TLA+ security architecture, preserving concrete counterexamples.", "on:", "  schedule: daily", "  workflow_dispatch:"],
         mark: [6, 8],
         note: "This workflow model-checks the compiled-workflow TLA+ security architecture every day and keeps concrete counterexamples.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-workflow-security-model.md?plain=1#L6-L9",
@@ -8786,7 +8711,6 @@
       })
     );
   }
-
 
   // Build The Factory That Works For You: processes create factories; the Repo Factory recipe builds one where five roles share one issue-to-merge loop: several Researchers file issues, one Dispatcher starts concurrent pull request flows in three weekday coding slots, where a Coder, Reviewers and Finisher drive each to a maintainer, and Dreamer turns outcomes into one proposed change
   {
@@ -8951,7 +8875,7 @@
           "  workflow_dispatch:",
           "  schedule: every 15m",
           "  skip-if-match:",
-          "    query: \"is:pr is:open author:app/copilot-swe-agent -label:broccoli\"",
+          '    query: "is:pr is:open author:app/copilot-swe-agent -label:broccoli"',
           "    max: 5",
         ],
         mark: [4, 10],
@@ -9549,15 +9473,7 @@
           title: "Real slash and label commands",
           file: ".github/workflows/cloclo.md",
           first: 4,
-          lines: [
-            "on:",
-            "  slash_command:",
-            "    name: cloclo",
-            "    strategy: centralized",
-            "  label_command:",
-            "    name: cloclo",
-            "    strategy: decentralized",
-          ],
+          lines: ["on:", "  slash_command:", "    name: cloclo", "    strategy: centralized", "  label_command:", "    name: cloclo", "    strategy: decentralized"],
           mark: [5, 6, 8, 9],
           note: "One slash_command and one label_command entry; the compiler expands them into the real issue, comment, pull request and discussion events.",
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L4-L10",
@@ -9928,12 +9844,7 @@
           title: "Real status safe output",
           file: ".github/workflows/auto-triage-issues.md",
           first: 89,
-          lines: [
-            "  set-issue-status:",
-            "    target: \"*\"",
-            "    allowed: [Backlog]",
-            "    max: 10",
-          ],
+          lines: ["  set-issue-status:", '    target: "*"', "    allowed: [Backlog]", "    max: 10"],
           mark: [89, 91],
           note: "Auto-triage may set an issue's project status, but only to the allowed Backlog value and on at most 10 issues per run.",
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L89-L92",
@@ -10088,7 +9999,7 @@
           [380, 1340, "REVIEW²"],
           [1340, VW, "MERGE"],
         ],
-        { id: "prqLane", width: VW, height: 664 },
+        { id: "prqLane", width: VW, height: 664 }
       );
       g += `<rect class="prq-card" x="0" y="680" width="${VW}" height="150" rx="16"/><text class="prq-cap" x="24" y="716">MEASURED · only PRs merged 15 Oct – 13 Nov 2026 (30 days), snapshot 14 Nov · flow above is illustrative</text>`;
       STATS.forEach(([, v, lab], i) => {
@@ -10144,16 +10055,7 @@
           title: "Real ready-for-review trigger",
           file: ".github/workflows/pr-code-quality-reviewer.md",
           first: 6,
-          lines: [
-            "on:",
-            "  pull_request:",
-            "    types: [ready_for_review]",
-            "    paths-ignore:",
-            "      - '*.md'",
-            "      - 'docs/**'",
-            "      - '.changeset/**'",
-            "      - 'scratchpad/**'",
-          ],
+          lines: ["on:", "  pull_request:", "    types: [ready_for_review]", "    paths-ignore:", "      - '*.md'", "      - 'docs/**'", "      - '.changeset/**'", "      - 'scratchpad/**'"],
           mark: [7, 8],
           note: "The code quality reviewer starts when a pull request is marked ready for review, skipping docs-only and changeset-only changes.",
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-code-quality-reviewer.md?plain=1#L6-L13",
@@ -10321,14 +10223,7 @@
           title: "Real comment-only review",
           file: ".github/workflows/ponytail-reviewer.md",
           first: 95,
-          lines: [
-            "safe-outputs:",
-            "  create-pull-request-review-comment:",
-            "    max: 10",
-            "  submit-pull-request-review:",
-            "    max: 1",
-            "    allowed-events: [COMMENT]",
-          ],
+          lines: ["safe-outputs:", "  create-pull-request-review-comment:", "    max: 10", "  submit-pull-request-review:", "    max: 1", "    allowed-events: [COMMENT]"],
           mark: [96, 100],
           note: "The reviewer can post line comments and submit one review, but only as COMMENT, never approve or request changes.",
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ponytail-reviewer.md?plain=1#L95-L100",
@@ -10441,7 +10336,7 @@
           [900, 1320, "CODE"],
           [1320, VW, "REVIEW"],
         ],
-        { id: "ctLane", width: VW, height: VH - 60 },
+        { id: "ctLane", width: VW, height: VH - 60 }
       );
       g += `<rect class="ct-prem" x="4" y="78" width="518" height="470" rx="22"/>${lock(40, 520)}<text class="ct-prem-t" x="62" y="527">live data never leaves</text>`;
       g += aw.edges(EDGES, { marker: c => MK[c][0] });
@@ -10626,7 +10521,15 @@
       ["e8", "nResearch", 1800],
     ];
     // since 27 Oct 2026: the scan opens the pull request directly; the issue → Copilot hop is retired
-    const SEQ_NOW = [["e0", "nCode"], ["SCAN", "nCode", 3000], ["eD", "nPR"], ["e5", "nDev"], ["e7", "nCopilot"], ["e6", "nMerge"], ["e8", "nResearch", 1800]];
+    const SEQ_NOW = [
+      ["e0", "nCode"],
+      ["SCAN", "nCode", 3000],
+      ["eD", "nPR"],
+      ["e5", "nDev"],
+      ["e7", "nCopilot"],
+      ["e6", "nMerge"],
+      ["e8", "nResearch", 1800],
+    ];
     const LANE = { nResearch: 0, nCode: 0, nIssue: 1, nCopilot: 2, nPR: 2, nDev: 2, nMerge: 2 };
     let g = `<defs>${aw.avatarClip("rpaClip")}
       ${aw.arrow("rpaP", "#ab7df8")}
@@ -10638,7 +10541,7 @@
         [560, 1160, "ASSIGN"],
         [1160, VW, "REFINE"],
       ],
-      { id: "rpaLane", width: VW, height: VH },
+      { id: "rpaLane", width: VW, height: VH }
     );
     g += aw.edges(EDGES, { prefix: "rpa" });
     g += agent("nResearch", 120, 140, 250, "Deep Research") + agent("nCopilot", 1300, 140, 236, "Copilot");
@@ -11813,7 +11716,7 @@
         "  max-runs-per-window: 5",
         "  window: 60",
         "concurrency:",
-        "  group: \"gh-aw-${{ github.workflow }}-${{ github.event.issue.number || github.event.pull_request.number }}\"",
+        '  group: "gh-aw-${{ github.workflow }}-${{ github.event.issue.number || github.event.pull_request.number }}"',
         "  cancel-in-progress: false",
       ],
       mark: [23, 24, 27],
@@ -12698,12 +12601,7 @@
         title: "A real routed workflow",
         file: ".github/workflows/daily-doc-updater.md",
         first: 40,
-        lines: [
-          "model: router/balanced",
-          "engine:",
-          "  id: codex",
-          "  model-provider: github",
-        ],
+        lines: ["model: router/balanced", "engine:", "  id: codex", "  model-provider: github"],
         mark: [40],
         note: "model: router/balanced lets the router pick the cheapest model and reasoning effort good enough for each run at balanced stakes, while the engine stays Codex.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-updater.md?plain=1#L40-L43",
@@ -13203,12 +13101,7 @@
         title: "Real adaptive routing, switched on",
         file: ".github/workflows/daily-go-test-parallelizer.md",
         first: 14,
-        lines: [
-          "model: router/economy",
-          "model-routing:",
-          "  learning: true",
-          "engine:",
-        ],
+        lines: ["model: router/economy", "model-routing:", "  learning: true", "engine:"],
         mark: [15, 16],
         note: "learning: true under model-routing makes this routed workflow learn from its own judged runs which of the router's picks to use; learning: observe only records.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-go-test-parallelizer.md?plain=1#L14-L17",
@@ -13241,6 +13134,9 @@
         if (to === undefined) return false;
         seek(to, now);
         return true;
+      },
+      still() {
+        seek(END, CracktroDeck.now());
       },
       tick(t) {
         const e = t - s0;
@@ -13700,12 +13596,7 @@
         title: "Real gh-proxy and cli-proxy tools",
         file: ".github/workflows/org-health-report.md",
         first: 18,
-        lines: [
-          "tools:",
-          "  cli-proxy: true",
-          "  github:",
-          "    mode: gh-proxy",
-        ],
+        lines: ["tools:", "  cli-proxy: true", "  github:", "    mode: gh-proxy"],
         mark: [19, 21],
         note: "mode: gh-proxy gives the agent a pre-authenticated gh CLI, and cli-proxy: true exposes MCP servers as shell commands, so responses can be filtered with jq in bash.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/org-health-report.md?plain=1#L18-L21",
@@ -13931,13 +13822,7 @@
         title: "A real inline agent on a smaller model",
         file: ".github/workflows/code-simplifier.md",
         first: 288,
-        lines: [
-          "## agent: `simplification-scout`",
-          "---",
-          "description: Extractive scout that proposes low-risk simplification opportunities per file",
-          "model: claude-haiku-4.5",
-          "---",
-        ],
+        lines: ["## agent: `simplification-scout`", "---", "description: Extractive scout that proposes low-risk simplification opportunities per file", "model: claude-haiku-4.5", "---"],
         mark: [288, 291],
         note: "An ## agent: block in the workflow's own Markdown runs a narrow scouting job on a smaller model; the same file defers language standards to ## skill: blocks.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-simplifier.md?plain=1#L288-L292",
@@ -14131,9 +14016,7 @@
     SRC.forEach(([n, t, d], s) => {
       const y = srcY(s),
         mark = s ? ico(n, 56, y, 30) : ENGS.map((a, j) => `<g class="uas-eng" id="uasEng${j}">${aw.badge({ x: 56, y, r: 22, engine: a })}</g>`).join(""),
-        sub = s
-          ? `<text class="uas-d" x="88" y="${y + 20}">${d}</text>`
-          : ENGS.map((a, j) => `<g class="uas-mini" id="uasMini${j}">${aw.badge({ x: 100 + j * 32, y: y + 15, r: 12, engine: a, size: 15, dy: 0 })}</g>`).join("");
+        sub = s ? `<text class="uas-d" x="88" y="${y + 20}">${d}</text>` : ENGS.map((a, j) => `<g class="uas-mini" id="uasMini${j}">${aw.badge({ x: 100 + j * 32, y: y + 15, r: 12, engine: a, size: 15, dy: 0 })}</g>`).join("");
       g += `<g class="mc-chip" id="uasSrc${s}"><rect x="20" y="${y - 36}" width="320" height="72" rx="10"/>${mark}<text class="mc-n" x="88" y="${y - 6}">${t}</text>${sub}</g>`;
     });
     g += `<text class="mc-eng" x="180" y="${srcY(4) + 74}">+ Gemini · LangGraph · custom</text>`;
@@ -14426,11 +14309,7 @@
       { class: "agl-cav" },
       h("b", {}, "Foundations only."),
       " Modern agent engines go far beyond this loop:",
-      h(
-        "div",
-        { class: "agl-chips" },
-        ...["context management", "compaction", "permissions", "hooks", "recovery", "subagents", "orchestration"].map(t => h("span", {}, t))
-      )
+      h("div", { class: "agl-chips" }, ...["context management", "compaction", "permissions", "hooks", "recovery", "subagents", "orchestration"].map(t => h("span", {}, t)))
     );
 
     const TERM = () =>
@@ -15094,12 +14973,7 @@
         title: "Real engine and model provider",
         file: ".github/workflows/cloclo.md",
         first: 30,
-        lines: [
-          "model: router/balanced",
-          "engine:",
-          "  id: codex",
-          "  model-provider: github",
-        ],
+        lines: ["model: router/balanced", "engine:", "  id: codex", "  model-provider: github"],
         mark: [32, 33],
         note: "engine.id picks the coding agent and model-provider picks where its model calls go; the guardrails stay the same.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L30-L33",
@@ -15324,7 +15198,11 @@
       h("div", { class: "byok-tabs", role: "group", "aria-label": "Provider examples" }, tabs),
       h("div", { class: "byok-ed" }, h("div", { class: "byok-bar" }, "triage.md", h("span", {}, "SYNTHETIC")), code, cmd),
       h("div", { class: "byok-note" }, "Synthetic workflows · each compiles with gh aw compile --strict", h("br"), "Secrets shown only as references, never values"),
-      h("div", { class: "byok-layers" }, rows.map(r => r.el)),
+      h(
+        "div",
+        { class: "byok-layers" },
+        rows.map(r => r.el)
+      ),
       path,
       h("div", { class: "byok-tag" }, "Your ", h("em", {}, "key"), ", your ", h("em", {}, "endpoint"), ", your ", h("em", {}, "bill"), ". The agent never holds the credential.")
     );
@@ -15369,15 +15247,7 @@
         title: "A real bring-your-own-key provider",
         file: ".github/workflows/smoke-copilot-aoai-apikey.md",
         first: 26,
-        lines: [
-          "engine:",
-          "  id: copilot",
-          "  max-continuations: 2",
-          "  bare: true",
-          "  env:",
-          "    COPILOT_PROVIDER_BASE_URL: ${{ secrets.FOUNDRY_OPENAI_ENDPOINT }}",
-          "    COPILOT_PROVIDER_API_KEY: ${{ secrets.FOUNDRY_API_KEY }}",
-        ],
+        lines: ["engine:", "  id: copilot", "  max-continuations: 2", "  bare: true", "  env:", "    COPILOT_PROVIDER_BASE_URL: ${{ secrets.FOUNDRY_OPENAI_ENDPOINT }}", "    COPILOT_PROVIDER_API_KEY: ${{ secrets.FOUNDRY_API_KEY }}"],
         mark: [31, 32],
         note: "The provider endpoint and API key come from repository secrets, so the account behind that key pays for inference.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-aoai-apikey.md?plain=1#L26-L32",
@@ -15559,15 +15429,7 @@
         title: "A real MCP server with an integrity floor",
         file: ".github/workflows/auto-triage-issues.md",
         first: 36,
-        lines: [
-          "tools:",
-          "  cli-proxy: true",
-          "  github:",
-          "    mode: local",
-          "    toolsets:",
-          "      - issues",
-          "    min-integrity: approved",
-        ],
+        lines: ["tools:", "  cli-proxy: true", "  github:", "    mode: local", "    toolsets:", "      - issues", "    min-integrity: approved"],
         mark: [38, 42],
         note: "The GitHub MCP server is declared under tools, and min-integrity: approved drops lower-integrity items before the agent sees them.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L36-L42",
@@ -15715,12 +15577,7 @@
         title: "A real cheap gate before the agent",
         file: ".github/workflows/daily-trajectory-grader-implementer.md",
         first: 9,
-        lines: [
-          "on:",
-          "  schedule: every 30 minutes",
-          "  workflow_dispatch:",
-          "  skip-if-match: 'is:open in:title \"[trajectory-grader]\"'",
-        ],
+        lines: ["on:", "  schedule: every 30 minutes", "  workflow_dispatch:", "  skip-if-match: 'is:open in:title \"[trajectory-grader]\"'"],
         mark: [12],
         note: "It wakes every 30 minutes, but the skip-if-match search skips the run before any agent starts while its issue is still open.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-trajectory-grader-implementer.md?plain=1#L9-L12",
@@ -15860,14 +15717,7 @@
         title: "Real honest outcomes",
         file: ".github/workflows/ci-front-door-researcher.md",
         first: 33,
-        lines: [
-          "  report-missing-data:",
-          "    report-as-failure: false",
-          "  report-incomplete:",
-          "    create-issue: false",
-          "  noop:",
-          "    report-as-issue: false",
-        ],
+        lines: ["  report-missing-data:", "    report-as-failure: false", "  report-incomplete:", "    create-issue: false", "  noop:", "    report-as-issue: false"],
         mark: [33, 35, 37],
         note: "Missing data, an incomplete run and noop are declared outcomes, recorded here without failing the run or opening issues.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ci-front-door-researcher.md?plain=1#L33-L38",
@@ -16040,12 +15890,7 @@
         title: "A real fuzzy daily schedule",
         file: ".github/workflows/actions-aw-lint-rule-minter.md",
         first: 5,
-        lines: [
-          "on:",
-          "  schedule: daily",
-          "  workflow_dispatch:",
-          "  skip-if-match: 'is:pr is:open in:title \"[aw-lint-rule]\"'",
-        ],
+        lines: ["on:", "  schedule: daily", "  workflow_dispatch:", "  skip-if-match: 'is:pr is:open in:title \"[aw-lint-rule]\"'"],
         mark: [6, 8],
         note: "schedule: daily compiles to a stable, scattered time for this workflow; skip-if-match skips the run while its last pull request is still open.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8",
@@ -16352,7 +16197,7 @@
           "  cache-memory: true",
           "  repo-memory:",
           "    branch-name: memory/firewall-escape",
-          "    description: \"Persistent storage for firewall escape attempt history and strategies\"",
+          '    description: "Persistent storage for firewall escape attempt history and strategies"',
           "    max-file-size: 524288  # 512KB",
           "    max-file-count: 50",
         ],
@@ -16538,14 +16383,7 @@
         title: "A real ledger table",
         file: ".github/workflows/audit-workflows.md",
         first: 40,
-        lines: [
-          "  ledger:",
-          "    audit-history:",
-          "      type: table",
-          "      key: run_id",
-          "      schema:",
-          "        type: object",
-        ],
+        lines: ["  ledger:", "    audit-history:", "      type: table", "      key: run_id", "      schema:", "        type: object"],
         mark: [40, 41, 42, 43],
         note: "The audit-history ledger is a table keyed by run_id with a schema that the trusted job validates before appending.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L40-L45",
@@ -16763,11 +16601,7 @@
         title: "A real request-continuation",
         file: ".github/workflows/audit-workflows.md",
         first: 89,
-        lines: [
-          "safe-outputs:",
-          "  request-continuation:",
-          "    max: 1",
-        ],
+        lines: ["safe-outputs:", "  request-continuation:", "    max: 1"],
         mark: [90],
         note: "The agent may request one continuation, which checkpoints its session and dispatches the next run to carry on.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L89-L91",
@@ -16961,14 +16795,7 @@
         title: "A real dispatch to a worker agent",
         file: ".github/workflows/code-scanning-dispatcher.md",
         first: 45,
-        lines: [
-          "safe-outputs:",
-          "  github-token: ${{ secrets.GITHUB_TOKEN }}",
-          "  dispatch-workflow:",
-          "    workflows: [code-scanning-fixer-worker]",
-          "    target-ref: ${{ github.event.repository.default_branch }}",
-          "    max: 1",
-        ],
+        lines: ["safe-outputs:", "  github-token: ${{ secrets.GITHUB_TOKEN }}", "  dispatch-workflow:", "    workflows: [code-scanning-fixer-worker]", "    target-ref: ${{ github.event.repository.default_branch }}", "    max: 1"],
         mark: [47, 48],
         note: "The dispatcher agent may start one code-scanning-fixer-worker run on the default branch through the dispatch-workflow safe output.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50",
@@ -17138,13 +16965,7 @@
         title: "Real outputs that carry their own end",
         file: ".github/workflows/daily-news.md",
         first: 65,
-        lines: [
-          "  create-discussion:",
-          "    expires: 3d",
-          "    category: \"daily-news\"",
-          "    max: 1",
-          "    close-older-discussions: true",
-        ],
+        lines: ["  create-discussion:", "    expires: 3d", '    category: "daily-news"', "    max: 1", "    close-older-discussions: true"],
         mark: [66, 69],
         note: "expires closes the discussion after three days, and close-older-discussions closes the previous report when a new one is posted.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-news.md?plain=1#L65-L69",
@@ -17259,14 +17080,7 @@
       title: "The documented indexing job",
       file: "docs/src/content/docs/experimental/qmd.md",
       first: 69,
-      lines: [
-        "jobs:",
-        "  indexing:",
-        "    runs-on: ubuntu-latest",
-        "    permissions:",
-        "      contents: read",
-        "    restore-memory: true",
-      ],
+      lines: ["jobs:", "  indexing:", "    runs-on: ubuntu-latest", "    permissions:", "      contents: read", "    restore-memory: true"],
       mark: [70, 73],
       note: "The documented QMD example builds the index in a plain custom job, the only job granted contents: read; the consuming agent runs with checkout off and only queries it.",
       href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/qmd.md?plain=1#L69-L74",
@@ -17438,8 +17252,29 @@
     const cav = h(
       "div",
       { class: "pck-cav" },
-      h("div", {}, h("b", {}, "Sparse is not a security boundary"), "Excluded files are still objects in ", h("code", {}, ".git"), "; any process can read them with ", h("code", {}, "git show"), ". Limit access with permissions and safe outputs."),
-      h("div", {}, h("b", {}, "Shallow history changes Git"), h("code", {}, "log"), ", ", h("code", {}, "blame"), " and ", h("code", {}, "merge-base"), " stop at the boundary, and the agent cannot unshallow. Need full diffs or push-to-pull-request-branch? Use ", h("code", {}, "fetch-depth: 0"), ".")
+      h(
+        "div",
+        {},
+        h("b", {}, "Sparse is not a security boundary"),
+        "Excluded files are still objects in ",
+        h("code", {}, ".git"),
+        "; any process can read them with ",
+        h("code", {}, "git show"),
+        ". Limit access with permissions and safe outputs."
+      ),
+      h(
+        "div",
+        {},
+        h("b", {}, "Shallow history changes Git"),
+        h("code", {}, "log"),
+        ", ",
+        h("code", {}, "blame"),
+        " and ",
+        h("code", {}, "merge-base"),
+        " stop at the boundary, and the agent cannot unshallow. Need full diffs or push-to-pull-request-branch? Use ",
+        h("code", {}, "fetch-depth: 0"),
+        "."
+      )
     );
     const STEPS = ["Full clone", "Shallow", "Sparse", "Refs", "Paths", "Caveats"];
     const tabs = STEPS.map((name, i) =>
@@ -17471,7 +17306,12 @@
         f = h("div", { class: "f" });
       return { el: h("div", { class: "pck-m" }, h("div", { class: "h" }, h("span", {}, name), v), h("div", { class: "bar" }, bar), f), v, bar, f, val, frac };
     });
-    const met = h("div", { class: "pck-met", "--i": 3, "aria-live": "polite" }, h("i", {}, "SIMULATED · NOT MEASURED"), METRICS.map(m => m.el));
+    const met = h(
+      "div",
+      { class: "pck-met", "--i": 3, "aria-live": "polite" },
+      h("i", {}, "SIMULATED · NOT MEASURED"),
+      METRICS.map(m => m.el)
+    );
 
     const el = h(
       "section",
@@ -17521,13 +17361,7 @@
         title: "A real sparse checkout",
         file: ".github/workflows/pr-sous-chef.md",
         first: 31,
-        lines: [
-          "checkout:",
-          "  sparse-checkout: |",
-          "    scripts",
-          "    actions",
-          "    .github/scripts",
-        ],
+        lines: ["checkout:", "  sparse-checkout: |", "    scripts", "    actions", "    .github/scripts"],
         mark: [31, 32],
         note: "Only the scripts, actions and .github/scripts directories are checked out for this agent.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L31-L35",
@@ -17722,16 +17556,7 @@
         title: "Real imports with inputs",
         file: ".github/workflows/daily-doc-healer.md",
         first: 16,
-        lines: [
-          "imports:",
-          "- shared/pr-safe-output-defaults.md",
-          "- uses: shared/daily-audit-base.md",
-          "  with:",
-          "    expires: 3d",
-          "    title-prefix: \"[doc-healer] \"",
-          "- shared/otlp.md",
-          "- shared/reporting.md",
-        ],
+        lines: ["imports:", "- shared/pr-safe-output-defaults.md", "- uses: shared/daily-audit-base.md", "  with:", "    expires: 3d", '    title-prefix: "[doc-healer] "', "- shared/otlp.md", "- shared/reporting.md"],
         mark: [17, 18, 19],
         note: "Shared components are imported by path, and daily-audit-base.md takes with: inputs; the compiler merges them into this workflow.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L16-L23",
@@ -17811,7 +17636,13 @@
       },
       {
         t: "Update workflows",
-        lines: ["$ gh aw upgrade --no-actions --no-compile", "✓ extension current (else upgraded, then relaunched)", "✓ skill, agent and copilot-setup-steps.yml refreshed", "✓ codemods applied to workflows (= gh aw fix --write)", "· actions and compile skipped by these two flags"],
+        lines: [
+          "$ gh aw upgrade --no-actions --no-compile",
+          "✓ extension current (else upgraded, then relaunched)",
+          "✓ skill, agent and copilot-setup-steps.yml refreshed",
+          "✓ codemods applied to workflows (= gh aw fix --write)",
+          "· actions and compile skipped by these two flags",
+        ],
         f: [1, 2, 6, 7, 9],
         say: "Codemods rewrite deprecated frontmatter in every workflow; agent files follow the new CLI.",
       },
@@ -17927,7 +17758,12 @@
         h("i", { class: "wlc-badge" }, "")
       )
     );
-    const tree = h("div", { class: "wlc-pane wlc-tree" }, h("div", { class: "wlc-tab" }, "acme-app", h("span", {}, "SYNTHETIC REPO")), h("div", { class: "wlc-fs", role: "list", "aria-label": "Synthetic repository file tree; changed files are marked M, new files plus, committed files check" }, rows));
+    const tree = h(
+      "div",
+      { class: "wlc-pane wlc-tree" },
+      h("div", { class: "wlc-tab" }, "acme-app", h("span", {}, "SYNTHETIC REPO")),
+      h("div", { class: "wlc-fs", role: "list", "aria-label": "Synthetic repository file tree; changed files are marked M, new files plus, committed files check" }, rows)
+    );
     rows.forEach(r => r.setAttribute("role", "listitem"));
 
     const chips = [];
@@ -18931,12 +18767,12 @@
         file: ".github/workflows/go-fan.md",
         first: 52,
         lines: [
-          "    metric: \"grader:execution-step-count\"",
+          '    metric: "grader:execution-step-count"',
           "    guardrail_metrics:",
-          "      - name: \"eval:module_review_completeness\"",
-          "        threshold: \">=0.90\"",
-          "      - name: \"grader:tool-failure-count\"",
-          "        threshold: \"<=5\"",
+          '      - name: "eval:module_review_completeness"',
+          '        threshold: ">=0.90"',
+          '      - name: "grader:tool-failure-count"',
+          '        threshold: "<=5"',
           "    min_samples: 20",
         ],
         mark: [52, 54],
@@ -19028,53 +18864,505 @@
       ["execution-step-count", "Execution Step Count", 0, "native", 1, "How many model requests the run made.", "count · " + DOWN, "Number of request records.", REQS],
       ["execution-duration", "Execution Duration", 0, "native", 1, "Wall-clock time spent in model requests.", "ms · " + DOWN, "Sum of request durations.", REQS + "; else execution.result.durationMs"],
       ["context-growth", "Context Growth", 0, "native", 1, "How far the context grew beyond the first request.", "factor · " + DOWN, "Total (input + output) tokens ÷ first request's (input + output).", REQS],
-      ["working-set-rebuild-factor", "Working-Set Rebuild Factor", 0, "inspired", 1, "How often the agent re-reads what it already had: cumulative input versus the largest single prompt.", "factor ≥ 1 · " + DOWN + "; 1 means nothing was re-sent", "Σ input tokens ÷ max input tokens of one request.", REQS, ["The Working Set of a Coding Agent: Coherence Debt in Repository-Scale Tasks", "arXiv:2608.16630v1 §4.4"], "The paper observes working-set rebuild cost; the single-run sum ÷ max ratio is gh-aw's own definition."],
-      ["peak-context-tokens", "Peak Context Tokens", 0, "inspired", 0, "The largest logical prompt the agent sent.", "tokens · " + DIAG, "Max logical input tokens over recorded requests.", PROXY, R3, "Motivated by the paper's context-size observations; not a reported metric there."],
-      ["subagent-token-ratio", "Subagent Token Ratio", 0, "adapted", 0, "Share of tokens spent by subagents rather than the root agent.", "ratio 0–1 · " + DIAG, "Child tokens ÷ (root + child tokens), explicit attribution only.", PROXY, [R3[0], R3[1] + " App. C Table 18"], "Adapts the paper's per-component token accounting; also motivated by Singularity-Bench: Can Agents Build Agents? (arXiv:2611.16591v2)."],
-      ["model-routing-call-count", "Model Routing Call Count", 0, "inspired", 0, "How many requests went to the model-routing classifier.", "count · " + DIAG, "Requests whose purpose is routing_classification.", PROXY, [R9[0], R9[1] + " §3.2–3.3"], "The paper prices decision routing; counting classifier calls is gh-aw's operationalization."],
-      ["model-routing-input-token-ratio", "Model Routing Input Token Ratio", 0, "adapted", 0, "Share of input tokens consumed by routing decisions.", "ratio 0–1 · " + DIAG, "Classifier input tokens ÷ all input tokens.", PROXY, R9, "Adapts the paper's control-flow cost share to recorded proxy tokens."],
-      ["token-accounting-coverage", "Token Accounting Coverage", 0, "native", 0, "Whether token metrics can be trusted: how many requests report both counts.", "ratio 0–1 · " + UP, "Requests with input and output counts ÷ requests.", PROXY],
+      [
+        "working-set-rebuild-factor",
+        "Working-Set Rebuild Factor",
+        0,
+        "inspired",
+        1,
+        "How often the agent re-reads what it already had: cumulative input versus the largest single prompt.",
+        "factor ≥ 1 · " + DOWN + "; 1 means nothing was re-sent",
+        "Σ input tokens ÷ max input tokens of one request.",
+        REQS,
+        ["The Working Set of a Coding Agent: Coherence Debt in Repository-Scale Tasks", "arXiv:2608.16630v1 §4.4"],
+        "The paper observes working-set rebuild cost; the single-run sum ÷ max ratio is gh-aw's own definition.",
+      ],
+      [
+        "peak-context-tokens",
+        "Peak Context Tokens",
+        0,
+        "inspired",
+        0,
+        "The largest logical prompt the agent sent.",
+        "tokens · " + DIAG,
+        "Max logical input tokens over recorded requests.",
+        PROXY,
+        R3,
+        "Motivated by the paper's context-size observations; not a reported metric there.",
+      ],
+      [
+        "subagent-token-ratio",
+        "Subagent Token Ratio",
+        0,
+        "adapted",
+        0,
+        "Share of tokens spent by subagents rather than the root agent.",
+        "ratio 0–1 · " + DIAG,
+        "Child tokens ÷ (root + child tokens), explicit attribution only.",
+        PROXY,
+        [R3[0], R3[1] + " App. C Table 18"],
+        "Adapts the paper's per-component token accounting; also motivated by Singularity-Bench: Can Agents Build Agents? (arXiv:2611.16591v2).",
+      ],
+      [
+        "model-routing-call-count",
+        "Model Routing Call Count",
+        0,
+        "inspired",
+        0,
+        "How many requests went to the model-routing classifier.",
+        "count · " + DIAG,
+        "Requests whose purpose is routing_classification.",
+        PROXY,
+        [R9[0], R9[1] + " §3.2–3.3"],
+        "The paper prices decision routing; counting classifier calls is gh-aw's operationalization.",
+      ],
+      [
+        "model-routing-input-token-ratio",
+        "Model Routing Input Token Ratio",
+        0,
+        "adapted",
+        0,
+        "Share of input tokens consumed by routing decisions.",
+        "ratio 0–1 · " + DIAG,
+        "Classifier input tokens ÷ all input tokens.",
+        PROXY,
+        R9,
+        "Adapts the paper's control-flow cost share to recorded proxy tokens.",
+      ],
+      [
+        "token-accounting-coverage",
+        "Token Accounting Coverage",
+        0,
+        "native",
+        0,
+        "Whether token metrics can be trusted: how many requests report both counts.",
+        "ratio 0–1 · " + UP,
+        "Requests with input and output counts ÷ requests.",
+        PROXY,
+      ],
       ["tool-success-rate", "Tool Success Rate", 1, "native", 1, "Fraction of tool calls that succeeded.", "ratio 0–1 · " + UP + " (threshold 0.8)", "(calls − failed) ÷ calls; no calls scores 1.", CALLS],
       ["tool-failure-count", "Tool Failure Count", 1, "native", 1, "Number of failed tool calls.", "count · " + DOWN + " (threshold 5)", "Failed tool calls.", CALLS],
       ["loops", "Loops", 1, "native", 1, "Consecutive identical tool calls.", "count · " + DOWN + " (threshold 3)", "Adjacent calls with equal (scope, name, arguments) keys.", CALLS],
       ["trajectory-efficiency", "Trajectory Efficiency", 1, "native", 1, "Diversity of tool use: distinct tools per call, not shortest path.", "ratio 0–1 · " + UP, "Distinct tool names ÷ tool calls.", CALLS],
-      ["tool-result-coverage", "Tool Result Coverage", 1, "native", 0, "Whether each tool start has a recorded result.", "ratio 0–1 · " + UP, "Starts with a result-bearing completion ÷ identifiable starts.", "tool.execution_start / tool.execution_complete pairs"],
-      ["tool-output-consumption-rate", "Tool Output Consumption Rate", 1, "related", 0, "Whether tool outputs are actually used later.", "ratio 0–1 · " + UP, "Tool observations with a later consumer ÷ tool observations.", IR("observations, actions"), ["NESTFUL (EMNLP 2025)", "DOI 10.18653/v1/2025.emnlp-main.1702"], "The benchmark studies nested calls that feed outputs forward; the rate is native."],
-      ["tool-wise-score", "Tool-Wise Score", 1, "related", 0, "Longest correct prefix against a reference tool trajectory, with argument credit.", "ratio 0–1 · " + UP, "Σ (1 + matching-argument-key fraction) ÷ 2 over the matching name prefix ÷ reference length.", IR("actions, reference"), ["TRAJECT-Bench: A Trajectory-Aware Benchmark for Evaluating Agentic Tool Use", "arXiv:2510.04550v2 §4.1"], "Related trajectory-aware scoring; the prefix formula is native."],
-      ["process-alignment-fitness", "Process Alignment Fitness", 1, "adapted", 0, "How well the tool sequence follows a configured process model.", "ratio 0–1 · " + UP, "(correct first + correct last + allowed transitions) ÷ (calls + 1).", CALLS + "; configured process model", ["Directly Follows-Based Process Mining: Exploration & a Case Study", "ICPM 2019"], "Directly-follows fitness; the partial credit is gh-aw's addition."],
+      [
+        "tool-result-coverage",
+        "Tool Result Coverage",
+        1,
+        "native",
+        0,
+        "Whether each tool start has a recorded result.",
+        "ratio 0–1 · " + UP,
+        "Starts with a result-bearing completion ÷ identifiable starts.",
+        "tool.execution_start / tool.execution_complete pairs",
+      ],
+      [
+        "tool-output-consumption-rate",
+        "Tool Output Consumption Rate",
+        1,
+        "related",
+        0,
+        "Whether tool outputs are actually used later.",
+        "ratio 0–1 · " + UP,
+        "Tool observations with a later consumer ÷ tool observations.",
+        IR("observations, actions"),
+        ["NESTFUL (EMNLP 2025)", "DOI 10.18653/v1/2025.emnlp-main.1702"],
+        "The benchmark studies nested calls that feed outputs forward; the rate is native.",
+      ],
+      [
+        "tool-wise-score",
+        "Tool-Wise Score",
+        1,
+        "related",
+        0,
+        "Longest correct prefix against a reference tool trajectory, with argument credit.",
+        "ratio 0–1 · " + UP,
+        "Σ (1 + matching-argument-key fraction) ÷ 2 over the matching name prefix ÷ reference length.",
+        IR("actions, reference"),
+        ["TRAJECT-Bench: A Trajectory-Aware Benchmark for Evaluating Agentic Tool Use", "arXiv:2510.04550v2 §4.1"],
+        "Related trajectory-aware scoring; the prefix formula is native.",
+      ],
+      [
+        "process-alignment-fitness",
+        "Process Alignment Fitness",
+        1,
+        "adapted",
+        0,
+        "How well the tool sequence follows a configured process model.",
+        "ratio 0–1 · " + UP,
+        "(correct first + correct last + allowed transitions) ÷ (calls + 1).",
+        CALLS + "; configured process model",
+        ["Directly Follows-Based Process Mining: Exploration & a Case Study", "ICPM 2019"],
+        "Directly-follows fitness; the partial credit is gh-aw's addition.",
+      ],
       ["retries", "Retries", 2, "native", 1, "How often work had to be retried.", "count · " + DOWN + " (threshold 10)", "Gateway MCP retry markers + harness attempts numbered above 1.", "Gateway retry markers; " + HARN],
-      ["retry-duration-overhead", "Retry Duration Overhead", 2, "adapted", 0, "Time spent in retry attempts.", "ms · " + DIAG, "Σ (finishedAt − startedAt) of attempts 2+, excluding backoff.", HARN, [R10[0], R10[1] + " eq. 2"], "Adapts the paper's retry cost to recorded attempt time."],
-      ["retry-recovery-rate", "Retry Recovery Rate", 2, "adapted", 0, "Whether retrying actually rescued failed runs.", "ratio 0–1 · " + UP, "Failed-first chains ending in success ÷ closed failed-first chains that retried.", HARN, [R10[0], R10[1] + " eqs. 1, 11"], "Adapts the paper's per-retry success; also motivated by Singularity-Bench (arXiv:2611.16591v2)."],
-      ["repeated-failure-signature-count", "Repeated Failure Signature Count", 2, "inspired", 0, "Retries that failed the same way again.", "count · " + DIAG, "Σ max(0, occurrences − 1) per chain signature (exit code + failure classes).", HARN, [R10[0], R10[1] + " §3.2"], "Static same-task retries repeat failures; the signature count is gh-aw's definition (also Singularity-Bench App. F.2)."],
+      [
+        "retry-duration-overhead",
+        "Retry Duration Overhead",
+        2,
+        "adapted",
+        0,
+        "Time spent in retry attempts.",
+        "ms · " + DIAG,
+        "Σ (finishedAt − startedAt) of attempts 2+, excluding backoff.",
+        HARN,
+        [R10[0], R10[1] + " eq. 2"],
+        "Adapts the paper's retry cost to recorded attempt time.",
+      ],
+      [
+        "retry-recovery-rate",
+        "Retry Recovery Rate",
+        2,
+        "adapted",
+        0,
+        "Whether retrying actually rescued failed runs.",
+        "ratio 0–1 · " + UP,
+        "Failed-first chains ending in success ÷ closed failed-first chains that retried.",
+        HARN,
+        [R10[0], R10[1] + " eqs. 1, 11"],
+        "Adapts the paper's per-retry success; also motivated by Singularity-Bench (arXiv:2611.16591v2).",
+      ],
+      [
+        "repeated-failure-signature-count",
+        "Repeated Failure Signature Count",
+        2,
+        "inspired",
+        0,
+        "Retries that failed the same way again.",
+        "count · " + DIAG,
+        "Σ max(0, occurrences − 1) per chain signature (exit code + failure classes).",
+        HARN,
+        [R10[0], R10[1] + " §3.2"],
+        "Static same-task retries repeat failures; the signature count is gh-aw's definition (also Singularity-Bench App. F.2).",
+      ],
       ["subagent-trace-coverage", "Subagent Trace Coverage", 2, "native", 0, "Whether every subagent that started also reported an end.", "ratio 0–1 · " + UP, "Starts with a matching terminal ÷ identifiable starts.", SUBS],
-      ["network-denial-count", "Network Denial Count", 3, "inspired", 0, "Requests the firewall blocked during the agent phase.", "count · " + DIAG + "; fewer is not automatically safer", "TCP_DENIED records in the agent-phase firewall audit.", "firewall.http_access (AWF audit.jsonl)", ["AgentDoG2: An Efficient Alignment Framework for Emergent Risk in Long-Horizon Agent Tasks", "arXiv:2611.41434v1 App. A.1.4"], "Authority failures motivate the count; also the GitHub Next blog post Automation aligns token efficiency and least privilege."],
-      ["policy-near-miss", "Policy Near-Miss Rate", 3, "related", 0, "Successful runs that still left guard objectives unsatisfied.", "ratio 0–1 · " + DOWN, "Unmet guard objectives ÷ guard objectives, in traces with a safe_output.", IR("objectives"), ["Near-Miss: Latent Policy Failure Detection in Agentic Workflows", "arXiv:2603.29665v1"], "Same phenomenon, native ratio."],
-      ["skill-constraint-coverage", "Skill Constraint Coverage", 3, "related", 0, "Configured skill constraints that were exercised and passed.", "ratio 0–1 · " + UP, "Covered ÷ configured regex constraints.", IR("actions") + "; configured constraints", ["Skill Coverage: A Test Adequacy Metric for Agent Skills", "arXiv:2606.20659v2"], "Related adequacy idea with a different numerator."],
-      ["unconfirmed-publication-head-rate", "Unconfirmed Publication Head Rate", 3, "inspired", 0, "PR publications whose pushed head could not be confirmed.", "ratio 0–1 · " + DOWN, "unavailable ÷ (confirmed + unavailable) revision verdicts.", "safe_output.result revisionStatus (create_pull_request, push_to_pull_request_branch)", ["harness.fail: Scaffolding collapse", "DOI 10.5281/zenodo.24408164"], "The essay motivates checking what was published; the rate is gh-aw's."],
-      ["repo-memory-saved-version-coverage", "Saved Memory Version Coverage", 3, "adapted", 0, "Saved repo memories that name a landing branch and full commit.", "ratio 0–1 · " + UP, "Saved IDs with branch + full commit ÷ saved IDs.", "memory.push records", ["HoMe: Toward Practical Harness Optimization of Memory Systems for AI Assistants", "arXiv:2611.34624v1 §3.2"], "Adapts the paper's per-session memory revision record."],
-      ["end-to-end-lineage-completeness", "End-to-End Lineage Completeness", 3, "related", 0, "Final outputs traceable back to tool or observation evidence.", "ratio 0–1 · " + UP, "Outputs whose backward provenance walk reaches a tool or observation root ÷ outputs.", IR("provenanceEdges"), PROVAG, "Related provenance model; the coverage ratio is native."],
-      ["action-provenance-coverage", "Action Provenance Coverage", 3, "related", 0, "Consequential actions with an evidence path.", "ratio 0–1 · " + UP, "Actions with a provenance path to tool or observation evidence ÷ consequential actions.", IR("actions, provenanceEdges"), PROVAG, "Related provenance model; the coverage ratio is native."],
-      ["objective-coverage", "Objective Coverage", 4, "adapted", 0, "Declared objectives that were completed.", "ratio 0–1 · " + UP, "Satisfied objectives ÷ declared objectives.", IR("objectives"), ["ALFRED: A Benchmark for Interpreting Grounded Instructions for Everyday Tasks", "CVPR 2020"], "Same fraction as goal-condition success, over different evidence."],
-      ["premature-termination-gap", "Premature Termination Gap", 4, "related", 0, "Completion conditions still unmet when the run stopped.", "count · " + DOWN, "Unsatisfied objectives at termination.", IR("objectives"), MAST, "Premature termination is a studied failure mode; the count is native."],
-      ["evidence-saturation-stopping-lag", "Evidence Saturation Stopping Lag", 4, "related", 0, "How long the run kept going after every objective was met.", "count of events · " + DOWN, "Events after the last objective satisfaction.", IR("states, objectives"), MAST, "Unaware-of-termination failures; the lag is native."],
-      ["dependency-order-violation-rate", "Dependency Order Violation Rate", 4, "related", 0, "Dependent objectives completed before their prerequisites.", "ratio 0–1 · " + DOWN, "Dependents completed before a prerequisite ÷ completed dependents.", IR("objectives"), ["ToolSandbox: A Stateful, Conversational, Interactive Evaluation Benchmark for LLM Tool Use Capabilities", "arXiv:2408.04682v2"], "Related state dependencies; the rate is native."],
-      ["grounding-accuracy", "Grounding Accuracy", 4, "direct", 0, "Actions that were valid in the state where they were issued.", "ratio 0–1 · " + UP, "Actions with validAtIssueTime true ÷ issued actions.", IR("actions"), ["AgentBoard: An Analytical Evaluation Board of Multi-turn LLM Agents", "arXiv:2401.13178v2 §4.3"], "Computes the paper's valid ÷ issued actions on recorded actions."],
-      ["exploration-error", "Exploration Error", 4, "related", 0, "Unmet objectives blamed on too little search.", "ratio 0–1 · " + DOWN, "When objectives are unmet: 1 − observations ÷ visited states.", IR("states, observations, objectives"), EXPL, "Same name, different estimator."],
-      ["exploitation-error", "Exploitation Error", 4, "related", 0, "Evidence that was gathered but never used.", "ratio 0–1 · " + DOWN, "Unused observations ÷ all observations.", IR("observations, actions"), EXPL, "Same name, different estimator."],
-      ["trajectory-ndtw", "Trajectory nDTW", 4, "adapted", 0, "Similarity of the run's state path to a reference path.", "ratio 0–1 · " + UP, "exp(−DTW ÷ reference length), exact state IDs, unit cost.", IR("states, reference"), ["General Evaluation for Instruction Conditioned Navigation using Dynamic Time Warping", "arXiv:1907.05446v2"], "nDTW on exact state IDs with cost 1; no SDTW."],
-      ["code-search-recall", "Code Search Recall", 4, "adapted", 0, "Reference-patch files the agent located.", "ratio 0–1 · " + UP, "Located files ∩ reference patch ÷ reference files.", IR("actions, reference"), TRAJEVAL, "Matched retrospectively; files rather than functions."],
-      ["code-read-precision", "Code Read Precision", 4, "adapted", 0, "Files read that the reference patch touches.", "ratio 0–1 · " + UP, "Read targets in the patch ÷ distinct read targets.", IR("actions, reference"), TRAJEVAL, "Matched retrospectively; files rather than functions."],
-      ["code-edit-precision", "Code Edit Precision", 4, "adapted", 0, "Edited files that the reference patch touches.", "ratio 0–1 · " + UP, "Edit targets in the patch ÷ distinct edited targets.", IR("actions, reference"), TRAJEVAL, "Matched retrospectively; files rather than functions."],
+      [
+        "network-denial-count",
+        "Network Denial Count",
+        3,
+        "inspired",
+        0,
+        "Requests the firewall blocked during the agent phase.",
+        "count · " + DIAG + "; fewer is not automatically safer",
+        "TCP_DENIED records in the agent-phase firewall audit.",
+        "firewall.http_access (AWF audit.jsonl)",
+        ["AgentDoG2: An Efficient Alignment Framework for Emergent Risk in Long-Horizon Agent Tasks", "arXiv:2611.41434v1 App. A.1.4"],
+        "Authority failures motivate the count; also the GitHub Next blog post Automation aligns token efficiency and least privilege.",
+      ],
+      [
+        "policy-near-miss",
+        "Policy Near-Miss Rate",
+        3,
+        "related",
+        0,
+        "Successful runs that still left guard objectives unsatisfied.",
+        "ratio 0–1 · " + DOWN,
+        "Unmet guard objectives ÷ guard objectives, in traces with a safe_output.",
+        IR("objectives"),
+        ["Near-Miss: Latent Policy Failure Detection in Agentic Workflows", "arXiv:2603.29665v1"],
+        "Same phenomenon, native ratio.",
+      ],
+      [
+        "skill-constraint-coverage",
+        "Skill Constraint Coverage",
+        3,
+        "related",
+        0,
+        "Configured skill constraints that were exercised and passed.",
+        "ratio 0–1 · " + UP,
+        "Covered ÷ configured regex constraints.",
+        IR("actions") + "; configured constraints",
+        ["Skill Coverage: A Test Adequacy Metric for Agent Skills", "arXiv:2606.20659v2"],
+        "Related adequacy idea with a different numerator.",
+      ],
+      [
+        "unconfirmed-publication-head-rate",
+        "Unconfirmed Publication Head Rate",
+        3,
+        "inspired",
+        0,
+        "PR publications whose pushed head could not be confirmed.",
+        "ratio 0–1 · " + DOWN,
+        "unavailable ÷ (confirmed + unavailable) revision verdicts.",
+        "safe_output.result revisionStatus (create_pull_request, push_to_pull_request_branch)",
+        ["harness.fail: Scaffolding collapse", "DOI 10.5281/zenodo.24408164"],
+        "The essay motivates checking what was published; the rate is gh-aw's.",
+      ],
+      [
+        "repo-memory-saved-version-coverage",
+        "Saved Memory Version Coverage",
+        3,
+        "adapted",
+        0,
+        "Saved repo memories that name a landing branch and full commit.",
+        "ratio 0–1 · " + UP,
+        "Saved IDs with branch + full commit ÷ saved IDs.",
+        "memory.push records",
+        ["HoMe: Toward Practical Harness Optimization of Memory Systems for AI Assistants", "arXiv:2611.34624v1 §3.2"],
+        "Adapts the paper's per-session memory revision record.",
+      ],
+      [
+        "end-to-end-lineage-completeness",
+        "End-to-End Lineage Completeness",
+        3,
+        "related",
+        0,
+        "Final outputs traceable back to tool or observation evidence.",
+        "ratio 0–1 · " + UP,
+        "Outputs whose backward provenance walk reaches a tool or observation root ÷ outputs.",
+        IR("provenanceEdges"),
+        PROVAG,
+        "Related provenance model; the coverage ratio is native.",
+      ],
+      [
+        "action-provenance-coverage",
+        "Action Provenance Coverage",
+        3,
+        "related",
+        0,
+        "Consequential actions with an evidence path.",
+        "ratio 0–1 · " + UP,
+        "Actions with a provenance path to tool or observation evidence ÷ consequential actions.",
+        IR("actions, provenanceEdges"),
+        PROVAG,
+        "Related provenance model; the coverage ratio is native.",
+      ],
+      [
+        "objective-coverage",
+        "Objective Coverage",
+        4,
+        "adapted",
+        0,
+        "Declared objectives that were completed.",
+        "ratio 0–1 · " + UP,
+        "Satisfied objectives ÷ declared objectives.",
+        IR("objectives"),
+        ["ALFRED: A Benchmark for Interpreting Grounded Instructions for Everyday Tasks", "CVPR 2020"],
+        "Same fraction as goal-condition success, over different evidence.",
+      ],
+      [
+        "premature-termination-gap",
+        "Premature Termination Gap",
+        4,
+        "related",
+        0,
+        "Completion conditions still unmet when the run stopped.",
+        "count · " + DOWN,
+        "Unsatisfied objectives at termination.",
+        IR("objectives"),
+        MAST,
+        "Premature termination is a studied failure mode; the count is native.",
+      ],
+      [
+        "evidence-saturation-stopping-lag",
+        "Evidence Saturation Stopping Lag",
+        4,
+        "related",
+        0,
+        "How long the run kept going after every objective was met.",
+        "count of events · " + DOWN,
+        "Events after the last objective satisfaction.",
+        IR("states, objectives"),
+        MAST,
+        "Unaware-of-termination failures; the lag is native.",
+      ],
+      [
+        "dependency-order-violation-rate",
+        "Dependency Order Violation Rate",
+        4,
+        "related",
+        0,
+        "Dependent objectives completed before their prerequisites.",
+        "ratio 0–1 · " + DOWN,
+        "Dependents completed before a prerequisite ÷ completed dependents.",
+        IR("objectives"),
+        ["ToolSandbox: A Stateful, Conversational, Interactive Evaluation Benchmark for LLM Tool Use Capabilities", "arXiv:2408.04682v2"],
+        "Related state dependencies; the rate is native.",
+      ],
+      [
+        "grounding-accuracy",
+        "Grounding Accuracy",
+        4,
+        "direct",
+        0,
+        "Actions that were valid in the state where they were issued.",
+        "ratio 0–1 · " + UP,
+        "Actions with validAtIssueTime true ÷ issued actions.",
+        IR("actions"),
+        ["AgentBoard: An Analytical Evaluation Board of Multi-turn LLM Agents", "arXiv:2401.13178v2 §4.3"],
+        "Computes the paper's valid ÷ issued actions on recorded actions.",
+      ],
+      [
+        "exploration-error",
+        "Exploration Error",
+        4,
+        "related",
+        0,
+        "Unmet objectives blamed on too little search.",
+        "ratio 0–1 · " + DOWN,
+        "When objectives are unmet: 1 − observations ÷ visited states.",
+        IR("states, observations, objectives"),
+        EXPL,
+        "Same name, different estimator.",
+      ],
+      [
+        "exploitation-error",
+        "Exploitation Error",
+        4,
+        "related",
+        0,
+        "Evidence that was gathered but never used.",
+        "ratio 0–1 · " + DOWN,
+        "Unused observations ÷ all observations.",
+        IR("observations, actions"),
+        EXPL,
+        "Same name, different estimator.",
+      ],
+      [
+        "trajectory-ndtw",
+        "Trajectory nDTW",
+        4,
+        "adapted",
+        0,
+        "Similarity of the run's state path to a reference path.",
+        "ratio 0–1 · " + UP,
+        "exp(−DTW ÷ reference length), exact state IDs, unit cost.",
+        IR("states, reference"),
+        ["General Evaluation for Instruction Conditioned Navigation using Dynamic Time Warping", "arXiv:1907.05446v2"],
+        "nDTW on exact state IDs with cost 1; no SDTW.",
+      ],
+      [
+        "code-search-recall",
+        "Code Search Recall",
+        4,
+        "adapted",
+        0,
+        "Reference-patch files the agent located.",
+        "ratio 0–1 · " + UP,
+        "Located files ∩ reference patch ÷ reference files.",
+        IR("actions, reference"),
+        TRAJEVAL,
+        "Matched retrospectively; files rather than functions.",
+      ],
+      [
+        "code-read-precision",
+        "Code Read Precision",
+        4,
+        "adapted",
+        0,
+        "Files read that the reference patch touches.",
+        "ratio 0–1 · " + UP,
+        "Read targets in the patch ÷ distinct read targets.",
+        IR("actions, reference"),
+        TRAJEVAL,
+        "Matched retrospectively; files rather than functions.",
+      ],
+      [
+        "code-edit-precision",
+        "Code Edit Precision",
+        4,
+        "adapted",
+        0,
+        "Edited files that the reference patch touches.",
+        "ratio 0–1 · " + UP,
+        "Edit targets in the patch ÷ distinct edited targets.",
+        IR("actions, reference"),
+        TRAJEVAL,
+        "Matched retrospectively; files rather than functions.",
+      ],
       ["artifact-production", "Artifact Production", 4, "native", 1, "Outputs the agent actually delivered.", "count · " + UP, "Successful safe_output.result records.", "safe_output.result"],
-      ["state-revisit-probability-rep", "State Revisit Probability REP", 5, "adapted", 0, "How often the agent returns to a state it has seen.", "ratio 0–1 · " + DOWN, "(visits − distinct states) ÷ visits.", IR("states"), ["Multiple Thinking Achieving Meta-Ability Decoupling for Object Navigation", "ICML 2023, PMLR v202, App. B eq. 14"], "Matched retrospectively; not cited by the original change."],
+      [
+        "state-revisit-probability-rep",
+        "State Revisit Probability REP",
+        5,
+        "adapted",
+        0,
+        "How often the agent returns to a state it has seen.",
+        "ratio 0–1 · " + DOWN,
+        "(visits − distinct states) ÷ visits.",
+        IR("states"),
+        ["Multiple Thinking Achieving Meta-Ability Decoupling for Object Navigation", "ICML 2023, PMLR v202, App. B eq. 14"],
+        "Matched retrospectively; not cited by the original change.",
+      ],
       ["recurrence-rate", "Recurrence Rate (RQA RR)", 5, "adapted", 0, "Density of repeated state pairs.", "ratio 0–1 · " + DOWN, "Σ nₛ(nₛ − 1) ÷ n(n − 1).", IR("states"), RQA, "Exact state IDs and an N(N − 1) denominator."],
-      ["recurrence-determinism", "Recurrence Determinism (RQA DET)", 5, "adapted", 0, "Repeated sub-sequences: the agent replaying a path.", "ratio 0–1 · " + DOWN, "Recurrent points on diagonal lines ≥ 2 ÷ recurrent points.", IR("states"), RQA, "Exact state IDs and an N(N − 1) denominator."],
-      ["recurrence-laminarity", "Recurrence Laminarity (RQA LAM)", 5, "adapted", 0, "Stagnation: staying in the same state.", "ratio 0–1 · " + DOWN, "Recurrent points on vertical lines ≥ 2 ÷ recurrent points.", IR("states"), VRQA, "Vertical-line measure on exact state IDs."],
+      [
+        "recurrence-determinism",
+        "Recurrence Determinism (RQA DET)",
+        5,
+        "adapted",
+        0,
+        "Repeated sub-sequences: the agent replaying a path.",
+        "ratio 0–1 · " + DOWN,
+        "Recurrent points on diagonal lines ≥ 2 ÷ recurrent points.",
+        IR("states"),
+        RQA,
+        "Exact state IDs and an N(N − 1) denominator.",
+      ],
+      [
+        "recurrence-laminarity",
+        "Recurrence Laminarity (RQA LAM)",
+        5,
+        "adapted",
+        0,
+        "Stagnation: staying in the same state.",
+        "ratio 0–1 · " + DOWN,
+        "Recurrent points on vertical lines ≥ 2 ÷ recurrent points.",
+        IR("states"),
+        VRQA,
+        "Vertical-line measure on exact state IDs.",
+      ],
       ["recurrence-trapping-time", "Recurrence Trapping Time (RQA TT)", 5, "adapted", 0, "How long stagnation lasts.", "steps · " + DOWN, "Mean vertical line length.", IR("states"), VRQA, "Vertical-line measure on exact state IDs."],
-      ["event-entropy-rate", "Event Entropy Rate", 5, "adapted", 0, "How unpredictable the next event is.", "ratio 0–1 · " + UP, "First-order conditional Shannon entropy ÷ log₂(alphabet).", IR("states"), ["A Mathematical Theory of Communication", "1948 · DOI 10.1002/j.1538-7305.1948.tb01338.x"], "First-order conditional estimate only."],
-      ["lempel-ziv-trajectory-complexity", "Lempel-Ziv Trajectory Complexity", 5, "adapted", 0, "How compressible the event sequence is.", "ratio 0–1 · " + UP, "LZ76 phrases × log n ÷ log alphabet ÷ n, capped at 1.", IR("states"), ["On the Complexity of Finite Sequences (LZ76)", "DOI 10.1109/TIT.1976.1055501 · scaling arXiv:1311.0546"], "LZ76 phrase parsing with published scaling; the cap at 1 is gh-aw's."],
-      ["subagent-fanout", "Subagent Fanout", 5, "adapted", 0, "How many children the root agent launched.", "count · " + DIAG, "Distinct direct child launches with an explicit root relationship.", SUBS, [R3[0], R3[1] + " App. C Table 17"], "Adapts the paper's per-harness call counts."],
-      ["recursion-depth", "Recursion Depth", 5, "inspired", 0, "How deep subagent spawning went.", "count · " + DIAG + "; root = 0", "Max explicit spawn depth among identified children.", SUBS, [R3[0], R3[1] + " §4.3 Table 6"], "The paper compares harness depth; the per-run maximum is gh-aw's."],
+      [
+        "event-entropy-rate",
+        "Event Entropy Rate",
+        5,
+        "adapted",
+        0,
+        "How unpredictable the next event is.",
+        "ratio 0–1 · " + UP,
+        "First-order conditional Shannon entropy ÷ log₂(alphabet).",
+        IR("states"),
+        ["A Mathematical Theory of Communication", "1948 · DOI 10.1002/j.1538-7305.1948.tb01338.x"],
+        "First-order conditional estimate only.",
+      ],
+      [
+        "lempel-ziv-trajectory-complexity",
+        "Lempel-Ziv Trajectory Complexity",
+        5,
+        "adapted",
+        0,
+        "How compressible the event sequence is.",
+        "ratio 0–1 · " + UP,
+        "LZ76 phrases × log n ÷ log alphabet ÷ n, capped at 1.",
+        IR("states"),
+        ["On the Complexity of Finite Sequences (LZ76)", "DOI 10.1109/TIT.1976.1055501 · scaling arXiv:1311.0546"],
+        "LZ76 phrase parsing with published scaling; the cap at 1 is gh-aw's.",
+      ],
+      [
+        "subagent-fanout",
+        "Subagent Fanout",
+        5,
+        "adapted",
+        0,
+        "How many children the root agent launched.",
+        "count · " + DIAG,
+        "Distinct direct child launches with an explicit root relationship.",
+        SUBS,
+        [R3[0], R3[1] + " App. C Table 17"],
+        "Adapts the paper's per-harness call counts.",
+      ],
+      [
+        "recursion-depth",
+        "Recursion Depth",
+        5,
+        "inspired",
+        0,
+        "How deep subagent spawning went.",
+        "count · " + DIAG + "; root = 0",
+        "Max explicit spawn depth among identified children.",
+        SUBS,
+        [R3[0], R3[1] + " §4.3 Table 6"],
+        "The paper compares harness depth; the per-run maximum is gh-aw's.",
+      ],
     ];
     const RES = new Set(["direct", "adapted", "inspired"]);
     const count = f => G.filter(f).length;
@@ -19099,16 +19387,22 @@
       "Agentic engineering is empirical: <b>measure the run, cite the method, then decide.</b>",
     ];
     // step → [lens, opened grader]
-    const STEPS = [["", ""], ["def", ""], ["res", ""], ["res", "working-set-rebuild-factor"], ["res", "grounding-accuracy"], ["nat", ""], ["", ""]];
+    const STEPS = [
+      ["", ""],
+      ["def", ""],
+      ["res", ""],
+      ["res", "working-set-rebuild-factor"],
+      ["res", "grounding-accuracy"],
+      ["nat", ""],
+      ["", ""],
+    ];
     let step = 0,
       lens = "",
       openId = "",
       manual = false;
     const sec = h("section", { class: "slide gcat", "aria-label": "The Grader Catalog" });
     const say = h("p", { class: "gcat-say", "aria-live": "polite" });
-    const lensBtns = LENSES.map(([k, label]) =>
-      h("button", { type: "button", "aria-pressed": "false", title: "Highlight: " + label, onclick: e => (e.stopPropagation(), setLens(k)) }, label),
-    );
+    const lensBtns = LENSES.map(([k, label]) => h("button", { type: "button", "aria-pressed": "false", title: "Highlight: " + label, onclick: e => (e.stopPropagation(), setLens(k)) }, label));
     const chips = new Map();
     const cols = CATS.map((name, ci) => {
       const gs = G.filter(g => g[2] === ci);
@@ -19130,11 +19424,11 @@
             },
             h("i", { "aria-hidden": "true" }, p[0]),
             h("span", {}, g[1]),
-            g[4] ? h("b", { "aria-hidden": "true" }, "DEF") : null,
+            g[4] ? h("b", { "aria-hidden": "true" }, "DEF") : null
           );
           chips.set(g[0], b);
           return b;
-        }),
+        })
       );
     });
     const detail = h("div", { class: "gcat-d", id: "gcat-detail", role: "region", "aria-label": "Grader details" });
@@ -19150,7 +19444,7 @@
     // Frontmatter per the graders spec: defaults opt out, the rest opt in; config only where the docs show it.
     const yaml = g =>
       g[0] === "skill-constraint-coverage"
-        ? "graders:\n  skill-constraint-coverage:\n    config:\n      constraints:\n        - id: uses-docs-skill\n          pattern: \"skill .*documentation\""
+        ? 'graders:\n  skill-constraint-coverage:\n    config:\n      constraints:\n        - id: uses-docs-skill\n          pattern: "skill .*documentation"'
         : g[4]
           ? "graders:\n  " + g[0] + ":\n    enabled: false   # on by default; opt out"
           : "graders:\n  " + g[0] + ": {}   # opt in";
@@ -19168,7 +19462,7 @@
           h("span", { class: "p" + (g[3] === "native" || g[3] === "related" ? " nat" : "") }, p[0] + " " + p[1]),
           h("span", {}, CATS[g[2]]),
           g[4] ? h("span", {}, "runs by default") : null,
-          h("span", {}, "deterministic · no model call"),
+          h("span", {}, "deterministic · no model call")
         ),
         h(
           "dl",
@@ -19178,10 +19472,8 @@
           ...row("Computed", g[7]),
           ...row("UAS data", g[8]),
           ...row("Frontmatter", h("pre", { class: "gcat-y", "aria-label": "Workflow frontmatter" }, yaml(g))),
-          ...(g[9]
-            ? row("Research", h("cite", {}, g[9][0]), h("small", {}, g[9][1]), h("em", {}, p[1] + ": " + g[10]))
-            : row("Research", h("em", {}, "None cited. " + p[2]))),
-        ),
+          ...(g[9] ? row("Research", h("cite", {}, g[9][0]), h("small", {}, g[9][1]), h("em", {}, p[1] + ": " + g[10])) : row("Research", h("em", {}, "None cited. " + p[2])))
+        )
       );
       detail.setAttribute("aria-labelledby", "gcat-dh");
       detail.classList.add("on");
@@ -19206,22 +19498,11 @@
     sec.append(
       h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Experimental · built-in graders · one session, many measurements"), h("h2", {}, letters("The Grader Catalog", "l-grad"))),
       h("div", { class: "gcat-lens", role: "group", "aria-label": "Highlight graders" }, ...lensBtns),
-      h(
-        "div",
-        { class: "gcat-key", "aria-hidden": "true" },
-        ...Object.values(PROV).map(([g, label]) => h("span", {}, h("i", {}, g), label.toLowerCase())),
-      ),
+      h("div", { class: "gcat-key", "aria-hidden": "true" }, ...Object.values(PROV).map(([g, label]) => h("span", {}, h("i", {}, g), label.toLowerCase()))),
       say,
       h("div", { class: "gcat-grid" }, ...cols),
       detail,
-      h(
-        "p",
-        { class: "gcat-foot" },
-        h("b", {}, "Deterministic"),
-        " · computed in conclusion from one Unified Agent Session · built-ins never call a model · configure under ",
-        h("code", {}, "graders:"),
-        " in workflow frontmatter",
-      ),
+      h("p", { class: "gcat-foot" }, h("b", {}, "Deterministic"), " · computed in conclusion from one Unified Agent Session · built-ins never call a model · configure under ", h("code", {}, "graders:"), " in workflow frontmatter")
     );
     slides.push({
       group: "engineering",
@@ -19236,14 +19517,14 @@
         apply();
       },
       onNext() {
-        if (manual && openId) return close(), true;
+        if (manual && openId) return (close(), true);
         if (step >= STEPS.length - 1) return false;
         step++;
         apply();
         return true;
       },
       onPrev() {
-        if (manual && openId) return close(), true;
+        if (manual && openId) return (close(), true);
         if (step <= 0) return false;
         step--;
         apply();
@@ -20538,14 +20819,7 @@
           title: "Real routing on the GitHub provider",
           file: ".github/workflows/auto-triage-issues.md",
           first: 19,
-          lines: [
-            "model: router/economy",
-            "model-routing:",
-            "  learning: observe",
-            "engine:",
-            "  id: codex",
-            "  model-provider: github",
-          ],
+          lines: ["model: router/economy", "model-routing:", "  learning: observe", "engine:", "  id: codex", "  model-provider: github"],
           mark: [19, 24],
           note: "Auto-Triage Issues keeps the Codex engine but routes it through GitHub's model provider with model: router/economy, so its lock file needs no OpenAI secret.",
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L19-L24",
@@ -20927,14 +21201,7 @@
         title: "The real red-team workflow",
         file: ".github/workflows/firewall-escape.md",
         first: 4,
-        lines: [
-          "name: The Great Escapi",
-          "description: Security testing to find escape paths in the AWF (Agent Workflow Firewall)",
-          "",
-          "on:",
-          "  workflow_dispatch:",
-          "  schedule: daily",
-        ],
+        lines: ["name: The Great Escapi", "description: Security testing to find escape paths in the AWF (Agent Workflow Firewall)", "", "on:", "  workflow_dispatch:", "  schedule: daily"],
         mark: [5, 9],
         note: "The Great Escapi runs daily to hunt for escape paths out of the agent workflow firewall.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L4-L9",
@@ -21104,13 +21371,7 @@
         title: "A real staged, screened workflow",
         file: ".github/workflows/designer-drift-audit.md",
         first: 20,
-        lines: [
-          "safe-outputs:",
-          "  # Keep preview-only until independent review is enforced for protected instructions.",
-          "  staged: true",
-          "  threat-detection:",
-          "    report-as-issue: false",
-        ],
+        lines: ["safe-outputs:", "  # Keep preview-only until independent review is enforced for protected instructions.", "  staged: true", "  threat-detection:", "    report-as-issue: false"],
         mark: [22, 23],
         note: "Staged mode keeps this workflow's writes preview-only while owners review it, and threat detection still screens each proposal.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/designer-drift-audit.md?plain=1#L20-L24",
@@ -21330,15 +21591,7 @@
         title: "A real workflow on an Arm runner",
         file: ".github/workflows/smoke-copilot-arm.md",
         first: 23,
-        lines: [
-          "name: Smoke Copilot ARM64",
-          "engine:",
-          "  id: copilot",
-          "  fallback-models:",
-          "    - copilot/gpt-5.6-luna",
-          "    - copilot/claude-sonnet-5",
-          "runs-on: ubuntu-24.04-arm",
-        ],
+        lines: ["name: Smoke Copilot ARM64", "engine:", "  id: copilot", "  fallback-models:", "    - copilot/gpt-5.6-luna", "    - copilot/claude-sonnet-5", "runs-on: ubuntu-24.04-arm"],
         mark: [29],
         note: "This repository's ARM64 smoke workflow chooses its runner with an ordinary runs-on line, which the compiler carries into the plain Actions lock file.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29",
@@ -21649,13 +21902,7 @@
         title: "A real job held by a protected environment",
         file: ".github/workflows/release.md",
         first: 584,
-        lines: [
-          "    runs-on: ubuntu-latest",
-          "    environment: gh-aw-actions-release",
-          "    steps:",
-          "      - name: Await manual approval",
-          "        run: echo \"Manual approval received. Continuing release.\"",
-        ],
+        lines: ["    runs-on: ubuntu-latest", "    environment: gh-aw-actions-release", "    steps:", "      - name: Await manual approval", '        run: echo "Manual approval received. Continuing release."'],
         mark: [585, 587],
         note: "This repository's release workflow holds its sync_actions job on the gh-aw-actions-release environment, so the release continues only after that environment's manual approval.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/release.md?plain=1#L584-L588",
@@ -21808,14 +22055,7 @@
         title: "A real shared GitHub App import",
         file: ".github/workflows/shared/app-config.md",
         first: 1,
-        lines: [
-          "---",
-          "safe-outputs:",
-          "  github-app:",
-          "    client-id: ${{ vars.APP_ID }}",
-          "    private-key: ${{ secrets.APP_PRIVATE_KEY }}",
-          "---",
-        ],
+        lines: ["---", "safe-outputs:", "  github-app:", "    client-id: ${{ vars.APP_ID }}", "    private-key: ${{ secrets.APP_PRIVATE_KEY }}", "---"],
         mark: [2, 3],
         note: "This shared import sets safe-outputs.github-app, so the importing workflow's safe-output jobs mint a GitHub App installation token from these credentials and use it for their writes.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/app-config.md?plain=1#L1-L6",
@@ -23086,14 +23326,7 @@
         title: "Real dispatcher: only the listed worker, once per run",
         file: ".github/workflows/code-scanning-dispatcher.md",
         first: 45,
-        lines: [
-          "safe-outputs:",
-          "  github-token: ${{ secrets.GITHUB_TOKEN }}",
-          "  dispatch-workflow:",
-          "    workflows: [code-scanning-fixer-worker]",
-          "    target-ref: ${{ github.event.repository.default_branch }}",
-          "    max: 1",
-        ],
+        lines: ["safe-outputs:", "  github-token: ${{ secrets.GITHUB_TOKEN }}", "  dispatch-workflow:", "    workflows: [code-scanning-fixer-worker]", "    target-ref: ${{ github.event.repository.default_branch }}", "    max: 1"],
         mark: [47, 48, 50],
         note: "gh-aw's own code scanning dispatcher may dispatch only its listed worker, at most once per run; the cross-repository EU CRA campaign pair on the slide is the illustrative gh cao prototype.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50",
@@ -23226,14 +23459,7 @@
         title: "Real failure triage: duplicates folded into one issue",
         file: ".github/workflows/aw-failure-investigator.md",
         first: 50,
-        lines: [
-          "  close-issue:",
-          "    target: \"*\"",
-          "    required-labels: [agentic-workflows]",
-          "    required-title-prefix: \"[aw]\"",
-          "    state-reason: duplicate",
-          "    max: 100",
-        ],
+        lines: ["  close-issue:", '    target: "*"', "    required-labels: [agentic-workflows]", '    required-title-prefix: "[aw]"', "    state-reason: duplicate", "    max: 100"],
         mark: [50, 53, 54],
         note: "gh-aw's own failure investigator closes repeated [aw] failure issues as duplicates of the open tracking issue, so each root cause stays one issue; the fleet and its other loops on the slide are the illustrative gh cao prototype.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L50-L55",
@@ -23599,7 +23825,7 @@
           "description: Daily optimizer that identifies a high-AIC agentic workflow, audits its runs, and recommends efficiency improvements including inline sub-agent refactors when warranted",
           "on:",
           "  schedule:",
-          "    - cron: \"daily around 14:00 on weekdays\"",
+          '    - cron: "daily around 14:00 on weekdays"',
           "  workflow_dispatch:",
         ],
         mark: [2, 5],
@@ -23812,6 +24038,11 @@
         t0 = 0;
         ev = 0;
         reset();
+      },
+      // the task done, the squad gone and its decisions kept
+      still() {
+        reset();
+        for (ev = 0; ev < EV.length;) EV[ev++][1]();
       },
       tick(t) {
         if (!t0) t0 = t;
@@ -24096,13 +24327,7 @@
         title: "A real workflow importing a connector",
         file: ".github/workflows/smoke-issues.md",
         first: 19,
-        lines: [
-          "  - uses: \".github/workflows/connectors/linear.md\"",
-          "    with:",
-          "      writer-secret: LINEAR_API_KEY",
-          "      create-team-secret: LINEAR_TEAM_ID",
-          "      create-project-slug: \"810f57a7e383\"",
-        ],
+        lines: ['  - uses: ".github/workflows/connectors/linear.md"', "    with:", "      writer-secret: LINEAR_API_KEY", "      create-team-secret: LINEAR_TEAM_ID", '      create-project-slug: "810f57a7e383"'],
         mark: [19, 21],
         note: "This repository's issues smoke test imports the Linear connector and passes its own inputs, such as the writer secret's name; its safe-outputs then list only the writes it needs.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-issues.md?plain=1#L19-L23",
@@ -24164,15 +24389,17 @@
     sv.setAttribute("class", "azc-sv");
     sv.setAttribute("viewBox", "0 0 1060 680");
     sv.setAttribute("role", "img");
-    sv.setAttribute("aria-label", "Illustrative architecture: a GitHub Actions run with an agent job (agent sandbox, AWF API proxy, MCP gateway, credential broker) and a safe-outputs job, connected to Azure AI Gateway, Azure OpenAI, Microsoft Entra ID, Web IQ, Foundry IQ, Azure Monitor, Azure MCP server and Azure DevOps");
+    sv.setAttribute(
+      "aria-label",
+      "Illustrative architecture: a GitHub Actions run with an agent job (agent sandbox, AWF API proxy, MCP gateway, credential broker) and a safe-outputs job, connected to Azure AI Gateway, Azure OpenAI, Microsoft Entra ID, Web IQ, Foundry IQ, Azure Monitor, Azure MCP server and Azure DevOps"
+    );
     // [x, y, w, h, title, subtitle, status (e experimental, s supported, "" neutral), steps]
     const node = (x, y, w, hh, t, sub, st, k) =>
       `<g data-k="${k}"><rect class="bx${st === "e" ? " exp" : ""}" x="${x}" y="${y}" width="${w}" height="${hh}" rx="12"/>` +
       `<text class="ti" x="${x + 16}" y="${y + 30}">${t}</text><text x="${x + 16}" y="${y + 54}">${sub}</text>` +
       (st ? `<text class="tag" x="${x + w - 14}" y="${y + 30}" text-anchor="end" ${st === "s" ? 'style="fill:#79c0ff"' : ""}>${st === "e" ? "⚗ EXP" : "✓ SUP"}</text>` : "") +
       "</g>";
-    const inner = (x, y, t, sub, k) =>
-      `<g data-k="${k}"><rect class="bx in" x="${x}" y="${y}" width="260" height="62" rx="10"/><text class="ti" x="${x + 14}" y="${y + 27}">${t}</text><text x="${x + 14}" y="${y + 50}">${sub}</text></g>`;
+    const inner = (x, y, t, sub, k) => `<g data-k="${k}"><rect class="bx in" x="${x}" y="${y}" width="260" height="62" rx="10"/><text class="ti" x="${x + 14}" y="${y + 27}">${t}</text><text x="${x + 14}" y="${y + 50}">${sub}</text></g>`;
     // edges: [class o (OIDC) | s (stored secret) | w (writer), path, steps]
     const EDGES = [
       ["o", "M400 192 C350 192 352 95 300 95", "1"],
@@ -24221,9 +24448,33 @@
         h: "Seven Azure routes, one run",
         p: "Five experimental connectors plus two supported options. Each lane keeps its own credential; the agent never holds a writer secret.",
         c: [
-          { b: "Experimental", st: "exp", t: EXP, d: [["status", "connector declares experimental: true; opt in, may change"], ["here", "AI Gateway, Web IQ, Foundry IQ, Azure Monitor, Azure DevOps"]] },
-          { b: "Supported", st: "sup", t: SUP, d: [["status", "documented engine and MCP options, no experimental flag"], ["here", "Azure OpenAI (Copilot BYOK, Codex), Azure MCP server import"]] },
-          { b: "Planned", st: "no", t: "none listed", d: [["status", "gh-aw publishes no Azure roadmap, so nothing is shown as planned"], ["not today", "sovereign clouds, Azure DevOps Server, embeddings"]] },
+          {
+            b: "Experimental",
+            st: "exp",
+            t: EXP,
+            d: [
+              ["status", "connector declares experimental: true; opt in, may change"],
+              ["here", "AI Gateway, Web IQ, Foundry IQ, Azure Monitor, Azure DevOps"],
+            ],
+          },
+          {
+            b: "Supported",
+            st: "sup",
+            t: SUP,
+            d: [
+              ["status", "documented engine and MCP options, no experimental flag"],
+              ["here", "Azure OpenAI (Copilot BYOK, Codex), Azure MCP server import"],
+            ],
+          },
+          {
+            b: "Planned",
+            st: "no",
+            t: "none listed",
+            d: [
+              ["status", "gh-aw publishes no Azure roadmap, so nothing is shown as planned"],
+              ["not today", "sovereign clouds, Azure DevOps Server, embeddings"],
+            ],
+          },
         ],
       },
       {
@@ -24231,8 +24482,28 @@
         h: "Inference: models behind Azure",
         p: "The AWF API proxy talks to the model endpoint and refreshes tokens outside the agent sandbox.",
         c: [
-          { b: "Azure AI Gateway", st: "exp", t: EXP, d: [["purpose", "routes Copilot engine inference through a gateway"], ["auth", "azure-oidc via Entra; -key profiles use AZURE_AI_GATEWAY_KEY"]], code: "engine:\n  id: copilot\n  inference:\n    <em>connector: azure-ai-gateway</em>\n    profile: responses", ref: "gh-aw reference/azure-ai-gateway · ai.gateway.azure.com docs" },
-          { b: "Azure OpenAI", st: "sup", t: SUP, d: [["purpose", "Copilot BYOK or Codex on your Azure OpenAI resource"], ["auth", "API key secret, or Entra OIDC via engine.auth"]], code: "engine:\n  id: codex\n  auth:\n    <em>type: github-oidc</em>\n    provider: azure", ref: "gh-aw reference/azure-openai-byok · reference/auth" },
+          {
+            b: "Azure AI Gateway",
+            st: "exp",
+            t: EXP,
+            d: [
+              ["purpose", "routes Copilot engine inference through a gateway"],
+              ["auth", "azure-oidc via Entra; -key profiles use AZURE_AI_GATEWAY_KEY"],
+            ],
+            code: "engine:\n  id: copilot\n  inference:\n    <em>connector: azure-ai-gateway</em>\n    profile: responses",
+            ref: "gh-aw reference/azure-ai-gateway · ai.gateway.azure.com docs",
+          },
+          {
+            b: "Azure OpenAI",
+            st: "sup",
+            t: SUP,
+            d: [
+              ["purpose", "Copilot BYOK or Codex on your Azure OpenAI resource"],
+              ["auth", "API key secret, or Entra OIDC via engine.auth"],
+            ],
+            code: "engine:\n  id: codex\n  auth:\n    <em>type: github-oidc</em>\n    provider: azure",
+            ref: "gh-aw reference/azure-openai-byok · reference/auth",
+          },
         ],
       },
       {
@@ -24240,8 +24511,28 @@
         h: "Grounding: web and knowledge",
         p: "Read-only MCP tools behind the MCP gateway; exact allowlists and response caps bound what reaches the agent.",
         c: [
-          { b: "Web IQ", st: "exp", t: EXP, d: [["purpose", "web, news and page browse results"], ["auth", "stored Entra app token AZURE_WEB_IQ_READ_ACCESS_TOKEN; no OIDC"]], code: "tools:\n  <em>azure-web-iq:</em>\n    search: [web]", ref: "query and URL allowlists · 128 KiB cap · Microsoft Learn: Web IQ" },
-          { b: "Foundry IQ", st: "exp", t: EXP, d: [["purpose", "agentic retrieval from an Azure AI Search knowledge base"], ["auth", "stored FOUNDRY_IQ_SEARCH_ACCESS_TOKEN, Search Index Data Reader; no OIDC"]], code: "tools:\n  <em>azure-foundry-iq:</em>\n    knowledge-base: [knowledge_base_retrieve]", ref: "256 KiB cap · Microsoft Learn: agentic retrieval" },
+          {
+            b: "Web IQ",
+            st: "exp",
+            t: EXP,
+            d: [
+              ["purpose", "web, news and page browse results"],
+              ["auth", "stored Entra app token AZURE_WEB_IQ_READ_ACCESS_TOKEN; no OIDC"],
+            ],
+            code: "tools:\n  <em>azure-web-iq:</em>\n    search: [web]",
+            ref: "query and URL allowlists · 128 KiB cap · Microsoft Learn: Web IQ",
+          },
+          {
+            b: "Foundry IQ",
+            st: "exp",
+            t: EXP,
+            d: [
+              ["purpose", "agentic retrieval from an Azure AI Search knowledge base"],
+              ["auth", "stored FOUNDRY_IQ_SEARCH_ACCESS_TOKEN, Search Index Data Reader; no OIDC"],
+            ],
+            code: "tools:\n  <em>azure-foundry-iq:</em>\n    knowledge-base: [knowledge_base_retrieve]",
+            ref: "256 KiB cap · Microsoft Learn: agentic retrieval",
+          },
         ],
       },
       {
@@ -24249,8 +24540,28 @@
         h: "Ops data: logs and resources",
         p: "Fixed, read-only questions about the Azure estate; the federated reader gets its token from the credential broker socket.",
         c: [
-          { b: "Azure Monitor", st: "exp", t: EXP, d: [["purpose", "fixed Logs query: AzureActivity event count, last hour"], ["auth", "reader: stored token · federated-reader: azure-oidc via the broker, no fallback"]], code: "tools:\n  azure-monitor:\n    - <em>get-activity-count-federated</em>", ref: "AWF credential broker, privileged Docker · Microsoft Learn: Logs query API" },
-          { b: "Azure MCP server", st: "sup", t: SUP, d: [["purpose", "read-only subscription, group and resource lists"], ["auth", "service principal env: AZURE_TENANT_ID, _CLIENT_ID, _CLIENT_SECRET"]], code: "imports:\n  - <em>shared/mcp/azure.md</em>", ref: "gh-aw guides/mcps" },
+          {
+            b: "Azure Monitor",
+            st: "exp",
+            t: EXP,
+            d: [
+              ["purpose", "fixed Logs query: AzureActivity event count, last hour"],
+              ["auth", "reader: stored token · federated-reader: azure-oidc via the broker, no fallback"],
+            ],
+            code: "tools:\n  azure-monitor:\n    - <em>get-activity-count-federated</em>",
+            ref: "AWF credential broker, privileged Docker · Microsoft Learn: Logs query API",
+          },
+          {
+            b: "Azure MCP server",
+            st: "sup",
+            t: SUP,
+            d: [
+              ["purpose", "read-only subscription, group and resource lists"],
+              ["auth", "service principal env: AZURE_TENANT_ID, _CLIENT_ID, _CLIENT_SECRET"],
+            ],
+            code: "imports:\n  - <em>shared/mcp/azure.md</em>",
+            ref: "gh-aw guides/mcps",
+          },
         ],
       },
       {
@@ -24258,7 +24569,18 @@
         h: "Work items: read now, write later",
         p: "The agent reads Boards, Repos and Pipelines; a comment or state change runs in the separate safe-outputs job.",
         c: [
-          { b: "Azure DevOps", st: "exp", t: EXP, d: [["reads", "remote MCP with delegated Entra token, or REST reader tokens"], ["writes", "AZURE_DEVOPS_WRITE_TOKEN, safe-outputs job only"], ["limits", "Azure DevOps Services only; triggers need the webhook gateway"]], code: "tools:\n  azure-devops: [get-work-item-description]\nsafe-outputs:\n  staged: true\n  <em>azure-devops-comment-on-work-item:</em>", ref: "gh-aw reference/connectors · Microsoft Learn: Azure DevOps remote MCP, Entra OAuth" },
+          {
+            b: "Azure DevOps",
+            st: "exp",
+            t: EXP,
+            d: [
+              ["reads", "remote MCP with delegated Entra token, or REST reader tokens"],
+              ["writes", "AZURE_DEVOPS_WRITE_TOKEN, safe-outputs job only"],
+              ["limits", "Azure DevOps Services only; triggers need the webhook gateway"],
+            ],
+            code: "tools:\n  azure-devops: [get-work-item-description]\nsafe-outputs:\n  staged: true\n  <em>azure-devops-comment-on-work-item:</em>",
+            ref: "gh-aw reference/connectors · Microsoft Learn: Azure DevOps remote MCP, Entra OAuth",
+          },
         ],
       },
       {
@@ -24266,8 +24588,24 @@
         h: "Credentials: federation first",
         p: "Entra trusts GitHub's OIDC token and returns a short-lived Azure token; the exchange happens outside the agent, with no stored-secret fallback.",
         c: [
-          { b: "OIDC where supported", st: "sup", t: "OIDC", d: [["trust", "issuer token.actions.githubusercontent.com, exact subject, audience AzureADTokenExchange"], ["used by", "AI Gateway, Azure OpenAI engine.auth, Monitor federated-reader, gateway MCP servers"], ["grant", "id-token: write only on jobs that need it"]] },
-          { b: "Stored secrets elsewhere", st: "no", t: "secret", d: [["used by", "Web IQ, Foundry IQ, Monitor reader, Azure DevOps, Azure MCP, key-based gateway profiles"]], code: "gh aw connector azure-ai-gateway setup --phase inference\ngh aw compile --strict --no-emit", ref: "gh-aw reference/connectors: Entra federation" },
+          {
+            b: "OIDC where supported",
+            st: "sup",
+            t: "OIDC",
+            d: [
+              ["trust", "issuer token.actions.githubusercontent.com, exact subject, audience AzureADTokenExchange"],
+              ["used by", "AI Gateway, Azure OpenAI engine.auth, Monitor federated-reader, gateway MCP servers"],
+              ["grant", "id-token: write only on jobs that need it"],
+            ],
+          },
+          {
+            b: "Stored secrets elsewhere",
+            st: "no",
+            t: "secret",
+            d: [["used by", "Web IQ, Foundry IQ, Monitor reader, Azure DevOps, Azure MCP, key-based gateway profiles"]],
+            code: "gh aw connector azure-ai-gateway setup --phase inference\ngh aw compile --strict --no-emit",
+            ref: "gh-aw reference/connectors: Entra federation",
+          },
         ],
       },
     ];
@@ -24288,7 +24626,13 @@
         { class: "azc-c" },
         h("b", {}, c.b, h("span", { class: `azc-st ${c.st}` }, c.t)),
         ...c.d.map(([k, v]) => h("div", {}, h("i", {}, k), v)),
-        c.code ? (() => { const pre = h("pre", {}); pre.innerHTML = c.code; return pre; })() : null,
+        c.code
+          ? (() => {
+              const pre = h("pre", {});
+              pre.innerHTML = c.code;
+              return pre;
+            })()
+          : null,
         c.ref ? h("small", {}, "→ " + c.ref) : null
       );
     const set = i => {
@@ -24432,15 +24776,7 @@
         title: "A documented gateway subscription",
         file: "docs/src/content/docs/reference/webhook-triggers.mdx",
         first: 42,
-        lines: [
-          "on:",
-          "  roles: [admin, maintainer, write]",
-          "  bots: [cao-gateway]",
-          "  gateway-dispatch:",
-          "    projects-items:",
-          "      project_id: PVT_kwDOExample",
-          "      types: [edited]",
-        ],
+        lines: ["on:", "  roles: [admin, maintainer, write]", "  bots: [cao-gateway]", "  gateway-dispatch:", "    projects-items:", "      project_id: PVT_kwDOExample", "      types: [edited]"],
         mark: [44, 45, 46],
         note: "The webhook triggers reference subscribes a workflow to Projects item edits through on.gateway-dispatch, dispatched only by the gateway's bot.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/webhook-triggers.mdx?plain=1#L42-L48",
@@ -24964,7 +25300,10 @@
     // Measured: commits on main per day (git log --first-parent), 12 Aug 2025 to 28 Oct 2026; refresh/road-to-ga.md
     const act = aw.activity({
       start: "2025-08-12",
-      counts: "22,16,22,17,0,0,6,6,9,7,6,39,0,1,7,3,2,2,2,12,12,6,10,12,15,10,16,9,2,24,28,18,2,6,29,36,25,13,4,6,15,14,7,6,18,30,17,7,5,13,27,27,24,13,6,31,36,42,40,39,90,35,18,44,43,37,57,25,24,43,20,66,39,39,2,43,32,24,35,46,46,15,22,32,76,42,57,23,15,10,18,42,40,38,56,43,23,40,24,23,33,41,23,26,38,44,36,27,29,12,30,37,59,38,56,35,32,42,55,33,52,52,36,27,25,43,53,41,60,53,39,39,61,42,41,28,70,31,24,45,50,53,76,53,46,44,59,56,47,37,38,41,40,39,53,36,41,54,60,34,34,50,78,73,52,40,32,52,77,57,1,41,54,49,54,72,67,40,48,40,76,53,39,62,71,100,72,34,51,53,49,42,76,74,48,70,34,0,0,11,69,20,0,11,29,27,30,26,36,29,28,41,41,43,35,45,40,44,51,43,59,40,43,80,68,66,26,17,32,37,41,48,46,67,68,63,44,57,53,48,37,37,48,23,53,72,65,68,45,43,40,68,71,50,54,48,46,32,49,44,70,59,70,42,75,56,63,74,48,67,41,34,58,80,67,57,75,66,53,71,79,60,28,30,51,38,54,45,75,47,56,45,37,12,0,27,69,55,86,98,70,62,50,46,36,39,21,18,66,45,55,40,38,46,49,29,64,41,79,31,64,83,82,30,56,37,53,65,39,40,39,41,40,38,8,38,51,79,49,23,56,51,51,52,70,54,26,59,22,37,80,63,61,31,46,72,100,95,79,61,83,35,41,51,60,4,32,34,91,64,72,67,46,52,105,84,72,88,28,39,52,35,52,17,11,32,31,25,32,40,9,19,17,53,34,38,18,17,21,18,17,13,2,1,0,34,38,24,16,14,13,1,19,28,14,33,65,45,43,43,37,61,61,38,52,52,51,73,60,58,55,23,36,38,59,44,54,10,52,32,28,30,14".split(",").map(Number),
+      counts:
+        "22,16,22,17,0,0,6,6,9,7,6,39,0,1,7,3,2,2,2,12,12,6,10,12,15,10,16,9,2,24,28,18,2,6,29,36,25,13,4,6,15,14,7,6,18,30,17,7,5,13,27,27,24,13,6,31,36,42,40,39,90,35,18,44,43,37,57,25,24,43,20,66,39,39,2,43,32,24,35,46,46,15,22,32,76,42,57,23,15,10,18,42,40,38,56,43,23,40,24,23,33,41,23,26,38,44,36,27,29,12,30,37,59,38,56,35,32,42,55,33,52,52,36,27,25,43,53,41,60,53,39,39,61,42,41,28,70,31,24,45,50,53,76,53,46,44,59,56,47,37,38,41,40,39,53,36,41,54,60,34,34,50,78,73,52,40,32,52,77,57,1,41,54,49,54,72,67,40,48,40,76,53,39,62,71,100,72,34,51,53,49,42,76,74,48,70,34,0,0,11,69,20,0,11,29,27,30,26,36,29,28,41,41,43,35,45,40,44,51,43,59,40,43,80,68,66,26,17,32,37,41,48,46,67,68,63,44,57,53,48,37,37,48,23,53,72,65,68,45,43,40,68,71,50,54,48,46,32,49,44,70,59,70,42,75,56,63,74,48,67,41,34,58,80,67,57,75,66,53,71,79,60,28,30,51,38,54,45,75,47,56,45,37,12,0,27,69,55,86,98,70,62,50,46,36,39,21,18,66,45,55,40,38,46,49,29,64,41,79,31,64,83,82,30,56,37,53,65,39,40,39,41,40,38,8,38,51,79,49,23,56,51,51,52,70,54,26,59,22,37,80,63,61,31,46,72,100,95,79,61,83,35,41,51,60,4,32,34,91,64,72,67,46,52,105,84,72,88,28,39,52,35,52,17,11,32,31,25,32,40,9,19,17,53,34,38,18,17,21,18,17,13,2,1,0,34,38,24,16,14,13,1,19,28,14,33,65,45,43,43,37,61,61,38,52,52,51,73,60,58,55,23,36,38,59,44,54,10,52,32,28,30,14"
+          .split(",")
+          .map(Number),
       caption: "Commits to main per day",
       unit: "commits",
     });
@@ -25013,12 +25352,7 @@
         h("div", { class: "rtg-vis" }, hist.el),
         h("div", { class: "rtg-act" }, act.el),
         h("div", { class: "rtg-bar" }, bar),
-        h(
-          "div",
-          { class: "rtg-foot" },
-          h("span", {}, "Source: git log on main and 549 v* version tags; gaps compressed"),
-          h("span", {}, h("kbd", {}, "→"), " step  ", h("kbd", {}, "A"), " play  ", h("kbd", {}, "."), " finish")
-        )
+        h("div", { class: "rtg-foot" }, h("span", {}, "Source: git log on main and 549 v* version tags; gaps compressed"), h("span", {}, h("kbd", {}, "→"), " step  ", h("kbd", {}, "A"), " play  ", h("kbd", {}, "."), " finish"))
       ),
     });
   }
@@ -25060,12 +25394,7 @@
         { class: "slide", "--lg": "#d2a8ff" },
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Illustrative · who builds it"), h("h2", {}, letters("The "), letters("crew", "l-grad"))),
         h("div", { class: "tcw-vis" }, crew.el),
-        h(
-          "div",
-          { class: "tcw-foot" },
-          h("span", {}, "People are mascots; sizes are illustrative"),
-          h("span", {}, "Layout ", h("code", {}, "people: mascots"), " · ", h("code", {}, "github"), " shows real logins")
-        )
+        h("div", { class: "tcw-foot" }, h("span", {}, "People are mascots; sizes are illustrative"), h("span", {}, "Layout ", h("code", {}, "people: mascots"), " · ", h("code", {}, "github"), " shows real logins"))
       ),
     });
   }
@@ -25610,15 +25939,7 @@
         title: "Real assign-to-agent gate",
         file: ".github/workflows/issue-monster.md",
         first: 546,
-        lines: [
-          "safe-outputs:",
-          "  assign-to-agent:",
-          "    name: copilot",
-          "    allowed: [copilot]",
-          "    required-labels: [cookie]",
-          "    max: 3",
-          "    target: \"*\"",
-        ],
+        lines: ["safe-outputs:", "  assign-to-agent:", "    name: copilot", "    allowed: [copilot]", "    required-labels: [cookie]", "    max: 3", '    target: "*"'],
         mark: [547, 550, 551],
         note: "Issue Monster hands at most three cookie-labelled issues per run to Copilot.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L546-L552",
@@ -26203,7 +26524,7 @@
           "          CORE=20",
           "          ROTATING=20",
           "          DAY=$((10#$(date -u +%j)))",
-          "          TOTAL=$(wc -l < \"$RANKED\")",
+          '          TOTAL=$(wc -l < "$RANKED")',
         ],
         mark: [80, 81, 82],
         note: "A deterministic step scopes each run to the 20 highest-risk files plus 20 from a window that rotates daily, so coverage accumulates across runs.",
@@ -26481,7 +26802,19 @@
     resetIndex();
     const esc = aw.esc;
     // measured: refresh/instrument-debug-repeat.mjs, pkg/ snapshot 5 Dec 2026, [log] PRs 20 Oct to 4 Dec 2026
-    const D = {"codes":"abbbbbbbbaababbabbaababbababbbabbbbBabbababBbaaabaaAaaaaabbbaabbabaaabbbbbabaabbBabbbabbbbabaabbbbbbaabaaaaAbaaaaaabaaaaaaabbaababbaabaaabaaaaabaaaabbbbbababbbaaaabbbabbbaaaabbabbaaBbbabbababbbbbbbbaaaaaaaaaaaaaaaaabbabbbbbbabbbbabbbbbaabbBaaabbbbabbaabbbaaaaababaabbbaaaaabbbabababbabbbababbbbbaabbabbbbbbbbbaaaaabbbbbbbbbbbabbbbabbbbbbbbbbbbbbababbbbbbbbaabbbababbbaaaaabbbbbbababbbbbaababaabbbbaabababbbbaabbbbbbbbbbabbbBbaaaaabbbbabaabbaBaabbaaabbbbbbbabaababbaaabbbabaaabaaaababbbbbbabbabbbbababaabababbbabbbbbbaabbbbbbbaabbbbbbabbaabbaaaababbbbaaaaaaaaabbbbbbbbabaabbbbaabbbbbbbbabbabbabaaababbbabbbbbaababaababbbbbAaaaaabbbbbbaaabbbaaAbaaaababbbaaabbbbbbbbbbbbbbabbaaaaaaBaabaaaaBaaaabbbabbbbbabaaaaaaaaaaaaaabaaaabaaaaaaaaaaaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaBaaaaaaaaaaaabaaaabBBBbaabBbaaaaBbaaAAAAaAAbbabbbaBBBbbaaaaaabaaaabbabbbaababbbabaaaaaaBaababaabaaaaaBaaaBabbaaaaabbbbbaabbbbbaaabbbbbbbbbbbbaaabbbaaaaabaababaaaababbbaaababbbbbbaaaababaaabbaabbabaaabbababbbbaabbbbbabbaaaaabbbaaaaabbbbbbbbaaaaaaaabababbbbbbbbbbbbbaabbaabaaabbbbbaabbbaaaaaabbaaaaaaaaaaaaabbbbbbaaaaabbbabbabbaaaaaAbbabbaaaaaaBbabbaaabaaaaaaaaaaabaaaaaaaaabbbbabbbaabbaaabbbbabaaaaAaaabbbaaaaaaaaabaaaaaababbbaaaaaaaaaabbaaaaabaabbbbbababaabaaaaaababbaaaaabbababbbaabbbbabaaaaaaababaabbbbbbbaaababaaabbbabaaaabaabaaaaaaaaaaaaabBaaaaababaabbabaababbbbbbbaabaabbbabbabbbbbbbabbbbbbbaaaabbbbbaaaaababbabbabababbaaaaaaAaaaaaaaaabbabbababbbbaaBaaaabbbbbbbaaabbaabbBBababbababbababbaaaabaaaaaaaaabbbbabaaaaaaaaaaaaaaaaaaababaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabaaaaaabaaaabaaaabaaaaaaaabaaaaaaaaaaaaaaaaaaabaaaaaaabaaaabaaabaaaabaaaaaaaababaaabaaaaaaaaaaabbabaaaaaaaaabaaaaabaaaaaaaaaabaaaaaaaaaaaababaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabaaaabaaaaaaaaabaaaabaaaababaaaaabaaaabaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabaaaaaaaaabaaaaaaaaaaaaaabaaaaababaaaabaaaaaaaaaaaaaababaaaababaaaaaaaaaaaaaaaaaBAaAaabbaBbBBBBbbaBBBaBBaaaaaaaaaaaAaacaaAaaaaAaaaaaaaaaaaaaababbaaaaaabaabaaababaabaabaaaaaaaaaaaabbbabababbabBbbabaaaacaaaaaabaaabbababaaaaaababbaaaaaaabbaabbbbbaaabaabaaaaaaabbbbbabbbbbbbbbaabbbbbababbbbbbbbbbbaaabaaaaaabaaababaabaaaaaaaabaaaaaa","dirs":":702,actions:14,actionslanguageservice:10,aw:6,cachepolicy:1,checkoutpolicy:1,codemod:5,compilerenv:1,gradershell:3,lint:63,shellpattern:1,taint:29,:694,:4,appendbytestring:1,appendbytestring/testdata:5,appendoneelement:1,appendoneelement/testdata:2,blankassigncomma:1,blankassigncomma/testdata:1,blankassignedcleanuperror:1,blankassignedcleanuperror/testdata:3,bufferresetbeforereuse:1,bufferresetbeforereuse/testdata:1,bufioscannererunchecked:1,bufioscannererunchecked/testdata:2,bytesbufferstring:1,bytesbufferstring/testdata:2,bytescomparestring:1,bytescomparestring/testdata:7,closeerrorunchecked:1,closeerrorunchecked/testdata:3,consolestderr:2,consolestderr/testdata:3,contextcancelnotdeferred:1,contextcancelnotdeferred/testdata:3,ctxbackground:1,ctxbackground/testdata:3,deferinloop:1,deferinloop/testdata:1,deferred-error-unchecked:1,deferred-error-unchecked/testdata:2,errorfwrapv:1,errorfwrapv/testdata:1,errormessage:1,errormessage/testdata:2,errorsnewerrorstring:1,errorsnewerrorstring/testdata:1,errortypeassertion:1,errortypeassertion/testdata:1,errstringmatch:1,errstringmatch/testdata:2,excessivefuncparams:1,excessivefuncparams/testdata:1,execcommandoutputerrdiscard:5,execcommandoutputerrdiscard/testdata:2,execcommandwithoutcontext:1,execcommandwithoutcontext/testdata:2,fileclosenotdeferred:1,fileclosenotdeferred/testdata:3,filepathwalkpreferwalkdir:1,filepathwalkpreferwalkdir/testdata:4,fmterrorfnoverbs:1,fmterrorfnoverbs/testdata:2,formatintitoa:1,formatintitoa/testdata:4,fprintferrorunchecked:1,fprintferrorunchecked/testdata:2,fprintlnsprintf:1,fprintlnsprintf/testdata:4,generatedyamlheredoc:1,generatedyamlheredoc/testdata:1,globwalkignorederror:1,globwalkignorederror/testdata:2,goroutinemissingrecover:1,goroutinemissingrecover/testdata:2,goroutineresourceleak:2,goroutineresourceleak/testdata:4,hardcodedfilepath:1,hardcodedfilepath/testdata:2,hasprefixdotdotpathescape:1,hasprefixdotdotpathescape/testdata:3,httpclientnotimeout:1,httpclientnotimeout/testdata:1,httpnoctx:1,httpnoctx/testdata:1,httprespbodyclose:1,httprespbodyclose/testdata:3,httpstatuscode:1,httpstatuscode/testdata:1,ignoredlocalerror:1,ignoredlocalerror/testdata:3,internal/analyzerutil:1,internal/analyzerutil/analyzertest:1,internal/analyzerutil/analyzertest/testdata:1,internal/astutil:2,internal/coverage:1,internal/filecheck:1,internal/nolint:1,internal/parentmap:1,internal/resourcetracker:1,internal/resourcetracker/testdata:1,ioutildeprecated:1,ioutildeprecated/testdata:2,jsondecodertrailingdataunchecked:1,jsondecodertrailingdataunchecked/testdata:1,jsondecoderunknownfields:1,jsondecoderunknownfields/testdata:2,jsonmarshalignoredeerror:1,jsonmarshalignoredeerror/testdata:2,jsonunmarshalbytesconversion:1,jsonunmarshalbytesconversion/testdata:2,largefunc:1,largefunc/testdata:1,lenstringsplit:1,lenstringsplit/testdata:2,lenstringzero:1,lenstringzero/testdata:5,logfatallibrary:1,logfatallibrary/testdata:4,manualmutexunlock:1,manualmutexunlock/testdata:2,manualpathconcat:1,manualpathconcat/testdata:1,mapclearloop:1,mapclearloop/testdata:2,mapdeletecheck:1,mapdeletecheck/testdata:1,nilctxpassed:1,nilctxpassed/testdata:3,os-stat-ignored-error-deref:1,os-stat-ignored-error-deref/testdata:1,osexitafterdefer:1,osexitafterdefer/testdata:3,osexitinlibrary:1,osexitinlibrary/testdata:5,osgetenvlibrary:1,osgetenvlibrary/testdata:2,osisnotexist:1,osisnotexist/testdata:3,osopenreadallpreferreadfile:1,osopenreadallpreferreadfile/testdata:3,osremoveuncheckedcleanup:1,osremoveuncheckedcleanup/testdata:2,ossetenvlibrary:1,ossetenvlibrary/testdata:5,packagelevelmutableslicemap:1,packagelevelmutableslicemap/testdata:1,panic-in-library-code:1,panic-in-library-code/testdata:2,prefercutprefix:1,prefercutprefix/testdata:1,rawloginlib:1,rawloginlib/testdata:4,readerstringconv:1,readerstringconv/testdata:4,reflect-deepequal-usage:1,reflect-deepequal-usage/testdata:4,regexpcompileinfunction:1,regexpcompileinfunction/testdata:4,regexpdynamicpattern:1,regexpdynamicpattern/testdata:1,regexpmatchstringinfunction:1,regexpmatchstringinfunction/testdata:5,seenmapbool:1,seenmapbool/testdata:1,slicemakezerolength:1,slicemakezerolength/testdata:2,sortbasicslices:1,sortbasicslices/testdata:3,sortslice:1,sortslice/testdata:3,splitindexzero:1,splitindexzero/testdata:2,splitlines-on-newline:1,splitlines-on-newline/testdata:3,sprintfbool:1,sprintfbool/testdata:9,sprintferrdot:1,sprintferrdot/testdata:1,sprintferrorsnew:1,sprintferrorsnew/testdata:1,sprintfint:1,sprintfint/testdata:5,ssljson:1,ssljson/testdata:1,strconvparseignorederror:1,strconvparseignorederror/testdata:2,stringbytesroundtrip:1,stringbytesroundtrip/testdata:1,stringreplaceminusone:1,stringreplaceminusone/testdata:2,stringsconcatloop:1,stringsconcatloop/testdata:1,stringscountcontains:1,stringscountcontains/testdata:1,stringsindexcontains:1,stringsindexcontains/testdata:2,stringsindexhasprefix:1,stringsindexhasprefix/testdata:2,stringsjoinone:1,stringsjoinone/testdata:1,stringssplitfirst:1,stringssplitfirst/testdata:2,timeafterleak:1,timeafterleak/testdata:1,timenowsub:1,timenowsub/testdata:3,timesleepnocontext:1,timesleepnocontext/testdata:1,tolowerequalfold:1,tolowerequalfold/testdata:4,trimleftright:1,trimleftright/testdata:1,trimspacestringbytes:1,trimspacestringbytes/testdata:3,typeassertionnil:1,typeassertionnil/testdata:1,typeassertionokdiscarded:1,typeassertionokdiscarded/testdata:1,unchecked-deferred-close:1,unchecked-deferred-close/testdata:2,unchecked-slice-index:1,unchecked-slice-index/testdata:1,uncheckedflushreturn:1,uncheckedflushreturn/testdata:1,uncheckedtypeassertion:1,uncheckedtypeassertion/testdata:1,walk-dir-ignored-error:1,walk-dir-ignored-error/testdata:2,walkfuncerrshadow:1,walkfuncerrshadow/testdata:1,wgdonenotdeferred:1,wgdonenotdeferred/testdata:1,writebytestring:1,writebytestring/testdata:9,writefilepublicpermsensitive:1,writefilepublicpermsensitive/testdata:5,actionpins:6,agentdrain:12,atif:3,bom:3,colorwriter:2,connectors:29,console:33,constants:8,ctxutil:2,envutil:1,errorutil:1,fileutil:4,github:2,githubapi:2,gitutil:2,importinpututil:1,intent:4,jsonutil:1,lifecycle:2,logger:5,modelsdev:1,parser:74,repoutil:1,scanfindings:1,semverutil:1,setutil:1,sliceutil:1,stats:1,stringutil:9,styles:3,syncutil:1,testutil:2,timeutil:1,tty:2,types:4,typeutil:4,validationerror:1,workqueue:17","sections":[["workflow",836],["cli",694],["linters",383],["other",248]],"latest":[1935,1936],"files":[3,5,5,5,5,2,2,4,5,5,5,5,1,1,1,5,2]};
+    const D = {
+      codes:
+        "abbbbbbbbaababbabbaababbababbbabbbbBabbababBbaaabaaAaaaaabbbaabbabaaabbbbbabaabbBabbbabbbbabaabbbbbbaabaaaaAbaaaaaabaaaaaaabbaababbaabaaabaaaaabaaaabbbbbababbbaaaabbbabbbaaaabbabbaaBbbabbababbbbbbbbaaaaaaaaaaaaaaaaabbabbbbbbabbbbabbbbbaabbBaaabbbbabbaabbbaaaaababaabbbaaaaabbbabababbabbbababbbbbaabbabbbbbbbbbaaaaabbbbbbbbbbbabbbbabbbbbbbbbbbbbbababbbbbbbbaabbbababbbaaaaabbbbbbababbbbbaababaabbbbaabababbbbaabbbbbbbbbbabbbBbaaaaabbbbabaabbaBaabbaaabbbbbbbabaababbaaabbbabaaabaaaababbbbbbabbabbbbababaabababbbabbbbbbaabbbbbbbaabbbbbbabbaabbaaaababbbbaaaaaaaaabbbbbbbbabaabbbbaabbbbbbbbabbabbabaaababbbabbbbbaababaababbbbbAaaaaabbbbbbaaabbbaaAbaaaababbbaaabbbbbbbbbbbbbbabbaaaaaaBaabaaaaBaaaabbbabbbbbabaaaaaaaaaaaaaabaaaabaaaaaaaaaaaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaBaaaaaaaaaaaabaaaabBBBbaabBbaaaaBbaaAAAAaAAbbabbbaBBBbbaaaaaabaaaabbabbbaababbbabaaaaaaBaababaabaaaaaBaaaBabbaaaaabbbbbaabbbbbaaabbbbbbbbbbbbaaabbbaaaaabaababaaaababbbaaababbbbbbaaaababaaabbaabbabaaabbababbbbaabbbbbabbaaaaabbbaaaaabbbbbbbbaaaaaaaabababbbbbbbbbbbbbaabbaabaaabbbbbaabbbaaaaaabbaaaaaaaaaaaaabbbbbbaaaaabbbabbabbaaaaaAbbabbaaaaaaBbabbaaabaaaaaaaaaaabaaaaaaaaabbbbabbbaabbaaabbbbabaaaaAaaabbbaaaaaaaaabaaaaaababbbaaaaaaaaaabbaaaaabaabbbbbababaabaaaaaababbaaaaabbababbbaabbbbabaaaaaaababaabbbbbbbaaababaaabbbabaaaabaabaaaaaaaaaaaaabBaaaaababaabbabaababbbbbbbaabaabbbabbabbbbbbbabbbbbbbaaaabbbbbaaaaababbabbabababbaaaaaaAaaaaaaaaabbabbababbbbaaBaaaabbbbbbbaaabbaabbBBababbababbababbaaaabaaaaaaaaabbbbabaaaaaaaaaaaaaaaaaaababaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabaaaaaabaaaabaaaabaaaaaaaabaaaaaaaaaaaaaaaaaaabaaaaaaabaaaabaaabaaaabaaaaaaaababaaabaaaaaaaaaaabbabaaaaaaaaabaaaaabaaaaaaaaaabaaaaaaaaaaaababaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabaaaabaaaaaaaaabaaaabaaaababaaaaabaaaabaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabaaaaaaaaabaaaaaaaaaaaaaabaaaaababaaaabaaaaaaaaaaaaaababaaaababaaaaaaaaaaaaaaaaaBAaAaabbaBbBBBBbbaBBBaBBaaaaaaaaaaaAaacaaAaaaaAaaaaaaaaaaaaaababbaaaaaabaabaaababaabaabaaaaaaaaaaaabbbabababbabBbbabaaaacaaaaaabaaabbababaaaaaababbaaaaaaabbaabbbbbaaabaabaaaaaaabbbbbabbbbbbbbbaabbbbbababbbbbbbbbbbaaabaaaaaabaaababaabaaaaaaaabaaaaaa",
+      dirs: ":702,actions:14,actionslanguageservice:10,aw:6,cachepolicy:1,checkoutpolicy:1,codemod:5,compilerenv:1,gradershell:3,lint:63,shellpattern:1,taint:29,:694,:4,appendbytestring:1,appendbytestring/testdata:5,appendoneelement:1,appendoneelement/testdata:2,blankassigncomma:1,blankassigncomma/testdata:1,blankassignedcleanuperror:1,blankassignedcleanuperror/testdata:3,bufferresetbeforereuse:1,bufferresetbeforereuse/testdata:1,bufioscannererunchecked:1,bufioscannererunchecked/testdata:2,bytesbufferstring:1,bytesbufferstring/testdata:2,bytescomparestring:1,bytescomparestring/testdata:7,closeerrorunchecked:1,closeerrorunchecked/testdata:3,consolestderr:2,consolestderr/testdata:3,contextcancelnotdeferred:1,contextcancelnotdeferred/testdata:3,ctxbackground:1,ctxbackground/testdata:3,deferinloop:1,deferinloop/testdata:1,deferred-error-unchecked:1,deferred-error-unchecked/testdata:2,errorfwrapv:1,errorfwrapv/testdata:1,errormessage:1,errormessage/testdata:2,errorsnewerrorstring:1,errorsnewerrorstring/testdata:1,errortypeassertion:1,errortypeassertion/testdata:1,errstringmatch:1,errstringmatch/testdata:2,excessivefuncparams:1,excessivefuncparams/testdata:1,execcommandoutputerrdiscard:5,execcommandoutputerrdiscard/testdata:2,execcommandwithoutcontext:1,execcommandwithoutcontext/testdata:2,fileclosenotdeferred:1,fileclosenotdeferred/testdata:3,filepathwalkpreferwalkdir:1,filepathwalkpreferwalkdir/testdata:4,fmterrorfnoverbs:1,fmterrorfnoverbs/testdata:2,formatintitoa:1,formatintitoa/testdata:4,fprintferrorunchecked:1,fprintferrorunchecked/testdata:2,fprintlnsprintf:1,fprintlnsprintf/testdata:4,generatedyamlheredoc:1,generatedyamlheredoc/testdata:1,globwalkignorederror:1,globwalkignorederror/testdata:2,goroutinemissingrecover:1,goroutinemissingrecover/testdata:2,goroutineresourceleak:2,goroutineresourceleak/testdata:4,hardcodedfilepath:1,hardcodedfilepath/testdata:2,hasprefixdotdotpathescape:1,hasprefixdotdotpathescape/testdata:3,httpclientnotimeout:1,httpclientnotimeout/testdata:1,httpnoctx:1,httpnoctx/testdata:1,httprespbodyclose:1,httprespbodyclose/testdata:3,httpstatuscode:1,httpstatuscode/testdata:1,ignoredlocalerror:1,ignoredlocalerror/testdata:3,internal/analyzerutil:1,internal/analyzerutil/analyzertest:1,internal/analyzerutil/analyzertest/testdata:1,internal/astutil:2,internal/coverage:1,internal/filecheck:1,internal/nolint:1,internal/parentmap:1,internal/resourcetracker:1,internal/resourcetracker/testdata:1,ioutildeprecated:1,ioutildeprecated/testdata:2,jsondecodertrailingdataunchecked:1,jsondecodertrailingdataunchecked/testdata:1,jsondecoderunknownfields:1,jsondecoderunknownfields/testdata:2,jsonmarshalignoredeerror:1,jsonmarshalignoredeerror/testdata:2,jsonunmarshalbytesconversion:1,jsonunmarshalbytesconversion/testdata:2,largefunc:1,largefunc/testdata:1,lenstringsplit:1,lenstringsplit/testdata:2,lenstringzero:1,lenstringzero/testdata:5,logfatallibrary:1,logfatallibrary/testdata:4,manualmutexunlock:1,manualmutexunlock/testdata:2,manualpathconcat:1,manualpathconcat/testdata:1,mapclearloop:1,mapclearloop/testdata:2,mapdeletecheck:1,mapdeletecheck/testdata:1,nilctxpassed:1,nilctxpassed/testdata:3,os-stat-ignored-error-deref:1,os-stat-ignored-error-deref/testdata:1,osexitafterdefer:1,osexitafterdefer/testdata:3,osexitinlibrary:1,osexitinlibrary/testdata:5,osgetenvlibrary:1,osgetenvlibrary/testdata:2,osisnotexist:1,osisnotexist/testdata:3,osopenreadallpreferreadfile:1,osopenreadallpreferreadfile/testdata:3,osremoveuncheckedcleanup:1,osremoveuncheckedcleanup/testdata:2,ossetenvlibrary:1,ossetenvlibrary/testdata:5,packagelevelmutableslicemap:1,packagelevelmutableslicemap/testdata:1,panic-in-library-code:1,panic-in-library-code/testdata:2,prefercutprefix:1,prefercutprefix/testdata:1,rawloginlib:1,rawloginlib/testdata:4,readerstringconv:1,readerstringconv/testdata:4,reflect-deepequal-usage:1,reflect-deepequal-usage/testdata:4,regexpcompileinfunction:1,regexpcompileinfunction/testdata:4,regexpdynamicpattern:1,regexpdynamicpattern/testdata:1,regexpmatchstringinfunction:1,regexpmatchstringinfunction/testdata:5,seenmapbool:1,seenmapbool/testdata:1,slicemakezerolength:1,slicemakezerolength/testdata:2,sortbasicslices:1,sortbasicslices/testdata:3,sortslice:1,sortslice/testdata:3,splitindexzero:1,splitindexzero/testdata:2,splitlines-on-newline:1,splitlines-on-newline/testdata:3,sprintfbool:1,sprintfbool/testdata:9,sprintferrdot:1,sprintferrdot/testdata:1,sprintferrorsnew:1,sprintferrorsnew/testdata:1,sprintfint:1,sprintfint/testdata:5,ssljson:1,ssljson/testdata:1,strconvparseignorederror:1,strconvparseignorederror/testdata:2,stringbytesroundtrip:1,stringbytesroundtrip/testdata:1,stringreplaceminusone:1,stringreplaceminusone/testdata:2,stringsconcatloop:1,stringsconcatloop/testdata:1,stringscountcontains:1,stringscountcontains/testdata:1,stringsindexcontains:1,stringsindexcontains/testdata:2,stringsindexhasprefix:1,stringsindexhasprefix/testdata:2,stringsjoinone:1,stringsjoinone/testdata:1,stringssplitfirst:1,stringssplitfirst/testdata:2,timeafterleak:1,timeafterleak/testdata:1,timenowsub:1,timenowsub/testdata:3,timesleepnocontext:1,timesleepnocontext/testdata:1,tolowerequalfold:1,tolowerequalfold/testdata:4,trimleftright:1,trimleftright/testdata:1,trimspacestringbytes:1,trimspacestringbytes/testdata:3,typeassertionnil:1,typeassertionnil/testdata:1,typeassertionokdiscarded:1,typeassertionokdiscarded/testdata:1,unchecked-deferred-close:1,unchecked-deferred-close/testdata:2,unchecked-slice-index:1,unchecked-slice-index/testdata:1,uncheckedflushreturn:1,uncheckedflushreturn/testdata:1,uncheckedtypeassertion:1,uncheckedtypeassertion/testdata:1,walk-dir-ignored-error:1,walk-dir-ignored-error/testdata:2,walkfuncerrshadow:1,walkfuncerrshadow/testdata:1,wgdonenotdeferred:1,wgdonenotdeferred/testdata:1,writebytestring:1,writebytestring/testdata:9,writefilepublicpermsensitive:1,writefilepublicpermsensitive/testdata:5,actionpins:6,agentdrain:12,atif:3,bom:3,colorwriter:2,connectors:29,console:33,constants:8,ctxutil:2,envutil:1,errorutil:1,fileutil:4,github:2,githubapi:2,gitutil:2,importinpututil:1,intent:4,jsonutil:1,lifecycle:2,logger:5,modelsdev:1,parser:74,repoutil:1,scanfindings:1,semverutil:1,setutil:1,sliceutil:1,stats:1,stringutil:9,styles:3,syncutil:1,testutil:2,timeutil:1,tty:2,types:4,typeutil:4,validationerror:1,workqueue:17",
+      sections: [
+        ["workflow", 836],
+        ["cli", 694],
+        ["linters", 383],
+        ["other", 248],
+      ],
+      latest: [1935, 1936],
+      files: [3, 5, 5, 5, 5, 2, 2, 4, 5, 5, 5, 5, 1, 1, 1, 5, 2],
+    };
     const COLS = 64,
       P = 15,
       LH = 26,
@@ -26496,7 +26829,7 @@
     for (const [sec, n] of D.sections) {
       heads.push([sec, n, y]);
       y += LH;
-      for (let k = 0; k < n; k++, i++) pos[i] = [k % COLS * P + P / 2, y + Math.floor(k / COLS) * P + P / 2];
+      for (let k = 0; k < n; k++, i++) pos[i] = [(k % COLS) * P + P / 2, y + Math.floor(k / COLS) * P + P / 2];
       y += Math.ceil(n / COLS) * P + 6;
     }
     const GH = y;
@@ -26589,7 +26922,7 @@
         const dx = pos[j][0] - sx,
           dy = pos[j][1] - sy,
           dd = dx * dx + dy * dy;
-        if (dd < bd) (bd = dd), (best = j);
+        if (dd < bd) ((bd = dd), (best = j));
       }
       if (best < 0) return void tip.classList.remove("on");
       const k = lc[best];
@@ -26618,8 +26951,16 @@
     const cards = [
       card("SESSION · 3 DEC", "The station rings: one more PR", `<div class="idr-m">2 Go files · +17 lines · 5 log calls</div><code>var exportLog = logger.New("bom:export")</code><code>var validateLog = logger.New("bom:validate")</code>`),
       card("LOGBOOK · 20 OCT – 4 DEC", "17 of 17 sessions merged", `<div class="idr-bars">${bars}</div><div class="idr-m">61 file touches · 57 files · +324 lines</div>`),
-      card("REGISTER · THE MANIFEST PREDICATE", "Still 2,159 of 2,161 unlogged", `<code>grep -q "var log = logger.New"</code><div class="idr-m"><span class="idr-o">861 misread</span>: they log as <i>exportLog</i>, <i>actionPinsLog</i>… Go allows one <i>log</i> per package.</div>`),
-      card("RECOVERY · ILLUSTRATIVE", "Has a log line saved a run?", `<code>$ DEBUG=bom:* gh aw … 2&gt; debug.log</code><code class="idr-dim">bom:export write format=spdx +2ms</code><div class="idr-m">saves on record: <span class="idr-o">unknown, not 0</span><br>the logbook shows delivery, not a debugging speedup</div>`),
+      card(
+        "REGISTER · THE MANIFEST PREDICATE",
+        "Still 2,159 of 2,161 unlogged",
+        `<code>grep -q "var log = logger.New"</code><div class="idr-m"><span class="idr-o">861 misread</span>: they log as <i>exportLog</i>, <i>actionPinsLog</i>… Go allows one <i>log</i> per package.</div>`
+      ),
+      card(
+        "RECOVERY · ILLUSTRATIVE",
+        "Has a log line saved a run?",
+        `<code>$ DEBUG=bom:* gh aw … 2&gt; debug.log</code><code class="idr-dim">bom:export write format=spdx +2ms</code><div class="idr-m">saves on record: <span class="idr-o">unknown, not 0</span><br>the logbook shows delivery, not a debugging speedup</div>`
+      ),
     ];
     const wrap = h(
       "div",
@@ -26654,13 +26995,7 @@
         title: "Real manifest predicate",
         file: ".github/workflows/go-logger.md",
         first: 59,
-        lines: [
-          "    while IFS= read -r rel; do",
-          '      [ -f "$rel" ] || continue',
-          '      if ! grep -q "var log = logger.New" "$rel"; then',
-          '        echo "$rel" >> "$files_needing_logger"',
-          "      fi",
-        ],
+        lines: ["    while IFS= read -r rel; do", '      [ -f "$rel" ] || continue', '      if ! grep -q "var log = logger.New" "$rel"; then', '        echo "$rel" >> "$files_needing_logger"', "      fi"],
         mark: [61],
         note: "The Go Logger manifest flags a file as needing a logger unless it contains the literal var log = logger.New, so files with named loggers never count as logged.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-logger.md?plain=1#L59-L63",
@@ -26998,7 +27333,7 @@
         first: 214,
         lines: [
           "Look for:",
-          "- Review comments mentioning specific Go constructs (e.g. \"forgot defer\", \"ignored error\", \"nil check\", \"context not passed\")",
+          '- Review comments mentioning specific Go constructs (e.g. "forgot defer", "ignored error", "nil check", "context not passed")',
           "- Bug reports that could have been caught by a linter",
           "- Discussions about code quality, linting, or static analysis",
           "- Repeating patterns mentioned across multiple threads",
@@ -28134,8 +28469,7 @@
     const pill = (x, y, w, label, cls = "") => aw.pill({ x, y, w, label, cls });
     const agent = (id, x, y, w, label) => aw.agent({ id, x, y, w, label });
     const dev = (id, x, y, w, label) => aw.developer({ id, x, y, w, label, cls: "mra-dev", clip: "gfClip" });
-    const box = (id, x, y, icon, cap = []) =>
-      aw.box({ id, x, y, icon }) + cap.map((l, k) => `<text class="gf-cap" x="${x}" y="${y + 64 + k * 20}">${l}</text>`).join("");
+    const box = (id, x, y, icon, cap = []) => aw.box({ id, x, y, icon }) + cap.map((l, k) => `<text class="gf-cap" x="${x}" y="${y + 64 + k * 20}">${l}</text>`).join("");
     const chip = (cx, y, w, icon, label) => aw.chip({ cx, y, w, icon, label });
     // measured: the eight most-reviewed modules, how often Go Fan reviewed each, and one merged Copilot pull request that closed a review (titles shortened)
     const REAL = [
@@ -28182,7 +28516,7 @@
         [520, 1060, "LEARN"],
         [1060, VW, "SHIP"],
       ],
-      { id: "gfLane", width: VW, height: VH - 50 },
+      { id: "gfLane", width: VW, height: VH - 50 }
     );
     g += aw.edges(EDGES, { marker: c => MK[c][0] });
     g += box("nSched", 64, 170, "calendar", ["weekdays"]);
@@ -28267,12 +28601,7 @@
         title: "Real Go Fan workflow",
         file: ".github/workflows/go-fan.md",
         first: 26,
-        lines: [
-          "    title-prefix: \"[go-fan] \"",
-          "- shared/go-source-analysis.md",
-          "- shared/otlp.md",
-          "description: \"Daily Go module usage reviewer - analyzes direct dependencies prioritizing recently updated ones\"",
-        ],
+        lines: ['    title-prefix: "[go-fan] "', "- shared/go-source-analysis.md", "- shared/otlp.md", 'description: "Daily Go module usage reviewer - analyzes direct dependencies prioritizing recently updated ones"'],
         mark: [26, 29],
         note: "Go Fan files [go-fan] issues after reviewing direct Go dependencies, prioritizing recently updated ones.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L26-L29",
@@ -28311,8 +28640,7 @@
     const pill = (x, y, w, label, cls = "") => aw.pill({ x, y, w, label, cls });
     const agent = (id, x, y, w, label) => aw.agent({ id: P + id, x, y, w, label });
     const dev = (id, x, y, w, label, who) => aw.developer({ id: P + id, x, y, w, label, avatar: who, cls: "mra-dev", clip: P + "Clip" });
-    const box = (id, x, y, icon, cap = []) =>
-      aw.box({ id: P + id, x, y, icon }) + cap.map((l, k) => `<text class="pol-cap" x="${x}" y="${y + 64 + k * 20}">${l}</text>`).join("");
+    const box = (id, x, y, icon, cap = []) => aw.box({ id: P + id, x, y, icon }) + cap.map((l, k) => `<text class="pol-cap" x="${x}" y="${y + 64 + k * 20}">${l}</text>`).join("");
     const chip = (cx, y, w, icon, label) => aw.chip({ cx, y, w, icon, label });
     const chips = (y, list) => {
       let x = 586,
@@ -28358,7 +28686,7 @@
         [560, 1060, cfg.lanes[1]],
         [1060, VW, cfg.lanes[2]],
       ],
-      { id: P + "Lane", width: VW, height: VH - 50 },
+      { id: P + "Lane", width: VW, height: VH - 50 }
     );
     g += aw.edges(EDGES, { marker: c => MK[c][0], id: x => P + x });
     g += box("Sched", 64, 170, "calendar", ["daily"]);
@@ -28742,7 +29070,7 @@
     const FIX = [
       ["2026-01-13", 9784, 0, "Mobile touch targets", "15–16 controls under 44 px on phones", "44 × 44 px minimum", "2.5.5 AAA"],
       ["2026-01-27", 12075, 1, "Header landmark and skip-link focus", "header links outside a named nav", "nav aria-label · visible skip-link focus", "1.3.1 A · 2.4.1 A"],
-      ["2026-03-15", 21019, 3, "Search results announced", "result updates silent", "aria-live=\"polite\" region", "4.1.3 AA"],
+      ["2026-03-15", 21019, 3, "Search results announced", "result updates silent", 'aria-live="polite" region', "4.1.3 AA"],
       ["2026-03-23", 22463, 1, "Skip link component", "attribute-selector CSS hack", "“Skip to main content” link", "2.4.1 A"],
       ["2026-03-25", 22891, 0, "Footer and theme-toggle targets", "19 px tall", "44 px tall", "2.5.5 AAA"],
       ["2026-04-02", 24099, 3, "Copy buttons named", "title attribute only", "aria-label on every copy button", "4.1.2 A"],
@@ -28752,7 +29080,7 @@
       ["2026-04-26", 28618, 1, "Skip-link target", "#_top", "#main-content", "2.4.1 A"],
       ["2026-04-27", 28786, 0, "Mobile table-cell targets", "24 px", "44 px · regression test", "2.5.5 AAA"],
       ["2026-07-13", 45224, 1, "Skip-link target restored", "home-page target missing", "#starlight__main · regression test", "2.4.1 A", 1],
-      ["2026-08-22", 54748, 3, "Logo home link named", "no name on mobile", "aria-label · decorative alt=\"\"", "4.1.2 A · 2.4.4 A"],
+      ["2026-08-22", 54748, 3, "Logo home link named", "no name on mobile", 'aria-label · decorative alt=""', "4.1.2 A · 2.4.4 A"],
       ["2026-10-31", 73533, 4, "Decorative logos hidden", "logo SVGs announced", "hidden from assistive tech", "1.1.1 A"],
       ["2026-11-04", 74795, 2, "One page-level heading", "several visible <h1>", "one <h1> · hero <h2>", "1.3.1 A"],
       ["2026-11-15", 78010, 2, "Hero title promoted", "hero title not the <h1>", "hero title is the <h1>", "1.3.1 A", 1],
@@ -28785,7 +29113,12 @@
       return `${+n} ${MON[m - 1]} ${y}`;
     };
     const rows = LOOP.map(([t, d], i) => h("li", { class: "a11y-step" }, h("span", { class: "a11y-n", "aria-hidden": "true" }, String(i + 1)), h("div", {}, h("b", {}, t), h("span", {}, d))));
-    const loop = h("div", { class: "a11y-loop", role: "group", "aria-label": "Daily accessibility loop, illustrative" }, h("div", { class: "a11y-t" }, h("span", {}, "DAILY LOOP"), h("span", { class: "a11y-ill" }, "ILLUSTRATIVE")), h("ol", {}, ...rows));
+    const loop = h(
+      "div",
+      { class: "a11y-loop", role: "group", "aria-label": "Daily accessibility loop, illustrative" },
+      h("div", { class: "a11y-t" }, h("span", {}, "DAILY LOOP"), h("span", { class: "a11y-ill" }, "ILLUSTRATIVE")),
+      h("ol", {}, ...rows)
+    );
     const tiers = h(
       "div",
       { class: "a11y-tiers", role: "list", "aria-label": "Automated checks, tested criteria and conformance are different claims" },
@@ -28797,13 +29130,7 @@
     const lanes = LANES.map(([name, sc, lv], li) => {
       const track = h("div", { class: "a11y-track" });
       const n = FIX.filter(f => f[2] === li).length;
-      const lane = h(
-        "div",
-        { class: "a11y-lane", role: "listitem" },
-        h("div", { class: "a11y-cat" }, h("b", {}, name), h("span", {}, sc, " ", h("i", {}, lv))),
-        track,
-        h("div", { class: "a11y-cnt", "aria-label": `${n} fixes` }, String(n))
-      );
+      const lane = h("div", { class: "a11y-lane", role: "listitem" }, h("div", { class: "a11y-cat" }, h("b", {}, name), h("span", {}, sc, " ", h("i", {}, lv))), track, h("div", { class: "a11y-cnt", "aria-label": `${n} fixes` }, String(n)));
       FIX.forEach((f, i) => {
         if (f[2] !== li) return;
         const b = h("button", {
@@ -28836,11 +29163,7 @@
       "div",
       { class: "a11y-tl" },
       h("div", { class: "a11y-t" }, h("span", {}, "MEASURED · ", FIX.length, " ACCESSIBILITY FIXES MERGED · 2026"), h("span", { class: "a11y-key" }, h("i", { class: "k" }), "fix ", h("i", { class: "k re" }), "↺ re-fix after a regression")),
-      h(
-        "div",
-        { class: "a11y-lanes", role: "list", "aria-label": "Accessibility fixes by category and merge date. Focus a dot for its before and after" },
-        ...lanes
-      ),
+      h("div", { class: "a11y-lanes", role: "list", "aria-label": "Accessibility fixes by category and merge date. Focus a dot for its before and after" }, ...lanes),
       h("div", { class: "a11y-axis", "aria-hidden": "true" }, h("div", {}), h("div", { class: "a11y-mon" }, ...MON.map(m => h("span", {}, m))), h("div", {})),
       h("div", { class: "a11y-cumrow" }, h("div", { class: "a11y-cumt" }, h("b", {}, "0 → ", String(FIX.length)), h("span", {}, "cumulative fixes, not a compliance score")), cumSvg, h("div", {}))
     );
@@ -28862,7 +29185,7 @@
       h("div", { class: "a11y-big" }, "10 / 10 ", h("span", {}, "viewports passed")),
       h("div", { class: "a11y-lw" }, "0 critical · 1 warning: multiple <h1>"),
       h("div", { class: "a11y-lf" }, "fixed the same day in PR #83759"),
-      h("div", { class: "a11y-lx" }, "all tested controls named · decorative SVGs alt=\"\"")
+      h("div", { class: "a11y-lx" }, 'all tested controls named · decorative SVGs alt=""')
     );
     let cur = -1;
     function card(i) {
@@ -28883,11 +29206,7 @@
       tl,
       cardEl,
       last,
-      h(
-        "div",
-        { class: "a11y-src" },
-        "MEASURED · merged PRs closing Multi-Device Docs Testing Report issues · 13 Jan–3 Dec 2026 · snapshot 4 Dec 2026 · loop illustrative · .github/workflows/daily-multi-device-docs-tester.md"
-      )
+      h("div", { class: "a11y-src" }, "MEASURED · merged PRs closing Multi-Device Docs Testing Report issues · 13 Jan–3 Dec 2026 · snapshot 4 Dec 2026 · loop illustrative · .github/workflows/daily-multi-device-docs-tester.md")
     );
     const STEPS = 8,
       PICK = { 5: 9, 6: 9, 7: 11, 8: 16 };
@@ -28914,7 +29233,7 @@
         first: 231,
         lines: [
           "For each device viewport, use playwright-cli to:",
-          "- Open browser with `--config \"${{ github.workspace }}/.playwright/cli.config.json\"` once per run",
+          '- Open browser with `--config "${{ github.workspace }}/.playwright/cli.config.json"` once per run',
           "- Set viewport size and navigate to `http://localhost:4321/gh-aw/`",
           "- Take screenshots and run accessibility audits",
           "- Test interactions (navigation, search, buttons)",
@@ -29354,7 +29673,7 @@
         "    - pkg-specifications",
         "    - testing",
         "    - automation",
-        "    title-prefix: \"[spec-enforcer] \"",
+        '    title-prefix: "[spec-enforcer] "',
         "  upload-code-coverage:",
         "description: Generates and maintains specification-driven test suites for each Go package, relying on README.md specifications rather than source code",
       ],
@@ -29648,7 +29967,7 @@
         "    labels:",
         "    - documentation",
         "    - automation",
-        "    title-prefix: \"[doc-healer] \"",
+        '    title-prefix: "[doc-healer] "',
         "  create-pull-request:",
         "    expires: 3d",
       ],
@@ -30439,7 +30758,7 @@
         [520, 1150, "MAP"],
         [1150, VW, "GREP"],
       ],
-      { id: "dgLane", width: VW, height: 430 },
+      { id: "dgLane", width: VW, height: 430 }
     );
     g += `<rect class="dg-band" x="0" y="470" width="${VW}" height="150"/><text class="fm-lane-t" x="1680" y="546">KEEP IN SYNC</text>`;
     g += aw.edges(EDGES, { marker: c => MK[c][0] });
@@ -30985,15 +31304,7 @@
       title: "Real Copilot hand-off",
       file: ".github/workflows/pr-sous-chef.md",
       first: 125,
-      lines: [
-        "  mentions:",
-        "    allowed: [\"@copilot\"]",
-        "  assign-to-agent:",
-        "    name: copilot",
-        "    allowed: [copilot]",
-        "    target: \"*\"",
-        "    max: 4",
-      ],
+      lines: ["  mentions:", '    allowed: ["@copilot"]', "  assign-to-agent:", "    name: copilot", "    allowed: [copilot]", '    target: "*"', "    max: 4"],
       mark: [126, 127, 128],
       note: "Sous Chef may mention only @copilot and assign up to four pull requests to Copilot per run.",
       href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L125-L131",
@@ -31157,7 +31468,16 @@
       title: "A real create-pull-request config",
       file: ".github/workflows/cloclo.md",
       first: 49,
-      lines: ["safe-outputs:", "  create-pull-request:", "    draft: true", '    title-prefix: "[cloclo] "', "    labels: [automation, cloclo]", "    excluded-files:", '      - ".github/workflows/*.lock.yml"', "    protected-files: fallback-to-issue"],
+      lines: [
+        "safe-outputs:",
+        "  create-pull-request:",
+        "    draft: true",
+        '    title-prefix: "[cloclo] "',
+        "    labels: [automation, cloclo]",
+        "    excluded-files:",
+        '      - ".github/workflows/*.lock.yml"',
+        "    protected-files: fallback-to-issue",
+      ],
       mark: [54, 55, 56],
       note: "excluded-files drops compiled lock files before the patch is built; protected-files: fallback-to-issue turns a protected edit into a review issue instead of a pull request (run 2).",
       href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L49-L56",
@@ -31492,14 +31812,7 @@
     const strip = h(
       "div",
       { class: "dhm cpf-m" },
-      h(
-        "div",
-        { class: "dhm-k" },
-        kpi("507", "test PRs", "in 200 days"),
-        kpi("0", "merged", "by design"),
-        kpi("1 file", "median", "5 lines changed"),
-        kpi("423 → 84", "PRs while", ["every 4 h → weekly"])
-      ),
+      h("div", { class: "dhm-k" }, kpi("507", "test PRs", "in 200 days"), kpi("0", "merged", "by design"), kpi("1 file", "median", "5 lines changed"), kpi("423 → 84", "PRs while", ["every 4 h → weekly"])),
       tlSvg
     );
     slides.push({
@@ -31722,63 +32035,10 @@
     const onKey = s.onKey;
     s.onKey = e => (e.key === "p" || e.key === "P" ? (openPrompt(...p), true) : onKey?.call(s, e));
   }
-  // Full-screen phone (GitHub app) dialog showing the full prompt; isolates deck keys, clicks and swipes while open.
-  const phone = h("div", { class: "awd", role: "dialog", "aria-modal": "true", "aria-label": "Original prompt" });
-  let phoneBack = null,
-    phoneInert = [],
-    phoneT = 0;
+  // Full-screen phone (GitHub app) dialog showing the full prompt (CracktroDeck.phone).
   function openPrompt(wf, _, full) {
-    phoneBack = document.activeElement;
-    const close = h("button", { type: "button", class: "awd-x", "aria-label": "Close", "aria-keyshortcuts": "Escape", title: "Close (Esc)", onclick: closePrompt }, "Done");
-    phone.replaceChildren(
-      h(
-        "div",
-        { class: "awd-ph" },
-        h("div", { class: "awd-st", "aria-hidden": "true" }, h("span", {}, "9:41"), h("i", { class: "awd-di" }), h("span", { class: "awd-sig" }, "▂▄▆ ◔")),
-        h("div", { class: "awd-nav" }, h("span", { class: "awd-bk", "aria-hidden": "true" }, "‹"), h("div", { class: "awd-tt" }, h("b", {}, wf), h("small", {}, " · Copilot session")), close),
-        h(
-          "div",
-          { class: "awd-chat", tabindex: "0", role: "region", "aria-label": "Prompt" },
-          h("div", { class: "awd-me" }, h("span", { class: "awd-chip" }, "/agentic-workflows"), full),
-          h("div", { class: "awd-bot" }, h("span", { class: "awd-av" }, "✦"), h("div", {}, h("b", {}, "Copilot"), h("p", {}, `Started work on ${wf}…`)))
-        ),
-        h("i", { class: "awd-home" })
-      )
-    );
-    clearTimeout(phoneT);
-    phoneInert = [...document.body.children].filter(el => el !== phone && !el.inert);
-    for (const el of phoneInert) el.inert = true;
-    document.body.append(phone);
-    phone.offsetWidth; // commit the off-screen state so the phone slides down
-    phone.classList.add("on");
-    close.focus({ preventScroll: true });
+    CracktroDeck.phone({ title: wf, subtitle: "Copilot session", chip: "/agentic-workflows", message: full, reply: { name: "Copilot", text: `Started work on ${wf}…` }, label: "Original prompt" });
   }
-  // Slides the phone back up and fades the backdrop, then detaches it; the deck is usable again at once.
-  function closePrompt() {
-    if (!phone.classList.contains("on")) return;
-    phone.classList.remove("on");
-    phoneT = setTimeout(() => phone.remove(), 500);
-    for (const el of phoneInert) el.inert = false;
-    phoneInert = [];
-    phoneBack?.focus?.();
-  }
-  phone.addEventListener("click", e => (e.stopPropagation(), e.target === phone && closePrompt()));
-  for (const t of ["touchstart", "touchend"]) phone.addEventListener(t, e => e.stopPropagation(), { passive: true });
-  addEventListener(
-    "keydown",
-    e => {
-      if (!phone.classList.contains("on")) return;
-      e.stopImmediatePropagation();
-      if (e.key === "Escape") (e.preventDefault(), closePrompt());
-      else if (e.key === "Tab") {
-        const f = [...phone.querySelectorAll("button, [tabindex='0']")],
-          i = f.indexOf(document.activeElement);
-        e.preventDefault();
-        f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
-      }
-    },
-    true
-  );
 
   // ---------- band themes ----------
   // One theme per band, applied uniformly to its header and every slide in it (slides set none of these):
@@ -31971,7 +32231,7 @@
       summary: "slow glows, ruled lines, whoosh only",
       band: { drift: 0.3, glow: 0.6 },
       dark: { pattern: "lines" },
-      sound: { music: false, echo: 0.3, volume: 0.7 },
+      sound: { music: false, echo: 0.3, volume: 0.7, ui: 0.6 },
     },
   };
 
@@ -32321,8 +32581,7 @@
             ring: () =>
               play(t => {
                 const v = vol();
-                for (let b = 0; b < 3; b++)
-                  for (let i = 0; i < 4; i++) osc("square", 2730, t + b * 0.8 + i * 0.1, 0.045, 0.022 * v, { dest: K.dry, a: 0.002 });
+                for (let b = 0; b < 3; b++) for (let i = 0; i < 4; i++) osc("square", 2730, t + b * 0.8 + i * 0.1, 0.045, 0.022 * v, { dest: K.dry, a: 0.002 });
               }),
           };
         })(),
