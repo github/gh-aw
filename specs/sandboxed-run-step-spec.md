@@ -253,7 +253,7 @@ AWF is not `exec`'d, so that the trap runs. Each command is chained with `&&`, s
 
 ### 8.1 Forwarded Environment
 
-**SRS-050**: The compiler MUST set `environment.envAll: true`. Step-level `env:` values and non-credential-bearing workflow-level or custom-job-level `env:` values MUST reach the script as in an ordinary step. Credential-bearing values declared at workflow level or custom-job level MUST be added to `environment.excludeEnv`, unless the same variable is explicitly rebound in the sandboxed step's own `env:`. Step-level `env:` values, including explicit secret references, remain forwarded subject to SRS-051. Values added to the environment at runtime by earlier steps cannot be classified from workflow YAML. Per [AWF-CONFIG] §8.2, AWF still overrides `PATH`, `HOME` and the proxy variables.
+**SRS-050**: The compiler MUST set `environment.envAll: true`. Step-level `env:` values and non-credential-bearing workflow-level or custom-job-level `env:` values MUST reach the script as in an ordinary step, except for conservatively excluded indirect `env` references and matrix references whose matrix may contain credentials. Credential-bearing values declared at workflow level or custom-job level MUST be added to `environment.excludeEnv`, unless the same variable is explicitly rebound to a non-null value in the sandboxed step's own `env:`. Job-level bindings override workflow-level bindings before classification. Step-level `env:` values, including explicit secret references, remain forwarded subject to SRS-051. Values added to the environment at runtime by earlier steps cannot be classified from workflow YAML. Per [AWF-CONFIG] §8.2, AWF still overrides `PATH`, `HOME` and the proxy variables.
 
 ### 8.2 Excluded Environment
 
@@ -261,7 +261,7 @@ AWF is not `exec`'d, so that the trap runs. Each command is chained with `&&`, s
 
 - the host runtime temp variables the agent step excludes;
 - `GH_AW_AWF_CONFIG` and `GH_AW_AWF_RUN`;
-- `ACTIONS_ID_TOKEN_REQUEST_URL` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN`;
+- `ACTIONS_RUNTIME_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_URL` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN`;
 - the OTLP endpoint and header variables, which the compiler injects after step expansion.
 
 **SRS-052**: When the configured AWF version does not support `environment.excludeEnv`, the compiler MUST prefix `GH_AW_AWF_RUN` with `unset` of the same variable names.

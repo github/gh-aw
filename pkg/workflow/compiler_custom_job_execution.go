@@ -196,8 +196,7 @@ func expandCustomJobSandboxedRunSteps(jobName string, configMap map[string]any, 
 		}) {
 			continue
 		}
-		jobEnv, _ := configMap["env"].(map[string]any)
-		expanded, err := expandSandboxedRunStepsWithJobEnv(steps, fmt.Sprintf("jobs.%s.%s", jobName, field), data, jobEnv)
+		expanded, err := expandSandboxedRunStepsWithJobContext(steps, fmt.Sprintf("jobs.%s.%s", jobName, field), data, configMap)
 		if err != nil {
 			return nil, false, err
 		}

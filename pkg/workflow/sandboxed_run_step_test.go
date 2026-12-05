@@ -206,20 +206,33 @@ func TestExpandSandboxedRunStepsMergesUserEnv(t *testing.T) {
 
 func TestSandboxedRunStepExcludesInheritedCredentialEnv(t *testing.T) {
 	workflowData := &WorkflowData{
-		Env: "env:\n  WORKFLOW_SECRET: ${{ secrets.WORKFLOW_TOKEN }}\n  WORKFLOW_OUTPUT: ${{ needs.fetch.outputs.token }}\n  WORKFLOW_VALUE: plain\n",
+		Env: "env:\n  WORKFLOW_SECRET: ${{ secrets.WORKFLOW_TOKEN }}\n  WORKFLOW_OUTPUT: ${{ needs.fetch.outputs.token }}\n  WORKFLOW_VALUE: plain\n  NULL_BINDING: ${{ secrets.PRIVATE }}\n  NULL_JOB: ${{ secrets.PRIVATE }}\n  OVERRIDDEN: ${{ secrets.PRIVATE }}\n",
 	}
 	configMap := map[string]any{
+		"strategy": map[string]any{
+			"matrix": map[string]any{"value": "${{ fromJSON(needs.fetch.outputs.values) }}"},
+		},
 		"env": map[string]any{
-			"JOB_SECRET": "${{ secrets.JOB_TOKEN }}",
-			"JOB_VALUE":  "plain",
+			"JOB_SECRET":       "${{ secrets.JOB_TOKEN }}",
+			"JOB_VALUE":        "plain",
+			"OVERRIDDEN":       "literal",
+			"NULL_JOB":         nil,
+			"INDIRECT":         "${{ env.WORKFLOW_SECRET }}",
+			"INDIRECT_DYNAMIC": "${{ env[inputs.key] }}",
+			"STRUCTURED":       []any{"${{ secrets.PRIVATE }}"},
+			"AGGREGATE":        "${{ toJSON(needs.fetch) }}",
+			"RESULT":           "${{ needs.fetch.result }}",
+			"MATRIX_VALUE":     "${{ matrix.value }}",
 		},
 		"steps": []any{
 			map[string]any{
 				"run":     "echo ok",
 				"network": map[string]any{},
 				"env": map[string]any{
-					"WORKFLOW_SECRET": "step-scoped override",
-					"STEP_SECRET":     "${{ secrets.STEP_TOKEN }}",
+					"WORKFLOW_SECRET":       "step-scoped override",
+					"STEP_SECRET":           "${{ secrets.STEP_TOKEN }}",
+					"NULL_BINDING":          nil,
+					"ACTIONS_RUNTIME_TOKEN": "override",
 				},
 			},
 		},
@@ -233,12 +246,50 @@ func TestSandboxedRunStepExcludesInheritedCredentialEnv(t *testing.T) {
 	step, ok := steps[0].(map[string]any)
 	require.True(t, ok)
 	config, _ := decodeSandboxedRunStep(t, step)
-	for _, name := range []string{"WORKFLOW_SECRET", "WORKFLOW_OUTPUT", "JOB_SECRET"} {
+	for _, name := range []string{"WORKFLOW_OUTPUT", "JOB_SECRET", "NULL_BINDING", "NULL_JOB", "INDIRECT", "INDIRECT_DYNAMIC", "STRUCTURED", "AGGREGATE", "MATRIX_VALUE", "ACTIONS_RUNTIME_TOKEN"} {
 		assert.Contains(t, config.Environment.ExcludeEnv, name)
 	}
-	for _, name := range []string{"WORKFLOW_VALUE", "JOB_VALUE", "STEP_SECRET"} {
+	for _, name := range []string{"WORKFLOW_SECRET", "WORKFLOW_VALUE", "JOB_VALUE", "STEP_SECRET", "OVERRIDDEN", "RESULT"} {
 		assert.NotContains(t, config.Environment.ExcludeEnv, name)
 	}
+}
+
+func TestSandboxedRunStepMatrixProvenance(t *testing.T) {
+	tests := []struct {
+		name    string
+		matrix  any
+		exclude bool
+	}{
+		{"literal matrix", map[string]any{"value": []any{"plain"}}, false},
+		{"output matrix", "${{ fromJSON(needs.fetch.outputs.values) }}", true},
+		{"nested output matrix", map[string]any{"include": []any{map[string]any{"value": "${{ needs.fetch.outputs.token }}"}}}, true},
+		{"indirect matrix", map[string]any{"value": "${{ env.DATA }}"}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			job := map[string]any{
+				"strategy": map[string]any{"matrix": tt.matrix},
+				"env":      map[string]any{"DATA": "${{ matrix.value }}"},
+				"steps":    []any{map[string]any{"run": "echo ok", "network": map[string]any{}}},
+			}
+			expanded, _, err := expandCustomJobSandboxedRunSteps("prepare", job, &WorkflowData{})
+			require.NoError(t, err)
+			config, _ := decodeSandboxedRunStep(t, expanded["steps"].([]any)[0].(map[string]any))
+			assert.Equal(t, tt.exclude, slices.Contains(config.Environment.ExcludeEnv, "DATA"))
+		})
+	}
+}
+
+func TestSandboxedRunStepNullEnvIsNotOptIn(t *testing.T) {
+	var steps []any
+	require.NoError(t, yaml.Unmarshal([]byte("- run: echo ok\n  env:\n    DATA: null\n  network: {}\n"), &steps))
+	data := &WorkflowData{Env: "env:\n  DATA: ${{ secrets.PRIVATE }}\n"}
+	expanded, err := expandSandboxedRunSteps(steps, "steps", data)
+	require.NoError(t, err)
+	step := expanded[0].(map[string]any)
+	config, _ := decodeSandboxedRunStep(t, step)
+	assert.Contains(t, config.Environment.ExcludeEnv, "DATA")
+	assert.NotContains(t, parseStepEnv(step["env"].(map[string]any)), "DATA")
 }
 
 func TestSandboxedRunStepsRejectHostStartupEnv(t *testing.T) {
