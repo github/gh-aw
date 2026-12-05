@@ -136,40 +136,163 @@ function exitsUnconditionally(statement: TSESTree.Statement): boolean {
   return statement.type === AST_NODE_TYPES.BlockStatement && statement.body.length > 0 && exitsUnconditionally(statement.body[statement.body.length - 1]);
 }
 
+function contains(outer: TSESTree.Node, inner: TSESTree.Node): boolean {
+  return outer.range[0] <= inner.range[0] && outer.range[1] >= inner.range[1];
+}
+
+function isLoop(node: TSESTree.Node): node is TSESTree.ForStatement | TSESTree.ForInStatement | TSESTree.ForOfStatement | TSESTree.WhileStatement | TSESTree.DoWhileStatement {
+  return (
+    node.type === AST_NODE_TYPES.ForStatement || node.type === AST_NODE_TYPES.ForInStatement || node.type === AST_NODE_TYPES.ForOfStatement || node.type === AST_NODE_TYPES.WhileStatement || node.type === AST_NODE_TYPES.DoWhileStatement
+  );
+}
+
+function writeMayPrecede(write: TSESTree.Node, node: TSESTree.Node): boolean {
+  for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
+    if (
+      ancestor.type === AST_NODE_TYPES.AssignmentExpression &&
+      (ancestor.left.type === AST_NODE_TYPES.ArrayPattern || ancestor.left.type === AST_NODE_TYPES.ObjectPattern) &&
+      contains(ancestor.left, node) &&
+      contains(ancestor.right, write)
+    )
+      return true;
+    if (ancestor.type === AST_NODE_TYPES.VariableDeclarator && ancestor.init && contains(ancestor.id, node) && contains(ancestor.init, write)) return true;
+    if ((ancestor.type === AST_NODE_TYPES.ForInStatement || ancestor.type === AST_NODE_TYPES.ForOfStatement) && contains(ancestor.right, node) && contains(ancestor.left, write)) return false;
+  }
+  if (write.range[0] < node.range[0]) {
+    for (let ancestor = write.parent; ancestor; ancestor = ancestor.parent) {
+      if (ancestor.type === AST_NODE_TYPES.AssignmentPattern && contains(ancestor.right, node)) return false;
+      if (ancestor.type === AST_NODE_TYPES.AssignmentExpression || ancestor.type === AST_NODE_TYPES.VariableDeclarator) {
+        const target = ancestor.type === AST_NODE_TYPES.AssignmentExpression ? ancestor.left : ancestor.id;
+        if (contains(ancestor, node) && contains(target, write)) return contains(target, node);
+        break;
+      }
+    }
+    return true;
+  }
+  for (let ancestor = node.parent; ancestor && !enclosingFunctionBoundary(ancestor); ancestor = ancestor.parent) {
+    if (isLoop(ancestor) && contains(ancestor, write)) {
+      if ((ancestor.type === AST_NODE_TYPES.ForInStatement || ancestor.type === AST_NODE_TYPES.ForOfStatement) && contains(ancestor.right, node)) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
+function enclosingFunctionBoundary(node: TSESTree.Node): boolean {
+  return node.type === AST_NODE_TYPES.FunctionDeclaration || node.type === AST_NODE_TYPES.FunctionExpression || node.type === AST_NODE_TYPES.ArrowFunctionExpression;
+}
+
+function isMemberWrite(target: TSESTree.Node): boolean {
+  let candidate = target;
+  while (
+    candidate.parent?.type === AST_NODE_TYPES.ArrayPattern ||
+    candidate.parent?.type === AST_NODE_TYPES.ObjectPattern ||
+    candidate.parent?.type === AST_NODE_TYPES.RestElement ||
+    candidate.parent?.type === AST_NODE_TYPES.AssignmentPattern ||
+    (candidate.parent?.type === AST_NODE_TYPES.Property && candidate.parent.value === candidate && candidate.parent.parent.type === AST_NODE_TYPES.ObjectPattern)
+  )
+    candidate = candidate.parent;
+  const parent = candidate.parent;
+  return (
+    !!parent &&
+    ((parent.type === AST_NODE_TYPES.AssignmentExpression && parent.left === candidate) ||
+      (parent.type === AST_NODE_TYPES.UpdateExpression && parent.argument === candidate) ||
+      (parent.type === AST_NODE_TYPES.UnaryExpression && parent.operator === "delete") ||
+      ((parent.type === AST_NODE_TYPES.ForInStatement || parent.type === AST_NODE_TYPES.ForOfStatement) && parent.left === candidate))
+  );
+}
+
 /** Earlier guards count only when a top-level early exit excludes null before this check. */
 function hasEarlierExitGuard(node: TSESTree.Node, text: string, subject: TSESTree.Expression, sourceCode: TSESLint.SourceCode): boolean {
   const fn = enclosingFunction(node);
   if (!fn || fn.body.type !== AST_NODE_TYPES.BlockStatement) return false;
   let root: TSESTree.Node = subject;
+  const keys: TSESTree.Identifier[] = [];
+  const paths = new Set<string>();
   while (root.type === AST_NODE_TYPES.ChainExpression || root.type === AST_NODE_TYPES.MemberExpression) {
-    root = root.type === AST_NODE_TYPES.ChainExpression ? root.expression : root.object;
+    if (root.type === AST_NODE_TYPES.ChainExpression) {
+      root = root.expression;
+    } else {
+      const path = subjectText(root, sourceCode);
+      if (path) paths.add(path);
+      if (root.computed && root.property.type === AST_NODE_TYPES.Identifier) keys.push(root.property);
+      root = root.object;
+    }
   }
-  const scope = sourceCode.getScope(subject);
-  const references = root.type === AST_NODE_TYPES.Identifier ? (ASTUtils.findVariable(scope, root)?.references ?? scope.through.filter(ref => ref.identifier.name === root.name)) : [];
+  const identifiers = root.type === AST_NODE_TYPES.Identifier ? [root, ...keys] : keys;
+  const references = identifiers.flatMap(identifier => {
+    const scope = sourceCode.getScope(identifier);
+    return ASTUtils.findVariable(scope, identifier)?.references ?? sourceCode.getScope(fn).through.filter(ref => ref.identifier.name === identifier.name);
+  });
+  const writes: { identifier: TSESTree.Node; isWrite: boolean; memberRoot: boolean }[] = references.map(ref => ({
+    identifier: ref.identifier,
+    isWrite: ref.isWrite(),
+    memberRoot: root.type === AST_NODE_TYPES.Identifier && ref.identifier.name === root.name,
+  }));
+  if (root.type === AST_NODE_TYPES.ThisExpression) {
+    const visit = (current: TSESTree.Node) => {
+      if (current !== fn.body && enclosingFunctionBoundary(current) && current.type !== AST_NODE_TYPES.ArrowFunctionExpression) return;
+      if (current.type === AST_NODE_TYPES.ThisExpression) writes.push({ identifier: current, isWrite: false, memberRoot: true });
+      for (const key of sourceCode.visitorKeys[current.type] ?? []) {
+        const child = (current as unknown as Record<string, unknown>)[key];
+        if (Array.isArray(child))
+          child.forEach(item => {
+            if (item && typeof item === "object" && "type" in item) visit(item as TSESTree.Node);
+          });
+        else if (child && typeof child === "object" && "type" in child) visit(child as TSESTree.Node);
+      }
+    };
+    visit(fn.body);
+  }
   return fn.body.body.some(
     statement =>
       statement.range[1] < node.range[0] &&
       statement.type === AST_NODE_TYPES.IfStatement &&
       guardEffect(statement.test, text, sourceCode) === "nullish" &&
       exitsUnconditionally(statement.consequent) &&
-      !references.some(ref => {
-        if (!ref.isWrite() || ref.identifier.range[0] <= statement.range[1] || ref.identifier.range[0] >= node.range[0]) return false;
+      !writes.some(ref => {
+        let target: TSESTree.Node = ref.identifier;
+        if (!ref.isWrite) {
+          if (!ref.memberRoot) return false;
+          while (target.parent?.type === AST_NODE_TYPES.MemberExpression && target.parent.object === target) {
+            target = target.parent;
+            if (paths.has(subjectText(target, sourceCode) ?? "") && isMemberWrite(target)) break;
+          }
+          if (target === ref.identifier || !paths.has(subjectText(target, sourceCode) ?? "") || !isMemberWrite(target)) return false;
+        }
         let writeFunction = enclosingFunction(ref.identifier);
+        let execution: TSESTree.Node = target;
         while (writeFunction && writeFunction !== fn) {
-          if (writeFunction.parent.type !== AST_NODE_TYPES.CallExpression || writeFunction.parent.callee !== writeFunction) return false;
+          if (writeFunction.generator) return false;
+          if (writeFunction.parent.type === AST_NODE_TYPES.CallExpression && writeFunction.parent.callee === writeFunction) {
+            execution = writeFunction.parent;
+          } else {
+            const name =
+              writeFunction.type === AST_NODE_TYPES.FunctionDeclaration
+                ? writeFunction.id
+                : writeFunction.parent.type === AST_NODE_TYPES.VariableDeclarator && writeFunction.parent.id.type === AST_NODE_TYPES.Identifier
+                  ? writeFunction.parent.id
+                  : null;
+            if (!name) return false;
+            const variable = ASTUtils.findVariable(sourceCode.getScope(name), name);
+            const outerFunction = enclosingFunction(writeFunction);
+            const call = variable?.references.find(
+              reference =>
+                reference.isRead() &&
+                reference.identifier.parent.type === AST_NODE_TYPES.CallExpression &&
+                reference.identifier.parent.callee === reference.identifier &&
+                enclosingFunction(reference.identifier) === outerFunction &&
+                reference.identifier.range[0] > statement.range[1] &&
+                writeMayPrecede(reference.identifier, node)
+            );
+            if (!call) return false;
+            execution = call.identifier.parent.type === AST_NODE_TYPES.CallExpression && call.identifier.parent.callee === call.identifier ? call.identifier.parent : call.identifier;
+          }
           writeFunction = enclosingFunction(writeFunction);
         }
-        let write: TSESTree.Node | undefined = ref.identifier.parent;
-        while (write && write !== writeFunction) {
-          if (write.type === AST_NODE_TYPES.AssignmentPattern && write.right.range[0] <= node.range[0] && write.right.range[1] >= node.range[1]) return false;
-          if (write.type === AST_NODE_TYPES.AssignmentExpression || write.type === AST_NODE_TYPES.VariableDeclarator) {
-            const target = write.type === AST_NODE_TYPES.AssignmentExpression ? write.left : write.id;
-            return write.range[1] < node.range[0] || (target.range[0] <= node.range[0] && target.range[1] >= node.range[1]);
-          }
-          if (write.type === AST_NODE_TYPES.UpdateExpression) return write.range[1] < node.range[0];
-          write = write.parent;
-        }
-        return true;
+        if (execution.range[0] <= statement.range[1]) return false;
+        if (execution.type === AST_NODE_TYPES.CallExpression && contains(execution, node)) return false;
+        return writeMayPrecede(execution, node);
       })
   );
 }
