@@ -11,6 +11,7 @@ For workflows that generate reports — status updates, audits, summaries — po
 | Use case | Recommended output |
 |---|---|
 | Report (default) | `create-issue` with `close-older-issues` |
+| In-place recurring report | `create-issue` and `update-issue` |
 | Inline update on an existing issue or PR | `add-comment` with `hide-older-comments` |
 | Discussion-based report (only when explicitly requested) | `create-discussion` with `close-older-discussions` |
 
@@ -62,7 +63,26 @@ For recurring PM, stakeholder, and information-worker digests, fix all three ele
 | Grouping dimensions | Group by the dimensions the audience already uses to decide | team, area, milestone, owner, severity, status, repository |
 | Deduplication key | One stable key per scope and window; week-based for weekly, calendar-date for daily/monthly | `pm-digest:platform:2026-W27`, `stakeholder-digest:mobile:2026-07-02` |
 
-Duplicate-suppression: search for an existing open issue by the stable key (title prefix or dedicated label) before creating; if one exists, update it with `add-comment` instead of opening a duplicate. Use `create-issue` with `close-older-issues: true` for recurring issue-style digests.
+Duplicate-suppression: search open issues by stable key (title prefix or dedicated label) before creating; if one exists, use `add-comment` or update its body in place with `update-issue`. Default to `create-issue` with `close-older-issues: true`.
+
+For in-place updates, configure both outputs. Use a fixed `target` for a known issue; if discovery is needed, explain why and use `target: "*"` with the selected issue number. Restrict it with `required-labels` (all must already be present) and `required-title-prefix`. Create with the dedicated label if no match exists; report ambiguity if multiple match. Use `replace-island` to preserve surrounding text:
+
+```yaml
+safe-outputs:
+  create-issue:
+    title-prefix: "Weekly Status:"
+    labels: [weekly-report]
+    max: 1
+  update-issue:
+    target: "*"
+    required-labels: [weekly-report]
+    required-title-prefix: "Weekly Status:"
+    body: true
+    operation: replace-island
+    max: 1
+```
+
+Instruct the agent to use `replace-island`: it can override the default. See [update operations](safe-outputs-management.md).
 
 ## Fallback for Incomplete Metadata
 

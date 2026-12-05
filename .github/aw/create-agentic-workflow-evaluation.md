@@ -31,7 +31,8 @@ Return one combined table, one row per scenario, using these fields:
 | Backend API review | pull_request with paths | API/schema files in PR | github, gh-proxy, default toolset | add-comment | contents: read, pull-requests: read | no contract changes |
 
 Also state network requirements and resolve materially ambiguous terms with
-labeled defaults. Name shared triggers or write paths after the table.
+labeled defaults, except missing measurement inputs: require them or mark the
+scenario incomplete; never default them. Name shared triggers or write paths after the table.
 Offer generation only as a separate explicit implementation step.
 
 ## Failure classification

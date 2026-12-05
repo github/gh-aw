@@ -286,7 +286,7 @@ class GuidanceTests(unittest.TestCase):
 
     def test_ad_hoc_recommendations_name_defaults_and_bound_targets(self):
         creator = normalized((ROOT / ".github/aw/create-agentic-workflow.md").read_text())
-        self.assertIn("For each material undefined term, propose and clearly label a reasonable `Default:`", creator)
+        self.assertIn("For other material undefined terms, label a reasonable `Default:`", creator)
         for contract in (
             "Verify config files named in the request",
             "if missing, do not guess; use `report_incomplete` if their absence prevents meaningful work",
@@ -306,6 +306,33 @@ class GuidanceTests(unittest.TestCase):
         triggers = normalized((ROOT / ".github/aw/create-agentic-workflow-trigger-details.md").read_text())
         self.assertIn("`opened` and process that event only when `github.event.issue.milestone != null`", triggers)
         self.assertIn("events-that-trigger-workflows#issues", triggers)
+
+    def test_persona_measurement_inputs_and_in_place_reports(self):
+        creator = (ROOT / ".github/aw/create-agentic-workflow.md").read_bytes()
+        contract = normalized(creator.split(b"<!-- instruction-prefix-end -->", 1)[0].decode("utf-8"))
+        self.assertIn("require measurement inputs (e.g. WCAG size classes)", contract)
+        self.assertIn("if missing, mark the scenario incomplete, never default the inputs", contract)
+        self.assertLessEqual(len(creator), 7986)
+
+        evaluation = normalized((ROOT / ".github/aw/create-agentic-workflow-evaluation.md").read_text())
+        self.assertIn("except missing measurement inputs", evaluation)
+        self.assertIn("scenario incomplete; never default them", evaluation)
+
+        report = normalized((ROOT / ".github/aw/report.md").read_text())
+        for required in (
+            "use `add-comment` or update its body in place with `update-issue`",
+            'target: "*"',
+            "required-labels: [weekly-report]",
+            'required-title-prefix: "Weekly Status:"',
+            "operation: replace-island",
+            "if no match exists",
+            "report ambiguity if multiple match",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, report)
+        safe_outputs = (ROOT / ".github/aw/safe-outputs.md").read_bytes()[:8000].decode("utf-8")
+        self.assertIn("`update-issue` scope keys `target`, `required-labels`, and `required-title-prefix`", safe_outputs)
+        self.assertIn("](safe-outputs-management.md)", safe_outputs)
 
     def test_pr_policy_checks_use_trusted_policy_sources(self):
         triggers = normalized((ROOT / ".github/aw/triggers.md").read_text())
