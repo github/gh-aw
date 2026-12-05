@@ -6520,29 +6520,33 @@
       pkt.style.transform = `translate(1310px, ${300 + layer * 76 + 34}px)`;
       pkt.style.opacity = 0;
     };
-    const emit = (l, ty) => {
+    // now: a still lands every line at once, without typing, flight or sound
+    const emit = (l, ty, now = false) => {
       const [kind] = l;
       if (kind === "in") {
         body.append(h("div", { class: "atk-ln in" }, h("small", {}, "⚠ untrusted · ", l[1]), l[2]));
-        sfx.pop(2);
+        if (!now) sfx.pop(2);
       } else if (kind === "cmd") {
-        const ln = h("div", { class: "atk-ln cmd typing" });
+        const ln = h("div", { class: "atk-ln cmd" + (now ? "" : " typing") }, now ? l[1] : "");
         body.append(ln);
-        typing = { ln, text: l[1], start: CracktroDeck.now(), ty, n: 0 };
+        if (!now) typing = { ln, text: l[1], start: CracktroDeck.now(), ty, n: 0 };
       } else {
         const [, layer, caught, reason] = l;
-        fly(layer);
-        const g = gen;
-        setTimeout(() => {
-          // a slide parked by a jump out of a tour still lands the block, silently, so B resumes the same line
-          if (g !== gen) return;
+        const land = () => {
           const r = rows[layer];
           r.classList.remove("hit", "warn");
           void r.offsetWidth;
           r.classList.add(caught ? "warn" : "hit");
           r.stamp.textContent = caught ? "CAUGHT" : "BLOCKED";
           body.append(h("div", { class: `atk-ln blk${caught ? " warn" : ""}` }, h("em", {}, caught ? "CAUGHT" : "BLOCKED"), DEFS[layer][1], ": ", reason));
-          if (self.el.classList.contains("active")) sfx.block(caught);
+          if (!now && self.el.classList.contains("active")) sfx.block(caught);
+        };
+        if (now) return land();
+        fly(layer);
+        const g = gen;
+        setTimeout(() => {
+          // a slide parked by a jump out of a tour still lands the block, silently, so B resumes the same line
+          if (g === gen) land();
         }, PK);
       }
     };
@@ -6568,6 +6572,12 @@
           return true;
         }
         return false;
+      },
+      // the last attack played out: every line typed, every block landed
+      still() {
+        setScenario(sc);
+        for (const [, li] of plan[sc].ev) emit(SC[sc].lines[li], 0, true);
+        ix = plan[sc].ev.length;
       },
       tick(t) {
         if (!t0) t0 = t;
@@ -6688,6 +6698,12 @@
       enter() {
         pk = [];
         lastSpawn = last = 0;
+      },
+      // a full lane: packets run six seconds so every stretch, gate and block holds dots
+      still() {
+        pk = [];
+        lastSpawn = last = 0;
+        for (let t = 16; t <= 6000; t += 16) this.tick(t);
       },
       tick(t) {
         const dt = last ? Math.min(50, t - last) : 16;
@@ -13241,6 +13257,9 @@
         if (to === undefined) return false;
         seek(to, now);
         return true;
+      },
+      still() {
+        seek(END, CracktroDeck.now());
       },
       tick(t) {
         const e = t - s0;
@@ -23812,6 +23831,11 @@
         t0 = 0;
         ev = 0;
         reset();
+      },
+      // the task done, the squad gone and its decisions kept
+      still() {
+        reset();
+        for (ev = 0; ev < EV.length; ) EV[ev++][1]();
       },
       tick(t) {
         if (!t0) t0 = t;

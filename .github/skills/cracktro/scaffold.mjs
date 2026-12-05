@@ -26,6 +26,8 @@ export const ENGINE_DIR = join(HERE, "engine");
 export const ENGINE = [
   "runtime.js",
   "runtime.d.ts",
+  // PDF export (share dialog, PDF tab): loaded by runtime.js from beside it on first use.
+  "pdf.js",
   "fonts/MonaspaceNeonVF.woff",
   "fonts/Monaspace-LICENSE.txt",
   "fonts/MonaSansVF.woff2",

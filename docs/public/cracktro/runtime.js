@@ -3,6 +3,8 @@
 // Classic script (no build, works from file://); load it before the deck script that calls CracktroDeck.create(config).
 // It owns the stage, band headers, dock chrome, navigation, URL hash, search, slide map and animated background.
 (() => {
+  // this script's URL, readable only while it runs: lazily loaded engine files (pdf.js) sit beside it
+  const RUNTIME_SRC = /** @type {HTMLScriptElement | null} */ (document.currentScript)?.src || "";
   // ---------- helpers ----------
   const h = (tag, attrs = {}, ...kids) => {
     const el = document.createElement(tag);
@@ -1619,6 +1621,8 @@
      crossing groups: vertical push, up going forward and down going back (same duration and easing) */
   .slide.active { visibility: visible; pointer-events: auto; animation: slide-in .8s cubic-bezier(.26,.86,.44,.985) both; }
   .slide.leaving { visibility: visible; animation: slide-out .8s cubic-bezier(.26,.86,.44,.985) both; }
+  /* a slide left at a later step keeps children that set visibility: visible themselves; clip them out */
+  .slide:not(.active):not(.leaving) { clip-path: inset(50%); }
   /* hidden slides stay in the DOM: pause their (often infinite) animations so off-screen loops cost no frames until shown */
   .slide:not(.active):not(.leaving) *, .slide:not(.active):not(.leaving) *::before, .slide:not(.active):not(.leaving) *::after { animation-play-state: paused !important; }
   @keyframes slide-in { from { transform: translateX(var(--dx, 100%)); } to { transform: none; } }
@@ -2075,6 +2079,9 @@
   .shr-sel { flex: 1; min-width: 0; cursor: pointer; }
   .shr-l { display: flex; flex-wrap: wrap; gap: 8px; }
   .shr-in { flex: 1; min-width: 200px; font-weight: 500; color: #9198a1; }
+  .shr-pg { flex: 0 1 220px; min-width: 120px; color: #c9d1d9; }
+  .shr-pg[aria-invalid="true"] { border-color: #db6d28; }
+  #shr-pages-of { font-weight: 500; letter-spacing: 0; }
   .shr-code { flex-basis: 100%; line-height: 1.45; resize: vertical; word-break: break-all; }
   .shr [hidden] { display: none; }
   .shr-seg { display: inline-flex; align-self: flex-start; padding: 3px; gap: 3px; border: 1px solid #3d444d; border-radius: 8px; background: #151b23; }
@@ -2088,6 +2095,11 @@
   .shr-db { cursor: pointer; }
   .shr-db:hover { color: #f0f6fc; border-color: #9198a1; }
   .shr-db.go { color: #0d1117; background: #4493f8; border-color: #4493f8; }
+  .shr-db:disabled { opacity: .55; cursor: progress; }
+  .shr-pdf-s { margin: 0; min-height: 1.4em; font: 500 12px/1.4 var(--mono); color: #9198a1; }
+  .shr-pdf-s.err { color: #ffa657; }
+  .shr-pdf-p { width: 100%; height: 6px; border-radius: 999px; overflow: hidden; background: #151b23; border: 1px solid #3d444d; }
+  .shr-pdf-p i { display: block; height: 100%; width: 0; background: #4493f8; }
   .shr :is(.shr-sel, .shr-in, .shr-db):focus-visible { outline: 3px solid #ab7df8; outline-offset: 2px; }
   body.light .shr { background: #f6f8fa; color: #1f2328; border-color: #9ea7b3; }
   body.light :is(.shr-o, .shr-sel, .shr-in, .shr-db) { background: #ffffff; border-color: #9ea7b3; color: #1f2328; }
@@ -2098,6 +2110,10 @@
   body.light .shr-seg label { color: #59636e; }
   body.light .shr-seg label:has(input:checked) { color: #ffffff; background: #0969da; }
   body.light .shr-note b { color: #1f2328; }
+  body.light .shr-pdf-s { color: #59636e; }
+  body.light .shr-pdf-s.err { color: #bc4c00; }
+  body.light .shr-pdf-p { background: #ffffff; border-color: #9ea7b3; }
+  body.light .shr-pdf-p i { background: #0969da; }
   /* --- break timer (Ctrl+3 or the slide map): ZoomIt-style full-screen countdown; the ring empties, then a dashed orange ring counts the overtime --- */
   .tmr { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; --c: #4493f8;
     background: #0d1117eb; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: #f0f6fc; font-family: var(--sans); z-index: 20; }
@@ -3740,6 +3756,8 @@
     // ---------- navigation ----------
     let cur = -1,
       redT = null,
+      pdfBusy = false, // a PDF export is stepping through slides (see share): the background snaps, peers stay put
+      pdfStill = false, // the export holds the current slide's still() frame: no tick
       bgN = null; // slide whose THEME the background shows while a staged light/dark swap is pending
     // entering a "red" slide forward: the current slide first fades to red, then the red slide enters under the wash
     function go(n) {
@@ -4262,7 +4280,7 @@
         pendingGo = null;
         if (p !== n) return go(p);
       }
-      if (linked && n !== peerN) {
+      if (linked && n !== peerN && !pdfBusy) {
         peerN = n;
         post({ t: "go", n });
       }
@@ -5934,8 +5952,8 @@
     // S (or the dock's share button) opens a dialog that builds a deep link: the current slide, a tour or the current
     // view, and launch options as hash parameters (&kiosk=1, &sound=1|0, &cc=1|0, &voice=1|0). Opening the link
     // applies them once (see launch below); a kiosk link first shows the lobby, whose Start click is the user
-    // gesture browsers require for sound, fullscreen and speech. The Link | Embed switch at the top turns the dialog
-    // into iframe code for the current slide alone (see embedCode).
+    // gesture browsers require for sound, fullscreen and speech. The Link | Embed | PDF switch at the top turns the
+    // dialog into iframe code for the current slide alone (see embedCode) or a PDF of the chosen slides (see pdfExport).
     const shrOpt = (text, sub) => {
       const input = h("input", { type: "checkbox", onchange: () => shrPaint() }),
         small = h("small", {}, sub);
@@ -5950,7 +5968,8 @@
     const shrMode = v => h("input", { type: "radio", name: "shr-mode", value: v, onchange: () => shrPaint() }),
       shrAsLink = shrMode("link"),
       shrAsEmbed = shrMode("embed"),
-      shrSeg = h("div", { class: "shr-seg", role: "radiogroup", "aria-label": "Share as" }, h("label", {}, shrAsLink, "Link"), h("label", {}, shrAsEmbed, "Embed"));
+      shrAsPdf = shrMode("pdf"),
+      shrSeg = h("div", { class: "shr-seg", role: "radiogroup", "aria-label": "Share as" }, h("label", {}, shrAsLink, "Link"), h("label", {}, shrAsEmbed, "Embed"), h("label", {}, shrAsPdf, "PDF"));
     const shrTour = h("select", { class: "shr-sel", id: "shr-tour", onchange: () => shrPaint() });
     const shrLink = h("input", { type: "text", class: "shr-in", readOnly: true, "aria-label": "Link to share", onfocus: e => e.target.select() });
     const shrCopyBtn = (field, text) => {
@@ -6004,7 +6023,27 @@
       shrSlide = h("b", {}),
       shrLinkOpts = h("div", { class: "shr-g" }, shrHere.el, shrKiosk.el, ...(config.sound ? [shrSound.el] : []), shrCc.el, shrVoice.el, ...(SKIN_NAMES.length > 1 ? [shrSkin.el] : [])),
       shrEmbedNote = h("p", { class: "shr-tl shr-note" }, shrSlide, h("span", {}, "plays its steps on its own: silent, no navigation")),
-      shrEmbedRow = h("div", { class: "shr-l" }, shrEmbed, shrEmbedCopy, shrPreview);
+      shrEmbedRow = h("div", { class: "shr-l" }, shrEmbed, shrEmbedCopy, shrPreview),
+      shrPages = h("input", {
+        class: "shr-in shr-pg",
+        id: "shr-pages",
+        type: "text",
+        inputmode: "numeric",
+        autocomplete: "off",
+        spellcheck: "false",
+        placeholder: "All",
+        "aria-describedby": "shr-pages-of",
+        oninput: () => shrPaint(),
+      }),
+      shrPagesOf = h("span", { id: "shr-pages-of" }),
+      shrPagesRow = h("label", { class: "shr-tl", for: "shr-pages" }, "Pages", shrPages, shrPagesOf),
+      shrPdfCount = h("b", {}),
+      shrPdfNote = h("p", { class: "shr-tl shr-note" }, shrPdfCount, h("span", {}, "each at its last step, rendered in this browser into one file that fits a LinkedIn document post")),
+      shrPdfBtn = h("button", { class: "shr-db go", type: "button", onclick: () => pdfExport() }, "Download PDF"),
+      shrPdfBar = h("i", {}),
+      shrPdfProg = h("div", { class: "shr-pdf-p", role: "progressbar", "aria-label": "PDF progress", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "0", hidden: true }, shrPdfBar),
+      shrPdfMsg = h("p", { class: "shr-pdf-s", role: "status", "aria-live": "polite" }),
+      shrPdfRow = h("div", { class: "shr-l" }, shrPdfBtn);
     const shr = h(
       "dialog",
       { class: "shr", "aria-labelledby": "shr-h" },
@@ -6017,19 +6056,45 @@
         shrLinkOpts,
         shrLinkRow,
         shrEmbedNote,
-        shrEmbedRow
+        shrEmbedRow,
+        shrPagesRow,
+        shrPdfNote,
+        shrPdfRow,
+        shrPdfProg,
+        shrPdfMsg
       )
     );
     document.body.append(shr);
     shr.addEventListener("click", e => e.target === shr && shr.close());
     for (const t of ["touchstart", "touchend"]) shr.addEventListener(t, e => e.stopPropagation(), { passive: true });
     function shrPaint() {
-      // an embed is the current slide alone, silent, without kiosk mode: the link options do not apply
+      // an embed is the current slide alone, silent, without kiosk mode: the link options do not apply; a PDF keeps
+      // only the slide choice
       const e = shrAsEmbed.checked,
+        pdf = shrAsPdf.checked,
         k = shrKiosk.input.checked;
-      shrHead.textContent = e ? "Embed a slide" : "Share a link";
-      shrSlides.hidden = shrLinkOpts.hidden = shrLinkRow.hidden = e;
+      shrHead.textContent = e ? "Embed a slide" : pdf ? "Download a PDF" : "Share a link";
+      shrSlides.hidden = e;
+      shrLinkOpts.hidden = shrLinkRow.hidden = e || pdf;
       shrEmbedNote.hidden = shrEmbedRow.hidden = !e;
+      shrPagesRow.hidden = shrPdfNote.hidden = shrPdfRow.hidden = shrPdfMsg.hidden = !pdf;
+      shrPdfProg.hidden = !pdf || !pdfRun;
+      if (pdf) {
+        const n = pdfSlides().length,
+          { order, err } = pdfPick();
+        shrPagesOf.textContent = `of ${n} · e.g. 1-5, 8, 11-`;
+        shrPdfCount.textContent = err
+          ? `${n} slide${n === 1 ? "" : "s"}`
+          : `${order.length < n ? `${order.length} of ` : ""}${n} slide${n === 1 ? "" : "s"}`;
+        shrPages.setAttribute("aria-invalid", String(!!err));
+        if (!pdfRun) {
+          shrPdfBtn.disabled = !!err;
+          // a page-range error owns the status line only while it stands: a valid range clears it, not a result
+          if (err) pdfSay(err, true);
+          else if (shrPdfMsg.dataset.pages) pdfSay("");
+          shrPdfMsg.dataset.pages = err ? "1" : "";
+        }
+      }
       shrSlide.textContent = label(slides[cur]);
       shrCc.input.disabled = !k;
       shrVoice.input.disabled = !k || !VOICE;
@@ -6063,10 +6128,209 @@
       shrSkin.small.textContent = SKINS[skin]?.title || skin;
       shrSkin.input.checked = skin !== SKIN_DEFAULT;
       shrAsLink.checked = true;
+      shrPages.value = "";
+      pdfSay("");
       shrPaint();
       shr.showModal();
       shrCopy.focus();
     }
+
+    // ---------- pdf ----------
+    // The share dialog's PDF tab renders the chosen slides (all, the current view or a tour, optionally narrowed to
+    // printer-style page ranges) into one PDF in the
+    // browser: pdf.js (window.CracktroPdf, beside runtime.js) loads on first use. Each slide is shown, stepped to its
+    // last step (onNext until it declines, then its still() frame, or else its clock run ahead for timed steps, finite
+    // animations finished), then drawn over its background, wash and grid into a 1920x1080 JPEG page with the slide's
+    // title as a bookmark.
+    // Closing the dialog cancels; the deck returns to the slide it showed, with sound and peers untouched.
+    /** @type {{ cancelled: boolean } | null} */
+    let pdfRun = null;
+    /** @type {Promise<NonNullable<Window["CracktroPdf"]>> | null} */
+    let pdfLib = null;
+    const loadPdf = () =>
+      (pdfLib ??= new Promise((ok, no) => {
+        if (window.CracktroPdf) return ok(window.CracktroPdf);
+        const s = h("script", { src: new URL("pdf.js", RUNTIME_SRC || location.href).href, async: true });
+        s.onload = () => (window.CracktroPdf ? ok(window.CracktroPdf) : no(new Error("pdf.js did not define CracktroPdf")));
+        s.onerror = () => no(new Error("could not load pdf.js"));
+        document.head.append(s);
+      }).catch(e => {
+        pdfLib = null;
+        throw e;
+      }));
+    // the slide choice's indices in deck order: "" all, else a tour or view key
+    const pdfSlides = () => {
+      const v = shrTour.value && viewFrom(Object.fromEntries(new URLSearchParams(shrTour.value)));
+      return v ? [...v.set].sort((a, b) => a - b) : slides.map((_, i) => i);
+    };
+    // printer-style page ranges over the chosen slides ("1-5, 8, 11-", 1-based, "" all): the deck indices to render
+    // in order, or why the range is invalid
+    /** @returns {{ order: number[], err?: undefined } | { order?: undefined, err: string }} */
+    function pdfPick() {
+      const all = pdfSlides(),
+        n = all.length,
+        text = shrPages.value.trim().replace(/\s*[-–]\s*/g, "-");
+      if (!text) return { order: all };
+      const keep = new Set();
+      for (const part of text.split(/[\s,;]+/).filter(Boolean)) {
+        const m = /^(\d+)?-(\d+)?$/.exec(part) || /^(\d+)$/.exec(part);
+        if (!m || part === "-") return { err: `"${part}" is not a page or range: write pages like 1-5, 8, 11-` };
+        const a = m.length > 2 ? +(m[1] || 1) : +m[1],
+          b = m.length > 2 ? +(m[2] || n) : a;
+        if (a < 1 || b > n) return { err: `Pages run from 1 to ${n}: "${part}" is outside them` };
+        if (a > b) return { err: `"${part}" runs backwards: write it ${b}-${a}` };
+        for (let p = a; p <= b; p++) keep.add(p - 1);
+      }
+      return { order: [...keep].sort((x, y) => x - y).map(p => all[p]) };
+    }
+    /** @param {string} text */
+    function pdfSay(text, err = false) {
+      shrPdfMsg.textContent = text;
+      shrPdfMsg.classList.toggle("err", err);
+    }
+    // a frame, or 50 ms when the tab is hidden and frames stop
+    const pdfFrame = () => new Promise(ok => {
+      const t = setTimeout(ok, 50);
+      requestAnimationFrame(() => (clearTimeout(t), ok(null)));
+    });
+    const pdfSettle = async el => {
+      for (const a of el.getAnimations({ subtree: true }))
+        try {
+          if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
+        } catch {}
+      await pdfFrame();
+    };
+    async function pdfPage(lib, n, out) {
+      const s = slides[n],
+        th = THEME[s.group];
+      pdfStill = false;
+      show(n, true);
+      await pdfFrame();
+      for (let k = 0; k < 60 && s.onNext?.(); k++) {
+        clockOff -= 4000;
+        await pdfFrame();
+      }
+      // a looping slide would wrap past its end: it shows its finished frame itself
+      if (s.still) {
+        s.still();
+        pdfStill = true;
+      } else clockOff -= 60000; // timed steps and tick-driven builds run to their end
+      await pdfFrame();
+      await pdfSettle(s.el);
+      await pdfSettle(wash);
+      await pdfFrame(); // the background repaints with the slide's theme
+      const g = out.getContext("2d");
+      if (!g) throw new Error("this browser has no canvas memory left for the page");
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      const [r, gr, b] = th.base || [13, 17, 23];
+      g.fillStyle = `rgb(${r},${gr},${b})`;
+      g.fillRect(0, 0, W, H);
+      // the stage's unzoomed box in client px crops the window-sized background canvases
+      const bx = fitC[0] - (W * fitS) / 2,
+        by = fitC[1] - (H * fitS) / 2,
+        crop = (c, k) => g.drawImage(c, bx * k, by * k, W * fitS * k, H * fitS * k, 0, 0, W, H);
+      // a drawn picture drops its image at once: WebKit frees decoded pictures lazily, starving later slides' canvases
+      const paint = img => {
+        g.drawImage(img, 0, 0, W, H);
+        img.src = "";
+      };
+      crop(canvas, canvas.width / innerWidth);
+      if (s.red) {
+        // the wash fills the window like the background: picture it at that size and crop the stage from it
+        const img = await lib.picture(wash, { width: innerWidth, height: innerHeight });
+        crop(img, 1);
+        img.src = "";
+      }
+      crop(gridc, gridc.width / innerWidth);
+      const skip = el => el.classList?.contains("evb-slot");
+      paint(await lib.picture(s.el, { width: W, height: H, skip }));
+      return { jpeg: await lib.jpeg(out, 0.9), width: W, height: H, title: label(s) };
+    }
+    // LinkedIn document posts take one page size (every page here is 1920x1080), at most 300 pages and 100 MB
+    const LINKEDIN = { pages: 300, bytes: 100 * 1048576 };
+    const pdfName = () => {
+      const v = shrTour.value && viewFrom(Object.fromEntries(new URLSearchParams(shrTour.value))),
+        pages = shrPages.value.trim() && `pages ${shrPages.value.trim().replace(/\s*[-–]\s*/g, "-").replace(/[\s,;]+/g, ",")}`;
+      const base = [document.title || "slides", v?.title, pages].filter(Boolean).join(" - ");
+      return `${base.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "slides"}.pdf`;
+    };
+    async function pdfExport() {
+      const pick = pdfPick();
+      if (pdfRun || !pick.order) return;
+      const run = (pdfRun = { cancelled: false }),
+        order = pick.order,
+        back = cur,
+        loud = config.sound && !sfx.muted,
+        // one page canvas for the whole run: WebKit frees canvas memory lazily and fails a long deck otherwise
+        out = h("canvas", { width: W, height: H });
+      const say = pdfSay;
+      const bar = f => {
+        shrPdfBar.style.width = `${(f * 100).toFixed(1)}%`;
+        shrPdfProg.setAttribute("aria-valuenow", String(Math.round(f * 100)));
+      };
+      shrPdfBtn.disabled = true;
+      shrPdfProg.hidden = false;
+      bar(0);
+      say("Loading the PDF generator…");
+      try {
+        const lib = await loadPdf();
+        if (kiosk) setKiosk(false);
+        setInk(null);
+        setSpot(false);
+        setZoom(false);
+        if (loud) applySound(false);
+        pdfBusy = true;
+        const pages = [];
+        for (const [i, n] of order.entries()) {
+          if (run.cancelled) return;
+          say(`Rendering slide ${i + 1} of ${order.length}: ${label(slides[n])}`);
+          try {
+            pages.push(await pdfPage(lib, n, out));
+          } catch (e) {
+            if (e instanceof Error && e.name !== "SecurityError") e.message = `${label(slides[n])}: ${e.message}`;
+            throw e;
+          }
+          bar((i + 1) / order.length);
+        }
+        if (run.cancelled) return;
+        say("Writing the PDF…");
+        const blob = lib.build(pages, { title: document.title || "" }),
+          url = URL.createObjectURL(blob),
+          a = h("a", { href: url, download: pdfName() });
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        const big = pages.length > LINKEDIN.pages || blob.size > LINKEDIN.bytes;
+        say(
+          `Downloaded ${pdfName()} (${pages.length} page${pages.length === 1 ? "" : "s"}, ${(blob.size / 1048576).toFixed(1)} MB).` +
+            (big ? ` Too large for a LinkedIn document post (at most ${LINKEDIN.pages} pages and 100 MB): choose fewer pages.` : ""),
+          big
+        );
+      } catch (e) {
+        console.warn("CracktroDeck: PDF export failed", e);
+        say(
+          e?.name === "SecurityError"
+            ? "This browser will not read back rendered slides; try Chrome, Edge or Firefox."
+            : `PDF export failed: ${e?.message || e}`,
+          true
+        );
+      } finally {
+        out.width = out.height = 0;
+        pdfStill = false;
+        if (pdfBusy) {
+          pdfBusy = false;
+          if (back >= 0) show(back, true);
+        }
+        if (loud) applySound(true);
+        shrPdfBtn.disabled = false;
+        shrPdfProg.hidden = true;
+        if (pdfRun === run) pdfRun = null;
+        shrPdfMsg.dataset.pages = "";
+        if (shr.open) shrPaint();
+      }
+    }
+    shr.addEventListener("close", () => pdfRun && (pdfRun.cancelled = true));
 
     // ---------- kiosk lobby ----------
     // Applies a link's launch options. Sound waits for the lobby's click on a kiosk link (an AudioContext needs a
@@ -6503,8 +6767,9 @@
         target = th.pal.map(hex),
         bgt = bgOf(th);
       // light <-> dark swaps the base quickly so text never sits on the wrong background for long
-      bgv = REDUCED ? bgt : bgv.map((v, i) => v + (bgt[i] - v) * (i < 3 && Math.abs(bgt[0] - bgv[0]) > 90 ? 0.07 : 0.04));
-      colors = REDUCED ? target : colors.map((c, i) => c.map((v, k) => v + (target[i][k] - v) * 0.03));
+      const SNAP = REDUCED || pdfBusy;
+      bgv = SNAP ? bgt : bgv.map((v, i) => v + (bgt[i] - v) * (i < 3 && Math.abs(bgt[0] - bgv[0]) > 90 ? 0.07 : 0.04));
+      colors = SNAP ? target : colors.map((c, i) => c.map((v, k) => v + (target[i][k] - v) * 0.03));
 
       ctx.globalCompositeOperation = "source-over";
       ctx.fillStyle = `rgb(${bgv[0] | 0},${bgv[1] | 0},${bgv[2] | 0})`;
@@ -6530,7 +6795,7 @@
       // Blueprint pattern: `cell` px minor lines (or dots/crosses at their crossings), a major one every 5, anchored
       // centre-top, turned (around the screen centre) to the band's `ang`; "lines" keeps the horizontals, "none" nothing.
       const gTarget = th.ang;
-      gAng = REDUCED ? gTarget : gAng + (gTarget - gAng) * 0.035;
+      gAng = SNAP ? gTarget : gAng + (gTarget - gAng) * 0.035;
       if (Math.abs(gTarget - gAng) < 1e-4) gAng = gTarget;
       const k = Math.min(cw / W, ch / H),
         minor = bgv[8] * k,
@@ -6608,7 +6873,7 @@
       }
 
       if (capOn) capFrame();
-      if (!lobby && !parked() && !evdOpen()) slides[cur]?.tick?.(t - clockOff);
+      if (!lobby && !parked() && !evdOpen() && !pdfStill) slides[cur]?.tick?.(t - clockOff);
       if (PRESENTER) pvTick();
       requestAnimationFrame(frame);
     }
