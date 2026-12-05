@@ -3,8 +3,8 @@
 Load when a user launches cracktro in a repository that has no talk yet (only the scaffold starter, or an
 empty `slides` list), or asks for "the default deck" / "a deck about our workflows". Output: a complete deck
 that tells the story of this repository's agentic workflows (AWs) and GitHub Actions: researched context,
-clustered bands, one slide per AW with mined data and Show evidence, and a skin and synth designed from the
-context.
+clustered bands, one distinctive, evidence-backed story per AW (`storytelling.md`) with Show evidence, and a
+skin and synth designed from the context.
 
 Paths use gh-aw's layout; substitute the layout's `deck`, `slides` and skill directory.
 
@@ -20,8 +20,9 @@ Paths use gh-aw's layout; substitute the layout's `deck`, `slides` and skill dir
   (`data-refresh.md`); anything else is labelled `ILLUSTRATIVE` and its notes match
   `/illustrative|synthetic|simulated/i`.
 - Scratch goes to `$TMPDIR/cracktro-default/` (never committed): `context.md`, `inventory.json`,
-  `clusters.json`, `story.md`.
-- Gate after phase 4: show the context brief, cluster table and story outline. Interactive: confirm with the
+  `clusters.json`, `raw/` (cached API output shared by child sessions), `stories/<slide-id>.json` (dossiers)
+  and `stories/deck.json` (deck and band arcs).
+- Gate after phase 4: show the context brief, cluster table, deck arc and each AW's thesis. Interactive: confirm with the
   user. Autopilot: state the assumptions and continue.
 
 ## Phases
@@ -30,11 +31,32 @@ Paths use gh-aw's layout; substitute the layout's `deck`, `slides` and skill dir
 |---|---|---|
 | 1 | Research the context | `context.md` brief |
 | 2 | Inventory AWs and Actions | `inventory.json` |
-| 3 | Mine data and evidence | measured fields and evidence ranges in `inventory.json` |
-| 4 | Cluster and write the story | `clusters.json`, `story.md` (gate) |
+| 3 | Recover intent and mine evidence (`storytelling.md` stages 1–2) | dossier `intent`, `evidence[]`; evidence ranges in `inventory.json` |
+| 4 | Cluster, discover stories, compose the arc (stages 3–4) | `clusters.json`, dossier `narrative`, `deck.json` (gate) |
 | 5 | Design the skin and synth | `SKINS`, `THEME`, `MUSIC`, `sound` in `deck.js` |
-| 6 | Generate slides | `deck.js`, `slides`, `refresh/<slug>.md`, voice |
-| 7 | Verify and publish | preview captures, tests, PR |
+| 6 | Explore concepts and generate slides (stages 5–6) | dossier `concepts[]`, `metaphor`; `deck.js`, `slides`, `refresh/<slug>.md`, voice |
+| 7 | Review, verify and publish (stage 7) | dossier `review`, preview captures, tests, PR |
+
+## Execution contract
+
+Follow [phases 1–4](#1-research-the-context) for repository research, workflow inventory, intent, evidence
+and a coherent deck arc; use the phase 4 gate above before production. Then read [phase 5](#5-design-the-skin-and-synth)
+for the skin and isolated sound, [phase 6](#6-generate-slides) for production and
+[phase 7](#7-review-verify-and-publish) for editorial review, evidence, preview, tests and PR requirements.
+Follow all seven phases; do not treat the later phases as optional.
+
+When history or team composition supports the thesis, research public dated milestones and aggregate roles
+with sources, windows and snapshots. Daily activity needs reproducible counts including zero days. Consider
+`aw.history`, `aw.activity` and `aw.crew` via `slide-patterns.md` "Stepped timeline and crew clusters"; do not
+infer causation, individual identities or unmeasured team size. Apply the layout's people mode and content
+rules. Measured values need a refresh plan and content exception; label synthetic parts illustrative.
+
+Each workflow slide needs its dossier, slide metadata, speaker notes, evidence, refresh plan for measured
+data, and voice when available. Run both story checks, applicable refresh and evidence checks, preview the
+slides, and run layout-provided tests and performance guard. Report unavailable validation; never invent
+evidence or dispatch workflows.
+
+<!-- instruction-prefix-end -->
 
 ## 1. Research the context
 
@@ -62,6 +84,11 @@ Write `context.md`, at most 15 lines:
 - Sound mood: tempo, mode, texture (for example 92 bpm, dorian, soft pads with plucks).
 - Thesis: one sentence the talk proves ("Agents keep <product> <promise> while the team <does what>").
 
+When history or team composition can support the deck thesis, record dated public milestones and aggregate
+team roles with sources, windows and snapshot dates. For an activity grid, collect reproducible daily counts
+including zero days and state what is counted. Missing history or team evidence is unknown, not zero; do not
+infer individual identities or claim workflow causation from repository-wide activity.
+
 ## 2. Inventory AWs and Actions
 
 Agentic workflows (`.github/workflows/*.md` with a sibling `.lock.yml`; skip `shared/`, imports and
@@ -84,24 +111,29 @@ overview slide, not one slide each.
 No AWs at all: the deck becomes "Our automation today" (Actions clusters) plus a finale proposing where AWs
 fit, driven by the context's pain points; skip the per-AW mining and slides.
 
-## 3. Mine data and evidence
+## 3. Recover intent and mine evidence
 
-Per active AW, in the window, attribute outputs by the workflow footer (`gh-aw-workflow-id: <id>`) in PR,
+Per active AW, run `storytelling.md` stages 1–2 (Intent and Evidence researcher child sessions; batch several AWs
+per session, share `raw/`). Intent first (`story-intent.md`): it decides which signals below matter. Then, in
+the window, attribute outputs by the workflow footer (`gh-aw-workflow-id: <id>`) in PR,
 issue and comment bodies, never by fuzzy title alone:
 
 - Runs: total, success rate (`gh aw health`).
 - PRs: opened, merged, median open-to-merge; issues: opened, closed, closed by a merged PR; comments or
-  reviews posted; labels applied. Keep only the 2 to 4 signals the AW's safe outputs make meaningful.
+  reviews posted; labels applied. Keep only the 2 to 6 signals that answer the dossier's `intent.questions`,
+  levelled as activity, outcome or impact (`story-evidence.md`); add health, episode, adoption and value
+  reports where the intent calls for them.
 - One concrete sample: the latest merged PR or closed issue, as counts and a shortened title (no number on
   the slide, no people).
-- Prompt provenance (optional): the creating session's first message (`workflow-prompts.md`).
+- Prompt provenance: the creating session's first message (`workflow-prompts.md`), also the intent source
+  when the workflow has no `intent:` front matter.
 - Evidence: one excerpt per AW, 3 to 10 verbatim lines of `on:` plus `safe-outputs:` from its `.md` at a
   pinned SHA, `kind: "yaml"` (`refresh/evidence.md`).
 
 Respect caps: search stops at 1,000 results, so window by date; batch `gh api` calls; cache raw JSON in
 scratch. Any number that does not reproduce on a second run is dropped, not rounded.
 
-## 4. Cluster and write the story
+## 4. Cluster, discover stories and compose the arc
 
 Cluster by job-to-be-done, from safe outputs first, then trigger, then name and description:
 
@@ -124,7 +156,11 @@ Cluster by job-to-be-done, from safe outputs first, then trigger, then name and 
 - Over about 40 AWs: per-AW slides for the active ones with the most measured impact; the rest appear on the
   band's roster slide. Dormant and failing AWs appear on the inventory slide, honestly labelled.
 
-Story arc (`story.md`, one line per slide: id, claim, data, evidence):
+Per AW, run stages 3–4 (`story-craft.md`): patterns, thesis, limits, structure, devices and beats in its
+dossier. Then compose each band's arc and the deck arc in `deck.json` (`story-craft.md` §6). The skeleton
+below is the default deck arc; per-AW slides take their headline from the thesis.
+
+Deck skeleton (`deck.json` bands and slide ids; non-AW slides need no dossier):
 
 1. Title: repository name and the thesis.
 2. Context: what the repository builds and for whom; measured activity strip.
@@ -139,7 +175,12 @@ Story arc (`story.md`, one line per slide: id, claim, data, evidence):
    content rules allow.
 
 Every slide states one claim as its headline (an outcome, not the workflow name); the workflow name is the
-kicker.
+kicker. Band order and transitions follow the band arcs, not just the pipeline.
+
+Where they support the arc, add a project-history slide and a team slide near Context. Choose evidence-backed
+milestones, not a mandatory list of releases; show team roles and agents without implying an unmeasured team
+size, ownership or contribution. If the evidence is insufficient, omit the slide or label a synthetic
+visualization illustrative.
 
 ## 5. Design the skin and synth
 
@@ -165,33 +206,48 @@ Synth: the scaffold ships no sound. Implement `Sound` from `runtime.d.ts` in a d
 
 ## 6. Generate slides
 
-Keep `deck.js` data-driven: one `AW` table (one row per slide: id, cluster, claim, trigger, engine, safe
+Per AW, run stage 5 (`story-delight.md`): at least three concepts, one selected, its metaphor expressed
+through slide mechanics. Check the deck inventory (`node .github/skills/cracktro/story/check.mjs --inventory
+"$TMPDIR/cracktro-default/stories"`) before selecting, so no two slides share a metaphor world.
+
+Keep `deck.js` data-driven: one `AW` table (one row per slide: id, cluster, thesis, trigger, engine, safe
 outputs, `MEAS` numbers, window, snapshot, sample, evidence config) and one `awSlide(row)` factory. Refresh
-skills edit rows, never layout code. Bespoke tweaks go in an optional per-row hook.
+skills edit rows, never layout code. The factory is the five-star baseline; the selected concept lives in the
+row's per-row hook (its own layout, steps and motion) whenever it is more than five-star.
 
-`awSlide` anatomy, 1920x1080, steps on Right/Space:
+`awSlide` baseline anatomy, 1920x1080, steps on Right/Space (one step per beat):
 
-1. Kicker (workflow name, trigger chip, engine) and the claim headline.
+1. Kicker (workflow name, trigger chip, engine) and the thesis headline.
 2. Flow: trigger, agent with its tools, safe outputs, human gate, outcome; animated SVG
    (`EDGES`/`SEQ`/`LANE`, `mechanics.md`), the AW's cluster accent.
 3. Measured strip: `MEASURED · <WINDOW> · snapshot <date>` plus 2 to 4 numbers, or an `ILLUSTRATIVE` label.
 4. Pinned `evidence:` button top right; optional `/agentic-workflows` prompt line.
+
+For a history or team story, use the runtime patterns in `slide-patterns.md` "Stepped timeline and crew
+clusters": `aw.history` for dated milestones, optionally synchronized with `aw.activity` for daily counts,
+and `aw.crew` for grouped roles and engines. Choose them only when they clarify the thesis. Follow the
+layout's people mode and `content-rules.md`; for gh-aw, use mascots and never real identities. Measured
+timelines, activity counts and crew sizes need reproducible sources, windows, snapshot, refresh plan and
+content exception; otherwise label the corresponding part illustrative.
 
 For every slide, in the same change:
 
 - `slides` section: Heading `{#id}`, Notes (`illustrative` or empty), Summary, Keywords (workflow id,
   trigger, safe outputs, cluster, `show evidence`), Captions.
 - Speaker notes per `speaker-notes.md`; a "Measured:" sentence names the window.
-- `refresh/<slug>.md` (and optional read-only helper) for each measured strip, plus its row in
-  `data-refresh.md` and its Exception bullet in `content-rules.md`.
+- `refresh/<slug>.md` (and optional read-only helper) for each measured strip, with the dossier in its
+  `## Story` block, plus its row in `data-refresh.md` and its Exception bullet in `content-rules.md`.
 - Evidence permalinks pinned with `refresh/evidence.mjs`; the test allowlist when tests exist.
 - Voice clip when the layout marks voice available (`voice.md`).
 - `TOURS`: `short` (title, context, inventory, one AW per band, finale) and `full`.
 
 Replace the scaffold's starter slides; keep `index.html` meta pointing at the layout's `url`.
 
-## 7. Verify and publish
+## 7. Review, verify and publish
 
+- Editorial review (`story-review.md`) per slide in a fresh Editor session, then the deck pass; apply its
+  change requests. `node .github/skills/cracktro/story/check.mjs "$TMPDIR/cracktro-default/stories"` and
+  `node .github/skills/cracktro/story/check.mjs` (persisted `refresh/` blocks) exit 0.
 - `node --check` each edited JS file; `node .github/skills/cracktro/refresh/evidence.mjs` exits 0.
 - Re-run each refresh query once and compare with the slide's numbers.
 - Preview loop (`SKILL.md`): open every slide, step to its last step, capture `.stage`; check the skin cycle
@@ -199,4 +255,5 @@ Replace the scaffold's starter slides; keep `index.html` meta pointing at the la
 - Tests and the performance guard (`perf.md`) when the layout marks them available; otherwise report them as
   not run.
 - PR per `SKILL.md` Pull requests: inline captures of the title, inventory, one slide per band and the
-  finale; list the context brief and cluster table in the description; name every illustrative strip.
+  finale; list the context brief, cluster table, deck arc and story inventory in the description; name every
+  illustrative strip.

@@ -9,6 +9,8 @@ Slides built on a gh-aw agentic workflow show, at `top: 30px`, the first user me
 - Abridged line: ≤ ~137 characters of prompt text (1700 px width at 17 px mono, prefix included). Check `scrollWidth === clientWidth` for every `.awp`.
 - Full prompt: verbatim, but strip blockquote `> `, drop URL lines, collapse blank runs. Must still pass `content-rules.md` (no `https://`, no `github/<repo>`, no 40-hex, no people).
 
+The mined prompt is also the primary intent source when a workflow has no `intent:` front matter (`story-intent.md`).
+
 ## Mining algorithm
 
 First run `. .github/skills/cracktro/refresh/repo.sh` to set `$REPO`.

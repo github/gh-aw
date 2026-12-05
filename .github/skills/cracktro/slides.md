@@ -882,18 +882,18 @@ illustrative
 
 #### Summary
 
-Scheduled research agents find problems such as duplicated code, assign them to Copilot, and developers refine the resulting pull requests.
+Scheduled research agents find problems such as duplicated code; the hand-off evolved from issues assigned to Copilot to draft pull requests opened directly, and developers still refine and decide every fix.
 
 #### Keywords
 
-DailyOps, research, duplicate code, scheduled, refactor, improvements
+DailyOps, research, duplicate code, Duplicate Code Detector, scheduled, refactor, refactoring, improvements, create-pull-request, draft pull request, assign to Copilot, hand-off
 
 #### Captions
 
 - Rise and shine, it is time for the Daily Improvers, agents that tidy up on a schedule.
-- Scheduled research agents find problems such as duplicated code, and assign them to Copilot.
-- So the agents find it and fix it, and the developers just get to relax?
-- Not quite. Developers refine the resulting pull requests, so people still shape the final change.
+- For a year, the duplicate code detector filed issues for Copilot, and more than half became merged fixes.
+- So why not skip the hand-off, and let the detector open the pull request itself?
+- That is what it does now. The fixes merge about as fast, and a developer still refines and decides each one.
 
 ### Repo Assist {#repo-assist}
 
@@ -945,18 +945,18 @@ illustrative
 
 #### Summary
 
-A daily agent hunts for vulnerabilities in deterministically scoped, rotating files, discards every lead it can falsify, and files only the survivors as issues that Copilot fixes.
+A daily agent hunts for vulnerabilities in deterministically scoped, rotating files and discards every lead it can falsify; most days nothing survives, and the few survivors become issues that Copilot fixes, while one weakness class keeps returning.
 
 #### Keywords
 
-vulnerabilities, security bugs, falsification, bug hunt, show evidence
+vulnerabilities, security bugs, falsification, disproof, bug hunt, VulnHunter, CWE-88, argument injection, activity grid, noop, show evidence
 
 #### Captions
 
 - Back to security: a bug hunter that tries hard to prove itself wrong.
-- A daily agent hunts for vulnerabilities in deterministically scoped, rotating files across the codebase.
-- And every lead it turns up gets filed as an issue right away?
-- No. It discards every lead it can falsify, files only the survivors, and Copilot fixes those.
+- Every day it scans the riskiest files plus a rotating window, and tries to falsify each lead before filing anything.
+- So it files a new issue every day?
+- No. Most days nothing survives, so it stays quiet; the few findings that do survive become issues, and Copilot fixes them.
 
 ### Query · Ask · Grow {#query-ask-grow}
 
@@ -987,18 +987,18 @@ illustrative
 
 #### Summary
 
-Namespaced debug logging is an agent's debugger: a DEBUG-scoped rerun turns a silent failure into stderr evidence of branch and state, and a daily Go Logger workflow keeps adding side-effect-free log calls through small reviewed pull requests.
+A daily Go Logger workflow adds side-effect-free log calls through small, reviewed pull requests that merge, but its scan predicate looks for one literal log declaration Go allows once per package, so it cannot see the named loggers it adds and keeps flagging nearly every file; merges show delivery, not debugging value.
 
 #### Keywords
 
-debug logging, DEBUG, DEBUG_COLORS, stderr, namespaces, logger, Go Logger, troubleshooting, silent failure, show evidence
+debug logging, DEBUG, DEBUG_COLORS, stderr, namespaces, logger, Go Logger, troubleshooting, silent failure, show evidence, ringing station, manifest predicate, register, named logger, logger coverage, grep
 
 #### Captions
 
-- Here's a fun question: what does an agent use as its debugger? The answer may surprise you.
-- Namespaced debug logging. A DEBUG-scoped rerun turns a silent failure into stderr evidence of branch and state.
-- And who keeps adding those log calls as the code keeps changing?
-- A daily Go Logger workflow adds side-effect-free log calls through small, reviewed pull requests.
+- Every morning, Go Logger picks a few Go files and adds debug log calls, like ringing a handful of birds.
+- Its logbook is spotless: seventeen pull requests, seventeen merged.
+- But its register only recognises one exact line, which Go allows once per package, so it still flags almost every file, even the ones it just instrumented.
+- And has a log line ever saved a debugging run? Unknown, not zero: merges show delivery, not a debugging speedup.
 
 ### Semantic clustering {#semantic-clustering}
 
@@ -1068,19 +1068,20 @@ terminal, console output, CLI, styling, formatting, prettify, before and after, 
 
 #### Summary
 
-A daily UX agent's issue template evolved from broad plans, to grouped one-file tasks with the report elsewhere, to one cookie issue holding the report and its one-file tasks; small scope plus context in one issue turned findings into merges.
+A daily UX agent files at most one short-lived cookie issue a day; its template evolved from broad plans, to grouped one-file tasks with the report elsewhere, to one issue holding the report and its one-file tasks, and the smaller, self-contained issues are the ones Copilot merged.
 
 #### Keywords
 
-issue template, template evolution, user experience, UX, polish, safe outputs, create-issue, cookie label, sub-issues, group, footer, checklist, single-file tasks, documentation, CLI help, error messages
+issue template, template evolution, user experience, UX, polish, safe outputs, create-issue, cookie label, fortune cookie, expires, max, Issue Monster, sub-issues, group, footer, checklist, single-file tasks, documentation, CLI help, error messages, show evidence
 
 #### Captions
 
 - Then there is delight: a daily agent that reviews docs, help texts and error messages.
-- What changed most was not the reviewer but the issue it files.
+- What changed most was not the reviewer but the issue it files: one cookie a day, which goes stale after two days.
 - First, broad plans. None of them shipped as a pull request.
-- Then one-file tasks, with the report kept in a separate discussion. About half merged.
-- Now a single issue holds the report and one or two small tasks. So far, every one has merged within a day.
+- Then one-file tasks, with the report kept in a separate discussion. About half merged; the rest went stale.
+- Now a single issue holds the report and one or two small tasks. Did that work?
+- So far every closed one merged within a day. Crack one open, though: the fix still touched a few files.
 
 ### Continuous Web Accessibility {#continuous-web-accessibility}
 
@@ -1281,18 +1282,18 @@ illustrative
 
 #### Summary
 
-Small agents update, simplify and test documentation the way a newcomer reads it, then fix the gaps and teach the updater new rules.
+Small agents update, simplify and test documentation the way a newcomer reads it, and a healer turns each gap into a rule for the updater; calls it cannot settle alone need a human owner before they expire.
 
 #### Keywords
 
-documentation, docs, newcomer, unbloat, self-healing, tutorials, show evidence
+documentation, docs, newcomer, unbloat, glossary, self-healing, doc healer, prompt rules, rule learning, expiry, expires, not planned, tutorials, show evidence
 
 #### Captions
 
 - If you've ever been lost in a tutorial, you'll like this: docs that heal themselves.
 - Small agents update, simplify and test the documentation the way a newcomer would actually read it.
-- And what happens at the spots where a newcomer would get stuck?
-- They fix the gaps, then teach the updater new rules so the same gap does not come back.
+- A healer turns each gap into a new rule for the updater, and early on almost every rule landed.
+- Later the harder calls quietly expired after three days, so give those a human owner.
 
 ### Multi-device tester {#multi-device-tester}
 

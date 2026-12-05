@@ -500,12 +500,24 @@
   .du-card { fill: #0d1117d9; stroke: #3d444d; stroke-width: 2; }
   .du-t { fill: #9198a1; font: 600 14px var(--mono); letter-spacing: .1em; }
   .du-n { fill: #f0f6fc; font: 800 38px var(--sans); text-anchor: middle; }
-  .du-n.p { fill: #c297ff; } .du-n.g { fill: #3fb950; }
+  .du-n.p { fill: #c297ff; } .du-n.g { fill: #3fb950; } .du-n.b { fill: #79c0ff; }
   .du-l { fill: #9198a1; font: 500 14px var(--mono); text-anchor: middle; }
   .du-b { transform-box: fill-box; transform-origin: bottom; transform: scaleY(0); }
   .active .du-b { animation: du-grow .6s cubic-bezier(.3,1.3,.4,1) forwards; animation-delay: calc(.6s + var(--i) * 60ms); }
   .du-b.f { fill: #ab7df8; } .du-b.m { fill: #3fb950; }
   .du-ax { fill: #6e7681; font: 500 13px var(--mono); }
+  .du-y2, .du-y1, #eD, #eD + .mra-l, #nIssue, #e1, #e1 + .mra-l, #e2, #e2 + .mra-l, #e4, #e4 + .mra-l { transition: opacity .5s; }
+  .du-y2, #eD, #eD + .mra-l { opacity: 0; }
+  .now .du-y2 { opacity: 1; } .now .du-y1 { opacity: 0; }
+  .now #eD, .now #eD + .mra-l { opacity: .55; } .now #eD.hot, .now #eD.hot + .mra-l { opacity: 1; }
+  .now #nIssue, .now #e1, .now #e1 + .mra-l, .now #e2, .now #e2 + .mra-l, .now #e4, .now #e4 + .mra-l { opacity: .12; }
+  .du-u rect { fill: #4493f8; stroke: #79c0ff; stroke-width: 2; }
+  .du-u text { fill: #0d1117; font: 800 16px var(--sans); text-anchor: middle; }
+  .du-u.c rect { fill: none; stroke: #ffa657; } .du-u.c text { fill: #ffa657; }
+  .du-u.o rect { fill: none; stroke: #6e7681; stroke-dasharray: 4 3; } .du-u.o text { fill: #9198a1; }
+  .du-u { transform-box: fill-box; transform-origin: center; transform: scale(0); }
+  .active .now .du-u { animation: du-pop .4s cubic-bezier(.3,1.4,.4,1) forwards; animation-delay: calc(.3s + var(--i) * 70ms); }
+  @keyframes du-pop { to { transform: scale(1); } }
   @keyframes du-grow { to { transform: scaleY(1); } }
   .fm-wire.classic { stroke: #9198a1; stroke-dasharray: 6 8; opacity: .4; }
   .mra-l.classic { fill: #9198a1; font: 500 19px var(--mono); opacity: .8; }
@@ -606,13 +618,32 @@
   .dlt-lab rect { fill: #4493f826; stroke: #4493f8; } .dlt-lab.ck rect { fill: #db6d2826; stroke: #db6d28; }
   .dlt-lab text { fill: #f0f6fc; font: 500 15px var(--mono); text-anchor: middle; }
   .dlt-hr { stroke: #3d444d; stroke-width: 2; }
-  .dlt-body { fill: #e6edf3; font: 500 19px var(--mono); white-space: pre; } .dlt-body.ft { fill: #9198a1; }
-  .dlt-scope { fill: #9198a1; font: 500 17px var(--mono); }
-  .dlt-track { fill: #21262d; } .dlt-fill { fill: #4493f8; } .dlt-miss { fill: none; stroke: #db6d28; stroke-width: 2; stroke-dasharray: 6 5; }
-  .dlt-out { fill: #f0f6fc; font: 600 21px var(--mono); }
+  .dlt-body { fill: #e6edf3; font: 500 18px var(--mono); white-space: pre; } .dlt-body.ft { fill: #9198a1; }
+  .dlt-tray { fill: #161b22; stroke: #30363d; stroke-width: 1.5; }
+  .dlt-scope { fill: #9198a1; font: 500 15px var(--mono); }
+  .dlt-out { fill: #f0f6fc; font: 600 20px var(--mono); }
+  .dlt-ck path { fill: none; stroke: #6e7681; stroke-width: 2.5; stroke-linejoin: round; transition: transform .5s cubic-bezier(.3,1.6,.5,1), fill .4s, stroke .4s; }
+  .dlt-ck .dlt-slp { fill: #f0f6fc; opacity: 0; transition: opacity .4s .15s; }
+  .dlt-ck .dlt-ring { fill: none; stroke: #f0f6fc; stroke-width: 2; opacity: 0; transition: opacity .3s; }
+  .dlt-ck[data-ck] { cursor: pointer; }
+  .done .dlt-ck.m path { fill: #4493f8; stroke: #79c0ff; } .done .dlt-ck.m .dlt-slp { opacity: 1; }
+  .done .dlt-ck.m .dlt-l { transform: translate(-4px, 2px) rotate(-12deg); } .done .dlt-ck.m .dlt-r { transform: translate(4px, 2px) rotate(12deg) scale(-1, 1); }
+  .done .dlt-ck.x path { stroke: #db6d28; stroke-dasharray: 5 4; }
+  .done .dlt-ck.o path { stroke: #9198a1; }
+  .dlt-ck.sel .dlt-ring { opacity: 1; }
   .dlt-step { opacity: 0; transition: opacity .6s; } .dlt-step.on { opacity: 1; }
   .dlt-step path { stroke: #79c0ff; stroke-width: 3; fill: none; }
   .dlt-step text { fill: #79c0ff; font: 600 17px var(--mono); text-anchor: middle; }
+  .dlt-step .dlt-gap text { fill: #9198a1; font: 500 15px var(--mono); } .dlt-step .dlt-gap text.big { fill: #f0f6fc; font: 700 34px var(--sans); }
+  .dlt-slip { opacity: 0; transform: translateY(14px) rotate(-1.2deg); transform-box: fill-box; transform-origin: center; transition: opacity .4s, transform .5s cubic-bezier(.3,1.4,.5,1); pointer-events: none; }
+  .dlt-slip.on { opacity: 1; transform: rotate(-1.2deg); }
+  .dlt-slip rect { fill: #f0f6fc; filter: drop-shadow(0 6px 16px #01040999); }
+  .dlt-sk { fill: #59636e; font: 600 15px var(--mono); letter-spacing: .08em; }
+  .dlt-st { fill: #0d1117; font: 600 23px var(--sans); }
+  .dlt-sm { fill: #1f2328; font: 500 16px var(--mono); }
+  .dlt-key { position: absolute; right: 120px; top: 120px; display: grid; gap: 6px; font: 500 18px var(--mono); color: #c9d1d9; }
+  .dlt-kh { color: #79c0ff; font-weight: 600; letter-spacing: .04em; margin-bottom: 4px; }
+  .dlt-kr { display: flex; align-items: center; gap: 12px; } .dlt-kr svg { overflow: visible; }
   .tst .pol-now { fill: #e6edf3; }
   .pol-t-ok { fill: #3fb950; font-weight: 700; font-size: 24px; } .pol-t-wn { fill: #e3b341; font-weight: 700; font-size: 24px; } .pol-t-li { fill: #ab7df8; } .pol-t-hd { fill: #f0f6fc; font-weight: 800; text-decoration: underline; }
   .pol-row.pick rect { fill: #db6d2814; stroke: #db6d28; filter: drop-shadow(0 0 10px #db6d2855); }
@@ -945,18 +976,40 @@
   .otg-n { fill: #f0f6fc; font: 800 48px var(--display); }
   .otg-ax { fill: #9198a1; font: 500 15px var(--mono); }
   .otg-mark { stroke: #ffffff40; stroke-dasharray: 4 5; }
-  .idr-svg .idr-s { opacity: .18; transition: opacity .4s; } .idr-svg .idr-s.t { opacity: 0; } .idr-svg .idr-s.on { opacity: 1; }
-  .idr-svg .idr-warn { stroke: #db6d28; filter: none; }
-  .idr-cmd { fill: #79c0ff; font: 500 18px var(--mono); }
-  .idr-x { fill: #ffa657; font: 700 30px var(--mono); }
-  .idr-m { fill: #c9d1d9; font: 500 17px var(--mono); }
-  .idr-log, .idr-f { fill: #e6edf3; font: 500 17px var(--mono); }
-  .idr-ns { fill: #79c0ff; font-weight: 700; } .idr-dt { fill: #9198a1; }
-  .idr-hl { fill: #4493f826; stroke: #4493f8; stroke-width: 1.5; }
-  .idr-c { fill: #f0f6fc; font: 700 19px var(--sans); }
-  .idr-n { font-size: 30px; }
-  .idr-code { fill: #e6edf3; font: 500 16px var(--mono); }
-  .idr-back { stroke-dasharray: 8 7; } .idr-back-l { fill: #79c0ff; font: 600 17px var(--mono); }
+  .idr-wrap { position: absolute; left: 110px; top: 262px; width: 1700px; height: 760px; }
+  .idr-left { position: absolute; left: 0; top: 0; }
+  .idr-grid { position: relative; }
+  .idr-cv { position: absolute; left: 0; top: 0; }
+  .idr-over { opacity: 0; transition: opacity .5s; }
+  .idr-wrap.b2 .idr-over { opacity: 1; animation: idr-blink 1.6s steps(2, jump-none) infinite; }
+  @keyframes idr-blink { 50% { opacity: .35; } }
+  .idr-sec { position: absolute; left: 0; font: 600 15px var(--mono); color: #9198a1; letter-spacing: .04em; }
+  .idr-ping { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 2px solid #79c0ff; border-radius: 50%; opacity: 0; pointer-events: none; }
+  .idr-wrap.b0 .idr-ping { animation: idr-ping 1.4s ease-out infinite; }
+  @keyframes idr-ping { 0% { transform: scale(.4); opacity: 1; } 100% { transform: scale(1.4); opacity: 0; } }
+  .idr-tip { position: absolute; z-index: 2; pointer-events: none; opacity: 0; background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 8px 12px; font: 500 14px/1.45 var(--mono); color: #c9d1d9; white-space: nowrap; }
+  .idr-tip.on { opacity: 1; } .idr-tip b { color: #f0f6fc; }
+  .idr-leg { display: flex; gap: 26px; margin-top: 14px; font: 500 15px var(--mono); color: #9198a1; }
+  .idr-leg span { display: flex; align-items: center; gap: 8px; }
+  .idr-k { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+  .idr-k.a { width: 5px; height: 5px; background: #3d444d; } .idr-k.b { border: 1.6px solid #4493f8; background: #4493f826; }
+  .idr-k.c { border-radius: 0; background: #f0f6fc; } .idr-k.t { background: #79c0ff; }
+  .idr-k.x { border-radius: 0; width: 14px; height: 2px; background: #ffa657; transform: rotate(-45deg); }
+  .idr-panel { position: absolute; left: 1010px; top: 0; width: 690px; display: flex; flex-direction: column; gap: 12px; }
+  .idr-card { border: 1px solid #30363d; border-left: 4px solid #4493f8; border-radius: 12px; padding: 11px 18px; background: #0d1117cc; opacity: 0; transform: translateX(24px); transition: opacity .45s, transform .45s, border-color .45s; }
+  .idr-card.on { opacity: .55; transform: none; } .idr-card.cur { opacity: 1; border-color: #4493f8; }
+  .idr-card:nth-child(3) { border-left-color: #db6d28; } .idr-card:nth-child(3).cur { border-color: #db6d28; }
+  .idr-tag { font: 600 14px var(--mono); color: #9198a1; letter-spacing: .06em; }
+  .idr-t { font: 700 24px var(--sans); color: #f0f6fc; margin: 2px 0 4px; }
+  .idr-m { font: 500 17px/1.45 var(--mono); color: #c9d1d9; }
+  .idr-m i { font-style: normal; color: #79c0ff; } .idr-o { color: #ffa657; font-weight: 700; }
+  .idr-card code { display: block; font: 500 16px/1.6 var(--mono); color: #79c0ff; } .idr-card code.idr-dim { color: #9198a1; }
+  .idr-bars { display: flex; align-items: flex-end; gap: 8px; height: 66px; margin: 0 0 4px; }
+  .idr-bar { display: flex; flex-direction: column-reverse; align-items: center; width: 24px; }
+  .idr-bar b { display: block; width: 18px; height: 0; background: #4493f8; border-radius: 3px 3px 0 0; transition: height .5s var(--d); }
+  .idr-bar em { font: 700 13px var(--mono); color: #79c0ff; font-style: normal; opacity: 0; transition: opacity .3s var(--d); }
+  .idr-card.on .idr-bar b { height: var(--h); } .idr-card.on .idr-bar em { opacity: 1; }
+  .idr-cap { position: absolute; left: 0; top: 700px; width: 960px; line-height: 1.5; font: 500 15px var(--mono); color: #9198a1; letter-spacing: .03em; }
   .mra-repo { fill: #0d111799; stroke: #3d444d; stroke-width: 2; }
   .mra-repo-t { fill: #9198a1; font: 600 20px var(--mono); }
   .mra-row { transition: transform .6s cubic-bezier(.2,.9,.2,1); }
@@ -1117,6 +1170,10 @@
   @keyframes dhm-up { from { transform: scaleY(0); } }
   .dhm-tl .u { fill: #3fb950; } .dhm-tl .h { fill: #7ee78799; } .dhm-tl .x { fill: #6e7681; }
   .dhm-cap { position: absolute; left: 470px; top: 1036px; font: 500 14px/1 var(--mono); color: #6e7681; }
+  .dhm.dh-m { width: 1340px; gap: 30px; } .dh-m .dhm-k { gap: 20px; }
+  .dh-tl .e { fill: #ffa65740; stroke: #ffa657; stroke-width: 2; stroke-dasharray: 4 2; transform-origin: top; } .dh-tl .c { fill: #6e7681; transform-origin: top; }
+  .dh-tl .ph { fill: #9198a1; font: 500 13px var(--mono); } .dh-tl .ph .n { fill: #f0f6fc; font-weight: 700; }
+  .dh-tl .dv { stroke: #6e7681; stroke-width: 1.5; stroke-dasharray: 4 4; }
   .mdt-dev { opacity: .35; transition: opacity .4s; } .mdt-dev.on { opacity: 1; }
   .hff-bar rect { fill: #0d1117d9; stroke: #3d444d; stroke-width: 2; transition: stroke .4s, filter .4s; }
   .hff-bar.on rect { stroke: #ab7df8; filter: drop-shadow(0 0 10px #8957e566); }
@@ -1133,8 +1190,20 @@
   .hff-cand.dead { opacity: .5; } .hff-cand.dead rect { stroke: #f85149; } .hff-cand.dead text { fill: #ff7b72; } .hff-cand.dead .x { opacity: 1; }
   .hff-cand.hit rect { stroke: #3fb950; filter: drop-shadow(0 0 12px #3fb950); } .hff-cand.hit text { fill: #7ee787; }
   .hff-svg .sdd-stamp.hff-noop { fill: #3fb950; text-anchor: middle; }
-  .hff-m { width: 1420px; } .hff-m .dhm-k { gap: 34px; }
-  .hff-tl tspan.u { font-weight: 700; }
+  .hff-svg .hff-nobs { fill: #6e7681; font-size: 15px; text-anchor: middle; }
+  .dhm.hff-m { left: 160px; width: 1500px; gap: 30px; align-items: center; top: 862px; } .hff-m .dhm-k { gap: 30px; } .hff-m .dhm-k b.g { color: #79c0ff; }
+  .hff-ac.ac { padding: 0; border: 0; background: none; flex-direction: row; align-items: flex-end; gap: 16px; }
+  .hff-ac .ac-cap { flex-direction: column-reverse; align-items: flex-start; gap: 8px; font-size: 13px; }
+  .hff-ac .ac-c.fail:not(.off) { fill: none; stroke: #8b949e; stroke-width: 1.5; stroke-dasharray: 3 2; }
+  .hff-ac .ac-c.sup:not(.off) { fill: none; stroke: #ffa657; stroke-width: 2.5; }
+  .hff-ac .ac-c.hot { filter: drop-shadow(0 0 4px #4493f8); }
+  .hff-88 { fill: #f0f6fc; opacity: 0; transition: opacity .3s; pointer-events: none; } .hff-88.on { opacity: 1; }
+  .hff-lg { display: flex; flex-direction: column; gap: 7px; font: 500 14px/1 var(--mono); color: #9198a1; white-space: nowrap; }
+  .hff-lg b { font: 600 15px/1.1 var(--mono); color: #f0f6fc; letter-spacing: .02em; margin-bottom: 3px; }
+  .hff-lg span { display: flex; align-items: center; gap: 8px; }
+  .hff-lg i { width: 11px; height: 11px; border-radius: 2px; box-sizing: border-box; flex: none; }
+  .hff-lg .fix { background: #4493f8; } .hff-lg .sup { border: 2.5px solid #ffa657; } .hff-lg .fail { border: 1.5px dashed #8b949e; } .hff-lg .q { background: #262c36; }
+  .hff-lg .c88 { background: radial-gradient(circle, #f0f6fc 0 3px, #4493f8 3.5px); }
   .qga-src rect { fill: #151b23; stroke: #3d444d; stroke-width: 2; transition: stroke .3s, filter .3s; }
   .qga-src text { fill: #9198a1; font: 500 17px var(--mono); text-anchor: middle; transition: fill .3s; }
   .qga-src.on rect { stroke: #ab7df8; filter: drop-shadow(0 0 8px #8957e566); } .qga-src.on text { fill: #e6edf3; }
@@ -10541,6 +10610,8 @@
       ["e6", "M1504 540 H1584", "b", ["review &", "merge"], 1544, 594, "middle"],
       ["e7", "M1522 512 V168", "b", ["iterates"], 1544, 350, "start"],
       ["e8", "M1624 574 V650 H10 V140 H82", "p day", ["every day, the loop runs again"], 860, 636, "middle"],
+      // since 27 Oct 2026 the detector opens the pull request itself (step 2)
+      ["eD", "M494 250 H1196 Q1226 250 1226 280 V332 H1252", "p", ["opens draft pull request"], 700, 238, "middle"],
     ];
     // the token's journey: [edge, node lit on arrival, duration]; the SCAN stage is the duplicate-code scan
     const SEQ = [
@@ -10554,6 +10625,8 @@
       ["e6", "nMerge"],
       ["e8", "nResearch", 1800],
     ];
+    // since 27 Oct 2026: the scan opens the pull request directly; the issue → Copilot hop is retired
+    const SEQ_NOW = [["e0", "nCode"], ["SCAN", "nCode", 3000], ["eD", "nPR"], ["e5", "nDev"], ["e7", "nCopilot"], ["e6", "nMerge"], ["e8", "nResearch", 1800]];
     const LANE = { nResearch: 0, nCode: 0, nIssue: 1, nCopilot: 2, nPR: 2, nDev: 2, nMerge: 2 };
     let g = `<defs>${aw.avatarClip("rpaClip")}
       ${aw.arrow("rpaP", "#ab7df8")}
@@ -10587,7 +10660,7 @@
       [0, 0],
       [32, 10],
     ];
-    g += `<g class="du"><rect class="du-card" x="584" y="386" width="552" height="226" rx="14"/><text class="du-t" x="602" y="410">MEASURED · [duplicate-code]</text><text class="du-t" x="1118" y="410" text-anchor="end">FLOW ILLUSTRATIVE</text><text class="du-ax" x="602" y="430">7 Oct 2025 – 26 Oct 2026 (385 days) · snapshot 14 Nov 2026</text>`;
+    g += `<g class="du"><rect class="du-card" x="584" y="386" width="552" height="226" rx="14"/><text class="du-t" x="1118" y="410" text-anchor="end">FLOW ILLUSTRATIVE</text><g class="du-y1"><text class="du-t" x="602" y="410">MEASURED · ISSUES</text><text class="du-ax" x="602" y="430">7 Oct 2025 – 26 Oct 2026 (385 days) · snapshot 5 Dec 2026</text>`;
     [
       ["211", "", "issues", "filed"],
       ["144", "p", "assigned", "to Copilot"],
@@ -10602,6 +10675,23 @@
       g += `<rect class="du-b f" style="--i:${i}" x="${x}" y="${584 - f}" width="14" height="${f}" rx="2"/><rect class="du-b m" style="--i:${i}" x="${x + 16}" y="${584 - m}" width="14" height="${m}" rx="2"/>`;
     });
     g += `<line x1="602" y1="585" x2="1118" y2="585" stroke="#3d444d" stroke-width="2"/><text class="du-ax" x="602" y="602">Oct 2025</text><text class="du-ax" x="860" y="602" text-anchor="middle"><tspan fill="#ab7df8">▮</tspan> filed  <tspan fill="#3fb950">▮</tspan> merged · per month</text><text class="du-ax" x="1118" y="602" text-anchor="end">Oct 2026</text></g>`;
+    // Measured: the detector's own [duplicate-code] pull requests since the switch, oldest first (m merged, c closed unmerged, o open)
+    const DU_PRS = "cmmmmmmmmmmcmoo";
+    g += `<g class="du-y2"><text class="du-t" x="602" y="410">MEASURED · DRAFT PRS</text><text class="du-ax" x="602" y="430">27 Oct – 4 Dec 2026 (39 days) · snapshot 5 Dec 2026</text>`;
+    [
+      ["15", "p", "draft PRs", "opened"],
+      ["11", "b", "merged", "of 15"],
+      ["5", "", "refined", "before merge"],
+      ["3.6 h", "", "median PR", "→ merge"],
+    ].forEach(([n, c, a, b], k) => {
+      const x = 653 + k * 138;
+      g += `<text class="du-n ${c}" x="${x}" y="472">${n}</text><text class="du-l" x="${x}" y="493">${a}</text><text class="du-l" x="${x}" y="509">${b}</text>`;
+    });
+    [...DU_PRS].forEach((s, i) => {
+      const x = 612 + i * 33;
+      g += `<g class="du-u ${s}" style="--i:${i}"><rect x="${x}" y="534" width="26" height="26" rx="5"/><text x="${x + 13}" y="553">${s === "m" ? "✓" : s === "c" ? "✕" : "…"}</text></g>`;
+    });
+    g += `<line x1="602" y1="574" x2="1118" y2="574" stroke="#3d444d" stroke-width="2"/><text class="du-ax" x="602" y="596">27 Oct</text><text class="du-ax" x="860" y="596" text-anchor="middle">per PR · ✓ merged  ✕ closed  … open</text><text class="du-ax" x="1118" y="596" text-anchor="end">4 Dec</text></g></g>`;
     g += `<g class="rpa-day">${ico("calendar", 30, 92, 26, "#ab7df8")}<text id="rpaDay" x="52" y="101">DAY 1</text></g>`;
     g += `<circle class="fm-dot mra-dot" r="8"/>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -10627,15 +10717,44 @@
         $("rpaScan").style.opacity = 0;
       },
     });
+    const flowNow = aw.process({
+      svg,
+      seq: SEQ_NOW,
+      start: 900,
+      step: 1050,
+      hold: 800,
+      first: "nResearch",
+      lane: LANE,
+      lanePrefix: "rpaLane",
+      clear: ["on", "hot", "seen"],
+      pop: n => sfx.pop(n),
+      stages: { SCAN: f => scan(f) },
+      onCycle: c => {
+        $("rpaDay").textContent = `DAY ${c + 1}`;
+        $("rpaScan").style.opacity = 0;
+      },
+    });
+    let now = false;
+    const era = on => {
+      if (on === now) return false;
+      now = on;
+      svg.classList.toggle("now", on);
+      svg.querySelectorAll(".on, .hot, .seen").forEach(x => x.classList.remove("on", "hot", "seen"));
+      (on ? flowNow : flow).reset();
+      return true;
+    };
     slides.push({
       group: "process",
       key: "improvers",
       notes:
-        "What: The research, assign, refine loop behind workflows such as Duplicate Code Detector, Daily Test Improver and Daily Perf Improver. A research agent finds near-duplicate code and files an issue; Copilot opens a pull request; the developer refines, reviews and merges; the next day research starts again. The flow and files are illustrative. The middle panel is measured on gh-aw, 7 October 2025 to 26 October 2026 (snapshot 14 November 2026): 211 duplicate-code issues, 144 assigned to Copilot, 115 closed by merged pull requests, median 3.8 hours from issue to merge. Since 27 October the detector opens pull requests directly.\nWhy: You separate slow research from cheap fixes, and a human still decides at the merge.\nWhen: Use it for a quality problem you can detect repeatedly but rarely find time to fix.",
-      enter() {
-        flow.reset();
+        "What: The research, assign, refine loop behind workflows such as Duplicate Code Detector, Daily Test Improver and Daily Perf Improver. A research agent finds near-duplicate code; a pull request fixes it; a developer refines, reviews and merges; the next day research starts again. The flow and files are illustrative. Step one is the first year: the detector filed issues and assigned them to Copilot. Measured on gh-aw, 7 October 2025 to 26 October 2026 (snapshot 5 December 2026): 211 duplicate-code issues, 144 assigned to Copilot, 115 closed by merged pull requests, median 3.8 hours from issue to merge. Press next for the second step: since 27 October 2026 the detector opens draft pull requests itself and the issue hop is gone. 27 October to 4 December 2026: 15 draft pull requests, 11 merged, 2 closed, 2 still open, 5 of the merged ones got follow-up commits first, median 3.6 hours from pull request to merge. Caveat: issues and pull requests are different units, the second window is short, and the timing match does not show why the switch was made.\nWhy: You separate slow research from cheap fixes; when findings are concrete enough, skip the hand-off, and a human still decides at the merge.\nWhen: Use it for a quality problem you can detect repeatedly but rarely find time to fix.",
+      enter(dir) {
+        now = !(dir < 0);
+        era(dir < 0);
       },
-      tick: flow.tick,
+      onNext: () => era(true),
+      onPrev: () => era(false),
+      tick: t => (now ? flowNow : flow).tick(t),
       el: h("section", { class: "slide" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Duplicate Code Detector · Daily Test Improver · …"), h("h2", {}, letters("Daily "), letters("Improvers", "l-grad"))), svg),
     });
   }
@@ -25925,6 +26044,7 @@
       (t, i) => (g += `<g class="hff-cand" id="hffC${i}"><rect x="0" y="${CY(i)}" width="${CW}" height="${CH}" rx="20"/><text x="${CW / 2}" y="${CY(i) + 27}">${t}</text><text class="x" x="${CW + 22}" y="${CY(i) + 28}">✕</text></g>`)
     );
     g += `<text class="sdd-stamp hff-noop" id="hffNoop" x="1080" y="540" text-anchor="middle">noop · no candidate survived</text>`;
+    g += `<text class="hff-sl hff-nobs" x="1080" y="592">illustrative leads · real rejected leads stay in the sandbox, not observable</text>`;
     const sp = s => s.replace(/ /g, "\u00a0");
     PANELS.forEach(([x, w, file, tag, lines], i) => {
       g += `<g class="sdd-panel" id="hffP${i}"><rect class="sdd-card" x="${x}" y="${PY}" width="${w}" height="${PH}" rx="16"/>
@@ -26004,53 +26124,71 @@
       dead = [];
       len = script(c);
     };
-    // measured: every "[vulnhunter] " issue by day since 22 Jul 2026; f = closed by a merged fix PR, r = fixed by a related merged PR, s = superseded
-    const REPORTS = [
-      [0, "s"],
-      [3, "f"],
-      [4, "s"],
-      [5, "f"],
-      [10, "f"],
-      [13, "f"],
-      [20, "f"],
-      [40, "f"],
-      [48, "f"],
-      [76, "r"],
-      [104, "f"],
-      [116, "f"],
+    // measured shift ledger: one square per day from the first run (21 Jul 2026) to the last day with a run before the snapshot (4 Dec 2026)
+    // FIND = [day, kind, CWE] for every "[vulnhunter] " issue: f = closed by a merged fix PR, r = fixed by a related merged PR, s = superseded
+    // FAIL = days on which every run failed
+    const D0 = Date.UTC(2026, 6, 21),
+      DAYS = 137,
+      FILL = 2600;
+    const FIND = [
+      [1, "s", 88],
+      [4, "f", 88],
+      [5, "s", 88],
+      [6, "f", 214],
+      [11, "f", 88],
+      [14, "f", 918],
+      [21, "f", 346],
+      [41, "f", 74],
+      [49, "f", 88],
+      [77, "r", 94],
+      [105, "f", 94],
+      [117, "f", 88],
     ];
-    const CL = { f: ["u", 50], r: ["h", 40], s: ["x", 16] };
-    const TW = 460,
-      TX = d => 10 + (d * (TW - 20)) / 116;
-    let tl = `<text class="t" x="0" y="16">12 REPORTS · <tspan class="u">10 FIXED</tspan> · 2 SUPERSEDED</text><line class="ax" x1="0" y1="96" x2="${TW}" y2="96"/>`;
-    REPORTS.forEach(([d, s], i) => {
-      const [cls, hh] = CL[s];
-      tl += `<rect class="${cls}" style="--i:${i}" x="${TX(d) - 3}" y="${96 - hh}" width="6" height="${hh}" rx="1"/>`;
+    const FAIL = [0, 16, 30, 31, 35, 43, 53, 57, 59, 60, 61, 62, 121];
+    const counts = Array(DAYS).fill(0);
+    FIND.forEach(([d]) => (counts[d] = 1));
+    const act = aw.activity({ start: "2026-07-21", counts, cell: 13, gap: 3, colors: ["#262c36", "#4493f8", "#4493f8", "#4493f8", "#4493f8"], caption: "one square per day", unit: "reports" });
+    act.el.classList.add("hff-ac");
+    const cells = act.el.querySelectorAll(".ac-c");
+    const fmt = d => new Date(D0 + d * 864e5).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+    const FATE = { f: "fixed by a merged Copilot PR", r: "fixed by a related merged Copilot PR", s: "superseded by the next report" };
+    cells.forEach((c, d) => c.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "title")).append(`${fmt(d)} · ${FAIL.includes(d) ? "run failed" : "quiet: nothing survived"}`));
+    FIND.forEach(([d, k, cwe]) => {
+      cells[d].classList.add(k === "s" ? "sup" : "fix");
+      if (cwe === 88) cells[d].classList.add("c88");
+      cells[d].querySelector("title").textContent = `${fmt(d)} · CWE-${cwe} · ${FATE[k]}`;
     });
-    [
-      [10, "Aug"],
-      [41, "Sep"],
-      [71, "Oct"],
-      [102, "Nov"],
-    ].forEach(([d, m]) => (tl += `<text class="m" x="${TX(d)}" y="118">${m}</text>`));
-    const tlSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    tlSvg.setAttribute("class", "dhm-tl hff-tl");
-    tlSvg.setAttribute("width", TW);
-    tlSvg.setAttribute("height", 122);
-    tlSvg.innerHTML = tl;
+    FAIL.forEach(d => counts[d] || cells[d].classList.add("fail"));
+    const dots = FIND.filter(f => f[2] === 88).map(([d]) => {
+      const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      c.setAttribute("class", "hff-88");
+      c.setAttribute("cx", +cells[d].getAttribute("x") + 6.5);
+      c.setAttribute("cy", +cells[d].getAttribute("y") + 6.5);
+      c.setAttribute("r", 3);
+      cells[d].parentNode.appendChild(c);
+      return [d, c];
+    });
+    let ft = null;
+    const fill = t => {
+      if (ft == null) ft = t;
+      const d = Math.min(DAYS - 1, Math.floor(((t - ft) / FILL) * DAYS) - 1);
+      act.show(D0 + d * 864e5);
+      dots.forEach(([k, c]) => c.classList.toggle("on", k <= d));
+    };
+    const lg = (cls, t) => h("span", {}, h("i", { class: cls }), t);
     const strip = h(
       "div",
       { class: "dhm hff-m" },
       h(
         "div",
         { class: "dhm-k" },
-        kpi("12", "findings", "filed as issues"),
         kpi("10", "fixed by", ["merged PRs", h("br"), h("i", {}, "all by Copilot")], "g"),
         kpi("9.6 h", "median", "issue → merge"),
-        kpi("6", "CWE-88", "argument injection"),
-        kpi("108/122", "runs", ["succeeded", h("br"), h("i", {}, "56 green in a row")])
+        kpi("6", "CWE-88", ["argument injection", h("br"), h("i", {}, "first week → latest")]),
+        kpi("126/141", "runs", ["succeeded", h("br"), h("i", {}, "15 green in a row")])
       ),
-      tlSvg
+      act.el,
+      h("div", { class: "hff-lg" }, h("b", {}, "Most days nothing survives"), lg("fix", "fixed"), lg("sup", "superseded"), lg("c88", "CWE-88"), lg("fail", "run failed"), lg("q", "quiet"))
     );
     slides.push({
       group: "process",
@@ -26073,11 +26211,13 @@
       },
       under: "improvers",
       notes:
-        "What: A daily vulnerability hunt on gh-aw using the vulnhunt skill from capitalone/VulnHunter. A deterministic job picks the 20 riskiest files plus a rotating 20-file window. The agent hunts injection-class bugs, then tries to falsify each candidate: reachable, attacker-controlled, a real new capability? Survivors become one issue for Copilot to fix with a test. The files, candidates and fix in the loop are illustrative.\nWhy: Falsifying first keeps noise down. Measured, snapshot 15 November 2026: 12 findings from 22 July to 15 November, six CWE-88 argument injection; ten fixed by merged Copilot pull requests, median 9.6 hours, two superseded. 108 of 122 runs succeeded; early failures were cost caps and runtime issues.\nWhen: Use it to spread a security review across a codebase over time.",
+        "What: A daily vulnerability hunt on gh-aw using the vulnhunt skill from capitalone/VulnHunter. A deterministic job picks the 20 riskiest files plus a rotating 20-file window. The agent hunts injection-class bugs, then tries to falsify each candidate: reachable, attacker-controlled, a real new capability? Survivors become at most one issue a day for Copilot to fix with a test; otherwise the run ends quietly. The files, candidates, verdicts and fix in the loop are illustrative: rejected leads stay in the sandbox, so how many the disproof step threw away is not observable.\nWhy: Quiet is the normal result. Measured, snapshot 5 December 2026: the grid has one square per day from 21 July to 4 December; 12 report issues in 141 runs, none since 15 November. Ten were fixed by merged Copilot pull requests, median 9.6 hours; two in the first week were superseded by the next day's report, not fixed. Six name CWE-88 argument injection first, from the first week to the latest: fixes close cases, and the class keeps returning. 126 of 141 runs succeeded, the last 15 in a row; dashed squares are days when every run failed.\nWhen: Use it to spread a security review across a codebase over time without a daily stream of unverified leads.",
       enter() {
         cyc = -1;
+        ft = null;
       },
       tick(t) {
+        fill(t);
         if (cyc < 0 || t - cs >= len) {
           cs = t;
           reset(++cyc);
@@ -26103,10 +26243,10 @@
       el: h(
         "section",
         { class: "slide" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "A daily agent hunts with capitalone/VulnHunter; Copilot fixes what survives"), h("h2", {}, letters("Hunt · Falsify · "), letters("Fix", "l-grad"))),
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Daily capitalone/VulnHunter hunt: most days nothing survives; Copilot fixes what does"), h("h2", {}, letters("Hunt · Falsify · "), letters("Fix", "l-grad"))),
         svg,
         strip,
-        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 15 Nov 2026 · findings 22 Jul–15 Nov 2026 (116 d) · runs since 21 Jul · loop illustrative")
+        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 5 Dec 2026 · runs 21 Jul–4 Dec 2026 (137 d) · loop illustrative")
       ),
     });
   }
@@ -26336,164 +26476,230 @@
     });
   }
 
-  // Instrument · Debug · Repeat: debug logging is the agent's debugger; a silent failure becomes a DEBUG-scoped rerun whose stderr namespaces and events the agent follows, and the daily Go Logger workflow keeps adding side-effect-free log.Printf calls (max five Go files, build and fmt, reviewable PR, human merge). The flow and log lines are illustrative
+  // Instrument · Debug · Repeat: the ringing station. Every non-test Go file under pkg/ is one dot; the daily Go Logger workflow ships every session (17 of 17 merged, 20 Oct to 4 Dec 2026), yet its manifest predicate `grep -q "var log = logger.New"` matches only the literal package logger, so it still flags 2,159 of 2,161 files, 861 of which already declare a named logger (Go allows one `log` per package). Measured from gh-aw (refresh/instrument-debug-repeat.md); the DEBUG rerun card is illustrative
   {
     resetIndex();
-    const VW = 1700,
-      VH = 680;
-    const ico = aw.icon;
     const esc = aw.esc;
-    const tx = (s, x, y, cls, text, a = "start") => `<text class="idr-s t ${cls}" data-s="${s}" x="${x}" y="${y}" text-anchor="${a}">${esc(text)}</text>`;
-    let g = `<defs>${aw.arrow("idrB", "#4493f8")}</defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="52"/>`;
-    [
-      [0, 515, "SILENT"],
-      [515, 1225, "RERUN WITH DEBUG"],
-      [1225, VW, "FOLLOW THE EVIDENCE"],
-    ].forEach(([x0, x1, t]) => {
-      g += `<text class="fm-lane-t" x="${(x0 + x1) / 2}" y="35">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="312"/>`;
+    // measured: refresh/instrument-debug-repeat.mjs, pkg/ snapshot 5 Dec 2026, [log] PRs 20 Oct to 4 Dec 2026
+    const D = {"codes":"abbbbbbbbaababbabbaababbababbbabbbbBabbababBbaaabaaAaaaaabbbaabbabaaabbbbbabaabbBabbbabbbbabaabbbbbbaabaaaaAbaaaaaabaaaaaaabbaababbaabaaabaaaaabaaaabbbbbababbbaaaabbbabbbaaaabbabbaaBbbabbababbbbbbbbaaaaaaaaaaaaaaaaabbabbbbbbabbbbabbbbbaabbBaaabbbbabbaabbbaaaaababaabbbaaaaabbbabababbabbbababbbbbaabbabbbbbbbbbaaaaabbbbbbbbbbbabbbbabbbbbbbbbbbbbbababbbbbbbbaabbbababbbaaaaabbbbbbababbbbbaababaabbbbaabababbbbaabbbbbbbbbbabbbBbaaaaabbbbabaabbaBaabbaaabbbbbbbabaababbaaabbbabaaabaaaababbbbbbabbabbbbababaabababbbabbbbbbaabbbbbbbaabbbbbbabbaabbaaaababbbbaaaaaaaaabbbbbbbbabaabbbbaabbbbbbbbabbabbabaaababbbabbbbbaababaababbbbbAaaaaabbbbbbaaabbbaaAbaaaababbbaaabbbbbbbbbbbbbbabbaaaaaaBaabaaaaBaaaabbbabbbbbabaaaaaaaaaaaaaabaaaabaaaaaaaaaaaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaBaaaaaaaaaaaabaaaabBBBbaabBbaaaaBbaaAAAAaAAbbabbbaBBBbbaaaaaabaaaabbabbbaababbbabaaaaaaBaababaabaaaaaBaaaBabbaaaaabbbbbaabbbbbaaabbbbbbbbbbbbaaabbbaaaaabaababaaaababbbaaababbbbbbaaaababaaabbaabbabaaabbababbbbaabbbbbabbaaaaabbbaaaaabbbbbbbbaaaaaaaabababbbbbbbbbbbbbaabbaabaaabbbbbaabbbaaaaaabbaaaaaaaaaaaaabbbbbbaaaaabbbabbabbaaaaaAbbabbaaaaaaBbabbaaabaaaaaaaaaaabaaaaaaaaabbbbabbbaabbaaabbbbabaaaaAaaabbbaaaaaaaaabaaaaaababbbaaaaaaaaaabbaaaaabaabbbbbababaabaaaaaababbaaaaabbababbbaabbbbabaaaaaaababaabbbbbbbaaababaaabbbabaaaabaabaaaaaaaaaaaaabBaaaaababaabbabaababbbbbbbaabaabbbabbabbbbbbbabbbbbbbaaaabbbbbaaaaababbabbabababbaaaaaaAaaaaaaaaabbabbababbbbaaBaaaabbbbbbbaaabbaabbBBababbababbababbaaaabaaaaaaaaabbbbabaaaaaaaaaaaaaaaaaaababaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabaaaaaabaaaabaaaabaaaaaaaabaaaaaaaaaaaaaaaaaaabaaaaaaabaaaabaaabaaaabaaaaaaaababaaabaaaaaaaaaaabbabaaaaaaaaabaaaaabaaaaaaaaaabaaaaaaaaaaaababaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabaaaabaaaaaaaaabaaaabaaaababaaaaabaaaabaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabaaaaaaaaabaaaaaaaaaaaaaabaaaaababaaaabaaaaaaaaaaaaaababaaaababaaaaaaaaaaaaaaaaaBAaAaabbaBbBBBBbbaBBBaBBaaaaaaaaaaaAaacaaAaaaaAaaaaaaaaaaaaaababbaaaaaabaabaaababaabaabaaaaaaaaaaaabbbabababbabBbbabaaaacaaaaaabaaabbababaaaaaababbaaaaaaabbaabbbbbaaabaabaaaaaaabbbbbabbbbbbbbbaabbbbbababbbbbbbbbbbaaabaaaaaabaaababaabaaaaaaaabaaaaaa","dirs":":702,actions:14,actionslanguageservice:10,aw:6,cachepolicy:1,checkoutpolicy:1,codemod:5,compilerenv:1,gradershell:3,lint:63,shellpattern:1,taint:29,:694,:4,appendbytestring:1,appendbytestring/testdata:5,appendoneelement:1,appendoneelement/testdata:2,blankassigncomma:1,blankassigncomma/testdata:1,blankassignedcleanuperror:1,blankassignedcleanuperror/testdata:3,bufferresetbeforereuse:1,bufferresetbeforereuse/testdata:1,bufioscannererunchecked:1,bufioscannererunchecked/testdata:2,bytesbufferstring:1,bytesbufferstring/testdata:2,bytescomparestring:1,bytescomparestring/testdata:7,closeerrorunchecked:1,closeerrorunchecked/testdata:3,consolestderr:2,consolestderr/testdata:3,contextcancelnotdeferred:1,contextcancelnotdeferred/testdata:3,ctxbackground:1,ctxbackground/testdata:3,deferinloop:1,deferinloop/testdata:1,deferred-error-unchecked:1,deferred-error-unchecked/testdata:2,errorfwrapv:1,errorfwrapv/testdata:1,errormessage:1,errormessage/testdata:2,errorsnewerrorstring:1,errorsnewerrorstring/testdata:1,errortypeassertion:1,errortypeassertion/testdata:1,errstringmatch:1,errstringmatch/testdata:2,excessivefuncparams:1,excessivefuncparams/testdata:1,execcommandoutputerrdiscard:5,execcommandoutputerrdiscard/testdata:2,execcommandwithoutcontext:1,execcommandwithoutcontext/testdata:2,fileclosenotdeferred:1,fileclosenotdeferred/testdata:3,filepathwalkpreferwalkdir:1,filepathwalkpreferwalkdir/testdata:4,fmterrorfnoverbs:1,fmterrorfnoverbs/testdata:2,formatintitoa:1,formatintitoa/testdata:4,fprintferrorunchecked:1,fprintferrorunchecked/testdata:2,fprintlnsprintf:1,fprintlnsprintf/testdata:4,generatedyamlheredoc:1,generatedyamlheredoc/testdata:1,globwalkignorederror:1,globwalkignorederror/testdata:2,goroutinemissingrecover:1,goroutinemissingrecover/testdata:2,goroutineresourceleak:2,goroutineresourceleak/testdata:4,hardcodedfilepath:1,hardcodedfilepath/testdata:2,hasprefixdotdotpathescape:1,hasprefixdotdotpathescape/testdata:3,httpclientnotimeout:1,httpclientnotimeout/testdata:1,httpnoctx:1,httpnoctx/testdata:1,httprespbodyclose:1,httprespbodyclose/testdata:3,httpstatuscode:1,httpstatuscode/testdata:1,ignoredlocalerror:1,ignoredlocalerror/testdata:3,internal/analyzerutil:1,internal/analyzerutil/analyzertest:1,internal/analyzerutil/analyzertest/testdata:1,internal/astutil:2,internal/coverage:1,internal/filecheck:1,internal/nolint:1,internal/parentmap:1,internal/resourcetracker:1,internal/resourcetracker/testdata:1,ioutildeprecated:1,ioutildeprecated/testdata:2,jsondecodertrailingdataunchecked:1,jsondecodertrailingdataunchecked/testdata:1,jsondecoderunknownfields:1,jsondecoderunknownfields/testdata:2,jsonmarshalignoredeerror:1,jsonmarshalignoredeerror/testdata:2,jsonunmarshalbytesconversion:1,jsonunmarshalbytesconversion/testdata:2,largefunc:1,largefunc/testdata:1,lenstringsplit:1,lenstringsplit/testdata:2,lenstringzero:1,lenstringzero/testdata:5,logfatallibrary:1,logfatallibrary/testdata:4,manualmutexunlock:1,manualmutexunlock/testdata:2,manualpathconcat:1,manualpathconcat/testdata:1,mapclearloop:1,mapclearloop/testdata:2,mapdeletecheck:1,mapdeletecheck/testdata:1,nilctxpassed:1,nilctxpassed/testdata:3,os-stat-ignored-error-deref:1,os-stat-ignored-error-deref/testdata:1,osexitafterdefer:1,osexitafterdefer/testdata:3,osexitinlibrary:1,osexitinlibrary/testdata:5,osgetenvlibrary:1,osgetenvlibrary/testdata:2,osisnotexist:1,osisnotexist/testdata:3,osopenreadallpreferreadfile:1,osopenreadallpreferreadfile/testdata:3,osremoveuncheckedcleanup:1,osremoveuncheckedcleanup/testdata:2,ossetenvlibrary:1,ossetenvlibrary/testdata:5,packagelevelmutableslicemap:1,packagelevelmutableslicemap/testdata:1,panic-in-library-code:1,panic-in-library-code/testdata:2,prefercutprefix:1,prefercutprefix/testdata:1,rawloginlib:1,rawloginlib/testdata:4,readerstringconv:1,readerstringconv/testdata:4,reflect-deepequal-usage:1,reflect-deepequal-usage/testdata:4,regexpcompileinfunction:1,regexpcompileinfunction/testdata:4,regexpdynamicpattern:1,regexpdynamicpattern/testdata:1,regexpmatchstringinfunction:1,regexpmatchstringinfunction/testdata:5,seenmapbool:1,seenmapbool/testdata:1,slicemakezerolength:1,slicemakezerolength/testdata:2,sortbasicslices:1,sortbasicslices/testdata:3,sortslice:1,sortslice/testdata:3,splitindexzero:1,splitindexzero/testdata:2,splitlines-on-newline:1,splitlines-on-newline/testdata:3,sprintfbool:1,sprintfbool/testdata:9,sprintferrdot:1,sprintferrdot/testdata:1,sprintferrorsnew:1,sprintferrorsnew/testdata:1,sprintfint:1,sprintfint/testdata:5,ssljson:1,ssljson/testdata:1,strconvparseignorederror:1,strconvparseignorederror/testdata:2,stringbytesroundtrip:1,stringbytesroundtrip/testdata:1,stringreplaceminusone:1,stringreplaceminusone/testdata:2,stringsconcatloop:1,stringsconcatloop/testdata:1,stringscountcontains:1,stringscountcontains/testdata:1,stringsindexcontains:1,stringsindexcontains/testdata:2,stringsindexhasprefix:1,stringsindexhasprefix/testdata:2,stringsjoinone:1,stringsjoinone/testdata:1,stringssplitfirst:1,stringssplitfirst/testdata:2,timeafterleak:1,timeafterleak/testdata:1,timenowsub:1,timenowsub/testdata:3,timesleepnocontext:1,timesleepnocontext/testdata:1,tolowerequalfold:1,tolowerequalfold/testdata:4,trimleftright:1,trimleftright/testdata:1,trimspacestringbytes:1,trimspacestringbytes/testdata:3,typeassertionnil:1,typeassertionnil/testdata:1,typeassertionokdiscarded:1,typeassertionokdiscarded/testdata:1,unchecked-deferred-close:1,unchecked-deferred-close/testdata:2,unchecked-slice-index:1,unchecked-slice-index/testdata:1,uncheckedflushreturn:1,uncheckedflushreturn/testdata:1,uncheckedtypeassertion:1,uncheckedtypeassertion/testdata:1,walk-dir-ignored-error:1,walk-dir-ignored-error/testdata:2,walkfuncerrshadow:1,walkfuncerrshadow/testdata:1,wgdonenotdeferred:1,wgdonenotdeferred/testdata:1,writebytestring:1,writebytestring/testdata:9,writefilepublicpermsensitive:1,writefilepublicpermsensitive/testdata:5,actionpins:6,agentdrain:12,atif:3,bom:3,colorwriter:2,connectors:29,console:33,constants:8,ctxutil:2,envutil:1,errorutil:1,fileutil:4,github:2,githubapi:2,gitutil:2,importinpututil:1,intent:4,jsonutil:1,lifecycle:2,logger:5,modelsdev:1,parser:74,repoutil:1,scanfindings:1,semverutil:1,setutil:1,sliceutil:1,stats:1,stringutil:9,styles:3,syncutil:1,testutil:2,timeutil:1,tty:2,types:4,typeutil:4,validationerror:1,workqueue:17","sections":[["workflow",836],["cli",694],["linters",383],["other",248]],"latest":[1935,1936],"files":[3,5,5,5,5,2,2,4,5,5,5,5,1,1,1,5,2]};
+    const COLS = 64,
+      P = 15,
+      LH = 26,
+      GW = COLS * P,
+      N = D.codes.length;
+    // index -> [x, y] and directory label
+    const pos = new Array(N),
+      dirOf = new Array(N),
+      heads = [];
+    let i = 0,
+      y = 0;
+    for (const [sec, n] of D.sections) {
+      heads.push([sec, n, y]);
+      y += LH;
+      for (let k = 0; k < n; k++, i++) pos[i] = [k % COLS * P + P / 2, y + Math.floor(k / COLS) * P + P / 2];
+      y += Math.ceil(n / COLS) * P + 6;
+    }
+    const GH = y;
+    {
+      let j = 0,
+        s = 0,
+        left = D.sections[0][1];
+      for (const run of D.dirs.split(",")) {
+        const c = run.lastIndexOf(":"),
+          name = run.slice(0, c);
+        for (let k = +run.slice(c + 1); k > 0; k--, j++) {
+          while (left === 0) left = D.sections[++s][1];
+          const sec = D.sections[s][0];
+          dirOf[j] = "pkg/" + (sec === "other" ? name : sec + (name ? "/" + name : ""));
+          left--;
+        }
+      }
+    }
+    const lc = D.codes.toLowerCase(),
+      LATEST = new Set(D.latest);
+    const mkCanvas = cls => {
+      const c = h("canvas", { class: cls, width: GW * 2, height: GH * 2 });
+      c.style.width = GW + "px";
+      c.style.height = GH + "px";
+      return c;
+    };
+    const base = mkCanvas("idr-cv"),
+      over = mkCanvas("idr-cv idr-over");
+    const draw = beat => {
+      const x = base.getContext("2d");
+      x.setTransform(2, 0, 0, 2, 0, 0);
+      x.clearRect(0, 0, GW, GH);
+      for (let j = 0; j < N; j++) {
+        const [px, py] = pos[j],
+          ch = D.codes[j],
+          k = lc[j],
+          hit = (ch !== k && beat >= 1) || LATEST.has(j);
+        if (k === "a") {
+          x.fillStyle = hit ? "#79c0ff" : "#3d444d";
+          x.beginPath();
+          x.arc(px, py, hit ? 4.5 : 2.2, 0, 7);
+          x.fill();
+        } else if (k === "b") {
+          x.strokeStyle = "#4493f8";
+          x.lineWidth = 1.6;
+          x.fillStyle = hit ? "#79c0ff" : "#4493f826";
+          x.beginPath();
+          x.arc(px, py, 5, 0, 7);
+          x.fill();
+          x.stroke();
+        } else {
+          x.fillStyle = "#f0f6fc";
+          x.fillRect(px - 5, py - 5, 10, 10);
+        }
+      }
+      const o = over.getContext("2d");
+      o.setTransform(2, 0, 0, 2, 0, 0);
+      o.clearRect(0, 0, GW, GH);
+      if (beat >= 2) {
+        o.strokeStyle = "#ffa657";
+        o.lineWidth = 2;
+        o.beginPath();
+        for (let j = 0; j < N; j++)
+          if (lc[j] === "b") {
+            const [px, py] = pos[j];
+            o.moveTo(px - 6, py + 6);
+            o.lineTo(px + 6, py - 6);
+          }
+        o.stroke();
+      }
+    };
+    const ping = D.latest.map(j => h("div", { class: "idr-ping", style: `left:${pos[j][0]}px;top:${pos[j][1]}px` }));
+    const tip = h("div", { class: "idr-tip" });
+    const grid = h(
+      "div",
+      { class: "idr-grid", style: `width:${GW}px;height:${GH}px` },
+      ...heads.map(([s, n, hy]) => h("div", { class: "idr-sec", style: `top:${hy}px` }, `pkg/${s === "other" ? "*" : s} · ${n.toLocaleString("en-US")} files`)),
+      base,
+      over,
+      ...ping,
+      tip
+    );
+    grid.addEventListener("mousemove", e => {
+      const r = base.getBoundingClientRect(),
+        sx = ((e.clientX - r.left) / r.width) * GW,
+        sy = ((e.clientY - r.top) / r.height) * GH;
+      let best = -1,
+        bd = 64;
+      for (let j = 0; j < N; j++) {
+        const dx = pos[j][0] - sx,
+          dy = pos[j][1] - sy,
+          dd = dx * dx + dy * dy;
+        if (dd < bd) (bd = dd), (best = j);
+      }
+      if (best < 0) return void tip.classList.remove("on");
+      const k = lc[best];
+      tip.innerHTML = `<b>${esc(dirOf[best])}/</b><br>${k === "a" ? "no logger" : k === "b" ? "named logger" : "var log logger"}${D.codes[best] !== k ? " · Go Logger touched it" : ""}<br>register: ${k === "c" ? "logged ✓" : k === "b" ? "unlogged (misread)" : "unlogged"}`;
+      tip.style.left = Math.min(GW - 250, pos[best][0] + 12) + "px";
+      tip.style.top = pos[best][1] + 12 + "px";
+      tip.classList.add("on");
     });
-    // silent failure
-    g += `<g class="idr-s" data-s="0"><rect class="rao-card on idr-warn" x="20" y="72" width="470" height="228" rx="14"/></g>`;
-    g += tx(0, 42, 110, "rao-k", "a run fails, nothing explains why");
-    g += tx(0, 42, 150, "idr-cmd", "$ gh aw compile triage.md");
-    g += tx(0, 42, 204, "idr-x", "✗ exit 1");
-    g += tx(0, 42, 246, "idr-m", "no context · which step failed?");
-    g += tx(0, 42, 276, "idr-m", "an agent can only guess");
-    // scoped rerun
-    g += `<path class="fm-wire b idr-s" data-s="1" d="M492 186 H536" marker-end="url(#idrB)"/>`;
-    g += `<g class="idr-s" data-s="1"><rect class="rao-card on" x="540" y="72" width="660" height="228" rx="14" style="--rc:#4493f8"/></g>`;
-    g += tx(1, 562, 110, "rao-k", "scoped rerun · debug lines go to stderr");
-    g += tx(1, 562, 146, "idr-cmd", "$ DEBUG=workflow:* DEBUG_COLORS=0 \\");
-    g += tx(1, 562, 172, "idr-cmd", "    gh aw compile triage.md 2> debug.log");
-    g += `<line class="fm-div" x1="556" y1="190" x2="1184" y2="190"/>`;
-    g += `<rect class="idr-s idr-hl" data-s="5" x="552" y="262" width="636" height="30" rx="6"/>`;
-    [
-      ["workflow:compiler", "parse file=triage.md", "+0ns"],
-      ["workflow:compiler", "frontmatter engine=claud", "+1ms"],
-      ["workflow:agentic_engine", "lookup id=claud found=false", "+0ms"],
-    ].forEach(([ns, msg, dt], i) => {
-      g += `<text class="idr-s t idr-log" data-s="${2 + i}" x="562" y="${222 + i * 30}"><tspan class="idr-ns">${ns}</tspan> ${msg} <tspan class="idr-dt">${dt}</tspan></text>`;
-    });
-    // agent follows the evidence
-    g += `<path class="fm-wire b idr-s" data-s="5" d="M1202 186 H1250" marker-end="url(#idrB)"/>`;
-    g += `<g class="idr-s" data-s="5"><circle cx="1290" cy="186" r="34" fill="#1f6feb"/>${ico("copilot", 1290, 187, 38)}<text class="rao-h" x="1290" y="252" text-anchor="middle">agent</text></g>`;
-    g += `<g class="idr-s" data-s="5"><rect class="rao-card on" x="1340" y="72" width="340" height="228" rx="14" style="--rc:#4493f8"/></g>`;
-    g += tx(5, 1360, 110, "rao-k", "reads stderr, not a guess");
-    [
-      ["namespace", "→ which file"],
-      ["event", "→ which branch"],
-      ["key=value", "→ which state"],
-      ["fix", "→ engine: claude"],
-    ].forEach(([a, b], i) => {
-      g += `<text class="idr-s t idr-f" data-s="${5 + i}" x="1360" y="${152 + i * 38}"><tspan class="idr-ns">${a}</tspan> ${b}</text>`;
-    });
-    // daily instrumentation pipeline
-    g += `<line class="fm-div" x1="0" y1="318" x2="${VW}" y2="318"/>`;
-    g += `<text class="fm-lane-t" x="20" y="360" style="text-anchor:start">INSTRUMENT · DAILY · REVIEWED</text>`;
-    const CH = [
-      ["daily", "schedule"],
-      ["manifest", "bounded pool"],
-      ["≤ 5 Go files", "no _test.go"],
-      ["debug calls", "no side effects"],
-      ["build · fmt", "make"],
-      ["PR", "reviewable"],
-      ["human merge", "people decide"],
+    grid.addEventListener("mouseleave", () => tip.classList.remove("on"));
+    const legend = h(
+      "div",
+      { class: "idr-leg" },
+      h("span", {}, h("i", { class: "idr-k a" }), "no logger"),
+      h("span", {}, h("i", { class: "idr-k b" }), "named logger"),
+      h("span", {}, h("i", { class: "idr-k c" }), "var log"),
+      h("span", {}, h("i", { class: "idr-k t" }), "touched by Go Logger"),
+      h("span", {}, h("i", { class: "idr-k x" }), "register misreads")
+    );
+    const maxF = Math.max(...D.files);
+    const bars = D.files.map((f, j) => `<div class="idr-bar" style="--h:${(f / maxF) * 40 + 6}px;--d:${j * 60}ms"><b></b><em>✓</em></div>`).join("");
+    const card = (tag, title, body) => {
+      const el = h("div", { class: "idr-card" });
+      el.innerHTML = `<div class="idr-tag">${tag}</div><div class="idr-t">${title}</div>${body}`;
+      return el;
+    };
+    const cards = [
+      card("SESSION · 3 DEC", "The station rings: one more PR", `<div class="idr-m">2 Go files · +17 lines · 5 log calls</div><code>var exportLog = logger.New("bom:export")</code><code>var validateLog = logger.New("bom:validate")</code>`),
+      card("LOGBOOK · 20 OCT – 4 DEC", "17 of 17 sessions merged", `<div class="idr-bars">${bars}</div><div class="idr-m">61 file touches · 57 files · +324 lines</div>`),
+      card("REGISTER · THE MANIFEST PREDICATE", "Still 2,159 of 2,161 unlogged", `<code>grep -q "var log = logger.New"</code><div class="idr-m"><span class="idr-o">861 misread</span>: they log as <i>exportLog</i>, <i>actionPinsLog</i>… Go allows one <i>log</i> per package.</div>`),
+      card("RECOVERY · ILLUSTRATIVE", "Has a log line saved a run?", `<code>$ DEBUG=bom:* gh aw … 2&gt; debug.log</code><code class="idr-dim">bom:export write format=spdx +2ms</code><div class="idr-m">saves on record: <span class="idr-o">unknown, not 0</span><br>the logbook shows delivery, not a debugging speedup</div>`),
     ];
-    const CW = 150,
-      GAP = 22,
-      CY = 382,
-      cx = i => 20 + i * (CW + GAP);
-    CH.forEach(([a, b], i) => {
-      if (i) g += `<path class="fm-wire b idr-s" data-s="${9 + i}" d="M${cx(i) - GAP + 2} ${CY + 34} H${cx(i) - 3}" marker-end="url(#idrB)"/>`;
-      g += `<g class="idr-s" data-s="${9 + i}"><rect class="rao-card on" x="${cx(i)}" y="${CY}" width="${CW}" height="68" rx="12" style="--rc:#4493f8"/>
-        <text class="idr-c" x="${cx(i) + CW / 2}" y="${CY + 30}" text-anchor="middle">${esc(a)}</text><text class="rao-sub" x="${cx(i) + CW / 2}" y="${CY + 54}" text-anchor="middle">${esc(b)}</text></g>`;
-    });
-    g += `<text class="rao-sub" x="20" y="482">never log tokens, secrets or payloads · logs explain behaviour, they do not prove it correct</text>`;
-    const mx = cx(6) + CW / 2;
-    g += `<path class="fm-wire b idr-s idr-back" data-s="16" d="M${mx} ${CY - 4} V304" marker-end="url(#idrB)"/>`;
-    g += tx(16, mx - 12, 346, "idr-back-l", "merged calls = the next rerun's events", "end");
-    // the real logger API
-    g += `<g class="idr-s" data-s="12"><rect class="rao-card on" x="1240" y="336" width="440" height="160" rx="14" style="--rc:#4493f8"/>
-      <text class="rao-k" x="1260" y="368">pkg/logger · the actual API</text>
-      <text class="idr-code" x="1260" y="404">var log = logger.New("workflow:compiler")</text>
-      <text class="idr-code" x="1260" y="436">log.Printf("parse file=%s", name)</text>
-      <text class="idr-code" x="1260" y="468">if log.Enabled() { /* costly detail */ }</text></g>`;
-    // measured: every [log] PR opened by gh-aw's go-logger workflow, 20 Oct to 18 Nov 2026 (see data-refresh.md)
-    const MEAS = [
-      ["13", "[log] PRs opened"],
-      ["13", "merged"],
-      ["52", "file touches"],
-      ["+280", "lines added"],
-    ];
-    g += `<line class="fm-div" x1="0" y1="512" x2="${VW}" y2="512"/>`;
-    g += `<text class="fm-lane-t" x="20" y="552" style="text-anchor:start">MEASURED · GH-AW GO LOGGER · 20 OCT – 18 NOV 2026</text>`;
-    MEAS.forEach(([n, l], i) => {
-      const x = 20 + i * 262;
-      g += `<rect class="rao-card on" x="${x}" y="570" width="248" height="78" rx="12" style="--rc:#4493f8"/>
-        <text class="idr-c" x="${x + 20}" y="619"><tspan class="idr-ns idr-n">${esc(n)}</tspan> ${esc(l)}</text>`;
-    });
-    g += `<text class="rao-sub" x="1080" y="598">latest: 1 Go file · +7 lines · 4 log calls</text>`;
-    g += `<text class="rao-sub" x="1080" y="624">snapshot 19 Nov 2026 · file touches, not unique files</text>`;
-    g += `<text class="rao-sub" x="1080" y="650">shows delivery, not a debugging speedup</text>`;
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "fm-svg rpa-svg idr-svg");
-    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.style.setProperty("--c", "#4493f8");
-    svg.innerHTML = g;
-    const parts = [...svg.querySelectorAll(".idr-s")].map(el => [el, +el.dataset.s]);
-    const STEP = 760,
-      START = 600,
-      TOTAL = 17,
-      HOLD = 4600,
-      CYC = START + TOTAL * STEP + HOLD;
+    const wrap = h(
+      "div",
+      { class: "idr-wrap" },
+      h("div", { class: "idr-left" }, grid, legend),
+      h("div", { class: "idr-panel" }, ...cards),
+      h("div", { class: "idr-cap" }, "MEASURED · gh-aw pkg/ non-test Go files, snapshot 5 Dec 2026 · [log] PRs 20 Oct – 4 Dec 2026 · coverage is shared repo state · DEBUG rerun illustrative")
+    );
+    const BEAT = 6200,
+      HOLD = 9000,
+      LAST = cards.length - 1;
     let t0 = 0,
-      shown = -2;
-    const paint = k => {
-      for (const [el, s] of parts) el.classList.toggle("on", s <= k);
+      beat = -1,
+      manual = false;
+    const show = b => {
+      if (b === beat) return;
+      if (b > beat) sfx.pop(b);
+      beat = b;
+      draw(b);
+      cards.forEach((c, j) => {
+        c.classList.toggle("on", j <= b);
+        c.classList.toggle("cur", j === b);
+      });
+      wrap.classList.toggle("b0", b === 0);
+      wrap.classList.toggle("b2", b >= 2);
     };
     slides.push({
       id: "instrument-debug-repeat",
       group: "process",
       evidence: {
         kind: "yaml",
-        title: "Real Go Logger rules",
+        title: "Real manifest predicate",
         file: ".github/workflows/go-logger.md",
-        first: 265,
+        first: 59,
         lines: [
-          "2. **Add meaningful logging calls:**",
-          "   - Add logging at function entry for important functions",
-          "   - Add logging before/after state changes",
-          "   - Add logging for control flow decisions",
-          "   - Ensure log arguments don't have side effects",
-          "   - Use `log.Enabled()` check for expensive debug info",
+          "    while IFS= read -r rel; do",
+          '      [ -f "$rel" ] || continue',
+          '      if ! grep -q "var log = logger.New" "$rel"; then',
+          '        echo "$rel" >> "$files_needing_logger"',
+          "      fi",
         ],
-        mark: [269, 270],
-        note: "The daily Go Logger workflow tells its agent to add log calls without side effects and to guard expensive debug output.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-logger.md?plain=1#L265-L270",
+        mark: [61],
+        note: "The Go Logger manifest flags a file as needing a logger unless it contains the literal var log = logger.New, so files with named loggers never count as logged.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-logger.md?plain=1#L59-L63",
       },
       under: "improvers",
       notes:
-        "What: An illustrative, synthetic flow. A run fails without context, so the agent reruns it with DEBUG scoped to one namespace and DEBUG_COLORS=0; plain debug lines arrive on stderr, each naming its namespace, event and key=value state, and the agent follows it to a typo in the engine id and fixes it. Below, gh-aw's daily Go Logger workflow takes a bounded manifest, edits at most five Go files with side-effect-free log.Printf calls, runs build and fmt, and opens a pull request a human reviews and merges. Measured: every [log] pull request the workflow opened from 20 Oct to 18 Nov 2026, 13 opened and 13 merged, 52 file touches (changed files summed) and +280 lines; the latest touched one file with four log calls; snapshot 19 Nov 2026. The schedule is daily, but not every day yields a pull request, and these numbers show delivery, not a debugging speedup.\nWhy: Debug logs give an agent evidence instead of guesses. They explain behaviour; they do not prove correctness, and they must never carry tokens or payloads.\nWhen: Use it when agents debug your CLI or service and failures are silent.",
+        "What: Each dot is one non-test Go file under pkg/. gh-aw's daily Go Logger workflow adds side-effect-free debug log calls, at most five files per pull request, built, formatted and merged by a human. Its latest session added two named loggers, bom:export and bom:validate. Its logbook: 17 [log] pull requests from 20 Oct to 4 Dec 2026, 17 merged, 61 file touches (changed files summed) over 57 files, +324 lines. Its register is the manifest predicate grep -q \"var log = logger.New\": it still flags 2,159 of 2,161 files as unlogged, and 861 of them already declare a logger under another name. Go allows one package-level log per package, so most files need a named logger the predicate cannot see; even the workflow's own newest loggers stay on its list. Measured on a 5 Dec 2026 snapshot by reproducing the predicate, not from a captured run manifest; the 40-file candidate cap and new-file priority bound what the agent actually sees. Coverage (863 files declare a logger) is shared repository state, not all Go Logger's work. The DEBUG rerun card is illustrative: recoveries from these logs are not recorded, so their value is unknown, not zero.\nWhy: An improver that measures its own progress needs a register that can see its work; otherwise it keeps working a list that never shrinks.\nWhen: Use it when a scheduled improver selects work from a scan: check the scan recognises the improvement it asks for.",
       enter() {
         t0 = 0;
-        shown = -2;
+        manual = false;
+        beat = -1;
+        show(0);
       },
       tick(t) {
         if (!t0) t0 = t;
-        const u = (t - t0) % CYC,
-          k = u < START ? -1 : Math.min(TOTAL - 1, Math.floor((u - START) / STEP));
-        if (k === shown) return;
-        if (k > shown && k >= 0) sfx.pop(k);
-        shown = k;
-        paint(k);
+        if (manual) return;
+        const u = (t - t0) % (LAST * BEAT + HOLD);
+        show(Math.min(LAST, Math.floor(u / BEAT)));
+      },
+      onNext() {
+        if (beat >= LAST) return false;
+        manual = true;
+        show(beat + 1);
+        return true;
+      },
+      onPrev() {
+        if (beat <= 0) return false;
+        manual = true;
+        beat--;
+        const b = beat;
+        beat = 99;
+        show(b);
+        return true;
       },
       el: h(
         "section",
         { class: "slide" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Debug logging is the agent's debugger"), h("h2", { style: "--lg:#79c0ff" }, letters("Instrument · Debug · "), letters("Repeat", "l-grad"))),
-        svg
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Every session ships. The register never moves."), h("h2", { style: "--lg:#79c0ff" }, letters("Instrument · Debug · "), letters("Repeat", "l-grad"))),
+        wrap
       ),
     });
   }
@@ -28300,7 +28506,7 @@
     });
   }
 
-  // Delight: how the issue a daily UX agent files evolved, from broad plans to grouped one-file tasks to one cookie issue that carries the report and its tasks. Generations, templates and outcomes are mined from gh-aw's issues, discussions and merged PRs
+  // Delight: a daily UX agent bakes at most one fortune-cookie issue a day; three batches show how its issue template evolved, from broad plans to grouped one-file tasks to one cookie issue that carries the report and its tasks. Each cookie is one real issue (cracked = closed by a merged Copilot PR, dashed = closed unfixed, outline = open), mined from gh-aw's issues, discussions and merged PRs
   {
     pickAgent();
     resetIndex();
@@ -28309,45 +28515,56 @@
       CW = 500,
       GAP = 150;
     const esc = aw.esc;
-    // measured: one card per issue-template generation; title and body skeleton from a real issue of that generation (titles shortened), outcome = how its issues closed
+    // measured: one batch per issue-template generation; title and body skeleton from a real issue of that generation (titles shortened); cookies = its issues in filing order (m merged by a Copilot PR, x closed without a merged PR, o open)
     const GEN = [
       {
         tag: "GEN 1 · JAN 2026",
         title: ["[plan] Transform README into", "an inviting front door"],
         labels: ["plan", "delight"],
         body: ["## Objective", "## Context", "## Approach", "## Files to Review"],
-        scope: "scope: a whole surface",
-        out: "4 issues · no linked PR",
-        bar: [[0, 4]],
+        scope: "a whole surface per issue",
+        ck: "xxxx",
+        out: "4 issues · none closed by a PR",
       },
       {
         tag: "GEN 2 · MAR–OCT 2026",
         title: ["Improve compile command help", "text: clarify what gets produced"],
         labels: ["delight", "cookie"],
         body: ["> sub-issue of Delight · Issue Group", "### Current Experience", "### Solution", "### File to Modify", "### Success Criteria", "> 📊 footer · ◷ history"],
-        scope: "scope: one file · report in a discussion",
-        out: "13 tasks · 6 merged · 7 not planned",
-        bar: [[6, 13]],
+        scope: "one file · report in a discussion",
+        ck: "mmmmmmxxxxxxx",
+        out: "13 tasks · 6 merged · 7 expired",
       },
       {
         tag: "GEN 3 · SINCE 29 NOV 2026",
         title: ["[delight] UX review: setup guide", "toolset gap and scheduled runs"],
         labels: ["delight", "cookie"],
         body: ["### Executive Summary", "### 🎯 Actionable Tasks", "  ▸ <details> Task 1 · one file", "    - [ ] ⚠️ → ✅", "> 📊 footer · engine · AIC · history"],
-        scope: "scope: 1–2 one-file tasks · report inside",
-        out: "4 issues · 4 merged PRs",
-        bar: [[4, 4]],
+        scope: "report + 1–2 one-file tasks inside",
+        ck: "mmmmo",
+        out: "5 issues · 4 merged · 1 open",
       },
+    ];
+    // measured: gen-3 slips, one per cookie: [filed, merged closing PR title (shortened), hours issue → merge, +lines, −lines, files changed]; the last issue is still open
+    const SLIP = [
+      ["30 NOV", ["Complete Dependabot setup and", "label scheduled runs"], "10", 19, 3, 4],
+      ["1 DEC", ["Clarify release-notes triggers", "and schedule-seed help"], "7.5", 16, 2, 3],
+      ["2 DEC", ["Clarify Agy credentials and", "stabilize job validation errors"], "6.5", 74, 9, 5],
+      ["3 DEC", ["Harden threat verdict checks", "and clarify connector help"], "3", 5, 4, 2],
+      ["4 DEC", ["Not cracked yet: no merged PR,", "so it goes stale after 2 days"]],
     ];
     const LESSON = [
       ["one file", "per task"],
       ["report +", "tasks in", "one issue"],
     ];
+    const HALF = "M0 -9 C-6 -17 -20 -17 -24 -3 C-26 5 -16 11 0 11 Z";
+    const cookie = (cx, cy, st, id) =>
+      `<g class="dlt-ck ${st}" transform="translate(${cx} ${cy}) scale(.82)"${id == null ? "" : ` data-ck="${id}"`}><circle class="dlt-ring" r="31"/><rect class="dlt-slp" x="-17" y="-1" width="34" height="7" rx="1.5"/><path class="dlt-l" d="${HALF}"/><path class="dlt-r" d="${HALF}" transform="scale(-1 1)"/></g>`;
     let g = "";
     GEN.forEach((c, i) => {
       const x = i * (CW + GAP);
       let s = `<rect class="dlt-card" x="${x}" y="0" width="${CW}" height="${VH}" rx="16"/><text class="dlt-tag" x="${x + 24}" y="40">${c.tag}</text>`;
-      s += `<g class="dlt-ico">${`<circle cx="${x + 36}" cy="84" r="12"/><circle cx="${x + 36}" cy="84" r="3"/>`}</g>`;
+      s += `<g class="dlt-ico"><circle cx="${x + 36}" cy="84" r="12"/><circle cx="${x + 36}" cy="84" r="3"/></g>`;
       c.title.forEach((t, k) => (s += `<text class="dlt-title" x="${x + 60}" y="${92 + k * 30}">${esc(t)}</text>`));
       let lx = x + 60;
       for (const l of c.labels) {
@@ -28356,79 +28573,145 @@
         lx += w + 8;
       }
       s += `<line class="dlt-hr" x1="${x + 24}" y1="186" x2="${x + CW - 24}" y2="186"/>`;
-      c.body.forEach((b, k) => (s += `<text class="dlt-body${b.startsWith(">") ? " ft" : ""}" x="${x + 28}" y="${220 + k * 30}">${esc(b)}</text>`));
-      s += `<text class="dlt-scope" x="${x + 28}" y="410">${esc(c.scope)}</text>`;
-      const [m, n] = c.bar[0],
-        bw = CW - 56;
-      s += `<rect class="dlt-track" x="${x + 28}" y="440" width="${bw}" height="22" rx="11"/>`;
-      if (m) s += `<rect class="dlt-fill" x="${x + 28}" y="440" width="${(bw * m) / n}" height="22" rx="11"/>`;
-      if (m < n) s += `<rect class="dlt-miss" x="${x + 28 + (bw * m) / n + (m ? 4 : 0)}" y="440" width="${(bw * (n - m)) / n - (m ? 4 : 0)}" height="22" rx="11"/>`;
-      s += `<text class="dlt-out" x="${x + 28}" y="504">${c.out}</text>`;
+      c.body.forEach((b, k) => (s += `<text class="dlt-body${b.startsWith(">") ? " ft" : ""}" x="${x + 28}" y="${216 + k * 26}">${esc(b)}</text>`));
+      s += `<rect class="dlt-tray" x="${x + 20}" y="366" width="${CW - 40}" height="118" rx="14"/><text class="dlt-scope" x="${x + 36}" y="390">${esc(c.scope)}</text>`;
+      const n = c.ck.length,
+        rows = n > 7 ? 2 : 1;
+      [...c.ck].forEach((st, j) => {
+        const r = rows === 2 && j >= Math.ceil(n / 2) ? 1 : 0,
+          inRow = rows === 2 ? (r ? n - Math.ceil(n / 2) : Math.ceil(n / 2)) : n,
+          col = r ? j - Math.ceil(n / 2) : j;
+        s += cookie(x + CW / 2 + (col - (inRow - 1) / 2) * 62, rows === 2 ? 420 + r * 40 : 436, st, i === 2 ? j : null);
+      });
+      s += `<text class="dlt-out" x="${x + 28}" y="514">${esc(c.out)}</text>`;
       g += `<g class="dlt-gen" id="dltGen${i}">${s}</g>`;
       if (i < LESSON.length) {
-        const ax = x + CW + 18;
-        g += `<g class="dlt-step" id="dltStep${i}"><path d="M${ax} 280 H${ax + GAP - 44}" marker-end="url(#dltA)"/>${LESSON[i].map((l, k) => `<text x="${ax + (GAP - 36) / 2}" y="${200 + k * 24 - (LESSON[i].length - 2) * 12}">${l}</text>`).join("")}</g>`;
+        const ax = x + CW + 18,
+          mx = ax + (GAP - 36) / 2;
+        let a = `<path d="M${ax} 280 H${ax + GAP - 44}" marker-end="url(#dltA)"/>${LESSON[i].map((l, k) => `<text x="${mx}" y="${200 + k * 24 - (LESSON[i].length - 2) * 12}">${l}</text>`).join("")}`;
+        if (i === 1) a += `<g class="dlt-gap"><text x="${mx}" y="336">Oct–Nov</text><text class="big" x="${mx}" y="372">21</text><text x="${mx}" y="398">reports,</text><text x="${mx}" y="422">0 cookies</text></g>`;
+        g += `<g class="dlt-step" id="dltStep${i}">${a}</g>`;
       }
     });
+    // the slip a cracked gen-3 cookie reveals; it covers the gen-3 template body once every batch is out
+    const SX = 2 * (CW + GAP) + 18;
+    g += `<g class="dlt-slip" id="dltSlip"><rect x="${SX}" y="196" width="${CW - 36}" height="158" rx="4"/><text class="dlt-sk" x="${SX + 22}" y="228"></text><text class="dlt-st" x="${SX + 22}" y="264"></text><text class="dlt-st" x="${SX + 22}" y="294"></text><text class="dlt-sm" x="${SX + 22}" y="332"></text></g>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "dlt-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.setAttribute("role", "img");
     svg.setAttribute(
       "aria-label",
-      "Delight issue templates in three generations: in January broad plan issues with Objective, Context, Approach and Files to Review sections, none closed by a pull request; from March to October one-file task issues grouped under a parent with the report in a separate discussion, 6 of 13 merged; since 29 November one cookie issue holding the report and one or two one-file tasks with checklists, 4 of 4 merged"
+      "Three batches of fortune-cookie issues filed by Delight, one cookie per issue. January: 4 broad plan issues with Objective, Context, Approach and Files to Review sections, all closed without a pull request. March to October: 13 one-file task issues grouped under a parent while the report lived in a discussion, 6 closed by merged Copilot pull requests and 7 expired unfixed. October to November: 21 discussion reports and no task issues. Since 29 November: 5 cookie issues that hold the report and one or two one-file tasks; 4 closed by merged Copilot pull requests in 3 to 10 hours, each touching 2 to 5 files, and 1 still open"
     );
     svg.innerHTML = `<defs>${aw.arrow("dltA", "#79c0ff")}</defs>${g}`;
+    const slip = svg.querySelector("#dltSlip"),
+      [sk, st1, st2, sm] = slip.querySelectorAll("text"),
+      cks = [...svg.querySelectorAll("[data-ck]")];
+    let sel = -1;
+    const crack = j => {
+      sel = j;
+      cks.forEach((c, i) => c.classList.toggle("sel", i === j));
+      slip.classList.toggle("on", j >= 0);
+      if (j < 0) return;
+      const [d, [a, b], hrs, add, del, files] = SLIP[j];
+      sk.textContent = hrs ? `FILED ${d} · MERGED IN ${hrs} H` : `FILED ${d} · STILL OPEN`;
+      st1.textContent = a;
+      st2.textContent = b;
+      sm.textContent = hrs ? `task: one file · fix: +${add} −${del} in ${files} files` : "expires after 2 days unless a PR merges";
+    };
+    const LEG = [
+      ["m", "closed by a merged Copilot PR"],
+      ["x", "closed unfixed · expired after 2 days"],
+      ["o", "still open"],
+    ];
+    const key = h(
+      "div",
+      { class: "dlt-key" },
+      h("div", { class: "dlt-kh" }, "1 cookie a day · Issue Monster hands it to Copilot"),
+      ...LEG.map(([st, t]) => {
+        const row = h("div", { class: "dlt-kr" }, h("span", {}, t));
+        row.insertAdjacentHTML("afterbegin", `<svg viewBox="-32 -24 64 44" width="46" height="32"><g class="done">${cookie(0, 0, st)}</g></svg>`);
+        return row;
+      })
+    );
     const STATS = [
       [6, "/13", "gen 2 tasks merged"],
       [21, "", "Oct–Nov reports, no tasks filed"],
-      [4, "/4", "gen 3 issues merged"],
+      [4, "/5", "gen 3 merged · 1 still open"],
       [7, " h", "gen 3 median issue to merge"],
     ];
     const nums = STATS.map(([, sfx]) => h("div", { class: "ct-num" }, "0" + sfx));
     const stats = h("div", { class: "ct-stats" }, ...STATS.map(([, , lab], i) => h("div", { class: "ct-stat", style: "--a:#79c0ff;--b:#79c0ff" }, nums[i], h("div", { class: "ct-lab" }, lab))));
     const count = f => nums.forEach((n, i) => (n.textContent = Math.round(STATS[i][0] * f) + STATS[i][1]));
-    // k = generations shown; steps advance on a timer or with →, and the last step lights every card
-    const STEP = 3600;
+    // k = batches shown (GEN.length lights them all, GEN.length + 1 cracks a gen-3 cookie); a batch's cookies settle (crack or go stale) BAKE ms after it appears
+    const STEP = 3600,
+      BAKE = 1400,
+      LAST = GEN.length + 1;
     let t0 = 0,
+      ts = 0,
+      now = 0,
       k = -1,
       man = 0;
     const show = n => {
       if (n === k) return;
       if (n > k && n > 0) sfx.pop(n);
       k = n;
+      ts = now;
       GEN.forEach((_, i) => {
         const el = svg.querySelector("#dltGen" + i);
         el.classList.toggle("on", i <= n);
         el.classList.toggle("cur", i === n || n >= GEN.length);
+        el.classList.toggle("done", i < n || CracktroDeck.reducedMotion());
       });
       LESSON.forEach((_, i) => svg.querySelector("#dltStep" + i).classList.toggle("on", i < n));
+      crack(n >= LAST ? Math.max(0, sel) : -1);
     };
+    svg.addEventListener("click", e => {
+      const c = e.target.closest("[data-ck]");
+      if (!c || k < GEN.length) return;
+      man = 1;
+      if (k < LAST) show(LAST);
+      crack(+c.dataset.ck);
+    });
     slides.push({
       group: "process",
       under: "improvers",
+      evidence: {
+        kind: "yaml",
+        title: "Real Delight safe output",
+        file: ".github/workflows/delight.md",
+        first: 25,
+        lines: ["safe-outputs:", "  create-issue:", '    title-prefix: "[delight] "', "    expires: 2d", "    labels:", "    - delight", "    - cookie", "    max: 1"],
+        mark: [28, 31, 32],
+        note: "At most one cookie-labelled issue per run, and it expires after two days.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/delight.md?plain=1#L25-L32",
+      },
       notes:
-        "What: Delight is a daily agent that samples a few user-facing touchpoints (docs pages, CLI help, workflow messages, validation errors) and rates them for clarity, tone and trust. The slide shows how the issue it files evolved, measured on gh-aw, snapshot 4 December 2026. January: broad plan issues covering a whole surface; all 4 were closed, none by a pull request. March to October: one-file task issues with a footer and history link, grouped under a parent issue while the report lived in a discussion; Copilot merged 6 of 13 and 7 were closed as not planned. 20 October to 29 November: 21 discussion reports and no task issues. Since 29 November: one cookie issue that holds the report and one or two one-file tasks with checklists; all 4 were closed by merged Copilot pull requests, median 7 hours from issue to merge. Titles are shortened.\nWhy: The template is the agent's interface to Copilot and reviewers: small scope, context and a checklist in one place turn findings into merges.\nWhen: Use it when an audit agent's findings stall; read how its issues close and reshape the template.",
+        "What: Delight is a daily agent that samples a few user-facing touchpoints (docs pages, CLI help, workflow messages, validation errors) and may file at most one issue per run, labelled cookie and expiring after two days; Issue Monster hands cookie issues to Copilot. Each fortune cookie on the slide is one real issue: cracked with its slip showing = closed by a merged Copilot pull request, dashed and whole = closed without one, plain outline = still open. Measured on gh-aw, snapshot 5 December 2026. January: 4 broad plan issues; all closed, none by a pull request. March to October: 13 one-file task issues grouped under a parent while the report lived in a discussion; Copilot merged 6, and 7 expired as not planned. 20 October to 29 November: 21 discussion reports and no task issues. Since 29 November: one cookie issue holds the report and one or two one-file tasks; 4 of the 5 closed through merged Copilot pull requests, 3 to 10 hours after filing (median 7), and the one filed on 4 December is still open. After the last batch, click a gen 3 cookie to crack it.\nWhy: The issue is the agent's interface to Copilot and reviewers: small scope, context and a checklist in one place turned findings into merges. Caveats: 5 issues in 5 days is a small sample; expiry closes unfixed issues as not planned, which is not a rejection; and each task names one file, yet the merged fixes touched 2 to 5 files. Titles are shortened.\nWhen: Use it when an audit agent's findings stall; read how its issues close and reshape the template.",
       enter() {
         t0 = 0;
         k = -1;
         man = 0;
+        sel = -1;
         show(0);
         count(0);
       },
       tick(t) {
+        now = t;
         if (CracktroDeck.reducedMotion()) {
-          show(GEN.length);
+          if (k < GEN.length) show(GEN.length);
           count(1);
           return;
         }
-        if (!t0) t0 = t;
+        if (!t0) t0 = ts = t;
         const e = t - t0;
         count(Math.min(1, Math.max(0, (e - 600) / 2200)));
-        if (!man) show(Math.min(GEN.length, Math.floor(e / STEP)));
+        if (!man) show(Math.min(LAST, Math.floor(e / STEP)));
+        if (k >= 0 && k < GEN.length && t - ts > BAKE) svg.querySelector("#dltGen" + k).classList.add("done");
       },
       onNext() {
-        if (k >= GEN.length) return false;
+        if (k >= LAST) return false;
         man = 1;
         show(k + 1);
         return true;
@@ -28442,10 +28725,11 @@
       el: h(
         "section",
         { class: "slide dlt" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Sweat the small stuff · the issue template learns"), h("h2", {}, letters("Delight", "l-grad"))),
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Sweat the small stuff · one cookie a day"), h("h2", {}, letters("Delight", "l-grad"))),
+        key,
         svg,
         stats,
-        h("div", { class: "ct-src" }, "measured · gh-aw delight issues Jan–Dec 2026, discussions 20 Oct–29 Nov and Copilot PRs · snapshot 4 Dec 2026")
+        h("div", { class: "ct-src" }, "measured · gh-aw delight issues Jan–4 Dec 2026, discussions 20 Oct–29 Nov and Copilot PRs · snapshot 5 Dec 2026")
       ),
     });
   }
@@ -29264,12 +29548,13 @@
       at(13400, () => (on("dhL0_7"), on("dhP0", "ok"), sfx.review()));
       at(14000, () => ($("dhX4").classList.remove("on"), on("dhCk4"), $("dhP2").classList.remove("bad"), on("dhP2", "ok"), sfx.pop(9)));
     };
-    // measured: merged [docs] PRs per agent (Oct 2025 to 14 Nov 2026) and [doc-healer] issues by day since 26 Feb 2026;
-    // u = rule merged into the updater's prompt, h = merged elsewhere (healer prompt or docs), x = declined
+    // measured: merged [docs] PRs per agent (10 Oct 2025 to 5 Dec 2026) and [doc-healer] issues by day since 26 Feb 2026;
+    // u = rule merged into the updater's prompt, h = merged elsewhere (healer prompt or docs),
+    // c = closed as completed without a fix PR, e = closed by the bot at the issue's 3-day expiry (not a maintainer rejection)
     const RULES = [
       [0, "u"],
       [19, "u"],
-      [32, "x"],
+      [32, "c"],
       [38, "u"],
       [44, "h"],
       [48, "u"],
@@ -29278,31 +29563,41 @@
       [77, "h"],
       [85, "h"],
       [93, "u"],
-      [112, "x"],
-      [115, "x"],
-      [116, "x"],
-      [117, "x"],
-      [123, "x"],
+      [112, "e"],
+      [115, "e"],
+      [116, "e"],
+      [117, "e"],
+      [123, "e"],
       [125, "u"],
-      [126, "x"],
+      [126, "e"],
       [132, "h"],
-      [136, "x"],
-      [144, "x"],
-      [146, "x"],
-      [149, "x"],
+      [136, "e"],
+      [144, "e"],
+      [146, "e"],
+      [149, "e"],
       [155, "u"],
-      [195, "x"],
-      [207, "x"],
-      [243, "x"],
-      [244, "x"],
-      [246, "x"],
+      [195, "e"],
+      [207, "e"],
+      [243, "e"],
+      [244, "e"],
+      [246, "e"],
     ];
-    const TW = 520,
-      TX = d => 10 + (d * (TW - 20)) / 250;
-    let tl = `<text class="t" x="0" y="16">29 HEALER RULES · 13 MERGED · 9 IN UPDATER PROMPT</text><line class="ax" x1="0" y1="96" x2="${TW}" y2="96"/>`;
+    const TW = 600,
+      TY = 96,
+      TX = d => 10 + (d * (TW - 20)) / 250,
+      DV = TX(103);
+    let tl = `<text class="t" x="0" y="14">29 HEALER RULES · ▲ 13 MERGED · ▼ 15 EXPIRED</text>`;
+    tl += `<text class="ph" x="0" y="38"><tspan class="n">FEB–MAY</tspan> · 10 of 11 merged</text>`;
+    tl += `<text class="ph" x="${DV + 8}" y="38"><tspan class="n">JUN–OCT</tspan> · 3 merged · 15 lapsed at 3 days</text>`;
+    tl += `<line class="dv" x1="${DV}" y1="26" x2="${DV}" y2="${TY + 26}"/><line class="ax" x1="0" y1="${TY}" x2="${TW}" y2="${TY}"/>`;
     RULES.forEach(([d, s], i) => {
-      const hh = s === "u" ? 50 : s === "h" ? 36 : 18;
-      tl += `<rect class="${s}" style="--i:${i}" x="${TX(d) - 3}" y="${96 - hh}" width="6" height="${hh}" rx="2"/>`;
+      const x = TX(d) - 3;
+      if (s === "e") tl += `<rect class="e" style="--i:${i}" x="${x + 1}" y="${TY + 4}" width="4" height="24" rx="1"/>`;
+      else if (s === "c") tl += `<rect class="c" style="--i:${i}" x="${x}" y="${TY + 3}" width="6" height="8" rx="2"/>`;
+      else {
+        const hh = s === "u" ? 46 : 32;
+        tl += `<rect class="${s}" style="--i:${i}" x="${x}" y="${TY - hh}" width="6" height="${hh}" rx="2"/>`;
+      }
     });
     [
       [3, "Mar"],
@@ -29310,21 +29605,23 @@
       [125, "Jul"],
       [187, "Sep"],
       [248, "Nov"],
-    ].forEach(([d, m]) => (tl += `<text class="m" x="${TX(d)}" y="118">${m}</text>`));
+    ].forEach(([d, m]) => (tl += `<text class="m" x="${TX(d)}" y="142">${m}</text>`));
     const tlSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    tlSvg.setAttribute("class", "dhm-tl");
+    tlSvg.setAttribute("class", "dhm-tl dh-tl");
     tlSvg.setAttribute("width", TW);
-    tlSvg.setAttribute("height", 122);
+    tlSvg.setAttribute("height", 146);
+    tlSvg.setAttribute("role", "img");
+    tlSvg.setAttribute("aria-label", "Healer issues by day: 10 of the first 11 merged by May; from June 3 merged and 15 closed at their 3-day expiry");
     tlSvg.innerHTML = tl;
     const dhm = h(
       "div",
-      { class: "dhm" },
+      { class: "dhm dh-m" },
       h(
         "div",
         { class: "dhm-k" },
-        kpi("189", "daily-doc-updater", "PRs merged"),
-        kpi("250", "unbloat-docs", ["PRs merged", h("br"), h("em", {}, "−22,043 net lines")]),
-        kpi("146", "glossary-maintainer", "PRs merged"),
+        kpi("197", "daily-doc-updater", "PRs merged"),
+        kpi("269", "unbloat-docs", ["PRs merged", h("br"), h("em", {}, "−23,313 net lines")]),
+        kpi("148", "glossary-maintainer", "PRs merged"),
         kpi("64", "daily-doc-healer", "PRs merged", "g")
       ),
       tlSvg
@@ -29341,28 +29638,30 @@
       kind: "yaml",
       title: "Real doc healer",
       file: ".github/workflows/daily-doc-healer.md",
-      first: 33,
+      first: 24,
       lines: [
-        "  create-pull-request:",
+        "safe-outputs:",
+        "  create-issue:",
+        "    assignees:",
+        "    - copilot",
         "    expires: 3d",
-        "    draft: true",
         "    labels:",
         "    - documentation",
         "    - automation",
-        "    title-prefix: \"[docs] \"",
-        "  noop: null",
-        "description: Self-healing companion to the Daily Documentation Updater that detects documentation gaps missed by DDUw and proposes corrections",
+        "    title-prefix: \"[doc-healer] \"",
+        "  create-pull-request:",
+        "    expires: 3d",
       ],
-      mark: [33, 41],
-      note: "The healer detects documentation gaps the daily updater missed and proposes corrections as draft pull requests.",
-      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L33-L41",
+      mark: [25, 32],
+      note: "Each healer rule is an issue assigned to Copilot that expires after 3 days: one nobody fixes in time is closed by the bot as not planned, which is not a maintainer rejection.",
+      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L24-L34",
     });
     evb.classList.add("evb-slot", "evb-low");
     slides.push({
       group: "process",
       key: "docs",
       notes:
-        "What: The workflow, page and tester report in the loop are an illustrative example. Small agents maintain gh-aw's docs: an updater documents merged changes daily, Unbloat trims pages, a glossary agent syncs terms, a newcomer-tester follows the quick start and files issues for confusion, and a Doc Healer fixes gaps the updater missed and proposes rules for the updater's prompt. Measured, snapshot 14 November 2026: merged docs pull requests by agent, 10 October 2025 to 14 November 2026: 189 updater, 250 Unbloat cutting a net 22,043 lines, 146 glossary, 64 healer. All 29 healer issues, 26 February to 30 October 2026: 13 closed by merged pull requests, nine changing the updater's prompt.\nWhy: Docs drift when nobody owns them.\nWhen: Use it when code changes faster than documentation.",
+        "What: The workflow, page and tester report in the loop are an illustrative, simplified example. Small agents maintain gh-aw's docs: an updater documents merged changes daily, Unbloat trims pages, a glossary agent syncs terms, a newcomer-tester follows the quick start and files issues for confusion, and a Doc Healer fixes gaps the updater missed and files rules for the updater's prompt as issues for Copilot. Measured, snapshot 5 December 2026: merged docs pull requests by agent, 10 October 2025 to 5 December 2026: 197 updater, 269 Unbloat cutting a net 23,313 lines, 148 glossary, 64 healer. All 29 healer issues, 26 February to 30 October 2026: 10 of the first 11, to the end of May, closed by merged pull requests; from June, 3 of 18. The other 15 were closed by the bot when their 3-day expiry passed, not rejected by a maintainer; some were later mentioned by merged pull requests, which does not prove a fix. Their topics were harder: fixes a maintainer had declined, an engine page that kept drifting and was re-filed many times before it converged, and issue reads the integrity filter blocked. Two lapsed issues even asked the healer to tell expiry from rejection. 13 merged in all, nine changing the updater's prompt. The healer still runs daily but has filed no issue since 30 October.\nWhy: Docs drift when nobody owns them; a healer turns each miss into a rule, but a short expiry quietly drops the calls that need a human.\nWhen: Use it when code changes faster than documentation; give hard rules a longer expiry or a human owner.",
       enter() {
         t0 = 0;
         cyc = -1;
@@ -29386,10 +29685,10 @@
       el: h(
         "section",
         { class: "slide" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Agents write, trim and test the docs every day, and a healer teaches the writer what it missed"), h("h2", {}, letters("Docs that "), letters("heal", "l-grad"))),
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "A healer taught the doc writer nine rules by June, then its harder calls lapsed at a 3-day expiry"), h("h2", {}, letters("Docs that "), letters("heal", "l-grad"))),
         svg,
         dhm,
-        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 14 Nov 2026 · PRs 10 Oct 2025–14 Nov 2026 (400 d) · healer issues 26 Feb–30 Oct 2026 (246 d) · loop illustrative"),
+        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 5 Dec 2026 · PRs 10 Oct 2025–5 Dec 2026 (421 d) · healer issues 26 Feb–30 Oct 2026 (246 d) · loop illustrative"),
         evb
       ),
     });
