@@ -368,7 +368,14 @@ async function runLogParser(options) {
     let result;
     let selectedSource;
     const exitPath = path.join(rootDir, "agent_execution_exit_code.txt");
-    const piExitCode = parserName === "Pi" ? (nativeCapture?.exitCode ?? (fs.existsSync(exitPath) && !fs.lstatSync(exitPath).isSymbolicLink() ? parseAgentExitCode(fs.readFileSync(exitPath, "utf8")) : undefined)) : undefined;
+    let piExitCode;
+    if (parserName === "Pi") {
+      try {
+        piExitCode = nativeCapture?.exitCode ?? (fs.existsSync(exitPath) && !fs.lstatSync(exitPath).isSymbolicLink() ? parseAgentExitCode(fs.readFileSync(exitPath, "utf8")) : undefined);
+      } catch {
+        piExitCode = undefined;
+      }
+    }
     for (const session of copilotSessions) {
       for (const value of collectAddMaskedValues(session.content)) publicationMasks.add(value);
     }
@@ -517,12 +524,13 @@ async function runLogParser(options) {
 
     if (Array.isArray(logEntries)) {
       try {
+        const exitCode = parserName === "Pi" ? piExitCode : (nativeCapture?.exitCode ?? (fs.existsSync(exitPath) ? parseAgentExitCode(fs.readFileSync(exitPath, "utf8")) : undefined));
         const execution = collectAgentExecution({
           content: protectedCapture ? "" : content,
           ...(parserName === "Aider" ? { rawSourceEngine: "aider" } : {}),
           events: logEntries,
           observations: logEntries.filter(isAgentExecutionEvent).map(event => event.data),
-          ...(nativeCapture ? { exitCode: nativeCapture.exitCode } : fs.existsSync(exitPath) ? { exitCode: parseAgentExitCode(fs.readFileSync(exitPath, "utf8")) } : {}),
+          ...(exitCode !== undefined ? { exitCode } : {}),
         });
         const canonicalEntries = [...conversationEntries.filter(event => event.type !== "agent.execution"), ...(execution ? [execution] : [])];
         writeSessionArtifact(path.join(rootDir, "agent-session.jsonl"), canonicalEntries, [...publicationMasks], { rejectStructuralRedaction: protectedCapture });

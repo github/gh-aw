@@ -55,6 +55,7 @@ function parsePiStreamLog(logContent, { sourceEngine = "pi", displayName = "Pi",
     // Pi interleaves non-JSON diagnostics with the native stream. A rejected
     // JSON record cannot be treated as a complete observation.
     for (const entry of iterateJsonlEvents(logContent, { lineFilter: line => line.startsWith("{") || line.startsWith("[{") })) {
+      if (entry.type === "invalid" && entry.reason === "blank") continue;
       if (entry.type === "invalid" || !entry.value || typeof entry.value.type !== "string") {
         completed = false;
         break;

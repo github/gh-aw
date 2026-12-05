@@ -844,13 +844,13 @@ engine:
         // Unknown native extensions stay opaque, including within core namespaces.
         const interpretedTypes = new Set([
           "session.init", "session.start", "session.info", "session.shutdown",
-          "session.task_complete", "user.message",
+          "session.task_complete", "session.compaction_start", "session.compaction_summarized", "session.compaction_complete", "session.compaction_end", "session.usage_record", "user.message",
           "assistant.message", "assistant.message_delta", "assistant.message_update",
           "assistant.reasoning", "assistant.reasoning_delta", "assistant.refusal",
           "skill.inventory", "skill.conflict", "skill.invoked", "skill.context_delivered_ref",
           "assistant.usage", "assistant.turn_end", "model.call_failure", "model.inventory",
           "tool.execution_start", "tool.execution_update", "tool.execution_complete",
-          "session.result", "session.error", "agent.execution", "harness.decision",
+          "session.result", "session.error", "context.coverage", "context.inference", "history.retrieval", "agent.execution", "harness.decision",
           "harness.retry", "durable.restore", "durable.session",
           "harness.attempt", "engine.retry",
           "detection.result", "session.format",

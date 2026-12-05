@@ -141,7 +141,10 @@ const BUILTIN_GRADERS = {
 
 const observedGraders = {
   ...fromAnalysis(OBSERVED_EFFICIENCY_IDS, lookups => analyzeContextEfficiency(getContextEvidence(lookups), true)),
-  ...fromAnalysis(OBSERVED_MEMORY_IDS, lookups => analyzeObservedContextMemory(lookups, getContextEvidence(lookups).observedInferences)),
+  ...fromAnalysis(OBSERVED_MEMORY_IDS, lookups => {
+    const evidence = getContextEvidence(lookups);
+    return analyzeObservedContextMemory(lookups, evidence.observedInferences, evidence.sourceIncomplete);
+  }),
 };
 
 /** @param {number} value @param {string} direction @param {number | undefined} threshold @returns {boolean | null} */

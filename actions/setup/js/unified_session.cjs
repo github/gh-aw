@@ -625,6 +625,13 @@ function collectUnifiedSession({
   const stdioContent = !protectedSessionCapture && exists(stdio) ? read(stdio) : "";
   const canonical = path.join(rootDir, "agent-session.jsonl");
   const exitFile = path.join(rootDir, "agent_execution_exit_code.txt");
+  const readAgentExitCode = () => {
+    try {
+      return exists(exitFile) ? parseAgentExitCode(read(exitFile)) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
   const native = protectedSessionCapture ? [] : walk(path.join(rootDir, "sandbox/agent/logs/copilot-session-state")).filter(file => path.basename(file) === "events.jsonl");
   let agentEvents = add(canonical, "agent", "agent", undefined);
   const canonicalSource = sources.find(source => source.component === "agent" && source.path === "agent-session.jsonl");
@@ -754,7 +761,7 @@ function collectUnifiedSession({
     if (file) {
       const content = read(file);
       const sourceEngine = engine ?? (file.endsWith("pi-streaming.jsonl") ? "pi" : "custom");
-      const piExitCode = sourceEngine === "pi" && path.basename(file) === "pi-streaming.jsonl" && exists(exitFile) ? parseAgentExitCode(read(exitFile)) : undefined;
+      const piExitCode = sourceEngine === "pi" && path.basename(file) === "pi-streaming.jsonl" ? readAgentExitCode() : undefined;
       const parsed = parseFallback(content, sourceEngine, file, piExitCode);
       const events =
         engine === "copilot" || native.length
@@ -797,6 +804,16 @@ function collectUnifiedSession({
           }
         }
         sources.push({ component: "harness", phase, path: path.relative(rootDir, retryFile), events: retryEvents });
+        if (phase === "agent" && engine === "pi" && data.attemptResults.length > 1) {
+          const piPaths = new Set(["agent-session.jsonl", "sandbox/agent/logs/pi-streaming.jsonl", "pi-streaming.jsonl"]);
+          const piSources = sources.filter(source => source.component === "agent" && source.phase === "agent" && piPaths.has(source.path));
+          for (const piSource of piSources) {
+            piSource.events = piSource.events.filter(event => event.type !== "context.coverage");
+            const piPath = path.join(rootDir, piSource.path);
+            incompleteSources.add(piPath);
+            report(piPath, "pi_harness_retries_incomplete", undefined);
+          }
+        }
         if (phase === "agent" && !protectedSessionCapture && engine) {
           const segments = parseHarnessAttempts(stdioContent, engine, data.attemptResults, (content, sourceEngine) => parseFallback(content, sourceEngine, stdio));
           if (segments) {
@@ -1033,6 +1050,7 @@ function collectUnifiedSession({
     return event.data.method === "GET" && event.data.endpoint === "/models" && typeof data.upstream_host === "string" && FIREWALL_AUTH_PROVIDER_HOSTS[0].pattern.test(data.upstream_host);
   });
   const authCategories = copilotAuthErrors.length ? ["authentication_failed", "copilot_authentication_failed", ...(modelCatalogFailed ? ["copilot_models_authentication_failed"] : [])] : [];
+  const actualExitCode = readAgentExitCode();
   const execution = collectAgentExecution({
     content: stdioContent,
     ...(engine === "aider" ? { rawSourceEngine: "aider" } : {}),
@@ -1051,7 +1069,7 @@ function collectUnifiedSession({
     ],
     categories: authCategories,
     suppressCopilotAuthDiagnostics,
-    ...(exists(exitFile) ? { exitCode: parseAgentExitCode(read(exitFile)) } : exitCode !== undefined ? { exitCode: validateAgentExitCode(exitCode) } : {}),
+    ...(actualExitCode !== undefined ? { exitCode: actualExitCode } : exitCode !== undefined ? { exitCode: validateAgentExitCode(exitCode) } : {}),
   });
   const contextSourceIncomplete = agentSources.some(source => incompleteSources.has(path.join(rootDir, source.path)) || source.events.some(event => event.type === "session.collection_warning"));
   for (const source of agentSources) {

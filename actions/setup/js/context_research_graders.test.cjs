@@ -324,6 +324,27 @@ describe("context research graders", () => {
     });
   });
 
+  it("rejects task segment reuse after a successful scoped compaction", () => {
+    const records = [coverage(), inference("before", 100, 2, { segmentId: "s0" }), compaction("split", "s0", "s1"), inference("reused", 20, 2, { segmentId: "s0" })];
+    expectGrades(records, { "total-conversation-tokens": null, "context-growth-rate": null });
+  });
+
+  it("merges scoped compaction start sizes and preserves attempts when sizes conflict", () => {
+    const start = event("session.compaction_start", { ...root, compactionId: "paired", preContextTokens: 100 });
+    expectGrades([coverage(), start, compaction("paired", "s0", "s1", { postContextTokens: 20 })], {
+      "compaction-count": 1,
+      "compaction-retention-ratio": 0.2,
+      "compaction-tokens-reclaimed": 80,
+    });
+
+    const conflictingStart = event("session.compaction_start", { ...root, compactionId: "conflicting", preContextTokens: 100 });
+    expectGrades([coverage(), conflictingStart, compaction("conflicting", "s0", "s1", { preContextTokens: 101, postContextTokens: 20 })], {
+      "compaction-count": 1,
+      "compaction-retention-ratio": null,
+      "compaction-tokens-reclaimed": null,
+    });
+  });
+
   it("does not add duplicate canonical usage or provider snapshots to observed calls", () => {
     const [first, second, third] = fullHistory;
     const duplicates = [
@@ -366,6 +387,51 @@ describe("context research graders", () => {
     expectGrades(session, { [repetition]: 1 / 5, [recall]: 1 });
     expectGrades(session, { [repetition]: 0, [recall]: 0 }, { [repetition]: { "action-window": 1 }, [recall]: { "action-window": 1 } });
     expectGrades(session, { [repetition]: 2 / 6, [recall]: 1 }, { [repetition]: { "action-window": 6 }, [recall]: { "action-window": 6 } });
+  });
+
+  it("requires task starts and correlates retrieval recall to its scoped call start", () => {
+    const recall = "post-compaction-recall-rate";
+    const historyStart = toolCallId => event("tool.execution_start", { ...root, toolCallId, toolName: "history_search", contextActionKind: "history", input: { query: "prior work" } });
+    const orphanedTask = [coverage(), compaction("c0", "s0", "s1"), event("tool.execution_complete", { ...root, toolCallId: "orphan", toolName: "read", contextActionKind: "task", success: true }), retrieval("lookup", { matchCount: 1 })];
+    expectGrades(orphanedTask, { [recall]: null }, { [recall]: { "action-window": 1 } });
+
+    const actionAfterCompaction = action("task", "read", { path: "file" });
+    expectGrades([coverage(), compaction("c1", "s0", "s1"), ...actionAfterCompaction, historyStart("late"), retrieval("late", { toolCallId: "late", matchCount: 1 })], { [recall]: 0 }, { [recall]: { "action-window": 1 } });
+
+    const completedAfterBoundary = [coverage(), historyStart("before"), compaction("c2", "s0", "s1"), ...action("task-before-result", "read", { path: "file" }), retrieval("before-result", { toolCallId: "before", matchCount: 1 })];
+    expectGrades(completedAfterBoundary, { [recall]: 0 }, { [recall]: { "action-window": 1 } });
+
+    const startedInWindow = [coverage(), compaction("c3", "s0", "s1"), historyStart("inside"), ...action("task-after-start", "read", { path: "file" }), retrieval("inside-result", { toolCallId: "inside", matchCount: 1 })];
+    expectGrades(startedInWindow, { [recall]: 1 }, { [recall]: { "action-window": 1 } });
+
+    const unlocatedRetrieval = [coverage(), compaction("c4", "s0", "s1"), ...action("task-unlocated", "read", { path: "file" }), retrieval("unlocated", { toolCallId: "missing", matchCount: 1 })];
+    expectGrades(unlocatedRetrieval, { [recall]: null }, { [recall]: { "action-window": 1 } });
+
+    const retrievalWithoutStart = [coverage(), compaction("c5", "s0", "s1"), ...action("task-no-retrieval-start", "read", { path: "file" }), retrieval("no-start", { matchCount: 1 })];
+    expectGrades(retrievalWithoutStart, { [recall]: null }, { [recall]: { "action-window": 1 } });
+  });
+
+  it.each(["sandbox/agent/logs/pi-streaming.jsonl", "pi-streaming.jsonl"])("withholds observed metrics when the Pi source inventory is incomplete (%s)", path => {
+    const records = [
+      { ...coverage(), provenance: { component: "agent", phase: "agent", path, index: 0 } },
+      { ...inference("one", 100, 2), provenance: { component: "agent", phase: "agent", path, index: 1 } },
+      { ...compaction("c0", "s0", "s1"), provenance: { component: "agent", phase: "agent", path, index: 2 } },
+      {
+        type: "session.collection",
+        data: { sources: [{ component: "agent", phase: "agent", path, events: 4 }] },
+        provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 0 },
+      },
+    ];
+    const observed = [
+      { id: "peak-context-tokens", config: { "evidence-mode": "observed" } },
+      { id: "compaction-count", config: { "evidence-mode": "observed" } },
+    ];
+    expect(computeGraders(records, [{ id: "peak-context-tokens" }]).output.results[0].value).toBeNull();
+    expect(
+      computeGraders(records, observed)
+        .output.results.slice(0, observed.length)
+        .map(result => result.value)
+    ).toEqual([null, null]);
   });
 
   it("does not infer complete telemetry from historical proxies, partial rows, or false coverage", () => {

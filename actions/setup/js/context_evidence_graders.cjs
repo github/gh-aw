@@ -34,9 +34,9 @@ function contextTokens(usage) {
 /** @param {Lookups} lookups */
 function collectContextEvidence(lookups) {
   const reports = lookups.eventsOfType("context.coverage").filter(({ provenance }) => provenance.component === "agent" && provenance.phase === "agent");
-  const canonicalPaths = new Set(["agent-session.jsonl"]);
+  const canonicalPaths = new Set(["agent-session.jsonl", "sandbox/agent/logs/pi-streaming.jsonl", "pi-streaming.jsonl"]);
   const sources = new Set(reports.map(({ provenance }) => provenance.path));
-  const incompleteAgentSource = lookups.eventsOfType("session.collection_warning").some(event => typeof event.data.path === "string" && sources.has(event.data.path));
+  const incompleteAgentSource = lookups.eventsOfType("session.collection_warning").some(event => typeof event.data.path === "string" && (sources.has(event.data.path) || canonicalPaths.has(event.data.path)));
   const incompleteInventory = reports.some(({ provenance }) => canonicalPaths.has(provenance.path)) && sourceInventoryIssue(lookups, "agent", "agent", canonicalPaths, lookups.eventsOfSource("agent", "agent", canonicalPaths)) !== null;
   const coverage = {
     inference: false,
@@ -75,11 +75,22 @@ function collectContextEvidence(lookups) {
     }
   }
   const rows = Array.from(calls.values(), ({ row }) => row);
+  const segmentTransitions = lookups
+    .eventsOfType("session.compaction_end")
+    .filter(event => event.provenance.component === "agent" && event.provenance.phase === "agent" && event.data.status === "success")
+    .map(event => ({
+      scope: contextIdentity(event.data.agentId) && contextIdentity(event.data.conversationId) ? stableStringify([event.data.agentId, event.data.conversationId]) : null,
+      before: event.data.beforeSegmentId,
+      after: event.data.afterSegmentId,
+      index: lookups.eventIndex(event),
+    }));
   return {
     coverage,
+    sourceIncomplete: incompleteAgentSource || incompleteInventory,
     observedInferences: [...calls.values()].filter(entry => !entry.conflicting).map(({ row }) => row),
     inferences: coverage.inference && !invalid ? rows : null,
     taskInferences: (coverage.inference || coverage.taskInference) && !invalidTask ? rows.filter(row => row.purpose === "task") : null,
+    segmentTransitions,
   };
 }
 
@@ -101,7 +112,12 @@ function measured(value, reason) {
 }
 
 /** @param {ReturnType<typeof collectContextEvidence>} evidence @param {boolean} [observed] */
-function analyzeContextEfficiency({ inferences, taskInferences, observedInferences }, observed = false) {
+function analyzeContextEfficiency({ inferences, taskInferences, observedInferences, sourceIncomplete, segmentTransitions = [] }, observed = false) {
+  if (observed && sourceIncomplete) {
+    inferences = null;
+    taskInferences = null;
+    observedInferences = [];
+  }
   if (observed) inferences = observedInferences;
   const inputs = [];
   let finals = 0;
@@ -158,6 +174,27 @@ function analyzeContextEfficiency({ inferences, taskInferences, observedInferenc
   let allGrowthInputs = allSegments;
   let growth = 0n;
   let transitions = 0;
+  const currentSegments = new Map();
+  for (const item of [
+    ...(taskInferences ?? []).map(row => ({ kind: "inference", scope: stableStringify([row.agentId, row.conversationId]), segment: row.segmentId, index: row.index })),
+    ...segmentTransitions.map(row => ({ kind: "compaction", ...row })),
+  ].sort((a, b) => (a.index ?? Infinity) - (b.index ?? Infinity))) {
+    if (!Number.isSafeInteger(item.index) || item.scope === null) {
+      allSegments = false;
+      continue;
+    }
+    const current = currentSegments.get(item.scope);
+    if (item.kind === "inference") {
+      if (!contextIdentity(item.segment)) {
+        allSegments = false;
+        continue;
+      }
+      if (current === undefined) currentSegments.set(item.scope, item.segment);
+      else if (current !== item.segment) allSegments = false;
+    } else if (!contextIdentity(item.before) || !contextIdentity(item.after) || item.before === item.after || (current !== undefined && current !== item.before)) {
+      allSegments = false;
+    } else currentSegments.set(item.scope, item.after);
+  }
   for (const { agentId, conversationId, segmentId, input, output } of taskInferences ?? []) {
     if (input === null) allGrowthInputs = false;
     if (!contextIdentity(segmentId)) allSegments = false;

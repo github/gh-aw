@@ -186,6 +186,72 @@ describe("Pi native-to-unified artifact pipeline", () => {
     expect(evidence(writeUnifiedSession({ rootDir: root, engine: "pi", warn: vi.fn() }))).toEqual(measured);
   });
 
+  it("accepts a reused provider response ID on a later Pi turn", () => {
+    const message = turn => ({
+      role: "assistant",
+      responseId: "reused-response",
+      timestamp: turn,
+      stopReason: "stop",
+      usage: { input: 10, output: 2, cacheRead: 0, cacheWrite: 0 },
+      content: [{ type: "text", text: `turn ${turn}` }],
+    });
+    const first = message(1);
+    const second = message(2);
+    const records = [
+      { type: "session", id: "reused-response-session" },
+      { type: "agent_start" },
+      { type: "turn_start" },
+      { type: "message_end", message: first },
+      { type: "turn_end", message: first },
+      { type: "turn_start" },
+      { type: "message_end", message: second },
+      { type: "turn_end", message: second },
+      { type: "agent_end", messages: [first, second] },
+      { type: "agent_settled", aborted: false },
+    ];
+    const events = parsePiLog(records.map(JSON.stringify).join("\n") + "\n", { exitCode: 0 }).logEntries;
+    expect(events.filter(event => event.type === "context.inference")).toHaveLength(2);
+    expect(events.find(event => event.type === "context.coverage")?.data).toMatchObject({ taskInference: true });
+  });
+
+  it("ignores blank Pi log lines when attesting complete context evidence", () => {
+    const records = success.map(event => (event.type === "agent_settled" ? { ...event, aborted: false } : event));
+    const log = records.map(JSON.stringify).join("\n") + "\n\n";
+    expect(parsePiLog(log, { exitCode: 0 }).logEntries.some(event => event.type === "context.coverage")).toBe(true);
+  });
+
+  it("withholds Pi context coverage when harness retries overwrote prior attempts", async () => {
+    const records = success.map(event => (event.type === "agent_settled" ? { ...event, aborted: false } : event));
+    fs.writeFileSync(process.env.GH_AW_AGENT_OUTPUT, records.map(JSON.stringify).join("\n") + "\n");
+    fs.writeFileSync(path.join(root, "agent_execution_exit_code.txt"), "0");
+    await runLogParser({ parserName: "Pi", parseLog: parsePiLog, rootDir: root });
+    fs.mkdirSync(path.join(root, "agent"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "agent/harness_retry.json"),
+      JSON.stringify({
+        attempts: 2,
+        exit_code: 0,
+        attempt_results: [
+          { attempt: 1, exit_code: 1, failure_classes: ["rate_limit_error"] },
+          { attempt: 2, exit_code: 0, failure_classes: [] },
+        ],
+      })
+    );
+    const published = writeUnifiedSession({ rootDir: root, engine: "pi", warn: vi.fn() });
+    expect(published.some(event => event.type === "context.coverage")).toBe(false);
+    expect(published.some(event => event.type === "session.collection_warning" && event.data.code === "pi_harness_retries_incomplete")).toBe(true);
+  });
+
+  it("continues parsing Pi logs when the exit-code marker is malformed", async () => {
+    const records = success.map(event => (event.type === "agent_settled" ? { ...event, aborted: false } : event));
+    fs.writeFileSync(process.env.GH_AW_AGENT_OUTPUT, records.map(JSON.stringify).join("\n") + "\n");
+    fs.writeFileSync(path.join(root, "agent_execution_exit_code.txt"), "not-an-exit-code");
+    await runLogParser({ parserName: "Pi", parseLog: parsePiLog, rootDir: root });
+    expect(global.core.setFailed).not.toHaveBeenCalled();
+    expect(global.core.summary.write).toHaveBeenCalled();
+    expect(fs.existsSync(path.join(root, "agent-session.jsonl"))).toBe(true);
+  });
+
   it.each([
     ["unknown exit", undefined, records => records],
     ["failed exit", 1, records => records],

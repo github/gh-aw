@@ -104,8 +104,13 @@ const OBSERVED_MEMORY_IDS = [
 /**
  * @param {Lookups} lookups
  * @param {readonly Inference[]} inference
+ * @param {boolean} [sourceIncomplete]
  */
-function analyzeObservedContextMemory(lookups, inference) {
+function analyzeObservedContextMemory(lookups, inference, sourceIncomplete = false) {
+  if (sourceIncomplete) {
+    const sampleStatistic = new Set(["compaction-failure-rate", "compaction-overhead-ratio", "compaction-retention-ratio", "history-retrieval-hit-rate", "history-retrieval-failure-rate", "history-retrieval-truncation-rate"]);
+    return Object.fromEntries(OBSERVED_MEMORY_IDS.map(id => [id, observedMeasurement(null, 0, sampleStatistic.has(id) ? "sample-statistic" : "lower-bound")]));
+  }
   const records = (/** @type {string} */ type, /** @type {string} */ id, conflicts = new Set()) => uniqueRecords(lookups.eventsOfType(type), id, conflicts) ?? [];
   const { eventIndex } = lookups;
   const key = (/** @type {Records[number]} */ row) => stableStringify([row.scope, row.data.compactionId]);
@@ -178,7 +183,18 @@ function completeCompactions(lookups) {
   const ends = uniqueRecords(lookups.eventsOfType("session.compaction_end"), "compactionId");
   if (!starts || !ends || ends.some(({ data }) => data.status !== "success" && data.status !== "failed")) return null;
   const ended = new Set(ends.map(({ scope, data }) => stableStringify([scope, data.compactionId])));
-  return starts.every(({ scope, data }) => ended.has(stableStringify([scope, data.compactionId]))) ? ends : null;
+  if (!starts.every(({ scope, data }) => ended.has(stableStringify([scope, data.compactionId])))) return null;
+  const startsById = new Map(starts.map(row => [stableStringify([row.scope, row.data.compactionId]), row]));
+  return ends.map(row => {
+    const start = startsById.get(stableStringify([row.scope, row.data.compactionId]));
+    const startPre = start?.data.preContextTokens;
+    const endPre = row.data.preContextTokens;
+    if (!start || !Number.isSafeInteger(lookups.eventIndex(start.event)) || !Number.isSafeInteger(lookups.eventIndex(row.event)) || lookups.eventIndex(start.event) >= lookups.eventIndex(row.event)) return row;
+    const data = { ...row.data };
+    if (startPre !== undefined && endPre !== undefined && startPre !== endPre) delete data.preContextTokens;
+    else if (endPre === undefined && startPre !== undefined) data.preContextTokens = startPre;
+    return { ...row, data };
+  });
 }
 
 /** @param {Lookups} lookups @param {Records | null} history */
@@ -238,13 +254,36 @@ function actionWindows(lookups, boundaries, actions, history, window) {
   if (!boundaries?.length || !actions || !Number.isInteger(window) || window < 1 || window > 1000) return unavailable;
   const index = lookups.eventIndex;
   if (boundaries.some(row => !isCount(index(row.event))) || actions.some(row => !isCount(index(row.event)))) return unavailable;
+  if (actions.some(row => !row.start || !isCount(index(row.start)) || index(row.start) >= index(row.event))) return unavailable;
   let canCompare = true;
-  const canRecall = !!history && !history.some(row => !isCount(index(row.event)));
+  let canRecall = !!history && !history.some(row => !isCount(index(row.event)));
+  const retrievalStarts = uniqueRecords(
+    lookups.eventsOfType("tool.execution_start").filter(event => event.provenance.phase === "agent"),
+    "toolCallId"
+  );
+  const retrievalStartByKey = new Map((retrievalStarts ?? []).map(row => [stableStringify([row.scope, row.data.toolCallId]), row.event]));
+  const retrievalPositions = new Map();
+  if (canRecall) {
+    for (const row of history ?? []) {
+      if (!hasIdentity(row.data.toolCallId)) {
+        canRecall = false;
+        break;
+      }
+      const start = retrievalStartByKey.get(stableStringify([row.scope, row.data.toolCallId]));
+      const startPos = start ? index(start) : undefined;
+      const resultPos = index(row.event);
+      if (startPos === undefined || !isCount(startPos) || !isCount(resultPos) || startPos >= resultPos) {
+        canRecall = false;
+        break;
+      }
+      retrievalPositions.set(row, startPos);
+    }
+  }
   let comparable = 0;
   let repeated = 0;
   let recalled = 0;
   const scopedActions = byScope(actions);
-  const scopedRetrievals = byScope(canRecall ? (history ?? []) : []);
+  const scopedRetrievals = byScope(canRecall ? [...(history ?? [])].sort((a, b) => retrievalPositions.get(a) - retrievalPositions.get(b)) : []);
   for (const [scope, comps] of byScope(boundaries)) {
     const task = (scopedActions.get(scope) ?? []).map(row => {
       const pos = index(row.event) ?? -1;
@@ -271,12 +310,12 @@ function actionWindows(lookups, boundaries, actions, history, window) {
         beforeCount++;
       }
       let afterCount = 0;
-      let windowEnd = next;
+      let windowEnd = boundary;
       for (let cursor = firstAfter; cursor < task.length && task[cursor].pos < next && afterCount < window; cursor++) {
         const action = task[cursor];
         if (action.startPos !== null && action.startPos <= boundary) continue;
         afterCount++;
-        if (afterCount === window) windowEnd = action.pos;
+        windowEnd = action.pos;
         comparable++;
         if (!previous.size) continue;
         if (action.fingerprint !== null && previous.has(action.fingerprint)) repeated++;
@@ -286,8 +325,8 @@ function actionWindows(lookups, boundaries, actions, history, window) {
       previousCursor = firstAfter;
 
       if (!canRecall) continue;
-      while (retrievalCursor < retrievals.length && (index(retrievals[retrievalCursor].event) ?? -1) <= boundary) retrievalCursor++;
-      if (retrievalCursor < retrievals.length && (index(retrievals[retrievalCursor].event) ?? -1) < windowEnd) recalled++;
+      while (retrievalCursor < retrievals.length && (retrievalPositions.get(retrievals[retrievalCursor]) ?? -1) <= boundary) retrievalCursor++;
+      if (retrievalCursor < retrievals.length && (retrievalPositions.get(retrievals[retrievalCursor]) ?? -1) < windowEnd) recalled++;
     }
   }
   return { repetition: canCompare ? ratio(repeated, comparable) : null, recall: canRecall ? ratio(recalled, boundaries.length) : null };
