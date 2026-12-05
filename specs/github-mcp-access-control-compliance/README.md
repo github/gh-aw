@@ -5,22 +5,23 @@ This directory contains fixture stubs for the Section 11 compliance tests of the
 
 **Spec version pinned at commit `a00505ff1a8cbdb115ad8c113299943f72d5dc0f`.**
 
-## Sync Guard: pinned spec drift check
+## Sync Guard: pinned spec content check
 
-CI runs the pinned-commit comparison in `.github/workflows/ci.yml` whenever this README or the
-pinned specification changes. After committing an intentional specification update, update the pin
-in this README and the matching pin in `.github/workflows/ci.yml` to the spec-changing commit in a
-follow-up commit.
+CI compares the specification file's content at the pinned commit with the checked-out file. This
+allows unrelated commits to the repository without requiring a pin update. When intentionally
+changing the specification, update the pin in this README and `.github/workflows/ci.yml` to a commit
+containing the new content.
 
-CI fetches the full history so the comparison uses the latest commit that changed
-`scratchpad/github-mcp-access-control-specification.md` and fails when it differs from the pin:
+CI fetches the full history so it can read the pinned version of the specification:
 
 ```bash
 PINNED="a00505ff1a8cbdb115ad8c113299943f72d5dc0f"
-CURRENT="$(git log -n1 --format=%H -- scratchpad/github-mcp-access-control-specification.md)"
+SPEC="scratchpad/github-mcp-access-control-specification.md"
+PINNED_CONTENT="$(git rev-parse --verify "$PINNED:$SPEC")"
+CURRENT_CONTENT="$(git rev-parse --verify "HEAD:$SPEC")"
 
-test "$CURRENT" = "$PINNED" || {
-  echo "Spec pin drift: README pin=$PINNED current=$CURRENT"
+test "$CURRENT_CONTENT" = "$PINNED_CONTENT" || {
+  echo "Spec content drift: README pin=$PINNED does not match $SPEC"
   exit 1
 }
 ```
