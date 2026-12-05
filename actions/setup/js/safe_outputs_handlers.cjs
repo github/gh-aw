@@ -756,7 +756,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     throw new Error(`${ERR_VALIDATION}: ${getErrorMessage(error)}`, { cause: error });
   }
   const createIssueTitlePrefix = createIssueConfig.title_prefix ?? "";
-  /** @type {Map<string, Array<{title: string, normalizedTitle: string}>>} */
+  /** @type {Map<string, Array<import("./issue_title_dedup.cjs").TitleCandidate>>} */
   const seenIssueTitlesByRepo = new Map();
 
   /**
@@ -2276,6 +2276,9 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     resolvedTitle = applyTitlePrefix(sanitizeTitle(resolvedTitle, createIssueTitlePrefix), createIssueTitlePrefix);
 
     if (deduplicateByTitle.enabled || deduplicateByLabels.length > 0) {
+      const tempIdResult = getOrGenerateTemporaryId(entry, "issue");
+      if (tempIdResult.error) return buildIntentErrorResponse(tempIdResult.error);
+      entry.temporary_id = tempIdResult.temporaryId;
       const normalizedTitle = normalizeTitleForDedup(resolvedTitle);
       const seenTitles = seenIssueTitlesByRepo.get(scopedKey(resolvedRepo)) || [];
       const duplicate = findDuplicateIssue(normalizedTitle, seenTitles, deduplicateByTitle);
@@ -2286,6 +2289,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
           _dedup_source: "mcp-within-run",
           _duplicate_title: duplicate.title,
           _duplicate_distance: duplicate.distance,
+          ...(duplicate.temporaryId ? { _duplicate_temporary_id: duplicate.temporaryId } : {}),
         };
         const largeContentResponse = maybeHandleLargeContent(droppedEntry);
         if (!largeContentResponse) {
@@ -2309,7 +2313,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
         .map(label => sanitizeLabelContent(String(label).trim()).slice(0, 64))
         .filter(Boolean);
       if (hasDeduplicationLabels(labels, deduplicateByLabels)) {
-        seenTitles.push({ title: resolvedTitle, normalizedTitle });
+        seenTitles.push({ title: resolvedTitle, normalizedTitle, temporaryId: entry.temporary_id });
         seenIssueTitlesByRepo.set(scopedKey(resolvedRepo), seenTitles);
       }
     }
