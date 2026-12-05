@@ -18,6 +18,7 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
   create(context) {
     const assignments: TSESTree.AssignmentExpression[] = [];
     const breaks: TSESTree.BreakStatement[] = [];
+    const forHeads: (TSESTree.ForInStatement | TSESTree.ForOfStatement)[] = [];
     const functions: (TSESTree.FunctionDeclaration | TSESTree.FunctionExpression | TSESTree.ArrowFunctionExpression)[] = [];
     const identifiers: TSESTree.Identifier[] = [];
     const updates: TSESTree.UpdateExpression[] = [];
@@ -87,10 +88,33 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
       return node.right.type !== "BinaryExpression" || node.right.operator !== "-" || ![node.right.left, node.right.right].some(operand => operand.type === "Identifier" && isCounterIdentifier(operand, counter));
     }
 
+    function patternBindsCounter(node: TSESTree.Node, counter: TSESTree.VariableDeclarator): boolean {
+      switch (node.type) {
+        case "Identifier":
+          return isCounterIdentifier(node, counter);
+        case "ObjectPattern":
+          return node.properties.some(property => patternBindsCounter(property.type === "Property" ? property.value : property, counter));
+        case "ArrayPattern":
+          return node.elements.some(element => element !== null && patternBindsCounter(element, counter));
+        case "AssignmentPattern":
+          return patternBindsCounter(node.left, counter);
+        case "RestElement":
+          return patternBindsCounter(node.argument, counter);
+        default:
+          return false;
+      }
+    }
+
+    function isCounterReassignment(node: TSESTree.AssignmentExpression, counter: TSESTree.VariableDeclarator): boolean {
+      if (node.left.type === "Identifier") return isCounterIdentifier(node.left, counter) && isCounterAdvanceAssignment(node, counter);
+      return (node.left.type === "ObjectPattern" || node.left.type === "ArrayPattern") && patternBindsCounter(node.left, counter);
+    }
+
     function hasCounterAdvance(loop: TSESTree.WhileStatement, counter: TSESTree.VariableDeclarator): boolean {
       return (
         updates.some(node => node.operator === "++" && node.argument.type === "Identifier" && isCounterIdentifier(node.argument, counter) && isWithin(node, loop.body) && !isInNestedFunction(node, loop)) ||
-        assignments.some(node => node.left.type === "Identifier" && isCounterIdentifier(node.left, counter) && isCounterAdvanceAssignment(node, counter) && isWithin(node, loop.body) && !isInNestedFunction(node, loop))
+        assignments.some(node => isCounterReassignment(node, counter) && isWithin(node, loop.body) && !isInNestedFunction(node, loop)) ||
+        forHeads.some(node => node.left.type !== "VariableDeclaration" && patternBindsCounter(node.left, counter) && isWithin(node, loop.body) && !isInNestedFunction(node, loop))
       );
     }
 
@@ -103,6 +127,12 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
       },
       BreakStatement(node) {
         breaks.push(node);
+      },
+      ForInStatement(node) {
+        forHeads.push(node);
+      },
+      ForOfStatement(node) {
+        forHeads.push(node);
       },
       FunctionDeclaration(node) {
         functions.push(node);

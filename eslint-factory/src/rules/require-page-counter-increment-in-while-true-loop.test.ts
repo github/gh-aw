@@ -25,6 +25,14 @@ describe("require-page-counter-increment-in-while-true-loop", () => {
         `let page = 1; while (true) { const page = 1; api({ page: 1 }); break; }`,
         `let page = 1; const perPage = 100; while (true) { api({ page, perPage }); if (done) break; page++; }`,
         `const perPage = 100; let page = 1; while (true) { api({ page, perPage }); if (done) break; page++; }`,
+        `let page = 1; while (true) { const res = api({ page }); if (!res.more) break; ({ nextPage: page } = res); }`,
+        `let page = 1; while (true) { const res = api({ page }); if (!res.more) break; ({ meta: { next: page = 1 } } = res); }`,
+        `let page = 1; while (true) { api({ page }); if (done) break; [page] = [page + 1]; }`,
+        `let page = 1; while (true) { api({ page }); if (done) break; [, ...page] = res; }`,
+        `let page = 1; while (true) { api({ page }); if (done) break; for (page of pages) {} }`,
+        `let page = 1; while (true) { api({ page }); if (done) break; for (page in pages) {} }`,
+        `let page = 1; while (true) { api({ page }); if (done) break; ++page; }`,
+        `let page = 1; const step = 2; while (true) { api({ page }); if (done) break; page += step; }`,
       ],
       invalid: [
         {
@@ -57,6 +65,18 @@ describe("require-page-counter-increment-in-while-true-loop", () => {
         },
         {
           code: `let page = 1; while (true) { api({ page }); if (done) break; page = page - 1; }`,
+          errors: [{ messageId: "requirePageCounterIncrement", data: { name: "page" } }],
+        },
+        {
+          code: `let page = 1; while (true) { api({ page }); if (done) break; ({ page: other } = res); }`,
+          errors: [{ messageId: "requirePageCounterIncrement", data: { name: "page" } }],
+        },
+        {
+          code: `let page = 1; while (true) { api({ page }); if (done) break; for (const page of pages) {} }`,
+          errors: [{ messageId: "requirePageCounterIncrement", data: { name: "page" } }],
+        },
+        {
+          code: `let page = 1; while (true) { api({ page }); if (done) break; const f = () => { [page] = [2]; }; }`,
           errors: [{ messageId: "requirePageCounterIncrement", data: { name: "page" } }],
         },
         {

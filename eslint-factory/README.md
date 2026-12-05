@@ -1208,6 +1208,8 @@ while (true) {
 }
 ```
 
+Destructuring reassignments such as `({ nextPage: page } = res)` or `[page] = [page + 1]`, and `for (page of ...)` / `for (page in ...)` heads, also count as reassigning the counter.
+
 ### `require-http-response-error-listener`
 
 Require the response object passed to `http.request()` / `http.get()` / `https.request()` / `https.get()` callbacks to register an `'error'` event listener.
