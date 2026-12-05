@@ -134,8 +134,8 @@ integrationTest(
     const archive = await fs.readFile(rustArchive);
     assert.equal(createHash("sha256").update(archive).digest("hex"), "15adb90cfe2abc96b96806de31f644e3230cc47e632c3da9af1912d0f53f1ba7", "expected the rust-analyzer 2026-11-30 x86_64 Linux GNU release archive");
     assert.equal(`${process.platform}/${process.arch}`, "linux/x64", "Rust acceptance requires the production runner platform");
-    const compiler = await fs.readFile(path.join(__dirname, "../../../pkg/workflow/compiler_lsp_structural_diffs.go"), "utf8");
-    const image = compiler.match(/\bstructuralAnalysisImage\s*=\s*"([^"]+@sha256:[a-f0-9]{64})"/u)?.[1];
+    const compiler = await fs.readFile(path.join(__dirname, "../../../pkg/workflow/lsp_mcp.go"), "utf8");
+    const image = compiler.match(/\bisolatedLSPImage\s*=\s*"([^"]+@sha256:[a-f0-9]{64})"/u)?.[1];
     assert(image, "could not locate the pinned structural analysis image");
 
     await withWorkspace(async ({ cwd: runnerTemp }) => {
