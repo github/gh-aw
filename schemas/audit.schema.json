@@ -4655,6 +4655,29 @@
                   },
                   "error": {
                     "type": "string"
+                  },
+                  "evidence": {
+                    "type": [
+                      "null",
+                      "object"
+                    ],
+                    "properties": {
+                      "mode": {
+                        "type": "string"
+                      },
+                      "interpretation": {
+                        "type": "string"
+                      },
+                      "sampleSize": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "mode",
+                      "interpretation",
+                      "sampleSize"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -4668,6 +4691,9 @@
               "type": "integer"
             },
             "passed": {
+              "type": "integer"
+            },
+            "observed": {
               "type": "integer"
             },
             "failed": {

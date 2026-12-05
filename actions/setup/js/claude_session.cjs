@@ -71,7 +71,7 @@ function normalizeClaudeObservations(records, mapEvent = event => event) {
     delete source.data;
     // Saved status wrappers can already have a separate compatibility text event.
     return normalizeClaudeSession([source])
-      .filter(event => ["session.info", "session.result", "tool.execution_update"].includes(event.type))
+      .filter(event => ["session.info", "session.result", "session.compaction_end", "tool.execution_update"].includes(event.type))
       .map(mapEvent);
   });
 }
@@ -519,6 +519,17 @@ function normalizeClaudeSession(records) {
           sourceType: source.subtype,
           partial: true,
           ...(typeof source.summary === "string" ? { output: source.summary } : {}),
+        });
+      } else if (source.subtype === "compact_boundary" && typeof source.uuid === "string" && source.uuid.trim() && typeof sessionContext(source).sessionId === "string") {
+        const { sessionId, agentId, parentToolUseId } = sessionContext(source);
+        const trigger = source.compact_metadata?.trigger;
+        const { timestamp, provenance } = source;
+        emit({ timestamp, ...(provenance !== undefined ? { provenance } : {}) }, "session.compaction_end", {
+          compactionId: source.uuid,
+          conversationId: sessionId,
+          agentId: agentId ?? parentAgent(source) ?? parentToolUseId ?? "main",
+          status: "success",
+          ...(trigger === "auto" || trigger === "manual" ? { trigger } : {}),
         });
       } else if (CLAUDE_STATUS_TYPES.has(source.subtype)) {
         emit(source, "session.info", {
