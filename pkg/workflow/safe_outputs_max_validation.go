@@ -148,6 +148,14 @@ func validateSafeOutputsMax(config *SafeOutputsConfig) error {
 			return err
 		}
 	}
+	if config.CreateIssueArtifact != nil {
+		if err := config.CreateIssueArtifact.artifactSizeParseError; err != nil {
+			return err
+		}
+		if err := checkMaxField("create_issue_artifact", config.CreateIssueArtifact.Max); err != nil {
+			return err
+		}
+	}
 	if config.CreateIssues != nil {
 		if config.CreateIssues.artifactSizeParseError != nil {
 			return config.CreateIssues.artifactSizeParseError

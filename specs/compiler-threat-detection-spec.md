@@ -1188,6 +1188,14 @@ package metadata, absence of malicious packages, complete lockfile coverage, or
 semantic safety of a matching tuple. Existing network, detector, safe-output,
 and threat-verdict requirements remain authoritative.
 
+### 7.22 Experimental Issue Artifact Publication
+
+The compiler MUST reject `safe-outputs.create-issue-artifact` without runnable AI threat detection and route the publisher through the consolidated safe-output job. It MUST require usable structured agent output in both detector paths. The MCP backend reads guarded file inputs into the same structured request as inline inputs; the detector inspects the complete artifact content without following links or rendering HTML. Missing, unreadable, malformed, or oversized structured evidence MUST NOT be treated as a clean scan.
+
+For workflows enabling this output, both detector paths MUST require the entire serialized agent-output file to fit within a fixed 64 KiB detector-context budget. Exceeding that limit MUST make the complete output uninspectable and block publication; the detector MUST NOT authorize publication based on partial evidence. This limit does not raise budgets for other evidence channels. The compiler MUST NOT export that file's contents as an Actions agent job output.
+
+The handler manager MUST deny the operation before authorization on a warning, failure, skipped, or missing conclusion. This operation publishes directly to an existing issue and has no review-first warning fallback. Authorization, repository and issue resolution, sanitization, and staged suppression remain independent gates. [`SafeOutputTargetAuthorization.tla`](workflow-security/SafeOutputTargetAuthorization.tla) models the issue-artifact publication gate separately from the content classifier; it does not prove detection accuracy or GitHub API behavior.
+
 ## 8. Compliance Testing
 
 Each active rule MUST have at least one deterministic test that covers its primary trigger and stable diagnostic. Rule additions MUST add tests in the same change set; deprecated-rule tests become `[DEPRECATED]`.

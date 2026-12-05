@@ -508,6 +508,9 @@ func (c *Compiler) buildThreatDetectionContextEnvVars(data *WorkflowData, contin
 		"          HAS_PATCH: ${{ needs.agent.outputs.has_patch }}\n",
 		buildThreatDetectionContinueOnErrorEnvLine(continueOnError, continueOnErrorExpr),
 	)
+	if data.SafeOutputs != nil && data.SafeOutputs.CreateIssueArtifact != nil {
+		envVars = append(envVars, "          GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: \"true\"\n")
+	}
 
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.Prompt != "" {
 		envVars = append(envVars, fmt.Sprintf("          CUSTOM_PROMPT: %q\n", data.SafeOutputs.ThreatDetection.Prompt))

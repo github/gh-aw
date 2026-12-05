@@ -47,6 +47,7 @@ type SafeOutputsConfig struct {
 	AuthorizationCoverage                  map[string]string                      `yaml:"-"`
 	Steer                                  bool                                   `yaml:"steer,omitempty"` // Experimental. Create an issue and steer the agent from issue comments.
 	CreateIssues                           *CreateIssuesConfig                    `yaml:"create-issue,omitempty"`
+	CreateIssueArtifact                    *CreateIssueArtifactConfig             `yaml:"create-issue-artifact,omitempty"`
 	CreateSecurityAdvisory                 *CreateSecurityAdvisoryConfig          `yaml:"create-security-advisory,omitempty"`
 	AddSecurityAdvisoryComment             *AddSecurityAdvisoryCommentConfig      `yaml:"add-security-advisory-comment,omitempty"`
 	CreateDiscussions                      *CreateDiscussionsConfig               `yaml:"create-discussion,omitempty"`

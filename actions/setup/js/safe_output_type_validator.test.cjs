@@ -252,6 +252,19 @@ const SAMPLE_VALIDATION_CONFIG = {
       inputs: { type: "object" },
     },
   },
+  update_project: {
+    defaultMax: 1,
+    fields: {
+      fields: { type: "object" },
+    },
+  },
+  create_issue_artifact: {
+    defaultMax: 1,
+    fields: {
+      artifact: { required: true, type: "object" },
+      issue_number: { issueNumberOrTemporaryId: true },
+    },
+  },
   hide_comment: {
     defaultMax: 5,
     fields: {
@@ -398,6 +411,21 @@ describe("safe_output_type_validator", () => {
 
       expect(result.isValid).toBe(false);
       expect(result.error).toContain("workflow_name");
+    });
+
+    it("scopes strict object validation to issue artifacts and normalizes accepted temporary IDs", async () => {
+      const { validateItem } = await import("./safe_output_type_validator.cjs");
+      const artifact = { name: "Notes", body: "Details" };
+
+      for (const invalidArtifact of [null, [], "{}", 1]) {
+        expect(validateItem({ type: "create_issue_artifact", artifact: invalidArtifact }, "create_issue_artifact", 1).isValid).toBe(false);
+      }
+      expect(validateItem({ type: "create_issue_artifact", artifact }, "create_issue_artifact", 1).isValid).toBe(true);
+
+      for (const fields of [{ status: "In Progress" }, '{"status":"In Progress"}']) {
+        expect(validateItem({ type: "update_project", fields }, "update_project", 1)).toMatchObject({ isValid: true, normalizedItem: { fields } });
+      }
+      expect(validateItem({ type: "create_issue_artifact", issue_number: '  "#AW_later"  ', artifact }, "create_issue_artifact", 1)).toMatchObject({ isValid: true, normalizedItem: { issue_number: "#aw_later" } });
     });
 
     it("should fail validation when required title is missing", async () => {
