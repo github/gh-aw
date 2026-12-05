@@ -1378,6 +1378,8 @@ Require validation of dynamic values passed to `new Date(...)` before calling `t
 
 Require an explicit `per_page` value on Octokit REST `list*` calls whose endpoints support pagination. `repos.listLanguages` is excluded because it returns all languages and does not accept `per_page`. Statically undefined values such as `per_page: undefined` and `per_page: void 0` are also reported; dynamic values are allowed.
 
+The rule checks spreads of local object literals and `context.repo`. It does not report a call if an unresolved spread might supply `per_page`. Set the rule option `{ checkPaginate: true }` to also check `github.paginate(listMethod, options)`. This check is off by default: pagination retrieves all pages, but the default page size of 30 can require more requests.
+
 **Flagged form:**
 ```js
 const comments = await github.rest.issues.listComments({ owner, repo, issue_number: 1 });
