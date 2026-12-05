@@ -14,6 +14,27 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestOTLPMetricsHeadersUseMetricsDestination(t *testing.T) {
+	headers := map[string]any{"Authorization": "example"}
+	for name, otlp := range map[string]map[string]any{
+		"string": {"endpoint": "https://trace.sentry.io", "metrics-endpoint": "https://collector.example", "headers": headers},
+		"object": {"endpoint": map[string]any{"url": "https://trace.sentry.io", "metrics-url": "https://collector.example", "headers": headers}},
+		"array":  {"endpoint": []any{map[string]any{"url": "https://collector.example", "metrics-url": "https://trace.sentry.io", "headers": headers}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			entries := collectAllOTLPEndpoints(map[string]any{"observability": map[string]any{"otlp": otlp}})
+			require.Len(t, entries, 1)
+			if name == "array" {
+				assert.Equal(t, "Authorization=example", entries[0].Headers)
+				assert.Equal(t, "x-sentry-auth=example", entries[0].MetricsHeaders)
+			} else {
+				assert.Equal(t, "x-sentry-auth=example", entries[0].Headers)
+				assert.Equal(t, "Authorization=example", entries[0].MetricsHeaders)
+			}
+		})
+	}
+}
+
 func TestCompileOTLPOptOut(t *testing.T) {
 	const source = `---
 on:
@@ -1717,6 +1738,42 @@ func TestEncodeOTLPEndpoints(t *testing.T) {
 		})
 		assert.JSONEq(t, `[{"url":"https://primary.example.com:4317","headers":"Authorization=Bearer tok1"},{"url":"https://secondary.example.com:4317","headers":"Authorization=Bearer tok2"}]`, encoded)
 	})
+}
+
+func TestEncodeOTLPMetricsURLPresence(t *testing.T) {
+	for _, form := range []string{"string", "object", "array"} {
+		for _, tc := range []struct {
+			name       string
+			configured bool
+			value      string
+			expected   string
+		}{
+			{"omitted", false, "", `[{"url":"https://collector.example"}]`},
+			{"empty", true, "", `[{"url":"https://collector.example","metrics_url":""}]`},
+			{"configured", true, "https://metrics.example", `[{"url":"https://collector.example","metrics_url":"https://metrics.example"}]`},
+		} {
+			t.Run(form+"/"+tc.name, func(t *testing.T) {
+				otlp := map[string]any{}
+				endpoint := map[string]any{"url": "https://collector.example"}
+				if tc.configured {
+					endpoint["metrics-url"] = tc.value
+				}
+				switch form {
+				case "string":
+					otlp["endpoint"] = "https://collector.example"
+					if tc.configured {
+						otlp["metrics-endpoint"] = tc.value
+					}
+				case "object":
+					otlp["endpoint"] = endpoint
+				case "array":
+					otlp["endpoint"] = []any{endpoint}
+				}
+				entries := collectAllOTLPEndpoints(map[string]any{"observability": map[string]any{"otlp": otlp}})
+				assert.JSONEq(t, tc.expected, encodeOTLPEndpoints(entries))
+			})
+		}
+	}
 }
 
 // TestAllOTLPHeaders verifies that allOTLPHeaders concatenates headers from all entries.

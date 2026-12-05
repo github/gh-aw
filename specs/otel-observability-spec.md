@@ -226,7 +226,7 @@ When `observability.otlp` is absent:
 - the runtime MAY still produce local telemetry mirrors;
 - the runtime MAY still propagate trace context for local correlation.
 
-The stable object contains `endpoint`, `headers`, `if-missing`, `attributes`, `resource-attributes`, and `github-app`. Future fields such as `mode`, `signals`, or `capture-content` MAY be added only after they are implemented, documented, and accepted by the frontmatter schema. Until then, a strict schema MAY reject those future fields.
+The stable object contains `endpoint`, `metrics-endpoint`, `headers`, `if-missing`, `attributes`, `resource-attributes`, `github-app`, and `workload-identity`. Object and array endpoints MAY specify `metrics-url`. Future fields such as `mode`, `signals`, or `capture-content` MAY be added only after they are implemented, documented, and accepted by the frontmatter schema. Until then, a strict schema MAY reject those future fields.
 
 ### 5.2 Endpoint Forms
 
@@ -297,6 +297,58 @@ The compiler MUST set the effective `if-missing` policy to `ignore` for the defa
 A default fallback endpoint that resolves to a non-empty URL without its configured headers MUST fail the default-credentials check with a diagnostic identifying the missing headers secret. When the effective `if-missing` policy is `ignore`, every runtime exporter MUST also omit the endpoint before any network call, including exporters in jobs that do not execute that check. The complete fail-closed behavior and ordering are specified in §16.6.
 
 The compiler MUST NOT emit an env-block mapping key that the workflow's own `env:` block already defines. When a user-defined key already exists (for example `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`, `OTEL_EXPORTER_OTLP_HEADERS`, `GH_AW_OTLP_ALL_HEADERS`, `GH_AW_OTLP_ENDPOINTS`, `GH_AW_OTLP_IF_MISSING`, or `GH_AW_OTLP_ATTRIBUTES`), the compiler MUST skip injecting that key rather than emit a duplicate mapping key.
+
+### 5.9 Workload Identity Security Contract
+
+This section defines the target contract for `workload-identity` with `google` or `azure`.
+It is not a claim that all existing runtime paths conform; the known gaps and
+the bounded model are described below.
+
+- The compiler grants `id-token: write` for this authentication only to jobs
+  that export OTLP. Other independent job requirements MAY require that permission.
+  A GitHub OIDC assertion is used only for the provider exchange, never as the
+  exporter bearer token.
+- Before exchange and before any authenticated export, validate every resolved
+  trace, metrics, and logs destination, including imported and overridden URLs.
+  Azure destinations use the selected cloud's Monitor ingestion domain; Google
+  destinations use approved Google telemetry hosts. HTTP loopback is an explicit
+  local-testing exception, not an Internet ingestion host.
+- Send a provider bearer token only to its validated destination over HTTPS
+  (or to the explicit local loopback exception). Never follow redirects with
+  credentials, send origin authorization headers in proxy CONNECT requests, or
+  send them through a plaintext forward proxy. The proxy itself is a separate
+  trust boundary; an explicitly trusted TLS-intercepting proxy can observe
+  traffic and is outside this guarantee.
+- An exchange or destination-validation failure MUST NOT fall back to an
+  unauthenticated export or reuse a GitHub assertion. Under `if-missing: warn`,
+  disable the affected export, warn without secrets, and continue the job.
+  Under `ignore`, disable it silently; under `error`, report setup failure.
+  Delivery failures after setup, including an expired token, drop the affected
+  export without failing the functional job. Tokens are not refreshed or
+  exchanged again on authorization failure.
+- Neither GitHub assertions nor provider tokens may appear in diagnostics,
+  telemetry payloads, local mirrors, or artifacts. Mask tokens before any
+  potentially observable use; do not include provider response bodies in errors.
+
+The bounded TLA+ model in `specs/otel/WorkloadIdentity.tla` describes these
+security and failure properties for both providers, including negative controls.
+It models control decisions, not DNS, TLS, a proxy implementation, or the
+behavior of child SDKs. Runtime tests and inspection are required in addition
+to model checking.
+
+With the repository-pinned TLA+ Tools jar in `TLA2TOOLS_JAR`, run
+`java -cp "$TLA2TOOLS_JAR" tlc2.TLC -config WorkloadIdentity.cfg WorkloadIdentity.tla`
+from `specs/otel`. The `Control*.cfg` mutations must violate their named
+invariant; the `Witness*.cfg` configurations must violate `ProbeAbsent`,
+demonstrating reachable scenarios rather than proving liveness.
+
+**Known conformance gaps:** Google destinations are not currently restricted to
+approved Google hosts at runtime. Exchange failures currently fail generated
+steps rather than consistently applying `if-missing`, and downstream exporters
+must be prevented from sending without the exchanged credential. Child engines
+and the MCP gateway have independent exporter implementations, so the redirect,
+proxy, and destination guarantees have not been established for those paths.
+Do not treat the model as evidence that these gaps have been fixed.
 
 ---
 

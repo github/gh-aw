@@ -25396,6 +25396,11 @@ observability:
       # allowlist.
       url: "example-value"
 
+      # Optional provider-independent OTLP metrics URL for this endpoint. Metrics are
+      # sent here instead of deriving the metrics signal URL from url.
+      # (optional)
+      metrics-url: "example-value"
+
       # (optional)
       # Accepted formats:
 
@@ -25414,6 +25419,12 @@ observability:
     endpoint: []
       # Array items: A single OTLP endpoint with a URL and optional per-endpoint
       # headers.
+
+    # Optional provider-independent OTLP metrics collector URL. Supports GitHub
+    # Actions expressions. When omitted, metrics continue to use each endpoint's
+    # metrics-url or the legacy trace endpoint.
+    # (optional)
+    metrics-endpoint: "example-value"
 
     # HTTP headers for the backward-compat string endpoint form. Only used when
     # endpoint is a plain string; object/array endpoint entries carry their own
@@ -25489,7 +25500,7 @@ observability:
       audience: "example-value"
 
     # Exchange a GitHub Actions OIDC token for a cloud access token before OTLP
-    # export. Google Workload Identity Federation is currently supported.
+    # export.
     # (optional)
     workload-identity:
       # Cloud workload identity provider.
@@ -25500,11 +25511,31 @@ observability:
       # The GitHub OIDC audience (https://iam.googleapis.com/...) and Google STS
       # audience (//iam.googleapis.com/...) are derived from it; either fully-qualified
       # form is also accepted.
+      # (optional)
       audience: "example-value"
 
       # Optional Google service account email to impersonate after STS token exchange.
       # (optional)
       service-account: "example-value"
+
+      # Azure tenant ID used for workload identity token exchange.
+      # (optional)
+      azure-tenant-id: "example-value"
+
+      # Azure application client ID used for workload identity token exchange.
+      # (optional)
+      azure-client-id: "example-value"
+
+      # Azure cloud environment. Accepts public, usgovernment, or china; supports GitHub
+      # Actions expressions. Defaults to public Azure.
+      # (optional)
+      # Accepted formats:
+
+      # Format 1: string
+      azure-cloud: "public"
+
+      # Format 2: string
+      azure-cloud: "example-value"
 
   # Format 2: Disable compiler-managed OTLP configuration, including defaults and
   # imported settings, when set in the main workflow.

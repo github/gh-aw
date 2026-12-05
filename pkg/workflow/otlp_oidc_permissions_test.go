@@ -123,6 +123,7 @@ engine: copilot
 		"conclusion",
 		"safe_outputs",
 	}
+
 	for _, jobName := range jobs {
 		t.Run(jobName, func(t *testing.T) {
 			section := extractJobSection(lockContent, jobName)
@@ -131,6 +132,45 @@ engine: copilot
 				"job %q should contain the OTLP OIDC mint step", jobName)
 			assert.Contains(t, section, "id-token: write",
 				"job %q must be granted id-token: write automatically", jobName)
+		})
+	}
+}
+
+func TestOTLPAzureWorkloadIdentityGrantsIDTokenWrite(t *testing.T) {
+	testFile := filepath.Join(testutil.TempDir(t, "otlp-azure-wif"), "workflow.md")
+	content := `---
+on: workflow_dispatch
+permissions:
+  contents: read
+observability:
+  otlp:
+    endpoint: https://dce.ingest.monitor.azure.com/v1/traces
+    metrics-endpoint: https://dce.metrics.ingest.monitor.azure.com/v1/metrics
+    workload-identity:
+      provider: azure
+      azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+      azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+safe-outputs:
+  add-comment:
+engine: copilot
+---
+# Azure OTLP
+`
+	require.NoError(t, os.WriteFile(testFile, []byte(content), 0644))
+	require.NoError(t, NewCompiler().CompileWorkflow(testFile))
+	lockBytes, err := os.ReadFile(stringutil.MarkdownToLockFile(testFile))
+	require.NoError(t, err)
+	lock := string(lockBytes)
+	assert.Contains(t, lock, "dce.metrics.ingest.monitor.azure.com")
+	assert.Contains(t, lock, "login.microsoftonline.com")
+	assert.Contains(t, lock, "metrics_url")
+	for _, name := range []string{string(constants.ActivationJobName), string(constants.AgentJobName), "conclusion", "safe_outputs"} {
+		t.Run(name, func(t *testing.T) {
+			section := extractJobSection(lock, name)
+			require.NotEmpty(t, section)
+			assert.Contains(t, section, "id-token: write")
+			assert.Contains(t, section, "id: exchange-otlp-workload-identity-token")
+			assert.NotContains(t, section, "id: mint-otlp-oidc-token")
 		})
 	}
 }
