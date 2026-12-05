@@ -38,6 +38,33 @@ func TestSpec_Types_NumericID(t *testing.T) {
 	}
 }
 
+// TestSpec_Types_VSCodeSettings enforces the README's additional methods
+// contract: unknown JSON fields survive unmarshalling and marshaling.
+func TestSpec_Types_VSCodeSettings(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+	}{
+		{name: "scalar setting", input: `{"specEnforcer.customSetting":"preserved"}`},
+		{name: "nested setting", input: `{"specEnforcer.customSetting":{"enabled":true,"values":[1,"two",null]}}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var settings cli.VSCodeSettings
+			require.NoError(t, json.Unmarshal([]byte(tt.input), &settings), "VSCodeSettings should accept an unknown JSON setting")
+			encoded, err := json.Marshal(settings)
+			require.NoError(t, err, "VSCodeSettings should serialize unknown settings")
+			var original, roundTrip map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal([]byte(tt.input), &original), "the supplied settings should decode")
+			require.NoError(t, json.Unmarshal(encoded, &roundTrip), "the serialized settings should decode")
+			for name, value := range original {
+				require.Contains(t, roundTrip, name, "an unknown setting should survive serialization")
+				assert.JSONEq(t, string(value), string(roundTrip[name]), "the unknown setting value should remain unchanged")
+			}
+		})
+	}
+}
+
 // TestSpec_PublicAPI_CommandConstructors validates the commands named in the
 // README's additional exported function and symbol tables.
 func TestSpec_PublicAPI_CommandConstructors(t *testing.T) {
@@ -413,6 +440,21 @@ func TestSpec_PublicAPI_ValidateArtifactSets(t *testing.T) {
 	t.Run("empty list returns no error", func(t *testing.T) {
 		err := cli.ValidateArtifactSets([]string{})
 		require.NoError(t, err, "ValidateArtifactSets should not error for empty list")
+	})
+
+	t.Run("every advertised set is valid", func(t *testing.T) {
+		for _, name := range cli.ValidArtifactSetNames() {
+			require.NoError(t, cli.ValidateArtifactSets([]string{name}), "advertised artifact set %q should be accepted", name)
+		}
+	})
+
+	t.Run("error lists unrecognized names", func(t *testing.T) {
+		unknown := []string{"spec-unknown-one", "spec-unknown-two"}
+		err := cli.ValidateArtifactSets(append([]string{"all"}, unknown...))
+		require.Error(t, err, "a mixture of known and unknown artifact sets should be rejected")
+		for _, name := range unknown {
+			assert.Contains(t, err.Error(), name, "the error should identify each unrecognized artifact set")
+		}
 	})
 }
 
