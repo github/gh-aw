@@ -171,8 +171,12 @@ done
 }
 
 func TestRunJSONUnknownDispatchOutput(t *testing.T) {
+	t.Parallel()
+
 	for _, output := range []string{"", "created", "https://github.com/owner/repo/actions/runs/0", "see https://github.com/owner/repo/actions/runs/123", "https://github.com/owner/repo/actions/runs/123suffix", "message\nhttps://github.com/owner/repo/actions/runs/123suffix\nmore", strings.Repeat("9", 100)} {
 		t.Run(output, func(t *testing.T) {
+			t.Parallel()
+
 			info, err := resolveWorkflowRunInfo("test.lock.yml", output, RunOptions{JSON: true})
 			assert.Nil(t, info)
 			require.ErrorContains(t, err, "did not return a workflow run identity")
@@ -181,6 +185,8 @@ func TestRunJSONUnknownDispatchOutput(t *testing.T) {
 }
 
 func TestRunJSONMultilineDispatchOutput(t *testing.T) {
+	t.Parallel()
+
 	output := "Created workflow_dispatch event\nTo see the workflow run, visit:\n  https://github.com/owner/repo/actions/runs/123\nUse gh run view for logs"
 	info, err := resolveWorkflowRunInfo("test.lock.yml", output, RunOptions{JSON: true})
 	require.NoError(t, err)
