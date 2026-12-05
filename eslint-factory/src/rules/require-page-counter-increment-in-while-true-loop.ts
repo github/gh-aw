@@ -9,9 +9,12 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
     docs: {
       description: "Require page counters used by manual `while (true)` pagination loops to be incremented or reassigned.",
     },
+    hasSuggestions: true,
     schema: [],
     messages: {
-      requirePageCounterIncrement: "Page counter '{{name}}' is used in this `while (true)` loop but is never incremented or reassigned. The loop can repeatedly fetch the same page.",
+      requirePageCounterIncrement:
+        "Page counter '{{name}}', declared at line {{line}}, is used in this `while (true)` loop but is never incremented or reassigned. The loop can repeatedly fetch the same page; increment it (for example `page++`) before the next iteration, or derive it from the response.",
+      incrementPageCounter: "Increment '{{name}}' at the end of the loop body.",
     },
   },
   defaultOptions: [],
@@ -66,8 +69,24 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
       return false;
     }
 
-    function hasCounterReference(loop: TSESTree.WhileStatement, counter: TSESTree.VariableDeclarator): boolean {
-      return identifiers.some(node => isWithin(node, loop.body) && isCounterIdentifier(node, counter));
+    function findCounterReference(loop: TSESTree.WhileStatement, counter: TSESTree.VariableDeclarator): TSESTree.Identifier | undefined {
+      return identifiers.find(node => isWithin(node, loop.body) && isCounterIdentifier(node, counter));
+    }
+
+    function canFallThrough(statement: TSESTree.Statement): boolean {
+      switch (statement.type) {
+        case "ExpressionStatement":
+        case "VariableDeclaration":
+        case "EmptyStatement":
+        case "DebuggerStatement":
+          return true;
+        case "BlockStatement":
+          return statement.body.every(canFallThrough);
+        case "IfStatement":
+          return !statement.alternate || canFallThrough(statement.consequent) || canFallThrough(statement.alternate);
+        default:
+          return false;
+      }
     }
 
     function hasBreak(loop: TSESTree.WhileStatement): boolean {
@@ -121,11 +140,36 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
 
         for (const counter of getCountersImmediatelyBefore(node)) {
           const name = (counter.id as TSESTree.Identifier).name;
-          if (hasCounterReference(node, counter) && !hasCounterAdvance(node, counter)) {
+          const reference = findCounterReference(node, counter);
+          if (reference && !hasCounterAdvance(node, counter)) {
+            const body = node.body;
+            const lastStatement = body.body[body.body.length - 1];
+            const closingBrace = sourceCode.getLastToken(body);
+            const lastToken = closingBrace && sourceCode.getTokenBefore(closingBrace, { includeComments: true });
+            const canSuggest = lastStatement && canFallThrough(lastStatement) && closingBrace && lastToken && !sourceCode.getScope(body).set.has(name);
             context.report({
-              node: counter,
+              node: reference,
               messageId: "requirePageCounterIncrement",
-              data: { name },
+              data: { name, line: counter.loc.start.line },
+              ...(canSuggest
+                ? {
+                    suggest: [
+                      {
+                        messageId: "incrementPageCounter" as const,
+                        data: { name },
+                        fix(fixer) {
+                          const multiline = lastToken.loc.end.line < closingBrace.loc.start.line;
+                          const linePrefix = sourceCode.lines[lastStatement.loc.start.line - 1].slice(0, lastStatement.loc.start.column);
+                          const closingPrefix = sourceCode.lines[closingBrace.loc.start.line - 1].slice(0, closingBrace.loc.start.column);
+                          const indent = /^\s*$/.test(linePrefix) ? linePrefix : `${/^\s*$/.test(closingPrefix) ? closingPrefix : ""}  `;
+                          const lastValue = sourceCode.getLastToken(lastStatement)?.value;
+                          const separator = lastValue === ";" || (lastValue === "}" && (lastStatement.type === "IfStatement" || lastStatement.type === "BlockStatement")) ? "" : ";";
+                          return fixer.insertTextAfter(lastToken, multiline ? `\n${indent}${name}++;` : `${separator} ${name}++;`);
+                        },
+                      },
+                    ],
+                  }
+                : {}),
             });
           }
         }

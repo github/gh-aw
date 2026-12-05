@@ -1187,7 +1187,9 @@ while ((match = RE.exec(text)) !== null) process(match);
 
 ### `require-page-counter-increment-in-while-true-loop`
 
-Require a numeric page counter immediately preceding a terminating `while (true)` pagination loop to be incremented or reassigned when used by the loop.
+Require a numeric `let` counter immediately preceding a `while (true)` loop to be incremented or reassigned when used by the loop. The rule only checks block-bodied loops containing a `break` outside nested functions; the break is a heuristic and need not be a pagination exit. Consecutive variable declarations may separate the counter from the loop. The rule checks for an advance anywhere in the loop, not on every control-flow path.
+
+The diagnostic points to the first counter reference in the loop and includes the declaration line. When the body can fall through at its final statement, an optional suggestion adds an increment at the end; review other paths such as `continue` before applying it.
 
 **Flagged form:**
 ```js
