@@ -8,14 +8,11 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/jsonutil"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 )
 
 var awfConfigLog = logger.New("workflow:awf_config")
@@ -141,23 +138,18 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 		maxTurnCacheMisses = config.WorkflowData.EngineConfig.GetMaxTurnCacheMisses()
 	}
 
-	// Token steering (AWF budget notices) is enabled by default. Setting
-	// max-ai-credits to a negative value (-1) omits that budget and the
-	// enableTokenSteering setting from the AWF config; AWF releases after v0.29.11
-	// turn notices on by default, so only sandbox.agent.token-steering: false
-	// turns them off. When maxAICredits is 0 (runtime default), token steering
-	// stays enabled here.
-	enableTokenSteering := maxAICredits >= 0
+	// Newer AWF versions can steer using the hard credit cap and the time
+	// deadline even when the per-run credit budget is disabled.
+	enableTokenSteering := maxAICredits >= 0 || awfVersionAtLeast(firewallConfig, constants.AWFSteeringWithoutBudgetMinVersion)
 	if config.WorkflowData != nil && config.WorkflowData.SandboxConfig != nil && config.WorkflowData.SandboxConfig.Agent != nil && config.WorkflowData.SandboxConfig.Agent.TokenSteering != nil {
 		enableTokenSteering = *config.WorkflowData.SandboxConfig.Agent.TokenSteering
 	}
-	tokenSteeringDisabledByBudget := maxAICredits < 0
-	if tokenSteeringDisabledByBudget {
+	if maxAICredits < 0 {
 		// Negative signals "disabled" — omit the budget from the AWF config.
 		maxAICredits = 0
 	}
 	var tokenSteeringEnabled *bool
-	if awfSupportsTokenSteering(firewallConfig) && (enableTokenSteering || tokenSteeringDisabledByBudget || (config.WorkflowData != nil && config.WorkflowData.SandboxConfig != nil && config.WorkflowData.SandboxConfig.Agent != nil && config.WorkflowData.SandboxConfig.Agent.TokenSteering != nil)) {
+	if awfSupportsTokenSteering(firewallConfig) {
 		tokenSteeringEnabled = &enableTokenSteering
 	}
 
@@ -531,52 +523,38 @@ func buildAWFCloudHypervisorConfig() *AWFCloudHypervisorConfig {
 	}
 }
 
-// resolveAWFAgentTimeoutMinutes returns the container.agentTimeout value to emit,
-// or 0 to omit it. Cloud Hypervisor and NVX always receive it. Other runtimes
-// receive it only when the AWF version sends runtime steering notices, because
-// AWF starts its runtime clock (and therefore its timeout notices) only when
-// agentTimeout is set.
+// resolveAWFAgentTimeoutMinutes returns the literal step timeout to emit as
+// container.agentTimeout, or 0 when it must be passed at runtime or omitted.
+// Cloud Hypervisor and NVX also receive it on older AWF versions.
 func resolveAWFAgentTimeoutMinutes(workflowData *WorkflowData, firewallConfig *FirewallConfig) int {
-	if isCloudHypervisorRuntime(workflowData) || isNVXRuntime(workflowData) {
-		return resolveAWFContainerAgentTimeoutMinutes(workflowData)
-	}
-	if !awfSupportsAgentTimeoutSteering(firewallConfig) {
+	if !isCloudHypervisorRuntime(workflowData) && !isNVXRuntime(workflowData) && !awfSupportsAgentTimeoutSteering(firewallConfig) {
 		awfConfigLog.Printf("Skipping container.agentTimeout: AWF version %q requires at least %s", getAWFImageTag(firewallConfig), constants.AWFAgentTimeoutSteeringMinVersion)
-		return 0
-	}
-	minutes := resolveAWFContainerAgentTimeoutMinutes(workflowData)
-	if minutes <= 0 {
 		return 0
 	}
 	// AWF stops the agent (exit code 124) once agentTimeout elapses, counted from
 	// agent start. The agentic step timeout counts from step start, so an
-	// agentTimeout of at least the step timeout can never fire before it. Omit
-	// agentTimeout when the step timeout is not a compile-time integer, since the
-	// two values could not be compared.
+	// equal timeout cannot fire before the step timeout.
 	stepMinutes, ok := literalStepTimeoutMinutes(workflowData)
 	if !ok {
-		awfConfigLog.Printf("Container section: step timeout %q is not a literal number; omitting agentTimeout so the step timeout governs", resolveStepTimeoutValue(workflowData))
+		awfConfigLog.Printf("Container section: step timeout %q is not a literal number; omitting integer agentTimeout", resolveStepTimeoutValue(workflowData))
 		return 0
 	}
-	if stepMinutes > minutes {
-		awfConfigLog.Printf("Container section: raising agentTimeout from %d to the %d-minute step timeout", minutes, stepMinutes)
-		return stepMinutes
-	}
-	return minutes
+	return stepMinutes
 }
 
 // awfRuntimeAgentTimeoutExpression returns the step timeout expression to pass to
-// AWF as --agent-timeout at run time, or "" when none applies. It covers the
-// runtimes gated by awfSupportsAgentTimeoutSteering when the step timeout is a
-// GitHub Actions expression (e.g. the vars.GH_AW_DEFAULT_TIMEOUT_MINUTES default),
-// which integer-only container.agentTimeout cannot carry. Passing the resolved
-// step timeout keeps agentTimeout at the step-timeout floor.
+// AWF as --agent-timeout at run time, or "" when none applies. The integer-only
+// container.agentTimeout cannot carry a GitHub Actions expression. Passing the
+// resolved step timeout keeps agentTimeout at the step-timeout floor.
 func awfRuntimeAgentTimeoutExpression(workflowData *WorkflowData) string {
-	if workflowData == nil || !isFirewallEnabled(workflowData) || isCloudHypervisorRuntime(workflowData) || isNVXRuntime(workflowData) {
+	if workflowData == nil || !isFirewallEnabled(workflowData) {
 		return ""
 	}
 	firewallConfig := getFirewallConfig(workflowData)
-	if !awfSupportsAgentTimeoutSteering(firewallConfig) || resolveAWFAgentTimeoutMinutes(workflowData, firewallConfig) > 0 {
+	if !isCloudHypervisorRuntime(workflowData) && !isNVXRuntime(workflowData) && !awfSupportsAgentTimeoutSteering(firewallConfig) {
+		return ""
+	}
+	if resolveAWFAgentTimeoutMinutes(workflowData, firewallConfig) > 0 {
 		return ""
 	}
 	stepTimeout := strings.TrimSpace(resolveStepTimeoutValue(workflowData))
@@ -596,35 +574,6 @@ func applyAWFRuntimeAgentTimeoutEnvToMap(env map[string]string, workflowData *Wo
 	if expr := awfRuntimeAgentTimeoutExpression(workflowData); expr != "" {
 		env[awfRuntimeAgentTimeoutVarName] = expr
 	}
-}
-
-func resolveAWFContainerAgentTimeoutMinutes(workflowData *WorkflowData) int {
-	// Reuse the workflow-level default timeout so Cloud Hypervisor inherits the same
-	// runtime ceiling when top-level timeout-minutes is omitted or non-numeric.
-	defaultTimeout := compilerenv.ResolveDefaultTimeoutMinutes(int(constants.DefaultAgenticWorkflowTimeout / time.Minute))
-	if workflowData == nil || workflowData.TimeoutMinutes == "" {
-		return defaultTimeout
-	}
-
-	rawTimeout := strings.TrimSpace(workflowData.TimeoutMinutes)
-	if after, ok := strings.CutPrefix(rawTimeout, "timeout-minutes:"); ok {
-		rawTimeout = strings.TrimSpace(after)
-	}
-
-	timeoutMinutes, err := strconv.Atoi(rawTimeout)
-	if err == nil && timeoutMinutes > 0 {
-		return timeoutMinutes
-	}
-
-	if rawTimeout != "" {
-		// agentTimeout is integer-only, so an expression-backed timeout (e.g. the
-		// vars.GH_AW_DEFAULT_TIMEOUT_MINUTES default) cannot be emitted here.
-		// Omitting it keeps the sandbox bounded by the step/job timeout instead of
-		// terminating the agent earlier than the runtime value requests.
-		awfConfigLog.Printf("Container section: non-numeric timeout-minutes %q (e.g. a GitHub Actions expression) cannot be emitted in integer-only agentTimeout; omitting agentTimeout so the step timeout governs", rawTimeout)
-		return 0
-	}
-	return defaultTimeout
 }
 
 // buildAWFTopologyAttachList returns container names that AWF should attach to
