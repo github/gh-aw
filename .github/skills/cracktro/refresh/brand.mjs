@@ -98,14 +98,16 @@ export function extractBrand({ url = "", html = "", css = [] }) {
       .map(([family, n]) => ({ family, n })),
     skin: suggestSkin(
       primary,
-      names.map(n => r[n])
+      names.map(n => r[n]),
+      colors.map(c => c.hex)
     ),
   };
 }
 
 // Dark skin seed: canvas from the primary's darkest shades, glows from its mid shades, readable accents
-// from each ramp's lightest tint that keeps >= 4.5:1 on the canvas.
-export function suggestSkin(primary, rs = []) {
+// from each ramp's lightest tint that keeps >= 4.5:1 on the canvas. Without ramps (sites with plain hex
+// colours), accents fall back to the most frequent readable chromatic colours.
+export function suggestSkin(primary, rs = [], colors = []) {
   const main = rs.find(r => r.primary === primary) || { shades: {}, tints: {} };
   const byKey = o =>
     Object.entries(o)
@@ -118,13 +120,14 @@ export function suggestSkin(primary, rs = []) {
     tints.sort((a, b) => luminance(b) - luminance(a));
     return tints[0] || (contrast(r.primary, base) >= 4.5 ? r.primary : null);
   };
+  const readable = colors.map(normHex).filter(c => chromatic(c) && contrast(c, base) >= 4.5);
   return {
     base: normHex(base)
       .match(/\w\w/g)
       .map(x => parseInt(x, 16)),
     pal: shades.slice(1, 5).concat(Array(4).fill(base)).slice(0, 4),
-    accents: rs.map(accent).filter(Boolean),
-    uiAccent: accent(main.primary ? main : { primary, tints: {} }) || (contrast("#ffffff", base) >= 4.5 ? "#ffffff" : "#000000"),
+    accents: rs.length ? rs.map(accent).filter(Boolean) : readable.slice(0, 4),
+    uiAccent: accent(main.primary ? main : { primary, tints: {} }) || readable[0] || (contrast("#ffffff", base) >= 4.5 ? "#ffffff" : "#000000"),
   };
 }
 

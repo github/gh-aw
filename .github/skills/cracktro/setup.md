@@ -26,7 +26,7 @@ folder (default `cracktro/`) and ask whether to publish it.
 
 ## 2. Find the deployment
 
-- Workflows: `grep -lE "deploy-pages|upload-pages-artifact|actions-gh-pages|gh-pages" .github/workflows/*`;
+- Workflows: `grep -rlE "deploy-pages|upload-pages-artifact|actions-gh-pages|gh-pages" .github/workflows`;
   note the build command, the uploaded directory and the trigger paths (a deck outside them never deploys).
 - Pages settings: `. <skill-dir>/refresh/repo.sh && gh api "repos/$REPO/pages" --jq '{source, build_type, html_url, cname}'`
   (404: Pages is off; say so).
