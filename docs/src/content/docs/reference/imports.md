@@ -324,6 +324,7 @@ Shared workflow files (without `on:` field) can define the fields below. Other f
 | `github-app` | GitHub App credentials for token minting |
 | `checkout` | Checkout configuration for the agent job |
 | `engine.mcp` | MCP gateway timeouts (`tool-timeout`, `session-timeout`); the importing workflow always supplies the engine identifier |
+| `model`, `engine.model` | Default model preference; `engine.model` without an engine identifier is a preference, not an engine selection |
 
 ### Field-Specific Merge Semantics
 
@@ -344,10 +345,32 @@ Step fields merge in dependency order: a file's steps follow those of everything
 | `github-app:` | Main takes precedence; otherwise the first imported value is used. |
 | `checkout:` | Imported entries are appended. For duplicate `(repository, path)` pairs, the main entry wins, and first-seen wins for `ref`. Auth is mutually exclusive, and `checkout: false` in main disables all checkout, including imported entries. |
 | `engine.mcp` | First-wins across imports. Shared files may define only `mcp.tool-timeout` and/or `mcp.session-timeout`; the importing workflow's engine identifier always wins. |
+| `model`, `engine.model` | The workflow's model takes precedence; otherwise the first nonempty imported preference wins in discovery order. |
 | `steps:` | Imported steps are prepended to main in dependency order. |
 | `pre-agent-steps:` | Imported pre-agent steps are prepended to main in dependency order. |
 | `post-steps:` | Imported post-steps are appended after main in dependency order. |
 | `jobs:` | Imported jobs are added and main definitions win. Same-named jobs follow [Importing Top-level `jobs:`](#importing-top-level-jobs). |
+
+### Model Input Defaults
+
+When the resolved agent model directly references a declared string `workflow_call` input, compilation fills its missing `default` from the imported model preference:
+
+```aw wrap
+imports:
+  - shared/defaults.md # Defines model: copilot/gpt-6-luna
+on:
+  workflow_call:
+    inputs:
+      model:
+        type: string
+engine:
+  id: copilot
+  model: ${{ inputs.model }}
+```
+
+The compiled lock declares `on.workflow_call.inputs.model.default: copilot/gpt-6-luna`, while the agent retains the runtime input binding. Changing the fragment model and recompiling updates the default.
+
+Any input name is supported, including direct bracket references such as `${{ inputs['agent-model'] }}`. Explicit input defaults, including an empty string, always win. The inherited value uses the first nonempty imported model preference in discovery order (direct imports before nested imports); top-level `model` precedes preference-only `engine.model` within a fragment. Inheritance requires a literal imported value: dynamic model preferences and compound model expressions do not supply defaults. It does not create inputs, change `workflow_dispatch` defaults, or affect caller-side expressions.
 | `safe-outputs.jobs` | Names must be unique; duplicates fail. Order is determined by `needs:` dependencies. |
 | `env:` | Main env vars take precedence. Duplicate keys across imports fail compilation; move the override to the main workflow. |
 

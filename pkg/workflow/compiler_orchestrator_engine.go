@@ -76,6 +76,7 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 		preservedMaxRuns:            preservedMaxRuns,
 		preservedMaxTurnCacheMisses: preservedMaxTurnCacheMisses,
 	})
+	inheritWorkflowCallModelDefault(result.Frontmatter, model, importsResult.MergedEngineModel)
 	shortlist, err := workflowRouterShortlist(result.Frontmatter, importsResult.RouterShortlists)
 	if err != nil {
 		return nil, err

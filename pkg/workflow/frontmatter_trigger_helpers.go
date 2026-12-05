@@ -6,9 +6,41 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 )
 
 var frontmatterTriggerLog = logger.New("workflow:frontmatter_trigger_helpers")
+
+// inheritWorkflowCallModelDefault fills only a declared string input's missing
+// default, leaving the runtime model expression and explicit defaults unchanged.
+func inheritWorkflowCallModelDefault(frontmatter map[string]any, model, importedModel string) {
+	if strings.TrimSpace(importedModel) == "" || strings.Contains(importedModel, "${{") {
+		return
+	}
+	expression, ok := actionslanguageservice.WrappedExpression(model)
+	if !ok {
+		return
+	}
+	path, ok := actionslanguageservice.Reference(expression)
+	if !ok || len(path) != 2 || !strings.EqualFold(path[0], "inputs") {
+		return
+	}
+	trigger, ok := extractOnTriggerMap(frontmatter, "workflow_call")
+	if !ok {
+		return
+	}
+	inputs, ok := trigger["inputs"].(map[string]any)
+	if !ok {
+		return
+	}
+	input, ok := inputs[path[1]].(map[string]any)
+	if !ok || input["type"] != "string" {
+		return
+	}
+	if _, explicit := input["default"]; !explicit {
+		input["default"] = importedModel
+	}
+}
 
 // extractOnTriggerValue returns the raw value for on.<trigger> when the frontmatter
 // contains an "on" map with that trigger configured.
