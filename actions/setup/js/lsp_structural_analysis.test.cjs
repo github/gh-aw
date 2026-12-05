@@ -83,6 +83,12 @@ test("container has no checkout, network, credentials or unbounded resources", (
   expect(args.slice(-6)).toEqual(["/usr/bin/timeout", image, "--kill-after=1s", "7s", language.command, "--stdio"]);
 });
 
+test("starts Marksman without ICU in the same offline sandbox", () => {
+  const args = sandboxCommand("/runner", "", image, "/tools/bin/marksman", ["server"]);
+  expect(args).toEqual(expect.arrayContaining(["--network=none", "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1"]));
+  expect(args.slice(-2)).toEqual(["/tools/bin/marksman", "server"]);
+});
+
 test("analysis logs report aggregate coverage without identifying any edit", () => {
   const source = "const privateIdentifier = 'private source';";
   const file = "private/path/example.ts";

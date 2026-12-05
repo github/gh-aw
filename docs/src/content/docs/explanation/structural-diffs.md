@@ -25,6 +25,8 @@ Ruby's Solargraph integration is agent-only. Its agent installer pins the server
 
 Java is available for native agent LSP only. Eclipse JDT LS can return symbols for standalone files, but Java structural diffs are disabled until its syntax-only mode is verified in the bounded offline analysis container. No Java source snapshots are captured or transferred for structural analysis.
 
+For `.md` and `.markdown`, Marksman supplies heading symbols from the document snapshot. Analysis does not follow links, load project configuration, render Markdown, or interpret fenced code as another language. Edits without usable structural evidence use textual fallback.
+
 The pure differencer compares the frozen before and after inputs plus the collected evidence. It emits edit occurrences, coverage counters, and groups of matching structural edit fingerprints. A matching fingerprint is a review lead, not proof of semantic equivalence. When LSP evidence is missing, textual fallback is explicitly labeled and is not treated as structural evidence. The Unified Agent Session records the report provenance and coverage so consumers can distinguish no changes from incomplete analysis.
 
 Capture accepts up to 256 KiB of UTF-8 per file side and transfers up to 4 MiB of snapshots for at most 64 files. The report is capped at 128 KiB, 16 published edits per file, 384 published edits per run, and 64 groups. Reaching an edit budget preserves file observations and fingerprints; omission counts show where detail was dropped. Groups count only retained edits. A report that exceeds the intake limits is marked unavailable without affecting the rest of the session.

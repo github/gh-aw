@@ -41,6 +41,33 @@ func TestResolveWorkflowLSPLanguageSelectors(t *testing.T) {
 	require.NotContains(t, onlyJavaScript.agentServers["typescript"].FileExtensions, ".ts")
 }
 
+func TestMarkdownLSPOverrideDoesNotAffectAnalysis(t *testing.T) {
+	override := LSPServerConfig{
+		Command:        "./custom-server",
+		Args:           []string{"--custom"},
+		FileExtensions: map[string]string{".mdx": "mdx"},
+		Version:        "2026-02-08",
+	}
+	resolved, err := resolveLSPToolConfig(LSPToolConfig{
+		Languages:       []string{"markdown"},
+		StructuralDiffs: true,
+		Servers:         map[string]LSPServerConfig{"markdown": override},
+	})
+	require.NoError(t, err)
+	require.Equal(t, override, resolved.agentServers["markdown"])
+	require.Equal(t, LSPServerConfig{
+		Command:        "/tools/bin/marksman",
+		Args:           []string{"server"},
+		FileExtensions: map[string]string{".md": "markdown", ".markdown": "markdown"},
+	}, resolved.analysisServers["markdown"])
+
+	data := &WorkflowData{AI: "copilot", LSP: resolved.agentServers, lspAgentConfigPath: resolved.agentConfigPath}
+	require.NoError(t, NewCompiler().validateLSPSupport(data))
+	override.Version = "latest"
+	data.LSP["markdown"] = override
+	require.ErrorContains(t, NewCompiler().validateLSPSupport(data), "only supports pinned release 2026-02-08")
+}
+
 func TestWorkflowLSPPopularRuntimeDefaults(t *testing.T) {
 	dir := testutil.TempDir(t, "workflow-lsp-runtimes")
 	path := filepath.Join(dir, "workflow.md")
@@ -92,7 +119,7 @@ func TestResolveWorkflowLSPRejectsAgentOnlyStructuralSelections(t *testing.T) {
 				StructuralDiffs: true,
 			})
 			require.ErrorContains(t, err, `"`+language+`" does not support tools.lsp.structural-diffs`)
-			require.ErrorContains(t, err, "select only bash, go, javascript, python, typescript, yaml")
+			require.ErrorContains(t, err, "set structural-diffs: false")
 
 			_, err = resolveLSPToolConfig(LSPToolConfig{
 				Languages:       []string{language},

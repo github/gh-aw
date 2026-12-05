@@ -61,6 +61,13 @@ func (c *Compiler) validateLSPSupport(workflowData *WorkflowData) error {
 			return errors.New("the built-in Java language server requires a Linux runner; use an Ubuntu runner or configure and install a custom Java language server")
 		}
 	}
+	if config, ok := manager.servers["markdown"]; ok && config.Version != "" && config.Version != markdownLSPVersion {
+		return NewValidationError(
+			field+".markdown.version", config.Version,
+			"the built-in Markdown language server only supports pinned release "+markdownLSPVersion,
+			fmt.Sprintf("Omit the version or set version: %q.", markdownLSPVersion),
+		)
+	}
 	for _, key := range sliceutil.SortedKeys(manager.servers) {
 		config := manager.servers[key]
 		spec := lspInstallSpecs[key]

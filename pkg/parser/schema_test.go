@@ -1461,7 +1461,7 @@ func TestWorkflowLSPToolsSchema(t *testing.T) {
 			name: "structural diffs without agent access",
 			fields: `tools:
   lsp:
-    languages: [go, typescript, javascript, yaml]
+    languages: [go, typescript, javascript, markdown, yaml]
     agent: false
     structural-diffs: true
 `,

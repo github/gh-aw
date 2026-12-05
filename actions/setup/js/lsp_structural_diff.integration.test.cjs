@@ -101,6 +101,7 @@ async function withWorkspace(run) {
     const env = {
       PATH: process.env.PATH,
       HOME: home,
+      XDG_CONFIG_HOME: home,
       TMPDIR: root,
       GOENV: "off",
       GOPATH: path.join(home, "go"),
@@ -296,6 +297,49 @@ integrationTest(
   },
   30000,
   !javaCommand
+);
+
+const marksman = process.env.GH_AW_TEST_MARKSMAN;
+integrationTest(
+  "markdown: collects headings from isolated Markdown overlays and replays the symbol-backed edit",
+  async () => {
+    assert(path.isAbsolute(marksman), "GH_AW_TEST_MARKSMAN must be an absolute executable path");
+    const env = { DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1" };
+    const version = await withWorkspace(({ cwd, env: workspaceEnv }) => execFileSync(marksman, ["--version"], { cwd, env: { ...workspaceEnv, ...env }, encoding: "utf8", timeout: 5000 }).trim());
+    assert.equal(version, "2026-02-08");
+    const base = "# Existing section\n\n[External link](https://example.invalid/article)\n\n```bash\n# not a heading\n```\n";
+    const head = base + "\n## Private fixture heading\n\nNew section text.\n";
+    for (const extension of [".md", ".markdown"]) {
+      const server = { file: `document${extension}`, languageId: "markdown", args: ["server"], env, timeoutMs: 6000 };
+      const before = await collectSnapshot(server, marksman, base);
+      const after = await collectSnapshot(server, marksman, head);
+      assert.equal(before.coverage.symbols, "collected");
+      assert.equal(after.coverage.symbols, "collected");
+      assert.deepEqual(
+        before.symbols.map(symbol => symbol.name),
+        ["Existing section"]
+      );
+      assert.deepEqual(
+        after.symbols.map(symbol => symbol.name),
+        ["Existing section"]
+      );
+      assert.deepEqual(
+        after.symbols[0].children.map(symbol => symbol.name),
+        ["Private fixture heading"]
+      );
+      assert.equal(after.coverage.selectionRanges, "unsupported");
+
+      const report = assertReplay([{ path: server.file, languageId: server.languageId, before, after }]);
+      assert.equal(report.observations.length, 1);
+      const [observation] = report.observations;
+      assert.equal(observation.change, "modified");
+      assert.equal(observation.mode, "structural");
+      assert(observation.edits.some(edit => edit.operation === "added" && edit.evidence.includes("symbols")));
+      assert.doesNotMatch(JSON.stringify(report), /Private fixture heading|Existing section|example\.invalid|New section text/);
+    }
+  },
+  30000,
+  !marksman
 );
 
 const protocolFixture = path.join(__dirname, "fixtures", "lsp_structural_diff_server.cjs");

@@ -14,7 +14,7 @@ tools:
     languages: [bash, python, ruby, rust]
 ```
 
-Agent LSP is enabled by default. `structural-diffs: true` only accepts `bash`, `go`, `javascript`, `python`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
+Agent LSP is enabled by default. `structural-diffs: true` only accepts `bash`, `go`, `javascript`, `markdown`, `python`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
 
 Rust remains agent-only until the standalone analyzer produces symbol-backed edits in the pinned Linux sandbox. The opt-in acceptance test uses the [rust-analyzer 2026-11-30 Linux x86-64 GNU archive](https://github.com/rust-lang/rust-analyzer/releases/download/2026-11-30/rust-analyzer-x86_64-unknown-linux-gnu.gz) and verifies its SHA-256 before extraction. On an x86-64 Linux runner with the compiler's pinned analysis image already loaded in Docker, run:
 
@@ -50,7 +50,7 @@ Each key under `servers` is a server identifier (lowercase, alphanumeric, hyphen
 | `command` | **yes** | Executable name or path for the language server |
 | `args` | no | Command-line arguments passed to the server on startup |
 | `fileExtensions` | **yes** | Map of file extension (with leading `.`) to LSP language ID |
-| `version` | no | Package version to install for a built-in server that supports overrides. For TypeScript, omit it or specify the bundled server version (`"6.1.0"`). For the built-in Java server, omit it. |
+| `version` | no | Package version to install for a built-in server that supports overrides. For TypeScript and Markdown, omit it or specify the pinned version. For the built-in Java server, omit it. |
 
 ## Built-in Servers
 
@@ -61,6 +61,7 @@ For the server keys below, the compiler injects the install step automatically. 
 | `bash` | `5.4.0` | `npm install -g --ignore-scripts bash-language-server@5.4.0` | `bash-language-server` |
 | `go` | `0.18.1` | `go install golang.org/x/tools/gopls@v0.18.1` | `gopls` |
 | `java` | `1.63.0` | Verify and unpack pinned Eclipse JDT LS and Temurin JDK 25 archives on Linux x64 or ARM64 | `gh-aw-jdtls` |
+| `markdown` | `2026-02-08` | Download and SHA-256 verify the pinned Marksman release binary | `marksman` |
 | `python` | `1.1.399` | `npm install -g --ignore-scripts pyright@1.1.399` | `pyright-langserver` |
 | `ruby` | `0.50.0` | `gem install solargraph -v 0.50.0` | `solargraph` |
 | `rust` | n/a | `rustup component add rust-analyzer` | `rust-analyzer` |
@@ -70,6 +71,8 @@ For the server keys below, the compiler injects the install step automatically. 
 The built-in TypeScript server does not resolve versions at runtime. To use a different version, configure a custom server and install it from your own lockfile.
 
 For structural analysis only, Bash uses `npm ci --ignore-scripts` with the bundled lockfile, independent of the agent's Bash LSP version and runtime settings.
+
+The Markdown server runs `marksman server` for `.md` and `.markdown`. Installation supports glibc Linux (including WSL) and macOS on x64 and ARM64. Structural analysis uses heading evidence from each isolated snapshot without following links or examining fenced code as another language.
 
 The built-in Rust server uses the active `rustup` toolchain rather than a separate package version.
 

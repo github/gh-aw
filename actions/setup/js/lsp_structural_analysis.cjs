@@ -55,6 +55,8 @@ function sandboxCommand(runnerTemp, goRoot, image, command, args) {
     "GOTELEMETRY=off",
     "--env",
     "GOPACKAGESDRIVER=off",
+    // The slim image does not bundle ICU for Marksman's self-contained .NET runtime.
+    ...(command === "/tools/bin/marksman" ? ["--env", "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1"] : []),
     "--env",
     "PATH=/go/bin:/usr/local/bin:/usr/bin:/bin",
     ...bind(path.join(runnerTemp, "gh-aw/lsp-analysis"), "/tools"),
