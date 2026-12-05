@@ -1364,20 +1364,29 @@ describe("50-run sliding unexplained-run window", () => {
       })
     );
     expect(result.state.unexplained).toBe(1);
-    expect(result.lines.find(line => line.number === 50)).toMatchObject({ note: "unsaved", unexplained: false });
-    expect(result.state.unexplained_window.legacy).toEqual({ count: 1, through: 100, ambiguous: true });
+    expect(result.lines.some(line => line.number === 50)).toBe(false);
+    expect(result.state.unresolved_runs).toEqual([50]);
+    expect(result.state.unexplained_window.legacy).toEqual({ count: 1, through: 100 });
     let state = result.state;
     let runs = result.lines;
-    for (let n = 102; n <= 151; n += 1) {
+    for (let n = 102; n <= 150; n += 1) {
       const next = applyRun(state, runs, makeRun(n));
       state = next.state;
       runs = trimRuns([...runs, ...next.lines]);
     }
-    expect(state.unexplained_window.legacy.ambiguous).toBe(true);
-    expect(applyRun(state, runs, makeRun(152, { generation: GEN2 })).state.unexplained_window.legacy).toBeUndefined();
-    const reset = { ...state, reset_after_run: 151, unexplained: 0 };
-    delete reset.unexplained_window;
-    expect(applyRun(reset, runs, makeRun(152)).state.unexplained_window.legacy).toBeUndefined();
+    expect(state.unexplained_window.legacy).toBeUndefined();
+    expect(state.unresolved_runs).toEqual([50]);
+    const retried = applyRun(
+      state,
+      runs,
+      makeRun(151, {
+        listing: [{ id: "50", number: 50, conclusion: "failure", agent_ran: true, generation }],
+        reconciliation: { verified: true, resolved: [50] },
+      })
+    );
+    expect(retried.state.unresolved_runs).toEqual([]);
+    expect(retried.state.unexplained).toBe(0);
+    expect(retried.lines.find(line => line.number === 50)).toMatchObject({ note: "unsaved", unexplained: false });
   });
 
   it("records explicit generation and unexplained charge status on live receipt-denied, skip, and no_agent records", () => {

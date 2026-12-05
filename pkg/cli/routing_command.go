@@ -58,11 +58,11 @@ type routingHistoryState struct {
 }
 
 type routingUnexplainedLegacy struct {
-	Count     int64 `json:"count"`
-	Through   int64 `json:"through"`
-	Ambiguous bool  `json:"ambiguous,omitempty"`
+	Count   int64 `json:"count"`
+	Through int64 `json:"through"`
 }
 
+// Runs contains verified runs even when they did not incur a charge.
 type routingUnexplainedWindow struct {
 	Runs       []int64                   `json:"runs"`
 	Charged    []int64                   `json:"charged"`
@@ -483,14 +483,15 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 		NoTurnSkips: noTurnSkips, NoTurnCapacities: noTurnCapacities, Scopes: []RoutingScopeStatus{}, Recent: recent,
 	}
 	currentMode := latestRecordedMode(state.Generation, lines)
-	coveragePending := state.ReconciledThrough == nil || *state.ReconciledThrough < state.LastRun || (state.UnresolvedRuns != nil && len(*state.UnresolvedRuns) > 0) || (state.UnexplainedWindow != nil && state.UnexplainedWindow.Legacy != nil && state.UnexplainedWindow.Legacy.Ambiguous)
+	coveredThrough := state.ResetAfterRun
+	if state.ReconciledThrough != nil {
+		coveredThrough = max(coveredThrough, *state.ReconciledThrough)
+	}
+	coveragePending := coveredThrough < state.LastRun || (state.UnresolvedRuns != nil && len(*state.UnresolvedRuns) > 0)
 	hasLiveScope, hasAllSuspended := false, false
 	var primaryRecommendation string
 	for _, name := range slices.Sorted(maps.Keys(state.Scopes)) {
 		view := buildRoutingScopeStatus(name, state.Scopes[name], currentMode, state.Unexplained)
-		if currentMode != "observe" && coveragePending {
-			view.NextAction = "exploration requires verified save coverage; run gh aw routing reset if bounded reconciliation cannot resolve it"
-		}
 		hasAllSuspended = hasAllSuspended || view.AllSuspended
 		scopeLive := currentMode == "live" || (currentMode == "" && view.LastRole != nil && *view.LastRole != "observe")
 		if scopeLive {
@@ -507,7 +508,7 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 		}
 		status.Note = liveRoutingStatusNote(hasAllSuspended, state.Unexplained)
 		if coveragePending {
-			status.Note += " Warning: save reconciliation is incomplete or ambiguous; clearing the unexplained-run pause does not clear this coverage guard."
+			status.Note += " Warning: save reconciliation is incomplete; clearing the unexplained-run pause does not clear this coverage guard."
 		}
 	}
 	return status

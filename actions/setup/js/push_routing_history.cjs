@@ -989,7 +989,7 @@ async function main(options = {}) {
       }
     }
     const anomalies = [];
-    if (reconciliation.verified === false || result.state.unexplained_window?.legacy?.ambiguous) anomalies.push("reconciliation_unverified");
+    if (reconciliation.verified === false) anomalies.push("reconciliation_unverified");
     const unsavedCount = result.lines.filter(entry => entry.note === "unsaved" && entry.unexplained === true).length;
     if (unsavedCount > 0) anomalies.push(`charged ${unsavedCount} unsaved run(s)`);
     if (history.state.unexplained < 2 && result.state.unexplained >= 2) anomalies.push(`unexplained reached ${result.state.unexplained} (exploration paused)`);

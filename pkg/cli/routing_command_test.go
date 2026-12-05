@@ -595,13 +595,13 @@ func TestRoutingStatusKeepsCoverageWarningAfterChargeRecovery(t *testing.T) {
 		status := buildRoutingStatus("triage", "branch", "head", state, nil)
 		assert.Contains(t, status.Note, "save reconciliation is incomplete")
 		assert.NotContains(t, status.Note, "exploration resumes")
-		assert.Contains(t, status.Scopes[0].NextAction, "requires verified save coverage")
 	}
 	floor = state.LastRun
-	state.UnexplainedWindow = &routingUnexplainedWindow{Legacy: &routingUnexplainedLegacy{Count: 1, Through: 100, Ambiguous: true}}
+	pending := []int64{100}
+	state.UnresolvedRuns = &pending
 	status := buildRoutingStatus("triage", "branch", "head", state, nil)
-	assert.Contains(t, status.Note, "save reconciliation is incomplete or ambiguous")
-	state.UnexplainedWindow = nil
+	assert.Contains(t, status.Note, "save reconciliation is incomplete")
+	state.UnresolvedRuns = nil
 	status = buildRoutingStatus("triage", "branch", "head", state, nil)
 	assert.NotContains(t, status.Note, "save reconciliation is incomplete")
 }

@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Actions Compiler Threat Detection Specification
 
-**Version**: 1.0.128
+**Version**: 1.0.129
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -32,7 +32,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 | Versions | Minimum gh-aw |
 |---|---:|
-| `1.0.60`–`1.0.128` | Unreleased |
+| `1.0.60`–`1.0.129` | Unreleased |
 | `1.0.44`–`1.0.59` | Unreleased |
 | `1.0.40`–`1.0.43` | `v0.87.9` |
 | `1.0.39` | `v0.87.9` |
@@ -1090,6 +1090,9 @@ The compiler MUST distinguish these modes: `observe` records ordinary picks only
 - `gh aw compile --dry-run` is an explicit compiler preview mode. It MUST validate `model-routing.learning` and check workflow eligibility without mutating the parsed `WorkflowData`. The emitted dry-run workflow MUST omit the compiler-managed `push_routing_history` job and its associated `contents: write` and `actions: read` permissions. A dry-run compilation MUST NOT charge the run as unsaved.
 - For a real run, when the agent has started and an existing `push_routing_history` writer concludes with anything other than success, including skipped or cancelled conclusions, a confirmed missing save MUST be recorded as `unsaved`. A job failure after its write landed is not a missing save. The dry-run omission does not weaken this real-run accounting requirement.
 - On an empty history, the first writer records its own run and sets `reconciled_through` to its own run number with `unresolved_runs: []` without scanning pre-opt-in runs (`first_write_run` is removed and any legacy `first_write_run`, `unresolved_run_ids`, or `unresolved_lookup_cursor` fields are stripped on write). To prevent an out-of-order earlier run from running a live test after a higher-numbered first writer has established coverage, `prepare_routing_history` MUST deny live exploration whenever `run_number <= reconciled_through` unless `run_number` is listed in `unresolved_runs`. Once history exists, missing-save reconciliation checks at most 2 unfiltered pages (200 runs) per save invocation; gaps beyond 200 runs leave `reconciled_through` unchanged, and aged-out `unresolved_runs` entries stay pending, pausing live exploration until `gh aw routing reset <workflow>`.
+- With existing history but no `reconciled_through`, reconciliation MUST start at the reset boundary (zero if never reset), not infer coverage from the definition's first recorded run or from trimmed history. Unproven gaps MUST remain unresolved and pause live exploration.
+- The unexplained-run window MUST track the 50 highest distinct first-attempt run numbers verified to belong to the current workflow definition, independently of run-log retention. Older-definition and unknown-definition clean runs MUST NOT age the window. Runs whose definition lookup is skipped solely due to the lookup budget remain retryable. A confirmed unsaved run with an unverifiable definition MUST count as an unexplained charge without aging the window; the writer MUST NOT use a `pull_request_target` run's PR head to verify its definition.
+- Two or more active unexplained charges MUST pause live exploration. Verified newer runs displace older charges, and exploration MUST resume automatically when fewer than two charges remain and the other eligibility guards pass. Unverified charges expire when displaced by 50 strictly newer verified runs. Pre-window unexplained counts carry forward until 50 verified runs strictly newer than the recorded cutover boundary displace them. The first upgraded save MUST fence the carry-forward against runs numbered before that save. A historical missing save that might already be counted by the carried scalar MUST remain unresolved rather than add a duplicate charge while that scalar is carried forward. A routing reset clears the window; a workflow definition change also clears it but does not waive independent reconciliation checks.
 
 | Boundary | Implementation | Regression Evidence |
 |---|---|---|
