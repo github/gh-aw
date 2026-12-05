@@ -288,7 +288,7 @@
 - CodeQL - Code Quality recovered (successes since 04:28Z).
 
 ## Update — 2026-11-12 (Agent Performance Analyzer)
-- ai-moderator: cached logs show successful runs at 6.4-7.8 min against a declared `timeout-minutes: 5` (5-run sample). Duration may include queue time, so the timeout mismatch is suspect, not confirmed. Check open tracker #77094 (integrity-filtered; not read).
+- ai-moderator: cached logs show successful runs at 6.4-7.8 min against a declared `timeout-minutes: 5` (5-run sample). Duration may include queue time, so the timeout mismatch is suspect, not confirmed. (Superseded 2026-12-05: see the 12-05 update below.) Check open tracker #77094 (integrity-filtered; not read).
 - metrics-collector.md:14-15 still lacks `model-provider` under `engine:` (re-verified). Open tracker #77023 (integrity-filtered; not read).
 - Matt Pocock Skills Reviewer: cost and volume swings (60 comments on 11-08 vs 1 on 11-03). Verdict: redesign, not deprecate.
 - Design Decision Gate: keep, trim tokens. Impeccable: keep; path-gated, insufficient data.
@@ -410,3 +410,9 @@
 - **Correction:** the 12-03 "filed one issue" entry has no issue number and could not be verified. Searches remain fully integrity-filtered (17 of 17 and 30 of 30 removed). Treat it as unverified.
 - **Still 0 successes:** eslint-monster 0/22, eslint-refiner 0/24, pr-triage-agent 0/4, contribution-check 0/6 (scheduled, `Execute GitHub Copilot CLI`). Root causes unverified (logs integrity-filtered).
 - **Action this run:** one issue covering the eslint pair, pr-triage-agent, and contribution-check, with the duplicate-check caveat. Plumbing ownership routed to Workflow Health.
+
+## Update — 2026-12-05 (Agent Performance Analyzer)
+- **ai-moderator timeout note superseded.** Audited 47511182728 (failure): 3.0 s, 0 turns, `timeout_detected: false`. Audited 47520548893 (success): 28.0 s. The `timeout-minutes: 5` mismatch does not explain the 12-05 failures. The 3,270 s average is driven by outliers. Route to Workflow Health: root cause of the 12-05 early failures (pull_request, 09:50–10:47Z) is unverified and the audit has no error text.
+- ai-moderator open-tracker search is integrity-filtered (10 of 10 removed), so it is inconclusive.
+- Verdicts: Matt Pocock KEEP (90.7%); Impeccable KEEP (2/2, insufficient data); Design Decision Gate KEEP (88.2%). The self-check gaps are low priority.
+- No new issue filed. Weekly discussion due 2026-12-06.

@@ -1,4 +1,27 @@
-# Agent Performance Analyzer - Latest Run (2026-12-04)
+# Agent Performance Analyzer - Latest Run (2026-12-05)
+
+## 2026-12-05 run (noop)
+- Data basis: `metrics/latest.json` (2026-12-05T03:01Z), `collection_status: partial` (22.7 of 24 h). The snapshot has no quality score, so the ranking uses executed-run success rate (25 workflows with executed >= 3). Output-quality sampling was not done. Live reads were integrity-filtered (ai-moderator title search 10 of 10 removed; Matt Pocock search 6 of 6 removed), so absence of trackers is inconclusive.
+- Bottom 10 by success rate: eslint-monster 0/3, eslint-refiner 0/3, visual-regression-checker 0/3, contribution-check 2/5 (40%), ai-moderator 17/29 (58.6%), auto-triage-issues 9/13 (69.2%), pr-specification-reviewer 60/73 (82.2%), avenger 11/13 (84.6%), test-quality-sentinel 51/59 (86.4%), design-decision-gate 30/34 (88.2%). Matt Pocock 49/54 (90.7%) ranks 11th.
+- **ai-moderator timeout hypothesis not supported.** Audited 47511182728 (failure): 3.0 s, 0 turns, `timeout_detected: false`. Audited 47520548893 (success): 28.0 s. The 3,270 s average is driven by outliers. Failures cluster on 12-05 pull_request runs (09:50–10:47Z). Root cause is unverified: the audit output has no error text. Route to Workflow Health.
+- Prompt deficiency classes (source marker counts are weak evidence):
+  - eslint-monster, eslint-refiner: no prompt deficiency. Failures are in plumbing (`work_queue_prepare_persist_eslint_memory_0`, `safe_outputs`). Covered by the 12-04 issue.
+  - contribution-check: no prompt deficiency evidence. Failing step `Execute GitHub Copilot CLI`. Covered by the 12-04 issue.
+  - visual-regression-checker: generic framing, no self-check, no rubric (0/0/0/0). Tracked by Workflow Health (#82671).
+  - ai-moderator: not a prompt issue (early failure, 0 turns). Already has a Final Self-Check (L261).
+  - auto-triage-issues: missing self-assessment loop; 22 KB prompt; expired-tracker repetition (existing).
+  - pr-specification-reviewer: missing self-check (0/0/0/1). Actionability not assessed.
+  - avenger: generic framing; no self-check or rubric (0/0/0/0).
+  - test-quality-sentinel: has rubric (4 markers). No deficiency beyond the score.
+  - design-decision-gate: no explicit self-check. Has Mandatory Stopping Criteria (L165).
+- Named candidates:
+  - Matt Pocock: **KEEP.** 90.7% (49/54), not underperforming. The 11-22 REDESIGN verdict is superseded. Missing self-check is a low-priority gap; no filing.
+  - Impeccable: **KEEP.** 2/2, path-gated to `docs/src/**`. Insufficient data; revisit with 30-day data.
+  - Design Decision Gate: **KEEP.** 30/34 (88.2%), 91 s average. Stopping criteria exist; self-check gap is low priority.
+- Pattern labels: no new labels. No over-creation or under-creation evidence in this partial window. Repetition for auto-triage-issues and auditor (existing).
+- Decision: **noop.** Weekly discussion is due 2026-12-06, not today. No new issue: eslint and contribution-check are covered by the 12-04 issue; visual-regression-checker and ai-moderator are with Workflow Health; the ai-moderator root cause needs logs that are integrity-filtered.
+
+## 2026-12-04 run (issue)
 
 ## 2026-12-04 run (issue)
 - Data basis: live 24h `list_workflow_runs` window, 7,250 runs. Pages 1–25 at 100/page and 51–146 at 50/page cover contiguous offsets 0–7249, so there is no gap. Outcomes: success 4241, skipped 1797, failure 518, action_required 507, cancelled 147, startup_failure 36. `list_issues` pagination is cursor-based (`after`), not `page`. The 2026-11-17 snapshot remains the last complete scored one.
