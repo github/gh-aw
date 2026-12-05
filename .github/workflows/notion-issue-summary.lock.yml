@@ -1472,6 +1472,7 @@ jobs:
         continue-on-error: true
         run: bash "${RUNNER_TEMP}/gh-aw/actions/collect_usage_artifact_files.sh"
       - name: Generate usage activity summary and unified session
+        id: generate_usage
         if: always() && steps.clear_azure_broker_evidence.outcome == 'success'
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -1482,6 +1483,7 @@ jobs:
           GH_AW_ADMISSION_MAX_AI_CREDITS_EVALS: ${{ needs.activation.outputs.admission-max-ai-credits-evals }}
           GH_AW_GRADER_MANIFEST_0: '{"version":2,"graders":[]}'
           GH_AW_GRADER_MANIFEST_CHUNKS: '1'
+          GH_AW_UAS_FILE_NAME: uas.jsonl
           GH_AW_JOB_DURATIONS: ${{ steps.report_failed_jobs.outputs.job_durations }}
           GH_AW_DAILY_AI_CREDITS_GUARDRAIL_STATUS: ${{ needs.activation.outputs.daily_ai_credits_guardrail_status }}
           GH_AW_DAILY_AI_CREDITS_EXCEEDED: ${{ needs.activation.outputs.daily_ai_credits_exceeded }}
@@ -1572,27 +1574,12 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}
-      - name: Stage unified agentic session artifact
-        id: stage-uas
-        if: always() && steps.clear_azure_broker_evidence.outcome == 'success'
-        continue-on-error: true
-        shell: bash
-        env:
-          GH_AW_UAS_FILE_NAME: uas.jsonl
-        run: |
-          session=/tmp/gh-aw/usage/aw_session.jsonl
-          test ! -L /tmp/gh-aw/usage && test ! -L "$session" || exit 1
-          if [ ! -f "$session" ] || [ ! -s "$session" ]; then exit 0; fi
-          staging_dir=$(mktemp -d "$RUNNER_TEMP/gh-aw-uas.XXXXXX")
-          artifact_path="$staging_dir/$GH_AW_UAS_FILE_NAME"
-          cp -- "$session" "$artifact_path"
-          printf 'path=%s\n' "$artifact_path" >> "$GITHUB_OUTPUT"
       - name: Upload unified agentic session artifact
-        if: always() && steps.stage-uas.outcome == 'success' && steps.stage-uas.outputs.path != ''
+        if: always() && steps.generate_usage.outputs.uas_path != ''
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: ${{ steps.stage-uas.outputs.path }}
+          path: ${{ steps.generate_usage.outputs.uas_path }}
           archive: false
           if-no-files-found: error
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}

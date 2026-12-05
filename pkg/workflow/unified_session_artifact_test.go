@@ -35,21 +35,21 @@ func TestConclusionPublishesUnarchivedUnifiedSession(t *testing.T) {
 			steps := strings.Join(job.Steps, "")
 			usage := extractWorkflowStepByName(t, steps, "Upload usage artifact")
 			assert.Contains(t, usage, "/tmp/gh-aw/usage/aw_session.jsonl")
+			generate := extractWorkflowStepByName(t, steps, "Generate usage activity summary and unified session")
+			assert.NotContains(t, steps, "Stage unified agentic session artifact")
 			if tt.ghes {
-				assert.NotContains(t, steps, "Stage unified agentic session artifact")
+				assert.NotContains(t, generate, "GH_AW_UAS_FILE_NAME")
 				assert.NotContains(t, steps, "Upload unified agentic session artifact")
 				return
 			}
-			stage := extractWorkflowStepByName(t, steps, "Stage unified agentic session artifact")
 			upload := extractWorkflowStepByName(t, steps, "Upload unified agentic session artifact")
-			assert.Contains(t, stage, "GH_AW_UAS_FILE_NAME: "+tt.artifactName+"\n")
-			assert.Contains(t, stage, "session=/tmp/gh-aw/usage/aw_session.jsonl\n")
+			assert.Contains(t, generate, "id: generate_usage\n")
+			assert.Contains(t, generate, "GH_AW_UAS_FILE_NAME: "+tt.artifactName+"\n")
 			assert.Contains(t, upload, "uses: "+compiler.getActionPin("actions/upload-artifact"))
-			assert.Contains(t, upload, "path: ${{ steps.stage-uas.outputs.path }}\n")
+			assert.Contains(t, upload, "path: ${{ steps.generate_usage.outputs.uas_path }}\n")
 			assert.Contains(t, upload, "archive: false\n")
-			assert.Contains(t, upload, "steps.stage-uas.outcome == 'success' && steps.stage-uas.outputs.path != ''")
-			assert.Less(t, strings.Index(steps, "Generate usage activity summary and unified session"), strings.Index(steps, stage))
-			assert.Less(t, strings.Index(steps, stage), strings.Index(steps, upload))
+			assert.Contains(t, upload, "if: always() && steps.generate_usage.outputs.uas_path != ''")
+			assert.Less(t, strings.Index(steps, generate), strings.Index(steps, upload))
 		})
 	}
 }
