@@ -1252,6 +1252,41 @@ describe("push_routing_history saves", () => {
     expect(github.calls.contents).toHaveLength(50);
   });
 
+  it("retries runs sharing a transiently unreadable definition but settles a missing definition", async () => {
+    const github = fakeGitHub(null, {
+      runs: [paginationRun(53, { head_sha: "missing" }), paginationRun(52, { head_sha: "shared" }), paginationRun(51, { head_sha: "shared" })],
+      contents: { shared: `env:\n  GH_AW_ROUTING_GENERATION: "${GENERATION}"\n` },
+    });
+    const getContent = github.rest.repos.getContent;
+    const failedRead = vi.fn(async () => {
+      throw Object.assign(new Error("Service unavailable"), { status: 503 });
+    });
+    github.rest.repos.getContent = args => (args.ref === "shared" ? failedRead() : getContent(args));
+    const options = {
+      githubClient: github,
+      owner: "octo",
+      repo: "repo",
+      workflowFile: "triage.lock.yml",
+      workflowPath: ".github/workflows/triage.lock.yml",
+      defaultBranch: "main",
+      runId: "9054",
+      runNumber: 54,
+      state: { ...emptyState("triage"), generation: { hash: GENERATION, since_run: 1 }, last_run: 50, reconciled_through: 50 },
+      runs: [],
+      generation: GENERATION,
+    };
+    const first = await listRuns(options);
+    expect(failedRead).toHaveBeenCalledOnce();
+    expect(first.reconciliation.unresolved).toEqual([51, 52]);
+    expect(first.listing).toEqual([{ id: "9053", number: 53, conclusion: "success" }]);
+
+    github.rest.repos.getContent = getContent;
+    const retried = await listRuns({ ...options, runId: "9055", runNumber: 55, state: { ...options.state, reconciled_through: 54, unresolved_runs: first.reconciliation.unresolved } });
+    expect(retried.reconciliation).toMatchObject({ unresolved: [], resolved: [51, 52] });
+    expect(retried.listing.map(run => run.generation)).toEqual([GENERATION, GENERATION]);
+    expect(github.calls.contents.map(call => call.ref)).toEqual(["missing", "shared"]);
+  });
+
   it.each([false, true])("reports charge recovery without promising coverage recovery (workflow edit: %s)", async edited => {
     const remote = bareRemote();
     seedHistory(

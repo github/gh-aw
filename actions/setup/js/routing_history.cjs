@@ -601,8 +601,12 @@ function applyRun(input, runs, run, options = {}) {
   // Keep a missing save that might already be in the unidentified legacy count
   // unresolved until the legacy count ages out, rather than charging it twice.
   const legacy = win.legacy;
-  const ambiguousLegacySave = (/** @type {ListedRun} */ other) =>
-    legacy !== null && other.number <= legacy.through && other.agent_ran === true && !isSavedConclusion(other.conclusion) && (!other.generation || other.generation === run.generation);
+  const hadLegacyWindow = input.unexplained_window?.legacy !== undefined;
+  const ambiguousLegacySave = (/** @type {ListedRun} */ other) => {
+    if (legacy === null || other.number > legacy.through || !other.agent_ran || isSavedConclusion(other.conclusion) || (other.generation && other.generation !== run.generation)) return false;
+    // At cutover, distinguish failures already known to be uncharged from ones whose history is missing.
+    return hadLegacyWindow || (other.number <= input.last_run && !prevUnresolved.has(other.number));
+  };
   let finalCeiling = prevReconciled;
   /** @type {number[]} */
   let finalUnresolved = [];

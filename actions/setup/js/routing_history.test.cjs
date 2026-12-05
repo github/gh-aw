@@ -1389,6 +1389,21 @@ describe("50-run sliding unexplained-run window", () => {
     expect(retried.lines.find(line => line.number === 50)).toMatchObject({ note: "unsaved", unexplained: false });
   });
 
+  it("charges failures known to be distinct from the legacy count at migration", () => {
+    const old = { ...emptyState("triage"), generation: { hash: GEN1, since_run: 1 }, last_run: 100, reconciled_through: 100, unresolved_runs: [99], unexplained: 1 };
+    const result = applyRun(
+      old,
+      [],
+      makeRun(102, {
+        listing: [99, 101].map(number => ({ id: String(number), number, conclusion: "failure", agent_ran: true, generation: GEN1 })),
+        reconciliation: { verified: true, resolved: [99] },
+      })
+    );
+    expect(result.state.unresolved_runs).toEqual([]);
+    expect(result.state.unexplained).toBe(3);
+    expect(result.state.unexplained_window.charged).toEqual([99, 101]);
+  });
+
   it("records explicit generation and unexplained charge status on live receipt-denied, skip, and no_agent records", () => {
     const base = {
       ...emptyState("triage"),

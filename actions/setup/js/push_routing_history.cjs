@@ -592,8 +592,9 @@ async function readRunGeneration({ githubClient, owner, repo, workflowPath, ref 
     const text = Buffer.from(data.content, data.encoding === "base64" ? "base64" : "utf8").toString("utf8");
     const match = /\bGH_AW_ROUTING_GENERATION:\s*["']?([0-9a-f]{64}:[0-9a-f]{64})["']?/.exec(text);
     return match ? match[1] : null;
-  } catch {
-    return null;
+  } catch (error) {
+    if (error && typeof error === "object" && "status" in error && error.status === 404) return null;
+    throw error;
   }
 }
 
@@ -751,8 +752,8 @@ async function listRuns({
   const unresolved = new Set(verified ? unresolvedGaps : []);
   /** @type {Set<number>} */
   const resolved = new Set();
-  /** @type {Set<string>} */
-  const attemptedShas = new Set();
+  /** @type {Map<string, string | null | undefined>} */
+  const attemptedDefinitions = new Map();
   // When the verified window is already full for this generation, clean runs strictly below its
   // oldest tracked run cannot enter the window or emit a log line, so skip definition reads for them.
   let cleanWindowCutoff = 0;
@@ -765,10 +766,17 @@ async function listRuns({
   const definitionOf = async (/** @type {any} */ run) => {
     if (!hasVerifiableHeadSha(run)) return null;
     if (definitionCache.has(run.head_sha)) return definitionCache.get(run.head_sha);
-    if (attemptedShas.has(run.head_sha) || definitionBudget.remaining <= 0) return null;
-    attemptedShas.add(run.head_sha);
+    if (attemptedDefinitions.has(run.head_sha)) return attemptedDefinitions.get(run.head_sha);
+    if (definitionBudget.remaining <= 0) return undefined;
     definitionBudget.remaining -= 1;
-    const found = await readRunGeneration({ githubClient, owner, repo, workflowPath, ref: run.head_sha });
+    /** @type {string | null | undefined} */
+    let found;
+    try {
+      found = await readRunGeneration({ githubClient, owner, repo, workflowPath, ref: run.head_sha });
+    } catch (error) {
+      core.warning(`Could not read the workflow definition for earlier run ${run.run_number}: ${getErrorMessage(error)}`);
+    }
+    attemptedDefinitions.set(run.head_sha, found);
     // Cache only positive reads across retries so transient API failures remain retryable within budget.
     if (found) definitionCache.set(run.head_sha, found);
     return found;
@@ -810,13 +818,12 @@ async function listRuns({
         if (jobs.length > 0 && (!writer || writer.conclusion === "success")) include = false;
       }
       if (include) {
-        if ((!savedConclusion || num >= cleanWindowCutoff) && hasVerifiableHeadSha(run) && !definitionCache.has(run.head_sha) && !attemptedShas.has(run.head_sha) && definitionBudget.remaining <= 0) {
-          // Keep budget-skipped definition reads retryable, including clean runs that can age the window.
-          unresolved.add(num);
-          continue;
-        }
         if (!savedConclusion || num >= cleanWindowCutoff) {
           const runGeneration = await definitionOf(run);
+          if (runGeneration === undefined) {
+            unresolved.add(num);
+            continue;
+          }
           if (runGeneration) listed.generation = runGeneration;
         }
         listing.push(listed);
