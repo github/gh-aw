@@ -241,6 +241,16 @@ test("deck inventory rejects reused metaphors unless they are motifs, and checks
     { story: b, where: "b" },
   ]);
   assert.match(res.errors.join("\n"), /metaphor world "Tailoring" already used by sample-slide/);
+  assert.match(res.warnings.join("\n"), /layout archetype "Measured chart that animates into evidence" already used by sample-slide in band docs/);
+  const planned = { thesis: "t", motifs: ["tailoring"], bands: [{ id: "docs", arc: "a", slides: ["sample-slide", "other-slide"] }] };
+  const pair = [
+    { story: a, where: "a" },
+    { story: b, where: "b" },
+  ];
+  assert.match(checkStories(pair, planned).errors.join("\n"), /layout archetype "Measured chart that animates into evidence" already used by sample-slide in band docs/);
+  planned.bands[0].layoutRepeats = { "Measured chart that animates into evidence": "Before/after of the same metric." };
+  assert.doesNotMatch(checkStories(pair, planned).errors.join("\n"), /layout archetype/);
+  b.layout = "Stepped timeline and crew clusters: the same review, one beat per key";
   const deck = { thesis: "t", motifs: ["tailoring"], bands: [{ id: "docs", arc: "a", slides: ["sample-slide", "other-slide"] }] };
   const withMotif = checkStories(
     [

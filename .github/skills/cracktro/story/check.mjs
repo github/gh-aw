@@ -161,6 +161,21 @@ export function checkStories(dossiers, deck = null) {
     if (byWorld.has(w) && !motifs.has(w)) errors.push(`${s.id}: metaphor world "${s.metaphor.world}" already used by ${byWorld.get(w)}; vary it or name it a deck motif`);
     else if (!byWorld.has(w)) byWorld.set(w, s.id);
   }
+  const bandLayouts = new Map();
+  const planned = new Map((Array.isArray(deck?.bands) ? deck.bands : []).map(b => [b?.id, b]));
+  for (const s of stories) {
+    const a = archetypeOf(s.layout);
+    if (!a || a === "custom" || !str(s.band?.id)) continue;
+    const key = `${s.band.id}\n${norm(a)}`;
+    if (!bandLayouts.has(key)) {
+      bandLayouts.set(key, s.id);
+      continue;
+    }
+    // Strict when deck.json plans the band (generated decks) unless it justifies the repeat; dossier-only checks warn.
+    const band = planned.get(s.band.id);
+    const excused = Object.entries(band?.layoutRepeats ?? {}).some(([k, why]) => norm(k) === norm(a) && str(why));
+    if (!excused) (band ? errors : warnings).push(`${s.id}: layout archetype "${a}" already used by ${bandLayouts.get(key)} in band ${s.band.id}; pick another archetype or justify it in deck.json layoutRepeats`);
+  }
   const pairs = new Map();
   for (const s of stories) {
     const key = `${s.narrative?.structure} + ${archetypeOf(s.layout) ?? s.layout}`;

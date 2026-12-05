@@ -60,6 +60,18 @@ measured data, and voice when available. Run both story checks, applicable refre
 preview every evidence-backed slide and open its button to verify the excerpt, and run layout-provided tests
 and performance guard. Report unavailable validation; never invent evidence or dispatch workflows.
 
+Structure (mandatory, reviewed in phase 7):
+
+- Hero: the title slide is the only slide in its own band; it never shares a row with `intro` or a header.
+- Flow: at least one animated flow explainer shows how an AW runs end to end (trigger → activation gates →
+  read-only agent → threat detection → write-scoped safe outputs → human gate → outcome) with `aw.lanes`,
+  `aw.process` and `aw.cues`, stepped beat by beat. Add one per band whose mechanics differ (`workflow_run`
+  repair loop, cross-repo hand-off). A static row of boxes is not a flow.
+- Inspiration: one header-less concept interlude (`concept-style.md`) between the inventory and the first
+  workflow band, stating the thesis as a problem/answer with one live metaphor and no data.
+- Diversity: no two slides in a band share a `slide-patterns.md` archetype, and adjacent slides never share
+  a layout, even across bands. Shared data tables are fine; a shared per-AW slide factory is not a design.
+
 <!-- instruction-prefix-end -->
 
 ## 1. Research the context
@@ -117,6 +129,12 @@ README-like files):
 gh aw list --json                                  # workflow, engine_id, compiled, labels, on, source
 gh aw health --days 30 --json                      # runs and success rates per workflow
 ```
+
+Both need a local checkout of the target repository. When researching other repositories (a multi-repo
+deck), clone them read-only into scratch, or fall back to the Actions API:
+`gh api "repos/$OWNER_REPO/actions/workflows/<file>.lock.yml/runs?per_page=100&created=>=<date>"`. Record
+each AW's repository slug in `inventory.json`; evidence permalinks may point at any of them
+(`refresh/evidence.mjs` resolves each pin in its own repository).
 
 From each source's front matter record: id, `name`, `description`, `on` (trigger kind: schedule, event,
 slash command, label, manual; schedule in words), `engine`, `tools`, `safe-outputs` kinds, `permissions`,
@@ -181,17 +199,31 @@ below is the default deck arc; per-AW slides take their headline from the thesis
 
 Deck skeleton (`deck.json` bands and slide ids; non-AW slides need no dossier):
 
-1. Title: repository name and the thesis.
+1. Title (its own band, e.g. `group: "title"` in `SOLO` with its own `THEME`): repository name and the
+   thesis. Nothing else shares its row; `intro` starts the next band.
 2. Context: what the repository builds and for whom; measured activity strip.
 3. Inventory: every AW as a tile coloured by cluster, triggers on a 24 h clock (event vs schedule), counts.
-4. One band per cluster: header (problem), then one slide per AW.
-5. Hand-offs: where one AW's output is another's input (an issue filed by A, assigned by B, fixed by the
-   coding agent, reviewed by C), from shared labels, footers and triggers.
-6. Guardrails: aggregate permissions, safe outputs, network and threat detection across the fleet, with
+4. Inspiration (header-less `SOLO` interlude, `concept-style.md`): the thesis as a problem/answer statement
+   with one live metaphor drawn from the repository's own context (e.g. "every red build is an unopened
+   letter"). No numbers, no workflow names; it is the breath before the bands.
+5. How an AW runs (flow explainer): one AW, ideally the most representative, traced end to end through
+   swimlanes for the activation, agent (read-only tools) and safe-output (write-scoped) jobs, with a
+   travelling token and one stepped beat per stage, ending at the human gate and the merged/closed outcome.
+   Pin its `on:` + `safe-outputs:` excerpt as evidence.
+6. One band per cluster: header (problem), then one slide per AW, each a different archetype from
+   `slide-patterns.md` (see phase 6). A band whose AWs work differently (a `workflow_run` repair loop, a
+   cross-repo hand-off, a slash-command dialogue) gets its own flow slide for that mechanism.
+7. Hand-offs: where one AW's output is another's input (an issue filed by A, assigned by B, fixed by the
+   coding agent, reviewed by C), from shared labels, footers and triggers; draw it as a flow, not a table.
+8. Guardrails: aggregate permissions, safe outputs, network and threat detection across the fleet, with
    evidence.
-7. Results: window totals that the per-AW refresh skills already measure (no new queries).
-8. Finale: gaps (clusters without AWs, top pain points left), next workflows to add, the docs link the
+9. Results: window totals that the per-AW refresh skills already measure (no new queries).
+10. Finale: gaps (clusters without AWs, top pain points left), next workflows to add, the docs link the
    content rules allow.
+
+Record each slide's archetype in its dossier `layout` and list the bands in `deck.json`: `story/check.mjs`
+fails when two slides in a planned band share an archetype. Repeat one only with a reason in that band's
+`layoutRepeats` (`{"<archetype>": "<why>"}`), and never on adjacent slides.
 
 Every slide states one claim as its headline (an outcome, not the workflow name); the workflow name is the
 kicker. Band order and transitions follow the band arcs, not just the pipeline.
@@ -238,20 +270,36 @@ Per AW, run stage 5 (`story-delight.md`): at least three concepts, one selected,
 through slide mechanics. Check the deck inventory (`node .github/skills/cracktro/story/check.mjs --inventory
 "$TMPDIR/cracktro-default/stories"`) before selecting, so no two slides share a metaphor world.
 
-Keep `deck.js` data-driven: one `AW` table (one row per slide: id, cluster, thesis, trigger, engine, safe
-outputs, `MEAS` numbers, window, snapshot, sample, evidence config) and one `awSlide(row)` factory. Refresh
-skills edit rows, never layout code. The factory is the five-star baseline; the selected concept lives in the
-row's per-row hook (its own layout, steps and motion) whenever it is more than five-star.
+Keep the data in one `AW` table (one row per slide: id, cluster, thesis, trigger, engine, safe outputs,
+`MEAS` numbers, window, snapshot, sample, evidence config) so refresh skills edit rows, never layout code.
+Do not render the rows through one shared layout: each row names its selected concept's builder (its own
+layout, steps and motion), and two slides that differ only in their data are the anti-pattern this deck must
+avoid. Share small parts (kicker, measured strip, evidence config) through helpers, not whole slides.
 
-`awSlide` baseline anatomy, 1920x1080, steps on Right/Space (one step per beat):
+Choose archetypes per band before writing code: list the band's slides with a different `slide-patterns.md`
+archetype each (for example a Code ↔ consequence split, then a Measured chart, then a Scenario console) and
+vary the step engine too (stepped beats, scrub, click-to-explore, race). Before reaching for a box diagram,
+check whether the AW's mechanism is the story: then it is a flow slide.
+
+Every AW slide carries:
 
 1. Kicker (workflow name, trigger chip, engine) and the thesis headline.
-2. Flow: trigger, agent with its tools, safe outputs, human gate, outcome; animated SVG
-   (`EDGES`/`SEQ`/`LANE`, `mechanics.md`), the AW's cluster accent.
+2. Its selected concept's body (archetype from the dossier `layout`), in the AW's cluster accent.
 3. Measured strip: `MEASURED · <WINDOW> · snapshot <date>` plus 2 to 4 numbers, or an `ILLUSTRATIVE` label.
 4. A per-row pinned `evidence:` config that renders the top-right button; verify the button and excerpt in
    preview. Bundling an excerpt without passing it to the slide is not sufficient. Optional
    `/agentic-workflows` prompt line.
+
+Flow slides explain, they do not decorate. Build them with `aw.lanes` (one lane per job: activation, agent,
+detection, safe outputs; a human lane for the gate), `aw.process` (stage boxes and edges) and `aw.cues`
+(one beat per Right/Space: a token travels the edge, the active stage lights up, a caption says what happens
+and why, e.g. "the agent can only read; the write happens in a separate job with its own token"). Show the
+permission boundary between the read-only agent job and the write-scoped safe-output job, the threat
+detection checkpoint, and where a human approves. A one-line row of static boxes fails review.
+
+Icons: use only names in the runtime's `aw.icons` (check `Object.keys(CracktroDeck.aw.icons)` in preview);
+an unknown name throws when the slide builds. The runtime `h()` sets attributes as properties when they
+exist on the element; use `innerHTML` for raw SVG markup.
 
 For a history or team story, use the runtime patterns in `slide-patterns.md` "Stepped timeline and crew
 clusters": `aw.history` for dated milestones, optionally synchronized with `aw.activity` for daily counts,
@@ -269,8 +317,8 @@ For every slide, in the same change:
   `## Story` block, plus its row in `data-refresh.md` and its Exception bullet in `content-rules.md`.
 - Evidence permalinks pinned with `refresh/evidence.mjs`; the test allowlist when tests exist.
 - Voice clip when the layout marks voice available (`voice.md`).
-- `TOURS`: `short` (title, context, inventory, one AW per band, finale) and `full`; include the solo title
-  group explicitly in `full`.
+- `TOURS`: `short` (title, context, inventory, inspiration, the flow explainer, one AW per band, finale) and
+  `full`; include the solo title and inspiration groups explicitly in `full`.
 
 Replace the scaffold's starter slides; keep `index.html` meta pointing at the layout's `url`.
 
@@ -280,6 +328,13 @@ Replace the scaffold's starter slides; keep `index.html` meta pointing at the la
   change requests. `node .github/skills/cracktro/story/check.mjs "$TMPDIR/cracktro-default/stories"` and
   `node .github/skills/cracktro/story/check.mjs` (persisted `refresh/` blocks) exit 0.
 - `node --check` each edited JS file; `node .github/skills/cracktro/refresh/evidence.mjs` exits 0.
+- Structure check in preview (fail and fix, do not report):
+  - `CracktroDeck.deck().slides[0].group` is used by no other slide, and its row has no band header.
+  - One header-less inspiration interlude sits before the first workflow band.
+  - At least one flow explainer steps through activation → agent → detection → safe outputs → human gate;
+    each band with a distinct mechanism has its own.
+  - A table of slide → band → archetype (from `--inventory`) shows no archetype twice in a band and no two
+    adjacent slides alike; captures of a band's slides side by side do not look like the same template.
 - Re-run each refresh query once and compare with the slide's numbers.
 - Preview loop (`SKILL.md`): open every slide, step to its last step, capture `.stage`; on each
   evidence-backed slide, open the top-right button and verify its highlighted excerpt and source link. Check

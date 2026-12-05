@@ -6,6 +6,9 @@
       "id": "process",
       "arc": "Scheduled issue hand-offs evolve into direct pull requests, then a self-correcting documentation loop reveals where a human still needs to step in.",
       "slides": ["daily-improvers", "docs-that-heal"],
+      "layoutRepeats": {
+        "Swimlane hand-off loop": "Legacy pair: both slides were authored before band layout diversity was enforced; the improvers lanes hand off between agents, the docs loop heals itself. Rework one when either slide is next refreshed."
+      },
       "transitions": [
         "From scheduled findings handed off as issues to documentation that learns from the updater: the next question is where automation needs a human."
       ]
