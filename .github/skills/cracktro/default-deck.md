@@ -29,7 +29,7 @@ Paths use gh-aw's layout; substitute the layout's `deck`, `slides` and skill dir
 
 | # | Phase | Output |
 |---|---|---|
-| 1 | Research the context | `context.md` brief |
+| 1 | Research the context and sniff the brand | `context.md` brief, `brand.json` |
 | 2 | Inventory AWs and Actions | `inventory.json` |
 | 3 | Recover intent and mine evidence (`storytelling.md` stages 1–2) | dossier `intent`, `evidence[]`; evidence ranges in `inventory.json` |
 | 4 | Cluster, discover stories, compose the arc (stages 3–4) | `clusters.json`, dossier `narrative`, `deck.json` (gate) |
@@ -83,6 +83,20 @@ Write `context.md`, at most 15 lines:
   lines); never logos or third-party marks.
 - Sound mood: tempo, mode, texture (for example 92 bpm, dorian, soft pads with plucks).
 - Thesis: one sentence the talk proves ("Agents keep <product> <promise> while the team <does what>").
+- Brand: the product landing page and what `brand.json` found (primary, ramps, fonts); see below.
+
+Sniff the product brand from its landing page: `homepageUrl`, else the product site the README or docs link
+first (for an org of many repositories, the product's own site, for example `https://dotnet.microsoft.com/en-us/`).
+Ask the user when no public landing page is evident; never guess one.
+
+```bash
+node .github/skills/cracktro/refresh/brand.mjs "<landing-url>" > brand.json
+```
+
+It reads the page and up to four same-origin stylesheets, then reports `primary`, colour `ramps`
+(`--<family>-primary|shade-N|tint-N` tokens), the most frequent chromatic `colors`, `fonts`, and a `skin`
+seed: `base` and `pal` from the primary's darkest shades, `accents` and `uiAccent` from ramp tints that keep
+4.5:1 on that base. Keep `brand.json` with the deck data; rerun it when the site changes.
 
 When history or team composition can support the deck thesis, record dated public milestones and aggregate
 team roles with sources, windows and snapshot dates. For an activity grid, collect reproducible daily counts
@@ -184,7 +198,16 @@ visualization illustrative.
 
 ## 5. Design the skin and synth
 
-Visual (`brand.md`, `theme.md`): one skin derived from `context.md`, first in `SKINS`.
+Visual (`brand.md`, `theme.md`): one skin derived from `context.md` and `brand.json`, first in `SKINS`, named
+after the product.
+
+- Brand: `skin.base` and `skin.pal` set the dark canvas and glows, `skin.uiAccent` the chrome `--ui-accent`
+  and title gradient hue; band accents come from `skin.accents`, matched to the semantic hues (`brand.md`),
+  and never red against green for opposing states. The brand tints the deck; it does not replace the rules:
+  neutral text, one accent hue per slide, no logos, marks or mascots of the product.
+- Fonts: use a sniffed family only when it is OFL or similarly licensed and you ship it with its licence
+  under the deck's `fonts/`; otherwise keep Mona Sans and Monaspace.
+- Keep a neutral fallback skin (the starter's) second in `SKINS` for projectors and print.
 
 - Pattern from the motifs: structured or infrastructure `grid`; data or science `dots`; security or
   compliance `cross`; writing or docs `lines`; calm or minimal `none`. Angle and `cell` echo the motif
