@@ -33,7 +33,7 @@ const { isProbingNoopMessage, validateCreatePullRequestIntent, validatePushToPul
 const { globPatternToRegex } = require("./glob_pattern_helpers.cjs");
 const { resolveInvocationContext } = require("./invocation_context_helpers.cjs");
 const { lstatGuard, normalizeGuardedPath, resolveWorkspaceOrTmpPath, validateUploadSourcePath, readGuardedFile, writeGuardedFile } = require("./symlink_guard.cjs");
-const { resolveIssueArtifactPaths } = require("./issue_artifacts.cjs");
+const { resolveIssueArtifactPaths, resolveCreateIssueArtifactMax } = require("./issue_artifacts.cjs");
 const { validateValueAgainstSchema } = require("./schema-validation.cjs");
 const { resolveDataSchema } = require("./data_schema_normalizer.cjs");
 const { normalizeBlankOptionalFields } = require("./optional_field_normalizer.cjs");
@@ -463,6 +463,10 @@ function createHandlers(server, appendSafeOutput, config = {}) {
    */
   function getExplicitMax(type) {
     const toolConfig = getSafeOutputsToolConfig(config, type);
+    if (type === "create_issue_artifact") {
+      if (typeof toolConfig?.max === "string" && toolConfig.max.trim() === "") return 5;
+      return resolveCreateIssueArtifactMax(toolConfig?.max);
+    }
     if (!toolConfig || typeof toolConfig !== "object") return null;
     if (!("max" in toolConfig)) return null;
     const maxVal = toolConfig.max;
@@ -3249,6 +3253,18 @@ function createHandlers(server, appendSafeOutput, config = {}) {
       `To close a specific pull request, supply pull_request_number explicitly.`,
   });
 
+  const recordIssueArtifact = createTriggeringContextHandler({
+    toolName: "create_issue_artifact",
+    explicitNumberFields: [],
+    contextType: "issue",
+    buildErrorMessage: eventName => `create_issue_artifact requires a triggering issue; "${eventName}" is not an issue event. Configure a fixed target or target: '*' with issue_number.`,
+  });
+  const createIssueArtifactHandler = args => {
+    const artifactConfig = getSafeOutputsToolConfig(config, "create_issue_artifact");
+    const [artifact] = resolveIssueArtifactPaths([args?.artifact], 1, artifactConfig.max_size, "create_issue_artifact", artifactConfig.allowed_types);
+    return recordIssueArtifact({ ...args, artifact });
+  };
+
   /**
    * Handler for merge_pull_request tool.
    * Per Safe Outputs Specification MCE1: validates PR context on egress when no
@@ -3401,6 +3417,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     submitPullRequestReviewHandler,
     dismissPullRequestReviewHandler,
     updateIssueHandler,
+    createIssueArtifactHandler,
     updatePullRequestHandler,
     closePullRequestHandler,
     mergePullRequestHandler,

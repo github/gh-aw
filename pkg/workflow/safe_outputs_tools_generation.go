@@ -392,6 +392,9 @@ func computeRequiredFieldAdditions(safeOutputs *SafeOutputsConfig) map[string][]
 	if safeOutputs.CreateIssues != nil && safeOutputs.CreateIssues.RequireTemporaryID {
 		additions["create_issue"] = []string{"temporary_id"}
 	}
+	if safeOutputs.CreateIssueArtifact != nil && safeOutputs.CreateIssueArtifact.Target == "*" {
+		additions["create_issue_artifact"] = []string{"issue_number"}
+	}
 	if safeOutputs.CreatePullRequests != nil && safeOutputs.CreatePullRequests.RequireTemporaryID {
 		additions["create_pull_request"] = []string{"temporary_id"}
 	}

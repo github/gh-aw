@@ -188,6 +188,7 @@ function attachHandlers(tools, handlers, logger) {
     submit_pull_request_review: handlers.submitPullRequestReviewHandler,
     dismiss_pull_request_review: handlers.dismissPullRequestReviewHandler,
     update_issue: handlers.updateIssueHandler,
+    create_issue_artifact: handlers.createIssueArtifactHandler,
     update_pull_request: handlers.updatePullRequestHandler,
     close_pull_request: handlers.closePullRequestHandler,
     merge_pull_request: handlers.mergePullRequestHandler,

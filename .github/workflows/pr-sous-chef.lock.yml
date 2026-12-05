@@ -1763,6 +1763,22 @@ jobs:
                 },
                 "collapseData": true
               },
+              "create_issue_artifact": {
+                "defaultMax": 1,
+                "fields": {
+                  "artifact": {
+                    "required": true,
+                    "type": "object"
+                  },
+                  "issue_number": {
+                    "issueNumberOrTemporaryId": true
+                  },
+                  "repo": {
+                    "type": "string",
+                    "maxLength": 256
+                  }
+                }
+              },
               "create_project": {
                 "defaultMax": 1,
                 "fields": {

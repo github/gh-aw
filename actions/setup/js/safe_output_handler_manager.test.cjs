@@ -562,7 +562,7 @@ describe("Safe Output Handler Manager", () => {
         const result = await processMessages(handlers, messages);
 
         expect(callOrder).toEqual(["add_comment", "create_issue"]);
-        expect(result.temporaryIdMap.aw_track1).toEqual({ repo: "owner/tracker", number: 99 });
+        expect(result.temporaryIdMap.aw_track1).toEqual({ repo: "owner/tracker", number: 99, producerType: "create_issue" });
         expect(result.outputsWithUnresolvedIds).toEqual([
           {
             type: "add_comment",
@@ -1367,7 +1367,7 @@ describe("Safe Output Handler Manager", () => {
       );
       expect(result.success).toBe(true);
       expect(handler).toHaveBeenCalledTimes(3);
-      expect(result.temporaryIdMap.aw_duplicate).toEqual({ repo: "owner/repo", number: 42, url: "https://github.com/owner/repo/issues/42" });
+      expect(result.temporaryIdMap.aw_duplicate).toEqual({ repo: "owner/repo", number: 42, producerType: "create_issue", url: "https://github.com/owner/repo/issues/42" });
       expect(result.outputsWithUnresolvedIds).toEqual([]);
       expect(onItemCreated).toHaveBeenCalledTimes(1);
       expect(result.results[0]).toMatchObject({ success: true, deferred: false, result: { dropped_duplicate: true, number: 42 } });
@@ -1584,6 +1584,17 @@ describe("Safe Output Handler Manager", () => {
 
       expect(assignHandler).toHaveBeenCalledTimes(1);
       expect(result.results[0].success).toBe(true);
+    });
+
+    it.each(["success", "warning", "failure", "skipped", ""])("requires a successful detector verdict for issue artifacts (got %j)", async conclusion => {
+      process.env.GH_AW_DETECTION_CONCLUSION = conclusion;
+      const handler = vi.fn().mockResolvedValue({ success: true });
+      const result = await processMessages(new Map([["create_issue_artifact", handler]]), [{ type: "create_issue_artifact", artifact: { name: "Notes", body: "Details" } }]);
+
+      const success = conclusion === "success";
+      expect(handler).toHaveBeenCalledTimes(success ? 1 : 0);
+      expect(result.results[0]).toMatchObject({ success });
+      if (!success) expect(result.results[0].cancelled).toBe(true);
     });
 
     it.each(["threat_detected", "", "unknown_reason"])("never applies any output when detection conclusion is failure with reason '%s' (defence in depth)", async reason => {

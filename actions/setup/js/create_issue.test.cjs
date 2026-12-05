@@ -275,7 +275,7 @@ describe("create_issue", () => {
       );
 
       expect(result.success).toBe(true);
-      expect(result.temporaryIdMap.aw_duplicate).toEqual({ repo, number: 42, url });
+      expect(result.temporaryIdMap.aw_duplicate).toEqual({ repo, number: 42, producerType: "create_issue", url });
       expect(result.results.find(item => item.result?.dropped_duplicate)?.result).toMatchObject({ success: true, dedup_source: source, temporaryId: "aw_duplicate", repo, number: 42, url });
       expect(mockGithub.rest.issues.create).toHaveBeenCalledTimes(source === "repo-level" ? 1 : 2);
       expect(mockGithub.rest.issues.create).toHaveBeenCalledWith(expect.objectContaining({ title: "Follow-up", body: expect.stringContaining("Follow-up for #42") }));
@@ -1801,8 +1801,8 @@ describe("create_issue", () => {
 
       expect(result.results[0].result).toMatchObject({ grouped: true, temporaryId: "aw_grouped", repo: "test-owner/test-repo", number: 99, url: "https://github.com/test-owner/test-repo/issues/99" });
       expect(result.results[1].result).toMatchObject({ dropped_duplicate: true, temporaryId: "aw_duplicate", repo: "test-owner/test-repo", number: 99, url: "https://github.com/test-owner/test-repo/issues/99" });
-      expect(result.temporaryIdMap.aw_grouped).toEqual({ repo: "test-owner/test-repo", number: 99, url: "https://github.com/test-owner/test-repo/issues/99" });
-      expect(result.temporaryIdMap.aw_duplicate).toEqual({ repo: "test-owner/test-repo", number: 99, url: "https://github.com/test-owner/test-repo/issues/99" });
+      expect(result.temporaryIdMap.aw_grouped).toEqual({ repo: "test-owner/test-repo", number: 99, producerType: "create_issue", url: "https://github.com/test-owner/test-repo/issues/99" });
+      expect(result.temporaryIdMap.aw_duplicate).toEqual({ repo: "test-owner/test-repo", number: 99, producerType: "create_issue", url: "https://github.com/test-owner/test-repo/issues/99" });
       expect(result.outputsWithUnresolvedIds).toEqual([]);
       expect(onItemCreated).toHaveBeenCalledOnce();
       expect(onItemCreated).toHaveBeenCalledWith(expect.objectContaining({ type: "create_issue", url: "https://github.com/owner/repo/issues/99#issuecomment-456" }));

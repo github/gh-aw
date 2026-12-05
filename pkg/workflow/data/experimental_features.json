@@ -114,6 +114,12 @@
       "docs": ["/reference/experiments/"]
     },
     {
+      "id": "create-issue-artifact",
+      "name": "Create issue artifact safe output",
+      "compiler_warning": "create-issue-artifact",
+      "docs": ["/reference/safe-outputs/"]
+    },
+    {
       "id": "merge-pull-request",
       "name": "merge-pull-request safe output",
       "compiler_warning": "merge-pull-request",
