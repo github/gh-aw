@@ -113,6 +113,7 @@ Use the task routes above first. This inventory is not required startup context.
 - `.github/aw/debug-agentic-workflow.md`
 - `.github/aw/debug-bootstrap.md`
 - `.github/aw/debug-compilation.md`
+- `.github/aw/debug-evidence-triage.md`
 - `.github/aw/debug-live-testing.md`
 - `.github/aw/debug-model-engine-misconfiguration.md`
 - `.github/aw/debug-playbook.md`
