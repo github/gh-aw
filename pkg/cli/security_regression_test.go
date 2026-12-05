@@ -66,6 +66,7 @@ func TestSecurityCLICommandInjectionPrevention(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			// Check if the workflow name contains unsafe shell characters
 			unsafeChars := []string{";", "`", "$", "|", "&", "<", ">"}
 			foundUnsafe := false
@@ -222,6 +223,7 @@ func TestSecurityCLIUnsafeFlagCombinations(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			// Verify the configuration can be constructed and used
 			config := tt.config
 
