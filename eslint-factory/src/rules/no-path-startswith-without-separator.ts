@@ -15,8 +15,8 @@ export const noPathStartsWithoutSeparatorRule = createRule({
     schema: [],
     messages: {
       noBarePathPrefix:
-        "startsWith() with a bare directory path also matches sibling directories (e.g. /work/repo-evil starts with /work/repo). Compare against `root.endsWith(path.sep) ? root : root + path.sep` (and allow `=== root` separately), or use path.relative() and reject `relative === '..'`, `relative.startsWith('..' + path.sep)`, or `path.isAbsolute(relative)`.",
-      appendSeparator: "Append the path separator (and handle the root directory separately).",
+        "startsWith() with bare directory path `{{name}}` also matches sibling directories (e.g. /work/repo-evil starts with /work/repo). Compare against `root.endsWith(path.sep) ? root : root + path.sep` (and allow `=== root` separately), or use path.relative() and reject `relative === '..'`, `relative.startsWith('..' + path.sep)`, or `path.isAbsolute(relative)`.",
+      appendSeparator: "Ensure the path ends with a separator (and handle the root directory separately).",
     },
   },
   defaultOptions: [],
@@ -119,6 +119,10 @@ export const noPathStartsWithoutSeparatorRule = createRule({
       const binding = pathCallMethod(node);
       if (!binding) return false;
       const [module, method] = binding.split(":");
+      const firstArgument = node.arguments[0];
+      if ((method === "normalize" || (method === "resolve" && node.arguments.length === 1)) && firstArgument?.type === "Literal" && (firstArgument.value === "/" || (module === "win32" && firstArgument.value === "\\"))) {
+        return true;
+      }
       if (method === "join") {
         const lastArgument = node.arguments[node.arguments.length - 1];
         return lastArgument != null && isPathSeparator(lastArgument, module);
@@ -172,10 +176,15 @@ export const noPathStartsWithoutSeparatorRule = createRule({
         const arg = node.arguments[0];
         if (arg && isBarePathValue(arg)) {
           const separator = suggestionSeparator(arg);
+          let rootName = "pathRoot";
+          while (separator?.split(".")[0] === rootName) rootName += "_";
           context.report({
             node: arg,
             messageId: "noBarePathPrefix",
-            suggest: separator ? [{ messageId: "appendSeparator", fix: fixer => fixer.insertTextAfter(arg, ` + ${separator}`) }] : undefined,
+            data: { name: sourceCode.getText(arg) },
+            suggest: separator
+              ? [{ messageId: "appendSeparator", fix: fixer => fixer.replaceText(arg, `((${rootName}) => ${rootName}.endsWith(${separator}) ? ${rootName} : ${rootName} + ${separator})(${sourceCode.getText(arg)})`) }]
+              : undefined,
           });
         }
       },

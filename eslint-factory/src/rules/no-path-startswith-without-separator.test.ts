@@ -1,4 +1,4 @@
-import { RuleTester } from "eslint";
+import { Linter, RuleTester } from "eslint";
 import { describe, expect, it } from "vitest";
 import { noPathStartsWithoutSeparatorRule } from "./no-path-startswith-without-separator";
 
@@ -23,6 +23,9 @@ describe("no-path-startswith-without-separator", () => {
         `const root = path.join(base, "a" + "/" + path.sep); dest.startsWith(root);`,
         `const root = path.join(base, path.sep); dest.startsWith(root);`,
         `const root = path.normalize("/work/repo/"); dest.startsWith(root);`,
+        `dest.startsWith(path.resolve("/"));`,
+        `const root = path.resolve("/"); dest.startsWith(root);`,
+        `dest.startsWith(path.normalize("/"));`,
         `if (path.resolve(target).startsWith("/tmp/gh-aw/")) {}`,
         `function f(root) { return file.startsWith(root); }`,
         `const prefix = "github/gh-aw/"; s.startsWith(prefix);`,
@@ -70,6 +73,9 @@ describe("no-path-startswith-without-separator", () => {
         `const { join: j, sep } = require("path"); dest.startsWith(j(root, sep));`,
         `const path = require("path"); dest.startsWith(path.posix.normalize("/repo/"));`,
         `const path = require("path"); dest.startsWith(path.win32.join(root, path.win32.sep));`,
+        `const path = require("path"); dest.startsWith(path.win32.resolve("/")); dest.startsWith(path.win32.normalize("/"));`,
+        String.raw`const p = require("path/win32"); dest.startsWith(p.resolve("\\")); dest.startsWith(p.normalize("\\"));`,
+        `const { resolve } = require("path/posix"); dest.startsWith(resolve("/"));`,
         String.raw`const p = require("path/win32"); dest.startsWith(p.normalize("C:\\repo\\")); dest.startsWith(p.join(root, "\\"));`,
         String.raw`const { join } = require("node:path/win32"); dest.startsWith(join(root, "\\"));`,
         `const path = require("path"); dest.startsWith(path.join(root, "/"));`,
@@ -107,11 +113,13 @@ describe("no-path-startswith-without-separator", () => {
         "const p = require('path'); dest.startsWith(p.win32.join(root, `${name}/`));",
         `const p = require("path"); dest.startsWith(p.win32.join(root, p.posix.sep));`,
         `const { "resolve": r } = require("path"); dest.startsWith(r(root));`,
+        `const path = require("path"); dest.startsWith(path.resolve("/", "child"));`,
+        String.raw`const p = require("path/posix"); dest.startsWith(p.resolve("\\"));`,
       ].map((code, index) => ({
         code,
         errors: Array.from({ length: index === 2 ? 2 : 1 }, () => ({
           messageId: "noBarePathPrefix",
-          suggestions: [0, 3, 4, 8, 9, 10, 11, 12, 13, 16, 17, 18, 19, 20, 21].includes(index) ? 1 : 0,
+          suggestions: [0, 3, 4, 8, 9, 10, 11, 12, 13, 16, 17, 18, 19, 20, 21, 23, 24].includes(index) ? 1 : 0,
         })),
       })),
     });
@@ -146,21 +154,90 @@ describe("no-path-startswith-without-separator", () => {
       invalid: [
         {
           code: `const nodePath = require("node:path"); dest.startsWith(nodePath.resolve(root));`,
-          errors: [{ messageId: "noBarePathPrefix", suggestions: [{ messageId: "appendSeparator", output: `const nodePath = require("node:path"); dest.startsWith(nodePath.resolve(root) + nodePath.sep);` }] }],
+          errors: [
+            {
+              messageId: "noBarePathPrefix",
+              data: { name: "nodePath.resolve(root)" },
+              suggestions: [{ messageId: "appendSeparator", output: `const nodePath = require("node:path"); dest.startsWith(((pathRoot) => pathRoot.endsWith(nodePath.sep) ? pathRoot : pathRoot + nodePath.sep)(nodePath.resolve(root)));` }],
+            },
+          ],
         },
         {
           code: `const p = require("path"); dest.startsWith(p.win32.join(root));`,
-          errors: [{ messageId: "noBarePathPrefix", suggestions: [{ messageId: "appendSeparator", output: `const p = require("path"); dest.startsWith(p.win32.join(root) + p.win32.sep);` }] }],
+          errors: [
+            {
+              messageId: "noBarePathPrefix",
+              data: { name: "p.win32.join(root)" },
+              suggestions: [{ messageId: "appendSeparator", output: `const p = require("path"); dest.startsWith(((pathRoot) => pathRoot.endsWith(p.win32.sep) ? pathRoot : pathRoot + p.win32.sep)(p.win32.join(root)));` }],
+            },
+          ],
         },
         {
           code: `const { resolve } = require("path"); dest.startsWith(resolve(root));`,
-          errors: [{ messageId: "noBarePathPrefix", suggestions: 0 }],
+          errors: [{ messageId: "noBarePathPrefix", data: { name: "resolve(root)" }, suggestions: 0 }],
         },
         {
           code: `const p = require("path"); const root = p.resolve(base); function f(p) { dest.startsWith(root); }`,
-          errors: [{ messageId: "noBarePathPrefix", suggestions: 0 }],
+          errors: [{ messageId: "noBarePathPrefix", data: { name: "root" }, suggestions: 0 }],
+        },
+        {
+          code: `const pathRoot = require("path"); url.startsWith(pathRoot.resolve(root));`,
+          errors: [
+            {
+              messageId: "noBarePathPrefix",
+              data: { name: "pathRoot.resolve(root)" },
+              suggestions: [{ messageId: "appendSeparator", output: `const pathRoot = require("path"); url.startsWith(((pathRoot_) => pathRoot_.endsWith(pathRoot.sep) ? pathRoot_ : pathRoot_ + pathRoot.sep)(pathRoot.resolve(root)));` }],
+            },
+          ],
         },
       ],
     });
+  });
+
+  it("preserves root separators and evaluates suggested path calls once", () => {
+    const linter = new Linter();
+    for (const [platform, cases] of [
+      [
+        "posix",
+        [
+          ["/", "/child", true],
+          ["/work/repo", "/work/repo/child", true],
+          ["/work/repo", "/work/repo-evil", false],
+          ["/work/repo", "/work/repo", false],
+        ],
+      ],
+      [
+        "win32",
+        [
+          ["C:\\", "C:\\child", true],
+          ["C:\\repo", "C:\\repo\\child", true],
+          ["C:\\repo", "C:\\repo-evil", false],
+          ["C:\\repo", "C:\\repo", false],
+        ],
+      ],
+    ] as const) {
+      const code = `const path = require("path"); result = dest.startsWith(path.${platform}.resolve(next()));`;
+      const [diagnostic] = linter.verify(code, {
+        languageOptions: { ecmaVersion: 2022, sourceType: "commonjs" },
+        plugins: { test: { rules: { rule: noPathStartsWithoutSeparatorRule } } },
+        rules: { "test/rule": "error" },
+      });
+      const fix = diagnostic.suggestions![0].fix;
+      const output = code.slice(0, fix.range[0]) + fix.text + code.slice(fix.range[1]);
+      for (const [root, dest, expected] of cases) {
+        let calls = 0;
+        const result = Function(
+          "require",
+          "dest",
+          "next",
+          `let result; ${output} return result;`
+        )(require, dest, () => {
+          calls++;
+          return root;
+        });
+        expect(result).toBe(expected);
+        expect(calls).toBe(1);
+      }
+    }
   });
 });
