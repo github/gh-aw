@@ -50,6 +50,7 @@ fragment; never send literal `../` segments as the API `path`:
 | Bootstrap | `.github/aw/debug-bootstrap.md` |
 | Scenario index | `.github/aw/debug-scenarios.md` |
 | Shared strategy | `.github/aw/debug-agentic-workflow.md` |
+| Evidence triage | `.github/aw/debug-evidence-triage.md` |
 | Compilation | `.github/aw/debug-compilation.md` |
 | Live testing, only when permitted | `.github/aw/debug-live-testing.md` |
 | Post-patch health | `.github/aw/debug-workflow-health.md` |
@@ -183,6 +184,7 @@ own evidence checklists, not an independent execution policy.
 | [agentic-workflows agent](../agents/agentic-workflows.md), [embedded template](../../pkg/cli/data/agentic_workflows_agent.md) | Custom-agent routers with the same debugging path. |
 | [debug-agentic-workflow.md](debug-agentic-workflow.md) | Shared diagnosis, patching and execution scope. |
 | [debug-scenarios.md](debug-scenarios.md) | Intent index and capability-specific evidence routes. |
+| [debug-evidence-triage.md](debug-evidence-triage.md) | Existing-run evidence collection and first-failing-boundary isolation. |
 | [debug-compilation.md](debug-compilation.md) | Compile-only diagnostics, scanners, lock effects, and result contract. |
 | [debug-live-testing.md](debug-live-testing.md) | Branch preparation and bounded, authorized live testing; not loaded for ordinary diagnosis. |
 | [debug-workflow-health.md](debug-workflow-health.md) | Revision-aware verification of pushed fixes using existing runs. |

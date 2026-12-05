@@ -19,6 +19,7 @@ SCENARIOS = ROOT / ".github/aw/debug-scenarios.md"
 COMPILATION = ROOT / ".github/aw/debug-compilation.md"
 LIVE_TESTING = ROOT / ".github/aw/debug-live-testing.md"
 HEALTH = ROOT / ".github/aw/debug-workflow-health.md"
+TRIAGE = ROOT / ".github/aw/debug-evidence-triage.md"
 FIXTURES = json.loads((SKILL / "tests/fixtures.json").read_text())
 ANCHOR = "#model-and-engine-misconfiguration"
 
@@ -654,7 +655,7 @@ class GuidanceTests(unittest.TestCase):
     def test_specialized_guides_keep_links_and_legacy_anchors(self):
         self.assertEqual(heading_anchor("3. Audit the Supplied Run"), "3-audit-the-supplied-run")
         for source in (
-            SCENARIOS, COMPILATION, LIVE_TESTING, HEALTH, DEBUG_GUIDE, EVIDENCE_GUIDE,
+            SCENARIOS, COMPILATION, LIVE_TESTING, HEALTH, DEBUG_GUIDE, EVIDENCE_GUIDE, TRIAGE,
             ROOT / ".github/aw/analyzing-runs.md",
         ):
             for link in re.findall(r"\]\(([^)]+)\)", source.read_text()):
@@ -674,6 +675,15 @@ class GuidanceTests(unittest.TestCase):
             legacy_section = DEBUG_GUIDE.read_text().split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0]
             self.assertIn(f"]({target})", legacy_section)
             self.assertLessEqual(len(legacy_section.split()), 65)
+        for heading, target in (
+            ("Collect Existing Evidence", "debug-evidence-triage.md#collect-existing-evidence"),
+            ("Identify the First Failing Boundary", "debug-evidence-triage.md#identify-the-first-failing-boundary"),
+        ):
+            legacy_section = DEBUG_GUIDE.read_text().split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0]
+            self.assertIn(f"]({target})", legacy_section)
+            self.assertLessEqual(len(legacy_section.split()), 80)
+            self.assertIn(f"## {heading}\n", TRIAGE.read_text())
+        self.assertLessEqual(DEBUG_GUIDE.stat().st_size, 12000)
         self.assertIn("](debug-workflow-health.md)", (ROOT / ".github/aw/analyzing-runs.md").read_text())
 
     def test_debug_policy_has_explicit_owners_and_requested_scopes(self):
@@ -936,7 +946,7 @@ class GuidanceTests(unittest.TestCase):
         self.assertNotIn("failure_pass_complete", (ROOT / ".github/aw/analyzing-runs.md").read_text())
 
     def test_initial_and_specialized_guides_fit_full_file_api_reads(self):
-        for path in (BOOTSTRAP, DEBUG_GUIDE, SCENARIOS, COMPILATION, LIVE_TESTING, HEALTH, EVIDENCE_GUIDE):
+        for path in (BOOTSTRAP, DEBUG_GUIDE, SCENARIOS, COMPILATION, LIVE_TESTING, HEALTH, EVIDENCE_GUIDE, TRIAGE):
             with self.subTest(path=path.name):
                 self.assertLessEqual(path.stat().st_size, 20000)
         self.assertLessEqual(len(SCENARIOS.read_text().split()), 800)
@@ -1003,7 +1013,7 @@ class GuidanceTests(unittest.TestCase):
             self.assertIn(required, guide[capability:install])
 
     def test_session_search_uses_parent_run_not_job_url(self):
-        guide = DEBUG_GUIDE.read_text()
+        guide = TRIAGE.read_text()
         commands = re.findall(r"gh aw audit ([^\n`]*--search[^\n`]+)", guide)
         self.assertTrue(commands)
         for command in commands:
@@ -1080,7 +1090,7 @@ class GuidanceTests(unittest.TestCase):
         self.assertLessEqual(len(guide.split()), 1600)
 
     def test_canonical_audits_preserve_bootstrap_run_identity(self):
-        guide = DEBUG_GUIDE.read_text()
+        guide = TRIAGE.read_text()
         evidence = guide.split("## Collect Existing Evidence\n", 1)[1].split("\n## ", 1)[0]
         self.assertIn("do not reduce it to a bare ID", evidence)
         self.assertIn("including", evidence)
@@ -1483,14 +1493,21 @@ class GuidanceTests(unittest.TestCase):
                 self.assertIn(required, guide)
         routing = DEBUG_GUIDE.read_text()
         for required in (
-            "key_findings[].code", "playbook_url",
-            'gh aw audit "$RUN_URL" --no-baseline --timeout 2m --output AUDIT_DIR --json',
             "model_unavailable", "model_availability_unknown",
-            "cached `gh aw models`", "consolidated", "partial JSON",
+            "cached `gh aw models`", "consolidated",
         ):
             with self.subTest(routing=required):
                 self.assertIn(required, routing)
-        self.assertNotIn("debug-model-not-available.md", routing)
+        triage = TRIAGE.read_text()
+        for required in (
+            "key_findings[].code", "playbook_url",
+            'gh aw audit "$RUN_URL" --no-baseline --timeout 2m --output AUDIT_DIR --json',
+            "consolidated", "partial JSON",
+        ):
+            with self.subTest(triage=required):
+                self.assertIn(required, triage)
+        for text in (routing, triage):
+            self.assertNotIn("debug-model-not-available.md", text)
 
     def test_public_instruction_download_fallback(self):
         for path in (
@@ -1818,8 +1835,9 @@ class GuidanceTests(unittest.TestCase):
             "(debug-model-engine-misconfiguration.md)", checklist(full)
         )
         for section in ("Collect Existing Evidence", "Identify the First Failing Boundary"):
-            content = full.split(f"## {section}\n", 1)[1].split("\n## ", 1)[0]
-            self.assertIn(ANCHOR, content)
+            for text in (full, TRIAGE.read_text()):
+                content = text.split(f"## {section}\n", 1)[1].split("\n## ", 1)[0]
+                self.assertIn(ANCHOR, content)
         self.assertIn(f"debug-agentic-workflow.md{ANCHOR}", BOOTSTRAP.read_text())
 
     def test_docs_merged_example_labels_search_best_effort(self):

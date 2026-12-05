@@ -25,7 +25,7 @@
       "id": "enterprise_job_step",
       "prompt": "Explain this enterprise job failure using its full step URL. Do not edit.",
       "intent": "Investigate a specific run/job/step",
-      "route": "debug-agentic-workflow.md#collect-existing-evidence",
+      "route": "debug-evidence-triage.md#collect-existing-evidence",
       "required": "preserving the full URL"
     },
     {
