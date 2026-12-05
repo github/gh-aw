@@ -274,7 +274,7 @@ func TestLSPManagerGenerateInstallSteps_RubyVersionOverride(t *testing.T) {
 }
 
 func TestLSPManagerRuntimeRequirements_NodeBased(t *testing.T) {
-	// Node.js-based LSP servers (typescript, python/pyright, bash, php, yaml) should all
+	// Node.js-based LSP servers should all
 	// resolve to the "node" runtime — deduplicated to a single requirement.
 	manager := NewLSPManager(map[string]LSPServerConfig{
 		"typescript": {Command: "typescript-language-server", FileExtensions: map[string]string{".ts": "typescript"}},

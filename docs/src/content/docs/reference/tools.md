@@ -191,7 +191,6 @@ With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), ser
 | `bash` | Bash Language Server | `.sh`, `.bash`, `.command` | No |
 | `go` | gopls | `.go` | Yes |
 | `javascript` | TypeScript Language Server | `.js`, `.jsx`, `.mjs`, `.cjs` | Yes |
-| `php` | Intelephense | `.php`, `.phtml` | No |
 | `python` | Pyright | `.py`, `.pyi` | No |
 | `ruby` | Solargraph | `.rb`, `.rake`, `.gemspec` | No |
 | `rust` | rust-analyzer | `.rs` | No |

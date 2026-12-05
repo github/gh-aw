@@ -11,7 +11,7 @@ Use `tools.lsp.languages` to select built-in servers without specifying commands
 ```yaml
 tools:
   lsp:
-    languages: [bash, php, python, ruby, rust]
+    languages: [bash, python, ruby, rust]
 ```
 
 Agent LSP is enabled by default. `structural-diffs: true` only accepts `go`, `javascript`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
@@ -51,7 +51,6 @@ For the server keys below, the compiler injects the install step automatically. 
 |---|---|---|---|
 | `bash` | `5.4.0` | `npm install -g --ignore-scripts bash-language-server@5.4.0` | `bash-language-server` |
 | `go` | `0.18.1` | `go install golang.org/x/tools/gopls@v0.18.1` | `gopls` |
-| `php` | `1.14.1` | `npm install -g --ignore-scripts intelephense@1.14.1` | `intelephense` |
 | `python` | `1.1.399` | `npm install -g --ignore-scripts pyright@1.1.399` | `pyright-langserver` |
 | `ruby` | `0.50.0` | `gem install solargraph -v 0.50.0` | `solargraph` |
 | `rust` | n/a | `rustup component add rust-analyzer` | `rust-analyzer` |
@@ -167,7 +166,7 @@ Installing LSP servers requires network access to the appropriate package regist
 
 | Language | Ecosystem to add |
 |---|---|
-| `bash`, `php`, `python`, `typescript`, `yaml` | `node` |
+| `bash`, `python`, `typescript`, `yaml` | `node` |
 | `go` | `go` |
 | `ruby` | `ruby` |
 | `rust` | `rust` |

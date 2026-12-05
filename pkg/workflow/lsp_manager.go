@@ -303,15 +303,6 @@ var lspInstallSpecs = map[string]lspInstallSpec{
 		DefaultVersion:  "0.18.1",
 		RuntimeID:       "go",
 	},
-	"php": {
-		Command:            "intelephense",
-		Args:               []string{"--stdio"},
-		Languages:          map[string]map[string]string{"php": {".php": "php", ".phtml": "php"}},
-		StepName:           "Install PHP LSP dependencies",
-		NpmPackages:        []string{"intelephense"},
-		NpmPackageVersions: map[string]string{"intelephense": "1.14.1"},
-		RuntimeID:          "node",
-	},
 	"python": {
 		Command:            "pyright-langserver",
 		Args:               []string{"--stdio"},
