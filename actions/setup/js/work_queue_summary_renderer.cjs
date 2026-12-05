@@ -406,8 +406,9 @@ async function writeWorkQueueUpdateSummary(coreApi, state, commit, ledger = {}) 
   const count = updateCounts.get(coreApi.summary) || 0;
   if (count > MAX_UPDATE_SUMMARIES) return;
   updateCounts.set(coreApi.summary, count + 1);
-  const markdown = count === MAX_UPDATE_SUMMARIES ? UPDATES_CAPPED : (count === 0 ? UPDATES_HEADING : "") + renderWorkQueue(state, commit, ledger);
   try {
+    // Render inside the guard: the ledger write already succeeded, so no summary failure may surface as a publication failure.
+    const markdown = count === MAX_UPDATE_SUMMARIES ? UPDATES_CAPPED : (count === 0 ? UPDATES_HEADING : "") + renderWorkQueue(state, commit, ledger);
     await coreApi.summary.addRaw(markdown).write();
   } catch (error) {
     const warning = coreApi.warning || console.warn;

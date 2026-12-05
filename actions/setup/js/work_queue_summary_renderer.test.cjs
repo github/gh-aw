@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -92,6 +92,8 @@ describe("bounded work queue metadata renderer", () => {
     const ledger = { sha: "a".repeat(40), branch: "work-queue" };
     const s = work.work_id.slice(0, 8);
 
+    afterEach(() => vi.unstubAllEnvs());
+
     it("gives each ledger change a distinct title and provenance links", () => {
       const first = renderWorkQueue(replayTransactions(cancelled), cancelled.at(-1), ledger);
       const second = renderWorkQueue(replayTransactions(commented), commented.at(-1), { sha: "b".repeat(40), branch: "work-queue" });
@@ -119,39 +121,27 @@ describe("bounded work queue metadata renderer", () => {
       const replayed = replayTransactions(cancelled);
       const replayedComment = replayTransactions(commented);
       vi.stubEnv("GITHUB_SERVER_URL", "http://insecure.example");
-      try {
-        const insecure = renderWorkQueue(replayed, cancelled.at(-1), ledger);
-        expect(insecure).not.toContain("<a href");
-        expect(insecure).toContain("<code>aaaaaaa</code>");
-        expect(insecure).toContain("added by run 10");
-        expect(insecure).toContain("worker run 200");
-        expect(renderWorkQueue(replayedComment, commented.at(-1), ledger)).toContain(" · comment |");
-      } finally {
-        vi.unstubAllEnvs();
-      }
+      const insecure = renderWorkQueue(replayed, cancelled.at(-1), ledger);
+      expect(insecure).not.toContain("<a href");
+      expect(insecure).toContain("<code>aaaaaaa</code>");
+      expect(insecure).toContain("added by run 10");
+      expect(insecure).toContain("worker run 200");
+      expect(renderWorkQueue(replayedComment, commented.at(-1), ledger)).toContain(" · comment |");
     });
 
     it.each(['https://example.org"onmouseover="alert(1)', "https://example.org&#34;onmouseover=&#34;alert(1)"])("rejects unsafe hostname %s", server => {
       const state = replayTransactions(cancelled);
       vi.stubEnv("GITHUB_SERVER_URL", server);
-      try {
-        const summary = renderWorkQueue(state, cancelled.at(-1), ledger);
-        expect(summary).not.toContain("<a href");
-        expect(summary).toContain("added by run 10");
-        expect(summary).toContain("worker run 200");
-      } finally {
-        vi.unstubAllEnvs();
-      }
+      const summary = renderWorkQueue(state, cancelled.at(-1), ledger);
+      expect(summary).not.toContain("<a href");
+      expect(summary).toContain("added by run 10");
+      expect(summary).toContain("worker run 200");
     });
 
     it.each(["https://github.enterprise.example", "https://127.0.0.1", "https://[::1]"])("links valid server %s", server => {
       const state = replayTransactions(cancelled);
       vi.stubEnv("GITHUB_SERVER_URL", server);
-      try {
-        expect(renderWorkQueue(state, cancelled.at(-1), ledger)).toContain(`<a href="${server}/owner/repo/actions/runs/10/attempts/1">added by run 10</a>`);
-      } finally {
-        vi.unstubAllEnvs();
-      }
+      expect(renderWorkQueue(state, cancelled.at(-1), ledger)).toContain(`<a href="${server}/owner/repo/actions/runs/10/attempts/1">added by run 10</a>`);
     });
 
     it("escapes invalid provenance labels and omits missing run IDs", () => {
@@ -201,6 +191,14 @@ describe("publication summary writer", () => {
     expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("Queue update committed"));
     expect(core.warning.mock.calls[0][0]).not.toContain("private credential");
     expect(serializeProjection(state)).toEqual(before);
+  });
+
+  it("warns on render failures instead of failing the committed publication", async () => {
+    const { log } = queue();
+    const core = summaryCore();
+    await expect(writeWorkQueueUpdateSummary(core, { dispatches: new Map(), claims: new Map() }, log.at(-1))).resolves.toBeUndefined();
+    expect(core.summary.addRaw).not.toHaveBeenCalled();
+    expect(core.warning).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("Queue update committed"));
   });
 
   it("caps repeated intermediate views", async () => {
