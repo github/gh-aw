@@ -64,8 +64,8 @@ truncated code is UNKNOWN.
 - Follow up with the same reviewer: changed hashes/diff only,
   without repeating unchanged coverage. Never swap reviewers for a better verdict.
 - Reviewer unavailable or cannot receive a required follow-up: UNAVAILABLE. A
-  verdict covers recorded hashes; do not apply it to later changes; do not
-  dispatch the modified workflow branch.
+  verdict covers recorded hashes; do not apply it to later changes;
+  do not dispatch the modified workflow branch.
 
 ## Binary Questions
 
