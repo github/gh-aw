@@ -1,5 +1,5 @@
-// Builds the Show evidence excerpts from pinned sources in data/evidence/ and writes EVIDENCE into cracktro/deck.js
-// between @evidence-begin / @evidence-end. Re-pin: refetch the file at a new SHA, update `sha`, check the line range.
+// Builds Show evidence excerpts from data/evidence/ and writes them into ../docs/public/cracktro/dotnet/deck.js.
+// Run from dotnet/. Re-pin: refetch the file at a new SHA, update `sha`, check the line range.
 import fs from "node:fs";
 const E = {
   triage: { repo: "dotnet/maui", wf: "issue-triage", sha: "f16eb7980531458370d47585f94719ad74e45708", a: 230, b: 245, mark: [230, 231, 234], title: "Labels come from an allowlist",
@@ -20,7 +20,7 @@ for (const [k, e] of Object.entries(E)) {
   out[k] = { kind: "yaml", title: e.title, file: `${e.repo} · ${file}`, lines: src.slice(e.a - 1, e.b), first: e.a, mark: e.mark, note: e.note,
     href: `https://github.com/${e.repo}/blob/${e.sha}/${file}?plain=1#L${e.a}-L${e.b}` };
 }
-const deck = "cracktro/deck.js";
+const deck = "../docs/public/cracktro/dotnet/deck.js";
 const src = fs.readFileSync(deck, "utf8");
 const re = /(\/\/ @evidence-begin\n)[\s\S]*?(\n\s*\/\/ @evidence-end)/;
 if (!re.test(src)) throw new Error("markers missing");

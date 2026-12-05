@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,6 +44,26 @@ esac
   };
 };
 const run = (command, args, env) => spawnSync(command, args, { cwd: dotnet, env, encoding: "utf8" });
+
+test("fleet and evidence generators update the relocated deck", t => {
+  const { dir, env } = fixture(t);
+  const work = join(dir, "dotnet");
+  const deck = join(dir, "docs/public/cracktro/dotnet/deck.js");
+  mkdirSync(join(work, "data"), { recursive: true });
+  mkdirSync(dirname(deck), { recursive: true });
+  cpSync(join(dotnet, "data/evidence"), join(work, "data/evidence"), { recursive: true });
+  writeFileSync(join(work, "data/inventory.json"), JSON.stringify({ snapshot: "2026-01-31", since: "2026-01-01", repos: [] }));
+  writeFileSync(deck, "// @fleet-begin\nold fleet\n// @fleet-end\n// @evidence-begin\nold evidence\n// @evidence-end\n");
+
+  for (const script of ["fleet.mjs", "evidence-gen.mjs"]) {
+    const result = spawnSync("node", [join(refresh, script)], { cwd: work, env, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+  }
+  const content = readFileSync(deck, "utf8");
+  assert.match(content, /const FLEET = \{"snapshot":"2026-01-31"/);
+  assert.match(content, /const EVIDENCE = \{"triage":/);
+  assert.doesNotMatch(content, /old fleet|old evidence/);
+});
 
 test("miner rejects failed and malformed run history without replacing output", t => {
   const { dir, env } = fixture(t);

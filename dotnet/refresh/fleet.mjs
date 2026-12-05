@@ -1,5 +1,6 @@
 // Classifies every AW in data/inventory.json into a deck cluster and writes the compact FLEET table into
-// cracktro/deck.js between the @fleet-begin / @fleet-end markers. Usage: node refresh/fleet.mjs
+// ../docs/public/cracktro/dotnet/deck.js between the @fleet-begin / @fleet-end markers.
+// Usage from dotnet/: node refresh/fleet.mjs
 import fs from "node:fs";
 const inv = JSON.parse(fs.readFileSync("data/inventory.json", "utf8"));
 const RULES = [
@@ -24,9 +25,8 @@ const by = {};
 for (const a of all) by[a[1]] = (by[a[1]] || 0) + 1;
 console.log({ aws: all.length, repos: repos.length, active: all.filter(a => a[2] > 0).length, runs: sum(2), capped: all.filter(a => a[2] >= 2500).length, done: sum(5), ok: sum(6), skip: sum(7), by,
   prs: repos.reduce((s, r) => s + r.prs, 0), iss: repos.reduce((s, r) => s + r.iss, 0), mrg: repos.reduce((s, r) => s + r.mrg, 0) });
-const deck = "cracktro/deck.js";
-if (fs.existsSync(deck)) {
-  const src = fs.readFileSync(deck, "utf8");
-  const re = /(\/\/ @fleet-begin\n)[\s\S]*?(\n\s*\/\/ @fleet-end)/;
-  if (re.test(src)) fs.writeFileSync(deck, src.replace(re, `$1  const FLEET = ${JSON.stringify(FLEET)};$2`));
-}
+const deck = "../docs/public/cracktro/dotnet/deck.js";
+const src = fs.readFileSync(deck, "utf8");
+const re = /(\/\/ @fleet-begin\n)[\s\S]*?(\n\s*\/\/ @fleet-end)/;
+if (!re.test(src)) throw new Error("fleet markers missing");
+fs.writeFileSync(deck, src.replace(re, `$1  const FLEET = ${JSON.stringify(FLEET)};$2`));

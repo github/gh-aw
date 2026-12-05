@@ -1,7 +1,7 @@
 // Talk content for the cracktro runtime (runtime.js): the agentic workflows of public dotnet/* repositories.
-// Data: refresh/mine.mjs + refresh/parse.py -> data/inventory.json -> refresh/fleet.mjs writes FLEET below;
-// refresh/evidence-gen.mjs writes EVIDENCE from pinned sources. Never edit the two generated lines by hand.
-// Keep the slide list (cracktro/slides.md: Id, Summary, Keywords, Captions) in step with every slide here.
+// Data: dotnet/refresh/mine.mjs + parse.py -> dotnet/data/inventory.json -> refresh/fleet.mjs writes FLEET below;
+// dotnet/refresh/evidence-gen.mjs writes EVIDENCE from pinned sources. Never edit the two generated lines by hand.
+// Keep this deck's slides.md (Id, Summary, Keywords, Captions) in step with every slide here.
 (() => {
   const TITLE = "Agents on .NET";
   const W = 1920,
@@ -532,7 +532,7 @@
   // ---------- band themes ----------
   const RAD = Math.PI / 180;
   const band = (base, pal, grid, accent, music, ang, cell, prog) => ({ base, pal, grid, ang: ang * RAD, cell, accent, music, prog });
-  // Brand ramps sniffed from the product landing page (data/brand.json): purple, blue, magenta, yellow, cyan, flamingo.
+  // Brand ramps sniffed from the product landing page (dotnet/data/brand.json): purple, blue, magenta, yellow, cyan, flamingo.
   const PURPLE = [[8, 4, 21], ["#311a7f", "#201155", "#180d40", "#4122aa"], [151, 128, 229, 0.03, 0.08], ["#9780e5", "#7455dd", "#dcd5f6", "#512bd4"]];
   const BLUE = [[1, 11, 26], ["#042b66", "#03204d", "#021633", "#074199"], [109, 167, 255, 0.03, 0.08], ["#6da7ff", "#3c89ff", "#cee2ff", "#0b6cff"]];
   const THEME = {
