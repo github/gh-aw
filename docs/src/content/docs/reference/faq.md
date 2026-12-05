@@ -729,7 +729,7 @@ One workflow is simpler to maintain; multiple workflows give better separation o
 
 Both work: AI-assisted authoring gives guidance, and manual editing gives full control.
 
-Run `gh aw init`, then ask your coding agent to use the [`agentic-workflows` skill](../custom-agent-for-aw/) to create a workflow. If you can't load repository skills, share the standalone `create.md` prompt instead:
+Run `gh aw init`, then ask your coding agent to use the [`agentic-workflows` skill](/gh-aw/reference/custom-agent-for-aw/) to create a workflow. If you can't load repository skills, share the standalone `create.md` prompt instead:
 
 ```text wrap
 Create a workflow for GitHub Agentic Workflows using https://raw.githubusercontent.com/github/gh-aw/main/create.md

@@ -216,7 +216,7 @@ With `--engine claude`, `--engine codex`, `--engine gemini`, or `--engine pi`, `
 | Artifact | Explicit `--engine copilot` | Default or other engines | Notes |
 |---|:---:|:---:|---|
 | `.gitattributes` entries for compiled `.lock.yml` files | ✅ | ✅ | Created for every engine unless `--no-gitattributes` is set |
-| Dispatcher skill `.github/skills/agentic-workflows/SKILL.md` | ✅ | ✅ | See [using the dispatcher skill](../../reference/custom-agent-for-aw/) |
+| Dispatcher skill `.github/skills/agentic-workflows/SKILL.md` | ✅ | ✅ | See [using the dispatcher skill](/gh-aw/reference/custom-agent-for-aw/) |
 | Legacy Agentic Workflows custom agent | Removed | Removed | Use the dispatcher skill |
 | MCP wiring: `.github/mcp.json` and `.github/workflows/copilot-setup-steps.yml` | ✅ | ❌ | Use `--no-mcp` to skip or [configure the MCP server manually](/gh-aw/reference/gh-aw-as-mcp-server/) |
 
