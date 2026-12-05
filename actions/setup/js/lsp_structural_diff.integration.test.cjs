@@ -30,6 +30,17 @@ const realServers = [
     before: "export function keep(value: number): number {\n  return value + 1;\n}\n",
     addition: "\nexport function privateFixtureSymbol(value: number): number {\n  return keep(value) * 2;\n}\n",
   },
+  ...[".py", ".pyi"].map(extension => ({
+    languageId: "python",
+    variable: "GH_AW_TEST_PYRIGHT_LSP",
+    version: "pyright 1.1.399",
+    versionCommand: "pyright",
+    args: ["--stdio"],
+    versionArg: "--version",
+    file: `sample${extension}`,
+    before: extension === ".py" ? "def keep(value: int) -> int:\n    return value + 1\n" : "def keep(value: int) -> int: ...\n",
+    addition: extension === ".py" ? "\ndef privateFixtureSymbol(value: int) -> int:\n    return keep(value) * 2\n" : "\ndef privateFixtureSymbol(value: int) -> int: ...\n",
+  })),
 ];
 
 // Vitest discovers this file normally; provisioned servers can also be tested without npm dependencies.
@@ -68,7 +79,17 @@ async function withWorkspace(run) {
 async function collectSnapshot(server, command, text) {
   return withWorkspace(async ({ cwd, env }) => {
     const uri = pathToFileURL(path.join(cwd, server.file)).href;
-    const evidence = await collectLspEvidence({ command, args: server.args, cwd, env, uri, languageId: server.languageId, text, timeoutMs: 12000 });
+    const python = server.languageId === "python";
+    const evidence = await collectLspEvidence({
+      command: python ? "/usr/bin/env" : command,
+      args: python ? ["PATH=/nonexistent", process.execPath, command, ...server.args] : server.args,
+      cwd,
+      env: python ? { HOME: env.HOME, TMPDIR: env.TMPDIR } : env,
+      uri,
+      languageId: server.languageId,
+      text,
+      timeoutMs: python ? 6000 : 12000,
+    });
     assert.deepEqual(await fs.readdir(cwd), [], "analysis should read the document overlay, not need a checkout or write a file");
     return { ...evidence, text };
   });
@@ -86,10 +107,14 @@ function assertReplay(changes) {
 for (const server of realServers) {
   const command = process.env[server.variable];
   integrationTest(
-    `${server.languageId}: analyzes isolated didOpen snapshots with the pinned server and replays the resulting diff`,
+    `${server.languageId === "python" ? server.file : server.languageId}: analyzes isolated didOpen snapshots with the pinned server and replays the resulting diff`,
     async () => {
       assert(path.isAbsolute(command), `${server.variable} must be an absolute executable path`);
-      const version = await withWorkspace(({ cwd, env }) => execFileSync(command, [server.versionArg], { cwd, env, encoding: "utf8", timeout: 5000 }).trim());
+      const version = await withWorkspace(({ cwd, env }) => {
+        const executable = server.versionCommand ? process.execPath : command;
+        const args = server.versionCommand ? [path.join(path.dirname(command), server.versionCommand), server.versionArg] : [server.versionArg];
+        return execFileSync(executable, args, { cwd, env, encoding: "utf8", timeout: 5000 }).trim();
+      });
       if (typeof server.version === "string") assert.equal(version, server.version);
       else assert.match(version, server.version);
 

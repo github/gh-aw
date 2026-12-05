@@ -3,6 +3,7 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -53,4 +54,49 @@ func TestStructuralDiffJobConsumers(t *testing.T) {
 			assert.Contains(t, extractJobSection(lock, "conclusion"), structuralDiffsJobName)
 		})
 	}
+}
+
+func TestPythonStructuralDiffJob(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "workflow.md")
+	const source = `---
+on: workflow_dispatch
+engine: copilot
+tools:
+  lsp:
+    languages: [python]
+    structural-diffs: true
+    servers:
+      python:
+        command: custom-python-server
+        args: ["--project-config"]
+        version: "1.1.398"
+        fileExtensions:
+          ".py": python
+---
+Inspect Python changes.
+`
+	require.NoError(t, os.WriteFile(file, []byte(source), 0o600))
+	require.NoError(t, NewCompiler(WithVersion("dev")).CompileWorkflow(file))
+	raw, err := os.ReadFile(stringutil.MarkdownToLockFile(file))
+	require.NoError(t, err)
+	agent := extractJobSection(string(raw), "agent")
+	analysis := extractJobSection(string(raw), structuralDiffsJobName)
+	require.Contains(t, agent, `npm install -g pyright@1.1.398`)
+	require.Contains(t, agent, `"command":"custom-python-server"`)
+	require.Contains(t, analysis, `npm install -g --prefix "${RUNNER_TEMP}/gh-aw/lsp-analysis" --omit=optional pyright@1.1.399`)
+	require.Contains(t, analysis, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
+	require.Contains(t, analysis, "package-manager-cache: false")
+	require.Contains(t, analysis, "persist-credentials: false")
+	require.Less(t, strings.Index(analysis, "Install Python LSP dependencies"), strings.Index(analysis, "Download structural diff snapshots"))
+	_, value, ok := strings.Cut(analysis, "GH_AW_LSP_LANGUAGES: ")
+	require.True(t, ok)
+	quoted, _, _ := strings.Cut(value, "\n")
+	languages, err := strconv.Unquote(quoted)
+	require.NoError(t, err)
+	require.JSONEq(t, `[
+		{"extension":".py","languageId":"python","command":"/usr/bin/env","args":["PATH=/nonexistent","/usr/local/bin/node","/tools/bin/pyright-langserver","--stdio"]},
+		{"extension":".pyi","languageId":"python","command":"/usr/bin/env","args":["PATH=/nonexistent","/usr/local/bin/node","/tools/bin/pyright-langserver","--stdio"]}
+	]`, languages)
+	require.NotContains(t, analysis, "--project-config")
+	require.NotContains(t, analysis, "1.1.398")
 }

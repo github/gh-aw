@@ -14,7 +14,7 @@ tools:
     languages: [bash, php, python, ruby, rust]
 ```
 
-Agent LSP is enabled by default. `structural-diffs: true` only accepts `go`, `javascript`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
+Agent LSP is enabled by default. `structural-diffs: true` only accepts `go`, `javascript`, `python`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
 
 The compiler generates an `lspServers` block for the Copilot CLI and injects install steps for built-in servers.
 

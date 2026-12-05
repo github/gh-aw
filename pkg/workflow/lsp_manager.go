@@ -159,6 +159,7 @@ func generateNpmLSPInstallStep(spec lspInstallSpec, effectiveVersion string, run
 	args := []string{"npm", "install", "-g"}
 	if isolated {
 		args = append(args, `--prefix "`+lspAnalysisDir+`"`)
+		args = append(args, spec.AnalysisNpmArgs...)
 	}
 	// The primary (last) package is the LSP binary; only its version is overridden.
 	var primaryPkg string
@@ -277,6 +278,8 @@ type lspInstallSpec struct {
 	Command            string
 	Args               []string
 	AnalysisCommand    string                       // absolute command inside the isolated analysis container
+	AnalysisArgs       []string                     // replaces Args when set
+	AnalysisNpmArgs    []string                     // additional flags for isolated npm installs
 	Languages          map[string]map[string]string // selectable language ID -> extension -> LSP language ID
 	StepName           string
 	NpmPackages        []string          // Non-nil: install these packages globally via npm (respects RunInstallScripts + cooldown)
@@ -313,8 +316,12 @@ var lspInstallSpecs = map[string]lspInstallSpec{
 		RuntimeID:          "node",
 	},
 	"python": {
-		Command:            "pyright-langserver",
-		Args:               []string{"--stdio"},
+		Command: "pyright-langserver",
+		Args:    []string{"--stdio"},
+		// Pyright otherwise looks up a Python interpreter on PATH.
+		AnalysisCommand:    "/usr/bin/env",
+		AnalysisArgs:       []string{"PATH=/nonexistent", "/usr/local/bin/node", "/tools/bin/pyright-langserver", "--stdio"},
+		AnalysisNpmArgs:    []string{"--omit=optional"},
 		Languages:          map[string]map[string]string{"python": {".py": "python", ".pyi": "python"}},
 		StepName:           "Install Python LSP dependencies",
 		NpmPackages:        []string{"pyright"},

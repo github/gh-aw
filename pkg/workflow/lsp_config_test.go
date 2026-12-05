@@ -83,14 +83,14 @@ Inspect the code.
 }
 
 func TestResolveWorkflowLSPRejectsAgentOnlyStructuralSelections(t *testing.T) {
-	for _, language := range []string{"bash", "php", "python", "ruby", "rust"} {
+	for _, language := range []string{"bash", "php", "ruby", "rust"} {
 		t.Run(language, func(t *testing.T) {
 			_, err := resolveLSPToolConfig(LSPToolConfig{
 				Languages:       []string{"go", language},
 				StructuralDiffs: true,
 			})
 			require.ErrorContains(t, err, `"`+language+`" does not support tools.lsp.structural-diffs`)
-			require.ErrorContains(t, err, "select only go, javascript, typescript, yaml")
+			require.ErrorContains(t, err, "select only go, javascript, python, typescript, yaml")
 
 			_, err = resolveLSPToolConfig(LSPToolConfig{
 				Languages:       []string{language},
