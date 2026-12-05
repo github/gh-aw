@@ -1,7 +1,9 @@
 # Re-parses each AW's front matter with a YAML parser (read-only gh api) and updates inventory.json in place.
 import json, subprocess, sys, yaml, re
-inv = json.load(open(sys.argv[1]))
-OUT = set(open("refresh/outputs.txt").read().split())
+with open(sys.argv[1]) as f:
+    inv = json.load(f)
+with open("refresh/outputs.txt") as f:
+    OUT = set(f.read().split())
 def src(repo, id):
     try:
         r = subprocess.run(["gh", "api", f"repos/{repo}/contents/.github/workflows/{id}.md", "-H", "Accept: application/vnd.github.raw"], capture_output=True, text=True, check=True)
@@ -39,4 +41,5 @@ for r in inv["repos"]:
         a["name"] = y.get("name", a["id"])
         a["description"] = (y.get("description") or "").strip().split("\n")[0][:200]
         a["network"] = y.get("network") if isinstance(y.get("network"), str) else ("custom" if y.get("network") else "defaults")
-json.dump(inv, open(sys.argv[1], "w"), indent=1)
+with open(sys.argv[1], "w") as f:
+    json.dump(inv, f, indent=1)

@@ -8,11 +8,11 @@ Band headers are generated from `BANDS` in deck.js; list them too, with a Summar
 
 #### Summary
 
-The thesis: agents keep the busiest public .NET repositories triaged, reviewed and green while maintainers keep the decisions.
+Standalone title band: agents keep the busiest public .NET repositories triaged, reviewed and green while maintainers keep the decisions.
 
 #### Keywords
 
-dotnet, .NET, agentic workflows, gh-aw, Copilot, fleet, title
+dotnet, .NET, agentic workflows, gh-aw, Copilot, fleet, title, solo band
 
 #### Captions
 

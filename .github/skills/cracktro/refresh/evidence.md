@@ -7,7 +7,7 @@ description: Add, check or re-pin the cracktro Show evidence excerpts (bundled Y
 
 Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/deck.js` whole; `grep -n 'evidence:'`, then `view_range`.
 
-Evidence is encouraged: when a slide claims something a real public gh-aw file shows (a frontmatter option, a safe output, a trigger), give it a panel. Every excerpt must be regenerable by `evidence.mjs`, never hand-maintained.
+Every workflow story and source-backed slide needs a visible evidence button when a real public gh-aw file supports its claim. A bundled excerpt alone does not render a button: pass the config through the slide's `evidence` field (or `CracktroDeck.evidence(cfg)` for a custom placement). Every excerpt must be regenerable by `evidence.mjs`, never hand-maintained.
 
 ## 1. Rules
 

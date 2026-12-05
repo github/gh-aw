@@ -5,7 +5,10 @@
 // The result informs, never overrides, brand.md: neutral canvas, one accent hue per slide, no logos.
 import { pathToFileURL } from "node:url";
 
-const HEX = /#([0-9a-f]{6}|[0-9a-f]{3})\b/gi;
+const HEX = /#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/gi;
+const PAGE_MAX_BYTES = 2 * 1024 * 1024;
+const STYLESHEET_MAX_BYTES = 1024 * 1024;
+const FETCH_TIMEOUT_MS = 10_000;
 
 export function normHex(h) {
   h = h.toLowerCase().replace("#", "");
@@ -182,4 +185,11 @@ async function main() {
   process.stdout.write(`${JSON.stringify(await sniff(url), null, 2)}\n`);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || "").href) await main();
+if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
+  try {
+    await main();
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}

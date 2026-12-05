@@ -32,6 +32,35 @@ test("suggested skin uses the darkest shade and only readable accents", () => {
   for (const a of skin.accents) assert.ok(contrast(a, "#080415") >= 4.5, a);
 });
 
+test("suggested accents use the lightest tint that meets contrast", () => {
+  const { skin } = extractBrand({
+    html: "",
+    css: [`:root{--ink-primary:#1f6feb;--ink-shade-40:#04112a;--ink-tint-20:#6ea8ff;--ink-tint-40:#cfe2ff}`],
+  });
+  assert.ok(skin.accents.includes("#cfe2ff"));
+});
+
+test("invalid theme-color falls back to extracted colours", () => {
+  const b = extractBrand({
+    html: `<meta name="theme-color" content="rgb(255, 0, 0)"><style>a{color:#E52D27}</style>`,
+  });
+  assert.equal(b.themeColor, "");
+  assert.equal(b.primary, "#e52d27");
+});
+
+test("four-digit hex values are not accepted as ramps", () => {
+  const b = extractBrand({ html: "", css: [`:root{--ink-primary:#abcd}`] });
+  assert.deepEqual(b.ramps, {});
+});
+
+test("uiAccent fallback meets contrast on a light base", () => {
+  const { skin } = extractBrand({
+    html: "",
+    css: [`:root{--ink-primary:#1f6feb;--ink-shade-40:#eeeeee}`],
+  });
+  assert.ok(contrast(skin.uiAccent, "#eeeeee") >= 4.5);
+});
+
 test("normHex expands short hex", () => assert.equal(normHex("#ABC"), "#aabbcc"));
 
 test("rejects alpha hex and non-hex theme colors", () => {

@@ -204,7 +204,7 @@
       resetIndex();
       out.push({
         id: "title",
-        group: "intro",
+        group: "title",
         notes: `What: A tour of the agentic workflows that public dotnet repositories run today, measured from their own workflow files and run history (${snap}).\nWhy: The fleet shows which jobs teams hand to agents first, and how they keep agents on a short leash.\nWhen: Open with the thesis, then press → for the numbers.`,
         el: h(
           "section",
@@ -536,6 +536,7 @@
   const PURPLE = [[8, 4, 21], ["#311a7f", "#201155", "#180d40", "#4122aa"], [151, 128, 229, 0.03, 0.08], ["#9780e5", "#7455dd", "#dcd5f6", "#512bd4"]];
   const BLUE = [[1, 11, 26], ["#042b66", "#03204d", "#021633", "#074199"], [109, 167, 255, 0.03, 0.08], ["#6da7ff", "#3c89ff", "#cee2ff", "#0b6cff"]];
   const THEME = {
+    title: band(...PURPLE, "intro", 15, 40, [0]),
     intro: band(...PURPLE, "intro", 15, 40, [0]),
     triage: band(...BLUE, "triage", 0, 32, [0, 2, 5, 7]),
     review: band([21, 0, 17], ["#560044", "#400033", "#2b0022", "#800066"], [230, 102, 204, 0.03, 0.08], ["#e666cc", "#de33bb", "#f7ccee", "#ab0088"], "review", 30, 28, [0, 3, 5]),
@@ -547,6 +548,9 @@
   };
 
   // ---------- bands ----------
+  const SOLO = {
+    title: "Title",
+  };
   const BANDS = {
     triage: ["Triage", "Labels, types and duplicates from a slash command", "triage"],
     review: ["Review", "A second reader on every pull request", "review"],
@@ -557,7 +561,7 @@
   };
   const TOURS = {
     short: { title: "Five-minute tour", summary: "Thesis, fleet, two heroes and the results", slides: ["title", "fleet", "triage-hero", "ci-hero", "results", "finale"] },
-    full: { title: "Full tour", summary: "Every band in order", bands: ["intro", "triage", "review", "ci", "fix", "upkeep", "outcomes", "finale"] },
+    full: { title: "Full tour", summary: "Every band in order", bands: ["title", "intro", "triage", "review", "ci", "fix", "upkeep", "outcomes", "finale"] },
   };
 
   // ---------- start ----------
@@ -597,6 +601,7 @@
     slides,
     themes: THEME,
     bands: BANDS,
+    solo: SOLO,
     tours: TOURS,
     last: "finale",
     sound,
