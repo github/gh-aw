@@ -17,6 +17,7 @@ const claudeFixtures = req("./fixtures/claude_ci_sessions.cjs");
 const { dynamicWorkflow } = req("./fixtures/claude_dynamic_workflow.cjs");
 const { useModelOverrides } = req("./fixtures/model_overrides.cjs");
 const { computeGraders } = req("./trace_graders.cjs");
+const { normalizeCopilotSession } = req("./copilot_session.cjs");
 const codexNoTools = fs.readFileSync(new URL("./test_data/codex_ci_no_tools.jsonl", import.meta.url), "utf8");
 const declaredEngines = JSON.parse(fs.readFileSync(new URL("../../../.github/aw/engines.json", import.meta.url), "utf8")).engines.map(({ id }) => id);
 const researchEngines = [...new Set(["agy", "claude", "codex", "copilot", "gemini", "pi", "custom", ...declaredEngines])];
@@ -80,6 +81,111 @@ describe("Unified conclusion session", () => {
     writeUnifiedSession({ rootDir: root, engine, graders, warn() {} });
     const uninstrumented = JSON.parse(fs.readFileSync(path.join(usage, "graders", "grader_results.json"), "utf8"));
     expect(uninstrumented.results.slice(0, 3).map(({ value }) => value)).toEqual([null, null, null]);
+  });
+
+  it.each([false, true])("publishes scoped native Copilot receipts without inventing coverage (persisted parser trace: %s)", persisted => {
+    const usage = {
+      type: "assistant.usage",
+      id: "usage",
+      data: {
+        apiCallId: "provider-call",
+        accounting: { sourceSessionId: "copilot-native", usageId: "call", sequence: 1 },
+        interactionType: "conversation-agent",
+        inputTokens: 100,
+        outputTokens: 12,
+        cacheReadTokens: 40,
+        reasoningTokens: 4,
+        maxPromptTokens: 1000,
+      },
+    };
+    const records = [
+      { type: "session.start", id: "start", data: { sessionId: "copilot-native" } },
+      usage,
+      usage,
+      { type: "session.usage_record", id: "durable-copy", data: { usage: usage.data } },
+      {
+        type: "session.usage_record",
+        id: "durable-only",
+        agentId: "child",
+        data: { usage: { ...usage.data, accounting: { sourceSessionId: "copilot-native", usageId: "durable-call", sequence: 2 }, interactionType: "conversation-subagent" } },
+      },
+      { ...usage, id: "unknown", data: { ...usage.data, apiCallId: "unknown", interactionType: "future-class" } },
+      { type: "session.compaction_start", id: "begin", data: { compactionAttemptId: "same", trigger: "threshold", currentTokens: 80 } },
+      { type: "session.compaction_start", id: "begin-child", agentId: "child", data: { compactionAttemptId: "same" } },
+      { type: "session.compaction_start", id: "interrupted", data: { compactionAttemptId: "interrupted" } },
+      { type: "session.compaction_summarized", id: "pending", data: { compactionAttemptId: "interrupted", applyPending: true, summaryContent: "private pending summary" } },
+      {
+        type: "session.compaction_complete",
+        id: "done",
+        timestamp: "2026-11-03T00:00:00Z",
+        data: {
+          compactionAttemptId: "same",
+          success: true,
+          outcome: "applied",
+          preCompactionTokens: 80,
+          postCompactionTokens: 16,
+          tokenAccountingBasis: "local_full_context_estimate",
+          compactionTokensUsed: { requestCount: 2, inputTokens: 60, outputTokens: 12, duration: 405 },
+          attemptMetrics: { durationMs: 550 },
+          summaryContent: "private applied summary",
+          customInstructions: "private instructions",
+          checkpointPath: "private checkpoint",
+        },
+      },
+      { type: "session.compaction_complete", id: "failed", agentId: "child", data: { compactionAttemptId: "same", success: false, outcome: "failed", error: "private error" } },
+      { type: "session.compaction_complete", id: "discarded", data: { compactionAttemptId: "discarded", success: true, outcomeReason: "no_applicable_history" } },
+      { type: "session.compaction_complete", id: "no-id", data: { success: true } },
+      { type: "session.compaction_complete", id: "checkpoint", checkpoint: true, data: { compactionAttemptId: "replay", success: true } },
+    ];
+    const nativeFile = "sandbox/agent/logs/copilot-session-state/copilot-native/events.jsonl";
+    write(nativeFile, records);
+    if (persisted)
+      write(
+        "agent-session.jsonl",
+        normalizeCopilotSession(records).map((event, index) => ({ ...event, provenance: { component: "agent", phase: "agent", path: nativeFile, index } }))
+      );
+    const graders = ["peak-context-tokens", "compaction-count", "compaction-retention-ratio", "history-retrieval-count"].map(id => ({ id }));
+    writeUnifiedSession({ rootDir: root, engine: "copilot", graders, warn() {} });
+    const text = fs.readFileSync(path.join(root, "usage", "aw_session.jsonl"), "utf8");
+    const published = text.trim().split("\n").map(JSON.parse);
+    expect(text).not.toMatch(/private (pending|applied|instructions|checkpoint|error)/);
+    expect(published.filter(event => event.type === "context.inference").map(event => event.data)).toEqual([
+      {
+        agentId: "main",
+        conversationId: "copilot-native",
+        callId: "call",
+        purpose: "task",
+        status: "completed",
+        usage: { inputTokens: 100, outputTokens: 12, inputTokensIncludeCache: true, cacheReadInputTokens: 40 },
+      },
+      {
+        agentId: "child",
+        conversationId: "copilot-native",
+        callId: "durable-call",
+        purpose: "task",
+        status: "completed",
+        usage: { inputTokens: 100, outputTokens: 12, inputTokensIncludeCache: true, cacheReadInputTokens: 40 },
+      },
+    ]);
+    expect(published.filter(event => event.type === "session.compaction_start").map(event => event.data)).toEqual([
+      { agentId: "main", conversationId: "copilot-native", compactionId: "same", trigger: "threshold" },
+      { agentId: "child", conversationId: "copilot-native", compactionId: "same" },
+      { agentId: "main", conversationId: "copilot-native", compactionId: "interrupted" },
+    ]);
+    const ends = published.filter(event => event.type === "session.compaction_end");
+    expect(ends.map(event => event.data)).toEqual(
+      expect.arrayContaining([
+        { agentId: "main", conversationId: "copilot-native", compactionId: "same", status: "success", durationMs: 550 },
+        { agentId: "child", conversationId: "copilot-native", compactionId: "same", status: "failed" },
+      ])
+    );
+    expect(ends).toHaveLength(2);
+    expect(published.find(event => event.id === "discarded").data.outcomeReason).toBe("no_applicable_history");
+    expect(ends.find(event => event.id === "done").timestamp).toBe("2026-11-03T00:00:00Z");
+    expect(published.some(event => event.type === "context.coverage")).toBe(false);
+    const recorded = JSON.parse(fs.readFileSync(path.join(root, "usage", "graders", "grader_results.json"), "utf8"));
+    expect(computeGraders(published, graders).output).toEqual(recorded);
+    expect(recorded.results.slice(0, graders.length).map(({ value }) => value)).toEqual([null, null, null, null]);
   });
 
   it("finalizes collected sources as a session artifact", () => {

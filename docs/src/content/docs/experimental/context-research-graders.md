@@ -94,6 +94,7 @@ for conclusion and replay. Availability depends on what the adapter records:
 | Native engine | Observations currently collected |
 |---|---|
 | Pi | Task inference usage, segment boundaries, and compaction starts and outcomes. A complete trace can report task segment metrics and compaction counts. Estimated sizes and aggregate summarization usage do not qualify as measured context sizes or per-call usage. |
+| GitHub Copilot | Identified compaction starts and terminal outcomes, with end-to-end durations when reported. Classified per-call usage comes from native journal receipts or live SDK events, with cached input already included. These receipts do not attest whole-run coverage; local compaction estimates are not measured context sizes. |
 | Claude Code and OpenCode | Identified terminal compaction receipts. These receipts do not attest that every attempt was captured. |
 | Other engines | Canonical receipts from trusted instrumentation, where supplied. Aggregate usage, ordinary tool calls, and missing receipts do not establish coverage. |
 
