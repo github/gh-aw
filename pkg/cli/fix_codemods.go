@@ -137,6 +137,7 @@ func getLaterCodemods() []Codemod {
 		getSandboxFieldsCodemod(),                         // Normalize camel-cased sandbox fields to kebab-case
 		getInferToDisableModelInvocationCodemod(),         // Migrate deprecated 'infer' to 'disable-model-invocation'
 		getRunInstallScriptsToRuntimesNodeCodemod(),       // Move top-level run-install-scripts under runtimes.node
+		getLSPToToolsCodemod(),                            // Move legacy top-level LSP servers under tools.lsp
 		getMentionsAllowTeamMembersCodemod(),              // Rename allow-team-members to allowed-collaborators in safe-outputs.mentions
 		getEngineCopilotSDKDriverToDriverCodemod(),        // Rename deprecated engine.copilot-sdk-driver to engine.driver
 		getRequestReviewPolicyCodemod(),                   // Normalize legacy request_review protected-file policies

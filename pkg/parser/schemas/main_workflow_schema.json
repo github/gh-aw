@@ -5442,6 +5442,35 @@
             }
           ]
         },
+        "lsp": {
+          "type": "object",
+          "description": "Language Server Protocol (LSP) settings for the agent and structural diffs",
+          "properties": {
+            "languages": {
+              "type": "array",
+              "description": "Language identifiers from the built-in LSP registry",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "agent": {
+              "type": "boolean",
+              "description": "Expose the configured language servers to the agent",
+              "default": true
+            },
+            "structural-diffs": {
+              "type": "boolean",
+              "description": "Use the configured language servers to generate structural diffs",
+              "default": false
+            },
+            "servers": {
+              "description": "Advanced language server overrides and custom server definitions",
+              "allOf": [{ "$ref": "#/$defs/lspServers" }]
+            }
+          },
+          "additionalProperties": false
+        },
         "playwright": {
           "description": "Playwright CLI browser automation tool for web scraping, testing, and UI interactions",
           "oneOf": [
@@ -6463,44 +6492,8 @@
       "additionalProperties": false
     },
     "lsp": {
-      "type": "object",
-      "description": "\u26a0\ufe0f Experimental. Top-level Language Server Protocol (LSP) configuration for Copilot CLI. Each key is a language identifier and each value defines the server command, args, and file extension mappings. Using this field emits a compile-time warning.",
-      "patternProperties": {
-        "^[a-zA-Z0-9_-]+$": {
-          "type": "object",
-          "properties": {
-            "command": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Executable command for the language server"
-            },
-            "args": {
-              "type": "array",
-              "description": "Optional command-line arguments passed to the language server executable",
-              "items": {
-                "type": "string"
-              }
-            },
-            "fileExtensions": {
-              "type": "object",
-              "description": "Map of file extension to language id, for example {\".ts\": \"typescript\"}",
-              "minProperties": 1,
-              "additionalProperties": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "version": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Package version to install for built-in language servers that support overrides. The built-in TypeScript server accepts only its bundled lockfile version. Has no effect for custom servers."
-            }
-          },
-          "required": ["command", "fileExtensions"],
-          "additionalProperties": false
-        }
-      },
-      "additionalProperties": false
+      "description": "Legacy top-level Language Server Protocol (LSP) configuration for Copilot CLI. Use tools.lsp.servers instead. Run gh aw fix to migrate.",
+      "allOf": [{ "$ref": "#/$defs/lspServers" }]
     },
     "cache": {
       "description": "Cache configuration for workflow (uses actions/cache syntax)",
@@ -14922,6 +14915,14 @@
     }
   },
   "additionalProperties": false,
+  "not": {
+    "required": ["lsp", "tools"],
+    "properties": {
+      "tools": {
+        "required": ["lsp"]
+      }
+    }
+  },
   "allOf": [
     {
       "if": {
@@ -15011,6 +15012,45 @@
     }
   ],
   "$defs": {
+    "lspServers": {
+      "type": "object",
+      "patternProperties": {
+        "^[a-zA-Z0-9_-]+$": {
+          "type": "object",
+          "properties": {
+            "command": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Executable command for the language server"
+            },
+            "args": {
+              "type": "array",
+              "description": "Optional command-line arguments passed to the language server executable",
+              "items": {
+                "type": "string"
+              }
+            },
+            "fileExtensions": {
+              "type": "object",
+              "description": "Map of file extension to language id, for example {\".ts\": \"typescript\"}",
+              "minProperties": 1,
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Package version to install for built-in language servers that support overrides. The built-in TypeScript server accepts only its bundled lockfile version. Has no effect for custom servers."
+            }
+          },
+          "required": ["command", "fileExtensions"],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "issuePlanningStatus": {
       "description": "Native issue planning status name or positive integer ID.",
       "oneOf": [

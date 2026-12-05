@@ -1449,6 +1449,97 @@ func TestValidateMainWorkflowFrontmatterWithSchemaAndLocation_LSPConfig(t *testi
 	}
 }
 
+func TestWorkflowLSPToolsSchema(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name    string
+		fields  string
+		wantErr bool
+	}{
+		{
+			name: "structural diffs without agent access",
+			fields: `tools:
+  lsp:
+    languages: [go, typescript, javascript, yaml]
+    agent: false
+    structural-diffs: true
+`,
+		},
+		{
+			name: "server-only migration",
+			fields: `tools:
+  lsp:
+    agent: true
+    servers:
+      yaml:
+        command: yaml-language-server
+        args: [--stdio]
+        fileExtensions: {".yml": yaml}
+        version: "1.15.0"
+`,
+		},
+		{
+			name:   "language registry can grow",
+			fields: "tools: {lsp: {languages: [future-language]}}\n",
+		},
+		{
+			name:   "legacy with unrelated tools",
+			fields: "lsp: {}\ntools: {edit: false}\n",
+		},
+		{
+			name:    "mixed configuration",
+			fields:  "lsp: {}\ntools: {lsp: {agent: false}}\n",
+			wantErr: true,
+		},
+		{
+			name:    "languages must be an array",
+			fields:  "tools: {lsp: {languages: go}}\n",
+			wantErr: true,
+		},
+		{
+			name:    "languages must be strings",
+			fields:  "tools: {lsp: {languages: [go, 42]}}\n",
+			wantErr: true,
+		},
+		{
+			name:    "agent must be boolean",
+			fields:  "tools: {lsp: {agent: 'false'}}\n",
+			wantErr: true,
+		},
+		{
+			name:    "structural diffs must be boolean",
+			fields:  "tools: {lsp: {structural-diffs: 'true'}}\n",
+			wantErr: true,
+		},
+		{
+			name:    "unknown option",
+			fields:  "tools: {lsp: {structural-diff: true}}\n",
+			wantErr: true,
+		},
+		{
+			name:    "missing server extensions",
+			fields:  "tools: {lsp: {servers: {yaml: {command: yaml-language-server}}}}\n",
+			wantErr: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			result, err := ExtractFrontmatterFromContent("---\n" + tc.fields + "---\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := ValidateIncludedFileFrontmatterWithSchemaAndLocation(result.Frontmatter, "shared.md"); (err != nil) != tc.wantErr {
+				t.Errorf("included workflow validation error = %v, want error: %t", err, tc.wantErr)
+			}
+			result.Frontmatter["on"] = "push"
+			if err := ValidateMainWorkflowFrontmatterWithSchemaAndLocation(result.Frontmatter, "workflow.md"); (err != nil) != tc.wantErr {
+				t.Errorf("main workflow validation error = %v, want error: %t", err, tc.wantErr)
+			}
+		})
+	}
+}
+
 func TestValidateMainWorkflowFrontmatterWithSchemaAndLocation_MaxLimitsAllowExpressions(t *testing.T) {
 	t.Parallel()
 
