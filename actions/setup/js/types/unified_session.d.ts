@@ -10,6 +10,7 @@ import type {
   MessageData,
   SessionCount,
   SessionCompactionEndData,
+  SessionCompactionStartData,
   SessionEvent,
   SessionEventDataMap,
   SessionFileFormatData,
@@ -1057,6 +1058,7 @@ export interface UnifiedSessionEventDataMap {
   "context.coverage": ContextCoverageData;
   "context.inference": ContextInferenceData;
   "history.retrieval": HistoryRetrievalData;
+  "session.compaction_start": SessionCompactionStartData;
   "session.compaction_end": SessionCompactionEndData;
   "durable.restore": DurableRestoreData;
   "durable.session": DurableStartupData;

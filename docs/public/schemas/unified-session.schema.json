@@ -153,6 +153,7 @@
       { "if": { "properties": { "type": { "const": "session.collection" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/CollectionData" } } } },
       { "if": { "properties": { "type": { "const": "session.collection_warning" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/CollectionWarningData" } } } },
       { "if": { "properties": { "type": { "const": "session.compaction_end" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SessionCompactionEndData" } } } },
+      { "if": { "properties": { "type": { "const": "session.compaction_start" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SessionCompactionStartData" } } } },
       {
         "if": { "properties": { "type": { "const": "session.error" } }, "required": ["type"] },
         "then": {
@@ -1645,15 +1646,27 @@
         "agentId": { "$ref": "#/definitions/SessionDiagnosticName" },
         "conversationId": { "$ref": "#/definitions/SessionDiagnosticName" },
         "beforeSegmentId": { "$ref": "#/definitions/SessionDiagnosticName" },
-        "afterSegmentId": { "$ref": "#/definitions/SessionDiagnosticName" },
         "strategy": { "type": "string" },
         "trigger": { "type": "string" },
         "preContextTokens": { "$ref": "#/definitions/SessionCount" },
+        "afterSegmentId": { "$ref": "#/definitions/SessionDiagnosticName" },
         "postContextTokens": { "$ref": "#/definitions/SessionCount" },
         "summaryTokens": { "$ref": "#/definitions/SessionCount" },
         "inferenceCallIds": { "type": "array", "items": { "$ref": "#/definitions/SessionDiagnosticName" } },
         "status": { "type": "string", "enum": ["success", "failed"] },
         "durationMs": { "$ref": "#/definitions/SessionMetric" }
+      }
+    },
+    "SessionCompactionStartData": {
+      "type": "object",
+      "properties": {
+        "compactionId": { "$ref": "#/definitions/SessionDiagnosticName" },
+        "agentId": { "$ref": "#/definitions/SessionDiagnosticName" },
+        "conversationId": { "$ref": "#/definitions/SessionDiagnosticName" },
+        "beforeSegmentId": { "$ref": "#/definitions/SessionDiagnosticName" },
+        "strategy": { "type": "string" },
+        "trigger": { "type": "string" },
+        "preContextTokens": { "$ref": "#/definitions/SessionCount" }
       },
       "additionalProperties": {},
       "description": "Older engines may publish native observations without canonical fields."

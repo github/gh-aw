@@ -4,7 +4,7 @@ const { isMetric, isTokenCount } = require("./agent_session.cjs");
 
 const COMPACTION_REASONS = new Set(["manual", "threshold", "overflow"]);
 const STOP_REASONS = new Set(["stop", "length", "toolUse", "error", "aborted"]);
-const BOUNDARIES = new Set(["session", "agent_start", "turn_start", "turn_end", "agent_end", "agent_settled", "compaction_start", "compaction_end"]);
+const BOUNDARIES = new Set(["session", "agent_start", "turn_start", "turn_end", "agent_end", "agent_settled", "compaction_start", "compaction_end", "summarization_retry_attempt_start"]);
 
 /** @typedef {{agentId: string, conversationId?: string, complete: boolean, active: boolean, unsettled: boolean, settled: boolean, outcome?: string, turn?: number, loopTurns: number, calls: number, segment: number, compactions: number, compaction?: {reason: string, index: number}, responses: Set<string>}} PiContextScope */
 
@@ -19,7 +19,7 @@ function piChildContextBoundary(event) {
   if (type === "session") data.id = event.id;
   if (type === "agent_end" && Array.isArray(event.messages)) data.assistantCount = event.messages.filter(message => message?.role === "assistant").length;
   if (["agent_settled", "compaction_end"].includes(type)) data.aborted = event.aborted;
-  if (type === "compaction_end" && (typeof event.timestamp === "number" || typeof event.timestamp === "string")) data.timestamp = event.timestamp;
+  if (["compaction_start", "compaction_end"].includes(type) && (typeof event.timestamp === "number" || typeof event.timestamp === "string")) data.timestamp = event.timestamp;
   if (type === "compaction_start" || type === "compaction_end") data.reason = event.reason;
   if (type === "compaction_end" && identifier(event.result?.firstKeptEntryId)) data.result = { firstKeptEntryId: event.result.firstKeptEntryId };
   return { type: "gh_aw_pi_context_boundary", boundary: data };
@@ -67,6 +67,7 @@ function newScope(agentId) {
  */
 function collectPiContext(records) {
   const main = newScope("main");
+  let compactionComplete = true;
   /** @type {Map<string, PiContextScope>} */
   const children = new Map();
   const delegatedTools = new Set();
@@ -109,6 +110,11 @@ function collectPiContext(records) {
       case "context.inference":
       case "history.retrieval":
         scope.complete = false;
+        break;
+      case "session.compaction_start":
+      case "session.compaction_end":
+      case "summarization_retry_attempt_start":
+        compactionComplete = false;
         break;
       case "session":
         if (!identifier(raw.id) || conversationId !== undefined || scope.active) scope.complete = false;
@@ -179,14 +185,31 @@ function collectPiContext(records) {
         scope.settled = true;
         break;
       case "compaction_start":
-        if (scope.compaction || !COMPACTION_REASONS.has(raw.reason)) scope.complete = false;
+        if (scope.compaction || !conversationId || !COMPACTION_REASONS.has(raw.reason)) {
+          scope.complete = false;
+          break;
+        }
         scope.compaction = { reason: raw.reason, index: ++scope.compactions };
+        events.set(envelope, {
+          type: "session.compaction_start",
+          ...(typeof raw.timestamp === "number" || typeof raw.timestamp === "string" ? { timestamp: raw.timestamp } : {}),
+          data: {
+            compactionId: `pi:compaction:${scope.compaction.index}`,
+            agentId,
+            conversationId,
+            beforeSegmentId: `pi:segment:${scope.segment}`,
+            trigger: scope.compaction.reason,
+          },
+        });
         break;
       case "compaction_end": {
         const attempt = scope.compaction;
         scope.compaction = undefined;
         // Pi also emits a failed recovery notification without a compaction start.
-        if (!attempt && raw.reason === "overflow" && raw.result === undefined) break;
+        if (!attempt && raw.reason === "overflow" && raw.result === undefined) {
+          compactionComplete = false;
+          break;
+        }
         if (!attempt || attempt.reason !== raw.reason || !conversationId || typeof raw.aborted !== "boolean" || (raw.result !== undefined && !identifier(raw.result?.firstKeptEntryId))) {
           scope.complete = false;
           break;
@@ -226,7 +249,7 @@ function collectPiContext(records) {
     [...children.values()].every(scope => scope.outcome === "completed") &&
     [...delegatedTools].every(id => observedDispatches.has(id)) &&
     [...observedDispatches].every(id => delegatedTools.has(id));
-  return { events, taskInference };
+  return { events, taskInference, compaction: taskInference && compactionComplete };
 }
 
 module.exports = { collectPiContext, piChildContextBoundary };

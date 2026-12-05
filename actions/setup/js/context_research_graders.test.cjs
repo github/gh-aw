@@ -189,6 +189,13 @@ describe("context research graders", () => {
     expectGrades([coverage(), ...singleActionCompaction], singleActionGrades);
   });
 
+  it("does not count a compaction as complete when a scoped start has no matching outcome", () => {
+    const start = event("session.compaction_start", { ...root, compactionId: "split" });
+    const end = compaction("split", "s0", "s1");
+    expectGrades([coverage(), start, end], { "compaction-count": 1, "compaction-failure-rate": 0 });
+    expectGrades([coverage(), start, compaction("split", "s0", "s1", { agentId: "child" })], { "compaction-count": null, "compaction-failure-rate": null });
+  });
+
   it("uses task-only coverage for conversation and growth, not whole-inference measurements", () => {
     expectGrades([coverage({ inference: false, taskInference: true }), ...fullHistory], {
       "total-conversation-tokens": 135,

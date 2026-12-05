@@ -76,6 +76,15 @@ function uniqueRecords(events, idField) {
 
 /** @typedef {NonNullable<ReturnType<typeof uniqueRecords>>} Records */
 
+/** @param {Lookups} lookups */
+function completeCompactions(lookups) {
+  const starts = uniqueRecords(lookups.eventsOfType("session.compaction_start"), "compactionId");
+  const ends = uniqueRecords(lookups.eventsOfType("session.compaction_end"), "compactionId");
+  if (!starts || !ends || ends.some(({ data }) => data.status !== "success" && data.status !== "failed")) return null;
+  const ended = new Set(ends.map(({ scope, data }) => stableStringify([scope, data.compactionId])));
+  return starts.every(({ scope, data }) => ended.has(stableStringify([scope, data.compactionId]))) ? ends : null;
+}
+
 /** @param {Lookups} lookups @param {Records | null} history */
 function taskActions(lookups, history) {
   const starts = uniqueRecords(
@@ -257,8 +266,7 @@ function historicalEvidence(history) {
  */
 function analyzeContextMemory(lookups, evidence, window = 5) {
   const { coverage, inferences } = evidence;
-  const compactions = coverage.compaction === true ? uniqueRecords(lookups.eventsOfType("session.compaction_end"), "compactionId") : null;
-  const attempts = compactions?.every(({ data }) => data.status === "success" || data.status === "failed") ? compactions : null;
+  const attempts = coverage.compaction === true ? completeCompactions(lookups) : null;
   const applied = attempts?.filter(({ data }) => data.status === "success") ?? null;
   const retrievals = coverage.history === true ? uniqueRecords(lookups.eventsOfType("history.retrieval"), "retrievalId") : null;
   const history = retrievals?.every(({ data }) => (data.status === "success" || data.status === "failed") && hasIdentity(data.mechanism)) ? retrievals : null;

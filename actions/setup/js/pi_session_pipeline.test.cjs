@@ -98,8 +98,9 @@ describe("Pi native-to-unified artifact pipeline", () => {
     fs.writeFileSync(process.env.GH_AW_AGENT_OUTPUT, records.map(JSON.stringify).join("\n") + "\n");
     fs.writeFileSync(path.join(root, "agent_execution_exit_code.txt"), "0");
     await runLogParser({ parserName: "Pi", parseLog: parsePiLog, rootDir: root });
-    const evidence = events => events.filter(event => event.type.startsWith("context.") || event.type === "session.compaction_end").map(({ type, data }) => ({ type, data }));
-    const published = writeUnifiedSession({ rootDir: root, engine: "pi", warn: vi.fn() });
+    const evidence = events => events.filter(event => event.type.startsWith("context.") || event.type.startsWith("session.compaction_")).map(({ type, data }) => ({ type, data }));
+    const ids = ["total-conversation-tokens", "compaction-count", "compaction-retention-ratio", "history-retrieval-count", "peak-context-tokens"];
+    const published = writeUnifiedSession({ rootDir: root, engine: "pi", warn: vi.fn(), graders: ids.map(id => ({ id })) });
     const measured = evidence(published);
     expect(measured.filter(event => event.type === "context.inference")).toEqual([
       {
@@ -144,7 +145,19 @@ describe("Pi native-to-unified artifact pipeline", () => {
         },
       },
     ]);
-    expect(measured.find(event => event.type === "session.compaction_end")?.data).toEqual({
+    const [start, end] = measured.filter(event => event.type.startsWith("session.compaction_"));
+    expect(start).toEqual({
+      type: "session.compaction_start",
+      data: {
+        compactionId: "pi:compaction:1",
+        agentId: "main",
+        conversationId: "sanitized-session",
+        beforeSegmentId: "pi:segment:0",
+        trigger: "threshold",
+      },
+    });
+    expect(end.type).toBe("session.compaction_end");
+    expect(end.data).toEqual({
       compactionId: "pi:compaction:1",
       agentId: "main",
       conversationId: "sanitized-session",
@@ -153,7 +166,15 @@ describe("Pi native-to-unified artifact pipeline", () => {
       trigger: "threshold",
       status: "success",
     });
-    expect(measured.filter(event => event.type === "context.coverage")).toEqual([{ type: "context.coverage", data: { taskInference: true } }]);
+    expect(measured.filter(event => event.type === "context.coverage")).toEqual([{ type: "context.coverage", data: { taskInference: true, compaction: true } }]);
+    const grades = published.find(event => event.type === "grader.result").data.results;
+    expect(grades.slice(0, ids.length).map(({ id, value }) => [id, value])).toEqual([
+      ["total-conversation-tokens", (6407 + 1536 + 140) * 2 + 30],
+      ["compaction-count", 1],
+      ["compaction-retention-ratio", null],
+      ["history-retrieval-count", null],
+      ["peak-context-tokens", null],
+    ]);
     expect(compactUnifiedSession(published).session).not.toContain('"type":"context.coverage"');
     expect(published.find(event => event.type === "tool.execution_start").data).toMatchObject({ conversationId: "sanitized-session", input: { command: "printf sanitized" } });
     expect(published.find(event => event.type === "tool.execution_start").data).not.toHaveProperty("contextActionKind");
@@ -182,6 +203,26 @@ describe("Pi native-to-unified artifact pipeline", () => {
         .map(entry => (typeof entry === "string" ? entry : JSON.stringify(entry)))
         .join("\n") + "\n";
     expect(parsePiLog(log, { exitCode }).logEntries.some(event => event.type === "context.coverage")).toBe(false);
+  });
+
+  it("does not attest complete compaction attempts when Pi reports a summarization retry", () => {
+    const records = success.flatMap(event => (event.type === "agent_settled" ? [{ type: "summarization_retry_attempt_start" }, { ...event, aborted: false }] : [event]));
+    const events = parsePiLog(records.map(JSON.stringify).join("\n") + "\n", { exitCode: 0 }).logEntries;
+    expect(events.find(event => event.type === "context.coverage")?.data).toEqual({ taskInference: true });
+  });
+
+  it("records an interrupted compaction start without inferring an outcome", () => {
+    const records = success.flatMap(event =>
+      event.type === "agent_settled"
+        ? [
+            { type: "compaction_start", reason: "manual" },
+            { ...event, aborted: false },
+          ]
+        : [event]
+    );
+    const events = parsePiLog(records.map(JSON.stringify).join("\n") + "\n", { exitCode: 0 }).logEntries;
+    expect(events.find(event => event.type === "session.compaction_start")?.data).toMatchObject({ agentId: "main", compactionId: "pi:compaction:1", trigger: "manual" });
+    expect(events.some(event => event.type === "session.compaction_end" || event.type === "context.coverage")).toBe(false);
   });
 
   it("retains measured failures and excludes Pi's unreported zero counters", () => {

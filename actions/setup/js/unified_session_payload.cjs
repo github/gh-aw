@@ -91,21 +91,8 @@ const TOOL_FIELDS = {
 const CONTEXT_ACTION_FIELDS = { conversationId: ["conversationId"], contextActionKind: ["contextActionKind"] };
 const CONTEXT_ACTION_KINDS = new Set(["task", "polling", "retry", "history"]);
 const CONTEXT_USAGE_FIELDS = ["inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens", "inputTokensIncludeCache"];
-const CONTEXT_COMPACTION_FIELDS = [
-  "compactionId",
-  "agentId",
-  "conversationId",
-  "beforeSegmentId",
-  "afterSegmentId",
-  "strategy",
-  "trigger",
-  "preContextTokens",
-  "postContextTokens",
-  "summaryTokens",
-  "inferenceCallIds",
-  "status",
-  "durationMs",
-];
+const CONTEXT_COMPACTION_START_FIELDS = ["compactionId", "agentId", "conversationId", "beforeSegmentId", "strategy", "trigger", "preContextTokens"];
+const CONTEXT_COMPACTION_END_FIELDS = [...CONTEXT_COMPACTION_START_FIELDS, "afterSegmentId", "postContextTokens", "summaryTokens", "inferenceCallIds", "status", "durationMs"];
 
 /** @param {string[]} keys @returns {Fields} */
 const exactFields = keys => Object.fromEntries(keys.map(key => [key, [key]]));
@@ -871,11 +858,12 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     }
   }
   const known = Object.hasOwn(EVENT_FIELDS, event.type);
+  const compactionFields = event.type === "session.compaction_start" ? CONTEXT_COMPACTION_START_FIELDS : event.type === "session.compaction_end" ? CONTEXT_COMPACTION_END_FIELDS : undefined;
   const data =
     event.type === "mcp.configuration"
       ? normalizeMcpConfigurationData(source)
-      : event.type === "session.compaction_end" && typeof source.compactionId === "string"
-        ? selectFields(source, exactFields(CONTEXT_COMPACTION_FIELDS))
+      : compactionFields && typeof source.compactionId === "string"
+        ? selectFields(source, exactFields(compactionFields))
         : known
           ? selectFields(source, EVENT_FIELDS[event.type])
           : structuredClone(source);

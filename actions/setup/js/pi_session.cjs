@@ -417,7 +417,7 @@ function transformPiV3Entries(records, mapLegacyEvent = event => event, { source
     legacyObservation = isLegacyPiObservation(record);
     const raw = normalizeLegacyPiObservation(record, legacyCallIds);
     const observation = context?.events.get(record);
-    if (observation && raw.type !== "compaction_end") events.push(observation);
+    if (observation && raw.type !== "compaction_start" && raw.type !== "compaction_end") events.push(observation);
     if (isSessionEvent(raw)) {
       const event = structuredClone(raw);
       events.push(legacyObservation ? mapLegacyEvent(event) : event);
@@ -562,9 +562,9 @@ function transformPiV3Entries(records, mapLegacyEvent = event => event, { source
       }
     } else if (raw.type === "tool_execution_update")
       emit(raw, "tool.execution_update", { toolCallId: raw.toolCallId, toolName: raw.toolName, parentToolCallId: raw.parentToolCallId, input: raw.args, output: raw.partialResult, partial: true });
-    else if (observation?.type === "session.compaction_end") {
+    else if (observation?.type === "session.compaction_start" || observation?.type === "session.compaction_end") {
       const { type, ...data } = raw;
-      emit(raw, "session.compaction_end", { ...data, ...observation.data });
+      emit(raw, observation.type, { ...data, ...observation.data });
     } else if (Object.hasOwn(PI_SESSION_EVENT_TYPES, raw.type)) {
       const { type, ...data } = raw;
       emit(raw, PI_SESSION_EVENT_TYPES[type], data);
@@ -598,7 +598,7 @@ function transformPiV3Entries(records, mapLegacyEvent = event => event, { source
       else if (typeof raw.type === "string" && raw.type !== "") emit(raw, "session.info", { sourceType: raw.type, content: raw });
     }
   }
-  if (completed && context?.taskInference) events.push({ type: "context.coverage", data: { taskInference: true } });
+  if (completed && context?.taskInference) events.push({ type: "context.coverage", data: { taskInference: true, ...(context.compaction ? { compaction: true } : {}) } });
   return events;
 }
 

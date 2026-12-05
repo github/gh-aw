@@ -61,21 +61,24 @@ export type ContextInferenceData = {
 };
 
 /** Older engines may publish native observations without canonical fields. */
-export interface SessionCompactionEndData {
+export interface SessionCompactionStartData {
   compactionId?: SessionDiagnosticName;
   agentId?: SessionDiagnosticName;
   conversationId?: SessionDiagnosticName;
   beforeSegmentId?: SessionDiagnosticName;
-  afterSegmentId?: SessionDiagnosticName;
   strategy?: string;
   trigger?: string;
   preContextTokens?: SessionCount;
+  [key: string]: unknown;
+}
+
+export interface SessionCompactionEndData extends SessionCompactionStartData {
+  afterSegmentId?: SessionDiagnosticName;
   postContextTokens?: SessionCount;
   summaryTokens?: SessionCount;
   inferenceCallIds?: SessionDiagnosticName[];
   status?: "success" | "failed";
   durationMs?: SessionMetric;
-  [key: string]: unknown;
 }
 
 export type HistoryRetrievalData = {
@@ -317,6 +320,7 @@ export interface SessionEventDataMap {
   "tool.execution_start": ToolExecutionStartData;
   "tool.execution_complete": ToolExecutionCompleteData;
   "session.result": SessionResultData;
+  "session.compaction_start": SessionCompactionStartData;
   "session.compaction_end": SessionCompactionEndData;
 }
 

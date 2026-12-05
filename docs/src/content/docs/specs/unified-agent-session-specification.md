@@ -156,7 +156,8 @@ may attest coverage; agent text and arbitrary tool output are not attestations.
 |---|---|
 | `context.coverage` | Independent whole-run attestations: `inference` (all purposes), `taskInference` (task inference only), `compaction`, `history`, and `actions` (completed task-action population). `true` affirms complete capture across root, nested and concurrent agents, retries, and conversations. Missing or false is not a measured zero. Lossy projections MUST NOT carry these attestations. |
 | `context.inference` | One terminal record per `(agentId, conversationId, callId)`. `purpose` is `task`, `compaction`, or `auxiliary`; `status` is `completed` or `failed`. Record actual input and generated output counts in `usage`, with `inputTokensIncludeCache` and cache-read/creation counters as available. `segmentId`, `provider`, `model`, `contextWindowTokens`, and `durationMs` are optional when unobserved. |
-| `session.compaction_end` | The legacy event remains valid. A measured attempt has `compactionId`, `agentId`, `conversationId`, and explicit `status` (`success` means applied, or `failed`). Optional fields are `beforeSegmentId`, `afterSegmentId`, `strategy`, `trigger`, `preContextTokens`, `postContextTokens`, `summaryTokens`, `inferenceCallIds`, and `durationMs`. A successful boundary starts a new task segment. |
+| `session.compaction_start` | When the start is observed, record `compactionId`, `agentId`, and `conversationId`. Optional fields are `beforeSegmentId`, `strategy`, `trigger`, and measured `preContextTokens`. A start without an end does not establish an outcome. |
+| `session.compaction_end` | A terminal attempt has `compactionId`, `agentId`, `conversationId`, and explicit `status` (`success` means applied, or `failed`). Reuse the start's identity when both are observed. Optional fields are `beforeSegmentId`, `afterSegmentId`, `strategy`, `trigger`, `preContextTokens`, `postContextTokens`, `summaryTokens`, `inferenceCallIds`, and `durationMs`. A successful boundary starts a new task segment. Legacy compaction lifecycle records without canonical IDs remain valid but do not establish measured attempts. |
 | `history.retrieval` | An explicitly instrumented historical search attempt: `retrievalId`, `agentId`, `conversationId`, `mechanism`, and `status` (`success` or `failed`). Optional evidence includes `toolCallId`, `matchCount`, `returnedTokens`, `truncated`, `durationMs`, `sourceId`, `sourceSequence`, and an `evidence` list of `{id, sourceId, sequence}`. Empty and failed results differ from missing receipts; truncation does not imply failure. |
 | `tool.execution_start` / `tool.execution_complete` | Correlate scoped `toolCallId` values using `agentId`, `conversationId`, and the existing canonical tool identity and arguments. Where known, `contextActionKind` distinguishes `task`, `polling`, `retry`, and `history`. Do not infer historical retrieval from a tool name, path, query, or result text. |
 
@@ -164,6 +165,7 @@ Call, segment, and operation IDs must not be reused within an agent
 conversation, including across resumes. A retry of the same request does not
 reuse the original call's accounting ID. A compact session's omissions are
 never evidence that a family had zero operations.
+Compaction coverage requires a terminal receipt for every observed start.
 
 An adapter MUST NOT emit streaming snapshots or duplicate accounting receipts
 as distinct inference calls. Distinct provider attempts, even retries, use

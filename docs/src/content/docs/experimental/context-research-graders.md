@@ -88,10 +88,13 @@ Truncation is independent of success and match count.
 
 Missing telemetry, unknown cache semantics, conflicting duplicates, and
 undefined denominators yield `unavailable`, not zero. Pi can expose exact
-observations where supported; its estimated compaction sizes and aggregate
-summarization usage are not substitutes for measured sizes or per-call
-accounting. Engines and historical imports without coverage cannot produce
-complete-session results. GH-AW does not implement GrepMem.
+observations where supported. A complete Pi trace can report task segment
+measurements and compaction counts, but Pi's estimated compaction sizes and
+aggregate summarization usage are not substitutes for measured sizes or
+per-call accounting. Pi does not currently attest whole-inference, historical
+retrieval, or classified action coverage. Engines and historical imports
+without coverage cannot produce complete-session results. GH-AW does not
+implement GrepMem.
 
 ## Compare experiments
 
