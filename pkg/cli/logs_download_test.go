@@ -864,6 +864,24 @@ func TestDownloadRunArtifacts_CachedUsageSkipsDockerBuildOnlyRun(t *testing.T) {
 	assert.NoFileExists(t, argsLogPath, "cached usage should avoid listing or downloading residual artifacts")
 }
 
+func TestPlanArtifactDownloadSkipsUnarchivedUnifiedSessions(t *testing.T) {
+	fakeBinDir := t.TempDir()
+	fakeGH := filepath.Join(fakeBinDir, "gh")
+	require.NoError(t, os.WriteFile(fakeGH, []byte(`#!/bin/sh
+[ "$1" = api ] || exit 1
+printf '%s\n' uas.jsonl usage call-123-uas.jsonl call-123-usage agent
+`), 0o755))
+	t.Setenv("PATH", fakeBinDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	names, individual, done, err := planArtifactDownload(context.Background(), downloadArtifactsOptions{
+		runID: 12345, outputDir: t.TempDir(), owner: "github", repo: "gh-aw",
+	}, false)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"usage", "call-123-usage", "agent"}, names)
+	assert.True(t, individual, "bulk download would attempt to extract the raw files as ZIPs")
+	assert.False(t, done)
+}
+
 func TestDownloadRunArtifacts_UsesAwInfoFromUsageArtifact(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "usage-aw-info-*")
 

@@ -2161,6 +2161,30 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}
+      - name: Stage unified agentic session artifact
+        id: stage-uas
+        if: always() && steps.clear_azure_broker_evidence.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_AW_UAS_FILE_NAME: uas.jsonl
+        run: |
+          session=/tmp/gh-aw/usage/aw_session.jsonl
+          test ! -L /tmp/gh-aw/usage && test ! -L "$session" || exit 1
+          if [ ! -f "$session" ] || [ ! -s "$session" ]; then exit 0; fi
+          staging_dir=$(mktemp -d "$RUNNER_TEMP/gh-aw-uas.XXXXXX")
+          artifact_path="$staging_dir/$GH_AW_UAS_FILE_NAME"
+          cp -- "$session" "$artifact_path"
+          printf 'path=%s\n' "$artifact_path" >> "$GITHUB_OUTPUT"
+      - name: Upload unified agentic session artifact
+        if: always() && steps.stage-uas.outcome == 'success' && steps.stage-uas.outputs.path != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.stage-uas.outputs.path }}
+          archive: false
+          if-no-files-found: error
+          retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}
       - name: Report admission conclusion
         if: always() && vars.GH_AW_DEFAULT_ADMISSION_URL != ''
         continue-on-error: true

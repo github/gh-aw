@@ -14,6 +14,46 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestConclusionPublishesUnarchivedUnifiedSession(t *testing.T) {
+	for _, tt := range []struct {
+		name, trigger, artifactName string
+		ghes                        bool
+	}{
+		{name: "standalone", trigger: "issues", artifactName: "uas.jsonl"},
+		{name: "reusable", trigger: "workflow_call", artifactName: "${{ needs.activation.outputs.artifact_prefix }}uas.jsonl"},
+		{name: "GHES", trigger: "issues", ghes: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			compiler := NewCompiler()
+			compiler.SetGHESCompat(tt.ghes)
+			compiler.configureGHESCompatibility()
+			job, err := compiler.buildConclusionJob(&WorkflowData{
+				Name: "Test workflow", On: tt.trigger, GHES: tt.ghes, SafeOutputs: &SafeOutputsConfig{},
+			}, string(constants.AgentJobName), nil)
+			require.NoError(t, err)
+			require.NotNil(t, job)
+			steps := strings.Join(job.Steps, "")
+			usage := extractWorkflowStepByName(t, steps, "Upload usage artifact")
+			assert.Contains(t, usage, "/tmp/gh-aw/usage/aw_session.jsonl")
+			if tt.ghes {
+				assert.NotContains(t, steps, "Stage unified agentic session artifact")
+				assert.NotContains(t, steps, "Upload unified agentic session artifact")
+				return
+			}
+			stage := extractWorkflowStepByName(t, steps, "Stage unified agentic session artifact")
+			upload := extractWorkflowStepByName(t, steps, "Upload unified agentic session artifact")
+			assert.Contains(t, stage, "GH_AW_UAS_FILE_NAME: "+tt.artifactName+"\n")
+			assert.Contains(t, stage, "session=/tmp/gh-aw/usage/aw_session.jsonl\n")
+			assert.Contains(t, upload, "uses: "+compiler.getActionPin("actions/upload-artifact"))
+			assert.Contains(t, upload, "path: ${{ steps.stage-uas.outputs.path }}\n")
+			assert.Contains(t, upload, "archive: false\n")
+			assert.Contains(t, upload, "steps.stage-uas.outcome == 'success' && steps.stage-uas.outputs.path != ''")
+			assert.Less(t, strings.Index(steps, "Generate usage activity summary and unified session"), strings.Index(steps, stage))
+			assert.Less(t, strings.Index(steps, stage), strings.Index(steps, upload))
+		})
+	}
+}
+
 func TestUnifiedSessionAgentArtifactPaths(t *testing.T) {
 	for _, id := range []string{"claude", "copilot", "codex", "gemini", "pi"} {
 		t.Run(id, func(t *testing.T) {

@@ -227,7 +227,11 @@ func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData
 	// Admission still runs in dry-run mode; record its decision without applying
 	// its budget to agent, detection, or evals execution.
 	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", data.AdmissionEnabled, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), c.getActionPin, usageEnv...)...)
-	steps = append(steps, buildUsageArtifactUploadStep(artifactPrefixExprForDownstreamJob(data), usesExperimentsBroker(data), c.getActionPin)...)
+	prefix := artifactPrefixExprForDownstreamJob(data)
+	steps = append(steps, buildUsageArtifactUploadStep(prefix, usesExperimentsBroker(data), c.getActionPin)...)
+	if !data.GHES {
+		steps = append(steps, buildUnifiedSessionArtifactUploadSteps(prefix, c.getActionPin)...)
+	}
 	if data.AdmissionEnabled {
 		if err := validateAdmissionWorkflowHashes(data); err != nil {
 			return nil, err
@@ -504,6 +508,35 @@ func buildUsageArtifactUploadStep(prefix string, broker bool, pinAction func(str
 	)
 	steps = append(steps, retryUsageArtifactUploadWithLines...)
 	return steps
+}
+
+func buildUnifiedSessionArtifactUploadSteps(prefix string, pinAction func(string) string) []string {
+	// A raw artifact takes its name from the staged file rather than a name input.
+	return []string{
+		"      - name: Stage unified agentic session artifact\n",
+		"        id: stage-uas\n",
+		"        if: always() && steps.clear_azure_broker_evidence.outcome == 'success'\n",
+		"        continue-on-error: true\n",
+		"        shell: bash\n",
+		"        env:\n",
+		fmt.Sprintf("          GH_AW_UAS_FILE_NAME: %s%s\n", prefix, constants.UnifiedSessionArtifactName),
+		"        run: |\n",
+		"          session=/tmp/gh-aw/usage/aw_session.jsonl\n",
+		"          test ! -L /tmp/gh-aw/usage && test ! -L \"$session\" || exit 1\n",
+		"          if [ ! -f \"$session\" ] || [ ! -s \"$session\" ]; then exit 0; fi\n",
+		"          staging_dir=$(mktemp -d \"$RUNNER_TEMP/gh-aw-uas.XXXXXX\")\n",
+		"          artifact_path=\"$staging_dir/$GH_AW_UAS_FILE_NAME\"\n",
+		"          cp -- \"$session\" \"$artifact_path\"\n",
+		"          printf 'path=%s\\n' \"$artifact_path\" >> \"$GITHUB_OUTPUT\"\n",
+		"      - name: Upload unified agentic session artifact\n",
+		"        if: always() && steps.stage-uas.outcome == 'success' && steps.stage-uas.outputs.path != ''\n",
+		"        continue-on-error: true\n",
+		fmt.Sprintf("        uses: %s\n", pinAction("actions/upload-artifact")),
+		"        with:\n",
+		"          path: ${{ steps.stage-uas.outputs.path }}\n",
+		"          archive: false\n",
+		"          if-no-files-found: error\n",
+	}
 }
 
 func buildUsageArtifactUploadPathLines(prefix string, broker bool) []string {

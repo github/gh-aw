@@ -237,7 +237,7 @@ func downloadPlannedArtifacts(ctx context.Context, opts downloadArtifactsOptions
 			return err
 		}
 	} else {
-		// No .dockerbuild artifacts detected (or listing failed) — use efficient bulk download.
+		// No raw artifacts detected (or listing failed) — use efficient bulk download.
 		if err := bulkDownloadArtifacts(ctx, opts, spinner, downloadableNames); err != nil {
 			if !opts.verbose {
 				spinner.Stop()
@@ -258,10 +258,8 @@ func downloadPlannedArtifacts(ctx context.Context, opts downloadArtifactsOptions
 // to be fetched individually rather than through the bulk downloader.
 // done is true when nothing needs to be downloaded.
 func planArtifactDownload(ctx context.Context, opts downloadArtifactsOptions, shouldLogProgress bool) (names []string, individual bool, done bool, err error) {
-	// Proactively list artifacts to detect .dockerbuild files that gh run download cannot
-	// extract (they are not zip archives). When found, skip them and download the
-	// remaining artifacts individually so the bulk download never encounters them.
-	downloadableNames, dockerBuildCount, listErr := enumerateDownloadableArtifacts(ctx, opts)
+	// List known raw artifacts up front so gh run download never attempts to unzip them.
+	downloadableNames, nonZipCount, listErr := enumerateDownloadableArtifacts(ctx, opts)
 
 	// Incremental download: when the output directory already holds some artifacts but
 	// lacks the complete-download marker, check which artifacts are actually missing and
@@ -279,11 +277,11 @@ func planArtifactDownload(ctx context.Context, opts downloadArtifactsOptions, sh
 		incrementalUnfilteredDownload = incremental
 	}
 
-	// When .dockerbuild artifacts are present, an artifact filter is active, or an
+	// When raw artifacts are present, an artifact filter is active, or an
 	// incremental top-up is needed, the artifacts must be downloaded individually:
 	// the bulk downloader (gh run download without --name) cannot apply a name filter,
 	// and it aborts on non-zip artifacts.
-	individual = dockerBuildCount > 0 || len(opts.artifactFilter) > 0 || incrementalUnfilteredDownload
+	individual = nonZipCount > 0 || len(opts.artifactFilter) > 0 || incrementalUnfilteredDownload
 	return downloadableNames, individual, false, nil
 }
 
@@ -384,7 +382,7 @@ func downloadAwInfoFallback(ctx context.Context, opts downloadArtifactsOptions) 
 }
 
 // enumerateDownloadableArtifacts lists the run artifacts and splits them into the names
-// that can be downloaded (matching the filter) and the count of .dockerbuild artifacts
+// that can be downloaded (matching the filter) and the count of raw artifacts
 // that must be skipped because they are not valid zip archives.
 func enumerateDownloadableArtifacts(ctx context.Context, opts downloadArtifactsOptions) ([]string, int, error) {
 	artifactNames, listErr := listRunArtifactNames(ctx, opts.runID, opts.owner, opts.repo, opts.hostname, opts.verbose)
@@ -399,22 +397,21 @@ func enumerateDownloadableArtifacts(ctx context.Context, opts downloadArtifactsO
 		return nil, 0, listErr
 	}
 
-	var dockerBuildArtifacts, downloadableNames []string
+	var nonZipArtifacts, downloadableNames []string
 	for _, name := range artifactNames {
-		if isDockerBuildArtifact(name) {
-			dockerBuildArtifacts = append(dockerBuildArtifacts, name)
+		if isDockerBuildArtifact(name) || artifactMatchesFilter(name, []string{constants.UnifiedSessionArtifactName.String()}) {
+			nonZipArtifacts = append(nonZipArtifacts, name)
 		} else if artifactMatchesFilter(name, opts.artifactFilter) {
 			downloadableNames = append(downloadableNames, name)
 		}
 	}
-	if len(dockerBuildArtifacts) > 0 {
-		skipDockerBuildMessage := fmt.Sprintf("Skipping %d .dockerbuild artifact(s) (not valid zip archives): %s", len(dockerBuildArtifacts), strings.Join(dockerBuildArtifacts, ", "))
-		logsDownloadLog.Printf("Found %d .dockerbuild artifact(s) that will be skipped: %v", len(dockerBuildArtifacts), dockerBuildArtifacts)
+	if len(nonZipArtifacts) > 0 {
+		logsDownloadLog.Printf("Skipping unarchived artifacts: %v", nonZipArtifacts)
 		if opts.verbose {
-			fmt.Fprintln(os.Stderr, console.FormatVerboseMessage(skipDockerBuildMessage))
+			fmt.Fprintln(os.Stderr, console.FormatVerboseMessage("Skipping unarchived artifacts: "+strings.Join(nonZipArtifacts, ", ")))
 		}
 	}
-	return downloadableNames, len(dockerBuildArtifacts), nil
+	return downloadableNames, len(nonZipArtifacts), nil
 }
 
 // planIncrementalDownload narrows an unfiltered download to the artifacts that are still
@@ -448,11 +445,11 @@ func planIncrementalDownload(opts downloadArtifactsOptions, downloadableNames []
 }
 
 // downloadArtifactsIndividually downloads the selected artifacts one by one, which is
-// required when .dockerbuild artifacts are present, a filter is active, or only a subset
+// required when raw artifacts are present, a filter is active, or only a subset
 // of artifacts is missing.
 func downloadArtifactsIndividually(ctx context.Context, opts downloadArtifactsOptions, downloadableNames []string) error {
 	if len(downloadableNames) == 0 {
-		// Nothing to download (all artifacts are either .dockerbuild or excluded by filter).
+		// Nothing to download (all artifacts are raw or excluded by the filter).
 		// For usage-only mode, skip workflow logs entirely to keep downloads lightweight.
 		if shouldDownloadWorkflowRunLogs(opts.artifactFilter) {
 			// Attempt workflow run logs for diagnostics before returning.
@@ -472,7 +469,7 @@ func downloadArtifactsIndividually(ctx context.Context, opts downloadArtifactsOp
 		return ErrNoArtifacts
 	}
 	// Write the complete-download marker when this was an unfiltered request routed
-	// through the individual download path (dockerbuild artifacts present, or an
+	// through the individual download path (raw artifacts present, or an
 	// incremental top-up of an existing run directory).  Only mark as complete when
 	// all expected artifacts are actually present, so that partially-failed downloads
 	// are retried next time rather than treated as complete.
