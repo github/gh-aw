@@ -1,9 +1,9 @@
 // @ts-check
 
-const { execFileSync } = require("node:child_process");
 const { createHmac, randomBytes } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const { execGitSyncResult } = require("./git_helpers.cjs");
 const { readGuardedFile, withGuardedDirectory, writeGuardedFile } = require("./symlink_guard.cjs");
 const { containsSensitiveContent } = require("./redact_secrets.cjs");
 const { MAX_FILE_BYTES, MAX_FILES } = require("./structural_diff_limits.cjs");
@@ -37,14 +37,17 @@ function listSnapshotPaths(workspace, { includes = [], excludes = [] } = {}) {
     // Git applies exclusions after includes, or to all candidates if there are no includes.
     args.push("--", ...includes.map(pattern => `:(top,glob)${pattern}`), ...excludes.map(pattern => `:(top,glob,exclude)${pattern}`));
   }
-  try {
-    return decoder
-      .decode(execFileSync("/usr/bin/git", args, localGitOptions(workspace)))
-      .split("\0")
-      .filter(Boolean);
-  } catch (cause) {
-    throw new Error("Could not enumerate structural snapshot paths", { cause });
+  return decoder.decode(readSnapshotGit(workspace, args)).split("\0").filter(Boolean);
+}
+
+/** @param {string} workspace @param {string[]} args */
+function readSnapshotGit(workspace, args) {
+  // Preserve path bytes for strict UTF-8 decoding; do not inherit the runner environment or log Git output.
+  const result = execGitSyncResult(args, { ...localGitOptions(workspace), encoding: "buffer" });
+  if (result.status !== 0 || !Buffer.isBuffer(result.stdout)) {
+    throw new Error("Could not read structural snapshot Git metadata", { cause: result.error });
   }
+  return result.stdout;
 }
 
 /**
@@ -58,7 +61,7 @@ function listSnapshotPaths(workspace, { includes = [], excludes = [] } = {}) {
 function snapshot(workspace, extensions, key, filters) {
   if (process.platform !== "linux") throw new Error("Structural diff capture requires Linux guarded reads");
   const deadline = Date.now() + SNAPSHOT_TIMEOUT_MS;
-  if (execFileSync("/usr/bin/git", ["rev-parse", "--show-prefix"], localGitOptions(workspace)).toString().trim()) {
+  if (readSnapshotGit(workspace, ["rev-parse", "--show-prefix"]).toString().trim()) {
     throw new Error("Structural diff capture requires the primary checkout root");
   }
   const files = new Map();
