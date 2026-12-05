@@ -151,7 +151,7 @@ func TestRoutingStatusLiveShowsIncumbentNoTurnAndAllSuspended(t *testing.T) {
 	t.Parallel()
 
 	liveState := `{"v": 2, "workflow": "pr-finisher", "seq": 10,
-	  "generation": {"hash": "9f2c41d0", "since_run": 1}, "reset_after_run": 0, "last_run": 25, "unexplained": 0,
+	  "generation": {"hash": "9f2c41d0", "since_run": 1}, "reset_after_run": 0, "last_run": 25, "reconciled_through": 25, "unexplained": 0,
 	  "scopes": {
 	    "copilot/cost/balanced": {"incumbent": "github-copilot/model-b@high", "last_role": "serve", "last_reason": "no_turn", "last_success_seq": 9,
 	      "pairs": {"github-copilot/model-b@high": {"history": [], "credits": 20.0, "model_credits": 18.0, "bills": 8, "streak": 0, "tests": 0, "suspended": null, "seen": "2026-11-27T10:00:00Z", "summary": {"runs": 8, "rate": 0.95, "hopeful": 0.99}}}},
@@ -187,7 +187,7 @@ func TestRoutingStatusLiveShowsIncumbentNoTurnAndAllSuspended(t *testing.T) {
 
 	// A generation edit clears suspensions and last_reason on state.json; CLI must not resurrect stale all_suspended from old runs.jsonl.
 	clearedState := `{"v": 2, "workflow": "pr-finisher", "seq": 11,
-	  "generation": {"hash": "newgen", "since_run": 26}, "reset_after_run": 0, "last_run": 26, "unexplained": 0,
+	  "generation": {"hash": "newgen", "since_run": 26}, "reset_after_run": 0, "last_run": 26, "reconciled_through": 26, "unexplained": 0,
 	  "scopes": {"copilot/cost/economy": {"incumbent": null, "last_role": "test", "last_success_seq": 2, "pairs": {}}},
 	  "updated": {"run": "9026", "at": "2026-11-27T10:10:00Z"}}`
 	clearedAPI := &fakeRoutingAPI{
@@ -205,7 +205,7 @@ func TestRoutingStatusLiveShowsIncumbentNoTurnAndAllSuspended(t *testing.T) {
 	// When model A succeeds on an all_suspended run, restoring A and making B's probe due,
 	// next_action reports the due probe rather than telling the operator to reset.
 	recoveredState := `{"v": 2, "workflow": "pr-finisher", "seq": 12,
-	  "generation": {"hash": "9f2c41d0", "since_run": 1}, "reset_after_run": 0, "last_run": 27, "unexplained": 0,
+	  "generation": {"hash": "9f2c41d0", "since_run": 1}, "reset_after_run": 0, "last_run": 27, "reconciled_through": 27, "unexplained": 0,
 	  "scopes": {"copilot/cost/economy": {"incumbent": null, "last_role": "serve", "last_reason": "all_suspended", "last_success_seq": 12,
 	    "pairs": {
 	      "github-copilot/model-a@low": {"history": [], "credits": 5.0, "model_credits": 5.0, "bills": 4, "streak": 0, "tests": 0, "suspended": null, "seen": "2026-11-27T10:15:00Z", "summary": {"runs": 4, "rate": 0.8, "hopeful": 0.9}},
@@ -275,7 +275,7 @@ func TestRoutingStatusLiveShowsIncumbentNoTurnAndAllSuspended(t *testing.T) {
 	// Opposite transition (observe -> live): an untouched scope whose last_role is still "observe"
 	// reports its live next action once the workflow's latest recorded mode is live.
 	promotedState := `{"v": 2, "workflow": "pr-finisher", "seq": 15,
-	  "generation": {"hash": "9f2c41d0", "since_run": 1}, "reset_after_run": 0, "last_run": 22, "unexplained": 0,
+	  "generation": {"hash": "9f2c41d0", "since_run": 1}, "reset_after_run": 0, "last_run": 22, "reconciled_through": 22, "unexplained": 0,
 	  "scopes": {
 	    "copilot/cost/balanced": {"incumbent": "github-copilot/model-b@high", "last_role": "serve", "last_success_seq": 15, "pairs": {}},
 	    "copilot/cost/economy": {"incumbent": null, "last_role": "observe", "last_success_seq": 10, "pairs": {}}
@@ -298,7 +298,7 @@ func TestRoutingStatusLiveShowsIncumbentNoTurnAndAllSuspended(t *testing.T) {
 	// When last_role is "test" (share taken) and a probe is due, next_action reports serving
 	// with the probe pending rather than promising an immediate probe on the next run.
 	shareTakenState := `{"v": 2, "workflow": "pr-finisher", "seq": 16,
-	  "generation": {"hash": "9f2c41d0", "since_run": 1}, "reset_after_run": 0, "last_run": 29, "unexplained": 0,
+	  "generation": {"hash": "9f2c41d0", "since_run": 1}, "reset_after_run": 0, "last_run": 29, "reconciled_through": 29, "unexplained": 0,
 	  "scopes": {"copilot/cost/balanced": {"incumbent": "github-copilot/model-b@high", "last_role": "test", "last_success_seq": 16,
 	    "pairs": {
 	      "github-copilot/model-b@high": {"history": [], "credits": 20.0, "model_credits": 18.0, "bills": 8, "streak": 0, "tests": 0, "suspended": null, "seen": "2026-11-27T10:35:00Z", "summary": {"runs": 8, "rate": 0.95, "hopeful": 0.99}},
@@ -322,7 +322,7 @@ func TestRoutingStatusLiveShowsIncumbentNoTurnAndAllSuspended(t *testing.T) {
 	// When A is suspended (since_seq 5), B succeeds (last_success_seq 6), and then B is ALSO suspended
 	// (since_seq 9), every candidate is suspended: next_action must report all suspended, not probe due.
 	bothSuspendedState := `{"v": 2, "workflow": "pr-finisher", "seq": 17,
-	  "generation": {"hash": "9f2c41d0", "since_run": 1}, "reset_after_run": 0, "last_run": 30, "unexplained": 0,
+	  "generation": {"hash": "9f2c41d0", "since_run": 1}, "reset_after_run": 0, "last_run": 30, "reconciled_through": 30, "unexplained": 0,
 	  "scopes": {"copilot/cost/economy": {"incumbent": null, "last_role": "serve", "last_reason": "all_suspended", "last_success_seq": 6,
 	    "pairs": {
 	      "github-copilot/model-a@low": {"history": [], "credits": 5.0, "model_credits": 5.0, "bills": 3, "streak": 3, "tests": 3, "suspended": {"since_seq": 5, "pending": 3}, "seen": "2026-11-27T10:00:00Z", "summary": {"runs": 3, "rate": 0.5, "hopeful": 0.7}},
@@ -343,7 +343,7 @@ func TestRoutingStatusLiveShowsIncumbentNoTurnAndAllSuspended(t *testing.T) {
 	// When the stored incumbent's base is suspended (e.g. a@low suspended base a while a@high is stored
 	// as incumbent) and b@low is usable, next_action reports choosing a replacement rather than serving a@high.
 	suspendedIncumbentState := `{"v": 2, "workflow": "pr-finisher", "seq": 18,
-	  "generation": {"hash": "9f2c41d0", "since_run": 1}, "reset_after_run": 0, "last_run": 31, "unexplained": 0,
+	  "generation": {"hash": "9f2c41d0", "since_run": 1}, "reset_after_run": 0, "last_run": 31, "reconciled_through": 31, "unexplained": 0,
 	  "scopes": {"copilot/cost/balanced": {"incumbent": "github-copilot/model-a@high", "last_role": "serve", "last_success_seq": 15,
 	    "pairs": {
 	      "github-copilot/model-a@high": {"history": [], "credits": 15.0, "model_credits": 15.0, "bills": 5, "streak": 0, "tests": 0, "suspended": null, "seen": "2026-11-27T10:00:00Z", "summary": {"runs": 5, "rate": 0.9, "hopeful": 0.95}},
@@ -473,7 +473,7 @@ func TestRoutingResetPreservesReconciliationCoverage(t *testing.T) {
 	t.Run("raises reconciled_through to reset_after_run, clears unresolved runs at or below it, and strips legacy fields", func(t *testing.T) {
 		t.Parallel()
 
-		stateJSON := `{"v":2,"workflow":"triage","seq":5,"generation":{"hash":"9f2c41d0","since_run":1},"reset_after_run":0,"last_run":85,"first_write_run":12,"reconciled_through":80,"unresolved_runs":[75,80],"unresolved_run_ids":{"75":"9075","80":"9080"},"unresolved_lookup_cursor":75,"unexplained":2,"scopes":{},"updated":{"run":"9085","at":"2026-11-24T09:00:00Z"}}`
+		stateJSON := `{"v":2,"workflow":"triage","seq":5,"generation":{"hash":"9f2c41d0","since_run":1},"reset_after_run":0,"last_run":85,"first_write_run":12,"reconciled_through":80,"unresolved_runs":[75,80],"unresolved_run_ids":{"75":"9075","80":"9080"},"unresolved_lookup_cursor":75,"unexplained":2,"unexplained_window":{"runs":[80,81,82],"charged":[80,82]},"scopes":{},"updated":{"run":"9085","at":"2026-11-24T09:00:00Z"}}`
 		api := &fakeRoutingAPI{
 			heads:  map[string]string{"memory/adaptive-routing/triage": "head1"},
 			files:  map[string]string{"head1:state.json": stateJSON},
@@ -491,6 +491,7 @@ func TestRoutingResetPreservesReconciliationCoverage(t *testing.T) {
 		assert.NotContains(t, raw, "first_write_run")
 		assert.NotContains(t, raw, "unresolved_run_ids")
 		assert.NotContains(t, raw, "unresolved_lookup_cursor")
+		assert.NotContains(t, raw, "unexplained_window")
 		assert.Equal(t, json.Number("0"), raw["unexplained"])
 	})
 
@@ -548,4 +549,61 @@ func TestRoutingScopeTableShowsIncumbentWhenLiveModeActive(t *testing.T) {
 	assert.Contains(t, routingScopeTable(scope, false), "(observe: ordinary pick)")
 	assert.Contains(t, routingScopeTable(scope, true), "(incumbent github-copilot/model-b@high)")
 	assert.NotContains(t, routingScopeTable(scope, true), "(observe: ordinary pick)")
+}
+
+func TestRoutingStatusSurfacesSlidingUnexplainedWindow(t *testing.T) {
+	t.Parallel()
+
+	stateJSON := `{"v":2,"workflow":"triage","seq":10,"generation":{"hash":"9f2c41d0","since_run":1},"reset_after_run":0,"last_run":52,"reconciled_through":52,"unresolved_runs":[],"unexplained":2,"unexplained_window":{"runs":[10,11,12],"charged":[11],"unverified":[13]},"scopes":{"copilot/cost/shared":{"incumbent":"github-copilot/model-b@high","last_role":"serve","last_success_seq":10,"pairs":{}}},"updated":{"run":"9052","at":"2026-11-24T10:00:00Z"}}`
+	runsJSONL := "{\"run\":\"9011\",\"number\":11,\"attempt\":1,\"at\":\"2026-11-24T10:00:00Z\",\"generation\":\"9f2c41d0\",\"mode\":\"live\",\"counted\":false,\"unexplained\":true,\"note\":\"receipt_missing\"}\n"
+	api := &fakeRoutingAPI{
+		heads: map[string]string{"memory/adaptive-routing/triage": "head4"},
+		files: map[string]string{"head4:state.json": stateJSON, "head4:runs.jsonl": runsJSONL},
+	}
+	var out bytes.Buffer
+	require.NoError(t, runRoutingStatus(context.Background(), api, "triage", &out, true))
+	var status RoutingStatus
+	require.NoError(t, json.Unmarshal(out.Bytes(), &status))
+	require.NotNil(t, status.UnexplainedWindow)
+	assert.Equal(t, []int64{10, 11, 12}, status.UnexplainedWindow.Runs)
+	assert.Equal(t, []int64{11}, status.UnexplainedWindow.Charged)
+	assert.Equal(t, []int64{13}, status.UnexplainedWindow.Unverified)
+	require.Len(t, status.Recent.Lines, 1)
+	require.NotNil(t, status.Recent.Lines[0].Unexplained)
+	assert.True(t, *status.Recent.Lines[0].Unexplained)
+
+	var text bytes.Buffer
+	require.NoError(t, printRoutingStatus(&text, status))
+	assert.Contains(t, text.String(), "Unexplained: 2 in last 50 runs (3/50 verified runs tracked, 1 unverified-definition)")
+	assert.Contains(t, text.String(), "50-run sliding window")
+	assert.Contains(t, text.String(), "pause clears automatically once fewer than 2 remain")
+	assert.Contains(t, text.String(), "Exploration also requires verified save coverage")
+}
+
+func TestRoutingStatusKeepsCoverageWarningAfterChargeRecovery(t *testing.T) {
+	t.Parallel()
+	role := "serve"
+	floor := int64(100)
+	state := &routingHistoryState{
+		LastRun: 350, ReconciledThrough: &floor,
+		Scopes: map[string]*routingHistoryScope{"shared": {LastRole: &role, Pairs: map[string]*routingHistoryPair{}}},
+	}
+	for _, count := range []int64{2, 0} {
+		state.Unexplained = count
+		status := buildRoutingStatus("triage", "branch", "head", state, nil)
+		assert.Contains(t, status.Note, "save reconciliation is incomplete")
+		assert.NotContains(t, status.Note, "exploration resumes")
+	}
+	floor = state.LastRun
+	pending := []int64{100}
+	state.UnresolvedRuns = &pending
+	status := buildRoutingStatus("triage", "branch", "head", state, nil)
+	assert.Contains(t, status.Note, "save reconciliation is incomplete")
+	state.UnresolvedRuns = nil
+	status = buildRoutingStatus("triage", "branch", "head", state, nil)
+	assert.NotContains(t, status.Note, "save reconciliation is incomplete")
+	state.ResetAfterRun = state.LastRun
+	state.ReconciledThrough = nil
+	status = buildRoutingStatus("triage", "branch", "head", state, nil)
+	assert.Contains(t, status.Note, "save reconciliation is incomplete")
 }

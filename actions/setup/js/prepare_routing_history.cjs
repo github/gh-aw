@@ -17,7 +17,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { ERR_CONFIG, ERR_VALIDATION } = require("./error_codes.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { averages, counts, editScope, emptyState, memory, tokenAverages } = require("./routing_history.cjs");
+const { BOUNDS, averages, counts, editScope, emptyState, memory, tokenAverages } = require("./routing_history.cjs");
 const { LIST_PER_PAGE, checkRoutingSaveCoverage, fetchRecentWorkflowRuns, isEligibleRun, settledMinRunNumber } = require("./routing_save_guard.cjs");
 
 const BRANCH_PREFIX = "memory/adaptive-routing/";
@@ -258,6 +258,7 @@ function buildSummary({ state: inputState, run, level, explore = null }) {
   if (!beforeReset && gen !== null && run.generation !== gen.hash && run.run.number > gen.since_run) {
     for (const scope of Object.values(state.scopes)) editScope(scope);
     state.unexplained = 0;
+    delete state.unexplained_window;
   }
 
   const nowS = Date.parse(run.at) / 1000;
@@ -401,6 +402,24 @@ function isValidPersistedState(parsed, workflow) {
   if (!Number.isSafeInteger(parsed.reset_after_run) || parsed.reset_after_run < 0) return false;
   if (!Number.isSafeInteger(parsed.last_run) || parsed.last_run < 0) return false;
   if (!Number.isSafeInteger(parsed.unexplained) || parsed.unexplained < 0) return false;
+  if (parsed.unexplained_window !== undefined) {
+    const win = parsed.unexplained_window;
+    const reset = parsed.reset_after_run;
+    const maxWindow = BOUNDS.unexplained_window;
+    const validAscUnique = (/** @type {unknown} */ list, /** @type {number} */ minExclusive) =>
+      Array.isArray(list) && list.length <= maxWindow && list.every((n, i) => Number.isSafeInteger(n) && n > 0 && n > minExclusive && (i === 0 || n > list[i - 1]));
+    if (!isRecord(win) || !validAscUnique(win.runs, reset) || !validAscUnique(win.charged, reset)) return false;
+    const runSet = new Set(win.runs);
+    if (!win.charged.every(n => runSet.has(n))) return false;
+    const cutoff = win.runs.length >= maxWindow ? win.runs[0] : 0;
+    let unverifiedCount = 0;
+    if (win.unverified !== undefined) {
+      if (!validAscUnique(win.unverified, reset)) return false;
+      if (!win.unverified.every(n => !runSet.has(n) && (cutoff === 0 || n >= cutoff))) return false;
+      unverifiedCount = win.unverified.length;
+    }
+    if (win.charged.length + unverifiedCount > parsed.unexplained) return false;
+  }
   if (
     parsed.generation !== null &&
     (!isRecord(parsed.generation) || typeof parsed.generation.hash !== "string" || !GENERATION_HASH_RE.test(parsed.generation.hash) || !Number.isSafeInteger(parsed.generation.since_run) || parsed.generation.since_run < 1)

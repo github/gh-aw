@@ -8,7 +8,7 @@ const turnVectors = req("./fixtures/routing-history/aw3-turns.json");
 const overlapVectors = req("./fixtures/routing-history/overlap-timelines.json");
 const reducerVectors = req("./fixtures/routing-history/aw2-reducer.json");
 const { emptyState, applyRun, trimRuns } = req("./routing_history.cjs");
-const { buildSummary, computeTurns, fetchRunsForPrepare, main, readPrepareConfig, readStateFromBranch, resolveSafeSummaryFile } = req("./prepare_routing_history.cjs");
+const { buildSummary, computeTurns, fetchRunsForPrepare, isValidPersistedState, main, readPrepareConfig, readStateFromBranch, resolveSafeSummaryFile } = req("./prepare_routing_history.cjs");
 
 const GEN_A = "a".repeat(64) + ":" + "b".repeat(64);
 const GEN_B = "c".repeat(64) + ":" + "d".repeat(64);
@@ -1354,5 +1354,53 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       expect(decision).toMatchObject({ allowed: false, turn: false, in_flight: 0, reason: "earlier_run_unsaved" });
       expect(decision.used.map(u => u.run_number)).toContain(11);
     }
+  });
+
+  it("validates unexplained_window invariants and tally agreement on persisted state and resumes exploration once unexplained drops below 2", () => {
+    const valid = {
+      ...emptyState("triage"),
+      generation: { hash: GEN_A, since_run: 1 },
+      last_run: 51,
+      reconciled_through: 51,
+      unresolved_runs: [],
+      unexplained: 1,
+      unexplained_window: {
+        runs: Array.from({ length: 50 }, (_, i) => 2 + i),
+        charged: [31],
+      },
+    };
+    const validWithUnverified = {
+      ...emptyState("triage"),
+      generation: { hash: GEN_A, since_run: 1 },
+      last_run: 55,
+      reconciled_through: 55,
+      unresolved_runs: [],
+      unexplained: 2,
+      unexplained_window: {
+        runs: [51, 52, 54, 55],
+        charged: [52],
+        unverified: [53],
+      },
+    };
+    expect(isValidPersistedState(valid, "triage")).toBe(true);
+    expect(isValidPersistedState(validWithUnverified, "triage")).toBe(true);
+    expect(isValidPersistedState({ ...validWithUnverified, unexplained_window: undefined }, "triage")).toBe(true);
+    expect(isValidPersistedState({ ...valid, unexplained: 2 }, "triage")).toBe(true);
+    expect(isValidPersistedState({ ...valid, unexplained_window: { runs: "bad", charged: [] } }, "triage")).toBe(false);
+    // Tally mismatch: charged has 2 runs while unexplained claims 0.
+    expect(isValidPersistedState({ ...valid, unexplained: 0, unexplained_window: { runs: [10, 11], charged: [10, 11] } }, "triage")).toBe(false);
+    // Overlapping unverified and runs.
+    expect(isValidPersistedState({ ...valid, unexplained: 2, unexplained_window: { runs: [10, 11], charged: [10], unverified: [11] } }, "triage")).toBe(false);
+    // Charged entry not in runs.
+    expect(isValidPersistedState({ ...valid, unexplained: 1, unexplained_window: { runs: [10], charged: [11] } }, "triage")).toBe(false);
+    // Exceeds 50-run window bound.
+    expect(isValidPersistedState({ ...valid, unexplained: 0, unexplained_window: { runs: Array.from({ length: 51 }, (_, i) => 1 + i), charged: [] } }, "triage")).toBe(false);
+
+    const resumed = buildSummary({
+      state: valid,
+      run: { workflow: "triage", run: { id: "5200", number: 52, attempt: 1 }, at: "2026-11-27T10:10:00Z", generation: GEN_A, mode: "live", scope: "copilot/cost/balanced" },
+      level: "balanced",
+    });
+    expect(resumed.explore).toMatchObject({ allowed: true, reason: "clear" });
   });
 });
