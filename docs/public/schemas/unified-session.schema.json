@@ -147,6 +147,9 @@
       { "if": { "properties": { "type": { "const": "safe_output.execution" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SafeOutputData" } } } },
       { "if": { "properties": { "type": { "const": "safe_output.request" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SafeOutputData" } } } },
       { "if": { "properties": { "type": { "const": "safe_output.result" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SafeOutputResultData" } } } },
+      { "if": { "properties": { "type": { "const": "sdiff.coverage" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/StructuralDiffCoverageData" } } } },
+      { "if": { "properties": { "type": { "const": "sdiff.group" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/StructuralDiffGroupData" } } } },
+      { "if": { "properties": { "type": { "const": "sdiff.observation" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/StructuralDiffObservationData" } } } },
       { "if": { "properties": { "type": { "const": "session.collection" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/CollectionData" } } } },
       { "if": { "properties": { "type": { "const": "session.collection_warning" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/CollectionWarningData" } } } },
       {
@@ -319,9 +322,6 @@
       },
       { "if": { "properties": { "type": { "const": "skill.inventory" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SkillInventoryData" } } } },
       { "if": { "properties": { "type": { "const": "skill.invoked" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SkillInvokedData" } } } },
-      { "if": { "properties": { "type": { "const": "structural_diff.coverage" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/StructuralDiffCoverageData" } } } },
-      { "if": { "properties": { "type": { "const": "structural_diff.group" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/StructuralDiffGroupData" } } } },
-      { "if": { "properties": { "type": { "const": "structural_diff.observation" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/StructuralDiffObservationData" } } } },
       {
         "if": { "properties": { "type": { "const": "tool.execution_complete" } }, "required": ["type"] },
         "then": {
@@ -1701,11 +1701,11 @@
     "StructuralDiffEdit": {
       "type": "object",
       "properties": {
-        "operation": { "$ref": "#/definitions/StructuralDiffOperation" },
-        "fingerprint": { "$ref": "#/definitions/StructuralDiffFingerprint" },
-        "evidence": { "type": "array", "items": { "$ref": "#/definitions/StructuralDiffFeature" }, "maxItems": 4, "uniqueItems": true }
+        "op": { "$ref": "#/definitions/StructuralDiffOperation" },
+        "fp": { "$ref": "#/definitions/StructuralDiffFingerprint" },
+        "ev": { "type": "array", "items": { "$ref": "#/definitions/StructuralDiffFeature" }, "maxItems": 4, "uniqueItems": true }
       },
-      "required": ["operation", "fingerprint", "evidence"],
+      "required": ["op", "fp", "ev"],
       "additionalProperties": false
     },
     "StructuralDiffFeature": { "type": "string", "enum": ["symbols", "semanticTokens", "selectionRanges", "references"] },
@@ -1724,25 +1724,25 @@
     "StructuralDiffGroupData": {
       "type": "object",
       "properties": {
-        "fingerprint": { "$ref": "#/definitions/StructuralDiffFingerprint" },
-        "operation": { "$ref": "#/definitions/StructuralDiffOperation" },
-        "occurrences": { "type": "number", "minimum": 2, "maximum": 1024, "multipleOf": 1 },
+        "fp": { "$ref": "#/definitions/StructuralDiffFingerprint" },
+        "op": { "$ref": "#/definitions/StructuralDiffOperation" },
+        "n": { "type": "number", "minimum": 2, "maximum": 384, "multipleOf": 1 },
         "pathIds": { "type": "array", "items": { "$ref": "#/definitions/StructuralDiffPathId" }, "minItems": 2, "maxItems": 64, "uniqueItems": true }
       },
-      "required": ["fingerprint", "operation", "occurrences", "pathIds"],
+      "required": ["fp", "op", "n", "pathIds"],
       "additionalProperties": false
     },
     "StructuralDiffObservationData": {
       "type": "object",
       "properties": {
         "pathId": { "$ref": "#/definitions/StructuralDiffPathId" },
-        "change": { "$ref": "#/definitions/StructuralDiffOperation" },
+        "op": { "$ref": "#/definitions/StructuralDiffOperation" },
         "mode": { "type": "string", "enum": ["structural", "mixed", "textual", "unavailable"] },
-        "fingerprint": { "anyOf": [{ "$ref": "#/definitions/StructuralDiffFingerprint" }, { "type": "null" }] },
+        "fp": { "anyOf": [{ "$ref": "#/definitions/StructuralDiffFingerprint" }, { "type": "null" }] },
         "edits": { "type": "array", "items": { "$ref": "#/definitions/StructuralDiffEdit" }, "maxItems": 16 },
-        "omittedEdits": { "$ref": "#/definitions/SessionCount" }
+        "omitted": { "$ref": "#/definitions/SessionCount" }
       },
-      "required": ["pathId", "change", "mode", "fingerprint", "edits", "omittedEdits"],
+      "required": ["pathId", "op", "mode", "fp", "edits", "omitted"],
       "additionalProperties": false
     },
     "StructuralDiffOperation": { "type": "string", "enum": ["added", "deleted", "modified"] },

@@ -73,7 +73,7 @@ describe("Unified conclusion session", () => {
       },
       capture: { skippedFiles: 1 },
     });
-    const structuralEvents = events => events.filter(event => event.type.startsWith("structural_diff."));
+    const structuralEvents = events => events.filter(event => event.type.startsWith("sdiff.") || event.type.startsWith("structural_diff."));
     const persist = options => {
       writeUnifiedSession({ rootDir: root, ...options });
       const text = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
@@ -100,9 +100,16 @@ describe("Unified conclusion session", () => {
       const { text, events } = persist({ structuralDiffs: { directory: directory() } });
       const { observations, groups, ...coverage } = clean;
       expect(structuralEvents(events)).toEqual(
-        [{ type: "structural_diff.coverage", data: coverage }, ...observations.map(data => ({ type: "structural_diff.observation", data })), ...groups.map(data => ({ type: "structural_diff.group", data }))].map((event, index) => ({
+        [
+          { type: "sdiff.coverage", data: coverage },
+          ...observations.map(({ pathId, change, mode, fingerprint, edits, omittedEdits }) => ({
+            type: "sdiff.observation",
+            data: { pathId, op: change, mode, fp: fingerprint, edits: edits.map(edit => ({ op: edit.operation, fp: edit.fingerprint, ev: edit.evidence })), omitted: omittedEdits },
+          })),
+          ...groups.map(({ fingerprint, operation, occurrences, pathIds }) => ({ type: "sdiff.group", data: { fp: fingerprint, op: operation, n: occurrences, pathIds } })),
+        ].map((event, index) => ({
           ...event,
-          provenance: { component: "structural_diff", phase: "conclusion", path: "structural-diffs.json", index },
+          provenance: { component: "sdiff", phase: "conclusion", path: "structural-diffs.json", index },
         }))
       );
       expect(text).not.toMatch(/PRIVATE_|unregistered-mask/);
@@ -112,6 +119,7 @@ describe("Unified conclusion session", () => {
       write("structural-diffs.json", contents());
       write("agent-session.jsonl", [
         { type: "assistant.message", data: { content: "keep conversation" } },
+        { type: "sdiff.observation", data: { pathId, op: "added", mode: "textual", fp: fingerprint, edits: [], omitted: 0 }, provenance: { component: "sdiff", phase: "conclusion" } },
         { type: "structural_diff.observation", data: contents().observations[0], provenance: { component: "structural_diff", phase: "conclusion" } },
       ]);
       const disabled = collectUnifiedSession({ rootDir: root });
@@ -129,14 +137,14 @@ describe("Unified conclusion session", () => {
       const options = { structuralDiffs: { directory: directory() } };
       const { text, events } = persist(options);
       expect(structuralEvents(events)).toMatchObject([
-        { type: "structural_diff.coverage", data: { status: "partial", summary: { textualFiles: 1 } } },
-        { type: "structural_diff.observation", data: result.observations[0] },
+        { type: "sdiff.coverage", data: { status: "partial", summary: { textualFiles: 1 } } },
+        { type: "sdiff.observation", data: { pathId: result.observations[0].pathId, op: "added", mode: "textual", fp: result.observations[0].fingerprint } },
       ]);
       expect(text).not.toContain(source);
       expect(text).not.toContain("private/real-path.ts");
 
       write("analysis-download/structural-diffs.json", { ...diffStructuralSnapshots([]), status: "unavailable", provenance, capture: { skippedFiles: 1 } });
-      expect(structuralEvents(persist(options).events)).toMatchObject([{ type: "structural_diff.coverage", data: { status: "unavailable", capture: { skippedFiles: 1 } } }]);
+      expect(structuralEvents(persist(options).events)).toMatchObject([{ type: "sdiff.coverage", data: { status: "unavailable", capture: { skippedFiles: 1 } } }]);
     });
 
     it("bounds worst-case structural evidence in the emitted JSONL and rejects over-budget edit counts", () => {

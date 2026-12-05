@@ -12,6 +12,10 @@ const { MAX_ARTIFACT_BYTES, MAX_FILES, MAX_EDITS_PER_FILE, MAX_PUBLISHED_EDITS, 
 /** @typedef {Extract<StructuralDiffCoverageData, { reason: string }>["reason"]} UnavailableReason */
 
 const ARTIFACT_FILE = "structural-diffs.json";
+const COMPONENT = "sdiff";
+const OBSERVATION = "sdiff.observation";
+const GROUP = "sdiff.group";
+const COVERAGE = "sdiff.coverage";
 const PATH_ID = /^p1:[a-f0-9]{64}(?![\s\S])/;
 const FINGERPRINT = /^s1:[a-f0-9]{64}(?![\s\S])/;
 /** @type {readonly import("./types/unified_session").StructuralDiffOperation[]} */
@@ -58,17 +62,26 @@ function projectFeatureCounts(source) {
   return { available, partial, unsupported, missing };
 }
 
-/** @param {unknown} source */
-function projectObservation(source) {
+/**
+ * The analysis artifact keeps descriptive keys; only the session wire format is compact.
+ * @param {unknown} source
+ * @param {boolean} compact
+ * @returns {import("./types/unified_session").StructuralDiffObservationData | undefined}
+ */
+function projectObservation(source, compact) {
   if (!isRecord(source)) return undefined;
-  const { pathId, change, mode, fingerprint, edits, omittedEdits } = source;
+  const { pathId, mode, edits } = source;
+  const change = source[compact ? "op" : "change"];
+  const fingerprint = source[compact ? "fp" : "fingerprint"];
+  const omittedEdits = source[compact ? "omitted" : "omittedEdits"];
   const projectedChange = OPERATIONS.find(operation => operation === change);
   const projectedMode = MODES.find(candidate => candidate === mode);
   if (
     !matches(PATH_ID, pathId) ||
     !projectedChange ||
     !projectedMode ||
-    !(projectedMode === "unavailable" ? fingerprint === null : matches(FINGERPRINT, fingerprint)) ||
+    (fingerprint !== null && !matches(FINGERPRINT, fingerprint)) ||
+    (fingerprint === null) !== (projectedMode === "unavailable") ||
     !Array.isArray(edits) ||
     edits.length > MAX_EDITS_PER_FILE ||
     !isCount(omittedEdits) ||
@@ -79,19 +92,28 @@ function projectObservation(source) {
   const projectedEdits = [];
   for (const edit of edits) {
     if (!isRecord(edit)) return undefined;
-    const { operation, fingerprint, evidence } = edit;
+    const operation = edit[compact ? "op" : "operation"];
+    const fingerprint = edit[compact ? "fp" : "fingerprint"];
+    const evidence = edit[compact ? "ev" : "evidence"];
     const projectedOperation = OPERATIONS.find(candidate => candidate === operation);
     if (!projectedOperation || !matches(FINGERPRINT, fingerprint) || !Array.isArray(evidence) || evidence.length > FEATURES.length || new Set(evidence).size !== evidence.length || !evidence.every(feature => FEATURES.includes(feature)))
       return undefined;
-    projectedEdits.push({ operation: projectedOperation, fingerprint, evidence: [...evidence] });
+    projectedEdits.push({ op: projectedOperation, fp: fingerprint, ev: [...evidence] });
   }
-  return { pathId, change: projectedChange, mode: projectedMode, fingerprint, edits: projectedEdits, omittedEdits };
+  return { pathId, op: projectedChange, mode: projectedMode, fp: fingerprint, edits: projectedEdits, omitted: omittedEdits };
 }
 
-/** @param {unknown} source @returns {import("./types/unified_session").StructuralDiffGroupData | undefined} */
-function projectGroup(source) {
+/**
+ * @param {unknown} source
+ * @param {boolean} compact
+ * @returns {import("./types/unified_session").StructuralDiffGroupData | undefined}
+ */
+function projectGroup(source, compact) {
   if (!isRecord(source)) return undefined;
-  const { fingerprint, operation, occurrences, pathIds } = source;
+  const { pathIds } = source;
+  const fingerprint = source[compact ? "fp" : "fingerprint"];
+  const operation = source[compact ? "op" : "operation"];
+  const occurrences = source[compact ? "n" : "occurrences"];
   const projectedOperation = OPERATIONS.find(candidate => candidate === operation);
   if (
     !matches(FINGERPRINT, fingerprint) ||
@@ -106,7 +128,7 @@ function projectGroup(source) {
     !pathIds.every(pathId => matches(PATH_ID, pathId))
   )
     return undefined;
-  return { fingerprint, operation: projectedOperation, occurrences, pathIds: [...pathIds] };
+  return { fp: fingerprint, op: projectedOperation, n: occurrences, pathIds: [...pathIds] };
 }
 
 /** @param {unknown} source @returns {StructuralDiffCoverageData | undefined} */
@@ -140,11 +162,11 @@ function projectCoverage(source) {
 /** @param {string} type @param {unknown} data */
 function projectStructuralDiffEvent(type, data) {
   switch (type) {
-    case "structural_diff.observation":
-      return projectObservation(data);
-    case "structural_diff.group":
-      return projectGroup(data);
-    case "structural_diff.coverage":
+    case OBSERVATION:
+      return projectObservation(data, true);
+    case GROUP:
+      return projectGroup(data, true);
+    case COVERAGE:
       return projectCoverage(data);
     default:
       return undefined;
@@ -168,21 +190,21 @@ function projectArtifact(source) {
   )
     return undefined;
   /** @type {SessionEvent[]} */
-  const events = [{ type: "structural_diff.coverage", data: { ...result } }];
+  const events = [{ type: COVERAGE, data: { ...result } }];
   const paths = new Set();
   const editsByFingerprint = new Map();
   const filesByMode = { structural: 0, mixed: 0, textual: 0, unavailable: 0 };
   let remainingEdits = MAX_PUBLISHED_EDITS;
   for (const observation of observations) {
-    const data = projectObservation(observation);
+    const data = projectObservation(observation, false);
     if (!data || paths.has(data.pathId) || data.edits.length > remainingEdits) return undefined;
     remainingEdits -= data.edits.length;
     paths.add(data.pathId);
     filesByMode[data.mode]++;
-    events.push({ type: "structural_diff.observation", data });
+    events.push({ type: OBSERVATION, data: { ...data } });
     for (const edit of data.edits) {
-      if (edit.evidence.length === 0) continue;
-      const key = `${edit.operation}:${edit.fingerprint}`;
+      if (edit.ev.length === 0) continue;
+      const key = `${edit.op}:${edit.fp}`;
       const occurrences = editsByFingerprint.get(key) ?? { count: 0, paths: new Set() };
       occurrences.count++;
       occurrences.paths.add(data.pathId);
@@ -191,13 +213,13 @@ function projectArtifact(source) {
   }
   if (!MODES.every(mode => filesByMode[mode] === summary[`${mode}Files`])) return undefined;
   for (const group of groups) {
-    const data = projectGroup(group);
+    const data = projectGroup(group, false);
     if (!data) return undefined;
-    const key = `${data.operation}:${data.fingerprint}`;
+    const key = `${data.op}:${data.fp}`;
     const edits = editsByFingerprint.get(key);
-    if (!edits || edits.count !== data.occurrences || edits.paths.size !== data.pathIds.length || !data.pathIds.every(pathId => edits.paths.has(pathId))) return undefined;
+    if (!edits || edits.count !== data.n || edits.paths.size !== data.pathIds.length || !data.pathIds.every(pathId => edits.paths.has(pathId))) return undefined;
     editsByFingerprint.delete(key);
-    events.push({ type: "structural_diff.group", data: { ...data } });
+    events.push({ type: GROUP, data: { ...data } });
   }
   return events;
 }
@@ -213,7 +235,7 @@ function collectStructuralDiffEvents(directory, maskedValues, warn) {
   /** @param {UnavailableReason} reason @returns {SessionEvent[]} */
   const unavailable = reason => {
     warn(reason);
-    return [{ type: "structural_diff.coverage", data: { version: 1, status: "unavailable", reason } }];
+    return [{ type: COVERAGE, data: { version: 1, status: "unavailable", reason } }];
   };
   if (!directory) return unavailable("download_unavailable");
   const file = path.join(directory, ARTIFACT_FILE);
@@ -232,4 +254,9 @@ function collectStructuralDiffEvents(directory, maskedValues, warn) {
   return isDeepStrictEqual(redacted, events) ? events : unavailable("redacted");
 }
 
-module.exports = { ARTIFACT_FILE, collectStructuralDiffEvents, projectStructuralDiffEvent };
+/** @param {string} type */
+function isStructuralDiffEventType(type) {
+  return type.startsWith(`${COMPONENT}.`);
+}
+
+module.exports = { ARTIFACT_FILE, COMPONENT, collectStructuralDiffEvents, isStructuralDiffEventType, projectStructuralDiffEvent };

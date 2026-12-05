@@ -21,7 +21,7 @@ const { parseHarnessAttempts, correlateHarnessAttempts } = require("./harness_re
 const { isDurableSessionRecord } = require("./durable_session_record.cjs");
 const { buildWorkflowCallId } = require("./aw_context.cjs");
 const { FIREWALL_AUTH_PROVIDER_HOSTS } = require("./provider_auth.cjs");
-const { ARTIFACT_FILE: STRUCTURAL_DIFF_FILE, collectStructuralDiffEvents } = require("./structural_diff_session.cjs");
+const { ARTIFACT_FILE: STRUCTURAL_DIFF_FILE, COMPONENT: STRUCTURAL_DIFF_COMPONENT, collectStructuralDiffEvents, isStructuralDiffEventType } = require("./structural_diff_session.cjs");
 
 const SESSION_FILE_FORMAT_VERSION = 1;
 /** @typedef {{directory?: string}} StructuralDiffInput */
@@ -1209,7 +1209,7 @@ function collectUnifiedSession({
   }
   // Do not accept collector-owned evidence from native or agent-supplied event streams.
   for (const source of sources) {
-    const isSpoofed = event => event.type === "routing.observation" || event.type.startsWith("structural_diff.") || (event.type === "connector.azure_token_broker" && !brokerSources.has(source));
+    const isSpoofed = event => event.type === "routing.observation" || isStructuralDiffEventType(event.type) || event.type.startsWith("structural_diff.") || (event.type === "connector.azure_token_broker" && !brokerSources.has(source));
     if (!source.events.some(isSpoofed)) continue;
     source.indices = source.events.flatMap((event, index) => (isSpoofed(event) ? [] : [source.indices?.[index] ?? index]));
     source.events = source.events.filter(event => !isSpoofed(event));
@@ -1239,7 +1239,7 @@ function collectUnifiedSession({
   }
   if (structuralDiffs !== undefined) {
     const events = collectStructuralDiffEvents(structuralDiffs.directory, [...masks], reason => report(path.join(rootDir, STRUCTURAL_DIFF_FILE), `structural_diff_${reason}`, undefined));
-    sources.push({ component: "structural_diff", phase: "conclusion", path: STRUCTURAL_DIFF_FILE, events });
+    sources.push({ component: STRUCTURAL_DIFF_COMPONENT, phase: "conclusion", path: STRUCTURAL_DIFF_FILE, events });
   }
   return finalizeUnifiedSession({ sources, warnings, routingEstimates, routingObservations, masks, engine, canonicalCopilot });
 }

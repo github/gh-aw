@@ -1056,27 +1056,27 @@ export type StructuralDiffOperation = "added" | "deleted" | "modified";
 export type StructuralDiffFeature = "symbols" | "semanticTokens" | "selectionRanges" | "references";
 
 export interface StructuralDiffEdit {
-  operation: StructuralDiffOperation;
-  fingerprint: StructuralDiffFingerprint;
+  op: StructuralDiffOperation;
+  fp: StructuralDiffFingerprint;
   /** @maxItems 4 @uniqueItems true */
-  evidence: StructuralDiffFeature[];
+  ev: StructuralDiffFeature[];
 }
 
 export interface StructuralDiffObservationData {
   pathId: StructuralDiffPathId;
-  change: StructuralDiffOperation;
+  op: StructuralDiffOperation;
   mode: "structural" | "mixed" | "textual" | "unavailable";
-  fingerprint: StructuralDiffFingerprint | null;
+  fp: StructuralDiffFingerprint | null;
   /** @maxItems 16 */
   edits: StructuralDiffEdit[];
-  omittedEdits: SessionCount;
+  omitted: SessionCount;
 }
 
 export interface StructuralDiffGroupData {
-  fingerprint: StructuralDiffFingerprint;
-  operation: StructuralDiffOperation;
-  /** @minimum 2 @maximum 1024 @multipleOf 1 */
-  occurrences: number;
+  fp: StructuralDiffFingerprint;
+  op: StructuralDiffOperation;
+  /** @minimum 2 @maximum 384 @multipleOf 1 */
+  n: number;
   /** @minItems 2 @maxItems 64 @uniqueItems true */
   pathIds: StructuralDiffPathId[];
 }
@@ -1118,9 +1118,9 @@ export type StructuralDiffCoverageData =
 
 /** Known essential payloads. Unknown native extensions remain open. */
 export interface UnifiedSessionEventDataMap {
-  "structural_diff.observation": StructuralDiffObservationData;
-  "structural_diff.group": StructuralDiffGroupData;
-  "structural_diff.coverage": StructuralDiffCoverageData;
+  "sdiff.observation": StructuralDiffObservationData;
+  "sdiff.group": StructuralDiffGroupData;
+  "sdiff.coverage": StructuralDiffCoverageData;
   "durable.restore": DurableRestoreData;
   "durable.session": DurableStartupData;
   "workflow.job_result": WorkflowJobResultData;
