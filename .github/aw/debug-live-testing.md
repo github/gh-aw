@@ -74,16 +74,21 @@ first; a PR alone does not establish which revision will run. Unmodified
 default-branch runs use the published revision above without a test branch.
 Branch publication is not a substitute for live-effect authorization.
 
-Before each upload/dispatch, require a completed [agentic security review](debug-security-review.md) for the current source/lock hashes and valid human authorization: source/lock hashes,
-triggers/imports/pins, permissions/OIDC, declared credential sources and flows, destinations,
-external writes and changed approval protections. The agent gathers and reviews
-this evidence; the human validates the agent-prepared packet and authorizes
-effects, rather than performing the technical review. Specify run-count, time/spend
-caps and monitoring deadline/poll interval; default to one run.
-An explicit [session authorization](debug-security-review.md#session-authorization)
-may cover subsequent agent-reviewed iterations within the recorded scope and
-bounds without repeated human approval. Any compiler security warning revokes it;
-a later clean compile does not reinstate it.
+For a modified-workflow branch dispatch, require a completed
+[branch-dispatch security gate](debug-security-review.md) for current source/lock hashes:
+triggers/imports/pins, permissions/OIDC, declared credential
+sources and flows, destinations, external writes and changed approval
+protections. This gate is not required for authoring, editing, compilation,
+local reproduction or an unmodified default-branch dispatch. For every live
+dispatch, retain valid human authorization: the agent gathers and reviews the
+evidence, and the human validates the agent-prepared packet and authorizes
+effects. Specify run-count, time/spend caps and monitoring deadline/poll interval;
+default to one run.
+For modified-workflow branch dispatches, explicit
+[session authorization](debug-security-review.md#session-authorization) may
+cover subsequent agent-reviewed iterations within its recorded scope and bounds.
+Any compiler security warning revokes it; a later clean compile does not
+reinstate it. This authorization does not cover other dispatches.
 Record host/repo, workflow, inputs, reviewed commit and remote ref. Recheck the
 ref before `gh aw run WORKFLOW --ref REVIEWED_REF`; verify the resulting run SHA.
 

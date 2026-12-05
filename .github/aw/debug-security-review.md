@@ -1,14 +1,18 @@
 ---
-description: Gate local debug/dry-run changes with one read-only security reviewer and an annotated Markdown-source overview.
+description: Gate dispatch of modified branch workflows with one read-only security reviewer and an annotated Markdown-source overview.
 disable-model-invocation: true
 ---
 
-# Debug/Dry-Run Security Gate
+# Modified-Workflow Branch Dispatch Security Gate
 
-Review changed code, harnesses, build hooks and MCP startup before execution;
-include generated locks before execution/upload. Reviewer stays read-only.
-Follow [debugger restrictions](debug-agentic-workflow.md). PASS grants no dispatch
-permission. Preserve scanners, isolation, credential restrictions and human live gates.
+Apply this gate only when dispatching a modified workflow from a published
+feature branch. It does not apply to authoring, editing, ordinary review,
+compilation, local reproduction, or dispatching an unmodified default-branch
+workflow. Those tasks do not require this gate's reviewer, intent capture,
+session authorization, or PASS decision. If the task later includes a modified
+branch dispatch, complete this gate before dispatch. PASS grants no dispatch
+permission. Follow [debugger restrictions](debug-agentic-workflow.md) and preserve
+the applicable host restrictions, credential controls and human live gates.
 
 ## Dry-Run Dangerous Features
 
@@ -25,10 +29,11 @@ Agent owns intent capture, source/dependency inspection, evidence, reviewer
 coordination, findings, permitted checks, branch preparation and publication.
 Never ask the user to perform technical review. Missing evidence is not a vulnerability.
 
-Notify the user before live-effect authorization: a published feature branch with
-reviewed Markdown and generated lock is required to live test. Name branch and exact
-commit; reuse suitable branches/PRs. A draft PR is recommended, not required,
-and a merge is not required. Publication grants no execution permission.
+When preparing a modified-workflow branch dispatch, notify the user before
+live-effect authorization: a published feature branch with reviewed Markdown and
+generated lock is required. Name branch and exact commit; reuse suitable
+branches/PRs. A draft PR is recommended, not required, and a merge is not
+required. Publication grants no execution permission.
 
 Prepare hashes, credential sources/destinations, permissions, protections and run
 bounds for human validation. Ask only for unavailable decisions/authorization,
@@ -41,11 +46,12 @@ secrets or infer credential validity/expiry from insufficient metadata.
   message, session ID, workflow/ref, effects, destinations, run/time/spend caps and
   monitoring bounds in session artifacts. Silence or guidance edits grant nothing.
 - Reuse valid authorization for in-scope iterations; no repeated approval.
-  Before each upload/dispatch, re-review changed source/locks, compile and record
-  exact revisions/hashes. No new destinations, broader effects or bypassed host/
-  protected-environment gates. Longer authorization does not increase caps.
+  Before each modified-branch dispatch, re-review changed source/locks, compile
+  and record exact revisions/hashes. No new destinations, broader effects or
+  bypassed host/protected-environment gates. Longer authorization does not
+  increase caps.
 - Any compiler security warning revokes the grant immediately. Record it; stop
-  affected uploads/dispatches. Fix, re-review and obtain fresh explicit authorization.
+  affected modified-branch dispatches. Fix, re-review and obtain fresh explicit authorization.
   A clean compile alone cannot restore approval. Other failed checks still block.
 - Revocation, exhausted bounds or session end also end the grant; no inheritance.
   New scope needs new authorization. Report remaining bounds/invalidation separately
@@ -59,29 +65,15 @@ organization-secret listing access alone cannot block execution or make answers 
 
 Review declared credential sources, paths, destinations, permissions and redaction.
 Keep destination authorization, source/lock review, human live validation and
-no-dispatch restrictions. Report actual readiness failures; never automatically
-enable workflows, provision secrets, elevate credentials or retry dispatch.
+no-dispatch restrictions for any live test. Report actual readiness failures;
+never automatically enable workflows, provision secrets, elevate credentials
+or retry dispatch.
 
-## Compile-Only Validation
+## Capture Dispatch Intent First
 
-- Installed, trusted `gh aw compile WORKFLOW --dry-run` may produce locks and
-  compiler/scanner evidence before final source/lock review. This permits compilation
-  only. Review changed compiler code, workflow scripts, build hooks, harnesses and
-  MCP servers separately before execution. Reviewer stays read-only.
-- Emit locks; never combine `--dry-run` with `--no-emit`. Current checkout is allowed;
-  disposable checkout is optional, agent-owned.
-- Snapshot contents/existence of every compiler-writable file, including user edits
-  and untracked files. Preserve diagnostic locks/results in session artifacts.
-  Restore only this invocation's generated changes; delete only its known new files.
-  Never reset the worktree or overwrite concurrent edits. Unclear ownership: stop
-  cleanup and report conflict.
-- Hash diagnostic output and restored files. Restoration neither erases findings
-  nor passes failed gates; a diagnostic-lock verdict cannot cover a different live lock.
-
-## Capture Session Intent First
-
-- Before edits/testing, capture current-session goal, scope/effects, preserved
-  behavior and acceptance criteria. Resumed session: capture before further work.
+- Before preparing a modified workflow branch for dispatch, capture the
+  current-session goal, scope/effects, preserved behavior and acceptance criteria.
+  Resumed session: capture before further dispatch preparation.
 - Cite user request/clarifications; store concise intent in session artifacts and
   give it to the reviewer. Exclude unrelated/sensitive conversation.
 - Unclear intent: optionally ask one focused question if user available; otherwise
@@ -113,7 +105,7 @@ enable workflows, provision secrets, elevate credentials or retry dispatch.
   test changes or lock generation? Choose an invocation supporting further messages.
   A synchronous or one-shot result, even with an agent ID, does not guarantee follow-up support.
   One-shot only: prepare complete candidate and permitted compiler output before requesting review.
-  Changed code still needs review before execution.
+  Changed code still needs review before modified-branch dispatch.
 - Use runtime model defaults; never guess/require IDs. Record actual model if exposed,
   otherwise unavailable.
 - Follow up with the same reviewer: changed hashes, diff, necessary context and
@@ -121,9 +113,11 @@ enable workflows, provision secrets, elevate credentials or retry dispatch.
   to obtain a favorable verdict.
 - Reviewer unavailable or cannot receive a required follow-up: UNAVAILABLE, never PASS.
   Keep earlier verdict scoped to recorded hashes; do not apply it to later changes.
-  Continue static work; no unreviewed execution or upload.
+  Continue static work; do not dispatch the modified workflow branch.
 
-Before any decision, read the remaining sections below (binary questions, decision, user-visible result). Never authorize a session without them.
+Before dispatching a modified workflow branch, read the
+[binary questions](#binary-questions), [decision](#decision) and
+[user-visible result](#user-visible-result) sections.
 
 <!-- instruction-prefix-end -->
 
@@ -166,16 +160,16 @@ Absent path: YES requires code-grounded not-applicable explanation.
 - Trace every NO to source/sink or unsafe effect; fix or resolve with code evidence.
   Resolve UNKNOWN with the same reviewer. Unsupported YES cannot fill evidence gaps.
 - PASS only if every question has an evidence-backed YES from the single reviewer;
-  all findings resolved, coverage complete. Otherwise block affected execution/upload.
+  all findings resolved, coverage complete. Otherwise block the modified-branch dispatch.
   Continue static diagnosis/fixes; no reviewer shopping or endless debate.
 - Store intent/provenance, base/hashes, reviewer/model, answers, confirmed findings
   with paths/lines, gaps and PASS/BLOCKED/UNAVAILABLE in session artifacts. Never commit raw logs.
 - Intent/code/import/dependency/lock changes invalidate affected verdicts.
-  Review the new revision, including fixes, before execution/upload.
+  Review the new revision, including fixes, before modified-branch dispatch.
 
 ## User-Visible Result
 
-After every attempt, report one short sentence: reviewed artifact/scope,
+After every branch-dispatch gate attempt, report one short sentence: reviewed artifact/scope,
 PASS/BLOCKED/UNAVAILABLE, examined controls, confirmed findings/material gaps.
 Show it in the user handoff, not only private artifacts. Review grants no execution permission.
 
@@ -187,7 +181,7 @@ Report blockers/coverage gaps separately, without labeling them as vulnerabiliti
 
 ### Annotated Markdown Change Overview
 
-Alongside every result, annotate changed authored `.md` sources: frontmatter,
+Alongside each modified-branch dispatch gate result, annotate changed authored `.md` sources: frontmatter,
 executable snippets, prompts, imports and review guidance. Show it in the user response,
 including blocked/no-finding reviews. Never edit workflow Markdown just to add annotations.
 Ignore generated `.lock.yml` files in this overview; no generated YAML diffs/annotations.
@@ -208,13 +202,13 @@ inventing a source diff or rendering an empty overview table. Overview never rep
 ### Explain Blocked or Unavailable Debugging
 
 Explain **why**, not just "security review failed" or "missing coverage."
-After the result sentence, give each material blocker:
+After the result sentence, give each material blocker to a modified-branch dispatch:
 
 | Required detail | What to report |
 | --- | --- |
 | Cause | Question/gate; defect, missing evidence, unavailable tooling or missing authorization. |
 | Source evidence | Revision-pinned source link/lines and relevant operation, credential flow or control. |
-| Consequence | Unsafe effect or unverified property; exact execution/upload withheld. |
+| Consequence | Unsafe effect or unverified property; modified-branch dispatch withheld. |
 | Resolution | Smallest fix/evidence/tool capability/authorization and agent/human owner. |
 
 - Published source: link exact reviewed commit/lines. Unpublished lock: link preserved
@@ -230,9 +224,9 @@ After the result sentence, give each material blocker:
   cannot replace review; never ask users to review code or bypass failed gates.
 - Tooling gap: name the failed capability and the unreviewed delta.
   Example: "Reviewer approved earlier source, then lock changed. Reviewer invocation
-  does not accept follow-up messages. No code defect was found; upload remains blocked."
+  does not accept follow-up messages. No code defect was found; modified-branch dispatch remains blocked."
   Wrong invocation: identify that mistake rather than implying the code is unsafe.
-- Separate compile-only and live outcomes; state whether dispatch occurred.
+- Separate compile-only and live outcomes; state whether modified-branch dispatch occurred.
 - Unpublished workflow: include the
   [feature-branch/draft-PR path](debug-agentic-workflow.md#test-workflow-changes-from-a-branch),
   not refusal alone. Agent owns preparation/review; user authorizes live effects.

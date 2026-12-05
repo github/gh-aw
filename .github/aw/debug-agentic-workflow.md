@@ -47,33 +47,43 @@ user scope, host restrictions, review requirements, or live authorization.
 | Intent and specialized route | [Scenario index](debug-scenarios.md) |
 | Execution modes and evidence scope | This strategy |
 | Branch testing and live iteration | [Live testing](debug-live-testing.md) |
-| Review, session authorization and compile-only preservation | [Security review](debug-security-review.md) |
-| Compilation, scanner severity and diagnostic results | [Compilation guide](debug-compilation.md) |
+| Modified-branch dispatch review and authorization | [Security gate](debug-security-review.md) |
+| Compilation, scanner severity, diagnostic results and preservation | [Compilation guide](debug-compilation.md) |
 | Evidence commands and finding-specific diagnosis | [Evidence reference](debug-workflow-evidence.md) and [playbook](debug-playbook.md) |
 
 ## Agent Responsibilities
 
-The agent owns source/dependency inspection, security-review coordination,
-compilation/scanners, evidence collection, revision/hash tracking, cleanup,
-and permitted dispatch/monitoring/audit — not the user. Prepare a concise
-evidence packet for any required human validation; retain genuine authorization
-and protected-environment gates. Report a concrete unresolved blocker, not a
-generic preflight checklist.
+The agent owns source/dependency inspection, compilation, evidence, revision
+tracking, cleanup and permitted live work. Use the
+[branch-dispatch security gate](debug-security-review.md) only to dispatch a
+modified workflow from a published feature branch. Editing,
+compilation and local reproduction do not require it. Prepare evidence for
+human validation; retain authorization and protected-environment gates.
+Report concrete blockers, not generic checklists.
 
-Follow [runtime-readiness rules](debug-security-review.md#runtime-readiness-is-not-a-review-gate):
-missing registration/secret inventory metadata is not a safety gate. Review
-credential flows and destinations; do not automatically enable workflows,
-provision secrets, escalate credentials, or retry dispatch.
+For a modified-workflow branch dispatch, follow the gate's
+[runtime-readiness rules](debug-security-review.md#runtime-readiness-is-not-a-review-gate).
+Do not treat missing registration/secret inventory metadata as a safety gate or
+automatically enable workflows, provision secrets, escalate credentials, or
+retry dispatch.
 
 ## Strategy
 
-1. **Anchor intent and failure.** First [capture developer intent from the current session](debug-security-review.md#capture-session-intent-first). Clarification is optional when the user is available; otherwise record unknown intent, continue static diagnosis/clearly authorized work and block uncertain execution/upload/effects. Record revisions, versions, trigger/inputs. [Collect existing evidence](#collect-existing-evidence) from supplied accessible runs or cached logs; otherwise start from source/fixtures, never dispatch for evidence. Compare existing runs with `gh aw audit RUN_ID RUN_ID_2 --repo HOST/OWNER/REPO --group` for recurrence. Label observed/local/fixture/inferred/unavailable evidence.
+1. **Anchor intent and failure.** Record requested mode, failure, workflow/ref,
+   triggers and inputs. Only before dispatching a modified workflow from a
+   published feature branch, first
+   [capture dispatch intent](debug-security-review.md#capture-dispatch-intent-first);
+   otherwise do not invoke that gate. [Collect existing evidence](#collect-existing-evidence)
+   from supplied accessible runs or cached logs; otherwise start from source/fixtures,
+   never dispatch for evidence. Compare existing runs with
+   `gh aw audit RUN_ID RUN_ID_2 --repo HOST/OWNER/REPO --group` for recurrence.
+   Label observed/local/fixture/inferred/unavailable evidence.
 
-2. **Preflight MCP startup.** Read declarations/imports, credential references, startup commands/destinations without resolving secrets. Follow the [agentic security-review instructions](debug-security-review.md) before executing changed code or starting servers, including local reproductions. Trusted compile-only dry runs may produce evidence before final review, under that reference's snapshot/restore rules; they do not authorize workflow or MCP execution. Before `gh aw mcp list WORKFLOW`, `gh aw mcp list-tools WORKFLOW --server NAME` or `gh aw mcp inspect WORKFLOW --server NAME`, account for startup/connections. Require isolated scoped test bindings, reviewed startup effects and metadata-only calls; otherwise use cached schemas. Do not mutate ambient credentials.
+2. **Preflight MCP startup.** Read declarations/imports, credential references, startup commands/destinations without resolving secrets. Use ordinary task-specific safeguards for local reproductions and MCP startup; the branch-dispatch security gate is not required for them. If dispatching a modified workflow from a published feature branch, follow that gate before dispatch. Before `gh aw mcp list WORKFLOW`, `gh aw mcp list-tools WORKFLOW --server NAME` or `gh aw mcp inspect WORKFLOW --server NAME`, account for startup/connections. Require isolated scoped test bindings, reviewed startup effects and metadata-only calls; otherwise use cached schemas. Do not mutate ambient credentials.
 
 3. **Reproduce one boundary.** Choose compilation/prompt/MCP/agent/safe outputs. For browser/tool-denial failures, inspect [browser readiness](playwright.md#browser-decision-and-readiness). Use real components with existing edge test doubles, minimal inputs, assertions, disposable files and a timeout. Mock missing context/APIs/credentials. Never contact production or disable the firewall; leave OIDC, approvals, hosted tokens and runners unverified.
 
-4. **Fix and gate.** Add a minimal fix/regression. Use trusted compile-only validation to obtain the diagnostic lock and check results under the [compilation guide](debug-compilation.md); this may precede final review, not review of changed executable code or startup effects. Review current source and emitted locks together under the [agentic security-review instructions](debug-security-review.md) before execution or upload. Unsupported `--dry-run`, missing required checks or failed compilation blocks live testing, not local diagnosis. Existing/generated locks need a successful gate for current hashes. Never downgrade required checks, add ad hoc suppressions beyond the documented dry-run filter, substitute `strict: true`, use `--approve`, or commit to erase warnings.
+4. **Fix and gate.** Add a minimal fix/regression. Use trusted compile-only validation to obtain the diagnostic lock and check results under the [compilation guide](debug-compilation.md); this may precede branch-dispatch review. Only before dispatching a modified workflow from a published feature branch, review current source and emitted locks together under the [branch-dispatch security gate](debug-security-review.md). Editing, compilation and local reproduction do not require that gate. Unsupported `--dry-run`, missing required checks or failed compilation blocks live testing, not local diagnosis. Never downgrade required checks, add ad hoc suppressions beyond the documented dry-run filter, substitute `strict: true`, use `--approve`, or commit to erase warnings.
 
 5. **Constrain credentials.** Recommend, not require, a protected test environment and rotated, restricted development credentials. Inspect environments; provision only with authorization and revoke replaced credentials at their issuer. Never copy/rotate production secrets. Authorized repository/organization/enterprise shared secrets remain job-scoped, not automatically OS-exported; test environments do not isolate them. Keep production/dispatch credentials out of harnesses.
 

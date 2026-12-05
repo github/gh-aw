@@ -228,7 +228,8 @@ class GuidanceTests(unittest.TestCase):
                 "gh aw compile <workflow-id>", "noop", "Default:",
             ),
             ".github/aw/debug-agentic-workflow.md": (
-                "Non-dry-run dispatch remains prohibited", "before execution or upload",
+                "Non-dry-run dispatch remains prohibited",
+                "before dispatching a modified workflow from a published feature branch",
                 "debug-security-review.md", "Report mode", "#collect-existing-evidence",
             ),
             ".github/skills/agentic-workflows/SKILL.md": (
@@ -701,9 +702,10 @@ class GuidanceTests(unittest.TestCase):
 
     def test_fix_gate_allows_compile_evidence_before_final_review(self):
         strategy = DEBUG_GUIDE.read_text().split("4. **Fix and gate.**", 1)[1].split("\n5. ", 1)[0]
-        self.assertLess(strategy.index("trusted compile-only validation"), strategy.index("Review current source"))
+        self.assertLess(strategy.index("trusted compile-only validation"), strategy.index("review current source"))
         self.assertIn("source and emitted locks together", strategy)
-        self.assertIn("before execution or upload", strategy)
+        self.assertIn("before dispatching a modified workflow from a published feature branch", strategy)
+        self.assertIn("Editing, compilation and local reproduction do not require that gate", strategy)
         self.assertNotIn("then compile current source", strategy)
 
     def test_live_testing_is_lazy_and_legacy_headings_remain_routers(self):
@@ -717,12 +719,13 @@ class GuidanceTests(unittest.TestCase):
             self.assertIn(f"](debug-live-testing.md#{anchor})", legacy)
             self.assertLessEqual(len(legacy.split()), 100)
             self.assertIn(f"## {heading}\n", guide)
+        normalized_guide = normalized(guide)
         for required in (
             "exact reviewed branch",
             "current source/lock hashes",
             "declared credential sources and flows",
             "default to one run",
-            "without repeated human approval",
+            "does not cover other dispatches",
             "Any compiler security warning revokes it",
             "a later clean compile does not reinstate it",
             "Dispatch timeout/no run ID",
@@ -731,7 +734,7 @@ class GuidanceTests(unittest.TestCase):
             "cancel only when authorized",
             "A branch is not an isolated test environment",
         ):
-            self.assertIn(required, guide)
+            self.assertIn(required, normalized_guide)
         self.assertNotIn("Dispatch timeout/no run ID |", DEBUG_GUIDE.read_text())
 
     def test_unmodified_default_branch_runs_do_not_require_dry_run(self):
@@ -776,8 +779,8 @@ class GuidanceTests(unittest.TestCase):
         self.assertIn("](debug-compilation.md)", compile_rules)
         self.assertNotIn("warnings are errors", compile_rules)
         self.assertIn("Low-severity/informational notices are not blanket failures", compile_rules)
-        self.assertIn("debug-security-review.md#session-authorization", run_rules)
-        self.assertIn("without repeated human approval", run_rules)
+        self.assertIn("branch-dispatch security gate", run_rules)
+        self.assertIn("does not apply to ordinary editing", run_rules)
         self.assertIn("--ref REVIEWED_REF", run_section)
         self.assertNotIn("--ref main", run_section)
         evidence_section = EVIDENCE_GUIDE.read_text().split("### Diagnostic and Development Compilation\n", 1)[1].split("\n## ", 1)[0]
@@ -867,9 +870,10 @@ class GuidanceTests(unittest.TestCase):
         guide = COMPILATION.read_text()
         for required in (
             "debug-agentic-workflow.md",
-            "debug-security-review.md#compile-only-validation",
+            "branch-dispatch security gate",
             "must emit locks",
-            "restore only the compiler's",
+            "Restore only this",
+            "never reset the worktree",
             "native `shellcheck`",
             "medium-or-higher or unclassified findings fail",
             "pre_compile_lock_files",
@@ -1344,19 +1348,19 @@ class GuidanceTests(unittest.TestCase):
                 self.assertIn(required, variant)
 
     def test_live_test_branch_notification(self):
-        for path in (
-            DEBUG_GUIDE,
-            ROOT / ".github/aw/debug-security-review.md",
-        ):
-            with self.subTest(path=path):
-                text = path.read_text()
-                self.assertRegex(text, r"[Nn]otify the user before")
-                self.assertRegex(text, r"published feature branch")
-                self.assertRegex(text, r"required to live test")
-                self.assertIn("exact", text)
-                self.assertIn("commit", text)
-                self.assertIn("A draft PR is recommended, not required,", text)
-                self.assertIn("and a merge is not required.", text)
+        strategy = DEBUG_GUIDE.read_text()
+        self.assertRegex(strategy, r"Notify the user before")
+        self.assertIn("published feature branch", strategy)
+        self.assertIn("required to live test", strategy)
+        self.assertIn("exact", strategy)
+        self.assertIn("commit", strategy)
+        self.assertIn("A draft PR is recommended, not required,", strategy)
+        self.assertIn("and a merge is not required.", normalized(strategy))
+        gate = (ROOT / ".github/aw/debug-security-review.md").read_text()
+        self.assertIn("only when dispatching a modified workflow from a published", normalized(gate))
+        self.assertIn("published feature branch", gate)
+        self.assertIn("A draft PR is recommended, not required,", gate)
+        self.assertIn("and a merge is not required.", normalized(gate))
 
     def test_merge_guard_rechecks_current_pr_state(self):
         guide = (ROOT / ".github/aw/debug-playbook.md").read_text()
@@ -1625,16 +1629,15 @@ class GuidanceTests(unittest.TestCase):
             "two evidence-backed YES votes", "two-affirmative-vote requirement",
         ):
             self.assertNotIn(obsolete, gate)
-        for path in (
-            EVIDENCE_GUIDE,
-            ROOT / ".github/skills/review-agentic-workflows/SKILL.md",
-        ):
-            with self.subTest(path=path):
-                text = path.read_text()
-                self.assertIn("debug-security-review.md#single-reviewer", text)
-                self.assertIn(
-                    "debug-security-review.md#annotated-markdown-change-overview", text
-                )
+        self.assertIn("debug-security-review.md#single-reviewer", EVIDENCE_GUIDE.read_text())
+        self.assertIn(
+            "dispatching a modified workflow from a published feature branch",
+            normalized((ROOT / ".github/skills/review-agentic-workflows/SKILL.md").read_text()),
+        )
+        self.assertNotIn(
+            "debug-security-review.md#single-reviewer",
+            (ROOT / ".github/skills/review-agentic-workflows/SKILL.md").read_text(),
+        )
 
     def test_security_review_plans_for_same_reviewer_followups(self):
         gate = (ROOT / ".github/aw/debug-security-review.md").read_text()
@@ -1645,18 +1648,18 @@ class GuidanceTests(unittest.TestCase):
         self.assertIn("synchronous or one-shot", reviewer)
         self.assertIn("does not guarantee follow-up support", reviewer)
         self.assertIn("compiler output before requesting review", reviewer)
-        self.assertIn("Changed code still needs review before execution", reviewer)
+        self.assertIn("Changed code still needs review before modified-branch dispatch", reviewer)
         self.assertIn("without repeating unchanged coverage", reviewer)
         self.assertIn("cannot receive a required follow-up", reviewer)
         self.assertIn("do not apply it to later changes", reviewer)
-        self.assertIn("no unreviewed execution or upload", reviewer)
+        self.assertIn("do not dispatch the modified workflow branch", reviewer)
 
     def test_security_review_explains_tooling_gaps_without_claiming_defects(self):
         gate = (ROOT / ".github/aw/debug-security-review.md").read_text()
         reporting = gate.split("### Explain Blocked or Unavailable Debugging\n", 1)[1]
         self.assertIn("name the failed capability and the unreviewed delta", reporting)
         self.assertIn("does not accept follow-up messages", reporting)
-        self.assertIn("No code defect was found; upload remains blocked", reporting)
+        self.assertIn("No code defect was found; modified-branch dispatch remains blocked", reporting)
         self.assertIn("identify that mistake rather than implying the code is", reporting)
 
     def test_security_review_consumption_budget_and_safety_contract(self):
@@ -1665,12 +1668,16 @@ class GuidanceTests(unittest.TestCase):
         self.assertLessEqual(len(gate.encode()), 14500)
         for heading in (
             "Dry-Run Dangerous Features", "Agent Ownership", "Session Authorization",
-            "Runtime Readiness Is Not a Review Gate", "Compile-Only Validation",
-            "Capture Session Intent First", "Evidence", "Single Reviewer",
+            "Runtime Readiness Is Not a Review Gate", "Capture Dispatch Intent First",
+            "Evidence", "Single Reviewer",
             "Binary Questions", "Decision", "User-Visible Result",
         ):
             with self.subTest(heading=heading):
                 self.assertIn(f"## {heading}\n", gate)
+        self.assertNotIn("## Compile-Only Validation\n", gate)
+        compilation = COMPILATION.read_text()
+        self.assertIn("snapshot contents", compilation)
+        self.assertIn("never reset the worktree", compilation)
         questions = gate.split("## Binary Questions\n", 1)[1].split(
             "\n## Decision", 1
         )[0]
@@ -1686,14 +1693,29 @@ class GuidanceTests(unittest.TestCase):
         for required in (
             "Any compiler security warning revokes the grant immediately",
             "A clean compile alone cannot restore approval",
-            "never combine `--dry-run` with `--no-emit`",
-            "Never reset the worktree or overwrite concurrent edits",
-            "a diagnostic-lock verdict cannot cover a different live lock",
+            "modified-branch dispatch",
             "PASS grants no dispatch",
             "Additional user authorization\n  cannot replace review",
         ):
             with self.subTest(safety_contract=required):
                 self.assertIn(required, gate)
+
+    def test_security_gate_is_limited_to_modified_branch_dispatch(self):
+        gate = (ROOT / ".github/aw/debug-security-review.md").read_text()
+        scope = gate.split("# Modified-Workflow Branch Dispatch Security Gate\n", 1)[1].split(
+            "\n## ", 1
+        )[0]
+        for excluded in (
+            "authoring", "editing", "ordinary review", "compilation",
+            "local reproduction", "unmodified default-branch",
+        ):
+            with self.subTest(excluded=excluded):
+                self.assertIn(excluded, scope)
+        strategy = DEBUG_GUIDE.read_text()
+        self.assertIn("editing, compilation and local reproduction do not require that gate", normalized(strategy).lower())
+        live = LIVE_TESTING.read_text()
+        self.assertIn("This gate is not required for authoring, editing, compilation,", live)
+        self.assertIn("or an unmodified default-branch dispatch", live)
 
     def test_customer_case_remedy_order(self):
         case = FIXTURES["model_mismatch"]

@@ -7,18 +7,21 @@ disable-model-invocation: true
 
 Use this route for compile-only validation and diagnostic-lock inspection.
 Recommend `gh aw compile WORKFLOW --dry-run` as the first test of workflow changes.
-Read the [shared strategy](debug-agentic-workflow.md) before commands or edits;
-this reference specializes its compilation gate, not its execution policy.
+Read the [shared strategy](debug-agentic-workflow.md) before commands or edits.
+The [branch-dispatch security gate](debug-security-review.md) is not required
+for compile-only validation.
 A run URL in the request does not turn compile-only work into an audit or rerun.
 For run failures use [the scenario index](debug-scenarios.md).
 
 ## Development Compilation
 
 The agent runs these checks. `--dry-run` must emit locks and cannot be combined
-with `--no-emit`. It is permitted to compile in the current checkout, preserve
-diagnostic outputs in session artifacts, and restore only the compiler's
-changes afterward. Follow the [compile-only snapshot/restore rules](debug-security-review.md#compile-only-validation);
-do not discard user edits or treat restoration as a way to bypass findings.
+with `--no-emit`. Before compiling in the current checkout, snapshot contents
+and existence of compiler-writable files, including user edits and untracked
+files. Preserve diagnostic outputs in session artifacts. Restore only this
+invocation's generated changes and known new files; never reset the worktree or
+overwrite concurrent edits. If ownership is unclear, stop and report the
+conflict. Restoration does not bypass findings.
 
 ```bash
 gh aw compile WORKFLOW --dry-run

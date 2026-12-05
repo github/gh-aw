@@ -190,7 +190,7 @@ own evidence checklists, not an independent execution policy.
 | [debug-workflow-evidence.md](debug-workflow-evidence.md) | Canonical evidence and CLI reference under the shared strategy. |
 | [debug-playbook.md](debug-playbook.md) | Finding-code lookup and targeted evidence retrieval. |
 | [debug-model-engine-misconfiguration.md](debug-model-engine-misconfiguration.md) | Canonical model, endpoint, and version checklist. |
-| [debug-security-review.md](debug-security-review.md) | Security-review procedure used by the strategy. |
+| [debug-security-review.md](debug-security-review.md) | Security gate for modified-workflow branch dispatch only. |
 | [analyzing-runs.md](analyzing-runs.md), [workflow-health runbook](runbooks/workflow-health.md) | Existing-run/fleet analysis and operational reference. |
 | [debugging.md](../../docs/src/content/docs/troubleshooting/debugging.md), [debug-ghe.md](../../docs/src/content/docs/troubleshooting/debug-ghe.md) | Human-facing debugging entry points; GHE retains host-specific setup. |
 | [failure-issue template](../../actions/setup/md/agent_failure_issue.md) | Generated issue prompt linking to this bootstrap. |
