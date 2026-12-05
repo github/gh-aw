@@ -9,7 +9,6 @@ import (
 	"maps"
 	"math"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -348,7 +347,7 @@ func webhookStringValues(raw any, path string) ([]string, error) {
 	if err != nil || len(values) == 0 || slices.ContainsFunc(values, func(value string) bool { return strings.TrimSpace(value) == "" }) {
 		return nil, fmt.Errorf("%s must be a non-empty string or a non-empty list of non-empty strings", path)
 	}
-	sort.Strings(values)
+	slices.Sort(values)
 	return slices.Compact(values), nil
 }
 
@@ -376,7 +375,7 @@ func parseWebhookTypes(config map[string]any, path string, supported []string) (
 	value, exists := config["types"]
 	if !exists {
 		result := slices.Clone(supported)
-		sort.Strings(result)
+		slices.Sort(result)
 		if result == nil {
 			result = []string{}
 		}
@@ -391,7 +390,7 @@ func parseWebhookTypes(config map[string]any, path string, supported []string) (
 			return nil, fmt.Errorf("unsupported activity type %q for %s; supported types: %s", activity, path, strings.Join(supported, ", "))
 		}
 	}
-	sort.Strings(types)
+	slices.Sort(types)
 	return slices.Compact(types), nil
 }
 
@@ -530,6 +529,6 @@ func sortedWebhookKeys[V any](values map[string]V) []string {
 	for key := range values {
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	return keys
 }

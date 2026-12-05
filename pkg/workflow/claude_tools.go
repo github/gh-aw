@@ -3,7 +3,6 @@ package workflow
 import (
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -123,7 +122,7 @@ func (e *ClaudeEngine) computeAllowedClaudeToolsStringWithDynamicWorkflows(tools
 	allowedTools = dedupeAllowedTools(allowedTools)
 
 	// Sort the allowed tools alphabetically for consistent output
-	sort.Strings(allowedTools)
+	slices.Sort(allowedTools)
 
 	claudeToolsLog.Printf("Generated allowed tools string with %d tools", len(allowedTools))
 

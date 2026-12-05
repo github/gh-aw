@@ -16,7 +16,7 @@ First load `SKILL.md` and `brand.md`. `mechanics.md` describes the band `THEME`s
 
 ## Steps
 
-1. **Brief.** Write one line on the room or mood (bright projector, print, retro, calm kiosk) and what changes. Pick a short lowercase name (the URL value), plus a `title` and `summary`. The T toast, keyboard help and share dialog show them.
+1. **Brief.** Write one line on the room or mood (bright projector, print, retro, calm kiosk) and what changes. Pick a short lowercase name (the URL value), plus a `title` and `summary`. The T toast, keyboard help and share dialog show them. For a product skin, start from the product landing page: `node .github/skills/cracktro/refresh/brand.mjs <landing-url>` returns its colour ramps, fonts and a `skin` seed (`base`, `pal`, `accents`, `uiAccent`); see `default-deck.md` phase 5.
 2. **Background.** Override band themes in layers; later layers win:
    - `band` applies to every band.
    - `dark` or `light` applies by the band's own `light` flag.

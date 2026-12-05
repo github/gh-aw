@@ -17,7 +17,7 @@ export const requireNewUrlTryCatchRule = createRule({
     schema: [],
     messages: {
       requireTryCatch:
-        "Wrap new URL({{arg}}) in try/catch — the URL constructor throws TypeError for invalid or relative URLs; " +
+        "Wrap new URL({{args}}){{position}} in try/catch — the URL constructor throws TypeError for invalid or relative URLs; " +
         "without a call-site try/catch, you lose the original error context and get a generic engine-level stack instead of a specific message with `{ cause }`.",
       wrapInTryCatch: "Wrap in try { ... } catch { ... } and re-throw with { cause: err } to preserve context.",
     },
@@ -62,19 +62,49 @@ export const requireNewUrlTryCatchRule = createRule({
       return false;
     }
 
-    // Only ExpressionStatement and ReturnStatement are safe to wrap: they are self-contained
-    // statements whose removal does not leave other code referencing out-of-scope bindings.
-    // VariableDeclaration is intentionally excluded: wrapping `const x = new URL(v)` would
-    // place subsequent uses of `x` outside the try block, leaving them unreachable.
     function findEnclosingStatement(node: TSESTree.Node): TSESTree.Statement | null {
       const ancestors = sourceCode.getAncestors(node);
       for (let i = ancestors.length - 1; i >= 0; i--) {
         const ancestor = ancestors[i];
-        if (SAFE_WRAPPABLE_STATEMENT_TYPES.has(ancestor.type)) {
+        if (SAFE_WRAPPABLE_STATEMENT_TYPES.has(ancestor.type) || ancestor.type === AST_NODE_TYPES.VariableDeclaration) {
           return ancestor as TSESTree.Statement;
         }
       }
       return null;
+    }
+
+    function canSuggestHoistedDeclaration(stmt: TSESTree.Statement, node: TSESTree.NewExpression): stmt is TSESTree.VariableDeclaration {
+      if (stmt.type !== AST_NODE_TYPES.VariableDeclaration || (stmt.kind !== "const" && stmt.kind !== "let") || stmt.declarations.length !== 1) {
+        return false;
+      }
+
+      const declarator = stmt.declarations[0];
+      if (declarator.id.type !== AST_NODE_TYPES.Identifier || declarator.init !== node) {
+        return false;
+      }
+
+      const body = stmt.parent;
+      if (
+        body?.type !== AST_NODE_TYPES.BlockStatement ||
+        !body.body.includes(stmt) ||
+        (body.parent?.type !== AST_NODE_TYPES.FunctionDeclaration && body.parent?.type !== AST_NODE_TYPES.FunctionExpression && body.parent?.type !== AST_NODE_TYPES.ArrowFunctionExpression) ||
+        body.parent.body !== body
+      ) {
+        return false;
+      }
+
+      const statementEnd = stmt.range?.[1];
+      if (statementEnd === undefined) return false;
+
+      const references = sourceCode.getDeclaredVariables(stmt).flatMap(variable => variable.references);
+      return (
+        references.some(reference => reference.isRead() && (reference.identifier.range?.[0] ?? -1) > statementEnd) &&
+        references.every(reference => {
+          if (reference.init) return true;
+          const referenceStart = reference.identifier.range?.[0];
+          return referenceStart !== undefined && referenceStart > statementEnd;
+        })
+      );
     }
 
     /** Returns true when an expression is a compile-time constant string. */
@@ -131,35 +161,52 @@ export const requireNewUrlTryCatchRule = createRule({
 
         if (isInsideTryBlock(node)) return;
 
-        // Show the first dynamic argument in the diagnostic message, or empty string for zero-arg calls.
-        const reportArgNode = noArgs ? null : firstArgDynamic ? firstArg : (secondArg as TSESTree.CallExpressionArgument);
-        const argText = reportArgNode !== null ? sourceCode.getText(reportArgNode as TSESTree.Node) : "";
+        const argsText = node.arguments.map(arg => sourceCode.getText(arg)).join(", ");
+        const position = noArgs ? "" : firstArgDynamic ? " (first argument)" : " (base argument)";
         const stmt = findEnclosingStatement(node);
 
         context.report({
           node,
           messageId: "requireTryCatch",
-          data: { arg: argText },
+          data: { args: argsText, position },
           suggest: stmt
-            ? [
-                {
-                  messageId: "wrapInTryCatch",
-                  fix(fixer) {
-                    const stmtText = sourceCode.getText(stmt);
-                    const startLine = stmt.loc?.start.line;
-                    const stmtLine = startLine !== undefined ? (sourceCode.lines[startLine - 1] ?? "") : "";
-                    const indent = stmtLine.match(/^(\s*)/)?.[1] ?? "";
-                    return fixer.replaceText(
-                      stmt,
-                      buildTryCatchSuggestion(stmtText, {
-                        indent,
-                        todoComment: "TODO: handle invalid URL for this new URL(...) call.",
-                        errorPrefix: "URL constructor call failed: ",
-                      })
-                    );
+            ? SAFE_WRAPPABLE_STATEMENT_TYPES.has(stmt.type) || canSuggestHoistedDeclaration(stmt, node)
+              ? [
+                  {
+                    messageId: "wrapInTryCatch",
+                    fix(fixer) {
+                      const startLine = stmt.loc?.start.line;
+                      const stmtLine = startLine !== undefined ? (sourceCode.lines[startLine - 1] ?? "") : "";
+                      const indent = stmtLine.match(/^(\s*)/)?.[1] ?? "";
+                      if (canSuggestHoistedDeclaration(stmt, node)) {
+                        const declarator = stmt.declarations[0];
+                        const identifier = declarator.id as TSESTree.Identifier;
+                        const name = identifier.name;
+                        const identifierText = sourceCode.getText(identifier);
+                        const initText = sourceCode.getText(declarator.init as TSESTree.Node);
+                        const wrappedAssignment = buildTryCatchSuggestion(`${name} = ${initText};`, {
+                          indent,
+                          todoComment: "TODO: handle invalid URL for this new URL(...) call.",
+                          errorPrefix: "URL constructor call failed: ",
+                        });
+                        const statementRange = stmt.range;
+                        if (statementRange == null) return null;
+                        return fixer.replaceTextRange([statementRange[0], statementRange[1]], `let ${identifierText};\n${indent}${wrappedAssignment}`);
+                      }
+
+                      const stmtText = sourceCode.getText(stmt);
+                      return fixer.replaceText(
+                        stmt,
+                        buildTryCatchSuggestion(stmtText, {
+                          indent,
+                          todoComment: "TODO: handle invalid URL for this new URL(...) call.",
+                          errorPrefix: "URL constructor call failed: ",
+                        })
+                      );
+                    },
                   },
-                },
-              ]
+                ]
+              : []
             : [],
         });
       },

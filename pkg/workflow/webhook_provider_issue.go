@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"sort"
 )
 
 //go:embed data/provider_issue_webhooks.json
@@ -91,7 +90,7 @@ func applyProviderIssueNormalization(subscription *WebhookSubscription, definiti
 		}
 		subscription.NativeEvents = append(subscription.NativeEvents, native)
 	}
-	sort.Strings(subscription.NativeEvents)
+	slices.Sort(subscription.NativeEvents)
 	subscription.NativeEvents = slices.Compact(subscription.NativeEvents)
 	return nil
 }

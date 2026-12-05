@@ -103,6 +103,7 @@ export const noSplitFilterTrimWithoutTrimMapRule = createRule({
   name: "no-split-filter-trim-without-trim-map",
   meta: {
     type: "problem",
+    hasSuggestions: true,
     docs: {
       description: 'Disallow `.split(",").filter(x => x.trim())`, which drops blank entries but keeps the surrounding whitespace on the remaining entries.',
     },
@@ -110,10 +111,13 @@ export const noSplitFilterTrimWithoutTrimMapRule = createRule({
     messages: {
       filterTrimKeepsWhitespace:
         'Filtering split() output with `{{param}}.trim()` only tests for blank entries; the kept values still contain leading/trailing whitespace (e.g. "a, b".split(",") keeps " b"). Trim first: `.split(...).map(v => v.trim()).filter(Boolean)`.',
+      trimBeforeFiltering: "Trim each split value before filtering out empty entries.",
     },
   },
   defaultOptions: [],
   create(context) {
+    const sourceCode = context.sourceCode;
+
     return {
       CallExpression(node) {
         const callee = node.callee;
@@ -132,7 +136,22 @@ export const noSplitFilterTrimWithoutTrimMapRule = createRule({
         const expression = getReturnExpression(predicate);
         if (!expression || !isTrimmedNonEmpty(expression, param) || hasFollowingTrimMap(node)) return;
 
-        context.report({ node, messageId: "filterTrimKeepsWhitespace", data: { param } });
+        context.report({
+          node,
+          messageId: "filterTrimKeepsWhitespace",
+          data: { param },
+          suggest:
+            sourceCode.getCommentsInside(predicate).length === 0 && !predicate.generator && !node.optional
+              ? [
+                  {
+                    messageId: "trimBeforeFiltering",
+                    fix(fixer) {
+                      return [fixer.insertTextBefore(callee.property, `map(${param} => ${param}.trim()).`), fixer.replaceText(predicate, `${param} => ${param}`)];
+                    },
+                  },
+                ]
+              : [],
+        });
       },
     };
   },

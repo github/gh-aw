@@ -8700,6 +8700,16 @@
                   "$ref": "#/$defs/github_token_same_job",
                   "description": "Optional GitHub token used only for branch writes to head-repo. Use this when the upstream PR repository and the fork head repository require different credentials."
                 },
+                "review": {
+                  "type": "object",
+                  "description": "Separate credentials used only to publish automated REQUEST_CHANGES reviews for protected files or detection cautions. Use an identity distinct from the PR author.",
+                  "additionalProperties": false,
+                  "properties": {
+                    "github-token": { "$ref": "#/$defs/github_token_same_job" },
+                    "github-app": { "$ref": "#/$defs/github_app" }
+                  },
+                  "oneOf": [{ "required": ["github-token"] }, { "required": ["github-app"] }]
+                },
                 "head-github-app": {
                   "$ref": "#/$defs/github_app",
                   "description": "Optional GitHub App credentials to mint an ephemeral token for head-repo branch writes at runtime. When configured, the minted token takes precedence over head-github-token. The app installation must have contents: write on head-repo."

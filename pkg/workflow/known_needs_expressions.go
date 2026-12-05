@@ -3,7 +3,6 @@ package workflow
 import (
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -110,7 +109,7 @@ func knownNeedsOutputNames(jobConfig any) []string {
 	for output := range outputsMap {
 		outputs = append(outputs, output)
 	}
-	sort.Strings(outputs)
+	slices.Sort(outputs)
 	return outputs
 }
 
@@ -236,7 +235,7 @@ func getCustomJobsBeforeActivation(data *WorkflowData) []string {
 	}
 
 	// Sort for consistent output
-	sort.Strings(jobNames)
+	slices.Sort(jobNames)
 
 	return jobNames
 }

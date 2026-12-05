@@ -4,10 +4,9 @@
 package parser
 
 import (
-	"sort"
-
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"slices"
 )
 
 // findCyclePath uses DFS to find a complete cycle path in the dependency graph.
@@ -57,7 +56,7 @@ func dfsForCycle(current, target string, cycleNodes map[string]struct {
 			sortedDeps = append(sortedDeps, dep)
 		}
 	}
-	sort.Strings(sortedDeps)
+	slices.Sort(sortedDeps)
 
 	// Explore each dependency
 	for _, dep := range sortedDeps {

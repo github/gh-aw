@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -474,7 +473,7 @@ func (c *ActionCache) FindAnyEntryForRepo(repo string) (string, ActionCacheEntry
 		return "", ActionCacheEntry{}, false
 	}
 	// Sort keys and take the first one (lexicographically, which tends to favor newer versions)
-	sort.Strings(matchedKeys)
+	slices.Sort(matchedKeys)
 	firstKey := matchedKeys[len(matchedKeys)-1] // Take the last one for descending order (v9 > v1)
 	entry := c.Entries[firstKey]
 	actionCacheLog.Printf("Found cache entry for %s: %s", repo, firstKey)

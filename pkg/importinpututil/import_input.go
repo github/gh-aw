@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -86,7 +86,7 @@ func normalizeMap(rv reflect.Value) map[string]any {
 	for _, key := range rv.MapKeys() {
 		keys = append(keys, key.String())
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	normalized := make(map[string]any, rv.Len())
 	for _, k := range keys {
 		normalized[k] = rv.MapIndex(reflect.ValueOf(k)).Interface()

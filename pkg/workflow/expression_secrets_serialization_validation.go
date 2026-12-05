@@ -20,7 +20,7 @@ package workflow
 import (
 	"fmt"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -169,7 +169,7 @@ func (c *Compiler) validateSecretsSerializationExpressions(workflowData *Workflo
 	}
 
 	allFound = sliceutil.Deduplicate(allFound)
-	sort.Strings(allFound)
+	slices.Sort(allFound)
 
 	expressionSecretsSerializationLog.Printf("Detected %d secrets serialization expression(s): %v", len(allFound), allFound)
 

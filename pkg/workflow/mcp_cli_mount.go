@@ -5,7 +5,6 @@ import (
 	"maps"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -182,7 +181,7 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 		return nil
 	}
 
-	sort.Strings(servers)
+	slices.Sort(servers)
 	mcpCLIMountLog.Printf("MCP CLI servers selected: %v", servers)
 	return servers
 }

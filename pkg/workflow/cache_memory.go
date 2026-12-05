@@ -3,7 +3,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -389,7 +389,7 @@ func buildCacheMemoryPromptSection(config *CacheMemoryConfig) *PromptSection {
 		for ext := range extensionSet {
 			extsUnion = append(extsUnion, ext)
 		}
-		sort.Strings(extsUnion)
+		slices.Sort(extsUnion)
 	}
 
 	var allowedExtsText string
