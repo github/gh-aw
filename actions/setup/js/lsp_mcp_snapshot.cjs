@@ -1,8 +1,8 @@
 // @ts-check
 /// <reference types="@actions/github-script" />
 
-const { execFileSync } = require("node:child_process");
 const path = require("node:path");
+const { execGitFileSync } = require("./git_helpers.cjs");
 const { isRepositoryPath, localGitOptions } = require("./lsp_snapshot_capture.cjs");
 const { containsSensitiveContent } = require("./redact_secrets.cjs");
 const { readGuardedFile, withGuardedDirectory, writeGuardedFile } = require("./symlink_guard.cjs");
@@ -15,12 +15,12 @@ const { MAX_FILE_BYTES, MAX_SNAPSHOT_BYTES, MAX_SNAPSHOT_FILES, isSourcePath } =
 function snapshotSources(workspace, extensions) {
   withGuardedDirectory(path.join(workspace, ".git"), false, () => {});
   const git = localGitOptions(workspace);
-  if (execFileSync("/usr/bin/git", ["rev-parse", "--show-prefix"], git).toString().trim()) {
+  if (execGitFileSync(["rev-parse", "--show-prefix"], git).toString().trim()) {
     throw new Error("LSP MCP requires a primary checkout root");
   }
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const pathspecs = Object.keys(extensions).map(extension => `:(icase,glob)**/*${extension}`);
-  const names = execFileSync("/usr/bin/git", ["-c", "core.fsmonitor=false", "ls-files", "-z", "--cached", "--deduplicate", "--", ...pathspecs], git);
+  const names = execGitFileSync(["-c", "core.fsmonitor=false", "ls-files", "-z", "--cached", "--deduplicate", "--", ...pathspecs], git);
   /** @type {Buffer[]} */
   const entries = [];
   let bytes = 2;
