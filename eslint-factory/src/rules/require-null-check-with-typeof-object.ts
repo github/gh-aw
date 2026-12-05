@@ -152,7 +152,22 @@ function hasEarlierExitGuard(node: TSESTree.Node, text: string, subject: TSESTre
       statement.type === AST_NODE_TYPES.IfStatement &&
       guardEffect(statement.test, text, sourceCode) === "nullish" &&
       exitsUnconditionally(statement.consequent) &&
-      !references.some(ref => ref.isWrite() && ref.identifier.range[0] > statement.range[1] && ref.identifier.range[0] < node.range[0])
+      !references.some(ref => {
+        if (!ref.isWrite() || ref.identifier.range[0] <= statement.range[1] || ref.identifier.range[0] >= node.range[0]) return false;
+        let writeFunction = enclosingFunction(ref.identifier);
+        while (writeFunction && writeFunction !== fn) {
+          if (writeFunction.parent.type !== AST_NODE_TYPES.CallExpression || writeFunction.parent.callee !== writeFunction) return false;
+          writeFunction = enclosingFunction(writeFunction);
+        }
+        let write: TSESTree.Node | undefined = ref.identifier.parent;
+        while (write && write !== writeFunction) {
+          if (write.type === AST_NODE_TYPES.AssignmentExpression || write.type === AST_NODE_TYPES.UpdateExpression || write.type === AST_NODE_TYPES.VariableDeclarator) {
+            return write.range[1] < node.range[0];
+          }
+          write = write.parent;
+        }
+        return true;
+      })
   );
 }
 

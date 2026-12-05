@@ -65,6 +65,10 @@ describe("require-null-check-with-typeof-object", () => {
           errors: [{ message: messageFor("value") }],
         },
         {
+          code: `function f(value) { if (value == null) return; (() => { value = null; })(); return typeof value === "object"; }`,
+          errors: [{ message: messageFor("value") }],
+        },
+        {
           code: `const ok = typeof value === "object" && f(value) && value !== null;`,
           errors: [{ message: messageFor("value"), suggestions: [{ messageId: "addNullCheck", output: `const ok = value !== null && typeof value === "object" && f(value) && value !== null;` }] }],
         },
@@ -306,6 +310,9 @@ describe("require-null-check-with-typeof-object", () => {
         { code: `function f(value) { if (value == null) return; value = parse(); if (value == null) return; return typeof value === "object"; }` },
         { code: `function f(value) { if (value == null) return; { let value; value = parse(); } return typeof value === "object"; }` },
         { code: `function f(value, other) { if (value == null) return; other = parse(); return typeof value === "object"; }` },
+        { code: `function f(value) { if (value == null) return; value = typeof value === "object" ? value : {}; }` },
+        { code: `function f(value) { if (value == null) return; function reset() { value = null; } return typeof value === "object"; }` },
+        { code: `function f(value) { if (value == null) return; const reset = () => { value = null; }; return typeof value === "object"; }` },
         { code: `const ok = typeof value === "object" && value !== undefined && value !== null;` },
         { code: `const ok = value != undefined && typeof value === "object";` },
         { code: `const ok = value !== null && typeof value === "object" && !Array.isArray(value);` },
