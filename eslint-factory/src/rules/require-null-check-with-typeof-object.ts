@@ -161,9 +161,12 @@ function hasEarlierExitGuard(node: TSESTree.Node, text: string, subject: TSESTre
         }
         let write: TSESTree.Node | undefined = ref.identifier.parent;
         while (write && write !== writeFunction) {
-          if (write.type === AST_NODE_TYPES.AssignmentExpression || write.type === AST_NODE_TYPES.UpdateExpression || write.type === AST_NODE_TYPES.VariableDeclarator) {
-            return write.range[1] < node.range[0];
+          if (write.type === AST_NODE_TYPES.AssignmentPattern && write.right.range[0] <= node.range[0] && write.right.range[1] >= node.range[1]) return false;
+          if (write.type === AST_NODE_TYPES.AssignmentExpression || write.type === AST_NODE_TYPES.VariableDeclarator) {
+            const target = write.type === AST_NODE_TYPES.AssignmentExpression ? write.left : write.id;
+            return write.range[1] < node.range[0] || (target.range[0] <= node.range[0] && target.range[1] >= node.range[1]);
           }
+          if (write.type === AST_NODE_TYPES.UpdateExpression) return write.range[1] < node.range[0];
           write = write.parent;
         }
         return true;
