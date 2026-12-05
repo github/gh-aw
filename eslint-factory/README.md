@@ -698,6 +698,8 @@ try {
 
 Require `new URL(variable)` calls to be wrapped in `try/catch`.
 
+An enclosing `try` protects synchronous IIFEs and callbacks passed as the first argument to known synchronous array methods such as `map` and `forEach`. This is a name-based approximation: custom methods with the same names are assumed synchronous. Other function boundaries, including async functions and promise callbacks, require their own `try/catch`, even when the promise is awaited.
+
 ### `require-decodeuricomponent-try-catch`
 
 Require `decodeURIComponent(...)` and `decodeURI(...)` on dynamic input to be wrapped in `try/catch`.
