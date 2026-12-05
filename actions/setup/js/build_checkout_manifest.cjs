@@ -9,6 +9,7 @@ const { execFileSync } = require("child_process");
 
 const { getSetupTimeoutMs } = require("./child_process_timeouts.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
+const { execGitFileSync } = require("./git_helpers.cjs");
 
 const GIT_COMMAND_TIMEOUT_MS = getSetupTimeoutMs("gitBranch");
 const GH_COMMAND_TIMEOUT_MS = getSetupTimeoutMs("adoptionGh");
@@ -64,7 +65,7 @@ function resolveDefaultBranch(repository, checkoutPath, options = {}) {
     options.runGit ||
     ((args, execOptions = {}) => {
       try {
-        return execFileSync("git", args, { encoding: "utf8", ...execOptions });
+        return execGitFileSync(args, { encoding: "utf8", ...execOptions });
       } catch (err) {
         throw new Error(`Failed to run git ${args.join(" ")}: ${getErrorMessage(err)}`, { cause: err });
       }

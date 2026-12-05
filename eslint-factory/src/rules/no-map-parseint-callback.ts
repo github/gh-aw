@@ -13,7 +13,7 @@ export const noMapParseIntCallbackRule = createRule({
     schema: [],
     messages: {
       noMapParseInt:
-        "Do not pass parseInt directly to .map(), .flatMap(), or Array.from(): the index becomes the radix, so ['1', '2', '3'].map(parseInt) returns [1, NaN, NaN]. Use a callback with radix 10. Number converts the whole string instead: Number('') is 0, Number('12px') is NaN, and Number('0x10') is 16, unlike parseInt with radix 10.",
+        "Do not pass parseInt directly to index-passing array callbacks: the index becomes the radix, so ['1', '2', '3'].map(parseInt) returns [1, NaN, NaN]. Use a callback with radix 10. Number converts the whole string instead: Number('') is 0, Number('12px') is NaN, and Number('0x10') is 16, unlike parseInt with radix 10.",
       wrapWithExplicitRadix: "Wrap parseInt in a callback that supplies radix 10.",
     },
   },
@@ -75,7 +75,7 @@ export const noMapParseIntCallbackRule = createRule({
           return;
         }
         let arg: TSESTree.CallExpressionArgument | undefined;
-        if (hasProperty(callee, "map") || hasProperty(callee, "flatMap")) {
+        if (["map", "flatMap", "filter", "some", "every", "find", "findIndex", "forEach"].some(name => hasProperty(callee, name))) {
           arg = node.arguments[0];
         } else if (hasProperty(callee, "from") && callee.object.type === "Identifier" && callee.object.name === "Array" && !isShadowed(callee, "Array") && node.arguments[0]?.type !== "SpreadElement") {
           arg = node.arguments[1];

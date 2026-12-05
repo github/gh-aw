@@ -293,6 +293,8 @@ func deriveGradersClusterValue(logsPath string) string {
 		return "error"
 	case graders.UnavailableCount:
 		return "unavailable"
+	case graders.Observed:
+		return "observed"
 	}
 	return "mixed"
 }
