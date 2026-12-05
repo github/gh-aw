@@ -35,7 +35,7 @@ func TestActionsParserCompilationIntegration(t *testing.T) {
 	for _, skip := range []bool{false, true} {
 		t.Run(map[bool]string{false: "validation enabled", true: "validation skipped"}[skip], func(t *testing.T) {
 			compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(skip))
-			source := "---\non: workflow_dispatch\nstrict: false\nengine: copilot\njobs:\n  custom:\n    runs-on: ubuntu-latest\n    if: github.ref = 'main'\n    steps: [{run: echo hello}]\n---\nTest workflow.\n"
+			source := "---\non: workflow_dispatch\nstrict: false\nengine: copilot\njobs:\n  custom:\n    runs-on: ubuntu-latest\n    steps: [{run: echo hello, if: \"github.ref = 'main'\"}]\n---\nTest workflow.\n"
 			path := t.TempDir() + "/test.md"
 			data, err := compiler.ParseWorkflowString(source, path)
 			require.NoError(t, err)

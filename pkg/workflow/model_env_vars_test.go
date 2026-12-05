@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -774,7 +775,7 @@ func evaluateTestExpression(t *testing.T, expr *actionslanguageservice.Expressio
 	switch expr.Kind {
 	case "literal":
 		if value, ok := expr.Token.Value.(bool); ok {
-			return testExpressionValue{value: fmt.Sprint(value), isBoolean: true}
+			return testExpressionValue{value: strconv.FormatBool(value), isBoolean: true}
 		}
 		value := fmt.Sprint(expr.Token.Value)
 		return testExpressionValue{value: value}
