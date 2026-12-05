@@ -3082,8 +3082,8 @@ test.describe("reusable runtime", () => {
 
   test("records the chosen slides into a video with burned-in captions, then restores the deck", async ({ page }) => {
     test.setTimeout(90_000);
-    // the browser's share prompt can't be answered headless: a canvas stream stands in for the tab, and the
-    // download link's file is read back instead of saved
+    // the browser's share prompt and save picker can't be answered headless: a canvas stream stands in for the tab,
+    // and the picker hands back a file whose writes are read back instead of saved
     await page.addInitScript(() => {
       const w = window as unknown as { saved: { name: string; size: number; type: string } | null; share: string; shared: unknown };
       w.saved = null;
@@ -3098,14 +3098,13 @@ test.describe("reusable runtime", () => {
         setInterval(() => g.fillRect(0, 0, 64, 36), 50);
         return c.captureStream(30);
       };
-      const click = HTMLAnchorElement.prototype.click;
-      HTMLAnchorElement.prototype.click = function () {
-        if (!this.download) return click.call(this);
-        const name = this.download;
-        fetch(this.href)
-          .then(r => r.blob())
-          .then(b => (w.saved = { name, size: b.size, type: b.type }));
-      };
+      (window as unknown as { showSaveFilePicker: unknown }).showSaveFilePicker = async ({ suggestedName }: { suggestedName: string }) => ({
+        name: suggestedName,
+        createWritable: async () => ({
+          write: async (b: Blob) => (w.saved = { name: suggestedName, size: b.size, type: b.type }),
+          close: async () => {},
+        }),
+      });
     });
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?cc#beta");
     await page.keyboard.press("s");
@@ -3141,10 +3140,16 @@ test.describe("reusable runtime", () => {
     await expect(heading(page)).toHaveText("Goodbye", { timeout: 30_000 });
     await expect(page).toHaveTitle(/^● REC 2\/2 · Tiny deck$/);
     await expect(dialog).toBeVisible({ timeout: 30_000 });
-    await expect(dialog.locator(".shr-pdf-s")).toHaveText(/^Downloaded Tiny deck - pages 1-2\.(mp4|webm) \(2 slides, /);
+    // the recording waits in the dialog, playable, until Save video… writes it where the reader chooses
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText(/^Recorded Tiny deck - pages 1-2\.webm \(2 slides, .*Save video… to choose where it goes/);
+    await expect(dialog.locator("video.shr-vid")).toHaveAttribute("src", /^blob:/);
+    await expect(dialog.getByRole("button", { name: "Save video…" })).toBeFocused();
+    expect(await page.evaluate(() => (window as unknown as { saved: unknown }).saved)).toBeNull();
+    await dialog.getByRole("button", { name: "Save video…" }).click();
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText("Saved Tiny deck - pages 1-2.webm in the folder you chose.");
     const saved = await page.waitForFunction(() => (window as unknown as { saved: unknown }).saved).then(h => h.jsonValue() as Promise<{ name: string; size: number; type: string }>);
-    expect(saved.name).toMatch(/^Tiny deck - pages 1-2\.(mp4|webm)$/);
-    expect(saved.type).toMatch(/^video\/(mp4|webm)$/);
+    expect(saved.name).toBe("Tiny deck - pages 1-2.webm");
+    expect(saved.type).toBe("video/webm");
     expect(saved.size).toBeGreaterThan(0);
     // captions requested no audio: neither sound nor voice was chosen
     expect(await page.evaluate(() => (window as unknown as { shared: { audio: unknown } }).shared.audio)).toBe(false);
@@ -3153,6 +3158,9 @@ test.describe("reusable runtime", () => {
     await expect(heading(page)).toHaveText("Beta");
     await expect(page.locator("body")).not.toHaveClass(/\b(rec|cc-on|kiosk)\b/);
     await expect(dialog.getByRole("radio", { name: "Video" })).toBeChecked();
+    await dialog.getByRole("button", { name: "Discard" }).click();
+    await expect(dialog.locator(".shr-vo")).toBeHidden();
+    await expect(dialog.locator("video.shr-vid")).not.toHaveAttribute("src");
     expect(errors).toEqual([]);
   });
 

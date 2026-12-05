@@ -195,11 +195,13 @@ Its PDF tab renders all slides, the current view or a tour, optionally limited t
 fits a LinkedIn document post (one page size; warns past 300 pages or 100 MB).
 Its Video tab records the same choice of slides playing in real time (transitions and steps, at a chosen
 pace per step) with the browser's own tab capture: share this tab when the browser asks, and the recording is cropped
-to the stage where supported (Chromium) and encoded as MP4 (H.264) where the browser can, else WebM. Options add the
-band sound, closed captions burned into the picture and the recorded voice track; with captions or voice each slide
-holds until its captions have aired and its voice has finished. Speech synthesis is not captured, so only slides with a
-recorded voice clip speak. Chrome and controls hide during the recording; Esc or the browser's Stop sharing ends it
-early and still saves the file.
+to the stage where supported (Chromium) and encoded as WebM (MP4 only where the browser cannot record WebM). Band
+sound and the recorded voice track are on by default; closed captions can be burned into the picture. With captions or
+voice each slide holds until its captions have aired and its voice has finished. Speech synthesis is not captured, so
+only slides with a recorded voice clip speak. Chrome and controls hide during the recording; Esc or the browser's Stop
+sharing ends it early and keeps what was filmed. The finished video then plays in the dialog: Save video… asks where
+to save it (Chromium's save picker; other browsers download it to their downloads folder), Share… hands it to the
+system share sheet where supported, and Discard drops it.
 On touch screens, swipe left or right within a band, up or down between bands,
 and pinch in for the slide map. On phones the toolbar dims after a
 few idle seconds and brightens on any touch, key or focus. iPhone Safari offers no

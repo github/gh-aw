@@ -2223,6 +2223,8 @@
   .shr-db:disabled { opacity: .55; cursor: progress; }
   .shr-pdf-s { margin: 0; min-height: 1.4em; font: 500 12px/1.4 var(--mono); color: #9198a1; }
   .shr-pdf-s.err { color: #ffa657; }
+  .shr-vo { display: flex; flex-direction: column; gap: 10px; }
+  .shr-vid { display: block; width: 100%; max-height: 40vh; aspect-ratio: 16 / 9; background: #000; border: 1px solid #3d444d; border-radius: 6px; }
   .shr-pdf-p { width: 100%; height: 6px; border-radius: 999px; overflow: hidden; background: #151b23; border: 1px solid #3d444d; }
   .shr-pdf-p i { display: block; height: 100%; width: 0; background: #4493f8; }
   .shr :is(.shr-sel, .shr-in, .shr-db):focus-visible { outline: 3px solid #ab7df8; outline-offset: 2px; }
@@ -3929,6 +3931,8 @@
       pdfBusy = false, // a PDF export is stepping through slides (see share): the background snaps, peers stay put
       /** @type {{ stop: boolean, wake?: () => void } | null} */
       vidRun = null, // a video recording is playing the slides (see share): peers stay put
+      /** @type {{ file: File, url: string } | null} */
+      vidOut = null, // the last recording, kept until it is saved, replaced or discarded (see share)
       pdfStill = false, // the export holds the current slide's still() frame: no tick
       bgN = null, // slide whose THEME the background shows while a staged light/dark swap is pending
       navN = 0; // moves started; a click that navigates already gets the slide whoosh, so no button tick
@@ -6174,6 +6178,9 @@
       vidSound = shrOpt("Sound", "Band music and effects"),
       vidCc = shrOpt("Captions (CC)", "Burned into the picture"),
       vidVoice = shrOpt("Voice", REC ? "The recorded voice track" : "Needs the recorded voice track");
+    // a video plays the talk as presented: sound and the recorded voice start on, captions off; choices then persist
+    vidSound.input.checked = true;
+    vidVoice.input.checked = REC;
     const shrMode = v => h("input", { type: "radio", name: "shr-mode", value: v, onchange: () => shrPaint() }),
       shrAsLink = shrMode("link"),
       shrAsEmbed = shrMode("embed"),
@@ -6269,7 +6276,13 @@
       shrPdfBar = h("i", {}),
       shrPdfProg = h("div", { class: "shr-pdf-p", role: "progressbar", "aria-label": "PDF progress", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "0", hidden: true }, shrPdfBar),
       shrPdfMsg = h("p", { class: "shr-pdf-s", role: "status", "aria-live": "polite" }),
-      shrPdfRow = h("div", { class: "shr-l" }, shrPdfBtn, shrVidBtn);
+      shrPdfRow = h("div", { class: "shr-l" }, shrPdfBtn, shrVidBtn),
+      // a finished recording waits here: play it, then save it where you choose, share it or discard it
+      shrVidPlay = h("video", { class: "shr-vid", controls: true, playsInline: true, preload: "metadata", "aria-label": "The recorded video" }),
+      shrVidSave = h("button", { class: "shr-db go", type: "button", onclick: () => vidSave() }, "Save video…"),
+      shrVidShare = h("button", { class: "shr-db", type: "button", hidden: true, onclick: () => vidShare() }, "Share…"),
+      shrVidDrop = h("button", { class: "shr-db", type: "button", onclick: () => vidDrop() }, "Discard"),
+      shrVidOut = h("div", { class: "shr-vo", hidden: true }, shrVidPlay, h("div", { class: "shr-l" }, shrVidSave, shrVidShare, shrVidDrop));
     const shr = h(
       "dialog",
       { class: "shr", "aria-labelledby": "shr-h" },
@@ -6289,7 +6302,8 @@
         shrPdfNote,
         shrPdfRow,
         shrPdfProg,
-        shrPdfMsg
+        shrPdfMsg,
+        shrVidOut
       )
     );
     document.body.append(shr);
@@ -6312,6 +6326,7 @@
       vidVoice.input.disabled = !REC;
       shrPdfBtn.hidden = !pdf;
       shrPdfProg.hidden = !pdf || !pdfRun;
+      shrVidOut.hidden = !vid || !vidOut || !!vidRun;
       // a result or error line belongs to the tab that wrote it
       const mode = pdf ? "pdf" : vid ? "video" : "";
       if (mode && shrPdfMsg.dataset.mode !== mode && !pdfRun && !vidRun) pdfSay("");
@@ -6369,9 +6384,6 @@
       shrAsLink.checked = true;
       shrPages.value = "";
       shrStep.value = String(vidStepS);
-      vidSound.input.checked = !sfx.muted;
-      vidCc.input.checked = false;
-      vidVoice.input.checked = false;
       pdfSay("");
       shrPaint();
       shr.showModal();
@@ -6580,13 +6592,16 @@
         if (shr.open) shrPaint();
       }
     }
-    shr.addEventListener("close", () => pdfRun && (pdfRun.cancelled = true));
+    shr.addEventListener("close", () => {
+      if (pdfRun) pdfRun.cancelled = true;
+      shrVidPlay.pause();
+    });
 
     // ---------- video ----------
     // The share dialog's Video tab records the chosen slides (the same choice and page ranges as the PDF) playing in
     // real time, transitions, steps and sound included, with the browser's own tab capture: getDisplayMedia asks to
     // share this tab (preferCurrentTab), Region Capture crops it to the stage where supported (Chromium), and
-    // MediaRecorder encodes it, H.264 MP4 where the browser can, else WebM. No library, server or extension: the
+    // MediaRecorder encodes it as WebM (VP9 or VP8, Opus), else MP4 where WebM can't be recorded. No library, server or extension: the
     // file is written in this browser. While recording, the chrome and pointer hide and every key and click is
     // swallowed; Esc or the browser's Stop sharing ends early and still saves what was filmed. Each slide holds for
     // one pace after it enters and after each step, the last one more; the deck then returns to the slide it showed.
@@ -6607,15 +6622,16 @@
         s = Math.round(order.reduce((t, n) => t + VID_IN_MS + vidHold(n, cc, voice), vidStepS * 1000) / 1000);
       return `at least ${s < 90 ? `${s} s` : `${Math.round(s / 60)} min`}`;
     };
-    // the first container and codecs this browser records, MP4 first; audio only when a type carries it
+    // the first container and codecs this browser records, WebM first; audio only when a type carries it
     const vidType = audio =>
       (audio
-        ? ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1,opus", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus"]
-        : ["video/mp4;codecs=avc1.640028", "video/mp4;codecs=avc1.42E01E", "video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]
+        ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1.42E01E,mp4a.40.2"]
+        : ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4;codecs=avc1.640028", "video/mp4;codecs=avc1.42E01E", "video/mp4"]
       ).find(t => MediaRecorder.isTypeSupported(t)) || "";
     async function vidExport() {
       const pick = pdfPick();
       if (vidRun || pdfRun || !pick.order || !VIDEO_OK) return;
+      shrVidPlay.pause();
       vidStepS = +shrStep.value || 2.5;
       const run = (vidRun = { stop: false }),
         order = pick.order,
@@ -6735,19 +6751,13 @@
           ext = /mp4/.test(mime) ? "mp4" : "webm",
           blob = new Blob(chunks, { type: mime }),
           name = pdfName(ext),
-          url = URL.createObjectURL(blob),
-          a = h("a", { href: url, download: name }),
           { width, height } = track.getSettings();
-        document.body.append(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        vidKeep(blob, name);
         const ss = Math.round(secs);
         note =
-          `Downloaded ${name} (${order.length} slide${order.length === 1 ? "" : "s"}, ${ss < 90 ? `${ss} s` : `${Math.floor(ss / 60)} min ${ss % 60} s`}, ${(blob.size / 1048576).toFixed(1)} MB` +
+          `Recorded ${name} (${order.length} slide${order.length === 1 ? "" : "s"}, ${ss < 90 ? `${ss} s` : `${Math.floor(ss / 60)} min ${ss % 60} s`}, ${vidSize(blob.size)}` +
           (width && height ? `, ${width}x${height}` : "") +
-          `${run.stop ? ", stopped early" : ""}).` +
-          (ext === "mp4" ? "" : " This browser records WebM, not MP4.") +
+          `${run.stop ? ", stopped early" : ""}). Play it below, then Save video… to choose where it goes.` +
           note;
       } catch (e) {
         const name = e?.name;
@@ -6793,13 +6803,66 @@
           shrStep.value = String(vidStepS);
           shrPaint();
           pdfSay(note, failed);
-          shrVidBtn.focus();
+          if (failed || !vidOut) shrVidBtn.focus();
+          else {
+            shrVidSave.focus();
+            shrVidOut.scrollIntoView({ block: "nearest" });
+          }
         }
       }
       function vidStop() {
         run.stop = true;
         run.wake?.();
       }
+    }
+    const vidSize = b => (b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`);
+    // The recording stays in this page until it is saved or discarded: a silent download can land in a folder the
+    // reader never sees, or nowhere in an embedded browser, so saving is an explicit step with a visible result.
+    function vidKeep(blob, name) {
+      if (vidOut) URL.revokeObjectURL(vidOut.url);
+      const file = new File([blob], name, { type: blob.type.split(";")[0] });
+      vidOut = { file, url: URL.createObjectURL(blob) };
+      shrVidPlay.src = vidOut.url;
+      shrVidShare.hidden = !navigator.canShare?.({ files: [file] });
+    }
+    // Save video… asks where to save it (the File System Access picker, Chromium) and names the file it wrote; other
+    // browsers get a regular download, and the player's own menu (right-click, Save video as) still works
+    async function vidSave() {
+      const o = vidOut;
+      if (!o) return;
+      const pick = /** @type {any} */ (window).showSaveFilePicker;
+      if (pick) {
+        try {
+          const ext = o.file.name.split(".").pop(),
+            fh = await pick({ suggestedName: o.file.name, types: [{ description: `${ext.toUpperCase()} video`, accept: { [o.file.type]: [`.${ext}`] } }] }),
+            w = await fh.createWritable();
+          await w.write(o.file);
+          await w.close();
+          return pdfSay(`Saved ${fh.name} in the folder you chose.`);
+        } catch (e) {
+          if (e?.name === "AbortError") return;
+          console.warn("CracktroDeck: save picker failed, downloading instead", e);
+        }
+      }
+      const a = h("a", { href: o.url, download: o.file.name });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      pdfSay(`Sent ${o.file.name} to this browser's downloads. Not there? Right-click the video and choose Save video as.`);
+    }
+    function vidShare() {
+      const o = vidOut;
+      o && navigator.share({ files: [o.file], title: o.file.name }).catch(e => e?.name !== "AbortError" && pdfSay(`Sharing failed: ${e?.message || e}`, true));
+    }
+    function vidDrop() {
+      if (!vidOut) return;
+      URL.revokeObjectURL(vidOut.url);
+      vidOut = null;
+      shrVidPlay.removeAttribute("src");
+      shrVidPlay.load();
+      pdfSay("");
+      shrPaint();
+      shrVidBtn.focus();
     }
 
     // ---------- kiosk lobby ----------
