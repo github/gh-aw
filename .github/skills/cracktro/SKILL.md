@@ -119,7 +119,7 @@ A PR that adds or changes a slide must show it: upload a 16:9 `.stage` capture (
 - `.github/skills/cracktro/tts/`: the voice generator (`voice.mjs`, `voice.py`, `voice.json`, `personas.md`, `voices/` reference clips); see `voice.md`.
 - `docs/tests/talk.spec.ts`: Playwright tests of the deck, runtime, parser and built JSON-LD against `slides.md`.
 - Skill folder, everything `gh skill install` ships (run from the checkout root; paths resolve from `.github/cracktro.md` via `build/layout.js`):
-  - `engine/`: canonical runtime (`runtime.js`, `runtime.d.ts`), Monaspace and Mona Sans fonts with licences, mascot avatars; `scaffold.mjs` copies it into `deck`. gh-aw vendors it in `docs/public/cracktro/` (Mona Sans in `docs/public/fonts/`); `scaffold.test.mjs` fails when a copy drifts.
+  - `engine/`: canonical runtime (`runtime.js`, `runtime.d.ts`), `pdf.js` (`window.CracktroPdf`, the dependency-free PDF writer the share dialog's PDF tab lazy-loads: DOM pictures, JPEG pages, page ranges, LinkedIn document-post limits), Monaspace and Mona Sans fonts with licences, mascot avatars; `scaffold.mjs` copies it into `deck`. gh-aw vendors it in `docs/public/cracktro/` (Mona Sans in `docs/public/fonts/`); `scaffold.test.mjs` fails when a copy drifts.
   - `build/`: `layout.js` reads the layout; `slides.js` parses `slides.md` and renders JSON-LD, captions and the agent-guide slide index; `integration.js` (Astro) applies them; `voiceFingerprint.js` stamps the voice track. gh-aw's `docs/astro.config.mjs` and `talk.spec.ts` import them from here.
   - `tts/`: voice generator; `perf/`: slide performance guard (`perf.md`); `refresh/`: data and evidence helpers; `story/`: story dossier checker and examples (`storytelling.md`); `starter/`: starter talk.
 - `docs/README.md` "Interactive talk": user-facing description (keys, public-content rules).
@@ -183,5 +183,6 @@ slides.push({
   enter(dir) {},          // reset per-slide state; dir = 1 forward, -1 back
   tick(t) {},             // called every frame, ONLY for the current slide; t (like CracktroDeck.now(), never performance.now()) is the slide clock, stopped while a tour jump parks it
   onNext() {}, onPrev() {}, onKey(e) {}, // return true to consume (in-slide steps; ←/→/Space/Enter/Backspace, never ⌘/Alt+←/→)
+  still() {},             // optional; a looping or tick-built slide draws its finished frame for the PDF export (tick then pauses)
 });
 ```
