@@ -1380,11 +1380,13 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         runs: [51, 52, 54, 55],
         charged: [52],
         unverified: [53],
-        legacy: { count: 1, through: 50 },
+        legacy: { count: 1, through: 50, possible_duplicate_range: [1, 49] },
       },
     };
     expect(isValidPersistedState(valid, "triage")).toBe(true);
     expect(isValidPersistedState(validWithUnverifiedAndLegacy, "triage")).toBe(true);
+    const window = validWithUnverifiedAndLegacy.unexplained_window;
+    expect(isValidPersistedState({ ...validWithUnverifiedAndLegacy, unexplained_window: { ...window, legacy: { ...window.legacy, possible_duplicate_range: [1, 51] } } }, "triage")).toBe(false);
     expect(isValidPersistedState({ ...valid, unexplained: 2 }, "triage")).toBe(true);
     expect(isValidPersistedState({ ...valid, unexplained_window: { runs: "bad", charged: [] } }, "triage")).toBe(false);
     // Tally mismatch: charged has 2 runs while unexplained claims 0.

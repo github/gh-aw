@@ -40,6 +40,7 @@ function checkRoutingSaveCoverage({ state, runNumber, defaultBranch, runs, pages
   }
   const reset = state?.reset_after_run ?? 0;
   const floor = Math.max(state?.reconciled_through ?? 0, reset);
+  if (floor === 0 && (state?.last_run ?? 0) > 0) return { hasUnsaved: false, listingIncomplete: true };
   const pending = new Set((holes ?? []).filter(n => n > reset && n !== runNumber));
   const listed = new Set(runs.map(run => run.run_number));
   const reachesFloor = reachesStart || (floor === 0 && !state?.last_run) || runs.some(run => run.run_number <= floor);

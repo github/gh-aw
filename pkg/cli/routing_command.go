@@ -487,7 +487,7 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 	if state.ReconciledThrough != nil {
 		coveredThrough = max(coveredThrough, *state.ReconciledThrough)
 	}
-	coveragePending := coveredThrough < state.LastRun || (state.UnresolvedRuns != nil && len(*state.UnresolvedRuns) > 0)
+	coveragePending := (state.ReconciledThrough == nil && state.LastRun > 0) || coveredThrough < state.LastRun || (state.UnresolvedRuns != nil && len(*state.UnresolvedRuns) > 0)
 	hasLiveScope, hasAllSuspended := false, false
 	var primaryRecommendation string
 	for _, name := range slices.Sorted(maps.Keys(state.Scopes)) {

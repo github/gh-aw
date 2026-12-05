@@ -39,7 +39,7 @@ const LIVE_ROLES = new Set(["serve", "test", "probe", "ordinary"]);
  * @typedef {{ since_seq: number, pending: number }} Suspension
  * @typedef {{ history: HistoryEntry[], credits: number | null, model_credits: number | null, bills: number, streak: number, tests: number, suspended: Suspension | null, seen: string, summary: { runs: number, rate: number, hopeful: number } | null }} PairRecord
  * @typedef {{ incumbent: string | null, last_role: string | null, last_live_role?: string | null, last_reason?: string, last_success_seq: number, pairs: Record<string, PairRecord> }} ScopeRecord
- * @typedef {{ count: number, through: number }} UnexplainedLegacy
+ * @typedef {{ count: number, through: number, possible_duplicate_range?: [number, number] }} UnexplainedLegacy
  * @typedef {{ runs: number[], charged: number[], unverified?: number[], legacy?: UnexplainedLegacy }} UnexplainedWindow
  * @typedef {{ v: number, workflow: string, seq: number, generation: { hash: string, since_run: number } | null, reset_after_run: number, last_run: number, reconciled_through?: number, unresolved_runs?: number[], unexplained: number, unexplained_window?: UnexplainedWindow, scopes: Record<string, ScopeRecord>, updated: { run: string | null, at: string } | null }} HistoryState
  * @typedef {{ run: string, number: number, attempt: number | null, at: string, generation: string | null, scope: string | null, mode: string | null, role: string | null, pair: string | null, outcome: string | null, credits: number | null, counted: boolean, unexplained?: boolean, note: string | null, reason?: string, capacity?: number, quality?: string, environment?: string, errors?: string[] }} RunLine
@@ -419,14 +419,23 @@ function initUnexplainedWindow(state, cutoverRun) {
   /** @type {UnexplainedLegacy | null} */
   let legacy = null;
   if (rawLegacy && Number.isSafeInteger(rawLegacy.count) && rawLegacy.count > 0 && Number.isSafeInteger(rawLegacy.through) && rawLegacy.through >= 0 && !(reset > 0 && rawLegacy.through <= reset)) {
-    legacy = { count: rawLegacy.count, through: rawLegacy.through };
+    legacy = { ...rawLegacy };
   }
   const extra = state.unexplained - charged.size - unverified.size - (legacy?.count ?? 0);
   if (Number.isSafeInteger(state.unexplained) && extra > 0) {
     // Older writers can update only the scalar. Fence the extra charges, as at
     // initial migration, so runs from before this save cannot age them.
     const through = sortedRunNumbers([cutoverRun - 1, state.last_run, state.reconciled_through, legacy?.through], 0).at(-1) ?? 0;
-    if (reset === 0 || through > reset) legacy = { count: (legacy?.count ?? 0) + extra, through };
+    if (reset === 0 || through > reset) {
+      const previousRange = legacy?.possible_duplicate_range;
+      legacy = { ...legacy, count: (legacy?.count ?? 0) + extra, through };
+      // Below the old reconciliation floor, any remaining obligation was already
+      // tracked as unresolved. Above the last saved run, no charge could have landed.
+      const firstUnproven = Math.max(reset, state.reconciled_through ?? 0) + 1;
+      if (firstUnproven <= state.last_run) {
+        legacy.possible_duplicate_range = [Math.min(firstUnproven, previousRange?.[0] ?? firstUnproven), Math.max(state.last_run, previousRange?.[1] ?? state.last_run)];
+      }
+    }
   }
   return { runs, charged, unverified, legacy };
 }
@@ -600,12 +609,16 @@ function applyRun(input, runs, run, options = {}) {
   const verifiedScan = run.reconciliation?.verified === true;
   // Keep a missing save that might already be in the unidentified legacy count
   // unresolved until the legacy count ages out, rather than charging it twice.
-  const legacy = win.legacy;
-  const hadLegacyWindow = input.unexplained_window?.legacy !== undefined;
+  const possibleDuplicates = win.legacy?.possible_duplicate_range;
   const ambiguousLegacySave = (/** @type {ListedRun} */ other) => {
-    if (legacy === null || other.number > legacy.through || !other.agent_ran || isSavedConclusion(other.conclusion) || (other.generation && other.generation !== run.generation)) return false;
-    // At cutover, distinguish failures already known to be uncharged from ones whose history is missing.
-    return hadLegacyWindow || (other.number <= input.last_run && !prevUnresolved.has(other.number));
+    return (
+      possibleDuplicates !== undefined &&
+      other.number >= possibleDuplicates[0] &&
+      other.number <= possibleDuplicates[1] &&
+      other.agent_ran === true &&
+      !isSavedConclusion(other.conclusion) &&
+      (!other.generation || other.generation === run.generation)
+    );
   };
   let finalCeiling = prevReconciled;
   /** @type {number[]} */

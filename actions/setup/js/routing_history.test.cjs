@@ -1366,7 +1366,7 @@ describe("50-run sliding unexplained-run window", () => {
     expect(result.state.unexplained).toBe(1);
     expect(result.lines.some(line => line.number === 50)).toBe(false);
     expect(result.state.unresolved_runs).toEqual([50]);
-    expect(result.state.unexplained_window.legacy).toEqual({ count: 1, through: 100 });
+    expect(result.state.unexplained_window.legacy).toEqual({ count: 1, through: 100, possible_duplicate_range: [1, 100] });
     let state = result.state;
     let runs = result.lines;
     for (let n = 102; n <= 150; n += 1) {
@@ -1389,14 +1389,16 @@ describe("50-run sliding unexplained-run window", () => {
     expect(retried.lines.find(line => line.number === 50)).toMatchObject({ note: "unsaved", unexplained: false });
   });
 
-  it("charges failures known to be distinct from the legacy count at migration", () => {
+  it("charges failures known to be distinct even if they finish after the first upgraded save", () => {
     const old = { ...emptyState("triage"), generation: { hash: GEN1, since_run: 1 }, last_run: 100, reconciled_through: 100, unresolved_runs: [99], unexplained: 1 };
+    const migrated = applyRun(old, [], makeRun(102, { reconciliation: { verified: true, unresolved: [101] } }));
+    expect(migrated.state.unresolved_runs).toEqual([99, 101]);
     const result = applyRun(
-      old,
-      [],
-      makeRun(102, {
+      migrated.state,
+      migrated.lines,
+      makeRun(103, {
         listing: [99, 101].map(number => ({ id: String(number), number, conclusion: "failure", agent_ran: true, generation: GEN1 })),
-        reconciliation: { verified: true, resolved: [99] },
+        reconciliation: { verified: true, resolved: [99, 101] },
       })
     );
     expect(result.state.unresolved_runs).toEqual([]);

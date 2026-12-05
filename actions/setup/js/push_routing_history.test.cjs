@@ -1201,10 +1201,10 @@ describe("push_routing_history saves", () => {
     expect(reconciliation.unresolved).toContain(52);
   });
 
-  it("retries clean runs skipped by the definition budget until 50 verified runs clear the charges", async () => {
+  it("does not turn clean runs skipped by the definition budget into save-coverage obligations", async () => {
     const contents = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`sha-${101 + i}:.github/workflows/triage.lock.yml`, `env:\n  GH_AW_ROUTING_GENERATION: "${GENERATION}"\n`]));
     const github = fakeGitHub(null, { runs: Array.from({ length: 50 }, (_, i) => paginationRun(150 - i, { conclusion: "skipped", head_sha: `sha-${150 - i}` })), contents });
-    let state = {
+    const state = {
       ...emptyState("triage"),
       generation: { hash: GENERATION, since_run: 1 },
       last_run: 100,
@@ -1212,49 +1212,33 @@ describe("push_routing_history saves", () => {
       unexplained: 2,
       unexplained_window: { runs: [99, 100], charged: [99, 100] },
     };
-    let runs = [];
-    for (let n = 151; n <= 154; n += 1) {
-      const evidence = await listRuns({
-        githubClient: github,
-        owner: "octo",
-        repo: "repo",
-        workflowFile: "triage.lock.yml",
-        workflowPath: ".github/workflows/triage.lock.yml",
-        defaultBranch: "main",
-        runId: String(9000 + n),
-        runNumber: n,
-        state,
-        runs,
-        generation: GENERATION,
-      });
-      const result = applyRun(state, runs, {
-        workflow: "triage",
-        run: { id: String(9000 + n), number: n, attempt: 1 },
-        at: "2026-11-24T09:00:00Z",
-        generation: GENERATION,
-        mode: "observe",
-        scope: "copilot/cost/shared",
-        observation: null,
-        pair: null,
-        ...evidence,
-      });
-      state = result.state;
-      runs = trimRuns([...runs, ...result.lines]);
-      if (n === 151) {
-        expect(evidence.reconciliation.unresolved).toHaveLength(34);
-        expect(state.unresolved_runs).toHaveLength(34);
-        expect(state.unexplained).toBe(2);
-      }
-    }
-    expect(state.unresolved_runs).toEqual([]);
-    expect(state.unexplained).toBe(0);
-    expect(state.unexplained_window.runs).toHaveLength(50);
-    expect(github.calls.contents).toHaveLength(50);
+    const evidence = await listRuns({
+      githubClient: github,
+      owner: "octo",
+      repo: "repo",
+      workflowFile: "triage.lock.yml",
+      workflowPath: ".github/workflows/triage.lock.yml",
+      defaultBranch: "main",
+      runId: "9151",
+      runNumber: 151,
+      state,
+      runs: [],
+      generation: GENERATION,
+    });
+    expect(evidence.reconciliation).toMatchObject({ verified: true, unresolved: [] });
+    expect(evidence.listing.filter(run => run.generation === GENERATION)).toHaveLength(16);
+    expect(github.calls.contents).toHaveLength(16);
   });
 
-  it("retries runs sharing a transiently unreadable definition but settles a missing definition", async () => {
+  it("retries a missing save after a temporary definition read failure without deferring clean saves", async () => {
     const github = fakeGitHub(null, {
-      runs: [paginationRun(53, { head_sha: "missing" }), paginationRun(52, { head_sha: "shared" }), paginationRun(51, { head_sha: "shared" })],
+      runs: [paginationRun(53, { head_sha: "missing" }), paginationRun(52, { head_sha: "shared", conclusion: "failure" }), paginationRun(51, { head_sha: "shared" })],
+      jobs: {
+        9052: [
+          { name: "agent", started_at: runCreatedAt(52), conclusion: "failure" },
+          { name: "push_routing_history", conclusion: "failure" },
+        ],
+      },
       contents: { shared: `env:\n  GH_AW_ROUTING_GENERATION: "${GENERATION}"\n` },
     });
     const getContent = github.rest.repos.getContent;
@@ -1277,13 +1261,16 @@ describe("push_routing_history saves", () => {
     };
     const first = await listRuns(options);
     expect(failedRead).toHaveBeenCalledOnce();
-    expect(first.reconciliation.unresolved).toEqual([51, 52]);
-    expect(first.listing).toEqual([{ id: "9053", number: 53, conclusion: "success" }]);
+    expect(first.reconciliation.unresolved).toEqual([52]);
+    expect(first.listing).toEqual([
+      { id: "9051", number: 51, conclusion: "success" },
+      { id: "9053", number: 53, conclusion: "success" },
+    ]);
 
     github.rest.repos.getContent = getContent;
     const retried = await listRuns({ ...options, runId: "9055", runNumber: 55, state: { ...options.state, reconciled_through: 54, unresolved_runs: first.reconciliation.unresolved } });
-    expect(retried.reconciliation).toMatchObject({ unresolved: [], resolved: [51, 52] });
-    expect(retried.listing.map(run => run.generation)).toEqual([GENERATION, GENERATION]);
+    expect(retried.reconciliation).toMatchObject({ unresolved: [], resolved: [52] });
+    expect(retried.listing).toMatchObject([{ number: 52, generation: GENERATION, agent_ran: true }]);
     expect(github.calls.contents.map(call => call.ref)).toEqual(["missing", "shared"]);
   });
 

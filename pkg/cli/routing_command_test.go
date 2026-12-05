@@ -604,4 +604,8 @@ func TestRoutingStatusKeepsCoverageWarningAfterChargeRecovery(t *testing.T) {
 	state.UnresolvedRuns = nil
 	status = buildRoutingStatus("triage", "branch", "head", state, nil)
 	assert.NotContains(t, status.Note, "save reconciliation is incomplete")
+	state.ResetAfterRun = state.LastRun
+	state.ReconciledThrough = nil
+	status = buildRoutingStatus("triage", "branch", "head", state, nil)
+	assert.Contains(t, status.Note, "save reconciliation is incomplete")
 }

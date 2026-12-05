@@ -431,6 +431,8 @@ function isValidPersistedState(parsed, workflow) {
       ) {
         return false;
       }
+      const range = win.legacy.possible_duplicate_range;
+      if (range !== undefined && (!Array.isArray(range) || range.length !== 2 || !range.every(Number.isSafeInteger) || range[0] <= reset || range[0] > range[1] || range[1] > win.legacy.through)) return false;
       legacyCount = win.legacy.count;
     }
     if (win.charged.length + unverifiedCount + legacyCount > parsed.unexplained) return false;

@@ -820,7 +820,9 @@ async function listRuns({
       if (include) {
         if (!savedConclusion || num >= cleanWindowCutoff) {
           const runGeneration = await definitionOf(run);
-          if (runGeneration === undefined) {
+          // Clean runs owe no save. A best-effort definition lookup must not create a
+          // coverage obligation that can outlive the Actions listing.
+          if (runGeneration === undefined && !savedConclusion) {
             unresolved.add(num);
             continue;
           }

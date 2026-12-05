@@ -45,6 +45,7 @@ describe("live routing save coverage", () => {
     expect(check({ last_run: 12, reset_after_run: 0 }, delayed, { reachesStart: true })).toEqual({ ...clear, listingIncomplete: true });
     expect(check(null, [run(11, running)], { reachesStart: true })).toEqual(clear);
     expect(check({ ...through(0), last_run: 12 }, [run(11, running)])).toEqual({ ...clear, listingIncomplete: true });
+    expect(check({ ...through(0), last_run: 10 }, [run(11, running), run(10)], { reachesStart: true })).toEqual({ ...clear, listingIncomplete: true });
   });
 
   it.each([
