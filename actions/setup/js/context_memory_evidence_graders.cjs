@@ -1,6 +1,7 @@
 // @ts-check
 
 const { stableStringify, isRecord } = require("./grader_session.cjs");
+const { observedMeasurement, finalTokens } = require("./context_evidence_graders.cjs");
 
 /** @typedef {ReturnType<typeof import("./grader_session.cjs").createSessionLookups>} Lookups */
 /** @typedef {import("./types/unified_session").UnifiedSessionEvent} Event */
@@ -57,21 +58,116 @@ function ratio(numerator, denominator) {
   return numerator !== null && denominator !== null && denominator > 0 ? numerator / denominator : null;
 }
 
-/** @param {readonly Event[]} events @param {string} idField */
-function uniqueRecords(events, idField) {
+/** @param {readonly Event[]} events @param {string} idField @param {Set<string>} [conflicts] */
+function uniqueRecords(events, idField, conflicts) {
   /** @type {Map<string, {event: Event, scope: string, data: Event["data"]}>} */
   const records = new Map();
   for (const event of events) {
     if (event.provenance.component !== "agent" || event.provenance.phase !== "agent") continue;
     const scope = scopeOf(event.data);
     const id = event.data[idField];
-    if (scope === null || !hasIdentity(id)) return null;
+    if (scope === null || !hasIdentity(id)) {
+      if (conflicts) continue;
+      return null;
+    }
     const key = stableStringify([scope, id]);
     const previous = records.get(key);
-    if (previous && stableStringify(previous.data) !== stableStringify(event.data)) return null;
+    if (previous && stableStringify(previous.data) !== stableStringify(event.data)) {
+      if (!conflicts) return null;
+      conflicts.add(key);
+    }
     if (!previous) records.set(key, { event, scope, data: event.data });
   }
-  return [...records.values()];
+  return conflicts?.size
+    ? Array.from(records)
+        .filter(([key]) => !conflicts.has(key))
+        .map(([, record]) => record)
+    : Array.from(records.values());
+}
+
+const OBSERVED_MEMORY_IDS = [
+  "compaction-count",
+  "compaction-failure-rate",
+  "compaction-overhead-ratio",
+  "compaction-retention-ratio",
+  "compaction-tokens-reclaimed",
+  "compaction-summary-tokens",
+  "compaction-latency",
+  "history-retrieval-count",
+  "history-retrieval-hit-rate",
+  "history-retrieval-failure-rate",
+  "history-retrieval-tokens",
+  "history-retrieval-latency",
+  "history-retrieval-truncation-rate",
+];
+
+/**
+ * @param {Lookups} lookups
+ * @param {readonly Inference[]} inference
+ */
+function analyzeObservedContextMemory(lookups, inference) {
+  const records = (/** @type {string} */ type, /** @type {string} */ id, conflicts = new Set()) => uniqueRecords(lookups.eventsOfType(type), id, conflicts) ?? [];
+  const { eventIndex } = lookups;
+  const key = (/** @type {Records[number]} */ row) => stableStringify([row.scope, row.data.compactionId]);
+  const conflictingStarts = new Set();
+  const starts = new Map(records("session.compaction_start", "compactionId", conflictingStarts).map(row => [key(row), row]));
+  const attempts = records("session.compaction_end", "compactionId").filter(({ data }) => data.status === "success" || data.status === "failed");
+  const applied = attempts.filter(({ data }) => data.status === "success");
+  const paired = applied.flatMap(row => {
+    const id = key(row);
+    if (conflictingStarts.has(id)) return [];
+    const start = starts.get(id);
+    const pre = row.data.preContextTokens;
+    const startPre = start?.data.preContextTokens;
+    if (start && ((eventIndex(start.event) ?? Infinity) >= (eventIndex(row.event) ?? -1) || (startPre !== undefined && pre !== undefined && pre !== startPre))) return [];
+    const before = count(pre ?? startPre);
+    const after = count(row.data.postContextTokens);
+    return before !== null && after !== null ? [{ before, after }] : [];
+  });
+  const history = records("history.retrieval", "retrievalId").filter(({ data }) => (data.status === "success" || data.status === "failed") && hasIdentity(data.mechanism));
+  const tokenCalls = inference.flatMap(call => {
+    const tokens = finalTokens(call.input, call.output);
+    return tokens === null ? [] : [{ tokens, purpose: call.purpose }];
+  });
+  /** @param {Records} rows @param {(data: Event["data"]) => number|null} measure @param {boolean} [rate] */
+  const fromRecords = (rows, measure, rate = false) => {
+    const values = rows.map(({ data }) => measure(data)).filter(value => value !== null);
+    const total = sum(values, value => value);
+    return observedMeasurement(rate ? ratio(total, values.length) : total, values.length, rate ? "sample-statistic" : "lower-bound");
+  };
+  return {
+    "compaction-count": observedMeasurement(applied.length, attempts.length, "lower-bound"),
+    "compaction-failure-rate": fromRecords(attempts, data => Number(data.status === "failed"), true),
+    "compaction-overhead-ratio": observedMeasurement(
+      ratio(
+        sum(tokenCalls, call => (call.purpose === "compaction" ? call.tokens : 0)),
+        sum(tokenCalls, call => call.tokens)
+      ),
+      tokenCalls.length,
+      "sample-statistic"
+    ),
+    "compaction-retention-ratio": observedMeasurement(
+      ratio(
+        sum(paired, row => row.after),
+        sum(paired, row => row.before)
+      ),
+      paired.length,
+      "sample-statistic"
+    ),
+    "compaction-tokens-reclaimed": observedMeasurement(
+      sum(paired, row => Math.max(row.before - row.after, 0)),
+      paired.length,
+      "lower-bound"
+    ),
+    "compaction-summary-tokens": fromRecords(attempts, data => count(data.summaryTokens)),
+    "compaction-latency": fromRecords(attempts, data => duration(data.durationMs)),
+    "history-retrieval-count": observedMeasurement(history.length, history.length, "lower-bound"),
+    "history-retrieval-hit-rate": fromRecords(history, data => (data.status === "failed" ? 0 : isCount(data.matchCount) ? Number(data.matchCount > 0) : null), true),
+    "history-retrieval-failure-rate": fromRecords(history, data => Number(data.status === "failed"), true),
+    "history-retrieval-tokens": fromRecords(history, data => count(data.returnedTokens)),
+    "history-retrieval-latency": fromRecords(history, data => duration(data.durationMs)),
+    "history-retrieval-truncation-rate": fromRecords(history, data => (typeof data.truncated === "boolean" ? Number(data.truncated) : null), true),
+  };
 }
 
 /** @typedef {NonNullable<ReturnType<typeof uniqueRecords>>} Records */
@@ -347,4 +443,4 @@ function analyzeContextMemory(lookups, evidence, window = 5) {
   };
 }
 
-module.exports = { analyzeContextMemory };
+module.exports = { analyzeContextMemory, analyzeObservedContextMemory, OBSERVED_MEMORY_IDS };

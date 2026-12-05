@@ -875,6 +875,12 @@
       "additionalProperties": false
     },
     "GithubEventItem": { "type": "object", "properties": { "number": { "type": "number" }, "url": { "type": "string" } }, "additionalProperties": false },
+    "GraderEvidence": {
+      "type": "object",
+      "properties": { "mode": { "type": "string", "const": "observed" }, "interpretation": { "type": "string", "enum": ["lower-bound", "sample-statistic"] }, "sampleSize": { "$ref": "#/definitions/SessionCount" } },
+      "required": ["mode", "interpretation", "sampleSize"],
+      "additionalProperties": false
+    },
     "GraderManifestData": {
       "type": "object",
       "properties": {
@@ -935,6 +941,7 @@
         "digest": { "$ref": "#/definitions/JsonValue" },
         "severity": { "$ref": "#/definitions/JsonValue" },
         "message": { "$ref": "#/definitions/JsonValue" },
+        "evidence": { "$ref": "#/definitions/GraderEvidence" },
         "implementation": {
           "anyOf": [
             { "type": "object", "properties": { "id": { "$ref": "#/definitions/JsonValue" }, "version": { "$ref": "#/definitions/JsonValue" }, "digest": { "$ref": "#/definitions/JsonValue" } }, "additionalProperties": false },
@@ -965,6 +972,7 @@
         "digest": { "$ref": "#/definitions/JsonValue" },
         "severity": { "$ref": "#/definitions/JsonValue" },
         "message": { "$ref": "#/definitions/JsonValue" },
+        "evidence": { "$ref": "#/definitions/GraderEvidence" },
         "implementation": {
           "anyOf": [
             { "type": "object", "properties": { "id": { "$ref": "#/definitions/JsonValue" }, "version": { "$ref": "#/definitions/JsonValue" }, "digest": { "$ref": "#/definitions/JsonValue" } }, "additionalProperties": false },

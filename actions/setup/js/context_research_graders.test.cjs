@@ -170,6 +170,101 @@ const historyGrades = {
 };
 
 describe("context research graders", () => {
+  it("computes observed bounds and sample statistics from eligible receipts only", () => {
+    const first = inference("first", 100, 2);
+    const session = [
+      first,
+      structuredClone(first),
+      inference("missing-output", 40, undefined),
+      inference("conflicting", 1000, 5),
+      inference("conflicting", 2000, 5),
+      compaction("ok", "s0", "s1", { durationMs: 12 }),
+      compaction("failed", "s1", undefined, { status: "failed" }),
+      event("session.compaction_start", { ...root, compactionId: "interrupted" }),
+    ];
+    const expected = {
+      "peak-context-tokens": [102, 1, "lower-bound"],
+      "context-depth-work": [201, 1, "lower-bound"],
+      "mean-context-tokens": [70, 2, "sample-statistic"],
+      "compaction-count": [1, 2, "lower-bound"],
+      "compaction-latency": [12, 1, "lower-bound"],
+      "compaction-failure-rate": [0.5, 2, "sample-statistic"],
+      "history-retrieval-count": [null, 0, "lower-bound"],
+    };
+    const declarations = Object.keys(expected).map(id => ({ id, config: { "evidence-mode": "observed" } }));
+    const results = computeGraders(session, declarations).output.results.slice(0, declarations.length);
+    for (const { id, ...result } of results) {
+      const [value, sampleSize, interpretation] = expected[id];
+      expect(result).toMatchObject({ value, status: value === null ? "unavailable" : "observed", passed: null, evidence: { mode: "observed", sampleSize, interpretation } });
+    }
+    expect(buildGradersSummaryBody(results)).toContain("Observed (lower-bound, n=1)");
+    expectGrades(session, { "peak-context-tokens": null, "compaction-count": null });
+    expect(
+      computeGraders([], declarations)
+        .output.results.slice(0, declarations.length)
+        .every(result => result.status === "unavailable")
+    ).toBe(true);
+  });
+
+  it("keeps paired measurements on the same attempt and rejects unsupported or thresholded observed grades", () => {
+    const config = { "evidence-mode": "observed" };
+    const declarations = [
+      { id: "compaction-retention-ratio", config },
+      { id: "context-growth-rate", config },
+      { id: "peak-context-tokens", config, threshold: 50 },
+    ];
+    const start = event("session.compaction_start", { ...root, compactionId: "paired", preContextTokens: 100 });
+    const conflict = event("session.compaction_start", { ...root, compactionId: "conflicting", preContextTokens: 100 });
+    const records = [
+      start,
+      compaction("paired", "s0", "s1", { postContextTokens: 40 }),
+      compaction("unpaired", "s1", "s2", { postContextTokens: 80 }),
+      conflict,
+      event(conflict.type, { ...conflict.data, preContextTokens: 200 }),
+      compaction("conflicting", "s2", "s3", { preContextTokens: 100, postContextTokens: 90 }),
+      compaction("reversed", "s3", "s4", { preContextTokens: 100, postContextTokens: 90 }),
+      event("session.compaction_start", { ...root, compactionId: "reversed" }),
+    ];
+    expect(computeGraders(records, declarations).output.results.slice(0, 3)).toMatchObject([{ value: 0.4, status: "observed", evidence: { sampleSize: 1 } }, { status: "error" }, { status: "error" }]);
+  });
+
+  it("uses metric-specific populations for partial historical retrieval evidence", () => {
+    const hit = retrieval("hit", { matchCount: 2, returnedTokens: 12, truncated: true });
+    const session = [hit, structuredClone(hit), retrieval("unknown-hit", { durationMs: 3 }), retrieval("failed", { status: "failed", durationMs: 7 })];
+    const expected = {
+      "history-retrieval-count": [3, 3],
+      "history-retrieval-hit-rate": [0.5, 2],
+      "history-retrieval-failure-rate": [1 / 3, 3],
+      "history-retrieval-tokens": [12, 1],
+      "history-retrieval-latency": [10, 2],
+      "history-retrieval-truncation-rate": [1, 1],
+    };
+    const declarations = Object.keys(expected).map(id => ({ id, config: { "evidence-mode": "observed" } }));
+    const results = computeGraders(session, declarations).output.results.slice(0, declarations.length);
+    for (const { id, ...result } of results) {
+      const [value, sampleSize] = expected[id];
+      expect(result).toMatchObject({ value, status: "observed", evidence: { sampleSize } });
+    }
+    const failuresOnly = computeGraders([compaction("failed", "s0", undefined, { status: "failed" })], [{ id: "compaction-count", config: { "evidence-mode": "observed" } }]);
+    expect(failuresOnly.output.results[0]).toMatchObject({ value: 0, status: "observed", evidence: { sampleSize: 1, interpretation: "lower-bound" } });
+  });
+
+  it("measures observed cache-inclusive context and separates compaction inference from all recorded calls", () => {
+    const expected = {
+      "p95-context-tokens": [fullHistory, 140, 3, "sample-statistic"],
+      "output-weighted-context-depth": [fullHistory, 4695 / 35, 3, "sample-statistic"],
+      "context-window-utilization": [fullHistory, 160 / 500, 3, "lower-bound"],
+      "compaction-overhead-ratio": [singleActionCompaction, 105 / 260, 6, "sample-statistic"],
+      "compaction-tokens-reclaimed": [singleActionCompaction, 30, 2, "lower-bound"],
+      "compaction-summary-tokens": [singleActionCompaction, 15, 3, "lower-bound"],
+    };
+    for (const [id, [session, value, sampleSize, interpretation]] of Object.entries(expected)) {
+      const { output } = computeGraders(session, [{ id, config: { "evidence-mode": "observed" } }]);
+      const [result] = output.results;
+      expect(result).toMatchObject({ value, status: "observed", evidence: { sampleSize, interpretation } });
+    }
+  });
+
   it("measures full-history execution with mixed provider cache accounting and no compaction", () => {
     expectGrades([coverage(), ...fullHistory], {
       ...fullHistoryGrades,

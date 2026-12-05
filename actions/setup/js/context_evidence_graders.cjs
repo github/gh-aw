@@ -49,7 +49,7 @@ function collectContextEvidence(lookups) {
     const values = reports.flatMap(({ data }) => (Object.hasOwn(data, key) ? [data[key]] : []));
     coverage[key] = !incompleteAgentSource && !incompleteInventory && values.length > 0 && values.every(value => value === true);
   }
-  /** @type {Map<string, { fingerprint: string, row: Record<string, unknown> & { agentId: string, conversationId: string, callId: string, purpose: string, input: number|null, output: number|null, index: number|undefined }}>} */
+  /** @type {Map<string, { fingerprint: string, row: Record<string, unknown> & { agentId: string, conversationId: string, callId: string, purpose: string, input: number|null, output: number|null, index: number|undefined }, conflicting?: boolean }>} */
   const calls = new Map();
   let invalid = false;
   let invalidTask = false;
@@ -69,6 +69,7 @@ function collectContextEvidence(lookups) {
     const previous = calls.get(key);
     if (!previous) calls.set(key, { fingerprint, row });
     else if (previous.fingerprint !== fingerprint) {
+      previous.conflicting = true;
       invalid = true;
       if (purpose === "task" || previous.row.purpose === "task") invalidTask = true;
     }
@@ -76,21 +77,36 @@ function collectContextEvidence(lookups) {
   const rows = Array.from(calls.values(), ({ row }) => row);
   return {
     coverage,
+    observedInferences: [...calls.values()].filter(entry => !entry.conflicting).map(({ row }) => row),
     inferences: coverage.inference && !invalid ? rows : null,
     taskInferences: (coverage.inference || coverage.taskInference) && !invalidTask ? rows.filter(row => row.purpose === "task") : null,
   };
 }
 
 const CONTEXT_EFFICIENCY_IDS = ["peak-context-tokens", "mean-context-tokens", "p95-context-tokens", "total-conversation-tokens", "context-depth-work", "output-weighted-context-depth", "context-window-utilization", "context-growth-rate"];
+const OBSERVED_EFFICIENCY_IDS = CONTEXT_EFFICIENCY_IDS.filter(id => id !== "total-conversation-tokens" && id !== "context-growth-rate");
+
+/** @param {number|null} value @param {number} sampleSize @param {"lower-bound"|"sample-statistic"} interpretation */
+function observedMeasurement(value, sampleSize, interpretation) {
+  return {
+    value: sampleSize > 0 ? value : null,
+    evidence: { mode: /** @type {const} */ "observed", interpretation, sampleSize },
+    ...(sampleSize === 0 ? { message: "No usable observations were recorded." } : value === null ? { message: "The observed statistic is undefined or exceeds numeric precision." } : {}),
+  };
+}
 
 /** @param {number|null} value @param {string} reason */
 function measured(value, reason) {
   return value === null ? { value: null, message: reason } : value;
 }
 
-/** @param {ReturnType<typeof collectContextEvidence>} evidence */
-function analyzeContextEfficiency({ inferences, taskInferences }) {
+/** @param {ReturnType<typeof collectContextEvidence>} evidence @param {boolean} [observed] */
+function analyzeContextEfficiency({ inferences, taskInferences, observedInferences }, observed = false) {
+  if (observed) inferences = observedInferences;
   const inputs = [];
+  let finals = 0;
+  let capacities = 0;
+  let workCalls = 0;
   let allInputs = !!inferences?.length;
   let allFinals = allInputs;
   let allCapacities = allInputs;
@@ -108,14 +124,32 @@ function analyzeContextEfficiency({ inferences, taskInferences }) {
       inputs.push(input);
     }
     if (final === null) allFinals = false;
-    else peak = Math.max(peak, final);
+    else {
+      finals++;
+      peak = Math.max(peak, final);
+    }
     if (input !== null && output !== null) {
+      workCalls++;
       const generated = BigInt(output);
       work += BigInt(input) * generated + (generated * (generated - 1n)) / 2n;
       totalOutput += generated;
     } else exactWork = false;
     if (final === null || typeof contextWindowTokens !== "number" || !isTokenCount(contextWindowTokens) || contextWindowTokens === 0) allCapacities = false;
-    else utilization = Math.max(utilization, final / contextWindowTokens);
+    else {
+      capacities++;
+      utilization = Math.max(utilization, final / contextWindowTokens);
+    }
+  }
+  if (observed) {
+    inputs.sort((a, b) => a - b);
+    return {
+      "peak-context-tokens": observedMeasurement(peak, finals, "lower-bound"),
+      "mean-context-tokens": observedMeasurement(inputs.length ? Number(sumInputs) / inputs.length : null, inputs.length, "sample-statistic"),
+      "p95-context-tokens": observedMeasurement(inputs[Math.ceil(0.95 * inputs.length) - 1] ?? null, inputs.length, "sample-statistic"),
+      "context-depth-work": observedMeasurement(work <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(work) : null, workCalls, "lower-bound"),
+      "output-weighted-context-depth": observedMeasurement(totalOutput > 0n ? Number(work) / Number(totalOutput) : null, workCalls, "sample-statistic"),
+      "context-window-utilization": observedMeasurement(utilization, capacities, "lower-bound"),
+    };
   }
 
   const lastBySegment = new Map();
@@ -168,4 +202,4 @@ function finalTokens(input, output) {
   return input !== null && output !== null && isTokenCount(input + output) ? input + output : null;
 }
 
-module.exports = { CONTEXT_EFFICIENCY_IDS, analyzeContextEfficiency, collectContextEvidence, contextIdentity, contextTokens };
+module.exports = { CONTEXT_EFFICIENCY_IDS, OBSERVED_EFFICIENCY_IDS, analyzeContextEfficiency, collectContextEvidence, contextIdentity, contextTokens, observedMeasurement, finalTokens };

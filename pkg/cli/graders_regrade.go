@@ -222,7 +222,7 @@ func regradeSessionResult(ctx context.Context, definition graderRunDefinition, p
 
 func validRegradeResultStatus(status string) bool {
 	switch status {
-	case "pass", "fail", "error", "unavailable":
+	case "pass", "fail", "error", "unavailable", "observed":
 		return true
 	default:
 		return false

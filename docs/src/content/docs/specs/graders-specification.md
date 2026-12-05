@@ -140,6 +140,16 @@ implementation identity, numeric value or null, unit, status, and threshold
 outcome. Individual computation failures MUST be recorded as errors and surfaced
 in conclusion, not converted into successful scores.
 
+Supported [context research graders](/gh-aw/experimental/context-research-graders/#use-observed-evidence)
+MAY opt into `config.evidence-mode: observed`. This MUST use only usable,
+explicit session receipts and MUST NOT infer missing observations. Numeric
+results MUST use `status: observed` and `passed: null`; observed declarations
+MUST NOT set thresholds. Results MUST preserve a distinct observed implementation
+identity and `evidence: {mode, interpretation, sampleSize}` in artifacts, full
+result events, and offline replay. `mode` is `observed`, `interpretation` is
+`lower-bound` or `sample-statistic`, and `sampleSize` counts eligible observations,
+not their share of the run. Undefined values MUST remain `unavailable`.
+
 Conclusion MUST NOT receive or execute workflow-provided JavaScript.
 Its manifest MAY register custom grader IDs, but MUST NOT contain custom
 executable definitions. User-provided conclusion steps MUST be rejected.
@@ -257,6 +267,7 @@ defaults. Unknown, disabled, or empty references MUST fail validation.
 `gh aw experiments analyze` reads persisted assignments and grader results.
 Only valid numeric results count toward sampling requirements; missing,
 unavailable, and failed computations MUST NOT be treated as zero.
+Observed results MUST NOT count toward whole-run experiment comparisons.
 Direction determines whether higher or lower values are favorable.
 Execution quality metrics are not evidence of semantic task correctness.
 

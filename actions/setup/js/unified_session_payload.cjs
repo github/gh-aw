@@ -1116,6 +1116,7 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     if (source.run !== undefined) data.run = source.run === null ? null : selectFields(source.run, { id: ["id"], attempt: ["attempt"], graderCount: ["graderCount"], passed: ["passed"], failed: ["failed"], errors: ["errors"] });
     const projectResult = result => ({
       ...selectFields(result, GRADER_FIELDS),
+      ...(result?.evidence?.mode === "observed" ? { evidence: selectFields(result.evidence, exactFields(["mode", "interpretation", "sampleSize"])) } : {}),
       ...(result?.implementation !== undefined ? { implementation: result.implementation === null ? null : selectFields(result.implementation, { id: ["id"], version: ["version"], digest: ["digest"] }) } : {}),
       ...(Array.isArray(result?.metrics) ? { metrics: result.metrics.map(metric => selectFields(metric, { id: ["id"], value: ["value"] })) } : {}),
     });

@@ -186,6 +186,19 @@ describe("Unified conclusion session", () => {
     const recorded = JSON.parse(fs.readFileSync(path.join(root, "usage", "graders", "grader_results.json"), "utf8"));
     expect(computeGraders(published, graders).output).toEqual(recorded);
     expect(recorded.results.slice(0, graders.length).map(({ value }) => value)).toEqual([null, null, null, null]);
+
+    const observed = graders.map(grader => ({ ...grader, config: { "evidence-mode": "observed" } }));
+    writeUnifiedSession({ rootDir: root, engine: "copilot", graders: observed, warn() {} });
+    const observedResults = JSON.parse(fs.readFileSync(path.join(root, "usage", "graders", "grader_results.json"), "utf8"));
+    const replay = fs
+      .readFileSync(path.join(root, "usage", "aw_session.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map(JSON.parse);
+    expect(computeGraders(replay, observed).output).toEqual(observedResults);
+    expect(replay.find(event => event.type === "grader.result").data.results[0].evidence).toEqual(observedResults.results[0].evidence);
+    expect(observedResults.results.slice(0, graders.length).map(({ value }) => value)).toEqual([112, 1, null, null]);
+    expect(observedResults.results[0]).toMatchObject({ status: "observed", passed: null, evidence: { mode: "observed", interpretation: "lower-bound", sampleSize: 2 } });
   });
 
   it("finalizes collected sources as a session artifact", () => {

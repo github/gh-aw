@@ -415,6 +415,11 @@ func parseGraderEntryFields(def *GraderDefinition, entry map[string]any, id stri
 			return fmt.Errorf("graders.%s.config must be an object, got %T", id, v)
 		}
 		def.Config = m
+		if mode, found := m["evidence-mode"]; found && def.Script == "" {
+			if err := validateGraderEvidenceMode(def, mode); err != nil {
+				return err
+			}
+		}
 		if id == "post-compaction-repetition-rate" || id == "post-compaction-recall-rate" {
 			if raw, found := m["action-window"]; found {
 				n, valid := extractIntField(raw)
@@ -425,6 +430,24 @@ func parseGraderEntryFields(def *GraderDefinition, entry map[string]any, id stri
 		}
 	}
 
+	return nil
+}
+
+func validateGraderEvidenceMode(def *GraderDefinition, raw any) error {
+	switch def.ID {
+	case "peak-context-tokens", "mean-context-tokens", "p95-context-tokens", "context-depth-work", "output-weighted-context-depth", "context-window-utilization",
+		"compaction-count", "compaction-failure-rate", "compaction-overhead-ratio", "compaction-retention-ratio", "compaction-tokens-reclaimed", "compaction-summary-tokens", "compaction-latency",
+		"history-retrieval-count", "history-retrieval-hit-rate", "history-retrieval-failure-rate", "history-retrieval-tokens", "history-retrieval-latency", "history-retrieval-truncation-rate":
+	default:
+		return fmt.Errorf("graders.%s.config.evidence-mode is not supported by this grader", def.ID)
+	}
+	mode, ok := raw.(string)
+	if !ok || mode != "observed" && mode != "whole-run" {
+		return fmt.Errorf("graders.%s.config.evidence-mode must be observed or whole-run", def.ID)
+	}
+	if mode == "observed" && def.Threshold != nil {
+		return fmt.Errorf("graders.%s.config.evidence-mode observed does not support a threshold", def.ID)
+	}
 	return nil
 }
 

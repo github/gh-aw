@@ -20,9 +20,41 @@ be enabled under `graders:`. For `post-compaction-repetition-rate` and
 `post-compaction-recall-rate`, set `config.action-window` to an integer from
 1 through 1000 (default 5).
 
+## Use observed evidence
+
+Whole-run evidence is required by default. To measure what was actually
+recorded without requiring whole-run coverage, opt in per grader:
+
+```aw wrap
+graders:
+  peak-context-tokens:
+    config:
+      evidence-mode: observed
+  compaction-count:
+    config:
+      evidence-mode: observed
+```
+
+Observed mode uses identifiable, nonconflicting receipts with the fields each
+grader needs. It does not estimate missing tokens or infer events. A measured
+result has `status: observed` and reports `evidence.sampleSize`, the number of
+calls or attempts used, not a coverage percentage. Maxima and nonnegative
+totals are lower bounds; means, percentiles, and ratios describe only the
+sample. Without usable receipts or a defined statistic, the result is
+`unavailable`. For example, an observed failed compaction supports a lower
+bound of zero successful compactions; no receipts do not.
+
+Observed mode supports the graders in the tables below except
+`total-conversation-tokens`, `context-growth-rate`, `actions-per-compaction`,
+`post-compaction-repetition-rate`, `history-retrieval-overhead`,
+`history-retrieval-redundancy-rate`, `post-compaction-recall-rate`, and
+`history-retrieval-depth`. Those need whole-run evidence. On supported
+graders, omit `evidence-mode` or set it to `whole-run` for the default behavior.
+Observed mode does not support thresholds.
+
 ## Context efficiency
 
-Per-call measurements require complete inference telemetry, including
+Whole-run per-call measurements require complete inference telemetry, including
 compaction and other auxiliary inference. Task segment measurements use only
 task calls, including independently scoped subagents, and accept task-only
 coverage. Input includes cache hits and cache writes only once. The final
@@ -86,8 +118,8 @@ Truncation is independent of success and match count.
 | `post-compaction-recall-rate` | Fraction of successful compactions followed by a retrieval attempt in the same scope within the action window. | Inspired by [2] §3.1, §3.2. |
 | `history-retrieval-depth` | Mean distance in source-local events from a retrieval to the evidence returned. | Inspired by [2] §3.2, §5.3. |
 
-Missing telemetry, unknown cache semantics, conflicting duplicates, and
-undefined denominators yield `unavailable`, not zero. All engines, including
+In whole-run mode, missing required telemetry, unknown cache semantics,
+conflicting duplicates, and undefined denominators yield `unavailable`, not zero. All engines, including
 custom engines, use the same [UAS evidence contract](/gh-aw/specs/unified-agent-session-specification/#24-context-research-evidence)
 for conclusion and replay. Availability depends on what the adapter records:
 
@@ -110,10 +142,13 @@ Full-History Accumulation (FHA), End-of-Conversation Compaction (EoCC),
 and Single-Action Compaction (SAC); the graders do not implement or
 infer those regimes. In experiment reports, select a metric with
 `grader:<id>`, for example `grader:context-depth-work`.
+Experiment analysis excludes observed grades from whole-run comparisons.
 
 Join grades from audit, logs, or existing Central Agentic Ops consumers by
 repository, workflow, run, and attempt. Keep recorded and replayed grades
-distinguishable and compare evidence coverage across arms. Evaluate task
+distinguishable and compare evidence coverage across arms. Keep observed
+results separate from whole-run grades, and retain interpretation and sample
+size when analyzing observed results. Evaluate task
 success first, then compare operational value, observed AI credits,
 wall-clock duration, tool activity, repeated actions, and errors. Less context
 is not necessarily better; the objective is successful work at lower cost.

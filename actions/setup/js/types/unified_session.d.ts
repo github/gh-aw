@@ -657,7 +657,14 @@ export interface GraderManifestData {
   customGraders?: string[];
 }
 
+export interface GraderEvidence {
+  mode: "observed";
+  interpretation: "lower-bound" | "sample-statistic";
+  sampleSize: SessionCount;
+}
+
 export interface GraderMeasurementData extends GraderData {
+  evidence?: GraderEvidence;
   implementation?: {
     id?: JsonValue;
     version?: JsonValue;

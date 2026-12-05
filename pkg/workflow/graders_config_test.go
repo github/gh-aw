@@ -148,6 +148,33 @@ func TestResearchActionWindowValidation(t *testing.T) {
 	}
 }
 
+func TestResearchEvidenceModeValidation(t *testing.T) {
+	for _, tc := range []struct {
+		id        string
+		mode      any
+		threshold bool
+		wantError string
+	}{
+		{id: "peak-context-tokens", mode: "observed"},
+		{id: "compaction-count", mode: "whole-run"},
+		{id: "compaction-count", mode: true, wantError: "must be observed or whole-run"},
+		{id: "context-growth-rate", mode: "observed", wantError: "not supported"},
+		{id: "peak-context-tokens", mode: "observed", threshold: true, wantError: "does not support a threshold"},
+	} {
+		entry := map[string]any{"config": map[string]any{"evidence-mode": tc.mode}}
+		if tc.threshold {
+			entry["threshold"] = 100
+		}
+		cfg, err := ParseGradersFromFrontmatter(map[string]any{"graders": map[string]any{tc.id: entry}})
+		if tc.wantError != "" {
+			require.ErrorContains(t, err, tc.wantError)
+		} else {
+			require.NoError(t, err)
+			assert.Equal(t, tc.mode, cfg.Graders[tc.id].Config["evidence-mode"])
+		}
+	}
+}
+
 func TestBuiltinGraderRegistryMatchesRuntime(t *testing.T) {
 	content, err := os.ReadFile("../../actions/setup/js/builtin_graders.json")
 	require.NoError(t, err)

@@ -980,6 +980,7 @@ func TestDeriveGradersClusterValue(t *testing.T) {
 		{name: "all fail", statuses: []string{"fail", "fail"}, expected: "fail"},
 		{name: "all error", statuses: []string{"error"}, expected: "error"},
 		{name: "all unavailable", statuses: []string{"unavailable", "unavailable"}, expected: "unavailable"},
+		{name: "all observed", statuses: []string{"observed", "observed"}, expected: "observed"},
 		{name: "pass and fail", statuses: []string{"pass", "fail"}, expected: "mixed"},
 		{name: "every status", statuses: []string{"pass", "fail", "error", "unavailable"}, expected: "mixed"},
 	}
