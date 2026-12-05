@@ -351,12 +351,7 @@ export const requireNullCheckWithTypeofObjectRule = createRule({
         const match = matchTypeofObject(node, context.sourceCode);
         if (!match) return;
 
-        if (
-          hasSameExpressionGuard(node, match.text, context.sourceCode) ||
-          hasEarlierExitGuard(node, match.text, match.subject, context.sourceCode) ||
-          hasEnclosingGuard(node, match.subject, match.text, context.sourceCode)
-        )
-          return;
+        if (hasSameExpressionGuard(node, match.text, context.sourceCode) || hasEarlierExitGuard(node, match.text, match.subject, context.sourceCode) || hasEnclosingGuard(node, match.subject, match.text, context.sourceCode)) return;
 
         const subject = context.sourceCode.getText(match.subject);
         context.report({
