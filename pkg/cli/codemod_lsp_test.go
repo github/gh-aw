@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
@@ -45,6 +47,7 @@ func TestLSPToToolsCodemod(t *testing.T) {
 			expectedTools := map[string]any{
 				"lsp": map[string]any{"agent": true, "servers": before.Frontmatter["lsp"]},
 			}
+
 			if tc.tools != "" {
 				expectedTools["edit"] = false
 				assert.Contains(t, updated, "tools: # other tools\n")
@@ -63,6 +66,40 @@ func TestLSPToToolsCodemod(t *testing.T) {
 			assert.Equal(t, updated, repeated)
 		})
 	}
+}
+
+func TestRunFixMigratesLegacyLSP(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "workflow.md")
+	const content = `---
+on: workflow_dispatch
+engine: copilot
+lsp:
+  go:
+    command: gopls
+    fileExtensions: {".go": go}
+---
+Inspect the Go code.
+`
+	require.NoError(t, os.WriteFile(file, []byte(content), 0o600))
+	before, err := parser.ExtractFrontmatterFromContent(content)
+	require.NoError(t, err)
+	config := FixConfig{WorkflowIDs: []string{"workflow"}, WorkflowDir: dir, SkipInstructionFileUpdates: true}
+
+	require.NoError(t, RunFix(config))
+	unchanged, err := os.ReadFile(file)
+	require.NoError(t, err)
+	require.Equal(t, content, string(unchanged))
+
+	config.Write = true
+	require.NoError(t, RunFix(config))
+	updated, err := os.ReadFile(file)
+	require.NoError(t, err)
+	after, err := parser.ExtractFrontmatterFromContent(string(updated))
+	require.NoError(t, err)
+	require.NotContains(t, after.Frontmatter, "lsp")
+	require.Equal(t, map[string]any{"lsp": map[string]any{"agent": true, "servers": before.Frontmatter["lsp"]}}, after.Frontmatter["tools"])
+	require.Contains(t, string(updated), "---\nInspect the Go code.\n")
 }
 
 func TestLSPToToolsCodemodConservativeEdits(t *testing.T) {

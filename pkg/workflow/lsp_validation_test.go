@@ -64,6 +64,7 @@ func TestValidateTypeScriptLSPLockedVersion(t *testing.T) {
 				FileExtensions: map[string]string{".ts": "typescript"},
 				Version:        version,
 			}
+
 			data := &WorkflowData{LSP: map[string]LSPServerConfig{"TypeScript": config}}
 			err := NewCompiler().validateLSPSupport(data)
 			if version == unsupported {
@@ -79,4 +80,15 @@ func TestValidateTypeScriptLSPLockedVersion(t *testing.T) {
 			require.NoError(t, err)
 		})
 	}
+}
+
+func TestValidateLSPInstallVersionWithoutTypeScript(t *testing.T) {
+	data := &WorkflowData{AI: "copilot", lspAgentConfigPath: "tools.lsp.servers", LSP: map[string]LSPServerConfig{
+		"yaml": {
+			Command:        "yaml-language-server",
+			FileExtensions: map[string]string{".yaml": "yaml"},
+			Version:        "latest",
+		},
+	}}
+	require.ErrorContains(t, NewCompiler().validateLSPSupport(data), "tools.lsp.servers.yaml.version")
 }

@@ -43,13 +43,13 @@ func (c *Compiler) validateLSPSupport(workflowData *WorkflowData) error {
 				fmt.Sprintf("Omit the version or set version: %q.", typescriptLSPVersion),
 			)
 		}
-		for _, key := range sliceutil.SortedKeys(manager.servers) {
-			config := manager.servers[key]
-			spec := lspInstallSpecs[key]
-			if config.Version != "" && (spec.DefaultVersion != "" || len(spec.NpmPackages) > 0) && !semverutil.IsValid(config.Version) {
-				return NewValidationError(field+"."+key+".version", config.Version,
-					"the server installation version must be a semantic version", "Use a version such as '1.2.3'.")
-			}
+	}
+	for _, key := range sliceutil.SortedKeys(manager.servers) {
+		config := manager.servers[key]
+		spec := lspInstallSpecs[key]
+		if config.Version != "" && (spec.DefaultVersion != "" || len(spec.NpmPackages) > 0) && !semverutil.IsValid(config.Version) {
+			return NewValidationError(field+"."+key+".version", config.Version,
+				"the server installation version must be a semantic version", "Use a version such as '1.2.3'.")
 		}
 	}
 
