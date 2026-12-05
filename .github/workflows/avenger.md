@@ -285,14 +285,7 @@ git diff --cached --name-only | wc -l
 
 ## Mandatory Exit Protocol
 
-**You MUST always call a safe-outputs tool before ending your session:**
-
-1. **`create_pull_request`** — if you made any changes. Stage and commit first (`git add -A -- ':!.github/workflows' && git commit`), then call the tool.
-2. **`noop`** — if you made no changes (CI passing, no fixable issues, or merge conflict).
-
-**If you are about to end your response without having called a safe-output tool, call `noop` RIGHT NOW.**
-
-There are no exceptions to this rule.
+Follow the runtime-injected terminal safe-output rule before ending.
 
 ## Pull Request Guidelines
 
