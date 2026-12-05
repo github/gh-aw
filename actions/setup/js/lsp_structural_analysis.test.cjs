@@ -5,7 +5,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { collectChanges } = require("./lsp_snapshot_capture.cjs");
-const { analyze, readTransfer, sandboxCommand } = require("./lsp_structural_analysis.cjs");
+const { analyze, analysisLogSummary, readTransfer, sandboxCommand } = require("./lsp_structural_analysis.cjs");
+const { diffStructuralSnapshots } = require("./lsp_structural_diff.cjs");
 
 const language = { extension: ".ts", languageId: "typescript", command: "/typescript/bin/server", args: ["--stdio"] };
 const image = "node@sha256:" + "b".repeat(64);
@@ -66,6 +67,18 @@ test("container has no checkout, network, credentials or unbounded resources", (
   expect(args.slice(-6)).toEqual(["/usr/bin/timeout", image, "--kill-after=1s", "7s", language.command, "--stdio"]);
 });
 
+test("analysis logs report aggregate coverage without identifying any edit", () => {
+  const source = "const privateIdentifier = 'private source';";
+  const file = "private/path/example.ts";
+  const result = diffStructuralSnapshots([{ path: file, before: null, after: { text: source } }]);
+  const output = analysisLogSummary({ ...result, status: "partial", capture: { skippedFiles: 2 } });
+  expect(output).toContain("partial; files: structural=0, mixed=0, textual=1, unavailable=0, unchanged=0, omitted=2");
+  expect(output).toContain("symbols=0/0/0/1");
+  for (const privateValue of [file, source, "privateIdentifier", result.observations[0].pathId, result.observations[0].fingerprint, result.observations[0].edits[0].fingerprint]) {
+    expect(output).not.toContain(privateValue);
+  }
+});
+
 test.runIf(process.platform === "linux")("rejects traversal manifests and falls back without launching unsandboxed servers", async () => {
   const runnerTemp = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-lsp-test-"));
   try {
@@ -90,6 +103,24 @@ test.runIf(process.platform === "linux")("rejects traversal manifests and falls 
     expect(result.status).toBe("partial");
     expect(result.observations[0]?.mode).toBe("textual");
     expect(JSON.stringify(result)).not.toContain(base.after.text);
+  } finally {
+    fs.rmSync(runnerTemp, { recursive: true });
+  }
+});
+
+test.runIf(process.platform === "linux")("reports budget exhaustion once with no file names or server output", async () => {
+  const runnerTemp = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-lsp-budget-"));
+  try {
+    const input = path.join(runnerTemp, "snapshots.json");
+    const changes = ["a", "b"].map(id => ({ path: id.repeat(64), extension: ".ts", before: null, after: { text: "private source" } }));
+    fs.writeFileSync(input, JSON.stringify({ version: 1, status: "ready", skippedFiles: 0, changes }));
+    const collect = vi.fn();
+    const warn = vi.fn();
+    const now = vi.fn().mockReturnValueOnce(0).mockReturnValue(90000);
+    const result = await analyze({ input, runnerTemp, goRoot: "", image, languages: [language] }, { collect, preflight: vi.fn(), warn, now });
+    expect(collect).not.toHaveBeenCalled();
+    expect(warn.mock.calls).toEqual([["Structural analysis deadline reached; using textual fallback for the remaining snapshots"]]);
+    expect(result.summary.textualFiles).toBe(2);
   } finally {
     fs.rmSync(runnerTemp, { recursive: true });
   }

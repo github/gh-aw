@@ -127,6 +127,7 @@ async function analyze({ languages, input, runnerTemp, goRoot, image }, { warn, 
   }
   const deadline = now() + DEADLINE_MS;
   const changes = [];
+  let exhaustedBudget = false;
   for (const change of transfer.changes) {
     const language = lookup.get(change.extension);
     if (!language) throw new Error("Unknown compiled structural diff language");
@@ -134,7 +135,12 @@ async function analyze({ languages, input, runnerTemp, goRoot, image }, { warn, 
     /** @param {import("./lsp_snapshot_capture.cjs").Source|null} side */
     const inspect = async side => {
       if (!side) return null;
-      if (typeof side.text !== "string" || !offline || now() >= deadline || change.before?.text === change.after?.text) return side;
+      if (typeof side.text !== "string" || !offline || change.before?.text === change.after?.text) return side;
+      const remaining = deadline - now();
+      if (remaining <= 0) {
+        exhaustedBudget = true;
+        return side;
+      }
       try {
         const evidence = await collect({
           command: "/usr/bin/docker",
@@ -144,7 +150,7 @@ async function analyze({ languages, input, runnerTemp, goRoot, image }, { warn, 
           uri,
           languageId: language.languageId,
           text: side.text,
-          timeoutMs: Math.min(REQUEST_TIMEOUT_MS, deadline - now()),
+          timeoutMs: Math.min(REQUEST_TIMEOUT_MS, remaining),
         });
         return { ...side, ...evidence, uri };
       } catch {
@@ -154,6 +160,7 @@ async function analyze({ languages, input, runnerTemp, goRoot, image }, { warn, 
     };
     changes.push({ path: change.path, languageId: language.languageId, before: await inspect(change.before), after: await inspect(change.after) });
   }
+  if (exhaustedBudget) warn("Structural analysis deadline reached; using textual fallback for the remaining snapshots");
   return report(changes, "ready", transfer.skippedFiles);
 }
 
@@ -183,6 +190,16 @@ function report(changes, captureStatus, skippedFiles) {
   };
 }
 
+/** @param {ReturnType<typeof report>} result */
+function analysisLogSummary({ status, summary, capture, coverage }) {
+  const { structuralFiles, mixedFiles, textualFiles, unavailableFiles, unchangedFiles } = summary;
+  const counts = `structural=${structuralFiles}, mixed=${mixedFiles}, textual=${textualFiles}, unavailable=${unavailableFiles}, unchanged=${unchangedFiles}, omitted=${capture.skippedFiles + summary.skippedFiles}`;
+  const features = Object.entries(coverage)
+    .map(([name, { available, partial, unsupported, missing }]) => `${name}=${available}/${partial}/${unsupported}/${missing}`)
+    .join(", ");
+  return `Structural diff analysis: ${status}; files: ${counts}; document coverage (available/partial/unsupported/missing): ${features}`;
+}
+
 async function main() {
   const runnerTemp = process.env.RUNNER_TEMP;
   if (!runnerTemp) throw new Error("Missing runner temp directory");
@@ -197,6 +214,7 @@ async function main() {
     { warn: message => console.log(`::warning::${message}`) }
   );
   writeGuardedFile(path.join(runnerTemp, "gh-aw-lsp-result/structural-diffs.json"), Buffer.from(JSON.stringify(result)));
+  console.log(analysisLogSummary(result));
 }
 
 if (require.main === module) {
@@ -206,4 +224,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { analyze, sandboxCommand, readTransfer };
+module.exports = { analyze, analysisLogSummary, sandboxCommand, readTransfer };

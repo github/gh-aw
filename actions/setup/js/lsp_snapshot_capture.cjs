@@ -121,16 +121,18 @@ function collectChanges(before, after) {
 
 /**
  * @param {{phase: string, languages: Language[], workspace: string, runnerTemp: string}} config
- * @param {(message: string) => void} warn
+ * @param {{warn: (message: string) => void, info: (message: string) => void}} log
  */
-function capture({ phase, languages, workspace, runnerTemp }, warn) {
+function capture({ phase, languages, workspace, runnerTemp }, { warn, info }) {
   const beforePath = path.join(runnerTemp, "gh-aw-lsp-before.json");
   const extensions = new Set(languages.map(language => language.extension));
   if (phase === "before") {
     try {
-      const bytes = Buffer.from(JSON.stringify([...snapshot(workspace, extensions)]));
+      const baseline = snapshot(workspace, extensions);
+      const bytes = Buffer.from(JSON.stringify([...baseline]));
       if (bytes.length > 2 * MAX_WORKTREE_BYTES) throw new Error("Oversized structural diff baseline");
       writeGuardedFile(beforePath, bytes);
+      info(`Structural diff baseline: captured ${baseline.size} file(s)`);
     } catch {
       warn("Structural diff baseline was not captured (missing checkout, unsupported runner, or capture limit)");
     }
@@ -145,7 +147,12 @@ function capture({ phase, languages, workspace, runnerTemp }, warn) {
     warn("Structural diff snapshots are unavailable");
     transfer = unavailable();
   }
-  writeGuardedFile(path.join(runnerTemp, "gh-aw/structural-diff-input/snapshots.json"), Buffer.from(JSON.stringify(transfer)));
+  try {
+    writeGuardedFile(path.join(runnerTemp, "gh-aw/structural-diff-input/snapshots.json"), Buffer.from(JSON.stringify(transfer)));
+  } catch {
+    throw new Error("Structural diff snapshot transfer could not be staged");
+  }
+  if (transfer.status === "ready") info(`Structural diff snapshots: selected ${transfer.changes.length} changed file(s); omitted ${transfer.skippedFiles}`);
 }
 
 module.exports = { capture, collectChanges, localGitOptions, MAX_FILE_BYTES, MAX_FILES, MAX_TRANSFER_BYTES };
