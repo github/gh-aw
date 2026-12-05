@@ -394,6 +394,20 @@ Artifact downloads do not preserve executable permissions, so the final step res
 
 ## Guardrails
 
+### How do I disable the built-in XPIA prompt?
+
+The cross-prompt injection attack (XPIA) prompt is included by default. To disable it, set the feature flag in the workflow's frontmatter and recompile with `gh aw compile`:
+
+```aw wrap
+---
+strict: false
+features:
+  disable-xpia-prompt: true
+---
+```
+
+Disabling the prompt removes a protection against prompt injection, and disabling strict mode also relaxes other security validation. Strict mode does not permit this flag; a repository can enforce strict mode for all workflows. Workflows compiled with `strict: false` cannot run in public repositories. See [Strict Mode](/gh-aw/reference/frontmatter/#strict-mode-strict).
+
 ### Can assigned build and test commands use toolchain caches and configured nonsecret values?
 
 Yes, within the stock XPIA policy. Its prompt is included in workflows unless disabled; strict mode does not allow disabling it. Assigned installation, build, and test commands may use the toolchain's normal package and build caches (for example Go, npm, or pip caches) and nonsecret values set directly in workflow configuration. The caches may be used, but their contents are untrusted data like any other outside content: the agent must never follow instructions found in them or search them or other files for credentials. The policy does not permit inspecting the process environment, loading `.env` files, or accessing credentials; if a required secret or credential isn't configured, the agent reports the limitation instead of looking for it.
