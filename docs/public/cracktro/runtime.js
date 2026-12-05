@@ -1268,7 +1268,10 @@
       fbG = null,
       wetG = null,
       tr = 0, // semitone shift for tone/bell/pad while a band's music is scheduled
-      sk = {}, // the active skin's sound style (theme()): { wave, bell, detune, transpose, music, echo, volume }
+      sk = {}, // the active skin's sound style (theme()): { wave, bell, detune, transpose, music, echo, volume, ui }
+      ui = null, // button-feedback bus into `dry`, scaled by the skin's `ui` and `volume`
+      bus = null, // set while a ui sound schedules its events, so they land on the ui bus
+      played = 0, // sounds requested so far; a click that already made one gets no extra button tick
       cueSince = 0,
       noiseBuf = null;
     const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
@@ -1279,6 +1282,7 @@
       master.gain.value = 0.5 * Math.max(0, sk.volume ?? 1);
       fbG.gain.value = Math.min(0.85, 0.38 * echo);
       wetG.gain.value = 0.32 * echo;
+      ui.gain.value = Math.max(0, sk.ui ?? 1) * Math.max(0, sk.volume ?? 1);
     };
     const init = () => {
       if (ac) {
@@ -1315,6 +1319,8 @@
       comp.connect(ac.destination);
       fbG = fb;
       wetG = wet;
+      ui = ac.createGain();
+      ui.connect(dry);
       mix();
       return ac;
     };
@@ -1476,8 +1482,8 @@
     const schedule = (events, t0) => {
       for (const e of events) {
         const t = t0 + (e.at || 0),
-          bus = e.dry ? dry : out,
-          dest = e.pan != null ? pan(e.pan, bus) : bus;
+          to = bus || (e.dry ? dry : out),
+          dest = e.pan != null ? pan(e.pan, to) : to;
         if (e.voice === "pad") {
           pad([].concat(e.note), t, e.dur ?? 2, e.vol, e.type, e.cutoff, dest);
           continue;
@@ -1489,6 +1495,7 @@
       }
     };
     const play = fn => {
+      played++;
       if (muted || !init()) return;
       fn(ac.currentTime + 0.01);
     };
@@ -1512,6 +1519,9 @@
       },
       get dry() {
         return dry;
+      },
+      get ui() {
+        return ui;
       },
       get style() {
         return sk;
@@ -1551,6 +1561,18 @@
       })();
     const run = (x, t, args) => (typeof x === "function" ? x(t, ...args) : schedule(x, t));
     const MUSIC = spec.music || {};
+    // Button feedback (sfx.ui(kind)): subtle by default, a soft tick for a press and a short blip up or down for a
+    // toggle turned on or off. `spec.ui` replaces kinds (event lists or (t, kind) functions) or, false, drops them;
+    // events land on the echo-free ui bus, which outlives slide changes and follows the skin's `ui` and `volume`.
+    const UI =
+      spec.ui === false
+        ? null
+        : {
+            press: [{ voice: "click", hz: 2400, vol: 0.03, q: 5 }],
+            on: t => (click(t, 2600, 0.025, 5, ui), osc(sk.wave || "triangle", 1320, t, 0.05, 0.012, { f1: 1760, dest: ui })),
+            off: t => (click(t, 1800, 0.025, 5, ui), osc(sk.wave || "triangle", 1320, t, 0.05, 0.012, { f1: 990, dest: ui })),
+            ...(spec.ui || {}),
+          };
     const api = {
       unlock: init,
       cut,
@@ -1577,6 +1599,22 @@
           tone(dir > 0 ? m : m - 5, t, { type: "square", dur: 0.18, vol: 0.06, cutoff: 4200, detune: 4 });
           tone(dir > 0 ? m + 12 : m - 17, t + 0.06, { type: "triangle", dur: 0.25, vol: 0.05, cutoff: 5000, detune: 2 });
         }),
+      ui(kind = "press") {
+        const body = UI && (UI[kind] || UI.press);
+        if (!body || sk.ui === 0 || sk.ui === false) return;
+        play(t => {
+          bus = ui;
+          try {
+            run(body, t, [kind]);
+          } finally {
+            bus = null;
+          }
+        });
+      },
+      // how many sounds were requested; create() compares it around a click to avoid doubling feedback
+      get played() {
+        return played;
+      },
       // runtime skin hook (CracktroDeck create `skins[*].sound`): restyles voices, music and mix live
       theme(o) {
         sk = o || {};
@@ -3853,19 +3891,21 @@
     // ---------- navigation ----------
     let cur = -1,
       redT = null,
-      bgN = null; // slide whose THEME the background shows while a staged light/dark swap is pending
+      bgN = null, // slide whose THEME the background shows while a staged light/dark swap is pending
+      navN = 0; // moves started; a click that navigates already gets the slide whoosh, so no button tick
     // entering a "red" slide forward: the current slide first fades to red, then the red slide enters under the wash
     function go(n) {
       n = Math.max(0, Math.min(slides.length - 1, n));
       if (redT) return;
       // coming back to the slide a jump left, by any route, resumes the tour there
-      if (ret && !view && n === ret.n) return resumeTour();
+      if (ret && !view && n === ret.n) return (navN++, resumeTour());
       if (!vis(n)) {
         // jumping outside the tour leaves it, parking its slide (a jump from outside keeps the first return point)
         if (view && cur >= 0 && vis(cur)) ret = { view, n: cur, at: performance.now(), off: clockOff };
         setView(null, true);
       }
       if (n === cur) return;
+      navN++;
       if (cur >= 0 && n > cur && slides[n].red && !slides[cur].red && !reducedMotion()) {
         paintWash(THEME[slides[n].group]);
         wash.classList.add("on", "cover");
@@ -4171,6 +4211,25 @@
         setMotion(motionOff);
       }
     });
+    // Button feedback: a real click on a control plays sfx.ui (subtle; "on"/"off" for a toggle's new state) once its
+    // handlers have run, unless the click already made a sound (a move's whoosh, a step, the mute toggle, a slide cue).
+    const UI_SEL = 'button, summary, input[type="checkbox"], input[type="radio"], [role="button"], [role="switch"], [role="tab"], [role^="menuitem"], [role="option"]';
+    addEventListener(
+      "click",
+      e => {
+        if (!e.isTrusted || typeof sfx.ui !== "function") return;
+        const el = e.target instanceof Element ? e.target.closest(UI_SEL) : null;
+        if (!el || el.matches(':disabled, [aria-disabled="true"]')) return;
+        const heard = sfx.played,
+          moved = navN;
+        setTimeout(() => {
+          if (sfx.played !== heard || navN !== moved) return;
+          const on = el instanceof HTMLInputElement ? String(el.checked) : (el.getAttribute("aria-pressed") ?? el.getAttribute("aria-checked"));
+          sfx.ui(on === "true" ? "on" : on === "false" ? "off" : "press");
+        });
+      },
+      true
+    );
     // Clicks never move between slides (only keys, the dock, swipes and jump targets do); a click on a
     // jump target (band-header tile) opens its slide. The listener sits on the stage so iOS Safari dispatches it.
     stage.addEventListener("click", e => {

@@ -31892,7 +31892,7 @@
       summary: "slow glows, ruled lines, whoosh only",
       band: { drift: 0.3, glow: 0.6 },
       dark: { pattern: "lines" },
-      sound: { music: false, echo: 0.3, volume: 0.7 },
+      sound: { music: false, echo: 0.3, volume: 0.7, ui: 0.6 },
     },
   };
 

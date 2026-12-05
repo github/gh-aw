@@ -101,6 +101,8 @@ declare namespace CracktroDeck {
     echo?: number;
     /** Master volume multiplier. */
     volume?: number;
+    /** Button-click feedback volume multiplier (default 1, already subtle); 0 or false silences it. */
+    ui?: number | false;
   }
 
   /** A data-only look (T, ?skin=<name>): theme overlays in order band < dark or light (by the band's own flag) < bands[group]; `light` itself never changes. */
@@ -128,6 +130,10 @@ declare namespace CracktroDeck {
     step(direction: number): void;
     /** Optional: create or resume the audio context; kiosk mode calls it from the starting gesture while sound is on. */
     unlock?(): unknown;
+    /** Optional: button-click feedback; create() calls it after a trusted click on a control that made no other sound. */
+    ui?(kind?: SynthUiKind): void;
+    /** Optional: count of sounds requested so far; create() compares it around a click so feedback never doubles. */
+    readonly played?: number;
     /** Optional: apply the active skin's sound style; called on load and on every skin change. */
     theme?(style: SoundStyle): void;
     /** Optional: the break timer's sounds; `tick(n, at)` schedules beat `n` `at` seconds ahead, `ring()` sounds at zero. */
@@ -186,6 +192,9 @@ declare namespace CracktroDeck {
         always?: boolean;
       };
 
+  /** Button feedback kinds: a press, or a toggle (aria-pressed, aria-checked, checkbox) turned on or off. */
+  type SynthUiKind = "press" | "on" | "off";
+
   /** Declaration for CracktroDeck.synth. */
   interface SynthDef {
     /** Band music by name (Theme.music), played on each slide change after the whoosh. */
@@ -198,6 +207,8 @@ declare namespace CracktroDeck {
     storage?: string;
     /** Set false to drop the slide-change whoosh. */
     whoosh?: boolean;
+    /** Button-click feedback per kind (event lists or `(t, kind)` functions, played on the ui bus; a missing kind uses `press`), or false for none. Default: a soft tick, toggles blip up or down. */
+    ui?: false | Partial<Record<SynthUiKind, SynthBody>>;
     /** Extra or replacement methods (e.g. `techno`, `clock`) built from the voice kit. */
     extend?(kit: SynthKit, sound: Sound): Record<string, any>;
   }
@@ -211,6 +222,8 @@ declare namespace CracktroDeck {
     readonly master: GainNode | null;
     /** Persistent echo-free bus. */
     readonly dry: GainNode | null;
+    /** Button-feedback bus into `dry`, scaled by the skin's `ui` and `volume`. */
+    readonly ui: GainNode | null;
     /** The active skin's sound style. */
     readonly style: SoundStyle;
     readonly muted: boolean;

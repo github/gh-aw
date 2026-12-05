@@ -797,6 +797,31 @@ test("draws edge to edge on phones and keeps the wide-screen dock opaque", async
   await expect(page.locator(".snd")).toHaveCSS("opacity", "1");
 });
 
+test("gives button clicks subtle feedback without doubling navigation sounds", async ({ page }) => {
+  await page.goto(`/gh-aw/cracktro/#${HANDOFFS}`);
+  await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(HANDOFFS));
+  await page.evaluate(() => {
+    const w = window as unknown as { sfx: { ui(kind: string): void }; uiKinds: string[] };
+    w.uiKinds = [];
+    w.sfx.ui = kind => w.uiKinds.push(kind);
+  });
+  const kinds = () => page.evaluate(() => (window as unknown as { uiKinds: string[] }).uiKinds);
+  const notes = page.getByRole("button", { name: "Toggle speaker notes (N)", exact: true });
+  await notes.click();
+  await expect.poll(kinds).toEqual(["on"]);
+  await notes.click();
+  await expect.poll(kinds).toEqual(["on", "off"]);
+  // a dot click moves the slide: its whoosh is the feedback, so no extra button tick
+  await page.getByRole("button", { name: `Slide ${HANDOFFS + 1}`, exact: true }).click();
+  await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(HANDOFFS + 1));
+  await page.evaluate(() => new Promise(r => setTimeout(r, 50)));
+  expect(await kinds()).toEqual(["on", "off"]);
+  // scripted clicks are not user feedback
+  await notes.evaluate(b => (b as HTMLButtonElement).click());
+  await page.evaluate(() => new Promise(r => setTimeout(r, 50)));
+  expect(await kinds()).toEqual(["on", "off"]);
+});
+
 test("starts the slide-change whoosh silent instead of with a full-scale bass burst", async ({ page }) => {
   await page.goto("/gh-aw/cracktro/#1");
   // render one slide change offline: a GainNode passes at full gain until its first scheduled event,
