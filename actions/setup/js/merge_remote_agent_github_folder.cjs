@@ -21,10 +21,9 @@
 
 const fs = require("fs");
 const path = require("path");
-const { execFileSync } = require("child_process");
-
 require("./shim.cjs");
 
+const { execGitFileSync } = require("./git_helpers.cjs");
 const { withGuardedDirectory } = require("./symlink_guard.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_CONFIG, ERR_PARSE, ERR_SYSTEM, ERR_VALIDATION } = require("./error_codes.cjs");
@@ -342,11 +341,11 @@ function sparseCheckoutGithubFolder(owner, repo, ref, tempDir) {
 
   try {
     // Initialize git repository
-    execFileSync("git", ["init"], { cwd: tempDir, stdio: "pipe", timeout: GIT_COMMAND_TIMEOUT_MS });
+    execGitFileSync(["init"], { cwd: tempDir, stdio: "pipe", timeout: GIT_COMMAND_TIMEOUT_MS });
     core.info("Initialized temporary git repository");
 
     // Configure sparse checkout
-    execFileSync("git", ["config", "core.sparseCheckout", "true"], { cwd: tempDir, stdio: "pipe", timeout: GIT_COMMAND_TIMEOUT_MS });
+    execGitFileSync(["config", "core.sparseCheckout", "true"], { cwd: tempDir, stdio: "pipe", timeout: GIT_COMMAND_TIMEOUT_MS });
     core.info("Enabled sparse checkout");
 
     // Set sparse checkout pattern to only include .github folder
@@ -354,16 +353,16 @@ function sparseCheckoutGithubFolder(owner, repo, ref, tempDir) {
     fs.writeFileSync(sparseCheckoutFile, ".github/\n");
     core.info("Configured sparse checkout pattern: .github/");
 
-    // Add remote - using execFileSync prevents shell injection
-    execFileSync("git", ["remote", "add", "origin", repoUrl], { cwd: tempDir, stdio: "pipe", timeout: GIT_COMMAND_TIMEOUT_MS });
+    // The shared Git helper executes argument arrays without a shell.
+    execGitFileSync(["remote", "add", "origin", repoUrl], { cwd: tempDir, stdio: "pipe", timeout: GIT_COMMAND_TIMEOUT_MS });
     core.info(`Added remote: ${repoUrl}`);
 
-    // Fetch and checkout - using execFileSync with validated ref
+    // Fetch and checkout with the validated ref.
     core.info(`Fetching ref: ${ref}`);
-    execFileSync("git", ["fetch", "--depth", "1", "origin", ref], { cwd: tempDir, stdio: "pipe", timeout: GIT_COMMAND_TIMEOUT_MS });
+    execGitFileSync(["fetch", "--depth", "1", "origin", ref], { cwd: tempDir, stdio: "pipe", timeout: GIT_COMMAND_TIMEOUT_MS });
 
     core.info("Checking out .github folder");
-    execFileSync("git", ["checkout", "FETCH_HEAD"], { cwd: tempDir, stdio: "pipe", timeout: GIT_COMMAND_TIMEOUT_MS });
+    execGitFileSync(["checkout", "FETCH_HEAD"], { cwd: tempDir, stdio: "pipe", timeout: GIT_COMMAND_TIMEOUT_MS });
 
     core.info("Sparse checkout completed successfully");
   } catch (error) {

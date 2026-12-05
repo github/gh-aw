@@ -48,6 +48,7 @@ negative controls and validated readable traces without live effects.
 | [`no-deprecated-string-substr`](#no-deprecated-string-substr) | Disallow deprecated `String.prototype.substr()` calls |
 | [`no-dynamic-string-replacement`](#no-dynamic-string-replacement) | Disallow dynamic replacement values passed to `String.prototype.replace()` or `replaceAll()` |
 | [`no-empty-catch-block`](#no-empty-catch-block) | Disallow undocumented empty `catch` blocks |
+| [`no-direct-git-execfilesync`](#no-direct-git-execfilesync) | Require Git `execFileSync()` calls to use the centralized helper |
 | [`no-duplicate-constant-values`](#no-duplicate-constant-values) | Report constants with duplicate static primitive values in the same file |
 | [`no-child-process-interpolated-command`](#no-child-process-interpolated-command) | Disallow interpolated command strings in shell-evaluated `child_process` calls |
 | [`no-github-request-interpolated-route`](#no-github-request-interpolated-route) | Disallow interpolated route arguments in Octokit `.request()` calls |
@@ -140,6 +141,10 @@ automatically rewrite parsing policies.
 Disallow empty `catch` blocks, which silently swallow errors that otherwise remain invisible in CI logs.
 
 Empty catch blocks are allowed only when their comment explicitly documents an intentional no-op with `intentional`, `best-effort`, or `best effort` (case-insensitive). Otherwise, log the error, assign a fallback value, or rethrow it.
+
+### `no-direct-git-execfilesync`
+
+Require direct `child_process.execFileSync()` calls with `git` or a path ending in `/git` to use the centralized `execGitFileSync` helper from `git_helpers.cjs`. This applies to aliased child-process imports and simple immutable executable variables as well. The `git_helpers.cjs` implementation itself is exempt.
 
 ### `no-duplicate-constant-values`
 
@@ -265,6 +270,8 @@ Disallow spreading an iterable of unknown size into `Math.min(...)` / `Math.max(
 Disallow passing global `parseInt`, `Number.parseInt`, `globalThis.parseInt`, `window.parseInt`, or `self.parseInt` directly to `.map()`, `.flatMap()`, or `Array.from()` as a mapper. These callbacks receive the element index as their second argument, which `parseInt` interprets as the radix. For example, `['1', '2', '3'].map(parseInt)` returns `[1, NaN, NaN]`. Use `.map(value => parseInt(value, 10))` or `Array.from(values, value => parseInt(value, 10))` instead. Do not use `.map(Number)` as a replacement: `Number` converts the whole string (`12px` becomes `NaN`, an empty string becomes `0`, `1.5` stays `1.5`, and `0x10` becomes `16`), while `parseInt(value, 10)` reads a leading decimal integer. The suggestion preserves `thisArg` and any other trailing arguments, including their evaluation. This rule accepts no options.
 
 Optional chaining is supported. Computed property names are recognized when they are string literals or template literals without substitutions. Locally shadowed global bindings are ignored.
+
+The rule also flags `.filter()`, `.some()`, `.every()`, `.find()`, `.findIndex()`, and `.forEach()` callbacks: they pass the index as the second argument even when the callback result is used as a predicate or discarded. `.reduce()` and `.reduceRight()` are excluded because their callbacks use a different argument order.
 
 ### `no-path-startswith-without-separator`
 
@@ -697,6 +704,8 @@ try {
 ### `require-new-url-try-catch`
 
 Require `new URL(variable)` calls to be wrapped in `try/catch`.
+
+An enclosing `try` protects synchronous IIFEs and callbacks passed as the first argument to known synchronous array methods such as `map` and `forEach`. This is a name-based approximation: custom methods with the same names are assumed synchronous. Other function boundaries, including async functions and promise callbacks, require their own `try/catch`, even when the promise is awaited.
 
 ### `require-decodeuricomponent-try-catch`
 
@@ -1414,7 +1423,9 @@ const states = result && typeof result === "object" ? Object.values(result.claim
 ```
 
 **Not flagged:**
-- A null/truthiness guard for the same value makes the conjunction fail for `null`, or a top-level early-exit `if` in the same function exits for `null`/falsy values before the check.
+- A null/truthiness guard for the same value makes the conjunction fail for `null`, or a top-level early-exit `if` in the same function exits for `null`/falsy values before the check without an intervening write to the root, a computed key, or a member along the guarded path.
+- For identifiers without intervening writes, enclosing `if`/ternary branches and earlier exits in enclosing blocks, loops, or the program also guard the check. Guards can extend into nested function expressions when the binding is not reassigned.
 - A loose comparison against `undefined` (`value != undefined`) excludes `null`; strict comparisons (`!== undefined` or `=== undefined`) do not.
 - Other `typeof` comparisons such as `"string"` or `"function"`.
-- `typeof` operands that are not a plain identifier or non-computed member chain (calls, computed access).
+- Unsupported `typeof` operands, including call expressions (`typeof fn() === "object"`) and computed access with expression keys (`value[getKey()]`). Member chains with identifier or literal keys are supported; computed subjects and their guards are matched by source text (for example `value[key] != null && typeof value[key] === "object"`).
+- Intervening writes are tracked syntactically; mutations through aliases, arbitrary calls, and deferred generator execution are not analyzed.

@@ -173,7 +173,8 @@ func harborWriteJSON(path string, value any) error {
 	return os.WriteFile(path, append(data, '\n'), constants.FilePermSensitive)
 }
 
-// Reject every existing symlink ancestor, including the selected root itself.
+// Reject every existing symlink ancestor, including the selected root itself,
+// except root-controlled system links that only root can replace.
 func harborCheckPath(path string) error {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
@@ -184,7 +185,7 @@ func harborCheckPath(path string) error {
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		if err == nil && info.Mode()&os.ModeSymlink != 0 {
+		if err == nil && info.Mode()&os.ModeSymlink != 0 && !harborTrustedSymlink(current, info) {
 			return fmt.Errorf("harbor export path is a symbolic link: %s", current)
 		}
 		if filepath.Dir(current) == current {

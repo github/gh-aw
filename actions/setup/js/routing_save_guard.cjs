@@ -40,6 +40,8 @@ function checkRoutingSaveCoverage({ state, runNumber, defaultBranch, runs, pages
   }
   const reset = state?.reset_after_run ?? 0;
   const floor = Math.max(state?.reconciled_through ?? 0, reset);
+  const lastRun = state?.last_run ?? 0;
+  if (floor === 0 && lastRun > 0) return { hasUnsaved: false, listingIncomplete: true };
   const pending = new Set((holes ?? []).filter(n => n > reset && n !== runNumber));
   const listed = new Set(runs.map(run => run.run_number));
   const reachesFloor = reachesStart || (floor === 0 && !state?.last_run) || runs.some(run => run.run_number <= floor);
@@ -56,7 +58,9 @@ function checkRoutingSaveCoverage({ state, runNumber, defaultBranch, runs, pages
     else if (isSavedConclusion(conclusion)) saved.add(n);
     else return { hasUnsaved: true, listingIncomplete };
   }
-  return { hasUnsaved: [...unknown].some(n => !saved.has(n)), listingIncomplete };
+  const hasUnsaved = [...unknown].some(n => !saved.has(n));
+  // Preserve visible unsaved evidence, but only the writer can close a persisted coverage gap.
+  return { hasUnsaved, listingIncomplete: listingIncomplete || (!hasUnsaved && floor < lastRun) };
 }
 
 const LIST_PER_PAGE = 100;

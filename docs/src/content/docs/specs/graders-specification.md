@@ -103,6 +103,15 @@ opt-in, reference-free measurements from proposals that require instrumentation.
 Recorded-event coverage MUST name its denominator. It MUST NOT be interpreted
 as coverage of operations the recorder did not observe.
 
+Context research graders MUST remain opt-in and MUST distinguish a fully
+observed empty population from unavailable evidence. Complete inference,
+compaction, history, and task-action coverage are independent assertions.
+Task-only inference coverage MUST NOT be used to compute whole-inference
+metrics or overhead denominators. Inference counts MUST be cache-inclusive
+and each scoped terminal call MUST be counted at most once. Missing,
+redacted, or conflicting evidence needed for a measurement MUST NOT be
+replaced by an estimate. See the [Context Research Graders reference](/gh-aw/experimental/context-research-graders/).
+
 ## 5. Execution and artifacts
 
 The [GraderDelivery TLA+ model](https://github.com/github/gh-aw/blob/main/specs/graders/GraderDelivery.tla)
@@ -130,6 +139,16 @@ Manifest and result schema version is 2. Results MUST preserve stable grader IDs
 implementation identity, numeric value or null, unit, status, and threshold
 outcome. Individual computation failures MUST be recorded as errors and surfaced
 in conclusion, not converted into successful scores.
+
+Supported [context research graders](/gh-aw/experimental/context-research-graders/#use-observed-evidence)
+MAY opt into `config.evidence-mode: observed`. This MUST use only usable,
+explicit session receipts and MUST NOT infer missing observations. Numeric
+results MUST use `status: observed` and `passed: null`; observed declarations
+MUST NOT set thresholds. Results MUST preserve a distinct observed implementation
+identity and `evidence: {mode, interpretation, sampleSize}` in artifacts, full
+result events, and offline replay. `mode` is `observed`, `interpretation` is
+`lower-bound` or `sample-statistic`, and `sampleSize` counts eligible observations,
+not their share of the run. Undefined values MUST remain `unavailable`.
 
 Conclusion MUST NOT receive or execute workflow-provided JavaScript.
 Its manifest MAY register custom grader IDs, but MUST NOT contain custom
@@ -248,6 +267,7 @@ defaults. Unknown, disabled, or empty references MUST fail validation.
 `gh aw experiments analyze` reads persisted assignments and grader results.
 Only valid numeric results count toward sampling requirements; missing,
 unavailable, and failed computations MUST NOT be treated as zero.
+Observed results MUST NOT count toward whole-run experiment comparisons.
 Direction determines whether higher or lower values are favorable.
 Execution quality metrics are not evidence of semantic task correctness.
 

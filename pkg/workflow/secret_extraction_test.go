@@ -589,6 +589,21 @@ func TestContainsJobOutputExpr(t *testing.T) {
 			want:  false,
 		},
 		{
+			name:  "aggregate needs",
+			value: "${{ toJSON(needs) }}",
+			want:  true,
+		},
+		{
+			name:  "aggregate job",
+			value: "${{ toJSON(needs['some_job']) }}",
+			want:  true,
+		},
+		{
+			name:  "bracket result only",
+			value: "${{ needs['some_job']['result'] }}",
+			want:  false,
+		},
+		{
 			name:  "github token expression is not a job output",
 			value: "${{ github.token }}",
 			want:  false,

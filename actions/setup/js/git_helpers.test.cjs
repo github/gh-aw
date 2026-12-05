@@ -42,6 +42,37 @@ describe("git_helpers.cjs", () => {
     });
   });
 
+  describe("execGitFileSync", () => {
+    it("centralizes execFileSync Git defaults while preserving Buffer output and caller environment", async () => {
+      const { default: childProcess } = await import("child_process");
+      const { execGitFileSync } = await import("./git_helpers.cjs");
+      const output = Buffer.from("git version fixture\n");
+      const spy = vi.spyOn(childProcess, "execFileSync").mockReturnValue(output);
+      try {
+        const result = execGitFileSync(["--version"], { env: { GIT_CONFIG_NOSYSTEM: "1", GIT_ASKPASS: "" }, encoding: null });
+        expect(result).toBe(output);
+        expect(spy).toHaveBeenCalledWith(
+          "git",
+          ["--version"],
+          expect.objectContaining({
+            encoding: null,
+            timeout: 60000,
+            maxBuffer: 100 * 1024 * 1024,
+            killSignal: "SIGKILL",
+            env: expect.objectContaining({
+              GIT_CONFIG_NOSYSTEM: "1",
+              GIT_TERMINAL_PROMPT: "0",
+              GCM_INTERACTIVE: "Never",
+              GIT_ASKPASS: "",
+            }),
+          })
+        );
+      } finally {
+        spy.mockRestore();
+      }
+    });
+  });
+
   describe("execGitSync", () => {
     it("scopes recovery Git budgets through asynchronous helpers without changing ordinary defaults", async () => {
       const { default: childProcess } = await import("child_process");
