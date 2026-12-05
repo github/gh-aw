@@ -27,6 +27,74 @@ export type SessionErrorNumber = number;
 /** @minLength 1 */
 export type SessionDiagnosticName = string;
 
+export type ContextActionKind = "task" | "polling" | "retry" | "history";
+
+/** Each true field attests complete observation across every scope in the run. */
+export type ContextCoverageData = {
+  inference?: boolean;
+  taskInference?: boolean;
+  compaction?: boolean;
+  history?: boolean;
+  actions?: boolean;
+};
+
+export interface ContextInferenceUsage {
+  inputTokens: SessionCount;
+  outputTokens: SessionCount;
+  cacheReadInputTokens?: SessionCount;
+  cacheCreationInputTokens?: SessionCount;
+  inputTokensIncludeCache?: boolean;
+}
+
+export type ContextInferenceData = {
+  callId: SessionDiagnosticName;
+  agentId: SessionDiagnosticName;
+  conversationId: SessionDiagnosticName;
+  segmentId?: SessionDiagnosticName;
+  usage: ContextInferenceUsage;
+  model?: string;
+  provider?: string;
+  contextWindowTokens?: SessionCount;
+  purpose: "task" | "compaction" | "auxiliary";
+  status: "completed" | "failed";
+  durationMs?: SessionMetric;
+};
+
+/** Older engines may publish native observations without canonical fields. */
+export interface SessionCompactionEndData {
+  compactionId?: SessionDiagnosticName;
+  agentId?: SessionDiagnosticName;
+  conversationId?: SessionDiagnosticName;
+  beforeSegmentId?: SessionDiagnosticName;
+  afterSegmentId?: SessionDiagnosticName;
+  strategy?: string;
+  trigger?: string;
+  preContextTokens?: SessionCount;
+  postContextTokens?: SessionCount;
+  summaryTokens?: SessionCount;
+  inferenceCallIds?: SessionDiagnosticName[];
+  status?: "success" | "failed";
+  durationMs?: SessionMetric;
+  [key: string]: unknown;
+}
+
+export type HistoryRetrievalData = {
+  retrievalId: SessionDiagnosticName;
+  agentId: SessionDiagnosticName;
+  conversationId: SessionDiagnosticName;
+  toolCallId?: SessionDiagnosticName;
+  mechanism: SessionDiagnosticName;
+  status: "success" | "failed";
+  matchCount?: SessionCount;
+  returnedTokens?: SessionCount;
+  attributions?: { callId: SessionDiagnosticName; tokens: SessionCount }[];
+  truncated?: boolean;
+  durationMs?: SessionMetric;
+  sourceId?: SessionDiagnosticName;
+  sourceSequence?: SessionCount;
+  evidence?: { id: SessionDiagnosticName; sourceId: SessionDiagnosticName; sequence: SessionCount }[];
+};
+
 export interface EventMetadata {
   id?: string;
   parentId?: string | null;
@@ -73,6 +141,8 @@ export interface ToolExecutionStartData {
   parameters?: JsonValue;
   command?: string;
   mcpServerName?: string;
+  contextActionKind?: ContextActionKind;
+  conversationId?: string;
   [key: string]: unknown;
 }
 
@@ -98,6 +168,8 @@ export interface ToolExecutionCompleteData {
   is_error?: boolean;
   isError?: boolean;
   mcpServerName?: string;
+  contextActionKind?: ContextActionKind;
+  conversationId?: string;
   [key: string]: unknown;
 }
 
@@ -232,6 +304,9 @@ export type CoreSessionEvent =
 
 export interface SessionEventDataMap {
   "agent.execution": AgentExecutionData;
+  "context.coverage": ContextCoverageData;
+  "context.inference": ContextInferenceData;
+  "history.retrieval": HistoryRetrievalData;
   "detection.result": DetectionResultData;
   "session.format": SessionFileFormatData;
   "session.init": SessionInitData;
@@ -242,6 +317,7 @@ export interface SessionEventDataMap {
   "tool.execution_start": ToolExecutionStartData;
   "tool.execution_complete": ToolExecutionCompleteData;
   "session.result": SessionResultData;
+  "session.compaction_end": SessionCompactionEndData;
 }
 
 export type SessionEventData<T extends string> = T extends keyof SessionEventDataMap ? SessionEventDataMap[T] : Record<string, unknown>;

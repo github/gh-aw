@@ -188,7 +188,7 @@ function normalizeRuntimeEvent(component, record, relativePath = "") {
 /**
  * @param {string} content
  * @param {string} engine
- * @param {{render?: boolean}} [options]
+ * @param {{render?: boolean, exitCode?: number}} [options]
  * @returns {SessionEvent[]}
  */
 function parseEngineSession(content, engine, options = {}) {
@@ -325,9 +325,10 @@ function collectUnifiedSession({
     warnings.push({ type: "session.collection_warning", data: { path: relative, code, ...(line !== undefined ? { line } : {}) } });
   };
   const isEvidenceError = error => error instanceof Error && "code" in error && (error.code === ERR_VALIDATION || error.code === ERR_PARSE);
-  const parseFallback = (content, sourceEngine, file) => {
+  /** @param {string} content @param {string} sourceEngine @param {string} file @param {number} [fallbackExitCode] */
+  const parseFallback = (content, sourceEngine, file, fallbackExitCode) => {
     try {
-      return parseEngineSession(content, sourceEngine, { render });
+      return parseEngineSession(content, sourceEngine, { render, exitCode: fallbackExitCode });
     } catch (error) {
       if (sourceEngine !== "langgraph" || !isEvidenceError(error)) throw error;
       incompleteSources.add(file);
@@ -623,6 +624,7 @@ function collectUnifiedSession({
   // Masks can be registered in stdio even when native session events are preferred.
   const stdioContent = !protectedSessionCapture && exists(stdio) ? read(stdio) : "";
   const canonical = path.join(rootDir, "agent-session.jsonl");
+  const exitFile = path.join(rootDir, "agent_execution_exit_code.txt");
   const native = protectedSessionCapture ? [] : walk(path.join(rootDir, "sandbox/agent/logs/copilot-session-state")).filter(file => path.basename(file) === "events.jsonl");
   let agentEvents = add(canonical, "agent", "agent", undefined);
   const canonicalSource = sources.find(source => source.component === "agent" && source.path === "agent-session.jsonl");
@@ -751,7 +753,9 @@ function collectUnifiedSession({
     const file = choose(["sandbox/agent/logs/pi-streaming.jsonl", "pi-streaming.jsonl", "agent-stdio.log"]);
     if (file) {
       const content = read(file);
-      const parsed = parseFallback(content, engine ?? (file.endsWith("pi-streaming.jsonl") ? "pi" : "custom"), file);
+      const sourceEngine = engine ?? (file.endsWith("pi-streaming.jsonl") ? "pi" : "custom");
+      const piExitCode = sourceEngine === "pi" && path.basename(file) === "pi-streaming.jsonl" && exists(exitFile) ? parseAgentExitCode(read(exitFile)) : undefined;
+      const parsed = parseFallback(content, sourceEngine, file, piExitCode);
       const events =
         engine === "copilot" || native.length
           ? deduplicateCopilotFallback(
@@ -971,7 +975,6 @@ function collectUnifiedSession({
   const executionAgentSources = finalCopilotSource ? agentSources.filter(source => !copilotSources.has(source) || source === finalCopilotSource) : agentSources;
   const diagnosticSources = [...executionAgentSources.filter(source => source.path === "agent-errors.jsonl"), ...executionAgentSources.filter(source => source.path !== "agent-errors.jsonl")];
   const executionObservations = diagnosticSources.flatMap(source => source.events.filter(isAgentExecutionEvent).map(event => event.data));
-  const exitFile = path.join(rootDir, "agent_execution_exit_code.txt");
   const executionSource = sources.find(source => source.component === "execution" && source.phase === "agent");
   const executionEvidence = executionSource?.events[0]?.data;
   const observedExit = executionEvidence?.exitCode ?? executionEvidence?.exit_code;
@@ -1050,7 +1053,10 @@ function collectUnifiedSession({
     suppressCopilotAuthDiagnostics,
     ...(exists(exitFile) ? { exitCode: parseAgentExitCode(read(exitFile)) } : exitCode !== undefined ? { exitCode: validateAgentExitCode(exitCode) } : {}),
   });
-  for (const source of agentSources) source.events = source.events.filter(event => event.type !== "agent.execution");
+  const contextSourceIncomplete = agentSources.some(source => incompleteSources.has(path.join(rootDir, source.path)) || source.events.some(event => event.type === "session.collection_warning"));
+  for (const source of agentSources) {
+    source.events = source.events.filter(event => event.type !== "agent.execution" && !(contextSourceIncomplete && event.type === "context.coverage"));
+  }
   if (execution) {
     const primary = executionObservations.length
       ? (agentSources.find(source => source.path === "agent-errors.jsonl")?.path ?? finalCopilotSource?.path ?? agentSources[0]?.path)

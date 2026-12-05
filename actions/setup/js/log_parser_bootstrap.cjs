@@ -208,7 +208,7 @@ function persistRoutingRefusalIndicator(rootDir, entries) {
  * content reading (file or directory), and summary emission.
  *
  * @param {Object} options - Configuration options
- * @param {(content: string) => string|{markdown: string, mcpFailures?: string[], maxTurnsHit?: boolean, logEntries?: Array<any>}} options.parseLog - Parser function that takes log content and returns markdown or result object
+ * @param {(content: string, options?: {exitCode?: number}) => string|{markdown: string, mcpFailures?: string[], maxTurnsHit?: boolean, logEntries?: Array<any>}} options.parseLog - Parser function that takes log content and returns markdown or result object
  * @param {string} options.parserName - Name of the parser (e.g., "Codex", "Claude", "Copilot")
  * @param {boolean} [options.supportsDirectories=false] - Whether the parser supports reading from directories
  * @param {string} [options.rootDir="/tmp/gh-aw"] - Runtime artifact directory
@@ -367,6 +367,8 @@ async function runLogParser(options) {
     let content = "";
     let result;
     let selectedSource;
+    const exitPath = path.join(rootDir, "agent_execution_exit_code.txt");
+    const piExitCode = parserName === "Pi" ? (nativeCapture?.exitCode ?? (fs.existsSync(exitPath) && !fs.lstatSync(exitPath).isSymbolicLink() ? parseAgentExitCode(fs.readFileSync(exitPath, "utf8")) : undefined)) : undefined;
     for (const session of copilotSessions) {
       for (const value of collectAddMaskedValues(session.content)) publicationMasks.add(value);
     }
@@ -374,7 +376,7 @@ async function runLogParser(options) {
       content = candidate.read();
       selectedSource = candidate.source;
       for (const value of collectAddMaskedValues(content)) publicationMasks.add(value);
-      result = parseLog(content);
+      result = piExitCode === undefined ? parseLog(content) : parseLog(content, { exitCode: piExitCode });
       const isNativeCopilotSession = parserName === "Copilot" && path.basename(candidate.source) === "events.jsonl";
       const hasParseErrors = isNativeCopilotSession && hasMalformedJsonl(content);
       const hasUsableConversation = Array.isArray(result?.logEntries) && hasCopilotConversation(result.logEntries);
@@ -515,7 +517,6 @@ async function runLogParser(options) {
 
     if (Array.isArray(logEntries)) {
       try {
-        const exitPath = path.join(rootDir, "agent_execution_exit_code.txt");
         const execution = collectAgentExecution({
           content: protectedCapture ? "" : content,
           ...(parserName === "Aider" ? { rawSourceEngine: "aider" } : {}),

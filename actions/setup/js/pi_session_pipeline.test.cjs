@@ -6,6 +6,7 @@ import { success, failure, childObservations, release130 } from "./fixtures/pi_c
 import { parsePiLog } from "./parse_pi_log.cjs";
 import { runLogParser } from "./log_parser_bootstrap.cjs";
 import { writeUnifiedSession } from "./unified_session.cjs";
+import { compactUnifiedSession } from "./compact_unified_session.cjs";
 import { normalizeUnifiedSessionEvent } from "./unified_session_payload.cjs";
 import { createSessionValidator, validateSession } from "./scripts/validate_session.cjs";
 
@@ -67,6 +68,131 @@ describe("Pi native-to-unified artifact pipeline", () => {
     expect(readEvents(path.join(root, "agent-session.jsonl"))).toEqual(original);
     writeUnifiedSession({ rootDir: root, engine: "pi", warn: vi.fn() });
     expect(fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8")).toBe(bytes);
+  });
+
+  it("publishes only measured, scoped task usage and compaction boundaries with whole-run coverage", async () => {
+    const childMessage = { ...success.find(event => event.type === "message_end" && event.message.role === "assistant").message };
+    const nativeChild = (type, fields = {}) => ({ type: "gh_aw_subagent_event", invocation_id: "child", agent: "reader", event: { type: "gh_aw_pi_context_boundary", boundary: { type, ...fields } } });
+    const child = [
+      { type: "gh_aw_subagent_dispatch", invocation_id: "child", agent: "reader", parentToolCallId: "sanitized-call" },
+      nativeChild("session", { id: "child-session" }),
+      nativeChild("agent_start"),
+      nativeChild("turn_start"),
+      { type: "gh_aw_subagent_event", invocation_id: "child", agent: "reader", event: { type: "message_end", message: childMessage } },
+      nativeChild("turn_end"),
+      nativeChild("agent_end", { assistantCount: 1 }),
+      nativeChild("agent_settled", { aborted: false }),
+      { type: "gh_aw_subagent_result", invocation_id: "child", agent: "reader", outcome: "completed" },
+    ];
+    const records = success.flatMap(event => {
+      if (event.type === "tool_execution_start") return [{ ...event, toolName: "subagent" }, ...child];
+      if (event.type === "agent_settled") return [{ ...event, aborted: false }];
+      if (event.type === "turn_end" && event.toolResults.length)
+        return [
+          event,
+          { type: "compaction_start", reason: "threshold" },
+          { type: "compaction_end", reason: "threshold", aborted: false, result: { firstKeptEntryId: "entry", summary: "not a measurement", tokensBefore: 99, estimatedTokensAfter: 9, usage: childMessage.usage } },
+        ];
+      return [event];
+    });
+    fs.writeFileSync(process.env.GH_AW_AGENT_OUTPUT, records.map(JSON.stringify).join("\n") + "\n");
+    fs.writeFileSync(path.join(root, "agent_execution_exit_code.txt"), "0");
+    await runLogParser({ parserName: "Pi", parseLog: parsePiLog, rootDir: root });
+    const evidence = events => events.filter(event => event.type.startsWith("context.") || event.type === "session.compaction_end").map(({ type, data }) => ({ type, data }));
+    const published = writeUnifiedSession({ rootDir: root, engine: "pi", warn: vi.fn() });
+    const measured = evidence(published);
+    expect(measured.filter(event => event.type === "context.inference")).toEqual([
+      {
+        type: "context.inference",
+        data: {
+          callId: "pi:call:1",
+          segmentId: "pi:segment:0",
+          agentId: "main",
+          conversationId: "sanitized-session",
+          model: "gpt-5.4",
+          provider: "openai",
+          purpose: "task",
+          status: "completed",
+          usage: { inputTokens: 6407, outputTokens: 140, cacheReadInputTokens: 1536, cacheCreationInputTokens: 0, inputTokensIncludeCache: false },
+        },
+      },
+      {
+        type: "context.inference",
+        data: {
+          callId: "pi:call:1",
+          segmentId: "pi:segment:0",
+          agentId: "child",
+          conversationId: "child-session",
+          model: "gpt-5.4",
+          provider: "openai",
+          purpose: "task",
+          status: "completed",
+          usage: { inputTokens: 6407, outputTokens: 140, cacheReadInputTokens: 1536, cacheCreationInputTokens: 0, inputTokensIncludeCache: false },
+        },
+      },
+      {
+        type: "context.inference",
+        data: {
+          callId: "pi:call:2",
+          segmentId: "pi:segment:1",
+          agentId: "main",
+          conversationId: "sanitized-session",
+          model: "gpt-5.4",
+          purpose: "task",
+          status: "completed",
+          usage: { inputTokens: 20, outputTokens: 5, cacheReadInputTokens: 4, cacheCreationInputTokens: 1, inputTokensIncludeCache: false },
+        },
+      },
+    ]);
+    expect(measured.find(event => event.type === "session.compaction_end")?.data).toEqual({
+      compactionId: "pi:compaction:1",
+      agentId: "main",
+      conversationId: "sanitized-session",
+      beforeSegmentId: "pi:segment:0",
+      afterSegmentId: "pi:segment:1",
+      trigger: "threshold",
+      status: "success",
+    });
+    expect(measured.filter(event => event.type === "context.coverage")).toEqual([{ type: "context.coverage", data: { taskInference: true } }]);
+    expect(compactUnifiedSession(published).session).not.toContain('"type":"context.coverage"');
+    expect(published.find(event => event.type === "tool.execution_start").data).toMatchObject({ conversationId: "sanitized-session", input: { command: "printf sanitized" } });
+    expect(published.find(event => event.type === "tool.execution_start").data).not.toHaveProperty("contextActionKind");
+    expect(validateSession(fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8"))).toBe(published.length);
+
+    fs.appendFileSync(path.join(root, "agent-session.jsonl"), '{"type":\n');
+    expect(writeUnifiedSession({ rootDir: root, engine: "pi", warn: vi.fn() }).some(event => event.type === "context.coverage")).toBe(false);
+    fs.unlinkSync(path.join(root, "agent-session.jsonl"));
+    expect(evidence(writeUnifiedSession({ rootDir: root, engine: "pi", warn: vi.fn() }))).toEqual(measured);
+  });
+
+  it.each([
+    ["unknown exit", undefined, records => records],
+    ["failed exit", 1, records => records],
+    ["lost child wrapper", 0, records => records.map(event => (event.type === "tool_execution_start" ? { ...event, toolName: "subagent" } : event))],
+    ["lost message record", 0, records => records.filter(event => !(event.type === "message_end" && event.message.usage?.output === 140))],
+    ["lost turn boundary", 0, records => records.filter(event => !(event.type === "turn_end" && event.message.usage?.output === 140))],
+    ["lost all turn evidence", 0, records => records.filter(event => !(["message_start", "message_end", "turn_end"].includes(event.type) && event.message?.responseId === "sanitized-response-1"))],
+    ["aborted session", 0, records => records.map(event => (event.type === "agent_settled" ? { ...event, aborted: true } : event))],
+    ["malformed record", 0, records => [...records, "{broken"]],
+    ["forged coverage", 0, records => [...records, { type: "context.coverage", data: { taskInference: true } }]],
+  ])("does not attest completeness for %s", (_, exitCode, change) => {
+    const records = success.map(event => (event.type === "agent_settled" ? { ...event, aborted: false } : event));
+    const log =
+      change(records)
+        .map(entry => (typeof entry === "string" ? entry : JSON.stringify(entry)))
+        .join("\n") + "\n";
+    expect(parsePiLog(log, { exitCode }).logEntries.some(event => event.type === "context.coverage")).toBe(false);
+  });
+
+  it("retains measured failures and excludes Pi's unreported zero counters", () => {
+    const raw = failure.map(event => (event.type === "agent_settled" ? { ...event, aborted: false } : event));
+    const parse = records => parsePiLog(records.map(JSON.stringify).join("\n") + "\n", { exitCode: 0 }).logEntries;
+    const original = parse(raw);
+    expect(original.some(event => event.type.startsWith("context."))).toBe(false);
+    const records = raw.map(event =>
+      ["message_end", "turn_end"].includes(event.type) && event.message.role === "assistant" ? { ...event, message: { ...event.message, usage: { input: 5, output: 0, cacheRead: 0, cacheWrite: 0 } } } : event
+    );
+    expect(parse(records).find(event => event.type === "context.inference")?.data).toMatchObject({ status: "failed", usage: { inputTokens: 5, outputTokens: 0 } });
   });
 
   // Sanitized excerpts from separate runs, combined locally to exercise the
