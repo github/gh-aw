@@ -30,6 +30,23 @@ const realServers = [
     before: "export function keep(value: number): number {\n  return value + 1;\n}\n",
     addition: "\nexport function privateFixtureSymbol(value: number): number {\n  return keep(value) * 2;\n}\n",
   },
+  {
+    languageId: "ruby",
+    variable: "GH_AW_TEST_SOLARGRAPH",
+    version: "0.50.0",
+    args: ["stdio"],
+    versionArg: "--version",
+    file: "sample.gemspec",
+    timeoutMs: 6000,
+    env: {
+      ...(process.env.GH_AW_TEST_SOLARGRAPH_GEM_HOME ? { GEM_HOME: process.env.GH_AW_TEST_SOLARGRAPH_GEM_HOME, GEM_PATH: process.env.GH_AW_TEST_SOLARGRAPH_GEM_HOME } : {}),
+      BUNDLE_GEMFILE: "/nonexistent",
+      BUNDLE_IGNORE_CONFIG: "1",
+      BUNDLE_PLUGINS: "false",
+    },
+    before: "File.write('fixture-executed', 'unexpected')\n\ndef keep(value)\n  value + 1\nend\n",
+    addition: "\ndef privateFixtureSymbol(value)\n  keep(value) * 2\nend\n",
+  },
 ];
 
 // Vitest discovers this file normally; provisioned servers can also be tested without npm dependencies.
@@ -68,7 +85,7 @@ async function withWorkspace(run) {
 async function collectSnapshot(server, command, text) {
   return withWorkspace(async ({ cwd, env }) => {
     const uri = pathToFileURL(path.join(cwd, server.file)).href;
-    const evidence = await collectLspEvidence({ command, args: server.args, cwd, env, uri, languageId: server.languageId, text, timeoutMs: 12000 });
+    const evidence = await collectLspEvidence({ command, args: server.args, cwd, env: { ...env, ...server.env }, uri, languageId: server.languageId, text, timeoutMs: server.timeoutMs ?? 12000 });
     assert.deepEqual(await fs.readdir(cwd), [], "analysis should read the document overlay, not need a checkout or write a file");
     return { ...evidence, text };
   });
@@ -89,7 +106,7 @@ for (const server of realServers) {
     `${server.languageId}: analyzes isolated didOpen snapshots with the pinned server and replays the resulting diff`,
     async () => {
       assert(path.isAbsolute(command), `${server.variable} must be an absolute executable path`);
-      const version = await withWorkspace(({ cwd, env }) => execFileSync(command, [server.versionArg], { cwd, env, encoding: "utf8", timeout: 5000 }).trim());
+      const version = await withWorkspace(({ cwd, env }) => execFileSync(command, [server.versionArg], { cwd, env: { ...env, ...server.env }, encoding: "utf8", timeout: 5000 }).trim());
       if (typeof server.version === "string") assert.equal(version, server.version);
       else assert.match(version, server.version);
 
