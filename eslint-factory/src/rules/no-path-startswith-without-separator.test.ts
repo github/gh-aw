@@ -160,7 +160,7 @@ describe("no-path-startswith-without-separator", () => {
             {
               messageId: "noBarePathPrefix",
               data: { name: "nodePath.resolve(root)" },
-              suggestions: [{ messageId: "appendSeparator", output: `const nodePath = require("node:path"); dest.startsWith(((pathRoot) => pathRoot.endsWith(nodePath.sep) ? pathRoot : pathRoot + nodePath.sep)(nodePath.resolve(root)));` }],
+              suggestions: [{ messageId: "appendSeparator", output: `const nodePath = require("node:path"); dest.startsWith(nodePath.join(nodePath.resolve(root), nodePath.sep));` }],
             },
           ],
         },
@@ -170,7 +170,7 @@ describe("no-path-startswith-without-separator", () => {
             {
               messageId: "noBarePathPrefix",
               data: { name: "p.win32.join(root)" },
-              suggestions: [{ messageId: "appendSeparator", output: `const p = require("path"); dest.startsWith(((pathRoot) => pathRoot.endsWith(p.win32.sep) ? pathRoot : pathRoot + p.win32.sep)(p.win32.join(root)));` }],
+              suggestions: [{ messageId: "appendSeparator", output: `const p = require("path"); dest.startsWith(p.win32.join(p.win32.join(root), p.win32.sep));` }],
             },
           ],
         },
@@ -188,7 +188,17 @@ describe("no-path-startswith-without-separator", () => {
             {
               messageId: "noBarePathPrefix",
               data: { name: "pathRoot.resolve(root)" },
-              suggestions: [{ messageId: "appendSeparator", output: `const pathRoot = require("path"); url.startsWith(((pathRoot_) => pathRoot_.endsWith(pathRoot.sep) ? pathRoot_ : pathRoot_ + pathRoot.sep)(pathRoot.resolve(root)));` }],
+              suggestions: [{ messageId: "appendSeparator", output: `const pathRoot = require("path"); url.startsWith(pathRoot.join(pathRoot.resolve(root), pathRoot.sep));` }],
+            },
+          ],
+        },
+        {
+          code: `const pathRoot = require("path"); dest.startsWith(pathRoot /* binding */.posix.resolve(root));`,
+          errors: [
+            {
+              messageId: "noBarePathPrefix",
+              data: { name: "pathRoot /* binding */.posix.resolve(root)" },
+              suggestions: [{ messageId: "appendSeparator", output: `const pathRoot = require("path"); dest.startsWith(pathRoot /* binding */.posix.join(pathRoot /* binding */.posix.resolve(root), pathRoot /* binding */.posix.sep));` }],
             },
           ],
         },

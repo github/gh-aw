@@ -156,7 +156,7 @@ export const noPathStartsWithoutSeparatorRule = createRule({
       return false;
     }
 
-    function suggestionSeparator(node: TSESTree.Node): string | null {
+    function suggestionPathModule(node: TSESTree.Node): string | null {
       if (node.type !== "CallExpression" || node.optional || node.callee.type !== "MemberExpression" || node.callee.computed || node.callee.optional) return null;
       const firstArgument = node.arguments[0];
       if (pathCallMethod(node)?.startsWith("win32:") && node.arguments.length === 1 && firstArgument?.type === "Literal" && (firstArgument.value === "/" || firstArgument.value === "\\")) return null;
@@ -166,7 +166,7 @@ export const noPathStartsWithoutSeparatorRule = createRule({
         !(object.type === "MemberExpression" && !object.computed && !object.optional && object.object.type === "Identifier" && object.property.type === "Identifier" && (object.property.name === "posix" || object.property.name === "win32"))
       )
         return null;
-      return isPathModule(resolvePathBinding(object)) ? `${sourceCode.getText(object)}.sep` : null;
+      return isPathModule(resolvePathBinding(object)) ? sourceCode.getText(object) : null;
     }
 
     return {
@@ -177,16 +177,12 @@ export const noPathStartsWithoutSeparatorRule = createRule({
         }
         const arg = node.arguments[0];
         if (arg && isBarePathValue(arg)) {
-          const separator = suggestionSeparator(arg);
-          let rootName = "pathRoot";
-          while (separator?.split(".")[0] === rootName) rootName += "_";
+          const pathModule = suggestionPathModule(arg);
           context.report({
             node: arg,
             messageId: "noBarePathPrefix",
             data: { name: sourceCode.getText(arg) },
-            suggest: separator
-              ? [{ messageId: "appendSeparator", fix: fixer => fixer.replaceText(arg, `((${rootName}) => ${rootName}.endsWith(${separator}) ? ${rootName} : ${rootName} + ${separator})(${sourceCode.getText(arg)})`) }]
-              : undefined,
+            suggest: pathModule ? [{ messageId: "appendSeparator", fix: fixer => fixer.replaceText(arg, `${pathModule}.join(${sourceCode.getText(arg)}, ${pathModule}.sep)`) }] : undefined,
           });
         }
       },
