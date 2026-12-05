@@ -354,12 +354,19 @@ func TestUnifiedDebuggingInstructions(t *testing.T) {
 		assert.Contains(t, string(content), section)
 	}
 	assert.Contains(t, string(content), "gh aw mcp inspect WORKFLOW --server NAME")
-	assert.Contains(t, string(content), "gh aw audit RUN_ID RUN_ID_2 RUN_ID_3 --repo HOST/OWNER/REPO --group --json")
 	assert.Contains(t, string(content), "Explicit no-dispatch rules")
 	for _, guide := range []struct {
 		file     string
 		contains []string
 	}{
+		{
+			file: "debug-evidence-triage.md",
+			contains: []string{
+				"## Collect Existing Evidence",
+				"## Identify the First Failing Boundary",
+				"gh aw audit RUN_ID RUN_ID_2 RUN_ID_3 --repo HOST/OWNER/REPO --group --json",
+			},
+		},
 		{
 			file: "debug-live-testing.md",
 			contains: []string{

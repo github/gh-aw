@@ -79,7 +79,7 @@ const DefaultAgyVersion Version = "1.3.6"
 const AgyDefaultModel = "gemini-3.8-flash-medium"
 
 // DefaultPiVersion is the default version of the Pi CLI
-const DefaultPiVersion Version = "1.6.1"
+const DefaultPiVersion Version = "1.7.0"
 
 // DefaultGitHubMCPServerVersion is the default version of the GitHub MCP server Docker image
 const DefaultGitHubMCPServerVersion Version = "v2.3.0"
@@ -173,6 +173,10 @@ const AWFDockerHostPathPrefixMinVersion Version = "v0.25.43"
 // AWFTokenSteeringMinVersion is the minimum AWF version that supports
 // apiProxy.enableTokenSteering (mapped from frontmatter firewall.token-steering).
 const AWFTokenSteeringMinVersion Version = "v0.25.44"
+
+// AWFSteeringWithoutBudgetMinVersion is the first AWF release that enables
+// credit and timeout notices by default when no per-run credit budget is set.
+const AWFSteeringWithoutBudgetMinVersion Version = "v0.29.12"
 
 // AWFAgentTimeoutSteeringMinVersion is the minimum AWF version whose API proxy
 // sends runtime (timeout) steering notices when container.agentTimeout is set

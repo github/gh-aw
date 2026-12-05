@@ -8,9 +8,9 @@ sidebar:
 
 # AI Credits Specification
 
-**Version**: 1.5.5<br />
+**Version**: 1.5.6<br />
 **Status**: Draft  
-**Publication Date**: 2026-11-22<br />
+**Publication Date**: 2026-12-05<br />
 **Editor**: GitHub Agentic Workflows Team  
 **This Version**: [ai-credits-specification](/gh-aw/specs/ai-credits-specification/)  
 **Latest Published Version**: This document
@@ -630,7 +630,9 @@ This expression MUST be embedded in the compiled YAML (not pre-evaluated at comp
 
 ### 10.5 Disable Sentinel
 
-A `max-ai-credits` frontmatter value of `-1` MUST disable the per-run budget. When this sentinel is present at runtime (via the organization variable resolving to `-1`), a conforming implementation MUST disable the configured AWF budget. It MAY pass `maxAiCredits: -1` directly to AWF, which treats it as an omitted budget ([AWF configuration specification §10.3](https://github.com/github/gh-aw-firewall/blob/main/docs/awf-config-spec.md#103-max-ai-credits-configuration)). AWF's operator-controlled hard cap still applies. With supported AWF versions, frontmatter `-1` disables token steering by default unless `sandbox.agent.token-steering` explicitly overrides it. Runtime `-1` leaves token steering enabled by default; `sandbox.agent.token-steering` controls it separately.
+A `max-ai-credits` frontmatter value of `-1` MUST disable the per-run budget. When this sentinel is present at runtime (via the organization variable resolving to `-1`), a conforming implementation MUST disable the configured AWF budget. It MAY pass `maxAiCredits: -1` directly to AWF, which treats it as an omitted budget ([AWF configuration specification §10.3](https://github.com/github/gh-aw-firewall/blob/main/docs/awf-config-spec.md#103-max-ai-credits-configuration)). AWF's operator-controlled hard cap still applies.
+
+With AWF v0.29.12 or newer, steering MUST remain enabled by default for both frontmatter and runtime `-1`, so timeout and hard-cap notices remain available. An explicit `sandbox.agent.token-steering` value MUST override that default. With older supported AWF versions, frontmatter `-1` disables steering by default unless explicitly overridden; runtime `-1` leaves it enabled by default.
 
 ### 10.6 Value Validation
 
@@ -653,6 +655,7 @@ A conforming implementation MUST enforce the following at compile time when a fr
 | T-AIC-PR-005 | Values below `-1` rejected at compile time | §10.6 |
 | T-AIC-PR-006 | Runtime variable resolved by GitHub Actions runner, not compiler process | §10.3 (3) |
 | T-AIC-PR-007 | Imported workflow `max-ai-credits` used when no frontmatter value; frontmatter takes precedence over imports | §10.3 (2) |
+| T-AIC-PR-008 | Frontmatter `-1` preserves steering on AWF v0.29.12+, honors explicit overrides, and preserves older-version behavior | §10.5 |
 
 ---
 
@@ -736,6 +739,10 @@ explicit workflow pricing overrides, or the specification's minor version change
 
 <a id="change-log"></a>
 ## Change Log
+
+### Version 1.5.6 (2026-12-05)
+
+- **Updated**: §10.5 keeps timeout and hard-cap steering enabled with the frontmatter disable sentinel on AWF v0.29.12 and newer.
 
 ### Version 1.5.5 (2026-11-22)
 

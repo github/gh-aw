@@ -50,6 +50,7 @@ fragment; never send literal `../` segments as the API `path`:
 | Bootstrap | `.github/aw/debug-bootstrap.md` |
 | Scenario index | `.github/aw/debug-scenarios.md` |
 | Shared strategy | `.github/aw/debug-agentic-workflow.md` |
+| Evidence triage | `.github/aw/debug-evidence-triage.md` |
 | Compilation | `.github/aw/debug-compilation.md` |
 | Live testing, only when permitted | `.github/aw/debug-live-testing.md` |
 | Post-patch health | `.github/aw/debug-workflow-health.md` |
@@ -182,6 +183,7 @@ own evidence checklists, not an independent execution policy.
 | [agentic-workflows skill](../skills/agentic-workflows/SKILL.md), [embedded template](../../pkg/cli/data/agentic_workflows_skill.md) | Installed task routers; select the shared strategy or fleet analysis. |
 | [debug-agentic-workflow.md](debug-agentic-workflow.md) | Shared diagnosis, patching and execution scope. |
 | [debug-scenarios.md](debug-scenarios.md) | Intent index and capability-specific evidence routes. |
+| [debug-evidence-triage.md](debug-evidence-triage.md) | Existing-run evidence collection and first-failing-boundary isolation. |
 | [debug-compilation.md](debug-compilation.md) | Compile-only diagnostics, scanners, lock effects, and result contract. |
 | [debug-live-testing.md](debug-live-testing.md) | Branch preparation and bounded, authorized live testing; not loaded for ordinary diagnosis. |
 | [debug-workflow-health.md](debug-workflow-health.md) | Revision-aware verification of pushed fixes using existing runs. |
@@ -189,7 +191,7 @@ own evidence checklists, not an independent execution policy.
 | [debug-workflow-evidence.md](debug-workflow-evidence.md) | Canonical evidence and CLI reference under the shared strategy. |
 | [debug-playbook.md](debug-playbook.md) | Finding-code lookup and targeted evidence retrieval. |
 | [debug-model-engine-misconfiguration.md](debug-model-engine-misconfiguration.md) | Canonical model, endpoint, and version checklist. |
-| [debug-security-review.md](debug-security-review.md) | Security-review procedure used by the strategy. |
+| [debug-security-review.md](debug-security-review.md) | Security gate for modified-workflow branch dispatch only. |
 | [analyzing-runs.md](analyzing-runs.md), [workflow-health runbook](runbooks/workflow-health.md) | Existing-run/fleet analysis and operational reference. |
 | [debugging.md](../../docs/src/content/docs/troubleshooting/debugging.md), [debug-ghe.md](../../docs/src/content/docs/troubleshooting/debug-ghe.md) | Human-facing debugging entry points; GHE retains host-specific setup. |
 | [failure-issue template](../../actions/setup/md/agent_failure_issue.md) | Generated issue prompt linking to this bootstrap. |
