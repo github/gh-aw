@@ -10,12 +10,12 @@ export const noPathStartsWithoutSeparatorRule = createRule({
     type: "problem",
     hasSuggestions: true,
     docs: {
-      description: "Disallow containment checks that call startsWith with a bare path.resolve/join/normalize result, because sibling directories sharing the prefix pass the check.",
+      description: "Disallow prefix containment checks with a bare path.resolve/join/normalize result, because sibling directories sharing the prefix pass the check.",
     },
     schema: [],
     messages: {
       noBarePathPrefix:
-        "startsWith() with bare directory path `{{name}}` also matches sibling directories (e.g. /work/repo-evil starts with /work/repo). Compare against `root.endsWith(path.sep) ? root : root + path.sep` (and allow `=== root` separately), or use path.relative() and reject `relative === '..'`, `relative.startsWith('..' + path.sep)`, or `path.isAbsolute(relative)`.",
+        "Prefix check with bare directory path `{{name}}` also matches sibling directories (e.g. /work/repo-evil starts with /work/repo). Compare against `root.endsWith(path.sep) ? root : root + path.sep` (and allow `=== root` separately), or use path.relative() and reject `relative === '..'`, `relative.startsWith('..' + path.sep)`, or `path.isAbsolute(relative)`.",
       appendSeparator: "Ensure the path ends with a separator (and handle the root directory separately).",
     },
   },
@@ -169,21 +169,79 @@ export const noPathStartsWithoutSeparatorRule = createRule({
       return isPathModule(resolvePathBinding(object)) ? sourceCode.getText(object) : null;
     }
 
+    function memberName(node: TSESTree.Node): string | null {
+      if (node.type !== "MemberExpression") return null;
+      if (!node.computed && node.property.type === "Identifier") return node.property.name;
+      return node.computed && node.property.type === "Literal" && typeof node.property.value === "string" ? node.property.value : null;
+    }
+
+    function isZero(node: TSESTree.Node | undefined): boolean {
+      return node?.type === "Literal" && node.value === 0;
+    }
+
+    function isKnownArray(node: TSESTree.Node, seen = new Set<TSESTree.Node>()): boolean {
+      if (node.type === "ArrayExpression") return true;
+      if (node.type !== "Identifier" || seen.has(node)) return false;
+      const variable = ASTUtils.findVariable(sourceCode.getScope(node), node);
+      if (!variable || variable.defs.length !== 1 || variable.references.some(ref => ref.isWrite() && !ref.init)) return false;
+      const def = variable.defs[0];
+      if (def.type !== "Variable" || !def.node.init || seen.has(def.node)) return false;
+      seen.add(def.node);
+      return isKnownArray(def.node.init, seen);
+    }
+
+    function isNativeStartsWith(node: TSESTree.Node): boolean {
+      if (node.type !== "MemberExpression" || memberName(node) !== "startsWith") return false;
+      const prototype = node.object;
+      if (prototype.type !== "MemberExpression" || memberName(prototype) !== "prototype" || prototype.object.type !== "Identifier" || prototype.object.name !== "String") return false;
+      const binding = ASTUtils.findVariable(sourceCode.getScope(prototype.object), prototype.object);
+      const references = binding ? binding.references : sourceCode.getScope(sourceCode.ast).through.filter(ref => ref.identifier.name === "String");
+      return !binding?.defs.length && !references.some(ref => ref.isWrite());
+    }
+
+    function sameExpression(left: TSESTree.Node, right: TSESTree.Node): boolean {
+      const leftTokens = sourceCode.getTokens(left);
+      const rightTokens = sourceCode.getTokens(right);
+      return leftTokens.length === rightTokens.length && leftTokens.every((token, index) => token.type === rightTokens[index].type && token.value === rightTokens[index].value);
+    }
+
+    function reportPrefix(arg: TSESTree.Node | undefined, allowSuggestion = true): void {
+      if (arg && isBarePathValue(arg)) {
+        const pathModule = allowSuggestion ? suggestionPathModule(arg) : null;
+        context.report({
+          node: arg,
+          messageId: "noBarePathPrefix",
+          data: { name: sourceCode.getText(arg) },
+          suggest: pathModule ? [{ messageId: "appendSeparator", fix: fixer => fixer.replaceText(arg, `${pathModule}.join(${sourceCode.getText(arg)}, ${pathModule}.sep)`) }] : undefined,
+        });
+      }
+    }
+
     return {
       CallExpression(node) {
         const callee = node.callee;
-        if (callee.type !== "MemberExpression" || callee.computed || callee.property.type !== "Identifier" || callee.property.name !== "startsWith") {
-          return;
-        }
-        const arg = node.arguments[0];
-        if (arg && isBarePathValue(arg)) {
-          const pathModule = suggestionPathModule(arg);
-          context.report({
-            node: arg,
-            messageId: "noBarePathPrefix",
-            data: { name: sourceCode.getText(arg) },
-            suggest: pathModule ? [{ messageId: "appendSeparator", fix: fixer => fixer.replaceText(arg, `${pathModule}.join(${sourceCode.getText(arg)}, ${pathModule}.sep)`) }] : undefined,
-          });
+        if (callee.type !== "MemberExpression") return;
+        if (memberName(callee) === "startsWith") reportPrefix(node.arguments[0]);
+        else if (memberName(callee) === "call" && isNativeStartsWith(callee.object)) reportPrefix(node.arguments[1]);
+      },
+      BinaryExpression(node) {
+        if (!["===", "!==", "==", "!="].includes(node.operator)) return;
+        for (const [call, compared] of [
+          [node.left, node.right],
+          [node.right, node.left],
+        ]) {
+          if (call.type !== "CallExpression" || call.callee.type !== "MemberExpression") continue;
+          const method = memberName(call.callee);
+          if (
+            isZero(compared) &&
+            !isKnownArray(call.callee.object) &&
+            ((method === "indexOf" && (call.arguments.length === 1 || (call.arguments.length === 2 && isZero(call.arguments[1])))) || (method === "lastIndexOf" && call.arguments.length === 2 && isZero(call.arguments[1])))
+          ) {
+            reportPrefix(call.arguments[0]);
+          } else if (method === "slice" && call.arguments.length === 2 && isZero(call.arguments[0])) {
+            const end = call.arguments[1];
+            if (end.type === "MemberExpression" && memberName(end) === "length" && sameExpression(end.object, compared)) reportPrefix(compared, false);
+          }
         }
       },
     };
