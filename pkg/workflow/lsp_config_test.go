@@ -50,7 +50,7 @@ func TestMarkdownLSPOverrideDoesNotAffectAnalysis(t *testing.T) {
 	}
 	resolved, err := resolveLSPToolConfig(LSPToolConfig{
 		Languages:       []string{"markdown"},
-		StructuralDiffs: true,
+		StructuralDiffs: new(true),
 		Servers:         map[string]LSPServerConfig{"markdown": override},
 	})
 	require.NoError(t, err)
@@ -116,15 +116,15 @@ func TestResolveWorkflowLSPRejectsAgentOnlyStructuralSelections(t *testing.T) {
 		t.Run(language, func(t *testing.T) {
 			_, err := resolveLSPToolConfig(LSPToolConfig{
 				Languages:       []string{"go", language},
-				StructuralDiffs: true,
+				StructuralDiffs: new(true),
 			})
 			require.ErrorContains(t, err, `"`+language+`" does not support tools.lsp.structural-diffs`)
-			require.ErrorContains(t, err, "set structural-diffs: false")
+			require.ErrorContains(t, err, "remove the structural diff configuration")
 
 			_, err = resolveLSPToolConfig(LSPToolConfig{
 				Languages:       []string{language},
 				Agent:           new(false),
-				StructuralDiffs: true,
+				StructuralDiffs: new(true),
 			})
 			require.ErrorContains(t, err, `"`+language+`" does not support tools.lsp.structural-diffs`)
 		})

@@ -205,15 +205,21 @@ On Linux x64 and ARM64, `java` installs the [Eclipse JDT LS 1.63.0 milestone](ht
 
 Markdown uses the [MIT-licensed Marksman release `2026-02-08`](https://github.com/artempyanykh/marksman/releases/tag/2026-02-08). The compiler verifies the binary's SHA-256 digest before installing it at runtime. The installer supports glibc Linux and macOS on x64 and ARM64, including Linux under WSL. No .NET SDK is required, but the native agent environment must provide the system libraries Marksman uses, including ICU on Linux. The release cannot be overridden.
 
-`structural-diffs` defaults to `false` and works independently of native engine LSP support. When it is `true`, every language in `languages` must support structural diffs; the compiler rejects agent-only selections because their installers are not configured for pinned, isolated analysis.
+Structural diffs are off by default and work independently of native engine LSP support. Enable them with `structural-diff` or the unfiltered shorthand `structural-diffs: true`. Every selected language must support structural diffs; the compiler rejects agent-only selections because their installers are not configured for pinned, isolated analysis.
 
 ```aw wrap
 tools:
   lsp:
     languages: [go, typescript, javascript, yaml]
     agent: false
-    structural-diffs: true
+    structural-diff:
+      includes: ["src/**", "internal/**"]
+      excludes: ["**/generated/**", "**/*.generated.ts"]
 ```
+
+Filters apply before either capture reads source. An omitted or empty `includes` list selects all eligible files; any `excludes` match takes precedence. These filters do not affect native LSP or the read-only MCP snapshot. Do not combine `structural-diff` with `structural-diffs: false`.
+
+Use case-sensitive Git path globs relative to the primary checkout, with `/` separators and no leading `./`. `*` matches within one path segment; a whole-segment `**` matches recursively. A literal directory path selects its descendants. Negation (`!`), `?`, character classes, brace expansion, and Actions expressions are not supported. Quote patterns that start with `*` in YAML.
 
 Use `tools.lsp.servers` to override server commands, arguments, supported versions, and file extension mappings for agent LSP. Structural analysis uses only the built-in defaults selected by `tools.lsp.languages`. In a workflow that uses both, configure any additional agent-only languages under `servers`. The legacy top-level `lsp` map still configures agent LSP; run `gh aw fix` to move it to `tools.lsp.servers`. Do not use both forms in the same workflow.
 

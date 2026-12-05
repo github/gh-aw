@@ -53,6 +53,15 @@ func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *W
 	if err != nil {
 		return err
 	}
+	filterArgument := ""
+	var filtersJSON []byte
+	if filters := data.lspStructuralDiffFiles; filters != nil && (len(filters.Includes) > 0 || len(filters.Excludes) > 0) {
+		filtersJSON, err = json.Marshal(filters)
+		if err != nil {
+			return fmt.Errorf("encode structural diff file filters: %w", err)
+		}
+		filterArgument = " filters: JSON.parse(process.env.GH_AW_LSP_DIFF_FILES),"
+	}
 	yaml.WriteString("      - name: Capture structural diff snapshots (" + phase + ")\n")
 	if phase == "after" {
 		yaml.WriteString("        id: capture_structural_snapshots\n")
@@ -63,13 +72,16 @@ func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *W
 	yaml.WriteString("        uses: " + c.getActionPin("actions/github-script") + "\n")
 	yaml.WriteString("        env:\n")
 	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_LSP_LANGUAGES", languages))
+	if len(filtersJSON) > 0 {
+		yaml.WriteString(formatYAMLEnv("          ", "GH_AW_LSP_DIFF_FILES", string(filtersJSON)))
+	}
 	currentPath := normalizeCurrentCheckoutPatchPath(NewCheckoutManager(data.CheckoutConfigs).GetCurrentCheckoutPath())
 	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_LSP_CHECKOUT", currentPath))
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
 	yaml.WriteString("            const path = require('node:path');\n")
 	yaml.WriteString("            const { capture } = require('" + SetupActionDestination + "/lsp_snapshot_capture.cjs');\n")
-	yaml.WriteString("            capture({ phase: '" + phase + "', languages: JSON.parse(process.env.GH_AW_LSP_LANGUAGES), workspace: path.join(process.env.GITHUB_WORKSPACE, process.env.GH_AW_LSP_CHECKOUT), runnerTemp: process.env.RUNNER_TEMP }, { warn: core.warning, info: core.info });\n")
+	yaml.WriteString("            capture({ phase: '" + phase + "', languages: JSON.parse(process.env.GH_AW_LSP_LANGUAGES)," + filterArgument + " workspace: path.join(process.env.GITHUB_WORKSPACE, process.env.GH_AW_LSP_CHECKOUT), runnerTemp: process.env.RUNNER_TEMP }, { warn: core.warning, info: core.info });\n")
 	return nil
 }
 
@@ -104,7 +116,7 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 		return nil
 	}
 	if data.activationJobOmitted || data.SafeOutputs == nil || isWorkQueueParticipant(data) {
-		return errors.New("tools.lsp.structural-diffs requires a workflow with activation and unified-session publication")
+		return errors.New("structural diff capture requires a workflow with activation and unified-session publication")
 	}
 	languages, err := structuralDiffLanguages(data)
 	if err != nil {

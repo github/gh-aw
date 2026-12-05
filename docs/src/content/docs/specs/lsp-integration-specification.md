@@ -7,7 +7,7 @@ sidebar:
 
 # LSP Integration Specification
 
-**Version**: 1.0.0<br />
+**Version**: 1.1.0<br />
 **Status**: Experimental draft<br />
 **Latest version**: [LSP Integration Specification](/gh-aw/specs/lsp-integration-specification/)<br />
 **Editors**: GitHub Agentic Workflows maintainers
@@ -18,7 +18,7 @@ GitHub Agentic Workflows uses Language Server Protocol (LSP) servers for three i
 
 ## Status of This Document
 
-This is a repository-maintained experimental draft, not a W3C Recommendation. It describes the implementation at `ce91d6cf090`. It does not define a new runtime. Versions follow semantic versioning: breaking requirements, compatible additions, and clarifications increment the major, minor, and patch components respectively.
+This is a repository-maintained experimental draft, not a W3C Recommendation. Version 1.0.0 described the implementation at `ce91d6cf090`; version 1.1.0 adds the structural snapshot path filter contract. It does not define a new runtime. Versions follow semantic versioning: breaking requirements, compatible additions, and clarifications increment the major, minor, and patch components respectively.
 
 ## Table of Contents
 
@@ -46,7 +46,7 @@ Sections 2–6 are normative except text explicitly marked informative. Other se
 
 ### 3.1. Frontmatter and migration
 
-- **C1.** The compiler MUST accept `tools.lsp` as an object with optional `languages`, `agent`, `mcp`, `structural-diffs`, and `servers`. Defaults are `agent: true`, `mcp: false`, and `structural-diffs: false`. A native LSP configuration with no resulting servers MUST NOT require native LSP engine support. Nonempty native or MCP configuration, or enabled structural diffs, emits an experimental warning.
+- **C1.** The compiler MUST accept `tools.lsp` as an object with optional `languages`, `agent`, `mcp`, `structural-diffs`, `structural-diff`, and `servers`. Defaults are `agent: true`, `mcp: false`, and structural diffs disabled. `structural-diffs: true` enables unfiltered capture unless `structural-diff` supplies filters. The `structural-diff` object also enables capture by itself and MUST NOT be combined with `structural-diffs: false`. A native LSP configuration with no resulting servers MUST NOT require native LSP engine support. Nonempty native or MCP configuration, or enabled structural diffs, emits an experimental warning.
 - **C2.** The legacy top-level `lsp` server map MUST continue to configure native LSP only. The compiler MUST reject combining it with `tools.lsp`. The `gh aw fix` migration moves the map to `tools.lsp.servers` and sets `agent: true`; it MUST NOT enable the other consumers or silently merge ambiguous declarations.
 - **C3.** A server entry MUST specify a nonempty command and at least one file-extension mapping to a nonempty language ID. The schema accepts keys matching `^[a-zA-Z0-9_-]+$`; the native manager normalizes case. `args` is an optional string array and `version` an optional installation override where supported. A nonempty `servers` map with `agent: false` MUST be rejected. A native override replaces the selected native server entry with the same normalized key; it MUST NOT affect analysis or MCP.
 - **C4.** The compiler MUST require Copilot for nonempty native server configuration. MCP and structural analysis MUST each require a nonempty `languages` selection drawn entirely from the corresponding column below. Selecting both applies the intersection. Structural analysis does not itself restrict the engine to Copilot; it requires activation and UAS publication and excludes work-queue participants.
@@ -98,7 +98,7 @@ For `tools/call`, a successful `result.content` MUST contain one text item whose
 
 ### 5.1. Collection and isolation
 
-**S1.** With `structural-diffs: true`, the compiler MUST capture before and after agent execution in the primary checkout. Unlike MCP, this includes selected tracked and non-ignored untracked files. Equal content is not a change; a rename is modeled as a deletion and an addition. Guarded capture MUST enforce 256 KiB per UTF-8 file side, at most 10,000 worktree files and 32 MiB of source per capture, and a transfer ceiling of 64 changed files and 4 MiB serialized. Selection, unsafe or unreadable files, timeouts, and budgets can reduce coverage. Capture and transfer are best effort.
+**S1.** When structural diffs are enabled, the compiler MUST capture before and after agent execution in the primary checkout. Unlike MCP, this includes selected tracked and non-ignored untracked files. Both captures MUST apply the same `structural-diff.includes` and `structural-diff.excludes` checkout-relative Git globs before opening source files. An empty or omitted include list admits every eligible path; exclusions take precedence. The compiler MUST reject invalid or unsupported patterns. These filters MUST NOT affect native LSP or MCP. Equal content is not a change; a rename is modeled as a deletion and an addition. Guarded capture MUST enforce 256 KiB per UTF-8 file side, at most 10,000 worktree files and 32 MiB of source per capture, and a transfer ceiling of 64 changed files and 4 MiB serialized. Selection, unsafe or unreadable files, timeouts, and budgets can reduce coverage. Capture and transfer are best effort.
 
 **S2.** The compiler MUST route the snapshot artifact to a separate compiler-owned `ubuntu-24.04` job with `contents: read`. The job rejects authored augmentation and does not mount the project checkout, project dependencies, or configuration in its language-server containers. Each inspected document side is sent to a separate non-root server process over stdio in a digest-pinned image with no network, a read-only root, restricted capabilities, and CPU, memory, process, and temporary storage limits. The collector uses up to 6 seconds per document side from a 90-second analysis budget; image preparation and job timeouts are separate. Setup or analysis failures MUST NOT make structural evidence a prerequisite for the agent or its permissions. An unavailable or partial report is permitted.
 
@@ -187,4 +187,5 @@ The model assumes compiler-admitted flags, distinct IDs (abstract tuples, not UU
 
 | Version | Change |
 | --- | --- |
+| 1.1.0 | Add checkout-relative include and exclude globs for structural snapshot capture. |
 | 1.0.0 | Initial experimental specification of the three consumers, TypeSpec contract, and bounded TLA+ model. |

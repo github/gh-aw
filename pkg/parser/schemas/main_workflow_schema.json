@@ -5469,6 +5469,23 @@
               "description": "Use the configured language servers to generate structural diffs",
               "default": false
             },
+            "structural-diff": {
+              "type": "object",
+              "description": "Enable structural diffs with optional checkout-relative path filters",
+              "properties": {
+                "includes": {
+                  "type": "array",
+                  "description": "Capture only matching files. An empty or omitted list includes all eligible files.",
+                  "items": { "type": "string", "minLength": 1 }
+                },
+                "excludes": {
+                  "type": "array",
+                  "description": "Skip matching files even when included.",
+                  "items": { "type": "string", "minLength": 1 }
+                }
+              },
+              "additionalProperties": false
+            },
             "servers": {
               "description": "Advanced language server overrides and custom server definitions",
               "allOf": [{ "$ref": "#/$defs/lspServers" }]

@@ -15,12 +15,21 @@ model ServerDefinition {
 @doc("Server keys match ^[a-zA-Z0-9_-]+$. The workflow schema rejects extra fields in each definition.")
 model Servers is Record<ServerDefinition>;
 
+model StructuralDiffOptions {
+  @doc("Checkout-relative Git globs. An empty or omitted list admits all eligible paths.")
+  includes?: NonemptyString[];
+  @doc("Checkout-relative Git globs applied after includes and before either capture opens source.")
+  excludes?: NonemptyString[];
+}
+
 model LspOptions {
   @doc("Built-in selectors; the permitted set depends on the selected consumers.")
   languages?: NonemptyString[];
   agent?: boolean = true;
   mcp?: boolean = false;
   "structural-diffs"?: boolean = false;
+  @doc("Enables structural diffs with optional filters. Cannot be combined with structural-diffs: false.")
+  "structural-diff"?: StructuralDiffOptions;
   servers?: Servers;
 }
 
