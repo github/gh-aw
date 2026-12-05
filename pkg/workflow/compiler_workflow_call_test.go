@@ -26,6 +26,9 @@ func TestInheritWorkflowCallModelDefault(t *testing.T) {
 	}{
 		{"direct reference", "${{ inputs.model }}", "copilot/gpt-6-luna", "type: string", "workflow_call", "copilot/gpt-6-luna", true},
 		{"bracket reference", "${{ inputs['model'] }}", "copilot/gpt-6-luna", "type: string", "workflow_call", "copilot/gpt-6-luna", true},
+		{"case-insensitive reference", "${{ inputs.MODEL }}", "copilot/gpt-6-luna", "type: string", "workflow_call", "copilot/gpt-6-luna", true},
+		{"case-insensitive bracket reference", "${{ inputs['MODEL'] }}", "copilot/gpt-6-luna", "type: string", "workflow_call", "copilot/gpt-6-luna", true},
+		{"case-insensitive explicit empty default", "${{ inputs.MODEL }}", "copilot/gpt-6-luna", "type: string\n        default: ''", "workflow_call", "", true},
 		{"explicit default", "${{ inputs.model }}", "copilot/gpt-6-luna", "type: string\n        default: explicit-model", "workflow_call", "explicit-model", true},
 		{"explicit empty default", "${{ inputs.model }}", "copilot/gpt-6-luna", "type: string\n        default: ''", "workflow_call", "", true},
 		{"explicit null default", "${{ inputs.model }}", "copilot/gpt-6-luna", "type: string\n        default: null", "workflow_call", nil, true},
@@ -57,6 +60,17 @@ func TestInheritWorkflowCallModelDefault(t *testing.T) {
 	}
 }
 
+func TestInheritWorkflowCallModelDefaultAmbiguousInput(t *testing.T) {
+	var frontmatter map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte("on:\n  workflow_call:\n    inputs:\n      model:\n        type: string\n      MODEL:\n        type: string\n"), &frontmatter))
+	inheritWorkflowCallModelDefault(frontmatter, "${{ inputs.model }}", "copilot/gpt-6-luna")
+	trigger, ok := extractOnTriggerMap(frontmatter, "workflow_call")
+	require.True(t, ok)
+	inputs := trigger["inputs"].(map[string]any)
+	assert.NotContains(t, inputs["model"].(map[string]any), "default")
+	assert.NotContains(t, inputs["MODEL"].(map[string]any), "default")
+}
+
 func TestWorkflowCallImportedModelDefaultEndToEnd(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
@@ -67,6 +81,8 @@ func TestWorkflowCallImportedModelDefaultEndToEnd(t *testing.T) {
 	}{
 		{"model input", "model", "${{ inputs.model }}", "", ""},
 		{"custom input", "agent-model", "${{ inputs['agent-model'] }}", "", ""},
+		{"case-insensitive input", "model", "${{ inputs.MODEL }}", "", ""},
+		{"case-insensitive bracket input", "agent-model", "${{ inputs['AGENT-MODEL'] }}", "", ""},
 		{"explicit default", "model", "${{ inputs.model }}", "        default: copilot/gpt-6-luna\n", "copilot/gpt-6-luna"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

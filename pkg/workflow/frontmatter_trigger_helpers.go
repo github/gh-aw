@@ -33,7 +33,17 @@ func inheritWorkflowCallModelDefault(frontmatter map[string]any, model, imported
 	if !ok {
 		return
 	}
-	input, ok := inputs[path[1]].(map[string]any)
+	var matched any
+	found := false
+	for name, value := range inputs {
+		if strings.EqualFold(name, path[1]) {
+			if found {
+				return
+			}
+			matched, found = value, true
+		}
+	}
+	input, ok := matched.(map[string]any)
 	if !ok || input["type"] != "string" {
 		return
 	}
