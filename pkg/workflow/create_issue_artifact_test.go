@@ -65,6 +65,7 @@ Attach a report to an issue.
 			require.NoError(t, yaml.Unmarshal(lock, &compiled))
 			assert.Contains(t, compiled.Jobs["safe_outputs"].Needs, "detection")
 			assert.Equal(t, tt.wantWrite, compiled.Jobs["safe_outputs"].Permissions["issues"] == "write")
+			assert.Contains(t, string(lock), `github-token: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}`)
 			assert.NotEqual(t, "write", compiled.Jobs["detection"].Permissions["issues"])
 			assert.NotContains(t, compiled.Jobs["agent"].Outputs, "output")
 			assert.Contains(t, compiled.Jobs["agent"].Outputs, "output_types")

@@ -109,6 +109,10 @@ safe-outputs:
       close-older-issues: true
       close-older-key: "smoke-copilot"
       labels: [automation, testing, "backlog:smoke-tests"]
+    create-issue-artifact:
+      target: "*"
+      max: 1
+      github-token: ${{ secrets.GITHUB_TOKEN }}
     create-discussion:
       category: announcements
       labels: [ai-generated]
@@ -260,6 +264,8 @@ Run these checks and mark each as ✅/❌:
      - Run URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
      - Timestamp
      - Pull request author and assignees
+
+   Then call `create_issue_artifact` with `issue_number: "aw_smoke1"` and `artifact: {name: "Smoke test report", type: "generic", body: "Smoke Copilot run ${{ github.run_id }}"}`. The wildcard target is needed to reference the issue created in this run. A recorded call is not proof of publication; check the safe-output result after the run.
 
 2. **Set Issue Type** (**required**): Use the `set_issue_type` safe-output tool with `issue_number: "aw_smoke1"` (the temporary ID from step 1) and `issue_type: "Bug"` to set the type of the just-created smoke test issue.
 

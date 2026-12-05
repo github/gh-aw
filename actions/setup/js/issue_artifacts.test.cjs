@@ -37,6 +37,21 @@ describe("create_issue_artifact", () => {
     });
   });
 
+  it("uses the configured Actions token client for issue verification and publication", async () => {
+    const client = { rest: { issues: { get } }, request };
+    const defaultClient = { rest: { issues: { get: vi.fn() } }, request: vi.fn() };
+    global.github = defaultClient;
+    vi.stubGlobal("getOctokit", vi.fn().mockReturnValue(client));
+    const handler = await createIssueArtifactHandler({ target: "42", "github-token": "actions-token" });
+    expect(await handler(message, {})).toMatchObject({ success: true });
+    expect(global.getOctokit).toHaveBeenCalledWith("actions-token", expect.any(Object));
+    expect(get).toHaveBeenCalledOnce();
+    expect(request).toHaveBeenCalledOnce();
+    expect(defaultClient.rest.issues.get).not.toHaveBeenCalled();
+    expect(defaultClient.request).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it("supports triggering, fixed, and wildcard issue targets", async () => {
     global.context = { repo: { owner: "owner", repo: "repo" }, eventName: "issues", payload: { issue: { number: 42 } } };
     const triggering = await createIssueArtifactHandler({});
