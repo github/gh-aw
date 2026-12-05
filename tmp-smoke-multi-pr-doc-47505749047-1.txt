@@ -1,0 +1,4 @@
+Documentation smoke test for multi-PR workflow
+Run ID: 47505749047
+Created at: Sat Dec  5 09:47:00 UTC 2026
+PR: 1 of 2
