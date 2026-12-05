@@ -94,9 +94,7 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 	}
 	if agentEnabled {
 		result.agentServers = maps.Clone(builtins)
-		for key, server := range NewLSPManager(config.Servers).servers {
-			result.agentServers[key] = server
-		}
+		maps.Copy(result.agentServers, NewLSPManager(config.Servers).servers)
 	}
 	return result, nil
 }
