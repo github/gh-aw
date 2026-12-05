@@ -13,10 +13,16 @@ import { loadLayout } from "../build/layout.js";
 import { findChrome, heartbeat, launch, run } from "./perf.mjs";
 
 const skill = fileURLToPath(new URL("..", import.meta.url));
-const { deck } = loadLayout();
-// gh-aw's own slide; a deck without it (another repository) skips its checks.
+// gh-aw's own slide; a deck without it (another repository) or without a deck layout skips its checks.
 const SUPPLY_CHAIN = "  // Supply chain hardening:";
-const noSupplyChain = readFileSync(join(deck, "deck.js"), "utf8").includes(SUPPLY_CHAIN) ? false : "deck has no #supply-chain-hardening slide";
+let deckSource = "",
+  noSupplyChain;
+try {
+  deckSource = readFileSync(join(loadLayout().deck, "deck.js"), "utf8");
+  noSupplyChain = deckSource.includes(SUPPLY_CHAIN) ? false : "deck has no #supply-chain-hardening slide";
+} catch (e) {
+  noSupplyChain = `no deck: ${e.message}`;
+}
 const skip = findChrome() ? false : "no Chrome/Chromium found (set CHROME_PATH)";
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const guard = async bad => {
@@ -64,7 +70,7 @@ test("#supply-chain-hardening stays within the default budgets in the real deck"
 // shadowBlur re-blurs a shape's whole bounding box on every draw; its six blurred ~700px rings kept the
 // main thread over half busy, so steady-state frames must draw no blurred shapes and reuse baked sprites.
 const runSupplyChainSlide = () => {
-  const lines = readFileSync(join(deck, "deck.js"), "utf8").split("\n");
+  const lines = deckSource.split("\n");
   const start = lines.findIndex(l => l.startsWith(SUPPLY_CHAIN));
   const end = lines.findIndex((l, i) => i > start && /^ {2}\/\/ \S/.test(l));
   assert.ok(start >= 0 && end > start, "slide block not found in deck.js");
@@ -154,7 +160,7 @@ test("a failed startup reports its phase and stops the heartbeat", async () => {
   // Node rejects Chrome's flags and exits, standing in for a browser that dies at launch.
   const lines = [];
   await assert.rejects(
-    run(["--chrome", process.execPath, "--heartbeat", "10"], l => lines.push(l)),
+    run(["--chrome", process.execPath, "--heartbeat", "10", "--root", skill, "--path", "/perf/fixture.html"], l => lines.push(l)),
     /Chrome exited.*while starting/
   );
   assert.match(lines[0], /^… 0s starting /);

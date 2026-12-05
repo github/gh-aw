@@ -10,7 +10,7 @@ node .github/skills/cracktro/perf/perf.mjs --slides security,dreaming --revisits
 node --test .github/skills/cracktro/perf/perf.test.mjs   # guard regression test on a runaway fixture deck (perf/fixture.html)
 ```
 
-- Dependency-free Node (`perf/perf.mjs`; gh-aw aliases: `npm --prefix docs run perf:cracktro`, `test:cracktro-perf`): serves the layout's `serve` and opens its deck (`--root DIR --path /page.html` override), drives the real deck in headless Chrome over the DevTools pipe at 1920x1080, DPR 1.
+- Dependency-free Node (`perf/perf.mjs`; gh-aw aliases: `npm --prefix docs run perf:cracktro`, `test:cracktro-perf`): serves the layout's `serve` and opens its deck (`--root DIR --path /page.html` override; without both, a missing or invalid `.github/cracktro.md` exits 2), drives the real deck in headless Chrome over the DevTools pipe at 1920x1080, DPR 1.
 - Browser: needs Chrome or Chromium; `--chrome PATH` or `CHROME_PATH`, else `/usr/bin/chromium-browser`, `/usr/bin/chromium`, `google-chrome`, macOS Chrome/Chromium. Extra launch flags: repeat `--chrome-arg=...` or set `CRACKTRO_PERF_CHROME_ARGS`.
 - No browser, or launch blocked (sandbox denial, crash, exit 2): stop and report the guard as not run with the error line. Never install another browser, weaken its sandbox, or retry by another route.
 - Progress: one line per slide (`ok|FAIL i/N #id ...`), one per phase and per completed revisit, and a `… <elapsed>s <phase>` heartbeat every `--heartbeat` ms (5000; 0 disables) naming slide `i/N` and revisit `r/R`. No line for well over 5 s means a hang. Each Chrome command fails after `--cdp-timeout` ms (60000); errors name the phase and elapsed time.

@@ -13,15 +13,6 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { loadLayout } from "../build/layout.js";
 
-const layout = () => {
-  try {
-    return loadLayout();
-  } catch {
-    return { serve: process.cwd(), page: "" };
-  }
-};
-const { serve: SERVE, page: PAGE } = layout();
-
 // Budgets; every value is overridable with the flag of the same name (see --help).
 export const BUDGETS = {
   // main-thread busy fraction while idling on one slide (Performance TaskDuration / wall time); headless software
@@ -39,8 +30,8 @@ export const BUDGETS = {
 };
 
 const OPTIONS = {
-  root: { type: "string", default: SERVE },
-  path: { type: "string", default: `/${PAGE}` },
+  root: { type: "string" },
+  path: { type: "string" },
   slides: { type: "string" },
   settle: { type: "string", default: "1300" },
   window: { type: "string", default: "800" },
@@ -250,6 +241,17 @@ export async function run(argv = process.argv.slice(2), log = console.log) {
     revisits = num("revisits", { integer: true }),
     cdpTimeout = num("cdp-timeout", { positive: true }),
     every = num("heartbeat");
+  // --root and --path together bypass the deck layout; otherwise a missing or invalid layout is a tool error.
+  if (o.root == null || o.path == null) {
+    let layout;
+    try {
+      layout = loadLayout();
+    } catch (e) {
+      throw new Error(`cannot resolve the deck layout (${e.message}); pass --root DIR --path /page.html to override`);
+    }
+    o.root ??= layout.serve;
+    o.path ??= `/${layout.page}`;
+  }
   const chrome = findChrome(o.chrome);
   if (!chrome) throw new Error("No Chrome/Chromium found; pass --chrome or set CHROME_PATH.");
   const server = await serve(resolve(o.root));
