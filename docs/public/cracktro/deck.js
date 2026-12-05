@@ -1170,6 +1170,10 @@
   @keyframes dhm-up { from { transform: scaleY(0); } }
   .dhm-tl .u { fill: #3fb950; } .dhm-tl .h { fill: #7ee78799; } .dhm-tl .x { fill: #6e7681; }
   .dhm-cap { position: absolute; left: 470px; top: 1036px; font: 500 14px/1 var(--mono); color: #6e7681; }
+  .dhm.dh-m { width: 1340px; gap: 30px; } .dh-m .dhm-k { gap: 20px; }
+  .dh-tl .e { fill: #ffa65740; stroke: #ffa657; stroke-width: 2; stroke-dasharray: 4 2; transform-origin: top; } .dh-tl .c { fill: #6e7681; transform-origin: top; }
+  .dh-tl .ph { fill: #9198a1; font: 500 13px var(--mono); } .dh-tl .ph .n { fill: #f0f6fc; font-weight: 700; }
+  .dh-tl .dv { stroke: #6e7681; stroke-width: 1.5; stroke-dasharray: 4 4; }
   .mdt-dev { opacity: .35; transition: opacity .4s; } .mdt-dev.on { opacity: 1; }
   .hff-bar rect { fill: #0d1117d9; stroke: #3d444d; stroke-width: 2; transition: stroke .4s, filter .4s; }
   .hff-bar.on rect { stroke: #ab7df8; filter: drop-shadow(0 0 10px #8957e566); }
@@ -29544,12 +29548,13 @@
       at(13400, () => (on("dhL0_7"), on("dhP0", "ok"), sfx.review()));
       at(14000, () => ($("dhX4").classList.remove("on"), on("dhCk4"), $("dhP2").classList.remove("bad"), on("dhP2", "ok"), sfx.pop(9)));
     };
-    // measured: merged [docs] PRs per agent (Oct 2025 to 14 Nov 2026) and [doc-healer] issues by day since 26 Feb 2026;
-    // u = rule merged into the updater's prompt, h = merged elsewhere (healer prompt or docs), x = declined
+    // measured: merged [docs] PRs per agent (10 Oct 2025 to 5 Dec 2026) and [doc-healer] issues by day since 26 Feb 2026;
+    // u = rule merged into the updater's prompt, h = merged elsewhere (healer prompt or docs),
+    // c = closed as completed without a fix PR, e = closed by the bot at the issue's 3-day expiry (not a maintainer rejection)
     const RULES = [
       [0, "u"],
       [19, "u"],
-      [32, "x"],
+      [32, "c"],
       [38, "u"],
       [44, "h"],
       [48, "u"],
@@ -29558,31 +29563,41 @@
       [77, "h"],
       [85, "h"],
       [93, "u"],
-      [112, "x"],
-      [115, "x"],
-      [116, "x"],
-      [117, "x"],
-      [123, "x"],
+      [112, "e"],
+      [115, "e"],
+      [116, "e"],
+      [117, "e"],
+      [123, "e"],
       [125, "u"],
-      [126, "x"],
+      [126, "e"],
       [132, "h"],
-      [136, "x"],
-      [144, "x"],
-      [146, "x"],
-      [149, "x"],
+      [136, "e"],
+      [144, "e"],
+      [146, "e"],
+      [149, "e"],
       [155, "u"],
-      [195, "x"],
-      [207, "x"],
-      [243, "x"],
-      [244, "x"],
-      [246, "x"],
+      [195, "e"],
+      [207, "e"],
+      [243, "e"],
+      [244, "e"],
+      [246, "e"],
     ];
-    const TW = 520,
-      TX = d => 10 + (d * (TW - 20)) / 250;
-    let tl = `<text class="t" x="0" y="16">29 HEALER RULES · 13 MERGED · 9 IN UPDATER PROMPT</text><line class="ax" x1="0" y1="96" x2="${TW}" y2="96"/>`;
+    const TW = 600,
+      TY = 96,
+      TX = d => 10 + (d * (TW - 20)) / 250,
+      DV = TX(103);
+    let tl = `<text class="t" x="0" y="14">29 HEALER RULES · ▲ 13 MERGED · ▼ 15 EXPIRED</text>`;
+    tl += `<text class="ph" x="0" y="38"><tspan class="n">FEB–MAY</tspan> · 10 of 11 merged</text>`;
+    tl += `<text class="ph" x="${DV + 8}" y="38"><tspan class="n">JUN–OCT</tspan> · 3 merged · 15 lapsed at 3 days</text>`;
+    tl += `<line class="dv" x1="${DV}" y1="26" x2="${DV}" y2="${TY + 26}"/><line class="ax" x1="0" y1="${TY}" x2="${TW}" y2="${TY}"/>`;
     RULES.forEach(([d, s], i) => {
-      const hh = s === "u" ? 50 : s === "h" ? 36 : 18;
-      tl += `<rect class="${s}" style="--i:${i}" x="${TX(d) - 3}" y="${96 - hh}" width="6" height="${hh}" rx="2"/>`;
+      const x = TX(d) - 3;
+      if (s === "e") tl += `<rect class="e" style="--i:${i}" x="${x + 1}" y="${TY + 4}" width="4" height="24" rx="1"/>`;
+      else if (s === "c") tl += `<rect class="c" style="--i:${i}" x="${x}" y="${TY + 3}" width="6" height="8" rx="2"/>`;
+      else {
+        const hh = s === "u" ? 46 : 32;
+        tl += `<rect class="${s}" style="--i:${i}" x="${x}" y="${TY - hh}" width="6" height="${hh}" rx="2"/>`;
+      }
     });
     [
       [3, "Mar"],
@@ -29590,21 +29605,23 @@
       [125, "Jul"],
       [187, "Sep"],
       [248, "Nov"],
-    ].forEach(([d, m]) => (tl += `<text class="m" x="${TX(d)}" y="118">${m}</text>`));
+    ].forEach(([d, m]) => (tl += `<text class="m" x="${TX(d)}" y="142">${m}</text>`));
     const tlSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    tlSvg.setAttribute("class", "dhm-tl");
+    tlSvg.setAttribute("class", "dhm-tl dh-tl");
     tlSvg.setAttribute("width", TW);
-    tlSvg.setAttribute("height", 122);
+    tlSvg.setAttribute("height", 146);
+    tlSvg.setAttribute("role", "img");
+    tlSvg.setAttribute("aria-label", "Healer issues by day: 10 of the first 11 merged by May; from June 3 merged and 15 closed at their 3-day expiry");
     tlSvg.innerHTML = tl;
     const dhm = h(
       "div",
-      { class: "dhm" },
+      { class: "dhm dh-m" },
       h(
         "div",
         { class: "dhm-k" },
-        kpi("189", "daily-doc-updater", "PRs merged"),
-        kpi("250", "unbloat-docs", ["PRs merged", h("br"), h("em", {}, "−22,043 net lines")]),
-        kpi("146", "glossary-maintainer", "PRs merged"),
+        kpi("197", "daily-doc-updater", "PRs merged"),
+        kpi("269", "unbloat-docs", ["PRs merged", h("br"), h("em", {}, "−23,313 net lines")]),
+        kpi("148", "glossary-maintainer", "PRs merged"),
         kpi("64", "daily-doc-healer", "PRs merged", "g")
       ),
       tlSvg
@@ -29621,28 +29638,30 @@
       kind: "yaml",
       title: "Real doc healer",
       file: ".github/workflows/daily-doc-healer.md",
-      first: 33,
+      first: 24,
       lines: [
-        "  create-pull-request:",
+        "safe-outputs:",
+        "  create-issue:",
+        "    assignees:",
+        "    - copilot",
         "    expires: 3d",
-        "    draft: true",
         "    labels:",
         "    - documentation",
         "    - automation",
-        "    title-prefix: \"[docs] \"",
-        "  noop: null",
-        "description: Self-healing companion to the Daily Documentation Updater that detects documentation gaps missed by DDUw and proposes corrections",
+        "    title-prefix: \"[doc-healer] \"",
+        "  create-pull-request:",
+        "    expires: 3d",
       ],
-      mark: [33, 41],
-      note: "The healer detects documentation gaps the daily updater missed and proposes corrections as draft pull requests.",
-      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L33-L41",
+      mark: [25, 32],
+      note: "Each healer rule is an issue assigned to Copilot that expires after 3 days: one nobody fixes in time is closed by the bot as not planned, which is not a maintainer rejection.",
+      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L24-L34",
     });
     evb.classList.add("evb-slot", "evb-low");
     slides.push({
       group: "process",
       key: "docs",
       notes:
-        "What: The workflow, page and tester report in the loop are an illustrative example. Small agents maintain gh-aw's docs: an updater documents merged changes daily, Unbloat trims pages, a glossary agent syncs terms, a newcomer-tester follows the quick start and files issues for confusion, and a Doc Healer fixes gaps the updater missed and proposes rules for the updater's prompt. Measured, snapshot 14 November 2026: merged docs pull requests by agent, 10 October 2025 to 14 November 2026: 189 updater, 250 Unbloat cutting a net 22,043 lines, 146 glossary, 64 healer. All 29 healer issues, 26 February to 30 October 2026: 13 closed by merged pull requests, nine changing the updater's prompt.\nWhy: Docs drift when nobody owns them.\nWhen: Use it when code changes faster than documentation.",
+        "What: The workflow, page and tester report in the loop are an illustrative, simplified example. Small agents maintain gh-aw's docs: an updater documents merged changes daily, Unbloat trims pages, a glossary agent syncs terms, a newcomer-tester follows the quick start and files issues for confusion, and a Doc Healer fixes gaps the updater missed and files rules for the updater's prompt as issues for Copilot. Measured, snapshot 5 December 2026: merged docs pull requests by agent, 10 October 2025 to 5 December 2026: 197 updater, 269 Unbloat cutting a net 23,313 lines, 148 glossary, 64 healer. All 29 healer issues, 26 February to 30 October 2026: 10 of the first 11, to the end of May, closed by merged pull requests; from June, 3 of 18. The other 15 were closed by the bot when their 3-day expiry passed, not rejected by a maintainer; some were later mentioned by merged pull requests, which does not prove a fix. Their topics were harder: fixes a maintainer had declined, an engine page that kept drifting and was re-filed many times before it converged, and issue reads the integrity filter blocked. Two lapsed issues even asked the healer to tell expiry from rejection. 13 merged in all, nine changing the updater's prompt. The healer still runs daily but has filed no issue since 30 October.\nWhy: Docs drift when nobody owns them; a healer turns each miss into a rule, but a short expiry quietly drops the calls that need a human.\nWhen: Use it when code changes faster than documentation; give hard rules a longer expiry or a human owner.",
       enter() {
         t0 = 0;
         cyc = -1;
@@ -29666,10 +29685,10 @@
       el: h(
         "section",
         { class: "slide" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Agents write, trim and test the docs every day, and a healer teaches the writer what it missed"), h("h2", {}, letters("Docs that "), letters("heal", "l-grad"))),
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "A healer taught the doc writer nine rules by June, then its harder calls lapsed at a 3-day expiry"), h("h2", {}, letters("Docs that "), letters("heal", "l-grad"))),
         svg,
         dhm,
-        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 14 Nov 2026 · PRs 10 Oct 2025–14 Nov 2026 (400 d) · healer issues 26 Feb–30 Oct 2026 (246 d) · loop illustrative"),
+        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 5 Dec 2026 · PRs 10 Oct 2025–5 Dec 2026 (421 d) · healer issues 26 Feb–30 Oct 2026 (246 d) · loop illustrative"),
         evb
       ),
     });
