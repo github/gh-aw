@@ -1,3 +1,8 @@
+// Deterministic edit grouping is inspired by Deligiannis, Ghosh Peshawaria,
+// Martinez Sanchez, and Hunt (2026), "Compose: Orchestrating Coding Agents for
+// Large-Scale Multi-Repository Code Migrations," arXiv:2612.06202v1, section 4.1:
+// https://arxiv.org/html/2612.06202v1#S4.SS1. This implementation uses standard LSP
+// evidence and does not reproduce Compose's AST grouping or LLM clustering.
 const { createHash } = require("node:crypto");
 
 const VERSION = 1;

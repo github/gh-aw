@@ -3,7 +3,7 @@ title: Structural Diff Evidence
 description: How offline language servers turn agent workspace changes into review evidence.
 ---
 
-Structural diff analysis records mechanically similar edits for review. Inspired by [Compose](https://arxiv.org/abs/2612.06202), it groups recurring changes by versioned fingerprints without using an LLM. It is observational: results do not affect the agent's tools, model context, permissions, or safe-output authorization.
+Structural diff analysis records mechanically similar edits for review. It borrows [Compose's idea of grouping concrete edit occurrences for review](https://arxiv.org/html/2612.06202v1#S4.SS1), but computes versioned fingerprints from LSP evidence rather than AST shapes and does not use an LLM to cluster groups. It is observational: results do not affect the agent's tools, model context, permissions, or safe-output authorization.
 
 ## Collection and isolation
 
@@ -18,3 +18,7 @@ A separate compiler-owned GitHub-hosted Linux job installs the built-in servers 
 Standard [LSP](https://microsoft.github.io/language-server-protocol/) can expose document symbols, semantic tokens, selection ranges, and selected same-document references. It does not expose a complete abstract syntax tree or a stable cross-version node identity. Results vary by server and by document context; a server can support a method without providing useful evidence for an isolated file. Cross-file resolution, project-specific types, and precise rename or move detection are not guaranteed.
 
 The pure differencer compares the frozen before and after inputs plus the collected evidence. It emits edit occurrences, coverage counters, and groups of matching structural edit fingerprints. A matching fingerprint is a review lead, not proof of semantic equivalence. When LSP evidence is missing, textual fallback is explicitly labeled and is not treated as structural evidence. The Unified Agent Session records the report provenance and coverage so consumers can distinguish no changes from incomplete analysis.
+
+## References
+
+Pantazis Deligiannis, Rahee Ghosh Peshawaria, Gabriela Martinez Sanchez, and Galen Hunt. 2026. *Compose: Orchestrating Coding Agents for Large-Scale Multi-Repository Code Migrations*. arXiv:2612.06202v1. [doi:10.48550/arXiv.2612.06202](https://doi.org/10.48550/arXiv.2612.06202). See §4.1, “Deterministic edit grouping,” and the [Compose implementation](https://github.com/microsoft/compose).
