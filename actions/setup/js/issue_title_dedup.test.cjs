@@ -3,7 +3,19 @@ import { describe, it, expect } from "vitest";
 import { createRequire } from "module";
 
 const req = createRequire(import.meta.url);
-const { parseDeduplicateByTitle, normalizeTitleForDedup, findDuplicateByTitle } = req("./issue_title_dedup.cjs");
+const { parseDeduplicateByTitle, normalizeTitleForDedup, findDuplicateByTitle, findDuplicateIssue } = req("./issue_title_dedup.cjs");
+
+describe("canonical duplicate identity", () => {
+  it.each([false, true])("preserves the winning candidate identity with title filtering %j", enabled => {
+    const canonical = { title: "Weekly Audit", repo: "owner/repo", number: 42, url: "https://github.com/owner/repo/issues/42", temporaryId: "aw_canonical" };
+    expect(findDuplicateIssue("weekly audiz", [canonical], { enabled, maxDistance: 1 })).toEqual({ ...canonical, distance: enabled ? 1 : 0 });
+  });
+
+  it("preserves the identity of the closest candidate", () => {
+    const canonical = { title: "Weekly Audit", number: 42, repo: "owner/repo" };
+    expect(findDuplicateByTitle("weekly audiz", [{ title: "Weekly Audits", number: 99 }, canonical], 2)).toEqual({ ...canonical, distance: 1 });
+  });
+});
 
 describe("parseDeduplicateByTitle", () => {
   it("returns disabled for undefined", () => {

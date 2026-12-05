@@ -11,7 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -213,7 +213,7 @@ func buildAgenticWorkflowsSkillContent(ctx context.Context) (string, error) {
 }
 
 func renderAgenticWorkflowsSkillContent(awFiles []string) (string, error) {
-	sort.Strings(awFiles)
+	slices.Sort(awFiles)
 	if len(awFiles) == 0 {
 		return "", errors.New("no .github/aw markdown files available from remote or embedded fallback")
 	}
@@ -283,7 +283,7 @@ func fetchAgenticWorkflowsMarkdownFiles(ctx context.Context) ([]string, error) {
 		return nil, errors.New("github API returned no markdown files")
 	}
 
-	sort.Strings(awFiles)
+	slices.Sort(awFiles)
 	return awFiles, nil
 }
 
@@ -311,7 +311,7 @@ func fetchAgenticWorkflowsRawMarkdownFiles(ctx context.Context, client *http.Cli
 	if len(awFiles) == 0 {
 		return nil, errors.New("public raw file list returned no markdown files")
 	}
-	sort.Strings(awFiles)
+	slices.Sort(awFiles)
 	return awFiles, nil
 }
 
@@ -321,7 +321,7 @@ func embeddedFallbackAWMarkdownFiles() []string {
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to parse embedded .github/aw fallback markdown file list: %v", err)))
 		return nil
 	}
-	sort.Strings(awFiles)
+	slices.Sort(awFiles)
 	return awFiles
 }
 

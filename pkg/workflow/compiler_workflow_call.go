@@ -2,7 +2,7 @@ package workflow
 
 import (
 	"maps"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -248,7 +248,7 @@ func workflowCallSecretNames(onSection string) []string {
 	for name := range secrets {
 		names = append(names, name)
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	return names
 }
 
@@ -276,7 +276,7 @@ func injectWorkflowCallSecretsSection(onSection string, secrets []string) string
 	if len(secretsToInject) == 0 {
 		return onSection
 	}
-	sort.Strings(secretsToInject)
+	slices.Sort(secretsToInject)
 
 	workflowCallLog.Printf("Injecting %d workflow_call secrets declarations", len(secretsToInject))
 

@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 )
 
@@ -138,7 +137,7 @@ func parseLedgerToolConfig(raw any) (*LedgerToolConfig, error) {
 	for name := range root {
 		names = append(names, name)
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	for _, name := range names {
 		cfgMap, ok := root[name].(map[string]any)
 		if !ok {

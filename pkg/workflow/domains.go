@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 
@@ -39,12 +39,12 @@ var loadDomainSets = sync.OnceValues(func() (domainSets, error) {
 
 	// Pre-sort all domain lists once so lookup functions only need to copy, not sort.
 	for key := range sets.Ecosystems {
-		sort.Strings(sets.Ecosystems[key])
+		slices.Sort(sets.Ecosystems[key])
 	}
 	for key := range sets.EngineDefaults {
-		sort.Strings(sets.EngineDefaults[key])
+		slices.Sort(sets.EngineDefaults[key])
 	}
-	sort.Strings(sets.SanitizationDefaults)
+	slices.Sort(sets.SanitizationDefaults)
 
 	domainsLog.Printf("Loaded %d ecosystem categories and %d engine default domain sets", len(sets.Ecosystems), len(sets.EngineDefaults))
 	return sets, nil
@@ -458,7 +458,7 @@ func GetDomainEcosystem(domain string) string {
 	for ecosystem := range remainingSet {
 		remaining = append(remaining, ecosystem)
 	}
-	sort.Strings(remaining)
+	slices.Sort(remaining)
 	for _, ecosystem := range remaining {
 		domains := getEcosystemDomains(ecosystem)
 		for _, ecosystemDomain := range domains {

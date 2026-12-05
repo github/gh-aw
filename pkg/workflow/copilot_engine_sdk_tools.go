@@ -3,7 +3,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -164,7 +164,7 @@ func extractCopilotAllowedTools(args []string) []string {
 	for value := range allowed {
 		result = append(result, value)
 	}
-	sort.Strings(result)
+	slices.Sort(result)
 	return result
 }
 
@@ -203,7 +203,7 @@ func buildCopilotSDKToolConfig(workflowData *WorkflowData, toolArgs []string) co
 	if _, explicitlyDisabled := workflowData.ExplicitlyDisabledTools["bash"]; workflowData.BashDisabled && !explicitlyDisabled {
 		config.ExplicitlyDisabledTools = append(config.ExplicitlyDisabledTools, "bash")
 	}
-	sort.Strings(config.ExplicitlyDisabledTools)
+	slices.Sort(config.ExplicitlyDisabledTools)
 	return config
 }
 

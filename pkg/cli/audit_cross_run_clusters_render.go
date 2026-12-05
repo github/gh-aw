@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"sort"
+	"slices"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/timeutil"
@@ -98,6 +98,6 @@ func clusterDimensionOrder(clusters []RunCluster) []string {
 			dims = append(dims, c.Dimension)
 		}
 	}
-	sort.Strings(dims)
+	slices.Sort(dims)
 	return dims
 }

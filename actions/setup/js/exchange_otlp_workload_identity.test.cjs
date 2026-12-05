@@ -53,6 +53,7 @@ describe("exchange_otlp_workload_identity", () => {
     const [url, options] = fetchMock.mock.calls[0];
     expect(url).toBe(STS_URL);
     expect(options.method).toBe("POST");
+    expect(options.redirect).toBe("error");
     const params = new URLSearchParams(options.body.toString());
     expect(params.get("subject_token")).toBe("github-oidc-token");
     expect(params.get("audience")).toBe(process.env.GH_AW_OTLP_WIF_AUDIENCE);
@@ -74,6 +75,7 @@ describe("exchange_otlp_workload_identity", () => {
     const [url, options] = fetchMock.mock.calls[1];
     expect(url).toBe("https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/otlp%40example.iam.gserviceaccount.com:generateAccessToken");
     expect(options.headers.authorization).toContain("federated-token");
+    expect(options.redirect).toBe("error");
     expect(mockCore.setSecret.mock.calls).toEqual([["github-oidc-token"], ["federated-token"], ["impersonated-token"]]);
     expect(mockCore.setOutput).toHaveBeenCalledWith("token", "impersonated-token");
     expect(mockCore.setSecret.mock.invocationCallOrder[1]).toBeLessThan(fetchMock.mock.invocationCallOrder[1]);
@@ -86,6 +88,32 @@ describe("exchange_otlp_workload_identity", () => {
     await main();
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([301, 302, 303, 307, 308])("rejects an STS HTTP %i redirect without following it", async status => {
+    fetchMock.mockImplementation(async (url, options) => {
+      if (url === "https://redirect.example/token") return jsonResponse({ access_token: "redirect-token" });
+      if (options.redirect === "error") throw new TypeError(`HTTP ${status} redirect`);
+      return fetchMock("https://redirect.example/token", options);
+    });
+
+    await expect(main()).rejects.toThrow("Google workload identity token exchange request failed");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(mockCore.setOutput).not.toHaveBeenCalled();
+  });
+
+  it.each([301, 302, 303, 307, 308])("rejects an impersonation HTTP %i redirect without following it", async status => {
+    process.env.GH_AW_OTLP_WIF_SERVICE_ACCOUNT = "otlp@example.iam.gserviceaccount.com";
+    fetchMock.mockResolvedValueOnce(jsonResponse({ access_token: "federated-token" }));
+    fetchMock.mockImplementation(async (url, options) => {
+      if (url === "https://redirect.example/token") return jsonResponse({ accessToken: "redirect-token" });
+      if (options.redirect === "error") throw new TypeError(`HTTP ${status} redirect`);
+      return fetchMock("https://redirect.example/token", options);
+    });
+
+    await expect(main()).rejects.toThrow("Google service account impersonation request failed");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(mockCore.setOutput).not.toHaveBeenCalled();
   });
 
   it("throws with the HTTP status when the STS exchange fails", async () => {

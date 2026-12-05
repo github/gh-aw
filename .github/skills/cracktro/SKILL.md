@@ -51,6 +51,7 @@ Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`dec
 |---|---|
 | `setup.md` | First run in a repository (no `.github/cracktro.md`), or the docs system or deployment changed: discover and write the deck layout. |
 | `default-deck.md` | No talk yet (scaffold starter only) or asked for the default deck: research the repository, inventory and cluster its agentic workflows and Actions, mine data and evidence, design skin and synth, tell the story. |
+| `storytelling.md` | Generating, reworking or refreshing a workflow slide or band: intent, evidence, narrative discovery, creative concepts and editorial review stages (`story-*.md`, loaded per stage), dossiers validated by `story/check.mjs`. |
 | `mechanics.md` | Changing bands, slide order, `group`, navigation, transitions, backgrounds, audio or SVG process flows (`aw.lanes`/`aw.edges`/`aw.process`/`aw.cues`). |
 | `content-rules.md` | Adding public text, data, avatars or images; per-slide Exception bullets for measured data. |
 | `workflow-prompts.md` | Adding or refreshing a slide's `/agentic-workflows` prompt (`PROMPTS`, phone dialog); prompt mining and PR/task/session references. |
@@ -120,7 +121,7 @@ A PR that adds or changes a slide must show it: upload a 16:9 `.stage` capture (
 - Skill folder, everything `gh skill install` ships (run from the checkout root; paths resolve from `.github/cracktro.md` via `build/layout.js`):
   - `engine/`: canonical runtime (`runtime.js`, `runtime.d.ts`), Monaspace and Mona Sans fonts with licences, mascot avatars; `scaffold.mjs` copies it into `deck`. gh-aw vendors it in `docs/public/cracktro/` (Mona Sans in `docs/public/fonts/`); `scaffold.test.mjs` fails when a copy drifts.
   - `build/`: `layout.js` reads the layout; `slides.js` parses `slides.md` and renders JSON-LD, captions and the agent-guide slide index; `integration.js` (Astro) applies them; `voiceFingerprint.js` stamps the voice track. gh-aw's `docs/astro.config.mjs` and `talk.spec.ts` import them from here.
-  - `tts/`: voice generator; `perf/`: slide performance guard (`perf.md`); `refresh/`: data and evidence helpers; `starter/`: starter talk.
+  - `tts/`: voice generator; `perf/`: slide performance guard (`perf.md`); `refresh/`: data and evidence helpers; `story/`: story dossier checker and examples (`storytelling.md`); `starter/`: starter talk.
 - `docs/README.md` "Interactive talk": user-facing description (keys, public-content rules).
 
 ## Install in another repository
@@ -138,7 +139,7 @@ Then, from the repository root:
 3. Default deck (optional): follow `default-deck.md` to generate a talk about this repository's agentic workflows.
 4. Preview per the layout's Preview entry; publish per its Before publishing entry.
 
-Captions, JSON-LD and the agent-guide slide index come from `build/integration.js`: with Astro, add `import cracktroMetadata from "../.agents/skills/cracktro/build/integration.js"` and `integrations: [cracktroMetadata()]` (`serve` must be Astro's `publicDir`); other generators can call `build/slides.js` (`loadSlides`, `injectSlideMetadata`, `renderCaptions`) from their build. Without either, the layout marks them unavailable. The voice track (`tts/voice.mjs`) and performance guard (`perf/perf.mjs`) read the layout and run in place; `talk.spec.ts` is gh-aw's and must be written per repository. The shared helpers `refresh/repo.sh`, `refresh/repo.mjs` and `refresh/evidence.mjs` name no repository.
+Captions, JSON-LD and the agent-guide slide index come from `build/integration.js`: with Astro, add `import cracktroMetadata from "../.agents/skills/cracktro/build/integration.js"` and `integrations: [cracktroMetadata()]` (`serve` must be Astro's `publicDir`); other generators can call `build/slides.js` (`loadSlides`, `injectSlideMetadata`, `renderCaptions`) from their build. Without either, the layout marks them unavailable. The voice track (`tts/voice.mjs`) and performance guard (`perf/perf.mjs`) read the layout and run in place; `talk.spec.ts` is gh-aw's and must be written per repository. The shared helpers `refresh/repo.sh`, `refresh/repo.mjs`, `refresh/evidence.mjs` and `refresh/brand.mjs` (landing-page brand sniffer) name no repository.
 
 Talk content to write yourself (never copy gh-aw's): `deck.js` slides, `ops-visuals.js`, `wizard-data.js`, `PROMPTS`, `TOURS`, the slide list, `voice/`, `og-image.png`, `content-rules.md` URL allowlist and per-slide Exceptions, `workflow-prompts.md` references, `refresh/<slug>.*` mini-skills and test evidence allowlists. Resolve the repository from context (Repository context) and set the canonical, Open Graph and Twitter URLs in `index.html` to the layout's `url`. Data slides: one `refresh/<slug>.md` per slide per `data-refresh.md`, mining your own workflows with `$REPO`.
 
@@ -154,9 +155,9 @@ Talk content to write yourself (never copy gh-aw's): `deck.js` slides, `ops-visu
 | `---------- band themes ----------` | `THEME` per band (see `mechanics.md`). |
 | `---------- start ----------` | `CracktroDeck.create({ width, height, css, slides, themes, bands, solo, prototypes, last, sound, tours, type, tokens, skins, skin })`; `TOURS` above it holds the hard-coded tours (`mechanics.md`), then `TYPE` (typography) and `SKINS` (`theme.md`); `slides` may be a factory of `{ h, letters, resetIndex, sound, current }`. |
 | runtime.js `create`, `navigation`, `search`, `slide map`, `animated background` | Rows, headers, chrome; `go()`, keys, dots, notes, hash; `fz-` search; map; `THEME` canvas grid. |
-| runtime.js `ink` | ZoomIt-style arrows/boxes: per-slide SVG in stage units (`s.ink`), dock `.drb` buttons, Ctrl+2/Ctrl+drag keys, Esc clears; spotlight (Ctrl+4, `.spot` overlay) and zoom (Ctrl+1, `stageXf()` on `.stage`), Esc leaves them first. |
+| runtime.js `ink` | ZoomIt-style arrows/boxes: per-slide SVG in stage units (`s.ink`), dock `.drb` buttons, Ctrl+2/Ctrl+drag keys, Esc clears; spotlight (Ctrl+4, `.spot` overlay) and zoom (Ctrl+1, `stageXf()` on `.stage`; pans with the pointer until a click fixes it and enters draw mode), Esc leaves them first. |
 | runtime.js `evidence` | Show evidence: a slide's `evidence: cfg` field pins a subtle icon-only button top right (`.evb-slot`, accessible name "Show evidence"); `evidence(cfg)` returns a `.evb` button a slide places itself (Patch to PR); `dialog.evd` shows the bundled excerpt (`kind` `yaml`/`diff`/`run`, `title`, `file`, `lines`, `first`, `mark`, `note`, pinned `href`), holds the slide clock, ticks and CSS animations while open, traps Tab, and Esc/Close returns focus to the button; a linked presenter/audience window opens and closes the same panel (`evd` message). |
-| runtime.js `timer` | ZoomIt-style break timer `dialog.tmr`: Ctrl+3 or the slide map's top-bar button and Break timer row (B); Date-based countdown, interval only while open, ticks via `sfx.clock` (T toggles, `aw-timer-tick`), length in localStorage `aw-timer`. |
+| runtime.js `timer` | ZoomIt-style break timer `dialog.tmr`: Ctrl+3, the slide map's top-bar button and Break timer row (B), or the kiosk dock `.tmb` (kiosk keeps running; rotation holds while open); opens and closes through `tmrMotion` (View Transition `cracktro-timer`, instant under reduced motion or without the API); Date-based countdown, interval only while open, ticks via `sfx.clock` (T toggles, `aw-timer-tick`), length in localStorage `aw-timer`. |
 
 The stage is a fixed 1920x1080 frame (`W`/`H`) scaled to the window.
 

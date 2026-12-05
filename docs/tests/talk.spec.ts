@@ -1017,17 +1017,18 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Webhook gateway", "A documented gateway subscription", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/webhook-triggers.mdx?plain=1#L42-L48"],
   ["Issue Monster", "Real assign-to-agent gate", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L546-L552"],
   ["Hunt · Falsify · Fix", "Real bounded scan scope", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-vulnhunter-scan.md?plain=1#L78-L83"],
-  ["Instrument · Debug · Repeat", "Real Go Logger rules", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-logger.md?plain=1#L265-L270"],
+  ["Instrument · Debug · Repeat", "Real manifest predicate", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-logger.md?plain=1#L59-L63"],
   ["Mine · Refine · Apply", "Real mining brief", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/linter-miner.md?plain=1#L214-L218"],
   ["Explore · Reuse · Lint", "Real strategy split", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/sergo.md?plain=1#L111-L114"],
   ["Semantic clustering", "Real grouping rule", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L129-L132"],
   ["Spec · Model · Test", "Real TLC test workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-tlc-test-expert.md?plain=1#L2-L4"],
   ["Work queue, modeled", "Real work queue check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-work-queue-formal-verification.md?plain=1#L2-L7"],
   ["Go Fan", "Real Go Fan workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L26-L29"],
+  ["Delight", "Real Delight safe output", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/delight.md?plain=1#L25-L32"],
   ["Continuous Web Accessibility", "Real accessibility audit step", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L231-L236"],
   ["Decide · Draft · Record", "Real ADR write scope", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/design-decision-gate.md?plain=1#L86-L95"],
   ["Spec-driven testing", "Real spec enforcer", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/spec-enforcer.md?plain=1#L27-L36"],
-  ["Docs that heal", "Real doc healer", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L33-L41"],
+  ["Docs that heal", "Real doc healer", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L24-L34"],
   ["Multi-device tester", "Real device matrix", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L6-L13"],
   ["Personas · Probe · Patch", "Real prefix probe", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-persona-explorer.md?plain=1#L82-L85"],
   ["Speech To Agent", "Real dictation brief", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/dictation-prompt.md?plain=1#L69-L71"],
@@ -1756,6 +1757,33 @@ test("runs a ZoomIt-style break timer from the slide map or Ctrl+3", async ({ pa
   await page.locator("dialog.smp .smp-bar").getByRole("button", { name: "Break timer" }).click();
   await expect(time).toHaveText("6:00");
   await expect(timer).toBeFocused();
+});
+
+test("animates the break timer in and out as a view transition unless motion is reduced", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/gh-aw/cracktro/");
+  const timer = page.getByRole("dialog", { name: "Break timer" });
+  const press = () =>
+    page.evaluate(() => {
+      dispatchEvent(new KeyboardEvent("keydown", { key: "3", code: "Digit3", ctrlKey: true, bubbles: true }));
+      return { open: (document.querySelector("dialog.tmr") as HTMLDialogElement).open, vt: document.documentElement.classList.contains("tmr-vt") };
+    });
+  // the dialog opens in the transition's update, after the old state is captured
+  expect(await press()).toEqual({ open: false, vt: true });
+  await expect(timer).toBeVisible();
+  await expect(timer).toHaveCSS("view-transition-name", "cracktro-timer");
+  await expect(page.locator("html")).not.toHaveClass(/\btmr-vt\b/);
+  await page.keyboard.press("Escape");
+  await expect(timer).toBeHidden();
+  await expect(page.locator("html")).not.toHaveClass(/\btmr-vt\b/);
+  // reduced motion (and browsers without the API) open and close it at once
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await press()).toEqual({ open: true, vt: false });
+  await page.keyboard.press("Escape");
+  await expect(timer).toBeHidden();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => ((document as any).startViewTransition = undefined));
+  expect(await press()).toEqual({ open: true, vt: false });
 });
 
 test("keeps an example in a view only together with its pattern slide", async ({ page }) => {
@@ -2690,6 +2718,25 @@ test.describe("reusable runtime", () => {
     await expect(page.locator(".smp")).toBeHidden();
     await expect(heading(page)).toHaveText("Alpha");
     await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
+
+    // the kiosk dock's break timer opens over kiosk mode without stopping it; the slide holds, then gets a full dwell
+    const timer = page.getByRole("dialog", { name: "Break timer" });
+    await page.getByRole("button", { name: "Break timer (Ctrl+3)" }).click();
+    await expect(timer).toBeVisible();
+    await page.clock.runFor(2 * KIOSK_MS);
+    await expect(heading(page)).toHaveText("Alpha");
+    await page.keyboard.press("Escape");
+    await expect(timer).toBeHidden();
+    await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
+    await page.keyboard.press("Control+3");
+    await expect(timer).toBeVisible();
+    await page.keyboard.press("Control+3");
+    await expect(timer).toBeHidden();
+    await expect(kiosk).toHaveAttribute("aria-pressed", "true");
+    await page.clock.runFor(KIOSK_MS - 1000);
+    await expect(heading(page)).toHaveText("Alpha");
+    await page.clock.runFor(1000);
+    await expect(heading(page)).toHaveText("Beta");
 
     // the button stops it, leaves the fullscreen it entered, restores the chrome and leaves no timer behind
     await kiosk.click();

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 )
 
@@ -28,7 +27,7 @@ func parseWebhookOrganizations(config map[string]any, path string) ([]string, er
 		}
 		orgs[index] = org
 	}
-	sort.Strings(orgs)
+	slices.Sort(orgs)
 	return slices.Compact(orgs), nil
 }
 
@@ -78,6 +77,6 @@ func parseWebhookRepositories(config map[string]any, path string) ([]string, err
 		}
 		repos[i] = repo
 	}
-	sort.Strings(repos)
+	slices.Sort(repos)
 	return slices.Compact(repos), nil
 }

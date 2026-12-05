@@ -262,9 +262,9 @@ Disallow spreading an iterable of unknown size into `Math.min(...)` / `Math.max(
 
 ### `no-map-parseint-callback`
 
-Disallow passing global `parseInt`, `Number.parseInt`, `globalThis.parseInt`, or `window.parseInt` directly to `.map()`, `.flatMap()`, or `Array.from()` as a mapper. These callbacks receive the element index as their second argument, which `parseInt` interprets as the radix. For example, `['1', '2', '3'].map(parseInt)` returns `[1, NaN, NaN]`. Use `.map(value => parseInt(value, 10))` or `Array.from(values, value => parseInt(value, 10))` instead. Do not use `.map(Number)` as a replacement: `Number` converts the whole string (`12px` becomes `NaN`, an empty string becomes `0`, `1.5` stays `1.5`, and `0x10` becomes `16`), while `parseInt(value, 10)` reads a leading decimal integer. The suggestion preserves `thisArg` and any other trailing arguments, including their evaluation. This rule accepts no options.
+Disallow passing global `parseInt`, `Number.parseInt`, `globalThis.parseInt`, `window.parseInt`, or `self.parseInt` directly to `.map()`, `.flatMap()`, or `Array.from()` as a mapper. These callbacks receive the element index as their second argument, which `parseInt` interprets as the radix. For example, `['1', '2', '3'].map(parseInt)` returns `[1, NaN, NaN]`. Use `.map(value => parseInt(value, 10))` or `Array.from(values, value => parseInt(value, 10))` instead. Do not use `.map(Number)` as a replacement: `Number` converts the whole string (`12px` becomes `NaN`, an empty string becomes `0`, `1.5` stays `1.5`, and `0x10` becomes `16`), while `parseInt(value, 10)` reads a leading decimal integer. The suggestion preserves `thisArg` and any other trailing arguments, including their evaluation. This rule accepts no options.
 
-Computed property names are recognized when they are string literals or template literals without substitutions.
+Optional chaining is supported. Computed property names are recognized when they are string literals or template literals without substitutions. Locally shadowed global bindings are ignored.
 
 ### `no-path-startswith-without-separator`
 
@@ -1191,6 +1191,7 @@ Require a numeric page counter used by a terminating `while (true)` pagination l
 
 - A loop terminates when its body contains a `break` bound to the loop itself, or a `return`/`throw` outside nested functions. A `break` bound to a nested loop, `switch`, or inner label does not count, nor does a `throw` caught by a `try` inside the loop.
 - Counters are resolved via scope: any `let` or `var` variable referenced in the loop, declared before it in the same function with a numeric-literal initialiser and not reassigned between its declaration and the loop. The declaration does not need to be adjacent to the loop.
+The diagnostic points to the first counter reference in the loop and includes the declaration line. When the body can fall through at its final statement, an optional suggestion adds an increment at the end; review other paths such as `continue` before applying it.
 
 **Flagged form:**
 ```js

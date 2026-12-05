@@ -26,7 +26,7 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -202,7 +202,7 @@ func validateSelfHostedRunners(workflow map[string]any) error {
 	for name := range jobs {
 		jobNames = append(jobNames, name)
 	}
-	sort.Strings(jobNames)
+	slices.Sort(jobNames)
 
 	var violations []string
 	for _, name := range jobNames {

@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/gitutil"
@@ -108,7 +108,7 @@ func validateUpdateSHAEntriesWithResolvers(ctx context.Context, repoRoot string,
 	for key := range cache.Entries {
 		entryKeys = append(entryKeys, key)
 	}
-	sort.Strings(entryKeys)
+	slices.Sort(entryKeys)
 	var jobs []func()
 	for _, key := range entryKeys {
 		entry := cache.Entries[key]
@@ -192,7 +192,7 @@ func validateUpdateSHAEntriesWithResolvers(ctx context.Context, repoRoot string,
 	for image := range cache.ContainerPins {
 		containerKeys = append(containerKeys, image)
 	}
-	sort.Strings(containerKeys)
+	slices.Sort(containerKeys)
 	for _, image := range containerKeys {
 		pin := cache.ContainerPins[image]
 		if pin.Image != image {

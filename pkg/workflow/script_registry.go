@@ -1,7 +1,7 @@
 package workflow
 
 import (
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 
@@ -67,6 +67,6 @@ func GetAllScriptFilenames() []string {
 
 	registryLog.Printf("Found %d .cjs files in JavaScript sources", len(filenames))
 
-	sort.Strings(filenames)
+	slices.Sort(filenames)
 	return filenames
 }

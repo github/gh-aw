@@ -556,7 +556,7 @@ function normalizeInvocationInputs(value, temporaryIdMap, repository, key = "", 
   if (typeof value === "string") {
     if (numericTargetValues.has(key)) return numericTargetValues.get(key);
     if (preservedTargetFields.has(key)) return value;
-    if (/(?:number|_id)$/.test(key) && !["temporary_id", "output_id", "claim_id", "work_id"].includes(key) && /^#?aw_[A-Za-z0-9_]+$/.test(value)) {
+    if (/(?:number|_id)$/.test(key) && !["temporary_id", "output_id", "claim_id", "work_id", "_duplicate_temporary_id"].includes(key) && /^#?aw_[A-Za-z0-9_]+$/.test(value)) {
       const target = temporaryIdMap.get(normalizeTemporaryId(value));
       if (target?.number != null) return target.number;
     }
@@ -1401,6 +1401,16 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
       if (authorizationConfigured) authorizations.set(index, { state: descriptor.builtin === true && trustedConfig.authorization ? "exempt_builtin" : "not_configured" });
       return handler(message, resolvedTemporaryIds, temporaryIdMap);
     }
+    if (
+      type === "create_issue" &&
+      !scriptTypes.has(type) &&
+      !actionTypes.has(type) &&
+      message._dropped_duplicate_by_title === true &&
+      typeof message._duplicate_temporary_id === "string" &&
+      !temporaryIdMap.get(normalizeTemporaryId(message._duplicate_temporary_id))?.number
+    ) {
+      return { deferred: true, reason: "Waiting for canonical duplicate issue resolution" };
+    }
     const effectiveTargets = getEffectiveTemporaryTargets(type, message, descriptor);
     const preservedTargetFields = new Set();
     const numericTargetValues = new Map();
@@ -2038,6 +2048,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
         temporaryIdMap.set(normalizedTempId, {
           repo: result.repo,
           number: result.number,
+          ...(messageType === "create_issue" && result.url ? { url: result.url } : {}),
         });
         core.info(`Registered temporary ID: ${result.temporaryId} -> ${result.repo}#${result.number}`);
       }
@@ -2116,7 +2127,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
             }
           }
         }
-      } else if (result && result.number && result.repo) {
+      } else if (result && !result.dropped_duplicate && !result.grouped && result.number && result.repo) {
         // Handle create_issue, create_discussion
         const contentToCheck = getContentToCheck(messageType, message, result);
         if (contentToCheck && hasUnresolvedTemporaryIds(contentToCheck, temporaryIdMap, artifactUrlMap)) {
@@ -2257,6 +2268,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
               temporaryIdMap.set(normalizedTempId, {
                 repo: result.repo,
                 number: result.number,
+                ...(deferred.type === "create_issue" && result.url ? { url: result.url } : {}),
               });
               core.info(`Registered temporary ID: ${result.temporaryId} -> ${result.repo}#${result.number}`);
             }
@@ -2264,7 +2276,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
             // Check if this output was created with unresolved temporary IDs
             // For create_issue, create_discussion - check if body has unresolved IDs
             // This enables synthetic updates to resolve references after all items are created
-            if (result && result.number && result.repo) {
+            if (result && !result.dropped_duplicate && !result.grouped && result.number && result.repo) {
               const contentToCheck = getContentToCheck(deferred.type, deferred.message, result);
               if (contentToCheck && hasUnresolvedTemporaryIds(contentToCheck, temporaryIdMap, artifactUrlMap)) {
                 core.info(`Output ${result.repo}#${result.number} was created with unresolved temporary IDs - tracking for update`);
@@ -2374,6 +2386,17 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
   }
   for (const i of waitingMessages) {
     await processMessage(i, false);
+  }
+
+  for (const result of results) {
+    const message = messages[result.messageIndex];
+    if (result.type !== "create_issue" || !result.deferred || message?._dropped_duplicate_by_title !== true) continue;
+    const error = result.result?.error || "Canonical issue for duplicate has not resolved after retries";
+    core.error(`✗ Duplicate issue alias failed after retries: ${error}`);
+    result.success = false;
+    result.deferred = false;
+    result.error = error;
+    result.result = { ...result.result, success: false, deferred: false, error };
   }
 
   const protectedTargets = protectedReviews();

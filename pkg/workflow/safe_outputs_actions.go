@@ -7,7 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -494,7 +494,7 @@ func generateActionToolDefinition(actionName string, config *SafeOutputActionCon
 	}
 
 	if len(requiredFields) > 0 {
-		sort.Strings(requiredFields)
+		slices.Sort(requiredFields)
 		inputSchema["required"] = requiredFields
 	}
 
@@ -633,7 +633,7 @@ func appendSafeOutputActionInputs(steps *[]string, outputKey string, inputs map[
 			agentInputNames = append(agentInputNames, name)
 		}
 	}
-	sort.Strings(agentInputNames)
+	slices.Sort(agentInputNames)
 	if len(agentInputNames) == 0 {
 		return
 	}

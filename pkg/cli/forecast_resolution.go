@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -85,7 +85,7 @@ func resolveForecastWorkflowsFromRemote(ctx context.Context, ids []string, repoO
 		for _, wf := range githubWorkflows {
 			names = append(names, wf.Name)
 		}
-		sort.Strings(names)
+		slices.Sort(names)
 		return names, nil
 	}
 

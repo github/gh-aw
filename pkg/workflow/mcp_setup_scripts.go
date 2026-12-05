@@ -2,7 +2,7 @@ package workflow
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -51,7 +51,7 @@ func generateMCPScriptsSetup(yaml *strings.Builder, workflowData *WorkflowData) 
 	yaml.WriteString("      - name: Write MCP Scripts Tool Files\n")
 	yaml.WriteString("        run: |\n")
 	mcpScriptToolNames := sliceutil.MapKeys(workflowData.MCPScripts.Tools)
-	sort.Strings(mcpScriptToolNames)
+	slices.Sort(mcpScriptToolNames)
 	mcpSetupScriptsLog.Printf("Writing %d MCP script tool file(s)", len(mcpScriptToolNames))
 	for _, toolName := range mcpScriptToolNames {
 		toolConfig := workflowData.MCPScripts.Tools[toolName]
@@ -87,7 +87,7 @@ func generateMCPScriptsSetup(yaml *strings.Builder, workflowData *WorkflowData) 
 	mcpScriptsSecrets := collectMCPScriptsSecrets(workflowData.MCPScripts)
 	if len(mcpScriptsSecrets) > 0 {
 		envVarNames := sliceutil.MapKeys(mcpScriptsSecrets)
-		sort.Strings(envVarNames)
+		slices.Sort(envVarNames)
 		for _, envVarName := range envVarNames {
 			secretExpr := mcpScriptsSecrets[envVarName]
 			fmt.Fprintf(yaml, "          %s: %s\n", envVarName, secretExpr)

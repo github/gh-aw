@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -244,7 +243,7 @@ func simplifyDataSchemaNode(raw any, path string, allowShorthand bool) (map[stri
 		for requiredName := range requiredSet {
 			requiredNames = append(requiredNames, requiredName)
 		}
-		sort.Strings(requiredNames)
+		slices.Sort(requiredNames)
 		result["required"] = requiredNames
 		if additionalProps, exists := node["additionalProperties"]; exists {
 			additionalPropsBool, ok := additionalProps.(bool)

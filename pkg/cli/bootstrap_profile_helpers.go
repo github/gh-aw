@@ -15,7 +15,6 @@ import (
 	"os/exec"
 	"runtime"
 	"slices"
-	"sort"
 	"strings"
 
 	"charm.land/huh/v2"
@@ -69,7 +68,7 @@ func parseBootstrapNames(output []byte) []string {
 			result = append(result, line)
 		}
 	}
-	sort.Strings(result)
+	slices.Sort(result)
 	return result
 }
 
@@ -298,7 +297,7 @@ func printBootstrapGitHubAppManifestReview(owner string, manifest map[string]any
 	for name := range permissions {
 		permissionNames = append(permissionNames, name)
 	}
-	sort.Strings(permissionNames)
+	slices.Sort(permissionNames)
 	getManifestStringOrDefault := func(key string) string {
 		value, ok := manifest[key].(string)
 		if !ok {

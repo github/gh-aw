@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -437,7 +436,7 @@ func (p *Permissions) RenderToYAML() string {
 	for scope := range allPerms {
 		scopes = append(scopes, string(scope))
 	}
-	sort.Strings(scopes)
+	slices.Sort(scopes)
 
 	var lines []string
 	lines = append(lines, "permissions:")

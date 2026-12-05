@@ -3,7 +3,7 @@ package parser
 import (
 	"fmt"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -60,7 +60,7 @@ func validateInlineSkillFrontmatterFields(skill InlineSkill) []string {
 		return nil
 	}
 
-	sort.Strings(unknown)
+	slices.Sort(unknown)
 	return []string{fmt.Sprintf(
 		"skill %q: unknown frontmatter field(s): %s (valid fields: description)",
 		skill.Name, strings.Join(unknown, ", "),
