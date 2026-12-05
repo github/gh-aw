@@ -1,10 +1,10 @@
 // @ts-check
 /// <reference types="vitest/globals" />
 
-const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { execGitSync } = require("./git_helpers.cjs");
 const { capture, listSnapshotPaths, localGitOptions } = require("./lsp_snapshot_capture.cjs");
 
 /** @type {string} */
@@ -26,7 +26,7 @@ afterEach(() => {
 
 /** @param {...string} args */
 function git(...args) {
-  execFileSync("/usr/bin/git", args, localGitOptions(workspace));
+  execGitSync(args, { ...localGitOptions(workspace), silent: true });
 }
 
 /** @param {string} filename @param {string} text */
