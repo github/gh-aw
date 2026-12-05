@@ -40,6 +40,7 @@ describe("no-map-parseint-callback", () => {
         `function f(parseInt) { return Array.from(a, parseInt); }`,
         `function f(self) { return a.map(self?.parseInt); }`,
         `function f(Number, globalThis, window, self) { a.map(Number.parseInt); a.flatMap(globalThis.parseInt); a.map(window.parseInt); a.map(self.parseInt); }`,
+        `function f(Number, global) { a.map(Number["parseInt"]); a.map(global.parseInt); }`,
         `function f(Array) { return Array.from(a, parseInt); }`,
         `const Array = { from(value, mapper) { return mapper(value); } }; Array.from(a, parseInt);`,
         `Array.from(a);`,
@@ -89,6 +90,8 @@ describe("no-map-parseint-callback", () => {
           [`Array.from(parts, Number.parseInt, thisArg);`, `Array.from(parts, value => Number.parseInt(value, 10), thisArg);`],
           [`Array["from"](parts, globalThis.parseInt);`, `Array["from"](parts, value => globalThis.parseInt(value, 10));`],
           [`parts.map(globalThis.parseInt);`, `parts.map(value => globalThis.parseInt(value, 10));`],
+          [`parts.map(global.parseInt);`, `parts.map(value => global.parseInt(value, 10));`],
+          [`parts.map(Number["parseInt"]);`, `parts.map(value => Number["parseInt"](value, 10));`],
           [`parts.map(window.parseInt);`, `parts.map(value => window.parseInt(value, 10));`],
           [`parts.map(self.parseInt);`, `parts.map(value => self.parseInt(value, 10));`],
           [`parts.map(Number?.parseInt);`, `parts.map(value => Number?.parseInt(value, 10));`],
@@ -124,7 +127,26 @@ describe("no-map-parseint-callback", () => {
           errors: [
             {
               messageId: "noMapParseInt",
-              suggestions: [{ messageId: "wrapWithExplicitRadix", output: `const value = 42; a.map(value => parseInt(value, 10));` }],
+              suggestions: [{ messageId: "wrapWithExplicitRadix", output: `const value = 42; a.map(value1 => parseInt(value1, 10));` }],
+            },
+          ],
+        },
+        {
+          code: `const value = 42; function f(value1) { let value2; return a.map?.(global.parseInt); }`,
+          errors: [
+            {
+              messageId: "noMapParseInt",
+              suggestions: [{ messageId: "wrapWithExplicitRadix", output: `const value = 42; function f(value1) { let value2; return a.map?.(value3 => global.parseInt(value3, 10)); }` }],
+            },
+          ],
+        },
+        {
+          code: `a.map(parseInt);`,
+          languageOptions: { globals: { value: "readonly" } },
+          errors: [
+            {
+              messageId: "noMapParseInt",
+              suggestions: [{ messageId: "wrapWithExplicitRadix", output: `a.map(value1 => parseInt(value1, 10));` }],
             },
           ],
         },
