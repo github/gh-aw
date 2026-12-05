@@ -26,6 +26,12 @@ describe("no-single-char-string-replace", () => {
         "s.replace(`${x}`, r);",
         `s.replace("😀x", r);`,
         `d.toISOString().replace("T", " ");`,
+        `let sep = "/"; s.replace(sep, "-");`,
+        `var sep = "/"; s.replace(sep, "-");`,
+        `const sep = "//"; s.replace(sep, "-");`,
+        `const { sep } = { sep: "/" }; s.replace(sep, "-");`,
+        `const sep = "/"; function f(sep) { s.replace(sep, "-"); }`,
+        `const sep = "T"; d.toISOString().replace(sep, " ");`,
       ],
       invalid: [
         {
@@ -67,6 +73,42 @@ describe("no-single-char-string-replace", () => {
         {
           code: `s.replace("_", () => "-");`,
           errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `s.replaceAll("_", () => "-");` }] }],
+        },
+        {
+          code: `const SEP = "/"; s.replace(SEP, "-");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `const SEP = "/"; s.replaceAll(SEP, "-");` }] }],
+        },
+        {
+          code: "const sep = `😀`; s.replace(sep, fn);",
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: "const sep = `😀`; s.replaceAll(sep, fn);" }] }],
+        },
+        {
+          code: `const sep = "/"; { const sep = "."; s.replace(sep, fn); }`,
+          errors: [{ messageId: "singleCharReplace", data: { pattern: "." }, suggestions: [{ messageId: "useReplaceAll", output: `const sep = "/"; { const sep = "."; s.replaceAll(sep, fn); }` }] }],
+        },
+        {
+          code: String.raw`p.replace("/", "\\");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: String.raw`p.replaceAll("/", "\\");` }] }],
+        },
+        {
+          code: String.raw`s.replace("\n", "\\n");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: String.raw`s.replaceAll("\n", "\\n");` }] }],
+        },
+        {
+          code: String.raw`const sep = "."; s.replace(sep, "\\" + sep);`,
+          errors: [{ messageId: "regexEscapeReplace", suggestions: [{ messageId: "useReplaceAll", output: String.raw`const sep = "."; s.replaceAll(sep, "\\" + sep);` }] }],
+        },
+        {
+          code: 'const sep = "."; s.replace(sep, `\\\\${sep}`);',
+          errors: [{ messageId: "regexEscapeReplace", suggestions: [{ messageId: "useReplaceAll", output: 'const sep = "."; s.replaceAll(sep, `\\\\${sep}`);' }] }],
+        },
+        {
+          code: String.raw`const sep = "."; s.replace(sep, "\\" + other);`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: String.raw`const sep = "."; s.replaceAll(sep, "\\" + other);` }] }],
+        },
+        {
+          code: `s?.replace(".", fn);`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `s?.replaceAll(".", fn);` }] }],
         },
         {
           code: `location.replace("/", extra);`,
