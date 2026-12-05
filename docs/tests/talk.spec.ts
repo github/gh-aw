@@ -3164,6 +3164,93 @@ test.describe("reusable runtime", () => {
     expect(errors).toEqual([]);
   });
 
+  test("records live narration from the chosen microphone into the video", async ({ page }) => {
+    test.setTimeout(60_000);
+    // headless browsers have no microphones: two fake inputs, labelled once permission is granted, play a tone
+    await page.addInitScript(() => {
+      const w = window as unknown as { asked: unknown[]; mics: MediaStreamTrack[]; mic: string; recorded: number };
+      w.asked = [];
+      w.mics = [];
+      w.mic = "ok";
+      w.recorded = -1;
+      let granted = false;
+      const tone = () => {
+        const ac = new AudioContext();
+        const out = ac.createMediaStreamDestination();
+        const o = ac.createOscillator();
+        o.connect(out);
+        o.start();
+        return out.stream;
+      };
+      const md = navigator.mediaDevices;
+      md.enumerateDevices = async () =>
+        (granted
+          ? [
+              { kind: "audioinput", deviceId: "default", label: "Default - Desk mic" },
+              { kind: "audioinput", deviceId: "desk", label: "Desk mic" },
+              { kind: "audioinput", deviceId: "usb", label: "USB mic" },
+              { kind: "videoinput", deviceId: "cam", label: "Camera" },
+            ]
+          : [{ kind: "audioinput", deviceId: "", label: "" }]) as MediaDeviceInfo[];
+      md.getUserMedia = async constraints => {
+        w.asked.push(constraints);
+        if (w.mic !== "ok") throw new DOMException("denied", w.mic);
+        granted = true;
+        const s = tone();
+        w.mics.push(...s.getAudioTracks());
+        return s;
+      };
+      const c = document.createElement("canvas");
+      c.width = 64;
+      c.height = 36;
+      md.getDisplayMedia = async () => {
+        const g = c.getContext("2d")!;
+        setInterval(() => g.fillRect(0, 0, 64, 36), 50);
+        return c.captureStream(30);
+      };
+      const Recorder = window.MediaRecorder;
+      window.MediaRecorder = class extends Recorder {
+        constructor(s: MediaStream, o?: MediaRecorderOptions) {
+          super(s, o);
+          w.recorded = s.getAudioTracks().length;
+        }
+      };
+    });
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html#beta");
+    await page.keyboard.press("s");
+    const dialog = page.locator("dialog.shr");
+    await dialog.getByRole("radio", { name: "Video" }).check();
+    const mic = dialog.getByRole("checkbox", { name: /^Microphone/ });
+    const pick = dialog.locator("#shr-mic");
+    await expect(mic).not.toBeChecked();
+    await expect(pick).toBeHidden();
+    // ticking it asks once for permission, so the picker can name each input
+    await mic.check();
+    await expect(pick.locator("option")).toHaveText(["Default microphone", "Desk mic", "USB mic"]);
+    await pick.selectOption("usb");
+    expect(await page.evaluate(() => localStorage.getItem("aw-mic"))).toBe("usb");
+    await dialog.locator("#shr-pages").fill("1");
+    await dialog.locator("#shr-step").selectOption("1.5");
+
+    await page.evaluate(() => ((window as unknown as { mic: string }).mic = "NotAllowedError"));
+    await dialog.getByRole("button", { name: "Record video" }).click();
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText("Recording cancelled: the microphone was not allowed.");
+    await expect(page.locator("body")).not.toHaveClass(/\brec\b/);
+
+    await page.evaluate(() => ((window as unknown as { mic: string }).mic = "ok"));
+    await dialog.getByRole("button", { name: "Record video" }).click();
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText(/^Recorded Tiny deck - pages 1\.webm/, { timeout: 30_000 });
+    const w = await page.evaluate(() => {
+      const v = window as unknown as { asked: unknown[]; mics: MediaStreamTrack[]; recorded: number };
+      return { asked: v.asked.at(-1), recorded: v.recorded, live: v.mics.filter(t => t.readyState === "live").length };
+    });
+    expect(w.asked).toEqual({ audio: { deviceId: { exact: "usb" }, echoCancellation: true, noiseSuppression: true } });
+    // the narration is the recording's audio, and the microphone is released afterwards
+    expect(w.recorded).toBe(1);
+    expect(w.live).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
   test("starts kiosk mode with closed captions on, toggles them from the CC button or C, and ends them with kiosk mode", async ({ page }) => {
     await page.clock.install();
     await fakeFullscreen(page);

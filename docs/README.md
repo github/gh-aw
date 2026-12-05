@@ -198,7 +198,8 @@ pace per step) with the browser's own tab capture: share this tab when the brows
 to the stage where supported (Chromium) and encoded as WebM (MP4 only where the browser cannot record WebM). Band
 sound and the recorded voice track are on by default; closed captions can be burned into the picture. With captions or
 voice each slide holds until its captions have aired and its voice has finished. Speech synthesis is not captured, so
-only slides with a recorded voice clip speak. Chrome and controls hide during the recording; Esc or the browser's Stop
+only slides with a recorded voice clip speak. Microphone mixes in your live narration from the input chosen under Mic
+(the browser asks for microphone permission once to list them; the choice is remembered). Chrome and controls hide during the recording; Esc or the browser's Stop
 sharing ends it early and keeps what was filmed. The finished video then plays in the dialog: Save video… asks where
 to save it (Chromium's save picker; other browsers download it to their downloads folder), Share… hands it to the
 system share sheet where supported, and Discard drops it.

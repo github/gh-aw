@@ -6177,10 +6177,16 @@
       // element, not the system speech engine speechSynthesis talks through
       vidSound = shrOpt("Sound", "Band music and effects"),
       vidCc = shrOpt("Captions (CC)", "Burned into the picture"),
-      vidVoice = shrOpt("Voice", REC ? "The recorded voice track" : "Needs the recorded voice track");
+      vidVoice = shrOpt("Voice", REC ? "The recorded voice track" : "Needs the recorded voice track"),
+      vidMic = shrOpt("Microphone", "Your live narration, mixed in");
     // a video plays the talk as presented: sound and the recorded voice start on, captions off; choices then persist
     vidSound.input.checked = true;
     vidVoice.input.checked = REC;
+    // the microphone starts off; ticking it asks for permission once, which is also what reveals device names
+    const MIC_OK = !!navigator.mediaDevices?.getUserMedia,
+      MIC_KEY = "aw-mic";
+    vidMic.input.addEventListener("change", () => vidMic.input.checked && micList(true));
+    if (MIC_OK) navigator.mediaDevices.addEventListener?.("devicechange", () => vidMic.input.checked && micList(false));
     const shrMode = v => h("input", { type: "radio", name: "shr-mode", value: v, onchange: () => shrPaint() }),
       shrAsLink = shrMode("link"),
       shrAsEmbed = shrMode("embed"),
@@ -6267,7 +6273,13 @@
         ...[1.5, 2.5, 4, 6].map(s => h("option", { value: String(s) }, `${s} s per step`))
       ),
       shrStepRow = h("label", { class: "shr-tl", for: "shr-step" }, "Pace", shrStep),
-      shrVidOpts = h("div", { class: "shr-g" }, ...(config.sound ? [vidSound.el] : []), vidCc.el, vidVoice.el),
+      shrVidOpts = h("div", { class: "shr-g" }, ...(config.sound ? [vidSound.el] : []), vidCc.el, vidVoice.el, ...(MIC_OK ? [vidMic.el] : [])),
+      shrMic = h(
+        "select",
+        { class: "shr-sel", id: "shr-mic", onchange: () => { try { localStorage.setItem(MIC_KEY, shrMic.value); } catch {} } },
+        h("option", { value: "" }, "Default microphone")
+      ),
+      shrMicRow = h("label", { class: "shr-tl", for: "shr-mic" }, "Mic", shrMic),
       shrPdfCount = h("b", {}),
       shrPdfWhat = h("span", {}),
       shrPdfNote = h("p", { class: "shr-tl shr-note" }, shrPdfCount, shrPdfWhat),
@@ -6299,6 +6311,7 @@
         shrPagesRow,
         shrStepRow,
         shrVidOpts,
+        shrMicRow,
         shrPdfNote,
         shrPdfRow,
         shrPdfProg,
@@ -6324,6 +6337,7 @@
       shrPagesRow.hidden = shrPdfNote.hidden = shrPdfRow.hidden = shrPdfMsg.hidden = !out;
       shrStepRow.hidden = shrVidOpts.hidden = shrVidBtn.hidden = !vid;
       vidVoice.input.disabled = !REC;
+      shrMicRow.hidden = !vid || !vidMic.input.checked;
       shrPdfBtn.hidden = !pdf;
       shrPdfProg.hidden = !pdf || !pdfRun;
       shrVidOut.hidden = !vid || !vidOut || !!vidRun;
@@ -6608,7 +6622,41 @@
     // Its options pick the soundtrack and captions: Sound (band music and effects), Captions (the kiosk news captions,
     // kept on the stage so the crop films them) and Voice (the recorded voice track, captured as tab audio); with
     // captions or voice a slide also holds until its conversation is over (the voice at most VOICE_HOLD_MS).
+    // Microphone adds the presenter's live narration from the input chosen under Mic, mixed with the tab audio.
     const VIDEO_OK = !!(navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder);
+    // fills the Mic picker with this machine's audio inputs, keeping the last choice; browsers name devices only after
+    // the page may use a microphone, so ask (from the Microphone tick) opens and closes one to get that permission
+    async function micList(ask) {
+      const md = navigator.mediaDevices;
+      let probe = null;
+      try {
+        const inputs = async () => (await md.enumerateDevices()).filter(d => d.kind === "audioinput");
+        let devs = await inputs();
+        if (ask && !devs.some(d => d.label)) {
+          probe = await md.getUserMedia({ audio: true });
+          devs = await inputs();
+        }
+        let keep = shrMic.value;
+        try {
+          keep ||= localStorage.getItem(MIC_KEY) || "";
+        } catch {}
+        shrMic.replaceChildren(
+          h("option", { value: "" }, "Default microphone"),
+          ...devs.filter(d => d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications").map((d, i) => h("option", { value: d.deviceId }, d.label || `Microphone ${i + 1}`))
+        );
+        shrMic.value = [...shrMic.options].some(o => o.value === keep) ? keep : "";
+      } catch (e) {
+        if (!ask) return;
+        vidMic.input.checked = false;
+        shrPaint();
+        pdfSay(
+          e?.name === "NotAllowedError" ? "Microphone blocked: allow it in this site's browser settings to narrate the video." : `No microphone available: ${e?.message || e}`,
+          true
+        );
+      } finally {
+        for (const t of probe?.getTracks() || []) t.stop();
+      }
+    }
     let vidStepS = 2.5;
     const VID_IN_MS = 900; // a slide's entrance transition
     // a slide's least airtime after it enters: one pace, or its captions' dwell or recorded voice when they run longer
@@ -6645,12 +6693,18 @@
         wantSound = !!config.sound && vidSound.input.checked,
         wantCc = vidCc.input.checked,
         wantVoice = vidVoice.input.checked && REC,
+        wantMic = MIC_OK && vidMic.input.checked,
+        micId = shrMic.value,
         STEP = vidStepS * 1000;
       shrVidBtn.disabled = true;
       pdfSay("Choose this tab in the browser's share prompt…");
       sfx.unlock?.();
       /** @type {MediaStream | null} */
       let stream = null,
+        /** @type {MediaStream | null} */
+        mic = null,
+        /** @type {AudioContext | null} */
+        mix = null,
         rec = null,
         note = "",
         failed = false,
@@ -6689,9 +6743,28 @@
             throw Object.assign(new Error("Share this tab to record its slides: another tab or window cannot be cropped to the stage."), { name: "VidTab" });
           }
         } else note = " The whole shared surface was filmed: this browser cannot crop it to the stage.";
-        let type = vidType(stream.getAudioTracks().length > 0);
-        if (!type || (stream.getAudioTracks().length && !/,/.test(type))) {
-          for (const a of stream.getAudioTracks()) (a.stop(), stream.removeTrack(a));
+        // the narrator's microphone joins the tab's audio: a recorder keeps one audio track, so both are mixed into one
+        let film = stream;
+        if (wantMic) {
+          pdfSay("Allow the microphone if the browser asks…");
+          try {
+            mic = await navigator.mediaDevices.getUserMedia({ audio: { ...(micId ? { deviceId: { exact: micId } } : {}), echoCancellation: true, noiseSuppression: true } });
+          } catch (e) {
+            throw Object.assign(new Error(`Recording cancelled: ${e?.name === "NotAllowedError" ? "the microphone was not allowed" : e?.name === "OverconstrainedError" || e?.name === "NotFoundError" ? "the chosen microphone is not connected" : `the microphone failed (${e?.message || e})`}.`), { name: "VidMic" });
+          }
+          const tab = stream.getAudioTracks();
+          if (tab.length) {
+            mix = new AudioContext();
+            const out = mix.createMediaStreamDestination();
+            mix.createMediaStreamSource(new MediaStream(tab)).connect(out);
+            mix.createMediaStreamSource(mic).connect(out);
+            await mix.resume();
+            film = new MediaStream([track, ...out.stream.getAudioTracks()]);
+          } else film = new MediaStream([track, ...mic.getAudioTracks()]);
+        }
+        let type = vidType(film.getAudioTracks().length > 0);
+        if (!type || (film.getAudioTracks().length && !/,/.test(type))) {
+          for (const a of film.getAudioTracks()) film.removeTrack(a);
           type = vidType(false);
         }
         if (shr.open) shr.close();
@@ -6710,7 +6783,7 @@
         await wait(VID_IN_MS);
         if (run.stop) throw Object.assign(new Error("Recording stopped before it began."), { name: "VidStop" });
         const chunks = [];
-        rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 8e6 });
+        rec = new MediaRecorder(film, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 8e6 });
         rec.ondataavailable = e => e.data.size && chunks.push(e.data);
         const done = new Promise(ok => rec.addEventListener("stop", ok, { once: true }));
         const t0 = performance.now();
@@ -6765,13 +6838,14 @@
         note =
           name === "NotAllowedError" || name === "AbortError"
             ? "Recording cancelled: the browser was not allowed to share this tab."
-            : name === "VidTab" || name === "VidStop"
+            : name === "VidTab" || name === "VidStop" || name === "VidMic"
               ? e.message
               : `Video recording failed: ${e?.message || e}`;
         failed = true;
       } finally {
         if (rec?.state === "recording") rec.stop();
-        for (const t of stream?.getTracks() || []) t.stop();
+        for (const t of [...(stream?.getTracks() || []), ...(mic?.getTracks() || [])]) t.stop();
+        mix?.close().catch(() => {});
         for (const t of BLOCK) removeEventListener(t, swallow, { capture: true });
         if (capOn) {
           capOn = false;
