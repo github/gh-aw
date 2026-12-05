@@ -44,9 +44,13 @@ async function main(config = {}) {
   const max = resolveCreateIssueArtifactMax(config.max);
   let count = 0;
   let pending = 0;
+  core.debug(`create_issue_artifact: initialized (staged=${staged}, max=${max})`);
 
   const reserve = () => {
-    if (count + pending >= max) return false;
+    if (count + pending >= max) {
+      core.debug(`create_issue_artifact: limit reached (completed=${count}, pending=${pending}, max=${max})`);
+      return false;
+    }
     pending++;
     return true;
   };
@@ -56,8 +60,12 @@ async function main(config = {}) {
   };
   const prepare = async (message, resolvedTemporaryIds) => {
     const target = currentSafeOutputInvocation()?.issueArtifactTarget ?? resolveIssueArtifactTarget(message, config, resolvedTemporaryIds);
-    if (!target.success) return target;
+    if (!target.success) {
+      core.debug(`create_issue_artifact: target unresolved (deferred=${!!target.deferred}, skipped=${!!target.skipped})`);
+      return target;
+    }
     const { repo: slug, repoParts, number: issueNumber } = target;
+    core.debug("create_issue_artifact: target resolved");
 
     let artifact;
     try {
@@ -70,14 +78,17 @@ async function main(config = {}) {
       });
       [artifact] = normalizeIssueArtifacts(sanitized, 1, config.max_size, HANDLER_TYPE, config.allowed_types);
     } catch (error) {
+      core.debug("create_issue_artifact: artifact preparation failed");
       return { success: false, error: getErrorMessage(error) };
     }
+    core.debug("create_issue_artifact: artifact prepared");
     return { success: true, repo: slug, repoParts, number: issueNumber, artifact };
   };
   const prepareSafely = async (message, resolvedTemporaryIds) => {
     try {
       return await prepare(message, resolvedTemporaryIds);
     } catch (error) {
+      core.debug("create_issue_artifact: target preparation failed");
       return { success: false, error: getErrorMessage(error) };
     }
   };
@@ -92,6 +103,7 @@ async function main(config = {}) {
     const { repo: slug, repoParts, number: issueNumber, artifact } = prepared;
     if (staged) {
       release(true);
+      core.debug("create_issue_artifact: staged; publication skipped");
       logStagedPreviewInfo(`Would attach an issue artifact to ${slug}#${issueNumber}`);
       return { success: true, staged: true, target: { repo: slug, number: issueNumber } };
     }
@@ -100,23 +112,29 @@ async function main(config = {}) {
     let client;
     try {
       client = await createAuthenticatedGitHubClient(config);
+      core.debug("create_issue_artifact: verifying issue");
       const { data: issue } = await client.rest.issues.get({ owner, repo, issue_number: issueNumber });
       if (!issue || issue.number !== issueNumber || issue.pull_request) {
         release(false);
+        core.debug("create_issue_artifact: issue verification rejected target");
         return { success: false, error: `${ERR_VALIDATION}: ${slug}#${issueNumber} is not a verified issue` };
       }
     } catch (error) {
       release(false);
+      core.debug(`create_issue_artifact: issue verification failed (status=${getErrorStatus(error) ?? "unknown"})`);
       return { success: false, error: `${ERR_API}: Could not verify issue ${slug}#${issueNumber}: ${getErrorMessage(error)}` };
     }
     release(true);
+    core.debug("create_issue_artifact: issue verified; publishing artifact");
 
     try {
       const created = await createIssueArtifact(client, owner, repo, issueNumber, artifact);
+      core.debug("create_issue_artifact: publication confirmed");
       return { success: true, repo: slug, number: created.number, url: created.url, target: { repo: slug, number: issueNumber } };
     } catch (error) {
       const status = getErrorStatus(error);
       const definitiveRejection = typeof status === "number" && Number.isInteger(status) && status >= 400 && status < 500;
+      core.debug(`create_issue_artifact: publication ${definitiveRejection ? "rejected" : "unconfirmed"} (status=${status ?? "unknown"})`);
       return {
         success: false,
         ...(!definitiveRejection ? { operation_outcome: "indeterminate" } : {}),
@@ -129,6 +147,7 @@ async function main(config = {}) {
     if (!reserve()) return { success: false, error: `${ERR_VALIDATION}: create_issue_artifact limit of ${max} per run reached` };
     const prepared = await prepareSafely(message, resolvedTemporaryIds);
     release(prepared.success);
+    core.debug(`create_issue_artifact: preview validation ${prepared.success ? "passed" : "failed"}`);
     return prepared.success ? { success: true, staged: true, target: { repo: prepared.repo, number: prepared.number } } : prepared;
   };
 

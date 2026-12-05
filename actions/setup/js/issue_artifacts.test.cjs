@@ -148,6 +148,51 @@ describe("create_issue_artifact", () => {
     await handler({ artifact: { type: "plan", name: "Plan", body: "Hello @author and @other" } }, {});
     expect(request).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: "Hello @author and `@other`" }));
   });
+
+  it("logs publication and limit decisions without artifact or target values", async () => {
+    const handler = await createIssueArtifactHandler({ target: "42" });
+    const privateMessage = { ...message, artifact: { type: "plan", name: "private-name", body: "private-body" } };
+    expect(await handler(privateMessage, {})).toMatchObject({ success: true });
+    expect(await handler(privateMessage, {})).toMatchObject({ success: false });
+    const logs = global.core.debug.mock.calls.flat().join("\n");
+    expect(logs).toContain("target resolved");
+    expect(logs).toContain("artifact prepared");
+    expect(logs).toContain("issue verified; publishing artifact");
+    expect(logs).toContain("publication confirmed");
+    expect(logs).toContain("limit reached");
+    for (const value of ["private-name", "private-body", "owner", "repo", "42"]) expect(logs).not.toContain(value);
+  });
+
+  it("logs staged validation and failure phases without raw input or errors", async () => {
+    const staged = await createIssueArtifactHandler({ target: "42", staged: true, max: 2 });
+    expect(await staged.validatePreview({ artifact: { name: "private-name", body: "private-body" } }, {})).toMatchObject({ success: true });
+    expect(await staged({ artifact: { name: "private-name", body: "private-body" } }, {})).toMatchObject({ success: true });
+    const invalid = await createIssueArtifactHandler({ target: "42" });
+    expect(await invalid({ artifact: { name: "private-name", body: "" } }, {})).toMatchObject({ success: false });
+    expect(await invalid({ ...message, repo: "private-owner/private-repo" }, {})).toMatchObject({ success: false });
+    get.mockRejectedValueOnce(Object.assign(new Error("private-verification-error"), { status: 404 }));
+    expect(await invalid(message, {})).toMatchObject({ success: false });
+    request.mockRejectedValueOnce(Object.assign(new Error("private-publication-error"), { status: 403 }));
+    expect(await invalid(message, {})).toMatchObject({ success: false });
+    const unconfirmed = await createIssueArtifactHandler({ target: "42" });
+    request.mockRejectedValueOnce(new Error("private-network-error"));
+    expect(await unconfirmed(message, {})).toMatchObject({ success: false, operation_outcome: "indeterminate" });
+    const logs = global.core.debug.mock.calls.flat().join("\n");
+    for (const event of [
+      "preview validation passed",
+      "staged; publication skipped",
+      "artifact preparation failed",
+      "target unresolved",
+      "issue verification failed (status=404)",
+      "publication rejected (status=403)",
+      "publication unconfirmed (status=unknown)",
+    ]) {
+      expect(logs).toContain(event);
+    }
+    for (const value of ["private-name", "private-body", "private-owner", "private-repo", "private-verification-error", "private-publication-error", "private-network-error"]) {
+      expect(logs).not.toContain(value);
+    }
+  });
 });
 
 describe("create_issue artifacts", () => {
