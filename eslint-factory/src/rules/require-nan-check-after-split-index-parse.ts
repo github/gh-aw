@@ -10,9 +10,10 @@ export const requireNanCheckAfterSplitIndexParseRule = createRule({
       description: "Require NaN validation after parsing a numeric value out of a string.split(...)[index] expression, since malformed delimited strings silently produce NaN that can propagate into API calls.",
     },
     schema: [],
+    hasSuggestions: true,
     messages: {
-      requireNaNCheck:
-        "Numeric value '{{name}}' parsed from a 'split(...)[index]' expression is never validated with Number.isNaN(), isNaN(), Number.isFinite(), isFinite(), or a truthiness check. A malformed delimited string will silently produce NaN, which can then be passed to downstream API calls.",
+      requireNaNCheck: "Numeric value '{{name}}' parsed from a 'split(...)[index]' expression is not validated before use. Check for NaN or use a finite/integer guard; truthiness checks also reject the valid value 0.",
+      insertNaNCheck: "Insert a NaN check for '{{name}}' after the declaration.",
     },
   },
   defaultOptions: [],
@@ -23,8 +24,6 @@ export const requireNanCheckAfterSplitIndexParseRule = createRule({
     // Set of VariableDeclarator nodes for split(...)[index]-derived parses, keyed by node identity
     // so that same-named variables in different scopes are not conflated.
     const unvalidated = new Set<TSESTree.VariableDeclarator>();
-    // Set of VariableDeclarator nodes confirmed to be validated (via isNaN / Number.isNaN or a truthiness guard)
-    const validated = new Set<TSESTree.VariableDeclarator>();
 
     /**
      * Checks whether a given identifier name is locally bound in the current scope chain.
@@ -144,7 +143,7 @@ export const requireNanCheckAfterSplitIndexParseRule = createRule({
         !hasLocalBinding(callee.object, "Number") &&
         !callee.computed &&
         callee.property.type === "Identifier" &&
-        (callee.property.name === "isNaN" || callee.property.name === "isFinite")
+        (callee.property.name === "isNaN" || callee.property.name === "isFinite" || callee.property.name === "isInteger" || callee.property.name === "isSafeInteger")
       ) {
         return true;
       }
@@ -152,19 +151,109 @@ export const requireNanCheckAfterSplitIndexParseRule = createRule({
       return false;
     }
 
-    /**
-     * Marks a bare identifier (or `!identifier`) used as a condition test as validated,
-     * since NaN is falsy and such a truthiness guard rejects it.
-     */
-    function markTruthinessGuard(test: TSESTree.Node): void {
-      let expr = test;
-      while (expr.type === "UnaryExpression" && expr.operator === "!") {
-        expr = expr.argument;
+    // Whether each outcome of an expression proves that the parsed value is not NaN.
+    type Outcomes = { truthy: boolean; falsy: boolean };
+    const neither: Outcomes = { truthy: false, falsy: false };
+
+    function isVariable(node: TSESTree.Node, declaration: TSESTree.VariableDeclarator): boolean {
+      return node.type === "Identifier" && resolveDeclarator(node) === declaration;
+    }
+
+    function outcomes(node: TSESTree.Node, declaration: TSESTree.VariableDeclarator): Outcomes {
+      if (isVariable(node, declaration)) return { truthy: true, falsy: false };
+      if (node.type === "UnaryExpression" && node.operator === "!") {
+        const inner = outcomes(node.argument, declaration);
+        return { truthy: inner.falsy, falsy: inner.truthy };
       }
-      if (expr.type === "Identifier") {
-        const declarator = resolveDeclarator(expr);
-        if (declarator) validated.add(declarator);
+      if (node.type === "LogicalExpression" && (node.operator === "&&" || node.operator === "||")) {
+        const left = outcomes(node.left, declaration);
+        const right = outcomes(node.right, declaration);
+        return node.operator === "&&" ? { truthy: left.truthy || right.truthy, falsy: left.falsy && right.falsy } : { truthy: left.truthy && right.truthy, falsy: left.falsy || right.falsy };
       }
+      if (node.type === "CallExpression" && isIsNaNCall(node) && node.arguments.length === 1 && isVariable(node.arguments[0], declaration)) {
+        const callee = node.callee;
+        const isNan = callee.type === "Identifier" ? callee.name === "isNaN" : callee.type === "MemberExpression" && callee.property.type === "Identifier" && callee.property.name === "isNaN";
+        return isNan ? { truthy: false, falsy: true } : { truthy: true, falsy: false };
+      }
+      if (node.type === "BinaryExpression") {
+        const left = isVariable(node.left, declaration);
+        const right = isVariable(node.right, declaration);
+        if (left && right && (node.operator === "!==" || node.operator === "!=" || node.operator === "===" || node.operator === "==")) {
+          return node.operator === "!==" || node.operator === "!=" ? { truthy: false, falsy: true } : { truthy: true, falsy: false };
+        }
+        if ((left || right) && ["<", "<=", ">", ">="].includes(node.operator)) return { truthy: true, falsy: false };
+        if (["===", "==", "!==", "!="].includes(node.operator)) {
+          const boolean = node.left.type === "Literal" && typeof node.left.value === "boolean" ? node.left : node.right.type === "Literal" && typeof node.right.value === "boolean" ? node.right : null;
+          if (boolean) {
+            const inner = outcomes(boolean === node.left ? node.right : node.left, declaration);
+            const same = (node.operator === "===" || node.operator === "==") === boolean.value;
+            return same ? inner : { truthy: inner.falsy, falsy: inner.truthy };
+          }
+        }
+      }
+      return neither;
+    }
+
+    function exits(node: TSESTree.Node): boolean {
+      if (node.type === "ReturnStatement" || node.type === "ThrowStatement" || node.type === "ContinueStatement" || node.type === "BreakStatement") return true;
+      if (node.type === "BlockStatement" && node.body.length > 0) return exits(node.body[node.body.length - 1]);
+      return false;
+    }
+
+    function functionBoundary(node: TSESTree.Node): TSESTree.Node | undefined {
+      let current: TSESTree.Node | undefined = node;
+      while (current && !["Program", "FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"].includes(current.type)) current = current.parent;
+      return current;
+    }
+
+    function isAssert(node: TSESTree.Node): node is TSESTree.CallExpression {
+      return node.type === "CallExpression" && node.callee.type === "Identifier" && node.callee.name === "assert" && node.arguments.length > 0;
+    }
+
+    function isGuardReference(identifier: TSESTree.Identifier, declaration: TSESTree.VariableDeclarator): boolean {
+      let current: TSESTree.Node = identifier;
+      while (current.parent) {
+        const parent: TSESTree.Node = current.parent;
+        if (parent.type === "IfStatement" && parent.test === current) return outcomes(current, declaration) !== neither;
+        if (parent.type === "ConditionalExpression" && parent.test === current) return outcomes(current, declaration) !== neither;
+        if (isAssert(parent) && parent.arguments[0] === current) return outcomes(current, declaration).truthy;
+        if (parent.type === "LogicalExpression" && parent.left === current) {
+          const result = outcomes(current, declaration);
+          if ((parent.operator === "&&" && result.truthy) || (parent.operator === "||" && (result.falsy || isVariable(current, declaration)))) return true;
+        }
+        if (parent.type !== "UnaryExpression" && parent.type !== "BinaryExpression" && parent.type !== "LogicalExpression" && !(parent.type === "CallExpression" && isIsNaNCall(parent))) return false;
+        if (parent.type === "BinaryExpression" && outcomes(parent, declaration) === neither) return false;
+        current = parent;
+      }
+      return false;
+    }
+
+    function safeAt(identifier: TSESTree.Identifier, declaration: TSESTree.VariableDeclarator): boolean {
+      let current: TSESTree.Node = identifier;
+      while (current.parent && functionBoundary(current) === functionBoundary(declaration)) {
+        const parent: TSESTree.Node = current.parent;
+        if (parent.type === "IfStatement" || parent.type === "ConditionalExpression") {
+          const result = outcomes(parent.test, declaration);
+          if ((parent.consequent === current && result.truthy) || (parent.alternate === current && result.falsy)) return true;
+        }
+        if (parent.type === "LogicalExpression" && parent.right === current) {
+          const result = outcomes(parent.left, declaration);
+          if ((parent.operator === "&&" && result.truthy) || (parent.operator === "||" && result.falsy)) return true;
+        }
+        if (parent.type === "BlockStatement" || parent.type === "Program") {
+          for (const statement of parent.body) {
+            if (statement === current) break;
+            if (statement.range[0] <= declaration.range[1]) continue;
+            if (statement.type === "IfStatement") {
+              const result = outcomes(statement.test, declaration);
+              if ((exits(statement.consequent) && result.falsy) || (statement.alternate && exits(statement.alternate) && result.truthy)) return true;
+            }
+            if (statement.type === "ExpressionStatement" && isAssert(statement.expression) && outcomes(statement.expression.arguments[0], declaration).truthy) return true;
+          }
+        }
+        current = parent;
+      }
+      return false;
     }
 
     return {
@@ -174,30 +263,40 @@ export const requireNanCheckAfterSplitIndexParseRule = createRule({
         }
       },
 
-      CallExpression(node) {
-        // Track any isNaN(x) / Number.isNaN(x) call where x is an identifier
-        if (isIsNaNCall(node) && node.arguments.length === 1 && node.arguments[0].type === "Identifier") {
-          const declarator = resolveDeclarator(node.arguments[0] as TSESTree.Identifier);
-          if (declarator) validated.add(declarator);
-        }
-      },
-
-      IfStatement(node) {
-        markTruthinessGuard(node.test);
-      },
-
-      ConditionalExpression(node) {
-        markTruthinessGuard(node.test);
-      },
-
       "Program:exit"() {
         for (const declaratorNode of unvalidated) {
-          if (!validated.has(declaratorNode)) {
+          const variable = sourceCode.getDeclaredVariables(declaratorNode)[0];
+          const references = variable.references.filter(ref => ref.identifier !== declaratorNode.id);
+          let guarded = false;
+          let unsafe = false;
+          for (const reference of references) {
+            const id = reference.identifier;
+            if (id.type !== "Identifier" || reference.isWrite() || id.range[0] <= declaratorNode.range[1] || functionBoundary(id) !== functionBoundary(declaratorNode)) {
+              unsafe = true;
+            } else if (isGuardReference(id, declaratorNode)) {
+              guarded = true;
+            } else if (!safeAt(id, declaratorNode)) {
+              unsafe = true;
+            }
+          }
+          if (!guarded || unsafe) {
             const name = declaratorNode.id.type === "Identifier" ? declaratorNode.id.name : "";
+            const statement = declaratorNode.parent;
+            const canSuggest =
+              statement?.type === "VariableDeclaration" && statement.declarations.length === 1 && (statement.parent?.type === "Program" || statement.parent?.type === "BlockStatement") && !hasLocalBinding(declaratorNode, "Number");
             context.report({
               node: declaratorNode,
               messageId: "requireNaNCheck",
               data: { name },
+              suggest: canSuggest
+                ? [
+                    {
+                      messageId: "insertNaNCheck",
+                      data: { name },
+                      fix: fixer => fixer.insertTextAfter(statement, `\nif (Number.isNaN(${name})) { throw new Error("Invalid ${name}"); }`),
+                    },
+                  ]
+                : [],
             });
           }
         }
