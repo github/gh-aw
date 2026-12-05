@@ -78,6 +78,12 @@ func isTemplatableStagedExpression(value *TemplatableBool) bool {
 	return value != nil && isExpression(value.String())
 }
 
+// CreatePullRequestReviewConfig supplies credentials only for automated caution reviews.
+type CreatePullRequestReviewConfig struct {
+	GitHubToken string           `yaml:"github-token,omitempty"`
+	GitHubApp   *GitHubAppConfig `yaml:"-"`
+}
+
 // CreatePullRequestsConfig holds configuration for creating GitHub pull requests from agent output
 type CreatePullRequestsConfig struct {
 	BaseSafeOutputConfig           `yaml:",inline"`
@@ -122,6 +128,8 @@ type CreatePullRequestsConfig struct {
 	AllowFullHistoryFetch          bool             `yaml:"allow-full-history-fetch,omitempty"`            // Explicit opt-in to unbounded bundle prerequisite downloads (default: false).
 	AllowWorkflows                 bool             `yaml:"allow-workflows,omitempty"`                     // When true, adds workflows: write to the GitHub App token. Requires safe-outputs.github-app to be configured.
 	CloseOlderConfig               `yaml:",inline"` // Shared close-older settings; Enabled is sourced from close-older-pull-requests.
+
+	Review *CreatePullRequestReviewConfig `yaml:"review,omitempty"`
 }
 
 // parseCreatePullRequestsConfig handles only create-pull-request (singular) configuration.
@@ -228,6 +236,14 @@ func (c *Compiler) parseCreatePullRequestsConfig(outputMap map[string]any) *Crea
 				if headAppMap, ok := headAppData.(map[string]any); ok {
 					createPRLog.Print("Parsed head-github-app from config")
 					config.HeadGitHubApp = parseAppConfig(headAppMap)
+				}
+			}
+			if reviewMap, ok := configData["review"].(map[string]any); ok {
+				if config.Review == nil {
+					config.Review = &CreatePullRequestReviewConfig{}
+				}
+				if appMap, ok := reviewMap["github-app"].(map[string]any); ok {
+					config.Review.GitHubApp = parseAppConfig(appMap)
 				}
 			}
 		},

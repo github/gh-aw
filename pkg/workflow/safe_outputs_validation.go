@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -13,6 +14,32 @@ import (
 var safeOutputsDomainsValidationLog = logger.New("workflow:safe_outputs_domains_validation")
 
 type SafeOutputsURLsPolicy string
+
+func validateCreatePullRequestReview(config *SafeOutputsConfig) error {
+	if config == nil || config.CreatePullRequests == nil || config.CreatePullRequests.Review == nil {
+		return nil
+	}
+	pr := config.CreatePullRequests
+	review := pr.Review
+	hasToken := strings.TrimSpace(review.GitHubToken) != ""
+	if hasToken == (review.GitHubApp != nil) {
+		return errors.New("safe-outputs.create-pull-request.review: configure exactly one of github-token or github-app")
+	}
+	if app := review.GitHubApp; app != nil {
+		for scope, level := range app.Permissions {
+			if scope != "pull-requests" || level != "write" {
+				return errors.New("safe-outputs.create-pull-request.review.github-app.permissions: only pull-requests: write is supported for caution reviews")
+			}
+		}
+		if slices.Contains(app.Repositories, "*") {
+			return errors.New("safe-outputs.create-pull-request.review.github-app.repositories: list target repository names instead of '*'")
+		}
+		if (pr.TargetRepoSlug == "*" || strings.Contains(pr.TargetRepoSlug, "${{")) && len(app.Repositories) == 0 {
+			return errors.New("safe-outputs.create-pull-request.review.github-app.repositories: configure target repository names for a dynamic target-repo")
+		}
+	}
+	return nil
+}
 
 const (
 	SafeOutputsURLsPolicyAllowedOnly         SafeOutputsURLsPolicy = "allowed-only"

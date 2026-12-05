@@ -60,6 +60,30 @@ func (c *Compiler) buildPreambleTokenSteps(data *WorkflowData, outputs map[strin
 			"safe-outputs-head-app-token",
 		)...)
 	}
+	if pr := data.SafeOutputs.CreatePullRequests; pr != nil && pr.Review != nil && pr.Review.GitHubApp != nil {
+		repoSlug := pr.TargetRepoSlug
+		repoName := headRepoNameFromSlug(repoSlug)
+		if repoSlug == "" && hasWorkflowCallTrigger(data.On) {
+			repoSlug = activationTargetRepoExpr
+			repoName = activationTargetRepoNameExpr
+		}
+		reviewTokenSteps := c.buildGitHubAppTokenMintStepForJob(
+			"safe_outputs",
+			pr.Review.GitHubApp,
+			NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionPullRequests: PermissionWrite}),
+			repoName,
+			repoSlug,
+			"Generate GitHub App caution review token",
+			"create-pull-request-review-app-token",
+		)
+		// Review-only authentication failures must not prevent unrelated safe outputs or PR creation.
+		for _, line := range reviewTokenSteps {
+			preambleTokenSteps = append(preambleTokenSteps, line)
+			if strings.HasPrefix(line, stepNameLinePrefix) {
+				preambleTokenSteps = append(preambleTokenSteps, "        continue-on-error: true\n")
+			}
+		}
+	}
 	return preambleTokenSteps
 }
 

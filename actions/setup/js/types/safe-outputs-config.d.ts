@@ -112,6 +112,7 @@ interface AddCommentConfig extends SafeOutputConfig {
  * Configuration for creating pull requests
  */
 interface CreatePullRequestConfig extends SafeOutputConfig {
+  review?: { "github-token"?: string };
   "title-prefix"?: string;
   "body-footer"?: string;
   labels?: string[];
