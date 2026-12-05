@@ -172,7 +172,7 @@ These two commands address different concerns:
 `upgrade` brings the repository's agentic workflow infrastructure up to date with the current version of `gh aw`. It:
 
 1. Self-updates the `gh aw` extension to the latest version
-2. Regenerates the dispatcher agent file (like `gh aw init`)
+2. Refreshes the `agentic-workflows` dispatcher skill and applicable Copilot setup files
 3. Applies codemods to fix deprecated syntax across all workflow markdown files
 4. Updates GitHub Actions versions in `actions-lock.json`
 5. Recompiles all workflows to produce fresh `.lock.yml` files

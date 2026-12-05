@@ -11,7 +11,7 @@ The `gh aw` CLI extension enables developers to create, manage, and execute AI-p
 
 | Command | Description | When to use |
 |---------|-------------|-------------|
-| [`gh aw init`](#init) | Set up your repository for agentic workflows | First time configuring a repo — creates skills, agents, and `.gitattributes` |
+| [`gh aw init`](#init) | Set up your repository for agentic workflows | Install the dispatcher skill and configure `.gitattributes` |
 | [`gh aw doctor`](#doctor) | Run repository and authentication diagnostics | Verifying `gh` auth, repo ownership, or local checkout state before setup work |
 | [`gh aw add-wizard`](#add-wizard) | Add workflows with interactive guided setup | Adding a community workflow and want guided prompts for secrets and auth |
 | [`gh aw add`](#add) | Add workflows from other repositories (non-interactive) | Scripted or CI-based workflow installation without interactive prompts |
@@ -213,12 +213,12 @@ gh aw init --create-pull-request --auto-merge  # Initialize, open a PR, and enab
 
 With `--engine claude`, `--engine codex`, `--engine gemini`, or `--engine pi`, `init` still performs the engine-independent setup and only skips the Copilot-specific artifacts:
 
-| Artifact | Copilot engine | Other engines | Replacement for other engines |
+| Artifact | Explicit `--engine copilot` | Default or other engines | Notes |
 |---|:---:|:---:|---|
 | `.gitattributes` entries for compiled `.lock.yml` files | ✅ | ✅ | Created for every engine unless `--no-gitattributes` is set |
-| Dispatcher skill `.github/skills/agentic-workflows/SKILL.md` | ✅ | ✅ | Not needed — created for every engine; the instructions are plain Markdown that any agent can be pointed at |
+| Dispatcher skill `.github/skills/agentic-workflows/SKILL.md` | ✅ | ✅ | See [using the dispatcher skill](../../reference/custom-agent-for-aw/) |
 | Legacy Agentic Workflows custom agent | Removed | Removed | Use the dispatcher skill |
-| MCP wiring: `.github/mcp.json` and `.github/workflows/copilot-setup-steps.yml` | ✅ | ❌ | Register `gh aw mcp-server` in your own MCP host configuration — see [GH-AW as an MCP Server](/gh-aw/reference/gh-aw-as-mcp-server/) |
+| MCP wiring: `.github/mcp.json` and `.github/workflows/copilot-setup-steps.yml` | ✅ | ❌ | Use `--no-mcp` to skip or [configure the MCP server manually](/gh-aw/reference/gh-aw-as-mcp-server/) |
 
 After `init`, the remaining steps are the same for every engine: pick the engine in workflow frontmatter (`engine: claude`, `engine: codex`, `engine: gemini`, `engine: pi`) and configure that engine's authentication secret. See [AI Engines](/gh-aw/reference/engines/) and [Authentication](/gh-aw/reference/auth/).
 
@@ -397,12 +397,13 @@ gh aw fix --list-codemods              # List available codemods
 
 Without `--write`, no files are modified. With `--write`, `fix` writes the updated
 workflow files, deletes the deprecated `.github/aw/schemas/agentic-workflow.json` and
-obsolete template files under `pkg/cli/templates/` when present, and removes old
-legacy files under `.github/agents/` (including `.agent.md` and `.md` files) and
-`.github/aw/upgrade-agentic-workflow.md` when present. It also refreshes
+obsolete template files under `pkg/cli/templates/` when present, and removes known
+legacy agent files and `.github/aw/upgrade-agentic-workflow.md`. It removes
+`.github/agents/agentic-workflows.md` and `.github/agents/agentic-workflows.agent.md`
+even if the repository has no workflows. It also refreshes
 `.github/skills/agentic-workflows/SKILL.md` when it differs from the bundled
-template. The legacy agent-file cleanup and this
-refresh are skipped when instruction-file updates are disabled.
+template. The cleanup and skill refresh are skipped when instruction-file updates
+are disabled.
 
 Use `--disable-codemod` (repeatable) to skip specific codemod IDs by name. Unlike the `--no-X` flags used elsewhere in the CLI (which toggle boolean options), `--disable-codemod` takes a codemod ID as its value and can be specified multiple times, so the `--no-codemod` pattern does not apply here.
 

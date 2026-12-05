@@ -969,7 +969,7 @@ This is a test workflow.
 	assert.Contains(t, output, "No workflow fixes needed")
 }
 
-func TestFixCommand_WriteUpdatesPromptAndAgentFiles(t *testing.T) {
+func TestFixCommand_WriteRefreshesSkillAndRemovesLegacyAgent(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("Git not available")
 	}
@@ -1027,6 +1027,46 @@ This is a test workflow.
 	assert.NotContains(t, string(skillContent), "local skill change")
 
 	assert.NoFileExists(t, agentPath)
+}
+
+func TestFixCommand_RemovesLegacyDispatcherWithoutWorkflows(t *testing.T) {
+	for _, hasWorkflowDir := range []bool{false, true} {
+		name := "missing workflow directory"
+		if hasWorkflowDir {
+			name = "empty workflow directory"
+		}
+		t.Run(name, func(t *testing.T) {
+			chdirForTest(t, t.TempDir())
+			t.Setenv("GH_AW_WORKFLOWS_DIR", ".github/workflows")
+			require.NoError(t, exec.Command("git", "init", "--quiet").Run())
+			if hasWorkflowDir {
+				require.NoError(t, os.MkdirAll(".github/workflows", 0o755))
+			}
+			require.NoError(t, os.MkdirAll(".github/agents", 0o755))
+			paths := []string{legacyDispatcherAgentPath, legacyDispatcherAgentVariantPath}
+			const otherAgent = ".github/agents/other.agent.md"
+			for _, path := range append(paths, otherAgent) {
+				require.NoError(t, os.WriteFile(path, []byte("existing agent\n"), 0o644))
+			}
+
+			if hasWorkflowDir {
+				dryRun := NewFixCommand()
+				dryRun.SetArgs([]string{})
+				require.NoError(t, dryRun.Execute())
+				for _, path := range paths {
+					assert.FileExists(t, path)
+				}
+			}
+
+			cmd := NewFixCommand()
+			cmd.SetArgs([]string{"--write"})
+			require.NoError(t, cmd.Execute())
+			for _, path := range paths {
+				assert.NoFileExists(t, path)
+			}
+			assert.FileExists(t, otherAgent)
+		})
+	}
 }
 
 func TestFixCommand_DryRunTreatsExistingEmptyDispatcherArtifactsAsUpdates(t *testing.T) {

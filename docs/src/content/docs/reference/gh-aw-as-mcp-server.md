@@ -64,10 +64,10 @@ When validation is enabled, `logs`, `audit`, `audit-diff`, and enabled workflow-
 Configure GitHub Copilot Agent to use gh-aw MCP server:
 
 ```bash wrap
-gh aw init
+gh aw init --engine copilot
 ```
 
-This creates `.github/workflows/copilot-setup-steps.yml` that sets up Go, GitHub CLI, and gh-aw extension before agent sessions start, making workflow management tools available to the agent. MCP server integration is enabled by default. Use `gh aw init --no-mcp` to skip MCP configuration.
+This creates `.github/workflows/copilot-setup-steps.yml` that sets up Go, GitHub CLI, and gh-aw extension before agent sessions start, making workflow management tools available to the agent. Plain `gh aw init` does not enable MCP integration; `--engine copilot` is required.
 
 ## Configuring with Copilot CLI
 
@@ -79,13 +79,13 @@ To add the MCP server in the interactive Copilot CLI session, start `copilot` an
 
 ## Configuring with VS Code
 
-Run `gh aw init` to configure VS Code Copilot Chat:
+Run the following command to configure the MCP server for VS Code Copilot Chat:
 
 ```bash wrap
-gh aw init
+gh aw init --engine copilot
 ```
 
-This creates `.github/mcp.json` and `.github/workflows/copilot-setup-steps.yml`. MCP server integration is enabled by default; use `gh aw init --no-mcp` to skip it.
+This creates `.github/mcp.json` and `.github/workflows/copilot-setup-steps.yml`. Add `--no-mcp` to skip creating both files.
 
 Alternatively, create `.github/mcp.json` manually:
 
