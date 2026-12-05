@@ -853,7 +853,10 @@ function parseToolArgs(args, schemaProperties = {}, stdinContent = null, options
     try {
       parsed = JSON.parse(inlineJsonPayload);
     } catch (err) {
-      throw new Error(`inline JSON argument is not valid JSON: ${getErrorMessage(err)}.${describeRawControlCharacter(inlineJsonPayload, err)} Pass one single-quoted JSON object with newlines encoded as \\n. JSON stdin is also supported with '.'.`, { cause: err });
+      throw new Error(
+        `inline JSON argument is not valid JSON: ${getErrorMessage(err)}.${describeRawControlCharacter(inlineJsonPayload, err)} Pass one single-quoted JSON object with newlines encoded as \\n. JSON stdin is also supported with '.'.`,
+        { cause: err }
+      );
     }
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new Error("inline JSON argument must be a JSON object. Pass one single-quoted JSON object with newlines encoded as \\n. JSON stdin is also supported with '.'.");
