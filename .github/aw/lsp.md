@@ -14,7 +14,7 @@ tools:
     languages: [bash, python, ruby, rust]
 ```
 
-Agent LSP is enabled by default. `structural-diffs: true` only accepts `bash`, `go`, `javascript`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
+Agent LSP is enabled by default. `structural-diffs: true` only accepts `bash`, `go`, `javascript`, `python`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
 
 Rust remains agent-only until the standalone analyzer produces symbol-backed edits in the pinned Linux sandbox. The opt-in acceptance test uses the [rust-analyzer 2026-11-30 Linux x86-64 GNU archive](https://github.com/rust-lang/rust-analyzer/releases/download/2026-11-30/rust-analyzer-x86_64-unknown-linux-gnu.gz) and verifies its SHA-256 before extraction. On an x86-64 Linux runner with the compiler's pinned analysis image already loaded in Docker, run:
 

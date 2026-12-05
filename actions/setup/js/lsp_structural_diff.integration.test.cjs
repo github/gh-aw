@@ -70,6 +70,17 @@ const realServers = [
     before: "File.write('fixture-executed', 'unexpected')\n\ndef keep(value)\n  value + 1\nend\n",
     addition: "\ndef privateFixtureSymbol(value)\n  keep(value) * 2\nend\n",
   },
+  ...[".py", ".pyi"].map(extension => ({
+    languageId: "python",
+    variable: "GH_AW_TEST_PYRIGHT_LSP",
+    version: "pyright 1.1.399",
+    versionCommand: "pyright",
+    args: ["--stdio"],
+    versionArg: "--version",
+    file: `sample${extension}`,
+    before: extension === ".py" ? "def keep(value: int) -> int:\n    return value + 1\n" : "def keep(value: int) -> int: ...\n",
+    addition: extension === ".py" ? "\ndef privateFixtureSymbol(value: int) -> int:\n    return keep(value) * 2\n" : "\ndef privateFixtureSymbol(value: int) -> int: ...\n",
+  })),
 ];
 
 // Vitest discovers this file normally; provisioned servers can also be tested without npm dependencies.
@@ -108,7 +119,12 @@ async function withWorkspace(run) {
 async function collectSnapshot(server, command, text) {
   return withWorkspace(async ({ cwd, env }) => {
     const uri = pathToFileURL(path.join(cwd, server.file)).href;
-    const launch = server.launch ? await server.launch(command, cwd, env) : { command, prefix: [], env };
+    const python = server.languageId === "python";
+    const launch = python
+      ? { command: "/usr/bin/env", prefix: ["PATH=/nonexistent", process.execPath, command], env: { HOME: env.HOME, TMPDIR: env.TMPDIR } }
+      : server.launch
+        ? await server.launch(command, cwd, env)
+        : { command, prefix: [], env };
     const evidence = await collectLspEvidence({
       command: launch.command,
       args: [...launch.prefix, ...server.args],
@@ -117,7 +133,7 @@ async function collectSnapshot(server, command, text) {
       uri,
       languageId: server.languageId,
       text,
-      timeoutMs: server.timeoutMs ?? (server.launch ? 6000 : 12000),
+      timeoutMs: server.timeoutMs ?? (python || server.launch ? 6000 : 12000),
     });
     assert.deepEqual(await fs.readdir(cwd), [], "analysis should read the document overlay, not need a checkout or write a file");
     if (server.launch) assert.deepEqual(await fs.readdir(env.HOME), [], "Bash analysis must not execute the snapshot");
@@ -137,10 +153,14 @@ function assertReplay(changes) {
 for (const server of realServers) {
   const command = process.env[server.variable];
   integrationTest(
-    `${server.languageId}: analyzes isolated didOpen snapshots with the pinned server and replays the resulting diff`,
+    `${server.languageId === "python" ? server.file : server.languageId}: analyzes isolated didOpen snapshots with the pinned server and replays the resulting diff`,
     async () => {
       assert(path.isAbsolute(command), `${server.variable} must be an absolute executable path`);
       const version = await withWorkspace(async ({ cwd, env }) => {
+        if (server.versionCommand) {
+          const args = [path.join(path.dirname(command), server.versionCommand), server.versionArg];
+          return execFileSync(process.execPath, args, { cwd, env, encoding: "utf8", timeout: 5000 }).trim();
+        }
         const launch = server.launch ? await server.launch(command, cwd, env) : { command, prefix: [], env };
         return execFileSync(launch.command, [...launch.prefix, server.versionArg], { cwd, env: { ...launch.env, ...server.env }, encoding: "utf8", timeout: 5000 }).trim();
       });
