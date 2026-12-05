@@ -25,9 +25,23 @@ describe("require-per-page-on-github-list-call", () => {
         `async function f() { await github.rest.issues.listComments(params); }`,
         `async function f() { await github.rest.issues.get({ owner, repo, issue_number: 1 }); }`,
         `async function f() { await github.paginate(github.rest.issues.listComments, { owner, repo }); }`,
+        { code: `github.paginate(github.rest.issues.listComments, { ...context.repo, per_page: 100 });`, options: [{ checkPaginate: true }] },
+        { code: `github.paginate(github.rest.issues.listComments, { ...unknown });`, options: [{ checkPaginate: true }] },
+        { code: `github.paginate(github.rest.repos.listLanguages, { owner, repo });`, options: [{ checkPaginate: true }] },
+        { code: `github.paginate("GET /repos/{owner}/{repo}/issues", { owner, repo });`, options: [{ checkPaginate: true }] },
         `async function f() { await list.listItems({ owner }); }`,
       ],
       invalid: [
+        {
+          code: `github.paginate(github.rest.issues.listComments, { owner, repo });`,
+          options: [{ checkPaginate: true }],
+          errors: [{ messageId: "missingPaginatePerPage", data: { method: "issues.listComments" } }],
+        },
+        {
+          code: `github.paginate(github.rest.issues.listComments, { ...context.repo, per_page: undefined }, mapFn);`,
+          options: [{ checkPaginate: true }],
+          errors: [{ messageId: "missingPaginatePerPage" }],
+        },
         {
           code: `const base = { owner, repo }; const options = { ...base }; github.rest.issues.listComments({ ...options, issue_number: 1 });`,
           errors: [{ messageId: "missingPerPage" }],

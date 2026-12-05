@@ -4,9 +4,9 @@ const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh
 
 const nonPaginatedRestListMethods = new Set(["repos.listLanguages"]);
 
-function isRestListCallee(callee: TSESTree.Expression): string | null {
+function isRestListCallee(callee: TSESTree.Node | undefined): string | null {
   // Matches <client>.rest.<namespace>.list*(...)
-  if (callee.type !== "MemberExpression" || callee.computed || callee.property.type !== "Identifier" || !callee.property.name.startsWith("list")) {
+  if (callee?.type !== "MemberExpression" || callee.computed || callee.property.type !== "Identifier" || !callee.property.name.startsWith("list")) {
     return null;
   }
   const ns = callee.object;
@@ -27,13 +27,14 @@ export const requirePerPageOnGithubListCallRule = createRule({
     docs: {
       description: "Require an explicit per_page on Octokit REST list* calls, otherwise only the default 30 items are returned.",
     },
-    schema: [],
+    schema: [{ type: "object", properties: { checkPaginate: { type: "boolean" } }, additionalProperties: false }],
     messages: {
       missingPerPage: "{{method}}() without per_page returns only the default 30 items. Pass per_page: 100 (and paginate if more results may exist).",
+      missingPaginatePerPage: "Paginating {{method}} without per_page requests only 30 items per page. Pass per_page: 100 to reduce requests.",
     },
   },
-  defaultOptions: [],
-  create(context) {
+  defaultOptions: [{ checkPaginate: false }],
+  create(context, [{ checkPaginate }]) {
     type PageSize = "absent" | "undefined" | "possiblySet";
     const cache = new Map<TSESTree.Node, PageSize>();
 
@@ -77,16 +78,14 @@ export const requirePerPageOnGithubListCallRule = createRule({
 
     return {
       CallExpression(node: TSESTree.CallExpression) {
-        const method = isRestListCallee(node.callee);
-        if (!method || nonPaginatedRestListMethods.has(method) || node.arguments.length !== 1) {
-          return;
-        }
-        const arg = node.arguments[0];
-        if (arg.type !== "ObjectExpression") {
-          return;
-        }
+        const paginate = checkPaginate && node.callee.type === "MemberExpression" && ASTUtils.getPropertyName(node.callee) === "paginate";
+        if (!paginate && node.arguments.length !== 1) return;
+        const method = isRestListCallee(paginate ? node.arguments[0] : node.callee);
+        if (!method || nonPaginatedRestListMethods.has(method)) return;
+        const arg = node.arguments[paginate ? 1 : 0];
+        if (arg?.type !== "ObjectExpression") return;
         if (pageSize(arg) !== "possiblySet") {
-          context.report({ node: node.callee, messageId: "missingPerPage", data: { method } });
+          context.report({ node: node.callee, messageId: paginate ? "missingPaginatePerPage" : "missingPerPage", data: { method } });
         }
       },
     };
