@@ -98,13 +98,14 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 		DownloadPath: "${{ runner.temp }}/gh-aw-lsp-input",
 		StepName:     "Download structural diff snapshots",
 		IfCondition:  "needs.agent.outputs.structural_snapshots == 'true'",
+		StepID:       "download_structural_snapshots",
 	}, c.getActionPin)...)
 	for _, step := range buildLSPAnalysisSetupSteps(data) {
 		for i, line := range step {
 			steps = append(steps, line+"\n")
 			if i == 0 {
 				steps = append(steps,
-					"        if: needs.agent.outputs.structural_snapshots == 'true'\n",
+					"        if: steps.download_structural_snapshots.outcome == 'success'\n",
 					"        continue-on-error: true\n",
 				)
 			}

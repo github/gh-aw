@@ -35,6 +35,7 @@ function isRepositoryPath(filename) {
  * @param {Set<string>} extensions
  */
 function snapshot(workspace, extensions) {
+  if (process.platform !== "linux") throw new Error("Structural diff capture requires Linux guarded reads");
   const deadline = Date.now() + SNAPSHOT_TIMEOUT_MS;
   if (execFileSync("/usr/bin/git", ["rev-parse", "--show-prefix"], localGitOptions(workspace)).toString().trim()) {
     throw new Error("Structural diff capture requires the primary checkout root");
