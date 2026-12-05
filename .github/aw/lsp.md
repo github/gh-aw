@@ -14,7 +14,7 @@ tools:
     languages: [bash, php, python, ruby, rust]
 ```
 
-Agent LSP is enabled by default. `structural-diffs: true` only accepts `go`, `javascript`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
+Agent LSP is enabled by default. `structural-diffs: true` only accepts `go`, `javascript`, `markdown`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
 
 The compiler generates an `lspServers` block for the Copilot CLI and injects install steps for built-in servers.
 
@@ -41,7 +41,7 @@ Each key under `servers` is a server identifier (lowercase, alphanumeric, hyphen
 | `command` | **yes** | Executable name or path for the language server |
 | `args` | no | Command-line arguments passed to the server on startup |
 | `fileExtensions` | **yes** | Map of file extension (with leading `.`) to LSP language ID |
-| `version` | no | Package version to install for a built-in server that supports overrides. For TypeScript, omit it or specify the bundled server version (`"6.1.0"`). |
+| `version` | no | Package version to install for a built-in server that supports overrides. For TypeScript and Markdown, omit it or specify the pinned version. |
 
 ## Built-in Servers
 
@@ -51,6 +51,7 @@ For the server keys below, the compiler injects the install step automatically. 
 |---|---|---|---|
 | `bash` | `5.4.0` | `npm install -g --ignore-scripts bash-language-server@5.4.0` | `bash-language-server` |
 | `go` | `0.18.1` | `go install golang.org/x/tools/gopls@v0.18.1` | `gopls` |
+| `markdown` | `2026-02-08` | Download and SHA-256 verify the pinned Marksman release binary | `marksman` |
 | `php` | `1.14.1` | `npm install -g --ignore-scripts intelephense@1.14.1` | `intelephense` |
 | `python` | `1.1.399` | `npm install -g --ignore-scripts pyright@1.1.399` | `pyright-langserver` |
 | `ruby` | `0.50.0` | `gem install solargraph -v 0.50.0` | `solargraph` |
@@ -59,6 +60,8 @@ For the server keys below, the compiler injects the install step automatically. 
 | `yaml` | `1.15.0` | `npm install -g --ignore-scripts yaml-language-server@1.15.0` | `yaml-language-server` |
 
 The built-in TypeScript server does not resolve versions at runtime. To use a different version, configure a custom server and install it from your own lockfile.
+
+The Markdown server runs `marksman server` for `.md` and `.markdown`. Installation supports glibc Linux (including WSL) and macOS on x64 and ARM64. Structural analysis uses heading evidence from each isolated snapshot without following links or examining fenced code as another language.
 
 The built-in Rust server uses the active `rustup` toolchain rather than a separate package version.
 

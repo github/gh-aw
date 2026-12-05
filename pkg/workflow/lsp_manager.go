@@ -17,9 +17,9 @@ type LSPServerConfig struct {
 	Args           []string          `json:"args,omitempty"`
 	FileExtensions map[string]string `json:"fileExtensions,omitempty"`
 	// Version pins the package version for the language server. When set, it overrides the
-	// built-in default version for known LSP servers. Accepts standard semver version strings
-	// (e.g. "5.3.0") without a leading "v". Has no effect for custom servers not in the
-	// built-in install spec table. TypeScript only supports the bundled lockfile version.
+	// built-in default version for known LSP servers that support overrides. Has no effect
+	// for custom servers not in the built-in install spec table. TypeScript and Markdown
+	// only support their pinned versions.
 	Version string `json:"version,omitempty"`
 }
 
@@ -144,6 +144,8 @@ func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated b
 			if workflowData != nil && isWindowsWSLRunner(workflowData.RunsOn) {
 				step = renderWindowsTypeScriptLSPInstallStep(step)
 			}
+		case language == "markdown":
+			step = generateMarkdownLSPInstallStep(spec.StepName, isolated)
 		case len(spec.NpmPackages) > 0:
 			step = generateNpmLSPInstallStep(spec, effectiveVersion, runInstallScripts, cooldownEnabled, isolated)
 		default:
@@ -302,6 +304,13 @@ var lspInstallSpecs = map[string]lspInstallSpec{
 		StepName:        "Install Go LSP dependencies",
 		DefaultVersion:  "0.18.1",
 		RuntimeID:       "go",
+	},
+	"markdown": {
+		Command:         "marksman",
+		Args:            []string{"server"},
+		AnalysisCommand: "/tools/bin/marksman",
+		Languages:       map[string]map[string]string{"markdown": {".md": "markdown", ".markdown": "markdown"}},
+		StepName:        "Install Markdown LSP dependencies",
 	},
 	"php": {
 		Command:            "intelephense",

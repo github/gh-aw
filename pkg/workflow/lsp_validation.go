@@ -44,6 +44,13 @@ func (c *Compiler) validateLSPSupport(workflowData *WorkflowData) error {
 			)
 		}
 	}
+	if config, ok := manager.servers["markdown"]; ok && config.Version != "" && config.Version != markdownLSPVersion {
+		return NewValidationError(
+			field+".markdown.version", config.Version,
+			"the built-in Markdown language server only supports pinned release "+markdownLSPVersion,
+			fmt.Sprintf("Omit the version or set version: %q.", markdownLSPVersion),
+		)
+	}
 	for _, key := range sliceutil.SortedKeys(manager.servers) {
 		config := manager.servers[key]
 		spec := lspInstallSpecs[key]

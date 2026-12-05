@@ -191,6 +191,7 @@ With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), ser
 | `bash` | Bash Language Server | `.sh`, `.bash`, `.command` | No |
 | `go` | gopls | `.go` | Yes |
 | `javascript` | TypeScript Language Server | `.js`, `.jsx`, `.mjs`, `.cjs` | Yes |
+| `markdown` | Marksman | `.md`, `.markdown` | Yes |
 | `php` | Intelephense | `.php`, `.phtml` | No |
 | `python` | Pyright | `.py`, `.pyi` | No |
 | `ruby` | Solargraph | `.rb`, `.rake`, `.gemspec` | No |
@@ -199,6 +200,8 @@ With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), ser
 | `yaml` | YAML Language Server | `.yaml`, `.yml` | Yes |
 
 JavaScript and TypeScript share an installation from the bundled npm lockfile. Rust uses the runner's `rustup` toolchain rather than a separate server package version.
+
+Markdown uses the [MIT-licensed Marksman release `2026-02-08`](https://github.com/artempyanykh/marksman/releases/tag/2026-02-08). The compiler verifies the binary's SHA-256 digest before installing it at runtime. The installer supports glibc Linux and macOS on x64 and ARM64, including Linux under WSL. No .NET SDK is required, but the native agent environment must provide the system libraries Marksman uses, including ICU on Linux. The release cannot be overridden.
 
 `structural-diffs` defaults to `false` and works independently of native engine LSP support. When it is `true`, every language in `languages` must support structural diffs; the compiler rejects agent-only selections because their installers are not configured for pinned, isolated analysis.
 
