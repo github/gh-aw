@@ -26,6 +26,23 @@ describe("require-parseInt-radix", () => {
       valid: [
         `parseInt(str, 10);`,
         `parseInt(str, 16);`,
+        `parseInt(str, 2);`,
+        `parseInt(str, 36);`,
+        `parseInt(str, 2.9);`,
+        `parseInt(str, "10");`,
+        `parseInt(str, 4294967298);`,
+        `parseInt(str, 1 + 1);`,
+        `parseInt(str, radix);`,
+        `const radix = 0; parseInt(str, radix);`,
+        `parseInt(str, getRadix());`,
+        `parseInt(str, config.radix);`,
+        `parseInt(str, void getRadix());`,
+        `parseInt(str, /radix/);`,
+        `parseInt(str, 2n ** 200000000n);`,
+        `foo(str, 2n ** 200000000n);`,
+        `(0, parseInt)(str, 10);`,
+        `Number[\`parseInt\`](str, 10);`,
+        `Number[\`parse\${suffix}\`](str);`,
         `Number.parseInt(str, 10);`,
         `Number["parseInt"](str, 10);`,
         `globalThis.parseInt(str, 10);`,
@@ -59,6 +76,8 @@ describe("require-parseInt-radix", () => {
         `const global = { parseInt(value) { return value; } }; global.parseInt(value);`,
         `function f(undefined) { parseInt(str, undefined); }`,
         `const NaN = 10; parseInt(str, NaN);`,
+        `function f(parseInt) { (0, parseInt)(str); }`,
+        `function f(Number) { (0, Number[\`parseInt\`])(str); }`,
       ],
       invalid: [],
     });
@@ -186,6 +205,40 @@ describe("require-parseInt-radix", () => {
         {
           code: `global.parseInt(str, 0);`,
           errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `global.parseInt(str, 10);` }] }],
+        },
+      ],
+    });
+  });
+
+  it("invalid: static radices use ToInt32 and suggestions replace the radix", () => {
+    const radices = ["", "false", `"0"`, "1", "37", "-1", "0x0", "0.5", "void 0", "true", '"foo"', "2 ** 32", "1 + 0", "1n"];
+    cjsRuleTester.run("require-parseInt-radix", requireParseIntRadixRule, {
+      valid: [],
+      invalid: radices.map(radix => {
+        const expression = radix === "" ? `""` : radix;
+        return {
+          code: `parseInt(str, ${expression});`,
+          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }],
+        };
+      }),
+    });
+  });
+
+  it("invalid: template properties and sequence callees are recognized", () => {
+    cjsRuleTester.run("require-parseInt-radix", requireParseIntRadixRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `Number[\`parseInt\`](str);`,
+          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `Number[\`parseInt\`](str, 10);` }] }],
+        },
+        {
+          code: `(0, parseInt)(str);`,
+          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `(0, parseInt)(str, 10);` }] }],
+        },
+        {
+          code: `(0, Number[\`parseInt\`])(str, 37);`,
+          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `(0, Number[\`parseInt\`])(str, 10);` }] }],
         },
       ],
     });
