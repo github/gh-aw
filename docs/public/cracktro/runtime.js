@@ -3,11 +3,13 @@
 // Classic script (no build, works from file://); load it before the deck script that calls CracktroDeck.create(config).
 // It owns the stage, band headers, dock chrome, navigation, URL hash, search, slide map and animated background.
 (() => {
+  // this script's URL, readable only while it runs: lazily loaded engine files (pdf.js) sit beside it
+  const RUNTIME_SRC = /** @type {HTMLScriptElement | null} */ document.currentScript?.src || "";
   // ---------- helpers ----------
   const h = (tag, attrs = {}, ...kids) => {
     const el = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
-      if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+      if (k === "style" && typeof v === "object") for (const [p, x] of Object.entries(v)) p.startsWith("--") ? el.style.setProperty(p, x) : (el.style[p] = x);
       else if (k.startsWith("--")) el.style.setProperty(k, v);
       else if (k in el && k !== "class") el[k] = v;
       else el.setAttribute(k, v);
@@ -37,7 +39,7 @@
   const evidenceCfg = new WeakMap(); // button -> config, so a linked presenter or audience window opens the same panel
   /** @param {CracktroDeck.Evidence} cfg */
   const evidence = cfg => {
-    const { kind, title, lines, first, mark = [], href } = cfg || /** @type {any} */ ({});
+    const { kind, title, lines, first, mark = [], href } = cfg || /** @type {any} */ {};
     const fail = why => {
       throw new Error(`CracktroDeck.evidence: ${why}`);
     };
@@ -65,6 +67,80 @@
       '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/><path d="m10 12-2 2 2 2M14 12l2 2-2 2"/></svg>';
     return b;
   };
+
+  // Phone dialog: phone(cfg) opens a full-screen phone (GitHub app chat) showing one user message, e.g. the prompt that
+  // started a workflow. The phone slides down over a blue-glow dot-grid backdrop and back up on close before detaching.
+  // While open, the rest of the page is inert and a capturing keydown listener swallows deck keys (Esc closes, Tab cycles
+  // its controls); the overlay stops click and touch propagation, so swipes and clicks never reach the deck.
+  const phoneEl = h("div", { class: "awd", role: "dialog", "aria-modal": "true" });
+  let phoneBack = null,
+    phoneInert = [],
+    phoneT = 0,
+    phoneKeys = false;
+  const phoneClose = () => {
+    if (!phoneEl.classList.contains("on")) return;
+    phoneEl.classList.remove("on");
+    phoneT = setTimeout(() => phoneEl.remove(), 500);
+    for (const el of phoneInert) el.inert = false;
+    phoneInert = [];
+    phoneBack?.focus?.();
+  };
+  /** @param {CracktroDeck.Phone} cfg */
+  const phone = cfg => {
+    const { title, subtitle, chip, message, reply, label = "Message", time = "9:41" } = cfg || /** @type {any} */ {};
+    if (!title) throw new Error("CracktroDeck.phone: title is required");
+    if (typeof message !== "string" || !message) throw new Error("CracktroDeck.phone: message must be a non-empty string");
+    if (!phoneKeys) {
+      phoneKeys = true;
+      phoneEl.addEventListener("click", e => (e.stopPropagation(), e.target === phoneEl && phoneClose()));
+      for (const t of ["touchstart", "touchend"]) phoneEl.addEventListener(t, e => e.stopPropagation(), { passive: true });
+      addEventListener(
+        "keydown",
+        e => {
+          if (!phoneEl.classList.contains("on")) return;
+          e.stopImmediatePropagation();
+          if (e.key === "Escape") (e.preventDefault(), phoneClose());
+          else if (e.key === "Tab") {
+            const f = [...phoneEl.querySelectorAll("button, [tabindex='0']")],
+              i = f.indexOf(document.activeElement);
+            e.preventDefault();
+            f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
+          }
+        },
+        true
+      );
+    }
+    if (!phoneEl.classList.contains("on")) phoneBack = document.activeElement;
+    phoneEl.setAttribute("aria-label", label);
+    const close = h("button", { type: "button", class: "awd-x", "aria-label": "Close", "aria-keyshortcuts": "Escape", title: "Close (Esc)", onclick: phoneClose }, "Done");
+    phoneEl.replaceChildren(
+      h(
+        "div",
+        { class: "awd-ph" },
+        h("div", { class: "awd-st", "aria-hidden": "true" }, h("span", {}, time), h("i", { class: "awd-di" }), h("span", { class: "awd-sig" }, "▂▄▆ ◔")),
+        h("div", { class: "awd-nav" }, h("span", { class: "awd-bk", "aria-hidden": "true" }, "‹"), h("div", { class: "awd-tt" }, h("b", {}, title), subtitle ? h("small", {}, ` · ${subtitle}`) : null), close),
+        h(
+          "div",
+          { class: "awd-chat", tabindex: "0", role: "region", "aria-label": label },
+          h("div", { class: "awd-me" }, chip ? h("span", { class: "awd-chip" }, chip) : null, message),
+          reply ? h("div", { class: "awd-bot" }, h("span", { class: "awd-av" }, reply.avatar ?? "✦"), h("div", {}, h("b", {}, reply.name ?? "Copilot"), h("p", {}, reply.text))) : null
+        ),
+        h("i", { class: "awd-home" })
+      )
+    );
+    clearTimeout(phoneT);
+    if (!phoneEl.classList.contains("on")) {
+      phoneInert = [...document.body.children].filter(el => el instanceof HTMLElement).filter(el => el !== phoneEl && !el.inert);
+      for (const el of phoneInert) el.inert = true;
+    }
+    document.body.append(phoneEl);
+    phoneEl.offsetWidth; // commit the off-screen state so the phone slides down
+    phoneEl.classList.add("on");
+    close.focus({ preventScroll: true });
+    return phoneClose;
+  };
+  phone.close = phoneClose;
+  phone.isOpen = () => phoneEl.classList.contains("on");
 
   // Fallbacks for decks that omit a theme, band label or sound service.
   // pattern: "grid" | "dots" | "cross" | "lines" | "none"; glow scales the drifting glows (0 hides them); drift scales their speed.
@@ -278,13 +354,22 @@
   const awFg = n => awBrand(n).fg;
   const awMark = n => awBrand(n).mark || "#f0f6fc";
   const awAvatarStyle = n => ({ background: awBrand(n).bg, boxShadow: awBrand(n).ring ? `inset 0 0 0 2px ${awBrand(n).ring}` : "" });
+  // Engine policy: the layout's `engines` setting, mirrored into the page as <meta name="cracktro-engines" content="...">.
+  // "workflow" (default, also when the tag is missing) draws each workflow with the engine it declares;
+  // "random" draws a seeded engine per slide for engine diversity.
+  /** @type {CracktroDeck.EnginesMode | ""} */
+  let awEnginesMode = "";
+  /** @returns {CracktroDeck.EnginesMode} */
+  const awEnginesPolicy = () => awEnginesMode || (awEnginesMode = document.querySelector('meta[name="cracktro-engines"]')?.getAttribute("content")?.trim() === "random" ? "random" : "workflow");
   // A deterministic engine sequence (mulberry32 over the engine list): the same seed draws the same engines on every
-  // load, so a deck can show engine diversity without slides changing between runs.
-  /** @param {number} [seed] @param {readonly string[]} [list] @returns {() => string} */
+  // load. Each call takes the workflow's declared engine: `workflow` mode returns it (copilot when omitted), `random`
+  // mode ignores it and advances the sequence, so a deck switches policy without changing its slides.
+  /** @param {number} [seed] @param {readonly string[]} [list] @returns {(engine?: string) => string} */
   const awPickEngine = (seed = 0x6a77, list = AW_ENGINES) => {
     let a = seed | 0;
-    return () => {
+    return engine => {
       a = (a + 0x6d2b79f5) | 0;
+      if (awEnginesPolicy() === "workflow") return engine || "copilot";
       let t = Math.imul(a ^ (a >>> 15), 1 | a);
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return list[Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * list.length)];
@@ -307,8 +392,7 @@
   const awBadge = ({ x, y, r = 34, engine = "copilot", icon = engine, size = r + 4, dy = icon === engine ? 1 : 0, fill = icon === engine ? awFg(engine) : "#f0f6fc" }) =>
     `<circle cx="${x}" cy="${y}" r="${r}" ${awDisc(engine)}/>${awIcon(icon, x, y + dy, size, fill)}`;
   /** @param {CracktroDeck.AwAgent} o */
-  const awAgent = ({ id, x, y, w, label, engine = "copilot", cls }) =>
-    awNode("fm-task", { id, cls }) + (w ? awPill({ x, y, w, label: label ?? AW_NAMES[engine] ?? engine }) : "") + awBadge({ x, y, engine }) + "</g>";
+  const awAgent = ({ id, x, y, w, label, engine = "copilot", cls }) => awNode("fm-task", { id, cls }) + (w ? awPill({ x, y, w, label: label ?? AW_NAMES[engine] ?? engine }) : "") + awBadge({ x, y, engine }) + "</g>";
   let awClipN = 0;
   const awAvatarClip = id => `<clipPath id="${id}" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>`;
   /** @param {CracktroDeck.AwPerson} o */
@@ -395,8 +479,8 @@
   /** @param {CracktroDeck.AwProcessOptions} o @returns {CracktroDeck.AwProcess} */
   const awProcess = o => {
     const { svg: root, seq, start = 900, step = 1000, hold = 1200, first, lane = {}, lanePrefix = "", clear = ["on", "hot"], stages = {}, arrive = 0.8 } = o;
-    const $ = (/** @type {string} */ id) => /** @type {SVGElement} */ (root.querySelector("#" + id));
-    const dot = /** @type {SVGElement} */ (o.dot || root.querySelector(".fm-dot"));
+    const $ = (/** @type {string} */ id) => /** @type {SVGElement} */ root.querySelector("#" + id);
+    const dot = /** @type {SVGElement} */ o.dot || root.querySelector(".fm-dot");
     const resolve = o.resolve || (id => id);
     const colour = o.colour || (p => (p.classList.contains("b") ? "#4493f8" : "#ab7df8"));
     const pop = o.pop || (() => {});
@@ -408,7 +492,7 @@
       popK = -1;
     /** @param {string | readonly string[]} nids */
     const light = nids => {
-      for (const n of [].concat(/** @type {any} */ (nids))) {
+      for (const n of [].concat(/** @type {any} */ nids)) {
         const id = resolve(n, cyc);
         $(id).classList.add("on");
         if (id in lane) $(lanePrefix + lane[id]).classList.add("on");
@@ -452,7 +536,7 @@
         if (fn) fn(f, k, c);
         return;
       }
-      const p = /** @type {SVGGeometryElement} */ (/** @type {unknown} */ ($(resolve(/** @type {string} */ (eid), c)))),
+      const p = /** @type {SVGGeometryElement} */ /** @type {unknown} */ $(resolve(/** @type {string} */ eid, c)),
         q = p.getPointAtLength(p.getTotalLength() * awEase(Math.min(1, f / arrive)));
       p.classList.add("hot");
       if (dot.style.opacity !== "1") pop(0);
@@ -492,7 +576,7 @@
   /** @param {CracktroDeck.AwCuesOptions} o @returns {CracktroDeck.AwCues} */
   const awCues = o => {
     const root = o.svg,
-      dot = /** @type {SVGElement} */ (o.dot || root.querySelector(".fm-dot")),
+      dot = /** @type {SVGElement} */ o.dot || root.querySelector(".fm-dot"),
       pop = o.pop || (() => {});
     /** @type {[number, () => void][]} */
     let ev = [],
@@ -503,7 +587,7 @@
     const cues = {
       at: (ms, fn) => void ev.push([ms, fn]),
       flight(ms, id, dur, col, k = 0) {
-        const p = /** @type {SVGGeometryElement} */ (/** @type {unknown} */ (root.querySelector("#" + id)));
+        const p = /** @type {SVGGeometryElement} */ /** @type {unknown} */ root.querySelector("#" + id);
         cues.at(ms, () => {
           fly = { p, start: ms, dur, col };
           p.classList.add("hot");
@@ -701,8 +785,7 @@
   /** @type {CracktroDeck.PeopleMode | ""} */
   let awPeopleMode = "";
   /** @returns {CracktroDeck.PeopleMode} */
-  const awPeople = () =>
-    awPeopleMode || (awPeopleMode = document.querySelector('meta[name="cracktro-people"]')?.getAttribute("content")?.trim() === "github" ? "github" : "mascots");
+  const awPeople = () => awPeopleMode || (awPeopleMode = document.querySelector('meta[name="cracktro-people"]')?.getAttribute("content")?.trim() === "github" ? "github" : "mascots");
   const AW_MASCOT_NAMES = { mona: "Mona", ducky: "Ducky" };
   // Avatar base for `people: github` only; mascot decks never request it.
   const AW_GITHUB = "https://github.com/";
@@ -886,9 +969,7 @@
   /** @param {CracktroDeck.AwHistoryOptions} o @returns {CracktroDeck.AwHistory} */
   const awHistory = o => {
     const { width = 1920, height = 700, start = 260, axis = Math.round(height / 2), stems = [44, 196], minGap = 170, maxGap = 560, scale = 30, speed = 220, lead = 0.62, label, onEvent, onProgress } = o;
-    const evs = o.events
-      .map((e, i) => ({ ...e, day: awDay(e.date), x: 0, up: false, lv: 1, on: false, el: /** @type {HTMLElement | null} */ (null), src: i }))
-      .sort((a, b) => a.day - b.day || a.src - b.src);
+    const evs = o.events.map((e, i) => ({ ...e, day: awDay(e.date), x: 0, up: false, lv: 1, on: false, el: /** @type {HTMLElement | null} */ null, src: i })).sort((a, b) => a.day - b.day || a.src - b.src);
     if (!evs.length) throw new Error("CracktroDeck.aw.history: no events");
     for (const e of evs) if (!Number.isFinite(e.day)) throw new Error(`CracktroDeck.aw.history: invalid date "${e.date}"`);
     let x = start;
@@ -942,7 +1023,14 @@
         "div",
         { class: `hs-card ${e.up ? "up" : "down"}${e.big ? " big" : ""}`, style: `${e.up ? "bottom" : "top"}:${stem}px` },
         face ? awFace(face, "hs-face") : null,
-        h("div", { class: "hs-txt" }, h("time", { datetime: new Date(e.day * 864e5).toISOString().slice(0, 10) }, fmtDay(e.day)), h("b", {}, e.title), e.sub ? h("span", {}, e.sub) : null, face ? h("span", { class: "hs-who" }, face.label) : null)
+        h(
+          "div",
+          { class: "hs-txt" },
+          h("time", { datetime: new Date(e.day * 864e5).toISOString().slice(0, 10) }, fmtDay(e.day)),
+          h("b", {}, e.title),
+          e.sub ? h("span", {}, e.sub) : null,
+          face ? h("span", { class: "hs-who" }, face.label) : null
+        )
       );
       e.el = h("div", { class: "hs-ev", style: `left:${e.x}px${e.color ? `;--c:${e.color}` : ""}` }, h("i", { class: `hs-stem ${e.up ? "up" : "down"}`, style: `height:${stem}px` }), h("i", { class: "hs-dot" }), card);
       track.append(e.el);
@@ -1031,7 +1119,7 @@
       play(on = !auto) {
         auto = on;
         if (on) {
-          if (k >= stops.length - 1 && px >= end) go(-1), (px = target);
+          if (k >= stops.length - 1 && px >= end) (go(-1), (px = target));
           k = -1;
           while (k + 1 < stops.length && stops[k + 1] <= px) k++;
           target = end;
@@ -1039,8 +1127,8 @@
       },
       key(e) {
         if (e.metaKey || e.ctrlKey || e.altKey) return false;
-        if (e.key === "a" || e.key === "A") return api.play(), true;
-        if (e.key === ".") return go(stops.length - 1), (auto = false), true;
+        if (e.key === "a" || e.key === "A") return (api.play(), true);
+        if (e.key === ".") return (go(stops.length - 1), (auto = false), true);
         return false;
       },
       at: () => k,
@@ -1064,7 +1152,7 @@
     const q = (/** @type {number} */ f) => nz[Math.floor(f * (nz.length - 1))] ?? 1;
     const cuts = [q(0.25), q(0.5), q(0.75)];
     const level = (/** @type {number} */ c) => (c <= 0 ? 0 : c <= cuts[0] ? 1 : c <= cuts[1] ? 2 : c <= cuts[2] ? 3 : 4);
-    const sums = counts.reduce((a, c, i) => (a.push((a[i - 1] ?? 0) + c), a), /** @type {number[]} */ ([]));
+    const sums = counts.reduce((a, c, i) => (a.push((a[i - 1] ?? 0) + c), a), /** @type {number[]} */ []);
     const wd = new Date(day0 * 864e5).getUTCDay(),
       step = cell + gap,
       weeks = Math.ceil((n + wd) / 7),
@@ -1075,7 +1163,7 @@
     svgEl.setAttribute("width", String(w));
     svgEl.setAttribute("height", String(ht));
     svgEl.setAttribute("aria-hidden", "true");
-    const cells = /** @type {SVGRectElement[]} */ ([...svgEl.children]);
+    const cells = /** @type {SVGRectElement[]} */ [...svgEl.children];
     const nf = new Intl.NumberFormat("en-US");
     const num = h("b", {}, "0");
     const fmt = (/** @type {number} */ d) => {
@@ -1115,7 +1203,7 @@
   const aw = Object.freeze({
     engines: Object.freeze([...AW_ENGINES]),
     names: Object.freeze({ ...AW_NAMES }),
-    brands: /** @type {CracktroDeck.AW["brands"]} */ (Object.freeze(Object.fromEntries(Object.entries(AW_BRAND).map(([k, v]) => [k, Object.freeze({ ...v })])))),
+    brands: /** @type {CracktroDeck.AW["brands"]} */ Object.freeze(Object.fromEntries(Object.entries(AW_BRAND).map(([k, v]) => [k, Object.freeze({ ...v })]))),
     icons: Object.freeze(Object.fromEntries(Object.entries(AW_ICONS).map(([k, v]) => [k, Object.freeze([...v])]))),
     avatars: Object.freeze({ ...AW_AVATARS }),
     esc: awEsc,
@@ -1126,6 +1214,7 @@
     mark: awMark,
     avatarStyle: awAvatarStyle,
     pickEngine: awPickEngine,
+    enginesMode: awEnginesPolicy,
     grid: awGrid,
     icon: awIcon,
     iconSvg: awIconSvg,
@@ -1183,7 +1272,10 @@
       fbG = null,
       wetG = null,
       tr = 0, // semitone shift for tone/bell/pad while a band's music is scheduled
-      sk = {}, // the active skin's sound style (theme()): { wave, bell, detune, transpose, music, echo, volume }
+      sk = {}, // the active skin's sound style (theme()): { wave, bell, detune, transpose, music, echo, volume, ui }
+      ui = null, // button-feedback bus into `dry`, scaled by the skin's `ui` and `volume`
+      bus = null, // set while a ui sound schedules its events, so they land on the ui bus
+      played = 0, // sounds requested so far; a click that already made one gets no extra button tick
       cueSince = 0,
       noiseBuf = null;
     const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
@@ -1194,13 +1286,14 @@
       master.gain.value = 0.5 * Math.max(0, sk.volume ?? 1);
       fbG.gain.value = Math.min(0.85, 0.38 * echo);
       wetG.gain.value = 0.32 * echo;
+      ui.gain.value = Math.max(0, sk.ui ?? 1) * Math.max(0, sk.volume ?? 1);
     };
     const init = () => {
       if (ac) {
         if (ac.state === "suspended") ac.resume();
         return ac;
       }
-      const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
+      const AC = window.AudioContext || /** @type {any} */ window.webkitAudioContext;
       if (!AC) return null;
       ac = new AC();
       master = ac.createGain();
@@ -1230,6 +1323,8 @@
       comp.connect(ac.destination);
       fbG = fb;
       wetG = wet;
+      ui = ac.createGain();
+      ui.connect(dry);
       mix();
       return ac;
     };
@@ -1391,8 +1486,8 @@
     const schedule = (events, t0) => {
       for (const e of events) {
         const t = t0 + (e.at || 0),
-          bus = e.dry ? dry : out,
-          dest = e.pan != null ? pan(e.pan, bus) : bus;
+          to = bus || (e.dry ? dry : out),
+          dest = e.pan != null ? pan(e.pan, to) : to;
         if (e.voice === "pad") {
           pad([].concat(e.note), t, e.dur ?? 2, e.vol, e.type, e.cutoff, dest);
           continue;
@@ -1404,6 +1499,7 @@
       }
     };
     const play = fn => {
+      played++;
       if (muted || !init()) return;
       fn(ac.currentTime + 0.01);
     };
@@ -1427,6 +1523,9 @@
       },
       get dry() {
         return dry;
+      },
+      get ui() {
+        return ui;
       },
       get style() {
         return sk;
@@ -1466,6 +1565,18 @@
       })();
     const run = (x, t, args) => (typeof x === "function" ? x(t, ...args) : schedule(x, t));
     const MUSIC = spec.music || {};
+    // Button feedback (sfx.ui(kind)): subtle by default, a soft tick for a press and a short blip up or down for a
+    // toggle turned on or off. `spec.ui` replaces kinds (event lists or (t, kind) functions) or, false, drops them;
+    // events land on the echo-free ui bus, which outlives slide changes and follows the skin's `ui` and `volume`.
+    const UI =
+      spec.ui === false
+        ? null
+        : {
+            press: [{ voice: "click", hz: 2400, vol: 0.03, q: 5 }],
+            on: t => (click(t, 2600, 0.025, 5, ui), osc(sk.wave || "triangle", 1320, t, 0.05, 0.012, { f1: 1760, dest: ui })),
+            off: t => (click(t, 1800, 0.025, 5, ui), osc(sk.wave || "triangle", 1320, t, 0.05, 0.012, { f1: 990, dest: ui })),
+            ...(spec.ui || {}),
+          };
     const api = {
       unlock: init,
       cut,
@@ -1492,6 +1603,22 @@
           tone(dir > 0 ? m : m - 5, t, { type: "square", dur: 0.18, vol: 0.06, cutoff: 4200, detune: 4 });
           tone(dir > 0 ? m + 12 : m - 17, t + 0.06, { type: "triangle", dur: 0.25, vol: 0.05, cutoff: 5000, detune: 2 });
         }),
+      ui(kind = "press") {
+        const body = UI && (UI[kind] || UI.press);
+        if (!body || sk.ui === 0 || sk.ui === false) return;
+        play(t => {
+          bus = ui;
+          try {
+            run(body, t, [kind]);
+          } finally {
+            bus = null;
+          }
+        });
+      },
+      // how many sounds were requested; create() compares it around a click to avoid doubling feedback
+      get played() {
+        return played;
+      },
       // runtime skin hook (CracktroDeck create `skins[*].sound`): restyles voices, music and mix live
       theme(o) {
         sk = o || {};
@@ -1514,7 +1641,7 @@
     // closer than that many seconds; `always` plays past the in-slide cue window (timers, alarms).
     for (const [name, s] of Object.entries(spec.sounds || {})) {
       /** @type {{ events?: CracktroDeck.SynthEvent[], play?: (t: number, ...args: any[]) => void, gap?: number, always?: boolean }} */
-      const o = Array.isArray(s) || typeof s === "function" ? { play: /** @type {any} */ (s) } : s,
+      const o = Array.isArray(s) || typeof s === "function" ? { play: /** @type {any} */ s } : s,
         body = o.play || o.events,
         gap = o.gap || 0;
       let last = -Infinity;
@@ -1619,6 +1746,8 @@
      crossing groups: vertical push, up going forward and down going back (same duration and easing) */
   .slide.active { visibility: visible; pointer-events: auto; animation: slide-in .8s cubic-bezier(.26,.86,.44,.985) both; }
   .slide.leaving { visibility: visible; animation: slide-out .8s cubic-bezier(.26,.86,.44,.985) both; }
+  /* a slide left at a later step keeps children that set visibility: visible themselves; clip them out */
+  .slide:not(.active):not(.leaving) { clip-path: inset(50%); }
   /* hidden slides stay in the DOM: pause their (often infinite) animations so off-screen loops cost no frames until shown */
   .slide:not(.active):not(.leaving) *, .slide:not(.active):not(.leaving) *::before, .slide:not(.active):not(.leaving) *::after { animation-play-state: paused !important; }
   @keyframes slide-in { from { transform: translateX(var(--dx, 100%)); } to { transform: none; } }
@@ -2075,6 +2204,9 @@
   .shr-sel { flex: 1; min-width: 0; cursor: pointer; }
   .shr-l { display: flex; flex-wrap: wrap; gap: 8px; }
   .shr-in { flex: 1; min-width: 200px; font-weight: 500; color: #9198a1; }
+  .shr-pg { flex: 0 1 220px; min-width: 120px; color: #c9d1d9; }
+  .shr-pg[aria-invalid="true"] { border-color: #db6d28; }
+  #shr-pages-of { font-weight: 500; letter-spacing: 0; }
   .shr-code { flex-basis: 100%; line-height: 1.45; resize: vertical; word-break: break-all; }
   .shr [hidden] { display: none; }
   .shr-seg { display: inline-flex; align-self: flex-start; padding: 3px; gap: 3px; border: 1px solid #3d444d; border-radius: 8px; background: #151b23; }
@@ -2088,6 +2220,11 @@
   .shr-db { cursor: pointer; }
   .shr-db:hover { color: #f0f6fc; border-color: #9198a1; }
   .shr-db.go { color: #0d1117; background: #4493f8; border-color: #4493f8; }
+  .shr-db:disabled { opacity: .55; cursor: progress; }
+  .shr-pdf-s { margin: 0; min-height: 1.4em; font: 500 12px/1.4 var(--mono); color: #9198a1; }
+  .shr-pdf-s.err { color: #ffa657; }
+  .shr-pdf-p { width: 100%; height: 6px; border-radius: 999px; overflow: hidden; background: #151b23; border: 1px solid #3d444d; }
+  .shr-pdf-p i { display: block; height: 100%; width: 0; background: #4493f8; }
   .shr :is(.shr-sel, .shr-in, .shr-db):focus-visible { outline: 3px solid #ab7df8; outline-offset: 2px; }
   body.light .shr { background: #f6f8fa; color: #1f2328; border-color: #9ea7b3; }
   body.light :is(.shr-o, .shr-sel, .shr-in, .shr-db) { background: #ffffff; border-color: #9ea7b3; color: #1f2328; }
@@ -2098,6 +2235,10 @@
   body.light .shr-seg label { color: #59636e; }
   body.light .shr-seg label:has(input:checked) { color: #ffffff; background: #0969da; }
   body.light .shr-note b { color: #1f2328; }
+  body.light .shr-pdf-s { color: #59636e; }
+  body.light .shr-pdf-s.err { color: #bc4c00; }
+  body.light .shr-pdf-p { background: #ffffff; border-color: #9ea7b3; }
+  body.light .shr-pdf-p i { background: #0969da; }
   /* --- break timer (Ctrl+3 or the slide map): ZoomIt-style full-screen countdown; the ring empties, then a dashed orange ring counts the overtime --- */
   .tmr { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; --c: #4493f8;
     background: #0d1117eb; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: #f0f6fc; font-family: var(--sans); z-index: 20; }
@@ -2280,6 +2421,34 @@
   body.light .tourp button { border-color: #9ea7b3; background: #e6eaefcc; color: #424a53; }
   body.light .tourp-t { color: #1f2328; }
   body.light .tourp-b i { color: #0969da; }
+  /* --- phone dialog: phone(cfg) shows one user message in a full-screen phone (GitHub app chat) --- */
+  .awd { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; overflow: hidden; background: #010409eb; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); opacity: 0; pointer-events: none; transition: opacity .45s ease; }
+  .awd.on { opacity: 1; pointer-events: auto; }
+  /* backdrop: a Copilot-blue glow behind the phone over a dot grid fading to the edges; both swell in as the dialog opens */
+  .awd::before, .awd::after { content: ""; position: absolute; inset: 0; transition: transform 1s cubic-bezier(.16,1,.3,1), opacity .8s ease; }
+  .awd::before { background: radial-gradient(ellipse 60% 75% at 50% 45%, #1f6feb66, #8957e526 50%, transparent 80%); transform: scale(.6); opacity: 0; }
+  .awd::after { background: radial-gradient(#4493f859 1.3px, transparent 2px) 50% 50% / 28px 28px; mask: radial-gradient(ellipse 85% 85% at 50% 50%, #000 25%, transparent 85%); transform: scale(1.15); opacity: 0; }
+  .awd.on::before, .awd.on::after { transform: none; opacity: 1; }
+  .awd-ph { position: relative; display: flex; flex-direction: column; height: min(94vh, 980px); aspect-ratio: 9 / 16; max-width: 94vw; background: #0d1117; border: 10px solid #1c1c1e; border-radius: 46px; box-shadow: 0 0 0 2px #3d444d, 0 0 90px 10px #1f6feb40, 0 40px 120px #000c; font: 400 clamp(15px, 2vh, 19px)/1.5 var(--sans); color: #f0f6fc; z-index: 1; transform: translateY(calc(-50vh - 60%)); transition: transform .4s cubic-bezier(.55,0,.75,.2); }
+  .awd-ph::before, .awd-ph::after { content: ""; position: absolute; width: 4px; border-radius: 2px; background: #3d444d; }
+  .awd-ph::before { right: -16px; top: 22%; height: 9%; }
+  .awd-ph::after { left: -16px; top: 16%; height: 16%; background: linear-gradient(#3d444d 0 42%, transparent 0 58%, #3d444d 0); }
+  .awd-st { display: flex; justify-content: space-between; align-items: center; padding: 8px 26px 2px; font-size: .75em; font-weight: 600; }
+  .awd-di { width: 84px; height: 24px; border-radius: 14px; background: #000; }
+  .awd-sig { font-size: .8em; letter-spacing: .1em; }
+  .awd-home { position: absolute; left: 33%; right: 33%; bottom: 7px; height: 4px; border-radius: 2px; background: #f0f6fc; pointer-events: none; }
+  .awd.on .awd-ph { transform: none; transition: transform .75s cubic-bezier(.22,1.25,.36,1) .05s; }
+  @media (prefers-reduced-motion: reduce) { .awd::before, .awd::after, .awd-ph, .awd.on .awd-ph { transform: none; transition: opacity .2s; } }
+  .awd-nav { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid #262c36; font-size: .9em; }
+  .awd-bk { color: #4493f8; font-size: 1.3em; line-height: 1; }
+  .awd-tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .awd-tt small { color: #9198a1; font-size: .85em; }
+  .awd-x { all: unset; color: #4493f8; font-weight: 600; cursor: pointer; }
+  .awd-x:focus-visible, .awd-chat:focus-visible { outline: 2px solid #4493f8; outline-offset: 2px; }
+  .awd-chat { flex: 1; overflow-y: auto; padding: 14px 12px 24px; border-radius: 0 0 36px 36px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; }
+  .awd-me { background: #1f6feb; color: #fff; padding: 12px 16px; border-radius: 18px 18px 6px 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .awd-chip { display: inline-block; margin: 0 6px 4px 0; padding: 1px 8px; border-radius: 8px; background: #ffffff2e; font: 600 .8em var(--mono); }
+  .awd-bot { display: flex; gap: 10px; align-items: center; color: #9198a1; font-size: .85em; } .awd-bot b { color: #f0f6fc; } .awd-bot p { margin: 0; }
+  .awd-av { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #8957e5; color: #fff; }
   /* --- show evidence: an in-slide button (stage px) opens a bundled excerpt over the held slide --- */
   .evb { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; color: #8b949e; opacity: .55;
     background: transparent; border: 1px solid #30363d; border-radius: 8px; cursor: pointer; pointer-events: auto; transition: opacity .2s, color .2s, background .2s, border-color .2s, box-shadow .3s; }
@@ -2986,8 +3155,7 @@
         openTimer();
       },
     });
-    tmb.innerHTML =
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M10 2h4M12 2v3"/></svg>';
+    tmb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M10 2h4M12 2v3"/></svg>';
     for (const t of ["touchstart", "touchend"]) tmb.addEventListener(t, e => e.stopPropagation(), { passive: true });
     // tour pill (top right, only during a tour): the tour title and position open the map; × shows every slide again.
     // After a jump out of a tour it stays as a way back: it resumes the tour where it was left (B); × forgets it.
@@ -3062,8 +3230,22 @@
     };
     const arBtn = inkBtn("ar", "Draw arrows", "Control+2", "Draw arrows (Ctrl+2; Ctrl+Shift+drag anywhere)", '<path d="M19 19 6 6M6 6h8M6 6v8"/>', () => setInk(inkTool === "arrow" ? null : "arrow"));
     const bxBtn = inkBtn("bx", "Draw boxes", "Control+2", "Draw boxes (Ctrl+drag anywhere)", '<rect x="4" y="6" width="16" height="12" rx="1"/>', () => setInk(inkTool === "box" ? null : "box"));
-    const spBtn = inkBtn("sp", "Spotlight", "Control+4", "Spotlight: follows the pointer, wheel resizes (Ctrl+4)", '<circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>', () => setSpot(!spotOn));
-    const zmBtn = inkBtn("zm", "Zoom", "Control+1", "Zoom: magnify around the pointer, click to fix the view and draw, wheel changes the level (Ctrl+1)", '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.9-4.9M10.5 7.5v6M7.5 10.5h6"/>', () => setZoom(!zoomOn));
+    const spBtn = inkBtn(
+      "sp",
+      "Spotlight",
+      "Control+4",
+      "Spotlight: follows the pointer, wheel resizes (Ctrl+4)",
+      '<circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+      () => setSpot(!spotOn)
+    );
+    const zmBtn = inkBtn(
+      "zm",
+      "Zoom",
+      "Control+1",
+      "Zoom: magnify around the pointer, click to fix the view and draw, wheel changes the level (Ctrl+1)",
+      '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.9-4.9M10.5 7.5v6M7.5 10.5h6"/>',
+      () => setZoom(!zoomOn)
+    );
     const clBtn = inkBtn("cl", "Clear drawings", "Escape", "Clear drawings (Esc)", '<path d="M9 20h11"/><path d="M4.6 15.4 13.4 6.6a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L12 20H9.2z"/><path d="M9 11l5 5"/>', () => inkClear(true));
     // draw mode catches the pointer over the whole window (below the dock), so slides never see the drag
     const inkPad = h("div", { class: "ink-pad", "aria-hidden": "true" });
@@ -3078,7 +3260,7 @@
       zmBtn.setAttribute("aria-pressed", String(zoomOn));
       clBtn.classList.toggle("on", !!slides[cur]?.ink?.length);
       if (spotOn) paintSpot();
-      if (PRESENTER) for (const b of document.querySelectorAll(".prv-ctl [data-ink]")) b.setAttribute("aria-pressed", String(inkTool === /** @type {HTMLElement} */ (b).dataset.ink));
+      if (PRESENTER) for (const b of document.querySelectorAll(".prv-ctl [data-ink]")) b.setAttribute("aria-pressed", String(inkTool === /** @type {HTMLElement} */ b.dataset.ink));
     }
     function setInk(tool) {
       inkTool = tool;
@@ -3174,7 +3356,7 @@
     addEventListener(
       "wheel",
       e => {
-        if (!(zoomOn || spotOn) || e.ctrlKey || inkBlocked() || /** @type {Element} */ (e.target).closest?.(".notes")) return;
+        if (!(zoomOn || spotOn) || e.ctrlKey || inkBlocked() || /** @type {Element} */ e.target.closest?.(".notes")) return;
         e.preventDefault();
         const f = Math.exp(-Math.max(-1, Math.min(1, e.deltaY / 100)) * 0.12);
         if (zoomOn) zoomBy(f, false);
@@ -3438,7 +3620,7 @@
             return li.scrollHeight <= li.clientHeight + 1 && t.scrollHeight <= t.clientHeight + 1 && t.scrollWidth <= t.clientWidth + 1;
           });
         const base = parseFloat(getComputedStyle(ts[0]).fontSize);
-        for (let fs = base; !fits() && fs > base * 0.6; ) {
+        for (let fs = base; !fits() && fs > base * 0.6;) {
           fs--;
           ts.forEach(t => (t.style.fontSize = `${fs}px`));
         }
@@ -3740,19 +3922,23 @@
     // ---------- navigation ----------
     let cur = -1,
       redT = null,
-      bgN = null; // slide whose THEME the background shows while a staged light/dark swap is pending
+      pdfBusy = false, // a PDF export is stepping through slides (see share): the background snaps, peers stay put
+      pdfStill = false, // the export holds the current slide's still() frame: no tick
+      bgN = null, // slide whose THEME the background shows while a staged light/dark swap is pending
+      navN = 0; // moves started; a click that navigates already gets the slide whoosh, so no button tick
     // entering a "red" slide forward: the current slide first fades to red, then the red slide enters under the wash
     function go(n) {
       n = Math.max(0, Math.min(slides.length - 1, n));
       if (redT) return;
       // coming back to the slide a jump left, by any route, resumes the tour there
-      if (ret && !view && n === ret.n) return resumeTour();
+      if (ret && !view && n === ret.n) return (navN++, resumeTour());
       if (!vis(n)) {
         // jumping outside the tour leaves it, parking its slide (a jump from outside keeps the first return point)
         if (view && cur >= 0 && vis(cur)) ret = { view, n: cur, at: performance.now(), off: clockOff };
         setView(null, true);
       }
       if (n === cur) return;
+      navN++;
       if (cur >= 0 && n > cur && slides[n].red && !slides[cur].red && !reducedMotion()) {
         paintWash(THEME[slides[n].group]);
         wash.classList.add("on", "cover");
@@ -4058,6 +4244,25 @@
         setMotion(motionOff);
       }
     });
+    // Button feedback: a real click on a control plays sfx.ui (subtle; "on"/"off" for a toggle's new state) once its
+    // handlers have run, unless the click already made a sound (a move's whoosh, a step, the mute toggle, a slide cue).
+    const UI_SEL = 'button, summary, input[type="checkbox"], input[type="radio"], [role="button"], [role="switch"], [role="tab"], [role^="menuitem"], [role="option"]';
+    addEventListener(
+      "click",
+      e => {
+        if (!e.isTrusted || typeof sfx.ui !== "function") return;
+        const el = e.target instanceof Element ? e.target.closest(UI_SEL) : null;
+        if (!el || el.matches(':disabled, [aria-disabled="true"]')) return;
+        const heard = sfx.played,
+          moved = navN;
+        setTimeout(() => {
+          if (sfx.played !== heard || navN !== moved) return;
+          const on = el instanceof HTMLInputElement ? String(el.checked) : (el.getAttribute("aria-pressed") ?? el.getAttribute("aria-checked"));
+          sfx.ui(on === "true" ? "on" : on === "false" ? "off" : "press");
+        });
+      },
+      true
+    );
     // Clicks never move between slides (only keys, the dock, swipes and jump targets do); a click on a
     // jump target (band-header tile) opens its slide. The listener sits on the stage so iOS Safari dispatches it.
     stage.addEventListener("click", e => {
@@ -4215,8 +4420,7 @@
       inkShape(inkLiveG, shape);
     }
     const inkLiveDrop = () => inkLiveG?.remove();
-    const okShape = v =>
-      Array.isArray(v) && v.length === 6 && (v[0] === "arrow" || v[0] === "box") && typeof v[1] === "string" && /^#[0-9a-f]{6}$/i.test(v[1]) && v.slice(2).every(Number.isFinite);
+    const okShape = v => Array.isArray(v) && v.length === 6 && (v[0] === "arrow" || v[0] === "box") && typeof v[1] === "string" && /^#[0-9a-f]{6}$/i.test(v[1]) && v.slice(2).every(Number.isFinite);
     // replaces a slide's drawings with a peer's (no rebroadcast)
     function inkSet(s, shapes) {
       if (!s || !Array.isArray(shapes)) return;
@@ -4229,7 +4433,7 @@
       if (ok.length) {
         const layer = inkLayer(s);
         for (const shape of ok) {
-          const g = /** @type {any} */ (document.createElementNS("http://www.w3.org/2000/svg", "g"));
+          const g = /** @type {any} */ document.createElementNS("http://www.w3.org/2000/svg", "g");
           g._shape = shape.slice();
           inkShape(g, shape);
           layer.append(g);
@@ -4262,7 +4466,7 @@
         pendingGo = null;
         if (p !== n) return go(p);
       }
-      if (linked && n !== peerN) {
+      if (linked && n !== peerN && !pdfBusy) {
         peerN = n;
         post({ t: "go", n });
       }
@@ -4317,7 +4521,7 @@
       } else if (m.t === "step" && n === cur && !redT) slides[cur][m.d < 0 ? "onPrev" : "onNext"]?.();
       else if (m.t === "key" && n === cur && !redT && typeof m.key === "string")
         slides[cur].onKey?.(
-          /** @type {any} */ ({
+          /** @type {any} */ {
             key: m.key,
             code: String(m.code || ""),
             shiftKey: !!m.shiftKey,
@@ -4328,7 +4532,7 @@
             target: document.body,
             preventDefault() {},
             stopPropagation() {},
-          })
+          }
         );
       else if (m.t === "view") applyView(m.v);
       else if (m.t === "ink" && n >= 0) inkSet(slides[n], m.shapes);
@@ -4531,7 +4735,7 @@
         return;
       }
       const s = slides[k],
-        el = /** @type {HTMLElement} */ (s.el.cloneNode(true));
+        el = /** @type {HTMLElement} */ s.el.cloneNode(true);
       el.classList.remove("leaving", "fadeout", "up-in", "up-out", "down-in", "down-out");
       el.classList.add("active");
       el.querySelector(":scope > svg.ink")?.remove();
@@ -5218,7 +5422,7 @@
     evd.addEventListener("keydown", e => {
       if (e.key !== "Tab") return;
       const f = [...evd.querySelectorAll("button, a[href], [tabindex='0']")];
-      const i = f.indexOf(/** @type {any} */ (document.activeElement)),
+      const i = f.indexOf(/** @type {any} */ document.activeElement),
         to = e.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : i === f.length - 1 ? 0 : i + 1;
       e.preventDefault();
       f[to]?.focus();
@@ -5289,7 +5493,18 @@
           [["U"], "Back to the pattern of an example"],
         ],
       ],
-      ["Jump", [[["Shift+Home"], "First slide of the band"], [["Home", "End"], "First or last slide"], [["1…9+Enter"], "Slide by number"], [["/", "Ctrl+K", "⌘+K"], "Search slides"], [["G"], "Slide map (this screen)"], [["B"], "Back to the tour after a jump out of it, at the same slide and step"], ...WIZARD_KEYS]],
+      [
+        "Jump",
+        [
+          [["Shift+Home"], "First slide of the band"],
+          [["Home", "End"], "First or last slide"],
+          [["1…9+Enter"], "Slide by number"],
+          [["/", "Ctrl+K", "⌘+K"], "Search slides"],
+          [["G"], "Slide map (this screen)"],
+          [["B"], "Back to the tour after a jump out of it, at the same slide and step"],
+          ...WIZARD_KEYS,
+        ],
+      ],
       [
         "Show",
         [
@@ -5934,8 +6149,8 @@
     // S (or the dock's share button) opens a dialog that builds a deep link: the current slide, a tour or the current
     // view, and launch options as hash parameters (&kiosk=1, &sound=1|0, &cc=1|0, &voice=1|0). Opening the link
     // applies them once (see launch below); a kiosk link first shows the lobby, whose Start click is the user
-    // gesture browsers require for sound, fullscreen and speech. The Link | Embed switch at the top turns the dialog
-    // into iframe code for the current slide alone (see embedCode).
+    // gesture browsers require for sound, fullscreen and speech. The Link | Embed | PDF switch at the top turns the
+    // dialog into iframe code for the current slide alone (see embedCode) or a PDF of the chosen slides (see pdfExport).
     const shrOpt = (text, sub) => {
       const input = h("input", { type: "checkbox", onchange: () => shrPaint() }),
         small = h("small", {}, sub);
@@ -5950,7 +6165,8 @@
     const shrMode = v => h("input", { type: "radio", name: "shr-mode", value: v, onchange: () => shrPaint() }),
       shrAsLink = shrMode("link"),
       shrAsEmbed = shrMode("embed"),
-      shrSeg = h("div", { class: "shr-seg", role: "radiogroup", "aria-label": "Share as" }, h("label", {}, shrAsLink, "Link"), h("label", {}, shrAsEmbed, "Embed"));
+      shrAsPdf = shrMode("pdf"),
+      shrSeg = h("div", { class: "shr-seg", role: "radiogroup", "aria-label": "Share as" }, h("label", {}, shrAsLink, "Link"), h("label", {}, shrAsEmbed, "Embed"), h("label", {}, shrAsPdf, "PDF"));
     const shrTour = h("select", { class: "shr-sel", id: "shr-tour", onchange: () => shrPaint() });
     const shrLink = h("input", { type: "text", class: "shr-in", readOnly: true, "aria-label": "Link to share", onfocus: e => e.target.select() });
     const shrCopyBtn = (field, text) => {
@@ -6004,7 +6220,27 @@
       shrSlide = h("b", {}),
       shrLinkOpts = h("div", { class: "shr-g" }, shrHere.el, shrKiosk.el, ...(config.sound ? [shrSound.el] : []), shrCc.el, shrVoice.el, ...(SKIN_NAMES.length > 1 ? [shrSkin.el] : [])),
       shrEmbedNote = h("p", { class: "shr-tl shr-note" }, shrSlide, h("span", {}, "plays its steps on its own: silent, no navigation")),
-      shrEmbedRow = h("div", { class: "shr-l" }, shrEmbed, shrEmbedCopy, shrPreview);
+      shrEmbedRow = h("div", { class: "shr-l" }, shrEmbed, shrEmbedCopy, shrPreview),
+      shrPages = h("input", {
+        class: "shr-in shr-pg",
+        id: "shr-pages",
+        type: "text",
+        inputmode: "numeric",
+        autocomplete: "off",
+        spellcheck: "false",
+        placeholder: "All",
+        "aria-describedby": "shr-pages-of",
+        oninput: () => shrPaint(),
+      }),
+      shrPagesOf = h("span", { id: "shr-pages-of" }),
+      shrPagesRow = h("label", { class: "shr-tl", for: "shr-pages" }, "Pages", shrPages, shrPagesOf),
+      shrPdfCount = h("b", {}),
+      shrPdfNote = h("p", { class: "shr-tl shr-note" }, shrPdfCount, h("span", {}, "each at its last step, rendered in this browser into one file that fits a LinkedIn document post")),
+      shrPdfBtn = h("button", { class: "shr-db go", type: "button", onclick: () => pdfExport() }, "Download PDF"),
+      shrPdfBar = h("i", {}),
+      shrPdfProg = h("div", { class: "shr-pdf-p", role: "progressbar", "aria-label": "PDF progress", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "0", hidden: true }, shrPdfBar),
+      shrPdfMsg = h("p", { class: "shr-pdf-s", role: "status", "aria-live": "polite" }),
+      shrPdfRow = h("div", { class: "shr-l" }, shrPdfBtn);
     const shr = h(
       "dialog",
       { class: "shr", "aria-labelledby": "shr-h" },
@@ -6017,19 +6253,43 @@
         shrLinkOpts,
         shrLinkRow,
         shrEmbedNote,
-        shrEmbedRow
+        shrEmbedRow,
+        shrPagesRow,
+        shrPdfNote,
+        shrPdfRow,
+        shrPdfProg,
+        shrPdfMsg
       )
     );
     document.body.append(shr);
     shr.addEventListener("click", e => e.target === shr && shr.close());
     for (const t of ["touchstart", "touchend"]) shr.addEventListener(t, e => e.stopPropagation(), { passive: true });
     function shrPaint() {
-      // an embed is the current slide alone, silent, without kiosk mode: the link options do not apply
+      // an embed is the current slide alone, silent, without kiosk mode: the link options do not apply; a PDF keeps
+      // only the slide choice
       const e = shrAsEmbed.checked,
+        pdf = shrAsPdf.checked,
         k = shrKiosk.input.checked;
-      shrHead.textContent = e ? "Embed a slide" : "Share a link";
-      shrSlides.hidden = shrLinkOpts.hidden = shrLinkRow.hidden = e;
+      shrHead.textContent = e ? "Embed a slide" : pdf ? "Download a PDF" : "Share a link";
+      shrSlides.hidden = e;
+      shrLinkOpts.hidden = shrLinkRow.hidden = e || pdf;
       shrEmbedNote.hidden = shrEmbedRow.hidden = !e;
+      shrPagesRow.hidden = shrPdfNote.hidden = shrPdfRow.hidden = shrPdfMsg.hidden = !pdf;
+      shrPdfProg.hidden = !pdf || !pdfRun;
+      if (pdf) {
+        const n = pdfSlides().length,
+          { order, err } = pdfPick();
+        shrPagesOf.textContent = `of ${n} · e.g. 1-5, 8, 11-`;
+        shrPdfCount.textContent = err ? `${n} slide${n === 1 ? "" : "s"}` : `${order.length < n ? `${order.length} of ` : ""}${n} slide${n === 1 ? "" : "s"}`;
+        shrPages.setAttribute("aria-invalid", String(!!err));
+        if (!pdfRun) {
+          shrPdfBtn.disabled = !!err;
+          // a page-range error owns the status line only while it stands: a valid range clears it, not a result
+          if (err) pdfSay(err, true);
+          else if (shrPdfMsg.dataset.pages) pdfSay("");
+          shrPdfMsg.dataset.pages = err ? "1" : "";
+        }
+      }
       shrSlide.textContent = label(slides[cur]);
       shrCc.input.disabled = !k;
       shrVoice.input.disabled = !k || !VOICE;
@@ -6063,10 +6323,216 @@
       shrSkin.small.textContent = SKINS[skin]?.title || skin;
       shrSkin.input.checked = skin !== SKIN_DEFAULT;
       shrAsLink.checked = true;
+      shrPages.value = "";
+      pdfSay("");
       shrPaint();
       shr.showModal();
       shrCopy.focus();
     }
+
+    // ---------- pdf ----------
+    // The share dialog's PDF tab renders the chosen slides (all, the current view or a tour, optionally narrowed to
+    // printer-style page ranges) into one PDF in the
+    // browser: pdf.js (window.CracktroPdf, beside runtime.js) loads on first use. Each slide is shown, stepped to its
+    // last step (onNext until it declines, then its still() frame, or else its clock run ahead for timed steps, finite
+    // animations finished), then drawn over its background, wash and grid into a 1920x1080 JPEG page with the slide's
+    // title as a bookmark.
+    // Closing the dialog cancels; the deck returns to the slide it showed, with sound and peers untouched.
+    /** @type {{ cancelled: boolean } | null} */
+    let pdfRun = null;
+    /** @type {Promise<NonNullable<Window["CracktroPdf"]>> | null} */
+    let pdfLib = null;
+    const loadPdf = () =>
+      (pdfLib ??= new Promise((ok, no) => {
+        if (window.CracktroPdf) return ok(window.CracktroPdf);
+        const s = h("script", { src: new URL("pdf.js", RUNTIME_SRC || location.href).href, async: true });
+        s.onload = () => (window.CracktroPdf ? ok(window.CracktroPdf) : no(new Error("pdf.js did not define CracktroPdf")));
+        s.onerror = () => no(new Error("could not load pdf.js"));
+        document.head.append(s);
+      }).catch(e => {
+        pdfLib = null;
+        throw e;
+      }));
+    // the slide choice's indices in deck order: "" all, else a tour or view key
+    const pdfSlides = () => {
+      const v = shrTour.value && viewFrom(Object.fromEntries(new URLSearchParams(shrTour.value)));
+      return v ? [...v.set].sort((a, b) => a - b) : slides.map((_, i) => i);
+    };
+    // printer-style page ranges over the chosen slides ("1-5, 8, 11-", 1-based, "" all): the deck indices to render
+    // in order, or why the range is invalid
+    /** @returns {{ order: number[], err?: undefined } | { order?: undefined, err: string }} */
+    function pdfPick() {
+      const all = pdfSlides(),
+        n = all.length,
+        text = shrPages.value.trim().replace(/\s*[-–]\s*/g, "-");
+      if (!text) return { order: all };
+      const keep = new Set();
+      for (const part of text.split(/[\s,;]+/).filter(Boolean)) {
+        const m = /^(\d+)?-(\d+)?$/.exec(part) || /^(\d+)$/.exec(part);
+        if (!m || part === "-") return { err: `"${part}" is not a page or range: write pages like 1-5, 8, 11-` };
+        const a = m.length > 2 ? +(m[1] || 1) : +m[1],
+          b = m.length > 2 ? +(m[2] || n) : a;
+        if (a < 1 || b > n) return { err: `Pages run from 1 to ${n}: "${part}" is outside them` };
+        if (a > b) return { err: `"${part}" runs backwards: write it ${b}-${a}` };
+        for (let p = a; p <= b; p++) keep.add(p - 1);
+      }
+      return { order: [...keep].sort((x, y) => x - y).map(p => all[p]) };
+    }
+    /** @param {string} text */
+    function pdfSay(text, err = false) {
+      shrPdfMsg.textContent = text;
+      shrPdfMsg.classList.toggle("err", err);
+    }
+    // a frame, or 50 ms when the tab is hidden and frames stop
+    const pdfFrame = () =>
+      new Promise(ok => {
+        const t = setTimeout(ok, 50);
+        requestAnimationFrame(() => (clearTimeout(t), ok(null)));
+      });
+    const pdfSettle = async el => {
+      for (const a of el.getAnimations({ subtree: true }))
+        try {
+          if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
+        } catch {}
+      await pdfFrame();
+    };
+    async function pdfPage(lib, n, out) {
+      const s = slides[n],
+        th = THEME[s.group];
+      pdfStill = false;
+      show(n, true);
+      await pdfFrame();
+      for (let k = 0; k < 60 && s.onNext?.(); k++) {
+        clockOff -= 4000;
+        await pdfFrame();
+      }
+      // a looping slide would wrap past its end: it shows its finished frame itself
+      if (s.still) {
+        s.still();
+        pdfStill = true;
+      } else clockOff -= 60000; // timed steps and tick-driven builds run to their end
+      await pdfFrame();
+      await pdfSettle(s.el);
+      await pdfSettle(wash);
+      await pdfFrame(); // the background repaints with the slide's theme
+      const g = out.getContext("2d");
+      if (!g) throw new Error("this browser has no canvas memory left for the page");
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      const [r, gr, b] = th.base || [13, 17, 23];
+      g.fillStyle = `rgb(${r},${gr},${b})`;
+      g.fillRect(0, 0, W, H);
+      // the stage's unzoomed box in client px crops the window-sized background canvases
+      const bx = fitC[0] - (W * fitS) / 2,
+        by = fitC[1] - (H * fitS) / 2,
+        crop = (c, k) => g.drawImage(c, bx * k, by * k, W * fitS * k, H * fitS * k, 0, 0, W, H);
+      // a drawn picture drops its image at once: WebKit frees decoded pictures lazily, starving later slides' canvases
+      const paint = img => {
+        g.drawImage(img, 0, 0, W, H);
+        img.src = "";
+      };
+      crop(canvas, canvas.width / innerWidth);
+      if (s.red) {
+        // the wash fills the window like the background: picture it at that size and crop the stage from it
+        const img = await lib.picture(wash, { width: innerWidth, height: innerHeight });
+        crop(img, 1);
+        img.src = "";
+      }
+      crop(gridc, gridc.width / innerWidth);
+      const skip = el => el.classList?.contains("evb-slot");
+      paint(await lib.picture(s.el, { width: W, height: H, skip }));
+      return { jpeg: await lib.jpeg(out, 0.9), width: W, height: H, title: label(s) };
+    }
+    // LinkedIn document posts take one page size (every page here is 1920x1080), at most 300 pages and 100 MB
+    const LINKEDIN = { pages: 300, bytes: 100 * 1048576 };
+    const pdfName = () => {
+      const v = shrTour.value && viewFrom(Object.fromEntries(new URLSearchParams(shrTour.value))),
+        pages =
+          shrPages.value.trim() &&
+          `pages ${shrPages.value
+            .trim()
+            .replace(/\s*[-–]\s*/g, "-")
+            .replace(/[\s,;]+/g, ",")}`;
+      const base = [document.title || "slides", v?.title, pages].filter(Boolean).join(" - ");
+      return `${
+        base
+          .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 120) || "slides"
+      }.pdf`;
+    };
+    async function pdfExport() {
+      const pick = pdfPick();
+      if (pdfRun || !pick.order) return;
+      const run = (pdfRun = { cancelled: false }),
+        order = pick.order,
+        back = cur,
+        loud = config.sound && !sfx.muted,
+        // one page canvas for the whole run: WebKit frees canvas memory lazily and fails a long deck otherwise
+        out = h("canvas", { width: W, height: H });
+      const say = pdfSay;
+      const bar = f => {
+        shrPdfBar.style.width = `${(f * 100).toFixed(1)}%`;
+        shrPdfProg.setAttribute("aria-valuenow", String(Math.round(f * 100)));
+      };
+      shrPdfBtn.disabled = true;
+      shrPdfProg.hidden = false;
+      bar(0);
+      say("Loading the PDF generator…");
+      try {
+        const lib = await loadPdf();
+        if (kiosk) setKiosk(false);
+        setInk(null);
+        setSpot(false);
+        setZoom(false);
+        if (loud) applySound(false);
+        pdfBusy = true;
+        const pages = [];
+        for (const [i, n] of order.entries()) {
+          if (run.cancelled) return;
+          say(`Rendering slide ${i + 1} of ${order.length}: ${label(slides[n])}`);
+          try {
+            pages.push(await pdfPage(lib, n, out));
+          } catch (e) {
+            if (e instanceof Error && e.name !== "SecurityError") e.message = `${label(slides[n])}: ${e.message}`;
+            throw e;
+          }
+          bar((i + 1) / order.length);
+        }
+        if (run.cancelled) return;
+        say("Writing the PDF…");
+        const blob = lib.build(pages, { title: document.title || "" }),
+          url = URL.createObjectURL(blob),
+          a = h("a", { href: url, download: pdfName() });
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        const big = pages.length > LINKEDIN.pages || blob.size > LINKEDIN.bytes;
+        say(
+          `Downloaded ${pdfName()} (${pages.length} page${pages.length === 1 ? "" : "s"}, ${(blob.size / 1048576).toFixed(1)} MB).` +
+            (big ? ` Too large for a LinkedIn document post (at most ${LINKEDIN.pages} pages and 100 MB): choose fewer pages.` : ""),
+          big
+        );
+      } catch (e) {
+        console.warn("CracktroDeck: PDF export failed", e);
+        say(e?.name === "SecurityError" ? "This browser will not read back rendered slides; try Chrome, Edge or Firefox." : `PDF export failed: ${e?.message || e}`, true);
+      } finally {
+        out.width = out.height = 0;
+        pdfStill = false;
+        if (pdfBusy) {
+          pdfBusy = false;
+          if (back >= 0) show(back, true);
+        }
+        if (loud) applySound(true);
+        shrPdfBtn.disabled = false;
+        shrPdfProg.hidden = true;
+        if (pdfRun === run) pdfRun = null;
+        shrPdfMsg.dataset.pages = "";
+        if (shr.open) shrPaint();
+      }
+    }
+    shr.addEventListener("close", () => pdfRun && (pdfRun.cancelled = true));
 
     // ---------- kiosk lobby ----------
     // Applies a link's launch options. Sound waits for the lobby's click on a kiosk link (an AudioContext needs a
@@ -6503,8 +6969,9 @@
         target = th.pal.map(hex),
         bgt = bgOf(th);
       // light <-> dark swaps the base quickly so text never sits on the wrong background for long
-      bgv = REDUCED ? bgt : bgv.map((v, i) => v + (bgt[i] - v) * (i < 3 && Math.abs(bgt[0] - bgv[0]) > 90 ? 0.07 : 0.04));
-      colors = REDUCED ? target : colors.map((c, i) => c.map((v, k) => v + (target[i][k] - v) * 0.03));
+      const SNAP = REDUCED || pdfBusy;
+      bgv = SNAP ? bgt : bgv.map((v, i) => v + (bgt[i] - v) * (i < 3 && Math.abs(bgt[0] - bgv[0]) > 90 ? 0.07 : 0.04));
+      colors = SNAP ? target : colors.map((c, i) => c.map((v, k) => v + (target[i][k] - v) * 0.03));
 
       ctx.globalCompositeOperation = "source-over";
       ctx.fillStyle = `rgb(${bgv[0] | 0},${bgv[1] | 0},${bgv[2] | 0})`;
@@ -6530,7 +6997,7 @@
       // Blueprint pattern: `cell` px minor lines (or dots/crosses at their crossings), a major one every 5, anchored
       // centre-top, turned (around the screen centre) to the band's `ang`; "lines" keeps the horizontals, "none" nothing.
       const gTarget = th.ang;
-      gAng = REDUCED ? gTarget : gAng + (gTarget - gAng) * 0.035;
+      gAng = SNAP ? gTarget : gAng + (gTarget - gAng) * 0.035;
       if (Math.abs(gTarget - gAng) < 1e-4) gAng = gTarget;
       const k = Math.min(cw / W, ch / H),
         minor = bgv[8] * k,
@@ -6608,7 +7075,7 @@
       }
 
       if (capOn) capFrame();
-      if (!lobby && !parked() && !evdOpen()) slides[cur]?.tick?.(t - clockOff);
+      if (!lobby && !parked() && !evdOpen() && !pdfStill) slides[cur]?.tick?.(t - clockOff);
       if (PRESENTER) pvTick();
       requestAnimationFrame(frame);
     }
@@ -6664,5 +7131,5 @@
     return controller;
   }
 
-  window.CracktroDeck = { h, letters, resetIndex, evidence, create, synth, deck: () => DECK, font, reducedMotion, now, embed: EMBED, presenter: PRESENTER, aw };
+  window.CracktroDeck = { h, letters, resetIndex, evidence, phone, create, synth, deck: () => DECK, font, reducedMotion, now, embed: EMBED, presenter: PRESENTER, aw };
 })();

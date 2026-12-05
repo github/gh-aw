@@ -170,6 +170,19 @@ issue and comment bodies, never by fuzzy title alone:
 Respect caps: search stops at 1,000 results, so window by date; batch `gh api` calls; cache raw JSON in
 scratch. Any number that does not reproduce on a second run is dropped, not rounded.
 
+- The Actions runs list also caps at 1,000 per query: on busy event-triggered AWs, query one UTC day at a
+  time (`created=<YYYY-MM-DD>`). `skipped` runs are pre-activation gates, not failures; report them apart.
+  So are `startup_failure` (often fork pull requests: 0 jobs, never reached the agent) and `action_required`
+  (awaiting a maintainer's approval). Classify every run as gated, startup failure, awaiting approval or agent
+  ran, and compute success rates over agent runs only.
+- `search/issues` hits the secondary rate limit after a few dozen calls: page REST
+  `repos/$REPO/issues?state=all&since=<from>` instead, drop pull requests and filter `created_at` locally
+  (`since` matches update time).
+- Label and comment events: attribute by actor (`github-actions[bot]` for safe outputs) from
+  `issues/<n>/events`; assignments made through another token are not the agent's.
+- Single-AW repository: one story, not a fleet. Spend the bands on its front door (input volume), its
+  steps and guardrails (prompt and safe outputs), then measured outcomes; skip clustering.
+
 ## 4. Cluster, discover stories and compose the arc
 
 Cluster by job-to-be-done, from safe outputs first, then trigger, then name and description:
@@ -188,7 +201,8 @@ Cluster by job-to-be-done, from safe outputs first, then trigger, then name and 
 
 - 3 to 7 clusters. Merge clusters with one AW into the nearest neighbour or "More workflows".
 - Each cluster is a band (`group`) with a header (`Band header (<band>):` in `slides`) naming the problem it
-  solves. Inside a band, order AWs as a pipeline (intake before review before improvement) and, for more than
+  solves. Header titles render at about 150 px in a 960 px column: keep them to two or three short words
+  (about 12 characters per line), e.g. "The pipeline", not "How a command runs". Inside a band, order AWs as a pipeline (intake before review before improvement) and, for more than
   6, make the strongest AW the column head (`key`) and hang the rest `under` it (`mechanics.md`).
 - Over about 40 AWs: per-AW slides for the active ones with the most measured impact; the rest appear on the
   band's roster slide. Dormant and failing AWs appear on the inventory slide, honestly labelled.
@@ -288,6 +302,8 @@ Every AW slide carries:
 1. Kicker (workflow name, trigger chip, engine) and the thesis headline.
 2. Its selected concept's body (archetype from the dossier `layout`), in the AW's cluster accent.
 3. Measured strip: `MEASURED · <WINDOW> · snapshot <date>` plus 2 to 4 numbers, or an `ILLUSTRATIVE` label.
+   When the snapshot is the window's end, shorten it to `MEASURED · <start> → <end> (snapshot)` and keep the
+   tag on one line (`white-space: nowrap`); a date split across lines reads as two facts.
 4. A per-row pinned `evidence:` config that renders the top-right button; verify the button and excerpt in
    preview. Bundling an excerpt without passing it to the slide is not sufficient. Optional
    `/agentic-workflows` prompt line.
@@ -301,7 +317,10 @@ detection checkpoint, and where a human approves. A one-line row of static boxes
 
 Icons: use only names in the runtime's `aw.icons` (check `Object.keys(CracktroDeck.aw.icons)` in preview);
 an unknown name throws when the slide builds. The runtime `h()` sets attributes as properties when they
-exist on the element; use `innerHTML` for raw SVG markup.
+exist on the element; use `innerHTML` for raw SVG markup. Set CSS variables as attributes or inside `style`
+(`h("div", { "--w": "40%" })` or `style: { "--w": "40%" }`). `aw.svg` and `aw.iconSvg` output carries no
+width or height: put it in a sized wrapper (`span` with explicit px, inner `svg { width: 100%; height: 100% }`)
+or it fills its container.
 
 For a history or team story, use the runtime patterns in `slide-patterns.md` "Stepped timeline and crew
 clusters": `aw.history` for dated milestones, optionally synchronized with `aw.activity` for daily counts,
@@ -346,3 +365,13 @@ Replace the scaffold's starter slides; keep `index.html` meta pointing at the la
 - PR per `SKILL.md` Pull requests: inline captures of the title, inventory, one slide per band and the
   finale; list the context brief, cluster table, deck arc and story inventory in the description; name every
   illustrative strip.
+
+## Deck about another repository
+
+For a deck about a repository you do not own (a showcase, not an install):
+
+- Set `REPO=<owner>/<name>` for every helper; never write to that repository (no issues, PRs or comments).
+- Build in scratch: `node .github/skills/cracktro/scaffold.mjs --dir <scratch>/site/cracktro`, with a scratch
+  `.github/cracktro.md` beside it, and validate the slide list with `loadSlides(<path>)` from `build/slides.js`.
+- Pick the layout `engines` from its workflows: `workflow` (default) shows each workflow's real engine.
+- Voice, tests and publishing need the owner's layout: report them as not run.

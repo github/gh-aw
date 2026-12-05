@@ -153,3 +153,9 @@ test("bounds response size and duration, including the body stream", async () =>
     }
   );
 });
+
+test("without ramps, the UI accent is the most frequent readable chromatic colour", () => {
+  const { skin } = extractBrand({ html: "", css: [`a{color:#007acc}b{color:#007acc}i{color:#007acc}u{color:#3794ff}s{color:#3794ff}q{color:#ffcc00}`] });
+  assert.equal(skin.uiAccent, "#3794ff");
+  assert.deepEqual(skin.accents, ["#3794ff", "#ffcc00"]);
+});
