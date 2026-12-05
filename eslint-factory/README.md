@@ -1414,7 +1414,7 @@ const states = result && typeof result === "object" ? Object.values(result.claim
 ```
 
 **Not flagged:**
-- A null/truthiness guard for the same value makes the conjunction fail for `null`, or a top-level early-exit `if` in the same function exits for `null`/falsy values before the check.
+- A null/truthiness guard for the same value makes the conjunction fail for `null`, or a top-level early-exit `if` in the same function exits for `null`/falsy values before the check without an intervening assignment to the value's root identifier.
 - A loose comparison against `undefined` (`value != undefined`) excludes `null`; strict comparisons (`!== undefined` or `=== undefined`) do not.
 - Other `typeof` comparisons such as `"string"` or `"function"`.
-- `typeof` operands that are not a plain identifier or non-computed member chain (calls, computed access).
+- Unsupported `typeof` operands, including call expressions (`typeof fn() === "object"`) and computed access with expression keys (`value[getKey()]`). Member chains with identifier or literal keys are supported; computed subjects and their guards are matched by source text (for example `value[key] != null && typeof value[key] === "object"`).
