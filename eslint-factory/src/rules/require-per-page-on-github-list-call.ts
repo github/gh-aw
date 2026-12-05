@@ -49,7 +49,10 @@ export const requirePerPageOnGithubListCallRule = createRule({
     }
 
     function inspect(node: TSESTree.Expression): PageSize {
-      if (node.type === "MemberExpression" && node.object.type === "Identifier" && node.object.name === "context" && ASTUtils.getPropertyName(node) === "repo") return "absent";
+      if (node.type === "MemberExpression" && node.object.type === "Identifier" && node.object.name === "context" && ASTUtils.getPropertyName(node) === "repo") {
+        const variable = ASTUtils.findVariable(context.sourceCode.getScope(node.object), node.object);
+        if (!variable || variable.defs.length === 0) return "absent";
+      }
       if (node.type === "Identifier") {
         const variable = ASTUtils.findVariable(context.sourceCode.getScope(node), node);
         const def = variable?.defs[0];
@@ -59,6 +62,7 @@ export const requirePerPageOnGithubListCallRule = createRule({
         return pageSize(def.node.init);
       }
       if (node.type !== "ObjectExpression") return "possiblySet";
+      if (node.properties.some(property => property.type === "Property" && property.kind === "get")) return "possiblySet";
       // The last property (including one copied by a spread) wins.
       for (let i = node.properties.length - 1; i >= 0; i--) {
         const property = node.properties[i];
@@ -70,7 +74,8 @@ export const requirePerPageOnGithubListCallRule = createRule({
           if (key === null) return "possiblySet";
           if (key !== "per_page") continue;
           const value = property.value;
-          return (value.type === "Identifier" && value.name === "undefined") || (value.type === "UnaryExpression" && value.operator === "void") ? "undefined" : "possiblySet";
+          const variable = value.type === "Identifier" && value.name === "undefined" ? ASTUtils.findVariable(context.sourceCode.getScope(value), value) : null;
+          return (value.type === "Identifier" && value.name === "undefined" && (!variable || variable.defs.length === 0)) || (value.type === "UnaryExpression" && value.operator === "void") ? "undefined" : "possiblySet";
         }
       }
       return "absent";
