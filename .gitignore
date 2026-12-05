@@ -223,3 +223,6 @@ test-script-mode.lock.yml
 
 # Playwright CLI output (screenshots, console logs captured during agent runs)
 .playwright-cli/
+
+# omp agent session state
+.omp/

@@ -34,7 +34,7 @@ describe("queue publication step summaries", () => {
     const node = work("admitted-node");
     const admitted = await publishWorkQueueRequest(publishOptions(fake, producer, { kind: "submit", parameters: { work_ids: [node.work_id] } }, () => [node], { core }));
     expect(admitted).toMatchObject({ committed: true, recovered: false });
-    expect(core.summary.addRaw.mock.calls[0][0]).toMatch(/^<details>\n<summary>Work queue admission<\/summary>\n\n/);
+    expect(core.summary.addRaw.mock.calls[0][0]).toMatch(/^### Work queue updates\n\n[^\n]+\n\n<details>\n<summary>Task [0-9a-f]{8} added<\/summary>\n\n/);
     expect(core.summary.addRaw.mock.calls[0][0]).toContain("<code>admitted-node</code>");
     const granted = await publishWorkQueueRequest(dispatchOptions(fake, core));
     expect(granted.committed).toBe(true);

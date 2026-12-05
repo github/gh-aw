@@ -411,6 +411,20 @@ describe("action_setup_otlp.cjs", () => {
       expect(readFileSync(envFile, "utf8")).toContain("Authorization=");
       expect(readFileSync(envFile, "utf8")).toContain(minted);
     });
+
+    it("merges workload identity into separately normalized metrics headers", async () => {
+      process.env.INPUT_OTLP_OIDC_TOKEN = "synthetic-oidc-token";
+      process.env.GH_AW_OTLP_ENDPOINTS = JSON.stringify([
+        { url: "https://trace.example.com", headers: "X-Tenant=acme", metrics_url: "https://metrics.example.com", metrics_headers: "X-Tenant=acme" },
+        { url: "https://trace2.example.com", headers: "Authorization=static", metrics_url: "https://metrics2.example.com", metrics_headers: "Authorization=static" },
+      ]);
+
+      await run();
+
+      const endpoints = JSON.parse(process.env.GH_AW_OTLP_ENDPOINTS || "[]");
+      expect(endpoints[0].metrics_headers).toBe(`X-Tenant=acme,Authorization=${["Bearer", process.env.INPUT_OTLP_OIDC_TOKEN].join(" ")}`);
+      expect(endpoints[1].metrics_headers).toBe("Authorization=static");
+    });
   });
 
   describe("SETUP_START_MS propagation", () => {

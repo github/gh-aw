@@ -44,6 +44,7 @@ async function main() {
         audience: process.env.GH_AW_OTLP_WIF_AUDIENCE || "",
         scope: CLOUD_PLATFORM_SCOPE,
       }),
+      redirect: "error",
       signal: AbortSignal.timeout(30_000),
     });
   } catch (error) {
@@ -76,6 +77,7 @@ async function main() {
         method: "POST",
         headers: { authorization: "Bearer " + accessToken, "content-type": "application/json" },
         body: JSON.stringify({ scope: [CLOUD_PLATFORM_SCOPE] }),
+        redirect: "error",
         signal: AbortSignal.timeout(30_000),
       });
     } catch (error) {
