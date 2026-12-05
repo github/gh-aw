@@ -27,6 +27,11 @@ Stage order is a dependency order: never pick a metaphor (5) before the thesis (
 the thesis before evidence (2) is in the ledger. Loop back when a later stage disproves an earlier one (an
 evidence gap kills a beat; review fails a metaphor).
 
+For an evidence-supported history or team story, consider the stepped timeline, synchronized activity grid
+and crew clusters in `slide-patterns.md` and `story-craft.md` §4. Use them only when they serve the thesis;
+record the source for every measured event, count or bubble weight and label synthetic parts illustrative.
+Follow the layout's people mode and `content-rules.md`; gh-aw uses mascots, never real identities.
+
 ## Roles (child agent sessions)
 
 Logical responsibilities, not one session each. Small decks: one session per workflow covers 1–5, then a

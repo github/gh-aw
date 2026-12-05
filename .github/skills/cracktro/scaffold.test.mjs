@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
-import { ENGINE, ENGINE_DIR, LAYOUT, readLayout, starterDeck, starterSlides } from "./scaffold.mjs";
+import { ENGINE, ENGINE_DIR, LAYOUT, readLayout, starterDeck, starterIndex, starterSlides, syncPeopleMeta } from "./scaffold.mjs";
 import { loadLayout } from "./build/layout.js";
 import { parseSlides } from "./build/slides.js";
 
@@ -102,10 +102,35 @@ test("loadLayout resolves deck, slides, serve and page against the repository ro
     serve: join(dir, "site/static"),
     page: "talk/",
     url: "https://example.com/talk/",
+    people: "mascots",
   });
+  writeFileSync(join(dir, LAYOUT), "---\ndeck: site/static/talk\nserve: site/static\npeople: github\n---\n");
+  assert.equal(loadLayout(dir).people, "github");
+  writeFileSync(join(dir, LAYOUT), "---\ndeck: site/static/talk\nserve: site/static\npeople: logins\n---\n");
+  assert.throws(() => loadLayout(dir), /people "logins" is not one of mascots, github/);
   writeFileSync(join(dir, LAYOUT), "---\ndeck: talk\nserve: site\n---\n");
   assert.throws(() => loadLayout(dir), /not inside serve/);
   assert.equal(loadLayout(ROOT).slides, join(ROOT, ".github/skills/cracktro/slides.md"));
+});
+
+// The layout's people mode reaches the runtime (aw.people, aw.who) through the deck page's cracktro-people meta.
+test("scaffold mirrors the layout's people mode into the deck page", () => {
+  assert.match(starterIndex("T"), /<meta name="cracktro-people" content="mascots">/);
+  const dir = mkdtempSync(join(tmpdir(), "cracktro-people-"));
+  mkdirSync(join(dir, ".github"));
+  const index = join(dir, "talk/index.html");
+  const run = people => {
+    writeFileSync(join(dir, LAYOUT), `---\ndeck: talk\n${people ? `people: ${people}\n` : ""}---\n`);
+    execFileSync("node", [SCAFFOLD, "--title", "T"], { cwd: dir, encoding: "utf8", stdio: "pipe" });
+    return readFileSync(index, "utf8").match(/<meta name="cracktro-people" content="([^"]*)">/g);
+  };
+  assert.deepEqual(run(""), ['<meta name="cracktro-people" content="mascots">']);
+  assert.deepEqual(run("github"), ['<meta name="cracktro-people" content="github">']);
+  writeFileSync(index, readFileSync(index, "utf8").replace(/\s*<meta name="cracktro-people"[^>]*>/, ""));
+  assert.deepEqual(run("mascots"), ['<meta name="cracktro-people" content="mascots">']);
+  assert.equal(syncPeopleMeta('<meta charset="utf-8">', "github"), '<meta charset="utf-8">\n<meta name="cracktro-people" content="github">\n');
+  const { deck, people } = loadLayout(ROOT);
+  assert.match(readFileSync(join(deck, "index.html"), "utf8"), new RegExp(`<meta name="cracktro-people" content="${people}">`), "index.html must carry the layout's people mode");
 });
 
 // This repository's deck vendors the engine (scaffold.mjs); engine/ is what `gh skill install` ships, so the copies

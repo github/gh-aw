@@ -695,6 +695,423 @@
       },
     };
   };
+  // People policy: the layout's `people` setting, mirrored into the page as <meta name="cracktro-people" content="...">.
+  // "mascots" (default, also when the tag is missing) draws every person as mona or ducky and never shows a login;
+  // "github" draws people that carry a `login` as @login with their GitHub avatar. aw.who resolves one person.
+  /** @type {CracktroDeck.PeopleMode | ""} */
+  let awPeopleMode = "";
+  /** @returns {CracktroDeck.PeopleMode} */
+  const awPeople = () =>
+    awPeopleMode || (awPeopleMode = document.querySelector('meta[name="cracktro-people"]')?.getAttribute("content")?.trim() === "github" ? "github" : "mascots");
+  const AW_MASCOT_NAMES = { mona: "Mona", ducky: "Ducky" };
+  // Avatar base for `people: github` only; mascot decks never request it.
+  const AW_GITHUB = "https://github.com/";
+  const AW_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+  /** @param {CracktroDeck.AwWho} p @param {number} [i] @returns {CracktroDeck.AwWhoFace} */
+  const awWho = (p, i = 0) => {
+    const sub = p.role ?? "";
+    if (p.engine) return { kind: "engine", engine: p.engine, label: AW_NAMES[p.engine] || p.engine, sub, src: "" };
+    if (p.login && awPeople() === "github") {
+      if (!AW_LOGIN.test(p.login)) throw new Error(`CracktroDeck.aw: invalid GitHub login "${p.login}"`);
+      return { kind: "github", label: `@${p.login}`, sub, src: `${AW_GITHUB}${p.login}.png?size=160` };
+    }
+    const m = p.mascot || (i % 2 ? "ducky" : "mona");
+    if (!AW_AVATARS[m]) throw new Error(`CracktroDeck.aw: unknown mascot "${m}"; people are only the mascots ${Object.keys(AW_AVATARS).join(", ")}`);
+    return { kind: "mascot", mascot: m, label: AW_MASCOT_NAMES[m], sub, src: AW_AVATARS[m] };
+  };
+  // An HTML face for a resolved person: an engine disc with its mark, else a circular avatar image.
+  /** @param {CracktroDeck.AwWhoFace} f @param {string} cls */
+  const awFace = (f, cls) => {
+    if (f.kind === "engine") {
+      const d = h("i", { class: `${cls} eng`, style: awAvatarStyle(f.engine || "copilot") });
+      d.innerHTML = awIconSvg(f.engine || "copilot", awFg(f.engine || "copilot"));
+      return d;
+    }
+    return h("img", { class: cls, src: f.src, alt: "", loading: "lazy", decoding: "async", referrerpolicy: "no-referrer" });
+  };
+  // mulberry32: a seeded random source for deterministic layouts.
+  /** @param {number} seed @returns {() => number} */
+  const awRand = seed => {
+    let a = seed | 0;
+    return () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+  // Crew: people (and engine agents) as floating bubbles grouped in labelled boxes. Bubbles spring to their home cell
+  // with a slow wobble, push apart and dodge the pointer; with reduced motion they sit still. Sizes follow `weight`,
+  // rings `colors` (a conic ring of several hues) or the group colour. People resolve through aw.who.
+  /** @param {CracktroDeck.AwCrewOptions} o @returns {CracktroDeck.AwVisual} */
+  const awCrew = o => {
+    const { groups, width = 1680, height = 620, gap = 36, cell: maxCell = 210, seed = 0x63726577 } = o;
+    const PAD = 22,
+      HEAD = 54,
+      LAB = 58;
+    const cols = groups.map(g => Math.max(1, Math.min(4, Math.ceil(g.members.length / 2))));
+    const rows = groups.map((g, i) => Math.ceil(g.members.length / cols[i]));
+    const totalCols = cols.reduce((a, b) => a + b, 0);
+    const maxRows = Math.max(...rows);
+    const cell = Math.min(maxCell, (width - gap * (groups.length - 1) - 2 * PAD * groups.length) / totalCols, (height - HEAD - PAD) / maxRows - LAB);
+    const maxW = Math.max(1, ...groups.flatMap(g => g.members.map(m => m.weight ?? 1)));
+    const el = h("div", { class: "cw", style: `width:${width}px;height:${height}px` });
+    /** @type {{ el: HTMLElement, hx: number, hy: number, x: number, y: number, vx: number, vy: number, r: number, ph: number, f: number }[]} */
+    const bubbles = [];
+    const usedW = totalCols * cell + groups.length * 2 * PAD + gap * (groups.length - 1);
+    let left = (width - usedW) / 2,
+      n = 0;
+    groups.forEach((g, gi) => {
+      const bw = cols[gi] * cell + 2 * PAD,
+        bh = HEAD + rows[gi] * (cell + LAB) + PAD / 2,
+        top = (height - bh) / 2;
+      const c = g.color || "#4493f8";
+      el.append(h("div", { class: "cw-box", style: `left:${left}px;top:${top}px;width:${bw}px;height:${bh}px;--c:${c}` }, h("b", {}, g.name), h("span", {}, String(g.members.length))));
+      g.members.forEach((m, mi) => {
+        const face = awWho(m, n++);
+        const r = cell * (0.27 + 0.13 * Math.sqrt((m.weight ?? 1) / maxW));
+        const ring = (m.colors && m.colors.length ? m.colors : [c]).slice(0, 8);
+        const conic = ring.length > 1 ? `conic-gradient(${ring.map((k, i) => `${k} ${(i / ring.length) * 360}deg ${((i + 1) / ring.length) * 360}deg`).join(",")})` : ring[0];
+        const col = mi % cols[gi],
+          row = Math.floor(mi / cols[gi]);
+        const inRow = Math.min(cols[gi], g.members.length - row * cols[gi]);
+        const hx = left + PAD + (col + (cols[gi] - inRow) / 2 + 0.5) * cell,
+          hy = top + HEAD + row * (cell + LAB) + cell / 2;
+        const b = h(
+          "div",
+          { class: "cw-b", style: `width:${2 * r}px;height:${2 * r}px;--ring:${conic};--c:${c}`, title: [face.label, face.sub].filter(Boolean).join(" · ") },
+          h("i", { class: "cw-ring" }),
+          awFace(face, "cw-face"),
+          h("div", { class: "cw-l" }, h("b", {}, face.label), face.sub ? h("span", {}, face.sub) : null)
+        );
+        el.append(b);
+        bubbles.push({ el: b, hx, hy, x: hx, y: hy, vx: 0, vy: 0, r, ph: 0, f: 0 });
+      });
+      left += bw + gap;
+    });
+    /** @type {{ x: number, y: number } | null} */
+    let mouse = null,
+      last = 0,
+      still = false;
+    el.addEventListener("pointermove", e => {
+      const rect = el.getBoundingClientRect();
+      if (!rect.width) return;
+      const k = el.offsetWidth / rect.width;
+      mouse = { x: (e.clientX - rect.left) * k, y: (e.clientY - rect.top) * k };
+    });
+    el.addEventListener("pointerleave", () => void (mouse = null));
+    const place = () => {
+      for (const b of bubbles) b.el.style.transform = `translate(${(b.x - b.r).toFixed(1)}px,${(b.y - b.r).toFixed(1)}px)`;
+    };
+    const reset = () => {
+      const rand = awRand(seed);
+      still = reducedMotion();
+      last = 0;
+      mouse = null;
+      for (const b of bubbles) {
+        b.ph = rand() * Math.PI * 2;
+        b.f = 0.6 + rand() * 0.6;
+        b.vx = b.vy = 0;
+        b.x = still ? b.hx : width / 2 + (rand() - 0.5) * 120;
+        b.y = still ? b.hy : height / 2 + (rand() - 0.5) * 80;
+      }
+      place();
+    };
+    reset();
+    return {
+      el,
+      reset,
+      tick(t) {
+        if (reducedMotion()) {
+          if (!still) {
+            still = true;
+            for (const b of bubbles) Object.assign(b, { x: b.hx, y: b.hy, vx: 0, vy: 0 });
+            place();
+          }
+          return;
+        }
+        still = false;
+        const dt = Math.min(0.05, last ? (t - last) / 1000 : 1 / 60);
+        last = t;
+        const s = t / 1000,
+          damp = Math.pow(0.86, dt * 60);
+        for (const b of bubbles) {
+          let ax = (b.hx + Math.sin(s * b.f + b.ph) * 5 - b.x) * 60,
+            ay = (b.hy + Math.cos(s * b.f * 0.8 + b.ph) * 4 - b.y) * 60;
+          if (mouse) {
+            const dx = b.x - mouse.x,
+              dy = b.y - mouse.y,
+              d = Math.hypot(dx, dy) || 1,
+              push = b.r + 120;
+            if (d < push) {
+              const f = ((push - d) / push) * 9000;
+              ax += (dx / d) * f;
+              ay += (dy / d) * f;
+            }
+          }
+          b.vx = (b.vx + ax * dt) * damp;
+          b.vy = (b.vy + ay * dt) * damp;
+        }
+        for (let i = 0; i < bubbles.length; i++)
+          for (let j = i + 1; j < bubbles.length; j++) {
+            const a = bubbles[i],
+              c = bubbles[j],
+              dx = c.x - a.x,
+              dy = c.y - a.y,
+              d = Math.hypot(dx, dy) || 1,
+              min = a.r + c.r + 14;
+            if (d < min) {
+              const k = ((min - d) / d) * 0.5 * 30;
+              a.vx -= dx * k * dt;
+              a.vy -= dy * k * dt;
+              c.vx += dx * k * dt;
+              c.vy += dy * k * dt;
+            }
+          }
+        for (const b of bubbles) {
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+        }
+        place();
+      },
+    };
+  };
+  // History: a horizontal, scrolling timeline of dated events. Gaps between events are compressed (sqrt of the day gap,
+  // clamped), cards alternate above and below the axis (two levels when crowded), month ticks label the axis and a big
+  // outlined month follows the playhead. next()/prev() glide the playhead stop by stop (one per event, then the end);
+  // play() autoplays at `speed` px/s; key() handles A (play/pause) and . (finish), leaving P, Home and End to the deck.
+  // Events may carry a person (aw.who).
+  const AW_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const awDay = (/** @type {string | number} */ d) => Math.floor((typeof d === "number" ? d : Date.parse(`${d}T00:00:00Z`)) / 864e5);
+  /** @param {CracktroDeck.AwHistoryOptions} o @returns {CracktroDeck.AwHistory} */
+  const awHistory = o => {
+    const { width = 1920, height = 700, start = 260, axis = Math.round(height / 2), stems = [44, 196], minGap = 170, maxGap = 560, scale = 30, speed = 220, lead = 0.62, label, onEvent, onProgress } = o;
+    const evs = o.events
+      .map((e, i) => ({ ...e, day: awDay(e.date), x: 0, up: false, lv: 1, on: false, el: /** @type {HTMLElement | null} */ (null), src: i }))
+      .sort((a, b) => a.day - b.day || a.src - b.src);
+    if (!evs.length) throw new Error("CracktroDeck.aw.history: no events");
+    for (const e of evs) if (!Number.isFinite(e.day)) throw new Error(`CracktroDeck.aw.history: invalid date "${e.date}"`);
+    let x = start;
+    /** @type {Record<string, { x: number, lv: number }>} */
+    const lastSide = { up: { x: -1e9, lv: 2 }, down: { x: -1e9, lv: 2 } };
+    evs.forEach((e, i) => {
+      if (i) x += Math.min(minGap + Math.sqrt(e.day - evs[i - 1].day) * scale, maxGap);
+      e.x = x;
+      e.up = i % 2 === 0;
+      const side = lastSide[e.up ? "up" : "down"];
+      e.lv = e.x - side.x < 420 && side.lv === 1 ? 2 : 1;
+      lastSide[e.up ? "up" : "down"] = { x: e.x, lv: e.lv };
+    });
+    const end = x + 240;
+    const stops = [...evs.map(e => e.x), end];
+    const xOf = (/** @type {number} */ day) => {
+      if (day <= evs[0].day) return evs[0].x;
+      for (let i = 1; i < evs.length; i++) if (day <= evs[i].day) return evs[i - 1].x + ((evs[i].x - evs[i - 1].x) * (day - evs[i - 1].day)) / (evs[i].day - evs[i - 1].day || 1);
+      return evs[evs.length - 1].x;
+    };
+    const dayOf = (/** @type {number} */ px) => {
+      if (px <= evs[0].x) return evs[0].day;
+      for (let i = 1; i < evs.length; i++) if (px <= evs[i].x) return evs[i - 1].day + ((evs[i].day - evs[i - 1].day) * (px - evs[i - 1].x)) / (evs[i].x - evs[i - 1].x || 1);
+      return evs[evs.length - 1].day;
+    };
+    const fmtDay = (/** @type {number} */ d) => {
+      const t = new Date(d * 864e5);
+      return `${t.getUTCDate()} ${AW_MON[t.getUTCMonth()]} ${t.getUTCFullYear()}`;
+    };
+    const track = h("div", { class: "hs-track", style: `width:${end + 200}px;--axis:${axis}px` });
+    const fill = h("i", { class: "hs-fill", style: `left:${start - 80}px` });
+    const head = h("i", { class: "hs-head" });
+    track.append(h("i", { class: "hs-axis", style: `left:${start - 80}px;width:${end - start + 80}px` }), fill);
+    // month ticks; January ticks carry the year
+    const d0 = new Date(evs[0].day * 864e5),
+      dN = evs[evs.length - 1].day;
+    let lastTick = -1e9;
+    for (let y = d0.getUTCFullYear(), m = d0.getUTCMonth() + 1; ; m++) {
+      const day = awDay(Date.UTC(y, m, 1));
+      if (day > dN) break;
+      const tx = xOf(day);
+      if (tx - lastTick < 80) continue;
+      lastTick = tx;
+      const mon = new Date(day * 864e5).getUTCMonth();
+      track.append(h("i", { class: `hs-tick${mon === 0 ? " yr" : ""}`, style: `left:${tx}px` }, h("span", {}, mon === 0 ? String(new Date(day * 864e5).getUTCFullYear()) : AW_MON[mon])));
+    }
+    evs.forEach((e, i) => {
+      const stem = stems[e.lv - 1] ?? stems[0];
+      const face = e.who ? awWho(e.who, i) : null;
+      const card = h(
+        "div",
+        { class: `hs-card ${e.up ? "up" : "down"}${e.big ? " big" : ""}`, style: `${e.up ? "bottom" : "top"}:${stem}px` },
+        face ? awFace(face, "hs-face") : null,
+        h("div", { class: "hs-txt" }, h("time", { datetime: new Date(e.day * 864e5).toISOString().slice(0, 10) }, fmtDay(e.day)), h("b", {}, e.title), e.sub ? h("span", {}, e.sub) : null, face ? h("span", { class: "hs-who" }, face.label) : null)
+      );
+      e.el = h("div", { class: "hs-ev", style: `left:${e.x}px${e.color ? `;--c:${e.color}` : ""}` }, h("i", { class: `hs-stem ${e.up ? "up" : "down"}`, style: `height:${stem}px` }), h("i", { class: "hs-dot" }), card);
+      track.append(e.el);
+    });
+    track.append(head);
+    const date = h("div", { class: "hs-date", "aria-hidden": "true" });
+    const el = h("div", { class: "hs", style: `width:${width}px;height:${height}px`, role: "img", "aria-label": label || evs.map(e => `${fmtDay(e.day)}: ${e.title}`).join("; ") }, date, track);
+    let k = -1,
+      px = start - 60,
+      target = px,
+      auto = false,
+      last = 0,
+      shown = NaN,
+      month = "";
+    const draw = (/** @type {boolean} */ quiet) => {
+      for (let i = 0; i < evs.length; i++) {
+        const e = evs[i],
+          on = px >= e.x - 1;
+        if (on === e.on) continue;
+        e.on = on;
+        e.el?.classList.toggle("on", on);
+        if (on && !quiet && onEvent) onEvent(e, i);
+      }
+      const sc = Math.max(0, Math.min(px - width * lead, end + 200 - width));
+      track.style.transform = `translateX(${(-sc).toFixed(1)}px)`;
+      fill.style.width = `${Math.max(0, px - start + 80).toFixed(1)}px`;
+      head.style.left = `${px.toFixed(1)}px`;
+      const dd = new Date(dayOf(px) * 864e5);
+      const mm = `${AW_MON[dd.getUTCMonth()]} ${dd.getUTCFullYear()}`;
+      if (mm !== month) {
+        month = mm;
+        date.textContent = mm;
+        date.classList.remove("flip");
+        void date.offsetWidth;
+        date.classList.add("flip");
+      }
+      if (px !== shown) {
+        shown = px;
+        if (onProgress) onProgress(Math.max(0, Math.min(1, (px - start) / (end - start))), Math.round(dayOf(px)) * 864e5);
+      }
+    };
+    const go = (/** @type {number} */ i) => {
+      k = Math.max(-1, Math.min(stops.length - 1, i));
+      target = k < 0 ? start - 60 : stops[k];
+    };
+    /** @type {CracktroDeck.AwHistory} */
+    const api = {
+      el,
+      stops: stops.length,
+      reset(dir = 1) {
+        auto = false;
+        last = 0;
+        go(dir < 0 ? stops.length - 1 : -1);
+        px = target;
+        draw(true);
+      },
+      tick(t) {
+        const dt = Math.min(0.05, last ? (t - last) / 1000 : 1 / 60);
+        last = t;
+        if (px === target) return;
+        const d = target - px;
+        const v = auto ? speed : Math.max(100, Math.min(900, Math.abs(d) * 2.6));
+        px = reducedMotion() ? target : px + Math.sign(d) * Math.min(Math.abs(d), v * dt);
+        if (auto) {
+          while (k + 1 < stops.length && px >= stops[k + 1]) k++;
+          if (px === target) auto = false;
+        }
+        draw(false);
+      },
+      next() {
+        if (auto) {
+          auto = false;
+          target = px;
+          return true;
+        }
+        if (k >= stops.length - 1) return false;
+        go(k + 1);
+        return true;
+      },
+      prev() {
+        auto = false;
+        if (k < 0 && px <= start - 60) return false;
+        go(px > (stops[k] ?? start - 60) + 1 ? k : k - 1);
+        return true;
+      },
+      play(on = !auto) {
+        auto = on;
+        if (on) {
+          if (k >= stops.length - 1 && px >= end) go(-1), (px = target);
+          k = -1;
+          while (k + 1 < stops.length && stops[k + 1] <= px) k++;
+          target = end;
+        } else target = px;
+      },
+      key(e) {
+        if (e.metaKey || e.ctrlKey || e.altKey) return false;
+        if (e.key === "a" || e.key === "A") return api.play(), true;
+        if (e.key === ".") return go(stops.length - 1), (auto = false), true;
+        return false;
+      },
+      at: () => k,
+    };
+    api.reset(1);
+    return api;
+  };
+
+  // aw.activity: a GitHub Insights-style contribution grid, one square per day (weeks as columns, Sunday on top),
+  // shaded in four quartile levels of the non-zero days like GitHub's graph; show(date) fills it up to that day with
+  // the newest days glowing and a running total, so it can follow aw.history's onProgress date.
+  const AW_GREENS = ["#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"];
+  /** @param {CracktroDeck.AwActivityOptions} o @returns {CracktroDeck.AwActivity} */
+  const awActivity = o => {
+    const { counts, cell = 11, gap = 3, colors = AW_GREENS, caption = "", unit = "", label } = o;
+    const day0 = awDay(o.start),
+      n = counts.length;
+    if (!Number.isFinite(day0)) throw new Error(`CracktroDeck.aw.activity: invalid start "${o.start}"`);
+    if (!n || counts.some(c => !(c >= 0))) throw new Error("CracktroDeck.aw.activity: counts must be non-negative numbers");
+    const nz = counts.filter(c => c > 0).sort((a, b) => a - b);
+    const q = (/** @type {number} */ f) => nz[Math.floor(f * (nz.length - 1))] ?? 1;
+    const cuts = [q(0.25), q(0.5), q(0.75)];
+    const level = (/** @type {number} */ c) => (c <= 0 ? 0 : c <= cuts[0] ? 1 : c <= cuts[1] ? 2 : c <= cuts[2] ? 3 : 4);
+    const sums = counts.reduce((a, c, i) => (a.push((a[i - 1] ?? 0) + c), a), /** @type {number[]} */ ([]));
+    const wd = new Date(day0 * 864e5).getUTCDay(),
+      step = cell + gap,
+      weeks = Math.ceil((n + wd) / 7),
+      w = weeks * step - gap,
+      ht = 7 * step - gap;
+    const rects = counts.map((c, i) => `<rect class="ac-c off" x="${Math.floor((i + wd) / 7) * step}" y="${((i + wd) % 7) * step}" width="${cell}" height="${cell}" rx="2" fill="${colors[level(c)]}"/>`);
+    const svgEl = awSvg({ cls: "ac-g", viewBox: `0 0 ${w} ${ht}` }, rects.join(""));
+    svgEl.setAttribute("width", String(w));
+    svgEl.setAttribute("height", String(ht));
+    svgEl.setAttribute("aria-hidden", "true");
+    const cells = /** @type {SVGRectElement[]} */ ([...svgEl.children]);
+    const nf = new Intl.NumberFormat("en-US");
+    const num = h("b", {}, "0");
+    const fmt = (/** @type {number} */ d) => {
+      const t = new Date(d * 864e5);
+      return `${t.getUTCDate()} ${AW_MON[t.getUTCMonth()]} ${t.getUTCFullYear()}`;
+    };
+    const el = h(
+      "div",
+      { class: "ac", role: "img", "aria-label": label || `${caption || "Activity"}: ${nf.format(sums[n - 1])}${unit ? ` ${unit}` : ""}, ${fmt(day0)} to ${fmt(day0 + n - 1)}` },
+      svgEl,
+      h("div", { class: "ac-cap" }, h("span", {}, caption), h("span", { class: "ac-n" }, num, unit ? ` ${unit}` : ""))
+    );
+    let cur = -1;
+    /** @type {number[]} */
+    let hot = [];
+    /** @type {CracktroDeck.AwActivity} */
+    const api = {
+      el,
+      days: n,
+      show(date) {
+        const i = date == null ? n - 1 : Math.max(-1, Math.min(n - 1, awDay(date) - day0));
+        if (Number.isNaN(i)) throw new Error(`CracktroDeck.aw.activity: invalid date "${date}"`);
+        if (i === cur) return;
+        for (let j = Math.min(cur, i) + 1; j <= Math.max(cur, i); j++) cells[j].classList.toggle("off", j > i);
+        for (const j of hot) cells[j].classList.remove("hot");
+        hot = i >= 0 && i < n - 1 ? [i - 2, i - 1, i].filter(j => j >= 0) : [];
+        for (const j of hot) cells[j].classList.add("hot");
+        cur = i;
+        num.textContent = nf.format(i < 0 ? 0 : sums[i]);
+        el.classList.toggle("on", i >= 0);
+      },
+      shown: () => cur + 1,
+    };
+    api.show(-Infinity);
+    return api;
+  };
   const aw = Object.freeze({
     engines: Object.freeze([...AW_ENGINES]),
     names: Object.freeze({ ...AW_NAMES }),
@@ -736,6 +1153,15 @@
     conceptTheme: awConceptTheme,
     tiles: awTiles,
     race: awRace,
+    people: awPeople,
+    // a method rather than a key-value pair: talk.spec.ts rejects a "who" key in deck sources as person data
+    who(/** @type {CracktroDeck.AwWho} */ p, /** @type {number | undefined} */ i) {
+      return awWho(p, i);
+    },
+    rand: awRand,
+    history: awHistory,
+    activity: awActivity,
+    crew: awCrew,
   });
 
   // ---------- synth ----------
@@ -1967,6 +2393,72 @@
   @keyframes cn-pop { from { transform: scale(0); } }
   @keyframes cn-bob { 50% { transform: translateY(-14px); } }
   @keyframes cn-tile { from { transform: scale(0) rotate(-20deg); } }
+  /* aw.history: scrolling timeline (track translates, cards fade in as the playhead crosses them) */
+  .hs { position: relative; overflow: hidden; font-family: var(--sans); color: #f0f6fc; --c: #4493f8;
+    mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); }
+  .hs-date { position: absolute; left: 0; right: 0; top: 0; text-align: center; font: 800 132px/1 var(--sans); letter-spacing: -.02em;
+    color: transparent; -webkit-text-stroke: 2px rgba(121,192,255,.22); pointer-events: none; white-space: nowrap; }
+  .hs-date.flip { animation: hs-flip .45s cubic-bezier(.2,.9,.25,1) both; }
+  .hs-track { position: absolute; left: 0; top: 0; bottom: 0; will-change: transform; }
+  .hs-axis, .hs-fill { position: absolute; top: calc(var(--axis) - 2px); height: 4px; border-radius: 2px; }
+  .hs-axis { background: rgba(240,246,252,.14); }
+  .hs-fill { background: linear-gradient(90deg, rgba(68,147,248,.2), var(--c)); width: 0; }
+  .hs-head { position: absolute; top: calc(var(--axis) - 11px); width: 22px; height: 22px; margin-left: -11px; border-radius: 50%;
+    background: #f0f6fc; box-shadow: 0 0 0 6px rgba(68,147,248,.35); }
+  .hs-tick { position: absolute; top: calc(var(--axis) + 10px); width: 1px; height: 12px; background: rgba(240,246,252,.3); }
+  .hs-tick span { position: absolute; top: 16px; left: 0; transform: translateX(-50%); font: 500 17px/1 var(--mono); color: #8b949e; white-space: nowrap; }
+  .hs-tick.yr { height: 20px; background: rgba(240,246,252,.6); }
+  .hs-tick.yr span { font-weight: 700; color: #f0f6fc; font-size: 20px; }
+  .hs-ev { position: absolute; top: var(--axis); width: 0; height: 0; }
+  .hs-dot { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; background: #0d1117; border: 3px solid rgba(240,246,252,.3);
+    transition: border-color .3s, background .3s, transform .3s; }
+  .hs-stem { position: absolute; left: -1px; width: 2px; background: linear-gradient(var(--c), transparent); opacity: 0; transition: opacity .35s; }
+  .hs-stem.up { bottom: 9px; background: linear-gradient(transparent, var(--c)); }
+  .hs-stem.down { top: 9px; }
+  .hs-card { position: absolute; left: -24px; display: flex; gap: 14px; align-items: center; width: max-content; max-width: 380px; padding: 14px 18px;
+    border-radius: 14px; background: rgba(22,27,34,.92); border: 1px solid rgba(240,246,252,.12); border-left: 4px solid var(--c);
+    opacity: 0; transition: opacity .4s, transform .5s cubic-bezier(.2,.9,.25,1); }
+  .hs-card.up { transform: translateY(24px); }
+  .hs-card.down { transform: translateY(-24px); }
+  .hs-txt { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .hs-txt time { font: 600 17px/1 var(--mono); color: #8b949e; }
+  .hs-txt b { font: 700 28px/1.15 var(--sans); color: #f0f6fc; }
+  .hs-txt span { font: 400 19px/1.3 var(--sans); color: #c9d1d9; }
+  .hs-txt .hs-who { font: 500 15px/1 var(--mono); color: #8b949e; }
+  .hs-face { flex: none; width: 56px; height: 56px; border-radius: 50%; object-fit: cover; background: #0d1117; display: grid; place-items: center; }
+  .hs-face.eng svg { width: 60%; height: 60%; }
+  .hs-card.big { max-width: 460px; padding: 18px 22px; background: rgba(22,27,34,.97); border-color: var(--c); }
+  .hs-card.big b { font-size: 38px; }
+  .hs-ev.on .hs-card { opacity: 1; transform: none; }
+  .hs-ev.on .hs-stem { opacity: 1; }
+  .hs-ev.on .hs-dot { border-color: var(--c); background: var(--c); }
+  .hs-ev.on:has(.big) .hs-dot { transform: scale(1.5); }
+  @keyframes hs-flip { from { opacity: 0; transform: translateY(-40px) rotateX(70deg); } }
+  /* aw.activity: Insights-style contribution grid (cells fill as show() advances) */
+  .ac { display: inline-flex; flex-direction: column; gap: 12px; padding: 18px 20px 16px; border-radius: 12px; border: 1px solid rgba(240,246,252,.12);
+    background: rgba(13,17,23,.78); font-family: var(--sans); color: #f0f6fc; opacity: .45; transition: opacity .6s; }
+  .ac.on { opacity: 1; }
+  .ac-g { display: block; overflow: visible; }
+  .ac-c { transition: opacity .25s; }
+  .ac-c.off { fill: rgba(240,246,252,.07); }
+  .ac-c.hot { filter: drop-shadow(0 0 4px #39d353); }
+  .ac-cap { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; font: 500 15px/1 var(--mono); letter-spacing: .12em;
+    text-transform: uppercase; color: #8b949e; }
+  .ac-n { font: 600 15px/1 var(--mono); letter-spacing: .08em; color: #8b949e; }
+  .ac-n b { font: 700 34px/1 var(--sans); letter-spacing: 0; color: #f0f6fc; font-variant-numeric: tabular-nums; margin-right: 4px; }
+  /* aw.crew: grouped bubbles (positions set by tick) */
+  .cw { position: relative; font-family: var(--sans); color: #f0f6fc; touch-action: none; }
+  .cw-box { position: absolute; border-radius: 22px; border: 1px solid rgba(240,246,252,.12); background: rgba(22,27,34,.55); }
+  .cw-box b { position: absolute; left: 22px; top: 14px; font: 700 26px/1 var(--sans); color: #f0f6fc; }
+  .cw-box span { position: absolute; right: 22px; top: 14px; font: 600 20px/1 var(--mono); color: var(--c); }
+  .cw-b { position: absolute; left: 0; top: 0; will-change: transform; }
+  .cw-ring { position: absolute; inset: -5px; border-radius: 50%; background: var(--ring); }
+  .cw-face { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: #0d1117; border: 3px solid #0d1117;
+    box-sizing: border-box; display: grid; place-items: center; }
+  .cw-face.eng svg { width: 56%; height: 56%; }
+  .cw-l { position: absolute; left: 50%; top: calc(100% + 10px); transform: translateX(-50%); text-align: center; white-space: nowrap; pointer-events: none; }
+  .cw-l b { display: block; font: 600 19px/1.1 var(--sans); color: #f0f6fc; }
+  .cw-l span { display: block; font: 400 15px/1.2 var(--mono); color: #8b949e; }
   `;
 
   // ---------- create ----------

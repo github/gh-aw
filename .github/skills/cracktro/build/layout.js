@@ -1,4 +1,4 @@
-// Cracktro deck layout (.github/cracktro.md front matter: `deck`, `slides`, `serve`, `url`), shared by scaffold.mjs,
+// Cracktro deck layout (.github/cracktro.md front matter: `deck`, `slides`, `serve`, `url`, `people`), shared by scaffold.mjs,
 // the docs build (integration.js, slides.js), tts/voice.mjs and the tests. The layout is per repository and written
 // on first run per setup.md; paths resolve against the repository root, never against this skill's install location.
 
@@ -28,6 +28,15 @@ export const findLayoutRoot = start => {
   }
 };
 
+// The layout's `people` key: `mascots` (default) draws every person as the mona or ducky mascot; `github` lets slides
+// show real GitHub logins and avatars. The deck page mirrors it as <meta name="cracktro-people"> for the runtime (aw.who).
+export const PEOPLE = /** @type {const} */ (["mascots", "github"]);
+export const peopleMode = (/** @type {string | undefined} */ v) => {
+  if (!v) return "mascots";
+  if (!PEOPLE.includes(/** @type {any} */ (v))) throw new Error(`cracktro: layout people "${v}" is not one of ${PEOPLE.join(", ")}`);
+  return /** @type {"mascots" | "github"} */ (v);
+};
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 /**
@@ -44,5 +53,5 @@ export function loadLayout(root = findLayoutRoot(HERE) || findLayoutRoot(process
   const serve = fm.serve ? resolve(root, fm.serve) : dirname(deck);
   const page = relative(serve, deck).split(sep).join("/");
   if (!page || page.startsWith("..")) throw new Error(`cracktro: layout deck ${fm.deck} is not inside serve ${fm.serve}`);
-  return { root, deck, slides: fm.slides ? resolve(root, fm.slides) : join(deck, "slides.md"), serve, page: `${page}/`, url: fm.url || "" };
+  return { root, deck, slides: fm.slides ? resolve(root, fm.slides) : join(deck, "slides.md"), serve, page: `${page}/`, url: fm.url || "", people: peopleMode(fm.people) };
 }

@@ -37,6 +37,27 @@ Paths use gh-aw's layout; substitute the layout's `deck`, `slides` and skill dir
 | 6 | Explore concepts and generate slides (stages 5–6) | dossier `concepts[]`, `metaphor`; `deck.js`, `slides`, `refresh/<slug>.md`, voice |
 | 7 | Review, verify and publish (stage 7) | dossier `review`, preview captures, tests, PR |
 
+## Execution contract
+
+Follow [phases 1–4](#1-research-the-context) for repository research, workflow inventory, intent, evidence
+and a coherent deck arc; use the phase 4 gate above before production. Then read [phase 5](#5-design-the-skin-and-synth)
+for the skin and isolated sound, [phase 6](#6-generate-slides) for production and
+[phase 7](#7-review-verify-and-publish) for editorial review, evidence, preview, tests and PR requirements.
+Follow all seven phases; do not treat the later phases as optional.
+
+When history or team composition supports the thesis, research public dated milestones and aggregate roles
+with sources, windows and snapshots. Daily activity needs reproducible counts including zero days. Consider
+`aw.history`, `aw.activity` and `aw.crew` via `slide-patterns.md` "Stepped timeline and crew clusters"; do not
+infer causation, individual identities or unmeasured team size. Apply the layout's people mode and content
+rules. Measured values need a refresh plan and content exception; label synthetic parts illustrative.
+
+Each workflow slide needs its dossier, slide metadata, speaker notes, evidence, refresh plan for measured
+data, and voice when available. Run both story checks, applicable refresh and evidence checks, preview the
+slides, and run layout-provided tests and performance guard. Report unavailable validation; never invent
+evidence or dispatch workflows.
+
+<!-- instruction-prefix-end -->
+
 ## 1. Research the context
 
 Goal: know what the repository builds, for whom and how it works, before counting anything.
@@ -62,6 +83,11 @@ Write `context.md`, at most 15 lines:
   lines); never logos or third-party marks.
 - Sound mood: tempo, mode, texture (for example 92 bpm, dorian, soft pads with plucks).
 - Thesis: one sentence the talk proves ("Agents keep <product> <promise> while the team <does what>").
+
+When history or team composition can support the deck thesis, record dated public milestones and aggregate
+team roles with sources, windows and snapshot dates. For an activity grid, collect reproducible daily counts
+including zero days and state what is counted. Missing history or team evidence is unknown, not zero; do not
+infer individual identities or claim workflow causation from repository-wide activity.
 
 ## 2. Inventory AWs and Actions
 
@@ -151,6 +177,11 @@ Deck skeleton (`deck.json` bands and slide ids; non-AW slides need no dossier):
 Every slide states one claim as its headline (an outcome, not the workflow name); the workflow name is the
 kicker. Band order and transitions follow the band arcs, not just the pipeline.
 
+Where they support the arc, add a project-history slide and a team slide near Context. Choose evidence-backed
+milestones, not a mandatory list of releases; show team roles and agents without implying an unmeasured team
+size, ownership or contribution. If the evidence is insufficient, omit the slide or label a synthetic
+visualization illustrative.
+
 ## 5. Design the skin and synth
 
 Visual (`brand.md`, `theme.md`): one skin derived from `context.md`, first in `SKINS`.
@@ -191,6 +222,13 @@ row's per-row hook (its own layout, steps and motion) whenever it is more than f
    (`EDGES`/`SEQ`/`LANE`, `mechanics.md`), the AW's cluster accent.
 3. Measured strip: `MEASURED · <WINDOW> · snapshot <date>` plus 2 to 4 numbers, or an `ILLUSTRATIVE` label.
 4. Pinned `evidence:` button top right; optional `/agentic-workflows` prompt line.
+
+For a history or team story, use the runtime patterns in `slide-patterns.md` "Stepped timeline and crew
+clusters": `aw.history` for dated milestones, optionally synchronized with `aw.activity` for daily counts,
+and `aw.crew` for grouped roles and engines. Choose them only when they clarify the thesis. Follow the
+layout's people mode and `content-rules.md`; for gh-aw, use mascots and never real identities. Measured
+timelines, activity counts and crew sizes need reproducible sources, windows, snapshot, refresh plan and
+content exception; otherwise label the corresponding part illustrative.
 
 For every slide, in the same change:
 

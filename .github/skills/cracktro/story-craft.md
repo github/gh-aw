@@ -73,6 +73,11 @@ Never empty.
   before/after, drill-down) and balance author-driven and reader-driven parts with the martini-glass shape:
   presenter steps tell the story without interaction; the last step opens optional exploration (Show evidence,
   hover detail, clickable explorer, timeline scrubbing). `interaction` names that exploration.
+- **History and team:** when evidence and thesis warrant them, consider `aw.history` for milestones,
+  `aw.activity` for a synchronized daily series and `aw.crew` for role/engine clusters. Follow
+  `slide-patterns.md` "Stepped timeline and crew clusters" for wiring and evidence rules. Compressed timeline
+  gaps are not a linear time scale; a concurrent activity trend does not prove a milestone caused it. Crew
+  grouping and bubble weights must not imply unmeasured ownership, contributions or team size.
 
 `layout` is `"<archetype>: detail"`, where the archetype is a `slide-patterns.md` Archetypes heading,
 `Concept manifesto`, `Guide board` or `custom`; the checker uses it to flag repeated structure + layout pairs.
@@ -87,15 +92,14 @@ intent (Labov's coda). Captions (`slides.md`) speak the beats, not the metaphor'
 
 ## 6. Band and deck composition
 
-- **Band arc** (`deck.json` `bands[].arc`): one sentence relating the band's workflows (a pipeline, a
-  contrast, a complementary pair, an escalation). Order slides so each ends on a question the next answers;
-  record the bridge in `bands[].transitions`. Vary patterns and structures between neighbours.
-- **Deck arc** (`deck.json` `thesis`): the repository's adoption of agentic engineering. Pace it: open with an
-  in-medias-res moment, escalate complexity band by band, alternate measured "what is" with "what could be",
-  place surprises after calmer slides, and close with callbacks to the opening motif plus an honest
-  `unfinished` coda.
-- **Motifs** (`deck.json` `motifs`): two or three recurring elements chosen for meaning; each appearance shows
-  progress or a new angle.
+- **Band arc** (`deck.json` `bands[].arc`): relate workflows as a pipeline, contrast, pair or escalation.
+  End each slide with a question the next answers; record `bands[].transitions`. Vary neighbouring stories.
+- **Deck arc** (`deck.json` `thesis`): the repository's adoption of agentic engineering. Open in medias res,
+  escalate band by band, alternate measured "what is" and "what could be", put surprises after calmer slides,
+  and close with an honest `unfinished` coda and a callback to the opening.
+- **Motifs** (`deck.json` `motifs`): two or three recurring elements showing progress or a new view.
+
+<!-- instruction-prefix-end -->
 
 ## References
 

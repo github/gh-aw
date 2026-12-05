@@ -130,6 +130,13 @@ onNext() { if (!t0 || done) return false; t0 = Math.min(t0, now - (START + DUR) 
 - **Rules:** label measured vs illustrative parts separately; add a `content-rules.md` Exception and a `refresh/<slug>.md` (`data-refresh.md`); tabular figures for numbers; regressions get a dashed orange outline, not colour alone.
 - **Story:** choose the idiom, step order and annotations with `data-stories.md` (task-to-idiom table, layer order data → reference → statistic → highlight → annotation, recipes).
 
+### Stepped timeline and crew clusters
+
+- **Timeline:** `aw.history({ events, width, height, onEvent, onProgress })` (runtime) lays dated events on a horizontally scrolling rail with month and year ticks, alternating cards, a big flipping month date and compressed gaps; wire `enter: d => hist.reset(d)`, `tick`, `onNext: () => hist.next()`, `onPrev`, `onKey: e => hist.key(e)` (A plays, `.` finishes; P, Home and End stay deck keys); `big: true` marks announcements (`#road-to-ga`).
+- **Activity grid:** `aw.activity({ start, counts, caption, unit })` (runtime) draws a GitHub Insights-style contribution card, one square per day in quartile greens with a running total; drive it from the timeline with `onProgress: (u, date) => act.show(date)` so squares fill and the newest glow as the date moves (`#road-to-ga`, measured commits per day).
+- **Crew:** `aw.crew({ groups: [{ name, color, members: [{ login, mascot, role, engine, weight }] }] })` draws grouped bubble clusters with spring physics and pointer repulsion; people resolve through `aw.who`, so the layout's `people` mode decides mascots or GitHub avatars (`#the-crew`).
+- **Rules:** a timeline of measured dates needs a `content-rules.md` Exception and a refresh plan; a crew slide is illustrative unless its sizes are measured.
+
 ### Side-by-side race / strike-out
 
 - **Layout:** two lanes (slow/old vs fast/new) on one cycle (`CYC`), each with its own timing constants; or four cases where the invented output is struck out and the honest alternative lit (`nop`).
