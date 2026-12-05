@@ -3,6 +3,7 @@
 Load when adding, changing or refreshing a slide that shows measured data.
 
 Every slide that shows measured data has a refresh mini skill. Load only the one for the slide you are refreshing.
+For a slide with a `## Story` section, read that section for its thesis and reconsider conditions; keep it after the refresh procedure so long dossiers cannot push queries, update steps or validation beyond the 8,000-byte prompt-file prefix.
 
 ## Convention (required for any new or changed data slide)
 
@@ -14,8 +15,6 @@ Every slide that shows measured data has a refresh mini skill. Load only the one
   - `name: cracktro-refresh-<slug>`
   - `description: Recompute the measured data on the cracktro "<Title>" slide and update deck.js.`
 - **Sections, in this order:**
-  - `## Story` (required for slides built or reworked with `storytelling.md`; optional otherwise): one fenced
-    block with info string `json story` holding the slide's dossier. Not counted in the line budget.
   - `## Workflows mined`: a table with columns `Workflow file | Repo | Role in the slide's flow | Signal mined`. Add one row per agentic workflow whose output was counted, including indirect ones (assigners, reviewers identified by footer). Use the real file name and check that it exists. Add a "Copilot coding agent (not a workflow)" row when its work is counted.
   - `## 1. Slide`: the `// <Title>` marker, the CSS prefix, and the exact constants and strings that hold data.
   - `## 2. Window & snapshot`: the window dates, the snapshot date, and how to roll them forward.
@@ -24,6 +23,8 @@ Every slide that shows measured data has a refresh mini skill. Load only the one
   - `## 5. Update steps`: numbers, the window label on the slide, the speaker notes (they must still match `/illustrative|synthetic|simulated/i`), and the slide's Exception bullet in `content-rules.md`.
   - `## 6. Validation`: `node --check`, a preview screenshot, and the content rules.
   - `## 7. Pitfalls`: result caps (for example gh search stops at 1,000), fuzzy title search (filter with `startswith`), and any number that does not reproduce, with the reason.
+  - `## Story` (required for slides built or reworked with `storytelling.md`; optional otherwise): one fenced
+    block with info string `json story` holding the slide's dossier. Keep this after every refresh procedure section.
 - **Length and style:** about 150 lines at most; imperative and token-efficient.
 - **Story on refresh:** follow `storytelling.md` "Refresh policy": update the `## Story` evidence values and
   windows, keep the narrative while its thesis and beats stay true, and rerun the story stages when a

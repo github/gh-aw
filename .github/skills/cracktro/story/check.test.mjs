@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { checkDossier, checkStories, extractStories, load } from "./check.mjs";
+import { checkDossier, checkStories, defaultPaths, extractStories, load } from "./check.mjs";
 
 const here = p => fileURLToPath(new URL(p, import.meta.url));
 
@@ -102,6 +102,23 @@ test("causal claims need attributed impact evidence", () => {
   assert.equal(ok, "");
 });
 
+test("implied causal markers are checked and malformed beat evidence stays diagnostic", () => {
+  for (const thesis of [
+    "The change worked, so more fixes merged.",
+    "More fixes merged as the issue got smaller.",
+    "Since the issue got smaller, more fixes merged.",
+    "Once the issue got smaller, more fixes merged.",
+  ]) {
+    assert.match(errorsOf(d => (d.narrative.thesis = thesis)), /thesis makes a causal claim/);
+  }
+  const malformed = valid();
+  malformed.narrative.beats[1].assertion = "Merges led to fewer errors.";
+  malformed.narrative.beats[1].evidence = "e2";
+  const errors = checkDossier(malformed).join("\n");
+  assert.match(errors, /cite at least one evidence id/);
+  assert.match(errors, /causal assertion must cite impact evidence/);
+});
+
 test("evidence must be windowed and beats must cite the ledger", () => {
   assert.match(
     errorsOf(d => delete d.evidence[1].window),
@@ -136,6 +153,17 @@ test("creative exploration needs three distinct concepts and one coherent select
   );
   assert.match(
     errorsOf(d => (d.metaphor.world = "sewing")),
+    /must match the selected concept/
+  );
+  assert.match(
+    errorsOf(d => (d.metaphor.world = "none")),
+    /must match the selected concept/
+  );
+  assert.match(
+    errorsOf(d => {
+      d.concepts[1].metaphor = "none";
+      d.metaphor.world = "tailoring";
+    }),
     /must match the selected concept/
   );
   assert.match(
@@ -225,6 +253,41 @@ test("deck inventory rejects reused metaphors unless they are motifs, and checks
   assert.match(withMotif.warnings.join("\n"), /adjacent sample-slide and other-slide share primary pattern accumulation/);
   const missing = checkStories([{ story: a, where: "a" }], { thesis: "t", bands: [{ id: "ops", arc: "a", slides: [] }] });
   assert.match(missing.errors.join("\n"), /band docs is not in deck.json/);
+});
+
+test("empty dossier sets fail and deck bands retain non-dossier slides while checking known membership", () => {
+  assert.match(checkStories([]).errors.join("\n"), /no story dossiers loaded/);
+  const a = valid();
+  const b = valid();
+  b.id = "other-slide";
+  b.band.id = "ops";
+  const res = checkStories(
+    [
+      { story: a, where: "a" },
+      { story: b, where: "b" },
+    ],
+    {
+      thesis: "t",
+      bands: [
+        { id: "docs", arc: "a", slides: ["title-slide", "sample-slide", "other-slide"] },
+        { id: "ops", arc: "b", slides: ["other-slide"] },
+      ],
+    }
+  );
+  assert.match(res.errors.join("\n"), /other-slide: listed in deck\.json band docs/);
+  assert.match(res.warnings.join("\n"), /slide title-slide has no story dossier/);
+  assert.doesNotMatch(res.errors.join("\n"), /title-slide/);
+});
+
+test("inventory tolerates malformed narrative patterns and defaults include a deck inventory", () => {
+  const malformed = valid();
+  malformed.narrative.patterns = "not-an-array";
+  const result = checkStories([{ story: malformed, where: "malformed" }]);
+  assert.match(result.errors.join("\n"), /narrative\.patterns must be/);
+  assert.equal(result.inventory[0].patterns, "");
+  const defaults = load(defaultPaths());
+  assert.ok(defaults.deck, "default inputs discover the deck inventory");
+  assert.ok(defaults.dossiers.length > 0, "default inputs load persisted dossiers");
 });
 
 test("persisted Markdown story blocks are extracted", () => {

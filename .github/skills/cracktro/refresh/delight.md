@@ -238,7 +238,7 @@ As in `refresh/terminal-stylist.md` step 6, opening `#delight`; also step throug
       "irony",
       "unfinished"
     ],
-    "thesis": "Delight's fixes merged more often as its issue got smaller and self-contained: broad plans shipped no PR, split one-file tasks merged 6 of 13, and every closed report-plus-tasks issue merged (4 of 4).",
+    "thesis": "Delight's small, self-contained issue format coincided with the highest observed merge rate: broad plans had 0/4, one-file tasks 6/13 and report-plus-task issues 4/4 closed merged; the windows are not controlled.",
     "structure": "reversal",
     "techniques": [
       "extended-metaphor",

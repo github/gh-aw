@@ -18,7 +18,7 @@ Reuse before querying: the slide's `refresh/<slug>.md` baselines, `inventory.jso
 | Health | `gh aw health <id> --days 30 --json` | runs, success rate, failure clusters (struggle, evolution) |
 | Runs and episodes | `gh aw logs <id> --start-date -30d --json` (`.runs[]`, `.episodes[]`, `.edges[]`) | cost (AIC), duration, multi-workflow episodes (hand-offs) |
 | Delivery and adoption | `gh aw logs <id> --adoption --json` (`.delivery[]`, `.adoption[]`) | applied effects vs human-adopted effects |
-| Operational value | `gh aw value <id> --json` after `gh aw logs <id> --adoption --artifacts usage,delivery,graders --output <dir>`; see the `operational-value-designer` skill | attributed value, recorded grades, attribution coverage |
+| Operational value | `gh aw value <id> --logs-dir <dir> --json` after `gh aw logs <id> --adoption --artifacts usage,delivery,graders --output <dir>`; pass the same `<dir>` to both commands. See the `operational-value-designer` skill. | attributed value, recorded grades, attribution coverage |
 | One run in depth | `gh aw audit <run> --json`, `--search "<term>"` over the unified session | a concrete episode, a turning point, a recurring obstacle |
 | Outputs | `gh api`/`gh search` filtered by footer `gh-aw-workflow-id: <id>` | PRs, issues, comments, merges, time to merge |
 | History | `git log` on the workflow, its prompt and the code it touches | evolution, breakthroughs, before/after |

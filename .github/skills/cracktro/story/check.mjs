@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Validates cracktro story dossiers (storytelling.md) and the deck-wide story inventory.
-// Usage: node .github/skills/cracktro/story/check.mjs [--inventory] [dir-or-file ...]
+// Usage: node .github/skills/cracktro/story/check.mjs [--inventory] [dir-or-file ...]; include deck.json for deck-wide checks.
 // Defaults to the skill's refresh/ folder, where shipped slides keep a ```json story block.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
@@ -14,6 +14,14 @@ export const MECHANICS = ["composition", "typography", "animation", "transition"
 export const CONCEPT_SCORES = ["intent", "mapping", "evidence", "surprise", "comprehension", "originality", "feasibility"];
 export const REVIEW_SCORES = ["intent", "mechanism", "grounding", "significance", "metaphor", "delight", "visual", "originality", "honesty", "coherence"];
 const CAUSAL = /\b(because|caus(?:ed|es|ing)|prevent(?:ed|s)|led to|leads to|thanks to|saved|resulted in|due to|therefore|drove)\b/i;
+// Match causal uses of common connectors without treating date-based "since" or "once per" as causal.
+const IMPLIED_CAUSAL = [
+  /\b(?:more|less|fewer|higher|lower|increased|decreased|rose|fell|improved|worsened|grew|shrank)\b.{0,80}\bas\b/i,
+  /\bsince\s+(?!\d{1,4}\b|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b)/i,
+  /\bso\s+(?=(?:more|less|fewer|higher|lower|increased|decreased|rose|fell|improved|worsened|grew|shrank)\b)/i,
+  /\bonce\b(?!\s+per\b)(?=.{0,100}\b(?:then|,|so|more|less|fewer|higher|lower|increased|decreased|rose|fell|improved|worsened|grew|shrank)\b)/i,
+];
+const causal = text => CAUSAL.test(text) || IMPLIED_CAUSAL.some(pattern => pattern.test(text));
 const STARS = [5, 7, 9, 11];
 // Layout vocabulary: slide-patterns.md "## Archetypes" headings, the two house styles, or "custom".
 export const ARCHETYPES = (() => {
@@ -70,7 +78,7 @@ export function checkDossier(d, where = d?.id ?? "?", { persisted = false } = {}
   if (!str(n.thesis)) err("narrative.thesis is required");
   else {
     if (n.thesis.length > 220) err("narrative.thesis must be at most 220 characters");
-    if (CAUSAL.test(n.thesis) && !hasImpact) err("narrative.thesis makes a causal claim without impact evidence");
+    if (causal(n.thesis) && !hasImpact) err("narrative.thesis makes a causal claim without impact evidence");
   }
   if (!STRUCTURES.includes(n.structure)) err(`narrative.structure must be one of: ${STRUCTURES.join(", ")}`);
   if (!arr(n.techniques) || !n.techniques.every(t => TECHNIQUES.includes(t))) err(`narrative.techniques must be from: ${TECHNIQUES.join(", ")}`);
@@ -82,7 +90,8 @@ export function checkDossier(d, where = d?.id ?? "?", { persisted = false } = {}
     if (!str(b?.visual)) err(`beats[${i}]: visual is required`);
     if (!arr(b?.evidence)) err(`beats[${i}]: cite at least one evidence id`);
     else for (const id of b.evidence) if (!ids.has(id)) err(`beats[${i}]: unknown evidence id ${id}`);
-    if (str(b?.assertion) && CAUSAL.test(b.assertion) && !(b.evidence ?? []).some(id => ids.get(id)?.level === "impact")) err(`beats[${i}]: causal assertion must cite impact evidence`);
+    const beatEvidence = Array.isArray(b?.evidence) ? b.evidence : [];
+    if (str(b?.assertion) && causal(b.assertion) && !beatEvidence.some(id => ids.get(id)?.level === "impact")) err(`beats[${i}]: causal assertion must cite impact evidence`);
   }
 
   const cs = Array.isArray(d.concepts) ? d.concepts : [];
@@ -105,8 +114,10 @@ export function checkDossier(d, where = d?.id ?? "?", { persisted = false } = {}
 
   const m = d.metaphor ?? {};
   if (!str(m.world)) err('metaphor.world is required ("none" for a plain assertion-evidence slide)');
-  else if (norm(m.world) !== "none") {
+  else {
     if (pick && norm(pick.metaphor) !== norm(m.world)) err("metaphor.world must match the selected concept's metaphor");
+  }
+  if (str(m.world) && norm(m.world) !== "none") {
     const map = Array.isArray(m.mapping) ? m.mapping : [];
     if (map.length < 3 || !map.every(p => str(p?.source) && str(p?.target))) err("metaphor.mapping[] needs at least three source/target pairs");
     const mech = Array.isArray(m.mechanics) ? m.mechanics : [];
@@ -132,6 +143,7 @@ export function checkStories(dossiers, deck = null) {
   const errors = [];
   const warnings = [];
   const seen = new Map();
+  if (!dossiers.length) errors.push("no story dossiers loaded");
   for (const { story, where, persisted } of dossiers) {
     errors.push(...checkDossier(story, where, { persisted }));
     if (persisted && story?.review?.reviewer === "self") warnings.push(`${where}: review was not done by a fresh editor context`);
@@ -163,9 +175,28 @@ export function checkStories(dossiers, deck = null) {
     const byId = new Map(stories.map(s => [s.id, s]));
     for (const b of bands) {
       if (!str(b?.id) || !str(b?.arc)) errors.push(`deck.json: band ${b?.id ?? "?"} needs id and arc`);
-      const order = (b?.slides ?? []).map(id => byId.get(id)).filter(Boolean);
+      if (!Array.isArray(b?.slides)) {
+        errors.push(`deck.json: band ${b?.id ?? "?"} slides[] is required`);
+        continue;
+      }
+      const order = [];
+      for (const id of b.slides) {
+        if (!str(id)) {
+          errors.push(`deck.json: band ${b?.id ?? "?"} contains an invalid slide id`);
+          continue;
+        }
+        const story = byId.get(id);
+        if (!story) {
+          warnings.push(`band ${b.id}: slide ${id} has no story dossier; retained as a non-dossier slide`);
+          order.push(null);
+          continue;
+        }
+        if (story.band?.id !== b.id) errors.push(`${id}: listed in deck.json band ${b.id} but its dossier belongs to band ${story.band?.id ?? "?"}`);
+        order.push(story);
+      }
       for (let i = 1; i < order.length; i++) {
         const [a, c] = [order[i - 1], order[i]];
+        if (!a || !c) continue;
         const p = a.narrative?.patterns?.[0];
         if (p && p === c.narrative?.patterns?.[0]) warnings.push(`band ${b.id}: adjacent ${a.id} and ${c.id} share primary pattern ${p}`);
       }
@@ -179,7 +210,7 @@ export function checkStories(dossiers, deck = null) {
   const inventory = stories.map(s => ({
     slide: s.id,
     band: s.band?.id ?? "",
-    patterns: (s.narrative?.patterns ?? []).join(" "),
+    patterns: Array.isArray(s.narrative?.patterns) ? s.narrative.patterns.join(" ") : "",
     structure: s.narrative?.structure ?? "",
     metaphor: s.metaphor?.world ?? "",
     layout: archetypeOf(s.layout) ?? s.layout ?? "",
@@ -220,13 +251,18 @@ export function load(paths) {
   return { dossiers, deck, errors };
 }
 
+export function defaultPaths() {
+  return [fileURLToPath(new URL("../refresh/", import.meta.url))];
+}
+
 function main(argv) {
   const inventory = argv.includes("--inventory");
   const args = argv.filter(a => a !== "--inventory");
-  const paths = args.length ? args : [fileURLToPath(new URL("../refresh/", import.meta.url))];
+  const paths = args.length ? args : defaultPaths();
   const loaded = load(paths.map(p => resolve(p)));
   const res = checkStories(loaded.dossiers, loaded.deck);
   const errors = [...loaded.errors, ...res.errors];
+  if (!loaded.deck) errors.push("deck.json is required for deck-wide checks; include it in the input paths");
   if (inventory && res.inventory.length) {
     const cols = Object.keys(res.inventory[0]);
     console.log(`| ${cols.join(" | ")} |\n|${cols.map(() => "---").join("|")}|`);

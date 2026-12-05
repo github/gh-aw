@@ -34,8 +34,8 @@ Follow the layout's people mode and `content-rules.md`; gh-aw uses mascots, neve
 
 ## Roles (child agent sessions)
 
-Logical responsibilities, not one session each. Small decks: one session per workflow covers 1–5, then a
-deck-level editor. Large decks: split research from creation so interpretation never leaks into evidence.
+Roles are logical, not one session each. For small decks, one session per workflow covers stages 1–5, then a
+deck editor. For large decks, separate research from creation so interpretation never leaks into evidence.
 
 | Role | Does | Reads | Writes |
 |---|---|---|---|
@@ -46,22 +46,23 @@ deck-level editor. Large decks: split research from creation so interpretation n
 | Slide producer | Stage 6 | dossier, slide guides | `deck.js`, `slides.md`, voice |
 | Editor | Stage 7, band and deck coherence | all dossiers, captures | `review`, change requests |
 
-Give each child agent the dossier path, its stage guide, `content-rules.md` constraints and the stop condition
-("write the field, run `story/check.mjs`, stop"). Researchers write raw API output to the shared cache
-(`$TMPDIR/cracktro-default/raw/`) and later roles read it; never re-query what the cache holds. If `$TMPDIR` is
-unset or not writable, skip caching and put each exact query in the evidence `source` so it can be rerun. The
-editor runs in a fresh context that did not create the concept.
+Give each child the dossier path, stage guide, content rules and stop condition ("write the field, run
+`story/check.mjs`, stop"). Cache raw API output in `$TMPDIR/cracktro-default/raw/` and reuse it; if unavailable,
+record exact queries in evidence `source`. The editor must use a fresh context.
 
 ## Dossier (one per workflow slide)
 
 JSON, validated by `node .github/skills/cracktro/story/check.mjs <dir-or-file>…`. Examples:
 `story/examples/*.json` (field reference by example; read one, not all).
 
-- Default deck: scratch `$TMPDIR/cracktro-default/stories/<slide-id>.json`, plus `deck.json` (deck thesis,
-  motifs, bands with arcs and ordered slide ids).
+- Default deck: scratch `$TMPDIR/cracktro-default/stories/<slide-id>.json`, plus
+  `$TMPDIR/cracktro-default/deck.json` (deck thesis, motifs, bands with arcs and ordered slide ids).
 - Persisted: when the slide ships with measured data, copy the dossier into its `refresh/<slug>.md` as a
-  `## Story` section holding one fenced block with info string `json story`. The checker scans `refresh/` by
-  default, so refreshes inherit the narrative and the deck inventory.
+  `## Story` section holding one fenced block with info string `json story`; keep it after the refresh
+  procedure (see `data-refresh.md`). Persist the matching deck-wide metadata as
+  `.github/skills/cracktro/refresh/deck.json` alongside those blocks. Maintain its thesis, motif exemptions,
+  band arcs and ordered slide ids whenever the stories or deck order change. The checker scans `refresh/`
+  by default and loads this `deck.json`, so normal checks retain the inventory context.
 
 | Field | Holds | Guide |
 |---|---|---|
@@ -83,8 +84,9 @@ slide text still follows `content-rules.md`. Never name people anywhere.
 
 The checker prints the inventory (slide, band, patterns, structure, metaphor world, layout, interaction)
 with `--inventory`. Read it before stage 5 and at review: it fails on a reused metaphor world and on a missing
-band in `deck.json`, and warns when a structure + layout pair repeats more than twice or adjacent slides in a
-band share a primary pattern. Repetition is allowed only as a deliberate motif or callback named in `deck.json`.
+band in `refresh/deck.json`, and warns when a structure + layout pair repeats more than twice or adjacent slides
+in a band share a primary pattern. Repetition is allowed only as a deliberate motif or callback named in
+`refresh/deck.json`.
 
 ## Three levels
 
