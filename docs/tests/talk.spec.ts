@@ -3080,6 +3080,62 @@ test.describe("reusable runtime", () => {
     expect(errors).toEqual([]);
   });
 
+  test("picks PDF slides by title with check boxes, a band box and a filter instead of page numbers", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html#beta");
+    await page.keyboard.press("s");
+    const dialog = page.locator("dialog.shr");
+    await dialog.getByRole("radio", { name: "PDF" }).check();
+    const pick = dialog.locator("#shr-pick");
+    const summary = pick.locator("summary");
+    const download = dialog.getByRole("button", { name: "Download PDF" });
+    // collapsed until asked, every slide of the choice ticked
+    await expect(summary).toHaveText("SlidesAll 5");
+    await expect(pick.getByRole("checkbox", { name: "Alpha", exact: true })).toBeHidden();
+    await summary.click();
+    const band = pick.getByRole("checkbox", { name: "Every slide in Part one" });
+    const alpha = pick.getByRole("checkbox", { name: "Alpha", exact: true });
+    await expect(alpha).toBeChecked();
+    // a band box clears its slides; one slide back makes it mixed
+    await band.uncheck();
+    await expect(summary).toHaveText("Slides2 of 5");
+    await alpha.check();
+    await expect(band).toHaveJSProperty("indeterminate", true);
+    await expect(dialog.locator(".shr-note:visible")).toHaveText(/^3 of 5 slides/);
+    // the filter narrows the list; None clears only what it shows
+    await pick.getByRole("searchbox", { name: "Filter slides" }).fill("bye");
+    await expect(alpha).toBeHidden();
+    await pick.getByRole("button", { name: "None", exact: true }).click();
+    await expect(summary).toHaveText("Slides2 of 5");
+    await pick.getByRole("button", { name: "None", exact: true }).click();
+    await pick.getByRole("searchbox", { name: "Filter slides" }).fill("");
+    await pick.getByRole("button", { name: "None", exact: true }).click();
+    await expect(summary).toHaveText("Slides0 of 5");
+    await expect(pick).toHaveAttribute("aria-invalid", "true");
+    await expect(download).toBeDisabled();
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText("No slide is ticked: choose at least one slide.");
+    await pick.getByRole("button", { name: "All", exact: true }).click();
+    await expect(download).toBeEnabled();
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText("");
+    // a new slide choice starts with all of its slides ticked
+    await pick.getByRole("checkbox", { name: "Hello", exact: true }).uncheck();
+    await dialog.locator("#shr-tour").selectOption("tour=part");
+    await expect(summary).toHaveText(/^SlidesAll \d+$/);
+    await expect(pick.getByRole("checkbox", { name: "Hello", exact: true })).toHaveCount(0);
+    // reopening clears the filter and shows the slides it hid
+    await dialog.locator("#shr-tour").selectOption({ label: "All slides" });
+    await pick.getByRole("searchbox", { name: "Filter slides" }).fill("bye");
+    await expect(alpha).toBeHidden();
+    await dialog.getByRole("radio", { name: "PDF" }).focus();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await page.keyboard.press("s");
+    await dialog.getByRole("radio", { name: "PDF" }).check();
+    await summary.click();
+    await expect(pick.getByRole("searchbox", { name: "Filter slides" })).toHaveValue("");
+    await expect(alpha).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test("records the chosen slides into a video with burned-in captions, then restores the deck", async ({ page }) => {
     test.setTimeout(90_000);
     // the browser's share prompt and save picker can't be answered headless: a canvas stream stands in for the tab,
@@ -3114,7 +3170,9 @@ test.describe("reusable runtime", () => {
     // no recorded voice track: the voice option stays off, since speech synthesis never reaches a tab capture
     await expect(dialog.getByRole("checkbox", { name: /^Voice/ })).toBeDisabled();
     const note = dialog.locator(".shr-note:visible");
-    await dialog.locator("#shr-pages").fill("1-2");
+    await dialog.locator("#shr-pick summary").click();
+    await dialog.getByRole("button", { name: "None", exact: true }).click();
+    for (const name of ["Hello", "Goodbye"]) await dialog.getByRole("checkbox", { name, exact: true }).check();
     const paced = await note.textContent();
     await dialog.locator("#shr-step").selectOption("1.5");
     // the estimate follows the chosen pace before anything is recorded
@@ -3144,14 +3202,14 @@ test.describe("reusable runtime", () => {
     await expect(page).toHaveTitle(/^● REC 2\/2 · Tiny deck$/);
     await expect(dialog).toBeVisible({ timeout: 30_000 });
     // the recording waits in the dialog, playable, until Save video… writes it where the reader chooses
-    await expect(dialog.locator(".shr-pdf-s")).toHaveText(/^Recorded Tiny deck - pages 1-2\.webm \(2 slides, .*Save video… to choose where it goes/);
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText(/^Recorded Tiny deck - 2 of 5 slides\.webm \(2 slides, .*Save video… to choose where it goes/);
     await expect(dialog.locator("video.shr-vid")).toHaveAttribute("src", /^blob:/);
     await expect(dialog.getByRole("button", { name: "Save video…" })).toBeFocused();
     expect(await page.evaluate(() => (window as unknown as { saved: unknown }).saved)).toBeNull();
     await dialog.getByRole("button", { name: "Save video…" }).click();
-    await expect(dialog.locator(".shr-pdf-s")).toHaveText("Saved Tiny deck - pages 1-2.webm in the folder you chose.");
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText("Saved Tiny deck - 2 of 5 slides.webm in the folder you chose.");
     const saved = await page.waitForFunction(() => (window as unknown as { saved: unknown }).saved).then(h => h.jsonValue() as Promise<{ name: string; size: number; type: string }>);
-    expect(saved.name).toBe("Tiny deck - pages 1-2.webm");
+    expect(saved.name).toBe("Tiny deck - 2 of 5 slides.webm");
     expect(saved.type).toBe("video/webm");
     expect(saved.size).toBeGreaterThan(0);
     // captions requested no audio: neither sound nor voice was chosen
@@ -3232,7 +3290,9 @@ test.describe("reusable runtime", () => {
     await expect(pick.locator("option")).toHaveText(["Default microphone", "Desk mic", "USB mic"]);
     await pick.selectOption("usb");
     expect(await page.evaluate(() => localStorage.getItem("aw-mic"))).toBe("usb");
-    await dialog.locator("#shr-pages").fill("1");
+    await dialog.locator("#shr-pick summary").click();
+    await dialog.getByRole("button", { name: "None", exact: true }).click();
+    await dialog.getByRole("checkbox", { name: "Hello", exact: true }).check();
     await dialog.locator("#shr-step").selectOption("1.5");
 
     await page.evaluate(() => ((window as unknown as { mic: string }).mic = "NotAllowedError"));
@@ -3242,7 +3302,7 @@ test.describe("reusable runtime", () => {
 
     await page.evaluate(() => ((window as unknown as { mic: string }).mic = "ok"));
     await dialog.getByRole("button", { name: "Record video" }).click();
-    await expect(dialog.locator(".shr-pdf-s")).toHaveText(/^Recorded Tiny deck - pages 1\.webm/, { timeout: 30_000 });
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText(/^Recorded Tiny deck - Hello\.webm/, { timeout: 30_000 });
     const w = await page.evaluate(() => {
       const v = window as unknown as { asked: unknown[]; mics: MediaStreamTrack[]; recorded: number };
       return { asked: v.asked.at(-1), recorded: v.recorded, live: v.mics.filter(t => t.readyState === "live").length };
