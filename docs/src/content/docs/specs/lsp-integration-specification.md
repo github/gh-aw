@@ -18,7 +18,7 @@ GitHub Agentic Workflows uses Language Server Protocol (LSP) servers for three i
 
 ## Status of This Document
 
-This is a repository-maintained experimental draft, not a W3C Recommendation. It describes the implementation at `2245e87d2d2`, including MCP introduced by `5f7f8bcc4b8`. It does not define a new runtime. Versions follow semantic versioning: breaking requirements, compatible additions, and clarifications increment the major, minor, and patch components respectively.
+This is a repository-maintained experimental draft, not a W3C Recommendation. It describes the implementation at `ce91d6cf090`. It does not define a new runtime. Versions follow semantic versioning: breaking requirements, compatible additions, and clarifications increment the major, minor, and patch components respectively.
 
 ## Table of Contents
 
