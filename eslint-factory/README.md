@@ -1414,7 +1414,8 @@ const states = result && typeof result === "object" ? Object.values(result.claim
 ```
 
 **Not flagged:**
-- A null/truthiness guard for the same value makes the conjunction fail for `null`, or a top-level early-exit `if` in the same function exits for `null`/falsy values before the check.
+- A null/truthiness guard for the same value makes the conjunction fail for `null`, or an early-exit `if` in the same function exits for `null`/falsy values before the check.
+- For identifiers without intervening writes, enclosing `if`/ternary branches and earlier exits in enclosing blocks, loops, or the program also guard the check. Guards can extend into nested function expressions when the binding is not reassigned.
 - A loose comparison against `undefined` (`value != undefined`) excludes `null`; strict comparisons (`!== undefined` or `=== undefined`) do not.
 - Other `typeof` comparisons such as `"string"` or `"function"`.
 - `typeof` operands that are not a plain identifier or non-computed member chain (calls, computed access).
