@@ -44,7 +44,19 @@ test("caps the transfer deterministically without treating omitted files as unch
 test("container has no checkout, network, credentials or unbounded resources", () => {
   const args = sandboxCommand("/runner", "/runner-tool-cache/go", image, language.command, language.args);
   expect(args).toEqual(
-    expect.arrayContaining(["--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=64", "--cpus=1", "--memory=512m", "--memory-swap=512m", "--user=65532:65532", "--pull=never"])
+    expect.arrayContaining([
+      "--network=none",
+      "--log-driver=none",
+      "--read-only",
+      "--cap-drop=ALL",
+      "--security-opt=no-new-privileges",
+      "--pids-limit=64",
+      "--cpus=1",
+      "--memory=512m",
+      "--memory-swap=512m",
+      "--user=65532:65532",
+      "--pull=never",
+    ])
   );
   expect(args.filter(arg => arg.startsWith("type=bind"))).toEqual([
     "type=bind,src=/runner/gh-aw/lsp-analysis,dst=/tools,readonly",

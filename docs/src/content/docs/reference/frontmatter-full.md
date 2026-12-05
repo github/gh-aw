@@ -5326,6 +5326,26 @@ tools:
   edit:
     {}
 
+  # Language Server Protocol (LSP) settings for the agent and structural diffs
+  # (optional)
+  lsp:
+    # Language identifiers from the built-in LSP registry
+    # (optional)
+    languages: []
+      # Array of strings
+
+    # Expose the configured language servers to the agent
+    # (optional)
+    agent: true
+
+    # Use the configured language servers to generate structural diffs
+    # (optional)
+    structural-diffs: true
+
+    # Advanced language server overrides and custom server definitions
+    # (optional)
+    servers: {}
+
   # Playwright CLI browser automation tool for web scraping, testing, and UI
   # interactions
   # (optional)
@@ -5980,13 +6000,10 @@ tools:
   repo-memory: [{"id":"default","branch-name":"memory/default"},{"id":"session","branch-name":"memory/session"}]
     # Array items: object
 
-# ⚠️ Experimental. Top-level Language Server Protocol (LSP) configuration for
-# Copilot CLI. Each key is a language identifier and each value defines the server
-# command, args, and file extension mappings. Using this field emits a
-# compile-time warning.
+# Legacy top-level Language Server Protocol (LSP) configuration for Copilot CLI.
+# Use tools.lsp.servers instead. Run gh aw fix to migrate.
 # (optional)
-lsp:
-  {}
+lsp: {}
 
 # Cache configuration for workflow (uses actions/cache syntax)
 # (optional)

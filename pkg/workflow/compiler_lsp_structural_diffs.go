@@ -100,8 +100,14 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 		IfCondition:  "needs.agent.outputs.structural_snapshots == 'true'",
 	}, c.getActionPin)...)
 	for _, step := range buildLSPAnalysisSetupSteps(data) {
-		for _, line := range step {
+		for i, line := range step {
 			steps = append(steps, line+"\n")
+			if i == 0 {
+				steps = append(steps,
+					"        if: needs.agent.outputs.structural_snapshots == 'true'\n",
+					"        continue-on-error: true\n",
+				)
+			}
 		}
 	}
 	steps = append(steps,
@@ -114,8 +120,8 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 		formatYAMLEnv("          ", "GH_AW_LSP_IMAGE", structuralAnalysisImage),
 		"        run: |\n",
 		"          go_root=''\n",
-		"          if [[ -x \"$RUNNER_TEMP/gh-aw/lsp-analysis/bin/gopls\" ]]; then\n",
-		"            go_root=\"$(go env GOROOT)\" || go_root=''\n",
+		"          if [[ -n \"${GOROOT:-}\" && -x \"$GOROOT/bin/go\" ]]; then\n",
+		"            go_root=\"$GOROOT\"\n",
 		"          fi\n",
 		"          env -i PATH=/usr/bin:/bin RUNNER_TEMP=\"$RUNNER_TEMP\" GH_AW_LSP_LANGUAGES=\"$GH_AW_LSP_LANGUAGES\" \\\n",
 		"            GH_AW_LSP_IMAGE=\"$GH_AW_LSP_IMAGE\" GH_AW_LSP_GO_ROOT=\"$go_root\" \\\n",
@@ -133,6 +139,7 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 	for name := range parseEnvYAMLSection(data.Env) {
 		env[name] = "''"
 	}
+	env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 	return c.jobManager.AddJob(&Job{
 		Name:            structuralDiffsJobName,
 		RunsOn:          "runs-on: ubuntu-24.04",
