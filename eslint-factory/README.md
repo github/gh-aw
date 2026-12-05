@@ -463,6 +463,8 @@ Why: without an abort signal, a stalled network call can block the action until 
 - `fetch(url, { method: "GET" });`
 - `const options = { method: "GET" }; fetch(url, options);`
 - `fetch(url, { signal: null });`
+- `fetch(url, { ...options, signal: null });`
+- `const fetch = require("node-fetch"); fetch(url);`
 - `globalThis.fetch(url, { method: "GET" });`
 
 **Not flagged:**
@@ -473,7 +475,7 @@ Why: without an abort signal, a stalled network call can block the action until 
 - `fetch(url, { ...options });` (spread may already include `signal`)
 - `obj.fetch(url);` (only global `fetch` calls are in scope)
 
-The rule inspects same-scope `const` object initializers only when the binding has no other uses that could mutate or expose the object. Object spreads remain permissive. Choose an appropriate timeout for the request, following the `AbortSignal.timeout(...)` convention in `actions/setup/js`.
+The rule checks imported, required, and global-object-destructured `fetch` bindings but ignores locally defined function shadows. It inspects same-scope `const` object initializers only when the binding has no other uses that could mutate or expose the object. Object spreads remain permissive unless a later explicit nullish `signal` overrides them. Choose an appropriate timeout for the request, following the `AbortSignal.timeout(...)` convention in `actions/setup/js`.
 
 ### `require-fs-io-try-catch`
 

@@ -23,16 +23,23 @@ function hasSignalOption(optionsArg: TSESTree.CallExpression["arguments"][number
   if (optionsArg.type === AST_NODE_TYPES.SpreadElement) return true;
 
   if (optionsArg.type === AST_NODE_TYPES.ObjectExpression) {
+    let hasSignal = false;
     for (const prop of optionsArg.properties) {
-      if (prop.type === AST_NODE_TYPES.SpreadElement) return true;
+      if (prop.type === AST_NODE_TYPES.SpreadElement) {
+        hasSignal = true;
+        continue;
+      }
       if (prop.type === AST_NODE_TYPES.Property) {
-        const isSignalProp = (!prop.computed && prop.key.type === AST_NODE_TYPES.Identifier && prop.key.name === "signal") || (!prop.computed && prop.key.type === AST_NODE_TYPES.Literal && prop.key.value === "signal");
-        if (!isSignalProp) continue;
+        const isSignalProp = (!prop.computed && prop.key.type === AST_NODE_TYPES.Identifier && prop.key.name === "signal") || (prop.key.type === AST_NODE_TYPES.Literal && prop.key.value === "signal");
+        if (!isSignalProp) {
+          if (prop.computed && prop.key.type !== AST_NODE_TYPES.Literal) hasSignal = true;
+          continue;
+        }
 
-        if (!isStaticallyNullish(prop.value)) return true;
+        hasSignal = !isStaticallyNullish(prop.value);
       }
     }
-    return false;
+    return hasSignal;
   }
 
   // Other expressions can't be statically inspected.
@@ -55,16 +62,34 @@ export const requireFetchTimeoutRule = createRule({
   defaultOptions: [],
   create(context) {
     const sourceCode = context.sourceCode;
-    type SourceCodeScope = ReturnType<typeof sourceCode.getScope>;
+    function isRequireSource(node: TSESTree.Node | null): boolean {
+      if (node?.type === AST_NODE_TYPES.MemberExpression) return isRequireSource(node.object);
+      return node?.type === AST_NODE_TYPES.CallExpression && node.callee.type === AST_NODE_TYPES.Identifier && node.callee.name === "require";
+    }
 
     function hasLocalBinding(node: TSESTree.Node, name: string): boolean {
-      let scope: SourceCodeScope | null = sourceCode.getScope(node);
-      while (scope) {
-        const variable = scope.set.get(name);
-        if (variable?.defs.length) return true;
-        scope = scope.upper;
-      }
-      return false;
+      const variable = ASTUtils.findVariable(sourceCode.getScope(node), name);
+      if (!variable?.defs.length) return false;
+      return !variable.defs.some(def => {
+        if (def.type === "ImportBinding") return true;
+        if (def.type !== "Variable") return false;
+        const { id, init } = def.node;
+        if (isRequireSource(init)) return true;
+        if (id.type !== AST_NODE_TYPES.ObjectPattern || init?.type !== AST_NODE_TYPES.Identifier || (init.name !== "globalThis" && init.name !== "global")) return false;
+        if (
+          name !== "fetch" ||
+          !id.properties.some(
+            prop =>
+              prop.type === AST_NODE_TYPES.Property &&
+              prop.value.type === AST_NODE_TYPES.Identifier &&
+              prop.value.name === name &&
+              ((!prop.computed && prop.key.type === AST_NODE_TYPES.Identifier && prop.key.name === "fetch") || (prop.key.type === AST_NODE_TYPES.Literal && prop.key.value === "fetch"))
+          )
+        )
+          return false;
+        const source = ASTUtils.findVariable(sourceCode.getScope(init), init);
+        return !source?.defs.length || source.defs.some(sourceDef => sourceDef.type === "ImportBinding" || (sourceDef.type === "Variable" && isRequireSource(sourceDef.node.init)));
+      });
     }
 
     function isGlobalFetchCall(callee: TSESTree.Expression): callee is TSESTree.MemberExpression {
