@@ -67,7 +67,7 @@ function getOpenCodeSessionSteps(session, sessionID) {
           id: `gh_aw_export_${message.id}`,
           sessionID,
           messageID: message.id,
-          ...(compaction ? {} : { type: "step-finish", ...(typeof message.finish === "string" ? { reason: message.finish } : {}) }),
+          ...(compaction ? { status: message.status } : { type: "step-finish", ...(typeof message.finish === "string" ? { reason: message.finish } : {}) }),
           ...(tokens !== undefined ? { tokens } : {}),
           ...(isMetric(message.cost) ? { cost: message.cost } : {}),
         },
@@ -215,6 +215,7 @@ function parseOpenCodeLog(content) {
   const toolCompletions = new Map();
   const stepReports = new Map();
   const compactionReports = new Map();
+  const compactionReceipts = new Set();
   const finishRefusals = new Map();
   const messageParts = new Map();
   /** @type {Record<string, any>} */
@@ -338,6 +339,14 @@ function parseOpenCodeLog(content) {
       reports.set(identity, report);
       if (compaction) {
         emit("opencode.compaction", { sessionId: raw.sessionID, partId: partID });
+        if (typeof part.messageID === "string" && part.messageID.trim() && (part.status === "completed" || part.status === "failed")) {
+          const status = part.status === "completed" ? "success" : "failed";
+          const key = JSON.stringify([raw.sessionID, part.messageID, status]);
+          if (!compactionReceipts.has(key)) {
+            compactionReceipts.add(key);
+            emit("session.compaction_end", { compactionId: part.messageID, agentId: "main", conversationId: raw.sessionID, status });
+          }
+        }
         resultSource = raw;
         continue;
       }

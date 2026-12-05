@@ -54,7 +54,6 @@ describe("no-map-parseint-callback", () => {
         "a.map(window[`parse${suffix}`]);",
         "function f(Array, window) { Array[`from`](a, parseInt); a[`map`](window[`parseInt`]); }",
         { code: `import { parseInt } from "x"; a.map(parseInt);`, languageOptions: { sourceType: "module" } },
-        `a.forEach(parseInt);`,
       ],
       invalid: [
         {
@@ -86,7 +85,9 @@ describe("no-map-parseint-callback", () => {
         },
         ...[
           [`parts.flatMap(parseInt);`, `parts.flatMap(value => parseInt(value, 10));`],
+          [`a.forEach(parseInt);`, `a.forEach(value => parseInt(value, 10));`],
           [`Array.from(parts, parseInt);`, `Array.from(parts, value => parseInt(value, 10));`],
+          [`Array.from(parts, Number.parseInt);`, `Array.from(parts, value => Number.parseInt(value, 10));`],
           [`Array.from(parts, Number.parseInt, thisArg);`, `Array.from(parts, value => Number.parseInt(value, 10), thisArg);`],
           [`Array["from"](parts, globalThis.parseInt);`, `Array["from"](parts, value => globalThis.parseInt(value, 10));`],
           [`parts.map(globalThis.parseInt);`, `parts.map(value => globalThis.parseInt(value, 10));`],
@@ -160,6 +161,35 @@ describe("no-map-parseint-callback", () => {
           ],
         },
       ],
+    });
+  });
+
+  it("flags predicate and forEach callbacks because they pass the index as radix, but skips reducers with different argument order", () => {
+    const methods = ["filter", "some", "every", "find", "findIndex", "forEach"];
+    ruleTester.run("no-map-parseint-callback", noMapParseIntCallbackRule, {
+      valid: [
+        `a.reduce(parseInt);`,
+        `a.reduceRight(Number.parseInt);`,
+        ...methods.flatMap(method => [`a.${method}(value => parseInt(value, 10));`, `function f(parseInt) { a.${method}(parseInt); }`, `function f(Number) { a.${method}(Number.parseInt); }`, `a.${method}();`]),
+      ],
+      invalid: methods.flatMap(method =>
+        ["parseInt", "Number.parseInt"].flatMap(callback =>
+          [`.${method}`, `["${method}"]`, `?.${method}`].map(access => ({
+            code: `a${access}(${callback}, thisArg);`,
+            errors: [
+              {
+                messageId: "noMapParseInt" as const,
+                suggestions: [
+                  {
+                    messageId: "wrapWithExplicitRadix" as const,
+                    output: `a${access}(value => ${callback}(value, 10), thisArg);`,
+                  },
+                ],
+              },
+            ],
+          }))
+        )
+      ),
     });
   });
 

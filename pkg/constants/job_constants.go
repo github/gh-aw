@@ -286,6 +286,9 @@ const ExperimentArtifactName ArtifactName = "experiment"
 // workflow-run metadata and token-usage files used by lightweight reporting paths.
 const UsageArtifactName ArtifactName = "usage"
 
+// UnifiedSessionArtifactName is the conclusion job's unarchived session download.
+const UnifiedSessionArtifactName ArtifactName = "uas.jsonl"
+
 // SafeOutputItemsArtifactName is the artifact name for the safe output items manifest.
 // This artifact contains the JSONL manifest of all items created by safe output handlers
 // and is uploaded by the safe_outputs job to avoid conflicting with the "agent" artifact

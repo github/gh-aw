@@ -21,6 +21,86 @@ describe("require-null-check-with-typeof-object", () => {
       valid: [],
       invalid: [
         {
+          code: `const t = typeof value[key] === "object";`,
+          errors: [{ message: messageFor("value[key]") }],
+        },
+        {
+          code: `const t = typeof arr[0] === "object";`,
+          errors: [{ message: messageFor("arr[0]") }],
+        },
+        {
+          code: `const t = typeof value["key"] === "object";`,
+          errors: [{ message: messageFor('value["key"]') }],
+        },
+        {
+          code: `if (typeof value[key].nested === "object") use(value[key].nested);`,
+          errors: [{ message: messageFor("value[key].nested"), suggestions: [{ messageId: "addNullCheck", output: `if (value[key].nested !== null && typeof value[key].nested === "object") use(value[key].nested);` }] }],
+        },
+        {
+          code: `function f() { let value = {}; if (value == null) return; value = parse(); return typeof value === "object"; }`,
+          errors: [{ message: messageFor("value") }],
+        },
+        {
+          code: `function f(a) { if (a.b == null) return; a = parse(); return typeof a.b === "object"; }`,
+          errors: [{ message: messageFor("a.b") }],
+        },
+        {
+          code: `function f(a, key) { if (a[key] == null) return; a = parse(); return typeof a[key] === "object"; }`,
+          errors: [{ message: messageFor("a[key]") }],
+        },
+        {
+          code: `function f(value, condition) { if (value == null) return; if (condition) value = parse(); return typeof value === "object"; }`,
+          errors: [{ message: messageFor("value") }],
+        },
+        {
+          code: `function f(value) { if (value == null) return; ({ value } = parse()); return typeof value === "object"; }`,
+          errors: [{ message: messageFor("value") }],
+        },
+        {
+          code: `function f(value) { if (value == null) return; value++; return typeof value === "object"; }`,
+          errors: [{ message: messageFor("value") }],
+        },
+        {
+          code: `function f() { if (value == null) return; value = parse(); return typeof value === "object"; }`,
+          errors: [{ message: messageFor("value") }],
+        },
+        {
+          code: `function f(value) { if (value == null) return; (() => { value = null; })(); return typeof value === "object"; }`,
+          errors: [{ message: messageFor("value") }],
+        },
+        {
+          code: `function f(value) { if (value == null) return; let result; [value, result = typeof value === "object"] = [null]; return result; }`,
+          errors: [{ message: messageFor("value") }],
+        },
+        ...[`function f(a, key, other) { if (a[key] == null) return; key = other; return typeof a[key] === "object"; }`, `function f(a, key) { if (a[key] == null) return; a[key] = null; return typeof a[key] === "object"; }`].map(code => ({
+          code,
+          errors: [{ message: messageFor("a[key]") }],
+        })),
+        {
+          code: `function f(a) { if (a.b == null) return; a.b = null; return typeof a.b === "object"; }`,
+          errors: [{ message: messageFor("a.b") }],
+        },
+        {
+          code: `function f() { if (this.x == null) return; this.x = null; return typeof this.x === "object"; }`,
+          errors: [{ message: messageFor("this.x") }],
+        },
+        {
+          code: `function f(a) { if (a.b == null) return; [a.b] = [null]; return typeof a.b === "object"; }`,
+          errors: [{ message: messageFor("a.b") }],
+        },
+        ...[
+          `function f() { if (value == null) return; value = null; { return typeof value === "object"; } }`,
+          `function f(value) { if (value == null) return; function reset() { value = null; } reset(); return typeof value === "object"; }`,
+          `function f(value) { if (value == null) return; let result; [result = typeof value === "object"] = (value = null, []); }`,
+          `function f(value) { if (value == null) return; const [result = typeof value === "object"] = (value = null, []); }`,
+          `function f(value) { if (value == null) return; let x = ((() => { value = null; })(), typeof value === "object"); }`,
+          `function f(value, items) { if (value == null) return; while (items.length) { const result = typeof value === "object"; use(result); value = next(); } }`,
+        ].map(code => ({ code, errors: [{ message: messageFor("value") }] })),
+        {
+          code: `const ok = typeof value === "object" && f(value) && value !== null;`,
+          errors: [{ message: messageFor("value"), suggestions: [{ messageId: "addNullCheck", output: `const ok = value !== null && typeof value === "object" && f(value) && value !== null;` }] }],
+        },
+        {
           code: `function f(headers) { if (typeof headers === "object") { return Object.values(headers); } }`,
           errors: [
             {
@@ -266,6 +346,14 @@ describe("require-null-check-with-typeof-object", () => {
           code: `if (obj.value) { obj.value = null; const ok = typeof obj.value === "object"; }`,
           errors: [{ message: messageFor("obj.value") }],
         },
+        {
+          code: `function f(value) { if (value) { value = null; return typeof value === "object"; } }`,
+          errors: [{ message: messageFor("value") }],
+        },
+        {
+          code: `function f(a, key) { if (a[key] == null) return; key = "other"; { return typeof a[key] === "object"; } }`,
+          errors: [{ message: messageFor("a[key]") }],
+        },
       ],
     });
   });
@@ -277,6 +365,30 @@ describe("require-null-check-with-typeof-object", () => {
         { code: `const ok = value !== null && typeof value === "object";` },
         { code: `const ok = typeof value === "object" && value !== null;` },
         { code: `const ok = value != null && typeof value === "object";` },
+        { code: `const ok = value[key] != null && typeof value[key] === "object";` },
+        { code: `const ok = arr[0] !== null && typeof arr[0] === "object";` },
+        { code: `const ok = value["key"] && typeof value["key"] === "object";` },
+        { code: `const ok = value[key].nested != null && typeof value[key].nested === "object";` },
+        { code: `function f(a, key) { if (a[key] == null) return; return typeof a[key] === "object"; }` },
+        { code: `function f(value) { if (value != null) { return typeof value === "object"; } }` },
+        { code: `function f(value) { value = parse(); if (value == null) return; return typeof value === "object"; }` },
+        { code: `function f(value) { if (value == null) return; value = parse(); if (value == null) return; return typeof value === "object"; }` },
+        { code: `function f(value) { if (value == null) return; { let value; value = parse(); } return typeof value === "object"; }` },
+        { code: `function f(value, other) { if (value == null) return; other = parse(); return typeof value === "object"; }` },
+        { code: `function f(value) { if (value == null) return; value = typeof value === "object" ? value : {}; }` },
+        { code: `function f(value) { if (value == null) return; [value = typeof value === "object"] = []; }` },
+        { code: `function f(value) { if (value == null) return; function reset() { value = null; } return typeof value === "object"; }` },
+        { code: `function f(value) { if (value == null) return; const reset = () => { value = null; }; return typeof value === "object"; }` },
+        { code: `function f(value) { if (value == null) return; (() => { value = null; })(typeof value === "object"); }` },
+        { code: `function f(value) { if (value == null) return; function reset() { value = null; } reset(typeof value === "object"); }` },
+        { code: `function f(value) { if (value == null) return; function reset() { value = null; } const alias = reset; return typeof value === "object"; }` },
+        { code: `function f(value) { if (value == null) return; function reset() { value = null; } function later() { reset(); } return typeof value === "object"; }` },
+        { code: `function f(value, a) { if (value == null) return; a[typeof value === "object"] = (value = null); }` },
+        { code: `function f() { if (this.x == null) return; function reset() { this.x = null; } reset.call({}); return typeof this.x === "object"; }` },
+        { code: `function f(a) { if (a.b == null) return; a.c = null; return typeof a.b === "object"; }` },
+        { code: `function f(a) { if (a.b == null) return; a.b.c = null; return typeof a.b === "object"; }` },
+        { code: `function f(value) { if (value == null) return; (function* () { value = null; })(); return typeof value === "object"; }` },
+        { code: `function f(value) { if (value == null) return; for (value of [typeof value === "object"]) {} }` },
         { code: `const ok = typeof value === "object" && value !== undefined && value !== null;` },
         { code: `const ok = value != undefined && typeof value === "object";` },
         { code: `const ok = value !== null && typeof value === "object" && !Array.isArray(value);` },
@@ -307,7 +419,7 @@ describe("require-null-check-with-typeof-object", () => {
         { code: `const isFn = typeof value === "function";` },
         { code: `const t = typeof value === kind;` },
         { code: `const t = typeof fn() === "object";` },
-        { code: `const t = typeof value[key] === "object";` },
+        { code: `const t = typeof value[getKey()] === "object";` },
       ],
       invalid: [],
     });

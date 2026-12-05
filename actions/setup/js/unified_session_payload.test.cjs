@@ -22,6 +22,48 @@ import { createSessionLookups } from "./grader_session.cjs";
 import { sessionTimestampNs } from "./unified_session_order.cjs";
 import { useModelOverrides } from "./fixtures/model_overrides.cjs";
 
+it("preserves context attribution, explicit tool classification, and bounded research metadata", () => {
+  const scope = { agentId: "child", conversationId: "session" };
+  const retrieval = {
+    ...scope,
+    retrievalId: "lookup",
+    mechanism: "native-search",
+    status: "success",
+    sourceId: "history",
+    sourceSequence: 0,
+    returnedTokens: 0,
+    attributions: [{ callId: "call", tokens: 0, text: "not collected" }],
+    evidence: [{ id: "record", sourceId: "history", sequence: 0, text: "not collected" }],
+    text: "not collected",
+  };
+  expect(normalizeUnifiedSessionEvent({ type: "history.retrieval", data: retrieval }).data).toEqual({
+    ...scope,
+    retrievalId: "lookup",
+    mechanism: "native-search",
+    status: "success",
+    sourceId: "history",
+    sourceSequence: 0,
+    returnedTokens: 0,
+    attributions: [{ callId: "call", tokens: 0 }],
+    evidence: [{ id: "record", sourceId: "history", sequence: 0 }],
+  });
+  const action = { ...scope, toolCallId: "tool", contextActionKind: "history" };
+  expect(normalizeUnifiedSessionEvent({ type: "tool.execution_start", data: { ...action, input: { query: "example" } } }).data).toEqual({ ...action, input: { query: "example" } });
+  expect(normalizeUnifiedSessionEvent({ type: "tool.execution_complete", data: { ...action, success: false } }).data).toEqual({ ...action, success: false });
+  const research = { reference: "paper", section: "2", relationship: "adapted" };
+  expect(
+    normalizeUnifiedSessionEvent({
+      type: "grader.manifest",
+      data: {
+        graders: [
+          { id: "a", research: { ...research, raw: "not collected" } },
+          { id: "b", research: { ...research, section: { invalid: true } } },
+        ],
+      },
+    }).data.graders
+  ).toEqual([{ id: "a", research }, { id: "b" }]);
+});
+
 describe("essential unified session payloads", () => {
   let restoreModels;
   afterEach(() => {
