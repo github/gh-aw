@@ -130,7 +130,7 @@
     );
     clearTimeout(phoneT);
     if (!phoneEl.classList.contains("on")) {
-      phoneInert = [...document.body.children].filter(el => el !== phoneEl && !el.inert);
+      phoneInert = [...document.body.children].filter(el => el instanceof HTMLElement).filter(el => el !== phoneEl && !el.inert);
       for (const el of phoneInert) el.inert = true;
     }
     document.body.append(phoneEl);
