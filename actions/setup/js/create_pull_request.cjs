@@ -742,6 +742,13 @@ async function handleRemoteBranchCollision(branchName, preserveBranchName, optio
  * @type {HandlerFactoryFunction}
  */
 async function main(config = {}) {
+  // Dispatch before any patch recovery, dynamic checkout, fallback issue,
+  // ref-collision handling, or legacy push logic. Invalid opt-ins fail closed.
+  if (Object.hasOwn(config, "tested_candidate")) {
+    const { createTestedPullRequestHandler } = require("./create_tested_pull_request.cjs");
+    return createTestedPullRequestHandler(config);
+  }
+  if (Object.hasOwn(process.env, "GH_AW_TESTED_CANDIDATE_EVIDENCE")) throw new Error("Tested publication evidence supplied without a tested_candidate configuration");
   const activationCommentLinks = config._activationCommentLinks ?? [];
   // Extract configuration
   const rawBranchPrefix = config.branch_prefix || "";
@@ -3224,6 +3231,7 @@ async function main(config = {}) {
 
 module.exports = {
   main,
+  TESTED_CANDIDATE_VERSION: 1,
   getProtectedFallbackIssueFingerprint,
   enforcePullRequestLimits,
   countUniquePatchFiles,

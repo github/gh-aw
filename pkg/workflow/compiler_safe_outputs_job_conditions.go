@@ -102,6 +102,11 @@ func buildSafeOutputsJobCondition(data *WorkflowData, threatDetectionEnabled boo
 		),
 	)
 	agentNotSkipped = requireSafeOutputsAgentSuccess(agentNotSkipped, data.SafeOutputs)
+	if testedCandidatePolicy(data) != nil {
+		agentNotSkipped = BuildAnd(agentNotSkipped, BuildEquals(
+			BuildPropertyAccess("needs."+testedCandidateJobName+".result"), BuildStringLiteral("success"),
+		))
+	}
 	if workQueueRequiresAssignment(data) {
 		agentNotSkipped = BuildAnd(agentNotSkipped, workQueueAssignmentOpenCondition())
 	}
@@ -125,6 +130,9 @@ func (c *Compiler) buildSafeOutputsJobNeeds(data *WorkflowData, mainJobName stri
 	// safe_outputs depends on agent; when threat detection is enabled it also
 	// depends on the detection job (so that detection_success is available).
 	needs := []string{mainJobName}
+	if testedCandidatePolicy(data) != nil {
+		needs = append(needs, testedCandidateJobName)
+	}
 	if threatDetectionEnabled {
 		needs = append(needs, string(constants.DetectionJobName))
 		consolidatedSafeOutputsJobLog.Print("Added detection job dependency to safe_outputs job")

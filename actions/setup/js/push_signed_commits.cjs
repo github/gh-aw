@@ -12,7 +12,7 @@ const { loadTemporaryIdMapFromResolved, replaceTemporaryIdReferencesInPatch, TEM
 const { checkFileProtectionPostApply } = require("./manifest_file_helpers.cjs");
 const { backfillCommitObjects } = require("./git_helpers.cjs");
 const { overridePersistedExtraheader, restorePersistedExtraheader } = require("./git_auth_helpers.cjs");
-const { getErrorMessage } = require("./error_helpers.cjs");
+const { getErrorMessage, getErrorStatus } = require("./error_helpers.cjs");
 const { getPromptPath, renderTemplateFromFile } = require("./messages_core.cjs");
 const { redactDiagnosticSecrets } = require("./redact_secrets.cjs");
 const { withGitClaimEffects } = require("./work_queue_git_effects.cjs");
@@ -1097,4 +1097,77 @@ async function pushSignedCommits({
   }
 }
 
-module.exports = { pushSignedCommits, unquoteCPath };
+/** Require the exact named branch, not a tag, matching ref, or default branch. */
+async function assertTestedBranch(git, repoParts, branch, oid) {
+  const { data } = await git.getRef({ ...repoParts, ref: `heads/${branch}` });
+  if (data?.ref !== `refs/heads/${branch}` || data.object?.type !== "commit" || data.object.sha !== oid) {
+    throw new Error(`${ERR_VALIDATION}: Tested publication refused: branch no longer points to the expected commit`);
+  }
+}
+
+/**
+ * Publish immutable Git objects, not a checkout, index, mutable ref, or
+ * reconstructed text patch. Unlike pushSignedCommits this has no replay,
+ * transformation, or fallback path. The only visible write is createRef.
+ */
+async function pushTestedCandidate({ githubClient, repoParts, cwd, evidence, baseBranch, branch, message, maxBytes }) {
+  const { base_commit: base, candidate_commit: tip, candidate_tree: tree } = evidence;
+  if (![base, tip, tree].every(oid => typeof oid === "string" && OID_PATTERN.test(oid)) || branch === baseBranch) {
+    throw new Error(`${ERR_VALIDATION}: Invalid tested publication identity`);
+  }
+  const { testedCandidateGit } = require("./tested_candidate.cjs");
+  const local = testedCandidateGit(cwd);
+  const treeOf = commit =>
+    local(["rev-parse", `${commit}^{tree}`])
+      .toString()
+      .trim();
+  if (treeOf(tip) !== tree) throw new Error(`${ERR_VALIDATION}: Local tested tree mismatch`);
+  const baseTree = treeOf(base);
+  const raw = local(["diff-tree", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=none", "--no-abbrev", "--raw", "-r", "-z", baseTree, tree, "--"]);
+  const records = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw).split("\0");
+  if (records.pop() !== "" || !records.length || records.length % 2 !== 0) throw new Error(`${ERR_VALIDATION}: Empty or invalid tested tree change`);
+
+  const entries = [];
+  let totalBytes = 0;
+  for (let i = 0; i < records.length; i += 2) {
+    const match = /^:(000000|100644|100755) (000000|100644|100755) [0-9a-f]{40} ([0-9a-f]{40}) ([AMD])$/.exec(records[i]);
+    if (!match) throw new Error(`${ERR_VALIDATION}: Unsupported tested tree entry`);
+    const [, before, after, sha, status] = match;
+    const path = records[i + 1];
+    if (status === "D") {
+      entries.push({ path, mode: before, type: "blob", sha: null });
+    } else {
+      const size = Number(local(["cat-file", "-s", sha]).toString().trim());
+      totalBytes += size;
+      if (!Number.isSafeInteger(totalBytes) || totalBytes > maxBytes) throw new Error(`${ERR_VALIDATION}: Tested blob payload exceeds max-patch-size`);
+      entries.push({ path, mode: after, type: "blob", sha });
+    }
+  }
+  const git = githubClient.rest.git;
+  await assertTestedBranch(git, repoParts, baseBranch, base);
+  try {
+    await git.getRef({ ...repoParts, ref: `heads/${branch}` });
+    throw new Error(`${ERR_VALIDATION}: Tested publication requires a new head ref`);
+  } catch (error) {
+    if (getErrorStatus(error) !== 404) throw error;
+  }
+  for (const { sha } of entries) {
+    if (sha === null) continue;
+    const content = local(["cat-file", "blob", sha], undefined, maxBytes).toString("base64");
+    const blob = await git.createBlob({ ...repoParts, encoding: "base64", content });
+    if (blob.data?.sha !== sha) throw new Error(`${ERR_API}: GitHub created a different blob from the tested candidate`);
+  }
+  const uploaded = await git.createTree({ ...repoParts, base_tree: baseTree, tree: entries });
+  if (uploaded.data?.sha !== tree) throw new Error(`${ERR_API}: GitHub created a different tree from the tested candidate`);
+  // Supplying an explicit author/committer can prevent GitHub from signing as
+  // the authenticated app. Never trust just the SHA from createCommit.
+  const { data: signed } = await git.createCommit({ ...repoParts, message, tree, parents: [base] });
+  if (typeof signed?.sha !== "string" || !OID_PATTERN.test(signed.sha) || signed.verification?.verified !== true || signed.tree?.sha !== tree || signed.parents?.length !== 1 || signed.parents[0]?.sha !== base) {
+    throw new Error(`${ERR_API}: GitHub did not return a verified signed commit with the exact tested tree and parent`);
+  }
+  await assertTestedBranch(git, repoParts, baseBranch, base);
+  await git.createRef({ ...repoParts, ref: `refs/heads/${branch}`, sha: signed.sha });
+  return signed.sha;
+}
+
+module.exports = { pushSignedCommits, pushTestedCandidate, assertTestedBranch, unquoteCPath };

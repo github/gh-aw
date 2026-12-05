@@ -105,6 +105,15 @@ func addPRLifecycleReadPermission(data *WorkflowData, permissions *Permissions) 
 // agent artifact downloads, patch artifact download (when PR operations are configured),
 // shared PR checkout, GH Enterprise host configuration, and user-provided steps.
 func (c *Compiler) buildSafeOutputsSetupAndDownloadSteps(data *WorkflowData, agentArtifactPrefix string) ([]string, error) {
+	if testedCandidatePolicy(data) != nil {
+		ref, err := c.testedCandidateSetupRef(data)
+		if err != nil {
+			return nil, err
+		}
+		steps := testedCandidateSetupSteps(ref)
+		steps = append(steps, testedCandidateDownloadSteps()...)
+		return append(steps, testedCandidateCheckoutSteps()...), nil
+	}
 	var steps []string
 
 	steps = append(steps, c.buildSafeOutputsSetupSteps(data)...)

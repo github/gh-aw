@@ -225,7 +225,11 @@ func (c *Compiler) buildHandlerManagerStep(data *WorkflowData) ([]string, error)
 	c.addSafeOutputGitHubTokenForConfig(&steps, data, configToken)
 
 	steps = append(steps, "          script: |\n")
-	steps = append(steps, generateGitHubScriptWithCredentialSource("process_safe_outputs.cjs", true))
+	var preflight string
+	if testedCandidatePolicy(data) != nil {
+		preflight = "            if (require('" + SetupActionDestination + "/create_pull_request.cjs').TESTED_CANDIDATE_VERSION !== 1 || !JSON.parse(process.env.GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG).create_pull_request?.tested_candidate || !process.env.GH_AW_TESTED_CANDIDATE_EVIDENCE) throw new Error('Missing tested-candidate publisher, policy, or evidence');\n"
+	}
+	steps = append(steps, generateCheckedGitHubScript("process_safe_outputs.cjs", true, preflight))
 
 	return steps, nil
 }
@@ -519,7 +523,15 @@ func buildCustomScriptFilesStep(scripts map[string]*SafeScriptConfig) ([]string,
 // GitHub server/API URLs, custom handler registration maps, and the delegated per-handler
 // config env vars.
 func (c *Compiler) addSafeOutputCoreEnvVars(steps *[]string, data *WorkflowData) error {
-	*steps = append(*steps, "          GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}\n")
+	if testedCandidatePolicy(data) != nil {
+		*steps = append(*steps,
+			"          GH_AW_AGENT_OUTPUT: "+testedAgentOutput+"\n",
+			"          GH_AW_TEST_ARTIFACT_DIR: "+testedTransportDir+"\n",
+			"          GH_AW_TESTED_CANDIDATE_EVIDENCE: ${{ needs."+testedCandidateJobName+".outputs.evidence }}\n",
+		)
+	} else {
+		*steps = append(*steps, "          GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}\n")
+	}
 	*steps = append(*steps, "          GH_AW_COMMENT_ID: ${{ needs.activation.outputs.comment_id }}\n")
 	*steps = append(*steps, "          GH_AW_MENTIONS_GITHUB_TOKEN: "+safeOutputMentionsGitHubToken(data)+"\n")
 	if err := c.addSafeOutputDomainEnvVars(steps, data); err != nil {

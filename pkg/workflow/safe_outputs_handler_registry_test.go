@@ -104,6 +104,26 @@ func TestPullRequestInitialCommitConfig(t *testing.T) {
 	}
 }
 
+func TestPullRequestTestedCandidateConfig(t *testing.T) {
+	command := []string{"/bin/sh", "-c", "make test"}
+	options := map[string]any{"tested-candidate": map[string]any{"image": "pinned-image", "command": command}}
+	parse := func(options map[string]any) *CreatePullRequestsConfig {
+		return NewCompiler().parseCreatePullRequestsConfig(map[string]any{"create-pull-request": options})
+	}
+	enabled := parse(options)
+	want := &TestedCandidateConfig{Image: "pinned-image", Command: command}
+	if got := buildCreatePullRequestHandlerConfig(&SafeOutputsConfig{CreatePullRequests: enabled})["tested_candidate"]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("handler lost tested-candidate policy: got %#v, want %#v", got, want)
+	}
+	if _, exists := buildCreatePullRequestHandlerConfig(&SafeOutputsConfig{CreatePullRequests: parse(nil)})["tested_candidate"]; exists {
+		t.Fatal("legacy handler config unexpectedly opted in")
+	}
+	options["tested-candidate"] = "invalid"
+	if got := parse(options); got.TestedCandidate == nil {
+		t.Fatal("invalid explicit policy silently downgraded to legacy publication")
+	}
+}
+
 func TestHandlerRegistryBuilders(t *testing.T) {
 	tests := []struct {
 		name string

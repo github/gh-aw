@@ -8932,6 +8932,32 @@
                   "default": "graphql",
                   "description": "API used for the initial signed commit on a new pull request branch. \"graphql\" (default) creates the branch before committing with GraphQL. \"rest\" creates the commit with REST before creating the branch ref."
                 },
+                "tested-candidate": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["image", "command"],
+                  "description": "Test one same-repository candidate in an independent offline container. Publish a signed draft PR only for the exact tested tree and parent.",
+                  "properties": {
+                    "image": {
+                      "type": "string",
+                      "maxLength": 512,
+                      "pattern": "^[a-z0-9][a-zA-Z0-9/:_.-]*@sha256:[a-f0-9]{64}$",
+                      "description": "Immutable OCI image containing the trusted test runtime and its offline dependencies."
+                    },
+                    "command": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 64,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4096,
+                        "not": { "pattern": "\\$\\{\\{|\u0000" }
+                      },
+                      "description": "Literal executable and arguments to run in the candidate directory. GitHub Actions expressions are not supported."
+                    }
+                  }
+                },
                 "signed-commits": {
                   "type": "boolean",
                   "description": "When true (default), signed commits are required and pushes use GitHub's createCommitOnBranch GraphQL mutation so GitHub signs them. Set to false to use git push directly for repositories that do not require signed commits; this also allows pushing merge commits that GraphQL cannot represent.",

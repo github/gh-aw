@@ -25,6 +25,10 @@ func generateGitHubScriptWithRequire(scriptPath string) string {
 }
 
 func generateGitHubScriptWithCredentialSource(scriptPath string, withCredentialSource bool) string {
+	return generateCheckedGitHubScript(scriptPath, withCredentialSource, "")
+}
+
+func generateCheckedGitHubScript(scriptPath string, withCredentialSource bool, preflight string) string {
 	compilerGitHubActionsStepsLog.Printf("Generating GitHub script step with require: %s", scriptPath)
 	var script strings.Builder
 
@@ -35,6 +39,7 @@ func generateGitHubScriptWithCredentialSource(scriptPath string, withCredentialS
 		setupCall += ", process.env.GH_AW_GITHUB_TOKEN_SOURCE"
 	}
 	script.WriteString(setupCall + ");\n")
+	script.WriteString(preflight)
 	script.WriteString("            const { main } = require('" + path.Join(SetupActionDestination, scriptPath) + "');\n")
 	script.WriteString("            await main();\n")
 
