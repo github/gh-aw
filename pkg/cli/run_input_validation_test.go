@@ -119,6 +119,8 @@ jobs:
 }
 
 func TestRequiredWorkflowInputs(t *testing.T) {
+	t.Parallel()
+
 	inputs := map[string]*workflow.InputDefinition{
 		"required": {Required: true},
 		"optional": {Required: false},
