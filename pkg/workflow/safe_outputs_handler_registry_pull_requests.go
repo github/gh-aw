@@ -248,6 +248,9 @@ func buildCreatePullRequestHandlerConfig(cfg *SafeOutputsConfig) map[string]any 
 	}
 	c := cfg.CreatePullRequests
 	builder := newCreatePullRequestHandlerConfigBuilder(cfg, c)
+	if c.TestedCandidate != nil {
+		builder.AddDefault("tested_candidate", c.TestedCandidate)
+	}
 	builder.AddIfTrue("allow_full_history_fetch", c.AllowFullHistoryFetch)
 	// Stacked pull requests are enabled by default; only emit the flag when disabled
 	// (e.g. GitHub Enterprise Server instances without stacked pull request support).

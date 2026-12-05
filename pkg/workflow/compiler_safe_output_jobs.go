@@ -31,6 +31,15 @@ func (c *Compiler) buildSafeOutputsJobs(data *WorkflowData, jobName, markdownPat
 	// explicitly disabled. When engine is false with no custom steps, the detection job has
 	// nothing to run so it is skipped entirely.
 	threatDetectionEnabled := IsDetectionJobEnabled(data.SafeOutputs)
+	if testedCandidatePolicy(data) != nil {
+		job, err := c.buildTestedCandidateJob(data, jobName)
+		if err != nil {
+			return err
+		}
+		if err := c.jobManager.AddJob(job); err != nil {
+			return err
+		}
+	}
 	if err := c.addSafeOutputDetectionJob(data, threatDetectionEnabled); err != nil {
 		return err
 	}

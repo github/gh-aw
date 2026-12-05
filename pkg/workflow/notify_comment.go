@@ -76,7 +76,7 @@ func (c *Compiler) buildConclusionJob(data *WorkflowData, mainJobName string, sa
 }
 
 func conclusionIssueReportingDisabled(data *WorkflowData) bool {
-	return data.SafeOutputs != nil && data.SafeOutputs.ReportIssues != nil && !*data.SafeOutputs.ReportIssues
+	return testedCandidatePolicy(data) != nil || (data.SafeOutputs != nil && data.SafeOutputs.ReportIssues != nil && !*data.SafeOutputs.ReportIssues)
 }
 
 func validateConclusionIssueReporting(data *WorkflowData) error {

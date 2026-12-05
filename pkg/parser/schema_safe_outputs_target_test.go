@@ -3,8 +3,36 @@
 package parser
 
 import (
+	"strings"
 	"testing"
 )
+
+func TestMainWorkflowSchema_TestedCandidate(t *testing.T) {
+	image := "ghcr.io/example/test@sha256:" + strings.Repeat("a", 64)
+	for _, tc := range []struct {
+		name  string
+		value any
+		valid bool
+	}{
+		{"literal policy", map[string]any{"image": image, "command": []any{"/bin/sh", "-c", "make test"}}, true},
+		{"boolean", true, false},
+		{"mutable image", map[string]any{"image": "example/test:latest", "command": []any{"test"}}, false},
+		{"no command", map[string]any{"image": image}, false},
+		{"empty command", map[string]any{"image": image, "command": []any{}}, false},
+		{"expression", map[string]any{"image": image, "command": []any{"/bin/sh", "-c", "test ${{ inputs.value }}"}}, false},
+		{"agent evidence", map[string]any{"image": image, "command": []any{"test"}, "evidence": "pass"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config := map[string]any{"on": "push", "safe-outputs": map[string]any{
+				"create-pull-request": map[string]any{"tested-candidate": tc.value},
+			}}
+			err := ValidateMainWorkflowFrontmatterWithSchemaAndLocation(config, "tested-candidate.md")
+			if (err == nil) != tc.valid {
+				t.Fatalf("schema validity = %v, want %v: %v", err == nil, tc.valid, err)
+			}
+		})
+	}
+}
 
 func TestMainWorkflowSchema_PullRequestInitialCommit(t *testing.T) {
 	for _, tc := range []struct {

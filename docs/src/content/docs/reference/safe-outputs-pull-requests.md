@@ -183,6 +183,30 @@ checkout:
 
 When `head-repo` is set, the preferred model is an ephemeral upstream-based branch. The safe output job resolves the upstream base SHA from `target-repo`, creates or refreshes a temporary branch in `head-repo` from that SHA, pushes the agent's commits there, and opens the PR back to the upstream base. Only the configured upstream and head pair is supported. Arbitrary reuse of unrelated fork branches is not. See [Cross-Repository Operations](/gh-aw/reference/cross-repository/) for the checkout, allowlist, and fork-credential rules.
 
+### Publish only the tested candidate (`tested-candidate`)
+
+`tested-candidate` opts one `create-pull-request` into independent testing and create-only signed publication. Without it, the bundle, rebase, and fallback behavior above is unchanged. This option requires a compiler **and** a matching pinned actions release that implement the mode; an older signing-capable release is not sufficient.
+
+```yaml wrap
+safe-outputs:
+  create-pull-request:
+    tested-candidate:
+      image: ghcr.io/example/test-runtime@sha256:<64-lowercase-hex-digits>
+      command: ["/usr/local/bin/check-candidate"]
+```
+
+Use a trusted image digest and a literal argument list. Put the checker and its offline dependencies in the image. A separate test job runs it against a read-only copy of the candidate files, with private scratch space but no network, runner credentials, `.git` directory, or Actions outputs. The trusted supervisor records success, not the test's stdout. A pass proves the configured command exited successfully; it does not establish that a test supplied by the candidate is meaningful.
+
+The mode accepts one same-repository proposal based directly on the triggering branch commit (`push` or `workflow_dispatch`). Declare the policy in the workflow itself. Custom jobs, runner or checkout overrides, other write handlers, and cross-repository or stacked PRs are not supported. The candidate tree may contain regular files and executables, but not symbolic links or submodules. If a change requires a protected-file review or fallback, publication stops instead.
+
+The publisher must independently resolve the same bundle, companion patch, parent, tree, and test policy as the successful test job in the same run and attempt. Missing evidence, ambiguous artifacts, and test or isolation failures block publication. Changing the candidate requires another test.
+
+**Protect the proposed head branch before the run.** GitHub opens a PR by branch name, not by commit SHA. Configure active repository or organization [branch rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) for `gh-aw-tested-*` (or the proposed head if `preserve-branch-name: true`). The head must have one effective **Restrict updates** rule and one effective **Restrict deletions** rule. They may share a ruleset; neither may have bypass actors. Allow branch creation.
+
+A separate read step verifies the effective rules. GitHub can omit bypass lists for callers without write access to the ruleset. If the workflow token cannot see them, configure `GH_AW_TESTED_RULES_READER` as a repository secret for a principal that can. Scope it to the repository. Only the rules lookup receives this credential, before checkout or artifact download; neither the candidate tests nor the publication step receives it. Missing protection or an unreadable bypass list blocks publication.
+
+The publisher creates a detached commit through REST. Before creating a **new** branch and opening a draft PR, it checks that GitHub verified the signature and returned exactly the tested tree and single parent. Signing can change the commit SHA. The publisher never updates an existing branch, replays onto a newer base, or retries with another transport. If it observes base drift, it stops. A PR failure after branch creation can leave the tested branch in place. The guarantee covers this workflow's writes; it assumes administrators keep the head protection in force through PR creation and does not cover later changes by other writers.
+
 ## Pull Request Updates (`update-pull-request:`)
 
 Updates a PR's title or body. Both fields are enabled by default. `operation` controls body updates: `replace` (default), `append`, `prepend`, or `replace-island` (updates a run-specific section delimited by HTML comments). `safe-outputs.update-pull-request.operation` sets the default when the agent omits `operation`. An explicit agent value takes precedence. If neither is set, the handler uses `replace`.

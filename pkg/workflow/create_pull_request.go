@@ -78,6 +78,12 @@ func isTemplatableStagedExpression(value *TemplatableBool) bool {
 	return value != nil && isExpression(value.String())
 }
 
+// TestedCandidateConfig is the trusted, literal test policy, not agent-provided evidence.
+type TestedCandidateConfig struct {
+	Image   string   `yaml:"image" json:"image"`
+	Command []string `yaml:"command" json:"command"`
+}
+
 // CreatePullRequestsConfig holds configuration for creating GitHub pull requests from agent output
 type CreatePullRequestsConfig struct {
 	BaseSafeOutputConfig           `yaml:",inline"`
@@ -122,6 +128,8 @@ type CreatePullRequestsConfig struct {
 	AllowFullHistoryFetch          bool             `yaml:"allow-full-history-fetch,omitempty"`            // Explicit opt-in to unbounded bundle prerequisite downloads (default: false).
 	AllowWorkflows                 bool             `yaml:"allow-workflows,omitempty"`                     // When true, adds workflows: write to the GitHub App token. Requires safe-outputs.github-app to be configured.
 	CloseOlderConfig               `yaml:",inline"` // Shared close-older settings; Enabled is sourced from close-older-pull-requests.
+
+	TestedCandidate *TestedCandidateConfig `yaml:"tested-candidate,omitempty"`
 }
 
 // parseCreatePullRequestsConfig handles only create-pull-request (singular) configuration.
@@ -232,8 +240,12 @@ func (c *Compiler) parseCreatePullRequestsConfig(outputMap map[string]any) *Crea
 			}
 		},
 	)
-	if config == nil {
-		return nil
+	// Some legacy parse failures return an empty config. Never turn an explicit
+	// security prerequisite into an ordinary PR in that compatibility path.
+	if options, ok := outputMap["create-pull-request"].(map[string]any); ok {
+		if _, enabled := options["tested-candidate"]; enabled && (config == nil || config.TestedCandidate == nil) {
+			return &CreatePullRequestsConfig{TestedCandidate: &TestedCandidateConfig{}}
+		}
 	}
 
 	return config

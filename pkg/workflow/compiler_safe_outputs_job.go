@@ -69,6 +69,11 @@ func (c *Compiler) buildConsolidatedSafeOutputsJob(data *WorkflowData, mainJobNa
 }
 
 func safeOutputsJobPermissions(data *WorkflowData) (*Permissions, bool) {
+	if testedCandidatePolicy(data) != nil {
+		// Diagnostic handler defaults normally contribute issue permissions.
+		// The bounded publisher can only create the tested commit, ref and PR.
+		return NewPermissionsContentsWritePRWrite(), IsDetectionJobEnabled(data.SafeOutputs)
+	}
 	permissions := ComputePermissionsForSafeOutputs(data.SafeOutputs)
 	addPRLifecycleReadPermission(data, permissions)
 	// OIDC auth mints the OTLP token from the safe-outputs job.
@@ -105,6 +110,16 @@ func addPRLifecycleReadPermission(data *WorkflowData, permissions *Permissions) 
 // agent artifact downloads, patch artifact download (when PR operations are configured),
 // shared PR checkout, GH Enterprise host configuration, and user-provided steps.
 func (c *Compiler) buildSafeOutputsSetupAndDownloadSteps(data *WorkflowData, agentArtifactPrefix string) ([]string, error) {
+	if testedCandidatePolicy(data) != nil {
+		ref, err := c.testedCandidateSetupRef(data)
+		if err != nil {
+			return nil, err
+		}
+		steps := testedCandidateSetupSteps(ref)
+		steps = append(steps, testedHeadProtectionStep(data.SafeOutputs.CreatePullRequests.PreserveBranchName)...)
+		steps = append(steps, testedCandidateDownloadSteps()...)
+		return append(steps, testedCandidateCheckoutSteps()...), nil
+	}
 	var steps []string
 
 	steps = append(steps, c.buildSafeOutputsSetupSteps(data)...)
