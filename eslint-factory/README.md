@@ -1210,7 +1210,7 @@ while (true) {
 }
 ```
 
-Destructuring reassignments such as `({ nextPage: page } = res)` or `[page] = [page + 1]`, and `for (page of ...)` / `for (page in ...)` heads, also count as reassigning the counter.
+Destructuring reassignments such as `({ nextPage: page } = res)` or `[page] = [page + 1]` also count as reassigning the counter. Statically known destructured values use the same reset, self-assignment, and subtraction checks as plain assignments. `for…in` / `for…of` heads do not count as advancement because the collection may be empty or contain non-advancing values.
 
 ### `require-http-response-error-listener`
 
