@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -59,10 +60,8 @@ func harborSymlinkTarget(path string) (string, bool) {
 		return "", false
 	}
 	// Cleaning ".." across a symlink can change where the kernel resolves it.
-	for _, component := range strings.Split(target, string(filepath.Separator)) {
-		if component == ".." {
-			return "", false
-		}
+	if slices.Contains(strings.Split(target, string(filepath.Separator)), "..") {
+		return "", false
 	}
 	if !filepath.IsAbs(target) {
 		target = filepath.Join(filepath.Dir(path), target)
