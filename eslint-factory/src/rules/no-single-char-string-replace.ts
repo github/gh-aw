@@ -60,7 +60,7 @@ export const noSingleCharStringReplaceRule = createRule({
           return;
         }
         const replacement = node.arguments[1];
-        const matchesPattern = (expr: TSESTree.Node) => (pattern.type === "Identifier" && expr.type === "Identifier" && pattern.name === expr.name) || stringValue(expr) === value;
+        const matchesPattern = (expr: TSESTree.Node) => patternValue(expr) === value;
         const isEscape =
           stringValue(replacement) === `\\${value}` ||
           (replacement.type === "BinaryExpression" && replacement.operator === "+" && stringValue(replacement.left) === "\\" && matchesPattern(replacement.right)) ||

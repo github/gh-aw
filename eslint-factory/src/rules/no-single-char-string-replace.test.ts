@@ -99,6 +99,10 @@ describe("no-single-char-string-replace", () => {
           errors: [{ messageId: "regexEscapeReplace", suggestions: [{ messageId: "useReplaceAll", output: String.raw`const sep = "."; s.replaceAll(sep, "\\" + sep);` }] }],
         },
         {
+          code: String.raw`const sep = "."; s.replace(".", "\\" + sep);`,
+          errors: [{ messageId: "regexEscapeReplace", suggestions: [{ messageId: "useReplaceAll", output: String.raw`const sep = "."; s.replaceAll(".", "\\" + sep);` }] }],
+        },
+        {
           code: 'const sep = "."; s.replace(sep, `\\\\${sep}`);',
           errors: [{ messageId: "regexEscapeReplace", suggestions: [{ messageId: "useReplaceAll", output: 'const sep = "."; s.replaceAll(sep, `\\\\${sep}`);' }] }],
         },
