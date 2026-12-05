@@ -62,6 +62,7 @@ module.exports = [
       "gh-aw-custom/no-map-parseint-callback": "warn",
       "gh-aw-custom/no-path-startswith-without-separator": "warn",
       "gh-aw-custom/no-split-filter-trim-without-trim-map": "warn",
+      "gh-aw-custom/no-direct-git-execfilesync": "error",
       "gh-aw-custom/require-fetch-try-catch": "warn",
       "gh-aw-custom/no-core-error-then-setfailed": "warn",
       "gh-aw-custom/no-duplicate-constant-values": "warn",
