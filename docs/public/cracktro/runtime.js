@@ -6278,7 +6278,7 @@
       shrEmbedNote = h("p", { class: "shr-tl shr-note" }, shrSlide, h("span", {}, "plays its steps on its own: silent, no navigation")),
       shrEmbedRow = h("div", { class: "shr-l" }, shrEmbed, shrEmbedCopy, shrPreview),
       // the PDF and video slide choice: a collapsed summary that opens into a check box per slide, grouped by band;
-      // the filter narrows the list and All/None act on the slides it shows
+      // the filter narrows the list and All/None act on the slides it shows; Current ticks the current slide alone
       shrPickN = h("span", { class: "shr-pk-n" }),
       shrPickFind = h("input", {
         class: "shr-in shr-pk-f",
@@ -6291,13 +6291,14 @@
       }),
       shrPickAll = h("button", { class: "shr-db", type: "button", onclick: () => pdfSet(true) }, "All"),
       shrPickNone = h("button", { class: "shr-db", type: "button", onclick: () => pdfSet(false) }, "None"),
+      shrPickCur = h("button", { class: "shr-db", type: "button", title: "Tick only the current slide", onclick: () => pdfOnlyCurrent() }, "Current"),
       shrPickList = h("div", { class: "shr-pk-l", role: "group", "aria-label": "Slides to include" }),
       shrPickNil = h("p", { class: "shr-pk-e", hidden: true }, "No slide matches the filter."),
       shrPagesRow = h(
         "details",
         { class: "shr-pk", id: "shr-pick" },
         h("summary", {}, "Slides", shrPickN),
-        h("div", { class: "shr-pk-b" }, h("div", { class: "shr-l" }, shrPickFind, shrPickAll, shrPickNone), shrPickNil, shrPickList)
+        h("div", { class: "shr-pk-b" }, h("div", { class: "shr-l" }, shrPickFind, shrPickAll, shrPickNone, shrPickCur), shrPickNil, shrPickList)
       ),
       shrStep = h(
         "select",
@@ -6396,6 +6397,7 @@
         const n = pdfSlides().length,
           { order, err } = pdfPick();
         pdfList();
+        shrPickCur.disabled = !pdfSlides().includes(cur);
         shrPickN.textContent = order?.length === n ? `All ${n}` : `${order?.length || 0} of ${n}`;
         shrPdfCount.textContent = err ? `${n} slide${n === 1 ? "" : "s"}` : `${order.length < n ? `${order.length} of ` : ""}${n} slide${n === 1 ? "" : "s"}`;
         shrPdfWhat.textContent = vid
@@ -6564,6 +6566,12 @@
     function pdfSet(on) {
       for (const it of pdfItems) if (!it.row.hidden) on ? pdfOff.delete(it.n) : pdfOff.add(it.n);
       shrPaint();
+    }
+    // Current ticks the slide the deck shows and clears every other one, filtered or not
+    function pdfOnlyCurrent() {
+      for (const n of pdfSlides()) n === cur ? pdfOff.delete(n) : pdfOff.add(n);
+      shrPaint();
+      pdfItems.find(it => it.n === cur)?.row.scrollIntoView({ block: "nearest" });
     }
     /** @param {string} text */
     function pdfSay(text, err = false) {
