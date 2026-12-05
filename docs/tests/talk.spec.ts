@@ -1024,6 +1024,7 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Spec · Model · Test", "Real TLC test workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-tlc-test-expert.md?plain=1#L2-L4"],
   ["Work queue, modeled", "Real work queue check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-work-queue-formal-verification.md?plain=1#L2-L7"],
   ["Go Fan", "Real Go Fan workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L26-L29"],
+  ["Delight", "Real Delight safe output", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/delight.md?plain=1#L25-L32"],
   ["Continuous Web Accessibility", "Real accessibility audit step", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L231-L236"],
   ["Decide · Draft · Record", "Real ADR write scope", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/design-decision-gate.md?plain=1#L86-L95"],
   ["Spec-driven testing", "Real spec enforcer", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/spec-enforcer.md?plain=1#L27-L36"],

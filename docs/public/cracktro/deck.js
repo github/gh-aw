@@ -606,13 +606,32 @@
   .dlt-lab rect { fill: #4493f826; stroke: #4493f8; } .dlt-lab.ck rect { fill: #db6d2826; stroke: #db6d28; }
   .dlt-lab text { fill: #f0f6fc; font: 500 15px var(--mono); text-anchor: middle; }
   .dlt-hr { stroke: #3d444d; stroke-width: 2; }
-  .dlt-body { fill: #e6edf3; font: 500 19px var(--mono); white-space: pre; } .dlt-body.ft { fill: #9198a1; }
-  .dlt-scope { fill: #9198a1; font: 500 17px var(--mono); }
-  .dlt-track { fill: #21262d; } .dlt-fill { fill: #4493f8; } .dlt-miss { fill: none; stroke: #db6d28; stroke-width: 2; stroke-dasharray: 6 5; }
-  .dlt-out { fill: #f0f6fc; font: 600 21px var(--mono); }
+  .dlt-body { fill: #e6edf3; font: 500 18px var(--mono); white-space: pre; } .dlt-body.ft { fill: #9198a1; }
+  .dlt-tray { fill: #161b22; stroke: #30363d; stroke-width: 1.5; }
+  .dlt-scope { fill: #9198a1; font: 500 15px var(--mono); }
+  .dlt-out { fill: #f0f6fc; font: 600 20px var(--mono); }
+  .dlt-ck path { fill: none; stroke: #6e7681; stroke-width: 2.5; stroke-linejoin: round; transition: transform .5s cubic-bezier(.3,1.6,.5,1), fill .4s, stroke .4s; }
+  .dlt-ck .dlt-slp { fill: #f0f6fc; opacity: 0; transition: opacity .4s .15s; }
+  .dlt-ck .dlt-ring { fill: none; stroke: #f0f6fc; stroke-width: 2; opacity: 0; transition: opacity .3s; }
+  .dlt-ck[data-ck] { cursor: pointer; }
+  .done .dlt-ck.m path { fill: #4493f8; stroke: #79c0ff; } .done .dlt-ck.m .dlt-slp { opacity: 1; }
+  .done .dlt-ck.m .dlt-l { transform: translate(-4px, 2px) rotate(-12deg); } .done .dlt-ck.m .dlt-r { transform: translate(4px, 2px) rotate(12deg) scale(-1, 1); }
+  .done .dlt-ck.x path { stroke: #db6d28; stroke-dasharray: 5 4; }
+  .done .dlt-ck.o path { stroke: #9198a1; }
+  .dlt-ck.sel .dlt-ring { opacity: 1; }
   .dlt-step { opacity: 0; transition: opacity .6s; } .dlt-step.on { opacity: 1; }
   .dlt-step path { stroke: #79c0ff; stroke-width: 3; fill: none; }
   .dlt-step text { fill: #79c0ff; font: 600 17px var(--mono); text-anchor: middle; }
+  .dlt-step .dlt-gap text { fill: #9198a1; font: 500 15px var(--mono); } .dlt-step .dlt-gap text.big { fill: #f0f6fc; font: 700 34px var(--sans); }
+  .dlt-slip { opacity: 0; transform: translateY(14px) rotate(-1.2deg); transform-box: fill-box; transform-origin: center; transition: opacity .4s, transform .5s cubic-bezier(.3,1.4,.5,1); pointer-events: none; }
+  .dlt-slip.on { opacity: 1; transform: rotate(-1.2deg); }
+  .dlt-slip rect { fill: #f0f6fc; filter: drop-shadow(0 6px 16px #01040999); }
+  .dlt-sk { fill: #59636e; font: 600 15px var(--mono); letter-spacing: .08em; }
+  .dlt-st { fill: #0d1117; font: 600 23px var(--sans); }
+  .dlt-sm { fill: #1f2328; font: 500 16px var(--mono); }
+  .dlt-key { position: absolute; right: 120px; top: 120px; display: grid; gap: 6px; font: 500 18px var(--mono); color: #c9d1d9; }
+  .dlt-kh { color: #79c0ff; font-weight: 600; letter-spacing: .04em; margin-bottom: 4px; }
+  .dlt-kr { display: flex; align-items: center; gap: 12px; } .dlt-kr svg { overflow: visible; }
   .tst .pol-now { fill: #e6edf3; }
   .pol-t-ok { fill: #3fb950; font-weight: 700; font-size: 24px; } .pol-t-wn { fill: #e3b341; font-weight: 700; font-size: 24px; } .pol-t-li { fill: #ab7df8; } .pol-t-hd { fill: #f0f6fc; font-weight: 800; text-decoration: underline; }
   .pol-row.pick rect { fill: #db6d2814; stroke: #db6d28; filter: drop-shadow(0 0 10px #db6d2855); }
@@ -28300,7 +28319,7 @@
     });
   }
 
-  // Delight: how the issue a daily UX agent files evolved, from broad plans to grouped one-file tasks to one cookie issue that carries the report and its tasks. Generations, templates and outcomes are mined from gh-aw's issues, discussions and merged PRs
+  // Delight: a daily UX agent bakes at most one fortune-cookie issue a day; three batches show how its issue template evolved, from broad plans to grouped one-file tasks to one cookie issue that carries the report and its tasks. Each cookie is one real issue (cracked = closed by a merged Copilot PR, dashed = closed unfixed, outline = open), mined from gh-aw's issues, discussions and merged PRs
   {
     pickAgent();
     resetIndex();
@@ -28309,45 +28328,56 @@
       CW = 500,
       GAP = 150;
     const esc = aw.esc;
-    // measured: one card per issue-template generation; title and body skeleton from a real issue of that generation (titles shortened), outcome = how its issues closed
+    // measured: one batch per issue-template generation; title and body skeleton from a real issue of that generation (titles shortened); cookies = its issues in filing order (m merged by a Copilot PR, x closed without a merged PR, o open)
     const GEN = [
       {
         tag: "GEN 1 · JAN 2026",
         title: ["[plan] Transform README into", "an inviting front door"],
         labels: ["plan", "delight"],
         body: ["## Objective", "## Context", "## Approach", "## Files to Review"],
-        scope: "scope: a whole surface",
-        out: "4 issues · no linked PR",
-        bar: [[0, 4]],
+        scope: "a whole surface per issue",
+        ck: "xxxx",
+        out: "4 issues · none closed by a PR",
       },
       {
         tag: "GEN 2 · MAR–OCT 2026",
         title: ["Improve compile command help", "text: clarify what gets produced"],
         labels: ["delight", "cookie"],
         body: ["> sub-issue of Delight · Issue Group", "### Current Experience", "### Solution", "### File to Modify", "### Success Criteria", "> 📊 footer · ◷ history"],
-        scope: "scope: one file · report in a discussion",
-        out: "13 tasks · 6 merged · 7 not planned",
-        bar: [[6, 13]],
+        scope: "one file · report in a discussion",
+        ck: "mmmmmmxxxxxxx",
+        out: "13 tasks · 6 merged · 7 expired",
       },
       {
         tag: "GEN 3 · SINCE 29 NOV 2026",
         title: ["[delight] UX review: setup guide", "toolset gap and scheduled runs"],
         labels: ["delight", "cookie"],
         body: ["### Executive Summary", "### 🎯 Actionable Tasks", "  ▸ <details> Task 1 · one file", "    - [ ] ⚠️ → ✅", "> 📊 footer · engine · AIC · history"],
-        scope: "scope: 1–2 one-file tasks · report inside",
-        out: "4 issues · 4 merged PRs",
-        bar: [[4, 4]],
+        scope: "report + 1–2 one-file tasks inside",
+        ck: "mmmmo",
+        out: "5 issues · 4 merged · 1 open",
       },
+    ];
+    // measured: gen-3 slips, one per cookie: [filed, merged closing PR title (shortened), hours issue → merge, +lines, −lines, files changed]; the last issue is still open
+    const SLIP = [
+      ["30 NOV", ["Complete Dependabot setup and", "label scheduled runs"], "10", 19, 3, 4],
+      ["1 DEC", ["Clarify release-notes triggers", "and schedule-seed help"], "7.5", 16, 2, 3],
+      ["2 DEC", ["Clarify Agy credentials and", "stabilize job validation errors"], "6.5", 74, 9, 5],
+      ["3 DEC", ["Harden threat verdict checks", "and clarify connector help"], "3", 5, 4, 2],
+      ["4 DEC", ["Not cracked yet: no merged PR,", "so it goes stale after 2 days"]],
     ];
     const LESSON = [
       ["one file", "per task"],
       ["report +", "tasks in", "one issue"],
     ];
+    const HALF = "M0 -9 C-6 -17 -20 -17 -24 -3 C-26 5 -16 11 0 11 Z";
+    const cookie = (cx, cy, st, id) =>
+      `<g class="dlt-ck ${st}" transform="translate(${cx} ${cy}) scale(.82)"${id == null ? "" : ` data-ck="${id}"`}><circle class="dlt-ring" r="31"/><rect class="dlt-slp" x="-17" y="-1" width="34" height="7" rx="1.5"/><path class="dlt-l" d="${HALF}"/><path class="dlt-r" d="${HALF}" transform="scale(-1 1)"/></g>`;
     let g = "";
     GEN.forEach((c, i) => {
       const x = i * (CW + GAP);
       let s = `<rect class="dlt-card" x="${x}" y="0" width="${CW}" height="${VH}" rx="16"/><text class="dlt-tag" x="${x + 24}" y="40">${c.tag}</text>`;
-      s += `<g class="dlt-ico">${`<circle cx="${x + 36}" cy="84" r="12"/><circle cx="${x + 36}" cy="84" r="3"/>`}</g>`;
+      s += `<g class="dlt-ico"><circle cx="${x + 36}" cy="84" r="12"/><circle cx="${x + 36}" cy="84" r="3"/></g>`;
       c.title.forEach((t, k) => (s += `<text class="dlt-title" x="${x + 60}" y="${92 + k * 30}">${esc(t)}</text>`));
       let lx = x + 60;
       for (const l of c.labels) {
@@ -28356,79 +28386,145 @@
         lx += w + 8;
       }
       s += `<line class="dlt-hr" x1="${x + 24}" y1="186" x2="${x + CW - 24}" y2="186"/>`;
-      c.body.forEach((b, k) => (s += `<text class="dlt-body${b.startsWith(">") ? " ft" : ""}" x="${x + 28}" y="${220 + k * 30}">${esc(b)}</text>`));
-      s += `<text class="dlt-scope" x="${x + 28}" y="410">${esc(c.scope)}</text>`;
-      const [m, n] = c.bar[0],
-        bw = CW - 56;
-      s += `<rect class="dlt-track" x="${x + 28}" y="440" width="${bw}" height="22" rx="11"/>`;
-      if (m) s += `<rect class="dlt-fill" x="${x + 28}" y="440" width="${(bw * m) / n}" height="22" rx="11"/>`;
-      if (m < n) s += `<rect class="dlt-miss" x="${x + 28 + (bw * m) / n + (m ? 4 : 0)}" y="440" width="${(bw * (n - m)) / n - (m ? 4 : 0)}" height="22" rx="11"/>`;
-      s += `<text class="dlt-out" x="${x + 28}" y="504">${c.out}</text>`;
+      c.body.forEach((b, k) => (s += `<text class="dlt-body${b.startsWith(">") ? " ft" : ""}" x="${x + 28}" y="${216 + k * 26}">${esc(b)}</text>`));
+      s += `<rect class="dlt-tray" x="${x + 20}" y="366" width="${CW - 40}" height="118" rx="14"/><text class="dlt-scope" x="${x + 36}" y="390">${esc(c.scope)}</text>`;
+      const n = c.ck.length,
+        rows = n > 7 ? 2 : 1;
+      [...c.ck].forEach((st, j) => {
+        const r = rows === 2 && j >= Math.ceil(n / 2) ? 1 : 0,
+          inRow = rows === 2 ? (r ? n - Math.ceil(n / 2) : Math.ceil(n / 2)) : n,
+          col = r ? j - Math.ceil(n / 2) : j;
+        s += cookie(x + CW / 2 + (col - (inRow - 1) / 2) * 62, rows === 2 ? 420 + r * 40 : 436, st, i === 2 ? j : null);
+      });
+      s += `<text class="dlt-out" x="${x + 28}" y="514">${esc(c.out)}</text>`;
       g += `<g class="dlt-gen" id="dltGen${i}">${s}</g>`;
       if (i < LESSON.length) {
-        const ax = x + CW + 18;
-        g += `<g class="dlt-step" id="dltStep${i}"><path d="M${ax} 280 H${ax + GAP - 44}" marker-end="url(#dltA)"/>${LESSON[i].map((l, k) => `<text x="${ax + (GAP - 36) / 2}" y="${200 + k * 24 - (LESSON[i].length - 2) * 12}">${l}</text>`).join("")}</g>`;
+        const ax = x + CW + 18,
+          mx = ax + (GAP - 36) / 2;
+        let a = `<path d="M${ax} 280 H${ax + GAP - 44}" marker-end="url(#dltA)"/>${LESSON[i].map((l, k) => `<text x="${mx}" y="${200 + k * 24 - (LESSON[i].length - 2) * 12}">${l}</text>`).join("")}`;
+        if (i === 1) a += `<g class="dlt-gap"><text x="${mx}" y="336">Oct–Nov</text><text class="big" x="${mx}" y="372">21</text><text x="${mx}" y="398">reports,</text><text x="${mx}" y="422">0 cookies</text></g>`;
+        g += `<g class="dlt-step" id="dltStep${i}">${a}</g>`;
       }
     });
+    // the slip a cracked gen-3 cookie reveals; it covers the gen-3 template body once every batch is out
+    const SX = 2 * (CW + GAP) + 18;
+    g += `<g class="dlt-slip" id="dltSlip"><rect x="${SX}" y="196" width="${CW - 36}" height="158" rx="4"/><text class="dlt-sk" x="${SX + 22}" y="228"></text><text class="dlt-st" x="${SX + 22}" y="264"></text><text class="dlt-st" x="${SX + 22}" y="294"></text><text class="dlt-sm" x="${SX + 22}" y="332"></text></g>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "dlt-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.setAttribute("role", "img");
     svg.setAttribute(
       "aria-label",
-      "Delight issue templates in three generations: in January broad plan issues with Objective, Context, Approach and Files to Review sections, none closed by a pull request; from March to October one-file task issues grouped under a parent with the report in a separate discussion, 6 of 13 merged; since 29 November one cookie issue holding the report and one or two one-file tasks with checklists, 4 of 4 merged"
+      "Three batches of fortune-cookie issues filed by Delight, one cookie per issue. January: 4 broad plan issues with Objective, Context, Approach and Files to Review sections, all closed without a pull request. March to October: 13 one-file task issues grouped under a parent while the report lived in a discussion, 6 closed by merged Copilot pull requests and 7 expired unfixed. October to November: 21 discussion reports and no task issues. Since 29 November: 5 cookie issues that hold the report and one or two one-file tasks; 4 closed by merged Copilot pull requests in 3 to 10 hours, each touching 2 to 5 files, and 1 still open"
     );
     svg.innerHTML = `<defs>${aw.arrow("dltA", "#79c0ff")}</defs>${g}`;
+    const slip = svg.querySelector("#dltSlip"),
+      [sk, st1, st2, sm] = slip.querySelectorAll("text"),
+      cks = [...svg.querySelectorAll("[data-ck]")];
+    let sel = -1;
+    const crack = j => {
+      sel = j;
+      cks.forEach((c, i) => c.classList.toggle("sel", i === j));
+      slip.classList.toggle("on", j >= 0);
+      if (j < 0) return;
+      const [d, [a, b], hrs, add, del, files] = SLIP[j];
+      sk.textContent = hrs ? `FILED ${d} · MERGED IN ${hrs} H` : `FILED ${d} · STILL OPEN`;
+      st1.textContent = a;
+      st2.textContent = b;
+      sm.textContent = hrs ? `task: one file · fix: +${add} −${del} in ${files} files` : "expires after 2 days unless a PR merges";
+    };
+    const LEG = [
+      ["m", "closed by a merged Copilot PR"],
+      ["x", "closed unfixed · expired after 2 days"],
+      ["o", "still open"],
+    ];
+    const key = h(
+      "div",
+      { class: "dlt-key" },
+      h("div", { class: "dlt-kh" }, "1 cookie a day · Issue Monster hands it to Copilot"),
+      ...LEG.map(([st, t]) => {
+        const row = h("div", { class: "dlt-kr" }, h("span", {}, t));
+        row.insertAdjacentHTML("afterbegin", `<svg viewBox="-32 -24 64 44" width="46" height="32"><g class="done">${cookie(0, 0, st)}</g></svg>`);
+        return row;
+      })
+    );
     const STATS = [
       [6, "/13", "gen 2 tasks merged"],
       [21, "", "Oct–Nov reports, no tasks filed"],
-      [4, "/4", "gen 3 issues merged"],
+      [4, "/5", "gen 3 merged · 1 still open"],
       [7, " h", "gen 3 median issue to merge"],
     ];
     const nums = STATS.map(([, sfx]) => h("div", { class: "ct-num" }, "0" + sfx));
     const stats = h("div", { class: "ct-stats" }, ...STATS.map(([, , lab], i) => h("div", { class: "ct-stat", style: "--a:#79c0ff;--b:#79c0ff" }, nums[i], h("div", { class: "ct-lab" }, lab))));
     const count = f => nums.forEach((n, i) => (n.textContent = Math.round(STATS[i][0] * f) + STATS[i][1]));
-    // k = generations shown; steps advance on a timer or with →, and the last step lights every card
-    const STEP = 3600;
+    // k = batches shown (GEN.length lights them all, GEN.length + 1 cracks a gen-3 cookie); a batch's cookies settle (crack or go stale) BAKE ms after it appears
+    const STEP = 3600,
+      BAKE = 1400,
+      LAST = GEN.length + 1;
     let t0 = 0,
+      ts = 0,
+      now = 0,
       k = -1,
       man = 0;
     const show = n => {
       if (n === k) return;
       if (n > k && n > 0) sfx.pop(n);
       k = n;
+      ts = now;
       GEN.forEach((_, i) => {
         const el = svg.querySelector("#dltGen" + i);
         el.classList.toggle("on", i <= n);
         el.classList.toggle("cur", i === n || n >= GEN.length);
+        el.classList.toggle("done", i < n || CracktroDeck.reducedMotion());
       });
       LESSON.forEach((_, i) => svg.querySelector("#dltStep" + i).classList.toggle("on", i < n));
+      crack(n >= LAST ? Math.max(0, sel) : -1);
     };
+    svg.addEventListener("click", e => {
+      const c = e.target.closest("[data-ck]");
+      if (!c || k < GEN.length) return;
+      man = 1;
+      if (k < LAST) show(LAST);
+      crack(+c.dataset.ck);
+    });
     slides.push({
       group: "process",
       under: "improvers",
+      evidence: {
+        kind: "yaml",
+        title: "Real Delight safe output",
+        file: ".github/workflows/delight.md",
+        first: 25,
+        lines: ["safe-outputs:", "  create-issue:", '    title-prefix: "[delight] "', "    expires: 2d", "    labels:", "    - delight", "    - cookie", "    max: 1"],
+        mark: [28, 31, 32],
+        note: "At most one cookie-labelled issue per run, and it expires after two days.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/delight.md?plain=1#L25-L32",
+      },
       notes:
-        "What: Delight is a daily agent that samples a few user-facing touchpoints (docs pages, CLI help, workflow messages, validation errors) and rates them for clarity, tone and trust. The slide shows how the issue it files evolved, measured on gh-aw, snapshot 4 December 2026. January: broad plan issues covering a whole surface; all 4 were closed, none by a pull request. March to October: one-file task issues with a footer and history link, grouped under a parent issue while the report lived in a discussion; Copilot merged 6 of 13 and 7 were closed as not planned. 20 October to 29 November: 21 discussion reports and no task issues. Since 29 November: one cookie issue that holds the report and one or two one-file tasks with checklists; all 4 were closed by merged Copilot pull requests, median 7 hours from issue to merge. Titles are shortened.\nWhy: The template is the agent's interface to Copilot and reviewers: small scope, context and a checklist in one place turn findings into merges.\nWhen: Use it when an audit agent's findings stall; read how its issues close and reshape the template.",
+        "What: Delight is a daily agent that samples a few user-facing touchpoints (docs pages, CLI help, workflow messages, validation errors) and may file at most one issue per run, labelled cookie and expiring after two days; Issue Monster hands cookie issues to Copilot. Each fortune cookie on the slide is one real issue: cracked with its slip showing = closed by a merged Copilot pull request, dashed and whole = closed without one, plain outline = still open. Measured on gh-aw, snapshot 5 December 2026. January: 4 broad plan issues; all closed, none by a pull request. March to October: 13 one-file task issues grouped under a parent while the report lived in a discussion; Copilot merged 6, and 7 expired as not planned. 20 October to 29 November: 21 discussion reports and no task issues. Since 29 November: one cookie issue holds the report and one or two one-file tasks; 4 of the 5 closed through merged Copilot pull requests, 3 to 10 hours after filing (median 7), and the one filed on 4 December is still open. After the last batch, click a gen 3 cookie to crack it.\nWhy: The issue is the agent's interface to Copilot and reviewers: small scope, context and a checklist in one place turned findings into merges. Caveats: 5 issues in 5 days is a small sample; expiry closes unfixed issues as not planned, which is not a rejection; and each task names one file, yet the merged fixes touched 2 to 5 files. Titles are shortened.\nWhen: Use it when an audit agent's findings stall; read how its issues close and reshape the template.",
       enter() {
         t0 = 0;
         k = -1;
         man = 0;
+        sel = -1;
         show(0);
         count(0);
       },
       tick(t) {
+        now = t;
         if (CracktroDeck.reducedMotion()) {
-          show(GEN.length);
+          if (k < GEN.length) show(GEN.length);
           count(1);
           return;
         }
-        if (!t0) t0 = t;
+        if (!t0) t0 = ts = t;
         const e = t - t0;
         count(Math.min(1, Math.max(0, (e - 600) / 2200)));
-        if (!man) show(Math.min(GEN.length, Math.floor(e / STEP)));
+        if (!man) show(Math.min(LAST, Math.floor(e / STEP)));
+        if (k >= 0 && k < GEN.length && t - ts > BAKE) svg.querySelector("#dltGen" + k).classList.add("done");
       },
       onNext() {
-        if (k >= GEN.length) return false;
+        if (k >= LAST) return false;
         man = 1;
         show(k + 1);
         return true;
@@ -28442,10 +28538,11 @@
       el: h(
         "section",
         { class: "slide dlt" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Sweat the small stuff · the issue template learns"), h("h2", {}, letters("Delight", "l-grad"))),
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Sweat the small stuff · one cookie a day"), h("h2", {}, letters("Delight", "l-grad"))),
+        key,
         svg,
         stats,
-        h("div", { class: "ct-src" }, "measured · gh-aw delight issues Jan–Dec 2026, discussions 20 Oct–29 Nov and Copilot PRs · snapshot 4 Dec 2026")
+        h("div", { class: "ct-src" }, "measured · gh-aw delight issues Jan–4 Dec 2026, discussions 20 Oct–29 Nov and Copilot PRs · snapshot 5 Dec 2026")
       ),
     });
   }
