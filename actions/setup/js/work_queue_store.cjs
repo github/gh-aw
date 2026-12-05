@@ -246,7 +246,7 @@ async function publishWorkQueueRequestImpl({ githubClient, owner, repo, branch =
         message: message ?? `work queue: ${stable.kind}`,
       });
       coreApi?.info?.(`Work queue: committed ${stable.kind} (${operations.length} operations)`);
-      await writeWorkQueueUpdateSummary(coreApi, state, commit);
+      await writeWorkQueueUpdateSummary(coreApi, state, commit, { sha, branch });
       return { committed: true, recovered: false, commit, state, sha, request: stable };
     } catch (error) {
       if (!refConflict(error) && !ambiguousWrite(error)) throw error;
