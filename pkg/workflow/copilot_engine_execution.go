@@ -425,6 +425,7 @@ func (e *CopilotEngine) buildCopilotCommand(workflowData *WorkflowData, copilotA
 	copilotCommand, copilotSDKServerArgsJSON := e.buildCopilotBaseCommand(workflowData, copilotArgs, execPrefix)
 	copilotCommand = wrapCustomHarnessDecisionCommand(workflowData, e.GetID(), e.GetHarnessScriptName(), copilotCommand)
 	copilotCommand = prependTypeScriptLSPPath(workflowData, copilotCommand)
+	copilotCommand = prependJavaLSPPath(workflowData, copilotCommand)
 	if isFirewallEnabled(workflowData) {
 		return e.buildCopilotFirewallCommand(workflowData, copilotCommand, customCommandScriptSetup, isBYOKMode, logFile), copilotSDKServerArgsJSON
 	}

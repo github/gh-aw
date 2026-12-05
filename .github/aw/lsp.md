@@ -41,7 +41,7 @@ Each key under `servers` is a server identifier (lowercase, alphanumeric, hyphen
 | `command` | **yes** | Executable name or path for the language server |
 | `args` | no | Command-line arguments passed to the server on startup |
 | `fileExtensions` | **yes** | Map of file extension (with leading `.`) to LSP language ID |
-| `version` | no | Package version to install for a built-in server that supports overrides. For TypeScript, omit it or specify the bundled server version (`"6.1.0"`). |
+| `version` | no | Package version to install for a built-in server that supports overrides. For TypeScript, omit it or specify the bundled server version (`"6.1.0"`). For the built-in Java server, omit it. |
 
 ## Built-in Servers
 
@@ -51,6 +51,7 @@ For the server keys below, the compiler injects the install step automatically. 
 |---|---|---|---|
 | `bash` | `5.4.0` | `npm install -g --ignore-scripts bash-language-server@5.4.0` | `bash-language-server` |
 | `go` | `0.18.1` | `go install golang.org/x/tools/gopls@v0.18.1` | `gopls` |
+| `java` | `1.63.0` | Verify and unpack pinned Eclipse JDT LS and Temurin JDK 25 archives on Linux x64 or ARM64 | `gh-aw-jdtls` |
 | `php` | `1.14.1` | `npm install -g --ignore-scripts intelephense@1.14.1` | `intelephense` |
 | `python` | `1.1.399` | `npm install -g --ignore-scripts pyright@1.1.399` | `pyright-langserver` |
 | `ruby` | `0.50.0` | `gem install solargraph -v 0.50.0` | `solargraph` |
@@ -61,6 +62,8 @@ For the server keys below, the compiler injects the install step automatically. 
 The built-in TypeScript server does not resolve versions at runtime. To use a different version, configure a custom server and install it from your own lockfile.
 
 The built-in Rust server uses the active `rustup` toolchain rather than a separate package version.
+
+The Java server uses its own JDK rather than the workflow's `JAVA_HOME` or `runtimes.java`. Java is agent-only; use `tools.lsp.servers` for Java if the same workflow requests structural diffs for other languages.
 
 Language keys not in this table still work — the compiler skips the auto-install step. Use `pre-agent-steps:` to install the server yourself.
 

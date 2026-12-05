@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -42,6 +43,19 @@ func (c *Compiler) validateLSPSupport(workflowData *WorkflowData) error {
 				"the built-in TypeScript language server only supports locked version "+typescriptLSPVersion,
 				fmt.Sprintf("Omit the version or set version: %q.", typescriptLSPVersion),
 			)
+		}
+	}
+	if config := manager.servers["java"]; config.Command == javaLSPCommand {
+		if config.Version != "" {
+			return NewValidationError(field+".java.version", config.Version,
+				"the built-in Java language server does not support version overrides",
+				"Omit the version or configure a custom server command and install it separately.")
+		}
+		if len(config.Args) > 0 {
+			return fmt.Errorf("%s.java.args is not supported by the built-in Java language server; configure and install a custom Java server to supply arguments", field)
+		}
+		if isWindowsWSLRunner(workflowData.RunsOn) {
+			return errors.New("the built-in Java language server requires a Linux runner; use an Ubuntu runner or configure and install a custom Java language server")
 		}
 	}
 	for _, key := range sliceutil.SortedKeys(manager.servers) {

@@ -123,6 +123,40 @@ for (const server of realServers) {
   );
 }
 
+const javaCommand = process.env.GH_AW_TEST_JAVA_LSP;
+integrationTest(
+  "java: collects standalone JDT LS symbols and replays the resulting diff",
+  async () => {
+    assert(path.isAbsolute(javaCommand), "GH_AW_TEST_JAVA_LSP must point to the installed gh-aw-jdtls executable");
+    const collectJava = text =>
+      withWorkspace(async ({ cwd, env }) => {
+        const document = path.join(cwd, "Sample.java");
+        // JDT LS needs a readable file URI even though the source is supplied via didOpen.
+        await fs.writeFile(document, "", { mode: 0o400 });
+        const uri = pathToFileURL(document).href;
+        const evidence = await collectLspEvidence({ command: javaCommand, args: [], cwd, env, uri, languageId: "java", text, timeoutMs: 12000 });
+        assert.equal(await fs.readFile(document, "utf8"), "");
+        assert.deepEqual(await fs.readdir(cwd), ["Sample.java"]);
+        return { ...evidence, text, uri };
+      });
+
+    const body = "package sample;\n\nclass Sample {\n  int keep() { return 1; }\n";
+    const before = await collectJava(`${body}}\n`);
+    const after = await collectJava(`${body}  int privateFixtureSymbol() { return keep() * 2; }\n}\n`);
+    for (const side of [before, after]) assert.equal(side.coverage.symbols, "collected");
+    const methodNames = side => side.symbols.find(symbol => symbol.name === "Sample")?.children?.map(symbol => symbol.name);
+    assert.deepEqual(methodNames(before), ["keep()"]);
+    assert.deepEqual(methodNames(after), ["keep()", "privateFixtureSymbol()"]);
+
+    const report = assertReplay([{ path: "private-fixture-path/Sample.java", languageId: "java", before, after }]);
+    assert.equal(report.coverage.symbols.available, 2);
+    assert(report.observations[0].edits.some(edit => edit.operation === "added" && edit.evidence.includes("symbols")));
+    assert.doesNotMatch(JSON.stringify(report), /privateFixtureSymbol|private-fixture-path|return keep/);
+  },
+  30000,
+  !javaCommand
+);
+
 const protocolFixture = path.join(__dirname, "fixtures", "lsp_structural_diff_server.cjs");
 const fixtureText = "const localFixture = 1;\n";
 

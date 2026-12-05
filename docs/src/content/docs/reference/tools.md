@@ -190,6 +190,7 @@ With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), ser
 |---|---|---|---|
 | `bash` | Bash Language Server | `.sh`, `.bash`, `.command` | No |
 | `go` | gopls | `.go` | Yes |
+| `java` | Eclipse JDT LS | `.java` | No |
 | `javascript` | TypeScript Language Server | `.js`, `.jsx`, `.mjs`, `.cjs` | Yes |
 | `php` | Intelephense | `.php`, `.phtml` | No |
 | `python` | Pyright | `.py`, `.pyi` | No |
@@ -199,6 +200,8 @@ With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), ser
 | `yaml` | YAML Language Server | `.yaml`, `.yml` | Yes |
 
 JavaScript and TypeScript share an installation from the bundled npm lockfile. Rust uses the runner's `rustup` toolchain rather than a separate server package version.
+
+On Linux x64 and ARM64, `java` installs the [Eclipse JDT LS 1.63.0 milestone](https://download.eclipse.org/jdtls/milestones/1.63.0/) (EPL-2.0) and [Temurin JDK 25.0.5.1+2](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2) (GPL-2.0 with the Classpath Exception). The installer verifies both archives against bundled SHA-256 pins before extraction. The JDK is private to the server; it does not change the workflow's `JAVA_HOME` or `runtimes.java`. Use a custom Java server command if you need to supply launch arguments or a different version.
 
 `structural-diffs` defaults to `false` and works independently of native engine LSP support. When it is `true`, every language in `languages` must support structural diffs; the compiler rejects agent-only selections because their installers are not configured for pinned, isolated analysis.
 
