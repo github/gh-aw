@@ -15,6 +15,7 @@ import (
 type LSPToolConfig struct {
 	Languages       []string                   `json:"languages,omitempty" yaml:"languages,omitempty"`
 	Agent           *bool                      `json:"agent,omitempty" yaml:"agent,omitempty"`
+	MCP             bool                       `json:"mcp,omitempty" yaml:"mcp,omitempty"`
 	StructuralDiffs bool                       `json:"structural-diffs,omitempty" yaml:"structural-diffs,omitempty"`
 	Servers         map[string]LSPServerConfig `json:"servers,omitempty" yaml:"servers,omitempty"`
 }
@@ -22,6 +23,7 @@ type LSPToolConfig struct {
 type resolvedWorkflowLSP struct {
 	agentServers    map[string]LSPServerConfig
 	analysisServers map[string]LSPServerConfig
+	mcpExtensions   map[string]string
 	structuralDiffs bool
 	agentConfigPath string
 }
@@ -77,12 +79,23 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 	}
 	agentEnabled := config.Agent == nil || *config.Agent
 	if !agentEnabled && len(config.Servers) > 0 {
-		return resolvedWorkflowLSP{}, errors.New("tools.lsp.servers requires agent LSP; use tools.lsp.languages to select trusted built-in servers for structural diffs")
+		return resolvedWorkflowLSP{}, errors.New("tools.lsp.servers requires agent LSP; use tools.lsp.languages to select trusted built-in servers for structural diffs or read-only MCP")
 	}
 	if config.StructuralDiffs && len(builtins) == 0 {
 		return resolvedWorkflowLSP{}, errors.New("tools.lsp.structural-diffs requires at least one language in tools.lsp.languages")
 	}
 	result := resolvedWorkflowLSP{structuralDiffs: config.StructuralDiffs, agentConfigPath: "tools.lsp.servers"}
+	if config.MCP {
+		if len(builtins) == 0 {
+			return resolvedWorkflowLSP{}, errors.New("tools.lsp.mcp requires at least one language in tools.lsp.languages: typescript or javascript")
+		}
+		for _, key := range sliceutil.SortedKeys(builtins) {
+			if key != "typescript" {
+				return resolvedWorkflowLSP{}, fmt.Errorf("tools.lsp.mcp cannot safely run the %q language server; select only typescript or javascript, or set mcp: false", key)
+			}
+		}
+		result.mcpExtensions = maps.Clone(builtins["typescript"].FileExtensions)
+	}
 	if config.StructuralDiffs {
 		result.analysisServers = make(map[string]LSPServerConfig, len(builtins))
 		for key, server := range builtins {

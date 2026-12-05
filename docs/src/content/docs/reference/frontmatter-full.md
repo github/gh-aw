@@ -5326,7 +5326,8 @@ tools:
   edit:
     {}
 
-  # Language Server Protocol (LSP) settings for the agent and structural diffs
+  # Language Server Protocol (LSP) settings for the agent, read-only MCP, and
+  # structural diffs
   # (optional)
   lsp:
     # Language identifiers from the built-in LSP registry
@@ -5337,6 +5338,10 @@ tools:
     # Expose the configured language servers to the agent
     # (optional)
     agent: true
+
+    # Expose bounded, read-only symbol tools through a separate MCP server
+    # (optional)
+    mcp: true
 
     # Use the configured language servers to generate structural diffs
     # (optional)

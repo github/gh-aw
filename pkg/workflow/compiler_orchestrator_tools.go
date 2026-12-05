@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -260,6 +261,14 @@ func (c *Compiler) resolveToolsConfiguration(
 	lsp, err := resolveWorkflowLSP(result.Frontmatter, tools)
 	if err != nil {
 		return nil, err
+	}
+	if len(lsp.mcpExtensions) > 0 && hasLSPMCP {
+		return nil, errors.New("tools.lsp.mcp conflicts with mcp-servers.lsp; rename the custom server or set tools.lsp.mcp: false")
+	}
+	if len(lsp.mcpExtensions) > 0 {
+		if err := validateLSPMCPRunner(result.Frontmatter["runs-on"]); err != nil {
+			return nil, err
+		}
 	}
 	delete(tools, "lsp")
 	if hasLSPMCP {

@@ -107,6 +107,7 @@ func (c *Compiler) buildInitialWorkflowData(
 		ExplicitlyDisabledTools:    toolsResult.explicitlyDisabledTools,
 		LSP:                        toolsResult.lsp.agentServers,
 		LSPAnalysisServers:         toolsResult.lsp.analysisServers,
+		lspMCPExtensions:           toolsResult.lsp.mcpExtensions,
 		LSPStructuralDiffs:         toolsResult.lsp.structuralDiffs,
 		lspAgentConfigPath:         toolsResult.lsp.agentConfigPath,
 		ParsedTools:                NewTools(toolsResult.tools),
