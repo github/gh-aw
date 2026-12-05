@@ -68,7 +68,7 @@ Classify each issue by generation (step 2), filter discussions with `startsWith(
 1. **GEN:** update the gen-3 `out` text and `bar`; refresh a card's title only with a real issue of that generation.
 2. **STATS:** gen-2 merged/total, gap discussions, gen-3 merged/total (say "all" only when equal), gen-3 median.
 3. **Caption, notes and `aria-label`:** update windows, the snapshot date and every number.
-4. **`.github/skills/cracktro/slides.md`:** only if the story changes (a new generation); then rebuild the voice (`../cracktro-voice/SKILL.md`).
+4. **`.github/skills/cracktro/slides.md`:** only if the story changes (a new generation); then rebuild the voice (`voice.md`).
 5. **`.github/skills/cracktro/content-rules.md`:** update the "Delight slide" Exception bullet only.
 
 ## 6. Validation

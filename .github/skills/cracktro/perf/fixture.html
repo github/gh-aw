@@ -2,8 +2,8 @@
 <html lang="en">
   <head><meta charset="utf-8"><title>Cracktro perf guard fixture</title></head>
   <body>
-    <!-- Runtime-only deck for cracktro-perf.test.mjs; ?bad=interval,raf,anim,dom,cpu turns on one runaway behaviour per slide. -->
-    <script src="../public/cracktro/runtime.js"></script>
+    <!-- Runtime-only deck for perf.test.mjs; ?bad=interval,raf,anim,dom,cpu turns on one runaway behaviour per slide. -->
+    <script src="../engine/runtime.js"></script>
     <script>
       const bad = new Set((new URLSearchParams(location.search).get("bad") || "").split(","));
       window.CracktroDeck.create({

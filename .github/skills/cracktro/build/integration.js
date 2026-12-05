@@ -1,16 +1,21 @@
 // Astro integration: adds the canonical slide list (slides.md) to the talk page's JSON-LD and agent-guide slide
 // index, and generates the deck's closed captions (captions.js) from it, at build time and in dev.
-// public/cracktro/index.html stays the hand-written source; only the served or built copy is enhanced.
+// <deck>/index.html stays the hand-written source; only the served or built copy is enhanced. The deck's path under
+// the site comes from the layout (`deck` relative to `serve`, which should be Astro's publicDir).
+// Usage in astro.config.mjs: import cracktroMetadata from "<skill-dir>/build/integration.js"; integrations: [cracktroMetadata()].
 
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { loadLayout } from "./layout.js";
 import { injectSlideMetadata, loadSlides, renderCaptions } from "./slides.js";
 
-const PAGE = "cracktro/";
-const CAPTIONS = `${PAGE}captions.js`;
-
-/** @returns {import("astro").AstroIntegration} */
-export default function cracktroMetadata() {
+/**
+ * @param {{ page?: string }} [options] `page`: deck path under the site root with a trailing slash; defaults to the layout's.
+ * @returns {import("astro").AstroIntegration}
+ */
+export default function cracktroMetadata({ page } = {}) {
+  const PAGE = page || loadLayout().page;
+  const CAPTIONS = `${PAGE}captions.js`;
   /** @type {URL} */
   let publicDir;
   let base = "/";

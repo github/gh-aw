@@ -11,7 +11,11 @@ on:
       - 'Makefile'
       - '.github/workflows/ci.yml'
       - '.github/workflows/cjs.yml'
-      - '.github/skills/cracktro-voice/**'
+      - '.github/skills/cracktro/**'
+      - 'docs/public/cracktro/runtime.*'
+      - 'docs/public/cracktro/fonts/**'
+      - 'docs/public/cracktro/assets/avatars/**'
+      - 'docs/public/fonts/MonaSans*'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
@@ -22,7 +26,11 @@ on:
       - 'Makefile'
       - '.github/workflows/ci.yml'
       - '.github/workflows/cjs.yml'
-      - '.github/skills/cracktro-voice/**'
+      - '.github/skills/cracktro/**'
+      - 'docs/public/cracktro/runtime.*'
+      - 'docs/public/cracktro/fonts/**'
+      - 'docs/public/cracktro/assets/avatars/**'
+      - 'docs/public/fonts/MonaSans*'
   workflow_dispatch:
 
 jobs:
@@ -107,7 +115,7 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
         with:
           node-version: "24"
-      - name: Run cracktro voice interpreter tests
+      - name: Run cracktro skill tests (voice, scaffold, engine sync)
         run: make test-cracktro-voice
 
   otlp-protobuf:

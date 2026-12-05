@@ -1,6 +1,6 @@
 ---
 name: cracktro
-description: Edit, preview, and verify a standalone interactive cracktro talk deck (slides, SVG diagrams, transitions, WebAudio sound); on first use in a repository, discover its docs layout and can generate a default deck of its agentic workflows.
+description: Edit, preview, and verify a standalone interactive cracktro talk deck (slides, SVG diagrams, transitions, WebAudio sound, skins, voice track, speaker notes); on first use in a repository, discover its docs layout and can generate a default deck of its agentic workflows.
 ---
 
 # Cracktro talk deck
@@ -27,9 +27,9 @@ A dependency-free deck of horizontal bands, published at the layout's `url`. The
 
 - Find slides in `slides.md` by Id; link them as `#<id>` (stable; never `#N`, the layout is two-dimensional). Read the Summary before opening `deck.js`.
 - When you add, remove, move, rename a slide or change its message, update its `slides.md` section (Summary, Keywords and Captions) in the same change. Summaries are public, durable takeaways without aging counts or dates; band headers start `Band header (<band>):`. Keywords are required, comma-separated, accurate search terms (synonyms, acronyms, option and pattern names); JSON-LD publishes them and the deck's `/` search matches them.
-- Adding a slide or changing its Captions requires its recorded voice in the same change (test-enforced): follow `../cracktro-voice/SKILL.md` "When slides or captions change" (`voice.mjs build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python" --slides <id>`; see [venv setup](../cracktro-voice/SKILL.md#setup-once-per-machine); `check` must print "voice track in sync") and commit `voice/<id>.webm` with `voice/index.js`. Removing or renaming a slide removes or renames its clip. Only if the build is blocked, say so in the PR.
+- Adding a slide or changing its Captions requires its recorded voice in the same change (test-enforced): follow `voice.md` "When slides or captions change" (`voice.mjs build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python" --slides <id>`; see [venv setup](voice.md#setup-once-per-machine); `check` must print "voice track in sync") and commit `voice/<id>.webm` with `voice/index.js`. Removing or renaming a slide removes or renames its clip. Only if the build is blocked, say so in the PR.
 - Never copy slide lists, numbers or summaries elsewhere (`index.html` included): the docs build and dev server inject every row into JSON-LD `hasPart` and the head `AGENT GUIDE` slide index (`@slide-index-begin`/`-end`); an invalid row fails the build.
-- For speaker notes, load `../cracktro-speaker-notes/SKILL.md` (concise, research-informed What/Why/When cues for technical newcomers; keep evidence caveats).
+- For speaker notes, load `speaker-notes.md` (concise, research-informed What/Why/When cues for technical newcomers; keep evidence caveats).
 - Before public content, read `content-rules.md` and People and mascots; verify via Preview loop and Tests; publish per Pull requests (slide screenshots).
 
 ## Files
@@ -38,7 +38,7 @@ gh-aw's layout shown; substitute your `deck` and `slides`.
 
 - `docs/public/cracktro/index.html`: loads `ops-visuals.js`, `runtime.js`, `deck.js` (classic scripts; `file://` works); holds SEO/Open Graph/Twitter meta (absolute published-deck URLs) and an `AGENT GUIDE` head comment (grid, `#<id>`, DOM, keys, generated slide index; never the literal JSON-LD script tag): update it when navigation changes.
 - `docs/public/cracktro/og-image.png`: 1200x630 title-slide social card, UI hidden; keep it outside `assets/` (avatars only).
-- `docs/public/cracktro/runtime.js`: talk-agnostic `window.CracktroDeck` runtime (stage, chrome, band headers, navigation, search, map, background). Keep talk content out.
+- `docs/public/cracktro/runtime.js`: talk-agnostic `window.CracktroDeck` runtime (stage, chrome, band headers, navigation, search, map, background), vendored from `engine/`; edit both identically (test-enforced). Keep talk content out.
 - `docs/public/cracktro/deck.js`: about 950 KB: deck CSS, slides, prompts, themes, bands, synth. **Never read it whole.** `grep -n` `// ---------- <section> ----------` and `// <Slide title>` markers, then `view_range`.
 - `docs/public/cracktro/assets/avatars/{mona,ducky}.jpg` and `mona-full.png` (full-body Mona): the only assets a test allows. Diagrams are inline SVG in `deck.js`.
 - `.github/skills/cracktro/slides.md`: ordered slides: Heading, Notes (`illustrative` or empty), Summary, Keywords, Captions; band headers included.
@@ -62,8 +62,8 @@ Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`dec
 | `slide-patterns.md` | Designing a new slide or reworking a weak one: generic layout archetypes, step engines and visual techniques, each illustrated by a slide in the gh-aw reference deck (https://github.github.com/gh-aw/cracktro/). |
 | `data-stories.md` | Designing or reviewing a slide that carries numbers (chart, heat map, funnel, dashboard): research-backed rules for story arc, encoding, attention, animation, honesty, colour and accessibility, data story recipes and a review checklist. |
 | `asset-generator.md` | Setting up or using the `asset-generator` MCP (og/social cards, wallpapers, charts, `create_slide_deck`); where outputs may live. |
-| `../cracktro-voice/SKILL.md` | Adding, removing or renaming a slide, changing Captions or voices (mandatory); rebuild the voice track. |
-| `../cracktro-theme/SKILL.md` | Adding or changing a skin (T looks) or fonts (`TYPE`). |
+| `voice.md` | Adding, removing or renaming a slide, changing Captions or voices (mandatory); rebuild the voice track. |
+| `theme.md` | Adding or changing a skin (T looks) or fonts (`TYPE`). |
 | `perf.md` | Changing `runtime.js` rendering or adding slide animations, timers, `tick` work or runtime DOM; run the performance guard before and after. |
 
 ## People and mascots
@@ -112,30 +112,32 @@ A PR that adds or changes a slide must show it: upload a 16:9 `.stage` capture (
 
 - `docs/public/cracktro/fonts/`: Monaspace Neon plus its OFL licence. Mona Sans comes from `docs/public/fonts/`.
 - `docs/public/cracktro/wizard.js`: `window.CracktroWizard`, a choose-your-own-adventure dialog replaying githubnext/gh-aw-wizard (W, dock button via `create({ wizard })`), loaded with `wizard-data.js` before `deck.js`. `wizard-data.js` is generated by `refresh/wizard.mjs` (`refresh/wizard.md`); never edit it by hand.
-- `cracktro/captions.js`: kiosk closed captions (C), also read aloud by the voice (V: the recorded per-slide track in `cracktro/voice/`, else browser `speechSynthesis`; button disabled where unsupported), generated by the docs build and dev server (`docs/src/lib/cracktro/`) from the `slides.md` Captions fields; not in `docs/public/`.
-- `docs/public/cracktro/voice/`: generated kiosk voice track (`<id>.webm` per slide, `index.js` caption-hash table); maintain with `../cracktro-voice/SKILL.md`, never by hand.
+- `cracktro/captions.js`: kiosk closed captions (C), also read aloud by the voice (V: the recorded per-slide track in `cracktro/voice/`, else browser `speechSynthesis`; button disabled where unsupported), generated by the docs build and dev server (`build/`) from the `slides.md` Captions fields; not in `docs/public/`.
+- `docs/public/cracktro/voice/`: generated kiosk voice track (`<id>.webm` per slide, `index.js` caption-hash table); maintain with `voice.md`, never by hand.
+- `.github/skills/cracktro/tts/`: the voice generator (`voice.mjs`, `voice.py`, `voice.json`, `personas.md`, `voices/` reference clips); see `voice.md`.
 - `docs/tests/talk.spec.ts`: Playwright tests of the deck, runtime, parser and built JSON-LD against `slides.md`.
-- `docs/src/lib/cracktro/`: `slides.js` parses `slides.md` and renders JSON-LD and the agent-guide slide index; `integration.js` (Astro) applies it.
+- Skill folder, everything `gh skill install` ships (run from the checkout root; paths resolve from `.github/cracktro.md` via `build/layout.js`):
+  - `engine/`: canonical runtime (`runtime.js`, `runtime.d.ts`), Monaspace and Mona Sans fonts with licences, mascot avatars; `scaffold.mjs` copies it into `deck`. gh-aw vendors it in `docs/public/cracktro/` (Mona Sans in `docs/public/fonts/`); `scaffold.test.mjs` fails when a copy drifts.
+  - `build/`: `layout.js` reads the layout; `slides.js` parses `slides.md` and renders JSON-LD, captions and the agent-guide slide index; `integration.js` (Astro) applies them; `voiceFingerprint.js` stamps the voice track. gh-aw's `docs/astro.config.mjs` and `talk.spec.ts` import them from here.
+  - `tts/`: voice generator; `perf/`: slide performance guard (`perf.md`); `refresh/`: data and evidence helpers; `starter/`: starter talk.
 - `docs/README.md` "Interactive talk": user-facing description (keys, public-content rules).
 
 ## Install in another repository
 
-Install the skills into your repository (`.agents/skills/`; `.github/skills` is hidden, so pass `--allow-hidden-dirs`; pin `main` until a release ships them; `gh skill update` refreshes them):
+Install the skill into your repository (`.agents/skills/`; `.github/skills` is hidden, so pass `--allow-hidden-dirs`; pin `main` until a release ships it; `gh skill update` refreshes it). Themes, voice and speaker notes are reference guides inside it (`theme.md`, `voice.md`, `speaker-notes.md`):
 
 ```bash
-for s in cracktro cracktro-theme cracktro-speaker-notes cracktro-voice; do
-  gh skill install github/gh-aw "$s" --allow-hidden-dirs --pin main
-done
+gh skill install github/gh-aw cracktro --allow-hidden-dirs --pin main
 ```
 
 Then, from the repository root:
 
 1. Discover the layout: follow `setup.md` (docs system, static folder, Pages deployment, preview, integrations) and write `.github/cracktro.md`.
-2. Scaffold: `node .agents/skills/cracktro/scaffold.mjs [--title TEXT]`. It vendors the engine (`runtime.js`, `runtime.d.ts`, Monaspace and Mona Sans fonts, the mascot avatars) into `deck` from the repository and ref in the installed `SKILL.md` metadata (else `github/gh-aw` `main`; `--source OWNER/REPO --ref REF`, which also need `--trust-source`, or a local `--from PATH` override it), and writes a starter `index.html`, `deck.js` and `slides` file only when missing, titled with your repository name. The starter (`starter/`) is a cracktro about cracktro: a tutorial on navigation, kiosk, drawing, prompting this skill, the voice, themes (`../cracktro-theme/SKILL.md`), declarative sound and publishing; replace its slides with your talk. Rerun it to update the engine. Without a layout it stops; `--dir DIR` bypasses it.
+2. Scaffold: `node .agents/skills/cracktro/scaffold.mjs [--title TEXT]`. It copies the engine from the installed skill's `engine/` (`runtime.js`, `runtime.d.ts`, Monaspace and Mona Sans fonts, the mascot avatars; no network) into `deck`, and writes a starter `index.html`, `deck.js` and `slides` file only when missing, titled with your repository name. The starter (`starter/`) is a cracktro about cracktro: a tutorial on navigation, kiosk, drawing, prompting this skill, the voice, themes (`theme.md`), declarative sound and publishing; replace its slides with your talk. Rerun it after `gh skill update` to update the engine. Without a layout it stops; `--dir DIR` bypasses it.
 3. Default deck (optional): follow `default-deck.md` to generate a talk about this repository's agentic workflows.
 4. Preview per the layout's Preview entry; publish per its Before publishing entry.
 
-Captions, JSON-LD, the agent-guide slide index, the voice track and `talk.spec.ts` come from gh-aw's Astro docs build (`docs/src/lib/cracktro/`); port it to use them, else the layout marks them unavailable. The shared helpers `refresh/repo.sh`, `refresh/repo.mjs` and `refresh/evidence.mjs` name no repository.
+Captions, JSON-LD and the agent-guide slide index come from `build/integration.js`: with Astro, add `import cracktroMetadata from "../.agents/skills/cracktro/build/integration.js"` and `integrations: [cracktroMetadata()]` (`serve` must be Astro's `publicDir`); other generators can call `build/slides.js` (`loadSlides`, `injectSlideMetadata`, `renderCaptions`) from their build. Without either, the layout marks them unavailable. The voice track (`tts/voice.mjs`) and performance guard (`perf/perf.mjs`) read the layout and run in place; `talk.spec.ts` is gh-aw's and must be written per repository. The shared helpers `refresh/repo.sh`, `refresh/repo.mjs` and `refresh/evidence.mjs` name no repository.
 
 Talk content to write yourself (never copy gh-aw's): `deck.js` slides, `ops-visuals.js`, `wizard-data.js`, `PROMPTS`, `TOURS`, the slide list, `voice/`, `og-image.png`, `content-rules.md` URL allowlist and per-slide Exceptions, `workflow-prompts.md` references, `refresh/<slug>.*` mini-skills and test evidence allowlists. Resolve the repository from context (Repository context) and set the canonical, Open Graph and Twitter URLs in `index.html` to the layout's `url`. Data slides: one `refresh/<slug>.md` per slide per `data-refresh.md`, mining your own workflows with `$REPO`.
 
@@ -149,7 +151,7 @@ Talk content to write yourself (never copy gh-aw's): `deck.js` slides, `ops-visu
 | runtime.js `agentic workflows` | `CracktroDeck.aw` (types `AW` in runtime.d.ts), for drawing workflows in every deck: `engines`/`brand`/`disc`/`fg`/`mark`/`name` and a seeded `pickEngine()`; Octicons and engine marks (`icons`, `icon(name,x,y,size,fill)`; `fill` `null` inherits, `iconSvg`); SVG builders `agent`, `badge` (engine disc plus mark or icon), `developer`/`maintainer`/`contributor` (mascots only; throws otherwise), `avatarClip`, `box`, `pill`, `chip`, `wire`, `arrow(id,fill,size)` (one marker), `arrows` (blue/purple pair), `svg`; `ease`, `esc`; base `fm-*` CSS in `runtimeCss`. Use them instead of hand-drawn discs, markers, clipPaths or local `ease`/`esc` copies; slides alias them (`const ico = aw.icon`) or wrap them as local `agent`/`dev`/`box`. |
 | `---------- sound:` | `CracktroDeck.synth({ music, sounds, … })` builds `sfx`: band `music` and named in-slide `sounds` as voice-event lists, or kit functions (`mechanics.md` Sound); `slide(dir, music, shift)` transposes `shift` semitones. |
 | `---------- band themes ----------` | `THEME` per band (see `mechanics.md`). |
-| `---------- start ----------` | `CracktroDeck.create({ width, height, css, slides, themes, bands, solo, prototypes, last, sound, tours, type, tokens, skins, skin })`; `TOURS` above it holds the hard-coded tours (`mechanics.md`), then `TYPE` (typography) and `SKINS` (`../cracktro-theme/SKILL.md`); `slides` may be a factory of `{ h, letters, resetIndex, sound, current }`. |
+| `---------- start ----------` | `CracktroDeck.create({ width, height, css, slides, themes, bands, solo, prototypes, last, sound, tours, type, tokens, skins, skin })`; `TOURS` above it holds the hard-coded tours (`mechanics.md`), then `TYPE` (typography) and `SKINS` (`theme.md`); `slides` may be a factory of `{ h, letters, resetIndex, sound, current }`. |
 | runtime.js `create`, `navigation`, `search`, `slide map`, `animated background` | Rows, headers, chrome; `go()`, keys, dots, notes, hash; `fz-` search; map; `THEME` canvas grid. |
 | runtime.js `ink` | ZoomIt-style arrows/boxes: per-slide SVG in stage units (`s.ink`), dock `.drb` buttons, Ctrl+2/Ctrl+drag keys, Esc clears; spotlight (Ctrl+4, `.spot` overlay) and zoom (Ctrl+1, `stageXf()` on `.stage`), Esc leaves them first. |
 | runtime.js `evidence` | Show evidence: a slide's `evidence: cfg` field pins a subtle icon-only button top right (`.evb-slot`, accessible name "Show evidence"); `evidence(cfg)` returns a `.evb` button a slide places itself (Patch to PR); `dialog.evd` shows the bundled excerpt (`kind` `yaml`/`diff`/`run`, `title`, `file`, `lines`, `first`, `mark`, `note`, pinned `href`), holds the slide clock, ticks and CSS animations while open, traps Tab, and Esc/Close returns focus to the button; a linked presenter/audience window opens and closes the same panel (`evd` message). |

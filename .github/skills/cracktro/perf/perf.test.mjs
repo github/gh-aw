@@ -9,14 +9,25 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { findChrome, heartbeat, launch, run } from "./cracktro-perf.mjs";
+import { loadLayout } from "../build/layout.js";
+import { findChrome, heartbeat, launch, run } from "./perf.mjs";
 
-const docs = fileURLToPath(new URL("..", import.meta.url));
+const skill = fileURLToPath(new URL("..", import.meta.url));
+// gh-aw's own slide; a deck without it (another repository) or without a deck layout skips its checks.
+const SUPPLY_CHAIN = "  // Supply chain hardening:";
+let deckSource = "",
+  noSupplyChain;
+try {
+  deckSource = readFileSync(join(loadLayout().deck, "deck.js"), "utf8");
+  noSupplyChain = deckSource.includes(SUPPLY_CHAIN) ? false : "deck has no #supply-chain-hardening slide";
+} catch (e) {
+  noSupplyChain = `no deck: ${e.message}`;
+}
 const skip = findChrome() ? false : "no Chrome/Chromium found (set CHROME_PATH)";
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const guard = async bad => {
   const json = join(tmpdir(), `cracktro-perf-${process.pid}-${bad || "calm"}.json`);
-  const code = await run(["--root", docs, "--path", `/scripts/cracktro-perf.fixture.html?bad=${bad}`, "--json", json], () => {});
+  const code = await run(["--root", skill, "--path", `/perf/fixture.html?bad=${bad}`, "--json", json], () => {});
   const report = JSON.parse(readFileSync(json, "utf8"));
   rmSync(json, { force: true });
   return { code, report };
@@ -45,7 +56,7 @@ test("runaway slides fail the guard with attributed findings", { skip }, async (
   has("max-tour-growth-intervals", "(revisit)");
 });
 
-test("#supply-chain-hardening stays within the default budgets in the real deck", { skip }, async () => {
+test("#supply-chain-hardening stays within the default budgets in the real deck", { skip: skip || noSupplyChain }, async () => {
   const json = join(tmpdir(), `cracktro-perf-${process.pid}-supply-chain.json`);
   const code = await run(["--slides", "supply-chain-hardening", "--revisits", "0", "--json", json], () => {});
   const report = JSON.parse(readFileSync(json, "utf8"));
@@ -59,8 +70,8 @@ test("#supply-chain-hardening stays within the default budgets in the real deck"
 // shadowBlur re-blurs a shape's whole bounding box on every draw; its six blurred ~700px rings kept the
 // main thread over half busy, so steady-state frames must draw no blurred shapes and reuse baked sprites.
 const runSupplyChainSlide = () => {
-  const lines = readFileSync(join(docs, "public/cracktro/deck.js"), "utf8").split("\n");
-  const start = lines.findIndex(l => l.startsWith("  // Supply chain hardening:"));
+  const lines = deckSource.split("\n");
+  const start = lines.findIndex(l => l.startsWith(SUPPLY_CHAIN));
   const end = lines.findIndex((l, i) => i > start && /^ {2}\/\/ \S/.test(l));
   assert.ok(start >= 0 && end > start, "slide block not found in deck.js");
   const canvases = [];
@@ -107,7 +118,7 @@ const runSupplyChainSlide = () => {
   return { slide, canvases, frames };
 };
 
-test("#supply-chain-hardening keeps animating without per-frame shadow blurs", () => {
+test("#supply-chain-hardening keeps animating without per-frame shadow blurs", { skip: noSupplyChain }, () => {
   const { slide, canvases, frames } = runSupplyChainSlide();
   slide.enter(1);
   frames(180); // one full core pulse bakes every glow sprite
@@ -149,7 +160,7 @@ test("a failed startup reports its phase and stops the heartbeat", async () => {
   // Node rejects Chrome's flags and exits, standing in for a browser that dies at launch.
   const lines = [];
   await assert.rejects(
-    run(["--chrome", process.execPath, "--heartbeat", "10"], l => lines.push(l)),
+    run(["--chrome", process.execPath, "--heartbeat", "10", "--root", skill, "--path", "/perf/fixture.html"], l => lines.push(l)),
     /Chrome exited.*while starting/
   );
   assert.match(lines[0], /^… 0s starting /);

@@ -1,0 +1,48 @@
+// Cracktro deck layout (.github/cracktro.md front matter: `deck`, `slides`, `serve`, `url`), shared by scaffold.mjs,
+// the docs build (integration.js, slides.js), tts/voice.mjs and the tests. The layout is per repository and written
+// on first run per setup.md; paths resolve against the repository root, never against this skill's install location.
+
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const LAYOUT = ".github/cracktro.md";
+
+// `key: value` lines of the layout file's front matter (values may carry a trailing `# comment`).
+export const readLayout = text => {
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] || "";
+  return Object.fromEntries(
+    fm
+      .split(/\r?\n/)
+      .map(l => /^([\w-]+):\s*(.*?)\s*(?:#.*)?$/.exec(l))
+      .filter(m => m && m[2])
+      .map(m => [m[1], m[2].replace(/^["']|["']$/g, "")])
+  );
+};
+
+// Nearest directory at or above `start` holding LAYOUT, else "".
+export const findLayoutRoot = start => {
+  for (let dir = resolve(start); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, LAYOUT))) return dir;
+    if (dirname(dir) === dir) return "";
+  }
+};
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+
+/**
+ * Absolute layout paths for the repository holding this skill (`.github/skills/cracktro` or `.agents/skills/cracktro`),
+ * else the working directory's. `slides` defaults to `<deck>/slides.md`, `serve` to the deck's parent and `page` is
+ * the deck folder relative to `serve`, with a trailing slash (`cracktro/`).
+ * @param {string} [root]
+ */
+export function loadLayout(root = findLayoutRoot(HERE) || findLayoutRoot(process.cwd())) {
+  if (!root) throw new Error(`cracktro: no ${LAYOUT} above ${HERE} or ${process.cwd()}; follow the cracktro skill's setup.md to write it`);
+  const fm = readLayout(readFileSync(join(root, LAYOUT), "utf8"));
+  if (!fm.deck) throw new Error(`cracktro: ${join(root, LAYOUT)} has no \`deck\` in its front matter`);
+  const deck = resolve(root, fm.deck);
+  const serve = fm.serve ? resolve(root, fm.serve) : dirname(deck);
+  const page = relative(serve, deck).split(sep).join("/");
+  if (!page || page.startsWith("..")) throw new Error(`cracktro: layout deck ${fm.deck} is not inside serve ${fm.serve}`);
+  return { root, deck, slides: fm.slides ? resolve(root, fm.slides) : join(deck, "slides.md"), serve, page: `${page}/`, url: fm.url || "" };
+}

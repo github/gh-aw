@@ -80,6 +80,8 @@ func exampleRoutingAPI() *fakeRoutingAPI {
 }
 
 func TestRoutingStatusReportsEachPairsEvidence(t *testing.T) {
+	t.Parallel()
+
 	var out bytes.Buffer
 	require.NoError(t, runRoutingStatus(context.Background(), exampleRoutingAPI(), "pr-sous-chef", &out, true))
 	var status RoutingStatus
@@ -106,6 +108,8 @@ func TestRoutingStatusReportsEachPairsEvidence(t *testing.T) {
 }
 
 func TestRoutingStatusShowsRecentJudgeAnswers(t *testing.T) {
+	t.Parallel()
+
 	api := exampleRoutingAPI()
 	api.files["abc123:runs.jsonl"] = `{"run":"1","number":810,"outcome":"success","counted":true,"quality":"NO"}
 {"run":"2","number":811,"outcome":"failure","counted":true,"environment":"YES","errors":["invocation_cap_exceeded"]}
@@ -144,6 +148,8 @@ func TestRoutingStatusShowsRecentJudgeAnswers(t *testing.T) {
 }
 
 func TestRoutingStatusLiveShowsIncumbentNoTurnAndAllSuspended(t *testing.T) {
+	t.Parallel()
+
 	liveState := `{"v": 2, "workflow": "pr-finisher", "seq": 10,
 	  "generation": {"hash": "9f2c41d0", "since_run": 1}, "reset_after_run": 0, "last_run": 25, "unexplained": 0,
 	  "scopes": {
@@ -359,6 +365,8 @@ func TestRoutingStatusLiveShowsIncumbentNoTurnAndAllSuspended(t *testing.T) {
 }
 
 func TestRoutingStatusListsHistories(t *testing.T) {
+	t.Parallel()
+
 	var out bytes.Buffer
 	require.NoError(t, runRoutingList(context.Background(), exampleRoutingAPI(), &out, true))
 	var entries []RoutingHistoryListEntry
@@ -368,6 +376,8 @@ func TestRoutingStatusListsHistories(t *testing.T) {
 }
 
 func TestRoutingCommandsRefuseMissingHistoriesAndBadIDs(t *testing.T) {
+	t.Parallel()
+
 	api := &fakeRoutingAPI{}
 	require.ErrorContains(t, runRoutingStatus(context.Background(), api, "triage", &bytes.Buffer{}, false), "no routing history for triage")
 	require.ErrorContains(t, runRoutingReset(context.Background(), api, "triage", time.Now()), "no routing history for triage")
@@ -376,6 +386,8 @@ func TestRoutingCommandsRefuseMissingHistoriesAndBadIDs(t *testing.T) {
 }
 
 func TestRoutingStatusReadsABranchWhoseFirstSaveNeverLanded(t *testing.T) {
+	t.Parallel()
+
 	// The writer creates the branch from an empty root commit before its first save.
 	api := &fakeRoutingAPI{heads: map[string]string{"memory/adaptive-routing/triage": "root01"}}
 	var out bytes.Buffer
@@ -391,12 +403,16 @@ func TestRoutingStatusReadsABranchWhoseFirstSaveNeverLanded(t *testing.T) {
 }
 
 func TestRoutingStatusListReportsHistoriesItCannotRead(t *testing.T) {
+	t.Parallel()
+
 	api := exampleRoutingAPI()
 	api.files["abc123:state.json"] = `{"v": 3, "workflow": "pr-sous-chef"}`
 	require.ErrorContains(t, runRoutingList(context.Background(), api, &bytes.Buffer{}, true), "memory/adaptive-routing/pr-sous-chef: state.json is not a version 2 routing history")
 }
 
 func TestRoutingResetCommitsWhatTheWriterWould(t *testing.T) {
+	t.Parallel()
+
 	// The reducer's reset vector pins the state gh aw routing reset writes.
 	data, err := os.ReadFile(filepath.Join("..", "..", "actions", "setup", "js", "fixtures", "routing-history", "aw2-reducer.json"))
 	require.NoError(t, err)
@@ -443,6 +459,8 @@ func TestRoutingResetCommitsWhatTheWriterWould(t *testing.T) {
 }
 
 func TestRoutingResetPreservesReconciliationCoverage(t *testing.T) {
+	t.Parallel()
+
 	decodeRaw := func(t *testing.T, data []byte) map[string]any {
 		t.Helper()
 		dec := json.NewDecoder(bytes.NewReader(data))
@@ -453,6 +471,8 @@ func TestRoutingResetPreservesReconciliationCoverage(t *testing.T) {
 	}
 
 	t.Run("raises reconciled_through to reset_after_run, clears unresolved runs at or below it, and strips legacy fields", func(t *testing.T) {
+		t.Parallel()
+
 		stateJSON := `{"v":2,"workflow":"triage","seq":5,"generation":{"hash":"9f2c41d0","since_run":1},"reset_after_run":0,"last_run":85,"first_write_run":12,"reconciled_through":80,"unresolved_runs":[75,80],"unresolved_run_ids":{"75":"9075","80":"9080"},"unresolved_lookup_cursor":75,"unexplained":2,"scopes":{},"updated":{"run":"9085","at":"2026-11-24T09:00:00Z"}}`
 		api := &fakeRoutingAPI{
 			heads:  map[string]string{"memory/adaptive-routing/triage": "head1"},
@@ -475,6 +495,8 @@ func TestRoutingResetPreservesReconciliationCoverage(t *testing.T) {
 	})
 
 	t.Run("preserves reconciliation obligations above reset_after_run while stripping legacy ID fields", func(t *testing.T) {
+		t.Parallel()
+
 		stateJSON := `{"v":2,"workflow":"triage","seq":5,"generation":{"hash":"9f2c41d0","since_run":1},"reset_after_run":0,"last_run":105,"first_write_run":12,"reconciled_through":105,"unresolved_runs":[104,98,100,102,102],"unresolved_run_ids":{"98":"9098","100":"9100","102":"9102","104":"9104"},"unresolved_lookup_cursor":102,"unexplained":1,"scopes":{},"updated":{"run":"9105","at":"2026-11-24T09:00:00Z"}}`
 		api := &fakeRoutingAPI{
 			heads:  map[string]string{"memory/adaptive-routing/triage": "head2"},
@@ -496,6 +518,8 @@ func TestRoutingResetPreservesReconciliationCoverage(t *testing.T) {
 }
 
 func TestRoutingStatusSurfacesReconciliationCoverage(t *testing.T) {
+	t.Parallel()
+
 	stateJSON := `{"v":2,"workflow":"triage","seq":1,"generation":{"hash":"9f2c41d0","since_run":1},"reset_after_run":0,"last_run":105,"reconciled_through":105,"unresolved_runs":[102],"unexplained":0,"scopes":{},"updated":{"run":"9105","at":"2026-11-24T10:00:00Z"}}`
 	api := &fakeRoutingAPI{
 		heads: map[string]string{"memory/adaptive-routing/triage": "head3"},
@@ -516,6 +540,8 @@ func TestRoutingStatusSurfacesReconciliationCoverage(t *testing.T) {
 }
 
 func TestRoutingScopeTableShowsIncumbentWhenLiveModeActive(t *testing.T) {
+	t.Parallel()
+
 	obsRole := "observe"
 	inc := "github-copilot/model-b@high"
 	scope := RoutingScopeStatus{Scope: "copilot/cost/economy", Incumbent: &inc, LastRole: &obsRole}

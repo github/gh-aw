@@ -1,12 +1,7 @@
----
-name: cracktro-speaker-notes
-description: Write concise, research-informed cracktro speaker notes for technical audiences new to GitHub Agentic Workflows.
----
-
 # Cracktro speaker notes
 
 Use when adding or revising speaker notes. First load
-`../cracktro/SKILL.md` and its `content-rules.md`; those public-content,
+`SKILL.md` and its `content-rules.md`; those public-content,
 provenance and experimental-feature rules still apply.
 
 ## Audience and tone
@@ -60,7 +55,7 @@ not evidence that this exact notes format improves learning:
 
 ## Authoring and verification
 
-1. Find the stable slide Id and read its summary in `../cracktro/slides.md`.
+1. Find the stable slide Id and read its summary in `slides.md`.
    Inspect only that slide's block in `docs/public/cracktro/deck.js`.
 2. Read the current notes and matching content-rule exception before drafting.
    Keep the slide's message and factual provenance; do not invent evidence.
