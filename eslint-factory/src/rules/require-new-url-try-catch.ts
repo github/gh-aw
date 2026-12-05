@@ -96,7 +96,15 @@ export const requireNewUrlTryCatchRule = createRule({
       const statementEnd = stmt.range?.[1];
       if (statementEnd === undefined) return false;
 
-      return sourceCode.getDeclaredVariables(stmt).some(variable => variable.references.some(reference => reference.isRead() && (reference.identifier.range?.[0] ?? -1) > statementEnd));
+      const references = sourceCode.getDeclaredVariables(stmt).flatMap(variable => variable.references);
+      return (
+        references.some(reference => reference.isRead() && (reference.identifier.range?.[0] ?? -1) > statementEnd) &&
+        references.every(reference => {
+          if (reference.init) return true;
+          const referenceStart = reference.identifier.range?.[0];
+          return referenceStart !== undefined && referenceStart > statementEnd;
+        })
+      );
     }
 
     /** Returns true when an expression is a compile-time constant string. */
@@ -172,7 +180,9 @@ export const requireNewUrlTryCatchRule = createRule({
                       const indent = stmtLine.match(/^(\s*)/)?.[1] ?? "";
                       if (canSuggestHoistedDeclaration(stmt, node)) {
                         const declarator = stmt.declarations[0];
-                        const name = (declarator.id as TSESTree.Identifier).name;
+                        const identifier = declarator.id as TSESTree.Identifier;
+                        const name = identifier.name;
+                        const identifierText = sourceCode.getText(identifier);
                         const initText = sourceCode.getText(declarator.init as TSESTree.Node);
                         const wrappedAssignment = buildTryCatchSuggestion(`${name} = ${initText};`, {
                           indent,
@@ -181,7 +191,7 @@ export const requireNewUrlTryCatchRule = createRule({
                         });
                         const statementRange = stmt.range;
                         if (statementRange == null) return null;
-                        return fixer.replaceTextRange([statementRange[0] - indent.length, statementRange[1]], `${indent}let ${name};\n${indent}${wrappedAssignment}`);
+                        return fixer.replaceTextRange([statementRange[0], statementRange[1]], `let ${identifierText};\n${indent}${wrappedAssignment}`);
                       }
 
                       const stmtText = sourceCode.getText(stmt);

@@ -1,4 +1,5 @@
 import { RuleTester } from "eslint";
+import * as tsParser from "@typescript-eslint/parser";
 import { describe, it } from "vitest";
 import { requireNewUrlTryCatchRule } from "./require-new-url-try-catch";
 
@@ -11,6 +12,14 @@ const cjsRuleTester = new RuleTester({
 
 const esmRuleTester = new RuleTester({
   languageOptions: {
+    ecmaVersion: 2022,
+    sourceType: "module",
+  },
+});
+
+const tsRuleTester = new RuleTester({
+  languageOptions: {
+    parser: tsParser,
     ecmaVersion: 2022,
     sourceType: "module",
   },
@@ -274,6 +283,66 @@ describe("require-new-url-try-catch", () => {
               ],
             },
           ],
+        },
+      ],
+    });
+  });
+
+  it("invalid: hoisting suggestions preserve preceding same-line statements", () => {
+    cjsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `function f() {\n  const a = 1; const u = new URL(urlStr);\n  return u;\n}`,
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              suggestions: [
+                {
+                  messageId: "wrapInTryCatch",
+                  output: `function f() {\n  const a = 1; let u;\n  try {\n    u = new URL(urlStr);\n  } catch (err) {\n    // TODO: handle invalid URL for this new URL(...) call.\n    throw new Error(\n      "URL constructor call failed: " + (err instanceof Error ? err.message : String(err)),\n      { cause: err },\n    );\n  }\n  return u;\n}`,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("invalid: hoisting suggestions preserve TypeScript annotations", () => {
+    tsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `function f() {\n  const u: URL & { cached?: boolean } = new URL(urlStr);\n  return u;\n}`,
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              suggestions: [
+                {
+                  messageId: "wrapInTryCatch",
+                  output: `function f() {\n  let u: URL & { cached?: boolean };\n  try {\n    u = new URL(urlStr);\n  } catch (err) {\n    // TODO: handle invalid URL for this new URL(...) call.\n    throw new Error(\n      "URL constructor call failed: " + (err instanceof Error ? err.message : String(err)),\n      { cause: err },\n    );\n  }\n  return u;\n}`,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("invalid: declarations with pre-initialization references do not offer a hoisting suggestion", () => {
+    cjsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `function f() {\n  console.log(u);\n  const u = new URL(urlStr);\n  return u;\n}`,
+          errors: [{ messageId: "requireTryCatch", suggestions: [] }],
+        },
+        {
+          code: `function f() {\n  const u = new URL(typeof u, "https://example.com");\n  return u;\n}`,
+          errors: [{ messageId: "requireTryCatch", suggestions: [] }],
         },
       ],
     });
