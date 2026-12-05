@@ -69,8 +69,7 @@ Use [designer-mappings.md](designer-mappings.md) for trigger/tool/auth choices.
 
 Use supplied name, description and context; generate without further conversation.
 Derive and persist `intent:` before architecture. Use a unique kebab-case ID;
-never overwrite an existing workflow. Create exactly one primary Markdown file;
-compile and include its `.lock.yml` in the PR.
+never overwrite a workflow. Create one primary Markdown file and compiled `.lock.yml`.
 
 ## Mandatory design and safety rules
 
@@ -81,6 +80,8 @@ compile and include its `.lock.yml` in the PR.
    (e.g., what “adds” covers, lockfile scope, zero-item behavior) in the proposed
    prompt, not only notes. Apply the [memory reuse checkpoint](designer.md#memory-reuse-checkpoint)
    before tool/persistence selection.
+   In ad hoc evaluation, require measurement inputs (e.g. WCAG size classes);
+   if missing, mark the scenario incomplete, never default the inputs.
 2. Keep the agent job read-only: never grant `issues: write`, `pull-requests: write`
    or `contents: write`. Apply the inference auth decision from step 9.
 3. Use configured safe outputs for mutations, never raw `gh`, API, GitHub write
@@ -115,25 +116,25 @@ compile and include its `.lock.yml` in the PR.
 
 ## Ad Hoc Evaluation Mode
 
-For exploration, persona walkthroughs and scenario recommendations:
+For persona/scenario recommendations:
 
 - Persona answers use only routed guidance; never read `AGENTS.md`, skill files or git state.
 - Use relevant guidance sections: [trigger decision matrix](triggers.md#decision-matrix) first;
   for review/comment-only work, [least-privilege checklist](workflow-patterns.md#least-privilege-for-review-only-and-comment-only-workflows).
 - On conflict, recommend the trigger that satisfies the requirement first;
   explain the conflicting alternative's consequence.
-- For each material undefined term, propose and clearly label a reasonable `Default:`.
-  Ask 1-2 targeted questions only if answers change the recommendation; immediate recommendations
-  state assumptions and alternatives.
-- Return trigger, scoped paths/time window, read tools, safe outputs, read permissions,
-  network and `noop` criteria. Recurring reports: window, grouping, stable dedup key.
-- Compare scenarios in one table; name shared triggers/write paths. Offer generation only
-  as the next explicit implementation step.
+- For other material undefined terms, label a reasonable `Default:`. Ask 1-2
+  targeted questions only if answers change the recommendation; state assumptions and alternatives.
+- Return trigger, scoped paths/time window, read tools, safe outputs, read
+  permissions, network and `noop` criteria. Recurring reports: window, grouping,
+  stable dedup key.
+- Compare scenarios in one table; name shared triggers/write paths. Offer generation
+  only as an explicit next step.
 
 ### Invocation Surface
 
-Address `agentic-workflows` conversationally; CLI/MCP commands manage workflow files,
-not freeform `prompt`, `scenario` or `query`. [Examples/recovery](create-agentic-workflow-evaluation.md).
+Use `agentic-workflows` in chat; CLI/MCP commands manage files, not freeform
+`prompt`, `scenario` or `query`. [Examples/recovery](create-agentic-workflow-evaluation.md).
 
 ## Final Steps
 
