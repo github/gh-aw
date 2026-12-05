@@ -25,7 +25,7 @@ async function generateBestEffort(label, generate, coreModule) {
 }
 
 function stageUnifiedSession(sessionPath, fileName) {
-  if (!/^(?:call-[1-9][0-9]*-)?uas\.jsonl$/.test(fileName)) {
+  if (!/^(?:(?:call-[1-9][0-9]*|[a-f0-9]{8})-)?uas\.jsonl$/.test(fileName)) {
     throw new Error("Invalid unified session artifact filename");
   }
   const usageDir = path.dirname(sessionPath);

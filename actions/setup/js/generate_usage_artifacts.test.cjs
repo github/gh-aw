@@ -135,6 +135,27 @@ describe("generate_usage_artifacts.cjs", () => {
     expect(core.info.mock.calls.map(([file]) => file)).toEqual([path.join(tempDirectory, "aw_session.jsonl"), path.join(tempDirectory, "nested", "session.jsonl"), path.join(tempDirectory, "summary.json")]);
   });
 
+  it("stages the hash-prefixed fallback session artifact", async () => {
+    tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "usage-artifacts-"));
+    const usageDirectory = path.join(tempDirectory, "usage");
+    const sessionPath = path.join(usageDirectory, "aw_session.jsonl");
+    fs.mkdirSync(usageDirectory);
+    fs.writeFileSync(sessionPath, "redacted session");
+    process.env.RUNNER_TEMP = tempDirectory;
+    process.env.GH_AW_UAS_FILE_NAME = "deadbeef-uas.jsonl";
+    const core = { info: vi.fn(), warning: vi.fn(), setOutput: vi.fn() };
+
+    await main({
+      core,
+      usageDirectory,
+      generateSummary: vi.fn(),
+      generateSession: ({ onSessionWritten }) => onSessionWritten(sessionPath),
+    });
+
+    expect(path.basename(core.setOutput.mock.calls[0][1])).toBe("deadbeef-uas.jsonl");
+    expect(core.warning).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["a symlinked source", "uas.jsonl", true, "source must be a regular file"],
     ["a path outside the staging directory", "../uas.jsonl", false, "Invalid unified session artifact filename"],

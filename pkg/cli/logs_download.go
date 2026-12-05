@@ -277,11 +277,11 @@ func planArtifactDownload(ctx context.Context, opts downloadArtifactsOptions, sh
 		incrementalUnfilteredDownload = incremental
 	}
 
-	// When raw artifacts are present, an artifact filter is active, or an
-	// incremental top-up is needed, the artifacts must be downloaded individually:
-	// the bulk downloader (gh run download without --name) cannot apply a name filter,
-	// and it aborts on non-zip artifacts.
-	individual = nonZipCount > 0 || len(opts.artifactFilter) > 0 || incrementalUnfilteredDownload
+	// Use a single filtered gh run download invocation when known non-zip artifacts
+	// are present, so those artifacts are excluded without downloading each ZIP
+	// individually. Filters and incremental top-ups still require individual downloads.
+	individual = len(opts.artifactFilter) > 0 || incrementalUnfilteredDownload ||
+		(nonZipCount > 0 && len(downloadableNames) == 0)
 	return downloadableNames, individual, false, nil
 }
 
@@ -399,7 +399,7 @@ func enumerateDownloadableArtifacts(ctx context.Context, opts downloadArtifactsO
 
 	var nonZipArtifacts, downloadableNames []string
 	for _, name := range artifactNames {
-		if isDockerBuildArtifact(name) || artifactMatchesFilter(name, []string{constants.UnifiedSessionArtifactName.String()}) {
+		if isDockerBuildArtifact(name) || isUnifiedSessionArtifactName(name) {
 			nonZipArtifacts = append(nonZipArtifacts, name)
 		} else if artifactMatchesFilter(name, opts.artifactFilter) {
 			downloadableNames = append(downloadableNames, name)
@@ -412,6 +412,39 @@ func enumerateDownloadableArtifacts(ctx context.Context, opts downloadArtifactsO
 		}
 	}
 	return downloadableNames, len(nonZipArtifacts), nil
+}
+
+func isUnifiedSessionArtifactName(name string) bool {
+	sessionName := constants.UnifiedSessionArtifactName.String()
+	if name == sessionName {
+		return true
+	}
+
+	prefix, ok := strings.CutSuffix(name, "-"+sessionName)
+	if !ok {
+		return false
+	}
+	if strings.HasPrefix(prefix, "call-") {
+		id := strings.TrimPrefix(prefix, "call-")
+		if len(id) == 0 || id[0] < '1' || id[0] > '9' {
+			return false
+		}
+		for _, digit := range id[1:] {
+			if digit < '0' || digit > '9' {
+				return false
+			}
+		}
+		return true
+	}
+	if len(prefix) != 8 {
+		return false
+	}
+	for _, digit := range prefix {
+		if (digit < '0' || digit > '9') && (digit < 'a' || digit > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // planIncrementalDownload narrows an unfiltered download to the artifacts that are still
@@ -444,9 +477,8 @@ func planIncrementalDownload(opts downloadArtifactsOptions, downloadableNames []
 	return downloadableNames, false, false, nil
 }
 
-// downloadArtifactsIndividually downloads the selected artifacts one by one, which is
-// required when raw artifacts are present, a filter is active, or only a subset
-// of artifacts is missing.
+// downloadArtifactsIndividually downloads selected artifacts one by one when a filter
+// is active or only a subset of artifacts is missing.
 func downloadArtifactsIndividually(ctx context.Context, opts downloadArtifactsOptions, downloadableNames []string) error {
 	if len(downloadableNames) == 0 {
 		// Nothing to download (all artifacts are raw or excluded by the filter).
@@ -468,9 +500,8 @@ func downloadArtifactsIndividually(ctx context.Context, opts downloadArtifactsOp
 		// Downloads were attempted but none succeeded; treat as no artifacts.
 		return ErrNoArtifacts
 	}
-	// Write the complete-download marker when this was an unfiltered request routed
-	// through the individual download path (raw artifacts present, or an
-	// incremental top-up of an existing run directory).  Only mark as complete when
+	// Write the complete-download marker when this was an unfiltered incremental
+	// top-up of an existing run directory. Only mark as complete when
 	// all expected artifacts are actually present, so that partially-failed downloads
 	// are retried next time rather than treated as complete.
 	if len(opts.artifactFilter) == 0 {
@@ -502,10 +533,13 @@ func downloadWorkflowRunLogsForDiagnostics(ctx context.Context, opts downloadArt
 	}
 }
 
-// buildBulkDownloadArgs builds the gh run download command arguments, including optional
-// repo/hostname overrides for cross-repo and multi-host support.
-func buildBulkDownloadArgs(opts downloadArtifactsOptions) []string {
+// buildBulkDownloadArgs builds the gh run download command arguments, including an
+// optional archive-name filter and repo/hostname overrides.
+func buildBulkDownloadArgs(opts downloadArtifactsOptions, downloadableNames []string) []string {
 	ghArgs := []string{"run", "download", strconv.FormatInt(opts.runID, 10), "--dir", opts.outputDir}
+	for _, name := range downloadableNames {
+		ghArgs = append(ghArgs, "--name", name)
+	}
 	if repoFlag := buildRepoFlag(opts.owner, opts.repo, opts.hostname); repoFlag != "" {
 		ghArgs = append(ghArgs, "-R", repoFlag)
 	}
@@ -515,7 +549,7 @@ func buildBulkDownloadArgs(opts downloadArtifactsOptions) []string {
 // bulkDownloadArtifacts downloads all artifacts of a run in a single gh run download call,
 // recovering individually from non-zip and case-colliding artifacts when possible.
 func bulkDownloadArtifacts(ctx context.Context, opts downloadArtifactsOptions, spinner *console.SpinnerWrapper, downloadableNames []string) error {
-	ghArgs := buildBulkDownloadArgs(opts)
+	ghArgs := buildBulkDownloadArgs(opts, downloadableNames)
 
 	if opts.verbose {
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Executing: gh "+strings.Join(ghArgs, " ")))

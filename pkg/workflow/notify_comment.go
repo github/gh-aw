@@ -233,7 +233,7 @@ func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData
 	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", data.AdmissionEnabled, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), c.getActionPin, usageEnv...)...)
 	steps = append(steps, buildUsageArtifactUploadStep(prefix, usesExperimentsBroker(data), c.getActionPin)...)
 	if !data.GHES {
-		steps = append(steps, buildUnifiedSessionArtifactUploadStep(c.getActionPin)...)
+		steps = append(steps, buildUnifiedSessionArtifactUploadStep(prefix, c.getActionPin)...)
 	}
 	if data.AdmissionEnabled {
 		if err := validateAdmissionWorkflowHashes(data); err != nil {
@@ -513,16 +513,18 @@ func buildUsageArtifactUploadStep(prefix string, broker bool, pinAction func(str
 	return steps
 }
 
-func buildUnifiedSessionArtifactUploadStep(pinAction func(string) string) []string {
+func buildUnifiedSessionArtifactUploadStep(prefix string, pinAction func(string) string) []string {
 	return []string{
 		"      - name: Upload unified agentic session artifact\n",
 		"        if: always() && steps.generate_usage.outputs.uas_path != ''\n",
 		"        continue-on-error: true\n",
 		fmt.Sprintf("        uses: %s\n", pinAction("actions/upload-artifact")),
 		"        with:\n",
+		fmt.Sprintf("          name: %s%s\n", prefix, constants.UnifiedSessionArtifactName),
 		"          path: ${{ steps.generate_usage.outputs.uas_path }}\n",
 		"          archive: false\n",
 		"          if-no-files-found: error\n",
+		"          overwrite: true\n",
 	}
 }
 

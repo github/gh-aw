@@ -46,7 +46,7 @@ func TestLogsBuildBulkDownloadArgs(t *testing.T) {
 				owner:     tt.owner,
 				repo:      tt.repo,
 				hostname:  tt.hostname,
-			})
+			}, nil)
 			want := []string{"run", "download", "42", "--dir", outputDir}
 			if tt.repoFlag != "" {
 				want = append(want, "-R", tt.repoFlag)
@@ -54,6 +54,18 @@ func TestLogsBuildBulkDownloadArgs(t *testing.T) {
 			assert.Equal(t, want, args)
 		})
 	}
+}
+
+func TestLogsBuildBulkDownloadArgsWithArtifactNames(t *testing.T) {
+	args := buildBulkDownloadArgs(downloadArtifactsOptions{
+		runID:     42,
+		outputDir: "logs/run-42",
+	}, []string{"usage", "agent"})
+
+	assert.Equal(t, []string{
+		"run", "download", "42", "--dir", "logs/run-42",
+		"--name", "usage", "--name", "agent",
+	}, args)
 }
 
 func TestListRunArtifactNamesPreservesExplicitPublicHost(t *testing.T) {
@@ -869,7 +881,7 @@ func TestPlanArtifactDownloadSkipsUnarchivedUnifiedSessions(t *testing.T) {
 	fakeGH := filepath.Join(fakeBinDir, "gh")
 	require.NoError(t, os.WriteFile(fakeGH, []byte(`#!/bin/sh
 [ "$1" = api ] || exit 1
-printf '%s\n' uas.jsonl usage call-123-uas.jsonl call-123-usage agent
+printf '%s\n' uas.jsonl usage call-123-uas.jsonl call-123-usage deadbeef-uas.jsonl third-party-uas.jsonl agent
 `), 0o755))
 	t.Setenv("PATH", fakeBinDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
@@ -877,8 +889,8 @@ printf '%s\n' uas.jsonl usage call-123-uas.jsonl call-123-usage agent
 		runID: 12345, outputDir: t.TempDir(), owner: "github", repo: "gh-aw",
 	}, false)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"usage", "call-123-usage", "agent"}, names)
-	assert.True(t, individual, "bulk download would attempt to extract the raw files as ZIPs")
+	assert.Equal(t, []string{"usage", "call-123-usage", "third-party-uas.jsonl", "agent"}, names)
+	assert.False(t, individual, "an unfiltered run with UAS should use one bulk download")
 	assert.False(t, done)
 }
 
