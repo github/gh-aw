@@ -17,6 +17,7 @@ const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const DECIMAL = /^[1-9][0-9]*$/;
 const GIT_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const BRANCH = /^[A-Za-z0-9._/-]+$/;
+const HOST = /^(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])$/;
 
 // Task words of the tracking Issue cards.
 const STATUS = { available: "Pending", claimed: "Running", completed: "Completed", cancelled: "Cancelled" };
@@ -80,7 +81,8 @@ function valid(pattern, value) {
 /** The configured GitHub server, or undefined when it cannot be trusted: every link then degrades to its label. */
 function serverBase() {
   try {
-    return "https://" + expectedGitHubHost();
+    const host = expectedGitHubHost();
+    return HOST.test(host) ? "https://" + host : undefined;
   } catch {
     return undefined;
   }
@@ -236,19 +238,19 @@ function happened(base, commit, operation, work) {
 function provenance(state, base, operation, work) {
   const links = [];
   const add = (url, label) => {
-    if (url) links.push(link(url, label));
+    links.push(link(url, label));
   };
   if (work?.subject) add(resourceUrl(base, work.subject), `about ${text(work.subject.repository)}#${text(work.subject.number)}`);
   if (work && operation.kind !== "Work") {
     const creator = state.workCreators.get(work.work_id);
-    add(runUrl(base, state.repository, creator), `added by run ${text(creator?.run_id)}`);
+    if (creator?.run_id != null) add(runUrl(base, state.repository, creator), `added by run ${text(creator.run_id)}`);
   }
   const dispatch = state.dispatches.get(operation.dispatch_id ?? state.claims.get(operation.claim_id ?? work?.claim_id)?.dispatch_id);
   const run = dispatch?.run ?? (dispatch?.launch ? { run_id: dispatch.launch.run_id } : undefined);
-  if (run) add(runUrl(base, state.repository, run), `worker run ${text(run.run_id)}`);
-  if (operation.kind === "Dispatch") add(commitUrl(base, state.repository, operation.revision), `worker code ${text(String(operation.revision).slice(0, 7), 7)}`);
-  if (operation.kind === "TrackerUpdate") add(commentUrl(base, work?.tracker, operation.update_id), "comment");
-  if (operation.kind === "WorkSteer") add(commentUrl(base, work?.tracker, operation.comment_id), "comment");
+  if (run?.run_id != null) add(runUrl(base, state.repository, run), `worker run ${text(run.run_id)}`);
+  if (operation.kind === "Dispatch" && operation.revision != null) add(commitUrl(base, state.repository, operation.revision), `worker code ${text(String(operation.revision).slice(0, 7), 7)}`);
+  if (operation.kind === "TrackerUpdate" && operation.update_id != null) add(commentUrl(base, work?.tracker, operation.update_id), "comment");
+  if (operation.kind === "WorkSteer" && operation.comment_id != null) add(commentUrl(base, work?.tracker, operation.comment_id), "comment");
   return links.length ? links.join(" · ") : "none";
 }
 

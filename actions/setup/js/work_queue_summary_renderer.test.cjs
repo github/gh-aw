@@ -117,14 +117,61 @@ describe("bounded work queue metadata renderer", () => {
       expect(unsafe).not.toContain('issues/8"');
       expect(unsafe).not.toContain("<script>");
       const replayed = replayTransactions(cancelled);
+      const replayedComment = replayTransactions(commented);
       vi.stubEnv("GITHUB_SERVER_URL", "http://insecure.example");
       try {
         const insecure = renderWorkQueue(replayed, cancelled.at(-1), ledger);
         expect(insecure).not.toContain("<a href");
         expect(insecure).toContain("<code>aaaaaaa</code>");
+        expect(insecure).toContain("added by run 10");
+        expect(insecure).toContain("worker run 200");
+        expect(renderWorkQueue(replayedComment, commented.at(-1), ledger)).toContain(" · comment |");
       } finally {
         vi.unstubAllEnvs();
       }
+    });
+
+    it.each(['https://example.org"onmouseover="alert(1)', "https://example.org&#34;onmouseover=&#34;alert(1)"])("rejects unsafe hostname %s", server => {
+      const state = replayTransactions(cancelled);
+      vi.stubEnv("GITHUB_SERVER_URL", server);
+      try {
+        const summary = renderWorkQueue(state, cancelled.at(-1), ledger);
+        expect(summary).not.toContain("<a href");
+        expect(summary).toContain("added by run 10");
+        expect(summary).toContain("worker run 200");
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it.each(["https://github.enterprise.example", "https://127.0.0.1", "https://[::1]"])("links valid server %s", server => {
+      const state = replayTransactions(cancelled);
+      vi.stubEnv("GITHUB_SERVER_URL", server);
+      try {
+        expect(renderWorkQueue(state, cancelled.at(-1), ledger)).toContain(`<a href="${server}/owner/repo/actions/runs/10/attempts/1">added by run 10</a>`);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it("escapes invalid provenance labels and omits missing run IDs", () => {
+      const state = structuredClone(replayTransactions(cancelled));
+      const creator = state.workCreators.get(work.work_id);
+      creator.run_id = '<img src=x onerror="bad">';
+      state.works.get(work.work_id).subject = { kind: "issue", repository: "owner/<img>", number: "5" };
+      const dispatch = [...state.dispatches.values()][0];
+      dispatch.run.run_id = '<script>alert("bad")</script>';
+      const summary = renderWorkQueue(state, cancelled.at(-1), ledger);
+      expect(summary).toContain("added by run &lt;img src=x onerror=&quot;bad&quot;&gt;");
+      expect(summary).toContain("worker run &lt;script&gt;alert(&quot;bad&quot;)&lt;/script&gt;");
+      expect(summary).toContain("about owner/&lt;img&gt;#5");
+      expect(summary).not.toContain("<script>");
+
+      delete creator.run_id;
+      delete dispatch.run.run_id;
+      const missing = renderWorkQueue(state, cancelled.at(-1), ledger);
+      expect(missing).not.toContain("added by run undefined");
+      expect(missing).not.toContain("worker run undefined");
     });
   });
 });
