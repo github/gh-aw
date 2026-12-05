@@ -1191,6 +1191,8 @@ Require a numeric page counter used by a terminating `while (true)` pagination l
 
 - A loop terminates when its body contains a `break` bound to the loop itself, or a `return`/`throw` outside nested functions. A `break` bound to a nested loop, `switch`, or inner label does not count, nor does a `throw` caught by a `try` inside the loop.
 - Counters are resolved via scope: any `let` or `var` variable referenced in the loop, declared before it in the same function with a numeric-literal initialiser and not reassigned between its declaration and the loop. The declaration does not need to be adjacent to the loop.
+- Numeric variables assigned only literals in the loop are treated as state, unless their names contain `page`, `cursor`, or `offset`. This heuristic can miss differently named counters. Direct calls and immediately invoked functions are considered for intervening writes; indirect calls are not.
+
 The diagnostic points to the first counter reference in the loop and includes the declaration line. When the body can fall through at its final statement, an optional suggestion adds an increment at the end; review other paths such as `continue` before applying it.
 
 **Flagged form:**

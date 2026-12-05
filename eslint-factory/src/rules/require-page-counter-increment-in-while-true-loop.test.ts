@@ -1,4 +1,5 @@
 import { RuleTester } from "eslint";
+import * as tsParser from "@typescript-eslint/parser";
 import { describe, expect, it } from "vitest";
 import { requirePageCounterIncrementInWhileTrueLoopRule } from "./require-page-counter-increment-in-while-true-loop";
 
@@ -36,8 +37,23 @@ describe("require-page-counter-increment-in-while-true-loop", () => {
         `let page = 1; page = 2; while (true) { api({ page }); if (done) break; }`,
         `const page = 1; while (true) { api({ page }); if (done) break; }`,
         `let page = 1; function f() { while (true) { api({ page }); if (done) break; } }`,
+        `let page = 1; while (true) { class Result { page = 1; pageMethod() {} } if (done) break; }`,
+        `let page = 1; function reset() { page = 2; } reset(); while (true) { api({ page }); if (done) break; }`,
+        `function reset() { page = 2; } let page = 1; reset(); while (true) { api({ page }); if (done) break; }`,
+        `let page = 1; (() => { page = 2; })(); while (true) { api({ page }); if (done) break; }`,
+        `let state = 0; while (true) { if (state === 0) state = 1; if (state === 1) break; }`,
+        Array.from({ length: 200 }, (_, i) => `let page${i} = 1; while (true) { api(page${i}); if (done) break; page${i}++; }`).join("\n"),
+        { code: `let page = 1; while (true) { class Result { page: number = 1; pageMethod(): void {} } if (done) break; }`, languageOptions: { parser: tsParser } },
       ],
       invalid: [
+        ...[
+          `let page = 1; function reset() { page = 2; } while (true) { api({ page }); if (done) break; }`,
+          `let page = 1; while (true) { class Result { [page] = 1; } if (done) break; }`,
+          `let page = 1; while (true) { api(page); if (done) break; const increment = () => { page++; }; }`,
+        ].map(code => ({
+          code,
+          errors: [{ messageId: "requirePageCounterIncrement" as const, data: { name: "page", line: 1 }, suggestions: 1 }],
+        })),
         ...[
           `let page = 1; while (true) { api({ page }); if (done) break; }`,
           `let page = 1; while (true) { api({ page }); if (done) { break; } }`,
