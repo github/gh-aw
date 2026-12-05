@@ -1,0 +1,26 @@
+{
+ "date": "2026-12-05",
+ "total_prs": 872,
+ "merged": 703,
+ "closed": 160,
+ "open": 9,
+ "merge_rate": 0.815,
+ "last_7_days_rate": 0.77,
+ "prompt_patterns": {
+  "bug_fix": {"total": 120, "merged": 104, "rate": 0.874},
+  "feature": {"total": 100, "merged": 89, "rate": 0.899},
+  "refactor": {"total": 31, "merged": 21, "rate": 0.677},
+  "docs": {"total": 23, "merged": 20, "rate": 0.87},
+  "testing": {"total": 46, "merged": 41, "rate": 0.911},
+  "dependency": {"total": 20, "merged": 17, "rate": 0.85},
+  "security": {"total": 24, "merged": 16, "rate": 0.667},
+  "investigate_only": {"total": 47, "merged": 6, "rate": 0.128},
+  "triage_verify": {"total": 6, "merged": 4, "rate": 0.667},
+  "other": {"total": 455, "merged": 385, "rate": 0.857}
+ },
+ "avg_words_merged": 114.3,
+ "avg_words_closed": 105.8,
+ "code_block_merged_pct": 52.5,
+ "code_block_closed_pct": 27.5,
+ "category_rules": "explicit-v9-2026-12-05 (labels then title regex; investigate title prefix)"
+}
