@@ -1,11 +1,14 @@
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
+const { createHash } = require("node:crypto");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const { pathToFileURL } = require("node:url");
+const { gunzipSync } = require("node:zlib");
 const { collectLspEvidence } = require("./lsp_client.cjs");
+const { sandboxCommand } = require("./lsp_structural_analysis.cjs");
 const { diffStructuralSnapshots } = require("./lsp_structural_diff.cjs");
 const typescriptPin = require("../typescript-lsp/package.json").dependencies["typescript-language-server"];
 
@@ -122,6 +125,69 @@ for (const server of realServers) {
     !command
   );
 }
+
+const rustArchive = process.env.GH_AW_TEST_RUST_ANALYZER_ARCHIVE;
+integrationTest(
+  "rust: produces symbol-backed edits in the production offline sandbox",
+  async () => {
+    assert(path.isAbsolute(rustArchive), "GH_AW_TEST_RUST_ANALYZER_ARCHIVE must be an absolute path");
+    const archive = await fs.readFile(rustArchive);
+    assert.equal(createHash("sha256").update(archive).digest("hex"), "15adb90cfe2abc96b96806de31f644e3230cc47e632c3da9af1912d0f53f1ba7", "expected the rust-analyzer 2026-11-30 x86_64 Linux GNU release archive");
+    assert.equal(`${process.platform}/${process.arch}`, "linux/x64", "Rust acceptance requires the production runner platform");
+    const compiler = await fs.readFile(path.join(__dirname, "../../../pkg/workflow/compiler_lsp_structural_diffs.go"), "utf8");
+    const image = compiler.match(/\bstructuralAnalysisImage\s*=\s*"([^"]+@sha256:[a-f0-9]{64})"/u)?.[1];
+    assert(image, "could not locate the pinned structural analysis image");
+
+    await withWorkspace(async ({ cwd: runnerTemp }) => {
+      const tools = path.join(runnerTemp, "gh-aw/lsp-analysis/bin");
+      await fs.mkdir(tools, { recursive: true });
+      await fs.mkdir(path.join(runnerTemp, "gh-aw/engine-cli/typescript-lsp"), { recursive: true });
+      await fs.writeFile(path.join(tools, "rust-analyzer"), gunzipSync(archive, { maxOutputLength: 128 * 1024 * 1024 }), { mode: 0o755 });
+
+      const command = "/usr/bin/docker";
+      const env = { PATH: "/usr/bin:/bin", HOME: "/nonexistent", DOCKER_HOST: "unix:///var/run/docker.sock" };
+      const sandbox = (executable, args) => sandboxCommand(runnerTemp, "", image, executable, args);
+      execFileSync(command, sandbox("/bin/sh", ["-ec", "! command -v cargo && ! command -v rustc && ! command -v rustup"]), { cwd: "/", env, timeout: 10000 });
+      const collectRust = async text => ({
+        ...(await collectLspEvidence({
+          command,
+          args: sandbox("/tools/bin/rust-analyzer", []),
+          cwd: "/",
+          env,
+          uri: "file:///tmp/document.rs",
+          languageId: "rust",
+          text,
+          timeoutMs: 6000,
+        })),
+        text,
+      });
+      const base = "pub fn keep(value: i32) -> i32 {\n    value + 1\n}\n";
+      const before = await collectRust(base);
+      const after = await collectRust(base + "\nfn privateFixtureSymbol(value: i32) -> i32 {\n    keep(value) * 2\n}\n");
+      assert.equal(before.coverage.symbols, "collected");
+      assert.equal(after.coverage.symbols, "collected");
+      assert.deepEqual(
+        before.symbols.map(symbol => symbol.name),
+        ["keep"]
+      );
+      assert(
+        after.symbols.some(symbol => symbol.name === "privateFixtureSymbol"),
+        "didOpen must expose the added Rust function"
+      );
+
+      const report = assertReplay([{ path: "private-fixture-path/sample.rs", languageId: "rust", before, after }]);
+      const [observation] = report.observations;
+      assert.equal(observation.mode, "structural");
+      assert(
+        observation.edits.some(edit => edit.operation === "added" && edit.evidence.includes("symbols")),
+        "the new function must produce a symbol-backed addition"
+      );
+      assert.doesNotMatch(JSON.stringify(report), /privateFixtureSymbol|private-fixture-path|keep\(value\)/u);
+    });
+  },
+  30000,
+  !rustArchive
+);
 
 const protocolFixture = path.join(__dirname, "fixtures", "lsp_structural_diff_server.cjs");
 const fixtureText = "const localFixture = 1;\n";

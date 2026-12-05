@@ -16,6 +16,15 @@ tools:
 
 Agent LSP is enabled by default. `structural-diffs: true` only accepts `go`, `javascript`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
 
+Rust remains agent-only until the standalone analyzer produces symbol-backed edits in the pinned Linux sandbox. The opt-in acceptance test uses the [rust-analyzer 2026-11-30 Linux x86-64 GNU archive](https://github.com/rust-lang/rust-analyzer/releases/download/2026-11-30/rust-analyzer-x86_64-unknown-linux-gnu.gz) and verifies its SHA-256 before extraction. On an x86-64 Linux runner with the compiler's pinned analysis image already loaded in Docker, run:
+
+```bash
+GH_AW_TEST_RUST_ANALYZER_ARCHIVE=/absolute/path/to/rust-analyzer-x86_64-unknown-linux-gnu.gz \
+  node --test --test-name-pattern='^rust:' actions/setup/js/lsp_structural_diff.integration.test.cjs
+```
+
+The test uses in-memory snapshots with no checkout, project configuration, Rust toolchain, or network access in the container. It requires a symbol-backed addition; a successful server launch alone does not qualify.
+
 The compiler generates an `lspServers` block for the Copilot CLI and injects install steps for built-in servers.
 
 ## Syntax
