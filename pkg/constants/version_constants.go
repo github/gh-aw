@@ -174,6 +174,10 @@ const AWFDockerHostPathPrefixMinVersion Version = "v0.25.43"
 // apiProxy.enableTokenSteering (mapped from frontmatter firewall.token-steering).
 const AWFTokenSteeringMinVersion Version = "v0.25.44"
 
+// AWFSteeringWithoutBudgetMinVersion is the first AWF release that enables
+// credit and timeout notices by default when no per-run credit budget is set.
+const AWFSteeringWithoutBudgetMinVersion Version = "v0.29.12"
+
 // AWFAgentTimeoutSteeringMinVersion is the minimum AWF version whose API proxy
 // sends runtime (timeout) steering notices when container.agentTimeout is set
 // (gh-aw-firewall#9790). Below this version the compiler only emits
