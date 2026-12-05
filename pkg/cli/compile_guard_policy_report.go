@@ -3,7 +3,7 @@ package cli
 import (
 	"fmt"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -52,7 +52,7 @@ func formatGuardPolicyReposScope(scope workflow.GitHubReposScope) string {
 		return "all (default)"
 	}
 	patterns := append([]string(nil), scope...)
-	sort.Strings(patterns)
+	slices.Sort(patterns)
 	return strings.Join(patterns, ", ")
 }
 

@@ -279,6 +279,7 @@ func (c *Compiler) validateCoreToolConfiguration(workflowData *WorkflowData, mar
 		{logMessage: "Validating sandbox configuration", validateFn: func() error { return validateSandboxConfig(workflowData) }},
 		{logMessage: "Validating GitHub CLI proxy version", validateFn: func() error { return validateGitHubCLIProxyVersion(workflowData) }},
 		{logMessage: "Validating safe-outputs target fields", validateFn: func() error { return validateSafeOutputsTarget(workflowData.SafeOutputs) }},
+		{logMessage: "Validating create-pull-request review credentials", validateFn: func() error { return validateCreatePullRequestReview(workflowData.SafeOutputs) }},
 		{logMessage: "Validating safe-outputs required authors", validateFn: func() error { return validateSafeOutputsRequiredAuthors(workflowData.SafeOutputs) }},
 		{logMessage: "Validating safe-outputs max fields", validateFn: func() error { return validateSafeOutputsMax(workflowData.SafeOutputs) }},
 		{logMessage: "Validating request-continuation authorization", validateFn: func() error { return validateRequestContinuationAuthorization(workflowData.SafeOutputs) }},
@@ -310,6 +311,7 @@ func (c *Compiler) validateCoreToolConfiguration(workflowData *WorkflowData, mar
 		{logMessage: "Validating private-to-public-flows server IDs", validateFn: func() error { return validatePrivateToPublicFlowsServerIDs(workflowData) }},
 		{logMessage: "Validating WIF engine auth required fields", validateFn: func() error { return c.validateWIFEngineAuth(workflowData) }},
 		{logMessage: "Validating OTLP workload identity configuration", validateFn: func() error { return validateOTLPWorkloadIdentity(workflowData) }},
+		{logMessage: "Validating OTLP metrics URLs", validateFn: func() error { return validateOTLPMetricsURLs(workflowData) }},
 		{logMessage: "Validating default AI credits pricing values", validateFn: func() error { return validateDefaultAiCreditsPricing(workflowData) }},
 		{logMessage: "Validating enclaves configuration", validateFn: func() error { return validateEnclavesConfig(workflowData) }},
 		{logMessage: "Validating drive-memory runtime", validateFn: func() error { return validateDriveMemoryRuntime(workflowData) }},
@@ -1147,11 +1149,17 @@ func validateOTLPWorkloadIdentity(workflowData *WorkflowData) error {
 	if workloadIdentity == nil {
 		return nil
 	}
-	if !strings.EqualFold(strings.TrimSpace(workloadIdentity.Provider), "google") {
-		return errors.New("observability.otlp.workload-identity.provider must be google. Example:\n\nobservability:\n  otlp:\n    workload-identity:\n      provider: google\n      audience: my-audience")
-	}
-	if strings.TrimSpace(workloadIdentity.Audience) == "" {
-		return errors.New("observability.otlp.workload-identity.audience is required. Example:\n\nobservability:\n  otlp:\n    workload-identity:\n      provider: google\n      audience: my-audience")
+	switch strings.ToLower(strings.TrimSpace(workloadIdentity.Provider)) {
+	case "google":
+		if strings.TrimSpace(workloadIdentity.Audience) == "" {
+			return errors.New("observability.otlp.workload-identity.audience is required. Example:\n\nobservability:\n  otlp:\n    workload-identity:\n      provider: google\n      audience: my-audience")
+		}
+	case "azure":
+		if err := validateOTLPAzureWorkloadIdentity(workflowData, workloadIdentity); err != nil {
+			return err
+		}
+	default:
+		return errors.New("observability.otlp.workload-identity.provider must be google or azure. Azure example:\n\nobservability:\n  otlp:\n    workload-identity:\n      provider: azure\n      azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}\n      azure-client-id: ${{ vars.AZURE_CLIENT_ID }}")
 	}
 	if getOTLPGitHubAppTokenConfig(workflowData.RawFrontmatter) != nil {
 		return errors.New("observability.otlp.workload-identity cannot be combined with GitHub App credentials; use one authentication method only. Example:\n\nobservability:\n  otlp:\n    workload-identity:\n      provider: google\n      audience: my-audience")

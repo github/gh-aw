@@ -10,7 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -409,7 +409,7 @@ func parseAndDisplayZizmorOutputWithOptions(stdout, stderr string, verbose bool,
 			extraFiles = append(extraFiles, fp)
 		}
 	}
-	sort.Strings(extraFiles)
+	slices.Sort(extraFiles)
 	displayFiles := append(completedFiles, extraFiles...)
 
 	// Display reformatted output for each file with findings

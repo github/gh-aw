@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 
@@ -111,7 +111,7 @@ func compileGHCLISubcommandPattern(groupsByName map[string]ghCLISubcommandGroup)
 	for group := range groupsByName {
 		groups = append(groups, regexp.QuoteMeta(group))
 	}
-	sort.Strings(groups)
+	slices.Sort(groups)
 	pattern := `(?m)(?:^|[\s|;])gh\s+(` + strings.Join(groups, "|") + `)\s+([\w][\w-]*)\b`
 	//nolint:regexpdynamicpattern // Embedded group names are quoted and compilation errors are returned.
 	re, err := regexp.Compile(pattern)

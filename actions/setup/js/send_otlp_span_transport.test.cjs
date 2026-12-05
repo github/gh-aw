@@ -29,6 +29,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 function overflow(headers) {
@@ -39,6 +40,11 @@ function overflow(headers) {
     stdout: Buffer.from(headers + "arbitrary collector body\n200\napplication/json"),
     stderr: Buffer.alloc(0),
   };
+}
+
+function runCurlWithoutProxy(command, args, options) {
+  const curlArgs = args[0] === "--disable" ? ["--disable", "--noproxy", "*", ...args.slice(1)] : ["--noproxy", "*", ...args];
+  return realSpawnSync(command, curlArgs, options);
 }
 
 describe("bounded curl response status", () => {
@@ -98,15 +104,29 @@ describe("bounded curl response status", () => {
     expect(JSON.stringify(warn.mock.calls)).toContain(status === 200 ? "acceptance unknown" : status === 503 ? "retrying" : "authorization failed");
   });
 
-  it("uses the final complete response status after informational and redirect headers", async () => {
+  it("preserves non-bearer redirect handling and reads the final response headers", async () => {
     spawn.mockReturnValue(overflow("HTTP/1.1 302 Found\r\nLocation: /next\r\n\r\nHTTP/1.1 100 Continue\r\n\r\nHTTP/2 503\r\n\r\n"));
-    await sendOTLPSpan("https://collector.invalid", {}, { skipJSONL: true, baseDelayMs: 1 });
+    await expect(sendOTLPSpan("https://collector.invalid", {}, { skipJSONL: true, baseDelayMs: 1 })).resolves.toBe(false);
     expect(spawn).toHaveBeenCalledTimes(3);
+    expect(spawn.mock.calls[0][1][0]).not.toBe("--disable");
+    expect(spawn.mock.calls[0][1]).toContain("--location");
     expect(append.mock.calls[0][1]).toContain('"status":503');
+    expect(warn.mock.calls[0][0]).toContain("retrying");
+  });
+
+  it("rejects bearer-authenticated redirects without parsing subsequent headers", async () => {
+    vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", ["Authorization=Bearer", "credential"].join("%20"));
+    spawn.mockReturnValue(overflow("HTTP/1.1 302 Found\r\nLocation: /next\r\n\r\nHTTP/1.1 100 Continue\r\n\r\nHTTP/2 503\r\n\r\n"));
+    await expect(sendOTLPSpan("https://collector.invalid", {}, { skipJSONL: true, baseDelayMs: 1 })).resolves.toBe(false);
+    expect(spawn).toHaveBeenCalledOnce();
+    expect(spawn.mock.calls[0][1][0]).toBe("--disable");
+    expect(spawn.mock.calls[0][1]).not.toContain("--location");
+    expect(append.mock.calls[0][1]).toContain('"status":302');
+    expect(warn.mock.calls[0][0]).toContain("redirect rejected");
   });
 
   it.each(["http/json", "http/protobuf"].flatMap(protocol => [false, true].flatMap(redirect => [false, true].map(partial => [protocol, redirect, partial]))))(
-    "parses real curl %s response bodies (redirect: %s, partial rejection: %s)",
+    "handles real curl %s response bodies (redirect: %s, partial rejection: %s)",
     async (protocol, redirect, partial) => {
       vi.stubEnv("OTEL_EXPORTER_OTLP_PROTOCOL", protocol);
       const type = protocol === "http/json" ? "application/json" : "application/x-protobuf";
@@ -136,18 +156,149 @@ describe("bounded curl response status", () => {
           server.once("message", resolve);
           server.once("error", reject);
         });
-        spawn.mockImplementation((command, args, options) => realSpawnSync(command, ["--noproxy", "*", ...args], options));
-        await sendOTLPSpan(`http://127.0.0.1:${port}`, {}, { skipJSONL: true, baseDelayMs: 1 });
+        spawn.mockImplementation(runCurlWithoutProxy);
+        if (redirect) vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", ["Authorization=Bearer", "credential"].join("%20"));
+        const result = await sendOTLPSpan(`http://127.0.0.1:${port}`, {}, { skipJSONL: true, baseDelayMs: 1 });
         expect(spawn).toHaveBeenCalledOnce();
-        expect(warn).toHaveBeenCalledTimes(partial ? 1 : 0);
-        expect(append).toHaveBeenCalledTimes(partial ? 1 : 0);
-        if (partial) expect(append.mock.calls[0][1]).toContain("rejected_spans=2");
+        expect(result).toBe(!redirect && !partial);
+        expect(warn).toHaveBeenCalledTimes(redirect || partial ? 1 : 0);
+        expect(append).toHaveBeenCalledTimes(redirect || partial ? 1 : 0);
+        const args = spawn.mock.calls[0][1];
+        if (redirect) {
+          expect(args[0]).toBe("--disable");
+          expect(args).not.toContain("--location");
+        } else {
+          expect(args[0]).not.toBe("--disable");
+          expect(args).toContain("--location");
+        }
+        if (partial && !redirect) expect(append.mock.calls[0][1]).toContain("rejected_spans=2");
       } finally {
         await server.terminate();
       }
     }
   );
 
+  it.each(["Authorization", "X-Sentry-Auth"])("does not forward bearer %s to a redirect destination through curl", async header => {
+    const server = new Worker(
+      `
+      const { parentPort } = require("worker_threads");
+      const http = require("http");
+      const requests = [];
+      const sink = http.createServer((req, res) => {
+        requests.push({ target: "sink", url: req.url, authorization: req.headers[${JSON.stringify(header.toLowerCase())}] || "" });
+        req.resume();
+        req.on("end", () => res.writeHead(200).end("{}"));
+      });
+      sink.listen(0, "127.0.0.1", () => {
+        const sinkPort = sink.address().port;
+        const source = http.createServer((req, res) => {
+          requests.push({ target: "source", url: req.url, authorization: req.headers[${JSON.stringify(header.toLowerCase())}] || "" });
+          req.resume();
+          req.on("end", () => res.writeHead(307, { Location: "http://127.0.0.1:" + sinkPort + "/final" }).end());
+        });
+        source.listen(0, "127.0.0.1", () => parentPort.postMessage({ type: "ports", sourcePort: source.address().port }));
+        parentPort.on("message", message => {
+          if (message === "report") parentPort.postMessage({ type: "requests", requests });
+        });
+      });
+      `,
+      { eval: true }
+    );
+    try {
+      const { sourcePort } = await new Promise((resolve, reject) => {
+        server.once("message", resolve);
+        server.once("error", reject);
+      });
+      vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", [`${header}=Bearer`, "credential"].join("%20"));
+      spawn.mockImplementation(runCurlWithoutProxy);
+
+      await expect(sendOTLPSpan(`http://127.0.0.1:${sourcePort}`, {}, { skipJSONL: true, baseDelayMs: 1 })).resolves.toBe(false);
+
+      const { requests } = await new Promise(resolve => {
+        server.once("message", resolve);
+        server.postMessage("report");
+      });
+      expect(requests).toHaveLength(1);
+      expect(requests[0]).toMatchObject({ target: "source", url: "/v1/traces" });
+      expect(requests[0].authorization).not.toBe("");
+      expect(spawn.mock.calls[0][1][0]).toBe("--disable");
+      expect(spawn.mock.calls[0][1]).not.toContain("--location");
+    } finally {
+      await server.terminate();
+    }
+  });
+
+  it.each([false, true])("retries DNS errors mentioning redirect with bearer protection: %s", async bearer => {
+    vi.stubEnv("HTTPS_PROXY", "");
+    vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", bearer ? ["Authorization=Bearer", "credential"].join("%20") : "");
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo EAI_AGAIN redirect.example.com"), { code: "EAI_AGAIN" }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(sendOTLPSpan("https://redirect.example.com", {}, { skipJSONL: true, baseDelayMs: 1 })).resolves.toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("redirect rejected");
+  });
+
+  it("rejects a real fetch redirect with bearer x-sentry-auth", async () => {
+    vi.stubEnv("HTTPS_PROXY", "");
+    vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", ["X-Sentry-Auth=Bearer", "credential"].join("%20"));
+    const server = new Worker(
+      `
+          const { parentPort } = require("worker_threads");
+          const http = require("http");
+          let requests = 0;
+          const server = http.createServer((req, res) => {
+            requests++;
+            req.resume();
+            req.on("end", () => res.writeHead(307, { Location: "/destination" }).end());
+          });
+          server.listen(0, "127.0.0.1", () => parentPort.postMessage(server.address().port));
+          parentPort.on("message", () => parentPort.postMessage(requests));
+          `,
+      { eval: true }
+    );
+    try {
+      const port = await new Promise((resolve, reject) => {
+        server.once("message", resolve);
+        server.once("error", reject);
+      });
+      await expect(sendOTLPSpan(`http://127.0.0.1:${port}`, {}, { skipJSONL: true, baseDelayMs: 1 })).resolves.toBe(false);
+      const requests = await new Promise(resolve => {
+        server.once("message", resolve);
+        server.postMessage("report");
+      });
+      expect(requests).toBe(1);
+      expect(warn).toHaveBeenCalledWith("OTLP export redirect rejected; configure the collector URL directly");
+    } finally {
+      await server.terminate();
+    }
+  });
+
+  it.each([false, true])("handles explicit redirect errors only when protected: %s", async bearer => {
+    vi.stubEnv("HTTPS_PROXY", "");
+    vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", bearer ? ["x-sentry-auth=Bearer", "credential"].join("%20") : "");
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError("fetch failed", { cause: new Error("unexpected redirect") }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(sendOTLPSpan("https://collector.example", {}, { skipJSONL: true, baseDelayMs: 1 })).resolves.toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(bearer ? 1 : 3);
+    expect(JSON.stringify(warn.mock.calls).includes("redirect rejected")).toBe(bearer);
+  });
+
+  it.each([
+    [false, 302, true, 3],
+    [true, 302, true, 1],
+    [true, 302, false, 3],
+    [true, 304, true, 3],
+  ])("classifies curl response only for protected redirects: protected=%s status=%s location=%s", async (bearer, status, location, attempts) => {
+    vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", bearer ? ["Authorization=Bearer", "credential"].join("%20") : "");
+    spawn.mockReturnValue({
+      status: 0,
+      stdout: Buffer.from(`HTTP/1.1 ${status} Response\r\n${location ? "Location: /next\r\n" : ""}\r\n\n${status}\n`),
+      stderr: Buffer.alloc(0),
+    });
+    await expect(sendOTLPSpan("https://collector.example", {}, { skipJSONL: true, baseDelayMs: 1 })).resolves.toBe(false);
+    expect(spawn).toHaveBeenCalledTimes(attempts);
+    expect(JSON.stringify(warn.mock.calls).includes("redirect rejected")).toBe(attempts === 1);
+  });
   it.each([200, 401, 403, 503].flatMap(status => [false, true].map(forceOverflow => [status, forceOverflow])))("retains real curl HTTP %s status on a chunked oversized body (force ENOBUFS: %s)", async (status, forceOverflow) => {
     // The server must run outside this thread because spawnSync blocks its loop.
     const server = new Worker(
@@ -176,7 +327,7 @@ describe("bounded curl response status", () => {
         // bodies, ensuring Node's real ENOBUFS path is exercised on modern curl.
         const index = args.indexOf("--max-filesize");
         const boundedArgs = forceOverflow ? [...args.slice(0, index), ...args.slice(index + 2)] : args;
-        const result = realSpawnSync(command, ["--noproxy", "*", ...boundedArgs], options);
+        const result = runCurlWithoutProxy(command, boundedArgs, options);
         results.push(result);
         return result;
       });
@@ -228,7 +379,7 @@ describe("bounded curl response status", () => {
           // Shorten the actual curl deadline, not the production configuration.
           const boundedArgs = [...args];
           boundedArgs[index + 1] = "0.1";
-          const result = realSpawnSync(command, ["--noproxy", "*", ...boundedArgs], options);
+          const result = runCurlWithoutProxy(command, boundedArgs, options);
           results.push(result);
           return result;
         });
@@ -272,7 +423,7 @@ describe("bounded curl response status", () => {
       });
       const results = [];
       spawn.mockImplementation((command, args, options) => {
-        const result = realSpawnSync(command, ["--noproxy", "*", ...args], options);
+        const result = runCurlWithoutProxy(command, args, options);
         results.push(result);
         return result;
       });

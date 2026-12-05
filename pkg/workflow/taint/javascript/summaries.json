@@ -12,7 +12,7 @@
       }
     },
     "actions/setup/js/otlp_header_helpers.cjs": {
-      "sha256": "10fa229aac00bf745fffdc45350ff0169a30f9402f979c5063c17dc9d5022c82",
+      "sha256": "1c12125a8ef82a5e7073a5a4084bc3f52e9f93e2d8bc2270b3c2215e34ba4be6",
       "exports": {
         "parseOTLPHeaders": "argument-object",
         "getAuthorizationSecretValues": "argument-array",

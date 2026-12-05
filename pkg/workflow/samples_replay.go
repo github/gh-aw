@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -312,7 +311,7 @@ func writeSampleReplayInputEnvVars(yaml *strings.Builder, inputEnvVars map[strin
 	for name := range inputEnvVars {
 		names = append(names, name)
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	for _, name := range names {
 		fmt.Fprintf(yaml, "          %s: %s\n", name, inputEnvVars[name])
 	}
@@ -421,6 +420,6 @@ func safeOutputsMissingSamples(config *SafeOutputsConfig) []string {
 			keys = append(keys, name)
 		}
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	return keys
 }

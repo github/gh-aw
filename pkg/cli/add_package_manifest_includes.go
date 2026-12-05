@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -444,7 +444,7 @@ func isSupportedManifestWildcardParent(parent string) bool {
 }
 
 func expandManifestWildcardMatches(include repositoryPackageInclude, parent string, candidates []string, isSupported func(string) bool) ([]repositoryPackageInclude, error) {
-	sort.Strings(candidates)
+	slices.Sort(candidates)
 	matches := make([]repositoryPackageInclude, 0, len(candidates))
 	for _, candidate := range candidates {
 		candidate = filepath.ToSlash(candidate)

@@ -2628,6 +2628,63 @@ func TestValidateMainWorkflowFrontmatterWithSchemaAndLocation_OTLPGitHubAppAudie
 	}
 }
 
+func TestValidateMainWorkflowFrontmatterWithSchemaAndLocation_OTLPMetricsAndAzureIdentity(t *testing.T) {
+	frontmatter := map[string]any{
+		"name": "OTLP metrics and Azure workload identity",
+		"on": map[string]any{
+			"issues": map[string]any{"types": []any{"opened"}},
+		},
+		"observability": map[string]any{
+			"otlp": map[string]any{
+				"metrics-endpoint": "https://metrics.example.com/v1/metrics",
+				"endpoint":         "https://traces.example.com/v1/traces",
+				"workload-identity": map[string]any{
+					"provider":        "azure",
+					"azure-tenant-id": "${{ vars.AZURE_TENANT_ID }}",
+					"azure-client-id": "${{ vars.AZURE_CLIENT_ID }}",
+					"azure-cloud":     "${{ vars.AZURE_CLOUD }}",
+				},
+			},
+		},
+	}
+
+	err := ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "/tmp/gh-aw/otlp-metrics-azure-schema-test.md")
+	if err != nil {
+		t.Fatalf("expected metrics URL and Azure workload identity configuration to pass schema validation, got: %v", err)
+	}
+
+	workloadIdentity := frontmatter["observability"].(map[string]any)["otlp"].(map[string]any)["workload-identity"].(map[string]any)
+	otlp := frontmatter["observability"].(map[string]any)["otlp"].(map[string]any)
+	delete(otlp, "metrics-endpoint")
+	otlp["endpoint"] = map[string]any{
+		"url":         "https://traces.example.com/v1/traces",
+		"metrics-url": "https://metrics.example.com/v1/metrics",
+	}
+	err = ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "/tmp/gh-aw/otlp-per-endpoint-metrics-schema-test.md")
+	if err != nil {
+		t.Fatalf("expected per-endpoint metrics-url to pass schema validation, got: %v", err)
+	}
+	otlp["metrics-endpoint"] = "https://metrics.example.com/v1/metrics"
+	err = ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "/tmp/gh-aw/otlp-metrics-endpoint-array-rejected-schema-test.md")
+	if err == nil {
+		t.Fatal("expected top-level metrics-endpoint with object endpoint form to fail schema validation")
+	}
+	delete(otlp, "metrics-endpoint")
+
+	workloadIdentity["azure-scope"] = "https://monitor.azure.com/.default"
+	err = ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "otlp-azure-removed-scope-schema-test.md")
+	if err == nil {
+		t.Fatal("expected removed Azure workload identity azure-scope to fail schema validation")
+	}
+	delete(workloadIdentity, "azure-scope")
+
+	delete(workloadIdentity, "azure-client-id")
+	err = ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "/tmp/gh-aw/otlp-azure-missing-client-id-schema-test.md")
+	if err == nil {
+		t.Fatal("expected Azure workload identity without azure-client-id to fail schema validation")
+	}
+}
+
 func TestValidateMainWorkflowFrontmatterWithSchemaAndLocation_OTLPGitHubAppPermissionsRejected(t *testing.T) {
 	frontmatter := map[string]any{
 		"name": "OTLP github-app permissions rejection",

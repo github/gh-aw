@@ -123,13 +123,16 @@ demo and opens a panel with a short excerpt of a real gh-aw workflow, instructio
 it needs no network, its relevant lines highlighted and a link to those lines in code view at a pinned commit. Tab
 stays in the panel; Esc or Close returns to the button and the demo resumes where it stopped.
 Beside them, the spotlight tool (or Ctrl+4) dims the window except a circle that follows the pointer, and the zoom
-tool (or Ctrl+1, as in ZoomIt) magnifies the slide around the pointer, panning as it moves. While zoomed, the wheel
+tool (or Ctrl+1, as in ZoomIt) magnifies the slide around the pointer, panning as it moves; a click fixes the view and
+enters draw mode, so you can annotate the magnified slide. While zoomed, the wheel
 or +/- change the level; otherwise the wheel resizes the spotlight ([ and ] always do). Both work together and with
 drawing; Esc leaves them first and keeps the drawings for the next Esc.
 Ctrl+3 (ZoomIt's break timer key), the Break timer button in the slide map's top bar, or a length in its Break timer
 row (B jumps there) shows a full-screen countdown ring over the deck, in monospace digits that hold still, with the
 time you are back. Up/Down (or Right/Left, or the wheel) add or take off a minute, Space pauses, R restarts, and Esc
-or Ctrl+3 closes it. With sound on (M) it ticks like a mechanical clock, tick-tock, every second (T turns the ticking
+or Ctrl+3 closes it. It rises in and sinks away as a browser View Transition where supported, and opens and closes
+at once under reduced motion or with animations off (Q). In kiosk mode, Ctrl+3 or the timer button in the kiosk dock
+opens it without stopping kiosk mode: the rotation holds while it is open and the slide gets a full dwell after it. With sound on (M) it ticks like a mechanical clock, tick-tock, every second (T turns the ticking
 off), and at zero it beeps like a digital watch alarm, then counts the overtime up beside "Time's up"; the deck
 remembers the last length and the tick choice.
 The [speaker-notes guide](../.github/skills/cracktro/speaker-notes.md)

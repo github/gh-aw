@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -160,7 +159,7 @@ func collectCentralSlashCommandRoutes(workflowDataList []*WorkflowData) (map[str
 
 		routeEvents := GetCommentEventNames(filteredEvents)
 		routeEvents = sliceutil.Deduplicate(routeEvents)
-		sort.Strings(routeEvents)
+		slices.Sort(routeEvents)
 		if len(routeEvents) == 0 {
 			continue
 		}
@@ -182,41 +181,35 @@ func collectCentralSlashCommandRoutes(workflowDataList []*WorkflowData) (map[str
 
 	// Stable ordering for deterministic output.
 	for commandName := range routesByCommand {
-		slices.SortFunc(routesByCommand[commandName], func(left, right slashCommandRoute) int {
-			if left.Workflow != right.Workflow {
-				if left.Workflow < right.Workflow {
-					return -1
-				}
-				return 1
-			}
-			leftEvents := strings.Join(left.Events, ",")
-			rightEvents := strings.Join(right.Events, ",")
-			if leftEvents != rightEvents {
-				if leftEvents < rightEvents {
-					return -1
-				}
-				return 1
-			}
-			switch {
-			case left.AIReaction < right.AIReaction:
-				return -1
-			case left.AIReaction > right.AIReaction:
-				return 1
-			case left.Emoji < right.Emoji:
-				return -1
-			case left.Emoji > right.Emoji:
-				return 1
-			case !left.StatusComment && right.StatusComment:
-				return -1
-			case left.StatusComment && !right.StatusComment:
-				return 1
-			default:
-				return 0
-			}
-		})
+		slices.SortFunc(routesByCommand[commandName], compareSlashCommandRoutes)
 	}
 
 	return routesByCommand, mergedEvents
+}
+
+// compareSlashCommandRoutes orders routes by workflow, events, AI reaction, emoji,
+// and status comment for deterministic output.
+func compareSlashCommandRoutes(left, right slashCommandRoute) int {
+	if c := strings.Compare(left.Workflow, right.Workflow); c != 0 {
+		return c
+	}
+	if c := strings.Compare(strings.Join(left.Events, ","), strings.Join(right.Events, ",")); c != 0 {
+		return c
+	}
+	if c := strings.Compare(left.AIReaction, right.AIReaction); c != 0 {
+		return c
+	}
+	if c := strings.Compare(left.Emoji, right.Emoji); c != 0 {
+		return c
+	}
+	switch {
+	case !left.StatusComment && right.StatusComment:
+		return -1
+	case left.StatusComment && !right.StatusComment:
+		return 1
+	default:
+		return 0
+	}
 }
 
 func collectCentralLabelCommandRoutes(workflowDataList []*WorkflowData, mergedEvents map[string]map[string]struct{}) map[string][]slashCommandRoute {
@@ -235,7 +228,7 @@ func collectCentralLabelCommandRoutes(workflowDataList []*WorkflowData, mergedEv
 
 		filteredEvents := FilterLabelCommandEvents(wd.LabelCommandEvents)
 		routeEvents := sliceutil.Deduplicate(filteredEvents)
-		sort.Strings(routeEvents)
+		slices.Sort(routeEvents)
 		if len(routeEvents) == 0 {
 			continue
 		}
@@ -253,38 +246,7 @@ func collectCentralLabelCommandRoutes(workflowDataList []*WorkflowData, mergedEv
 	}
 
 	for labelName := range routesByLabel {
-		slices.SortFunc(routesByLabel[labelName], func(left, right slashCommandRoute) int {
-			if left.Workflow != right.Workflow {
-				if left.Workflow < right.Workflow {
-					return -1
-				}
-				return 1
-			}
-			leftEvents := strings.Join(left.Events, ",")
-			rightEvents := strings.Join(right.Events, ",")
-			if leftEvents != rightEvents {
-				if leftEvents < rightEvents {
-					return -1
-				}
-				return 1
-			}
-			switch {
-			case left.AIReaction < right.AIReaction:
-				return -1
-			case left.AIReaction > right.AIReaction:
-				return 1
-			case left.Emoji < right.Emoji:
-				return -1
-			case left.Emoji > right.Emoji:
-				return 1
-			case !left.StatusComment && right.StatusComment:
-				return -1
-			case left.StatusComment && !right.StatusComment:
-				return 1
-			default:
-				return 0
-			}
-		})
+		slices.SortFunc(routesByLabel[labelName], compareSlashCommandRoutes)
 	}
 
 	return routesByLabel
@@ -586,30 +548,7 @@ func writeCentralRouteTypeSummary(b *strings.Builder, routesByTrigger map[string
 
 	for _, trigger := range triggers {
 		routes := slices.Clone(routesByTrigger[trigger])
-		slices.SortFunc(routes, func(left, right slashCommandRoute) int {
-			if left.Workflow != right.Workflow {
-				if left.Workflow < right.Workflow {
-					return -1
-				}
-				return 1
-			}
-			leftEvents := strings.Join(left.Events, ",")
-			rightEvents := strings.Join(right.Events, ",")
-			if leftEvents != rightEvents {
-				if leftEvents < rightEvents {
-					return -1
-				}
-				return 1
-			}
-			switch {
-			case left.AIReaction < right.AIReaction:
-				return -1
-			case left.AIReaction > right.AIReaction:
-				return 1
-			default:
-				return 0
-			}
-		})
+		slices.SortFunc(routes, compareSlashCommandRoutes)
 		for _, route := range routes {
 			b.WriteString("#     ")
 			b.WriteString(prefix)
@@ -677,7 +616,7 @@ func buildCommandsHeaderMetadata(slashRoutesByCommand map[string][]slashCommandR
 			}
 		}
 	}
-	sort.Strings(commands)
+	slices.Sort(commands)
 	workflows := sliceutil.SortedKeys(workflowSet)
 	metadataCompilerVersion := "dev"
 	if IsRelease() && strings.TrimSpace(GetVersion()) != "" {

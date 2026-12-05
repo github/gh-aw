@@ -1795,7 +1795,7 @@
   .ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 40; overflow: visible; }
   .ink * { fill: none; stroke-linecap: round; stroke-linejoin: round; }
   .ink-pad { position: fixed; inset: 0; z-index: 4; display: none; cursor: crosshair; touch-action: none; }
-  body.inking .ink-pad { display: block; }
+  body:is(.inking, .zooming) .ink-pad { display: block; }
   /* spotlight: the window dims except a circle at the pointer (--spx, --spy, --spr in client px), below the dock;
      the edge eases from clear at about half the radius to a light dim at 1.6x, so the light stands out and the rest stays readable */
   .spot { position: fixed; inset: 0; z-index: 4; pointer-events: none; visibility: hidden; opacity: 0; transition: opacity .35s, visibility .35s;
@@ -1842,9 +1842,16 @@
   body.kiosk.nav-idle .pwb:not(:focus-visible) { opacity: 0; }
   body.light.kiosk .pwb { color: #1f2328; border-color: #1f2328; background: #e6eaefcc; }
   .pwb[aria-pressed="true"] { box-shadow: inset 0 -3px currentColor; }
+  /* break timer in kiosk mode: its dock button shows only in kiosk mode, left of the presenter button; the rotation holds while it is open */
+  .tmb { display: none; position: fixed; right: calc(264px + var(--sr)); bottom: calc(10px + var(--sb)); width: 34px; height: 34px; padding: 6px; border: 1px solid #f0f6fc; border-radius: 8px;
+    background: var(--ui-bg); color: #f0f6fc; cursor: pointer; z-index: 5; transition: opacity .4s, color .2s, border-color .2s; }
+  .tmb svg { width: 100%; height: 100%; display: block; }
+  body.kiosk .tmb { display: block; }
+  body.kiosk.nav-idle .tmb:not(:focus-visible) { opacity: 0; }
+  body.light.kiosk .tmb { color: #1f2328; border-color: #1f2328; background: #e6eaefcc; }
   /* the presenter window: the live slide on the left (the deck's own stage, synced with the audience window), and a
      side panel with the clock, elapsed time, next slide, speaker notes and controls */
-  body.presenter :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .pwb, .wzb, .shb, .mob, .drb, .tourp, .notes, .progress, .cc) { display: none !important; }
+  body.presenter :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .pwb, .tmb, .wzb, .shb, .mob, .drb, .tourp, .notes, .progress, .cc) { display: none !important; }
   .prv { display: none; }
   body.presenter .prv { position: fixed; top: 0; right: 0; bottom: 0; width: var(--pvw); z-index: 6; display: flex; flex-direction: column; gap: 14px; padding: 16px 18px;
     background: #0d1117; border-left: 1px solid #3d444d; color: #f0f6fc; font: 400 15px/1.4 var(--sans); }
@@ -1918,6 +1925,7 @@
     .snd, .fzb, .smb, .ntb, .ksb, .vnb { bottom: calc(52px + var(--sb)); }
     /* kiosk's stop and sound buttons move up a row: the presenter button closes up beside captions */
     .pwb { right: calc(144px + var(--sr)); }
+    .tmb { right: calc(184px + var(--sr)); }
     /* the tools row is full on a phone: the column button keeps its old slot and the wizard joins the arrows' row, at the left */
     .vnb { right: calc(224px + var(--sr)); }
     .wzb { right: auto; left: calc(12px + var(--sl)); }
@@ -2121,6 +2129,16 @@
   .tmr-b[aria-pressed="false"] { color: #9198a1; border-style: dashed; text-decoration: line-through; }
   .tmr-hint { margin: 0; font: 500 12px/1.4 var(--mono); color: #9198a1; text-align: center; }
   @media (prefers-reduced-motion: reduce) { .tmr-arc { transition: none; } .tmr.over .tmr-n { animation: none; } }
+  /* opening and closing ride a View Transition where the browser has one (skipped under reduced motion or animations
+     off): the timer rises in and sinks away over the live deck, whose own snapshot does not crossfade */
+  .tmr[open] { view-transition-name: cracktro-timer; }
+  @keyframes tmr-in { from { opacity: 0; transform: scale(1.06); } }
+  @keyframes tmr-out { to { opacity: 0; transform: scale(.96); } }
+  ::view-transition-new(cracktro-timer):only-child { animation: tmr-in .34s cubic-bezier(.2, .7, .2, 1) both; }
+  ::view-transition-old(cracktro-timer):only-child { animation: tmr-out .22s cubic-bezier(.4, 0, 1, 1) both; }
+  html.tmr-vt::view-transition-old(root) { display: none; }
+  html.tmr-vt::view-transition-new(root) { animation: none; }
+  @media (prefers-reduced-motion: reduce) { ::view-transition-group(cracktro-timer), ::view-transition-old(cracktro-timer), ::view-transition-new(cracktro-timer) { animation: none; } }
   body.light .tmr { --c: #0969da; background: #f6f8faf0; color: #1f2328; }
   body.light .tmr.paused { --c: #59636e; }
   body.light .tmr.over { --c: #bc4c00; }
@@ -2955,6 +2973,22 @@
     pwb.innerHTML =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="13" height="10" rx="1.5"/><path d="M6 18h5M8.5 14v4"/><rect x="17" y="4" width="5" height="14" rx="1"/><path d="M18.5 8h2M18.5 11h2"/></svg>';
     for (const t of ["touchstart", "touchend"]) pwb.addEventListener(t, e => e.stopPropagation(), { passive: true });
+    // break timer (Ctrl+3): its dock button shows only while kiosk mode runs, which keeps running under the timer
+    const tmb = h("button", {
+      class: "tmb",
+      type: "button",
+      "aria-haspopup": "dialog",
+      "aria-keyshortcuts": "Control+3",
+      "aria-label": "Break timer (Ctrl+3)",
+      title: "Break timer (Ctrl+3)",
+      onclick: e => {
+        e.stopPropagation();
+        openTimer();
+      },
+    });
+    tmb.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M10 2h4M12 2v3"/></svg>';
+    for (const t of ["touchstart", "touchend"]) tmb.addEventListener(t, e => e.stopPropagation(), { passive: true });
     // tour pill (top right, only during a tour): the tour title and position open the map; × shows every slide again.
     // After a jump out of a tour it stays as a way back: it resumes the tour where it was left (B); × forgets it.
     const tourT = h("span", { class: "tourp-t" }),
@@ -3003,8 +3037,9 @@
     // button) erases the slide's drawings and leaves draw mode.
     // Two pointer tools sit beside them and combine with each other and with drawing: the spotlight (Ctrl+4) dims the
     // window except a circle that follows the pointer, and zoom (Ctrl+1, ZoomIt) magnifies the stage around the
-    // pointer, panning as it moves. The wheel zooms while zoomed, else resizes the spotlight; +/- step the zoom and
-    // [/] the spotlight. Esc leaves both first, keeping the drawings.
+    // pointer, panning as it moves until a click fixes the view and enters draw mode (Ctrl+drag draws at once). The
+    // wheel zooms while zoomed, else resizes the spotlight; +/- step the zoom and [/] the spotlight. Esc leaves both
+    // first, keeping the drawings.
     const INK = { r: "#f85149", g: "#3fb950", b: "#4493f8", o: "#ffa657", y: "#ffe135", p: "#db61a2" };
     let inkTool = null,
       inkColor = INK.y,
@@ -3028,7 +3063,7 @@
     const arBtn = inkBtn("ar", "Draw arrows", "Control+2", "Draw arrows (Ctrl+2; Ctrl+Shift+drag anywhere)", '<path d="M19 19 6 6M6 6h8M6 6v8"/>', () => setInk(inkTool === "arrow" ? null : "arrow"));
     const bxBtn = inkBtn("bx", "Draw boxes", "Control+2", "Draw boxes (Ctrl+drag anywhere)", '<rect x="4" y="6" width="16" height="12" rx="1"/>', () => setInk(inkTool === "box" ? null : "box"));
     const spBtn = inkBtn("sp", "Spotlight", "Control+4", "Spotlight: follows the pointer, wheel resizes (Ctrl+4)", '<circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>', () => setSpot(!spotOn));
-    const zmBtn = inkBtn("zm", "Zoom", "Control+1", "Zoom: magnify around the pointer, wheel changes the level (Ctrl+1)", '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.9-4.9M10.5 7.5v6M7.5 10.5h6"/>', () => setZoom(!zoomOn));
+    const zmBtn = inkBtn("zm", "Zoom", "Control+1", "Zoom: magnify around the pointer, click to fix the view and draw, wheel changes the level (Ctrl+1)", '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.9-4.9M10.5 7.5v6M7.5 10.5h6"/>', () => setZoom(!zoomOn));
     const clBtn = inkBtn("cl", "Clear drawings", "Escape", "Clear drawings (Esc)", '<path d="M9 20h11"/><path d="M4.6 15.4 13.4 6.6a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L12 20H9.2z"/><path d="M9 11l5 5"/>', () => inkClear(true));
     // draw mode catches the pointer over the whole window (below the dock), so slides never see the drag
     const inkPad = h("div", { class: "ink-pad", "aria-hidden": "true" });
@@ -3061,6 +3096,8 @@
     let spotOn = false,
       spotR = 240,
       zoomOn = false,
+      zoomFixed = false, // a click fixed the view: the pointer no longer pans it
+      zoomInk = false, // that click entered draw mode, so leaving zoom leaves it too
       zoomLv = 2,
       zoomAt = [W / 2, H / 2],
       zoomT = null,
@@ -3105,6 +3142,10 @@
       on = !!on && !inkBlocked();
       if (on === zoomOn) return;
       zoomOn = on;
+      zoomFixed = false;
+      if (!on && zoomInk) setInk(null);
+      zoomInk = false;
+      document.body.classList.toggle("zooming", on);
       if (on && ptr) zoomAt = zoomFrom(ptr);
       zmBtn.setAttribute("aria-pressed", String(zoomOn));
       paintStage(true);
@@ -3122,8 +3163,8 @@
       e => {
         ptr = [e.clientX, e.clientY];
         if (spotOn) paintSpot();
-        // a drag in progress keeps the view still, so the shape stays under the pointer
-        if (zoomOn && !inkDrag) {
+        // a fixed view or a drag in progress keeps the view still, so the shape stays under the pointer
+        if (zoomOn && !zoomFixed && !inkDrag) {
           zoomAt = zoomFrom(ptr);
           paintStage(false);
         }
@@ -3153,7 +3194,7 @@
       }
       return s.inkEl;
     }
-    // one shape: [tool, colour, x1, y1, x2, y2], drawn as a white outline then the colour, with streamer's widths
+    // one shape: [tool, colour, x1, y1, x2, y2], drawn as a thin white outline then the colour
     function inkShape(g, [tool, color, x1, y1, x2, y2]) {
       const NS = "http://www.w3.org/2000/svg";
       let d, w;
@@ -3162,15 +3203,15 @@
         const len = Math.hypot(x2 - x1, y2 - y1) || 1,
           ux = (x2 - x1) / len,
           uy = (y2 - y1) / len,
-          size = (W / 60) * 3,
+          size = W / 30,
           wx = size / 1.61;
         const p = (a, b) => `${(x1 + ux * a - uy * b).toFixed(1)} ${(y1 + uy * a + ux * b).toFixed(1)}`;
         d = `M${x2.toFixed(1)} ${y2.toFixed(1)}L${p(0, 0)}M${p(size, wx)}L${p(0, 0)}L${p(size, -wx)}`;
-        w = [(W / 60) * 0.8, (W / 60) * 0.7 * 0.8];
+        w = [W / 160, W / 240];
       } else {
         const [l, t, r, b] = [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)].map(v => v.toFixed(1));
         d = `M${l} ${t}H${r}V${b}H${l}Z`;
-        w = [(W / 100 / 0.7) * 0.8, (W / 100) * 0.8];
+        w = [W / 160, W / 240];
       }
       g.replaceChildren(
         ...[
@@ -3228,7 +3269,22 @@
     const inkBlocked = () => kiosk || lobby || fz.open || smp.open || shr.open || tmr.open || wizOpen() || evdOpen();
     inkPad.addEventListener("pointerdown", e => {
       if (e.button !== 0 || inkBlocked()) return;
-      inkStart(e, e.ctrlKey || e.metaKey ? (e.shiftKey ? "arrow" : "box") : inkTool);
+      const ctl = e.ctrlKey || e.metaKey;
+      // ZoomIt: while zoomed, the first click fixes the view and enters draw mode; Ctrl+drag fixes it and draws
+      if (zoomOn && !zoomFixed) {
+        zoomFixed = true;
+        if (!ctl) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!inkTool) {
+            zoomInk = true;
+            setInk("arrow");
+          }
+          return;
+        }
+      }
+      if (!ctl && !inkTool) return;
+      inkStart(e, ctl ? (e.shiftKey ? "arrow" : "box") : inkTool);
     });
     // ZoomIt gestures without draw mode: Ctrl+Shift+drag draws an arrow, Ctrl+drag a box
     stage.addEventListener(
@@ -3352,7 +3408,7 @@
       ksb,
       ccb,
       vcb,
-      ...(EMBED || PRESENTER ? [] : [pwb]),
+      ...(EMBED || PRESENTER ? [] : [pwb, tmb]),
       shBtn,
       moBtn,
       ...(wzBtn ? [wzBtn] : []),
@@ -3899,7 +3955,7 @@
       }
       if (tmr.open) {
         // the modal timer owns the keys, even if focus fell outside it (Escape included)
-        if (!tmr.contains(target)) e.key === "Escape" ? tmr.close() : tmrKey(e);
+        if (!tmr.contains(target)) e.key === "Escape" ? tmrClose() : tmrKey(e);
         return;
       }
       if (fz.open || smp.open || shr.open || wizOpen() || evdOpen()) return; // the search, map, share, wizard and evidence dialogs handle their own keys
@@ -4895,7 +4951,7 @@
         "div",
         { class: "smp-bar" },
         h("h2", { class: "smp-h" }, "Break timer"),
-        h("button", { class: "fz-x", type: "button", "aria-label": "Close timer (Esc)", "aria-keyshortcuts": "Escape Control+3", title: "Close timer (Esc or Ctrl+3)", onclick: () => tmr.close() }, "Esc")
+        h("button", { class: "fz-x", type: "button", "aria-label": "Close timer (Esc)", "aria-keyshortcuts": "Escape Control+3", title: "Close timer (Esc or Ctrl+3)", onclick: () => tmrClose() }, "Esc")
       ),
       h(
         "div",
@@ -4980,16 +5036,67 @@
       else ((tmrLeft = tmrRem()), (tmrPaused = true));
       tmrPaint();
     }
+    // Opening and closing animate as a View Transition where the browser has one; under reduced motion (OS setting,
+    // Q or motion=0), in a hidden tab or without the API the dialog opens and closes at once. The update runs exactly
+    // once; a newer transition skips an older one with an expected AbortError, and the class stays until the last ends.
+    let tmrVtLive = 0;
+    function tmrMotion(/** @type {() => void} */ update) {
+      const d = document;
+      if (typeof d.startViewTransition !== "function" || reducedMotion() || d.hidden) return update();
+      const root = d.documentElement;
+      let ran = false;
+      const once = () => {
+        if (ran) return;
+        ran = true;
+        update();
+      };
+      /** @type {Set<unknown>} */
+      const seen = new Set();
+      const report = (/** @type {unknown} */ e) => {
+        if ((e instanceof DOMException && e.name === "AbortError") || seen.has(e)) return;
+        seen.add(e);
+        console.error("cracktro: timer transition failed", e);
+      };
+      const end = () => {
+        if (--tmrVtLive <= 0) ((tmrVtLive = 0), root.classList.remove("tmr-vt"));
+        try {
+          once();
+        } catch (e) {
+          report(e);
+        }
+      };
+      tmrVtLive++;
+      root.classList.add("tmr-vt");
+      /** @type {ViewTransition} */
+      let vt;
+      try {
+        vt = d.startViewTransition(once);
+      } catch (e) {
+        report(e);
+        end();
+        return;
+      }
+      vt.updateCallbackDone.catch(report);
+      vt.ready.catch(report);
+      vt.finished.then(end, end);
+    }
+    // kiosk mode keeps running under the timer: its rotation holds while the dialog is open (see kioskArm)
     function openTimer(min = tmrMin) {
       if (EMBED || lobby) return;
       for (const d of [fz, smp, shr]) if (d.open) d.close();
-      if (kiosk) setKiosk(false);
       tmrStart(min);
-      if (!tmr.open) tmr.showModal();
       // keys go to the dialog, not the first button, so Space pauses instead of pressing it
-      tmr.focus({ preventScroll: true });
+      const show = () => {
+        if (!tmr.open) tmr.showModal();
+        tmr.focus({ preventScroll: true });
+      };
+      if (tmr.open) show();
+      else tmrMotion(show);
       clearInterval(tmrIv);
       tmrIv = setInterval(tmrPaint, 100);
+    }
+    function tmrClose() {
+      if (tmr.open) tmrMotion(() => tmr.open && tmr.close());
     }
     function tmrKey(e) {
       /** @type {any} */
@@ -4998,7 +5105,14 @@
       if (e.ctrlKey && !e.altKey && !e.metaKey && (e.code === "Digit3" || k === "3")) {
         e.preventDefault();
         e.stopPropagation(); // else the window's Ctrl+3 reopens it
-        tmr.close();
+        tmrClose();
+        return;
+      }
+      if (k === "Escape") {
+        // closed here (not natively) so it can animate; the window must not see it (notes, ink, kiosk take Escape)
+        e.preventDefault();
+        e.stopPropagation();
+        tmrClose();
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey || ((k === " " || k === "Enter") && target.closest?.("button"))) return;
@@ -5008,7 +5122,7 @@
       else if ((k === "r" || k === "R") && !e.repeat) tmrStart(tmrTotal / TMR_MIN);
       else if ((k === "t" || k === "T") && !e.repeat && !tmrTickBtn.hidden) tmrTickToggle();
       else if ((k === "m" || k === "M") && !e.repeat) toggleSound();
-      else return; // Escape closes the dialog natively
+      else return;
       e.preventDefault();
     }
     tmr.addEventListener("keydown", tmrKey);
@@ -5031,6 +5145,8 @@
       /** @type {any} */
       const active = document.activeElement;
       active?.blur?.();
+      // a kiosk slide gets a full dwell after the break
+      kioskArm();
     });
     for (const t of ["touchstart", "touchend"]) tmr.addEventListener(t, e => e.stopPropagation(), { passive: true });
 
@@ -5201,7 +5317,7 @@
           [["R", "G", "B", "O", "Y", "P"], "In draw mode: red, green, blue, orange, yellow or pink"],
           [["E"], "In draw mode: erase the slide's drawings"],
           [["Ctrl+Z", "⌘+Z"], "In draw mode: undo the last shape"],
-          [["Ctrl+1"], "Zoom on or off: magnify around the pointer, which pans the view (or the dock's zoom tool)"],
+          [["Ctrl+1"], "Zoom on or off: magnify around the pointer, which pans the view; click to fix it and draw (or the dock's zoom tool)"],
           [["+", "-"], "While zoomed: zoom in or out (or the wheel)"],
           [["Ctrl+4"], "Spotlight on or off: dim all but a circle at the pointer (or the dock's spotlight tool)"],
           [["[", "]"], "With the spotlight: smaller or larger (or the wheel, when not zoomed)"],

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -624,7 +624,7 @@ func appendContainerMounts(config *RegistryMCPServerConfig, mountsValue any) {
 			config.Mounts = append(config.Mounts, mountStr)
 		}
 	}
-	sort.Strings(mountStrings)
+	slices.Sort(mountStrings)
 	for _, mountStr := range mountStrings {
 		config.Args = append(config.Args, "-v", mountStr)
 	}

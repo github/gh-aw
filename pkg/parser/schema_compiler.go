@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -199,7 +199,7 @@ func GetSafeOutputTypeKeys() ([]string, error) {
 	}
 
 	// Sort keys for consistent ordering
-	sort.Strings(keys)
+	slices.Sort(keys)
 
 	return keys, nil
 }

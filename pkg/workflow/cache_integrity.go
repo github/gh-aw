@@ -4,7 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -110,7 +110,7 @@ func canonicalUserList(users []string) string {
 	deduped := sliceutil.Deduplicate(normalized)
 
 	// Sort
-	sort.Strings(deduped)
+	slices.Sort(deduped)
 
 	return strings.Join(deduped, "\n")
 }
@@ -132,7 +132,7 @@ func canonicalReposScope(repos GitHubReposScope) string {
 		strs[i] = strings.ToLower(repo)
 	}
 	strs = sliceutil.Deduplicate(strs)
-	sort.Strings(strs)
+	slices.Sort(strs)
 	return strings.Join(strs, "\n")
 }
 

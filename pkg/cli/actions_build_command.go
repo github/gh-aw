@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -146,7 +146,7 @@ func getActionDirectories(actionsDir string) ([]string, error) {
 	dirEntries := sliceutil.Filter(entries, func(e os.DirEntry) bool { return e.IsDir() })
 	dirs := sliceutil.Map(dirEntries, func(e os.DirEntry) string { return e.Name() })
 
-	sort.Strings(dirs)
+	slices.Sort(dirs)
 	actionsBuildLog.Printf("Found %d action directories in %s", len(dirs), actionsDir)
 	return dirs, nil
 }

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -265,7 +264,7 @@ func buildSkipAuthorAssociationsCondition(skipAuthorAssociations map[string][]st
 			eventNames = append(eventNames, eventName)
 		}
 	}
-	sort.Strings(eventNames)
+	slices.Sort(eventNames)
 
 	var skipTerms []ConditionNode
 	for _, eventName := range eventNames {

@@ -427,10 +427,21 @@ function extractCreatedItemFromResult(type, result) {
   }
 
   // Non-applied outcomes must not be counted as created resources, even with a URL.
-  if (result.success === false || result.staged === true || result.skipped === true || result.deferred === true || result.cancelled === true || result.deferred_manifest === true || result.delegated === true) return null;
+  if (
+    result.success === false ||
+    result.staged === true ||
+    result.skipped === true ||
+    result.dropped_duplicate === true ||
+    result.deferred === true ||
+    result.cancelled === true ||
+    result.deferred_manifest === true ||
+    result.delegated === true
+  )
+    return null;
 
   // Normalize URL from different result shapes (present for creation types)
-  const url = result.reply_url || result.url || result.projectUrl || result.html_url || result.pull_request_url || result.review_url || result.issue_url || result.autofixUrl || result.commentUrl;
+  const url =
+    result.grouped === true ? result.commentUrl : result.reply_url || result.url || result.projectUrl || result.html_url || result.pull_request_url || result.review_url || result.issue_url || result.autofixUrl || result.commentUrl;
   const number = result.number ?? result.pull_request_number ?? result.prNumber ?? result.issue_number ?? result.itemNumber ?? result.alertNumber;
   const repo = result.repo || result._repo;
   const connector = typeof result.connector === "string" && result.connector ? result.connector : undefined;

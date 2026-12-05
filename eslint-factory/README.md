@@ -262,9 +262,9 @@ Disallow spreading an iterable of unknown size into `Math.min(...)` / `Math.max(
 
 ### `no-map-parseint-callback`
 
-Disallow passing global `parseInt`, `Number.parseInt`, `globalThis.parseInt`, or `window.parseInt` directly to `.map()`, `.flatMap()`, or `Array.from()` as a mapper. These callbacks receive the element index as their second argument, which `parseInt` interprets as the radix. For example, `['1', '2', '3'].map(parseInt)` returns `[1, NaN, NaN]`. Use `.map(value => parseInt(value, 10))` or `Array.from(values, value => parseInt(value, 10))` instead. Do not use `.map(Number)` as a replacement: `Number` converts the whole string (`12px` becomes `NaN`, an empty string becomes `0`, `1.5` stays `1.5`, and `0x10` becomes `16`), while `parseInt(value, 10)` reads a leading decimal integer. The suggestion preserves `thisArg` and any other trailing arguments, including their evaluation. This rule accepts no options.
+Disallow passing global `parseInt`, `Number.parseInt`, `globalThis.parseInt`, `window.parseInt`, or `self.parseInt` directly to `.map()`, `.flatMap()`, or `Array.from()` as a mapper. These callbacks receive the element index as their second argument, which `parseInt` interprets as the radix. For example, `['1', '2', '3'].map(parseInt)` returns `[1, NaN, NaN]`. Use `.map(value => parseInt(value, 10))` or `Array.from(values, value => parseInt(value, 10))` instead. Do not use `.map(Number)` as a replacement: `Number` converts the whole string (`12px` becomes `NaN`, an empty string becomes `0`, `1.5` stays `1.5`, and `0x10` becomes `16`), while `parseInt(value, 10)` reads a leading decimal integer. The suggestion preserves `thisArg` and any other trailing arguments, including their evaluation. This rule accepts no options.
 
-Computed property names are recognized when they are string literals or template literals without substitutions.
+Optional chaining is supported. Computed property names are recognized when they are string literals or template literals without substitutions. Locally shadowed global bindings are ignored.
 
 ### `no-path-startswith-without-separator`
 
@@ -1187,7 +1187,9 @@ while ((match = RE.exec(text)) !== null) process(match);
 
 ### `require-page-counter-increment-in-while-true-loop`
 
-Require a numeric page counter immediately preceding a terminating `while (true)` pagination loop to be incremented or reassigned when used by the loop.
+Require a numeric `let` counter immediately preceding a `while (true)` loop to be incremented or reassigned when used by the loop. The rule only checks block-bodied loops containing a `break` outside nested functions; the break is a heuristic and need not be a pagination exit. Consecutive variable declarations may separate the counter from the loop. The rule checks for an advance anywhere in the loop, not on every control-flow path.
+
+The diagnostic points to the first counter reference in the loop and includes the declaration line. When the body can fall through at its final statement, an optional suggestion adds an increment at the end; review other paths such as `continue` before applying it.
 
 **Flagged form:**
 ```js

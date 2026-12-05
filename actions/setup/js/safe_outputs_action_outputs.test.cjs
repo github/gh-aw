@@ -31,6 +31,14 @@ describe("emitSafeOutputActionOutputs", () => {
     expect(outputs["created_issue_url"]).toBe("https://github.com/owner/repo/issues/42");
   });
 
+  it("emits the canonical issue handle when a duplicate is reused", () => {
+    emitSafeOutputActionOutputs({
+      results: [{ success: true, type: "create_issue", result: { dropped_duplicate: true, number: 42, url: "https://github.com/owner/repo/issues/42" } }],
+    });
+    expect(outputs["created_issue_number"]).toBe("42");
+    expect(outputs["created_issue_url"]).toBe("https://github.com/owner/repo/issues/42");
+  });
+
   it("emits only the first successful create_issue result", () => {
     emitSafeOutputActionOutputs({
       results: [

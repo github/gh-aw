@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -65,7 +65,7 @@ func harborUniqueRuns(runs []ProcessedRun) (map[string]ProcessedRun, []string) {
 	for key := range selected {
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	return selected, keys
 }
 

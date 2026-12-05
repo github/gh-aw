@@ -47,7 +47,6 @@ package workflow
 
 import (
 	"slices"
-	"sort"
 	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -272,7 +271,7 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 				}
 			}
 		}
-		sort.Strings(primaryServers)
+		slices.Sort(primaryServers)
 		config.AgentID = ""
 		config.AgentIDs = []string{"${MCP_GATEWAY_AGENT_ID}"}
 		config.AgentPolicies = map[string]MCPGatewayAgentPolicy{
