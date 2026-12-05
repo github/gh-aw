@@ -193,6 +193,13 @@ its steps, holds, and replays while it is in view.
 Its PDF tab renders all slides, the current view or a tour, optionally limited to printer-style pages
 (`1-5, 8, 11-13`), into one PDF in the browser (each slide at its last step; nothing is uploaded) that
 fits a LinkedIn document post (one page size; warns past 300 pages or 100 MB).
+Its Video tab records the same choice of slides playing in real time (transitions and steps, at a chosen
+pace per step) with the browser's own tab capture: share this tab when the browser asks, and the recording is cropped
+to the stage where supported (Chromium) and encoded as MP4 (H.264) where the browser can, else WebM. Options add the
+band sound, closed captions burned into the picture and the recorded voice track; with captions or voice each slide
+holds until its captions have aired and its voice has finished. Speech synthesis is not captured, so only slides with a
+recorded voice clip speak. Chrome and controls hide during the recording; Esc or the browser's Stop sharing ends it
+early and still saves the file.
 On touch screens, swipe left or right within a band, up or down between bands,
 and pinch in for the slide map. On phones the toolbar dims after a
 few idle seconds and brightens on any touch, key or focus. iPhone Safari offers no

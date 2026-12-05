@@ -3080,6 +3080,82 @@ test.describe("reusable runtime", () => {
     expect(errors).toEqual([]);
   });
 
+  test("records the chosen slides into a video with burned-in captions, then restores the deck", async ({ page }) => {
+    test.setTimeout(90_000);
+    // the browser's share prompt can't be answered headless: a canvas stream stands in for the tab, and the
+    // download link's file is read back instead of saved
+    await page.addInitScript(() => {
+      const w = window as unknown as { saved: { name: string; size: number; type: string } | null; share: string; shared: unknown };
+      w.saved = null;
+      w.share = "ok";
+      const c = document.createElement("canvas");
+      c.width = 64;
+      c.height = 36;
+      navigator.mediaDevices.getDisplayMedia = async options => {
+        w.shared = options;
+        if (w.share !== "ok") throw new DOMException("denied", w.share);
+        const g = c.getContext("2d")!;
+        setInterval(() => g.fillRect(0, 0, 64, 36), 50);
+        return c.captureStream(30);
+      };
+      const click = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () {
+        if (!this.download) return click.call(this);
+        const name = this.download;
+        fetch(this.href)
+          .then(r => r.blob())
+          .then(b => (w.saved = { name, size: b.size, type: b.type }));
+      };
+    });
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?cc#beta");
+    await page.keyboard.press("s");
+    const dialog = page.locator("dialog.shr");
+    await dialog.getByRole("radio", { name: "Video" }).check();
+    await expect(dialog.getByRole("heading", { name: "Record a video" })).toBeVisible();
+    // no recorded voice track: the voice option stays off, since speech synthesis never reaches a tab capture
+    await expect(dialog.getByRole("checkbox", { name: /^Voice/ })).toBeDisabled();
+    const note = dialog.locator(".shr-note:visible");
+    await dialog.locator("#shr-pages").fill("1-2");
+    await dialog.locator("#shr-step").selectOption("1.5");
+    const plain = await note.textContent();
+    await dialog.getByRole("checkbox", { name: /^Captions/ }).check();
+    // captions hold each slide until they have aired, so the estimate grows
+    await expect(note).not.toHaveText(plain!);
+
+    await page.evaluate(() => ((window as unknown as { share: string }).share = "NotAllowedError"));
+    await dialog.getByRole("button", { name: "Record video" }).click();
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText(/^Recording cancelled/);
+    await expect(page).toHaveURL(/#beta$/);
+
+    await page.evaluate(() => ((window as unknown as { share: string }).share = "ok"));
+    await dialog.getByRole("button", { name: "Record video" }).click();
+    await expect(page.locator("body")).toHaveClass(/\brec\b/);
+    await expect(page.locator("body")).toHaveClass(/\bcc-on\b/);
+    await expect(heading(page)).toHaveText("Hello");
+    await expect(page.locator(".dots")).toBeHidden();
+    // the captions air on the stage itself, inside the cropped picture
+    await expect(page.locator(".cc-box")).toContainText("GOOD EVENING", { timeout: 15_000 });
+    // the chrome is off camera and keys can't move the recording
+    await page.keyboard.press("Meta+ArrowRight");
+    await expect(heading(page)).toHaveText("Hello");
+    await expect(heading(page)).toHaveText("Goodbye", { timeout: 30_000 });
+    await expect(page).toHaveTitle(/^● REC 2\/2 · Tiny deck$/);
+    await expect(dialog).toBeVisible({ timeout: 30_000 });
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText(/^Downloaded Tiny deck - pages 1-2\.(mp4|webm) \(2 slides, /);
+    const saved = await page.waitForFunction(() => (window as unknown as { saved: unknown }).saved).then(h => h.jsonValue() as Promise<{ name: string; size: number; type: string }>);
+    expect(saved.name).toMatch(/^Tiny deck - pages 1-2\.(mp4|webm)$/);
+    expect(saved.type).toMatch(/^video\/(mp4|webm)$/);
+    expect(saved.size).toBeGreaterThan(0);
+    // captions requested no audio: neither sound nor voice was chosen
+    expect(await page.evaluate(() => (window as unknown as { shared: { audio: unknown } }).shared.audio)).toBe(false);
+    await expect(page).toHaveTitle("Tiny deck");
+    await expect(page).toHaveURL(/#beta$/);
+    await expect(heading(page)).toHaveText("Beta");
+    await expect(page.locator("body")).not.toHaveClass(/\b(rec|cc-on|kiosk)\b/);
+    await expect(dialog.getByRole("radio", { name: "Video" })).toBeChecked();
+    expect(errors).toEqual([]);
+  });
+
   test("starts kiosk mode with closed captions on, toggles them from the CC button or C, and ends them with kiosk mode", async ({ page }) => {
     await page.clock.install();
     await fakeFullscreen(page);
