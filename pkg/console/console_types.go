@@ -1,5 +1,8 @@
 package console
 
+// InfoPrefix is the marker used for informational console messages.
+const InfoPrefix = "i "
+
 // ErrorPosition represents a position in a source file
 type ErrorPosition struct {
 	File   string

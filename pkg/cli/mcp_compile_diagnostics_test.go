@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -241,6 +242,7 @@ func TestMCPCompileDiagnosticsStreaming(t *testing.T) {
 	}{
 		{"plain", compileDependencyCause + "\n  " + compileDependencyRemediation + "\ncli:test noise +1ms\n", compileDependencyCause + "\n" + compileDependencyRemediation},
 		{"ansi", "\x1b[31m✗ cause\x1b[0m\n  remediation\nℹ cleanup\n", "✗ cause\nremediation"},
+		{"info-progress", "✗ cause\n  remediation\n" + console.FormatInfoMessage("cleanup") + "\n", "✗ cause\nremediation"},
 		{"warning", "⚠ dependency unavailable\n✓ cleanup\n", "⚠ dependency unavailable"},
 		{"warning-continuation", "workflow.md:10: warning: unknown setting\n  update the setting\n  https://docs.example.test/config\n✓ cleanup\n", "workflow.md:10: warning: unknown setting\nupdate the setting\nhttps://docs.example.test/config"},
 		{"warning-error-boundary", "⚠ dependency unavailable\n  remediation\nError: terminal failure\n", "Error: terminal failure"},
@@ -263,12 +265,19 @@ func TestMCPCompileDiagnosticsStreaming(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, 1, n)
 			}
+
 			diagnostics.finishLine()
 			message := diagnostics.failureMessage(errors.New("exit status 1"))
 			assert.True(t, strings.HasPrefix(message, sanitizeMCPUntrustedText(tt.expected)), message)
 			assert.LessOrEqual(t, len(message), maxMCPCompileDiagnosticBytes)
 		})
 	}
+}
+
+func TestIsCompileProgressLineInfo(t *testing.T) {
+	t.Parallel()
+	assert.True(t, isCompileProgressLine(console.FormatInfoMessage("loading configuration")))
+	assert.False(t, isCompileProgressLine("invalid configuration"))
 }
 
 func TestMCPCompileDiagnosticsBoundsAggregateWarnings(t *testing.T) {

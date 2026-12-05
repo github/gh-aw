@@ -220,11 +220,11 @@ func FormatInfoMessageStdout(message string) string {
 
 // FormatInfoMessage formats an informational message for stderr output.
 func FormatInfoMessage(message string) string {
-	return applyStderrStyle(styles.Info, "i ") + message
+	return applyStderrStyle(styles.Info, InfoPrefix) + message
 }
 
 func formatInfoMessageWithTTY(message string, ttyCheck func() bool, environ []string) string {
-	return applyStdoutStyleWithTTY(styles.Info, "i ", ttyCheck, environ) + message
+	return applyStdoutStyleWithTTY(styles.Info, InfoPrefix, ttyCheck, environ) + message
 }
 
 // FormatTableHeaderStderr formats table header text for stderr output.

@@ -71,7 +71,7 @@ func GenerateActionMetadataCommand() error {
 		"close_discussion.cjs",
 	}
 
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("🔍 Generating actions for %d JavaScript modules...", len(targetFiles))))
+	fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Generating actions for %d JavaScript modules...", len(targetFiles))))
 
 	generatedCount := 0
 	generateActionMetadataLog.Printf("Processing %d target JavaScript files in %s", len(targetFiles), jsDir)
@@ -88,7 +88,7 @@ func GenerateActionMetadataCommand() error {
 		}
 		content := string(contentBytes)
 
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("\n📦 Processing: "+filename))
+		fmt.Fprintln(os.Stderr, "\n"+console.FormatInfoMessage("Processing: "+filename))
 
 		// Extract metadata
 		metadata, err := extractActionMetadata(filename, content)
@@ -138,7 +138,7 @@ func GenerateActionMetadataCommand() error {
 		return errors.New("no actions were generated")
 	}
 
-	fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(fmt.Sprintf("\n✨ Successfully generated %d action(s)", generatedCount)))
+	fmt.Fprintln(os.Stderr, "\n"+console.FormatSuccessMessage(fmt.Sprintf("Successfully generated %d action(s)", generatedCount)))
 	fmt.Fprintln(os.Stderr, console.FormatSectionHeader("\nNext steps:"))
 	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("  1. Review the generated action.yml and README.md files"))
 	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("  2. Update dependency mapping in pkg/cli/actions_build_command.go"))

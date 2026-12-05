@@ -294,7 +294,7 @@ func validateOwner(ctx context.Context, ownerType, owner string, verbose bool) e
 		return fmt.Errorf("user '%s' not found or not accessible", owner)
 	}
 
-	console.LogVerbose(verbose, fmt.Sprintf("✓ %s '%s' validated", capitalizeFirst(ownerType), owner))
+	console.LogVerbose(verbose, fmt.Sprintf("%s '%s' validated", capitalizeFirst(ownerType), owner))
 	return nil
 }
 
@@ -330,7 +330,7 @@ func getOwnerNodeId(ctx context.Context, ownerType, owner string, verbose bool) 
 		return "", errors.New("failed to get owner node ID from response")
 	}
 
-	console.LogVerbose(verbose, "✓ Got node ID: "+nodeId)
+	console.LogVerbose(verbose, "Got node ID: "+nodeId)
 	return nodeId, nil
 }
 
@@ -409,7 +409,7 @@ func createProject(ctx context.Context, ownerId, title string, verbose bool) (ma
 		return nil, errors.New("response is missing the 'projectV2' field. Expected the GitHub GraphQL mutation payload to include data.createProjectV2.projectV2. Example: run 'gh auth status' to verify token scopes, then retry the command")
 	}
 
-	console.LogVerbose(verbose, fmt.Sprintf("✓ Project created: #%v", project["number"]))
+	console.LogVerbose(verbose, fmt.Sprintf("Project created: #%v", project["number"]))
 	return project, nil
 }
 
@@ -473,7 +473,7 @@ func linkProjectToRepo(ctx context.Context, projectId, repoSlug string, verbose 
 		return fmt.Errorf("failed to link project to repository: %w", err)
 	}
 
-	console.LogVerbose(verbose, "✓ Linked project to repository "+repoSlug)
+	console.LogVerbose(verbose, "Linked project to repository "+repoSlug)
 	return nil
 }
 

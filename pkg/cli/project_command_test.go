@@ -565,6 +565,20 @@ func TestValidateOwnerUsesStringLoginField(t *testing.T) {
 	}
 }
 
+func TestValidateOwnerVerboseOutput(t *testing.T) {
+	oldRunGHInputContext := projectCommandRunGHInputContext
+	defer func() { projectCommandRunGHInputContext = oldRunGHInputContext }()
+	projectCommandRunGHInputContext = func(context.Context, string, io.Reader, ...string) ([]byte, error) {
+		return []byte(`{}`), nil
+	}
+
+	output := captureStderrForGuardPolicyReportTest(func() {
+		require.NoError(t, validateOwner(context.Background(), "user", "octocat", true))
+	})
+	assert.Contains(t, output, "» User 'octocat' validated")
+	assert.NotContains(t, output, "» ✓")
+}
+
 func TestGetOwnerNodeIdUsesStringLoginField(t *testing.T) {
 	oldRunGHInputContext := projectCommandRunGHInputContext
 	defer func() { projectCommandRunGHInputContext = oldRunGHInputContext }()

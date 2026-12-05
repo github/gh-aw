@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/console"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -130,8 +131,8 @@ cli:audit Using output directory: /tmp/gh-aw/aw-mcp/logs/run-99999999999 +14µs
 		},
 		{
 			name:     "console info message",
-			stderr:   "ℹ loading configuration",
-			expected: "ℹ loading configuration",
+			stderr:   console.FormatInfoMessage("loading configuration") + "\ncli:foo cleanup +1ms",
+			expected: console.FormatInfoMessage("loading configuration"),
 		},
 		{
 			name:     "console warning message",

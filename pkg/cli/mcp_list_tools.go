@@ -83,7 +83,7 @@ func ListToolsForMCP(workflowFile string, mcpServerName string, verbose bool) er
 	mcpListToolsLog.Printf("Found MCP server: name=%s, type=%s", targetConfig.Name, targetConfig.Type)
 
 	// Connect to the MCP server and get its tools
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr(fmt.Sprintf("📡 Connecting to MCP server: %s (%s)",
+	fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr(fmt.Sprintf("Connecting to MCP server: %s (%s)",
 		targetConfig.Name,
 		targetConfig.Type)))
 
@@ -149,7 +149,7 @@ func displayToolsList(info *parser.MCPServerInfo, verbose bool) {
 	}
 
 	fmt.Fprintln(os.Stderr, "")
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr(fmt.Sprintf("🛠️  Available Tools (%d total)", len(info.Tools))))
+	fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr(fmt.Sprintf("Available Tools (%d total)", len(info.Tools))))
 
 	// Configure options based on verbose flag
 	opts := MCPToolTableOptions{

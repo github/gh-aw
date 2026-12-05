@@ -587,7 +587,7 @@ func displayDetailedToolInfo(info *parser.MCPServerInfo, toolName string) {
 		}
 	} else {
 		fmt.Fprintln(os.Stderr)
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("📥 No input schema defined"))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("No input schema defined"))
 	}
 
 	// Display output schema
@@ -601,7 +601,7 @@ func displayDetailedToolInfo(info *parser.MCPServerInfo, toolName string) {
 		}
 	} else {
 		fmt.Fprintln(os.Stderr)
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("📤 No output schema defined"))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("No output schema defined"))
 	}
 
 	fmt.Fprintln(os.Stderr)
@@ -653,7 +653,7 @@ func displayToolAllowanceHint(info *parser.MCPServerInfo) {
 
 		if len(blockedTools) > 3 {
 			fmt.Fprintln(os.Stderr)
-			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("📋 All blocked tools: "+strings.Join(blockedTools, ", ")))
+			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("All blocked tools: "+strings.Join(blockedTools, ", ")))
 		}
 	} else if len(info.Config.Allowed) == 0 {
 		// No explicit allowed list - all tools are allowed by default
@@ -678,5 +678,5 @@ func displayToolAllowanceHint(info *parser.MCPServerInfo) {
 	}
 
 	fmt.Fprintln(os.Stderr)
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("📖 For more information, see: https://github.com/github/gh-aw/blob/main/docs/tools.md"))
+	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("For more information, see: https://github.com/github/gh-aw/blob/main/docs/tools.md"))
 }

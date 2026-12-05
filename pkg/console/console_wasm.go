@@ -73,7 +73,7 @@ func FormatError(err CompilerError) string {
 }
 
 func FormatSuccessMessage(message string) string  { return "✓ " + message }
-func FormatInfoMessage(message string) string     { return "i " + message }
+func FormatInfoMessage(message string) string     { return InfoPrefix + message }
 func FormatTableHeaderStderr(text string) string  { return text }
 func FormatWarningMessage(message string) string  { return "⚠ " + message }
 func FormatErrorMessage(message string) string    { return "✗ " + message }

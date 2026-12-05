@@ -49,7 +49,7 @@ func ActionsBuildCommand() error {
 		}
 	}
 
-	fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(fmt.Sprintf("✨ All actions built successfully (%d actions)", len(actionDirs))))
+	fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(fmt.Sprintf("All actions built successfully (%d actions)", len(actionDirs))))
 	return nil
 }
 
@@ -87,7 +87,7 @@ func ActionsValidateCommand() error {
 		return errors.New("validation failed for one or more actions")
 	}
 
-	fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("✨ All actions valid"))
+	fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("All actions valid"))
 	return nil
 }
 
@@ -108,7 +108,7 @@ func ActionsCleanCommand() error {
 		return nil
 	}
 
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("🧹 Cleaning generated action files"))
+	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Cleaning generated action files"))
 
 	cleanedCount := 0
 	for _, actionName := range actionDirs {
@@ -128,7 +128,7 @@ func ActionsCleanCommand() error {
 		// Do not clean them
 	}
 
-	fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(fmt.Sprintf("✨ Cleanup complete (%d files removed)", cleanedCount)))
+	fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(fmt.Sprintf("Cleanup complete (%d files removed)", cleanedCount)))
 	return nil
 }
 
@@ -202,7 +202,7 @@ func validateActionYml(actionPath string) error {
 func buildAction(actionsDir, actionName string) error {
 	actionsBuildLog.Printf("Building action: %s", actionName)
 
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("\n📦 Building action: "+actionName))
+	fmt.Fprintln(os.Stderr, "\n"+console.FormatInfoMessage("Building action: "+actionName))
 
 	actionPath := filepath.Join(actionsDir, actionName)
 

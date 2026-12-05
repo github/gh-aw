@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -1062,7 +1063,7 @@ func notifyProgress(ctx context.Context, req *mcp.CallToolRequest, progress, tot
 // Falls back to the last non-empty line if no console message is found.
 func extractLastConsoleMessage(stderr string) string {
 	// Console message prefixes used by the console package
-	consoleSymbols := []string{"✗ ", "✓ ", "ℹ ", "⚠ ", "⚡ ", "🔨 ", "❓ ", "🔍 "}
+	consoleSymbols := []string{"✗ ", "✓ ", console.InfoPrefix, "ℹ ", "⚠ ", "⚡ ", "🔨 ", "❓ ", "🔍 "}
 
 	var lastConsole string
 	var lastLine string

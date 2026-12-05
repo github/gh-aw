@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/stringutil"
 )
 
@@ -288,7 +289,7 @@ func isCompileDebugLine(line string) bool {
 }
 
 func isCompileProgressLine(line string) bool {
-	for _, prefix := range []string{"✓", "ℹ", "⚠", "⚡", "🔨", "❓", "🔍", "Progress:"} {
+	for _, prefix := range []string{"✓", console.InfoPrefix, "ℹ", "⚠", "⚡", "🔨", "❓", "🔍", "Progress:"} {
 		if strings.HasPrefix(line, prefix) {
 			return true
 		}
