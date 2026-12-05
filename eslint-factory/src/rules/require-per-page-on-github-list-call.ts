@@ -1,4 +1,4 @@
-import { ESLintUtils, TSESTree } from "@typescript-eslint/utils";
+import { ASTUtils, ESLintUtils, TSESTree } from "@typescript-eslint/utils";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
 
@@ -34,6 +34,47 @@ export const requirePerPageOnGithubListCallRule = createRule({
   },
   defaultOptions: [],
   create(context) {
+    type PageSize = "absent" | "undefined" | "possiblySet";
+    const cache = new Map<TSESTree.Node, PageSize>();
+
+    function pageSize(node: TSESTree.Expression): PageSize {
+      const cached = cache.get(node);
+      if (cached) return cached;
+      // Break cycles while resolving nested spreads.
+      cache.set(node, "possiblySet");
+      const result = inspect(node);
+      cache.set(node, result);
+      return result;
+    }
+
+    function inspect(node: TSESTree.Expression): PageSize {
+      if (node.type === "MemberExpression" && node.object.type === "Identifier" && node.object.name === "context" && ASTUtils.getPropertyName(node) === "repo") return "absent";
+      if (node.type === "Identifier") {
+        const variable = ASTUtils.findVariable(context.sourceCode.getScope(node), node);
+        const def = variable?.defs[0];
+        if (!variable || variable.defs.length !== 1 || def?.type !== "Variable" || def.node.id.type !== "Identifier" || !def.node.init || def.parent.parent.type === "ExportNamedDeclaration") return "possiblySet";
+        // A binding used only in object spreads cannot mutate or expose the original object.
+        if (variable.references.some(ref => !ref.init && !(ref.identifier.parent.type === "SpreadElement" && ref.identifier.parent.parent.type === "ObjectExpression"))) return "possiblySet";
+        return pageSize(def.node.init);
+      }
+      if (node.type !== "ObjectExpression") return "possiblySet";
+      // The last property (including one copied by a spread) wins.
+      for (let i = node.properties.length - 1; i >= 0; i--) {
+        const property = node.properties[i];
+        if (property.type === "SpreadElement") {
+          const spread = pageSize(property.argument);
+          if (spread !== "absent") return spread;
+        } else {
+          const key = ASTUtils.getPropertyName(property);
+          if (key === null) return "possiblySet";
+          if (key !== "per_page") continue;
+          const value = property.value;
+          return (value.type === "Identifier" && value.name === "undefined") || (value.type === "UnaryExpression" && value.operator === "void") ? "undefined" : "possiblySet";
+        }
+      }
+      return "absent";
+    }
+
     return {
       CallExpression(node: TSESTree.CallExpression) {
         const method = isRestListCallee(node.callee);
@@ -44,15 +85,7 @@ export const requirePerPageOnGithubListCallRule = createRule({
         if (arg.type !== "ObjectExpression") {
           return;
         }
-        // A spread may supply per_page; stay conservative.
-        if (arg.properties.some(p => p.type === "SpreadElement")) {
-          return;
-        }
-        const perPageProperty = arg.properties.find(p => p.type === "Property" && ((!p.computed && p.key.type === "Identifier" && p.key.name === "per_page") || (p.key.type === "Literal" && p.key.value === "per_page")));
-        const hasUndefinedPerPage =
-          perPageProperty?.type === "Property" &&
-          ((perPageProperty.value.type === "Identifier" && perPageProperty.value.name === "undefined") || (perPageProperty.value.type === "UnaryExpression" && perPageProperty.value.operator === "void"));
-        if (!perPageProperty || hasUndefinedPerPage) {
+        if (pageSize(arg) !== "possiblySet") {
           context.report({ node: node.callee, messageId: "missingPerPage", data: { method } });
         }
       },

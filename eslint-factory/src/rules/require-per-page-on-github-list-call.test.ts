@@ -17,12 +17,29 @@ describe("require-per-page-on-github-list-call", () => {
         `async function f() { await github.rest.actions.listWorkflowRuns({ owner, repo, per_page: MAX }); }`,
         `async function f() { await github.rest.repos.listLanguages({ owner, repo }); }`,
         `async function f() { await github.rest.issues.listComments({ ...base }); }`,
+        `const base = { per_page: 100 }; github.rest.issues.listComments({ per_page: undefined, ...base, ...context.repo });`,
+        `const base = { ...unknown }; github.rest.issues.listComments({ ...context.repo, ...base });`,
+        `const base = {}; base.per_page = 100; github.rest.issues.listComments({ ...base });`,
+        `const base = {}; function f(base) { github.rest.issues.listComments({ ...base }); }`,
+        `const base = { [key]: 100 }; github.rest.issues.listComments({ ...base });`,
         `async function f() { await github.rest.issues.listComments(params); }`,
         `async function f() { await github.rest.issues.get({ owner, repo, issue_number: 1 }); }`,
         `async function f() { await github.paginate(github.rest.issues.listComments, { owner, repo }); }`,
         `async function f() { await list.listItems({ owner }); }`,
       ],
       invalid: [
+        {
+          code: `const base = { owner, repo }; const options = { ...base }; github.rest.issues.listComments({ ...options, issue_number: 1 });`,
+          errors: [{ messageId: "missingPerPage" }],
+        },
+        {
+          code: `const repo = context.repo; github.rest.issues.listComments({ ...repo });`,
+          errors: [{ messageId: "missingPerPage" }],
+        },
+        {
+          code: `github.rest.issues.listComments({ per_page: 100, ...{ per_page: void 0 } });`,
+          errors: [{ messageId: "missingPerPage" }],
+        },
         {
           code: `async function f() { await github.rest.actions.listWorkflowRunArtifacts({ owner, repo, run_id: 1 }); }`,
           errors: [{ messageId: "missingPerPage", data: { method: "actions.listWorkflowRunArtifacts" } }],
