@@ -293,6 +293,12 @@ describe("context research graders", () => {
   });
 
   it("reports measured zero totals without inventing rates with a zero denominator", () => {
+    expectGrades([coverage()], {
+      "context-depth-work": 0,
+      "total-conversation-tokens": 0,
+      "peak-context-tokens": null,
+      "mean-context-tokens": null,
+    });
     expectGrades([coverage(), inference("zero", 0, 0, { contextWindowTokens: 500 })], {
       "context-depth-work": 0,
       "output-weighted-context-depth": null,

@@ -94,7 +94,7 @@ function analyzeContextEfficiency({ inferences, taskInferences }) {
   let allInputs = !!inferences?.length;
   let allFinals = allInputs;
   let allCapacities = allInputs;
-  let exactWork = allInputs;
+  let exactWork = inferences !== null;
   let sumInputs = 0n;
   let peak = 0;
   let work = 0n;
@@ -120,7 +120,7 @@ function analyzeContextEfficiency({ inferences, taskInferences }) {
 
   const lastBySegment = new Map();
   const segmentByConversation = new Map();
-  let allSegments = !!taskInferences?.length;
+  let allSegments = taskInferences !== null;
   let allGrowthInputs = allSegments;
   let growth = 0n;
   let transitions = 0;
