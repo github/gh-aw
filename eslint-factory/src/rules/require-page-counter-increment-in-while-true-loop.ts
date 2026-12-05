@@ -1,6 +1,12 @@
-import { ESLintUtils, TSESTree } from "@typescript-eslint/utils";
+import { ESLintUtils, TSESLint, TSESTree } from "@typescript-eslint/utils";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
+
+type FunctionNode = TSESTree.FunctionDeclaration | TSESTree.FunctionExpression | TSESTree.ArrowFunctionExpression;
+type Variable = TSESLint.Scope.Variable;
+
+const BREAKABLE_TYPES = new Set<string>(["ForStatement", "ForInStatement", "ForOfStatement", "WhileStatement", "DoWhileStatement", "SwitchStatement"]);
+const FUNCTION_TYPES = new Set<string>(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
 
 export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
   name: "require-page-counter-increment-in-while-true-loop",
@@ -17,8 +23,7 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
   defaultOptions: [],
   create(context) {
     const assignments: TSESTree.AssignmentExpression[] = [];
-    const breaks: TSESTree.BreakStatement[] = [];
-    const functions: (TSESTree.FunctionDeclaration | TSESTree.FunctionExpression | TSESTree.ArrowFunctionExpression)[] = [];
+    const functions: FunctionNode[] = [];
     const identifiers: TSESTree.Identifier[] = [];
     const updates: TSESTree.UpdateExpression[] = [];
     const sourceCode = context.sourceCode;
@@ -31,47 +36,94 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
       return functions.some(fn => isWithin(fn, loop.body) && isWithin(node, fn));
     }
 
-    function getCountersImmediatelyBefore(loop: TSESTree.WhileStatement): TSESTree.VariableDeclarator[] {
-      const parent = loop.parent;
-      if (parent?.type !== "BlockStatement" && parent?.type !== "Program") return [];
+    function isNonReferenceIdentifier(identifier: TSESTree.Identifier): boolean {
+      const parent = identifier.parent;
+      if ((parent?.type === "LabeledStatement" || parent?.type === "BreakStatement" || parent?.type === "ContinueStatement") && parent.label === identifier) return true;
+      return (parent?.type === "Property" && parent.key === identifier && !parent.computed && !parent.shorthand) || (parent?.type === "MemberExpression" && parent.property === identifier && !parent.computed);
+    }
 
-      const index = parent.body.indexOf(loop);
-      const counters: TSESTree.VariableDeclarator[] = [];
-      for (let i = index - 1; i >= 0; i--) {
-        const statement = parent.body[i];
-        if (statement?.type !== "VariableDeclaration") break;
-        if (statement.kind === "let") {
-          counters.unshift(...statement.declarations.filter(declaration => declaration.id.type === "Identifier" && declaration.init?.type === "Literal" && typeof declaration.init.value === "number"));
-        }
+    function resolveVariable(identifier: TSESTree.Identifier): Variable | null {
+      if (isNonReferenceIdentifier(identifier)) return null;
+      for (let scope: TSESLint.Scope.Scope | null = sourceCode.getScope(identifier); scope; scope = scope.upper) {
+        const variable = scope.set.get(identifier.name);
+        if (variable) return variable;
+      }
+      return null;
+    }
+
+    function isCounterIdentifier(identifier: TSESTree.Identifier, counter: Variable): boolean {
+      return identifier.name === counter.name && resolveVariable(identifier) === counter;
+    }
+
+    // Returns the declarator of a numeric `let`/`var` counter declared before the loop in the
+    // same function scope, provided it is not reassigned between its declaration and the loop.
+    function getCounterDeclarator(variable: Variable, loop: TSESTree.WhileStatement): TSESTree.VariableDeclarator | null {
+      if (variable.defs.length !== 1) return null;
+      const def = variable.defs[0];
+      if (def.type !== "Variable") return null;
+      const declarator = def.node as TSESTree.VariableDeclarator;
+      const declaration = def.parent as TSESTree.VariableDeclaration | null;
+      if (!declaration || (declaration.kind !== "let" && declaration.kind !== "var")) return null;
+      if (declarator.id.type !== "Identifier" || declarator.init?.type !== "Literal" || typeof declarator.init.value !== "number") return null;
+      if (declarator.range[1] > loop.range[0]) return null;
+      if (variable.scope.variableScope !== sourceCode.getScope(loop).variableScope) return null;
+
+      const hasInterveningWrite = variable.references.some(ref => ref.isWrite() && !ref.init && ref.identifier.range[0] >= declarator.range[1] && ref.identifier.range[1] <= loop.range[0]);
+      return hasInterveningWrite ? null : declarator;
+    }
+
+    function getCounters(loop: TSESTree.WhileStatement): Map<Variable, TSESTree.VariableDeclarator> {
+      const counters = new Map<Variable, TSESTree.VariableDeclarator>();
+      const seen = new Set<Variable>();
+      for (const identifier of identifiers) {
+        if (!isWithin(identifier, loop.body)) continue;
+        const variable = resolveVariable(identifier);
+        if (!variable || seen.has(variable)) continue;
+        seen.add(variable);
+        const declarator = getCounterDeclarator(variable, loop);
+        if (declarator) counters.set(variable, declarator);
       }
       return counters;
     }
 
-    function isCounterIdentifier(identifier: TSESTree.Identifier, counter: TSESTree.VariableDeclarator): boolean {
-      if (
-        (identifier.parent?.type === "Property" && identifier.parent.key === identifier && !identifier.parent.computed && !identifier.parent.shorthand) ||
-        (identifier.parent?.type === "MemberExpression" && identifier.parent.property === identifier && !identifier.parent.computed)
-      ) {
+    // A loop terminates when its body contains a `break` bound to the loop itself, or a
+    // `return`/`throw` outside nested functions. Breaks bound to nested loops, switches,
+    // or labels declared inside the body do not exit the loop, nor do throws caught locally.
+    function hasLoopExit(loop: TSESTree.WhileStatement): boolean {
+      const visitorKeys = sourceCode.visitorKeys as Record<string, readonly string[] | undefined>;
+
+      function visit(node: TSESTree.Node, inNestedBreakable: boolean, innerLabels: readonly string[], inCatchingTry: boolean): boolean {
+        if (FUNCTION_TYPES.has(node.type)) return false;
+        switch (node.type) {
+          case "ReturnStatement":
+            return true;
+          case "ThrowStatement":
+            return !inCatchingTry;
+          case "BreakStatement":
+            return node.label ? !innerLabels.includes(node.label.name) : !inNestedBreakable;
+          case "TryStatement":
+            return (
+              visit(node.block, inNestedBreakable, innerLabels, inCatchingTry || node.handler !== null) ||
+              (node.handler !== null && visit(node.handler, inNestedBreakable, innerLabels, inCatchingTry)) ||
+              (node.finalizer !== null && visit(node.finalizer, inNestedBreakable, innerLabels, inCatchingTry))
+            );
+          default:
+            break;
+        }
+
+        const childBreakable = inNestedBreakable || BREAKABLE_TYPES.has(node.type);
+        const childLabels = node.type === "LabeledStatement" ? [...innerLabels, node.label.name] : innerLabels;
+        for (const key of visitorKeys[node.type] ?? []) {
+          const value = (node as unknown as Record<string, unknown>)[key];
+          const children = Array.isArray(value) ? value : [value];
+          for (const child of children) {
+            if (child && typeof child === "object" && typeof (child as TSESTree.Node).type === "string" && visit(child as TSESTree.Node, childBreakable, childLabels, inCatchingTry)) return true;
+          }
+        }
         return false;
       }
 
-      const counterIdentifier = counter.id as TSESTree.Identifier;
-      const counterVariable = sourceCode.getDeclaredVariables(counter).find(variable => variable.identifiers.includes(counterIdentifier));
-      if (!counterVariable || identifier.name !== counterIdentifier.name) return false;
-
-      for (let scope: ReturnType<typeof sourceCode.getScope> | null = sourceCode.getScope(identifier); scope; scope = scope.upper) {
-        const variable = scope.set.get(identifier.name);
-        if (variable) return variable === counterVariable;
-      }
-      return false;
-    }
-
-    function hasCounterReference(loop: TSESTree.WhileStatement, counter: TSESTree.VariableDeclarator): boolean {
-      return identifiers.some(node => isWithin(node, loop.body) && isCounterIdentifier(node, counter));
-    }
-
-    function hasBreak(loop: TSESTree.WhileStatement): boolean {
-      return breaks.some(node => isWithin(node, loop.body) && !isInNestedFunction(node, loop));
+      return visit(loop.body, false, [], false);
     }
 
     function isNonPositiveNumericLiteral(node: TSESTree.Expression): boolean {
@@ -80,14 +132,14 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
       return false;
     }
 
-    function isCounterAdvanceAssignment(node: TSESTree.AssignmentExpression, counter: TSESTree.VariableDeclarator): boolean {
+    function isCounterAdvanceAssignment(node: TSESTree.AssignmentExpression, counter: Variable): boolean {
       if (node.operator === "+=") return !isNonPositiveNumericLiteral(node.right);
       if (node.operator !== "=") return false;
       if (node.right.type === "Literal" || (node.right.type === "Identifier" && isCounterIdentifier(node.right, counter))) return false;
       return node.right.type !== "BinaryExpression" || node.right.operator !== "-" || ![node.right.left, node.right.right].some(operand => operand.type === "Identifier" && isCounterIdentifier(operand, counter));
     }
 
-    function hasCounterAdvance(loop: TSESTree.WhileStatement, counter: TSESTree.VariableDeclarator): boolean {
+    function hasCounterAdvance(loop: TSESTree.WhileStatement, counter: Variable): boolean {
       return (
         updates.some(node => node.operator === "++" && node.argument.type === "Identifier" && isCounterIdentifier(node.argument, counter) && isWithin(node, loop.body) && !isInNestedFunction(node, loop)) ||
         assignments.some(node => node.left.type === "Identifier" && isCounterIdentifier(node.left, counter) && isCounterAdvanceAssignment(node, counter) && isWithin(node, loop.body) && !isInNestedFunction(node, loop))
@@ -100,9 +152,6 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
       },
       ArrowFunctionExpression(node) {
         functions.push(node);
-      },
-      BreakStatement(node) {
-        breaks.push(node);
       },
       FunctionDeclaration(node) {
         functions.push(node);
@@ -117,15 +166,14 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
         updates.push(node);
       },
       "WhileStatement:exit"(node) {
-        if (node.test.type !== "Literal" || node.test.value !== true || node.body.type !== "BlockStatement" || !hasBreak(node)) return;
+        if (node.test.type !== "Literal" || node.test.value !== true || node.body.type !== "BlockStatement" || !hasLoopExit(node)) return;
 
-        for (const counter of getCountersImmediatelyBefore(node)) {
-          const name = (counter.id as TSESTree.Identifier).name;
-          if (hasCounterReference(node, counter) && !hasCounterAdvance(node, counter)) {
+        for (const [counter, declarator] of getCounters(node)) {
+          if (!hasCounterAdvance(node, counter)) {
             context.report({
-              node: counter,
+              node: declarator,
               messageId: "requirePageCounterIncrement",
-              data: { name },
+              data: { name: counter.name },
             });
           }
         }

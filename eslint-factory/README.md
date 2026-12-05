@@ -1187,7 +1187,10 @@ while ((match = RE.exec(text)) !== null) process(match);
 
 ### `require-page-counter-increment-in-while-true-loop`
 
-Require a numeric page counter immediately preceding a terminating `while (true)` pagination loop to be incremented or reassigned when used by the loop.
+Require a numeric page counter used by a terminating `while (true)` pagination loop to be incremented or reassigned inside the loop.
+
+- A loop terminates when its body contains a `break` bound to the loop itself, or a `return`/`throw` outside nested functions. A `break` bound to a nested loop, `switch`, or inner label does not count, nor does a `throw` caught by a `try` inside the loop.
+- Counters are resolved via scope: any `let` or `var` variable referenced in the loop, declared before it in the same function with a numeric-literal initialiser and not reassigned between its declaration and the loop. The declaration does not need to be adjacent to the loop.
 
 **Flagged form:**
 ```js
@@ -1195,6 +1198,13 @@ let page = 1;
 while (true) {
   const { data } = await github.rest.issues.listComments({ page });
   if (data.length === 0) break;
+}
+
+let page = 1;
+core.info("Fetching comments");
+while (true) {
+  const { data } = await github.rest.issues.listComments({ page });
+  if (data.length === 0) return out;
 }
 ```
 

@@ -25,6 +25,17 @@ describe("require-page-counter-increment-in-while-true-loop", () => {
         `let page = 1; while (true) { const page = 1; api({ page: 1 }); break; }`,
         `let page = 1; const perPage = 100; while (true) { api({ page, perPage }); if (done) break; page++; }`,
         `const perPage = 100; let page = 1; while (true) { api({ page, perPage }); if (done) break; page++; }`,
+        `let page = 1; while (true) { api({ page }); for (const item of items) { if (item) break; } page++; }`,
+        `let page = 1; while (true) { api({ page }); switch (kind) { case 1: break; } page++; }`,
+        `let page = 1; while (true) { api({ page }); for (const item of items) { if (item) break; } }`,
+        `let page = 1; while (true) { api({ page }); switch (kind) { case 1: break; } }`,
+        `let page = 1; while (true) { api({ page }); inner: for (;;) { break inner; } }`,
+        `let page = 1; while (true) { api({ page }); items.forEach(() => { return; }); }`,
+        `let page = 1; while (true) { api({ page }); try { throw new Error("x"); } catch {} }`,
+        `async function f() { let page = 1; while (true) { const { data } = await api({ page }); if (data.length === 0) return out; page++; } }`,
+        `let page = 1; page = 2; while (true) { api({ page }); if (done) break; }`,
+        `const page = 1; while (true) { api({ page }); if (done) break; }`,
+        `let page = 1; function f() { while (true) { api({ page }); if (done) break; } }`,
       ],
       invalid: [
         {
@@ -61,6 +72,34 @@ describe("require-page-counter-increment-in-while-true-loop", () => {
         },
         {
           code: `let page = 1; const perPage = 100; while (true) { api({ page, perPage }); if (done) break; }`,
+          errors: [{ messageId: "requirePageCounterIncrement", data: { name: "page" } }],
+        },
+        {
+          code: `async function f() { let page = 1; while (true) { const { data } = await api({ page }); if (data.length === 0) return out; } }`,
+          errors: [{ messageId: "requirePageCounterIncrement", data: { name: "page" } }],
+        },
+        {
+          code: `let page = 1; while (true) { const { data } = api({ page }); if (data.length === 0) throw new Error("done"); }`,
+          errors: [{ messageId: "requirePageCounterIncrement", data: { name: "page" } }],
+        },
+        {
+          code: `let page = 1; core.info("start"); if (verbose) log(); while (true) { api({ page }); if (done) break; }`,
+          errors: [{ messageId: "requirePageCounterIncrement", data: { name: "page" } }],
+        },
+        {
+          code: `var page = 1; while (true) { api({ page }); if (done) break; }`,
+          errors: [{ messageId: "requirePageCounterIncrement", data: { name: "page" } }],
+        },
+        {
+          code: `let page = 1, other = foo(); while (true) { api({ page, other }); if (done) break; }`,
+          errors: [{ messageId: "requirePageCounterIncrement", data: { name: "page" } }],
+        },
+        {
+          code: `let page = 1; outer: while (true) { api({ page }); for (const item of items) { if (item) break outer; } }`,
+          errors: [{ messageId: "requirePageCounterIncrement", data: { name: "page" } }],
+        },
+        {
+          code: `let page = 1; while (true) { api({ page }); for (const item of items) { if (item) break; } if (done) break; }`,
           errors: [{ messageId: "requirePageCounterIncrement", data: { name: "page" } }],
         },
       ],
