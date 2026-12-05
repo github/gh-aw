@@ -145,7 +145,7 @@ func TestRoutingLearningObserveAddsWriterAndJudge(t *testing.T) {
 	assert.Equal(t, offJobs, onJobs, "observe must not change any other job")
 
 	assert.Equal(t, []any{"activation", "agent", "conclusion"}, writer["needs"])
-	assert.Equal(t, "always() && needs.agent.result != 'skipped'", writer["if"])
+	assert.Equal(t, "${{ github.run_attempt == 1 && (always() && needs.agent.result != 'skipped') }}", writer["if"])
 	assert.Equal(t, map[string]any{"actions": "read", "contents": "write"}, writer["permissions"])
 	assert.NotContains(t, writer, "concurrency")
 	env := stepEnv(t, writer, "push_routing_history")

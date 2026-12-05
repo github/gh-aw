@@ -29,7 +29,7 @@ if: "${{ github.run_attempt == 1 && (always()) }}"
 ```
 
 - `guardWorkflowReruns` runs after job finalization in `buildJobsAndValidate`, so it covers all jobs in the job manager, including custom jobs and reusable callers.
-- Jobs without an existing condition receive `${{ github.run_attempt == 1 }}`.
+- Jobs without an existing condition receive `${{ github.run_attempt == 1 && success() }}`, preserving the implicit success gate.
 - Compiled jobs are skipped when `github.run_attempt` is greater than `1`. Operators are directed to start a new workflow run instead of re-running jobs.
 - Documentation in `common-issues.md` describes the skipped rerun behavior and the need to recompile after upgrading.
 

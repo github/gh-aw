@@ -151,7 +151,7 @@ func TestWorkQueueIssuesCompilationUsesExistingJobs(t *testing.T) {
 	require.Equal(t, baseline["on"], enabled["on"])
 	activation := jobs["activation"].(map[string]any)
 	conclusion := jobs["conclusion"].(map[string]any)
-	require.Equal(t, "always()", conclusion["if"])
+	require.Equal(t, "${{ github.run_attempt == 1 && (always()) }}", conclusion["if"])
 	activationPerms := activation["permissions"].(map[string]any)
 	require.Equal(t, "write", activationPerms["contents"])
 	require.NotContains(t, activationPerms, "issues")

@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"os/exec"
@@ -772,7 +773,10 @@ func evaluateTestExpression(t *testing.T, expr *actionslanguageservice.Expressio
 	t.Helper()
 	switch expr.Kind {
 	case "literal":
-		value, _ := expr.Token.Value.(string)
+		if value, ok := expr.Token.Value.(bool); ok {
+			return testExpressionValue{value: fmt.Sprint(value), isBoolean: true}
+		}
+		value := fmt.Sprint(expr.Token.Value)
 		return testExpressionValue{value: value}
 	case "group":
 		return evaluateTestExpression(t, expr.Child(0), contexts)
@@ -808,7 +812,7 @@ func evaluateTestExpression(t *testing.T, expr *actionslanguageservice.Expressio
 
 func evaluateTestCondition(t *testing.T, expr string, contexts map[string]string) bool {
 	t.Helper()
-	parsed, err := actionslanguageservice.ParseSyntax(expr)
+	parsed, err := actionslanguageservice.ParseSyntax(stripExpressionWrapper(expr))
 	require.NoError(t, err)
 	return evaluateTestExpression(t, parsed, contexts).isTruthy()
 }

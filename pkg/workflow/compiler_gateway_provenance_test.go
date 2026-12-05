@@ -67,7 +67,7 @@ jobs:
 	require.Contains(t, compiled.Jobs, gatewayProvenanceJobName)
 	gate := compiled.Jobs[gatewayProvenanceJobName]
 	assert.Empty(t, gate.Needs)
-	assert.Equal(t, "${{ github.run_attempt == 1 }}", gate.If)
+	assert.Equal(t, "${{ github.run_attempt == 1 && success() }}", gate.If)
 	assert.Nil(t, gate.Environment)
 	assert.Equal(t, map[string]string{"contents": "read"}, gate.Permissions)
 	assert.Equal(t, map[string]string{
@@ -106,7 +106,11 @@ jobs:
 			assert.Contains(t, job.Needs, gatewayAdmissionJobName, name)
 			assert.Contains(t, job.If, "needs.gateway_admission.result == 'success' && needs.gateway_admission.outputs.verified == 'true'", name)
 		}
-		assert.True(t, strings.HasPrefix(job.If, "${{ github.run_attempt == 1 && (needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true'"), "%s: %s", name, job.If)
+		assert.Contains(t, job.If, "github.run_attempt == 1", name)
+		assert.Contains(t, job.If, "needs.gateway_provenance.result == 'success'", name)
+		assert.Contains(t, job.If, "needs.gateway_provenance.outputs.verified == 'true'", name)
+		_, err := ParseExpression(stripExpressionWrapper(job.If))
+		require.NoError(t, err, name)
 		assert.True(t, strings.HasSuffix(strings.TrimSpace(job.If), "}}"), "%s: %s", name, job.If)
 		assert.Equal(t, strings.TrimSpace(job.If), job.If, "trailing scalar text must not turn the gate into a truthy string: %s", name)
 	}
@@ -215,7 +219,7 @@ func TestGatewayProvenanceRejectsInterpolatedConditions(t *testing.T) {
 		"contains('${{ text }}', 'text')",
 		"contains('can''t}}', '}}')",
 	} {
-		assert.True(t, isGatewayProvenanceCondition(condition), condition)
+		assert.True(t, isSingleActionsCondition(condition), condition)
 	}
 }
 

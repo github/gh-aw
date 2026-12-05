@@ -380,7 +380,7 @@ Test development job controls.
 		for _, name := range []string{"push_repo_memory", "push_custom"} {
 			require.Contains(t, compiled.Jobs, name)
 			if enabled {
-				assert.Equal(t, "${{ !always() }}", compiled.Jobs[name]["if"], name)
+				assert.Equal(t, "${{ github.run_attempt == 1 && (!always()) }}", compiled.Jobs[name]["if"], name)
 			} else {
 				assert.NotEqual(t, false, compiled.Jobs[name]["if"], name)
 			}

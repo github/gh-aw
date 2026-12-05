@@ -19,6 +19,12 @@ func stripExpressionWrapper(expression string) string {
 	return expr
 }
 
+// Interpolation could turn a false condition into a nonempty, truthy string.
+func isSingleActionsCondition(condition string) bool {
+	expression, err := actionslanguageservice.ParseSyntax(condition)
+	return err == nil && expression != nil
+}
+
 // ParseExpression adapts the official grammar to the condition optimizer's
 // existing nodes. Non-logical operands retain their original source spelling.
 func ParseExpression(source string) (ConditionNode, error) {
