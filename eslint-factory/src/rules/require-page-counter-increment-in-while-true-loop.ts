@@ -102,14 +102,58 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
     function isCounterAdvanceAssignment(node: TSESTree.AssignmentExpression, counter: TSESTree.VariableDeclarator): boolean {
       if (node.operator === "+=") return !isNonPositiveNumericLiteral(node.right);
       if (node.operator !== "=") return false;
-      if (node.right.type === "Literal" || (node.right.type === "Identifier" && isCounterIdentifier(node.right, counter))) return false;
-      return node.right.type !== "BinaryExpression" || node.right.operator !== "-" || ![node.right.left, node.right.right].some(operand => operand.type === "Identifier" && isCounterIdentifier(operand, counter));
+      return isCounterAdvanceValue(node.right, counter);
+    }
+
+    function isCounterAdvanceValue(node: TSESTree.Expression, counter: TSESTree.VariableDeclarator): boolean {
+      if (node.type === "Literal" || (node.type === "Identifier" && isCounterIdentifier(node, counter))) return false;
+      return node.type !== "BinaryExpression" || node.operator !== "-" || ![node.left, node.right].some(operand => operand.type === "Identifier" && isCounterIdentifier(operand, counter));
+    }
+
+    function propertyKey(node: TSESTree.Property): string | undefined {
+      if (!node.computed && node.key.type === "Identifier") return node.key.name;
+      if (node.key.type === "Literal") return String(node.key.value);
+      return undefined;
+    }
+
+    function patternAdvancesCounter(node: TSESTree.Node, value: TSESTree.Expression | null | undefined, counter: TSESTree.VariableDeclarator): boolean {
+      switch (node.type) {
+        case "Identifier":
+          return isCounterIdentifier(node, counter) && value !== null && (value === undefined || isCounterAdvanceValue(value, counter));
+        case "ObjectPattern":
+          return node.properties.some(property => {
+            if (property.type !== "Property") return patternAdvancesCounter(property, value, counter);
+            let assignedValue: TSESTree.Expression | null | undefined;
+            if (value?.type === "ObjectExpression" && value.properties.every(candidate => candidate.type === "Property" && candidate.kind === "init" && propertyKey(candidate) !== undefined) && propertyKey(property) !== undefined) {
+              const assignedProperty = [...value.properties].reverse().find(candidate => candidate.type === "Property" && propertyKey(candidate) === propertyKey(property));
+              assignedValue = assignedProperty?.type === "Property" ? (assignedProperty.value as TSESTree.Expression) : null;
+            }
+            return patternAdvancesCounter(property.value, assignedValue, counter);
+          });
+        case "ArrayPattern":
+          return node.elements.some((element, index) => {
+            if (element === null) return false;
+            const assignedValue = value?.type === "ArrayExpression" && !value.elements.some(candidate => candidate?.type === "SpreadElement") ? (value.elements[index] ?? null) : undefined;
+            return patternAdvancesCounter(element, assignedValue?.type === "SpreadElement" ? undefined : assignedValue, counter);
+          });
+        case "AssignmentPattern":
+          return patternAdvancesCounter(node.left, value === null ? node.right : value, counter);
+        case "RestElement":
+          return patternAdvancesCounter(node.argument, undefined, counter);
+        default:
+          return false;
+      }
+    }
+
+    function isCounterReassignment(node: TSESTree.AssignmentExpression, counter: TSESTree.VariableDeclarator): boolean {
+      if (node.left.type === "Identifier") return isCounterIdentifier(node.left, counter) && isCounterAdvanceAssignment(node, counter);
+      return (node.left.type === "ObjectPattern" || node.left.type === "ArrayPattern") && patternAdvancesCounter(node.left, node.right, counter);
     }
 
     function hasCounterAdvance(loop: TSESTree.WhileStatement, counter: TSESTree.VariableDeclarator): boolean {
       return (
         updates.some(node => node.operator === "++" && node.argument.type === "Identifier" && isCounterIdentifier(node.argument, counter) && isWithin(node, loop.body) && !isInNestedFunction(node, loop)) ||
-        assignments.some(node => node.left.type === "Identifier" && isCounterIdentifier(node.left, counter) && isCounterAdvanceAssignment(node, counter) && isWithin(node, loop.body) && !isInNestedFunction(node, loop))
+        assignments.some(node => isCounterReassignment(node, counter) && isWithin(node, loop.body) && !isInNestedFunction(node, loop))
       );
     }
 

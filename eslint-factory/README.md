@@ -270,9 +270,11 @@ Optional chaining is supported. Computed property names are recognized when they
 
 Disallow `value.startsWith(root)` where `root` is a bare `path.resolve()`/`path.join()`/`path.normalize()` result (directly or via a single-assignment variable). `/work/repo-evil` passes a `startsWith("/work/repo")` check. Compare against `root.endsWith(path.sep) ? root : root + path.sep` (plus `=== root`) or use `path.relative()` and reject `relative === ".."`, `relative.startsWith(".." + path.sep)`, or `path.isAbsolute(relative)`.
 
-The rule resolves `path` and `node:path` imports and `require()` bindings, including aliases, destructured methods and separators, and `posix` and `win32` variants. It recognizes `path.join()` when its last argument, or `path.normalize()` when its argument, ends syntactically in a compatible path separator binding or a string or template literal ending in `/` for generic and POSIX paths, or `\` for explicit `win32` paths. It also recognizes these terminators as the last operand of a `+` expression. `path.resolve()` is always treated as bare. This is a conservative syntactic check: it does not prove that earlier `path.join()` arguments are nonempty, and it flags forward-slash terminators for `win32` even though Node normalizes them.
+The rule does not restrict the receiver: even a URL or log line is reported when compared against a bare path result, because the receiver's type and purpose cannot be reliably determined syntactically.
 
-For direct calls on a path module binding, the rule suggests appending the matching separator. The suggestion excludes the root itself and may double a separator already present at a filesystem root; handle those cases separately.
+The rule resolves `path` and `node:path` imports and `require()` bindings, including aliases, destructured methods and separators, and `posix` and `win32` variants. It recognizes `path.join()` when its last argument, or `path.normalize()` when its argument, ends syntactically in a compatible path separator binding or a string or template literal ending in `/` for generic and POSIX paths, or `\` for explicit `win32` paths. It also recognizes these terminators as the last operand of a `+` expression. A single literal `/` passed to generic or POSIX `path.resolve()` is recognized as a filesystem root. Other `path.resolve()` calls are treated as bare. This is a conservative syntactic check: it does not prove that earlier `path.join()` arguments are nonempty, and it flags forward-slash terminators for `win32` even though Node normalizes them. A root-relative Windows path can also prefix UNC paths; use a drive-qualified resolved path for containment.
+
+For direct calls on a path module binding, the rule suggests adding the matching separator only when missing, evaluating the path call once. The suggestion excludes a non-root directory itself; allow equality separately when needed.
 
 ### `no-split-filter-trim-without-trim-map`
 
@@ -463,6 +465,8 @@ Why: without an abort signal, a stalled network call can block the action until 
 - `fetch(url, { method: "GET" });`
 - `const options = { method: "GET" }; fetch(url, options);`
 - `fetch(url, { signal: null });`
+- `fetch(url, { ...options, signal: null });`
+- `const fetch = require("node-fetch"); fetch(url);`
 - `globalThis.fetch(url, { method: "GET" });`
 
 **Not flagged:**
@@ -473,7 +477,7 @@ Why: without an abort signal, a stalled network call can block the action until 
 - `fetch(url, { ...options });` (spread may already include `signal`)
 - `obj.fetch(url);` (only global `fetch` calls are in scope)
 
-The rule inspects same-scope `const` object initializers only when the binding has no other uses that could mutate or expose the object. Object spreads remain permissive. Choose an appropriate timeout for the request, following the `AbortSignal.timeout(...)` convention in `actions/setup/js`.
+The rule checks imported, required, and global-object-destructured `fetch` bindings but ignores locally defined function shadows. It inspects same-scope `const` object initializers only when the binding has no other uses that could mutate or expose the object. Object spreads remain permissive unless a later explicit nullish `signal` overrides them. Choose an appropriate timeout for the request, following the `AbortSignal.timeout(...)` convention in `actions/setup/js`.
 
 ### `require-fs-io-try-catch`
 
@@ -1210,6 +1214,8 @@ while (true) {
 }
 ```
 
+Destructuring reassignments such as `({ nextPage: page } = res)` or `[page] = [page + 1]` also count as reassigning the counter. Statically known destructured values use the same reset, self-assignment, and subtraction checks as plain assignments. `for…in` / `for…of` heads do not count as advancement because the collection may be empty or contain non-advancing values.
+
 ### `require-http-response-error-listener`
 
 Require the response object passed to `http.request()` / `http.get()` / `https.request()` / `https.get()` callbacks to register an `'error'` event listener.
@@ -1376,7 +1382,7 @@ Require validation of dynamic values passed to `new Date(...)` before calling `t
 
 ### `require-per-page-on-github-list-call`
 
-Require an explicit `per_page` value on Octokit REST `list*` calls whose endpoints support pagination. `repos.listLanguages` is excluded because it returns all languages and does not accept `per_page`. Statically undefined values such as `per_page: undefined` and `per_page: void 0` are also reported; dynamic values are allowed.
+Require an explicit `per_page` value on Octokit REST `list*` calls whose endpoints support pagination. `repos.listLanguages` is excluded because it returns all languages and does not accept `per_page`. Statically invalid values such as `per_page: undefined`, `per_page: void 0`, `per_page: null`, and `per_page: 0` are also reported; dynamic values are allowed.
 
 The rule checks spreads of local object literals and `context.repo`. It does not report a call if an unresolved spread might supply `per_page`. Set the rule option `{ checkPaginate: true }` to also check `github.paginate(listMethod, options)`. This check is off by default: pagination retrieves all pages, but the default page size of 30 can require more requests.
 

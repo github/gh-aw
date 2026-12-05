@@ -3080,6 +3080,180 @@ test.describe("reusable runtime", () => {
     expect(errors).toEqual([]);
   });
 
+  test("records the chosen slides into a video with burned-in captions, then restores the deck", async ({ page }) => {
+    test.setTimeout(90_000);
+    // the browser's share prompt and save picker can't be answered headless: a canvas stream stands in for the tab,
+    // and the picker hands back a file whose writes are read back instead of saved
+    await page.addInitScript(() => {
+      const w = window as unknown as { saved: { name: string; size: number; type: string } | null; share: string; shared: unknown };
+      w.saved = null;
+      w.share = "ok";
+      const c = document.createElement("canvas");
+      c.width = 64;
+      c.height = 36;
+      navigator.mediaDevices.getDisplayMedia = async options => {
+        w.shared = options;
+        if (w.share !== "ok") throw new DOMException("denied", w.share);
+        const g = c.getContext("2d")!;
+        setInterval(() => g.fillRect(0, 0, 64, 36), 50);
+        return c.captureStream(30);
+      };
+      (window as unknown as { showSaveFilePicker: unknown }).showSaveFilePicker = async ({ suggestedName }: { suggestedName: string }) => ({
+        name: suggestedName,
+        createWritable: async () => ({
+          write: async (b: Blob) => (w.saved = { name: suggestedName, size: b.size, type: b.type }),
+          close: async () => {},
+        }),
+      });
+    });
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?cc#beta");
+    await page.keyboard.press("s");
+    const dialog = page.locator("dialog.shr");
+    await dialog.getByRole("radio", { name: "Video" }).check();
+    await expect(dialog.getByRole("heading", { name: "Record a video" })).toBeVisible();
+    // no recorded voice track: the voice option stays off, since speech synthesis never reaches a tab capture
+    await expect(dialog.getByRole("checkbox", { name: /^Voice/ })).toBeDisabled();
+    const note = dialog.locator(".shr-note:visible");
+    await dialog.locator("#shr-pages").fill("1-2");
+    const paced = await note.textContent();
+    await dialog.locator("#shr-step").selectOption("1.5");
+    // the estimate follows the chosen pace before anything is recorded
+    await expect(note).not.toHaveText(paced!);
+    const plain = await note.textContent();
+    await dialog.getByRole("checkbox", { name: /^Captions/ }).check();
+    // captions hold each slide until they have aired, so the estimate grows
+    await expect(note).not.toHaveText(plain!);
+
+    await page.evaluate(() => ((window as unknown as { share: string }).share = "NotAllowedError"));
+    await dialog.getByRole("button", { name: "Record video" }).click();
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText(/^Recording cancelled/);
+    await expect(page).toHaveURL(/#beta$/);
+
+    await page.evaluate(() => ((window as unknown as { share: string }).share = "ok"));
+    await dialog.getByRole("button", { name: "Record video" }).click();
+    await expect(page.locator("body")).toHaveClass(/\brec\b/);
+    await expect(page.locator("body")).toHaveClass(/\bcc-on\b/);
+    await expect(heading(page)).toHaveText("Hello");
+    await expect(page.locator(".dots")).toBeHidden();
+    // the captions air on the stage itself, inside the cropped picture
+    await expect(page.locator(".cc-box")).toContainText("GOOD EVENING", { timeout: 15_000 });
+    // the chrome is off camera and keys can't move the recording
+    await page.keyboard.press("Meta+ArrowRight");
+    await expect(heading(page)).toHaveText("Hello");
+    await expect(heading(page)).toHaveText("Goodbye", { timeout: 30_000 });
+    await expect(page).toHaveTitle(/^● REC 2\/2 · Tiny deck$/);
+    await expect(dialog).toBeVisible({ timeout: 30_000 });
+    // the recording waits in the dialog, playable, until Save video… writes it where the reader chooses
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText(/^Recorded Tiny deck - pages 1-2\.webm \(2 slides, .*Save video… to choose where it goes/);
+    await expect(dialog.locator("video.shr-vid")).toHaveAttribute("src", /^blob:/);
+    await expect(dialog.getByRole("button", { name: "Save video…" })).toBeFocused();
+    expect(await page.evaluate(() => (window as unknown as { saved: unknown }).saved)).toBeNull();
+    await dialog.getByRole("button", { name: "Save video…" }).click();
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText("Saved Tiny deck - pages 1-2.webm in the folder you chose.");
+    const saved = await page.waitForFunction(() => (window as unknown as { saved: unknown }).saved).then(h => h.jsonValue() as Promise<{ name: string; size: number; type: string }>);
+    expect(saved.name).toBe("Tiny deck - pages 1-2.webm");
+    expect(saved.type).toBe("video/webm");
+    expect(saved.size).toBeGreaterThan(0);
+    // captions requested no audio: neither sound nor voice was chosen
+    expect(await page.evaluate(() => (window as unknown as { shared: { audio: unknown } }).shared.audio)).toBe(false);
+    await expect(page).toHaveTitle("Tiny deck");
+    await expect(page).toHaveURL(/#beta$/);
+    await expect(heading(page)).toHaveText("Beta");
+    await expect(page.locator("body")).not.toHaveClass(/\b(rec|cc-on|kiosk)\b/);
+    await expect(dialog.getByRole("radio", { name: "Video" })).toBeChecked();
+    await dialog.getByRole("button", { name: "Discard" }).click();
+    await expect(dialog.locator(".shr-vo")).toBeHidden();
+    await expect(dialog.locator("video.shr-vid")).not.toHaveAttribute("src");
+    expect(errors).toEqual([]);
+  });
+
+  test("records live narration from the chosen microphone into the video", async ({ page }) => {
+    test.setTimeout(60_000);
+    // headless browsers have no microphones: two fake inputs, labelled once permission is granted, play a tone
+    await page.addInitScript(() => {
+      const w = window as unknown as { asked: unknown[]; mics: MediaStreamTrack[]; mic: string; recorded: number };
+      w.asked = [];
+      w.mics = [];
+      w.mic = "ok";
+      w.recorded = -1;
+      let granted = false;
+      const tone = () => {
+        const ac = new AudioContext();
+        const out = ac.createMediaStreamDestination();
+        const o = ac.createOscillator();
+        o.connect(out);
+        o.start();
+        return out.stream;
+      };
+      const md = navigator.mediaDevices;
+      md.enumerateDevices = async () =>
+        (granted
+          ? [
+              { kind: "audioinput", deviceId: "default", label: "Default - Desk mic" },
+              { kind: "audioinput", deviceId: "desk", label: "Desk mic" },
+              { kind: "audioinput", deviceId: "usb", label: "USB mic" },
+              { kind: "videoinput", deviceId: "cam", label: "Camera" },
+            ]
+          : [{ kind: "audioinput", deviceId: "", label: "" }]) as MediaDeviceInfo[];
+      md.getUserMedia = async constraints => {
+        w.asked.push(constraints);
+        if (w.mic !== "ok") throw new DOMException("denied", w.mic);
+        granted = true;
+        const s = tone();
+        w.mics.push(...s.getAudioTracks());
+        return s;
+      };
+      const c = document.createElement("canvas");
+      c.width = 64;
+      c.height = 36;
+      md.getDisplayMedia = async () => {
+        const g = c.getContext("2d")!;
+        setInterval(() => g.fillRect(0, 0, 64, 36), 50);
+        return c.captureStream(30);
+      };
+      const Recorder = window.MediaRecorder;
+      window.MediaRecorder = class extends Recorder {
+        constructor(s: MediaStream, o?: MediaRecorderOptions) {
+          super(s, o);
+          w.recorded = s.getAudioTracks().length;
+        }
+      };
+    });
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html#beta");
+    await page.keyboard.press("s");
+    const dialog = page.locator("dialog.shr");
+    await dialog.getByRole("radio", { name: "Video" }).check();
+    const mic = dialog.getByRole("checkbox", { name: /^Microphone/ });
+    const pick = dialog.locator("#shr-mic");
+    await expect(mic).not.toBeChecked();
+    await expect(pick).toBeHidden();
+    // ticking it asks once for permission, so the picker can name each input
+    await mic.check();
+    await expect(pick.locator("option")).toHaveText(["Default microphone", "Desk mic", "USB mic"]);
+    await pick.selectOption("usb");
+    expect(await page.evaluate(() => localStorage.getItem("aw-mic"))).toBe("usb");
+    await dialog.locator("#shr-pages").fill("1");
+    await dialog.locator("#shr-step").selectOption("1.5");
+
+    await page.evaluate(() => ((window as unknown as { mic: string }).mic = "NotAllowedError"));
+    await dialog.getByRole("button", { name: "Record video" }).click();
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText("Recording cancelled: the microphone was not allowed.");
+    await expect(page.locator("body")).not.toHaveClass(/\brec\b/);
+
+    await page.evaluate(() => ((window as unknown as { mic: string }).mic = "ok"));
+    await dialog.getByRole("button", { name: "Record video" }).click();
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText(/^Recorded Tiny deck - pages 1\.webm/, { timeout: 30_000 });
+    const w = await page.evaluate(() => {
+      const v = window as unknown as { asked: unknown[]; mics: MediaStreamTrack[]; recorded: number };
+      return { asked: v.asked.at(-1), recorded: v.recorded, live: v.mics.filter(t => t.readyState === "live").length };
+    });
+    expect(w.asked).toEqual({ audio: { deviceId: { exact: "usb" }, echoCancellation: true, noiseSuppression: true } });
+    // the narration is the recording's audio, and the microphone is released afterwards
+    expect(w.recorded).toBe(1);
+    expect(w.live).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
   test("starts kiosk mode with closed captions on, toggles them from the CC button or C, and ends them with kiosk mode", async ({ page }) => {
     await page.clock.install();
     await fakeFullscreen(page);

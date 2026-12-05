@@ -11,7 +11,7 @@ This document maps concepts from Steve Yegge's **Gastown** multi-agent orchestra
 
 ### Key Insight
 
-Gastown addresses a critical challenge in multi-agent AI development: **coordinating 20-30 concurrent agents with persistent work state that survives crashes and restarts**. While gh-aw focuses on GitHub Actions-based automation with single-agent workflows, Gastown's concepts provide a roadmap for future enhancements in multi-agent orchestration, state persistence, and workflow composition.
+Gastown addresses the challenge of coordinating multiple agents in multi-agent AI development: **coordinating 20-30 concurrent agents with persistent work state that survives crashes and restarts**. While gh-aw focuses on GitHub Actions-based automation with single-agent workflows, Gastown's concepts provide a roadmap for future enhancements in multi-agent orchestration, state persistence, and workflow composition.
 
 ---
 
@@ -19,7 +19,7 @@ Gastown addresses a critical challenge in multi-agent AI development: **coordina
 
 ### Gastown Architecture
 
-```
+```text
 Town (~/gt/)              Workspace root
 ├── Mayor                 Global coordinator (cross-rig orchestration)
 ├── Deacon                Daemon process (lifecycle, plugin execution)
@@ -38,7 +38,7 @@ Town (~/gt/)              Workspace root
 
 ### GitHub Agentic Workflows Architecture
 
-```
+```text
 Repository
 ├── .github/workflows/    Agentic workflow markdown files
 │   ├── workflow.md       Natural language workflow definition
@@ -111,7 +111,7 @@ Repository
 Agents wake up, check their hook (persistent work queue), and autonomously execute any pending work. This enables:
 - **Crash Recovery**: Work persists on hooks; new agents pick up where crashed agents left off
 - **Autonomous Execution**: No waiting for commands; agents self-propel through work
-- **Scalability**: 20-30 agents can run concurrently without manual coordination
+- **Concurrency**: The design targets 20-30 concurrently running agents with automated coordination
 
 **gh-aw Equivalent**: Event-driven triggers with stateless execution
 
@@ -151,7 +151,7 @@ on:
 
 **gh-aw Equivalent**:
 
-```
+```text
 Workflow .md → Compilation → .lock.yml → GitHub Actions → Workflow Run
 ```
 
@@ -172,7 +172,7 @@ Workflow .md → Compilation → .lock.yml → GitHub Actions → Workflow Run
 - **Distributed**: Issues stored as JSONL in `.beads/` directory
 - **Versioned**: Git tracks all changes to issues
 - **Agent-Optimized**: JSON output, dependency tracking, auto-ready detection
-- **Zero Conflict**: Hash-based IDs (`bd-a1b2`) prevent merge collisions
+- **Reduced conflicts**: Hash-based IDs (`bd-a1b2`) reduce merge collisions
 - **Compaction**: Semantic memory decay summarizes old closed tasks
 - **Hierarchical**: Epic → Task → Subtask structure (`bd-a3f8.1.1`)
 
@@ -201,7 +201,7 @@ safe-outputs:
 |--------|-------|---------------|
 | **Storage** | Local `.beads/` JSONL files | GitHub cloud database |
 | **IDs** | Hash-based `bd-a1b2` | Sequential `#123` |
-| **Merge Conflicts** | Zero conflicts (hash-based) | Potential conflicts on forks |
+| **Merge Conflicts** | Fewer conflicts (hash-based IDs) | Potential conflicts on forks |
 | **Dependency Graph** | Native support (`bd dep`) | Manual labels/references |
 | **Agent Access** | Direct file access | API with rate limits |
 | **Compaction** | Semantic summarization | No built-in compaction |
@@ -577,7 +577,7 @@ Use HTML details/summary for collapsible sections:
 - No composition/extension
 - No parameterization
 - No versioning
-- Simple concatenation
+- Plain concatenation of imported files
 
 ### 6.3 Comparison
 
@@ -614,9 +614,9 @@ Use HTML details/summary for collapsible sections:
 6. Continues from test step
 
 **Benefits**:
-- Zero work loss on agent crash
+- Work state is retained when an agent crashes
 - Any agent can continue work
-- Scales to many agents per task
+- Supports multiple agents per task
 - Supports long-running workflows (days/weeks)
 
 ### 7.2 gh-aw Execution Model
@@ -746,7 +746,7 @@ Autonomously discovers and claims available work:
 - Autonomous work discovery (like `bd ready`)
 - Work queue persistence (via GitHub Issues)
 - Progress tracking (via labels)
-- Scales to multiple concurrent agents
+- Supports multiple concurrent agents
 
 ---
 
@@ -903,8 +903,8 @@ Based on patterns from Gastown, here are recommended enhancements for gh-aw:
 
 ## 11. Key Takeaways
 
-### What gh-aw Does Well
-- **Security First**: Strict mode, safe-outputs, sandboxed execution
+### Current Strengths of gh-aw
+- **Security controls**: Strict mode, safe-outputs, sandboxed execution
 - **GitHub Integration**: Native GitHub Actions, API access, authentication
 - **Event-Driven**: Trigger system for automation
 - **Declarative**: Natural language markdown workflows
@@ -947,7 +947,7 @@ Based on patterns from Gastown, here are recommended enhancements for gh-aw:
 
 ## 12. Conclusion
 
-Gastown provides a mature architecture with established patterns for multi-agent coordination with persistent state and crash recovery. While gh-aw and Gastown target different use cases (GitHub Actions vs local multi-agent orchestration), understanding Gastown's patterns reveals opportunities for gh-aw evolution:
+Gastown provides an architecture with established patterns for multi-agent coordination with persistent state and crash recovery. While gh-aw and Gastown target different use cases (GitHub Actions vs local multi-agent orchestration), understanding Gastown's patterns reveals opportunities for gh-aw evolution:
 
 1. **State Persistence**: Enable workflows to survive crashes and resume from checkpoints
 2. **Multi-Agent Orchestration**: Coordinate multiple concurrent workflows with structured handoffs
