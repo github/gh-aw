@@ -188,7 +188,7 @@ function normalizeRuntimeEvent(component, record, relativePath = "") {
 /**
  * @param {string} content
  * @param {string} engine
- * @param {{render?: boolean}} [options]
+ * @param {{render?: boolean, exitCode?: number}} [options]
  * @returns {SessionEvent[]}
  */
 function parseEngineSession(content, engine, options = {}) {
@@ -325,9 +325,10 @@ function collectUnifiedSession({
     warnings.push({ type: "session.collection_warning", data: { path: relative, code, ...(line !== undefined ? { line } : {}) } });
   };
   const isEvidenceError = error => error instanceof Error && "code" in error && (error.code === ERR_VALIDATION || error.code === ERR_PARSE);
-  const parseFallback = (content, sourceEngine, file) => {
+  /** @param {string} content @param {string} sourceEngine @param {string} file @param {number} [fallbackExitCode] */
+  const parseFallback = (content, sourceEngine, file, fallbackExitCode) => {
     try {
-      return parseEngineSession(content, sourceEngine, { render });
+      return parseEngineSession(content, sourceEngine, { render, exitCode: fallbackExitCode });
     } catch (error) {
       if (sourceEngine !== "langgraph" || !isEvidenceError(error)) throw error;
       incompleteSources.add(file);
@@ -623,6 +624,16 @@ function collectUnifiedSession({
   // Masks can be registered in stdio even when native session events are preferred.
   const stdioContent = !protectedSessionCapture && exists(stdio) ? read(stdio) : "";
   const canonical = path.join(rootDir, "agent-session.jsonl");
+  const exitFile = path.join(rootDir, "agent_execution_exit_code.txt");
+  /** @param {{ignoreFailures?: boolean}} [options] */
+  const readAgentExitCode = ({ ignoreFailures = engine === "pi" } = {}) => {
+    try {
+      return exists(exitFile) ? parseAgentExitCode(read(exitFile)) : undefined;
+    } catch (error) {
+      if (!ignoreFailures) throw error;
+      return undefined;
+    }
+  };
   const native = protectedSessionCapture ? [] : walk(path.join(rootDir, "sandbox/agent/logs/copilot-session-state")).filter(file => path.basename(file) === "events.jsonl");
   let agentEvents = add(canonical, "agent", "agent", undefined);
   const canonicalSource = sources.find(source => source.component === "agent" && source.path === "agent-session.jsonl");
@@ -751,7 +762,9 @@ function collectUnifiedSession({
     const file = choose(["sandbox/agent/logs/pi-streaming.jsonl", "pi-streaming.jsonl", "agent-stdio.log"]);
     if (file) {
       const content = read(file);
-      const parsed = parseFallback(content, engine ?? (file.endsWith("pi-streaming.jsonl") ? "pi" : "custom"), file);
+      const sourceEngine = engine ?? (file.endsWith("pi-streaming.jsonl") ? "pi" : "custom");
+      const piExitCode = sourceEngine === "pi" && path.basename(file) === "pi-streaming.jsonl" ? readAgentExitCode({ ignoreFailures: true }) : undefined;
+      const parsed = parseFallback(content, sourceEngine, file, piExitCode);
       const events =
         engine === "copilot" || native.length
           ? deduplicateCopilotFallback(
@@ -793,6 +806,16 @@ function collectUnifiedSession({
           }
         }
         sources.push({ component: "harness", phase, path: path.relative(rootDir, retryFile), events: retryEvents });
+        if (phase === "agent" && engine === "pi" && data.attemptResults.length > 1) {
+          const piPaths = new Set(["agent-session.jsonl", "sandbox/agent/logs/pi-streaming.jsonl", "pi-streaming.jsonl"]);
+          const piSources = sources.filter(source => source.component === "agent" && source.phase === "agent" && piPaths.has(source.path));
+          for (const piSource of piSources) {
+            piSource.events = piSource.events.filter(event => event.type !== "context.coverage");
+            const piPath = path.join(rootDir, piSource.path);
+            incompleteSources.add(piPath);
+            report(piPath, "pi_harness_retries_incomplete", undefined);
+          }
+        }
         if (phase === "agent" && !protectedSessionCapture && engine) {
           const segments = parseHarnessAttempts(stdioContent, engine, data.attemptResults, (content, sourceEngine) => parseFallback(content, sourceEngine, stdio));
           if (segments) {
@@ -971,7 +994,6 @@ function collectUnifiedSession({
   const executionAgentSources = finalCopilotSource ? agentSources.filter(source => !copilotSources.has(source) || source === finalCopilotSource) : agentSources;
   const diagnosticSources = [...executionAgentSources.filter(source => source.path === "agent-errors.jsonl"), ...executionAgentSources.filter(source => source.path !== "agent-errors.jsonl")];
   const executionObservations = diagnosticSources.flatMap(source => source.events.filter(isAgentExecutionEvent).map(event => event.data));
-  const exitFile = path.join(rootDir, "agent_execution_exit_code.txt");
   const executionSource = sources.find(source => source.component === "execution" && source.phase === "agent");
   const executionEvidence = executionSource?.events[0]?.data;
   const observedExit = executionEvidence?.exitCode ?? executionEvidence?.exit_code;
@@ -1030,6 +1052,8 @@ function collectUnifiedSession({
     return event.data.method === "GET" && event.data.endpoint === "/models" && typeof data.upstream_host === "string" && FIREWALL_AUTH_PROVIDER_HOSTS[0].pattern.test(data.upstream_host);
   });
   const authCategories = copilotAuthErrors.length ? ["authentication_failed", "copilot_authentication_failed", ...(modelCatalogFailed ? ["copilot_models_authentication_failed"] : [])] : [];
+  const hasPiSource = sources.some(source => source.component === "agent" && ["sandbox/agent/logs/pi-streaming.jsonl", "pi-streaming.jsonl"].includes(source.path));
+  const actualExitCode = readAgentExitCode({ ignoreFailures: engine === "pi" || hasPiSource });
   const execution = collectAgentExecution({
     content: stdioContent,
     ...(engine === "aider" ? { rawSourceEngine: "aider" } : {}),
@@ -1048,9 +1072,12 @@ function collectUnifiedSession({
     ],
     categories: authCategories,
     suppressCopilotAuthDiagnostics,
-    ...(exists(exitFile) ? { exitCode: parseAgentExitCode(read(exitFile)) } : exitCode !== undefined ? { exitCode: validateAgentExitCode(exitCode) } : {}),
+    ...(actualExitCode !== undefined ? { exitCode: actualExitCode } : exitCode !== undefined ? { exitCode: validateAgentExitCode(exitCode) } : {}),
   });
-  for (const source of agentSources) source.events = source.events.filter(event => event.type !== "agent.execution");
+  const contextSourceIncomplete = agentSources.some(source => incompleteSources.has(path.join(rootDir, source.path)) || source.events.some(event => event.type === "session.collection_warning"));
+  for (const source of agentSources) {
+    source.events = source.events.filter(event => event.type !== "agent.execution" && !(contextSourceIncomplete && event.type === "context.coverage"));
+  }
   if (execution) {
     const primary = executionObservations.length
       ? (agentSources.find(source => source.path === "agent-errors.jsonl")?.path ?? finalCopilotSource?.path ?? agentSources[0]?.path)
@@ -1266,16 +1293,18 @@ function writeUnifiedSession(options = {}) {
   }
 }
 
-/** @param {{rootDir?: string, engine?: string, outputPath?: string, executionIdentity?: {runId?: string, runAttempt: number}, jobDurations?: Record<string, number>, graders?: any[], customGraderIds?: string[]}} [options] @returns {Promise<void>} */
+/** @param {{rootDir?: string, engine?: string, outputPath?: string, executionIdentity?: {runId?: string, runAttempt: number}, jobDurations?: Record<string, number>, graders?: any[], customGraderIds?: string[], onSessionWritten?: (sessionPath: string) => Promise<void>}} [options] @returns {Promise<void>} */
 async function main(options = {}) {
   const jobDurations = options.jobDurations ?? (await require("./workflow_job_durations.cjs").collectJobDurations({ warn: message => global.core.warning(message) }));
   const { readGraderManifestEnvironment, publishGraderSummary } = require("./grader_artifacts.cjs");
   const manifest = options.graders === undefined ? readGraderManifestEnvironment() : { graders: options.graders };
   const executionIdentity = options.executionIdentity ?? { runId: process.env.GITHUB_RUN_ID, runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT) };
+  const outputPath = options.outputPath ?? path.join(options.rootDir ?? "/tmp/gh-aw", "usage/aw_session.jsonl");
   // Only the conclusion job has the final job results the routing verdict needs.
-  const events = writeUnifiedSession({ ...options, executionIdentity, jobDurations, graders: manifest.graders, customGraderIds: options.customGraderIds ?? manifest.customGraders, routingObservation: true });
+  const events = writeUnifiedSession({ ...options, outputPath, executionIdentity, jobDurations, graders: manifest.graders, customGraderIds: options.customGraderIds ?? manifest.customGraders, routingObservation: true });
+  await options.onSessionWritten?.(outputPath);
   const { publishUnifiedSessionSummary } = require("./unified_session_render.cjs");
-  await publishUnifiedSessionSummary(options.outputPath ?? path.join(options.rootDir ?? "/tmp/gh-aw", "usage/aw_session.jsonl"));
+  await publishUnifiedSessionSummary(outputPath);
   await publishGraderSummary(events);
 }
 

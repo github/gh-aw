@@ -40,6 +40,10 @@ The [grader evidence catalog](/gh-aw/experimental/grader-catalog/) gives the for
 populations and evidence requirements for recorded-session diagnostics. It
 also identifies research proposals that are **not** registered workflow IDs.
 
+The opt-in [context research graders](/gh-aw/experimental/context-research-graders/)
+measure context efficiency, compaction, and historical retrieval without
+additional inference.
+
 ## Configuration
 
 Override thresholds, disable defaults, or enable additional registered built-ins:

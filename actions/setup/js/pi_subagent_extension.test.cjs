@@ -30,10 +30,11 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-function launcher(message, code = 0) {
+function launcher(message, code = 0, precedingRecords = []) {
   return vi.fn((_command, _args, options) => {
     const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough(), kill: vi.fn() });
     queueMicrotask(() => {
+      for (const record of precedingRecords) child.stdout.write(JSON.stringify(record) + "\n");
       child.stdout.write(JSON.stringify({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "Python 3.12" }], stopReason: "stop", ...message } }) + "\n");
       child.emit("close", code, null);
     });
@@ -123,6 +124,30 @@ describe("Pi managed delegation", () => {
     expect(resultEvent).toMatchObject({ invocation_id: dispatch.invocation_id, outcome: "completed", agent: "reader" });
     expect(launch.mock.calls[0][2]).toMatchObject({ shell: false, cwd: dir });
     expect(fs.existsSync(launch.mock.calls[0][1].at(-1))).toBe(false);
+  });
+
+  it("forwards child boundaries without duplicating transcript or summary text", async () => {
+    const launch = launcher(undefined, 0, [
+      { type: "session", id: "native-child", cwd: "not collected" },
+      { type: "turn_end", message: { role: "assistant", content: "not collected" } },
+      {
+        type: "agent_end",
+        messages: [
+          { role: "user", content: "not collected" },
+          { role: "assistant", content: "not collected" },
+        ],
+      },
+      { type: "compaction_end", reason: "threshold", aborted: false, result: { firstKeptEntryId: "entry", summary: "not collected" } },
+    ]);
+    await runPiSubagent(agent, "Read facts.", { cwd: dir }, undefined, launch, undefined, "parent-call");
+    const records = process.stdout.write.mock.calls.map(([line]) => JSON.parse(line));
+    expect(records[0]).toMatchObject({ type: "gh_aw_subagent_dispatch", parentToolCallId: "parent-call" });
+    expect(records.filter(record => record.event?.type === "gh_aw_pi_context_boundary").map(record => record.event.boundary)).toEqual([
+      { type: "session", id: "native-child" },
+      { type: "turn_end" },
+      { type: "agent_end", assistantCount: 1 },
+      { type: "compaction_end", reason: "threshold", aborted: false, result: { firstKeptEntryId: "entry" } },
+    ]);
   });
 
   it("passes shell-looking tasks only through stdin without changing executable or arguments", async () => {

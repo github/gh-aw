@@ -265,7 +265,204 @@
     "min": 0,
     "max": 1
   },
-  "peak-context-tokens": { "name": "Peak Context Tokens", "description": "Maximum logical input tokens on a recorded agent-phase proxy request", "unit": "tokens", "min": 0 },
+  "peak-context-input-tokens": { "name": "Peak Context Input Tokens", "description": "Maximum logical input tokens on a recorded agent-phase proxy request", "unit": "tokens", "min": 0 },
+  "peak-context-tokens": {
+    "name": "Peak Context Tokens",
+    "description": "Maximum cached-inclusive input plus generated output across inference calls",
+    "unit": "tokens",
+    "min": 0,
+    "research": { "reference": "arXiv:2611.05306v1", "section": "2.4.1, 5", "relationship": "adapted" }
+  },
+  "mean-context-tokens": {
+    "name": "Mean Context Tokens",
+    "description": "Arithmetic mean of cached-inclusive inference input lengths",
+    "unit": "tokens",
+    "min": 0,
+    "research": { "reference": "arXiv:2611.05306v1", "section": "2.4.1, 3", "relationship": "inspired" }
+  },
+  "p95-context-tokens": {
+    "name": "P95 Context Tokens",
+    "description": "Nearest-rank 95th percentile of cached-inclusive inference input lengths",
+    "unit": "tokens",
+    "min": 0,
+    "research": { "reference": "arXiv:2611.05306v1", "section": "2.4.1, 3", "relationship": "inspired" }
+  },
+  "total-conversation-tokens": {
+    "name": "Total Conversation Tokens",
+    "description": "Sum of final observed context lengths across task context segments",
+    "unit": "tokens",
+    "min": 0,
+    "research": { "reference": "arXiv:2611.05306v1", "section": "2.4.1, Appendix C", "relationship": "adapted" }
+  },
+  "context-depth-work": {
+    "name": "Context Depth Work",
+    "description": "Cumulative context-depth-weighted output generation",
+    "unit": "token²",
+    "min": 0,
+    "research": { "reference": "arXiv:2611.05306v1", "section": "1, 2.5", "relationship": "inspired" }
+  },
+  "output-weighted-context-depth": {
+    "name": "Output-Weighted Context Depth",
+    "description": "Context-depth work divided by total generated tokens",
+    "unit": "tokens",
+    "min": 0,
+    "research": { "reference": "arXiv:2611.05306v1", "section": "1, 2.5", "relationship": "inspired" }
+  },
+  "context-window-utilization": {
+    "name": "Context Window Utilization",
+    "description": "Maximum observed inference context occupancy relative to effective model capacity",
+    "unit": "ratio",
+    "min": 0,
+    "research": { "reference": "arXiv:2611.05306v1", "section": "1, 2.4.1", "relationship": "inspired" }
+  },
+  "context-growth-rate": {
+    "name": "Context Growth Rate",
+    "description": "Mean net input context growth per consecutive task call within a segment",
+    "unit": "tokens/call",
+    "research": { "reference": "arXiv:2611.05306v1", "section": "2.4.1, 3", "relationship": "inspired" }
+  },
+  "compaction-count": {
+    "name": "Compaction Count",
+    "description": "Number of successfully applied compactions",
+    "unit": "events",
+    "min": 0,
+    "research": { "reference": "arXiv:2611.05306v1", "section": "5, Appendix C Table 3", "relationship": "adapted" }
+  },
+  "compaction-failure-rate": {
+    "name": "Compaction Failure Rate",
+    "description": "Failed compaction attempts divided by all compaction attempts",
+    "unit": "ratio",
+    "min": 0,
+    "max": 1,
+    "research": { "reference": "arXiv:2611.05306v1", "section": "5", "relationship": "inspired" }
+  },
+  "compaction-overhead-ratio": {
+    "name": "Compaction Overhead Ratio",
+    "description": "Share of inference input and output tokens processed specifically for compaction",
+    "unit": "ratio",
+    "min": 0,
+    "max": 1,
+    "research": { "reference": "arXiv:2611.25123v1", "section": "4.4, 5.4", "relationship": "inspired" }
+  },
+  "compaction-retention-ratio": {
+    "name": "Compaction Retention Ratio",
+    "description": "Sum of post-compaction sizes divided by sum of pre-compaction sizes",
+    "unit": "ratio",
+    "min": 0,
+    "research": { "reference": "arXiv:2611.05306v1", "section": "2.4.1, 5", "relationship": "inspired" }
+  },
+  "compaction-tokens-reclaimed": {
+    "name": "Compaction Tokens Reclaimed",
+    "description": "Sum of positive pre-to-post context token reductions",
+    "unit": "tokens",
+    "min": 0,
+    "research": { "reference": "arXiv:2611.05306v1", "section": "2.4.1, 5", "relationship": "inspired" }
+  },
+  "actions-per-compaction": {
+    "name": "Actions per Compaction",
+    "description": "Completed task-tool actions divided by successful compactions",
+    "unit": "actions",
+    "min": 0,
+    "research": { "reference": "arXiv:2611.05306v1", "section": "2.4.1, 5", "relationship": "inspired" }
+  },
+  "compaction-summary-tokens": {
+    "name": "Compaction Summary Tokens",
+    "description": "Tokens generated specifically for compaction summaries",
+    "unit": "tokens",
+    "min": 0,
+    "research": { "reference": "arXiv:2611.25123v1", "section": "3.1, 4.4", "relationship": "inspired" }
+  },
+  "post-compaction-repetition-rate": {
+    "name": "Post-Compaction Repetition Rate",
+    "description": "Share of eligible post-compaction actions equivalent to an action before the boundary",
+    "unit": "ratio",
+    "min": 0,
+    "max": 1,
+    "research": { "reference": "arXiv:2611.05306v1", "section": "3.1, 5", "relationship": "inspired" }
+  },
+  "compaction-latency": {
+    "name": "Compaction Latency",
+    "description": "Total measured duration of compaction attempts",
+    "unit": "ms",
+    "min": 0,
+    "research": { "reference": "arXiv:2611.05306v1", "section": "1, 2.5, 5", "relationship": "inspired" }
+  },
+  "history-retrieval-count": {
+    "name": "History Retrieval Count",
+    "description": "Number of explicitly instrumented historical retrieval attempts",
+    "unit": "calls",
+    "min": 0,
+    "research": { "reference": "arXiv:2611.25123v1", "section": "3.2, 5.4", "relationship": "adapted" }
+  },
+  "history-retrieval-hit-rate": {
+    "name": "History Retrieval Hit Rate",
+    "description": "Share of historical retrieval attempts that succeed with at least one match",
+    "unit": "ratio",
+    "min": 0,
+    "max": 1,
+    "research": { "reference": "arXiv:2611.25123v1", "section": "3.2, 4.4", "relationship": "inspired" }
+  },
+  "history-retrieval-failure-rate": {
+    "name": "History Retrieval Failure Rate",
+    "description": "Share of historical retrieval attempts that fail",
+    "unit": "ratio",
+    "min": 0,
+    "max": 1,
+    "research": { "reference": "arXiv:2611.25123v1", "section": "3.2, Appendix B", "relationship": "inspired" }
+  },
+  "history-retrieval-tokens": {
+    "name": "History Retrieval Tokens",
+    "description": "Historical evidence tokens returned to the agent",
+    "unit": "tokens",
+    "min": 0,
+    "research": { "reference": "arXiv:2611.25123v1", "section": "3.2, 5.4", "relationship": "inspired" }
+  },
+  "history-retrieval-overhead": {
+    "name": "History Retrieval Overhead",
+    "description": "Explicitly attributed historical evidence tokens divided by all inference input tokens",
+    "unit": "ratio",
+    "min": 0,
+    "max": 1,
+    "research": { "reference": "arXiv:2611.25123v1", "section": "4.4, 5.4", "relationship": "inspired" }
+  },
+  "history-retrieval-redundancy-rate": {
+    "name": "History Retrieval Redundancy Rate",
+    "description": "Share of returned evidence identifiers already returned in the same agent conversation",
+    "unit": "ratio",
+    "min": 0,
+    "max": 1,
+    "research": { "reference": "arXiv:2611.25123v1", "section": "3.2, Appendix B", "relationship": "inspired" }
+  },
+  "history-retrieval-latency": {
+    "name": "History Retrieval Latency",
+    "description": "Total measured duration of historical retrieval attempts",
+    "unit": "ms",
+    "min": 0,
+    "research": { "reference": "arXiv:2611.25123v1", "section": "5.3, Appendix F", "relationship": "inspired" }
+  },
+  "history-retrieval-truncation-rate": {
+    "name": "History Retrieval Truncation Rate",
+    "description": "Share of historical retrieval attempts with explicitly truncated results",
+    "unit": "ratio",
+    "min": 0,
+    "max": 1,
+    "research": { "reference": "arXiv:2611.25123v1", "section": "3.2, Appendix B", "relationship": "inspired" }
+  },
+  "post-compaction-recall-rate": {
+    "name": "Post-Compaction Recall Rate",
+    "description": "Share of successful compactions followed by a historical retrieval attempt within the action window",
+    "unit": "ratio",
+    "min": 0,
+    "max": 1,
+    "research": { "reference": "arXiv:2611.25123v1", "section": "3.1, 3.2", "relationship": "inspired" }
+  },
+  "history-retrieval-depth": {
+    "name": "History Retrieval Depth",
+    "description": "Mean source-local event distance from retrieval to returned evidence",
+    "unit": "events",
+    "min": 0,
+    "research": { "reference": "arXiv:2611.25123v1", "section": "3.2, 5.3", "relationship": "inspired" }
+  },
   "token-accounting-coverage": { "name": "Token Accounting Coverage", "description": "Fraction of recorded proxy requests with input and output token counts", "unit": "ratio", "direction": "higher_is_better", "min": 0, "max": 1 },
   "subagent-token-ratio": { "name": "Subagent Token Ratio", "description": "Subagent share of explicitly attributed agent and subagent request tokens", "unit": "ratio", "min": 0, "max": 1 },
   "model-routing-call-count": { "name": "Model Routing Call Count", "description": "Recorded proxy requests explicitly attributed to the model-routing classifier", "unit": "count", "min": 0 },

@@ -208,6 +208,11 @@ func TestExtractGraderObservation(t *testing.T) {
 			wantReason: exclusionGraderUnavailable,
 		},
 		{
+			name:       "observed grader is not pooled with whole-run measurements",
+			artifact:   graderArtifact(graderResult("score", "observed", "0.75")),
+			wantReason: exclusionGraderObserved,
+		},
+		{
 			name:       "unsupported string value",
 			artifact:   graderArtifact(graderResult("score", "pass", `"high"`)),
 			wantReason: exclusionInvalidValue,

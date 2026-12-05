@@ -1213,11 +1213,12 @@ function formatSafeOutputsPreview(safeOutputsContent, options = {}) {
  * @param {Function} parseFunction - The parser function to wrap
  * @param {string} parserName - Name of the parser (e.g., "Claude", "Copilot", "Codex")
  * @param {string} logContent - The raw log content to parse
+ * @param {{exitCode?: number}} [options] - Independently captured engine result
  * @returns {{markdown: string, mcpFailures?: string[], maxTurnsHit?: boolean, logEntries?: Array}} Result object with markdown and optional metadata
  */
-function wrapLogParser(parseFunction, parserName, logContent) {
+function wrapLogParser(parseFunction, parserName, logContent, options) {
   try {
-    return parseFunction(logContent);
+    return options === undefined ? parseFunction(logContent) : parseFunction(logContent, options);
   } catch (error) {
     const errorMessage = getErrorMessage(error);
     return {
@@ -1245,7 +1246,7 @@ function createEngineLogParser(options) {
 
   return async function main() {
     await runLogParser({
-      parseLog: logContent => wrapLogParser(parseFunction, parserName, logContent),
+      parseLog: (logContent, parserOptions) => wrapLogParser(parseFunction, parserName, logContent, parserOptions),
       parserName,
       supportsDirectories,
     });

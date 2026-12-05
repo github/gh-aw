@@ -1,7 +1,8 @@
 import { AST_NODE_TYPES, ESLintUtils, TSESTree } from "@typescript-eslint/utils";
-import { buildTryCatchSuggestion, isDeferredCallback, SAFE_WRAPPABLE_STATEMENT_TYPES } from "./try-catch-rule-utils";
+import { buildTryCatchSuggestion, SAFE_WRAPPABLE_STATEMENT_TYPES } from "./try-catch-rule-utils";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
+const SYNCHRONOUS_ARRAY_METHODS = new Set(["map", "forEach", "filter", "reduce", "reduceRight", "some", "every", "find", "findIndex", "findLast", "findLastIndex", "flatMap", "sort", "toSorted"]);
 
 export const requireNewUrlTryCatchRule = createRule({
   name: "require-new-url-try-catch",
@@ -42,20 +43,31 @@ export const requireNewUrlTryCatchRule = createRule({
 
     function isInsideTryBlock(node: TSESTree.Node): boolean {
       const ancestors = sourceCode.getAncestors(node);
-      let crossedDeferredBoundary = false;
 
       for (let i = ancestors.length - 1; i >= 0; i--) {
         const ancestor = ancestors[i];
 
-        if (isDeferredCallback(ancestor)) {
-          crossedDeferredBoundary = true;
-        }
-
-        if (ancestor.type === "TryStatement" && !crossedDeferredBoundary && ancestor.handler != null) {
+        if (ancestor.type === "TryStatement" && ancestor.handler != null) {
           const block = ancestor.block;
           if (node.range != null && block.range != null && node.range[0] >= block.range[0] && node.range[1] <= block.range[1]) {
             return true;
           }
+        }
+
+        if (ancestor.type === AST_NODE_TYPES.FunctionDeclaration) return false;
+        if (ancestor.type === AST_NODE_TYPES.FunctionExpression || ancestor.type === AST_NODE_TYPES.ArrowFunctionExpression) {
+          const parent = ancestor.parent;
+          const synchronousCall =
+            !ancestor.async &&
+            !ancestor.generator &&
+            parent?.type === AST_NODE_TYPES.CallExpression &&
+            (parent.callee === ancestor ||
+              (parent.arguments[0] === ancestor &&
+                parent.callee.type === AST_NODE_TYPES.MemberExpression &&
+                !parent.callee.computed &&
+                parent.callee.property.type === AST_NODE_TYPES.Identifier &&
+                SYNCHRONOUS_ARRAY_METHODS.has(parent.callee.property.name)));
+          if (!synchronousCall) return false;
         }
       }
 
@@ -66,6 +78,9 @@ export const requireNewUrlTryCatchRule = createRule({
       const ancestors = sourceCode.getAncestors(node);
       for (let i = ancestors.length - 1; i >= 0; i--) {
         const ancestor = ancestors[i];
+        if (ancestor.type === AST_NODE_TYPES.FunctionDeclaration || ancestor.type === AST_NODE_TYPES.FunctionExpression || ancestor.type === AST_NODE_TYPES.ArrowFunctionExpression) {
+          return null;
+        }
         if (SAFE_WRAPPABLE_STATEMENT_TYPES.has(ancestor.type) || ancestor.type === AST_NODE_TYPES.VariableDeclaration) {
           return ancestor as TSESTree.Statement;
         }

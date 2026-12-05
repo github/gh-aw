@@ -146,6 +146,44 @@ A parser supporting fewer engines can conform for its declared engines. Omitting
 
 T-UAS-084 through T-UAS-086 apply only when a declarative definition enables `engine.behaviors.execution.protected-session-capture`. Other engines are not required to implement that optional profile.
 
+### 2.4 Context research evidence
+
+These optional agent-phase events describe measurements, not inferred activity.
+Historical traces remain valid without them. Only a trusted adapter or collector
+may attest coverage; agent text and arbitrary tool output are not attestations.
+
+| Canonical record | Evidence |
+|---|---|
+| `context.coverage` | Independent whole-run attestations: `inference` (all purposes), `taskInference` (task inference only), `compaction`, `history`, and `actions` (completed task-action population). `true` affirms complete capture across root, nested and concurrent agents, retries, and conversations. Missing or false is not a measured zero. Lossy projections MUST NOT carry these attestations. |
+| `context.inference` | One terminal record per `(agentId, conversationId, callId)`. `purpose` is `task`, `compaction`, or `auxiliary`; `status` is `completed` or `failed`. Record actual input and generated output counts in `usage`, with `inputTokensIncludeCache` and cache-read/creation counters as available. `segmentId`, `provider`, `model`, `contextWindowTokens`, and `durationMs` are optional when unobserved. |
+| `session.compaction_start` | When the start is observed, record `compactionId`, `agentId`, and `conversationId`. Optional fields are `beforeSegmentId`, `strategy`, `trigger`, and measured `preContextTokens`. A start without an end does not establish an outcome. |
+| `session.compaction_end` | A terminal attempt has `compactionId`, `agentId`, `conversationId`, and explicit `status` (`success` means applied, or `failed`). Reuse the start's identity when both are observed. Optional fields are `beforeSegmentId`, `afterSegmentId`, `strategy`, `trigger`, `preContextTokens`, `postContextTokens`, `summaryTokens`, `inferenceCallIds`, and `durationMs`. A successful boundary starts a new task segment. Legacy compaction lifecycle records without canonical IDs remain valid but do not establish measured attempts. |
+| `history.retrieval` | An explicitly instrumented historical search attempt: `retrievalId`, `agentId`, `conversationId`, `mechanism`, and `status` (`success` or `failed`). Optional evidence includes `toolCallId`, `matchCount`, `returnedTokens`, `truncated`, `durationMs`, `sourceId`, `sourceSequence`, and an `evidence` list of `{id, sourceId, sequence}`. Empty and failed results differ from missing receipts; truncation does not imply failure. |
+| `tool.execution_start` / `tool.execution_complete` | Correlate scoped `toolCallId` values using `agentId`, `conversationId`, and the existing canonical tool identity and arguments. Where known, `contextActionKind` distinguishes `task`, `polling`, `retry`, and `history`. Do not infer historical retrieval from a tool name, path, query, or result text. |
+
+Call, segment, and operation IDs must not be reused within an agent
+conversation, including across resumes. A retry of the same request does not
+reuse the original call's accounting ID. A compact session's omissions are
+never evidence that a family had zero operations.
+Compaction coverage requires a terminal receipt for every observed start.
+
+An adapter MUST NOT emit streaming snapshots or duplicate accounting receipts
+as distinct inference calls. Distinct provider attempts, even retries, use
+distinct call IDs when observed. Never add inclusive child totals or aggregate
+usage to per-call measurements. When input excludes cache, both cache counts
+must be known before computing actual context length; if input includes cache,
+do not add the cache counters again. Record context sizes, output, effective
+capacity and durations only when authoritative. Estimates and aggregate
+summarizer usage MUST NOT be substituted for actual per-call measurements.
+
+Retrieval `attributions`, when observed, is an explicit (possibly empty) list
+of `{callId, tokens}` for subsequent inference in the same agent conversation.
+Include at most one row per retrieval/call pair and assign disjoint input
+positions across retrievals on each call. An absent list means attribution was
+not measured. History depth compares positions from the same source; no cross-source
+ordering is inferred. Persist only identifiers, counts, classifications and
+timing, not additional prompts, summaries, tool arguments or evidence content.
+
 ## 3. Trace Model (Normative)
 
 ### 3.1 Representation
@@ -883,7 +921,7 @@ source for opaque fields.
 | `safe_output.execution` | Handler application outcomes from `safe-output-executions.jsonl`, transported in `safe-outputs-items`: operation `type`, zero-based `messageIndex`, `status`, and `staged`. Status is `success`, `failed`, `skipped`, `warning`, `cancelled`, `deferred`, `delegated`, or `staged`. This is the handler's run-time snapshot, not later human adoption, object survival, or longitudinal repository Value. Buffered reviews remain deferred until final submission; submission failures and skips replace provisional success. Delegation to a standalone step, custom action, or custom job is not evidence of application. Exporting a custom action payload records delegation, not application; available `workflow.job_result` observations preserve actual job success or failure separately. An optional canonical HTTPS GitHub resource `url` preserves numeric resource IDs, commit hashes, and recognized comment/review anchors, without credentials, query parameters, or free-form fragments. GitHub Enterprise uses the configured server origin; unrecognized URLs are omitted. Claim-scoped outcome files retain their source path in provenance. |
 | `lifecycle.adoption` | A post-run supplement from `gh aw logs --adoption --adoption-dir`, written as `adoption-session-<runID>.jsonl`. The supplement carries distinct delivery, adoption, and survival fields plus source run correlation. It is a separate observation stream: consumers MAY join it to the original session by `sourceRunId`, but MUST NOT append it to or rewrite the original run's immutable `usage/aw_session.jsonl`. |
 | `experiment.state`, `experiment.assignment` | Downloaded state and assignment observations, including historical state retained in the supplied snapshot. |
-| `grader.manifest`, `grader.result` | Essential deterministic grader definitions/results, without scripts; grading does not invent event time. Conclusion publishes built-in results and registers custom IDs. Later custom results remain in the separate `graders` artifact and MUST NOT rewrite the published session. The [grader specification](/gh-aw/specs/graders-specification/#read-only-operational-value-reporting) defines read-only primary-grade reporting; compact notifications are not a complete grader-result transport. |
+| `grader.manifest`, `grader.result` | Essential deterministic grader definitions/results, without scripts; grading does not invent event time. Full result projections retain observed measurement `evidence` (`mode`, `interpretation`, `sampleSize`). Conclusion publishes built-in results and registers custom IDs. Later custom results remain in the separate `graders` artifact and MUST NOT rewrite the published session. The [grader specification](/gh-aw/specs/graders-specification/#read-only-operational-value-reporting) defines read-only primary-grade reporting; compact notifications are not a complete grader-result transport. |
 | `eval.result` | Evals JSONL observations, preserving answers, IDs, and observed timestamps. |
 | `usage.report`, `execution.result`, `detection.result`, `workflow.info` | Existing accounting, execution evidence, detection verdicts, and run metadata. `workflow.info` retains available `cliVersion` (gh-aw), `awfVersion`, `mcpgVersion`, `engineId`, `agentVersion`, observed `model`, `requestedModel`, compact `modelRouting`, `triggerType`, and the allowlisted `githubEvent` projection from `aw_info.json`. `requestedModel` prefers `requested_model` and falls back to `model` for earlier metadata. Unavailable values are not inferred. |
 | `workflow.job_result` | Conclusion's GitHub Actions dependency snapshot from `needs`, passed through `GH_AW_JOB_RESULTS`. Each record contains the stable `jobId` and its observed `result`: `success`, `failure`, `cancelled`, or `skipped`. Optional `durationMs` is the completed Actions job's `completed_at - started_at` in milliseconds, excluding queue time. Outputs and other dependency fields are excluded. Records have workflow component, conclusion phase, and `usage/aw_session.jsonl` provenance, with deterministic job-ID order and no invented timestamp. |
@@ -1679,7 +1717,8 @@ All mappings inherit Sections 3–6. The tables identify supported signatures an
 | Agent launch tool result with `agentId` and `resolvedModel` | Retain the tool completion and emit `subagent.configured` for the observed target model. |
 | `system/task_notification` for an observed local agent | `subagent.completed` or `subagent.failed`; retain observed token/tool/duration counters, and mark stopped tasks as cancelled. Other local-agent statuses remain native observations rather than dynamic-workflow events. |
 | Recognized non-init system status with textual message/content | Retain status metadata; use the established assistant-text compatibility view only for actual status text, not user prompts, permission-denial notices, or provider errors. |
-| `system/thinking_tokens`, VCS state, compaction boundary, or status notices | `session.info`; reasoning estimates remain `estimatedTokens`/`estimatedTokensDelta`, never measured usage. VCS kind, branch, and working directory remain available. |
+| `system/compact_boundary` with a native UUID and session ID | `session.compaction_end` for the observed successful boundary, without compaction-attempt coverage. Unidentified boundaries remain `session.info`. |
+| `system/thinking_tokens`, VCS state, or status notices | `session.info`; reasoning estimates remain `estimatedTokens`/`estimatedTokensDelta`, never measured usage. VCS kind, branch, and working directory remain available. |
 | `tool_progress` | Partial `tool.execution_update` with supplied tool identity and elapsed duration; not an inferred completion. |
 | Tool summaries, authentication status, and rate-limit notices | `session.info` with source subtype and observed content/status payloads. Authentication errors retain the error mapping above. |
 
@@ -1736,6 +1775,8 @@ display copies without removing tool inputs from stored traces.
 | --- | --- |
 | Dot-namespaced `type` with object `data` and optional native envelope | Core events retained; other native types retained as extensions. |
 | `session.task_complete` with textual `data.summary` | Retain the native completion event and expose its source-proven final summary as assistant content without duplicating an already observed answer. |
+| `session.compaction_start` and `session.compaction_complete` with `compactionAttemptId` | Use the native attempt ID within the observed conversation and agent scope. Keep starts even when interrupted. Only an explicit terminal result establishes application or failure; pending summaries, replay checkpoints, and unknown outcomes do not establish a compaction boundary. Use `attemptMetrics.durationMs` when supplied; local token estimates and aggregate model-call usage are not measured context sizes or operation latency. |
+| Live `assistant.usage` and durable `session.usage_record.data.usage` with an identified call, classified interaction, and reported input and output totals | Emit `context.inference` with cache-inclusive input; deduplicate matching observations by their shared accounting identity and scope. Do not add cache or reasoning tokens to the reported totals, use a prompt limit as a context window, or infer all-call coverage from the observed receipts. |
 | Recognized Claude-compatible legacy entries | Per-record legacy mappings, with `sourceEngine: "copilot"` on mapped initialization. |
 | Framed `[DEBUG] data:` JSON response with `choices[].message` | `content` → assistant message, `reasoning_text` → reasoning, `tool_calls[].id/function` → starts; preserve argument text when it is not valid structured JSON. |
 | Distinct debug response `usage.prompt_tokens` / `completion_tokens` | Map to input/output tokens and aggregate distinct response contributions. |
@@ -2054,6 +2095,7 @@ assistant messages. The custom adapter also recognizes this signature.
 | `tool_use` with `part.callID`, `part.tool`, and `part.state.input` | `tool.execution_start` with native call ID, name, and input. |
 | Tool state `completed` / `error` | Correlated `tool.execution_complete` with explicit outcome, output/error, and duration only when valid native start/end times exist. |
 | Distinct `step_finish` parts | Accumulate observed turns, cost, native `tokens.total`, `tokens.input`, `tokens.output`, `tokens.reasoning`, and `tokens.cache.read`/`write` into `session.result`. |
+| Settled compaction export with a native message ID and explicit `completed` or `failed` status | `session.compaction_end` scoped to the native session, without compaction-attempt coverage. Retain the separate OpenCode accounting observation; do not treat it as an inference call. |
 | Structured `error` | Preserve `session.error` and terminal errors without inventing a turn count or successful outcome. |
 | Harness `opencode.max_turns` | Retain the explicit budget event and report `maxTurnsHit`. |
 | Native logfmt `message="server unavailable"` with a failed MCP server, or harness `opencode.mcp_failure` | Report the observed server name in `mcpFailures`; preserve harness events without interpreting arbitrary prose as failure evidence. |

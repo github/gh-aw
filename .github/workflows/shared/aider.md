@@ -840,44 +840,20 @@ engine:
       function parseLog(logContent) {
         const { parseLogEntries, generateCopilotCliStyleSummary } = require("./log_parser_shared.cjs");
         const { isSessionEvent } = require("./agent_session.cjs");
+        const { hasUnifiedSessionPayload } = require("./unified_session_payload.cjs");
+        const { isUnifiedRuntimeEventType } = require("./unified_session_render.cjs");
         // Shell stdout can contain JSON; interpreted evidence requires Aider attribution.
-        // Unknown native extensions stay opaque, including within core namespaces.
-        const interpretedTypes = new Set([
-          "session.init", "session.start", "session.info", "session.shutdown",
-          "session.task_complete", "user.message",
-          "assistant.message", "assistant.message_delta", "assistant.message_update",
-          "assistant.reasoning", "assistant.reasoning_delta", "assistant.refusal",
-          "skill.inventory", "skill.conflict", "skill.invoked", "skill.context_delivered_ref",
-          "assistant.usage", "assistant.turn_end", "model.call_failure", "model.inventory",
-          "tool.execution_start", "tool.execution_update", "tool.execution_complete",
-          "session.result", "session.error", "agent.execution", "harness.decision",
-          "harness.retry", "durable.restore", "durable.session",
-          "harness.attempt", "engine.retry",
-          "detection.result", "session.format",
-          "session.collection", "session.collection_warning",
-          "prompt.system", "prompt.user",
-          "mcp.rpc.request", "mcp.rpc.response", "mcp.difc.filtered",
-          "mcp.guard.blocked", "mcp.tool_call", "mcp.event", "mcp.configuration",
-          "firewall.http_access", "firewall.token_usage", "firewall.model_routing",
-          "firewall.routing_learning",
-          "firewall.upstream_error", "firewall.steering", "firewall.event", "model_routing.outcome",
-          "model_endpoint.mismatch", "model.resolution", "model.config", "model.baseline_estimate",
-          "safe_output.request", "safe_output.result", "safe_output.execution", "safe_output.error",
-          "lifecycle.adoption",
-          "experiment.state", "experiment.assignment", "grader.manifest", "grader.result",
-          "eval.result", "github_api.rate_limit", "usage.report", "execution.result",
-          "guardrail.admission", "guardrail.daily_aic", "guard.tool_denials_exceeded", "workflow.info", "workflow.job_result", "memory.push",
-          "workflow.run_started", "workflow.run_updated", "workflow.run_settled",
-          "dynamicWorkflows.task_started", "dynamicWorkflows.task_progress",
-          "dynamicWorkflows.task_updated", "dynamicWorkflows.task_notification",
-          "dynamicWorkflows.background_tasks_changed",
-          "runtime.container",
-          "claude.assistant_error", "claude.api_retry", "turn.failed",
-          "claude.stream_event", "claude.assistant_snapshot", "gemini.message_snapshot",
-          "pi.message_snapshot",
+        const nativeConsumerTypes = new Set([
+          "session.compaction_end", "assistant.message_delta", "assistant.reasoning_delta",
+          "assistant.usage", "assistant.turn_end", "model.call_failure",
+          "model.config", "model.baseline_estimate", "guard.tool_denials_exceeded",
+          "claude.assistant_error", "claude.api_retry", "turn.failed", "claude.stream_event",
+          "claude.assistant_snapshot", "gemini.message_snapshot", "pi.message_snapshot",
         ]);
-        const isInterpreted = entry => interpretedTypes.has(entry.type) ||
-          entry.type.startsWith("subagent.") || entry.type.startsWith("otel.");
+        // The subagent renderer consumes fields from every subagent.* event.
+        const isInterpreted = ({ type }) => nativeConsumerTypes.has(type) ||
+          (type !== "plugin.installation" && hasUnifiedSessionPayload(type)) ||
+          isUnifiedRuntimeEventType(type) || type.startsWith("subagent.");
         const logEntries = (parseLogEntries(logContent) || []).filter(
           entry => isSessionEvent(entry) && (
             entry.data.sourceEngine === "aider" ||
@@ -887,7 +863,7 @@ engine:
         // Older Aider versions expose provider failures before any model reply.
         // Require the native startup preamble; unframed conversation/tool text
         // cannot establish diagnostic attribution.
-        if (!logEntries.length) {
+        if (!logEntries.some(isInterpreted)) {
           const lines = logContent.split("\n");
           let banner = false;
           let startup = false;
@@ -918,7 +894,7 @@ engine:
           }
         }
         return {
-          markdown: generateCopilotCliStyleSummary(logEntries),
+          markdown: generateCopilotCliStyleSummary(logEntries.filter(isInterpreted)),
           logEntries,
           mcpFailures: [],
           maxTurnsHit: false,

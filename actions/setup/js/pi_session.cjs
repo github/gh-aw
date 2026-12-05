@@ -2,6 +2,7 @@
 
 const { isDeepStrictEqual } = require("node:util");
 const { createSessionEvent, isSessionEvent, normalizeAgentSession, transformFlatSessionEntries, isMetric, isTokenCount, sessionScopeKey } = require("./agent_session.cjs");
+const { collectPiContext } = require("./pi_context.cjs");
 
 /** @typedef {import("./types/agent_session").SessionEvent} SessionEvent */
 /** @typedef {{content: string, segments: SessionEvent[]}} TextState */
@@ -134,11 +135,12 @@ function isPiResultError(result) {
  * are observations, whereas those envelopes are snapshots of the same message.
  * @param {Array<any>} records
  * @param {(event: SessionEvent) => SessionEvent} [mapLegacyEvent]
- * @param {{sourceEngine?: string}} [options]
+ * @param {{sourceEngine?: string, completed?: boolean, child?: boolean}} [options]
  * @returns {SessionEvent[]}
  */
-function transformPiV3Entries(records, mapLegacyEvent = event => event, { sourceEngine = "pi" } = {}) {
+function transformPiV3Entries(records, mapLegacyEvent = event => event, { sourceEngine = "pi", completed = false, child = false } = {}) {
   records = records.filter(record => record && typeof record === "object" && !Array.isArray(record));
+  const context = sourceEngine === "pi" && !child ? collectPiContext(records) : undefined;
   /** @type {SessionEvent[]} */
   const events = [];
   const subagentInvocations = new Map();
@@ -163,6 +165,7 @@ function transformPiV3Entries(records, mapLegacyEvent = event => event, { source
   let activeState = assistantState;
   let partialAssistant = false;
   let legacyObservation = false;
+  let conversationId;
   /**
    * @template {SessionEvent["type"]} T
    * @param {any} raw
@@ -299,7 +302,7 @@ function transformPiV3Entries(records, mapLegacyEvent = event => event, { source
       state.calls.set(index, previous);
       return previous;
     }
-    const event = emit(raw, "tool.execution_start", { ...part, toolCallId: part.id, toolName: part.name, input: part.arguments });
+    const event = emit(raw, "tool.execution_start", { ...part, toolCallId: part.id, toolName: part.name, input: part.arguments, ...(conversationId ? { conversationId } : {}) });
     if (part.id !== undefined) calls.set(part.id, event);
     state.calls.set(index, event);
     return event;
@@ -323,6 +326,7 @@ function transformPiV3Entries(records, mapLegacyEvent = event => event, { source
       toolCallId: id,
       toolName: message.toolName,
       output: message.content,
+      ...(conversationId ? { conversationId } : {}),
       success: message.isError === true || isPiResultError(message) ? false : message.isError === false ? true : undefined,
     });
     retainMessageTimestamp(event, message);
@@ -412,6 +416,8 @@ function transformPiV3Entries(records, mapLegacyEvent = event => event, { source
   for (const record of records) {
     legacyObservation = isLegacyPiObservation(record);
     const raw = normalizeLegacyPiObservation(record, legacyCallIds);
+    const observation = context?.events.get(record);
+    if (observation && raw.type !== "compaction_start" && raw.type !== "compaction_end") events.push(observation);
     if (isSessionEvent(raw)) {
       const event = structuredClone(raw);
       events.push(legacyObservation ? mapLegacyEvent(event) : event);
@@ -438,8 +444,17 @@ function transformPiV3Entries(records, mapLegacyEvent = event => event, { source
       }
     } else if (raw.type === "gh_aw_subagent_event") {
       const invocationId = invocationIdentity(raw, false);
+      if (raw.event?.type === "gh_aw_pi_context_boundary") {
+        if (raw.event.boundary?.type === "session" && typeof raw.event.boundary.id === "string") {
+          const childRecords = subagentRecords.get(invocationId) ?? [];
+          childRecords.push({ type: "gh_aw_pi_context_scope", conversationId: raw.event.boundary.id });
+          subagentRecords.set(invocationId, childRecords);
+        }
+        continue;
+      }
       emitSubagentRequest(raw, invocationId);
       if (raw.event && typeof raw.event === "object" && !Array.isArray(raw.event) && typeof raw.event.type === "string") {
+        if (["context.coverage", "context.inference", "history.retrieval"].includes(raw.event.type)) continue;
         const childRecords = subagentRecords.get(invocationId) ?? [];
         childRecords.push({
           ...structuredClone(raw.event),
@@ -449,7 +464,7 @@ function transformPiV3Entries(records, mapLegacyEvent = event => event, { source
         const previous = subagentEvents.get(invocationId) ?? [];
         // Replay only this child's observations so repeated snapshots reconcile
         // without sharing tool/message identities with the parent or other children.
-        const childEvents = transformPiV3Entries(childRecords, undefined, { sourceEngine }).map(event => ({
+        const childEvents = transformPiV3Entries(childRecords, undefined, { sourceEngine, child: true }).map(event => ({
           ...event,
           agentId: event.agentId ?? invocationId,
           data: { ...event.data, agentId: event.data.agentId ?? invocationId },
@@ -479,8 +494,11 @@ function transformPiV3Entries(records, mapLegacyEvent = event => event, { source
         subagentInvocations.delete(raw.agent ?? raw.agentName ?? "unknown");
       }
     } else if (raw.type === "session") {
+      if (sourceEngine === "pi" && typeof raw.id === "string" && raw.id.trim()) conversationId = raw.id;
       const init = emit(raw, "session.init", { sourceEngine, sessionId: raw.id, cwd: raw.cwd, model: raw.model });
       retainMessageTimestamp(init, { timestamp: raw.createdAt });
+    } else if (child && raw.type === "gh_aw_pi_context_scope") {
+      conversationId = raw.conversationId;
     } else if (raw.type === "turn_start") {
       messageStates.clear();
       assistantState = activeState = newMessageState();
@@ -519,9 +537,12 @@ function transformPiV3Entries(records, mapLegacyEvent = event => event, { source
       assistantState = newMessageState();
       partialAssistant = false;
     } else if (raw.type === "tool_execution_start") {
-      executionStarts.add(
-        emitCall(raw, { id: raw.toolCallId, name: raw.toolName, ...(raw.parentToolCallId !== undefined ? { parentToolCallId: raw.parentToolCallId } : {}), ...(Object.hasOwn(raw, "args") ? { arguments: raw.args } : {}) }, newMessageState())
+      const event = emitCall(
+        raw,
+        { id: raw.toolCallId, name: raw.toolName, ...(raw.parentToolCallId !== undefined ? { parentToolCallId: raw.parentToolCallId } : {}), ...(Object.hasOwn(raw, "args") ? { arguments: raw.args } : {}) },
+        newMessageState()
       );
+      executionStarts.add(event);
     } else if (raw.type === "tool_execution_end") {
       if (raw.toolCallId !== undefined && completions.has(raw.toolCallId)) continue;
       const event = emit(raw, "tool.execution_complete", {
@@ -533,6 +554,7 @@ function transformPiV3Entries(records, mapLegacyEvent = event => event, { source
         error: raw.error ?? raw.result?.error,
         success: raw.isError === true || raw.error != null || isPiResultError(raw.result) ? false : raw.isError === false ? true : undefined,
         durationMs: isMetric(raw.durationMs) ? raw.durationMs : undefined,
+        ...(conversationId ? { conversationId } : {}),
       });
       if (raw.toolCallId !== undefined) {
         completions.set(raw.toolCallId, event);
@@ -540,7 +562,10 @@ function transformPiV3Entries(records, mapLegacyEvent = event => event, { source
       }
     } else if (raw.type === "tool_execution_update")
       emit(raw, "tool.execution_update", { toolCallId: raw.toolCallId, toolName: raw.toolName, parentToolCallId: raw.parentToolCallId, input: raw.args, output: raw.partialResult, partial: true });
-    else if (Object.hasOwn(PI_SESSION_EVENT_TYPES, raw.type)) {
+    else if (observation?.type === "session.compaction_start" || observation?.type === "session.compaction_end") {
+      const { type, ...data } = raw;
+      emit(raw, observation.type, { ...data, ...observation.data });
+    } else if (Object.hasOwn(PI_SESSION_EVENT_TYPES, raw.type)) {
       const { type, ...data } = raw;
       emit(raw, PI_SESSION_EVENT_TYPES[type], data);
     } else if (raw.type === "agent_end") {
@@ -573,6 +598,7 @@ function transformPiV3Entries(records, mapLegacyEvent = event => event, { source
       else if (typeof raw.type === "string" && raw.type !== "") emit(raw, "session.info", { sourceType: raw.type, content: raw });
     }
   }
+  if (completed && context?.taskInference) events.push({ type: "context.coverage", data: { taskInference: true, ...(context.compaction ? { compaction: true } : {}) } });
   return events;
 }
 

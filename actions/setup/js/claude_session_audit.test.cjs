@@ -70,6 +70,12 @@ describe("Claude native background Bash lifecycle", () => {
 });
 
 describe("Claude canonical diagnostics from live run shapes", () => {
+  it("publishes an identified compact boundary without retaining its summary or claiming coverage", () => {
+    const events = parse([{ type: "system", subtype: "compact_boundary", session_id: "audit-session", uuid: "compact-1", compact_metadata: { trigger: "auto", pre_tokens: 100 }, message: "private summary" }]);
+    expect(JSON.stringify(events)).not.toContain("private summary");
+    expect(project(events).map(({ type, data }) => ({ type, data }))).toEqual([{ type: "session.compaction_end", data: { compactionId: "compact-1", agentId: "main", conversationId: "audit-session", status: "success", trigger: "auto" } }]);
+  });
+
   it.each(["thinking_tokens", "vcs_state_changed", "status", "compact_boundary"])("keeps mapped %s status text out of assistant messages", subtype => {
     for (const payload of [{ message: "Status text" }, { message: { content: "Status text" } }, { content: [{ type: "text", text: "Status text" }] }]) {
       const record = { type: "system", subtype, session_id: "audit-session", ...payload };

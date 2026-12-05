@@ -25,4 +25,8 @@ describe("eslint.config.cjs", () => {
   it("rejects ad hoc JSONL parsers at error severity", () => {
     expect(getRuleSeverity("gh-aw-custom/no-ad-hoc-jsonl-parser")).toBe("error");
   });
+
+  it("rejects direct Git execFileSync calls at error severity", () => {
+    expect(getRuleSeverity("gh-aw-custom/no-direct-git-execfilesync")).toBe("error");
+  });
 });

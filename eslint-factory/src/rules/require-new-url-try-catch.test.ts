@@ -58,6 +58,51 @@ describe("require-new-url-try-catch", () => {
     });
   });
 
+  it("only recognizes catch-protected try blocks", () => {
+    cjsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [`try { new URL(x); } catch {} finally {}`, `try { try {} catch { new URL(x); } } catch {}`, `try { try {} finally { new URL(x); } } catch {}`],
+      invalid: [
+        { code: `try { new URL(x); } finally {}`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `try {} catch { new URL(x); }`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `try {} finally { new URL(x); }`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+      ],
+    });
+  });
+
+  it("only crosses known synchronous function boundaries", () => {
+    cjsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [
+        `try { return list.map(u => new URL(u)); } catch {}`,
+        `try { list.forEach(function (u) { new URL(u); }); } catch {}`,
+        `try { (() => new URL(x))(); } catch {}`,
+        `try { (function () { return new URL(x); })(); } catch {}`,
+        `try { handlers.push(u => { try { return new URL(u); } catch {} }); } catch {}`,
+        `try { setTimeout(() => { try { new URL(x); } catch {} }, 0); } catch {}`,
+      ],
+      invalid: [
+        { code: `try { function parse(u) { return new URL(u); } } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `try { handlers.push(u => new URL(u)); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `try { const parse = function (u) { return new URL(u); }; } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `try { unknown(u => new URL(u)); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `try { list.map(async u => new URL(u)); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `try { (async () => new URL(x))(); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `try { (function* () { new URL(x); })(); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `try { list.map(null, u => new URL(u)); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `try { new Promise(resolve => new URL(x)); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `try { promise.then(() => new URL(x)); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `try { emitter.on("data", () => new URL(x)); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `try { setTimeout(() => (() => new URL(x))(), 0); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+      ],
+    });
+  });
+
+  it("treats awaited promise callbacks as deferred", () => {
+    esmRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [],
+      invalid: [{ code: `try { await Promise.resolve().then(() => new URL(x)); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] }],
+    });
+  });
+
   it("valid: URL shadowed by a local binding is not the global constructor (CommonJS)", () => {
     cjsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
       valid: [

@@ -377,6 +377,39 @@ describe("Copilot SDK evidence capture (synthetic)", () => {
     }
   }
 
+  it("captures live usage and compaction receipts without treating a pending summary as an outcome", async () => {
+    const { saved } = await capture([
+      { type: "session.compaction_start", id: "begin", ephemeral: true, data: { compactionAttemptId: "compact" } },
+      { type: "session.compaction_summarized", id: "pending", ephemeral: true, data: { compactionAttemptId: "compact", applyPending: true, outcome: "succeeded" } },
+      {
+        type: "assistant.usage",
+        id: "usage",
+        ephemeral: true,
+        data: { accounting: { sourceSessionId: "sdk-audit", usageId: "summary-call", sequence: 1 }, interactionType: "conversation-compaction", inputTokens: 70, outputTokens: 0, cacheReadTokens: 20 },
+      },
+      {
+        type: "session.compaction_complete",
+        id: "finished",
+        ephemeral: true,
+        data: { compactionAttemptId: "compact", success: true, attemptMetrics: { durationMs: 25 }, summaryContent: "not for the SDK log", customInstructions: "not for the SDK log" },
+      },
+    ]);
+    expect(saved.map(event => event.id)).toEqual(["begin", "usage", "finished"]);
+    expect(saved.at(-1).data).toEqual({ sessionId: "sdk-audit", compactionAttemptId: "compact", success: true, attemptMetrics: { durationMs: 25 } });
+    const normalized = parseCopilotLog(saved.map(event => JSON.stringify(event)).join("\n"), { render: false }).logEntries;
+    expect(normalized.find(event => event.type === "context.inference").data).toEqual({
+      agentId: "main",
+      conversationId: "sdk-audit",
+      callId: "summary-call",
+      purpose: "compaction",
+      status: "completed",
+      usage: { inputTokens: 70, outputTokens: 0, inputTokensIncludeCache: true, cacheReadInputTokens: 20 },
+    });
+    expect(normalized.find(event => event.type === "session.compaction_end").data).toEqual({ agentId: "main", conversationId: "sdk-audit", compactionId: "compact", status: "success", durationMs: 25 });
+    expect(normalized.find(event => event.type === "session.compaction_start").data).toMatchObject({ agentId: "main", conversationId: "sdk-audit", compactionId: "compact" });
+    expect(normalizeCopilotSession(JSON.parse(JSON.stringify(normalized)))).toEqual(JSON.parse(JSON.stringify(normalized)));
+  });
+
   it("retains native envelopes, refusals, reasoning, errors and genuine unknown extensions without inventing metrics", async () => {
     const events = [
       ...native,

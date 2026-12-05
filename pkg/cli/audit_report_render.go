@@ -876,8 +876,12 @@ func renderConsoleGraders(graders *GradersData) {
 	if graders == nil || len(graders.Results) == 0 {
 		return
 	}
-	fmt.Fprintf(os.Stderr, "  graders: pass=%d fail=%d error=%d unavailable=%d\n",
+	summary := fmt.Sprintf("  graders: pass=%d fail=%d error=%d unavailable=%d",
 		graders.Passed, graders.Failed, graders.ErrorCount, graders.UnavailableCount)
+	if graders.Observed > 0 {
+		summary += fmt.Sprintf(" observed=%d", graders.Observed)
+	}
+	fmt.Fprintln(os.Stderr, summary)
 	for _, result := range graders.Results {
 		line := fmt.Sprintf("    %s %s=%s", result.Status, result.ID, formatGraderValue(result))
 		if result.Threshold != nil {
@@ -885,6 +889,9 @@ func renderConsoleGraders(graders *GradersData) {
 		}
 		if result.Direction != "" {
 			line += " direction=" + result.Direction
+		}
+		if evidence := result.Evidence; evidence != nil {
+			line += fmt.Sprintf(" evidence=%s/%s n=%d", evidence.Mode, evidence.Interpretation, evidence.SampleSize)
 		}
 		if detail := graderDetailText(result); detail != "" {
 			line += " (" + detail + ")"
