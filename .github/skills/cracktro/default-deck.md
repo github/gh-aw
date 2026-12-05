@@ -222,8 +222,10 @@ Deck skeleton (`deck.json` bands and slide ids; non-AW slides need no dossier):
    content rules allow.
 
 Record each slide's archetype in its dossier `layout` and list the bands in `deck.json`: `story/check.mjs`
-fails when two slides in a planned band share an archetype. Repeat one only with a reason in that band's
-`layoutRepeats` (`{"<archetype>": "<why>"}`), and never on adjacent slides.
+fails when two slides in a planned band share an archetype. A `custom` layout must be named
+(`custom: <structure name>`), and two slides with the same custom name count as a repeat; never rename one to
+evade the check. Repeat a pattern only with a reason in that band's `layoutRepeats`
+(`{"<archetype or custom: name>": "<why>"}`), and never on adjacent slides.
 
 Every slide states one claim as its headline (an outcome, not the workflow name); the workflow name is the
 kicker. Band order and transitions follow the band arcs, not just the pipeline.

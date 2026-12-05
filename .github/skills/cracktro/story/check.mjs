@@ -30,6 +30,13 @@ export const ARCHETYPES = (() => {
   return [...section.matchAll(/^### (.+)$/gm)].map(m => m[1].trim()).concat(["Concept manifesto", "Guide board", "custom"]);
 })();
 export const archetypeOf = layout => ARCHETYPES.find(a => norm(layout) === norm(a) || norm(layout).startsWith(`${norm(a)}:`)) ?? null;
+// Pattern compared for band diversity: the archetype, or "custom: <name>" for custom layouts, so custom slides cannot bypass the check.
+export const patternOf = layout => {
+  const a = archetypeOf(layout);
+  if (a !== "custom") return a;
+  const name = String(layout).replace(/^\s*custom\s*:?/i, "").trim();
+  return name ? `custom: ${name}` : null;
+};
 
 const str = v => typeof v === "string" && v.trim().length > 0;
 const arr = v => Array.isArray(v) && v.length > 0;
@@ -124,6 +131,7 @@ export function checkDossier(d, where = d?.id ?? "?", { persisted = false } = {}
     if (new Set(mech.map(kind)).size < 2 || !mech.every(x => MECHANICS.includes(kind(x)))) err(`metaphor.mechanics[] needs at least two of: ${MECHANICS.join(", ")} (as "<kind>: how")`);
   }
   if (!archetypeOf(d.layout)) err(`layout must be "<archetype>" or "<archetype>: detail" with an archetype from: ${ARCHETYPES.join(", ")}`);
+  else if (!patternOf(d.layout)) err('custom layout needs a pattern name: "custom: <name>" (the structure, not the content)');
   if (!str(d.interaction)) err("interaction (optional exploration after the stepped story) is required");
   if (!str(d.band?.id) || !str(d.band?.role)) err("band.id and band.role are required");
   if (!arr(d.reconsider) || !d.reconsider.every(str)) err("reconsider[] must list conditions that reopen the narrative on refresh");
@@ -164,8 +172,8 @@ export function checkStories(dossiers, deck = null) {
   const bandLayouts = new Map();
   const planned = new Map((Array.isArray(deck?.bands) ? deck.bands : []).map(b => [b?.id, b]));
   for (const s of stories) {
-    const a = archetypeOf(s.layout);
-    if (!a || a === "custom" || !str(s.band?.id)) continue;
+    const a = patternOf(s.layout);
+    if (!a || !str(s.band?.id)) continue;
     const key = `${s.band.id}\n${norm(a)}`;
     if (!bandLayouts.has(key)) {
       bandLayouts.set(key, s.id);
