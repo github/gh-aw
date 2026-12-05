@@ -159,6 +159,14 @@ export const requireNanCheckAfterSplitIndexParseRule = createRule({
       return node.type === "Identifier" && resolveDeclarator(node) === declaration;
     }
 
+    function isBooleanExpression(node: TSESTree.Node): boolean {
+      if (node.type === "UnaryExpression" && node.operator === "!") return true;
+      if (node.type === "BinaryExpression") return ["==", "===", "!=", "!==", "<", "<=", ">", ">=", "in", "instanceof"].includes(node.operator);
+      if (node.type === "CallExpression") return isIsNaNCall(node);
+      if (node.type === "LogicalExpression") return isBooleanExpression(node.left) && isBooleanExpression(node.right);
+      return false;
+    }
+
     function outcomes(node: TSESTree.Node, declaration: TSESTree.VariableDeclarator): Outcomes {
       if (isVariable(node, declaration)) return { truthy: true, falsy: false };
       if (node.type === "UnaryExpression" && node.operator === "!") {
@@ -184,8 +192,9 @@ export const requireNanCheckAfterSplitIndexParseRule = createRule({
         if ((left || right) && ["<", "<=", ">", ">="].includes(node.operator)) return { truthy: true, falsy: false };
         if (["===", "==", "!==", "!="].includes(node.operator)) {
           const boolean = node.left.type === "Literal" && typeof node.left.value === "boolean" ? node.left : node.right.type === "Literal" && typeof node.right.value === "boolean" ? node.right : null;
-          if (boolean) {
-            const inner = outcomes(boolean === node.left ? node.right : node.left, declaration);
+          const operand = boolean === node.left ? node.right : node.left;
+          if (boolean && isBooleanExpression(operand)) {
+            const inner = outcomes(operand, declaration);
             const same = (node.operator === "===" || node.operator === "==") === boolean.value;
             return same ? inner : { truthy: inner.falsy, falsy: inner.truthy };
           }
@@ -207,7 +216,13 @@ export const requireNanCheckAfterSplitIndexParseRule = createRule({
     }
 
     function isAssert(node: TSESTree.Node): node is TSESTree.CallExpression {
-      return node.type === "CallExpression" && node.callee.type === "Identifier" && node.callee.name === "assert" && node.arguments.length > 0;
+      if (node.type !== "CallExpression" || node.callee.type !== "Identifier" || node.arguments.length === 0) return false;
+      const declaration = resolveDeclarator(node.callee);
+      if (!declaration || declaration.id.type !== "Identifier" || declaration.init?.type !== "CallExpression") return false;
+      const init = declaration.init;
+      if (init.callee.type !== "Identifier" || init.callee.name !== "require" || hasLocalBinding(init.callee, "require")) return false;
+      if (init.arguments.length !== 1 || init.arguments[0].type !== "Literal" || !["assert", "node:assert", "assert/strict", "node:assert/strict"].includes(String(init.arguments[0].value))) return false;
+      return sourceCode.getDeclaredVariables(declaration)[0].references.every(ref => !ref.isWrite() || ref.identifier === declaration.id);
     }
 
     function isGuardReference(identifier: TSESTree.Identifier, declaration: TSESTree.VariableDeclarator): boolean {
@@ -230,7 +245,8 @@ export const requireNanCheckAfterSplitIndexParseRule = createRule({
 
     function safeAt(identifier: TSESTree.Identifier, declaration: TSESTree.VariableDeclarator): boolean {
       let current: TSESTree.Node = identifier;
-      while (current.parent && functionBoundary(current) === functionBoundary(declaration)) {
+      const boundary = functionBoundary(identifier);
+      while (current.parent && current !== boundary) {
         const parent: TSESTree.Node = current.parent;
         if (parent.type === "IfStatement" || parent.type === "ConditionalExpression") {
           const result = outcomes(parent.test, declaration);
@@ -271,7 +287,7 @@ export const requireNanCheckAfterSplitIndexParseRule = createRule({
           let unsafe = false;
           for (const reference of references) {
             const id = reference.identifier;
-            if (id.type !== "Identifier" || reference.isWrite() || id.range[0] <= declaratorNode.range[1] || functionBoundary(id) !== functionBoundary(declaratorNode)) {
+            if (id.type !== "Identifier" || reference.isWrite() || id.range[0] <= declaratorNode.range[1]) {
               unsafe = true;
             } else if (isGuardReference(id, declaratorNode)) {
               guarded = true;
