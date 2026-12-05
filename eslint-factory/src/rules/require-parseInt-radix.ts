@@ -114,6 +114,10 @@ export const requireParseIntRadixRule = createRule({
           return;
         }
 
+        if (node.arguments.length >= 2 && node.arguments[0].type === "SpreadElement") {
+          return;
+        }
+
         if (node.arguments.length >= 2 && isValidSecondArg(node.arguments[1])) {
           return;
         }

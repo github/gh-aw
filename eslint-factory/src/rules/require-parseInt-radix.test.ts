@@ -40,6 +40,8 @@ describe("require-parseInt-radix", () => {
         `parseInt(str, /radix/);`,
         `parseInt(str, 2n ** 200000000n);`,
         `foo(str, 2n ** 200000000n);`,
+        `parseInt(...[], 1);`,
+        `parseInt(...["11", 2], 37);`,
         `(0, parseInt)(str, 10);`,
         `Number[\`parseInt\`](str, 10);`,
         `Number[\`parse\${suffix}\`](str);`,
