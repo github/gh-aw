@@ -1374,7 +1374,7 @@ Require validation of dynamic values passed to `new Date(...)` before calling `t
 
 ### `require-per-page-on-github-list-call`
 
-Require an explicit `per_page` value on Octokit REST `list*` calls whose endpoints support pagination. `repos.listLanguages` is excluded because it returns all languages and does not accept `per_page`. Statically undefined values such as `per_page: undefined` and `per_page: void 0` are also reported; dynamic values are allowed.
+Require an explicit `per_page` value on Octokit REST `list*` calls whose endpoints support pagination. `repos.listLanguages` is excluded because it returns all languages and does not accept `per_page`. Statically invalid values such as `per_page: undefined`, `per_page: void 0`, `per_page: null`, and `per_page: 0` are also reported; dynamic values are allowed.
 
 **Flagged form:**
 ```js

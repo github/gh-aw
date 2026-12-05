@@ -14,6 +14,12 @@ describe("require-per-page-on-github-list-call", () => {
       valid: [
         `async function f() { await github.rest.issues.listComments({ owner, repo, issue_number: 1, per_page: 100 }); }`,
         `async function f() { await github.rest.issues.listComments({ owner, repo, issue_number: 1, "per_page": 100 }); }`,
+        `async function f() { const per_page = 100; await github?.rest.issues.listComments({ per_page }); }`,
+        `async function f() { const { rest: api } = github; await api["issues"]["listComments"]({ per_page: 100 }, extra); }`,
+        `async function f() { const { issues } = github.rest; await issues.listComments({ per_page: 100 }); }`,
+        `async function f() { const { repos } = github.rest; await repos.listLanguages({ owner, repo }); }`,
+        `async function f() { const { rest } = github; function inner(rest) { rest.issues.listComments({}); } }`,
+        `async function f() { const issues = other.issues; await issues.listComments({}); }`,
         `async function f() { await github.rest.actions.listWorkflowRuns({ owner, repo, per_page: MAX }); }`,
         `async function f() { await github.rest.repos.listLanguages({ owner, repo }); }`,
         `async function f() { await github.rest.issues.listComments({ ...base }); }`,
@@ -39,6 +45,18 @@ describe("require-per-page-on-github-list-call", () => {
           code: `async function f() { await github.rest.issues.listComments({ owner, repo, issue_number: 1, per_page: void 0 }); }`,
           errors: [{ messageId: "missingPerPage" }],
         },
+        ...[
+          `github["rest"]["issues"]["listComments"]({})`,
+          `github?.rest.issues.listComments({})`,
+          `github.rest.issues?.listComments?.({})`,
+          `github.rest.issues.listComments({}, extra)`,
+          `github.rest.issues.listComments({ per_page: null })`,
+          `github.rest.issues.listComments({ per_page: 0 })`,
+          `(() => { const { rest } = github; rest.issues.listComments({}); })()`,
+          `(() => { const { rest: api } = github; api.issues.listComments({}); })()`,
+          `(() => { const { issues: api } = github.rest; api.listComments({}); })()`,
+          `(() => { const { rest } = github; const { issues } = rest; issues.listComments({}); })()`,
+        ].map(code => ({ code, errors: [{ messageId: "missingPerPage", data: { method: "issues.listComments" } }] })),
       ],
     });
   });
