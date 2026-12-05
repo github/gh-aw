@@ -54,3 +54,43 @@ func TestStructuralDiffJobConsumers(t *testing.T) {
 		})
 	}
 }
+
+func TestStructuralDiffJobExcludesAgentPHPServer(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "workflow.md")
+	const source = `---
+on: workflow_dispatch
+permissions:
+  contents: read
+engine: copilot
+tools:
+  lsp:
+    languages: [yaml]
+    structural-diffs: true
+    servers:
+      php:
+        command: custom-php-server
+        args: ["--stdio"]
+        fileExtensions:
+          ".php": php
+          ".phtml": php
+---
+Inspect the code.
+`
+	require.NoError(t, os.WriteFile(file, []byte(source), 0o600))
+	require.NoError(t, NewCompiler(WithVersion("dev")).CompileWorkflow(file))
+	raw, err := os.ReadFile(stringutil.MarkdownToLockFile(file))
+	require.NoError(t, err)
+
+	agent := extractJobSection(string(raw), "agent")
+	require.NotContains(t, agent, "intelephense")
+	require.Contains(t, agent, `"php":{"command":"custom-php-server","args":["--stdio"],"fileExtensions":{".php":"php",".phtml":"php"}}`)
+
+	analysis := extractJobSection(string(raw), structuralDiffsJobName)
+	require.Contains(t, analysis, "Install YAML LSP dependencies")
+	require.NotContains(t, analysis, "intelephense")
+	require.NotContains(t, analysis, "custom-php-server")
+	for _, job := range []string{agent, analysis} {
+		require.Regexp(t, `GH_AW_LSP_LANGUAGES: [^\n]*\.yaml`, job)
+		require.NotRegexp(t, `GH_AW_LSP_LANGUAGES: [^\n]*\.(php|phtml)`, job)
+	}
+}

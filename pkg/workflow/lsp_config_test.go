@@ -51,7 +51,7 @@ permissions:
 engine: copilot
 tools:
   lsp:
-    languages: [bash, php, python, ruby, rust]
+    languages: [bash, python, ruby, rust]
 ---
 Inspect the code.
 `
@@ -65,7 +65,6 @@ Inspect the code.
 		name, settings, install string
 	}{
 		{"bash", `"bash":{"command":"bash-language-server","args":["start"],"fileExtensions":{".bash":"shellscript",".command":"shellscript",".sh":"shellscript"}}`, "npm install -g bash-language-server@5.4.0"},
-		{"php", `"php":{"command":"intelephense","args":["--stdio"],"fileExtensions":{".php":"php",".phtml":"php"}}`, "npm install -g intelephense@1.14.1"},
 		{"python", `"python":{"command":"pyright-langserver","args":["--stdio"],"fileExtensions":{".py":"python",".pyi":"python"}}`, "npm install -g pyright@1.1.399"},
 		{"ruby", `"ruby":{"command":"solargraph","args":["stdio"],"fileExtensions":{".gemspec":"ruby",".rake":"ruby",".rb":"ruby"}}`, "gem install solargraph -v 0.50.0"},
 		{"rust", `"rust":{"command":"rust-analyzer","fileExtensions":{".rs":"rust"}}`, "rustup component add rust-analyzer"},
@@ -78,12 +77,12 @@ Inspect the code.
 	}
 	require.Equal(t, 1, strings.Count(agent, "- name: Setup Node.js\n"))
 	require.Equal(t, 1, strings.Count(agent, "- name: Setup Ruby\n"))
-	require.Equal(t, 3, strings.Count(agent, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'"))
+	require.Equal(t, 2, strings.Count(agent, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'"))
 	require.Empty(t, extractJobSection(lock, structuralDiffsJobName))
 }
 
 func TestResolveWorkflowLSPRejectsAgentOnlyStructuralSelections(t *testing.T) {
-	for _, language := range []string{"bash", "php", "python", "ruby", "rust"} {
+	for _, language := range []string{"bash", "python", "ruby", "rust"} {
 		t.Run(language, func(t *testing.T) {
 			_, err := resolveLSPToolConfig(LSPToolConfig{
 				Languages:       []string{"go", language},
@@ -113,6 +112,8 @@ func TestResolveWorkflowLSPRejectsInvalidConfiguration(t *testing.T) {
 		{name: "non-string language", config: map[string]any{"languages": []any{42}}, message: "invalid tools.lsp configuration"},
 		{name: "non-boolean agent", config: map[string]any{"agent": "false"}, message: "invalid tools.lsp configuration"},
 		{name: "unknown language", config: map[string]any{"languages": []any{"unregistered"}}, message: `unknown language "unregistered"`},
+		{name: "removed PHP built-in", config: map[string]any{"languages": []any{"php"}}, message: `unknown language "php"`},
+		{name: "removed PHP structural selection", config: map[string]any{"languages": []any{"php"}, "structural-diffs": true}, message: `unknown language "php"`},
 		{name: "no languages for analysis", config: map[string]any{"structural-diffs": true}, message: "requires at least one language"},
 		{
 			name: "overrides require agent LSP", message: "tools.lsp.servers requires agent LSP",
