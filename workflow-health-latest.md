@@ -1,4 +1,19 @@
-# Workflow Health Manager — 2026-12-02 (metrics snapshot 2026-12-02T03:02:06Z)
+# Workflow Health Manager — 2026-12-05 (metrics snapshot 2026-12-05T03:01Z)
+
+- Window: 2026-12-04T02:37Z–2026-12-05T02:37Z. `collection_status: partial` (22.7 of 24 h). Run counts from GitHub API fallback; logs (HTTP 403 DIFC), safe outputs, tokens, cost unavailable.
+- Inventory: 375 executable, 375 locks, 0 missing. Metrics 375 entries, none extra. Compile status unavailable (`compile-validate.txt` is install-only).
+- Non-command cohort 306: Critical 7, Warning 1, Healthy 16, Low-sample 118, Inactive 164. Sum 306.
+- Command/mention 69 (activated-run scoring): Critical 1, Healthy 7, Low-sample 16, command gating (no activated runs) 45. Sum 69.
+- Non-comparable to 2026-12-02 (different window and cohort).
+- Critical, untracked: ai-moderator 17/29 snapshot (68 skipped, not counted). Live since 12-04 02:37Z (window start): 17 pull_request failures, earliest [47254239965](https://github.com/github/gh-aw/actions/runs/47254239965) at 12-04 02:47Z, latest [47457156174](https://github.com/github/gh-aw/actions/runs/47457156174) at 12-05 00:49Z. Failing step unverified (jobs API returned no step detail; logs 403). P1 issue filed this run.
+- Critical, untracked: smoke-claude-dynamic 1/2 snapshot. 4 push-run failures on main since 12-02 (latest verified 12-04 04:53Z, run 47269877528, failing step "Verify packaged Claude dynamic workflow evidence"); last run 12-04 16:53Z succeeded. P1 issue filed this run.
+- Critical, tracked: contribution-check 2/5 (#83577, #84487); daily-credit-limit-test 1/2 (#84488); eslint-monster 0/3 (#83896); eslint-refiner 0/3 (#84346); visual-regression-checker 0/3 (#84478). Command Critical: smoke-codex 0/2 (#84507, #84261).
+- Warning: auto-triage-issues 9/13 snapshot (#83741, #84389).
+- Closed; do not cite as open: #82995, #83028, #83128, #83135, #83245, #83255, #83257, #83261, #83151, #83181, #81203. Prior dashboard #82752 and parent #82753 closed.
+- Trends: 7-day and 30-day unavailable (daily snapshots partial).
+- Dashboard: "Workflow Health Dashboard - 2026-12-05" published this run via `create_issue`. Supersedes the 12-02 dashboard.
+
+## Prior run (2026-12-02, metrics snapshot 2026-12-02T03:02:06Z), superseded
 
 - Window: 2026-12-01T03:02Z–2026-12-02T03:02Z. `collection_status: partial` (4.7 of 24 h covered). Run counts from GitHub API fallback; logs (HTTP 403 DIFC), safe outputs, tokens, cost unavailable.
 - Inventory: 372 executable, 372 locks, 0 missing. Compile status unavailable (`compile-validate.txt` is install-only). Metrics holds 399 entries vs 372 inventory; entries outside the inventory (e.g. cgo, ci, dynamic/dependabot/dependabot-updates) are unscored.

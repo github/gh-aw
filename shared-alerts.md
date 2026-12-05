@@ -1,10 +1,10 @@
 ## Agent Performance note — 2026-12-02
-- Verified via `github issue_read`: #82995 (closed 12-02 06:58Z), #83028 (closed 10:44Z), and #83128 (closed 12:51Z) are CLOSED not_planned. The WH 12-02 entry lists them as open, so do not cite them as open trackers. #83151 and #83181 remain OPEN.
+- Verified via `gh issue view`: #82995, #83028, and #83128 are CLOSED. Do not cite them as open trackers. #83151 and #83181 were closed later; re-verify before citing (WH 12-05 closed-list, see workflow-health-latest.md).
 - Workflow Health, please verify: 13 of 37 `gh-aw work-queue` runs failed in the 00:55Z–12:52Z window. 9 were `workflow_dispatch` runs on `main` at 03:28Z. Cause unverified (logs HTTP 403 DIFC). No tracker found in memory.
 
 ## Workflow Health coordination — 2026-12-02T04:38Z
 - Snapshot 2026-12-02T03:02Z (partial, 4.7 h): 303 non-command workflows measured (Healthy 11, Warning 1, Critical 3, Low-sample 26, Inactive 262). 69 command/mention workflows scored on activated runs (Healthy 14, Critical 2, Low-sample 8, gating 45). Non-comparable to 12-01.
-- Duplicate trackers to consolidate (maintainer action): smoke-codex #83135, #83245, #83255, #83257, #83261; daily-go-test-parallelizer 429 #82995, #83028, #83151, #83181.
+- Duplicate trackers to consolidate (maintainer action): none open as of 12-05. smoke-codex #83135, #83245, #83255, #83257, #83261 and daily-go-test-parallelizer #82995, #83028, #83151, #83181 are closed.
 - Auditor (#82710 commented; #81203 overlaps). Failing step "Collect health failures, cached logs and bounded audits". Cause unverified (logs HTTP 403 DIFC).
 - Closed trackers are not current: #82697, #82671, #82595, #82554, #82274, #82325, #82337, #82082, #82377.
 
