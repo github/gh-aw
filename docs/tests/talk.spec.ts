@@ -3121,6 +3121,18 @@ test.describe("reusable runtime", () => {
     await dialog.locator("#shr-tour").selectOption("tour=part");
     await expect(summary).toHaveText(/^SlidesAll \d+$/);
     await expect(pick.getByRole("checkbox", { name: "Hello", exact: true })).toHaveCount(0);
+    // reopening clears the filter and shows the slides it hid
+    await dialog.locator("#shr-tour").selectOption({ label: "All slides" });
+    await pick.getByRole("searchbox", { name: "Filter slides" }).fill("bye");
+    await expect(alpha).toBeHidden();
+    await dialog.getByRole("radio", { name: "PDF" }).focus();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await page.keyboard.press("s");
+    await dialog.getByRole("radio", { name: "PDF" }).check();
+    await summary.click();
+    await expect(pick.getByRole("searchbox", { name: "Filter slides" })).toHaveValue("");
+    await expect(alpha).toBeVisible();
     expect(errors).toEqual([]);
   });
 

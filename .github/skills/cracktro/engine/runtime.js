@@ -2224,7 +2224,7 @@
   .shr-pk-s span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .shr-pk-s.hd span { font-style: italic; color: #9198a1; }
   .shr-pk-h:hover, .shr-pk-s:hover { background: #1f2630; }
-  .shr-pk input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: #4493f8; cursor: inherit; }
+  .shr-pk input[type="checkbox"] { flex: none; width: 15px; height: 15px; margin: 0; accent-color: #4493f8; cursor: inherit; }
   .shr-pk :is(.shr-pk-h, .shr-pk-s):has(:focus-visible) { outline: 3px solid #ab7df8; outline-offset: 1px; }
   .shr-pk-e { margin: 0; font: 500 12px/1.4 var(--mono); color: #9198a1; }
   .shr-code { flex-basis: 100%; line-height: 1.45; resize: vertical; word-break: break-all; }
@@ -6399,7 +6399,7 @@
         shrPickN.textContent = order?.length === n ? `All ${n}` : `${order?.length || 0} of ${n}`;
         shrPdfCount.textContent = err ? `${n} slide${n === 1 ? "" : "s"}` : `${order.length < n ? `${order.length} of ` : ""}${n} slide${n === 1 ? "" : "s"}`;
         shrPdfWhat.textContent = vid
-          ? `play their steps in real time, ${vidLength(order)}, recorded from this tab by the browser: share this tab when it asks`
+          ? `play their steps in real time, ${vidLength(order || [])}, recorded from this tab by the browser: share this tab when it asks`
           : "each at its last step, rendered in this browser into one file that fits a LinkedIn document post";
         shrPagesRow.setAttribute("aria-invalid", String(!!err));
         if (!pdfRun && !vidRun) {
@@ -6446,6 +6446,7 @@
       shrAsLink.checked = true;
       pdfOff.clear();
       shrPickFind.value = "";
+      pdfFilter();
       shrPagesRow.open = false;
       shrStep.value = String(vidStepS);
       pdfSay("");
@@ -6630,25 +6631,27 @@
     }
     // LinkedIn document posts take one page size (every page here is 1920x1080), at most 300 pages and 100 MB
     const LINKEDIN = { pages: 300, bytes: 100 * 1048576 };
-    const pdfName = (ext = "pdf") => {
+    // the file name, without its extension, for the current choice: taken once when a run starts, as the picker stays live
+    const pdfStem = () => {
       const v = shrTour.value && viewFrom(Object.fromEntries(new URLSearchParams(shrTour.value))),
         n = pdfSlides().length,
         order = pdfPick().order || [],
         pages = order.length && order.length < n && (order.length === 1 ? label(slides[order[0]]) : `${order.length} of ${n} slides`);
       const base = [document.title || "slides", v?.title, pages].filter(Boolean).join(" - ");
-      return `${
+      return (
         base
           .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ")
           .replace(/\s+/g, " ")
           .trim()
           .slice(0, 120) || "slides"
-      }.${ext}`;
+      );
     };
     async function pdfExport() {
       const pick = pdfPick();
       if (pdfRun || !pick.order) return;
       const run = (pdfRun = { cancelled: false }),
         order = pick.order,
+        name = `${pdfStem()}.pdf`,
         back = cur,
         loud = config.sound && !sfx.muted,
         // one page canvas for the whole run: WebKit frees canvas memory lazily and fails a long deck otherwise
@@ -6686,14 +6689,14 @@
         say("Writing the PDF…");
         const blob = lib.build(pages, { title: document.title || "" }),
           url = URL.createObjectURL(blob),
-          a = h("a", { href: url, download: pdfName() });
+          a = h("a", { href: url, download: name });
         document.body.append(a);
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 60000);
         const big = pages.length > LINKEDIN.pages || blob.size > LINKEDIN.bytes;
         say(
-          `Downloaded ${pdfName()} (${pages.length} page${pages.length === 1 ? "" : "s"}, ${(blob.size / 1048576).toFixed(1)} MB).` +
+          `Downloaded ${name} (${pages.length} page${pages.length === 1 ? "" : "s"}, ${(blob.size / 1048576).toFixed(1)} MB).` +
             (big ? ` Too large for a LinkedIn document post (at most ${LINKEDIN.pages} pages and 100 MB): choose fewer pages.` : ""),
           big
         );
@@ -6797,6 +6800,7 @@
         keepRet = ret,
         keepTour = shrTour.value,
         keepOff = [...pdfOff],
+        stem = pdfStem(),
         title = document.title,
         loud = !!config.sound && !sfx.muted,
         wantSound = !!config.sound && vidSound.input.checked,
@@ -6940,7 +6944,7 @@
         const mime = (rec.mimeType || type || "video/webm").split(";")[0],
           ext = /mp4/.test(mime) ? "mp4" : "webm",
           blob = new Blob(chunks, { type: mime }),
-          name = pdfName(ext),
+          name = `${stem}.${ext}`,
           { width, height } = track.getSettings();
         vidKeep(blob, name);
         const ss = Math.round(secs);
