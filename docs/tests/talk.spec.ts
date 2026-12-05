@@ -1058,7 +1058,15 @@ test("publishes synthetic examples without profile assets or private source refe
   for (const ref of source.match(/assets\/avatars\/[^"'`\s)]*/g) ?? []) expect(ref).toMatch(allowedAvatar);
   // Bring your own key shows a fictitious vendor-neutral router as a literal COPILOT_PROVIDER_BASE_URL (code text, not a link).
   const BYOK_ENDPOINT = "https://myrouter.example.com/v1";
-  expect(unpinned.match(/https:\/\/[^"'\s]+/g)).toEqual(["https://github.github.com/gh-aw/introduction/overview/", "https://api.github.com/repositories/", BYOK_ENDPOINT, GO_FAN_PR, "https://github.com/chrizbo/agentics-beyond-code"]);
+  // runtime.js holds the avatar base for decks that set `people: github`; gh-aw keeps the default `people: mascots` and never uses it.
+  expect(unpinned.match(/https:\/\/[^"'\s]+/g)).toEqual([
+    "https://github.com/",
+    "https://github.github.com/gh-aw/introduction/overview/",
+    "https://api.github.com/repositories/",
+    BYOK_ENDPOINT,
+    GO_FAN_PR,
+    "https://github.com/chrizbo/agentics-beyond-code",
+  ]);
 
   const externalRequests: string[] = [];
   const errors: string[] = [];
@@ -2121,6 +2129,139 @@ test.describe("reusable runtime", () => {
     expect(got.reset).toEqual({ trays: "0,0", fills: "0px,0px" });
     expect(got.log).toEqual(["enter 1 true", "tick 10", "fast 1", "fast 2", "tick 1760", "fast 3", "slow", "tick 2120", "tick 2615", "tick 2700", "enter -1 true"]);
     expect(got.theme).toMatchObject({ light: true, grid: [200, 209, 218, 0, 0], ang: 1, music: "m", prog: [0] });
+    expect(errors).toEqual([]);
+  });
+
+  test("builds timelines, activity grids and crews (aw.history, aw.activity, aw.crew) with mascot people", async ({ page }) => {
+    const { requests, errors } = await open(page, "/gh-aw/cracktro/tiny.html");
+    await expect(heading(page)).toHaveText("Hello");
+    const got = await page.evaluate(() => {
+      const { aw } = (window as unknown as { CracktroDeck: { aw: Record<string, any> } }).CracktroDeck;
+      const throws = (f: () => unknown) => {
+        try {
+          f();
+          return "";
+        } catch (e) {
+          return (e as Error).message;
+        }
+      };
+      const kd = (key: string, init: KeyboardEventInit = {}) => new KeyboardEvent("keydown", { key, ...init });
+      // Without a cracktro-people meta every person is a mascot, even one with a login.
+      const people = { mode: aw.people(), login: aw.who({ login: "octocat", role: "maintainer" }, 0), alt: aw.who({}, 1).mascot, engine: aw.who({ engine: "copilot" }).kind };
+      const r1 = aw.rand(7),
+        r2 = aw.rand(7);
+      const rand = [r1(), r1()].join() === [r2(), r2()].join();
+      const crew = aw.crew({
+        groups: [
+          { name: "Core", members: [{ login: "octocat" }, { mascot: "ducky", weight: 3 }] },
+          { name: "Agents", color: "#a371f7", members: [{ engine: "claude" }] },
+        ],
+      });
+      const progress: number[] = [];
+      const seen: string[] = [];
+      const hist = aw.history({
+        events: [
+          { date: "2026-03-01", title: "B" },
+          { date: "2026-01-01", title: "A", big: true },
+          { date: "2026-10-28", title: "GA", who: { login: "octocat" } },
+        ],
+        onEvent: (e: { title: string }) => seen.push(e.title),
+        onProgress: (u: number) => progress.push(u),
+      });
+      const on = () => [...hist.el.querySelectorAll(".hs-ev.on")].length;
+      const start = { at: hist.at(), stops: hist.stops, on: on() };
+      hist.next();
+      for (let t = 16; t < 20000; t += 16) hist.tick(t);
+      const first = { at: hist.at(), on: on(), seen: seen.join() };
+      const keys = { home: hist.key(kd("Home")), p: hist.key(kd("p")), ctrlA: hist.key(kd("a", { ctrlKey: true })), dot: hist.key(kd(".")) };
+      const atEnd = hist.at();
+      const play = hist.key(kd("A"));
+      hist.reset(-1);
+      const all = { at: hist.at(), on: on(), next: hist.next() };
+      hist.reset(1);
+      const act = aw.activity({ start: "2026-01-01", counts: [0, 1, 2, 3, 4, 5, 0, 8], caption: "Commits per day", unit: "commits" });
+      const total = () => act.el.querySelector(".ac-n b")!.textContent;
+      const grid = { days: act.days, cells: act.el.querySelectorAll("rect").length, shown: act.shown(), total: total(), label: act.el.getAttribute("aria-label") };
+      act.show("2026-01-04");
+      const mid = { shown: act.shown(), total: total(), hot: act.el.querySelectorAll("rect.hot").length, on: act.el.classList.contains("on") };
+      act.show(Date.parse("2025-12-31"));
+      const before = act.shown();
+      act.show();
+      const full = { shown: act.shown(), total: total(), off: act.el.querySelectorAll("rect.off").length, hot: act.el.querySelectorAll("rect.hot").length };
+      return {
+        people,
+        rand,
+        crew: {
+          boxes: [...crew.el.querySelectorAll(".cw-box b")].map(e => e.textContent).join(),
+          labels: [...crew.el.querySelectorAll(".cw-l b")].map(e => e.textContent).join(),
+          srcs: [...crew.el.querySelectorAll("img")].map(e => e.getAttribute("src")).join(),
+          engines: crew.el.querySelectorAll(".cw-face.eng").length,
+        },
+        hist: { start, first, keys, atEnd, play, all, label: hist.el.getAttribute("aria-label"), who: hist.el.querySelector(".hs-who")?.textContent, rising: progress[0] === 0 && Math.max(...progress) === 1 },
+        grid,
+        mid,
+        before,
+        full,
+        errors: {
+          history: throws(() => aw.history({ events: [{ date: "soon", title: "x" }] })),
+          empty: throws(() => aw.history({ events: [] })),
+          counts: throws(() => aw.activity({ start: "2026-01-01", counts: [1, -1] })),
+          start: throws(() => aw.activity({ start: "someday", counts: [1] })),
+          date: throws(() => act.show("someday")),
+          mascot: throws(() => aw.who({ mascot: "octocat" })),
+        },
+      };
+    });
+    expect(got.people).toEqual({ mode: "mascots", login: { kind: "mascot", mascot: "mona", label: "Mona", sub: "maintainer", src: "assets/avatars/mona.jpg" }, alt: "ducky", engine: "engine" });
+    expect(got.rand).toBe(true);
+    expect(got.crew).toEqual({ boxes: "Core,Agents", labels: "Mona,Ducky,Claude", srcs: "assets/avatars/mona.jpg,assets/avatars/ducky.jpg", engines: 1 });
+    expect(got.hist.start).toEqual({ at: -1, stops: 4, on: 0 });
+    expect(got.hist.first).toEqual({ at: 0, on: 1, seen: "A" });
+    expect(got.hist.keys).toEqual({ home: false, p: false, ctrlA: false, dot: true });
+    expect(got.hist.atEnd).toBe(3);
+    expect(got.hist.play).toBe(true);
+    expect(got.hist.all).toEqual({ at: 3, on: 3, next: false });
+    expect(got.hist).toMatchObject({ label: "1 Jan 2026: A; 1 Mar 2026: B; 28 Oct 2026: GA", who: "Mona", rising: true });
+    expect(got.grid).toEqual({ days: 8, cells: 8, shown: 0, total: "0", label: "Commits per day: 23 commits, 1 Jan 2026 to 8 Jan 2026" });
+    expect(got.mid).toEqual({ shown: 4, total: "6", hot: 3, on: true });
+    expect(got.before).toBe(0);
+    expect(got.full).toEqual({ shown: 8, total: "23", off: 0, hot: 0 });
+    expect(got.errors).toEqual({
+      history: 'CracktroDeck.aw.history: invalid date "soon"',
+      empty: "CracktroDeck.aw.history: no events",
+      counts: "CracktroDeck.aw.activity: counts must be non-negative numbers",
+      start: 'CracktroDeck.aw.activity: invalid start "someday"',
+      date: 'CracktroDeck.aw.activity: invalid date "someday"',
+      mascot: expect.stringContaining('unknown mascot "octocat"'),
+    });
+    expect(requests.filter(p => p.endsWith(".png") && !p.includes("/assets/avatars/"))).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test("draws people with a login as GitHub users when the layout sets people: github", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    // Never load real avatars in tests: answer any github.com request with an empty response.
+    await page.route("https://github.com/**", route => route.fulfill({ status: 204, body: "" }));
+    await page.route("**/gh-aw/cracktro/tiny-gh.html*", route => route.fulfill({ contentType: "text/html", body: TINY_DECK.replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta name="cracktro-people" content="github">') }));
+    await page.goto("/gh-aw/cracktro/tiny-gh.html");
+    await expect(heading(page)).toHaveText("Hello");
+    const got = await page.evaluate(() => {
+      const { aw } = (window as unknown as { CracktroDeck: { aw: Record<string, any> } }).CracktroDeck;
+      let invalid = "";
+      try {
+        aw.who({ login: "-bad login" });
+      } catch (e) {
+        invalid = (e as Error).message;
+      }
+      return { mode: aw.people(), login: aw.who({ login: "octocat", role: "maintainer" }), anon: aw.who({}, 1).kind, invalid };
+    });
+    expect(got).toEqual({
+      mode: "github",
+      login: { kind: "github", label: "@octocat", sub: "maintainer", src: "https://github.com/octocat.png?size=160" },
+      anon: "mascot",
+      invalid: 'CracktroDeck.aw: invalid GitHub login "-bad login"',
+    });
     expect(errors).toEqual([]);
   });
 

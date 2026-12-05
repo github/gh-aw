@@ -54,7 +54,7 @@ Each is optional; mark it available only with evidence.
 
 ## 5. Write `.github/cracktro.md`
 
-Show the user the chosen `deck`, `url` and deployment, and confirm before writing. Front matter keys are
+Show the user the chosen `deck`, `url` and deployment, and confirm before writing. Ask whether slides may show real GitHub people: keep `people: mascots` (default; people drawn as Mona and Ducky) unless the user opts in to `people: github` (logins and avatars, only with the people's consent). Front matter keys are
 read by `scaffold.mjs` and `build/layout.js` (docs build, voice, performance guard); keep them `key: value` on one line each (paths relative to the repository root).
 
 ```markdown
@@ -63,6 +63,7 @@ deck: docs/public/cracktro
 slides: docs/public/cracktro/slides.md
 serve: docs/public
 url: https://OWNER.github.io/REPO/cracktro/
+people: mascots
 ---
 
 # Cracktro deck layout
