@@ -163,6 +163,7 @@ func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string)
 	}
 
 	c.finalizeRoutingLearningMaxRunTime(data)
+	c.guardWorkflowReruns()
 
 	// Validate no duplicate steps within jobs (compiler bug detection)
 	if err := c.jobManager.ValidateDuplicateSteps(); err != nil {
@@ -170,6 +171,19 @@ func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string)
 	}
 
 	return nil
+}
+
+// Guard every job, including always() consumers and custom jobs, because a
+// failed-jobs-only rerun can reuse successful dependencies from an earlier attempt.
+func (c *Compiler) guardWorkflowReruns() {
+	for _, job := range c.jobManager.GetAllJobs() {
+		condition := "github.run_attempt == 1"
+		if job.If != "" {
+			condition += " && (" + stripExpressionWrapper(job.If) + ")"
+		}
+		job.If = "${{ " + condition + " }}"
+		job.actionsCondition = true
+	}
 }
 
 // generateWorkflowBody generates the main workflow structure including name, triggers,
