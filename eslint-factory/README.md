@@ -48,6 +48,7 @@ negative controls and validated readable traces without live effects.
 | [`no-deprecated-string-substr`](#no-deprecated-string-substr) | Disallow deprecated `String.prototype.substr()` calls |
 | [`no-dynamic-string-replacement`](#no-dynamic-string-replacement) | Disallow dynamic replacement values passed to `String.prototype.replace()` or `replaceAll()` |
 | [`no-empty-catch-block`](#no-empty-catch-block) | Disallow undocumented empty `catch` blocks |
+| [`no-direct-git-execfilesync`](#no-direct-git-execfilesync) | Require Git `execFileSync()` calls to use the centralized helper |
 | [`no-duplicate-constant-values`](#no-duplicate-constant-values) | Report constants with duplicate static primitive values in the same file |
 | [`no-child-process-interpolated-command`](#no-child-process-interpolated-command) | Disallow interpolated command strings in shell-evaluated `child_process` calls |
 | [`no-github-request-interpolated-route`](#no-github-request-interpolated-route) | Disallow interpolated route arguments in Octokit `.request()` calls |
@@ -140,6 +141,10 @@ automatically rewrite parsing policies.
 Disallow empty `catch` blocks, which silently swallow errors that otherwise remain invisible in CI logs.
 
 Empty catch blocks are allowed only when their comment explicitly documents an intentional no-op with `intentional`, `best-effort`, or `best effort` (case-insensitive). Otherwise, log the error, assign a fallback value, or rethrow it.
+
+### `no-direct-git-execfilesync`
+
+Require direct `child_process.execFileSync()` calls with `git` or a path ending in `/git` to use the centralized `execGitFileSync` helper from `git_helpers.cjs`. This applies to aliased child-process imports and simple immutable executable variables as well. The `git_helpers.cjs` implementation itself is exempt.
 
 ### `no-duplicate-constant-values`
 
