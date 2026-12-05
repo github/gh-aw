@@ -89,29 +89,31 @@ function hasSameExpressionGuard(node: TSESTree.Node, text: string): boolean {
   return false;
 }
 
-function canSuggestNullCheck(node: TSESTree.BinaryExpression): boolean {
+function canSuggestNullCheck(node: TSESTree.BinaryExpression, sourceCode: TSESLint.SourceCode): boolean {
   const isTestExpression = (candidate: TSESTree.Node) =>
     (candidate.parent?.type === AST_NODE_TYPES.IfStatement && candidate.parent.test === candidate) || (candidate.parent?.type === AST_NODE_TYPES.ConditionalExpression && candidate.parent.test === candidate);
 
   let current: TSESTree.Node = node;
-  while (current.parent?.type === AST_NODE_TYPES.UnaryExpression && current.parent.operator === "!") current = current.parent;
+  let negationCount = 0;
+  while (current.parent?.type === AST_NODE_TYPES.UnaryExpression && current.parent.operator === "!") {
+    current = current.parent;
+    negationCount++;
+  }
+  const negated = current !== node;
   let inLogicalChain = false;
-  let isLeftmost = true;
-  let containsOr = false;
   while (current.parent?.type === AST_NODE_TYPES.LogicalExpression) {
     const parent: TSESTree.LogicalExpression = current.parent;
-    if (parent.operator !== "&&" && parent.operator !== "||") return false;
-    containsOr ||= parent.operator === "||";
+    if (parent.operator !== "&&") return false;
     inLogicalChain = true;
-    isLeftmost &&= parent.left === current;
     current = parent;
   }
 
+  if (negated) {
+    return negationCount % 2 === 1 && !inLogicalChain && current.parent?.type === AST_NODE_TYPES.IfStatement && current.parent.test === current && exitsUnconditionally(current.parent.consequent);
+  }
   if (!inLogicalChain) return isTestExpression(current);
-
-  const containsOnlyAnd = (candidate: TSESTree.Node): boolean => candidate.type !== AST_NODE_TYPES.LogicalExpression || (candidate.operator === "&&" && containsOnlyAnd(candidate.left) && containsOnlyAnd(candidate.right));
-
-  return containsOnlyAnd(current) || (containsOr && isLeftmost && isTestExpression(current));
+  if (sourceCode.getTokens(current).some(token => token.value === "||")) return false;
+  return isTestExpression(current) || (current.parent?.type === AST_NODE_TYPES.VariableDeclarator && current.parent.init === current) || (current.parent?.type === AST_NODE_TYPES.ReturnStatement && current.parent.argument === current);
 }
 
 function enclosingFunction(node: TSESTree.Node): TSESTree.FunctionDeclaration | TSESTree.FunctionExpression | TSESTree.ArrowFunctionExpression | null {
@@ -165,14 +167,14 @@ export const requireNullCheckWithTypeofObjectRule = createRule({
           node,
           messageId: "missingNullCheck",
           data: { subject, operator: match.operator },
-          ...(canSuggestNullCheck(node)
+          ...(canSuggestNullCheck(node, context.sourceCode)
             ? {
                 suggest: [
                   {
                     messageId: "addNullCheck" as const,
                     fix(fixer: TSESLint.RuleFixer) {
                       const guarded = `${subject} !== null && ${context.sourceCode.getText(node)}`;
-                      const needsParens = node.parent.type === AST_NODE_TYPES.UnaryExpression || (node.parent.type === AST_NODE_TYPES.LogicalExpression && node.parent.operator === "||");
+                      const needsParens = node.parent.type === AST_NODE_TYPES.UnaryExpression;
                       return fixer.replaceText(node, needsParens ? `(${guarded})` : guarded);
                     },
                   },

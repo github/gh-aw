@@ -50,11 +50,11 @@ describe("require-null-check-with-typeof-object", () => {
         },
         {
           code: `if (typeof value === "object" || other) use(value);`,
-          errors: [{ message: messageFor("value"), suggestions: [{ messageId: "addNullCheck", output: `if ((value !== null && typeof value === "object") || other) use(value);` }] }],
+          errors: [{ message: messageFor("value"), suggestions: [] }],
         },
         {
           code: `if (typeof value === "object" && other || fallback) use(value);`,
-          errors: [{ message: messageFor("value"), suggestions: [{ messageId: "addNullCheck", output: `if (value !== null && typeof value === "object" && other || fallback) use(value);` }] }],
+          errors: [{ message: messageFor("value"), suggestions: [] }],
         },
         {
           code: `if (other && typeof value === "object" && fallback) use(value);`,
@@ -62,7 +62,35 @@ describe("require-null-check-with-typeof-object", () => {
         },
         {
           code: `if (typeof value === "object" || other && fallback) use(value);`,
-          errors: [{ message: messageFor("value"), suggestions: [{ messageId: "addNullCheck", output: `if ((value !== null && typeof value === "object") || other && fallback) use(value);` }] }],
+          errors: [{ message: messageFor("value"), suggestions: [] }],
+        },
+        {
+          code: `if ((other || fallback) && typeof value === "object") use(value);`,
+          errors: [{ message: messageFor("value"), suggestions: [] }],
+        },
+        {
+          code: `if (!(other || fallback) && typeof value === "object") use(value);`,
+          errors: [{ message: messageFor("value"), suggestions: [] }],
+        },
+        {
+          code: `if (!(typeof value === "object" && other) || fallback) use(value);`,
+          errors: [{ message: messageFor("value"), suggestions: [] }],
+        },
+        {
+          code: `if (Boolean(typeof value === "object" && other) || fallback) use(value);`,
+          errors: [{ message: messageFor("value"), suggestions: [] }],
+        },
+        {
+          code: `if (!(typeof value === "object")) use(value);`,
+          errors: [{ message: messageFor("value"), suggestions: [] }],
+        },
+        {
+          code: `if (!(typeof value === "object") && other) use(value);`,
+          errors: [{ message: messageFor("value"), suggestions: [] }],
+        },
+        {
+          code: `if (!!(typeof value === "object")) return;`,
+          errors: [{ message: messageFor("value"), suggestions: [] }],
         },
         {
           code: `const ok = typeof value === "object" || other;`,
@@ -78,7 +106,7 @@ describe("require-null-check-with-typeof-object", () => {
         },
         {
           code: `if (typeof a?.b === "object" || other) use(a?.b);`,
-          errors: [{ message: messageFor("a?.b"), suggestions: [{ messageId: "addNullCheck", output: `if ((a?.b !== null && typeof a?.b === "object") || other) use(a?.b);` }] }],
+          errors: [{ message: messageFor("a?.b"), suggestions: [] }],
         },
         {
           code: `if (typeof this.x === "object") use(this.x);`,
