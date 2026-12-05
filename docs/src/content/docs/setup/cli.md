@@ -1594,7 +1594,7 @@ gh aw connector linear setup --input 'reader-secret="LINEAR_DEV_READ_KEY"'
 
 **Binding options:** `--root`, `--file`, repeatable `--input name=JSON`, repeatable `--resource-grant resource=JSON-array`. Each `--resource-grant` replaces that resource's declared allowlist. The former `--grant` spelling is deprecated; use `--resource-grant` instead.
 
-**Setup options:** `--repo` (setup only), `--phase` (optional credential-phase filter).
+**Setup options:** `--repo` (setup only), `--phase` (optional credential-phase filter: `agent`, `context`, `safe-output`, or `inference`). The `inference` phase prints provisioning metadata; it is not supported by `test`.
 
 **Test options:** `--phase` (`agent`, `context`, `safe-output`, or `trigger`), `--capability`, `--args` (JSON object; default `{}`), `--remote-tool` (exact hosted MCP method), `--native-event` (trigger discriminator), `--node-runtime` (trusted matching shared Node runtime; required for annotated safe-output content), `--timeout` (duration greater than zero and at most `20s`; default `20s`).
 
@@ -1643,7 +1643,11 @@ gh aw mcp add workflow server --tool-id my-server  # Override the tool ID
 
 See [MCPs Guide](/gh-aw/guides/mcps/).
 
-#### `pr transfer`
+#### `pr`
+
+Pull request utilities. The `transfer` subcommand transfers a pull request between repositories. Running `gh aw pr` displays the group help.
+
+##### `pr transfer`
 
 Transfer pull request to another repository, preserving changes, title, and description.
 

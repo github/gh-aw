@@ -149,6 +149,8 @@ jobs:
 }
 
 func TestBuildWorkflowDescription(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name     string
 		inputs   map[string]*workflow.InputDefinition
@@ -188,6 +190,8 @@ func TestBuildWorkflowDescription(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			result := buildWorkflowDescription(tt.inputs)
 			assert.Equal(t, tt.expected, result)
 		})
@@ -195,6 +199,8 @@ func TestBuildWorkflowDescription(t *testing.T) {
 }
 
 func TestBuildCommandString(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name           string
 		workflowName   string
@@ -282,6 +288,8 @@ func TestBuildCommandString(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			result := buildCommandString(tt.workflowName, tt.inputs, tt.repoOverride, tt.refOverride, tt.autoMergePRs, tt.push, tt.engineOverride, tt.approve)
 			assert.Equal(t, tt.expected, result)
 		})
@@ -382,6 +390,8 @@ jobs:
 
 // TestSelectWorkflowStructure tests that selectWorkflow creates the correct Huh form structure
 func TestSelectWorkflowStructure(t *testing.T) {
+	t.Parallel()
+
 	// This test verifies that the selectWorkflow function would create a properly
 	// configured huh.Select with fuzzy filtering enabled
 
@@ -407,6 +417,8 @@ func TestSelectWorkflowStructure(t *testing.T) {
 
 // TestSelectWorkflowFuzzySearchability tests that workflow names are searchable
 func TestSelectWorkflowFuzzySearchability(t *testing.T) {
+	t.Parallel()
+
 	// Test that workflow names can be matched by fuzzy search patterns
 	tests := []struct {
 		name          string
@@ -448,6 +460,8 @@ func TestSelectWorkflowFuzzySearchability(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			// Simple substring matching for testing (Huh's fuzzy matching is more sophisticated)
 			matched := strings.Contains(strings.ToLower(tt.workflowName), strings.ToLower(tt.searchPattern))
 
@@ -470,6 +484,8 @@ func TestSelectWorkflowFuzzySearchability(t *testing.T) {
 
 // TestSelectWorkflowNonInteractive tests the non-interactive fallback
 func TestSelectWorkflowNonInteractive(t *testing.T) {
+	t.Parallel()
+
 	workflows := []WorkflowOption{
 		{Name: "workflow-a", Description: "", FilePath: "workflow-a.md"},
 		{Name: "workflow-b", Description: "", FilePath: "workflow-b.md"},

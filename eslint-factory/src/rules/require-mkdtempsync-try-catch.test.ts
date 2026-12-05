@@ -33,6 +33,10 @@ describe("require-mkdtempsync-try-catch", () => {
         `const fs = require("fs"); try { fs.mkdtempSync(path.join(os.tmpdir(), "prefix-")); } catch (e) {}`,
         `const fs = require("fs"); function f() { try { fs.mkdtempSync(prefix); } catch (e) {} }`,
         `const fs = require("fs"); try { fs["mkdtempSync"](prefix); } catch (e) {}`,
+        `try {} catch (e) { try { fs.mkdtempSync(prefix); } catch (inner) {} }`,
+        `try {} finally { try { fs.mkdtempSync(prefix); } catch (inner) {} }`,
+        `class Example { static { try { fs.mkdtempSync(prefix); } catch (e) {} } }`,
+        `switch (value) { case 1: try { fs.mkdtempSync(prefix); } catch (e) {} break; }`,
       ],
       invalid: [],
     });
@@ -76,45 +80,93 @@ describe("require-mkdtempsync-try-catch", () => {
       invalid: [
         {
           code: `const { mkdtempSync: mk } = require("fs"); mk(p);`,
-          errors: [{ messageId: "requireTryCatch", data: { arg: "p" }, suggestions: 1 }],
+          errors: [{ messageId: "requireTryCatch", suggestions: 1 }],
         },
         {
           code: `require("fs").mkdtempSync(p);`,
-          errors: [{ messageId: "requireTryCatch", data: { arg: "p" }, suggestions: 1 }],
+          errors: [{ messageId: "requireTryCatch", suggestions: 1 }],
         },
         {
           code: `try { new Worker(() => fs.mkdtempSync(p)); } catch (e) {}`,
-          errors: [{ messageId: "requireTryCatch", data: { arg: "p" }, suggestions: [] }],
+          errors: [{ messageId: "requireTryCatch", suggestions: [] }],
         },
         {
           code: `try { arr.forEach(async () => fs.mkdtempSync(p)); } catch (e) {}`,
-          errors: [{ messageId: "requireTryCatch", data: { arg: "p" }, suggestions: [] }],
+          errors: [{ messageId: "requireTryCatch", suggestions: [] }],
         },
         {
           code: `fs.mkdtempSync(...args);`,
-          errors: [{ messageId: "requireTryCatch", data: { arg: "...args" }, suggestions: [] }],
+          errors: [{ messageId: "requireTryCatch", suggestions: [] }],
         },
         {
           code: `fs.mkdtempSync();`,
-          errors: [{ messageId: "requireTryCatch", data: { arg: "" }, suggestions: [] }],
+          errors: [{ messageId: "requireTryCatch", suggestions: [] }],
         },
         {
           code: `try { new Worker(() => { fs.mkdtempSync(p); }); } catch (e) {}`,
-          errors: [{ messageId: "requireTryCatch", data: { arg: "p" }, suggestions: 1 }],
+          errors: [{ messageId: "requireTryCatch", suggestions: 1 }],
         },
         {
           code: `try { setTimeout(() => { fs.mkdtempSync(p); }, 0); } catch (e) {}`,
-          errors: [{ messageId: "requireTryCatch", data: { arg: "p" }, suggestions: 1 }],
+          errors: [{ messageId: "requireTryCatch", suggestions: 1 }],
         },
         {
           code: `const tmpDir = fs.mkdtempSync(prefix); try { use(tmpDir); } finally { fs.rmSync(tmpDir); }`,
           errors: [
             {
-              message:
-                "Wrap fs.mkdtempSync(prefix) in try/catch — include the failed directory prefix in the error message and preserve the original error with `{ cause }`; a subsequent cleanup try/finally does not catch creation failures.",
+              message: "Wrap fs.mkdtempSync(...) in try/catch — include the failed directory prefix in the error message and preserve the original error with `{ cause }`; a subsequent cleanup try/finally does not catch creation failures.",
               suggestions: 1,
             },
           ],
+        },
+      ],
+    });
+  });
+
+  it("only treats try blocks with a catch as protection", () => {
+    cjsRuleTester.run("require-mkdtempsync-try-catch", requireMkdtempSyncTryCatchRule, {
+      valid: [`try { try {} catch (e) { fs.mkdtempSync(prefix); } } catch (outer) {}`, `try { try {} finally { fs.mkdtempSync(prefix); } } catch (outer) {}`],
+      invalid: [
+        {
+          code: `try {} catch (e) { fs.mkdtempSync(prefix); }`,
+          errors: [{ messageId: "requireTryCatch", suggestions: 1 }],
+        },
+        {
+          code: `try {} catch (e) {} finally { fs.mkdtempSync(prefix); }`,
+          errors: [{ messageId: "requireTryCatch", suggestions: 1 }],
+        },
+        {
+          code: `class Example { static { try {} catch (e) { fs.mkdtempSync(prefix); } } }`,
+          errors: [{ messageId: "requireTryCatch", suggestions: 1 }],
+        },
+        {
+          code: `switch (value) { case 1: try {} finally { fs.mkdtempSync(prefix); } break; }`,
+          errors: [{ messageId: "requireTryCatch", suggestions: 1 }],
+        },
+      ],
+    });
+  });
+
+  it("uses a stable diagnostic for long, multiline, missing, and spread arguments", () => {
+    const message = "Wrap fs.mkdtempSync(...) in try/catch — include the failed directory prefix in the error message and preserve the original error with `{ cause }`; a subsequent cleanup try/finally does not catch creation failures.";
+    cjsRuleTester.run("require-mkdtempsync-try-catch", requireMkdtempSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `fs.mkdtempSync(path.join(os.tmpdir(), "a-very-long-directory-prefix-for-a-workflow-"));`,
+          errors: [{ message, suggestions: 1 }],
+        },
+        {
+          code: `fs.mkdtempSync(path.join(\n  os.tmpdir(),\n  "prefix-"\n));`,
+          errors: [{ message, suggestions: 1 }],
+        },
+        {
+          code: `fs.mkdtempSync();`,
+          errors: [{ message, suggestions: [] }],
+        },
+        {
+          code: `fs.mkdtempSync(...args);`,
+          errors: [{ message, suggestions: [] }],
         },
       ],
     });
@@ -190,7 +242,7 @@ describe("require-mkdtempsync-try-catch", () => {
       invalid: [
         {
           code: `import fs from "node:fs"; fs.mkdtempSync(p);`,
-          errors: [{ messageId: "requireTryCatch", data: { arg: "p" }, suggestions: 1 }],
+          errors: [{ messageId: "requireTryCatch", suggestions: 1 }],
         },
       ],
     });
@@ -205,7 +257,6 @@ describe("require-mkdtempsync-try-catch", () => {
           errors: [
             {
               messageId: "requireTryCatch",
-              data: { arg: `path.join(os.tmpdir(), "gh-aw-")` },
               suggestions: [
                 {
                   messageId: "wrapInTryCatch",
@@ -220,7 +271,6 @@ describe("require-mkdtempsync-try-catch", () => {
           errors: [
             {
               messageId: "requireTryCatch",
-              data: { arg: "prefix" },
               suggestions: 1,
             },
           ],
@@ -230,7 +280,6 @@ describe("require-mkdtempsync-try-catch", () => {
           errors: [
             {
               messageId: "requireTryCatch",
-              data: { arg: "prefix" },
               suggestions: [
                 {
                   messageId: "wrapInTryCatch",
@@ -245,7 +294,6 @@ describe("require-mkdtempsync-try-catch", () => {
           errors: [
             {
               messageId: "requireTryCatch",
-              data: { arg: "prefix" },
               suggestions: [
                 {
                   messageId: "wrapInTryCatch",
@@ -268,7 +316,6 @@ describe("require-mkdtempsync-try-catch", () => {
           errors: [
             {
               messageId: "requireTryCatch",
-              data: { arg: "prefix" },
               suggestions: [
                 {
                   messageId: "wrapInTryCatch",
@@ -291,7 +338,6 @@ describe("require-mkdtempsync-try-catch", () => {
           errors: [
             {
               messageId: "requireTryCatch",
-              data: { arg: "prefix" },
               suggestions: [
                 {
                   messageId: "wrapInTryCatch",
@@ -314,7 +360,6 @@ describe("require-mkdtempsync-try-catch", () => {
           errors: [
             {
               messageId: "requireTryCatch",
-              data: { arg: "prefix" },
               suggestions: 1,
             },
           ],
@@ -339,7 +384,6 @@ describe("require-mkdtempsync-try-catch", () => {
           errors: [
             {
               messageId: "requireTryCatch",
-              data: { arg: "prefix" },
               suggestions: [
                 {
                   messageId: "wrapInTryCatch",
@@ -354,7 +398,6 @@ describe("require-mkdtempsync-try-catch", () => {
           errors: [
             {
               messageId: "requireTryCatch",
-              data: { arg: "prefix" },
               suggestions: 1,
             },
           ],

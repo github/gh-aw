@@ -46,7 +46,26 @@ export const noMapParseIntCallbackRule = createRule({
       if (node.type === "Identifier") {
         return node.name === "parseInt" && !isShadowed(node, "parseInt");
       }
-      return node.type === "MemberExpression" && node.object.type === "Identifier" && ["Number", "globalThis", "window", "self"].includes(node.object.name) && !isShadowed(node, node.object.name) && hasProperty(node, "parseInt");
+      return node.type === "MemberExpression" && node.object.type === "Identifier" && ["Number", "globalThis", "global", "window", "self"].includes(node.object.name) && !isShadowed(node, node.object.name) && hasProperty(node, "parseInt");
+    }
+
+    function suggestionParameter(node: TSESTree.Node): string {
+      const identifiers = new Set(
+        sourceCode
+          .getTokens(node)
+          .filter(token => token.type === "Identifier")
+          .map(token => token.value)
+      );
+      for (let scope: ReturnType<typeof sourceCode.getScope> | null = sourceCode.getScope(node); scope; scope = scope.upper) {
+        for (const name of scope.set.keys()) {
+          identifiers.add(name);
+        }
+      }
+      let name = "value";
+      for (let suffix = 1; identifiers.has(name); suffix++) {
+        name = `value${suffix}`;
+      }
+      return name;
     }
 
     return {
@@ -69,7 +88,8 @@ export const noMapParseIntCallbackRule = createRule({
               {
                 messageId: "wrapWithExplicitRadix",
                 fix(fixer) {
-                  return fixer.replaceText(arg, `value => ${sourceCode.getText(arg)}(value, 10)`);
+                  const parameter = suggestionParameter(arg);
+                  return fixer.replaceText(arg, `${parameter} => ${sourceCode.getText(arg)}(${parameter}, 10)`);
                 },
               },
             ],
