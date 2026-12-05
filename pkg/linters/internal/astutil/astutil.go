@@ -1081,3 +1081,41 @@ func IsCommandPackage(pass *analysis.Pass) bool {
 	pkgPath := pass.Pkg.Path()
 	return pass.Pkg.Name() == "main" || strings.HasSuffix(pkgPath, "/main") || strings.Contains(pkgPath, "/cmd/")
 }
+
+// IsBuiltinCall reports whether call invokes the named Go builtin (for example
+// "append" or "panic"). Parentheses around the callee are ignored, and local
+// identifiers that shadow the builtin are not matched.
+func IsBuiltinCall(pass *analysis.Pass, call *ast.CallExpr, name string) bool {
+	ident, ok := UnwrapParenExpr(call.Fun).(*ast.Ident)
+	if !ok || ident.Name != name {
+		return false
+	}
+	builtin, ok := pass.TypesInfo.Uses[ident].(*types.Builtin)
+	return ok && builtin.Name() == name
+}
+
+// IsJSONDecoder reports whether expr has type encoding/json.Decoder or a
+// pointer to it, looking through type aliases.
+func IsJSONDecoder(pass *analysis.Pass, expr ast.Expr) bool {
+	t := pass.TypesInfo.TypeOf(expr)
+	if t == nil {
+		return false
+	}
+	if pointer, ok := t.(*types.Pointer); ok {
+		t = pointer.Elem()
+	}
+	named, ok := types.Unalias(t).(*types.Named)
+	return ok && named.Obj().Name() == "Decoder" && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "encoding/json"
+}
+
+// UnlabeledStmt strips any labels (e.g. "outer:") from stmt so that labeled
+// loops are analyzed the same way as unlabeled ones.
+func UnlabeledStmt(stmt ast.Stmt) ast.Stmt {
+	for {
+		labeled, ok := stmt.(*ast.LabeledStmt)
+		if !ok {
+			return stmt
+		}
+		stmt = labeled.Stmt
+	}
+}
