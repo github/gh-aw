@@ -173,7 +173,8 @@ describe("setup_threat_detection", () => {
 
   it.each([
     ["valid", '{"items":[]}', true],
-    ["default-size artifact", JSON.stringify({ items: [{ type: "create_issue_artifact", artifact: { name: "Notes", body: "x".repeat(1024 * 1024) } }] }), true],
+    ["artifact within detector budget", JSON.stringify({ items: [{ type: "create_issue_artifact", artifact: { name: "Notes", body: "x".repeat(32 * 1024) } }] }), true],
+    ["artifact above detector budget", JSON.stringify({ items: [{ type: "create_issue_artifact", artifact: { name: "Notes", body: "x".repeat(1024 * 1024) } }] }), false],
     ["invalid envelope", "{}", false],
   ])("requires structured issue-artifact evidence before starting the inline detector (%s)", async (_name, output, ready) => {
     setupCoreMocks();

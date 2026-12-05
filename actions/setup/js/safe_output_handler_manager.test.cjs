@@ -562,7 +562,7 @@ describe("Safe Output Handler Manager", () => {
         const result = await processMessages(handlers, messages);
 
         expect(callOrder).toEqual(["add_comment", "create_issue"]);
-        expect(result.temporaryIdMap.aw_track1).toEqual({ repo: "owner/tracker", number: 99 });
+        expect(result.temporaryIdMap.aw_track1).toEqual({ repo: "owner/tracker", number: 99, producerType: "create_issue" });
         expect(result.outputsWithUnresolvedIds).toEqual([
           {
             type: "add_comment",
@@ -1367,7 +1367,7 @@ describe("Safe Output Handler Manager", () => {
       );
       expect(result.success).toBe(true);
       expect(handler).toHaveBeenCalledTimes(3);
-      expect(result.temporaryIdMap.aw_duplicate).toEqual({ repo: "owner/repo", number: 42, url: "https://github.com/owner/repo/issues/42" });
+      expect(result.temporaryIdMap.aw_duplicate).toEqual({ repo: "owner/repo", number: 42, producerType: "create_issue", url: "https://github.com/owner/repo/issues/42" });
       expect(result.outputsWithUnresolvedIds).toEqual([]);
       expect(onItemCreated).toHaveBeenCalledTimes(1);
       expect(result.results[0]).toMatchObject({ success: true, deferred: false, result: { dropped_duplicate: true, number: 42 } });
