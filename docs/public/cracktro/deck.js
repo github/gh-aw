@@ -1133,8 +1133,20 @@
   .hff-cand.dead { opacity: .5; } .hff-cand.dead rect { stroke: #f85149; } .hff-cand.dead text { fill: #ff7b72; } .hff-cand.dead .x { opacity: 1; }
   .hff-cand.hit rect { stroke: #3fb950; filter: drop-shadow(0 0 12px #3fb950); } .hff-cand.hit text { fill: #7ee787; }
   .hff-svg .sdd-stamp.hff-noop { fill: #3fb950; text-anchor: middle; }
-  .hff-m { width: 1420px; } .hff-m .dhm-k { gap: 34px; }
-  .hff-tl tspan.u { font-weight: 700; }
+  .hff-svg .hff-nobs { fill: #6e7681; font-size: 15px; text-anchor: middle; }
+  .dhm.hff-m { left: 160px; width: 1500px; gap: 30px; align-items: center; top: 862px; } .hff-m .dhm-k { gap: 30px; } .hff-m .dhm-k b.g { color: #79c0ff; }
+  .hff-ac.ac { padding: 0; border: 0; background: none; flex-direction: row; align-items: flex-end; gap: 16px; }
+  .hff-ac .ac-cap { flex-direction: column-reverse; align-items: flex-start; gap: 8px; font-size: 13px; }
+  .hff-ac .ac-c.fail:not(.off) { fill: none; stroke: #8b949e; stroke-width: 1.5; stroke-dasharray: 3 2; }
+  .hff-ac .ac-c.sup:not(.off) { fill: none; stroke: #ffa657; stroke-width: 2.5; }
+  .hff-ac .ac-c.hot { filter: drop-shadow(0 0 4px #4493f8); }
+  .hff-88 { fill: #f0f6fc; opacity: 0; transition: opacity .3s; pointer-events: none; } .hff-88.on { opacity: 1; }
+  .hff-lg { display: flex; flex-direction: column; gap: 7px; font: 500 14px/1 var(--mono); color: #9198a1; white-space: nowrap; }
+  .hff-lg b { font: 600 15px/1.1 var(--mono); color: #f0f6fc; letter-spacing: .02em; margin-bottom: 3px; }
+  .hff-lg span { display: flex; align-items: center; gap: 8px; }
+  .hff-lg i { width: 11px; height: 11px; border-radius: 2px; box-sizing: border-box; flex: none; }
+  .hff-lg .fix { background: #4493f8; } .hff-lg .sup { border: 2.5px solid #ffa657; } .hff-lg .fail { border: 1.5px dashed #8b949e; } .hff-lg .q { background: #262c36; }
+  .hff-lg .c88 { background: radial-gradient(circle, #f0f6fc 0 3px, #4493f8 3.5px); }
   .qga-src rect { fill: #151b23; stroke: #3d444d; stroke-width: 2; transition: stroke .3s, filter .3s; }
   .qga-src text { fill: #9198a1; font: 500 17px var(--mono); text-anchor: middle; transition: fill .3s; }
   .qga-src.on rect { stroke: #ab7df8; filter: drop-shadow(0 0 8px #8957e566); } .qga-src.on text { fill: #e6edf3; }
@@ -25925,6 +25937,7 @@
       (t, i) => (g += `<g class="hff-cand" id="hffC${i}"><rect x="0" y="${CY(i)}" width="${CW}" height="${CH}" rx="20"/><text x="${CW / 2}" y="${CY(i) + 27}">${t}</text><text class="x" x="${CW + 22}" y="${CY(i) + 28}">✕</text></g>`)
     );
     g += `<text class="sdd-stamp hff-noop" id="hffNoop" x="1080" y="540" text-anchor="middle">noop · no candidate survived</text>`;
+    g += `<text class="hff-sl hff-nobs" x="1080" y="592">illustrative leads · real rejected leads stay in the sandbox, not observable</text>`;
     const sp = s => s.replace(/ /g, "\u00a0");
     PANELS.forEach(([x, w, file, tag, lines], i) => {
       g += `<g class="sdd-panel" id="hffP${i}"><rect class="sdd-card" x="${x}" y="${PY}" width="${w}" height="${PH}" rx="16"/>
@@ -26004,53 +26017,71 @@
       dead = [];
       len = script(c);
     };
-    // measured: every "[vulnhunter] " issue by day since 22 Jul 2026; f = closed by a merged fix PR, r = fixed by a related merged PR, s = superseded
-    const REPORTS = [
-      [0, "s"],
-      [3, "f"],
-      [4, "s"],
-      [5, "f"],
-      [10, "f"],
-      [13, "f"],
-      [20, "f"],
-      [40, "f"],
-      [48, "f"],
-      [76, "r"],
-      [104, "f"],
-      [116, "f"],
+    // measured shift ledger: one square per day from the first run (21 Jul 2026) to the last day with a run before the snapshot (4 Dec 2026)
+    // FIND = [day, kind, CWE] for every "[vulnhunter] " issue: f = closed by a merged fix PR, r = fixed by a related merged PR, s = superseded
+    // FAIL = days on which every run failed
+    const D0 = Date.UTC(2026, 6, 21),
+      DAYS = 137,
+      FILL = 2600;
+    const FIND = [
+      [1, "s", 88],
+      [4, "f", 88],
+      [5, "s", 88],
+      [6, "f", 214],
+      [11, "f", 88],
+      [14, "f", 918],
+      [21, "f", 346],
+      [41, "f", 74],
+      [49, "f", 88],
+      [77, "r", 94],
+      [105, "f", 94],
+      [117, "f", 88],
     ];
-    const CL = { f: ["u", 50], r: ["h", 40], s: ["x", 16] };
-    const TW = 460,
-      TX = d => 10 + (d * (TW - 20)) / 116;
-    let tl = `<text class="t" x="0" y="16">12 REPORTS · <tspan class="u">10 FIXED</tspan> · 2 SUPERSEDED</text><line class="ax" x1="0" y1="96" x2="${TW}" y2="96"/>`;
-    REPORTS.forEach(([d, s], i) => {
-      const [cls, hh] = CL[s];
-      tl += `<rect class="${cls}" style="--i:${i}" x="${TX(d) - 3}" y="${96 - hh}" width="6" height="${hh}" rx="1"/>`;
+    const FAIL = [0, 16, 30, 31, 35, 43, 53, 57, 59, 60, 61, 62, 121];
+    const counts = Array(DAYS).fill(0);
+    FIND.forEach(([d]) => (counts[d] = 1));
+    const act = aw.activity({ start: "2026-07-21", counts, cell: 13, gap: 3, colors: ["#262c36", "#4493f8", "#4493f8", "#4493f8", "#4493f8"], caption: "one square per day", unit: "reports" });
+    act.el.classList.add("hff-ac");
+    const cells = act.el.querySelectorAll(".ac-c");
+    const fmt = d => new Date(D0 + d * 864e5).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+    const FATE = { f: "fixed by a merged Copilot PR", r: "fixed by a related merged Copilot PR", s: "superseded by the next report" };
+    cells.forEach((c, d) => c.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "title")).append(`${fmt(d)} · ${FAIL.includes(d) ? "run failed" : "quiet: nothing survived"}`));
+    FIND.forEach(([d, k, cwe]) => {
+      cells[d].classList.add(k === "s" ? "sup" : "fix");
+      if (cwe === 88) cells[d].classList.add("c88");
+      cells[d].querySelector("title").textContent = `${fmt(d)} · CWE-${cwe} · ${FATE[k]}`;
     });
-    [
-      [10, "Aug"],
-      [41, "Sep"],
-      [71, "Oct"],
-      [102, "Nov"],
-    ].forEach(([d, m]) => (tl += `<text class="m" x="${TX(d)}" y="118">${m}</text>`));
-    const tlSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    tlSvg.setAttribute("class", "dhm-tl hff-tl");
-    tlSvg.setAttribute("width", TW);
-    tlSvg.setAttribute("height", 122);
-    tlSvg.innerHTML = tl;
+    FAIL.forEach(d => counts[d] || cells[d].classList.add("fail"));
+    const dots = FIND.filter(f => f[2] === 88).map(([d]) => {
+      const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      c.setAttribute("class", "hff-88");
+      c.setAttribute("cx", +cells[d].getAttribute("x") + 6.5);
+      c.setAttribute("cy", +cells[d].getAttribute("y") + 6.5);
+      c.setAttribute("r", 3);
+      cells[d].parentNode.appendChild(c);
+      return [d, c];
+    });
+    let ft = null;
+    const fill = t => {
+      if (ft == null) ft = t;
+      const d = Math.min(DAYS - 1, Math.floor(((t - ft) / FILL) * DAYS) - 1);
+      act.show(D0 + d * 864e5);
+      dots.forEach(([k, c]) => c.classList.toggle("on", k <= d));
+    };
+    const lg = (cls, t) => h("span", {}, h("i", { class: cls }), t);
     const strip = h(
       "div",
       { class: "dhm hff-m" },
       h(
         "div",
         { class: "dhm-k" },
-        kpi("12", "findings", "filed as issues"),
         kpi("10", "fixed by", ["merged PRs", h("br"), h("i", {}, "all by Copilot")], "g"),
         kpi("9.6 h", "median", "issue → merge"),
-        kpi("6", "CWE-88", "argument injection"),
-        kpi("108/122", "runs", ["succeeded", h("br"), h("i", {}, "56 green in a row")])
+        kpi("6", "CWE-88", ["argument injection", h("br"), h("i", {}, "first week → latest")]),
+        kpi("126/141", "runs", ["succeeded", h("br"), h("i", {}, "15 green in a row")])
       ),
-      tlSvg
+      act.el,
+      h("div", { class: "hff-lg" }, h("b", {}, "Most days nothing survives"), lg("fix", "fixed"), lg("sup", "superseded"), lg("c88", "CWE-88"), lg("fail", "run failed"), lg("q", "quiet"))
     );
     slides.push({
       group: "process",
@@ -26073,11 +26104,13 @@
       },
       under: "improvers",
       notes:
-        "What: A daily vulnerability hunt on gh-aw using the vulnhunt skill from capitalone/VulnHunter. A deterministic job picks the 20 riskiest files plus a rotating 20-file window. The agent hunts injection-class bugs, then tries to falsify each candidate: reachable, attacker-controlled, a real new capability? Survivors become one issue for Copilot to fix with a test. The files, candidates and fix in the loop are illustrative.\nWhy: Falsifying first keeps noise down. Measured, snapshot 15 November 2026: 12 findings from 22 July to 15 November, six CWE-88 argument injection; ten fixed by merged Copilot pull requests, median 9.6 hours, two superseded. 108 of 122 runs succeeded; early failures were cost caps and runtime issues.\nWhen: Use it to spread a security review across a codebase over time.",
+        "What: A daily vulnerability hunt on gh-aw using the vulnhunt skill from capitalone/VulnHunter. A deterministic job picks the 20 riskiest files plus a rotating 20-file window. The agent hunts injection-class bugs, then tries to falsify each candidate: reachable, attacker-controlled, a real new capability? Survivors become at most one issue a day for Copilot to fix with a test; otherwise the run ends quietly. The files, candidates, verdicts and fix in the loop are illustrative: rejected leads stay in the sandbox, so how many the disproof step threw away is not observable.\nWhy: Quiet is the normal result. Measured, snapshot 5 December 2026: the grid has one square per day from 21 July to 4 December; 12 report issues in 141 runs, none since 15 November. Ten were fixed by merged Copilot pull requests, median 9.6 hours; two in the first week were superseded by the next day's report, not fixed. Six name CWE-88 argument injection first, from the first week to the latest: fixes close cases, and the class keeps returning. 126 of 141 runs succeeded, the last 15 in a row; dashed squares are days when every run failed.\nWhen: Use it to spread a security review across a codebase over time without a daily stream of unverified leads.",
       enter() {
         cyc = -1;
+        ft = null;
       },
       tick(t) {
+        fill(t);
         if (cyc < 0 || t - cs >= len) {
           cs = t;
           reset(++cyc);
@@ -26103,10 +26136,10 @@
       el: h(
         "section",
         { class: "slide" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "A daily agent hunts with capitalone/VulnHunter; Copilot fixes what survives"), h("h2", {}, letters("Hunt · Falsify · "), letters("Fix", "l-grad"))),
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Daily capitalone/VulnHunter hunt: most days nothing survives; Copilot fixes what does"), h("h2", {}, letters("Hunt · Falsify · "), letters("Fix", "l-grad"))),
         svg,
         strip,
-        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 15 Nov 2026 · findings 22 Jul–15 Nov 2026 (116 d) · runs since 21 Jul · loop illustrative")
+        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 5 Dec 2026 · runs 21 Jul–4 Dec 2026 (137 d) · loop illustrative")
       ),
     });
   }

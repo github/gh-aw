@@ -1,6 +1,8 @@
 {
   "id": "hunt-falsify-fix",
-  "workflows": ["daily-vulnhunter-scan"],
+  "workflows": [
+    "daily-vulnhunter-scan"
+  ],
   "status": "measured",
   "intent": {
     "source": "prompt",
@@ -64,7 +66,7 @@
       "source": "gh run list -R $REPO --workflow daily-vulnhunter-scan.lock.yml --limit 1000 --json conclusion,createdAt (filtered createdAt <= 2026-12-05); refresh/hunt-falsify-fix.md query 6",
       "window": "2026-07-21..2026-12-05",
       "snapshot": "2026-12-05",
-      "uncertainty": "Includes dispatched as well as scheduled runs; a success is a completed run, not a delivered finding. Baseline at 2026-11-15 was 108/122 with a 56-run streak."
+      "uncertainty": "Includes dispatched as well as scheduled runs; a success is a completed run, not a delivered finding. Grouped by UTC day, every day from 2026-07-21 to 2026-12-04 has at least one run and on 13 of those 137 days every run failed."
     },
     {
       "id": "e3",
@@ -81,10 +83,10 @@
       "level": "outcome",
       "claim": "10 of 12 finding issues were fixed by merged PRs (9 linked as closing PRs, 1 related PR cited in the issue), all 10 by the Copilot coding agent, median 9.6 h from issue to merge.",
       "value": "10/12; median 9.6 h",
-      "source": "refresh/hunt-falsify-fix.md sanity baseline (hunt-falsify-fix.sh); closing-PR links re-checked with gh issue list --json closedByPullRequestsReferences on 2026-12-05 (9 linked: #47957, #48318, #49500, #50259, #51976, #58034, #62378, #74789, #78015)",
-      "window": "2026-07-22..2026-11-15",
-      "snapshot": "2026-11-15",
-      "uncertainty": "The related fix is found only by a heuristic over the last comment; median and Copilot authorship come from the 2026-11-15 baseline because hunt-falsify-fix.sh exited with a jq error on 2026-12-05 (no finding rows parsed) and was not rerun. Small n."
+      "source": "refresh/hunt-falsify-fix.sh 2026-12-05 (exit 0): closedByPullRequestsReferences merged on or before the snapshot, related PR from the last comment, author app/copilot-swe-agent or Copilot coding agent body marker",
+      "window": "2026-07-22..2026-12-05",
+      "snapshot": "2026-12-05",
+      "uncertainty": "The related fix is found only by a heuristic over the last comment. Small n: 10 fixes."
     },
     {
       "id": "e5",
@@ -124,43 +126,66 @@
     }
   ],
   "narrative": {
-    "patterns": ["accumulation", "unfinished", "evolution"],
+    "patterns": [
+      "accumulation",
+      "unfinished",
+      "evolution"
+    ],
     "thesis": "Most days the hunter files nothing: 12 findings in 141 daily runs, 10 fixed by merged PRs. Half were CWE-88 argument injection, found again from its first week to its latest report.",
     "structure": "tension",
-    "techniques": ["extended-metaphor", "juxtaposition", "foreshadowing", "specificity"],
+    "techniques": [
+      "extended-metaphor",
+      "juxtaposition",
+      "foreshadowing",
+      "specificity"
+    ],
     "limits": [
       "Falsified leads are invisible: the slide cannot show how many false positives the disproof step rejected (e8).",
       "2 of 12 reports were superseded by the next day's report, not fixed (e5).",
-      "15 of 141 runs failed, the latest on 2026-11-19 (e2).",
+      "15 of 141 runs failed (13 whole days without a successful run), the latest on 2026-11-19 (e2).",
       "The before/after split around the 40-file scope is n = 6 per side and correlational only (e7).",
-      "Median time to merge and Copilot authorship come from the 2026-11-15 baseline, not this snapshot (e4).",
+      "The grid marks only days on which every run failed; a day with a failed retry and a later success reads as quiet (e2).",
       "No claim is made about exploits or incidents avoided; a merged fix is the strongest observable outcome."
     ],
     "beats": [
       {
         "assertion": "Every day the scan inspects 20 fixed high-risk files and 20 rotating ones, and a lead must survive a disproof pass before it can become the day's single issue.",
-        "evidence": ["e1"],
+        "evidence": [
+          "e1"
+        ],
         "visual": "Checkpoint: 20 permanent lanes and 20 rotating lanes; flagged leads enter a secondary-inspection booth; one exit gate stamps at most one report (loop illustrative)."
       },
       {
         "assertion": "Quiet is the normal result: 141 runs filed 12 finding reports.",
-        "evidence": ["e2", "e3"],
-        "visual": "Shift ledger strip of 141 run ticks (15 failures dashed), 12 stamped report cells."
+        "evidence": [
+          "e2",
+          "e3"
+        ],
+        "visual": "Shift ledger as a one-square-per-day activity grid (21 Jul to 4 Dec, 137 days) that fills left to right: quiet days grey, the 13 days with no successful run dashed, 12 report squares, and a running total ending at 12 reports."
       },
       {
         "assertion": "10 of the 12 reports were closed by merged Copilot fixes, median 9.6 h; the 2 others were replaced by the next report in the first week.",
-        "evidence": ["e4", "e5", "e7"],
-        "visual": "Stamped cells turn to 'case closed' (blue, check) or 'replaced' (orange, strike); a marker at the 2026-08-06 scope change."
+        "evidence": [
+          "e4",
+          "e5",
+          "e7"
+        ],
+        "visual": "Report squares are blue (fixed) or hollow orange (superseded, both in the first week), each with a hover title giving date, first CWE id and outcome; KPI tiles: 10 fixed, 9.6 h median, 126/141 runs."
       },
       {
         "assertion": "Half of the reports are CWE-88 argument injection, from the first week to the latest: fixes close cases, and the class keeps returning.",
-        "evidence": ["e6"],
-        "visual": "The six CWE-88 cells light up across the whole strip, echoing the first stamped cell."
+        "evidence": [
+          "e6"
+        ],
+        "visual": "A white dot marks each of the six CWE-88 squares as the fill reaches it, from the first week to the latest report; KPI tile 6 CWE-88, first week to latest."
       },
       {
         "assertion": "Rejected leads leave no public trace, so what you see is what survived disproof and was fixed, not what was avoided.",
-        "evidence": ["e8", "e4"],
-        "visual": "The secondary-inspection booth fades to an unlabeled grey count marked 'not observable'; Show evidence opens the scoping YAML."
+        "evidence": [
+          "e8",
+          "e4"
+        ],
+        "visual": "The loop's candidates are labelled 'illustrative leads · real rejected leads stay in the sandbox, not observable'; Show evidence opens the scoping YAML."
       }
     ]
   },
@@ -185,7 +210,7 @@
       "stars": 7,
       "name": "Secondary inspection",
       "metaphor": "customs inspection checkpoint",
-      "mechanics": "Fixed and rotating inspection lanes for the 20 + 20 scoped files, a secondary-inspection booth for falsification, one seizure report per shift, the 141-shift ledger as the measured strip.",
+      "mechanics": "Fixed and rotating inspection lanes for the 20 + 20 scoped files, a secondary-inspection booth for falsification, one seizure report per shift, a one-square-per-day shift ledger as the measured strip.",
       "scores": {
         "intent": 3,
         "mapping": 3,
@@ -271,26 +296,26 @@
       "composition: 20 fixed lanes beside 20 rotating lanes, booth in the middle, one exit gate on the right",
       "animation: on each step the rotating lanes shift by one window while the fixed lanes stay put, showing scope rotation",
       "revelation: the booth strikes cleared flags and passes at most one survivor, labelled illustrative because rejected counts are not observable",
-      "visualization: the measured strip is the shift ledger, 141 ticks (failures dashed), 12 stamped cells marked closed (blue, check) or replaced (orange, strike)",
+      "visualization: the measured strip is the shift ledger, an aw.activity grid with one square per day, failure days dashed, 12 report squares closed (blue) or replaced (orange outline), CWE-88 dotted",
       "evidence: Show evidence opens the vulnhunter_bundle scoping YAML and safe-outputs block",
       "interaction: after the stepped story, hovering a stamped cell shows its date, first CWE id and outcome"
     ]
   },
-  "layout": "Swimlane hand-off loop: lanes, inspection booth and gate above a measured timeline strip with KPI tiles",
-  "interaction": "Martini-glass ending: hover the 12 stamped ledger cells for date, CWE id and outcome; Show evidence for the scoping YAML.",
+  "layout": "Swimlane hand-off loop: scope, hunt/falsify and fix lanes above a measured one-square-per-day activity grid with KPI tiles",
+  "interaction": "Martini-glass ending: hover the 12 report squares (and failed days) in the ledger grid for date, CWE id and outcome; Show evidence for the scoping YAML.",
   "band": {
     "id": "security",
     "role": "The verification-first scanner of the band: findings must survive the agent's own disproof before anyone sees them, and the slide shows what survived and what got fixed."
   },
   "reconsider": [
     "A new [vulnhunter] issue appears, or any finding stays open without a merged fix for more than 7 days.",
-    "CWE-88 is no longer the most frequent first CWE id, or a finding after 2026-11-15 is not fixed.",
+    "CWE-88 is no longer the most frequent first CWE id, or a finding after 2026-11-15 is not fixed within 7 days.",
     "Run success drops below 85% over the window, or a new failure cluster appears.",
     "The scope (CORE, ROTATING), the one-issue cap, close-older-issues or the falsification instructions change.",
     "Rejected-lead counts become observable (published scan notes or graders), which would allow the booth to show measured numbers."
   ],
   "review": {
-    "stage": "plan",
+    "stage": "slide",
     "reviewer": "self",
     "scores": {
       "intent": 3,
@@ -299,12 +324,12 @@
       "significance": 2,
       "metaphor": 3,
       "delight": 2,
-      "visual": 2,
+      "visual": 3,
       "originality": 2,
       "honesty": 3,
       "coherence": 2
     },
-    "notes": "Review run by the same session after a deliberate re-read of the ledger only (no separate editor context available), so scores are conservative. Significance 2: the CWE-88 recurrence is the learnable point, but the class count uses only the first CWE id per issue. Delight 2: the memorable moment is the lanes rotating while the fixed lanes stay put; the booth must not imply measured rejections. Visual 2 and coherence 2: no .stage captures of this concept and no deck.json band arc exist yet. Originality 2: inventory is empty, so distinctness is only checked against the illustrative list in story-delight.md. Change request: the slide producer must label the booth's struck flags illustrative and keep the 'not observable' caption.",
+    "notes": "Slide-stage review by the producing session (no separate editor context), on .stage captures of the 5 Dec 2026 refresh. The plain 12-bar timeline was replaced by the planned shift ledger: an aw.activity grid with one square per day, so the many quiet days are visible as grey and carry the thesis that most days nothing survives. Visual 3: blue vs hollow-orange outcomes plus a dashed failure cue (no red/green), CWE-88 dots and hover titles; the grid and legend clear the Maintainer pill and the dock. Delight 2: the memorable moment is the grid filling mostly grey with sparse blue squares. Coherence 2: no deck-level band arc review. The plan-stage change request was honoured: candidates are labelled illustrative and the not-observable caption is on the slide. The scope-change marker from the plan was dropped as a correlational detail (e7) that would crowd the strip.",
     "tests": {
       "removal": "Without the checkpoint the story still stands: 12 reports in 141 runs, 10 fixed by merged Copilot PRs in a 9.6 h median, half CWE-88 recurring from the first week to the latest report, rejected leads unobservable. Pass.",
       "substitution": "Applied to a generic scanner (e.g. a code-scanning alert triage) the fixed/rotating lane split, the disproof booth and the one-report-per-shift cap with replacement would be false; the mapping depends on CORE/ROTATING, phase2b and close-older-issues. Pass.",

@@ -945,18 +945,18 @@ illustrative
 
 #### Summary
 
-A daily agent hunts for vulnerabilities in deterministically scoped, rotating files, discards every lead it can falsify, and files only the survivors as issues that Copilot fixes.
+A daily agent hunts for vulnerabilities in deterministically scoped, rotating files and discards every lead it can falsify; most days nothing survives, and the few survivors become issues that Copilot fixes, while one weakness class keeps returning.
 
 #### Keywords
 
-vulnerabilities, security bugs, falsification, bug hunt, show evidence
+vulnerabilities, security bugs, falsification, disproof, bug hunt, VulnHunter, CWE-88, argument injection, activity grid, noop, show evidence
 
 #### Captions
 
 - Back to security: a bug hunter that tries hard to prove itself wrong.
-- A daily agent hunts for vulnerabilities in deterministically scoped, rotating files across the codebase.
-- And every lead it turns up gets filed as an issue right away?
-- No. It discards every lead it can falsify, files only the survivors, and Copilot fixes those.
+- Every day it scans the riskiest files plus a rotating window, and tries to falsify each lead before filing anything.
+- So it files a new issue every day?
+- No. Most days nothing survives, so it stays quiet; the few findings that do survive become issues, and Copilot fixes them.
 
 ### Query · Ask · Grow {#query-ask-grow}
 
