@@ -6,7 +6,7 @@ const COMPACTION_REASONS = new Set(["manual", "threshold", "overflow"]);
 const STOP_REASONS = new Set(["stop", "length", "toolUse", "error", "aborted"]);
 const BOUNDARIES = new Set(["session", "agent_start", "turn_start", "turn_end", "agent_end", "agent_settled", "compaction_start", "compaction_end", "summarization_retry_attempt_start"]);
 
-/** @typedef {{agentId: string, conversationId?: string, complete: boolean, active: boolean, unsettled: boolean, settled: boolean, outcome?: string, turn?: number, loopTurns: number, calls: number, segment: number, compactions: number, compaction?: {reason: string, index: number}} PiContextScope */
+/** @typedef {{agentId: string, conversationId?: string, complete: boolean, active: boolean, unsettled: boolean, settled: boolean, outcome?: string, turn?: number, loopTurns: number, calls: number, segment: number, compactions: number, compaction?: {reason: string, index: number}}} PiContextScope */
 
 /** @param {any} value @returns {value is string} */
 const identifier = value => typeof value === "string" && value.trim() !== "";

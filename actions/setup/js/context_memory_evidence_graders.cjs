@@ -189,7 +189,9 @@ function completeCompactions(lookups) {
     const start = startsById.get(stableStringify([row.scope, row.data.compactionId]));
     const startPre = start?.data.preContextTokens;
     const endPre = row.data.preContextTokens;
-    if (!start || !Number.isSafeInteger(lookups.eventIndex(start.event)) || !Number.isSafeInteger(lookups.eventIndex(row.event)) || lookups.eventIndex(start.event) >= lookups.eventIndex(row.event)) return row;
+    const startIndex = start ? lookups.eventIndex(start.event) : undefined;
+    const endIndex = lookups.eventIndex(row.event);
+    if (!start || !isCount(startIndex) || !isCount(endIndex) || startIndex >= endIndex) return row;
     const data = { ...row.data };
     if (startPre !== undefined && endPre !== undefined && startPre !== endPre) delete data.preContextTokens;
     else if (endPre === undefined && startPre !== undefined) data.preContextTokens = startPre;
@@ -254,7 +256,14 @@ function actionWindows(lookups, boundaries, actions, history, window) {
   if (!boundaries?.length || !actions || !Number.isInteger(window) || window < 1 || window > 1000) return unavailable;
   const index = lookups.eventIndex;
   if (boundaries.some(row => !isCount(index(row.event))) || actions.some(row => !isCount(index(row.event)))) return unavailable;
-  if (actions.some(row => !row.start || !isCount(index(row.start)) || index(row.start) >= index(row.event))) return unavailable;
+  if (
+    actions.some(row => {
+      const startIndex = row.start ? index(row.start) : undefined;
+      const endIndex = index(row.event);
+      return !isCount(startIndex) || !isCount(endIndex) || startIndex >= endIndex;
+    })
+  )
+    return unavailable;
   let canCompare = true;
   let canRecall = !!history && !history.some(row => !isCount(index(row.event)));
   const retrievalStarts = uniqueRecords(

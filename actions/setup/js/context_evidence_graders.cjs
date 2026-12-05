@@ -175,10 +175,12 @@ function analyzeContextEfficiency({ inferences, taskInferences, observedInferenc
   let growth = 0n;
   let transitions = 0;
   const currentSegments = new Map();
-  for (const item of [
-    ...(taskInferences ?? []).map(row => ({ kind: "inference", scope: stableStringify([row.agentId, row.conversationId]), segment: row.segmentId, index: row.index })),
-    ...segmentTransitions.map(row => ({ kind: "compaction", ...row })),
-  ].sort((a, b) => (a.index ?? Infinity) - (b.index ?? Infinity))) {
+  /** @type {Array<{kind: "inference" | "compaction", scope: string | null, segment?: unknown, before?: unknown, after?: unknown, index: number | undefined}>} */
+  const segmentTimeline = [
+    ...(taskInferences ?? []).map(row => /** @type {const} */ ({ kind: "inference", scope: stableStringify([row.agentId, row.conversationId]), segment: row.segmentId, index: row.index })),
+    ...segmentTransitions.map(row => /** @type {const} */ ({ kind: "compaction", ...row })),
+  ];
+  for (const item of segmentTimeline.sort((a, b) => (a.index ?? Infinity) - (b.index ?? Infinity))) {
     if (!Number.isSafeInteger(item.index) || item.scope === null) {
       allSegments = false;
       continue;

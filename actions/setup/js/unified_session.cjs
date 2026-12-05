@@ -625,10 +625,12 @@ function collectUnifiedSession({
   const stdioContent = !protectedSessionCapture && exists(stdio) ? read(stdio) : "";
   const canonical = path.join(rootDir, "agent-session.jsonl");
   const exitFile = path.join(rootDir, "agent_execution_exit_code.txt");
-  const readAgentExitCode = () => {
+  /** @param {{ignoreFailures?: boolean}} [options] */
+  const readAgentExitCode = ({ ignoreFailures = engine === "pi" } = {}) => {
     try {
       return exists(exitFile) ? parseAgentExitCode(read(exitFile)) : undefined;
-    } catch {
+    } catch (error) {
+      if (!ignoreFailures) throw error;
       return undefined;
     }
   };
@@ -761,7 +763,7 @@ function collectUnifiedSession({
     if (file) {
       const content = read(file);
       const sourceEngine = engine ?? (file.endsWith("pi-streaming.jsonl") ? "pi" : "custom");
-      const piExitCode = sourceEngine === "pi" && path.basename(file) === "pi-streaming.jsonl" ? readAgentExitCode() : undefined;
+      const piExitCode = sourceEngine === "pi" && path.basename(file) === "pi-streaming.jsonl" ? readAgentExitCode({ ignoreFailures: true }) : undefined;
       const parsed = parseFallback(content, sourceEngine, file, piExitCode);
       const events =
         engine === "copilot" || native.length
@@ -1050,7 +1052,8 @@ function collectUnifiedSession({
     return event.data.method === "GET" && event.data.endpoint === "/models" && typeof data.upstream_host === "string" && FIREWALL_AUTH_PROVIDER_HOSTS[0].pattern.test(data.upstream_host);
   });
   const authCategories = copilotAuthErrors.length ? ["authentication_failed", "copilot_authentication_failed", ...(modelCatalogFailed ? ["copilot_models_authentication_failed"] : [])] : [];
-  const actualExitCode = readAgentExitCode();
+  const hasPiSource = sources.some(source => source.component === "agent" && ["sandbox/agent/logs/pi-streaming.jsonl", "pi-streaming.jsonl"].includes(source.path));
+  const actualExitCode = readAgentExitCode({ ignoreFailures: engine === "pi" || hasPiSource });
   const execution = collectAgentExecution({
     content: stdioContent,
     ...(engine === "aider" ? { rawSourceEngine: "aider" } : {}),
