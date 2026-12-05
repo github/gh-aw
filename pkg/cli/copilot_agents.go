@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/parser"
 )
 
 var copilotAgentsLog = logger.New("cli:copilot_agents")
@@ -30,6 +32,8 @@ const ghAWMarkdownFilesRawURL = "https://raw.githubusercontent.com/github/gh-aw/
 const agenticWorkflowsSkillDirDescription = ".github/skills/agentic-workflows directory"
 const legacyDispatcherAgentPath = ".github/agents/agentic-workflows.md"
 const legacyDispatcherAgentVariantPath = ".github/agents/agentic-workflows.agent.md"
+
+var legacyDispatcherArgument = regexp.MustCompile(`--agent(?:[[:space:]]|["'\\,:=])+agentic-workflows(?:[[:space:]]|["'\\,]|$)`)
 
 //go:embed data/agentic_workflows_skill.md
 var agenticWorkflowsSkillTemplate string
@@ -388,7 +392,7 @@ func deleteOldTemplateFiles(verbose bool) error {
 	return nil
 }
 
-func deleteLegacyDispatcherAgents(verbose bool) error {
+func deleteLegacyDispatcherAgents(verbose bool, workflowDirs ...string) error {
 	gitRoot, err := gitutil.FindGitRoot()
 	if err != nil {
 		return err
@@ -415,6 +419,20 @@ func deleteLegacyDispatcherAgents(verbose bool) error {
 		paths = append(paths, name)
 	}
 
+	if len(paths) == 0 {
+		return nil
+	}
+	workflowDirs = append(workflowDirs, constants.GetWorkflowDir())
+	reference, err := findLegacyDispatcherReference(root, workflowDirs)
+	if err != nil {
+		return fmt.Errorf("failed to inspect workflows before legacy agent cleanup: %w", err)
+	}
+	if reference != "" {
+		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf(
+			"Keeping legacy agent because %s references agentic-workflows. Remove engine.agent: agentic-workflows, use the agentic-workflows skill instead, and recompile workflows before running init or fix --write again.", reference)))
+		return nil
+	}
+
 	for _, name := range paths {
 		path := filepath.Join(gitRoot, filepath.FromSlash(name))
 		if err := root.Remove(filepath.FromSlash(name)); err != nil {
@@ -427,18 +445,113 @@ func deleteLegacyDispatcherAgents(verbose bool) error {
 	return nil
 }
 
+func findLegacyDispatcherReference(root *os.Root, workflowDirs []string) (string, error) {
+	dirs := []string{".github/workflows"}
+	for _, dir := range workflowDirs {
+		candidates := []string{dir}
+		if !filepath.IsAbs(dir) {
+			candidates = append(candidates, filepath.Join(root.Name(), dir))
+		}
+		for _, candidate := range candidates {
+			absolute, err := filepath.Abs(candidate)
+			if err != nil {
+				return "", err
+			}
+			relative, err := filepath.Rel(root.Name(), absolute)
+			if err != nil || !filepath.IsLocal(relative) {
+				return "", fmt.Errorf("workflow directory %s is outside the repository; cannot safely remove the legacy agent", dir)
+			}
+			relative = filepath.ToSlash(relative)
+			if !slices.Contains(dirs, relative) {
+				dirs = append(dirs, relative)
+			}
+		}
+	}
+	var reference string
+	for _, dir := range dirs {
+		info, err := root.Lstat(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			return "", fmt.Errorf("cannot safely inspect symlinked workflow directory %s", dir)
+		}
+		err = fs.WalkDir(root.FS(), dir, func(path string, entry fs.DirEntry, walkErr error) error {
+			if errors.Is(walkErr, fs.ErrNotExist) && path == dir {
+				return nil
+			}
+			if walkErr != nil {
+				return walkErr
+			}
+			if path == ".git" || path == ".github/agents" {
+				if entry.IsDir() {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if entry.IsDir() {
+				return nil
+			}
+			if entry.Type()&fs.ModeSymlink != 0 {
+				info, err := root.Stat(path)
+				if err != nil {
+					return err
+				}
+				if info.IsDir() {
+					return fmt.Errorf("cannot safely inspect symlinked workflow directory %s", path)
+				}
+			}
+			ext := filepath.Ext(path)
+			if ext != ".md" && ext != ".yml" && ext != ".yaml" {
+				return nil
+			}
+			content, err := root.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			text := string(content)
+			if !strings.Contains(text, "agentic-workflows") {
+				return nil
+			}
+			if ext == ".md" {
+				frontmatter, err := parser.ExtractFrontmatterFromContent(text)
+				if err != nil {
+					reference = path
+					return fs.SkipAll
+				}
+				engine, ok := frontmatter.Frontmatter["engine"].(map[string]any)
+				agent, _ := engine["agent"].(string)
+				if !ok || agent != "agentic-workflows" {
+					return nil
+				}
+			} else if !legacyDispatcherArgument.MatchString(text) {
+				return nil
+			}
+			reference = path
+			return fs.SkipAll
+		})
+		if err != nil || reference != "" {
+			return reference, err
+		}
+	}
+	return "", nil
+}
+
 func isLegacyDispatcherAgentPath(path string) bool {
 	return path == legacyDispatcherAgentPath || path == legacyDispatcherAgentVariantPath
 }
 
 // deleteLegacyAgentFiles deletes legacy workflow-specific agent files from .github/agents/.
-func deleteLegacyAgentFiles(verbose bool) error {
+func deleteLegacyAgentFiles(verbose bool, workflowDirs ...string) error {
 	gitRoot, err := gitutil.FindGitRoot()
 	if err != nil {
 		return nil // Not in a git repository, skip
 	}
 
-	if err := deleteLegacyDispatcherAgents(verbose); err != nil {
+	if err := deleteLegacyDispatcherAgents(verbose, workflowDirs...); err != nil {
 		return err
 	}
 

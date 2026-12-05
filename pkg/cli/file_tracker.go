@@ -206,7 +206,11 @@ func (ft *FileTracker) RollbackModifiedFiles(verbose bool) error {
 		// Restore original content if we have it
 		if originalContent, exists := ft.OriginalContent[file]; exists {
 			// Use owner-only read/write permissions (0600) for security best practices
-			if err := os.WriteFile(file, originalContent, constants.FilePermSensitive); err != nil {
+			err := os.WriteFile(file, originalContent, constants.FilePermSensitive)
+			if os.IsNotExist(err) {
+				err = ft.restoreFileWithParents(file, originalContent)
+			}
+			if err != nil {
 				errors = append(errors, fmt.Sprintf("failed to restore %s: %v", file, err))
 			}
 		} else {
@@ -221,6 +225,25 @@ func (ft *FileTracker) RollbackModifiedFiles(verbose bool) error {
 	}
 
 	return nil
+}
+
+func (ft *FileTracker) restoreFileWithParents(file string, content []byte) error {
+	if err := ft.ensureGitRoot(); err != nil {
+		return err
+	}
+	relative, err := filepath.Rel(ft.gitRoot, file)
+	if err != nil || !filepath.IsLocal(relative) {
+		return fmt.Errorf("cannot restore file outside repository: %s", file)
+	}
+	root, err := os.OpenRoot(ft.gitRoot)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := root.MkdirAll(filepath.Dir(relative), constants.DirPermPublic); err != nil {
+		return err
+	}
+	return root.WriteFile(relative, content, constants.FilePermSensitive)
 }
 
 // RollbackAllFiles rolls back both created and modified files

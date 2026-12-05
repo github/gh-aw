@@ -66,7 +66,7 @@ all steps and additionally:
   6. Delete old template files from previous versions if present.
   7. Delete legacy files under .github/agents/ and .github/aw/upgrade-agentic-workflow.md.
      Remove .github/agents/agentic-workflows.md and .github/agents/agentic-workflows.agent.md
-     even when the repository has no workflows.
+     even when the repository has no workflows, unless a workflow still references the agent.
   8. Refresh the dispatcher skill at .github/skills/agentic-workflows/SKILL.md
      when it differs from the bundled template;
      both refresh and legacy cleanup are skipped when instruction-file updates are disabled.
@@ -173,7 +173,7 @@ func runFixCommandWithResults(ctx context.Context, workflowIDs []string, write b
 
 	if len(files) == 0 {
 		if cleanLegacyAgent {
-			if err := deleteLegacyDispatcherAgents(verbose); err != nil && !errors.Is(err, gitutil.ErrNotGitRepository) {
+			if err := deleteLegacyDispatcherAgents(verbose, workflowDir); err != nil && !errors.Is(err, gitutil.ErrNotGitRepository) {
 				return fmt.Errorf("failed to delete legacy agent files: %w", err)
 			}
 		}
@@ -253,7 +253,7 @@ func runFixCommandWithResults(ctx context.Context, workflowIDs []string, write b
 	// Delete old agent files if write flag is set
 	if cleanLegacyAgent {
 		fixLog.Print("Deleting old agent files")
-		if err := deleteLegacyAgentFiles(verbose); err != nil {
+		if err := deleteLegacyAgentFiles(verbose, workflowDir); err != nil {
 			fixLog.Printf("Failed to delete old agent files: %v", err)
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to delete old agent files: %v", err)))
 		}

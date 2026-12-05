@@ -188,7 +188,7 @@ The command works outside a Git repository, requires no authentication or networ
 
 #### `init`
 
-Initialize a repository for agentic workflows. Configures `.gitattributes` unless `--no-gitattributes` is set, and creates the dispatcher skill at `.github/skills/agentic-workflows/SKILL.md` unless `--no-skill` is set. It removes the legacy `.github/agents/agentic-workflows.md` and `.github/agents/agentic-workflows.agent.md` files for every engine, including when `--no-skill` is set. With `--engine copilot`, it also enables MCP server integration unless `--no-mcp` is set. See [Initializing for non-Copilot engines](#initializing-for-non-copilot-engines).
+Initialize a repository for agentic workflows. Configures `.gitattributes` unless `--no-gitattributes` is set, and creates the dispatcher skill at `.github/skills/agentic-workflows/SKILL.md` unless `--no-skill` is set. It removes the legacy `.github/agents/agentic-workflows.md` and `.github/agents/agentic-workflows.agent.md` files for every engine, including when `--no-skill` is set, unless a workflow still references the agent. With `--engine copilot`, it also enables MCP server integration unless `--no-mcp` is set. See [Initializing for non-Copilot engines](#initializing-for-non-copilot-engines).
 
 The deprecated `--no-agent` flag remains accepted but does not prevent legacy agent cleanup.
 
@@ -400,7 +400,9 @@ workflow files, deletes the deprecated `.github/aw/schemas/agentic-workflow.json
 obsolete template files under `pkg/cli/templates/` when present, and removes known
 legacy agent files and `.github/aw/upgrade-agentic-workflow.md`. It removes
 `.github/agents/agentic-workflows.md` and `.github/agents/agentic-workflows.agent.md`
-even if the repository has no workflows. It also refreshes
+even if the repository has no workflows, unless a workflow still references the agent. Remove
+`engine.agent: agentic-workflows`, use the dispatcher skill, and recompile workflows before
+retrying cleanup. It also refreshes
 `.github/skills/agentic-workflows/SKILL.md` when it differs from the bundled
 template. The cleanup and skill refresh are skipped when instruction-file updates
 are disabled.

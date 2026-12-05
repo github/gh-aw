@@ -26,7 +26,7 @@ engine selection or secret configuration.
 This command:
 - Configures .gitattributes to mark .lock.yml files as generated
 - Creates the dispatcher skill at .github/skills/agentic-workflows/SKILL.md
-- Removes legacy .github/agents/agentic-workflows.md and .github/agents/agentic-workflows.agent.md files, if present
+- Removes legacy .github/agents/agentic-workflows.md and .github/agents/agentic-workflows.agent.md files when no workflows reference them
 - Removes old prompt files from .github/prompts/ if they exist
 - Configures VSCode settings (.vscode/settings.json)
 - Generates/updates .github/workflows/agentics-maintenance.yml if any workflows use the expires field for discussions or issues

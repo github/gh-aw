@@ -1,12 +1,15 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"charm.land/huh/v2"
 	"github.com/github/gh-aw/pkg/console"
@@ -125,6 +128,9 @@ func ensureAddRepositoryInitializedFromPlan(ctx context.Context, markers []strin
 				}
 			} else {
 				originalContent, readErr = os.ReadFile(marker)
+				if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+					return fmt.Errorf("failed to snapshot %s: %w", marker, readErr)
+				}
 			}
 			files = append(files, addInitializedFile{
 				path: filepath.Join(gitRoot, filepath.FromSlash(marker)), displayPath: filepath.ToSlash(marker),
@@ -145,6 +151,117 @@ func ensureAddRepositoryInitializedFromPlan(ctx context.Context, markers []strin
 func ensureAddRepositoryInitialized(ctx context.Context, engineOverride string, verbose bool, noGitattributes bool) error {
 	_, err := ensureAddRepositoryInitializedWithDetails(ctx, engineOverride, verbose, noGitattributes)
 	return err
+}
+
+func addResolvedWorkflowsWithInitialization(ctx context.Context, sources []string, resolved *ResolvedWorkflows, opts AddOptions) error {
+	if !opts.CreatePR {
+		if err := ensureAddRepositoryInitialized(ctx, opts.EngineOverride, opts.Verbose, opts.NoGitattributes); err != nil {
+			return err
+		}
+		_, err := AddResolvedWorkflows(ctx, sources, resolved, opts)
+		return err
+	}
+	if err := PreflightCheckForCreatePR(opts.Verbose); err != nil {
+		return err
+	}
+	originalBranch, err := getCurrentBranch()
+	if err != nil {
+		return err
+	}
+	gitRoot, err := addFindGitRoot()
+	if err != nil {
+		return err
+	}
+	markers, err := addMissingInitMarkers(ctx, gitRoot, opts.EngineOverride)
+	if err != nil {
+		return fmt.Errorf("failed to inspect repository initialization state: %w", err)
+	}
+	if opts.NoGitattributes {
+		markers = slices.DeleteFunc(markers, func(path string) bool { return path == ".gitattributes" })
+	}
+	var initialized []addInitializedFile
+	if len(markers) > 0 {
+		initialized, err = ensureAddRepositoryInitializedFromPlan(ctx, markers, opts.EngineOverride, opts.Verbose, opts.NoGitattributes)
+	}
+	extra, inspectErr := snapshotAdditionalInitChanges(gitRoot, initialized)
+	initialized = append(initialized, extra...)
+	err = errors.Join(err, inspectErr)
+	changed := make([]addInitializedFile, 0, len(initialized))
+	for _, file := range initialized {
+		content, readErr := os.ReadFile(file.path)
+		if readErr == nil && (!file.wasExisting || !bytes.Equal(content, file.originalContent)) ||
+			errors.Is(readErr, os.ErrNotExist) && file.wasExisting {
+			changed = append(changed, file)
+		} else if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+			changed = append(changed, file)
+			err = errors.Join(err, fmt.Errorf("failed to inspect initialized file %s: %w", file.path, readErr))
+		}
+	}
+	tracker := NewFileTracker()
+	trackAddInitializedFiles(tracker, changed)
+	if err != nil {
+		return errors.Join(err, tracker.RollbackAllFiles(opts.Verbose))
+	}
+	opts.initializedFiles = changed
+	result, err := AddResolvedWorkflows(ctx, sources, resolved, opts)
+	if err != nil && (result == nil || result.PRURL == "") {
+		branch, branchErr := getCurrentBranch()
+		staged := exec.Command("git", "diff", "--cached", "--quiet")
+		staged.Dir = gitRoot
+		if branchErr == nil && branch == originalBranch && staged.Run() == nil {
+			err = errors.Join(err, tracker.RollbackAllFiles(opts.Verbose))
+		}
+	}
+	return err
+}
+
+func snapshotAdditionalInitChanges(gitRoot string, initialized []addInitializedFile) ([]addInitializedFile, error) {
+	known := make(map[string]bool, len(initialized))
+	for _, file := range initialized {
+		known[file.path] = true
+	}
+	cmd := exec.Command("git", "status", "--porcelain=v1", "-z", "--untracked-files=all")
+	cmd.Dir = gitRoot
+	output, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("failed to inspect initialization changes: %w", err)
+	}
+	var files []addInitializedFile
+	for _, entry := range strings.Split(string(output), "\x00") {
+		if len(entry) < 4 {
+			continue
+		}
+		relative := entry[3:]
+		if !filepath.IsLocal(relative) {
+			return files, fmt.Errorf("invalid initialization path %q", relative)
+		}
+		path := filepath.Join(gitRoot, relative)
+		if known[path] {
+			continue
+		}
+		file := addInitializedFile{path: path, displayPath: filepath.ToSlash(relative), wasExisting: entry[:2] != "??"}
+		if file.wasExisting {
+			mode := exec.Command("git", "ls-files", "--stage", "--", relative)
+			mode.Dir = gitRoot
+			modeOutput, modeErr := mode.Output()
+			if modeErr != nil {
+				return files, fmt.Errorf("failed to inspect initialized file %s: %w", relative, modeErr)
+			}
+			if strings.HasPrefix(string(modeOutput), "120000 ") {
+				restore := exec.Command("git", "restore", "--worktree", "--", relative)
+				restore.Dir = gitRoot
+				return files, errors.Join(fmt.Errorf("cannot safely track initialized symlink %s", relative), restore.Run())
+			}
+			show := exec.Command("git", "show", ":"+filepath.ToSlash(relative))
+			show.Dir = gitRoot
+			file.originalContent, err = show.Output()
+			if err != nil {
+				return files, fmt.Errorf("failed to snapshot initialized file %s: %w", relative, err)
+			}
+		}
+		files = append(files, file)
+	}
+	return files, nil
 }
 
 func ensureAddRepositoryInitializedWithDetails(ctx context.Context, engineOverride string, verbose bool, noGitattributes bool) ([]string, error) {

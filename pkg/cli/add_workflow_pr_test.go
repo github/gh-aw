@@ -191,6 +191,129 @@ func TestAddWizardStagesLegacyAgentRemoval(t *testing.T) {
 	assert.Contains(t, tree, ".github/workflows/test-workflow.yml")
 }
 
+func TestRegularAddPRTracksInitialization(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		dirty       bool
+		failAdd     bool
+		failInit    bool
+		failCommit  bool
+		removeSkill bool
+	}{
+		{name: "stages deletion"},
+		{name: "rejects dirty worktree", dirty: true},
+		{name: "restores deletion on failure", failAdd: true},
+		{name: "restores deletion on initialization failure", failInit: true},
+		{name: "preserves staged recovery on commit failure", failCommit: true},
+		{name: "restores deleted skill directory", failAdd: true, removeSkill: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repoDir := initPRTransferRepo(t)
+			chdirForTest(t, repoDir)
+			prependFakeGH(t, "exit 0\n")
+			t.Setenv("CI", "true")
+			withMockAWMarkdownFileList(t, []string{"create-agentic-workflow.md"}, nil)
+			require.NoError(t, InitRepository(InitOptions{Ctx: context.Background(), Engine: "claude", Skill: true, Quiet: true}))
+			runGit(t, repoDir, "add", ".gitattributes", ".vscode", ".github/skills")
+			runGit(t, repoDir, "commit", "-m", "Initialize")
+			agent := filepath.Join(repoDir, filepath.FromSlash(legacyDispatcherAgentPath))
+			require.NoError(t, os.MkdirAll(filepath.Dir(agent), 0o755))
+			require.NoError(t, os.WriteFile(agent, []byte("legacy agent\n"), 0o644))
+			runGit(t, repoDir, "add", legacyDispatcherAgentPath)
+			runGit(t, repoDir, "commit", "-m", "Add legacy agent")
+			extraPaths := []string{
+				".github/agents/setup-agentic-workflows.agent.md",
+				".github/prompts/setup-agentic-workflows.prompt.md",
+				".github/workflows/agentics-maintenance.yml",
+			}
+			if tc.removeSkill {
+				extraPaths = append(extraPaths, ".github/skills/agentic-workflow-designer/nested/SKILL.md")
+			}
+			for _, name := range extraPaths {
+				path := filepath.Join(repoDir, filepath.FromSlash(name))
+				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+				require.NoError(t, os.WriteFile(path, []byte("old content\n"), 0o644))
+			}
+			runGit(t, repoDir, append([]string{"add"}, extraPaths...)...)
+			runGit(t, repoDir, "commit", "-m", "Add legacy initialization files")
+			if tc.dirty {
+				require.NoError(t, os.WriteFile(filepath.Join(repoDir, "README.md"), []byte("user change\n"), 0o644))
+			}
+			if tc.failInit {
+				originalInit := addInitRepository
+				t.Cleanup(func() { addInitRepository = originalInit })
+				addInitRepository = func(InitOptions) error {
+					require.NoError(t, os.Remove(agent))
+					return errors.New("initialization failed")
+				}
+				if tc.removeSkill {
+					originalInit := addInitRepository
+					t.Cleanup(func() { addInitRepository = originalInit })
+					addInitRepository = func(opts InitOptions) error {
+						if err := originalInit(opts); err != nil {
+							return err
+						}
+						return os.RemoveAll(filepath.Join(repoDir, ".github", "skills", "agentic-workflow-designer"))
+					}
+				}
+			}
+			if tc.failCommit {
+				hook := filepath.Join(repoDir, ".git", "hooks", "pre-commit")
+				require.NoError(t, os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o755))
+			}
+
+			originalCreatePR := createPRRunGHContextWithHost
+			t.Cleanup(func() { createPRRunGHContextWithHost = originalCreatePR })
+			var createdBranch string
+			createPRRunGHContextWithHost = func(_ context.Context, _, _ string, _ ...string) ([]byte, error) {
+				createdBranch = strings.TrimSpace(gitOutput(t, repoDir, "branch", "--show-current"))
+				return []byte("https://github.com/octo/repo/pull/42"), nil
+			}
+			resolved := &ResolvedWorkflows{Workflows: []*ResolvedWorkflow{{
+				Spec:             &WorkflowSpec{WorkflowName: "test-workflow", WorkflowPath: "test-workflow.yml"},
+				Content:          []byte("name: Test\non: workflow_dispatch\njobs: {}\n"),
+				IsActionWorkflow: true,
+			}}}
+			opts := AddOptions{CreatePR: true, RepoSlug: "octo/repo", EngineOverride: "claude", NoGitattributes: true, Quiet: true}
+			if tc.failAdd {
+				opts.WorkflowDir = "README.md/subdir"
+			}
+			err := addResolvedWorkflowsWithInitialization(context.Background(), []string{"test-workflow.yml"}, resolved, opts)
+			if tc.failCommit {
+				require.ErrorContains(t, err, "failed to commit")
+				assert.NoFileExists(t, agent)
+				assert.Contains(t, gitOutput(t, repoDir, "status", "--porcelain"), "D  "+legacyDispatcherAgentPath)
+			} else if tc.dirty || tc.failAdd || tc.failInit {
+				require.Error(t, err)
+				content, readErr := os.ReadFile(agent)
+				require.NoError(t, readErr)
+				assert.Equal(t, "legacy agent\n", string(content))
+				assert.Empty(t, createdBranch)
+				for _, name := range extraPaths {
+					assert.FileExists(t, filepath.Join(repoDir, filepath.FromSlash(name)))
+				}
+				if tc.dirty {
+					assert.Contains(t, gitOutput(t, repoDir, "status", "--porcelain"), "README.md")
+				} else {
+					assert.Empty(t, strings.TrimSpace(gitOutput(t, repoDir, "status", "--porcelain")))
+				}
+			} else {
+				require.NoError(t, err)
+				require.NotEmpty(t, createdBranch)
+				tree := gitOutput(t, repoDir, "ls-tree", "-r", "--name-only", createdBranch)
+				assert.NotContains(t, tree, legacyDispatcherAgentPath)
+				assert.Contains(t, tree, ".github/workflows/test-workflow.yml")
+				for _, name := range extraPaths {
+					assert.NotContains(t, tree, name)
+					assert.FileExists(t, filepath.Join(repoDir, filepath.FromSlash(name)))
+				}
+				assert.Empty(t, strings.TrimSpace(gitOutput(t, repoDir, "status", "--porcelain")))
+				assert.FileExists(t, agent)
+			}
+		})
+	}
+}
+
 func TestAddWizardDefaultInitializationMarkers(t *testing.T) {
 	repoDir := initPRTransferRepo(t)
 	chdirForTest(t, repoDir)
