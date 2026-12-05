@@ -987,18 +987,18 @@ illustrative
 
 #### Summary
 
-Namespaced debug logging is an agent's debugger: a DEBUG-scoped rerun turns a silent failure into stderr evidence of branch and state, and a daily Go Logger workflow keeps adding side-effect-free log calls through small reviewed pull requests.
+A daily Go Logger workflow adds side-effect-free log calls through small, reviewed pull requests that merge, but its scan predicate looks for one literal log declaration Go allows once per package, so it cannot see the named loggers it adds and keeps flagging nearly every file; merges show delivery, not debugging value.
 
 #### Keywords
 
-debug logging, DEBUG, DEBUG_COLORS, stderr, namespaces, logger, Go Logger, troubleshooting, silent failure, show evidence
+debug logging, DEBUG, DEBUG_COLORS, stderr, namespaces, logger, Go Logger, troubleshooting, silent failure, show evidence, ringing station, manifest predicate, register, named logger, logger coverage, grep
 
 #### Captions
 
-- Here's a fun question: what does an agent use as its debugger? The answer may surprise you.
-- Namespaced debug logging. A DEBUG-scoped rerun turns a silent failure into stderr evidence of branch and state.
-- And who keeps adding those log calls as the code keeps changing?
-- A daily Go Logger workflow adds side-effect-free log calls through small, reviewed pull requests.
+- Every morning, Go Logger picks a few Go files and adds debug log calls, like ringing a handful of birds.
+- Its logbook is spotless: seventeen pull requests, seventeen merged.
+- But its register only recognises one exact line, which Go allows once per package, so it still flags almost every file, even the ones it just instrumented.
+- And has a log line ever saved a debugging run? Unknown, not zero: merges show delivery, not a debugging speedup.
 
 ### Semantic clustering {#semantic-clustering}
 

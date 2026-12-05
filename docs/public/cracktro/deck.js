@@ -976,18 +976,40 @@
   .otg-n { fill: #f0f6fc; font: 800 48px var(--display); }
   .otg-ax { fill: #9198a1; font: 500 15px var(--mono); }
   .otg-mark { stroke: #ffffff40; stroke-dasharray: 4 5; }
-  .idr-svg .idr-s { opacity: .18; transition: opacity .4s; } .idr-svg .idr-s.t { opacity: 0; } .idr-svg .idr-s.on { opacity: 1; }
-  .idr-svg .idr-warn { stroke: #db6d28; filter: none; }
-  .idr-cmd { fill: #79c0ff; font: 500 18px var(--mono); }
-  .idr-x { fill: #ffa657; font: 700 30px var(--mono); }
-  .idr-m { fill: #c9d1d9; font: 500 17px var(--mono); }
-  .idr-log, .idr-f { fill: #e6edf3; font: 500 17px var(--mono); }
-  .idr-ns { fill: #79c0ff; font-weight: 700; } .idr-dt { fill: #9198a1; }
-  .idr-hl { fill: #4493f826; stroke: #4493f8; stroke-width: 1.5; }
-  .idr-c { fill: #f0f6fc; font: 700 19px var(--sans); }
-  .idr-n { font-size: 30px; }
-  .idr-code { fill: #e6edf3; font: 500 16px var(--mono); }
-  .idr-back { stroke-dasharray: 8 7; } .idr-back-l { fill: #79c0ff; font: 600 17px var(--mono); }
+  .idr-wrap { position: absolute; left: 110px; top: 262px; width: 1700px; height: 760px; }
+  .idr-left { position: absolute; left: 0; top: 0; }
+  .idr-grid { position: relative; }
+  .idr-cv { position: absolute; left: 0; top: 0; }
+  .idr-over { opacity: 0; transition: opacity .5s; }
+  .idr-wrap.b2 .idr-over { opacity: 1; animation: idr-blink 1.6s steps(2, jump-none) infinite; }
+  @keyframes idr-blink { 50% { opacity: .35; } }
+  .idr-sec { position: absolute; left: 0; font: 600 15px var(--mono); color: #9198a1; letter-spacing: .04em; }
+  .idr-ping { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 2px solid #79c0ff; border-radius: 50%; opacity: 0; pointer-events: none; }
+  .idr-wrap.b0 .idr-ping { animation: idr-ping 1.4s ease-out infinite; }
+  @keyframes idr-ping { 0% { transform: scale(.4); opacity: 1; } 100% { transform: scale(1.4); opacity: 0; } }
+  .idr-tip { position: absolute; z-index: 2; pointer-events: none; opacity: 0; background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 8px 12px; font: 500 14px/1.45 var(--mono); color: #c9d1d9; white-space: nowrap; }
+  .idr-tip.on { opacity: 1; } .idr-tip b { color: #f0f6fc; }
+  .idr-leg { display: flex; gap: 26px; margin-top: 14px; font: 500 15px var(--mono); color: #9198a1; }
+  .idr-leg span { display: flex; align-items: center; gap: 8px; }
+  .idr-k { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+  .idr-k.a { width: 5px; height: 5px; background: #3d444d; } .idr-k.b { border: 1.6px solid #4493f8; background: #4493f826; }
+  .idr-k.c { border-radius: 0; background: #f0f6fc; } .idr-k.t { background: #79c0ff; }
+  .idr-k.x { border-radius: 0; width: 14px; height: 2px; background: #ffa657; transform: rotate(-45deg); }
+  .idr-panel { position: absolute; left: 1010px; top: 0; width: 690px; display: flex; flex-direction: column; gap: 12px; }
+  .idr-card { border: 1px solid #30363d; border-left: 4px solid #4493f8; border-radius: 12px; padding: 11px 18px; background: #0d1117cc; opacity: 0; transform: translateX(24px); transition: opacity .45s, transform .45s, border-color .45s; }
+  .idr-card.on { opacity: .55; transform: none; } .idr-card.cur { opacity: 1; border-color: #4493f8; }
+  .idr-card:nth-child(3) { border-left-color: #db6d28; } .idr-card:nth-child(3).cur { border-color: #db6d28; }
+  .idr-tag { font: 600 14px var(--mono); color: #9198a1; letter-spacing: .06em; }
+  .idr-t { font: 700 24px var(--sans); color: #f0f6fc; margin: 2px 0 4px; }
+  .idr-m { font: 500 17px/1.45 var(--mono); color: #c9d1d9; }
+  .idr-m i { font-style: normal; color: #79c0ff; } .idr-o { color: #ffa657; font-weight: 700; }
+  .idr-card code { display: block; font: 500 16px/1.6 var(--mono); color: #79c0ff; } .idr-card code.idr-dim { color: #9198a1; }
+  .idr-bars { display: flex; align-items: flex-end; gap: 8px; height: 66px; margin: 0 0 4px; }
+  .idr-bar { display: flex; flex-direction: column-reverse; align-items: center; width: 24px; }
+  .idr-bar b { display: block; width: 18px; height: 0; background: #4493f8; border-radius: 3px 3px 0 0; transition: height .5s var(--d); }
+  .idr-bar em { font: 700 13px var(--mono); color: #79c0ff; font-style: normal; opacity: 0; transition: opacity .3s var(--d); }
+  .idr-card.on .idr-bar b { height: var(--h); } .idr-card.on .idr-bar em { opacity: 1; }
+  .idr-cap { position: absolute; left: 0; top: 700px; width: 960px; line-height: 1.5; font: 500 15px var(--mono); color: #9198a1; letter-spacing: .03em; }
   .mra-repo { fill: #0d111799; stroke: #3d444d; stroke-width: 2; }
   .mra-repo-t { fill: #9198a1; font: 600 20px var(--mono); }
   .mra-row { transition: transform .6s cubic-bezier(.2,.9,.2,1); }
@@ -26450,164 +26472,230 @@
     });
   }
 
-  // Instrument · Debug · Repeat: debug logging is the agent's debugger; a silent failure becomes a DEBUG-scoped rerun whose stderr namespaces and events the agent follows, and the daily Go Logger workflow keeps adding side-effect-free log.Printf calls (max five Go files, build and fmt, reviewable PR, human merge). The flow and log lines are illustrative
+  // Instrument · Debug · Repeat: the ringing station. Every non-test Go file under pkg/ is one dot; the daily Go Logger workflow ships every session (17 of 17 merged, 20 Oct to 4 Dec 2026), yet its manifest predicate `grep -q "var log = logger.New"` matches only the literal package logger, so it still flags 2,159 of 2,161 files, 861 of which already declare a named logger (Go allows one `log` per package). Measured from gh-aw (refresh/instrument-debug-repeat.md); the DEBUG rerun card is illustrative
   {
     resetIndex();
-    const VW = 1700,
-      VH = 680;
-    const ico = aw.icon;
     const esc = aw.esc;
-    const tx = (s, x, y, cls, text, a = "start") => `<text class="idr-s t ${cls}" data-s="${s}" x="${x}" y="${y}" text-anchor="${a}">${esc(text)}</text>`;
-    let g = `<defs>${aw.arrow("idrB", "#4493f8")}</defs>`;
-    g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="52"/>`;
-    [
-      [0, 515, "SILENT"],
-      [515, 1225, "RERUN WITH DEBUG"],
-      [1225, VW, "FOLLOW THE EVIDENCE"],
-    ].forEach(([x0, x1, t]) => {
-      g += `<text class="fm-lane-t" x="${(x0 + x1) / 2}" y="35">${t}</text>`;
-      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="312"/>`;
+    // measured: refresh/instrument-debug-repeat.mjs, pkg/ snapshot 5 Dec 2026, [log] PRs 20 Oct to 4 Dec 2026
+    const D = {"codes":"abbbbbbbbaababbabbaababbababbbabbbbBabbababBbaaabaaAaaaaabbbaabbabaaabbbbbabaabbBabbbabbbbabaabbbbbbaabaaaaAbaaaaaabaaaaaaabbaababbaabaaabaaaaabaaaabbbbbababbbaaaabbbabbbaaaabbabbaaBbbabbababbbbbbbbaaaaaaaaaaaaaaaaabbabbbbbbabbbbabbbbbaabbBaaabbbbabbaabbbaaaaababaabbbaaaaabbbabababbabbbababbbbbaabbabbbbbbbbbaaaaabbbbbbbbbbbabbbbabbbbbbbbbbbbbbababbbbbbbbaabbbababbbaaaaabbbbbbababbbbbaababaabbbbaabababbbbaabbbbbbbbbbabbbBbaaaaabbbbabaabbaBaabbaaabbbbbbbabaababbaaabbbabaaabaaaababbbbbbabbabbbbababaabababbbabbbbbbaabbbbbbbaabbbbbbabbaabbaaaababbbbaaaaaaaaabbbbbbbbabaabbbbaabbbbbbbbabbabbabaaababbbabbbbbaababaababbbbbAaaaaabbbbbbaaabbbaaAbaaaababbbaaabbbbbbbbbbbbbbabbaaaaaaBaabaaaaBaaaabbbabbbbbabaaaaaaaaaaaaaabaaaabaaaaaaaaaaaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaBaaaaaaaaaaaabaaaabBBBbaabBbaaaaBbaaAAAAaAAbbabbbaBBBbbaaaaaabaaaabbabbbaababbbabaaaaaaBaababaabaaaaaBaaaBabbaaaaabbbbbaabbbbbaaabbbbbbbbbbbbaaabbbaaaaabaababaaaababbbaaababbbbbbaaaababaaabbaabbabaaabbababbbbaabbbbbabbaaaaabbbaaaaabbbbbbbbaaaaaaaabababbbbbbbbbbbbbaabbaabaaabbbbbaabbbaaaaaabbaaaaaaaaaaaaabbbbbbaaaaabbbabbabbaaaaaAbbabbaaaaaaBbabbaaabaaaaaaaaaaabaaaaaaaaabbbbabbbaabbaaabbbbabaaaaAaaabbbaaaaaaaaabaaaaaababbbaaaaaaaaaabbaaaaabaabbbbbababaabaaaaaababbaaaaabbababbbaabbbbabaaaaaaababaabbbbbbbaaababaaabbbabaaaabaabaaaaaaaaaaaaabBaaaaababaabbabaababbbbbbbaabaabbbabbabbbbbbbabbbbbbbaaaabbbbbaaaaababbabbabababbaaaaaaAaaaaaaaaabbabbababbbbaaBaaaabbbbbbbaaabbaabbBBababbababbababbaaaabaaaaaaaaabbbbabaaaaaaaaaaaaaaaaaaababaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabaaaaaabaaaabaaaabaaaaaaaabaaaaaaaaaaaaaaaaaaabaaaaaaabaaaabaaabaaaabaaaaaaaababaaabaaaaaaaaaaabbabaaaaaaaaabaaaaabaaaaaaaaaabaaaaaaaaaaaababaaaaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabaaaabaaaaaaaaabaaaabaaaababaaaaabaaaabaaabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabaaaaaaaaabaaaaaaaaaaaaaabaaaaababaaaabaaaaaaaaaaaaaababaaaababaaaaaaaaaaaaaaaaaBAaAaabbaBbBBBBbbaBBBaBBaaaaaaaaaaaAaacaaAaaaaAaaaaaaaaaaaaaababbaaaaaabaabaaababaabaabaaaaaaaaaaaabbbabababbabBbbabaaaacaaaaaabaaabbababaaaaaababbaaaaaaabbaabbbbbaaabaabaaaaaaabbbbbabbbbbbbbbaabbbbbababbbbbbbbbbbaaabaaaaaabaaababaabaaaaaaaabaaaaaa","dirs":":702,actions:14,actionslanguageservice:10,aw:6,cachepolicy:1,checkoutpolicy:1,codemod:5,compilerenv:1,gradershell:3,lint:63,shellpattern:1,taint:29,:694,:4,appendbytestring:1,appendbytestring/testdata:5,appendoneelement:1,appendoneelement/testdata:2,blankassigncomma:1,blankassigncomma/testdata:1,blankassignedcleanuperror:1,blankassignedcleanuperror/testdata:3,bufferresetbeforereuse:1,bufferresetbeforereuse/testdata:1,bufioscannererunchecked:1,bufioscannererunchecked/testdata:2,bytesbufferstring:1,bytesbufferstring/testdata:2,bytescomparestring:1,bytescomparestring/testdata:7,closeerrorunchecked:1,closeerrorunchecked/testdata:3,consolestderr:2,consolestderr/testdata:3,contextcancelnotdeferred:1,contextcancelnotdeferred/testdata:3,ctxbackground:1,ctxbackground/testdata:3,deferinloop:1,deferinloop/testdata:1,deferred-error-unchecked:1,deferred-error-unchecked/testdata:2,errorfwrapv:1,errorfwrapv/testdata:1,errormessage:1,errormessage/testdata:2,errorsnewerrorstring:1,errorsnewerrorstring/testdata:1,errortypeassertion:1,errortypeassertion/testdata:1,errstringmatch:1,errstringmatch/testdata:2,excessivefuncparams:1,excessivefuncparams/testdata:1,execcommandoutputerrdiscard:5,execcommandoutputerrdiscard/testdata:2,execcommandwithoutcontext:1,execcommandwithoutcontext/testdata:2,fileclosenotdeferred:1,fileclosenotdeferred/testdata:3,filepathwalkpreferwalkdir:1,filepathwalkpreferwalkdir/testdata:4,fmterrorfnoverbs:1,fmterrorfnoverbs/testdata:2,formatintitoa:1,formatintitoa/testdata:4,fprintferrorunchecked:1,fprintferrorunchecked/testdata:2,fprintlnsprintf:1,fprintlnsprintf/testdata:4,generatedyamlheredoc:1,generatedyamlheredoc/testdata:1,globwalkignorederror:1,globwalkignorederror/testdata:2,goroutinemissingrecover:1,goroutinemissingrecover/testdata:2,goroutineresourceleak:2,goroutineresourceleak/testdata:4,hardcodedfilepath:1,hardcodedfilepath/testdata:2,hasprefixdotdotpathescape:1,hasprefixdotdotpathescape/testdata:3,httpclientnotimeout:1,httpclientnotimeout/testdata:1,httpnoctx:1,httpnoctx/testdata:1,httprespbodyclose:1,httprespbodyclose/testdata:3,httpstatuscode:1,httpstatuscode/testdata:1,ignoredlocalerror:1,ignoredlocalerror/testdata:3,internal/analyzerutil:1,internal/analyzerutil/analyzertest:1,internal/analyzerutil/analyzertest/testdata:1,internal/astutil:2,internal/coverage:1,internal/filecheck:1,internal/nolint:1,internal/parentmap:1,internal/resourcetracker:1,internal/resourcetracker/testdata:1,ioutildeprecated:1,ioutildeprecated/testdata:2,jsondecodertrailingdataunchecked:1,jsondecodertrailingdataunchecked/testdata:1,jsondecoderunknownfields:1,jsondecoderunknownfields/testdata:2,jsonmarshalignoredeerror:1,jsonmarshalignoredeerror/testdata:2,jsonunmarshalbytesconversion:1,jsonunmarshalbytesconversion/testdata:2,largefunc:1,largefunc/testdata:1,lenstringsplit:1,lenstringsplit/testdata:2,lenstringzero:1,lenstringzero/testdata:5,logfatallibrary:1,logfatallibrary/testdata:4,manualmutexunlock:1,manualmutexunlock/testdata:2,manualpathconcat:1,manualpathconcat/testdata:1,mapclearloop:1,mapclearloop/testdata:2,mapdeletecheck:1,mapdeletecheck/testdata:1,nilctxpassed:1,nilctxpassed/testdata:3,os-stat-ignored-error-deref:1,os-stat-ignored-error-deref/testdata:1,osexitafterdefer:1,osexitafterdefer/testdata:3,osexitinlibrary:1,osexitinlibrary/testdata:5,osgetenvlibrary:1,osgetenvlibrary/testdata:2,osisnotexist:1,osisnotexist/testdata:3,osopenreadallpreferreadfile:1,osopenreadallpreferreadfile/testdata:3,osremoveuncheckedcleanup:1,osremoveuncheckedcleanup/testdata:2,ossetenvlibrary:1,ossetenvlibrary/testdata:5,packagelevelmutableslicemap:1,packagelevelmutableslicemap/testdata:1,panic-in-library-code:1,panic-in-library-code/testdata:2,prefercutprefix:1,prefercutprefix/testdata:1,rawloginlib:1,rawloginlib/testdata:4,readerstringconv:1,readerstringconv/testdata:4,reflect-deepequal-usage:1,reflect-deepequal-usage/testdata:4,regexpcompileinfunction:1,regexpcompileinfunction/testdata:4,regexpdynamicpattern:1,regexpdynamicpattern/testdata:1,regexpmatchstringinfunction:1,regexpmatchstringinfunction/testdata:5,seenmapbool:1,seenmapbool/testdata:1,slicemakezerolength:1,slicemakezerolength/testdata:2,sortbasicslices:1,sortbasicslices/testdata:3,sortslice:1,sortslice/testdata:3,splitindexzero:1,splitindexzero/testdata:2,splitlines-on-newline:1,splitlines-on-newline/testdata:3,sprintfbool:1,sprintfbool/testdata:9,sprintferrdot:1,sprintferrdot/testdata:1,sprintferrorsnew:1,sprintferrorsnew/testdata:1,sprintfint:1,sprintfint/testdata:5,ssljson:1,ssljson/testdata:1,strconvparseignorederror:1,strconvparseignorederror/testdata:2,stringbytesroundtrip:1,stringbytesroundtrip/testdata:1,stringreplaceminusone:1,stringreplaceminusone/testdata:2,stringsconcatloop:1,stringsconcatloop/testdata:1,stringscountcontains:1,stringscountcontains/testdata:1,stringsindexcontains:1,stringsindexcontains/testdata:2,stringsindexhasprefix:1,stringsindexhasprefix/testdata:2,stringsjoinone:1,stringsjoinone/testdata:1,stringssplitfirst:1,stringssplitfirst/testdata:2,timeafterleak:1,timeafterleak/testdata:1,timenowsub:1,timenowsub/testdata:3,timesleepnocontext:1,timesleepnocontext/testdata:1,tolowerequalfold:1,tolowerequalfold/testdata:4,trimleftright:1,trimleftright/testdata:1,trimspacestringbytes:1,trimspacestringbytes/testdata:3,typeassertionnil:1,typeassertionnil/testdata:1,typeassertionokdiscarded:1,typeassertionokdiscarded/testdata:1,unchecked-deferred-close:1,unchecked-deferred-close/testdata:2,unchecked-slice-index:1,unchecked-slice-index/testdata:1,uncheckedflushreturn:1,uncheckedflushreturn/testdata:1,uncheckedtypeassertion:1,uncheckedtypeassertion/testdata:1,walk-dir-ignored-error:1,walk-dir-ignored-error/testdata:2,walkfuncerrshadow:1,walkfuncerrshadow/testdata:1,wgdonenotdeferred:1,wgdonenotdeferred/testdata:1,writebytestring:1,writebytestring/testdata:9,writefilepublicpermsensitive:1,writefilepublicpermsensitive/testdata:5,actionpins:6,agentdrain:12,atif:3,bom:3,colorwriter:2,connectors:29,console:33,constants:8,ctxutil:2,envutil:1,errorutil:1,fileutil:4,github:2,githubapi:2,gitutil:2,importinpututil:1,intent:4,jsonutil:1,lifecycle:2,logger:5,modelsdev:1,parser:74,repoutil:1,scanfindings:1,semverutil:1,setutil:1,sliceutil:1,stats:1,stringutil:9,styles:3,syncutil:1,testutil:2,timeutil:1,tty:2,types:4,typeutil:4,validationerror:1,workqueue:17","sections":[["workflow",836],["cli",694],["linters",383],["other",248]],"latest":[1935,1936],"files":[3,5,5,5,5,2,2,4,5,5,5,5,1,1,1,5,2]};
+    const COLS = 64,
+      P = 15,
+      LH = 26,
+      GW = COLS * P,
+      N = D.codes.length;
+    // index -> [x, y] and directory label
+    const pos = new Array(N),
+      dirOf = new Array(N),
+      heads = [];
+    let i = 0,
+      y = 0;
+    for (const [sec, n] of D.sections) {
+      heads.push([sec, n, y]);
+      y += LH;
+      for (let k = 0; k < n; k++, i++) pos[i] = [k % COLS * P + P / 2, y + Math.floor(k / COLS) * P + P / 2];
+      y += Math.ceil(n / COLS) * P + 6;
+    }
+    const GH = y;
+    {
+      let j = 0,
+        s = 0,
+        left = D.sections[0][1];
+      for (const run of D.dirs.split(",")) {
+        const c = run.lastIndexOf(":"),
+          name = run.slice(0, c);
+        for (let k = +run.slice(c + 1); k > 0; k--, j++) {
+          while (left === 0) left = D.sections[++s][1];
+          const sec = D.sections[s][0];
+          dirOf[j] = "pkg/" + (sec === "other" ? name : sec + (name ? "/" + name : ""));
+          left--;
+        }
+      }
+    }
+    const lc = D.codes.toLowerCase(),
+      LATEST = new Set(D.latest);
+    const mkCanvas = cls => {
+      const c = h("canvas", { class: cls, width: GW * 2, height: GH * 2 });
+      c.style.width = GW + "px";
+      c.style.height = GH + "px";
+      return c;
+    };
+    const base = mkCanvas("idr-cv"),
+      over = mkCanvas("idr-cv idr-over");
+    const draw = beat => {
+      const x = base.getContext("2d");
+      x.setTransform(2, 0, 0, 2, 0, 0);
+      x.clearRect(0, 0, GW, GH);
+      for (let j = 0; j < N; j++) {
+        const [px, py] = pos[j],
+          ch = D.codes[j],
+          k = lc[j],
+          hit = (ch !== k && beat >= 1) || LATEST.has(j);
+        if (k === "a") {
+          x.fillStyle = hit ? "#79c0ff" : "#3d444d";
+          x.beginPath();
+          x.arc(px, py, hit ? 4.5 : 2.2, 0, 7);
+          x.fill();
+        } else if (k === "b") {
+          x.strokeStyle = "#4493f8";
+          x.lineWidth = 1.6;
+          x.fillStyle = hit ? "#79c0ff" : "#4493f826";
+          x.beginPath();
+          x.arc(px, py, 5, 0, 7);
+          x.fill();
+          x.stroke();
+        } else {
+          x.fillStyle = "#f0f6fc";
+          x.fillRect(px - 5, py - 5, 10, 10);
+        }
+      }
+      const o = over.getContext("2d");
+      o.setTransform(2, 0, 0, 2, 0, 0);
+      o.clearRect(0, 0, GW, GH);
+      if (beat >= 2) {
+        o.strokeStyle = "#ffa657";
+        o.lineWidth = 2;
+        o.beginPath();
+        for (let j = 0; j < N; j++)
+          if (lc[j] === "b") {
+            const [px, py] = pos[j];
+            o.moveTo(px - 6, py + 6);
+            o.lineTo(px + 6, py - 6);
+          }
+        o.stroke();
+      }
+    };
+    const ping = D.latest.map(j => h("div", { class: "idr-ping", style: `left:${pos[j][0]}px;top:${pos[j][1]}px` }));
+    const tip = h("div", { class: "idr-tip" });
+    const grid = h(
+      "div",
+      { class: "idr-grid", style: `width:${GW}px;height:${GH}px` },
+      ...heads.map(([s, n, hy]) => h("div", { class: "idr-sec", style: `top:${hy}px` }, `pkg/${s === "other" ? "*" : s} · ${n.toLocaleString("en-US")} files`)),
+      base,
+      over,
+      ...ping,
+      tip
+    );
+    grid.addEventListener("mousemove", e => {
+      const r = base.getBoundingClientRect(),
+        sx = ((e.clientX - r.left) / r.width) * GW,
+        sy = ((e.clientY - r.top) / r.height) * GH;
+      let best = -1,
+        bd = 64;
+      for (let j = 0; j < N; j++) {
+        const dx = pos[j][0] - sx,
+          dy = pos[j][1] - sy,
+          dd = dx * dx + dy * dy;
+        if (dd < bd) (bd = dd), (best = j);
+      }
+      if (best < 0) return void tip.classList.remove("on");
+      const k = lc[best];
+      tip.innerHTML = `<b>${esc(dirOf[best])}/</b><br>${k === "a" ? "no logger" : k === "b" ? "named logger" : "var log logger"}${D.codes[best] !== k ? " · Go Logger touched it" : ""}<br>register: ${k === "c" ? "logged ✓" : k === "b" ? "unlogged (misread)" : "unlogged"}`;
+      tip.style.left = Math.min(GW - 250, pos[best][0] + 12) + "px";
+      tip.style.top = pos[best][1] + 12 + "px";
+      tip.classList.add("on");
     });
-    // silent failure
-    g += `<g class="idr-s" data-s="0"><rect class="rao-card on idr-warn" x="20" y="72" width="470" height="228" rx="14"/></g>`;
-    g += tx(0, 42, 110, "rao-k", "a run fails, nothing explains why");
-    g += tx(0, 42, 150, "idr-cmd", "$ gh aw compile triage.md");
-    g += tx(0, 42, 204, "idr-x", "✗ exit 1");
-    g += tx(0, 42, 246, "idr-m", "no context · which step failed?");
-    g += tx(0, 42, 276, "idr-m", "an agent can only guess");
-    // scoped rerun
-    g += `<path class="fm-wire b idr-s" data-s="1" d="M492 186 H536" marker-end="url(#idrB)"/>`;
-    g += `<g class="idr-s" data-s="1"><rect class="rao-card on" x="540" y="72" width="660" height="228" rx="14" style="--rc:#4493f8"/></g>`;
-    g += tx(1, 562, 110, "rao-k", "scoped rerun · debug lines go to stderr");
-    g += tx(1, 562, 146, "idr-cmd", "$ DEBUG=workflow:* DEBUG_COLORS=0 \\");
-    g += tx(1, 562, 172, "idr-cmd", "    gh aw compile triage.md 2> debug.log");
-    g += `<line class="fm-div" x1="556" y1="190" x2="1184" y2="190"/>`;
-    g += `<rect class="idr-s idr-hl" data-s="5" x="552" y="262" width="636" height="30" rx="6"/>`;
-    [
-      ["workflow:compiler", "parse file=triage.md", "+0ns"],
-      ["workflow:compiler", "frontmatter engine=claud", "+1ms"],
-      ["workflow:agentic_engine", "lookup id=claud found=false", "+0ms"],
-    ].forEach(([ns, msg, dt], i) => {
-      g += `<text class="idr-s t idr-log" data-s="${2 + i}" x="562" y="${222 + i * 30}"><tspan class="idr-ns">${ns}</tspan> ${msg} <tspan class="idr-dt">${dt}</tspan></text>`;
-    });
-    // agent follows the evidence
-    g += `<path class="fm-wire b idr-s" data-s="5" d="M1202 186 H1250" marker-end="url(#idrB)"/>`;
-    g += `<g class="idr-s" data-s="5"><circle cx="1290" cy="186" r="34" fill="#1f6feb"/>${ico("copilot", 1290, 187, 38)}<text class="rao-h" x="1290" y="252" text-anchor="middle">agent</text></g>`;
-    g += `<g class="idr-s" data-s="5"><rect class="rao-card on" x="1340" y="72" width="340" height="228" rx="14" style="--rc:#4493f8"/></g>`;
-    g += tx(5, 1360, 110, "rao-k", "reads stderr, not a guess");
-    [
-      ["namespace", "→ which file"],
-      ["event", "→ which branch"],
-      ["key=value", "→ which state"],
-      ["fix", "→ engine: claude"],
-    ].forEach(([a, b], i) => {
-      g += `<text class="idr-s t idr-f" data-s="${5 + i}" x="1360" y="${152 + i * 38}"><tspan class="idr-ns">${a}</tspan> ${b}</text>`;
-    });
-    // daily instrumentation pipeline
-    g += `<line class="fm-div" x1="0" y1="318" x2="${VW}" y2="318"/>`;
-    g += `<text class="fm-lane-t" x="20" y="360" style="text-anchor:start">INSTRUMENT · DAILY · REVIEWED</text>`;
-    const CH = [
-      ["daily", "schedule"],
-      ["manifest", "bounded pool"],
-      ["≤ 5 Go files", "no _test.go"],
-      ["debug calls", "no side effects"],
-      ["build · fmt", "make"],
-      ["PR", "reviewable"],
-      ["human merge", "people decide"],
+    grid.addEventListener("mouseleave", () => tip.classList.remove("on"));
+    const legend = h(
+      "div",
+      { class: "idr-leg" },
+      h("span", {}, h("i", { class: "idr-k a" }), "no logger"),
+      h("span", {}, h("i", { class: "idr-k b" }), "named logger"),
+      h("span", {}, h("i", { class: "idr-k c" }), "var log"),
+      h("span", {}, h("i", { class: "idr-k t" }), "touched by Go Logger"),
+      h("span", {}, h("i", { class: "idr-k x" }), "register misreads")
+    );
+    const maxF = Math.max(...D.files);
+    const bars = D.files.map((f, j) => `<div class="idr-bar" style="--h:${(f / maxF) * 40 + 6}px;--d:${j * 60}ms"><b></b><em>✓</em></div>`).join("");
+    const card = (tag, title, body) => {
+      const el = h("div", { class: "idr-card" });
+      el.innerHTML = `<div class="idr-tag">${tag}</div><div class="idr-t">${title}</div>${body}`;
+      return el;
+    };
+    const cards = [
+      card("SESSION · 3 DEC", "The station rings: one more PR", `<div class="idr-m">2 Go files · +17 lines · 5 log calls</div><code>var exportLog = logger.New("bom:export")</code><code>var validateLog = logger.New("bom:validate")</code>`),
+      card("LOGBOOK · 20 OCT – 4 DEC", "17 of 17 sessions merged", `<div class="idr-bars">${bars}</div><div class="idr-m">61 file touches · 57 files · +324 lines</div>`),
+      card("REGISTER · THE MANIFEST PREDICATE", "Still 2,159 of 2,161 unlogged", `<code>grep -q "var log = logger.New"</code><div class="idr-m"><span class="idr-o">861 misread</span>: they log as <i>exportLog</i>, <i>actionPinsLog</i>… Go allows one <i>log</i> per package.</div>`),
+      card("RECOVERY · ILLUSTRATIVE", "Has a log line saved a run?", `<code>$ DEBUG=bom:* gh aw … 2&gt; debug.log</code><code class="idr-dim">bom:export write format=spdx +2ms</code><div class="idr-m">saves on record: <span class="idr-o">unknown, not 0</span><br>the logbook shows delivery, not a debugging speedup</div>`),
     ];
-    const CW = 150,
-      GAP = 22,
-      CY = 382,
-      cx = i => 20 + i * (CW + GAP);
-    CH.forEach(([a, b], i) => {
-      if (i) g += `<path class="fm-wire b idr-s" data-s="${9 + i}" d="M${cx(i) - GAP + 2} ${CY + 34} H${cx(i) - 3}" marker-end="url(#idrB)"/>`;
-      g += `<g class="idr-s" data-s="${9 + i}"><rect class="rao-card on" x="${cx(i)}" y="${CY}" width="${CW}" height="68" rx="12" style="--rc:#4493f8"/>
-        <text class="idr-c" x="${cx(i) + CW / 2}" y="${CY + 30}" text-anchor="middle">${esc(a)}</text><text class="rao-sub" x="${cx(i) + CW / 2}" y="${CY + 54}" text-anchor="middle">${esc(b)}</text></g>`;
-    });
-    g += `<text class="rao-sub" x="20" y="482">never log tokens, secrets or payloads · logs explain behaviour, they do not prove it correct</text>`;
-    const mx = cx(6) + CW / 2;
-    g += `<path class="fm-wire b idr-s idr-back" data-s="16" d="M${mx} ${CY - 4} V304" marker-end="url(#idrB)"/>`;
-    g += tx(16, mx - 12, 346, "idr-back-l", "merged calls = the next rerun's events", "end");
-    // the real logger API
-    g += `<g class="idr-s" data-s="12"><rect class="rao-card on" x="1240" y="336" width="440" height="160" rx="14" style="--rc:#4493f8"/>
-      <text class="rao-k" x="1260" y="368">pkg/logger · the actual API</text>
-      <text class="idr-code" x="1260" y="404">var log = logger.New("workflow:compiler")</text>
-      <text class="idr-code" x="1260" y="436">log.Printf("parse file=%s", name)</text>
-      <text class="idr-code" x="1260" y="468">if log.Enabled() { /* costly detail */ }</text></g>`;
-    // measured: every [log] PR opened by gh-aw's go-logger workflow, 20 Oct to 18 Nov 2026 (see data-refresh.md)
-    const MEAS = [
-      ["13", "[log] PRs opened"],
-      ["13", "merged"],
-      ["52", "file touches"],
-      ["+280", "lines added"],
-    ];
-    g += `<line class="fm-div" x1="0" y1="512" x2="${VW}" y2="512"/>`;
-    g += `<text class="fm-lane-t" x="20" y="552" style="text-anchor:start">MEASURED · GH-AW GO LOGGER · 20 OCT – 18 NOV 2026</text>`;
-    MEAS.forEach(([n, l], i) => {
-      const x = 20 + i * 262;
-      g += `<rect class="rao-card on" x="${x}" y="570" width="248" height="78" rx="12" style="--rc:#4493f8"/>
-        <text class="idr-c" x="${x + 20}" y="619"><tspan class="idr-ns idr-n">${esc(n)}</tspan> ${esc(l)}</text>`;
-    });
-    g += `<text class="rao-sub" x="1080" y="598">latest: 1 Go file · +7 lines · 4 log calls</text>`;
-    g += `<text class="rao-sub" x="1080" y="624">snapshot 19 Nov 2026 · file touches, not unique files</text>`;
-    g += `<text class="rao-sub" x="1080" y="650">shows delivery, not a debugging speedup</text>`;
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "fm-svg rpa-svg idr-svg");
-    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.style.setProperty("--c", "#4493f8");
-    svg.innerHTML = g;
-    const parts = [...svg.querySelectorAll(".idr-s")].map(el => [el, +el.dataset.s]);
-    const STEP = 760,
-      START = 600,
-      TOTAL = 17,
-      HOLD = 4600,
-      CYC = START + TOTAL * STEP + HOLD;
+    const wrap = h(
+      "div",
+      { class: "idr-wrap" },
+      h("div", { class: "idr-left" }, grid, legend),
+      h("div", { class: "idr-panel" }, ...cards),
+      h("div", { class: "idr-cap" }, "MEASURED · gh-aw pkg/ non-test Go files, snapshot 5 Dec 2026 · [log] PRs 20 Oct – 4 Dec 2026 · coverage is shared repo state · DEBUG rerun illustrative")
+    );
+    const BEAT = 6200,
+      HOLD = 9000,
+      LAST = cards.length - 1;
     let t0 = 0,
-      shown = -2;
-    const paint = k => {
-      for (const [el, s] of parts) el.classList.toggle("on", s <= k);
+      beat = -1,
+      manual = false;
+    const show = b => {
+      if (b === beat) return;
+      if (b > beat) sfx.pop(b);
+      beat = b;
+      draw(b);
+      cards.forEach((c, j) => {
+        c.classList.toggle("on", j <= b);
+        c.classList.toggle("cur", j === b);
+      });
+      wrap.classList.toggle("b0", b === 0);
+      wrap.classList.toggle("b2", b >= 2);
     };
     slides.push({
       id: "instrument-debug-repeat",
       group: "process",
       evidence: {
         kind: "yaml",
-        title: "Real Go Logger rules",
+        title: "Real manifest predicate",
         file: ".github/workflows/go-logger.md",
-        first: 265,
+        first: 59,
         lines: [
-          "2. **Add meaningful logging calls:**",
-          "   - Add logging at function entry for important functions",
-          "   - Add logging before/after state changes",
-          "   - Add logging for control flow decisions",
-          "   - Ensure log arguments don't have side effects",
-          "   - Use `log.Enabled()` check for expensive debug info",
+          "    while IFS= read -r rel; do",
+          '      [ -f "$rel" ] || continue',
+          '      if ! grep -q "var log = logger.New" "$rel"; then',
+          '        echo "$rel" >> "$files_needing_logger"',
+          "      fi",
         ],
-        mark: [269, 270],
-        note: "The daily Go Logger workflow tells its agent to add log calls without side effects and to guard expensive debug output.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-logger.md?plain=1#L265-L270",
+        mark: [61],
+        note: "The Go Logger manifest flags a file as needing a logger unless it contains the literal var log = logger.New, so files with named loggers never count as logged.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-logger.md?plain=1#L59-L63",
       },
       under: "improvers",
       notes:
-        "What: An illustrative, synthetic flow. A run fails without context, so the agent reruns it with DEBUG scoped to one namespace and DEBUG_COLORS=0; plain debug lines arrive on stderr, each naming its namespace, event and key=value state, and the agent follows it to a typo in the engine id and fixes it. Below, gh-aw's daily Go Logger workflow takes a bounded manifest, edits at most five Go files with side-effect-free log.Printf calls, runs build and fmt, and opens a pull request a human reviews and merges. Measured: every [log] pull request the workflow opened from 20 Oct to 18 Nov 2026, 13 opened and 13 merged, 52 file touches (changed files summed) and +280 lines; the latest touched one file with four log calls; snapshot 19 Nov 2026. The schedule is daily, but not every day yields a pull request, and these numbers show delivery, not a debugging speedup.\nWhy: Debug logs give an agent evidence instead of guesses. They explain behaviour; they do not prove correctness, and they must never carry tokens or payloads.\nWhen: Use it when agents debug your CLI or service and failures are silent.",
+        "What: Each dot is one non-test Go file under pkg/. gh-aw's daily Go Logger workflow adds side-effect-free debug log calls, at most five files per pull request, built, formatted and merged by a human. Its latest session added two named loggers, bom:export and bom:validate. Its logbook: 17 [log] pull requests from 20 Oct to 4 Dec 2026, 17 merged, 61 file touches (changed files summed) over 57 files, +324 lines. Its register is the manifest predicate grep -q \"var log = logger.New\": it still flags 2,159 of 2,161 files as unlogged, and 861 of them already declare a logger under another name. Go allows one package-level log per package, so most files need a named logger the predicate cannot see; even the workflow's own newest loggers stay on its list. Measured on a 5 Dec 2026 snapshot by reproducing the predicate, not from a captured run manifest; the 40-file candidate cap and new-file priority bound what the agent actually sees. Coverage (863 files declare a logger) is shared repository state, not all Go Logger's work. The DEBUG rerun card is illustrative: recoveries from these logs are not recorded, so their value is unknown, not zero.\nWhy: An improver that measures its own progress needs a register that can see its work; otherwise it keeps working a list that never shrinks.\nWhen: Use it when a scheduled improver selects work from a scan: check the scan recognises the improvement it asks for.",
       enter() {
         t0 = 0;
-        shown = -2;
+        manual = false;
+        beat = -1;
+        show(0);
       },
       tick(t) {
         if (!t0) t0 = t;
-        const u = (t - t0) % CYC,
-          k = u < START ? -1 : Math.min(TOTAL - 1, Math.floor((u - START) / STEP));
-        if (k === shown) return;
-        if (k > shown && k >= 0) sfx.pop(k);
-        shown = k;
-        paint(k);
+        if (manual) return;
+        const u = (t - t0) % (LAST * BEAT + HOLD);
+        show(Math.min(LAST, Math.floor(u / BEAT)));
+      },
+      onNext() {
+        if (beat >= LAST) return false;
+        manual = true;
+        show(beat + 1);
+        return true;
+      },
+      onPrev() {
+        if (beat <= 0) return false;
+        manual = true;
+        beat--;
+        const b = beat;
+        beat = 99;
+        show(b);
+        return true;
       },
       el: h(
         "section",
         { class: "slide" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Debug logging is the agent's debugger"), h("h2", { style: "--lg:#79c0ff" }, letters("Instrument · Debug · "), letters("Repeat", "l-grad"))),
-        svg
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Every session ships. The register never moves."), h("h2", { style: "--lg:#79c0ff" }, letters("Instrument · Debug · "), letters("Repeat", "l-grad"))),
+        wrap
       ),
     });
   }
