@@ -1369,24 +1369,22 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         charged: [31],
       },
     };
-    const validWithUnverifiedAndLegacy = {
+    const validWithUnverified = {
       ...emptyState("triage"),
       generation: { hash: GEN_A, since_run: 1 },
       last_run: 55,
       reconciled_through: 55,
       unresolved_runs: [],
-      unexplained: 3,
+      unexplained: 2,
       unexplained_window: {
         runs: [51, 52, 54, 55],
         charged: [52],
         unverified: [53],
-        legacy: { count: 1, through: 50, possible_duplicate_range: [1, 49] },
       },
     };
     expect(isValidPersistedState(valid, "triage")).toBe(true);
-    expect(isValidPersistedState(validWithUnverifiedAndLegacy, "triage")).toBe(true);
-    const window = validWithUnverifiedAndLegacy.unexplained_window;
-    expect(isValidPersistedState({ ...validWithUnverifiedAndLegacy, unexplained_window: { ...window, legacy: { ...window.legacy, possible_duplicate_range: [1, 51] } } }, "triage")).toBe(false);
+    expect(isValidPersistedState(validWithUnverified, "triage")).toBe(true);
+    expect(isValidPersistedState({ ...validWithUnverified, unexplained_window: undefined }, "triage")).toBe(true);
     expect(isValidPersistedState({ ...valid, unexplained: 2 }, "triage")).toBe(true);
     expect(isValidPersistedState({ ...valid, unexplained_window: { runs: "bad", charged: [] } }, "triage")).toBe(false);
     // Tally mismatch: charged has 2 runs while unexplained claims 0.
@@ -1397,8 +1395,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     expect(isValidPersistedState({ ...valid, unexplained: 1, unexplained_window: { runs: [10], charged: [11] } }, "triage")).toBe(false);
     // Exceeds 50-run window bound.
     expect(isValidPersistedState({ ...valid, unexplained: 0, unexplained_window: { runs: Array.from({ length: 51 }, (_, i) => 1 + i), charged: [] } }, "triage")).toBe(false);
-    // Invalid legacy count.
-    expect(isValidPersistedState({ ...valid, unexplained_window: { runs: [1], charged: [], legacy: { count: 0, through: 1 } } }, "triage")).toBe(false);
 
     const resumed = buildSummary({
       state: valid,

@@ -554,7 +554,7 @@ func TestRoutingScopeTableShowsIncumbentWhenLiveModeActive(t *testing.T) {
 func TestRoutingStatusSurfacesSlidingUnexplainedWindow(t *testing.T) {
 	t.Parallel()
 
-	stateJSON := `{"v":2,"workflow":"triage","seq":10,"generation":{"hash":"9f2c41d0","since_run":1},"reset_after_run":0,"last_run":52,"reconciled_through":52,"unresolved_runs":[],"unexplained":3,"unexplained_window":{"runs":[10,11,12],"charged":[11],"unverified":[13],"legacy":{"count":1,"through":9}},"scopes":{"copilot/cost/shared":{"incumbent":"github-copilot/model-b@high","last_role":"serve","last_success_seq":10,"pairs":{}}},"updated":{"run":"9052","at":"2026-11-24T10:00:00Z"}}`
+	stateJSON := `{"v":2,"workflow":"triage","seq":10,"generation":{"hash":"9f2c41d0","since_run":1},"reset_after_run":0,"last_run":52,"reconciled_through":52,"unresolved_runs":[],"unexplained":2,"unexplained_window":{"runs":[10,11,12],"charged":[11],"unverified":[13]},"scopes":{"copilot/cost/shared":{"incumbent":"github-copilot/model-b@high","last_role":"serve","last_success_seq":10,"pairs":{}}},"updated":{"run":"9052","at":"2026-11-24T10:00:00Z"}}`
 	runsJSONL := "{\"run\":\"9011\",\"number\":11,\"attempt\":1,\"at\":\"2026-11-24T10:00:00Z\",\"generation\":\"9f2c41d0\",\"mode\":\"live\",\"counted\":false,\"unexplained\":true,\"note\":\"receipt_missing\"}\n"
 	api := &fakeRoutingAPI{
 		heads: map[string]string{"memory/adaptive-routing/triage": "head4"},
@@ -568,15 +568,13 @@ func TestRoutingStatusSurfacesSlidingUnexplainedWindow(t *testing.T) {
 	assert.Equal(t, []int64{10, 11, 12}, status.UnexplainedWindow.Runs)
 	assert.Equal(t, []int64{11}, status.UnexplainedWindow.Charged)
 	assert.Equal(t, []int64{13}, status.UnexplainedWindow.Unverified)
-	require.NotNil(t, status.UnexplainedWindow.Legacy)
-	assert.Equal(t, int64(1), status.UnexplainedWindow.Legacy.Count)
 	require.Len(t, status.Recent.Lines, 1)
 	require.NotNil(t, status.Recent.Lines[0].Unexplained)
 	assert.True(t, *status.Recent.Lines[0].Unexplained)
 
 	var text bytes.Buffer
 	require.NoError(t, printRoutingStatus(&text, status))
-	assert.Contains(t, text.String(), "Unexplained: 3 in last 50 runs (3/50 verified runs tracked, 1 unverified-definition, 1 carried forward)")
+	assert.Contains(t, text.String(), "Unexplained: 2 in last 50 runs (3/50 verified runs tracked, 1 unverified-definition)")
 	assert.Contains(t, text.String(), "50-run sliding window")
 	assert.Contains(t, text.String(), "pause clears automatically once fewer than 2 remain")
 	assert.Contains(t, text.String(), "Exploration also requires verified save coverage")

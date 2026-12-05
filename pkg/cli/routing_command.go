@@ -57,17 +57,11 @@ type routingHistoryState struct {
 	Updated           *routingUpdated                 `json:"updated"`
 }
 
-type routingUnexplainedLegacy struct {
-	Count   int64 `json:"count"`
-	Through int64 `json:"through"`
-}
-
 // Runs contains verified runs even when they did not incur a charge.
 type routingUnexplainedWindow struct {
-	Runs       []int64                   `json:"runs"`
-	Charged    []int64                   `json:"charged"`
-	Unverified []int64                   `json:"unverified,omitempty"`
-	Legacy     *routingUnexplainedLegacy `json:"legacy,omitempty"`
+	Runs       []int64 `json:"runs"`
+	Charged    []int64 `json:"charged"`
+	Unverified []int64 `json:"unverified,omitempty"`
 }
 
 type routingGeneration struct {
@@ -545,7 +539,7 @@ func liveRoutingStatusNote(hasAllSuspended bool, unexplained int64) string {
 	case hasAllSuspended:
 		return "Warning: at least one scope served all_suspended on its last run; every candidate failing usually indicates a workflow issue rather than a model regression."
 	case unexplained >= 2:
-		return "Last recorded live run paused exploration with 2 or more unexplained runs in the 50-run sliding window; the unexplained-run pause clears automatically once fewer than 2 remain. Exploration also requires verified save coverage; run gh aw routing reset to clear both guards."
+		return "The unexplained-run count pauses exploration. With the 50-run sliding window, the pause clears automatically once fewer than 2 remain. Exploration also requires verified save coverage; run gh aw routing reset to clear both guards."
 	default:
 		return "Last recorded run used live routing learning; each scope shows its incumbent and next action if live learning remains enabled."
 	}
@@ -642,16 +636,13 @@ func printRoutingStatus(w io.Writer, status RoutingStatus) error {
 func formatRoutingUnexplained(unexplained int64, window *routingUnexplainedWindow) string {
 	if window == nil {
 		if unexplained > 0 {
-			return fmt.Sprintf("%d (carried forward; clears automatically after %d verified runs or reset)", unexplained, routingUnexplainedWindowSize)
+			return fmt.Sprintf("%d (window not initialized)", unexplained)
 		}
 		return fmt.Sprintf("0 in last %d runs", routingUnexplainedWindowSize)
 	}
 	details := []string{fmt.Sprintf("%d/%d verified runs tracked", len(window.Runs), routingUnexplainedWindowSize)}
 	if len(window.Unverified) > 0 {
 		details = append(details, fmt.Sprintf("%d unverified-definition", len(window.Unverified)))
-	}
-	if window.Legacy != nil && window.Legacy.Count > 0 {
-		details = append(details, fmt.Sprintf("%d carried forward", window.Legacy.Count))
 	}
 	return fmt.Sprintf("%d in last %d runs (%s)", unexplained, routingUnexplainedWindowSize, strings.Join(details, ", "))
 }

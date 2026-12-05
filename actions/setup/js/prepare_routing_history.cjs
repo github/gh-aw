@@ -418,24 +418,7 @@ function isValidPersistedState(parsed, workflow) {
       if (!win.unverified.every(n => !runSet.has(n) && (cutoff === 0 || n >= cutoff))) return false;
       unverifiedCount = win.unverified.length;
     }
-    let legacyCount = 0;
-    if (win.legacy !== undefined) {
-      if (
-        !isRecord(win.legacy) ||
-        !Number.isSafeInteger(win.legacy.count) ||
-        win.legacy.count < 1 ||
-        !Number.isSafeInteger(win.legacy.through) ||
-        win.legacy.through < 0 ||
-        (reset > 0 && win.legacy.through <= reset) ||
-        (cutoff > 0 && win.legacy.through < cutoff)
-      ) {
-        return false;
-      }
-      const range = win.legacy.possible_duplicate_range;
-      if (range !== undefined && (!Array.isArray(range) || range.length !== 2 || !range.every(Number.isSafeInteger) || range[0] <= reset || range[0] > range[1] || range[1] > win.legacy.through)) return false;
-      legacyCount = win.legacy.count;
-    }
-    if (win.charged.length + unverifiedCount + legacyCount > parsed.unexplained) return false;
+    if (win.charged.length + unverifiedCount > parsed.unexplained) return false;
   }
   if (
     parsed.generation !== null &&

@@ -39,8 +39,7 @@ const LIVE_ROLES = new Set(["serve", "test", "probe", "ordinary"]);
  * @typedef {{ since_seq: number, pending: number }} Suspension
  * @typedef {{ history: HistoryEntry[], credits: number | null, model_credits: number | null, bills: number, streak: number, tests: number, suspended: Suspension | null, seen: string, summary: { runs: number, rate: number, hopeful: number } | null }} PairRecord
  * @typedef {{ incumbent: string | null, last_role: string | null, last_live_role?: string | null, last_reason?: string, last_success_seq: number, pairs: Record<string, PairRecord> }} ScopeRecord
- * @typedef {{ count: number, through: number, possible_duplicate_range?: [number, number] }} UnexplainedLegacy
- * @typedef {{ runs: number[], charged: number[], unverified?: number[], legacy?: UnexplainedLegacy }} UnexplainedWindow
+ * @typedef {{ runs: number[], charged: number[], unverified?: number[] }} UnexplainedWindow
  * @typedef {{ v: number, workflow: string, seq: number, generation: { hash: string, since_run: number } | null, reset_after_run: number, last_run: number, reconciled_through?: number, unresolved_runs?: number[], unexplained: number, unexplained_window?: UnexplainedWindow, scopes: Record<string, ScopeRecord>, updated: { run: string | null, at: string } | null }} HistoryState
  * @typedef {{ run: string, number: number, attempt: number | null, at: string, generation: string | null, scope: string | null, mode: string | null, role: string | null, pair: string | null, outcome: string | null, credits: number | null, counted: boolean, unexplained?: boolean, note: string | null, reason?: string, capacity?: number, quality?: string, environment?: string, errors?: string[] }} RunLine
  * @typedef {{ credits?: number | null, model_credits?: number | null, tokens?: (number | null)[] | null }} RunCost
@@ -402,52 +401,25 @@ function sortedRunNumbers(values, minExclusive) {
 }
 
 /**
- * Initialize mutable sliding-window state from persisted `state.unexplained_window`, or carry
- * forward any non-zero pre-window `state.unexplained` count anchored at the highest pre-cutover
- * run number so it stays active until 50 verified post-cutover runs displace it.
+ * Initialize the window from known run IDs, not the unexplained count.
  * @param {HistoryState} state
- * @param {number} cutoverRun
- * @returns {{ runs: Set<number>, charged: Set<number>, unverified: Set<number>, legacy: UnexplainedLegacy | null }}
  */
-function initUnexplainedWindow(state, cutoverRun) {
+function initUnexplainedWindow(state) {
   const reset = state.reset_after_run;
   const raw = state.unexplained_window;
   const runs = new Set(sortedRunNumbers(raw?.runs, reset));
   const charged = new Set(sortedRunNumbers(raw?.charged, reset).filter(n => runs.has(n)));
   const unverified = new Set(sortedRunNumbers(raw?.unverified, reset).filter(n => !runs.has(n)));
-  const rawLegacy = raw?.legacy;
-  /** @type {UnexplainedLegacy | null} */
-  let legacy = null;
-  if (rawLegacy && Number.isSafeInteger(rawLegacy.count) && rawLegacy.count > 0 && Number.isSafeInteger(rawLegacy.through) && rawLegacy.through >= 0 && !(reset > 0 && rawLegacy.through <= reset)) {
-    legacy = { ...rawLegacy };
-  }
-  const extra = state.unexplained - charged.size - unverified.size - (legacy?.count ?? 0);
-  if (Number.isSafeInteger(state.unexplained) && extra > 0) {
-    // Older writers can update only the scalar. Fence the extra charges, as at
-    // initial migration, so runs from before this save cannot age them.
-    const through = sortedRunNumbers([cutoverRun - 1, state.last_run, state.reconciled_through, legacy?.through], 0).at(-1) ?? 0;
-    if (reset === 0 || through > reset) {
-      const previousRange = legacy?.possible_duplicate_range;
-      legacy = { ...legacy, count: (legacy?.count ?? 0) + extra, through };
-      // Below the old reconciliation floor, any remaining obligation was already
-      // tracked as unresolved. Above the last saved run, no charge could have landed.
-      const firstUnproven = Math.max(reset, state.reconciled_through ?? 0) + 1;
-      if (firstUnproven <= state.last_run) {
-        legacy.possible_duplicate_range = [Math.min(firstUnproven, previousRange?.[0] ?? firstUnproven), Math.max(state.last_run, previousRange?.[1] ?? state.last_run)];
-      }
-    }
-  }
-  return { runs, charged, unverified, legacy };
+  return { runs, charged, unverified };
 }
 
 /**
  * Bound the sliding window to the newest `maxWindow` distinct verified current-definition runs
- * and expire any unverified-definition or carried-forward legacy entries displaced by `maxWindow`
- * strictly newer verified runs.
- * @param {{ runs: Set<number>, charged: Set<number>, unverified: Set<number>, legacy: UnexplainedLegacy | null }} win
+ * and expire unverified-definition entries displaced by `maxWindow` strictly newer verified runs.
+ * @param {ReturnType<typeof initUnexplainedWindow>} win
  * @param {number} resetAfterRun
  * @param {number} maxWindow
- * @returns {{ window: UnexplainedWindow, count: number }}
+ * @returns {UnexplainedWindow}
  */
 function finalizeUnexplainedWindow(win, resetAfterRun, maxWindow) {
   const runs = [...win.runs]
@@ -463,13 +435,7 @@ function finalizeUnexplainedWindow(win, resetAfterRun, maxWindow) {
     .filter(n => Number.isSafeInteger(n) && n > 0 && n > resetAfterRun && !runSet.has(n) && n >= cutoff)
     .sort((a, b) => a - b)
     .slice(-maxWindow);
-  const legacy = win.legacy && win.legacy.count > 0 && !(resetAfterRun > 0 && win.legacy.through <= resetAfterRun) && (cutoff === 0 || win.legacy.through >= cutoff) ? win.legacy : null;
-  /** @type {UnexplainedWindow} */
-  const serialized = { runs, charged };
-  if (unverified.length > 0) serialized.unverified = unverified;
-  if (legacy) serialized.legacy = legacy;
-  const count = charged.length + unverified.length + (legacy ? legacy.count : 0);
-  return { window: serialized, count };
+  return unverified.length > 0 ? { runs, charged, unverified } : { runs, charged };
 }
 
 /**
@@ -515,7 +481,15 @@ function applyRun(input, runs, run, options = {}) {
   });
   /** @param {string | null} note @param {Partial<RunLine>} [fields] */
   const own = (note, fields = {}) => line(note, { attempt: run.run.attempt, generation: run.generation, scope: run.scope, mode: run.mode, ...fields });
-  const finish = () => {
+  const finish = (win = initUnexplainedWindow(state)) => {
+    const window = finalizeUnexplainedWindow(win, state.reset_after_run, bounds.unexplained_window);
+    const activeCharges = new Set([...window.charged, ...(window.unverified || [])]);
+    // Late-reconciled and out-of-order runs can fall outside the finalized window.
+    for (const entry of lines) {
+      if (entry.unexplained) entry.unexplained = activeCharges.has(entry.number);
+    }
+    state.unexplained = window.charged.length + (window.unverified?.length ?? 0);
+    state.unexplained_window = window;
     /** @type {Record<string, unknown>} */
     const rawState = state;
     delete rawState.first_write_run;
@@ -565,12 +539,11 @@ function applyRun(input, runs, run, options = {}) {
       return finish();
     }
     for (const scope of Object.values(state.scopes)) editScope(scope);
-    state.unexplained = 0;
     delete state.unexplained_window;
     state.generation = { hash: run.generation, since_run: number };
   }
 
-  const win = initUnexplainedWindow(state, number);
+  const win = initUnexplainedWindow(state);
   /** @param {number} runNumber @param {boolean} charged */
   const recordVerifiedWindowRun = (runNumber, charged) => {
     if (!Number.isSafeInteger(runNumber) || runNumber <= 0 || runNumber <= state.reset_after_run) return;
@@ -584,9 +557,6 @@ function applyRun(input, runs, run, options = {}) {
     win.unverified.add(runNumber);
   };
   /**
-   * Record this run's own line in runs.jsonl and update the sliding window before finalizing.
-   * Reconciles each newly emitted candidate charge's `unexplained` flag against the finalized
-   * window so late-reconciled or out-of-order runs outside the newest 50 never falsely report a charge.
    * @param {string | null} note
    * @param {Partial<RunLine>} [fields]
    * @param {boolean} [charged]
@@ -594,32 +564,12 @@ function applyRun(input, runs, run, options = {}) {
   const finishOwn = (note, fields = {}, charged = false) => {
     lines.push(own(note, { ...fields, unexplained: charged }));
     recordVerifiedWindowRun(number, charged);
-    const finalized = finalizeUnexplainedWindow(win, state.reset_after_run, bounds.unexplained_window);
-    const activeCharges = new Set([...finalized.window.charged, ...(finalized.window.unverified || [])]);
-    for (const entry of lines) {
-      if (entry.unexplained) entry.unexplained = activeCharges.has(entry.number);
-    }
-    state.unexplained = finalized.count;
-    state.unexplained_window = finalized.window;
-    return finish();
+    return finish(win);
   };
 
   // Compute the clamped reconciliation ceiling before charging newly covered runs so no charge
   // lands above the persisted ceiling where runs.jsonl eviction could later duplicate it.
   const verifiedScan = run.reconciliation?.verified === true;
-  // Keep a missing save that might already be in the unidentified legacy count
-  // unresolved until the legacy count ages out, rather than charging it twice.
-  const possibleDuplicates = win.legacy?.possible_duplicate_range;
-  const ambiguousLegacySave = (/** @type {ListedRun} */ other) => {
-    return (
-      possibleDuplicates !== undefined &&
-      other.number >= possibleDuplicates[0] &&
-      other.number <= possibleDuplicates[1] &&
-      other.agent_ran === true &&
-      !isSavedConclusion(other.conclusion) &&
-      (!other.generation || other.generation === run.generation)
-    );
-  };
   let finalCeiling = prevReconciled;
   /** @type {number[]} */
   let finalUnresolved = [];
@@ -629,21 +579,15 @@ function applyRun(input, runs, run, options = {}) {
     const writtenNumbers = new Set(runs.map(entry => entry.number));
     writtenNumbers.add(number);
     const resolved = new Set(Array.isArray(rec?.resolved) ? rec.resolved.filter(n => Number.isInteger(n) && n < number) : []);
-    const ambiguous = [];
     for (const other of run.listing || []) {
       if (other.number > state.reset_after_run && other.number < number && (prevUnresolved.has(other.number) || (verifiedScan && other.number > prevReconciled && other.number <= requestedCeiling))) {
-        if (ambiguousLegacySave(other)) {
-          resolved.delete(other.number);
-          ambiguous.push(other.number);
-        } else {
-          resolved.add(other.number);
-        }
+        resolved.add(other.number);
       }
     }
     const nextUnresolved = new Set([...prevUnresolved].filter(n => !resolved.has(n) && !writtenNumbers.has(n)));
     let ceiling = requestedCeiling;
     if (verifiedScan) {
-      for (const n of [...(Array.isArray(rec?.unresolved) ? rec.unresolved : []), ...ambiguous]) {
+      for (const n of Array.isArray(rec?.unresolved) ? rec.unresolved : []) {
         if (Number.isInteger(n) && n > state.reset_after_run && n < number && n <= ceiling && !writtenNumbers.has(n) && !resolved.has(n)) {
           nextUnresolved.add(n);
         }
@@ -671,7 +615,6 @@ function applyRun(input, runs, run, options = {}) {
       if (other.number >= number) continue;
       const tracked = prevUnresolved.has(other.number);
       if (!tracked && (!verifiedScan || other.number <= prevReconciled || other.number > finalCeiling)) continue;
-      if (ambiguousLegacySave(other)) continue;
     } else if (other.number <= sinceRun) {
       continue;
     }

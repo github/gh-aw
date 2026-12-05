@@ -1085,14 +1085,14 @@ describe("push_routing_history saves", () => {
 
     await save(remote, 503, "success", { github });
     // Bounded 2-page scan covers #502..#303 and cannot verify evicted #1..#2, so reconciled_through stays at
-    // reset_after_run (0) and exploration stays paused until gh aw routing reset; legacy unexplained is carried forward.
+    // reset_after_run (0) and exploration stays paused until gh aw routing reset.
     expect(github.calls.lists).toHaveLength(2);
     expect(github.calls.jobs).toEqual([]);
     expect(remoteState(remote)).toMatchObject({
       last_run: 503,
       reconciled_through: 0,
-      unexplained: 1,
-      unexplained_window: { runs: [503], charged: [], legacy: { count: 1, through: 502 } },
+      unexplained: 0,
+      unexplained_window: { runs: [503], charged: [] },
       unresolved_runs: [],
     });
     expect(remoteRuns(remote).filter(line => line.number === 2)).toEqual([]);
@@ -1284,12 +1284,12 @@ describe("push_routing_history saves", () => {
         last_run: 300,
         reconciled_through: 0,
         unexplained: 2,
-        unexplained_window: { runs: Array.from({ length: 49 }, (_, i) => 252 + i), charged: [], legacy: { count: 2, through: 251 } },
+        unexplained_window: { runs: Array.from({ length: 50 }, (_, i) => 251 + i), charged: [251, 252] },
       },
       []
     );
     await save(remote, 301, "success", { generation: edited ? `${"c".repeat(64)}:${"d".repeat(64)}` : GENERATION });
-    expect(remoteState(remote)).toMatchObject({ unexplained: 0, reconciled_through: 0 });
+    expect(remoteState(remote)).toMatchObject({ unexplained: edited ? 0 : 1, reconciled_through: 0 });
     const summary = global.core.summary.addRaw.mock.calls.map(([text]) => text).join("\n");
     expect(summary).toContain("reconciliation_unverified");
     expect(summary).not.toContain("exploration resumed");

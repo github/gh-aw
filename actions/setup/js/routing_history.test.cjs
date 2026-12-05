@@ -602,7 +602,7 @@ describe("verified reconciliation coverage", () => {
       })
     );
     expect(result.lines.map(line => ({ number: line.number, note: line.note }))).toEqual([{ number: 556, note: null }]);
-    expect(result.state.unexplained).toBe(1);
+    expect(result.state.unexplained).toBe(0);
     expect(result.state.reconciled_through).toBe(556);
     expect(result.state.unresolved_runs).toEqual([]);
   });
@@ -1264,146 +1264,31 @@ describe("50-run sliding unexplained-run window", () => {
     expect(cleared.state.unexplained).toBe(0);
   });
 
-  it("carries forward pre-upgrade legacy unexplained counts, combines with new charges, expires after 50 verified post-cutover runs, and clears immediately on edit", () => {
+  it("starts a fresh window on upgrade without discarding learned history or verified save coverage", () => {
+    const learned = applyRun(emptyState("triage"), [], makeRun(200));
+    expect(learned.state.scopes[SCOPE].pairs[PAIR].history).toHaveLength(1);
     const preUpgrade = {
-      ...emptyState("triage"),
-      generation: { hash: GEN1, since_run: 1 },
-      last_run: 200,
+      ...learned.state,
       reconciled_through: 200,
       unresolved_runs: [199],
-      unexplained: 1,
-    };
-
-    // #201 clean: carries forward legacy 1 anchored through 200.
-    let res = applyRun(preUpgrade, [], makeRun(201));
-    expect(res.state.unexplained).toBe(1);
-    expect(res.state.unexplained_window).toEqual({ runs: [201], charged: [], legacy: { count: 1, through: 200 } });
-    let state = res.state;
-    let runs = res.lines;
-
-    // #202 missing receipt: 1 legacy + 1 new in-window charge -> unexplained = 2 (paused).
-    res = applyRun(state, runs, makeRun(202, { receipt: null }));
-    expect(res.lines).toMatchObject([{ number: 202, generation: GEN1, unexplained: true, note: "receipt_missing" }]);
-    expect(res.state.unexplained).toBe(2);
-    expect(res.state.unexplained_window).toEqual({ runs: [201, 202], charged: [202], legacy: { count: 1, through: 200 } });
-    state = res.state;
-    runs = trimRuns([...runs, ...res.lines]);
-
-    // Late pre-cutover #199 (<= 200) saves cleanly: enters runs, but does NOT count as a post-cutover run displacing legacy.
-    res = applyRun(state, runs, makeRun(199));
-    state = res.state;
-    runs = trimRuns([...runs, ...res.lines]);
-
-    // #203..#249 (47 post-cutover runs -> total 49 post-cutover runs plus #199 = 50 runs, oldest is 199 <= 200): legacy stays active.
-    for (let n = 203; n <= 249; n += 1) {
-      res = applyRun(state, runs, makeRun(n));
-      state = res.state;
-      runs = trimRuns([...runs, ...res.lines]);
-    }
-    expect(state.unexplained_window.runs).toHaveLength(50);
-    expect(state.unexplained_window.runs[0]).toBe(199);
-    expect(state.unexplained_window.legacy).toEqual({ count: 1, through: 200 });
-    expect(state.unexplained).toBe(2);
-
-    // #250 (50th verified post-cutover run > 200): displaces #199 and expires legacy cleanly -> unexplained drops 2 -> 1.
-    res = applyRun(state, runs, makeRun(250));
-    expect(res.state.unexplained_window.runs[0]).toBe(201);
-    expect(res.state.unexplained_window.legacy).toBeUndefined();
-    expect(res.state.unexplained_window.charged).toEqual([202]);
-    expect(res.state.unexplained).toBe(1);
-
-    // A workflow edit clears legacy immediately without waiting 50 runs.
-    const edited = applyRun(preUpgrade, [], makeRun(201, { generation: GEN2 }));
-    expect(edited.state.unexplained).toBe(0);
-    expect(edited.state.unexplained_window).toEqual({ runs: [201], charged: [] });
-  });
-
-  it("carries scalar-only charges from an overlapping legacy writer for 50 more verified runs", () => {
-    let state = {
-      ...emptyState("triage"),
-      generation: { hash: GEN1, since_run: 1 },
-      last_run: 100,
-      reconciled_through: 100,
       unexplained: 2,
-      unexplained_window: { runs: [100], charged: [100] },
     };
-    let runs = [];
-    for (let n = 101; n <= 149; n += 1) {
-      const result = applyRun(state, runs, makeRun(n));
-      state = result.state;
-      runs = trimRuns([...runs, ...result.lines]);
-      expect(state.unexplained).toBe(2);
-    }
-    expect(state.unexplained_window.legacy).toEqual({ count: 1, through: 100 });
-    expect(applyRun(state, runs, makeRun(150)).state.unexplained).toBe(0);
+    delete preUpgrade.unexplained_window;
+
+    const saved = applyRun(preUpgrade, learned.lines, makeRun(201, { receipt: null, observation: null, pair: null, pre_selection_failure: true, reconciliation: { verified: false } }));
+    expect(saved.state.unexplained).toBe(0);
+    expect(saved.state.unexplained_window).toEqual({ runs: [201], charged: [] });
+    expect(saved.state.scopes).toEqual(preUpgrade.scopes);
+    expect(saved.state.reconciled_through).toBe(200);
+    expect(saved.state.unresolved_runs).toEqual([199]);
   });
 
-  it("anchors legacy migration at the first upgraded writer rather than the last pre-upgrade save", () => {
-    const old = { ...emptyState("triage"), generation: { hash: GEN1, since_run: 1 }, last_run: 100, reconciled_through: 100, unexplained: 2 };
-    const listing = Array.from({ length: 50 }, (_, i) => ({ id: String(101 + i), number: 101 + i, generation: GEN1, conclusion: "skipped" }));
-    let result = applyRun(old, [], makeRun(151, { listing, reconciliation: { verified: true, ceiling: 151 } }));
-    expect(result.state.unexplained_window.legacy).toEqual({ count: 2, through: 150 });
-    expect(result.state.unexplained).toBe(2);
-    let runs = result.lines;
-    for (let n = 152; n <= 199; n += 1) {
-      result = applyRun(result.state, runs, makeRun(n));
-      runs = trimRuns([...runs, ...result.lines]);
-    }
-    expect(result.state.unexplained).toBe(2);
-    expect(applyRun(result.state, runs, makeRun(200)).state.unexplained).toBe(0);
-  });
-
-  it.each([null, GEN1])("does not double-charge an evicted legacy failure with definition %s", generation => {
-    const old = { ...emptyState("triage"), generation: { hash: GEN1, since_run: 1 }, last_run: 100, reconciled_through: 0, unexplained: 1 };
-    const result = applyRun(
-      old,
-      [],
-      makeRun(101, {
-        listing: [{ id: "50", number: 50, conclusion: "failure", agent_ran: true, generation }],
-        reconciliation: { verified: true, ceiling: 101 },
-      })
-    );
-    expect(result.state.unexplained).toBe(1);
-    expect(result.lines.some(line => line.number === 50)).toBe(false);
-    expect(result.state.unresolved_runs).toEqual([50]);
-    expect(result.state.unexplained_window.legacy).toEqual({ count: 1, through: 100, possible_duplicate_range: [1, 100] });
-    let state = result.state;
-    let runs = result.lines;
-    for (let n = 102; n <= 150; n += 1) {
-      const next = applyRun(state, runs, makeRun(n));
-      state = next.state;
-      runs = trimRuns([...runs, ...next.lines]);
-    }
-    expect(state.unexplained_window.legacy).toBeUndefined();
-    expect(state.unresolved_runs).toEqual([50]);
-    const retried = applyRun(
-      state,
-      runs,
-      makeRun(151, {
-        listing: [{ id: "50", number: 50, conclusion: "failure", agent_ran: true, generation }],
-        reconciliation: { verified: true, resolved: [50] },
-      })
-    );
-    expect(retried.state.unresolved_runs).toEqual([]);
-    expect(retried.state.unexplained).toBe(0);
-    expect(retried.lines.find(line => line.number === 50)).toMatchObject({ note: "unsaved", unexplained: false });
-  });
-
-  it("charges failures known to be distinct even if they finish after the first upgraded save", () => {
-    const old = { ...emptyState("triage"), generation: { hash: GEN1, since_run: 1 }, last_run: 100, reconciled_through: 100, unresolved_runs: [99], unexplained: 1 };
-    const migrated = applyRun(old, [], makeRun(102, { reconciliation: { verified: true, unresolved: [101] } }));
-    expect(migrated.state.unresolved_runs).toEqual([99, 101]);
-    const result = applyRun(
-      migrated.state,
-      migrated.lines,
-      makeRun(103, {
-        listing: [99, 101].map(number => ({ id: String(number), number, conclusion: "failure", agent_ran: true, generation: GEN1 })),
-        reconciliation: { verified: true, resolved: [99, 101] },
-      })
-    );
-    expect(result.state.unresolved_runs).toEqual([]);
-    expect(result.state.unexplained).toBe(3);
-    expect(result.state.unexplained_window.charged).toEqual([99, 101]);
+  it("recomputes the scalar from the window even when saving an older-definition run", () => {
+    const learned = applyRun(emptyState("triage"), [], makeRun(200, { receipt: null }));
+    const saved = applyRun({ ...learned.state, unexplained: 2 }, learned.lines, makeRun(199, { generation: GEN2 }));
+    expect(saved.lines).toMatchObject([{ number: 199, note: "older_definition", unexplained: false }]);
+    expect(saved.state.unexplained_window).toEqual({ runs: [200], charged: [200] });
+    expect(saved.state.unexplained).toBe(1);
   });
 
   it("records explicit generation and unexplained charge status on live receipt-denied, skip, and no_agent records", () => {
