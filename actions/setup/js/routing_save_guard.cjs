@@ -26,7 +26,7 @@ function isSavedConclusion(conclusion) {
  * workflow start or leave pagesVerified false. An absent history branch alone is not proof.
  * Reaching a low run number establishes depth, not that the intervening pages were complete.
  * Either flag withholds a test. An incomplete listing also invalidates the turn and in-flight
- * count. Without a verified floor in existing history, a failure cannot be classified as
+ * count. Without a verified floor covering existing history, a failure cannot be classified as
  * unsaved: only listingIncomplete is set. Otherwise a visible unsaved result takes precedence.
  * @param {{ state: Pick<import("./routing_history.cjs").HistoryState, "last_run" | "reconciled_through" | "reset_after_run" | "unresolved_runs"> | null, runNumber: number, defaultBranch: string, runs: WorkflowRun[], pagesVerified: boolean, reachesStart: boolean, activeRuns?: WorkflowRun[] }} input
  */
@@ -40,7 +40,7 @@ function checkRoutingSaveCoverage({ state, runNumber, defaultBranch, runs, pages
   }
   const reset = state?.reset_after_run ?? 0;
   const floor = Math.max(state?.reconciled_through ?? 0, reset);
-  if (floor === 0 && (state?.last_run ?? 0) > 0) return { hasUnsaved: false, listingIncomplete: true };
+  if (floor < (state?.last_run ?? 0)) return { hasUnsaved: false, listingIncomplete: true };
   const pending = new Set((holes ?? []).filter(n => n > reset && n !== runNumber));
   const listed = new Set(runs.map(run => run.run_number));
   const reachesFloor = reachesStart || (floor === 0 && !state?.last_run) || runs.some(run => run.run_number <= floor);
