@@ -1197,6 +1197,24 @@ describe("mcp_cli_bridge.cjs", () => {
       expect(() => parseToolArgs(['{"message":'], {})).toThrow(/inline JSON argument is not valid JSON/i);
     });
 
+    it("explains raw control characters such as a corrupted curly apostrophe", () => {
+      const corrupted = `{"body":"the specialist${String.fromCharCode(0x19)}s concern"}`;
+
+      expect(() => parseToolArgs([corrupted], {})).toThrow(/Raw control character U\+0019 at position \d+ .*curly quote or apostrophe.*\\u0027/s);
+      expect(() => parseToolArgs(['{"body":"line1\nline2"}'], {})).toThrow(/Raw control character U\+000A .*encode newlines/s);
+      expect(() => parseToolArgs(['{"message":'], {})).not.toThrow(/Raw control character/);
+
+      const trailingControl = `{"x":"ok"}${String.fromCharCode(0x01)}`;
+      let trailingControlError;
+      try {
+        parseToolArgs([trailingControl], {});
+      } catch (error) {
+        trailingControlError = error;
+      }
+      expect(trailingControlError.message).toMatch(/Unexpected non-whitespace character after JSON/);
+      expect(trailingControlError.message).not.toContain("Raw control character");
+    });
+
     it("throws when the inline JSON argument is not an object", () => {
       expect(() => parseToolArgs(["{} extra"], {})).toThrow(/inline JSON argument is not valid JSON/i);
       expect(() => parseToolArgs(["[1,2]"], {})).toThrow(/inline JSON argument must be a JSON object/i);

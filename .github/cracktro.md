@@ -3,6 +3,7 @@ deck: docs/public/cracktro
 slides: .github/skills/cracktro/slides.md
 serve: docs/public
 url: https://github.github.com/gh-aw/cracktro/
+people: mascots
 ---
 
 # Cracktro deck layout
@@ -21,6 +22,10 @@ The `Doc Build - Deploy` workflow (`.github/workflows/docs.yml`) runs `npm run b
 
 - Static deck, no build: `python3 -m http.server 4329 --bind 127.0.0.1 --directory docs/public`, then open `http://127.0.0.1:4329/cracktro/`.
 - Docs dev server, with captions and the slide index: run `npm run dev` in `docs/`, then open `http://localhost:4321/gh-aw/cracktro/`.
+
+## People
+
+`people: mascots`: every person in the deck is the mona or ducky mascot (`aw.who`, `aw.crew`, `aw.history`); no GitHub logins or avatars. `people: github` would show `@login` and `github.com/<login>.png` for people that carry a `login`. `scaffold.mjs` mirrors the value into `index.html` (`<meta name="cracktro-people">`) and a test keeps them in sync.
 
 ## Integrations
 

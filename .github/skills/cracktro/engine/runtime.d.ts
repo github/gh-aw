@@ -591,6 +591,131 @@ declare namespace CracktroDeck {
     onFast?(count: number): void;
   }
 
+  /** How decks draw people: `mascots` (default) as mona or ducky, `github` as @login with the GitHub avatar. Set by the layout's `people` key (`<meta name="cracktro-people">`). */
+  type PeopleMode = "mascots" | "github";
+
+  /** A person (or an engine agent) for `aw.who`, `aw.crew` and `aw.history` events. */
+  interface AwWho {
+    /** GitHub login; shown (with its avatar) only when the people mode is `github`. */
+    login?: string;
+    /** Sub-label, e.g. a role ("maintainer"). */
+    role?: string;
+    /** The mascot drawn in `mascots` mode (default: mona, ducky alternating by index). */
+    mascot?: Mascot;
+    /** Draw an engine agent instead of a person. */
+    engine?: Engine;
+  }
+
+  /** A resolved face: what to draw and how to label it. */
+  interface AwWhoFace {
+    kind: "mascot" | "github" | "engine";
+    label: string;
+    sub: string;
+    /** Image URL (empty for engines). */
+    src: string;
+    mascot?: Mascot;
+    engine?: Engine;
+  }
+
+  interface AwCrewMember extends AwWho {
+    /** Relative bubble size (default 1). */
+    weight?: number;
+    /** Ring colours (several draw a conic ring); default the group colour. */
+    colors?: readonly string[];
+  }
+
+  interface AwCrewOptions {
+    groups: readonly { name: string; color?: string; members: readonly AwCrewMember[] }[];
+    /** Size of the visual (default 1680x620), gap between group boxes (36) and the largest cell (210). */
+    width?: number;
+    height?: number;
+    gap?: number;
+    cell?: number;
+    /** Seed of the entrance scatter and wobble phases. */
+    seed?: number;
+  }
+
+  interface AwHistoryEvent {
+    /** `YYYY-MM-DD` (UTC). */
+    date: string;
+    title: string;
+    sub?: string;
+    /** Accent of the card, stem and dot (default `#4493f8`). */
+    color?: string;
+    /** A milestone: larger card and dot. */
+    big?: boolean;
+    who?: AwWho;
+  }
+
+  interface AwHistoryOptions {
+    events: readonly AwHistoryEvent[];
+    /** Size (default 1920x700), axis y (height / 2), first event x (260) and stem lengths per lane level ([44, 196]). */
+    width?: number;
+    height?: number;
+    axis?: number;
+    start?: number;
+    stems?: readonly number[];
+    /** Gap between events: `minGap + sqrt(days) * scale`, at most `maxGap` (170, 30, 560). */
+    minGap?: number;
+    maxGap?: number;
+    scale?: number;
+    /** Autoplay speed in px/s (220) and where the playhead sits in the view (0.62 of the width). */
+    speed?: number;
+    lead?: number;
+    /** Accessible label (default: every event's date and title). */
+    label?: string;
+    /** Called when the playhead reaches an event moving forward. */
+    onEvent?(e: AwHistoryEvent, i: number): void;
+    /** Called as the playhead moves: progress 0..1 and the date under it (ms since epoch, UTC day). */
+    onProgress?(u: number, date: number): void;
+  }
+
+  /** A scrolling timeline the slide steps through: wire `onNext`/`onPrev`/`onKey` to `next`/`prev`/`key`. */
+  interface AwHistory extends AwVisual {
+    /** Number of stops (events plus the end). */
+    readonly stops: number;
+    /** Lands before the first event (`dir` 1) or at the end with every card shown (`dir` -1). */
+    reset(dir?: number): void;
+    tick(time: number): void;
+    /** Glides to the next stop (or stops autoplay); false at the end. */
+    next(): boolean;
+    /** Glides back a stop; false at the start. */
+    prev(): boolean;
+    /** Toggles (or sets) autoplay at `speed`. */
+    play(on?: boolean): void;
+    /** A toggles autoplay, . jumps to the end (P, Home and End stay deck keys); true when handled. */
+    key(e: KeyboardEvent): boolean;
+    /** Index of the current stop (-1 before the first event). */
+    at(): number;
+  }
+
+  interface AwActivityOptions {
+    /** First day, `YYYY-MM-DD` (UTC). */
+    start: string;
+    /** One non-negative count per consecutive day from `start`. */
+    counts: readonly number[];
+    /** Square size and gap (11, 3). */
+    cell?: number;
+    gap?: number;
+    /** Five colours: empty, then quartile levels 1-4 of the non-zero days (GitHub's dark greens). */
+    colors?: readonly string[];
+    /** Caption under the grid, e.g. `Commits to main per day`, and the unit after the running total. */
+    caption?: string;
+    unit?: string;
+    /** Accessible label (default: caption, total and date range). */
+    label?: string;
+  }
+
+  /** A GitHub Insights-style contribution grid filled up to a date. */
+  interface AwActivity extends AwVisual {
+    /** Number of days. */
+    readonly days: number;
+    /** Fills the grid up to a date (ms since epoch or `YYYY-MM-DD`; before `start` empties it, omitted fills it all). */
+    show(date?: number | string | null): void;
+    /** Number of days shown. */
+    shown(): number;
+  }
+
   /**
    * `CracktroDeck.aw`: helpers for drawing GitHub Agentic Workflows. Builders return SVG markup strings for an
    * `<svg>`'s innerHTML (or `svg()`), styled by the runtime's base `fm-*` classes, which a deck's CSS may override.
@@ -674,6 +799,18 @@ declare namespace CracktroDeck {
     tiles(o?: AwTilesOptions): AwVisual;
     /** Two lanes racing: one slow lap against many fast ones, each landing a mark in its tray. */
     race(o: AwRaceOptions): AwVisual;
+    /** The deck's people mode, from `<meta name="cracktro-people">`; anything but `github` is `mascots`. */
+    people(): PeopleMode;
+    /** Resolves a person: an engine, `@login` with its GitHub avatar (`github` mode only; throws on an invalid login), else a mascot (logins ignored). */
+    who(p: AwWho, i?: number): AwWhoFace;
+    /** A seeded random source (mulberry32) on [0, 1). */
+    rand(seed: number): () => number;
+    /** A horizontal, scrolling timeline of dated events with a big outlined month, stepped by the slide. */
+    history(o: AwHistoryOptions): AwHistory;
+    /** A GitHub Insights-style contribution grid (one square per day) that fills up to a date, e.g. following `history`'s `onProgress`. */
+    activity(o: AwActivityOptions): AwActivity;
+    /** People and agents as floating bubbles in labelled group boxes; they push apart and dodge the pointer. */
+    crew(o: AwCrewOptions): AwVisual;
   }
 
   interface API {
