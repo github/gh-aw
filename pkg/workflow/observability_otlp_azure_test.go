@@ -8,6 +8,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const (
+	testOTLPAzureTenantID = "00000000-0000-0000-0000-000000000001"
+	testOTLPAzureClientID = "00000000-0000-0000-0000-000000000002"
+)
+
 func TestOTLPAzureValidation(t *testing.T) {
 	tests := []struct {
 		name, cloud, endpoint, metrics string
@@ -27,7 +32,7 @@ func TestOTLPAzureValidation(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			identity := map[string]any{"provider": "azure", "azure-tenant-id": "tenant", "azure-client-id": "client", "azure-cloud": tt.cloud}
+			identity := map[string]any{"provider": "azure", "azure-tenant-id": testOTLPAzureTenantID, "azure-client-id": testOTLPAzureClientID, "azure-cloud": tt.cloud}
 			data := &WorkflowData{RawFrontmatter: map[string]any{"observability": map[string]any{"otlp": map[string]any{
 				"workload-identity": identity,
 				"endpoint":          map[string]any{"url": tt.endpoint, "metrics-url": tt.metrics},
@@ -42,9 +47,36 @@ func TestOTLPAzureValidation(t *testing.T) {
 	}
 }
 
+func TestOTLPAzureRequiresUUIDIdentifiers(t *testing.T) {
+	tests := []struct {
+		name, tenant, client, field string
+	}{
+		{"tenant typo", "contoso", testOTLPAzureClientID, "azure-tenant-id"},
+		{"client typo", testOTLPAzureTenantID, "00000000-0000-0000-0000-00000000000", "azure-client-id"},
+		{"tenant expression", "${{ vars.AZURE_TENANT_ID }}", testOTLPAzureClientID, ""},
+		{"uppercase uuid", strings.ToUpper("0000000a-0000-0000-0000-00000000000b"), testOTLPAzureClientID, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data := &WorkflowData{RawFrontmatter: map[string]any{"observability": map[string]any{"otlp": map[string]any{
+				"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": tt.tenant, "azure-client-id": tt.client},
+				"endpoint":          "https://dce.ingest.monitor.azure.com",
+			}}}}
+			err := validateOTLPWorkloadIdentity(data)
+			if tt.field == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.field+" must be a UUID")
+			assert.NotContains(t, err.Error(), tt.tenant+"\"")
+		})
+	}
+}
+
 func TestOTLPAzureWiring(t *testing.T) {
 	data := &WorkflowData{RawFrontmatter: map[string]any{"observability": map[string]any{"otlp": map[string]any{
-		"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": "${{ vars.TENANT }}", "azure-client-id": "client"},
+		"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": "${{ vars.TENANT }}", "azure-client-id": testOTLPAzureClientID},
 		"endpoint":          "https://dce.ingest.monitor.azure.com", "metrics-endpoint": "https://dce.metrics.ingest.monitor.azure.com",
 	}}}}
 	entries := collectAllOTLPEndpoints(data.RawFrontmatter)
@@ -95,7 +127,7 @@ func TestOTLPAzureEndpointAuthority(t *testing.T) {
 
 func TestOTLPEndpointErrorsAreActionableAndSafe(t *testing.T) {
 	data := &WorkflowData{RawFrontmatter: map[string]any{"observability": map[string]any{"otlp": map[string]any{
-		"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": "tenant", "azure-client-id": "client", "azure-cloud": "china"},
+		"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": testOTLPAzureTenantID, "azure-client-id": testOTLPAzureClientID, "azure-cloud": "china"},
 		"endpoint": []any{
 			map[string]any{"url": "https://good.ingest.monitor.azure.cn"},
 			map[string]any{"url": "https://good.ingest.monitor.azure.cn", "metrics-url": "http://" + "user" + ":" + "password" + "@bad.example/private?token=secret"},
@@ -134,7 +166,7 @@ func TestOTLPEndpointErrorFields(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.field, func(t *testing.T) {
 			data := &WorkflowData{RawFrontmatter: map[string]any{"observability": map[string]any{"otlp": map[string]any{
-				"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": "tenant", "azure-client-id": "client"},
+				"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": testOTLPAzureTenantID, "azure-client-id": testOTLPAzureClientID},
 				"endpoint":          tt.endpoint, "metrics-endpoint": tt.metrics,
 			}}}}
 			err := validateOTLPWorkloadIdentity(data)
@@ -173,7 +205,7 @@ func TestOTLPMetricsURLValidation(t *testing.T) {
 }
 
 func TestOTLPAzureRejectsImportedEndpoint(t *testing.T) {
-	identity := &OTLPWorkloadIdentityConfig{Provider: "azure", AzureTenantID: "tenant", AzureClientID: "client"}
+	identity := &OTLPWorkloadIdentityConfig{Provider: "azure", AzureTenantID: testOTLPAzureTenantID, AzureClientID: testOTLPAzureClientID}
 	data := &WorkflowData{
 		ParsedFrontmatter: &FrontmatterConfig{Observability: &ObservabilityConfig{OTLP: &OTLPConfig{WorkloadIdentity: identity}}},
 		RawFrontmatter: map[string]any{"observability": map[string]any{"otlp": map[string]any{
@@ -185,7 +217,7 @@ func TestOTLPAzureRejectsImportedEndpoint(t *testing.T) {
 }
 
 func TestOTLPAzureRejectsImportedMetricsEndpoint(t *testing.T) {
-	identity := &OTLPWorkloadIdentityConfig{Provider: "azure", AzureTenantID: "tenant", AzureClientID: "client"}
+	identity := &OTLPWorkloadIdentityConfig{Provider: "azure", AzureTenantID: testOTLPAzureTenantID, AzureClientID: testOTLPAzureClientID}
 	data := &WorkflowData{
 		ParsedFrontmatter: &FrontmatterConfig{Observability: &ObservabilityConfig{OTLP: &OTLPConfig{WorkloadIdentity: identity}}},
 		RawFrontmatter: map[string]any{"observability": map[string]any{"otlp": map[string]any{

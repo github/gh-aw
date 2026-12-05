@@ -222,11 +222,15 @@ observability:
       azure-cloud: public
 ```
 
-`azure-tenant-id` and `azure-client-id` are required UUIDs. gh-aw uses the pinned Azure Monitor scope for the selected cloud: `https://monitor.azure.com/.default` (Public), `https://monitor.azure.us/.default` (US Government), or `https://monitor.azure.cn/.default` (China). `azure-cloud` accepts `public`, `usgovernment`, or `china` and defaults to `public`. `audience` is optional and defaults to `api://AzureADTokenExchange`.
+`azure-tenant-id` and `azure-client-id` are required UUIDs. Literal values are checked at compile time; `${{ }}` expressions are checked at runtime. gh-aw uses the pinned Azure Monitor scope for the selected cloud: `https://monitor.azure.com/.default` (Public), `https://monitor.azure.us/.default` (US Government), or `https://monitor.azure.cn/.default` (China). `azure-cloud` accepts `public`, `usgovernment`, or `china` and defaults to `public`. `audience` is optional and defaults to `api://AzureADTokenExchange`.
 
 The configured trace and metrics endpoints must use HTTPS hosts in the selected Azure Monitor ingestion domain; HTTP loopback collectors are permitted for local testing. A separate `metrics-url` is recommended so traces and metrics use the correct Azure Monitor stream. The workload identity principal must be federated for the GitHub Actions repository and authorized to publish OTLP telemetry to the DCR. Static OTLP headers remain supported. When no `Authorization` header is configured, gh-aw adds the exchanged identity token as an authorization bearer header; an existing `Authorization` header is preserved.
 
 The in-process exporter does not follow redirects for bearer-authenticated requests. Configure the final ingestion URL directly.
+
+:::caution[Token lifetime]
+Each job exchanges the token once, before setup, and does not refresh it. Entra access tokens typically last 60–90 minutes. If a job runs longer, later exports, including the final conclusion span, logs, and metrics, fail with HTTP 401 and are dropped with a warning; the job itself still succeeds. Keep `timeout-minutes` below the token lifetime or expect truncated telemetry for longer runs.
+:::
 
 ## Read telemetry through MCP
 

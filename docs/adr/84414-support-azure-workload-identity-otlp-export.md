@@ -12,16 +12,14 @@ gh-aw exports OpenTelemetry traces, logs, and metrics over OTLP. Before this cha
 
 Azure Monitor accepts OTLP natively through a Data Collection Endpoint (DCE) and Data Collection Rule (DCR), authenticated with Microsoft Entra ID bearer tokens. GitHub Actions OIDC federation to Entra is the standard keyless pattern, and gh-aw already uses it for inference connectors (`connector_azure_oidc.cjs`). Azure Monitor also ingests OTLP metrics on a separate `*.metrics.ingest.monitor.azure.*` host, so a single `endpoint` cannot route all three signals. The proposal is tracked in issue #84409, and this PR implements it.
 
-Unknown from the PR evidence: the PR does not modify the network allowlist, so whether the Entra authority hosts and Azure Monitor ingestion hosts are reachable from exporting jobs without further configuration is not established here.
-
 ### Decision
 
-We will add `provider: azure` to `observability.otlp.workload-identity` with these fields: `azure-tenant-id` and `azure-client-id` (required), plus optional `azure-scope`, `azure-cloud` (`public` by default, `usgovernment`, or `china`), and `audience` (default `api://AzureADTokenExchange`).
+We will add `provider: azure` to `observability.otlp.workload-identity` with these fields: `azure-tenant-id` and `azure-client-id` (required UUIDs, or `${{ }}` expressions checked at runtime), plus optional `azure-cloud` (`public` by default, `usgovernment`, or `china`), and `audience` (default `api://AzureADTokenExchange`).
 
 Each exporting job will:
 
 1. Request a GitHub Actions OIDC token for the configured audience through `core.getIDToken`. The job needs `id-token: write`.
-2. Exchange that assertion at the cloud's Entra authority (`/{tenant}/oauth2/v2.0/token`) using the client-credentials grant with a JWT-bearer client assertion. The requested scope is pinned per cloud (`https://monitor.azure.{com|us|cn}/.default`). The implementation lives in `actions/setup/js/exchange_otlp_azure_workload_identity.cjs` and is embedded in `pkg/workflow/js/`.
+2. Exchange that assertion at the cloud's Entra authority (`/{tenant}/oauth2/v2.0/token`) using the client-credentials grant with a JWT-bearer client assertion. The requested scope is pinned per cloud (`https://monitor.azure.{com|us|cn}/.default`) and is not configurable. The implementation lives in `actions/setup/js/exchange_otlp_azure_workload_identity.cjs` and is embedded in `pkg/workflow/js/`.
 3. Mark the assertion and the resulting access token as secrets, and pass the access token to the in-process exporter.
 
 Endpoint validation applies at compile time and at runtime. With `provider: azure`, every trace/log endpoint and every metrics URL must be an HTTPS ingestion host under the selected cloud's `.ingest.<monitor-domain>` suffix, with no userinfo, fragment, or non-443 port. Plain HTTP is allowed only for literal loopback destinations. Expressions (`${{ }}`) are deferred to runtime and re-validated there.
@@ -31,6 +29,10 @@ To route metrics, we add `metrics-endpoint` (string form) and `metrics-url` (obj
 Azure stream paths (`/streams/Microsoft-OTLP-{Traces|Logs|Metrics}/otlp`) are rewritten to the stream matching the signal being exported.
 
 Because bearer-authenticated exports carry credentials, redirects are rejected for them. The fetch path uses `redirect: "error"`, and the curl path runs with `--disable` and without `--location`. Exports without a bearer `Authorization` header keep the existing redirect behavior.
+
+The compiler adds the selected cloud's Entra authority host and the configured trace and metrics ingestion hosts to the network allowlist.
+
+The token is exchanged once per job and is not refreshed. Entra access tokens typically last 60–90 minutes, so exports late in a longer job, such as the final conclusion span, logs, and metrics, can fail with HTTP 401; the exporter logs a warning and the job continues. Refreshing the token before late exports is left as a follow-up.
 
 This change applies only to gh-aw's in-process exporter. Child engines and the MCP gateway keep their own exporter configuration.
 
@@ -60,7 +62,8 @@ Rewriting the stream path alone would avoid a metrics-specific field. Azure Moni
 #### Negative
 - Each exporting job performs an extra OIDC mint and Entra token exchange before exporting, adding latency per job.
 - Jobs must grant `id-token: write`, which is a broader permission than a static-header setup requires.
-- The network surface expands to the Entra authority and Azure Monitor ingestion hosts. The allowlist is not updated in this PR, so this must be confirmed separately.
+- The network surface expands to the Entra authority and Azure Monitor ingestion hosts, which the compiler adds to the allowlist.
+- Telemetry exported after the token expires is lost for jobs that run longer than the token lifetime (typically 60–90 minutes).
 - Child engines and the MCP gateway do not inherit the Azure metrics routing, so exports from those components can diverge from the in-process configuration.
 - The frontmatter key (`metrics-url`) and the runtime key (`metrics_url`) differ, which adds a translation step that future changes must keep consistent.
 

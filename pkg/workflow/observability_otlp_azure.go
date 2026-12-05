@@ -37,6 +37,7 @@ var (
 	otlpAzureAuthority    = regexp.MustCompile(`(?i)^[a-z0-9.-]+(?::443)?$`)
 	otlpLoopbackAuthority = regexp.MustCompile(`(?i)^(localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?$`)
 	otlpDNSLabel          = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
+	otlpAzureUUID         = regexp.MustCompile(`(?i)^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$`)
 	otlpSafeHostname      = regexp.MustCompile(`^[a-zA-Z0-9.:-]{1,253}$`)
 )
 
@@ -138,6 +139,12 @@ func validateOTLPMetricsURLs(data *WorkflowData) error {
 func validateOTLPAzureWorkloadIdentity(data *WorkflowData, identity *OTLPWorkloadIdentityConfig) error {
 	if strings.TrimSpace(identity.AzureTenantID) == "" || strings.TrimSpace(identity.AzureClientID) == "" {
 		return errors.New("observability.otlp.workload-identity with provider azure requires azure-tenant-id and azure-client-id")
+	}
+	for _, field := range []struct{ name, value string }{{"azure-tenant-id", identity.AzureTenantID}, {"azure-client-id", identity.AzureClientID}} {
+		value := strings.TrimSpace(field.value)
+		if !otlpDeferred(value) && !otlpAzureUUID.MatchString(value) {
+			return fmt.Errorf("observability.otlp.workload-identity.%s must be a UUID or a GitHub Actions expression; example: %s: ${{ vars.AZURE_%s }}", field.name, field.name, strings.ToUpper(strings.ReplaceAll(strings.TrimPrefix(field.name, "azure-"), "-", "_")))
+		}
 	}
 	cloudName := otlpAzureCloud(identity)
 	cloud, known := otlpAzureClouds[cloudName]
