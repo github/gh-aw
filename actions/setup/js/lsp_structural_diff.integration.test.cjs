@@ -162,7 +162,7 @@ for (const mode of ["oversized", "malformed", "stall"]) {
         assert.equal(report.observations.length, 1);
         assert.equal(report.observations[0].mode, "textual");
         assert.deepEqual(report.observations[0].edits[0].evidence, []);
-        assert.equal(report.coverage.symbols.error, 2);
+        assert.equal(report.coverage.symbols.missing, 2);
         await assertServerStopped(cwd);
       });
     },
