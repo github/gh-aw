@@ -34,10 +34,10 @@ They are roles, not people: never name them, give them a gender in text, or tie 
 | Setting | Value | Why |
 |---|---|---|
 | Engine | Qwen3-TTS 1.7B Base (`qwen-tts`), float32, 24 kHz, fixed seed | Open model (Apache-2.0) that runs locally; voice cloning with in-context prosody sounds far less robotic than Kokoro-82M. |
-| Voices | `voices/host.flac` / `voices/builder.flac` with their `refText` | Fully synthetic reference clips generated with Qwen3-TTS VoiceDesign from each persona's `description` and `designSeed`, then committed so every rebuild clones the same voice. To change a voice, edit its `description` and run `build`: the clip is regenerated automatically (see SKILL.md). Contrasting pitch: an energetic male presenter and a calmer female expert. |
+| Voices | `voices/host.flac` / `voices/builder.flac` with their `refText` | Fully synthetic reference clips generated with Qwen3-TTS VoiceDesign from each persona's `description` and `designSeed`, then committed so every rebuild clones the same voice. To change a voice, edit its `description` and run `build`: the clip is regenerated automatically (see `../voice.md`). Contrasting pitch: an energetic male presenter and a calmer female expert. |
 | Pace | the reference clips' natural pace, about 0.37 s per word | Creator-video pace: brisk but clear. Change it by redesigning a reference clip, not by time-stretching. |
 | Guard | `secondsPerWord` 0.2–0.7, up to `attempts` seeds | Rejects truncated or rambling takes from the autoregressive model. |
 | Pauses | lead 0.15 s, turn 0.35 s, tail 0.4 s | Natural hand-offs; the tail is a beat before the kiosk moves on. |
 | Loudness | -16 dBFS speech RMS, -1 dBFS peak cap, one gain per slide | Even level across slides, under the synth music. |
 
-Any change to `voice.json` (engine, voices, timing, encoding or lexicon) or to a reference clip changes the config fingerprint and requires rebuilding every slide file (`SKILL.md`).
+Any change to `voice.json` (engine, voices, timing, encoding or lexicon) or to a reference clip changes the config fingerprint and requires rebuilding every slide file (`../voice.md`).

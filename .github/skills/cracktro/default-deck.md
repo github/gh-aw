@@ -143,13 +143,13 @@ kicker.
 
 ## 5. Design the skin and synth
 
-Visual (`brand.md`, `../cracktro-theme/SKILL.md`): one skin derived from `context.md`, first in `SKINS`.
+Visual (`brand.md`, `theme.md`): one skin derived from `context.md`, first in `SKINS`.
 
 - Pattern from the motifs: structured or infrastructure `grid`; data or science `dots`; security or
   compliance `cross`; writing or docs `lines`; calm or minimal `none`. Angle and `cell` echo the motif
   (diagonal for motion, wide cells for calm).
 - One accent hue per band from the semantic hues; neutral canvas; titles `#f0f6fc` or a single-hue gradient.
-- Check contrast with the cracktro-theme command; never red against green for opposing states.
+- Check contrast with the `theme.md` command; never red against green for opposing states.
 
 Synth: the scaffold ships no sound. Implement `Sound` from `runtime.d.ts` in a deck.js
 `// ---------- sound: <summary> ----------` section (required `muted`, `toggle`, `cut`, `techno`, `slide`, `touch`,
@@ -181,11 +181,11 @@ For every slide, in the same change:
 
 - `slides` section: Heading `{#id}`, Notes (`illustrative` or empty), Summary, Keywords (workflow id,
   trigger, safe outputs, cluster, `show evidence`), Captions.
-- Speaker notes per `../cracktro-speaker-notes/SKILL.md`; a "Measured:" sentence names the window.
+- Speaker notes per `speaker-notes.md`; a "Measured:" sentence names the window.
 - `refresh/<slug>.md` (and optional read-only helper) for each measured strip, plus its row in
   `data-refresh.md` and its Exception bullet in `content-rules.md`.
 - Evidence permalinks pinned with `refresh/evidence.mjs`; the test allowlist when tests exist.
-- Voice clip when the layout marks voice available (`../cracktro-voice/SKILL.md`).
+- Voice clip when the layout marks voice available (`voice.md`).
 - `TOURS`: `short` (title, context, inventory, one AW per band, finale) and `full`.
 
 Replace the scaffold's starter slides; keep `index.html` meta pointing at the layout's `url`.

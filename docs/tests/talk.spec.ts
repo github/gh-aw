@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { captionHash, injectSlideMetadata, loadSlides, parseSlides, renderCaptions, serializeJsonLd, slideParts } from "../src/lib/cracktro/slides.js";
-import { readVoiceFingerprint } from "../src/lib/cracktro/voiceFingerprint.js";
+import { captionHash, injectSlideMetadata, loadSlides, parseSlides, renderCaptions, serializeJsonLd, slideParts } from "../../.github/skills/cracktro/build/slides.js";
+import { readVoiceFingerprint } from "../../.github/skills/cracktro/build/voiceFingerprint.js";
 
 // The ordered slide list lives in .github/skills/cracktro/slides.md; a slide's number is its position, its link the stable #id.
 const SLIDES = loadSlides();
@@ -898,19 +898,19 @@ test("generates the kiosk closed captions from slides.md, in deck order, as one 
 });
 
 test("keeps the recorded voice track in sync with slides.md and voice.json", () => {
-  const voiceSetup = ".github/skills/cracktro-voice/SKILL.md#setup-once-per-machine";
+  const voiceSetup = ".github/skills/cracktro/voice.md#setup-once-per-machine";
   const voicePython = '--python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"';
   const scope: { CracktroVoice?: { config: string; slides: Record<string, [string, number]> } } = {};
   new Function("window", readFileSync(new URL("../public/cracktro/voice/index.js", import.meta.url), "utf8"))(scope);
   const voice = scope.CracktroVoice!;
-  // stale entries mean captions or voice.json changed; see .github/skills/cracktro-voice/SKILL.md#setup-once-per-machine, then run:
-  // node .github/skills/cracktro-voice/voice.mjs build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"
+  // stale entries mean captions or voice.json changed; see .github/skills/cracktro/voice.md#setup-once-per-machine, then run:
+  // node .github/skills/cracktro/tts/voice.mjs build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"
   // the persona reference clips define the cloned voices, so their bytes are part of the fingerprint
   const { refs, fingerprint } = readVoiceFingerprint();
   const missing = Object.values(refs)
     .filter(ref => ref.sha === "missing")
     .map(ref => ref.file);
-  expect(missing, `persona reference clips missing; see ${voiceSetup}; run: node .github/skills/cracktro-voice/voice.mjs voices ${voicePython}`).toEqual([]);
+  expect(missing, `persona reference clips missing; see ${voiceSetup}; run: node .github/skills/cracktro/tts/voice.mjs voices ${voicePython}`).toEqual([]);
   expect(voice.config).toBe(fingerprint);
   expect(Object.keys(voice.slides)).toEqual(SLIDES.map(slide => slide.id));
   const files = readdirSync(new URL("../public/cracktro/voice/", import.meta.url)).sort();
@@ -1899,6 +1899,228 @@ test.describe("reusable runtime", () => {
     await expect(heading(page)).toHaveText("Goodbye");
     await page.keyboard.press("m");
     await expect(page).toHaveURL(/#goodbye$/);
+    expect(errors).toEqual([]);
+  });
+
+  test("gives every deck the agentic workflow kit (CracktroDeck.aw)", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html");
+    await expect(heading(page)).toHaveText("Hello");
+    const got = await page.evaluate(() => {
+      const { aw } = (window as unknown as { CracktroDeck: { aw: Record<string, any> } }).CracktroDeck;
+      const a = aw.pickEngine(),
+        b = aw.pickEngine();
+      const seq = Array.from({ length: 12 }, () => a());
+      const throws = (fn: () => unknown) => {
+        try {
+          fn();
+          return "";
+        } catch (e) {
+          return (e as Error).message;
+        }
+      };
+      const svg = aw.svg(
+        { viewBox: "0 0 400 200", label: "Flow" },
+        aw.arrows("t") + aw.agent({ id: "a1", x: 60, y: 60, w: 200, engine: "claude" }) + aw.contributor({ x: 60, y: 150, w: 220 }) + aw.wire({ d: "M0 0H10", color: "b", prefix: "t" })
+      );
+      document.body.append(svg);
+      return {
+        same: seq.join() === Array.from({ length: 12 }, () => b()).join(),
+        known: seq.every(e => aw.engines.includes(e)),
+        merge: aw.icon("merge", 0, 0, 32),
+        inheritFill: aw.icon("pr", 0, 0, 24, null),
+        badgeIsAgentDisc: aw.agent({ x: 50, y: 60, engine: "claude" }).includes(aw.badge({ x: 50, y: 60, engine: "claude" })),
+        badgeIcon: aw.badge({ x: 0, y: 0, r: 20, icon: "pr" }),
+        arrow: aw.arrow("z", "#fff", 6),
+        unknownIcon: throws(() => aw.icon("nope", 0, 0, 24)),
+        realPerson: throws(() => aw.developer({ x: 0, y: 0, avatar: "octocat" })),
+        role: svg.getAttribute("role"),
+        label: svg.getAttribute("aria-label"),
+        disc: svg.querySelector("#a1 circle")?.getAttribute("fill"),
+        pill: svg.querySelector("#a1 .fm-pill text")?.textContent,
+        avatar: svg.querySelector("image")?.getAttribute("href"),
+        clip: svg.querySelector("clipPath")?.id === svg.querySelector("image")?.getAttribute("clip-path")?.slice(5, -1),
+        marker: svg.querySelector(".fm-wire.b")?.getAttribute("marker-end"),
+        taskOpacity: getComputedStyle(svg.querySelector("#a1")!).opacity,
+      };
+    });
+    expect(got.same).toBe(true);
+    expect(got.known).toBe(true);
+    expect(got.merge).toContain("scale(2)");
+    expect(got.inheritFill).not.toContain("fill=");
+    expect(got.badgeIsAgentDisc).toBe(true);
+    expect(got.badgeIcon).toContain('fill="#8957e5"');
+    expect(got.badgeIcon).toContain('fill="#f0f6fc"');
+    expect(got.arrow).toMatch(/<marker id="z"[^>]*markerWidth="6"[^>]*>.*fill="#fff"/);
+    expect(got.unknownIcon).toMatch(/unknown icon "nope"/);
+    expect(got.realPerson).toMatch(/people are only the mascots mona, ducky/);
+    expect(got).toMatchObject({ role: "img", label: "Flow", disc: "#d97757", pill: "Claude", avatar: "assets/avatars/ducky.jpg", clip: true, marker: "url(#tB)", taskOpacity: "0.45" });
+    expect(errors).toEqual([]);
+  });
+
+  test("runs agentic workflow processes (aw.lanes, aw.edges, aw.process, aw.cues)", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html");
+    await expect(heading(page)).toHaveText("Hello");
+    const got = await page.evaluate(() => {
+      const { aw } = (window as unknown as { CracktroDeck: { aw: Record<string, any> } }).CracktroDeck;
+      const svg = aw.svg(
+        { viewBox: "0 0 800 300" },
+        aw.lanes(
+          [
+            [0, 400, "AGENTS"],
+            [400, 800, "PEOPLE"],
+          ],
+          { id: "pL", width: 800, height: 300 }
+        ) +
+          aw.arrows("p") +
+          aw.edges(
+            [
+              ["e1", "M100 100H300", "p", ["opens", "PR"], 200, 80],
+              ["e2", "M300 100H600", "b", null],
+            ],
+            { prefix: "p" }
+          ) +
+          aw.agent({ id: "n0", x: 100, y: 100 }) +
+          aw.box({ id: "n1", x: 300, y: 100, icon: "pr" }) +
+          aw.maintainer({ id: "n2", x: 600, y: 100, w: 0 }) +
+          `<circle class="fm-dot" r="9"/>`
+      );
+      document.body.append(svg);
+      const log: string[] = [];
+      const flow = aw.process({
+        svg,
+        seq: [
+          ["e1", "n1"],
+          [null, "n1", 500],
+          ["e2", "n2"],
+        ],
+        start: 100,
+        step: 1000,
+        hold: 400,
+        first: "n0",
+        lane: { n0: 0, n1: 0, n2: 1 },
+        lanePrefix: "pL",
+        stages: { null: (f: number, k: number) => log.push(`stage ${k}`) },
+        pop: (k: number) => log.push(`pop ${k}`),
+        onArrive: (k: number, n: string) => log.push(`arrive ${k} ${n}`),
+      });
+      const dot = svg.querySelector(".fm-dot") as SVGElement;
+      const at = (ms: number) => (flow.tick(1 + ms), { on: [...svg.querySelectorAll(".on")].map(e => e.id).join(), hot: [...svg.querySelectorAll(".hot")].map(e => e.id).join(), dot: dot.style.opacity });
+      flow.reset();
+      const s = [at(0), at(500), at(950), at(1300), at(2000), at(2500), at(2700)];
+      const wrapped = at(flow.cycle + 10);
+      const cues = aw.cues({ svg, pop: (k: number) => log.push(`fly ${k}`) });
+      const { at: cue, flight } = cues.clear();
+      cue(50, () => log.push("cue"));
+      flight(100, "e2", 200, "#4493f8", 3);
+      cues.play(150);
+      const flying = { hot: svg.querySelector("#e2")!.classList.contains("hot"), fill: dot.getAttribute("fill"), dot: dot.style.opacity };
+      cues.play(400);
+      return {
+        lanes: [...svg.querySelectorAll(".mra-lane")].map(e => e.id + ":" + e.textContent).join(),
+        dividers: svg.querySelectorAll(".fm-div").length,
+        label: svg.querySelector("#e1 + .mra-l")?.textContent,
+        tspans: svg.querySelectorAll("#e1 + .mra-l tspan").length,
+        unlabelled: svg.querySelector("#e2")?.nextElementSibling?.classList.contains("mra-l"),
+        marker: svg.querySelector("#e2")?.getAttribute("marker-end"),
+        timeline: aw.timeline(
+          [
+            ["a", "x"],
+            [null, "y", 500],
+          ],
+          100,
+          1000
+        ),
+        cycle: flow.cycle,
+        s,
+        wrapped,
+        flying,
+        landed: { hot: svg.querySelector("#e2")!.classList.contains("hot"), dot: dot.style.opacity },
+        log,
+      };
+    });
+    expect(got).toMatchObject({ lanes: "pL0:AGENTS,pL1:PEOPLE", dividers: 1, label: "opensPR", tspans: 2, unlabelled: false, marker: "url(#pB)", timeline: { at: [100, 1100], end: 1600 }, cycle: 3000 });
+    expect(got.s).toEqual([
+      { on: "pL0,n0", hot: "", dot: "0" },
+      { on: "pL0,n0", hot: "e1", dot: "1" },
+      { on: "pL0,n0,n1", hot: "e1", dot: "1" },
+      { on: "pL0,n0,n1", hot: "", dot: "0" },
+      { on: "pL0,n0,n1", hot: "e2", dot: "1" },
+      { on: "pL0,pL1,n0,n1,n2", hot: "e2", dot: "1" },
+      { on: "pL0,pL1,n0,n1,n2", hot: "", dot: "0" },
+    ]);
+    expect(got.wrapped).toEqual({ on: "pL0,n0", hot: "", dot: "0" });
+    expect(got.flying).toEqual({ hot: true, fill: "#4493f8", dot: "1" });
+    expect(got.landed).toEqual({ hot: false, dot: "0" });
+    expect(got.log).toEqual(["pop 0", "pop 0", "arrive 0 n1", "stage 1", "pop 0", "pop 2", "arrive 2 n2", "cue", "fly 3"]);
+    expect(errors).toEqual([]);
+  });
+
+  test("builds concept slides (aw.concept, aw.conceptTheme, aw.tiles, aw.race)", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html");
+    await expect(heading(page)).toHaveText("Hello");
+    const got = await page.evaluate(() => {
+      const { aw } = (window as unknown as { CracktroDeck: { aw: Record<string, any> } }).CracktroDeck;
+      const log: string[] = [];
+      const tiles = aw.tiles({ n: 3, glyphs: ["pr"], rand: () => 0 });
+      const split = aw.concept({ group: "g", kicker: "K", problem: "P", answer: "A", visual: tiles });
+      const race = aw.race({ slow: { label: "slow", ms: 1000 }, fast: { label: "fast", ms: 250 }, max: 3, delay: 1100, rest: 500, onSlow: () => log.push("slow"), onFast: (n: number) => log.push(`fast ${n}`) });
+      const center = aw.concept({
+        group: "g",
+        layout: "center",
+        cls: "x",
+        kicker: "K",
+        problem: "P",
+        answer: ["A", "B"],
+        visual: race,
+        mascot: "m.png",
+        enter(this: unknown, d: number) {
+          log.push(`enter ${d} ${this === center}`);
+        },
+        tick: (t: number) => log.push(`tick ${t}`),
+      });
+      const kids = (el: Element) => [...el.children].map(e => e.className).join();
+      const trays = () => [...race.el.querySelectorAll(".cn-tray")].map(e => e.children.length).join();
+      const fills = () => [...race.el.querySelectorAll(".cn-pill i")].map(e => (e as HTMLElement).style.width).join();
+      center.enter(1);
+      center.tick(10);
+      center.tick(1760);
+      const mid = { trays: trays(), fills: fills() };
+      center.tick(2120);
+      const lap = { trays: trays(), fills: fills() };
+      center.tick(2615);
+      const rested = trays();
+      center.tick(2700);
+      center.enter(-1);
+      tiles.tick(200);
+      return {
+        split: { cls: split.el.className, slide: kids(split.el), copy: kids(split.el.firstElementChild!), group: split.group },
+        center: { cls: center.el.className, slide: kids(center.el), copy: kids(center.el.firstElementChild!), go: [...center.el.querySelectorAll(".cn-go")].map(e => e.textContent).join() },
+        mascot: center.el.querySelector(".cn-mascot image")?.getAttribute("href"),
+        labels: [...race.el.querySelectorAll(".cn-pill span")].map(e => e.textContent).join(),
+        tiles: {
+          count: tiles.el.children.length,
+          n: tiles.el.style.getPropertyValue("--n"),
+          glyphs: tiles.el.querySelectorAll(".cn-tile.g.grey svg").length,
+          last: (tiles.el.lastElementChild as HTMLElement).style.getPropertyValue("--i"),
+          flipped: tiles.el.firstElementChild!.classList.contains("flip"),
+        },
+        mid,
+        lap,
+        rested,
+        reset: { trays: trays(), fills: fills() },
+        log,
+        theme: aw.conceptTheme({ ang: 1, music: "m" }),
+      };
+    });
+    expect(got.split).toEqual({ cls: "slide cn cn-split", slide: "cn-copy,cn-tiles cn-vis", copy: "kicker,cn-stop,cn-go", group: "g" });
+    expect(got.center).toEqual({ cls: "slide cn cn-center x", slide: "cn-copy,cn-mascot", copy: "kicker,cn-stop,cn-vs cn-vis,cn-go,cn-go", go: "A,B" });
+    expect(got).toMatchObject({ mascot: "m.png", labels: "slow,fast", tiles: { count: 9, n: "3", glyphs: 9, last: "4", flipped: true } });
+    expect(got.mid).toEqual({ trays: "0,2", fills: "65%,60%" });
+    expect(got.lap).toEqual({ trays: "1,3", fills: "100%,100%" });
+    expect(got.rested).toBe("0,0");
+    expect(got.reset).toEqual({ trays: "0,0", fills: "0px,0px" });
+    expect(got.log).toEqual(["enter 1 true", "tick 10", "fast 1", "fast 2", "tick 1760", "fast 3", "slow", "tick 2120", "tick 2615", "tick 2700", "enter -1 true"]);
+    expect(got.theme).toMatchObject({ light: true, grid: [200, 209, 218, 0, 0], ang: 1, music: "m", prog: [0] });
     expect(errors).toEqual([]);
   });
 

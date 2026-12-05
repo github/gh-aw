@@ -5,7 +5,7 @@ description: Generate speech with an open local TTS model and encode it with ffm
 
 # Speech audio encoding
 
-Use this skill to turn text into speech audio that ships in a repository or a static site. It is based on the githubnext/agentics `workflows/shared/ffmpeg.md` guidance (Opus for voice, strip metadata, hash inputs for caching). For the cracktro deck, the `cracktro-voice` skill wraps all of this in one script.
+Use this skill to turn text into speech audio that ships in a repository or a static site. It is based on the githubnext/agentics `workflows/shared/ffmpeg.md` guidance (Opus for voice, strip metadata, hash inputs for caching). For the cracktro deck, the `cracktro` skill's voice guide (`../cracktro/voice.md`) wraps all of this in one script.
 
 ## Rules
 

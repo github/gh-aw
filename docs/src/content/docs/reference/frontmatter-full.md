@@ -3325,8 +3325,7 @@ engine:
     # Array of strings
 
   # Deprecated. Use a router model value for cost routing, or top-level
-  # model-routing: false to opt out. The cost-speed objective requires an AWF pin
-  # older than v0.29.17 and has no equivalent cost selector. See
+  # model-routing: false to opt out. See
   # https://github.github.com/gh-aw/reference/model-routing/.
   # (optional)
   # Accepted formats:
@@ -3334,8 +3333,7 @@ engine:
   # Format 1: object
   model-routing:
     # Routing objective: cost prefers the cheapest model and effort that meet the
-    # mode's target; cost-speed prefers the fastest model and effort that meet it, but
-    # requires an AWF pin older than v0.29.17.
+    # mode's target.
     goal: "cost"
 
     # Routing quality profile: economy, balanced, and robust set increasing quality
@@ -4485,8 +4483,7 @@ engine:
     cwd: "example-value"
 
     # Deprecated. Use a router model value for cost routing, or top-level
-    # model-routing: false to opt out. The cost-speed objective requires an AWF pin
-    # older than v0.29.17 and has no equivalent cost selector. See
+    # model-routing: false to opt out. See
     # https://github.github.com/gh-aw/reference/model-routing/.
     # (optional)
     # Accepted formats:
@@ -4494,8 +4491,7 @@ engine:
     # Format 1: object
     model-routing:
       # Routing objective: cost prefers the cheapest model and effort that meet the
-      # mode's target; cost-speed prefers the fastest model and effort that meet it, but
-      # requires an AWF pin older than v0.29.17.
+      # mode's target.
       goal: "cost"
 
       # Routing quality profile: economy, balanced, and robust set increasing quality
@@ -22771,8 +22767,7 @@ safe-outputs:
         # Array of strings
 
       # Deprecated. Use a router model value for cost routing, or top-level
-      # model-routing: false to opt out. The cost-speed objective requires an AWF pin
-      # older than v0.29.17 and has no equivalent cost selector. See
+      # model-routing: false to opt out. See
       # https://github.github.com/gh-aw/reference/model-routing/.
       # (optional)
       # Accepted formats:
@@ -22780,8 +22775,7 @@ safe-outputs:
       # Format 1: object
       model-routing:
         # Routing objective: cost prefers the cheapest model and effort that meet the
-        # mode's target; cost-speed prefers the fastest model and effort that meet it, but
-        # requires an AWF pin older than v0.29.17.
+        # mode's target.
         goal: "cost"
 
         # Routing quality profile: economy, balanced, and robust set increasing quality
@@ -23931,8 +23925,7 @@ safe-outputs:
         cwd: "example-value"
 
         # Deprecated. Use a router model value for cost routing, or top-level
-        # model-routing: false to opt out. The cost-speed objective requires an AWF pin
-        # older than v0.29.17 and has no equivalent cost selector. See
+        # model-routing: false to opt out. See
         # https://github.github.com/gh-aw/reference/model-routing/.
         # (optional)
         # Accepted formats:
@@ -23940,8 +23933,7 @@ safe-outputs:
         # Format 1: object
         model-routing:
           # Routing objective: cost prefers the cheapest model and effort that meet the
-          # mode's target; cost-speed prefers the fastest model and effort that meet it, but
-          # requires an AWF pin older than v0.29.17.
+          # mode's target.
           goal: "cost"
 
           # Routing quality profile: economy, balanced, and robust set increasing quality

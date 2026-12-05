@@ -6,37 +6,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
-import { checkSource, installSource, LAYOUT, rawUrl, readLayout, starterDeck, starterSlides } from "./scaffold.mjs";
-import { parseSlides } from "../../../docs/src/lib/cracktro/slides.js";
+import { ENGINE, ENGINE_DIR, LAYOUT, readLayout, starterDeck, starterSlides } from "./scaffold.mjs";
+import { loadLayout } from "./build/layout.js";
+import { parseSlides } from "./build/slides.js";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const SCAFFOLD = fileURLToPath(new URL("./scaffold.mjs", import.meta.url));
 
-test("installSource reads gh skill install metadata, else github/gh-aw main", () => {
-  const md = "---\nmetadata:\n    github-ref: refs/tags/v2.0.0\n    github-repo: https://github.com/octo/fork\nname: cracktro\n---\n";
-  assert.deepEqual(installSource(md), { repo: "octo/fork", ref: "refs/tags/v2.0.0" });
-  assert.deepEqual(installSource("---\nname: cracktro\n---\n"), { repo: "github/gh-aw", ref: "main" });
-  assert.equal(rawUrl("octo/fork", "refs/heads/a b", "x/y.js"), "https://raw.githubusercontent.com/octo/fork/refs/heads/a%20b/x/y.js");
-});
-
-test("checkSource requires --trust-source to leave the installed source", () => {
-  const installed = { repo: "github/gh-aw", ref: "main" };
-  assert.equal(checkSource({ installed, requested: installed }), "");
-  assert.match(checkSource({ installed, requested: { repo: "evil/fork", ref: "main" } }), /evil\/fork@main.*--trust-source/);
-  assert.match(checkSource({ installed, requested: { repo: "github/gh-aw", ref: "refs/pull/1/head" } }), /--trust-source/);
-  assert.equal(checkSource({ installed, requested: { repo: "evil/fork", ref: "x" }, trusted: true }), "");
-});
-
-test("scaffold refuses an overridden source without --trust-source before fetching", () => {
-  const dir = mkdtempSync(join(tmpdir(), "cracktro-trust-"));
-  const run = () => execFileSync("node", [SCAFFOLD, "--dir", "deck", "--source", "evil/fork"], { cwd: dir, encoding: "utf8", stdio: "pipe" });
-  assert.throws(run, /evil\/fork@.*--trust-source/);
-  assert.ok(!existsSync(join(dir, "deck")));
-});
-
 test("scaffold writes a valid starter deck and keeps existing talk files", () => {
   const dir = mkdtempSync(join(tmpdir(), "cracktro-scaffold-"));
-  const run = () => execFileSync("node", [SCAFFOLD, "--from", ROOT, "--dir", "deck", "--title", "My <talk>"], { cwd: dir, encoding: "utf8" });
+  const run = () => execFileSync("node", [SCAFFOLD, "--dir", "deck", "--title", "My <talk>"], { cwd: dir, encoding: "utf8" });
   assert.match(run(), /new: deck\/index\.html, deck\/deck\.js, deck\/slides\.md/);
   const slides = parseSlides(readFileSync(join(dir, "deck/slides.md"), "utf8"));
   assert.equal(slides[0].heading, "My <talk>");
@@ -73,19 +52,23 @@ test("scaffold writes a valid starter deck and keeps existing talk files", () =>
   assert.match(deck, /CracktroDeck\.synth\(\{\s*muted: true/);
   execFileSync("node", ["--check", join(dir, "deck/deck.js")]);
   assert.match(readFileSync(join(dir, "deck/index.html"), "utf8"), /<title>My &lt;talk&gt;<\/title>/);
-  assert.deepEqual(readFileSync(join(dir, "deck/runtime.js")), readFileSync(join(ROOT, "docs/public/cracktro/runtime.js")));
+  for (const file of ENGINE) assert.deepEqual(readFileSync(join(dir, "deck", file)), readFileSync(join(ENGINE_DIR, file)), file);
   writeFileSync(join(dir, "deck/deck.js"), "// my talk\n");
   assert.match(run(), /new: none/);
   assert.equal(readFileSync(join(dir, "deck/deck.js"), "utf8"), "// my talk\n");
   assert.equal(parseSlides(starterSlides("Talk"))[0].heading, "Talk");
 });
 
-test("scaffold defaults the starter title to Cracktro", () => {
+test("scaffold defaults the starter title to the repository name", () => {
   const dir = mkdtempSync(join(tmpdir(), "cracktro-default-title-"));
-  execFileSync("node", [SCAFFOLD, "--from", ROOT, "--dir", "deck"], { cwd: dir, encoding: "utf8" });
-  assert.match(readFileSync(join(dir, "deck/index.html"), "utf8"), /<title>Cracktro<\/title>/);
-  assert.match(readFileSync(join(dir, "deck/deck.js"), "utf8"), /const TITLE = "Cracktro";/);
-  assert.equal(parseSlides(readFileSync(join(dir, "deck/slides.md"), "utf8"))[0].heading, "Cracktro");
+  execFileSync("node", [SCAFFOLD, "--dir", "deck"], {
+    cwd: dir,
+    encoding: "utf8",
+    env: { ...process.env, REPO: "octo/sample-project" },
+  });
+  assert.match(readFileSync(join(dir, "deck/index.html"), "utf8"), /<title>sample-project<\/title>/);
+  assert.match(readFileSync(join(dir, "deck/deck.js"), "utf8"), /const TITLE = "sample-project";/);
+  assert.equal(parseSlides(readFileSync(join(dir, "deck/slides.md"), "utf8"))[0].heading, "sample-project");
 });
 
 test("readLayout parses front matter keys", () => {
@@ -97,7 +80,7 @@ test("readLayout parses front matter keys", () => {
 
 test("scaffold follows the layout file and refuses to guess without one", () => {
   const dir = mkdtempSync(join(tmpdir(), "cracktro-layout-"));
-  const run = () => execFileSync("node", [SCAFFOLD, "--from", ROOT, "--title", "T"], { cwd: dir, encoding: "utf8", stdio: "pipe" });
+  const run = () => execFileSync("node", [SCAFFOLD, "--title", "T"], { cwd: dir, encoding: "utf8", stdio: "pipe" });
   assert.throws(run, /setup\.md/);
   mkdirSync(join(dir, ".github"));
   writeFileSync(join(dir, LAYOUT), "---\ndeck: site/static/talk\nslides: .github/talk/slides.md\nserve: site/static\n---\n");
@@ -106,6 +89,34 @@ test("scaffold follows the layout file and refuses to guess without one", () => 
   assert.ok(existsSync(join(dir, "site/static/talk/runtime.js")));
   assert.ok(existsSync(join(dir, ".github/talk/slides.md")));
   assert.ok(!existsSync(join(dir, "site/static/talk/slides.md")));
+});
+
+test("loadLayout resolves deck, slides, serve and page against the repository root", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cracktro-load-layout-"));
+  mkdirSync(join(dir, ".github"));
+  writeFileSync(join(dir, LAYOUT), "---\ndeck: site/static/talk\nserve: site/static\nurl: https://example.com/talk/\n---\n");
+  assert.deepEqual(loadLayout(dir), {
+    root: dir,
+    deck: join(dir, "site/static/talk"),
+    slides: join(dir, "site/static/talk/slides.md"),
+    serve: join(dir, "site/static"),
+    page: "talk/",
+    url: "https://example.com/talk/",
+  });
+  writeFileSync(join(dir, LAYOUT), "---\ndeck: talk\nserve: site\n---\n");
+  assert.throws(() => loadLayout(dir), /not inside serve/);
+  assert.equal(loadLayout(ROOT).slides, join(ROOT, ".github/skills/cracktro/slides.md"));
+});
+
+// This repository's deck vendors the engine (scaffold.mjs); engine/ is what `gh skill install` ships, so the copies
+// must stay identical. A file absent from the deck may sit in `serve` (gh-aw's Mona Sans: docs/public/fonts/).
+test("engine/ matches the engine vendored in this repository's deck", () => {
+  const { deck, serve } = loadLayout(ROOT);
+  for (const file of ENGINE) {
+    const copy = [join(deck, file), join(serve, file)].find(existsSync);
+    assert.ok(copy, `${file}: not vendored in ${deck} or ${serve}`);
+    assert.ok(readFileSync(copy).equals(readFileSync(join(ENGINE_DIR, file))), `${copy} differs from ${join(ENGINE_DIR, file)}; edit both (or rerun scaffold.mjs) so they match`);
+  }
 });
 
 class TestElement {
@@ -140,7 +151,8 @@ class TestElement {
 
 function loadStarter(reducedMotion = false, testSound = {}) {
   let config;
-  const api = { synth: () => testSound, create: value => (config = value), reducedMotion: () => reducedMotion };
+  const aw = { agent: () => "", maintainer: () => "" };
+  const api = { synth: () => testSound, create: value => (config = value), reducedMotion: () => reducedMotion, aw };
   runInNewContext(starterDeck("Test"), {
     window: { CracktroDeck: api },
     CracktroDeck: api,

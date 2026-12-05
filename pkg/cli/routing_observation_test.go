@@ -34,6 +34,8 @@ func TestModelRoutingReadsRoutingObservation(t *testing.T) {
 		"success with a reason": {strings.Replace(verdict, `"outcome":"skip"`, `"outcome":"success"`, 1), nil},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			runDir := t.TempDir()
 			writeSessionTestFile(t, runDir, "usage/aw_session.jsonl", header+"\n"+workflowInfo+"\n"+tc.verdict+"\n")
 			summary := analyzeModelRouting(runDir)

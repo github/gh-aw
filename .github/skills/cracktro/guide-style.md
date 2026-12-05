@@ -12,7 +12,7 @@ A guide slide teaches one usage pattern: the band's canvas, a title block (kicke
 4. **One board (`gd-board`).** A 1700×600 rounded panel at `left: 110px; top: 340px`, children absolutely positioned in board pixels. Draw wires in one inline `<svg viewBox="0 0 1700 600">` (built via `innerHTML`; `h()` makes HTML only). Shared parts: `gd-lab` (mono uppercase label), `gd-box` (+ `.on`), `gd-wire` (+ `.on`: blue, flowing dash), `gd-ok` (blue `✓`) and `gd-bad` (orange `✗`).
 5. **One looping process.** `tick(t)` drives a timed phase table (`PH` or a fixed cycle), throttled to 110 ms, starting ~1 s after entry; `enter()` resets every element. Show real artefacts where they exist (guide file names, real `gh aw compile` messages, measured counts), typed or revealed one step at a time.
 6. **Caption (`gd-cap`).** Mono, uppercase, at `top: 972px`, stating what is illustrative and, for data, `MEASURED · snapshot <date> · <window>`. Keep it left of the sound button.
-7. **Notes.** What/Why/When cues per `../cracktro-speaker-notes/SKILL.md`; say what is illustrative and mark the `slides.md` entry with Notes `illustrative`. Measured numbers also need a `content-rules.md` Exception bullet and a refresh step.
+7. **Notes.** What/Why/When cues per `speaker-notes.md`; say what is illustrative and mark the `slides.md` entry with Notes `illustrative`. Measured numbers also need a `content-rules.md` Exception bullet and a refresh step.
 
 ## Layouts
 
@@ -37,7 +37,7 @@ Neutral canvas and text, one blue accent; orange only for an error or a problem,
 
 ## Motion
 
-Reuse the concept keyframes (`tp-l`, `tp-r`, `tp-lo`, `tp-ro`): the title block enters from the left (staggered `.12s`), the board from the right (`.1s`), the caption last (`.36s`); exits mirror them. Slide-level `up-in`/`down-in`/`leaving` animations are disabled, as in the concept style. Active state changes use `.25s` colour transitions; never animate layout per frame.
+Reuse the runtime's concept keyframes (`cn-l`, `cn-r`, `cn-lo`, `cn-ro`): the title block enters from the left (staggered `.12s`), the board from the right (`.1s`), the caption last (`.36s`); exits mirror them. Slide-level `up-in`/`down-in`/`leaving` animations are disabled, as in the concept style. Active state changes use `.25s` colour transitions; never animate layout per frame.
 
 ## Checklist
 

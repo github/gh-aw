@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/parser"
 )
 
 const modelRoutingConversationFile = "/tmp/gh-aw/routing-conversation.json"
@@ -478,7 +479,7 @@ func validateModelRouting(workflowData *WorkflowData, engineName string) error {
 		return NewValidationError("model-routing.allowed-models", "", "the configured firewall cannot restrict only the router's candidates",
 			fmt.Sprintf("Use AWF and an apiProxy image with routing.candidateModels support (%s or newer).", constants.AWFRoutingCandidateModelsMinVersion))
 	}
-	if err := validateModelRoutingGoal(workflowData, routing.Goal); err != nil {
+	if err := validateModelRoutingGoal(routing.Goal); err != nil {
 		return err
 	}
 	if routing.Mode != "economy" && routing.Mode != "balanced" && routing.Mode != "robust" && routing.Mode != "auto" {
@@ -522,15 +523,13 @@ func validateModelRouting(workflowData *WorkflowData, engineName string) error {
 	return validateModelRoutingRuntimeCompatibility(workflowData)
 }
 
-func validateModelRoutingGoal(workflowData *WorkflowData, goal string) error {
-	if goal != "cost" && goal != "cost-speed" {
-		return NewValidationError("engine.model-routing.goal", goal, "unsupported model-routing goal",
-			fmt.Sprintf("Use cost. The deprecated cost-speed goal requires an AWF pin older than %s.", constants.AWFCostOnlyModelRoutingMinVersion))
-	}
-	if goal == "cost-speed" && awfVersionAtLeast(getFirewallConfig(workflowData), constants.AWFCostOnlyModelRoutingMinVersion) {
+func validateModelRoutingGoal(goal string) error {
+	if goal == "cost-speed" {
 		return NewValidationError("engine.model-routing.goal", goal,
-			fmt.Sprintf("AWF %s and newer support only cost routing", constants.AWFCostOnlyModelRoutingMinVersion),
-			"Set engine.model-routing.goal to cost and choose economy, balanced, robust, or auto for engine.model-routing.mode. The retired cost-speed goal is not an alias for cost.")
+			parser.RemovedCostSpeedReason, parser.RemovedCostSpeedSuggestion)
+	}
+	if goal != "cost" {
+		return NewValidationError("engine.model-routing.goal", goal, "unsupported model-routing goal", "Use cost.")
 	}
 	return nil
 }

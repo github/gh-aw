@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Qwen3-TTS worker for voice.mjs (see SKILL.md for setup).
+"""Qwen3-TTS worker for voice.mjs (see ../voice.md for setup).
 
   python voice.py synth JOBS.json [--threads N] [--device cpu|mps|cuda]
       Clone each persona from its committed reference clip and write every job's mono float32 samples to
