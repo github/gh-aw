@@ -2782,6 +2782,7 @@ The following table defines the exact `createHandlers()` function used for each 
 | `noop` | `defaultHandler("noop")` |
 | `comment_memory` | `defaultHandler("comment_memory")` |
 | `update_issue` | `updateIssueHandler` |
+| `create_issue_artifact` | `createIssueArtifactHandler` |
 | `close_issue` | `defaultHandler("close_issue")` |
 | `link_sub_issue` | `defaultHandler("link_sub_issue")` |
 | `create_discussion` | `defaultHandler("create_discussion")` |
@@ -3001,6 +3002,15 @@ A trusted custom safe-output job MAY instead read a fixed declared file from its
 For binary files or downloadable originals, use a path-based file-upload operation instead. `upload_artifact` creates a run-scoped GitHub Actions artifact with configured retention and access controls; `upload_asset` publishes a persistent repository-branch asset. A published URL MAY be referenced in an issue body or a `link` issue artifact, but an upload operation and an issue artifact remain separate resources.
 
 ---
+
+#### Type: create_issue_artifact
+
+**Purpose**: Create one new [GitHub issue artifact](https://docs.github.com/en/rest/issues/artifacts?apiVersion=2026-03-10) on an existing issue. Experimental; opt in with `safe-outputs.create-issue-artifact`.
+
+1. A call MUST supply one `artifact` object with `name`, optional `type` (`generic` by default, otherwise `plan`, `link`, or `embedded_html`), and exactly one of `body` or `path`. The MCP backend MUST apply the issue artifact file rules above and persist the complete body, never a file path or offload marker. The privileged handler MUST reject unresolved paths, sanitize name and body, and enforce `max-issue-artifact-size` before and after sanitization. The default is 65536 UTF-8 bytes per body and one artifact per run (`max`).
+2. `target` defaults to `triggering`. Only wildcard targets MAY use the caller's `issue_number`, including a supported temporary issue ID. An unresolved temporary selector MUST defer before configured authorization; a resolved temporary ID MUST belong to the selected repository. Fixed and triggering selectors ignore caller issue numbers. The repository MUST pass the configured repository policy. Live execution MUST verify the target is an issue rather than a pull request.
+3. The detector MUST receive the complete structured output as evidence and be instructed to inspect the destination, name, format, and content as untrusted data. It MUST NOT fetch links or execute HTML to inspect them. Missing, invalid, or oversized evidence MUST NOT yield a clean verdict by omission. The handler manager MUST require a successful detection conclusion and apply WTD3 to warnings before authorizing or invoking this operation.
+4. The privileged handler MUST use the authorized destination and configured credential with `issues: write` to call `POST /repos/{owner}/{repo}/issues/{issue_number}/artifacts` with API version `2026-03-10`. It MUST NOT edit the issue or upsert an existing artifact, and MUST NOT retry an indeterminate POST. An applied result MUST report the artifact number and its API-returned URL when provided. Staged mode MUST NOT call the write API.
 
 #### Type: add_comment
 
@@ -7531,6 +7541,7 @@ the same stage violate the specification.
 | `create_issue` | Body length (complete body with footer) | 65536 chars | E006 |
 | `create_issue`, `update_issue` | Issue artifacts per call | Configured `max-issue-artifacts`, default 10 | Handler validation |
 | `create_issue`, `update_issue` | Each issue artifact body | Configured `max-issue-artifact-size`, default 1048576 UTF-8 bytes | Handler validation |
+| `create_issue_artifact` | Artifacts per run / bytes per body | Configured `max` (default 1) and `max-issue-artifact-size` (default 65536 UTF-8 bytes) | MCP and handler validation |
 | `create_pull_request` | Title length | 256 chars | E009 |
 | `create_pull_request` | Body length (complete body with footer) | 65536 chars | E006 |
 
@@ -7994,6 +8005,7 @@ The current `create_pull_request` handler does not verify repository review-poli
 | Safe output type | Warn-mode failure policy |
 |---|---|
 | `create_issue` | Reviewable |
+| `create_issue_artifact` | Abort |
 | `add_comment` | Reviewable |
 | `create_pull_request` | Reviewable |
 | `noop` | Abort |

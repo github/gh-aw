@@ -672,6 +672,9 @@ def check_safe_output_targets(java, jar, results):
         "case-sensitive": "DispatchAvailability",
         "lowercase-effect": "BoundEffect",
         "staged-write": "StagedNoEffect",
+        "artifact-warn-write": "ArtifactCleanDetection",
+        "artifact-unreadable-scan": "ArtifactCleanDetection",
+        "artifact-path-handoff": "ArtifactBodyOnly",
     }.items():
         cases.append(run_case(java, jar, results, f"safe-output-targets-{fault}",
                               fault, invariant=invariant, model=model))
@@ -685,6 +688,7 @@ def check_safe_output_targets(java, jar, results):
         "dispatch": "NoDispatch",
         "wildcard-dispatch": "NoWildcardDispatch",
         "rejected-dispatch": "NoRejectedDispatch",
+        "file-artifact": "NoFileArtifact",
     }.items():
         cases.append(run_case(java, jar, results, f"safe-output-targets-{name}",
                               invariant=invariant, witness=True, model=model))

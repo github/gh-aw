@@ -728,6 +728,10 @@ function validateField(value, fieldName, validation, itemType, lineNum, options)
     return { isValid: true, normalizedValue: value };
   }
 
+  if (validation.type === "object" && (typeof value !== "object" || Array.isArray(value))) {
+    return { isValid: false, error: `Line ${lineNum}: ${itemType} '${fieldName}' must be an object` };
+  }
+
   // No specific type validation, return as-is
   return { isValid: true, normalizedValue: value };
 }

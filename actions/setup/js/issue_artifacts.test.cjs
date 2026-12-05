@@ -2,10 +2,68 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useExecutionProvenanceFixture } from "./test_execution_provenance.js";
 
 const { main, createIssue } = require("./create_issue.cjs");
+const { main: createIssueArtifactHandler } = require("./create_issue_artifact.cjs");
 const { normalizeIssueArtifacts } = require("./issue_artifacts.cjs");
 const tools = require("./safe_outputs_tools.json");
 
 useExecutionProvenanceFixture();
+
+describe("create_issue_artifact", () => {
+  const message = { artifact: { type: "embedded_html", name: "Preview", body: '<p onclick="bad()">Details</p>' }, issue_number: 72 };
+  const issue = { number: 42 };
+  const get = vi.fn();
+  const request = vi.fn();
+
+  beforeEach(() => {
+    get.mockReset().mockResolvedValue({ data: issue });
+    request.mockReset().mockResolvedValue({ data: { number: 1 } });
+    global.github = { rest: { issues: { get } }, request };
+    global.context = { repo: { owner: "owner", repo: "repo" }, payload: {} };
+    global.core = { info: vi.fn(), debug: vi.fn(), warning: vi.fn() };
+  });
+
+  it("sanitizes and creates one artifact on the configured issue, ignoring a caller override", async () => {
+    const handler = await createIssueArtifactHandler({ target: "42" });
+    expect(await handler(message, {})).toMatchObject({ success: true, number: 1, target: { repo: "owner/repo", number: 42 } });
+    expect(get).toHaveBeenCalledWith({ owner: "owner", repo: "repo", issue_number: 42 });
+    expect(request).toHaveBeenCalledExactlyOnceWith("POST /repos/{owner}/{repo}/issues/{issue_number}/artifacts", {
+      owner: "owner",
+      repo: "repo",
+      issue_number: 42,
+      type: "embedded_html",
+      name: "Preview",
+      body: "<p>Details</p>",
+      headers: { "X-GitHub-Api-Version": "2026-03-10" },
+    });
+  });
+
+  it("does not post in staged mode, on disallowed repositories, or on pull requests", async () => {
+    const staged = await createIssueArtifactHandler({ target: "42", staged: true });
+    expect(await staged(message, {})).toMatchObject({ success: true, staged: true });
+    const disallowed = await createIssueArtifactHandler({ target: "42" });
+    expect(await disallowed({ ...message, repo: "other/repo" }, {})).toMatchObject({ success: false });
+    expect(get).not.toHaveBeenCalled();
+    get.mockResolvedValue({ data: { ...issue, pull_request: {} } });
+    const live = await createIssueArtifactHandler({ target: "42" });
+    expect(await live(message, {})).toMatchObject({ success: false, error: expect.stringContaining("not a verified issue") });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("reports an indeterminate POST without retrying", async () => {
+    request.mockRejectedValue(new Error("Connection lost"));
+    const handler = await createIssueArtifactHandler({ target: "42" });
+    expect(await handler(message, {})).toMatchObject({ success: false, operation_outcome: "indeterminate", error: expect.stringContaining("Could not confirm artifact creation") });
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not reuse a temporary issue number in a different repository", async () => {
+    const handler = await createIssueArtifactHandler({ target: "*" });
+    const result = await handler({ ...message, issue_number: "aw_other" }, { aw_other: { repo: "other/repo", number: 42 } });
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining("different repository") });
+    expect(get).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  });
+});
 
 describe("create_issue artifacts", () => {
   let client;

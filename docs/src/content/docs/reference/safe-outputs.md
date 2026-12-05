@@ -124,6 +124,7 @@ The tables below summarize the built-in safe output handlers. `noop`, `report-mi
 | Output | Key | Description |
 |--------|-----|-------------|
 | [Create Issue](#issue-creation-create-issue) | `create-issue` | Create GitHub issues (max: 1) |
+| [Create Issue Artifact](#create-issue-artifact) | `create-issue-artifact` | Attach a new artifact to an existing issue (max: 1, experimental) |
 | [Update Issue](#issue-updates-update-issue) | `update-issue` | Update issue properties or artifacts (max: 1) |
 | [Close Issue](#close-issue-close-issue) | `close-issue` | Close issues with comment (max: 1) |
 | [Link Sub-Issue](#link-sub-issue-link-sub-issue) | `link-sub-issue` | Link issues as sub-issues (max: 1) |
@@ -805,6 +806,21 @@ Agent output: `{"type":"update_issue","artifacts":[{"name":"Plan","type":"plan",
 Artifacts are matched by exact, case-sensitive sanitized name on the target issue. A new name creates an artifact; a matching name updates that artifact and adds a version rather than creating a duplicate. If duplicate names already exist, the lowest-numbered artifact is updated. The type must match the existing artifact because the API cannot change it.
 
 The same path guards, sanitization, and pre- and post-sanitization size checks as `create_issue` apply. Target authorization, required filters, cross-repository restrictions, and credentials also apply to artifacts. Staged mode makes no artifact API calls. Attachment failures report the target issue's number and URL and the count already attached or updated; prior issue edits and artifact writes are not rolled back, and the entire update is not retried.
+
+### Create Issue Artifact
+
+`safe-outputs.create-issue-artifact` is **experimental** while [GitHub issue artifacts are in public preview](https://blog.github.com/changelog/2026-10-28-issue-artifacts-are-now-in-public-preview/). It attaches a new artifact to an existing issue without changing the issue or updating any existing artifact. To update an artifact by name, use [`update-issue`](#updating-issue-artifacts) instead. Unlike `upload-artifact`, the result appears on the issue, not on the Actions run.
+
+```aw wrap
+safe-outputs:
+  create-issue-artifact:
+    max: 2
+    max-issue-artifact-size: 64kb
+```
+
+Each `create_issue_artifact` call takes one `artifact` object with a `name`, an optional `type` (`generic`, `plan`, `link`, or `embedded_html`), and exactly one of `body` or `path`. `path` follows the [issue artifact file rules](#issue-artifacts), and the file's UTF-8 text is included in the threat scan. The per-run default is one artifact, with a 64 KiB body limit. The detector's aggregate agent-output budget also applies.
+
+By default, the output attaches to the triggering issue. Set `target` to a fixed issue number or to `'*'` to let the agent supply `issue_number`. `target-repo` and `allowed-repos` control repository routing. The publishing token needs `issues: write`; `staged: true` previews the operation without writing. A clean AI threat-detection verdict is required: warnings, skipped detection, and unreadable agent output block publication.
 
 ### Pull Request Updates (`update-pull-request:`)
 

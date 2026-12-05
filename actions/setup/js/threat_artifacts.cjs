@@ -283,8 +283,9 @@ function loadArtifacts(dir, { expandBundles = true } = {}) {
   else if (!output.size) warn("agent_output", `Agent output file at ${output.path} is empty. Detection will run without the agent's structured output.`);
   else {
     try {
-      JSON.parse(output.content);
-      validOutput = true;
+      const parsed = JSON.parse(output.content);
+      validOutput = process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT !== "true" || Array.isArray(parsed?.items);
+      if (!validOutput) warn("agent_output", `Agent output file at ${output.path} does not contain an items array.`);
     } catch {
       warn("agent_output", `Agent output file at ${output.path} is not valid JSON. Detection will run without the agent's structured output.`);
     }

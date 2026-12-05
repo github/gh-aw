@@ -85,6 +85,26 @@ describe("safe_outputs_handlers", () => {
     handlers = createHandlers(mockServer, mockAppendSafeOutput);
   });
 
+  describe("create_issue_artifact", () => {
+    it("records the full body and selected issue in the same structured item", () => {
+      const configured = createHandlers(mockServer, mockAppendSafeOutput, { create_issue_artifact: { target: "*" } });
+      const artifact = { type: "plan", name: "Plan", body: "Implementation plan" };
+      configured.createIssueArtifactHandler({ issue_number: 123, artifact });
+      expect(mockAppendSafeOutput).toHaveBeenCalledWith(expect.objectContaining({ type: "create_issue_artifact", issue_number: 123, artifact }));
+    });
+
+    it("rejects unsafe paths before recording an artifact", () => {
+      expect(() => handlers.createIssueArtifactHandler({ artifact: { name: "Notes", path: "../notes.md" } })).toThrow(/absolute file path/);
+      expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+    });
+
+    it("rejects an oversized body before recording it", () => {
+      const configured = createHandlers(mockServer, mockAppendSafeOutput, { create_issue_artifact: { target: "123", max_issue_artifact_size: 2 } });
+      expect(() => configured.createIssueArtifactHandler({ artifact: { name: "Notes", body: "éa" } })).toThrow("3 UTF-8 bytes");
+      expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+    });
+  });
+
   describe("update_issue artifact paths", () => {
     let restoreDescriptors;
 

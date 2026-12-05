@@ -16747,6 +16747,11 @@ safe-outputs:
         # (optional)
         workflows: "read"
 
+  # Experimental. Create an artifact on an existing GitHub issue. Requires AI threat
+  # detection.
+  # (optional)
+  create-issue-artifact: null
+
   # Enable AI agents to edit and update existing GitHub issue content, titles,
   # labels, assignees, and metadata.
   # (optional)

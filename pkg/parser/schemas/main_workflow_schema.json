@@ -10668,6 +10668,46 @@
           ],
           "description": "Enable AI agents to create hierarchical relationships between issues using GitHub's sub-issue (tasklist) feature."
         },
+        "create-issue-artifact": {
+          "type": ["object", "null"],
+          "description": "Experimental. Create an artifact on an existing GitHub issue. Requires AI threat detection.",
+          "properties": {
+            "authorization": { "$ref": "#/$defs/safeOutputAuthorization" },
+            "max": {
+              "description": "Maximum artifacts to create per run (default: 1).",
+              "oneOf": [
+                { "type": "integer", "minimum": 1, "maximum": 256 },
+                { "type": "string", "pattern": "^\\$\\{\\{.*\\}\\}$" }
+              ]
+            },
+            "max-issue-artifact-size": {
+              "type": ["integer", "string"],
+              "minimum": 1,
+              "maximum": 9007199254740991,
+              "maxLength": 64,
+              "pattern": "^\\s*[0-9]+(?:\\.[0-9]+)?\\s*(?:[bB]|[kKmMgGtT](?:[iI]?[bB])?)?\\s*$",
+              "default": 65536,
+              "description": "Maximum UTF-8 bytes per artifact body (default: 64 KiB). The detector's aggregate agent-output budget also applies."
+            },
+            "target": {
+              "type": "string",
+              "description": "Target issue: 'triggering' (default), '*' (agent supplies the issue number), or a fixed issue number."
+            },
+            "target-repo": {
+              "type": "string",
+              "description": "Default repository in owner/repo format."
+            },
+            "allowed-repos": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Additional repositories the agent may target."
+            },
+            "github-token": { "$ref": "#/$defs/github_token_same_job" },
+            "github-app": { "$ref": "#/$defs/github_app" },
+            "staged": { "$ref": "#/$defs/templatable_boolean" }
+          },
+          "additionalProperties": false
+        },
         "update-issue": {
           "oneOf": [
             {

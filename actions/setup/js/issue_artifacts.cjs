@@ -175,24 +175,32 @@ async function createIssueArtifacts(githubClient, owner, repo, issueNumber, arti
   for (const artifact of artifacts) {
     try {
       validateIssueArtifactBodySize(artifact.body, maxSizeBytes, `Artifact "${artifact.name}" body`);
-      const { data } = await withRetry(
-        () =>
-          githubClient.request("POST /repos/{owner}/{repo}/issues/{issue_number}/artifacts", {
-            owner,
-            repo,
-            issue_number: issueNumber,
-            ...artifact,
-            headers: { "X-GitHub-Api-Version": GITHUB_API_VERSION },
-          }),
-        RATE_LIMIT_RETRY_CONFIG,
-        `create issue artifact on ${owner}/${repo}#${issueNumber}`
-      );
-      created.push(normalizeCreatedIssueArtifact(data));
+      const metadata = await withRetry(() => createIssueArtifact(githubClient, owner, repo, issueNumber, artifact), RATE_LIMIT_RETRY_CONFIG, `create issue artifact on ${owner}/${repo}#${issueNumber}`);
+      created.push(metadata);
     } catch (error) {
       throw new Error(`${ERR_API}: Issue ${owner}/${repo}#${issueNumber} was created, but artifact "${artifact.name}" could not be attached (${created.length}/${artifacts.length} attached): ${getErrorMessage(error)}`, { cause: error });
     }
   }
   return created;
+}
+
+/**
+ * @param {typeof github} githubClient
+ * @param {string} owner
+ * @param {string} repo
+ * @param {number} issueNumber
+ * @param {IssueArtifact} artifact
+ * @returns {Promise<CreatedIssueArtifact>}
+ */
+async function createIssueArtifact(githubClient, owner, repo, issueNumber, artifact) {
+  const { data } = await githubClient.request("POST /repos/{owner}/{repo}/issues/{issue_number}/artifacts", {
+    owner,
+    repo,
+    issue_number: issueNumber,
+    ...artifact,
+    headers: { "X-GitHub-Api-Version": GITHUB_API_VERSION },
+  });
+  return normalizeCreatedIssueArtifact(data);
 }
 
 /**
@@ -291,4 +299,4 @@ async function upsertIssueArtifacts(githubClient, owner, repo, issueNumber, arti
   return attached;
 }
 
-module.exports = { normalizeIssueArtifacts, resolveIssueArtifactPaths, sanitizeIssueArtifacts, createIssueArtifacts, prepareIssueArtifactUpsert, upsertIssueArtifacts };
+module.exports = { normalizeIssueArtifacts, resolveIssueArtifactPaths, sanitizeIssueArtifacts, createIssueArtifact, createIssueArtifacts, prepareIssueArtifactUpsert, upsertIssueArtifacts };

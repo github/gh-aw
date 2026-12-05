@@ -42,6 +42,21 @@ var issueHandlerRegistry = map[string]handlerBuilder{
 		}
 		return builder.Build()
 	},
+	"create_issue_artifact": func(cfg *SafeOutputsConfig) map[string]any {
+		if cfg.CreateIssueArtifact == nil {
+			return nil
+		}
+		c := cfg.CreateIssueArtifact
+		return newHandlerConfigBuilder().
+			AddTemplatableInt("max", c.Max).
+			AddDefault("max_issue_artifact_size", c.MaxIssueArtifactSize).
+			AddIfNotEmpty("target", c.Target).
+			AddIfNotEmpty("target-repo", c.TargetRepoSlug).
+			AddStringSlice("allowed_repos", c.AllowedRepos).
+			AddIfNotEmpty("github-token", resolveHandlerGitHubToken(c.GitHubApp, "create-issue-artifact", c.GitHubToken)).
+			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
+			Build()
+	},
 	"close_issue": func(cfg *SafeOutputsConfig) map[string]any {
 		if cfg.CloseIssues == nil {
 			return nil

@@ -3249,6 +3249,18 @@ function createHandlers(server, appendSafeOutput, config = {}) {
       `To close a specific pull request, supply pull_request_number explicitly.`,
   });
 
+  const recordIssueArtifact = createTriggeringContextHandler({
+    toolName: "create_issue_artifact",
+    explicitNumberFields: [],
+    contextType: "issue",
+    buildErrorMessage: eventName => `create_issue_artifact requires a triggering issue; "${eventName}" is not an issue event. Configure a fixed target or target: '*' with issue_number.`,
+  });
+  const createIssueArtifactHandler = args => {
+    const artifactConfig = getSafeOutputsToolConfig(config, "create_issue_artifact");
+    const [artifact] = resolveIssueArtifactPaths([args?.artifact], 1, artifactConfig.max_issue_artifact_size, "create_issue_artifact");
+    return recordIssueArtifact({ ...args, artifact });
+  };
+
   /**
    * Handler for merge_pull_request tool.
    * Per Safe Outputs Specification MCE1: validates PR context on egress when no
@@ -3401,6 +3413,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     submitPullRequestReviewHandler,
     dismissPullRequestReviewHandler,
     updateIssueHandler,
+    createIssueArtifactHandler,
     updatePullRequestHandler,
     closePullRequestHandler,
     mergePullRequestHandler,

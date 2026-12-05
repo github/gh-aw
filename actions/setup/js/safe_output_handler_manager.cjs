@@ -87,6 +87,7 @@ const HANDLER_MAP = {
   add_security_advisory_comment: "./add_security_advisory_comment.cjs",
   create_security_advisory: "./create_security_advisory.cjs",
   create_issue: "./create_issue.cjs",
+  create_issue_artifact: "./create_issue_artifact.cjs",
   add_comment: "./add_comment.cjs",
   comment_memory: "./comment_memory.cjs",
   create_discussion: "./create_discussion.cjs",
@@ -167,6 +168,7 @@ const MENTION_HANDLER_TYPES = new Set(["add_comment", "close_discussion", "creat
 /** @type {Record<string, string>} */
 const TARGET_SELECTOR_KINDS = {
   add_comment: "issue_or_pull_request",
+  create_issue_artifact: "issue",
   update_issue: "issue",
   close_issue: "issue",
   set_issue_status: "issue",
@@ -202,6 +204,7 @@ const TEMPORARY_TARGET_FIELDS_BY_TYPE = {
   assign_milestone: ["issue_number"],
   close_issue: ["issue_number"],
   close_pull_request: ["pull_request_number"],
+  create_issue_artifact: ["issue_number"],
   merge_pull_request: ["pull_request_number"],
   remove_labels: ["item_number", "issue_number", "pr_number", "pull_number"],
   replace_label: ["item_number", "issue_number", "pr_number", "pull_number"],
@@ -307,6 +310,7 @@ const THREAT_WARNING_ABORT_TYPES = new Set([
   "update_project",
   "upload_asset",
   "upload_artifact",
+  "create_issue_artifact",
   "upload_code_coverage",
   "dispatch_workflow",
   "dispatch_repository",
@@ -1426,8 +1430,9 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
       } else preservedTargetFields.add(targetField.field);
     }
     const preparedAdapter = !!currentClaimHandle() && ["prepared", "script"].includes(trustedConfig.claim_adapters?.[type]?.mode);
-    const preparedMessage = normalizeInvocationInputs(
-      message,
+    const nativeIssueArtifact = type === "create_issue_artifact" && !scriptTypes.has(type) && !actionTypes.has(type) && !preparedAdapter;
+    const preparedInputs = normalizeInvocationInputs(
+      nativeIssueArtifact ? { ...message, artifact: undefined } : message,
       preparedAdapter ? new Map() : temporaryIdMap,
       getDefaultTargetRepo(descriptor),
       "",
@@ -1435,6 +1440,13 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
       numericTargetValues,
       type === "submit_pull_request_review" ? reviewLocalTemporaryIds : new Set()
     );
+    // Keep the artifact body that the detector inspected, without reference substitution.
+    const preparedMessage = nativeIssueArtifact ? { ...preparedInputs, artifact: message.artifact } : preparedInputs;
+    const issueArtifactTarget = nativeIssueArtifact ? require("./create_issue_artifact.cjs").resolveIssueArtifactTarget(preparedMessage, descriptor, resolvedTemporaryIds) : null;
+    if (issueArtifactTarget && !issueArtifactTarget.success) {
+      authorizations.set(index, { state: "not_requested", reason_code: "target_selector_invalid" });
+      return issueArtifactTarget;
+    }
     authorizations.set(index, { state: "error", reason_code: "invalid_preparation" });
     const invocationBatchDigest = sourceBatch?.digests?.[index] || batchDigest || protocol.canonicalDigest(originalMessages);
     const implementationPath = preparedAdapter
@@ -1459,12 +1471,15 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
       repository: getDefaultTargetRepo(descriptor),
       ...(targetKind ? { target_selector: descriptor.target || "triggering" } : {}),
       ...(discussionTarget ? { discussion_target: discussionTarget } : {}),
+      ...(issueArtifactTarget ? { issue_artifact_target: issueArtifactTarget } : {}),
       ...(MENTION_HANDLER_TYPES.has(type) ? { mentions: descriptor.mentions ?? trustedConfig.mentions ?? {} } : {}),
     });
     const refs = [`source-repository-id:${caller.repository_id}`];
     if (isExactRepoSlug(parseRepoSlug(defaults.repository))) refs.push(`${descriptor["target-repo"] ? "configured" : "default"}-repository:${defaults.repository}`);
     const nativeSelector = REPOSITORY_SELECTOR_TYPES.has(type) && !scriptTypes.has(type) && !actionTypes.has(type) && !preparedAdapter;
-    if (nativeSelector) {
+    if (issueArtifactTarget) {
+      refs.push(`validated-repository-selector:${issueArtifactTarget.repo}`, `validated-issue-selector:${issueArtifactTarget.repo}#${issueArtifactTarget.number}`);
+    } else if (nativeSelector) {
       const { defaultTargetRepo, allowedRepos } = resolveTargetRepoConfig(descriptor);
       const repository = resolveAndValidateRepo(preparedMessage, defaultTargetRepo, allowedRepos, type);
       if (!repository.success) {
@@ -1524,6 +1539,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
       requirement,
       config: descriptor,
       discussionTarget: boundInputs.defaults.discussion_target,
+      issueArtifactTarget: boundInputs.defaults.issue_artifact_target,
       batchDigest: invocationBatchDigest,
       recordIndex: sourceBatch?.indices[index] ?? index,
       authorization: undefined,
@@ -1727,14 +1743,16 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
       return;
     }
 
-    if (detectionConclusion === "failure" || detectionConclusionMissing) {
+    const issueArtifactDetectionMissing = messageType === "create_issue_artifact" && detectionConclusion !== "success" && detectionConclusion !== "warning";
+    if (detectionConclusion === "failure" || detectionConclusionMissing || issueArtifactDetectionMissing) {
       // Defence in depth: a failure conclusion that is not a warn-mode tooling failure
       // (those are normalized to "warning" above), or a missing conclusion when detection
       // was required, never reaches safe_outputs in a valid run. Never apply outputs
       // unrestricted when it does.
-      const errorCode = detectionConclusionMissing ? "threat_detection_conclusion_missing" : "threat_detection_failure_blocked";
-      const error = detectionConclusionMissing
-        ? `Threat detection was required but reported no conclusion; "${messageType}" was not applied.`
+      const missing = detectionConclusion !== "failure";
+      const errorCode = missing ? "threat_detection_conclusion_missing" : "threat_detection_failure_blocked";
+      const error = missing
+        ? `Threat detection was required but reported ${detectionConclusionMissing ? "no conclusion" : "no successful conclusion"}; "${messageType}" was not applied.`
         : `Threat detection concluded failure. ${getDetectionReasonText(process.env.GH_AW_DETECTION_REASON)} "${messageType}" was not applied.`;
       core.warning(`🚫 ${error}`);
       results.push({
