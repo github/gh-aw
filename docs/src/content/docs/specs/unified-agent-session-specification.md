@@ -146,6 +146,37 @@ A parser supporting fewer engines can conform for its declared engines. Omitting
 
 T-UAS-084 through T-UAS-086 apply only when a declarative definition enables `engine.behaviors.execution.protected-session-capture`. Other engines are not required to implement that optional profile.
 
+### 2.4 Context research evidence
+
+These optional agent-phase events describe measurements, not inferred activity.
+Historical traces remain valid without them. Only a trusted adapter or collector
+may attest coverage; agent text and arbitrary tool output are not attestations.
+
+| Canonical record | Evidence |
+|---|---|
+| `context.coverage` | Independent whole-run attestations: `inference` (all purposes), `taskInference` (task inference only), `compaction`, `history`, and `actions` (completed task-action population). `true` affirms complete capture across root, nested and concurrent agents, retries, and conversations. Missing or false is not a measured zero. Lossy projections MUST NOT carry these attestations. |
+| `context.inference` | One terminal record per `(agentId, conversationId, callId)`. `purpose` is `task`, `compaction`, or `auxiliary`; `status` is `completed` or `failed`. Record actual input and generated output counts in `usage`, with `inputTokensIncludeCache` and cache-read/creation counters as available. `segmentId`, `provider`, `model`, `contextWindowTokens`, and `durationMs` are optional when unobserved. |
+| `session.compaction_end` | The legacy event remains valid. A measured attempt has `compactionId`, `agentId`, `conversationId`, and explicit `status` (`success` means applied, or `failed`). Optional fields are `beforeSegmentId`, `afterSegmentId`, `strategy`, `trigger`, `preContextTokens`, `postContextTokens`, `summaryTokens`, `inferenceCallIds`, and `durationMs`. A successful boundary starts a new task segment. |
+| `history.retrieval` | An explicitly instrumented historical search attempt: `retrievalId`, `agentId`, `conversationId`, `mechanism`, and `status` (`success` or `failed`). Optional evidence includes `toolCallId`, `matchCount`, `returnedTokens`, `truncated`, `durationMs`, `sourceId`, `sourceSequence`, and an `evidence` list of `{id, sourceId, sequence}`. Empty and failed results differ from missing receipts; truncation does not imply failure. |
+| `tool.execution_start` / `tool.execution_complete` | Correlate scoped `toolCallId` values using `agentId`, `conversationId`, and the existing canonical tool identity and arguments. Where known, `contextActionKind` distinguishes `task`, `polling`, `retry`, and `history`. Do not infer historical retrieval from a tool name, path, query, or result text. |
+
+An adapter MUST NOT emit streaming snapshots or duplicate accounting receipts
+as distinct inference calls. Distinct provider attempts, even retries, use
+distinct call IDs when observed. Never add inclusive child totals or aggregate
+usage to per-call measurements. When input excludes cache, both cache counts
+must be known before computing actual context length; if input includes cache,
+do not add the cache counters again. Record context sizes, output, effective
+capacity and durations only when authoritative. Estimates and aggregate
+summarizer usage MUST NOT be substituted for actual per-call measurements.
+
+Retrieval `attributions`, when observed, is an explicit (possibly empty) list
+of `{callId, tokens}` for subsequent inference in the same agent conversation.
+Include at most one row per retrieval/call pair and assign disjoint input
+positions across retrievals on each call. An absent list means attribution was
+not measured. History depth compares positions from the same source; no cross-source
+ordering is inferred. Persist only identifiers, counts, classifications and
+timing, not additional prompts, summaries, tool arguments or evidence content.
+
 ## 3. Trace Model (Normative)
 
 ### 3.1 Representation

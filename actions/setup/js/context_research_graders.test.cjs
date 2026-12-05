@@ -19,8 +19,8 @@ const inference = (callId, inputTokens, outputTokens, { usage, ...fields } = {})
 const compaction = (compactionId, beforeSegmentId, afterSegmentId, fields = {}) => event("session.compaction_end", { ...root, compactionId, beforeSegmentId, afterSegmentId, status: "success", ...fields });
 const retrieval = (retrievalId, fields) => event("history.retrieval", { ...root, retrievalId, mechanism: "native", status: "success", ...fields });
 const action = (toolCallId, toolName, input, fields = {}, success = true) => [
-  event("tool.execution_start", { ...root, toolCallId, toolName, input, ...fields }),
-  event("tool.execution_complete", { ...root, toolCallId, toolName, success, ...fields }),
+  event("tool.execution_start", { ...root, toolCallId, toolName, contextActionKind: "task", input, ...fields }),
+  event("tool.execution_complete", { ...root, toolCallId, toolName, contextActionKind: "task", success, ...fields }),
 ];
 
 const allGraders = [
@@ -106,7 +106,7 @@ const singleActionCompaction = [
   compaction("c1", "s1", "s2", { preContextTokens: 30, postContextTokens: 35, summaryTokens: 5, inferenceCallIds: ["summary-1"], durationMs: 50 }),
   inference("task-2", 40, 2, { segmentId: "s2" }),
   ...action("read-2", "read", { path: "c" }),
-  compaction("c2", "s2", "s2", { status: "failed", durationMs: 10 }),
+  compaction("c2", "s2", "s2", { status: "failed", summaryTokens: 0, durationMs: 10 }),
   inference("aux", 30, 3, { purpose: "auxiliary", segmentId: "s2" }),
 ];
 
@@ -272,6 +272,24 @@ describe("context research graders", () => {
     expectGrades(historical, unavailable);
     expectGrades([coverage({ inference: false, compaction: false, history: false, actions: false }), ...fullHistory, ...singleActionCompaction, ...history], unavailable);
     expectGrades([coverage({ inference: undefined }), ...fullHistory], { "mean-context-tokens": null, "compaction-count": 0 });
+    expectGrades([coverage(), ...fullHistory, event("session.collection_warning", { path: "agent-session.jsonl" })], unavailable);
+  });
+
+  it("rejects historical attribution to a previous inference and scopes repeated evidence by consumer", () => {
+    const previous = inference("prior", 100, 1);
+    const hit = retrieval("hit", {
+      matchCount: 1,
+      evidence: [{ id: "event", sourceId: "history", sequence: 2 }],
+      attributions: [{ callId: "prior", tokens: 2 }],
+    });
+    const child = retrieval("hit", {
+      ...hit.data,
+      agentId: "child",
+    });
+    expectGrades([coverage(), previous, hit, child], {
+      "history-retrieval-overhead": null,
+      "history-retrieval-redundancy-rate": 0,
+    });
   });
 
   it("reports measured zero totals without inventing rates with a zero denominator", () => {

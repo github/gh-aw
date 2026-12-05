@@ -68,7 +68,34 @@ var BuiltinGraderRegistry = []BuiltinGraderMeta{
 	{ID: "process-alignment-fitness", Name: "Process Alignment Fitness", Description: "Fraction of observed tool-sequence checks allowed by a configured process model", Unit: "ratio", Direction: "higher_is_better", Min: new(0.0), Max: new(1.0)},
 	// Evidence diagnostics have no default thresholds. An empty direction
 	// means the measurement has no inherent optimization direction.
-	{ID: "peak-context-tokens", Name: "Peak Context Tokens", Description: "Maximum logical input tokens on a recorded agent-phase proxy request", Unit: "tokens", Min: new(0.0)},
+	{ID: "peak-context-input-tokens", Name: "Peak Context Input Tokens", Description: "Maximum logical input tokens on a recorded agent-phase proxy request", Unit: "tokens", Min: new(0.0)},
+	{ID: "peak-context-tokens", Name: "Peak Context Tokens", Description: "Maximum cached-inclusive input plus generated output across inference calls", Unit: "tokens", Min: new(0.0)},
+	{ID: "mean-context-tokens", Name: "Mean Context Tokens", Description: "Arithmetic mean of cached-inclusive inference input lengths", Unit: "tokens", Min: new(0.0)},
+	{ID: "p95-context-tokens", Name: "P95 Context Tokens", Description: "Nearest-rank 95th percentile of cached-inclusive inference input lengths", Unit: "tokens", Min: new(0.0)},
+	{ID: "total-conversation-tokens", Name: "Total Conversation Tokens", Description: "Sum of final observed context lengths across task context segments", Unit: "tokens", Min: new(0.0)},
+	{ID: "context-depth-work", Name: "Context Depth Work", Description: "Cumulative context-depth-weighted output generation", Unit: "token²", Min: new(0.0)},
+	{ID: "output-weighted-context-depth", Name: "Output-Weighted Context Depth", Description: "Context-depth work divided by total generated tokens", Unit: "tokens", Min: new(0.0)},
+	{ID: "context-window-utilization", Name: "Context Window Utilization", Description: "Maximum observed inference context occupancy relative to effective model capacity", Unit: "ratio", Min: new(0.0)},
+	{ID: "context-growth-rate", Name: "Context Growth Rate", Description: "Mean net input context growth per consecutive task call within a segment", Unit: "tokens/call"},
+	{ID: "compaction-count", Name: "Compaction Count", Description: "Number of successfully applied compactions", Unit: "events", Min: new(0.0)},
+	{ID: "compaction-failure-rate", Name: "Compaction Failure Rate", Description: "Failed compaction attempts divided by all compaction attempts", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "compaction-overhead-ratio", Name: "Compaction Overhead Ratio", Description: "Share of inference input and output tokens processed specifically for compaction", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "compaction-retention-ratio", Name: "Compaction Retention Ratio", Description: "Sum of post-compaction sizes divided by sum of pre-compaction sizes", Unit: "ratio", Min: new(0.0)},
+	{ID: "compaction-tokens-reclaimed", Name: "Compaction Tokens Reclaimed", Description: "Sum of positive pre-to-post context token reductions", Unit: "tokens", Min: new(0.0)},
+	{ID: "actions-per-compaction", Name: "Actions per Compaction", Description: "Completed task-tool actions divided by successful compactions", Unit: "actions", Min: new(0.0)},
+	{ID: "compaction-summary-tokens", Name: "Compaction Summary Tokens", Description: "Tokens generated specifically for compaction summaries", Unit: "tokens", Min: new(0.0)},
+	{ID: "post-compaction-repetition-rate", Name: "Post-Compaction Repetition Rate", Description: "Share of eligible post-compaction actions equivalent to an action before the boundary", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "compaction-latency", Name: "Compaction Latency", Description: "Total measured duration of compaction attempts", Unit: "ms", Min: new(0.0)},
+	{ID: "history-retrieval-count", Name: "History Retrieval Count", Description: "Number of explicitly instrumented historical retrieval attempts", Unit: "calls", Min: new(0.0)},
+	{ID: "history-retrieval-hit-rate", Name: "History Retrieval Hit Rate", Description: "Share of historical retrieval attempts that succeed with at least one match", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "history-retrieval-failure-rate", Name: "History Retrieval Failure Rate", Description: "Share of historical retrieval attempts that fail", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "history-retrieval-tokens", Name: "History Retrieval Tokens", Description: "Historical evidence tokens returned to the agent", Unit: "tokens", Min: new(0.0)},
+	{ID: "history-retrieval-overhead", Name: "History Retrieval Overhead", Description: "Explicitly attributed historical evidence tokens divided by all inference input tokens", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "history-retrieval-redundancy-rate", Name: "History Retrieval Redundancy Rate", Description: "Share of returned evidence identifiers already returned in the same agent conversation", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "history-retrieval-latency", Name: "History Retrieval Latency", Description: "Total measured duration of historical retrieval attempts", Unit: "ms", Min: new(0.0)},
+	{ID: "history-retrieval-truncation-rate", Name: "History Retrieval Truncation Rate", Description: "Share of historical retrieval attempts with explicitly truncated results", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "post-compaction-recall-rate", Name: "Post-Compaction Recall Rate", Description: "Share of successful compactions followed by a historical retrieval attempt within the action window", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "history-retrieval-depth", Name: "History Retrieval Depth", Description: "Mean source-local event distance from retrieval to returned evidence", Unit: "events", Min: new(0.0)},
 	{ID: "token-accounting-coverage", Name: "Token Accounting Coverage", Description: "Fraction of recorded proxy requests with input and output token counts", Unit: "ratio", Direction: "higher_is_better", Min: new(0.0), Max: new(1.0)},
 	{ID: "subagent-token-ratio", Name: "Subagent Token Ratio", Description: "Subagent share of explicitly attributed agent and subagent request tokens", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
 	{ID: "model-routing-call-count", Name: "Model Routing Call Count", Description: "Recorded proxy requests explicitly attributed to the model-routing classifier", Unit: "count", Min: new(0.0)},
@@ -388,6 +415,14 @@ func parseGraderEntryFields(def *GraderDefinition, entry map[string]any, id stri
 			return fmt.Errorf("graders.%s.config must be an object, got %T", id, v)
 		}
 		def.Config = m
+		if id == "post-compaction-repetition-rate" || id == "post-compaction-recall-rate" {
+			if raw, found := m["action-window"]; found {
+				n, valid := extractIntField(raw)
+				if !valid || n < 1 || n > 1000 {
+					return fmt.Errorf("graders.%s.config.action-window must be an integer from 1 to 1000", id)
+				}
+			}
+		}
 	}
 
 	return nil

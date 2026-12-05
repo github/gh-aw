@@ -103,6 +103,15 @@ opt-in, reference-free measurements from proposals that require instrumentation.
 Recorded-event coverage MUST name its denominator. It MUST NOT be interpreted
 as coverage of operations the recorder did not observe.
 
+Context research graders MUST remain opt-in and MUST distinguish a fully
+observed empty population from unavailable evidence. Complete inference,
+compaction, history, and task-action coverage are independent assertions.
+Task-only inference coverage MUST NOT be used to compute whole-inference
+metrics or overhead denominators. Inference counts MUST be cache-inclusive
+and each scoped terminal call MUST be counted at most once. Missing,
+redacted, or conflicting evidence needed for a measurement MUST NOT be
+replaced by an estimate. See the [Context Research Graders reference](/gh-aw/experimental/context-research-graders/).
+
 ## 5. Execution and artifacts
 
 The [GraderDelivery TLA+ model](https://github.com/github/gh-aw/blob/main/specs/graders/GraderDelivery.tla)

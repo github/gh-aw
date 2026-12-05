@@ -130,6 +130,24 @@ func TestGradersCanAllBeDisabled(t *testing.T) {
 	assert.Empty(t, cfg.EnabledGraderIDs())
 }
 
+func TestResearchActionWindowValidation(t *testing.T) {
+	for _, id := range []string{"post-compaction-repetition-rate", "post-compaction-recall-rate"} {
+		for _, test := range []struct {
+			value any
+			valid bool
+		}{{1, true}, {1000, true}, {0, false}, {1001, false}, {1.5, false}, {"5", false}} {
+			_, err := ParseGradersFromFrontmatter(map[string]any{"graders": map[string]any{
+				id: map[string]any{"config": map[string]any{"action-window": test.value}},
+			}})
+			if test.valid {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, "graders."+id+".config.action-window must be an integer from 1 to 1000")
+			}
+		}
+	}
+}
+
 func TestBuiltinGraderRegistryMatchesRuntime(t *testing.T) {
 	content, err := os.ReadFile("../../actions/setup/js/builtin_graders.json")
 	require.NoError(t, err)

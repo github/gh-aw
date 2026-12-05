@@ -7,6 +7,8 @@ const { analyzeRetryEvidence } = require("./retry_evidence_graders.cjs");
 const { analyzeInvocationEvidence } = require("./invocation_evidence_graders.cjs");
 const { analyzeRevisionEvidence } = require("./revision_evidence_graders.cjs");
 const { analyzeEnforcementEvidence } = require("./enforcement_evidence_graders.cjs");
+const { CONTEXT_EFFICIENCY_IDS, analyzeContextEfficiency, collectContextEvidence } = require("./context_evidence_graders.cjs");
+const { analyzeContextMemory } = require("./context_memory_evidence_graders.cjs");
 const BUILTIN_META = require("./builtin_graders.json");
 
 /** @typedef {import("./types/unified_session").UnifiedSession} UnifiedSession */
@@ -15,6 +17,7 @@ const BUILTIN_META = require("./builtin_graders.json");
 
 const GRADER_VERSION = 2;
 const IMPLEMENTATION_ID = "gh-aw/graders";
+const CONTEXT_RESEARCH_IMPLEMENTATION = { id: "gh-aw/context-research-graders", version: 1 };
 const DEFAULT_GRADER_IDS = ["tool-success-rate", "tool-failure-count", "retries", "loops", "trajectory-efficiency", "execution-step-count", "execution-duration", "working-set-rebuild-factor", "context-growth", "artifact-production"];
 
 /** @param {(lookups: SessionLookups) => any} grade @returns {Grader} */
@@ -44,6 +47,29 @@ function fromAnalysis(ids, analyze) {
   );
 }
 
+/** @type {WeakMap<SessionLookups, ReturnType<typeof collectContextEvidence>>} */
+const contextEvidence = new WeakMap();
+
+/** @param {SessionLookups} lookups */
+function getContextEvidence(lookups) {
+  const evidence = contextEvidence.get(lookups) ?? collectContextEvidence(lookups);
+  contextEvidence.set(lookups, evidence);
+  return evidence;
+}
+
+const contextWindowMetrics = ["post-compaction-repetition-rate", "post-compaction-recall-rate"];
+/** @type {WeakMap<SessionLookups, Map<number, ReturnType<typeof analyzeContextMemory>>>} */
+const contextMemory = new WeakMap();
+
+/** @param {SessionLookups} lookups @param {number} window */
+function getContextMemory(lookups, window) {
+  const results = contextMemory.get(lookups) ?? new Map();
+  contextMemory.set(lookups, results);
+  const analysis = results.get(window) ?? analyzeContextMemory(lookups, getContextEvidence(lookups), window);
+  results.set(window, analysis);
+  return analysis;
+}
+
 /** Every implementation consumes the same in-memory log; none perform I/O. @type {Record<string, Grader>} */
 const BUILTIN_GRADERS = {
   "tool-success-rate": fromStats(({ stats }) => (stats.toolCallCount ? (stats.toolCallCount - stats.failedToolCalls) / stats.toolCallCount : 1)),
@@ -71,7 +97,40 @@ const BUILTIN_GRADERS = {
     return firstTokens ? (trace.totalInputTokens + trace.totalOutputTokens) / firstTokens : null;
   }),
   "artifact-production": fromStats(({ stats }) => stats.artifactCount),
-  ...fromAnalysis(["peak-context-tokens", "token-accounting-coverage", "subagent-token-ratio", "model-routing-call-count", "model-routing-input-token-ratio"], analyzeRequestEvidence),
+  ...fromAnalysis(["peak-context-input-tokens", "token-accounting-coverage", "subagent-token-ratio", "model-routing-call-count", "model-routing-input-token-ratio"], analyzeRequestEvidence),
+  ...fromAnalysis(CONTEXT_EFFICIENCY_IDS, lookups => analyzeContextEfficiency(getContextEvidence(lookups))),
+  ...fromAnalysis(
+    [
+      "compaction-count",
+      "compaction-failure-rate",
+      "compaction-overhead-ratio",
+      "compaction-retention-ratio",
+      "compaction-tokens-reclaimed",
+      "actions-per-compaction",
+      "compaction-summary-tokens",
+      "compaction-latency",
+      "history-retrieval-count",
+      "history-retrieval-hit-rate",
+      "history-retrieval-failure-rate",
+      "history-retrieval-tokens",
+      "history-retrieval-overhead",
+      "history-retrieval-redundancy-rate",
+      "history-retrieval-latency",
+      "history-retrieval-truncation-rate",
+      "history-retrieval-depth",
+    ],
+    lookups => getContextMemory(lookups, 5)
+  ),
+  ...Object.fromEntries(
+    contextWindowMetrics.map(id => [
+      id,
+      /** @type {Grader} */ (session, config = {}, lookups = createSessionLookups(session)) => {
+        const window = config["action-window"] === undefined ? 5 : config["action-window"];
+        if (!Number.isInteger(window) || window < 1 || window > 1000) throw new Error("config.action-window must be an integer from 1 to 1000");
+        return getContextMemory(lookups, window)[id];
+      },
+    ])
+  ),
   ...fromAnalysis(["retry-duration-overhead", "retry-recovery-rate", "repeated-failure-signature-count"], analyzeRetryEvidence),
   ...fromAnalysis(["tool-result-coverage", "subagent-trace-coverage", "subagent-fanout", "recursion-depth"], analyzeInvocationEvidence),
   ...fromAnalysis(["repo-memory-saved-version-coverage", "unconfirmed-publication-head-rate"], analyzeRevisionEvidence),
@@ -121,7 +180,7 @@ function normalizeResult(id, raw, meta) {
     passed: finite ? passed : null,
     status: unavailable ? "unavailable" : !finite ? "error" : passed === false ? "fail" : "pass",
     source: "builtin",
-    implementation: { id: IMPLEMENTATION_ID, version: GRADER_VERSION },
+    implementation: Object.hasOwn(BUILTIN_META[id] ?? {}, "research") ? { ...CONTEXT_RESEARCH_IMPLEMENTATION } : { id: IMPLEMENTATION_ID, version: GRADER_VERSION },
     ...(!finite && !unavailable ? { error: `grader ${id} returned a non-finite numeric value` } : {}),
     ...(typeof object.message === "string" ? { message: object.message } : {}),
     ...(typeof object.details === "string" ? { details: object.details } : {}),

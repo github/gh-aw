@@ -16,6 +16,7 @@ const { success: piSuccess } = req("./fixtures/pi_ci_stream.cjs");
 const claudeFixtures = req("./fixtures/claude_ci_sessions.cjs");
 const { dynamicWorkflow } = req("./fixtures/claude_dynamic_workflow.cjs");
 const { useModelOverrides } = req("./fixtures/model_overrides.cjs");
+const { computeGraders } = req("./trace_graders.cjs");
 const codexNoTools = fs.readFileSync(new URL("./test_data/codex_ci_no_tools.jsonl", import.meta.url), "utf8");
 
 describe("Unified conclusion session", () => {
@@ -46,6 +47,31 @@ describe("Unified conclusion session", () => {
     fs.writeFileSync(target, typeof entries === "string" ? entries : file.endsWith(".json") ? JSON.stringify(entries) : entries.map(entry => JSON.stringify(entry)).join("\n") + "\n");
     return target;
   }
+
+  it("grades published context research evidence identically to the redacted conclusion session", () => {
+    write("agent-session.jsonl", [
+      { type: "context.coverage", data: { inference: true, compaction: true, history: true } },
+      {
+        type: "context.inference",
+        data: {
+          callId: "call-1",
+          agentId: "main",
+          conversationId: "conversation",
+          segmentId: "segment",
+          purpose: "task",
+          status: "completed",
+          usage: { inputTokens: 10, outputTokens: 3, inputTokensIncludeCache: true },
+        },
+      },
+    ]);
+    const graders = [{ id: "context-depth-work" }, { id: "compaction-count" }, { id: "history-retrieval-count" }];
+    writeUnifiedSession({ rootDir: root, graders, warn() {} });
+    const usage = path.join(root, "usage");
+    const recorded = JSON.parse(fs.readFileSync(path.join(usage, "graders", "grader_results.json"), "utf8"));
+    const published = fs.readFileSync(path.join(usage, "aw_session.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
+    expect(computeGraders(published, graders).output).toEqual(recorded);
+    expect(recorded.results.slice(0, 3).map(({ value }) => value)).toEqual([33, 0, 0]);
+  });
 
   it("finalizes collected sources as a session artifact", () => {
     const result = finalizeUnifiedSession({
