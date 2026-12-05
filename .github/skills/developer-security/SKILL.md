@@ -6,15 +6,15 @@ description: "Security best practices for gh-aw workflows and Go code: template 
 
 # Security Best Practices
 
-Use this reference for security guidelines when implementing or reviewing gh-aw workflow features and Go code.
+Security guidelines for implementing or reviewing gh-aw workflow features and Go code.
 
-For workflow dispatch, use the branch-dispatch security gate only when
-dispatching a modified workflow from a published feature branch; routine editing,
-compilation and local tests do not require it. Before reviewing action pins, load
-[Supply Chain Security](#supply-chain-security); for permissions,
-[Workflow Structure and Permissions](#workflow-structure-and-permissions); for
-scanner runs, [Static Analysis Integration](#static-analysis-integration); and
-for review output, [Review Reporting](#review-reporting).
+Branch-dispatch security gate: only when dispatching a modified workflow from a
+published feature branch; routine editing, compilation and local tests do not
+require it. Load before reviewing: action pins,
+[Supply Chain Security](#supply-chain-security); permissions,
+[Workflow Structure and Permissions](#workflow-structure-and-permissions);
+scanner runs, [Static Analysis Integration](#static-analysis-integration);
+review output, [Review Reporting](#review-reporting).
 
 ## Table of Contents
 

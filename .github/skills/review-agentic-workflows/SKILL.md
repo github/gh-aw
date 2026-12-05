@@ -10,38 +10,38 @@ Reference workflow authoring skill guidance at: https://raw.githubusercontent.co
 
 ## Agent ownership
 
-The agent inspects sources/dependencies, compiles, runs scanners, gathers
-evidence, resolves findings and cleans up. Do not assign technical review to
-the user; report blockers and request only decisions/authorization the agent
-cannot supply. For modified-workflow branch dispatch, follow the
-[branch-dispatch gate](../../aw/debug-security-review.md); the agent prepares
+Agent inspects sources/dependencies, compiles, runs scanners, gathers
+evidence, resolves findings, cleans up. Never assign technical review to
+the user; report blockers; request only decisions/authorization the agent
+cannot supply. Modified-workflow branch dispatch: follow the
+[branch-dispatch gate](../../aw/debug-security-review.md); agent prepares
 evidence for human validation.
 
-For an explicit workflow review, require exactly one read-only security-review
-agent per reviewed revision. Resolve coverage questions with that reviewer; do
-not require parallel judges, majority votes or a tie-breaker. Use the same
-reviewer for follow-ups; never shop for a favorable verdict.
+Explicit workflow review: exactly one read-only security-review agent per
+reviewed revision. Resolve coverage questions with that reviewer; no parallel
+judges, majority votes or tie-breaker. Reuse the same reviewer for follow-ups;
+never shop for a favorable verdict.
 This review task is independent of the branch-dispatch gate. Only dispatching
 a modified workflow from a published feature branch requires that gate's
 session authorization and live-dispatch steps.
 
-For a modified-workflow branch dispatch, the user may explicitly authorize live
-debugging for the current session rather than approve each run. Record the grant
+Modified-workflow branch dispatch: the user may explicitly authorize live
+debugging for the current session instead of each run. Record the grant
 and agreed scope/bounds; reuse it for in-scope revisions only after the agent
 repeats the required technical review. Any compiler security warning invalidates
-session approval immediately, even if later fixed: resolve it, re-review, and
+session approval immediately, even if later fixed: resolve it, re-review,
 obtain fresh explicit authorization. Follow the shared
 [session authorization rules](../../aw/debug-security-review.md#session-authorization);
-a request to update this skill is not itself a session-wide execution grant.
+a request to update this skill is not a session-wide execution grant.
 
-Workflow registration/activation and secret presence, validity, or expiry are
+Workflow registration/activation and secret presence, validity or expiry are
 runtime readiness checks, not pre-dispatch review gates. Do not require workflow
 or secret inventories, organization-admin access, or proof of usable credentials
 before an otherwise authorized run. Dispatch and the workflow's startup/authentication
-checks establish readiness; report their actual failures without automatic retries
-or enabling workflows. Continue to review declared credential flows, authorized
-destinations, permissions, and redaction without retrieving secret values. Missing
-readiness metadata alone is not a security finding or an UNKNOWN safety verdict.
+checks establish readiness; report actual failures without automatic retries
+or enabling workflows. Still review declared credential flows, authorized
+destinations, permissions and redaction without retrieving secret values.
+Missing readiness metadata alone is not a security finding or an UNKNOWN safety verdict.
 
 ## Self-contained setup (do not assume environment is ready)
 
@@ -81,16 +81,13 @@ If `gh aw` extension is unavailable but local binary exists:
 ./gh-aw compile --strict --actionlint --zizmor --poutine --runner-guard --yamllint --shellcheck
 ```
 
-For debug/dry-run reviews, the agent runs `gh aw compile WORKFLOW --dry-run`,
-adding available scanners as required by the shared guidance. Do not combine
-`--dry-run` with `--no-emit`: emitted locks are part of the evidence. A
-disposable checkout is optional. Running in the current checkout and reverting
-only compiler-generated changes is permitted after snapshotting all affected
-files, preserving diagnostic outputs, and checking for concurrent edits.
-Restore pre-existing user changes exactly; never use a broad worktree reset.
-Follow the independent compile-only preservation instructions in
-[`debug-compilation.md`](../../aw/debug-compilation.md#development-compilation);
-they do not require the branch-dispatch security gate.
+Debug/dry-run reviews: agent runs `gh aw compile WORKFLOW --dry-run` plus
+available scanners required by the shared guidance. Never combine `--dry-run`
+with `--no-emit`: emitted locks are evidence. A disposable checkout is optional;
+compiling in the current checkout is permitted with snapshot/restore per
+[`debug-compilation.md`](../../aw/debug-compilation.md#development-compilation)
+(restore pre-existing user changes exactly; never a broad worktree reset).
+That compile-only step does not require the branch-dispatch security gate.
 
 Fail review on compilation errors or High/Critical security findings unless explicitly justified.
 

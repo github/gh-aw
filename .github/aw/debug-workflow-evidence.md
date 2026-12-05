@@ -6,32 +6,31 @@ disable-model-invocation: true
 
 # Workflow Diagnosis and Debugging Evidence
 
-Use this reference to diagnose workflows: download/analyze existing logs, audit
-runs, and trace failures. These reads are not an active debug loop.
+Reference for diagnosis: download/analyze existing logs, audit runs, trace
+failures. These reads are not an active debug loop.
 
-For a fresh session, start with [the debugging bootstrap](debug-bootstrap.md) for CLI setup and
-run-URL scoping. Read the complete
+Fresh session: start with [the debugging bootstrap](debug-bootstrap.md) for CLI
+setup and run-URL scoping. Read the complete
 [shared local-first strategy](debug-agentic-workflow.md) before using
 the commands below. This page supplies evidence and CLI reference, not a
 separate execution policy. Never dispatch for evidence.
 
 The strategy owns mode selection, MCP startup review, credential triage,
 compilation and live gates. The security gate applies only when dispatching a
-modified workflow from a published feature branch; do not apply
-it to ordinary diagnosis, editing, compilation or local reproduction. For that
-dispatch, follow the [branch-testing path](debug-agentic-workflow.md#test-workflow-changes-from-a-branch)
+modified workflow from a published feature branch, not to ordinary diagnosis,
+editing, compilation or local reproduction. For that dispatch, follow the
+[branch-testing path](debug-agentic-workflow.md#test-workflow-changes-from-a-branch)
 and the security reference's [single-reviewer](debug-security-review.md#single-reviewer),
 [annotated overview](debug-security-review.md#annotated-markdown-change-overview),
-[session authorization](debug-security-review.md#session-authorization), and
-[dry-run dangerous-feature gate](debug-security-review.md#dry-run-dangerous-features).
-Do not substitute this reference's examples for those gates.
-
-For a modified-branch dispatch gate, report its
+[session authorization](debug-security-review.md#session-authorization) and
+[dry-run dangerous-feature gate](debug-security-review.md#dry-run-dangerous-features)
+rules; this reference's examples do not substitute for those gates. Report its
 [security-review result](debug-security-review.md#user-visible-result) and follow
 the [blocked-result requirements](debug-security-review.md#explain-blocked-or-unavailable-debugging).
-For any dry-run compile, report the
-[dry-run result](debug-compilation.md#user-visible-dry-run-result). For workflows
-using `tools.work-queue`, also load the [queue protocol](work-queue.md).
+
+Any dry-run compile: report the
+[dry-run result](debug-compilation.md#user-visible-dry-run-result). Workflows
+using `tools.work-queue`: also load the [queue protocol](work-queue.md).
 
 ## Table of Contents
 
