@@ -190,8 +190,8 @@ for manual navigation. Clicks never change slides.
 The share dialog's Link | Embed switch also copies an `<iframe>` that embeds the current slide
 (`?slide=<id>&embed=1`; Preview opens it in a new tab) as an illustration in a blog post: no toolbar, keys, clicks, swipes, hash navigation or sound; the slide plays
 its steps, holds, and replays while it is in view.
-Its PDF tab renders all slides, the current view or a tour, optionally limited to printer-style pages
-(`1-5, 8, 11-13`), into one PDF in the browser (each slide at its last step; nothing is uploaded) that
+Its PDF tab renders all slides, the current view or a tour, optionally narrowed by unticking slides in
+an expandable list of check boxes grouped by band (with a filter, All/None and Current, which ticks only the slide on screen), into one PDF in the browser (each slide at its last step; nothing is uploaded) that
 fits a LinkedIn document post (one page size; warns past 300 pages or 100 MB).
 Its Video tab records the same choice of slides playing in real time (transitions and steps, at a chosen
 pace per step) with the browser's own tab capture: share this tab when the browser asks, and the recording is cropped
