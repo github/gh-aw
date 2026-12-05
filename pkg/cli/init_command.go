@@ -2,7 +2,7 @@ package cli
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -103,7 +103,7 @@ After running this command, you can:
 				registry := workflow.GetGlobalEngineRegistry()
 				if !registry.IsValidEngine(engineOverride) {
 					supportedEngines := registry.GetSupportedEngines()
-					sort.Strings(supportedEngines)
+					slices.Sort(supportedEngines)
 					return fmt.Errorf("invalid engine value '%s'. Must be one of: %s", engineOverride, strings.Join(supportedEngines, ", "))
 				}
 			}

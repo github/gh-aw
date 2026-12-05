@@ -3,7 +3,7 @@ package parser
 import (
 	"fmt"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -480,6 +480,6 @@ func normalizeAdditionalPropertyList(raw string) string {
 			cleaned = append(cleaned, trimmed)
 		}
 	}
-	sort.Strings(cleaned)
+	slices.Sort(cleaned)
 	return strings.Join(cleaned, ", ")
 }

@@ -2,7 +2,7 @@ package parser
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -70,7 +70,7 @@ func safeOutputAliasSuggestion(errorMessage, jsonPath string) string {
 		return ""
 	}
 
-	sort.Strings(suggestions)
+	slices.Sort(suggestions)
 	safeOutputAliasLog.Printf("suggesting %d safe-output alias correction(s): %s", len(suggestions), strings.Join(suggestions, ", "))
 
 	if len(suggestions) == 1 {

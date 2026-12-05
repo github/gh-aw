@@ -29,7 +29,7 @@ Paths use gh-aw's layout; substitute the layout's `deck`, `slides` and skill dir
 
 | # | Phase | Output |
 |---|---|---|
-| 1 | Research the context | `context.md` brief |
+| 1 | Research the context and sniff the brand | `context.md` brief, `brand.json` |
 | 2 | Inventory AWs and Actions | `inventory.json` |
 | 3 | Recover intent and mine evidence (`storytelling.md` stages 1–2) | dossier `intent`, `evidence[]`; evidence ranges in `inventory.json` |
 | 4 | Cluster, discover stories, compose the arc (stages 3–4) | `clusters.json`, dossier `narrative`, `deck.json` (gate) |
@@ -51,10 +51,14 @@ with sources, windows and snapshots. Daily activity needs reproducible counts in
 infer causation, individual identities or unmeasured team size. Apply the layout's people mode and content
 rules. Measured values need a refresh plan and content exception; label synthetic parts illustrative.
 
-Each workflow slide needs its dossier, slide metadata, speaker notes, evidence, refresh plan for measured
-data, and voice when available. Run both story checks, applicable refresh and evidence checks, preview the
-slides, and run layout-provided tests and performance guard. Report unavailable validation; never invent
-evidence or dispatch workflows.
+Keep the title slide first and alone in a header-less `SOLO` group, separate from `intro`; give it its own
+`THEME` entry and include that group in the full tour. Every workflow story slide must set an `evidence`
+config so the runtime shows its top-right button; an excerpt bundled in a data object alone does not create
+the button. Add buttons to other measured or source-backed slides only when the pinned excerpt directly
+supports their claim. Each workflow slide needs its dossier, slide metadata, speaker notes, refresh plan for
+measured data, and voice when available. Run both story checks, applicable refresh and evidence checks,
+preview every evidence-backed slide and open its button to verify the excerpt, and run layout-provided tests
+and performance guard. Report unavailable validation; never invent evidence or dispatch workflows.
 
 <!-- instruction-prefix-end -->
 
@@ -83,6 +87,21 @@ Write `context.md`, at most 15 lines:
   lines); never logos or third-party marks.
 - Sound mood: tempo, mode, texture (for example 92 bpm, dorian, soft pads with plucks).
 - Thesis: one sentence the talk proves ("Agents keep <product> <promise> while the team <does what>").
+- Brand: the product landing page and what `brand.json` found (primary, ramps, fonts); see below.
+
+Sniff the product brand from its landing page: `homepageUrl`, else the product site the README or docs link
+first (for an org of many repositories, the product's own site, for example `https://dotnet.microsoft.com/en-us/`).
+Ask the user when no public landing page is evident; never guess one.
+
+```bash
+node .github/skills/cracktro/refresh/brand.mjs "<landing-url>" > brand.json
+```
+
+It reads the page and up to four same-origin stylesheets, then reports `primary`, colour `ramps`
+(`--<family>-primary|shade-N|tint-N` tokens), the most frequent chromatic `colors`, `fonts`, and a `skin`
+seed: `base` and `pal` from the primary's darkest shades, `accents` and `uiAccent` from the lightest
+readable ramp tint (or primary); unreadable ramps are dropped and `uiAccent` falls back to a contrasting
+neutral. Each accent keeps 4.5:1 on the base. Keep `brand.json` with the deck data; rerun it when the site changes.
 
 When history or team composition can support the deck thesis, record dated public milestones and aggregate
 team roles with sources, windows and snapshot dates. For an activity grid, collect reproducible daily counts
@@ -184,7 +203,16 @@ visualization illustrative.
 
 ## 5. Design the skin and synth
 
-Visual (`brand.md`, `theme.md`): one skin derived from `context.md`, first in `SKINS`.
+Visual (`brand.md`, `theme.md`): one skin derived from `context.md` and `brand.json`, first in `SKINS`, named
+after the product.
+
+- Brand: `skin.base` and `skin.pal` set the dark canvas and glows, `skin.uiAccent` the chrome `--ui-accent`
+  and title gradient hue; band accents come from `skin.accents`, matched to the semantic hues (`brand.md`),
+  and never red against green for opposing states. The brand tints the deck; it does not replace the rules:
+  neutral text, one accent hue per slide, no logos, marks or mascots of the product.
+- Fonts: use a sniffed family only when it is OFL or similarly licensed and you ship it with its licence
+  under the deck's `fonts/`; otherwise keep Mona Sans and Monaspace.
+- Keep a neutral fallback skin (the starter's) second in `SKINS` for projectors and print.
 
 - Pattern from the motifs: structured or infrastructure `grid`; data or science `dots`; security or
   compliance `cross`; writing or docs `lines`; calm or minimal `none`. Angle and `cell` echo the motif
@@ -221,7 +249,9 @@ row's per-row hook (its own layout, steps and motion) whenever it is more than f
 2. Flow: trigger, agent with its tools, safe outputs, human gate, outcome; animated SVG
    (`EDGES`/`SEQ`/`LANE`, `mechanics.md`), the AW's cluster accent.
 3. Measured strip: `MEASURED · <WINDOW> · snapshot <date>` plus 2 to 4 numbers, or an `ILLUSTRATIVE` label.
-4. Pinned `evidence:` button top right; optional `/agentic-workflows` prompt line.
+4. A per-row pinned `evidence:` config that renders the top-right button; verify the button and excerpt in
+   preview. Bundling an excerpt without passing it to the slide is not sufficient. Optional
+   `/agentic-workflows` prompt line.
 
 For a history or team story, use the runtime patterns in `slide-patterns.md` "Stepped timeline and crew
 clusters": `aw.history` for dated milestones, optionally synchronized with `aw.activity` for daily counts,
@@ -239,7 +269,8 @@ For every slide, in the same change:
   `## Story` block, plus its row in `data-refresh.md` and its Exception bullet in `content-rules.md`.
 - Evidence permalinks pinned with `refresh/evidence.mjs`; the test allowlist when tests exist.
 - Voice clip when the layout marks voice available (`voice.md`).
-- `TOURS`: `short` (title, context, inventory, one AW per band, finale) and `full`.
+- `TOURS`: `short` (title, context, inventory, one AW per band, finale) and `full`; include the solo title
+  group explicitly in `full`.
 
 Replace the scaffold's starter slides; keep `index.html` meta pointing at the layout's `url`.
 
@@ -250,8 +281,9 @@ Replace the scaffold's starter slides; keep `index.html` meta pointing at the la
   `node .github/skills/cracktro/story/check.mjs` (persisted `refresh/` blocks) exit 0.
 - `node --check` each edited JS file; `node .github/skills/cracktro/refresh/evidence.mjs` exits 0.
 - Re-run each refresh query once and compare with the slide's numbers.
-- Preview loop (`SKILL.md`): open every slide, step to its last step, capture `.stage`; check the skin cycle
-  (T) and sound toggle; no console warnings from `create` (tours, ids).
+- Preview loop (`SKILL.md`): open every slide, step to its last step, capture `.stage`; on each
+  evidence-backed slide, open the top-right button and verify its highlighted excerpt and source link. Check
+  the skin cycle (T) and sound toggle; no console warnings from `create` (tours, ids).
 - Tests and the performance guard (`perf.md`) when the layout marks them available; otherwise report them as
   not run.
 - PR per `SKILL.md` Pull requests: inline captures of the title, inventory, one slide per band and the

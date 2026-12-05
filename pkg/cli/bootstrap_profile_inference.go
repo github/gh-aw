@@ -3,7 +3,7 @@ package cli
 import (
 	"context"
 	"maps"
-	"sort"
+	"slices"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
@@ -58,7 +58,7 @@ func inferBootstrapGitHubAppRequirements(ctx context.Context, sources []string) 
 	for event := range eventSet {
 		events = append(events, event)
 	}
-	sort.Strings(events)
+	slices.Sort(events)
 
 	bootstrapInferenceLog.Printf("Inferred GitHub App requirements: permissions=%d, events=%d", len(permissions), len(events))
 	if len(permissions) == 0 {
@@ -148,7 +148,7 @@ func mergeBootstrapGitHubAppRequirements(declaredPermissions map[string]string, 
 	for event := range eventSet {
 		events = append(events, event)
 	}
-	sort.Strings(events)
+	slices.Sort(events)
 	if len(events) == 0 {
 		events = nil
 	}

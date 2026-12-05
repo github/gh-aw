@@ -25,13 +25,13 @@ function hasDeduplicationLabels(labels, requiredLabels) {
  * @param {string} normalizedTitle
  * @param {TitleCandidate[]} candidates
  * @param {{ enabled: boolean, maxDistance: number }} titleFilter
- * @returns {{ title: string, distance: number } | null}
+ * @returns {(TitleCandidate & { distance: number }) | null}
  */
 function findDuplicateIssue(normalizedTitle, candidates, titleFilter) {
   if (titleFilter.enabled) {
     return findDuplicateByTitle(normalizedTitle, candidates, titleFilter.maxDistance);
   }
-  return candidates.length > 0 ? { title: candidates[0].title, distance: 0 } : null;
+  return candidates.length > 0 ? { ...candidates[0], distance: 0 } : null;
 }
 
 /**
@@ -76,7 +76,7 @@ function normalizeTitleForDedup(title) {
 }
 
 /**
- * @typedef {{ title: string, normalizedTitle?: string }} TitleCandidate
+ * @typedef {{ title: string, normalizedTitle?: string, repo?: string, number?: number, url?: string, temporaryId?: string }} TitleCandidate
  */
 
 /**
@@ -85,17 +85,17 @@ function normalizeTitleForDedup(title) {
  * @param {string} normalizedTitle
  * @param {TitleCandidate[]} candidates
  * @param {number} maxDistance
- * @returns {{ title: string, distance: number } | null}
+ * @returns {(TitleCandidate & { distance: number }) | null}
  */
 function findDuplicateByTitle(normalizedTitle, candidates, maxDistance) {
-  /** @type {{ title: string, distance: number } | null} */
+  /** @type {(TitleCandidate & { distance: number }) | null} */
   let bestMatch = null;
 
   for (const candidate of candidates) {
     const candidateTitle = normalizeTitleForDedup(candidate.normalizedTitle || candidate.title);
     const distance = levenshteinDistance(normalizedTitle, candidateTitle);
     if (distance <= maxDistance && (!bestMatch || distance < bestMatch.distance)) {
-      bestMatch = { title: candidate.title, distance };
+      bestMatch = { ...candidate, distance };
       if (distance === 0) {
         return bestMatch;
       }

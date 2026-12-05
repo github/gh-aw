@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/signal"
 	"slices"
-	"sort"
 	"strings"
 	"syscall"
 
@@ -61,7 +60,7 @@ func validateEngine(engine string) error {
 		// Sort engines for deterministic output
 		sortedEngines := make([]string, len(validEngines))
 		copy(sortedEngines, validEngines)
-		sort.Strings(sortedEngines)
+		slices.Sort(sortedEngines)
 
 		// Format engines with quotes and "or" conjunction
 		quotedEngines := make([]string, len(sortedEngines))

@@ -36,6 +36,9 @@ func collectSafeOutputStepTokenIDs(config *SafeOutputsConfig) map[string]struct{
 	if config.Mentions != nil {
 		collect(config.Mentions.GitHubToken)
 	}
+	if config.CreatePullRequests != nil && config.CreatePullRequests.Review != nil {
+		collect(config.CreatePullRequests.Review.GitHubToken)
+	}
 	for _, handler := range safeOutputHandlers {
 		if handler.StructField == "" {
 			continue
@@ -137,6 +140,10 @@ func (c *Compiler) validateSafeOutputStepTokenReferences(data *WorkflowData) err
 			if data.SafeOutputs.Mentions != nil &&
 				strings.Contains(data.SafeOutputs.Mentions.GitHubToken, "steps."+stepID+".outputs.") {
 				field = "safe-outputs.mentions.github-token"
+			}
+			if pr := data.SafeOutputs.CreatePullRequests; pr != nil && pr.Review != nil &&
+				strings.Contains(pr.Review.GitHubToken, "steps."+stepID+".outputs.") {
+				field = "safe-outputs.create-pull-request.review.github-token"
 			}
 			if declareIdx < 0 {
 				safeOutputsStepTokenValidationLog.Printf("Job %q consumes steps.%s.outputs.* without declaring the step", jobName, stepID)

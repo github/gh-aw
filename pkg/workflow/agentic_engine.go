@@ -3,7 +3,6 @@ package workflow
 import (
 	"fmt"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -716,7 +715,7 @@ func (r *EngineRegistry) EnginesWithCapability(predicate func(EngineCapabilities
 			ids = append(ids, id)
 		}
 	}
-	sort.Strings(ids)
+	slices.Sort(ids)
 	return ids
 }
 
@@ -778,7 +777,7 @@ func (r *EngineRegistry) computeAllAgentManifestFolders() []string {
 	if !setutil.Contains(seen, ".agents") {
 		result = append(result, ".agents")
 	}
-	sort.Strings(result)
+	slices.Sort(result)
 	return result
 }
 
@@ -801,7 +800,7 @@ func (r *EngineRegistry) computeAllAgentManifestFiles() []string {
 			}
 		}
 	}
-	sort.Strings(result)
+	slices.Sort(result)
 	return result
 }
 

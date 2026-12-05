@@ -3,7 +3,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -65,7 +65,7 @@ func GenerateMCPScriptsToolsConfig(mcpScripts *MCPScriptsConfig) string {
 		var dependencies []string
 		if len(toolConfig.Dependencies) > 0 {
 			dependencies = append([]string(nil), toolConfig.Dependencies...)
-			sort.Strings(dependencies)
+			slices.Sort(dependencies)
 		}
 
 		config.Tools = append(config.Tools, MCPScriptsToolJSON{
@@ -112,7 +112,7 @@ func generateMCPScriptInputSchema(inputs map[string]*MCPScriptParam) map[string]
 			required = append(required, name)
 		}
 	}
-	sort.Strings(required)
+	slices.Sort(required)
 	if len(required) > 0 {
 		schema["required"] = required
 	}
@@ -244,7 +244,7 @@ func GenerateMCPScriptJavaScriptToolScript(toolConfig *MCPScriptToolConfig) stri
 				paramNames = append(paramNames, paramName)
 			}
 		}
-		sort.Strings(paramNames)
+		slices.Sort(paramNames)
 		sb.WriteString("  const { " + strings.Join(paramNames, ", ") + " } = inputs || {};\n\n")
 	}
 

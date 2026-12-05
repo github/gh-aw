@@ -3,7 +3,7 @@ package workflow
 import (
 	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -266,8 +266,8 @@ func mergeModelPolicyOverlays(importedPolicies []map[string][]string, mainPolicy
 		disallowedModels = append(disallowedModels, model)
 	}
 	allowedModels = filterAllowedModelConflictsWithSet(allowedModels, disallowedSet)
-	sort.Strings(allowedModels)
-	sort.Strings(disallowedModels)
+	slices.Sort(allowedModels)
+	slices.Sort(disallowedModels)
 	return allowedModels, disallowedModels
 }
 

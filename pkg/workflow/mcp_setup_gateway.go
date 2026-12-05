@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -129,7 +128,7 @@ func writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml *strings.Builder, mcpE
 	}
 	// Write MCP env vars first (sorted)
 	envVarNames := sliceutil.MapKeys(mcpEnvVars)
-	sort.Strings(envVarNames)
+	slices.Sort(envVarNames)
 	for _, envVarName := range envVarNames {
 		if setutil.Contains(overriddenNames, envVarName) {
 			continue
@@ -842,7 +841,7 @@ func appendMCPGatewayCustomAndHTTPEnvFlagsWithCustomGatewayEnvNames(containerCmd
 			envVarNames = append(envVarNames, envVarName)
 		}
 	}
-	sort.Strings(envVarNames)
+	slices.Sort(envVarNames)
 	for _, envVarName := range envVarNames {
 		containerCmd.WriteString(" -e " + envVarName)
 	}

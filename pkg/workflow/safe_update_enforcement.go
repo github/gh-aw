@@ -2,7 +2,7 @@ package workflow
 
 import (
 	"errors"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -191,7 +191,7 @@ func collectSecretViolations(manifest *GHAWManifest, secretNames []string) []str
 		}
 		violations = append(violations, full)
 	}
-	sort.Strings(violations)
+	slices.Sort(violations)
 	return violations
 }
 
@@ -283,8 +283,8 @@ func collectActionViolations(manifest *GHAWManifest, actionRefs []string) (added
 		}
 	}
 
-	sort.Strings(added)
-	sort.Strings(removed)
+	slices.Sort(added)
+	slices.Sort(removed)
 	return added, removed
 }
 
@@ -338,7 +338,7 @@ func collectMemoryValidationScriptChanges(manifest *GHAWManifest, current []GHAW
 			changes = append(changes, memory+" (removed)")
 		}
 	}
-	sort.Strings(changes)
+	slices.Sort(changes)
 	return changes
 }
 
