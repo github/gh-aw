@@ -5444,7 +5444,7 @@
         },
         "lsp": {
           "type": "object",
-          "description": "Language Server Protocol (LSP) settings for the agent and structural diffs",
+          "description": "Language Server Protocol (LSP) settings for the agent, read-only MCP, and structural diffs",
           "properties": {
             "languages": {
               "type": "array",
@@ -5458,6 +5458,11 @@
               "type": "boolean",
               "description": "Expose the configured language servers to the agent",
               "default": true
+            },
+            "mcp": {
+              "type": "boolean",
+              "description": "Expose bounded, read-only symbol tools through a separate MCP server",
+              "default": false
             },
             "structural-diffs": {
               "type": "boolean",

@@ -46,7 +46,7 @@ func TestStructuralDiffJobConsumers(t *testing.T) {
 			assert.Contains(t, agent, "          retention-days: 1\n")
 			assert.Contains(t, analysis, "runs-on: ubuntu-24.04")
 			assert.Contains(t, analysis, "NODE_OPTIONS: ''")
-			assert.Contains(t, analysis, structuralAnalysisImage)
+			assert.Contains(t, analysis, isolatedLSPImage)
 			assert.Less(t, strings.Index(analysis, "Install TypeScript LSP dependencies"), strings.Index(analysis, "Download structural diff snapshots"))
 			assert.NotContains(t, analysis, "id-token: write")
 			assert.NotContains(t, analysis, "lspServers")

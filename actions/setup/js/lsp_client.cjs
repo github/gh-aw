@@ -524,4 +524,36 @@ async function collectLspEvidence({ command, args = [], cwd, env = {}, uri, lang
   return evidence;
 }
 
-module.exports = { collectLspEvidence };
+/**
+ * Collect only document symbols for a caller-isolated virtual document.
+ * @param {{command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, uri: string, languageId: string, text: string, initializationOptions?: object}} options
+ */
+async function collectLspDocumentSymbols({ command, args, cwd, env, uri, languageId, text, initializationOptions }) {
+  const client = launch(command, args, cwd, env, DEFAULT_TIMEOUT_MS);
+  let initialized = false;
+  let opened = false;
+  try {
+    const result = await client.request("initialize", {
+      processId: process.pid,
+      rootUri: null,
+      workspaceFolders: null,
+      capabilities: {
+        general: { positionEncodings: ["utf-16"] },
+        textDocument: { documentSymbol: { hierarchicalDocumentSymbolSupport: true } },
+      },
+      initializationOptions,
+    });
+    if (!isRecord(result) || !isRecord(result.capabilities)) throw new Error("Invalid LSP capabilities");
+    client.notify("initialized", {});
+    initialized = true;
+    if (result.capabilities.positionEncoding !== undefined && result.capabilities.positionEncoding !== "utf-16") throw new Error("Unsupported LSP position encoding");
+    if (!isProvider(result.capabilities.documentSymbolProvider)) throw new Error("LSP document symbols are unsupported");
+    client.notify("textDocument/didOpen", { textDocument: { uri, languageId, version: 1, text } });
+    opened = true;
+    return readSymbols(await client.request("textDocument/documentSymbol", { textDocument: { uri } }), uri);
+  } finally {
+    await client.close(initialized, opened ? uri : undefined);
+  }
+}
+
+module.exports = { collectLspEvidence, collectLspDocumentSymbols };

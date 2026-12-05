@@ -11,7 +11,7 @@ func HasMCPServers(workflowData *WorkflowData) bool {
 	if workflowData == nil {
 		return false
 	}
-	if usesWebFetchMCP(workflowData) {
+	if usesWebFetchMCP(workflowData) || len(workflowData.lspMCPExtensions) > 0 {
 		return true
 	}
 

@@ -214,6 +214,24 @@ Use `tools.lsp.servers` to override server commands, arguments, supported versio
 
 See [Structural diff evidence](/gh-aw/explanation/structural-diffs/) for runner requirements, data handling, and coverage.
 
+#### Read-only symbol MCP (`tools.lsp.mcp`)
+
+Set `mcp: true` to expose the `lsp` MCP server. It is off by default and does not enable native agent LSP or structural diffs. Copilot, Claude, and Codex can use it on a Linux runner with Docker, a primary repository checkout, and the built-in MCP Gateway (v0.5.17 or newer). Enclaves are not supported.
+
+```aw wrap
+tools:
+  lsp:
+    languages: [typescript, javascript]
+    agent: false
+    mcp: true
+```
+
+`list_symbols` takes a checkout-relative `path` and an optional `offset`. It returns up to 50 symbols per page with their names, kinds, zero-based UTF-16 ranges, opaque IDs, and parent IDs when available. Follow `next_offset` to continue; `truncated` indicates that the 500-symbol document limit was reached. `get_symbol` takes an `id` returned by `list_symbols` and resolves it to the same snapshot location.
+
+IDs remain valid across agent turns served by the same MCP backend session. If the backend reconnects or restarts, or a new run starts, list symbols again; old IDs return an error. Locations refer to a snapshot taken before the agent starts and do not reflect edits made during the run.
+
+Only JavaScript and TypeScript are supported. Other language selections fail compilation when MCP is enabled. Native `servers` overrides are never used by MCP. The server indexes individual files without repository configs, plug-ins, network access, or a live workspace mount. It cannot run commands, edit files, or resolve cross-file references. The snapshot contains only tracked source files from the primary checkout and skips hidden paths, dependency folders, links, files over 128 KiB, and content that matches secret screening. It is limited to 2,000 files or 8 MiB, and a backend session can attempt to index at most 32 documents.
+
 ## Tool Timeout Configuration
 
 ### Tool Operation Timeout (`tools.timeout`)

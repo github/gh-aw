@@ -186,6 +186,11 @@ func collectDockerImages(tools map[string]any, workflowData *WorkflowData, actio
 		authoritativePins = append(authoritativePins, GHAWManifestContainer{Image: image})
 	}
 	imagePins = mergeDockerImagePins(imagePins, authoritativePins)
+	if workflowData != nil && len(workflowData.lspMCPExtensions) > 0 {
+		pinnedImages = mergeDockerImages(pinnedImages, []string{isolatedLSPImage})
+		image, _, _ := strings.Cut(isolatedLSPImage, "@")
+		imagePins = mergeDockerImagePins(imagePins, []GHAWManifestContainer{{Image: image, PinnedImage: isolatedLSPImage}})
+	}
 
 	// Store pinned image refs and full pin info in WorkflowData so they can be
 	// included in the compiled lock file header and gh-aw-manifest for auditability.

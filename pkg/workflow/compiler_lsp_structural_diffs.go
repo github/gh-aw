@@ -15,7 +15,6 @@ const (
 	structuralDiffsArtifactName = "structural-diffs"
 	structuralSnapshotsArtifact = "structural-diff-snapshots"
 	structuralSnapshotsPath     = constants.GhAwRootDir + "/structural-diff-input/snapshots.json"
-	structuralAnalysisImage     = "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f"
 )
 
 func structuralDiffLanguages(data *WorkflowData) (string, error) {
@@ -139,7 +138,7 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 		"        env:\n",
 		"          BASH_ENV: ''\n",
 		formatYAMLEnv("          ", "GH_AW_LSP_LANGUAGES", languages),
-		formatYAMLEnv("          ", "GH_AW_LSP_IMAGE", structuralAnalysisImage),
+		formatYAMLEnv("          ", "GH_AW_LSP_IMAGE", isolatedLSPImage),
 		"        run: |\n",
 		"          go_root=''\n",
 		"          if [[ -n \"${GOROOT:-}\" && -x \"$GOROOT/bin/go\" ]]; then\n",

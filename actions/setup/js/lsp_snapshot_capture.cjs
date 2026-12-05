@@ -164,4 +164,4 @@ function capture({ phase, languages, workspace, runnerTemp }, { warn, info }) {
   if (transfer.status === "ready") info(`Structural diff snapshots: selected ${transfer.changes.length} changed file(s); omitted ${transfer.skippedFiles}`);
 }
 
-module.exports = { capture, collectChanges, localGitOptions, MAX_TRANSFER_BYTES };
+module.exports = { capture, collectChanges, isRepositoryPath, localGitOptions, MAX_TRANSFER_BYTES };
