@@ -86,7 +86,11 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 	if config.StructuralDiffs {
 		result.analysisServers = make(map[string]LSPServerConfig, len(builtins))
 		for key, server := range builtins {
-			server.Command = lspInstallSpecs[key].AnalysisCommand
+			spec := lspInstallSpecs[key]
+			server.Command = spec.AnalysisCommand
+			if spec.AnalysisArgs != nil {
+				server.Args = spec.AnalysisArgs
+			}
 			server.Args = slices.Clone(server.Args)
 			server.FileExtensions = maps.Clone(server.FileExtensions)
 			result.analysisServers[key] = server

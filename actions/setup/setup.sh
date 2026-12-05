@@ -235,6 +235,12 @@ for filename in package.json package-lock.json; do
   FILE_COUNT=$((FILE_COUNT + 1))
 done
 
+create_dir "${DESTINATION}/bash-lsp"
+for filename in package.json package-lock.json; do
+  cp "${SCRIPT_DIR}/bash-lsp/${filename}" "${DESTINATION}/bash-lsp/${filename}"
+  FILE_COUNT=$((FILE_COUNT + 1))
+done
+
 echo "Successfully copied ${FILE_COUNT} files to ${DESTINATION}"
 
 # Keep the locked SDK projects beside their installer; runner npm configuration

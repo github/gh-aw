@@ -14,7 +14,7 @@ tools:
     languages: [bash, php, python, ruby, rust]
 ```
 
-Agent LSP is enabled by default. `structural-diffs: true` only accepts `go`, `javascript`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
+Agent LSP is enabled by default. `structural-diffs: true` only accepts `bash`, `go`, `javascript`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
 
 The compiler generates an `lspServers` block for the Copilot CLI and injects install steps for built-in servers.
 
@@ -59,6 +59,8 @@ For the server keys below, the compiler injects the install step automatically. 
 | `yaml` | `1.15.0` | `npm install -g --ignore-scripts yaml-language-server@1.15.0` | `yaml-language-server` |
 
 The built-in TypeScript server does not resolve versions at runtime. To use a different version, configure a custom server and install it from your own lockfile.
+
+For structural analysis only, Bash uses `npm ci --ignore-scripts` with the bundled lockfile, independent of the agent's Bash LSP version and runtime settings.
 
 The built-in Rust server uses the active `rustup` toolchain rather than a separate package version.
 

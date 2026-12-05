@@ -1,11 +1,15 @@
 package workflow
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -27,6 +31,7 @@ func TestStructuralDiffJobConsumers(t *testing.T) {
 			if tc.tools != "" {
 				source += "tools:\n  lsp:\n" + tc.tools
 			}
+
 			require.NoError(t, os.WriteFile(file, []byte(source+"---\nTest changes.\n"), 0o600))
 			c := NewCompiler(WithVersion("dev"))
 			require.NoError(t, c.CompileWorkflow(file))
@@ -53,4 +58,49 @@ func TestStructuralDiffJobConsumers(t *testing.T) {
 			assert.Contains(t, extractJobSection(lock, "conclusion"), structuralDiffsJobName)
 		})
 	}
+}
+
+func TestStructuralDiffJobBash(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "workflow.md")
+	const source = `---
+on: workflow_dispatch
+strict: false
+engine: claude
+tools:
+  lsp:
+    languages: [bash]
+    agent: false
+    structural-diffs: true
+runtimes:
+  node:
+    run-install-scripts: true
+    cooldown: false
+---
+Review shell changes.
+`
+	require.NoError(t, os.WriteFile(file, []byte(source), 0o600))
+	require.NoError(t, NewCompiler(WithVersion("dev")).CompileWorkflow(file))
+	raw, err := os.ReadFile(stringutil.MarkdownToLockFile(file))
+	require.NoError(t, err)
+	agent := extractJobSection(string(raw), "agent")
+	analysis := extractJobSection(string(raw), structuralDiffsJobName)
+	assert.NotContains(t, agent, "Install Bash LSP dependencies")
+	assert.Contains(t, agent, "Upload structural diff snapshots")
+
+	install := fmt.Sprintf(`/install_bash_lsp_analysis.sh" %x %x`, sha256.Sum256(setup.BashLSPManifest), sha256.Sum256(setup.BashLSPLock))
+	require.Contains(t, analysis, install)
+	require.Contains(t, analysis, "Download structural diff snapshots")
+	assert.Less(t, strings.Index(analysis, install), strings.Index(analysis, "Download structural diff snapshots"))
+	assert.Contains(t, analysis, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
+	assert.Contains(t, analysis, "NPM_CONFIG_MIN_RELEASE_AGE:")
+	assert.NotContains(t, analysis, "npm install -g")
+	_, encodedLanguages, found := strings.Cut(analysis, "GH_AW_LSP_LANGUAGES: ")
+	require.True(t, found)
+	languages, err := strconv.Unquote(strings.SplitN(encodedLanguages, "\n", 2)[0])
+	require.NoError(t, err)
+	for _, ext := range []string{".bash", ".command", ".sh"} {
+		assert.Contains(t, languages, fmt.Sprintf(`"extension":"%s","languageId":"shellscript","command":"/usr/bin/env"`, ext))
+	}
+	assert.Contains(t, languages, `"SHELLCHECK_PATH=","SHFMT_PATH="`)
+	assert.Contains(t, languages, `"/usr/local/bin/node","--permission","--allow-fs-read=/tools/bash-lsp","/tools/bash-lsp/node_modules/bash-language-server/out/cli.js","start"`)
 }

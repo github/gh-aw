@@ -1,0 +1,10 @@
+{
+  "name": "gh-aw-bash-lsp",
+  "private": true,
+  "dependencies": {
+    "bash-language-server": "5.4.0"
+  },
+  "overrides": {
+    "minimatch": "11.0.8"
+  }
+}
