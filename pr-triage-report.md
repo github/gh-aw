@@ -1,5 +1,5 @@
 ### Executive totals
-- Scanned open PRs: 15
+- Scanned open PRs: 29
 - Eligible app/github-copilot PRs: 0
 - PRs skipped by 1-hour cooldown: 0
 - Auto-merge candidates: 0
