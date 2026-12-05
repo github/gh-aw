@@ -3116,6 +3116,12 @@ test.describe("reusable runtime", () => {
     await pick.getByRole("button", { name: "All", exact: true }).click();
     await expect(download).toBeEnabled();
     await expect(dialog.locator(".shr-pdf-s")).toHaveText("");
+    // Current ticks the slide the deck shows and nothing else
+    await pick.getByRole("button", { name: "Current", exact: true }).click();
+    await expect(summary).toHaveText("Slides1 of 5");
+    await expect(pick.getByRole("checkbox", { name: "Beta", exact: true })).toBeChecked();
+    await expect(alpha).not.toBeChecked();
+    await pick.getByRole("button", { name: "All", exact: true }).click();
     // a new slide choice starts with all of its slides ticked
     await pick.getByRole("checkbox", { name: "Hello", exact: true }).uncheck();
     await dialog.locator("#shr-tour").selectOption("tour=part");
