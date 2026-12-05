@@ -179,15 +179,20 @@ export const noPathStartsWithoutSeparatorRule = createRule({
       return node?.type === "Literal" && node.value === 0;
     }
 
-    function isKnownArray(node: TSESTree.Node, seen = new Set<TSESTree.Node>()): boolean {
-      if (node.type === "ArrayExpression") return true;
+    function isKnownString(node: TSESTree.Node, seen = new Set<TSESTree.Node>()): boolean {
+      if ((node.type === "Literal" && typeof node.value === "string") || node.type === "TemplateLiteral" || pathCallMethod(node)) return true;
       if (node.type !== "Identifier" || seen.has(node)) return false;
       const variable = ASTUtils.findVariable(sourceCode.getScope(node), node);
       if (!variable || variable.defs.length !== 1 || variable.references.some(ref => ref.isWrite() && !ref.init)) return false;
       const def = variable.defs[0];
       if (def.type !== "Variable" || !def.node.init || seen.has(def.node)) return false;
       seen.add(def.node);
-      return isKnownArray(def.node.init, seen);
+      if (def.node.id.type === "Identifier") return isKnownString(def.node.init, seen);
+      if (def.node.id.type !== "ArrayPattern" || def.node.init.type !== "ArrayExpression") return false;
+      const index = def.node.id.elements.findIndex(element => element?.type === "Identifier" && element.name === node.name);
+      if (index < 0 || def.node.init.elements.slice(0, index + 1).some(element => element?.type === "SpreadElement")) return false;
+      const element = def.node.init.elements[index];
+      return element != null && element.type !== "SpreadElement" && isKnownString(element, seen);
     }
 
     function isNativeStartsWith(node: TSESTree.Node): boolean {
@@ -226,15 +231,16 @@ export const noPathStartsWithoutSeparatorRule = createRule({
       },
       BinaryExpression(node) {
         if (!["===", "!==", "==", "!="].includes(node.operator)) return;
-        for (const [call, compared] of [
+        for (const [operand, compared] of [
           [node.left, node.right],
           [node.right, node.left],
         ]) {
+          const call = operand.type === "ChainExpression" ? operand.expression : operand;
           if (call.type !== "CallExpression" || call.callee.type !== "MemberExpression") continue;
           const method = memberName(call.callee);
           if (
             isZero(compared) &&
-            !isKnownArray(call.callee.object) &&
+            isKnownString(call.callee.object) &&
             ((method === "indexOf" && (call.arguments.length === 1 || (call.arguments.length === 2 && isZero(call.arguments[1])))) || (method === "lastIndexOf" && call.arguments.length === 2 && isZero(call.arguments[1])))
           ) {
             reportPrefix(call.arguments[0]);

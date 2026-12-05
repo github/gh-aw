@@ -134,14 +134,17 @@ describe("no-path-startswith-without-separator", () => {
       (root: string) => `String["prototype"]["startsWith"]["call"](dest, ${root})`,
       ...["===", "!==", "==", "!="].flatMap(operator => [
         (root: string) => `dest.indexOf(${root}) ${operator} 0`,
+        (root: string) => `dest?.indexOf(${root}) ${operator} 0`,
         (root: string) => `0 ${operator} dest.indexOf(${root}, 0)`,
         (root: string) => `dest.lastIndexOf(${root}, 0) ${operator} 0`,
+        (root: string) => `dest?.lastIndexOf(${root}, 0) ${operator} 0`,
         (root: string) => `0 ${operator} dest.lastIndexOf(${root}, 0)`,
         (root: string) => `dest.slice(0, (${root}).length) ${operator} ${root}`,
+        (root: string) => `dest?.slice(0, (${root}).length) ${operator} ${root}`,
         (root: string) => `${root} ${operator} dest.slice(0, (${root}).length)`,
       ]),
     ];
-    const prelude = `const path = require("path"); const root = path.resolve(base);`;
+    const prelude = `const path = require("path"); const root = path.resolve(base); const dest = path.resolve(target);`;
     ruleTester.run("no-path-startswith-without-separator", noPathStartsWithoutSeparatorRule, {
       valid: [
         ...checks.flatMap(check => ["root + path.sep", "path.join(base, path.sep)", "path.normalize('/repo/')", "path.resolve('/')", "'prefix'"].map(root => `${prelude} ${check(root)};`)),
@@ -155,6 +158,13 @@ describe("no-path-startswith-without-separator", () => {
           `[root].lastIndexOf(path.resolve(base), 0) === 0`,
           `const roots = [root]; const alias = roots; alias.indexOf(root) === 0`,
           `const roots = [root]; roots.lastIndexOf(root, 0) !== 0`,
+          `allowedRoots.indexOf(path.resolve(candidate)) === 0`,
+          `allowedRoots?.lastIndexOf(path.resolve(candidate), 0) === 0`,
+          `let value = []; value = input; value.indexOf(root) === 0`,
+          `let a = b; let b = a; a.indexOf(root) === 0`,
+          `const [value] = [unknown]; value.indexOf(root) === 0;`,
+          `const [...value] = ['a']; value.indexOf(root) === 0;`,
+          `const [value] = [...values, 'a']; value.indexOf(root) === 0;`,
           `dest.slice(1, root.length) === root`,
           `dest.slice(0, other.length) === root`,
           `dest.slice(0, root.length + 1) === root`,
@@ -164,13 +174,13 @@ describe("no-path-startswith-without-separator", () => {
           `function f(String) { return String.prototype.startsWith.call(dest, root); }`,
           `String = other; String.prototype.startsWith.call(dest, root)`,
         ].map(code => `${prelude} ${code};`),
-        ...checks.map(check => `const path = require("other"); const root = path.resolve(base); ${check("root")};`),
+        ...checks.map(check => `const path = require("other"); const root = path.resolve(base); const dest = "value"; ${check("root")};`),
       ],
       invalid: [
         ...checks.flatMap(check =>
           ["root", "path.resolve(base)", "path.join(base, 'child')", "path.normalize(base)"].map(root => ({
             code: `${prelude} ${check(root)};`,
-            errors: [{ messageId: "noBarePathPrefix", suggestions: root === "root" || check(root).includes(".slice(") ? 0 : 1 }],
+            errors: [{ messageId: "noBarePathPrefix", suggestions: root === "root" || check(root).includes("slice(") ? 0 : 1 }],
           }))
         ),
         {
@@ -178,11 +188,18 @@ describe("no-path-startswith-without-separator", () => {
           errors: [{ messageId: "noBarePathPrefix", suggestions: 0 }],
         },
         {
-          code: `${prelude} let dest = []; dest = input; dest.indexOf(root) === 0;`,
-          errors: [{ messageId: "noBarePathPrefix", suggestions: 0 }],
+          code: `${prelude} const [value] = ['/work/repo-evil']; value.indexOf(root) === 0; value.lastIndexOf(root, 0) === 0;`,
+          errors: [
+            { messageId: "noBarePathPrefix", suggestions: 0 },
+            { messageId: "noBarePathPrefix", suggestions: 0 },
+          ],
         },
         {
-          code: `${prelude} let a = b; let b = a; a.indexOf(root) === 0;`,
+          code: `${prelude} const value = '/work/repo-evil'; const alias = value; alias.indexOf(path.resolve(base)) === 0;`,
+          errors: [{ messageId: "noBarePathPrefix", suggestions: 1 }],
+        },
+        {
+          code: `${prelude} path.resolve(target)?.indexOf(root) === 0;`,
           errors: [{ messageId: "noBarePathPrefix", suggestions: 0 }],
         },
       ],
