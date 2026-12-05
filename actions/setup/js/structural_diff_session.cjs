@@ -5,16 +5,13 @@ const path = require("node:path");
 const { isDeepStrictEqual } = require("node:util");
 const { readBoundedRegularFile } = require("./validate_recovery_envelopes.cjs");
 const { collectArtifactSecretValues, redactManifestValue } = require("./safe_output_manifest.cjs");
+const { MAX_ARTIFACT_BYTES, MAX_FILES, MAX_EDITS_PER_FILE, MAX_PUBLISHED_EDITS, MAX_GROUPS } = require("./structural_diff_limits.cjs");
 
 /** @typedef {import("./types/agent_session").SessionEvent} SessionEvent */
 /** @typedef {import("./types/unified_session").StructuralDiffCoverageData} StructuralDiffCoverageData */
 /** @typedef {Extract<StructuralDiffCoverageData, { reason: string }>["reason"]} UnavailableReason */
 
 const ARTIFACT_FILE = "structural-diffs.json";
-const MAX_ARTIFACT_BYTES = 512 * 1024;
-const MAX_FILES = 64;
-const MAX_EDITS = 16;
-const MAX_OCCURRENCES = MAX_FILES * MAX_EDITS;
 const PATH_ID = /^p1:[a-f0-9]{64}(?![\s\S])/;
 const FINGERPRINT = /^s1:[a-f0-9]{64}(?![\s\S])/;
 /** @type {readonly import("./types/unified_session").StructuralDiffOperation[]} */
@@ -73,7 +70,7 @@ function projectObservation(source) {
     !projectedMode ||
     !(projectedMode === "unavailable" ? fingerprint === null : matches(FINGERPRINT, fingerprint)) ||
     !Array.isArray(edits) ||
-    edits.length > MAX_EDITS ||
+    edits.length > MAX_EDITS_PER_FILE ||
     !isCount(omittedEdits) ||
     (projectedMode === "unavailable" && (edits.length !== 0 || omittedEdits !== 0))
   )
@@ -101,7 +98,7 @@ function projectGroup(source) {
     !projectedOperation ||
     !isCount(occurrences) ||
     occurrences < 2 ||
-    occurrences > MAX_OCCURRENCES ||
+    occurrences > MAX_PUBLISHED_EDITS ||
     !Array.isArray(pathIds) ||
     pathIds.length < 2 ||
     pathIds.length > Math.min(MAX_FILES, occurrences) ||
@@ -164,7 +161,7 @@ function projectArtifact(source) {
     !Array.isArray(observations) ||
     observations.length > MAX_FILES ||
     !Array.isArray(groups) ||
-    groups.length > MAX_FILES ||
+    groups.length > MAX_GROUPS ||
     summary.groups !== groups.length ||
     summary.inputFiles !== observations.length + summary.unchangedFiles + summary.skippedFiles ||
     (result.status === "unavailable" && (observations.length !== 0 || groups.length !== 0))
@@ -175,9 +172,11 @@ function projectArtifact(source) {
   const paths = new Set();
   const editsByFingerprint = new Map();
   const filesByMode = { structural: 0, mixed: 0, textual: 0, unavailable: 0 };
+  let remainingEdits = MAX_PUBLISHED_EDITS;
   for (const observation of observations) {
     const data = projectObservation(observation);
-    if (!data || paths.has(data.pathId)) return undefined;
+    if (!data || paths.has(data.pathId) || data.edits.length > remainingEdits) return undefined;
+    remainingEdits -= data.edits.length;
     paths.add(data.pathId);
     filesByMode[data.mode]++;
     events.push({ type: "structural_diff.observation", data });

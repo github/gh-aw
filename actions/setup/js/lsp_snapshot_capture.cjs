@@ -4,10 +4,9 @@ const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const path = require("node:path");
 const { readGuardedFile, writeGuardedFile } = require("./symlink_guard.cjs");
+const { MAX_FILE_BYTES, MAX_FILES } = require("./structural_diff_limits.cjs");
 
-const MAX_FILES = 64;
 const MAX_WORKTREE_FILES = 10000;
-const MAX_FILE_BYTES = 256 * 1024;
 const MAX_WORKTREE_BYTES = 32 * 1024 * 1024;
 const MAX_TRANSFER_BYTES = 4 * 1024 * 1024;
 const SNAPSHOT_TIMEOUT_MS = 15000;
@@ -155,4 +154,4 @@ function capture({ phase, languages, workspace, runnerTemp }, { warn, info }) {
   if (transfer.status === "ready") info(`Structural diff snapshots: selected ${transfer.changes.length} changed file(s); omitted ${transfer.skippedFiles}`);
 }
 
-module.exports = { capture, collectChanges, localGitOptions, MAX_FILE_BYTES, MAX_FILES, MAX_TRANSFER_BYTES };
+module.exports = { capture, collectChanges, localGitOptions, MAX_TRANSFER_BYTES };

@@ -4,12 +4,9 @@
 // https://arxiv.org/html/2612.06202v1#S4.SS1. This implementation uses standard LSP
 // evidence and does not reproduce Compose's AST grouping or LLM clustering.
 const { createHash } = require("node:crypto");
+const { MAX_FILES, MAX_FILE_BYTES, MAX_EDITS_PER_FILE, MAX_PUBLISHED_EDITS, MAX_GROUPS } = require("./structural_diff_limits.cjs");
 
 const VERSION = 1;
-const MAX_FILES = 64;
-const MAX_EDITS = 16;
-const MAX_GROUPS = 64;
-const MAX_TEXT = 262144;
 const MAX_ENTRIES = 4096;
 const MAX_DEPTH = 32;
 const FEATURES = /** @type {const} */ ["symbols", "semanticTokens", "selectionRanges", "references"];
@@ -45,7 +42,7 @@ function lowerBound(length, test) {
 }
 
 function document(text) {
-  if (typeof text !== "string" || text.length > MAX_TEXT) return null;
+  if (typeof text !== "string" || Buffer.byteLength(text) > MAX_FILE_BYTES) return null;
   const starts = [0];
   const ends = [];
   for (const newline of text.matchAll(/\r\n|\r|\n/g)) {
@@ -310,7 +307,7 @@ function editShape(before, after, a, b, c, d, evidence) {
   return evidence.includes("symbols") ? [kinds(before, a, b), kinds(after, c, d)] : evidence.length ? "localized" : "textual";
 }
 
-function observe(change, pathId, coverage) {
+function observe(change, pathId, coverage, maxEdits) {
   const before = snapshot(change.before, coverage);
   const after = snapshot(change.after, coverage);
   const operation = change.before === null ? "added" : change.after === null ? "deleted" : "modified";
@@ -335,7 +332,7 @@ function observe(change, pathId, coverage) {
       evidence,
     };
     fileHash.update(JSON.stringify(edit));
-    if (observation.edits.length < MAX_EDITS) observation.edits.push(edit);
+    if (observation.edits.length < maxEdits) observation.edits.push(edit);
     else observation.omittedEdits++;
   }
   observation.mode = structural ? (textual ? "mixed" : "structural") : "textual";
@@ -399,12 +396,15 @@ function diffStructuralSnapshots(changes) {
       paths.set(path, change);
     }
   }
-  for (const [path, change] of paths) {
+  let remainingEdits = MAX_PUBLISHED_EDITS;
+  // Choose retained detail in stable path order even when the input is reordered.
+  for (const [path, change] of [...paths].sort(([a], [b]) => compare(a, b))) {
     if (!change) continue;
-    const result = observe(change, `p${VERSION}:${digest("path", path)}`, coverage);
+    const result = observe(change, `p${VERSION}:${digest("path", path)}`, coverage, Math.min(MAX_EDITS_PER_FILE, remainingEdits));
     if (result) {
       observations.push(result);
       summary[`${result.mode}Files`]++;
+      remainingEdits -= result.edits.length;
     } else {
       summary.unchangedFiles++;
     }

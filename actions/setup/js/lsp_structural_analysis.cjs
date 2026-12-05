@@ -5,7 +5,8 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { collectLspEvidence } = require("./lsp_client.cjs");
 const { diffStructuralSnapshots } = require("./lsp_structural_diff.cjs");
-const { MAX_FILE_BYTES, MAX_FILES, MAX_TRANSFER_BYTES } = require("./lsp_snapshot_capture.cjs");
+const { MAX_TRANSFER_BYTES } = require("./lsp_snapshot_capture.cjs");
+const { MAX_FILE_BYTES, MAX_FILES, MAX_ARTIFACT_BYTES } = require("./structural_diff_limits.cjs");
 const { readGuardedFile, writeGuardedFile } = require("./symlink_guard.cjs");
 
 const DEADLINE_MS = 90000;
@@ -213,7 +214,13 @@ async function main() {
     },
     { warn: message => console.log(`::warning::${message}`) }
   );
-  writeGuardedFile(path.join(runnerTemp, "gh-aw-lsp-result/structural-diffs.json"), Buffer.from(JSON.stringify(result)));
+  const bytes = Buffer.from(JSON.stringify(result));
+  if (bytes.length > MAX_ARTIFACT_BYTES) {
+    console.error("::error::Structural diff report exceeds the artifact size limit");
+    process.exitCode = 1;
+    return;
+  }
+  writeGuardedFile(path.join(runnerTemp, "gh-aw-lsp-result/structural-diffs.json"), bytes);
   console.log(analysisLogSummary(result));
 }
 

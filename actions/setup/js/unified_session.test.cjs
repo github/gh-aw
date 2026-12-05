@@ -49,6 +49,7 @@ describe("Unified conclusion session", () => {
 
   describe("structural diff evidence", () => {
     const { diffStructuralSnapshots } = req("./lsp_structural_diff.cjs");
+    const { MAX_ARTIFACT_BYTES, MAX_FILES, MAX_EDITS_PER_FILE, MAX_PUBLISHED_EDITS, MAX_GROUPS } = req("./structural_diff_limits.cjs");
     const pathId = `p1:${"1".repeat(64)}`;
     const secondPathId = `p1:${"4".repeat(64)}`;
     const fingerprint = `s1:${"2".repeat(64)}`;
@@ -138,10 +139,43 @@ describe("Unified conclusion session", () => {
       expect(structuralEvents(persist(options).events)).toMatchObject([{ type: "structural_diff.coverage", data: { status: "unavailable", capture: { skippedFiles: 1 } } }]);
     });
 
+    it("bounds worst-case structural evidence in the emitted JSONL and rejects over-budget edit counts", () => {
+      const id = (prefix, index) => `${prefix}1:${index.toString(16).padStart(64, "0")}`;
+      const artifact = contents();
+      artifact.observations = Array.from({ length: MAX_FILES }, (_, index) => {
+        const edits =
+          index < MAX_PUBLISHED_EDITS / MAX_EDITS_PER_FILE
+            ? Array.from({ length: MAX_EDITS_PER_FILE }, (_, edit) => ({
+                operation: "modified",
+                fingerprint: id("s", (index % 4) * MAX_EDITS_PER_FILE + edit),
+                evidence: ["symbols", "semanticTokens", "selectionRanges", "references"],
+              }))
+            : [];
+        return { pathId: id("p", index), change: "modified", mode: "structural", fingerprint: id("s", index), edits, omittedEdits: edits.length ? 0 : MAX_EDITS_PER_FILE };
+      });
+      artifact.groups = Array.from({ length: MAX_GROUPS }, (_, index) => {
+        const fingerprint = id("s", index);
+        const pathIds = artifact.observations.filter(file => file.edits.some(edit => edit.fingerprint === fingerprint)).map(file => file.pathId);
+        return { operation: "modified", fingerprint, occurrences: pathIds.length, pathIds };
+      });
+      Object.assign(artifact.summary, { inputFiles: MAX_FILES, structuralFiles: MAX_FILES, mixedFiles: 0, unavailableFiles: 0, groups: MAX_GROUPS });
+      const baseline = persist().text;
+      const options = { structuralDiffs: { directory: directory() } };
+      expect(Buffer.byteLength(JSON.stringify(artifact))).toBeLessThan(MAX_ARTIFACT_BYTES);
+      write("analysis-download/structural-diffs.json", artifact);
+      const published = persist(options);
+      expect(structuralEvents(published.events)).toHaveLength(1 + MAX_FILES + MAX_GROUPS);
+      expect(Buffer.byteLength(published.text) - Buffer.byteLength(baseline)).toBeLessThanOrEqual(144 * 1024);
+
+      artifact.observations.at(-1).edits.push({ operation: "modified", fingerprint: id("s", 999), evidence: ["symbols"] });
+      write("analysis-download/structural-diffs.json", artifact);
+      expect(structuralEvents(persist(options).events).map(event => event.data)).toEqual([{ version: 1, status: "unavailable", reason: "invalid_artifact" }]);
+    });
+
     it.each([
       ["absent", "missing_artifact", () => fs.mkdirSync(directory())],
       ["malformed JSON", "invalid_artifact", () => write("analysis-download/structural-diffs.json", "SECRET_ARTIFACT{")],
-      ["oversized", "invalid_artifact", () => write("analysis-download/structural-diffs.json", JSON.stringify(contents()).padEnd(512 * 1024 + 1))],
+      ["oversized", "invalid_artifact", () => write("analysis-download/structural-diffs.json", JSON.stringify(contents()).padEnd(MAX_ARTIFACT_BYTES + 1))],
       [
         "symlink",
         "invalid_artifact",

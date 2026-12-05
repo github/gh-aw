@@ -19,6 +19,8 @@ Standard [LSP](https://microsoft.github.io/language-server-protocol/) can expose
 
 The pure differencer compares the frozen before and after inputs plus the collected evidence. It emits edit occurrences, coverage counters, and groups of matching structural edit fingerprints. A matching fingerprint is a review lead, not proof of semantic equivalence. When LSP evidence is missing, textual fallback is explicitly labeled and is not treated as structural evidence. The Unified Agent Session records the report provenance and coverage so consumers can distinguish no changes from incomplete analysis.
 
+Capture accepts up to 256 KiB of UTF-8 per file side and transfers up to 4 MiB of snapshots for at most 64 files. The report is capped at 128 KiB, 16 published edits per file, 384 published edits per run, and 64 groups. Reaching an edit budget preserves file observations and fingerprints; omission counts show where detail was dropped. Groups count only retained edits. A report that exceeds the intake limits is marked unavailable without affecting the rest of the session.
+
 ## References
 
 Pantazis Deligiannis, Rahee Ghosh Peshawaria, Gabriela Martinez Sanchez, and Galen Hunt. 2026. *Compose: Orchestrating Coding Agents for Large-Scale Multi-Repository Code Migrations*. arXiv:2612.06202v1. [doi:10.48550/arXiv.2612.06202](https://doi.org/10.48550/arXiv.2612.06202). See §4.1, “Deterministic edit grouping,” and the [Compose implementation](https://github.com/microsoft/compose).

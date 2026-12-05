@@ -1,4 +1,5 @@
 const { diffStructuralSnapshots } = require("./lsp_structural_diff.cjs");
+const { MAX_FILE_BYTES, MAX_FILES, MAX_EDITS_PER_FILE, MAX_PUBLISHED_EDITS } = require("./structural_diff_limits.cjs");
 
 const position = (line, character) => ({ line, character });
 const range = (line, start, end) => ({ start: position(line, start), end: position(line, end) });
@@ -170,6 +171,8 @@ it("bounds oversized evidence, source, batches, and published edits without swal
   expect(bounded.coverage.symbols).toEqual({ available: 0, partial: 2, unsupported: 0, missing: 0 });
   expect(bounded.observations[0].mode).toBe("textual");
   expect(diffStructuralSnapshots([{ path, before: null, after: { text: "x".repeat(262145) } }]).summary).toMatchObject({ unavailableFiles: 1 });
+  expect(diffStructuralSnapshots([{ path, before: null, after: { text: "é".repeat(MAX_FILE_BYTES / 2) } }]).summary.textualFiles).toBe(1);
+  expect(diffStructuralSnapshots([{ path, before: null, after: { text: "é".repeat(MAX_FILE_BYTES / 2 + 1) } }]).summary.unavailableFiles).toBe(1);
   expect(diffStructuralSnapshots(Array(65).fill({ path, before: null, after: { text: "x" } })).summary).toMatchObject({ skippedFiles: 65 });
 
   const source = tail => ({
@@ -181,4 +184,18 @@ it("bounds oversized evidence, source, batches, and published edits without swal
   expect(truncated("first").edits).toHaveLength(16);
   expect(truncated("first").edits).toEqual(truncated("second").edits);
   expect(truncated("first").fingerprint).not.toBe(truncated("second").fingerprint);
+});
+
+it("keeps every file observation but caps the run-wide edit detail and groups only retained edits", () => {
+  const lines = Array.from({ length: MAX_EDITS_PER_FILE }, (_, i) => `line ${i}`);
+  const after = { text: lines.join("\n"), symbols: lines.map((line, i) => symbol(line, i, line.length)) };
+  const changes = Array.from({ length: MAX_FILES }, (_, i) => ({ path: `file-${i}`, before: null, after }));
+  const report = diffStructuralSnapshots(changes);
+  expect(diffStructuralSnapshots([...changes].reverse())).toEqual(report);
+  expect(report.observations).toHaveLength(MAX_FILES);
+  expect(report.observations.reduce((sum, file) => sum + file.edits.length, 0)).toBe(MAX_PUBLISHED_EDITS);
+  expect(report.observations.reduce((sum, file) => sum + file.omittedEdits, 0)).toBe(MAX_FILES * MAX_EDITS_PER_FILE - MAX_PUBLISHED_EDITS);
+  expect(report.groups).toHaveLength(MAX_EDITS_PER_FILE);
+  expect(report.groups.every(group => group.occurrences === MAX_PUBLISHED_EDITS / MAX_EDITS_PER_FILE)).toBe(true);
+  expect(new Set(report.observations.map(file => file.fingerprint)).size).toBe(1);
 });
