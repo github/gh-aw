@@ -17,6 +17,8 @@ A separate compiler-owned GitHub-hosted Linux job installs the built-in servers 
 
 Standard [LSP](https://microsoft.github.io/language-server-protocol/) can expose document symbols, semantic tokens, selection ranges, and selected same-document references. It does not expose a complete abstract syntax tree or a stable cross-version node identity. Results vary by server and by document context; a server can support a method without providing useful evidence for an isolated file. Cross-file resolution, project-specific types, and precise rename or move detection are not guaranteed.
 
+For Bash (`.sh`, `.bash`, `.command`), the pinned server can report function symbols and same-document references. It does not provide semantic tokens or selection ranges. Analysis parses the snapshot text without running the script, ShellCheck, or shfmt.
+
 Ruby's Solargraph integration is agent-only. Its agent installer pins the server release, not the full gem dependency set or the Ruby ABI for native extensions. Solargraph workspace indexing can also evaluate gemspecs, inspect Bundler manifests, and load configured plugins. None of that project context is available to structural analysis.
 
 The pure differencer compares the frozen before and after inputs plus the collected evidence. It emits edit occurrences, coverage counters, and groups of matching structural edit fingerprints. A matching fingerprint is a review lead, not proof of semantic equivalence. When LSP evidence is missing, textual fallback is explicitly labeled and is not treated as structural evidence. The Unified Agent Session records the report provenance and coverage so consumers can distinguish no changes from incomplete analysis.
