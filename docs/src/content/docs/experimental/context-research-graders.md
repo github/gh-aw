@@ -62,7 +62,9 @@ are unchanged.
 Repetition compares canonical tool identity and deterministically ordered
 arguments. Windows count completed task actions within one agent conversation;
 explicit polling, retries, and history calls are excluded. This measures
-potential repeated work, not forgetting caused by compaction.
+potential repeated work, not forgetting caused by compaction. Windows stop at
+the adjacent successful compaction. Recall counts an attempt only before the
+window's final task completion or next compaction, whichever comes first.
 
 ## Historical memory
 
@@ -123,6 +125,7 @@ Siru Ouyang, Greg Heinrich, and Pavlo Molchanov. *You don't need long
 context*. NVIDIA technical report, November 3, 2026.
 [arXiv:2611.05306v1](https://arxiv.org/abs/2611.05306v1);
 [full text](https://arxiv.org/html/2611.05306v1);
+[PDF](https://arxiv.org/pdf/2611.05306v1);
 [DOI](https://doi.org/10.48550/arXiv.2611.05306).
 The report directly measures peak and total conversation length, compaction
 counts, task accuracy, and hardware inference behavior. The adapted GH-AW
@@ -134,6 +137,7 @@ Lossless, Index-Free Memory for Long-Horizon LLM Agents*. University of
 Southern California, November 18, 2026.
 [arXiv:2611.25123v1](https://arxiv.org/abs/2611.25123v1);
 [full text](https://arxiv.org/html/2611.25123v1);
+[PDF](https://arxiv.org/pdf/2611.25123v1);
 [DOI](https://doi.org/10.48550/arXiv.2611.25123).
 The paper measures benchmark accuracy, processed model tokens, and LLM
 calls, and reports grep call volume and episode runtime. Those measures are
