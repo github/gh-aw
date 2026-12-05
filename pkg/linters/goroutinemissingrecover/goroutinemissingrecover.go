@@ -54,7 +54,7 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 
 		var call *ast.FuncLit
-		switch fun := unwrapParens(goStmt.Call.Fun).(type) {
+		switch fun := astutil.UnwrapParenExpr(goStmt.Call.Fun).(type) {
 		case *ast.FuncLit:
 			call = fun
 		case *ast.Ident:
@@ -90,7 +90,7 @@ func indexLocalFuncLiterals(pass *analysis.Pass) map[*types.Var]*ast.FuncLit {
 	literals := make(map[*types.Var]*ast.FuncLit)
 	mutable := make(map[*types.Var]bool)
 	record := func(name ast.Expr, value ast.Expr) {
-		ident, ok := unwrapParens(name).(*ast.Ident)
+		ident, ok := astutil.UnwrapParenExpr(name).(*ast.Ident)
 		if !ok {
 			return
 		}
@@ -104,7 +104,7 @@ func indexLocalFuncLiterals(pass *analysis.Pass) map[*types.Var]*ast.FuncLit {
 		if !astutil.IsLocalObject(variable) {
 			return
 		}
-		if literal, ok := unwrapParens(value).(*ast.FuncLit); ok {
+		if literal, ok := astutil.UnwrapParenExpr(value).(*ast.FuncLit); ok {
 			literals[variable] = literal
 		}
 	}
@@ -138,19 +138,6 @@ func indexLocalFuncLiterals(pass *analysis.Pass) map[*types.Var]*ast.FuncLit {
 	return literals
 }
 
-// unwrapParens removes any surrounding *ast.ParenExpr nodes, returning the
-// innermost non-parenthesised expression. This handles the rare but valid
-// syntax `go (func() { ... })()`.
-func unwrapParens(expr ast.Expr) ast.Expr {
-	for {
-		p, ok := expr.(*ast.ParenExpr)
-		if !ok {
-			return expr
-		}
-		expr = p.X
-	}
-}
-
 // hasTopLevelRecoverDefer reports whether body contains a top-level defer
 // statement whose deferred function calls recover() directly. Per the Go
 // spec, recover() stops a panic when it is called directly by the deferred
@@ -168,7 +155,7 @@ func hasTopLevelRecoverDefer(body *ast.BlockStmt, typesInfo *types.Info, funcBod
 			continue
 		}
 		// Unwrap parentheses: defer (func() { ... })() is valid Go.
-		fun := unwrapParens(deferStmt.Call.Fun)
+		fun := astutil.UnwrapParenExpr(deferStmt.Call.Fun)
 		if fn, ok := fun.(*ast.FuncLit); ok {
 			if containsRecoverCall(fn.Body, typesInfo) {
 				return true
@@ -233,9 +220,9 @@ func resolveFuncBody(fun ast.Expr, typesInfo *types.Info, funcBodies map[*types.
 		return nil, false
 	case *ast.IndexExpr:
 		// Explicit instantiation of a generic function: f[T].
-		return resolveFuncBody(unwrapParens(target.X), typesInfo, funcBodies)
+		return resolveFuncBody(astutil.UnwrapParenExpr(target.X), typesInfo, funcBodies)
 	case *ast.IndexListExpr:
-		return resolveFuncBody(unwrapParens(target.X), typesInfo, funcBodies)
+		return resolveFuncBody(astutil.UnwrapParenExpr(target.X), typesInfo, funcBodies)
 	default:
 		return nil, false
 	}

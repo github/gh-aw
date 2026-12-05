@@ -87,7 +87,7 @@ func analyzeBlockStatements(pass *analysis.Pass, stmts, following []ast.Stmt, ge
 			return true
 		})
 
-		forStmt, ok := unlabeledStmt(stmt).(*ast.ForStmt)
+		forStmt, ok := astutil.UnlabeledStmt(stmt).(*ast.ForStmt)
 		if !ok {
 			continue
 		}
@@ -116,18 +116,6 @@ func analyzeBlockStatements(pass *analysis.Pass, stmts, following []ast.Stmt, ge
 			End:     forStmt.End(),
 			Message: "Scanner loop does not check Err() after completion; read errors may be silently dropped",
 		})
-	}
-}
-
-// unlabeledStmt strips any labels (e.g. "outer:") from stmt so that labeled
-// loops are analyzed the same way as unlabeled ones.
-func unlabeledStmt(stmt ast.Stmt) ast.Stmt {
-	for {
-		labeled, ok := stmt.(*ast.LabeledStmt)
-		if !ok {
-			return stmt
-		}
-		stmt = labeled.Stmt
 	}
 }
 

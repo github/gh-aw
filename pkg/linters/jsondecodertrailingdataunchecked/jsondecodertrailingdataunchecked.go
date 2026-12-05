@@ -111,7 +111,7 @@ func collectDecoderCalls(pass *analysis.Pass, body *ast.BlockStmt) (map[ast.Node
 		}
 		selector, ok := astutil.UnwrapParenExpr(call.Fun).(*ast.SelectorExpr)
 		if !ok || (selector.Sel.Name != "Decode" && selector.Sel.Name != "Token") ||
-			!isJSONDecoder(pass, selector.X) {
+			!astutil.IsJSONDecoder(pass, selector.X) {
 			return true
 		}
 		construction := inMemoryDecoderConstruction(pass, body, selector.X, call.Pos())
@@ -206,18 +206,6 @@ func isInMemoryNewDecoder(pass *analysis.Pass, decoder *ast.CallExpr) bool {
 func isPackageCall(pass *analysis.Pass, call *ast.CallExpr, pkgPath, funcName string) bool {
 	actualPkgPath, actualFuncName, ok := astutil.PackageCall(pass, call)
 	return ok && actualPkgPath == pkgPath && actualFuncName == funcName
-}
-
-func isJSONDecoder(pass *analysis.Pass, expr ast.Expr) bool {
-	t := pass.TypesInfo.TypeOf(expr)
-	if t == nil {
-		return false
-	}
-	if pointer, ok := t.(*types.Pointer); ok {
-		t = pointer.Elem()
-	}
-	named, ok := types.Unalias(t).(*types.Named)
-	return ok && named.Obj().Name() == "Decoder" && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "encoding/json"
 }
 
 func decodeChecksEOF(pass *analysis.Pass, body *ast.BlockStmt, call *ast.CallExpr, parents map[ast.Node]ast.Node) bool {
@@ -389,14 +377,9 @@ func rejectsWithNonNilError(pass *analysis.Pass, block *ast.BlockStmt) bool {
 		}
 	case *ast.ExprStmt:
 		call, ok := astutil.UnwrapParenExpr(last.X).(*ast.CallExpr)
-		return ok && isBuiltinCall(pass, call, "panic")
+		return ok && astutil.IsBuiltinCall(pass, call, "panic")
 	}
 	return false
-}
-
-func isBuiltinCall(pass *analysis.Pass, call *ast.CallExpr, name string) bool {
-	ident, ok := astutil.UnwrapParenExpr(call.Fun).(*ast.Ident)
-	return ok && ident.Name == name && pass.TypesInfo.Uses[ident] == types.Universe.Lookup(name)
 }
 
 func followsStraightLine(first, followup *ast.CallExpr, parents map[ast.Node]ast.Node) bool {
