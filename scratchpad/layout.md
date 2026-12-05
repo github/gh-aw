@@ -752,9 +752,9 @@ This specification is automatically maintained by the **Layout Specification Mai
 4. Updates this document with findings
 5. Creates a PR with the changes
 
-**Last extraction run**: 2026-05-25
-**Lock files analyzed**: 235
-**Patterns documented**: 430+
+- **Last extraction run**: 2026-05-25
+- **Lock files analyzed**: 235
+- **Patterns documented**: 430+
 
 ---
 

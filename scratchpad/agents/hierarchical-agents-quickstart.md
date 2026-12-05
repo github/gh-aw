@@ -1,6 +1,6 @@
 # Quick Start: Hierarchical Agents
 
-This guide explains the new meta-orchestrator agents and their operational usage.
+This guide explains the meta-orchestrator agents and their operational usage.
 
 ## What Are Meta-Orchestrators?
 
@@ -84,8 +84,8 @@ Meta-orchestrators are specialized workflows that oversee and coordinate other a
 # Agent Performance Report - Week of 2025-12-20
 
 ## Top Performers
-1. Campaign Manager (95/100) - High quality, good effectiveness
-2. CI Coach (90/100) - Clear outputs, high merge rate
+1. Campaign Manager (95/100) - Highest overall score
+2. CI Coach (90/100) - Second-highest overall score
 
 ## Needs Improvement
 1. Workflow X (45/100)
@@ -136,7 +136,7 @@ graph TD
 
 **How it helps:**
 - **Avoid duplicates:** Campaign Manager won't create an issue if Workflow Health Manager already did
-- **Better context:** Agent Performance Analyzer can see if a low-quality agent is in a failing workflow
+- **Shared context:** Agent Performance Analyzer can see if a low-quality agent is in a failing workflow
 - **Coordinated fixes:** All three can work together on systemic issues
 - **Trend tracking:** Historical data enables pattern recognition across runs
 
@@ -308,8 +308,8 @@ Track these to measure effectiveness:
 - Reduction in workflow failure rates
 - Improvement in agent quality scores
 - Fewer campaign conflicts
-- Faster issue resolution
-- Better resource utilization
+- Shorter time to resolve issues, measured against a prior baseline
+- Resource utilization measured against a prior baseline
 
 ## Requirements
 
@@ -330,4 +330,4 @@ These requirements are derived from the feature specifications in `scratchpad/ag
 
 ---
 
-**Remember:** Meta-orchestrators are here to help, not to replace human judgment. Use their insights to make better decisions, but always apply context and expertise when acting on recommendations.
+**Remember:** Meta-orchestrators produce recommendations; they do not replace human judgment. Apply context and expertise when acting on their recommendations.
