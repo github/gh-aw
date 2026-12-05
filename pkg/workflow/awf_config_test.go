@@ -11,55 +11,12 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestResolveAWFContainerAgentTimeoutMinutes(t *testing.T) {
-	defaultFallback := int(constants.DefaultAgenticWorkflowTimeout / time.Minute)
-
-	t.Run("uses numeric timeout-minutes when provided", func(t *testing.T) {
-		t.Setenv(compilerenv.DefaultTimeoutMinutes, "")
-		got := resolveAWFContainerAgentTimeoutMinutes(&WorkflowData{TimeoutMinutes: "timeout-minutes: 30"})
-		assert.Equal(t, 30, got)
-	})
-
-	t.Run("falls back to default when timeout-minutes is omitted", func(t *testing.T) {
-		t.Setenv(compilerenv.DefaultTimeoutMinutes, "")
-		tests := []struct {
-			name string
-			data *WorkflowData
-		}{
-			{name: "nil workflow data", data: nil},
-			{name: "empty timeout", data: &WorkflowData{}},
-		}
-
-		for _, tt := range tests {
-			t.Run(tt.name, func(t *testing.T) {
-				got := resolveAWFContainerAgentTimeoutMinutes(tt.data)
-				assert.Equal(t, defaultFallback, got)
-			})
-		}
-	})
-
-	t.Run("omits agentTimeout when timeout-minutes is an expression", func(t *testing.T) {
-		t.Setenv(compilerenv.DefaultTimeoutMinutes, "45")
-		// An expression cannot be evaluated at compile time, so no fixed inner
-		// timeout may override the expression-backed step timeout.
-		got := resolveAWFContainerAgentTimeoutMinutes(&WorkflowData{TimeoutMinutes: "timeout-minutes: ${{ inputs.timeout-minutes }}"})
-		assert.Zero(t, got)
-	})
-
-	t.Run("uses GH_AW_DEFAULT_TIMEOUT_MINUTES override when timeout-minutes is omitted", func(t *testing.T) {
-		t.Setenv(compilerenv.DefaultTimeoutMinutes, "45")
-		got := resolveAWFContainerAgentTimeoutMinutes(&WorkflowData{})
-		assert.Equal(t, 45, got)
-	})
-}
 
 func TestBuildAWFConfigJSON_HostedWebPolicy(t *testing.T) {
 	tests := []struct {
@@ -814,25 +771,46 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 		assert.Contains(t, jsonStr, `"enableTokenSteering":false`, "apiProxy should emit the sandbox token-steering override")
 	})
 
-	t.Run("token steering is disabled when max-ai-credits is negative", func(t *testing.T) {
-		config := AWFCommandConfig{
-			EngineName:     "copilot",
-			AllowedDomains: "github.com",
-			WorkflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
-					ID:           "copilot",
-					MaxAICredits: -1,
-				},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				},
-			},
+	t.Run("negative budget keeps modern timeout steering enabled", func(t *testing.T) {
+		enabled, disabled := true, false
+		tests := []struct {
+			name        string
+			version     string
+			override    *bool
+			want        bool
+			unsupported bool
+		}{
+			{name: "default AWF", want: true},
+			{name: "first modern AWF", version: "v0.29.12", want: true},
+			{name: "legacy AWF", version: "v0.29.11", want: false},
+			{name: "explicitly disabled", override: &disabled, want: false},
+			{name: "legacy explicitly enabled", version: "v0.29.11", override: &enabled, want: true},
+			{name: "unsupported AWF", version: "v0.25.43", override: &enabled, unsupported: true},
 		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				config := AWFCommandConfig{
+					EngineName:     "copilot",
+					AllowedDomains: "github.com",
+					WorkflowData: &WorkflowData{
+						EngineConfig: &EngineConfig{ID: "copilot", MaxAICredits: -1},
+						NetworkPermissions: &NetworkPermissions{
+							Firewall: &FirewallConfig{Enabled: true, Version: tt.version},
+						},
+						SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{TokenSteering: tt.override}},
+					},
+				}
 
-		jsonStr, err := BuildAWFConfigJSON(config)
-		require.NoError(t, err)
-		assert.Contains(t, jsonStr, `"enableTokenSteering":false`, "apiProxy should explicitly disable steering when max-ai-credits is negative")
-		assert.NotContains(t, jsonStr, `"maxAiCredits"`, "apiProxy should omit maxAiCredits when negative (disabled)")
+				jsonStr, err := BuildAWFConfigJSON(config)
+				require.NoError(t, err)
+				if tt.unsupported {
+					assert.NotContains(t, jsonStr, `"enableTokenSteering"`)
+				} else {
+					assert.Contains(t, jsonStr, fmt.Sprintf(`"enableTokenSteering":%t`, tt.want))
+				}
+				assert.NotContains(t, jsonStr, `"maxAiCredits"`, "negative budget is omitted")
+			})
+		}
 	})
 
 	t.Run("token steering is skipped for unsupported AWF versions", func(t *testing.T) {
@@ -2697,6 +2675,60 @@ func TestBuildAWFCommand_RuntimeMaxAICredits(t *testing.T) {
 				assert.JSONEq(t, `{"apiProxy":{"maxRuns":1,"maxAiCredits":`+tc.expected+`}}`, string(configJSON))
 			})
 		}
+	}
+}
+
+// T-AIC-PR-008 covers both sources of the disabled-budget sentinel through
+// the generated runtime configuration, including timeout steering.
+func TestBuildAWFCommand_DisabledBudgetKeepsTimeoutSteering(t *testing.T) {
+	for _, tt := range []struct {
+		name           string
+		configured     int64
+		runtimeCredits string
+	}{
+		{name: "frontmatter overrides runtime", configured: -1, runtimeCredits: "500"},
+		{name: "runtime variable", runtimeCredits: "-1"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			runnerTemp := t.TempDir()
+			require.NoError(t, os.MkdirAll(filepath.Join(runnerTemp, "gh-aw"), 0o755))
+			config := AWFCommandConfig{
+				EngineName:     "copilot",
+				AllowedDomains: "github.com",
+				WorkflowData: &WorkflowData{
+					TimeoutMinutes: "timeout-minutes: 30",
+					EngineConfig:   &EngineConfig{ID: "copilot", MaxAICredits: tt.configured},
+					NetworkPermissions: &NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true},
+					},
+				},
+			}
+			jsonStr, err := BuildAWFConfigJSON(config)
+			require.NoError(t, err)
+			script, _, found := strings.Cut(buildAWFConfigFileSetup(config, jsonStr), "\ncp ")
+			require.True(t, found)
+			cmd := exec.Command("bash", "-eu", "-c", script)
+			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "RUNNER_TEMP=" + runnerTemp, "GH_AW_MAX_AI_CREDITS=" + tt.runtimeCredits}
+			output, err := cmd.CombinedOutput()
+			require.NoError(t, err, "%s", output)
+
+			configJSON, err := os.ReadFile(filepath.Join(runnerTemp, "gh-aw", "awf-config.json"))
+			require.NoError(t, err)
+			var parsed struct {
+				APIProxy struct {
+					MaxAICredits        int64 `json:"maxAiCredits"`
+					EnableTokenSteering *bool `json:"enableTokenSteering"`
+				} `json:"apiProxy"`
+				Container struct {
+					AgentTimeout int `json:"agentTimeout"`
+				} `json:"container"`
+			}
+			require.NoError(t, json.Unmarshal(configJSON, &parsed))
+			assert.Equal(t, int64(-1), parsed.APIProxy.MaxAICredits)
+			require.NotNil(t, parsed.APIProxy.EnableTokenSteering)
+			assert.True(t, *parsed.APIProxy.EnableTokenSteering)
+			assert.Equal(t, 30, parsed.Container.AgentTimeout)
+		})
 	}
 }
 

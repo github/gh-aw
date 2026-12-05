@@ -25,7 +25,7 @@
       "id": "enterprise_job_step",
       "prompt": "Explain this enterprise job failure using its full step URL. Do not edit.",
       "intent": "Investigate a specific run/job/step",
-      "route": "debug-agentic-workflow.md#collect-existing-evidence",
+      "route": "debug-evidence-triage.md#collect-existing-evidence",
       "required": "preserving the full URL"
     },
     {
@@ -236,7 +236,7 @@
     { "id": "completion", "code": "missing_terminal_safe_output", "section": "Completion and safe-output errors", "required": "silence is not an intentional noop" },
     { "id": "protected_file", "code": "POLICY_FILE_PROTECTION_DENIED", "section": "Completion and safe-output errors", "required": "Respect intentional skip" },
     { "id": "call_cap", "code": "invocation_cap_exceeded", "section": "Agent, model, and proxy classifications", "required": "exhausted run cannot recover" },
-    { "id": "threat", "code": "threat_detected", "section": "Audit findings", "next_guide": "debug-security-review.md" },
+    { "id": "threat", "code": "threat_detected", "section": "Audit findings", "required": "inspect only redacted verdict evidence" },
     { "id": "projection", "code": "projection_rate_pending", "section": "Work-queue codes", "required": "pending for terminal failure" },
     { "id": "warning_then_failure", "code": "model_availability_unknown", "section": "Audit findings", "required": "do not declare removal" }
   ],

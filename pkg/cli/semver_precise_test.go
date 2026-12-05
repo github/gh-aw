@@ -84,6 +84,7 @@ func TestIsPreciseVersion(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			v := parseVersion(tt.version)
 			if tt.wantNil {
 				require.Nil(t, v, "parseVersion(%q) should return nil", tt.version)
@@ -113,6 +114,7 @@ func TestPreciseVersionPreference(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			vImprecise := parseVersion(tt.imprecise)
 			vPrecise := parseVersion(tt.precise)
 			require.NotNil(t, vImprecise, "parseVersion(%q) should not return nil", tt.imprecise)

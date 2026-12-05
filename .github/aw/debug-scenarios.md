@@ -23,7 +23,7 @@ Resolve every link at the guidance repository/ref, not the target workflow's ref
 | Is the pushed fix healthy? | [Revision-aware health](debug-workflow-health.md); an older green run cannot verify a new patch. |
 | Compile-only, including without Docker | [Development compilation](debug-compilation.md), not audit or dispatch. |
 | Endpoint/model errors or failed child under a green parent | [Model/engine checklist](debug-model-engine-misconfiguration.md) before model changes. |
-| Investigate a specific run/job/step | [Scoped audit](debug-agentic-workflow.md#collect-existing-evidence), preserving the full URL. |
+| Investigate a specific run/job/step | [Scoped audit](debug-evidence-triage.md#collect-existing-evidence), preserving the full URL. |
 | Named workflow without a run link | [Existing-run collection](analyzing-runs.md#collect), scoped to that workflow and repository. |
 | Fleet failures, timeouts, or wasted credits | [Failure clustering](analyzing-runs.md), not an arbitrary workflow or premature prompt optimization. |
 | No target or evidence | [Missing-context help](#missing-context): Request the browser address or workflow/repository once. |
