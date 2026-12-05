@@ -1,0 +1,79 @@
+{
+  "date": "2026-12-05",
+  "run_id": "47531992499",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/reference/adaptive-routing.md",
+      "docs/src/content/docs/blog/2026-06-01-agent-of-the-day.md"
+    ],
+    "cli": [
+      "gh aw (root help)",
+      "gh aw compile",
+      "gh aw run"
+    ],
+    "messages": [
+      ".github/workflows/q.md",
+      ".github/workflows/cloclo.md"
+    ],
+    "validation": [
+      "pkg/workflow/routing_learning.go (pre-sampled compiler_template_validation_test.go is a test file, not user-facing)"
+    ],
+    "source_checks": [
+      ".github/workflows/daily-security-red-team.md (schedule daily; reasoning_depth variants single_pass and iterative; full-comprehensive is the Sunday rotation technique)",
+      "docs/src/content/docs/introduction/architecture.mdx (Agent Workflow Firewall (AWF) expansion)"
+    ]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "routing_learning.go cannot-record-history and cannot-enable-routing-learning errors name the cause and the fix",
+    "gh aw run Long help now states what --ref does not do (run.txt lines 13-15)"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "docs/src/content/docs/blog/2026-06-01-agent-of-the-day.md",
+      "priority": "high",
+      "issue": "Calls full-comprehensive a technique variant, but it is the Sunday rotation technique; the experiment arms are single_pass and iterative. Post never says which arm ran. Line 22 says bash 14 times but lists 12 + 2 + 1. Line 24 says all twelve dismissed; line 28 says one item did not get a full pass. Line 16 says nightly while line 48 says every Sunday, with no rotation explanation"
+    },
+    {
+      "file": "docs/src/content/docs/reference/adaptive-routing.md",
+      "priority": "high",
+      "issue": "Line 50 eligibility rules are one ~200-word paragraph; split into bullets. AWF first used at line 44 without expansion (architecture.mdx:189 defines Agent Workflow Firewall (AWF)). 200-run rule repeated at lines 70 and 144. Lines 64, 70 and 95 are single paragraphs of several hundred words"
+    },
+    {
+      "file": "pkg/workflow/routing_learning.go",
+      "priority": "medium",
+      "issue": "Old-firewall warning at lines 212-213 says what happens (observe mode) but not how to fix it, and uses AWF and apiProxy jargon. Suggest adding a remedy: remove the older explicit pin, or set learning to observe to silence the warning. Confirm no test pins the wording before editing"
+    }
+  ],
+  "observations_not_tasked": [
+    {
+      "file": "cmd/gh-aw compile help (compile.txt lines 84, 85, 98, 106, 111)",
+      "note": "Image digests embedded in flag descriptions for --grant, --grype, --runner-guard, --syft and --yamllint make the flag table hard to scan. -e lists pi and agy without explanation (line 75)"
+    },
+    {
+      "file": "root help (main.txt line 61)",
+      "note": "models line says List AWF models with AWF undefined in the CLI. routing line 62 is the tracked Short candidate"
+    },
+    {
+      "file": "compile help (compile.txt line 17)",
+      "note": "Unlike gh aw upgrade sentence is no longer inside the action-mode section (tracked 2026-11-12 item partly resolved); still not next to the --fix flag"
+    },
+    {
+      "file": "run help (run.txt lines 13-15, 47)",
+      "note": "Long help now explains --ref registration; the flag row at line 47 still says requires default-branch registration. Where the dispatched run appears is still not stated (tracked 2026-11-29)"
+    },
+    {
+      "file": ".github/workflows/q.md (lines 48, 50)",
+      "note": "Persona phrasing (Pay attention, 007! and Even Q Branch has bad days) is a maintainer call. Run-success line 49 already tracked"
+    },
+    {
+      "file": "docs/src/content/docs/reference/adaptive-routing.md (lines 128-136, 75, 83)",
+      "note": "Verify an observe pilot is a maintainer procedure with a pinned commit link on a user reference page. Decisions, System One, /v1/systemone and microsoft-decision-1-1 are internal names without a gloss"
+    }
+  ],
+  "tasks_proposed": [
+    "docs/src/content/docs/blog/2026-06-01-agent-of-the-day.md",
+    "docs/src/content/docs/reference/adaptive-routing.md"
+  ],
+  "caveats": "No repository files edited; no tests run; no workflows compiled or dispatched. Blog run figures (14 bash calls, 717 files, token counts) not verified against the run, and the experiment arm for the 2026-05-31 run is not recorded in the repo. Schedule and rotation claims verified in daily-security-red-team.md."
+}

@@ -1,5 +1,5 @@
 {
-  "last_updated": "2026-12-04",
+  "last_updated": "2026-12-05",
   "pending_tasks": [
     {
       "file": "docs/src/content/docs/reference/engines/agy.md",
@@ -360,6 +360,18 @@
       "created": "2026-12-04",
       "status": "pending",
       "issue": "Task 2 in the 2026-12-04 report. Short (line 78) for value lacks the Experimental: prefix used by edit, sessions and advisory commands, though the value reference page calls the report experimental. Longitudinal is unexplained in root help. No test asserts the string"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-06-01-agent-of-the-day.md",
+      "created": "2026-12-05",
+      "status": "pending",
+      "issue": "Task 1 in the 2026-12-05 report. full-comprehensive is the Sunday rotation technique (daily-security-red-team.md:229-236), not a variant of the single_pass/iterative experiment (reasoning_depth, :46-49). Post never names the arm that ran. Line 22 bash count 14 does not match 12 + 2 + 1. Line 24 all twelve dismissed conflicts with line 28. Explain the daily rotation so nightly (line 16) and every Sunday (line 48) agree. Confirm the arm and bash count from the run before editing"
+    },
+    {
+      "file": "docs/src/content/docs/reference/adaptive-routing.md",
+      "created": "2026-12-05",
+      "status": "pending",
+      "issue": "Task 2 in the 2026-12-05 report. Line 50 eligibility rules are one ~200-word paragraph; split into bullets with text unchanged. AWF first used at line 44 with no expansion; use Agent Workflow Firewall (AWF) as in architecture.mdx:189. Docs-only change"
     }
   ]
 }
