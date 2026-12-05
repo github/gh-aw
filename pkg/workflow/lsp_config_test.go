@@ -41,6 +41,67 @@ func TestResolveWorkflowLSPLanguageSelectors(t *testing.T) {
 	require.NotContains(t, onlyJavaScript.agentServers["typescript"].FileExtensions, ".ts")
 }
 
+func TestWorkflowLSPPopularRuntimeDefaults(t *testing.T) {
+	dir := testutil.TempDir(t, "workflow-lsp-runtimes")
+	path := filepath.Join(dir, "workflow.md")
+	const source = `---
+on: workflow_dispatch
+permissions:
+  contents: read
+engine: copilot
+tools:
+  lsp:
+    languages: [bash, php, python, ruby, rust]
+---
+Inspect the code.
+`
+	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+	require.NoError(t, NewCompiler().CompileWorkflow(path))
+	content, err := os.ReadFile(filepath.Join(dir, "workflow.lock.yml"))
+	require.NoError(t, err)
+	lock := string(content)
+	agent := extractJobSection(lock, "agent")
+	for _, tt := range []struct {
+		name, settings, install string
+	}{
+		{"bash", `"bash":{"command":"bash-language-server","args":["start"],"fileExtensions":{".bash":"shellscript",".command":"shellscript",".sh":"shellscript"}}`, "npm install -g bash-language-server@5.4.0"},
+		{"php", `"php":{"command":"intelephense","args":["--stdio"],"fileExtensions":{".php":"php",".phtml":"php"}}`, "npm install -g intelephense@1.14.1"},
+		{"python", `"python":{"command":"pyright-langserver","args":["--stdio"],"fileExtensions":{".py":"python",".pyi":"python"}}`, "npm install -g pyright@1.1.399"},
+		{"ruby", `"ruby":{"command":"solargraph","args":["stdio"],"fileExtensions":{".gemspec":"ruby",".rake":"ruby",".rb":"ruby"}}`, "gem install solargraph -v 0.50.0"},
+		{"rust", `"rust":{"command":"rust-analyzer","fileExtensions":{".rs":"rust"}}`, "rustup component add rust-analyzer"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Contains(t, agent, tt.settings)
+			require.Equal(t, 1, strings.Count(agent, tt.install))
+			require.Less(t, strings.Index(agent, tt.install), strings.Index(agent, tt.settings))
+		})
+	}
+	require.Equal(t, 1, strings.Count(agent, "- name: Setup Node.js\n"))
+	require.Equal(t, 1, strings.Count(agent, "- name: Setup Ruby\n"))
+	require.Equal(t, 3, strings.Count(agent, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'"))
+	require.Empty(t, extractJobSection(lock, structuralDiffsJobName))
+}
+
+func TestResolveWorkflowLSPRejectsAgentOnlyStructuralSelections(t *testing.T) {
+	for _, language := range []string{"bash", "php", "python", "ruby", "rust"} {
+		t.Run(language, func(t *testing.T) {
+			_, err := resolveLSPToolConfig(LSPToolConfig{
+				Languages:       []string{"go", language},
+				StructuralDiffs: true,
+			})
+			require.ErrorContains(t, err, `"`+language+`" does not support tools.lsp.structural-diffs`)
+			require.ErrorContains(t, err, "select only go, javascript, typescript, yaml")
+
+			_, err = resolveLSPToolConfig(LSPToolConfig{
+				Languages:       []string{language},
+				Agent:           new(false),
+				StructuralDiffs: true,
+			})
+			require.ErrorContains(t, err, `"`+language+`" does not support tools.lsp.structural-diffs`)
+		})
+	}
+}
+
 func TestResolveWorkflowLSPRejectsInvalidConfiguration(t *testing.T) {
 	for _, tt := range []struct {
 		name, message string
@@ -167,7 +228,8 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 			"languages":        []any{"yaml"},
 			"structural-diffs": true,
 			"servers": map[string]any{
-				"yaml": map[string]any{"command": "custom-yaml", "version": "1.16.0", "fileExtensions": map[string]any{".yml": "yaml"}},
+				"python": map[string]any{"command": "pyright-langserver", "args": []any{"--stdio"}, "version": "1.1.398", "fileExtensions": map[string]any{".py": "python"}},
+				"yaml":   map[string]any{"command": "custom-yaml", "version": "1.16.0", "fileExtensions": map[string]any{".yml": "yaml"}},
 			},
 		},
 	})
@@ -176,8 +238,12 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 	require.NoError(t, NewCompiler().validateLSPSupport(data))
 	settings := buildCopilotSettingsContent(data)
 	require.Contains(t, settings, `"command":"custom-yaml"`)
+	require.Contains(t, settings, `"command":"pyright-langserver"`)
 	require.NotContains(t, settings, `".yaml"`)
-	require.Contains(t, stepsToString(NewLSPManager(data.LSP).GenerateInstallSteps(data)), "yaml-language-server@1.16.0")
+	agentSteps := stepsToString(NewLSPManager(data.LSP).GenerateInstallSteps(data))
+	require.Contains(t, agentSteps, "yaml-language-server@1.16.0")
+	require.Contains(t, agentSteps, "pyright@1.1.398")
+	require.NotContains(t, resolved.analysisServers, "python")
 	require.Equal(t, "/tools/bin/yaml-language-server", resolved.analysisServers["yaml"].Command)
 	require.Contains(t, resolved.analysisServers["yaml"].FileExtensions, ".yaml")
 	data.LSPAnalysisServers = resolved.analysisServers
@@ -185,6 +251,7 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 	analysisSteps := stepsToString(buildLSPAnalysisSetupSteps(data))
 	require.Contains(t, analysisSteps, "yaml-language-server@1.15.0")
 	require.NotContains(t, analysisSteps, "yaml-language-server@1.16.0")
+	require.NotContains(t, analysisSteps, "pyright")
 	data.AI = "codex"
 	require.ErrorContains(t, NewCompiler().validateLSPSupport(data), "set tools.lsp.agent: false")
 }

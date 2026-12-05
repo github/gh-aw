@@ -4,13 +4,19 @@ description: Language Server Protocol (LSP) configuration reference for gh-aw Co
 
 # LSP Configuration
 
-> ⚠️ **Experimental.** `lsp` emits a compile-time warning and may change. **Only supported with `engine: copilot`** — any other engine is a compile-time error.
+> ⚠️ **Experimental.** LSP emits a compile-time warning and may change. Agent LSP requires `engine: copilot`; structural diffs are independent of engine support.
 
-The `lsp` frontmatter field lets Copilot-engine workflows declare language servers. At compile time, the compiler:
+Use `tools.lsp.languages` to select built-in servers without specifying commands, arguments, or extensions:
 
-1. Validates the configuration and rejects `lsp` with a non-Copilot engine.
-2. Generates `~/.copilot/settings.json` with an `lspServers` block the Copilot CLI reads at startup.
-3. Injects install steps for known server ecosystems into the agent setup job.
+```yaml
+tools:
+  lsp:
+    languages: [bash, php, python, ruby, rust]
+```
+
+Agent LSP is enabled by default. `structural-diffs: true` only accepts `go`, `javascript`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
+
+The compiler generates an `lspServers` block for the Copilot CLI and injects install steps for built-in servers.
 
 ## Syntax
 
@@ -18,15 +24,17 @@ The `lsp` frontmatter field lets Copilot-engine workflows declare language serve
 engine:
   id: copilot
 
-lsp:
-  <language-key>:
-    command: <server-executable>
-    args: [<arg1>, <arg2>]          # optional
-    fileExtensions:
-      ".<ext>": <language-id>       # at least one required
+tools:
+  lsp:
+    servers:
+      <language-key>:
+        command: <server-executable>
+        args: [<arg1>, <arg2>]        # optional
+        fileExtensions:
+          ".<ext>": <language-id>     # at least one required
 ```
 
-Each key under `lsp` is a language identifier (lowercase, alphanumeric, hyphens, or underscores). It maps to a server definition with:
+Each key under `servers` is a server identifier (lowercase, alphanumeric, hyphens, or underscores). The legacy top-level `lsp` map accepts the same definitions but cannot be used alongside `tools.lsp`. Each server definition has:
 
 | Field | Required | Description |
 |---|---|---|
@@ -37,7 +45,7 @@ Each key under `lsp` is a language identifier (lowercase, alphanumeric, hyphens,
 
 ## Built-in Servers
 
-For the languages below, the compiler injects the install step automatically — no manual `steps:` entry needed.
+For the server keys below, the compiler injects the install step automatically. They also serve as `tools.lsp.languages` selectors; use `javascript` to select JavaScript extensions with the same TypeScript server.
 
 | Language key | Default version | Install command | Example `command` |
 |---|---|---|---|
@@ -52,11 +60,13 @@ For the languages below, the compiler injects the install step automatically —
 
 The built-in TypeScript server does not resolve versions at runtime. To use a different version, configure a custom server and install it from your own lockfile.
 
+The built-in Rust server uses the active `rustup` toolchain rather than a separate package version.
+
 Language keys not in this table still work — the compiler skips the auto-install step. Use `pre-agent-steps:` to install the server yourself.
 
 ## LSP-enabled Tools (Copilot Engine)
 
-When `lsp` is configured, Copilot gets semantic code-intelligence tools from the language servers:
+When agent LSP is configured, Copilot gets semantic code-intelligence tools from the language servers:
 
 | Tool capability | What it's used for |
 |---|---|
@@ -173,7 +183,7 @@ network:
 
 The compiler enforces these rules at compile time:
 
-- `lsp` requires `engine: copilot` — any other engine causes an error.
+- Agent LSP requires `engine: copilot` — any other engine causes an error unless agent integration is disabled.
 - Each language entry must have a non-empty `command`.
 - Each language entry must define at least one `fileExtensions` mapping.
 - Language keys are case-insensitive and trimmed; duplicate keys that collapse to the same lowercase value are normalized deterministically with the lexicographically first original key winning, but should still be avoided because the result may be surprising.
