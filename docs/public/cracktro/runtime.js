@@ -6681,7 +6681,7 @@
       if (vidRun || pdfRun || !pick.order || !VIDEO_OK) return;
       shrVidPlay.pause();
       vidStepS = +shrStep.value || 2.5;
-      const run = (vidRun = { stop: false }),
+      const run = (vidRun = /** @type {{ stop: boolean, wake?: () => void }} */ ({ stop: false })),
         order = pick.order,
         back = cur,
         keepView = view,
@@ -6733,7 +6733,7 @@
             systemAudio: "exclude",
           })
         );
-        const [track] = stream.getVideoTracks();
+        const track = /** @type {MediaStreamTrack & { cropTo?: (target: unknown) => Promise<void> }} */ (stream.getVideoTracks()[0]);
         track.addEventListener("ended", vidStop);
         const Crop = /** @type {any} */ (window).CropTarget;
         if (Crop && track.cropTo) {
