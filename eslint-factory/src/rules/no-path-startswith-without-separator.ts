@@ -179,6 +179,17 @@ export const noPathStartsWithoutSeparatorRule = createRule({
       return node?.type === "Literal" && node.value === 0;
     }
 
+    function isKnownArray(node: TSESTree.Node, seen = new Set<TSESTree.Node>()): boolean {
+      if (node.type === "ArrayExpression") return true;
+      if (node.type !== "Identifier" || seen.has(node)) return false;
+      const variable = ASTUtils.findVariable(sourceCode.getScope(node), node);
+      if (!variable || variable.defs.length !== 1 || variable.references.some(ref => ref.isWrite() && !ref.init)) return false;
+      const def = variable.defs[0];
+      if (def.type !== "Variable" || !def.node.init || seen.has(def.node)) return false;
+      seen.add(def.node);
+      return isKnownArray(def.node.init, seen);
+    }
+
     function isNativeStartsWith(node: TSESTree.Node): boolean {
       if (node.type !== "MemberExpression" || memberName(node) !== "startsWith") return false;
       const prototype = node.object;
@@ -223,6 +234,7 @@ export const noPathStartsWithoutSeparatorRule = createRule({
           const method = memberName(call.callee);
           if (
             isZero(compared) &&
+            !isKnownArray(call.callee.object) &&
             ((method === "indexOf" && (call.arguments.length === 1 || (call.arguments.length === 2 && isZero(call.arguments[1])))) || (method === "lastIndexOf" && call.arguments.length === 2 && isZero(call.arguments[1])))
           ) {
             reportPrefix(call.arguments[0]);

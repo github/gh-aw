@@ -151,6 +151,10 @@ describe("no-path-startswith-without-separator", () => {
           `dest.indexOf(root, 1) === 0`,
           `dest.lastIndexOf(root) === 0`,
           `dest.lastIndexOf(root, 1) === 0`,
+          `[root].indexOf(path.resolve(base)) === 0`,
+          `[root].lastIndexOf(path.resolve(base), 0) === 0`,
+          `const roots = [root]; const alias = roots; alias.indexOf(root) === 0`,
+          `const roots = [root]; roots.lastIndexOf(root, 0) !== 0`,
           `dest.slice(1, root.length) === root`,
           `dest.slice(0, other.length) === root`,
           `dest.slice(0, root.length + 1) === root`,
@@ -171,6 +175,14 @@ describe("no-path-startswith-without-separator", () => {
         ),
         {
           code: `${prelude} dest.slice(0, path.resolve( base /* length */ ).length) === path.resolve(base);`,
+          errors: [{ messageId: "noBarePathPrefix", suggestions: 0 }],
+        },
+        {
+          code: `${prelude} let dest = []; dest = input; dest.indexOf(root) === 0;`,
+          errors: [{ messageId: "noBarePathPrefix", suggestions: 0 }],
+        },
+        {
+          code: `${prelude} let a = b; let b = a; a.indexOf(root) === 0;`,
           errors: [{ messageId: "noBarePathPrefix", suggestions: 0 }],
         },
       ],
