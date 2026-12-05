@@ -164,7 +164,7 @@ const CODE_PUSH_TYPES = new Set(["push_to_pull_request_branch", "create_pull_req
 
 /** @type {Set<string>} Project-safe-output handlers that should default to GH_AW_PROJECT_GITHUB_TOKEN when no per-handler github-token is configured. */
 const PROJECT_HANDLER_TYPES = new Set(["create_project", "create_project_status_update", "update_project"]);
-const MENTION_HANDLER_TYPES = new Set(["add_comment", "close_discussion", "create_discussion", "create_issue", "create_pull_request", "create_pull_request_review_comment", "reply_to_pull_request_review_comment"]);
+const MENTION_HANDLER_TYPES = new Set(["add_comment", "close_discussion", "create_discussion", "create_issue", "create_issue_artifact", "create_pull_request", "create_pull_request_review_comment", "reply_to_pull_request_review_comment"]);
 /** @type {Record<string, string>} */
 const TARGET_SELECTOR_KINDS = {
   add_comment: "issue_or_pull_request",
@@ -440,7 +440,7 @@ const connectorBudgetsByHandlerMap = new WeakMap();
 const localDiagnosticHandlers = new WeakSet();
 const handlerConfigurations = new WeakMap();
 const authorizationBatchContexts = new WeakMap();
-const READ_ONLY_PREVIEW_VALIDATION_TYPES = new Set(["create_issue", "set_issue_status"]);
+const READ_ONLY_PREVIEW_VALIDATION_TYPES = new Set(["create_issue", "create_issue_artifact", "set_issue_status"]);
 
 function trustedDescriptor(config, type, /** @type {any} */ message = null) {
   const descriptor = config[type] || {};
@@ -846,6 +846,7 @@ async function initializeHandlers(config, prReviewBufferRegistry, resolvedAllowe
           if (MENTION_HANDLER_TYPES.has(type) && handlerConfig.mentions == null) {
             handlerConfig.mentions = config.mentions ?? {};
           }
+          if (type === "create_issue_artifact") handlerConfig.max_bot_mentions = config.max_bot_mentions;
           // Inject shared PR review buffer registry into handlers that need it
           if (PR_REVIEW_HANDLER_TYPES.has(type)) {
             handlerConfig._prReviewBufferRegistry = prReviewBufferRegistry;
@@ -861,7 +862,7 @@ async function initializeHandlers(config, prReviewBufferRegistry, resolvedAllowe
           if (handlerConfig[GITHUB_TOKEN_CONFIG_KEY] && typeof globalState.getOctokit === "function") {
             handlerGithubClient = globalState.getOctokit(handlerConfig[GITHUB_TOKEN_CONFIG_KEY]);
           }
-          if (MENTION_HANDLER_TYPES.has(type) && handlerConfig.allowedMentionAliases == null) {
+          if (MENTION_HANDLER_TYPES.has(type) && type !== "create_issue_artifact" && handlerConfig.allowedMentionAliases == null) {
             if (Array.isArray(resolvedAllowedMentionAliases)) {
               handlerConfig.allowedMentionAliases = resolvedAllowedMentionAliases;
             } else {
@@ -1666,7 +1667,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
 
   // Initialize shared temporary ID map
   // This will be populated by handlers as they create entities with temporary IDs
-  /** @type {Map<string, {repo: string, number: number}>} */
+  /** @type {Map<string, {repo: string, number: number, producerType?: string, url?: string}>} */
   const temporaryIdMap = new Map();
 
   // Track artifact URL mappings: normalised tmpId → artifact download URL.
@@ -2066,6 +2067,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
         temporaryIdMap.set(normalizedTempId, {
           repo: result.repo,
           number: result.number,
+          producerType: messageType,
           ...(messageType === "create_issue" && result.url ? { url: result.url } : {}),
         });
         core.info(`Registered temporary ID: ${result.temporaryId} -> ${result.repo}#${result.number}`);
@@ -2286,6 +2288,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
               temporaryIdMap.set(normalizedTempId, {
                 repo: result.repo,
                 number: result.number,
+                producerType: deferred.type,
                 ...(deferred.type === "create_issue" && result.url ? { url: result.url } : {}),
               });
               core.info(`Registered temporary ID: ${result.temporaryId} -> ${result.repo}#${result.number}`);
@@ -2669,7 +2672,7 @@ function sanitizeSyntheticUpdateBody(body, allowedAliases, maxMentions, ctx) {
  * @param {any} github - GitHub API client
  * @param {any} context - GitHub Actions context
  * @param {Array<{type: string, message: any, result: any, originalTempIdMapSize: number}>} trackedOutputs - Outputs that need updating
- * @param {Map<string, {repo: string, number: number}>} temporaryIdMap - Current temporary ID map
+ * @param {Map<string, {repo: string, number: number, producerType?: string, url?: string}>} temporaryIdMap - Current temporary ID map
  * @param {Map<string, string>} [artifactUrlMap] - Optional artifact URL map for resolving artifact references
  * @param {any} [mentionsConfig] - Safe-output mention policy
  * @param {number} [maxMentions] - Maximum allowed mentions

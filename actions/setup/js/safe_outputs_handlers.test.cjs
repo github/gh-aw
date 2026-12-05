@@ -119,6 +119,13 @@ describe("safe_outputs_handlers", () => {
       expect(() => configured.createIssueArtifactHandler({ artifact: { name: "Sixth", body: "Notes" } })).toThrow(/5 of 5/);
       expect(mockAppendSafeOutput).toHaveBeenCalledTimes(5);
     });
+
+    it("uses the bounded agent-side maximum when a dynamic publication limit is unresolved", () => {
+      const configured = createHandlers(mockServer, mockAppendSafeOutput, { create_issue_artifact: { target: "123", max: "" } });
+      for (let index = 0; index < 5; index++) configured.createIssueArtifactHandler({ artifact: { name: `Notes ${index}`, body: "Notes" } });
+      expect(() => configured.createIssueArtifactHandler({ artifact: { name: "Sixth", body: "Notes" } })).toThrow(/5 of 5/);
+      expect(mockAppendSafeOutput).toHaveBeenCalledTimes(5);
+    });
   });
 
   describe("update_issue artifact paths", () => {

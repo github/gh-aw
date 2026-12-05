@@ -463,7 +463,10 @@ function createHandlers(server, appendSafeOutput, config = {}) {
    */
   function getExplicitMax(type) {
     const toolConfig = getSafeOutputsToolConfig(config, type);
-    if (type === "create_issue_artifact") return resolveCreateIssueArtifactMax(toolConfig?.max);
+    if (type === "create_issue_artifact") {
+      if (typeof toolConfig?.max === "string" && toolConfig.max.trim() === "") return 5;
+      return resolveCreateIssueArtifactMax(toolConfig?.max);
+    }
     if (!toolConfig || typeof toolConfig !== "object") return null;
     if (!("max" in toolConfig)) return null;
     const maxVal = toolConfig.max;

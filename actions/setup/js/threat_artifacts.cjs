@@ -6,8 +6,8 @@ const bundleReader = require("./threat_bundle_diff.cjs");
 const { redactBuiltInPatterns } = require("./redact_secrets.cjs");
 const fileLimit = 512 * 1024;
 const preparationLimit = 1024 * 1024;
-// Independent of prompt preparation: five 1 MiB bodies may each expand up to sixfold in JSON.
-const issueArtifactEvidenceLimit = 32 * 1024 * 1024;
+// Keep complete structured output small enough to fit in detector context.
+const issueArtifactEvidenceLimit = 64 * 1024;
 const entryLimit = 256;
 
 const labels = {

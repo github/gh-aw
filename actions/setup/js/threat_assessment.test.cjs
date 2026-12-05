@@ -162,12 +162,11 @@ describe("assessment preparation", () => {
     expect(() => prepare()).toThrow(/Issue artifact publication requires readable, complete agent output/);
   });
 
-  it("prepares five default-size JSON-escaped artifacts and rejects an over-budget envelope", () => {
+  it("rejects complete issue-artifact evidence above the detector context budget", () => {
     vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
-    const artifact = { type: "generic", name: "Notes", body: "\u0001".repeat(1024 * 1024) };
-    const output = write("agent_output.json", JSON.stringify({ items: Array.from({ length: 5 }, () => ({ type: "create_issue_artifact", artifact })) }));
-    expect(evidence(prepare()).AGENT_OUTPUT_FILE).toBe(output);
-    fs.truncateSync(output, 32 * 1024 * 1024 + 1);
+    const output = write("agent_output.json", JSON.stringify({ items: [{ type: "create_issue_artifact", artifact: { name: "Notes", body: "\u0001".repeat(12 * 1024) } }] }));
+    expect(fs.statSync(output).size).toBeLessThan(32 * 1024 * 1024);
+    expect(fs.statSync(output).size).toBeGreaterThan(64 * 1024);
     expect(() => prepare()).toThrow(/Issue artifact publication requires readable, complete agent output/);
   });
 

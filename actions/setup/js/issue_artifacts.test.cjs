@@ -37,6 +37,16 @@ describe("create_issue_artifact", () => {
     });
   });
 
+  it("supports triggering, fixed, and wildcard issue targets", async () => {
+    global.context = { repo: { owner: "owner", repo: "repo" }, eventName: "issues", payload: { issue: { number: 42 } } };
+    const triggering = await createIssueArtifactHandler({});
+    expect(await triggering(message, {})).toMatchObject({ success: true, target: { repo: "owner/repo", number: 42 } });
+
+    get.mockResolvedValue({ data: { number: 72 } });
+    const wildcard = await createIssueArtifactHandler({ target: "*", "target-repo": "other/repo", "allowed-repos": ["other/repo"] });
+    expect(await wildcard({ ...message, issue_number: 72 }, {})).toMatchObject({ success: true, target: { repo: "other/repo", number: 72 } });
+  });
+
   it("does not post in staged mode, on disallowed repositories, or on pull requests", async () => {
     const staged = await createIssueArtifactHandler({ target: "42", staged: true });
     expect(await staged(message, {})).toMatchObject({ success: true, staged: true });
@@ -52,7 +62,7 @@ describe("create_issue_artifact", () => {
   it("reports an indeterminate POST without retrying", async () => {
     request.mockRejectedValue(new Error("Connection lost"));
     const handler = await createIssueArtifactHandler({ target: "42" });
-    expect(await handler(message, {})).toMatchObject({ success: false, operation_outcome: "indeterminate", error: expect.stringContaining("Could not confirm artifact creation") });
+    expect(await handler(message, {})).toMatchObject({ success: false, operation_outcome: "indeterminate", error: expect.stringContaining("Could not confirm artifact") });
     expect(request).toHaveBeenCalledTimes(1);
   });
 
@@ -81,10 +91,47 @@ describe("create_issue_artifact", () => {
 
   it("does not reuse a temporary issue number in a different repository", async () => {
     const handler = await createIssueArtifactHandler({ target: "*" });
-    const result = await handler({ ...message, issue_number: "aw_other" }, { aw_other: { repo: "other/repo", number: 42 } });
+    const result = await handler({ ...message, issue_number: "aw_other" }, { aw_other: { repo: "other/repo", number: 42, producerType: "create_issue" } });
     expect(result).toMatchObject({ success: false, error: expect.stringContaining("different repository") });
     expect(get).not.toHaveBeenCalled();
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it("rejects temporary IDs produced by discussions even when their issue numbers collide", async () => {
+    const handler = await createIssueArtifactHandler({ target: "*" });
+    const result = await handler({ ...message, issue_number: "aw_discussion" }, { aw_discussion: { repo: "owner/repo", number: 42, producerType: "create_discussion" } });
+    expect(result).toMatchObject({ success: false, error: expect.stringContaining("must refer to an issue created") });
+    expect(get).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("does not consume the request limit when issue verification fails", async () => {
+    get.mockRejectedValueOnce(Object.assign(new Error("not found"), { status: 404 }));
+    const handler = await createIssueArtifactHandler({ target: "42" });
+    expect(await handler(message, {})).toMatchObject({ success: false, error: expect.stringContaining("Could not verify issue") });
+    expect(await handler(message, {})).toMatchObject({ success: true });
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it("validates staged previews and treats definitive API rejections as ordinary failures", async () => {
+    const staged = await createIssueArtifactHandler({ target: "42", staged: true, allowed_types: ["plan"] });
+    expect(await staged.validatePreview({ ...message, artifact: { name: "Notes", body: "Details" } }, {})).toMatchObject({ success: false });
+    expect(await staged.validatePreview({ ...message, artifact: { type: "plan", name: "Plan", body: "Details" } }, {})).toMatchObject({ success: true, staged: true });
+    expect(await staged.validatePreview({ ...message, artifact: { type: "plan", name: "Plan", body: "Details" } }, {})).toMatchObject({ success: false, error: expect.stringContaining("limit of 1") });
+
+    request.mockRejectedValueOnce(Object.assign(new Error("forbidden"), { status: 403 }));
+    const handler = await createIssueArtifactHandler({ target: "42" });
+    expect(await handler(message, {})).toMatchObject({ success: false, error: expect.stringContaining("Could not create artifact") });
+    expect(await handler(message, {})).not.toHaveProperty("operation_outcome");
+  });
+
+  it("uses the mention policy when sanitizing nested artifact bodies", async () => {
+    const handler = await createIssueArtifactHandler({
+      target: "42",
+      mentions: { allowed: ["author"], allowedCollaborators: false },
+    });
+    await handler({ artifact: { type: "plan", name: "Plan", body: "Hello @author and @other" } }, {});
+    expect(request).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: "Hello @author and `@other`" }));
   });
 });
 
