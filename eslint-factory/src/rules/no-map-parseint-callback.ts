@@ -40,6 +40,9 @@ export const noMapParseIntCallbackRule = createRule({
     }
 
     function isParseInt(node: TSESTree.Node): boolean {
+      if (node.type === "ChainExpression") {
+        return isParseInt(node.expression);
+      }
       if (node.type === "Identifier") {
         return node.name === "parseInt" && !isShadowed(node, "parseInt");
       }
