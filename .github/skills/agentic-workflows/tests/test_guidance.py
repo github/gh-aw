@@ -1695,7 +1695,7 @@ class GuidanceTests(unittest.TestCase):
             "A clean compile alone cannot restore approval",
             "modified-branch dispatch",
             "PASS grants no dispatch",
-            "Additional user authorization\n  cannot replace review",
+            "Additional user authorization cannot replace review",
         ):
             with self.subTest(safety_contract=required):
                 self.assertIn(required, gate)
