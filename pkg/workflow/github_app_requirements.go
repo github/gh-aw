@@ -8,7 +8,7 @@
 package workflow
 
 import (
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -230,7 +230,7 @@ func NormalizeGitHubAppWebhookEvents(onValue any) []string {
 	for event := range eventSet {
 		events = append(events, event)
 	}
-	sort.Strings(events)
+	slices.Sort(events)
 	return events
 }
 

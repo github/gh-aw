@@ -1,7 +1,7 @@
 package workflow
 
 import (
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -167,8 +167,8 @@ func collectDockerImages(tools map[string]any, workflowData *WorkflowData, actio
 	}
 
 	// Sort for stable output
-	sort.Strings(images)
-	sort.Strings(authoritativeAWFImages)
+	slices.Sort(images)
+	slices.Sort(authoritativeAWFImages)
 	dockerLog.Printf("Collected %d Docker images from tools", len(images)+len(authoritativeAWFImages))
 
 	// Apply digest pins from the action cache when available.

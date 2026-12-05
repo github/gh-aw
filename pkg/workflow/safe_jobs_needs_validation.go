@@ -2,7 +2,7 @@ package workflow
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -162,7 +162,7 @@ func formatValidNeedsTargets(validIDs map[string]struct {
 	for id := range validIDs {
 		targets = append(targets, "  - "+id)
 	}
-	sort.Strings(targets)
+	slices.Sort(targets)
 	return strings.Join(targets, "\n")
 }
 

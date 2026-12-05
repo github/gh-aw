@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -160,7 +159,7 @@ func collectCentralSlashCommandRoutes(workflowDataList []*WorkflowData) (map[str
 
 		routeEvents := GetCommentEventNames(filteredEvents)
 		routeEvents = sliceutil.Deduplicate(routeEvents)
-		sort.Strings(routeEvents)
+		slices.Sort(routeEvents)
 		if len(routeEvents) == 0 {
 			continue
 		}
@@ -235,7 +234,7 @@ func collectCentralLabelCommandRoutes(workflowDataList []*WorkflowData, mergedEv
 
 		filteredEvents := FilterLabelCommandEvents(wd.LabelCommandEvents)
 		routeEvents := sliceutil.Deduplicate(filteredEvents)
-		sort.Strings(routeEvents)
+		slices.Sort(routeEvents)
 		if len(routeEvents) == 0 {
 			continue
 		}
@@ -677,7 +676,7 @@ func buildCommandsHeaderMetadata(slashRoutesByCommand map[string][]slashCommandR
 			}
 		}
 	}
-	sort.Strings(commands)
+	slices.Sort(commands)
 	workflows := sliceutil.SortedKeys(workflowSet)
 	metadataCompilerVersion := "dev"
 	if IsRelease() && strings.TrimSpace(GetVersion()) != "" {
