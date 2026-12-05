@@ -127,6 +127,56 @@ describe("no-path-startswith-without-separator", () => {
     });
   });
 
+  it("recognizes equivalent prefix checks without flagging non-prefix searches", () => {
+    const checks = [
+      (root: string) => `dest["startsWith"](${root})`,
+      (root: string) => `String.prototype.startsWith.call(dest, ${root})`,
+      (root: string) => `String["prototype"]["startsWith"]["call"](dest, ${root})`,
+      ...["===", "!==", "==", "!="].flatMap(operator => [
+        (root: string) => `dest.indexOf(${root}) ${operator} 0`,
+        (root: string) => `0 ${operator} dest.indexOf(${root}, 0)`,
+        (root: string) => `dest.lastIndexOf(${root}, 0) ${operator} 0`,
+        (root: string) => `0 ${operator} dest.lastIndexOf(${root}, 0)`,
+        (root: string) => `dest.slice(0, (${root}).length) ${operator} ${root}`,
+        (root: string) => `${root} ${operator} dest.slice(0, (${root}).length)`,
+      ]),
+    ];
+    const prelude = `const path = require("path"); const root = path.resolve(base);`;
+    ruleTester.run("no-path-startswith-without-separator", noPathStartsWithoutSeparatorRule, {
+      valid: [
+        ...checks.flatMap(check => ["root + path.sep", "path.join(base, path.sep)", "path.normalize('/repo/')", "path.resolve('/')", "'prefix'"].map(root => `${prelude} ${check(root)};`)),
+        ...[
+          `dest.indexOf(root)`,
+          `dest.indexOf(root) === -1`,
+          `dest.indexOf(root, 1) === 0`,
+          `dest.lastIndexOf(root) === 0`,
+          `dest.lastIndexOf(root, 1) === 0`,
+          `dest.slice(1, root.length) === root`,
+          `dest.slice(0, other.length) === root`,
+          `dest.slice(0, root.length + 1) === root`,
+          `dest.slice(0, root.length) === other`,
+          `dest[method](root)`,
+          `other.prototype.startsWith.call(dest, root)`,
+          `function f(String) { return String.prototype.startsWith.call(dest, root); }`,
+          `String = other; String.prototype.startsWith.call(dest, root)`,
+        ].map(code => `${prelude} ${code};`),
+        ...checks.map(check => `const path = require("other"); const root = path.resolve(base); ${check("root")};`),
+      ],
+      invalid: [
+        ...checks.flatMap(check =>
+          ["root", "path.resolve(base)", "path.join(base, 'child')", "path.normalize(base)"].map(root => ({
+            code: `${prelude} ${check(root)};`,
+            errors: [{ messageId: "noBarePathPrefix", suggestions: root === "root" || check(root).includes(".slice(") ? 0 : 1 }],
+          }))
+        ),
+        {
+          code: `${prelude} dest.slice(0, path.resolve( base /* length */ ).length) === path.resolve(base);`,
+          errors: [{ messageId: "noBarePathPrefix", suggestions: 0 }],
+        },
+      ],
+    });
+  });
+
   it("resolves ES module imports", () => {
     const esmRuleTester = new RuleTester({ languageOptions: { ecmaVersion: 2022, sourceType: "module" } });
     esmRuleTester.run("no-path-startswith-without-separator", noPathStartsWithoutSeparatorRule, {
