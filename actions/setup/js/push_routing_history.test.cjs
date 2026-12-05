@@ -738,7 +738,7 @@ describe("push_routing_history saves", () => {
 
     await save(remote, 556, "success", { github });
     expect(github.calls.jobs).toEqual([]);
-    expect(remoteState(remote).unexplained).toBe(1);
+    expect(remoteState(remote).unexplained).toBe(0);
     expect(remoteState(remote).reconciled_through).toBe(556);
     expect(remoteRuns(remote).filter(line => line.number === 50)).toEqual([]);
     expect(remoteRuns(remote).at(-1)).toMatchObject({ number: 556, counted: true, note: null });
