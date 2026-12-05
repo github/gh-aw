@@ -23,6 +23,7 @@ func TestStructuralDiffJobConsumers(t *testing.T) {
 		{"neither", "copilot", "", false, false},
 		{"agent only", "copilot", "    languages: [typescript, javascript]\n", true, false},
 		{"analysis only", "claude", "    languages: [go, typescript, javascript, yaml]\n    agent: false\n    structural-diffs: true\n", false, true},
+		{"empty filter config", "claude", "    languages: [typescript]\n    agent: false\n    structural-diff: {includes: [], excludes: []}\n", false, true},
 		{"both", "copilot", "    languages: [typescript, javascript]\n    structural-diffs: true\n    servers:\n      java:\n        command: gh-aw-jdtls\n        fileExtensions:\n          '.java': java\n", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -40,6 +41,7 @@ func TestStructuralDiffJobConsumers(t *testing.T) {
 			lock := string(raw)
 			agent := extractJobSection(lock, "agent")
 			analysis := extractJobSection(lock, structuralDiffsJobName)
+			assert.NotContains(t, lock, "GH_AW_LSP_DIFF_FILES")
 			assert.Equal(t, tc.agent, strings.Contains(agent, "Install TypeScript LSP dependencies"))
 			if !tc.analysis {
 				assert.NotContains(t, lock, "Capture structural diff snapshots")
@@ -63,6 +65,73 @@ func TestStructuralDiffJobConsumers(t *testing.T) {
 			assert.Contains(t, extractJobSection(lock, "conclusion"), structuralDiffsJobName)
 		})
 	}
+}
+
+func TestStructuralDiffFileFilters(t *testing.T) {
+	workflow := `---
+on: workflow_dispatch
+strict: false
+engine: copilot
+tools:
+  lsp:
+    languages: [typescript]
+    mcp: true
+    structural-diff:
+      includes: ['src/**/*.ts', 'other dir/index.ts']
+      excludes: ['**/*.generated.ts']
+---
+Test structural capture.
+`
+	file := filepath.Join(t.TempDir(), "workflow.md")
+	require.NoError(t, os.WriteFile(file, []byte(workflow), 0o600))
+	require.NoError(t, NewCompiler(WithVersion("dev")).CompileWorkflow(file))
+	raw, err := os.ReadFile(stringutil.MarkdownToLockFile(file))
+	require.NoError(t, err)
+	lock := string(raw)
+	agent := extractJobSection(lock, "agent")
+	const envKey = "GH_AW_LSP_DIFF_FILES"
+	assert.Equal(t, 2, strings.Count(lock, envKey+":"))
+	for _, phase := range []string{"before", "after"} {
+		start := strings.Index(agent, "      - name: Capture structural diff snapshots ("+phase+")\n")
+		require.NotEqual(t, -1, start)
+		step, _, _ := strings.Cut(agent[start+1:], "\n      - ")
+		_, env, ok := strings.Cut(step, envKey+": ")
+		require.True(t, ok)
+		line, _, _ := strings.Cut(env, "\n")
+		value, err := strconv.Unquote(line)
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"includes":["src/**/*.ts","other dir/index.ts"],"excludes":["**/*.generated.ts"]}`, value)
+		assert.Contains(t, step, "filters: JSON.parse(process.env."+envKey+")")
+	}
+}
+
+func TestStructuralDiffFileFilterValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name, pattern, reason string
+	}{
+		{"absolute", "/src/**/*.ts", "checkout-relative"},
+		{"parent traversal", "src/../*.ts", "checkout-relative"},
+		{"repeated separator", "src//generated/*.ts", "checkout-relative"},
+		{"windows", `C:\src\*.ts`, "unsupported"},
+		{"negation", "!**/*.ts", "unsupported"},
+		{"character class", "src/[ab].ts", "unsupported"},
+		{"pathspec magic", ":(literal)src/*.ts", "unsupported"},
+		{"expression", "${{ inputs.pattern }}", "unsupported"},
+		{"malformed globstar", "src/**.ts", "whole path segment"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "workflow.md")
+			source := fmt.Sprintf("---\non: workflow_dispatch\nstrict: false\ntools:\n  lsp:\n    languages: [typescript]\n    structural-diff:\n      excludes: [%q]\n---\nTest filters.\n", tc.pattern)
+			require.NoError(t, os.WriteFile(file, []byte(source), 0o600))
+			err := NewCompiler(WithVersion("dev")).CompileWorkflow(file)
+			require.ErrorContains(t, err, tc.reason)
+			assert.ErrorContains(t, err, "tools.lsp.structural-diff.excludes[0]")
+		})
+	}
+	t.Run("rejects explicitly disabled capture", func(t *testing.T) {
+		_, err := compileLSPMCPFixture(t, "---\non: workflow_dispatch\nstrict: false\ntools:\n  lsp:\n    languages: [typescript]\n    structural-diffs: false\n    structural-diff: {excludes: ['**/*.generated.ts']}\n---\nTest filters.\n")
+		require.ErrorContains(t, err, "explicitly disabled by structural-diffs: false")
+	})
 }
 
 func TestStructuralDiffJobExcludesAgentPHPServer(t *testing.T) {

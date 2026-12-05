@@ -1513,7 +1513,21 @@ func TestWorkflowLSPToolsSchema(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name:    "unknown option",
+			name:   "structural diff file filters",
+			fields: "tools: {lsp: {structural-diff: {includes: ['src/**/*.ts'], excludes: ['**/*.generated.ts']}}}\n",
+		},
+		{
+			name:    "structural diff file filters must be lists of strings",
+			fields:  "tools: {lsp: {structural-diff: {includes: 'src/**', excludes: [true]}}}\n",
+			wantErr: true,
+		},
+		{
+			name:    "unknown structural diff file filter",
+			fields:  "tools: {lsp: {structural-diff: {ignore: ['generated/**']}}}\n",
+			wantErr: true,
+		},
+		{
+			name:    "structural-diff must be an object",
 			fields:  "tools: {lsp: {structural-diff: true}}\n",
 			wantErr: true,
 		},

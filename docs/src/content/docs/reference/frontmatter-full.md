@@ -5347,6 +5347,20 @@ tools:
     # (optional)
     structural-diffs: true
 
+    # Enable structural diffs with optional checkout-relative path filters
+    # (optional)
+    structural-diff:
+      # Capture only matching files. An empty or omitted list includes all eligible
+      # files.
+      # (optional)
+      includes: []
+        # Array of strings
+
+      # Skip matching files even when included.
+      # (optional)
+      excludes: []
+        # Array of strings
+
     # Advanced language server overrides and custom server definitions
     # (optional)
     servers: {}

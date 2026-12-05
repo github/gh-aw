@@ -16,16 +16,24 @@ type LSPToolConfig struct {
 	Languages       []string                   `json:"languages,omitempty" yaml:"languages,omitempty"`
 	Agent           *bool                      `json:"agent,omitempty" yaml:"agent,omitempty"`
 	MCP             bool                       `json:"mcp,omitempty" yaml:"mcp,omitempty"`
-	StructuralDiffs bool                       `json:"structural-diffs,omitempty" yaml:"structural-diffs,omitempty"`
+	StructuralDiffs *bool                      `json:"structural-diffs,omitempty" yaml:"structural-diffs,omitempty"`
+	StructuralDiff  *LSPStructuralDiffConfig   `json:"structural-diff,omitempty" yaml:"structural-diff,omitempty"`
 	Servers         map[string]LSPServerConfig `json:"servers,omitempty" yaml:"servers,omitempty"`
 }
 
+// LSPStructuralDiffConfig enables structural diffs and filters snapshot paths.
+type LSPStructuralDiffConfig struct {
+	Includes []string `json:"includes,omitempty" yaml:"includes,omitempty"`
+	Excludes []string `json:"excludes,omitempty" yaml:"excludes,omitempty"`
+}
+
 type resolvedWorkflowLSP struct {
-	agentServers    map[string]LSPServerConfig
-	analysisServers map[string]LSPServerConfig
-	mcpExtensions   map[string]string
-	structuralDiffs bool
-	agentConfigPath string
+	agentServers        map[string]LSPServerConfig
+	analysisServers     map[string]LSPServerConfig
+	mcpExtensions       map[string]string
+	structuralDiffs     bool
+	structuralDiffFiles *LSPStructuralDiffConfig
+	agentConfigPath     string
 }
 
 func resolveWorkflowLSP(frontmatter map[string]any, tools map[string]any) (resolvedWorkflowLSP, error) {
@@ -73,7 +81,28 @@ func decodeLSPObject(field string, raw any, target any) error {
 }
 
 func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
-	builtins, err := resolveBuiltInLSPServers(config.Languages, config.StructuralDiffs)
+	if config.StructuralDiffs != nil && !*config.StructuralDiffs && config.StructuralDiff != nil {
+		return resolvedWorkflowLSP{}, NewValidationError(
+			"tools.lsp.structural-diff", "", "structural diff capture is explicitly disabled by structural-diffs: false",
+			"Remove structural-diffs: false to enable structural-diff, or remove structural-diff to leave capture disabled.",
+		)
+	}
+	if err := validateLSPStructuralDiffFiles(config.StructuralDiff); err != nil {
+		return resolvedWorkflowLSP{}, err
+	}
+	result := resolvedWorkflowLSP{
+		structuralDiffs:     config.StructuralDiff != nil || (config.StructuralDiffs != nil && *config.StructuralDiffs),
+		structuralDiffFiles: config.StructuralDiff,
+		agentConfigPath:     "tools.lsp.servers",
+	}
+	diffField := ""
+	if result.structuralDiffs {
+		diffField = "tools.lsp.structural-diffs"
+		if config.StructuralDiff != nil {
+			diffField = "tools.lsp.structural-diff"
+		}
+	}
+	builtins, err := resolveBuiltInLSPServers(config.Languages, diffField)
 	if err != nil {
 		return resolvedWorkflowLSP{}, err
 	}
@@ -81,10 +110,9 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 	if !agentEnabled && len(config.Servers) > 0 {
 		return resolvedWorkflowLSP{}, errors.New("tools.lsp.servers requires agent LSP; use tools.lsp.languages to select trusted built-in servers for structural diffs or read-only MCP")
 	}
-	if config.StructuralDiffs && len(builtins) == 0 {
-		return resolvedWorkflowLSP{}, errors.New("tools.lsp.structural-diffs requires at least one language in tools.lsp.languages")
+	if result.structuralDiffs && len(builtins) == 0 {
+		return resolvedWorkflowLSP{}, fmt.Errorf("%s requires at least one language in tools.lsp.languages", diffField)
 	}
-	result := resolvedWorkflowLSP{structuralDiffs: config.StructuralDiffs, agentConfigPath: "tools.lsp.servers"}
 	if config.MCP {
 		if len(builtins) == 0 {
 			return resolvedWorkflowLSP{}, errors.New("tools.lsp.mcp requires at least one language in tools.lsp.languages: typescript or javascript")
@@ -96,7 +124,7 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 		}
 		result.mcpExtensions = maps.Clone(builtins["typescript"].FileExtensions)
 	}
-	if config.StructuralDiffs {
+	if result.structuralDiffs {
 		result.analysisServers = make(map[string]LSPServerConfig, len(builtins))
 		for key, server := range builtins {
 			spec := lspInstallSpecs[key]
@@ -116,7 +144,47 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 	return result, nil
 }
 
-func resolveBuiltInLSPServers(languages []string, structuralDiffs bool) (map[string]LSPServerConfig, error) {
+func validateLSPStructuralDiffFiles(filters *LSPStructuralDiffConfig) error {
+	if filters == nil {
+		return nil
+	}
+	const field = "tools.lsp.structural-diff"
+	for _, list := range []struct {
+		name     string
+		patterns []string
+	}{{"includes", filters.Includes}, {"excludes", filters.Excludes}} {
+		for index, pattern := range list.patterns {
+			if reason := invalidStructuralDiffGlob(pattern); reason != "" {
+				return NewValidationError(
+					fmt.Sprintf("%s.%s[%d]", field, list.name, index), fmt.Sprintf("%q", pattern), reason,
+					"Use a checkout-relative path or glob with * within one segment or ** as a whole segment, for example '**/*.generated.ts'.",
+				)
+			}
+		}
+	}
+	return nil
+}
+
+func invalidStructuralDiffGlob(pattern string) string {
+	if strings.TrimSpace(pattern) != pattern || strings.IndexFunc(pattern, func(r rune) bool { return r < ' ' || r == 0x7f }) >= 0 {
+		return "pattern contains surrounding whitespace or control characters"
+	}
+	if strings.HasPrefix(pattern, "!") || strings.ContainsAny(pattern, `\:?[]{}()`) {
+		return "pattern contains unsupported glob syntax or path separators"
+	}
+	for part := range strings.SplitSeq(pattern, "/") {
+		switch {
+		case part == "", part == ".", part == "..", strings.EqualFold(part, ".git"):
+			return "pattern must use normalized checkout-relative path segments"
+		case part != "**" && strings.Contains(part, "**"):
+			return "** must occupy a whole path segment"
+		}
+	}
+	return ""
+}
+
+func resolveBuiltInLSPServers(languages []string, diffField string) (map[string]LSPServerConfig, error) {
+	structuralDiffs := diffField != ""
 	servers := make(map[string]LSPServerConfig)
 	for _, language := range languages {
 		key, spec, ok := lookupBuiltInLSPLanguage(language)
@@ -124,7 +192,7 @@ func resolveBuiltInLSPServers(languages []string, structuralDiffs bool) (map[str
 			return nil, fmt.Errorf("tools.lsp.languages: unknown language %q; supported languages: %s", language, supportedLSPLanguages(structuralDiffs))
 		}
 		if structuralDiffs && spec.AnalysisCommand == "" {
-			return nil, fmt.Errorf("tools.lsp.languages: %q does not support tools.lsp.structural-diffs; select only %s or set structural-diffs: false", language, supportedLSPLanguages(true))
+			return nil, fmt.Errorf("tools.lsp.languages: %q does not support %s; select only %s or remove the structural diff configuration", language, diffField, supportedLSPLanguages(true))
 		}
 		server, exists := servers[key]
 		if !exists {

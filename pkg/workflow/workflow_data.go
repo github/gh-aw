@@ -114,6 +114,7 @@ type WorkflowData struct {
 	LSP                            map[string]LSPServerConfig // resolved LSP servers for the Copilot agent
 	LSPAnalysisServers             map[string]LSPServerConfig // trusted built-in servers selected for the isolated analysis job
 	LSPStructuralDiffs             bool
+	lspStructuralDiffFiles         *LSPStructuralDiffConfig
 	lspMCPExtensions               map[string]string
 	lspAgentConfigPath             string
 	ParsedTools                    *Tools              // Structured tools configuration (NEW: parsed from Tools map)

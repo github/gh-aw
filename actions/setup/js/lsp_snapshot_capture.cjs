@@ -22,11 +22,29 @@ function unavailable(skippedFiles = 0) {
  * @typedef {{extension: string, languageId: string, command: string, args: string[]}} Language
  * @typedef {{text: string|null}} Source
  * @typedef {{path: string, extension: string, before: Source|null, after: Source|null}} Change
+ * @typedef {{includes?: string[], excludes?: string[]}} FileFilters
  */
 
 /** @param {string} filename */
 function isRepositoryPath(filename) {
   return !/[\x00-\x1f\x7f\\]/u.test(filename) && filename.split("/").every(part => part && part !== "." && part !== ".." && part.toLowerCase() !== ".git");
+}
+
+/** @param {string} workspace @param {FileFilters} [filters] */
+function listSnapshotPaths(workspace, { includes = [], excludes = [] } = {}) {
+  const args = ["-c", "core.fsmonitor=false", "ls-files", "-z", "--deduplicate", "--cached", "--others", "--exclude-standard"];
+  if (includes.length || excludes.length) {
+    // Git applies exclusions after includes, or to all candidates if there are no includes.
+    args.push("--", ...includes.map(pattern => `:(top,glob)${pattern}`), ...excludes.map(pattern => `:(top,glob,exclude)${pattern}`));
+  }
+  try {
+    return decoder
+      .decode(execFileSync("/usr/bin/git", args, localGitOptions(workspace)))
+      .split("\0")
+      .filter(Boolean);
+  } catch (cause) {
+    throw new Error("Could not enumerate structural snapshot paths", { cause });
+  }
 }
 
 /**
@@ -35,17 +53,17 @@ function isRepositoryPath(filename) {
  * @param {string} workspace
  * @param {Set<string>} extensions
  * @param {Buffer} key
+ * @param {FileFilters} [filters]
  */
-function snapshot(workspace, extensions, key) {
+function snapshot(workspace, extensions, key, filters) {
   if (process.platform !== "linux") throw new Error("Structural diff capture requires Linux guarded reads");
   const deadline = Date.now() + SNAPSHOT_TIMEOUT_MS;
   if (execFileSync("/usr/bin/git", ["rev-parse", "--show-prefix"], localGitOptions(workspace)).toString().trim()) {
     throw new Error("Structural diff capture requires the primary checkout root");
   }
-  const paths = decoder.decode(execFileSync("/usr/bin/git", ["-c", "core.fsmonitor=false", "ls-files", "-z", "--deduplicate", "--cached", "--others", "--exclude-standard"], localGitOptions(workspace)));
   const files = new Map();
   let bytes = 0;
-  for (const filename of new Set(paths.split("\0").filter(Boolean))) {
+  for (const filename of new Set(listSnapshotPaths(workspace, filters))) {
     const extension = path.extname(filename).toLowerCase();
     if (!extensions.has(extension)) continue;
     if (files.size >= MAX_WORKTREE_FILES || Date.now() > deadline || bytes > MAX_WORKTREE_BYTES) {
@@ -125,16 +143,16 @@ function collectChanges(before, after, isSensitive = containsSensitiveContent) {
 }
 
 /**
- * @param {{phase: string, languages: Language[], workspace: string, runnerTemp: string}} config
+ * @param {{phase: string, languages: Language[], workspace: string, runnerTemp: string, filters?: FileFilters}} config
  * @param {{warn: (message: string) => void, info: (message: string) => void}} log
  */
-function capture({ phase, languages, workspace, runnerTemp }, { warn, info }) {
+function capture({ phase, languages, workspace, runnerTemp, filters }, { warn, info }) {
   const beforePath = path.join(runnerTemp, "gh-aw-lsp-before.json");
   const extensions = new Set(languages.map(language => language.extension));
   if (phase === "before") {
     try {
       const key = randomBytes(32);
-      const baseline = snapshot(workspace, extensions, key);
+      const baseline = snapshot(workspace, extensions, key, filters);
       const bytes = Buffer.from(JSON.stringify({ key: key.toString("hex"), files: [...baseline] }));
       if (bytes.length > 2 * MAX_WORKTREE_BYTES) throw new Error("Oversized structural diff baseline");
       writeGuardedFile(beforePath, bytes);
@@ -151,7 +169,7 @@ function capture({ phase, languages, workspace, runnerTemp }, { warn, info }) {
     withGuardedDirectory(runnerTemp, false, directory => fs.unlinkSync(path.join(directory, path.basename(beforePath))));
     const { key, files } = JSON.parse(decoder.decode(baseline));
     if (typeof key !== "string" || !/^[0-9a-f]{64}$/u.test(key) || !Array.isArray(files)) throw new Error("Invalid structural diff baseline");
-    transfer = collectChanges(new Map(files), snapshot(workspace, extensions, Buffer.from(key, "hex")));
+    transfer = collectChanges(new Map(files), snapshot(workspace, extensions, Buffer.from(key, "hex"), filters));
   } catch {
     warn("Structural diff snapshots are unavailable");
     transfer = unavailable();
@@ -164,4 +182,4 @@ function capture({ phase, languages, workspace, runnerTemp }, { warn, info }) {
   if (transfer.status === "ready") info(`Structural diff snapshots: selected ${transfer.changes.length} changed file(s); omitted ${transfer.skippedFiles}`);
 }
 
-module.exports = { capture, collectChanges, isRepositoryPath, localGitOptions, MAX_TRANSFER_BYTES };
+module.exports = { capture, collectChanges, isRepositoryPath, listSnapshotPaths, localGitOptions, MAX_TRANSFER_BYTES };
