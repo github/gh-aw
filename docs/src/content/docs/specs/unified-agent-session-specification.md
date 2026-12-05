@@ -160,6 +160,11 @@ may attest coverage; agent text and arbitrary tool output are not attestations.
 | `history.retrieval` | An explicitly instrumented historical search attempt: `retrievalId`, `agentId`, `conversationId`, `mechanism`, and `status` (`success` or `failed`). Optional evidence includes `toolCallId`, `matchCount`, `returnedTokens`, `truncated`, `durationMs`, `sourceId`, `sourceSequence`, and an `evidence` list of `{id, sourceId, sequence}`. Empty and failed results differ from missing receipts; truncation does not imply failure. |
 | `tool.execution_start` / `tool.execution_complete` | Correlate scoped `toolCallId` values using `agentId`, `conversationId`, and the existing canonical tool identity and arguments. Where known, `contextActionKind` distinguishes `task`, `polling`, `retry`, and `history`. Do not infer historical retrieval from a tool name, path, query, or result text. |
 
+Call, segment, and operation IDs must not be reused within an agent
+conversation, including across resumes. A retry of the same request does not
+reuse the original call's accounting ID. A compact session's omissions are
+never evidence that a family had zero operations.
+
 An adapter MUST NOT emit streaming snapshots or duplicate accounting receipts
 as distinct inference calls. Distinct provider attempts, even retries, use
 distinct call IDs when observed. Never add inclusive child totals or aggregate

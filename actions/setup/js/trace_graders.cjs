@@ -272,13 +272,19 @@ function sanitizeSummaryText(value) {
 /** @param {GraderResult[]} results @returns {string} */
 function buildGradersSummaryBody(results) {
   const computed = results.filter(hasComputedValue);
-  if (!computed.length) return "\n\nNo grader values available.\n\n";
+  const unavailable = results.filter(result => result.status === "unavailable" && result.implementation?.id === CONTEXT_RESEARCH_IMPLEMENTATION.id);
+  if (!computed.length && !unavailable.length) return "\n\nNo grader values available.\n\n";
   return [
     "",
     "",
     "| Status | Grader | Source | Value | Unit |",
     "| --- | --- | --- | --- | --- |",
-    ...computed.map(result => `| ${result.status === "fail" ? "Fail" : "Pass"} | ${sanitizeSummaryText(result.name)} | builtin | ${Number(result.value.toFixed(4))} | ${sanitizeSummaryText(result.unit)} |`),
+    ...computed.map(result => {
+      const informational = result.implementation?.id === CONTEXT_RESEARCH_IMPLEMENTATION.id && result.passed === null;
+      const status = informational ? "Measured" : result.status === "fail" ? "Fail" : "Pass";
+      return `| ${status} | ${sanitizeSummaryText(result.name)} | builtin | ${Number(result.value.toFixed(4))} | ${sanitizeSummaryText(result.unit)} |`;
+    }),
+    ...unavailable.map(result => `| Unavailable | ${sanitizeSummaryText(result.name)} | builtin | — | ${sanitizeSummaryText(result.unit)} |`),
     "",
     "",
   ].join("\n");

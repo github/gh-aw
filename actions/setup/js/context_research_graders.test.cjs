@@ -1,7 +1,7 @@
 const { spawnSync } = require("node:child_process");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
-const { computeGraders } = require("./trace_graders.cjs");
+const { buildGradersSummaryBody, computeGraders } = require("./trace_graders.cjs");
 
 const root = { agentId: "root", conversationId: "main" };
 const event = (type, data) => ({ type, data, provenance: { component: "agent", phase: "agent", path: "agent-session.jsonl", index: 0 } });
@@ -325,6 +325,13 @@ describe("context research graders", () => {
   it("keeps new research graders opt-in", () => {
     const ids = computeGraders([coverage(), ...fullHistory]).manifest.graders.map(grader => grader.id);
     expect(ids.filter(id => allGraders.includes(id))).toEqual([]);
+  });
+
+  it("shows observations without a threshold as measured, separately from unavailable telemetry", () => {
+    const { output } = computeGraders([coverage(), inference("one", 100, 1)], [{ id: "compaction-count" }, { id: "context-window-utilization" }]);
+    const summary = buildGradersSummaryBody(output.results);
+    expect(summary).toContain("| Measured | Compaction Count | builtin | 0 | events |");
+    expect(summary).toContain("| Unavailable | Context Window Utilization | builtin | — | ratio |");
   });
 
   it("replays identical canonical evidence through the portable CLI runner", () => {
