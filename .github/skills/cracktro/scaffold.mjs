@@ -6,7 +6,8 @@
 // installed skill version is the engine version; rerun after `gh skill update` to update them. Talk files (index.html,
 // deck.js, slides.md) are written only when missing; deck.js and slides.md start as the self-teaching tutorial in
 // starter/ (a cracktro about cracktro).
-// The layout's `people` mode (mascots|github) is mirrored into index.html's cracktro-people meta on every run.
+// The layout's `people` (mascots|github) and `engines` (workflow|random) modes are mirrored into index.html's
+// cracktro-people and cracktro-engines metas on every run.
 // Paths come from the repository's deck layout, LAYOUT front matter (`deck`, `slides`, `serve`), written on first
 // run per setup.md; --dir overrides `deck` (slides.md then sits beside it). No layout and no --dir is an error:
 // the layout differs per repository, so it is discovered, never assumed.
@@ -14,7 +15,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { LAYOUT, peopleMode, readLayout } from "./build/layout.js";
+import { enginesMode, LAYOUT, peopleMode, readLayout } from "./build/layout.js";
 import { repo as repositorySlug, repoRoot } from "./refresh/repo.mjs";
 
 export { LAYOUT, readLayout };
@@ -37,12 +38,13 @@ export const ENGINE = [
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-export const starterIndex = (title, people = "mascots") => `<!doctype html>
+export const starterIndex = (title, people = "mascots", engines = "workflow") => `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="cracktro-people" content="${esc(people)}">
+    <meta name="cracktro-engines" content="${esc(engines)}">
     <title>${esc(title)}</title>
   </head>
   <body>
@@ -53,13 +55,14 @@ export const starterIndex = (title, people = "mascots") => `<!doctype html>
 </html>
 `;
 
-// Mirrors the layout's people mode into a deck page: replaces its cracktro-people meta, else adds one after the charset.
-export const syncPeopleMeta = (html, people) => {
-  const tag = `<meta name="cracktro-people" content="${esc(people)}">`;
-  const re = /<meta\s+name="cracktro-people"\s+content="[^"]*"\s*\/?>/;
+// Mirrors a layout mode into a deck page: replaces its cracktro-<name> meta, else adds one after the charset.
+export const syncMeta = (html, name, value) => {
+  const tag = `<meta name="cracktro-${name}" content="${esc(value)}">`;
+  const re = new RegExp(`<meta\\s+name="cracktro-${name}"\\s+content="[^"]*"\\s*\\/?>`);
   if (re.test(html)) return html.replace(re, tag);
   return html.replace(/(<meta\s+charset="[^"]*"\s*\/?>)(\r?\n?)(\s*)/i, (_, m, nl, ind) => `${m}${nl || "\n"}${ind}${tag}${nl || "\n"}${ind}`);
 };
+export const syncPeopleMeta = (html, people) => syncMeta(html, "people", people);
 
 // The starter talk (starter/deck.js and starter/slides.md): a tutorial deck about the deck and this skill.
 const STARTER = join(HERE, "starter");
@@ -83,6 +86,7 @@ if (isMain) {
   const slidesFile = o.dir || !layout.slides ? join(dir, "slides.md") : join(root, layout.slides);
   const serve = layout.serve && !o.dir ? join(root, layout.serve) : dirname(dir);
   const people = peopleMode(layout.people);
+  const engines = enginesMode(layout.engines);
   let title = o.title;
   if (!title) {
     try {
@@ -98,7 +102,7 @@ if (isMain) {
     copyFileSync(join(ENGINE_DIR, file), join(dir, file));
   }
   const wrote = [];
-  for (const [file, text] of [[join(dir, "index.html"), starterIndex(title, people)], [join(dir, "deck.js"), starterDeck(title)], [slidesFile, starterSlides(title)]]) {
+  for (const [file, text] of [[join(dir, "index.html"), starterIndex(title, people, engines)], [join(dir, "deck.js"), starterDeck(title)], [slidesFile, starterSlides(title)]]) {
     if (existsSync(file)) continue;
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, text);
@@ -106,7 +110,8 @@ if (isMain) {
   }
   const index = join(dir, "index.html");
   const html = readFileSync(index, "utf8");
-  if (syncPeopleMeta(html, people) !== html) writeFileSync(index, syncPeopleMeta(html, people));
+  const synced = syncMeta(syncPeopleMeta(html, people), "engines", engines);
+  if (synced !== html) writeFileSync(index, synced);
   console.log(`cracktro: engine from ${relative(root, ENGINE_DIR) || ENGINE_DIR} in ${relative(root, dir)}/; new: ${wrote.join(", ") || "none (kept existing talk files)"}`);
   console.log(`preview: python3 -m http.server 4329 --bind 127.0.0.1 --directory ${relative(root, serve) || "."}  then open http://127.0.0.1:4329/${relative(serve, dir)}/`);
 }

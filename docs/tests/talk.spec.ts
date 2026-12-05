@@ -1962,6 +1962,8 @@ test.describe("reusable runtime", () => {
       return {
         same: seq.join() === Array.from({ length: 12 }, () => b()).join(),
         known: seq.every(e => aw.engines.includes(e)),
+        enginesMode: aw.enginesMode(),
+        declared: [aw.pickEngine()("claude"), aw.pickEngine()()],
         merge: aw.icon("merge", 0, 0, 32),
         inheritFill: aw.icon("pr", 0, 0, 24, null),
         badgeIsAgentDisc: aw.agent({ x: 50, y: 60, engine: "claude" }).includes(aw.badge({ x: 50, y: 60, engine: "claude" })),
@@ -1981,6 +1983,9 @@ test.describe("reusable runtime", () => {
     });
     expect(got.same).toBe(true);
     expect(got.known).toBe(true);
+    // Without a cracktro-engines meta the picker returns each workflow's declared engine (copilot when omitted).
+    expect(got.enginesMode).toBe("workflow");
+    expect(got.declared).toEqual(["claude", "copilot"]);
     expect(got.merge).toContain("scale(2)");
     expect(got.inheritFill).not.toContain("fill=");
     expect(got.badgeIsAgentDisc).toBe(true);
@@ -2290,6 +2295,26 @@ test.describe("reusable runtime", () => {
       anon: "mascot",
       invalid: 'CracktroDeck.aw: invalid GitHub login "-bad login"',
     });
+    expect(errors).toEqual([]);
+  });
+
+  test("draws seeded random engines when the layout sets engines: random", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.route("**/gh-aw/cracktro/tiny-rnd.html*", route => route.fulfill({ contentType: "text/html", body: TINY_DECK.replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta name="cracktro-engines" content="random">') }));
+    await page.goto("/gh-aw/cracktro/tiny-rnd.html");
+    await expect(heading(page)).toHaveText("Hello");
+    const got = await page.evaluate(() => {
+      const { aw } = (window as unknown as { CracktroDeck: { aw: Record<string, any> } }).CracktroDeck;
+      const a = aw.pickEngine(),
+        b = aw.pickEngine();
+      const seq = Array.from({ length: 12 }, () => a("claude"));
+      return { mode: aw.enginesMode(), same: seq.join() === Array.from({ length: 12 }, () => b()).join(), distinct: new Set(seq).size };
+    });
+    // Random mode ignores the declared engine and draws the same seeded sequence on every load.
+    expect(got.mode).toBe("random");
+    expect(got.same).toBe(true);
+    expect(got.distinct).toBeGreaterThan(1);
     expect(errors).toEqual([]);
   });
 
