@@ -28,7 +28,7 @@ describe("bounded work queue metadata renderer", () => {
     const state = replayTransactions(log);
     const summary = renderWorkQueue(state, log.at(-1));
     expect(summary).toContain("2 Work nodes; 1 open Claims; 1 active Dispatches (0 not yet bound to a run).");
-    expect(summary).toContain("<code>bound</code> | <code>4242</code> attempt 2 |");
+    expect(summary).toContain('<code>bound</code> | <a href="https://github.com/owner/repo/actions/runs/4242/attempts/2"><code>4242</code> attempt 2</a> |');
     expect(summary).toContain("| Work / node | Profile | Priority | Accounting key | Work state | Attempts | Predecessors |");
     expect(summary).not.toContain("w0 task");
     expect(summary).not.toMatch(/barrier|Policy|delivery/i);
@@ -46,7 +46,7 @@ describe("bounded work queue metadata renderer", () => {
     expect(summary).toContain("&#124;");
     expect(summary).toContain("[redacted]");
     for (const hidden of ["<script>", "<img>", "ghp_", "\u202e", "private task details"]) expect(summary).not.toContain(hidden);
-    expect(summary.match(/<\/details>/g)).toHaveLength(1);
+    expect(summary.match(/<\/details>/g)).toHaveLength(2);
   });
 
   it("bounds rows and UTF-8 bytes, preserving complete tables and closing details", () => {
@@ -76,8 +76,56 @@ describe("bounded work queue metadata renderer", () => {
   it("renders an empty queue", () => {
     const summary = renderWorkQueue(newState());
     expect(summary).toContain("0 Work nodes; 0 open Claims; 0 active Dispatches");
-    expect(summary).toMatch(/^<details>\n<summary>Work queue state<\/summary>\n\n/);
+    expect(summary).toMatch(/^<details>\n<summary>Work queue now: no tasks<\/summary>\n\n/);
     expect(summary).toMatch(/<\/details>\n\n\n$/);
+  });
+
+  describe("issue-closed event", () => {
+    const TRACKER = { kind: "issue", host: "github.com", repository: "owner/repo", repository_id: "1", resource_id: "8", number: "8" };
+    const planned = h.dispatchNext(h.submit([], [h.work("a", { tracker: TRACKER })]), { max_claims: 1, max_dispatches: 1 });
+    const id = planned.decision.dispatches[0];
+    const bound = h.bind(h.launch(planned.log, id), id);
+    const work = [...replayTransactions(bound).works.values()][0];
+    const cancelled = h.release(bound, id, "operator", h.reconciler, [{ kind: "WorkCancellation", work_id: work.work_id, reason: "tracker_closed", claim_id: work.claim_id }]);
+    const update = { kind: "TrackerUpdate", work_id: work.work_id, update_id: "9001" };
+    const commented = h.commit(cancelled, h.projector, "tracker_link", { operations: [update] }, [update]);
+    const ledger = { sha: "a".repeat(40), branch: "work-queue" };
+    const s = work.work_id.slice(0, 8);
+
+    it("gives each ledger change a distinct title and provenance links", () => {
+      const first = renderWorkQueue(replayTransactions(cancelled), cancelled.at(-1), ledger);
+      const second = renderWorkQueue(replayTransactions(commented), commented.at(-1), { sha: "b".repeat(40), branch: "work-queue" });
+      expect(first).toContain(`<summary>Task #8 (${s}) taken back from its worker; task #8 (${s}) cancelled: its tracking issue was closed</summary>`);
+      expect(second).toContain(`<summary>Tracking comment recorded for task #8 (${s})</summary>`);
+      for (const expected of [
+        '<a href="https://github.com/owner/repo/issues/8">#8</a>',
+        `<a href="https://github.com/owner/repo/commit/${"a".repeat(40)}"><code>aaaaaaa</code></a>`,
+        '<a href="https://github.com/owner/repo/commits/work-queue">history</a>',
+        '<a href="https://github.com/owner/repo/actions/runs/300/attempts/1">run 300, attempt 1</a>',
+        '<a href="https://github.com/owner/repo/actions/runs/200/attempts/1">worker run 200</a>',
+        '<a href="https://github.com/owner/repo/actions/runs/10/attempts/1">added by run 10</a>',
+        "**Queue after this change:** 1 task: 0 pending, 0 running, 0 completed, 1 cancelled.",
+      ])
+        expect(first).toContain(expected);
+      expect(second).toContain('<a href="https://github.com/owner/repo/issues/8#issuecomment-9001">comment</a>');
+    });
+
+    it("never links unsafe or unverifiable values", () => {
+      const state = structuredClone(replayTransactions(cancelled));
+      [...state.works.values()][0].tracker.repository = 'x/"><script>';
+      const unsafe = renderWorkQueue(state, cancelled.at(-1), ledger);
+      expect(unsafe).not.toContain('issues/8"');
+      expect(unsafe).not.toContain("<script>");
+      const replayed = replayTransactions(cancelled);
+      vi.stubEnv("GITHUB_SERVER_URL", "http://insecure.example");
+      try {
+        const insecure = renderWorkQueue(replayed, cancelled.at(-1), ledger);
+        expect(insecure).not.toContain("<a href");
+        expect(insecure).toContain("<code>aaaaaaa</code>");
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
   });
 });
 
@@ -91,7 +139,8 @@ describe("publication summary writer", () => {
     const { log, state } = queue();
     const core = summaryCore();
     await writeWorkQueueUpdateSummary(core, state, log.at(-1));
-    expect(core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining("Work queue admission"));
+    expect(core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining("<summary>2 tasks added</summary>"));
+    expect(core.summary.addRaw.mock.calls[0][0].startsWith("### Work queue updates\n\n")).toBe(true);
     expect(core.summary.write).toHaveBeenCalledExactlyOnceWith();
     expect(core.warning).not.toHaveBeenCalled();
   });
@@ -112,6 +161,7 @@ describe("publication summary writer", () => {
     const core = summaryCore();
     for (let index = 0; index < MAX_UPDATE_SUMMARIES + 5; index++) await writeWorkQueueUpdateSummary(core, state, log.at(-1));
     expect(core.summary.addRaw).toHaveBeenCalledTimes(MAX_UPDATE_SUMMARIES + 1);
-    expect(core.summary.addRaw.mock.calls.at(-1)[0]).toContain("Further intermediate queue views are omitted");
+    expect(core.summary.addRaw.mock.calls.at(-1)[0]).toContain("Later work queue changes in this step are not shown here");
+    expect(core.summary.addRaw.mock.calls.filter(([markdown]) => markdown.startsWith("### Work queue updates"))).toHaveLength(1);
   });
 });

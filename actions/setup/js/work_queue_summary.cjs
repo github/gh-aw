@@ -65,7 +65,7 @@ async function main(options = {}) {
     const snapshot = loadWorkQueueSnapshot(options.snapshotPath);
     const repositoryContext = options.context || context;
     const latest = await (options.readWorkQueueLog || readWorkQueueLog)({ githubClient: options.githubClient || github, owner: repositoryContext.repo.owner, repo: repositoryContext.repo.repo, core: coreApi });
-    await coreApi.summary.addRaw(renderSummary(snapshot, latest.state) + renderWorkQueue(latest.state)).write();
+    await coreApi.summary.addRaw(renderSummary(snapshot, latest.state) + renderWorkQueue(latest.state, undefined, { sha: latest.sha, branch: latest.branch })).write();
   } catch (error) {
     coreApi.warning("Work queue activity is unavailable; the snapshot or the ledger could not be read.");
     await coreApi.summary.addRaw("### Work queue activity\n\n<details>\n<summary>Show queue activity</summary>\n\nActivity is unavailable; no queue state is inferred from an unreadable ledger.\n\n</details>\n\n\n").write();
