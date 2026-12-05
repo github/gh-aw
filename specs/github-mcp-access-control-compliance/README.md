@@ -3,7 +3,7 @@
 This directory contains fixture stubs for the Section 11 compliance tests of the
 [GitHub MCP Access Control Specification](../../scratchpad/github-mcp-access-control-specification.md).
 
-**Spec version pinned at commit `b11b897adaad3c6c4df14838cabd5de8ab9fd1a9`.**
+**Spec version pinned at commit `a00505ff1a8cbdb115ad8c113299943f72d5dc0f`.**
 
 ## Sync Guard: pinned spec drift check
 
@@ -16,7 +16,7 @@ CI fetches the full history so the comparison uses the latest commit that change
 `scratchpad/github-mcp-access-control-specification.md` and fails when it differs from the pin:
 
 ```bash
-PINNED="b11b897adaad3c6c4df14838cabd5de8ab9fd1a9"
+PINNED="a00505ff1a8cbdb115ad8c113299943f72d5dc0f"
 CURRENT="$(git log -n1 --format=%H -- scratchpad/github-mcp-access-control-specification.md)"
 
 test "$CURRENT" = "$PINNED" || {

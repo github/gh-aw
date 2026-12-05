@@ -218,7 +218,7 @@ jobs:
       run: |
         set -euo pipefail
 
-        pinned="b11b897adaad3c6c4df14838cabd5de8ab9fd1a9"
+        pinned="a00505ff1a8cbdb115ad8c113299943f72d5dc0f"
         current="$(git log -n1 --format=%H -- scratchpad/github-mcp-access-control-specification.md)"
         if [ -z "$current" ]; then
           echo "No commit found for scratchpad/github-mcp-access-control-specification.md"
