@@ -155,10 +155,19 @@ describe("assessment preparation", () => {
     expect(log).toHaveBeenCalledWith(expect.stringMatching(/^::error::.*Missing detection context/));
   });
 
-  it.each([null, "{", "{}", JSON.stringify({ items: [{ artifact: { body: "x".repeat(512 * 1024) } }] })])("does not prepare issue-artifact assessment without usable structured output (case %#)", content => {
+  it.each([null, "{", "{}"])("does not prepare issue-artifact assessment without usable structured output (case %#)", content => {
     if (content !== null) write("agent_output.json", content);
     vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
     vi.stubEnv("GH_AW_DETECTION_CONTINUE_ON_ERROR", "true");
+    expect(() => prepare()).toThrow(/Issue artifact publication requires readable, complete agent output/);
+  });
+
+  it("prepares five default-size JSON-escaped artifacts and rejects an over-budget envelope", () => {
+    vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
+    const artifact = { type: "generic", name: "Notes", body: "\u0001".repeat(1024 * 1024) };
+    const output = write("agent_output.json", JSON.stringify({ items: Array.from({ length: 5 }, () => ({ type: "create_issue_artifact", artifact })) }));
+    expect(evidence(prepare()).AGENT_OUTPUT_FILE).toBe(output);
+    fs.truncateSync(output, 32 * 1024 * 1024 + 1);
     expect(() => prepare()).toThrow(/Issue artifact publication requires readable, complete agent output/);
   });
 

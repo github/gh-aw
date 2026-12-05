@@ -496,7 +496,7 @@ class RuntimeCheckoutModelTest(unittest.TestCase):
                                  for case in report["cases"]),
                              2 + len(check.CONCLUSION_MUTATIONS) + len(check.CONCLUSION_WITNESSES))
             self.assertEqual(sum(case["model"] == "SafeOutputTargetAuthorization"
-                                 for case in report["cases"]), 27)
+                                 for case in report["cases"]), 28)
 
 
 class SafeOutputTargetModelTest(unittest.TestCase):
@@ -505,7 +505,7 @@ class SafeOutputTargetModelTest(unittest.TestCase):
         config = (check.ROOT / "SafeOutputTargetAuthorization.cfg").read_text()
         with patch.object(check, "run_case", return_value={}) as run_case:
             cases = check.check_safe_output_targets("java", Path("fixture.jar"), Path("results"))
-        self.assertEqual(len(cases), 27)
+        self.assertEqual(len(cases), 28)
         self.assertEqual(run_case.call_args_list[0].args[3], "secure-safe-output-targets")
         for call in run_case.call_args_list:
             self.assertEqual(call.kwargs["model"], "SafeOutputTargetAuthorization")

@@ -1192,6 +1192,8 @@ and threat-verdict requirements remain authoritative.
 
 The compiler MUST reject `safe-outputs.create-issue-artifact` without runnable AI threat detection and route the publisher through the consolidated safe-output job. It MUST require usable structured agent output in both detector paths. The MCP backend reads guarded file inputs into the same structured request as inline inputs; the detector inspects the complete artifact content without following links or rendering HTML. Missing, unreadable, malformed, or oversized structured evidence MUST NOT be treated as a clean scan.
 
+For workflows enabling this output, both detector paths MUST use a separate 32 MiB budget for the entire serialized agent-output file. This accommodates up to five default-size 1 MiB bodies even with JSON escaping, without raising the limits for other evidence channels. The compiler MUST NOT export that file's contents as an Actions agent job output.
+
 The handler manager MUST deny the operation before authorization on a warning, failure, skipped, or missing conclusion. This operation publishes directly to an existing issue and has no review-first warning fallback. Authorization, repository and issue resolution, sanitization, and staged suppression remain independent gates. [`SafeOutputTargetAuthorization.tla`](workflow-security/SafeOutputTargetAuthorization.tla) models the issue-artifact publication gate separately from the content classifier; it does not prove detection accuracy or GitHub API behavior.
 
 ## 8. Compliance Testing

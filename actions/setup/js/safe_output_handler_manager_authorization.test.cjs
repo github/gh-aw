@@ -480,11 +480,11 @@ describe("manager prepared authorization boundary", () => {
     vi.stubGlobal("github", { rest: { issues: { get: vi.fn().mockResolvedValue({ data: { number: 21 } }) } }, request });
     const handlers = await loadHandlers({
       create_issue: {},
-      create_issue_artifact: { authorization: requirement, target: "*", "target-repo": "org/repo" },
+      create_issue_artifact: { authorization: requirement, target: "*", "target-repo": "org/repo", allowed_types: ["plan"], max: 5, max_size: 512 },
     });
 
     const { results } = await processMessages(handlers, [
-      { type: "create_issue_artifact", issue_number: '  "#AW_later"  ', artifact: { name: "Notes", body: "Details for #aw_later" } },
+      { type: "create_issue_artifact", issue_number: '  "#AW_later"  ', artifact: { type: "plan", name: "Notes", body: "Details for #aw_later" } },
       { type: "create_issue", title: "Producer" },
     ]);
 

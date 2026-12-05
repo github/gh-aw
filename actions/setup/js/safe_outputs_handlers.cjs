@@ -33,7 +33,7 @@ const { isProbingNoopMessage, validateCreatePullRequestIntent, validatePushToPul
 const { globPatternToRegex } = require("./glob_pattern_helpers.cjs");
 const { resolveInvocationContext } = require("./invocation_context_helpers.cjs");
 const { lstatGuard, normalizeGuardedPath, resolveWorkspaceOrTmpPath, validateUploadSourcePath, readGuardedFile, writeGuardedFile } = require("./symlink_guard.cjs");
-const { resolveIssueArtifactPaths } = require("./issue_artifacts.cjs");
+const { resolveIssueArtifactPaths, resolveCreateIssueArtifactMax } = require("./issue_artifacts.cjs");
 const { validateValueAgainstSchema } = require("./schema-validation.cjs");
 const { resolveDataSchema } = require("./data_schema_normalizer.cjs");
 const { normalizeBlankOptionalFields } = require("./optional_field_normalizer.cjs");
@@ -463,6 +463,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
    */
   function getExplicitMax(type) {
     const toolConfig = getSafeOutputsToolConfig(config, type);
+    if (type === "create_issue_artifact") return resolveCreateIssueArtifactMax(toolConfig?.max);
     if (!toolConfig || typeof toolConfig !== "object") return null;
     if (!("max" in toolConfig)) return null;
     const maxVal = toolConfig.max;
@@ -3257,7 +3258,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
   });
   const createIssueArtifactHandler = args => {
     const artifactConfig = getSafeOutputsToolConfig(config, "create_issue_artifact");
-    const [artifact] = resolveIssueArtifactPaths([args?.artifact], 1, artifactConfig.max_issue_artifact_size, "create_issue_artifact");
+    const [artifact] = resolveIssueArtifactPaths([args?.artifact], 1, artifactConfig.max_size, "create_issue_artifact", artifactConfig.allowed_types);
     return recordIssueArtifact({ ...args, artifact });
   };
 

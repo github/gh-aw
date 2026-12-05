@@ -117,8 +117,8 @@ async function main() {
   // The artifact contains /tmp/gh-aw/agent_output.json which becomes /tmp/gh-aw/threat-detection/agent_output.json
   const agentOutputPath = path.join(threatDetectionDir, AGENT_OUTPUT_FILENAME);
   if (process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT === "true") {
-    const { inspect } = require("./threat_artifacts.cjs");
-    const output = inspect(threatDetectionDir, AGENT_OUTPUT_FILENAME);
+    const { inspectAgentOutput } = require("./threat_artifacts.cjs");
+    const output = inspectAgentOutput(threatDetectionDir);
     let valid = false;
     try {
       valid = output.status === "ok" && Array.isArray(JSON.parse(output.content)?.items);

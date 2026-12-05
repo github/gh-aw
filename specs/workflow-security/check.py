@@ -675,6 +675,7 @@ def check_safe_output_targets(java, jar, results):
         "artifact-warn-write": "ArtifactCleanDetection",
         "artifact-unreadable-scan": "ArtifactCleanDetection",
         "artifact-path-handoff": "ArtifactBodyOnly",
+        "artifact-ignore-limit": "ArtifactGuardrails",
     }.items():
         cases.append(run_case(java, jar, results, f"safe-output-targets-{fault}",
                               fault, invariant=invariant, model=model))

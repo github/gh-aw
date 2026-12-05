@@ -76,7 +76,11 @@ var toolConstraintBuilders = map[string]toolConstraintBuilder{
 	"create_issue_artifact": func(safeOutputs *SafeOutputsConfig) []string {
 		return buildConstraints(safeOutputs.CreateIssueArtifact, func(config *CreateIssueArtifactConfig, constraints *[]string) {
 			appendTargetConstraint(constraints, config.Target)
-			*constraints = append(*constraints, fmt.Sprintf("Maximum artifact body size: %d UTF-8 bytes.", config.MaxIssueArtifactSize))
+			appendMaxConstraint(constraints, config.Max, "Maximum %d artifact(s) can be created.")
+			*constraints = append(*constraints, fmt.Sprintf("Maximum artifact body size: %d UTF-8 bytes.", config.MaxSize))
+			if len(config.AllowedTypes) > 0 {
+				*constraints = append(*constraints, "Allowed artifact types: "+strings.Join(config.AllowedTypes, ", ")+".")
+			}
 		})
 	},
 	"update_pull_request": func(safeOutputs *SafeOutputsConfig) []string {

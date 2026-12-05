@@ -56,6 +56,29 @@ describe("create_issue_artifact", () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
+  it("applies the default count of one and the configured ceiling of five", async () => {
+    const defaultHandler = await createIssueArtifactHandler({ target: "42" });
+    expect(await defaultHandler(message, {})).toMatchObject({ success: true });
+    expect(await defaultHandler(message, {})).toMatchObject({ success: false, error: expect.stringContaining("limit of 1 per run") });
+    request.mockClear();
+
+    const handler = await createIssueArtifactHandler({ target: "42", max: "5" });
+    const results = await Promise.all(Array.from({ length: 6 }, () => handler(message, {})));
+    expect(results.filter(result => result.success)).toHaveLength(5);
+    expect(request).toHaveBeenCalledTimes(5);
+    await expect(createIssueArtifactHandler({ target: "42", max: "6" })).rejects.toThrow(/integer from 1 to 5/);
+  });
+
+  it("rejects disallowed types and bodies that exceed the byte limit before or after sanitizing", async () => {
+    const handler = await createIssueArtifactHandler({ target: "42", allowed_types: ["plan"], max_size: 3 });
+    expect(await handler({ artifact: { name: "Notes", body: "abc" } }, {})).toMatchObject({ success: false, error: expect.stringContaining('"generic" is not permitted') });
+    expect(await handler({ artifact: { type: "plan", name: "Notes", body: "éé" } }, {})).toMatchObject({ success: false, error: expect.stringContaining("4 UTF-8 bytes, exceeding max-size") });
+    expect(await handler({ artifact: { type: "plan", name: "Notes", body: "@a" } }, {})).toMatchObject({ success: false, error: expect.stringContaining("exceeding max-size") });
+    expect(get).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+    expect(await handler({ artifact: { type: "plan", name: "Plan", body: "éa" } }, {})).toMatchObject({ success: true });
+  });
+
   it("does not reuse a temporary issue number in a different repository", async () => {
     const handler = await createIssueArtifactHandler({ target: "*" });
     const result = await handler({ ...message, issue_number: "aw_other" }, { aw_other: { repo: "other/repo", number: 42 } });

@@ -15,13 +15,18 @@ import (
 
 func TestCreateIssueArtifactCompilation(t *testing.T) {
 	for _, tt := range []struct {
-		name, config, wantError string
-		wantWrite               bool
+		name, options, config, wantError string
+		wantWrite                        bool
 	}{
-		{name: "live", wantWrite: true},
+		{name: "defaults", wantWrite: true},
+		{name: "custom guardrails", options: "    max: 5\n    max-size: 32kb\n    allowed-types: [generic, plan]\n", wantWrite: true},
 		{name: "staged", config: "    staged: true\n"},
 		{name: "disabled", config: "  threat-detection: false\n", wantError: "requires threat detection with an AI engine enabled"},
 		{name: "no AI engine", config: "  threat-detection:\n    engine: false\n", wantError: "requires threat detection with an AI engine enabled"},
+		{name: "count above ceiling", options: "    max: 6\n", wantError: "max"},
+		{name: "unknown type", options: "    allowed-types: [zip]\n", wantError: "allowed-types"},
+		{name: "empty type allowlist", options: "    allowed-types: []\n", wantError: "allowed-types"},
+		{name: "invalid size", options: "    max-size: 0mb\n", wantError: "max-size"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := testutil.TempDir(t, "create-issue-artifact")
@@ -35,8 +40,7 @@ safe-outputs:
   report-incomplete: false
   create-issue-artifact:
     target: '*'
-    max-issue-artifact-size: 32kb
-` + tt.config + `---
+` + tt.options + tt.config + `---
 Attach a report to an issue.
 `
 			require.NoError(t, os.WriteFile(path, []byte(source), 0600))
@@ -55,15 +59,24 @@ Attach a report to an issue.
 				Jobs map[string]struct {
 					Needs       any
 					Permissions map[string]string
+					Outputs     map[string]string
 				}
 			}
 			require.NoError(t, yaml.Unmarshal(lock, &compiled))
 			assert.Contains(t, compiled.Jobs["safe_outputs"].Needs, "detection")
 			assert.Equal(t, tt.wantWrite, compiled.Jobs["safe_outputs"].Permissions["issues"] == "write")
 			assert.NotEqual(t, "write", compiled.Jobs["detection"].Permissions["issues"])
+			assert.NotContains(t, compiled.Jobs["agent"].Outputs, "output")
+			assert.Contains(t, compiled.Jobs["agent"].Outputs, "output_types")
 			assert.Contains(t, string(lock), `GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT: "true"`)
-			assert.Contains(t, string(lock), "Maximum artifact body size: 32768 UTF-8 bytes.")
-			assert.Contains(t, string(lock), `\"create_issue_artifact\":{\"max\":1,\"max_issue_artifact_size\":32768`)
+			if tt.options == "" {
+				assert.Contains(t, string(lock), `\"create_issue_artifact\":{\"max\":1,\"max_size\":1048576`)
+			} else {
+				assert.Contains(t, string(lock), "Maximum 5 artifact(s) can be created.")
+				assert.Contains(t, string(lock), "Maximum artifact body size: 32768 UTF-8 bytes.")
+				assert.Contains(t, string(lock), "Allowed artifact types: generic, plan.")
+				assert.Contains(t, string(lock), `\"create_issue_artifact\":{\"allowed_types\":[\"generic\",\"plan\"],\"max\":5,\"max_size\":32768`)
+			}
 		})
 	}
 }

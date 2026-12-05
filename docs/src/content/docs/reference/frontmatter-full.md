@@ -16747,8 +16747,9 @@ safe-outputs:
         # (optional)
         workflows: "read"
 
-  # Experimental. Create an artifact on an existing GitHub issue. Requires AI threat
-  # detection.
+  # Experimental. Create an artifact on a GitHub issue after AI threat detection.
+  # Configure max (1–5, default 1), max-size (default 1 MiB), and allowed-types
+  # (default all supported types).
   # (optional)
   create-issue-artifact: null
 

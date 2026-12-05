@@ -25,10 +25,11 @@ const DEFAULT_MAX_ISSUE_ARTIFACT_SIZE = 1024 * 1024;
  * @param {number} [maxArtifacts=10] - Per-issue limit; non-positive values disable artifacts.
  * @param {number} [maxSizeBytes=1048576] - Maximum UTF-8 bytes per artifact body.
  * @param {string} [toolName="create_issue"]
+ * @param {readonly string[]} [allowedTypes]
  * @returns {IssueArtifact[]}
  */
-function normalizeIssueArtifacts(value, maxArtifacts = 10, maxSizeBytes = DEFAULT_MAX_ISSUE_ARTIFACT_SIZE, toolName = "create_issue") {
-  return normalizeIssueArtifactInputs(value, maxArtifacts, maxSizeBytes, toolName).map((artifact, index) => {
+function normalizeIssueArtifacts(value, maxArtifacts = 10, maxSizeBytes = DEFAULT_MAX_ISSUE_ARTIFACT_SIZE, toolName = "create_issue", allowedTypes) {
+  return normalizeIssueArtifactInputs(value, maxArtifacts, maxSizeBytes, toolName, allowedTypes).map((artifact, index) => {
     if (artifact.path !== undefined) throw new Error(`${ERR_VALIDATION}: ${toolName} artifacts[${index}].path must be read by the safeoutputs MCP backend before processing`);
     return { type: artifact.type ?? "generic", name: artifact.name, body: artifact.body };
   });
@@ -39,11 +40,16 @@ function normalizeIssueArtifacts(value, maxArtifacts = 10, maxSizeBytes = DEFAUL
  * @param {number} maxArtifacts
  * @param {number} maxSizeBytes
  * @param {string} toolName
+ * @param {readonly string[]} [allowedTypes]
  * @returns {IssueArtifactInput[]}
  */
-function normalizeIssueArtifactInputs(value, maxArtifacts, maxSizeBytes, toolName) {
+function normalizeIssueArtifactInputs(value, maxArtifacts, maxSizeBytes, toolName, allowedTypes) {
+  const sizeField = toolName === "create_issue_artifact" ? "max-size" : "max-issue-artifact-size";
   if (!Number.isSafeInteger(maxArtifacts)) throw new Error(`${ERR_VALIDATION}: max-issue-artifacts must be an integer`);
-  if (!Number.isSafeInteger(maxSizeBytes) || maxSizeBytes <= 0) throw new Error(`${ERR_VALIDATION}: max-issue-artifact-size must be a positive integer in bytes`);
+  if (!Number.isSafeInteger(maxSizeBytes) || maxSizeBytes <= 0) throw new Error(`${ERR_VALIDATION}: ${sizeField} must be a positive integer in bytes`);
+  if (allowedTypes !== undefined && (!Array.isArray(allowedTypes) || allowedTypes.length === 0)) {
+    throw new Error(`${ERR_VALIDATION}: allowed-types must be a non-empty list of artifact types`);
+  }
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Error(`${ERR_VALIDATION}: ${toolName} 'artifacts' must be an array`);
   if (value.length > Math.max(0, maxArtifacts)) {
@@ -63,6 +69,9 @@ function normalizeIssueArtifactInputs(value, maxArtifacts, maxSizeBytes, toolNam
     if (type !== "generic" && type !== "link" && type !== "plan" && type !== "embedded_html") {
       throw new Error(`${ERR_VALIDATION}: ${field}.type must be generic, link, plan, or embedded_html`);
     }
+    if (allowedTypes !== undefined && !allowedTypes.includes(type)) {
+      throw new Error(`${ERR_VALIDATION}: ${field}.type "${type}" is not permitted by allowed-types`);
+    }
     if (!("name" in artifact) || typeof artifact.name !== "string" || !artifact.name.trim()) {
       throw new Error(`${ERR_VALIDATION}: ${field}.name must be a non-empty string`);
     }
@@ -80,7 +89,7 @@ function normalizeIssueArtifactInputs(value, maxArtifacts, maxSizeBytes, toolNam
     if (!("body" in artifact) || typeof artifact.body !== "string" || !artifact.body.trim()) {
       throw new Error(`${ERR_VALIDATION}: ${field}.body must be a non-empty string`);
     }
-    validateIssueArtifactBodySize(artifact.body, maxSizeBytes, `${field}.body`);
+    validateIssueArtifactBodySize(artifact.body, maxSizeBytes, `${field}.body`, sizeField);
     return { type, name: artifact.name.trim(), body: artifact.body };
   });
 }
@@ -91,10 +100,11 @@ function normalizeIssueArtifactInputs(value, maxArtifacts, maxSizeBytes, toolNam
  * @param {number} [maxArtifacts=10]
  * @param {number} [maxSizeBytes=1048576]
  * @param {string} [toolName="create_issue"]
+ * @param {readonly string[]} [allowedTypes]
  * @returns {IssueArtifact[]}
  */
-function resolveIssueArtifactPaths(value, maxArtifacts = 10, maxSizeBytes = DEFAULT_MAX_ISSUE_ARTIFACT_SIZE, toolName = "create_issue") {
-  const artifacts = normalizeIssueArtifactInputs(value, maxArtifacts, maxSizeBytes, toolName);
+function resolveIssueArtifactPaths(value, maxArtifacts = 10, maxSizeBytes = DEFAULT_MAX_ISSUE_ARTIFACT_SIZE, toolName = "create_issue", allowedTypes) {
+  const artifacts = normalizeIssueArtifactInputs(value, maxArtifacts, maxSizeBytes, toolName, allowedTypes);
   return artifacts.map((artifact, index) => {
     if (artifact.path === undefined) return { type: artifact.type ?? "generic", name: artifact.name, body: artifact.body };
     let content;
@@ -130,12 +140,22 @@ function normalizeCreatedIssueArtifact(value) {
  * @param {string} body
  * @param {number} maxSizeBytes
  * @param {string} field
+ * @param {string} [sizeField]
  */
-function validateIssueArtifactBodySize(body, maxSizeBytes, field) {
+function validateIssueArtifactBodySize(body, maxSizeBytes, field, sizeField = "max-issue-artifact-size") {
   const size = Buffer.byteLength(body, "utf8");
   if (size > maxSizeBytes) {
-    throw new Error(`${ERR_VALIDATION}: ${field} is ${size} UTF-8 bytes, exceeding max-issue-artifact-size limit of ${maxSizeBytes} bytes`);
+    throw new Error(`${ERR_VALIDATION}: ${field} is ${size} UTF-8 bytes, exceeding ${sizeField} limit of ${maxSizeBytes} bytes`);
   }
+}
+
+/** @param {unknown} value */
+function resolveCreateIssueArtifactMax(value = 1) {
+  const max = typeof value === "string" && /^[1-5]$/.test(value) ? Number(value) : value;
+  if (typeof max !== "number" || !Number.isInteger(max) || max < 1 || max > 5) {
+    throw new Error(`${ERR_VALIDATION}: safe-outputs.create-issue-artifact.max must resolve to an integer from 1 to 5`);
+  }
+  return max;
 }
 
 /**
@@ -299,4 +319,4 @@ async function upsertIssueArtifacts(githubClient, owner, repo, issueNumber, arti
   return attached;
 }
 
-module.exports = { normalizeIssueArtifacts, resolveIssueArtifactPaths, sanitizeIssueArtifacts, createIssueArtifact, createIssueArtifacts, prepareIssueArtifactUpsert, upsertIssueArtifacts };
+module.exports = { normalizeIssueArtifacts, resolveIssueArtifactPaths, resolveCreateIssueArtifactMax, sanitizeIssueArtifacts, createIssueArtifact, createIssueArtifacts, prepareIssueArtifactUpsert, upsertIssueArtifacts };

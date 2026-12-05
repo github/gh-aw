@@ -7,7 +7,8 @@ ASSUME Fault \in {"none", "message-override", "ignored-temp-deferral",
                   "raw-context", "live-context", "live-temporary",
                   "empty-allowlist", "wildcard-default", "context-default",
                   "case-sensitive", "lowercase-effect", "staged-write",
-                  "artifact-warn-write", "artifact-unreadable-scan", "artifact-path-handoff"}
+                  "artifact-warn-write", "artifact-unreadable-scan", "artifact-path-handoff",
+                  "artifact-ignore-limit"}
 
 VARIABLE s
 vars == <<s>>
@@ -55,10 +56,12 @@ InitDispatch ==
 InitArtifact ==
     \E input \in {"inline", "file", "unsafe-file"}, readable \in BOOLEAN,
        verdict \in {"success", "warning", "failure", "skipped", "missing"},
-       allowed \in BOOLEAN, staged \in BOOLEAN:
+       allowed \in BOOLEAN, staged \in BOOLEAN,
+       guardrail \in {"within-limits", "count-exhausted", "body-too-large",
+                      "sanitized-body-too-large", "type-not-allowed"}:
       s = [kind |-> "create_issue_artifact", stage |-> "egress",
            input |-> input, readable |-> readable, verdict |-> verdict,
-           allowed |-> allowed, staged |-> staged, recorded |-> "",
+           allowed |-> allowed, staged |-> staged, guardrail |-> guardrail, recorded |-> "",
            authorized |-> FALSE, rejected |-> FALSE, effect |-> "",
            lastEvent |-> "Init"]
 
@@ -87,8 +90,10 @@ AuthorizeArtifact ==
 
 ExecuteArtifact ==
     /\ s.kind = "create_issue_artifact" /\ s.stage = "execute"
-    /\ s' = [s EXCEPT !.stage = "done", !.effect = IF ~s.staged THEN "body" ELSE @,
-              !.lastEvent = "ExecuteArtifact"]
+    /\ LET withinLimits == s.guardrail = "within-limits" \/ Fault = "artifact-ignore-limit"
+       IN s' = [s EXCEPT !.stage = "done",
+                !.effect = IF ~s.staged /\ withinLimits THEN "body" ELSE @,
+                !.rejected = ~withinLimits, !.lastEvent = "ExecuteArtifact"]
 
 Egress ==
     /\ s.kind \in Discussions /\ s.stage = "egress"
@@ -183,6 +188,8 @@ TypeOK ==
        THEN /\ s.input \in {"inline", "file", "unsafe-file"}
             /\ s.readable \in BOOLEAN /\ s.allowed \in BOOLEAN
             /\ s.verdict \in {"success", "warning", "failure", "skipped", "missing"}
+            /\ s.guardrail \in {"within-limits", "count-exhausted", "body-too-large",
+                                "sanitized-body-too-large", "type-not-allowed"}
             /\ s.recorded \in {"", "body", "path"} /\ s.effect \in {"", "body"}
        ELSE /\ s.configured \in {"", "*", "acme/*", "Acme/Service"}
             /\ s.policy \in {"none", "exact", "org", "repo", "all"}
@@ -214,6 +221,8 @@ ArtifactBodyOnly ==
 ArtifactCleanDetection ==
     s.kind = "create_issue_artifact" =>
       (s.authorized \/ HasEffect => s.readable /\ s.verdict = "success")
+ArtifactGuardrails ==
+    s.kind = "create_issue_artifact" /\ HasEffect => s.guardrail = "within-limits"
 DispatchContainment ==
     s.kind = "dispatch_repository" =>
       (s.authorized => s.prepared \in Repos /\ Allowed(s.prepared, s.configured, s.policy))

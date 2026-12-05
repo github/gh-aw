@@ -49,7 +49,8 @@ var issueHandlerRegistry = map[string]handlerBuilder{
 		c := cfg.CreateIssueArtifact
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
-			AddDefault("max_issue_artifact_size", c.MaxIssueArtifactSize).
+			AddDefault("max_size", c.MaxSize).
+			AddStringSlice("allowed_types", c.AllowedTypes).
 			AddIfNotEmpty("target", c.Target).
 			AddIfNotEmpty("target-repo", c.TargetRepoSlug).
 			AddStringSlice("allowed_repos", c.AllowedRepos).

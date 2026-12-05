@@ -119,7 +119,7 @@ the case-sensitive issue-relationship policy above is unchanged.
 | `update_context_helpers.cjs:resolveDiscussionTarget`, used by update and close handlers | `PrepareDiscussion`, `TrustedDiscussion`, `RoutedContextAvailable` | `update_discussion.test.cjs`, `close_discussion.test.cjs` |
 | `safe_output_handler_manager.cjs` effective targets and prepared invocation defaults | `Retry`, `Mutate`, `AuthorizeDiscussion`, `EffectiveDeferralOnly`, `DeferredBeforeAuthorization`, `BoundEffect` | `safe_output_handler_manager_authorization.test.cjs` |
 | `dispatch_repository.cjs` selection and policy check | `PrepareDispatch`, `DispatchContainment`, `DispatchAvailability`, `BoundEffect` | `dispatch_repository.test.cjs` |
-| Issue-artifact snapshot, threat gate, and publication | `RecordArtifact`, `GateArtifact`, `ArtifactBodyOnly`, `ArtifactCleanDetection` | `safe_outputs_handlers.test.cjs`, `safe_output_handler_manager.test.cjs`, `issue_artifacts.test.cjs`, `detect_threats.test.cjs` |
+| Issue-artifact snapshot, threat gate, and publication | `RecordArtifact`, `GateArtifact`, `ArtifactBodyOnly`, `ArtifactCleanDetection`, `ArtifactGuardrails` | `safe_outputs_handlers.test.cjs`, `safe_output_handler_manager.test.cjs`, `issue_artifacts.test.cjs`, `threat_assessment.test.cjs` |
 
 The finite model covers update/close, triggering (including omitted), fixed and
 wildcard selectors, native/routed/missing context, missing/numeric/temporary
@@ -137,7 +137,7 @@ case rewriting, and staged effects. Nine witnesses establish successful update,
 close, routed and frozen-context operations, effective and ignored temporary IDs,
 authorized dispatch, wildcard-allowlist dispatch, and rejected dispatch.
 
-The issue-artifact branch adds three controls for path handoff, warning bypass, and unreadable evidence, plus a witness for successful file-backed publication. It abstracts the scan verdict and repository/issue authority; it does not model the classifier or filesystem.
+The issue-artifact branch adds four controls for path handoff, warning bypass, unreadable evidence, and publication guardrails, plus a witness for successful file-backed publication. It abstracts the scan verdict, repository/issue authority, count exhaustion, size checks before and after sanitization, and type allowlist; it does not model the classifier or filesystem.
 
 Slug parsing, actual glob evaluation, discussion repository policy, API lookups,
 payload construction, counters, concurrent invocations, and authority denial or

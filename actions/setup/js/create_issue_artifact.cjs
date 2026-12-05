@@ -4,7 +4,7 @@
 const { ERR_API, ERR_VALIDATION } = require("./error_codes.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { createAuthenticatedGitHubClient } = require("./handler_auth.cjs");
-const { createIssueArtifact, normalizeIssueArtifacts, sanitizeIssueArtifacts } = require("./issue_artifacts.cjs");
+const { createIssueArtifact, normalizeIssueArtifacts, resolveCreateIssueArtifactMax, sanitizeIssueArtifacts } = require("./issue_artifacts.cjs");
 const { resolveAndValidateRepo, resolveTargetRepoConfig } = require("./repo_helpers.cjs");
 const { currentSafeOutputInvocation } = require("./safe_output_execution.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
@@ -37,25 +37,24 @@ function resolveIssueArtifactTarget(message, config, resolvedTemporaryIds) {
 /** @type {import("./types/handler-factory").HandlerFactoryFunction} */
 async function main(config = {}) {
   const staged = isStagedMode(config);
-  const max = config.max ?? 1;
+  const max = resolveCreateIssueArtifactMax(config.max);
   let count = 0;
 
   return async (message, resolvedTemporaryIds) => {
-    if (count >= max) return { success: false, error: `Max count of ${max} reached` };
+    if (count >= max) return { success: false, error: `${ERR_VALIDATION}: create_issue_artifact limit of ${max} per run reached` };
     const target = currentSafeOutputInvocation()?.issueArtifactTarget ?? resolveIssueArtifactTarget(message, config, resolvedTemporaryIds);
     if (!target.success) return target;
     const { repo: slug, repoParts, number: issueNumber } = target;
-    count++;
 
     let artifact;
     try {
-      const size = config.max_issue_artifact_size;
-      const normalized = normalizeIssueArtifacts([message.artifact], 1, size, HANDLER_TYPE);
+      const normalized = normalizeIssueArtifacts([message.artifact], 1, config.max_size, HANDLER_TYPE, config.allowed_types);
       const sanitized = sanitizeIssueArtifacts(normalized, { maxMentions: parseIntTemplatable(config.mentions?.max, 50) });
-      [artifact] = normalizeIssueArtifacts(sanitized, 1, size, HANDLER_TYPE);
+      [artifact] = normalizeIssueArtifacts(sanitized, 1, config.max_size, HANDLER_TYPE, config.allowed_types);
     } catch (error) {
       return { success: false, error: getErrorMessage(error) };
     }
+    count++;
 
     if (staged) {
       logStagedPreviewInfo(`Would attach an issue artifact to ${slug}#${issueNumber}`);

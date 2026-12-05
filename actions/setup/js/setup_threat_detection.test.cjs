@@ -171,7 +171,11 @@ describe("setup_threat_detection", () => {
     expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("Patch/bundle file(s) expected but not found"));
   });
 
-  it.each(['{"items":[]}', "{}"])("requires structured issue-artifact evidence before starting the inline detector (%s)", async output => {
+  it.each([
+    ["valid", '{"items":[]}', true],
+    ["default-size artifact", JSON.stringify({ items: [{ type: "create_issue_artifact", artifact: { name: "Notes", body: "x".repeat(1024 * 1024) } }] }), true],
+    ["invalid envelope", "{}", false],
+  ])("requires structured issue-artifact evidence before starting the inline detector (%s)", async (_name, output, ready) => {
     setupCoreMocks();
     vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
     fs.writeFileSync(path.join(THREAT_DIR, "agent_output.json"), output);
@@ -179,7 +183,6 @@ describe("setup_threat_detection", () => {
     const module = await import("./setup_threat_detection.cjs");
     await module.main();
 
-    const ready = output !== "{}";
     expect(global.core.setOutput).toHaveBeenLastCalledWith("ready", String(ready));
     if (!ready) expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("Issue artifact publication requires"));
   });

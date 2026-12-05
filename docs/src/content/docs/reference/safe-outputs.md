@@ -815,12 +815,15 @@ The same path guards, sanitization, and pre- and post-sanitization size checks a
 safe-outputs:
   create-issue-artifact:
     max: 2
-    max-issue-artifact-size: 64kb
+    max-size: 256kb
+    allowed-types: [generic, plan]
 ```
 
-Each `create_issue_artifact` call takes one `artifact` object with a `name`, an optional `type` (`generic`, `plan`, `link`, or `embedded_html`), and exactly one of `body` or `path`. `path` follows the [issue artifact file rules](#issue-artifacts), and the file's UTF-8 text is included in the threat scan. The per-run default is one artifact, with a 64 KiB body limit. The detector's aggregate agent-output budget also applies.
+Each `create_issue_artifact` call takes one `artifact` object with a `name`, an optional `type` (`generic`, `plan`, `link`, or `embedded_html`), and exactly one of `body` or `path`. `path` follows the [issue artifact file rules](#issue-artifacts), and the file's UTF-8 text is included in the threat scan.
 
-By default, the output attaches to the triggering issue. Set `target` to a fixed issue number or to `'*'` to let the agent supply `issue_number`. `target-repo` and `allowed-repos` control repository routing. The publishing token needs `issues: write`; `staged: true` previews the operation without writing. A clean AI threat-detection verdict is required: warnings, skipped detection, and unreadable agent output block publication.
+`max` limits artifacts per run: the default is `1`, and the maximum is `5`. `max-size` limits each body's UTF-8 byte count before and after sanitization and defaults to `1mb` (1 MiB). `allowed-types` is a non-empty list; omit it to allow all four types. Omitting `artifact.type` selects `generic`, which must be allowed. Threat detection separately limits the entire serialized agent-output file to 32 MiB.
+
+By default, the output attaches to the triggering issue. Set `target` to a fixed issue number or to `'*'` to let the agent supply `issue_number`. With `target: '*'`, `issue_number` can be a temporary ID such as `aw_report` from a `create_issue` call in the same run and destination repository. The artifact waits for the issue to be created. `target-repo` and `allowed-repos` control repository routing. The publishing token needs `issues: write`; `staged: true` previews the operation without writing. A clean AI threat-detection verdict is required: warnings, skipped detection, and unreadable agent output block publication.
 
 ### Pull Request Updates (`update-pull-request:`)
 

@@ -6,6 +6,8 @@ const bundleReader = require("./threat_bundle_diff.cjs");
 const { redactBuiltInPatterns } = require("./redact_secrets.cjs");
 const fileLimit = 512 * 1024;
 const preparationLimit = 1024 * 1024;
+// Independent of prompt preparation: five 1 MiB bodies may each expand up to sixfold in JSON.
+const issueArtifactEvidenceLimit = 32 * 1024 * 1024;
 const entryLimit = 256;
 
 const labels = {
@@ -49,7 +51,7 @@ function inspect(dir, relative, { probe = false, limit = fileLimit, budget = und
     else {
       limit = Math.min(limit, budget?.remaining ?? limit);
       if (stat.size > limit) throw new Error(`exceeds ${limit}-byte preparation limit`);
-      const buffer = Buffer.alloc(limit + 1);
+      const buffer = Buffer.alloc(stat.size + 1);
       let size = 0;
       while (size < buffer.length) {
         const bytes = fs.readSync(fd, buffer, size, buffer.length - size, null);
@@ -57,7 +59,7 @@ function inspect(dir, relative, { probe = false, limit = fileLimit, budget = und
         size += bytes;
       }
       if (budget) budget.remaining -= Math.min(limit, size);
-      if (size > limit) throw new Error(`exceeds ${limit}-byte preparation limit`);
+      if (size > stat.size) throw new Error("file grew during preparation");
       content = buffer.toString("utf8", 0, size);
     }
     return { path: file, status: probe || content.trim() ? "ok" : "absent", size: stat.size, content, error: "" };
@@ -67,6 +69,11 @@ function inspect(dir, relative, { probe = false, limit = fileLimit, budget = und
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
   }
+}
+
+/** @param {string} dir @param {{remaining:number}} [budget] */
+function inspectAgentOutput(dir, budget) {
+  return inspect(dir, "agent_output.json", process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT === "true" ? { limit: issueArtifactEvidenceLimit } : { budget });
 }
 
 // Bound enumeration itself, not just the number of matching entries retained.
@@ -276,7 +283,7 @@ function loadArtifacts(dir, { expandBundles = true } = {}) {
     warn("prompt", `Detection context prompt at ${prompt.path} could not be read (${prompt.error}). Its contents were not examined; detection will continue with fallback workflow context. This failure is not itself evidence of a threat.`);
   else if (prompt.status === "absent") warn("prompt", `Detection context prompt at ${prompt.path} is empty. Detection will continue with fallback workflow context.`);
 
-  const output = inspect(dir, "agent_output.json", { budget });
+  const output = inspectAgentOutput(dir, budget);
   let validOutput = false;
   if (output.error) warn("agent_output", `Agent output at ${output.path} could not be read: ${output.error}.`);
   else if (!output.path) warn("agent_output", `Missing agent output file at ${path.join(dir, "agent_output.json")}. Detection will run without the agent's structured output.`);
@@ -315,4 +322,4 @@ function readHostPrompt(file) {
   return input.content;
 }
 
-module.exports = { loadArtifacts, labels, uninspectable, warning, readHostPrompt, inspect };
+module.exports = { loadArtifacts, labels, uninspectable, warning, readHostPrompt, inspect, inspectAgentOutput };
