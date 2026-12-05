@@ -1264,6 +1264,7 @@
       "properties": {
         "artifact": {
           "type": "object",
+          "description": "Artifact to attach, with a name and exactly one of inline body or file path, e.g. {\"name\":\"Report\",\"body\":\"Summary\"}.",
           "required": ["name"],
           "oneOf": [{ "required": ["body"] }, { "required": ["path"] }],
           "properties": {
