@@ -24,7 +24,7 @@ The `Doc Build - Deploy` workflow (`.github/workflows/docs.yml`) runs `npm run b
 
 ## Integrations
 
-- Captions, JSON-LD and the agent-guide slide index: available. `docs/src/lib/cracktro/` is wired in through `cracktroMetadata()` in `docs/astro.config.mjs`.
+- Captions, JSON-LD and the agent-guide slide index: available. `.github/skills/cracktro/build/integration.js` is wired in through `cracktroMetadata()` in `docs/astro.config.mjs`.
 - Voice track: available (`.github/skills/cracktro/tts/`, output in `docs/public/cracktro/voice/`).
 - Tests: available (`docs/tests/talk.spec.ts`, Playwright, run from `docs/`).
 - Evidence and data refresh: available (`.github/skills/cracktro/refresh/`).

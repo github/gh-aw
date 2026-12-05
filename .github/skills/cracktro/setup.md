@@ -47,7 +47,7 @@ folder (default `cracktro/`) and ask whether to publish it.
 
 Each is optional; mark it available only with evidence.
 
-- Captions, JSON-LD, agent-guide slide index: need gh-aw's `docs/src/lib/cracktro/` wired into the docs build.
+- Captions, JSON-LD, agent-guide slide index: need the skill's `build/integration.js` (Astro) or `build/slides.js` wired into the docs build.
 - Voice track: needs `voice.md` and its parser import.
 - Deck tests: need Playwright and a `talk.spec.ts`.
 - Show evidence and data refresh: need `refresh/` helpers and the repository from `refresh/repo.sh`.
@@ -55,7 +55,7 @@ Each is optional; mark it available only with evidence.
 ## 5. Write `.github/cracktro.md`
 
 Show the user the chosen `deck`, `url` and deployment, and confirm before writing. Front matter keys are
-read by `scaffold.mjs`; keep them `key: value` on one line each (paths relative to the repository root).
+read by `scaffold.mjs` and `build/layout.js` (docs build, voice, performance guard); keep them `key: value` on one line each (paths relative to the repository root).
 
 ```markdown
 ---

@@ -202,7 +202,8 @@ The ordered slide list, with a one-sentence summary per slide, lives in
 The docs build (and dev server) adds it to the page's JSON-LD as `hasPart`
 entries with `#<id>` links, and inlines a `#<id>  <heading>` slide index in the
 head's `AGENT GUIDE` comment (which also explains the band/column layout,
-DOM and keys), so crawlers and agents can find a slide without running the deck; `src/lib/cracktro/` holds the parser and Astro integration.
+DOM and keys), so crawlers and agents can find a slide without running the deck; the cracktro skill's `build/` folder
+(`.github/skills/cracktro/build/`) holds the parser and Astro integration.
 
 The [daily Cracktro maintainer](../.github/workflows/daily-cracktro-maintainer.md)
 uses `copilot/claude-opus-5.5` to check for missing shipped features and outdated
@@ -242,12 +243,14 @@ a dependency-free script that sets `window.AW_OPS_VISUALS` for the deck. The
 homepage imports the same file at build time for its matching sections, so
 edit those diagrams in one place and keep them free of external references.
 The deck engine (stage, navigation dock, band headers, search, slide map, `#<id>`
-hashes, tours and animated background) lives in `public/cracktro/runtime.js`, a
+hashes, tours and animated background) lives in `public/cracktro/runtime.js` (a copy of
+the cracktro skill's `engine/runtime.js`; keep both identical), a
 talk-agnostic classic script that sets `window.CracktroDeck`. `deck.js` holds the
 talk's slides, styles, prompts, band themes and synth, and ends with
 `CracktroDeck.create({ slides, themes, bands, ... })`; another deck can reuse the
 runtime by loading `runtime.js` and calling `create` with its own slides. The
 API is declared in `public/cracktro/runtime.d.ts`; run `npm run check:cracktro`
+(it checks the skill's `engine/` copy)
 from `docs/` to type-check the runtime and its contract. The docs build runs
 this check too. The page needs no build or module loader and also works when
 opened from disk.

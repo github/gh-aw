@@ -9,14 +9,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { findChrome, heartbeat, launch, run } from "./cracktro-perf.mjs";
+import { loadLayout } from "../build/layout.js";
+import { findChrome, heartbeat, launch, run } from "./perf.mjs";
 
-const docs = fileURLToPath(new URL("..", import.meta.url));
+const skill = fileURLToPath(new URL("..", import.meta.url));
+const { deck } = loadLayout();
+// gh-aw's own slide; a deck without it (another repository) skips its checks.
+const SUPPLY_CHAIN = "  // Supply chain hardening:";
+const noSupplyChain = readFileSync(join(deck, "deck.js"), "utf8").includes(SUPPLY_CHAIN) ? false : "deck has no #supply-chain-hardening slide";
 const skip = findChrome() ? false : "no Chrome/Chromium found (set CHROME_PATH)";
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const guard = async bad => {
   const json = join(tmpdir(), `cracktro-perf-${process.pid}-${bad || "calm"}.json`);
-  const code = await run(["--root", docs, "--path", `/scripts/cracktro-perf.fixture.html?bad=${bad}`, "--json", json], () => {});
+  const code = await run(["--root", skill, "--path", `/perf/fixture.html?bad=${bad}`, "--json", json], () => {});
   const report = JSON.parse(readFileSync(json, "utf8"));
   rmSync(json, { force: true });
   return { code, report };
@@ -45,7 +50,7 @@ test("runaway slides fail the guard with attributed findings", { skip }, async (
   has("max-tour-growth-intervals", "(revisit)");
 });
 
-test("#supply-chain-hardening stays within the default budgets in the real deck", { skip }, async () => {
+test("#supply-chain-hardening stays within the default budgets in the real deck", { skip: skip || noSupplyChain }, async () => {
   const json = join(tmpdir(), `cracktro-perf-${process.pid}-supply-chain.json`);
   const code = await run(["--slides", "supply-chain-hardening", "--revisits", "0", "--json", json], () => {});
   const report = JSON.parse(readFileSync(json, "utf8"));
@@ -59,8 +64,8 @@ test("#supply-chain-hardening stays within the default budgets in the real deck"
 // shadowBlur re-blurs a shape's whole bounding box on every draw; its six blurred ~700px rings kept the
 // main thread over half busy, so steady-state frames must draw no blurred shapes and reuse baked sprites.
 const runSupplyChainSlide = () => {
-  const lines = readFileSync(join(docs, "public/cracktro/deck.js"), "utf8").split("\n");
-  const start = lines.findIndex(l => l.startsWith("  // Supply chain hardening:"));
+  const lines = readFileSync(join(deck, "deck.js"), "utf8").split("\n");
+  const start = lines.findIndex(l => l.startsWith(SUPPLY_CHAIN));
   const end = lines.findIndex((l, i) => i > start && /^ {2}\/\/ \S/.test(l));
   assert.ok(start >= 0 && end > start, "slide block not found in deck.js");
   const canvases = [];
@@ -107,7 +112,7 @@ const runSupplyChainSlide = () => {
   return { slide, canvases, frames };
 };
 
-test("#supply-chain-hardening keeps animating without per-frame shadow blurs", () => {
+test("#supply-chain-hardening keeps animating without per-frame shadow blurs", { skip: noSupplyChain }, () => {
   const { slide, canvases, frames } = runSupplyChainSlide();
   slide.enter(1);
   frames(180); // one full core pulse bakes every glow sprite

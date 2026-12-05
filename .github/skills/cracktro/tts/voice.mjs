@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generated voice track for the cracktro kiosk voice (V): one WebM/Opus file per slide, docs/public/cracktro/voice/<id>.webm,
+// Generated voice track for the cracktro kiosk voice (V): one WebM/Opus file per slide, <deck>/voice/<id>.webm,
 // plus the lookup table voice/index.js (window.CracktroVoice) mapping each slide id to [caption hash, duration s].
 // The runtime plays a slide's file only when its hash matches the slide's current captions, else falls back to
 // browser speech synthesis, so a stale track never speaks the wrong words. A caption edit regenerates one file.
@@ -18,8 +18,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSy
 import { createRequire } from "node:module";
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { findLayoutRoot, loadLayout } from "../build/layout.js";
+import { captionHash, loadSlides as loadDeckSlides } from "../build/slides.js";
+import { voiceFingerprint } from "../build/voiceFingerprint.js";
 
 // The checkout being voiced: git top level of the working directory, never this file's install location.
 const ROOT = (() => {
@@ -29,12 +32,11 @@ const ROOT = (() => {
     return process.cwd();
   }
 })();
-const PUBLIC = join(ROOT, "docs/public");
-const VOICE_DIR = join(PUBLIC, "cracktro/voice");
+const LAYOUT = loadLayout(findLayoutRoot(ROOT) || ROOT);
+const VOICE_DIR = join(LAYOUT.deck, "voice");
 const TABLE = join(VOICE_DIR, "index.js");
 const CONFIG_FILE = fileURLToPath(new URL("./voice.json", import.meta.url));
-const { loadSlides, captionHash } = await import(pathToFileURL(join(ROOT, "docs/src/lib/cracktro/slides.js")).href);
-const { voiceFingerprint } = await import(pathToFileURL(join(ROOT, "docs/src/lib/cracktro/voiceFingerprint.js")).href);
+const loadSlides = () => loadDeckSlides(LAYOUT.slides);
 
 const CONFIG_TEXT = readFileSync(CONFIG_FILE, "utf8");
 const CONFIG = JSON.parse(CONFIG_TEXT);

@@ -5731,7 +5731,7 @@
         first = pool[0] || null;
       return [first, pool[1] || first];
     };
-    // the sync key of generate-time captionHash (docs/src/lib/cracktro/slides.js): FNV-1a 32-bit over the joined turns
+    // the sync key of generate-time captionHash (cracktro skill build/slides.js): FNV-1a 32-bit over the joined turns
     const voiceHash = (/** @type {string[]} */ lines) => {
       const text = lines.join("\n");
       let x = 0x811c9dc5;
