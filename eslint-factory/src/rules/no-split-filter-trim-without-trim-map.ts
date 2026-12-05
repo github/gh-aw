@@ -140,15 +140,17 @@ export const noSplitFilterTrimWithoutTrimMapRule = createRule({
           node,
           messageId: "filterTrimKeepsWhitespace",
           data: { param },
-          suggest: [
-            {
-              messageId: "trimBeforeFiltering",
-              fix(fixer) {
-                const splitExpression = sourceCode.getText(callee.object);
-                return fixer.replaceText(node, `${splitExpression}.map(${param} => ${param}.trim()).filter(Boolean)`);
-              },
-            },
-          ],
+          suggest:
+            sourceCode.getCommentsInside(predicate).length === 0 && !predicate.generator && !node.optional
+              ? [
+                  {
+                    messageId: "trimBeforeFiltering",
+                    fix(fixer) {
+                      return [fixer.insertTextBefore(callee.property, `map(${param} => ${param}.trim()).`), fixer.replaceText(predicate, `${param} => ${param}`)];
+                    },
+                  },
+                ]
+              : [],
         });
       },
     };
