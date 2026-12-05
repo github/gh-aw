@@ -37,7 +37,7 @@
   const evidenceCfg = new WeakMap(); // button -> config, so a linked presenter or audience window opens the same panel
   /** @param {CracktroDeck.Evidence} cfg */
   const evidence = cfg => {
-    const { kind, title, lines, first, mark = [], href } = cfg || /** @type {any} */ ({});
+    const { kind, title, lines, first, mark = [], href } = cfg || /** @type {any} */ {};
     const fail = why => {
       throw new Error(`CracktroDeck.evidence: ${why}`);
     };
@@ -307,8 +307,7 @@
   const awBadge = ({ x, y, r = 34, engine = "copilot", icon = engine, size = r + 4, dy = icon === engine ? 1 : 0, fill = icon === engine ? awFg(engine) : "#f0f6fc" }) =>
     `<circle cx="${x}" cy="${y}" r="${r}" ${awDisc(engine)}/>${awIcon(icon, x, y + dy, size, fill)}`;
   /** @param {CracktroDeck.AwAgent} o */
-  const awAgent = ({ id, x, y, w, label, engine = "copilot", cls }) =>
-    awNode("fm-task", { id, cls }) + (w ? awPill({ x, y, w, label: label ?? AW_NAMES[engine] ?? engine }) : "") + awBadge({ x, y, engine }) + "</g>";
+  const awAgent = ({ id, x, y, w, label, engine = "copilot", cls }) => awNode("fm-task", { id, cls }) + (w ? awPill({ x, y, w, label: label ?? AW_NAMES[engine] ?? engine }) : "") + awBadge({ x, y, engine }) + "</g>";
   let awClipN = 0;
   const awAvatarClip = id => `<clipPath id="${id}" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>`;
   /** @param {CracktroDeck.AwPerson} o */
@@ -395,8 +394,8 @@
   /** @param {CracktroDeck.AwProcessOptions} o @returns {CracktroDeck.AwProcess} */
   const awProcess = o => {
     const { svg: root, seq, start = 900, step = 1000, hold = 1200, first, lane = {}, lanePrefix = "", clear = ["on", "hot"], stages = {}, arrive = 0.8 } = o;
-    const $ = (/** @type {string} */ id) => /** @type {SVGElement} */ (root.querySelector("#" + id));
-    const dot = /** @type {SVGElement} */ (o.dot || root.querySelector(".fm-dot"));
+    const $ = (/** @type {string} */ id) => /** @type {SVGElement} */ root.querySelector("#" + id);
+    const dot = /** @type {SVGElement} */ o.dot || root.querySelector(".fm-dot");
     const resolve = o.resolve || (id => id);
     const colour = o.colour || (p => (p.classList.contains("b") ? "#4493f8" : "#ab7df8"));
     const pop = o.pop || (() => {});
@@ -408,7 +407,7 @@
       popK = -1;
     /** @param {string | readonly string[]} nids */
     const light = nids => {
-      for (const n of [].concat(/** @type {any} */ (nids))) {
+      for (const n of [].concat(/** @type {any} */ nids)) {
         const id = resolve(n, cyc);
         $(id).classList.add("on");
         if (id in lane) $(lanePrefix + lane[id]).classList.add("on");
@@ -452,7 +451,7 @@
         if (fn) fn(f, k, c);
         return;
       }
-      const p = /** @type {SVGGeometryElement} */ (/** @type {unknown} */ ($(resolve(/** @type {string} */ (eid), c)))),
+      const p = /** @type {SVGGeometryElement} */ /** @type {unknown} */ $(resolve(/** @type {string} */ eid, c)),
         q = p.getPointAtLength(p.getTotalLength() * awEase(Math.min(1, f / arrive)));
       p.classList.add("hot");
       if (dot.style.opacity !== "1") pop(0);
@@ -492,7 +491,7 @@
   /** @param {CracktroDeck.AwCuesOptions} o @returns {CracktroDeck.AwCues} */
   const awCues = o => {
     const root = o.svg,
-      dot = /** @type {SVGElement} */ (o.dot || root.querySelector(".fm-dot")),
+      dot = /** @type {SVGElement} */ o.dot || root.querySelector(".fm-dot"),
       pop = o.pop || (() => {});
     /** @type {[number, () => void][]} */
     let ev = [],
@@ -503,7 +502,7 @@
     const cues = {
       at: (ms, fn) => void ev.push([ms, fn]),
       flight(ms, id, dur, col, k = 0) {
-        const p = /** @type {SVGGeometryElement} */ (/** @type {unknown} */ (root.querySelector("#" + id)));
+        const p = /** @type {SVGGeometryElement} */ /** @type {unknown} */ root.querySelector("#" + id);
         cues.at(ms, () => {
           fly = { p, start: ms, dur, col };
           p.classList.add("hot");
@@ -701,8 +700,7 @@
   /** @type {CracktroDeck.PeopleMode | ""} */
   let awPeopleMode = "";
   /** @returns {CracktroDeck.PeopleMode} */
-  const awPeople = () =>
-    awPeopleMode || (awPeopleMode = document.querySelector('meta[name="cracktro-people"]')?.getAttribute("content")?.trim() === "github" ? "github" : "mascots");
+  const awPeople = () => awPeopleMode || (awPeopleMode = document.querySelector('meta[name="cracktro-people"]')?.getAttribute("content")?.trim() === "github" ? "github" : "mascots");
   const AW_MASCOT_NAMES = { mona: "Mona", ducky: "Ducky" };
   // Avatar base for `people: github` only; mascot decks never request it.
   const AW_GITHUB = "https://github.com/";
@@ -886,9 +884,7 @@
   /** @param {CracktroDeck.AwHistoryOptions} o @returns {CracktroDeck.AwHistory} */
   const awHistory = o => {
     const { width = 1920, height = 700, start = 260, axis = Math.round(height / 2), stems = [44, 196], minGap = 170, maxGap = 560, scale = 30, speed = 220, lead = 0.62, label, onEvent, onProgress } = o;
-    const evs = o.events
-      .map((e, i) => ({ ...e, day: awDay(e.date), x: 0, up: false, lv: 1, on: false, el: /** @type {HTMLElement | null} */ (null), src: i }))
-      .sort((a, b) => a.day - b.day || a.src - b.src);
+    const evs = o.events.map((e, i) => ({ ...e, day: awDay(e.date), x: 0, up: false, lv: 1, on: false, el: /** @type {HTMLElement | null} */ null, src: i })).sort((a, b) => a.day - b.day || a.src - b.src);
     if (!evs.length) throw new Error("CracktroDeck.aw.history: no events");
     for (const e of evs) if (!Number.isFinite(e.day)) throw new Error(`CracktroDeck.aw.history: invalid date "${e.date}"`);
     let x = start;
@@ -942,7 +938,14 @@
         "div",
         { class: `hs-card ${e.up ? "up" : "down"}${e.big ? " big" : ""}`, style: `${e.up ? "bottom" : "top"}:${stem}px` },
         face ? awFace(face, "hs-face") : null,
-        h("div", { class: "hs-txt" }, h("time", { datetime: new Date(e.day * 864e5).toISOString().slice(0, 10) }, fmtDay(e.day)), h("b", {}, e.title), e.sub ? h("span", {}, e.sub) : null, face ? h("span", { class: "hs-who" }, face.label) : null)
+        h(
+          "div",
+          { class: "hs-txt" },
+          h("time", { datetime: new Date(e.day * 864e5).toISOString().slice(0, 10) }, fmtDay(e.day)),
+          h("b", {}, e.title),
+          e.sub ? h("span", {}, e.sub) : null,
+          face ? h("span", { class: "hs-who" }, face.label) : null
+        )
       );
       e.el = h("div", { class: "hs-ev", style: `left:${e.x}px${e.color ? `;--c:${e.color}` : ""}` }, h("i", { class: `hs-stem ${e.up ? "up" : "down"}`, style: `height:${stem}px` }), h("i", { class: "hs-dot" }), card);
       track.append(e.el);
@@ -1031,7 +1034,7 @@
       play(on = !auto) {
         auto = on;
         if (on) {
-          if (k >= stops.length - 1 && px >= end) go(-1), (px = target);
+          if (k >= stops.length - 1 && px >= end) (go(-1), (px = target));
           k = -1;
           while (k + 1 < stops.length && stops[k + 1] <= px) k++;
           target = end;
@@ -1039,8 +1042,8 @@
       },
       key(e) {
         if (e.metaKey || e.ctrlKey || e.altKey) return false;
-        if (e.key === "a" || e.key === "A") return api.play(), true;
-        if (e.key === ".") return go(stops.length - 1), (auto = false), true;
+        if (e.key === "a" || e.key === "A") return (api.play(), true);
+        if (e.key === ".") return (go(stops.length - 1), (auto = false), true);
         return false;
       },
       at: () => k,
@@ -1064,7 +1067,7 @@
     const q = (/** @type {number} */ f) => nz[Math.floor(f * (nz.length - 1))] ?? 1;
     const cuts = [q(0.25), q(0.5), q(0.75)];
     const level = (/** @type {number} */ c) => (c <= 0 ? 0 : c <= cuts[0] ? 1 : c <= cuts[1] ? 2 : c <= cuts[2] ? 3 : 4);
-    const sums = counts.reduce((a, c, i) => (a.push((a[i - 1] ?? 0) + c), a), /** @type {number[]} */ ([]));
+    const sums = counts.reduce((a, c, i) => (a.push((a[i - 1] ?? 0) + c), a), /** @type {number[]} */ []);
     const wd = new Date(day0 * 864e5).getUTCDay(),
       step = cell + gap,
       weeks = Math.ceil((n + wd) / 7),
@@ -1075,7 +1078,7 @@
     svgEl.setAttribute("width", String(w));
     svgEl.setAttribute("height", String(ht));
     svgEl.setAttribute("aria-hidden", "true");
-    const cells = /** @type {SVGRectElement[]} */ ([...svgEl.children]);
+    const cells = /** @type {SVGRectElement[]} */ [...svgEl.children];
     const nf = new Intl.NumberFormat("en-US");
     const num = h("b", {}, "0");
     const fmt = (/** @type {number} */ d) => {
@@ -1115,7 +1118,7 @@
   const aw = Object.freeze({
     engines: Object.freeze([...AW_ENGINES]),
     names: Object.freeze({ ...AW_NAMES }),
-    brands: /** @type {CracktroDeck.AW["brands"]} */ (Object.freeze(Object.fromEntries(Object.entries(AW_BRAND).map(([k, v]) => [k, Object.freeze({ ...v })])))),
+    brands: /** @type {CracktroDeck.AW["brands"]} */ Object.freeze(Object.fromEntries(Object.entries(AW_BRAND).map(([k, v]) => [k, Object.freeze({ ...v })]))),
     icons: Object.freeze(Object.fromEntries(Object.entries(AW_ICONS).map(([k, v]) => [k, Object.freeze([...v])]))),
     avatars: Object.freeze({ ...AW_AVATARS }),
     esc: awEsc,
@@ -1200,7 +1203,7 @@
         if (ac.state === "suspended") ac.resume();
         return ac;
       }
-      const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
+      const AC = window.AudioContext || /** @type {any} */ window.webkitAudioContext;
       if (!AC) return null;
       ac = new AC();
       master = ac.createGain();
@@ -1514,7 +1517,7 @@
     // closer than that many seconds; `always` plays past the in-slide cue window (timers, alarms).
     for (const [name, s] of Object.entries(spec.sounds || {})) {
       /** @type {{ events?: CracktroDeck.SynthEvent[], play?: (t: number, ...args: any[]) => void, gap?: number, always?: boolean }} */
-      const o = Array.isArray(s) || typeof s === "function" ? { play: /** @type {any} */ (s) } : s,
+      const o = Array.isArray(s) || typeof s === "function" ? { play: /** @type {any} */ s } : s,
         body = o.play || o.events,
         gap = o.gap || 0;
       let last = -Infinity;
@@ -3027,7 +3030,14 @@
     };
     const arBtn = inkBtn("ar", "Draw arrows", "Control+2", "Draw arrows (Ctrl+2; Ctrl+Shift+drag anywhere)", '<path d="M19 19 6 6M6 6h8M6 6v8"/>', () => setInk(inkTool === "arrow" ? null : "arrow"));
     const bxBtn = inkBtn("bx", "Draw boxes", "Control+2", "Draw boxes (Ctrl+drag anywhere)", '<rect x="4" y="6" width="16" height="12" rx="1"/>', () => setInk(inkTool === "box" ? null : "box"));
-    const spBtn = inkBtn("sp", "Spotlight", "Control+4", "Spotlight: follows the pointer, wheel resizes (Ctrl+4)", '<circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>', () => setSpot(!spotOn));
+    const spBtn = inkBtn(
+      "sp",
+      "Spotlight",
+      "Control+4",
+      "Spotlight: follows the pointer, wheel resizes (Ctrl+4)",
+      '<circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+      () => setSpot(!spotOn)
+    );
     const zmBtn = inkBtn("zm", "Zoom", "Control+1", "Zoom: magnify around the pointer, wheel changes the level (Ctrl+1)", '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.9-4.9M10.5 7.5v6M7.5 10.5h6"/>', () => setZoom(!zoomOn));
     const clBtn = inkBtn("cl", "Clear drawings", "Escape", "Clear drawings (Esc)", '<path d="M9 20h11"/><path d="M4.6 15.4 13.4 6.6a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L12 20H9.2z"/><path d="M9 11l5 5"/>', () => inkClear(true));
     // draw mode catches the pointer over the whole window (below the dock), so slides never see the drag
@@ -3043,7 +3053,7 @@
       zmBtn.setAttribute("aria-pressed", String(zoomOn));
       clBtn.classList.toggle("on", !!slides[cur]?.ink?.length);
       if (spotOn) paintSpot();
-      if (PRESENTER) for (const b of document.querySelectorAll(".prv-ctl [data-ink]")) b.setAttribute("aria-pressed", String(inkTool === /** @type {HTMLElement} */ (b).dataset.ink));
+      if (PRESENTER) for (const b of document.querySelectorAll(".prv-ctl [data-ink]")) b.setAttribute("aria-pressed", String(inkTool === /** @type {HTMLElement} */ b.dataset.ink));
     }
     function setInk(tool) {
       inkTool = tool;
@@ -3133,7 +3143,7 @@
     addEventListener(
       "wheel",
       e => {
-        if (!(zoomOn || spotOn) || e.ctrlKey || inkBlocked() || /** @type {Element} */ (e.target).closest?.(".notes")) return;
+        if (!(zoomOn || spotOn) || e.ctrlKey || inkBlocked() || /** @type {Element} */ e.target.closest?.(".notes")) return;
         e.preventDefault();
         const f = Math.exp(-Math.max(-1, Math.min(1, e.deltaY / 100)) * 0.12);
         if (zoomOn) zoomBy(f, false);
@@ -3382,7 +3392,7 @@
             return li.scrollHeight <= li.clientHeight + 1 && t.scrollHeight <= t.clientHeight + 1 && t.scrollWidth <= t.clientWidth + 1;
           });
         const base = parseFloat(getComputedStyle(ts[0]).fontSize);
-        for (let fs = base; !fits() && fs > base * 0.6; ) {
+        for (let fs = base; !fits() && fs > base * 0.6;) {
           fs--;
           ts.forEach(t => (t.style.fontSize = `${fs}px`));
         }
@@ -4159,8 +4169,7 @@
       inkShape(inkLiveG, shape);
     }
     const inkLiveDrop = () => inkLiveG?.remove();
-    const okShape = v =>
-      Array.isArray(v) && v.length === 6 && (v[0] === "arrow" || v[0] === "box") && typeof v[1] === "string" && /^#[0-9a-f]{6}$/i.test(v[1]) && v.slice(2).every(Number.isFinite);
+    const okShape = v => Array.isArray(v) && v.length === 6 && (v[0] === "arrow" || v[0] === "box") && typeof v[1] === "string" && /^#[0-9a-f]{6}$/i.test(v[1]) && v.slice(2).every(Number.isFinite);
     // replaces a slide's drawings with a peer's (no rebroadcast)
     function inkSet(s, shapes) {
       if (!s || !Array.isArray(shapes)) return;
@@ -4173,7 +4182,7 @@
       if (ok.length) {
         const layer = inkLayer(s);
         for (const shape of ok) {
-          const g = /** @type {any} */ (document.createElementNS("http://www.w3.org/2000/svg", "g"));
+          const g = /** @type {any} */ document.createElementNS("http://www.w3.org/2000/svg", "g");
           g._shape = shape.slice();
           inkShape(g, shape);
           layer.append(g);
@@ -4261,7 +4270,7 @@
       } else if (m.t === "step" && n === cur && !redT) slides[cur][m.d < 0 ? "onPrev" : "onNext"]?.();
       else if (m.t === "key" && n === cur && !redT && typeof m.key === "string")
         slides[cur].onKey?.(
-          /** @type {any} */ ({
+          /** @type {any} */ {
             key: m.key,
             code: String(m.code || ""),
             shiftKey: !!m.shiftKey,
@@ -4272,7 +4281,7 @@
             target: document.body,
             preventDefault() {},
             stopPropagation() {},
-          })
+          }
         );
       else if (m.t === "view") applyView(m.v);
       else if (m.t === "ink" && n >= 0) inkSet(slides[n], m.shapes);
@@ -4475,7 +4484,7 @@
         return;
       }
       const s = slides[k],
-        el = /** @type {HTMLElement} */ (s.el.cloneNode(true));
+        el = /** @type {HTMLElement} */ s.el.cloneNode(true);
       el.classList.remove("leaving", "fadeout", "up-in", "up-out", "down-in", "down-out");
       el.classList.add("active");
       el.querySelector(":scope > svg.ink")?.remove();
@@ -5102,7 +5111,7 @@
     evd.addEventListener("keydown", e => {
       if (e.key !== "Tab") return;
       const f = [...evd.querySelectorAll("button, a[href], [tabindex='0']")];
-      const i = f.indexOf(/** @type {any} */ (document.activeElement)),
+      const i = f.indexOf(/** @type {any} */ document.activeElement),
         to = e.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : i === f.length - 1 ? 0 : i + 1;
       e.preventDefault();
       f[to]?.focus();
@@ -5173,7 +5182,18 @@
           [["U"], "Back to the pattern of an example"],
         ],
       ],
-      ["Jump", [[["Shift+Home"], "First slide of the band"], [["Home", "End"], "First or last slide"], [["1…9+Enter"], "Slide by number"], [["/", "Ctrl+K", "⌘+K"], "Search slides"], [["G"], "Slide map (this screen)"], [["B"], "Back to the tour after a jump out of it, at the same slide and step"], ...WIZARD_KEYS]],
+      [
+        "Jump",
+        [
+          [["Shift+Home"], "First slide of the band"],
+          [["Home", "End"], "First or last slide"],
+          [["1…9+Enter"], "Slide by number"],
+          [["/", "Ctrl+K", "⌘+K"], "Search slides"],
+          [["G"], "Slide map (this screen)"],
+          [["B"], "Back to the tour after a jump out of it, at the same slide and step"],
+          ...WIZARD_KEYS,
+        ],
+      ],
       [
         "Show",
         [
