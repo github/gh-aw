@@ -30,7 +30,7 @@ The following test IDs cover the `DriftRecord` schema and its usage requirements
 | T-DR-008 | §7.5.1 — corrective PR embeds records | `TestDriftRecord_TDR008_CorrectivePREmbedsRecords` | The corrective PR description embeds the full record list as JSON. | `pkg/workflow/awf_config_drift_test.go` |
 | T-DR-009 | §7.5.1 — empty list is valid | `TestDriftRecord_TDR009_EmptyListValid` | An empty list does not trigger corrective PR or escalation actions. | `pkg/workflow/awf_config_drift_test.go` |
 | T-DR-010 | §7.2 Step 5 integration | `TestDriftRecord_TDR010_Step5Integration` | Step 5 produces a JSON array conforming to the §3.1 schema. | `pkg/workflow/awf_config_drift_test.go` |
-| T-DR-011 | [§6 CR-06a — escalation-owner acknowledgement](../awf-config-sources-spec.md#cr-06a-escalation-owner-assignment) | `TestAWFConfigSafeguard_TDR011_EscalationOwnerAssignmentFallbackChain`; `TestAWFConfigSafeguard_TDR011_EscalationOwnerMustNotBeUnassigned`; `TestAWFConfigSafeguard_TDR011_EscalationAcknowledgementWindow` | Validates the normative owner-selection and acknowledgement-window contract only; production GitHub issue assignment and comment side effects are not automated and remain out of scope, as specified by CR-06a. | `pkg/workflow/awf_config_safeguards_formal_test.go` |
+| T-DR-011 | [§6 CR-06a — escalation-owner acknowledgement](../awf-config-sources-spec.md#6-conformance-requirements) | `TestAWFConfigSafeguard_TDR011_EscalationOwnerAssignmentFallbackChain`; `TestAWFConfigSafeguard_TDR011_EscalationOwnerMustNotBeUnassigned`; `TestAWFConfigSafeguard_TDR011_EscalationAcknowledgementWindow` | Validates the normative owner-selection and acknowledgement-window contract only; production GitHub issue assignment and comment side effects are not automated and remain out of scope, as specified by CR-06a. | `pkg/workflow/awf_config_safeguards_formal_test.go` |
 
 ---
 
@@ -52,7 +52,7 @@ The following test IDs cover the unavailable-source safeguards from §8.
 - **Specification**: `specs/awf-config-sources-spec.md`
 - **Repository structure**: [Structure](../awf-config-sources-spec.md#structure)
 - **Defining section**: §3.1 — DriftRecord
-- **Related sections**: §7.2 (Drift Detection Procedure), §6 (Conformance Requirements CR-05, CR-06, and [CR-06a](../awf-config-sources-spec.md#cr-06a-escalation-owner-assignment)), §8 (Safeguards)
+- **Related sections**: §7.2 (Drift Detection Procedure), §6 (Conformance Requirements CR-05, CR-06, and [CR-06a](../awf-config-sources-spec.md#6-conformance-requirements)), §8 (Safeguards)
 
 ---
 
