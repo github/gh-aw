@@ -18,8 +18,7 @@ export const requireMkdtempSyncTryCatchRule = createRule({
     },
     schema: [],
     messages: {
-      requireTryCatch:
-        "Wrap fs.mkdtempSync({{arg}}) in try/catch — include the failed directory prefix in the error message and preserve the original error with `{ cause }`; a subsequent cleanup try/finally does not catch creation failures.",
+      requireTryCatch: "Wrap fs.mkdtempSync(...) in try/catch — include the failed directory prefix in the error message and preserve the original error with `{ cause }`; a subsequent cleanup try/finally does not catch creation failures.",
       wrapInTryCatch: "Wrap in try { ... } catch { ... } and re-throw with { cause: err }; add the failed directory prefix to the message.",
       hoistConstInTryCatch: "Wrap in try { ... } catch { ... }, changing const to let; re-throw with { cause: err } and include the failed directory prefix.",
     },
@@ -55,7 +54,6 @@ export const requireMkdtempSyncTryCatchRule = createRule({
         context.report({
           node,
           messageId: "requireTryCatch",
-          data: { arg: argText },
           suggest:
             stmt && prefixArg && prefixArg.type !== "SpreadElement"
               ? [
