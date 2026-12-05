@@ -67,8 +67,11 @@ func TestSessionsDownloadATIFErrorsPreserveDestination(t *testing.T) {
 }
 
 func TestExportRunATIFPreservesSession(t *testing.T) {
+	t.Parallel()
+
 	for _, relative := range []string{"aw_session.jsonl", "usage/aw_session.jsonl"} {
 		t.Run(relative, func(t *testing.T) {
+			t.Parallel()
 			root := t.TempDir()
 			content := sessionTestHeader + sessionTestAgentEvent
 			writeSessionTestFile(t, root, relative, content)
@@ -94,13 +97,17 @@ func TestExportRunATIFSkipsMissingSession(t *testing.T) {
 }
 
 func TestExportRunATIFErrors(t *testing.T) {
+	t.Parallel()
+
 	t.Run("bad input", func(t *testing.T) {
+		t.Parallel()
 		root := t.TempDir()
 		writeSessionTestFile(t, root, "aw_session.jsonl", "not-json\n")
 		require.Error(t, exportRunATIF(t.Context(), 123, root))
 		require.NoFileExists(t, filepath.Join(root, "aw_session.atif"))
 	})
 	t.Run("write error", func(t *testing.T) {
+		t.Parallel()
 		root := t.TempDir()
 		writeSessionTestFile(t, root, "aw_session.jsonl", sessionTestHeader+sessionTestAgentEvent)
 		require.NoError(t, os.Mkdir(filepath.Join(root, "aw_session.atif"), 0o700))
@@ -108,6 +115,7 @@ func TestExportRunATIFErrors(t *testing.T) {
 		require.FileExists(t, filepath.Join(root, "aw_session.jsonl"))
 	})
 	t.Run("cancelled", func(t *testing.T) {
+		t.Parallel()
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		require.ErrorIs(t, exportRunATIF(ctx, 123, t.TempDir()), context.Canceled)
@@ -115,6 +123,8 @@ func TestExportRunATIFErrors(t *testing.T) {
 }
 
 func TestATIFFlagOnlyForSessionsDownload(t *testing.T) {
+	t.Parallel()
+
 	for _, command := range []*cobra.Command{NewLogsCommand(), NewAuditCommand(), NewAuditDiffSubcommand()} {
 		require.Nil(t, command.Flags().Lookup("atif"))
 		require.ErrorContains(t, command.ParseFlags([]string{"--atif"}), "unknown flag: --atif")
@@ -125,8 +135,11 @@ func TestATIFFlagOnlyForSessionsDownload(t *testing.T) {
 }
 
 func TestExportRunATIFRejectsUnsafeInputFiles(t *testing.T) {
+	t.Parallel()
+
 	for _, kind := range []string{"directory", "symlink", "oversized"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			path := filepath.Join(t.TempDir(), "aw_session.jsonl")
 			switch kind {
 			case "directory":
@@ -148,6 +161,8 @@ func TestExportRunATIFRejectsUnsafeInputFiles(t *testing.T) {
 }
 
 func TestLogsATIFExportError(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	runDir := filepath.Join(root, "run-123")
 	writeSessionTestFile(t, runDir, "usage/aw_session.jsonl", "invalid\n")
@@ -161,6 +176,8 @@ func TestLogsATIFExportError(t *testing.T) {
 }
 
 func TestLogsATIFCachedRun(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	runDir := filepath.Join(root, "run-123")
 	content := sessionTestHeader + sessionTestAgentEvent
@@ -215,6 +232,8 @@ func TestLogsATIFCachedRunWithoutSession(t *testing.T) {
 }
 
 func TestLogsATIFNoSessionDoesNotConsumeStorageBudget(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	limit := newLogsStorageLimit(root, 1, false)
 	for _, run := range []WorkflowRun{{DatabaseID: 123}, {DatabaseID: 124}} {

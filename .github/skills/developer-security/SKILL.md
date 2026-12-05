@@ -6,7 +6,15 @@ description: "Security best practices for gh-aw workflows and Go code: template 
 
 # Security Best Practices
 
-Use this reference for security guidelines when implementing or reviewing gh-aw workflow features and Go code.
+Security guidelines for implementing or reviewing gh-aw workflow features and Go code.
+
+Branch-dispatch security gate: only when dispatching a modified workflow from a
+published feature branch; routine editing, compilation and local tests do not
+require it. Load before reviewing: action pins,
+[Supply Chain Security](#supply-chain-security); permissions,
+[Workflow Structure and Permissions](#workflow-structure-and-permissions);
+scanner runs, [Static Analysis Integration](#static-analysis-integration);
+review output, [Review Reporting](#review-reporting).
 
 ## Table of Contents
 
@@ -66,26 +74,6 @@ jobs:
 ```
 
 **Why secure:** Expression is evaluated in controlled context (environment variable assignment). Shell receives value as data, not executable code.
-
-#### Data Flow Comparison
-
-```mermaid
-graph TB
-    subgraph "Unsafe Pattern"
-        A1[Untrusted Input] --> B1["Template Expression<br/>${{ ... }}"]
-        B1 --> C1[Direct Interpolation<br/>into Shell Command]
-        C1 --> D1[Code Execution Risk]
-        style D1 fill:#f88,stroke:#f00
-    end
-
-    subgraph "Safe Pattern"
-        A2[Untrusted Input] --> B2["Template Expression<br/>${{ ... }}"]
-        B2 --> C2[Environment Variable<br/>Assignment]
-        C2 --> D2[Shell Receives<br/>Data Only]
-        D2 --> E2[No Code Execution]
-        style E2 fill:#8f8,stroke:#0f0
-    end
-```
 
 #### Recent Fixes (November 2025)
 
@@ -207,25 +195,7 @@ steps:
 - Validate and sanitize all inputs
 - Use shellcheck to catch common issues
 
-**Example secure script:**
-```yaml
-steps:
-  - name: Secure script
-    env:
-      INPUT_VALUE: ${{ github.event.inputs.value }}
-    run: |
-      set -euo pipefail
-
-      if [[ ! "$INPUT_VALUE" =~ ^[a-zA-Z0-9_-]+$ ]]; then
-        echo "Invalid input format"
-        exit 1
-      fi
-
-      echo "Processing: $INPUT_VALUE"
-
-      result=$(grep -r "$INPUT_VALUE" . || true)
-      echo "$result"
-```
+<!-- instruction-prefix-end -->
 
 ### Supply Chain Security
 
@@ -361,9 +331,9 @@ Show a findings table only when confirmed findings exist. Otherwise, state
 This applies to final replies and task-completion summaries: omit the entire
 findings table when empty, including its header; never put the no-findings
 sentence in a table row.
-Report validation blockers and incomplete coverage separately. Follow the
-[debug security-review gate](../../aw/debug-security-review.md#user-visible-result)
-for workflow execution reviews.
+Report validation blockers and incomplete coverage separately. Only when
+dispatching a modified workflow from a published feature branch, follow the
+[branch-dispatch security gate](../../aw/debug-security-review.md#user-visible-result).
 
 ### Security Checklist
 

@@ -6,6 +6,7 @@ const { execFileSync, spawn } = require("child_process");
 const { createInterface } = require("readline");
 const { isRepoAllowed } = require("./repo_helpers.cjs");
 const { getSetupTimeoutMs } = require("./child_process_timeouts.cjs");
+const { execGitFileSync } = require("./git_helpers.cjs");
 
 const NO_OP_STEP = { shell: "bash", run: "true" };
 
@@ -368,7 +369,7 @@ async function finish(options = {}) {
         if (args[0] === "ls-remote" && !options.runGit) return await discoverRemoteRef(command, env, args[args.length - 1]);
         /** @type {import('child_process').ExecFileSyncOptionsWithStringEncoding} */
         const execOptions = { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"], timeout: getSetupTimeoutMs(authenticated ? "importGit" : "gitBranch") };
-        const output = options.runGit ? options.runGit(command, execOptions) : execFileSync("git", command, execOptions);
+        const output = options.runGit ? options.runGit(command, execOptions) : execGitFileSync(command, execOptions);
         if (args[0] === "ls-remote") return output.split("\n").some(line => matchesSourceRef(args[args.length - 1], line));
         return true;
       } catch (error) {
