@@ -3,8 +3,12 @@ import json, subprocess, sys, yaml, re
 inv = json.load(open(sys.argv[1]))
 OUT = set(open("refresh/outputs.txt").read().split())
 def src(repo, id):
-    r = subprocess.run(["gh", "api", f"repos/{repo}/contents/.github/workflows/{id}.md", "-H", "Accept: application/vnd.github.raw"], capture_output=True, text=True)
-    return r.stdout if r.returncode == 0 else ""
+    try:
+        r = subprocess.run(["gh", "api", f"repos/{repo}/contents/.github/workflows/{id}.md", "-H", "Accept: application/vnd.github.raw"], capture_output=True, text=True, check=True)
+    except (subprocess.CalledProcessError, OSError) as e:
+        detail = e.stderr.strip() if isinstance(e, subprocess.CalledProcessError) and e.stderr else str(e)
+        raise RuntimeError(f"Failed to retrieve workflow source for {repo}/{id}: {detail}") from e
+    return r.stdout
 for r in inv["repos"]:
     for a in r["aws"]:
         s = src(r["repo"], a["id"])

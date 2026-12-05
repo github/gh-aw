@@ -95,8 +95,9 @@ node .github/skills/cracktro/refresh/brand.mjs "<landing-url>" > brand.json
 
 It reads the page and up to four same-origin stylesheets, then reports `primary`, colour `ramps`
 (`--<family>-primary|shade-N|tint-N` tokens), the most frequent chromatic `colors`, `fonts`, and a `skin`
-seed: `base` and `pal` from the primary's darkest shades, `accents` and `uiAccent` from ramp tints that keep
-4.5:1 on that base. Keep `brand.json` with the deck data; rerun it when the site changes.
+seed: `base` and `pal` from the primary's darkest shades, `accents` and `uiAccent` from the lightest
+readable ramp tint (or primary); unreadable ramps are dropped and `uiAccent` falls back to a contrasting
+neutral. Each accent keeps 4.5:1 on the base. Keep `brand.json` with the deck data; rerun it when the site changes.
 
 When history or team composition can support the deck thesis, record dated public milestones and aggregate
 team roles with sources, windows and snapshot dates. For an activity grid, collect reproducible daily counts

@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extractBrand, contrast, normHex } from "./brand.mjs";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { extractBrand, contrast, normHex, get, sniff } from "./brand.mjs";
 
 const html = `<html><head><meta property="og:site_name" content="Acme"><style>a{color:#E52D27}</style></head></html>`;
 const css = [
@@ -15,7 +17,10 @@ test("extractBrand prefers the brand-named ramp and skips neutral ramps", () => 
   assert.equal(b.site, "Acme");
   assert.equal(b.primary, "#512bd4");
   assert.deepEqual(Object.keys(b.ramps), ["brand-violet", "ink", "night"]);
-  assert.deepEqual(b.fonts.map(f => f.family), ["Open Sans", "Space Grotesk"]);
+  assert.deepEqual(
+    b.fonts.map(f => f.family),
+    ["Open Sans", "Space Grotesk"]
+  );
 });
 
 test("suggested skin uses the darkest shade and only readable accents", () => {
@@ -28,3 +33,94 @@ test("suggested skin uses the darkest shade and only readable accents", () => {
 });
 
 test("normHex expands short hex", () => assert.equal(normHex("#ABC"), "#aabbcc"));
+
+test("rejects alpha hex and non-hex theme colors", () => {
+  const b = extractBrand({
+    html: '<meta name="theme-color" content="rgb(10, 20, 30)"><style>p{color:#123abc}</style>',
+    css: [":root{--brand-primary:#512bd4;--brand-shade-45:#0804;--brand-tint-10:#abcd}"],
+  });
+  assert.equal(b.themeColor, "");
+  assert.deepEqual(b.skin.base, [13, 17, 23]);
+  assert.deepEqual(b.ramps.brand.tints, {});
+  assert.equal(extractBrand({ html: '<meta name="theme-color" content="red"><style>p{color:#123abc}</style>' }).primary, "#123abc");
+  assert.equal(extractBrand({ html: '<meta name="theme-color" content="#ABC">' }).primary, "#aabbcc");
+});
+
+test("chooses the highest-luminance readable tint and a contrasting neutral fallback", () => {
+  const b = extractBrand({ css: [":root{--brand-primary:#1f6feb;--brand-shade-40:#04112a;--brand-tint-20:#6ea8ff;--brand-tint-40:#cfe2ff}"] });
+  assert.equal(b.skin.uiAccent, "#cfe2ff");
+  const light = extractBrand({ css: [":root{--brand-primary:#f65163;--brand-shade-10:#dfe9f5}"] });
+  assert.equal(light.skin.uiAccent, "#000000");
+  assert.ok(contrast(light.skin.uiAccent, "#dfe9f5") >= 4.5);
+  const mid = extractBrand({ css: [":root{--brand-primary:#f65163;--brand-shade-10:#cb4150}"] });
+  assert.ok(contrast(mid.skin.uiAccent, "#cb4150") >= 4.5);
+});
+
+async function server(handler, fn) {
+  const s = createServer(handler);
+  s.listen(0, "127.0.0.1");
+  await once(s, "listening");
+  try {
+    await fn(`http://127.0.0.1:${s.address().port}`);
+  } finally {
+    s.closeAllConnections();
+    await new Promise(resolve => s.close(resolve));
+  }
+}
+
+test("resolves stylesheets against the redirected page and skips malformed URLs", async () => {
+  await server(
+    (req, res) => {
+      if (req.url === "/product") {
+        res.writeHead(302, { location: "/product/" });
+        res.end();
+      } else if (req.url === "/product/") res.end('<link rel="stylesheet" href="http://["><link rel="stylesheet" href="style.css">');
+      else if (req.url === "/product/style.css") res.end(":root{--brand-primary:#512bd4}");
+      else {
+        res.writeHead(404);
+        res.end();
+      }
+    },
+    async origin => {
+      const b = await sniff(`${origin}/product`);
+      assert.equal(b.url, `${origin}/product/`);
+      assert.equal(b.primary, "#512bd4");
+    }
+  );
+});
+
+test("does not follow stylesheet redirects and reports failed stylesheet URLs", async () => {
+  let followed = false;
+  await server(
+    (req, res) => {
+      if (req.url === "/") res.end('<link rel="stylesheet" href="/style.css">');
+      else if (req.url === "/style.css") {
+        res.writeHead(302, { location: "/target" });
+        res.end();
+      } else {
+        followed = true;
+        res.end();
+      }
+    },
+    async origin => {
+      await assert.rejects(sniff(origin), /style\.css: HTTP 302/);
+      assert.equal(followed, false);
+    }
+  );
+});
+
+test("bounds response size and duration, including the body stream", async () => {
+  await server(
+    (req, res) => {
+      if (req.url === "/large") res.end("123456789");
+      else {
+        res.writeHead(200);
+        res.write("x");
+      }
+    },
+    async origin => {
+      await assert.rejects(get(`${origin}/large`, { maxBytes: 8 }), /exceeds 8 bytes/);
+      await assert.rejects(get(`${origin}/slow`, { timeoutMs: 50 }), /timed out/);
+    }
+  );
+});
