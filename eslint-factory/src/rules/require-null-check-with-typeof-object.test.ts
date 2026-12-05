@@ -9,8 +9,7 @@ const cjsRuleTester = new RuleTester({
   },
 });
 
-const messageFor = (subject: string, operator = "===") =>
-  `\`typeof ${subject} ${operator} "object"\` is also satisfied by \`null\`. Guard \`${subject}\` in the same conjunction or exit early for null before this check; otherwise a null value is treated as an object and later property access throws.`;
+const messageFor = (subject: string, operator = "===") => `\`typeof ${subject} ${operator} "object"\` is true for null; add \`${subject} !== null\` (or exit early on null).`;
 
 describe("require-null-check-with-typeof-object", () => {
   it("uses the correct docs URL", () => {
@@ -51,11 +50,47 @@ describe("require-null-check-with-typeof-object", () => {
         },
         {
           code: `if (typeof value === "object" || other) use(value);`,
-          errors: [{ message: messageFor("value"), suggestions: [] }],
+          errors: [{ message: messageFor("value"), suggestions: [{ messageId: "addNullCheck", output: `if ((value !== null && typeof value === "object") || other) use(value);` }] }],
         },
         {
           code: `if (typeof value === "object" && other || fallback) use(value);`,
+          errors: [{ message: messageFor("value"), suggestions: [{ messageId: "addNullCheck", output: `if (value !== null && typeof value === "object" && other || fallback) use(value);` }] }],
+        },
+        {
+          code: `if (other && typeof value === "object" && fallback) use(value);`,
+          errors: [{ message: messageFor("value"), suggestions: [{ messageId: "addNullCheck", output: `if (other && value !== null && typeof value === "object" && fallback) use(value);` }] }],
+        },
+        {
+          code: `if (typeof value === "object" || other && fallback) use(value);`,
+          errors: [{ message: messageFor("value"), suggestions: [{ messageId: "addNullCheck", output: `if ((value !== null && typeof value === "object") || other && fallback) use(value);` }] }],
+        },
+        {
+          code: `const ok = typeof value === "object" || other;`,
           errors: [{ message: messageFor("value"), suggestions: [] }],
+        },
+        {
+          code: `if (other || typeof value === "object") use(value);`,
+          errors: [{ message: messageFor("value"), suggestions: [] }],
+        },
+        {
+          code: `if (typeof a?.b === "object") use(a?.b);`,
+          errors: [{ message: messageFor("a?.b"), suggestions: [{ messageId: "addNullCheck", output: `if (a?.b !== null && typeof a?.b === "object") use(a?.b);` }] }],
+        },
+        {
+          code: `if (typeof a?.b === "object" || other) use(a?.b);`,
+          errors: [{ message: messageFor("a?.b"), suggestions: [{ messageId: "addNullCheck", output: `if ((a?.b !== null && typeof a?.b === "object") || other) use(a?.b);` }] }],
+        },
+        {
+          code: `if (typeof this.x === "object") use(this.x);`,
+          errors: [{ message: messageFor("this.x"), suggestions: [{ messageId: "addNullCheck", output: `if (this.x !== null && typeof this.x === "object") use(this.x);` }] }],
+        },
+        {
+          code: `if (!(typeof value == "object")) return;`,
+          errors: [{ message: messageFor("value", "=="), suggestions: [{ messageId: "addNullCheck", output: `if (!((value !== null && typeof value == "object"))) return;` }] }],
+        },
+        {
+          code: `if (!("object" == typeof a?.b)) return;`,
+          errors: [{ message: messageFor("a?.b", "=="), suggestions: [{ messageId: "addNullCheck", output: `if (!((a?.b !== null && "object" == typeof a?.b))) return;` }] }],
         },
         {
           code: `const states = typeof result === "object" ? Object.values(result.claims || {}) : [];`,
@@ -195,6 +230,9 @@ describe("require-null-check-with-typeof-object", () => {
         { code: `const notObj = typeof value != "object";` },
         { code: `const notObj = typeof value !== "object";` },
         { code: `const ok = result?.target && typeof result.target === "object" ? result.target : undefined;` },
+        { code: `if (a?.b !== null && typeof a?.b === "object") use(a?.b);` },
+        { code: `if (this.x !== null && typeof this.x === "object") use(this.x);` },
+        { code: `if (!(value !== null && typeof value == "object")) return;` },
         { code: `function f(headers) { if (headers == null) { return false; } if (typeof headers === "object") { return true; } return false; }` },
         { code: `function f(value) { if (value === null) return 1; return typeof value === "object" ? 2 : 3; }` },
         { code: `function f(value) { if (!value) return 1; if (typeof value === "object") return 2; return 3; }` },

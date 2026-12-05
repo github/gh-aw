@@ -23,13 +23,13 @@ function isNullish(node: TSESTree.Node): boolean {
 }
 
 /** Matches `typeof <subject> <op> "object"` in either operand order. */
-function matchTypeofObject(node: TSESTree.BinaryExpression): { text: string; operator: string } | null {
+function matchTypeofObject(node: TSESTree.BinaryExpression): { text: string; operator: string; subject: TSESTree.Expression } | null {
   if (!TYPEOF_OBJECT_OPERATORS.has(node.operator)) return null;
   const isObjectLiteral = (n: TSESTree.Node) => n.type === AST_NODE_TYPES.Literal && n.value === "object";
   const typeofSide = isObjectLiteral(node.right) ? node.left : isObjectLiteral(node.left) ? node.right : null;
   if (!typeofSide || typeofSide.type !== AST_NODE_TYPES.UnaryExpression || typeofSide.operator !== "typeof") return null;
   const text = subjectText(typeofSide.argument);
-  return text === null ? null : { text, operator: node.operator };
+  return text === null ? null : { text, operator: node.operator, subject: typeofSide.argument };
 }
 
 type GuardEffect = "nonNull" | "nullish" | null;
@@ -94,23 +94,24 @@ function canSuggestNullCheck(node: TSESTree.BinaryExpression): boolean {
     (candidate.parent?.type === AST_NODE_TYPES.IfStatement && candidate.parent.test === candidate) || (candidate.parent?.type === AST_NODE_TYPES.ConditionalExpression && candidate.parent.test === candidate);
 
   let current: TSESTree.Node = node;
+  while (current.parent?.type === AST_NODE_TYPES.UnaryExpression && current.parent.operator === "!") current = current.parent;
   let inLogicalChain = false;
   let isLeftmost = true;
-  let isRightmost = true;
+  let containsOr = false;
   while (current.parent?.type === AST_NODE_TYPES.LogicalExpression) {
     const parent: TSESTree.LogicalExpression = current.parent;
-    if (parent.operator !== "&&") return false;
+    if (parent.operator !== "&&" && parent.operator !== "||") return false;
+    containsOr ||= parent.operator === "||";
     inLogicalChain = true;
     isLeftmost &&= parent.left === current;
-    isRightmost &&= parent.right === current;
     current = parent;
   }
 
-  if (!inLogicalChain) return isTestExpression(node);
+  if (!inLogicalChain) return isTestExpression(current);
 
   const containsOnlyAnd = (candidate: TSESTree.Node): boolean => candidate.type !== AST_NODE_TYPES.LogicalExpression || (candidate.operator === "&&" && containsOnlyAnd(candidate.left) && containsOnlyAnd(candidate.right));
 
-  return (isLeftmost || isRightmost) && containsOnlyAnd(current);
+  return containsOnlyAnd(current) || (containsOr && isLeftmost && isTestExpression(current));
 }
 
 function enclosingFunction(node: TSESTree.Node): TSESTree.FunctionDeclaration | TSESTree.FunctionExpression | TSESTree.ArrowFunctionExpression | null {
@@ -146,8 +147,7 @@ export const requireNullCheckWithTypeofObjectRule = createRule({
     },
     schema: [],
     messages: {
-      missingNullCheck:
-        '`typeof {{subject}} {{operator}} "object"` is also satisfied by `null`. Guard `{{subject}}` in the same conjunction or exit early for null before this check; otherwise a null value is treated as an object and later property access throws.',
+      missingNullCheck: '`typeof {{subject}} {{operator}} "object"` is true for null; add `{{subject}} !== null` (or exit early on null).',
       addNullCheck: "Add a null check before this typeof expression.",
     },
   },
@@ -160,17 +160,20 @@ export const requireNullCheckWithTypeofObjectRule = createRule({
 
         if (hasSameExpressionGuard(node, match.text) || hasEarlierExitGuard(node, match.text)) return;
 
+        const subject = context.sourceCode.getText(match.subject);
         context.report({
           node,
           messageId: "missingNullCheck",
-          data: { subject: match.text, operator: match.operator },
+          data: { subject, operator: match.operator },
           ...(canSuggestNullCheck(node)
             ? {
                 suggest: [
                   {
                     messageId: "addNullCheck" as const,
                     fix(fixer: TSESLint.RuleFixer) {
-                      return fixer.insertTextBefore(node, `${match.text} !== null && `);
+                      const guarded = `${subject} !== null && ${context.sourceCode.getText(node)}`;
+                      const needsParens = node.parent.type === AST_NODE_TYPES.UnaryExpression || (node.parent.type === AST_NODE_TYPES.LogicalExpression && node.parent.operator === "||");
+                      return fixer.replaceText(node, needsParens ? `(${guarded})` : guarded);
                     },
                   },
                 ],
