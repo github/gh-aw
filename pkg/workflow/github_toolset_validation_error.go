@@ -2,7 +2,7 @@ package workflow
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -41,7 +41,7 @@ func (e *GitHubToolsetValidationError) Error() string {
 	// List each missing toolset and the tools that need it
 	for _, toolset := range toolsets {
 		tools := e.MissingToolsets[toolset]
-		sort.Strings(tools)
+		slices.Sort(tools)
 		lines = append(lines, fmt.Sprintf("  Toolset '%s' is required by:", toolset))
 		for _, tool := range tools {
 			lines = append(lines, "    - "+tool)

@@ -23,7 +23,6 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -83,7 +82,7 @@ func computeGeminiToolsCore(tools map[string]any) []string {
 		toolsCore = append(toolsCore, "web_fetch")
 	}
 
-	sort.Strings(toolsCore)
+	slices.Sort(toolsCore)
 	return toolsCore
 }
 

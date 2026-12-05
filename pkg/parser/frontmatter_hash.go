@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -234,7 +234,7 @@ func extractRelevantTemplateExpressions(markdown string) []string {
 	}
 
 	// Sort for deterministic output
-	sort.Strings(expressions)
+	slices.Sort(expressions)
 	frontmatterHashLog.Printf("Found %d relevant template expression(s) referencing env./vars.", len(expressions))
 	return expressions
 }
@@ -254,7 +254,7 @@ func extractAllTemplateExpressions(markdown string) []string {
 			}{}
 		}
 	}
-	sort.Strings(expressions)
+	slices.Sort(expressions)
 	return expressions
 }
 
@@ -282,7 +282,7 @@ func mergeSortedUniqueStrings(groups ...[]string) []string {
 			}{}
 		}
 	}
-	sort.Strings(merged)
+	slices.Sort(merged)
 	return merged
 }
 
@@ -470,7 +470,7 @@ func processImportsTextBased(frontmatterText, baseDir, rootDir string, visited m
 	frontmatterHashLog.Printf("Processing %d import(s) text-based from baseDir=%s", len(imports), baseDir)
 
 	// Sort imports for deterministic processing
-	sort.Strings(imports)
+	slices.Sort(imports)
 
 	for _, importPath := range imports {
 		fullPath, err := resolveHashImportPath(importPath, baseDir, rootDir)
@@ -544,7 +544,7 @@ func collectImportedBodies(frontmatterText, baseDir, rootDir string, visited map
 		return importedBodyTexts, nil
 	}
 
-	sort.Strings(imports)
+	slices.Sort(imports)
 
 	for _, importPath := range imports {
 		fullPath, err := resolveHashImportPath(importPath, baseDir, rootDir)
@@ -814,7 +814,7 @@ func ComputeBodyHashFromParsedContent(markdownBody, frontmatterText, baseDir str
 
 	if len(importedBodies) > 0 {
 		normalizedBodies := sliceutil.Map(importedBodies, normalizeFrontmatterText)
-		sort.Strings(normalizedBodies)
+		slices.Sort(normalizedBodies)
 		allParts = append(allParts, normalizedBodies...)
 	}
 
@@ -872,13 +872,13 @@ func computeFrontmatterHashTextBasedWithReader(frontmatterText, markdown, baseDi
 
 	// Add sorted imported files list
 	if len(importedFiles) > 0 {
-		sort.Strings(importedFiles)
+		slices.Sort(importedFiles)
 		canonical["imports"] = importedFiles
 	}
 
 	// Add sorted imported frontmatter texts (concatenated with delimiter)
 	if len(normalizedImportedTexts) > 0 {
-		sort.Strings(normalizedImportedTexts)
+		slices.Sort(normalizedImportedTexts)
 		canonical["imported-frontmatters"] = strings.Join(normalizedImportedTexts, "\n---\n")
 	}
 

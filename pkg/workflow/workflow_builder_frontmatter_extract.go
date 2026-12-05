@@ -2,7 +2,7 @@ package workflow
 
 import (
 	"encoding/json"
-	"sort"
+	"slices"
 )
 
 // Frontmatter extraction helpers for workflow builder.
@@ -147,7 +147,7 @@ func mergeExcludedEnvVarNames(fromImports, fromMain []string) []string {
 			merged = append(merged, name)
 		}
 	}
-	sort.Strings(merged)
+	slices.Sort(merged)
 	return merged
 }
 

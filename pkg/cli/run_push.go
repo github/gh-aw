@@ -8,7 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/setutil"
@@ -125,7 +125,7 @@ func collectWorkflowFiles(ctx context.Context, workflowPath string, verbose bool
 	result := sliceutil.MapKeys(files)
 
 	// Sort files for stable output
-	sort.Strings(result)
+	slices.Sort(result)
 	runPushLog.Printf("Sorted %d files for stable output", len(result))
 
 	runPushLog.Printf("Collected %d files total", len(result))

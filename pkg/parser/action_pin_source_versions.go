@@ -2,7 +2,7 @@ package parser
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/gitutil"
@@ -29,7 +29,7 @@ func collectActionPinSourceVersions(value any, path string, comments yaml.Commen
 		for key := range value {
 			keys = append(keys, key)
 		}
-		sort.Strings(keys)
+		slices.Sort(keys)
 		for _, key := range keys {
 			childPath := path + "." + key
 			if key == "uses" {

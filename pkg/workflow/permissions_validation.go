@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 
@@ -218,7 +217,7 @@ func formatMissingPermissionsMessage(result *PermissionsValidationResult) string
 	for scope := range result.MissingPermissions {
 		scopes = append(scopes, string(scope))
 	}
-	sort.Strings(scopes)
+	slices.Sort(scopes)
 
 	var lines []string
 
@@ -240,7 +239,7 @@ func formatMissingPermissionsMessage(result *PermissionsValidationResult) string
 
 		// Format: "- scope: level (required by toolset1, toolset2)"
 		if len(requiredBy) > 0 {
-			sort.Strings(requiredBy)
+			slices.Sort(requiredBy)
 			permLines = append(permLines, fmt.Sprintf("  - %s: %s (required by %s)", scope, level, strings.Join(requiredBy, ", ")))
 		} else {
 			permLines = append(permLines, fmt.Sprintf("  - %s: %s", scope, level))

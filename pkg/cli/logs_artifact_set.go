@@ -16,7 +16,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -147,7 +146,7 @@ func ValidArtifactSetNames() []string {
 	for k := range artifactSetArtifacts {
 		names = append(names, string(k))
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	return names
 }
 

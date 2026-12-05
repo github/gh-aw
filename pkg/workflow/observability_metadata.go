@@ -2,7 +2,7 @@ package workflow
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
@@ -41,7 +41,7 @@ func resolveOTLPMetadataReferences(workflowData *WorkflowData) error {
 		for name := range attributes {
 			names = append(names, name)
 		}
-		sort.Strings(names)
+		slices.Sort(names)
 		for _, name := range names {
 			value := attributes[name]
 			text, ok := value.(string)

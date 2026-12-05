@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -311,7 +310,7 @@ func extractDependencies(content string) []string {
 	}
 
 	// Sort dependencies for consistency
-	sort.Strings(deps)
+	slices.Sort(deps)
 
 	return deps
 }

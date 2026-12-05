@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -160,10 +160,10 @@ func (c *Compiler) MergeNetworkPermissions(topNetwork *NetworkPermissions, impor
 	}
 
 	// Sort the final domain list for consistent output
-	sort.Strings(result.Allowed)
+	slices.Sort(result.Allowed)
 	if result.HostedWeb != nil {
-		sort.Strings(result.HostedWeb.Allowed)
-		sort.Strings(result.HostedWeb.Blocked)
+		slices.Sort(result.HostedWeb.Allowed)
+		slices.Sort(result.HostedWeb.Blocked)
 	}
 
 	importsLog.Printf("Successfully merged network permissions with %d allowed domains", len(result.Allowed))

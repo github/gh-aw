@@ -89,7 +89,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -344,7 +343,7 @@ func OrderMapFields(data map[string]any, priorityFields []string) yaml.MapSlice 
 
 	// Phase 3: Sort remaining keys alphabetically
 	// This ensures deterministic ordering for fields not in the priority list
-	sort.Strings(remainingKeys)
+	slices.Sort(remainingKeys)
 
 	// Phase 4: Add remaining fields to the ordered map
 	for _, key := range remainingKeys {

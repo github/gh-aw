@@ -3,7 +3,7 @@ package workflow
 import (
 	"fmt"
 	"path"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -275,7 +275,7 @@ func generateNVXSetupStep(nvx *AgentNVXConfig, awfVersion string) GitHubActionSt
 	for key := range env {
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	step := GitHubActionStep{
 		"      - name: Verify and stage trusted NVX artifacts",
 		"        env:",

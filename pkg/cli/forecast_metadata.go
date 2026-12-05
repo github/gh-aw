@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/parser"
@@ -94,7 +93,7 @@ func extractEngineNames(cfg *workflow.FrontmatterConfig) []string {
 		}
 	}
 	collect(cfg.Engine)
-	sort.Strings(names)
+	slices.Sort(names)
 	return names
 }
 

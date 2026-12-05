@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -243,7 +242,7 @@ func extractSerenaLanguagesFromLanguagesField(languagesAny any) ([]string, bool)
 				result = append(result, language)
 			}
 		}
-		sort.Strings(result)
+		slices.Sort(result)
 		return sliceutil.Deduplicate(result), len(result) > 0
 	default:
 		return nil, false
