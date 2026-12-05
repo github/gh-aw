@@ -73,6 +73,7 @@ const UploadCodeCoverageJobName JobName = "upload_code_coverage"
 const ConclusionJobName JobName = "conclusion"
 const ConclusionAdmissionJobName JobName = "conclusion_admission"
 const GradersJobName JobName = "graders"
+const StructuralDiffsJobName JobName = "structural_diffs"
 const UnlockJobName JobName = "unlock"
 const PushExperimentsStateJobName JobName = "push_experiments_state"
 const ReportExperimentsJobName JobName = "report_experiments"
@@ -137,6 +138,7 @@ var KnownBuiltInJobNames = map[string]struct{}{
 	string(ConclusionJobName):          {},
 	string(ConclusionAdmissionJobName): {},
 	string(GradersJobName):             {},
+	string(StructuralDiffsJobName):     {},
 	string(UnlockJobName):              {},
 }
 

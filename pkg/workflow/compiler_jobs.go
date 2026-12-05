@@ -378,6 +378,9 @@ func (c *Compiler) buildActivationAndMainJobs(data *WorkflowData, frontmatter ma
 
 // buildSafeOutputsAndEvalsJobs builds optional post-agent evaluation/output jobs.
 func (c *Compiler) buildSafeOutputsAndEvalsJobs(data *WorkflowData, markdownPath string) error {
+	if err := c.addStructuralDiffJob(data); err != nil {
+		return err
+	}
 	if err := c.buildSafeOutputsJobs(data, string(constants.AgentJobName), markdownPath); err != nil {
 		return fmt.Errorf("safe outputs jobs could not be built: %w. Check the safe-outputs configuration for valid job types", err)
 	}

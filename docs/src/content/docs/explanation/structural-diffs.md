@@ -1,0 +1,20 @@
+---
+title: Structural Diff Evidence
+description: How offline language servers turn agent workspace changes into review evidence.
+---
+
+Structural diff analysis records mechanically similar edits for review. Inspired by [Compose](https://arxiv.org/abs/2612.06202), it groups recurring changes by versioned fingerprints without using an LLM. It is observational: results do not affect the agent's tools, model context, permissions, or safe-output authorization.
+
+## Collection and isolation
+
+With `tools.lsp.structural-diffs: true`, gh-aw captures bounded file snapshots around agent execution in the primary checkout. It considers Git-tracked and non-ignored untracked files in the selected languages. Same-content files are skipped; the analysis treats a rename as a deletion and an addition. Files that cannot be read safely or fit the capture budget can reduce coverage. Additional checkouts and changes made outside the captured execution interval are not analyzed.
+
+The agent job sends changed source text after the standard artifact secret-redaction steps. The snapshot artifact is visible to users with artifact access and has a one-day retention request. Redaction is not proof that source contains no sensitive data; enable the feature only when this transfer is appropriate. Paths are replaced with opaque identifiers, and the results contain no source text or raw symbol names. Snapshots describe what the agent runner observed, not an attestation of what the agent did.
+
+A separate compiler-owned GitHub-hosted Linux job installs the built-in servers from the same registry used for native agent integration. Provisioning requires network access; server execution does not. Each document side goes over stdio to a separate non-root server process in a read-only container with bounded CPU, memory, disk, processes, and time. Neither the project checkout nor its dependencies, plugins, or configuration are mounted. A missing checkout, unsupported capture environment, failed setup, or analysis deadline leaves partial or unavailable evidence instead of blocking the agent.
+
+## What LSP can and cannot report
+
+Standard [LSP](https://microsoft.github.io/language-server-protocol/) can expose document symbols, semantic tokens, selection ranges, and selected same-document references. It does not expose a complete abstract syntax tree or a stable cross-version node identity. Results vary by server and by document context; a server can support a method without providing useful evidence for an isolated file. Cross-file resolution, project-specific types, and precise rename or move detection are not guaranteed.
+
+The pure differencer compares the frozen before and after inputs plus the collected evidence. It emits edit occurrences, coverage counters, and groups of matching structural edit fingerprints. A matching fingerprint is a review lead, not proof of semantic equivalence. When LSP evidence is missing, textual fallback is explicitly labeled and is not treated as structural evidence. The Unified Agent Session records the report provenance and coverage so consumers can distinguish no changes from incomplete analysis.

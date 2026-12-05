@@ -238,6 +238,9 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 	if checkoutError := dynamicCheckoutFailureOutput(data.CheckoutConfigs); checkoutError != "" {
 		outputs["checkout_error"] = checkoutError
 	}
+	if data.LSPStructuralDiffs && !data.UseSamples {
+		outputs["structural_snapshots"] = "${{ steps.upload_structural_snapshots.outcome == 'success' }}"
+	}
 
 	// Note: secret_verification_result is now an output of the activation job (not the agent job).
 	// The validate-secret step runs in the activation job, before context variable validation.

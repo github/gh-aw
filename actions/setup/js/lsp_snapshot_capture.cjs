@@ -1,0 +1,150 @@
+// @ts-check
+
+const { execFileSync } = require("node:child_process");
+const { createHash } = require("node:crypto");
+const path = require("node:path");
+const { readGuardedFile, writeGuardedFile } = require("./symlink_guard.cjs");
+
+const MAX_FILES = 64;
+const MAX_WORKTREE_FILES = 10000;
+const MAX_FILE_BYTES = 256 * 1024;
+const MAX_WORKTREE_BYTES = 32 * 1024 * 1024;
+const MAX_TRANSFER_BYTES = 4 * 1024 * 1024;
+const SNAPSHOT_TIMEOUT_MS = 15000;
+const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+function unavailable(skippedFiles = 0) {
+  return { version: 1, status: "unavailable", skippedFiles, changes: [] };
+}
+
+/**
+ * @typedef {{extension: string, languageId: string, command: string, args: string[]}} Language
+ * @typedef {{text: string|null}} Source
+ * @typedef {{path: string, extension: string, before: Source|null, after: Source|null}} Change
+ */
+
+/** @param {string} filename */
+function isRepositoryPath(filename) {
+  return !/[\x00-\x1f\x7f\\]/u.test(filename) && filename.split("/").every(part => part && part !== "." && part !== ".." && part.toLowerCase() !== ".git");
+}
+
+/**
+ * Git supplies names only. Read actual bytes separately, without following
+ * worktree symlinks or running any Git conversion, checkout, or filter.
+ * @param {string} workspace
+ * @param {Set<string>} extensions
+ */
+function snapshot(workspace, extensions) {
+  const deadline = Date.now() + SNAPSHOT_TIMEOUT_MS;
+  if (execFileSync("/usr/bin/git", ["rev-parse", "--show-prefix"], localGitOptions(workspace)).toString().trim()) {
+    throw new Error("Structural diff capture requires the primary checkout root");
+  }
+  const paths = decoder.decode(execFileSync("/usr/bin/git", ["-c", "core.fsmonitor=false", "ls-files", "-z", "--deduplicate", "--cached", "--others", "--exclude-standard"], localGitOptions(workspace)));
+  const files = new Map();
+  let bytes = 0;
+  for (const filename of new Set(paths.split("\0").filter(Boolean))) {
+    const extension = path.extname(filename).toLowerCase();
+    if (!extensions.has(extension)) continue;
+    if (files.size >= MAX_WORKTREE_FILES || Date.now() > deadline || bytes > MAX_WORKTREE_BYTES) {
+      throw new Error("Structural diff capture exceeded its worktree budget");
+    }
+    const key = createHash("sha256").update(filename).digest("hex");
+    /** @type {Source} */
+    const source = { text: null };
+    if (isRepositoryPath(filename)) {
+      try {
+        const content = readGuardedFile(path.join(workspace, filename), MAX_FILE_BYTES);
+        bytes += content.length;
+        const text = decoder.decode(content);
+        if (!text.includes("\0")) source.text = text;
+      } catch (error) {
+        if (error && typeof error === "object" && Reflect.get(error, "code") === "ENOENT") continue;
+        // Unsupported content is still a present side, not a deletion.
+      }
+    }
+    files.set(key, { extension, ...source });
+  }
+  if (bytes > MAX_WORKTREE_BYTES) throw new Error("Structural diff capture exceeded its worktree budget");
+  return files;
+}
+
+/** @param {string} cwd @returns {import("node:child_process").ExecFileSyncOptionsWithBufferEncoding} */
+function localGitOptions(cwd) {
+  return {
+    cwd,
+    env: {
+      LANG: "C",
+      PATH: "/usr/bin:/bin",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_ALLOW_PROTOCOL: "",
+      GIT_NO_LAZY_FETCH: "1",
+      GIT_TERMINAL_PROMPT: "0",
+      GIT_OPTIONAL_LOCKS: "0",
+      // Do not walk into a parent repository if the workspace has no checkout.
+      GIT_CEILING_DIRECTORIES: path.dirname(cwd),
+    },
+    timeout: 5000,
+    maxBuffer: 2 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+  };
+}
+
+/**
+ * @param {Map<string,{extension: string, text: string|null}>} before
+ * @param {Map<string,{extension: string, text: string|null}>} after
+ */
+function collectChanges(before, after) {
+  /** @type {Change[]} */
+  const changes = [];
+  let skippedFiles = 0;
+  let bytes = 0;
+  for (const key of [...new Set([...before.keys(), ...after.keys()])].sort()) {
+    const old = before.get(key);
+    const next = after.get(key);
+    if (old && next && old.text !== null && old.text === next.text) continue;
+    const extension = (next ?? old)?.extension;
+    if (!extension) continue;
+    const change = { path: key, extension, before: old ? { text: old.text } : null, after: next ? { text: next.text } : null };
+    const changeBytes = Buffer.byteLength(JSON.stringify(change));
+    // Keep a deterministic prefix within both input bounds.
+    if (changes.length >= MAX_FILES || bytes + changeBytes > MAX_TRANSFER_BYTES - 8192) {
+      skippedFiles++;
+    } else {
+      changes.push(change);
+      bytes += changeBytes;
+    }
+  }
+  return { version: 1, status: "ready", skippedFiles, changes };
+}
+
+/**
+ * @param {{phase: string, languages: Language[], workspace: string, runnerTemp: string}} config
+ * @param {(message: string) => void} warn
+ */
+function capture({ phase, languages, workspace, runnerTemp }, warn) {
+  const beforePath = path.join(runnerTemp, "gh-aw-lsp-before.json");
+  const extensions = new Set(languages.map(language => language.extension));
+  if (phase === "before") {
+    try {
+      const bytes = Buffer.from(JSON.stringify([...snapshot(workspace, extensions)]));
+      if (bytes.length > 2 * MAX_WORKTREE_BYTES) throw new Error("Oversized structural diff baseline");
+      writeGuardedFile(beforePath, bytes);
+    } catch {
+      warn("Structural diff baseline was not captured (missing checkout, unsupported runner, or capture limit)");
+    }
+    return;
+  }
+  if (phase !== "after") throw new Error("Invalid structural diff capture phase");
+  let transfer;
+  try {
+    const baseline = JSON.parse(decoder.decode(readGuardedFile(beforePath, 2 * MAX_WORKTREE_BYTES)));
+    transfer = collectChanges(new Map(baseline), snapshot(workspace, extensions));
+  } catch {
+    warn("Structural diff snapshots are unavailable");
+    transfer = unavailable();
+  }
+  writeGuardedFile(path.join(runnerTemp, "gh-aw/structural-diff-input/snapshots.json"), Buffer.from(JSON.stringify(transfer)));
+}
+
+module.exports = { capture, collectChanges, localGitOptions, MAX_FILE_BYTES, MAX_FILES, MAX_TRANSFER_BYTES };

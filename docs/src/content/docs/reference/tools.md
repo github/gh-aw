@@ -182,6 +182,22 @@ tools:
 
 With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), servers such as `safeoutputs` stay on the MCP protocol and CLI instructions are omitted from the prompt. Run `gh aw fix` to add the explicit setting to existing workflows.
 
+### Language Server Protocol (`lsp:`)
+
+`tools.lsp.languages` selects built-in servers for `go`, `typescript`, `javascript`, and `yaml`. TypeScript and JavaScript use the same installation, from a bundled npm lockfile. `agent` defaults to `true` and requires the Copilot engine. `structural-diffs` defaults to `false` and works independently of native engine LSP support.
+
+```aw wrap
+tools:
+  lsp:
+    languages: [go, typescript, javascript, yaml]
+    agent: false
+    structural-diffs: true
+```
+
+Advanced agent-only workflows can use `tools.lsp.servers` to declare server commands, arguments, versions, and file extension mappings. Structural analysis only accepts built-in defaults, not server overrides. The legacy top-level `lsp` map still configures agent-only LSP; run `gh aw fix` to move it to `tools.lsp.servers`. Do not use both forms in the same workflow.
+
+See [Structural diff evidence](/gh-aw/explanation/structural-diffs/) for runner requirements, data handling, and coverage.
+
 ## Tool Timeout Configuration
 
 ### Tool Operation Timeout (`tools.timeout`)

@@ -810,6 +810,7 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 	}
 
 	// Add AI execution step using the agentic engine
+	c.generateStructuralSnapshotStep(yaml, data, "before")
 	compilerYamlLog.Printf("Generating engine execution steps for %s", engine.GetID())
 	c.generateEngineExecutionSteps(yaml, data, engine, logFileFull)
 
@@ -825,6 +826,8 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 			yaml.WriteByte('\n')
 		}
 	}
+
+	c.generateStructuralSnapshotStep(yaml, data, "after")
 
 	// Stop CLI proxy after AWF execution (always runs to ensure cleanup)
 	c.generateStopCliProxyStep(yaml, data)
@@ -893,7 +896,12 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 	// Add secret redaction step BEFORE any artifact uploads
 	// This ensures all artifacts are scanned for secrets before being uploaded
 	c.generateDurableFileStage(yaml, data)
-	c.generateTrackedSecretRedactionStep(yaml, yaml.String(), data, true)
+	redactionSources := yaml.String()
+	if data.LSPStructuralDiffs {
+		redactionSources += data.Env
+	}
+	c.generateTrackedSecretRedactionStep(yaml, redactionSources, data, true)
+	c.generateStructuralSnapshotUpload(yaml, data)
 	c.generateDurableArtifactUpload(yaml, data)
 
 	// Append the agent step summary to the real $GITHUB_STEP_SUMMARY after secrets are redacted.
