@@ -19,13 +19,16 @@ function snapshotSources(workspace, extensions) {
     throw new Error("LSP MCP requires a primary checkout root");
   }
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  const names = execFileSync("/usr/bin/git", ["-c", "core.fsmonitor=false", "ls-files", "-z", "--cached", "--deduplicate"], git);
+  const pathspecs = Object.keys(extensions).map(extension => `:(icase,glob)**/*${extension}`);
+  const names = execFileSync("/usr/bin/git", ["-c", "core.fsmonitor=false", "ls-files", "-z", "--cached", "--deduplicate", "--", ...pathspecs], git);
   /** @type {Buffer[]} */
   const entries = [];
   let bytes = 2;
   let omitted = 0;
   const deadline = Date.now() + 15000;
-  for (const raw of names.toString("binary").split("\0")) {
+  const paths = names.toString("binary").split("\0").filter(Boolean);
+  paths.sort((left, right) => left.toLowerCase().localeCompare(right.toLowerCase()) || left.localeCompare(right));
+  for (const raw of paths) {
     if (Date.now() > deadline) throw new Error("LSP MCP snapshot exceeded its time limit");
     if (!raw) continue;
     let relative;

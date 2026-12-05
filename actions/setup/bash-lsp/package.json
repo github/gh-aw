@@ -5,6 +5,7 @@
     "bash-language-server": "5.4.0"
   },
   "overrides": {
-    "minimatch": "11.0.8"
+    "minimatch": "11.0.8",
+    "zod": "4.6.6"
   }
 }

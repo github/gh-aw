@@ -676,6 +676,18 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 	}
 }
 
+func TestCopilotEngineGrantsLSPMCPTools(t *testing.T) {
+	workflowData := &WorkflowData{
+		lspMCPExtensions: map[string]string{".ts": "typescript"},
+	}
+	args := NewCopilotEngine().computeCopilotToolArguments(nil, nil, nil, workflowData)
+	for _, tool := range []string{"lsp(list_symbols)", "lsp(get_symbol)"} {
+		if !slices.Contains(args, "--allow-tool") || !slices.Contains(args, tool) {
+			t.Errorf("missing Copilot permission for %q in %v", tool, args)
+		}
+	}
+}
+
 func TestCopilotEngineGenerateToolArgumentsComment(t *testing.T) {
 	engine := NewCopilotEngine()
 

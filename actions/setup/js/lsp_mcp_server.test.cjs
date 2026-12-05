@@ -106,11 +106,12 @@ it.skipIf(process.platform !== "linux")("captures only bounded, tracked primary-
     fs.writeFileSync(path.join(root, "tsconfig.json"), '{"compilerOptions":{"plugins":[{"name":"untrusted"}]}}');
     fs.writeFileSync(path.join(root, "big.ts"), "x".repeat(MAX_FILE_BYTES + 1));
     fs.writeFileSync(path.join(root, "secret.ts"), "/* -----BEGIN PRIVATE KEY----- */");
+    fs.writeFileSync(path.join(root, "Uppercase.TS"), "export const uppercase = true;");
     fs.writeFileSync(path.join(root, "skip.js"), "function skip() {}");
     fs.symlinkSync(source.path, path.join(root, "link.ts"));
-    git("add", "--", source.path, "secret.ts", "big.ts", "tsconfig.json", "skip.js", "link.ts");
+    git("add", "--", source.path, "secret.ts", "big.ts", "tsconfig.json", "skip.js", "link.ts", "Uppercase.TS");
     const result = snapshotSources(root, { ".ts": "typescript" });
-    expect(JSON.parse(result.snapshot)).toEqual([source]);
+    expect(JSON.parse(result.snapshot)).toEqual([source, { path: "Uppercase.TS", languageId: "typescript", text: "export const uppercase = true;" }]);
     expect(result.omitted).toBe(3);
   } finally {
     fs.rmSync(root, { force: true, recursive: true });

@@ -233,14 +233,15 @@ func (c *Compiler) resolveToolsConfiguration(
 	if err := ValidateToolsSection(topTools); err != nil {
 		return nil, err
 	}
-	includedTools, includedToolFiles, err := parser.ExpandIncludesWithManifest(effectiveMarkdown, markdownDir, true, c.getSharedImportCache())
+	includedTools, includedMCPServers, includedToolFiles, err := parser.ExpandIncludesWithSeparatedToolsAndMCPServers(effectiveMarkdown, markdownDir, c.getSharedImportCache())
 	if err != nil {
 		orchestratorToolsLog.Printf("Failed to expand includes for tools: %v", err)
 		return nil, fmt.Errorf("failed to expand includes for tools: %w", err)
 	}
 	allIncludedTools := strings.Join(nonEmptyStrings(importsResult.MergedTools, includedTools), "\n")
 	mcpServers := extractMCPServersMapFromFrontmatter(result.Frontmatter)
-	resolvedMCPServers, err := c.mergeImportedMCPServers(mcpServers, importsResult.MergedMCPServers)
+	allIncludedMCPServers := strings.Join(nonEmptyStrings(importsResult.MergedMCPServers, includedMCPServers), "\n")
+	resolvedMCPServers, err := c.mergeImportedMCPServers(mcpServers, allIncludedMCPServers)
 	if err != nil {
 		return nil, err
 	}

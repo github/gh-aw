@@ -89,10 +89,37 @@ test.runIf(process.platform === "linux")("never reads excluded sources in either
       { path: expect.stringMatching(/^[0-9a-f]{64}$/u), extension: ".ts", before: null, after: { text: "const added = 2;" } },
     ]),
   });
+
   expect(transfer.changes).toHaveLength(2);
   const opened = open.mock.calls.map(([filename]) => path.basename(String(filename)));
   expect(opened).toEqual(expect.arrayContaining(["deleted.ts", "added.ts"]));
   for (const filename of ["old.generated.ts", "new.generated.ts", "other.ts"]) expect(opened).not.toContain(filename);
   expect(log.warn).not.toHaveBeenCalled();
   expect(log.info.mock.calls).toEqual([["Structural diff baseline: captured 1 file(s)"], ["Structural diff snapshots: selected 2 changed file(s); omitted 0"]]);
+});
+
+test.runIf(process.platform === "linux")("does not turn ignore eligibility changes into structural additions or deletions", () => {
+  write("src/eligibility.ts", "const value = 1;");
+  const args = {
+    languages: [{ extension: ".ts", languageId: "typescript", command: "/typescript/bin/server", args: ["--stdio"] }],
+    workspace,
+    runnerTemp,
+  };
+  const log = { info: vi.fn(), warn: vi.fn() };
+
+  capture({ ...args, phase: "before" }, log);
+  write(".gitignore", "/src/eligibility.ts\n");
+  capture({ ...args, phase: "after" }, log);
+
+  const ignoredTransfer = JSON.parse(fs.readFileSync(path.join(runnerTemp, "gh-aw/structural-diff-input/snapshots.json"), "utf8"));
+  expect(ignoredTransfer).toMatchObject({ status: "ready", skippedFiles: 1, changes: [] });
+
+  fs.rmSync(path.join(runnerTemp, "gh-aw/structural-diff-input/snapshots.json"));
+  fs.writeFileSync(path.join(workspace, ".gitignore"), "");
+  capture({ ...args, phase: "before" }, log);
+  fs.writeFileSync(path.join(workspace, ".gitignore"), "/src/eligibility.ts\n");
+  capture({ ...args, phase: "after" }, log);
+
+  const eligibleTransfer = JSON.parse(fs.readFileSync(path.join(runnerTemp, "gh-aw/structural-diff-input/snapshots.json"), "utf8"));
+  expect(eligibleTransfer).toMatchObject({ status: "ready", skippedFiles: 1, changes: [] });
 });

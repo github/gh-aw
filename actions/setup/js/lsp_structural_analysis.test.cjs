@@ -34,6 +34,19 @@ test("snapshot transport retains only net changes and distinguishes unreadable s
   });
 });
 
+test("unreadable files do not consume transfer slots", () => {
+  const unreadable = new Map([
+    ["unchanged", { extension: ".ts", text: null }],
+    ["changed", { extension: ".ts", text: null }],
+  ]);
+  expect(collectChanges(unreadable, unreadable)).toEqual({
+    version: 1,
+    status: "ready",
+    skippedFiles: 2,
+    changes: [],
+  });
+});
+
 test("caps the transfer deterministically without treating omitted files as unchanged", () => {
   const after = new Map(Array.from({ length: 70 }, (_, i) => [String(i).padStart(2, "0"), { extension: ".ts", text: "new" }]));
   const transfer = collectChanges(new Map(), after);
@@ -108,6 +121,8 @@ test.runIf(process.platform === "linux")("rejects traversal manifests and falls 
     const base = { path: "a".repeat(64), extension: ".ts", before: null, after: { text: "const example = 1;" } };
     const write = (/** @type {typeof base} */ change) => fs.writeFileSync(input, JSON.stringify({ version: 1, status: "ready", skippedFiles: 0, changes: [change] }));
     write({ ...base, path: "../../untrusted" });
+    expect(() => readTransfer(input, new Map([[".ts", language]]))).toThrow("Invalid structural snapshot entry");
+    write({ ...base, after: { text: base.after.text, symbols: [], coverage: {} } });
     expect(() => readTransfer(input, new Map([[".ts", language]]))).toThrow("Invalid structural snapshot entry");
     write(base);
     const collect = vi.fn();

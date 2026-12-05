@@ -22,6 +22,7 @@ function unavailable(skippedFiles = 0) {
  * @typedef {{extension: string, languageId: string, command: string, args: string[]}} Language
  * @typedef {{text: string|null}} Source
  * @typedef {{path: string, extension: string, before: Source|null, after: Source|null}} Change
+ * @typedef {{extension: string, text: string|null, eligible?: boolean}} SnapshotFile
  * @typedef {{includes?: string[], excludes?: string[]}} FileFilters
  */
 
@@ -35,6 +36,15 @@ function listSnapshotPaths(workspace, { includes = [], excludes = [] } = {}) {
   const args = ["-c", "core.fsmonitor=false", "ls-files", "-z", "--deduplicate", "--cached", "--others", "--exclude-standard"];
   if (includes.length || excludes.length) {
     // Git applies exclusions after includes, or to all candidates if there are no includes.
+    args.push("--", ...includes.map(pattern => `:(top,glob)${pattern}`), ...excludes.map(pattern => `:(top,glob,exclude)${pattern}`));
+  }
+  return decoder.decode(readSnapshotGit(workspace, args)).split("\0").filter(Boolean);
+}
+
+/** @param {string} workspace @param {FileFilters} [filters] */
+function listIgnoredSnapshotPaths(workspace, { includes = [], excludes = [] } = {}) {
+  const args = ["-c", "core.fsmonitor=false", "ls-files", "-z", "--others", "--ignored", "--exclude-standard"];
+  if (includes.length || excludes.length) {
     args.push("--", ...includes.map(pattern => `:(top,glob)${pattern}`), ...excludes.map(pattern => `:(top,glob,exclude)${pattern}`));
   }
   return decoder.decode(readSnapshotGit(workspace, args)).split("\0").filter(Boolean);
@@ -66,13 +76,19 @@ function snapshot(workspace, extensions, key, filters) {
   }
   const files = new Map();
   let bytes = 0;
-  for (const filename of new Set(listSnapshotPaths(workspace, filters))) {
+  const ignored = new Set(listIgnoredSnapshotPaths(workspace, filters));
+  const filenames = new Set([...listSnapshotPaths(workspace, filters), ...ignored]);
+  for (const filename of filenames) {
     const extension = path.extname(filename).toLowerCase();
     if (!extensions.has(extension)) continue;
     if (files.size >= MAX_WORKTREE_FILES || Date.now() > deadline || bytes > MAX_WORKTREE_BYTES) {
       throw new Error("Structural diff capture exceeded its worktree budget");
     }
     const pathId = createHmac("sha256", key).update(filename).digest("hex");
+    if (ignored.has(filename)) {
+      files.set(pathId, { extension, text: null, eligible: false });
+      continue;
+    }
     /** @type {Source} */
     const source = { text: null };
     if (isRepositoryPath(filename)) {
@@ -115,8 +131,8 @@ function localGitOptions(cwd) {
 }
 
 /**
- * @param {Map<string,{extension: string, text: string|null}>} before
- * @param {Map<string,{extension: string, text: string|null}>} after
+ * @param {Map<string,SnapshotFile>} before
+ * @param {Map<string,SnapshotFile>} after
  * @param {(text: string) => boolean} [isSensitive]
  */
 function collectChanges(before, after, isSensitive = containsSensitiveContent) {
@@ -127,7 +143,20 @@ function collectChanges(before, after, isSensitive = containsSensitiveContent) {
   for (const key of [...new Set([...before.keys(), ...after.keys()])].sort()) {
     const old = before.get(key);
     const next = after.get(key);
-    if (old && next && old.text !== null && old.text === next.text) continue;
+    if (old && next) {
+      if (old.eligible === false || next.eligible === false || old.eligible !== next.eligible) {
+        skippedFiles++;
+        continue;
+      }
+      if (old.text === null && next.text === null) {
+        skippedFiles++;
+        continue;
+      }
+      if (old.text !== null && old.text === next.text) continue;
+    } else if ((old ?? next)?.eligible === false) {
+      skippedFiles++;
+      continue;
+    }
     const extension = (next ?? old)?.extension;
     if (!extension) continue;
     const change = { path: key, extension, before: old ? { text: old.text } : null, after: next ? { text: next.text } : null };

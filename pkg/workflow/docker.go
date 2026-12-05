@@ -186,7 +186,7 @@ func collectDockerImages(tools map[string]any, workflowData *WorkflowData, actio
 		authoritativePins = append(authoritativePins, GHAWManifestContainer{Image: image})
 	}
 	imagePins = mergeDockerImagePins(imagePins, authoritativePins)
-	if workflowData != nil && len(workflowData.lspMCPExtensions) > 0 {
+	if workflowData != nil && (len(workflowData.lspMCPExtensions) > 0 || workflowData.LSPStructuralDiffs) {
 		pinnedImages = mergeDockerImages(pinnedImages, []string{isolatedLSPImage})
 		image, _, _ := strings.Cut(isolatedLSPImage, "@")
 		imagePins = mergeDockerImagePins(imagePins, []GHAWManifestContainer{{Image: image, PinnedImage: isolatedLSPImage}})

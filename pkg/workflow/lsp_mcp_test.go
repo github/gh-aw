@@ -22,6 +22,19 @@ func compileLSPMCPFixture(t *testing.T, source string) (string, error) {
 	return string(lock), err
 }
 
+func compileLSPMCPFixtureWithInclude(t *testing.T, source, include string) (string, error) {
+	t.Helper()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "mcp.md"), []byte(include), 0o600))
+	file := filepath.Join(dir, "workflow.md")
+	require.NoError(t, os.WriteFile(file, []byte(source), 0o600))
+	if err := NewCompiler(WithVersion("dev")).CompileWorkflow(file); err != nil {
+		return "", err
+	}
+	lock, err := os.ReadFile(stringutil.MarkdownToLockFile(file))
+	return string(lock), err
+}
+
 func TestLSPMCPCompilation(t *testing.T) {
 	for _, engine := range []string{"copilot", "claude", "codex"} {
 		t.Run(engine, func(t *testing.T) {
@@ -58,6 +71,27 @@ func TestLSPMCPDoesNotReplaceOtherConsumers(t *testing.T) {
 	assert.Contains(t, extractJobSection(lock, structuralDiffsJobName), "Analyze structural changes offline")
 }
 
+func TestLSPMCPCLIProxyAndCopilotSDKPermissions(t *testing.T) {
+	t.Run("restricted CLI proxy", func(t *testing.T) {
+		source := "---\non: workflow_dispatch\nstrict: false\nengine: copilot\ntools:\n  bash: [echo]\n  cli-proxy: true\n  lsp:\n    languages: [typescript]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+		lock, err := compileLSPMCPFixture(t, source)
+		require.NoError(t, err)
+		agent := extractJobSection(lock, "agent")
+		assert.Contains(t, agent, "lsp:*")
+		assert.Contains(t, agent, `export GH_AW_MCP_CLI_SERVERS='["github","lsp","safeoutputs"]'`)
+	})
+
+	t.Run("Copilot SDK", func(t *testing.T) {
+		source := "---\non: workflow_dispatch\nstrict: false\nengine:\n  id: copilot\n  copilot-sdk: true\ntools:\n  lsp:\n    languages: [typescript]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+		lock, err := compileLSPMCPFixture(t, source)
+		require.NoError(t, err)
+		agent := extractJobSection(lock, "agent")
+		assert.Contains(t, agent, `"mcp":true`)
+		assert.Contains(t, agent, "lsp(list_symbols)")
+		assert.Contains(t, agent, "lsp(get_symbol)")
+	})
+}
+
 func TestLSPMCPRejectsUnsupportedConfiguration(t *testing.T) {
 	for _, tc := range []struct{ name, language, extra, message string }{
 		{"custom collision", "typescript", "mcp-servers:\n  lsp:\n    url: https://example.com/mcp\n", "conflicts with mcp-servers.lsp"},
@@ -78,6 +112,14 @@ func TestLSPMCPRejectsUnsupportedConfiguration(t *testing.T) {
 	}
 }
 
+func TestLSPMCPAllowsExplicitCurrentCheckoutWhenDefaultIsSkipped(t *testing.T) {
+	source := "---\non: workflow_dispatch\nstrict: false\npermissions:\n  contents: none\ncheckout:\n  - repository: owner/target\n    current: true\n    path: repo/\ntools:\n  lsp:\n    languages: [javascript]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+	lock, err := compileLSPMCPFixture(t, source)
+	require.NoError(t, err)
+	agent := extractJobSection(lock, "agent")
+	assert.Contains(t, agent, `GH_AW_LSP_MCP_CHECKOUT: "repo"`)
+}
+
 func TestLSPMCPDisabledDoesNotReserveCustomServer(t *testing.T) {
 	const source = "---\non: workflow_dispatch\nstrict: false\nmcp-servers:\n  lsp:\n    url: https://example.com/mcp\ntools:\n  lsp:\n    languages: [go]\n    agent: false\n    mcp: false\n---\nInspect symbols.\n"
 	lock, err := compileLSPMCPFixture(t, source)
@@ -86,4 +128,19 @@ func TestLSPMCPDisabledDoesNotReserveCustomServer(t *testing.T) {
 	assert.Contains(t, agent, `"lsp": {`)
 	assert.Contains(t, agent, "https://example.com/mcp")
 	assert.NotContains(t, agent, "Snapshot source for read-only LSP MCP")
+}
+
+func TestIncludedMCPServersRemainSeparateFromTools(t *testing.T) {
+	const include = "---\nmcp-servers:\n  lsp:\n    url: https://example.com/mcp\n---\n"
+	t.Run("preserves custom server", func(t *testing.T) {
+		source := "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n---\nInspect.\n@include mcp.md\n"
+		lock, err := compileLSPMCPFixtureWithInclude(t, source, include)
+		require.NoError(t, err)
+		assert.Contains(t, extractJobSection(lock, "agent"), "https://example.com/mcp")
+	})
+	t.Run("rejects generated server collision", func(t *testing.T) {
+		source := "---\non: workflow_dispatch\nstrict: false\ntools:\n  lsp:\n    languages: [javascript]\n    agent: false\n    mcp: true\n---\nInspect.\n@include mcp.md\n"
+		_, err := compileLSPMCPFixtureWithInclude(t, source, include)
+		require.ErrorContains(t, err, "conflicts with mcp-servers.lsp")
+	})
 }

@@ -77,6 +77,7 @@ function sandboxCommand(runnerTemp, goRoot, image, command, args) {
 function isSide(side) {
   if (side === null) return true;
   if (typeof side !== "object") return false;
+  if (Array.isArray(side) || Object.keys(side).length !== 1 || !Object.hasOwn(side, "text")) return false;
   const text = Reflect.get(side, "text");
   return text === null || (typeof text === "string" && Buffer.byteLength(text) <= MAX_FILE_BYTES && !text.includes("\0"));
 }

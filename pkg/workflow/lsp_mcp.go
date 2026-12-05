@@ -42,8 +42,15 @@ func validateLSPMCPWorkflow(data *WorkflowData) error {
 	if typescriptLSPPinsErr != nil {
 		return fmt.Errorf("load bundled TypeScript LSP pins: %w", typescriptLSPPinsErr)
 	}
+	hasCurrentCheckout := false
+	for _, checkout := range data.CheckoutConfigs {
+		if checkout.Current {
+			hasCurrentCheckout = true
+			break
+		}
+	}
 	switch {
-	case data.CheckoutDisabled || data.CheckoutSkipDefault:
+	case data.CheckoutDisabled || (data.CheckoutSkipDefault && !hasCurrentCheckout):
 		return errors.New("tools.lsp.mcp requires a primary repository checkout")
 	case enclavesEnabled(data):
 		return errors.New("tools.lsp.mcp is not supported with enclaves")
@@ -80,7 +87,7 @@ func (c *Compiler) generateLSPMCPSnapshotStep(yaml *strings.Builder, data *Workf
 	if err != nil {
 		return fmt.Errorf("encode LSP MCP file selectors: %w", err)
 	}
-	checkout := NewCheckoutManager(data.CheckoutConfigs).GetCurrentCheckoutPath()
+	checkout := normalizeCurrentCheckoutPatchPath(NewCheckoutManager(data.CheckoutConfigs).GetCurrentCheckoutPath())
 	yaml.WriteString("      - name: Snapshot source for read-only LSP MCP\n")
 	yaml.WriteString("        id: capture_lsp_mcp_snapshot\n")
 	yaml.WriteString("        timeout-minutes: 1\n")
