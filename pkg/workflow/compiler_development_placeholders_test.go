@@ -153,7 +153,7 @@ Analyze the repository.
 			jobs := workflow["jobs"].(map[string]any)
 			prepare := jobs["prepare"].(map[string]any)
 			assert.Equal(t, map[string]any{"ready": "${{ '' }}"}, prepare["outputs"])
-			assert.Equal(t, "${{ !always() }}", prepare["if"])
+			assert.Equal(t, "${{ github.run_attempt == 1 && (!always()) }}", prepare["if"])
 			assert.Equal(t, map[string]any{}, prepare["permissions"])
 			assert.NotContains(t, compiled, "secrets: inherit")
 			assert.NotContains(t, compiled, "owner/repo/.github/workflows/prepare.yml")

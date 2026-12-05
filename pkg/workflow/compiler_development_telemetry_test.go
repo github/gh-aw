@@ -525,11 +525,11 @@ Gateway.
 			assert.Contains(t, declared, name, "caller must only pass declared callee secrets")
 		}
 		if dryRun {
-			assert.Equal(t, "${{ !always() }}", call.If)
+			assert.Equal(t, "${{ github.run_attempt == 1 && (!always()) }}", call.If)
 			assert.Empty(t, call.Secrets)
 			assert.Empty(t, call.Uses, "disabled calls must not require a compatible callee secret contract")
 		} else {
-			assert.NotEqual(t, "${{ !always() }}", call.If)
+			assert.NotEqual(t, "${{ github.run_attempt == 1 && (!always()) }}", call.If)
 		}
 	}
 }
