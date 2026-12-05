@@ -33,9 +33,10 @@ import (
 var routingLog = logger.New("cli:routing_command")
 
 const (
-	routingHistoryBranchPrefix = "memory/adaptive-routing/"
-	routingRecentRuns          = 20
-	routingObserveOnlyNote     = "Observe mode records evidence without changing which model runs; set learning: true under model-routing to enable live routing learning."
+	routingHistoryBranchPrefix   = "memory/adaptive-routing/"
+	routingRecentRuns            = 20
+	routingUnexplainedWindowSize = 50
+	routingObserveOnlyNote       = "Observe mode records evidence without changing which model runs; set learning: true under model-routing to enable live routing learning."
 )
 
 var routingWorkflowIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$`)
@@ -51,8 +52,21 @@ type routingHistoryState struct {
 	ReconciledThrough *int64                          `json:"reconciled_through,omitempty"`
 	UnresolvedRuns    *[]int64                        `json:"unresolved_runs,omitempty"`
 	Unexplained       int64                           `json:"unexplained"`
+	UnexplainedWindow *routingUnexplainedWindow       `json:"unexplained_window,omitempty"`
 	Scopes            map[string]*routingHistoryScope `json:"scopes"`
 	Updated           *routingUpdated                 `json:"updated"`
+}
+
+type routingUnexplainedLegacy struct {
+	Count   int64 `json:"count"`
+	Through int64 `json:"through"`
+}
+
+type routingUnexplainedWindow struct {
+	Runs       []int64                   `json:"runs"`
+	Charged    []int64                   `json:"charged"`
+	Unverified []int64                   `json:"unverified,omitempty"`
+	Legacy     *routingUnexplainedLegacy `json:"legacy,omitempty"`
 }
 
 type routingGeneration struct {
@@ -110,6 +124,7 @@ type routingRunLine struct {
 	Outcome     *string  `json:"outcome"`
 	Credits     *float64 `json:"credits"`
 	Counted     bool     `json:"counted"`
+	Unexplained *bool    `json:"unexplained,omitempty"`
 	Note        *string  `json:"note"`
 	Reason      *string  `json:"reason,omitempty"`
 	Capacity    *int64   `json:"capacity,omitempty"`
@@ -120,22 +135,23 @@ type routingRunLine struct {
 
 // RoutingStatus is the JSON output of gh aw routing status <workflow>.
 type RoutingStatus struct {
-	Workflow          string               `json:"workflow"`
-	Branch            string               `json:"branch"`
-	Head              string               `json:"head"`
-	Generation        *routingGeneration   `json:"generation"`
-	LastRun           int64                `json:"last_run"`
-	ResetAfterRun     int64                `json:"reset_after_run"`
-	ReconciledThrough *int64               `json:"reconciled_through,omitempty"`
-	UnresolvedRuns    *[]int64             `json:"unresolved_runs,omitempty"`
-	Unexplained       int64                `json:"unexplained"`
-	Updated           *routingUpdated      `json:"updated"`
-	Recommendation    *string              `json:"recommendation"`
-	Note              string               `json:"note"`
-	NoTurnSkips       int                  `json:"no_turn_skips,omitempty"`
-	NoTurnCapacities  map[string]int       `json:"no_turn_capacities,omitempty"`
-	Scopes            []RoutingScopeStatus `json:"scopes"`
-	Recent            RoutingRecentRuns    `json:"recent"`
+	Workflow          string                    `json:"workflow"`
+	Branch            string                    `json:"branch"`
+	Head              string                    `json:"head"`
+	Generation        *routingGeneration        `json:"generation"`
+	LastRun           int64                     `json:"last_run"`
+	ResetAfterRun     int64                     `json:"reset_after_run"`
+	ReconciledThrough *int64                    `json:"reconciled_through,omitempty"`
+	UnresolvedRuns    *[]int64                  `json:"unresolved_runs,omitempty"`
+	Unexplained       int64                     `json:"unexplained"`
+	UnexplainedWindow *routingUnexplainedWindow `json:"unexplained_window,omitempty"`
+	Updated           *routingUpdated           `json:"updated"`
+	Recommendation    *string                   `json:"recommendation"`
+	Note              string                    `json:"note"`
+	NoTurnSkips       int                       `json:"no_turn_skips,omitempty"`
+	NoTurnCapacities  map[string]int            `json:"no_turn_capacities,omitempty"`
+	Scopes            []RoutingScopeStatus      `json:"scopes"`
+	Recent            RoutingRecentRuns         `json:"recent"`
 }
 
 // RoutingScopeStatus is one scope's evidence.
@@ -375,7 +391,7 @@ func routingScopeNextAction(scope *routingHistoryScope, allSuspended bool, curre
 	case currentMode == "observe" || (currentMode == "" && scope.LastRole != nil && *scope.LastRole == "observe"):
 		return "observe mode (ordinary pick runs)"
 	case unexplained >= 2:
-		return "exploration paused (2+ unexplained runs; run gh aw routing reset to resume)"
+		return "exploration paused (2+ unexplained runs in the last 50; resumes automatically once fewer than 2 remain, or run gh aw routing reset)"
 	case len(suspendedBases) > 0 && !hasUsablePair && allSuspended:
 		return "all candidates suspended; check workflow health before resetting"
 	case len(suspendedBases) > 0 && !hasUsablePair:
@@ -462,7 +478,7 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 	status := RoutingStatus{
 		Workflow: workflowID, Branch: branch, Head: head, Generation: state.Generation, LastRun: state.LastRun,
 		ResetAfterRun: state.ResetAfterRun, ReconciledThrough: state.ReconciledThrough, UnresolvedRuns: state.UnresolvedRuns,
-		Unexplained: state.Unexplained, Updated: state.Updated, Note: routingObserveOnlyNote,
+		Unexplained: state.Unexplained, UnexplainedWindow: state.UnexplainedWindow, Updated: state.Updated, Note: routingObserveOnlyNote,
 		NoTurnSkips: noTurnSkips, NoTurnCapacities: noTurnCapacities, Scopes: []RoutingScopeStatus{}, Recent: recent,
 	}
 	currentMode := latestRecordedMode(state.Generation, lines)
@@ -520,7 +536,7 @@ func liveRoutingStatusNote(hasAllSuspended bool, unexplained int64) string {
 	case hasAllSuspended:
 		return "Warning: at least one scope served all_suspended on its last run; every candidate failing usually indicates a workflow issue rather than a model regression."
 	case unexplained >= 2:
-		return "Last recorded live run paused exploration after 2 or more unexplained runs; run gh aw routing reset to resume if live learning remains enabled."
+		return "Last recorded live run paused exploration with 2 or more unexplained runs in the 50-run sliding window; exploration resumes automatically once fewer than 2 remain, or run gh aw routing reset to resume immediately."
 	default:
 		return "Last recorded run used live routing learning; each scope shows its incumbent and next action if live learning remains enabled."
 	}
@@ -591,7 +607,7 @@ func printRoutingStatus(w io.Writer, status RoutingStatus) error {
 		}
 		line("  Reconciled:  ", reconciled)
 	}
-	line("  Unexplained: ", strconv.FormatInt(status.Unexplained, 10))
+	line("  Unexplained: ", formatRoutingUnexplained(status.Unexplained, status.UnexplainedWindow))
 	if status.NoTurnSkips > 0 {
 		line("  No-turn skips: ", formatNoTurnSkips(status.NoTurnSkips, status.NoTurnCapacities))
 	}
@@ -612,6 +628,23 @@ func printRoutingStatus(w io.Writer, status RoutingStatus) error {
 	}
 	_, err := io.WriteString(w, text.String())
 	return err
+}
+
+func formatRoutingUnexplained(unexplained int64, window *routingUnexplainedWindow) string {
+	if window == nil {
+		if unexplained > 0 {
+			return fmt.Sprintf("%d (carried forward; clears automatically after %d verified runs or reset)", unexplained, routingUnexplainedWindowSize)
+		}
+		return fmt.Sprintf("0 in last %d runs", routingUnexplainedWindowSize)
+	}
+	details := []string{fmt.Sprintf("%d/%d verified runs tracked", len(window.Runs), routingUnexplainedWindowSize)}
+	if len(window.Unverified) > 0 {
+		details = append(details, fmt.Sprintf("%d unverified-definition", len(window.Unverified)))
+	}
+	if window.Legacy != nil && window.Legacy.Count > 0 {
+		details = append(details, fmt.Sprintf("%d carried forward", window.Legacy.Count))
+	}
+	return fmt.Sprintf("%d in last %d runs (%s)", unexplained, routingUnexplainedWindowSize, strings.Join(details, ", "))
 }
 
 func formatNoTurnSkips(count int, capacities map[string]int) string {
@@ -784,6 +817,7 @@ func resetRoutingState(state routingHistoryState, latestRun int64, at string) ro
 	}
 	state.Scopes = map[string]*routingHistoryScope{}
 	state.Unexplained = 0
+	state.UnexplainedWindow = nil
 	state.Updated = &routingUpdated{Run: nil, At: at}
 	return state
 }

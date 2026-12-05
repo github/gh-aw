@@ -1040,7 +1040,7 @@ describe("push_routing_history saves", () => {
     expect(finalState).not.toHaveProperty("unresolved_run_ids");
   });
 
-  it("does not re-charge an evicted legacy failure when upgrading a full 500-line runs.jsonl", async () => {
+  it("never skips unverified evicted runs when upgrading a legacy state lacking reconciled_through", async () => {
     const remote = bareRemote();
     const writtenRuns = Array.from({ length: 500 }, (_, i) => ({
       run: String(9003 + i),
@@ -1084,10 +1084,180 @@ describe("push_routing_history saves", () => {
     const github = fakeGitHub(remote, { runs: apiRuns, jobs: { 9002: [agent, writer("failure")] } });
 
     await save(remote, 503, "success", { github });
-    expect(github.calls.lists).toEqual([]);
+    // Bounded 2-page scan covers #502..#303 and cannot verify evicted #1..#2, so reconciled_through stays at
+    // reset_after_run (0) and exploration stays paused until gh aw routing reset; legacy unexplained is carried forward.
+    expect(github.calls.lists).toHaveLength(2);
     expect(github.calls.jobs).toEqual([]);
-    expect(remoteState(remote)).toMatchObject({ last_run: 503, reconciled_through: 503, unexplained: 1, unresolved_runs: [] });
+    expect(remoteState(remote)).toMatchObject({
+      last_run: 503,
+      reconciled_through: 0,
+      unexplained: 1,
+      unexplained_window: { runs: [503], charged: [], legacy: { count: 1, through: 502 } },
+      unresolved_runs: [],
+    });
     expect(remoteRuns(remote).filter(line => line.number === 2)).toEqual([]);
+  });
+
+  it("reconciles an unsaved run below since_run on a legacy state lacking reconciled_through instead of trusting since_run", async () => {
+    const remote = bareRemote();
+    seedHistory(
+      remote,
+      {
+        ...emptyState("triage"),
+        generation: { hash: GENERATION, since_run: 100 },
+        last_run: 100,
+        unexplained: 0,
+      },
+      []
+    );
+    const agent = { name: "agent", conclusion: "failure", started_at: "2026-11-24T09:00:00Z" };
+    const writer = conclusion => ({ name: "push_routing_history", conclusion, started_at: "2026-11-24T09:10:00Z" });
+    const github = fakeGitHub(remote, {
+      runs: Array.from({ length: 100 }, (_, i) => {
+        const number = 100 - i;
+        return paginationRun(number, { conclusion: number === 99 ? "failure" : "success", head_sha: "sha-current" });
+      }),
+      jobs: { 9099: [agent, writer("failure")] },
+      contents: {
+        "sha-current:.github/workflows/triage.lock.yml": `env:\n  GH_AW_ROUTING_GENERATION: "${GENERATION}"\n`,
+      },
+    });
+
+    await save(remote, 101, "success", { github });
+    expect(github.calls.lists).toHaveLength(1);
+    expect(remoteState(remote)).toMatchObject({ last_run: 101, reconciled_through: 101, unresolved_runs: [], unexplained: 1 });
+    expect(remoteRuns(remote)).toMatchObject([
+      { number: 99, generation: GENERATION, unexplained: true, note: "unsaved" },
+      { number: 101, generation: GENERATION, unexplained: false, note: null },
+    ]);
+  });
+
+  it("skips definition reads for clean runs already older than a full 50-run window", async () => {
+    const remote = bareRemote();
+    const fullRuns = Array.from({ length: 50 }, (_, i) => 101 + i);
+    const github = fakeGitHub(remote, {
+      runs: [paginationRun(151, { conclusion: "skipped", head_sha: "sha-new" }), ...Array.from({ length: 20 }, (_, i) => paginationRun(50 - i, { conclusion: "skipped", head_sha: `sha-old-${i}` }))],
+      contents: {
+        "sha-new:.github/workflows/triage.lock.yml": `env:\n  GH_AW_ROUTING_GENERATION: "${GENERATION}"\n`,
+      },
+    });
+    const { listing } = await listRuns({
+      githubClient: github,
+      owner: "octo",
+      repo: "repo",
+      workflowFile: "triage.lock.yml",
+      workflowPath: ".github/workflows/triage.lock.yml",
+      defaultBranch: "main",
+      runId: "9152",
+      runNumber: 152,
+      state: {
+        ...emptyState("triage"),
+        generation: { hash: GENERATION, since_run: 1 },
+        last_run: 150,
+        reconciled_through: 150,
+        unresolved_runs: Array.from({ length: 20 }, (_, i) => 31 + i),
+        unexplained: 0,
+        unexplained_window: { runs: fullRuns, charged: [] },
+      },
+      runs: [],
+      generation: GENERATION,
+    });
+    // Only #151 triggered a getContent read; all 20 clean runs below cutoff 101 were skipped.
+    expect(github.calls.contents).toEqual([{ path: ".github/workflows/triage.lock.yml", ref: "sha-new" }]);
+    expect(listing.find(item => item.number === 151)?.generation).toBe(GENERATION);
+  });
+
+  it("defers non-saved runs in unresolved_runs when definition lookup budget is exhausted instead of charging them as unverified", async () => {
+    const remote = bareRemote();
+    const agent = { name: "agent", conclusion: "failure", started_at: "2026-11-24T09:00:00Z" };
+    const writer = conclusion => ({ name: "push_routing_history", conclusion, started_at: "2026-11-24T09:10:00Z" });
+    const github = fakeGitHub(remote, {
+      runs: [paginationRun(52, { conclusion: "failure", head_sha: "sha-52" }), paginationRun(51, { conclusion: "success", head_sha: "sha-51" })],
+      jobs: { 9052: [agent, writer("failure")] },
+    });
+    const { listing, reconciliation } = await listRuns({
+      githubClient: github,
+      owner: "octo",
+      repo: "repo",
+      workflowFile: "triage.lock.yml",
+      workflowPath: ".github/workflows/triage.lock.yml",
+      defaultBranch: "main",
+      runId: "9053",
+      runNumber: 53,
+      state: {
+        ...emptyState("triage"),
+        generation: { hash: GENERATION, since_run: 1 },
+        last_run: 50,
+        reconciled_through: 50,
+        unresolved_runs: [],
+        unexplained: 0,
+      },
+      runs: [],
+      generation: GENERATION,
+      definitionBudget: { remaining: 0 },
+    });
+    expect(github.calls.contents).toEqual([]);
+    expect(listing.some(item => item.number === 52)).toBe(false);
+    expect(reconciliation.unresolved).toContain(52);
+  });
+
+  it("verifies reconciled default-branch run definitions for sliding-window aging while keeping pull_request_target unsaved charges unverified", async () => {
+    const remote = bareRemote();
+    const OLD_GEN = `${"e".repeat(64)}:${"f".repeat(64)}`;
+    // Seed 49 verified runs #2..#50 with 2 charges (#2 and #30), so exploration is paused.
+    seedHistory(
+      remote,
+      {
+        ...emptyState("triage"),
+        generation: { hash: GENERATION, since_run: 1 },
+        last_run: 50,
+        reconciled_through: 50,
+        unresolved_runs: [],
+        unexplained: 2,
+        unexplained_window: {
+          runs: Array.from({ length: 49 }, (_, i) => 2 + i),
+          charged: [2, 30],
+        },
+      },
+      []
+    );
+    const agent = { name: "agent", conclusion: "failure", started_at: "2026-11-24T09:00:00Z" };
+    const writer = conclusion => ({ name: "push_routing_history", conclusion, started_at: "2026-11-24T09:10:00Z" });
+    const github = fakeGitHub(remote, {
+      runs: [
+        // #53: verified current-definition clean skipped run -> advances window.
+        paginationRun(53, { conclusion: "skipped", head_sha: "sha-current" }),
+        // #52: older-definition clean run -> settles coverage without aging window.
+        paginationRun(52, { conclusion: "skipped", head_sha: "sha-old" }),
+        // #51: pull_request_target unsaved run -> unverified conservative charge without aging window.
+        paginationRun(51, { event: "pull_request_target", head_branch: "fork-pr", conclusion: "failure", head_sha: "sha-pr" }),
+        paginationRun(50, { head_sha: "sha-current" }),
+      ],
+      jobs: { 9051: [agent, writer("failure")] },
+      contents: {
+        "sha-current:.github/workflows/triage.lock.yml": `env:\n  GH_AW_ROUTING_GENERATION: "${GENERATION}"\n`,
+        "sha-old:.github/workflows/triage.lock.yml": `env:\n  GH_AW_ROUTING_GENERATION: "${OLD_GEN}"\n`,
+        "sha-pr:.github/workflows/triage.lock.yml": `env:\n  GH_AW_ROUTING_GENERATION: "${GENERATION}"\n`,
+      },
+    });
+
+    await save(remote, 54, "success", { github });
+    // Never reads pull_request_target head_sha ("sha-pr").
+    expect(github.calls.contents.map(c => c.ref)).not.toContain("sha-pr");
+    // Verified #53 + own #54 bring verified count from 49 -> 50 (#3..#50, #53, #54), displacing #2!
+    // Unverified #51 stays in unverified, so unexplained is 2 (#30 + unverified #51).
+    const state = remoteState(remote);
+    expect(state.reconciled_through).toBe(54);
+    expect(state.unexplained_window.runs).toHaveLength(50);
+    expect(state.unexplained_window.runs[0]).toBe(3);
+    expect(state.unexplained_window.runs.slice(-2)).toEqual([53, 54]);
+    expect(state.unexplained_window.charged).toEqual([30]);
+    expect(state.unexplained_window.unverified).toEqual([51]);
+    expect(state.unexplained).toBe(2);
+    expect(remoteRuns(remote)).toMatchObject([
+      { number: 51, generation: null, unexplained: true, note: "unsaved" },
+      { number: 54, generation: GENERATION, unexplained: false, note: null },
+    ]);
   });
 
   it("keeps aged-out unresolved_runs unresolved with 0 getWorkflowRun calls and strips legacy ID/cursor/first_write fields", async () => {
