@@ -27,6 +27,8 @@ export const ENGINE_DIR = join(HERE, "engine");
 export const ENGINE = [
   "runtime.js",
   "runtime.d.ts",
+  // PDF export (share dialog, PDF tab): loaded by runtime.js from beside it on first use.
+  "pdf.js",
   "fonts/MonaspaceNeonVF.woff",
   "fonts/Monaspace-LICENSE.txt",
   "fonts/MonaSansVF.woff2",
@@ -66,7 +68,10 @@ export const syncPeopleMeta = (html, people) => syncMeta(html, "people", people)
 
 // The starter talk (starter/deck.js and starter/slides.md): a tutorial deck about the deck and this skill.
 const STARTER = join(HERE, "starter");
-const fill = (file, value) => readFileSync(join(STARTER, file), "utf8").split(file.endsWith(".js") ? '"%TITLE%"' : "%TITLE%").join(value);
+const fill = (file, value) =>
+  readFileSync(join(STARTER, file), "utf8")
+    .split(file.endsWith(".js") ? '"%TITLE%"' : "%TITLE%")
+    .join(value);
 
 export const starterDeck = title => fill("deck.js", JSON.stringify(String(title)));
 
@@ -102,7 +107,11 @@ if (isMain) {
     copyFileSync(join(ENGINE_DIR, file), join(dir, file));
   }
   const wrote = [];
-  for (const [file, text] of [[join(dir, "index.html"), starterIndex(title, people, engines)], [join(dir, "deck.js"), starterDeck(title)], [slidesFile, starterSlides(title)]]) {
+  for (const [file, text] of [
+    [join(dir, "index.html"), starterIndex(title, people, engines)],
+    [join(dir, "deck.js"), starterDeck(title)],
+    [slidesFile, starterSlides(title)],
+  ]) {
     if (existsSync(file)) continue;
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, text);

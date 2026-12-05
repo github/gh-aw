@@ -190,6 +190,9 @@ for manual navigation. Clicks never change slides.
 The share dialog's Link | Embed switch also copies an `<iframe>` that embeds the current slide
 (`?slide=<id>&embed=1`; Preview opens it in a new tab) as an illustration in a blog post: no toolbar, keys, clicks, swipes, hash navigation or sound; the slide plays
 its steps, holds, and replays while it is in view.
+Its PDF tab renders all slides, the current view or a tour, optionally limited to printer-style pages
+(`1-5, 8, 11-13`), into one PDF in the browser (each slide at its last step; nothing is uploaded) that
+fits a LinkedIn document post (one page size; warns past 300 pages or 100 MB).
 On touch screens, swipe left or right within a band, up or down between bands,
 and pinch in for the slide map. On phones the toolbar dims after a
 few idle seconds and brightens on any touch, key or focus. iPhone Safari offers no

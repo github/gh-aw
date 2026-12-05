@@ -19,6 +19,8 @@ declare namespace CracktroDeck {
     onNext?(): boolean | void;
     onPrev?(): boolean | void;
     onKey?(event: KeyboardEvent): boolean | void;
+    /** Shows a looping or clock-driven slide's finished frame for a still (PDF export), its tick paused until it leaves; without it the clock runs a minute ahead. */
+    still?(): void;
     header?: boolean;
     parent?: Slide;
     kids?: Slide[];
@@ -881,4 +883,13 @@ declare const CracktroDeck: CracktroDeck.API;
 
 interface Window {
   CracktroDeck: CracktroDeck.API;
+  /** The PDF engine (pdf.js beside runtime.js), loaded by the share dialog's PDF tab on first use. */
+  CracktroPdf?: {
+    /** Draws an element as one frame at width x height: computed styles inlined into an SVG foreignObject, canvases, fonts and images as data URLs; `skip` drops elements. */
+    picture(el: Element, opts: { width: number; height: number; skip?: (el: Element) => boolean }): Promise<HTMLImageElement>;
+    /** JPEG bytes of a canvas; rejects with a SecurityError where the browser taints foreignObject pictures. */
+    jpeg(canvas: HTMLCanvasElement, quality?: number): Promise<Uint8Array>;
+    /** One PDF of JPEG pages, each edge to edge with an outline entry named by its title. */
+    build(pages: { jpeg: Uint8Array; width: number; height: number; title?: string }[], meta?: { title?: string }): Blob;
+  };
 }
