@@ -1,8 +1,6 @@
 {
   "id": "delight",
-  "workflows": [
-    "delight"
-  ],
+  "workflows": ["delight"],
   "status": "measured",
   "intent": {
     "source": "inferred",
@@ -142,20 +140,10 @@
     }
   ],
   "narrative": {
-    "patterns": [
-      "evolution",
-      "struggle",
-      "irony",
-      "unfinished"
-    ],
+    "patterns": ["evolution", "struggle", "irony", "unfinished"],
     "thesis": "Delight's fixes merged more often as its issue got smaller and self-contained: broad plans shipped no PR, split one-file tasks merged 6 of 13, and every closed report-plus-tasks issue merged (4 of 4).",
     "structure": "reversal",
-    "techniques": [
-      "extended-metaphor",
-      "juxtaposition",
-      "metonymy",
-      "specificity"
-    ],
+    "techniques": ["extended-metaphor", "juxtaposition", "metonymy", "specificity"],
     "limits": [
       "Generation 3 is 5 issues over 5 days; one is still open and may expire.",
       "Generation windows differ in length (one month, seven months, five days), so rates are not a controlled comparison.",
@@ -168,43 +156,27 @@
     "beats": [
       {
         "assertion": "Every day a UX reviewer samples a handful of docs, messages, errors and help texts and may file one cookie issue that expires in two days.",
-        "evidence": [
-          "e1",
-          "e2"
-        ],
+        "evidence": ["e1", "e2"],
         "visual": "One oven, one tray, one cookie per day; a two-day stale timer ticks beside it."
       },
       {
         "assertion": "Its first issues were broad plans, and none of the 4 closed through a pull request.",
-        "evidence": [
-          "e3"
-        ],
+        "evidence": ["e3"],
         "visual": "Batch 1: a cookie with an oversized slip spilling out; 0/4 bar in dashed orange, labelled 'closed, no PR'."
       },
       {
         "assertion": "Split into one-file tasks with the report kept elsewhere, 6 of 13 merged and 7 went stale; then 21 reports passed with no tasks at all.",
-        "evidence": [
-          "e4",
-          "e5",
-          "e6"
-        ],
+        "evidence": ["e4", "e5", "e6"],
         "visual": "Batch 2: bare slips without shells beside a separate report; 6 eaten (blue), 7 stale (dashed orange, 'not planned'); then an empty tray marked 21 reports, 0 tasks."
       },
       {
         "assertion": "Since 29 Nov one cookie issue carries the report and its tasks: all 4 closed so far merged, median 7 h, and one is still open.",
-        "evidence": [
-          "e7",
-          "e8",
-          "e10"
-        ],
+        "evidence": ["e7", "e8", "e10"],
         "visual": "Batch 3: whole cookies, the report as the shell and one-file slips inside; 4 blue, 1 outlined 'open'; a 7 h tick on the 48 h stale timer."
       },
       {
         "assertion": "Why it matters: the issues the coding agent finished were small and self-contained, though their merged fixes still touched 2 to 5 files each.",
-        "evidence": [
-          "e7",
-          "e9"
-        ],
+        "evidence": ["e7", "e9"],
         "visual": "Cracked batch 3 cookies show the one-file slip next to the real PR file count, an honest footnote to the one-file rule."
       }
     ]

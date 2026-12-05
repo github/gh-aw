@@ -1,8 +1,6 @@
 {
   "id": "daily-cracktro-maintainer",
-  "workflows": [
-    "daily-cracktro-maintainer"
-  ],
+  "workflows": ["daily-cracktro-maintainer"],
   "status": "measured",
   "intent": {
     "source": "frontmatter",
@@ -161,21 +159,10 @@
     }
   ],
   "narrative": {
-    "patterns": [
-      "struggle",
-      "irony",
-      "unfinished",
-      "evolution"
-    ],
+    "patterns": ["struggle", "irony", "unfinished", "evolution"],
     "thesis": "In its first 20 daily runs, the Cracktro maintainer opened 3 PRs and 2 merged, both 2-line note fixes; 15 runs ended in report_incomplete instead, 13 of them held at its own browser check.",
     "structure": "recognition",
-    "techniques": [
-      "defamiliarization",
-      "juxtaposition",
-      "irony",
-      "specificity",
-      "extended-metaphor"
-    ],
+    "techniques": ["defamiliarization", "juxtaposition", "irony", "specificity", "extended-metaphor"],
     "limits": [
       "Small n: 20 runs, 3 PRs, one 20-day window; no trend can be claimed.",
       "1 of 3 PRs was closed unmerged within about 2 minutes with no recorded reason.",
@@ -188,44 +175,27 @@
     "beats": [
       {
         "assertion": "Each day the maintainer may propose one draft change to this deck, and only after the changed slides pass its own browser check.",
-        "evidence": [
-          "e1",
-          "e2"
-        ],
+        "evidence": ["e1", "e2"],
         "visual": "The prompt-book rules page: one pencilled amendment at a time, a tech-check box that must be ticked before it reaches the director."
       },
       {
         "assertion": "Twenty days, sixteen red runs: but 15 of them are the agent reporting incomplete, and 13 stopped at the browser check rather than crashing.",
-        "evidence": [
-          "e3",
-          "e4"
-        ],
+        "evidence": ["e3", "e4"],
         "visual": "Twenty day columns open as red failure marks; a step re-stamps them by reason, revealing 13 'held at tech check' stamps, 1 'no GitHub reads', 1 'refresh blocked', 1 'gateway down'."
       },
       {
         "assertion": "Three PRs reworked the preview path by day 8; held nights kept appearing afterwards, interleaved with the only three PR nights.",
-        "evidence": [
-          "e10",
-          "e11",
-          "e5"
-        ],
+        "evidence": ["e10", "e11", "e5"],
         "visual": "Thin vertical rules mark the six workflow PRs on the same timeline; held stamps continue on both sides of every rule."
       },
       {
         "assertion": "All three proposals were small corrections: two merged within hours, one closed unmerged in two minutes; no data refresh, workflow slide or concept yet.",
-        "evidence": [
-          "e6",
-          "e7",
-          "e8"
-        ],
+        "evidence": ["e6", "e7", "e8"],
         "visual": "Three amendment slips side by side with old and new line, +2/-2 badges, 'accepted' or a struck-through 'withdrawn, reason unrecorded'."
       },
       {
         "assertion": "Two lines of this talk are more accurate today; the broader goal of proven workflows, concepts and fresh data is still open.",
-        "evidence": [
-          "e9",
-          "e8"
-        ],
+        "evidence": ["e9", "e8"],
         "visual": "The two accepted lines glow in place inside thumbnails of Cost guardrails and Model routing; an empty shelf labelled 'workflows · concepts · data' remains."
       }
     ]

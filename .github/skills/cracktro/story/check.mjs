@@ -25,7 +25,10 @@ export const archetypeOf = layout => ARCHETYPES.find(a => norm(layout) === norm(
 
 const str = v => typeof v === "string" && v.trim().length > 0;
 const arr = v => Array.isArray(v) && v.length > 0;
-const norm = v => String(v ?? "").trim().toLowerCase();
+const norm = v =>
+  String(v ?? "")
+    .trim()
+    .toLowerCase();
 const score = v => Number.isInteger(v) && v >= 0 && v <= 3;
 const kind = x => String(x).split(":")[0].trim();
 

@@ -1,8 +1,6 @@
 {
   "id": "hunt-falsify-fix",
-  "workflows": [
-    "daily-vulnhunter-scan"
-  ],
+  "workflows": ["daily-vulnhunter-scan"],
   "status": "measured",
   "intent": {
     "source": "prompt",
@@ -126,19 +124,10 @@
     }
   ],
   "narrative": {
-    "patterns": [
-      "accumulation",
-      "unfinished",
-      "evolution"
-    ],
+    "patterns": ["accumulation", "unfinished", "evolution"],
     "thesis": "Most days the hunter files nothing: 12 findings in 141 daily runs, 10 fixed by merged PRs. Half were CWE-88 argument injection, found again from its first week to its latest report.",
     "structure": "tension",
-    "techniques": [
-      "extended-metaphor",
-      "juxtaposition",
-      "foreshadowing",
-      "specificity"
-    ],
+    "techniques": ["extended-metaphor", "juxtaposition", "foreshadowing", "specificity"],
     "limits": [
       "Falsified leads are invisible: the slide cannot show how many false positives the disproof step rejected (e8).",
       "2 of 12 reports were superseded by the next day's report, not fixed (e5).",
@@ -150,41 +139,27 @@
     "beats": [
       {
         "assertion": "Every day the scan inspects 20 fixed high-risk files and 20 rotating ones, and a lead must survive a disproof pass before it can become the day's single issue.",
-        "evidence": [
-          "e1"
-        ],
+        "evidence": ["e1"],
         "visual": "Checkpoint: 20 permanent lanes and 20 rotating lanes; flagged leads enter a secondary-inspection booth; one exit gate stamps at most one report (loop illustrative)."
       },
       {
         "assertion": "Quiet is the normal result: 141 runs filed 12 finding reports.",
-        "evidence": [
-          "e2",
-          "e3"
-        ],
+        "evidence": ["e2", "e3"],
         "visual": "Shift ledger strip of 141 run ticks (15 failures dashed), 12 stamped report cells."
       },
       {
         "assertion": "10 of the 12 reports were closed by merged Copilot fixes, median 9.6 h; the 2 others were replaced by the next report in the first week.",
-        "evidence": [
-          "e4",
-          "e5",
-          "e7"
-        ],
+        "evidence": ["e4", "e5", "e7"],
         "visual": "Stamped cells turn to 'case closed' (blue, check) or 'replaced' (orange, strike); a marker at the 2026-08-06 scope change."
       },
       {
         "assertion": "Half of the reports are CWE-88 argument injection, from the first week to the latest: fixes close cases, and the class keeps returning.",
-        "evidence": [
-          "e6"
-        ],
+        "evidence": ["e6"],
         "visual": "The six CWE-88 cells light up across the whole strip, echoing the first stamped cell."
       },
       {
         "assertion": "Rejected leads leave no public trace, so what you see is what survived disproof and was fixed, not what was avoided.",
-        "evidence": [
-          "e8",
-          "e4"
-        ],
+        "evidence": ["e8", "e4"],
         "visual": "The secondary-inspection booth fades to an unlabeled grey count marked 'not observable'; Show evidence opens the scoping YAML."
       }
     ]

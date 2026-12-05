@@ -38,7 +38,15 @@ const valid = () => ({
   },
   concepts: [
     { stars: 5, name: "Bar", metaphor: "none", mechanics: "annotated bar", scores: { intent: 3, mapping: 3, evidence: 3, surprise: 1, comprehension: 3, originality: 1, feasibility: 3 } },
-    { stars: 7, name: "Tailor", metaphor: "tailoring", mechanics: "hems shorten as docs fit", scores: { intent: 3, mapping: 2, evidence: 2, surprise: 2, comprehension: 2, originality: 3, feasibility: 3 }, selected: true, rationale: "Fit is the intent; beats bar on surprise." },
+    {
+      stars: 7,
+      name: "Tailor",
+      metaphor: "tailoring",
+      mechanics: "hems shorten as docs fit",
+      scores: { intent: 3, mapping: 2, evidence: 2, surprise: 2, comprehension: 2, originality: 3, feasibility: 3 },
+      selected: true,
+      rationale: "Fit is the intent; beats bar on surprise.",
+    },
     { stars: 9, name: "Tide", metaphor: "tides", mechanics: "drag the tide", scores: { intent: 2, mapping: 1, evidence: 2, surprise: 3, comprehension: 1, originality: 3, feasibility: 2 } },
   ],
   metaphor: {
@@ -74,9 +82,18 @@ test("a complete dossier passes", () => {
 });
 
 test("causal claims need attributed impact evidence", () => {
-  assert.match(errorsOf(d => (d.narrative.thesis = "Docs improved because of the workflow.")), /thesis makes a causal claim/);
-  assert.match(errorsOf(d => (d.narrative.beats[1].assertion = "Merges prevented confusion.")), /beats\[1\]: causal assertion/);
-  assert.match(errorsOf(d => (d.evidence[1].level = "impact")), /impact needs attribution/);
+  assert.match(
+    errorsOf(d => (d.narrative.thesis = "Docs improved because of the workflow.")),
+    /thesis makes a causal claim/
+  );
+  assert.match(
+    errorsOf(d => (d.narrative.beats[1].assertion = "Merges prevented confusion.")),
+    /beats\[1\]: causal assertion/
+  );
+  assert.match(
+    errorsOf(d => (d.evidence[1].level = "impact")),
+    /impact needs attribution/
+  );
   const ok = errorsOf(d => {
     d.evidence[1].level = "impact";
     d.evidence[1].attribution = "PR footer gh-aw-workflow-id";
@@ -86,27 +103,72 @@ test("causal claims need attributed impact evidence", () => {
 });
 
 test("evidence must be windowed and beats must cite the ledger", () => {
-  assert.match(errorsOf(d => delete d.evidence[1].window), /a value needs window and snapshot/);
-  assert.match(errorsOf(d => (d.narrative.beats[0].evidence = ["e9"])), /unknown evidence id e9/);
-  assert.match(errorsOf(d => (d.evidence = [d.evidence[0]])), /measured dossier needs/);
-  assert.match(errorsOf(d => (d.narrative.limits = [])), /limits/);
+  assert.match(
+    errorsOf(d => delete d.evidence[1].window),
+    /a value needs window and snapshot/
+  );
+  assert.match(
+    errorsOf(d => (d.narrative.beats[0].evidence = ["e9"])),
+    /unknown evidence id e9/
+  );
+  assert.match(
+    errorsOf(d => (d.evidence = [d.evidence[0]])),
+    /measured dossier needs/
+  );
+  assert.match(
+    errorsOf(d => (d.narrative.limits = [])),
+    /limits/
+  );
 });
 
 test("creative exploration needs three distinct concepts and one coherent selection", () => {
-  assert.match(errorsOf(d => d.concepts.pop()), /at least three creative concepts/);
-  assert.match(errorsOf(d => (d.concepts[2].metaphor = "tailoring")), /distinct metaphor worlds/);
-  assert.match(errorsOf(d => (d.concepts[2].selected = true)), /exactly one concept/);
-  assert.match(errorsOf(d => (d.metaphor.world = "sewing")), /must match the selected concept/);
-  assert.match(errorsOf(d => (d.metaphor.mechanics = ["animation: a", "animation: b"])), /mechanics\[\] needs at least two/);
-  assert.match(errorsOf(d => (d.concepts[1].scores.mapping = 0)), /selected concept scores 0/);
+  assert.match(
+    errorsOf(d => d.concepts.pop()),
+    /at least three creative concepts/
+  );
+  assert.match(
+    errorsOf(d => (d.concepts[2].metaphor = "tailoring")),
+    /distinct metaphor worlds/
+  );
+  assert.match(
+    errorsOf(d => (d.concepts[2].selected = true)),
+    /exactly one concept/
+  );
+  assert.match(
+    errorsOf(d => (d.metaphor.world = "sewing")),
+    /must match the selected concept/
+  );
+  assert.match(
+    errorsOf(d => (d.metaphor.mechanics = ["animation: a", "animation: b"])),
+    /mechanics\[\] needs at least two/
+  );
+  assert.match(
+    errorsOf(d => (d.concepts[1].scores.mapping = 0)),
+    /selected concept scores 0/
+  );
 });
 
 test("editorial review gates publication", () => {
-  assert.match(errorsOf(d => (d.review.scores.delight = 0)), /review blocks publication/);
-  assert.match(errorsOf(d => (d.review.scores.honesty = 1)), /honesty must be at least 2/);
-  assert.match(errorsOf(d => delete d.review.tests.substitution), /tests\.substitution/);
-  assert.match(errorsOf(d => delete d.review.stage), /review\.stage/);
-  assert.match(errorsOf(d => (d.review.reviewer = "me")), /review\.reviewer/);
+  assert.match(
+    errorsOf(d => (d.review.scores.delight = 0)),
+    /review blocks publication/
+  );
+  assert.match(
+    errorsOf(d => (d.review.scores.honesty = 1)),
+    /honesty must be at least 2/
+  );
+  assert.match(
+    errorsOf(d => delete d.review.tests.substitution),
+    /tests\.substitution/
+  );
+  assert.match(
+    errorsOf(d => delete d.review.stage),
+    /review\.stage/
+  );
+  assert.match(
+    errorsOf(d => (d.review.reviewer = "me")),
+    /review\.reviewer/
+  );
   const persisted = valid();
   persisted.review.reviewer = "self";
   assert.match(checkDossier(persisted, "p", { persisted: true }).join("\n"), /persisted story needs review\.stage "slide"/);
@@ -117,14 +179,29 @@ test("editorial review gates publication", () => {
 });
 
 test("layout uses the slide-patterns archetype vocabulary", () => {
-  assert.match(errorsOf(d => (d.layout = "a nice chart")), /layout must be/);
-  assert.equal(errorsOf(d => (d.layout = "Dense canvas grid: 2,161 file dots")), "");
-  assert.equal(errorsOf(d => (d.layout = "custom: a stage with a prompt book")), "");
+  assert.match(
+    errorsOf(d => (d.layout = "a nice chart")),
+    /layout must be/
+  );
+  assert.equal(
+    errorsOf(d => (d.layout = "Dense canvas grid: 2,161 file dots")),
+    ""
+  );
+  assert.equal(
+    errorsOf(d => (d.layout = "custom: a stage with a prompt book")),
+    ""
+  );
 });
 
 test("context evidence is allowed but causal wording beyond the basic verbs is caught", () => {
-  assert.equal(errorsOf(d => d.evidence.push({ id: "e3", level: "context", claim: "40% of files have a logger", source: "grep" })), "");
-  assert.match(errorsOf(d => (d.narrative.thesis = "The workflow drove doc accuracy up.")), /thesis makes a causal claim/);
+  assert.equal(
+    errorsOf(d => d.evidence.push({ id: "e3", level: "context", claim: "40% of files have a logger", source: "grep" })),
+    ""
+  );
+  assert.match(
+    errorsOf(d => (d.narrative.thesis = "The workflow drove doc accuracy up.")),
+    /thesis makes a causal claim/
+  );
 });
 
 test("deck inventory rejects reused metaphors unless they are motifs, and checks bands", () => {
@@ -151,7 +228,7 @@ test("deck inventory rejects reused metaphors unless they are motifs, and checks
 });
 
 test("persisted Markdown story blocks are extracted", () => {
-  const md = "# Refresh\n\n## Story\n\n```json story\n{\"id\":\"x\"}\n```\n\n```json\n{\"id\":\"ignored\"}\n```\n";
+  const md = '# Refresh\n\n## Story\n\n```json story\n{"id":"x"}\n```\n\n```json\n{"id":"ignored"}\n```\n';
   assert.deepEqual(extractStories(md), ['{"id":"x"}\n']);
 });
 
@@ -169,5 +246,6 @@ test("SKILL.md routes to the storytelling guides, which keep their research refe
   const hub = readFileSync(here("../storytelling.md"), "utf8");
   for (const guide of new Set(hub.match(/story-[a-z]+\.md/g))) assert.ok(existsSync(here(`../${guide}`)), guide);
   const craft = readFileSync(here("../story-craft.md"), "utf8");
-  for (const ref of ["classics.mit.edu/Aristotle/poetics", "10.1017/9781009208932.008", "resonatebook.com", "10.1109/TVCG.2010.179", "idl.uw.edu/papers/narrative", "10.1007/978-1-4419-8279-7", "mastersofscale.com/brian-chesky"]) assert.ok(craft.includes(ref), ref);
+  for (const ref of ["classics.mit.edu/Aristotle/poetics", "10.1017/9781009208932.008", "resonatebook.com", "10.1109/TVCG.2010.179", "idl.uw.edu/papers/narrative", "10.1007/978-1-4419-8279-7", "mastersofscale.com/brian-chesky"])
+    assert.ok(craft.includes(ref), ref);
 });

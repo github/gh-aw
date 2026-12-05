@@ -1,8 +1,6 @@
 {
   "id": "instrument-debug-repeat",
-  "workflows": [
-    "go-logger"
-  ],
+  "workflows": ["go-logger"],
   "status": "measured",
   "intent": {
     "source": "prompt",
@@ -128,20 +126,10 @@
     }
   ],
   "narrative": {
-    "patterns": [
-      "irony",
-      "accumulation",
-      "unfinished"
-    ],
+    "patterns": ["irony", "accumulation", "unfinished"],
     "thesis": "Go Logger merged all 17 of its [log] PRs since 20 Oct, yet its manifest still flags 2,159 of 2,161 Go files as lacking a logger, and no debugging session on record traces back to the logs it added.",
     "structure": "recognition",
-    "techniques": [
-      "extended-metaphor",
-      "irony",
-      "juxtaposition",
-      "metonymy",
-      "specificity"
-    ],
+    "techniques": ["extended-metaphor", "irony", "juxtaposition", "metonymy", "specificity"],
     "limits": [
       "Merged PRs show delivery, not a debugging speedup or any use of the logs (e3, e5, e9).",
       "File touches are not unique files; added lines include imports and declarations (e4).",
@@ -154,36 +142,22 @@
     "beats": [
       {
         "assertion": "Each daily session picks at most five Go files from a precomputed manifest, adds side-effect-free log calls under pkg:filename namespaces, builds, formats and opens one '[log] ' pull request.",
-        "evidence": [
-          "e1",
-          "e2",
-          "e8"
-        ],
+        "evidence": ["e1", "e2", "e8"],
         "visual": "A five-slot banding tray fills with the latest sample (1 file, 4 log calls), then hands a '[log]' PR to a review gate."
       },
       {
         "assertion": "Every one of those pull requests since 20 Oct merged: 13 of 13, then 4 of 4, for 61 file touches and +324 lines.",
-        "evidence": [
-          "e3",
-          "e4",
-          "e5"
-        ],
+        "evidence": ["e3", "e4", "e5"],
         "visual": "A tally strip of 17 countersigned sessions in two windows, labelled 'touches, not unique files'."
       },
       {
         "assertion": "Yet the manifest recognises only one exact declaration, so it flags 2,159 of 2,161 files as needing a logger, including 861 that already declare one.",
-        "evidence": [
-          "e6",
-          "e7"
-        ],
+        "evidence": ["e6", "e7"],
         "visual": "A dense grid of 2,161 file dots: 863 show a ring; the register overlay then marks 2,159 as unringed, and the 861 misread dots blink with a dashed outline."
       },
       {
         "assertion": "Whether the added logs shortened any debugging session is not on record: delivery is measured, recovery is unknown.",
-        "evidence": [
-          "e9",
-          "e10"
-        ],
+        "evidence": ["e9", "e10"],
         "visual": "A recovery counter reading 'unknown' (not 0) beside the tally, with the caption 'shows delivery, not a debugging speedup'."
       }
     ]
