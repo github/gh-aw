@@ -1086,6 +1086,8 @@ JSON.stringify(Object.fromEntries(cache));
 
 Require NaN validation after parsing a value selected from `split(...)[index]`. A malformed delimited string can otherwise silently pass `NaN` to downstream API calls.
 
+Checks must follow the declaration and protect the path to each use. The rule recognizes NaN, finite and integer checks, as well as suitable truthiness and comparison guards. Truthiness checks also reject `0`, while `??` does not replace `NaN`. A range rejection such as `n < 0 || n > max` alone does not reject `NaN`.
+
 **Flagged form:**
 ```js
 const discussionNumber = parseInt(endpoint.split(":")[1], 10);
