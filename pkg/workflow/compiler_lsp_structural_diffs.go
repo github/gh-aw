@@ -79,9 +79,9 @@ func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *W
 	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_LSP_CHECKOUT", currentPath))
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
-	yaml.WriteString("            const path = require('node:path');\n")
+	yaml.WriteString("            const { join } = require('node:path');\n")
 	yaml.WriteString("            const { capture } = require('" + SetupActionDestination + "/lsp_snapshot_capture.cjs');\n")
-	yaml.WriteString("            capture({ phase: '" + phase + "', languages: JSON.parse(process.env.GH_AW_LSP_LANGUAGES)," + filterArgument + " workspace: path.join(process.env.GITHUB_WORKSPACE, process.env.GH_AW_LSP_CHECKOUT), runnerTemp: process.env.RUNNER_TEMP }, { warn: core.warning, info: core.info });\n")
+	yaml.WriteString("            capture({ phase: '" + phase + "', languages: JSON.parse(process.env.GH_AW_LSP_LANGUAGES)," + filterArgument + " workspace: join(process.env.GITHUB_WORKSPACE, process.env.GH_AW_LSP_CHECKOUT), runnerTemp: process.env.RUNNER_TEMP }, { warn: core.warning, info: core.info });\n")
 	return nil
 }
 

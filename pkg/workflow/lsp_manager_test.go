@@ -225,7 +225,7 @@ func TestLSPManagerGenerateInstallSteps_GoDefaultVersion(t *testing.T) {
 	steps := manager.GenerateInstallSteps(nil)
 	require.Len(t, steps, 1)
 	content := strings.Join(steps[0], "\n")
-	assert.Contains(t, content, "go install golang.org/x/tools/gopls@v0.18.1")
+	assert.Contains(t, content, "go install golang.org/x/tools/gopls@v"+goplsVersion)
 }
 
 func TestLSPManagerGenerateInstallSteps_GoVersionOverride(t *testing.T) {

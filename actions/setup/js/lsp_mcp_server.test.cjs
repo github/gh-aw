@@ -427,10 +427,19 @@ it.skipIf(process.platform !== "linux")("captures only bounded, tracked primary-
 });
 
 const pinnedModules = process.env.GH_AW_TEST_TYPESCRIPT_LSP_MODULES;
-it.skipIf(!pinnedModules)("queries the pinned TypeScript server without a workspace root", async () => {
+// CI sets GH_AW_LSP_INTEGRATION_REQUIRED so missing provisioning fails instead of skipping.
+const requiredLanguages = new Set((process.env.GH_AW_LSP_INTEGRATION_REQUIRED ?? "").split(",").map(value => value.trim()));
+const skipPinned = language => !pinnedModules && !requiredLanguages.has(language);
+const pinnedRoot = () => {
+  expect(pinnedModules, "GH_AW_TEST_TYPESCRIPT_LSP_MODULES must point to the pinned node_modules").toBeTruthy();
+  return pinnedModules;
+};
+
+it.skipIf(skipPinned("typescript"))("typescript mcp: queries the pinned TypeScript server without a workspace root", async () => {
+  const modules = pinnedRoot();
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-server-"));
   try {
-    const call = createSymbolSession([source], document => documentSymbols(document, pinnedModules, scratch));
+    const call = createSymbolSession([source], document => documentSymbols(document, modules, scratch));
     const { symbols } = await call("list_symbols", { path: source.path });
     expect(symbols.map(symbol => symbol.name)).toEqual(["Example", "check"]);
     expect((await call("get_symbol", { id: symbols[1].id })).symbol).toEqual(symbols[1]);
@@ -439,37 +448,42 @@ it.skipIf(!pinnedModules)("queries the pinned TypeScript server without a worksp
   }
 });
 
-it.skipIf(!pinnedModules)(
-  "finds workspace symbols and cross-file references with the pinned TypeScript server",
-  async () => {
-    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-workspace-"));
-    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-server-"));
-    try {
-      fs.mkdirSync(path.join(workspace, "src"));
-      fs.writeFileSync(path.join(workspace, "tsconfig.json"), '{"include":["src"]}');
-      fs.writeFileSync(path.join(workspace, "src/a.ts"), "export class Greeter {\n  greet(name: string) { return name; }\n}\n");
-      fs.writeFileSync(path.join(workspace, "src/b.ts"), 'import { Greeter } from "./a";\nnew Greeter().greet("x");\n');
-      const call = createSymbolSession([], undefined, { workspace, openProject: root => openTypeScriptProject(root, pinnedModules, scratch) });
-      call.warm();
+for (const [language, extension, files] of [
+  ["typescript", "ts", { "tsconfig.json": '{"include":["src"]}', "src/a.ts": "export class Greeter {\n  greet(name: string) { return name; }\n}\n", "src/b.ts": 'import { Greeter } from "./a";\nnew Greeter().greet("x");\n' }],
+  ["javascript", "js", { "jsconfig.json": '{"include":["src"]}', "src/a.js": "export class Greeter {\n  greet(name) { return name; }\n}\n", "src/b.js": 'import { Greeter } from "./a";\nnew Greeter().greet("x");\n' }],
+]) {
+  it.skipIf(skipPinned(language))(
+    `${language} mcp: finds workspace symbols and cross-file references with the pinned TypeScript server`,
+    async () => {
+      const modules = pinnedRoot();
+      const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-workspace-"));
+      const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-server-"));
       try {
-        const { symbols } = await call("find_symbol", { query: "greet", kind: 6 });
-        expect(symbols.map(symbol => [symbol.path, symbol.name, symbol.selectionRange.start])).toEqual([["src/a.ts", "greet", { line: 1, character: 2 }]]);
-        expect((await call("find_references", { id: symbols[0].id })).references).toEqual([{ path: "src/b.ts", range: { start: { line: 1, character: 14 }, end: { line: 1, character: 19 } } }]);
+        fs.mkdirSync(path.join(workspace, "src"));
+        for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(workspace, name), text);
+        const call = createSymbolSession([], undefined, { workspace, openProject: root => openTypeScriptProject(root, modules, scratch) });
+        call.warm();
+        try {
+          const { symbols } = await call("find_symbol", { query: "greet", kind: 6 });
+          expect(symbols.map(symbol => [symbol.path, symbol.name, symbol.selectionRange.start])).toEqual([[`src/a.${extension}`, "greet", { line: 1, character: 2 }]]);
+          expect((await call("find_references", { id: symbols[0].id })).references).toEqual([{ path: `src/b.${extension}`, range: { start: { line: 1, character: 14 }, end: { line: 1, character: 19 } } }]);
+        } finally {
+          await call.close();
+        }
       } finally {
-        await call.close();
+        fs.rmSync(workspace, { force: true, recursive: true });
+        fs.rmSync(scratch, { force: true, recursive: true });
       }
-    } finally {
-      fs.rmSync(workspace, { force: true, recursive: true });
-      fs.rmSync(scratch, { force: true, recursive: true });
-    }
-  },
-  60000
-);
+    },
+    60000
+  );
+}
 
 const gopls = process.env.GH_AW_TEST_GOPLS;
-it.skipIf(!gopls)(
-  "lists document symbols, workspace symbols, and cross-package references with gopls",
+it.skipIf(!gopls && !requiredLanguages.has("go"))(
+  "go mcp: lists document symbols, workspace symbols, and cross-package references with gopls",
   async () => {
+    expect(gopls, "GH_AW_TEST_GOPLS must point to the pinned gopls").toBeTruthy();
     const { documentSymbols: goSymbols, openGoProject, backend: goBackend } = require("./lsp_mcp_go.cjs");
     const goRoot = execFileSync("go", ["env", "GOROOT"]).toString().trim();
     const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-go-"));
@@ -500,9 +514,10 @@ it.skipIf(!gopls)(
 );
 
 const pyright = process.env.GH_AW_TEST_PYRIGHT_LSP;
-it.skipIf(!pyright)(
-  "routes Python and stub symbol tools to the pinned Pyright server",
+it.skipIf(!pyright && process.env.GH_AW_LSP_INTEGRATION_REQUIRED !== "python")(
+  "python mcp: routes Python and stub symbol tools to the pinned Pyright server",
   async () => {
+    expect(pyright, "GH_AW_TEST_PYRIGHT_LSP must point to the pinned Pyright server").toBeTruthy();
     const { documentSymbols: pythonSymbols, openProject: openPythonProject } = require("./lsp_mcp_python.cjs");
     for (const [extension, body] of [
       [".py", "class Greeter:\n    def greet(self, name: str) -> str:\n        return name\n"],

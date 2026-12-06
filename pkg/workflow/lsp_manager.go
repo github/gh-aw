@@ -304,7 +304,7 @@ var lspInstallSpecs = map[string]lspInstallSpec{
 		AnalysisCommand: "/tools/bin/gopls",
 		Languages:       map[string]map[string]string{"go": {".go": "go"}},
 		StepName:        "Install Go LSP dependencies",
-		DefaultVersion:  "0.18.1",
+		DefaultVersion:  goplsVersion,
 		RuntimeID:       "go",
 	},
 	"java": {

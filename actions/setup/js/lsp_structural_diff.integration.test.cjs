@@ -16,7 +16,7 @@ const realServers = [
   {
     languageId: "go",
     variable: "GH_AW_TEST_GOPLS",
-    version: /\bgopls\s+v0\.18\.1(?![.\w+-])/,
+    version: /\bgopls\s+v0\.24\.0(?![.\w+-])/,
     args: [],
     versionArg: "version",
     file: "sample.go",
@@ -33,6 +33,37 @@ const realServers = [
     before: "export function keep(value: number): number {\n  return value + 1;\n}\n",
     addition: "\nexport function privateFixtureSymbol(value: number): number {\n  return keep(value) * 2;\n}\n",
   },
+  {
+    languageId: "javascript",
+    variable: "GH_AW_TEST_TYPESCRIPT_LSP",
+    version: typescriptPin,
+    args: ["--stdio"],
+    versionArg: "--version",
+    file: "sample.js",
+    before: "export function keep(value) {\n  return value + 1;\n}\n",
+    addition: "\nexport function privateFixtureSymbol(value) {\n  return keep(value) * 2;\n}\n",
+  },
+  {
+    languageId: "yaml",
+    variable: "GH_AW_TEST_YAML_LSP",
+    version: "1.15.0",
+    packageVersion: true,
+    args: ["--stdio"],
+    file: "sample.yaml",
+    before: "keep:\n  value: 1\n",
+    addition: "privateFixtureSymbol:\n  value: 2\n",
+  },
+  {
+    // The compiled native install uses the runner's rustup toolchain.
+    languageId: "rust",
+    variable: "GH_AW_TEST_RUST_ANALYZER",
+    version: /^rust-analyzer \d+\.\d+\.\d+ \(/,
+    args: [],
+    versionArg: "--version",
+    file: "sample.rs",
+    before: "pub fn keep(value: i32) -> i32 {\n    value + 1\n}\n",
+    addition: "\npub fn privateFixtureSymbol(value: i32) -> i32 {\n    keep(value) * 2\n}\n",
+  },
   ...[".py", ".pyi"].map(extension => ({
     languageId: "python",
     variable: "GH_AW_TEST_PYRIGHT_LSP",
@@ -45,6 +76,15 @@ const realServers = [
     addition: extension === ".py" ? "\ndef privateFixtureSymbol(value: int) -> int:\n    return keep(value) * 2\n" : "\ndef privateFixtureSymbol(value: int) -> int: ...\n",
   })),
 ];
+
+// CI sets GH_AW_LSP_INTEGRATION_REQUIRED to a comma-separated language list so missing provisioning fails instead of skipping.
+const requiredLanguages = new Set(
+  (process.env.GH_AW_LSP_INTEGRATION_REQUIRED ?? "")
+    .split(",")
+    .map(value => value.trim())
+    .filter(Boolean)
+);
+const unprovisioned = (language, value) => !value && !requiredLanguages.has(language);
 
 // Vitest discovers this file normally; provisioned servers can also be tested without npm dependencies.
 function integrationTest(name, run, timeout, skip = false) {
@@ -116,6 +156,10 @@ for (const server of realServers) {
     async () => {
       assert(path.isAbsolute(command), `${server.variable} must be an absolute executable path`);
       const version = await withWorkspace(async ({ cwd, env }) => {
+        if (server.packageVersion) {
+          const manifest = path.resolve(path.dirname(await fs.realpath(command)), "../package.json");
+          return JSON.parse(await fs.readFile(manifest, "utf8")).version;
+        }
         if (server.versionCommand) {
           const args = [path.join(path.dirname(command), server.versionCommand), server.versionArg];
           return execFileSync(process.execPath, args, { cwd, env, encoding: "utf8", timeout: 5000 }).trim();
@@ -152,7 +196,7 @@ for (const server of realServers) {
       assert.doesNotMatch(JSON.stringify(report), /privateFixtureSymbol|private-fixture-path|return keep/);
     },
     30000,
-    !command
+    unprovisioned(server.languageId, command)
   );
 }
 
@@ -161,8 +205,11 @@ integrationTest(
   "rust: produces symbol-backed edits in the production offline sandbox",
   async () => {
     assert(path.isAbsolute(rustArchive), "GH_AW_TEST_RUST_ANALYZER_ARCHIVE must be an absolute path");
+    const pins = await fs.readFile(path.join(__dirname, "../../../pkg/workflow/lsp_mcp_rust.go"), "utf8");
+    const digest = pins.match(/\brustLSPSHA256\s*=\s*"([a-f0-9]{64})"/u)?.[1];
+    assert(digest, "could not locate the pinned rust-analyzer digest");
     const archive = await fs.readFile(rustArchive);
-    assert.equal(createHash("sha256").update(archive).digest("hex"), "15adb90cfe2abc96b96806de31f644e3230cc47e632c3da9af1912d0f53f1ba7", "expected the rust-analyzer 2026-11-30 x86_64 Linux GNU release archive");
+    assert.equal(createHash("sha256").update(archive).digest("hex"), digest, "expected the pinned rust-analyzer x86_64 Linux GNU release archive");
     assert.equal(`${process.platform}/${process.arch}`, "linux/x64", "Rust acceptance requires the production runner platform");
     const compiler = await fs.readFile(path.join(__dirname, "../../../pkg/workflow/lsp_mcp.go"), "utf8");
     const image = compiler.match(/\bisolatedLSPImage\s*=\s*"([^"]+@sha256:[a-f0-9]{64})"/u)?.[1];
@@ -216,7 +263,7 @@ integrationTest(
     });
   },
   30000,
-  !rustArchive
+  unprovisioned("rust", rustArchive)
 );
 
 const javaCommand = process.env.GH_AW_TEST_JAVA_LSP;
@@ -250,7 +297,7 @@ integrationTest(
     assert.doesNotMatch(JSON.stringify(report), /privateFixtureSymbol|private-fixture-path|return keep/);
   },
   30000,
-  !javaCommand
+  unprovisioned("java", javaCommand)
 );
 
 const marksman = process.env.GH_AW_TEST_MARKSMAN;
@@ -293,7 +340,7 @@ integrationTest(
     }
   },
   30000,
-  !marksman
+  unprovisioned("markdown", marksman)
 );
 
 const protocolFixture = path.join(__dirname, "fixtures", "lsp_structural_diff_server.cjs");

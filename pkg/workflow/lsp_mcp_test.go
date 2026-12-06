@@ -97,7 +97,7 @@ func TestLSPMCPGoAndTypeScriptBackends(t *testing.T) {
 		"/lsp_mcp_common.cjs:/runtime/lsp_mcp_common.cjs:ro", "/lsp_mcp_go.cjs:/runtime/lsp_mcp_go.cjs:ro",
 		"/lsp_mcp_typescript.cjs:/runtime/lsp_mcp_typescript.cjs:ro", "/lsp-mcp/go/bin:/gopls:ro", "/lsp-mcp/go/goroot:/goroot:ro", "/typescript:ro",
 		`"--pids-limit=192"`, `"--memory=1536m"`, `"--memory-swap=1536m"`, "size=160m",
-		"Install pinned gopls for read-only LSP MCP", "golang.org/x/tools/gopls@v" + goplsMCPVersion, "GOTOOLCHAIN=local", "GOFLAGS= ",
+		"Install pinned gopls for read-only LSP MCP", "golang.org/x/tools/gopls@v" + goplsVersion, "GOTOOLCHAIN=local", "GOFLAGS= ",
 		"actions/setup-go",
 	} {
 		assert.Contains(t, agent, value)
