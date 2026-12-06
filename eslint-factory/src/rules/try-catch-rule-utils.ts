@@ -303,6 +303,7 @@ type TryCatchSuggestionOptions = {
   todoComment?: string;
   errorPrefix: string;
   errorPrefixExpression?: string;
+  logAndSwallow?: boolean;
 };
 
 export function buildTryCatchSuggestion(stmtText: string, options: TryCatchSuggestionOptions): string {
@@ -322,10 +323,9 @@ export function buildTryCatchSuggestion(stmtText: string, options: TryCatchSugge
     indentedStatement,
     `${indent}} catch (err) {`,
     ...(todoComment ? [`${indent}  // ${todoComment}`] : []),
-    `${indent}  throw new Error(`,
-    `${indent}    ${errorPrefixExpression ?? `"${errorPrefix}"`} + (err instanceof Error ? err.message : String(err)),`,
-    `${indent}    { cause: err },`,
-    `${indent}  );`,
+    ...(options.logAndSwallow
+      ? [`${indent}  console.warn("${errorPrefix}" + String(err));`]
+      : [`${indent}  throw new Error(`, `${indent}    ${errorPrefixExpression ?? `"${errorPrefix}"`} + (err instanceof Error ? err.message : String(err)),`, `${indent}    { cause: err },`, `${indent}  );`]),
     `${indent}}`,
   ].join("\n");
 }

@@ -947,7 +947,7 @@ The rule provides an autofix suggestion that replaces `String(err)` with `getErr
 
 Require `fs.rmSync` calls in `actions/setup/js` scripts to be wrapped in `try/catch`.
 
-`rmSync` throws synchronously on permission errors, invalid paths, or unexpected filesystem state; an unhandled throw crashes the action without surfacing a useful diagnostic.
+`rmSync` throws synchronously on permission errors, missing paths, or unexpected filesystem state. `force: true` suppresses errors for missing paths, but other failures still need handling. For cleanup in `catch` or `finally`, log and swallow cleanup errors so they do not replace the original result or error.
 
 **Not flagged:** Calls already inside an enclosing `try { ... } catch { ... }` block.
 

@@ -1,5 +1,5 @@
 import { RuleTester } from "eslint";
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { requireRmSyncTryCatchRule } from "./require-rmsync-try-catch";
 
 const cjsRuleTester = new RuleTester({
@@ -17,6 +17,87 @@ const esmRuleTester = new RuleTester({
 });
 
 describe("require-rmsync-try-catch", () => {
+  it("explains force and cleanup handling accurately", () => {
+    const messages = requireRmSyncTryCatchRule.meta.messages;
+    expect(messages.requireTryCatchForce).not.toMatch(/invalid path|missing path/i);
+    expect(messages.requireCleanupTryCatchForce).not.toMatch(/invalid path|missing path/i);
+    expect(messages.requireCleanupTryCatch).toMatch(/log and swallow/i);
+    expect(messages.requireCleanupTryCatchForce).toMatch(/log and swallow/i);
+  });
+
+  it("uses cleanup guidance in catch and finally blocks", () => {
+    cjsRuleTester.run("require-rmsync-try-catch", requireRmSyncTryCatchRule, {
+      valid: [`try { work(); } catch (error) { handle(error); } finally { try { fs.rmSync(dir, { force: true }); } catch (error) { console.warn(error); } }`],
+      invalid: [
+        {
+          code: `try { work(); } catch (error) { handle(error); } finally { if (dir) fs.rmSync(dir, { force: true, recursive: true }); }`,
+          errors: [
+            {
+              messageId: "requireCleanupTryCatchForce",
+              data: { arg: "dir" },
+              suggestions: [
+                {
+                  messageId: "wrapCleanupInTryCatch",
+                  output: `try { work(); } catch (error) { handle(error); } finally { if (dir) try {\n  fs.rmSync(dir, { force: true, recursive: true });\n} catch (err) {\n  console.warn("fs.rmSync cleanup failed: " + String(err));\n} }`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          code: `try { work(); } catch (error) { fs.rmSync(dir, { force: true }); }`,
+          errors: [
+            {
+              messageId: "requireCleanupTryCatchForce",
+              data: { arg: "dir" },
+              suggestions: [
+                {
+                  messageId: "wrapCleanupInTryCatch",
+                  output: `try { work(); } catch (error) { try {\n  fs.rmSync(dir, { force: true });\n} catch (err) {\n  console.warn("fs.rmSync cleanup failed: " + String(err));\n} }`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          code: `try { work(); } finally { fs.rmSync(dir); }`,
+          errors: [{ messageId: "requireCleanupTryCatch", data: { arg: "dir" }, suggestions: 1 }],
+        },
+        {
+          code: `try { work(); } catch (error) { fs.rmSync(dir, { force: true, ...options }); }`,
+          errors: [{ messageId: "requireCleanupTryCatch", data: { arg: "dir" }, suggestions: 1 }],
+        },
+        {
+          code: `try { work(); } finally { fs.rmSync(dir, { force: true, force: false }); }`,
+          errors: [{ messageId: "requireCleanupTryCatch", data: { arg: "dir" }, suggestions: 1 }],
+        },
+        {
+          code: `try { work(); } finally { fs.rmSync(dir, { ...options, ["force"]: true }); }`,
+          errors: [{ messageId: "requireCleanupTryCatchForce", data: { arg: "dir" }, suggestions: 1 }],
+        },
+        {
+          code: `try { work(); } finally { const cleanup = () => { fs.rmSync(dir); }; }`,
+          errors: [{ messageId: "requireTryCatch", data: { arg: "dir" }, suggestions: 1 }],
+        },
+        {
+          code: `fs.rmSync(dir, { force: true });`,
+          errors: [
+            {
+              messageId: "requireTryCatchForce",
+              data: { arg: "dir" },
+              suggestions: [
+                {
+                  messageId: "wrapInTryCatch",
+                  output: `try {\n  fs.rmSync(dir, { force: true });\n} catch (err) {\n  // TODO: handle filesystem failure for this fs.rmSync call.\n  throw new Error(\n    "fs.rmSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
   it("stops the shared statement search at function boundaries", () => {
     cjsRuleTester.run("require-rmsync-try-catch", requireRmSyncTryCatchRule, {
       valid: [],
