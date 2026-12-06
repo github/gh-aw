@@ -1581,10 +1581,15 @@ jobs:
       - name: Collect sandboxed run-step activity
         if: always()
         continue-on-error: true
-        shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+        shell: /bin/bash --noprofile --norc -pe -o pipefail {0}
         env:
           BASH_ENV: ''
+          GLIBC_TUNABLES: ''
+          LD_AUDIT: ''
+          LD_LIBRARY_PATH: ''
+          LD_PRELOAD: ''
         run: |
+          export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
           event_dir="$RUNNER_TEMP/gh-aw-sandboxed-run-events"
           [[ -d "$event_dir" && ! -L "$event_dir" && -d /tmp/gh-aw && ! -L /tmp/gh-aw ]] || exit 0
           shopt -s nullglob

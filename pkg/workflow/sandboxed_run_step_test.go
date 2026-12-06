@@ -478,6 +478,9 @@ post-steps:
 	require.NotEqual(t, -1, upload)
 	assert.Greater(t, collector, post)
 	assert.Less(t, collector, upload)
+	collectorRun, ok := steps[collector]["run"].(string)
+	require.True(t, ok)
+	assert.True(t, strings.HasPrefix(collectorRun, "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n"))
 	assert.Contains(t, steps[collector]["run"], "durationMs")
 	assert.Contains(t, steps[collector]["run"], "sandboxed-run-steps.jsonl")
 	artifactPaths := steps[upload]["with"].(map[string]any)["path"]
