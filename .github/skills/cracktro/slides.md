@@ -2690,7 +2690,7 @@ data lake, sessions, redaction, analytics, storage, show evidence
 - Is that the same place the dashboards use?
 - No, it is kept separate from the dashboard store by design.
 
-### Ops data for Agents {#ops-data-for-agents}
+### Agents find your costliest workflow in one read-only query {#ops-data-for-agents}
 
 #### Notes
 
@@ -2698,18 +2698,28 @@ illustrative
 
 #### Summary
 
-Research prototype: agents query operations data through a constrained dashboard language and a read-only MCP server to find and optimize the costliest workflows.
+Research prototype: one read-only query through the gh cao MCP server ranks a fleet's workflows by AI Credits, so an agent sees which single workflow dominates spend and fixes that one first.
 
 #### Keywords
 
-dashboard, query language, MCP, operations, costliest workflows, show evidence
+ops data, operations data, ranking, top 10, costliest workflow, AI Credits, AIC, spend, bar chart, dashboard language, query language, cao_query, MCP, read-only, loopback, gh cao, audit smell, model downgrade, token optimizer, research prototype, show evidence
 
 #### Captions
 
-- Another research prototype: agents analyzing operations data.
-- They query it through a constrained dashboard language and a read-only MCP server.
-- And what are those agents looking for in all that data?
-- The costliest workflows, so they can find them and optimize them.
+- In this research prototype, an agent asks one question: which workflows cost the most this week?
+- One read-only query, no SQL and no scripts, returns the ten costliest workflows, ranked.
+- In this illustrative fleet, issue triage burns 4,820 AI Credits, nearly twice the next workflow.
+- Its audit smell says a smaller model will do, so one optimizer pull request could cut it by almost half.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: ranking, comparison
+narrative-pattern: reveal
+techniques: bar-chart
+composition: juxtaposed
+animation: progressive-reveal
+devices: highlight, annotation, direct-labels, perspective, evidence-drill
 
 ### AW factory {#aw-factory}
 

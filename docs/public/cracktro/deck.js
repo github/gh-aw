@@ -1736,47 +1736,49 @@
   .lake-foot { position: absolute; left: 110px; bottom: 76px; display: flex; gap: 14px; }
   .lake-foot span { padding: 10px 20px; border: 1px solid #3d444d; border-radius: 999px; font: 600 19px/1 var(--mono); color: #c9d1d9; background: #0d1117cc; }
   /* --- gh cao: ops data for agents --- */
-  .oql-card, .oql-mcp, .oql-bars { position: absolute; top: 300px; opacity: 0; }
-  .active .oql-card, .active .oql-mcp, .active .oql-bars { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 160ms + 300ms); }
-  .oql-card > i, .oql-bars > i { display: block; font: 600 17px/1 var(--mono); letter-spacing: .12em; color: #56d4dd; font-style: normal; margin-bottom: 18px; }
-  .oql-card { left: 110px; width: 590px; }
-  .oql-card pre { margin: 0; padding: 22px 24px; border: 1px solid #30363d; border-radius: 12px; background: #0d1117e6; font: 500 17px/1.65 var(--mono); }
-  .oql-ln { opacity: .12; transition: opacity .25s; white-space: pre; }
-  .oql-ln.on { opacity: 1; }
-  .oql-ln span { color: #56d4dd; }
-  .oql-ln b { color: #f0f6fc; font-weight: 500; }
-  .oql-rules { display: flex; gap: 12px; margin-top: 20px; }
-  .oql-rules span { padding: 8px 16px; border: 1px solid #3d444d; border-radius: 999px; font: 600 17px/1 var(--mono); color: #c9d1d9; }
-  .oql-mcp { left: 740px; width: 420px; display: flex; flex-direction: column; gap: 16px; }
-  .oql-client, .oql-srv { padding: 18px 22px; border: 2px solid #30363d; border-radius: 12px; background: #0d1117e6; display: flex; flex-direction: column; gap: 8px; transition: border-color .3s, box-shadow .3s; }
-  .oql-client b, .oql-srv b { font-size: 30px; }
-  .oql-client span, .oql-srv span { font: 500 18px/1 var(--mono); color: #9198a1; }
-  .oql-srv.on { border-color: #56d4dd; box-shadow: 0 0 28px #56d4dd44; }
-  .oql-tools { display: flex; gap: 10px; margin-top: 4px; }
-  .oql-tools em { font: 600 17px/1 var(--mono); font-style: normal; padding: 7px 12px; border-radius: 6px; background: #56d4dd22; color: #56d4dd; }
-  .oql-arrow { font: 600 17px/1.3 var(--mono); color: #3d444d; padding-left: 20px; white-space: nowrap; transition: color .3s; }
-  .oql-arrow.on { color: #56d4dd; }
-  .oql-arrow.back.on { color: #b3f0f5; }
-  .oql-metas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .oql-meta { padding: 10px 14px; border: 1px solid #30363d; border-radius: 8px; opacity: .15; transition: opacity .3s; display: flex; flex-direction: column; gap: 6px; }
-  .oql-meta.on { opacity: 1; }
-  .oql-meta span { font: 500 15px/1 var(--mono); color: #9198a1; }
-  .oql-meta b { font: 600 19px/1 var(--mono); color: #f0f6fc; }
-  .oql-bars { left: 1210px; width: 620px; }
-  .oql-row { display: grid; grid-template-columns: 190px 330px 80px; align-items: center; height: 66px; }
-  .oql-name span { display: block; font: 500 15px/1.2 var(--mono); color: #9198a1; }
-  .oql-name b { font: 600 20px/1.3 var(--mono); }
+  .oql .slide-head h2 { font-size: 76px; line-height: 1; }
+  .oql-ask { position: absolute; left: 110px; top: 330px; width: 540px; display: flex; flex-direction: column; gap: 18px; transition: opacity .5s; }
+  .oql.s2 .oql-ask, .oql.s3 .oql-ask { opacity: .45; }
+  .oql-lbl { font: 600 17px/1 var(--mono); letter-spacing: .12em; color: #9198a1; }
+  .oql-q { font-size: 30px; line-height: 1.25; color: #f0f6fc; font-variation-settings: "wght" 600, "wdth" var(--wdth); }
+  .oql-ask pre { margin: 0; padding: 18px 22px; border: 1px solid #30363d; border-radius: 12px; background: #0d1117e6; font: 500 17px/1.6 var(--mono); color: #c9d1d9; }
+  .oql-ask pre span { color: #9198a1; }
+  .oql-call { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font: 600 17px/1 var(--mono); color: #c9d1d9; }
+  .oql-call em { font-style: normal; padding: 7px 12px; border: 1px solid #3d444d; border-radius: 999px; color: #9198a1; }
+  .oql-back { font: 600 17px/1.3 var(--mono); color: #9198a1; opacity: 0; transition: opacity .4s .9s; }
+  .oql:not(.s0) .oql-back { opacity: 1; }
+  .oql-chart { position: absolute; left: 720px; top: 316px; width: 1090px; height: 640px; }
+  .oql-head { display: flex; justify-content: space-between; align-items: baseline; height: 40px; font: 600 17px/1 var(--mono); letter-spacing: .12em; color: #9198a1; }
+  .oql-head b { font-weight: 600; color: #e3b341; letter-spacing: .12em; }
+  .oql-rows { position: relative; }
+  .oql-rows::before { content: ""; position: absolute; left: 300px; top: 0; bottom: 0; border-left: 2px solid #3d444d; }
+  .oql-row { display: grid; grid-template-columns: 300px 790px; align-items: center; height: 56px; }
+  .oql-name { opacity: .25; transition: opacity .4s calc(var(--i) * 70ms); padding-right: 18px; text-align: right; }
+  .oql:not(.s0) .oql-name { opacity: 1; }
+  .oql-name b { display: block; font: 600 21px/1.15 var(--mono); color: #c9d1d9; }
+  .oql-name span { font: 500 14px/1.2 var(--mono); color: #6e7681; }
   .oql-track { position: relative; height: 56px; }
-  .oql-track i { position: absolute; left: 0; top: 6px; height: 22px; width: 0; border-radius: 4px; background: linear-gradient(90deg, #1b9aaa, #56d4dd); transition: width .25s linear; }
-  .oql-row.hit .oql-track i { background: linear-gradient(90deg, #bb800966, #e3b341); }
-  .oql-track em { position: absolute; left: 0; top: 34px; font: 600 14px/1 var(--mono); font-style: normal; color: #e3b341; opacity: 0; transition: opacity .3s; white-space: nowrap; }
-  .oql-track em.on { opacity: 1; }
-  .oql-row > b { font: 600 19px/1 var(--mono); text-align: right; color: #c9d1d9; }
-  .oql-disp { margin-top: 14px; padding: 12px 18px; border: 1px dashed #3d444d; border-radius: 10px; font: 600 19px/1 var(--mono); color: #6e7681; transition: all .4s; }
-  .oql-disp.on { color: #0d1117; background: #3fb950; border-color: #3fb950; }
-  .oql-save { margin-top: 16px; font: 500 22px/1 var(--mono); color: #9198a1; }
-  .oql-save b { font-size: 34px; color: #3fb950; }
-  .oql-pct { color: #3fb950; }
+  .oql-track i { position: absolute; left: 0; top: 16px; height: 24px; width: 0; border-radius: 0 4px 4px 0; background: #6e7681; transition: width .7s cubic-bezier(.2,.9,.2,1) calc(var(--i) * 70ms), background .4s; }
+  .oql:not(.s0) .oql-track i { width: var(--w); }
+  .oql-track b { position: absolute; top: 18px; left: calc(var(--w) + 12px); font: 600 19px/1 var(--mono); color: #c9d1d9; opacity: 0; transition: opacity .3s calc(var(--i) * 70ms + .6s); font-variant-numeric: tabular-nums; }
+  .oql:not(.s0) .oql-track b { opacity: 1; }
+  .oql.s2 .oql-row:not(.top) .oql-name b, .oql.s3 .oql-row:not(.top) .oql-name b { color: #9198a1; }
+  .oql.s2 .oql-row:not(.top) .oql-track b, .oql.s3 .oql-row:not(.top) .oql-track b { color: #6e7681; }
+  .oql.s2 .top .oql-track i, .oql.s3 .top .oql-track i { background: #56d4dd; }
+  .oql.s2 .top .oql-name b, .oql.s3 .top .oql-name b, .oql.s2 .top .oql-track b, .oql.s3 .top .oql-track b { color: #f0f6fc; }
+  .oql-ghost { position: absolute; top: 12px; height: 32px; border: 2px dashed #f0f6fc; border-radius: 4px; opacity: 0; transition: opacity .4s; pointer-events: none; }
+  .oql.s3 .oql-ghost { opacity: 1; }
+  .oql-note { position: absolute; left: 720px; top: 160px; width: 370px; padding: 18px 22px; border-left: 3px solid #56d4dd; background: #0d1117e6; opacity: 0; transform: translateY(8px); transition: opacity .4s, transform .4s; }
+  .oql.s2 .oql-note, .oql.s3 .oql-note { opacity: 1; transform: none; }
+  .oql-note b { display: block; font-size: 46px; line-height: 1; color: #f0f6fc; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
+  .oql-note span { display: block; margin-top: 6px; font: 500 19px/1.35 var(--mono); color: #c9d1d9; }
+  .oql-fix { position: absolute; left: 700px; top: 360px; width: 390px; padding: 16px 22px; border: 2px dashed #56d4dd; border-radius: 10px; background: #0d1117e6; opacity: 0; transform: translateY(8px); transition: opacity .4s .2s, transform .4s .2s; }
+  .oql.s3 .oql-fix { opacity: 1; transform: none; }
+  .oql-fix i { display: block; font: 600 15px/1 var(--mono); letter-spacing: .12em; color: #9198a1; font-style: normal; margin-bottom: 10px; }
+  .oql-fix b { display: block; font: 600 21px/1.35 var(--mono); color: #f0f6fc; }
+  .oql-fix span { display: block; margin-top: 6px; font: 500 18px/1.35 var(--mono); color: #56d4dd; }
+  .oql-cap { position: absolute; left: 110px; top: 990px; font: 600 17px/1 var(--mono); letter-spacing: .08em; color: #9198a1; }
+  .oql-cap b { color: #e3b341; font-weight: 600; }
   .finale-canvas { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
 
   /* --- security architecture --- */
@@ -23980,99 +23982,83 @@
     });
   }
 
-  // Ops data for Agents: a constrained Dashboard Language query (no SQL, no scripts) runs through the gh cao MCP server (cao_catalog, cao_query); rows return with availability and freshness metadata, the heaviest workflows across the enterprise are tagged with smells, and an optimization campaign cuts their spend
+  // Ops data for Agents: an agent asks the gh cao read-only MCP server (cao_query, a constrained Dashboard Language query: no SQL, no scripts) for the ten costliest workflows; the ranked bars peak on one workflow that burns nearly twice the next, and its smell points to one optimizer pull request (illustrative, research prototype)
   {
     resetIndex();
-    const YAML = [
-      ["- name: ", "highest-aic-workflows"],
-      ["  from: ", "usage"],
-      ["  aggregate:", ""],
-      ["    by: ", "[organization, repository, workflow]"],
-      ["    values:", ""],
-      ["      - { field: ", "aic, as: total-aic, reducer: sum }"],
-      ["  order-by: ", "[{ field: total-aic, direction: desc }]"],
-      ["  limit: ", "10"],
-    ];
-    const qLines = YAML.map(([k, v]) => h("div", { class: "oql-ln" }, h("span", {}, k), h("b", {}, v)));
-    const query = h(
-      "div",
-      { class: "oql-card", "--i": 0 },
-      h("i", {}, "DASHBOARD LANGUAGE · queries"),
-      h("pre", {}, qLines),
-      h("div", { class: "oql-rules" }, h("span", {}, "no SQL"), h("span", {}, "no scripts"), h("span", {}, "deterministic"))
-    );
-    const call = h("div", { class: "oql-arrow" }, "cao_query(highest-aic-workflows) →");
-    const srv = h("div", { class: "oql-srv" }, h("b", {}, "gh cao mcp"), h("span", {}, "read-only · loopback"), h("div", { class: "oql-tools" }, h("em", {}, "cao_catalog"), h("em", {}, "cao_query")));
-    const back = h("div", { class: "oql-arrow back" }, "← rows + metadata");
-    const META = [
-      ["availability", "available"],
-      ["completeness", "complete"],
-      ["freshness", "6 min"],
-      ["as-of", "09:40 UTC"],
-    ];
-    const metas = META.map(([k, v]) => h("div", { class: "oql-meta" }, h("span", {}, k), h("b", {}, v)));
-    const mcp = h("div", { class: "oql-mcp", "--i": 1 }, h("div", { class: "oql-client" }, h("b", {}, "Any MCP client"), h("span", {}, "an agent, an IDE, a chat")), call, srv, back, h("div", { class: "oql-metas" }, metas));
     const ROWS = [
-      ["@payments/api", "issue-triage", 4820, "Model downgrade available", 0.45],
-      ["@platform/web", "ci-doctor", 4110, "Agentic overkill", 0.6],
-      ["@mobile/app", "repo-assist", 3560, null, 0],
-      ["@data/etl", "daily-report", 3240, "Partially reducible", 0.35],
-      ["@infra/tf", "plan-review", 2710, null, 0],
-      ["@platform/docs", "docs-sync", 2290, "Resource heavy", 0.3],
-      ["@payments/web", "pr-review", 1980, null, 0],
+      ["issue-triage", "payments-api", 4820],
+      ["ci-doctor", "platform-web", 2610],
+      ["repo-assist", "mobile-app", 2140],
+      ["daily-report", "data-etl", 1880],
+      ["plan-review", "infra-tf", 1560],
+      ["docs-sync", "platform-docs", 1310],
+      ["pr-review", "payments-web", 1120],
+      ["dep-bump", "mobile-app", 940],
+      ["release-notes", "platform-web", 780],
+      ["label-sync", "data-etl", 610],
     ];
-    const MAX = ROWS[0][2];
-    const TOTAL = ROWS.reduce((a, r) => a + r[2], 0);
-    const SAVE = ROWS.reduce((a, r) => a + Math.round(r[2] * r[4]), 0);
-    const bars = ROWS.map(([o, w, v, smell]) => {
-      const bar = h("i", {}),
-        val = h("b", {}, ""),
-        tag = smell ? h("em", {}, smell) : null;
-      const row = h("div", { class: "oql-row" }, h("div", { class: "oql-name" }, h("span", {}, o), h("b", {}, w)), h("div", { class: "oql-track" }, bar, tag), val);
-      return { row, bar, val, tag, v, cut: 1 };
-    });
-    const saved = h("b", {}, "0");
-    const pct = h("span", { class: "oql-pct" }, "");
-    const disp = h("div", { class: "oql-disp" }, "Optimization campaign → 4 pull requests");
-    const right = h(
-      "div",
-      { class: "oql-bars", "--i": 2 },
-      h("i", {}, "TOP AI CREDITS · ACROSS THE ENTERPRISE · 7 DAYS"),
-      bars.map(b => b.row),
-      disp,
-      h("div", { class: "oql-save" }, h("span", {}, "saved "), saved, h("span", {}, " AIC / week"), pct)
+    const MAX = ROWS[0][2],
+      TRACK = 620,
+      AFTER = 2650;
+    const px = v => `${Math.round((TRACK * v) / MAX)}px`;
+    const fmt = v => v.toLocaleString("en-US");
+    const rows = ROWS.map(([w, r, v], i) =>
+      h(
+        "div",
+        { class: i ? "oql-row" : "oql-row top", "--i": i },
+        h("div", { class: "oql-name" }, h("b", {}, w), h("span", {}, r)),
+        h("div", { class: "oql-track", "--w": px(v) }, h("i", {}), h("b", {}, fmt(v)), i ? null : h("div", { class: "oql-ghost", style: `left:0;width:${px(AFTER)}` }))
+      )
     );
+    const ask = h(
+      "div",
+      { class: "oql-ask" },
+      h("div", { class: "oql-lbl" }, "THE AGENT ASKS"),
+      h("div", { class: "oql-q" }, "Which workflows cost the most this week?"),
+      h("pre", {}, h("span", {}, "from: "), "usage\n", h("span", {}, "sum: "), "aic ", h("span", {}, "by"), " workflow\n", h("span", {}, "order: "), "desc\n", h("span", {}, "limit: "), "10"),
+      h("div", { class: "oql-call" }, "cao_query", h("span", {}, "→"), h("em", {}, "gh cao mcp · read-only · loopback")),
+      h("div", { class: "oql-back" }, "← 10 rows · complete · 6 min fresh"),
+      h("div", { class: "oql-call" }, h("em", {}, "no SQL"), h("em", {}, "no scripts"), h("em", {}, "deterministic"))
+    );
+    const chart = h(
+      "div",
+      { class: "oql-chart", role: "img" },
+      h("div", { class: "oql-head" }, h("span", {}, "AI CREDITS · LAST 7 DAYS · TOP 10 WORKFLOWS"), h("b", {}, "ILLUSTRATIVE")),
+      h("div", { class: "oql-rows" }, rows),
+      h("div", { class: "oql-note" }, h("b", {}, "1.8× the next"), h("span", {}, "issue-triage · 4,820 AIC"), h("span", {}, "27% of the top-10 spend")),
+      h("div", { class: "oql-fix" }, h("i", {}, "AUDIT SMELL"), h("b", {}, "model downgrade available"), h("span", {}, "→ 1 optimizer pull request"), h("span", {}, "dashed: ≈ 2,650 AIC after"))
+    );
+    const ARIA = [
+      "Empty bar chart of AI Credits by workflow, waiting for the agent's query.",
+      "Ten workflows ranked by AI Credits over 7 days, from issue-triage at 4,820 down to label-sync at 610. Illustrative data.",
+      "issue-triage leads at 4,820 AI Credits, 1.8 times ci-doctor at 2,610 and 27% of the top-10 spend. Illustrative data.",
+      "issue-triage carries a model downgrade smell; one optimizer pull request projects about 2,650 AI Credits after the fix. Illustrative data.",
+    ];
     const el = h(
       "section",
-      { class: "slide oql", "--lg": "#56d4dd" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · query the fleet, optimize the enterprise"), h("h2", {}, letters("Ops data "), letters("for Agents", "l-grad"))),
-      query,
-      mcp,
-      right
+      { class: "slide oql s0", "--lg": "#56d4dd" },
+      h(
+        "div",
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "gh cao · research prototype · ops data for agents"),
+        h("h2", {}, letters("Agents find your costliest workflow "), h("br"), letters("in one read-only query", "l-grad"))
+      ),
+      ask,
+      chart,
+      h("div", { class: "oql-cap" }, h("b", {}, "ILLUSTRATIVE"), " · synthetic workflows and AI Credits · gh cao is a research prototype")
     );
-    const CYC = 16500;
-    let t0 = 0,
-      cyc = -1,
-      seen = new Set(),
-      cur = 0;
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
-    };
-    const render = (grow, cutU) => {
-      bars.forEach((b, i) => {
-        const g = Math.min(1, Math.max(0, grow - i * 0.12));
-        const c = 1 - ROWS[i][4] * cutU;
-        const v = Math.round(b.v * g * c);
-        b.bar.style.width = `${(300 * v) / MAX}px`;
-        b.val.textContent = g ? v.toLocaleString("en-US") : "";
-      });
-      cur = Math.round(SAVE * cutU);
-      saved.textContent = cur.toLocaleString("en-US");
-      pct.textContent = cutU ? `  −${Math.round((100 * cur) / TOTAL)}%` : "";
+    const LAST = 3;
+    let step = 0;
+    const show = (s, quiet) => {
+      step = s;
+      for (let i = 0; i <= LAST; i++) el.classList.toggle("s" + i, i === s);
+      chart.setAttribute("aria-label", ARIA[s]);
+      if (quiet || CracktroDeck.reducedMotion()) return;
+      if (s === 2) sfx.notify(false);
+      else sfx.pop(s * 2);
     };
     slides.push({
+      id: "ops-data-for-agents",
       group: "cao",
       evidence: {
         kind: "yaml",
@@ -24091,39 +24077,26 @@
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6",
       },
       notes:
-        "What: An illustrative, simulated query with synthetic names and AI Credit numbers; gh cao is a research prototype. Dashboard Language is a small YAML query language that cannot run SQL, scripts or network requests, so answers stay deterministic and reviewable. A read-only, loopback MCP server exposes the queries, and results report completeness and freshness. Here it ranks workflows by spend, and audit smells point to fixes.\nWhy: Agents and people can query operations data without database access.\nWhen: Use it when an agent should choose what to optimise from fleet data.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
+        "What: An illustrative chart with synthetic workflow names and AI Credit numbers; gh cao is a research prototype. An agent sends one Dashboard Language query (a small YAML language with no SQL, scripts or network access) to a read-only, loopback MCP server and gets the ten costliest workflows back, with completeness and freshness metadata. The top bar is the story: one workflow costs nearly twice the next, and its audit smell points to a single fix.\nWhy: Spend is rarely spread evenly; ranking the fleet shows where one change pays most, without giving agents database access.\nWhen: Use it when an agent should choose what to optimise from fleet data before opening pull requests.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0, true);
       },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          seen = new Set();
-          qLines.forEach(l => l.classList.remove("on"));
-          [call, srv, back, disp, ...metas].forEach(x => x.classList.remove("on"));
-          bars.forEach(b => (b.tag && b.tag.classList.remove("on"), b.row.classList.remove("hit")));
-        }
-        qLines.forEach((l, i) => u >= 400 + i * 260 && fire("q" + i, () => (l.classList.add("on"), sfx.key(0.8))));
-        if (u >= 3000) fire("call", () => (call.classList.add("on"), sfx.pop(2)));
-        if (u >= 3600) fire("srv", () => (srv.classList.add("on"), sfx.pop(4)));
-        if (u >= 4300) fire("back", () => (back.classList.add("on"), sfx.pop(6)));
-        metas.forEach((m, i) => u >= 4600 + i * 220 && fire("m" + i, () => (m.classList.add("on"), sfx.key(0.6))));
-        bars.forEach((b, i) => b.tag && u >= 7400 + i * 260 && fire("s" + i, () => (b.tag.classList.add("on"), b.row.classList.add("hit"), sfx.pop(i))));
-        if (u >= 9600) fire("disp", () => (disp.classList.add("on"), sfx.compile()));
-        const grow = u < 5200 ? 0 : Math.min(1.8, (u - 5200) / 900);
-        const cutU = u < 10400 ? 0 : Math.min(1, (u - 10400) / 1800);
-        render(grow, cutU < 1 ? cutU * cutU * (3 - 2 * cutU) : 1);
-        if (cutU >= 1) fire("saved", () => sfx.notify(false));
+      still() {
+        show(LAST, true);
+      },
+      onNext() {
+        if (step >= LAST) return false;
+        show(step + 1);
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        show(step - 1);
+        return true;
       },
       el,
     });
   }
-
   // Push SDLC: a sprint task arrives with its own Squad (designer, frontend, accessibility and scribe agents); the squad deploys into the developer's repository as files, pairs with them in their own session, then steps back and leaves its decisions behind
   {
     resetIndex();
