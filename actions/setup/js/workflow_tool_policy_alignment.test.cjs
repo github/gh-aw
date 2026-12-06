@@ -228,7 +228,7 @@ describe("workflow native MCP permission alignment", () => {
     expect(workflow.tools.bash).toBe(false);
     const codexConfig = JSON.parse(steps.find(step => step.env?.GH_AW_CODEX_CONFIG_JSON).env.GH_AW_CODEX_CONFIG_JSON);
     expect(codexConfig.defaults.features).toMatchObject({ shell_tool: false, code_mode: false, plugins: false });
-    expect(Object.keys(codexConfig.defaults.mcp_servers).sort()).toEqual(["github", "safeoutputs"]);
+    expect(Object.keys(codexConfig.defaults.mcp_servers).sort()).toEqual(["github", "safeoutputs", "work-queue"]);
     expect(prompt).toContain("at most 20 results per page");
     expect(prompt).not.toMatch(/"type": "(?:add_labels|add_comment|close_pull_request)"/);
     expect(prompt).toContain("Label removal is not enabled");

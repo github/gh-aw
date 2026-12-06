@@ -83,6 +83,7 @@ const PushRoutingHistoryJobName JobName = "push_routing_history"
 const PushLedgerChangesJobName JobName = "push_ledger_changes"
 const UpdateCacheMemoryJobName JobName = "update_cache_memory"
 const UpdateDriveMemoryJobName JobName = "update_drive_memory"
+const WorkQueueScheduleJobName JobName = "work_queue_schedule"
 
 // AgentFailureStepName is the generated conclusion step that reports agent failures.
 const AgentFailureStepName = "Handle agent failure"
@@ -153,6 +154,7 @@ var MaintenanceJobDependencies = map[string]JobName{
 	string(PushExperimentsStateJobName): ActivationJobName,
 	string(ReportExperimentsJobName):    ConclusionJobName,
 	string(PushRoutingHistoryJobName):   ConclusionJobName,
+	string(WorkQueueScheduleJobName):    PreActivationJobName,
 }
 
 // IsCompilerOwnedJobName includes generated maintenance jobs, which are not

@@ -17,7 +17,7 @@ func (c *Compiler) disableDryRunPushJobs() {
 		return
 	}
 	for name, job := range c.jobManager.GetAllJobs() {
-		if strings.HasPrefix(name, "push_") || name == "update_cache_memory" || name == "update_drive_memory" {
+		if strings.HasPrefix(name, "push_") || name == "update_cache_memory" || name == "update_drive_memory" || name == workQueueScheduleJobName {
 			if job.If != "${{ !always() }}" {
 				job.If = "${{ !always() }}"
 				compilerDevelopmentLog.Printf("Dry-run mutation: disable job %q", name)

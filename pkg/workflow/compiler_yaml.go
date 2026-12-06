@@ -157,6 +157,9 @@ func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string)
 	if err := c.guardGatewayProvenanceJobs(data); err != nil {
 		return err
 	}
+	if err := c.guardWorkQueueScheduleJobs(data); err != nil {
+		return err
+	}
 
 	if err := c.resolveJobRunnerTimeouts(data); err != nil {
 		return err
