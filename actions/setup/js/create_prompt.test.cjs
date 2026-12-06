@@ -68,10 +68,7 @@ describe("create_prompt", () => {
       return;
     }
     expect(core.setFailed).not.toHaveBeenCalled();
-    const expectedCounts =
-      features === lazyFeaturesWithSafeOutputs
-        ? { templates: 7, skills: 5 }
-        : { templates: 3, skills: mode === "lazy" ? 3 : 0 };
+    const expectedCounts = features === lazyFeaturesWithSafeOutputs ? { templates: 7, skills: 5 } : { templates: 3, skills: mode === "lazy" ? 3 : 0 };
     expect(core.debug.mock.calls.filter(([message]) => message.startsWith("system_prompt: "))).toEqual([
       [`system_prompt: {"event":"render_completed","mode":"${mode}","templates":${expectedCounts.templates},"skills":${expectedCounts.skills},"duplicates":0,"unresolved":0}`],
     ]);
