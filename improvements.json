@@ -1,5 +1,5 @@
 {
-  "last_updated": "2026-12-05",
+  "last_updated": "2026-12-06",
   "pending_tasks": [
     {
       "file": "docs/src/content/docs/reference/engines/agy.md",
@@ -372,6 +372,18 @@
       "created": "2026-12-05",
       "status": "pending",
       "issue": "Task 2 in the 2026-12-05 report. Line 50 eligibility rules are one ~200-word paragraph; split into bullets with text unchanged. AWF first used at line 44 with no expansion; use Agent Workflow Firewall (AWF) as in architecture.mdx:189. Docs-only change"
+    },
+    {
+      "file": ".github/workflows/refiner.md",
+      "created": "2026-12-06",
+      "status": "pending",
+      "issue": "Task 1 in the 2026-12-06 report. run-success (line 36) says 'has created a PR' but fires on comment-only and malicious-code-stop runs (notify_comment_error.cjs:303-307). run-failure (line 37) doubles 'failed' because {status} defaults to failed (notify_comment_error.cjs:114). Same root cause as the spec-librarian, cloclo and q.md entries. No test pins these strings. Recompile after editing (derived lock)"
+    },
+    {
+      "file": "pkg/workflow/template_validation.go",
+      "created": "2026-12-06",
+      "status": "pending",
+      "issue": "Task 2 in the 2026-12-06 report. Line 114 import-in-template error has no remedy, and its 'at line N' is block-relative (lineNum from regionContent split at line 108). Tests substring-match the leading phrase and file names, so appending a remedy is safe. Drop the block-relative number or compute the file line from the match offset"
     }
   ]
 }

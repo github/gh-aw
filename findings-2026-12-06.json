@@ -1,0 +1,72 @@
+{
+  "date": "2026-12-06",
+  "run_id": "47662380157",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/guides/safe-rollout.md",
+      "docs/src/content/docs/blog/2026-01-13-meet-the-workflows-campaigns.md"
+    ],
+    "cli": [
+      "gh aw (root help)",
+      "gh aw compile",
+      "gh aw run"
+    ],
+    "messages": [
+      ".github/workflows/refiner.md",
+      ".github/workflows/refactoring-cadence.md"
+    ],
+    "validation": [
+      "pkg/workflow/template_validation.go (pre-sampled template_include_validation_test.go is a test file, not user-facing)"
+    ]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "refactoring-cadence.md run-success (line 42) says 'has finished its analysis', which is true on the noop and issue paths",
+    "template_validation.go placeholder error (line 156) names the fix and gives a corrected example",
+    "safe-rollout.md line 15 separates staged mode from shadow evaluation in one sentence"
+  ],
+  "single_file_improvements": [
+    {
+      "file": ".github/workflows/refiner.md",
+      "priority": "high",
+      "issue": "run-success (line 36) says 'has created a PR' but fires on comment-only and malicious-code-stop runs (notify_comment_error.cjs:303-307 keys off agent conclusion). run-failure (line 37) doubles 'failed' because {status} defaults to 'failed' (notify_comment_error.cjs:114)"
+    },
+    {
+      "file": "pkg/workflow/template_validation.go",
+      "priority": "medium",
+      "issue": "Line 114 import-in-template error gives no remedy. Its 'at line N' counts from the start of the template block (regionContent split at line 108), not from the workflow file"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-01-13-meet-the-workflows-campaigns.md",
+      "priority": "medium",
+      "issue": "Merge counts appear twice (bullets lines 31-32, prose lines 34 and 36). Workflow Health Manager named at line 38 with no intro or link. Line 36 'perfect causal chain attribution' overclaims. Line 40 lists epic issues and deadline management that the post does not show"
+    }
+  ],
+  "observations_not_tasked": [
+    {
+      "file": "docs/src/content/docs/guides/safe-rollout.md (lines 29, 39, 41, 45)",
+      "note": "Same thing is called evaluation surface, shadow target and shadow repository. Pick one term. Overlaps pending 2026-11-28 Task 2 on this file, so not re-proposed"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-01-13-meet-the-workflows-campaigns.md (lines 14-16)",
+      "note": "Commented-out next link left in frontmatter. Remove if the post is final"
+    },
+    {
+      "file": ".github/workflows/refactoring-cadence.md (line 43)",
+      "note": "run-failure has the same failed-failed doubling as refiner. Fix with the same message pattern. Not tasked to keep two tasks"
+    },
+    {
+      "file": "cmd/gh-aw/main.go (lines 891, 930)",
+      "note": "--allow-experimental and --approve flag help are single long lines of 40-60 words. Same class as the tracked --dry-run item"
+    },
+    {
+      "file": "root help (main.txt lines 42, 61)",
+      "note": "AW and ASTs (lint) and AWF (models) are undefined in the CLI"
+    }
+  ],
+  "tasks_proposed": [
+    ".github/workflows/refiner.md",
+    "pkg/workflow/template_validation.go"
+  ],
+  "caveats": "No repository files edited except delight memory. No tests run, no workflows compiled or dispatched. Validation sample was a test file, so template_validation.go was substituted. Run-success behavior is from code reading of notify_comment_error.cjs, not a live run. Campaigns line numbers from grep on the file."
+}
