@@ -66,9 +66,9 @@ function rustProjectLayout(workspace) {
  * Inline projects prevent Cargo metadata/build-script execution. An empty PATH and environment
  * also prevent rust-analyzer's toolchain probes from finding rustup, cargo, rustc or wrappers.
  * These settings require the outer offline, read-only MCP container; they are not a sandbox.
- * @param {string} root @param {string[]} anchors @param {string[]} exclude
+ * @param {string} root @param {string[]} anchors @param {string[]} exclude @param {boolean} [reloadInlineProject]
  */
-function rustInitializationOptions(root, anchors, exclude) {
+function rustInitializationOptions(root, anchors, exclude, reloadInlineProject = false) {
   return {
     linkedProjects: [
       {
@@ -84,7 +84,7 @@ function rustInitializationOptions(root, anchors, exclude) {
         })),
       },
     ],
-    cargo: { autoreload: false, buildScripts: { enable: false }, sysroot: null },
+    cargo: { autoreload: reloadInlineProject, buildScripts: { enable: false }, sysroot: null },
     procMacro: { enable: false },
     checkOnSave: false,
     workspace: { discoverConfig: null },
@@ -178,7 +178,9 @@ async function openRustProject(workspace = "/workspace", toolRoot = "/rust", scr
     cwd: scratch,
     env: rustEnvironment(scratch),
     rootUri: pathToFileURL(root).href,
-    initializationOptions: rustInitializationOptions(root, anchors, exclude),
+    // The first crate graph can precede VFS loading. Let rust-analyzer rebuild the
+    // graph from the same inline project when its root modules arrive.
+    initializationOptions: rustInitializationOptions(root, anchors, exclude, true),
     experimentalCapabilities: { serverStatusNotification: true },
     onNotification: (method, params) => {
       if (method === "experimental/serverStatus" && isRecord(params)) {

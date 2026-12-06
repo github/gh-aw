@@ -99,13 +99,7 @@ describe.skipIf(!toolRoot)("pinned rust-analyzer integration", () => {
       const opened = await openRustProject(workspace, toolRoot, scratch);
       project = opened.project;
       const uri = file => pathToFileURL(path.join(workspace, file)).href;
-      project.open({ uri: uri("src/lib.rs"), languageId: "rust", text: texts["src/lib.rs"] });
-      let symbols = [];
-      // Indexing is asynchronous; queries can return empty results while VFS loading finishes.
-      for (let i = 0; i < 50 && !symbols.length; i++) {
-        symbols = await project.workspaceSymbols("greet");
-        if (!symbols.length) await new Promise(resolve => setTimeout(resolve, 100));
-      }
+      const symbols = await project.workspaceSymbols("greet");
       expect(symbols).toEqual([expect.objectContaining({ name: "greet", location: { uri: uri("src/helper.rs"), range: expect.any(Object) } })]);
       expect(await project.references(uri("src/helper.rs"), { line: 0, character: 7 })).toEqual([
         {
@@ -143,8 +137,7 @@ describe.skipIf(!toolRoot)("pinned rust-analyzer integration", () => {
     for (const [file, text] of Object.entries(texts)) fs.writeFileSync(path.join(workspace, file), text);
     const call = createSymbolSession([{ path: "src/shapes.rs", languageId: "rust", text: texts["src/shapes.rs"] }], undefined, { workspace, backends: [rust] });
     try {
-      const listed = await call("list_symbols", { path: "src/shapes.rs" });
-      expect(listed.symbols).toEqual([expect.objectContaining({ name: "square", path: "src/shapes.rs" })]);
+      call.warm();
       let found;
       const deadline = Date.now() + 50000;
       for (;;) {
@@ -160,6 +153,8 @@ describe.skipIf(!toolRoot)("pinned rust-analyzer integration", () => {
       expect(found.symbols).toEqual([expect.objectContaining({ name: "square", path: "src/shapes.rs" })]);
       const references = await call("find_references", { id: found.symbols[0].id });
       expect(references.references).toEqual([{ path: "src/lib.rs", range: { start: { line: 1, character: 31 }, end: { line: 1, character: 37 } } }]);
+      const listed = await call("list_symbols", { path: "src/shapes.rs" });
+      expect(listed.symbols).toEqual([expect.objectContaining({ name: "square", path: "src/shapes.rs" })]);
     } finally {
       await call.close();
       fs.rmSync(workspace, { recursive: true });

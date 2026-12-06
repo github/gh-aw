@@ -270,7 +270,7 @@ Java uses the pinned JDT LS and private JDK. The MCP backend indexes source root
 
 Python uses pinned, integrity-verified Pyright with subprocesses disabled. It retains only file metadata between queries and reads edits from the live checkout. A query fails if synchronization exceeds 50,000 directory entries, 2,000 changed files, or 8 MiB of changed source.
 
-Rust uses a SHA-256-pinned rust-analyzer release on Linux x64 runners. It indexes up to eight local crate roots without loading Cargo metadata, build scripts, procedural macros, checks, or `rust-analyzer.toml`. Standard-library, dependency, and cross-crate resolution are not available. New Rust files appear in workspace queries only after the MCP server restarts.
+Rust uses a SHA-256-pinned rust-analyzer release on Linux x64 runners. It indexes up to eight local crate roots from a fixed inline project and waits for the crate graph to load before serving workspace queries. It does not load Cargo metadata, build scripts, procedural macros, checks, or `rust-analyzer.toml`. Standard-library, dependency, and cross-crate resolution are not available. New Rust files appear in workspace queries only after the MCP server restarts.
 
 ## Tool Timeout Configuration
 
