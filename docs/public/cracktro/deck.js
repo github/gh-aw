@@ -4160,7 +4160,7 @@
   .active .wlc-say { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .9s; }
   .wlc.fin .wlc-say { color: #f0f6fc; font-weight: 700; }
 
-  /* --- enterprise operations: OpenTelemetry, governance, infrastructure (shared static visuals from ops-visuals.js) --- */
+  /* --- enterprise operations: governance, infrastructure (shared static visuals from ops-visuals.js) --- */
   .ops { --lg: #79c0ff; }
   .ops-tag { position: absolute; left: 110px; right: 110px; top: 252px; font: 500 28px/1.3 var(--sans); color: #9198a1; opacity: 0; }
   .ops-tag b { color: #f0f6fc; font-weight: 700; }
@@ -4211,6 +4211,35 @@
   .xcap span { padding: 6px 12px; border-radius: 99px; border: 1.5px solid #3d444d; background: #161b22; font-size: 16px; color: #c9d1d9; white-space: nowrap; }
   .active .xcap { animation: rise .7s cubic-bezier(.2,.9,.2,1) both 1.2s; }
   .dtr, .gap, .otb, .whg, .asb { --lg: #79c0ff; }
+  /* --- OpenTelemetry: runs stream spans to your collector (stepped; data-step 0..3) --- */
+  .otx { --lg: #79c0ff; }
+  .otx .slide-head h2 { font-size: 96px; }
+  .otx .otx-v { opacity: 0; transition: opacity .45s; }
+  .otx .otx-v.on { opacity: 1; }
+  .otx .otx-ok { fill: #79c0ff; font-size: 15px; }
+  .otx .otx-src { font-size: 15px; transition: fill .45s; }
+  .otx .otx-row.live .otx-src { fill: #79c0ff; }
+  .otx .otx-row.live > rect.card { stroke: #4493f8; }
+  .otx .otx-chip { fill: #0d1117; stroke: #3d444d; stroke-width: 1.5; }
+  .otx .otx-chipt { font-size: 15px; }
+  .otx .otx-loc { stroke-width: 2; stroke-dasharray: 4 6; }
+  .otx .otx-way { stroke: #3d444d; stroke-width: 2; stroke-dasharray: 4 8; opacity: .5; transition: stroke .45s, opacity .45s; }
+  .otx .otx-way.live { stroke: #4493f8; stroke-width: 3; stroke-dasharray: none; opacity: 1; }
+  .otx .otx-way.cut { stroke: #ffa657; stroke-width: 2.5; stroke-dasharray: 10 8; opacity: .8; }
+  .otx .otx-wire { font-size: 15px; }
+  .otx .otx-mine { stroke: #4493f8; stroke-dasharray: 12 8; }
+  .otx .otx-colb { fill: color-mix(in srgb, #4493f8 12%, #0d1117); stroke: #4493f8; stroke-width: 2.5; transition: stroke .45s; }
+  .otx[data-step="0"] .otx-col, .otx[data-step="0"] .otx-out { opacity: .35; }
+  .otx[data-step="3"] .otx-colb { stroke: #ffa657; stroke-dasharray: 10 8; fill: #161b22; }
+  .otx[data-step="3"] .otx-col .t { text-decoration: line-through; fill: #9198a1; }
+  .otx .otx-col, .otx .otx-out { transition: opacity .45s; }
+  .otx .otx-down { fill: #ffa657; font: 700 18px var(--mono); }
+  .otx[data-step="2"] .otx-alert { stroke: #ffa657; }
+  .otx .otx-cfg2 { font-size: 16px; }
+  .otx .otx-pk { opacity: 0; }
+  .otx .otx-x { fill: #ffa657; font: 800 30px var(--sans); opacity: 0; transition: opacity .3s; }
+  .otx-say { position: absolute; left: 110px; right: 110px; top: 1004px; margin: 0; font: 600 30px/1.25 var(--sans); color: #f0f6fc; opacity: 0; }
+  .active .otx-say { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .9s; }
   .gap .slide-head h2 { font-size: 100px; }
   .xsv .ttl { transform-box: fill-box; transform-origin: left center; }
   .xsv .mrp-c { fill: #e6edf3; font: 500 22px var(--mono); }
@@ -21837,11 +21866,155 @@
     });
   };
 
-  // Enterprise operations: three static slides whose diagrams come from ops-visuals.js, the same source the
-  // docs landing page renders, so the deck and the site show one picture of observability, governance and infrastructure.
-  for (const s of [
-    {
-      key: "observability",
+  // OpenTelemetry: synthetic runs record spans locally; one frontmatter block, then one organisation default, streams
+  // them over OTLP/HTTP into the collector you run, where credits are charted and alerted on; an outage never fails a run
+  {
+    resetIndex();
+    const BLUE = "#4493f8",
+      ORANGE = "#ffa657",
+      GREY = "#656c76";
+    // [workflow, step it starts exporting (Infinity: never), config source once exporting, AI credits]
+    const RUNS = [
+      ["triage.lock.yml", 1, "frontmatter endpoint", 3.4],
+      ["docs-fixer.lock.yml", 2, "org default", 9.6],
+      ["ci-doctor.lock.yml", 2, "org default", 2.2],
+      ["release-notes.lock.yml", Infinity, "otlp: false · opted out", 0],
+    ];
+    const rowY = i => 150 + i * 106,
+      CX = 940,
+      CY = 300,
+      EDGE = 900;
+    const CONFIG = [
+      ["no observability config", "spans stay in the run, mirrored to otel.jsonl"],
+      ["triage.md · observability.otlp.endpoint", "url and Authorization header from secrets"],
+      ["org GH_AW_DEFAULT_OTLP_ENDPOINT + GH_AW_DEFAULT_OTLP_HEADERS", "every workflow without its own config · otlp: false opts out"],
+      ["collector unreachable", "export error logged · otel.jsonl kept · run conclusion unchanged"],
+    ];
+    const SAY = [
+      "Every run already records spans, but they stay inside the run.",
+      "One frontmatter block sends a workflow's traces to your collector.",
+      "One organization default turns it on for every workflow that hasn't opted out.",
+      "Collector down? The export fails quietly and the run still succeeds.",
+    ];
+    const ALT = [
+      "Illustrative: four workflow runs record spans locally in otel.jsonl; nothing leaves GitHub Actions.",
+      "Illustrative: triage sets an OTLP endpoint in frontmatter, so only its spans cross into your collector, which charts 3.4 AI credits.",
+      "Illustrative: an organization default endpoint streams every workflow except one that opted out; your collector charts credits and alerts on docs-fixer at 9.6, over a threshold of 8.",
+      "Illustrative: your collector is unreachable; spans stop at your boundary, the export error is logged, and every run still shows succeeded.",
+    ];
+    let g = `<text class="k" x="1700" y="14" text-anchor="end">illustrative · synthetic runs and credits</text>`;
+    // GitHub Actions side
+    g += `<rect class="card" x="0" y="40" width="640" height="520" rx="16"/><text class="k" x="28" y="80" style="fill:${BLUE}">github actions · your runs</text>`;
+    RUNS.forEach(([name], i) => {
+      const y = rowY(i);
+      g += `<g class="otx-row" data-i="${i}"><rect class="card" x="20" y="${y - 44}" width="600" height="88" rx="12"/>`;
+      g += `<text class="m" x="44" y="${y - 8}" style="fill:#f0f6fc">${xEsc(name)}</text>`;
+      g += `<text class="otx-ok" x="44" y="${y + 24}">✓ succeeded</text><text class="otx-src" x="200" y="${y + 24}"></text>`;
+      g += `<path class="ln otx-loc" d="M392 ${y} H466"/><rect class="otx-chip" x="466" y="${y - 20}" width="138" height="40" rx="8"/><text class="otx-chipt" x="535" y="${y + 6}" text-anchor="middle">otel.jsonl</text></g>`;
+    });
+    // your boundary: collector, chart and alert
+    g += `<rect class="card otx-mine" x="${EDGE}" y="40" width="800" height="520" rx="16"/><text class="k" x="${EDGE + 28}" y="80" style="fill:${BLUE}">your boundary</text>`;
+    RUNS.forEach((_, i) => {
+      const y = rowY(i);
+      g += `<path class="ln otx-way" data-i="${i}" d="M604 ${y} C760 ${y} 780 ${CY} ${CX} ${CY}"/>`;
+    });
+    g += `<text class="otx-wire" x="${EDGE - 20}" y="580" text-anchor="end">OTLP/HTTP · JSON</text>`;
+    g += `<g class="otx-col"><rect class="otx-colb" x="${CX}" y="${CY - 80}" width="300" height="160" rx="14"/><text class="t" x="${CX + 24}" y="${CY - 30}">your collector</text><text x="${CX + 24}" y="${CY + 2}">OTLP receiver</text>`;
+    g += `<text class="otx-v m" data-f="1" data-t="3" x="${CX + 24}" y="${CY + 50}">headers ••••• masked</text><text class="otx-v otx-down" data-f="3" x="${CX + 24}" y="${CY + 50}">✗ unreachable</text></g>`;
+    g += `<path class="ln otx-out" d="M${CX + 300} ${CY} H1262 V190 H1288"/><path class="ln otx-out" d="M1262 ${CY} V425 H1288"/>`;
+    // AI credits per workflow, in your backend
+    const BX = 1450,
+      PER = 200 / 12,
+      LIM = BX + 8 * PER;
+    g += `<rect class="card" x="1288" y="70" width="392" height="262" rx="14"/><text class="k" x="1312" y="106" style="fill:${BLUE}">ai credits per run</text>`;
+    g += `<g class="otx-v" data-f="2"><path class="ln dash" d="M${LIM} 122 V316" style="stroke:${ORANGE};stroke-width:2"/><text x="${LIM}" y="106" text-anchor="middle" style="fill:${ORANGE};font-size:14px">alert ≥ 8</text></g>`;
+    RUNS.forEach(([name, from, , aic], i) => {
+      const y = 150 + i * 44,
+        short = name.replace(".lock.yml", "");
+      g += `<text x="1312" y="${y + 6}" style="font-size:15px">${xEsc(short)}</text>`;
+      if (from === Infinity) g += `<text class="otx-v" data-f="2" x="${BX}" y="${y + 6}" style="font-size:15px">not exported</text>`;
+      else
+        g += `<g class="otx-v" data-f="${from}"><rect class="otx-bar" x="${BX}" y="${y - 12}" width="${aic * PER}" height="22" rx="4" fill="${aic > 8 ? ORANGE : BLUE}"/><text class="m" x="${BX + aic * PER + 8}" y="${y + 6}" style="font-size:15px">${aic}</text></g>`;
+    });
+    g += `<text class="otx-v" data-t="1" x="${BX}" y="156" style="font-size:15px">no data yet</text>`;
+    g += `<rect class="card otx-alert" x="1288" y="370" width="392" height="110" rx="14"/>`;
+    g += `<text class="otx-v" data-t="2" x="1312" y="432" style="font-size:15px">alerts · none yet</text>`;
+    g += `<g class="otx-v" data-f="2"><text class="m" x="1312" y="414" style="fill:${ORANGE};font-weight:700">▲ alert · docs-fixer</text><text x="1312" y="448">9.6 credits in one run, over 8</text></g>`;
+    // config in force at this step
+    g += `<rect class="card" x="0" y="596" width="1700" height="96" rx="14"/><text class="k" x="28" y="632" style="fill:${BLUE}">config</text>`;
+    g += `<text class="m otx-cfg" x="28" y="670" style="fill:#f0f6fc"></text><text class="otx-cfg2" x="1672" y="670" text-anchor="end"></text>`;
+    const svg = xSvg(g);
+    svg.setAttribute("role", "img");
+    // marks where an outage stops each exporting run's packets: the edge of your boundary
+    const ways = [...svg.querySelectorAll(".otx-way")].map(p => {
+      const i = +p.dataset.i;
+      return { p, i, len: 0, cut: 0, dots: [0, 1, 2].map(() => svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "circle"))) };
+    });
+    const locs = [...svg.querySelectorAll(".otx-loc")].map((p, i) => ({ p, i, len: 0, dot: svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "circle")) }));
+    [...ways.flatMap(w => w.dots), ...locs.map(l => l.dot)].forEach(c => {
+      c.setAttribute("r", 8);
+      c.setAttribute("class", "otx-pk");
+    });
+    const xs = RUNS.map((_, i) =>
+      svg.appendChild(
+        Object.assign(document.createElementNS("http://www.w3.org/2000/svg", "text"), {
+          textContent: "✗",
+        })
+      )
+    );
+    xs.forEach(x => {
+      x.setAttribute("class", "otx-x");
+      x.setAttribute("text-anchor", "middle");
+    });
+    const rows = [...svg.querySelectorAll(".otx-row")],
+      vis = [...svg.querySelectorAll(".otx-v")],
+      cfg = svg.querySelector(".otx-cfg"),
+      cfg2 = svg.querySelector(".otx-cfg2"),
+      say = h("p", { class: "otx-say" });
+    let step = 0;
+    const exporting = (i, k) => k >= RUNS[i][1];
+    const set = k => {
+      step = k;
+      el.dataset.step = k;
+      vis.forEach(v => {
+        const f = v.dataset.f === undefined ? 0 : +v.dataset.f,
+          t = v.dataset.t === undefined ? Infinity : +v.dataset.t;
+        v.classList.toggle("on", f <= k && k < t);
+      });
+      rows.forEach((r, i) => {
+        const live = exporting(i, k),
+          out = RUNS[i][1] === Infinity && k >= 2;
+        r.classList.toggle("live", live);
+        r.querySelector(".otx-src").textContent = live ? (k === 3 ? "· export failed · logged" : `· ${RUNS[i][2]}`) : out ? `· ${RUNS[i][2]}` : "· local only";
+      });
+      ways.forEach(w => {
+        const live = exporting(w.i, k);
+        w.p.classList.toggle("live", live && k < 3);
+        w.p.classList.toggle("cut", live && k === 3);
+        xs[w.i].style.opacity = live && k === 3 ? 1 : 0;
+      });
+      cfg.textContent = CONFIG[k][0];
+      cfg2.textContent = CONFIG[k][1];
+      say.textContent = SAY[k];
+      svg.setAttribute("aria-label", ALT[k]);
+      if (CracktroDeck.reducedMotion() || !el.classList.contains("active")) clear();
+    };
+    const clear = () => [...ways.flatMap(w => w.dots), ...locs.map(l => l.dot)].forEach(c => (c.style.opacity = 0));
+    const at = (o, u) => {
+      o.len ||= o.p.getTotalLength();
+      return o.p.getPointAtLength(u * o.len);
+    };
+    const el = h(
+      "section",
+      { class: "slide otx" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Observability · OpenTelemetry"), h("h2", {}, letters("Your traces go to "), letters("your collector", "l-grad"))),
+      svg,
+      say
+    );
+    let t0 = 0;
+    slides.push({
+      id: "opentelemetry",
+      group: "enterprise",
       evidence: {
         kind: "markdown",
         title: "Documented organisation-wide OTLP defaults",
@@ -21862,20 +22035,74 @@
         mark: [103, 107, 110],
         note: "The OpenTelemetry reference: with GH_AW_DEFAULT_OTLP_* set at repository or organisation level, workflows without their own observability.otlp still export telemetry.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110",
+      
       },
-      color: "#4493f8",
-      kicker: "Observability",
-      head: [["OpenTelemetry", "l-grad"]],
-      tag: ["Traces and ", h("b", {}, "AI credit burn"), " stream to your OTLP backend."],
-      facts: [
-        ["Traces", "Job spans, firewall requests and MCP tool calls over OTLP/HTTP."],
-        ["AI credit burn", "Agent spans carry gh-aw.aic; conclusion flags max_ai_credits_exceeded."],
-        ["Secrets", "Collector headers stay in secrets, masked in logs."],
-      ],
-      own: [h("b", {}, "Your collector: "), "chart, alert and cap credits. Export errors never fail runs."],
       notes:
-        "What: An illustrative diagram, span bars and credit chart. Workflows export over OTLP/HTTP (the OpenTelemetry Protocol) to collectors you run, per workflow or as an organisation default, with masked secret headers. Spans carry firewall counts and AI credits; logs are opt-in.\nWhy: You can chart cost per workflow and alert on spikes in your own backend. A default endpoint without headers fails the agent job visibly; collector outages never fail the workflow. Defaults are cooperative, not locked policy.\nWhen: Configure it before you scale past a handful of workflows.",
-    },
+        "What: An illustrative, stepped diagram with synthetic runs and credits. Every run records spans locally (otel.jsonl). An observability.otlp endpoint in one workflow's frontmatter streams its spans over OTLP/HTTP (the OpenTelemetry Protocol) to a collector you run; an organisation default, GH_AW_DEFAULT_OTLP_ENDPOINT plus GH_AW_DEFAULT_OTLP_HEADERS, covers every workflow without its own config, and otlp: false opts out. Header secrets are masked.\nWhy: Agent spans carry AI credits (gh-aw.aic), so your own backend can chart cost per workflow and alert on spikes. A collector outage never fails a run; a default endpoint without headers fails the agent job visibly. Defaults are cooperative, not locked policy.\nWhen: Set the organisation default before you scale past a handful of workflows.",
+      el,
+      enter(dir) {
+        t0 = 0;
+        set(dir < 0 ? 3 : 0);
+      },
+      onNext() {
+        if (step >= 3) return false;
+        set(step + 1);
+        sfx.pop(step);
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        set(step - 1);
+        return true;
+      },
+      still() {
+        set(3);
+        clear();
+      },
+      tick(t) {
+        if (CracktroDeck.reducedMotion()) return;
+        if (!t0) t0 = t;
+        const e = t - t0,
+          P = 2100;
+        locs.forEach(l => {
+          const u = ((e + l.i * 530) % 1400) / 1400,
+            pt = at(l, u);
+          l.dot.setAttribute("cx", pt.x);
+          l.dot.setAttribute("cy", pt.y);
+          l.dot.style.opacity = u < 0.85 ? 0.7 : 0;
+          l.dot.style.fill = "#9198a1";
+        });
+        ways.forEach(w => {
+          const live = exporting(w.i, step);
+          if (live && !w.cut) {
+            w.len ||= w.p.getTotalLength();
+            let a = 0;
+            while (a < w.len && w.p.getPointAtLength(a).x < EDGE) a += 4;
+            w.cut = a / w.len;
+            const pt = w.p.getPointAtLength(a);
+            xs[w.i].setAttribute("x", pt.x);
+            xs[w.i].setAttribute("y", pt.y + 10);
+          }
+          w.dots.forEach((c, j) => {
+            if (!live) return (c.style.opacity = 0);
+            let u = ((e + w.i * 370 + (j * P) / 3) % P) / P;
+            const down = step === 3;
+            if (down && u > w.cut) return (c.style.opacity = 0);
+            const pt = at(w, u);
+            c.setAttribute("cx", pt.x);
+            c.setAttribute("cy", pt.y);
+            c.style.fill = down ? ORANGE : BLUE;
+            c.style.opacity = down ? Math.max(0, 1 - (u / w.cut) ** 4) : 1;
+          });
+        });
+      },
+    });
+  }
+  pushTracingSlide();
+
+  // Enterprise operations: static slides whose diagrams come from ops-visuals.js, the same source the docs
+  // landing page renders, so the deck and the site show one picture of governance and infrastructure.
+  for (const s of [
     {
       key: "governance",
       evidence: {
@@ -21946,7 +22173,6 @@
       h("div", { class: "ops-own" }, ...s.own)
     );
     slides.push({ group: "enterprise", evidence: s.evidence, notes: s.notes, el });
-    if (s.key === "observability") pushTracingSlide();
   }
 
   // GitHub App permissions: one App installed on selected repositories mints short-lived, scoped tokens; the agent reads,

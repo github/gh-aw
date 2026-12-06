@@ -2278,7 +2278,7 @@ YAML, IaC, runners, actions, enterprise controls, compile, show evidence
 - What about the controls enterprises already depend on?
 - Those stay in place, and the agent keeps running behind the firewall.
 
-### OpenTelemetry {#opentelemetry}
+### Your traces go to your collector {#opentelemetry}
 
 #### Notes
 
@@ -2286,18 +2286,26 @@ illustrative
 
 #### Summary
 
-Agentic workflows export OpenTelemetry traces to collectors you run, configured per workflow or as an organization default.
+Agentic workflows always record OpenTelemetry spans locally and can export them over OTLP to a collector you run, configured per workflow in frontmatter or once as an organization default; a collector outage never fails a run.
 
 #### Keywords
 
-OTel, OTLP, traces, telemetry, observability, collector, show evidence
+OTel, OTLP, OpenTelemetry, traces, spans, telemetry, observability, collector, otel.jsonl, observability.otlp, frontmatter endpoint, GH_AW_DEFAULT_OTLP_ENDPOINT, GH_AW_DEFAULT_OTLP_HEADERS, organization default, opt out, masked headers, AI credits, alerts, boundary map, show evidence
 
 #### Captions
 
-- On observability, agentic workflows speak OpenTelemetry.
-- They export traces to collectors you run yourself, not to someone else's backend.
-- Is that something teams configure workflow by workflow, then?
-- Either per workflow or as an organization default, whichever fits your team.
+- Every agentic workflow run already records OpenTelemetry spans to a local file. So where can those traces actually go?
+- Add an endpoint in the workflow frontmatter, and its spans stream to the collector you run, with the auth headers masked.
+- Do we have to edit every workflow to switch that on?
+- No. One organization default covers every workflow without its own config. And if your collector goes down, the export fails quietly and the run still succeeds.
+
+#### Visualization
+
+slide-type: diagram
+techniques: flow-diagram, bar-chart
+composition: single
+animation: staged-transition, ambient
+devices: annotation, highlight, direct-labels, reference-line, evidence-drill
 
 ### Distributed tracing {#distributed-tracing}
 
