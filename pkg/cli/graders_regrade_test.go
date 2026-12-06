@@ -247,13 +247,21 @@ func TestRegradeRuntimeFailureIsExplicit(t *testing.T) {
 	root := t.TempDir()
 	run := regradeTestRun(t, root, 1, regradeTestEvent)
 	t.Setenv("PATH", root)
-	results, err := regradeProcessedRuns(t.Context(), root, []ProcessedRun{run}, []graderRunDefinition{{ID: "loops", Source: "builtin"}})
+	results, err := regradeProcessedRuns(t.Context(), root, []ProcessedRun{run}, []graderRunDefinition{{
+		ID: "custom", Source: "inline", Script: "return 1",
+	}})
 	require.NoError(t, err)
 	var record map[string]any
 	require.NoError(t, json.Unmarshal(results[0].Results[0], &record))
 	assert.Equal(t, "error", record["status"])
 	assert.Contains(t, record["error"], "node is required")
 	assert.NotEmpty(t, record["implementation"])
+
+	results, err = regradeProcessedRuns(t.Context(), root, []ProcessedRun{run}, []graderRunDefinition{{ID: "loops", Source: "builtin"}})
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(results[0].Results[0], &record))
+	assert.Equal(t, "pass", record["status"])
+	assert.Equal(t, nativeGraderImplementationID, record["implementation"].(map[string]any)["id"])
 }
 
 func TestRegradeOriginalInvalidEvidenceExplicit(t *testing.T) {
@@ -286,6 +294,18 @@ func TestRegradeDefinitionProvenanceTracksChanges(t *testing.T) {
 	var out bytes.Buffer
 	require.NoError(t, json.NewEncoder(&out).Encode(third))
 	assert.NotContains(t, out.String(), "return 2")
+}
+
+func TestRegradeNativeRuntimeDigestTracksImplementation(t *testing.T) {
+	base := []byte("shared JavaScript runtime")
+	first := regradeRuntimeDigest(base, true, []byte("native source one"), 3)
+	changedSource := regradeRuntimeDigest(base, true, []byte("native source two"), 3)
+	changedVersion := regradeRuntimeDigest(base, true, []byte("native source one"), 4)
+	custom := regradeRuntimeDigest(base, false, []byte("native source one"), 3)
+	assert.NotEqual(t, first, changedSource)
+	assert.NotEqual(t, first, changedVersion)
+	assert.NotEqual(t, first, custom)
+	assert.Equal(t, custom, regradeRuntimeDigest(base, false, []byte("another native source"), 99))
 }
 
 func TestRegradeInfrastructureErrorsAreDeterministic(t *testing.T) {

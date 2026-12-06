@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os/exec"
 	"sort"
+	"strconv"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow"
@@ -75,6 +76,99 @@ func TestNativeBuiltinGradersMatchJavaScript(t *testing.T) {
 				{"type":"engine.retry","data":{"attempt":1},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":4}}
 			]`,
 		},
+		{
+			name: "input-null-and-command-fallback",
+			session: `[
+				{"type":"tool.execution_start","data":{"toolName":"bash","command":"go test"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":0}},
+				{"type":"tool.execution_complete","data":{"toolName":"bash","success":true},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":1}},
+				{"type":"tool.execution_start","data":{"toolName":"bash","input":null,"command":"go test"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":2}},
+				{"type":"tool.execution_complete","data":{"toolName":"bash","success":true},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":3}}
+			]`,
+		},
+		{
+			name: "idless-native-call-queue",
+			session: `[
+				{"type":"tool.execution_start","data":{"toolName":"view","input":{"path":"same"}},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":0}},
+				{"type":"tool.execution_complete","data":{"toolName":"view","success":true},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":1}},
+				{"type":"tool.execution_start","data":{"toolName":"view","input":{"path":"same"}},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":2}},
+				{"type":"tool.execution_complete","data":{"toolName":"view","success":true},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":3}}
+			]`,
+		},
+		{
+			name: "unmatched-gateway-requests",
+			session: `[
+				{"type":"mcp.rpc.request","data":{"serverName":"github","toolName":"search","method":"tools/call","rpcId":"r1"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":0}},
+				{"type":"mcp.rpc.request","data":{"serverName":"github","toolName":"search","method":"tools/call","rpcId":"r2"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":1}}
+			]`,
+		},
+		{
+			name: "prefixed-native-and-gateway",
+			session: `[
+				{"type":"tool.execution_start","data":{"toolName":"github-search","toolCallId":"native","input":{"query":"test"},"mcpServerName":"github","sessionId":"s1","agentId":"main"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":0}},
+				{"type":"tool.execution_complete","data":{"toolName":"github-search","toolCallId":"native","success":true,"sessionId":"s1","agentId":"main"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":1}},
+				{"type":"mcp.tool_call","data":{"serverName":"github","toolName":"search","rpcId":"gateway","status":"success"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":2}}
+			]`,
+		},
+		{
+			name: "numeric-rpc-id",
+			session: `[
+				{"type":"mcp.rpc.request","data":{"serverName":"github","toolName":"search","method":"tools/call","rpcId":1},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":0}},
+				{"type":"mcp.tool_call","data":{"serverName":"github","toolName":"search","rpcId":1,"status":"success"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":1}}
+			]`,
+		},
+		{
+			name: "non-tool-response-and-anonymous-tool-call",
+			session: `[
+				{"type":"mcp.rpc.request","data":{"serverName":"github","method":"tools/list","rpcId":"list"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":0}},
+				{"type":"mcp.rpc.request","data":{"serverName":"github","toolName":"search","method":"tools/call"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":1}},
+				{"type":"mcp.rpc.response","data":{"serverName":"github","rpcId":"list","status":"success"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":2}},
+				{"type":"mcp.rpc.response","data":{"serverName":"github","status":"error"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":3}}
+			]`,
+		},
+		{
+			name: "reused-anonymous-response-id",
+			session: `[
+				{"type":"mcp.rpc.request","data":{"serverName":"github","toolName":"search","method":"tools/call"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":0}},
+				{"type":"mcp.rpc.request","data":{"serverName":"github","toolName":"search","method":"tools/call"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":1}},
+				{"type":"mcp.rpc.response","data":{"serverName":"github","toolName":"search","rpcId":"same","status":"success"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":2}},
+				{"type":"mcp.rpc.response","data":{"serverName":"github","toolName":"search","rpcId":"same","status":"error"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":3}}
+			]`,
+		},
+		{
+			name: "out-of-order-anonymous-responses",
+			session: `[
+				{"type":"mcp.rpc.request","data":{"serverName":"github","toolName":"view","method":"tools/call"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":0}},
+				{"type":"mcp.rpc.request","data":{"serverName":"github","toolName":"edit","method":"tools/call"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":1}},
+				{"type":"mcp.rpc.response","data":{"serverName":"github","toolName":"edit","status":"success"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":2}},
+				{"type":"mcp.rpc.response","data":{"serverName":"github","toolName":"view","status":"error"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":3}}
+			]`,
+		},
+		{
+			name: "same-name-unrelated-gateway-failure",
+			session: `[
+				{"type":"tool.execution_start","data":{"toolName":"view","toolCallId":"native","input":{"path":"a"}},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":0}},
+				{"type":"tool.execution_complete","data":{"toolName":"view","toolCallId":"native","success":true},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":1}},
+				{"type":"mcp.tool_call","data":{"toolName":"view","toolCallId":"different","status":"error"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":2}}
+			]`,
+		},
+		{
+			name: "resumed-attempt-correlation-and-loop-scope",
+			session: `[
+				{"type":"harness.attempt","data":{"attempt":1,"attemptId":"harness:1","layer":"harness","strategy":"restart"},"provenance":{"component":"harness","phase":"agent","path":"agent.jsonl","index":0}},
+				{"type":"harness.attempt","data":{"attempt":2,"attemptId":"harness:2","layer":"harness","strategy":"resume"},"provenance":{"component":"harness","phase":"agent","path":"agent.jsonl","index":1}},
+				{"type":"tool.execution_start","data":{"toolName":"view","input":{"path":"same"},"sessionId":"s1"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":2,"attemptId":"harness:1"}},
+				{"type":"tool.execution_complete","data":{"toolName":"view","success":true,"sessionId":"s1"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":3,"attemptId":"harness:2"}}
+			]`,
+		},
+		{
+			name: "resumed-startup-attempt-correlation",
+			session: `[
+				{"type":"harness.attempt","data":{"attempt":1,"attemptId":"startup:1:harness:1","layer":"harness","strategy":"restart"},"provenance":{"component":"harness","phase":"agent","path":"agent.jsonl","index":0}},
+				{"type":"harness.attempt","data":{"attempt":2,"attemptId":"startup:1:harness:2","layer":"harness","strategy":"resume"},"provenance":{"component":"harness","phase":"agent","path":"agent.jsonl","index":1}},
+				{"type":"tool.execution_start","data":{"toolName":"view","input":{"path":"same"},"sessionId":"s1"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":2,"attemptId":"startup:1:harness:1"}},
+				{"type":"tool.execution_complete","data":{"toolName":"view","success":true,"sessionId":"s1"},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":3,"attemptId":"startup:1:harness:2"}}
+			]`,
+		},
 	}
 
 	definitions := nativeDefaultGraderDefinitions(t)
@@ -139,6 +233,33 @@ func TestNativeBuiltinGradersCoverDefaultRegistry(t *testing.T) {
 		implemented = append(implemented, id)
 	}
 	require.ElementsMatch(t, workflow.DefaultGraderIDs, implemented)
+}
+
+func TestNativeGatewayDeduplicationScalesLinearly(t *testing.T) {
+	const callCount = 20_000
+	events := make([]nativeSessionEvent, 0, callCount*3)
+	for index := 0; index < callCount; index++ {
+		id := strconv.Itoa(index)
+		provenance := map[string]any{"component": "agent", "phase": "agent", "path": "agent.jsonl"}
+		events = append(events,
+			nativeSessionEvent{
+				Type:       "tool.execution_start",
+				Data:       map[string]any{"toolName": "github-search", "toolCallId": id, "input": map[string]any{}, "mcpServerName": "github"},
+				Provenance: provenance,
+			},
+			nativeSessionEvent{
+				Type:       "tool.execution_complete",
+				Data:       map[string]any{"toolName": "github-search", "toolCallId": id, "success": true, "mcpServerName": "github"},
+				Provenance: provenance,
+			},
+			nativeSessionEvent{
+				Type:       "mcp.tool_call",
+				Data:       map[string]any{"serverName": "github", "toolName": "search", "rpcId": id, "status": "success"},
+				Provenance: provenance,
+			},
+		)
+	}
+	require.Len(t, nativeToolCalls(events), callCount)
 }
 
 func nativeDefaultGraderDefinitions(t *testing.T) []graderRunDefinition {

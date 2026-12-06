@@ -32,6 +32,9 @@ const (
 //go:embed graders_run.cjs
 var gradersRunScript []byte
 
+//go:embed graders_native.go
+var nativeGraderSource []byte
+
 type graderRunConfig struct {
 	Workflow string
 	GraderID string
