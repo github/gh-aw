@@ -155,6 +155,21 @@ describe("assessment preparation", () => {
     expect(log).toHaveBeenCalledWith(expect.stringMatching(/^::error::.*Missing detection context/));
   });
 
+  it.each([null, "{", "{}"])("does not prepare issue-artifact assessment without usable structured output (case %#)", content => {
+    if (content !== null) write("agent_output.json", content);
+    vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
+    vi.stubEnv("GH_AW_DETECTION_CONTINUE_ON_ERROR", "true");
+    expect(() => prepare()).toThrow(/Issue artifact publication requires readable, complete agent output/);
+  });
+
+  it("rejects complete issue-artifact evidence above the detector context budget", () => {
+    vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
+    const output = write("agent_output.json", JSON.stringify({ items: [{ type: "create_issue_artifact", artifact: { name: "Notes", body: "\u0001".repeat(12 * 1024) } }] }));
+    expect(fs.statSync(output).size).toBeLessThan(32 * 1024 * 1024);
+    expect(fs.statSync(output).size).toBeGreaterThan(64 * 1024);
+    expect(() => prepare()).toThrow(/Issue artifact publication requires readable, complete agent output/);
+  });
+
   it("clips warnings by code point and neutralizes both workflow-command syntaxes in annotations", () => {
     fs.mkdirSync(path.join(dir, "comment-memory"));
     for (let i = 0; i < 60; i++) fs.symlinkSync("missing", path.join(dir, "comment-memory", `a%##[\r\n☃${"é".repeat(30)}${i}.md`));

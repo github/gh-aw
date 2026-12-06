@@ -157,7 +157,7 @@ var freeformEvaluationParamNames = map[string]bool{
 //   - suggests the closest valid parameter (if a good match is found)
 //   - directs the user to the tool's --help output
 //   - for parameters that suggest freeform scenario evaluation (e.g. "prompt"),
-//     points to the ad hoc evaluation mode documented for the custom agent
+//     points to the ad hoc evaluation mode documented for the dispatcher skill
 //     instead of a generic "did you mean" suggestion
 func buildHelpfulParamError(toolName string, unknownParams []string, validParams []string) string {
 	var sb strings.Builder
@@ -168,7 +168,7 @@ func buildHelpfulParamError(toolName string, unknownParams []string, validParams
 		}
 		fmt.Fprintf(&sb, "Unknown parameter '%s'.", param)
 		if freeformEvaluationParamNames[normalizeParamName(param)] {
-			sb.WriteString(" The MCP tools operate on existing workflow files and do not accept a freeform prompt. For ad hoc scenario evaluation (persona walkthroughs, \"what workflow would you create for this scenario?\"), invoke the agentic-workflows custom agent directly in conversation mode; see the \"Ad Hoc Scenario Evaluation\" section of github-agentic-workflows.md.")
+			sb.WriteString(" The MCP tools operate on existing workflow files and do not accept a freeform prompt. For ad hoc scenario evaluation (persona walkthroughs, \"what workflow would you create for this scenario?\"), invoke the agentic-workflows skill in your coding-agent conversation; see the \"Ad Hoc Scenario Evaluation\" section of github-agentic-workflows.md.")
 		} else if suggestion := findSimilarParam(param, validParams); suggestion != "" {
 			fmt.Fprintf(&sb, " Did you mean '%s'?", suggestion)
 		}

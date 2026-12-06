@@ -64,10 +64,11 @@ func TestInitCommandWithSAMLForbidden(t *testing.T) {
 			require.Equal(t, []string{ghAWMarkdownFilesAPIURL, ghAWMarkdownFilesRawURL, ghAWMarkdownFilesAPIURL, ghAWMarkdownFilesRawURL}, requests)
 			for _, file := range []string{
 				".gitattributes", ".vscode/settings.json", bootstrapAgenticSkillPath,
-				bootstrapAgenticAgentPath, bootstrapMCPConfigPath, bootstrapCopilotSetupPath,
+				bootstrapMCPConfigPath, bootstrapCopilotSetupPath,
 			} {
 				require.FileExists(t, filepath.FromSlash(file))
 			}
+			require.NoFileExists(t, filepath.FromSlash(legacyDispatcherAgentPath))
 			skill, err := os.ReadFile(bootstrapAgenticSkillPath)
 			require.NoError(t, err)
 			require.Contains(t, string(skill), ".github/aw/create-agentic-workflow.md")

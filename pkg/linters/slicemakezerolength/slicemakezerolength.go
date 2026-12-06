@@ -54,7 +54,7 @@ func reportZeroLengthMakeBeforeRange(pass *analysis.Pass, n ast.Node, generatedF
 		}
 		for offset, stmt := range block.List[i+1:] {
 			j := i + 1 + offset
-			if rangeStmt, ok := unlabeledStmt(stmt).(*ast.RangeStmt); ok {
+			if rangeStmt, ok := astutil.UnlabeledStmt(stmt).(*ast.RangeStmt); ok {
 				if hasKnownRangeSize(pass, rangeStmt.X) && !containsReference(pass, rangeStmt.X, target) &&
 					appendsOneElement(pass, rangeStmt, target) && rangeExprUntouchedBy(pass, rangeStmt.X, block.List[i+1:j]) {
 					reportDiagnostic(pass, call, sliceType, rangeStmt.X, generatedFiles, noLintIndex)
@@ -65,18 +65,6 @@ func reportZeroLengthMakeBeforeRange(pass *analysis.Pass, n ast.Node, generatedF
 				break
 			}
 		}
-	}
-}
-
-// unlabeledStmt strips any labels (e.g. "outer:") from stmt so that labeled
-// range loops are analyzed the same way as unlabeled ones.
-func unlabeledStmt(stmt ast.Stmt) ast.Stmt {
-	for {
-		labeled, ok := stmt.(*ast.LabeledStmt)
-		if !ok {
-			return stmt
-		}
-		stmt = labeled.Stmt
 	}
 }
 

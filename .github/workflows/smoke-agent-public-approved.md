@@ -1,7 +1,7 @@
 ---
 private: true
 emoji: "🧪"
-description: Smoke test that validates assign-to-agent with the agentic-workflows custom agent
+description: Smoke test that validates assign-to-agent with the technical-doc-writer custom agent
 on:
   schedule: every 2 days
   slash_command:
@@ -51,29 +51,29 @@ safe-outputs:
     target: "*"
     max: 1
     allowed: [copilot]
-    custom-agent: agentic-workflows
+    custom-agent: technical-doc-writer
   add-comment:
     hide-older-comments: true
     max: 2
   messages:
     footer: "> 🤖 *Smoke test by [{workflow_name}]({run_url})*{ai_credits_suffix}{history_link}"
     run-started: "🤖 [{workflow_name}]({run_url}) is looking for a Smoke issue to assign..."
-    run-success: "✅ [{workflow_name}]({run_url}) completed. Issue assigned to the agentic-workflows agent."
+    run-success: "✅ [{workflow_name}]({run_url}) completed. Issue assigned to the technical-doc-writer agent."
     run-failure: "❌ [{workflow_name}]({run_url}) {status}. Check the logs for details."
 timeout-minutes: 10
 features:
   gh-aw-detection: false
 ---
 
-# Smoke Agent: assign-to-agent with agentic-workflows
+# Smoke Agent: assign-to-agent with technical-doc-writer
 
-This workflow validates that `assign-to-agent` works correctly with the `agentic-workflows` custom agent.
+This workflow validates that `assign-to-agent` works correctly with the `technical-doc-writer` custom agent.
 
 ## Instructions
 
 1. **Find a Smoke issue**: Use the GitHub MCP tools to search for an open issue in ${{ github.repository }} whose title starts with "Smoke". Use the search query: `is:issue is:open in:title Smoke repo:${{ github.repository }}`. Pick the first result.
 
-2. **Assign the issue**: Use the `assign_to_agent` safe-output tool to assign the issue to copilot using the `agentic-workflows` custom agent:
+2. **Assign the issue**: Use the `assign_to_agent` safe-output tool to assign the issue to copilot using the `technical-doc-writer` custom agent:
 
    ```json
    {

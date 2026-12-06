@@ -15,7 +15,7 @@ Every day, a workflow in this repository generates software personas and checks 
 
 ## Agent of the Day: Agent Persona Explorer
 
-[Agent Persona Explorer](https://github.com/github/gh-aw/blob/main/.github/workflows/agent-persona-explorer.md) runs once a day. Each run creates one issue titled "Agent Persona Exploration" with a Persona Overview and Key Findings section. Its frontmatter also runs an A/B experiment, `sub_agent_strategy_prefix_v1`, which compares a per-scenario sub-agent strategy with a batched one.
+[Agent Persona Explorer](https://github.com/github/gh-aw/blob/85e84e1b1056fa0aab725ac0f88270c95d3f47ed/.github/workflows/agent-persona-explorer.md) ran once a day at the time of this report. Each run created one issue titled "Agent Persona Exploration" with a Persona Overview and Key Findings section. Its frontmatter also ran an A/B experiment, `sub_agent_strategy_prefix_v1`, which compared a per-scenario sub-agent strategy with a batched one.
 
 This is the first time it has been featured. The rotation moves through active workflows from the least recently featured onward. The workflow ahead of it, `ace-editor`, was skipped. Its two most recent recorded runs, from July 31 and July 13, failed before executing, with zero turns and no outputs, so there was no live evidence to judge.
 
@@ -47,4 +47,4 @@ Across these three runs, the workflow took between 9 and 23 turns. The lever is 
 
 ## Try it
 
-Read the [workflow source](https://github.com/github/gh-aw/blob/main/.github/workflows/agent-persona-explorer.md) to see how the personas are chosen and how each run reports back. To build something similar, start at [github/gh-aw](https://github.com/github/gh-aw).
+Read the [workflow source at the time](https://github.com/github/gh-aw/blob/85e84e1b1056fa0aab725ac0f88270c95d3f47ed/.github/workflows/agent-persona-explorer.md) to see how the personas were chosen and how each run reported back. To build something similar, start at [github/gh-aw](https://github.com/github/gh-aw).

@@ -244,6 +244,14 @@ var ValidationConfig = map[string]TypeValidationConfig{
 			"repo":         {Type: "string", MaxLength: 256}, // Optional: target repository in format "owner/repo"
 		},
 	},
+	"create_issue_artifact": {
+		DefaultMax: 1,
+		Fields: map[string]FieldValidation{
+			"artifact":     {Required: true, Type: "object"},
+			"issue_number": {IssueNumberOrTemporaryID: true},
+			"repo":         {Type: "string", MaxLength: 256},
+		},
+	},
 	"update_issue": {
 		DefaultMax:       1,
 		CustomValidation: "requiresOneOf:status,title,body,labels,assignees,milestone,artifacts",

@@ -10,7 +10,26 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
+
+func TestFileTracker_RollbackDeletedUntrackedFile(t *testing.T) {
+	dir := t.TempDir()
+	chdirForTest(t, dir)
+	require.NoError(t, exec.Command("git", "init", "--quiet").Run())
+
+	path := filepath.Join(dir, "legacy.md")
+	require.NoError(t, os.WriteFile(path, []byte("legacy\n"), 0o644))
+	tracker := NewFileTracker()
+	tracker.TrackDeleted(path)
+	require.NoError(t, os.Remove(path))
+	require.NoError(t, tracker.StageAllFiles(false))
+	require.NoError(t, tracker.RollbackModifiedFiles(false))
+	content, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, "legacy\n", string(content))
+}
 
 func TestFileTracker_CreationAndTracking(t *testing.T) {
 	// Create a temporary directory for testing

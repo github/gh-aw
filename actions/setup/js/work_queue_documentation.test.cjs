@@ -135,11 +135,6 @@ describe("work-queue v5 documentation", () => {
       expect(dispatcher).toContain("Design, deploy, inspect or recover a Git-backed work queue: `.github/aw/work-queue.md`");
       expect(dispatcher).toContain("also load `.github/aw/work-queue.md` after the primary prompt");
     }
-    for (const file of [".github/agents/agentic-workflows.md", "pkg/cli/data/agentic_workflows_agent.md"]) {
-      const dispatcher = readRepositoryFile(file);
-      expect(dispatcher).toContain("https://raw.githubusercontent.com/github/gh-aw/main/.github/aw/work-queue.md");
-      expect(dispatcher).toContain("Also load it after the primary create/update/debug/upgrade prompt");
-    }
     const fallback = JSON.parse(readRepositoryFile("pkg/cli/data/agentic_workflows_fallback_aw_files.json"));
     expect(fallback).toContain("work-queue.md");
     expect(readRepositoryFile(".github/aw/patterns.md")).toContain("### Git-backed Work Queue");

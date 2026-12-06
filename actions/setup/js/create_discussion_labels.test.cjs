@@ -197,11 +197,11 @@ describe("create_discussion with labels", () => {
       ]
     );
     expect(result.success).toBe(true);
-    expect(result.temporaryIdMap.aw_discuss).toEqual({ repo: "test-owner/test-repo", number: 42 });
+    expect(result.temporaryIdMap.aw_discuss).toEqual({ repo: "test-owner/test-repo", number: 42, producerType: "create_discussion" });
     expect(consumer).toHaveBeenCalledTimes(2);
     expect(consumer.mock.calls[0][1]).toEqual({});
     expect(await consumer.mock.results[0].value).toEqual({ success: false, deferred: true });
-    expect(consumer.mock.calls[1][1]).toEqual({ aw_discuss: { repo: "test-owner/test-repo", number: 42 } });
+    expect(consumer.mock.calls[1][1]).toEqual({ aw_discuss: { repo: "test-owner/test-repo", number: 42, producerType: "create_discussion" } });
     expect(result.results).toHaveLength(2);
     expect(result.results[0]).toMatchObject({
       type: "add_comment",
