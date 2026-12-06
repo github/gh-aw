@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -14,7 +15,26 @@ const lspMCPSnapshot = constants.GhAwRootDirShell + "/lsp-mcp/snapshot.json"
 const lspMCPMinGatewayVersion = "v0.5.17"
 const isolatedLSPImage = "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f"
 
-var lspMCPTools = []string{"list_symbols", "get_symbol"}
+var lspMCPTools = []string{"list_symbols", "get_symbol", "find_symbol", "find_references"}
+
+var lspMCPCheckoutPathPattern = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
+
+// lspMCPWorkspaceMount mounts the live primary checkout read-only at /workspace for workspace symbol queries.
+func lspMCPWorkspaceMount(data *WorkflowData) (string, error) {
+	raw := strings.TrimSpace(NewCheckoutManager(data.CheckoutConfigs).GetCurrentCheckoutPath())
+	checkout := normalizeCurrentCheckoutPatchPath(raw)
+	if checkout == "" && raw != "" && raw != "." && raw != "./" {
+		return "", fmt.Errorf("tools.lsp.mcp requires the primary checkout path to stay inside the workspace (found %q)", raw)
+	}
+	if checkout != "" && (!lspMCPCheckoutPathPattern.MatchString(checkout) || strings.HasPrefix(checkout, "-")) {
+		return "", fmt.Errorf("tools.lsp.mcp requires a primary checkout path of letters, digits, '.', '_', '-', and '/' (found %q)", raw)
+	}
+	source := "${GITHUB_WORKSPACE}"
+	if checkout != "" {
+		source += "/" + checkout
+	}
+	return source + ":/workspace:ro", nil
+}
 
 func validateLSPMCPEngine(engine string) error {
 	switch engine {
@@ -62,6 +82,9 @@ func validateLSPMCPWorkflow(data *WorkflowData) error {
 			return errors.New("tools.lsp.mcp requires the built-in MCP gateway container and startup command")
 		}
 	}
+	if _, err := lspMCPWorkspaceMount(data); err != nil {
+		return err
+	}
 	version := effectiveMCPGatewayVersion(data)
 	if strings.EqualFold(version, "latest") || !versionAtLeast(version, string(constants.DefaultMCPGatewayVersion), lspMCPMinGatewayVersion) {
 		return fmt.Errorf("tools.lsp.mcp requires a pinned MCP Gateway version %s or newer", lspMCPMinGatewayVersion)
@@ -102,9 +125,13 @@ func (c *Compiler) generateLSPMCPSnapshotStep(yaml *strings.Builder, data *Workf
 	return nil
 }
 
-func renderLSPMCP(yaml *strings.Builder, isLast bool) error {
+func renderLSPMCP(yaml *strings.Builder, data *WorkflowData, isLast bool) error {
+	workspaceMount, err := lspMCPWorkspaceMount(data)
+	if err != nil {
+		return err
+	}
 	yaml.WriteString("              \"lsp\": {\n")
-	err := renderSharedMCPConfig(yaml, lspMCPServerName, map[string]any{
+	err = renderSharedMCPConfig(yaml, lspMCPServerName, map[string]any{
 		"type":           "stdio",
 		"container":      isolatedLSPImage,
 		"entrypoint":     "/usr/local/bin/node",
@@ -114,10 +141,11 @@ func renderLSPMCP(yaml *strings.Builder, isLast bool) error {
 			SetupActionDestinationShell + "/lsp_client.cjs:/runtime/lsp_client.cjs:ro",
 			lspMCPSnapshot + ":/snapshot.json:ro",
 			typescriptLSPDir + ":/typescript:ro",
+			workspaceMount,
 		},
 		"args": []any{
 			"--pull=never", "--network", "none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-			"--user=65532:65532", "--pids-limit=64", "--cpus=1", "--memory=512m", "--memory-swap=512m",
+			"--user=65532:65532", "--pids-limit=64", "--cpus=1", "--memory=1g", "--memory-swap=1g",
 			"--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=32m", "--workdir", "/tmp",
 		},
 		"allowed": lspMCPTools,

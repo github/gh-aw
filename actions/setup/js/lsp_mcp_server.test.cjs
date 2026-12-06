@@ -7,7 +7,7 @@ import { Readable, Writable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { createSymbolSession, documentSymbols, serve, MAX_FILE_BYTES } = require("./lsp_mcp_server.cjs");
+const { createSymbolSession, documentSymbols, findProjectAnchors, openTypeScriptProject, serve, MAX_FILE_BYTES } = require("./lsp_mcp_server.cjs");
 const { snapshotSources } = require("./lsp_mcp_snapshot.cjs");
 const source = { path: "src/app.ts", languageId: "typescript", text: "export class Example { check() { return true; } }" };
 const range = (start, end) => ({ start: { line: 0, character: start }, end: { line: 0, character: end } });
@@ -46,6 +46,8 @@ describe("read-only LSP MCP", () => {
     expect(list.result.tools.map(tool => [tool.name, tool.annotations.readOnlyHint])).toEqual([
       ["list_symbols", true],
       ["get_symbol", true],
+      ["find_symbol", true],
+      ["find_references", true],
     ]);
     const symbols = payload(read).symbols;
     expect(new Set(symbols.map(symbol => symbol.id)).size).toBe(3);
@@ -86,6 +88,118 @@ describe("read-only LSP MCP", () => {
     expect(last).toMatchObject({ next_offset: null, truncated: true });
     expect(last.symbols.at(-1).name).toBe("symbol499");
     expect((await call("get_symbol", { id: first.symbols[0].id })).symbol).toEqual(first.symbols[0]);
+  });
+
+  it("confines, filters, deduplicates, and pages workspace symbols and references from a warm project", async () => {
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-workspace-"));
+    try {
+      fs.mkdirSync(path.join(workspace, "src"));
+      fs.mkdirSync(path.join(workspace, "pkg"));
+      fs.mkdirSync(path.join(workspace, "node_modules/dep"), { recursive: true });
+      fs.writeFileSync(path.join(workspace, "tsconfig.json"), "{}");
+      fs.writeFileSync(path.join(workspace, "pkg/jsconfig.json"), "{}");
+      fs.writeFileSync(path.join(workspace, "src/app.ts"), "export class Example {\n  check() { return true; }\n}\n");
+      fs.writeFileSync(path.join(workspace, "src/types.d.ts"), "declare const Example: number;\n");
+      fs.writeFileSync(path.join(workspace, "pkg/use.js"), "new Example().check();\n");
+      fs.writeFileSync(path.join(workspace, "node_modules/dep/index.js"), "class Example {}\n");
+      const uri = relative => `file://${path.join(workspace, relative)}`;
+      const at = (relative, line, start, end) => ({ uri: uri(relative), range: { start: { line, character: start }, end: { line, character: end } } });
+      const opened = [];
+      const project = {
+        alive: () => true,
+        open: vi.fn(document => opened.push(path.relative(workspace, new URL(document.uri).pathname))),
+        change: vi.fn(document => opened.push(`~${path.relative(workspace, new URL(document.uri).pathname)}`)),
+        analyzed: vi.fn(async () => true),
+        closeDocument: vi.fn(),
+        workspaceSymbols: vi.fn(async query => [
+          { name: query, kind: 5, location: { uri: uri("src/app.ts"), range: { start: { line: 0, character: 0 }, end: { line: 2, character: 1 } } } },
+          { name: query, kind: 5, location: at("node_modules/dep/index.js", 0, 0, 16) },
+          { name: query, kind: 5, location: { uri: "file:///typescript/node_modules/typescript/lib/lib.d.ts", range: range(0, 1) } },
+          { name: query, kind: 5, location: at("src/app.ts", 99, 0, 1) },
+          ...Array.from({ length: 60 }, (_, i) => ({ name: `${query}${i}`, kind: 6, location: at("src/app.ts", 1, 2, 7) })),
+        ]),
+        references: vi.fn(async () => [at("pkg/use.js", 0, 4, 11), at("src/app.ts", 0, 13, 20), at("pkg/use.js", 0, 4, 11), { uri: "file:///etc/passwd", range: range(0, 1) }]),
+        close: vi.fn(async () => {}),
+      };
+      let fail = true;
+      const openProject = vi.fn(async () => {
+        if (fail) {
+          fail = false;
+          throw new Error("boom");
+        }
+        return { project, anchors: findProjectAnchors(workspace) };
+      });
+      expect(findProjectAnchors(workspace)).toEqual(["src/app.ts", "pkg/use.js"]);
+      const call = createSymbolSession([], undefined, { workspace, openProject });
+      call.warm();
+      for (const args of [{}, { query: "" }, { query: "x", path: "../src" }, { query: "x", path: "/etc" }, { query: "x", kind: 27 }, { query: "x", offset: -1 }, { query: "x\n" }, { query: "x", extra: 1 }]) {
+        await expect(call("find_symbol", args)).rejects.toThrow("Expected");
+      }
+      const found = await call("find_symbol", { query: "Example", path: "src/", kind: 5 });
+      expect(found).toMatchObject({ next_offset: null, truncated: false });
+      expect(found.symbols).toEqual([
+        {
+          id: expect.any(String),
+          path: "src/app.ts",
+          name: "Example",
+          kind: 5,
+          range: { start: { line: 0, character: 0 }, end: { line: 2, character: 1 } },
+          selectionRange: { start: { line: 0, character: 13 }, end: { line: 0, character: 20 } },
+        },
+      ]);
+      expect(project.workspaceSymbols).toHaveBeenCalledTimes(2);
+      expect(opened).toEqual(["src/app.ts", "pkg/use.js", "~src/app.ts", "~pkg/use.js"]);
+      expect(project.analyzed).toHaveBeenCalledTimes(2);
+      expect((await call("get_symbol", { id: found.symbols[0].id })).symbol).toEqual(found.symbols[0]);
+      const methods = await call("find_symbol", { query: "Example", kind: 6 });
+      expect(methods.symbols).toHaveLength(50);
+      expect((await call("find_symbol", { query: "Example", kind: 6, offset: methods.next_offset })).symbols).toHaveLength(10);
+      expect(project.workspaceSymbols).toHaveBeenCalledTimes(4);
+      const references = await call("find_references", { id: found.symbols[0].id });
+      expect(references).toEqual({
+        references: [
+          { path: "pkg/use.js", range: range(4, 11) },
+          { path: "src/app.ts", range: range(13, 20) },
+        ],
+        next_offset: null,
+        truncated: false,
+      });
+      expect(project.references).toHaveBeenCalledWith(uri("src/app.ts"), { line: 0, character: 13 });
+      await expect(call("find_references", { id: "00000000-0000-4000-8000-000000000000" })).rejects.toThrow("stale");
+      expect(openProject).toHaveBeenCalledTimes(2);
+      await call.close();
+      expect(project.close).toHaveBeenCalledOnce();
+    } finally {
+      fs.rmSync(workspace, { force: true, recursive: true });
+    }
+  });
+
+  it("returns a retryable error while the project loads and reuses the in-flight query on retry", async () => {
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-slow-"));
+    try {
+      fs.writeFileSync(path.join(workspace, "app.ts"), "export const Slow = 1;\n");
+      let release = () => {};
+      const loaded = new Promise(resolve => (release = resolve));
+      const project = {
+        alive: () => true,
+        open: vi.fn(),
+        change: vi.fn(),
+        analyzed: vi.fn(() => loaded.then(() => true)),
+        closeDocument: vi.fn(),
+        workspaceSymbols: vi.fn(async () => [{ name: "Slow", kind: 14, location: { uri: `file://${path.join(workspace, "app.ts")}`, range: range(13, 17) } }]),
+        references: vi.fn(async () => []),
+        close: vi.fn(async () => {}),
+      };
+      const call = createSymbolSession([], undefined, { workspace, openProject: async () => ({ project, anchors: ["app.ts"] }), callDeadlineMs: 20 });
+      call.warm();
+      await expect(call("find_symbol", { query: "Slow" })).rejects.toThrow("still loading the project; retry shortly");
+      release();
+      expect((await call("find_symbol", { query: "Slow" })).symbols).toMatchObject([{ path: "app.ts", name: "Slow" }]);
+      expect(project.workspaceSymbols).toHaveBeenCalledOnce();
+      await call.close();
+    } finally {
+      fs.rmSync(workspace, { force: true, recursive: true });
+    }
   });
 
   it("fails closed on oversized MCP frames without dispatching them", async () => {
@@ -130,3 +244,30 @@ it.skipIf(!pinnedModules)("queries the pinned TypeScript server without a worksp
     fs.rmSync(scratch, { force: true, recursive: true });
   }
 });
+
+it.skipIf(!pinnedModules)(
+  "finds workspace symbols and cross-file references with the pinned TypeScript server",
+  async () => {
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-workspace-"));
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-server-"));
+    try {
+      fs.mkdirSync(path.join(workspace, "src"));
+      fs.writeFileSync(path.join(workspace, "tsconfig.json"), '{"include":["src"]}');
+      fs.writeFileSync(path.join(workspace, "src/a.ts"), "export class Greeter {\n  greet(name: string) { return name; }\n}\n");
+      fs.writeFileSync(path.join(workspace, "src/b.ts"), 'import { Greeter } from "./a";\nnew Greeter().greet("x");\n');
+      const call = createSymbolSession([], undefined, { workspace, openProject: root => openTypeScriptProject(root, pinnedModules, scratch) });
+      call.warm();
+      try {
+        const { symbols } = await call("find_symbol", { query: "greet", kind: 6 });
+        expect(symbols.map(symbol => [symbol.path, symbol.name, symbol.selectionRange.start])).toEqual([["src/a.ts", "greet", { line: 1, character: 2 }]]);
+        expect((await call("find_references", { id: symbols[0].id })).references).toEqual([{ path: "src/b.ts", range: { start: { line: 1, character: 14 }, end: { line: 1, character: 19 } } }]);
+      } finally {
+        await call.close();
+      }
+    } finally {
+      fs.rmSync(workspace, { force: true, recursive: true });
+      fs.rmSync(scratch, { force: true, recursive: true });
+    }
+  },
+  60000
+);

@@ -9,6 +9,7 @@ const MAX_DEPTH = 64;
 const MAX_PROBES = 64;
 const MAX_REFERENCE_PROBES = 8;
 const DEFAULT_TIMEOUT_MS = 5000;
+const PROJECT_REQUEST_TIMEOUT_MS = 30000;
 const MAX_TIMEOUT_MS = 60000;
 const SHUTDOWN_GRACE_MS = 200;
 
@@ -216,8 +217,10 @@ function isProvider(value) {
 }
 
 /** @param {string} command @param {string[]} args @param {string | undefined} cwd
- * @param {NodeJS.ProcessEnv} env @param {number} timeoutMs */
-function launch(command, args, cwd, env, timeoutMs) {
+ * @param {NodeJS.ProcessEnv} env @param {number} timeoutMs
+ * @param {boolean} [persistent] apply the deadline and stream budgets per request instead of per process
+ * @param {(method: string, params: unknown) => void} [onNotification] */
+function launch(command, args, cwd, env, timeoutMs, persistent = false, onNotification = undefined) {
   const child = spawn(command, args, { cwd, env, shell: false, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
   /** @type {Map<number, {resolve: (value: unknown) => void, reject: (error: Error) => void}>} */
   const pending = new Map();
@@ -233,7 +236,7 @@ function launch(command, args, cwd, env, timeoutMs) {
   let bodyLength = 0;
   const decoder = new TextDecoder("utf-8", { fatal: true });
   const stopped = new Promise(resolve => child.once("exit", resolve));
-  const deadline = setTimeout(() => fail("LSP deadline exceeded"), timeoutMs);
+  const deadline = persistent ? undefined : setTimeout(() => fail("LSP deadline exceeded"), timeoutMs);
 
   /** @param {string} reason */
   function fail(reason) {
@@ -267,6 +270,8 @@ function launch(command, args, cwd, env, timeoutMs) {
       if (Object.hasOwn(message, "id")) {
         if (!Number.isSafeInteger(id) && !(typeof id === "string" && id.length <= 256)) throw new Error("Invalid LSP server request ID");
         send({ id, error: { code: -32601, message: "Method not supported" } });
+      } else if (onNotification) {
+        onNotification(method, message.params);
       }
       return;
     }
@@ -338,6 +343,13 @@ function launch(command, args, cwd, env, timeoutMs) {
   /** @param {string} method @param {object | undefined} [params] */
   function request(method, params) {
     const id = ++nextId;
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let timer;
+    if (persistent && !failure) {
+      stdoutBytes = 0;
+      messageCount = 0;
+      timer = setTimeout(() => fail("LSP request deadline exceeded"), timeoutMs);
+    }
     /** @type {Promise<unknown>} */
     const result = new Promise((resolve, reject) => {
       try {
@@ -347,6 +359,11 @@ function launch(command, args, cwd, env, timeoutMs) {
         reject(error);
       }
     });
+    if (timer)
+      result.then(
+        () => clearTimeout(timer),
+        () => clearTimeout(timer)
+      );
     return result;
   }
 
@@ -376,7 +393,7 @@ function launch(command, args, cwd, env, timeoutMs) {
     }
   }
 
-  return { request, notify, close };
+  return { request, notify, close, alive: () => !failure };
 }
 
 /**
@@ -556,4 +573,108 @@ async function collectLspDocumentSymbols({ command, args, cwd, env, uri, languag
   }
 }
 
-module.exports = { collectLspEvidence, collectLspDocumentSymbols };
+/** @param {unknown} value @returns {SymbolInformation[]} */
+function readWorkspaceSymbols(value) {
+  /** @type {SymbolInformation[]} */
+  const symbols = [];
+  for (const item of asArray(value)) {
+    if (!isRecord(item) || typeof item.name !== "string" || !isUInteger(item.kind) || !isRecord(item.location)) throw new Error("Invalid LSP workspace symbol");
+    // WorkspaceSymbol results may omit the range; they cannot be located without a resolve round trip.
+    if (!Object.hasOwn(item.location, "range")) continue;
+    /** @type {SymbolInformation} */
+    const symbol = { name: item.name, kind: item.kind, location: readLocation(item.location) };
+    if (typeof item.containerName === "string") symbol.containerName = item.containerName;
+    symbols.push(symbol);
+  }
+  return symbols;
+}
+
+/**
+ * Start one long-lived project server for workspace-wide symbol and reference queries.
+ * Each request has its own deadline and stream budget; a failed server stays failed.
+ * Returned locations are untrusted and must be confined by the caller.
+ * @param {{command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, rootUri: string, initializationOptions?: object, timeoutMs?: number}} options
+ */
+async function openLspProject({ command, args, cwd, env, rootUri, initializationOptions, timeoutMs = PROJECT_REQUEST_TIMEOUT_MS }) {
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMEOUT_MS) throw new Error("Invalid LSP request timeout");
+  /** @type {Set<string>} */
+  const diagnosed = new Set();
+  /** @type {Map<string, Set<() => void>>} */
+  const diagnosisWaiters = new Map();
+  const client = launch(command, args, cwd, env, timeoutMs, true, (method, params) => {
+    if (method !== "textDocument/publishDiagnostics" || !isRecord(params) || typeof params.uri !== "string") return;
+    diagnosed.add(params.uri);
+    for (const resolve of diagnosisWaiters.get(params.uri) ?? []) resolve();
+    diagnosisWaiters.delete(params.uri);
+  });
+  let initialized = false;
+  try {
+    const result = await client.request("initialize", {
+      processId: process.pid,
+      rootUri,
+      workspaceFolders: [{ uri: rootUri, name: "workspace" }],
+      capabilities: {
+        general: { positionEncodings: ["utf-16"] },
+        workspace: { symbol: {} },
+        textDocument: { references: {}, publishDiagnostics: {} },
+      },
+      initializationOptions,
+    });
+    if (!isRecord(result) || !isRecord(result.capabilities)) throw new Error("Invalid LSP capabilities");
+    client.notify("initialized", {});
+    initialized = true;
+    const { capabilities } = result;
+    if (capabilities.positionEncoding !== undefined && capabilities.positionEncoding !== "utf-16") throw new Error("Unsupported LSP position encoding");
+    if (!isProvider(capabilities.workspaceSymbolProvider) || !isProvider(capabilities.referencesProvider)) throw new Error("LSP workspace queries are unsupported");
+  } catch (error) {
+    await client.close(initialized, undefined);
+    throw error;
+  }
+  let version = 0;
+  return {
+    alive: client.alive,
+    /** @param {{uri: string, languageId: string, text: string}} document */
+    open({ uri, languageId, text }) {
+      diagnosed.delete(uri);
+      client.notify("textDocument/didOpen", { textDocument: { uri, languageId, version: ++version, text } });
+    },
+    /** @param {{uri: string, text: string}} document */
+    change({ uri, text }) {
+      diagnosed.delete(uri);
+      client.notify("textDocument/didChange", { textDocument: { uri, version: ++version }, contentChanges: [{ text }] });
+    },
+    /**
+     * Wait until the server publishes diagnostics for an opened document, which TypeScript does only after loading its project.
+     * @param {string} uri @param {number} waitMs @returns {Promise<boolean>}
+     */
+    analyzed(uri, waitMs) {
+      if (diagnosed.has(uri)) return Promise.resolve(true);
+      return new Promise(resolve => {
+        const waiters = diagnosisWaiters.get(uri) ?? new Set();
+        diagnosisWaiters.set(uri, waiters);
+        const done = () => {
+          clearTimeout(timer);
+          waiters.delete(done);
+          resolve(diagnosed.has(uri));
+        };
+        const timer = setTimeout(done, waitMs);
+        waiters.add(done);
+      });
+    },
+    /** @param {string} uri */
+    closeDocument(uri) {
+      client.notify("textDocument/didClose", { textDocument: { uri } });
+    },
+    /** @param {string} query */
+    async workspaceSymbols(query) {
+      return readWorkspaceSymbols(await client.request("workspace/symbol", { query }));
+    },
+    /** @param {string} uri @param {Position} position */
+    async references(uri, position) {
+      return asArray(await client.request("textDocument/references", { textDocument: { uri }, position, context: { includeDeclaration: false } })).map(readLocation);
+    },
+    close: () => client.close(initialized, undefined),
+  };
+}
+
+module.exports = { collectLspEvidence, collectLspDocumentSymbols, openLspProject };

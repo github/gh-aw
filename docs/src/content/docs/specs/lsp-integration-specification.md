@@ -7,7 +7,7 @@ sidebar:
 
 # LSP Integration Specification
 
-**Version**: 1.1.0<br />
+**Version**: 1.2.0<br />
 **Status**: Experimental draft<br />
 **Latest version**: [LSP Integration Specification](/gh-aw/specs/lsp-integration-specification/)<br />
 **Editors**: GitHub Agentic Workflows maintainers
@@ -18,7 +18,7 @@ GitHub Agentic Workflows uses Language Server Protocol (LSP) servers for three i
 
 ## Status of This Document
 
-This is a repository-maintained experimental draft, not a W3C Recommendation. Version 1.0.0 described the implementation at `ce91d6cf090`; version 1.1.0 adds the structural snapshot path filter contract. It does not define a new runtime. Versions follow semantic versioning: breaking requirements, compatible additions, and clarifications increment the major, minor, and patch components respectively.
+This is a repository-maintained experimental draft, not a W3C Recommendation. Version 1.0.0 described the implementation at `ce91d6cf090`; version 1.1.0 adds the structural snapshot path filter contract; version 1.2.0 adds read-only workspace symbol search and references. It does not define a new runtime. Versions follow semantic versioning: breaking requirements, compatible additions, and clarifications increment the major, minor, and patch components respectively.
 
 ## Table of Contents
 
@@ -73,16 +73,18 @@ The built-in TypeScript installer MUST use the bundled npm lockfile (`typescript
 
 **M2.** The compiler MUST capture the snapshot before agent execution. The capture MUST read selected Git-indexed paths from the primary checkout's worktree, not commit blobs, and it MUST NOT include untracked or secondary-checkout files. Capture accepts only the selected TypeScript (`.ts`, `.tsx`, `.mts`, `.cts`) and JavaScript (`.js`, `.jsx`, `.mjs`, `.cjs`) extensions. A source path is checkout-relative, at most 512 UTF-16 code units, with no empty, dot-prefixed, `node_modules`, or `vendor` components (dependency names are matched case-insensitively); control characters, backslashes, and colons are rejected. Guarded reads omit links and unreadable files. Files that are not valid UTF-8, contain NUL, match credential screening, or exceed 128 KiB MUST be omitted. Capture is capped at 2,000 files and 8 MiB of serialized snapshot data, with a 15-second enumeration deadline and a one-minute capture step timeout. Capture deadline or setup failure can fail the step; there is no best-effort activation guarantee for MCP.
 
-**M3.** The backend MUST use only the snapshot and packaged TypeScript tooling for symbol queries. The pinned container runs non-root, with networking disabled, a read-only root and read-only snapshot, runtime scripts, and tool mounts. It has bounded processes, CPU, memory, and temporary storage. It MUST NOT mount the live checkout or load project configuration, dependencies, or plugins. The compiler provides a conditional cleanup step for the temporary snapshot after gateway shutdown; it does not upload that snapshot as a workflow artifact. Cleanup is not secure erasure or guaranteed after runner loss. Filtering is not a secrecy guarantee: names, paths, and locations are deliberately returned to the agent and may reappear in logs or transcripts.
+**M3.** The backend MUST use only the snapshot and packaged TypeScript tooling for document-symbol queries, and only the read-only primary checkout mount plus packaged TypeScript tooling for workspace queries. The pinned container runs non-root, with networking disabled, a read-only root and read-only snapshot, checkout, runtime scripts, and tool mounts. It has bounded processes, CPU, memory, and temporary storage. The primary checkout (`checkout.path` when set) is mounted read-only at `/workspace`; the compiler MUST reject a checkout path that is absolute, escapes the workspace, or contains unsafe characters. Workspace queries may read `tsconfig.json`/`jsconfig.json` and type declarations from that mount, but local TypeScript plug-in loading is not enabled and no repository code is executed. The compiler provides a conditional cleanup step for the temporary snapshot after gateway shutdown; it does not upload that snapshot as a workflow artifact. Cleanup is not secure erasure or guaranteed after runner loss. Filtering is not a secrecy guarantee: names, paths, and locations are deliberately returned to the agent and may reappear in logs or transcripts.
 
 ### 4.2. Tools, identifiers, and results
 
-**M4.** The backend MUST advertise only `list_symbols` and `get_symbol`, annotated `readOnlyHint: true` and `openWorldHint: false`. It MUST NOT offer mutations, arbitrary command execution, workspace queries, or cross-file navigation. The backend opens one virtual document with no workspace root, disables automatic typings acquisition, and requests document symbols. It filters out locations for other documents and ranges that fall outside the captured document.
+**M4.** The backend MUST advertise only `list_symbols`, `get_symbol`, `find_symbol`, and `find_references`, annotated `readOnlyHint: true` and `openWorldHint: false`. It MUST NOT offer mutations or arbitrary command execution. Workspace-wide symbol search and cross-file references are permitted over the read-only checkout mount. For `list_symbols`, the backend opens one virtual document with no workspace root, disables automatic typings acquisition, requests document symbols, and filters out locations for other documents and ranges outside the captured document. For `find_symbol` and `find_references`, the backend starts one persistent language server per backend when the MCP process starts, before the agent harness, so project loading overlaps agent startup. It opens one anchor source per `tsconfig.json`/`jsconfig.json` project (at most 8) and waits for the project to finish loading before answering. A tool call MUST wait at most 40 seconds, below the gateway's default 60-second tool timeout; when the deadline passes, the call returns a retryable error while startup or the query continues, and a retry with the same arguments awaits that in-flight work instead of starting another query. Results MUST be confined to TypeScript or JavaScript source paths inside `/workspace` that satisfy the M2 path rules, with ranges valid for the current file text; other locations are dropped. Results are deduplicated, capped at 500, and paged by 50; references are sorted by path and position. A backend allows at most 128 workspace queries and 3 server starts; a crashed server is restarted on the next query within that budget. Workspace results reflect the live checkout, including edits made during the run, whereas `list_symbols` reflects the snapshot, so a snapshot ID's range can be stale relative to the checkout.
 
 | Tool | Arguments (no extra keys) | Decoded success payload |
 | --- | --- | --- |
 | `list_symbols` | `path`, optional integer `offset` in 0–500 (default 0) | `{symbols, next_offset, truncated}` with up to 50 entries; `next_offset` is null at the end. |
 | `get_symbol` | `id` | `{symbol}`, the same entry from the session index. |
+| `find_symbol` | `query` (1–256 UTF-16 code units, no control characters), optional checkout-relative `path` prefix, optional integer LSP symbol `kind` in 1–26, optional integer `offset` in 0–500 | `{symbols, next_offset, truncated}` with up to 50 entries from `workspace/symbol`; entries have IDs usable with `get_symbol` and `find_references` but no `parent_id`. |
+| `find_references` | `id` from `list_symbols` or `find_symbol`, optional integer `offset` in 0–500 | `{references, next_offset, truncated}` with up to 50 `{path, range}` entries from `textDocument/references`, including the declaration. |
 
 A symbol entry has `id`, `path`, `name`, `kind`, `range`, `selectionRange`, and optionally `parent_id`. Ranges use zero-based UTF-16 positions; `name` is sliced to at most 256 UTF-16 code units. Hierarchical entries are flattened parent before child. Flat entries use the same range for both range fields. A first lookup consumes one of at most 32 indexing attempts per backend, including failed attempts. A cached document reuses its result without another attempt. Up to 500 symbols are retained per document; `truncated` signals that collection hit that cap while walking entries, not merely that another page exists. An absent path or exhausted indexing budget is an error, not an empty successful page.
 
@@ -130,7 +132,7 @@ Use the applicable checks for the claimed class. An implementation MUST keep the
 | --- | --- | --- |
 | T-LSP-001 | C1–C5: validate defaults, legacy migration, language/engine gating, and separate overrides | `pkg/workflow/lsp_config_test.go`, `lsp_validation_test.go`, `pkg/cli/codemod_lsp_test.go` |
 | T-LSP-002 | M1–M3: pinned and isolated MCP wiring, feature independence, bounded tracked snapshot | `pkg/workflow/lsp_mcp_test.go`, Linux capture test in `actions/setup/js/lsp_mcp_server.test.cjs` |
-| T-LSP-003 | M4–M6: cache, pagination, stale IDs, malformed arguments, and oversized frame rejection | `actions/setup/js/lsp_mcp_server.test.cjs`; the pinned-server test additionally requires `GH_AW_TEST_TYPESCRIPT_LSP_MODULES` |
+| T-LSP-003 | M4–M6: cache, pagination, stale IDs, workspace confinement, project restart, malformed arguments, and oversized frame rejection | `actions/setup/js/lsp_mcp_server.test.cjs`; the pinned-server test additionally requires `GH_AW_TEST_TYPESCRIPT_LSP_MODULES` |
 | T-LSP-004 | S1–S3, S6: isolated job, per-language defaults, partial evidence, and capture/upload bounds | `pkg/workflow/compiler_lsp_structural_diffs_test.go`, `actions/setup/js/lsp_structural_analysis.test.cjs`, `lsp_structural_diff.integration.test.cjs` |
 | T-LSP-005 | S4–S5: reject spoofed, inconsistent, oversized, or masked evidence; compact the accepted report | `actions/setup/js/unified_session.test.cjs`, `lsp_structural_diff.test.cjs` |
 
@@ -155,13 +157,13 @@ tools:
 ---
 ```
 
-The agent can list snapshots of supported files and resolve returned IDs. It gets neither native LSP nor structural evidence from this declaration.
+The agent can list snapshots of supported files, resolve returned IDs, search workspace symbols, and find references in the read-only checkout. It gets neither native LSP nor structural evidence from this declaration.
 
 This backend exchange illustrates the two layers of a failed lookup. The JSON-RPC call succeeds in returning an MCP tool failure; the diagnostic is not nested JSON:
 
 ```jsonl
 {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"get_symbol","arguments":{"id":"01234567-1234-4321-8123-0123456789ab"}}}
-{"jsonrpc":"2.0","id":9,"result":{"isError":true,"content":[{"type":"text","text":"Unknown or stale symbol ID; call list_symbols again"}]}}
+{"jsonrpc":"2.0","id":9,"result":{"isError":true,"content":[{"type":"text","text":"Unknown or stale symbol ID; call list_symbols or find_symbol again"}]}}
 ```
 
 ### B. Model mapping and validation
@@ -181,11 +183,12 @@ states="$(mktemp -d "$TMPDIR/gh-aw-lsp-tlc.XXXXXX")"
 
 See `.github/aw/formal-methods.md` for installing the pinned validator. `LspIntegration.tla` maps consumer flags to `resolveLSPToolConfig`; `List`, `Get`, and `StartSession` abstract `createSymbolSession` and its cache and ID map; `Intake` and `Missing` abstract conclusion's trusted artifact route, size, validation and redaction gates, and spoof filtering. The TLC configuration explores all flag combinations in an eligible workflow, two files, two backend instances, two snapshot values, and report sizes below, at, and above an abstract budget. It checks `ConsumerGates` and `IndependentConsumers`, `IdScope` and `StableIdsAndSnapshot`, and `TrustedBoundedEvidence`, in addition to type invariants.
 
-The model assumes compiler-admitted flags, distinct IDs (abstract tuples, not UUID generation), and correctly evaluated provenance, validity, and redaction predicates. It models one successful index entry per file and no retries, pagination, or transport/resource exhaustion. Restart can keep the old snapshot; a new capture can select the current live value. An agent claim is dropped without affecting the trusted intake slot. This checks logical separation and safety, not job ordering, runner/container security, redaction efficacy, cryptographic properties, or liveness. There is no fairness or guaranteed progress: publication and indexing can fail or never occur. An exhausted finite exploration is not proof of the implementation.
+The model assumes compiler-admitted flags, distinct IDs (abstract tuples, not UUID generation), and correctly evaluated provenance, validity, and redaction predicates. It does not model `find_symbol` or `find_references`. It models one successful index entry per file and no retries, pagination, or transport/resource exhaustion. Restart can keep the old snapshot; a new capture can select the current live value. An agent claim is dropped without affecting the trusted intake slot. This checks logical separation and safety, not job ordering, runner/container security, redaction efficacy, cryptographic properties, or liveness. There is no fairness or guaranteed progress: publication and indexing can fail or never occur. An exhausted finite exploration is not proof of the implementation.
 
 ## 9. Change log
 
 | Version | Change |
 | --- | --- |
+| 1.2.0 | Relax M4 to allow `find_symbol` (`workspace/symbol`) and `find_references` (`textDocument/references`) over a read-only checkout mount, with eager server startup. |
 | 1.1.0 | Add checkout-relative include and exclude globs for structural snapshot capture. |
 | 1.0.0 | Initial experimental specification of the three consumers, TypeSpec contract, and bounded TLA+ model. |
