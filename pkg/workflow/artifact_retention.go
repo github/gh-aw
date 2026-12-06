@@ -68,7 +68,7 @@ func resolvedArtifactRetentionConfig(config *RepoConfig, data *WorkflowData) (*R
 // byte-for-byte intact. Matching configured mirrors covers their pinned versions.
 // Generated jobs use six-space step indentation; parse only upload steps so this
 // pass does not take over validation of unrelated workflow fields.
-func applyArtifactRetention(content string, config *RepoConfig) (string, error) {
+func applyArtifactRetention(content string, config *RepoConfig, fixedRetentionSteps ...string) (string, error) {
 	lines := strings.SplitAfter(content, "\n")
 	var result strings.Builder
 	inSteps := false
@@ -92,7 +92,7 @@ func applyArtifactRetention(content string, config *RepoConfig) (string, error) 
 			}
 			end++
 		}
-		step, err := applyStepArtifactRetention(lines[i:end], config)
+		step, err := applyStepArtifactRetention(lines[i:end], config, fixedRetentionSteps)
 		if err != nil {
 			return "", err
 		}
@@ -102,10 +102,10 @@ func applyArtifactRetention(content string, config *RepoConfig) (string, error) 
 	return result.String(), nil
 }
 
-func applyStepArtifactRetention(lines []string, config *RepoConfig) (string, error) {
-	// Only the complete compiler-owned diagnostic upload has a policy ceiling.
-	// An authored ID or name alone cannot bypass the normal retention policy.
-	if strings.TrimSpace(strings.Join(lines, "")) == strings.TrimSpace(enclaveDiagnosticsUploadStep()) {
+func applyStepArtifactRetention(lines []string, config *RepoConfig, fixedRetentionSteps []string) (string, error) {
+	// Match complete compiler-owned steps, not author-controlled names or IDs.
+	stepText := strings.TrimSpace(strings.Join(lines, ""))
+	if stepText == strings.TrimSpace(enclaveDiagnosticsUploadStep()) || slices.ContainsFunc(fixedRetentionSteps, func(fixed string) bool { return stepText == strings.TrimSpace(fixed) }) {
 		return strings.Join(lines, ""), nil
 	}
 	upload := false

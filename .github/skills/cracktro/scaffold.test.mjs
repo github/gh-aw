@@ -174,7 +174,12 @@ test("deck pages paint the first-paint loader before deferred scripts", () => {
     assert.doesNotMatch(html, /<script src=/, "classic scripts must be deferred so the loader paints first");
   }
   assert.ok(starter.includes(loaderBody("My <talk>")));
-  const title = /<p class="ld-title">([^<]*)<\/p>/.exec(page)[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  const title = /<p class="ld-title">([^<]*)<\/p>/
+    .exec(page)[1]
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&");
   const home = /<p class="ld-error">[^<]*<a href="([^"]*)"/.exec(page)?.[1] ?? "";
   assert.ok(page.includes(loaderBody(title, home)), "index.html loader differs from scaffold.mjs loaderBody; edit both");
 });
@@ -222,7 +227,7 @@ class TestElement {
 
 function loadStarter(reducedMotion = false, testSound = {}) {
   let config;
-  const aw = { agent: () => "", maintainer: () => "" };
+  const aw = { agent: () => "", maintainer: () => "", crew: () => ({ el: new TestElement("div"), reset() {}, tick() {} }) };
   const api = { synth: () => testSound, create: value => (config = value), reducedMotion: () => reducedMotion, aw };
   runInNewContext(starterDeck("Test"), {
     window: { CracktroDeck: api },

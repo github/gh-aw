@@ -1039,15 +1039,27 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Infrastructure as code", "A real workflow on an Arm runner", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29"],
   ["Your traces go to your collector", "Documented organisation-wide OTLP defaults", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110"],
   ["GitHub-native governance", "A real job held by a protected environment", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/release.md?plain=1#L584-L588"],
-  ["Every job runs on your runners, and the compiler enforces it", "Documented self-hosted runner enforcement", "https://github.com/github/gh-aw/blob/35a5c7d9b3196830ad3e5d90b2d5c83f30b6d949/docs/src/content/docs/reference/self-hosted-runners.md?plain=1#L15-L23"],
+  [
+    "Every job runs on your runners, and the compiler enforces it",
+    "Documented self-hosted runner enforcement",
+    "https://github.com/github/gh-aw/blob/35a5c7d9b3196830ad3e5d90b2d5c83f30b6d949/docs/src/content/docs/reference/self-hosted-runners.md?plain=1#L15-L23",
+  ],
   ["GitHub App permissions", "A real shared GitHub App import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/app-config.md?plain=1#L1-L6"],
   ["OIDC token broker", "The documented broker exchange", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/token-broker.md?plain=1#L54-L61"],
   ["SBOM and AgBOM", "The documented SSDF toolchain inventories", "https://github.com/github/gh-aw/blob/7487bb645b50708dd784c99a8919f6c27752f02c/docs/src/content/docs/reference/ssdf.md?plain=1#L91-L99"],
   ["Hyperscale Agentics", "A real shared OTLP import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/otlp.md?plain=1#L6-L14"],
-  ["One dispatcher, one repo per worker, one mission per prompt", "Real dispatcher: only the listed worker, once per run", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50"],
+  [
+    "One dispatcher, one repo per worker, one mission per prompt",
+    "Real dispatcher: only the listed worker, once per run",
+    "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50",
+  ],
   ["AW maintenance", "Real failure triage: duplicates folded into one issue", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L50-L55"],
   ["Session data lake", "The specified redaction boundary", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/specs/unified-agent-session-specification.md?plain=1#L515-L521"],
-  ["Agents find your costliest workflow in one read-only query", "Real optimizer: one costly workflow per weekday", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6"],
+  [
+    "Agents find your costliest workflow in one read-only query",
+    "Real optimizer: one costly workflow per weekday",
+    "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6",
+  ],
   ["Connectors", "A real workflow importing a connector", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-issues.md?plain=1#L19-L23"],
   ["Entra trades OIDC for Azure tokens", "A real engine on Azure with no stored key", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-azure-codex.md?plain=1#L14-L21"],
   ["Webhook gateway", "A documented gateway subscription", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/webhook-triggers.mdx?plain=1#L42-L48"],
@@ -2227,6 +2239,27 @@ test.describe("reusable runtime", () => {
           { name: "Agents", color: "#a371f7", members: [{ engine: "claude" }] },
         ],
       });
+      // Teams: group hosts (people stay mascots), a ring legend, stacked one-person groups and labelled rows.
+      const teams = aw.crew({
+        stack: true,
+        legend: [
+          { label: "docs", color: "#ffa657" },
+          { label: "cli", color: "#4493f8" },
+        ],
+        groups: [
+          { name: "Docs", host: { login: "octocat" }, members: [{ mascot: "mona", colors: ["#ffa657", "#4493f8"] }, { mascot: "ducky" }] },
+          { name: "Solo A", members: [{ mascot: "ducky" }] },
+          { name: "Solo B", hostLabel: "Run by", host: { engine: "copilot" }, members: [{ engine: "codex" }] },
+        ],
+      });
+      const box = (i: number) => (teams.el.querySelectorAll(".cw-box")[i] as HTMLElement).style;
+      const rows = aw.crew({
+        layout: "rows",
+        groups: [
+          { name: "Crew", host: { mascot: "ducky" }, members: [{ mascot: "mona" }, { engine: "claude" }] },
+          { name: "New", members: [{ mascot: "ducky" }] },
+        ],
+      });
       const progress: number[] = [];
       const seen: string[] = [];
       const hist = aw.history({
@@ -2262,10 +2295,20 @@ test.describe("reusable runtime", () => {
         people,
         rand,
         crew: {
-          boxes: [...crew.el.querySelectorAll(".cw-box b")].map(e => e.textContent).join(),
+          boxes: [...crew.el.querySelectorAll(".cw-box > b")].map(e => e.textContent).join(),
           labels: [...crew.el.querySelectorAll(".cw-l b")].map(e => e.textContent).join(),
           srcs: [...crew.el.querySelectorAll("img")].map(e => e.getAttribute("src")).join(),
           engines: crew.el.querySelectorAll(".cw-face.eng").length,
+        },
+        teams: {
+          boxes: teams.el.querySelectorAll(".cw-box").length,
+          stacked: box(1).left === box(2).left && box(1).top !== box(2).top && box(0).left !== box(1).left,
+          hosts: [...teams.el.querySelectorAll(".cw-host")].map(e => e.textContent).join(),
+          key: [...teams.el.querySelectorAll(".cw-key span")].map(e => e.textContent).join(),
+          multi: (teams.el.querySelector(".cw-b") as HTMLElement).style.getPropertyValue("--ring").includes("#4493f8"),
+          rows: [...rows.el.querySelectorAll(".cw-tag")].map(e => e.textContent).join("|"),
+          rowBubbles: rows.el.querySelectorAll(".cw-b").length,
+          rowBoxes: rows.el.querySelectorAll(".cw-box").length,
         },
         hist: { start, first, keys, atEnd, play, all, label: hist.el.getAttribute("aria-label"), who: hist.el.querySelector(".hs-who")?.textContent, rising: progress[0] === 0 && Math.max(...progress) === 1 },
         grid,
@@ -2279,12 +2322,14 @@ test.describe("reusable runtime", () => {
           start: throws(() => aw.activity({ start: "someday", counts: [1] })),
           date: throws(() => act.show("someday")),
           mascot: throws(() => aw.who({ mascot: "octocat" })),
+          crew: throws(() => aw.crew({ groups: [] })),
         },
       };
     });
     expect(got.people).toEqual({ mode: "mascots", login: { kind: "mascot", mascot: "mona", label: "Mona", sub: "maintainer", src: "assets/avatars/mona.jpg" }, alt: "ducky", engine: "engine" });
     expect(got.rand).toBe(true);
     expect(got.crew).toEqual({ boxes: "Core,Agents", labels: "Mona,Ducky,Claude", srcs: "assets/avatars/mona.jpg,assets/avatars/ducky.jpg", engines: 1 });
+    expect(got.teams).toEqual({ boxes: 3, stacked: true, hosts: "Hosted byMona,Run byCopilot", key: "docs,cli", multi: true, rows: "Crew2Hosted byDucky|New1", rowBubbles: 3, rowBoxes: 0 });
     expect(got.hist.start).toEqual({ at: -1, stops: 4, on: 0 });
     expect(got.hist.first).toEqual({ at: 0, on: 1, seen: "A" });
     expect(got.hist.keys).toEqual({ home: false, p: false, ctrlA: false, dot: true });
@@ -2303,6 +2348,7 @@ test.describe("reusable runtime", () => {
       start: 'CracktroDeck.aw.activity: invalid start "someday"',
       date: 'CracktroDeck.aw.activity: invalid date "someday"',
       mascot: expect.stringContaining('unknown mascot "octocat"'),
+      crew: "CracktroDeck.aw.crew: no groups",
     });
     expect(requests.filter(p => p.endsWith(".png") && !p.includes("/assets/avatars/"))).toEqual([]);
     expect(errors).toEqual([]);
@@ -3576,7 +3622,13 @@ test.describe("reusable runtime", () => {
     await page.goto("/gh-aw/cracktro/tiny.html?cc&vt&abort&fs=none#hello");
     await page.keyboard.press("v");
     await expect(page.locator(".vcb")).toHaveAttribute("aria-pressed", "true");
-    await expect.poll(state).toEqual({ played: [["voice/tiny-hello.webm", 0], ["voice/tiny-hello.webm", 0]], spoken: [] });
+    await expect.poll(state).toEqual({
+      played: [
+        ["voice/tiny-hello.webm", 0],
+        ["voice/tiny-hello.webm", 0],
+      ],
+      spoken: [],
+    });
     expect(errors).toEqual([]);
   });
 

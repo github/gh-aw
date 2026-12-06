@@ -81,6 +81,211 @@ describe("Unified conclusion session", () => {
     return target;
   }
 
+  describe("structural diff evidence", () => {
+    const { diffStructuralSnapshots } = req("./lsp_structural_diff.cjs");
+    const { MAX_ARTIFACT_BYTES, MAX_FILES, MAX_EDITS_PER_FILE, MAX_PUBLISHED_EDITS, MAX_GROUPS } = req("./structural_diff_limits.cjs");
+    const pathId = `p1:${"1".repeat(64)}`;
+    const secondPathId = `p1:${"4".repeat(64)}`;
+    const fingerprint = `s1:${"2".repeat(64)}`;
+    const directory = () => path.join(root, "analysis-download");
+    const contents = () => ({
+      version: 1,
+      status: "partial",
+      provenance: { source: "agent-worktree-snapshots", analysis: "isolated-lsp", attested: false },
+      observations: [
+        { pathId, change: "modified", mode: "mixed", fingerprint, edits: [{ operation: "added", fingerprint, evidence: ["symbols"] }], omittedEdits: 0 },
+        { pathId: secondPathId, change: "added", mode: "structural", fingerprint, edits: [{ operation: "added", fingerprint, evidence: ["symbols"] }], omittedEdits: 0 },
+        { pathId: `p1:${"3".repeat(64)}`, change: "deleted", mode: "unavailable", fingerprint: null, edits: [], omittedEdits: 0 },
+      ],
+      groups: [{ fingerprint, operation: "added", occurrences: 2, pathIds: [pathId, secondPathId] }],
+      summary: { inputFiles: 3, structuralFiles: 1, mixedFiles: 1, textualFiles: 0, unavailableFiles: 1, unchangedFiles: 0, skippedFiles: 0, groups: 1, omittedGroups: 0 },
+      coverage: {
+        symbols: { available: 2, partial: 0, unsupported: 0, missing: 2 },
+        semanticTokens: { available: 0, partial: 1, unsupported: 0, missing: 3 },
+        selectionRanges: { available: 0, partial: 0, unsupported: 1, missing: 3 },
+        references: { available: 0, partial: 0, unsupported: 0, missing: 4 },
+      },
+      capture: { skippedFiles: 1 },
+    });
+    const structuralEvents = events => events.filter(event => event.type.startsWith("sdiff.") || event.type.startsWith("structural_diff."));
+    const persist = options => {
+      writeUnifiedSession({ rootDir: root, ...options });
+      const text = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
+      expect(validateSession(text)).toBeGreaterThan(0);
+      return {
+        text,
+        events: text
+          .trimEnd()
+          .split("\n")
+          .map(line => JSON.parse(line)),
+      };
+    };
+
+    it("publishes only allowlisted artifact fields as untimed, typed events with collector provenance", () => {
+      const clean = contents();
+      const artifact = contents();
+      artifact.provenance.command = "PRIVATE_SOURCE";
+      artifact.observations[0].path = "PRIVATE_PATH";
+      artifact.observations[0].edits[0].rawSource = "PRIVATE_SOURCE";
+      artifact.groups[0].metadata = { authorization: "PRIVATE_TOKEN" };
+      artifact.coverage.symbols.detail = "PRIVATE_SYMBOL";
+      artifact.summary.stdout = "::add-mask::unregistered-mask";
+      write("analysis-download/structural-diffs.json", artifact);
+      const { text, events } = persist({ structuralDiffs: { directory: directory() } });
+      expect(inspectSessionCheckpoint(Buffer.from(text)).status).toBe("valid");
+      expect(events.at(-1)).toMatchObject({ type: "session.checkpoint", data: { eventCount: events.length - 1 } });
+      const { observations, groups, ...coverage } = clean;
+      expect(structuralEvents(events)).toEqual(
+        [
+          { type: "sdiff.coverage", data: coverage },
+          ...observations.map(({ pathId, change, mode, fingerprint, edits, omittedEdits }) => ({
+            type: "sdiff.observation",
+            data: { pathId, op: change, mode, fp: fingerprint, edits: edits.map(edit => ({ op: edit.operation, fp: edit.fingerprint, ev: edit.evidence })), omitted: omittedEdits },
+          })),
+          ...groups.map(({ fingerprint, operation, occurrences, pathIds }) => ({ type: "sdiff.group", data: { fp: fingerprint, op: operation, n: occurrences, pathIds } })),
+        ].map((event, index) => ({
+          ...event,
+          provenance: { component: "sdiff", phase: "conclusion", path: "structural-diffs.json", index },
+        }))
+      );
+      expect(text).not.toMatch(/PRIVATE_|unregistered-mask/);
+    });
+
+    it("does not trust structural diff claims from the agent or auto-load unconfigured files", () => {
+      write("structural-diffs.json", contents());
+      write("agent-session.jsonl", [
+        { type: "assistant.message", data: { content: "keep conversation" } },
+        { type: "sdiff.observation", data: { pathId, op: "added", mode: "textual", fp: fingerprint, edits: [], omitted: 0 }, provenance: { component: "sdiff", phase: "conclusion" } },
+        { type: "structural_diff.observation", data: contents().observations[0], provenance: { component: "structural_diff", phase: "conclusion" } },
+      ]);
+      const disabled = collectUnifiedSession({ rootDir: root });
+      expect(disabled.events.some(event => event.type === "assistant.message")).toBe(true);
+      expect(structuralEvents(disabled.events)).toEqual([]);
+      const enabled = collectUnifiedSession({ rootDir: root, structuralDiffs: {}, warn: vi.fn() });
+      expect(structuralEvents(enabled.events).map(event => event.data)).toEqual([{ version: 1, status: "unavailable", reason: "download_unavailable" }]);
+    });
+
+    it("accepts the bounded producer's actual textual and unavailable reports", () => {
+      const { provenance } = contents();
+      const source = "private source in a textual edit";
+      const result = diffStructuralSnapshots([{ path: "private/real-path.ts", before: null, after: { text: source } }]);
+      write("analysis-download/structural-diffs.json", { ...result, status: "partial", provenance, capture: { skippedFiles: 0 } });
+      const options = { structuralDiffs: { directory: directory() } };
+      const { text, events } = persist(options);
+      expect(structuralEvents(events)).toMatchObject([
+        { type: "sdiff.coverage", data: { status: "partial", summary: { textualFiles: 1 } } },
+        { type: "sdiff.observation", data: { pathId: result.observations[0].pathId, op: "added", mode: "textual", fp: result.observations[0].fingerprint } },
+      ]);
+      expect(text).not.toContain(source);
+      expect(text).not.toContain("private/real-path.ts");
+
+      write("analysis-download/structural-diffs.json", { ...diffStructuralSnapshots([]), status: "unavailable", provenance, capture: { skippedFiles: 1 } });
+      expect(structuralEvents(persist(options).events)).toMatchObject([{ type: "sdiff.coverage", data: { status: "unavailable", capture: { skippedFiles: 1 } } }]);
+    });
+
+    it("bounds worst-case structural evidence in the emitted JSONL and rejects over-budget edit counts", () => {
+      const id = (prefix, index) => `${prefix}1:${index.toString(16).padStart(64, "0")}`;
+      const artifact = contents();
+      artifact.observations = Array.from({ length: MAX_FILES }, (_, index) => {
+        const edits =
+          index < MAX_PUBLISHED_EDITS / MAX_EDITS_PER_FILE
+            ? Array.from({ length: MAX_EDITS_PER_FILE }, (_, edit) => ({
+                operation: "modified",
+                fingerprint: id("s", (index % 4) * MAX_EDITS_PER_FILE + edit),
+                evidence: ["symbols", "semanticTokens", "selectionRanges", "references"],
+              }))
+            : [];
+        return { pathId: id("p", index), change: "modified", mode: "structural", fingerprint: id("s", index), edits, omittedEdits: edits.length ? 0 : MAX_EDITS_PER_FILE };
+      });
+      artifact.groups = Array.from({ length: MAX_GROUPS }, (_, index) => {
+        const fingerprint = id("s", index);
+        const pathIds = artifact.observations.filter(file => file.edits.some(edit => edit.fingerprint === fingerprint)).map(file => file.pathId);
+        return { operation: "modified", fingerprint, occurrences: pathIds.length, pathIds };
+      });
+      Object.assign(artifact.summary, { inputFiles: MAX_FILES, structuralFiles: MAX_FILES, mixedFiles: 0, unavailableFiles: 0, groups: MAX_GROUPS });
+      const baseline = persist().text;
+      const options = { structuralDiffs: { directory: directory() } };
+      expect(Buffer.byteLength(JSON.stringify(artifact))).toBeLessThan(MAX_ARTIFACT_BYTES);
+      write("analysis-download/structural-diffs.json", artifact);
+      const published = persist(options);
+      expect(structuralEvents(published.events)).toHaveLength(1 + MAX_FILES + MAX_GROUPS);
+      expect(Buffer.byteLength(published.text) - Buffer.byteLength(baseline)).toBeLessThanOrEqual(144 * 1024);
+
+      artifact.observations.at(-1).edits.push({ operation: "modified", fingerprint: id("s", 999), evidence: ["symbols"] });
+      write("analysis-download/structural-diffs.json", artifact);
+      expect(structuralEvents(persist(options).events).map(event => event.data)).toEqual([{ version: 1, status: "unavailable", reason: "invalid_artifact" }]);
+    });
+
+    it.each([
+      ["absent", "missing_artifact", () => fs.mkdirSync(directory())],
+      ["malformed JSON", "invalid_artifact", () => write("analysis-download/structural-diffs.json", "SECRET_ARTIFACT{")],
+      ["oversized", "invalid_artifact", () => write("analysis-download/structural-diffs.json", JSON.stringify(contents()).padEnd(MAX_ARTIFACT_BYTES + 1))],
+      [
+        "symlink",
+        "invalid_artifact",
+        () => {
+          const outside = write("other/structural-diffs.json", contents());
+          fs.mkdirSync(directory());
+          fs.symlinkSync(outside, path.join(directory(), "structural-diffs.json"));
+        },
+      ],
+      [
+        "invalid nested digest",
+        "invalid_artifact",
+        () => {
+          const artifact = contents();
+          artifact.observations[0].edits[0].fingerprint = `${fingerprint}\n`;
+          write("analysis-download/structural-diffs.json", artifact);
+        },
+      ],
+      [
+        "too many edits",
+        "invalid_artifact",
+        () => {
+          const artifact = contents();
+          artifact.observations[0].edits = Array(17).fill(artifact.observations[0].edits[0]);
+          write("analysis-download/structural-diffs.json", artifact);
+        },
+      ],
+      [
+        "an attestation claim",
+        "invalid_artifact",
+        () => {
+          const artifact = contents();
+          artifact.provenance.attested = true;
+          write("analysis-download/structural-diffs.json", artifact);
+        },
+      ],
+      [
+        "a group unsupported by the edit occurrences",
+        "invalid_artifact",
+        () => {
+          const artifact = contents();
+          artifact.groups[0].occurrences++;
+          write("analysis-download/structural-diffs.json", artifact);
+        },
+      ],
+      [
+        "a masked digest",
+        "redacted",
+        () => {
+          write("analysis-download/structural-diffs.json", contents());
+          write("agent-stdio.log", `::add-mask::${fingerprint}\n`);
+        },
+      ],
+    ])("retains the ordinary session on %s evidence", (_label, reason, prepare) => {
+      prepare();
+      write("agent-session.jsonl", [{ type: "assistant.message", data: { content: "keep conversation" } }]);
+      const warn = vi.fn();
+      const { text, events } = persist({ structuralDiffs: { directory: directory() }, warn });
+      expect(events.some(event => event.type === "assistant.message")).toBe(true);
+      expect(structuralEvents(events).map(event => event.data)).toEqual([{ version: 1, status: "unavailable", reason }]);
+      expect(warn).toHaveBeenCalledWith(`Unified session: structural_diff_${reason} in structural-diffs.json`);
+      expect(text).not.toContain("SECRET_ARTIFACT");
+      expect(text).not.toContain(fingerprint);
+    });
+  });
+
   it.each(researchEngines)("automatically finalizes %s artifacts with one checkpoint after all graders", engine => {
     write("agent-session.jsonl", [
       { type: "assistant.message", data: { sourceEngine: engine, content: "Engine-independent integrity: 雪" } },

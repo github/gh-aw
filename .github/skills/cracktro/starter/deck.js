@@ -139,6 +139,7 @@
     .ct-demo-status div { border-top: 2px solid #3fb950; padding-top: 12px; color: #c9d1d9; font: 500 20px/1.5 var(--mono); }
     .ct-demo-status b { display: block; color: #8cf2a6; font-size: 28px; }
     .ct-flow-board { padding: 26px 36px 30px; }
+    .ct-crew-board { display: grid; grid-template-rows: auto 1fr; gap: 30px; padding: 24px 34px 0; }
     .ct-flow-svg { display: block; width: 100%; height: 510px; }
     .ct-flow-svg .lane { fill: #151b23; stroke: #30363d; stroke-width: 2; }
     .ct-flow-svg .node { fill: #0d2118; stroke: #3fb950; stroke-width: 2; }
@@ -514,7 +515,18 @@
           units.push(h("i", { class: `ct-vz-u${r === slow ? " hot" : ""}`, "--r": r, ...Object.fromEntries(Object.entries(pos).map(([key, v]) => [`--${key}`, `${v}px`])) }));
         }
       });
-      const label = (views, style, text, extra = "") => h("span", { class: `ct-vz-l ${views.split(" ").map(v => `v-${v}`).join(" ")} ${extra}`, style }, text);
+      const label = (views, style, text, extra = "") =>
+        h(
+          "span",
+          {
+            class: `ct-vz-l ${views
+              .split(" ")
+              .map(v => `v-${v}`)
+              .join(" ")} ${extra}`,
+            style,
+          },
+          text
+        );
       const labels = [
         ...values.map((value, r) => label("bar", { left: `${70 + r * 112}px`, top: `${370 - value * 24 - 28}px`, transform: "translateX(-50%)" }, String(value), r === slow ? "hot" : "")),
         ...values.map((_, r) => label("bar", { left: `${70 + r * 112}px`, top: "380px", transform: "translateX(-50%)" }, `R${r + 1}`)),
@@ -587,6 +599,46 @@
           paint();
           return moved;
         },
+      });
+    }
+
+    // Crew: aw.crew teams with a host, a ring legend and multi-hue rings; people are mascots, sizes illustrative.
+    {
+      const { aw } = window.CracktroDeck;
+      const RING = { code: "#4493f8", docs: "#d2a8ff", reviews: "#ffa657" };
+      const crew = aw.crew({
+        width: 1570,
+        height: 560,
+        legend: Object.entries(RING).map(([label, color]) => ({ label, color })),
+        groups: [
+          { name: "Maintainers", color: "#4493f8", members: [{ mascot: "mona", role: "maintainer", weight: 3, colors: [RING.code, RING.reviews] }] },
+          { name: "Community", color: "#ffa657", members: [{ mascot: "ducky", role: "contributor", weight: 2, colors: [RING.docs, RING.code] }] },
+          {
+            name: "Agents",
+            color: "#d2a8ff",
+            host: { mascot: "mona", role: "maintainer" },
+            hostLabel: "Directed by",
+            cols: 3,
+            members: [
+              { engine: "copilot", role: "coding agent", weight: 3, colors: [RING.code, RING.docs] },
+              { engine: "claude", role: "engine", weight: 2, colors: [RING.code] },
+              { engine: "codex", role: "engine", weight: 2, colors: [RING.reviews] },
+            ],
+          },
+        ],
+      });
+      out.push({
+        id: "feature-crew",
+        group: "features",
+        notes:
+          "What: An illustrative crew drawn with aw.crew: maintainers, community contributors and the agents a maintainer directs. Ring colours key what each one works on; bubble sizes are synthetic, not measured shares.\nWhy: Agents join the team as contributors whose work people review; they do not replace the people.\nWhen: Move the pointer through the bubbles to scatter them. People are the Mona and Ducky mascots unless the deck layout opts into people: github.",
+        enter() {
+          crew.reset?.();
+        },
+        tick(t) {
+          crew.tick?.(t);
+        },
+        el: h("section", { class: "slide ct features" }, head("Features · teams", ["Meet the ", em("crew")]), h("div", { class: "ct-demo ct-crew-board" }, h("div", { class: "ct-demo-label" }, "Illustrative · who builds it"), crew.el)),
       });
     }
 
@@ -775,7 +827,19 @@
               "For authors",
               "A step is one return value",
               h("pre", { class: "ct-code" }, h("b", {}, "onNext"), "() {\n  if (i >= last) ", h("b", {}, "return false"), ";\n  show(++i);\n  ", h("b", {}, "return true"), "; ", h("i", {}, "// consumed"), "\n}"),
-              h("p", { class: "ct-note" }, "Return ", h("b", {}, "true"), " to keep the slide; reset the step in ", h("code", {}, "enter(dir)"), "; ", h("code", {}, "steps()"), " returns ", h("code", {}, "[done, total]"), " for the toolbar's step pips. Kiosk mode skips steps.")
+              h(
+                "p",
+                { class: "ct-note" },
+                "Return ",
+                h("b", {}, "true"),
+                " to keep the slide; reset the step in ",
+                h("code", {}, "enter(dir)"),
+                "; ",
+                h("code", {}, "steps()"),
+                " returns ",
+                h("code", {}, "[done, total]"),
+                " for the toolbar's step pips. Kiosk mode skips steps."
+              )
             )
           )
         )

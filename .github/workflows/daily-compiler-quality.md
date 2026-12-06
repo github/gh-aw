@@ -69,6 +69,10 @@ name: Daily Compiler Quality Check
 strict: true
 timeout-minutes: 30
 tools:
+  lsp:
+    agent: false
+    mcp: true
+    languages: [go]
   work-queue:
     worker: true
     require-assignment: true

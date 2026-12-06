@@ -12,8 +12,8 @@
  * - Progressive delay: 2s, 4s between retry attempts
  * - Up to 3 attempts per server
  * Protocol: ping verifies basic connectivity; initialize establishes the session (capturing
- * Mcp-Session-Id); tools/list confirms the backend container is truly ready (must be forwarded
- * by the gateway, unlike ping which may be handled at the proxy layer).
+ * Mcp-Session-Id); tools/list checks registered tool discovery. With the pinned gateway,
+ * discovery and authenticated tool calls use different stdio connections.
  *
  * Usage: node check_mcp_servers.cjs GATEWAY_CONFIG_PATH
  *
@@ -22,6 +22,7 @@
  *   does not echo the `required` flag, so the caller forwards servers declared `required: false`.
  * - GH_AW_MCP_DEFERRED_SERVERS: comma-separated deferred servers (only `awf-enclave` is honored).
  * - GH_AW_MCP_GITHUB_CHECK_AGENT_ID: Authorization value used to probe the `github` server.
+ * - GH_AW_MCP_GATEWAY_WARM_LSP: compiler-owned switch to prewarm the authenticated `lsp` backend.
  *
  * Exit codes:
  *   0 - At least one server connected and no required servers failed (optional failures are warnings)
@@ -33,12 +34,34 @@ require("./shim.cjs");
 
 const fs = require("fs");
 const { createHash } = require("crypto");
+const { LSP_WARMUP_ID, LSP_STALE_ID } = require("./lsp_mcp_common.cjs");
 
 const MAX_RETRIES = 3;
 const DEFERRABLE_SERVER = "awf-enclave";
 const PING_PAYLOAD = '{"jsonrpc":"2.0","id":1,"method":"ping"}';
 const INIT_PAYLOAD = '{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"capabilities":{},"clientInfo":{"name":"check-mcp-servers","version":"1.0.0"},"protocolVersion":"2024-11-05"}}';
 const TOOLS_LIST_PAYLOAD = '{"jsonrpc":"2.0","id":3,"method":"tools/list"}';
+const INITIALIZED_PAYLOAD = '{"jsonrpc":"2.0","method":"notifications/initialized"}';
+const LSP_WARMUP_PAYLOAD = JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "get_symbol", arguments: { id: LSP_WARMUP_ID } } });
+
+/** @param {string} body */
+function isLspWarmupResponse(body) {
+  for (const candidate of [
+    body,
+    ...body
+      .split(/\r?\n/u)
+      .filter(line => line.startsWith("data:"))
+      .map(line => line.slice(5)),
+  ]) {
+    try {
+      const { id, result } = JSON.parse(candidate);
+      if (id === 4 && result?.isError === true && result.content?.[0]?.text === LSP_STALE_ID) return true;
+    } catch {
+      // The gateway can wrap the JSON-RPC result in an SSE event.
+    }
+  }
+  return false;
+}
 
 /**
  * @typedef {Object} CheckOptions
@@ -115,7 +138,7 @@ async function postJSON(url, headers, payload, timeoutSeconds) {
     if (target.protocol !== "http:" && target.protocol !== "https:") throw new Error("Unsupported protocol");
     const response = await fetch(target, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
+      headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", ...headers },
       body: payload,
       redirect: "manual",
       signal: AbortSignal.timeout(timeoutSeconds * 1000),
@@ -133,9 +156,10 @@ async function postJSON(url, headers, payload, timeoutSeconds) {
  * @param {typeof postJSON} postImpl
  * @param {(ms: number) => Promise<void>} sleep
  * @param {(line: string) => void} log
+ * @param {boolean} warmLsp
  * @returns {Promise<{ success: boolean, lastError: string }>}
  */
-async function probeServer(url, authorization, postImpl, sleep, log) {
+async function probeServer(url, authorization, postImpl, sleep, log, warmLsp) {
   let lastError = "";
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     const timeout = 10 + attempt * 10;
@@ -162,8 +186,16 @@ async function probeServer(url, authorization, postImpl, sleep, log) {
       continue;
     }
     const sessionId = init.headers?.["mcp-session-id"] || "";
+    const sessionHeaders = sessionId ? { ...headers, "Mcp-Session-Id": Array.isArray(sessionId) ? sessionId[0] : sessionId } : headers;
+    if (warmLsp) {
+      const initialized = await postImpl(url, sessionHeaders, INITIALIZED_PAYLOAD, timeout);
+      if (!/^2\d\d$/u.test(initialized.status)) {
+        lastError = `LSP initialization handshake failed: HTTP ${initialized.status}`;
+        continue;
+      }
+    }
 
-    const tools = await postImpl(url, sessionId ? { ...headers, "Mcp-Session-Id": Array.isArray(sessionId) ? sessionId[0] : sessionId } : headers, TOOLS_LIST_PAYLOAD, timeout);
+    const tools = await postImpl(url, sessionHeaders, TOOLS_LIST_PAYLOAD, timeout);
     if (tools.status === "200") {
       /** @type {any} */
       let rpcError = null;
@@ -174,6 +206,15 @@ async function probeServer(url, authorization, postImpl, sleep, log) {
         rpcError = null;
       }
       if (rpcError === null || rpcError === false) {
+        if (warmLsp) {
+          // Use the agent principal; the gateway keys stdio connections by Authorization,
+          // not the HTTP MCP session ID. Do not wait for language indexing in this step.
+          const launched = await postImpl(url, sessionHeaders, LSP_WARMUP_PAYLOAD, timeout);
+          if (launched.status !== "200" || !isLspWarmupResponse(launched.body)) {
+            lastError = `LSP backend warm-up was not acknowledged (HTTP ${launched.status})`;
+            continue;
+          }
+        }
         return { success: true, lastError };
       }
       const detail = rpcError !== null && typeof rpcError === "object" && rpcError.message != null ? rpcError.message : rpcError;
@@ -282,7 +323,8 @@ async function checkMcpServers(args, options = {}) {
       authorization = env.GH_AW_MCP_GITHUB_CHECK_AGENT_ID;
     }
 
-    const result = await probeServer(url, authorization, postImpl, sleep, log);
+    const warmLsp = name === "lsp" && env.GH_AW_MCP_GATEWAY_WARM_LSP === "1";
+    const result = await probeServer(url, warmLsp ? env.MCP_GATEWAY_AGENT_ID || authorization : authorization, postImpl, sleep, log, warmLsp);
     if (result.success) {
       log(`✓ ${name}: connected`);
       succeeded++;

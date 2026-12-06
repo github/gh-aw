@@ -2820,27 +2820,6 @@ timeline, milestones, releases, tags, roadmap, technical preview, public preview
 - When did people outside the team get to try it?
 - First a technical preview, then a public preview, and finally general availability.
 
-### The crew {#the-crew}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Illustrative crew of a project built with agentic workflows: maintainers and community contributors, drawn as mascots, working with the agents they direct.
-
-#### Keywords
-
-team, crew, contributors, maintainers, community, agents, engines, people, mascots
-
-#### Captions
-
-- Who builds a project like this? Meet the crew.
-- Maintainers and community contributors work side by side with agents.
-- So do the agents replace the people?
-- No, agents join as contributors, and people review and direct their work.
-
 ### How PRs land {#how-prs-land}
 
 #### Summary
