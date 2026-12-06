@@ -34,6 +34,8 @@ describe("no-single-char-string-replace", () => {
         `event["timestamp"].replace("T", "");`,
         `createdAt.slice(0, 19).replace("T", " ");`,
         `event.date.replace(/Z$/, "").slice(0, 19).replace("T", " ");`,
+        `timestamp.replace(/Z$/, " zone").replace("T", " ");`,
+        `timestamp.replace("ZZ", "").replace("T", " ");`,
         `const sep = "T"; event.ISO.replace(sep, \` \`);`,
         `time?.slice(0, 19).replace("T", " ");`,
         `let sep = "/"; s.replace(sep, "-");`,
@@ -71,6 +73,22 @@ describe("no-single-char-string-replace", () => {
         {
           code: `timestamp.concat("T").replace("T", " ");`,
           errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `timestamp.concat("T").replaceAll("T", " ");` }] }],
+        },
+        {
+          code: `timestamp.replace(/Z$/, "T").replace("T", " ");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `timestamp.replace(/Z$/, "T").replaceAll("T", " ");` }] }],
+        },
+        {
+          code: `timestamp.replace(/.*/, "$&$&").slice(0, 50).replace("T", " ");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `timestamp.replace(/.*/, "$&$&").slice(0, 50).replaceAll("T", " ");` }] }],
+        },
+        {
+          code: `timestamp.replace(/Z$/, replacement).replace("T", " ");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `timestamp.replace(/Z$/, replacement).replaceAll("T", " ");` }] }],
+        },
+        {
+          code: `timestamp.replace(pattern, "").replace("T", " ");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `timestamp.replace(pattern, "").replaceAll("T", " ");` }] }],
         },
         {
           code: `event[key].replace("T", " ");`,

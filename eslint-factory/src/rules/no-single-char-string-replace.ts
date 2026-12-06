@@ -67,7 +67,12 @@ function isTimestampReceiver(node: TSESTree.Node): boolean {
     return name !== null && /(timestamp|time|date|at|iso)$/i.test(name);
   }
   if (node.type === "CallExpression" && node.callee.type === "MemberExpression" && !node.callee.computed && node.callee.property.type === "Identifier") {
-    return (node.callee.property.name === "replace" || node.callee.property.name === "slice") && isTimestampReceiver(node.callee.object);
+    if (node.callee.property.name === "slice") return isTimestampReceiver(node.callee.object);
+    if (node.callee.property.name === "replace" && node.arguments.length === 2) {
+      const [pattern, replacement] = node.arguments;
+      const text = stringValue(replacement);
+      return (stringValue(pattern) !== null || (pattern.type === "Literal" && "regex" in pattern)) && text !== null && !/[T$]/.test(text) && isTimestampReceiver(node.callee.object);
+    }
   }
   return false;
 }
