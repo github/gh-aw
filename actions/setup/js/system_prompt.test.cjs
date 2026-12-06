@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { execFileSync } from "node:child_process";
 import { renderSystemPrompt, resolveMode } from "./system_prompt.cjs";
 import { estimateTokens } from "./estimate_tokens.cjs";
 import { writeInlineSkills } from "./extract_inline_skills.cjs";
@@ -45,7 +46,11 @@ describe("AW system prompt", () => {
     };
     const rendered = render(features, "lazy");
     expect(rendered.content).not.toContain("review_workflow_agent");
-    expect(rendered.skills.find(skill => skill.name === "aw-safe-outputs").body).toContain("dispatch_workflow: review_workflow_agent, triage_task (max 3 total)");
+    const safeOutputInstructions = rendered.skills.find(skill => skill.name === "aw-safe-outputs").body;
+    expect(safeOutputInstructions).toContain("dispatch_workflow: review_workflow_agent, triage_task (max 3 total)");
+    expect(safeOutputInstructions).toContain("GitHub execution context (`aw-github-context`");
+    const withIssue = renderSystemPrompt(features, env, { mode: "lazy", promptsDir, payload: { issue: { number: 42 } } });
+    expect(withIssue.skills.find(skill => skill.name === "aw-github-context").body).toContain("**issue-number**: #42");
   });
 
   it("keeps mandatory XPIA boundaries before routes and expansions out of skill metadata", () => {
@@ -75,7 +80,11 @@ describe("AW skill bundle", () => {
     const runnerTemp = path.join(root, "runner-temp");
     const source = path.join(root, "handoff");
     fs.mkdirSync(workspace);
+    const git = (...args) => execFileSync("git", args, { cwd: workspace, encoding: "utf8", env: { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" } });
+    git("init", "--quiet", "--template=");
     fs.writeFileSync(path.join(workspace, "tracked"), "original");
+    git("add", "tracked");
+    git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", "Fixture");
     fs.mkdirSync(path.join(runnerTemp, "gh-aw"), { recursive: true });
     const digest = writeBundle(source, render({}, "lazy"));
     const installation = { RUNNER_TEMP: runnerTemp, GITHUB_WORKSPACE: workspace, GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256: digest };
@@ -83,7 +92,10 @@ describe("AW skill bundle", () => {
     installBundle(installation, source);
     expect(verifyBundle(path.join(runnerTemp, "gh-aw/trusted-system-prompt")).map(skill => skill.name)).toContain("aw-xpia");
     expect(fs.existsSync(source)).toBe(false);
-    expect(fs.readdirSync(workspace)).toEqual(["tracked"]);
+    git("add", "--all", "--force", ".");
+    expect(git("status", "--porcelain=v1", "--untracked-files=all")).toBe("");
+    expect(git("diff", "--cached", "--name-only")).toBe("");
+    expect(git("ls-files")).toBe("tracked\n");
     expect(fs.readFileSync(path.join(workspace, "tracked"), "utf8")).toBe("original");
   });
 

@@ -53,9 +53,11 @@ Use a new output directory. Inspect `eager/system-prompt.md`, `lazy/system-promp
 | Fixture | Eager tokens | Lazy routing + discovery tokens | Initial reduction | Routing words |
 | --- | ---: | ---: | ---: | ---: |
 | Minimal | 816 | 156 | 80.9% | 49 |
-| Feature-rich | 5,072 | 467 | 90.8% | 94 |
+| Feature-rich | 5,120 | 467 | 90.9% | 94 |
 
 These are estimates at four characters per token, comparing the two modes of the new renderer. Discovery estimates use relative skill paths and metadata, not actual Pi serialization. The estimates exclude tool schemas, user content, and native engine defaults. Loading XPIA alone brings the minimal fixture to an estimated 832 tokens, above its eager baseline.
+
+In an eight-session Claude Haiku 5.5 simulation of the initial implementation, eager scored 16/16 and lazy scored 13/16 on four paired tasks. Lazy used an estimated 92% fewer AW instruction tokens initially and 65% fewer after observed skill reads, but took longer in every pair and used about 10% more whole-session Copilot app input tokens. One lazy trial did not load the GitHub context needed to identify the triggering issue. The simulation used rendered prompts and file reads in the app, not native Pi skill discovery or AWF isolation.
 
 To evaluate deployed cohorts, group Unified Agentic Session (UAS) records by `workflow.info.data.systemPromptMode` and match workflow revision, engine, model, and task. Compare provider-reported input, output and cached token counts alongside latency, cost, completion, grader results and safe-output correctness. Assess skill discovery and XPIA behavior separately; attribute AW-only overhead from captured prompts and inventory as an estimate unless the engine reports it directly. CAO consumers can use the same UAS field. Live AWF isolation and production reliability and token savings have not been established by the offline comparison.
 

@@ -246,7 +246,7 @@ function renderSystemPrompt(features, env, { mode: selectedMode, promptsDir, pay
       repositories: renderList(features["enclave-repositories"].filter(Boolean), (/** @type {any} */ repository) => `\`${scalar(repository.repo)}\`: ${scalar(repository.sensitivity)}`),
     });
   if (features.connectors) add("connector_context_prompt.md", "connector reads configured");
-  if (features.github || features["trial-repository"]) {
+  if (features.github || features["trial-repository"] || hasSafe) {
     add("github_context_prompt.md", "GitHub execution context", { context: githubFacts(features, env, payload) });
     if (env.GH_AW_SYSTEM_PROMPT_ISSUE_STATUS === "true" || (env.GITHUB_EVENT_NAME === "issues" && payload?.action === "status_changed" && payload?.issue?.status != null)) {
       add("github_issue_status_prompt.md", "issue status context available");

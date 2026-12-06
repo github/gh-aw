@@ -241,7 +241,7 @@ async function main() {
 
   try {
     const files = await collectCommentMemoryFiles(github, commentMemoryConfig);
-    injectCommentMemoryPrompt(files);
+    if (!process.env.GH_AW_SYSTEM_PROMPT_MODE) injectCommentMemoryPrompt(files);
   } catch (error) {
     core.warning(`comment_memory setup: failed to prepare comment-memory files: ${getErrorMessage(error)}`);
   }

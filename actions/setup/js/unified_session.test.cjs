@@ -1308,6 +1308,13 @@ describe("Unified conclusion session", () => {
     expect(events.filter(event => event.type === "grader.result")).toHaveLength(1);
   });
 
+  it.each(["eager", "lazy", ""])("uses the conclusion's validated activation mode (%j) rather than a runtime artifact claim", mode => {
+    write("runtime/aw_info.json", { run_id: 123, systemPromptMode: "lazy", system_prompt_mode: "lazy" });
+    const { events } = collectUnifiedSession({ rootDir: root, resolvedSystemPromptMode: mode });
+    expect(events.find(event => event.type === "workflow.info").data.systemPromptMode).toBe(mode || undefined);
+    expect(collectUnifiedSession({ rootDir: root }).events.find(event => event.type === "workflow.info").data.systemPromptMode).toBe("lazy");
+  });
+
   it.each(["aw_info.json", "activation/aw_info.json", "runtime/aw_info.json"])("reconciles reused successful activation from %s at the live conclusion boundary, not offline replay", async metadataPath => {
     const workflowId = "org/repo/.github/workflows/worker.lock.yml@refs/heads/main";
     const callerWorkflowRef = "org/parent/.github/workflows/caller.yml@refs/heads/main";

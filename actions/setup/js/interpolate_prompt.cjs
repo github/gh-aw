@@ -71,9 +71,9 @@ function interpolateVariables(content, variables) {
 
 /**
  * Main function for prompt variable interpolation and template rendering
- * @param {{deferredBindings?: Record<string, string>, authorExpressions?: Record<string, string>}} [options] - Compiler-owned expression bindings
+ * @param {{deferredBindings?: Record<string, string>, authorExpressions?: Record<string, string>, artifactRoot?: string}} [options]
  */
-async function main({ deferredBindings = {}, authorExpressions = {} } = {}) {
+async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoot = "/tmp/gh-aw" } = {}) {
   try {
     core.info("========================================");
     core.info("[main] Starting interpolate_prompt processing");
@@ -210,9 +210,8 @@ async function main({ deferredBindings = {}, authorExpressions = {} } = {}) {
       const beforeExtraction = content.length;
       // Write agents to /tmp/gh-aw/<engine-dir>/ so the files are included in the
       // activation artifact and available to the downstream agent job.
-      const agentsBaseDir = "/tmp/gh-aw";
       const engineId = process.env.GH_AW_ENGINE_ID || "";
-      content = writeInlineSubAgents(content, workspaceDir, agentsBaseDir, engineId, restoreArtifact);
+      content = writeInlineSubAgents(content, workspaceDir, artifactRoot, engineId, restoreArtifact);
       const afterExtraction = content.length;
       core.info(`Inline sub-agents extracted and written`);
       core.info(`Content length change: ${beforeExtraction} -> ${afterExtraction} (${afterExtraction > beforeExtraction ? "+" : ""}${afterExtraction - beforeExtraction})`);
@@ -230,9 +229,8 @@ async function main({ deferredBindings = {}, authorExpressions = {} } = {}) {
     if (hasSkillMarkers) {
       if (process.env.GH_AW_SYSTEM_PROMPT_MODE === "lazy") throw new Error("Lazy system prompts do not yet support inline skills");
       const beforeExtraction = content.length;
-      const skillsBaseDir = "/tmp/gh-aw";
       const engineId = process.env.GH_AW_ENGINE_ID || "";
-      content = writeInlineSkills(content, workspaceDir, skillsBaseDir, engineId, restoreArtifact);
+      content = writeInlineSkills(content, workspaceDir, artifactRoot, engineId, restoreArtifact);
       const afterExtraction = content.length;
       core.info(`Inline skills extracted and written`);
       core.info(`Content length change: ${beforeExtraction} -> ${afterExtraction} (${afterExtraction > beforeExtraction ? "+" : ""}${afterExtraction - beforeExtraction})`);
