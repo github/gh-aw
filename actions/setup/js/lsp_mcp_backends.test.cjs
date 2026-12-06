@@ -140,12 +140,15 @@ describe("YAML LSP MCP backend", () => {
 });
 
 // Real pinned servers: GH_AW_TEST_MARKSMAN is the absolute marksman executable path,
-// GH_AW_TEST_YAML_LSP is the node_modules directory of the locked yaml-language-server project.
+// GH_AW_TEST_YAML_LSP_MODULES is the node_modules directory of the locked yaml-language-server project.
+// CI sets GH_AW_LSP_INTEGRATION_REQUIRED so missing provisioning fails instead of skipping.
 const marksman = process.env.GH_AW_TEST_MARKSMAN;
-const yamlTools = process.env.GH_AW_TEST_YAML_LSP;
+const yamlTools = process.env.GH_AW_TEST_YAML_LSP_MODULES;
+const requiredLanguages = new Set((process.env.GH_AW_LSP_INTEGRATION_REQUIRED ?? "").split(",").map(value => value.trim()));
 
-describe.skipIf(!marksman)("pinned Marksman", () => {
-  it("serves document symbols, unopened workspace symbols, and cross-file references", async () => {
+describe.skipIf(!marksman && !requiredLanguages.has("markdown"))("pinned Marksman", () => {
+  it("markdown mcp: serves document symbols, unopened workspace symbols, and cross-file references", async () => {
+    expect(marksman, "GH_AW_TEST_MARKSMAN must point to the pinned marksman").toBeTruthy();
     const tools = tempDir();
     fs.symlinkSync(marksman, path.join(tools, "marksman"));
     const backend = createMarkdownBackend({ toolRoot: tools });
@@ -171,8 +174,9 @@ describe.skipIf(!marksman)("pinned Marksman", () => {
   }, 30000);
 });
 
-describe.skipIf(!yamlTools)("pinned yaml-language-server", () => {
-  it("serves document symbols without fetching modeline schemas and lacks workspace queries", async () => {
+describe.skipIf(!yamlTools && !requiredLanguages.has("yaml"))("pinned yaml-language-server", () => {
+  it("yaml mcp: serves document symbols without fetching modeline schemas and lacks workspace queries", async () => {
+    expect(yamlTools, "GH_AW_TEST_YAML_LSP_MODULES must point to the locked yaml-language-server node_modules").toBeTruthy();
     let hits = 0;
     const listener = http.createServer((_request, response) => {
       hits++;

@@ -84,7 +84,12 @@ const realServers = [
 ];
 
 // CI sets GH_AW_LSP_INTEGRATION_REQUIRED to a comma-separated language list so missing provisioning fails instead of skipping.
-const requiredLanguages = new Set((process.env.GH_AW_LSP_INTEGRATION_REQUIRED ?? "").split(",").map(value => value.trim()).filter(Boolean));
+const requiredLanguages = new Set(
+  (process.env.GH_AW_LSP_INTEGRATION_REQUIRED ?? "")
+    .split(",")
+    .map(value => value.trim())
+    .filter(Boolean)
+);
 const unprovisioned = (language, value) => !value && !requiredLanguages.has(language);
 
 // Vitest discovers this file normally; provisioned servers can also be tested without npm dependencies.

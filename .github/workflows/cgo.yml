@@ -12,6 +12,15 @@ on:
     - 'go.sum'
     - 'Makefile'
     - 'actions/setup/sh/**'
+    - 'actions/setup/js/lsp_*'
+    - 'actions/setup/js/fixtures/lsp_*'
+    - 'actions/setup/js/structural_diff_limits.cjs'
+    - 'actions/setup/js/symlink_guard.cjs'
+    - 'actions/setup/js/package.json'
+    - 'actions/setup/js/package-lock.json'
+    - 'actions/setup/js/vitest.config.mjs'
+    - 'actions/setup/typescript-lsp/**'
+    - 'actions/setup/yaml-lsp/**'
     - '.github/workflows/ci.yml'
     - '.github/workflows/cgo.yml'
     - '.github/workflows/requirements-pageindex.txt'
@@ -36,6 +45,15 @@ on:
     - 'go.sum'
     - 'Makefile'
     - 'actions/setup/sh/**'
+    - 'actions/setup/js/lsp_*'
+    - 'actions/setup/js/fixtures/lsp_*'
+    - 'actions/setup/js/structural_diff_limits.cjs'
+    - 'actions/setup/js/symlink_guard.cjs'
+    - 'actions/setup/js/package.json'
+    - 'actions/setup/js/package-lock.json'
+    - 'actions/setup/js/vitest.config.mjs'
+    - 'actions/setup/typescript-lsp/**'
+    - 'actions/setup/yaml-lsp/**'
     - '.github/workflows/ci.yml'
     - '.github/workflows/cgo.yml'
     - '.github/workflows/requirements-pageindex.txt'
@@ -81,6 +99,7 @@ jobs:
       contents: read
     outputs:
       dependencies-changed: ${{ steps.dependencies.outputs.changed }}
+      lsp-languages: ${{ steps.lsp.outputs.lsp-languages || '[]' }}
     steps:
     - name: Checkout code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
@@ -97,6 +116,10 @@ jobs:
         else
           echo "changed=true" >> "$GITHUB_OUTPUT"
         fi
+    - name: Select LSP integration languages
+      id: lsp
+      # Deterministic path filter; the front door may add jobs but never removes these.
+      run: node scripts/lsp-integration.cjs select
     - name: Verify CGO/CJS workflow purity
       run: bash scripts/check-cgo-cjs-workflow-purity.sh
     - name: Test workflow timing summaries
@@ -154,7 +177,7 @@ jobs:
       run: |
         node <<'NODE'
         const fs = require('node:fs');
-        const known = ['front-door-conformance', 'verify-integration-build', 'test', 'test-slow', 'impacted-go-tests', 'native-javascript-tests', 'build', 'build-wasm', 'validate-yaml', 'check-validator-sizes', 'lint-go-format', 'lint-go-golangci', 'lint-go-govulncheck', 'lint-go-custom', 'lint-error-messages', 'actions-build', 'fuzz', 'security', 'security-scan', 'mcp-server-compile-test', 'cross-platform-build', 'alpine-container-test', 'safe-outputs-conformance'];
+        const known = ['front-door-conformance', 'verify-integration-build', 'test', 'test-slow', 'impacted-go-tests', 'native-javascript-tests', 'build', 'build-wasm', 'validate-yaml', 'check-validator-sizes', 'lint-go-format', 'lint-go-golangci', 'lint-go-govulncheck', 'lint-go-custom', 'lint-error-messages', 'actions-build', 'fuzz', 'security', 'security-scan', 'mcp-server-compile-test', 'cross-platform-build', 'alpine-container-test', 'safe-outputs-conformance', 'lsp-integration-go', 'lsp-integration-typescript', 'lsp-integration-javascript', 'lsp-integration-python', 'lsp-integration-yaml', 'lsp-integration-markdown', 'lsp-integration-java', 'lsp-integration-rust'];
         const dependencies = {test: ['verify-integration-build'], 'test-slow': ['verify-integration-build'], security: ['build'], 'security-scan': ['build'], 'cross-platform-build': ['build']};
         let suiteIds = '';
         try {
@@ -193,6 +216,7 @@ jobs:
         node --test scripts/ci-front-door-researcher.test.cjs
         node --test scripts/ci-front-door-workflow.test.cjs
         node --test scripts/go-unit-suite.test.cjs
+        node --test scripts/lsp-integration.test.cjs
 
   verify-integration-build:
     needs: [checkout-cache, front-door-decision]
@@ -2966,6 +2990,396 @@ jobs:
         path: conformance-output.txt
         retention-days: 7
 
+  lsp-integration-go:
+    name: LSP integration (Go)
+    needs: [checkout-cache, front-door-decision]
+    if: always() && !cancelled() && needs.checkout-cache.result == 'success' && (github.event_name != 'pull_request' || needs.front-door-decision.result != 'success' || !needs.front-door-decision.outputs.suite_ids || contains(fromJSON(needs.front-door-decision.outputs.suite_ids), 'lsp-integration-go') || contains(fromJSON(needs.checkout-cache.outputs.lsp-languages), 'go'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    concurrency:
+      group: ci-${{ github.ref }}-lsp-integration-go
+      cancel-in-progress: true
+    steps:
+    - name: Restore checkout
+      id: restore-checkout
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+      with:
+        path: .
+        key: checkout-cgo-${{ github.run_id }}-${{ github.sha }}
+    - name: Checkout on cache miss
+      if: steps.restore-checkout.outputs.cache-hit != 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 2
+        persist-credentials: false
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5   # v6
+      with:
+        go-version-file: go.mod
+        cache: true
+    - name: Set up Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1   # v6
+      with:
+        node-version: "24"
+        cache: npm
+        cache-dependency-path: actions/setup/js/package-lock.json
+    - name: Install JavaScript test dependencies
+      run: npm ci --prefix actions/setup/js --no-audit --no-fund
+    - name: Compile LSP fixtures with gh-aw
+      # Fails if the compiled toolchain pins diverge from the runner set up above.
+      run: node scripts/lsp-integration.cjs plan go
+    - name: Provision pinned Go language server from compiled steps
+      run: node scripts/lsp-integration.cjs provision go
+    - name: Run required real-server tests
+      run: node scripts/lsp-integration.cjs run go
+    - name: Replay structural capture and offline analysis
+      run: node scripts/lsp-integration.cjs structural go
+    - name: Replay read-only LSP MCP container
+      run: node scripts/lsp-integration.cjs mcp go
+
+  lsp-integration-typescript:
+    name: LSP integration (TypeScript)
+    needs: [checkout-cache, front-door-decision]
+    if: always() && !cancelled() && needs.checkout-cache.result == 'success' && (github.event_name != 'pull_request' || needs.front-door-decision.result != 'success' || !needs.front-door-decision.outputs.suite_ids || contains(fromJSON(needs.front-door-decision.outputs.suite_ids), 'lsp-integration-typescript') || contains(fromJSON(needs.checkout-cache.outputs.lsp-languages), 'typescript'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    concurrency:
+      group: ci-${{ github.ref }}-lsp-integration-typescript
+      cancel-in-progress: true
+    steps:
+    - name: Restore checkout
+      id: restore-checkout
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+      with:
+        path: .
+        key: checkout-cgo-${{ github.run_id }}-${{ github.sha }}
+    - name: Checkout on cache miss
+      if: steps.restore-checkout.outputs.cache-hit != 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 2
+        persist-credentials: false
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5   # v6
+      with:
+        go-version-file: go.mod
+        cache: true
+    - name: Set up Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1   # v6
+      with:
+        node-version: "24"
+        cache: npm
+        cache-dependency-path: actions/setup/js/package-lock.json
+    - name: Install JavaScript test dependencies
+      run: npm ci --prefix actions/setup/js --no-audit --no-fund
+    - name: Compile LSP fixtures with gh-aw
+      # Fails if the compiled toolchain pins diverge from the runner set up above.
+      run: node scripts/lsp-integration.cjs plan typescript
+    - name: Provision pinned TypeScript language server from compiled steps
+      run: node scripts/lsp-integration.cjs provision typescript
+    - name: Run required real-server tests
+      run: node scripts/lsp-integration.cjs run typescript
+    - name: Replay structural capture and offline analysis
+      run: node scripts/lsp-integration.cjs structural typescript
+    - name: Replay read-only LSP MCP container
+      run: node scripts/lsp-integration.cjs mcp typescript
+
+  lsp-integration-javascript:
+    name: LSP integration (JavaScript)
+    needs: [checkout-cache, front-door-decision]
+    if: always() && !cancelled() && needs.checkout-cache.result == 'success' && (github.event_name != 'pull_request' || needs.front-door-decision.result != 'success' || !needs.front-door-decision.outputs.suite_ids || contains(fromJSON(needs.front-door-decision.outputs.suite_ids), 'lsp-integration-javascript') || contains(fromJSON(needs.checkout-cache.outputs.lsp-languages), 'javascript'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    concurrency:
+      group: ci-${{ github.ref }}-lsp-integration-javascript
+      cancel-in-progress: true
+    steps:
+    - name: Restore checkout
+      id: restore-checkout
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+      with:
+        path: .
+        key: checkout-cgo-${{ github.run_id }}-${{ github.sha }}
+    - name: Checkout on cache miss
+      if: steps.restore-checkout.outputs.cache-hit != 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 2
+        persist-credentials: false
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5   # v6
+      with:
+        go-version-file: go.mod
+        cache: true
+    - name: Set up Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1   # v6
+      with:
+        node-version: "24"
+        cache: npm
+        cache-dependency-path: actions/setup/js/package-lock.json
+    - name: Install JavaScript test dependencies
+      run: npm ci --prefix actions/setup/js --no-audit --no-fund
+    - name: Compile LSP fixtures with gh-aw
+      # Fails if the compiled toolchain pins diverge from the runner set up above.
+      run: node scripts/lsp-integration.cjs plan javascript
+    - name: Provision pinned JavaScript language server from compiled steps
+      run: node scripts/lsp-integration.cjs provision javascript
+    - name: Run required real-server tests
+      run: node scripts/lsp-integration.cjs run javascript
+    - name: Replay structural capture and offline analysis
+      run: node scripts/lsp-integration.cjs structural javascript
+    - name: Replay read-only LSP MCP container
+      run: node scripts/lsp-integration.cjs mcp javascript
+
+  lsp-integration-python:
+    name: LSP integration (Python)
+    needs: [checkout-cache, front-door-decision]
+    if: always() && !cancelled() && needs.checkout-cache.result == 'success' && (github.event_name != 'pull_request' || needs.front-door-decision.result != 'success' || !needs.front-door-decision.outputs.suite_ids || contains(fromJSON(needs.front-door-decision.outputs.suite_ids), 'lsp-integration-python') || contains(fromJSON(needs.checkout-cache.outputs.lsp-languages), 'python'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    concurrency:
+      group: ci-${{ github.ref }}-lsp-integration-python
+      cancel-in-progress: true
+    steps:
+    - name: Restore checkout
+      id: restore-checkout
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+      with:
+        path: .
+        key: checkout-cgo-${{ github.run_id }}-${{ github.sha }}
+    - name: Checkout on cache miss
+      if: steps.restore-checkout.outputs.cache-hit != 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 2
+        persist-credentials: false
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5   # v6
+      with:
+        go-version-file: go.mod
+        cache: true
+    - name: Set up Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1   # v6
+      with:
+        node-version: "24"
+        cache: npm
+        cache-dependency-path: actions/setup/js/package-lock.json
+    - name: Install JavaScript test dependencies
+      run: npm ci --prefix actions/setup/js --no-audit --no-fund
+    - name: Compile LSP fixtures with gh-aw
+      # Fails if the compiled toolchain pins diverge from the runner set up above.
+      run: node scripts/lsp-integration.cjs plan python
+    - name: Provision pinned Python language server from compiled steps
+      run: node scripts/lsp-integration.cjs provision python
+    - name: Run required real-server tests
+      run: node scripts/lsp-integration.cjs run python
+    - name: Replay structural capture and offline analysis
+      run: node scripts/lsp-integration.cjs structural python
+
+  lsp-integration-yaml:
+    name: LSP integration (YAML)
+    needs: [checkout-cache, front-door-decision]
+    if: always() && !cancelled() && needs.checkout-cache.result == 'success' && (github.event_name != 'pull_request' || needs.front-door-decision.result != 'success' || !needs.front-door-decision.outputs.suite_ids || contains(fromJSON(needs.front-door-decision.outputs.suite_ids), 'lsp-integration-yaml') || contains(fromJSON(needs.checkout-cache.outputs.lsp-languages), 'yaml'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    concurrency:
+      group: ci-${{ github.ref }}-lsp-integration-yaml
+      cancel-in-progress: true
+    steps:
+    - name: Restore checkout
+      id: restore-checkout
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+      with:
+        path: .
+        key: checkout-cgo-${{ github.run_id }}-${{ github.sha }}
+    - name: Checkout on cache miss
+      if: steps.restore-checkout.outputs.cache-hit != 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 2
+        persist-credentials: false
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5   # v6
+      with:
+        go-version-file: go.mod
+        cache: true
+    - name: Set up Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1   # v6
+      with:
+        node-version: "24"
+        cache: npm
+        cache-dependency-path: actions/setup/js/package-lock.json
+    - name: Install JavaScript test dependencies
+      run: npm ci --prefix actions/setup/js --no-audit --no-fund
+    - name: Compile LSP fixtures with gh-aw
+      # Fails if the compiled toolchain pins diverge from the runner set up above.
+      run: node scripts/lsp-integration.cjs plan yaml
+    - name: Provision pinned YAML language server from compiled steps
+      run: node scripts/lsp-integration.cjs provision yaml
+    - name: Run required real-server tests
+      run: node scripts/lsp-integration.cjs run yaml
+    - name: Replay structural capture and offline analysis
+      run: node scripts/lsp-integration.cjs structural yaml
+    - name: Replay read-only LSP MCP container
+      run: node scripts/lsp-integration.cjs mcp yaml
+
+  lsp-integration-markdown:
+    name: LSP integration (Markdown)
+    needs: [checkout-cache, front-door-decision]
+    if: always() && !cancelled() && needs.checkout-cache.result == 'success' && (github.event_name != 'pull_request' || needs.front-door-decision.result != 'success' || !needs.front-door-decision.outputs.suite_ids || contains(fromJSON(needs.front-door-decision.outputs.suite_ids), 'lsp-integration-markdown') || contains(fromJSON(needs.checkout-cache.outputs.lsp-languages), 'markdown'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    concurrency:
+      group: ci-${{ github.ref }}-lsp-integration-markdown
+      cancel-in-progress: true
+    steps:
+    - name: Restore checkout
+      id: restore-checkout
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+      with:
+        path: .
+        key: checkout-cgo-${{ github.run_id }}-${{ github.sha }}
+    - name: Checkout on cache miss
+      if: steps.restore-checkout.outputs.cache-hit != 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 2
+        persist-credentials: false
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5   # v6
+      with:
+        go-version-file: go.mod
+        cache: true
+    - name: Set up Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1   # v6
+      with:
+        node-version: "24"
+        cache: npm
+        cache-dependency-path: actions/setup/js/package-lock.json
+    - name: Install JavaScript test dependencies
+      run: npm ci --prefix actions/setup/js --no-audit --no-fund
+    - name: Compile LSP fixtures with gh-aw
+      # Fails if the compiled toolchain pins diverge from the runner set up above.
+      run: node scripts/lsp-integration.cjs plan markdown
+    - name: Provision pinned Markdown language server from compiled steps
+      run: node scripts/lsp-integration.cjs provision markdown
+    - name: Run required real-server tests
+      run: node scripts/lsp-integration.cjs run markdown
+    - name: Replay structural capture and offline analysis
+      run: node scripts/lsp-integration.cjs structural markdown
+    - name: Replay read-only LSP MCP container
+      run: node scripts/lsp-integration.cjs mcp markdown
+
+  lsp-integration-java:
+    name: LSP integration (Java)
+    needs: [checkout-cache, front-door-decision]
+    if: always() && !cancelled() && needs.checkout-cache.result == 'success' && (github.event_name != 'pull_request' || needs.front-door-decision.result != 'success' || !needs.front-door-decision.outputs.suite_ids || contains(fromJSON(needs.front-door-decision.outputs.suite_ids), 'lsp-integration-java') || contains(fromJSON(needs.checkout-cache.outputs.lsp-languages), 'java'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    concurrency:
+      group: ci-${{ github.ref }}-lsp-integration-java
+      cancel-in-progress: true
+    steps:
+    - name: Restore checkout
+      id: restore-checkout
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+      with:
+        path: .
+        key: checkout-cgo-${{ github.run_id }}-${{ github.sha }}
+    - name: Checkout on cache miss
+      if: steps.restore-checkout.outputs.cache-hit != 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 2
+        persist-credentials: false
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5   # v6
+      with:
+        go-version-file: go.mod
+        cache: true
+    - name: Set up Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1   # v6
+      with:
+        node-version: "24"
+        cache: npm
+        cache-dependency-path: actions/setup/js/package-lock.json
+    - name: Install JavaScript test dependencies
+      run: npm ci --prefix actions/setup/js --no-audit --no-fund
+    - name: Compile LSP fixtures with gh-aw
+      # Fails if the compiled toolchain pins diverge from the runner set up above.
+      run: node scripts/lsp-integration.cjs plan java
+    - name: Provision pinned Java language server from compiled steps
+      run: node scripts/lsp-integration.cjs provision java
+    - name: Run required real-server tests
+      run: node scripts/lsp-integration.cjs run java
+
+  lsp-integration-rust:
+    name: LSP integration (Rust)
+    needs: [checkout-cache, front-door-decision]
+    if: always() && !cancelled() && needs.checkout-cache.result == 'success' && (github.event_name != 'pull_request' || needs.front-door-decision.result != 'success' || !needs.front-door-decision.outputs.suite_ids || contains(fromJSON(needs.front-door-decision.outputs.suite_ids), 'lsp-integration-rust') || contains(fromJSON(needs.checkout-cache.outputs.lsp-languages), 'rust'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    concurrency:
+      group: ci-${{ github.ref }}-lsp-integration-rust
+      cancel-in-progress: true
+    steps:
+    - name: Restore checkout
+      id: restore-checkout
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+      with:
+        path: .
+        key: checkout-cgo-${{ github.run_id }}-${{ github.sha }}
+    - name: Checkout on cache miss
+      if: steps.restore-checkout.outputs.cache-hit != 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 2
+        persist-credentials: false
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5   # v6
+      with:
+        go-version-file: go.mod
+        cache: true
+    - name: Set up Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1   # v6
+      with:
+        node-version: "24"
+        cache: npm
+        cache-dependency-path: actions/setup/js/package-lock.json
+    - name: Install JavaScript test dependencies
+      run: npm ci --prefix actions/setup/js --no-audit --no-fund
+    - name: Compile LSP fixtures with gh-aw
+      # Fails if the compiled toolchain pins diverge from the runner set up above.
+      run: node scripts/lsp-integration.cjs plan rust
+    - name: Provision pinned Rust language server from compiled steps
+      run: node scripts/lsp-integration.cjs provision rust
+    - name: Run required real-server tests
+      run: node scripts/lsp-integration.cjs run rust
+
   summarize-timing:
     name: Summarize workflow timing
     needs:
@@ -2996,6 +3410,14 @@ jobs:
     - cross-platform-build
     - alpine-container-test
     - safe-outputs-conformance
+    - lsp-integration-go
+    - lsp-integration-typescript
+    - lsp-integration-javascript
+    - lsp-integration-python
+    - lsp-integration-yaml
+    - lsp-integration-markdown
+    - lsp-integration-java
+    - lsp-integration-rust
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
