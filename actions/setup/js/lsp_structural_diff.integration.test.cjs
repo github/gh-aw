@@ -34,6 +34,26 @@ const realServers = [
     addition: "\nexport function privateFixtureSymbol(value: number): number {\n  return keep(value) * 2;\n}\n",
   },
   {
+    languageId: "javascript",
+    variable: "GH_AW_TEST_TYPESCRIPT_LSP",
+    version: typescriptPin,
+    args: ["--stdio"],
+    versionArg: "--version",
+    file: "sample.js",
+    before: "export function keep(value) {\n  return value + 1;\n}\n",
+    addition: "\nexport function privateFixtureSymbol(value) {\n  return keep(value) * 2;\n}\n",
+  },
+  {
+    languageId: "yaml",
+    variable: "GH_AW_TEST_YAML_LSP",
+    version: "1.15.0",
+    packageVersion: true,
+    args: ["--stdio"],
+    file: "sample.yaml",
+    before: "keep:\n  value: 1\n",
+    addition: "privateFixtureSymbol:\n  value: 2\n",
+  },
+  {
     languageId: "ruby",
     variable: "GH_AW_TEST_SOLARGRAPH",
     version: "0.50.0",
@@ -62,6 +82,10 @@ const realServers = [
     addition: extension === ".py" ? "\ndef privateFixtureSymbol(value: int) -> int:\n    return keep(value) * 2\n" : "\ndef privateFixtureSymbol(value: int) -> int: ...\n",
   })),
 ];
+
+// CI sets GH_AW_LSP_INTEGRATION_REQUIRED to a comma-separated language list so missing provisioning fails instead of skipping.
+const requiredLanguages = new Set((process.env.GH_AW_LSP_INTEGRATION_REQUIRED ?? "").split(",").map(value => value.trim()).filter(Boolean));
+const unprovisioned = (language, value) => !value && !requiredLanguages.has(language);
 
 // Vitest discovers this file normally; provisioned servers can also be tested without npm dependencies.
 function integrationTest(name, run, timeout, skip = false) {
@@ -133,6 +157,10 @@ for (const server of realServers) {
     async () => {
       assert(path.isAbsolute(command), `${server.variable} must be an absolute executable path`);
       const version = await withWorkspace(async ({ cwd, env }) => {
+        if (server.packageVersion) {
+          const manifest = path.resolve(path.dirname(await fs.realpath(command)), "../package.json");
+          return JSON.parse(await fs.readFile(manifest, "utf8")).version;
+        }
         if (server.versionCommand) {
           const args = [path.join(path.dirname(command), server.versionCommand), server.versionArg];
           return execFileSync(process.execPath, args, { cwd, env, encoding: "utf8", timeout: 5000 }).trim();
@@ -169,7 +197,7 @@ for (const server of realServers) {
       assert.doesNotMatch(JSON.stringify(report), /privateFixtureSymbol|private-fixture-path|return keep/);
     },
     30000,
-    !command
+    unprovisioned(server.languageId, command)
   );
 }
 
@@ -233,7 +261,7 @@ integrationTest(
     });
   },
   30000,
-  !rustArchive
+  unprovisioned("rust", rustArchive)
 );
 
 const javaCommand = process.env.GH_AW_TEST_JAVA_LSP;
@@ -267,7 +295,7 @@ integrationTest(
     assert.doesNotMatch(JSON.stringify(report), /privateFixtureSymbol|private-fixture-path|return keep/);
   },
   30000,
-  !javaCommand
+  unprovisioned("java", javaCommand)
 );
 
 const marksman = process.env.GH_AW_TEST_MARKSMAN;
@@ -310,7 +338,7 @@ integrationTest(
     }
   },
   30000,
-  !marksman
+  unprovisioned("markdown", marksman)
 );
 
 const protocolFixture = path.join(__dirname, "fixtures", "lsp_structural_diff_server.cjs");
