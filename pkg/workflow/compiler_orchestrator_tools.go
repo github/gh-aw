@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -234,47 +233,17 @@ func (c *Compiler) resolveToolsConfiguration(
 	if err := ValidateToolsSection(topTools); err != nil {
 		return nil, err
 	}
-	includedTools, includedMCPServers, includedToolFiles, err := parser.ExpandIncludesWithSeparatedToolsAndMCPServers(effectiveMarkdown, markdownDir, c.getSharedImportCache())
-	if err != nil {
-		orchestratorToolsLog.Printf("Failed to expand includes for tools: %v", err)
-		return nil, fmt.Errorf("failed to expand includes for tools: %w", err)
-	}
-	allIncludedTools := strings.Join(nonEmptyStrings(importsResult.MergedTools, includedTools), "\n")
-	mcpServers := extractMCPServersMapFromFrontmatter(result.Frontmatter)
-	allIncludedMCPServers := strings.Join(nonEmptyStrings(importsResult.MergedMCPServers, includedMCPServers), "\n")
-	resolvedMCPServers, err := c.mergeImportedMCPServers(mcpServers, allIncludedMCPServers)
+	tools, resolvedMCPServers, includedToolFiles, err := c.mergeWorkflowToolSources(topTools, extractMCPServersMapFromFrontmatter(result.Frontmatter), effectiveMarkdown, markdownDir, importsResult)
 	if err != nil {
 		return nil, err
 	}
-	orchestratorToolsLog.Printf("Merging tools and MCP servers")
-	// Keep the LSP declaration out of the MCP tool map without reserving the
-	// name of a custom MCP server called "lsp".
-	mcpTools := resolvedMCPServers
-	lspMCP, hasLSPMCP := mcpTools["lsp"]
-	if hasLSPMCP {
-		mcpTools = maps.Clone(mcpTools)
-		delete(mcpTools, "lsp")
-	}
-	tools, err := c.mergeToolsAndMCPServers(maps.Clone(topTools), mcpTools, allIncludedTools)
-	if err != nil {
-		orchestratorToolsLog.Printf("Tools merge failed: %v", err)
-		return nil, fmt.Errorf("failed to merge tools: %w", err)
-	}
-	lsp, err := resolveWorkflowLSP(result.Frontmatter, tools)
+	lsp, err := resolveWorkflowLSPWithMCP(result.Frontmatter, tools, resolvedMCPServers)
 	if err != nil {
 		return nil, err
 	}
-	if len(lsp.mcpExtensions) > 0 && hasLSPMCP {
-		return nil, errors.New("tools.lsp.mcp conflicts with mcp-servers.lsp; rename the custom server or set tools.lsp.mcp: false")
-	}
-	if len(lsp.mcpExtensions) > 0 {
-		if err := validateLSPMCPRunner(result.Frontmatter["runs-on"], lsp.mcpBackends); err != nil {
-			return nil, err
-		}
-	}
-	delete(tools, "lsp")
-	if hasLSPMCP {
-		tools["lsp"] = lspMCP
+	delete(tools, lspMCPServerName)
+	if custom, exists := resolvedMCPServers[lspMCPServerName]; exists {
+		tools[lspMCPServerName] = custom
 	}
 	if err := validateMCPServerNames(tools); err != nil {
 		return nil, err
@@ -316,6 +285,33 @@ func (c *Compiler) resolveToolsConfiguration(
 		toolsStartupTimeout:   toolsStartupTimeout,
 		hasExplicitGitHubTool: githubToolExplicit,
 	}, nil
+}
+
+func (c *Compiler) mergeWorkflowToolSources(topTools, topServers map[string]any, markdown, markdownDir string, imports *parser.ImportsResult) (map[string]any, map[string]any, []string, error) {
+	includedTools, includedMCPServers, includedFiles, err := parser.ExpandIncludesWithSeparatedToolsAndMCPServers(markdown, markdownDir, c.getSharedImportCache())
+	if err != nil {
+		orchestratorToolsLog.Printf("Failed to expand includes for tools: %v", err)
+		return nil, nil, nil, fmt.Errorf("failed to expand includes for tools: %w", err)
+	}
+	allTools := strings.Join(nonEmptyStrings(imports.MergedTools, includedTools), "\n")
+	allServers := strings.Join(nonEmptyStrings(imports.MergedMCPServers, includedMCPServers), "\n")
+	servers, err := c.mergeImportedMCPServers(topServers, allServers)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	// Resolve tools.lsp separately so a custom server named lsp cannot replace it.
+	mcpTools := servers
+	if _, exists := mcpTools[lspMCPServerName]; exists {
+		mcpTools = maps.Clone(mcpTools)
+		delete(mcpTools, lspMCPServerName)
+	}
+	tools, err := c.mergeToolsAndMCPServers(maps.Clone(topTools), mcpTools, allTools)
+	if err != nil {
+		orchestratorToolsLog.Printf("Tools merge failed: %v", err)
+		return nil, nil, nil, fmt.Errorf("failed to merge tools: %w", err)
+	}
+	return tools, servers, includedFiles, nil
 }
 
 // enforceMCPProxyTools exposes MCP-backed tools through CLI proxies for engines

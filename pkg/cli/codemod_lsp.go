@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
@@ -23,22 +22,35 @@ func getLSPToToolsCodemod() Codemod {
 		IntroducedIn: "1.5.0",
 		Guided:       true,
 		Apply: func(content string, frontmatter map[string]any) (string, bool, error) {
-			engine, _ := frontmatter["engine"].(map[string]any)
-			tools, _ := frontmatter["tools"].(map[string]any)
-			lsp, _ := tools["lsp"].(map[string]any)
-			_, topLevel := frontmatter["lsp"]
-			_, nested := engine["lsp"]
-			_, servers := lsp["servers"]
-			_, agent := lsp["agent"]
-			_, diffOptions := lsp["structural-diff"]
-			hasConsumer := lsp["mcp"] == true || lsp["structural-diffs"] == true || diffOptions
-			languages, _ := lsp["languages"].([]any)
-			if !topLevel && !nested && !servers && !agent && (hasConsumer || len(languages) == 0) {
-				return content, false, nil
-			}
-			return codemod.Apply(content, migrateNativeLSP)
+			return applyLSPToToolsCodemod(content, frontmatter, "")
 		},
+		ApplyWithContext: applyLSPToToolsCodemod,
 	}
+}
+
+func applyLSPToToolsCodemod(content string, frontmatter map[string]any, filePath string) (string, bool, error) {
+	engine, _ := frontmatter["engine"].(map[string]any)
+	tools, _ := frontmatter["tools"].(map[string]any)
+	lsp, _ := tools["lsp"].(map[string]any)
+	_, topLevel := frontmatter["lsp"]
+	_, nested := engine["lsp"]
+	_, servers := lsp["servers"]
+	_, agent := lsp["agent"]
+	_, diffOptions := lsp["structural-diff"]
+	hasConsumer := lsp["mcp"] == true || lsp["structural-diffs"] == true || diffOptions
+	languages, _ := lsp["languages"].([]any)
+	if !topLevel && !nested && !servers && !agent && (hasConsumer || len(languages) == 0) {
+		return content, false, nil
+	}
+	updated, applied, err := codemod.Apply(content, migrateNativeLSP)
+	if err != nil || !applied {
+		return updated, applied, err
+	}
+	if err := workflow.ValidateLSPMigration(updated, filePath); err != nil {
+		return content, false, fmt.Errorf("cannot migrate native LSP automatically: %w", err)
+	}
+	lspCodemodLog.Print("Migrating native Copilot LSP to read-only tools.lsp")
+	return updated, true, nil
 }
 
 func migrateNativeLSP(f *codemod.Frontmatter) error {
@@ -97,24 +109,6 @@ func migrateNativeLSP(f *codemod.Frontmatter) error {
 		return errors.New("native LSP has no replacement while tools.lsp.mcp is explicitly false; choose whether to enable MCP manually")
 	}
 	dropLanguages := agent == false && !structural && mcp != true
-	proposed := make(map[string]any, len(lsp)+2)
-	maps.Copy(proposed, lsp)
-	delete(proposed, "agent")
-	delete(proposed, "servers")
-	if len(migrated) > 0 {
-		proposed["languages"] = languages
-	}
-	if enableMCP {
-		proposed["mcp"] = true
-	}
-	if dropLanguages {
-		delete(proposed, "languages")
-	}
-	runsOn, _ := f.Lookup("runs-on")
-	if err := workflow.ValidateLSPToolConfig(proposed, runsOn); err != nil {
-		return fmt.Errorf("cannot migrate native LSP automatically: %w", err)
-	}
-	lspCodemodLog.Print("Migrating native Copilot LSP to read-only tools.lsp")
 	if len(migrated) > 0 {
 		if err := f.Set([]string{"tools", "lsp", "languages"}, languages); err != nil {
 			return err

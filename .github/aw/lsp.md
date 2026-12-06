@@ -47,6 +47,8 @@ Before adding or changing asset pins, follow the [LSP tools reference](https://g
 
 Run `gh aw fix <workflow> --write`, then recompile. The codemod migrates recognized built-in declarations from top-level `lsp`, `engine.lsp`, or `tools.lsp.servers` to `tools.lsp.languages` with `mcp: true`. It removes the obsolete `tools.lsp.agent` flag without enabling MCP for configurations that explicitly disabled native LSP. Existing structural diff settings are preserved. For custom commands, args, extensions, version overrides, or ambiguous declarations, choose a supported built-in or configure a separate `mcp-servers` entry manually.
 
+If MCP prerequisites conflict, the codemod reports the conflict and leaves the source unchanged. It resolves remote dependencies only from the local cache and requires commit SHA pins. Recompile workflows that import a migrated shared file separately.
+
 Read-only MCP replaces symbol lookup, not native diagnostics, rename, or refactoring actions. Update prompts that depend on those operations.
 
 ## Prompting guidance

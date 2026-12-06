@@ -157,90 +157,20 @@ func (c *Compiler) buildInitialWorkflowData(
 		}
 	}
 
-	// Populate checkout configs from parsed frontmatter.
-	// Fall back to raw frontmatter parsing when full ParseFrontmatterConfig fails
-	// (e.g. due to unrecognised tool config shapes like bash: ["*"]).
-	if toolsResult.parsedFrontmatter != nil {
-		workflowData.CheckoutConfigs = toolsResult.parsedFrontmatter.CheckoutConfigs
-		workflowData.CheckoutDisabled = toolsResult.parsedFrontmatter.CheckoutDisabled
-		workflowData.CheckoutExplicitlyDisabled = toolsResult.parsedFrontmatter.CheckoutExplicitlyDisabled
-		workflowData.CheckoutSkipDefault = toolsResult.parsedFrontmatter.CheckoutSkipDefault
-	} else {
-		if rawCheckout, ok := result.Frontmatter["checkout"]; ok {
-			if checkoutValue, ok := rawCheckout.(bool); ok && !checkoutValue {
-				workflowData.CheckoutDisabled = true
-				workflowData.CheckoutExplicitlyDisabled = true
-			} else {
-				configs, err := ParseCheckoutConfigs(rawCheckout)
-				if err != nil {
-					return nil, fmt.Errorf("invalid checkout configuration: %w", err)
-				}
-				workflowData.CheckoutConfigs = configs
-			}
-		}
-		// permissions.contents: none signals that the default workflow-repository
-		// checkout should be skipped (see checkoutSkipDefaultFromPermissions, the
-		// single source of truth shared with the primary ParseFrontmatterConfig path).
-		if checkoutSkipDefaultFromPermissions(result.Frontmatter["permissions"]) {
-			workflowData.CheckoutSkipDefault = true
-		}
-	}
-
-	// Merge checkout configs from imported shared workflows.
-	// Imported configs are appended after the main workflow's configs so that the main
-	// workflow's entries take precedence when CheckoutManager deduplicates by (repository, path).
-	// checkout: false in the main workflow disables all checkout (including imports).
-	if !workflowData.CheckoutDisabled && importsResult.MergedCheckout != "" {
-		for line := range strings.SplitSeq(strings.TrimSpace(importsResult.MergedCheckout), "\n") {
-			if line == "" {
-				continue
-			}
-			var raw any
-			//nolint:jsonunmarshalbytesconversion // Each imported checkout line must be one complete JSON value.
-			if err := json.Unmarshal([]byte(line), &raw); err != nil {
-				return nil, fmt.Errorf("invalid imported checkout JSON: %w", err)
-			}
-			importedConfigs, err := ParseCheckoutConfigs(raw)
-			if err != nil {
-				return nil, fmt.Errorf("invalid imported checkout configuration: %w", err)
-			}
-			workflowData.CheckoutConfigs = append(workflowData.CheckoutConfigs, importedConfigs...)
-		}
+	if err := configureWorkflowCheckout(workflowData, result.Frontmatter, toolsResult.parsedFrontmatter, importsResult.MergedCheckout); err != nil {
+		return nil, err
 	}
 
 	// Warn when permissions.contents: none skips the default checkout but no other
 	// checkout: entries (own repo, imports) are configured, since that leaves the
 	// agent with no working-directory checkout at all (effectively equivalent to
 	// checkout: false, but without the explicit intent that flag signals).
-	if workflowData.CheckoutSkipDefault && !workflowData.CheckoutDisabled && len(workflowData.CheckoutConfigs) == 0 {
+	if workflowData.CheckoutSkipDefault && !workflowData.CheckoutExplicitlyDisabled && len(workflowData.CheckoutConfigs) == 0 {
 		warningMsg := "permissions.contents: none skips the default workflow-repository checkout, " +
 			"but no other checkout: entries are configured; the agent job will have no repository " +
 			"checked out. Add a target checkout: entry, or set checkout: false to make the intent explicit."
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warningMsg))
 		c.IncrementWarningCount()
-	}
-
-	// Auto-disable checkout for pull_request_target-only workflows when not explicitly configured.
-	// For pull_request_target events, the head branch is often deleted (closed/merged PRs)
-	// or inaccessible (fork PRs), causing the "Checkout PR branch" step to fail.
-	// Users who need checkout can explicitly set a checkout configuration in frontmatter.
-	// This block runs after import merging so that imported checkout configs prevent auto-disable.
-	// Auto-disable is skipped when pull_request (or other checkout-compatible) triggers co-exist,
-	// because those events do have accessible head branches.
-	onVal := result.Frontmatter["on"]
-	hasPRT := frontmatterHasTrigger(onVal, "pull_request_target")
-	hasPR := frontmatterHasTrigger(onVal, "pull_request")
-	if hasPRT && !hasPR {
-		// Mark the workflow as pull_request_target-only so ShouldGeneratePRCheckoutStep
-		// suppresses the checkout_pr_branch.cjs step regardless of checkout configuration.
-		workflowData.IsPullRequestTarget = true
-
-		if !workflowData.CheckoutDisabled && len(workflowData.CheckoutConfigs) == 0 {
-			if _, checkoutExplicitlySet := result.Frontmatter["checkout"]; !checkoutExplicitlySet {
-				workflowBuilderLog.Print("Auto-disabling checkout for pull_request_target workflow")
-				workflowData.CheckoutDisabled = true
-			}
-		}
 	}
 
 	// Populate check-for-updates flag: disabled when check-for-updates: false is set in frontmatter.

@@ -2,6 +2,7 @@ package workflow
 
 import (
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path"
@@ -11,6 +12,53 @@ import (
 
 //go:embed prompts/checkouts_no_credentials_warning.md
 var checkoutsNoCredentialsWarning string
+
+func configureWorkflowCheckout(data *WorkflowData, frontmatter map[string]any, config *FrontmatterConfig, mergedCheckout string) error {
+	// Full frontmatter parsing can fail for unrelated fields; parse checkout on its own then.
+	if config == nil {
+		config = &FrontmatterConfig{
+			Checkout:            frontmatter["checkout"],
+			CheckoutSkipDefault: checkoutSkipDefaultFromPermissions(frontmatter["permissions"]),
+		}
+		if err := parseFrontmatterCheckout(config); err != nil {
+			return err
+		}
+	}
+	data.CheckoutConfigs = config.CheckoutConfigs
+	data.CheckoutDisabled = config.CheckoutDisabled
+	data.CheckoutExplicitlyDisabled = config.CheckoutExplicitlyDisabled
+	data.CheckoutSkipDefault = config.CheckoutSkipDefault
+
+	// Main workflow entries take precedence; checkout: false disables imported entries too.
+	if !data.CheckoutDisabled && mergedCheckout != "" {
+		for line := range strings.SplitSeq(strings.TrimSpace(mergedCheckout), "\n") {
+			if line == "" {
+				continue
+			}
+			var raw any
+			//nolint:jsonunmarshalbytesconversion // Each imported checkout line must be one complete JSON value.
+			if err := json.Unmarshal([]byte(line), &raw); err != nil {
+				return fmt.Errorf("invalid imported checkout JSON: %w", err)
+			}
+			configs, err := ParseCheckoutConfigs(raw)
+			if err != nil {
+				return fmt.Errorf("invalid imported checkout configuration: %w", err)
+			}
+			data.CheckoutConfigs = append(data.CheckoutConfigs, configs...)
+		}
+	}
+
+	on := frontmatter["on"]
+	data.IsPullRequestTarget = frontmatterHasTrigger(on, "pull_request_target") && !frontmatterHasTrigger(on, "pull_request")
+	if data.IsPullRequestTarget && !data.CheckoutDisabled && len(data.CheckoutConfigs) == 0 {
+		// A pull_request_target head may be deleted or inaccessible; require an explicit checkout.
+		if _, explicit := frontmatter["checkout"]; !explicit {
+			checkoutManagerLog.Print("Auto-disabling checkout for pull_request_target workflow")
+			data.CheckoutDisabled = true
+		}
+	}
+	return nil
+}
 
 // ParseCheckoutConfigs converts a raw frontmatter value (single map or array of maps)
 // into a slice of CheckoutConfig entries.

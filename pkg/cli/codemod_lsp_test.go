@@ -77,6 +77,13 @@ func TestLSPToToolsCodemodConservativeEdits(t *testing.T) {
 		{"explicitly disabled MCP", "tools: {lsp: {languages: [go], mcp: false}}\n", "explicitly false"},
 		{"disabled native with legacy servers", "lsp: {go: {command: gopls, fileExtensions: {'.go': go}}}\ntools: {lsp: {agent: false}}\n", "alongside tools.lsp.agent: false"},
 		{"unsupported runner", "runs-on: windows-latest\ntools: {lsp: {languages: [go]}}\n", "requires a Linux runner with Docker"},
+		{"custom MCP name", "mcp-servers: {lsp: {url: 'https://example.com/mcp'}}\nlsp: {go: {command: gopls, fileExtensions: {'.go': go}}}\n", "rename the custom server"},
+		{"checkout disabled", "checkout: false\ntools: {lsp: {languages: [go]}}\n", "requires a primary repository checkout"},
+		{"default checkout skipped", "permissions: {contents: none}\ntools: {lsp: {languages: [go]}}\n", "requires a primary repository checkout"},
+		{"checkout path not mountable", "checkout: {current: true, path: 'my repo'}\ntools: {lsp: {languages: [go]}}\n", "requires a primary checkout path"},
+		{"enclave", "enclaves: [{id: isolated, script: {}}]\ntools: {lsp: {languages: [go]}}\n", "not supported with enclaves"},
+		{"unpinned gateway", "sandbox: {mcp: {version: latest}}\ntools: {lsp: {languages: [go]}}\n", "requires a pinned MCP Gateway"},
+		{"custom gateway startup", "sandbox: {mcp: {entrypoint: custom}}\ntools: {lsp: {languages: [go]}}\n", "requires the built-in MCP gateway"},
 		{"incompatible structural language", "lsp: {rust: {command: rust-analyzer, fileExtensions: {'.rs': rust}}}\ntools: {lsp: {languages: [go], structural-diffs: true}}\n", "does not support tools.lsp.structural-diffs"},
 		{"unsupported selector", "tools: {lsp: {languages: [unknown]}}\n", "unknown language"},
 		{"invalid legacy mapping", "lsp: true\n", "expected a language server mapping"},
@@ -94,6 +101,54 @@ func TestLSPToToolsCodemodConservativeEdits(t *testing.T) {
 			}
 			assert.False(t, applied)
 			assert.Equal(t, content, updated)
+		})
+	}
+}
+
+func TestLSPToToolsCodemodWithWorkflowContext(t *testing.T) {
+	t.Parallel()
+	const native = "lsp: {go: {command: gopls, fileExtensions: {'.go': go}}}\n"
+	const mcp = "mcp-servers: {lsp: {url: 'https://example.com/mcp'}}\n"
+	const primary = "checkout: {repository: owner/target, current: true, path: repo/}\n"
+	for _, tc := range []struct{ name, trigger, fields, dependency, body, wantErr string }{
+		{"imported custom MCP", "workflow_dispatch", native + "imports: [./shared.md]\n", mcp, "", "rename the custom server"},
+		{"included custom MCP", "workflow_dispatch", native, mcp, "@include shared.md\n", "rename the custom server"},
+		{"imported runner", "workflow_dispatch", native + "imports: [./shared.md]\n", "runs-on: ubuntu-slim\n", "", "requires a Linux runner"},
+		{"imported primary checkout", "workflow_dispatch", native + "permissions: {contents: none}\nimports: [./shared.md]\n", primary, "", ""},
+		{"explicitly disabled checkout overrides import", "workflow_dispatch", native + "checkout: false\nimports: [./shared.md]\n", primary, "", "requires a primary repository checkout"},
+		{"implicitly disabled pull request target checkout", "pull_request_target", native, "", "", "requires a primary repository checkout"},
+		{"unpinned remote import", "workflow_dispatch", native + "imports: [owner/repo/.github/workflows/shared.md@main]\n", "", "", "offline imports require a cached pinned import"},
+		{"structural only skips MCP checks", "workflow_dispatch", "checkout: false\n" + mcp + "tools: {lsp: {languages: [go], agent: false, structural-diffs: true}}\nimports: [./missing.md]\n", "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			path := filepath.Join(dir, "workflow.md")
+			content := "---\non: " + tc.trigger + "\nstrict: false\n" + tc.fields + "---\nInspect symbols.\n" + tc.body
+			require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+			if tc.dependency != "" {
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte("---\n"+tc.dependency+"---\n"), 0o600))
+			}
+
+			fixed, _, err := processWorkflowFileWithInfo(path, []Codemod{getLSPToToolsCodemod()}, true, false)
+			updated, readErr := os.ReadFile(path)
+			require.NoError(t, readErr)
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				var guided *GuidedError
+				require.ErrorAs(t, err, &guided)
+				assert.False(t, fixed)
+				assert.Equal(t, content, string(updated))
+				return
+			}
+			require.NoError(t, err)
+			require.True(t, fixed)
+			if tc.dependency != "" {
+				require.NoError(t, workflow.NewCompiler().CompileWorkflow(path))
+			} else {
+				assert.NotContains(t, string(updated), "agent: false")
+				assert.NotContains(t, string(updated), "mcp: true")
+			}
 		})
 	}
 }

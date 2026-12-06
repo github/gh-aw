@@ -265,6 +265,30 @@ func TestConnectorCompilerDiagnostics(t *testing.T) {
 	})
 }
 
+func TestPreflightRejectsLSPMCPConnectorCollision(t *testing.T) {
+	t.Parallel()
+	c, root := connectorCompiler(t)
+	c.SetReadOnly(true)
+	for _, tc := range []struct {
+		name, selection string
+		wantConflict    bool
+	}{
+		{"agent tool", "    tools: [get-issue]\n", true},
+		{"registration only", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			content := strings.Replace(connectorWorkflow(tc.selection), "  tracker:\n", "  lsp:\n", 1)
+			content = strings.Replace(content, "connectors:\n", "tools: {lsp: {languages: [go], mcp: true}}\nconnectors:\n", 1)
+			err := c.validateLSPMigration(content, filepath.Join(root, "proof.md"))
+			if tc.wantConflict {
+				require.ErrorContains(t, err, "rename the lsp connector alias")
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
 func TestConnectorCompilesIntoRuntimeBoundaries(t *testing.T) {
 	c, root := connectorCompiler(t)
 	selections := "    tools: [get-issue]\n    context:\n      issue-details: {issue: ISSUE-1}\n    safe-outputs: [add-comment]\n"

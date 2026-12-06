@@ -51,18 +51,6 @@ func resolveWorkflowLSP(frontmatter map[string]any, tools map[string]any) (resol
 	return resolveLSPToolConfig(config)
 }
 
-// ValidateLSPToolConfig checks a proposed tools.lsp configuration and its runner.
-func ValidateLSPToolConfig(config map[string]any, runsOn any) error {
-	resolved, err := resolveWorkflowLSP(nil, map[string]any{"lsp": config})
-	if err != nil {
-		return err
-	}
-	if len(resolved.mcpBackends) > 0 {
-		return validateLSPMCPRunner(runsOn, resolved.mcpBackends)
-	}
-	return nil
-}
-
 func validateRemovedLSPFields(frontmatter, engine map[string]any, rawToolsLSP any) error {
 	const migration = "native Copilot LSP was removed; run 'gh aw fix --write' to migrate to read-only tools.lsp.mcp"
 	if _, exists := frontmatter["lsp"]; exists {

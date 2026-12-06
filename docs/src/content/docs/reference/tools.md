@@ -226,6 +226,8 @@ Use case-sensitive Git path globs relative to the primary checkout, with `/` sep
 
 Native Copilot LSP was removed. Run `gh aw fix <workflow> --write` to migrate recognized built-in servers to `tools.lsp.languages` with `mcp: true`, then recompile. Review custom configuration manually; read-only symbol tools do not replace native diagnostics or refactoring.
 
+The migration leaves the source unchanged if it detects an MCP prerequisite conflict. It checks remote imports and includes only from the local cache, using commit SHA pins. It does not check workflows that consume a migrated shared file; recompile those workflows separately.
+
 Use `tools.lsp.pins` to update the built-in assets below. Omitting a pin keeps the bundled default. Each override requires a literal `version` and an independently verified `sha256` (64 lowercase hexadecimal characters without a `sha256:` prefix). Select the corresponding server in `languages` or enable the corresponding image consumer.
 
 | Pin | `version` | `sha256` | Applies to |
