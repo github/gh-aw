@@ -6634,7 +6634,14 @@
     );
     const cells = SC.map(() => WALLS.map(() => h("span", { class: "atk-c", "aria-hidden": "true" })));
     const counts = SC.map(() => h("span", { class: "atk-n", "aria-hidden": "true" }));
-    const bars = COV.map((v, c) => h("div", { class: "atk-bar" + (v === MAX ? " max" : ""), style: `--v:${v / SC.length};--d:${120 + c * 70}ms`, "aria-hidden": "true" }, h("i"), h("b", {}, `${v}/${SC.length}`)));
+    const bars = COV.map((v, c) =>
+      h(
+        "div",
+        { class: "atk-bar" + (v === MAX ? " max" : ""), style: `--v:${v / SC.length};--d:${120 + c * 70}ms`, "aria-hidden": "true" },
+        h("i"),
+        h("b", {}, `${v}/${SC.length}`)
+      )
+    );
     const mx = h(
       "div",
       {
@@ -6647,7 +6654,16 @@
       heads,
       h("div", { class: "atk-hd", style: "justify-self:center" }, "walls"),
       SC.flatMap((_, r) => [labels[r], ...cells[r], counts[r]]),
-      h("div", { class: "atk-ann" }, "attacks each wall stopped", h("br"), `(dashed: all ${SC.length})`, h("br"), "◯ first wall hit", h("b", {}, `${NAME[TOP].toLowerCase()}: ${MAX} of ${SC.length}, never first`)),
+      h(
+        "div",
+        { class: "atk-ann" },
+        "attacks each wall stopped",
+        h("br"),
+        `(dashed: all ${SC.length})`,
+        h("br"),
+        "◯ first wall hit",
+        h("b", {}, `${NAME[TOP].toLowerCase()}: ${MAX} of ${SC.length}, never first`)
+      ),
       bars,
       h("div")
     );
@@ -7376,13 +7392,7 @@
         render(step, u);
         if (!hold && step < LAST && u >= DUR[step] + HOLD) go(step + 1, false);
       },
-      el: h(
-        "section",
-        { class: "slide zs" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Zero-secret agents · every key lives outside the agent"), h("h2", {}, letters("Nothing to "), letters("steal", "l-grad"))),
-        glow,
-        svg
-      ),
+      el: h("section", { class: "slide zs" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Zero-secret agents · every key lives outside the agent"), h("h2", {}, letters("Nothing to "), letters("steal", "l-grad"))), glow, svg),
     });
   }
 
@@ -7748,16 +7758,7 @@
     const STEPS = [
       ["01 · BUILT IN", "Built-in handler", "GitHub writes gh-aw maintains", "🔒 gh-aw's scoped token", false, ["# safe-outputs", "create-issue: { max: 1 }"], 'create_issue({ title: "Flaky" })', "✓ issue opened"],
       ["02 · SCRIPT", "Safe script", "Your logic, once per call", "∅ no secrets", false, ["# safe-outputs.scripts", "post-status:", "  script: core.info(…)"], 'post_status({ state: "green" })', "✓ { success: true }"],
-      [
-        "03 · JOB",
-        "Safe job",
-        "Any system, any steps",
-        "🔑 secrets.HOOK",
-        true,
-        ["# safe-outputs.jobs", "notify-chat:", "  env:", "    HOOK: ${{ secrets.HOOK }}", "  steps: [ notify ]"],
-        'notify_chat({ message: "Fixed" })',
-        "✓ chat notified",
-      ],
+      ["03 · JOB", "Safe job", "Any system, any steps", "🔑 secrets.HOOK", true, ["# safe-outputs.jobs", "notify-chat:", "  env:", "    HOOK: ${{ secrets.HOOK }}", "  steps: [ notify ]"], 'notify_chat({ message: "Fixed" })', "✓ chat notified"],
     ];
     const yl = line => {
       const m = /^(\s*)([A-Za-z_-]+):(.*)$/.exec(line);
@@ -8325,7 +8326,19 @@
       ROW = 34, // authored line height
       MT = 419; // centre of the first authored line
     // authored lines; `at` is the step whose wire starts at the line
-    const src = [["---"], ["on:", 1], ["  issues: [opened]"], ["permissions:", 2], ["  issues: read"], ["tools:", 2], ["  github: [issues, labels]"], ["safe-outputs:", 3], ["  add-labels: { max: 5 }"], ["---"], ["Label each new issue."]];
+    const src = [
+      ["---"],
+      ["on:", 1],
+      ["  issues: [opened]"],
+      ["permissions:", 2],
+      ["  issues: read"],
+      ["tools:", 2],
+      ["  github: [issues, labels]"],
+      ["safe-outputs:", 3],
+      ["  add-labels: { max: 5 }"],
+      ["---"],
+      ["Label each new issue."],
+    ];
     const lines = src.map(([text, at], i) => {
       const k = /^([\w-]+)(:.*)$/.exec(text);
       return { at, y: MT + i * ROW, el: h("div", { class: "ch-ln" + (i === src.length - 1 ? " ch-pr" : "") }, ...(k ? [h("b", {}, k[1]), k[2]] : [text])) };
@@ -8346,7 +8359,14 @@
       );
     const wires = jobs.flatMap(j => j.from.map(i => ({ at: j.at, y0: lines[i].y, y1: j.top + j.ht / 2 })));
     const strip = h("div", { class: "ch-strip", style: `top:${810 - LT}px` }, h("b", {}, "rewritten throughout:"), " every action pinned to a commit SHA · ${{ }} moved into env vars");
-    const lockBox = h("div", { class: "ch-lock" }, h("div", { class: "cm-tab" }, "triage.lock.yml", h("span", { class: "sv" }, "COMPILED")), h("div", { class: "ch-empty" }, "not compiled yet"), ...jobs.map(j => j.el), strip);
+    const lockBox = h(
+      "div",
+      { class: "ch-lock" },
+      h("div", { class: "cm-tab" }, "triage.lock.yml", h("span", { class: "sv" }, "COMPILED")),
+      h("div", { class: "ch-empty" }, "not compiled yet"),
+      ...jobs.map(j => j.el),
+      strip
+    );
     const md = h("div", { class: "ch-md" }, h("div", { class: "cm-tab" }, "triage.md", h("span", { class: "sv" }, "AUTHORED")), h("div", { class: "ch-src" }, ...lines.map(l => l.el)));
     const cmd = h("div", { class: "ch-cmd" }, h("b", {}, "$"), " gh aw compile");
     const msg = h(
@@ -8441,7 +8461,12 @@
       el: h(
         "section",
         { class: "slide ch-slide" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Compile time · before any run"), h("h2", {}, letters("Your Markdown is rewritten "), h("br"), letters("into "), letters("a hardened workflow", "l-grad"))),
+        h(
+          "div",
+          { class: "slide-head" },
+          h("div", { class: "kicker" }, "Compile time · before any run"),
+          h("h2", {}, letters("Your Markdown is rewritten "), h("br"), letters("into "), letters("a hardened workflow", "l-grad"))
+        ),
         md,
         cmd,
         lockBox,
@@ -8499,7 +8524,13 @@
     });
     const outs = FILES.map((f, s) => {
       rowEls[s] = f.diag.map(([sev, at], k) =>
-        h("div", { class: `awl-row ${sev}`, "--dx": s ? "40px" : "-40px" }, h("b", {}, sev === "e" ? "✗" : "⚠"), h("em", {}, sev === "e" ? "error" : "warning"), h("span", {}, `${RULES[k][0]} ${RULES[k][1]}`, h("small", {}, `at ${at}`)))
+        h(
+          "div",
+          { class: `awl-row ${sev}`, "--dx": s ? "40px" : "-40px" },
+          h("b", {}, sev === "e" ? "✗" : "⚠"),
+          h("em", {}, sev === "e" ? "error" : "warning"),
+          h("span", {}, `${RULES[k][0]} ${RULES[k][1]}`, h("small", {}, `at ${at}`))
+        )
       );
       return h("div", { class: "awl-out", style: `left:${f.x}px`, "--i": s * 2 + 1 }, h("div", { class: "cm-tab" }, `${f.name} findings`, h("span", { class: "sv" }, "AST PATHS")), h("div", { style: "padding:8px 0" }, rowEls[s]));
     });
@@ -9769,7 +9800,12 @@
       );
       const avatar = who => h("img", { class: "rcx-av", src: `assets/avatars/${who}.jpg`, alt: "" });
       const msg = (face, body, tag) =>
-        h("div", { class: "rcx-msg" }, face, h("div", { class: "b" }, h("div", { class: "t" }, body), h("div", { class: "rcx-meta" }, h("span", { class: "rcx-ev" }, "issue_comment"), h("span", { class: "rcx-tag" }, tag))));
+        h(
+          "div",
+          { class: "rcx-msg" },
+          face,
+          h("div", { class: "b" }, h("div", { class: "t" }, body), h("div", { class: "rcx-meta" }, h("span", { class: "rcx-ev" }, "issue_comment"), h("span", { class: "rcx-tag" }, tag)))
+        );
       const bot = (mark, ...body) => h("div", { class: "rcx-msg bot" }, h("div", { class: "rcx-gear", "aria-hidden": "true" }, mark), h("div", { class: "b" }, ...body));
       const mA = msg(avatar("mona"), ["Looks good, maybe ", h("b", {}, "/review"), " later?"], "skipped · not the first word");
       const mB = msg(avatar("ducky"), h("b", {}, "/review"), "skipped · read role");
@@ -9779,8 +9815,24 @@
       const posted = bot("✓", "Review posted · comment ", h("b", {}, "/review"), " to run again");
       const TALLY = ["3 COMMENTS", "3 EVENTS", "2 STILL MATCH", "1 ADMITTED", "1 RUN", "3 COMMENTS · 1 RUN"];
       const tally = h("span", { class: "rcx-tally" });
-      const thread = h("div", { class: "rcx-thread" }, h("div", { class: "rcx-th" }, h("span", {}, "ILLUSTRATIVE · SYNTHETIC THREAD"), tally), mA, mB, mC, react, started, posted);
-      const foot = h("div", { class: "rcx-foot" }, "Same shape for ", h("code", {}, "label_command: deploy"), ": the label is removed when the run starts, so applying it again re-runs.");
+      const thread = h(
+        "div",
+        { class: "rcx-thread" },
+        h("div", { class: "rcx-th" }, h("span", {}, "ILLUSTRATIVE · SYNTHETIC THREAD"), tally),
+        mA,
+        mB,
+        mC,
+        react,
+        started,
+        posted
+      );
+      const foot = h(
+        "div",
+        { class: "rcx-foot" },
+        "Same shape for ",
+        h("code", {}, "label_command: deploy"),
+        ": the label is removed when the run starts, so applying it again re-runs."
+      );
       const show = s => {
         stage = s;
         rows.forEach((r, i) => (r.classList.toggle("on", s > i), r.classList.toggle("hl", s === i + 1)));
@@ -9829,7 +9881,12 @@
         el: h(
           "section",
           { class: "slide rcx" },
-          h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Repo commands · ChatOps · LabelOps"), h("h2", {}, letters("Slash commands compile "), h("br"), letters("into guarded triggers", "l-grad"))),
+          h(
+            "div",
+            { class: "slide-head" },
+            h("div", { class: "kicker" }, "Repo commands · ChatOps · LabelOps"),
+            h("h2", {}, letters("Slash commands compile "), h("br"), letters("into guarded triggers", "l-grad"))
+          ),
           code,
           thread,
           foot
@@ -19742,160 +19799,30 @@
       ["peak-context-tokens", "Peak Context Tokens", 0, "adapted", 0, "Maximum cached-inclusive input plus generated output across inference calls.", "tokens", "Maximum input plus output across calls, in tokens.", "§2.4.1, §5"],
       ["mean-context-tokens", "Mean Context Tokens", 0, "inspired", 0, "Arithmetic mean of cached-inclusive inference input lengths.", "tokens", "Arithmetic mean inference input, in tokens.", "§2.4.1, §3"],
       ["p95-context-tokens", "P95 Context Tokens", 0, "inspired", 0, "Nearest-rank 95th percentile of cached-inclusive inference input lengths.", "tokens", "Nearest-rank 95th percentile inference input, in tokens.", "§2.4.1, §3"],
-      [
-        "total-conversation-tokens",
-        "Total Conversation Tokens",
-        0,
-        "adapted",
-        0,
-        "Sum of final observed context lengths across task context segments.",
-        "tokens",
-        "Sum of the last measured call length in each distinct task segment, in tokens.",
-        "§2.4.1, Appendix C",
-      ],
+      ["total-conversation-tokens", "Total Conversation Tokens", 0, "adapted", 0, "Sum of final observed context lengths across task context segments.", "tokens", "Sum of the last measured call length in each distinct task segment, in tokens.", "§2.4.1, Appendix C"],
       ["context-depth-work", "Context Depth Work", 0, "inspired", 0, "Cumulative context-depth-weighted output generation.", "token²", "Sum of input × output + output × (output − 1) / 2 over calls, in token².", "§1 and §2.5"],
       ["output-weighted-context-depth", "Output-Weighted Context Depth", 0, "inspired", 0, "Context-depth work divided by total generated tokens.", "tokens", "Context-depth work divided by generated tokens, in tokens.", "§1 and §2.5"],
-      [
-        "context-window-utilization",
-        "Context Window Utilization",
-        0,
-        "inspired",
-        0,
-        "Maximum observed inference context occupancy relative to effective model capacity.",
-        "ratio",
-        "Maximum fraction of effective model capacity occupied by input plus output.",
-        "§1 and §2.4.1",
-      ],
-      [
-        "context-growth-rate",
-        "Context Growth Rate",
-        0,
-        "inspired",
-        0,
-        "Mean net input context growth per consecutive task call within a segment.",
-        "tokens/call",
-        "Mean signed difference between consecutive input lengths within the same task segment, in tokens per transition.",
-        "§2.4.1, §3",
-      ],
+      ["context-window-utilization", "Context Window Utilization", 0, "inspired", 0, "Maximum observed inference context occupancy relative to effective model capacity.", "ratio", "Maximum fraction of effective model capacity occupied by input plus output.", "§1 and §2.4.1"],
+      ["context-growth-rate", "Context Growth Rate", 0, "inspired", 0, "Mean net input context growth per consecutive task call within a segment.", "tokens/call", "Mean signed difference between consecutive input lengths within the same task segment, in tokens per transition.", "§2.4.1, §3"],
       ["compaction-count", "Compaction Count", 1, "adapted", 0, "Number of successfully applied compactions.", "events", "Successful applied compactions.", "§5, Appendix C Table 3"],
       ["compaction-failure-rate", "Compaction Failure Rate", 1, "inspired", 0, "Failed compaction attempts divided by all compaction attempts.", "ratio", "Failures divided by all compaction attempts.", "§5"],
-      [
-        "compaction-overhead-ratio",
-        "Compaction Overhead Ratio",
-        1,
-        "inspired",
-        1,
-        "Share of inference input and output tokens processed specifically for compaction.",
-        "ratio",
-        "Compaction inference input plus output divided by all inference input plus output.",
-        "§4.4, §5.4",
-      ],
-      [
-        "compaction-retention-ratio",
-        "Compaction Retention Ratio",
-        1,
-        "inspired",
-        0,
-        "Sum of post-compaction sizes divided by sum of pre-compaction sizes.",
-        "ratio",
-        "Sum of post-sizes divided by sum of pre-sizes for successful compactions.",
-        "§2.4.1, §5",
-      ],
-      [
-        "compaction-tokens-reclaimed",
-        "Compaction Tokens Reclaimed",
-        1,
-        "inspired",
-        0,
-        "Sum of positive pre-to-post context token reductions.",
-        "tokens",
-        "Sum of positive pre-to-post token reductions for successful compactions.",
-        "§2.4.1, §5",
-      ],
+      ["compaction-overhead-ratio", "Compaction Overhead Ratio", 1, "inspired", 1, "Share of inference input and output tokens processed specifically for compaction.", "ratio", "Compaction inference input plus output divided by all inference input plus output.", "§4.4, §5.4"],
+      ["compaction-retention-ratio", "Compaction Retention Ratio", 1, "inspired", 0, "Sum of post-compaction sizes divided by sum of pre-compaction sizes.", "ratio", "Sum of post-sizes divided by sum of pre-sizes for successful compactions.", "§2.4.1, §5"],
+      ["compaction-tokens-reclaimed", "Compaction Tokens Reclaimed", 1, "inspired", 0, "Sum of positive pre-to-post context token reductions.", "tokens", "Sum of positive pre-to-post token reductions for successful compactions.", "§2.4.1, §5"],
       ["actions-per-compaction", "Actions per Compaction", 1, "inspired", 0, "Completed task-tool actions divided by successful compactions.", "actions", "Completed task-tool actions divided by successful compactions.", "§2.4.1, §5"],
       ["compaction-summary-tokens", "Compaction Summary Tokens", 1, "inspired", 1, "Tokens generated specifically for compaction summaries.", "tokens", "Total tokens known to have been generated for compaction summaries.", "§3.1, §4.4"],
-      [
-        "post-compaction-repetition-rate",
-        "Post-Compaction Repetition Rate",
-        1,
-        "inspired",
-        0,
-        "Share of eligible post-compaction actions equivalent to an action before the boundary.",
-        "ratio",
-        "Fraction of eligible actions in the following window that match an eligible action in the preceding window for that scope.",
-        "§3.1, §5",
-      ],
+      ["post-compaction-repetition-rate", "Post-Compaction Repetition Rate", 1, "inspired", 0, "Share of eligible post-compaction actions equivalent to an action before the boundary.", "ratio", "Fraction of eligible actions in the following window that match an eligible action in the preceding window for that scope.", "§3.1, §5"],
       ["compaction-latency", "Compaction Latency", 1, "inspired", 0, "Total measured duration of compaction attempts.", "ms", "Sum of measured attempt durations, in milliseconds.", "§1, §2.5, §5"],
       ["history-retrieval-count", "History Retrieval Count", 2, "adapted", 1, "Number of explicitly instrumented historical retrieval attempts.", "calls", "Historical retrieval attempts.", "§3.2, §5.4"],
-      [
-        "history-retrieval-hit-rate",
-        "History Retrieval Hit Rate",
-        2,
-        "inspired",
-        1,
-        "Share of historical retrieval attempts that succeed with at least one match.",
-        "ratio",
-        "Successful attempts with at least one match divided by all attempts.",
-        "§3.2, §4.4",
-      ],
+      ["history-retrieval-hit-rate", "History Retrieval Hit Rate", 2, "inspired", 1, "Share of historical retrieval attempts that succeed with at least one match.", "ratio", "Successful attempts with at least one match divided by all attempts.", "§3.2, §4.4"],
       ["history-retrieval-failure-rate", "History Retrieval Failure Rate", 2, "inspired", 1, "Share of historical retrieval attempts that fail.", "ratio", "Failed attempts divided by all attempts.", "§3.2, Appendix B"],
       ["history-retrieval-tokens", "History Retrieval Tokens", 2, "inspired", 1, "Historical evidence tokens returned to the agent.", "tokens", "Historical evidence tokens returned to the agent.", "§3.2, §5.4"],
-      [
-        "history-retrieval-overhead",
-        "History Retrieval Overhead",
-        2,
-        "inspired",
-        1,
-        "Explicitly attributed historical evidence tokens divided by all inference input tokens.",
-        "ratio",
-        "Explicitly attributed evidence tokens divided by all inference input tokens.",
-        "§4.4, §5.4",
-      ],
-      [
-        "history-retrieval-redundancy-rate",
-        "History Retrieval Redundancy Rate",
-        2,
-        "inspired",
-        1,
-        "Share of returned evidence identifiers already returned in the same agent conversation.",
-        "ratio",
-        "Fraction of returned evidence identifiers previously seen in the same agent conversation.",
-        "§3.2, Appendix B",
-      ],
+      ["history-retrieval-overhead", "History Retrieval Overhead", 2, "inspired", 1, "Explicitly attributed historical evidence tokens divided by all inference input tokens.", "ratio", "Explicitly attributed evidence tokens divided by all inference input tokens.", "§4.4, §5.4"],
+      ["history-retrieval-redundancy-rate", "History Retrieval Redundancy Rate", 2, "inspired", 1, "Share of returned evidence identifiers already returned in the same agent conversation.", "ratio", "Fraction of returned evidence identifiers previously seen in the same agent conversation.", "§3.2, Appendix B"],
       ["history-retrieval-latency", "History Retrieval Latency", 2, "inspired", 1, "Total measured duration of historical retrieval attempts.", "ms", "Sum of measured attempt durations, in milliseconds.", "§5.3, Appendix F"],
-      [
-        "history-retrieval-truncation-rate",
-        "History Retrieval Truncation Rate",
-        2,
-        "inspired",
-        1,
-        "Share of historical retrieval attempts with explicitly truncated results.",
-        "ratio",
-        "Attempts with truncated results divided by all attempts.",
-        "§3.2, Appendix B",
-      ],
-      [
-        "post-compaction-recall-rate",
-        "Post-Compaction Recall Rate",
-        2,
-        "inspired",
-        1,
-        "Share of successful compactions followed by a historical retrieval attempt within the action window.",
-        "ratio",
-        "Fraction of successful compactions followed by a retrieval attempt in the same scope within the action window.",
-        "§3.1, §3.2",
-      ],
-      [
-        "history-retrieval-depth",
-        "History Retrieval Depth",
-        2,
-        "inspired",
-        1,
-        "Mean source-local event distance from retrieval to returned evidence.",
-        "events",
-        "Mean distance in source-local events from a retrieval to the evidence returned.",
-        "§3.2, §5.3",
-      ],
+      ["history-retrieval-truncation-rate", "History Retrieval Truncation Rate", 2, "inspired", 1, "Share of historical retrieval attempts with explicitly truncated results.", "ratio", "Attempts with truncated results divided by all attempts.", "§3.2, Appendix B"],
+      ["post-compaction-recall-rate", "Post-Compaction Recall Rate", 2, "inspired", 1, "Share of successful compactions followed by a historical retrieval attempt within the action window.", "ratio", "Fraction of successful compactions followed by a retrieval attempt in the same scope within the action window.", "§3.1, §3.2"],
+      ["history-retrieval-depth", "History Retrieval Depth", 2, "inspired", 1, "Mean source-local event distance from retrieval to returned evidence.", "events", "Mean distance in source-local events from a retrieval to the evidence returned.", "§3.2, §5.3"],
     ];
     CTX.forEach(c => G.push([c[0], c[1], 6, c[3], 0, c[5], c[6] + " · " + DIAG, c[7], CTXU[c[2]], [(c[4] ? FG : NV)[0], (c[4] ? FG : NV)[1] + " " + c[8]], CTXR[c[3]]]));
     // one column per question a grader asks of the recorded session, cheapest signals first and memory last
@@ -19939,7 +19866,7 @@
     const strip = h("div", { class: "gcat-strip", "aria-hidden": "true" }, h("span", { class: "gcat-sl" }, "one agent session, recorded (schematic)"));
     {
       let s = 7;
-      const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+      const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
       const n = 150;
       for (let i = 0; i < n; i++) {
         const r = rnd();
@@ -19977,10 +19904,21 @@
       chart.append(b);
     });
     const labels = Q.map(([q, reads], k) =>
-      h("div", { class: "gcat-lab", style: `left:${colX(k)}px; top:${BASE + 16}px; width:${CW + GAP - 14}px; --i:${k}` }, h("b", {}, String(cols[k].length)), h("span", {}, q), h("small", { title: CATS[k] }, "reads " + reads))
+      h(
+        "div",
+        { class: "gcat-lab", style: `left:${colX(k)}px; top:${BASE + 16}px; width:${CW + GAP - 14}px; --i:${k}` },
+        h("b", {}, String(cols[k].length)),
+        h("span", {}, q),
+        h("small", { title: CATS[k] }, "reads " + reads)
+      )
     );
     const base = h("div", { class: "gcat-base", style: `top:${BASE + 6}px` });
-    const callModel = h("div", { class: "gcat-call peak", style: `left:${colX(0)}px; top:140px; width:${colX(4) - GAP}px` }, h("b", {}, `${nModel} of ${N}`), h("span", {}, "graders call a model. Same session in, same scores out."));
+    const callModel = h(
+      "div",
+      { class: "gcat-call peak", style: `left:${colX(0)}px; top:140px; width:${colX(4) - GAP}px` },
+      h("b", {}, `${nModel} of ${N}`),
+      h("span", {}, "graders call a model. Same session in, same scores out.")
+    );
     const callDef = h(
       "div",
       { class: "gcat-call def", style: `left:${colX(0)}px; top:160px; width:${colX(4) - GAP}px` },
@@ -20026,7 +19964,14 @@
       const x = h("button", { type: "button", class: "gcat-x", title: "Close (Esc)", onclick: e => (e.stopPropagation(), close()) }, "Close · Esc");
       detail.replaceChildren(
         h("header", {}, h("h3", { id: "gcat-dh" }, g[1]), h("code", {}, g[0]), x),
-        h("div", { class: "gcat-tags" }, h("span", { class: "p" }, Q[g[2]][0]), h("span", {}, CATS[g[2]]), g[4] ? h("span", {}, "runs by default") : null, h("span", {}, "deterministic · no model call")),
+        h(
+          "div",
+          { class: "gcat-tags" },
+          h("span", { class: "p" }, Q[g[2]][0]),
+          h("span", {}, CATS[g[2]]),
+          g[4] ? h("span", {}, "runs by default") : null,
+          h("span", {}, "deterministic · no model call")
+        ),
         h(
           "dl",
           {},
@@ -20057,7 +20002,14 @@
       say,
       chart,
       detail,
-      h("p", { class: "gcat-foot" }, h("b", {}, "Measured"), ` · one cell = one built-in grader · snapshot 6 Dec 2026 · `, h("code", {}, "builtin_graders.json"), " · session strip schematic")
+      h(
+        "p",
+        { class: "gcat-foot" },
+        h("b", {}, "Measured"),
+        ` · one cell = one built-in grader · snapshot 6 Dec 2026 · `,
+        h("code", {}, "builtin_graders.json"),
+        " · session strip schematic"
+      )
     );
     slides.push({
       id: "the-grader-catalog",
@@ -22221,6 +22173,7 @@
         mark: [103, 107, 110],
         note: "The OpenTelemetry reference: with GH_AW_DEFAULT_OTLP_* set at repository or organisation level, workflows without their own observability.otlp still export telemetry.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110",
+      
       },
       notes:
         "What: An illustrative, stepped diagram with synthetic runs and credits. Every run records spans locally (otel.jsonl). An observability.otlp endpoint in one workflow's frontmatter streams its spans over OTLP/HTTP (the OpenTelemetry Protocol) to a collector you run; an organisation default, GH_AW_DEFAULT_OTLP_ENDPOINT plus GH_AW_DEFAULT_OTLP_HEADERS, covers every workflow without its own config, and otlp: false opts out. Header secrets are masked.\nWhy: Agent spans carry AI credits (gh-aw.aic), so your own backend can chart cost per workflow and alert on spikes. A collector outage never fails a run; a default endpoint without headers fails the agent job visibly. Defaults are cooperative, not locked policy.\nWhen: Set the organisation default before you scale past a handful of workflows.",
@@ -22420,14 +22373,7 @@
       why = svg.querySelector(".oin-why"),
       wall = svg.querySelector(".oin-wall"),
       hz = svg.querySelector(".oin-hz");
-    const legend = h(
-      "div",
-      { class: "xcap oin-cap" },
-      h("b", {}, "Read it:"),
-      h("span", {}, "✗ dashed · GitHub-hosted runner"),
-      h("span", {}, "✓ solid · your self-hosted runner"),
-      h("span", {}, "illustrative workflow · real compiler output")
-    );
+    const legend = h("div", { class: "xcap oin-cap" }, h("b", {}, "Read it:"), h("span", {}, "✗ dashed · GitHub-hosted runner"), h("span", {}, "✓ solid · your self-hosted runner"), h("span", {}, "illustrative workflow · real compiler output"));
     const owns = h("div", { class: "xcap oin-cap" }, h("b", {}, "You still own:"), h("span", {}, "Linux runners with Docker"), h("span", {}, "a clean, isolated host per job"), h("span", {}, "graders and drive memory stay GitHub-hosted"));
     let cur = 0;
     const show = k => {
@@ -22903,16 +22849,7 @@
       { class: "slide asb" },
       h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Declared at compile · used at run · pinned to the lock that ran"), h("h2", {}, letters("SBOM and "), letters("AgBOM", "l-grad"))),
       svg,
-      h(
-        "div",
-        { class: "xcap" },
-        h("b", {}, "Opt in:"),
-        h("span", {}, "gh aw compile --sbom"),
-        h("span", {}, "gh aw audit <run>"),
-        h("span", {}, "CycloneDX 1.7 SBOM"),
-        h("span", {}, "ACS Inspect AgBOM"),
-        h("span", {}, "NIST SSDF evidence")
-      )
+      h("div", { class: "xcap" }, h("b", {}, "Opt in:"), h("span", {}, "gh aw compile --sbom"), h("span", {}, "gh aw audit <run>"), h("span", {}, "CycloneDX 1.7 SBOM"), h("span", {}, "ACS Inspect AgBOM"), h("span", {}, "NIST SSDF evidence"))
     );
     slides.push({
       group: "enterprise",
@@ -23847,7 +23784,12 @@
       REPOS.map(([name, w], k) => h("div", { class: `dw-row${k >= ADMIT ? " skip" : ""}` }, h("span", {}, name), h("div", { class: "dw-bar" }, h("i", { "--w": `${w * 100}%`, "--k": k })), h("em", {}, k >= ADMIT ? "skip" : "→")))
     );
     const workers = REPOS.slice(0, ADMIT).map(([name], i) =>
-      h("div", { class: "dw-card dw-wk", style: { top: `${WK0 + i * WKG}px` } }, h("div", { class: "dw-file" }, "sbom-auditor", role("worker")), h("div", { class: "dw-tgt" }, "target_repo", h("b", {}, name), h("small", {}, "→ 1 issue")))
+      h(
+        "div",
+        { class: "dw-card dw-wk", style: { top: `${WK0 + i * WKG}px` } },
+        h("div", { class: "dw-file" }, "sbom-auditor", role("worker")),
+        h("div", { class: "dw-tgt" }, "target_repo", h("b", {}, name), h("small", {}, "→ 1 issue"))
+      )
     );
     const NS = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(NS, "svg");
@@ -23986,24 +23928,8 @@
     const NAMES = ["web", "api", "docs", "cli", "sdk", "ops", "auth", "ui"];
     const TOTAL = ORGS.length * NAMES.length;
     const LOOPS = [
-      {
-        n: 10,
-        tag: "v1.8",
-        ok: "v1.9",
-        name: "gh cao update",
-        what: "Bump gh-aw-version in cao.json · recompile every lock · ship one atomic revision",
-        res: "+10 healthy · one revision",
-        msg: "One version bump recompiles 10 repos in a single revision",
-      },
-      {
-        n: 4,
-        tag: "drift",
-        ok: "lock",
-        name: "Integrity drift",
-        what: "Compare each lock file with its source · flag and recompile what drifted",
-        res: "+4 healthy · locks match source",
-        msg: "A drift check puts 4 stray lock files back in sync",
-      },
+      { n: 10, tag: "v1.8", ok: "v1.9", name: "gh cao update", what: "Bump gh-aw-version in cao.json · recompile every lock · ship one atomic revision", res: "+10 healthy · one revision", msg: "One version bump recompiles 10 repos in a single revision" },
+      { n: 4, tag: "drift", ok: "lock", name: "Integrity drift", what: "Compare each lock file with its source · flag and recompile what drifted", res: "+4 healthy · locks match source", msg: "A drift check puts 4 stray lock files back in sync" },
       { n: 4, tag: "fail", ok: "issue", name: "Failure investigator", what: "Cluster failed runs by signature · one issue per root cause", res: "+4 healthy · 4 failures, 1 issue", msg: "4 failing repos fold into one root-cause issue" },
       { n: 5, tag: "heavy", ok: "lean", name: "Token optimizer", what: "Audit spend · propose a smaller model or fewer turns", res: "+5 healthy · smaller model, fewer turns", msg: "A token audit trims the 5 heaviest workflows" },
     ];
@@ -24424,7 +24350,12 @@
     const el = h(
       "section",
       { class: "slide oql s0", "--lg": "#56d4dd" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · research prototype · ops data for agents"), h("h2", {}, letters("Agents find your costliest workflow "), h("br"), letters("in one read-only query", "l-grad"))),
+      h(
+        "div",
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "gh cao · research prototype · ops data for agents"),
+        h("h2", {}, letters("Agents find your costliest workflow "), h("br"), letters("in one read-only query", "l-grad"))
+      ),
       ask,
       chart,
       h("div", { class: "oql-cap" }, h("b", {}, "ILLUSTRATIVE"), " · synthetic workflows and AI Credits · gh cao is a research prototype")
@@ -25025,36 +24956,12 @@
       `<g data-on="1"><text class="k" x="110" y="128" text-anchor="middle" style="fill:#79c0ff">id-token: write</text></g>` +
       `<g data-on="0"><rect class="bx" x="1450" y="70" width="250" height="450" rx="14"/><text class="t" x="1575" y="292" text-anchor="middle">Azure service</text><text x="1575" y="322" text-anchor="middle">model · data · tools</text></g>` +
       // federated route
-      card(
-        300,
-        75,
-        380,
-        170,
-        "GitHub OIDC token",
-        [
-          ["iss", "GitHub Actions"],
-          ["sub", "repo:…:ref (exact)"],
-          ["aud", "api://AzureADTokenExchange"],
-        ],
-        1
-      ) +
+      card(300, 75, 380, 170, "GitHub OIDC token", [["iss", "GitHub Actions"], ["sub", "repo:…:ref (exact)"], ["aud", "api://AzureADTokenExchange"]], 1) +
       `<g class="hot" data-on="2"><rect class="bx" x="740" y="75" width="330" height="170" rx="14"/><text class="t" x="762" y="115">Microsoft Entra ID</text></g>` +
       check(158, "issuer", 0.4) +
       check(190, "exact subject", 0.75) +
       check(222, "audience", 1.1) +
-      card(
-        1120,
-        75,
-        270,
-        170,
-        "Azure token",
-        [
-          ["", "short-lived"],
-          ["", "scope …/.default"],
-        ],
-        2,
-        ' data-d="1.6"'
-      ) +
+      card(1120, 75, 270, 170, "Azure token", [["", "short-lived"], ["", "scope …/.default"]], 2, ' data-d="1.6"') +
       wire("M220 160 H300", 1, 0) +
       wire("M680 160 H740", 2, 0.1) +
       wire("M1070 160 H1120", 2, 1.35) +
