@@ -73,6 +73,11 @@ describe("no-path-startswith-without-separator", () => {
         `const { join: j, sep } = require("path"); dest.startsWith(j(root, sep));`,
         `const path = require("path"); dest.startsWith(path.posix.normalize("/repo/"));`,
         `const path = require("path"); dest.startsWith(path.win32.join(root, path.win32.sep));`,
+        String.raw`const path = require("path"); dest.startsWith(path.win32.join(root, "\\"));`,
+        `const path = require("path"); dest.startsWith(path.win32.join(root, "/"));`,
+        `const path = require("path"); dest.startsWith(path.win32.join(root, path.posix.sep));`,
+        `const path = require("path"); dest.startsWith(path.win32.normalize("C:/repo/")); dest.startsWith(path.win32.normalize("/"));`,
+        "const path = require('path'); dest.startsWith(path.win32.join(root, `${name}/`));",
         String.raw`const p = require("path/win32"); dest.startsWith(p.normalize("\\"));`,
         `const { resolve } = require("path/posix"); dest.startsWith(resolve("/"));`,
         String.raw`const p = require("path/win32"); dest.startsWith(p.normalize("C:\\repo\\")); dest.startsWith(p.join(root, "\\"));`,
@@ -108,20 +113,16 @@ describe("no-path-startswith-without-separator", () => {
         `const path = require("path"); dest.startsWith(path.posix.join(root, name + path.win32.sep));`,
         String.raw`const p = require("path/posix"); dest.startsWith(p.join(root, name + "\\"));`,
         "const p = require('path/posix'); dest.startsWith(p.join(root, `${name}\\\\`));",
-        `const p = require("path"); dest.startsWith(p.win32.normalize("C:/repo/"));`,
-        "const p = require('path'); dest.startsWith(p.win32.join(root, `${name}/`));",
-        `const p = require("path"); dest.startsWith(p.win32.join(root, p.posix.sep));`,
         `const { "resolve": r } = require("path"); dest.startsWith(r(root));`,
         `const path = require("path"); dest.startsWith(path.resolve("/", "child"));`,
         String.raw`const p = require("path/posix"); dest.startsWith(p.resolve("\\"));`,
-        `const path = require("path"); dest.startsWith(path.win32.normalize("/"));`,
         `const path = require("path"); dest.startsWith(path.win32.resolve("/"));`,
         String.raw`const p = require("path/win32"); dest.startsWith(p.resolve("\\"));`,
       ].map((code, index) => ({
         code,
         errors: Array.from({ length: index === 2 ? 2 : 1 }, () => ({
           messageId: "noBarePathPrefix",
-          suggestions: [0, 3, 4, 8, 9, 10, 11, 12, 13, 16, 17, 18, 19, 20, 21, 23, 24].includes(index) ? 1 : 0,
+          suggestions: [0, 3, 4, 8, 9, 10, 11, 12, 13, 16, 17, 18, 20, 21].includes(index) ? 1 : 0,
         })),
       })),
     });
@@ -134,7 +135,9 @@ describe("no-path-startswith-without-separator", () => {
         `import path from "other"; dest.startsWith(path.resolve(root));`,
         `import path from "path"; function f(path) { return dest.startsWith(path.resolve(root)); }`,
         `import path from "node:path"; dest.startsWith(path.posix.join(root, path.posix.sep));`,
+        `import * as p from "node:path"; dest.startsWith(p.posix.join(root, p.posix.sep));`,
         `import { join as j, sep as separator } from "node:path"; dest.startsWith(j(root, separator));`,
+        String.raw`import { win32 as p } from "node:path"; dest.startsWith(p.join(root, "\\"));`,
         `require = fake; const p = require("path"); dest.startsWith(p.resolve(root));`,
       ],
       invalid: [
@@ -142,11 +145,12 @@ describe("no-path-startswith-without-separator", () => {
         `import p from "node:path"; dest.startsWith(p.win32.join(root));`,
         `import * as p from "path"; dest.startsWith(p.normalize(root));`,
         `import { resolve as r } from "node:path"; dest.startsWith(r(root));`,
+        `import { posix as p } from "node:path"; dest.startsWith(p.resolve(root));`,
         `import p from "node:path/posix"; dest.startsWith(p.resolve(root));`,
         `import p from "path/win32"; dest.startsWith(p.resolve(root));`,
         `import { default as p } from "node:path"; dest.startsWith(p.resolve(root));`,
         `dest.startsWith(require("path").resolve(root));`,
-      ].map((code, index) => ({ code, errors: [{ messageId: "noBarePathPrefix", suggestions: [0, 1, 2, 4, 5, 6].includes(index) ? 1 : 0 }] })),
+      ].map((code, index) => ({ code, errors: [{ messageId: "noBarePathPrefix", suggestions: [0, 1, 2, 4, 5, 6, 7].includes(index) ? 1 : 0 }] })),
     });
   });
 

@@ -255,7 +255,10 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 
 	// Add safe-output specific outputs if the workflow uses the safe-outputs feature
 	if data.SafeOutputs != nil {
-		outputs["output"] = "${{ steps.collect_output.outputs.output }}"
+		// Issue artifact bodies can exceed the Actions job-output limit. Consumers use the uploaded file.
+		if data.SafeOutputs.CreateIssueArtifact == nil {
+			outputs["output"] = "${{ steps.collect_output.outputs.output }}"
+		}
 		outputs["output_types"] = "${{ steps.collect_output.outputs.output_types }}"
 		outputs["has_patch"] = "${{ steps.collect_output.outputs.has_patch }}"
 		if isRoutedRequestContinuation(data.SafeOutputs) {

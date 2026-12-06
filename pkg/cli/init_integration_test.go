@@ -91,7 +91,7 @@ func TestInitCommandIntegration(t *testing.T) {
 	_, err = os.Stat(skillPath)
 	require.NoError(t, err, "dispatcher skill file should be created at %s", skillPath)
 
-	// Copilot-specific files should not be created without --engine copilot.
+	// The retired custom agent is not created.
 	agentPath := filepath.Join(setup.tempDir, ".github", "agents", "agentic-workflows.md")
 	_, err = os.Stat(agentPath)
 	require.True(t, os.IsNotExist(err), "custom agent file should not be created at %s", agentPath)

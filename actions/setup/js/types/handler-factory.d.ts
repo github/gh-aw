@@ -45,6 +45,9 @@ interface HandlerConfig {
   max_issue_artifacts?: number;
   /** Compiled maximum UTF-8 bytes per issue artifact body (default: 1048576). */
   max_issue_artifact_size?: number;
+  /** Compiled UTF-8 body limit and type allowlist for standalone issue artifacts. */
+  max_size?: number;
+  allowed_types?: string[];
   /** Maximum number of items this handler should process */
   max?: number;
   /** Strict allowlist of glob patterns for files eligible for push/create. Checked independently of protected-files; both checks must pass. */

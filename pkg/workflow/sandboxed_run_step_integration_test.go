@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
@@ -29,6 +28,8 @@ func TestSandboxedRunStepsRealAWF(t *testing.T) {
 
 	steps := compileSandboxedRunStepsLock(t, `  - name: Echo
     working-directory: sub
+    env:
+      GREETING_NAME: sandbox
     run: |
       echo "hello $GREETING_NAME"
       pwd
@@ -54,6 +55,8 @@ func TestSandboxedRunStepsRealAWF(t *testing.T) {
     network:
       allowed: []
   - name: Home isolation
+    env:
+      GH_AW_TEST_REAL_HOME: ""
     run: |
       test "$HOME" != "$GH_AW_TEST_REAL_HOME"
       for dir in .cache .local .cargo .npm .config; do test ! -e "$GH_AW_TEST_REAL_HOME/$dir"; done
@@ -68,7 +71,7 @@ func TestSandboxedRunStepsRealAWF(t *testing.T) {
 	workspace := testutil.TempDir(t, "sandboxed-run-workspace")
 	require.NoError(t, os.MkdirAll(filepath.Join(workspace, "sub"), 0755))
 	runnerTemp := testutil.TempDir(t, "sandboxed-run-runner-temp")
-	env := []string{"GITHUB_WORKSPACE=" + workspace, "GREETING_NAME=sandbox"}
+	env := []string{"GITHUB_WORKSPACE=" + workspace, "GREETING_NAME=ambient"}
 	binDir := testutil.TempDir(t, "sandboxed-run-bin")
 	awfPath, err := filepath.Abs(awfPath)
 	require.NoError(t, err)
@@ -82,9 +85,7 @@ func TestSandboxedRunStepsRealAWF(t *testing.T) {
 	}
 
 	t.Run("generated options pass AWF validation", func(t *testing.T) {
-		// A host loopback proxy would be rejected by AWF's upstream proxy detection.
-		proxyFree := append(slices.Clone(env), "HTTPS_PROXY=", "HTTP_PROXY=", "https_proxy=", "http_proxy=", "ALL_PROXY=", "all_proxy=")
-		out, _ := run(t, "All options", proxyFree)
+		out, _ := run(t, "All options", env)
 		assert.NotContains(t, out, "AWF_EARLY_STARTUP_FAILURE")
 		assert.Contains(t, out, "Blocked domains: blocked.example.com")
 	})
@@ -113,7 +114,8 @@ func TestSandboxedRunStepsRealAWF(t *testing.T) {
 	t.Run("runner home is not visible", func(t *testing.T) {
 		realHome, err := os.UserHomeDir()
 		require.NoError(t, err)
-		out, err := run(t, "Home isolation", append(slices.Clone(env), "GH_AW_TEST_REAL_HOME="+realHome))
+		steps["Home isolation"]["env"].(map[string]any)["GH_AW_TEST_REAL_HOME"] = realHome
+		out, err := run(t, "Home isolation", env)
 		require.NoError(t, err, out)
 	})
 	t.Run("allowed domain is reachable", func(t *testing.T) {

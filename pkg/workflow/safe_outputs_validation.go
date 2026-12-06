@@ -141,6 +141,9 @@ func validateSafeOutputsTarget(config *SafeOutputsConfig) error {
 
 func collectIssueTargetConfigs(config *SafeOutputsConfig) []safeOutputTargetConfig {
 	var configs []safeOutputTargetConfig
+	if config.CreateIssueArtifact != nil {
+		configs = append(configs, safeOutputTargetConfig{"create-issue-artifact", config.CreateIssueArtifact.Target})
+	}
 	if config.UpdateIssues != nil {
 		configs = append(configs, safeOutputTargetConfig{"update-issue", config.UpdateIssues.Target})
 	}

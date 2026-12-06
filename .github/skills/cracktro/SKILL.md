@@ -26,7 +26,7 @@ A dependency-free deck of horizontal bands, published at the layout's `url`. The
 ## Agent navigation and maintenance (mandatory)
 
 - Find slides in `slides.md` by Id; link them as `#<id>` (stable; never `#N`, the layout is two-dimensional). Read the Summary before opening `deck.js`.
-- When you add, remove, move, rename a slide or change its message, update its `slides.md` section (Summary, Keywords and Captions) in the same change. Summaries are public, durable takeaways without aging counts or dates; band headers start `Band header (<band>):`. Keywords are required, comma-separated, accurate search terms (synonyms, acronyms, option and pattern names); JSON-LD publishes them and the deck's `/` search matches them.
+- When you add, remove, move, rename a slide or change its message, update its `slides.md` section (Summary, Keywords, Captions and any Visualization) in the same change. Summaries are public, durable takeaways without aging counts or dates; band headers start `Band header (<band>):`. Keywords are required, comma-separated, accurate search terms (synonyms, acronyms, option and pattern names); JSON-LD publishes them and the deck's `/` search matches them.
 - Adding a slide or changing its Captions requires its recorded voice in the same change (test-enforced): follow `voice.md` "When slides or captions change" (`voice.mjs build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python" --slides <id>`; see [venv setup](voice.md#setup-once-per-machine); `check` must print "voice track in sync") and commit `voice/<id>.webm` with `voice/index.js`. Removing or renaming a slide removes or renames its clip. Only if the build is blocked, say so in the PR.
 - Never copy slide lists, numbers or summaries elsewhere (`index.html` included): the docs build and dev server inject every row into JSON-LD `hasPart` and the head `AGENT GUIDE` slide index (`@slide-index-begin`/`-end`); an invalid row fails the build.
 - For speaker notes, load `speaker-notes.md` (concise, research-informed What/Why/When cues for technical newcomers; keep evidence caveats).
@@ -41,7 +41,7 @@ gh-aw's layout shown; substitute your `deck` and `slides`.
 - `docs/public/cracktro/runtime.js`: talk-agnostic `window.CracktroDeck` runtime (stage, chrome, band headers, navigation, search, map, background), vendored from `engine/`; edit both identically (test-enforced). Keep talk content out.
 - `docs/public/cracktro/deck.js`: about 950 KB: deck CSS, slides, prompts, themes, bands, synth. **Never read it whole.** `grep -n` `// ---------- <section> ----------` and `// <Slide title>` markers, then `view_range`.
 - `docs/public/cracktro/assets/avatars/{mona,ducky}.jpg` and `mona-full.png` (full-body Mona): the only assets a test allows. Diagrams are inline SVG in `deck.js`.
-- `.github/skills/cracktro/slides.md`: ordered slides: Heading, Notes (`illustrative` or empty), Summary, Keywords, Captions; band headers included.
+- `.github/skills/cracktro/slides.md`: ordered slides: Heading, Notes (`illustrative` or empty), Summary, Keywords, Captions, optional agent-only Visualization; band headers included.
 
 Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`deck.js` markers, helpers, `create` options), `## Slide object` (fields, hooks; test-enforced `experimental` labels).
 
@@ -59,9 +59,11 @@ Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`dec
 | `refresh/evidence.md` | Adding (encouraged), checking or re-pinning a Show evidence excerpt; regenerate with `refresh/evidence.mjs`. |
 | `brand.md` | Any colour, gradient, glow, title or font change; brand/Primer palette, semantic hues, regularization pass. |
 | `concept-style.md` | Adding or restyling a concept slide like The factory mindset or Trust the process (`aw.concept`, `aw.conceptTheme`, `aw.tiles`, `aw.race`: light header-less row, problem/answer statements, one live metaphor, horizontal split motion). |
+| `brand-grid.md` | Showing customer or product logos (`CracktroBrandGrid`): logos only on pure white, one brand per customer, scale-adaptive layout and choreography; brand rules via the `brand-guidelines-research` skill. |
 | `guide-style.md` | Adding or restyling a guide slide like the `/agentic-workflows` router, authoring loop or persona optimization (column under Turn Intent to Workflows, title block, one looping board, blue accent). |
 | `slide-patterns.md` | Designing a new slide or reworking a weak one: generic layout archetypes, step engines and visual techniques, each illustrated by a slide in the gh-aw reference deck (https://github.github.com/gh-aw/cracktro/). |
 | `data-stories.md` | Designing or reviewing a slide that carries numbers (chart, heat map, funnel, dashboard): research-backed rules for story arc, encoding, attention, animation, honesty, colour and accessibility, data story recipes and a review checklist. |
+| `visual-language.md` | Choosing or reviewing a data slide's visualization: analytical intents, visual narrative patterns, techniques, composition, animation, the layout `visualization` preference, the `#### Visualization` slide field and the visualization inventory (`story/check.mjs --visuals`). |
 | `asset-generator.md` | Setting up or using the `asset-generator` MCP (og/social cards, wallpapers, charts, `create_slide_deck`); where outputs may live. |
 | `voice.md` | Adding, removing or renaming a slide, changing Captions or voices (mandatory); rebuild the voice track. |
 | `theme.md` | Adding or changing a skin (T looks) or fonts (`TYPE`). |
@@ -123,6 +125,7 @@ A PR that adds or changes a slide must show it: upload a 16:9 `.stage` capture (
   - `build/`: `layout.js` reads the layout; `slides.js` parses `slides.md` and renders JSON-LD, captions and the agent-guide slide index; `integration.js` (Astro) applies them; `voiceFingerprint.js` stamps the voice track. gh-aw's `docs/astro.config.mjs` and `talk.spec.ts` import them from here.
   - `tts/`: voice generator; `perf/`: slide performance guard (`perf.md`); `refresh/`: data and evidence helpers; `story/`: story dossier checker and examples (`storytelling.md`); `starter/`: starter talk.
 - `docs/README.md` "Interactive talk": user-facing description (keys, public-content rules).
+- `linkedin/`: `editorial.mjs` helper (concept selection, conceptual deduplication against a `tools.ledger` table, deterministic view deep links) behind `.github/workflows/linkedin-editorial-agent.md`, which proposes LinkedIn carousel posts for human review; `README.md` holds its editorial policy and publishing evidence.
 
 ## Preview tips
 

@@ -476,7 +476,7 @@ func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentS
 		version = string(constants.DefaultFirewallVersion)
 	}
 
-	installCmd := "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /bin/bash \"${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh\" " + version
+	installCmd := "/bin/bash -p \"${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh\" " + version
 	if agentConfig != nil && agentConfig.ChecksumsSHA256 != "" {
 		installCmd += " --checksums-sha256 " + agentConfig.ChecksumsSHA256
 	}
@@ -485,7 +485,7 @@ func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentS
 	step := GitHubActionStep{
 		"      - name: Install AWF binary for sandboxed run steps",
 		"        if: always()",
-		"        shell: /bin/bash --noprofile --norc -e -o pipefail {0}",
+		"        shell: /bin/bash --noprofile --norc -pe -o pipefail {0}",
 		"        env:",
 	}
 	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
@@ -493,6 +493,7 @@ func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentS
 	}
 	return append(step,
 		"        run: |",
+		"          export PATH="+sandboxedRunStepHostPath,
 		"          test ! -e \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\"",
 		"          test ! -L \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\"",
 		"          umask 077",

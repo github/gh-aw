@@ -1,0 +1,166 @@
+{
+  "$schema": "../schema.json",
+  "id": "mozilla",
+  "name": "Mozilla",
+  "status": "restricted",
+  "verified": "2026-12-05",
+  "revalidateDays": 180,
+  "sources": [
+    {
+      "url": "https://www.mozilla.org/en-US/foundation/trademarks/policy/",
+      "title": "Mozilla Trademark Guidelines",
+      "kind": "trademark-policy",
+      "official": true
+    },
+    {
+      "url": "https://www.mozilla.org/en-US/foundation/trademarks/list/",
+      "title": "Mozilla Trademarks List",
+      "kind": "trademark-policy",
+      "official": true
+    },
+    {
+      "url": "https://www-archive.mozilla.org/foundation/identity-guidelines/mozilla-foundation.html",
+      "title": "Visual Identity Guidelines: Mozilla Foundation (2008 archive, outdated)",
+      "kind": "guidelines-document",
+      "official": true
+    },
+    {
+      "url": "https://brand.mozilla.com",
+      "title": "Mozilla Brand (Frontify; JS app, content not retrievable)",
+      "kind": "brand-portal",
+      "official": true
+    }
+  ],
+  "variants": [
+    {
+      "id": "mozilla-logo",
+      "label": "Mozilla logo / wordmark (variants not enumerated in readable sources)",
+      "asset": {
+        "kind": "simple-icons"
+      },
+      "approved": "unknown",
+      "background": "unknown",
+      "colors": {
+        "status": "unknown",
+        "evidence": [],
+        "fills": []
+      },
+      "minSize": {
+        "status": "unknown",
+        "evidence": [
+          {
+            "source": 2,
+            "quote": "The logo should not be displayed in print with the logo portion at a size any smaller than 3/8\" tall."
+          }
+        ]
+      },
+      "clearSpace": {
+        "status": "unknown",
+        "reference": "Policy only says 'adequate spacing' and refers to the brand site",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "Give a Mozilla logo adequate spacing from the other elements on the web page or document"
+          }
+        ]
+      },
+      "transforms": {
+        "status": "unknown",
+        "scale": "unknown",
+        "move": "unknown",
+        "opacity": "unknown",
+        "clip": "unknown",
+        "rotate": "unknown",
+        "recolor": "prohibited",
+        "effects": "unknown",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "Don't modify Mozilla's trademarks, abbreviate them, or combine them with any other symbols, words, or images"
+          },
+          {
+            "source": 2,
+            "quote": "should not be displayed in parts, with color variations, or with other elements superimposed on top of the logo."
+          }
+        ]
+      }
+    }
+  ],
+  "usage": {
+    "status": "restricted",
+    "commercialUse": "permission-required",
+    "customerShowcase": "permission-required",
+    "endorsement": "prohibited",
+    "permission": "Mozilla trademark permissions team, prior written permission",
+    "evidence": [
+      {
+        "source": 0,
+        "quote": "All other uses of a Mozilla trademark require our prior written permission."
+      },
+      {
+        "source": 0,
+        "quote": "Use Mozilla logos in visuals to truthfully refer to and/or to link to the applicable programs, products, services and technologies hosted on Mozilla servers."
+      },
+      {
+        "source": 0,
+        "quote": "Don't use Mozilla trademarks in a way that incorrectly implies affiliation with, or sponsorship, endorsement, or approval by Mozilla"
+      },
+      {
+        "source": 0,
+        "quote": "Don't display Mozilla trademarks more prominently than your product, service, or company name."
+      }
+    ]
+  },
+  "issues": [
+    {
+      "field": "usage.customerShowcase",
+      "kind": "restricted",
+      "detail": "Showing this logo as a customer or user needs the owner's written permission (see usage.permission). Keep the brand out of public showcases until permission is recorded."
+    },
+    {
+      "field": "sources[3]",
+      "kind": "missing",
+      "detail": "brand.mozilla.com could not be read, so the authoritative logo, clear-space, minimum-size and colour rules are missing."
+    },
+    {
+      "field": "variants[0].minSize",
+      "kind": "conflicting",
+      "detail": "The only numbers (24px tall, 3/8 in print) come from an archived 2008 Mozilla Foundation page. They are likely outdated and for a different logo, and should not be used as current."
+    },
+    {
+      "field": "variants[0].clearSpace",
+      "kind": "missing",
+      "detail": "No numeric clear-space rule."
+    },
+    {
+      "field": "variants[0].colors",
+      "kind": "missing",
+      "detail": "No hex values. The archived page says to use a solid light or dark background."
+    },
+    {
+      "field": "usage",
+      "kind": "ambiguous",
+      "detail": "Linking or truthful reference to Mozilla products is allowed without permission. A customer-showcase slide is not clearly covered, so the permission rule applies."
+    },
+    {
+      "field": "variants[0].transforms",
+      "kind": "missing",
+      "detail": "Opacity, clip, rotate, scale, effects and animation are not addressed in the current policy."
+    },
+    {
+      "field": "variants[0].asset",
+      "kind": "missing",
+      "detail": "Glyph match to the simple-icons path was not verified."
+    },
+    {
+      "field": "variants[0].minSize.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[0].transforms.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    }
+  ]
+}

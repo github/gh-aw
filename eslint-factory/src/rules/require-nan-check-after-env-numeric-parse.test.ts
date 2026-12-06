@@ -122,6 +122,37 @@ describe("require-nan-check-after-env-numeric-parse", () => {
     });
   });
 
+  it("tracks NaN-propagating Math wrappers assigned to identifiers", () => {
+    const wrappers = [
+      `Math.min(1, Number(process.env.X))`,
+      `Math.max(Number(process.env.X), 1)`,
+      ...["floor", "round", "ceil", "trunc"].map(method => `Math.${method}(parseInt(process.env.X, 10))`),
+      `Math.floor(Math.max(1, +process.env.X))`,
+    ];
+    cjsRuleTester.run("require-nan-check-after-env-numeric-parse", requireNanCheckAfterEnvNumericParseRule, {
+      valid: [
+        ...wrappers.map(expr => `const n = ${expr}; if (Number.isNaN(n)) throw new Error();`),
+        `const n = Math.max(1, Number(process.env.X) || 0);`,
+        `const n = Math.floor(1, Number(process.env.X));`,
+        `const Math = { max: () => 1 }; const n = Math.max(1, Number(process.env.X));`,
+        `const n = other.max(1, Number(process.env.X));`,
+      ],
+      invalid: wrappers.flatMap(expr =>
+        [`const n = ${expr};`, `let n; n = ${expr};`].map(code => ({
+          code,
+          errors: [{ messageId: "requireNaNCheck" as const, data: { name: "n" } }],
+        }))
+      ),
+    });
+  });
+
+  it("skips property and destructuring targets and accepts a guard after first use", () => {
+    cjsRuleTester.run("require-nan-check-after-env-numeric-parse", requireNanCheckAfterEnvNumericParseRule, {
+      valid: [`const cfg = { limit: Number(process.env.X) };`, `this.limit = parseInt(process.env.X, 10);`, `const [a] = [Number(process.env.X)];`, `const n = Number(process.env.X); use(n); if (Number.isNaN(n)) throw new Error();`],
+      invalid: [],
+    });
+  });
+
   it("valid: parseInt from process.env validated with Number.isNaN", () => {
     cjsRuleTester.run("require-nan-check-after-env-numeric-parse", requireNanCheckAfterEnvNumericParseRule, {
       valid: [`const maxRuns = parseInt(process.env.MAX_RUNS, 10); if (Number.isNaN(maxRuns)) throw new Error("invalid MAX_RUNS");`, `const port = parseInt(process.env.PORT, 10); if (!Number.isNaN(port)) startServer(port);`],

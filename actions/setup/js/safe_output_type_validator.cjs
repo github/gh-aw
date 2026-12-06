@@ -457,6 +457,11 @@ function validateIssueNumberOrTemporaryId(value, fieldName, lineNum) {
       error: `Line ${lineNum}: ${fieldName} must be a number or string`,
     };
   }
+  if (typeof value === "string") {
+    value = value.trim();
+    if (/^(["']).+\1$/.test(value)) value = value.slice(1, -1);
+    if (typeof value === "string") value = value.trim();
+  }
   // Check if it's a temporary ID. Both 'aw_abc1' and '#aw_abc1' are accepted;
   // isTemporaryId handles both forms, and normalizeTemporaryId strips '#' for map keys.
   if (isTemporaryId(value)) {
@@ -726,6 +731,10 @@ function validateField(value, fieldName, validation, itemType, lineNum, options)
       };
     }
     return { isValid: true, normalizedValue: value };
+  }
+
+  if (validation.type === "object" && itemType === "create_issue_artifact" && fieldName === "artifact" && (value === null || typeof value !== "object" || Array.isArray(value))) {
+    return { isValid: false, error: `Line ${lineNum}: ${itemType} '${fieldName}' must be an object` };
   }
 
   // No specific type validation, return as-is

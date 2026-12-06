@@ -460,7 +460,7 @@ describe("safe-output runtime dependencies", () => {
     );
     expect(calls).toEqual(["link", "create", "link", "comment"]);
     expect(result.results.every(item => item.success)).toBe(true);
-    expect(result.temporaryIdMap.aw_parent).toEqual({ repo: "owner/repo", number: 42 });
+    expect(result.temporaryIdMap.aw_parent).toEqual({ repo: "owner/repo", number: 42, producerType: "create_issue" });
   });
 
   it("preserves temporary-ID deferral and cyclic ordering without explicit dependencies", async () => {

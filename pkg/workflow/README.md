@@ -54,6 +54,8 @@ compiler notices and the feature lookup API.
 | `CompileWorkflow` | `func(*Compiler) CompileWorkflow(markdownPath string) error` | Compiles a markdown file and writes the `.lock.yml` |
 | `CompileWorkflowData` | `func(*Compiler) CompileWorkflowData(workflowData *WorkflowData, markdownPath string) error` | Compiles pre-parsed `WorkflowData` |
 | `ParseWorkflowDocument` | `func(*Compiler) ParseWorkflowDocument(document *aw.Document, virtualPath string) (*WorkflowData, error)` | Parses an authored AW document into workflow data for compilation |
+| `SetActionAdvisoryChecker` | `func(*Compiler) SetActionAdvisoryChecker(checker *ActionAdvisoryChecker)` | Enables known-vulnerable-actions checks during compilation; a nil checker leaves the check disabled. |
+| `ResolveEffectiveEngineID` | `func(*Compiler) ResolveEffectiveEngineID(content, markdownPath string) (string, error)` | Resolves the effective engine ID, including imported settings, without validating its model-routing goal. |
 
 #### Compiler Options
 
@@ -496,12 +498,30 @@ Detects dangerous patterns in externally-sourced markdown files (e.g., from `gh 
 | `ActionCache` | struct | Cache for resolved action SHAs |
 | `ActionResolver` | struct | Resolves action SHAs from GitHub |
 
+#### Action Advisory Checks
+
+| Type | Kind | Description |
+|------|------|-------------|
+| `ActionAdvisoryChecker` | struct | Resolves action references to GitHub Security Advisories and caches results for its lifetime. |
+| `ActionAdvisoryFetcher` | func type | Fetches advisories for an action repository. |
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `NewActionAdvisoryChecker` | `func(fetch ActionAdvisoryFetcher) *ActionAdvisoryChecker` | Creates an advisory checker; a nil fetch uses the GitHub advisory APIs through `gh`. |
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `Prefetch` | `func(*ActionAdvisoryChecker) Prefetch(ctx context.Context, contents ...string)` | Batch-fetches advisories for precisely pinned actions found in the supplied workflow contents. |
+| `Index` | `func(*ActionAdvisoryChecker) Index(ctx context.Context, cache *ActionCache, contents ...string) (map[string][]workflowlint.ActionAdvisory, error)` | Returns advisories matched to action references in the supplied workflow contents and reports lookup failures. |
+
 #### `ActionResolver` Methods
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
 | `NewActionResolver` | `func(cache *ActionCache) *ActionResolver` | Creates a new `ActionResolver` backed by the given cache |
 | `ResolveSHA` | `func(ctx context.Context, repo, version string) (string, error)` | Resolves a GitHub Action repo+version to its full commit SHA; serves cache hits first |
+| `CommitReachability` | `func(*ActionResolver) CommitReachability(ctx context.Context, action, sha string) workflowlint.CommitReachability` | Checks whether a pinned commit is reachable from a branch or tag of the action's repository. Inconclusive or unavailable checks return `Unknown`; results are cached for the current batch. |
+| `ResetCommitReachability` | `func(*ActionResolver) ResetCommitReachability()` | Clears reachability results and unavailable state to start a new verification batch. |
 
 #### `ActionCache` Constructors
 

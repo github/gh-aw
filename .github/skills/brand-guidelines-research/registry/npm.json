@@ -1,0 +1,93 @@
+{
+  "$schema": "../schema.json",
+  "id": "npm",
+  "name": "npm",
+  "status": "restricted",
+  "verified": "2026-12-05",
+  "revalidateDays": 180,
+  "sources": [
+    {
+      "url": "https://docs.npmjs.com/policies/logos-and-usage",
+      "title": "npm Logos and Usage",
+      "kind": "trademark-policy",
+      "official": true
+    }
+  ],
+  "variants": [
+    {
+      "id": "logo-unspecified",
+      "label": "npm logo (no variants enumerated)",
+      "asset": {
+        "kind": "simple-icons"
+      },
+      "approved": "restricted",
+      "background": "unknown",
+      "colors": {
+        "status": "unknown",
+        "evidence": [],
+        "fills": []
+      },
+      "minSize": {
+        "status": "unknown",
+        "evidence": []
+      },
+      "clearSpace": {
+        "status": "unknown",
+        "evidence": []
+      },
+      "transforms": {
+        "status": "unknown",
+        "scale": "unknown",
+        "move": "unknown",
+        "opacity": "unknown",
+        "clip": "unknown",
+        "rotate": "unknown",
+        "recolor": "unknown",
+        "effects": "unknown",
+        "evidence": []
+      }
+    }
+  ],
+  "usage": {
+    "status": "restricted",
+    "commercialUse": "permission-required",
+    "customerShowcase": "permission-required",
+    "endorsement": "prohibited",
+    "permission": "npm, Inc. via contact form, case by case",
+    "evidence": [
+      {
+        "source": 0,
+        "quote": "The npm Logos signify us, or a special relationship with us, and you may use them only with our permission."
+      },
+      {
+        "source": 0,
+        "quote": "the Wombat and the logos generally may not be used to refer to the project, service, or company in a nominative sense"
+      },
+      {
+        "source": 0,
+        "quote": "It is not a referential use to incorporate the letters \"npm\" or any of the npm logos in the name or logo for your own company"
+      },
+      {
+        "source": 0,
+        "quote": "You need to ask for permission for any uses not described."
+      }
+    ]
+  },
+  "issues": [
+    {
+      "field": "variants[0]",
+      "kind": "restricted",
+      "detail": "The policy permits logos only with permission. Text use of 'npm' is allowed with the notice 'npm is a registered trademark of npm, Inc.'"
+    },
+    {
+      "field": "variants[0].minSize",
+      "kind": "missing",
+      "detail": "No size, clear space, colour, aspect or transform rules."
+    },
+    {
+      "field": "variants[0].asset",
+      "kind": "missing",
+      "detail": "No official logo asset or variant list was found at this URL. Glyph match to the simple-icons path was not verified."
+    }
+  ]
+}

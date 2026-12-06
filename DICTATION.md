@@ -44,16 +44,16 @@ artifacts
 audit
 aw.json
 aw.yml
+aw_context
 aw_info.json
+aw_session.jsonl
 bash
-batch-ops
 blocked-users
 branch
 bypassPermissions
 cache
 cache-memory
 call-workflow
-chat-ops
 checkout
 claude
 client-id
@@ -66,6 +66,7 @@ compile
 compiler
 concurrency
 copilot
+copilot-request
 COPILOT_GITHUB_TOKEN
 create-issue
 create-pull-request
@@ -132,7 +133,6 @@ issues
 job_id
 json
 label
-label-ops
 label_command
 labels
 lock.yml
@@ -152,6 +152,7 @@ min_samples
 missing-data
 missing-tool
 model
+model-routing
 multi-repo-ops
 network
 network.allowed
@@ -159,7 +160,6 @@ no-op
 noop
 OIDC
 on.github-app
-on.needs
 openai
 OPENAI_API_KEY
 opencode
@@ -181,6 +181,8 @@ pull-request
 pull-requests
 pull_request
 pull_request_number
+pull_request_review
+pull_request_review_comment
 pull_request_target
 push-to-pull-request-branch
 push_to_pull_request_branch
@@ -192,6 +194,7 @@ replay
 report-as-issue
 report-incomplete
 report_incomplete
+report_missing_data
 report_missing_tool
 repository_dispatch
 REQUEST_CHANGES
@@ -199,7 +202,6 @@ required-labels
 required-title-prefix
 resolve-pull-request-review-thread
 run-name
-run-success
 run_id
 runs-on
 runtime
@@ -210,10 +212,8 @@ safeoutputs
 sandbox
 schedule
 secrecy
-secret-masking
 secrets
 self-hosted
-set-issue-type
 sink-visibility
 skip-if-match
 slash-command
@@ -254,10 +254,10 @@ vulnerability-alerts
 web-fetch
 web-search
 weekly
+work-queue
 workflow
 workflow-call
 workflow-dispatch
-workflow-name
 workflow_call
 workflow_dispatch
 workflow_id
@@ -329,6 +329,9 @@ Common misrecognitions to correct:
 - "trace parent" → "traceparent" (one word)
 - "API target" → "api-target" (hyphenated in YAML context)
 - "target repo" → "target-repo" (hyphenated)
+- "model routing" → "model-routing" (hyphenated)
+- "work queue" → "work-queue" (hyphenated)
+- "copilot request" → "copilot-request" (hyphenated)
 
 ## Clean Up and Improve Text
 

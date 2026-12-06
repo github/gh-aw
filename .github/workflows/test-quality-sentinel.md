@@ -201,7 +201,7 @@ pre-agent-steps:
         # Goroutine-leak guard detection (goleak.VerifyTestMain calls)
         grep -E "goleak\.VerifyTestMain" "$RAW_TEST_DIFF" \
           > /tmp/gh-aw/agent/go-goleak-entries.txt || true
-        grep -E "^\+(it|test|describe)\(" "$RAW_TEST_DIFF" \
+        grep -E "^\+[[:space:]]*(it|test|describe)\(" "$RAW_TEST_DIFF" \
           > /tmp/gh-aw/agent/js-new-test-funcs.txt || true
         # Any changed JS test file disqualifies infrastructure-only mode
         grep -E '(\.test\.cjs|\.test\.js)$' /tmp/gh-aw/agent/test-files.txt \

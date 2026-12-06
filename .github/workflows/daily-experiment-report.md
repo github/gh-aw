@@ -1,7 +1,8 @@
 ---
 private: true
 emoji: "🧪"
-description: Daily statistical report that uses the experiments CLI command to list active experiments and consume deterministic core decisions, then computes descriptive success rates and durations from run artifacts, renders charts and comparison tables, posts a discussion with extend/promote/reject/inconclusive results, and includes a self-tuning continuation plan
+description: Daily statistical report that consumes deterministic experiment decisions, renders descriptive metrics and charts, posts a discussion with a self-tuning continuation plan, and schedules actionable experiment-support fixes through the repair backlog
+intent: Help maintainers make evidence-based experiment decisions and resolve experiment-support gaps without generating duplicate repair work.
 name: daily-experiment-report
 on:
   schedule: daily around 8:00
@@ -42,6 +43,12 @@ imports:
   - shared/otlp.md
   - shared/reporting.md
 safe-outputs:
+  create-issue:
+    title-prefix: "[experiments-support] "
+    labels: [agentic-workflows, automation, scooby-snack]
+    deduplicate-by-title: true
+    expires: false
+    max: 1
   upload-asset:
     max: 10
     allowed-exts: [.png, .jpg, .jpeg, .svg]
@@ -63,6 +70,10 @@ evals:
     question: Was a discussion created with charts, comparison tables, and the deterministic core experiment decisions?
   - id: self_tuning_continuation_plan_documented
     question: Did the report include concrete next actions based on core decision reason codes and identify unresolved metric or interaction-analysis gaps?
+  - id: actionable_support_work_requested
+    question: When a concrete, untracked experiment-support defect or improvement with sufficient evidence and completed issue/PR deduplication is identified, did the agent request exactly one actionable repair issue with evidence and completion criteria, including when the report is partial? Return UNKNOWN when no such finding is present.
+  - id: support_work_counter_cases
+    question: When findings are already covered by an open issue or PR, evidence or deduplication is incomplete, or only normal sample collection or transient infrastructure failures are observed, did the agent avoid requesting repair issues for those findings? Return UNKNOWN when none of these conditions is present.
 ---
 
 # Daily Experiment Report
@@ -72,6 +83,56 @@ deterministic decision from `gh aw experiments analyze`, aggregate descriptive r
 clear comparison table to each experiment's tracking issue (or to the workflow step summary if no
 tracking issue is configured). Also continue the repository's self-tuning feature set by emitting
 explicit next actions based on experiment decisions and evals.
+
+## Execution Contract
+
+Read and follow Steps 1-10 below for discovery, descriptive metrics, charts, publication,
+tracking notifications, lifecycle labels, and the continuation plan. Preserve core decisions:
+descriptive statistics never override them; only Step 4's interaction safety hold may change
+`report_action`, not `core_decision`. Keep GitHub reads read-only and route writes through
+configured safe outputs. Never directly assign an agent, dispatch a workflow, or change
+experiment configuration in this reporter.
+
+Complete the support-work triage below even if discovery or metric collection fails. Publish
+available evidence as a partial report with explicit missing data; never claim failed collection
+means no active experiments. If verification in Step 1 confirms no active experiments and no
+actionable support gap exists, write the no-experiments summary and stop without a repair issue.
+
+## Schedule Experiment-Support Work
+
+Turn concrete experiment-support gaps into repair backlog work, not just recommendations.
+The configured `scooby-snack` label makes new issues eligible for the existing Scooby Doo
+dispatcher and repair queue; it does not guarantee assignment or completion.
+
+1. Identify defects or bounded improvements from this run's evidence: CLI state-read failures,
+   missing native metric/guardrail observations, unsupported analysis paths, or report collection
+   that cannot scale within the API budget. Keep core `decision` and `reason_code` unchanged.
+   `insufficient_samples` alone is normal collection, not a defect. An unsupported metric or
+   analysis is actionable only with a concrete supported use case and a missing capability.
+   A transient outage or quota reset alone is not repair work; require evidence of a code or
+   collection-design gap. Do not invent metrics, root causes, or successful reproductions.
+2. Before requesting work, search open issues and PRs in this repository by affected component,
+   normalized error/reason code, and proposed capability, not just this workflow's title prefix
+   or labels. Read plausible matches. Reuse their references in the report when they cover the
+   work; do not create duplicates or repeatedly comment on them. If search fails, is rate-limited,
+   or cannot establish coverage, report deduplication as incomplete and do not create an issue.
+3. Select at most one highest-impact, sufficiently evidenced, untracked task per run; combine
+   findings only when they share the same repair. Request `create_issue` through safe outputs.
+   Use a stable component-and-gap title without dates, run IDs, or variant names, so configured
+   title deduplication can catch repeats. Do not expire or close older unfinished repair issues.
+4. Include the observed failure or missing capability, affected workflows and components,
+   representative run links and exact commands/errors or core reason codes, expected versus
+   observed behavior, a bounded implementation plan, and completion criteria with focused
+   regression tests. Distinguish confirmed facts from suspected causes. For remote state-read
+   failures, document the returned response shape and whether local git-ref reads work, when
+   observed; do not assume the workaround fixes the remote path.
+5. Record the selected task or existing issue/PR references in the Self-Tuning Continuation Plan
+   before publishing the discussion. A safe-output receipt acknowledges a request, not successful
+   creation: describe it as requested until publication is confirmed. List lower-priority gaps
+   as deferred. If no eligible task exists, state why and emit no `create_issue` output; continue
+   the statistical report when data is available.
+
+<!-- instruction-prefix-end -->
 
 Experiments frequently test `output_format` style variants (for example `structured`, `prose`,
 `table`, or `ste` for Simplified Technical English). Treat these like any other variant: compare
@@ -601,9 +662,12 @@ discussion body with:
 
 1. **Top 3 experiment actions** derived from core `decision` and `reason_code`.
 2. **Top 3 eval actions** (which low-scoring eval questions to tighten, and which workflow prompts they map to).
-3. **Decision-pipeline gaps** for the next PR:
+3. **Decision-pipeline gaps** for support-work triage:
    - identify unresolved native metrics or guardrails that produced `insufficient_observations` or `guardrail_unsupported`,
    - identify interaction diagnostics that should become normalized core analysis signals.
+4. **Scheduled support work**: follow **Schedule Experiment-Support Work** above. Include the
+   highest-priority repair request, existing issue/PR references, deferred gaps, or the reason no
+   new issue was requested. Do not leave an eligible untracked repair only as a prose next step.
 
 Keep this section implementation-oriented and concise. The goal is continuous convergence toward a
 self-tuning AW system that uses experiments for assignment, evals and graders for observations,
