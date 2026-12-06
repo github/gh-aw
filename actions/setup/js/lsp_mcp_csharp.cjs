@@ -124,8 +124,9 @@ async function documentSymbols(source, dotnetRoot = DOTNET_ROOT, roslyn = ROSLYN
 function structuralSession(timeoutMs) {
   const config = configurationResponder();
   return {
-    // Roslyn advertises tokens but cannot provide them for miscellaneous files.
+    // Roslyn advertises tokens and references but cannot provide them for miscellaneous files.
     ignoreSemanticTokens: true,
+    ignoreReferences: true,
     workspaceCapabilities: { configuration: true },
     onRequest: config.onRequest,
     beforeOpen: () => within(config.answered, Math.min(CONFIGURATION_WAIT_MS, timeoutMs), CONFIGURATION_UNANSWERED),

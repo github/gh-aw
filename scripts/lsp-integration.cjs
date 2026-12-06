@@ -664,6 +664,14 @@ const STRUCTURAL_FIXTURES = {
   csharp: { file: "Sample.cs", before: "public class Keep {}\n", after: "\npublic class AddedSymbol {}\n" },
 };
 
+const UNSUPPORTED_STRUCTURAL_FEATURES = {
+  go: ["semanticTokens"],
+  python: ["semanticTokens", "selectionRanges"],
+  yaml: ["semanticTokens", "references"],
+  markdown: ["selectionRanges"],
+  csharp: ["semanticTokens", "references"],
+};
+
 /** @param {string} workspace @param {Record<string, string>} files */
 function commitWorkspace(workspace, files) {
   for (const [name, text] of Object.entries(files)) {
@@ -679,11 +687,15 @@ function commitWorkspace(workspace, files) {
 /** @param {any} report @param {string} [language] */
 function assertStructuralReport(report, language) {
   const failures = [];
-  const csharp = language === "csharp";
-  const expectedStatus = csharp ? "partial" : "complete";
+  const unsupported = UNSUPPORTED_STRUCTURAL_FEATURES[language] ?? [];
+  const expectedStatus = unsupported.length ? "partial" : "complete";
   if (report.status !== expectedStatus) failures.push(`status is ${report.status}, expected ${expectedStatus}`);
-  if (csharp && (report.coverage?.semanticTokens?.unsupported !== 2 || report.coverage?.symbols?.available !== 2)) {
-    failures.push("C# requires available symbols and explicitly unsupported semantic tokens on both snapshots");
+  for (const feature of ["symbols", "semanticTokens", "selectionRanges", "references"]) {
+    const expected = unsupported.includes(feature) ? "unsupported" : "available";
+    const coverage = report.coverage?.[feature];
+    if (coverage?.[expected] !== 2 || Object.entries(coverage).some(([status, count]) => status !== expected && count !== 0)) {
+      failures.push(`${feature} must be ${expected} on both snapshots`);
+    }
   }
   if (!(report.summary?.structuralFiles >= 1)) failures.push("no structural files were reported");
   const observation = report.observations?.find((/** @type {any} */ item) => item.mode === "structural");
@@ -720,7 +732,7 @@ function structural(language) {
 
   const report = JSON.parse(fs.readFileSync(path.join(runnerTemp, "gh-aw-lsp-result/structural-diffs.json"), "utf8"));
   assertStructuralReport(report, language);
-  console.log(`${language}: structural analysis complete with ${report.summary.structuralFiles} structural file(s)`);
+  console.log(`${language}: structural analysis ${report.status} with ${report.summary.structuralFiles} structural file(s)`);
 }
 
 /** @param {string} path @param {number} line @param {number} start @param {number} end */
@@ -770,7 +782,8 @@ const MCP_FIXTURES = {
       "src/example/Usage.java": "package example;\n\nclass Usage { Greeter greeter; }\n",
     },
     install: ["Install Java language server for read-only LSP MCP"],
-    list: ["src/example/Greeter.java", ["Greeter"]],
+    list: ["src/example/Greeter.java", ["example", "Greeter"]],
+    get: "Greeter",
     workspaceCheck: { query: "Greeter", path: "src/example/Greeter.java", name: "Greeter", referencePath: "src/example/Usage.java" },
   },
   rust: {
@@ -894,7 +907,7 @@ async function mcp(language) {
       fixture.list[1],
       "list_symbols"
     );
-    const listedSymbol = listed.symbols.find((/** @type {{name: string}} */ symbol) => symbol.name === fixture.list[1][0]);
+    const listedSymbol = listed.symbols.find((/** @type {{name: string}} */ symbol) => symbol.name === (fixture.get ?? fixture.list[1][0]));
     assertEqual((await callTool(request, "get_symbol", { id: listedSymbol.id })).symbol, listedSymbol, "get_symbol");
     if (fixture.find) {
       const { symbols } = await callTool(request, "find_symbol", fixture.find.args);

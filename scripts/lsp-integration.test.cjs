@@ -179,22 +179,30 @@ test("assertReport requires a passing real-server test per prefix and rejects sk
 });
 
 test("assertStructuralReport requires a complete symbol-backed added edit", () => {
-  const good = { status: "complete", summary: { structuralFiles: 1 }, observations: [{ mode: "structural", edits: [{ operation: "added", evidence: ["symbols"] }] }] };
-  assert.doesNotThrow(() => assertStructuralReport(good));
+  const good = {
+    status: "complete",
+    summary: { structuralFiles: 1 },
+    observations: [{ mode: "structural", edits: [{ operation: "added", evidence: ["symbols"] }] }],
+    coverage: Object.fromEntries(["symbols", "semanticTokens", "selectionRanges", "references"].map(feature => [feature, { available: 2 }])),
+  };
+  assert.doesNotThrow(() => assertStructuralReport(good, "typescript"));
   assert.throws(() => assertStructuralReport({ ...good, status: "degraded" }), /status is degraded/);
   assert.throws(() => assertStructuralReport({ ...good, observations: [{ mode: "structural", edits: [{ operation: "added", evidence: ["text"] }] }] }), /no symbol-backed added edit/);
   assert.throws(() => assertStructuralReport({ ...good, summary: { structuralFiles: 0 }, observations: [] }), /no structural files[\s\S]*no structural observation/);
 });
 
-test("C# structural replay requires symbols and explicit unsupported semantic tokens", () => {
+test("accepts known unsupported capabilities without allowing missing or partial evidence", () => {
   const partial = {
     status: "partial",
     summary: { structuralFiles: 1 },
     observations: [{ mode: "structural", edits: [{ operation: "added", evidence: ["symbols"] }] }],
-    coverage: { symbols: { available: 2 }, semanticTokens: { unsupported: 2 } },
+    coverage: { symbols: { available: 2 }, semanticTokens: { unsupported: 2 }, selectionRanges: { available: 2 }, references: { unsupported: 2 } },
   };
   assert.doesNotThrow(() => assertStructuralReport(partial, "csharp"));
-  assert.throws(() => assertStructuralReport({ ...partial, coverage: { symbols: { available: 2 }, semanticTokens: { unsupported: 1 } } }, "csharp"), /explicitly unsupported semantic tokens/);
+  assert.doesNotThrow(() => assertStructuralReport(partial, "yaml"));
+  assert.throws(() => assertStructuralReport({ ...partial, coverage: { ...partial.coverage, semanticTokens: { unsupported: 1, missing: 1 } } }, "csharp"), /semanticTokens must be unsupported/);
+  assert.throws(() => assertStructuralReport({ ...partial, coverage: { ...partial.coverage, symbols: { available: 1, partial: 1 } } }, "yaml"), /symbols must be available/);
+  assert.throws(() => assertStructuralReport(partial, "typescript"), /status is partial, expected complete/);
 });
 
 test("testNamePattern matches nested describe titles but not other languages", () => {

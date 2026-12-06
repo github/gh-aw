@@ -693,6 +693,8 @@ To run locally, use `plan`, `provision` and `run` with a language:
 ```bash
 node scripts/lsp-integration.cjs plan go
 node scripts/lsp-integration.cjs provision go
+# Use the two paths printed by provision:
+export GH_AW_TEST_GOPLS=/path/to/gopls GH_AW_TEST_GO_ROOT=/path/to/go
 node scripts/lsp-integration.cjs run go
 ```
 

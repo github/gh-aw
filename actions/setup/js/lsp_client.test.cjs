@@ -40,6 +40,7 @@ function mockServer({ uri, foreignUri, text, legend, mode }) {
       assert.equal(methodPhase++, 0);
       assert.equal(params.processId, null);
       assert.equal(params.rootUri, null);
+      assert.equal(params.workspaceFolders, null);
       assert.deepEqual(params.capabilities.general.positionEncodings, ["utf-16"]);
       assert.equal(params.capabilities.textDocument.semanticTokens.requests.full, true);
       assert.equal(params.capabilities.textDocument.documentSymbol.hierarchicalDocumentSymbolSupport, true);
@@ -56,7 +57,7 @@ function mockServer({ uri, foreignUri, text, legend, mode }) {
       if (mode === "reuse") return reply(id, { capabilities: { documentSymbolProvider: true } });
       if (roslyn) {
         assert.deepEqual(params.capabilities.workspace, { configuration: true });
-        return reply(id, { capabilities: { documentSymbolProvider: true, semanticTokensProvider: capabilities.semanticTokensProvider } });
+        return reply(id, { capabilities: { documentSymbolProvider: true, semanticTokensProvider: capabilities.semanticTokensProvider, referencesProvider: true } });
       }
       if (mode === "non-utf16") capabilities.positionEncoding = "utf-8";
       if (mode === "mixed-coverage") {
@@ -251,6 +252,7 @@ describe("collectLspEvidence", () => {
         if (mode === "roslyn") {
           expect(evidence.symbols.map(symbol => symbol.name)).toEqual([source]);
           expect(evidence.coverage.semanticTokens).toBe("unsupported");
+          expect(evidence.coverage.references).toBe("unsupported");
           expect(session.alive()).toBe(true);
         } else {
           expect(evidence.coverage).toEqual(allError);

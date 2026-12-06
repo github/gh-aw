@@ -61,10 +61,22 @@ function offset(doc, position) {
 }
 
 /** @returns {Span | null} */
-function span(doc, range, allowEmpty = false) {
+function span(doc, range) {
   const start = offset(doc, range?.start);
   const end = offset(doc, range?.end);
-  return start >= 0 && (end > start || (allowEmpty && end === start)) ? [start, end] : null;
+  return start >= 0 && end > start ? [start, end] : null;
+}
+
+/** @returns {Span | null} */
+function selectionSpan(doc, range, allowTrailingNewline) {
+  const start = offset(doc, range?.start);
+  const end = offset(doc, range?.end);
+  if (start < 0) return null;
+  // tsserver includes the final newline in its outer smart-selection range,
+  // but can place it one character past the end of the preceding line.
+  const line = range?.end?.line;
+  const normalizedEnd = allowTrailingNewline && end === -1 && line >= 0 && line === doc.starts.length - 2 && doc.starts[line + 1] === doc.text.length && range.end.character === doc.ends[line] - doc.starts[line] + 1 ? doc.text.length : end;
+  return normalizedEnd >= start ? [start, normalizedEnd] : null;
 }
 
 /** @returns {{ranges: Span[], complete: boolean, symbols?: SymbolData}} */
@@ -146,7 +158,7 @@ function tokenEvidence(doc, tokens) {
   return { ranges, complete };
 }
 
-function locationEvidence(doc, items, feature, uri) {
+function locationEvidence(doc, items, feature, uri, smartSelection) {
   const ranges = [];
   let complete = true;
   let visited = 0;
@@ -156,7 +168,7 @@ function locationEvidence(doc, items, feature, uri) {
     let depth = 0;
     for (let entry = item; ; entry = entry.parent) {
       if (++visited > MAX_ENTRIES) return { ranges: [], complete: false };
-      const range = span(doc, entry?.range, feature === "selectionRanges");
+      const range = feature === "selectionRanges" ? selectionSpan(doc, entry?.range, smartSelection && depth > 0 && !entry?.parent) : span(doc, entry?.range);
       if (!range || (previous && (range[0] > previous[0] || range[1] < previous[1]))) {
         complete = false;
         break;
@@ -178,14 +190,14 @@ function locationEvidence(doc, items, feature, uri) {
 }
 
 /** @returns {Evidence} */
-function readEvidence(doc, side, feature) {
+function readEvidence(doc, side, feature, smartSelection) {
   const declared = side?.coverage?.[feature];
   if (declared === "unsupported" || declared === "missing") return { status: declared, ranges: [] };
   const value = side?.[feature];
   const entries = feature === "semanticTokens" && !Array.isArray(value) ? value?.data : value;
   if (!Array.isArray(entries) || !doc) return { status: declared === "partial" ? "partial" : "missing", ranges: [] };
   if (entries.length > MAX_ENTRIES * (value === entries ? 1 : 5)) return { status: "partial", ranges: [] };
-  const result = feature === "symbols" ? symbolEvidence(doc, entries, side.uri) : feature === "semanticTokens" ? tokenEvidence(doc, value) : locationEvidence(doc, entries, feature, side.uri);
+  const result = feature === "symbols" ? symbolEvidence(doc, entries, side.uri) : feature === "semanticTokens" ? tokenEvidence(doc, value) : locationEvidence(doc, entries, feature, side.uri, smartSelection);
   const status = declared === "error" ? (result.ranges.length ? "partial" : "missing") : declared === "partial" || !result.complete ? "partial" : "available";
   return { ...result, status };
 }
@@ -197,14 +209,14 @@ function overlapIndex(ranges) {
   return (start, end) => ranges.length > 0 && start < end && prefixEnd[lowerBound(ranges.length, i => ranges[i][0] >= end) - 1] > start;
 }
 
-function snapshot(side, coverage) {
+function snapshot(side, coverage, smartSelection) {
   if (side === null) return { doc: document(""), anchors: new Map(), boundaries: [], supports: [], kinds: [] };
   const doc = document(side?.text);
   let anchors = new Map();
   let boundaries = [];
   let kinds = [];
   const supports = FEATURES.map(feature => {
-    const result = readEvidence(doc, side, feature);
+    const result = readEvidence(doc, side, feature, smartSelection);
     coverage[feature][result.status]++;
     if (result.symbols) {
       anchors = result.symbols.anchors;
@@ -309,8 +321,9 @@ function editShape(before, after, a, b, c, d, evidence) {
 }
 
 function observe(change, pathId, coverage, maxEdits, key) {
-  const before = snapshot(change.before, coverage);
-  const after = snapshot(change.after, coverage);
+  const smartSelection = /^(?:typescript|javascript)(?:react)?$/.test(change.languageId ?? "");
+  const before = snapshot(change.before, coverage, smartSelection);
+  const after = snapshot(change.after, coverage, smartSelection);
   const operation = change.before === null ? "added" : change.after === null ? "deleted" : "modified";
   /** @type {Observation} */
   const observation = { pathId, change: operation, mode: "unavailable", fingerprint: null, edits: [], omittedEdits: 0 };

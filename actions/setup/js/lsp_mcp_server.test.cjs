@@ -485,7 +485,8 @@ it.skipIf(!gopls && !requiredLanguages.has("go"))(
   async () => {
     expect(gopls, "GH_AW_TEST_GOPLS must point to the pinned gopls").toBeTruthy();
     const { documentSymbols: goSymbols, openGoProject, backend: goBackend } = require("./lsp_mcp_go.cjs");
-    const goRoot = execFileSync("go", ["env", "GOROOT"]).toString().trim();
+    const goRoot = process.env.GH_AW_TEST_GO_ROOT;
+    expect(goRoot, "GH_AW_TEST_GO_ROOT must point to the provisioned Go toolchain").toBeTruthy();
     const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-go-"));
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-go-scratch-"));
     try {

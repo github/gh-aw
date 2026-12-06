@@ -180,7 +180,7 @@ func TestLSPMCPPythonBackend(t *testing.T) {
 				`"--network"`, `"none"`, `"--read-only"`, `"--pull=never"`,
 				`"--pids-limit=64"`, `"--memory=512m"`, `"--memory-swap=512m"`, "size=32m",
 			} {
-				assert.True(t, strings.Contains(agent, value), "generated agent is missing %q", value)
+				assert.Contains(t, agent, value)
 			}
 			requireLSPMCPExtensions(t, agent, `{".py":"python",".pyi":"python"}`)
 			assert.NotContains(t, agent, "lspServers")
@@ -206,7 +206,7 @@ func TestLSPMCPPythonMixedBackends(t *testing.T) {
 		`"--pids-limit=256"`, `"--memory=2048m"`, `"--memory-swap=2048m"`, "size=192m",
 		"Install pinned gopls", "Install Python LSP MCP dependencies", "Install TypeScript LSP dependencies",
 	} {
-		assert.True(t, strings.Contains(agent, value), "generated agent is missing %q", value)
+		assert.Contains(t, agent, value)
 	}
 	requireLSPMCPExtensions(t, agent, `{".go":"go",".py":"python",".pyi":"python",".js":"javascript",".jsx":"javascriptreact",".mjs":"javascript",".cjs":"javascript"}`)
 	assert.Less(t, strings.Index(agent, `"go",`), strings.Index(agent, `"python",`))

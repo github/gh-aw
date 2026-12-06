@@ -15,10 +15,11 @@ const DEADLINE_MS = 90000;
 /**
  * Roslyn needs more threads, memory, and time for a cold .NET start.
  * @typedef {{documentTimeoutMs: number, memory: string, pids: number, cpus: number, tmpfs: string}} SandboxBudget
- * @type {{default: SandboxBudget, csharp: SandboxBudget}}
+ * @type {{default: SandboxBudget, typescript: SandboxBudget, csharp: SandboxBudget}}
  */
 const SANDBOX_BUDGETS = {
   default: { documentTimeoutMs: 6000, memory: "512m", pids: 64, cpus: 1, tmpfs: "32m" },
+  typescript: { documentTimeoutMs: 15000, memory: "512m", pids: 64, cpus: 1, tmpfs: "32m" },
   csharp: { documentTimeoutMs: 29000, memory: "1536m", pids: 256, cpus: 2, tmpfs: "128m" },
 };
 /** Session hooks for servers that need protocol setup before a document is opened. */
@@ -31,7 +32,9 @@ const exec = promisify(execFile);
 
 /** @param {string} languageId */
 function sandboxBudget(languageId) {
-  return languageId === "csharp" ? SANDBOX_BUDGETS.csharp : SANDBOX_BUDGETS.default;
+  if (languageId === "csharp") return SANDBOX_BUDGETS.csharp;
+  if (/^(?:typescript|javascript)(?:react)?$/.test(languageId)) return SANDBOX_BUDGETS.typescript;
+  return SANDBOX_BUDGETS.default;
 }
 
 /** @param {string} runnerTemp @param {string} goRoot @param {string} image @param {string} command @param {string[]} args @param {SandboxBudget} [budget] @param {string} [name] */

@@ -103,6 +103,14 @@ it("finds structural evidence from UTF-16 deltas, selection parents, and local r
   expect(JSON.stringify(result)).not.toMatch(/rocket|hide|show|variable|file:\/\//);
 });
 
+it("recognizes the smart-selection parent ending at the final newline without accepting arbitrary out-of-bounds ranges", () => {
+  const snapshot = end => ({ text: "const value = 1;\n", selectionRanges: [{ range: range(0, 6, 11), parent: { range: range(0, 0, end) } }] });
+  const change = { path: "example", before: snapshot(17), after: { ...snapshot(18), text: "const value = 2;\n" } };
+  const { coverage } = diffStructuralSnapshots([{ ...change, languageId: "typescript" }]);
+  expect(coverage.selectionRanges).toEqual({ available: 1, partial: 1, unsupported: 0, missing: 0 });
+  expect(diffStructuralSnapshots([{ ...change, languageId: "go" }]).coverage.selectionRanges.partial).toBe(2);
+});
+
 it("keeps a new leading declaration separate from an adjacent modified declaration", () => {
   const before = { text: "retained 1", symbols: [symbol("retained", 0, 10)] };
   const after = { text: "inserted\nretained 2", symbols: [symbol("inserted", 0, 8), symbol("retained", 1, 10)] };

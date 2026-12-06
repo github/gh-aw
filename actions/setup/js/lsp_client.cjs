@@ -426,7 +426,7 @@ function launch(command, args, cwd, env, timeoutMs, budget = "process", onNotifi
 }
 
 /** @typedef {{uri: string, languageId: string, text: string, timeoutMs?: number}} EvidenceDocument */
-/** @typedef {{command: string, args?: string[], cwd?: string, env?: NodeJS.ProcessEnv, workspaceCapabilities?: object, onRequest?: RequestResponder, beforeOpen?: () => Promise<void>, ignoreSemanticTokens?: boolean}} EvidenceCommand */
+/** @typedef {{command: string, args?: string[], cwd?: string, env?: NodeJS.ProcessEnv, workspaceCapabilities?: object, onRequest?: RequestResponder, beforeOpen?: () => Promise<void>, ignoreSemanticTokens?: boolean, ignoreReferences?: boolean}} EvidenceCommand */
 
 /** @param {EvidenceDocument} document */
 function validEvidenceDocument({ uri, languageId, text, timeoutMs = DEFAULT_TIMEOUT_MS }) {
@@ -441,8 +441,9 @@ function validEvidenceDocument({ uri, languageId, text, timeoutMs = DEFAULT_TIME
  * @param {EvidenceDocument} document
  * @param {Evidence} evidence
  * @param {boolean} ignoreSemanticTokens
+ * @param {boolean} ignoreReferences
  */
-async function gatherDocumentEvidence(request, capabilities, { uri, text }, evidence, ignoreSemanticTokens) {
+async function gatherDocumentEvidence(request, capabilities, { uri, text }, evidence, ignoreSemanticTokens, ignoreReferences) {
   /**
    * @template {keyof Evidence["coverage"]} K
    * @param {K} feature @param {boolean} supported @param {() => Promise<Evidence[K]>} collect
@@ -475,7 +476,7 @@ async function gatherDocumentEvidence(request, capabilities, { uri, text }, evid
     if (probes.length === 0) return [];
     return readSelectionRanges(await request("textDocument/selectionRange", { textDocument, positions: probes }), probes);
   });
-  const references = gather("references", isProvider(capabilities.referencesProvider), async () => {
+  const references = gather("references", !ignoreReferences && isProvider(capabilities.referencesProvider), async () => {
     await symbols;
     const batches = await Promise.all(
       referenceProbes(evidence.symbols, probes, lines).map(async position => asArray(await request("textDocument/references", { textDocument, position, context: { includeDeclaration: false } })).map(readLocation))
@@ -510,6 +511,7 @@ async function initializeEvidence(request, workspaceCapabilities) {
   const result = await request("initialize", {
     processId: null,
     rootUri: null,
+    workspaceFolders: null,
     capabilities: {
       general: { positionEncodings: ["utf-16"] },
       ...(workspaceCapabilities ? { workspace: workspaceCapabilities } : {}),
@@ -558,7 +560,7 @@ async function initializeEvidence(request, workspaceCapabilities) {
  * @param {EvidenceCommand} options
  * @param {number} [oneShotTimeout] apply one deadline to the entire process for the one-document collector
  */
-function startLspEvidenceSession({ command, args = [], cwd, env = {}, workspaceCapabilities, onRequest, beforeOpen, ignoreSemanticTokens = false }, oneShotTimeout) {
+function startLspEvidenceSession({ command, args = [], cwd, env = {}, workspaceCapabilities, onRequest, beforeOpen, ignoreSemanticTokens = false, ignoreReferences = false }, oneShotTimeout) {
   const client = launch(command, args, cwd, env, oneShotTimeout ?? DEFAULT_TIMEOUT_MS, oneShotTimeout === undefined ? "document" : "process", undefined, undefined, onRequest);
   /** @type {Record<string, unknown> | undefined} */
   let capabilities;
@@ -585,7 +587,7 @@ function startLspEvidenceSession({ command, args = [], cwd, env = {}, workspaceC
         }
         client.notify("textDocument/didOpen", { textDocument: { uri, languageId, version: 1, text } });
         opened = true;
-        await gatherDocumentEvidence(client.request, capabilities, document, evidence, ignoreSemanticTokens);
+        await gatherDocumentEvidence(client.request, capabilities, document, evidence, ignoreSemanticTokens, ignoreReferences);
       } catch {
         client.abort("LSP evidence session failed");
       } finally {

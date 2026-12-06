@@ -21,7 +21,7 @@ func pythonLSPMCPInstallSteps(_ *WorkflowData) []GitHubActionStep {
 		"        run: |",
 		`          mkdir -p "` + pythonLSPMCPDir + `"`,
 		`          cd "` + pythonLSPMCPDir + `"`,
-		fmt.Sprintf(`          npm pack --ignore-scripts --silent pyright@%s`, version),
+		`          npm pack --ignore-scripts --silent pyright@` + version,
 		fmt.Sprintf(`          printf '%%s  %%s\n' %s %s | sha512sum -c -`, pythonLSPMCPArchiveSHA512, archive),
 		fmt.Sprintf(`          npm install -g --prefix "%s" --offline --omit=optional --ignore-scripts --no-audit --no-fund "./%s"`, pythonLSPMCPDir, archive),
 	}
