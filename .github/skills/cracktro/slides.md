@@ -350,7 +350,7 @@ guardrails, threat model, compromised agent, defense in depth
 - The guiding rule here is simple: design every workflow as if the agent is already compromised.
 - Assume the worst, build defenses in layers, then keep testing that they hold.
 
-### Agentic attacks {#agentic-attacks}
+### Every attack has to beat more than one wall {#agentic-attacks}
 
 #### Notes
 
@@ -358,18 +358,28 @@ illustrative
 
 #### Summary
 
-Common agent attacks, from prompt injection to secret exfiltration and destructive commands, are each stopped by one or more layered defenses.
+Common attacks on agents, from prompt injection and secret exfiltration to hidden notes for the next agent and destructive commands, each run into two or three defence layers: threat detection flags them all, but another layer always stops each attack first, so no attack depends on a single wall.
 
 #### Keywords
 
-prompt injection, exfiltration, secrets, destructive commands, threats, attack
+prompt injection, exfiltration, secrets, destructive commands, threats, attack, OWASP, LLM Top 10, Agentic Top 10, goal hijack, tool misuse, inter-agent, defense in depth, layered defenses, threat model, threat detection, secret leak, hidden messages, attack matrix, scenario console
 
 #### Captions
 
-- Let's talk security: the threats facing AI agents, and how they are being stopped.
-- The common attacks range from prompt injection to secret exfiltration and destructive commands.
-- That is quite a lineup. Is there one single wall that blocks all of them?
-- No single wall. Each attack is stopped by one or more layered defenses working together.
+- Prompt injection turns anything an agent reads into a weapon: an issue, a comment, even a dependency's README.
+- Here are five attacks from the OWASP lists for language models and agents, from stealing a secret to deleting the repository.
+- Each one runs into two or three walls. The last check reviews everything the agent produces, and it flags all five.
+- But that check is a model reading attacker text too, so it never stands alone: another wall always got there first. So where do the walls go?
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: comparison
+narrative-pattern: accumulation, reveal
+techniques: custom:attack-wall-matrix, custom:scenario-console, bar-chart
+composition: juxtaposed
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, annotation, predict-reveal
 
 ### Untrusted in, sandboxed run, only declared writes out {#safety-and-control}
 
