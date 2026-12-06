@@ -85,7 +85,7 @@ negative controls and validated readable traces without live effects.
 | [`require-http-response-error-listener`](#require-http-response-error-listener) | Require an `'error'` listener on response objects in `http` / `https` request and get callbacks |
 | [`require-json-parse-try-catch`](#require-json-parse-try-catch) | Require try/catch around `JSON.parse(...)` calls |
 | [`require-mkdirsync-try-catch`](#require-mkdirsync-try-catch) | Require try/catch around `fs.mkdirSync` calls |
-| [`require-mkdtempsync-try-catch`](#require-mkdtempsync-try-catch) | Require try/catch around `fs.mkdtempSync` calls |
+| [`require-mkdtempsync-try-catch`](#require-mkdtempsync-try-catch) | Require try/catch around `fs.mkdtempSync` and `fs.mkdtempDisposableSync` calls |
 | [`require-realpathsync-try-catch`](#require-realpathsync-try-catch) | Require try/catch around `fs.realpathSync` calls |
 | [`require-new-url-try-catch`](#require-new-url-try-catch) | Require try/catch around `new URL(variable)` calls |
 | [`require-parseInt-radix`](#require-parseInt-radix) | Require an explicit radix argument to `parseInt()` |
@@ -641,9 +641,9 @@ try {
 
 ### `require-mkdtempsync-try-catch`
 
-Require `fs.mkdtempSync` calls to be wrapped in `try/catch`.
+Require `fs.mkdtempSync` and `fs.mkdtempDisposableSync` calls to be wrapped in `try/catch`.
 
-Why: `mkdtempSync` throws synchronously when the parent directory does not exist, permissions are denied, or disk space is exhausted. A call-site catch can name the failed directory prefix while preserving the native error as its cause. A subsequent cleanup `try/finally` does not catch creation failures, so this idiom is still flagged.
+Why: Both methods throw synchronously when the parent directory does not exist, permissions are denied, or disk space is exhausted. A call-site catch can name the failed directory prefix while preserving the native error as its cause. A subsequent cleanup `try/finally` does not catch creation failures, so this idiom is still flagged.
 
 A catch outside a known deferred callback, an async function, or a constructor callback is not considered protection. Other callbacks are assumed synchronous.
 
@@ -654,8 +654,13 @@ A catch outside a known deferred callback, an async function, or a constructor c
 - `const { mkdtempSync } = require("fs"); mkdtempSync(prefix)` — destructured binding from `require("fs")` or `require("node:fs")`.
 - ESM namespace and default imports: `import * as fs from "fs"; fs.mkdtempSync(prefix)` or `import fs from "node:fs"`.
 - ESM named imports: `import { mkdtempSync } from "fs"; mkdtempSync(prefix)`.
+- Method extraction and destructuring from a bound fs object: `const mk = fs.mkdtempSync; mk(prefix)` or `const { mkdtempSync } = fs; mkdtempSync(prefix)`.
+- Sequence callees: `(0, fs.mkdtempSync)(prefix)`.
+
+The same forms are detected for `mkdtempDisposableSync`; diagnostics and suggestions use the actual method name.
 
 **Out of scope:**
+- Reassigned bindings and bindings shadowed by parameters or local declarations.
 - Objects whose `require` source is not the Node `fs` / `node:fs` module (e.g. `mockFs.mkdtempSync`, `storage.mkdtempSync`, or `const fs = require("mock-fs"); fs.mkdtempSync`).
 - Other `fs` methods such as `mkdirSync` — use `require-mkdirsync-try-catch`; use `require-fs-io-try-catch` for `statSync`, `readdirSync`, `copyFileSync`, `unlinkSync`, and `renameSync`.
 - `try { ... } finally { ... }` without a `catch` clause is still flagged.
