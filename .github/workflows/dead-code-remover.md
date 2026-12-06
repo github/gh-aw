@@ -45,6 +45,10 @@ network:
     - go
     - node
 tools:
+  lsp:
+    agent: false
+    mcp: true
+    languages: [go]
   cli-proxy: true
   bash:
     - "*"

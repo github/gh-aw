@@ -96,13 +96,24 @@ func DetectRuntimeRequirements(workflowData *WorkflowData) []RuntimeRequirement 
 		}
 	}
 
-	// Detect runtimes required by LSP server configurations.
+	// Detect runtimes required by the agent's LSP servers, not the isolated analysis job.
 	// Each known LSP server declares the runtime it needs (e.g. "go" for gopls,
-	// "ruby" for solargraph). Feeding these through the runtime manager ensures
+	// "node" for npm-based servers). Feeding these through the runtime manager ensures
 	// the runtime is set up via a properly SHA-pinned setup action rather than
 	// relying on whatever version happens to be pre-installed on the runner.
-	if len(workflowData.LSP) > 0 {
-		detectFromLSPServers(workflowData.LSP, requirements)
+	detectFromLSPServers(workflowData.LSP, requirements)
+	if len(workflowData.lspMCPExtensions) > 0 {
+		if nodeRuntime := findRuntimeByID("node"); nodeRuntime != nil {
+			updateRequiredRuntime(nodeRuntime, string(constants.DefaultNodeVersion), requirements)
+		}
+		for _, backend := range enabledLSPMCPBackends(workflowData) {
+			if backend.RuntimeID == "" {
+				continue
+			}
+			if runtime := findRuntimeByID(backend.RuntimeID); runtime != nil {
+				updateRequiredRuntime(runtime, "", requirements)
+			}
+		}
 	}
 
 	// Apply runtime overrides from frontmatter
@@ -320,9 +331,9 @@ func detectFromMCPScripts(mcpScripts *MCPScriptsConfig, requirements map[string]
 
 // detectFromLSPServers adds runtime requirements for the runtimes needed by configured
 // LSP servers. Each entry in lspInstallSpecs declares the runtime ID it needs (e.g.
-// "go" for gopls, "ruby" for solargraph, "node" for npm-based servers). Feeding these
+// "go" for gopls, "node" for npm-based servers). Feeding these
 // through the runtime manager ensures that the runtime is set up via a properly
-// SHA-pinned setup action (e.g. actions/setup-go, ruby/setup-ruby) and with a pinned
+// SHA-pinned setup action (e.g. actions/setup-go, actions/setup-node) and with a pinned
 // version, rather than relying on whatever happens to be pre-installed on the runner.
 func detectFromLSPServers(lsp map[string]LSPServerConfig, requirements map[string]*RuntimeRequirement) {
 	if len(lsp) == 0 {

@@ -391,6 +391,9 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 		yaml.WriteString("          } >> \"$GITHUB_ENV\"\n")
 	}
 	yaml.WriteString("          export GH_AW_ENGINE=\"" + engine.GetID() + "\"\n")
+	if len(workflowData.lspMCPExtensions) > 0 {
+		yaml.WriteString("          export GH_AW_MCP_GATEWAY_WARM_LSP=1\n")
+	}
 	if usesWebFetchMCPForEngine(engine, workflowData) {
 		yaml.WriteString("          export GH_AW_WEB_FETCH_MCP=1\n")
 		if isNVXRuntime(workflowData) {

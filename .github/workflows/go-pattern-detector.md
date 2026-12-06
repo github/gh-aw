@@ -69,6 +69,10 @@ safe-outputs:
 strict: true
 
 tools:
+  lsp:
+    agent: false
+    mcp: true
+    languages: [go]
   cli-proxy: true
 
 evals:
