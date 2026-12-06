@@ -253,6 +253,7 @@ function b() {
         `const n = +entry.split(":").pop(); if (Number.isNaN(n)) throw Error(); use(n);`,
         `const n = Number(entry.split(":").at(-1)); if (Number.isNaN(n)) throw Error(); use(n);`,
         `const [, id] = entry.split(":"); const n = parseInt(id, 10); if (Number.isNaN(n)) throw Error(); use(n);`,
+        `const [, id = "1"] = entry.split(":"); const n = parseInt(id, 10); if (Number.isNaN(n)) throw Error(); use(n);`,
         `let n; n = parseInt(entry.split(":")[1], 10); if (Number.isNaN(n)) throw Error(); use(n);`,
         `function f(n) { n = +entry.split(":")[1]; if (Number.isNaN(n)) throw Error(); return n; }`,
         `const parts = entry.split(":"); function f(parts) { const n = Number(parts[1]); use(n); }`,
@@ -266,6 +267,7 @@ function b() {
         `const n = parseInt(entry.split(":").pop(), 10); use(n);`,
         `const parts = entry.split(":"); const n = parseInt(parts.at(-1), 10); use(n);`,
         `const [, id] = entry.split(":"); const n = parseInt(id, 10); use(n);`,
+        `const [, id = "1"] = entry.split(":"); const n = parseInt(id, 10); use(n);`,
         `const parts = entry.split(":"); const [id] = parts; const n = Number(id); use(n);`,
         `const n = Number(entry.split(":")[1]); use(n);`,
         `const n = +entry.split(":")[1]; use(n);`,
@@ -277,6 +279,8 @@ function b() {
             `function f(n) { n = Number(entry.split(":")[1]); return n; }`,
             `let n; if (!Number.isNaN(n)) { n = +entry.split(":")[1]; use(n); }`,
             `let n; n = +entry.split(":")[1]; if (Number.isNaN(n)) throw Error(); n = NaN; use(n);`,
+            `let n; use(n = Number(entry.split(":")[1])); if (Number.isNaN(n)) throw Error();`,
+            `let n; function send() { use(n); } n = +entry.split(":")[1]; send(); if (Number.isNaN(n)) throw Error();`,
           ].map(code => ({ code, errors: [{ messageId: "requireNaNCheck", suggestions: 0 }] }))
         ),
     });

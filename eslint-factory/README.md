@@ -1101,6 +1101,8 @@ Require NaN validation after assigning a numeric value parsed from a split eleme
 
 Checks must follow the declaration or assignment and protect the path to each use. Direct property assignments, object properties, and parses in arguments or returns are not tracked; assign the result to a local identifier before validating it. The rule recognizes NaN, finite and integer checks, as well as suitable truthiness and comparison guards. Truthiness checks also reject `0`, while `??` does not replace `NaN`. A range rejection such as `n < 0 || n > max` alone does not reject `NaN`.
 
+The analysis is conservative: consuming an assignment expression immediately or writing to the identifier again is reported, even if a later check or reassignment is guarded. Use separate identifiers for separately validated values.
+
 **Flagged form:**
 ```js
 const discussionNumber = parseInt(endpoint.split(":")[1], 10);

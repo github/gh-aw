@@ -21,7 +21,7 @@ export const requireNanCheckAfterSplitIndexParseRule = createRule({
     const sourceCode = context.sourceCode;
     type SourceCodeScope = ReturnType<typeof sourceCode.getScope>;
     type Variable = ReturnType<typeof sourceCode.getDeclaredVariables>[number];
-    type Tracked = { variable: Variable; origin: TSESTree.Node };
+    type Tracked = { variable: Variable; origin: TSESTree.VariableDeclarator | TSESTree.AssignmentExpression };
 
     const unvalidated: Tracked[] = [];
 
@@ -98,7 +98,7 @@ export const requireNanCheckAfterSplitIndexParseRule = createRule({
         return (
           !!declaration &&
           declaration.id.type === "ArrayPattern" &&
-          declaration.id.elements.some(element => element === resolveVariable(node)?.defs[0]?.name) &&
+          declaration.id.elements.some(element => element === resolveVariable(node)?.defs[0]?.name || (element?.type === "AssignmentPattern" && element.left === resolveVariable(node)?.defs[0]?.name)) &&
           declaration.parent?.type === "VariableDeclaration" &&
           declaration.parent.kind === "const" &&
           !!declaration.init &&
@@ -327,9 +327,11 @@ export const requireNanCheckAfterSplitIndexParseRule = createRule({
       "Program:exit"() {
         for (const declaration of unvalidated) {
           const { variable, origin } = declaration;
-          const references = variable.references.filter(ref => (origin.type === "VariableDeclarator" ? ref.identifier !== origin.id : ref.identifier.range[0] > origin.range[1]));
+          const references = variable.references.filter(ref =>
+            origin.type === "VariableDeclarator" ? ref.identifier !== origin.id : ref.identifier.range[0] > origin.range[1] || (ref.identifier !== origin.left && functionBoundary(ref.identifier) !== functionBoundary(origin))
+          );
           let guarded = false;
-          let unsafe = false;
+          let unsafe = origin.type === "AssignmentExpression" && origin.parent?.type !== "ExpressionStatement";
           for (const reference of references) {
             const id = reference.identifier;
             if (id.type !== "Identifier" || reference.isWrite() || id.range[0] <= origin.range[1]) {
