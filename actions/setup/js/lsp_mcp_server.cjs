@@ -378,11 +378,11 @@ function createSymbolSession(snapshot, collect, options = {}) {
 
   /**
    * Locate the symbol's name inside its range. Some servers qualify workspace symbol names
-   * (`pkg.Func`, `Type.Method`), so fall back to the last segment.
+   * (`pkg.Func`, `Type.Method`, Ruby `Mod::Type#method`), so fall back to the last segment.
    * @param {string} text @param {number} start @param {number} end @param {string} name
    */
   function nameOffset(text, start, end, name) {
-    const candidates = [name, name.split(".").at(-1) ?? ""];
+    const candidates = [name, name.split(/::|[.#]/u).at(-1) ?? ""];
     for (const candidate of candidates) {
       if (!candidate) continue;
       const escaped = candidate.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");

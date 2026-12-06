@@ -226,7 +226,7 @@ describe("read-only LSP MCP", () => {
         supportsReferences: true,
         close: vi.fn(async () => {}),
       });
-      const projects = { typescript: fakeProject("app.ts", "Shared", 13), go: fakeProject("main.go", "main.Shared", 5, 2), ruby: fakeProject("lib.rb", "shared", 4, 0, "app.ts") };
+      const projects = { typescript: fakeProject("app.ts", "Shared", 13), go: fakeProject("main.go", "main.Shared", 5, 2), ruby: fakeProject("lib.rb", "Lib#shared", 4, 0, "app.ts") };
       const backend = (name, extensions, extra = {}) => ({ name, extensions, documentSymbols: vi.fn(async () => [declaration(name)]), openProject: vi.fn(), ...extra });
       const backends = [backend("go", { ".go": "go" }), backend("ruby", { ".rb": "ruby" }, { references: false }), backend("typescript", { ".ts": "typescript" })];
       const openProject = vi.fn(async (_root, selected) => ({ project: projects[selected.name], anchors: [Object.keys(selected.extensions)[0] === ".go" ? "main.go" : Object.keys(selected.extensions)[0] === ".rb" ? "lib.rb" : "app.ts"] }));
@@ -240,7 +240,7 @@ describe("read-only LSP MCP", () => {
       const found = await call("find_symbol", { query: "shared" });
       expect(found.symbols.map(symbol => [symbol.path, symbol.name, symbol.selectionRange.start])).toEqual([
         ["main.go", "main.Shared", { line: 2, character: 5 }],
-        ["lib.rb", "shared", { line: 0, character: 4 }],
+        ["lib.rb", "Lib#shared", { line: 0, character: 4 }],
         ["app.ts", "Shared", { line: 0, character: 13 }],
       ]);
       expect(found).not.toHaveProperty("unavailable");
