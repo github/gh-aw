@@ -194,16 +194,16 @@ function stateEnv(t, extra = {}) {
   return { GITHUB_REPOSITORY: "github/gh-aw", BRANCH_GC_STATE_FILE: path.join(directory, "observations.json"), ...extra };
 }
 
-test("cleanup previews safely and prioritizes closed PRs under the cap", t => {
+test("cleanup previews safely and prioritizes merged PRs under the cap", t => {
   const branches = [branch("docs/merged", "MERGED", 40), branch("human/closed", "CLOSED", 30), branch("human/no-pr", null, 100), branch("docs/blocked", "CLOSED", 40)];
   const fixture = servicesFor(branches, { protected: ["docs/blocked"], priorAgeDays: 15 });
   const env = stateEnv(t, { MAX_BRANCHES: "1" });
   main([], env, fixture.services);
   assert.deepEqual(fixture.deleted, []);
   main(["--delete"], env, fixture.services);
-  assert.deepEqual(fixture.deleted, ["human/closed"]);
+  assert.deepEqual(fixture.deleted, ["docs/merged"]);
   const remaining = JSON.parse(fs.readFileSync(env.BRANCH_GC_STATE_FILE, "utf8")).branches.map(entry => entry.name);
-  assert.ok(!remaining.includes("human/closed"));
+  assert.ok(remaining.includes("human/closed"));
   assert.ok(remaining.includes("human/no-pr"));
 });
 
@@ -211,7 +211,40 @@ test("scheduled cleanup collects closed and no-PR branches outside automation pr
   const branches = [branch("human/closed", "CLOSED", 50), branch("human/no-pr", null, 1), branch("docs/merged", "MERGED", 10), branch("work-queue", null, 100)];
   const fixture = servicesFor(branches, { priorAgeDays: 15 });
   main(["--delete", "--scheduled"], stateEnv(t), fixture.services);
-  assert.deepEqual(fixture.deleted, ["human/closed", "docs/merged", "human/no-pr"]);
+  assert.deepEqual(fixture.deleted, ["docs/merged", "human/closed", "human/no-pr"]);
+});
+
+test("merged cleanup runs before observation-based closed PR and garbage collection passes", t => {
+  const branches = [branch("human/closed", "CLOSED", 30), branch("human/no-pr", null, 30), branch("docs/merged", "MERGED", 30)];
+  const events = [];
+  const fixture = servicesFor(branches, { priorAgeDays: 15, beforePush: candidate => events.push(`delete:${candidate.name}`) });
+  const load = fixture.services.loadPriorObservations;
+  fixture.services.loadPriorObservations = args => {
+    events.push("load observations");
+    return load(args);
+  };
+  main(["--delete"], stateEnv(t), fixture.services);
+  assert.deepEqual(events, ["delete:docs/merged", "load observations", "delete:human/closed", "delete:human/no-pr"]);
+});
+
+test("invalid observations stop the deferred pass after merged cleanup", t => {
+  const fixture = servicesFor([branch("docs/merged", "MERGED", 30), branch("human/closed", "CLOSED", 30)]);
+  fixture.services.loadPriorObservations = () => {
+    throw new Error("invalid observations");
+  };
+  const env = stateEnv(t);
+  assert.throws(() => main(["--delete"], env, fixture.services), /invalid observations/);
+  assert.deepEqual(fixture.deleted, ["docs/merged"]);
+  assert.equal(fs.existsSync(env.BRANCH_GC_STATE_FILE), false);
+});
+
+test("merged cleanup still rechecks open PRs, branch tips and deletion rules", t => {
+  const branches = [branch("docs/opened", "MERGED", 30), branch("docs/changed", "MERGED", 30), branch("docs/protected", "MERGED", 30), branch("docs/safe", "MERGED", 30)];
+  const changed = branch("docs/changed", "MERGED", 30);
+  changed.target.oid = "b".repeat(40);
+  const fixture = servicesFor(branches, { newlyOpen: ["docs/opened"], changed: { "docs/changed": changed }, newlyProtected: ["docs/protected"] });
+  main(["--delete"], stateEnv(t), fixture.services);
+  assert.deepEqual(fixture.deleted, ["docs/safe"]);
 });
 
 test("the first run only deletes previously merged tips and starts observing other branches", t => {
@@ -372,8 +405,8 @@ test("daily rotation and a protection-check budget prevent protected branches fr
   const seen = new Set();
   for (let dayNumber = 0; dayNumber < 4; dayNumber++) {
     const ordered = orderCandidates([...candidates, { name: "merged", reason: "merged", since: 0 }], dayNumber * day);
-    assert.equal(ordered.at(-1).name, "merged");
-    for (const candidate of ordered.slice(0, 350)) seen.add(candidate.name);
+    assert.equal(ordered[0].name, "merged");
+    for (const candidate of ordered.filter(candidate => candidate.reason === "closed").slice(0, 350)) seen.add(candidate.name);
   }
   assert.equal(seen.size, candidates.length);
 

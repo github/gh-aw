@@ -1,9 +1,10 @@
 ---
 name: Copilot Maintenance
 
-# Merged tips are eligible after seven days. Other branches require 15 days of
-# unchanged observations by default; operators can override this on manual runs.
-# Missing observations or a gap over three days reset the timer.
+# Clean merged tips after seven days before observing other branches. Other
+# branches require 15 days of unchanged observations by default; operators can
+# override this on manual runs. Missing observations or a gap over three days
+# reset the timer.
 on:
   schedule:
     - cron: "0 2 * * *"  # Daily at 2:00 AM UTC

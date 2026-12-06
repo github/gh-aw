@@ -274,7 +274,7 @@ function pushDelete(candidate) {
 }
 
 function orderCandidates(candidates, now) {
-  const priority = { closed: 0, merged: 1, other: 2, "no PR": 2 };
+  const priority = { merged: 0, closed: 1, other: 2, "no PR": 2 };
   const ordered = [];
   for (const rank of [0, 1, 2]) {
     const group = candidates.filter(candidate => priority[candidate.reason] === rank).sort((a, b) => a.since - b.since || a.name.localeCompare(b.name));
@@ -294,7 +294,8 @@ function main(args = process.argv.slice(2), env = process.env, overrides = {}) {
     console.log("Open PR branches, configured state branches, and deletion-protected branches are excluded. MAX_BRANCHES defaults to 100.");
     console.log("For manual runs, BRANCH_GC_OBSERVATION_DAYS overrides 15; 0 skips the waiting period and can delete newly created or changed branches.");
     console.log("The seven-day minimum for matching merged tips is unchanged.");
-    console.log("Missing or observations older than 3 days restart the timer; invalid snapshots stop cleanup. Protection checks are limited per run.");
+    console.log("Merged tips are processed first. Missing or old observations restart the timer; invalid snapshots stop observation-based cleanup.");
+    console.log("Protection checks are limited per run.");
     return;
   }
   if (args.some(arg => !["--delete", "--scheduled"].includes(arg)) || new Set(args).size !== args.length) throw new Error("Usage: delete-old-copilot-branches.sh [--delete] [--scheduled]");
@@ -328,62 +329,79 @@ function main(args = process.argv.slice(2), env = process.env, overrides = {}) {
   }
   const now = Date.now();
   const classified = branches.map(branch => classify(branch, defaultBranch, open, repository, now, roots)).filter(Boolean);
-  const previous = services.loadPriorObservations({ repository, defaultBranch, now, api: githubApi });
+  const merged = orderCandidates(
+    classified.filter(candidate => candidate.reason === "merged"),
+    now
+  );
   if (observationDays !== DEFAULT_OBSERVATION_DAYS) {
     console.warn(`Operator override: ${observationDays} observation days.${observationDays === 0 ? " Newly created or changed branches may be collected immediately." : ""}`);
   }
-  const observations = observe(classified, previous, now, observationDays);
-  const state = { repository, defaultBranch, runId: env.GITHUB_RUN_ID, observedAt: now, branches: observations.branches };
-  if (env.BRANCH_GC_STATE_FILE) writeObservations(env.BRANCH_GC_STATE_FILE, state, env.GITHUB_OUTPUT);
-  const candidates = orderCandidates([...classified.filter(candidate => candidate.reason === "merged"), ...observations.ready], now);
-  console.log(`Scanned ${branches.length} branches; ${observations.branches.size} under observation; ${candidates.length} candidates before deletion-rule checks. Limit: ${max}.`);
+  console.log(`Scanned ${branches.length} branches; ${merged.length} merged candidates before deletion-rule checks. Limit: ${max}.`);
   let selected = 0;
   let deleted = 0;
   let blocked = 0;
   let changed = 0;
   let protectionChecks = 0;
-  for (const candidate of candidates) {
-    if (selected >= max) break;
-    if (protectionChecks >= MAX_PROTECTION_CHECKS) {
-      console.log("Reached the per-run branch protection check budget; remaining branches will be reconsidered on a later run.");
-      break;
-    }
-    protectionChecks++;
-    if (services.deletionProtected(owner, repo, candidate.name)) {
-      blocked++;
-      console.log(`Blocked by deletion rule: ${candidate.name}`);
-      continue;
-    }
-    console.log(`${deleting ? "Checking" : "Would delete"} ${candidate.name} (${candidate.reason}${candidate.pr ? ` PR #${candidate.pr}` : ""}, ${candidate.sha})`);
-    if (!deleting) {
+  let observations;
+  let state;
+  function collect(candidates) {
+    for (const candidate of candidates) {
+      if (selected >= max) break;
+      if (protectionChecks >= MAX_PROTECTION_CHECKS) {
+        console.log("Reached the per-run branch protection check budget; remaining branches will be reconsidered on a later run.");
+        break;
+      }
+      protectionChecks++;
+      if (services.deletionProtected(owner, repo, candidate.name)) {
+        blocked++;
+        console.log(`Blocked by deletion rule: ${candidate.name}`);
+        continue;
+      }
+      console.log(`${deleting ? "Checking" : "Would delete"} ${candidate.name} (${candidate.reason}${candidate.pr ? ` PR #${candidate.pr}` : ""}, ${candidate.sha})`);
+      if (!deleting) {
+        selected++;
+        continue;
+      }
+      const currentOpen = services.openRefs(owner, repo, defaultBranch);
+      if (currentOpen.workflowsTree !== workflowsTree) throw new Error("Default-branch workflow configuration changed during cleanup");
+      const current = classify(services.ref(owner, repo, candidate.name), defaultBranch, currentOpen.refs, repository, Date.now(), roots);
+      if (!current || current.sha !== candidate.sha || current.reason !== candidate.reason || current.fingerprint !== candidate.fingerprint) {
+        if (observations?.branches.delete(candidate.name)) writeObservations(env.BRANCH_GC_STATE_FILE, state);
+        changed++;
+        console.log(`Skipped changed or protected branch: ${candidate.name}`);
+        continue;
+      }
+      if (protectionChecks >= MAX_PROTECTION_CHECKS) {
+        console.log("Reached the per-run branch protection check budget; remaining branches will be reconsidered on a later run.");
+        break;
+      }
+      protectionChecks++;
+      if (services.deletionProtected(owner, repo, candidate.name)) {
+        if (observations?.branches.delete(candidate.name)) writeObservations(env.BRANCH_GC_STATE_FILE, state);
+        changed++;
+        console.log(`Skipped changed or protected branch: ${candidate.name}`);
+        continue;
+      }
+      if (observations?.branches.delete(candidate.name)) writeObservations(env.BRANCH_GC_STATE_FILE, state);
       selected++;
-      continue;
+      services.pushDelete(candidate);
+      deleted++;
+      console.log(`Deleted ${candidate.name}.`);
     }
-    const currentOpen = services.openRefs(owner, repo, defaultBranch);
-    if (currentOpen.workflowsTree !== workflowsTree) throw new Error("Default-branch workflow configuration changed during cleanup");
-    const current = classify(services.ref(owner, repo, candidate.name), defaultBranch, currentOpen.refs, repository, Date.now(), roots);
-    if (!current || current.sha !== candidate.sha || current.reason !== candidate.reason || current.fingerprint !== candidate.fingerprint) {
-      if (observations.branches.delete(candidate.name)) writeObservations(env.BRANCH_GC_STATE_FILE, state);
-      changed++;
-      console.log(`Skipped changed or protected branch: ${candidate.name}`);
-      continue;
-    }
-    if (protectionChecks >= MAX_PROTECTION_CHECKS) {
-      console.log("Reached the per-run branch protection check budget; remaining branches will be reconsidered on a later run.");
-      break;
-    }
-    protectionChecks++;
-    if (services.deletionProtected(owner, repo, candidate.name)) {
-      if (observations.branches.delete(candidate.name)) writeObservations(env.BRANCH_GC_STATE_FILE, state);
-      changed++;
-      console.log(`Skipped changed or protected branch: ${candidate.name}`);
-      continue;
-    }
-    if (observations.branches.delete(candidate.name)) writeObservations(env.BRANCH_GC_STATE_FILE, state);
-    selected++;
-    services.pushDelete(candidate);
-    deleted++;
   }
+  collect(merged);
+  console.log(`Merged-PR pass: selected ${selected}; deleted ${deleted}; blocked ${blocked}; changed ${changed}.`);
+
+  const observedNow = Date.now();
+  const previous = services.loadPriorObservations({ repository, defaultBranch, now: observedNow, api: githubApi });
+  observations = observe(classified, previous, observedNow, observationDays);
+  state = { repository, defaultBranch, runId: env.GITHUB_RUN_ID, observedAt: observedNow, branches: observations.branches };
+  if (env.BRANCH_GC_STATE_FILE) writeObservations(env.BRANCH_GC_STATE_FILE, state, env.GITHUB_OUTPUT);
+  const closed = observations.ready.filter(candidate => candidate.reason === "closed");
+  const remaining = observations.ready.filter(candidate => candidate.reason !== "closed");
+  console.log(`${observations.branches.size} under observation; ${closed.length} closed PR and ${remaining.length} other candidates before deletion-rule checks.`);
+  collect(orderCandidates(closed, observedNow));
+  collect(orderCandidates(remaining, observedNow));
   console.log(`Selected: ${selected}; deleted: ${deleted}; blocked: ${blocked}; changed: ${changed}.`);
 }
 
