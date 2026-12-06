@@ -114,10 +114,10 @@ const LANGUAGES = {
     binary: "rust-analyzer",
   },
   csharp: {
-    structural: false,
+    structural: true,
     mcp: true,
     prefixes: [],
-    paths: [...MCP_PATHS, /^actions\/setup\/js\/lsp_mcp_csharp(?:\.test)?\.cjs$/],
+    paths: [...MCP_PATHS, /^actions\/setup\/js\/lsp_mcp_csharp(?:\.test)?\.cjs$/, /^pkg\/workflow\/lsp_mcp_csharp\.go$/],
   },
 };
 const ALL = Object.keys(LANGUAGES);
@@ -661,6 +661,7 @@ const STRUCTURAL_FIXTURES = {
   python: { file: "sample.py", before: "def keep(value: int) -> int:\n    return value + 1\n", after: "\ndef added_symbol(value: int) -> int:\n    return keep(value) * 2\n" },
   yaml: { file: "sample.yaml", before: "keep:\n  value: 1\n", after: "addedSymbol:\n  value: 2\n" },
   markdown: { file: "sample.md", before: "# Keep\n\nText.\n", after: "\n## Added symbol\n\nMore text.\n" },
+  csharp: { file: "Sample.cs", before: "public class Keep {}\n", after: "\npublic class AddedSymbol {}\n" },
 };
 
 /** @param {string} workspace @param {Record<string, string>} files */
@@ -675,10 +676,15 @@ function commitWorkspace(workspace, files) {
   git("commit", "-qm", "fixture");
 }
 
-/** @param {any} report */
-function assertStructuralReport(report) {
+/** @param {any} report @param {string} [language] */
+function assertStructuralReport(report, language) {
   const failures = [];
-  if (report.status !== "complete") failures.push(`status is ${report.status}, expected complete`);
+  const csharp = language === "csharp";
+  const expectedStatus = csharp ? "partial" : "complete";
+  if (report.status !== expectedStatus) failures.push(`status is ${report.status}, expected ${expectedStatus}`);
+  if (csharp && (report.coverage?.semanticTokens?.unsupported !== 2 || report.coverage?.symbols?.available !== 2)) {
+    failures.push("C# requires available symbols and explicitly unsupported semantic tokens on both snapshots");
+  }
   if (!(report.summary?.structuralFiles >= 1)) failures.push("no structural files were reported");
   const observation = report.observations?.find((/** @type {any} */ item) => item.mode === "structural");
   if (!observation) failures.push("no structural observation");
@@ -713,7 +719,7 @@ function structural(language) {
   replay(steps, { runnerTemp, workspace, env: parseJobEnv(lock, "structural_diffs"), skip: handled });
 
   const report = JSON.parse(fs.readFileSync(path.join(runnerTemp, "gh-aw-lsp-result/structural-diffs.json"), "utf8"));
-  assertStructuralReport(report);
+  assertStructuralReport(report, language);
   console.log(`${language}: structural analysis complete with ${report.summary.structuralFiles} structural file(s)`);
 }
 

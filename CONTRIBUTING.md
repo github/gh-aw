@@ -677,7 +677,7 @@ missing server fails instead of skipping.
 | `yaml`, `markdown` | yes | yes | yes |
 | `java` | yes (JDT LS) | not supported | yes |
 | `rust` | yes (`rustup`), plus pinned offline sandbox acceptance | not supported | yes |
-| `csharp` | MCP-only | not supported | yes |
+| `csharp` | not supported | yes (Roslyn) | yes |
 
 Structural and MCP replays need Linux and Docker. The front door can add these
 jobs but never removes them: `node scripts/lsp-integration.cjs select` maps the

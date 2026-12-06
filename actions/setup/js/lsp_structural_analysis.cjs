@@ -11,11 +11,35 @@ const { MAX_FILE_BYTES, MAX_FILES, MAX_ARTIFACT_BYTES } = require("./structural_
 const { readGuardedFile, writeGuardedFile } = require("./symlink_guard.cjs");
 
 const DEADLINE_MS = 90000;
-const REQUEST_TIMEOUT_MS = 6000;
+/**
+ * Per-document container budgets. Roslyn needs more threads, memory, and time for a cold .NET start.
+ * @typedef {{seconds: number, memory: string, pids: number, cpus: number, tmpfs: string}} SandboxBudget
+ * @type {{default: SandboxBudget, csharp: SandboxBudget}}
+ */
+const SANDBOX_BUDGETS = {
+  default: { seconds: 7, memory: "512m", pids: 64, cpus: 1, tmpfs: "32m" },
+  csharp: { seconds: 30, memory: "1536m", pids: 256, cpus: 2, tmpfs: "128m" },
+};
+/** Session hooks for servers that need protocol setup before a document is opened. */
+const SESSION_HOOKS = {
+  /** @param {number} timeoutMs */
+  csharp: timeoutMs => require("./lsp_mcp_csharp.cjs").structuralSession(timeoutMs),
+};
+/**
+ * Features a server advertises but cannot provide for an isolated document. Roslyn returns an empty
+ * semantic token stream for miscellaneous files, which would otherwise read as collected evidence.
+ * @type {Record<string, "semanticTokens"[]>}
+ */
+const UNSUPPORTED_FEATURES = { csharp: ["semanticTokens"] };
 const dockerEnv = { PATH: "/usr/bin:/bin", HOME: "/nonexistent", DOCKER_HOST: "unix:///var/run/docker.sock" };
 
-/** @param {string} runnerTemp @param {string} goRoot @param {string} image @param {string} command @param {string[]} args */
-function sandboxCommand(runnerTemp, goRoot, image, command, args) {
+/** @param {string} languageId */
+function sandboxBudget(languageId) {
+  return languageId === "csharp" ? SANDBOX_BUDGETS.csharp : SANDBOX_BUDGETS.default;
+}
+
+/** @param {string} runnerTemp @param {string} goRoot @param {string} image @param {string} command @param {string[]} args @param {SandboxBudget} [budget] */
+function sandboxCommand(runnerTemp, goRoot, image, command, args, budget = SANDBOX_BUDGETS.default) {
   /** @param {string} from @param {string} to */
   const bind = (from, to) => ["--mount", `type=bind,src=${from},dst=${to},readonly`];
   return [
@@ -28,13 +52,13 @@ function sandboxCommand(runnerTemp, goRoot, image, command, args) {
     "--read-only",
     "--cap-drop=ALL",
     "--security-opt=no-new-privileges",
-    "--pids-limit=64",
-    "--cpus=1",
-    "--memory=512m",
-    "--memory-swap=512m",
+    `--pids-limit=${budget.pids}`,
+    `--cpus=${budget.cpus}`,
+    `--memory=${budget.memory}`,
+    `--memory-swap=${budget.memory}`,
     "--user=65532:65532",
     "--tmpfs",
-    "/tmp:rw,noexec,nosuid,nodev,size=32m",
+    `/tmp:rw,noexec,nosuid,nodev,size=${budget.tmpfs}`,
     "--workdir",
     "/tmp",
     "--env",
@@ -67,7 +91,7 @@ function sandboxCommand(runnerTemp, goRoot, image, command, args) {
     "/usr/bin/timeout",
     image,
     "--kill-after=1s",
-    "7s",
+    `${budget.seconds}s`,
     command,
     ...args,
   ];
@@ -147,16 +171,25 @@ async function analyze({ languages, input, runnerTemp, goRoot, image }, { warn, 
         return side;
       }
       try {
+        const budget = sandboxBudget(language.languageId);
+        // Leave the container's own deadline as the backstop for a client that stops responding.
+        const timeoutMs = Math.min((budget.seconds - 1) * 1000, remaining);
+        const hooks = language.languageId === "csharp" ? SESSION_HOOKS.csharp(timeoutMs) : {};
         const evidence = await collect({
+          ...hooks,
           command: "/usr/bin/docker",
-          args: sandboxCommand(runnerTemp, goRoot, image, language.command, language.args),
+          args: sandboxCommand(runnerTemp, goRoot, image, language.command, language.args, budget),
           cwd: "/",
           env: dockerEnv,
           uri,
           languageId: language.languageId,
           text: side.text,
-          timeoutMs: Math.min(REQUEST_TIMEOUT_MS, remaining),
+          timeoutMs,
         });
+        for (const feature of UNSUPPORTED_FEATURES[language.languageId] ?? []) {
+          evidence[feature] = null;
+          evidence.coverage[feature] = "unsupported";
+        }
         return { ...side, ...evidence, uri };
       } catch {
         // Do not publish protocol errors or server output; coverage identifies failed collection.
@@ -235,4 +268,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { analyze, analysisLogSummary, sandboxCommand, readTransfer };
+module.exports = { SANDBOX_BUDGETS, analyze, analysisLogSummary, sandboxBudget, sandboxCommand, readTransfer };

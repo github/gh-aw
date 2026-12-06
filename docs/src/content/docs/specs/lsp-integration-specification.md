@@ -7,7 +7,7 @@ sidebar:
 
 # LSP Integration Specification
 
-**Version**: 1.2.0<br />
+**Version**: 1.3.0<br />
 **Status**: Experimental draft<br />
 **Latest version**: [LSP Integration Specification](/gh-aw/specs/lsp-integration-specification/)<br />
 **Editors**: GitHub Agentic Workflows maintainers
@@ -18,7 +18,7 @@ GitHub Agentic Workflows uses Language Server Protocol (LSP) servers for three i
 
 ## Status of This Document
 
-This is a repository-maintained experimental draft, not a W3C Recommendation. Version 1.0.0 described the implementation at `ce91d6cf090`; version 1.1.0 adds the structural snapshot path filter contract; version 1.2.0 adds read-only workspace symbol search and references. It does not define a new runtime. Versions follow semantic versioning: breaking requirements, compatible additions, and clarifications increment the major, minor, and patch components respectively.
+This is a repository-maintained experimental draft, not a W3C Recommendation. Version 1.0.0 described the implementation at `ce91d6cf090`; version 1.1.0 adds the structural snapshot path filter contract; version 1.2.0 adds read-only workspace symbol search and references; version 1.3.0 adds C# structural analysis. It does not define a new runtime. Versions follow semantic versioning: breaking requirements, compatible additions, and clarifications increment the major, minor, and patch components respectively.
 
 ## Table of Contents
 
@@ -53,13 +53,13 @@ Sections 2–6 are normative except text explicitly marked informative. Other se
 
 | Built-in language selectors | Native Copilot | Read-only MCP | Structural analysis |
 | --- | --- | --- | --- |
-| `csharp` | No | Yes | No |
+| `csharp` | No | Yes | Yes |
 | `javascript`, `typescript` | Yes | Yes | Yes |
 | `go` | Yes | Yes | Yes |
 | `markdown`, `python`, `yaml` | Yes | Yes | Yes |
 | `java`, `rust` | Yes | Yes | No |
 
-`javascript` and `typescript` share one server installation and contribute their own extension mappings. An unknown selector fails compilation. Native custom servers are defined under `servers`, not `languages`.
+`javascript` and `typescript` share one server installation and contribute their own extension mappings. A selector without native support MUST NOT add a native server; the compiler MUST reject it unless another consumer selects it. An unknown selector fails compilation. Native custom servers are defined under `servers`, not `languages`.
 
 ### 3.2. Server selection and provisioning
 
@@ -116,9 +116,13 @@ For `tools/call`, a successful `result.content` MUST contain one text item whose
 
 **S1.** When structural diffs are enabled, the compiler MUST capture before and after agent execution in the primary checkout. Unlike MCP, this includes selected tracked and non-ignored untracked files. Both captures MUST apply the same `structural-diff.includes` and `structural-diff.excludes` checkout-relative Git globs before opening source files. An empty or omitted include list admits every eligible path; exclusions take precedence. The compiler MUST reject invalid or unsupported patterns. These filters MUST NOT affect native LSP or MCP. Equal content is not a change; a rename is modeled as a deletion and an addition. Guarded capture MUST enforce 256 KiB per UTF-8 file side, at most 10,000 worktree files and 32 MiB of source per capture, and a transfer ceiling of 64 changed files and 4 MiB serialized. Selection, unsafe or unreadable files, timeouts, and budgets can reduce coverage. Capture and transfer are best effort.
 
-**S2.** The compiler MUST route the snapshot artifact to a separate compiler-owned `ubuntu-24.04` job with `contents: read`. The job rejects authored augmentation and does not mount the project checkout, project dependencies, or configuration in its language-server containers. Each inspected document side is sent to a separate non-root server process over stdio in a digest-pinned image with no network, a read-only root, restricted capabilities, and CPU, memory, process, and temporary storage limits. The collector uses up to 6 seconds per document side from a 90-second analysis budget; image preparation and job timeouts are separate. Setup or analysis failures MUST NOT make structural evidence a prerequisite for the agent or its permissions. An unavailable or partial report is permitted.
+**S2.** The compiler MUST route the snapshot artifact to a separate compiler-owned `ubuntu-24.04` job with `contents: read`. The job rejects authored augmentation and does not mount the project checkout, project dependencies, or configuration in its language-server containers. Each inspected document side is sent to a separate non-root server process over stdio in a digest-pinned image with no network, a read-only root, restricted capabilities, and CPU, memory, process, and temporary storage limits. The collector uses up to 6 seconds per document side (29 seconds for C#, whose container has larger limits for a cold .NET start) from a 90-second analysis budget; image preparation and job timeouts are separate. Setup or analysis failures MUST NOT make structural evidence a prerequisite for the agent or its permissions. An unavailable or partial report is permitted.
 
 **S3.** The differencer compares before/after content and available document symbols, semantic tokens, selection ranges, and selected same-document references. It MUST distinguish structural, mixed, textual, and unavailable observations. Text-only edits carry no feature evidence and MUST NOT contribute to a structural group. Reported coverage MUST describe availability, not imply that a method produced complete results or that like fingerprints establish semantic equivalence. Neither an AST nor reliable move, rename, or whole-project resolution is promised.
+
+#### C# structural analysis
+
+**S3a.** C# analysis runs the pinned Roslyn language server on a pinned .NET SDK, installed outside the checkout and verified before extraction. The server MUST start without workspace folders and without `--extension`. The collector MUST answer `workspace/configuration` with project loading on demand, file-based programs and automatic restore disabled. It MUST NOT open the document until the server has requested all three options; otherwise the side has error coverage. Each document is therefore a miscellaneous file with no project, package references, analyzers or source generators. Evidence is syntax-level and resolves only within the document. Roslyn advertises semantic tokens but returns none for such files, so semantic token coverage MUST be reported as unsupported rather than collected. Every C# report is therefore partial. A cold .NET start per document side can exhaust the shared analysis budget and leave later files textual.
 
 ### 5.2. Trust, bounds, and UAS
 
@@ -203,6 +207,7 @@ The model assumes compiler-admitted flags, distinct IDs (abstract tuples, not UU
 
 | Version | Change |
 | --- | --- |
+| 1.3.0 | Add C# (Roslyn) structural analysis without a native server; see [C# structural analysis](#c-structural-analysis). |
 | 1.2.0 | Relax M4 to allow `find_symbol` (`workspace/symbol`) and `find_references` (`textDocument/references`) over a read-only checkout mount, with eager server startup. |
 | 1.1.0 | Add checkout-relative include and exclude globs for structural snapshot capture. |
 | 1.0.0 | Initial experimental specification of the three consumers, TypeSpec contract, and bounded TLA+ model. |

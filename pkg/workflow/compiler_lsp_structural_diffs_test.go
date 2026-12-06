@@ -259,6 +259,70 @@ Inspect Python changes.
 	require.NotContains(t, analysis, "1.1.398")
 }
 
+func TestCSharpStructuralDiffJob(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "workflow.md")
+	const source = `---
+on: workflow_dispatch
+engine: copilot
+tools:
+  lsp:
+    languages: [csharp, typescript]
+    structural-diffs: true
+---
+Inspect C# changes.
+`
+	require.NoError(t, os.WriteFile(file, []byte(source), 0o600))
+	require.NoError(t, NewCompiler(WithVersion("dev")).CompileWorkflow(file))
+	raw, err := os.ReadFile(stringutil.MarkdownToLockFile(file))
+	require.NoError(t, err)
+	agent := extractJobSection(string(raw), "agent")
+	analysis := extractJobSection(string(raw), structuralDiffsJobName)
+	assert.NotContains(t, agent, "Roslyn", "the native agent must not receive a C# server")
+	assert.NotContains(t, agent, `"csharp"`)
+	assert.Contains(t, agent, "Install TypeScript LSP dependencies")
+	require.Contains(t, analysis, "Install pinned Roslyn C# language server")
+	assert.Contains(t, analysis, `root="${RUNNER_TEMP}/gh-aw/lsp-analysis/csharp"`)
+	assert.Contains(t, analysis, roslynMCPVersion)
+	assert.Less(t, strings.Index(analysis, "Install pinned Roslyn C# language server"), strings.Index(analysis, "Download structural diff snapshots"))
+	_, value, ok := strings.Cut(analysis, "GH_AW_LSP_LANGUAGES: ")
+	require.True(t, ok)
+	quoted, _, _ := strings.Cut(value, "\n")
+	var languages []struct {
+		Extension, LanguageID, Command string
+		Args                           []string
+	}
+	unquoted, err := strconv.Unquote(quoted)
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal([]byte(unquoted), &languages))
+	var csharp []string
+	for _, language := range languages {
+		if language.LanguageID == "csharp" {
+			assert.Equal(t, ".cs", language.Extension)
+			assert.Equal(t, "/usr/bin/env", language.Command)
+			csharp = language.Args
+		}
+	}
+	require.Equal(t, csharpAnalysisArgs, csharp)
+	assert.NotContains(t, csharp, "--extension")
+}
+
+func TestCSharpRequiresIsolatedConsumer(t *testing.T) {
+	assert.NotContains(t, supportedLSPLanguages(false), "csharp")
+	assert.Contains(t, supportedLSPLanguages(true), "csharp")
+	for _, tc := range []struct{ name, tools, message string }{
+		{"agent", "    languages: [csharp]\n", `"csharp" has no native agent LSP server`},
+		{"no consumer", "    languages: [csharp]\n    agent: false\n", `"csharp" has no native agent LSP server`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "workflow.md")
+			source := "---\non: workflow_dispatch\nengine: copilot\ntools:\n  lsp:\n" + tc.tools + "---\nTest.\n"
+			require.NoError(t, os.WriteFile(file, []byte(source), 0o600))
+			err := NewCompiler(WithVersion("dev")).CompileWorkflow(file)
+			require.ErrorContains(t, err, tc.message)
+		})
+	}
+}
+
 func TestMarkdownLSPCompilerProvisioning(t *testing.T) {
 	for _, tc := range []struct {
 		name, engine, settings string

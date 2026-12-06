@@ -25,11 +25,11 @@ const {
 const ALL = Object.keys(LANGUAGES);
 const MCP = ALL.filter(language => LANGUAGES[language].mcp);
 
-test("every supported language exercises MCP, with C# isolated from native and structural replay", () => {
+test("every supported language exercises MCP, and C# exercises structural but not native LSP", () => {
   assert.deepEqual(ALL, ["go", "typescript", "javascript", "python", "yaml", "markdown", "java", "rust", "csharp"]);
   assert.deepEqual(MCP, ALL);
   assert.deepEqual(LANGUAGES.csharp.prefixes, []);
-  assert.equal(LANGUAGES.csharp.structural, false);
+  assert.equal(LANGUAGES.csharp.structural, true);
 });
 
 test("shared LSP runtime, client, compiler, and CI changes select every language", () => {
@@ -59,6 +59,7 @@ test("language-specific changes narrow the selection", () => {
   assert.deepEqual(selectLanguages(["actions/setup/js/lsp_mcp_python_guard.cjs"]), ["python"]);
   assert.deepEqual(selectLanguages(["pkg/workflow/lsp_mcp_rust.go"]), ["rust"]);
   assert.deepEqual(selectLanguages(["actions/setup/js/lsp_mcp_csharp.cjs"]), ["csharp"]);
+  assert.deepEqual(selectLanguages(["pkg/workflow/lsp_mcp_csharp.go"]), ["csharp"]);
   assert.deepEqual(selectLanguages(["actions/setup/sh/install_java_lsp.sh"]), ["java"]);
   assert.deepEqual(selectLanguages(["pkg/workflow/lsp_mcp_rust.go"]), ["rust"]);
   assert.deepEqual(selectLanguages(["actions/setup/sh/release_integrity.sh"]), ["typescript", "javascript", "yaml", "java"]);
@@ -183,6 +184,17 @@ test("assertStructuralReport requires a complete symbol-backed added edit", () =
   assert.throws(() => assertStructuralReport({ ...good, status: "degraded" }), /status is degraded/);
   assert.throws(() => assertStructuralReport({ ...good, observations: [{ mode: "structural", edits: [{ operation: "added", evidence: ["text"] }] }] }), /no symbol-backed added edit/);
   assert.throws(() => assertStructuralReport({ ...good, summary: { structuralFiles: 0 }, observations: [] }), /no structural files[\s\S]*no structural observation/);
+});
+
+test("C# structural replay requires symbols and explicit unsupported semantic tokens", () => {
+  const partial = {
+    status: "partial",
+    summary: { structuralFiles: 1 },
+    observations: [{ mode: "structural", edits: [{ operation: "added", evidence: ["symbols"] }] }],
+    coverage: { symbols: { available: 2 }, semanticTokens: { unsupported: 2 } },
+  };
+  assert.doesNotThrow(() => assertStructuralReport(partial, "csharp"));
+  assert.throws(() => assertStructuralReport({ ...partial, coverage: { symbols: { available: 2 }, semanticTokens: { unsupported: 1 } } }, "csharp"), /explicitly unsupported semantic tokens/);
 });
 
 test("testNamePattern matches nested describe titles but not other languages", () => {

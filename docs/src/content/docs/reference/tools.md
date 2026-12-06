@@ -188,7 +188,7 @@ With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), ser
 
 | Language selector | Server | File extensions | Structural diffs |
 |---|---|---|---|
-| `csharp` | Roslyn (read-only MCP only) | `.cs` | No |
+| `csharp` | Roslyn (isolated consumers only) | `.cs` | Yes |
 | `go` | gopls | `.go` | Yes |
 | `java` | Eclipse JDT LS | `.java` | No |
 | `javascript` | TypeScript Language Server | `.js`, `.jsx`, `.mjs`, `.cjs` | Yes |
@@ -203,6 +203,8 @@ JavaScript and TypeScript share an installation from the bundled npm lockfile. R
 On Linux x64 and ARM64, `java` installs the [Eclipse JDT LS 1.63.0 milestone](https://download.eclipse.org/jdtls/milestones/1.63.0/) (EPL-2.0) and [Temurin JDK 25.0.5.1+2](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2) (GPL-2.0 with the Classpath Exception). The installer verifies both archives against bundled SHA-256 pins before extraction. The JDK is private to the server; it does not change the workflow's `JAVA_HOME` or `runtimes.java`. Use a custom Java server command if you need to supply launch arguments or a different version.
 
 Markdown uses the [MIT-licensed Marksman release `2026-02-08`](https://github.com/artempyanykh/marksman/releases/tag/2026-02-08). The compiler verifies the binary's SHA-256 digest before installing it at runtime. The installer supports glibc Linux and macOS on x64 and ARM64, including Linux under WSL. No .NET SDK is required, but the native agent environment must provide the system libraries Marksman uses, including ICU on Linux. The release cannot be overridden.
+
+`csharp` installs the [Roslyn language server](https://github.com/dotnet/roslyn) `5.15.0-1.26604.7` on the .NET SDK `10.0.404`, both verified against bundled digests. Select it with structural diffs, `mcp: true`, or both; it is not available through native agent LSP. Structural analysis opens each changed C# file by itself without loading projects, restoring packages, or running MSBuild, analyzers, or source generators. Evidence is limited to the file's syntax and in-file references, with semantic tokens reported as unsupported.
 
 Structural diffs are off by default and work independently of native engine LSP support. Enable them with `structural-diff` or the unfiltered shorthand `structural-diffs: true`. Every selected language must support structural diffs; the compiler rejects agent-only selections because their installers are not configured for pinned, isolated analysis.
 
@@ -257,7 +259,7 @@ IDs remain valid across agent turns served by the same MCP backend session. If t
 
 C#, JavaScript, TypeScript, Go, Java, Markdown, Python, Rust, and YAML are supported; select any combination that your runner supports. Native `servers` overrides are never used by MCP. `list_symbols` indexes individual snapshot files without repository configs. Workspace queries read language configuration and sources from the read-only checkout, without plug-ins or network access, and return only source locations of the selected languages inside the checkout. Go uses a pinned gopls built by the runner's Go toolchain before the agent starts; module dependencies are not downloaded, so symbols from dependencies outside the checkout are not resolved. Markdown uses pinned Marksman: workspace queries need a `.git` directory or `.marksman.toml` at the checkout root, and `find_references` returns links to a heading. YAML uses pinned yaml-language-server with schema fetching and validation disabled; it supports only `list_symbols` and `get_symbol`, and `find_symbol` and `find_references` return a "not supported for yaml files" error. `find_symbol` searches selected backends that support workspace queries and reports any language whose server failed under `unavailable`. The server cannot run commands or edit files. The snapshot contains only tracked source files from the primary checkout and skips hidden paths, dependency folders, links, files over 128 KiB, and content that matches secret screening. It is limited to 2,000 files or 8 MiB, and a backend session can attempt to index at most 32 documents and run at most 128 workspace queries across languages.
 
-C# is MCP-only and requires `mcp: true`. Roslyn uses the pinned .NET SDK and a generated project containing up to 5,000 source files. It doesn't load checkout projects, restore packages, or run analyzers or source generators. Package types and generated code are not resolved, and duplicate type names across checkout projects may conflict.
+For C# MCP workspace queries, Roslyn uses the pinned .NET SDK and a generated project containing up to 5,000 source files. It doesn't load checkout projects, restore packages, or run analyzers or source generators. Package types and generated code are not resolved, and duplicate type names across checkout projects may conflict.
 
 Java uses the pinned JDT LS and private JDK. The MCP backend indexes source roots through a synthetic project without importing repository builds or running annotation processors.
 

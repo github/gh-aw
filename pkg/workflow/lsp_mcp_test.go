@@ -377,12 +377,10 @@ func TestLSPMCPCSharpBackend(t *testing.T) {
 	assert.NotContains(t, agent, "dotnet restore")
 }
 
-func TestLSPCSharpRequiresMCP(t *testing.T) {
-	for settings, message := range map[string]string{
-		"    mcp: false\n": "available only through the read-only LSP MCP server",
-		"    structural-diffs: true\n    mcp: true\n": "does not support tools.lsp.structural-diffs",
-	} {
-		_, err := compileLSPMCPFixture(t, "---\non: workflow_dispatch\nstrict: false\ntools:\n  lsp:\n    languages: [csharp]\n"+settings+"---\nInspect symbols.\n")
-		require.ErrorContains(t, err, message)
-	}
+func TestLSPMCPCSharpWithStructuralDiffs(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  lsp:\n    languages: [csharp]\n    mcp: true\n    structural-diffs: true\n---\nInspect symbols.\n"
+	lock, err := compileLSPMCPFixture(t, source)
+	require.NoError(t, err)
+	assert.Contains(t, extractJobSection(lock, "agent"), "Install pinned Roslyn C# language server for read-only LSP MCP")
+	assert.Contains(t, extractJobSection(lock, structuralDiffsJobName), `root="${RUNNER_TEMP}/gh-aw/lsp-analysis/csharp"`)
 }

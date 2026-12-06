@@ -110,8 +110,8 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 		return resolvedWorkflowLSP{}, err
 	}
 	for _, key := range sliceutil.SortedKeys(builtins) {
-		if lspInstallSpecs[key].MCPOnly && !config.MCP {
-			return resolvedWorkflowLSP{}, fmt.Errorf("tools.lsp.languages: %q is available only through the read-only LSP MCP server; set tools.lsp.mcp: true", key)
+		if lspInstallSpecs[key].AgentUnsupported && !result.structuralDiffs && !config.MCP {
+			return resolvedWorkflowLSP{}, fmt.Errorf("tools.lsp.languages: %q has no native agent LSP server; set tools.lsp.mcp: true or enable tools.lsp.structural-diffs", key)
 		}
 	}
 	agentEnabled := config.Agent == nil || *config.Agent
@@ -153,8 +153,7 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 	}
 	if agentEnabled {
 		result.agentServers = maps.Clone(builtins)
-		// MCP-only languages have no agent server; they are served by the isolated MCP backend.
-		maps.DeleteFunc(result.agentServers, func(key string, _ LSPServerConfig) bool { return lspInstallSpecs[key].MCPOnly })
+		maps.DeleteFunc(result.agentServers, func(key string, _ LSPServerConfig) bool { return lspInstallSpecs[key].AgentUnsupported })
 		maps.Copy(result.agentServers, NewLSPManager(config.Servers).servers)
 	}
 	return result, nil
@@ -227,7 +226,7 @@ func resolveBuiltInLSPServers(languages []string, diffField string) (map[string]
 func supportedLSPLanguages(structuralDiffs bool) string {
 	var languages []string
 	for _, spec := range lspInstallSpecs {
-		if structuralDiffs && spec.AnalysisCommand == "" {
+		if (structuralDiffs && spec.AnalysisCommand == "") || (!structuralDiffs && spec.AgentUnsupported) {
 			continue
 		}
 		languages = slices.AppendSeq(languages, maps.Keys(spec.Languages))

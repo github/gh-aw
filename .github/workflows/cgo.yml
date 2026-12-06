@@ -3422,6 +3422,8 @@ jobs:
         node-version: "24"
     - name: Compile LSP fixtures with gh-aw
       run: node scripts/lsp-integration.cjs plan csharp
+    - name: Replay structural capture and offline analysis
+      run: node scripts/lsp-integration.cjs structural csharp
     - name: Replay read-only LSP MCP container
       run: node scripts/lsp-integration.cjs mcp csharp
 
