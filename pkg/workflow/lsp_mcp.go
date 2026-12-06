@@ -145,7 +145,7 @@ func renderLSPMCP(yaml *strings.Builder, data *WorkflowData, isLast bool) error 
 		},
 		"args": []any{
 			"--pull=never", "--network", "none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-			"--user=65532:65532", "--pids-limit=64", "--cpus=1", "--memory=1g", "--memory-swap=1g",
+			"--user=65532:65532", "--pids-limit=64", "--cpus=1", "--memory=512m", "--memory-swap=512m",
 			"--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=32m", "--workdir", "/tmp",
 		},
 		"allowed": lspMCPTools,
