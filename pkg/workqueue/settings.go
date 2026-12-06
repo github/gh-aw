@@ -34,16 +34,15 @@ type SettingsRetry struct {
 	MaxAttempts int `json:"max_attempts"`
 }
 
-// PoolSettings overrides scheduling for one pool. PerAccountLimit 0 means unlimited.
+// PoolSettings overrides scheduling for one pool.
 // Frequency is the schedule expression (fuzzy schedule or cron) of the pool's generated
 // agentics-maintenance dispatcher job. Dispatcher pool names start with an ASCII letter
 // or digit and contain 1..64 ASCII letters, digits, '_' or '-'.
 type PoolSettings struct {
-	Concurrency     int           `json:"concurrency"`
-	PerAccountLimit int           `json:"per_account_limit,omitempty"`
-	Retry           SettingsRetry `json:"retry"`
-	Frequency       string        `json:"frequency,omitempty"`
-	Mode            string        `json:"mode,omitempty"`
+	Concurrency int           `json:"concurrency"`
+	Retry       SettingsRetry `json:"retry"`
+	Frequency   string        `json:"frequency,omitempty"`
+	Mode        string        `json:"mode,omitempty"`
 }
 
 // DefaultFrequency schedules a pool's dispatcher when aw.json omits frequency.

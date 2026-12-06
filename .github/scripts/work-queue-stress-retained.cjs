@@ -109,7 +109,7 @@ function verifiedCheckpoint(state, actor) {
 
 function retainedPolicy() {
   // One attempt per historical Work: its prelaunch launch_failed Release exhausts it.
-  return stressPolicy({ default: { concurrency: 256, per_account_limit: 0, max_attempts: 1 }, probe: { concurrency: 16, per_account_limit: 0, max_attempts: 3 } });
+  return stressPolicy({ default: { concurrency: 256, max_attempts: 1 }, probe: { concurrency: 16, max_attempts: 3 } });
 }
 
 /**

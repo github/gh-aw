@@ -108,7 +108,7 @@ export function compareFacts(facts) {
   expect("README linked rule table covers registered rules", [...facts.readmeRuleLinks].sort(), facts.sourceRules);
   expect("README rule table targets existing sections", facts.readmeBrokenTargets, []);
   expect("compiled policy approves every ESLint worker in pool eslint-factory", facts.compiledPolicy.eslintWorkersApproved, [true, true, true]);
-  expect("compiled eslint-factory pool limits", facts.compiledPolicy.pool, { concurrency: 21, per_account_limit: 0, max_attempts: 3 });
+  expect("compiled eslint-factory pool limits", facts.compiledPolicy.pool, { concurrency: 21, max_attempts: 3 });
   expect("dispatcher allowlist routes every ESLint worker", facts.dispatchProfiles, ["eslint-miner", "eslint-monster", "eslint-refiner"]);
   expect("dispatcher cohort grants one Claim per Dispatch", facts.claimsPerDispatch, Array(7).fill(1));
   expect("replay rejects a grouped Dispatch", facts.runtimeProbes.groupedDispatchError, "dispatch_state_conflict");
@@ -482,7 +482,7 @@ async function probeRuntime(sourceFiles, artifacts, controlEnvironment, sourceRu
   );
   const submitted = queue.submit([], works);
   const pool = policyModule.poolEnv(policy, plan.dispatch.pool);
-  const parameters = { ...plan.dispatch, concurrency: pool.concurrency, per_account_limit: pool.per_account_limit, profiles };
+  const parameters = { ...plan.dispatch, concurrency: pool.concurrency, profiles };
   const planned = queue.dispatchNext(submitted, parameters);
   let log = planned.log;
   let state = replay.replayTransactions(log);

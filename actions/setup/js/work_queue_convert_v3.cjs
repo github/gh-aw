@@ -163,7 +163,6 @@ function v4WorkOperations(tracked, policy, warn) {
       node_key: work.node_key,
       pool: work.pool,
       priority: work.effective_priority ?? work.priority,
-      fairness_key: work.fairness_key,
       worker_profile: work.worker_profile,
       payload: work.payload,
       depends_on: work.depends_on ?? [],

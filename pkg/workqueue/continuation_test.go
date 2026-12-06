@@ -59,7 +59,6 @@ func auditParent(t *testing.T) WorkDefinition {
 	return testWork(t, "p", func(work *WorkDefinition) {
 		work.Payload = json.RawMessage(`{"effect_contract":{"kind":"none"},"task":"audit pages"}`)
 		work.Priority = 2
-		work.FairnessKey = "account"
 	})
 }
 
@@ -71,7 +70,7 @@ func TestContinuationChildShape(t *testing.T) {
 	require.Equal(t, NodeID(parent.GraphID, child.NodeKey), child.WorkID)
 	require.Equal(t, []Dependency{{Kind: "work", WorkID: parent.WorkID}}, child.DependsOn)
 	require.Equal(t, parent.Priority, child.Priority)
-	require.Equal(t, parent.FairnessKey, child.FairnessKey)
+	require.Equal(t, parent.Pool, child.Pool)
 	require.JSONEq(t, string(parent.Payload), string(child.Payload))
 	require.Nil(t, child.Tracker)
 	require.Nil(t, child.ReplacementOf)

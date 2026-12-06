@@ -18,10 +18,10 @@ const administrator = { role: "administrator", repository: "github/gh-aw", workf
 const available = Object.values(v3State.works).filter(work => work.state === "available");
 const workers = [...new Set(Object.values(v3State.works).map(work => work.worker_profile))].sort();
 const POOLS = {
-  default: { concurrency: 16, per_account_limit: 0, max_attempts: 3 },
-  "smoke-work-queue": { concurrency: 3, per_account_limit: 0, max_attempts: 3 },
-  "daily-reports": { concurrency: 16, per_account_limit: 0, max_attempts: 3 },
-  "engine-conformance": { concurrency: 16, per_account_limit: 0, max_attempts: 3 },
+  default: { concurrency: 16, max_attempts: 3 },
+  "smoke-work-queue": { concurrency: 3, max_attempts: 3 },
+  "daily-reports": { concurrency: 16, max_attempts: 3 },
+  "engine-conformance": { concurrency: 16, max_attempts: 3 },
 };
 
 function policy(approved = workers, pools = POOLS) {

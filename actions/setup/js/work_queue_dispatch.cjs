@@ -58,7 +58,7 @@ function workerParent(state, runtime, context) {
   return state.works.get(claim.work_id);
 }
 
-/** Worker child submissions default graph, pool, priority, fairness and profile to the parent Work. */
+/** Worker child submissions default graph, pool, priority and profile to the parent Work. */
 function inheritWorkerSubmission(state, runtime, context, parameters) {
   if (runtime.role !== "worker") return parameters;
   const parent = workerParent(state, runtime, context);
@@ -72,7 +72,6 @@ function inheritWorkerSubmission(state, runtime, context, parameters) {
         graph_id: node.graph_id ?? parent.graph_id,
         pool,
         priority: node.priority ?? parent.priority,
-        fairness_key: node.fairness_key ?? parent.fairness_key,
         ...(node.worker_profile === undefined && pool === parent.pool ? { worker_profile: parent.worker_profile } : {}),
       };
     }),
@@ -272,7 +271,7 @@ async function dispatchQueueIntent(options) {
   const eligible = Object.keys(profiles).length;
   if (!eligible) throw queueError("work_queue_worker_not_allowlisted", `pool ${normalized.pool} has no worker profile in this dispatcher's dispatch-workflow allowlist`);
   log.debug("dispatch.profiles.allowlisted", { profiles: eligible, excluded: policy.workers.length - eligible });
-  const parameters = { ...normalized, concurrency: pool.concurrency, per_account_limit: pool.per_account_limit, profiles };
+  const parameters = { ...normalized, concurrency: pool.concurrency, profiles };
   const receiptBase = intentId === undefined ? {} : { intent_id: intentId };
   if (staged(options)) return { ...receiptBase, status: "committed", dispatches: 0, launches: [] };
   const latest = await loadQueue({ ...queueTarget(options, "dispatcher"), policy });

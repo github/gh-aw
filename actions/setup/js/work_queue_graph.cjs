@@ -6,7 +6,7 @@ const { ASSIGNMENT_BYTES, EFFECTS_BYTES, GRAPH_NODES, MAX_PENDING_WORK, PAYLOAD_
 const { decimal } = require("./work_queue_policy.cjs");
 const { expectedGitHubHost } = require("./work_queue_host.cjs");
 
-const WORK_REQUIRED = ["kind", "work_id", "graph_id", "node_key", "pool", "priority", "fairness_key", "worker_profile", "payload", "depends_on"];
+const WORK_REQUIRED = ["kind", "work_id", "graph_id", "node_key", "pool", "priority", "worker_profile", "payload", "depends_on"];
 const WORK_OPTIONAL = ["subject", "tracker", "replacement_of", "continuation"];
 const RESOURCE_FIELDS = ["kind", "host", "repository", "repository_id", "resource_id", "number"];
 const ISSUE_CONDITIONS = ["completed", "closed", "approved"];
@@ -128,7 +128,6 @@ function validateWork(node) {
   for (const field of ["work_id", "graph_id", "node_key", "pool", "worker_profile"]) identity(node[field], field);
   if (node.work_id !== nodeId(node.graph_id, node.node_key)) throw queueError("work_identity_invalid", "Work identity must bind graph_id/node_key");
   integer(node.priority, 1, 5, "priority");
-  identity(node.fairness_key, "fairness key", true, 128);
   if (!node.payload || typeof node.payload !== "object" || Array.isArray(node.payload)) throw queueError("work_invalid", "payload must be a JSON object");
   boundedBytes(node.payload, PAYLOAD_BYTES, "Work payload");
   const continuation = Object.hasOwn(node, "continuation") ? validateContinuation(node.continuation) : undefined;
@@ -178,7 +177,6 @@ function continuationChild(parent, { route, message, remaining }, approval = und
     node_key,
     pool: parent.pool,
     priority: parent.priority,
-    fairness_key: parent.fairness_key,
     worker_profile: parent.worker_profile,
     payload: structuredClone(parent.payload),
     depends_on: [{ kind: "work", work_id: parent.work_id }, ...(approval ? [{ kind: "issue", resource: structuredClone(approval), condition: "approved" }] : [])],

@@ -13,7 +13,7 @@ The queue has no installed configuration. Every workflow that uses the queue rec
 
 | Record | Meaning |
 | --- | --- |
-| Work | Immutable task definition with pool, priority, fairness key, worker profile, payload, and dependencies. |
+| Work | Immutable task definition with pool, priority, worker profile, payload, and dependencies. |
 | Claim | One attempt at one Work, identified inside its Dispatch by a `claim_handle`. |
 | Dispatch | One worker launch. States: `reserved` → `started` → `bound` → `closed`. |
 | Completion | The worker finished its Claim; records the effects the run applied. |
@@ -36,8 +36,7 @@ Configure the optional `work_queue` object in `.github/workflows/aw.json`. A mis
 | `pending_limit` | 4,096 | Integer 1–4,096; maximum `available` plus `claimed` Work per pool |
 | `retry.max_attempts` | 1 | Integer 1–16; Claims per Work, including the first, before `attempts_exhausted`; 1 means no retries |
 | `mode` | `"issue"` | `"issue"` or `"project"`; how pools track their Work, see [Trackers](#trackers) |
-| `pools` | One `default` pool | Up to 64 named objects overriding `concurrency`, `retry.max_attempts`, `per_account_limit`, `frequency`, and `mode` |
-| `pools.<name>.per_account_limit` | Unlimited | Integer 1–4,096; open Claims per `fairness_key` in the pool |
+| `pools` | One `default` pool | Up to 64 named objects overriding `concurrency`, `retry.max_attempts`, `frequency`, and `mode` |
 | `pools.<name>.frequency` | `"every 1h"` | [Schedule expression](/gh-aw/reference/schedule-syntax/) such as `"every 10m"`, `"hourly"`, `"daily"`, or a cron expression; when the pool's [scheduled dispatcher](#scheduled-dispatchers) runs |
 | `issues` | Disabled | Boolean or settings object; see [Issue mode](#issue-mode) |
 
@@ -91,7 +90,7 @@ tools:
 | MCP tool | Input | Purpose |
 | --- | --- | --- |
 | `work_queue_read` | `work`, `pool`, `limit`, `offset`, `sort` | Read the activation snapshot: counts, open Dispatches, Work rows with `attempts` and readiness, and a non-authoritative prediction of the next Work. |
-| `work_queue_submit` | `nodes` (1–256), `claim_handle` | Stage Work nodes. Omitted `graph_id`/`node_key` default to the payload hash and `root`; a worker's children inherit its Work's graph, pool, priority, fairness key, and profile. |
+| `work_queue_submit` | `nodes` (1–256), `claim_handle` | Stage Work nodes. Omitted `graph_id`/`node_key` default to the payload hash and `root`; a worker's children inherit its Work's graph, pool, priority, and profile. |
 | `work_queue_dispatch_next` | `pool`, `max_claims`, `max_dispatches` | Stage a request for the scheduler to claim and launch the pool's next eligible Work. It accepts no Work selector. |
 | `work_queue_claim_finish` | `claim_handle`, `outcome` | Stage `completed` (default) or `failed` for one Claim. |
 
@@ -99,7 +98,7 @@ When listed in `<mcp-clis>`, invoke tools as `work-queue work_queue_read '{}'`. 
 
 ### Dispatch and launch
 
-The trusted control step publishes one `dispatch_next` commit per staged request. The scheduler takes eligible Work of the pool in priority order (1 first), then submission order, while the pool has fewer non-closed Dispatches than `concurrency`, the Work's `fairness_key` is under `per_account_limit`, and fewer than `min(max_claims, max_dispatches)` Claims were taken. Each Dispatch carries one Claim. Work is eligible when every Work predecessor is `completed` and every Issue or pull request dependency has a `ready` observation; the dispatcher refreshes those observations in the same commit.
+The trusted control step publishes one `dispatch_next` commit per staged request. The scheduler takes eligible Work of the pool in priority order (1 first), then submission order, while the pool has fewer non-closed Dispatches than `concurrency` and fewer than `min(max_claims, max_dispatches)` Claims were taken. Each Dispatch carries one Claim. Order and limits apply inside one pool; pools are scheduled independently. Work is eligible when every Work predecessor is `completed` and every Issue or pull request dependency has a `ready` observation; the dispatcher refreshes those observations in the same commit.
 
 For each new Dispatch the step sends one `workflow_dispatch` of the worker at the dispatcher's `target-ref` with the input `work_queue_assignment: {"version":5,"dispatch_id":"d_…"}`. A successful request is recorded as `Dispatch{started}`. A failed request releases the Dispatch with reason `launch_failed`, returning its Work to the pool; it does not fail the step.
 
@@ -170,6 +169,16 @@ A version 4 ledger is not converted: every job fails with `unsupported_protocol`
 ```bash
 git fetch origin work-queue
 git push origin origin/work-queue:refs/heads/work-queue-v4
+git push origin --delete work-queue
+```
+
+### Version 5 ledgers with fairness_key
+
+A version 5 ledger written before `fairness_key` and `per_account_limit` were removed is not converted: every job fails with `request_invalid` or `checkpoint_invalid` until it is reset. Wait for running workers to finish, archive the branch, and delete it; producers resubmit pending Work on their next run:
+
+```bash
+git fetch origin work-queue
+git push origin origin/work-queue:refs/heads/work-queue-v5-fairness
 git push origin --delete work-queue
 ```
 
@@ -274,7 +283,7 @@ gh aw work-queue --repo OWNER/REPO [--branch QUEUE_BRANCH] [--json] COMMAND
 | `state [--graph ID] [--pool POOL] [--state STATE] [--search TEXT] [--offset N] [--limit N]` | Metadata-only ASCII Work/Claim forest, at most 256 rows and 64 KiB per page (default 80 rows). |
 | `inspect --work-id ID` or `--claim-id ID` | Metadata, dependencies, Dispatch, bound run, and effects of one Work or Claim. |
 | `tui` (alias `interactive`) | Keyboard-driven Work/Claim browser with checked operator actions. |
-| `submit-work --file PATH --worker-profile WORKER` | Submit one Work item. Optional `--graph-id` (default: payload hash), `--node-key` (default `root`), `--pool` (default `default`), `--priority` 1–5 (default 3), `--fairness-key`. |
+| `submit-work --file PATH --worker-profile WORKER` | Submit one Work item. Optional `--graph-id` (default: payload hash), `--node-key` (default `root`), `--pool` (default `default`), `--priority` 1–5 (default 3). |
 | `submit-graph --file PATH` | Atomically submit a JSON array of 1–256 complete Work operations, including Issue and pull request dependencies. |
 | `cancel-work --work-id ID[,ID...] [--reason REASON]` | Cancel `available` Work (default reason `operator`). Claimed Work must be released first. |
 | `release --dispatch-id ID [--reason REASON]` | Release a non-closed Dispatch (default reason `operator`); its Work returns to the pool or is cancelled with `attempts_exhausted`. |

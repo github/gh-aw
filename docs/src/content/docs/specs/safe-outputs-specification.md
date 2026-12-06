@@ -7666,7 +7666,7 @@ budget.
 For `route: workqueue`, the request MUST target an assignment-bound queue
 worker. The worker's finish commit MUST record the parent's `Completion` and
 one dependent successor Work in the same ledger commit. The successor MUST
-inherit the parent's graph, pool, priority, fairness key, worker profile, and
+inherit the parent's graph, pool, priority, worker profile, and
 payload, and MUST receive the continuation message as
 `assignment.claims[i].continuation`.
 

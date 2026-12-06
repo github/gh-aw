@@ -100,7 +100,6 @@ function buildESLintFactoryPlan({ date, repository, repositoryId, registryRevisi
     node_key: nodeKey,
     pool: FACTORY_POOL,
     priority: 3,
-    fairness_key: "",
     worker_profile: profile,
     payload: { ...payload, factory_date: date, factory_profile: profile, registry_revision: registryRevision, resource_scope: resourceScope(), effect_contract: factoryContract(profile) },
     depends_on: [],
