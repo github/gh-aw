@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/goccy/go-yaml"
@@ -48,7 +49,7 @@ func parseFrontmatterWithConstants(source string, options []FrontmatterOption, p
 		readers = append(readers, strings.NewReader(constants.String()))
 		definitions.WriteString("  -\n")
 		indent := strings.Repeat(" ", constants.GetToken().Position.Column-1)
-		for _, line := range strings.Split(strings.TrimSuffix(constants.String(), "\n"), "\n") {
+		for line := range strings.SplitSeq(strings.TrimSuffix(constants.String(), "\n"), "\n") {
 			definitions.WriteString("    " + strings.TrimPrefix(line, indent) + "\n")
 		}
 	}
@@ -249,11 +250,7 @@ func constantValueContainsExpression(value any) bool {
 			}
 		}
 	case []any:
-		for _, item := range value {
-			if constantValueContainsExpression(item) {
-				return true
-			}
-		}
+		return slices.ContainsFunc(value, constantValueContainsExpression)
 	}
 	return false
 }
