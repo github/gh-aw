@@ -296,15 +296,6 @@ type lspInstallSpec struct {
 }
 
 var lspInstallSpecs = map[string]lspInstallSpec{
-	"bash": {
-		Command:            "bash-language-server",
-		Args:               []string{"start"},
-		Languages:          map[string]map[string]string{"bash": {".sh": "shellscript", ".bash": "shellscript", ".command": "shellscript"}},
-		StepName:           "Install Bash LSP dependencies",
-		NpmPackages:        []string{"bash-language-server"},
-		NpmPackageVersions: map[string]string{"bash-language-server": "5.4.0"},
-		RuntimeID:          "node",
-	},
 	"go": {
 		Command:         "gopls",
 		AnalysisCommand: "/tools/bin/gopls",

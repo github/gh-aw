@@ -188,7 +188,6 @@ With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), ser
 
 | Language selector | Server | File extensions | Structural diffs |
 |---|---|---|---|
-| `bash` | Bash Language Server | `.sh`, `.bash`, `.command` | Yes |
 | `go` | gopls | `.go` | Yes |
 | `java` | Eclipse JDT LS | `.java` | No |
 | `javascript` | TypeScript Language Server | `.js`, `.jsx`, `.mjs`, `.cjs` | Yes |

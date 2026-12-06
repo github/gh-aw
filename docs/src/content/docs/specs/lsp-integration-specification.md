@@ -54,7 +54,6 @@ Sections 2–6 are normative except text explicitly marked informative. Other se
 | Built-in language selectors | Native Copilot | Read-only MCP | Structural analysis |
 | --- | --- | --- | --- |
 | `javascript`, `typescript` | Yes | Yes | Yes |
-| `bash` | Yes | No | No |
 | `go`, `markdown`, `python`, `yaml` | Yes | No | Yes |
 | `java`, `ruby`, `rust` | Yes | No | No |
 

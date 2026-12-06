@@ -11,10 +11,10 @@ Use `tools.lsp.languages` to select built-in servers without specifying commands
 ```yaml
 tools:
   lsp:
-    languages: [bash, python, ruby, rust]
+    languages: [python, ruby, rust]
 ```
 
-Agent LSP is enabled by default. `structural-diffs: true` only accepts `go`, `javascript`, `markdown`, `python`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. Bash remains available for native agent LSP only. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
+Agent LSP is enabled by default. `structural-diffs: true` only accepts `go`, `javascript`, `markdown`, `python`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
 
 Rust remains agent-only until the standalone analyzer produces symbol-backed edits in the pinned Linux sandbox. The opt-in acceptance test uses the [rust-analyzer 2026-11-30 Linux x86-64 GNU archive](https://github.com/rust-lang/rust-analyzer/releases/download/2026-11-30/rust-analyzer-x86_64-unknown-linux-gnu.gz) and verifies its SHA-256 before extraction. On an x86-64 Linux runner with the compiler's pinned analysis image already loaded in Docker, run:
 
@@ -58,7 +58,6 @@ For the server keys below, the compiler injects the install step automatically. 
 
 | Language key | Default version | Install command | Example `command` |
 |---|---|---|---|
-| `bash` | `5.4.0` | `npm install -g --ignore-scripts bash-language-server@5.4.0` | `bash-language-server` |
 | `go` | `0.18.1` | `go install golang.org/x/tools/gopls@v0.18.1` | `gopls` |
 | `java` | `1.63.0` | Verify and unpack pinned Eclipse JDT LS and Temurin JDK 25 archives on Linux x64 or ARM64 | `gh-aw-jdtls` |
 | `markdown` | `2026-02-08` | Download and SHA-256 verify the pinned Marksman release binary | `marksman` |
@@ -181,7 +180,7 @@ Installing LSP servers requires network access to the appropriate package regist
 
 | Language | Ecosystem to add |
 |---|---|
-| `bash`, `python`, `typescript`, `yaml` | `node` |
+| `python`, `typescript`, `yaml` | `node` |
 | `go` | `go` |
 | `ruby` | `ruby` |
 | `rust` | `rust` |

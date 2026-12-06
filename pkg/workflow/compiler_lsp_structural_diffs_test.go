@@ -185,22 +185,29 @@ tools:
 ---
 Review shell changes.
 `)
-	require.ErrorContains(t, err, `"bash" does not support tools.lsp.structural-diffs`)
+	require.ErrorContains(t, err, `unknown language "bash"`)
 }
 
-func TestNativeBashLSPRemainsAvailable(t *testing.T) {
+func TestCustomBashLSPDoesNotInstallBuiltIn(t *testing.T) {
 	lock, err := compileLSPMCPFixture(t, `---
 on: workflow_dispatch
 strict: false
 engine: copilot
 tools:
   lsp:
-    languages: [bash]
+    servers:
+      bash:
+        command: custom-shell-server
+        fileExtensions:
+          ".sh": shellscript
 ---
 Review shell changes.
 `)
 	require.NoError(t, err)
-	require.Contains(t, extractJobSection(lock, "agent"), "Install Bash LSP dependencies")
+	agent := extractJobSection(lock, "agent")
+	require.Contains(t, agent, `"bash":{"command":"custom-shell-server","fileExtensions":{".sh":"shellscript"}}`)
+	require.NotContains(t, agent, "Install Bash LSP dependencies")
+	require.NotContains(t, agent, "bash-language-server")
 }
 
 func TestPythonStructuralDiffJob(t *testing.T) {
