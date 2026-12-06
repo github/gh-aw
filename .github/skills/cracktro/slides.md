@@ -694,7 +694,7 @@ IssueOps, DailyOps, ReviewOps, LabelOps, events, handoff
 - And in all of those patterns, who gets the final say on what happens?
 - Agents do the work, people make the decisions. That split is the heart of every pattern.
 
-### One line of front matter becomes a guarded trigger {#repo-commands}
+### Slash commands compile into guarded triggers {#repo-commands}
 
 #### Notes
 
@@ -710,7 +710,7 @@ slash command, slash_command, ChatOps, label command, label_command, LabelOps, s
 
 #### Captions
 
-- One line of front matter, on slash review, becomes a trigger that only fires when somebody really means it.
+- A slash command is one line of front matter, on slash review, and it compiles into a trigger that only fires when somebody really means it.
 - The compiler writes the real issue, comment, pull request and discussion events, then a guard: the command must be the first word.
 - So three comments mention review. The passing mention is skipped, and the commenter with read access only is skipped too.
 - Only the deliberate command starts one run, with an eyes reaction and a status comment. Label commands work the same way.

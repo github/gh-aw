@@ -9516,7 +9516,7 @@
             "div",
             { class: "slide-head" },
             h("div", { class: "kicker" }, "Repo commands · ChatOps · LabelOps"),
-            h("h2", {}, letters("One line of front matter "), h("br"), letters("becomes a guarded trigger", "l-grad"))
+            h("h2", {}, letters("Slash commands compile "), h("br"), letters("into guarded triggers", "l-grad"))
           ),
           code,
           thread,
