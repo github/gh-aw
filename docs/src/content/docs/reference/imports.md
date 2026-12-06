@@ -324,6 +324,7 @@ Shared workflow files (without `on:` field) can define the fields below. Other f
 | `github-app` | GitHub App credentials for token minting |
 | `checkout` | Checkout configuration for the agent job |
 | `engine.mcp` | MCP gateway timeouts (`tool-timeout`, `session-timeout`); the importing workflow always supplies the engine identifier |
+| `model`, `engine.model` | Default model preference; `engine.model` without an engine identifier is a preference, not an engine selection |
 
 ### Field-Specific Merge Semantics
 
@@ -344,6 +345,7 @@ Step fields merge in dependency order: a file's steps follow those of everything
 | `github-app:` | Main takes precedence; otherwise the first imported value is used. |
 | `checkout:` | Imported entries are appended. For duplicate `(repository, path)` pairs, the main entry wins, and first-seen wins for `ref`. Auth is mutually exclusive, and `checkout: false` in main disables all checkout, including imported entries. |
 | `engine.mcp` | First-wins across imports. Shared files may define only `mcp.tool-timeout` and/or `mcp.session-timeout`; the importing workflow's engine identifier always wins. |
+| `model`, `engine.model` | The workflow's model takes precedence; otherwise the first nonempty imported preference wins in discovery order. |
 | `steps:` | Imported steps are prepended to main in dependency order. |
 | `pre-agent-steps:` | Imported pre-agent steps are prepended to main in dependency order. |
 | `post-steps:` | Imported post-steps are appended after main in dependency order. |
@@ -370,6 +372,28 @@ Example — `tools.bash.allowed` merging:
 # import:  [read, list]
 # result:  [read, list, write]
 ```
+
+### Model Input Defaults
+
+Use the explicit `${{ imports.model }}` expression to set a `workflow_call` input default from the imported model preference:
+
+```aw wrap
+imports:
+  - default.md
+on:
+  workflow_call:
+    inputs:
+      model:
+        type: string
+        default: ${{ imports.model }}
+engine:
+  id: copilot
+  model: ${{ inputs.model }}
+```
+
+If `default.md` declares `model: copilot/gpt-6-luna`, compilation replaces the `imports.model` expression with that literal value in the lock. The expression is an explicit opt-in; inputs without it are unchanged. Changing the fragment model and recompiling updates the default, while the agent retains the runtime input binding and callers can still override the value.
+
+The selected value is the first nonempty imported model preference in discovery order (direct imports before nested imports); top-level `model` precedes preference-only `engine.model` within a fragment. The value must be a nonempty literal. If the expression is used without a literal imported model preference, compilation fails. Other defaults and `workflow_dispatch` inputs are not changed.
 
 ### Importing Steps
 

@@ -8,7 +8,7 @@ sidebar:
 
 # Model Alias Format Specification
 
-**Version**: 1.17.0\
+**Version**: 1.17.1\
 **Status**: Draft\
 **Publication Date**: 2026-11-30\
 **Editor**: GitHub Agentic Workflows Team\
@@ -69,6 +69,7 @@ This specification covers:
 - Encoding rules for URL-style query parameters on a model name
 - The alias map YAML format used in workflow frontmatter (`models:` key)
 - The multi-layer merge and recursive resolution algorithm
+- Explicit resolution of imported model preferences in reusable-workflow input defaults
 - Semver-aware glob match ranking
 - Builtin aliases shipped with AWF
 - Normative validation rules applied at compile time and at runtime
@@ -701,6 +702,14 @@ When multiple imported workflows define the same alias key, the first import enc
 
 When a resolved alias entry references another alias (e.g., `"" → sonnet`), the resolved `sonnet` is looked up in the **same merged map**. The merged map is computed once at compile time and remains stable throughout resolution.
 
+### 10.6 Workflow Call Model Input Defaults
+
+For an explicitly authored `default: ${{ imports.model }}` on a `workflow_call` input of type `string`, the compiler MUST replace the exact expression with the selected imported model preference. This compile-time reference is supported only in `workflow_call` input defaults; it MUST NOT be interpreted as a GitHub Actions runtime expression or applied implicitly to inputs that omit it.
+
+The selected preference is the first nonempty imported top-level `model` or preference-only `engine.model` in discovery order, with direct imports before nested imports and top-level `model` before `engine.model` within a fragment. The selected value MUST be a nonempty literal without `${{`. If the expression is authored and no such value is available, compilation MUST fail instead of leaving an unresolved expression or silently choosing another model. A default that does not exactly match the supported expression is unchanged.
+
+The compiler MUST NOT create inputs, alter the runtime model reference, populate a `workflow_dispatch` default, or modify caller-side expressions. Explicitly setting a workflow-call input default does not change the caller's payload or input forwarding. Regression coverage is provided by `TestResolveWorkflowCallImportDefaults` and `TestWorkflowCallImportedModelDefaultEndToEnd` in `pkg/workflow/compiler_workflow_call_test.go`.
+
 ---
 
 ## 11. Validation Rules
@@ -1071,6 +1080,10 @@ Model parameters are compile-time configuration values and are not derived from 
 ---
 
 ## Change Log
+
+### Version 1.17.1 (Draft)
+
+- **Specified**: Explicit `${{ imports.model }}` resolution in `workflow_call` input defaults (§10.6), including precedence and invalid/missing preference behavior.
 
 ### Version 1.17.0 (Draft)
 

@@ -1836,7 +1836,7 @@ safe-outputs:
 
 #### Worker Inputs
 
-All agent arguments are serialized into a `payload` JSON string passed via `call_workflow_payload`. Workers always receive this `payload` input. To use typed inputs directly (without parsing JSON), declare additional `workflow_call.inputs` beyond `payload` — the compiler auto-derives `fromJSON(...).<inputName>` forwarding for each, so workers can reference `${{ inputs.<name> }}` directly:
+All agent arguments are serialized into a JSON string passed via `call_workflow_payload`. The compiler forwards that string as `payload` only when the worker declares a `payload` input. For every other declared `workflow_call` input, the compiler emits a `with:` entry derived from the JSON payload, so workers can reference `${{ inputs.<name> }}` directly:
 
 ```yaml title="deploy.md (worker)"
 on:
@@ -1856,6 +1856,8 @@ on:
 ```
 
 Supported input types: `string`, `number`, `boolean`, `choice` (rendered as an enum).
+
+Because the generated call explicitly forwards every declared typed input, omitting an argument from the tool call is not the same as omitting the input from the reusable-workflow call. Do not rely on a worker's input default, including a [compiled model default](/gh-aw/reference/imports/#model-input-defaults), to supply a missing argument through `call-workflow`; provide the value explicitly.
 
 #### Validation Rules
 

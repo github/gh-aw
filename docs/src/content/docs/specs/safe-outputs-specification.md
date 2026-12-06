@@ -8,7 +8,7 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.39.4<br>
+**Version**: 1.39.5<br>
 **Status**: Working Draft<br>
 **Publication Date**: 2026-12-04<br>
 **Editor**: GitHub Agentic Workflows Team<br>
@@ -6770,6 +6770,14 @@ The dispatch credential MUST have `contents: write` on the selected repository. 
 
 ---
 
+#### Type: call_workflow
+
+The compiler generates a conditional reusable-workflow job for each configured worker. For a worker's declared `workflow_call` inputs, it MUST forward `payload` as the raw JSON transport only when declared and MUST emit a `with:` entry for each other input derived from the corresponding JSON payload property. The generated tool schema uses input definitions from the worker lock or YAML when available, otherwise from its Markdown source.
+
+A worker's [compiled model input default](/gh-aw/specs/model-alias-specification/#106-workflow-call-model-input-defaults) is a default on the callee, not a transformation of the caller's payload. Since the generated job explicitly forwards declared inputs, an omitted tool argument MUST NOT be treated as equivalent to omitting the input from the reusable-workflow call. Explicit `${{ imports.model }}` resolution does not change caller input forwarding. Compiler regression coverage includes `TestBuildCallWorkflowJobs_ForwardsDeclaredInputsFromPayload` and `TestWorkflowCallImportedModelDefaultEndToEnd`.
+
+---
+
 #### Type: dispatch_workflow
 
 **Purpose**: Trigger workflow_dispatch events to invoke other workflows.
@@ -8897,6 +8905,10 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 - **v0.40.1**: append-only status comment behavior was documented for smoke workflow execution.
 - **Earlier changelog entry**: status comments were decoupled from default AI reaction behavior; explicit `on.status-comment` configuration is required when status comments are desired.
 - **Earlier changelog entry**: `command` trigger was renamed to `slash_command` with deprecation compatibility.
+
+**Version 1.39.5** (Draft):
+
+- **Clarified**: `call_workflow` forwards declared worker inputs explicitly; resolving `${{ imports.model }}` in a callee input default does not change caller payload forwarding.
 
 **Version 1.39.4** (2026-12-04):
 

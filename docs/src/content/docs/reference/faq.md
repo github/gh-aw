@@ -46,6 +46,14 @@ head:
           },
           {
             "@type": "Question",
+            "name": "How can an imported fragment set a reusable workflow's model input default?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+                "text": "Set model in an imported fragment such as default.md, then explicitly set the reusable workflow input default to ${{ imports.model }}. During compilation, gh-aw replaces that expression with the imported literal model preference. The input must be a string, and callers can still override its default. See the imports reference for the supported syntax and limitations."
+            }
+          },
+          {
+            "@type": "Question",
             "name": "Can I run Claude Code on a schedule in GitHub Actions using gh-aw?",
             "acceptedAnswer": {
               "@type": "Answer",
@@ -121,6 +129,36 @@ GitHub Copilot is the default. Claude Code supports fine-grained turn control (`
 ### Can I use Copilot Fusion in agentic workflows?
 
 No. Agentic workflows use Copilot's bring-your-own-key (BYOK) routes, which do not support Copilot Fusion. Instead, use [model routing](/gh-aw/reference/model-routing/), which selects a model for each workflow run and is designed for automation.
+
+### How can an imported fragment set a reusable workflow's model input default?
+
+Put the shared model preference in an imported fragment such as `default.md`:
+
+```aw wrap
+---
+model: copilot/gpt-6-luna
+---
+```
+
+In the reusable workflow, explicitly set the string input's default to `${{ imports.model }}` and bind the agent model to that input:
+
+```aw wrap
+---
+imports:
+  - default.md
+on:
+  workflow_call:
+    inputs:
+      model:
+        type: string
+        default: ${{ imports.model }}
+engine:
+  id: copilot
+  model: ${{ inputs.model }}
+---
+```
+
+When compiling, gh-aw replaces the explicit `${{ imports.model }}` expression with `copilot/gpt-6-luna`; callers can still override it. This is opt-in: inputs without the expression are unchanged. The imported model must be a nonempty literal value. See [Model Input Defaults](/gh-aw/reference/imports/#model-input-defaults) for precedence and limitations.
 
 ### Can I run Claude Code on a schedule in GitHub Actions using gh-aw?
 

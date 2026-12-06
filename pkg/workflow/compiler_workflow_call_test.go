@@ -3,14 +3,127 @@
 package workflow
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestResolveWorkflowCallImportDefaults(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		trigger       string
+		input         string
+		importedModel string
+		wantDefault   any
+		wantPresent   bool
+		wantError     string
+	}{
+		{name: "explicit import reference", trigger: "workflow_call", input: "type: string\n        default: ${{ imports.model }}", importedModel: "copilot/gpt-6-luna", wantDefault: "copilot/gpt-6-luna", wantPresent: true},
+		{name: "no implicit inheritance", trigger: "workflow_call", input: "type: string", importedModel: "copilot/gpt-6-luna"},
+		{name: "other GitHub expression unchanged", trigger: "workflow_call", input: "type: string\n        default: ${{ vars.MODEL }}", importedModel: "copilot/gpt-6-luna", wantDefault: "${{ vars.MODEL }}", wantPresent: true},
+		{name: "compound import expression unchanged", trigger: "workflow_call", input: "type: string\n        default: ${{ imports.model || 'fallback' }}", importedModel: "copilot/gpt-6-luna", wantDefault: "${{ imports.model || 'fallback' }}", wantPresent: true},
+		{name: "explicit literal default unchanged", trigger: "workflow_call", input: "type: string\n        default: explicit-model", importedModel: "copilot/gpt-6-luna", wantDefault: "explicit-model", wantPresent: true},
+		{name: "explicit empty default unchanged", trigger: "workflow_call", input: "type: string\n        default: ''", importedModel: "copilot/gpt-6-luna", wantDefault: "", wantPresent: true},
+		{name: "no imported model", trigger: "workflow_call", input: "type: string\n        default: ${{ imports.model }}", wantDefault: "${{ imports.model }}", wantPresent: true, wantError: "imported model is not a nonempty literal"},
+		{name: "blank imported model", trigger: "workflow_call", input: "type: string\n        default: ${{ imports.model }}", importedModel: "  ", wantDefault: "${{ imports.model }}", wantPresent: true, wantError: "imported model is not a nonempty literal"},
+		{name: "dynamic imported model", trigger: "workflow_call", input: "type: string\n        default: ${{ imports.model }}", importedModel: "${{ vars.MODEL }}", wantDefault: "${{ imports.model }}", wantPresent: true, wantError: "imported model is not a nonempty literal"},
+		{name: "non-string input", trigger: "workflow_call", input: "type: boolean\n        default: ${{ imports.model }}", importedModel: "copilot/gpt-6-luna", wantDefault: "${{ imports.model }}", wantPresent: true, wantError: "input type is not string"},
+		{name: "workflow dispatch unchanged", trigger: "workflow_dispatch", input: "type: string\n        default: ${{ imports.model }}", importedModel: "copilot/gpt-6-luna", wantDefault: "${{ imports.model }}", wantPresent: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var frontmatter map[string]any
+			require.NoError(t, yaml.Unmarshal([]byte(fmt.Sprintf("on:\n  %s:\n    inputs:\n      model:\n        %s\n", tc.trigger, tc.input)), &frontmatter))
+			err := resolveWorkflowCallImportDefaults(frontmatter, tc.importedModel)
+			if tc.wantError != "" {
+				require.ErrorContains(t, err, tc.wantError)
+			} else {
+				require.NoError(t, err)
+			}
+			trigger, ok := extractOnTriggerMap(frontmatter, tc.trigger)
+			require.True(t, ok)
+			inputs := trigger["inputs"].(map[string]any)
+			input := inputs["model"].(map[string]any)
+			value, present := input["default"]
+			assert.Equal(t, tc.wantPresent, present)
+			assert.Equal(t, tc.wantDefault, value)
+			assert.Len(t, inputs, 1, "resolution must not create inputs")
+		})
+	}
+}
+
+func TestWorkflowCallImportedModelDefaultEndToEnd(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		inputName       string
+		model           string
+		defaultYAML     string
+		want            string
+		wantPresent     bool
+		importedDefault bool
+	}{
+		{name: "explicit imported model default", inputName: "model", model: "${{ inputs.model }}", defaultYAML: "        default: ${{ imports.model }}\n", wantPresent: true, importedDefault: true},
+		{name: "custom input name", inputName: "agent-model", model: "${{ inputs['agent-model'] }}", defaultYAML: "        default: ${{ imports.model }}\n", wantPresent: true, importedDefault: true},
+		{name: "no implicit default", inputName: "model", model: "${{ inputs.model }}"},
+		{name: "explicit default wins", inputName: "model", model: "${{ inputs.model }}", defaultYAML: "        default: explicit-model\n", want: "explicit-model", wantPresent: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := testutil.TempDir(t, "workflow-call-model-default")
+			fragment := filepath.Join(dir, "defaults.md")
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "later.md"), []byte("---\nmodel: copilot/gpt-6-luna\n---\n"), 0644))
+			source := fmt.Sprintf(`---
+on:
+  workflow_call:
+    inputs:
+      %s:
+        type: string
+%sengine:
+  id: copilot
+  model: %s
+imports:
+  - defaults.md
+  - later.md
+strict: false
+---
+Test model override.
+`, tc.inputName, tc.defaultYAML, tc.model)
+			file := filepath.Join(dir, "test.md")
+			require.NoError(t, os.WriteFile(file, []byte(source), 0644))
+			for _, imported := range []string{"copilot/gpt-6-luna", "copilot/gpt-6.1-sol"} {
+				require.NoError(t, os.WriteFile(fragment, []byte("---\nmodel: "+imported+"\n---\n"), 0644))
+				compiler := NewCompiler()
+				data, err := compiler.ParseWorkflowFile(file)
+				require.NoError(t, err)
+				require.NotNil(t, data.EngineConfig.ModelRouting)
+				assert.Equal(t, tc.model, data.EngineConfig.ModelRouting.selector, "runtime binding must remain intact")
+				output, _, _, err := compiler.generateYAML(data, file)
+				require.NoError(t, err)
+				var compiled map[string]any
+				require.NoError(t, yaml.Unmarshal([]byte(output), &compiled))
+				trigger, ok := extractOnTriggerMap(compiled, "workflow_call")
+				require.True(t, ok)
+				input := trigger["inputs"].(map[string]any)[tc.inputName].(map[string]any)
+				_, present := input["default"]
+				assert.Equal(t, tc.wantPresent, present)
+				want := tc.want
+				if tc.importedDefault {
+					want = imported
+				}
+				if tc.wantPresent {
+					assert.Equal(t, want, input["default"])
+				}
+				content, err := os.ReadFile(file)
+				require.NoError(t, err)
+				assert.Equal(t, source, string(content), "compilation must not rewrite the source")
+			}
+		})
+	}
+}
 
 func TestInjectWorkflowCallOutputs(t *testing.T) {
 	compiler := NewCompiler()
