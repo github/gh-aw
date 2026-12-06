@@ -126,7 +126,7 @@ pipeline, CI, CD, runners, checks, logs, continuous integration, show evidence
 - So nobody has to learn a whole new system to watch these agents work?
 - Exactly. Same runners, same logs, same checks. The agent just becomes another step you can see.
 
-### Continuous AI {#continuous-ai}
+### After CI and CD, automate the collaboration {#continuous-ai}
 
 #### Notes
 
@@ -134,18 +134,30 @@ illustrative
 
 #### Summary
 
-Continuous AI, named after CI/CD, is any automated AI that supports software collaboration, such as documentation, triage, fault analysis and quality, kept auditable, event-triggered and under the team's control.
+Continuous AI, GitHub Next's name for a category rather than a product, follows CI and CD: after integration and deployment, any automated AI that supports software collaboration takes on chores such as documentation, triage, fault analysis and quality, while the team keeps control of the models and automations, how they are invoked and how they fit the workflow.
 
 #### Keywords
 
-definition, category, GitHub Next, triage, docs, fault analysis, auditable
+Continuous AI, definition, category, GitHub Next, CI/CD, continuous integration, continuous deployment, lineage, collaboration, documentation, code improvement, triage, summarization, fault analysis, quality, team motivation, accessibility, event-triggered, team control
 
 #### Captions
 
-- You may have heard a new term: Continuous AI. What exactly are we talking about?
-- It is named after CI/CD. Any automated AI that supports software collaboration, like docs, triage and fault analysis.
-- And who holds the remote control when that AI is running around the clock?
-- The team does. It stays auditable, triggered by events, and under the team's control at every step.
+- Here's a name you may have heard: Continuous AI. Where does it come from?
+- From CI and CD. Teams once integrated and deployed by hand, until CI and CD automated both.
+- So what's still done by hand, every single day?
+- The collaboration around the code: docs, triage, fault analysis, quality. Continuous AI is any automated AI that takes those on.
+- And once that lane is empty, who's in charge?
+- Still the team. It chooses the models, how they're invoked and how they fit the workflow.
+
+#### Visualization
+
+slide-type: concept
+narrative-pattern: transformation, accumulation
+techniques: custom:chore-handoff, illustration
+composition: single
+animation: morph, progressive-reveal, ambient
+devices: annotation, highlight, direct-labels, pictograms
+continuity: follows the pipeline of CI/CD meets Continuous AI with the lineage behind the name
 
 ### Anatomy of a workflow {#anatomy-of-a-workflow}
 
