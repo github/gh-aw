@@ -83,11 +83,13 @@ describe("Pi runtime configuration", () => {
       expect(fs.readFileSync(path.join(dir, "agent/workflow-skill-args"), "utf8")).not.toMatch(/installed|ambient/);
     });
 
-    it("registers verified AW skills before inline workflow skills in lazy main and child runs", async () => {
+    it("registers verified AW skills before inline workflow skills in lazy main and child runs", async ({ onTestFinished }) => {
       const { renderSystemPrompt } = require("./system_prompt.cjs");
       const { writeBundle } = require("./system_prompt_skills.cjs");
       await activate(reporting);
-      const runnerTemp = fs.realpathSync(dir);
+      // The trusted mount cannot live under /tmp, where os.tmpdir() points on Linux CI.
+      const runnerTemp = fs.realpathSync(fs.mkdtempSync(path.join(__dirname, ".pi-runner-")));
+      onTestFinished(() => fs.rmSync(runnerTemp, { recursive: true, force: true }));
       const bindPoint = path.join(runnerTemp, "gh-aw");
       const bundle = path.join(bindPoint, "trusted-system-prompt");
       const promptDir = path.join(dir, "prompts");
