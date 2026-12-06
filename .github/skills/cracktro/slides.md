@@ -642,23 +642,6 @@ red team, firewall escape, pentest, adversarial, security testing, show evidence
 - And when it actually succeeds? That sounds like bad news for someone.
 - It is good news, really. Each escape it finds gets turned into a fix for the firewall.
 
-### Responsible AI {#responsible-ai}
-
-#### Summary
-
-GitHub Agentic Workflows supports responsible AI principles (fairness, reliability and safety, privacy and security, inclusiveness, transparency and accountability) through reviewable instructions, a sandboxed agent, gated writes and traceable outputs, as safeguards rather than guarantees.
-
-#### Keywords
-
-RAI, responsible AI principles, fairness, reliability and safety, privacy and security, inclusiveness, transparency, accountability, AI-generated footer, staged mode, safe outputs, manual-approval, roles, human in the loop, read-only token, min-integrity, threat detection, transparency note, show evidence
-
-#### Captions
-
-- Responsible AI has six principles on paper. How do they show up in an agent that runs in your repository?
-- Each one maps to a control. Reliability and privacy come from the sandbox, the read-only token and filtered input.
-- And who answers for what the agent posts?
-- People do. The agent only proposes, every post links back to its run, and owners still trial each workflow.
-
 ### Stop manually translating intent into code. {#stop-manually-translating-intent-into-code}
 
 #### Summary
@@ -2377,6 +2360,32 @@ policy, variables, organization, protected environments, defaults, admins, show 
 - Defaults and policy variables can be set at enterprise, organization or repository scope.
 - And who actually enforces those rules once they are set?
 - GitHub controls do, such as protected environments, the same tools admins already trust.
+
+### People stay accountable: the agent only proposes {#responsible-ai}
+
+#### Summary
+
+Each Responsible AI principle (fairness, reliability and safety, privacy and security, inclusiveness, transparency, accountability) routes through a workflow owner to a control an admin can audit; the agent only proposes, so people answer for every write, with safeguards rather than guarantees.
+
+#### Keywords
+
+RAI, responsible AI, responsible AI principles, fairness, reliability and safety, privacy and security, inclusiveness, transparency, accountability, workflow owner, human in the loop, admins, audit, AI-generated footer, gh aw audit, staged mode, safe outputs, threat detection, manual-approval, roles, read-only token, min-integrity, transparency note, router, show evidence
+
+#### Captions
+
+- They serve the six Responsible AI principles, and a person answers for each one, never the agent.
+- Every principle comes down to a setting an admin can open and check, from instructions reviewed in a pull request to the audit of a finished run.
+- So what does the agent get to decide on its own?
+- Only what to propose. The owner holds the config and approves the writes that matter. Safeguards, not guarantees. And where do those accountable jobs actually run?
+
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: journey, reveal
+techniques: custom:router-hub, flow-diagram
+composition: single
+animation: progressive-reveal, staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### Every job runs on your runners, and the compiler enforces it {#operator-owned-infrastructure}
 
