@@ -646,7 +646,7 @@ red team, firewall escape, pentest, adversarial, security testing, show evidence
 - Someone attacks the real system every day: a red-team agent whose only job is to break out.
 - A daily red-team agent keeps trying new ways to escape the agent firewall.
 - And when it actually succeeds? That sounds like bad news for someone.
-- It is good news, really. Each escape it finds becomes a firewall fix. Assume compromise, then keep proving the layers hold.
+- It is good news, really. Each escape it finds becomes a firewall fix. But if any layer can fail, who answers for what the agent does?
 
 ### People stay accountable: the agent only proposes {#responsible-ai}
 
