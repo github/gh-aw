@@ -94,6 +94,46 @@ func TestLSPMCPCLIProxyAndCopilotSDKPermissions(t *testing.T) {
 	})
 }
 
+func TestLSPMCPCLIProxyMountSelection(t *testing.T) {
+	for _, engine := range []string{"copilot", "claude", "codex"} {
+		for _, tc := range []struct {
+			name, proxy, mcp, mounted string
+		}{
+			{"enabled", "true", "true", `["lsp","safeoutputs"]`},
+			{"proxy disabled", "false", "true", `["safeoutputs"]`},
+			{"MCP disabled", "true", "false", `["safeoutputs"]`},
+			{"both disabled", "false", "false", `["safeoutputs"]`},
+		} {
+			t.Run(engine+"/"+tc.name, func(t *testing.T) {
+				bash := "[echo]"
+				if engine == "codex" {
+					bash = `["*"]`
+				}
+				source := "---\non: workflow_dispatch\nstrict: false\nengine: " + engine + "\ntools:\n  github: false\n  bash: " + bash + "\n  cli-proxy: " + tc.proxy + "\n  lsp:\n    languages: [typescript]\n    agent: false\n    mcp: " + tc.mcp + "\n---\nInspect symbols.\n"
+				lock, err := compileLSPMCPFixture(t, source)
+				require.NoError(t, err)
+				agent := extractJobSection(lock, "agent")
+				assert.Contains(t, agent, "GH_AW_MCP_CLI_MOUNT_SERVERS: '"+tc.mounted+"'")
+				assert.Contains(t, agent, `export PATH="${RUNNER_TEMP}/gh-aw/mcp-cli/bin:$PATH"`)
+				if tc.mcp == "true" {
+					assert.Contains(t, agent, `"lsp": {`)
+					assert.Contains(t, agent, `"list_symbols"`)
+				} else {
+					assert.NotContains(t, agent, `"lsp": {`)
+				}
+				if tc.proxy == "true" && tc.mcp == "true" && engine != "codex" {
+					assert.Contains(t, agent, "lsp:*")
+				} else {
+					assert.NotContains(t, agent, "lsp:*")
+				}
+				if tc.proxy == "false" {
+					assert.NotContains(t, agent, "export GH_AW_MCP_CLI_SERVERS=")
+				}
+			})
+		}
+	}
+}
+
 func TestLSPMCPRejectsUnsupportedConfiguration(t *testing.T) {
 	for _, tc := range []struct{ name, language, extra, message string }{
 		{"custom collision", "typescript", "mcp-servers:\n  lsp:\n    url: https://example.com/mcp\n", "conflicts with mcp-servers.lsp"},

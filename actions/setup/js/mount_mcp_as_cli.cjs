@@ -608,7 +608,20 @@ async function main() {
     return;
   }
 
-  const servers = manifest.servers || [];
+  let servers = manifest.servers || [];
+  const selectedServersJSON = process.env.GH_AW_MCP_CLI_MOUNT_SERVERS;
+  if (selectedServersJSON !== undefined) {
+    let selectedServers;
+    try {
+      selectedServers = JSON.parse(selectedServersJSON);
+    } catch (err) {
+      throw new Error("GH_AW_MCP_CLI_MOUNT_SERVERS must be a JSON array of server names", { cause: err });
+    }
+    if (!Array.isArray(selectedServers) || !selectedServers.every(name => typeof name === "string")) {
+      throw new Error("GH_AW_MCP_CLI_MOUNT_SERVERS must be a JSON array of server names");
+    }
+    servers = servers.filter(server => selectedServers.includes(server.name));
+  }
 
   if (servers.length === 0) {
     core.info("No MCP servers in manifest, skipping CLI mounting");

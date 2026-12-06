@@ -133,7 +133,7 @@ Use the applicable checks for the claimed class. An implementation MUST keep the
 | ID | Requirement | Evidence in the repository |
 | --- | --- | --- |
 | T-LSP-001 | C1–C5: validate defaults, legacy migration, language/engine gating, and separate overrides | `pkg/workflow/lsp_config_test.go`, `lsp_validation_test.go`, `pkg/cli/codemod_lsp_test.go` |
-| T-LSP-002 | M1–M3: pinned and isolated MCP wiring, feature independence, bounded tracked snapshot | `pkg/workflow/lsp_mcp_test.go`, Linux capture test in `actions/setup/js/lsp_mcp_server.test.cjs` |
+| T-LSP-002 | M1–M3: pinned and isolated MCP wiring, feature independence, bounded tracked snapshot | `pkg/workflow/lsp_mcp_test.go`, Linux capture test in `actions/setup/js/lsp_mcp_server.test.cjs`, CLI mount selection in `mount_mcp_as_cli.test.cjs`. Set `GH_AW_TEST_MCP_CLI_DISPATCH=1` for shell dispatch through a local HTTP fixture using the real MCP backend and bridge; the bridge requires its `/tmp/gh-aw/mcp-cli-audit` directory to be writable. |
 | T-LSP-003 | M4–M6: cache, pagination, stale IDs, workspace confinement, project restart, malformed arguments, and oversized frame rejection | `actions/setup/js/lsp_mcp_server.test.cjs`; the pinned-server test additionally requires `GH_AW_TEST_TYPESCRIPT_LSP_MODULES` |
 | T-LSP-004 | S1–S3, S6: isolated job, per-language defaults, partial evidence, and capture/upload bounds | `pkg/workflow/compiler_lsp_structural_diffs_test.go`, `actions/setup/js/lsp_structural_analysis.test.cjs`, `lsp_structural_diff.integration.test.cjs` |
 | T-LSP-005 | S4–S5: reject spoofed, inconsistent, oversized, or masked evidence; compact the accepted report | `actions/setup/js/unified_session.test.cjs`, `lsp_structural_diff.test.cjs` |

@@ -239,6 +239,8 @@ See [Structural diff evidence](/gh-aw/explanation/structural-diffs/) for runner 
 
 Set `mcp: true` to expose the `lsp` MCP server. It is off by default and does not enable native agent LSP or structural diffs. Copilot, Claude, and Codex can use it on a Linux runner with Docker, a primary repository checkout, and the built-in MCP Gateway (v0.5.17 or newer). Enclaves are not supported.
 
+With `tools.cli-proxy: true`, the server is exposed as an executable `lsp` shell wrapper on `PATH` instead of in the agent's MCP configuration. Run `lsp --help` for the backend's tool names, or `lsp list_symbols --path src/example.ts`. The compiler adds `lsp:*` to restricted Bash allowlists on engines that support them. No compiler-owned `lsp` wrapper is mounted when either `cli-proxy` or `lsp.mcp` is disabled.
+
 ```aw wrap
 tools:
   lsp:
