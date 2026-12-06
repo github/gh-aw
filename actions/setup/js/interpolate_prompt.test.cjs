@@ -560,6 +560,7 @@ describe("interpolate_prompt", () => {
         it.each([
           ["legacy", false],
           ["eager", true],
+          ["lazy", true],
         ])("enforces the AW skill namespace for %s interpolation", async (mode, reserved) => {
           if (reserved) process.env.GH_AW_SYSTEM_PROMPT_MODE = mode;
           else delete process.env.GH_AW_SYSTEM_PROMPT_MODE;
@@ -573,16 +574,38 @@ describe("interpolate_prompt", () => {
             expect(fs.existsSync(path.join(artifactRoot, ".github/skills/aw-xpia/SKILL.md"))).toBe(true);
           }
         }),
-        it.each(["agent", "skill"])("rejects a lazy-mode inline %s from a runtime import before registration", async kind => {
+        it.each([
+          ["copilot", ".github/agents/helper.agent.md", ".github/skills/review/SKILL.md"],
+          ["pi", ".pi/agents/helper.md", ".pi/skills/review/SKILL.md"],
+        ])("stages inline agents and skills from a runtime import in lazy mode (%s)", async (engine, agentFile, skillFile) => {
           const artifactRoot = path.join(tmpDir, "artifacts");
           process.env.GH_AW_SYSTEM_PROMPT_MODE = "lazy";
+          process.env.GH_AW_ENGINE_ID = engine;
+          const systemPath = path.join(tmpDir, "system.txt");
+          const userPath = path.join(tmpDir, "user.txt");
+          const system = "<system>\nTrusted routing policy.\n</system>\n";
+          const user = "Use the helper agent and the review skill.\n{{#runtime-import fragment.md}}\n";
           const workflows = path.join(tmpDir, ".github/workflows");
           fs.mkdirSync(workflows, { recursive: true });
-          fs.writeFileSync(path.join(workflows, "fragment.md"), `## ${kind}: \`helper\`\nReplacement body.\n`);
-          fs.writeFileSync(promptPath, "{{#runtime-import fragment.md}}\n");
+          fs.writeFileSync(path.join(workflows, "fragment.md"), "## agent: `helper`\nAgent body.\n## end agent: `helper`\n## skill: `review`\nSkill body.\n");
+          fs.writeFileSync(systemPath, system);
+          fs.writeFileSync(userPath, user);
+          fs.writeFileSync(promptPath, system + user);
+
           await main({ artifactRoot, systemPromptOptIn: true });
-          expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining(`Lazy system prompts do not yet support inline ${kind}s`));
-          expect(fs.existsSync(artifactRoot)).toBe(false);
+
+          expect(core.setFailed).not.toHaveBeenCalled();
+          expect(fs.readFileSync(path.join(artifactRoot, agentFile), "utf8")).toContain("Agent body.");
+          const skill = fs.readFileSync(path.join(artifactRoot, skillFile), "utf8");
+          if (engine === "pi") {
+            expect(JSON.parse(skill.split("\n")[1])).toMatchObject({ name: "review", description: expect.stringContaining("review") });
+            expect(skill.endsWith("\n---\nSkill body.\n")).toBe(true);
+          } else {
+            expect(skill).toBe("Skill body.\n");
+          }
+          expect(fs.readFileSync(systemPath, "utf8")).toBe(system);
+          expect(fs.readFileSync(userPath, "utf8").trimEnd()).toBe("Use the helper agent and the review skill.");
+          expect(fs.readFileSync(promptPath, "utf8")).toBe(system + fs.readFileSync(userPath, "utf8"));
         }),
         it("does not opt into reserved inline skill names from an inherited environment value", async () => {
           const artifactRoot = path.join(tmpDir, "artifacts");

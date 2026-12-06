@@ -301,10 +301,8 @@ function preparePiRuntime(config = parsePiConfig()) {
   writeSecureOutput(path.join(agentDir, "mcp.json"), JSON.stringify(gateway, null, 2));
 
   stagePiArtifacts(agentDir);
-  // Bare mode disables skill discovery; explicitly load only the inline skills activation staged.
-  const skillPaths = process.env.GH_AW_PI_BARE === "true" ? resolveWorkflowSkillPaths(agentDir) : [];
-  if (trustedSkills.length && skillPaths.length) throw new Error("Lazy system prompts do not support additional Pi skill registrations");
-  skillPaths.push(...trustedSkills);
+  // Bare mode disables ambient discovery; AW skills take precedence over workflow skills.
+  const skillPaths = [...trustedSkills, ...(process.env.GH_AW_PI_BARE === "true" ? resolveWorkflowSkillPaths(agentDir) : [])];
   writeWorkflowSkillArgs(agentDir, skillPaths);
   return { agentDir, settings, config, routingSelection, tierSelection: routed ? null : persistedSelection, skillPaths, durableSession };
 }

@@ -204,10 +204,8 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
     core.info("\n========================================");
     core.info("[main] STEP 1.5: Inline Sub-Agent Extraction");
     core.info("========================================");
-    const lazySystemPrompt = systemPromptOptIn && process.env.GH_AW_SYSTEM_PROMPT_MODE === "lazy";
     const hasAgentMarkers = /^##[ \t]+agent:[ \t]+`[a-z]/m.test(content);
     if (hasAgentMarkers) {
-      if (lazySystemPrompt) throw new Error("Lazy system prompts do not yet support inline agents");
       const beforeExtraction = content.length;
       // Write agents to /tmp/gh-aw/<engine-dir>/ so the files are included in the
       // activation artifact and available to the downstream agent job.
@@ -228,7 +226,6 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
     core.info("========================================");
     const hasSkillMarkers = /^##[ \t]+skill:[ \t]+`[a-z]/m.test(content);
     if (hasSkillMarkers) {
-      if (lazySystemPrompt) throw new Error("Lazy system prompts do not yet support inline skills");
       const beforeExtraction = content.length;
       const engineId = process.env.GH_AW_ENGINE_ID || "";
       content = writeInlineSkills(content, workspaceDir, artifactRoot, engineId, restoreArtifact, systemPromptOptIn);

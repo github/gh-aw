@@ -40,6 +40,7 @@ function resolveWorkflowSkillPaths(agentDir, stagingDir = process.env.GH_AW_PI_S
   const paths = [];
   for (const name of new Set(names)) {
     if (typeof name !== "string" || !SKILL_NAME_RE.test(name)) throw new Error(`Invalid Pi inline skill name in manifest: ${JSON.stringify(name)}`);
+    if (process.env.GH_AW_SYSTEM_PROMPT_MODE === "lazy" && name.startsWith("aw-")) throw new Error("Inline skill names beginning with aw- are reserved for AW");
     const skillPath = path.join(agentDir, "skills", name, "SKILL.md");
     if (!SAFE_PATH_RE.test(skillPath)) throw new Error(`Unsafe Pi skill path: ${skillPath}`);
     let stat;
@@ -71,13 +72,13 @@ function writeWorkflowSkillArgs(agentDir, paths) {
 
 /**
  * Reads the explicit --skill arguments written by {@link writeWorkflowSkillArgs}.
- * Only well-formed `--skill <agentDir>/skills/<name>/SKILL.md` pairs are accepted.
+ * In lazy mode, reconstruct the list with verified AW skills first instead
+ * of accepting AW skill arguments from the model-writable file.
  * @param {string} [agentDir]
  * @returns {string[]}
  */
 function readWorkflowSkillArgs(agentDir = process.env.PI_CODING_AGENT_DIR || "/tmp/gh-aw/pi-agent-dir") {
-  // Do not read model-writable registration data for AW-owned skills.
-  if (process.env.GH_AW_SYSTEM_PROMPT_MODE === "lazy") return skillArgs(nativeSkillPaths(process.env));
+  if (process.env.GH_AW_SYSTEM_PROMPT_MODE === "lazy") return skillArgs([...nativeSkillPaths(process.env), ...resolveWorkflowSkillPaths(agentDir)]);
   let raw;
   try {
     raw = fs.readFileSync(path.join(agentDir, WORKFLOW_SKILL_ARGS_FILE), "utf8");

@@ -24,7 +24,8 @@
 // document (for example via an import) without swallowing unrelated content
 // that follows it, and lets the block itself contain nested "##" headings.
 //
-// Inline skill frontmatter is discarded without parsing; only the body is used.
+// Author frontmatter is discarded without parsing. Pi gets a generated identity
+// and description so that it recognizes the staged SKILL.md.
 //
 // If no ## skill: markers are present the content is returned unchanged and no
 // files are written.
@@ -34,6 +35,7 @@ const path = require("path");
 const { collectInlineEndMarkers, unknownInlineEndMarkerError } = require("./inline_marker_helpers.cjs");
 const { inlineArtifactTarget } = require("./inline_artifact_target.cjs");
 const { INLINE_SKILL_MANIFEST } = require("./pi_workflow_skills.cjs");
+const { editMarkdownMetadata, markdownMetadataBlocks } = require("./markdown_metadata.cjs");
 
 // Regex for the start marker: ## skill: `name` (lowercase identifier)
 const START_MARKER_RE = /^##[ \t]+skill:[ \t]+`([a-z][a-z0-9_-]*)`[ \t]*$/gm;
@@ -56,11 +58,10 @@ const H2_HEADING_RE = /^##[ \t]/gm;
  * content, the content is returned unchanged.
  *
  * @param {string} content   - Raw skill block content (frontmatter + prompt).
- * @param {string} skillName - Skill name used in log messages.
+ * @param {string} skillName - Name of the extracted skill.
  * @returns {string} Skill body without frontmatter.
  */
 function filterInlineSkillFrontmatter(content, skillName) {
-  const { markdownMetadataBlocks } = require("./markdown_metadata.cjs");
   const block = markdownMetadataBlocks(content, true)[0];
   if (!block) return content;
   return content.slice(block.end).replace(/^\r?\n/, "");
@@ -311,6 +312,7 @@ function writeInlineSkills(content, workspaceDir, skillsBaseDir, engineId, resto
   }
 
   const baseDir = skillsBaseDir || workspaceDir;
+  const pi = (engineId || "").toLowerCase() === "pi";
   const { dir, ext } = inlineArtifactTarget("SKILL", getEngineSkillTarget(engineId));
   const skillsDir = path.join(baseDir, dir);
   core.info(`[extractInlineSkills] Engine: "${engineId || "(default)"}" → dir="${dir}" ext="${ext}"`);
@@ -328,7 +330,9 @@ function writeInlineSkills(content, workspaceDir, skillsBaseDir, engineId, resto
     } catch (err) {
       throw new Error(`Failed to create directory ${path.dirname(skillPath)}: ${String(err)}`, { cause: err });
     }
-    const filteredContent = filterInlineSkillFrontmatter(skill.content, skill.name);
+    const body = filterInlineSkillFrontmatter(skill.content, skill.name);
+    // Pi ignores even explicitly registered skills without a description.
+    const filteredContent = pi ? editMarkdownMetadata(`---\n{}\n---\n${body}`, () => ({ name: skill.name, description: `Workflow instructions for ${skill.name}.` })) : body;
     const skillContent = restoreValues(filteredContent.endsWith("\n") ? filteredContent : filteredContent + "\n", skillPath);
     try {
       fs.writeFileSync(skillPath, skillContent, "utf8");
@@ -338,7 +342,7 @@ function writeInlineSkills(content, workspaceDir, skillsBaseDir, engineId, resto
     core.info(`[extractInlineSkills] Written skill: ${skillPath} (${skillContent.length} bytes)`);
   }
 
-  if ((engineId || "").toLowerCase() === "pi") {
+  if (pi) {
     // Bare Pi runs load exactly these extracted skills (pi_workflow_skills.cjs), so record them
     // in the activation artifact rather than trusting whatever else the skills directory holds.
     const manifestPath = path.join(skillsDir, INLINE_SKILL_MANIFEST);

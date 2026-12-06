@@ -83,6 +83,53 @@ describe("Pi runtime configuration", () => {
       expect(fs.readFileSync(path.join(dir, "agent/workflow-skill-args"), "utf8")).not.toMatch(/installed|ambient/);
     });
 
+    it("registers verified AW skills before inline workflow skills in lazy main and child runs", async () => {
+      const { renderSystemPrompt } = require("./system_prompt.cjs");
+      const { writeBundle } = require("./system_prompt_skills.cjs");
+      await activate(reporting);
+      const runnerTemp = fs.realpathSync(dir);
+      const bindPoint = path.join(runnerTemp, "gh-aw");
+      const bundle = path.join(bindPoint, "trusted-system-prompt");
+      const promptDir = path.join(dir, "prompts");
+      const rendered = renderSystemPrompt({}, {}, { mode: "lazy", promptsDir: path.join(__dirname, "../md") });
+      fs.mkdirSync(bindPoint);
+      fs.mkdirSync(promptDir);
+      fs.writeFileSync(path.join(promptDir, "system.txt"), rendered.content);
+      vi.stubEnv("RUNNER_TEMP", runnerTemp);
+      vi.stubEnv("GH_AW_PI_BARE", "true");
+      vi.stubEnv("GH_AW_SYSTEM_PROMPT_MODE", "lazy");
+      vi.stubEnv("GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", writeBundle(bundle, rendered));
+
+      const staged = file => (file === "/tmp/gh-aw/aw-prompts/system.txt" ? path.join(promptDir, "system.txt") : file);
+      const read = fs.readFileSync;
+      const readSpy = vi.spyOn(fs, "readFileSync").mockImplementation((file, ...args) => {
+        if (file === "/proc/self/mountinfo") return `1 0 0:1 / / rw - overlay overlay rw\n2 1 8:1 /runner/gh-aw ${bindPoint} ro - ext4 /dev/root rw`;
+        if (file === "/proc/self/status") return "CapBnd:\t0000000000000000\n";
+        return read(staged(file), ...args);
+      });
+      const stat = fs.lstatSync;
+      const statSpy = vi.spyOn(fs, "lstatSync").mockImplementation((file, ...args) => stat(staged(file), ...args));
+      const accessSpy = vi.spyOn(fs, "accessSync").mockImplementation(() => {
+        throw Object.assign(new Error("read-only test mount"), { code: "EROFS" });
+      });
+      try {
+        const trustedPaths = rendered.skills.map(skill => path.join(bundle, "skills", skill.name, "SKILL.md"));
+        const expected = [...trustedPaths, reportingPath()];
+        const { skillPaths } = preparePiRuntime({});
+        expect(skillPaths).toEqual(expected);
+
+        fs.writeFileSync(path.join(dir, "agent/workflow-skill-args"), "--skill\n/etc/passwd\n");
+        expect(readWorkflowSkillArgs()).toEqual(expected.flatMap(file => ["--skill", file]));
+
+        fs.writeFileSync(path.join(dir, "activation/.pi/skills", INLINE_SKILL_MANIFEST), '["aw-xpia"]');
+        expect(() => readWorkflowSkillArgs()).toThrow("reserved for AW");
+      } finally {
+        accessSpy.mockRestore();
+        statSpy.mockRestore();
+        readSpy.mockRestore();
+      }
+    });
+
     it("loads nothing explicitly outside bare mode or without inline skills", async () => {
       await activate(reporting);
       expect(preparePiRuntime({}).skillPaths).toEqual([]);
