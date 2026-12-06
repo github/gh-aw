@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-12-06T00:41:07.593+00:00",
-  "run_id": "47588719097",
+  "generated_at": "2026-12-06T06:28:25.927093+00:00",
+  "run_id": "47617577918",
   "source": "pr-triage",
   "repository": "github/gh-aw",
   "open_copilot_prs": 0,
-  "scanned_open_prs": 29,
+  "scanned_open_prs": 39,
   "eligible_total": 0,
   "cooldown_skipped": 0,
   "category_counts": {
@@ -38,7 +38,7 @@
   "review_status": "triaged",
   "notes": [
     "No eligible app/github-copilot pull requests remained after applying the author gate and 1-hour cooldown.",
-    "29 open PRs were scanned in this run; none matched the required app/github-copilot author and freshness requirements.",
+    "39 open PRs were scanned in this run; none matched the required app/github-copilot author and freshness requirements.",
     "No labels or comments were added because no eligible Copilot-authored PRs remained after filtering."
   ],
   "report_path": "/tmp/gh-aw/repo-memory/default/pr-triage-report.md",
@@ -48,6 +48,46 @@
   "cooldown_minutes": 60,
   "eligible_pr_numbers": [],
   "_debug": {
-    "scanned_pr_numbers": []
+    "scanned_pr_numbers": [
+      84941,
+      84935,
+      84934,
+      84930,
+      84926,
+      84924,
+      84922,
+      84921,
+      84920,
+      84915,
+      84900,
+      84898,
+      84896,
+      84895,
+      84881,
+      84879,
+      84878,
+      84876,
+      84872,
+      84871,
+      84861,
+      84860,
+      84859,
+      84858,
+      84854,
+      84794,
+      84759,
+      84758,
+      84476,
+      84258,
+      82879,
+      82878,
+      82877,
+      82873,
+      82872,
+      80701,
+      80696,
+      80692,
+      80691
+    ]
   }
 }

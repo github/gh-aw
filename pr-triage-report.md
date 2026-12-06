@@ -1,5 +1,5 @@
 ### Executive totals
-- Scanned open PRs: 29
+- Scanned open PRs: 39
 - Eligible app/github-copilot PRs: 0
 - PRs skipped by 1-hour cooldown: 0
 - Auto-merge candidates: 0
@@ -33,6 +33,9 @@ None.
 None.
 
 ### Key trends and next actions
-- The current open PR list is dominated by repo-internal and non-agent authors rather than `app/github-copilot`.
-- No eligible Copilot-authored work remains after applying the exact author filter and 60-minute cooldown.
-- Re-run the triage when a new `app/github-copilot` PR is created or after active PRs age beyond the one-hour gate.
+- The current open PR list is dominated by human and bot authors rather than the required `app/github-copilot` identity.
+- No eligible Copilot-authored work remains after applying the exact author gate and 60-minute cooldown.
+- Re-run the triage when a new `app/github-copilot` PR appears or an active PR ages past the freshness threshold.
+
+**References:**
+- [§47617577918](https://github.com/github/gh-aw/actions/runs/47617577918)
