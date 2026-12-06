@@ -10,7 +10,6 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { nativeSkillPaths } = require("./system_prompt_skills.cjs");
 
 // Written by activation next to the extracted skills; listed in extraction order.
 const INLINE_SKILL_MANIFEST = ".gh-aw-inline-skills.json";
@@ -25,9 +24,10 @@ const SAFE_PATH_RE = /^[A-Za-z0-9._/-]+$/;
  * activation manifest. Missing manifests yield an empty list.
  * @param {string} agentDir - Managed Pi agent directory holding the staged skills.
  * @param {string} [stagingDir] - Activation artifact Pi directory.
+ * @param {boolean} [requireFiles] - Fail if the activation manifest lists a missing or invalid file.
  * @returns {string[]}
  */
-function resolveWorkflowSkillPaths(agentDir, stagingDir = process.env.GH_AW_PI_STAGING_DIR || "/tmp/gh-aw/.pi") {
+function resolveWorkflowSkillPaths(agentDir, stagingDir = process.env.GH_AW_PI_STAGING_DIR || "/tmp/gh-aw/.pi", requireFiles = false) {
   const manifestPath = path.join(stagingDir, "skills", INLINE_SKILL_MANIFEST);
   let names;
   try {
@@ -42,13 +42,9 @@ function resolveWorkflowSkillPaths(agentDir, stagingDir = process.env.GH_AW_PI_S
     if (typeof name !== "string" || !SKILL_NAME_RE.test(name)) throw new Error(`Invalid Pi inline skill name in manifest: ${JSON.stringify(name)}`);
     const skillPath = path.join(agentDir, "skills", name, "SKILL.md");
     if (!SAFE_PATH_RE.test(skillPath)) throw new Error(`Unsafe Pi skill path: ${skillPath}`);
-    let stat;
-    try {
-      stat = fs.lstatSync(skillPath);
-    } catch {
-      continue;
-    }
-    if (stat.isFile()) paths.push(skillPath);
+    const stat = fs.lstatSync(skillPath, { throwIfNoEntry: false });
+    if (stat?.isFile()) paths.push(skillPath);
+    else if (requireFiles) throw new Error(`Missing or invalid staged Pi workflow skill: ${name}`);
   }
   return paths;
 }
@@ -76,8 +72,6 @@ function writeWorkflowSkillArgs(agentDir, paths) {
  * @returns {string[]}
  */
 function readWorkflowSkillArgs(agentDir = process.env.PI_CODING_AGENT_DIR || "/tmp/gh-aw/pi-agent-dir") {
-  // Do not read model-writable registration data for AW-owned skills.
-  if (process.env.GH_AW_SYSTEM_PROMPT_MODE === "lazy") return skillArgs(nativeSkillPaths(process.env));
   let raw;
   try {
     raw = fs.readFileSync(path.join(agentDir, WORKFLOW_SKILL_ARGS_FILE), "utf8");
@@ -97,4 +91,4 @@ function readWorkflowSkillArgs(agentDir = process.env.PI_CODING_AGENT_DIR || "/t
   return tokens;
 }
 
-module.exports = { INLINE_SKILL_MANIFEST, WORKFLOW_SKILL_ARGS_FILE, resolveWorkflowSkillPaths, skillArgs, writeWorkflowSkillArgs, readWorkflowSkillArgs };
+module.exports = { INLINE_SKILL_MANIFEST, WORKFLOW_SKILL_ARGS_FILE, SKILL_NAME_RE, resolveWorkflowSkillPaths, skillArgs, writeWorkflowSkillArgs, readWorkflowSkillArgs };

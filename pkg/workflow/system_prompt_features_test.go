@@ -64,6 +64,7 @@ Say hello.
 	assert.Contains(t, lock, systemPromptAgentMode)
 	assert.Contains(t, lock, `system_prompt_skills.cjs" install`)
 	assert.Contains(t, lock, `system_prompt_skills.cjs" verify-clean`)
+	assert.Contains(t, lock, `pi_runtime.cjs" ) && if [ "$GH_AW_SYSTEM_PROMPT_MODE" = lazy ]; then export GH_AW_PI_SYSTEM_PROMPT="${RUNNER_TEMP}/gh-aw/trusted-system-prompt/system-prompt.md"; fi && cat`, "Pi must not start after a failed runtime integrity check")
 	assert.Equal(t, 1, strings.Count(lock, mode))
 }
 

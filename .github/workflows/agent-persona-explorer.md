@@ -62,6 +62,7 @@ imports:
   - shared/graders.md
 features:
   gh-aw-detection: true
+  system-prompt: ${{ vars.AW_SYSTEM_PROMPT_MODE || 'eager' }}
 evals:
   - id: personas_generated
     question: Did the agent generate software personas for exploring skill-guided behavior?

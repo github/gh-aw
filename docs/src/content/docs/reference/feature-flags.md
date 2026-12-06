@@ -27,7 +27,7 @@ features:
 
 Set `AW_SYSTEM_PROMPT_MODE` to `lazy` for the experimental runs. After the initial compilation, changing the variable does not change the lock file. Invalid literals fail compilation; an expression that resolves to anything other than `eager` or `lazy` fails setup.
 
-Lazy is experimental and currently limited to the pinned bare Pi CLI with standard Docker AWF settings and XPIA enabled. Custom setup, engine extensions, skill or agent imports, and custom mounts are unsupported. Setup stops rather than running with unverified isolation. Workflows that omit the feature still use the legacy eager assembly path.
+Lazy is experimental and currently limited to the pinned bare Pi CLI with standard Docker AWF settings and XPIA enabled. Inline sub-agents and inline skills, including those from imports, are supported. External `skills:` references, custom setup, engine extensions, and custom mounts are unsupported. Setup stops rather than running with unverified isolation. Workflows that omit the feature still use the legacy eager assembly path.
 
 ### Rendering and isolation
 
@@ -38,6 +38,8 @@ For new instructions, add a packaged Markdown template under `actions/setup/md/`
 The lazy prompt puts the XPIA trust boundary first. For workflows with GitHub context, it includes validated run identity and triggering-item facts. The routing table names the configured read and write transports, comment operation, and available completion and blocker signals. It includes the runner scratch path and, when enabled, the comment-memory path pattern. Detailed instructions and checkout paths stay in the skills.
 
 Activation hands the generated files to the agent job and passes the SHA-256 manifest digest separately as a job output. Trusted setup verifies and moves the bundle outside the checkout and agent-writable staging area. Before Pi starts, setup rejects writable mounts, aliases and replaceable mount ancestors, then passes explicit `--skill` paths with ambient discovery disabled. Trusted cleanup verifies the digest and file inventory after execution. The generated source directory is outside Git and agent artifact collection roots; this does not prevent an agent from transcribing content it can read.
+
+Managed Pi sub-agents inherit the lazy system prompt and explicit skill registrations. Setup snapshots the workflow's extracted inline skills in a separate read-only directory, with generated Pi metadata. They remain workflow instructions, not AW guidance, and cannot use the reserved `aw-` namespace.
 
 Actions step debug logging (`ACTIONS_STEP_DEBUG=true`) includes `system_prompt` diagnostics for the runtime renderer: the resolved mode, aggregate counts, and fixed failure categories. These diagnostics omit rendered text, environment and event values, configured names, paths, and content fingerprints. For the local renderer, set `NODE_DEBUG=gh-aw-system-prompt` to enable the same render diagnostics on stderr.
 

@@ -7,9 +7,10 @@ import { PassThrough } from "node:stream";
 
 const { default: extension, subagentArgs, runPiSubagent } = await import("./pi_subagent_extension.cjs");
 const { writeInlineSubAgents } = await import("./extract_inline_sub_agents.cjs");
-const { stagePiArtifacts } = await import("./pi_runtime.cjs");
+const { preparePiRuntime, stagePiArtifacts } = await import("./pi_runtime.cjs");
 const { preparePiSubagents } = await import("./pi_subagent_config.cjs");
 const { prepareMarkdownFixtures } = await import("../../../scripts/markdown_metadata_test_adapter.cjs");
+const { writeBundle } = await import("./system_prompt_skills.cjs");
 let dir;
 const agent = { name: "reader", description: "Read facts", prompt: "Read only.", declaredModel: "small", modelId: "claude-haiku-4.5", model: "aw-gateway/claude-haiku-4.5", tools: ["read"] };
 
@@ -107,6 +108,52 @@ describe("Pi managed delegation", () => {
     fs.writeFileSync(path.join(dir, "workflow-skill-args"), `--skill\n${skillPath}\n`);
     const args = subagentArgs(agent, "/trusted/system.txt");
     expect(args.slice(0, 8)).toEqual(["--print", "--mode", "json", "--no-session", "--no-approve", "--no-skills", "--skill", skillPath]);
+  });
+
+  it("gives bare Pi and its lazy child the same protected skills without trusting the mutable args list after launch", async () => {
+    const runnerTemp = fs.realpathSync(dir);
+    const mounted = path.join(runnerTemp, "gh-aw");
+    const bundle = path.join(mounted, "trusted-system-prompt");
+    const workflow = path.join(mounted, "pi-lazy-workflow-skills/reporting");
+    fs.mkdirSync(workflow, { recursive: true });
+    const skill = { name: "aw-xpia", content: "---\nname: aw-xpia\n---\nTrust boundary." };
+    const systemPrompt = "Lazy system guidance.";
+    const manifestDigest = writeBundle(bundle, { mode: "lazy", content: systemPrompt, skills: [skill] });
+    const systemPath = path.join(bundle, "system-prompt.md");
+    const workflowSkill = path.join(workflow, "SKILL.md");
+    const awSkill = path.join(bundle, "skills/aw-xpia/SKILL.md");
+    fs.writeFileSync(workflowSkill, "Reporting instructions.");
+    vi.stubEnv("RUNNER_TEMP", runnerTemp);
+    vi.stubEnv("GH_AW_PI_BARE", "true");
+    vi.stubEnv("GH_AW_PI_STAGING_DIR", path.join(dir, "staging"));
+    vi.stubEnv("GH_AW_SYSTEM_PROMPT_MODE", "lazy");
+    vi.stubEnv("GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", manifestDigest);
+    vi.stubEnv("GH_AW_PI_SYSTEM_PROMPT", systemPath);
+    vi.stubEnv("GH_AW_PI_SUBAGENT_ARGS", '["--no-skills"]');
+    const read = fs.readFileSync;
+    vi.spyOn(fs, "readFileSync").mockImplementation((file, ...args) => {
+      if (file === "/proc/self/mountinfo") return `1 0 0:1 / / rw - overlay overlay rw\n2 1 8:1 /runner/gh-aw ${mounted} ro - ext4 /dev/root rw`;
+      if (file === "/proc/self/status") return "CapBnd:\t0000000000000000\n";
+      if (file === "/tmp/gh-aw/aw-prompts/system.txt") return systemPrompt;
+      return read(file, ...args);
+    });
+    vi.spyOn(fs, "accessSync").mockImplementation(() => {
+      throw Object.assign(new Error("Read-only fixture"), { code: "EROFS" });
+    });
+    expect(preparePiRuntime({}).skillPaths).toEqual([awSkill, workflowSkill]);
+    fs.writeFileSync(path.join(dir, "workflow-skill-args"), "--skill\n/untrusted/aw-xpia/SKILL.md\n");
+    const launch = launcher();
+    const capture = (...args) => {
+      const childPrompt = args[1].at(-1);
+      expect(fs.readFileSync(childPrompt, "utf8")).toContain(`${systemPrompt}\n\n${agent.prompt}`);
+      expect(args[1].slice(0, 5)).toEqual(["--no-skills", "--skill", awSkill, "--skill", workflowSkill]);
+      return launch(...args);
+    };
+    await runPiSubagent(agent, "Format the report.", { cwd: dir }, undefined, capture, path.join(dir, "pi"));
+    expect(launch).toHaveBeenCalledOnce();
+    fs.unlinkSync(awSkill);
+    fs.writeFileSync(awSkill, "Changed AW guidance.");
+    expect(() => subagentArgs(agent, systemPath)).toThrow("AW system skill integrity mismatch");
   });
 
   it("returns the child's answer and records alias and concrete model attribution", async () => {

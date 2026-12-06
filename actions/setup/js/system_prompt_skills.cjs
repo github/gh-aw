@@ -5,9 +5,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { digest, skillName } = require("./system_prompt.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
+const { resolveWorkflowSkillPaths, SKILL_NAME_RE } = require("./pi_workflow_skills.cjs");
 
 const HANDOFF_DIR = "/tmp/gh-aw/system-prompt-handoff";
 const PROTECTED_SUBDIR = "gh-aw/trusted-system-prompt";
+const PI_STAGING_DIR = "/tmp/gh-aw/.pi";
+const WORKFLOW_SKILLS_SUBDIR = "pi-lazy-workflow-skills";
 const ISOLATION = "pi-bare-awf-docker";
 const manifestFile = "manifest.json";
 
@@ -123,12 +126,51 @@ function installBundle(env, source = HANDOFF_DIR) {
   fs.rmSync(source, { recursive: true });
 }
 
+/** @param {string} directory */
+function installedWorkflowSkillPaths(directory) {
+  assertPlain(directory, true);
+  if (fs.realpathSync(directory) !== directory) throw new Error("Pi workflow skill storage has a symlinked parent");
+  return fs
+    .readdirSync(directory)
+    .map(name => {
+      if (!SKILL_NAME_RE.test(name) || name.startsWith("aw-")) throw new Error("Invalid lazy Pi workflow skill name");
+      const folder = path.join(directory, name);
+      assertPlain(folder, true);
+      const file = path.join(folder, "SKILL.md");
+      assertPlain(file);
+      return file;
+    })
+    .sort();
+}
+
+/**
+ * Snapshot only activation-declared skills, separately from AW guidance. Pi
+ * requires a description even for --skill; use fixed metadata, not skill text.
+ * @param {string} directory
+ * @param {string} [staging]
+ */
+function installWorkflowSkills(directory, staging = PI_STAGING_DIR) {
+  fs.mkdirSync(directory, { mode: 0o700 });
+  for (const source of resolveWorkflowSkillPaths(staging, staging, true)) {
+    const name = path.basename(path.dirname(source));
+    if (name.startsWith("aw-")) throw new Error("Pi workflow skill names beginning with aw- are reserved for AW");
+    if (fs.realpathSync(source) !== source) throw new Error("Staged Pi workflow skill has a symlinked parent");
+    assertPlain(source);
+    const folder = path.join(directory, name);
+    fs.mkdirSync(folder, { mode: 0o700 });
+    const metadata = { name, description: `Workflow instructions for ${name}. Use when directed by the workflow or delegated task.` };
+    fs.writeFileSync(path.join(folder, "SKILL.md"), `---\n${JSON.stringify(metadata)}\n---\n${fs.readFileSync(source, "utf8")}`, { flag: "wx", mode: 0o444 });
+  }
+}
+
 /** @param {NodeJS.ProcessEnv} env */
-function nativeSkillPaths(env) {
-  if (env.GH_AW_SYSTEM_PROMPT_MODE === undefined) return [];
-  if (resolveInstalledMode(env) === "eager") return [];
+function lazyPiSkillPaths(env) {
   const directory = protectedDirectory(env);
-  assertReadOnlyMount(directory, fs.readFileSync("/proc/self/mountinfo", "utf8"));
+  const workflowDirectory = path.join(path.dirname(directory), WORKFLOW_SKILLS_SUBDIR);
+  const mountInfo = fs.readFileSync("/proc/self/mountinfo", "utf8");
+  assertReadOnlyMount(directory, mountInfo);
+  // Both trees share the same checked parent, but neither may have nested mounts.
+  assertReadOnlyMount(workflowDirectory, mountInfo);
   const capabilities = /^CapBnd:\s+([0-9a-f]+)$/m.exec(fs.readFileSync("/proc/self/status", "utf8"));
   if (!capabilities || BigInt("0x" + capabilities[1]) & (1n << 21n)) {
     throw new Error("Lazy system prompts require a sandbox without CAP_SYS_ADMIN");
@@ -144,7 +186,8 @@ function nativeSkillPaths(env) {
     }
     throw new Error("Lazy system prompt storage has a writable mount ancestor");
   }
-  return verifyBundle(directory, env.GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256 ?? "").map(({ name }) => path.join(directory, "skills", name, "SKILL.md"));
+  const trusted = verifyBundle(directory, env.GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256 ?? "").map(({ name }) => path.join(directory, "skills", name, "SKILL.md"));
+  return [...trusted, ...installedWorkflowSkillPaths(workflowDirectory)];
 }
 
 /** @param {NodeJS.ProcessEnv} env */
@@ -167,11 +210,14 @@ function recordSystemPrompt(mode, file = "/tmp/gh-aw/aw_info.json") {
 function main(operation, env = process.env) {
   if (resolveInstalledMode(env) !== "lazy") return;
   const directory = protectedDirectory(env);
+  const workflowDirectory = path.join(path.dirname(directory), WORKFLOW_SKILLS_SUBDIR);
   if (operation === "install") {
     installBundle(env);
+    installWorkflowSkills(workflowDirectory);
   } else if (operation === "verify-clean") {
     verifyBundle(directory, env.GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256 ?? "");
     fs.rmSync(directory, { recursive: true });
+    fs.rmSync(workflowDirectory, { recursive: true });
   } else {
     throw new Error("Unknown AW system prompt skill operation");
   }
@@ -193,4 +239,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { HANDOFF_DIR, ISOLATION, writeBundle, verifyBundle, installBundle, nativeSkillPaths, verifySystemPrompt, assertReadOnlyMount, recordSystemPrompt };
+module.exports = { HANDOFF_DIR, ISOLATION, writeBundle, verifyBundle, installBundle, installWorkflowSkills, lazyPiSkillPaths, resolveInstalledMode, verifySystemPrompt, assertReadOnlyMount, recordSystemPrompt };

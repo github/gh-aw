@@ -14,8 +14,9 @@ Add [`features.system-prompt`](../src/content/docs/reference/feature-flags.md#sy
 
 - Accept a literal mode or a whole GitHub Actions expression, such as `${{ vars.AW_SYSTEM_PROMPT_MODE || 'eager' }}`. Invalid literals fail compilation; an invalid resolved value fails setup rather than falling back silently. The compiler passes a base64-encoded JSON projection of workflow capabilities, not the full execution or credential configuration. The renderer reads explicit runtime inputs and templates under `actions/setup/md/`.
 - Keep the XPIA boundary in the lazy system message. Include validated GitHub run and triggering-item identifiers where applicable, plus the configured read and safe-output transports and first-action cues. Register detailed guidance as native skills rather than making the agent read a skill to discover which operation or target applies.
-- Admit lazy only for the pinned, managed bare Pi CLI under standard Docker AWF isolation with XPIA enabled. Custom setup, engine extensions, skill imports, and custom mounts are examples of unsupported configurations; setup rejects a resolved `lazy` mode rather than weakening isolation.
+- Admit lazy only for the pinned, managed bare Pi CLI under standard Docker AWF isolation with XPIA enabled. Custom setup, engine extensions, external `skills:` references, and custom mounts are unsupported; setup rejects a resolved `lazy` mode rather than weakening isolation.
 - Pass the SHA-256 manifest digest separately as an activation job output. Trusted setup verifies the prompt and skill bundle and moves it outside the checkout and writable staging. Before launching Pi with explicit `--skill` paths and ambient discovery disabled, the runtime checks the read-only mount and rejects writable aliases or ancestors, then verifies the bundle. Cleanup checks its integrity and inventory again.
+- Keep workflow inline skills, including imported inline skills, in a separate read-only directory with names outside the reserved `aw-` namespace. Managed inline sub-agents inherit the lazy system prompt and both explicit skill lists without enabling ambient discovery.
 
 ## Alternatives Considered
 

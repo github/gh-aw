@@ -206,7 +206,6 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
     core.info("========================================");
     const hasAgentMarkers = /^##[ \t]+agent:[ \t]+`[a-z]/m.test(content);
     if (hasAgentMarkers) {
-      if (process.env.GH_AW_SYSTEM_PROMPT_MODE === "lazy") throw new Error("Lazy system prompts do not yet support inline agents");
       const beforeExtraction = content.length;
       // Write agents to /tmp/gh-aw/<engine-dir>/ so the files are included in the
       // activation artifact and available to the downstream agent job.
@@ -227,7 +226,6 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
     core.info("========================================");
     const hasSkillMarkers = /^##[ \t]+skill:[ \t]+`[a-z]/m.test(content);
     if (hasSkillMarkers) {
-      if (process.env.GH_AW_SYSTEM_PROMPT_MODE === "lazy") throw new Error("Lazy system prompts do not yet support inline skills");
       const beforeExtraction = content.length;
       const engineId = process.env.GH_AW_ENGINE_ID || "";
       content = writeInlineSkills(content, workspaceDir, artifactRoot, engineId, restoreArtifact);

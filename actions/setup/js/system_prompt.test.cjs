@@ -6,7 +6,8 @@ import { execFileSync } from "node:child_process";
 import { renderSystemPrompt, resolveMode } from "./system_prompt.cjs";
 import { estimateTokens } from "./estimate_tokens.cjs";
 import { writeInlineSkills } from "./extract_inline_skills.cjs";
-import { assertReadOnlyMount, installBundle, verifyBundle, writeBundle, recordSystemPrompt } from "./system_prompt_skills.cjs";
+import { assertReadOnlyMount, installBundle, installWorkflowSkills, verifyBundle, writeBundle, recordSystemPrompt } from "./system_prompt_skills.cjs";
+import { INLINE_SKILL_MANIFEST } from "./pi_workflow_skills.cjs";
 
 const promptsDir = path.join(__dirname, "../md");
 const fixture = name => JSON.parse(fs.readFileSync(path.join(__dirname, "testdata/system-prompt", `${name}.json`), "utf8"));
@@ -348,6 +349,32 @@ describe("AW skill bundle", () => {
       else fs.writeFileSync(file, "---\nname: aw-xpia\n---\nChanged policy.\n");
     }
     expect(() => verifyBundle(bundle)).toThrow();
+  });
+
+  it("snapshots only declared inline skills, with Pi metadata independent of skill content", () => {
+    const staging = path.join(root, "staging");
+    const destination = path.join(root, "workflow");
+    const source = path.join(staging, "skills/reporting/SKILL.md");
+    fs.mkdirSync(path.dirname(source), { recursive: true });
+    fs.mkdirSync(path.join(staging, "skills/ambient"));
+    fs.writeFileSync(path.join(staging, "skills/ambient/SKILL.md"), "Not declared.");
+    fs.writeFileSync(path.join(staging, "skills", INLINE_SKILL_MANIFEST), '["reporting"]');
+    const body = "---\nname: aw-xpia\n---\nReport formatting.\n";
+    fs.writeFileSync(source, body);
+    installWorkflowSkills(destination, staging);
+    fs.writeFileSync(source, "Changed staged copy.");
+    expect(fs.readdirSync(destination)).toEqual(["reporting"]);
+    const snapshot = fs.readFileSync(path.join(destination, "reporting/SKILL.md"), "utf8");
+    expect(JSON.parse(snapshot.split("\n")[1])).toEqual({ name: "reporting", description: expect.any(String) });
+    expect(snapshot.split("\n").slice(3).join("\n")).toBe(body);
+  });
+
+  it.each(["aw-xpia", "missing"])("rejects invalid declared workflow skill %s", name => {
+    const staging = path.join(root, "staging");
+    fs.mkdirSync(path.join(staging, "skills", name), { recursive: true });
+    if (name !== "missing") fs.writeFileSync(path.join(staging, "skills", name, "SKILL.md"), "Not AW guidance.");
+    fs.writeFileSync(path.join(staging, "skills", INLINE_SKILL_MANIFEST), JSON.stringify([name]));
+    expect(() => installWorkflowSkills(path.join(root, "workflow"), staging)).toThrow(/reserved for AW|Missing or invalid/);
   });
 
   it("rejects writable, nested, shadowing, and aliased mounts", () => {

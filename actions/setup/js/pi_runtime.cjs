@@ -9,7 +9,7 @@ const { canonicalProviderName } = require("./provider_names.cjs");
 const { writeSecureOutput } = require("./convert_gateway_config_shared.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { INLINE_SKILL_MANIFEST, resolveWorkflowSkillPaths, writeWorkflowSkillArgs } = require("./pi_workflow_skills.cjs");
-const { nativeSkillPaths, verifySystemPrompt } = require("./system_prompt_skills.cjs");
+const { lazyPiSkillPaths, resolveInstalledMode, verifySystemPrompt } = require("./system_prompt_skills.cjs");
 const { openPiDurableSession } = require("./durable_native_session.cjs");
 const PI_MAX_EFFORT_MIN_VERSION = require("./model_routing_engines.json").engines.pi.effort_min_versions.max;
 
@@ -242,9 +242,11 @@ function resolvePiMainThinkingLevel(options) {
 }
 
 function preparePiRuntime(config = parsePiConfig()) {
-  const trustedSkills = nativeSkillPaths(process.env);
-  if (trustedSkills.length && process.env.GH_AW_PI_BARE !== "true") throw new Error("Lazy system prompts require Pi bare mode");
-  if (trustedSkills.length) verifySystemPrompt(process.env);
+  const bare = process.env.GH_AW_PI_BARE === "true";
+  const lazy = process.env.GH_AW_SYSTEM_PROMPT_MODE !== undefined && resolveInstalledMode(process.env) === "lazy";
+  if (lazy && !bare) throw new Error("Lazy system prompts require Pi bare mode");
+  const lazySkills = lazy ? lazyPiSkillPaths(process.env) : [];
+  if (lazy) verifySystemPrompt(process.env);
   const durableSession = openPiDurableSession();
   const agentDir = process.env.PI_CODING_AGENT_DIR || DEFAULT_AGENT_DIR;
   const routed = process.env.GH_AW_MODEL_ROUTING === "1";
@@ -302,9 +304,7 @@ function preparePiRuntime(config = parsePiConfig()) {
 
   stagePiArtifacts(agentDir);
   // Bare mode disables skill discovery; explicitly load only the inline skills activation staged.
-  const skillPaths = process.env.GH_AW_PI_BARE === "true" ? resolveWorkflowSkillPaths(agentDir) : [];
-  if (trustedSkills.length && skillPaths.length) throw new Error("Lazy system prompts do not support additional Pi skill registrations");
-  skillPaths.push(...trustedSkills);
+  const skillPaths = lazy ? lazySkills : bare ? resolveWorkflowSkillPaths(agentDir) : [];
   writeWorkflowSkillArgs(agentDir, skillPaths);
   return { agentDir, settings, config, routingSelection, tierSelection: routed ? null : persistedSelection, skillPaths, durableSession };
 }
