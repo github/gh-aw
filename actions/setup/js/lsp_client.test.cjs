@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { collectLspEvidence, openLspProject } = require("./lsp_client.cjs");
+const { collectLspEvidence, openLspProject, startLspEvidenceSession } = require("./lsp_client.cjs");
 const uri = "file:///workspace/sample.fake";
 const foreignUri = "file:///outside/secret.fake";
 const text = "  🐙 fn\r\ncall()";
@@ -21,6 +21,7 @@ function mockServer({ uri, foreignUri, text, legend, mode }) {
   let methodPhase = 0;
   let remaining = 4;
   let delayedSymbols;
+  let openDocument;
   const range = (line, start, end) => ({ start: { line, character: start }, end: { line, character: end } });
   const frame = message => {
     const payload = Buffer.from(JSON.stringify({ jsonrpc: "2.0", ...message }));
@@ -49,6 +50,7 @@ function mockServer({ uri, foreignUri, text, legend, mode }) {
         return process.stdout.write(Buffer.concat(Array.from({ length: 513 }, () => frame({ method: "$/progress", params: {} }))));
       }
       const capabilities = { documentSymbolProvider: true, selectionRangeProvider: {}, referencesProvider: true, semanticTokensProvider: { full: { delta: true }, legend } };
+      if (mode === "reuse") return reply(id, { capabilities: { documentSymbolProvider: true } });
       if (mode === "non-utf16") capabilities.positionEncoding = "utf-8";
       if (mode === "mixed-coverage") {
         delete capabilities.referencesProvider;
@@ -57,6 +59,29 @@ function mockServer({ uri, foreignUri, text, legend, mode }) {
       return reply(id, { capabilities });
     }
     if (method === "initialized") return assert.equal(methodPhase++, 1);
+    if (mode === "reuse") {
+      if (method === "textDocument/didOpen") {
+        assert.equal(openDocument, undefined);
+        openDocument = params.textDocument;
+        return;
+      }
+      if (method === "textDocument/documentSymbol") {
+        assert.equal(params.textDocument.uri, openDocument.uri);
+        const span = range(0, 0, openDocument.text.length);
+        return reply(id, [{ name: openDocument.text, kind: 12, range: span, selectionRange: span }]);
+      }
+      if (method === "textDocument/didClose") {
+        assert.equal(params.textDocument.uri, openDocument.uri);
+        openDocument = undefined;
+        return;
+      }
+      if (method === "shutdown") {
+        assert.equal(openDocument, undefined);
+        return reply(id, null);
+      }
+      if (method === "exit") return process.exit(0);
+      assert.fail("Unexpected reusable-session method");
+    }
     if (method === "textDocument/didOpen") {
       assert.equal(methodPhase++, 2);
       assert.notEqual(mode, "non-utf16");
@@ -173,6 +198,23 @@ describe("collectLspEvidence", () => {
       references: [{ uri, range: range(1, 0, 4) }],
       coverage: allCollected,
     });
+  });
+
+  it("initializes once and opens and closes distinct documents within the same server", async () => {
+    const session = startLspEvidenceSession({ command: process.execPath, args: ["-e", `(${mockServer.toString()})(${JSON.stringify({ mode: "reuse" })})`] });
+    try {
+      for (const [name, extension] of [
+        ["first", "ts"],
+        ["second", "js"],
+      ]) {
+        const evidence = await session.collect({ uri: `file:///tmp/${name}.${extension}`, languageId: extension === "ts" ? "typescript" : "javascript", text: name });
+        expect(evidence.symbols.map(symbol => symbol.name)).toEqual([name]);
+        expect(session.alive()).toBe(true);
+      }
+    } finally {
+      await session.close();
+    }
+    expect(session.alive()).toBe(false);
   });
 
   it("distinguishes unsupported capabilities from malformed or failed feature responses", async () => {
