@@ -1,19 +1,6 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/constants"
-
-const (
-	markdownLSPVersion = "2026-02-08"
-	markdownLSPBinDir  = constants.GhAwRootDirShell + "/engine-cli/markdown-lsp/bin"
-)
-
-func generateMarkdownLSPInstallStep(name string, isolated bool, pin *lspMarksmanPin) GitHubActionStep {
-	binDir := markdownLSPBinDir
-	if isolated {
-		binDir = lspAnalysisDir + "/bin"
-	}
-	return generateMarksmanInstallStep(name, binDir, pin)
-}
+const markdownLSPVersion = "2026-02-08"
 
 // generateMarksmanInstallStep downloads the pinned Marksman release into binDir after a per-platform SHA-256 check.
 func generateMarksmanInstallStep(name, binDir string, pin *lspMarksmanPin) GitHubActionStep {
@@ -58,11 +45,4 @@ func generateMarksmanInstallStep(name, binDir string, pin *lspMarksmanPin) GitHu
 		`          mkdir -p "` + binDir + `"`,
 		`          install -m 0755 "$download" "` + binDir + `/marksman"`,
 	}
-}
-
-func prependMarkdownLSPPath(data *WorkflowData, command string) string {
-	if _, ok := NewLSPManager(data.LSP).servers["markdown"]; ok {
-		return `export PATH="` + markdownLSPBinDir + `:$PATH" && ` + command
-	}
-	return command
 }

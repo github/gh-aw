@@ -1004,7 +1004,7 @@ A compact syntax for label-based triggers: `on: issue labeled bug` or `on: pull_
 
 ### LSP (`tools.lsp`)
 
-Shared Language Server Protocol (LSP) configuration for agent code intelligence, post-agent structural diff evidence, or both. Native agent integration currently requires Copilot. Structural analysis is independent of native engine support. The legacy top-level `lsp:` field remains compatible; `gh aw fix` migrates it.
+Shared Language Server Protocol (LSP) configuration for read-only symbol tools, post-agent structural diff evidence, or both. Neither consumer requires Copilot.
 
 See [Language Server Protocol](/gh-aw/reference/tools/#language-server-protocol-lsp) and [Structural diff evidence](/gh-aw/explanation/structural-diffs/).
 

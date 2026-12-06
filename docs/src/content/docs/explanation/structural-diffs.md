@@ -24,7 +24,7 @@ The report is `partial` if any evidence type is unsupported, missing, or only pa
 
 For Python, Pyright analyzes `.py` and `.pyi` snapshots without a Python interpreter, project configuration, or installed project packages. It provides document symbols but does not advertise semantic tokens or selection ranges in this mode.
 
-Java is available for native agent LSP only. Eclipse JDT LS can return symbols for standalone files, but Java structural diffs are disabled until its syntax-only mode is verified in the bounded offline analysis container. No Java source snapshots are captured or transferred for structural analysis.
+Java is available through read-only symbol MCP, not structural diffs. No Java source snapshots are captured or transferred for structural analysis.
 
 For `.md` and `.markdown`, Marksman supplies heading symbols from the document snapshot. Analysis does not follow links, load project configuration, render Markdown, or interpret fenced code as another language. Edits without usable structural evidence use textual fallback.
 

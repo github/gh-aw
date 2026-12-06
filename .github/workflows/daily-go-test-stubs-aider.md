@@ -26,7 +26,6 @@ runtimes:
     version: "1.27.4"
 tools:
   lsp:
-    agent: false
     mcp: true
     languages: [go]
   edit:

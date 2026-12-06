@@ -54,10 +54,9 @@ const realServers = [
     addition: "privateFixtureSymbol:\n  value: 2\n",
   },
   {
-    // The compiled native install uses the runner's rustup toolchain.
     languageId: "rust",
     variable: "GH_AW_TEST_RUST_ANALYZER",
-    version: /^rust-analyzer \d+\.\d+\.\d+ \(/,
+    version: /^rust-analyzer (?:\d+\.\d+\.\d+|2026-11-30)\b/,
     args: [],
     versionArg: "--version",
     file: "sample.rs",

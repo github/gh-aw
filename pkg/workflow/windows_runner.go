@@ -346,19 +346,6 @@ func rewriteWindowsArtifactPathLine(line string) string {
 	return indent + constants.GhAwRootDir + strings.TrimPrefix(path, constants.TmpGhAwDir) + newline
 }
 
-// Render before the installer is combined with workflow-authored steps, which
-// must not opt in to forwarding credentials through a YAML marker or step name.
-func renderWindowsTypeScriptLSPInstallStep(step GitHubActionStep) GitHubActionStep {
-	rendered := renderWindowsPOSIXRunStep(strings.Join(step, "\n")+"\n", []string{
-		"NPM_CONFIG_REGISTRY", "NPM_CONFIG_USERCONFIG", "NODE_AUTH_TOKEN",
-	})
-	var lines GitHubActionStep
-	for line := range strings.Lines(rendered) {
-		lines = append(lines, strings.TrimRight(line, "\r\n"))
-	}
-	return lines
-}
-
 func renderWindowsPOSIXRunStep(step string, additionalEnvironmentVariables []string) string {
 	fields, ok := parseWindowsStep(step)
 	if !ok {

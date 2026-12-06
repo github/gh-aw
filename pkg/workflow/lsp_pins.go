@@ -8,7 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
-// LSPInstallPins overrides trusted built-in assets, independently of native server commands.
+// LSPInstallPins overrides trusted built-in assets for the isolated consumers.
 type LSPInstallPins struct {
 	Image      *lspReleasePin  `json:"image,omitempty" yaml:"image,omitempty"`
 	Java       *lspReleasePin  `json:"java,omitempty" yaml:"java,omitempty"`
@@ -34,7 +34,10 @@ var (
 	lspMarksmanVersionPattern = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
 )
 
-func (pins LSPInstallPins) validate(builtins map[string]LSPServerConfig, agent, mcp, analysis bool) error {
+func (pins LSPInstallPins) validate(builtins map[string]LSPServerConfig, mcp, analysis bool) error {
+	_, java := builtins["java"]
+	_, typescript := builtins["typescript"]
+	_, markdown := builtins["markdown"]
 	for _, entry := range []struct {
 		name           string
 		pin            *lspReleasePin
@@ -42,8 +45,8 @@ func (pins LSPInstallPins) validate(builtins map[string]LSPServerConfig, agent, 
 		selected       bool
 	}{
 		{"image", pins.Image, lspNodeTagPattern, mcp || analysis},
-		{"java", pins.Java, lspJDTVersionPattern, agent && builtins["java"].Command != ""},
-		{"typescript", pins.TypeScript, lspNpmVersionPattern, (agent || mcp || analysis) && builtins["typescript"].Command != ""},
+		{"java", pins.Java, lspJDTVersionPattern, mcp && java},
+		{"typescript", pins.TypeScript, lspNpmVersionPattern, (mcp || analysis) && typescript},
 	} {
 		if entry.pin == nil {
 			continue
@@ -57,7 +60,7 @@ func (pins LSPInstallPins) validate(builtins map[string]LSPServerConfig, agent, 
 		}
 	}
 	if pin := pins.Markdown; pin != nil {
-		if builtins["markdown"].Command == "" || (!agent && !mcp && !analysis) {
+		if !markdown || (!mcp && !analysis) {
 			return errors.New("tools.lsp.pins.markdown requires the built-in Markdown LSP")
 		}
 		if !lspMarksmanVersionPattern.MatchString(pin.Version) || len(pin.SHA256) == 0 {

@@ -21,7 +21,7 @@ var lspMCPTools = []string{"list_symbols", "get_symbol", "find_symbol", "find_re
 // lspMCPLanguageList names the tools.lsp.languages values that tools.lsp.mcp supports.
 const lspMCPLanguageList = "csharp, go, java, javascript, markdown, python, rust, typescript, or yaml"
 
-// goplsVersion pins gopls for native, structural, and read-only MCP Go backends. It must build with the default Go toolchain.
+// goplsVersion pins gopls for structural analysis and read-only MCP. It must build with the default Go toolchain.
 const goplsVersion = "0.24.0"
 const goplsMCPDir = constants.GhAwRootDirShell + "/lsp-mcp/go"
 
@@ -83,7 +83,7 @@ var lspMCPBackends = map[string]lspMCPBackend{
 		RuntimeFiles: []string{"lsp_mcp_typescript.cjs"},
 		Mounts:       func(*WorkflowData) []string { return []string{typescriptLSPDir + ":/typescript:ro"} },
 		InstallSteps: func(data *WorkflowData) []GitHubActionStep {
-			return NewLSPManager(map[string]LSPServerConfig{"typescript": {}}).generateInstallSteps(nil, false, data.lspPins)
+			return []GitHubActionStep{appendNpmLSPInstallPolicy(generateTypeScriptLSPInstallStep(data.lspPins.TypeScript), false, true)}
 		},
 		// Snapshot queries can start a second language server while the workspace server is resident.
 		MemoryMB: 1024,
@@ -221,16 +221,11 @@ func validateLSPMCPWorkflow(data *WorkflowData) error {
 	return nil
 }
 
-func agentLSPInstallSteps(data *WorkflowData) []GitHubActionStep {
-	manager := NewLSPManager(data.LSP)
+func lspMCPInstallSteps(data *WorkflowData) []GitHubActionStep {
 	if len(data.lspMCPExtensions) == 0 {
-		return manager.GenerateInstallSteps(data)
+		return nil
 	}
-	// The pinned MCP TypeScript install also serves the agent's TypeScript server.
-	if slices.Contains(data.lspMCPBackends, "typescript") {
-		delete(manager.servers, "typescript")
-	}
-	steps := manager.GenerateInstallSteps(data)
+	var steps []GitHubActionStep
 	for _, backend := range enabledLSPMCPBackends(data) {
 		steps = append(steps, backend.InstallSteps(data)...)
 	}

@@ -13,13 +13,11 @@ import (
 
 // LSPToolConfig configures language servers and their consumers under tools.lsp.
 type LSPToolConfig struct {
-	Languages       []string                   `json:"languages,omitempty" yaml:"languages,omitempty"`
-	Agent           *bool                      `json:"agent,omitempty" yaml:"agent,omitempty"`
-	MCP             bool                       `json:"mcp,omitempty" yaml:"mcp,omitempty"`
-	StructuralDiffs *bool                      `json:"structural-diffs,omitempty" yaml:"structural-diffs,omitempty"`
-	StructuralDiff  *LSPStructuralDiffConfig   `json:"structural-diff,omitempty" yaml:"structural-diff,omitempty"`
-	Servers         map[string]LSPServerConfig `json:"servers,omitempty" yaml:"servers,omitempty"`
-	Pins            LSPInstallPins             `json:"pins,omitzero" yaml:"pins,omitempty"`
+	Languages       []string                 `json:"languages,omitempty" yaml:"languages,omitempty"`
+	MCP             bool                     `json:"mcp,omitempty" yaml:"mcp,omitempty"`
+	StructuralDiffs *bool                    `json:"structural-diffs,omitempty" yaml:"structural-diffs,omitempty"`
+	StructuralDiff  *LSPStructuralDiffConfig `json:"structural-diff,omitempty" yaml:"structural-diff,omitempty"`
+	Pins            LSPInstallPins           `json:"pins,omitzero" yaml:"pins,omitempty"`
 }
 
 // LSPStructuralDiffConfig enables structural diffs and filters snapshot paths.
@@ -29,38 +27,57 @@ type LSPStructuralDiffConfig struct {
 }
 
 type resolvedWorkflowLSP struct {
-	agentServers        map[string]LSPServerConfig
 	analysisServers     map[string]LSPServerConfig
 	mcpExtensions       map[string]string
 	mcpBackends         []string
 	structuralDiffs     bool
 	structuralDiffFiles *LSPStructuralDiffConfig
-	agentConfigPath     string
 	pins                LSPInstallPins
 }
 
 func resolveWorkflowLSP(frontmatter map[string]any, tools map[string]any) (resolvedWorkflowLSP, error) {
-	rawLegacy, legacy := frontmatter["lsp"]
+	engine, _ := frontmatter["engine"].(map[string]any)
 	rawTools, configured := tools["lsp"]
-	if legacy && configured {
-		return resolvedWorkflowLSP{}, errors.New("tools.lsp cannot be combined with top-level lsp; use only one declaration")
-	}
-	if legacy {
-		var servers map[string]LSPServerConfig
-		if err := decodeLSPObject("lsp", rawLegacy, &servers); err != nil {
-			return resolvedWorkflowLSP{}, err
-		}
-		return resolvedWorkflowLSP{agentServers: servers, agentConfigPath: "lsp"}, nil
+	if err := validateRemovedLSPFields(frontmatter, engine, rawTools); err != nil {
+		return resolvedWorkflowLSP{}, err
 	}
 	if !configured {
 		return resolvedWorkflowLSP{}, nil
 	}
-
 	var config LSPToolConfig
 	if err := decodeLSPObject("tools.lsp", rawTools, &config); err != nil {
 		return resolvedWorkflowLSP{}, err
 	}
 	return resolveLSPToolConfig(config)
+}
+
+// ValidateLSPToolConfig checks a proposed tools.lsp configuration and its runner.
+func ValidateLSPToolConfig(config map[string]any, runsOn any) error {
+	resolved, err := resolveWorkflowLSP(nil, map[string]any{"lsp": config})
+	if err != nil {
+		return err
+	}
+	if len(resolved.mcpBackends) > 0 {
+		return validateLSPMCPRunner(runsOn, resolved.mcpBackends)
+	}
+	return nil
+}
+
+func validateRemovedLSPFields(frontmatter, engine map[string]any, rawToolsLSP any) error {
+	const migration = "native Copilot LSP was removed; run 'gh aw fix --write' to migrate to read-only tools.lsp.mcp"
+	if _, exists := frontmatter["lsp"]; exists {
+		return fmt.Errorf("top-level lsp: %s", migration)
+	}
+	if _, exists := engine["lsp"]; exists {
+		return fmt.Errorf("engine.lsp: %s", migration)
+	}
+	lsp, _ := rawToolsLSP.(map[string]any)
+	for _, field := range []string{"agent", "servers"} {
+		if _, exists := lsp[field]; exists {
+			return fmt.Errorf("tools.lsp.%s: %s", field, migration)
+		}
+	}
+	return nil
 }
 
 func decodeLSPObject(field string, raw any, target any) error {
@@ -96,7 +113,6 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 	result := resolvedWorkflowLSP{
 		structuralDiffs:     config.StructuralDiff != nil || (config.StructuralDiffs != nil && *config.StructuralDiffs),
 		structuralDiffFiles: config.StructuralDiff,
-		agentConfigPath:     "tools.lsp.servers",
 	}
 	diffField := ""
 	if result.structuralDiffs {
@@ -109,19 +125,13 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 	if err != nil {
 		return resolvedWorkflowLSP{}, err
 	}
-	for _, key := range sliceutil.SortedKeys(builtins) {
-		if lspInstallSpecs[key].AgentUnsupported && !result.structuralDiffs && !config.MCP {
-			return resolvedWorkflowLSP{}, fmt.Errorf("tools.lsp.languages: %q has no native agent LSP server; set tools.lsp.mcp: true or enable tools.lsp.structural-diffs", key)
-		}
+	if len(builtins) > 0 && !result.structuralDiffs && !config.MCP {
+		return resolvedWorkflowLSP{}, errors.New("tools.lsp.languages requires tools.lsp.mcp: true or structural diffs; run 'gh aw fix --write' to migrate legacy native LSP")
 	}
-	agentEnabled := config.Agent == nil || *config.Agent
-	if err := config.Pins.validate(builtins, agentEnabled, config.MCP, result.structuralDiffs); err != nil {
+	if err := config.Pins.validate(builtins, config.MCP, result.structuralDiffs); err != nil {
 		return resolvedWorkflowLSP{}, err
 	}
 	result.pins = config.Pins
-	if !agentEnabled && len(config.Servers) > 0 {
-		return resolvedWorkflowLSP{}, errors.New("tools.lsp.servers requires agent LSP; use tools.lsp.languages to select trusted built-in servers for structural diffs or read-only MCP")
-	}
 	if result.structuralDiffs && len(builtins) == 0 {
 		return resolvedWorkflowLSP{}, fmt.Errorf("%s requires at least one language in tools.lsp.languages", diffField)
 	}
@@ -139,22 +149,7 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 		}
 	}
 	if result.structuralDiffs {
-		result.analysisServers = make(map[string]LSPServerConfig, len(builtins))
-		for key, server := range builtins {
-			spec := lspInstallSpecs[key]
-			server.Command = spec.AnalysisCommand
-			if spec.AnalysisArgs != nil {
-				server.Args = spec.AnalysisArgs
-			}
-			server.Args = slices.Clone(server.Args)
-			server.FileExtensions = maps.Clone(server.FileExtensions)
-			result.analysisServers[key] = server
-		}
-	}
-	if agentEnabled {
-		result.agentServers = maps.Clone(builtins)
-		maps.DeleteFunc(result.agentServers, func(key string, _ LSPServerConfig) bool { return lspInstallSpecs[key].AgentUnsupported })
-		maps.Copy(result.agentServers, NewLSPManager(config.Servers).servers)
+		result.analysisServers = builtins
 	}
 	return result, nil
 }
@@ -212,8 +207,8 @@ func resolveBuiltInLSPServers(languages []string, diffField string) (map[string]
 		server, exists := servers[key]
 		if !exists {
 			server = LSPServerConfig{
-				Command:        spec.Command,
-				Args:           slices.Clone(spec.Args),
+				Command:        spec.AnalysisCommand,
+				Args:           slices.Clone(spec.AnalysisArgs),
 				FileExtensions: make(map[string]string),
 			}
 		}
@@ -226,7 +221,7 @@ func resolveBuiltInLSPServers(languages []string, diffField string) (map[string]
 func supportedLSPLanguages(structuralDiffs bool) string {
 	var languages []string
 	for _, spec := range lspInstallSpecs {
-		if (structuralDiffs && spec.AnalysisCommand == "") || (!structuralDiffs && spec.AgentUnsupported) {
+		if structuralDiffs && spec.AnalysisCommand == "" {
 			continue
 		}
 		languages = slices.AppendSeq(languages, maps.Keys(spec.Languages))

@@ -4,17 +4,6 @@ namespace GhAw.LspIntegration;
 @minLength(1)
 scalar NonemptyString extends string;
 
-model ServerDefinition {
-  command: NonemptyString;
-  args?: string[];
-  @doc("At least one key; values are nonempty LSP language identifiers.")
-  fileExtensions: Record<NonemptyString>;
-  version?: NonemptyString;
-}
-
-@doc("Server keys match ^[a-zA-Z0-9_-]+$. The workflow schema rejects extra fields in each definition.")
-model Servers is Record<ServerDefinition>;
-
 model StructuralDiffOptions {
   @doc("Checkout-relative Git globs. An empty or omitted list admits all eligible paths.")
   includes?: NonemptyString[];
@@ -47,22 +36,15 @@ model LspInstallPins {
 model LspOptions {
   @doc("Built-in selectors; the permitted set depends on the selected consumers.")
   languages?: NonemptyString[];
-  agent?: boolean = true;
   mcp?: boolean = false;
   "structural-diffs"?: boolean = false;
   @doc("Enables structural diffs with optional filters. Cannot be combined with structural-diffs: false.")
   "structural-diff"?: StructuralDiffOptions;
-  servers?: Servers;
   pins?: LspInstallPins;
 }
 
 model NoToolsLsp {
   lsp?: never;
-}
-
-model LegacyLspFrontmatter {
-  lsp: Servers;
-  tools?: NoToolsLsp;
 }
 
 model ToolsLspFrontmatter {
@@ -75,7 +57,7 @@ model NoLspFrontmatter {
   tools?: NoToolsLsp;
 }
 
-alias LspFrontmatter = LegacyLspFrontmatter | ToolsLspFrontmatter | NoLspFrontmatter;
+alias LspFrontmatter = ToolsLspFrontmatter | NoLspFrontmatter;
 
 @minLength(1)
 @maxLength(512)

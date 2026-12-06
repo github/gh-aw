@@ -7,14 +7,14 @@ sidebar:
 
 # LSP Integration Specification
 
-**Version**: 1.3.0<br />
+**Version**: 2.0.0<br />
 **Status**: Experimental draft<br />
 **Latest version**: [LSP Integration Specification](/gh-aw/specs/lsp-integration-specification/)<br />
 **Editors**: GitHub Agentic Workflows maintainers
 
 ## Abstract
 
-GitHub Agentic Workflows uses Language Server Protocol (LSP) servers for three independently selected consumers: native Copilot tools, a read-only Model Context Protocol (MCP) symbol service, and offline structural diff evidence. This specification defines their configuration, shared provisioning, runtime boundaries, and public data. MCP sees a bounded pre-agent snapshot. Structural analysis compares separate before and after snapshots and publishes bounded, non-attested observations in the Unified Agent Session (UAS).
+GitHub Agentic Workflows uses Language Server Protocol (LSP) servers for two independently selected consumers: a read-only Model Context Protocol (MCP) symbol service and offline structural diff evidence. This specification defines their configuration, provisioning, runtime boundaries, and public data. MCP sees a bounded pre-agent snapshot. Structural analysis compares separate before and after snapshots and publishes bounded, non-attested observations in the Unified Agent Session (UAS).
 
 ## Status of This Document
 
@@ -34,46 +34,43 @@ This is a repository-maintained experimental draft, not a W3C Recommendation. Ve
 
 ## 1. Scope and terminology
 
-A **consumer** is native agent LSP, symbol MCP, or structural analysis. All three can select built-in server definitions from the compiler's registry, but they do not share a running language server. The **primary checkout** is the repository checkout resolved by the compiler, not any secondary checkout. An **MCP session** is the lifetime of one backend's in-memory index, which can span agent turns but ends on backend replacement. **Structural evidence** is an observation about captured worktree state and available LSP responses, not an attestation of authorship, behavior, or semantic equivalence.
+A **consumer** is symbol MCP or structural analysis. Both select built-in servers from the compiler's registry, but they do not share a running language server. The **primary checkout** is the repository checkout resolved by the compiler, not any secondary checkout. An **MCP session** is the lifetime of one backend's in-memory index, which can span agent turns but ends on backend replacement. **Structural evidence** is an observation about captured worktree state and available LSP responses, not an attestation of authorship, behavior, or semantic equivalence.
 
 ## 2. Conformance
 
 The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" are to be interpreted as described in [BCP 14](https://www.rfc-editor.org/info/bcp14) ([RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) and [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174)) when, and only when, they appear in all capitals.
 
-Sections 2–6 are normative except text explicitly marked informative. Other sections are informative. The conformance classes are the **compiler** (configuration, provisioning, and job wiring), the **MCP backend** (snapshot-backed tool and transport behavior), and the **structural producer and UAS consumer** (capture, isolation, report validation, and projection). A native engine is not required to expose any particular LSP method. A conformance claim MUST identify the class, version, and exercised profiles; it MUST NOT treat the TypeSpec compiler or a bounded model check as a runtime conformance test.
+Sections 2–6 are normative except text explicitly marked informative. Other sections are informative. The conformance classes are the **compiler** (configuration, provisioning, and job wiring), the **MCP backend** (snapshot-backed tool and transport behavior), and the **structural producer and UAS consumer** (capture, isolation, report validation, and projection). A conformance claim MUST identify the class, version, and exercised profiles; it MUST NOT treat the TypeSpec compiler or a bounded model check as a runtime conformance test.
 
 ## 3. Configuration and provisioning
 
 ### 3.1. Frontmatter and migration
 
-- **C1.** The compiler MUST accept `tools.lsp` as an object with optional `languages`, `agent`, `mcp`, `structural-diffs`, `structural-diff`, `servers`, and `pins`. Defaults are `agent: true`, `mcp: false`, and structural diffs disabled. `structural-diffs: true` enables unfiltered capture unless `structural-diff` supplies filters. The `structural-diff` object also enables capture by itself and MUST NOT be combined with `structural-diffs: false`. A native LSP configuration with no resulting servers MUST NOT require native LSP engine support. Nonempty native or MCP configuration, or enabled structural diffs, emits an experimental warning.
-- **C2.** The legacy top-level `lsp` server map MUST continue to configure native LSP only. The compiler MUST reject combining it with `tools.lsp`. The `gh aw fix` migration moves the map to `tools.lsp.servers` and sets `agent: true`; it MUST NOT enable the other consumers or silently merge ambiguous declarations.
-- **C3.** A server entry MUST specify a nonempty command and at least one file-extension mapping to a nonempty language ID. The schema accepts keys matching `^[a-zA-Z0-9_-]+$`; the native manager normalizes case. `args` is an optional string array and `version` an optional installation override where supported. A nonempty `servers` map with `agent: false` MUST be rejected. A native override replaces the selected native server entry with the same normalized key; it MUST NOT affect analysis or MCP.
-- **C4.** The compiler MUST require Copilot for nonempty native server configuration. MCP and structural analysis MUST each require a nonempty `languages` selection drawn entirely from the corresponding column below. Selecting both applies the intersection. Structural analysis does not itself restrict the engine to Copilot; it requires activation and UAS publication and excludes work-queue participants.
+- **C1.** The compiler MUST accept `tools.lsp` with optional `languages`, `mcp`, `structural-diffs`, `structural-diff`, and `pins`. Both consumers default to disabled. `structural-diffs: true` enables capture; `structural-diff` enables capture with optional filters and MUST NOT be combined with `structural-diffs: false`. Enabling either consumer emits an experimental warning.
+- **C2.** The compiler MUST reject top-level `lsp`, `engine.lsp`, `tools.lsp.agent`, and `tools.lsp.servers`. `gh aw fix` migrates recognized built-in native servers to `tools.lsp.languages` with `mcp: true`, preserves structural diff settings, and MUST NOT silently merge ambiguous or custom server declarations.
+- **C3.** Nonempty `languages` MUST enable at least one consumer.
+- **C4.** Each enabled consumer MUST require nonempty `languages` drawn from its column below. Selecting both applies the intersection. Neither consumer requires Copilot. Structural analysis requires activation and UAS publication and excludes work-queue participants.
 
-| Built-in language selectors | Native Copilot | Read-only MCP | Structural analysis |
-| --- | --- | --- | --- |
-| `csharp` | No | Yes | Yes |
-| `javascript`, `typescript` | Yes | Yes | Yes |
-| `go` | Yes | Yes | Yes |
-| `markdown`, `python`, `yaml` | Yes | Yes | Yes |
-| `java`, `rust` | Yes | Yes | No |
+| Built-in language selectors | Read-only MCP | Structural analysis |
+| --- | --- | --- |
+| `csharp`, `go`, `javascript`, `markdown`, `python`, `typescript`, `yaml` | Yes | Yes |
+| `java`, `rust` | Yes | No |
 
-`javascript` and `typescript` share one server installation and contribute their own extension mappings. A selector without native support MUST NOT add a native server; the compiler MUST reject it unless another consumer selects it. An unknown selector fails compilation. Native custom servers are defined under `servers`, not `languages`.
+`javascript` and `typescript` share one server installation per consumer and contribute separate extension mappings. Unknown selectors fail compilation.
 
 ### 3.2. Server selection and provisioning
 
-**C5.** The compiler MUST use built-in registry selections for structural analysis and MCP, not native commands, arguments, extensions, or version overrides. Native Copilot receives its own `lspServers` configuration and install steps for recognized server keys; custom keys do not receive a built-in installer. Native capabilities depend on the engine and server, including whether the server offers operations that edit files. MCP's read-only requirements do not constrain native tools.
+**C5.** The compiler MUST use built-in registry selections for structural analysis and MCP. Neither consumer accepts custom commands, arguments, or extension mappings.
 
 `pins` MAY override the isolated official Node image, the TypeScript language server, JDT LS, or Marksman for their applicable consumers. Overrides MUST pair a literal release with its SHA-256 (per platform for Marksman); installers MUST verify overridden downloads and MUST NOT fall back to the bundled release on failure. The image is selected by digest for both MCP and structural analysis.
 
-The built-in TypeScript installer MUST use the bundled npm lockfile (`typescript` 6.0.3 and `typescript-language-server` 6.1.0 at this revision), replacing only the server package pin when overridden. Markdown installation verifies the pinned Marksman binary's SHA-256 digest. Native Java installation verifies both the pinned Eclipse JDT LS and private JDK archives before extraction. Other registry entries use pinned package defaults where defined; native overrides for supported built-ins MUST pass version validation. Rust native provisioning uses the active rustup toolchain. A direct package version pin is not a claim that all transitive dependencies are locked. Provisioning can require network access; it is distinct from offline execution.
+The built-in TypeScript installer MUST use the bundled npm lockfile (`typescript` 6.0.3 and `typescript-language-server` 6.1.0 at this revision), replacing only the server package pin when overridden. Markdown installation verifies the pinned Marksman binary's SHA-256 digest. Java installation verifies both the pinned Eclipse JDT LS and private JDK archives before extraction. Rust MCP installs a pinned standalone analyzer. A direct package version pin is not a claim that all transitive dependencies are locked. Provisioning can require network access; it is distinct from offline execution.
 
 ## 4. Read-only MCP
 
 ### 4.1. Deployment and snapshot
 
-**M1.** `mcp: true` MUST expose the compiler-owned `lsp` server through the workflow engine's standard tool transport. Engines with an MCP client receive it by default; `tools.cli-proxy: true` exposes it only as a shell wrapper. Engines without an MCP client use the compiler's automatic CLI proxy and require shell access. The server requires a Linux runner with Docker, an enabled primary checkout, and the built-in gateway container and startup command with a pinned gateway version of at least `v0.5.17`. The compiler MUST reject enclaves, known unsupported runner labels, a custom `mcp-servers.lsp` in this configuration, and an unpinned `latest` gateway. The name is not reserved by this integration when MCP is disabled. Set `agent: false` to use MCP with a non-Copilot engine; selecting MCP does not turn off the default native consumer.
+**M1.** `mcp: true` MUST expose the compiler-owned `lsp` server through the workflow engine's standard tool transport. Engines with an MCP client receive it by default; `tools.cli-proxy: true` exposes it only as a shell wrapper. Engines without an MCP client use the compiler's automatic CLI proxy and require shell access. The server requires a Linux runner with Docker, an enabled primary checkout, and the built-in gateway container and startup command with a pinned gateway version of at least `v0.5.17`. The compiler MUST reject enclaves, known unsupported runner labels, a custom `mcp-servers.lsp` in this configuration, and an unpinned `latest` gateway. The name is not reserved by this integration when MCP is disabled.
 
 **M2.** The compiler MUST capture the snapshot before agent execution. The capture MUST read selected Git-indexed paths from the primary checkout's worktree, not commit blobs, and it MUST NOT include untracked or secondary-checkout files. Capture accepts only the extensions of the selected MCP languages: C# (`.cs`), TypeScript (`.ts`, `.tsx`, `.mts`, `.cts`), JavaScript (`.js`, `.jsx`, `.mjs`, `.cjs`), Go (`.go`), Java (`.java`), Markdown (`.md`, `.markdown`), Python (`.py`, `.pyi`), Rust (`.rs`), and YAML (`.yaml`, `.yml`). A source path is checkout-relative, at most 512 UTF-16 code units, with no empty, dot-prefixed, `node_modules`, or `vendor` components (dependency names are matched case-insensitively); control characters, backslashes, and colons are rejected. Guarded reads omit links and unreadable files. Files that are not valid UTF-8, contain NUL, match credential screening, or exceed 128 KiB MUST be omitted. Capture is capped at 2,000 files and 8 MiB of serialized snapshot data, with a 15-second enumeration deadline and a one-minute capture step timeout. Capture deadline or setup failure can fail the step; there is no best-effort activation guarantee for MCP.
 
@@ -118,7 +115,7 @@ For `tools/call`, a successful `result.content` MUST contain one text item whose
 
 ### 5.1. Collection and isolation
 
-**S1.** When structural diffs are enabled, the compiler MUST capture before and after agent execution in the primary checkout. Unlike MCP, this includes selected tracked and non-ignored untracked files. Both captures MUST apply the same `structural-diff.includes` and `structural-diff.excludes` checkout-relative Git globs before opening source files. An empty or omitted include list admits every eligible path; exclusions take precedence. The compiler MUST reject invalid or unsupported patterns. These filters MUST NOT affect native LSP or MCP. Equal content is not a change; a rename is modeled as a deletion and an addition. Guarded capture MUST enforce 256 KiB per UTF-8 file side, at most 10,000 worktree files and 32 MiB of source per capture, and a transfer ceiling of 64 changed files and 4 MiB serialized. Selection, unsafe or unreadable files, timeouts, and budgets can reduce coverage. Capture and transfer are best effort.
+**S1.** When structural diffs are enabled, the compiler MUST capture before and after agent execution in the primary checkout. Unlike MCP, this includes selected tracked and non-ignored untracked files. Both captures MUST apply the same `structural-diff.includes` and `structural-diff.excludes` checkout-relative Git globs before opening source files. An empty or omitted include list admits every eligible path; exclusions take precedence. The compiler MUST reject invalid or unsupported patterns. These filters MUST NOT affect MCP. Equal content is not a change; a rename is modeled as a deletion and an addition. Guarded capture MUST enforce 256 KiB per UTF-8 file side, at most 10,000 worktree files and 32 MiB of source per capture, and a transfer ceiling of 64 changed files and 4 MiB serialized. Selection, unsafe or unreadable files, timeouts, and budgets can reduce coverage. Capture and transfer are best effort.
 
 **S2.** The compiler MUST route the snapshot artifact to a separate compiler-owned `ubuntu-24.04` job with `contents: read`. The job rejects authored augmentation and does not mount the project checkout, project dependencies, or configuration in its language-server containers. Analysis processes one backend at a time, starts at most one server for each snapshot side within that backend, and reuses it for sequential document overlays with distinct URIs. Before and after overlays MUST NOT share a server. Servers start only for readable changed sides and are not restarted on failure. Each non-root server communicates over stdio in a digest-pinned image with no network, a read-only root, restricted capabilities, and CPU, memory, process, and temporary storage limits. The collector uses up to 6 seconds per document side (29 seconds for C#, whose container has larger resources for a cold .NET start) from a 90-second analysis budget; image preparation and job timeouts are separate. Setup or analysis failures MUST NOT make structural evidence a prerequisite for the agent or its permissions. An unavailable or partial report is permitted.
 
@@ -174,12 +171,11 @@ engine: claude
 tools:
   lsp:
     languages: [typescript, javascript]
-    agent: false
     mcp: true
 ---
 ```
 
-The agent can list snapshots of supported files, resolve returned IDs, search workspace symbols, and find references in the read-only checkout. It gets neither native LSP nor structural evidence from this declaration.
+The agent can list snapshots of supported files, resolve returned IDs, search workspace symbols, and find references in the read-only checkout. This declaration does not enable structural evidence.
 
 This backend exchange illustrates the two layers of a failed lookup. The JSON-RPC call succeeds in returning an MCP tool failure; the diagnostic is not nested JSON:
 
@@ -211,6 +207,7 @@ The model assumes compiler-admitted flags, distinct IDs (abstract tuples, not UU
 
 | Version | Change |
 | --- | --- |
+| 2.0.0 | Remove native Copilot LSP; use read-only symbol MCP and structural analysis. |
 | 1.3.0 | Add C# (Roslyn) structural analysis without a native server; see [C# structural analysis](#c-structural-analysis). |
 | 1.2.0 | Relax M4 to allow `find_symbol` (`workspace/symbol`) and `find_references` (`textDocument/references`) over a read-only checkout mount, with eager server startup. |
 | 1.1.0 | Add checkout-relative include and exclude globs for structural snapshot capture. |

@@ -61,7 +61,7 @@ esac
 			}
 			require.NoFileExists(t, filepath.Join(root, "extraction-attempted"))
 			require.NoFileExists(t, pathFile)
-			require.NoDirExists(t, filepath.Join(root, "gh-aw", "engine-cli", "java-lsp"))
+			require.NoDirExists(t, filepath.Join(root, "gh-aw", "lsp-mcp", "java"))
 		})
 	}
 }

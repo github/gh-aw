@@ -23,10 +23,10 @@ func TestStructuralDiffJobConsumers(t *testing.T) {
 		agent, analysis     bool
 	}{
 		{"neither", "copilot", "", false, false},
-		{"agent only", "copilot", "    languages: [typescript, javascript]\n", true, false},
-		{"analysis only", "claude", "    languages: [go, typescript, javascript, yaml]\n    agent: false\n    structural-diffs: true\n", false, true},
-		{"empty filter config", "claude", "    languages: [typescript]\n    agent: false\n    structural-diff: {includes: [], excludes: []}\n", false, true},
-		{"both", "copilot", "    languages: [typescript, javascript]\n    structural-diffs: true\n    servers:\n      java:\n        command: gh-aw-jdtls\n        fileExtensions:\n          '.java': java\n", true, true},
+		{"MCP only", "copilot", "    languages: [typescript, javascript]\n    mcp: true\n", true, false},
+		{"analysis only", "claude", "    languages: [go, typescript, javascript, yaml]\n    structural-diffs: true\n", false, true},
+		{"empty filter config", "claude", "    languages: [typescript]\n    structural-diff: {includes: [], excludes: []}\n", false, true},
+		{"both", "copilot", "    languages: [typescript, javascript]\n    mcp: true\n    structural-diffs: true\n", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "workflow.md")
@@ -45,6 +45,7 @@ func TestStructuralDiffJobConsumers(t *testing.T) {
 			analysis := extractJobSection(lock, structuralDiffsJobName)
 			assert.NotContains(t, lock, "GH_AW_LSP_DIFF_FILES")
 			assert.Equal(t, tc.agent, strings.Contains(agent, "Install TypeScript LSP dependencies"))
+			assert.NotContains(t, agent, "lspServers")
 			if !tc.analysis {
 				assert.NotContains(t, lock, "Capture structural diff snapshots")
 				assert.Empty(t, analysis)
@@ -59,11 +60,6 @@ func TestStructuralDiffJobConsumers(t *testing.T) {
 			assert.Less(t, strings.Index(analysis, "Install TypeScript LSP dependencies"), strings.Index(analysis, "Download structural diff snapshots"))
 			assert.NotContains(t, analysis, "id-token: write")
 			assert.NotContains(t, analysis, "lspServers")
-			if tc.name == "both" {
-				assert.Contains(t, agent, "Install Java LSP dependencies")
-				assert.NotContains(t, analysis, "Install Java LSP dependencies")
-				assert.NotContains(t, analysis, `"extension":".java"`)
-			}
 			assert.Contains(t, extractJobSection(lock, "conclusion"), structuralDiffsJobName)
 		})
 	}
@@ -136,46 +132,6 @@ func TestStructuralDiffFileFilterValidation(t *testing.T) {
 	})
 }
 
-func TestStructuralDiffJobExcludesAgentPHPServer(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "workflow.md")
-	const source = `---
-on: workflow_dispatch
-permissions:
-  contents: read
-engine: copilot
-tools:
-  lsp:
-    languages: [yaml]
-    structural-diffs: true
-    servers:
-      php:
-        command: custom-php-server
-        args: ["--stdio"]
-        fileExtensions:
-          ".php": php
-          ".phtml": php
----
-Inspect the code.
-`
-	require.NoError(t, os.WriteFile(file, []byte(source), 0o600))
-	require.NoError(t, NewCompiler(WithVersion("dev")).CompileWorkflow(file))
-	raw, err := os.ReadFile(stringutil.MarkdownToLockFile(file))
-	require.NoError(t, err)
-
-	agent := extractJobSection(string(raw), "agent")
-	require.NotContains(t, agent, "intelephense")
-	require.Contains(t, agent, `"php":{"command":"custom-php-server","args":["--stdio"],"fileExtensions":{".php":"php",".phtml":"php"}}`)
-
-	analysis := extractJobSection(string(raw), structuralDiffsJobName)
-	require.Contains(t, analysis, "Install YAML LSP dependencies")
-	require.NotContains(t, analysis, "intelephense")
-	require.NotContains(t, analysis, "custom-php-server")
-	for _, job := range []string{agent, analysis} {
-		require.Regexp(t, `GH_AW_LSP_LANGUAGES: [^\n]*\.yaml`, job)
-		require.NotRegexp(t, `GH_AW_LSP_LANGUAGES: [^\n]*\.(php|phtml)`, job)
-	}
-}
-
 func TestStructuralDiffRejectsBash(t *testing.T) {
 	_, err := compileLSPMCPFixture(t, `---
 on: workflow_dispatch
@@ -184,34 +140,11 @@ engine: claude
 tools:
   lsp:
     languages: [bash]
-    agent: false
     structural-diffs: true
 ---
 Review shell changes.
 `)
 	require.ErrorContains(t, err, `unknown language "bash"`)
-}
-
-func TestCustomBashLSPDoesNotInstallBuiltIn(t *testing.T) {
-	lock, err := compileLSPMCPFixture(t, `---
-on: workflow_dispatch
-strict: false
-engine: copilot
-tools:
-  lsp:
-    servers:
-      bash:
-        command: custom-shell-server
-        fileExtensions:
-          ".sh": shellscript
----
-Review shell changes.
-`)
-	require.NoError(t, err)
-	agent := extractJobSection(lock, "agent")
-	require.Contains(t, agent, `"bash":{"command":"custom-shell-server","fileExtensions":{".sh":"shellscript"}}`)
-	require.NotContains(t, agent, "Install Bash LSP dependencies")
-	require.NotContains(t, agent, "bash-language-server")
 }
 
 func TestPythonStructuralDiffJob(t *testing.T) {
@@ -223,13 +156,6 @@ tools:
   lsp:
     languages: [python]
     structural-diffs: true
-    servers:
-      python:
-        command: custom-python-server
-        args: ["--project-config"]
-        version: "1.1.398"
-        fileExtensions:
-          ".py": python
 ---
 Inspect Python changes.
 `
@@ -239,8 +165,7 @@ Inspect Python changes.
 	require.NoError(t, err)
 	agent := extractJobSection(string(raw), "agent")
 	analysis := extractJobSection(string(raw), structuralDiffsJobName)
-	require.Contains(t, agent, `npm install -g pyright@1.1.398`)
-	require.Contains(t, agent, `"command":"custom-python-server"`)
+	require.NotContains(t, agent, "Install Python LSP dependencies")
 	require.Contains(t, analysis, `npm install -g --prefix "${RUNNER_TEMP}/gh-aw/lsp-analysis" --omit=optional pyright@1.1.399`)
 	require.Contains(t, analysis, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
 	require.Contains(t, analysis, "package-manager-cache: false")
@@ -255,8 +180,6 @@ Inspect Python changes.
 		{"extension":".py","languageId":"python","command":"/usr/bin/env","args":["PATH=/nonexistent","/usr/local/bin/node","/tools/bin/pyright-langserver","--stdio"]},
 		{"extension":".pyi","languageId":"python","command":"/usr/bin/env","args":["PATH=/nonexistent","/usr/local/bin/node","/tools/bin/pyright-langserver","--stdio"]}
 	]`, languages)
-	require.NotContains(t, analysis, "--project-config")
-	require.NotContains(t, analysis, "1.1.398")
 }
 
 func TestCSharpStructuralDiffJob(t *testing.T) {
@@ -277,9 +200,9 @@ Inspect C# changes.
 	require.NoError(t, err)
 	agent := extractJobSection(string(raw), "agent")
 	analysis := extractJobSection(string(raw), structuralDiffsJobName)
-	assert.NotContains(t, agent, "Roslyn", "the native agent must not receive a C# server")
+	assert.NotContains(t, agent, "Install pinned Roslyn")
 	assert.NotContains(t, agent, `"csharp"`)
-	assert.Contains(t, agent, "Install TypeScript LSP dependencies")
+	assert.NotContains(t, agent, "Install TypeScript LSP dependencies")
 	require.Contains(t, analysis, "Install pinned Roslyn C# language server")
 	assert.Contains(t, analysis, `root="${RUNNER_TEMP}/gh-aw/lsp-analysis/csharp"`)
 	assert.Contains(t, analysis, roslynMCPVersion)
@@ -308,30 +231,18 @@ Inspect C# changes.
 }
 
 func TestCSharpRequiresIsolatedConsumer(t *testing.T) {
-	assert.NotContains(t, supportedLSPLanguages(false), "csharp")
-	assert.Contains(t, supportedLSPLanguages(true), "csharp")
-	for _, tc := range []struct{ name, tools, message string }{
-		{"agent", "    languages: [csharp]\n", `"csharp" has no native agent LSP server`},
-		{"no consumer", "    languages: [csharp]\n    agent: false\n", `"csharp" has no native agent LSP server`},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			file := filepath.Join(t.TempDir(), "workflow.md")
-			source := "---\non: workflow_dispatch\nengine: copilot\ntools:\n  lsp:\n" + tc.tools + "---\nTest.\n"
-			require.NoError(t, os.WriteFile(file, []byte(source), 0o600))
-			err := NewCompiler(WithVersion("dev")).CompileWorkflow(file)
-			require.ErrorContains(t, err, tc.message)
-		})
-	}
+	_, err := compileLSPMCPFixture(t, "---\non: workflow_dispatch\ntools:\n  lsp:\n    languages: [csharp]\n---\nTest.\n")
+	require.ErrorContains(t, err, "requires tools.lsp.mcp: true or structural diffs")
 }
 
 func TestMarkdownLSPCompilerProvisioning(t *testing.T) {
 	for _, tc := range []struct {
 		name, engine, settings string
-		native, analysis       bool
+		mcp, analysis          bool
 	}{
-		{"native only", "copilot", "", true, false},
-		{"analysis only", "claude", "    agent: false\n    structural-diffs: true\n", false, true},
-		{"both", "copilot", "    structural-diffs: true\n", true, true},
+		{"MCP only", "copilot", "    mcp: true\n", true, false},
+		{"analysis only", "claude", "    structural-diffs: true\n", false, true},
+		{"both", "copilot", "    mcp: true\n    structural-diffs: true\n", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "workflow.md")
@@ -344,13 +255,8 @@ func TestMarkdownLSPCompilerProvisioning(t *testing.T) {
 			agent := extractJobSection(string(contents), "agent")
 			analysis := extractJobSection(string(contents), structuralDiffsJobName)
 			const step = "- name: Install Markdown LSP dependencies"
-			const native = `"markdown":{"command":"marksman","args":["server"],"fileExtensions":{".markdown":"markdown",".md":"markdown"}}`
-			assert.Equal(t, tc.native, strings.Contains(agent, step))
-			assert.Equal(t, tc.native, strings.Contains(agent, native))
-			if tc.native {
-				assert.Less(t, strings.Index(agent, step), strings.Index(agent, native))
-				assert.Contains(t, agent, "${RUNNER_TEMP}/gh-aw/engine-cli/markdown-lsp/bin:$PATH")
-			}
+			assert.Equal(t, tc.mcp, strings.Contains(agent, "Install Markdown LSP for LSP MCP"))
+			assert.NotContains(t, agent, "lspServers")
 			if tc.analysis {
 				assert.Less(t, strings.Index(analysis, step), strings.Index(analysis, "Download structural diff snapshots"))
 				assert.Contains(t, analysis, `"${RUNNER_TEMP}/gh-aw/lsp-analysis/bin/marksman"`)
@@ -383,7 +289,7 @@ func TestStructuralDiffCaptureScriptsRunInGitHubScriptWrapper(t *testing.T) {
 	runtimeDir, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
 	file := filepath.Join(t.TempDir(), "workflow.md")
-	source := "---\non: workflow_dispatch\nstrict: false\nengine: copilot\ntools:\n  lsp:\n    languages: [go]\n    agent: false\n    structural-diffs: true\n---\nTest structural capture.\n"
+	source := "---\non: workflow_dispatch\nstrict: false\nengine: copilot\ntools:\n  lsp:\n    languages: [go]\n    structural-diffs: true\n---\nTest structural capture.\n"
 	require.NoError(t, os.WriteFile(file, []byte(source), 0o600))
 	require.NoError(t, NewCompiler(WithVersion("dev")).CompileWorkflow(file))
 	raw, err := os.ReadFile(stringutil.MarkdownToLockFile(file))

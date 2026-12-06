@@ -187,7 +187,7 @@ With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), ser
 > [!NOTE]
 > **Experimental.** LSP configuration, read-only MCP tools, and structural diffs may change. The compiler warns when a workflow enables LSP.
 
-`tools.lsp.languages` selects built-in language servers and installs them automatically. `agent` defaults to `true` and requires the Copilot engine.
+`tools.lsp.languages` selects built-in language servers. Enable read-only symbol MCP, structural diffs, or both to provision the selected servers. Neither consumer requires Copilot.
 
 | Language selector | Server | File extensions | Structural diffs |
 |---|---|---|---|
@@ -201,40 +201,39 @@ With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), ser
 | `typescript` | TypeScript Language Server | `.ts`, `.tsx`, `.mts`, `.cts` | Yes |
 | `yaml` | YAML Language Server | `.yaml`, `.yml` | Yes |
 
-JavaScript and TypeScript share an installation from the bundled npm lockfile. Rust uses the runner's `rustup` toolchain rather than a separate server package version.
+JavaScript and TypeScript share an installation from the bundled npm lockfile. Rust MCP uses a pinned standalone analyzer on Linux x64 without a Rust toolchain.
 
-On Linux x64 and ARM64, `java` installs the [Eclipse JDT LS 1.63.0 milestone](https://download.eclipse.org/jdtls/milestones/1.63.0/) (EPL-2.0) and [Temurin JDK 25.0.5.1+2](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2) (GPL-2.0 with the Classpath Exception). The installer verifies both archives against bundled SHA-256 pins before extraction. The JDK is private to the server; it does not change the workflow's `JAVA_HOME` or `runtimes.java`. Use a custom Java server command if you need to supply launch arguments or a different version.
+On Linux x64 and ARM64, `java` installs the [Eclipse JDT LS 1.63.0 milestone](https://download.eclipse.org/jdtls/milestones/1.63.0/) (EPL-2.0) and [Temurin JDK 25.0.5.1+2](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2) (GPL-2.0 with the Classpath Exception). The installer verifies both archives against bundled SHA-256 pins before extraction. The JDK is private to the server; it does not change the workflow's `JAVA_HOME` or `runtimes.java`.
 
-Markdown uses the [MIT-licensed Marksman release `2026-02-08`](https://github.com/artempyanykh/marksman/releases/tag/2026-02-08). The compiler verifies the binary's SHA-256 digest before installing it at runtime. The installer supports glibc Linux and macOS on x64 and ARM64, including Linux under WSL. No .NET SDK is required, but the native agent environment must provide the system libraries Marksman uses, including ICU on Linux. The release cannot be overridden.
+Markdown uses the [MIT-licensed Marksman release `2026-02-08`](https://github.com/artempyanykh/marksman/releases/tag/2026-02-08) by default. The installer verifies the binary's SHA-256 digest before installing it at runtime.
 
-`csharp` installs the [Roslyn language server](https://github.com/dotnet/roslyn) `5.15.0-1.26604.7` on the .NET SDK `10.0.404`, both verified against bundled digests. Select it with structural diffs, `mcp: true`, or both; it is not available through native agent LSP. Structural analysis opens each changed C# file by itself without loading projects, restoring packages, or running MSBuild, analyzers, or source generators. Evidence is limited to the file's syntax and in-file references, with semantic tokens reported as unsupported.
+`csharp` installs the [Roslyn language server](https://github.com/dotnet/roslyn) `5.15.0-1.26604.7` on the .NET SDK `10.0.404`, both verified against bundled digests. Structural analysis opens each changed C# file by itself without loading projects, restoring packages, or running MSBuild, analyzers, or source generators. Evidence is limited to the file's syntax and in-file references, with semantic tokens reported as unsupported.
 
-Structural diffs are off by default and work independently of native engine LSP support. Enable them with `structural-diff` or the unfiltered shorthand `structural-diffs: true`. Every selected language must support structural diffs; the compiler rejects agent-only selections because their installers are not configured for pinned, isolated analysis.
+Structural diffs are off by default. Enable them with `structural-diff` or the unfiltered shorthand `structural-diffs: true`. Every selected language must support structural diffs.
 
 ```aw wrap
 tools:
   lsp:
     languages: [go, typescript, javascript, yaml]
-    agent: false
     structural-diff:
       includes: ["src/**", "internal/**"]
       excludes: ["**/generated/**", "**/*.generated.ts"]
 ```
 
-Filters apply before either capture reads source. An omitted or empty `includes` list selects all eligible files; any `excludes` match takes precedence. These filters do not affect native LSP or the read-only MCP snapshot. Do not combine `structural-diff` with `structural-diffs: false`.
+Filters apply before either capture reads source. An omitted or empty `includes` list selects all eligible files; any `excludes` match takes precedence. These filters do not affect MCP. Do not combine `structural-diff` with `structural-diffs: false`.
 
 Use case-sensitive Git path globs relative to the primary checkout, with `/` separators and no leading `./`. `*` matches within one path segment; a whole-segment `**` matches recursively. A literal directory path selects its descendants. Negation (`!`), `?`, character classes, brace expansion, and Actions expressions are not supported. Quote patterns that start with `*` in YAML.
 
-Use `tools.lsp.servers` to override server commands, arguments, supported versions, and file extension mappings for agent LSP. Structural analysis and symbol MCP do not use `servers`. In a workflow that uses both, configure any additional agent-only languages under `servers`. The legacy top-level `lsp` map still configures agent LSP; run `gh aw fix` to move it to `tools.lsp.servers`. Do not use both forms in the same workflow.
+Native Copilot LSP was removed. Run `gh aw fix <workflow> --write` to migrate recognized built-in servers to `tools.lsp.languages` with `mcp: true`, then recompile. Review custom configuration manually; read-only symbol tools do not replace native diagnostics or refactoring.
 
 Use `tools.lsp.pins` to update the built-in assets below. Omitting a pin keeps the bundled default. Each override requires a literal `version` and an independently verified `sha256` (64 lowercase hexadecimal characters without a `sha256:` prefix). Select the corresponding server in `languages` or enable the corresponding image consumer.
 
 | Pin | `version` | `sha256` | Applies to |
 | --- | --- | --- | --- |
 | `image` | Official `node` image tag, such as `24-bookworm-slim` | Image or multi-platform index digest | Symbol MCP and structural analysis |
-| `typescript` | Exact `typescript-language-server` npm version, such as `6.1.0` | npm tarball digest | Native LSP, symbol MCP, and structural analysis for TypeScript and JavaScript |
-| `java` | JDT LS milestone with build timestamp, such as `1.63.0-202610191322` | JDT LS archive digest | Native Java LSP and MCP |
-| `markdown` | Marksman release date, such as `2026-02-08` | Map of binary digests keyed by `linux-x64`, `linux-arm64`, or `macos` | Native Markdown LSP and structural analysis |
+| `typescript` | Exact `typescript-language-server` npm version, such as `6.1.0` | npm tarball digest | Symbol MCP and structural analysis for TypeScript and JavaScript |
+| `java` | JDT LS milestone with build timestamp, such as `1.63.0-202610191322` | JDT LS archive digest | Symbol MCP |
+| `markdown` | Marksman release date, such as `2026-02-08` | Map of binary digests keyed by `linux-x64`, `linux-arm64`, or `macos` | Symbol MCP and structural analysis |
 
 For Marksman, provide a digest for each platform the workflow runs on. The TypeScript SDK and Java JDK remain on their bundled pins. Use compatible releases from trusted publishers; pinning a digest verifies the downloaded bytes, not their behavior.
 
@@ -242,7 +241,7 @@ See [Structural diff evidence](/gh-aw/explanation/structural-diffs/) for runner 
 
 #### Read-only symbol MCP (`tools.lsp.mcp`)
 
-Set `mcp: true` to expose the `lsp` MCP server. It is off by default and does not enable native agent LSP or structural diffs. It uses the workflow engine's standard MCP transport and requires a Linux runner with Docker, a primary repository checkout, and the built-in MCP Gateway (v0.5.17 or newer). Enclaves are not supported. Set `agent: false` on non-Copilot engines to disable the default native LSP consumer.
+Set `mcp: true` to expose the `lsp` MCP server. It is off by default and does not enable structural diffs. It uses the workflow engine's standard transport and requires a Linux runner with Docker, a primary repository checkout, and the built-in MCP Gateway (v0.5.17 or newer). Enclaves are not supported.
 
 Engines with an MCP client use `lsp` directly by default. With `tools.cli-proxy: true`, the server is exposed as an executable `lsp` shell wrapper on `PATH` instead. Engines without an MCP client, such as Aider and LangGraph, automatically use this proxy and require shell access. Run `lsp --help` for the backend's tool names, or `lsp list_symbols --path src/example.ts`. The compiler adds `lsp:*` to restricted Bash allowlists on engines that support them.
 
@@ -250,7 +249,6 @@ Engines with an MCP client use `lsp` directly by default. With `tools.cli-proxy:
 tools:
   lsp:
     languages: [typescript, javascript]
-    agent: false
     mcp: true
 ```
 

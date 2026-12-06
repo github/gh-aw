@@ -237,6 +237,11 @@ func (c *Compiler) validateMainWorkflowFrontmatter(
 func (c *Compiler) validateMainWorkflowSchemaAndEventFilters(cleanPath string, frontmatterForValidation map[string]any) error {
 	// Validate main workflow frontmatter contains only expected entries
 	orchestratorFrontmatterLog.Printf("Validating main workflow frontmatter schema")
+	engine, _ := frontmatterForValidation["engine"].(map[string]any)
+	tools, _ := frontmatterForValidation["tools"].(map[string]any)
+	if err := validateRemovedLSPFields(frontmatterForValidation, engine, tools["lsp"]); err != nil {
+		return fmt.Errorf("%s: %w", cleanPath, err)
+	}
 	if err := parser.ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatterForValidation, cleanPath); err != nil {
 		orchestratorFrontmatterLog.Printf("Main workflow frontmatter validation failed: %v", err)
 		return err

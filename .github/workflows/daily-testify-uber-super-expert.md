@@ -31,7 +31,6 @@ network:
   - go
 tools:
   lsp:
-    agent: false
     mcp: true
     languages: [go]
   edit:

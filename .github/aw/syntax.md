@@ -15,7 +15,7 @@ Use the smallest relevant reference instead of loading one large schema file.
 | `checkout:` field detail (single/array/disabled checkout, multi-repository allowlist) | [syntax-checkout.md](syntax-checkout.md) |
 | `skills` field | [skills.md](skills.md) |
 | `plugins` field (experimental Agent Plugins) | [syntax-tools-imports.md](syntax-tools-imports.md#agent-plugins-plugins) |
-| `lsp` field | [lsp.md](lsp.md) |
+| `tools.lsp` (read-only symbol tools and structural diffs) | [lsp.md](lsp.md) |
 | `evals` field (BinEval binary evaluations) | [evals.md](evals.md) |
 
 ## Usage Guidance

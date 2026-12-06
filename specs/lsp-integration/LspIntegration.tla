@@ -6,15 +6,14 @@ ASSUME /\ Files # {}
        /\ MaxSessions \in Nat \ {0}
        /\ Budget \in Nat \ {0}
 
-VARIABLES enabled, native, live, session, reads, evidence
+VARIABLES enabled, live, session, reads, evidence
 
-vars == <<enabled, native, live, session, reads, evidence>>
+vars == <<enabled, live, session, reads, evidence>>
 Epochs == 1..MaxSessions
 Ids == Epochs \X Files
 NoId == <<0, CHOOSE file \in Files : TRUE>>
 SnapshotValues == 0..1
-Choices == {"native", "mcp", "structural"}
-NativeStates == {"not-run", "success", "failure"}
+Choices == {"mcp", "structural"}
 
 EmptyReads == [indexed |-> {}, last |-> "none", id |-> NoId, reply |-> {}]
 Report(origin, size, valid, clean) ==
@@ -31,34 +30,27 @@ Unavailable == Evidence("unavailable", NoReport)
 
 Init ==
     /\ enabled \in SUBSET Choices
-    /\ native = "not-run"
     /\ live = 0
     /\ session = [epoch |-> 0, snapshot |-> 0]
     /\ reads = EmptyReads
     /\ evidence = Pending
 
-Native ==
-    /\ "native" \in enabled
-    /\ native = "not-run"
-    /\ native' \in NativeStates \ {"not-run"}
-    /\ UNCHANGED <<enabled, live, session, reads, evidence>>
-
 EditWorktree ==
     /\ live' = 1 - live
-    /\ UNCHANGED <<enabled, native, session, reads, evidence>>
+    /\ UNCHANGED <<enabled, session, reads, evidence>>
 
 StartSession(snapshot) ==
     /\ "mcp" \in enabled
     /\ session.epoch < MaxSessions
     /\ session' = [epoch |-> session.epoch + 1, snapshot |-> snapshot]
     /\ reads' = EmptyReads
-    /\ UNCHANGED <<enabled, native, live, evidence>>
+    /\ UNCHANGED <<enabled, live, evidence>>
 
 List(file) ==
     /\ session.epoch # 0
     /\ reads' = [indexed |-> reads.indexed \cup {file}, last |-> "list",
                  id |-> <<session.epoch, file>>, reply |-> {session.snapshot}]
-    /\ UNCHANGED <<enabled, native, live, session, evidence>>
+    /\ UNCHANGED <<enabled, live, session, evidence>>
 
 Resolves(id) == id[1] = session.epoch /\ id[2] \in reads.indexed
 
@@ -66,7 +58,7 @@ Get(id) ==
     /\ session.epoch # 0
     /\ reads' = [reads EXCEPT !.last = "get", !.id = id,
                              !.reply = IF Resolves(id) THEN {session.snapshot} ELSE {}]
-    /\ UNCHANGED <<enabled, native, live, session, evidence>>
+    /\ UNCHANGED <<enabled, live, session, evidence>>
 
 Intake(report) ==
     /\ IF report.origin = "agent"
@@ -75,16 +67,15 @@ Intake(report) ==
             /\ evidence = Pending
             /\ evidence' = IF Accepted(report) THEN Evidence("published", report)
                            ELSE Unavailable
-    /\ UNCHANGED <<enabled, native, live, session, reads>>
+    /\ UNCHANGED <<enabled, live, session, reads>>
 
 Missing ==
     /\ "structural" \in enabled
     /\ evidence = Pending
     /\ evidence' = Unavailable
-    /\ UNCHANGED <<enabled, native, live, session, reads>>
+    /\ UNCHANGED <<enabled, live, session, reads>>
 
 Next ==
-    \/ Native
     \/ EditWorktree
     \/ StartSession(live)
     \/ /\ session.epoch # 0
@@ -98,7 +89,6 @@ Spec == Init /\ [][Next]_vars
 
 TypeOK ==
     /\ enabled \in SUBSET Choices
-    /\ native \in NativeStates
     /\ live \in SnapshotValues
     /\ session \in [epoch: 0..MaxSessions, snapshot: SnapshotValues]
     /\ reads \in [indexed: SUBSET Files, last: {"none", "get", "list"},
@@ -107,7 +97,6 @@ TypeOK ==
                    \cup {Evidence("published", r) : r \in Inputs}
 
 ConsumerGates ==
-    /\ native # "not-run" => "native" \in enabled
     /\ session.epoch # 0 => "mcp" \in enabled
     /\ evidence # Pending => "structural" \in enabled
 
@@ -131,7 +120,6 @@ StableIdsAndSnapshot ==
 
 IndependentConsumers ==
     [][/\ enabled' = enabled
-       /\ native' # native => UNCHANGED <<session, reads, evidence>>
-       /\ <<session', reads'>> # <<session, reads>> => UNCHANGED <<native, evidence>>
-       /\ evidence' # evidence => UNCHANGED <<native, session, reads>>]_vars
+       /\ <<session', reads'>> # <<session, reads>> => UNCHANGED evidence
+       /\ evidence' # evidence => UNCHANGED <<session, reads>>]_vars
 =============================================================================

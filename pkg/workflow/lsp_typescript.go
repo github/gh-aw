@@ -11,11 +11,10 @@ import (
 )
 
 const (
-	typescriptLSPDir    = constants.GhAwRootDirShell + "/engine-cli/typescript-lsp"
-	typescriptLSPBinDir = typescriptLSPDir + "/node_modules/.bin"
+	typescriptLSPDir = constants.GhAwRootDirShell + "/engine-cli/typescript-lsp"
 )
 
-var typescriptLSPVersion, typescriptLSPManifestSHA256, typescriptLSPLockSHA256, typescriptLSPPinsErr = loadTypeScriptLSPPins()
+var _, typescriptLSPManifestSHA256, typescriptLSPLockSHA256, typescriptLSPPinsErr = loadTypeScriptLSPPins()
 
 func loadTypeScriptLSPPins() (version, manifestSHA256, lockSHA256 string, err error) {
 	manifest, err := setup.TypeScriptLSPProject.ReadFile("typescript-lsp/package.json")
@@ -50,12 +49,4 @@ func generateTypeScriptLSPInstallStep(pin *lspReleasePin) GitHubActionStep {
 		"        run: |",
 		command,
 	}
-}
-
-func prependTypeScriptLSPPath(data *WorkflowData, command string) string {
-	// Restore the staged path inside sandbox and WSL shells, which may rebuild PATH.
-	if _, ok := NewLSPManager(data.LSP).servers["typescript"]; ok {
-		return `export PATH="` + typescriptLSPBinDir + `:$PATH" && ` + command
-	}
-	return command
 }

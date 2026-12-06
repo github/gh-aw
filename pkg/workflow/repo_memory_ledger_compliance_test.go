@@ -72,7 +72,7 @@ func TestRepoMemoryLedgerPreservesOtherExperimentalWarnings(t *testing.T) {
 				RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
 					{ID: "events", Ledger: &RepoMemoryLedgerConfig{}},
 				}},
-				LSP: map[string]LSPServerConfig{"typescript": {}},
+				LSPStructuralDiffs: true,
 			}, &output)
 
 			assert.Equal(t, 1, compiler.GetWarningCount())

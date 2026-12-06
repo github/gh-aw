@@ -28,12 +28,10 @@ on: workflow_dispatch
 engine: copilot
 permissions:
   contents: read
-lsp:
-  typescript:
-    command: typescript-language-server
-    args: ["--stdio"]
-    fileExtensions:
-      ".ts": typescript
+tools:
+  lsp:
+    languages: [typescript]
+    mcp: true
 ---
 
 # Test Workflow

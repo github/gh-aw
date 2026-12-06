@@ -6,64 +6,94 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestLSPToToolsCodemod(t *testing.T) {
 	t.Parallel()
-
-	const legacy = `lsp: # custom server configuration
-  yaml: # override built-in
-    command: 'yaml-language-server' # keep this spelling
-    args: [--stdio]
-    # Recognize workflow files
-    fileExtensions: {".yml": yaml}
-    version: '1.15.0'
-`
-	const body = "\n# Use the workflow\n\nLeave this body unchanged.\n"
+	codemod := getLSPToToolsCodemod()
+	require.Equal(t, "lsp-to-tools-lsp", codemod.ID)
+	require.NotEmpty(t, codemod.Name)
+	require.NotEmpty(t, codemod.Description)
+	require.NotEmpty(t, codemod.IntroducedIn)
+	require.NotNil(t, codemod.Apply)
 
 	for _, tc := range []struct {
-		name  string
-		tools string
+		name, fields string
+		want         map[string]any
 	}{
-		{name: "creates tools mapping"},
-		{name: "preserves other tools", tools: "tools: # other tools\n  edit: false # editing disabled\n"},
+		{"top-level", "lsp:\n  go:\n    command: gopls\n    fileExtensions: {'.go': go}\n", map[string]any{"languages": []any{"go"}, "mcp": true}},
+		{"engine", "engine: # keep engine options\n  id: copilot\n  lsp:\n    typescript:\n      command: typescript-language-server\n      args: ['--stdio']\n      fileExtensions: {'.ts': typescript, '.js': javascript}\n", map[string]any{"languages": []any{"javascript", "typescript"}, "mcp": true}},
+		{"servers", "tools:\n  lsp:\n    languages: [yaml]\n    mcp: true\n    servers: {go: {command: gopls, fileExtensions: {'.go': go}}}\n", map[string]any{"languages": []any{"yaml", "go"}, "mcp": true}},
+		{"implicit native only", "tools: {lsp: {languages: [go]}}\n", map[string]any{"languages": []any{"go"}, "mcp": true}},
+		{"structural only", "tools:\n  lsp:\n    languages: [go] # keep languages\n    agent: false\n    structural-diff: {includes: ['pkg/**']}\n", map[string]any{"languages": []any{"go"}, "structural-diff": map[string]any{"includes": []any{"pkg/**"}}}},
+		{"MCP only", "tools: {lsp: {languages: [go], agent: false, mcp: true}}\n", map[string]any{"languages": []any{"go"}, "mcp": true}},
+		{"explicit native with structural", "tools: {lsp: {languages: [go], agent: true, structural-diffs: true}}\n", map[string]any{"languages": []any{"go"}, "mcp": true, "structural-diffs": true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			content := "---\non: push\n" + tc.tools + legacy + "---\n" + body
+			const body = "---\n\n# Untouched\n\nKeep this body.\n"
+			content := "---\non: workflow_dispatch # keep trigger\n" + tc.fields + body
 			before, err := parser.ExtractFrontmatterFromContent(content)
 			require.NoError(t, err)
-
-			codemod := getLSPToToolsCodemod()
 			updated, applied, err := codemod.Apply(content, before.Frontmatter)
 			require.NoError(t, err)
 			require.True(t, applied)
-
 			after, err := parser.ExtractFrontmatterFromContent(updated)
 			require.NoError(t, err)
 			require.NoError(t, parser.ValidateMainWorkflowFrontmatterWithSchemaAndLocation(after.Frontmatter, "workflow.md"))
-			expectedTools := map[string]any{
-				"lsp": map[string]any{"agent": true, "servers": before.Frontmatter["lsp"]},
+			require.Equal(t, map[string]any{"lsp": tc.want}, after.Frontmatter["tools"])
+			require.NotContains(t, after.Frontmatter, "lsp")
+			if tc.name == "engine" {
+				assert.Equal(t, map[string]any{"id": "copilot"}, after.Frontmatter["engine"])
+				assert.Contains(t, updated, "engine: # keep engine options\n")
 			}
-
-			if tc.tools != "" {
-				expectedTools["edit"] = false
-				assert.Contains(t, updated, "tools: # other tools\n")
-				assert.Contains(t, updated, "  edit: false # editing disabled\n")
+			if tc.name == "structural only" {
+				assert.Contains(t, updated, "    languages: [go] # keep languages\n")
 			}
-			assert.Equal(t, map[string]any{"on": "push", "tools": expectedTools}, after.Frontmatter)
-			assert.Contains(t, updated, "    servers: # custom server configuration\n")
-			assert.Contains(t, updated, "      yaml: # override built-in\n")
-			assert.Contains(t, updated, "        command: 'yaml-language-server' # keep this spelling\n")
-			assert.Contains(t, updated, "        # Recognize workflow files\n")
-			assert.Contains(t, updated, "---\n"+body)
-
+			assert.Contains(t, updated, "on: workflow_dispatch # keep trigger\n")
+			assert.Contains(t, updated, body)
 			repeated, applied, err := codemod.Apply(updated, after.Frontmatter)
 			require.NoError(t, err)
 			assert.False(t, applied)
 			assert.Equal(t, updated, repeated)
+		})
+	}
+}
+
+func TestLSPToToolsCodemodConservativeEdits(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, fields, wantErr string }{
+		{"absent", "tools: {edit: false}\n", ""},
+		{"MCP", "tools: {lsp: {languages: [go], mcp: true}}\n", ""},
+		{"structural", "tools: {lsp: {languages: [go], structural-diffs: true}}\n", ""},
+		{"custom", "lsp: {go: {command: custom-gopls, fileExtensions: {'.go': go}}}\n", "cannot migrate custom or unrecognized server lsp.go"},
+		{"custom args", "lsp: {go: {command: gopls, args: [custom], fileExtensions: {'.go': go}}}\n", "cannot migrate custom"},
+		{"custom version", "lsp: {go: {command: gopls, version: '1.0', fileExtensions: {'.go': go}}}\n", "cannot migrate custom"},
+		{"conflict", "lsp: {}\nengine: {id: copilot, lsp: {}}\n", "multiple native LSP server declarations"},
+		{"duplicate server", "lsp: {go: {command: gopls, fileExtensions: {'.go': go}}, Go: {command: gopls, fileExtensions: {'.go': go}}}\n", "duplicate spellings"},
+		{"explicitly disabled MCP", "tools: {lsp: {languages: [go], mcp: false}}\n", "explicitly false"},
+		{"disabled native with legacy servers", "lsp: {go: {command: gopls, fileExtensions: {'.go': go}}}\ntools: {lsp: {agent: false}}\n", "alongside tools.lsp.agent: false"},
+		{"unsupported runner", "runs-on: windows-latest\ntools: {lsp: {languages: [go]}}\n", "requires a Linux runner with Docker"},
+		{"incompatible structural language", "lsp: {rust: {command: rust-analyzer, fileExtensions: {'.rs': rust}}}\ntools: {lsp: {languages: [go], structural-diffs: true}}\n", "does not support tools.lsp.structural-diffs"},
+		{"unsupported selector", "tools: {lsp: {languages: [unknown]}}\n", "unknown language"},
+		{"invalid legacy mapping", "lsp: true\n", "expected a language server mapping"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			content := "---\non: workflow_dispatch\n" + tc.fields + "---\n# Untouched\n"
+			result, err := parser.ExtractFrontmatterFromContent(content)
+			require.NoError(t, err)
+			updated, applied, err := getLSPToToolsCodemod().Apply(content, result.Frontmatter)
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tc.wantErr)
+			}
+			assert.False(t, applied)
+			assert.Equal(t, content, updated)
 		})
 	}
 }
@@ -73,19 +103,19 @@ func TestRunFixMigratesLegacyLSP(t *testing.T) {
 	file := filepath.Join(dir, "workflow.md")
 	const content = `---
 on: workflow_dispatch
-engine: copilot
-lsp:
-  go:
-    command: gopls
-    fileExtensions: {".go": go}
+strict: false
+engine:
+  id: copilot
+  lsp:
+    go:
+      command: gopls
+      fileExtensions: {'.go': go}
 ---
 Inspect the Go code.
 `
 	require.NoError(t, os.WriteFile(file, []byte(content), 0o600))
-	before, err := parser.ExtractFrontmatterFromContent(content)
-	require.NoError(t, err)
+	require.ErrorContains(t, workflow.NewCompiler().CompileWorkflow(file), "gh aw fix --write")
 	config := FixConfig{WorkflowIDs: []string{"workflow"}, WorkflowDir: dir, SkipInstructionFileUpdates: true}
-
 	require.NoError(t, RunFix(config))
 	unchanged, err := os.ReadFile(file)
 	require.NoError(t, err)
@@ -93,78 +123,9 @@ Inspect the Go code.
 
 	config.Write = true
 	require.NoError(t, RunFix(config))
-	updated, err := os.ReadFile(file)
+	require.NoError(t, workflow.NewCompiler().CompileWorkflow(file))
+	lock, err := os.ReadFile(filepath.Join(dir, "workflow.lock.yml"))
 	require.NoError(t, err)
-	after, err := parser.ExtractFrontmatterFromContent(string(updated))
-	require.NoError(t, err)
-	require.NotContains(t, after.Frontmatter, "lsp")
-	require.Equal(t, map[string]any{"lsp": map[string]any{"agent": true, "servers": before.Frontmatter["lsp"]}}, after.Frontmatter["tools"])
-	require.Contains(t, string(updated), "---\nInspect the Go code.\n")
-}
-
-func TestLSPToToolsCodemodConservativeEdits(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		name    string
-		fields  string
-		wantErr string
-	}{
-		{name: "no legacy field", fields: "tools: {edit: false}\n"},
-		{name: "only new field", fields: "tools: {lsp: {agent: false}}\n"},
-		{
-			name:    "conflicting agent configuration",
-			fields:  "lsp: {}\ntools: {lsp: {agent: false, structural-diffs: true}}\n",
-			wantErr: "alongside tools.lsp",
-		},
-		{
-			name:    "explicit null is not overwritten",
-			fields:  "lsp: {}\ntools: {lsp: null}\n",
-			wantErr: "alongside tools.lsp",
-		},
-		{
-			name:    "invalid legacy mapping is unchanged",
-			fields:  "lsp: true\n",
-			wantErr: "expected a language server mapping",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			content := "---\non: push\n" + tc.fields + "---\n# Untouched\n"
-			result, err := parser.ExtractFrontmatterFromContent(content)
-			require.NoError(t, err)
-
-			updated, applied, err := getLSPToToolsCodemod().Apply(content, result.Frontmatter)
-			if tc.wantErr == "" {
-				require.NoError(t, err)
-			} else {
-				require.ErrorContains(t, err, tc.wantErr)
-			}
-
-			assert.False(t, applied)
-			assert.Equal(t, content, updated)
-		})
-	}
-}
-
-func TestLSPToToolsCodemodFlowMapping(t *testing.T) {
-	t.Parallel()
-
-	const content = "---\non: push\nlsp: {} # legacy settings\ntools: {edit: false}\n---\n# Prompt\n"
-	before, err := parser.ExtractFrontmatterFromContent(content)
-	require.NoError(t, err)
-
-	updated, applied, err := getLSPToToolsCodemod().Apply(content, before.Frontmatter)
-	require.NoError(t, err)
-	require.True(t, applied)
-	after, err := parser.ExtractFrontmatterFromContent(updated)
-	require.NoError(t, err)
-	assert.Equal(t, map[string]any{
-		"on": "push",
-		"tools": map[string]any{
-			"edit": false,
-			"lsp":  map[string]any{"agent": true, "servers": map[string]any{}},
-		},
-	}, after.Frontmatter)
-	assert.Contains(t, updated, "# legacy settings")
+	assert.Contains(t, string(lock), "Snapshot source for read-only LSP MCP")
+	assert.NotContains(t, string(lock), "lspServers")
 }

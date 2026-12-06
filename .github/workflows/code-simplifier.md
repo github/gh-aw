@@ -50,7 +50,6 @@ network:
 
 tools:
   lsp:
-    agent: false
     mcp: true
     languages: [go, javascript, typescript]
   cli-proxy: true

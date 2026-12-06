@@ -35,6 +35,7 @@ func TestLSPPinsCompilation(t *testing.T) {
 	}
 
 	lock, err = compileLSPMCPFixture(t, prefix+fmt.Sprintf(`    languages: [java, markdown]
+    mcp: true
     pins:
       java: {version: 1.64.0-202612060730, sha256: %s}
       markdown:
@@ -43,7 +44,7 @@ func TestLSPPinsCompilation(t *testing.T) {
 `, digest, digest)+suffix)
 	require.NoError(t, err)
 	agent = extractJobSection(lock, "agent")
-	assert.Contains(t, agent, `install_java_lsp.sh" 1.64.0-202612060730 `+digest)
+	assert.Contains(t, agent, `install_java_lsp.sh" --mcp 1.64.0-202612060730 `+digest)
 	assert.Contains(t, agent, `marksman/releases/download/2026-12-06/$asset`)
 	assert.Contains(t, agent, `asset=marksman-linux-x64; digest=`+digest)
 }

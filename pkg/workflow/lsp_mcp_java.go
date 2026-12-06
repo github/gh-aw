@@ -22,5 +22,16 @@ func javaLSPMCPMounts(*WorkflowData) []string {
 
 // javaLSPMCPInstallSteps provisions the pinned JDK and JDT LS outside the agent PATH.
 func javaLSPMCPInstallSteps(data *WorkflowData) []GitHubActionStep {
-	return []GitHubActionStep{javaLSPInstallStep("Install Java language server for read-only LSP MCP", data.lspPins.Java, true)}
+	command := `bash "` + SetupActionDestinationShell + `/install_java_lsp.sh" --mcp`
+	if pin := data.lspPins.Java; pin != nil {
+		command += " " + pin.Version + " " + pin.SHA256
+	}
+	return []GitHubActionStep{{
+		"      - name: Install Java language server for read-only LSP MCP",
+		"        shell: bash --noprofile --norc -eo pipefail {0}",
+		"        env:",
+		"          BASH_ENV: ''",
+		"        run: " + command,
+		"        timeout-minutes: 5",
+	}}
 }

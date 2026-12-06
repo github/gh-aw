@@ -31,7 +31,6 @@ imports:
 tools:
   cli-proxy: true
   lsp:
-    agent: false
     mcp: true
     languages: [go, javascript]
   github:

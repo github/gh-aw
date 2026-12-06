@@ -5,10 +5,8 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=actions/setup/sh/release_integrity.sh
 source "$script_dir/release_integrity.sh"
 
-# --mcp installs a read-only tool tree for the isolated LSP MCP container instead of the agent PATH.
-mcp=false
+# Accept the historical flag so existing compiled MCP workflows still run.
 if [[ "${1:-}" == --mcp ]]; then
-  mcp=true
   shift
 fi
 
@@ -72,19 +70,13 @@ printf '%s\n' "${launchers[0]##*/}" > java-lsp/server-launcher
 printf '%s\n' "$jdt_config" > java-lsp/server-config
 install -m 755 "$script_dir/run_java_lsp.sh" java-lsp/bin/gh-aw-jdtls
 
-if [[ "$mcp" == true ]]; then
-  parent="${RUNNER_TEMP:?}/gh-aw/lsp-mcp"
-  target="$parent/java"
-else
-  parent="${RUNNER_TEMP:?}/gh-aw/engine-cli"
-  target="$parent/java-lsp"
-fi
+parent="${RUNNER_TEMP:?}/gh-aw/lsp-mcp"
+target="$parent/java"
 mkdir -p "$parent"
 if [[ -e "$target" || -L "$target" ]]; then
   echo "::error::Java language server install directory already exists; refusing to reuse it."
   exit 1
 fi
 # The MCP container runs as another user and mounts this tree read-only.
-if [[ "$mcp" == true ]]; then chmod -R a+rX,go-w java-lsp; fi
+chmod -R a+rX,go-w java-lsp
 mv java-lsp "$target"
-if [[ "$mcp" == false ]]; then printf '%s\n' "$target/bin" >> "${GITHUB_PATH:?}"; fi

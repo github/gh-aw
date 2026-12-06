@@ -15,8 +15,8 @@ func TestExperimentalFeatureNoticeClassification(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.SetBatchMode(batch)
 		data := &WorkflowData{
-			Features: map[string]any{"gh-aw-detection": true},
-			LSP:      map[string]LSPServerConfig{"typescript": {}},
+			Features:           map[string]any{"gh-aw-detection": true},
+			LSPStructuralDiffs: true,
 		}
 		var output bytes.Buffer
 		compiler.emitExperimentalFeatureWarningsTo(data, &output)

@@ -5449,7 +5449,7 @@
         },
         "lsp": {
           "type": "object",
-          "description": "Language Server Protocol (LSP) settings for the agent, read-only MCP, and structural diffs",
+          "description": "Language Server Protocol (LSP) settings for read-only symbol MCP and structural diffs",
           "properties": {
             "languages": {
               "type": "array",
@@ -5458,11 +5458,6 @@
                 "type": "string",
                 "minLength": 1
               }
-            },
-            "agent": {
-              "type": "boolean",
-              "description": "Expose the configured language servers to the agent",
-              "default": true
             },
             "mcp": {
               "type": "boolean",
@@ -5514,10 +5509,6 @@
                 }
               },
               "additionalProperties": false
-            },
-            "servers": {
-              "description": "Advanced language server overrides and custom server definitions",
-              "allOf": [{ "$ref": "#/$defs/lspServers" }]
             }
           },
           "additionalProperties": false
@@ -6541,10 +6532,6 @@
         }
       },
       "additionalProperties": false
-    },
-    "lsp": {
-      "description": "Legacy top-level Language Server Protocol (LSP) configuration for Copilot CLI. Use tools.lsp.servers instead. Run gh aw fix to migrate.",
-      "allOf": [{ "$ref": "#/$defs/lspServers" }]
     },
     "cache": {
       "description": "Cache configuration for workflow (uses actions/cache syntax)",
@@ -15013,14 +15000,6 @@
     }
   },
   "additionalProperties": false,
-  "not": {
-    "required": ["lsp", "tools"],
-    "properties": {
-      "tools": {
-        "required": ["lsp"]
-      }
-    }
-  },
   "allOf": [
     {
       "if": {
@@ -15117,45 +15096,6 @@
         "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
       },
       "required": ["version", "sha256"],
-      "additionalProperties": false
-    },
-    "lspServers": {
-      "type": "object",
-      "patternProperties": {
-        "^[a-zA-Z0-9_-]+$": {
-          "type": "object",
-          "properties": {
-            "command": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Executable command for the language server"
-            },
-            "args": {
-              "type": "array",
-              "description": "Optional command-line arguments passed to the language server executable",
-              "items": {
-                "type": "string"
-              }
-            },
-            "fileExtensions": {
-              "type": "object",
-              "description": "Map of file extension to language id, for example {\".ts\": \"typescript\"}",
-              "minProperties": 1,
-              "additionalProperties": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "version": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Package version to install for built-in language servers that support overrides. The built-in TypeScript server accepts only its bundled lockfile version. Has no effect for custom servers."
-            }
-          },
-          "required": ["command", "fileExtensions"],
-          "additionalProperties": false
-        }
-      },
       "additionalProperties": false
     },
     "issuePlanningStatus": {

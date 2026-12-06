@@ -111,14 +111,12 @@ type WorkflowData struct {
 	Container                      string // container setting for the main job
 	Services                       string // services setting for the main job
 	Tools                          map[string]any
-	LSP                            map[string]LSPServerConfig // resolved LSP servers for the Copilot agent
 	LSPAnalysisServers             map[string]LSPServerConfig // trusted built-in servers selected for the isolated analysis job
 	lspPins                        LSPInstallPins
 	LSPStructuralDiffs             bool
 	lspStructuralDiffFiles         *LSPStructuralDiffConfig
 	lspMCPExtensions               map[string]string
-	lspMCPBackends                 []string // sorted built-in read-only LSP MCP backends
-	lspAgentConfigPath             string
+	lspMCPBackends                 []string            // sorted built-in read-only LSP MCP backends
 	ParsedTools                    *Tools              // Structured tools configuration (NEW: parsed from Tools map)
 	LedgerConfig                   *LedgerToolConfig   // Standalone Git-backed ledger configuration
 	ExplicitlyDisabledTools        map[string]struct{} // tool names explicitly set to false before default resolution mutates/removes their map entries

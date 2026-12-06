@@ -56,7 +56,7 @@ func TestRustLSPInstallRejectsUntrustedArguments(t *testing.T) {
 }
 
 func TestLSPMCPRustBackend(t *testing.T) {
-	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [rust]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [rust]\n    mcp: true\n---\nInspect symbols.\n"
 	lock, err := compileLSPMCPFixture(t, source)
 	require.NoError(t, err)
 	agent := extractJobSection(lock, "agent")

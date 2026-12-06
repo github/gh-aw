@@ -31,7 +31,7 @@ const {
 const ALL = Object.keys(LANGUAGES);
 const MCP = ALL.filter(language => LANGUAGES[language].mcp);
 
-test("every supported language exercises MCP, and C# exercises structural but not native LSP", () => {
+test("every supported language exercises MCP, and C# uses only isolated replays", () => {
   assert.deepEqual(ALL, ["go", "typescript", "javascript", "python", "yaml", "markdown", "java", "rust", "csharp"]);
   assert.deepEqual(MCP, ALL);
   assert.deepEqual(LANGUAGES.csharp.prefixes, []);

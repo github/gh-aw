@@ -636,7 +636,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 		}
 	}
 
-	for _, step := range agentLSPInstallSteps(data) {
+	for _, step := range lspMCPInstallSteps(data) {
 		for _, line := range step {
 			yaml.WriteString(line)
 			yaml.WriteByte('\n')

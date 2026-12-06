@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/stretchr/testify/require"
 )
 
 func TestCopilotEngine(t *testing.T) {
@@ -114,27 +113,6 @@ func TestCopilotEngineInstallationSteps(t *testing.T) {
 	expectedSDKInstall := `bash "${RUNNER_TEMP}/gh-aw/actions/install_copilot_sdk.sh" node `
 	if !strings.Contains(sdkInstallStep, expectedSDKInstall) {
 		t.Fatalf("Expected SDK install command %q, got:\n%s", expectedSDKInstall, sdkInstallStep)
-	}
-}
-
-func TestCopilotEngineInstallationLeavesLSPToAgentSetup(t *testing.T) {
-	engine := NewCopilotEngine()
-	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		LSP: map[string]LSPServerConfig{
-			"python": {
-				Command: "pyright-langserver",
-				Args:    []string{"--stdio"},
-				FileExtensions: map[string]string{
-					".py": "python",
-				},
-			},
-		},
-	}
-
-	for _, command := range []string{"", "custom-copilot"} {
-		workflowData.EngineConfig = &EngineConfig{Command: command}
-		require.NotContains(t, stepsToString(engine.GetInstallationSteps(workflowData)), "Install Python LSP dependencies")
 	}
 }
 

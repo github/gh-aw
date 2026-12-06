@@ -54,9 +54,8 @@ const copilotSettingsPath = "$HOME/.copilot/settings.json"
 const copilotSettingsDefaultContent = `{"builtInAgents":{"rubberDuck":false},"enabledFeatureFlags":{"EXTENSIONS":false}}`
 
 type copilotSettings struct {
-	BuiltInAgents       map[string]bool            `json:"builtInAgents"`
-	EnabledFeatureFlags map[string]bool            `json:"enabledFeatureFlags"`
-	LSPServers          map[string]LSPServerConfig `json:"lspServers,omitempty"`
+	BuiltInAgents       map[string]bool `json:"builtInAgents"`
+	EnabledFeatureFlags map[string]bool `json:"enabledFeatureFlags"`
 }
 
 func buildCopilotSettingsContent(workflowData *WorkflowData) string {
@@ -65,10 +64,6 @@ func buildCopilotSettingsContent(workflowData *WorkflowData) string {
 		EnabledFeatureFlags: map[string]bool{
 			"EXTENSIONS": workflowData != nil && workflowData.EngineConfig.DynamicWorkflowsEnabled(),
 		},
-	}
-	if workflowData != nil {
-		manager := NewLSPManager(workflowData.LSP)
-		settings.LSPServers = manager.CopilotLSPServers()
 	}
 	settingsBytes, err := json.Marshal(settings)
 	if err != nil {
@@ -424,9 +419,6 @@ func (e *CopilotEngine) buildCopilotSDKExecPrefix(workflowData *WorkflowData, co
 func (e *CopilotEngine) buildCopilotCommand(workflowData *WorkflowData, copilotArgs []string, execPrefix, customCommandScriptSetup, logFile, mkdirCommands string, isBYOKMode bool) (string, string) {
 	copilotCommand, copilotSDKServerArgsJSON := e.buildCopilotBaseCommand(workflowData, copilotArgs, execPrefix)
 	copilotCommand = wrapCustomHarnessDecisionCommand(workflowData, e.GetID(), e.GetHarnessScriptName(), copilotCommand)
-	copilotCommand = prependTypeScriptLSPPath(workflowData, copilotCommand)
-	copilotCommand = prependJavaLSPPath(workflowData, copilotCommand)
-	copilotCommand = prependMarkdownLSPPath(workflowData, copilotCommand)
 	if isFirewallEnabled(workflowData) {
 		return e.buildCopilotFirewallCommand(workflowData, copilotCommand, customCommandScriptSetup, isBYOKMode, logFile), copilotSDKServerArgsJSON
 	}

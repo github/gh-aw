@@ -49,7 +49,7 @@ func requireLSPMCPExtensions(t *testing.T, agent, expected string) {
 func TestLSPMCPCompilation(t *testing.T) {
 	for _, engine := range NewEngineRegistry().GetSupportedEngines() {
 		t.Run(engine, func(t *testing.T) {
-			source := "---\non: workflow_dispatch\nstrict: false\nengine: " + engine + "\ntools:\n  github: false\n  lsp:\n    languages: [typescript, javascript]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+			source := "---\non: workflow_dispatch\nstrict: false\nengine: " + engine + "\ntools:\n  github: false\n  lsp:\n    languages: [typescript, javascript]\n    mcp: true\n---\nInspect symbols.\n"
 			lock, err := compileLSPMCPFixture(t, source)
 			require.NoError(t, err)
 			agent := extractJobSection(lock, "agent")
@@ -102,7 +102,7 @@ func TestLSPMCPImportedEngineTransport(t *testing.T) {
 			definition, err := os.ReadFile("../../.github/workflows/" + file)
 			require.NoError(t, err)
 			source := "---\non: workflow_dispatch\nstrict: false\npermissions:\n  contents: read\n  copilot-requests: write\n" +
-				"imports: [" + file + "]\nmodel: copilot/auto\nengine:\n  id: " + tc.engine + "\ntools:\n  lsp:\n    languages: [typescript]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+				"imports: [" + file + "]\nmodel: copilot/auto\nengine:\n  id: " + tc.engine + "\ntools:\n  lsp:\n    languages: [typescript]\n    mcp: true\n---\nInspect symbols.\n"
 			compiled := compileDefaultRoutingFiles(t, map[string]string{"main.md": source, file: string(definition)})
 			require.NoError(t, compiled.err)
 			agent := extractJobSection(compiled.lock, "agent")
@@ -126,7 +126,7 @@ func TestLSPMCPImportedEngineTransport(t *testing.T) {
 }
 
 func TestLSPMCPJavaBackend(t *testing.T) {
-	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [java]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [java]\n    mcp: true\n---\nInspect symbols.\n"
 	lock, err := compileLSPMCPFixture(t, source)
 	require.NoError(t, err)
 	agent := extractJobSection(lock, "agent")
@@ -142,7 +142,7 @@ func TestLSPMCPJavaBackend(t *testing.T) {
 }
 
 func TestLSPMCPGoAndTypeScriptBackends(t *testing.T) {
-	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [typescript, go]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [typescript, go]\n    mcp: true\n---\nInspect symbols.\n"
 	lock, err := compileLSPMCPFixture(t, source)
 	require.NoError(t, err)
 	agent := extractJobSection(lock, "agent")
@@ -171,7 +171,7 @@ func TestLSPMCPGoAndTypeScriptBackends(t *testing.T) {
 func TestLSPMCPPythonBackend(t *testing.T) {
 	for _, engine := range []string{"copilot", "claude", "codex"} {
 		t.Run(engine, func(t *testing.T) {
-			source := "---\non: workflow_dispatch\nstrict: false\nengine: " + engine + "\ntools:\n  github: false\n  lsp:\n    languages: [python]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+			source := "---\non: workflow_dispatch\nstrict: false\nengine: " + engine + "\ntools:\n  github: false\n  lsp:\n    languages: [python]\n    mcp: true\n---\nInspect symbols.\n"
 			lock, err := compileLSPMCPFixture(t, source)
 			require.NoError(t, err)
 			agent := extractJobSection(lock, "agent")
@@ -199,7 +199,7 @@ func TestLSPMCPPythonBackend(t *testing.T) {
 }
 
 func TestLSPMCPPythonMixedBackends(t *testing.T) {
-	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [python, javascript, go]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [python, javascript, go]\n    mcp: true\n---\nInspect symbols.\n"
 	lock, err := compileLSPMCPFixture(t, source)
 	require.NoError(t, err)
 	agent := extractJobSection(lock, "agent")
@@ -220,41 +220,13 @@ func TestLSPMCPPythonMixedBackends(t *testing.T) {
 	assert.Less(t, strings.Index(agent, `"python",`), strings.Index(agent, `"typescript"`))
 }
 
-func TestLSPMCPPythonIgnoresNativeOverrides(t *testing.T) {
-	const source = `---
-on: workflow_dispatch
-engine: copilot
-tools:
-  lsp:
-    languages: [python]
-    mcp: true
-    servers:
-      python:
-        command: custom-python-server
-        args: ["--project-config"]
-        version: "1.1.398"
-        fileExtensions:
-          ".py": python
----
-Inspect symbols.
-`
-	lock, err := compileLSPMCPFixture(t, source)
-	require.NoError(t, err)
-	agent := extractJobSection(lock, "agent")
-	assert.Contains(t, agent, `npm install -g pyright@1.1.398`)
-	assert.Contains(t, agent, `"command":"custom-python-server"`)
-	assert.Contains(t, agent, `npm pack --ignore-scripts --silent pyright@1.1.399`)
-	assert.Contains(t, agent, pythonLSPMCPArchiveSHA512)
-	requireLSPMCPExtensions(t, agent, `{".py":"python",".pyi":"python"}`)
-	assert.Contains(t, agent, "/lsp_mcp_python_guard.cjs:/runtime/lsp_mcp_python_guard.cjs:ro")
-}
-
 func TestLSPMCPDoesNotReplaceOtherConsumers(t *testing.T) {
 	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  lsp:\n    languages: [typescript]\n    structural-diffs: true\n    mcp: true\n---\nInspect symbols.\n"
 	lock, err := compileLSPMCPFixture(t, source)
 	require.NoError(t, err)
 	agent := extractJobSection(lock, "agent")
-	assert.Contains(t, agent, "lspServers")
+	assert.NotContains(t, agent, "lspServers")
+	assert.NotContains(t, agent, "node_modules/.bin:$PATH")
 	assert.Contains(t, agent, "Snapshot source for read-only LSP MCP")
 	assert.Equal(t, 1, strings.Count(agent, "Install TypeScript LSP dependencies"))
 	assert.Contains(t, extractJobSection(lock, structuralDiffsJobName), "Analyze structural changes offline")
@@ -262,7 +234,7 @@ func TestLSPMCPDoesNotReplaceOtherConsumers(t *testing.T) {
 
 func TestLSPMCPCLIProxyAndCopilotSDKPermissions(t *testing.T) {
 	t.Run("restricted CLI proxy", func(t *testing.T) {
-		source := "---\non: workflow_dispatch\nstrict: false\nengine: copilot\ntools:\n  bash: [echo]\n  cli-proxy: true\n  lsp:\n    languages: [typescript]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+		source := "---\non: workflow_dispatch\nstrict: false\nengine: copilot\ntools:\n  bash: [echo]\n  cli-proxy: true\n  lsp:\n    languages: [typescript]\n    mcp: true\n---\nInspect symbols.\n"
 		lock, err := compileLSPMCPFixture(t, source)
 		require.NoError(t, err)
 		agent := extractJobSection(lock, "agent")
@@ -271,7 +243,7 @@ func TestLSPMCPCLIProxyAndCopilotSDKPermissions(t *testing.T) {
 	})
 
 	t.Run("Copilot SDK", func(t *testing.T) {
-		source := "---\non: workflow_dispatch\nstrict: false\nengine:\n  id: copilot\n  copilot-sdk: true\ntools:\n  lsp:\n    languages: [typescript]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+		source := "---\non: workflow_dispatch\nstrict: false\nengine:\n  id: copilot\n  copilot-sdk: true\ntools:\n  lsp:\n    languages: [typescript]\n    mcp: true\n---\nInspect symbols.\n"
 		lock, err := compileLSPMCPFixture(t, source)
 		require.NoError(t, err)
 		agent := extractJobSection(lock, "agent")
@@ -298,7 +270,11 @@ func TestLSPMCPCLIProxyMountSelection(t *testing.T) {
 				if engine == "codex" {
 					bash = `["*"]`
 				}
-				source := "---\non: workflow_dispatch\nstrict: false\nengine: " + engine + "\ntools:\n  github: false\n  bash: " + bash + "\n  cli-proxy: " + tc.proxy + "\n  lsp:\n    languages: [typescript]\n    agent: false\n    mcp: " + tc.mcp + "\n---\nInspect symbols.\n"
+				source := "---\non: workflow_dispatch\nstrict: false\nengine: " + engine + "\ntools:\n  github: false\n  bash: " + bash + "\n  cli-proxy: " + tc.proxy + "\n"
+				if tc.mcp == "true" {
+					source += "  lsp:\n    languages: [typescript]\n    mcp: true\n"
+				}
+				source += "---\nInspect symbols.\n"
 				lock, err := compileLSPMCPFixture(t, source)
 				require.NoError(t, err)
 				agent := extractJobSection(lock, "agent")
@@ -335,7 +311,7 @@ func TestLSPMCPRejectsUnsupportedConfiguration(t *testing.T) {
 		{"no checkout", "javascript", "checkout: false\n", "requires a primary repository checkout"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			source := "---\non: workflow_dispatch\nstrict: false\n" + tc.extra + "tools:\n  lsp:\n    languages: [" + tc.language + "]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+			source := "---\non: workflow_dispatch\nstrict: false\n" + tc.extra + "tools:\n  lsp:\n    languages: [" + tc.language + "]\n    mcp: true\n---\nInspect symbols.\n"
 			_, err := compileLSPMCPFixture(t, source)
 			require.ErrorContains(t, err, tc.message)
 		})
@@ -343,7 +319,7 @@ func TestLSPMCPRejectsUnsupportedConfiguration(t *testing.T) {
 }
 
 func TestLSPMCPAllowsExplicitCurrentCheckoutWhenDefaultIsSkipped(t *testing.T) {
-	source := "---\non: workflow_dispatch\nstrict: false\npermissions:\n  contents: none\ncheckout:\n  - repository: owner/target\n    current: true\n    path: repo/\ntools:\n  lsp:\n    languages: [javascript]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+	source := "---\non: workflow_dispatch\nstrict: false\npermissions:\n  contents: none\ncheckout:\n  - repository: owner/target\n    current: true\n    path: repo/\ntools:\n  lsp:\n    languages: [javascript]\n    mcp: true\n---\nInspect symbols.\n"
 	lock, err := compileLSPMCPFixture(t, source)
 	require.NoError(t, err)
 	agent := extractJobSection(lock, "agent")
@@ -364,7 +340,7 @@ func TestLSPMCPWorkspaceMountRejectsUnsafeCheckoutPaths(t *testing.T) {
 }
 
 func TestLSPMCPDisabledDoesNotReserveCustomServer(t *testing.T) {
-	const source = "---\non: workflow_dispatch\nstrict: false\nmcp-servers:\n  lsp:\n    url: https://example.com/mcp\ntools:\n  lsp:\n    languages: [go]\n    agent: false\n    mcp: false\n---\nInspect symbols.\n"
+	const source = "---\non: workflow_dispatch\nstrict: false\nmcp-servers:\n  lsp:\n    url: https://example.com/mcp\ntools:\n  lsp:\n    mcp: false\n---\nInspect symbols.\n"
 	lock, err := compileLSPMCPFixture(t, source)
 	require.NoError(t, err)
 	agent := extractJobSection(lock, "agent")
@@ -382,7 +358,7 @@ func TestIncludedMCPServersRemainSeparateFromTools(t *testing.T) {
 		assert.Contains(t, extractJobSection(lock, "agent"), "https://example.com/mcp")
 	})
 	t.Run("rejects generated server collision", func(t *testing.T) {
-		source := "---\non: workflow_dispatch\nstrict: false\ntools:\n  lsp:\n    languages: [javascript]\n    agent: false\n    mcp: true\n---\nInspect.\n@include mcp.md\n"
+		source := "---\non: workflow_dispatch\nstrict: false\ntools:\n  lsp:\n    languages: [javascript]\n    mcp: true\n---\nInspect.\n@include mcp.md\n"
 		_, err := compileLSPMCPFixtureWithInclude(t, source, include)
 		require.ErrorContains(t, err, "conflicts with mcp-servers.lsp")
 	})
@@ -390,7 +366,7 @@ func TestIncludedMCPServersRemainSeparateFromTools(t *testing.T) {
 
 func TestLSPMCPMarkdownAndYAMLBackends(t *testing.T) {
 	digest := strings.Repeat("b", 64)
-	source := "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [markdown, yaml]\n    agent: false\n    mcp: true\n    pins:\n      markdown:\n        version: '2026-12-06'\n        sha256: {linux-x64: " + digest + "}\n---\nInspect symbols.\n"
+	source := "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [markdown, yaml]\n    mcp: true\n    pins:\n      markdown:\n        version: '2026-12-06'\n        sha256: {linux-x64: " + digest + "}\n---\nInspect symbols.\n"
 	lock, err := compileLSPMCPFixture(t, source)
 	require.NoError(t, err)
 	agent := extractJobSection(lock, "agent")

@@ -5326,18 +5326,14 @@ tools:
   edit:
     {}
 
-  # Language Server Protocol (LSP) settings for the agent, read-only MCP, and
-  # structural diffs
+  # Language Server Protocol (LSP) settings for read-only symbol MCP and structural
+  # diffs
   # (optional)
   lsp:
     # Language identifiers from the built-in LSP registry
     # (optional)
     languages: []
       # Array of strings
-
-    # Expose the configured language servers to the agent
-    # (optional)
-    agent: true
 
     # Expose bounded, read-only symbol tools through a separate MCP server
     # (optional)
@@ -5361,9 +5357,34 @@ tools:
       excludes: []
         # Array of strings
 
-    # Advanced language server overrides and custom server definitions
+    # Literal version and SHA-256 overrides for built-in language-server assets and
+    # the isolated Node image
     # (optional)
-    servers: {}
+    pins:
+      # (optional)
+      image:
+        version: "example-value"
+
+        sha256: "example-value"
+
+      # (optional)
+      java:
+        version: "example-value"
+
+        sha256: "example-value"
+
+      # (optional)
+      typescript:
+        version: "example-value"
+
+        sha256: "example-value"
+
+      # (optional)
+      markdown:
+        version: "example-value"
+
+        sha256:
+          {}
 
   # Playwright CLI browser automation tool for web scraping, testing, and UI
   # interactions
@@ -6018,11 +6039,6 @@ tools:
   # Format 4: Array of repo-memory configurations for multiple memory locations
   repo-memory: [{"id":"default","branch-name":"memory/default"},{"id":"session","branch-name":"memory/session"}]
     # Array items: object
-
-# Legacy top-level Language Server Protocol (LSP) configuration for Copilot CLI.
-# Use tools.lsp.servers instead. Run gh aw fix to migrate.
-# (optional)
-lsp: {}
 
 # Cache configuration for workflow (uses actions/cache syntax)
 # (optional)

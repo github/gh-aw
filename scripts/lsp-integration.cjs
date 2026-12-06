@@ -27,7 +27,7 @@ const SHARED_PATHS = [
   /^actions\/setup\/js\/lsp_structural_diff\.integration\.test\.cjs$/,
   /^actions\/setup\/js\/fixtures\/lsp_/,
   /^actions\/setup\/js\/(package\.json|package-lock\.json|vitest\.config\.mjs)$/,
-  /^pkg\/workflow\/(lsp_(config|manager|pins|validation|analysis_setup)|compiler_lsp_structural_diffs|runner_temp_safety)\.go$/,
+  /^pkg\/workflow\/(lsp_(config|languages|pins|validation|analysis_setup)|compiler_lsp_structural_diffs|runner_temp_safety)\.go$/,
   /^pkg\/constants\/version_constants\.go$/,
   /^scripts\/lsp-integration(\.test)?\.cjs$/,
   /^\.github\/workflows\/cgo\.yml$/,
@@ -104,7 +104,7 @@ const LANGUAGES = {
     structural: false,
     mcp: true,
     prefixes: ["java: "],
-    paths: [...MCP_PATHS, /^pkg\/workflow\/lsp_(?:mcp_)?java\.go$/, /^actions\/setup\/js\/lsp_mcp_java(?:\.test)?\.cjs$/, /^actions\/setup\/sh\/(install_java_lsp|run_java_lsp|release_integrity)\.sh$/],
+    paths: [...MCP_PATHS, /^pkg\/workflow\/lsp_mcp_java\.go$/, /^actions\/setup\/js\/lsp_mcp_java(?:\.test)?\.cjs$/, /^actions\/setup\/sh\/(install_java_lsp|run_java_lsp|release_integrity)\.sh$/],
     variable: "GH_AW_TEST_JAVA_LSP",
     binary: "gh-aw-jdtls",
   },
@@ -330,7 +330,7 @@ function ghAwBinary() {
   return binary;
 }
 
-/** @param {string} language @param {"agent"|"structural"|"mcp"} mode */
+/** @param {string} language @param {"structural"|"mcp"} mode */
 function compileFixture(language, mode) {
   const dir = stateDir("fixtures");
   const name = `${mode}-${language}`;
@@ -338,7 +338,7 @@ function compileFixture(language, mode) {
   if (fs.existsSync(lock)) return fs.readFileSync(lock, "utf8");
   if (!fs.existsSync(path.join(dir, ".git"))) execFileSync("git", ["init", "-q"], { cwd: dir });
   fs.mkdirSync(path.dirname(lock), { recursive: true });
-  const options = { agent: "", structural: "    agent: false\n    structural-diffs: true\n", mcp: "    agent: false\n    mcp: true\n" }[mode];
+  const options = { structural: "    structural-diffs: true\n", mcp: "    mcp: true\n" }[mode];
   const source = `---\non: workflow_dispatch\nstrict: false\nengine: copilot\npermissions:\n  copilot-requests: write\ntools:\n  lsp:\n    languages: [${language}]\n${options}---\nLSP integration fixture.\n`;
   fs.writeFileSync(path.join(dir, ".github", "workflows", `${name}.md`), source);
   execFileSync(ghAwBinary(), ["compile", name], { cwd: dir, stdio: ["ignore", "ignore", "inherit"] });
@@ -529,12 +529,8 @@ function requireLanguage(language) {
 
 /** Emits the toolchain versions the compiler pins, for the job's setup actions. @param {string} language */
 function plan(language) {
-  const { structural, mcp, prefixes } = requireLanguage(language);
-  const steps = [
-    ...(prefixes.length ? parseSteps(compileFixture(language, "agent"), "agent") : []),
-    ...(structural ? parseSteps(compileFixture(language, "structural"), "structural_diffs") : []),
-    ...(mcp ? parseSteps(compileFixture(language, "mcp"), "agent") : []),
-  ];
+  const { structural, mcp } = requireLanguage(language);
+  const steps = [...(structural ? parseSteps(compileFixture(language, "structural"), "structural_diffs") : []), ...(mcp ? parseSteps(compileFixture(language, "mcp"), "agent") : [])];
   /** @type {Record<string, Set<string>>} */
   const versions = { "go-version": new Set(), "node-version": new Set() };
   for (const step of steps) {
@@ -551,23 +547,33 @@ function plan(language) {
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, output.join("\n") + "\n");
 }
 
-const AGENT_INSTALL = /^(Setup (Go|Node\.js)|Capture GOROOT for AWF chroot mode|Install .* LSP dependencies)$/;
-
-/** Replays the agent job's rendered installs and exports the provisioned server. @param {string} language */
+/** Replays the MCP backend's rendered installs and exports the provisioned server. @param {string} language */
 async function provision(language) {
   const config = requireLanguage(language);
-  if (!config.prefixes.length) throw new Error(`${language} is MCP-only; use the mcp replay to provision and test it`);
-  const steps = parseSteps(compileFixture(language, "agent"), "agent").filter(step => AGENT_INSTALL.test(step.name));
-  if (!steps.some(step => step.name.startsWith("Install "))) throw new Error(`Compiled ${language} agent job has no LSP install step`);
-  const runnerTemp = freshDir(`agent-${language}`);
+  if (!config.prefixes.length) throw new Error(`${language} has no direct server tests; use the isolated MCP or structural replay`);
+  const steps = pick(parseSteps(compileFixture(language, "mcp"), "agent"), MCP_FIXTURES[language].install);
+  const runnerTemp = freshDir(`backend-${language}`);
   stageActions(runnerTemp);
   const env = replay(steps, { runnerTemp, workspace: freshDir(`workspace-${language}`) });
 
+  const toolRoot = path.join(runnerTemp, "gh-aw/lsp-mcp");
+  const typescriptModules = path.join(runnerTemp, "gh-aw/engine-cli/typescript-lsp/node_modules");
+  const yamlModules = path.join(toolRoot, "yaml/node_modules");
+  const candidates = {
+    go: path.join(toolRoot, "go/bin/gopls"),
+    typescript: path.join(typescriptModules, ".bin/typescript-language-server"),
+    javascript: path.join(typescriptModules, ".bin/typescript-language-server"),
+    markdown: path.join(toolRoot, "markdown/marksman"),
+    python: path.join(toolRoot, "python/bin/pyright-langserver"),
+    yaml: path.join(yamlModules, ".bin/yaml-language-server"),
+    java: path.join(toolRoot, "java/bin/gh-aw-jdtls"),
+    rust: path.join(toolRoot, "rust/rust-analyzer"),
+  };
+  const binary = candidates[/** @type {keyof typeof candidates} */ language];
+  if (!binary || !fs.existsSync(binary)) throw new Error(`Compiled ${language} install did not provision ${config.binary}`);
+  exportValue(config.variable, binary);
+
   if (language === "rust") {
-    // The PATH entry can be a rustup proxy; test the installed toolchain binary.
-    const binary = capture(env, "rustup", ["which", "rust-analyzer"]);
-    if (!binary || !fs.existsSync(binary)) throw new Error("rustup did not provision rust-analyzer");
-    exportValue(config.variable, binary);
     const pinned = rustArchive();
     const archive = path.join(stateDir(), "rust-analyzer.gz");
     execFileSync("curl", ["--disable", "--proto", "=https", "--proto-redir", "=https", "-fsSL", "--max-time", "120", pinned.url, "-o", archive], { stdio: "inherit" });
@@ -578,23 +584,9 @@ async function provision(language) {
     return;
   }
 
-  const candidates = {
-    typescript: path.join(runnerTemp, "gh-aw/engine-cli/typescript-lsp/node_modules/.bin/typescript-language-server"),
-    javascript: path.join(runnerTemp, "gh-aw/engine-cli/typescript-lsp/node_modules/.bin/typescript-language-server"),
-    markdown: path.join(runnerTemp, "gh-aw/engine-cli/markdown-lsp/bin/marksman"),
-  };
-  let binary = candidates[/** @type {keyof typeof candidates} */ language] || which(env, config.binary);
-  if (!binary && language === "go") binary = path.join(capture(env, "go", ["env", "GOPATH"]), "bin", "gopls");
-  if (!binary || !fs.existsSync(binary)) throw new Error(`Compiled ${language} install did not provision ${config.binary}`);
-  exportValue(config.variable, binary);
-  if (language === "typescript" || language === "javascript") exportValue("GH_AW_TEST_TYPESCRIPT_LSP_MODULES", path.join(runnerTemp, "gh-aw/engine-cli/typescript-lsp/node_modules"));
+  if (language === "typescript" || language === "javascript") exportValue("GH_AW_TEST_TYPESCRIPT_LSP_MODULES", typescriptModules);
   if (language === "go") exportValue("GH_AW_TEST_GO_ROOT", capture(env, "go", ["env", "GOROOT"]));
-  if (language === "yaml") {
-    // The MCP backend runs the locked yaml-language-server project, not the agent's global install.
-    const lock = compileFixture(language, "mcp");
-    replay(pick(parseSteps(lock, "agent"), ["Setup Node.js", "Install YAML LSP for LSP MCP"]), { runnerTemp, workspace: freshDir("workspace-yaml-mcp") });
-    exportValue("GH_AW_TEST_YAML_LSP_MODULES", path.join(runnerTemp, "gh-aw/lsp-mcp/yaml/node_modules"));
-  }
+  if (language === "yaml") exportValue("GH_AW_TEST_YAML_LSP_MODULES", yamlModules);
 }
 
 function pullIsolatedImage() {
@@ -636,7 +628,7 @@ const testNamePattern = prefixes => `(?:^|\\s)(?:${prefixes.map(escapeRegExp).jo
 /** @param {string} language */
 function run(language) {
   const { prefixes } = requireLanguage(language);
-  if (!prefixes.length) throw new Error(`${language} is MCP-only; use the mcp replay to provision and test it`);
+  if (!prefixes.length) throw new Error(`${language} has no direct server tests; use the isolated MCP or structural replay`);
   const output = path.join(freshDir(`vitest-${language}`), "report.json");
   const pattern = testNamePattern(prefixes);
   const cwd = path.join(SETUP, "js");

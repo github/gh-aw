@@ -26,7 +26,7 @@ var csharpMCPPins = []struct{ arch, rid, multiarch, sdkSHA512, roslynSHA256, ssl
 		"3ab5134060ac0cccd08cc0a28c12cf68ad0c48a7", "3d04ecd8d0f57fed50d205abaeedfcc84c1960073ea085719c00add44b0ccd7f"},
 }
 
-// csharpLSPMCPBackend is the C# entry for lspMCPBackends. C# has no native agent LSP server;
+// csharpLSPMCPBackend is the C# entry for lspMCPBackends;
 // resolveLSPToolConfig already rejects it unless structural diffs or tools.lsp.mcp consume it.
 var csharpLSPMCPBackend = lspMCPBackend{
 	RuntimeFiles: []string{"lsp_mcp_csharp.cjs"},

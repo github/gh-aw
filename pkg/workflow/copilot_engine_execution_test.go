@@ -216,33 +216,6 @@ func TestCopilotEngineDisablesRubberDuck(t *testing.T) {
 	}
 }
 
-func TestCopilotEngineExecutionSteps_WithLSPConfig(t *testing.T) {
-	engine := NewCopilotEngine()
-	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		LSP: map[string]LSPServerConfig{
-			"typescript": {
-				Command: "typescript-language-server",
-				Args:    []string{"--stdio"},
-				FileExtensions: map[string]string{
-					".ts": "typescript",
-				},
-			},
-		},
-	}
-
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
-	if len(steps) != 1 {
-		t.Fatalf("Expected 1 execution step, got %d", len(steps))
-	}
-
-	stepContent := strings.Join([]string(steps[0]), "\n")
-	if !strings.Contains(stepContent, `"lspServers":{"typescript":{"command":"typescript-language-server","args":["--stdio"],"fileExtensions":{".ts":"typescript"}}}`) {
-		t.Fatalf("Expected lspServers config in step content, got:\n%s", stepContent)
-	}
-	assert.Contains(t, stepContent, `export PATH="${RUNNER_TEMP}/gh-aw/engine-cli/typescript-lsp/node_modules/.bin:$PATH" &&`)
-}
-
 func TestCopilotDynamicWorkflowsSettings(t *testing.T) {
 	enabled, disabled := true, false
 	for _, tt := range []struct {

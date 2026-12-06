@@ -1426,29 +1426,6 @@ func TestValidateMainWorkflowFrontmatterWithSchemaAndLocation_ToolsEditBoolean(t
 	}
 }
 
-func TestValidateMainWorkflowFrontmatterWithSchemaAndLocation_LSPConfig(t *testing.T) {
-	t.Parallel()
-
-	frontmatter := map[string]any{
-		"on":     "push",
-		"engine": "copilot",
-		"lsp": map[string]any{
-			"typescript": map[string]any{
-				"command": "typescript-language-server",
-				"args":    []any{"--stdio"},
-				"fileExtensions": map[string]any{
-					".ts": "typescript",
-				},
-			},
-		},
-	}
-
-	err := ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "/tmp/gh-aw/lsp-config-test.md")
-	if err != nil {
-		t.Fatalf("expected valid lsp configuration to pass schema validation, got: %v", err)
-	}
-}
-
 func TestWorkflowLSPToolsSchema(t *testing.T) {
 	t.Parallel()
 
@@ -1458,38 +1435,39 @@ func TestWorkflowLSPToolsSchema(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name: "structural diffs without agent access",
+			name: "structural diffs",
 			fields: `tools:
   lsp:
     languages: [go, typescript, javascript, markdown, yaml]
-    agent: false
     structural-diffs: true
 `,
 		},
 		{
-			name: "server-only migration",
-			fields: `tools:
-  lsp:
-    agent: true
-    servers:
-      yaml:
-        command: yaml-language-server
-        args: [--stdio]
-        fileExtensions: {".yml": yaml}
-        version: "1.15.0"
-`,
+			name:   "read-only MCP",
+			fields: "tools: {lsp: {languages: [yaml], mcp: true}}\n",
 		},
 		{
 			name:   "language registry can grow",
 			fields: "tools: {lsp: {languages: [future-language]}}\n",
 		},
 		{
-			name:   "legacy with unrelated tools",
-			fields: "lsp: {}\ntools: {edit: false}\n",
+			name:    "removed top-level LSP",
+			fields:  "lsp: {}\ntools: {edit: false}\n",
+			wantErr: true,
 		},
 		{
-			name:    "mixed configuration",
-			fields:  "lsp: {}\ntools: {lsp: {agent: false}}\n",
+			name:    "removed engine LSP",
+			fields:  "engine: {id: copilot, lsp: {}}\n",
+			wantErr: true,
+		},
+		{
+			name:    "removed agent flag",
+			fields:  "tools: {lsp: {agent: false}}\n",
+			wantErr: true,
+		},
+		{
+			name:    "removed servers",
+			fields:  "tools: {lsp: {servers: {}}}\n",
 			wantErr: true,
 		},
 		{

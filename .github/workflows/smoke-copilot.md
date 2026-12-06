@@ -66,16 +66,9 @@ tools:
     trusted-users:
       - pelikhan
   playwright:
-lsp:
-  typescript:
-    command: typescript-language-server
-    args: ["--stdio"]
-    fileExtensions:
-      ".js": javascript
-      ".cjs": javascript
-      ".mjs": javascript
-      ".ts": typescript
-      ".tsx": typescriptreact
+  lsp:
+    languages: [javascript, typescript]
+    mcp: true
 runtimes:
   go:
     version: "1.27.4"
@@ -246,9 +239,8 @@ Run these checks and mark each as ✅/❌:
 13. Comment memory: append an original 3-line haiku to `/tmp/gh-aw/comment-memory/*.md`.
 14. Sub-agent: report the result of the required first step (the `task` call to `file-summarizer` on `README.md`), including its one-line summary. Do not call it again here.
 15. Check run: call `create_check_run` with `conclusion=success`, title `Smoke Copilot - Run ${{ github.run_id }}`, summary `All smoke tests completed.`, text `Detailed results attached.`
-16. **LSP TypeScript Testing**: Use the TypeScript language server (configured via `lsp.typescript` frontmatter) to count the number of functions in `${{ github.workspace }}/actions/setup/js/safe_output_helpers.cjs`:
-    - Open the file `${{ github.workspace }}/actions/setup/js/safe_output_helpers.cjs` via LSP
-    - Use LSP document symbols to list all symbols in the file and count functions
+16. **LSP TypeScript Testing**: Use the read-only `lsp` tool to count the functions in `actions/setup/js/safe_output_helpers.cjs`:
+    - Call `list_symbols` for the checkout-relative path and count the function symbols
     - Report the total function count as ✅ if at least 1 function is found, ❌ otherwise
 
 ## Output
