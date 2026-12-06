@@ -28,8 +28,8 @@ func scheduleGuardCompiler(t *testing.T, extra ...*Job) *Compiler {
 	jobs := []*Job{
 		{Name: "pre_activation"},
 		{Name: "fetch", Needs: []string{"pre_activation"}},
-		{Name: "activation", Needs: []string{"pre_activation", "fetch"}, If: "needs.pre_activation.outputs.activated == 'true'"},
-		{Name: workQueueScheduleJobName, Needs: []string{"pre_activation", "fetch"}},
+		{Name: "activation", Needs: []string{"pre_activation", "fetch"}, If: "needs.pre_activation.outputs.activated == 'true'", Environment: "    environment: approvers"},
+		{Name: workQueueScheduleJobName},
 		{Name: "agent", Needs: []string{"activation"}},
 		{Name: "conclusion", Needs: []string{"agent"}, If: "always()"},
 	}
@@ -40,14 +40,17 @@ func scheduleGuardCompiler(t *testing.T, extra ...*Job) *Compiler {
 }
 
 func TestGuardWorkQueueScheduleJobs(t *testing.T) {
-	t.Run("gates every job outside the schedule job's needs", func(t *testing.T) {
+	t.Run("syncs the schedule job from activation and gates every job outside its needs", func(t *testing.T) {
 		c := scheduleGuardCompiler(t)
 		require.NoError(t, c.guardWorkQueueScheduleJobs(scheduledWorkerData()))
 
 		jobs := c.jobManager.GetAllJobs()
+		schedule := jobs[workQueueScheduleJobName]
+		assert.Equal(t, []string{"pre_activation", "fetch"}, schedule.Needs)
+		assert.Equal(t, "${{ github.event_name == 'schedule' && (needs.pre_activation.outputs.activated == 'true') }}", schedule.If)
+		assert.Equal(t, "    environment: approvers", schedule.Environment, "manual approval and protected environments must gate enqueueing")
 		assert.Empty(t, jobs["pre_activation"].If)
 		assert.Empty(t, jobs["fetch"].If)
-		assert.Empty(t, jobs[workQueueScheduleJobName].If)
 		assert.Equal(t, "${{ github.event_name != 'schedule' && (needs.pre_activation.outputs.activated == 'true') }}", jobs["activation"].If)
 		assert.Equal(t, "${{ github.event_name != 'schedule' }}", jobs["agent"].If)
 		assert.Equal(t, "${{ github.event_name != 'schedule' && (always()) }}", jobs["conclusion"].If)

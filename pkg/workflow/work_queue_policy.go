@@ -53,6 +53,9 @@ func validateWorkQueueConfiguration(data *WorkflowData) error {
 		if _, exists := config["schedule-pool"]; exists && !isScheduledWorkQueueWorker(data) {
 			return errors.New("tools.work-queue.schedule-pool: requires worker: true and on.schedule")
 		}
+		if condition, ok := data.RawFrontmatter["if"].(string); ok && isScheduledWorkQueueWorker(data) && (strings.Contains(condition, "github.event_name") || strings.Contains(condition, "github.event.schedule")) {
+			return errors.New("if: scheduled work-queue workers run their queued Work as workflow_dispatch, so a condition on github.event_name or github.event.schedule cannot hold for both the schedule run and its delivery; remove it")
+		}
 		if isWorkQueueWorker(data) && data.RawFrontmatter != nil {
 			if on, exists := data.RawFrontmatter["on"]; exists && !containsWorkflowDispatch(on) {
 				return errors.New("work-queue: workers require workflow_dispatch to receive their dispatch assignment")

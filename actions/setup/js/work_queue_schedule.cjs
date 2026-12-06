@@ -23,6 +23,22 @@ function buildScheduledTask({ worker, pool, runId, schedule }) {
 }
 
 /**
+ * Whether an earlier attempt of this run already submitted its Work. A checkpoint
+ * can drop settled Work, so the stable Work ID alone does not stop a rerun from
+ * submitting and running the mission again.
+ * @param {any} githubClient
+ * @param {any} context
+ * @returns {Promise<boolean>}
+ */
+async function submittedByEarlierAttempt(githubClient, context) {
+  for (let attempt = 1; attempt < Number(context.runAttempt); attempt++) {
+    const { data } = await githubClient.rest.actions.listJobsForWorkflowRunAttempt({ ...context.repo, run_id: context.runId, attempt_number: attempt, per_page: 100 });
+    if (data.jobs.some(/** @param {{name: string, conclusion: string | null}} job */ job => job.name === "work_queue_schedule" && job.conclusion === "success")) return true;
+  }
+  return false;
+}
+
+/**
  * Entry point of a compiled work_queue_schedule job: a scheduled run of a queue
  * worker submits Work for that worker instead of running the agent.
  * Queue errors (pending limit, unapproved profile, missing policy) fail the step.
@@ -39,6 +55,10 @@ async function main(options = {}) {
   const task = buildScheduledTask({ worker, pool, runId: String(context.runId), schedule: String(context.payload.schedule) });
   if (isStagedMode(undefined)) {
     coreApi.info(`Work queue schedule: staged mode; Work for ${worker} not submitted`);
+    return { work_id: "", submitted: false };
+  }
+  if (await submittedByEarlierAttempt(githubClient, context)) {
+    coreApi.info(`Work queue schedule: an earlier attempt of run ${context.runId} already submitted Work for ${worker}; not submitting again`);
     return { work_id: "", submitted: false };
   }
   const added = await addTasks(

@@ -69,7 +69,7 @@ tools:
 
 Dispatchers also declare the worker workflows in `safe-outputs.dispatch-workflow.workflows` and bound launches per run with `max`. The [deployment example](/gh-aw/patterns/workqueue-ops/#deploy-a-native-queue) combines these declarations. Standalone `tools.repo-memory` persistence is unsupported in native queue workers; memory-backed queues are separate [alternative patterns](/gh-aw/patterns/workqueue-ops/).
 
-A worker with `on.schedule` does not run its agent on scheduled runs. A compiler-owned `work_queue_schedule` job instead submits one Work item for the worker, after the workflow's activation checks (`skip-if-match`, `stop-after`, `if:`) pass, and every other job is skipped. Re-running the same scheduled run does not submit a second item. The Work goes to the `default` pool unless `tools.work-queue.schedule-pool` names another pool configured in `aw.json`:
+A worker with `on.schedule` does not run its agent on scheduled runs. A compiler-owned `work_queue_schedule` job instead submits one Work item for the worker, after the workflow's activation checks (`skip-if-match`, `stop-after`, `if:`, `manual-approval` and `environment` protection) pass, and every other job is skipped. Re-running a scheduled run does not submit a second item once an earlier attempt submitted one. The Work goes to the `default` pool unless `tools.work-queue.schedule-pool` names another pool configured in `aw.json`. The pool dispatcher delivers the Work as a `workflow_dispatch` run, so a scheduled worker's `if:` cannot test `github.event_name` or `github.event.schedule`, and `jobs.work_queue_schedule` cannot be customized:
 
 ```yaml title="Scheduled worker"
 on:

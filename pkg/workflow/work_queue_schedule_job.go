@@ -37,11 +37,14 @@ func workQueueSchedulePool(data *WorkflowData) string {
 }
 
 // addWorkQueueScheduleJob adds the job that turns a scheduled worker run into a
-// work-queue submission. It mirrors activation's needs and condition so it runs
-// exactly when a scheduled run would have activated. Activation must already exist.
+// work-queue submission. Its needs, condition, and environment are copied from
+// the finalized activation job by guardWorkQueueScheduleJobs.
 func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 	if !isScheduledWorkQueueWorker(data) {
 		return nil
+	}
+	if _, exists := data.Jobs[workQueueScheduleJobName]; exists {
+		return fmt.Errorf("jobs.%s is compiler-owned and cannot be customized; scheduled work-queue workers generate it", workQueueScheduleJobName)
 	}
 	workQueueScheduleJobLog.Print("Adding scheduled work submission job")
 
@@ -79,22 +82,13 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 		steps = append(steps, c.generateScriptModeCleanupStep(data))
 	}
 
-	condition := ConditionNode(BuildEventTypeEquals("schedule"))
-	var needs []string
-	if activation, exists := c.jobManager.GetJob(string(constants.ActivationJobName)); exists {
-		needs = slices.Clone(activation.Needs)
-		if activation.If != "" {
-			condition = BuildAnd(condition, &ExpressionNode{Expression: stripExpressionWrapper(activation.If)})
-		}
-	}
-
 	permissions := NewPermissions()
 	permissions.Set(PermissionContents, PermissionWrite)
+	// A rerun reads earlier attempts' jobs so a submitted run is not submitted again.
+	permissions.Set(PermissionActions, PermissionRead)
 
 	return c.jobManager.AddJob(&Job{
 		Name:           workQueueScheduleJobName,
-		Needs:          needs,
-		If:             RenderCondition(condition),
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Permissions:    permissions.RenderToYAML(),
 		Steps:          steps,
@@ -102,16 +96,42 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 	})
 }
 
-// guardWorkQueueScheduleJobs gates every job off for schedule events except the
-// schedule job and the jobs it needs, so a scheduled worker run only submits Work.
+// syncWorkQueueScheduleJob copies the finalized activation job's needs, condition,
+// and environment (manual approval included), so the schedule job submits Work
+// exactly when a scheduled run would have activated, behind the same protections.
+func syncWorkQueueScheduleJob(schedule, activation *Job) error {
+	condition := "github.event_name == 'schedule'"
+	if activation.If != "" {
+		existing := stripExpressionWrapper(activation.If)
+		if !isGatewayProvenanceCondition(existing) {
+			return errors.New("jobs.activation.if must be one GitHub Actions expression, not interpolated text; use one complete ${{ }} wrapper or omit the wrapper")
+		}
+		condition += " && (" + existing + ")"
+	}
+	schedule.If = "${{ " + condition + " }}"
+	schedule.actionsCondition = true
+	schedule.Needs = slices.Clone(activation.Needs)
+	schedule.Environment = activation.Environment
+	return nil
+}
+
+// guardWorkQueueScheduleJobs syncs the schedule job from the finalized activation
+// job, then gates every job off for schedule events except the schedule job and
+// the jobs it needs, so a scheduled worker run only submits Work.
 // Apply after typed condition lowering so no later pass rewrites the conditions.
 func (c *Compiler) guardWorkQueueScheduleJobs(data *WorkflowData) error {
 	if !isScheduledWorkQueueWorker(data) {
 		return nil
 	}
 	jobs := c.jobManager.GetAllJobs()
-	if _, exists := jobs[workQueueScheduleJobName]; !exists {
+	schedule, exists := jobs[workQueueScheduleJobName]
+	if !exists {
 		return nil
+	}
+	if activation, exists := jobs[string(constants.ActivationJobName)]; exists {
+		if err := syncWorkQueueScheduleJob(schedule, activation); err != nil {
+			return err
+		}
 	}
 
 	exempt := map[string]struct{}{}

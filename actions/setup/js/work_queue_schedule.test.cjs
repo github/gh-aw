@@ -14,6 +14,23 @@ function scheduleContext(overrides = {}) {
   return { repo: { owner: "owner", repo: "repo" }, runId: 4242, runAttempt: 1, eventName: "schedule", payload: { schedule: "17 9 * * 1-5" }, ref: "refs/heads/main", ...overrides };
 }
 
+/**
+ * The fake queue client, with each earlier attempt's work_queue_schedule conclusion.
+ * @param {any} githubClient
+ * @param {Array<string | null>} conclusions conclusion of attempt 1, 2, …
+ */
+function withEarlierAttempts(githubClient, conclusions) {
+  githubClient.rest.actions.listJobsForWorkflowRunAttempt = vi.fn(async ({ attempt_number }) => ({
+    data: {
+      jobs: [
+        { name: "pre_activation", conclusion: "success" },
+        { name: "work_queue_schedule", conclusion: conclusions[attempt_number - 1] },
+      ],
+    },
+  }));
+  return githubClient;
+}
+
 function policy() {
   return {
     version: 5,
@@ -70,12 +87,25 @@ describe("work_queue_schedule", () => {
     expect(core.setOutput).toHaveBeenCalledWith("work_id", tasks[0].work_id);
   });
 
-  it("does not duplicate Work when the same scheduled run is re-run", async () => {
-    const fake = h.fakeQueueGitHub();
-    await main({ githubClient: fake.githubClient, context: scheduleContext(), core: fakeCore(), policy: policy(), worker: "worker" });
-    await main({ githubClient: fake.githubClient, context: scheduleContext({ runAttempt: 2 }), core: fakeCore(), policy: policy(), worker: "worker" });
+  it("does not resubmit on a rerun after an earlier attempt submitted, even once a checkpoint dropped the Work", async () => {
+    const first = h.fakeQueueGitHub();
+    await main({ githubClient: first.githubClient, context: scheduleContext(), core: fakeCore(), policy: policy(), worker: "worker" });
+    const checkpointed = h.fakeQueueGitHub();
 
-    expect((await readTasks({ githubClient: fake.githubClient, context: scheduleContext() })).tasks).toHaveLength(1);
+    const result = await main({ githubClient: withEarlierAttempts(checkpointed.githubClient, ["success"]), context: scheduleContext({ runAttempt: 2 }), core: fakeCore(), policy: policy(), worker: "worker" });
+
+    expect(result).toEqual({ work_id: "", submitted: false });
+    expect((await readTasks({ githubClient: checkpointed.githubClient, context: scheduleContext() })).tasks).toEqual([]);
+  });
+
+  it("submits once on reruns whose earlier attempts did not submit", async () => {
+    const fake = h.fakeQueueGitHub();
+    const githubClient = withEarlierAttempts(fake.githubClient, ["failure", "failure"]);
+    await main({ githubClient, context: scheduleContext({ runAttempt: 2 }), core: fakeCore(), policy: policy(), worker: "worker" });
+    await main({ githubClient, context: scheduleContext({ runAttempt: 3 }), core: fakeCore(), policy: policy(), worker: "worker" });
+
+    const { tasks } = await readTasks({ githubClient: fake.githubClient, context: scheduleContext() });
+    expect(tasks.map(task => task.graph_id)).toEqual(["schedule:worker:4242"]);
   });
 
   it("submits separate Work for each scheduled run", async () => {
