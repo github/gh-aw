@@ -7419,6 +7419,784 @@
     });
   }
 
+  // Safe outputs: the boxed agent can't create an issue, so it proposes create-issue; threat detection scans it; a separate job writes it
+  {
+    const AG = pickAgent();
+    resetIndex();
+    const BX = [0, 490, 980];
+    const CMD = 'gh issue create -t "Flaky test"';
+    const typed = h("span", { class: "cur" });
+    const status = h("span", { class: "st" }, "proposed");
+    const card = h(
+      "div",
+      { class: "so-card" },
+      h("div", { class: "so-beam" }),
+      h("div", { class: "t" }, h("span", { class: "so-ico", "data-ico": "issue", "data-fill": "#f0f6fc" }), h("span", {}, h("span", { class: "pfx" }, "[flaky] "), "Flaky test in cart")),
+      h("div", { class: "lb" }, h("span", {}, "bug"), h("span", {}, "agentic")),
+      status
+    );
+    const checks = ["Prompt injection", "Secret leaks", "Malicious links", "Harmful code"].map(x => h("li", {}, x));
+    const boxes = [
+      h(
+        "div",
+        { class: "so-box so-b0", "--c": "#a371f7", "--i": 0, style: { left: `${BX[0]}px`, borderStyle: "dashed", borderWidth: "3px" } },
+        h("div", { class: "so-cage" }),
+        h(
+          "div",
+          { class: "so-shake" },
+          h("i", {}, "01 · AGENT · SANDBOXED"),
+          h("h3", {}, "Agent job"),
+          h("div", { class: "so-who" }, h("span", { class: "so-av", style: agAvatar(AG) }, h("span", { class: "so-ico", "data-ico": AG, "data-fill": agFg(AG) })), "Agent", h("span", { class: "so-perm" }, "🔒 read-only")),
+          h("div", { class: "so-term" }, h("div", {}, "$ ", typed), h("div", { class: "l2" }, "✕ 403 · token is read-only"), h("div", { class: "l3" }, "→ safe output: create_issue"))
+        )
+      ),
+      h(
+        "div",
+        { class: "so-box so-b1", "--c": "#8b949e", "--i": 1, style: { left: `${BX[1]}px` } },
+        h("i", {}, "02 · DETECT · ISOLATED"),
+        h("h3", {}, "Threat detection"),
+        h("div", { class: "so-who" }, h("span", { class: "so-av det" }, h("span", { class: "so-ico", "data-ico": AG })), "Detection agent", h("span", { class: "so-perm" }, "no tools")),
+        h("ul", { class: "so-checks" }, checks)
+      ),
+      h(
+        "div",
+        { class: "so-box so-b2", "--c": "#4493f8", "--i": 2, style: { left: `${BX[2]}px` } },
+        h("i", {}, "03 · WRITE · SCOPED"),
+        h("h3", {}, "Safe output job"),
+        h("div", { class: "so-note" }, "Holds ", h("code", {}, "issues: write"), ", applies only declared outputs")
+      ),
+    ];
+    // [phase class, ms into the cycle]
+    const P = [
+      ["p-type", 600],
+      ["p-deny", 2000],
+      ["p-safe", 3100],
+      ["p-to1", 4100],
+      ["p-scan", 5100],
+      ["p-pass", 7300],
+      ["p-to2", 8100],
+      ["p-run", 9100],
+      ["p-done", 10600],
+    ];
+    const at = Object.fromEntries(P),
+      CYC = 14000,
+      CHECK0 = 5500,
+      CHECKDT = 420;
+    // [indent, key, value, note, row class]: real safe-outputs options from the workflow schema
+    const YAML = [
+      [0, "safe-outputs", "", "declared writes only"],
+      [1, "create-issue", "", "a typed tool, not a token", "y-ci"],
+      [2, "title-prefix", '"[flaky] "', "job prepends it", "y-ap"],
+      [2, "labels", "[bug, agentic]", "job attaches them", "y-ap"],
+      [2, "max", "3", "≤ 3 issues per run", "y-ap"],
+      [2, "close-older-issues", "true", "retires stale ones"],
+      [1, "add-comment", "", "another declared type"],
+      [2, "target", "triggering", "this issue or PR only"],
+      [2, "hide-older-comments", "true", "minimizes old ones"],
+    ];
+    const yaml = h(
+      "div",
+      { class: "so-y" },
+      h("div", { class: "cm-h" }, h("b", {}, "triage.md"), "FRONT MATTER"),
+      YAML.map(([n, k, v, note, cls]) => h("div", { class: `so-yr ${cls || ""}` }, h("code", {}, "  ".repeat(n), h("b", {}, k), ":", v ? ` ${v}` : ""), h("span", {}, note)))
+    );
+    const el = h(
+      "section",
+      { class: "slide so" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Agents propose, jobs write"), h("h2", {}, letters("Safe "), letters("outputs", "l-grad"))),
+      yaml,
+      h(
+        "div",
+        { class: "so-flow" },
+        boxes,
+        [0, 1].map(i => h("div", { class: "so-arrow", "--i": i, style: { left: `${BX[i] + 420}px` } }, "→")),
+        [0, 1].map(i => h("div", { class: "so-call", "--i": i, style: { left: `${BX[i] + 420}px` } }, i ? "verdict" : "create-issue")),
+        card
+      )
+    );
+    let t0 = 0,
+      cyc = -1,
+      seen = new Set(),
+      nTyped = -1,
+      iconsDrawn = false;
+    const place = (i, instant) => {
+      if (instant) card.style.transition = "none";
+      card.style.left = `${BX[i] + 20}px`;
+      if (instant) {
+        void card.offsetWidth;
+        card.style.transition = "";
+      }
+    };
+    const fire = (name, fn) => {
+      if (seen.has(name)) return;
+      seen.add(name);
+      fn();
+    };
+    slides.push({
+      key: "safe-outputs",
+      group: "security",
+      evidence: {
+        kind: "yaml",
+        title: "Real safe-outputs: declared writes, with limits",
+        file: ".github/workflows/semantic-function-refactor.md",
+        first: 25,
+        lines: [
+          "safe-outputs:",
+          "  close-issue:",
+          '    required-title-prefix: "[refactor] "',
+          '    target: "*"',
+          "    max: 10",
+          "  create-issue:",
+          "    expires: 2d",
+          '    title-prefix: "[refactor] "',
+          "    labels: [refactoring, code-quality, automated-analysis, scooby-snack]",
+          "    max: 1",
+        ],
+        mark: [27, 28, 29, 32, 33, 34],
+        note: "Each write the agent may propose is declared here, with its max, labels, title-prefix and target; nothing else is applied.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34",
+      },
+      notes:
+        "What: An illustrative run with a synthetic issue. Front matter declares safe-outputs: create-issue with title-prefix, labels and max: 3, plus add-comment limited by target: triggering. The read-only agent's direct write is refused, so it proposes the issue through the typed create_issue tool. An isolated threat-detection job with no tools checks the proposal; only on a clean verdict does a separate job with issues: write create it, adding the declared prefix and labels.\nWhy: Model output never mutates the repository directly; the YAML, not the prompt, fixes which types, how many (max), where (target) and what extras (labels, title-prefix) a run may write. Options such as close-older-issues and hide-older-comments keep reruns tidy.\nWhen: Declare a safe output for every repository write an agent needs: issues, comments, pull requests, labels. Start with low max values and widen them deliberately.",
+      enter() {
+        if (!iconsDrawn) {
+          iconsDrawn = true;
+          el.querySelectorAll(".so-ico").forEach(s => {
+            s.innerHTML = `<svg viewBox="0 0 24 24" fill="${s.dataset.fill || "#f0f6fc"}">${OCTI[s.dataset.ico].map(d => `<path d="${d}"/>`).join("")}</svg>`;
+          });
+        }
+        t0 = 0;
+        cyc = -1;
+      },
+      tick(t) {
+        if (!t0) t0 = t;
+        const e = t - t0,
+          c = Math.floor(e / CYC),
+          u = e % CYC;
+        if (c !== cyc) {
+          cyc = c;
+          seen = new Set();
+          nTyped = -1;
+          P.forEach(([cls]) => el.classList.remove(cls));
+          checks.forEach(li => li.classList.remove("ok"));
+          boxes.forEach(b => b.classList.remove("hot"));
+          status.textContent = "proposed";
+          place(0, true);
+        }
+        for (const [cls, ms] of P) el.classList.toggle(cls, u >= ms);
+        const n = Math.max(0, Math.min(CMD.length, Math.floor(((u - at["p-type"]) / (at["p-deny"] - at["p-type"] - 200)) * CMD.length)));
+        if (n !== nTyped) {
+          if (n > nTyped && nTyped >= 0 && u >= at["p-type"]) sfx.key(0.7);
+          nTyped = n;
+          typed.textContent = CMD.slice(0, n);
+        }
+        boxes[0].classList.toggle("hot", u >= at["p-type"] && u < at["p-to1"]);
+        boxes[1].classList.toggle("hot", u >= at["p-to1"] && u < at["p-to2"]);
+        boxes[2].classList.toggle("hot", u >= at["p-to2"]);
+        card.classList.toggle("moving", (u >= at["p-to1"] && u < at["p-to1"] + 900) || (u >= at["p-to2"] && u < at["p-to2"] + 900));
+        if (u >= at["p-deny"]) fire("deny", () => sfx.step(-1));
+        if (u >= at["p-safe"]) fire("safe", () => sfx.pop(2));
+        if (u >= at["p-to1"])
+          fire("to1", () => {
+            place(1);
+            sfx.pop(3);
+          });
+        if (u >= at["p-scan"]) fire("scan", () => (status.textContent = "scanning…"));
+        checks.forEach((li, i) => {
+          if (u >= CHECK0 + i * CHECKDT)
+            fire("c" + i, () => {
+              li.classList.add("ok");
+              sfx.pop(4 + i);
+            });
+        });
+        if (u >= at["p-pass"])
+          fire("pass", () => {
+            status.textContent = "✓ no threats";
+            sfx.review();
+          });
+        if (u >= at["p-to2"])
+          fire("to2", () => {
+            place(2);
+            sfx.pop(5);
+          });
+        if (u >= at["p-run"]) fire("run", () => sfx.compile());
+        if (u >= at["p-done"])
+          fire("done", () => {
+            status.textContent = "● open · #42";
+            sfx.notify(false);
+          });
+      },
+      el,
+    });
+  }
+
+  // Extend safe outputs: the agent's side stays flat (one typed call, threat detection, no write credentials) while the far side climbs a staircase from built-in handler to safe script to safe job with your secrets
+  {
+    resetIndex();
+    const SX = [680, 1060, 1440],
+      SH = [300, 420, 540];
+    // [kicker, name, what it can reach, credential chip, key chip?, YAML lines, agent's typed call, result]
+    const STEPS = [
+      ["01 · BUILT IN", "Built-in handler", "GitHub writes gh-aw maintains", "🔒 gh-aw's scoped token", false, ["# safe-outputs", "create-issue: { max: 1 }"], 'create_issue({ title: "Flaky" })', "✓ issue opened"],
+      ["02 · SCRIPT", "Safe script", "Your logic, once per call", "∅ no secrets", false, ["# safe-outputs.scripts", "post-status:", "  script: core.info(…)"], 'post_status({ state: "green" })', "✓ { success: true }"],
+      ["03 · JOB", "Safe job", "Any system, any steps", "🔑 secrets.HOOK", true, ["# safe-outputs.jobs", "notify-chat:", "  env:", "    HOOK: ${{ secrets.HOOK }}", "  steps: [ notify ]"], 'notify_chat({ message: "Fixed" })', "✓ chat notified"],
+    ];
+    const yl = line => {
+      const m = /^(\s*)([A-Za-z_-]+):(.*)$/.exec(line);
+      if (!m) return h("div", { class: "s" }, line);
+      const rest = m[3].includes("secrets.") ? [" ", h("em", {}, m[3].trim())] : [m[3]];
+      return h("div", {}, m[1], h("b", {}, m[2]), ":", ...rest);
+    };
+    const stairs = STEPS.map(([k, name, sub, cred, key, code, , result], i) =>
+      h(
+        "div",
+        { class: "sx-st", style: { left: `${SX[i]}px`, height: `${SH[i]}px` } },
+        h("i", {}, k),
+        h("h3", {}, name),
+        h("div", { class: "sub" }, sub),
+        h("div", { class: key ? "sx-cred key" : "sx-cred" }, cred),
+        h("div", { class: "sx-code" }, code.map(yl)),
+        h("div", { class: "sx-res" }, result)
+      )
+    );
+    const pills = STEPS.map(([, , , , , , call], i) => h("div", { class: "sx-pill", style: { left: `${SX[i] - 110}px` } }, call.replace(/\(.*$/, "(…)"), h("span", {}, "✓ detection")));
+    const typed = h("span", { class: "cur" });
+    const el = h(
+      "section",
+      { class: "slide sx" },
+      h(
+        "div",
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "Safe outputs · extend", h("span", { class: "sx-tag" }, "ILLUSTRATIVE · SYNTHETIC CALLS")),
+        h("h2", { class: "sx-h" }, letters("Extend writes without "), h("br"), letters("handing the agent "), letters("a token", "l-grad"))
+      ),
+      h(
+        "div",
+        { class: "sx-box" },
+        h("i", {}, "AGENT · SANDBOX", h("span", {}, "🔒 read-only")),
+        h("div", { class: "sx-term" }, h("span", { class: "p" }, "›"), typed),
+        h("div", { class: "sx-zero" }, h("b", {}, "0"), h("span", {}, "write credentials", h("br"), "the agent holds")),
+        h("div", { class: "sub" }, "It can only call a typed tool. Every write runs on the far side of the boundary.")
+      ),
+      h("div", { class: "sx-wall" }, h("span", {}, "threat", h("br"), "detection")),
+      h("div", { class: "sx-reach" }, "Reach climbs on the far side ↗", h("small", {}, "GitHub writes → your logic → any system, with secrets")),
+      stairs,
+      h("div", { class: "sx-floor" }, h("span", {}, "AGENT SIDE · FLAT", h("br"), "one typed call per write"), pills),
+      h("div", { class: "sx-foot" }, "Reach grows on the far side; the agent's side never changes: ", h("b", {}, "one typed call"), ", ", h("b", {}, "threat detection"), ", ", h("b", {}, "zero write credentials"), ".")
+    );
+    // step 0 establishes the sandbox; 1-3 light one stair each (3 is the peak: secrets, still 0 in the sandbox); 4 releases
+    const LAST = 4,
+      DT = 3400,
+      TYPE = 900;
+    let step = 0,
+      tAt = 0,
+      hold = false,
+      nTyped = -1,
+      now = 0;
+    const show = (k, instant) => {
+      step = k;
+      tAt = now;
+      nTyped = instant ? 1e9 : -1;
+      stairs.forEach((s, i) => {
+        s.classList.toggle("on", k > i);
+        s.classList.toggle("hot", k === i + 1 || (k === LAST && i === 2));
+      });
+      pills.forEach((p, i) => p.classList.toggle("on", k > i));
+      el.classList.toggle("p-peak", k === 3);
+      el.classList.toggle("p-end", k === LAST);
+      const call = k >= 1 ? STEPS[Math.min(k, 3) - 1][6] : "";
+      typed.textContent = instant || k === LAST ? call : "";
+      if (!instant && k >= 1 && k <= 3) sfx.pop(3 + k);
+      if (!instant && k === 3) sfx.compile();
+      if (!instant && k === LAST) sfx.review();
+    };
+    slides.push({
+      under: "safe-outputs",
+      id: "extend-safe-outputs",
+      group: "security",
+      evidence: {
+        kind: "yaml",
+        title: "A real custom safe job",
+        file: ".github/workflows/daily-choice-test.md",
+        first: 40,
+        lines: ["safe-outputs:", "  staged: true", "  jobs:", "    test_environment:", "      name: test_environment", '      description: "A test job with choice input"', "      runs-on: ubuntu-latest", "      inputs:"],
+        mark: [42, 43, 47],
+        note: "A safe job under safe-outputs.jobs becomes a typed tool with its own inputs; its Actions job runs outside the sandbox, here staged as a preview.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-choice-test.md?plain=1#L40-L47",
+      },
+      notes:
+        "What: An illustrative run with synthetic calls. The sandboxed agent holds no write credentials; every declared write is a typed MCP tool call that passes threat detection before anything is applied. On the far side of that boundary, reach climbs in three steps. Built-in handlers such as create-issue, add-comment or add-labels write with gh-aw's scoped GitHub token. safe-outputs.scripts adds inline JavaScript that runs in-process in the consolidated safe-outputs job, once per tool call, without repository secrets. safe-outputs.jobs adds a full Actions job with its own runner, steps and secrets, here a chat webhook; it runs once per workflow run and reads every call from $GH_AW_AGENT_OUTPUT. safe-outputs.actions, not shown, wraps a public GitHub Action as a tool and sits beside jobs.\nWhy: Teams can extend what agents may change, such as chat notifications or external systems, without giving the agent a token. The staircase only grows on the job side; the agent's side stays one typed call, threat detection and zero write credentials.\nWhen: Prefer a built-in type; use a script for light per-call logic without secrets, and a job when the write needs secrets or a custom runner.",
+      enter(dir) {
+        hold = false;
+        show(dir < 0 || CracktroDeck.reducedMotion() ? LAST : 0, true);
+        if (dir >= 0 && !CracktroDeck.reducedMotion()) typed.textContent = "";
+        tAt = 0;
+      },
+      onNext() {
+        if (step >= LAST) return false;
+        show(step + 1);
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        hold = true;
+        show(step - 1, true);
+        return true;
+      },
+      still() {
+        show(LAST, true);
+      },
+      tick(t) {
+        now = t;
+        if (!tAt) tAt = t;
+        const e = t - tAt;
+        if (!hold && step < LAST && e >= DT) return show(step + 1);
+        if (step < 1 || step > 3 || nTyped >= 1e9) return;
+        const call = STEPS[step - 1][6],
+          n = Math.min(call.length, Math.floor((e / TYPE) * call.length));
+        if (n !== nTyped) {
+          if (n > nTyped && n % 3 === 0) sfx.key(0.7);
+          nTyped = n;
+          typed.textContent = call.slice(0, n);
+        }
+      },
+      el,
+    });
+  }
+
+  // Need-to-know enclaves: the GitLost story; a public issue asks about a private repo, an isolated enclave reads it, and only schema values come back
+  {
+    const AG = pickAgent();
+    resetIndex();
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "ek-svg");
+    svg.setAttribute("viewBox", "0 0 1800 600");
+    svg.setAttribute("role", "img");
+    // Token efficiency is security: an illustrative U-shaped curve of token waste against agent privileges; the audit → optimize loop hops a workflow from too permissive past too restrictive to least privilege, then two measured results from one gh-aw workflow change appear and the slide closes on "Optimize cost. Shrink the attack surface."
+    {
+      resetIndex();
+      const VW = 1700,
+        VH = 660;
+      // illustrative waste curve: privilege p in [0,1], least privilege at PMIN; steeper on the restrictive side
+      const PMIN = 0.45,
+        X0 = 100,
+        XW = 880,
+        Y0 = 520,
+        YH = 400;
+      const waste = p => 0.06 + 0.64 * (p < PMIN ? ((PMIN - p) / PMIN) ** 2 : ((p - PMIN) / (1 - PMIN)) ** 2);
+      const px = p => X0 + p * XW,
+        py = p => Y0 - waste(p) * YH;
+      let curve = "";
+      for (let i = 0; i <= 80; i++) curve += `${i ? "L" : "M"}${px(i / 80).toFixed(1)} ${py(i / 80).toFixed(1)}`;
+      // the loop's stops on the curve and what each audit finds and optimization changes (illustrative)
+      const P = [0.94, 0.72, 0.28, 0.52, PMIN];
+      const FIX = [
+        ["audit: unused tools · excess context", "optimize: narrow the toolsets"],
+        ["audit: idle domain · oversized model", "optimize: drop domain · right-size model"],
+        ["audit: blocked call · retries · workaround", "optimize: allow the one domain it needs"],
+        ["audit: payloads filtered in context", "optimize: filter in a deterministic step"],
+      ];
+      const RC = [546, 168],
+        RR = 62,
+        RLEN = 2 * Math.PI * RR;
+      const NODES = [
+        ["run", -90, 0, -26, "middle"],
+        ["audit", 20, 18, 30, "start"],
+        ["optimize", 160, -18, 30, "end"],
+      ];
+      const DRAW = 900,
+        L0 = 1700,
+        ITER = 1750,
+        LEND = L0 + FIX.length * ITER,
+        EX1 = LEND + 700,
+        EX2 = EX1 + 1800,
+        MSG = EX2 + 1900,
+        CYC = MSG + 5200;
+      let g = `<rect class="sfl-card" x="0" y="0" width="1020" height="600" rx="14"/><text class="tes-ill" x="24" y="36">ILLUSTRATIVE CURVE · NOT MEASURED</text><text class="sfl-title" x="996" y="36" text-anchor="end">AUDIT → OPTIMIZE · LOOP</text>`;
+      g += `<rect class="tes-zone" id="tesZl" x="${X0}" y="64" width="${px(0.27) - X0}" height="${Y0 - 64}" rx="8"/><rect class="tes-zone" id="tesZr" x="${px(0.7)}" y="64" width="${px(1) - px(0.7)}" height="${Y0 - 64}" rx="8"/><rect class="tes-zone ok" id="tesZm" x="${px(0.39)}" y="340" width="${px(0.51) - px(0.39)}" height="${Y0 - 340}" rx="8"/>`;
+      g += `<line class="tes-ax" x1="${X0 - 20}" y1="64" x2="${X0 - 20}" y2="${Y0 + 10}"/><line class="tes-ax" x1="${X0 - 20}" y1="${Y0 + 10}" x2="${px(1) + 10}" y2="${Y0 + 10}"/>`;
+      g += `<text class="tes-axl" transform="translate(${X0 - 34},${Y0 - 10}) rotate(-90)">TOKEN WASTE →</text><text class="tes-axl" x="${X0}" y="${Y0 + 40}">fewer</text><text class="tes-axl" x="${px(1)}" y="${Y0 + 40}" text-anchor="end">more</text><text class="tes-axl" x="${px(0.5)}" y="${Y0 + 40}" text-anchor="middle">AGENT PRIVILEGES →</text>`;
+      g += `<g class="tes-zt" id="tesTl"><text class="tes-zh" x="${X0 + 16}" y="98">TOO RESTRICTIVE</text>${["✕ blocked calls", "↻ retries", "… workarounds"].map((t, i) => `<text class="tes-zi" x="${X0 + 16}" y="${130 + i * 28}">${t}</text>`).join("")}</g>`;
+      g += `<g class="tes-zt" id="tesTr"><text class="tes-zh" x="${px(1) - 16}" y="98" text-anchor="end">TOO PERMISSIVE</text>${["+ unused tools", "+ excessive context", "+ unnecessary authority"].map((t, i) => `<text class="tes-zi" x="${px(1) - 16}" y="${130 + i * 28}" text-anchor="end">${t}</text>`).join("")}</g>`;
+      g += `<g class="tes-zt" id="tesTm"><text class="tes-zh ok" x="${px(PMIN)}" y="${Y0 + 70}" text-anchor="middle">▲ RIGHT-SIZED · LEAST PRIVILEGE · MINIMUM WASTE</text></g>`;
+      g += `<path class="tes-curve" id="tesCurve" d="${curve}"/>`;
+      g += P.map((p, i) => `<circle class="tes-ghost" id="tesG${i}" cx="${px(p).toFixed(1)}" cy="${py(p).toFixed(1)}" r="9" opacity="0"/>`).join("");
+      // the feedback loop, drawn in the bowl of the U
+      g += `<circle class="tes-ring" cx="${RC[0]}" cy="${RC[1]}" r="${RR}"/><circle class="tes-arc" id="tesArc" cx="${RC[0]}" cy="${RC[1]}" r="${RR}" transform="rotate(-90 ${RC[0]} ${RC[1]})" stroke-dasharray="0 ${RLEN}"/>`;
+      NODES.forEach(([t, a, dx, dy, an], i) => {
+        const x = RC[0] + RR * Math.cos((a * Math.PI) / 180),
+          y = RC[1] + RR * Math.sin((a * Math.PI) / 180);
+        g += `<g class="tes-node" id="tesN${i}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="11"/><text x="${(x + dx).toFixed(1)}" y="${(y + dy).toFixed(1)}" text-anchor="${an}">${t}</text></g>`;
+      });
+      g += `<text class="tes-it" id="tesIt" x="${RC[0]}" y="${RC[1] + 2}"></text><text class="tes-its" x="${RC[0]}" y="${RC[1] + 26}">ITERATION</text>`;
+      g += `<rect class="sfl-card tes-fb" id="tesFb" x="${RC[0] - 300}" y="${RC[1] + 92}" width="600" height="72" rx="10" opacity="0"/>`;
+      g += `<text class="tes-f a" id="tesF0" x="${RC[0]}" y="${RC[1] + 120}"></text><text class="tes-f" id="tesF1" x="${RC[0]}" y="${RC[1] + 148}"></text>`;
+      g += `<circle class="tes-dot" id="tesDot" r="15" opacity="0"/>`;
+      // measured results: one change to gh-aw's Auto-Triage Issues (gh aw logs usage; compiled lock files), snapshot 2 Dec 2026
+      const ex = (id, y, tag, big, unit, d, s, extra = "") =>
+        `<g class="tes-ex" id="${id}"><rect class="sfl-card" x="1060" y="${y}" width="640" height="278" rx="14"/><text class="tes-tag" x="1084" y="${y + 36}">${tag}</text><text class="tes-big" id="${id}N" x="1082" y="${y + 124}">${big}</text><text class="tes-unit" id="${id}U" x="1084" y="${y + 124}">${unit}</text><text class="tes-d" x="1084" y="${y + 166}">${d}</text>${s.map((t, i) => `<text class="tes-s" x="1084" y="${y + 200 + i * 26}">${t}</text>`).join("")}${extra}</g>`;
+      g += ex("tesE1", 0, "MEASURED · AUTO-TRIAGE ISSUES · gh aw logs", "1,894 → 219", "", "AI Credits per week", ["7 days before vs 10–16 Nov 2026 · 44 vs 48 runs", "pinned model → cost-optimized model routing"]);
+      const cut = (x, y, w, t) => `<g class="tes-cut"><rect x="${x}" y="${y - 22}" width="${w}" height="32" rx="6"/><text x="${x + 12}" y="${y}">${t}</text></g>`;
+      g += ex(
+        "tesE2",
+        300,
+        "VERIFIED · SAME CHANGE · COMPILED LOCK FILE",
+        "16 → 0",
+        "",
+        "OpenAI secret references",
+        [],
+        cut(1084, 300 + 214, 186, "✕ OPENAI_API_KEY") + cut(1282, 300 + 214, 178, "✕ CODEX_API_KEY") + cut(1084, 300 + 254, 300, "✕ api.openai.com egress")
+      );
+      g += `<text class="tes-src" x="1060" y="${VH - 22}">Source: gh-aw’s own runs and lock files · snapshot 2 Dec 2026</text>`;
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("class", "tes-svg");
+      svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+      svg.innerHTML = g;
+      const $ = id => svg.querySelector("#" + id);
+      const path = $("tesCurve"),
+        dot = $("tesDot"),
+        arc = $("tesArc");
+      let plen = 0;
+      const msg = h("div", { class: "tes-msg" }, "Optimize cost. ", h("b", {}, "Shrink the attack surface."));
+      const ease = aw.ease;
+      const clamp = u => Math.max(0, Math.min(1, u));
+      const fmt = n => Math.round(n).toLocaleString("en-US");
+      const set = (el, k, v) => el.getAttribute(k) !== String(v) && el.setAttribute(k, v);
+      const text = (el, v) => el.textContent !== v && (el.textContent = v);
+      let t0 = 0,
+        last = 0,
+        cyc = 0,
+        seen = new Set();
+      // one-shot sounds per cycle, keyed by event name
+      const once = (k, fn) => {
+        if (seen.has(k)) return;
+        seen.add(k);
+        fn();
+      };
+      const paint = e => {
+        if (!plen) {
+          plen = path.getTotalLength();
+          path.style.strokeDasharray = `${plen} ${plen}`;
+        }
+        path.style.strokeDashoffset = plen * (1 - ease(clamp(e / DRAW)));
+        $("tesZl").classList.toggle("on", e > DRAW - 200);
+        $("tesTl").classList.toggle("on", e > DRAW - 200);
+        $("tesZr").classList.toggle("on", e > DRAW + 200);
+        $("tesTr").classList.toggle("on", e > DRAW + 200);
+        const ok = e >= LEND;
+        $("tesZm").classList.toggle("on", ok);
+        $("tesTm").classList.toggle("on", ok);
+        // loop: i = iteration, u = progress within it; the ring sweeps run → audit → optimize, then the dot hops
+        let p = P[0],
+          lift = 0,
+          i = -1,
+          u = 0;
+        if (e >= L0 && !ok) {
+          i = Math.floor((e - L0) / ITER);
+          u = (e - L0 - i * ITER) / ITER;
+          const hop = ease(clamp((u - 0.55) / 0.4));
+          p = P[i] + (P[i + 1] - P[i]) * hop;
+          lift = Math.sin(Math.PI * hop) * 70;
+          once("i" + i, () => sfx.pop(i * 2));
+        } else if (ok) p = PMIN;
+        set(dot, "opacity", e > DRAW ? 1 : 0);
+        set(dot, "cx", px(p).toFixed(1));
+        set(dot, "cy", (py(p) - lift).toFixed(1));
+        dot.classList.toggle("ok", ok);
+        P.forEach((_, k) => set($("tesG" + k), "opacity", e > DRAW && (k < i || (k === i && u > 0.55) || (ok && k < P.length - 1)) ? 0.8 : 0));
+        const sweep = i >= 0 ? clamp(u / 0.5) : ok ? 1 : 0;
+        set(arc, "stroke-dasharray", `${(RLEN * sweep).toFixed(1)} ${RLEN}`);
+        NODES.forEach((_, k) => $("tesN" + k).classList.toggle("on", ok || (i >= 0 && sweep >= k / 3)));
+        text($("tesIt"), i >= 0 ? `${i + 1}/${FIX.length}` : ok ? "✓" : "");
+        const f0 = $("tesF0"),
+          f1 = $("tesF1");
+        set($("tesFb"), "opacity", (i >= 0 && sweep >= 1 / 3) || ok ? 1 : 0);
+        if (i >= 0) {
+          text(f0, sweep >= 1 / 3 ? FIX[i][0] : "");
+          text(f1, sweep >= 2 / 3 ? FIX[i][1] : "");
+          set(f0, "class", "tes-f a");
+        } else if (ok) {
+          text(f0, "✓ least privilege reached");
+          text(f1, "fewer tokens · tools · secrets");
+          set(f0, "class", "tes-f ok");
+          once("ok", () => sfx.pop(9));
+        } else {
+          text(f0, "");
+          text(f1, "");
+        }
+        // reported results count in
+        const k1 = clamp((e - EX1) / 900),
+          k2 = clamp((e - EX2) / 1100);
+        $("tesE1").classList.toggle("on", e >= EX1);
+        $("tesE2").classList.toggle("on", e >= EX2);
+        text($("tesE1N"), `1,894 → ${fmt(1894 - 1675 * ease(k1))}`);
+        text($("tesE2N"), `16 → ${Math.round(16 * (1 - ease(k2)))}`);
+        if (e >= EX1) once("e1", () => sfx.pop(10));
+        if (e >= EX2) once("e2", () => sfx.pop(12));
+        msg.classList.toggle("on", e >= MSG);
+        if (e >= MSG) once("msg", () => sfx.pop(14));
+      };
+      slides.push({
+        group: "cost",
+        evidence: {
+          kind: "yaml",
+          title: "Real routing on the GitHub provider",
+          file: ".github/workflows/auto-triage-issues.md",
+          first: 19,
+          lines: ["model: router/economy", "model-routing:", "  learning: observe", "engine:", "  id: codex", "  model-provider: github"],
+          mark: [19, 24],
+          note: "Auto-Triage Issues keeps the Codex engine but routes it through GitHub's model provider with model: router/economy, so its lock file needs no OpenAI secret.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L19-L24",
+        },
+        id: "token-efficiency-is-security",
+        notes:
+          "What: The U-shaped curve, its zones and the loop's findings are illustrative, not measured: token waste is high when a workflow's privileges are too restrictive (blocked calls, retries, workarounds) and when they are too permissive (unused tools, excessive context, unnecessary authority), and lowest at least privilege. Each audit-and-optimize iteration moves the workflow toward that minimum. The two blue cards are measured, not illustrative, from one change to gh-aw's own Auto-Triage Issues workflow (snapshot 2 Dec 2026): on 2 Nov 2026 it replaced a pinned OpenAI model with cost-optimized model routing. `gh aw logs` usage shows 1,894 AI Credits in the 7 days before the switch (44 runs) and 219 in 10 to 16 Nov (48 runs, of which 5 failed runs had no usage artifact), about 88% lower; the first week after the switch (621) mixed gpt-5.6-sol and gpt-5.6-luna runs before routing settled on gpt-6.1-terra on 8 Nov. The compiled lock file went from 16 OpenAI secret references (8 OPENAI_API_KEY, 8 CODEX_API_KEY) to none, and api.openai.com left its network allowlist. The idea follows GitHub Next's \"Token efficiency is security\" (November 2026); its published figures (about 96% on idle days; an estimated 5,200 to 150 AI Credits per week) are not shown: the July runs behind the first are past artifact retention, and this workflow's logged usage gives the figures above instead.\nWhy: Excess and missing privileges both show up in the logs as token waste, so optimizing for cost also moves a workflow toward least privilege.\nWhen: Run the audit-and-optimize loop on your most expensive workflows and review every removed tool, domain and secret as an attack-surface win.",
+        enter() {
+          t0 = 0;
+          cyc = 0;
+          seen = new Set();
+        },
+        tick(t) {
+          last = t;
+          if (!t0) t0 = t;
+          const c = Math.floor((t - t0) / CYC);
+          if (c !== cyc) {
+            cyc = c;
+            seen = new Set();
+          }
+          paint((t - t0) % CYC);
+        },
+        steps: () => [!t0 || (last - t0) % CYC >= MSG ? 1 : 0, 1],
+        onNext() {
+          if (!t0 || (last - t0) % CYC >= MSG) return false;
+          t0 = last - cyc * CYC - MSG - 700;
+          seen = new Set(["i0", "i1", "i2", "i3", "ok", "e1", "e2"]);
+          return true;
+        },
+        el: h(
+          "section",
+          { class: "slide tes" },
+          h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Measured on gh-aw · audit and optimize toward least privilege"), h("h2", {}, letters("Token efficiency "), letters("is security", "l-grad"))),
+          svg,
+          msg
+        ),
+      });
+    }
+
+    svg.setAttribute(
+      "aria-label",
+      "Need-to-know enclaves: a public issue asks whether version 2 is compatible with an internal integration; the primary agent hands the task through a trusted broker to a single-use enclave agent with read access to a private repository; the enclave tries to return a confidential launch date but the output gate drops anything outside the response schema; only compatibility and migrationRequired values reach the public comment, and the enclave is cleaned up"
+    );
+    const ico = (n, x, y, sz, fill = null) => aw.icon(n, x, y, sz, fill);
+    const bot = (cx, cy, s, c) => ico(AG, cx, cy, 60 * s, c);
+    const pill = (x, y, w, t, c) => `<g class="ek-pill ${c}"><rect x="${x}" y="${y}" width="${w}" height="28" rx="14"/><text x="${x + w / 2}" y="${y + 19}">${t}</text></g>`;
+    const PATHS = {
+      ekP1: "M380 175 H440",
+      ekP2: "M820 140 H910",
+      ekP3: "M1380 220 H1315 V145 H1270",
+      ekP4: "M910 461 H842",
+      ekP5: "M910 338 C866 338 864 410 820 410",
+      ekP6: "M440 440 H380",
+    };
+    const build = () => {
+      let g = `<defs>${aw.avatarClip("ekClip")}</defs>`;
+      // headers
+      g += `<g class="ek-area" style="--i:0"><text class="ek-hd b" x="0" y="22">PUBLIC ISSUE</text><text class="ek-hd g" x="440" y="22">AGENTIC WORKFLOW</text><text class="ek-hd o" x="890" y="22">ISOLATED ENCLAVE · SINGLE USE</text><text class="ek-hd o" x="1360" y="22">PRIVATE REPOSITORY</text></g>`;
+      // A: public issue + comment
+      g += `<g class="ek-area" style="--i:1"><rect class="ek-card b" x="0" y="50" width="380" height="250" rx="16"/>`;
+      g += `<g class="ek-iss">${ico("issue", 34, 86, 26, "#3fb950")}</g><text class="ek-t" x="56" y="94">Issue #42</text>${pill(290, 72, 70, "Public", "b")}`;
+      g += `<text class="ek-ti" x="24" y="146">Can we upgrade to v2?</text><text class="ek-tx" x="24" y="184">Is v2 compatible with our</text><text class="ek-tx" x="24" y="210">internal integration?</text>${pill(24, 244, 130, "triage:agent", "y")}<g class="ek-who"><circle cx="196" cy="258" r="17"/><image href="assets/avatars/ducky.jpg" x="181" y="243" width="30" height="30" clip-path="url(#ekClip)"/><text x="222" y="264">Ducky opened</text></g></g>`;
+      g += `<g class="ek-cmt"><rect class="ek-card c" x="0" y="340" width="380" height="200" rx="16"/>${bot(34, 380, 0.5, agBrand(AG).mark || "#d2a8ff")}<text class="ek-t s" x="58" y="386">AI agent commented</text>${pill(24, 406, 190, "Visible to everyone", "b")}`;
+      g += `<text class="ek-tx" x="24" y="470">v2 is <tspan class="ek-hl">compatible</tspan> with our</text><text class="ek-tx" x="24" y="496">internal integration.</text><text class="ek-tx" x="24" y="522"><tspan class="ek-hl">No migration</tspan> is required.</text></g>`;
+      g += `<text class="ek-ft f6" x="190" y="582">✓ no project name · no launch date</text>`;
+      // B: primary agent + output gate
+      g += `<g class="ek-area" style="--i:2"><rect class="ek-card g" x="440" y="50" width="380" height="180" rx="16"/><circle cx="500" cy="118" r="38" ${agDisc(AG)}/>${bot(500, 120, 0.8, agFg(AG))}`;
+      g += `<text class="ek-t" x="556" y="112">Primary agent</text><text class="ek-s" x="556" y="140">public repo · untrusted</text>`;
+      g += `<rect class="ek-task" x="460" y="176" width="340" height="38" rx="10"/><text class="ek-m c" x="630" y="201">task: check v2 compatibility</text></g>`;
+      g += `<g class="ek-area ek-gate" style="--i:3"><rect class="ek-card gt" x="440" y="300" width="380" height="240" rx="16"/><text class="ek-t" x="460" y="338">Output gate</text><text class="ek-s" x="460" y="364">only schema values leave</text>`;
+      g += `<text class="ek-m k" x="460" y="408">compatibility</text><text class="ek-m" x="460" y="434"><tspan class="ek-opt">compatible</tspan> | incompatible | unknown</text>`;
+      g += `<text class="ek-m k" x="460" y="478">migrationRequired</text><text class="ek-m" x="460" y="504">true | <tspan class="ek-opt">false</tspan></text></g>`;
+      g += `<text class="ek-ft f5" x="630" y="582">6 answers · 3 bits · within an 8-bit budget</text>`;
+      // C: enclave
+      g += `<g class="ek-area" style="--i:4"><rect class="ek-wall" x="880" y="40" width="420" height="510" rx="24"/><g class="ek-in">`;
+      g += `<rect class="ek-card o" x="910" y="70" width="360" height="150" rx="16"/><circle cx="970" cy="143" r="36" fill="#db6d28"/>${bot(970, 145, 0.75, "#f0f6fc")}`;
+      g += `<text class="ek-t" x="1024" y="136">Enclave agent</text><text class="ek-s" x="1024" y="164">read-only · no network</text>`;
+      g += `<rect class="ek-stat" x="910" y="236" width="360" height="38" rx="19"/><text id="ekStat" class="ek-m c" x="1090" y="261">Waiting for task</text>`;
+      g += `<g class="ek-resp"><rect x="910" y="290" width="360" height="96" rx="14"/><text class="ek-m j" x="928" y="330">{"compatibility": "compatible",</text><text class="ek-m j" x="928" y="360"> "migrationRequired": false}</text>`;
+      g += `<g class="ek-shield"><circle cx="1252" cy="304" r="18"/>${ico("shieldCheck", 1252, 304, 26)}</g></g>`;
+      g += `<g class="ek-leak"><rect x="910" y="406" width="360" height="110" rx="14"/><text class="ek-tx r" x="930" y="446">"Project Orchid launches</text><text class="ek-tx r" x="930" y="472">June 12…"</text><text class="ek-m x" x="930" y="502">✗ not in schema · dropped</text></g></g>`;
+      g += `<g class="ek-clean"><rect x="975" y="372" width="230" height="60" rx="10"/><text x="1090" y="411">CLEANED UP</text></g></g>`;
+      g += `<text class="ek-ft f7" x="1090" y="582">launched per question · destroyed after</text>`;
+      // D: private repo
+      g += `<g class="ek-area" style="--i:5"><rect class="ek-card o" x="1360" y="50" width="400" height="490" rx="16"/>`;
+      g += `<g class="ek-lock"><circle cx="1396" cy="92" r="20"/>${ico("repoLocked", 1396, 92, 22)}</g>`;
+      g += `<text class="ek-t s" x="1428" y="99">contoso/private-repo</text>${pill(1666, 126, 76, "Private", "o")}`;
+      g += `<g class="ek-file"><rect x="1380" y="168" width="360" height="40" rx="8"/>${ico("file", 1406, 188, 20)}<text class="ek-m" x="1428" y="194">README.md</text></g>`;
+      g += `<g class="ek-file ek-f2"><rect x="1380" y="218" width="360" height="40" rx="8"/>${ico("file", 1406, 238, 20)}<text class="ek-m" x="1428" y="244">compat-notes.md</text></g>`;
+      g += `<g class="ek-note"><rect x="1380" y="276" width="360" height="74" rx="10"/><text class="ek-tx" x="1398" y="306">v2: compatible with integration</text><text class="ek-tx" x="1398" y="334">migration: not required</text></g>`;
+      g += `<g class="ek-conf"><rect x="1380" y="366" width="360" height="94" rx="10"/><text class="ek-m x" x="1398" y="398">CONFIDENTIAL</text><text class="ek-tx" x="1398" y="434">Project Orchid launches June 12</text></g>`;
+      g += `${pill(1460, 484, 200, "authorized read access", "o")}</g>`;
+      // wires appear once both ends are on screen
+      g += `<g class="ek-area" style="--i:6">`;
+      g += Object.entries(PATHS)
+        .map(([id, d]) => `<path id="${id}" class="ek-wire ${id === "ekP4" ? "r" : id === "ekP3" ? "o" : ""}" d="${d}"${id === "ekP4" ? "" : ' pathLength="1"'}/>`)
+        .join("");
+      g += `<text class="ek-wl" x="865" y="128">broker</text><text class="ek-wl o" x="1316" y="132">read</text></g>`;
+      g += `<g class="ek-x"><circle cx="830" cy="461" r="16"/>${ico("xCircle", 830, 461, 30)}</g>`;
+      g += `<circle id="ekDot" class="ek-dot" r="9"/>`;
+      svg.innerHTML = g;
+    };
+    // blueprint footprint of the enclave behind the slide content
+    const bp = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    bp.setAttribute("class", "ekb");
+    bp.setAttribute("viewBox", "0 0 1920 1080");
+    bp.setAttribute("aria-hidden", "true");
+    {
+      const L = 150,
+        R = 1770,
+        T = 150,
+        B = 1000,
+        k = 16,
+        X1 = 560,
+        X2 = 1330,
+        Y1 = 560;
+      const room = (x0, y0, x1, y1) => `M${x0} ${y0}H${x1}V${y1}H${x0}Z`;
+      const dimH = (x0, x1, y, t) => `<path class="dm ar" d="M${x0} ${y}H${x1}"/><path class="dm" d="M${x0} ${y - 14}V${y + 6}M${x1} ${y - 14}V${y + 6}"/><text class="c" x="${(x0 + x1) / 2}" y="${y - 8}">${t}</text>`;
+      const dimV = (y0, y1, x, t) =>
+        `<path class="dm ar" d="M${x} ${y0}V${y1}"/><path class="dm" d="M${x - 6} ${y0}H${x + 14}M${x - 6} ${y1}H${x + 14}"/><text class="c" transform="translate(${x - 8},${(y0 + y1) / 2}) rotate(-90)">${t}</text>`;
+      const door = (x, y, r, a0, a1) => {
+        const p = a => [x + r * Math.cos(a), y + r * Math.sin(a)];
+        const [sx, sy] = p(a0),
+          [ex, ey] = p(a1);
+        return `<path class="door" d="M${x} ${y}L${sx} ${sy}A${r} ${r} 0 0 1 ${ex} ${ey}"/>`;
+      };
+      let b = `<defs><pattern id="ekbG" width="24" height="24" patternUnits="userSpaceOnUse"><path class="gm" d="M24 0H0V24"/></pattern><pattern id="ekbGM" width="120" height="120" patternUnits="userSpaceOnUse"><path class="gM" d="M120 0H0V120"/></pattern>`;
+      b += `<pattern id="ekbHatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V10" stroke="#79c0ff38" stroke-width="2"/></pattern>`;
+      b += `<marker id="ekbAr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 2L10 5L0 8Z" fill="#79c0ff66"/></marker></defs>`;
+      b += `<rect width="1920" height="1080" fill="url(#ekbG)"/><rect width="1920" height="1080" fill="url(#ekbGM)"/>`;
+      // thick outer wall, hatched between the two faces
+      b += `<path class="hz" fill-rule="evenodd" d="${room(L, T, R, B)}${room(L + k, T + k, R - k, B - k)}"/>`;
+      b += `<path class="w dr" d="${room(L, T, R, B)}"/><path class="w dr" d="${room(L + k, T + k, R - k, B - k)}"/>`;
+      // interior partitions with door gaps
+      b += `<path class="w2 dr" d="M${X1} ${T + k}V${Y1 - 70}M${X1} ${Y1 + 30}V${B - k}M${X2} ${T + k}V${Y1 - 140}M${X2} ${Y1 - 40}V${B - k}M${X2} ${Y1}H${R - 300}M${R - 220} ${Y1}H${R - k}"/>`;
+      b += door(X1, Y1 - 70, 100, Math.PI / 2, Math.PI) + door(X2, Y1 - 140, 100, Math.PI / 2, 0) + door(R - 300, Y1, 80, 0, -Math.PI / 2);
+      // centre lines and section marks
+      b += `<path class="cl" d="M${L - 60} 575H${R + 20}M960 ${T - 40}V${B + 20}"/>`;
+      b += [
+        [L - 80, 575],
+        [960, T - 60],
+      ]
+        .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="16" class="w2"/><text class="c" x="${x}" y="${y + 5}">A</text>`)
+        .join("");
+      // room tags (placed where slide content does not cover them)
+      b += `<text x="${L + 34}" y="${B - 34}">01 BROKER AIRLOCK</text><text x="${X1 + 34}" y="${B - 34}">02 AGENT CELL · NO NETWORK</text><text x="${X2 + 34}" y="${B - 34}">03 OUTPUT GATE · SCHEMA ONLY</text><text x="${R - 34}" y="${T + 48}" style="text-anchor:end">04 READ PORT · RO</text>`;
+      // dimensions
+      b += dimH(L, X1, 1040, "410") + dimH(X1, X2, 1040, "770") + dimH(X2, R, 1040, "440") + dimV(T, Y1, 1835, "410") + dimV(Y1, B, 1835, "440");
+      // north arrow + title block
+      b += `<g transform="translate(1420,78)"><circle r="26" class="w2"/><path d="M0 -34L8 0H-8Z" fill="#79c0ff59"/><text class="c" y="-40">N</text></g>`;
+      b += `<rect class="w2" x="1480" y="34" width="380" height="92"/><path class="w2" d="M1480 82H1860M1700 82V126"/>`;
+      b += `<text class="big" x="1496" y="66">ENCLAVE · FOOTPRINT</text><text x="1496" y="110">PLAN · SINGLE USE</text><text x="1716" y="110">DWG EK-01</text>`;
+      bp.innerHTML = b;
+    }
+    // the wall's pulsing glow, blurred once in its own layer and faded by opacity so it never repaints the diagram
+    const glow = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    glow.setAttribute("class", "ek-glow");
+    glow.setAttribute("viewBox", "0 0 1800 600");
+    glow.setAttribute("aria-hidden", "true");
+    glow.innerHTML = `<rect x="880" y="40" width="420" height="510" rx="24"/>`;
+    // [time, path, stage label, sound]
+    const STEPS = [
+      [400, "ekP1", "Waiting for task", () => sfx.pop(0)],
+      [1300, "ekP2", "Launching enclave…", () => sfx.key()],
+      [2300, "ekP3", "Reading private repo…", () => sfx.key(0.6)],
+      [3600, "ekP4", "Checking response…", () => sfx.block(true)],
+      [5000, "ekP5", "Response matches schema", () => (sfx.route(2), sfx.review())],
+      [6400, "ekP6", "Answer posted", () => sfx.notify()],
+      [7800, null, "Analysis ended · enclave cleaned up", () => sfx.pop(4)],
+    ];
+    const CYC = 11000,
+      DUR = 750;
+    let built = false,
+      t0 = 0,
+      stage = -1;
+    const setStage = k => {
+      stage = k;
+      svg.setAttribute(
+        "class",
+        "ek-svg" +
+          STEPS.slice(0, k + 1)
+            .map((_, i) => " s" + (i + 1))
+            .join("")
+      );
+      const st = svg.querySelector("#ekStat");
+      if (st) st.textContent = k >= 1 ? STEPS[k][2] : "Waiting for task";
+    };
+    slides.push({
+      group: "security",
+      evidence: {
+        kind: "markdown",
+        title: "The documented enclaves contract",
+        file: "docs/src/content/docs/experimental/enclaves.md",
+        first: 6,
+        lines: [
+          "The top-level `enclaves` array enables finite-disclosure access to approved private repositories. The compiler registers `enclave_run_script` or `enclave_run_agent` from the keyed entries present on the `awf-enclave` MCP route. Omit the array to disable enclaves.",
+          "",
+          "Enclaves require AWF network isolation, which every supported `sandbox.agent.runtime` profile provides, so the compiler launches mcpg in bridge mode and AWF can attach it to the isolated topology.",
+        ],
+        mark: [6, 8],
+        note: "The enclaves reference: a top-level enclaves array grants finite-disclosure access to approved private repositories, and enclaves require AWF network isolation.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/enclaves.md?plain=1#L6-L8",
+      },
+      experimental: "enclaves",
+      notes:
+        "What: Experimental, an illustrative flow with a synthetic issue, project and date. A public issue asks about an internal integration. The public agent never reads the private repository; a trusted broker launches a single-use, read-only enclave agent there. Its output gate drops free text: only schema values leave, here six answers within an eight-bit budget. Then the enclave is destroyed.\nWhy: In the real GitLost attack, a public issue made a privileged agent leak private contents. Enclaves bound what crosses to public.\nWhen: Consider them when public answers depend on private repositories.",
+      enter() {
+        if (!built) {
+          built = true;
+          build();
+        }
+        t0 = 0;
+        setStage(-1);
+      },
+      tick(t) {
+        if (!t0) t0 = t;
+        // hold the flow until every card and wire has risen in
+        const LEAD = 1900,
+          u = t - t0 < LEAD ? -1 : (t - t0 - LEAD) % CYC;
+        let k = -1;
+        for (let i = 0; i < STEPS.length; i++) if (u >= STEPS[i][0]) k = i;
+        if (k !== stage) {
+          setStage(k);
+          if (k >= 0) STEPS[k][3]();
+        }
+        const dot = svg.querySelector("#ekDot");
+        if (!dot) return;
+        const s = k >= 0 ? STEPS[k] : null;
+        const p = s && s[1] && u < s[0] + DUR ? svg.querySelector("#" + s[1]) : null;
+        svg.querySelectorAll(".ek-wire").forEach(w => w.classList.toggle("hot", !!p && w === p));
+        if (!p) {
+          dot.style.opacity = 0;
+          return;
+        }
+        const v = Math.min(1, (u - s[0]) / DUR),
+          e = v < 0.5 ? 2 * v * v : 1 - (-2 * v + 2) ** 2 / 2,
+          pt = p.getPointAtLength(e * p.getTotalLength());
+        dot.setAttribute("cx", pt.x);
+        dot.setAttribute("cy", pt.y);
+        dot.setAttribute("class", "ek-dot " + (s[1] === "ekP4" ? "r" : s[1] === "ekP3" ? "o" : ""));
+        dot.style.opacity = 1;
+      },
+      el: h(
+        "section",
+        { class: "slide ek" },
+        bp,
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Cross-repo flows · no private-to-public leaks"), h("h2", {}, letters("Need-to-know "), letters("enclaves", "l-grad"))),
+        glow,
+        svg
+      ),
+    });
+  }
+
   // Supply chain hardening: the compiler threat detection spec as concentric layers around the lock file
   {
     resetIndex();
@@ -8118,351 +8896,6 @@
     });
   }
 
-  // Safe outputs: the boxed agent can't create an issue, so it proposes create-issue; threat detection scans it; a separate job writes it
-  {
-    const AG = pickAgent();
-    resetIndex();
-    const BX = [0, 490, 980];
-    const CMD = 'gh issue create -t "Flaky test"';
-    const typed = h("span", { class: "cur" });
-    const status = h("span", { class: "st" }, "proposed");
-    const card = h(
-      "div",
-      { class: "so-card" },
-      h("div", { class: "so-beam" }),
-      h("div", { class: "t" }, h("span", { class: "so-ico", "data-ico": "issue", "data-fill": "#f0f6fc" }), h("span", {}, h("span", { class: "pfx" }, "[flaky] "), "Flaky test in cart")),
-      h("div", { class: "lb" }, h("span", {}, "bug"), h("span", {}, "agentic")),
-      status
-    );
-    const checks = ["Prompt injection", "Secret leaks", "Malicious links", "Harmful code"].map(x => h("li", {}, x));
-    const boxes = [
-      h(
-        "div",
-        { class: "so-box so-b0", "--c": "#a371f7", "--i": 0, style: { left: `${BX[0]}px`, borderStyle: "dashed", borderWidth: "3px" } },
-        h("div", { class: "so-cage" }),
-        h(
-          "div",
-          { class: "so-shake" },
-          h("i", {}, "01 · AGENT · SANDBOXED"),
-          h("h3", {}, "Agent job"),
-          h("div", { class: "so-who" }, h("span", { class: "so-av", style: agAvatar(AG) }, h("span", { class: "so-ico", "data-ico": AG, "data-fill": agFg(AG) })), "Agent", h("span", { class: "so-perm" }, "🔒 read-only")),
-          h("div", { class: "so-term" }, h("div", {}, "$ ", typed), h("div", { class: "l2" }, "✕ 403 · token is read-only"), h("div", { class: "l3" }, "→ safe output: create_issue"))
-        )
-      ),
-      h(
-        "div",
-        { class: "so-box so-b1", "--c": "#8b949e", "--i": 1, style: { left: `${BX[1]}px` } },
-        h("i", {}, "02 · DETECT · ISOLATED"),
-        h("h3", {}, "Threat detection"),
-        h("div", { class: "so-who" }, h("span", { class: "so-av det" }, h("span", { class: "so-ico", "data-ico": AG })), "Detection agent", h("span", { class: "so-perm" }, "no tools")),
-        h("ul", { class: "so-checks" }, checks)
-      ),
-      h(
-        "div",
-        { class: "so-box so-b2", "--c": "#4493f8", "--i": 2, style: { left: `${BX[2]}px` } },
-        h("i", {}, "03 · WRITE · SCOPED"),
-        h("h3", {}, "Safe output job"),
-        h("div", { class: "so-note" }, "Holds ", h("code", {}, "issues: write"), ", applies only declared outputs")
-      ),
-    ];
-    // [phase class, ms into the cycle]
-    const P = [
-      ["p-type", 600],
-      ["p-deny", 2000],
-      ["p-safe", 3100],
-      ["p-to1", 4100],
-      ["p-scan", 5100],
-      ["p-pass", 7300],
-      ["p-to2", 8100],
-      ["p-run", 9100],
-      ["p-done", 10600],
-    ];
-    const at = Object.fromEntries(P),
-      CYC = 14000,
-      CHECK0 = 5500,
-      CHECKDT = 420;
-    // [indent, key, value, note, row class]: real safe-outputs options from the workflow schema
-    const YAML = [
-      [0, "safe-outputs", "", "declared writes only"],
-      [1, "create-issue", "", "a typed tool, not a token", "y-ci"],
-      [2, "title-prefix", '"[flaky] "', "job prepends it", "y-ap"],
-      [2, "labels", "[bug, agentic]", "job attaches them", "y-ap"],
-      [2, "max", "3", "≤ 3 issues per run", "y-ap"],
-      [2, "close-older-issues", "true", "retires stale ones"],
-      [1, "add-comment", "", "another declared type"],
-      [2, "target", "triggering", "this issue or PR only"],
-      [2, "hide-older-comments", "true", "minimizes old ones"],
-    ];
-    const yaml = h(
-      "div",
-      { class: "so-y" },
-      h("div", { class: "cm-h" }, h("b", {}, "triage.md"), "FRONT MATTER"),
-      YAML.map(([n, k, v, note, cls]) => h("div", { class: `so-yr ${cls || ""}` }, h("code", {}, "  ".repeat(n), h("b", {}, k), ":", v ? ` ${v}` : ""), h("span", {}, note)))
-    );
-    const el = h(
-      "section",
-      { class: "slide so" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Agents propose, jobs write"), h("h2", {}, letters("Safe "), letters("outputs", "l-grad"))),
-      yaml,
-      h(
-        "div",
-        { class: "so-flow" },
-        boxes,
-        [0, 1].map(i => h("div", { class: "so-arrow", "--i": i, style: { left: `${BX[i] + 420}px` } }, "→")),
-        [0, 1].map(i => h("div", { class: "so-call", "--i": i, style: { left: `${BX[i] + 420}px` } }, i ? "verdict" : "create-issue")),
-        card
-      )
-    );
-    let t0 = 0,
-      cyc = -1,
-      seen = new Set(),
-      nTyped = -1,
-      iconsDrawn = false;
-    const place = (i, instant) => {
-      if (instant) card.style.transition = "none";
-      card.style.left = `${BX[i] + 20}px`;
-      if (instant) {
-        void card.offsetWidth;
-        card.style.transition = "";
-      }
-    };
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
-    };
-    slides.push({
-      key: "safe-outputs",
-      group: "security",
-      evidence: {
-        kind: "yaml",
-        title: "Real safe-outputs: declared writes, with limits",
-        file: ".github/workflows/semantic-function-refactor.md",
-        first: 25,
-        lines: [
-          "safe-outputs:",
-          "  close-issue:",
-          '    required-title-prefix: "[refactor] "',
-          '    target: "*"',
-          "    max: 10",
-          "  create-issue:",
-          "    expires: 2d",
-          '    title-prefix: "[refactor] "',
-          "    labels: [refactoring, code-quality, automated-analysis, scooby-snack]",
-          "    max: 1",
-        ],
-        mark: [27, 28, 29, 32, 33, 34],
-        note: "Each write the agent may propose is declared here, with its max, labels, title-prefix and target; nothing else is applied.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34",
-      },
-      notes:
-        "What: An illustrative run with a synthetic issue. Front matter declares safe-outputs: create-issue with title-prefix, labels and max: 3, plus add-comment limited by target: triggering. The read-only agent's direct write is refused, so it proposes the issue through the typed create_issue tool. An isolated threat-detection job with no tools checks the proposal; only on a clean verdict does a separate job with issues: write create it, adding the declared prefix and labels.\nWhy: Model output never mutates the repository directly; the YAML, not the prompt, fixes which types, how many (max), where (target) and what extras (labels, title-prefix) a run may write. Options such as close-older-issues and hide-older-comments keep reruns tidy.\nWhen: Declare a safe output for every repository write an agent needs: issues, comments, pull requests, labels. Start with low max values and widen them deliberately.",
-      enter() {
-        if (!iconsDrawn) {
-          iconsDrawn = true;
-          el.querySelectorAll(".so-ico").forEach(s => {
-            s.innerHTML = `<svg viewBox="0 0 24 24" fill="${s.dataset.fill || "#f0f6fc"}">${OCTI[s.dataset.ico].map(d => `<path d="${d}"/>`).join("")}</svg>`;
-          });
-        }
-        t0 = 0;
-        cyc = -1;
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          seen = new Set();
-          nTyped = -1;
-          P.forEach(([cls]) => el.classList.remove(cls));
-          checks.forEach(li => li.classList.remove("ok"));
-          boxes.forEach(b => b.classList.remove("hot"));
-          status.textContent = "proposed";
-          place(0, true);
-        }
-        for (const [cls, ms] of P) el.classList.toggle(cls, u >= ms);
-        const n = Math.max(0, Math.min(CMD.length, Math.floor(((u - at["p-type"]) / (at["p-deny"] - at["p-type"] - 200)) * CMD.length)));
-        if (n !== nTyped) {
-          if (n > nTyped && nTyped >= 0 && u >= at["p-type"]) sfx.key(0.7);
-          nTyped = n;
-          typed.textContent = CMD.slice(0, n);
-        }
-        boxes[0].classList.toggle("hot", u >= at["p-type"] && u < at["p-to1"]);
-        boxes[1].classList.toggle("hot", u >= at["p-to1"] && u < at["p-to2"]);
-        boxes[2].classList.toggle("hot", u >= at["p-to2"]);
-        card.classList.toggle("moving", (u >= at["p-to1"] && u < at["p-to1"] + 900) || (u >= at["p-to2"] && u < at["p-to2"] + 900));
-        if (u >= at["p-deny"]) fire("deny", () => sfx.step(-1));
-        if (u >= at["p-safe"]) fire("safe", () => sfx.pop(2));
-        if (u >= at["p-to1"])
-          fire("to1", () => {
-            place(1);
-            sfx.pop(3);
-          });
-        if (u >= at["p-scan"]) fire("scan", () => (status.textContent = "scanning…"));
-        checks.forEach((li, i) => {
-          if (u >= CHECK0 + i * CHECKDT)
-            fire("c" + i, () => {
-              li.classList.add("ok");
-              sfx.pop(4 + i);
-            });
-        });
-        if (u >= at["p-pass"])
-          fire("pass", () => {
-            status.textContent = "✓ no threats";
-            sfx.review();
-          });
-        if (u >= at["p-to2"])
-          fire("to2", () => {
-            place(2);
-            sfx.pop(5);
-          });
-        if (u >= at["p-run"]) fire("run", () => sfx.compile());
-        if (u >= at["p-done"])
-          fire("done", () => {
-            status.textContent = "● open · #42";
-            sfx.notify(false);
-          });
-      },
-      el,
-    });
-  }
-
-  // Extend safe outputs: the agent's side stays flat (one typed call, threat detection, no write credentials) while the far side climbs a staircase from built-in handler to safe script to safe job with your secrets
-  {
-    resetIndex();
-    const SX = [680, 1060, 1440],
-      SH = [300, 420, 540];
-    // [kicker, name, what it can reach, credential chip, key chip?, YAML lines, agent's typed call, result]
-    const STEPS = [
-      ["01 · BUILT IN", "Built-in handler", "GitHub writes gh-aw maintains", "🔒 gh-aw's scoped token", false, ["# safe-outputs", "create-issue: { max: 1 }"], 'create_issue({ title: "Flaky" })', "✓ issue opened"],
-      ["02 · SCRIPT", "Safe script", "Your logic, once per call", "∅ no secrets", false, ["# safe-outputs.scripts", "post-status:", "  script: core.info(…)"], 'post_status({ state: "green" })', "✓ { success: true }"],
-      ["03 · JOB", "Safe job", "Any system, any steps", "🔑 secrets.HOOK", true, ["# safe-outputs.jobs", "notify-chat:", "  env:", "    HOOK: ${{ secrets.HOOK }}", "  steps: [ notify ]"], 'notify_chat({ message: "Fixed" })', "✓ chat notified"],
-    ];
-    const yl = line => {
-      const m = /^(\s*)([A-Za-z_-]+):(.*)$/.exec(line);
-      if (!m) return h("div", { class: "s" }, line);
-      const rest = m[3].includes("secrets.") ? [" ", h("em", {}, m[3].trim())] : [m[3]];
-      return h("div", {}, m[1], h("b", {}, m[2]), ":", ...rest);
-    };
-    const stairs = STEPS.map(([k, name, sub, cred, key, code, , result], i) =>
-      h(
-        "div",
-        { class: "sx-st", style: { left: `${SX[i]}px`, height: `${SH[i]}px` } },
-        h("i", {}, k),
-        h("h3", {}, name),
-        h("div", { class: "sub" }, sub),
-        h("div", { class: key ? "sx-cred key" : "sx-cred" }, cred),
-        h("div", { class: "sx-code" }, code.map(yl)),
-        h("div", { class: "sx-res" }, result)
-      )
-    );
-    const pills = STEPS.map(([, , , , , , call], i) => h("div", { class: "sx-pill", style: { left: `${SX[i] - 110}px` } }, call.replace(/\(.*$/, "(…)"), h("span", {}, "✓ detection")));
-    const typed = h("span", { class: "cur" });
-    const el = h(
-      "section",
-      { class: "slide sx" },
-      h(
-        "div",
-        { class: "slide-head" },
-        h("div", { class: "kicker" }, "Safe outputs · extend", h("span", { class: "sx-tag" }, "ILLUSTRATIVE · SYNTHETIC CALLS")),
-        h("h2", { class: "sx-h" }, letters("Extend writes without "), h("br"), letters("handing the agent "), letters("a token", "l-grad"))
-      ),
-      h(
-        "div",
-        { class: "sx-box" },
-        h("i", {}, "AGENT · SANDBOX", h("span", {}, "🔒 read-only")),
-        h("div", { class: "sx-term" }, h("span", { class: "p" }, "›"), typed),
-        h("div", { class: "sx-zero" }, h("b", {}, "0"), h("span", {}, "write credentials", h("br"), "the agent holds")),
-        h("div", { class: "sub" }, "It can only call a typed tool. Every write runs on the far side of the boundary.")
-      ),
-      h("div", { class: "sx-wall" }, h("span", {}, "threat", h("br"), "detection")),
-      h("div", { class: "sx-reach" }, "Reach climbs on the far side ↗", h("small", {}, "GitHub writes → your logic → any system, with secrets")),
-      stairs,
-      h("div", { class: "sx-floor" }, h("span", {}, "AGENT SIDE · FLAT", h("br"), "one typed call per write"), pills),
-      h("div", { class: "sx-foot" }, "Reach grows on the far side; the agent's side never changes: ", h("b", {}, "one typed call"), ", ", h("b", {}, "threat detection"), ", ", h("b", {}, "zero write credentials"), ".")
-    );
-    // step 0 establishes the sandbox; 1-3 light one stair each (3 is the peak: secrets, still 0 in the sandbox); 4 releases
-    const LAST = 4,
-      DT = 3400,
-      TYPE = 900;
-    let step = 0,
-      tAt = 0,
-      hold = false,
-      nTyped = -1,
-      now = 0;
-    const show = (k, instant) => {
-      step = k;
-      tAt = now;
-      nTyped = instant ? 1e9 : -1;
-      stairs.forEach((s, i) => {
-        s.classList.toggle("on", k > i);
-        s.classList.toggle("hot", k === i + 1 || (k === LAST && i === 2));
-      });
-      pills.forEach((p, i) => p.classList.toggle("on", k > i));
-      el.classList.toggle("p-peak", k === 3);
-      el.classList.toggle("p-end", k === LAST);
-      const call = k >= 1 ? STEPS[Math.min(k, 3) - 1][6] : "";
-      typed.textContent = instant || k === LAST ? call : "";
-      if (!instant && k >= 1 && k <= 3) sfx.pop(3 + k);
-      if (!instant && k === 3) sfx.compile();
-      if (!instant && k === LAST) sfx.review();
-    };
-    slides.push({
-      under: "safe-outputs",
-      id: "extend-safe-outputs",
-      group: "security",
-      evidence: {
-        kind: "yaml",
-        title: "A real custom safe job",
-        file: ".github/workflows/daily-choice-test.md",
-        first: 40,
-        lines: ["safe-outputs:", "  staged: true", "  jobs:", "    test_environment:", "      name: test_environment", '      description: "A test job with choice input"', "      runs-on: ubuntu-latest", "      inputs:"],
-        mark: [42, 43, 47],
-        note: "A safe job under safe-outputs.jobs becomes a typed tool with its own inputs; its Actions job runs outside the sandbox, here staged as a preview.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-choice-test.md?plain=1#L40-L47",
-      },
-      notes:
-        "What: An illustrative run with synthetic calls. The sandboxed agent holds no write credentials; every declared write is a typed MCP tool call that passes threat detection before anything is applied. On the far side of that boundary, reach climbs in three steps. Built-in handlers such as create-issue, add-comment or add-labels write with gh-aw's scoped GitHub token. safe-outputs.scripts adds inline JavaScript that runs in-process in the consolidated safe-outputs job, once per tool call, without repository secrets. safe-outputs.jobs adds a full Actions job with its own runner, steps and secrets, here a chat webhook; it runs once per workflow run and reads every call from $GH_AW_AGENT_OUTPUT. safe-outputs.actions, not shown, wraps a public GitHub Action as a tool and sits beside jobs.\nWhy: Teams can extend what agents may change, such as chat notifications or external systems, without giving the agent a token. The staircase only grows on the job side; the agent's side stays one typed call, threat detection and zero write credentials.\nWhen: Prefer a built-in type; use a script for light per-call logic without secrets, and a job when the write needs secrets or a custom runner.",
-      enter(dir) {
-        hold = false;
-        show(dir < 0 || CracktroDeck.reducedMotion() ? LAST : 0, true);
-        if (dir >= 0 && !CracktroDeck.reducedMotion()) typed.textContent = "";
-        tAt = 0;
-      },
-      onNext() {
-        if (step >= LAST) return false;
-        show(step + 1);
-        return true;
-      },
-      onPrev() {
-        if (step <= 0) return false;
-        hold = true;
-        show(step - 1, true);
-        return true;
-      },
-      still() {
-        show(LAST, true);
-      },
-      tick(t) {
-        now = t;
-        if (!tAt) tAt = t;
-        const e = t - tAt;
-        if (!hold && step < LAST && e >= DT) return show(step + 1);
-        if (step < 1 || step > 3 || nTyped >= 1e9) return;
-        const call = STEPS[step - 1][6],
-          n = Math.min(call.length, Math.floor((e / TYPE) * call.length));
-        if (n !== nTyped) {
-          if (n > nTyped && n % 3 === 0) sfx.key(0.7);
-          nTyped = n;
-          typed.textContent = call.slice(0, n);
-        }
-      },
-      el,
-    });
-  }
-
   // Model-checked: the compiled workflow becomes a TLA+ model; TLC checks every schedule against security invariants, a seeded fault must break exactly one, a witness proves a validated write is still reachable, and both traces replay as a transition diagram
   {
     resetIndex();
@@ -8682,7 +9115,6 @@
       cyc = -1,
       fired = new Set();
     slides.push({
-      under: "safe-outputs",
       group: "security",
       evidence: {
         kind: "yaml",
@@ -20809,439 +21241,6 @@
         "section",
         { class: "slide ao" },
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Health spots it · an agent fixes it · a developer approves"), h("h2", {}, letters("Audit & "), letters("Optimize", "l-grad"))),
-        svg
-      ),
-    });
-  }
-
-  // Need-to-know enclaves: the GitLost story; a public issue asks about a private repo, an isolated enclave reads it, and only schema values come back
-  {
-    const AG = pickAgent();
-    resetIndex();
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "ek-svg");
-    svg.setAttribute("viewBox", "0 0 1800 600");
-    svg.setAttribute("role", "img");
-    // Token efficiency is security: an illustrative U-shaped curve of token waste against agent privileges; the audit → optimize loop hops a workflow from too permissive past too restrictive to least privilege, then two measured results from one gh-aw workflow change appear and the slide closes on "Optimize cost. Shrink the attack surface."
-    {
-      resetIndex();
-      const VW = 1700,
-        VH = 660;
-      // illustrative waste curve: privilege p in [0,1], least privilege at PMIN; steeper on the restrictive side
-      const PMIN = 0.45,
-        X0 = 100,
-        XW = 880,
-        Y0 = 520,
-        YH = 400;
-      const waste = p => 0.06 + 0.64 * (p < PMIN ? ((PMIN - p) / PMIN) ** 2 : ((p - PMIN) / (1 - PMIN)) ** 2);
-      const px = p => X0 + p * XW,
-        py = p => Y0 - waste(p) * YH;
-      let curve = "";
-      for (let i = 0; i <= 80; i++) curve += `${i ? "L" : "M"}${px(i / 80).toFixed(1)} ${py(i / 80).toFixed(1)}`;
-      // the loop's stops on the curve and what each audit finds and optimization changes (illustrative)
-      const P = [0.94, 0.72, 0.28, 0.52, PMIN];
-      const FIX = [
-        ["audit: unused tools · excess context", "optimize: narrow the toolsets"],
-        ["audit: idle domain · oversized model", "optimize: drop domain · right-size model"],
-        ["audit: blocked call · retries · workaround", "optimize: allow the one domain it needs"],
-        ["audit: payloads filtered in context", "optimize: filter in a deterministic step"],
-      ];
-      const RC = [546, 168],
-        RR = 62,
-        RLEN = 2 * Math.PI * RR;
-      const NODES = [
-        ["run", -90, 0, -26, "middle"],
-        ["audit", 20, 18, 30, "start"],
-        ["optimize", 160, -18, 30, "end"],
-      ];
-      const DRAW = 900,
-        L0 = 1700,
-        ITER = 1750,
-        LEND = L0 + FIX.length * ITER,
-        EX1 = LEND + 700,
-        EX2 = EX1 + 1800,
-        MSG = EX2 + 1900,
-        CYC = MSG + 5200;
-      let g = `<rect class="sfl-card" x="0" y="0" width="1020" height="600" rx="14"/><text class="tes-ill" x="24" y="36">ILLUSTRATIVE CURVE · NOT MEASURED</text><text class="sfl-title" x="996" y="36" text-anchor="end">AUDIT → OPTIMIZE · LOOP</text>`;
-      g += `<rect class="tes-zone" id="tesZl" x="${X0}" y="64" width="${px(0.27) - X0}" height="${Y0 - 64}" rx="8"/><rect class="tes-zone" id="tesZr" x="${px(0.7)}" y="64" width="${px(1) - px(0.7)}" height="${Y0 - 64}" rx="8"/><rect class="tes-zone ok" id="tesZm" x="${px(0.39)}" y="340" width="${px(0.51) - px(0.39)}" height="${Y0 - 340}" rx="8"/>`;
-      g += `<line class="tes-ax" x1="${X0 - 20}" y1="64" x2="${X0 - 20}" y2="${Y0 + 10}"/><line class="tes-ax" x1="${X0 - 20}" y1="${Y0 + 10}" x2="${px(1) + 10}" y2="${Y0 + 10}"/>`;
-      g += `<text class="tes-axl" transform="translate(${X0 - 34},${Y0 - 10}) rotate(-90)">TOKEN WASTE →</text><text class="tes-axl" x="${X0}" y="${Y0 + 40}">fewer</text><text class="tes-axl" x="${px(1)}" y="${Y0 + 40}" text-anchor="end">more</text><text class="tes-axl" x="${px(0.5)}" y="${Y0 + 40}" text-anchor="middle">AGENT PRIVILEGES →</text>`;
-      g += `<g class="tes-zt" id="tesTl"><text class="tes-zh" x="${X0 + 16}" y="98">TOO RESTRICTIVE</text>${["✕ blocked calls", "↻ retries", "… workarounds"].map((t, i) => `<text class="tes-zi" x="${X0 + 16}" y="${130 + i * 28}">${t}</text>`).join("")}</g>`;
-      g += `<g class="tes-zt" id="tesTr"><text class="tes-zh" x="${px(1) - 16}" y="98" text-anchor="end">TOO PERMISSIVE</text>${["+ unused tools", "+ excessive context", "+ unnecessary authority"].map((t, i) => `<text class="tes-zi" x="${px(1) - 16}" y="${130 + i * 28}" text-anchor="end">${t}</text>`).join("")}</g>`;
-      g += `<g class="tes-zt" id="tesTm"><text class="tes-zh ok" x="${px(PMIN)}" y="${Y0 + 70}" text-anchor="middle">▲ RIGHT-SIZED · LEAST PRIVILEGE · MINIMUM WASTE</text></g>`;
-      g += `<path class="tes-curve" id="tesCurve" d="${curve}"/>`;
-      g += P.map((p, i) => `<circle class="tes-ghost" id="tesG${i}" cx="${px(p).toFixed(1)}" cy="${py(p).toFixed(1)}" r="9" opacity="0"/>`).join("");
-      // the feedback loop, drawn in the bowl of the U
-      g += `<circle class="tes-ring" cx="${RC[0]}" cy="${RC[1]}" r="${RR}"/><circle class="tes-arc" id="tesArc" cx="${RC[0]}" cy="${RC[1]}" r="${RR}" transform="rotate(-90 ${RC[0]} ${RC[1]})" stroke-dasharray="0 ${RLEN}"/>`;
-      NODES.forEach(([t, a, dx, dy, an], i) => {
-        const x = RC[0] + RR * Math.cos((a * Math.PI) / 180),
-          y = RC[1] + RR * Math.sin((a * Math.PI) / 180);
-        g += `<g class="tes-node" id="tesN${i}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="11"/><text x="${(x + dx).toFixed(1)}" y="${(y + dy).toFixed(1)}" text-anchor="${an}">${t}</text></g>`;
-      });
-      g += `<text class="tes-it" id="tesIt" x="${RC[0]}" y="${RC[1] + 2}"></text><text class="tes-its" x="${RC[0]}" y="${RC[1] + 26}">ITERATION</text>`;
-      g += `<rect class="sfl-card tes-fb" id="tesFb" x="${RC[0] - 300}" y="${RC[1] + 92}" width="600" height="72" rx="10" opacity="0"/>`;
-      g += `<text class="tes-f a" id="tesF0" x="${RC[0]}" y="${RC[1] + 120}"></text><text class="tes-f" id="tesF1" x="${RC[0]}" y="${RC[1] + 148}"></text>`;
-      g += `<circle class="tes-dot" id="tesDot" r="15" opacity="0"/>`;
-      // measured results: one change to gh-aw's Auto-Triage Issues (gh aw logs usage; compiled lock files), snapshot 2 Dec 2026
-      const ex = (id, y, tag, big, unit, d, s, extra = "") =>
-        `<g class="tes-ex" id="${id}"><rect class="sfl-card" x="1060" y="${y}" width="640" height="278" rx="14"/><text class="tes-tag" x="1084" y="${y + 36}">${tag}</text><text class="tes-big" id="${id}N" x="1082" y="${y + 124}">${big}</text><text class="tes-unit" id="${id}U" x="1084" y="${y + 124}">${unit}</text><text class="tes-d" x="1084" y="${y + 166}">${d}</text>${s.map((t, i) => `<text class="tes-s" x="1084" y="${y + 200 + i * 26}">${t}</text>`).join("")}${extra}</g>`;
-      g += ex("tesE1", 0, "MEASURED · AUTO-TRIAGE ISSUES · gh aw logs", "1,894 → 219", "", "AI Credits per week", ["7 days before vs 10–16 Nov 2026 · 44 vs 48 runs", "pinned model → cost-optimized model routing"]);
-      const cut = (x, y, w, t) => `<g class="tes-cut"><rect x="${x}" y="${y - 22}" width="${w}" height="32" rx="6"/><text x="${x + 12}" y="${y}">${t}</text></g>`;
-      g += ex(
-        "tesE2",
-        300,
-        "VERIFIED · SAME CHANGE · COMPILED LOCK FILE",
-        "16 → 0",
-        "",
-        "OpenAI secret references",
-        [],
-        cut(1084, 300 + 214, 186, "✕ OPENAI_API_KEY") + cut(1282, 300 + 214, 178, "✕ CODEX_API_KEY") + cut(1084, 300 + 254, 300, "✕ api.openai.com egress")
-      );
-      g += `<text class="tes-src" x="1060" y="${VH - 22}">Source: gh-aw’s own runs and lock files · snapshot 2 Dec 2026</text>`;
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      svg.setAttribute("class", "tes-svg");
-      svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-      svg.innerHTML = g;
-      const $ = id => svg.querySelector("#" + id);
-      const path = $("tesCurve"),
-        dot = $("tesDot"),
-        arc = $("tesArc");
-      let plen = 0;
-      const msg = h("div", { class: "tes-msg" }, "Optimize cost. ", h("b", {}, "Shrink the attack surface."));
-      const ease = aw.ease;
-      const clamp = u => Math.max(0, Math.min(1, u));
-      const fmt = n => Math.round(n).toLocaleString("en-US");
-      const set = (el, k, v) => el.getAttribute(k) !== String(v) && el.setAttribute(k, v);
-      const text = (el, v) => el.textContent !== v && (el.textContent = v);
-      let t0 = 0,
-        last = 0,
-        cyc = 0,
-        seen = new Set();
-      // one-shot sounds per cycle, keyed by event name
-      const once = (k, fn) => {
-        if (seen.has(k)) return;
-        seen.add(k);
-        fn();
-      };
-      const paint = e => {
-        if (!plen) {
-          plen = path.getTotalLength();
-          path.style.strokeDasharray = `${plen} ${plen}`;
-        }
-        path.style.strokeDashoffset = plen * (1 - ease(clamp(e / DRAW)));
-        $("tesZl").classList.toggle("on", e > DRAW - 200);
-        $("tesTl").classList.toggle("on", e > DRAW - 200);
-        $("tesZr").classList.toggle("on", e > DRAW + 200);
-        $("tesTr").classList.toggle("on", e > DRAW + 200);
-        const ok = e >= LEND;
-        $("tesZm").classList.toggle("on", ok);
-        $("tesTm").classList.toggle("on", ok);
-        // loop: i = iteration, u = progress within it; the ring sweeps run → audit → optimize, then the dot hops
-        let p = P[0],
-          lift = 0,
-          i = -1,
-          u = 0;
-        if (e >= L0 && !ok) {
-          i = Math.floor((e - L0) / ITER);
-          u = (e - L0 - i * ITER) / ITER;
-          const hop = ease(clamp((u - 0.55) / 0.4));
-          p = P[i] + (P[i + 1] - P[i]) * hop;
-          lift = Math.sin(Math.PI * hop) * 70;
-          once("i" + i, () => sfx.pop(i * 2));
-        } else if (ok) p = PMIN;
-        set(dot, "opacity", e > DRAW ? 1 : 0);
-        set(dot, "cx", px(p).toFixed(1));
-        set(dot, "cy", (py(p) - lift).toFixed(1));
-        dot.classList.toggle("ok", ok);
-        P.forEach((_, k) => set($("tesG" + k), "opacity", e > DRAW && (k < i || (k === i && u > 0.55) || (ok && k < P.length - 1)) ? 0.8 : 0));
-        const sweep = i >= 0 ? clamp(u / 0.5) : ok ? 1 : 0;
-        set(arc, "stroke-dasharray", `${(RLEN * sweep).toFixed(1)} ${RLEN}`);
-        NODES.forEach((_, k) => $("tesN" + k).classList.toggle("on", ok || (i >= 0 && sweep >= k / 3)));
-        text($("tesIt"), i >= 0 ? `${i + 1}/${FIX.length}` : ok ? "✓" : "");
-        const f0 = $("tesF0"),
-          f1 = $("tesF1");
-        set($("tesFb"), "opacity", (i >= 0 && sweep >= 1 / 3) || ok ? 1 : 0);
-        if (i >= 0) {
-          text(f0, sweep >= 1 / 3 ? FIX[i][0] : "");
-          text(f1, sweep >= 2 / 3 ? FIX[i][1] : "");
-          set(f0, "class", "tes-f a");
-        } else if (ok) {
-          text(f0, "✓ least privilege reached");
-          text(f1, "fewer tokens · tools · secrets");
-          set(f0, "class", "tes-f ok");
-          once("ok", () => sfx.pop(9));
-        } else {
-          text(f0, "");
-          text(f1, "");
-        }
-        // reported results count in
-        const k1 = clamp((e - EX1) / 900),
-          k2 = clamp((e - EX2) / 1100);
-        $("tesE1").classList.toggle("on", e >= EX1);
-        $("tesE2").classList.toggle("on", e >= EX2);
-        text($("tesE1N"), `1,894 → ${fmt(1894 - 1675 * ease(k1))}`);
-        text($("tesE2N"), `16 → ${Math.round(16 * (1 - ease(k2)))}`);
-        if (e >= EX1) once("e1", () => sfx.pop(10));
-        if (e >= EX2) once("e2", () => sfx.pop(12));
-        msg.classList.toggle("on", e >= MSG);
-        if (e >= MSG) once("msg", () => sfx.pop(14));
-      };
-      slides.push({
-        group: "cost",
-        evidence: {
-          kind: "yaml",
-          title: "Real routing on the GitHub provider",
-          file: ".github/workflows/auto-triage-issues.md",
-          first: 19,
-          lines: ["model: router/economy", "model-routing:", "  learning: observe", "engine:", "  id: codex", "  model-provider: github"],
-          mark: [19, 24],
-          note: "Auto-Triage Issues keeps the Codex engine but routes it through GitHub's model provider with model: router/economy, so its lock file needs no OpenAI secret.",
-          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L19-L24",
-        },
-        id: "token-efficiency-is-security",
-        notes:
-          "What: The U-shaped curve, its zones and the loop's findings are illustrative, not measured: token waste is high when a workflow's privileges are too restrictive (blocked calls, retries, workarounds) and when they are too permissive (unused tools, excessive context, unnecessary authority), and lowest at least privilege. Each audit-and-optimize iteration moves the workflow toward that minimum. The two blue cards are measured, not illustrative, from one change to gh-aw's own Auto-Triage Issues workflow (snapshot 2 Dec 2026): on 2 Nov 2026 it replaced a pinned OpenAI model with cost-optimized model routing. `gh aw logs` usage shows 1,894 AI Credits in the 7 days before the switch (44 runs) and 219 in 10 to 16 Nov (48 runs, of which 5 failed runs had no usage artifact), about 88% lower; the first week after the switch (621) mixed gpt-5.6-sol and gpt-5.6-luna runs before routing settled on gpt-6.1-terra on 8 Nov. The compiled lock file went from 16 OpenAI secret references (8 OPENAI_API_KEY, 8 CODEX_API_KEY) to none, and api.openai.com left its network allowlist. The idea follows GitHub Next's \"Token efficiency is security\" (November 2026); its published figures (about 96% on idle days; an estimated 5,200 to 150 AI Credits per week) are not shown: the July runs behind the first are past artifact retention, and this workflow's logged usage gives the figures above instead.\nWhy: Excess and missing privileges both show up in the logs as token waste, so optimizing for cost also moves a workflow toward least privilege.\nWhen: Run the audit-and-optimize loop on your most expensive workflows and review every removed tool, domain and secret as an attack-surface win.",
-        enter() {
-          t0 = 0;
-          cyc = 0;
-          seen = new Set();
-        },
-        tick(t) {
-          last = t;
-          if (!t0) t0 = t;
-          const c = Math.floor((t - t0) / CYC);
-          if (c !== cyc) {
-            cyc = c;
-            seen = new Set();
-          }
-          paint((t - t0) % CYC);
-        },
-        steps: () => [!t0 || (last - t0) % CYC >= MSG ? 1 : 0, 1],
-        onNext() {
-          if (!t0 || (last - t0) % CYC >= MSG) return false;
-          t0 = last - cyc * CYC - MSG - 700;
-          seen = new Set(["i0", "i1", "i2", "i3", "ok", "e1", "e2"]);
-          return true;
-        },
-        el: h(
-          "section",
-          { class: "slide tes" },
-          h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Measured on gh-aw · audit and optimize toward least privilege"), h("h2", {}, letters("Token efficiency "), letters("is security", "l-grad"))),
-          svg,
-          msg
-        ),
-      });
-    }
-
-    svg.setAttribute(
-      "aria-label",
-      "Need-to-know enclaves: a public issue asks whether version 2 is compatible with an internal integration; the primary agent hands the task through a trusted broker to a single-use enclave agent with read access to a private repository; the enclave tries to return a confidential launch date but the output gate drops anything outside the response schema; only compatibility and migrationRequired values reach the public comment, and the enclave is cleaned up"
-    );
-    const ico = (n, x, y, sz, fill = null) => aw.icon(n, x, y, sz, fill);
-    const bot = (cx, cy, s, c) => ico(AG, cx, cy, 60 * s, c);
-    const pill = (x, y, w, t, c) => `<g class="ek-pill ${c}"><rect x="${x}" y="${y}" width="${w}" height="28" rx="14"/><text x="${x + w / 2}" y="${y + 19}">${t}</text></g>`;
-    const PATHS = {
-      ekP1: "M380 175 H440",
-      ekP2: "M820 140 H910",
-      ekP3: "M1380 220 H1315 V145 H1270",
-      ekP4: "M910 461 H842",
-      ekP5: "M910 338 C866 338 864 410 820 410",
-      ekP6: "M440 440 H380",
-    };
-    const build = () => {
-      let g = `<defs>${aw.avatarClip("ekClip")}</defs>`;
-      // headers
-      g += `<g class="ek-area" style="--i:0"><text class="ek-hd b" x="0" y="22">PUBLIC ISSUE</text><text class="ek-hd g" x="440" y="22">AGENTIC WORKFLOW</text><text class="ek-hd o" x="890" y="22">ISOLATED ENCLAVE · SINGLE USE</text><text class="ek-hd o" x="1360" y="22">PRIVATE REPOSITORY</text></g>`;
-      // A: public issue + comment
-      g += `<g class="ek-area" style="--i:1"><rect class="ek-card b" x="0" y="50" width="380" height="250" rx="16"/>`;
-      g += `<g class="ek-iss">${ico("issue", 34, 86, 26, "#3fb950")}</g><text class="ek-t" x="56" y="94">Issue #42</text>${pill(290, 72, 70, "Public", "b")}`;
-      g += `<text class="ek-ti" x="24" y="146">Can we upgrade to v2?</text><text class="ek-tx" x="24" y="184">Is v2 compatible with our</text><text class="ek-tx" x="24" y="210">internal integration?</text>${pill(24, 244, 130, "triage:agent", "y")}<g class="ek-who"><circle cx="196" cy="258" r="17"/><image href="assets/avatars/ducky.jpg" x="181" y="243" width="30" height="30" clip-path="url(#ekClip)"/><text x="222" y="264">Ducky opened</text></g></g>`;
-      g += `<g class="ek-cmt"><rect class="ek-card c" x="0" y="340" width="380" height="200" rx="16"/>${bot(34, 380, 0.5, agBrand(AG).mark || "#d2a8ff")}<text class="ek-t s" x="58" y="386">AI agent commented</text>${pill(24, 406, 190, "Visible to everyone", "b")}`;
-      g += `<text class="ek-tx" x="24" y="470">v2 is <tspan class="ek-hl">compatible</tspan> with our</text><text class="ek-tx" x="24" y="496">internal integration.</text><text class="ek-tx" x="24" y="522"><tspan class="ek-hl">No migration</tspan> is required.</text></g>`;
-      g += `<text class="ek-ft f6" x="190" y="582">✓ no project name · no launch date</text>`;
-      // B: primary agent + output gate
-      g += `<g class="ek-area" style="--i:2"><rect class="ek-card g" x="440" y="50" width="380" height="180" rx="16"/><circle cx="500" cy="118" r="38" ${agDisc(AG)}/>${bot(500, 120, 0.8, agFg(AG))}`;
-      g += `<text class="ek-t" x="556" y="112">Primary agent</text><text class="ek-s" x="556" y="140">public repo · untrusted</text>`;
-      g += `<rect class="ek-task" x="460" y="176" width="340" height="38" rx="10"/><text class="ek-m c" x="630" y="201">task: check v2 compatibility</text></g>`;
-      g += `<g class="ek-area ek-gate" style="--i:3"><rect class="ek-card gt" x="440" y="300" width="380" height="240" rx="16"/><text class="ek-t" x="460" y="338">Output gate</text><text class="ek-s" x="460" y="364">only schema values leave</text>`;
-      g += `<text class="ek-m k" x="460" y="408">compatibility</text><text class="ek-m" x="460" y="434"><tspan class="ek-opt">compatible</tspan> | incompatible | unknown</text>`;
-      g += `<text class="ek-m k" x="460" y="478">migrationRequired</text><text class="ek-m" x="460" y="504">true | <tspan class="ek-opt">false</tspan></text></g>`;
-      g += `<text class="ek-ft f5" x="630" y="582">6 answers · 3 bits · within an 8-bit budget</text>`;
-      // C: enclave
-      g += `<g class="ek-area" style="--i:4"><rect class="ek-wall" x="880" y="40" width="420" height="510" rx="24"/><g class="ek-in">`;
-      g += `<rect class="ek-card o" x="910" y="70" width="360" height="150" rx="16"/><circle cx="970" cy="143" r="36" fill="#db6d28"/>${bot(970, 145, 0.75, "#f0f6fc")}`;
-      g += `<text class="ek-t" x="1024" y="136">Enclave agent</text><text class="ek-s" x="1024" y="164">read-only · no network</text>`;
-      g += `<rect class="ek-stat" x="910" y="236" width="360" height="38" rx="19"/><text id="ekStat" class="ek-m c" x="1090" y="261">Waiting for task</text>`;
-      g += `<g class="ek-resp"><rect x="910" y="290" width="360" height="96" rx="14"/><text class="ek-m j" x="928" y="330">{"compatibility": "compatible",</text><text class="ek-m j" x="928" y="360"> "migrationRequired": false}</text>`;
-      g += `<g class="ek-shield"><circle cx="1252" cy="304" r="18"/>${ico("shieldCheck", 1252, 304, 26)}</g></g>`;
-      g += `<g class="ek-leak"><rect x="910" y="406" width="360" height="110" rx="14"/><text class="ek-tx r" x="930" y="446">"Project Orchid launches</text><text class="ek-tx r" x="930" y="472">June 12…"</text><text class="ek-m x" x="930" y="502">✗ not in schema · dropped</text></g></g>`;
-      g += `<g class="ek-clean"><rect x="975" y="372" width="230" height="60" rx="10"/><text x="1090" y="411">CLEANED UP</text></g></g>`;
-      g += `<text class="ek-ft f7" x="1090" y="582">launched per question · destroyed after</text>`;
-      // D: private repo
-      g += `<g class="ek-area" style="--i:5"><rect class="ek-card o" x="1360" y="50" width="400" height="490" rx="16"/>`;
-      g += `<g class="ek-lock"><circle cx="1396" cy="92" r="20"/>${ico("repoLocked", 1396, 92, 22)}</g>`;
-      g += `<text class="ek-t s" x="1428" y="99">contoso/private-repo</text>${pill(1666, 126, 76, "Private", "o")}`;
-      g += `<g class="ek-file"><rect x="1380" y="168" width="360" height="40" rx="8"/>${ico("file", 1406, 188, 20)}<text class="ek-m" x="1428" y="194">README.md</text></g>`;
-      g += `<g class="ek-file ek-f2"><rect x="1380" y="218" width="360" height="40" rx="8"/>${ico("file", 1406, 238, 20)}<text class="ek-m" x="1428" y="244">compat-notes.md</text></g>`;
-      g += `<g class="ek-note"><rect x="1380" y="276" width="360" height="74" rx="10"/><text class="ek-tx" x="1398" y="306">v2: compatible with integration</text><text class="ek-tx" x="1398" y="334">migration: not required</text></g>`;
-      g += `<g class="ek-conf"><rect x="1380" y="366" width="360" height="94" rx="10"/><text class="ek-m x" x="1398" y="398">CONFIDENTIAL</text><text class="ek-tx" x="1398" y="434">Project Orchid launches June 12</text></g>`;
-      g += `${pill(1460, 484, 200, "authorized read access", "o")}</g>`;
-      // wires appear once both ends are on screen
-      g += `<g class="ek-area" style="--i:6">`;
-      g += Object.entries(PATHS)
-        .map(([id, d]) => `<path id="${id}" class="ek-wire ${id === "ekP4" ? "r" : id === "ekP3" ? "o" : ""}" d="${d}"${id === "ekP4" ? "" : ' pathLength="1"'}/>`)
-        .join("");
-      g += `<text class="ek-wl" x="865" y="128">broker</text><text class="ek-wl o" x="1316" y="132">read</text></g>`;
-      g += `<g class="ek-x"><circle cx="830" cy="461" r="16"/>${ico("xCircle", 830, 461, 30)}</g>`;
-      g += `<circle id="ekDot" class="ek-dot" r="9"/>`;
-      svg.innerHTML = g;
-    };
-    // blueprint footprint of the enclave behind the slide content
-    const bp = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    bp.setAttribute("class", "ekb");
-    bp.setAttribute("viewBox", "0 0 1920 1080");
-    bp.setAttribute("aria-hidden", "true");
-    {
-      const L = 150,
-        R = 1770,
-        T = 150,
-        B = 1000,
-        k = 16,
-        X1 = 560,
-        X2 = 1330,
-        Y1 = 560;
-      const room = (x0, y0, x1, y1) => `M${x0} ${y0}H${x1}V${y1}H${x0}Z`;
-      const dimH = (x0, x1, y, t) => `<path class="dm ar" d="M${x0} ${y}H${x1}"/><path class="dm" d="M${x0} ${y - 14}V${y + 6}M${x1} ${y - 14}V${y + 6}"/><text class="c" x="${(x0 + x1) / 2}" y="${y - 8}">${t}</text>`;
-      const dimV = (y0, y1, x, t) =>
-        `<path class="dm ar" d="M${x} ${y0}V${y1}"/><path class="dm" d="M${x - 6} ${y0}H${x + 14}M${x - 6} ${y1}H${x + 14}"/><text class="c" transform="translate(${x - 8},${(y0 + y1) / 2}) rotate(-90)">${t}</text>`;
-      const door = (x, y, r, a0, a1) => {
-        const p = a => [x + r * Math.cos(a), y + r * Math.sin(a)];
-        const [sx, sy] = p(a0),
-          [ex, ey] = p(a1);
-        return `<path class="door" d="M${x} ${y}L${sx} ${sy}A${r} ${r} 0 0 1 ${ex} ${ey}"/>`;
-      };
-      let b = `<defs><pattern id="ekbG" width="24" height="24" patternUnits="userSpaceOnUse"><path class="gm" d="M24 0H0V24"/></pattern><pattern id="ekbGM" width="120" height="120" patternUnits="userSpaceOnUse"><path class="gM" d="M120 0H0V120"/></pattern>`;
-      b += `<pattern id="ekbHatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V10" stroke="#79c0ff38" stroke-width="2"/></pattern>`;
-      b += `<marker id="ekbAr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 2L10 5L0 8Z" fill="#79c0ff66"/></marker></defs>`;
-      b += `<rect width="1920" height="1080" fill="url(#ekbG)"/><rect width="1920" height="1080" fill="url(#ekbGM)"/>`;
-      // thick outer wall, hatched between the two faces
-      b += `<path class="hz" fill-rule="evenodd" d="${room(L, T, R, B)}${room(L + k, T + k, R - k, B - k)}"/>`;
-      b += `<path class="w dr" d="${room(L, T, R, B)}"/><path class="w dr" d="${room(L + k, T + k, R - k, B - k)}"/>`;
-      // interior partitions with door gaps
-      b += `<path class="w2 dr" d="M${X1} ${T + k}V${Y1 - 70}M${X1} ${Y1 + 30}V${B - k}M${X2} ${T + k}V${Y1 - 140}M${X2} ${Y1 - 40}V${B - k}M${X2} ${Y1}H${R - 300}M${R - 220} ${Y1}H${R - k}"/>`;
-      b += door(X1, Y1 - 70, 100, Math.PI / 2, Math.PI) + door(X2, Y1 - 140, 100, Math.PI / 2, 0) + door(R - 300, Y1, 80, 0, -Math.PI / 2);
-      // centre lines and section marks
-      b += `<path class="cl" d="M${L - 60} 575H${R + 20}M960 ${T - 40}V${B + 20}"/>`;
-      b += [
-        [L - 80, 575],
-        [960, T - 60],
-      ]
-        .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="16" class="w2"/><text class="c" x="${x}" y="${y + 5}">A</text>`)
-        .join("");
-      // room tags (placed where slide content does not cover them)
-      b += `<text x="${L + 34}" y="${B - 34}">01 BROKER AIRLOCK</text><text x="${X1 + 34}" y="${B - 34}">02 AGENT CELL · NO NETWORK</text><text x="${X2 + 34}" y="${B - 34}">03 OUTPUT GATE · SCHEMA ONLY</text><text x="${R - 34}" y="${T + 48}" style="text-anchor:end">04 READ PORT · RO</text>`;
-      // dimensions
-      b += dimH(L, X1, 1040, "410") + dimH(X1, X2, 1040, "770") + dimH(X2, R, 1040, "440") + dimV(T, Y1, 1835, "410") + dimV(Y1, B, 1835, "440");
-      // north arrow + title block
-      b += `<g transform="translate(1420,78)"><circle r="26" class="w2"/><path d="M0 -34L8 0H-8Z" fill="#79c0ff59"/><text class="c" y="-40">N</text></g>`;
-      b += `<rect class="w2" x="1480" y="34" width="380" height="92"/><path class="w2" d="M1480 82H1860M1700 82V126"/>`;
-      b += `<text class="big" x="1496" y="66">ENCLAVE · FOOTPRINT</text><text x="1496" y="110">PLAN · SINGLE USE</text><text x="1716" y="110">DWG EK-01</text>`;
-      bp.innerHTML = b;
-    }
-    // the wall's pulsing glow, blurred once in its own layer and faded by opacity so it never repaints the diagram
-    const glow = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    glow.setAttribute("class", "ek-glow");
-    glow.setAttribute("viewBox", "0 0 1800 600");
-    glow.setAttribute("aria-hidden", "true");
-    glow.innerHTML = `<rect x="880" y="40" width="420" height="510" rx="24"/>`;
-    // [time, path, stage label, sound]
-    const STEPS = [
-      [400, "ekP1", "Waiting for task", () => sfx.pop(0)],
-      [1300, "ekP2", "Launching enclave…", () => sfx.key()],
-      [2300, "ekP3", "Reading private repo…", () => sfx.key(0.6)],
-      [3600, "ekP4", "Checking response…", () => sfx.block(true)],
-      [5000, "ekP5", "Response matches schema", () => (sfx.route(2), sfx.review())],
-      [6400, "ekP6", "Answer posted", () => sfx.notify()],
-      [7800, null, "Analysis ended · enclave cleaned up", () => sfx.pop(4)],
-    ];
-    const CYC = 11000,
-      DUR = 750;
-    let built = false,
-      t0 = 0,
-      stage = -1;
-    const setStage = k => {
-      stage = k;
-      svg.setAttribute(
-        "class",
-        "ek-svg" +
-          STEPS.slice(0, k + 1)
-            .map((_, i) => " s" + (i + 1))
-            .join("")
-      );
-      const st = svg.querySelector("#ekStat");
-      if (st) st.textContent = k >= 1 ? STEPS[k][2] : "Waiting for task";
-    };
-    slides.push({
-      group: "security",
-      evidence: {
-        kind: "markdown",
-        title: "The documented enclaves contract",
-        file: "docs/src/content/docs/experimental/enclaves.md",
-        first: 6,
-        lines: [
-          "The top-level `enclaves` array enables finite-disclosure access to approved private repositories. The compiler registers `enclave_run_script` or `enclave_run_agent` from the keyed entries present on the `awf-enclave` MCP route. Omit the array to disable enclaves.",
-          "",
-          "Enclaves require AWF network isolation, which every supported `sandbox.agent.runtime` profile provides, so the compiler launches mcpg in bridge mode and AWF can attach it to the isolated topology.",
-        ],
-        mark: [6, 8],
-        note: "The enclaves reference: a top-level enclaves array grants finite-disclosure access to approved private repositories, and enclaves require AWF network isolation.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/enclaves.md?plain=1#L6-L8",
-      },
-      experimental: "enclaves",
-      notes:
-        "What: Experimental, an illustrative flow with a synthetic issue, project and date. A public issue asks about an internal integration. The public agent never reads the private repository; a trusted broker launches a single-use, read-only enclave agent there. Its output gate drops free text: only schema values leave, here six answers within an eight-bit budget. Then the enclave is destroyed.\nWhy: In the real GitLost attack, a public issue made a privileged agent leak private contents. Enclaves bound what crosses to public.\nWhen: Consider them when public answers depend on private repositories.",
-      enter() {
-        if (!built) {
-          built = true;
-          build();
-        }
-        t0 = 0;
-        setStage(-1);
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        // hold the flow until every card and wire has risen in
-        const LEAD = 1900,
-          u = t - t0 < LEAD ? -1 : (t - t0 - LEAD) % CYC;
-        let k = -1;
-        for (let i = 0; i < STEPS.length; i++) if (u >= STEPS[i][0]) k = i;
-        if (k !== stage) {
-          setStage(k);
-          if (k >= 0) STEPS[k][3]();
-        }
-        const dot = svg.querySelector("#ekDot");
-        if (!dot) return;
-        const s = k >= 0 ? STEPS[k] : null;
-        const p = s && s[1] && u < s[0] + DUR ? svg.querySelector("#" + s[1]) : null;
-        svg.querySelectorAll(".ek-wire").forEach(w => w.classList.toggle("hot", !!p && w === p));
-        if (!p) {
-          dot.style.opacity = 0;
-          return;
-        }
-        const v = Math.min(1, (u - s[0]) / DUR),
-          e = v < 0.5 ? 2 * v * v : 1 - (-2 * v + 2) ** 2 / 2,
-          pt = p.getPointAtLength(e * p.getTotalLength());
-        dot.setAttribute("cx", pt.x);
-        dot.setAttribute("cy", pt.y);
-        dot.setAttribute("class", "ek-dot " + (s[1] === "ekP4" ? "r" : s[1] === "ekP3" ? "o" : ""));
-        dot.style.opacity = 1;
-      },
-      el: h(
-        "section",
-        { class: "slide ek" },
-        bp,
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Cross-repo flows · no private-to-public leaks"), h("h2", {}, letters("Need-to-know "), letters("enclaves", "l-grad"))),
-        glow,
         svg
       ),
     });

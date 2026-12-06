@@ -453,6 +453,81 @@ sandboxed run steps, step sandbox, experimental, AWF, network allowed, network b
 - And what does the sandbox not cover?
 - It limits network egress only. The workspace stays writable, and it is not yet a boundary for untrusted code.
 
+### Safe outputs {#safe-outputs}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Front matter declares each allowed write under safe-outputs, with options such as max, labels, title-prefix and target; the agent only proposes, threat detection reviews each proposal, and a separate scoped job applies only those declared outputs.
+
+#### Keywords
+
+writes, threat detection, safe-outputs, scoped jobs, permissions, proposals, YAML, front matter, create-issue, add-comment, max, title-prefix, labels, target, triggering, close-older-issues, hide-older-comments, limits, show evidence
+
+#### Captions
+
+- Let's unpack safe outputs, the system that decides what an agent is allowed to change.
+- It starts in the front matter: each allowed write is a typed entry, with limits like max, labels and target.
+- Agents only propose writes. Threat detection then reviews each proposal before anything happens.
+- So who actually presses the button once a proposal is cleared?
+- A separate, scoped job applies only the declared outputs, adding the configured prefix and labels. The agent itself never writes.
+
+### Extend writes without handing the agent a token {#extend-safe-outputs}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Teams can extend what an agent may change without giving it a token: reach climbs on the far side of threat detection, from built-in handlers on gh-aw's scoped token, to safe scripts with per-call logic and no secrets, to safe jobs with their own steps and secrets, while the agent's side stays one typed tool call with zero write credentials.
+
+#### Keywords
+
+extensibility, custom safe outputs, safe-outputs.scripts, safe-outputs.jobs, safe-outputs.actions, inline script handlers, custom jobs, MCP tools, typed tool call, GH_AW_AGENT_OUTPUT, create-issue, built-in handlers, scoped token, write credentials, token, secrets, secrets exposure, capability ladder, staircase, job boundary, threat detection, sandbox, chat notification, webhooks, show evidence
+
+#### Captions
+
+- Teams always want agents to do more. Notify a chat, call a webhook. Does that mean handing the agent a token?
+- Start with the sandbox. The agent holds zero write credentials, and every write is a typed tool call that passes threat detection.
+- One step up, a built-in handler writes with gh-aw's scoped token. Next, a safe script adds your own logic per call, still with no secrets.
+- At the top, a safe job runs your own steps with your secrets, here a chat webhook. And the sandbox still holds zero.
+- Reach grows only on the far side. The agent's side never changes: one typed call, threat detection, zero write credentials.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: comparison
+narrative-pattern: contrast
+techniques: custom:capability-staircase, flow-diagram, code-listing
+composition: single
+animation: progressive-reveal, staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
+
+### Need-to-know enclaves {#need-to-know-enclaves}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Experimental: single-use, isolated enclave agents read private repositories and return only schema-constrained values, so private data cannot leak into public replies.
+
+#### Keywords
+
+private repos, enclave, data leak, schema, isolation, experimental, show evidence
+
+#### Captions
+
+- Something experimental now, about keeping private data private: need-to-know enclaves.
+- Single-use, isolated enclave agents read private repositories and return only schema-constrained values.
+- So they peek at the private material, but only hand back a tightly shaped answer?
+- Exactly, and that means private data cannot leak into public replies. Still experimental, but promising.
+
 ### Supply chain hardening {#supply-chain-hardening}
 
 #### Notes
@@ -525,60 +600,6 @@ composition: panels
 animation: progressive-reveal
 devices: annotation, highlight, direct-labels
 
-### Safe outputs {#safe-outputs}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Front matter declares each allowed write under safe-outputs, with options such as max, labels, title-prefix and target; the agent only proposes, threat detection reviews each proposal, and a separate scoped job applies only those declared outputs.
-
-#### Keywords
-
-writes, threat detection, safe-outputs, scoped jobs, permissions, proposals, YAML, front matter, create-issue, add-comment, max, title-prefix, labels, target, triggering, close-older-issues, hide-older-comments, limits, show evidence
-
-#### Captions
-
-- Let's unpack safe outputs, the system that decides what an agent is allowed to change.
-- It starts in the front matter: each allowed write is a typed entry, with limits like max, labels and target.
-- Agents only propose writes. Threat detection then reviews each proposal before anything happens.
-- So who actually presses the button once a proposal is cleared?
-- A separate, scoped job applies only the declared outputs, adding the configured prefix and labels. The agent itself never writes.
-
-### Extend writes without handing the agent a token {#extend-safe-outputs}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Teams can extend what an agent may change without giving it a token: reach climbs on the far side of threat detection, from built-in handlers on gh-aw's scoped token, to safe scripts with per-call logic and no secrets, to safe jobs with their own steps and secrets, while the agent's side stays one typed tool call with zero write credentials.
-
-#### Keywords
-
-extensibility, custom safe outputs, safe-outputs.scripts, safe-outputs.jobs, safe-outputs.actions, inline script handlers, custom jobs, MCP tools, typed tool call, GH_AW_AGENT_OUTPUT, create-issue, built-in handlers, scoped token, write credentials, token, secrets, secrets exposure, capability ladder, staircase, job boundary, threat detection, sandbox, chat notification, webhooks, show evidence
-
-#### Captions
-
-- Teams always want agents to do more. Notify a chat, call a webhook. Does that mean handing the agent a token?
-- Start with the sandbox. The agent holds zero write credentials, and every write is a typed tool call that passes threat detection.
-- One step up, a built-in handler writes with gh-aw's scoped token. Next, a safe script adds your own logic per call, still with no secrets.
-- At the top, a safe job runs your own steps with your secrets, here a chat webhook. And the sandbox still holds zero.
-- Reach grows only on the far side. The agent's side never changes: one typed call, threat detection, zero write credentials.
-
-#### Visualization
-
-slide-type: diagram
-analytical-intent: comparison
-narrative-pattern: contrast
-techniques: custom:capability-staircase, flow-diagram, code-listing
-composition: single
-animation: progressive-reveal, staged-transition
-devices: annotation, highlight, direct-labels, evidence-drill
-
 ### Model-checked {#model-checked}
 
 #### Notes
@@ -599,27 +620,6 @@ TLA+, TLC, formal methods, invariants, model checking, verification, counterexam
 - A bounded TLA+ model of the compiled workflow lets TLC check every job schedule against security invariants.
 - How do you know the checker itself is catching real problems and not just nodding along?
 - Seeded faults must break exactly one invariant, and witness traces prove that validated writes still happen.
-
-### Need-to-know enclaves {#need-to-know-enclaves}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Experimental: single-use, isolated enclave agents read private repositories and return only schema-constrained values, so private data cannot leak into public replies.
-
-#### Keywords
-
-private repos, enclave, data leak, schema, isolation, experimental, show evidence
-
-#### Captions
-
-- Something experimental now, about keeping private data private: need-to-know enclaves.
-- Single-use, isolated enclave agents read private repositories and return only schema-constrained values.
-- So they peek at the private material, but only hand back a tightly shaped answer?
-- Exactly, and that means private data cannot leak into public replies. Still experimental, but promising.
 
 ### Continuous Red Teaming {#continuous-red-teaming}
 
