@@ -868,6 +868,26 @@ Run the scheduled mission.
 		}
 	}
 
+	guarded := strings.Replace(workflow, "  workflow_dispatch:\n", "  workflow_dispatch:\n  manual-approval: approvals\n  needs: [authorize]\n", 1)
+	guarded = strings.Replace(guarded, "safe-outputs:\n", `jobs:
+  activation:
+    needs: [authorize]
+    if: needs.authorize.result == 'success'
+  authorize:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo authorized
+safe-outputs:
+`, 1)
+	_, guardedParsed := compile(guarded)
+	guardedJobs := guardedParsed["jobs"].(map[string]any)
+	guardedSchedule := guardedJobs[workQueueScheduleJobName].(map[string]any)
+	require.Contains(t, guardedSchedule["needs"], "authorize")
+	require.Contains(t, guardedSchedule["if"], "needs.authorize.result == 'success'")
+	require.Equal(t, "approvals", guardedSchedule["environment"])
+	authorizationIf, _ := guardedJobs["authorize"].(map[string]any)["if"].(string)
+	require.NotContains(t, authorizationIf, "!= 'schedule'")
+
 	compiled, _ = compile(strings.Replace(workflow, schedulePool, "", 1))
 	require.Contains(t, extractJobSection(compiled, workQueueScheduleJobName), `GH_AW_WORK_QUEUE_SCHEDULE_POOL: "default"`)
 

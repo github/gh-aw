@@ -1,10 +1,11 @@
-// Cracktro deck layout (.github/cracktro.md front matter: `deck`, `slides`, `serve`, `url`, `people`), shared by scaffold.mjs,
+// Cracktro deck layout (.github/cracktro.md front matter: `deck`, `slides`, `serve`, `url`, `people`, `engines`, `visualization`), shared by scaffold.mjs,
 // the docs build (integration.js, slides.js), tts/voice.mjs and the tests. The layout is per repository and written
 // on first run per setup.md; paths resolve against the repository root, never against this skill's install location.
 
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { VISUALIZATION_MODES, visualizationMode } from "./visualization.js";
 
 export const LAYOUT = ".github/cracktro.md";
 
@@ -46,6 +47,11 @@ export const enginesMode = (/** @type {string | undefined} */ v) => {
   return /** @type {"workflow" | "random"} */ (v);
 };
 
+// The layout's `visualization` key: the repository's visualization preference, `editorial` (default), `analytical` or
+// `experimental`; it sets the visualization inventory's soft-penalty thresholds (story/check.mjs --visuals).
+export const VISUALIZATION = VISUALIZATION_MODES;
+export { visualizationMode };
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 /**
@@ -62,5 +68,5 @@ export function loadLayout(root = findLayoutRoot(HERE) || findLayoutRoot(process
   const serve = fm.serve ? resolve(root, fm.serve) : dirname(deck);
   const page = relative(serve, deck).split(sep).join("/");
   if (!page || page.startsWith("..")) throw new Error(`cracktro: layout deck ${fm.deck} is not inside serve ${fm.serve}`);
-  return { root, deck, slides: fm.slides ? resolve(root, fm.slides) : join(deck, "slides.md"), serve, page: `${page}/`, url: fm.url || "", people: peopleMode(fm.people), engines: enginesMode(fm.engines) };
+  return { root, deck, slides: fm.slides ? resolve(root, fm.slides) : join(deck, "slides.md"), serve, page: `${page}/`, url: fm.url || "", people: peopleMode(fm.people), engines: enginesMode(fm.engines), visualization: visualizationMode(fm.visualization) };
 }

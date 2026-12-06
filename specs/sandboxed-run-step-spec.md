@@ -7,9 +7,9 @@ sidebar:
 
 # Sandboxed Run Step Specification
 
-**Version**: 0.1.1<br>
+**Version**: 0.1.2<br>
 **Status**: Working Draft (Experimental feature)<br>
-**Date**: 2026-12-05<br>
+**Date**: 2026-12-06<br>
 **Latest Version**: [specs/sandboxed-run-step-spec.md](sandboxed-run-step-spec.md)<br>
 **Editors**: GitHub gh-aw Team
 
@@ -61,7 +61,7 @@ In scope:
 
 - Recognition and validation of step-level `network:` and `sandbox:` on `run:` steps.
 - The workflow sections where sandboxed steps are supported, and the rejection rules everywhere else.
-- The compiled step: AWF config generation, the custom shell, the staging directory, environment exclusion and the AWF install.
+- The compiled step: AWF config generation, the custom shell, the staging directory, the environment allowlist and the AWF install.
 - The threat model and residual risks of the feature.
 
 Out of scope:
@@ -86,9 +86,8 @@ The compiler is a *tool generating AWF configurations* in the sense of [AWF-CONF
 | [AWF-CONFIG] §1 closed-world schema | Generated config contains only schema properties (§7.1) |
 | [AWF-CONFIG] §2 processing model, §7 error reporting | Invalid config aborts with no partial execution (§7.3) |
 | [AWF-CONFIG] §3 precedence | `--mount` replaces config mounts, so every mount is passed as a flag (§7.2) |
-| [AWF-CONFIG] §5 CLI mapping | `network.allowDomains`, `network.blockDomains`, `container.mounts`, `container.memoryLimit`, `environment.envAll`, `environment.excludeEnv` |
-| [AWF-CONFIG] §8.2 reserved, §8.3 excluded variables | Host `PATH`, proxies and Actions runtime/OIDC tokens never reach the step (§8) |
-| [AWF-CONFIG] §9.4 one-shot tokens | Forwarded GitHub tokens are scrubbed from `/proc/self/environ` |
+| [AWF-CONFIG] §5 CLI mapping | `network.allowDomains`, `network.blockDomains`, `container.mounts`, `container.memoryLimit`, `environment.envAll` |
+| [AWF-CONFIG] §8.2 reserved, §8.3 excluded variables | AWF runtime environment, separate from the compiler's explicit step bindings (§8) |
 | [AWF-SECURITY] host runtime IPC boundary | Private `/tmp`; live shares are not an IPC boundary (§12.5) |
 | [AWF-ENV] `--home`, unmounted `RUNNER_TEMP` | Home isolation (§9.3) and loss of `GITHUB_ENV`/`GITHUB_OUTPUT` (§8.4) |
 | [AWF-MOUNT], [AWF-FSC] | Default home-directory binds and credential masks (§9.3, §12) |
@@ -126,7 +125,7 @@ A compiler that emits sandboxed steps for production use MUST conform at Level 3
 - **Sandboxed run step**: a step mapping that contains a `network` or `sandbox` key (§4.1).
 - **Supported section**: a step list in which sandboxed run steps are compiled (§5.1).
 - **Host step**: any step that runs directly on the runner, outside AWF.
-- **Staging directory**: the host directory holding the copied step script and AWF config for one sandboxed step (§9.1).
+- **Staging directory**: the host directory holding the copied step script, selected environment entries, and AWF config for one sandboxed step (§9.1).
 - **Live share**: a host path that is bind-mounted read-write into the sandbox, so writes are visible to later host steps ([AWF-SECURITY]).
 - **AWF install**: the AWF CLI binary and bundle installed on the runner by a compiler-generated step (§10).
 
@@ -159,7 +158,7 @@ A compiler MUST reject a sandboxed run step when any of the following holds:
 - **SRS-010**: the step has `uses:` instead of `run:`, or has no `run:` script.
 - **SRS-011**: the step sets `background: true`.
 - **SRS-012**: the step is inside a `parallel:` group (§9.1 isolates staging, but sequential execution is still REQUIRED so that steps can't observe each other's live staging).
-- **SRS-013**: `shell` is `pwsh`, `powershell` or `cmd`. A custom shell template that is multi-line, lacks `{0}`, or contains `$`, a backtick, or braces other than `{0}`.
+- **SRS-013**: `shell` is `pwsh`, `powershell` or `cmd`. A custom shell template that is multi-line, lacks `{0}`, or is not a literal executable and optional unquoted arguments separated by spaces or tabs. Operators, redirections, quoting, expansions and expressions are not permitted in the template.
 - **SRS-014**: `working-directory` contains an expression, quotes, `$`, a backtick or a backslash.
 - **SRS-015**: any generated env value would contain a GitHub Actions expression (`${{`).
 - **SRS-016**: the step's `env:` defines `GH_AW_AWF_CONFIG` or `GH_AW_AWF_RUN`.
@@ -221,7 +220,7 @@ A compiler MUST reject a sandboxed run step when any of the following holds:
 - `container.imageTag` and `container.images`, resolved exactly as for the agent step;
 - no `container.mounts`: mounts are passed as `--mount` flags (SRS-043);
 - `container.memoryLimit` when `sandbox.memory` is set;
-- `environment.envAll: true` and, when the AWF version supports it, `environment.excludeEnv` (§8).
+- `environment.envAll: false`; the compiler MUST NOT emit `environment.excludeEnv` for sandboxed steps (§8).
 
 **SRS-041**: The compiler MUST pass the document to the runtime through the `GH_AW_AWF_CONFIG` step env. It MUST NOT interpolate the document into the shell template.
 
@@ -229,17 +228,17 @@ A compiler MUST reject a sandboxed run step when any of the following holds:
 
 **SRS-042**: The compiler MUST set the step's `shell:` to a fixed template that, in order:
 
-1. creates a private staging directory and an empty home directory in it (§9.1, §9.3);
-2. registers an `EXIT` trap that removes the staging directory;
-3. copies the runner-provided script `{0}` into it;
-4. writes `GH_AW_AWF_CONFIG` to a config file in it;
-5. runs AWF as `awf --config <file> --home <dir> --mount <staging>/step:/tmp/gh-aw-sandboxed-run/step:ro $GH_AW_AWF_MOUNTS -- "$GH_AW_AWF_RUN"`, with globbing disabled.
+1. registers an `EXIT` trap that removes the staging directory if it was created;
+2. creates a private staging directory and an empty home directory in it (§9.1, §9.3);
+3. copies the runner-provided script `{0}` and writes the selected environment entries (§8) into a private input subdirectory;
+4. writes `GH_AW_AWF_CONFIG` to a config file outside that input directory;
+5. runs AWF as `awf --config <file> --home <dir> --mount <staging>/input:/tmp/gh-aw-sandboxed-run:ro $GH_AW_AWF_MOUNTS -- "$GH_AW_AWF_RUN"`, with globbing disabled and a restricted host environment (§8.2).
 
 AWF is not `exec`'d, so that the trap runs. Each command is chained with `&&`, so a failed command skips the launch.
 
 **SRS-043**: Besides `--config`, the template MAY pass only `--home` and `--mount`. Neither `--home` nor the staging mount has a config-file equivalent that survives a CLI `--mount` ([AWF-CONFIG] §3, [AWF-ENV]). Because one `--mount` flag replaces all config mounts, every mount, including the validated user mounts, MUST be passed as a flag. User mounts MUST come from the step-level `GH_AW_AWF_MOUNTS` env, which the compiler always sets (empty when there are none), so that a job-level or `GITHUB_ENV` value cannot add mounts. The template MUST NOT pass `--allow-domains` or any other flag that overrides a config property.
 
-**SRS-044**: `GH_AW_AWF_RUN` MUST change to the step's working directory (default `$GITHUB_WORKSPACE`) and `exec` the inner shell on the staged script at `/tmp/gh-aw-sandboxed-run/step`. The default inner shell MUST be `bash -e {0}`, matching the runner default.
+**SRS-044**: `GH_AW_AWF_RUN` MUST load the selected environment entries, change to the step's working directory (default `$GITHUB_WORKSPACE`) and `exec` the inner shell on the staged script at `/tmp/gh-aw-sandboxed-run/step`. The default inner shell MUST be `bash -e {0}`, matching the runner default.
 
 ### 7.3 Failure Semantics
 
@@ -253,28 +252,23 @@ AWF is not `exec`'d, so that the trap runs. Each command is chained with `&&`, s
 
 ### 8.1 Forwarded Environment
 
-**SRS-050**: The compiler MUST set `environment.envAll: true`. Step-level `env:` values and non-credential-bearing workflow-level or custom-job-level `env:` values MUST reach the script as in an ordinary step, except for conservatively excluded indirect `env` references and matrix references whose matrix may contain credentials. Credential-bearing values declared at workflow level or custom-job level MUST be added to `environment.excludeEnv`, unless the same variable is explicitly rebound to a non-null value in the sandboxed step's own `env:`. Job-level bindings override workflow-level bindings before classification. Step-level `env:` values, including explicit secret references, remain forwarded subject to SRS-051. Values added to the environment at runtime by earlier steps cannot be classified from workflow YAML. Per [AWF-CONFIG] §8.2, AWF still overrides `PATH`, `HOME` and the proxy variables.
+**SRS-050**: The compiler MUST set `environment.envAll: false` and forward only `GITHUB_WORKSPACE` and non-null bindings explicitly declared in the sandboxed step's `env:`, subject to SRS-051. Workflow-level, job-level, runner-provided and earlier-step environment values MUST NOT be automatically forwarded. To use such a value, explicitly bind it in the step's `env:` through an available GitHub Actions context. AWF still supplies its own runtime environment, including container `PATH`, `HOME` and proxy settings.
 
-### 8.2 Excluded Environment
+### 8.2 Reserved Bindings and Host Environment
 
-**SRS-051**: In addition to the variables [AWF-CONFIG] §8.3 always excludes, the compiler MUST exclude:
+**SRS-051**: The compiler MUST reject step `env:` names that are not shell identifiers or are reserved for the launcher, host and container runtime, or firewall policy. Reserved bindings include AWF control variables, runtime temp paths, proxy and endpoint settings (including OTLP), shell startup controls, and Actions runtime and OIDC variables.
 
-- the host runtime temp variables the agent step excludes;
-- `GH_AW_AWF_CONFIG` and `GH_AW_AWF_RUN`;
-- `ACTIONS_RUNTIME_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_URL` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN`;
-- the OTLP endpoint and header variables, which the compiler injects after step expansion.
-
-**SRS-052**: When the configured AWF version does not support `environment.excludeEnv`, the compiler MUST prefix `GH_AW_AWF_RUN` with `unset` of the same variable names.
+**SRS-052**: The launcher MUST start AWF with a minimal host environment containing only the paths needed to launch it. Ambient endpoint and proxy settings MUST NOT influence AWF's network policy. Selected step values MUST be staged as NUL-delimited `NAME=value` records in the private read-only input mount, not interpolated into shell source or exposed on AWF's command line.
 
 ### 8.3 Secrets
 
-**SRS-053**: Secrets and other credential-bearing values explicitly declared in a sandboxed step's own `env:` are forwarded to the script by design, including when they rebind a variable excluded from workflow-level or custom-job-level `env:`. Credential-bearing values declared only at workflow level or custom-job level MUST be excluded unless explicitly rebound at step level. Reserved exclusions in SRS-051 remain mandatory. AWF's one-shot protection ([AWF-CONFIG] §9.4) applies to tokens in its protected list. Egress is limited to the step's allowlist. Authors SHOULD NOT give a sandboxed step secrets that the allowlisted domains could receive. [AWF-ENV] warns that `--env-all` values appear in the host compose file; that file is outside the sandbox's private `/tmp`.
+**SRS-053**: Secrets and other credential-bearing values MAY be forwarded through an explicit, non-reserved step `env:` binding. Inherited credentials MUST NOT be forwarded automatically. Egress is limited to the step's allowlist. Authors SHOULD NOT give a sandboxed step secrets that the allowlisted domains could receive.
 
 ### 8.4 Documented Differences From Host Steps
 
 **SRS-054**: The reference documentation MUST state that:
 
-- the script cannot write `GITHUB_ENV`, `GITHUB_OUTPUT`, `GITHUB_PATH` or `GITHUB_STEP_SUMMARY`, because those files live in the unmounted `RUNNER_TEMP` and AWF drops env vars that point there ([AWF-ENV]);
+- inherited runner, job and workflow variables are not automatically forwarded, and the script cannot write to the runner's `GITHUB_ENV`, `GITHUB_OUTPUT`, `GITHUB_PATH` or `GITHUB_STEP_SUMMARY` files because they are not mounted;
 - tools installed on the host must be on the container `PATH` or in an allowlisted home tool directory;
 - with an isolated home (§9.3), the runner's `~/.npm`, `~/.cache` and similar caches are not shared.
 
@@ -288,9 +282,9 @@ AWF is not `exec`'d, so that the trap runs. Each command is chained with `&&`, s
 
 ### 9.1 Staging Directory
 
-**SRS-060**: Each sandboxed step MUST stage its script and config in a fresh directory created with `mktemp -d` under `umask 077`. The directory MUST be removed when the shell exits. It MUST NOT be created under a path that is mounted into any sandbox, such as `/tmp/gh-aw`, `$RUNNER_TEMP/gh-aw`, the workspace or the runner's `$HOME`, because a sandbox that lingers or runs concurrently could otherwise swap the files between staging and launch. A fixed, predictable path that the sandbox can write MUST NOT be used, because a previous sandboxed step or the agent could pre-plant a symlink or swap the script (threat **SRS-T3**). The reference implementation uses `$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX`. AWF mounts only `$RUNNER_TEMP/gh-aw` from `RUNNER_TEMP` ([AWF-ENV]).
+**SRS-060**: Each sandboxed step MUST stage its script, selected environment entries and config in a fresh directory created with `mktemp -d` under `umask 077`. The directory MUST be removed when the shell exits. It MUST NOT be created under a path that is mounted into any sandbox, such as `/tmp/gh-aw`, `$RUNNER_TEMP/gh-aw`, the workspace or the runner's `$HOME`, because a sandbox that lingers or runs concurrently could otherwise swap the files between staging and launch. A fixed, predictable path that the sandbox can write MUST NOT be used, because a previous sandboxed step or the agent could pre-plant a symlink or swap the script (threat **SRS-T3**). The reference implementation uses `$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX`. AWF mounts only `$RUNNER_TEMP/gh-aw` from `RUNNER_TEMP` ([AWF-ENV]).
 
-**SRS-061**: The staged script MUST be mounted into the sandbox read-only at `/tmp/gh-aw-sandboxed-run/step`. The config and home directory MUST NOT be mounted. No user mount may overlap `/tmp/gh-aw-sandboxed-run`.
+**SRS-061**: The staged input directory containing only the script (`step`) and selected environment entries (`env`) MUST be mounted into the sandbox read-only at `/tmp/gh-aw-sandboxed-run`. The config and host scratch directories MUST NOT be mounted as script inputs. No user mount may overlap `/tmp/gh-aw-sandboxed-run`.
 
 ### 9.2 User Mounts
 
@@ -320,7 +314,7 @@ AWF Compose bind-mounts allowlisted directories under the runner's `$HOME` read-
 
 **SRS-070**: A sandboxed step MUST NOT be able to write the AWF binary or bundle used to launch it. The reference implementation installs a dedicated copy under `$RUNNER_TEMP/gh-aw-sandboxed-run-awf/{bin,lib/awf}`. This is outside the agent mount at `$RUNNER_TEMP/gh-aw` and is not mounted into sandboxed steps. A shared install in `$HOME/.local/{bin,lib/awf}` would require SRS-064 because AWF otherwise mounts those directories read-write ([AWF-FSC] `compose/default`).
 
-**SRS-071**: The AWF install used by sandboxed steps SHOULD be outside every path the agent's sandbox can write, including `$HOME`, `/tmp/gh-aw`, the workspace and allowlisted home directories ([AWF-FSC]). Sandboxed steps SHOULD invoke it by absolute path rather than through `PATH`. The reference implementation installs it under `$RUNNER_TEMP/gh-aw-sandboxed-run-awf`, separate from the agent mount at `$RUNNER_TEMP/gh-aw`, and invokes `$RUNNER_TEMP/gh-aw-sandboxed-run-awf/bin/awf` directly. It meets this SHOULD.
+**SRS-071**: The AWF install used by sandboxed steps SHOULD be outside every path the agent's sandbox can write, including `$HOME`, `/tmp/gh-aw`, the workspace and allowlisted home directories ([AWF-FSC]). The installer MUST set a fixed system `PATH` before invoking external commands. Sandboxed steps SHOULD invoke AWF by absolute path rather than through `PATH`. The reference implementation installs it under `$RUNNER_TEMP/gh-aw-sandboxed-run-awf`, separate from the agent mount at `$RUNNER_TEMP/gh-aw`, and invokes `$RUNNER_TEMP/gh-aw-sandboxed-run-awf/bin/awf` directly.
 
 ### 10.2 Shared Install
 
@@ -330,7 +324,7 @@ AWF Compose bind-mounts allowlisted directories under the runner's `$HOME` read-
 
 ### 10.3 Version Floor
 
-**SRS-074**: The minimum AWF version for sandboxed steps is v0.29.15 (SRS-065). Versions without `environment.excludeEnv` support use SRS-052.
+**SRS-074**: The minimum AWF version for sandboxed steps is v0.29.15 (SRS-065).
 
 ---
 
@@ -391,7 +385,7 @@ The only permitted flow from the sandbox to the host is through live shares (das
 | SRS-T4 | Config injection | Expressions or shell metacharacters in domains, mounts, shell or working directory reach the custom shell | SRS-013 to SRS-015, SRS-032, SRS-041, SRS-062 | Fixed |
 | SRS-T5 | Silent isolation loss | `network:`/`sandbox:` in `on.steps` or built-in job overrides is dropped; the step runs on the host with full egress | SRS-020, SRS-021 | Fixed (0.1.0) |
 | SRS-T6 | Firewall bypass via Docker socket | A user or implicit AWF mount exposes the host Docker socket, including through an alias | SRS-062 rejects user mounts, but implicit AWF mounts and aliases remain unverified | Open |
-| SRS-T7 | OIDC or runtime token theft | `ACTIONS_ID_TOKEN_REQUEST_*` forwarded by `envAll` | SRS-051, SRS-052, [AWF-CONFIG] §8.3 | Fixed |
+| SRS-T7 | OIDC or runtime token theft | Inherited runtime or OIDC variables forwarded into the sandbox | SRS-050 to SRS-052 | Fixed |
 | SRS-T8 | Staging or user mounts overridden | `--mount` on the command line replaces config mounts; a job-level `GH_AW_AWF_MOUNTS` adds mounts | SRS-043 | Fixed |
 | SRS-T9 | Unsupported shell runs unsandboxed | `pwsh` or `cmd` | SRS-013 | Fixed |
 | SRS-T10 | Agent-to-step host tampering | The agent replaces a shared AWF install or writes `docker` to the live `~/.local/bin`; a sandboxed post-step's host AWF launch executes it | SRS-067, SRS-070, SRS-071 | Fixed (0.1.0) |
@@ -441,16 +435,16 @@ The prior TLC 1.8.0 run on 2026-12-02 checked the then-current profiles. `Implem
 
 #### 14.1.3 Invocation and Environment
 
-- **T-SRS-020**: The generated config is valid against the pinned AWF schema, mounts the staging directory read-only first, and sets `envAll` and `excludeEnv`. (`TestExpandSandboxedRunSteps`)
-- **T-SRS-021**: On AWF versions without `excludeEnv`, `GH_AW_AWF_RUN` unsets the excluded names. (`TestExpandSandboxedRunStepUnsetsExcludedEnvOnOldAWF`)
-- **T-SRS-022**: User env is merged and not overridden. (`TestExpandSandboxedRunStepsMergesUserEnv`)
+- **T-SRS-020**: The generated config sets `envAll: false` without exclusions; the launcher mounts staged inputs read-only first. (`TestExpandSandboxedRunSteps`)
+- **T-SRS-021**: Ambient variables do not reach the launcher or sandbox; selected values retain their exact contents. (`TestSandboxedRunStepsRunnerEmulation`)
+- **T-SRS-022**: Non-null step bindings are included and inherited bindings are not. (`TestSandboxedRunStepOnlyIncludesExplicitStepEnv`)
 
 #### 14.1.4 Installation and Isolation
 
 - **T-SRS-030**: Each sandboxed step uses a fresh `mktemp` staging directory under `$RUNNER_TEMP`, passes `--home`, mounts the script read-only, and passes user mounts as sorted `--mount` flags. (`TestExpandSandboxedRunSteps`, `TestExpandSandboxedRunStepsPassesMountsAsSortedFlags`, `TestSandboxedRunStepsRunnerEmulation`)
 - **T-SRS-031**: A custom job with sandboxed steps gets its own AWF install. (`TestSandboxedRunStepsCompileInCustomJob`)
 - **T-SRS-032**: AWF versions older than v0.29.15 and ARC/DinD runners are rejected when sandboxed steps are present. (`TestExpandSandboxedRunStepRequiresAWFHomeSupport`, `TestExpandSandboxedRunStepRejectsArcDind`)
-- **T-SRS-033**: The sandboxed-run AWF install uses `$RUNNER_TEMP/gh-aw-sandboxed-run-awf`, is not added to `PATH`, and is invoked by absolute path with a fixed host `PATH`. (`TestSandboxedRunStepShell`, `TestSandboxedRunStepsCompile`, `install_awf_binary_test.sh`)
+- **T-SRS-033**: The sandboxed-run AWF install uses `$RUNNER_TEMP/gh-aw-sandboxed-run-awf` and is not added to `PATH`. The installer and launcher use a fixed host `PATH`, and the launcher invokes AWF by absolute path. (`TestSandboxedRunInstallerClearsShellStartupEnvironment`, `TestSandboxedRunStepShell`, `TestSandboxedRunStepsCompile`, `install_awf_binary_test.sh`)
 
 #### 14.1.5 Formal Model
 
@@ -557,6 +551,11 @@ The gh-aw-firewall documents at tag `v0.29.22` were reviewed for this version. F
 - **[TLA-MODEL]** [specs/sandboxed-run-step/](sandboxed-run-step/README.md)
 
 ## Change Log
+
+### Version 0.1.2 (Working Draft)
+
+- **Changed**: Replaced inherited environment forwarding and exclusion lists with an explicit allowlist and restricted the AWF host environment.
+- **Changed**: Required literal custom shell commands and a fixed system `PATH` for the dedicated AWF installer.
 
 ### Version 0.1.1 (Working Draft)
 

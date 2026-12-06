@@ -35,7 +35,7 @@ func expandSingleSandboxedRunStep(t *testing.T, stepYAML string) (map[string]any
 // a sandboxed run step, checking the parts every step shares.
 func decodeSandboxedRunStep(t *testing.T, step map[string]any) (AWFConfigFile, string) {
 	t.Helper()
-	assert.Equal(t, sandboxedRunStepShell(), step["shell"])
+	assert.Contains(t, step["shell"], `/usr/bin/env -i`)
 	env, ok := step["env"].(map[string]any)
 	require.True(t, ok, "sandboxed run step must set env: %v", step)
 	configJSON, ok := env[sandboxedRunStepConfigEnv].(string)
@@ -60,8 +60,9 @@ func TestSandboxedRunStepShell(t *testing.T) {
 	assert.Equal(t, "/bin/bash", command)
 	argv := parseDotNetUnixArguments(strings.ReplaceAll(args, "{0}", "/runner/temp/script"))
 	require.Len(t, argv, 4)
-	assert.Equal(t, "-c", argv[0])
-	assert.Contains(t, argv[1], "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH; unset ")
+	assert.Equal(t, "-pc", argv[0])
+	assert.Contains(t, argv[1], "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH;")
+	assert.NotContains(t, argv[1], "unset ")
 	assert.Contains(t, argv[1], `trap 'status=$?;`)
 	assert.Contains(t, argv[1], `step-$GH_AW_AWF_STEP_INDEX.tsv`)
 	assert.Contains(t, argv[1], `d=$(mktemp -d "$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX")`)
@@ -105,20 +106,8 @@ func TestExpandSandboxedRunSteps(t *testing.T) {
 				assert.Equal(t, []string{}, config.Network.AllowDomains)
 				assert.Empty(t, config.Network.BlockDomains)
 				assert.Empty(t, config.Container.Mounts, "mounts are passed with --mount, which replaces config mounts")
-				assert.True(t, config.Environment.EnvAll)
-				assert.Contains(t, config.Environment.ExcludeEnv, "GH_AW_AWF_CONFIG")
-				assert.Contains(t, config.Environment.ExcludeEnv, "GH_AW_AWF_RUN")
-				assert.Contains(t, config.Environment.ExcludeEnv, "GH_AW_AWF_MOUNTS")
-				assert.Contains(t, config.Environment.ExcludeEnv, "TMPDIR")
-				assert.Contains(t, config.Environment.ExcludeEnv, "ACTIONS_ID_TOKEN_REQUEST_URL")
-				assert.Contains(t, config.Environment.ExcludeEnv, "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
-				assert.Contains(t, config.Environment.ExcludeEnv, "OTEL_EXPORTER_OTLP_HEADERS")
-				assert.Contains(t, config.Environment.ExcludeEnv, "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
-				for _, name := range []string{"OTEL_EXPORTER_OTLP_TRACES_HEADERS", "OTEL_EXPORTER_OTLP_METRICS_HEADERS", "OTEL_EXPORTER_OTLP_LOGS_HEADERS", "COPILOT_PROVIDER_BASE_URL", "OPENAI_BASE_URL_ENV", "BASH_ENV", "DOCKER_CONFIG", sandboxedRunStepIndexEnv} {
-					assert.Contains(t, config.Environment.ExcludeEnv, name)
-				}
-				assert.Contains(t, config.Environment.ExcludeEnv, "GITHUB_SERVER_URL")
-				assert.Contains(t, config.Environment.ExcludeEnv, "OPENAI_API_TARGET")
+				assert.False(t, config.Environment.EnvAll)
+				assert.Empty(t, config.Environment.ExcludeEnv)
 				assert.NotEmpty(t, config.Schema)
 				assert.NotEmpty(t, config.Container.ImageTag)
 				assert.Nil(t, config.Logging)
@@ -179,7 +168,7 @@ func TestExpandSandboxedRunSteps(t *testing.T) {
 			assert.NotContains(t, step, "sandbox")
 			assert.True(t, data.sandboxedRunStepSections["steps"])
 			config, command := decodeSandboxedRunStep(t, step)
-			assert.Equal(t, tt.command, command)
+			assert.Equal(t, `while IFS= read -r -d '' GH_AW_AWF_ENV_ENTRY; do export "$GH_AW_AWF_ENV_ENTRY" || exit; done < /tmp/gh-aw-sandboxed-run/env && `+tt.command, command)
 			if tt.check != nil {
 				tt.check(t, config)
 			}
@@ -198,41 +187,22 @@ func TestExpandSandboxedRunStepsMergesUserEnv(t *testing.T) {
 	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
 		assert.Empty(t, env[name], name)
 	}
-	config, _ := decodeSandboxedRunStep(t, step)
-	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
-		assert.Contains(t, config.Environment.ExcludeEnv, name)
-	}
+	assert.Contains(t, step["shell"], `\"NAME=$NAME\"`)
+	assert.Contains(t, env[sandboxedRunStepConfigEnv], `"envAll":false`)
 }
 
-func TestSandboxedRunStepExcludesInheritedCredentialEnv(t *testing.T) {
-	workflowData := &WorkflowData{
-		Env: "env:\n  WORKFLOW_SECRET: ${{ secrets.WORKFLOW_TOKEN }}\n  WORKFLOW_OUTPUT: ${{ needs.fetch.outputs.token }}\n  WORKFLOW_VALUE: plain\n  NULL_BINDING: ${{ secrets.PRIVATE }}\n  NULL_JOB: ${{ secrets.PRIVATE }}\n  OVERRIDDEN: ${{ secrets.PRIVATE }}\n",
-	}
+func TestSandboxedRunStepOnlyIncludesExplicitStepEnv(t *testing.T) {
+	workflowData := &WorkflowData{Env: "env:\n  WORKFLOW_VALUE: plain\n  OVERRIDE: ${{ secrets.PRIVATE }}\n"}
 	configMap := map[string]any{
-		"strategy": map[string]any{
-			"matrix": map[string]any{"value": "${{ fromJSON(needs.fetch.outputs.values) }}"},
-		},
-		"env": map[string]any{
-			"JOB_SECRET":       "${{ secrets.JOB_TOKEN }}",
-			"JOB_VALUE":        "plain",
-			"OVERRIDDEN":       "literal",
-			"NULL_JOB":         nil,
-			"INDIRECT":         "${{ env.WORKFLOW_SECRET }}",
-			"INDIRECT_DYNAMIC": "${{ env[inputs.key] }}",
-			"STRUCTURED":       []any{"${{ secrets.PRIVATE }}"},
-			"AGGREGATE":        "${{ toJSON(needs.fetch) }}",
-			"RESULT":           "${{ needs.fetch.result }}",
-			"MATRIX_VALUE":     "${{ matrix.value }}",
-		},
+		"env": map[string]any{"JOB_VALUE": "plain", "NULL_BINDING": "${{ secrets.PRIVATE }}"},
 		"steps": []any{
 			map[string]any{
 				"run":     "echo ok",
 				"network": map[string]any{},
 				"env": map[string]any{
-					"WORKFLOW_SECRET":       "step-scoped override",
-					"STEP_SECRET":           "${{ secrets.STEP_TOKEN }}",
-					"NULL_BINDING":          nil,
-					"ACTIONS_RUNTIME_TOKEN": "override",
+					"OVERRIDE":     "step-scoped override",
+					"STEP_SECRET":  "${{ secrets.STEP_TOKEN }}",
+					"NULL_BINDING": nil,
 				},
 			},
 		},
@@ -245,51 +215,7 @@ func TestSandboxedRunStepExcludesInheritedCredentialEnv(t *testing.T) {
 	require.Len(t, steps, 1)
 	step, ok := steps[0].(map[string]any)
 	require.True(t, ok)
-	config, _ := decodeSandboxedRunStep(t, step)
-	for _, name := range []string{"WORKFLOW_OUTPUT", "JOB_SECRET", "NULL_BINDING", "NULL_JOB", "INDIRECT", "INDIRECT_DYNAMIC", "STRUCTURED", "AGGREGATE", "MATRIX_VALUE", "ACTIONS_RUNTIME_TOKEN"} {
-		assert.Contains(t, config.Environment.ExcludeEnv, name)
-	}
-	for _, name := range []string{"WORKFLOW_SECRET", "WORKFLOW_VALUE", "JOB_VALUE", "STEP_SECRET", "OVERRIDDEN", "RESULT"} {
-		assert.NotContains(t, config.Environment.ExcludeEnv, name)
-	}
-}
-
-func TestSandboxedRunStepMatrixProvenance(t *testing.T) {
-	tests := []struct {
-		name    string
-		matrix  any
-		exclude bool
-	}{
-		{"literal matrix", map[string]any{"value": []any{"plain"}}, false},
-		{"output matrix", "${{ fromJSON(needs.fetch.outputs.values) }}", true},
-		{"nested output matrix", map[string]any{"include": []any{map[string]any{"value": "${{ needs.fetch.outputs.token }}"}}}, true},
-		{"indirect matrix", map[string]any{"value": "${{ env.DATA }}"}, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			job := map[string]any{
-				"strategy": map[string]any{"matrix": tt.matrix},
-				"env":      map[string]any{"DATA": "${{ matrix.value }}"},
-				"steps":    []any{map[string]any{"run": "echo ok", "network": map[string]any{}}},
-			}
-			expanded, _, err := expandCustomJobSandboxedRunSteps("prepare", job, &WorkflowData{})
-			require.NoError(t, err)
-			config, _ := decodeSandboxedRunStep(t, expanded["steps"].([]any)[0].(map[string]any))
-			assert.Equal(t, tt.exclude, slices.Contains(config.Environment.ExcludeEnv, "DATA"))
-		})
-	}
-}
-
-func TestSandboxedRunStepNullEnvIsNotOptIn(t *testing.T) {
-	var steps []any
-	require.NoError(t, yaml.Unmarshal([]byte("- run: echo ok\n  env:\n    DATA: null\n  network: {}\n"), &steps))
-	data := &WorkflowData{Env: "env:\n  DATA: ${{ secrets.PRIVATE }}\n"}
-	expanded, err := expandSandboxedRunSteps(steps, "steps", data)
-	require.NoError(t, err)
-	step := expanded[0].(map[string]any)
-	config, _ := decodeSandboxedRunStep(t, step)
-	assert.Contains(t, config.Environment.ExcludeEnv, "DATA")
-	assert.NotContains(t, parseStepEnv(step["env"].(map[string]any)), "DATA")
+	assert.Equal(t, sandboxedRunStepShell("OVERRIDE", "STEP_SECRET"), step["shell"])
 }
 
 func TestSandboxedRunStepsRejectHostStartupEnv(t *testing.T) {
@@ -390,7 +316,7 @@ func TestExpandSandboxedRunStepRequiresAWFHomeSupport(t *testing.T) {
 			step, err := expandSandboxedRunStepWithFirewallVersion(t, version)
 			require.NoError(t, err)
 			config, _ := decodeSandboxedRunStep(t, step)
-			assert.Contains(t, config.Environment.ExcludeEnv, "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+			assert.False(t, config.Environment.EnvAll)
 		})
 	}
 }
@@ -426,6 +352,8 @@ func TestExpandSandboxedRunStepsRejectsInvalidConfig(t *testing.T) {
 		{"reserved env", "- run: x\n  env:\n    GH_AW_AWF_RUN: x\n  network: {}\n", "reserved for sandboxed run steps"},
 		{"reserved mounts env", "- run: x\n  env:\n    GH_AW_AWF_MOUNTS: --mount /:/host\n  network: {}\n", "reserved for sandboxed run steps"},
 		{"reserved bash startup hook", "- run: x\n  env:\n    BASH_ENV: /path/to/hook\n  network: {}\n", "reserved for sandboxed run steps"},
+		{"reserved runtime token", "- run: x\n  env:\n    ACTIONS_RUNTIME_TOKEN: token\n  network: {}\n", "reserved for sandboxed run steps"},
+		{"invalid env name", "- run: x\n  env:\n    'NAME; bad': value\n  network: {}\n", "must be shell identifiers"},
 		{"root mount", "- run: x\n  sandbox:\n    mounts: [\"/:/host\"]\n", "canonical absolute literal paths"},
 		{"dot root mount", "- run: x\n  sandbox:\n    mounts: [\"/./:/hostroot:rw\"]\n", "canonical absolute literal paths"},
 		{"double slash root mount", "- run: x\n  sandbox:\n    mounts: [\"//:/hostroot\"]\n", "canonical absolute literal paths"},
@@ -435,9 +363,13 @@ func TestExpandSandboxedRunStepsRejectsInvalidConfig(t *testing.T) {
 		{"mount over script directory", "- run: x\n  sandbox:\n    mounts: [\"/opt/x:/tmp/gh-aw-sandboxed-run:rw\"]\n", "is reserved"},
 		{"mount over script parent", "- run: x\n  sandbox:\n    mounts: [\"/opt/x:/tmp:rw\"]\n", "is reserved"},
 		{"valid mount is disabled", "- run: x\n  sandbox:\n    mounts: [\"/opt/cache:/cache:ro\"]\n", "custom sandbox mounts are temporarily disabled"},
-		{"expression in custom shell", "- run: x\n  shell: perl -e 'print \"${{ github.event.issue.title }}\"' {0}\n  network: {}\n", "must not contain expressions"},
-		{"variable in custom shell", "- run: x\n  shell: $INTERP {0}\n  network: {}\n", "must not contain expressions"},
-		{"extra braces in custom shell", "- run: x\n  shell: perl {1} {0}\n  network: {}\n", "must not contain expressions"},
+		{"expression in custom shell", "- run: x\n  shell: perl ${{ inputs.flag }} {0}\n  network: {}\n", "must use a literal executable"},
+		{"variable in custom shell", "- run: x\n  shell: $INTERP {0}\n  network: {}\n", "must use a literal executable"},
+		{"extra braces in custom shell", "- run: x\n  shell: perl {1} {0}\n  network: {}\n", "must use a literal executable"},
+		{"separator in custom shell", "- run: x\n  shell: 'perl {0};'\n  network: {}\n", "must use a literal executable"},
+		{"redirection in custom shell", "- run: x\n  shell: 'perl {0} > report'\n  network: {}\n", "must use a literal executable"},
+		{"expansion in custom shell", "- run: x\n  shell: 'perl *.pl {0}'\n  network: {}\n", "must use a literal executable"},
+		{"multiline custom shell", "- run: x\n  shell: |\n    perl {0}\n  network: {}\n", "must be a single-line template"},
 		{"expression working directory", "- run: x\n  working-directory: ${{ inputs.dir }}\n  network: {}\n", "literal working-directory"},
 		{"wildcard all", "- run: x\n  network:\n    allowed: [\"*\"]\n", "allow-all wildcard"},
 		{"expression domain", "- run: x\n  network:\n    allowed: [\"${{ vars.HOST }}\"]\n", "characters that are not allowed"},
@@ -546,6 +478,9 @@ post-steps:
 	require.NotEqual(t, -1, upload)
 	assert.Greater(t, collector, post)
 	assert.Less(t, collector, upload)
+	collectorRun, ok := steps[collector]["run"].(string)
+	require.True(t, ok)
+	assert.True(t, strings.HasPrefix(collectorRun, "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n"))
 	assert.Contains(t, steps[collector]["run"], "durationMs")
 	assert.Contains(t, steps[collector]["run"], "sandboxed-run-steps.jsonl")
 	artifactPaths := steps[upload]["with"].(map[string]any)["path"]

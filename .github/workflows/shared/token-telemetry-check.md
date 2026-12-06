@@ -45,6 +45,8 @@ jobs:
 
       - name: Assert agent_usage.json has non-zero token counts
         if: steps.download-agent.outcome == 'success' && !contains(fromJSON('["kiro","cursor"]'), needs.activation.outputs.engine_id)
+        network:
+          allowed: []
         run: |
           USAGE_FILE="/tmp/gh-aw/agent_usage.json"
           if [ ! -f "${USAGE_FILE}" ]; then
