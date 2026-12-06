@@ -10,7 +10,6 @@ import (
 	"maps"
 	"sync"
 
-	"github.com/cyberphone/json-canonicalization/go/src/webpki.org/jsoncanonicalizer"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -47,7 +46,7 @@ func AgBOMDigest(object any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	canonical, err := jsoncanonicalizer.Transform(data)
+	canonical, err := canonicalizeJSON(data)
 	if err != nil {
 		return "", err
 	}
@@ -72,7 +71,7 @@ func ExportAgBOM(document map[string]any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	canonical, err := jsoncanonicalizer.Transform(data)
+	canonical, err := canonicalizeJSON(data)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +96,7 @@ func ValidateAgBOM(data []byte) error {
 	}
 	if expected, ok := document["agbom_hash"].(string); ok {
 		// Canonicalize the original JSON first so ambiguous duplicate keys are rejected.
-		if _, err := jsoncanonicalizer.Transform(data); err != nil {
+		if _, err := canonicalizeJSON(data); err != nil {
 			return errors.New("invalid canonical AgBOM JSON")
 		}
 		delete(document, "agbom_hash")

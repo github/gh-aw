@@ -3,7 +3,6 @@ module github.com/github/gh-aw
 go 1.27.4
 
 require (
-	github.com/cyberphone/json-canonicalization v0.0.0-20261011152517-32a48195b9b2
 	charm.land/bubbles/v2 v2.2.1
 	charm.land/bubbletea/v2 v2.2.0
 	charm.land/huh/v2 v2.0.3
