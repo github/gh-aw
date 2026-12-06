@@ -760,14 +760,18 @@ Why: `core.setFailed()` only marks the action as failed at the end of the run â€
 - `return` / `return value`
 - `throw new Error(...)`
 - `process.exit(...)`
-- `break` (inside a loop or switch body)
+- `break` (only when no executable continuation follows the loop, switch, or labeled target within the current function)
 - `continue` (inside a loop body)
 
 **Out of scope:**
 - Calls on unrecognized objects: `other.setFailed("bad")` is not flagged.
 - `setFailed("bad")` as a bare identifier call (not destructured from a core alias) is not flagged.
 
-**Known limitation:** `break` and `continue` are accepted as control-transfer statements within loop or switch bodies, but they do not prevent post-loop or post-switch statements from running in a failed state. Detecting that kind of continuation is out of scope.
+Diagnostics identify the continuation statement's kind and line, distinguishing direct siblings, outer-block code, and post-loop or post-switch code. A `break` with executable code after its target is reported even when the break is outside the immediate block containing `core.setFailed()`.
+
+**Known limitation:** `continue` remains accepted for loop guards, even though later iterations and post-loop statements can still run in a failed state.
+
+When a block ends with `core.setFailed()` followed by a call that may perform cleanup, no return suggestion is offered because it would skip that call. Preserve required cleanup, then return or throw before further work; the diagnostic requires manual review rather than assuming the call is safe to skip.
 
 **Cross-block fall-through:** the rule also flags `core.setFailed(...)` that is the last statement of a nested block when the enclosing block has a subsequent statement that would execute unconditionally after the nested block exits:
 ```js
