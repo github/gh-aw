@@ -26,7 +26,6 @@ uses embedded schemas offline.
 | `ExportAgBOM` | `func ExportAgBOM(document map[string]any) ([]byte, error)` | Seals and validates a native ACS document; caller supplies stable component array order. |
 | `AgBOMDigest` | `func AgBOMDigest(object any) (string, error)` | Hashes an RFC 8785 canonical JSON object with SHA-256. |
 | `ValidateAgBOM` | `func ValidateAgBOM(data []byte) error` | Checks the pinned ACS schema and the document hash, when present. |
-| `ValidateObserved` | `func ValidateObserved(data []byte) error` | Accepts native ACS AgBOM and read-only historical CycloneDX OBOMs. |
 | `LockHash` | `func LockHash(lock []byte) string` | Returns the lowercase SHA-256 digest of the exact supplied lock bytes. |
 | `Validate` | `func Validate(data []byte) error` | Validates one JSON document against the embedded CycloneDX 1.7 schemas and requires `specVersion` to be `1.7`. It does not prove inventory completeness or authenticity. |
 | `SerialNumber` | `func SerialNumber(data []byte) (string, error)` | Validates the document and returns its canonical UUID URN serial number. |

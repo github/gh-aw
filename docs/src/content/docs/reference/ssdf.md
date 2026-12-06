@@ -132,7 +132,7 @@ The specification defines three levels. Each includes the one before it.
 |---|---|
 | 1. Baseline | Keep strict mode and the firewall on. Keep threat detection on for write-capable safe outputs and do not set `protected-files: allowed` on `create-pull-request` or `push-to-pull-request-branch`. Commit workflow lock files and `actions-lock.json`. Do not grant the agent write permissions beyond those the compiler adds. Do not use `on.roles: all` with `pull_request_target`. |
 | 2. Governed | Set `"strict": true` in `aw.json`. Run the scanners shown below in CI and block on new error-severity findings. Generate and commit `.lock.cdx.json` workflow inventories with `--sbom` when tracking toolchain dependencies. Require human approval before merging agent-created pull requests through branch protection or rulesets. |
-| 3. Evidenced | Export OpenTelemetry traces or retain run artifacts for your evidence retention period. Configure [`safe-outputs.authorization`](/gh-aw/reference/governance/#safe-output-authorization) for workflows that write to repositories. Review `gh aw audit` (including `.obom.cdx.json` operational inventories) or `gh aw logs` reports at a documented interval. |
+| 3. Evidenced | Export OpenTelemetry traces or retain run artifacts for your evidence retention period. Configure [`safe-outputs.authorization`](/gh-aw/reference/governance/#safe-output-authorization) for workflows that write to repositories. Review `gh aw audit` (including `run.obom.agbom.json` operational inventories) or `gh aw logs` reports at a documented interval. |
 
 A Level 2 starting point:
 

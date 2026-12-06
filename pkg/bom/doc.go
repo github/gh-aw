@@ -1,5 +1,5 @@
 // Package bom exports CycloneDX 1.7 workflow SBOMs and native ACS AgBOM
-// operational inventories. ValidateObserved also reads historical OBOMs.
+// operational inventories.
 //
 // Export records evidence supplied by its caller. It does not discover
 // dependencies, verify observations, resolve versions, or assert completeness.

@@ -341,7 +341,7 @@ A Level 3 deployment MUST satisfy Level 2 and:
 
 1. MUST export OpenTelemetry traces or retain run artifacts for at least the organization's evidence retention period.
 2. MUST configure `safe-outputs.authorization` for workflows that perform repository writes.
-3. MUST review `gh aw audit` (including run-specific `.obom.cdx.json` operational inventories) or `gh aw logs` reports at a documented interval.
+3. MUST review `gh aw audit` (including run-specific `run.obom.agbom.json` operational inventories) or `gh aw logs` reports at a documented interval.
 4. SHOULD use `manual-approval` environments for workflows that write to production-relevant targets.
 
 ### 9.4 Claims

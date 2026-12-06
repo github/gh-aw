@@ -108,27 +108,3 @@ func ValidateAgBOM(data []byte) error {
 	}
 	return nil
 }
-
-// ValidateObserved accepts new ACS and historical CycloneDX OBOM artifacts.
-func ValidateObserved(data []byte) error {
-	var format struct {
-		BOMFormat string `json:"bomFormat"`
-		Metadata  struct {
-			Component struct {
-				Properties []property `json:"properties"`
-			} `json:"component"`
-		} `json:"metadata"`
-	}
-	if err := json.Unmarshal(data, &format); err != nil {
-		return errors.New("invalid OBOM JSON")
-	}
-	if format.BOMFormat != "CycloneDX" {
-		return ValidateAgBOM(data)
-	}
-	for _, p := range format.Metadata.Component.Properties {
-		if p.Name == "gh-aw:kind" && p.Value == "obom" {
-			return Validate(data)
-		}
-	}
-	return errors.New("CycloneDX document is not a historical gh-aw OBOM")
-}

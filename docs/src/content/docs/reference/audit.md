@@ -67,9 +67,9 @@ projection of the agent and its declared or available components, including
 partial components. It excludes run identity, checkpoint, timestamps, and usage. Neither
 hash is inserted back into the UAS or SBOM.
 
-For CAO and other consumers, prefer the native filename and dispatch on
-`agbom_version`. Recognize historical `run.obom.cdx.json` by
-`bomFormat: CycloneDX` and `gh-aw:kind=obom`; those files are no longer written.
+For CAO and other consumers, read `run.obom.agbom.json` and validate its
+`agbom_version`. ACS AgBOM is the only supported operational inventory format;
+CycloneDX is reserved for SBOMs.
 Read `x-gh-aw.execution.uas_integrity` before using checkpoint provenance and
 use the inventory hash, not `agbom_hash`, to compare graph identity across runs.
 Ignore unknown extension fields. Audit uses the historical lock revision, never
