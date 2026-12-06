@@ -279,6 +279,8 @@ Synth: the scaffold ships no sound. Implement `Sound` from `runtime.d.ts` in a d
   bookend; each band's `THEME.prog` shifts semitones along its slides so the band evolves.
 - Map moods: calm or mature, slow pads, major or lydian; fast-moving, arpeggios, minor pentatonic; security,
   low drone with sparse bells; playful, square-wave plucks. Volume low; no samples, no fetched audio.
+- Techno: `CracktroDeck.synth` ships a built-in techno bed; set a slide's `techno` level (0..1) for an
+  acceleration or celebration moment, sparingly; it rolls on until a slide without it.
 
 ## 6. Generate slides
 

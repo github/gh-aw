@@ -1579,12 +1579,133 @@
             off: t => (click(t, 1800, 0.025, 5, ui), osc(sk.wave || "triangle", 1320, t, 0.05, 0.012, { f1: 990, dest: ui })),
             ...(spec.ui || {}),
           };
+    // Built-in Berlin techno bed, driven by a slide's `techno` level: 4/4 kick, off-beat hats, acid line, claps and
+    // stabs. k in (0..1] sets both tempo (128 → 146 BPM) and how many layers are in; 0 fades it out. It plays on `dry`
+    // and the persistent `master`, so it rolls across slide changes until a slide without `techno` stops it. A skin
+    // with `music: false` keeps it silent; `extend` may replace it.
+    const TZ = { k: 0, timer: null, next: 0, i: 0, bus: null, send: null };
+    const ACID = [36, 36, 48, 36, 39, 36, 43, 46, 36, 36, 48, 51, 36, 39, 43, 36];
+    const ACC = [1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 0, 0, 1, 0];
+    const tnoise = (t, dur, vol, type, f, q = 1, dest = TZ.bus) => {
+      const src = ac.createBufferSource(),
+        bf = ac.createBiquadFilter(),
+        g = ac.createGain();
+      src.buffer = noise();
+      bf.type = type;
+      bf.frequency.value = f;
+      bf.Q.value = q;
+      src.connect(bf);
+      bf.connect(g);
+      g.connect(dest);
+      env(g, t, 0.001, vol, dur);
+      src.start(t, Math.random() * 0.5);
+      src.stop(t + dur + 0.05);
+    };
+    const kick = t => {
+      const o = ac.createOscillator(),
+        g = ac.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(160, t);
+      o.frequency.exponentialRampToValueAtTime(48, t + 0.11);
+      o.connect(g);
+      g.connect(TZ.bus);
+      env(g, t, 0.002, 0.95, 0.32);
+      o.start(t);
+      o.stop(t + 0.4);
+      tnoise(t, 0.012, 0.25, "highpass", 3000);
+    };
+    const acid = (m, t, dur, cutoff, acc) => {
+      const o = ac.createOscillator(),
+        bf = ac.createBiquadFilter(),
+        g = ac.createGain();
+      o.type = "sawtooth";
+      o.frequency.value = hz(m);
+      bf.type = "lowpass";
+      bf.Q.value = acc ? 18 : 11;
+      bf.frequency.setValueAtTime(cutoff * (acc ? 1.8 : 1), t);
+      bf.frequency.exponentialRampToValueAtTime(140, t + dur);
+      o.connect(bf);
+      bf.connect(g);
+      g.connect(TZ.bus);
+      env(g, t, 0.003, acc ? 0.16 : 0.1, dur);
+      o.start(t);
+      o.stop(t + dur + 0.05);
+    };
+    const stab = t =>
+      [60, 63, 67, 70].forEach(m => {
+        const o = ac.createOscillator(),
+          bf = ac.createBiquadFilter(),
+          g = ac.createGain();
+        o.type = "sawtooth";
+        o.frequency.value = hz(m);
+        o.detune.value = (Math.random() - 0.5) * 16;
+        bf.type = "lowpass";
+        bf.frequency.setValueAtTime(3200, t);
+        bf.frequency.exponentialRampToValueAtTime(500, t + 0.18);
+        o.connect(bf);
+        bf.connect(g);
+        g.connect(TZ.send);
+        env(g, t, 0.003, 0.035, 0.18);
+        o.start(t);
+        o.stop(t + 0.25);
+      });
+    const tsched = () => {
+      while (TZ.next < ac.currentTime + 0.12) {
+        const k = TZ.k,
+          s16 = 60 / (128 + 18 * k) / 4,
+          t = TZ.next,
+          i = TZ.i % 16,
+          bar = (TZ.i / 16) | 0;
+        if (i % 4 === 0) kick(t);
+        if (i % 4 === 2) tnoise(t, 0.11, 0.11, "highpass", 8000);
+        if (k > 0.25 && (i === 4 || i === 12)) [0, 0.011, 0.022].forEach(d => tnoise(t + d, d === 0.022 ? 0.14 : 0.02, 0.18, "bandpass", 1500, 1.2));
+        if (k > 0.45 && i % 4 !== 2) tnoise(t, 0.03, 0.035 + (i % 2 ? 0 : 0.02), "highpass", 9500);
+        acid(ACID[i] + (bar % 4 === 3 ? 5 : 0), t, s16 * 0.9, 300 + 2600 * k * (0.6 + 0.4 * Math.sin(TZ.i / 24)), ACC[i]);
+        if (k > 0.7 && (i === 3 || i === 10)) stab(t);
+        if (k > 0.85 && i === 14 && bar % 2) tnoise(t, s16 * 2, 0.06, "bandpass", 600 + 400 * Math.random(), 3);
+        TZ.next += s16;
+        TZ.i++;
+      }
+    };
+    const techno = level => {
+      let k = Math.min(1, Math.max(0, +level || 0));
+      if (muted || sk.music === false || (k > 0 && !init())) k = 0;
+      TZ.k = k;
+      if (k > 0 && !TZ.timer) {
+        const t = ac.currentTime;
+        TZ.bus = ac.createGain();
+        TZ.bus.gain.setValueAtTime(0.0001, t);
+        TZ.bus.gain.exponentialRampToValueAtTime(1, t + 0.4);
+        TZ.bus.connect(dry);
+        TZ.send = ac.createGain();
+        TZ.send.gain.value = 1;
+        TZ.send.connect(TZ.bus);
+        TZ.send.connect(master);
+        TZ.next = t + 0.05;
+        TZ.i = 0;
+        TZ.timer = setInterval(tsched, 25);
+        tsched();
+      } else if (k <= 0 && TZ.timer) {
+        clearInterval(TZ.timer);
+        TZ.timer = null;
+        const b = TZ.bus,
+          s = TZ.send,
+          t = ac.currentTime;
+        b.gain.cancelScheduledValues(t);
+        b.gain.setValueAtTime(b.gain.value, t);
+        b.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+        setTimeout(() => {
+          b.disconnect();
+          s.disconnect();
+        }, 600);
+      }
+    };
     const api = {
       unlock: init,
       cut,
       // a presenter step inside a slide restarts the in-slide sound window
       touch: () => ac && (cueSince = ac.currentTime),
-      techno(_level) {},
+      techno,
       // a slide change: the whoosh, then the band's music shifted by `shift` semitones. The skin may transpose it,
       // swap in one theme for every band (`music: "<name>"`) or drop it (`music: false`).
       slide: (dir, music, shift = 0) =>
@@ -1625,6 +1746,7 @@
       theme(o) {
         sk = o || {};
         mix();
+        if (sk.music === false) this.techno(0);
       },
       toggle() {
         muted = !muted;
