@@ -21,8 +21,8 @@ var lspMCPTools = []string{"list_symbols", "get_symbol", "find_symbol", "find_re
 // lspMCPLanguageList names the tools.lsp.languages values that tools.lsp.mcp supports.
 const lspMCPLanguageList = "typescript, javascript, go, markdown, or yaml"
 
-// goplsMCPVersion pins gopls for the read-only MCP backend. It must build with the default Go toolchain.
-const goplsMCPVersion = "0.24.0"
+// goplsVersion pins gopls for native, structural, and read-only MCP Go backends. It must build with the default Go toolchain.
+const goplsVersion = "0.24.0"
 const goplsMCPDir = constants.GhAwRootDirShell + "/lsp-mcp/go"
 
 // lspMCPBackend describes a built-in language backend of the read-only LSP MCP server. The key in
@@ -104,7 +104,7 @@ func goplsMCPInstallStep() GitHubActionStep {
 		`          fi`,
 		`          env -u GOROOT GOBIN="$root/bin" GOPATH="$root/build/gopath" GOMODCACHE="$root/build/gopath/pkg/mod" GOCACHE="$root/build/cache" \`,
 		`            GOENV=off GOWORK=off GOTOOLCHAIN=local GOFLAGS= CGO_ENABLED=0 GOPRIVATE= GONOPROXY= GONOSUMDB= GOINSECURE= \`,
-		`            GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org "$go_root/bin/go" install golang.org/x/tools/gopls@v` + goplsMCPVersion,
+		`            GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org "$go_root/bin/go" install golang.org/x/tools/gopls@v` + goplsVersion,
 		`          ln -s "$go_root" "$root/goroot"`,
 		`          cd "$root"`,
 		`          chmod -R u+w "$root/build"`,

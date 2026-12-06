@@ -58,7 +58,7 @@ For the server keys below, the compiler injects the install step automatically. 
 
 | Language key | Default version | Install command | Example `command` |
 |---|---|---|---|
-| `go` | `0.18.1` | `go install golang.org/x/tools/gopls@v0.18.1` | `gopls` |
+| `go` | `0.24.0` | `go install golang.org/x/tools/gopls@v0.24.0` | `gopls` |
 | `java` | `1.63.0` | Verify and unpack pinned Eclipse JDT LS and Temurin JDK 25 archives on Linux x64 or ARM64 | `gh-aw-jdtls` |
 | `markdown` | `2026-02-08` | Download and SHA-256 verify the pinned Marksman release binary | `marksman` |
 | `python` | `1.1.399` | `npm install -g --ignore-scripts pyright@1.1.399` | `pyright-langserver` |

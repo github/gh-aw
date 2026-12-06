@@ -16,7 +16,7 @@ const realServers = [
   {
     languageId: "go",
     variable: "GH_AW_TEST_GOPLS",
-    version: /\bgopls\s+v0\.18\.1(?![.\w+-])/,
+    version: /\bgopls\s+v0\.24\.0(?![.\w+-])/,
     args: [],
     versionArg: "version",
     file: "sample.go",

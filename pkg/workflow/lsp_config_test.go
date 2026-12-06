@@ -185,7 +185,7 @@ func TestWorkflowLSPConsumerSetup(t *testing.T) {
 		"- name: Setup Go\n", "- name: Setup Node.js\n", "Install TypeScript LSP dependencies",
 		"Install Go LSP dependencies", "Install YAML LSP dependencies",
 		"actions/setup-go@", "actions/setup-node@", "package-manager-cache: false", "          cache: false\n",
-		"GOWORK=off GOTOOLCHAIN=local go install golang.org/x/tools/gopls@v0.18.1",
+		"GOWORK=off GOTOOLCHAIN=local go install golang.org/x/tools/gopls@v" + goplsVersion,
 		`npm install -g --prefix "${RUNNER_TEMP}/gh-aw/lsp-analysis" yaml-language-server@1.15.0`,
 		typescriptLSPManifestSHA256 + " " + typescriptLSPLockSHA256,
 	} {
