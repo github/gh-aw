@@ -83,10 +83,15 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, tools map[string]any,
 
 	mcpTools := collectMCPTools(workflowData)
 	tools = toolsWithEnclaveGitHubIssues(tools, workflowData)
+	if err := c.generateLSPMCPSnapshotStep(yaml, workflowData); err != nil {
+		return err
+	}
 
 	// Populate dispatch-workflow file mappings before generating config
 	// This ensures workflow_files is available in the config.json
-	populateDispatchWorkflowFiles(workflowData, c.markdownPath)
+	if err := populateDispatchWorkflowFiles(workflowData, c.markdownPath, c.getSharedImportCache()); err != nil {
+		return err
+	}
 
 	// Populate call-workflow file mappings before generating config
 	// This ensures workflow_files is available in the config.json
@@ -133,7 +138,9 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, tools map[string]any,
 	hasAgenticWorkflows := slices.Contains(mcpTools, "agentic-workflows")
 	generateAgenticWorkflowsInstallStep(c, yaml, hasAgenticWorkflows, workflowData)
 
-	generateSafeOutputsSetup(c, yaml, safeOutputConfig, workflowData)
+	if err := generateSafeOutputsSetup(c, yaml, safeOutputConfig, workflowData); err != nil {
+		return err
+	}
 	if err := generateMCPScriptsSetup(yaml, workflowData); err != nil {
 		return fmt.Errorf("failed to generate mcp-scripts setup YAML: %w", err)
 	}
@@ -197,6 +204,9 @@ func toolsWithEnclaveGitHubIssues(tools map[string]any, workflowData *WorkflowDa
 
 func collectMCPTools(workflowData *WorkflowData) []string {
 	var mcpTools []string
+	if len(workflowData.lspMCPExtensions) > 0 {
+		mcpTools = append(mcpTools, lspMCPServerName)
+	}
 	for toolName, toolValue := range workflowData.Tools {
 		if toolValue == false {
 			continue

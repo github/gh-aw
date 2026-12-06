@@ -4,6 +4,8 @@
 package parser
 
 import (
+	"errors"
+	"fmt"
 	"path"
 	"strings"
 
@@ -13,10 +15,51 @@ import (
 
 var importRemoteLog = logger.New("parser:import_remote")
 
+func parseWorkflowSpecParts(spec string) (string, string, string, string, string, error) {
+	cleanSpec, _, _ := strings.Cut(spec, "#")
+	pathPart, ref, hasRef := strings.Cut(cleanSpec, "@")
+	if !hasRef {
+		ref = "main"
+	}
+	if err := gitutil.ValidateGitRef(ref); err != nil {
+		return "", "", "", "", "", fmt.Errorf("invalid workflowspec ref: %w", err)
+	}
+	first, remaining, hasSlash := strings.Cut(pathPart, "/")
+	if !hasSlash {
+		return "", "", "", "", "", errors.New("invalid workflowspec: must be owner/repo/path[@ref]")
+	}
+	second, remaining, hasSlash := strings.Cut(remaining, "/")
+	if !hasSlash {
+		return "", "", "", "", "", errors.New("invalid workflowspec: must be owner/repo/path[@ref]")
+	}
+	third, filePath, hasPath := strings.Cut(remaining, "/")
+	if hasPath && strings.Contains(first, ".") {
+		host, owner, repo := first, second, third
+		if !IsGitHubHost(host) {
+			return "", "", "", "", "", fmt.Errorf("invalid workflowspec host %q — expected a GitHub host: 'github.com', 'raw.githubusercontent.com', '*.ghe.com' or '*.github.com' (for example: 'github.com/owner/repo/workflows/ci.md@main')", host)
+		}
+		if !IsValidGitHubIdentifier(owner) || !IsValidGitHubRepositoryName(repo) {
+			return "", "", "", "", "", fmt.Errorf("invalid workflowspec repository '%s/%s' — expected 'host/owner/repo/path[@ref]' format (for example: 'github.com/github/gh-aw/workflows/ci.md@main')", owner, repo)
+		}
+		if host == "raw.githubusercontent.com" {
+			host = "github.com"
+		}
+		if err := gitutil.ValidateGitPath(filePath); err != nil {
+			return "", "", "", "", "", fmt.Errorf("invalid workflowspec path: %w", err)
+		}
+		return host, owner, repo, filePath, ref, nil
+	}
+	if err := gitutil.ValidateGitPath(remaining); err != nil {
+		return "", "", "", "", "", fmt.Errorf("invalid workflowspec path: %w", err)
+	}
+	return "", first, second, remaining, ref, nil
+}
+
 // remoteImportOrigin tracks the remote repository context for an imported file.
 // When a file is fetched from a remote GitHub repository via workflowspec,
 // its nested relative imports must be resolved against the same remote repo.
 type remoteImportOrigin struct {
+	Host     string // Explicit GitHub host, or empty for the configured default host
 	Owner    string // Repository owner (e.g., "elastic")
 	Repo     string // Repository name (e.g., "ai-github-actions")
 	Ref      string // Git ref - branch, tag, or SHA (e.g., "main", "v1.0.0", "abc123...")
@@ -50,51 +93,31 @@ func parseRemoteOrigin(spec string) (*remoteImportOrigin, error) {
 		cleanSpec = before
 	}
 
-	// Split on @ to get path and ref
-	parts := strings.SplitN(cleanSpec, "@", 2)
-	pathPart := parts[0]
-	ref := "main"
-	if len(parts) == 2 {
-		ref = parts[1]
-	}
-
-	// Reject refs that would be unsafe to pass to git subprocesses.
-	if err := gitutil.ValidateGitRef(ref); err != nil {
-		return nil, err
-	}
-
-	// Parse path: owner/repo/path/to/file.md
+	pathPart, _, _ := strings.Cut(cleanSpec, "@")
 	slashParts := strings.Split(pathPart, "/")
 	if len(slashParts) < 3 {
+		// Preserve ref validation even for paths that are not workflowspecs.
+		_, ref, hasRef := strings.Cut(cleanSpec, "@")
+		if hasRef {
+			if err := gitutil.ValidateGitRef(ref); err != nil {
+				return nil, err
+			}
+		}
 		importRemoteLog.Printf("Spec %q has fewer than 3 path components; not a valid workflowspec", spec)
 		return nil, nil
 	}
-
-	// Derive BasePath: everything between owner/repo and the last component (filename)
-	// Since imports are always 2-level (dir/file.md), the base is everything before the filename
-	// Examples:
-	// - "owner/repo/.github/workflows/file.md" -> BasePath = ".github/workflows"
-	// - "owner/repo/gh-agent-workflows/gh-aw-workflows/file.md" -> BasePath = "gh-agent-workflows/gh-aw-workflows"
-	// - "owner/repo/a/b/c/d/file.md" -> BasePath = "a/b/c/d"
-	var basePath string
-	repoRelativeParts := slashParts[2:] // Everything after owner/repo
-	if len(repoRelativeParts) >= 2 {
-		// Take everything except the last component (the file itself)
-		// For nested imports, we want the directory containing the file
-		baseDirParts := repoRelativeParts[:len(repoRelativeParts)-1]
-		if len(baseDirParts) > 0 {
-			// Clean the path to normalize it (remove ./ and resolve ..)
-			basePath = path.Clean(strings.Join(baseDirParts, "/"))
-			importRemoteLog.Printf("Derived BasePath=%q from spec=%q (owner=%s, repo=%s, ref=%s)",
-				basePath, spec, slashParts[0], slashParts[1], ref)
-		}
-	} else {
-		importRemoteLog.Printf("No BasePath derived from spec=%q (file at repo root)", spec)
+	host, owner, repo, filePath, ref, err := parseWorkflowSpecParts(cleanSpec)
+	if err != nil {
+		return nil, err
 	}
-
+	basePath := path.Dir(filePath)
+	if basePath == "." {
+		basePath = ""
+	}
 	return &remoteImportOrigin{
-		Owner:    slashParts[0],
-		Repo:     slashParts[1],
+		Host:     host,
+		Owner:    owner,
+		Repo:     repo,
 		Ref:      ref,
 		BasePath: basePath,
 	}, nil

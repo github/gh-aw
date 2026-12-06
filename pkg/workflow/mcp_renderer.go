@@ -164,6 +164,14 @@ func RenderJSONMCPConfig( //nolint:largefunc // Existing renderer keeps MCP JSON
 		isLast := serverCount == totalServers
 
 		switch toolName {
+		case lspMCPServerName:
+			if len(workflowData.lspMCPExtensions) > 0 {
+				if err := renderLSPMCP(&configBuilder, workflowData, isLast); err != nil {
+					return fmt.Errorf("render read-only LSP MCP: %w", err)
+				}
+			} else {
+				HandleCustomMCPToolInSwitch(&configBuilder, toolName, tools, isLast, options.Renderers.RenderCustomMCPConfig)
+			}
 		case "github":
 			githubTool, ok := tools["github"].(map[string]any)
 			if !ok {

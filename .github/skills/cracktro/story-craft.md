@@ -99,7 +99,9 @@ intent (Labov's coda). Captions (`slides.md`) speak the beats, not the metaphor'
 ## 6. Band and deck composition
 
 - **Band arc** (`deck.json` `bands[].arc`): relate workflows as a pipeline, contrast, pair or escalation.
-  End each slide with a question the next answers; record `bands[].transitions`. Vary neighbouring stories.
+  End each slide with a question the next slide in the band answers; record `bands[].transitions`. Vary
+  neighbouring stories within the band. Bands are separate (`storytelling.md` "Deck inventory"): the first
+  slide opens fresh after its band header, and no transition crosses into another band.
 - **Deck arc** (`deck.json` `thesis`): the repository's adoption of agentic engineering. Open in medias res,
   escalate band by band, alternate measured "what is" and "what could be", put surprises after calmer slides,
   and close with an honest `unfinished` coda and a callback to the opening.

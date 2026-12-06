@@ -1,0 +1,7 @@
+{
+  "name": "gh-aw-yaml-lsp",
+  "private": true,
+  "dependencies": {
+    "yaml-language-server": "1.15.0"
+  }
+}

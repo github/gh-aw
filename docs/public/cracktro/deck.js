@@ -4384,16 +4384,14 @@
   .hist-flag circle { fill: var(--c); stroke: #0d1117; stroke-width: 3; }
   .hist-fl { fill: var(--c); font: 700 22px var(--sans); }
   .hist-fd { fill: #9198a1; font: 500 16px var(--mono); }
-  /* --- road to GA (measured, aw.history) and the crew (illustrative, aw.crew) --- */
+  /* --- road to GA (measured, aw.history) --- */
   .rtg-vis { position: absolute; left: 0; top: 300px; }
   .rtg-act { position: absolute; right: 110px; top: 128px; }
-  .rtg-foot, .tcw-foot { position: absolute; left: 110px; right: 110px; bottom: 54px; display: flex; justify-content: space-between; gap: 40px; font: 500 18px/1.3 var(--mono); color: #9198a1; opacity: 0; }
-  .active :is(.rtg-foot, .tcw-foot) { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .6s; }
-  .rtg-foot kbd, .tcw-foot kbd { font: 600 16px/1 var(--mono); padding: 3px 8px; border: 1px solid #ffffff30; border-radius: 6px; color: #f0f6fc; }
+  .rtg-foot { position: absolute; left: 110px; right: 110px; bottom: 54px; display: flex; justify-content: space-between; gap: 40px; font: 500 18px/1.3 var(--mono); color: #9198a1; opacity: 0; }
+  .active .rtg-foot { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .6s; }
+  .rtg-foot kbd { font: 600 16px/1 var(--mono); padding: 3px 8px; border: 1px solid #ffffff30; border-radius: 6px; color: #f0f6fc; }
   .rtg-bar { position: absolute; left: 110px; right: 110px; top: 970px; height: 4px; border-radius: 2px; background: #ffffff14; overflow: hidden; }
   .rtg-bar i { display: block; height: 100%; width: 100%; background: #4493f8; transform-origin: left; transform: scaleX(0); }
-  .tcw-vis { position: absolute; left: 120px; top: 300px; }
-  .tcw-foot code { color: #79c0ff; }
   /* --- how PRs land (measured distributions) --- */
   .land-panels { position: absolute; left: 110px; top: 290px; width: 1700px; display: flex; gap: 100px; }
   .land-panel { width: 800px; opacity: 0; }
@@ -25762,48 +25760,6 @@
     });
   }
 
-  // The crew: illustrative aw.crew bubbles of who builds a project, maintainers, community and agents (mascots only)
-  {
-    resetIndex();
-    const crew = aw.crew({
-      width: 1680,
-      height: 600,
-      groups: [
-        { name: "Maintainers", color: "#4493f8", members: [{ mascot: "mona", role: "maintainer", weight: 3 }] },
-        { name: "Community", color: "#ffa657", members: [{ mascot: "ducky", role: "contributor", weight: 2 }] },
-        {
-          name: "Agents",
-          color: "#d2a8ff",
-          members: [
-            { engine: "copilot", role: "coding agent", weight: 3 },
-            { engine: "claude", role: "engine", weight: 2 },
-            { engine: "codex", role: "engine", weight: 2 },
-            { engine: "pi", role: "engine", weight: 1 },
-            { engine: "agy", role: "engine", weight: 1 },
-          ],
-        },
-      ],
-    });
-    slides.push({
-      group: "data",
-      notes:
-        "What: Illustrative: who builds a project with agentic workflows, maintainers, community contributors and the agents they direct. Bubble sizes are synthetic, not measured shares.\nWhy: Agents join the team as contributors whose work people review; they do not replace the people.\nWhen: Move the pointer through the bubbles to scatter them. The deck draws people as the Mona and Ducky mascots; a deck whose layout sets people: github shows real logins instead.",
-      enter() {
-        crew.reset?.();
-      },
-      tick(t) {
-        crew.tick?.(t);
-      },
-      el: h(
-        "section",
-        { class: "slide", "--lg": "#d2a8ff" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Illustrative · who builds it"), h("h2", {}, letters("The "), letters("crew", "l-grad"))),
-        h("div", { class: "tcw-vis" }, crew.el),
-        h("div", { class: "tcw-foot" }, h("span", {}, "People are mascots; sizes are illustrative"), h("span", {}, "Layout ", h("code", {}, "people: mascots"), " · ", h("code", {}, "github"), " shows real logins"))
-      ),
-    });
-  }
-
   // How PRs land: measured time-to-merge and lines-changed distributions of merged gh-aw PRs, split by origin
   {
     resetIndex();
@@ -32646,129 +32602,11 @@
 
   // ---------- sound: WebAudio synth (M to mute) ----------
   // CracktroDeck.synth (runtime.js) owns the voices, buses, mute, skin style and cue window; this deck declares its
-  // band music and in-slide sounds, plus the techno bed, break-timer clock, routing sequencer and omen as extensions.
+  // band music and in-slide sounds, plus the break-timer clock, routing sequencer and omen as extensions; the techno
+  // bed (a slide's `techno` level) is the runtime's built-in `sound.techno`.
   const sfx = window.CracktroDeck.synth(K => {
     const { hz, env, noise, tone, bell, osc, click, pad, pan: panTo, play, cue } = K;
     const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
-    // Berlin techno bed for the post-preview acceleration: 4/4 kick, off-beat hats, acid line, claps, stabs.
-    // k in (0..1] sets both tempo (128 → 146 BPM) and how many layers are in.
-    const TZ = { k: 0, timer: null, next: 0, i: 0, bus: null, send: null };
-    const ACID = [36, 36, 48, 36, 39, 36, 43, 46, 36, 36, 48, 51, 36, 39, 43, 36];
-    const ACC = [1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 0, 0, 1, 0];
-    const tnoise = (t, dur, vol, type, f, q = 1, dest = TZ.bus) => {
-      const src = K.ac.createBufferSource(),
-        bf = K.ac.createBiquadFilter(),
-        g = K.ac.createGain();
-      src.buffer = noise();
-      bf.type = type;
-      bf.frequency.value = f;
-      bf.Q.value = q;
-      src.connect(bf);
-      bf.connect(g);
-      g.connect(dest);
-      env(g, t, 0.001, vol, dur);
-      src.start(t, Math.random() * 0.5);
-      src.stop(t + dur + 0.05);
-    };
-    const kick = t => {
-      const o = K.ac.createOscillator(),
-        g = K.ac.createGain();
-      o.type = "sine";
-      o.frequency.setValueAtTime(160, t);
-      o.frequency.exponentialRampToValueAtTime(48, t + 0.11);
-      o.connect(g);
-      g.connect(TZ.bus);
-      env(g, t, 0.002, 0.95, 0.32);
-      o.start(t);
-      o.stop(t + 0.4);
-      tnoise(t, 0.012, 0.25, "highpass", 3000);
-    };
-    const acid = (m, t, dur, cut, acc) => {
-      const o = K.ac.createOscillator(),
-        bf = K.ac.createBiquadFilter(),
-        g = K.ac.createGain();
-      o.type = "sawtooth";
-      o.frequency.value = hz(m);
-      bf.type = "lowpass";
-      bf.Q.value = acc ? 18 : 11;
-      bf.frequency.setValueAtTime(cut * (acc ? 1.8 : 1), t);
-      bf.frequency.exponentialRampToValueAtTime(140, t + dur);
-      o.connect(bf);
-      bf.connect(g);
-      g.connect(TZ.bus);
-      env(g, t, 0.003, acc ? 0.16 : 0.1, dur);
-      o.start(t);
-      o.stop(t + dur + 0.05);
-    };
-    const stab = t =>
-      [60, 63, 67, 70].forEach(m => {
-        const o = K.ac.createOscillator(),
-          bf = K.ac.createBiquadFilter(),
-          g = K.ac.createGain();
-        o.type = "sawtooth";
-        o.frequency.value = hz(m);
-        o.detune.value = (Math.random() - 0.5) * 16;
-        bf.type = "lowpass";
-        bf.frequency.setValueAtTime(3200, t);
-        bf.frequency.exponentialRampToValueAtTime(500, t + 0.18);
-        o.connect(bf);
-        bf.connect(g);
-        g.connect(TZ.send);
-        env(g, t, 0.003, 0.035, 0.18);
-        o.start(t);
-        o.stop(t + 0.25);
-      });
-    const tsched = () => {
-      while (TZ.next < K.ac.currentTime + 0.12) {
-        const k = TZ.k,
-          s16 = 60 / (128 + 18 * k) / 4,
-          t = TZ.next,
-          i = TZ.i % 16,
-          bar = (TZ.i / 16) | 0;
-        if (i % 4 === 0) kick(t);
-        if (i % 4 === 2) tnoise(t, 0.11, 0.11, "highpass", 8000);
-        if (k > 0.25 && (i === 4 || i === 12)) {
-          [0, 0.011, 0.022].forEach(d => tnoise(t + d, d === 0.022 ? 0.14 : 0.02, 0.18, "bandpass", 1500, 1.2));
-        }
-        if (k > 0.45 && i % 4 !== 2) tnoise(t, 0.03, 0.035 + (i % 2 ? 0 : 0.02), "highpass", 9500);
-        acid(ACID[i] + (bar % 4 === 3 ? 5 : 0), t, s16 * 0.9, 300 + 2600 * k * (0.6 + 0.4 * Math.sin(TZ.i / 24)), ACC[i]);
-        if (k > 0.7 && (i === 3 || i === 10)) stab(t);
-        if (k > 0.85 && i === 14 && bar % 2) tnoise(t, s16 * 2, 0.06, "bandpass", 600 + 400 * Math.random(), 3);
-        TZ.next += s16;
-        TZ.i++;
-      }
-    };
-    const techno = k => {
-      if (K.muted || (k > 0 && !K.init())) k = 0;
-      TZ.k = Math.min(1, k);
-      if (k > 0 && !TZ.timer) {
-        const t = K.ac.currentTime;
-        TZ.bus = K.ac.createGain();
-        TZ.bus.gain.setValueAtTime(0.0001, t);
-        TZ.bus.gain.exponentialRampToValueAtTime(1, t + 0.4);
-        TZ.bus.connect(K.dry);
-        TZ.send = K.ac.createGain();
-        TZ.send.gain.value = 1;
-        TZ.send.connect(TZ.bus);
-        TZ.send.connect(K.master);
-        TZ.next = t + 0.05;
-        TZ.i = 0;
-        TZ.timer = setInterval(tsched, 25);
-        tsched();
-      } else if (k <= 0 && TZ.timer) {
-        clearInterval(TZ.timer);
-        TZ.timer = null;
-        const b = TZ.bus,
-          t = K.ac.currentTime;
-        b.gain.cancelScheduledValues(t);
-        b.gain.setValueAtTime(b.gain.value, t);
-        b.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
-        setTimeout(() => {
-          b.disconnect();
-          TZ.send.disconnect();
-        }, 600);
-      }
-    };
     return {
       storage: "aw-mute",
       // One music theme per band (THEME[group].music), played on every slide of the band, header included.
@@ -32954,7 +32792,6 @@
         },
       },
       extend: () => ({
-        techno,
         // break timer (runtime `timer`): a mechanical tick-tock and a Casio-style alarm. They use play, not cue, so they
         // sound minutes after the last slide change, and they go to the K.dry bus: an echo would blur the beat.
         clock: (() => {

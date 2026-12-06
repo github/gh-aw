@@ -894,6 +894,7 @@ async function main({ prepareForCustomMasking = false, additionalDirectories = [
     const optFiles = findFiles(`${process.env.RUNNER_TEMP}/gh-aw`, targetExtensions);
     const additionalFiles = new Set(additionalDirectories.flatMap(dir => findFiles(dir, null)));
     const files = [...new Set([...tmpFiles, ...optFiles, ...additionalFiles])];
+    const structuralSnapshot = path.join(process.env.RUNNER_TEMP || "", "gh-aw/structural-diff-input/snapshots.json");
     // Collect before built-in/custom redaction or bootstrap removes mask commands.
     // Only sanitized sources cross the job boundary, never the raw mask values.
     const masks = new Set(getOTLPSecretValues());
@@ -978,7 +979,11 @@ async function main({ prepareForCustomMasking = false, additionalDirectories = [
     // Process each file
     for (const file of files) {
       if (processedCheckpointFiles.has(file) || (rejectedCheckpointBundle && file.startsWith(rejectedCheckpointBundle + path.sep))) continue;
-      processFile(file, secretValues, maskedValues, prepareForCustomMasking, additionalFiles.has(file));
+      const redactionCount = processFile(file, secretValues, maskedValues, prepareForCustomMasking, additionalFiles.has(file));
+      if (file === structuralSnapshot && redactionCount > 0) {
+        fs.unlinkSync(file);
+        core.warning("Removed structural diff snapshots after secret redaction modified source");
+      }
     }
   } catch (error) {
     core.setFailed(`${ERR_VALIDATION}: Secret redaction failed: ${getErrorMessage(error)}`);

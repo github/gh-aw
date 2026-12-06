@@ -1,0 +1,170 @@
+//go:build !integration
+
+package workflow
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/github/gh-aw/pkg/parser"
+	"github.com/stretchr/testify/require"
+)
+
+func TestSourceOnlyCallWorkflowImportedConstants(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "defaults.md"), []byte("---\nconstants:\n  trigger: &trigger workflow_call\n  value: &value hello\n---\n"), 0o600))
+	target := filepath.Join(dir, "worker.md")
+	source := "---\nimports: [defaults.md]\non:\n  workflow_call:\n    inputs:\n      message: {type: string, default: *value}\n---\nWorker.\n"
+	require.NoError(t, os.WriteFile(target, []byte(source), 0o600))
+	c := NewAuthorizationVerificationCompiler(root)
+	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CallWorkflow: &CallWorkflowConfig{Workflows: []string{"worker"}}}}
+	caller := filepath.Join(dir, "caller.md")
+	require.NoError(t, c.validateCallWorkflow(data, caller))
+	inputs, err := extractMDWorkflowCallInputs(target, c.getSharedImportCache())
+	require.NoError(t, err)
+	require.Equal(t, "hello", inputs["message"].(map[string]any)["default"])
+	tools, err := generateDynamicTools(data, caller, c.getSharedImportCache())
+	require.NoError(t, err)
+	require.NotEmpty(t, tools)
+	job, err := c.buildCallWorkflowJob(data, "worker", caller)
+	require.NoError(t, err)
+	require.Contains(t, job.With, "message")
+	require.Contains(t, c.getSharedImportCache().ResolvedLocalFiles(), filepath.Join(dir, "defaults.md"))
+
+	require.NoError(t, os.WriteFile(target, []byte("---\nimports: [defaults.md]\non: *trigger\n---\n"), 0o600))
+	hasCall, err := mdHasWorkflowCall(target, c.getSharedImportCache())
+	require.NoError(t, err)
+	require.True(t, hasCall)
+	require.NoError(t, c.validateCallWorkflow(data, caller))
+}
+
+func TestTargetReadersRespectImportPolicy(t *testing.T) {
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	root := t.TempDir()
+	dir := filepath.Join(root, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	target := filepath.Join(dir, "worker.md")
+	caller := filepath.Join(dir, "caller.md")
+	source := "---\nimports: [owner/repo/defaults.md@" + sha + "]\non:\n  workflow_dispatch:\n    inputs:\n      gh_aw_continuation: {type: string, default: *value}\ntools:\n  work-queue: {worker: true}\n---\nWorker.\n"
+	require.NoError(t, os.WriteFile(target, []byte(source), 0o600))
+	cache := parser.NewImportCache(root)
+	_, err := cache.Set("owner", "repo", "defaults.md", sha, []byte("---\nconstants:\n  value: &value ''\n---\n"))
+	require.NoError(t, err)
+	cache.SetReadOnly(true)
+	worker, err := mdHasWorkQueueWorker(target, cache)
+	require.NoError(t, err)
+	require.True(t, worker)
+	_, err = extractMDWorkflowDispatchInputs(target, cache)
+	require.NoError(t, err)
+
+	localOnly := parser.NewImportCache(root)
+	localOnly.SetLocalOnlyRoot(root)
+	compiler := NewAuthorizationVerificationCompiler(root)
+	dispatchData := &WorkflowData{SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}}}
+	callData := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CallWorkflow: &CallWorkflowConfig{Workflows: []string{"worker"}}}}
+	readers := map[string]func() error{
+		"dispatch":    func() error { _, err := mdHasWorkflowDispatch(target, localOnly); return err },
+		"call":        func() error { _, err := mdHasWorkflowCall(target, localOnly); return err },
+		"queue":       func() error { _, err := mdHasWorkQueueTools(target, localOnly); return err },
+		"worker":      func() error { _, err := mdHasWorkQueueWorker(target, localOnly); return err },
+		"inputs":      func() error { _, err := extractMDWorkflowDispatchInputs(target, localOnly); return err },
+		"permissions": func() error { _, err := extractPermissionsFromMDFile(target, localOnly); return err },
+		"discovery":   func() error { _, err := discoverWorkQueueWorkers(caller, false, localOnly); return err },
+		"continuation": func() error {
+			_, _, err := resolveRequestContinuationDispatchTarget("worker", caller, localOnly)
+			return err
+		},
+		"continuation worker route":    func() error { _, err := compiler.workQueueWorkerContinuationRoute(target); return err },
+		"compiler dispatch validation": func() error { return compiler.validateDispatchWorkflow(dispatchData, caller) },
+		"compiler call validation":     func() error { return compiler.validateCallWorkflow(callData, caller) },
+		"call job":                     func() error { _, err := compiler.buildCallWorkflowJob(callData, "worker", caller); return err },
+		"dispatch mapping":             func() error { return populateDispatchWorkflowFiles(dispatchData, caller, localOnly) },
+		"dynamic tools": func() error {
+			_, err := generateToolsMetaJSON(dispatchData, caller, localOnly)
+			return err
+		},
+		"call dynamic tools": func() error { _, err := generateToolsMetaJSON(callData, caller, localOnly); return err },
+	}
+	for name, read := range readers {
+		t.Run(name, func(t *testing.T) {
+			require.ErrorContains(t, read(), "protected verification requires local dependency inputs")
+		})
+	}
+	missing := parser.NewImportCache(t.TempDir())
+	missing.SetReadOnly(true)
+	_, err = extractMDWorkflowDispatchInputs(target, missing)
+	require.ErrorContains(t, err, "is not cached")
+}
+
+func TestWorkerContinuationRouteRejectsMalformedConfiguration(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "worker.md")
+	require.NoError(t, os.WriteFile(path, []byte("---\nsafe-outputs:\n  request-continuation:\n    route: invalid\n---\n"), 0o600))
+	_, err := NewAuthorizationVerificationCompiler(root).workQueueWorkerContinuationRoute(path)
+	require.Error(t, err)
+}
+
+func TestDispatchMappingSkipsSourceWithoutClaimInput(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	target := filepath.Join(dir, "worker")
+	require.NoError(t, os.WriteFile(target+".md", []byte("---\nimports: [owner/repo/defaults.md@0123456789abcdef0123456789abcdef01234567]\non: workflow_dispatch\n---\n"), 0o600))
+	require.NoError(t, os.WriteFile(target+".lock.yml", []byte("on:\n  workflow_dispatch:\n    inputs:\n      aw_context: {type: string}\n"), 0o600))
+	data := &WorkflowData{
+		Tools:       map[string]any{"work-queue": true},
+		SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}},
+	}
+	c := NewAuthorizationVerificationCompiler(root)
+	require.NoError(t, populateDispatchWorkflowFiles(data, filepath.Join(dir, "caller.md"), c.getSharedImportCache()))
+	require.Equal(t, []string{"worker"}, data.SafeOutputs.DispatchWorkflow.AwContextWorkflows)
+	require.Empty(t, data.SafeOutputs.DispatchWorkflow.WorkQueueWorkflows)
+}
+
+func TestEarlyFrontmatterUsesCompilerImportPolicy(t *testing.T) {
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	root := t.TempDir()
+	path := filepath.Join(root, "workflow.md")
+	source := "---\nimports: [owner/repo/defaults.md@" + sha + "]\non: *trigger\n---\nPrompt.\n"
+	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+	c := NewCompiler()
+	c.gitRoot = root
+	c.SetReadOnly(true)
+	_, err := c.parseStringFrontmatter(source, path)
+	require.ErrorContains(t, err, "is not cached")
+	_, _, _, _, _, err = c.readAndParseFrontmatter(path)
+	require.ErrorContains(t, err, "is not cached")
+	verification := NewAuthorizationVerificationCompiler(root)
+	_, err = verification.parseStringFrontmatter(source, path)
+	require.ErrorContains(t, err, "protected verification requires local dependency inputs")
+	_, _, _, _, _, err = verification.readAndParseFrontmatter(path)
+	require.ErrorContains(t, err, "protected verification requires local dependency inputs")
+	c.SetReadOnly(false)
+	_, err = c.getSharedImportCache().Set("owner", "repo", "defaults.md", sha, []byte("---\nconstants:\n  trigger: &trigger push\n---\n"))
+	require.NoError(t, err)
+	c.SetReadOnly(true)
+	_, _, _, _, result, err := c.readAndParseFrontmatter(path)
+	require.NoError(t, err)
+	require.Equal(t, "push", result.Frontmatter["on"])
+	_, err = verification.parseStringFrontmatter(source, path)
+	require.ErrorContains(t, err, "protected verification requires local dependency inputs")
+}
+
+func TestResolveEffectiveEngineIDImportedConstants(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "workflow.md")
+	require.NoError(t, os.WriteFile(filepath.Join(root, "defaults.md"), []byte("---\nconstants:\n  engine: &engine copilot\n---\n"), 0o600))
+	source := "---\nimports: [defaults.md]\non: workflow_dispatch\nengine: *engine\n---\nPrompt.\n"
+	c := NewAuthorizationVerificationCompiler(root)
+	id, err := c.ResolveEffectiveEngineID(source, path)
+	require.NoError(t, err)
+	require.Equal(t, "copilot", id)
+	require.Contains(t, c.getSharedImportCache().ResolvedLocalFiles(), filepath.Join(root, "defaults.md"))
+
+	remote := "---\nimports: [owner/repo/defaults.md@0123456789abcdef0123456789abcdef01234567]\non: workflow_dispatch\nengine: *engine\n---\nPrompt.\n"
+	_, err = c.ResolveEffectiveEngineID(remote, path)
+	require.ErrorContains(t, err, "protected verification requires local dependency inputs")
+}

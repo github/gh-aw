@@ -13,6 +13,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestInlinePromptImportsStripConstantReferences(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(root, 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "shared.md"), []byte("---\nimports: [defaults.md]\nenv: {MODEL: *model}\n---\nShared prompt.\n"), 0600))
+	compiler := NewCompiler()
+	compiler.markdownPath = filepath.Join(root, "agent.md")
+	chunks, _, err := compiler.processOrderedPromptImports(&WorkflowData{
+		InlinedImports: true,
+		PromptImports:  []parser.PromptImportEntry{{ImportPath: ".github/workflows/shared.md"}},
+	})
+	require.NoError(t, err)
+	require.Contains(t, strings.Join(chunks, "\n"), "Shared prompt.")
+	require.NotContains(t, strings.Join(chunks, "\n"), "MODEL")
+}
+
 func TestPromptImportRereadsRetainResolvedBase(t *testing.T) {
 	for _, ordered := range []bool{false, true} {
 		mode := map[bool]string{false: "legacy", true: "ordered"}[ordered]

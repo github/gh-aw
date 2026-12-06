@@ -39,12 +39,16 @@ func loadTypeScriptLSPPins() (version, manifestSHA256, lockSHA256 string, err er
 	return version, fmt.Sprintf("%x", sha256.Sum256(manifest)), fmt.Sprintf("%x", sha256.Sum256(lock)), nil
 }
 
-func generateTypeScriptLSPInstallStep() GitHubActionStep {
+func generateTypeScriptLSPInstallStep(pin *lspReleasePin) GitHubActionStep {
+	command := fmt.Sprintf(`          bash "%s/install_typescript_lsp.sh" %s %s`, SetupActionDestinationShell, typescriptLSPManifestSHA256, typescriptLSPLockSHA256)
+	if pin != nil {
+		command += " " + pin.Version + " " + pin.SHA256
+	}
 	return GitHubActionStep{
 		"      - name: Install TypeScript LSP dependencies",
 		"        shell: bash",
 		"        run: |",
-		fmt.Sprintf(`          bash "%s/install_typescript_lsp.sh" %s %s`, SetupActionDestinationShell, typescriptLSPManifestSHA256, typescriptLSPLockSHA256),
+		command,
 	}
 }
 

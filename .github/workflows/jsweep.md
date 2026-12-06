@@ -21,6 +21,10 @@ imports:
   - shared/otlp.md
   - shared/reporting.md
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   cli-proxy: true
   github:
     mode: local
@@ -28,16 +32,19 @@ tools:
   edit:
   bash: ["*"]
   cache-memory: true
-lsp:
-  typescript:
-    command: typescript-language-server
-    args: ["--stdio"]
-    fileExtensions:
-      ".js": javascript
-      ".cjs": javascript
-      ".mjs": javascript
-      ".ts": typescript
-      ".tsx": typescriptreact
+  lsp:
+    languages: [javascript, typescript]
+    mcp: true
+    servers:
+      typescript:
+        command: typescript-language-server
+        args: ["--stdio"]
+        fileExtensions:
+          ".js": javascript
+          ".cjs": javascript
+          ".mjs": javascript
+          ".ts": typescript
+          ".tsx": typescriptreact
 steps:
   - name: Install Node.js dependencies
     working-directory: actions/setup/js

@@ -145,6 +145,26 @@ animation: morph
 devices: annotation, direct-labels, reference-line
 continuity: redraws the eight runs of #feature-data-story to compare encodings
 
+### Meet the crew {#feature-crew}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+An illustrative crew of maintainers, community contributors and agents, drawn as mascots and engine bubbles, with a maintainer directing the agents and ring colours keying what each one works on.
+
+#### Keywords
+
+crew, teams, aw.crew, people, mascots, maintainers, community, contributors, agents, engines, host, legend, rings, bubbles
+
+#### Captions
+
+- Who builds a project like this? Meet the crew.
+- Maintainers and community contributors work side by side with agents.
+- A maintainer directs the agents and reviews their work.
+
 ### Build with the skill {#build-with-the-skill}
 
 #### Summary
@@ -266,7 +286,7 @@ Band music and named in-slide sounds are lists of voice events that the runtime 
 
 #### Keywords
 
-sound, synth, CracktroDeck.synth, voice events, bell, pad, osc, music, mute, M key
+sound, synth, CracktroDeck.synth, voice events, bell, pad, osc, music, mute, M key, techno, techno bed, beat
 
 #### Captions
 

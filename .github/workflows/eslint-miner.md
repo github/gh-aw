@@ -19,20 +19,23 @@ engine:
 max-tool-denials: 3
 concurrency:
   job-discriminator: ${{ github.run_id }}
-lsp:
-  typescript:
-    command: typescript-language-server
-    args: ["--stdio"]
-    fileExtensions:
-      ".ts": typescript
-      ".js": javascript
-      ".cjs": javascript
-      ".mjs": javascript
 network:
   allowed:
     - defaults
     - node
 tools:
+  lsp:
+    languages: [javascript, typescript]
+    mcp: true
+    servers:
+      typescript:
+        command: typescript-language-server
+        args: ["--stdio"]
+        fileExtensions:
+          ".ts": typescript
+          ".js": javascript
+          ".cjs": javascript
+          ".mjs": javascript
   work-queue:
     require-assignment: true
     worker: true

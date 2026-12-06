@@ -13,6 +13,7 @@ declare namespace CracktroDeck {
     evidence?: Evidence;
     key?: string;
     under?: string;
+    /** Built-in techno bed level, 0..1 (tempo 128 → 146 BPM and layers); it rolls across slides until one without it. */
     techno?: number;
     enter?(direction: number): void;
     tick?(time: number): void;
@@ -146,6 +147,7 @@ declare namespace CracktroDeck {
     readonly muted: boolean;
     toggle(): boolean;
     cut(): void;
+    /** Built-in Berlin techno bed (CracktroDeck.synth): level 0..1 sets tempo and layers, 0 fades it out; silent while muted or under a skin with `music: false`. */
     techno(level: number): void;
     slide(direction: number, music: string | undefined, shift: number): void;
     touch(): void;
@@ -231,7 +233,7 @@ declare namespace CracktroDeck {
     whoosh?: boolean;
     /** Button-click feedback per kind (event lists or `(t, kind)` functions, played on the ui bus; a missing kind uses `press`), or false for none. Default: a soft tick, toggles blip up or down. */
     ui?: false | Partial<Record<SynthUiKind, SynthBody>>;
-    /** Extra or replacement methods (e.g. `techno`, `clock`) built from the voice kit. */
+    /** Extra or replacement methods (e.g. `clock`, or a custom `techno` bed) built from the voice kit. */
     extend?(kit: SynthKit, sound: Sound): Record<string, any>;
   }
 
@@ -684,8 +686,27 @@ declare namespace CracktroDeck {
     colors?: readonly string[];
   }
 
+  interface AwCrewGroup {
+    name: string;
+    /** Box (or row tag) and default ring colour (default #4493f8). */
+    color?: string;
+    members: readonly AwCrewMember[];
+    /** The group's lead, drawn as a chip under the group name (resolved through `aw.who`). */
+    host?: AwWho;
+    /** Caption above the host's label (default "Hosted by"). */
+    hostLabel?: string;
+    /** Clusters: bubble columns in the box (default half the members, at most 4), e.g. the member count for one row. */
+    cols?: number;
+  }
+
   interface AwCrewOptions {
-    groups: readonly { name: string; color?: string; members: readonly AwCrewMember[] }[];
+    groups: readonly AwCrewGroup[];
+    /** `clusters` (default): one tinted box per group, side by side; `rows`: one labelled row per group, top to bottom. */
+    layout?: "clusters" | "rows";
+    /** Clusters: consecutive one-person groups share a column, stacked (default false). */
+    stack?: boolean;
+    /** Key for member ring colours, drawn above the top right corner. */
+    legend?: readonly { label: string; color: string }[];
     /** Size of the visual (default 1680x620), gap between group boxes (36) and the largest cell (210). */
     width?: number;
     height?: number;
