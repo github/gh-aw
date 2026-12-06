@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { main, parseConfig, renderPrompt, resolvePromptFile } from "./create_prompt.cjs";
+import { main, parseConfig, renderPrompt, resolveCheckoutBindings, resolvePromptFile } from "./create_prompt.cjs";
 import { main as interpolatePrompt } from "./interpolate_prompt.cjs";
 import substitutePlaceholders from "./substitute_placeholders.cjs";
 
@@ -80,6 +80,66 @@ describe("create_prompt", () => {
     await main(core);
     expect(core.debug.mock.calls).toEqual([['system_prompt: {"event":"render_failed","reason":"invalid_feature_json"}']]);
     expect(core.setFailed.mock.calls).toEqual([["ERR_CONFIG: ERR_PARSE: Cannot decode AW system prompt features as JSON"]]);
+  });
+
+  it.each(["eager", "lazy"])("renders explicitly bound checkout expressions in %s mode", async mode => {
+    const setupRoot = path.join(tempDir, "gh-aw");
+    fs.mkdirSync(setupRoot);
+    fs.cpSync(path.join(__dirname, "../md"), path.join(setupRoot, "prompts"), { recursive: true });
+    fs.writeFileSync(path.join(setupRoot, "aw_info.json"), "{}");
+    const features = {
+      checkouts: [
+        {
+          repository: "${{ inputs.repo }}",
+          "repository-env": "GH_AW_SYSTEM_PROMPT_CHECKOUT_0_REPOSITORY",
+          path: "repos/${{ inputs.dir }}",
+          "path-env": "GH_AW_SYSTEM_PROMPT_CHECKOUT_0_PATH",
+          fetch: ["main", "${{ inputs.ref }}", "refs/${{ inputs.other }}"],
+          "fetch-env": ["", "GH_AW_SYSTEM_PROMPT_CHECKOUT_0_FETCH_1", "GH_AW_SYSTEM_PROMPT_CHECKOUT_0_FETCH_2"],
+        },
+        { repository: "owner/literal", path: "literal", fetch: ["stable"] },
+      ],
+      "safe-outputs": { tools: { report_incomplete: null } },
+    };
+    Object.assign(process.env, {
+      RUNNER_TEMP: tempDir,
+      GITHUB_WORKSPACE: tempDir,
+      GITHUB_REPOSITORY: "owner/workflow",
+      GH_AW_PROMPT: path.join(setupRoot, "aw-prompts/prompt.txt"),
+      GH_AW_PROMPT_CONFIG: '{"items":[]}',
+      GH_AW_SYSTEM_PROMPT_FEATURES: Buffer.from(JSON.stringify(features)).toString("base64"),
+      GH_AW_SYSTEM_PROMPT_MODE: mode,
+      GH_AW_SYSTEM_PROMPT_ISOLATION: "pi-bare-awf-docker",
+      GH_AW_SYSTEM_PROMPT_CHECKOUT_0_REPOSITORY: "owner/resolved",
+      GH_AW_SYSTEM_PROMPT_CHECKOUT_0_PATH: "repos/resolved",
+      GH_AW_SYSTEM_PROMPT_CHECKOUT_0_FETCH_1: "release",
+      GH_AW_SYSTEM_PROMPT_CHECKOUT_0_FETCH_2: "refs/other",
+    });
+    const stage = file => (String(file).startsWith("/tmp/gh-aw/") ? path.join(setupRoot, String(file).slice("/tmp/gh-aw/".length)) : file);
+    for (const method of ["mkdirSync", "writeFileSync", "readFileSync", "lstatSync"]) {
+      const original = fs[method];
+      vi.spyOn(fs, method).mockImplementation((file, ...args) => original(stage(file), ...args));
+    }
+    await main(core);
+    expect(core.setFailed).not.toHaveBeenCalled();
+    await interpolatePrompt();
+    const context = mode === "eager" ? fs.readFileSync(path.join(setupRoot, "aw-prompts/system.txt"), "utf8") : fs.readFileSync(path.join(setupRoot, "system-prompt-handoff/skills/aw-github-context/SKILL.md"), "utf8");
+    expect(context).toContain(`\`owner/resolved\` at \`${tempDir}/repos/resolved\``);
+    expect(context).toContain("additional refs: main, release, refs/other");
+    expect(context).toContain(`\`owner/literal\` at \`${tempDir}/literal\``);
+    expect(context).toContain("additional refs: stable");
+    expect(context).not.toContain("inputs.repo");
+    const safe = mode === "eager" ? context : fs.readFileSync(path.join(setupRoot, "system-prompt-handoff/skills/aw-safe-outputs/SKILL.md"), "utf8");
+    expect(safe).toContain("report_incomplete");
+    expect(safe).not.toContain("create_report_incomplete_issue");
+  });
+
+  it("does not expand unbound literals or recursively expand binding values", () => {
+    const features = { checkouts: [{ repository: "${{ inputs.literal }}", path: "$HOME", fetch: ["${{ inputs.literal }}", "old"], "fetch-env": ["", "GH_AW_SYSTEM_PROMPT_CHECKOUT_0_FETCH_1"] }] };
+    resolveCheckoutBindings(features, { GH_AW_SYSTEM_PROMPT_CHECKOUT_0_FETCH_1: "${{ inputs.nested }}" });
+    expect(features.checkouts[0]).toMatchObject({ repository: "${{ inputs.literal }}", path: "$HOME", fetch: ["${{ inputs.literal }}", "${{ inputs.nested }}"] });
+    expect(() => resolveCheckoutBindings({ checkouts: [{ "path-env": "HOME" }] }, { HOME: "secret" })).toThrow("Missing or invalid");
+    expect(() => resolveCheckoutBindings({ checkouts: [{ "path-env": "GH_AW_SYSTEM_PROMPT_CHECKOUT_0_PATH" }] }, {})).toThrow("Missing or invalid");
   });
 
   afterEach(() => {

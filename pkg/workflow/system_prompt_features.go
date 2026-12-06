@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -104,13 +105,30 @@ func (c *Compiler) systemPromptFeatures(data *WorkflowData) map[string]any {
 		features["mcp-cli"] = cliServers
 	}
 	var checkouts []map[string]any
-	for _, checkout := range data.CheckoutConfigs {
+	for index, checkout := range data.CheckoutConfigs {
 		if checkout != nil {
-			checkouts = append(checkouts, map[string]any{
+			projected := map[string]any{
 				"repository": checkout.Repository, "path": checkout.Path, "multi": checkout.Multi,
 				"wiki": checkout.Wiki, "current": checkout.Current, "fetch-depth": checkout.FetchDepth,
 				"fetch": checkout.Fetch, "sparse": checkout.SparseCheckout != "",
-			})
+			}
+			for field, value := range map[string]string{"repository": checkout.Repository, "path": checkout.Path} {
+				if containsExpression(value) {
+					projected[field+"-env"] = systemPromptCheckoutEnv(index, field, -1)
+				}
+			}
+			fetchEnv := make([]string, len(checkout.Fetch))
+			hasFetchEnv := false
+			for refIndex, ref := range checkout.Fetch {
+				if containsExpression(ref) {
+					fetchEnv[refIndex] = systemPromptCheckoutEnv(index, "fetch", refIndex)
+					hasFetchEnv = true
+				}
+			}
+			if hasFetchEnv {
+				projected["fetch-env"] = fetchEnv
+			}
+			checkouts = append(checkouts, projected)
 		}
 	}
 	features["checkouts"] = checkouts
@@ -185,6 +203,9 @@ func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
 	}
 	tools := make(map[string]any)
 	for name, builder := range handlerRegistry {
+		if name == "create_report_incomplete_issue" {
+			continue
+		}
 		if handler := builder(config); handler != nil {
 			tools[name] = handler["max"]
 		}
@@ -229,9 +250,34 @@ func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
 	}
 }
 
+func systemPromptCheckoutEnv(index int, field string, refIndex int) string {
+	name := fmt.Sprintf("GH_AW_SYSTEM_PROMPT_CHECKOUT_%d_%s", index, strings.ToUpper(field))
+	if refIndex >= 0 {
+		name += fmt.Sprintf("_%d", refIndex)
+	}
+	return name
+}
+
 func (c *Compiler) emitSystemPromptFeatures(yaml *strings.Builder, data *WorkflowData, mode string, featureJSON string) {
 	writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MODE", mode)
 	writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_FEATURES", featureJSON)
+	for index, checkout := range data.CheckoutConfigs {
+		if checkout == nil {
+			continue
+		}
+		for _, field := range []struct{ name, value string }{
+			{"repository", checkout.Repository}, {"path", checkout.Path},
+		} {
+			if containsExpression(field.value) {
+				writeYAMLEnv(yaml, "          ", systemPromptCheckoutEnv(index, field.name, -1), field.value)
+			}
+		}
+		for refIndex, ref := range checkout.Fetch {
+			if containsExpression(ref) {
+				writeYAMLEnv(yaml, "          ", systemPromptCheckoutEnv(index, "fetch", refIndex), ref)
+			}
+		}
+	}
 	if lazySystemPromptSupported(data) {
 		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", "pi-bare-awf-docker")
 	}

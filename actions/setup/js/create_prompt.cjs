@@ -236,6 +236,35 @@ function renderContinuationRequest(payload) {
 }
 
 /**
+ * Resolve only compiler-declared checkout fields, never arbitrary feature text.
+ * @param {any} features
+ * @param {NodeJS.ProcessEnv} env
+ */
+function resolveCheckoutBindings(features, env) {
+  if (!features || typeof features !== "object" || Array.isArray(features)) return;
+  const resolve = (/** @type {string} */ name, /** @type {string} */ suffix) => {
+    if (typeof name !== "string" || !new RegExp(`^GH_AW_SYSTEM_PROMPT_CHECKOUT_\\d+_${suffix}$`).test(name) || !Object.hasOwn(env, name)) {
+      throw new Error(`${ERR_CONFIG}: Missing or invalid system prompt checkout binding`);
+    }
+    return env[name] ?? "";
+  };
+  for (const checkout of features.checkouts || []) {
+    for (const field of ["repository", "path"]) {
+      const name = checkout[`${field}-env`];
+      if (name !== undefined) checkout[field] = resolve(name, field.toUpperCase());
+    }
+    if (checkout["fetch-env"] !== undefined) {
+      if (!Array.isArray(checkout.fetch) || !Array.isArray(checkout["fetch-env"]) || checkout.fetch.length !== checkout["fetch-env"].length) {
+        throw new Error(`${ERR_CONFIG}: Invalid system prompt checkout fetch bindings`);
+      }
+      checkout["fetch-env"].forEach((/** @type {string} */ name, /** @type {number} */ index) => {
+        if (name) checkout.fetch[index] = resolve(name, `FETCH_${index}`);
+      });
+    }
+  }
+}
+
+/**
  * @param {typeof import('@actions/core')} core - GitHub Actions core library
  * @returns {Promise<void>}
  */
@@ -276,6 +305,7 @@ async function main(core) {
         debug('system_prompt: {"event":"render_failed","reason":"invalid_feature_json"}');
         throw new Error(`${ERR_PARSE}: Cannot decode AW system prompt features as JSON`, { cause });
       }
+      resolveCheckoutBindings(features, process.env);
       const rendered = renderSystemPrompt(features, process.env, { mode, promptsDir, payload, debug });
       if (rendered.unresolved.length) throw new Error(`Unresolved AW system template variables (${rendered.unresolved.length}); check packaged prompt resources`);
       if (mode === "lazy") core.setOutput("system_prompt_manifest_sha256", writeBundle(HANDOFF_DIR, rendered));
@@ -321,4 +351,4 @@ async function main(core) {
   }
 }
 
-module.exports = { main, parseConfig, renderPrompt, renderContinuationRequest, resolvePromptFile };
+module.exports = { main, parseConfig, renderPrompt, renderContinuationRequest, resolvePromptFile, resolveCheckoutBindings };

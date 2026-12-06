@@ -248,6 +248,13 @@ describe("writeInlineSkills", () => {
     }
   });
 
+  it("allows the AW namespace for legacy workflows and reserves it for opted-in workflows", () => {
+    const content = "Main.\n\n" + skillMarker("aw-xpia") + "\nLegacy skill.";
+    expect(() => writeInlineSkills(content, tmpDir, tmpDir, "copilot", undefined, true)).toThrow("reserved for AW");
+    expect(writeInlineSkills(content, tmpDir)).toBe("Main.");
+    expect(fs.readFileSync(path.join(tmpDir, ".github/skills/aw-xpia/SKILL.md"), "utf8")).toContain("Legacy skill.");
+  });
+
   it("returns original content unchanged when no markers present", () => {
     const content = "# Workflow\n\nNo skills here.";
     const result = writeInlineSkills(content, tmpDir);

@@ -297,15 +297,16 @@ function getEngineSkillTarget(engineId) {
  * @param {string} [engineId] - The engine ID (e.g. "claude", "copilot").
  *   Defaults to "copilot" behavior when omitted.
  * @param {(content: string, target?: string) => string} [restoreValues] - Restore literal context after parsing author-owned metadata
+ * @param {boolean} [reserveAwNames] - Reserve the AW skill namespace for opted-in system prompts.
  * @returns {string} Main content with skill sections removed.
  */
-function writeInlineSkills(content, workspaceDir, skillsBaseDir, engineId, restoreValues = content => content) {
+function writeInlineSkills(content, workspaceDir, skillsBaseDir, engineId, restoreValues = content => content, reserveAwNames = false) {
   const { mainContent, skills } = extractInlineSkills(content);
 
   if (skills.length === 0) {
     return content;
   }
-  if (skills.some(skill => skill.name.startsWith("aw-"))) {
+  if (reserveAwNames && skills.some(skill => skill.name.startsWith("aw-"))) {
     throw new Error("Inline skill names beginning with aw- are reserved for AW");
   }
 

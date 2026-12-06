@@ -4,6 +4,8 @@ package workflow
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -11,6 +13,44 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestPiSystemPromptSetupFailsClosed(t *testing.T) {
+	data := &WorkflowData{
+		Features:           map[string]any{"system-prompt": "lazy"},
+		EngineConfig:       &EngineConfig{ID: "pi", Bare: true},
+		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+	}
+	require.True(t, lazySystemPromptSupported(data))
+	for _, tc := range []struct {
+		name, setup, runtime string
+		launched             bool
+	}{
+		{"model failure", "false && ", "true", false},
+		{"runtime failure", "true && ", "false", false},
+		{"success", "true && ", "true", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			command := NewPiEngine().buildPiCommand(data, "pi", nil, tc.setup, false)
+			_, command, found := strings.Cut(command, tc.setup)
+			require.True(t, found)
+			runtime := fmt.Sprintf(`%s "%s/pi_runtime.cjs"`, nodeRuntimeResolutionCommand, SetupActionDestinationShell)
+			require.Contains(t, command, runtime)
+			command = strings.Replace(command, runtime, tc.runtime, 1)
+			command, _, found = strings.Cut(command, "cat /tmp/gh-aw/aw-prompts/user.txt")
+			require.True(t, found)
+			cmd := exec.Command("bash", "-c", tc.setup+command+`printf launched`)
+			cmd.Env = append(os.Environ(), "GH_AW_SYSTEM_PROMPT_MODE=lazy", "RUNNER_TEMP=/runner")
+			output, err := cmd.CombinedOutput()
+			if tc.launched {
+				require.NoError(t, err, string(output))
+				assert.Equal(t, "launched", string(output))
+			} else {
+				require.Error(t, err)
+				assert.NotContains(t, string(output), "launched")
+			}
+		})
+	}
+}
 
 func TestNewPiEngine(t *testing.T) {
 	engine := NewPiEngine()

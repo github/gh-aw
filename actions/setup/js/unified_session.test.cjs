@@ -1315,6 +1315,17 @@ describe("Unified conclusion session", () => {
     expect(collectUnifiedSession({ rootDir: root }).events.find(event => event.type === "workflow.info").data.systemPromptMode).toBe("lazy");
   });
 
+  it("ignores an agent-claimed mode when the live activation has no mode", async () => {
+    delete process.env.GH_AW_RESOLVED_SYSTEM_PROMPT_MODE;
+    write("runtime/aw_info.json", { run_id: 123, systemPromptMode: "lazy", system_prompt_mode: "lazy" });
+    global.core.summary = { addDetails: vi.fn(), write: vi.fn().mockResolvedValue(undefined) };
+    process.env.GITHUB_STEP_SUMMARY = path.join(root, "step-summary.md");
+    await main({ rootDir: root, jobDurations: {} });
+    const events = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
+    expect(events.find(event => event.type === "workflow.info").data.systemPromptMode).toBeUndefined();
+    expect(collectUnifiedSession({ rootDir: root }).events.find(event => event.type === "workflow.info").data.systemPromptMode).toBe("lazy");
+  });
+
   it.each(["aw_info.json", "activation/aw_info.json", "runtime/aw_info.json"])("reconciles reused successful activation from %s at the live conclusion boundary, not offline replay", async metadataPath => {
     const workflowId = "org/repo/.github/workflows/worker.lock.yml@refs/heads/main";
     const callerWorkflowRef = "org/parent/.github/workflows/caller.yml@refs/heads/main";

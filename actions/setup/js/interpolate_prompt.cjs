@@ -230,7 +230,7 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
       if (process.env.GH_AW_SYSTEM_PROMPT_MODE === "lazy") throw new Error("Lazy system prompts do not yet support inline skills");
       const beforeExtraction = content.length;
       const engineId = process.env.GH_AW_ENGINE_ID || "";
-      content = writeInlineSkills(content, workspaceDir, artifactRoot, engineId, restoreArtifact);
+      content = writeInlineSkills(content, workspaceDir, artifactRoot, engineId, restoreArtifact, process.env.GH_AW_SYSTEM_PROMPT_MODE !== undefined);
       const afterExtraction = content.length;
       core.info(`Inline skills extracted and written`);
       core.info(`Content length change: ${beforeExtraction} -> ${afterExtraction} (${afterExtraction > beforeExtraction ? "+" : ""}${afterExtraction - beforeExtraction})`);

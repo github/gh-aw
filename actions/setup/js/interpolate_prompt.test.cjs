@@ -557,6 +557,22 @@ describe("interpolate_prompt", () => {
           expect(finalUser).toContain("Task");
           expect(fs.readFileSync(promptPath, "utf8")).toBe(finalSystem + finalUser);
         }),
+        it.each([
+          ["legacy", false],
+          ["eager", true],
+        ])("enforces the AW skill namespace for %s interpolation", async (mode, reserved) => {
+          if (reserved) process.env.GH_AW_SYSTEM_PROMPT_MODE = mode;
+          else delete process.env.GH_AW_SYSTEM_PROMPT_MODE;
+          const artifactRoot = path.join(tmpDir, "artifacts");
+          fs.writeFileSync(promptPath, "## skill: `aw-xpia`\nSkill body\n");
+          await main({ artifactRoot });
+          if (reserved) {
+            expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining("reserved for AW"));
+          } else {
+            expect(core.setFailed).not.toHaveBeenCalled();
+            expect(fs.existsSync(path.join(artifactRoot, ".github/skills/aw-xpia/SKILL.md"))).toBe(true);
+          }
+        }),
         it.each(["agent", "skill"])("rejects a lazy-mode inline %s from a runtime import before registration", async kind => {
           const artifactRoot = path.join(tmpDir, "artifacts");
           process.env.GH_AW_SYSTEM_PROMPT_MODE = "lazy";

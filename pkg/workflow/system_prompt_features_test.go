@@ -74,3 +74,41 @@ func TestSystemPromptModeRejectsInvalidLiteral(t *testing.T) {
 	_, err = os.Stat(strings.TrimSuffix(workflowPath, ".md") + ".lock.yml")
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
+
+func TestSystemPromptCheckoutBindings(t *testing.T) {
+	data := &WorkflowData{CheckoutConfigs: []*CheckoutConfig{
+		nil,
+		{Repository: "${{ inputs.repo }}", Path: "repos/${{ inputs.dir }}", Fetch: []string{"main", "${{ inputs.ref }}", "refs/${{ inputs.other }}"}},
+		{Repository: "owner/literal", Path: "literal", Fetch: []string{"stable"}},
+	}}
+	compiler := NewCompiler()
+	features := compiler.systemPromptFeatures(data)
+	checkouts := features["checkouts"].([]map[string]any)
+	require.Len(t, checkouts, 2)
+	assert.Equal(t, "GH_AW_SYSTEM_PROMPT_CHECKOUT_1_REPOSITORY", checkouts[0]["repository-env"])
+	assert.Equal(t, "GH_AW_SYSTEM_PROMPT_CHECKOUT_1_PATH", checkouts[0]["path-env"])
+	assert.Equal(t, []string{"", "GH_AW_SYSTEM_PROMPT_CHECKOUT_1_FETCH_1", "GH_AW_SYSTEM_PROMPT_CHECKOUT_1_FETCH_2"}, checkouts[0]["fetch-env"])
+	assert.NotContains(t, checkouts[1], "repository-env")
+	assert.NotContains(t, checkouts[1], "path-env")
+	assert.NotContains(t, checkouts[1], "fetch-env")
+
+	var output strings.Builder
+	compiler.emitSystemPromptFeatures(&output, data, "eager", "encoded")
+	var env map[string]string
+	require.NoError(t, yaml.Unmarshal([]byte(output.String()), &env))
+	assert.Equal(t, "${{ inputs.repo }}", env["GH_AW_SYSTEM_PROMPT_CHECKOUT_1_REPOSITORY"])
+	assert.Equal(t, "repos/${{ inputs.dir }}", env["GH_AW_SYSTEM_PROMPT_CHECKOUT_1_PATH"])
+	assert.Equal(t, "${{ inputs.ref }}", env["GH_AW_SYSTEM_PROMPT_CHECKOUT_1_FETCH_1"])
+	assert.Equal(t, "refs/${{ inputs.other }}", env["GH_AW_SYSTEM_PROMPT_CHECKOUT_1_FETCH_2"])
+	assert.NotContains(t, env, "GH_AW_SYSTEM_PROMPT_CHECKOUT_1_FETCH_0")
+	assert.NotContains(t, env, "GH_AW_SYSTEM_PROMPT_CHECKOUT_2_REPOSITORY")
+}
+
+func TestSystemPromptSafeOutputsExcludeDownstreamHandler(t *testing.T) {
+	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{ReportIncomplete: &ReportIncompleteConfig{}}}
+	require.NotNil(t, handlerRegistry["create_report_incomplete_issue"](data.SafeOutputs))
+	features := systemPromptSafeOutputs(data)
+	tools := features["tools"].(map[string]any)
+	assert.Contains(t, tools, "report_incomplete")
+	assert.NotContains(t, tools, "create_report_incomplete_issue")
+}
