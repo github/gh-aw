@@ -30,7 +30,7 @@ The ledger is a `tools.ledger` table named `linkedin-publications`, keyed by `id
 
 `id` (`li-<date>-<concept-slug>`), `date`, `title`, `concept`, `summary`, `keywords`, `related`, `slides`, `link`, `issue` (number or null) and `status` (`proposed` → `published` or `declined`).
 
-Each run starts by syncing status from issues carrying the `<!-- linkedin-proposal: <id> -->` marker. An issue closed as completed means published; closed as not planned means declined. If the ledger is ever lost, these issues remain a fallback record of past concepts.
+Each run matches issues carrying the `<!-- linkedin-proposal: <id> -->` marker (in an inline code span) to ledger entries, binding issue numbers on the next run because issue creation is deferred. An issue closed as completed means published; closed as not planned means declined. If the ledger is ever lost, these issues remain a fallback record of past concepts.
 
 Duplicates are judged by concept, not by slide. A proposal repeats an entry when either:
 

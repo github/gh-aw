@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { loadLayout } from "../build/layout.js";
 import { loadSlides } from "../build/slides.js";
 import { check, contentSlides, decodeView, deepLink, inventory, LEDGER, readLedger, record, select, setStatus, similarity } from "./editorial.mjs";
@@ -95,10 +97,102 @@ describe("selection", () => {
     }
   });
 
+  test("anchors always fit with their complete valid parent chains", () => {
+    const rows = [
+      { id: "firewall", parent: "missing" },
+      { id: "safe-outputs", parent: "threat-detection" },
+      { id: "threat-detection", parent: "safe-outputs" },
+      { id: "cache", parent: "cost" },
+    ];
+    for (let i = 0; i < 50; i++) {
+      for (const max of [1, 2]) {
+        const res = select(items, [], { seed: String(i), min: 1, max, deck: rows });
+        const ids = res.slides.map(s => s.id);
+        assert.ok(ids.includes(res.anchor.id), `${i}: anchor must be included`);
+        assert.ok(!ids.some(id => ["firewall", "safe-outputs", "threat-detection"].includes(id)));
+        assert.ok(ids.length <= max);
+        assert.doesNotThrow(() => deepLink(items, ids, "T", URL_, rows));
+      }
+    }
+  });
+
+  test("reports no valid anchor when every chain is invalid or too long", () => {
+    const only = items.filter(it => ["title", "firewall", "safe-outputs", "finale"].includes(it.id));
+    for (const rows of [
+      [
+        { id: "firewall", parent: "missing" },
+        { id: "safe-outputs", parent: "title" },
+      ],
+      [
+        { id: "firewall", parent: "safe-outputs" },
+        { id: "safe-outputs", parent: "firewall" },
+      ],
+    ]) {
+      const res = select(only, [], { min: 1, max: 1, deck: rows });
+      assert.equal(res.anchor, null);
+      assert.deepEqual(res.slides, []);
+      assert.equal(res.sufficient, false);
+      assert.match(res.warnings.join(" "), /skip the run/);
+    }
+  });
+
+  test("includes transitive parents and excludes chains exceeding the cap", () => {
+    const rows = [
+      { id: "threat-detection", parent: "safe-outputs" },
+      { id: "safe-outputs", parent: "firewall" },
+    ];
+    let sawChain = false;
+    for (let i = 0; i < 100; i++) {
+      const small = select(items, [], { seed: String(i), min: 1, max: 2, related: 0, deck: rows });
+      assert.ok(small.slides.some(s => s.id === small.anchor.id));
+      assert.ok(!small.slides.some(s => s.id === "threat-detection"));
+      const large = select(items, [], { seed: String(i), min: 1, max: 3, related: 0, deck: rows });
+      const ids = large.slides.map(s => s.id);
+      if (ids.includes("threat-detection")) {
+        sawChain = true;
+        assert.ok(ids.includes("safe-outputs") && ids.includes("firewall"));
+        assert.doesNotThrow(() => deepLink(items, ids, "T", URL_, rows));
+      }
+    }
+    assert.ok(sawChain);
+  });
+
+  test("rejects invalid selection bounds", () => {
+    for (const opts of [{ max: 0 }, { max: 13 }, { max: NaN }, { max: 1.5 }, { min: 0 }, { min: 1.5 }, { min: NaN }, { min: 5, max: 4 }]) {
+      assert.throws(() => select(items, [], opts), /must be an integer/);
+    }
+  });
+
   test("reports insufficient material", () => {
     const res = select(items, [], { seed: "x", min: 5 });
     assert.equal(res.sufficient, false);
     assert.match(res.warnings.join(" "), /skip the run/);
+  });
+});
+
+describe("selection CLI", () => {
+  const script = fileURLToPath(new URL("./editorial.mjs", import.meta.url));
+  const run = (...args) => spawnSync(process.execPath, [script, "select", "--ledger", `${script}.missing`, ...args], { encoding: "utf8" });
+
+  test("rejects malformed, out-of-range and inconsistent bounds", () => {
+    for (const flag of ["--min", "--max"]) {
+      for (const value of ["", "0", "-1", "1.5", "1e1", "NaN", "Infinity", "9999999999999999999999", "13"]) {
+        const res = run(flag, value);
+        assert.equal(res.status, 2, `${flag} ${value}: ${res.stderr}`);
+        assert.match(res.stderr, /must be/);
+        assert.equal(res.stdout, "");
+      }
+    }
+    assert.equal(run("--min", "5", "--max", "4").status, 2);
+    assert.equal(run("--max", "2").status, 2, "default minimum must also fit");
+  });
+
+  test("accepts valid bounds", () => {
+    const res = run("--min", "1", "--max", "2", "--seed", "test");
+    assert.equal(res.status, 0, res.stderr);
+    const result = JSON.parse(res.stdout);
+    assert.ok(result.slides.length >= 1 && result.slides.length <= 2);
+    assert.ok(result.slides.some(s => s.id === result.anchor.id));
   });
 });
 

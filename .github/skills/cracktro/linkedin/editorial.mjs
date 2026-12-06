@@ -207,33 +207,43 @@ export const contiguous = (/** @type {number[]} */ idx) => idx.every((x, i) => i
  * @param {{ seed?: string, max?: number, min?: number, related?: number, deck?: DeckRow[] }} [opts]
  */
 export function select(items, ledger, { seed = "", max = 12, min = 4, related = 0.12, deck } = {}) {
+  if (!Number.isSafeInteger(max) || max < 1 || max > 12) throw new Error("max must be an integer from 1 to 12");
+  if (!Number.isSafeInteger(min) || min < 1 || min > max) throw new Error("min must be an integer from 1 to max");
   const { vectors, vector } = corpus(items),
     past = ledger.map(e => vector(conceptTerms(e))),
-    scored = contentSlides(items).map(it => ({ it, novelty: 1 - Math.min(1, Math.max(0, ...past.map(p => cosine(vectors[it.index], p)))) }));
+    scored = contentSlides(items).map(it => ({ it, novelty: 1 - Math.min(1, Math.max(0, ...past.map(p => cosine(vectors[it.index], p)))) })),
+    parentOf = new Map((deck || []).map(r => [r.id, r.parent || null])),
+    content = new Set(scored.map(s => s.it.id));
   if (!scored.length) return { seed, anchor: null, slides: [], sections: [], sufficient: false, warnings: ["the deck has no content slides"] };
-  const weights = scored.map(s => s.novelty ** 3 + 1e-6),
+  /** The slide and its missing ancestors, or null for a missing/non-content parent or a cycle. */
+  const withParents = (/** @type {string} */ id, /** @type {Set<string>} */ picked = new Set()) => {
+    const need = [],
+      seen = new Set();
+    for (let at = id; at && !picked.has(at); at = parentOf.get(at) || "") {
+      if (!content.has(at) || seen.has(at)) return null;
+      seen.add(at);
+      need.push(at);
+    }
+    return need;
+  };
+  const anchors = scored.filter(s => {
+    const need = withParents(s.it.id);
+    return need && need.length <= max;
+  });
+  if (!anchors.length) return { seed, anchor: null, slides: [], sections: [], sufficient: false, warnings: ["no content slide has a valid parent chain within max: skip the run"] };
+  const weights = anchors.map(s => s.novelty ** 3 + 1e-6),
     r = rng(seed)() * weights.reduce((a, b) => a + b, 0);
-  let pick = scored.length - 1;
-  for (let i = 0, acc = 0; i < scored.length; i++) {
+  let pick = anchors.length - 1;
+  for (let i = 0, acc = 0; i < anchors.length; i++) {
     acc += weights[i];
     if (acc >= r) {
       pick = i;
       break;
     }
   }
-  const anchor = scored[pick];
-  const parentOf = new Map((deck || []).map(r => [r.id, r.parent || null])),
-    byId = new Map(scored.map(s => [s.it.id, { ...s, score: cosine(vectors[anchor.it.index], vectors[s.it.index]) }])),
+  const anchor = anchors[pick];
+  const byId = new Map(scored.map(s => [s.it.id, { ...s, score: cosine(vectors[anchor.it.index], vectors[s.it.index]) }])),
     /** @type {Map<string, typeof scored[number] & { score: number }>} */ picked = new Map();
-  /** The slide plus any missing pattern slides above it, or null when one is not a content slide (or loops). */
-  const withParents = (/** @type {string} */ id) => {
-    const need = [];
-    for (let at = id, hops = 0; at && !picked.has(at); at = parentOf.get(at) || "", hops++) {
-      if (!byId.has(at) || hops > 8) return null;
-      need.push(at);
-    }
-    return need;
-  };
   const candidates = [
     anchor.it.id,
     ...[...byId.values()]
@@ -242,13 +252,9 @@ export function select(items, ledger, { seed = "", max = 12, min = 4, related = 
       .map(s => s.it.id),
   ];
   for (const id of candidates) {
-    const need = withParents(id);
+    const need = withParents(id, new Set(picked.keys()));
     if (!need || picked.size + need.length > max) continue;
     for (const n of need) picked.set(n, /** @type {any} */ (byId.get(n)));
-  }
-  if (!picked.size) {
-    const root = withParents(anchor.it.id)?.at(-1) || anchor.it.id;
-    picked.set(root, /** @type {any} */ (byId.get(root)));
   }
   const chosen = [...picked.values()].map(c => (c.it.id === anchor.it.id ? { ...c, score: 1 } : c)).sort((a, b) => a.it.index - b.it.index);
   const warnings = [];
@@ -408,6 +414,11 @@ export function main(argv = process.argv.slice(2)) {
       return o[k];
     },
     json = (/** @type {string} */ f) => JSON.parse(readFileSync(f, "utf8")),
+    bound = (/** @type {string} */ k, /** @type {number} */ fallback) => {
+      if (o[k] === undefined) return fallback;
+      if (!/^\d+$/.test(o[k])) throw new Error(`--${k} must be a positive integer`);
+      return Number(o[k]);
+    },
     deck = o["deck-list"] ? /** @type {DeckRow[]} */ (json(o["deck-list"])) : undefined,
     today = new Date().toISOString().slice(0, 10),
     out = (/** @type {unknown} */ v) => console.log(JSON.stringify(v, null, 2)),
@@ -417,7 +428,7 @@ export function main(argv = process.argv.slice(2)) {
     case "inventory":
       return out(items);
     case "select":
-      return out(select(items, readLedger(need("ledger")), { seed: o.seed ?? today, max: Number(o.max || 12), min: Number(o.min || 4), deck }));
+      return out(select(items, readLedger(need("ledger")), { seed: o.seed ?? today, max: bound("max", 12), min: bound("min", 4), deck }));
     case "link":
       return out(
         deepLink(
