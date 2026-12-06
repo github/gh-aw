@@ -8,7 +8,7 @@ sidebar:
 
 # Model Alias Format Specification
 
-**Version**: 1.17.0\
+**Version**: 1.17.1\
 **Status**: Draft\
 **Publication Date**: 2026-11-30\
 **Editor**: GitHub Agentic Workflows Team\
@@ -69,6 +69,7 @@ This specification covers:
 - Encoding rules for URL-style query parameters on a model name
 - The alias map YAML format used in workflow frontmatter (`models:` key)
 - The multi-layer merge and recursive resolution algorithm
+- Inheritance of imported model preferences into reusable-workflow input defaults
 - Semver-aware glob match ranking
 - Builtin aliases shipped with AWF
 - Normative validation rules applied at compile time and at runtime
@@ -701,6 +702,14 @@ When multiple imported workflows define the same alias key, the first import enc
 
 When a resolved alias entry references another alias (e.g., `"" → sonnet`), the resolved `sonnet` is looked up in the **same merged map**. The merged map is computed once at compile time and remains stable throughout resolution.
 
+### 10.6 Workflow Call Model Input Defaults
+
+When the resolved agent model is exactly a direct `inputs` reference and the referenced `workflow_call` input is declared with type `string` and has no `default` key, the compiler MUST set its compiled default to the selected imported model preference if that preference is nonblank and does not contain `${{`. Dot and bracket references are supported. Input names are matched case-insensitively; if more than one declaration matches, inheritance MUST be skipped.
+
+The selected preference is the first nonempty imported top-level `model` or preference-only `engine.model` in discovery order, with direct imports before nested imports and top-level `model` before `engine.model` within a fragment. If that selected preference is blank or contains an expression, the compiler MUST NOT use a later import as a fallback. An existing `default` key, including an empty string or `null`, MUST NOT be overwritten.
+
+The compiler MUST NOT create an input, alter the runtime model reference, populate a `workflow_dispatch` default, or modify caller-side expressions. Compound or interpolated model references, undeclared inputs, and non-string inputs MUST NOT inherit a default. Regression coverage is provided by `TestInheritWorkflowCallModelDefault`, `TestInheritWorkflowCallModelDefaultAmbiguousInput`, and `TestWorkflowCallImportedModelDefaultEndToEnd` in `pkg/workflow/compiler_workflow_call_test.go`.
+
 ---
 
 ## 11. Validation Rules
@@ -1071,6 +1080,10 @@ Model parameters are compile-time configuration values and are not derived from 
 ---
 
 ## Change Log
+
+### Version 1.17.1 (Draft)
+
+- **Specified**: Compile-time inheritance of imported model preferences into missing `workflow_call` input defaults (§10.6), including precedence and exclusions.
 
 ### Version 1.17.0 (Draft)
 

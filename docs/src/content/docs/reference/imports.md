@@ -392,7 +392,9 @@ engine:
 
 The compiled lock declares `on.workflow_call.inputs.model.default: copilot/gpt-6-luna`, while the agent retains the runtime input binding. Changing the fragment model and recompiling updates the default.
 
-Any input name is supported, including direct bracket references such as `${{ inputs['agent-model'] }}`. Explicit input defaults, including an empty string, always win. The inherited value uses the first nonempty imported model preference in discovery order (direct imports before nested imports); top-level `model` precedes preference-only `engine.model` within a fragment. Inheritance requires a literal imported value: dynamic model preferences and compound model expressions do not supply defaults. It does not create inputs, change `workflow_dispatch` defaults, or affect caller-side expressions.
+Any input name is supported, including direct bracket references such as `${{ inputs['agent-model'] }}`. Input matching is case-insensitive; ambiguous names that differ only by case are not matched. Explicit input defaults, including an empty string or `null`, always win.
+
+The compiler selects the first nonempty imported model preference in discovery order (direct imports before nested imports); top-level `model` precedes preference-only `engine.model` within a fragment. The selected preference must be nonblank and literal. If it is blank or contains an expression, inheritance is skipped rather than falling back to a later import. Compound model expressions do not receive defaults. Inheritance does not create inputs, change `workflow_dispatch` defaults, or affect caller-side expressions.
 
 ### Importing Steps
 

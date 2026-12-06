@@ -23,9 +23,9 @@ Forces:
 
 At compile time, when the resolved agent model is exactly one `${{ inputs.<name> }}` or `${{ inputs['<name>'] }}` reference, and `<name>` is a declared `workflow_call` input of type `string` with no `default` key, fill that input's `default` with the imported model preference.
 
-- The inherited value is the first nonempty literal imported model preference in discovery order: direct imports before nested imports, and top-level `model` before preference-only `engine.model` within a fragment.
+- The candidate is the first nonempty imported model preference in discovery order: direct imports before nested imports, and top-level `model` before preference-only `engine.model` within a fragment. If that candidate is blank or dynamic, inheritance is skipped rather than trying later imports.
 - Any explicit `default` key wins, including `""` and `null`.
-- Inheritance is skipped for dynamic or interpolated imported models, compound or prefixed references, undeclared inputs, non-string inputs, and `workflow_dispatch` triggers.
+- Input matching is case-insensitive; ambiguous names differing only by case do not match. Inheritance is skipped for dynamic or interpolated imported models, compound or prefixed references, undeclared inputs, non-string inputs, and `workflow_dispatch` triggers.
 - Inheritance never creates inputs, changes the runtime `inputs` binding, or affects caller-side expressions.
 - The step runs in `setupEngineAndImports` after the engine model is resolved and merged.
 
