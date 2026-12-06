@@ -1362,7 +1362,7 @@ jobs:
           fi
       - name: Install AWF binary for sandboxed run steps
         if: always()
-        shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+        shell: /bin/bash --noprofile --norc -pe -o pipefail {0}
         env:
           BASH_ENV: ''
           GLIBC_TUNABLES: ''
@@ -1370,11 +1370,12 @@ jobs:
           LD_LIBRARY_PATH: ''
           LD_PRELOAD: ''
         run: |
+          export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
           test ! -e "$RUNNER_TEMP/gh-aw-sandboxed-run-events"
           test ! -L "$RUNNER_TEMP/gh-aw-sandboxed-run-events"
           umask 077
           mkdir "$RUNNER_TEMP/gh-aw-sandboxed-run-events"
-          PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /bin/bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.29.23 --rootless --sandboxed-run
+          /bin/bash -p "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.29.23 --rootless --sandboxed-run
       - env:
           BASH_ENV: ""
           GH_AW_AWF_CONFIG: "{\"$schema\":\"https://github.com/github/gh-aw-firewall/releases/download/v0.29.23/awf-config.schema.json\",\"network\":{\"allowDomains\":[]},\"container\":{\"imageTag\":\"0.29.23,squid=sha256:b19f240211cbdeee913165252b91078a5dd1118c25292365ef5dea343adcc6f2,agent=sha256:eadd6294db82f613ec5be5a5c281c7ca9860aed389b4ce9cd61a7e635d156709,api-proxy=sha256:d108c634a496c11cc62f579b0e05ef47295e91ae97cfeec9ae6b9798dfdc0347,cli-proxy=sha256:6f2f20fd32a507c687756664bdfc6a4e3fb49d75e6b3c6422c9e6542c35f9d06\"},\"environment\":{\"envAll\":false}}"

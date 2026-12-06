@@ -1,27 +1,19 @@
 # ADR-84924: Isolate Python Data-Processing Steps with Deny-All Step Network
 
 **Date:** 2026-12-06\
-**Status:** Draft\
-**Deciders:** Not recorded in PR evidence (PR authored by pelikhan)\
+**Status:** Proposed (PR review is separate)\
+**Deciders:** [@pelikhan](https://github.com/pelikhan) (PR author; requested deny-all egress and an explicit environment allowlist)\
 **Pull Request:** [#84924](https://github.com/github/gh-aw/pull/84924)
 
 ## Context
 
-Several workflows run Python scripts that use only the standard library to process local files, such as checking results or writing audit metadata. These scripts never need network access, but before this PR they ran directly on the runner with full egress.
+Several workflows use standard-library Python to process local files, such as checking results or writing audit metadata. The selected steps ran on the host with full egress despite needing no network access. The compiler already supports step-level Agent Workflow Firewall (AWF) policies on `run:` steps, so the change can isolate the local processing without affecting adjacent downloads and installs.
 
-The repository already supports step-level `network:` and `sandbox:` on `run:` steps. The compiler (`pkg/workflow/sandboxed_run_step.go`) compiles such a step into an AWF-sandboxed run that uses the step's own network policy. Sandboxed steps have constraints: they need AWF v0.29.15 or newer, run sequentially, reject `background:` and `parallel:` groups, and see only a fresh, empty `HOME`.
-
-Forces:
-
-- Local-only scripts should not have outbound network access.
-- Steps that install packages (`pip`, `uv`) or fetch data need network access and must stay on the host.
-- Sandboxed steps must not receive ambient job environment values. Under `envAll`, AWF's credential filtering is not a guarantee that secrets are absent.
-- Inside the sandbox, `python3` is PyPy, not the runner's Python. The changed scripts must work under PyPy with the `-I` flag used by the smoke steps.
-- The lock-file diffs are large, and compilation is the only verification so far. No changed step has run in GitHub Actions yet.
+The previous sandboxed-step environment inherited host variables through `envAll` and excluded known sensitive names and bindings. That approach could classify workflow and job declarations but not arbitrary values written by earlier steps. The author's decision was to require explicit step-level bindings rather than rely on implicit inheritance and credential filtering.
 
 ## Decision
 
-Mark five local-only Python and verification steps as sandboxed with a deny-all network policy (`network: allowed: []`):
+Use AWF for five local-only Python and verification steps. Set `network.allowed` to `[]`, the deny-all egress setting, in each step's `network:` mapping:
 
 - `.github/workflows/daily-geo-optimizer.md`: "Write audit metadata" (`geo_audit` job)
 - `.github/workflows/shared/token-telemetry-check.md`: "Assert agent_usage.json has non-zero token counts"
@@ -29,36 +21,19 @@ Mark five local-only Python and verification steps as sandboxed with a deny-all 
 - `.github/workflows/smoke-mini-swe-agent.md`: "Verify mini-SWE-agent smoke evidence"
 - `.github/workflows/static-analysis-report.md`: "Assert Grype image scan completeness"
 
-Regenerate the compiled `.lock.yml` files with `make recompile`.
+For sandboxed `run:` steps, the [compiler](../../pkg/workflow/sandboxed_run_step.go) explicitly emits `environment.envAll: false` and launches AWF with a minimal host environment. In addition to the environment AWF sets up, the script receives `GITHUB_WORKSPACE` and the step's non-null, non-reserved `env:` bindings via a private, NUL-delimited file mounted read-only. Authors must rebind workflow and job values they need, for example `REPORT_ID: ${{ env.REPORT_ID }}`. The audit metadata step binds its run ID and repository explicitly. See the [steps reference](../src/content/docs/reference/steps-jobs.md) for the sandboxed-step contract.
 
-Alongside the workflow change, the sandboxed-step environment contract is tightened:
-
-- The sandboxed script receives `GITHUB_WORKSPACE` and only the variables the step binds in its own `env:`. Values are passed through a private, read-only, NUL-delimited env file. AWF is launched through `/usr/bin/env -i` with a minimal host environment.
-- The compiled AWF config always emits `environment.envAll` (`AWFEnvironmentConfig.EnvAll` drops `omitempty`), so `envAll: false` is explicit.
-- Workflow- and job-level values are no longer inherited implicitly. A sandboxed step must rebind them under a step-level name, for example `REPORT_ID: ${{ env.REPORT_ID }}`.
-- `docs/src/content/docs/reference/steps-jobs.md` is updated to describe this contract.
-
-Steps that need network access stay on the host and are not changed: package installs (`pip`/`uv` in `python-dataviz`, `python-nlp`, `trending-charts-simple`, AgentRx, DataFlow, PageIndex, yamllint) and `copilot-session-data-fetch`. The PR also leaves out `super-linter` (it writes to `/tmp/super-linter-*`, which is not writable in the sandbox), `spec-extractor` (mostly bash, where `|| true` would hide `git log` failures), and `graphify` (it uses docker).
+The change leaves package installs and `copilot-session-data-fetch` on the host. It also leaves `super-linter` (writes outside the supported writable paths), `spec-extractor` (mostly Bash, with `git log` failures potentially masked by `|| true`), and `graphify` (requires Docker) unchanged.
 
 ## Alternatives Considered
 
-1. **Keep the steps on the host with full runner egress (status quo).** Rejected. The scripts never need network access, so full egress is unnecessary exposure. This is the PR's stated driver.
-2. **Sandbox every Python step, including package installs and data fetches.** Rejected. `pip`/`uv` installs and `copilot-session-data-fetch` need network access, and a deny-all policy would break them.
-3. **Keep the previous implicit environment forwarding and exclusion list.** Rejected in favor of an explicit allowlist. The earlier design classified workflow and job `env` by inspecting YAML, and values added at runtime by earlier steps could not be classified. An explicit per-step binding avoids that gap.
-4. **Tolerate sandbox failures with `|| true`.** Rejected for `spec-extractor`, where it would hide `git log` failures inside the sandbox.
+1. **Keep the selected steps on the host (status quo).** This avoids sandbox setup but retains egress the steps do not need.
+2. **Apply deny-all more broadly, including to package installs and data fetches.** The PR deliberately excludes `pip` and `uv` installs and `copilot-session-data-fetch` because those steps need network access.
+3. **Retain `envAll` with an exclusion list.** This preserves implicit workflow and job bindings, but it cannot reliably classify environment values introduced at run time. The explicit allowlist avoids that gap at the cost of requiring authors to bind each needed value.
 
 ## Consequences
 
-Positive:
-
-- The five local-only steps cannot open outbound network connections, which limits what a faulty or compromised script can reach.
-- Sandboxed steps get an explicit allowlist of environment variables, so unrelated workflow and job values no longer reach them by default.
-- Steps that need network stay on the host and are unchanged, so their behavior does not regress.
-
-Negative:
-
-- Sandboxed steps require AWF v0.29.15 or newer, run one at a time, cannot be `background:` or inside `parallel:` groups, and cannot use tools installed in the runner's home directory.
-- Under the sandbox `python3` is PyPy. The scripts were checked to use only the standard library, but PyPy-specific behavior is unverified in Actions.
-- No changed step has run in GitHub Actions yet. Compilation of all 375 workflows is the only verification recorded in the PR.
-- Authors of existing sandboxed steps must rebind workflow- or job-level values explicitly. This is a behavior change.
-- Custom jobs with sandboxed steps get the gh-aw setup and AWF install steps injected, which adds runtime and review surface. The `smoke-*` lock diffs are large for this reason.
+- The five steps get a deny-all egress policy, and unrelated workflow and job variables are no longer forwarded by default. The workspace and `/tmp/gh-aw` remain writable, and explicitly bound credentials are still available to the script. This change does not reduce the job's GitHub token permissions.
+- The environment change also applies to existing sandboxed steps. Authors must explicitly bind any workflow or job value those steps rely on. Sandboxed steps require AWF v0.29.15 or newer, run sequentially, and start with a fresh home instead of using tools installed in the runner's home.
+- The shared token telemetry check adds gh-aw setup and AWF installation to importing custom jobs, increasing setup work and the size of the generated `smoke-*` lock diffs.
+- The PR records recompiling all 375 workflows with `make recompile`. Compilation does not verify real AWF execution or PyPy runtime behavior. The selected steps use only the standard library, and the two smoke evidence steps use `python3 -I` inside the sandbox, where `python3` is PyPy. The PR records no GitHub Actions run of the changed steps.

@@ -82,8 +82,10 @@ func TestSandboxedRunStepsRunnerEmulation(t *testing.T) {
       MULTILINE: "first = line\n second line "
       EMPTY: ""
     run: |
-      test -z "$AMBIENT_SECRET" && test -z "$ACTIONS_RUNTIME_TOKEN"
-      test -z "$OPENAI_API_TARGET" && test -z "$OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
+      test -z "$AMBIENT_SECRET"
+      test -z "$ACTIONS_RUNTIME_TOKEN"
+      test -z "$OPENAI_API_TARGET"
+      test -z "$OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
       echo "hello $GREETING_NAME"
       printf '[%s][%s]\n' "$MULTILINE" "$EMPTY"
       printf '%s\n' 'quotes "double" {braces} back\slash $dollar'
@@ -129,10 +131,12 @@ func TestSandboxedRunStepsRunnerEmulation(t *testing.T) {
 	require.NoError(t, os.Mkdir(binDir, 0700))
 	privateAWFDir := filepath.Join(runnerTemp, "gh-aw-sandboxed-run-awf", "bin")
 	require.NoError(t, os.MkdirAll(privateAWFDir, 0700))
-	record := filepath.Join(runnerTemp, "record")
+	record := filepath.Join(privateAWFDir, "record")
 	require.NoError(t, os.Mkdir(record, 0700))
 	require.NoError(t, os.WriteFile(filepath.Join(privateAWFDir, "awf"), []byte(`#!/bin/bash
 fail() { echo "fake awf: $*" >&2; exit 90; }
+FAKE_AWF_RECORD="${0%/*}/record"
+env > "$FAKE_AWF_RECORD/host-env" || fail "could not record host environment"
 config= home= mounts=() separator=
 while [ $# -gt 0 ] && [ -z "$separator" ]; do
   case "$1" in
@@ -146,9 +150,7 @@ done
 [ -n "$separator" ] && [ $# -eq 1 ] && [ -f "$config" ] && [ -d "$home" ] || fail "unexpected arguments"
 [ "$(ls -A "$home")" = "" ] || fail "home is not empty"
 [ -d "$DOCKER_CONFIG" ] && [ "$(ls -A "$DOCKER_CONFIG")" = "" ] || fail "Docker config is not private and empty"
-FAKE_AWF_RECORD="$RUNNER_TEMP/record"
-env > "$FAKE_AWF_RECORD/host-env"
-cp "$config" "$FAKE_AWF_RECORD/config.json"
+cp "$config" "$FAKE_AWF_RECORD/config.json" || fail "could not record config"
 printf '%s\n' "${mounts[@]}" > "$FAKE_AWF_RECORD/mounts"
 ls -ld "$home" | cut -c1-10 > "$FAKE_AWF_RECORD/home-mode"
 ls -ld "$DOCKER_CONFIG" | cut -c1-10 > "$FAKE_AWF_RECORD/docker-mode"
@@ -292,15 +294,37 @@ exec /usr/bin/env -i "HOME=$home" "PATH=$RUNNER_TEMP/test-bin:$PATH" "TMPDIR=$TM
 		assert.Equal(t, "python ok\n", out)
 	})
 	t.Run("fails closed when the staging directory cannot be created", func(t *testing.T) {
-		command, argv, _ := runnerCustomShellInvocation(t, steps["Default shell"], runnerTemp)
-		cmd := exec.Command(command, argv...)
-		cmd.Env = append(os.Environ(), "PATH="+binDir+string(os.PathListSeparator)+os.Getenv("PATH"),
-			"RUNNER_TEMP="+filepath.Join(runnerTemp, "missing"))
-		for name, value := range steps["Default shell"]["env"].(map[string]any) {
-			cmd.Env = append(cmd.Env, fmt.Sprintf("%s=%v", name, value))
+		require.NoError(t, os.RemoveAll(record))
+		require.NoError(t, os.Mkdir(record, 0700))
+
+		step := steps["Default shell"]
+		command, argv, _ := runnerCustomShellInvocation(t, step, runnerTemp)
+		// Keep the fake executable reachable even when RUNNER_TEMP is missing.
+		awfRef := `"` + sandboxedRunStepAWFPath + `"`
+		require.Contains(t, argv[1], awfRef)
+		argv[1] = strings.Replace(argv[1], awfRef, shellEscapeArg(filepath.Join(privateAWFDir, "awf")), 1)
+		runWithTemp := func(temp string) ([]byte, error) {
+			cmd := exec.Command(command, argv...)
+			cmd.Env = append(os.Environ(), "PATH="+binDir+string(os.PathListSeparator)+os.Getenv("PATH"),
+				"RUNNER_TEMP="+temp)
+			cmd.Env = append(cmd.Env, env...)
+			for name, value := range step["env"].(map[string]any) {
+				cmd.Env = append(cmd.Env, fmt.Sprintf("%s=%v", name, value))
+			}
+			return cmd.CombinedOutput()
 		}
-		out, err := cmd.CombinedOutput()
+
+		out, err := runWithTemp(runnerTemp)
+		require.NoError(t, err, string(out))
+		configRecord := filepath.Join(record, "config.json")
+		hostEnvRecord := filepath.Join(record, "host-env")
+		require.NoError(t, os.Remove(configRecord))
+		require.NoError(t, os.Remove(hostEnvRecord))
+
+		out, err = runWithTemp(filepath.Join(runnerTemp, "missing"))
 		require.Error(t, err, string(out))
-		assert.NoFileExists(t, filepath.Join(runnerTemp, "missing", "record", "config.json"), "awf must not run without a private staging directory")
+		assert.Contains(t, string(out), "mktemp:")
+		assert.NoFileExists(t, configRecord, "awf must not run without a private staging directory")
+		assert.NoFileExists(t, hostEnvRecord, "awf must not run without a private staging directory")
 	})
 }

@@ -428,6 +428,7 @@ func isCanonicalSandboxedRunStepMountPath(p string) bool {
 }
 
 const (
+	sandboxedRunStepHostPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 	// sandboxedRunStepContainerDir is the sandbox directory where the step
 	// script is mounted read-only.
 	sandboxedRunStepContainerDir = "/tmp/gh-aw-sandboxed-run"
@@ -469,7 +470,7 @@ func sandboxedRunStepShell(names ...string) string {
 	for _, name := range append([]string{"GITHUB_WORKSPACE"}, names...) {
 		fmt.Fprintf(&entries, ` \"%s=$%s\"`, name, name)
 	}
-	return fmt.Sprintf(`/bin/bash -pc "set -- \"$1\"%[2]s; PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH; umask 077; start=$(date +%%s%%3N); d=; trap 'status=$?; if [[ -d \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\" && ! -L \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\" ]]; then end=$(date +%%s%%3N); if [[ $start =~ ^[0-9]+$ && $end =~ ^[0-9]+$ ]]; then printf \"%%s\\t%%s\\n\" \"$status\" \"$((end-start))\" > \"$RUNNER_TEMP/gh-aw-sandboxed-run-events/step-$%[1]s.tsv\"; else echo \"::warning::Could not record sandboxed run step timing\" >&2; fi; fi; [ -z \"$d\" ] || rm -rf \"$d\"; exit \"$status\"' EXIT; d=$(mktemp -d \"$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX\") && mkdir \"$d/home\" \"$d/docker\" \"$d/input\" \"$d/tmp\" && cp \"$1\" \"$d/input/step\" && shift && printf '%%s\000' \"$@\" > \"$d/input/env\" && printf '%%s' \"$%[3]s\" > \"$d/config.json\" && set -f && /usr/bin/env -i \"PATH=$PATH\" \"HOME=$HOME\" \"GITHUB_WORKSPACE=$GITHUB_WORKSPACE\" \"RUNNER_TEMP=$RUNNER_TEMP\" \"TMPDIR=$d/tmp\" \"DOCKER_CONFIG=$d/docker\" \"%[4]s\" --config \"$d/config.json\" --home \"$d/home\" --mount \"$d/input:%[5]s:ro\" $%[6]s -- \"$%[7]s\"" awf {0}`,
+	return fmt.Sprintf(`/bin/bash -pc "set -- \"$1\"%[2]s; PATH=`+sandboxedRunStepHostPath+`; export PATH; umask 077; start=$(date +%%s%%3N); d=; trap 'status=$?; if [[ -d \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\" && ! -L \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\" ]]; then end=$(date +%%s%%3N); if [[ $start =~ ^[0-9]+$ && $end =~ ^[0-9]+$ ]]; then printf \"%%s\\t%%s\\n\" \"$status\" \"$((end-start))\" > \"$RUNNER_TEMP/gh-aw-sandboxed-run-events/step-$%[1]s.tsv\"; else echo \"::warning::Could not record sandboxed run step timing\" >&2; fi; fi; [ -z \"$d\" ] || rm -rf \"$d\"; exit \"$status\"' EXIT; d=$(mktemp -d \"$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX\") && mkdir \"$d/home\" \"$d/docker\" \"$d/input\" \"$d/tmp\" && cp \"$1\" \"$d/input/step\" && shift && printf '%%s\000' \"$@\" > \"$d/input/env\" && printf '%%s' \"$%[3]s\" > \"$d/config.json\" && set -f && /usr/bin/env -i \"PATH=$PATH\" \"HOME=$HOME\" \"GITHUB_WORKSPACE=$GITHUB_WORKSPACE\" \"RUNNER_TEMP=$RUNNER_TEMP\" \"TMPDIR=$d/tmp\" \"DOCKER_CONFIG=$d/docker\" \"%[4]s\" --config \"$d/config.json\" --home \"$d/home\" --mount \"$d/input:%[5]s:ro\" $%[6]s -- \"$%[7]s\"" awf {0}`,
 		sandboxedRunStepIndexEnv, entries.String(), sandboxedRunStepConfigEnv, sandboxedRunStepAWFPath, sandboxedRunStepContainerDir, sandboxedRunStepMountsEnv, sandboxedRunStepCommandEnv)
 }
 
@@ -484,6 +485,9 @@ func buildSandboxedRunStepMountArgs(mounts []string) string {
 	}
 	return strings.Join(args, " ")
 }
+
+// AWF executes the command with Bash, so custom templates only accept literal words.
+var sandboxedRunStepLiteralShellPattern = regexp.MustCompile(`^[A-Za-z0-9_./][A-Za-z0-9_./+-]*(?:[ \t]+[A-Za-z0-9_./+=:@%,-]+)*$`)
 
 // sandboxedRunStepInnerShell maps the step's original shell to the command AWF
 // runs on the copied script. Without a shell the runner default on Linux
@@ -503,16 +507,16 @@ func sandboxedRunStepInnerShell(shell string) (string, error) {
 		return "", NewValidationError("shell", shell, "sandboxed run steps only support Linux shells",
 			"Use bash, sh, python, or a custom shell template containing {0}.")
 	default:
-		if !strings.Contains(template, "{0}") || strings.ContainsAny(template, "\n\r") {
+		if !strings.Contains(template, "{0}") || strings.ContainsAny(shell, "\n\r") {
 			return "", NewValidationError("shell", shell, "custom shell for a sandboxed run step must be a single-line template containing {0}",
 				"Use a template such as: shell: perl {0}")
 		}
-		// The template is emitted in an env value, which Actions evaluates
-		// (unlike the step's shell field), and AWF runs it with bash -c.
-		if strings.ContainsAny(strings.ReplaceAll(template, "{0}", ""), "{}$`") {
-			return "", NewValidationError("shell", shell, "custom shell for a sandboxed run step must not contain expressions, '$', backticks or braces other than {0}",
+		command := strings.ReplaceAll(template, "{0}", sandboxedRunStepScript)
+		if !sandboxedRunStepLiteralShellPattern.MatchString(command) {
+			return "", NewValidationError("shell", shell, "custom shell for a sandboxed run step must use a literal executable and unquoted arguments, not shell syntax or expressions",
 				"Use a literal template such as: shell: perl {0}. Pass dynamic data to the script through env: instead.")
 		}
+		return command, nil
 	}
 	return strings.ReplaceAll(template, "{0}", sandboxedRunStepScript), nil
 }

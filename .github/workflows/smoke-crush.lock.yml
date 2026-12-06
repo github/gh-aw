@@ -1890,7 +1890,7 @@ jobs:
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
       - name: Install AWF binary for sandboxed run steps
         if: always()
-        shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+        shell: /bin/bash --noprofile --norc -pe -o pipefail {0}
         env:
           BASH_ENV: ''
           GLIBC_TUNABLES: ''
@@ -1898,11 +1898,12 @@ jobs:
           LD_LIBRARY_PATH: ''
           LD_PRELOAD: ''
         run: |
+          export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
           test ! -e "$RUNNER_TEMP/gh-aw-sandboxed-run-events"
           test ! -L "$RUNNER_TEMP/gh-aw-sandboxed-run-events"
           umask 077
           mkdir "$RUNNER_TEMP/gh-aw-sandboxed-run-events"
-          PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /bin/bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.29.23 --rootless --sandboxed-run
+          /bin/bash -p "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.29.23 --rootless --sandboxed-run
       - name: Download agent artifact
         id: download-agent
         if: ${{ !contains(fromJSON('["kiro","cursor"]'), needs.activation.outputs.engine_id) }}
