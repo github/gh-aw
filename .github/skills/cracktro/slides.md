@@ -348,7 +348,7 @@ guardrails, threat model, compromised agent, defense in depth
 
 - Up next, the Security section, and it starts with a sobering rule.
 - The guiding rule here is simple: design every workflow as if the agent is already compromised.
-- Assume the worst, then build defenses in layers. Let's walk through the details.
+- Assume the worst, build defenses in layers, then keep testing that they hold.
 
 ### Agentic attacks {#agentic-attacks}
 
@@ -404,10 +404,10 @@ trust, min-integrity, untrusted input, public repo, MCP gateway, author associat
 
 #### Captions
 
-- Here's a question we hear a lot about public repositories: what happens to malicious comments on a pull request?
-- They never reach the agent. The MCP gateway rates each item by how trusted its author is.
+- So what can an attacker slip in? On a public repository, the easiest door is a comment on a pull request.
+- Malicious comments never reach the agent. The MCP gateway rates each item by how trusted its author is.
 - So a stranger's sneaky comment just quietly disappears before the model reads it?
-- Right. Anything below the configured minimum integrity is dropped before the model ever sees it.
+- Right. Anything below the configured minimum integrity is dropped before the model sees it. But if one still got through, what could it steal?
 
 ### Zero-secret agents {#zero-secret-agents}
 
@@ -469,11 +469,11 @@ writes, threat detection, safe-outputs, scoped jobs, permissions, proposals, YAM
 
 #### Captions
 
-- Let's unpack safe outputs, the system that decides what an agent is allowed to change.
+- With no token in the agent, how does any work reach the repository? Through safe outputs.
 - It starts in the front matter: each allowed write is a typed entry, with limits like max, labels and target.
 - Agents only propose writes. Threat detection then reviews each proposal before anything happens.
 - So who actually presses the button once a proposal is cleared?
-- A separate, scoped job applies only the declared outputs, adding the configured prefix and labels. The agent itself never writes.
+- A separate, scoped job applies only the declared outputs, adding the configured prefix and labels. The agent itself never writes. But what about private data it may read and must never repeat?
 
 ### Extend writes without handing the agent a token {#extend-safe-outputs}
 
@@ -523,10 +523,10 @@ private repos, enclave, data leak, schema, isolation, experimental, show evidenc
 
 #### Captions
 
-- Something experimental now, about keeping private data private: need-to-know enclaves.
+- Private data is the hardest case: the agent may read it but must never repeat it. Need-to-know enclaves, still experimental, handle it.
 - Single-use, isolated enclave agents read private repositories and return only schema-constrained values.
 - So they peek at the private material, but only hand back a tightly shaped answer?
-- Exactly, and that means private data cannot leak into public replies. Still experimental, but promising.
+- Exactly, so private data cannot leak into public replies. With the run locked down, what stops the workflow file itself from being unsafe?
 
 ### Supply chain hardening {#supply-chain-hardening}
 
@@ -549,27 +549,6 @@ pinned actions, SHA pinning, static analysis, least privilege, secret scan, expr
 - Pinned actions, expression safety. Is there more on that checklist before launch?
 - Yes, least privilege and secret scans too. All of it is checked before any workflow runs.
 
-### Compiler normalization {#compiler-normalization}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-gh aw lint flags unsafe patterns that coding agents often write into a workflow, such as tag-pinned actions (action-pin), expressions in shell commands (template-injection) and custom jobs that skip threat detection (custom-job-detection); the compiler rewrites them into commit SHA pins, environment-variable data and detection-gated jobs, and rejects write permissions on the agent, so the lock file lints clean.
-
-#### Keywords
-
-normalization, rewrite, agent-generated code, gh aw lint, lint rules, action-pin, template-injection, custom-job-detection, actionlint, SHA pinning, env var, shell injection, prompt expressions, detection gate, always(), contents: write, safe-outputs, lock file, CTR-002, CTR-005, CTR-006
-
-#### Captions
-
-- This one is about cleaning up after the robots: the compiler fixing agent-written workflows.
-- gh aw lint flags unsafe patterns agents often write, like tag-pinned actions and expressions inside shell commands.
-- Flagging is helpful, but does anything actually get fixed, or just reported?
-- The compiler rewrites them into commit SHA pins, environment variables and detection-gated jobs, so the lock file lints clean.
-
 ### Actions Linting {#actions-linting}
 
 #### Notes
@@ -586,7 +565,7 @@ gh aw lint, Actions Linting, workflow linter, GitHub Actions lint, agentic workf
 
 #### Captions
 
-- Next up: static analysis. Both of these workflows are valid YAML. Are they safe?
+- The first gate is a linter. Both of these workflows are valid YAML. Are they safe?
 - A generic YAML checker stops at syntax. gh aw lint is built for workflows: it parses agentic workflows and plain GitHub Actions alike.
 - Its rules know permissions, action references and untrusted expressions, so each risky line becomes a finding with a threat ID and an exact path.
 - Valid YAML, three supply-chain threats, three fixes: least-privilege permissions, a pinned commit, and untrusted input bound through env.
@@ -599,6 +578,27 @@ techniques: code-listing, flow-diagram
 composition: panels
 animation: progressive-reveal
 devices: annotation, highlight, direct-labels
+
+### Compiler normalization {#compiler-normalization}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+gh aw lint flags unsafe patterns that coding agents often write into a workflow, such as tag-pinned actions (action-pin), expressions in shell commands (template-injection) and custom jobs that skip threat detection (custom-job-detection); the compiler rewrites them into commit SHA pins, environment-variable data and detection-gated jobs, and rejects write permissions on the agent, so the lock file lints clean.
+
+#### Keywords
+
+normalization, rewrite, agent-generated code, gh aw lint, lint rules, action-pin, template-injection, custom-job-detection, actionlint, SHA pinning, env var, shell injection, prompt expressions, detection gate, always(), contents: write, safe-outputs, lock file, CTR-002, CTR-005, CTR-006
+
+#### Captions
+
+- And when an agent writes the unsafe workflow itself? The compiler fixes it on the way to the lock file.
+- gh aw lint flags unsafe patterns agents often write, like tag-pinned actions and expressions inside shell commands.
+- Flagging is helpful, but does anything actually get fixed, or just reported?
+- The compiler rewrites them into commit SHA pins, environment variables and detection-gated jobs, so the lock file lints clean.
 
 ### Model-checked {#model-checked}
 
@@ -616,10 +616,10 @@ TLA+, TLC, formal methods, invariants, model checking, verification, counterexam
 
 #### Captions
 
-- Now for some formal methods: the workflow security model is being mathematically checked.
+- Static checks catch the mistakes we know about. To be sure no run order skips a gate, the security model is checked formally.
 - A bounded TLA+ model of the compiled workflow lets TLC check every job schedule against security invariants.
 - How do you know the checker itself is catching real problems and not just nodding along?
-- Seeded faults must break exactly one invariant, and witness traces prove that validated writes still happen.
+- Seeded faults must break exactly one invariant, and witness traces prove that validated writes still happen. A model proves the design, though. Who attacks the real system?
 
 ### Continuous Red Teaming {#continuous-red-teaming}
 
@@ -637,10 +637,10 @@ red team, firewall escape, pentest, adversarial, security testing, show evidence
 
 #### Captions
 
-- The security team has an unusual teammate: an agent whose job is to break out.
+- Someone attacks the real system every day: a red-team agent whose only job is to break out.
 - A daily red-team agent keeps trying new ways to escape the agent firewall.
 - And when it actually succeeds? That sounds like bad news for someone.
-- It is good news, really. Each escape it finds gets turned into a fix for the firewall.
+- It is good news, really. Each escape it finds becomes a firewall fix. Assume compromise, then keep proving the layers hold.
 
 ### Responsible AI {#responsible-ai}
 
