@@ -82,6 +82,7 @@ type ToolsConfig struct {
 	CommentMemory    *CommentMemoryToolConfig    `yaml:"comment-memory,omitempty"`
 	RepoMemory       *RepoMemoryToolConfig       `yaml:"repo-memory,omitempty"`
 	Ledger           *LedgerToolConfig           `yaml:"ledger,omitempty"`
+	LSP              *LSPToolConfig              `yaml:"lsp,omitempty" json:"lsp,omitempty"`
 	Timeout          *TemplatableInt32           `yaml:"timeout,omitempty"`
 	StartupTimeout   *TemplatableInt32           `yaml:"startup-timeout,omitempty"`
 
@@ -262,6 +263,9 @@ func (t *ToolsConfig) ToMap() map[string]any { //nolint:largefunc // Existing co
 		if t.AgenticWorkflows.Enabled && t.AgenticWorkflows.AllowWriteTools {
 			result["agentic-workflows"] = map[string]any{"allow-write-tools": true}
 		}
+	}
+	if t.LSP != nil {
+		result["lsp"] = t.LSP
 	}
 	if t.CacheMemory != nil {
 		result["cache-memory"] = t.CacheMemory.Raw

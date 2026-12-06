@@ -11,15 +11,15 @@ import (
 
 var lspManagerLog = logger.New("workflow:lsp_manager")
 
-// LSPServerConfig defines a single language server entry under top-level frontmatter "lsp:".
+// LSPServerConfig describes a language server and its file selectors.
 type LSPServerConfig struct {
 	Command        string            `json:"command,omitempty"`
 	Args           []string          `json:"args,omitempty"`
 	FileExtensions map[string]string `json:"fileExtensions,omitempty"`
 	// Version pins the package version for the language server. When set, it overrides the
-	// built-in default version for known LSP servers. Accepts standard semver version strings
-	// (e.g. "5.3.0") without a leading "v". Has no effect for custom servers not in the
-	// built-in install spec table. TypeScript only supports the bundled lockfile version.
+	// built-in default version for known LSP servers that support overrides. Has no effect
+	// for custom servers not in the built-in install spec table. TypeScript and Markdown
+	// only support their pinned versions.
 	Version string `json:"version,omitempty"`
 }
 
@@ -62,15 +62,20 @@ func (m *LSPManager) HasServers() bool {
 }
 
 func (m *LSPManager) Validate() error {
+	return m.validateAt("lsp")
+}
+
+func (m *LSPManager) validateAt(field string) error {
 	if !m.HasServers() {
 		return nil
 	}
-	for language, config := range m.servers {
+	for _, language := range slices.Sorted(maps.Keys(m.servers)) {
+		config := m.servers[language]
 		if config.Command == "" {
-			return fmt.Errorf("lsp.%s.command is required", language)
+			return fmt.Errorf("%s.%s.command is required", field, language)
 		}
 		if len(config.FileExtensions) == 0 {
-			return fmt.Errorf("lsp.%s.fileExtensions must define at least one file extension mapping", language)
+			return fmt.Errorf("%s.%s.fileExtensions must define at least one file extension mapping", field, language)
 		}
 	}
 	return nil
@@ -97,6 +102,14 @@ func (m *LSPManager) CopilotLSPServers() map[string]LSPServerConfig {
 //
 // Pass nil for workflowData to get secure defaults (scripts disabled, cooldown on).
 func (m *LSPManager) GenerateInstallSteps(workflowData *WorkflowData) []GitHubActionStep {
+	var pins LSPInstallPins
+	if workflowData != nil {
+		pins = workflowData.lspPins
+	}
+	return m.generateInstallSteps(workflowData, false, pins)
+}
+
+func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated bool, pins LSPInstallPins) []GitHubActionStep {
 	if !m.HasServers() {
 		return nil
 	}
@@ -112,16 +125,10 @@ func (m *LSPManager) GenerateInstallSteps(workflowData *WorkflowData) []GitHubAc
 		cooldownEnabled = resolveRuntimeCooldown(workflowData, "node")
 	}
 
-	langs := make([]string, 0, len(m.servers))
-	for language := range m.servers {
-		langs = append(langs, language)
-	}
-	slices.Sort(langs)
-
 	var steps []GitHubActionStep
-	for _, language := range langs {
+	for _, language := range slices.Sorted(maps.Keys(m.servers)) {
 		spec, ok := lspInstallSpecs[language]
-		if !ok {
+		if !ok || spec.MCPOnly || isolated && spec.AnalysisCommand == "" {
 			continue
 		}
 
@@ -129,19 +136,29 @@ func (m *LSPManager) GenerateInstallSteps(workflowData *WorkflowData) []GitHubAc
 		// Strip any leading 'v' prefix so both "0.17.0" and "v0.17.0" are handled
 		// consistently, avoiding malformed version strings like "@vv0.17.0".
 		config := m.servers[language]
-		effectiveVersion := strings.TrimPrefix(config.Version, "v")
+		effectiveVersion := ""
+		if !isolated {
+			effectiveVersion = strings.TrimPrefix(config.Version, "v")
+		}
 
 		var step GitHubActionStep
 		switch {
 		case language == "typescript":
-			step = appendNpmLSPInstallPolicy(generateTypeScriptLSPInstallStep(), runInstallScripts, cooldownEnabled)
+			step = appendNpmLSPInstallPolicy(generateTypeScriptLSPInstallStep(pins.TypeScript), runInstallScripts, cooldownEnabled)
 			if workflowData != nil && isWindowsWSLRunner(workflowData.RunsOn) {
 				step = renderWindowsTypeScriptLSPInstallStep(step)
 			}
+		case language == "java":
+			if config.Command != javaLSPCommand {
+				continue
+			}
+			step = generateJavaLSPInstallStep(spec.StepName, pins.Java)
+		case language == "markdown":
+			step = generateMarkdownLSPInstallStep(spec.StepName, isolated, pins.Markdown)
 		case len(spec.NpmPackages) > 0:
-			step = generateNpmLSPInstallStep(spec, effectiveVersion, runInstallScripts, cooldownEnabled)
+			step = generateNpmLSPInstallStep(spec, effectiveVersion, runInstallScripts, cooldownEnabled, isolated)
 		default:
-			step = generateNonNpmLSPInstallStep(language, spec, effectiveVersion)
+			step = generateNonNpmLSPInstallStep(language, spec, effectiveVersion, isolated)
 		}
 		steps = append(steps, step)
 	}
@@ -149,8 +166,12 @@ func (m *LSPManager) GenerateInstallSteps(workflowData *WorkflowData) []GitHubAc
 	return steps
 }
 
-func generateNpmLSPInstallStep(spec lspInstallSpec, effectiveVersion string, runInstallScripts, cooldownEnabled bool) GitHubActionStep {
+func generateNpmLSPInstallStep(spec lspInstallSpec, effectiveVersion string, runInstallScripts, cooldownEnabled, isolated bool) GitHubActionStep {
 	args := []string{"npm", "install", "-g"}
+	if isolated {
+		args = append(args, `--prefix "`+lspAnalysisDir+`"`)
+		args = append(args, spec.AnalysisNpmArgs...)
+	}
 	// The primary (last) package is the LSP binary; only its version is overridden.
 	var primaryPkg string
 	for _, pkg := range spec.NpmPackages {
@@ -167,10 +188,14 @@ func generateNpmLSPInstallStep(spec lspInstallSpec, effectiveVersion string, run
 			args = append(args, pkg)
 		}
 	}
-	return appendNpmLSPInstallPolicy(GitHubActionStep{
+	step := GitHubActionStep{
 		"      - name: " + spec.StepName,
 		"        run: " + strings.Join(args, " "),
-	}, runInstallScripts, cooldownEnabled)
+	}
+	if isolated {
+		step = isolatedLSPInstallStep(spec.StepName, strings.Join(args, " "))
+	}
+	return appendNpmLSPInstallPolicy(step, runInstallScripts, cooldownEnabled)
 }
 
 func appendNpmLSPInstallPolicy(step GitHubActionStep, runInstallScripts, cooldownEnabled bool) GitHubActionStep {
@@ -188,7 +213,7 @@ func appendNpmLSPInstallPolicy(step GitHubActionStep, runInstallScripts, cooldow
 	return append(step, "        timeout-minutes: 10")
 }
 
-func generateNonNpmLSPInstallStep(language string, spec lspInstallSpec, effectiveVersion string) GitHubActionStep {
+func generateNonNpmLSPInstallStep(language string, spec lspInstallSpec, effectiveVersion string, isolated bool) GitHubActionStep {
 	ver := spec.DefaultVersion
 	if effectiveVersion != "" {
 		ver = effectiveVersion
@@ -201,14 +226,12 @@ func generateNonNpmLSPInstallStep(language string, spec lspInstallSpec, effectiv
 		} else {
 			installCmd = "go install golang.org/x/tools/gopls@latest"
 		}
-	case "ruby":
-		if ver != "" {
-			installCmd = "gem install solargraph -v " + ver
-		} else {
-			installCmd = "gem install solargraph"
-		}
 	default:
 		installCmd = "rustup component add rust-analyzer"
+	}
+	if isolated {
+		return append(isolatedLSPInstallStep(spec.StepName, `GOBIN="`+lspAnalysisDir+`/bin" GOENV=off GOWORK=off GOTOOLCHAIN=local `+installCmd),
+			"        timeout-minutes: 10")
 	}
 	return GitHubActionStep{
 		"      - name: " + spec.StepName,
@@ -225,12 +248,6 @@ func generateNonNpmLSPInstallStep(language string, spec lspInstallSpec, effectiv
 // Only languages that have a matching entry in knownRuntimes are included; languages
 // whose runtime is not tracked by the runtime manager (e.g. "rust") are silently
 // skipped — their install commands still appear in GenerateInstallSteps.
-//
-// Note: Node.js-based LSP servers (bash, php, python, typescript, yaml) map to the
-// "node" runtime, but the Copilot engine already sets up Node.js unconditionally via
-// BuildNpmEngineInstallStepsWithAWF. Returning "node" here is correct and harmless:
-// DetectRuntimeRequirements deduplicates by runtime ID, so at most one Node.js setup
-// step is emitted regardless of how many node-based LSP servers are configured.
 func (m *LSPManager) RuntimeRequirements() []RuntimeRequirement {
 	if !m.HasServers() {
 		return nil
@@ -239,13 +256,7 @@ func (m *LSPManager) RuntimeRequirements() []RuntimeRequirement {
 	seen := make(map[string]struct{})
 	var result []RuntimeRequirement
 
-	langs := make([]string, 0, len(m.servers))
-	for language := range m.servers {
-		langs = append(langs, language)
-	}
-	slices.Sort(langs)
-
-	for _, language := range langs {
+	for _, language := range slices.Sorted(maps.Keys(m.servers)) {
 		spec, ok := lspInstallSpecs[language]
 		if !ok || spec.RuntimeID == "" {
 			continue
@@ -269,50 +280,79 @@ func (m *LSPManager) RuntimeRequirements() []RuntimeRequirement {
 }
 
 type lspInstallSpec struct {
+	Command            string
+	Args               []string
+	AnalysisCommand    string                       // absolute command inside the isolated analysis container
+	AnalysisArgs       []string                     // optional override of Args in the analysis container
+	AnalysisNpmArgs    []string                     // additional flags for isolated npm installs
+	Languages          map[string]map[string]string // selectable language ID -> extension -> LSP language ID
 	StepName           string
 	NpmPackages        []string          // Non-nil: install these packages globally via npm (respects RunInstallScripts + cooldown)
 	NpmPackageVersions map[string]string // Default pinned version for each npm package; key = package name
-	DefaultVersion     string            // Default pinned version for non-npm installs (go, gem)
+	DefaultVersion     string            // Default pinned version for non-npm installs
 	RuntimeID          string            // runtime manager ID for the runtime needed to run this LSP server
+	MCPOnly            bool              // served only by the isolated read-only LSP MCP backend, never to the agent
 }
 
 var lspInstallSpecs = map[string]lspInstallSpec{
-	"bash": {
-		StepName:           "Install Bash LSP dependencies",
-		NpmPackages:        []string{"bash-language-server"},
-		NpmPackageVersions: map[string]string{"bash-language-server": "5.4.0"},
-		RuntimeID:          "node",
+	"csharp": {
+		Languages: map[string]map[string]string{"csharp": {".cs": "csharp"}},
+		MCPOnly:   true,
 	},
 	"go": {
-		StepName:       "Install Go LSP dependencies",
-		DefaultVersion: "0.18.1",
-		RuntimeID:      "go",
+		Command:         "gopls",
+		AnalysisCommand: "/tools/bin/gopls",
+		Languages:       map[string]map[string]string{"go": {".go": "go"}},
+		StepName:        "Install Go LSP dependencies",
+		DefaultVersion:  "0.18.1",
+		RuntimeID:       "go",
 	},
-	"php": {
-		StepName:           "Install PHP LSP dependencies",
-		NpmPackages:        []string{"intelephense"},
-		NpmPackageVersions: map[string]string{"intelephense": "1.14.1"},
-		RuntimeID:          "node",
+	"java": {
+		Command:   javaLSPCommand,
+		Languages: map[string]map[string]string{"java": {".java": "java"}},
+		StepName:  "Install Java LSP dependencies",
+	},
+	"markdown": {
+		Command:         "marksman",
+		Args:            []string{"server"},
+		AnalysisCommand: "/tools/bin/marksman",
+		Languages:       map[string]map[string]string{"markdown": {".md": "markdown", ".markdown": "markdown"}},
+		StepName:        "Install Markdown LSP dependencies",
 	},
 	"python": {
+		Command: "pyright-langserver",
+		Args:    []string{"--stdio"},
+		// Pyright otherwise looks up a Python interpreter on PATH.
+		AnalysisCommand:    "/usr/bin/env",
+		AnalysisArgs:       []string{"PATH=/nonexistent", "/usr/local/bin/node", "/tools/bin/pyright-langserver", "--stdio"},
+		AnalysisNpmArgs:    []string{"--omit=optional"},
+		Languages:          map[string]map[string]string{"python": {".py": "python", ".pyi": "python"}},
 		StepName:           "Install Python LSP dependencies",
 		NpmPackages:        []string{"pyright"},
 		NpmPackageVersions: map[string]string{"pyright": "1.1.399"},
 		RuntimeID:          "node",
 	},
-	"ruby": {
-		StepName:       "Install Ruby LSP dependencies",
-		DefaultVersion: "0.50.0",
-		RuntimeID:      "ruby",
-	},
 	"rust": {
+		Command:   "rust-analyzer",
+		Languages: map[string]map[string]string{"rust": {".rs": "rust"}},
 		StepName:  "Install Rust LSP dependencies",
 		RuntimeID: "", // Rust is not in knownRuntimes; runtime setup is done via rustup
 	},
 	"typescript": {
+		Command:         "typescript-language-server",
+		Args:            []string{"--stdio"},
+		AnalysisCommand: "/typescript/node_modules/.bin/typescript-language-server",
+		Languages: map[string]map[string]string{
+			"javascript": {".js": "javascript", ".jsx": "javascriptreact", ".mjs": "javascript", ".cjs": "javascript"},
+			"typescript": {".ts": "typescript", ".tsx": "typescriptreact", ".mts": "typescript", ".cts": "typescript"},
+		},
 		RuntimeID: "node",
 	},
 	"yaml": {
+		Command:            "yaml-language-server",
+		Args:               []string{"--stdio"},
+		AnalysisCommand:    "/tools/bin/yaml-language-server",
+		Languages:          map[string]map[string]string{"yaml": {".yaml": "yaml", ".yml": "yaml"}},
 		StepName:           "Install YAML LSP dependencies",
 		NpmPackages:        []string{"yaml-language-server"},
 		NpmPackageVersions: map[string]string{"yaml-language-server": "1.15.0"},

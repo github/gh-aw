@@ -182,6 +182,89 @@ tools:
 
 With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), servers such as `safeoutputs` stay on the MCP protocol and CLI instructions are omitted from the prompt. Run `gh aw fix` to add the explicit setting to existing workflows.
 
+### Language Server Protocol (`lsp:`)
+
+`tools.lsp.languages` selects built-in language servers and installs them automatically. `agent` defaults to `true` and requires the Copilot engine.
+
+| Language selector | Server | File extensions | Structural diffs |
+|---|---|---|---|
+| `csharp` | Roslyn (read-only MCP only) | `.cs` | No |
+| `go` | gopls | `.go` | Yes |
+| `java` | Eclipse JDT LS | `.java` | No |
+| `javascript` | TypeScript Language Server | `.js`, `.jsx`, `.mjs`, `.cjs` | Yes |
+| `markdown` | Marksman | `.md`, `.markdown` | Yes |
+| `python` | Pyright | `.py`, `.pyi` | Yes |
+| `rust` | rust-analyzer | `.rs` | No |
+| `typescript` | TypeScript Language Server | `.ts`, `.tsx`, `.mts`, `.cts` | Yes |
+| `yaml` | YAML Language Server | `.yaml`, `.yml` | Yes |
+
+JavaScript and TypeScript share an installation from the bundled npm lockfile. Rust uses the runner's `rustup` toolchain rather than a separate server package version.
+
+On Linux x64 and ARM64, `java` installs the [Eclipse JDT LS 1.63.0 milestone](https://download.eclipse.org/jdtls/milestones/1.63.0/) (EPL-2.0) and [Temurin JDK 25.0.5.1+2](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2) (GPL-2.0 with the Classpath Exception). The installer verifies both archives against bundled SHA-256 pins before extraction. The JDK is private to the server; it does not change the workflow's `JAVA_HOME` or `runtimes.java`. Use a custom Java server command if you need to supply launch arguments or a different version.
+
+Markdown uses the [MIT-licensed Marksman release `2026-02-08`](https://github.com/artempyanykh/marksman/releases/tag/2026-02-08). The compiler verifies the binary's SHA-256 digest before installing it at runtime. The installer supports glibc Linux and macOS on x64 and ARM64, including Linux under WSL. No .NET SDK is required, but the native agent environment must provide the system libraries Marksman uses, including ICU on Linux. The release cannot be overridden.
+
+Structural diffs are off by default and work independently of native engine LSP support. Enable them with `structural-diff` or the unfiltered shorthand `structural-diffs: true`. Every selected language must support structural diffs; the compiler rejects agent-only selections because their installers are not configured for pinned, isolated analysis.
+
+```aw wrap
+tools:
+  lsp:
+    languages: [go, typescript, javascript, yaml]
+    agent: false
+    structural-diff:
+      includes: ["src/**", "internal/**"]
+      excludes: ["**/generated/**", "**/*.generated.ts"]
+```
+
+Filters apply before either capture reads source. An omitted or empty `includes` list selects all eligible files; any `excludes` match takes precedence. These filters do not affect native LSP or the read-only MCP snapshot. Do not combine `structural-diff` with `structural-diffs: false`.
+
+Use case-sensitive Git path globs relative to the primary checkout, with `/` separators and no leading `./`. `*` matches within one path segment; a whole-segment `**` matches recursively. A literal directory path selects its descendants. Negation (`!`), `?`, character classes, brace expansion, and Actions expressions are not supported. Quote patterns that start with `*` in YAML.
+
+Use `tools.lsp.servers` to override server commands, arguments, supported versions, and file extension mappings for agent LSP. Structural analysis and symbol MCP do not use `servers`. In a workflow that uses both, configure any additional agent-only languages under `servers`. The legacy top-level `lsp` map still configures agent LSP; run `gh aw fix` to move it to `tools.lsp.servers`. Do not use both forms in the same workflow.
+
+Use `tools.lsp.pins` to update the built-in assets below. Omitting a pin keeps the bundled default. Each override requires a literal `version` and an independently verified `sha256` (64 lowercase hexadecimal characters without a `sha256:` prefix). Select the corresponding server in `languages` or enable the corresponding image consumer.
+
+| Pin | `version` | `sha256` | Applies to |
+| --- | --- | --- | --- |
+| `image` | Official `node` image tag, such as `24-bookworm-slim` | Image or multi-platform index digest | Symbol MCP and structural analysis |
+| `typescript` | Exact `typescript-language-server` npm version, such as `6.1.0` | npm tarball digest | Native LSP, symbol MCP, and structural analysis for TypeScript and JavaScript |
+| `java` | JDT LS milestone with build timestamp, such as `1.63.0-202610191322` | JDT LS archive digest | Native Java LSP and MCP |
+| `markdown` | Marksman release date, such as `2026-02-08` | Map of binary digests keyed by `linux-x64`, `linux-arm64`, or `macos` | Native Markdown LSP and structural analysis |
+
+For Marksman, provide a digest for each platform the workflow runs on. The TypeScript SDK and Java JDK remain on their bundled pins. Use compatible releases from trusted publishers; pinning a digest verifies the downloaded bytes, not their behavior.
+
+See [Structural diff evidence](/gh-aw/explanation/structural-diffs/) for runner requirements, data handling, and coverage.
+
+#### Read-only symbol MCP (`tools.lsp.mcp`)
+
+Set `mcp: true` to expose the `lsp` MCP server. It is off by default and does not enable native agent LSP or structural diffs. Copilot, Claude, and Codex can use it on a Linux runner with Docker, a primary repository checkout, and the built-in MCP Gateway (v0.5.17 or newer). Enclaves are not supported.
+
+With `tools.cli-proxy: true`, the server is exposed as an executable `lsp` shell wrapper on `PATH` instead of in the agent's MCP configuration. Run `lsp --help` for the backend's tool names, or `lsp list_symbols --path src/example.ts`. The compiler adds `lsp:*` to restricted Bash allowlists on engines that support them. No compiler-owned `lsp` wrapper is mounted when either `cli-proxy` or `lsp.mcp` is disabled.
+
+```aw wrap
+tools:
+  lsp:
+    languages: [typescript, javascript]
+    agent: false
+    mcp: true
+```
+
+`list_symbols` takes a checkout-relative `path` and an optional `offset`. It returns up to 50 symbols per page with their names, kinds, zero-based UTF-16 ranges, opaque IDs, and parent IDs when available. Follow `next_offset` to continue; `truncated` indicates that the 500-symbol document limit was reached. `get_symbol` takes an `id` returned by `list_symbols` or `find_symbol` and resolves it to the same location.
+
+`find_symbol` searches the whole checkout by name (`workspace/symbol`). It takes a `query`, an optional checkout-relative `path` prefix, an optional LSP symbol `kind`, and an optional `offset`. `find_references` takes a symbol `id` and an optional `offset`, and returns `{path, range}` locations across files (`textDocument/references`). Both return up to 50 results per page, capped at 500. A nonzero `offset` continues the preceding result set; a new first-page request refreshes it from the checkout. The workspace language server starts with the MCP server, before the agent, so the project loads while the agent starts. Large projects can still take a while: a call that waits more than 40 seconds returns a "retry shortly" error and keeps working, and retrying the same call picks up the result.
+
+IDs remain valid across agent turns served by the same MCP backend session. If the backend reconnects or restarts, or a new run starts, list symbols again; old IDs return an error. `list_symbols` locations refer to a snapshot taken before the agent starts and do not reflect edits made during the run. `find_symbol` and `find_references` read the live checkout, mounted read-only, so they see edits; ranges from `list_symbols` IDs can be stale relative to it.
+
+C#, JavaScript, TypeScript, Go, Java, Markdown, Python, Rust, and YAML are supported; select any combination that your runner supports. Native `servers` overrides are never used by MCP. `list_symbols` indexes individual snapshot files without repository configs. Workspace queries read language configuration and sources from the read-only checkout, without plug-ins or network access, and return only source locations of the selected languages inside the checkout. Go uses a pinned gopls built by the runner's Go toolchain before the agent starts; module dependencies are not downloaded, so symbols from dependencies outside the checkout are not resolved. Markdown uses pinned Marksman: workspace queries need a `.git` directory or `.marksman.toml` at the checkout root, and `find_references` returns links to a heading. YAML uses pinned yaml-language-server with schema fetching and validation disabled; it supports only `list_symbols` and `get_symbol`, and `find_symbol` and `find_references` return a "not supported for yaml files" error. `find_symbol` searches selected backends that support workspace queries and reports any language whose server failed under `unavailable`. The server cannot run commands or edit files. The snapshot contains only tracked source files from the primary checkout and skips hidden paths, dependency folders, links, files over 128 KiB, and content that matches secret screening. It is limited to 2,000 files or 8 MiB, and a backend session can attempt to index at most 32 documents and run at most 128 workspace queries across languages.
+
+C# is MCP-only and requires `mcp: true`. Roslyn uses the pinned .NET SDK and a generated project containing up to 5,000 source files. It doesn't load checkout projects, restore packages, or run analyzers or source generators. Package types and generated code are not resolved, and duplicate type names across checkout projects may conflict.
+
+Java uses the pinned JDT LS and private JDK. The MCP backend indexes source roots through a synthetic project without importing repository builds or running annotation processors.
+
+Python uses pinned, integrity-verified Pyright with subprocesses disabled. It retains only file metadata between queries and reads edits from the live checkout. A query fails if synchronization exceeds 50,000 directory entries, 2,000 changed files, or 8 MiB of changed source.
+
+Rust uses a SHA-256-pinned rust-analyzer release on Linux x64 runners. It indexes up to eight local crate roots without loading Cargo metadata, build scripts, procedural macros, checks, or `rust-analyzer.toml`. Standard-library, dependency, and cross-crate resolution are not available. New Rust files appear in workspace queries only after the MCP server restarts.
+
 ## Tool Timeout Configuration
 
 ### Tool Operation Timeout (`tools.timeout`)

@@ -415,6 +415,11 @@ func (c *Compiler) generateStopMCPGateway(yaml *strings.Builder, data *WorkflowD
 
 	yaml.WriteString("        run: |\n")
 	yaml.WriteString("          bash \"${RUNNER_TEMP}/gh-aw/actions/stop_mcp_gateway.sh\" \"$GATEWAY_PID\"\n")
+	if len(data.lspMCPExtensions) > 0 {
+		yaml.WriteString("      - name: Remove read-only LSP MCP source snapshot\n")
+		yaml.WriteString("        if: always() && steps.capture_lsp_mcp_snapshot.outcome == 'success'\n")
+		yaml.WriteString("        run: rm -f -- \"" + lspMCPSnapshot + "\"\n")
+	}
 }
 
 // generateAgentOutputPlaceholderStep generates a step that writes a minimal {"items":[]}
@@ -620,6 +625,13 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 		}
 	}
 
+	for _, step := range agentLSPInstallSteps(data) {
+		for _, line := range step {
+			yaml.WriteString(line)
+			yaml.WriteByte('\n')
+		}
+	}
+
 	if pluginInstaller, ok := engine.(PluginInstallationProvider); ok {
 		pluginAuthSteps := c.generatePluginAuthTokenSteps(data)
 		compilerYamlLog.Printf("Adding %d plugin auth token steps for %s", len(pluginAuthSteps), engine.GetID())
@@ -810,6 +822,9 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 	}
 
 	// Add AI execution step using the agentic engine
+	if err := c.generateStructuralSnapshotStep(yaml, data, "before"); err != nil {
+		return nil, "", err
+	}
 	compilerYamlLog.Printf("Generating engine execution steps for %s", engine.GetID())
 	c.generateEngineExecutionSteps(yaml, data, engine, logFileFull)
 
@@ -824,6 +839,10 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 			yaml.WriteString(line)
 			yaml.WriteByte('\n')
 		}
+	}
+
+	if err := c.generateStructuralSnapshotStep(yaml, data, "after"); err != nil {
+		return nil, "", err
 	}
 
 	// Stop CLI proxy after AWF execution (always runs to ensure cleanup)
@@ -893,7 +912,12 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 	// Add secret redaction step BEFORE any artifact uploads
 	// This ensures all artifacts are scanned for secrets before being uploaded
 	c.generateDurableFileStage(yaml, data)
-	c.generateTrackedSecretRedactionStep(yaml, yaml.String(), data, true)
+	redactionSources := yaml.String()
+	if data.LSPStructuralDiffs {
+		redactionSources += data.Env
+	}
+	c.generateTrackedSecretRedactionStep(yaml, redactionSources, data, true)
+	c.generateStructuralSnapshotUpload(yaml, data)
 	c.generateDurableArtifactUpload(yaml, data)
 
 	// Append the agent step summary to the real $GITHUB_STEP_SUMMARY after secrets are redacted.

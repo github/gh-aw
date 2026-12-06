@@ -1,0 +1,712 @@
+const { spawn } = require("node:child_process");
+const { TextDecoder } = require("node:util");
+
+const MAX_HEADER_BYTES = 8192;
+const MAX_FRAME_BYTES = 2 * 1024 * 1024;
+const MAX_STDOUT_BYTES = 16 * 1024 * 1024;
+const MAX_MESSAGES = 512;
+const MAX_DEPTH = 64;
+const MAX_PROBES = 64;
+const MAX_REFERENCE_PROBES = 8;
+const DEFAULT_TIMEOUT_MS = 5000;
+const PROJECT_REQUEST_TIMEOUT_MS = 30000;
+const MAX_TIMEOUT_MS = 60000;
+const SHUTDOWN_GRACE_MS = 200;
+
+/** @typedef {{line: number, character: number}} Position */
+/** @typedef {{start: Position, end: Position}} Range */
+/** @typedef {{uri: string, range: Range}} Location */
+/** @typedef {{name: string, kind: number, range: Range, selectionRange: Range, detail?: string, children?: DocumentSymbol[]}} DocumentSymbol */
+/** @typedef {{name: string, kind: number, location: Location, containerName?: string}} SymbolInformation */
+/** @typedef {{range: Range, parent?: SelectionRange}} SelectionRange */
+/** @typedef {{tokenTypes: string[], tokenModifiers: string[]}} SemanticTokensLegend */
+/** @typedef {"collected" | "unsupported" | "error"} Coverage */
+/** @typedef {{
+ *   symbols: (DocumentSymbol | SymbolInformation)[],
+ *   semanticTokens: {legend: SemanticTokensLegend, data: number[]} | null,
+ *   selectionRanges: SelectionRange[],
+ *   references: Location[],
+ *   coverage: Record<"symbols" | "semanticTokens" | "selectionRanges" | "references", Coverage>
+ * }} Evidence */
+
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** @param {unknown} value @returns {value is number} */
+function isUInteger(value) {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 0x7fffffff;
+}
+
+/** @param {unknown} value @returns {value is Position} */
+function isPosition(value) {
+  return isRecord(value) && isUInteger(value.line) && isUInteger(value.character);
+}
+
+/** @param {Position} a @param {Position} b */
+function atOrBefore(a, b) {
+  return a.line < b.line || (a.line === b.line && a.character <= b.character);
+}
+
+/** @param {unknown} value @returns {value is Range} */
+function isRange(value) {
+  return isRecord(value) && isPosition(value.start) && isPosition(value.end) && atOrBefore(value.start, value.end);
+}
+
+/** @param {Range} outer @param {Range} inner */
+function contains(outer, inner) {
+  return atOrBefore(outer.start, inner.start) && atOrBefore(inner.end, outer.end);
+}
+
+/** @param {Range} range @returns {Range} */
+function copyRange({ start, end }) {
+  return { start: { line: start.line, character: start.character }, end: { line: end.line, character: end.character } };
+}
+
+/** @param {unknown} value @returns {Location} */
+function readLocation(value) {
+  if (!isRecord(value) || typeof value.uri !== "string" || !isRange(value.range)) {
+    throw new Error("Invalid LSP location");
+  }
+  return { uri: value.uri, range: copyRange(value.range) };
+}
+
+/** @param {unknown} value */
+function asArray(value) {
+  if (value === null) return [];
+  if (Array.isArray(value)) return value;
+  throw new Error("Expected an LSP array response");
+}
+
+/** @param {Record<string, unknown>} item @param {number} depth @returns {DocumentSymbol} */
+function readDocumentSymbol(item, depth) {
+  if (depth >= MAX_DEPTH || typeof item.name !== "string" || !isUInteger(item.kind) || !isRange(item.range) || !isRange(item.selectionRange) || !contains(item.range, item.selectionRange)) {
+    throw new Error("Invalid LSP document symbol");
+  }
+  /** @type {DocumentSymbol} */
+  const symbol = { name: item.name, kind: item.kind, range: copyRange(item.range), selectionRange: copyRange(item.selectionRange) };
+  if (typeof item.detail === "string") symbol.detail = item.detail;
+  if (item.children !== undefined) {
+    if (!Array.isArray(item.children)) throw new Error("Invalid LSP symbol children");
+    symbol.children = item.children.map(child => {
+      if (!isRecord(child)) throw new Error("Invalid LSP symbol child");
+      return readDocumentSymbol(child, depth + 1);
+    });
+  }
+  return symbol;
+}
+
+/** @param {unknown} value @param {string} uri @returns {(DocumentSymbol | SymbolInformation)[]} */
+function readSymbols(value, uri) {
+  /** @type {(DocumentSymbol | SymbolInformation)[]} */
+  const symbols = [];
+  for (const item of asArray(value)) {
+    if (!isRecord(item)) throw new Error("Invalid LSP symbol");
+    if (!Object.hasOwn(item, "location")) {
+      symbols.push(readDocumentSymbol(item, 0));
+      continue;
+    }
+    if (typeof item.name !== "string" || !isUInteger(item.kind)) throw new Error("Invalid LSP symbol information");
+    const location = readLocation(item.location);
+    if (location.uri !== uri) continue;
+    /** @type {SymbolInformation} */
+    const symbol = { name: item.name, kind: item.kind, location };
+    if (typeof item.containerName === "string") symbol.containerName = item.containerName;
+    symbols.push(symbol);
+  }
+  return symbols;
+}
+
+/** @param {unknown} value @param {Position[]} probes @returns {SelectionRange[]} */
+function readSelectionRanges(value, probes) {
+  /** @param {unknown} item @param {Range} inner @param {number} depth @returns {SelectionRange} */
+  function read(item, inner, depth) {
+    if (depth >= MAX_DEPTH || !isRecord(item) || !isRange(item.range) || !contains(item.range, inner)) {
+      throw new Error("Invalid LSP selection range");
+    }
+    const range = copyRange(item.range);
+    return item.parent === undefined ? { range } : { range, parent: read(item.parent, range, depth + 1) };
+  }
+
+  if (value === null) return [];
+  const ranges = asArray(value);
+  if (ranges.length !== probes.length) throw new Error("Unexpected LSP selection range count");
+  return ranges.map((item, i) => read(item, { start: probes[i], end: probes[i] }, 0));
+}
+
+/** @param {unknown} provider */
+function fullSemanticTokensProvider(provider) {
+  return isRecord(provider) && (provider.full === true || isRecord(provider.full)) ? provider : undefined;
+}
+
+/** @param {Record<string, unknown>} provider @returns {SemanticTokensLegend} */
+function readLegend(provider) {
+  if (!isRecord(provider.legend)) throw new Error("Missing LSP semantic tokens legend");
+  const { tokenTypes, tokenModifiers } = provider.legend;
+  if (!Array.isArray(tokenTypes) || !tokenTypes.every(item => typeof item === "string") || !Array.isArray(tokenModifiers) || !tokenModifiers.every(item => typeof item === "string")) {
+    throw new Error("Invalid LSP semantic tokens legend");
+  }
+  return { tokenTypes, tokenModifiers };
+}
+
+/** @param {unknown} value @param {SemanticTokensLegend} legend */
+function readSemanticTokens(value, legend) {
+  if (value === null) return { legend, data: [] };
+  if (!isRecord(value) || !Array.isArray(value.data) || value.data.length % 5 !== 0 || !value.data.every(isUInteger)) {
+    throw new Error("Invalid LSP semantic tokens");
+  }
+  const { data } = value;
+  for (let i = 0; i < data.length; i += 5) {
+    if (data[i + 2] === 0 || data[i + 3] >= legend.tokenTypes.length) throw new Error("Invalid LSP semantic token");
+  }
+  return { legend, data };
+}
+
+/** @param {string[]} lines @returns {Position[]} */
+function documentProbes(lines) {
+  const count = Math.min(lines.length, MAX_PROBES);
+  const positions = [];
+  for (let i = 0; i < count; i++) {
+    const end = Math.floor(((i + 1) * lines.length) / count);
+    for (let line = Math.floor((i * lines.length) / count); line < end; line++) {
+      const character = lines[line].search(/\S/);
+      if (character < 0) continue;
+      positions.push({ line, character });
+      break;
+    }
+  }
+  return positions;
+}
+
+/** @param {Position} position */
+function positionKey({ line, character }) {
+  return `${line}:${character}`;
+}
+
+/** @param {Evidence["symbols"]} symbols @param {Position[]} probes @param {string[]} lines */
+function referenceProbes(symbols, probes, lines) {
+  /** @type {Map<string, Position>} */
+  const positions = new Map();
+  /** @param {Position} position */
+  function add(position) {
+    if (positions.size < MAX_REFERENCE_PROBES && position.line < lines.length && position.character < lines[position.line].length) {
+      positions.set(positionKey(position), position);
+    }
+  }
+  /** @param {Evidence["symbols"]} items */
+  function visit(items) {
+    for (const item of items) {
+      if (positions.size >= MAX_REFERENCE_PROBES) break;
+      if ("location" in item) {
+        add(item.location.range.start);
+      } else {
+        add(item.selectionRange.start);
+        if (item.children) visit(item.children);
+      }
+    }
+  }
+  visit(symbols);
+  if (positions.size === 0) probes.slice(0, MAX_REFERENCE_PROBES).forEach(add);
+  return [...positions.values()];
+}
+
+/** @param {unknown} value */
+function isProvider(value) {
+  return value === true || isRecord(value);
+}
+
+/** @param {unknown} params @returns {string[]} */
+function readConfigurationItems(params) {
+  const items = isRecord(params) && Array.isArray(params.items) ? params.items.slice(0, MAX_PROBES) : [];
+  return items.map(item => (isRecord(item) && typeof item.section === "string" ? item.section : ""));
+}
+
+/**
+ * @typedef {(method: string, params: unknown) => {result: unknown} | undefined} RequestResponder
+ * Answers selected server-to-client requests; unanswered requests get "Method not supported".
+ */
+
+/** @param {string} command @param {string[]} args @param {string | undefined} cwd
+ * @param {NodeJS.ProcessEnv} env @param {number} timeoutMs
+ * @param {boolean} [persistent] apply the deadline and stream budgets per request instead of per process
+ * @param {(method: string, params: unknown) => void} [onNotification]
+ * @param {Record<string, unknown>} [configuration] fallback settings for workspace/configuration
+ * @param {RequestResponder} [onRequest] */
+function launch(command, args, cwd, env, timeoutMs, persistent = false, onNotification = undefined, configuration = undefined, onRequest = undefined) {
+  const child = spawn(command, args, { cwd, env, shell: false, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+  /** @type {Map<number, {resolve: (value: unknown) => void, reject: (error: Error) => void}>} */
+  const pending = new Map();
+  let nextId = 0;
+  /** @type {Error | undefined} */
+  let failure;
+  let stdoutBytes = 0;
+  let messageCount = 0;
+  const header = Buffer.alloc(MAX_HEADER_BYTES);
+  let headerLength = 0;
+  /** @type {Buffer | undefined} */
+  let body;
+  let bodyLength = 0;
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const stopped = new Promise(resolve => child.once("exit", resolve));
+  const deadline = persistent ? undefined : setTimeout(() => fail("LSP deadline exceeded"), timeoutMs);
+
+  /** @param {string} reason */
+  function fail(reason) {
+    if (failure) return;
+    failure = new Error(reason);
+    clearTimeout(deadline);
+    for (const { reject } of pending.values()) reject(failure);
+    pending.clear();
+    child.stdin.destroy();
+    child.stdout.destroy();
+    if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+  }
+
+  /** @param {object} contents */
+  function send(contents) {
+    if (failure) throw failure;
+    const payload = Buffer.from(JSON.stringify({ jsonrpc: "2.0", ...contents }));
+    const prefix = Buffer.from(`Content-Length: ${payload.length}\r\n\r\n`);
+    if (payload.length > MAX_FRAME_BYTES || child.stdin.writableLength + prefix.length + payload.length > MAX_STDOUT_BYTES) {
+      throw new Error("LSP request byte limit exceeded");
+    }
+    child.stdin.write(Buffer.concat([prefix, payload]));
+  }
+
+  /** @param {unknown} message */
+  function receive(message) {
+    if (!isRecord(message) || message.jsonrpc !== "2.0") throw new Error("Invalid LSP envelope");
+    const { method, id } = message;
+    if (Object.hasOwn(message, "method")) {
+      if (typeof method !== "string") throw new Error("Invalid LSP method");
+      if (Object.hasOwn(message, "id")) {
+        if (!Number.isSafeInteger(id) && !(typeof id === "string" && id.length <= 256)) throw new Error("Invalid LSP server request ID");
+        const answer = onRequest?.(method, message.params);
+        if (answer) send({ id, result: answer.result });
+        else if (method === "workspace/configuration" && configuration) send({ id, result: readConfigurationItems(message.params).map(section => (Object.hasOwn(configuration, section) ? configuration[section] : null)) });
+        else send({ id, error: { code: -32601, message: "Method not supported" } });
+      } else if (onNotification) {
+        onNotification(method, message.params);
+      }
+      return;
+    }
+    const hasResult = Object.hasOwn(message, "result");
+    const hasError = Object.hasOwn(message, "error");
+    if (hasResult === hasError || (hasError && !isRecord(message.error)) || (typeof id !== "number" && typeof id !== "string" && id !== null)) {
+      throw new Error("Invalid LSP response");
+    }
+    if (typeof id !== "number") return;
+    const waiter = pending.get(id);
+    if (!waiter) return;
+    pending.delete(id);
+    if (hasError) waiter.reject(new Error("LSP request failed"));
+    else waiter.resolve(message.result);
+  }
+
+  function readContentLength() {
+    let length = 0;
+    for (const line of header.toString("latin1", 0, headerLength - 4).split("\r\n")) {
+      const field = /^([A-Za-z0-9-]+):[ \t]*([\t\x20-\x7e]*)$/.exec(line);
+      if (!field) throw new Error("Invalid LSP header");
+      if (field[1].toLowerCase() !== "content-length") continue;
+      const value = field[2].trim();
+      if (length !== 0 || !/^\d+$/.test(value)) throw new Error("Invalid LSP content length");
+      length = Number(value);
+      if (length <= 0 || length > MAX_FRAME_BYTES) throw new Error("LSP frame byte limit exceeded");
+    }
+    if (length === 0) throw new Error("Missing LSP content length");
+    return length;
+  }
+
+  /** @param {Buffer} chunk */
+  function read(chunk) {
+    stdoutBytes += chunk.length;
+    if (stdoutBytes > MAX_STDOUT_BYTES) throw new Error("LSP stream byte limit exceeded");
+    let offset = 0;
+    while (offset < chunk.length) {
+      if (!body) {
+        if (headerLength === header.length) throw new Error("LSP header byte limit exceeded");
+        header[headerLength++] = chunk[offset++];
+        if (headerLength < 4 || header.readUInt32BE(headerLength - 4) !== 0x0d0a0d0a) continue;
+        body = Buffer.allocUnsafe(readContentLength());
+        headerLength = 0;
+      }
+      const count = Math.min(chunk.length - offset, body.length - bodyLength);
+      bodyLength += chunk.copy(body, bodyLength, offset, offset + count);
+      offset += count;
+      if (bodyLength !== body.length) continue;
+      if (++messageCount > MAX_MESSAGES) throw new Error("LSP message limit exceeded");
+      receive(JSON.parse(decoder.decode(body)));
+      body = undefined;
+      bodyLength = 0;
+    }
+  }
+
+  child.once("error", () => fail("LSP server process failed"));
+  child.stdin.on("error", () => fail("LSP request stream failed"));
+  child.stdout.on("error", () => fail("LSP response stream failed"));
+  child.stdout.once("end", () => fail("LSP response stream closed"));
+  child.stdout.on("data", chunk => {
+    if (failure) return;
+    try {
+      read(chunk);
+    } catch {
+      fail("Invalid or oversized LSP response stream");
+    }
+  });
+
+  /** @param {string} method @param {object | undefined} [params] */
+  function request(method, params) {
+    const id = ++nextId;
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let timer;
+    if (persistent && !failure) {
+      stdoutBytes = 0;
+      messageCount = 0;
+      timer = setTimeout(() => fail("LSP request deadline exceeded"), timeoutMs);
+    }
+    /** @type {Promise<unknown>} */
+    const result = new Promise((resolve, reject) => {
+      try {
+        send({ id, method, params });
+        pending.set(id, { resolve, reject });
+      } catch (error) {
+        reject(error);
+      }
+    });
+    if (timer)
+      result.then(
+        () => clearTimeout(timer),
+        () => clearTimeout(timer)
+      );
+    return result;
+  }
+
+  /** @param {string} method @param {object | undefined} [params] */
+  function notify(method, params) {
+    send({ method, params });
+  }
+
+  /** @param {boolean} initialized @param {string | undefined} openedUri */
+  async function close(initialized, openedUri) {
+    if (failure) return;
+    // A shutdown reply is optional for collection, and must not extend its deadline.
+    let grace;
+    try {
+      if (initialized) {
+        grace = setTimeout(() => fail("LSP shutdown deadline exceeded"), SHUTDOWN_GRACE_MS);
+        if (openedUri !== undefined) notify("textDocument/didClose", { textDocument: { uri: openedUri } });
+        await request("shutdown");
+        notify("exit");
+        await Promise.race([stopped, new Promise(resolve => child.stdout.once("close", resolve))]);
+      }
+    } catch {
+      // Transport failures are reflected in the affected evidence, not cleanup.
+    } finally {
+      clearTimeout(grace);
+      fail("LSP client closed");
+    }
+  }
+
+  return { request, notify, close, alive: () => !failure };
+}
+
+/**
+ * Collect evidence for one document using one caller-sandboxed stdio command.
+ * URI/position data in replies is untrusted. Ranges and delta tokens use UTF-16;
+ * foreign symbol/reference locations are dropped and references are deduplicated.
+ * Supported requests yielding no evidence have collected coverage and empty values.
+ *
+ * @param {{command: string, args?: string[], cwd?: string, env?: NodeJS.ProcessEnv, uri: string, languageId: string, text: string, timeoutMs?: number}} options
+ * @returns {Promise<Evidence>}
+ */
+async function collectLspEvidence({ command, args = [], cwd, env = {}, uri, languageId, text, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+  /** @type {Evidence} */
+  const evidence = {
+    symbols: [],
+    semanticTokens: null,
+    selectionRanges: [],
+    references: [],
+    coverage: { symbols: "error", semanticTokens: "error", selectionRanges: "error", references: "error" },
+  };
+
+  if (
+    typeof uri !== "string" ||
+    !URL.canParse(uri) ||
+    typeof languageId !== "string" ||
+    typeof text !== "string" ||
+    Buffer.byteLength(text) > MAX_FRAME_BYTES ||
+    !Number.isSafeInteger(timeoutMs) ||
+    timeoutMs <= 0 ||
+    timeoutMs > MAX_TIMEOUT_MS
+  ) {
+    return evidence;
+  }
+
+  /** @type {ReturnType<typeof launch> | undefined} */
+  let client;
+  let initialized = false;
+  /** @type {string | undefined} */
+  let openedUri;
+
+  /**
+   * @template {keyof Evidence["coverage"]} K
+   * @param {K} feature @param {boolean} supported @param {() => Promise<Evidence[K]>} collect
+   */
+  async function gather(feature, supported, collect) {
+    if (!supported) {
+      evidence.coverage[feature] = "unsupported";
+      return;
+    }
+    try {
+      evidence[feature] = await collect();
+      evidence.coverage[feature] = "collected";
+    } catch {
+      evidence.coverage[feature] = "error";
+    }
+  }
+
+  try {
+    client = launch(command, args, cwd, env, timeoutMs);
+    const { request, notify } = client;
+    const result = await request("initialize", {
+      processId: null,
+      rootUri: null,
+      capabilities: {
+        general: { positionEncodings: ["utf-16"] },
+        textDocument: {
+          documentSymbol: { hierarchicalDocumentSymbolSupport: true },
+          semanticTokens: {
+            requests: { full: true },
+            tokenTypes: [
+              "namespace",
+              "type",
+              "class",
+              "enum",
+              "interface",
+              "struct",
+              "typeParameter",
+              "parameter",
+              "variable",
+              "property",
+              "enumMember",
+              "event",
+              "function",
+              "method",
+              "macro",
+              "keyword",
+              "modifier",
+              "comment",
+              "string",
+              "number",
+              "regexp",
+              "operator",
+              "decorator",
+            ],
+            tokenModifiers: ["declaration", "definition", "readonly", "static", "deprecated", "abstract", "async", "modification", "documentation", "defaultLibrary"],
+            formats: ["relative"],
+          },
+          selectionRange: {},
+          references: {},
+        },
+      },
+    });
+    if (!isRecord(result) || !isRecord(result.capabilities)) return evidence;
+    const capabilities = result.capabilities;
+    const textDocument = { uri };
+    notify("initialized", {});
+    initialized = true;
+    if (capabilities.positionEncoding !== undefined && capabilities.positionEncoding !== "utf-16") return evidence;
+    notify("textDocument/didOpen", { textDocument: { uri, languageId, version: 1, text } });
+    openedUri = uri;
+    const lines = text.split(/\r\n|\r|\n/);
+    const probes = documentProbes(lines);
+    const symbols = gather("symbols", isProvider(capabilities.documentSymbolProvider), async () => readSymbols(await request("textDocument/documentSymbol", { textDocument }), uri));
+    const provider = fullSemanticTokensProvider(capabilities.semanticTokensProvider);
+    if (!provider) evidence.coverage.semanticTokens = "unsupported";
+    const semanticTokens =
+      provider &&
+      gather("semanticTokens", true, async () => {
+        const legend = readLegend(provider);
+        return readSemanticTokens(await request("textDocument/semanticTokens/full", { textDocument }), legend);
+      });
+    const selectionRanges = gather("selectionRanges", isProvider(capabilities.selectionRangeProvider), async () => {
+      if (probes.length === 0) return [];
+      return readSelectionRanges(await request("textDocument/selectionRange", { textDocument, positions: probes }), probes);
+    });
+    const references = gather("references", isProvider(capabilities.referencesProvider), async () => {
+      await symbols;
+      const batches = await Promise.all(
+        referenceProbes(evidence.symbols, probes, lines).map(async position => asArray(await request("textDocument/references", { textDocument, position, context: { includeDeclaration: false } })).map(readLocation))
+      );
+      const locations = new Map();
+      for (const batch of batches) {
+        for (const { uri: target, range } of batch) {
+          if (target === uri) locations.set(`${positionKey(range.start)}-${positionKey(range.end)}`, { uri, range });
+        }
+      }
+      return [...locations.values()];
+    });
+    await Promise.all([symbols, semanticTokens, selectionRanges, references]);
+  } catch {
+    // Launch and handshake failures leave every unattempted feature in error coverage.
+  } finally {
+    await client?.close(initialized, openedUri);
+  }
+  return evidence;
+}
+
+/**
+ * Collect only document symbols for a caller-isolated virtual document.
+ * `onRequest` answers server requests, and `beforeOpen` runs after initialization and before the document is opened.
+ * @param {{command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, uri: string, languageId: string, text: string, initializationOptions?: object, configuration?: Record<string, unknown>, workspaceCapabilities?: object, onRequest?: RequestResponder, beforeOpen?: () => Promise<void>, timeoutMs?: number}} options
+ */
+async function collectLspDocumentSymbols({ command, args, cwd, env, uri, languageId, text, initializationOptions, configuration, workspaceCapabilities, onRequest, beforeOpen, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMEOUT_MS) throw new Error("Invalid LSP request timeout");
+  const client = launch(command, args, cwd, env, timeoutMs, false, undefined, configuration, onRequest);
+  let initialized = false;
+  let opened = false;
+  try {
+    const result = await client.request("initialize", {
+      processId: process.pid,
+      rootUri: null,
+      workspaceFolders: null,
+      capabilities: {
+        general: { positionEncodings: ["utf-16"] },
+        ...(configuration || workspaceCapabilities ? { workspace: { ...workspaceCapabilities, ...(configuration ? { configuration: true } : {}) } } : {}),
+        textDocument: { documentSymbol: { hierarchicalDocumentSymbolSupport: true } },
+      },
+      initializationOptions,
+    });
+    if (!isRecord(result) || !isRecord(result.capabilities)) throw new Error("Invalid LSP capabilities");
+    client.notify("initialized", {});
+    initialized = true;
+    if (result.capabilities.positionEncoding !== undefined && result.capabilities.positionEncoding !== "utf-16") throw new Error("Unsupported LSP position encoding");
+    if (!isProvider(result.capabilities.documentSymbolProvider)) throw new Error("LSP document symbols are unsupported");
+    await beforeOpen?.();
+    client.notify("textDocument/didOpen", { textDocument: { uri, languageId, version: 1, text } });
+    opened = true;
+    return readSymbols(await client.request("textDocument/documentSymbol", { textDocument: { uri } }), uri);
+  } finally {
+    await client.close(initialized, opened ? uri : undefined);
+  }
+}
+
+/** @param {unknown} value @returns {SymbolInformation[]} */
+function readWorkspaceSymbols(value) {
+  /** @type {SymbolInformation[]} */
+  const symbols = [];
+  for (const item of asArray(value)) {
+    if (!isRecord(item) || typeof item.name !== "string" || !isUInteger(item.kind) || !isRecord(item.location)) throw new Error("Invalid LSP workspace symbol");
+    // WorkspaceSymbol results may omit the range; they cannot be located without a resolve round trip.
+    if (!Object.hasOwn(item.location, "range")) continue;
+    /** @type {SymbolInformation} */
+    const symbol = { name: item.name, kind: item.kind, location: readLocation(item.location) };
+    if (typeof item.containerName === "string") symbol.containerName = item.containerName;
+    symbols.push(symbol);
+  }
+  return symbols;
+}
+
+/**
+ * Start one long-lived project server for workspace-wide symbol and reference queries.
+ * Each request has its own deadline and stream budget; a failed server stays failed.
+ * Returned locations are untrusted and must be confined by the caller.
+ * `workspaceFolders: null` keeps the server from discovering projects in the root. `onRequest` answers
+ * server requests, `onNotification` observes notifications, and `afterInitialize` runs before the
+ * project is returned, with a notifier for server-specific project setup.
+ * @param {{command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, rootUri: string | null, workspaceFolders?: null, initializationOptions?: object, configuration?: Record<string, unknown>, workspaceCapabilities?: object, onRequest?: RequestResponder, onNotification?: (method: string, params: unknown) => void, afterInitialize?: (notify: (method: string, params: object) => void) => Promise<void>, timeoutMs?: number}} options
+ */
+async function openLspProject({ command, args, cwd, env, rootUri, workspaceFolders, initializationOptions, configuration, workspaceCapabilities, onRequest, onNotification, afterInitialize, timeoutMs = PROJECT_REQUEST_TIMEOUT_MS }) {
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMEOUT_MS) throw new Error("Invalid LSP request timeout");
+  /** @type {Set<string>} */
+  const diagnosed = new Set();
+  /** @type {Map<string, Set<() => void>>} */
+  const diagnosisWaiters = new Map();
+  /** @param {string} method @param {unknown} params */
+  const handleNotification = (method, params) => {
+    onNotification?.(method, params);
+    if (method !== "textDocument/publishDiagnostics" || !isRecord(params) || typeof params.uri !== "string") return;
+    diagnosed.add(params.uri);
+    for (const resolve of diagnosisWaiters.get(params.uri) ?? []) resolve();
+    diagnosisWaiters.delete(params.uri);
+  };
+  const client = launch(command, args, cwd, env, timeoutMs, true, handleNotification, configuration, onRequest);
+  let initialized = false;
+  let supportsReferences = false;
+  try {
+    const result = await client.request("initialize", {
+      processId: process.pid,
+      rootUri,
+      workspaceFolders: workspaceFolders === null || rootUri === null ? null : [{ uri: rootUri, name: "workspace" }],
+      capabilities: {
+        general: { positionEncodings: ["utf-16"] },
+        workspace: { ...workspaceCapabilities, symbol: {}, ...(configuration ? { configuration: true } : {}) },
+        textDocument: { references: {}, publishDiagnostics: {} },
+      },
+      initializationOptions,
+    });
+    if (!isRecord(result) || !isRecord(result.capabilities)) throw new Error("Invalid LSP capabilities");
+    client.notify("initialized", {});
+    initialized = true;
+    const { capabilities } = result;
+    if (capabilities.positionEncoding !== undefined && capabilities.positionEncoding !== "utf-16") throw new Error("Unsupported LSP position encoding");
+    if (!isProvider(capabilities.workspaceSymbolProvider)) throw new Error("LSP workspace queries are unsupported");
+    supportsReferences = isProvider(capabilities.referencesProvider);
+    await afterInitialize?.((method, params) => client.notify(method, params));
+  } catch (error) {
+    await client.close(initialized, undefined);
+    throw error;
+  }
+  let version = 0;
+  return {
+    alive: client.alive,
+    // Some backends (for example, parser-only servers) offer symbols without semantic references.
+    supportsReferences,
+    /** @param {{uri: string, languageId: string, text: string}} document */
+    open({ uri, languageId, text }) {
+      diagnosed.delete(uri);
+      client.notify("textDocument/didOpen", { textDocument: { uri, languageId, version: ++version, text } });
+    },
+    /** @param {{uri: string, text: string}} document */
+    change({ uri, text }) {
+      diagnosed.delete(uri);
+      client.notify("textDocument/didChange", { textDocument: { uri, version: ++version }, contentChanges: [{ text }] });
+    },
+    /**
+     * Wait until the server publishes diagnostics for an opened document, which TypeScript does only after loading its project.
+     * @param {string} uri @param {number} waitMs @returns {Promise<boolean>}
+     */
+    analyzed(uri, waitMs) {
+      if (diagnosed.has(uri)) return Promise.resolve(true);
+      return new Promise(resolve => {
+        const waiters = diagnosisWaiters.get(uri) ?? new Set();
+        diagnosisWaiters.set(uri, waiters);
+        const done = () => {
+          clearTimeout(timer);
+          waiters.delete(done);
+          resolve(diagnosed.has(uri));
+        };
+        const timer = setTimeout(done, waitMs);
+        waiters.add(done);
+      });
+    },
+    /** @param {string} uri */
+    closeDocument(uri) {
+      client.notify("textDocument/didClose", { textDocument: { uri } });
+    },
+    /** @param {string} query */
+    async workspaceSymbols(query) {
+      return readWorkspaceSymbols(await client.request("workspace/symbol", { query }));
+    },
+    /** @param {string} uri @param {Position} position */
+    async references(uri, position) {
+      if (!supportsReferences) throw new Error("LSP references are unsupported");
+      return asArray(await client.request("textDocument/references", { textDocument: { uri }, position, context: { includeDeclaration: false } })).map(readLocation);
+    },
+    close: () => client.close(initialized, undefined),
+  };
+}
+
+module.exports = { collectLspEvidence, collectLspDocumentSymbols, openLspProject };

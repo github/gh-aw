@@ -150,6 +150,9 @@
       { "if": { "properties": { "type": { "const": "safe_output.execution" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SafeOutputData" } } } },
       { "if": { "properties": { "type": { "const": "safe_output.request" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SafeOutputData" } } } },
       { "if": { "properties": { "type": { "const": "safe_output.result" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SafeOutputResultData" } } } },
+      { "if": { "properties": { "type": { "const": "sdiff.coverage" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/StructuralDiffCoverageData" } } } },
+      { "if": { "properties": { "type": { "const": "sdiff.group" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/StructuralDiffGroupData" } } } },
+      { "if": { "properties": { "type": { "const": "sdiff.observation" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/StructuralDiffObservationData" } } } },
       { "if": { "properties": { "type": { "const": "session.collection" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/CollectionData" } } } },
       { "if": { "properties": { "type": { "const": "session.collection_warning" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/CollectionWarningData" } } } },
       { "if": { "properties": { "type": { "const": "session.compaction_end" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SessionCompactionEndData" } } } },
@@ -1525,6 +1528,17 @@
       "required": ["plugin", "repository", "ref", "path", "status"],
       "additionalProperties": false
     },
+    "Record<StructuralDiffFeature,StructuralDiffFeatureCounts>": {
+      "type": "object",
+      "properties": {
+        "symbols": { "$ref": "#/definitions/StructuralDiffFeatureCounts" },
+        "semanticTokens": { "$ref": "#/definitions/StructuralDiffFeatureCounts" },
+        "selectionRanges": { "$ref": "#/definitions/StructuralDiffFeatureCounts" },
+        "references": { "$ref": "#/definitions/StructuralDiffFeatureCounts" }
+      },
+      "required": ["symbols", "semanticTokens", "selectionRanges", "references"],
+      "additionalProperties": false
+    },
     "Record<string,FirewallRoutingLearningCost>": { "type": "object", "additionalProperties": { "$ref": "#/definitions/FirewallRoutingLearningCost" } },
     "Record<string,JsonValue>": { "type": "object", "additionalProperties": { "$ref": "#/definitions/JsonValue" } },
     "RoutingCountedObservationData": {
@@ -1780,6 +1794,104 @@
       "required": ["conversation", "first", "threshold", "trigger", "type"],
       "additionalProperties": false,
       "description": "Steering notice delivered because a budget percentage was crossed."
+    },
+    "StructuralDiffCoverageData": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "version": { "type": "number", "const": 1 },
+            "status": { "type": "string", "enum": ["complete", "partial", "unavailable"] },
+            "provenance": {
+              "type": "object",
+              "properties": { "source": { "type": "string", "const": "agent-worktree-snapshots" }, "analysis": { "type": "string", "const": "isolated-lsp" }, "attested": { "type": "boolean", "const": false } },
+              "required": ["source", "analysis", "attested"],
+              "additionalProperties": false,
+              "description": "Describes the evidence sources, not an attestation of agent edits."
+            },
+            "summary": { "$ref": "#/definitions/StructuralDiffSummary" },
+            "coverage": { "$ref": "#/definitions/Record%3CStructuralDiffFeature%2CStructuralDiffFeatureCounts%3E" },
+            "capture": { "type": "object", "properties": { "skippedFiles": { "$ref": "#/definitions/SessionCount" } }, "required": ["skippedFiles"], "additionalProperties": false }
+          },
+          "required": ["version", "status", "provenance", "summary", "coverage"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "version": { "type": "number", "const": 1 },
+            "status": { "type": "string", "const": "unavailable" },
+            "reason": { "type": "string", "enum": ["download_unavailable", "missing_artifact", "invalid_artifact", "redacted"] }
+          },
+          "required": ["version", "status", "reason"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "StructuralDiffEdit": {
+      "type": "object",
+      "properties": {
+        "op": { "$ref": "#/definitions/StructuralDiffOperation" },
+        "fp": { "$ref": "#/definitions/StructuralDiffFingerprint" },
+        "ev": { "type": "array", "items": { "$ref": "#/definitions/StructuralDiffFeature" }, "maxItems": 4, "uniqueItems": true }
+      },
+      "required": ["op", "fp", "ev"],
+      "additionalProperties": false
+    },
+    "StructuralDiffFeature": { "type": "string", "enum": ["symbols", "semanticTokens", "selectionRanges", "references"] },
+    "StructuralDiffFeatureCounts": {
+      "type": "object",
+      "properties": {
+        "available": { "$ref": "#/definitions/SessionCount" },
+        "partial": { "$ref": "#/definitions/SessionCount" },
+        "unsupported": { "$ref": "#/definitions/SessionCount" },
+        "missing": { "$ref": "#/definitions/SessionCount" }
+      },
+      "required": ["available", "partial", "unsupported", "missing"],
+      "additionalProperties": false
+    },
+    "StructuralDiffFingerprint": { "type": "string", "pattern": "^s1:[a-f0-9]{64}(?![\\s\\S])" },
+    "StructuralDiffGroupData": {
+      "type": "object",
+      "properties": {
+        "fp": { "$ref": "#/definitions/StructuralDiffFingerprint" },
+        "op": { "$ref": "#/definitions/StructuralDiffOperation" },
+        "n": { "type": "number", "minimum": 2, "maximum": 384, "multipleOf": 1 },
+        "pathIds": { "type": "array", "items": { "$ref": "#/definitions/StructuralDiffPathId" }, "minItems": 2, "maxItems": 64, "uniqueItems": true }
+      },
+      "required": ["fp", "op", "n", "pathIds"],
+      "additionalProperties": false
+    },
+    "StructuralDiffObservationData": {
+      "type": "object",
+      "properties": {
+        "pathId": { "$ref": "#/definitions/StructuralDiffPathId" },
+        "op": { "$ref": "#/definitions/StructuralDiffOperation" },
+        "mode": { "type": "string", "enum": ["structural", "mixed", "textual", "unavailable"] },
+        "fp": { "anyOf": [{ "$ref": "#/definitions/StructuralDiffFingerprint" }, { "type": "null" }] },
+        "edits": { "type": "array", "items": { "$ref": "#/definitions/StructuralDiffEdit" }, "maxItems": 16 },
+        "omitted": { "$ref": "#/definitions/SessionCount" }
+      },
+      "required": ["pathId", "op", "mode", "fp", "edits", "omitted"],
+      "additionalProperties": false
+    },
+    "StructuralDiffOperation": { "type": "string", "enum": ["added", "deleted", "modified"] },
+    "StructuralDiffPathId": { "type": "string", "pattern": "^p1:[a-f0-9]{64}(?![\\s\\S])" },
+    "StructuralDiffSummary": {
+      "type": "object",
+      "properties": {
+        "inputFiles": { "$ref": "#/definitions/SessionCount" },
+        "structuralFiles": { "$ref": "#/definitions/SessionCount" },
+        "mixedFiles": { "$ref": "#/definitions/SessionCount" },
+        "textualFiles": { "$ref": "#/definitions/SessionCount" },
+        "unavailableFiles": { "$ref": "#/definitions/SessionCount" },
+        "unchangedFiles": { "$ref": "#/definitions/SessionCount" },
+        "skippedFiles": { "$ref": "#/definitions/SessionCount" },
+        "groups": { "$ref": "#/definitions/SessionCount" },
+        "omittedGroups": { "$ref": "#/definitions/SessionCount" }
+      },
+      "required": ["inputFiles", "structuralFiles", "mixedFiles", "textualFiles", "unavailableFiles", "unchangedFiles", "skippedFiles", "groups", "omittedGroups"],
+      "additionalProperties": false
     },
     "UnifiedMessageData": {
       "type": "object",

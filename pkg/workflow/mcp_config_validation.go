@@ -15,6 +15,7 @@ package workflow
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -52,7 +53,8 @@ var builtInToolNames = map[string]bool{
 // builtInToolNamesForError is the sorted, comma-separated list of built-in tool names
 // used in error messages, derived once from builtInToolNames.
 var builtInToolNamesForError = func() string {
-	names := sliceutil.SortedKeys(builtInToolNames)
+	names := append(sliceutil.SortedKeys(builtInToolNames), "lsp")
+	slices.Sort(names)
 	return strings.Join(names, ", ")
 }()
 
@@ -150,7 +152,7 @@ func ValidateToolsSection(tools map[string]any) error {
 	toolNames := sliceutil.SortedKeys(tools)
 
 	for _, toolName := range toolNames {
-		if !builtInToolNames[toolName] {
+		if toolName != "lsp" && !builtInToolNames[toolName] {
 			mcpValidationLog.Printf("Unknown tool in tools section: %s", toolName)
 			return fmt.Errorf("tools.%s: unknown tool name. The 'tools' section only accepts built-in tool names.\n\nValid built-in tools: %s.\n\nIf '%s' is a custom MCP server, define it under 'mcp-servers' instead:\nmcp-servers:\n  %s:\n    command: \"node server.js\"\n    args: [\"--port\", \"3000\"]\n\nSee: %s", toolName, builtInToolNamesForError, toolName, toolName, constants.DocsToolsURL)
 		}

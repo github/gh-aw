@@ -15,6 +15,7 @@ const { isErrorIdentifier, normalizeEngineHarness } = require("./routing_analyti
 const { projectSafeOutputData } = require("./safe_output_execution.cjs");
 const { normalizeHarnessRetryRecord, normalizeHarnessAttemptEvent, normalizeHarnessDecisionData } = require("./harness_retry_record.cjs");
 const { sessionMessageTimestamp } = require("./unified_session_order.cjs");
+const { isStructuralDiffEventType, projectStructuralDiffEvent } = require("./structural_diff_session.cjs");
 
 /** AWF failed-request origins: provider response versus AWF-originated rejection. */
 const ERROR_SOURCES = new Set(["upstream", "awf"]);
@@ -837,6 +838,11 @@ function sanitizeRoutingLearningFields(data) {
 function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
   /** @type {any} */
   const source = event.data;
+  if (isStructuralDiffEventType(event.type)) {
+    const data = projectStructuralDiffEvent(event.type, source);
+    if (!data) throw new Error(`${ERR_VALIDATION}: Invalid structural diff event`);
+    return { type: event.type, data: { ...data } };
+  }
   if (event.type === "connector.azure_token_broker") {
     const name = azureBrokerEvent(source?.event);
     if (!name) throw new Error(`${ERR_VALIDATION}: Invalid Azure token broker event`);

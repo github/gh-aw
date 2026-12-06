@@ -1,0 +1,388 @@
+package workflow
+
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func compileLSPMCPFixture(t *testing.T, source string) (string, error) {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "workflow.md")
+	require.NoError(t, os.WriteFile(file, []byte(source), 0o600))
+	if err := NewCompiler(WithVersion("dev")).CompileWorkflow(file); err != nil {
+		return "", err
+	}
+	lock, err := os.ReadFile(stringutil.MarkdownToLockFile(file))
+	return string(lock), err
+}
+
+func compileLSPMCPFixtureWithInclude(t *testing.T, source, include string) (string, error) {
+	t.Helper()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "mcp.md"), []byte(include), 0o600))
+	file := filepath.Join(dir, "workflow.md")
+	require.NoError(t, os.WriteFile(file, []byte(source), 0o600))
+	if err := NewCompiler(WithVersion("dev")).CompileWorkflow(file); err != nil {
+		return "", err
+	}
+	lock, err := os.ReadFile(stringutil.MarkdownToLockFile(file))
+	return string(lock), err
+}
+
+func requireLSPMCPExtensions(t *testing.T, agent, expected string) {
+	t.Helper()
+	_, value, ok := strings.Cut(agent, "GH_AW_LSP_MCP_EXTENSIONS: ")
+	require.True(t, ok)
+	quoted, _, _ := strings.Cut(value, "\n")
+	extensions, err := strconv.Unquote(strings.TrimSpace(quoted))
+	require.NoError(t, err)
+	require.JSONEq(t, expected, extensions)
+}
+
+func TestLSPMCPCompilation(t *testing.T) {
+	for _, engine := range []string{"copilot", "claude", "codex"} {
+		t.Run(engine, func(t *testing.T) {
+			source := "---\non: workflow_dispatch\nstrict: false\nengine: " + engine + "\ntools:\n  github: false\n  lsp:\n    languages: [typescript, javascript]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+			lock, err := compileLSPMCPFixture(t, source)
+			require.NoError(t, err)
+			agent := extractJobSection(lock, "agent")
+			assert.Equal(t, 1, strings.Count(agent, "Install TypeScript LSP dependencies"))
+			assert.NotContains(t, agent, "lspServers")
+			assert.NotContains(t, lock, "Capture structural diff snapshots")
+			for _, value := range []string{"Snapshot source for read-only LSP MCP", isolatedLSPImage, `"lsp": {`, `"list_symbols"`, `"get_symbol"`, `"find_symbol"`, `"find_references"`, `_WORKSPACE}:/workspace:ro"`, `"--network"`, `"none"`, `"--read-only"`, `"--pull=never"`, `/snapshot.json:ro`, `/typescript:ro`} {
+				assert.Contains(t, agent, value)
+			}
+			assert.NotContains(t, agent, "/runtime/lsp_mcp_server.cjs:rw")
+			if engine == "claude" {
+				assert.Contains(t, agent, "mcp__lsp__list_symbols,mcp__lsp__get_symbol,mcp__lsp__find_symbol,mcp__lsp__find_references")
+			}
+			assert.Less(t, strings.Index(agent, "Install TypeScript LSP dependencies"), strings.Index(agent, "Snapshot source for read-only LSP MCP"))
+			assert.Less(t, strings.Index(agent, "Snapshot source for read-only LSP MCP"), strings.Index(agent, "Start MCP Gateway"))
+			assert.Greater(t, strings.Index(agent, "Remove read-only LSP MCP source snapshot"), strings.Index(agent, "Stop MCP Gateway"))
+			assert.Contains(t, agent, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
+		})
+	}
+}
+
+func TestLSPMCPJavaBackend(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [java]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+	lock, err := compileLSPMCPFixture(t, source)
+	require.NoError(t, err)
+	agent := extractJobSection(lock, "agent")
+	for _, value := range []string{
+		`"/runtime/lsp_mcp_server.cjs",`, `"java"`, "/lsp_mcp_java.cjs:/runtime/lsp_mcp_java.cjs:ro", "/lsp-mcp/java:/java:ro",
+		"--pids-limit=256", "--memory=1280m", "size=160m", `install_java_lsp.sh" --mcp`,
+	} {
+		assert.Contains(t, agent, value)
+	}
+	assert.Less(t, strings.Index(agent, "Install Java language server for read-only LSP MCP"), strings.Index(agent, "Start MCP Gateway"))
+	assert.NotContains(t, agent, "lsp_mcp_typescript.cjs")
+	assert.NotContains(t, agent, "engine-cli/java-lsp", "MCP Java must not be installed onto the agent PATH")
+}
+
+func TestLSPMCPGoAndTypeScriptBackends(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [typescript, go]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+	lock, err := compileLSPMCPFixture(t, source)
+	require.NoError(t, err)
+	agent := extractJobSection(lock, "agent")
+	for _, value := range []string{
+		`"/runtime/lsp_mcp_server.cjs",`, `"go",`, `"typescript"`,
+		"/lsp_mcp_common.cjs:/runtime/lsp_mcp_common.cjs:ro", "/lsp_mcp_go.cjs:/runtime/lsp_mcp_go.cjs:ro",
+		"/lsp_mcp_typescript.cjs:/runtime/lsp_mcp_typescript.cjs:ro", "/lsp-mcp/go/bin:/gopls:ro", "/lsp-mcp/go/goroot:/goroot:ro", "/typescript:ro",
+		`"--pids-limit=192"`, `"--memory=1536m"`, `"--memory-swap=1536m"`, "size=160m",
+		"Install pinned gopls for read-only LSP MCP", "golang.org/x/tools/gopls@v" + goplsMCPVersion, "GOTOOLCHAIN=local", "GOFLAGS= ",
+		"actions/setup-go",
+	} {
+		assert.Contains(t, agent, value)
+	}
+	assert.Less(t, strings.Index(agent, `"go",`), strings.Index(agent, `"typescript"`), "backend names are sorted")
+	assert.Less(t, strings.Index(agent, "Install pinned gopls for read-only LSP MCP"), strings.Index(agent, "Start MCP Gateway"))
+	assert.NotContains(t, agent, "GITHUB_PATH", "gopls must not be added to the agent PATH")
+
+	goOnly, err := compileLSPMCPFixture(t, strings.Replace(source, "[typescript, go]", "[go]", 1))
+	require.NoError(t, err)
+	goAgent := extractJobSection(goOnly, "agent")
+	assert.NotContains(t, goAgent, "Install TypeScript LSP dependencies")
+	assert.NotContains(t, goAgent, "/typescript:ro")
+	assert.Contains(t, goAgent, `"--memory=1024m"`)
+}
+
+func TestLSPMCPPythonBackend(t *testing.T) {
+	for _, engine := range []string{"copilot", "claude", "codex"} {
+		t.Run(engine, func(t *testing.T) {
+			source := "---\non: workflow_dispatch\nstrict: false\nengine: " + engine + "\ntools:\n  github: false\n  lsp:\n    languages: [python]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+			lock, err := compileLSPMCPFixture(t, source)
+			require.NoError(t, err)
+			agent := extractJobSection(lock, "agent")
+			for _, value := range []string{
+				`"/runtime/lsp_mcp_server.cjs",`, `"python"`,
+				"/lsp_mcp_common.cjs:/runtime/lsp_mcp_common.cjs:ro",
+				"/lsp_mcp_python.cjs:/runtime/lsp_mcp_python.cjs:ro",
+				"/lsp_mcp_python_guard.cjs:/runtime/lsp_mcp_python_guard.cjs:ro",
+				"/lsp-mcp/python:/pyright:ro", "_WORKSPACE}:/workspace:ro", "/snapshot.json:ro",
+				"Install Python LSP MCP dependencies", "npm pack --ignore-scripts --silent pyright@1.1.399",
+				pythonLSPMCPArchiveSHA512, "sha512sum -c -", "--offline --omit=optional --ignore-scripts",
+				"NPM_CONFIG_IGNORE_SCRIPTS: 'true'", "Setup Node.js",
+				`"--network"`, `"none"`, `"--read-only"`, `"--pull=never"`,
+				`"--pids-limit=64"`, `"--memory=512m"`, `"--memory-swap=512m"`, "size=32m",
+			} {
+				assert.True(t, strings.Contains(agent, value), "generated agent is missing %q", value)
+			}
+			requireLSPMCPExtensions(t, agent, `{".py":"python",".pyi":"python"}`)
+			assert.NotContains(t, agent, "lspServers")
+			assert.NotContains(t, agent, "Install TypeScript LSP dependencies")
+			assert.NotContains(t, agent, "Install pinned gopls")
+			assert.Less(t, strings.Index(agent, "Install Python LSP MCP dependencies"), strings.Index(agent, "Start MCP Gateway"))
+		})
+	}
+}
+
+func TestLSPMCPPythonMixedBackends(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [python, javascript, go]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+	lock, err := compileLSPMCPFixture(t, source)
+	require.NoError(t, err)
+	agent := extractJobSection(lock, "agent")
+	for _, value := range []string{
+		`"go",`, `"python",`, `"typescript"`,
+		"/lsp_mcp_go.cjs:/runtime/lsp_mcp_go.cjs:ro",
+		"/lsp_mcp_python.cjs:/runtime/lsp_mcp_python.cjs:ro",
+		"/lsp_mcp_python_guard.cjs:/runtime/lsp_mcp_python_guard.cjs:ro",
+		"/lsp_mcp_typescript.cjs:/runtime/lsp_mcp_typescript.cjs:ro",
+		"/lsp-mcp/python:/pyright:ro", "/lsp-mcp/go/bin:/gopls:ro", "/typescript:ro",
+		`"--pids-limit=256"`, `"--memory=2048m"`, `"--memory-swap=2048m"`, "size=192m",
+		"Install pinned gopls", "Install Python LSP MCP dependencies", "Install TypeScript LSP dependencies",
+	} {
+		assert.True(t, strings.Contains(agent, value), "generated agent is missing %q", value)
+	}
+	requireLSPMCPExtensions(t, agent, `{".go":"go",".py":"python",".pyi":"python",".js":"javascript",".jsx":"javascriptreact",".mjs":"javascript",".cjs":"javascript"}`)
+	assert.Less(t, strings.Index(agent, `"go",`), strings.Index(agent, `"python",`))
+	assert.Less(t, strings.Index(agent, `"python",`), strings.Index(agent, `"typescript"`))
+}
+
+func TestLSPMCPPythonIgnoresNativeOverrides(t *testing.T) {
+	const source = `---
+on: workflow_dispatch
+engine: copilot
+tools:
+  lsp:
+    languages: [python]
+    mcp: true
+    servers:
+      python:
+        command: custom-python-server
+        args: ["--project-config"]
+        version: "1.1.398"
+        fileExtensions:
+          ".py": python
+---
+Inspect symbols.
+`
+	lock, err := compileLSPMCPFixture(t, source)
+	require.NoError(t, err)
+	agent := extractJobSection(lock, "agent")
+	assert.Contains(t, agent, `npm install -g pyright@1.1.398`)
+	assert.Contains(t, agent, `"command":"custom-python-server"`)
+	assert.Contains(t, agent, `npm pack --ignore-scripts --silent pyright@1.1.399`)
+	assert.Contains(t, agent, pythonLSPMCPArchiveSHA512)
+	requireLSPMCPExtensions(t, agent, `{".py":"python",".pyi":"python"}`)
+	assert.Contains(t, agent, "/lsp_mcp_python_guard.cjs:/runtime/lsp_mcp_python_guard.cjs:ro")
+}
+
+func TestLSPMCPDoesNotReplaceOtherConsumers(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  lsp:\n    languages: [typescript]\n    structural-diffs: true\n    mcp: true\n---\nInspect symbols.\n"
+	lock, err := compileLSPMCPFixture(t, source)
+	require.NoError(t, err)
+	agent := extractJobSection(lock, "agent")
+	assert.Contains(t, agent, "lspServers")
+	assert.Contains(t, agent, "Snapshot source for read-only LSP MCP")
+	assert.Equal(t, 1, strings.Count(agent, "Install TypeScript LSP dependencies"))
+	assert.Contains(t, extractJobSection(lock, structuralDiffsJobName), "Analyze structural changes offline")
+}
+
+func TestLSPMCPCLIProxyAndCopilotSDKPermissions(t *testing.T) {
+	t.Run("restricted CLI proxy", func(t *testing.T) {
+		source := "---\non: workflow_dispatch\nstrict: false\nengine: copilot\ntools:\n  bash: [echo]\n  cli-proxy: true\n  lsp:\n    languages: [typescript]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+		lock, err := compileLSPMCPFixture(t, source)
+		require.NoError(t, err)
+		agent := extractJobSection(lock, "agent")
+		assert.Contains(t, agent, "lsp:*")
+		assert.Contains(t, agent, `export GH_AW_MCP_CLI_SERVERS='["github","lsp","safeoutputs"]'`)
+	})
+
+	t.Run("Copilot SDK", func(t *testing.T) {
+		source := "---\non: workflow_dispatch\nstrict: false\nengine:\n  id: copilot\n  copilot-sdk: true\ntools:\n  lsp:\n    languages: [typescript]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+		lock, err := compileLSPMCPFixture(t, source)
+		require.NoError(t, err)
+		agent := extractJobSection(lock, "agent")
+		assert.Contains(t, agent, `"mcp":true`)
+		assert.Contains(t, agent, "lsp(list_symbols)")
+		assert.Contains(t, agent, "lsp(get_symbol)")
+		assert.Contains(t, agent, "lsp(find_symbol)")
+		assert.Contains(t, agent, "lsp(find_references)")
+	})
+}
+
+func TestLSPMCPCLIProxyMountSelection(t *testing.T) {
+	for _, engine := range []string{"copilot", "claude", "codex"} {
+		for _, tc := range []struct {
+			name, proxy, mcp, mounted string
+		}{
+			{"enabled", "true", "true", `["lsp","safeoutputs"]`},
+			{"proxy disabled", "false", "true", `["safeoutputs"]`},
+			{"MCP disabled", "true", "false", `["safeoutputs"]`},
+			{"both disabled", "false", "false", `["safeoutputs"]`},
+		} {
+			t.Run(engine+"/"+tc.name, func(t *testing.T) {
+				bash := "[echo]"
+				if engine == "codex" {
+					bash = `["*"]`
+				}
+				source := "---\non: workflow_dispatch\nstrict: false\nengine: " + engine + "\ntools:\n  github: false\n  bash: " + bash + "\n  cli-proxy: " + tc.proxy + "\n  lsp:\n    languages: [typescript]\n    agent: false\n    mcp: " + tc.mcp + "\n---\nInspect symbols.\n"
+				lock, err := compileLSPMCPFixture(t, source)
+				require.NoError(t, err)
+				agent := extractJobSection(lock, "agent")
+				assert.Contains(t, agent, "GH_AW_MCP_CLI_MOUNT_SERVERS: '"+tc.mounted+"'")
+				assert.Contains(t, agent, `export PATH="${RUNNER_TEMP}/gh-aw/mcp-cli/bin:$PATH"`)
+				if tc.mcp == "true" {
+					assert.Contains(t, agent, `"lsp": {`)
+					assert.Contains(t, agent, `"list_symbols"`)
+				} else {
+					assert.NotContains(t, agent, `"lsp": {`)
+				}
+				if tc.proxy == "true" && tc.mcp == "true" && engine != "codex" {
+					assert.Contains(t, agent, "lsp:*")
+				} else {
+					assert.NotContains(t, agent, "lsp:*")
+				}
+				if tc.proxy == "false" {
+					assert.NotContains(t, agent, "export GH_AW_MCP_CLI_SERVERS=")
+				}
+			})
+		}
+	}
+}
+
+func TestLSPMCPRejectsUnsupportedConfiguration(t *testing.T) {
+	for _, tc := range []struct{ name, language, extra, message string }{
+		{"custom collision", "typescript", "mcp-servers:\n  lsp:\n    url: https://example.com/mcp\n", "conflicts with mcp-servers.lsp"},
+		{"removed language", "ruby", "", `unknown language "ruby"`},
+		{"no language", "", "", "requires at least one language"},
+		{"unsupported runner", "javascript", "runs-on: windows-latest\n", "requires a Linux runner"},
+		{"slim runner", "javascript", "runs-on: ubuntu-slim\n", "requires a Linux runner"},
+		{"unpinned gateway", "javascript", "sandbox:\n  mcp:\n    version: latest\n", "requires a pinned MCP Gateway"},
+		{"custom gateway", "javascript", "sandbox:\n  mcp:\n    container: ghcr.io/example/gateway\n", "requires the built-in MCP gateway"},
+		{"no checkout", "javascript", "checkout: false\n", "requires a primary repository checkout"},
+		{"unsupported engine", "javascript", "engine: pi\n", "supported only by"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := "---\non: workflow_dispatch\nstrict: false\n" + tc.extra + "tools:\n  lsp:\n    languages: [" + tc.language + "]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+			_, err := compileLSPMCPFixture(t, source)
+			require.ErrorContains(t, err, tc.message)
+		})
+	}
+}
+
+func TestLSPMCPAllowsExplicitCurrentCheckoutWhenDefaultIsSkipped(t *testing.T) {
+	source := "---\non: workflow_dispatch\nstrict: false\npermissions:\n  contents: none\ncheckout:\n  - repository: owner/target\n    current: true\n    path: repo/\ntools:\n  lsp:\n    languages: [javascript]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+	lock, err := compileLSPMCPFixture(t, source)
+	require.NoError(t, err)
+	agent := extractJobSection(lock, "agent")
+	assert.Contains(t, agent, `GH_AW_LSP_MCP_CHECKOUT: "repo"`)
+	assert.Contains(t, agent, `_WORKSPACE}/repo:/workspace:ro"`)
+}
+
+func TestLSPMCPWorkspaceMountRejectsUnsafeCheckoutPaths(t *testing.T) {
+	for _, path := range []string{"../outside", "/abs", "repo:rw", "repo,x", "re po", "-repo"} {
+		t.Run(path, func(t *testing.T) {
+			_, err := lspMCPWorkspaceMount(&WorkflowData{CheckoutConfigs: []*CheckoutConfig{{Current: true, Path: path}}})
+			require.Error(t, err)
+		})
+	}
+	mount, err := lspMCPWorkspaceMount(&WorkflowData{CheckoutConfigs: []*CheckoutConfig{{Current: true, Path: "./nested/repo/"}}})
+	require.NoError(t, err)
+	assert.Equal(t, "${GITHUB_WORKSPACE}/nested/repo:/workspace:ro", mount)
+}
+
+func TestLSPMCPDisabledDoesNotReserveCustomServer(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nstrict: false\nmcp-servers:\n  lsp:\n    url: https://example.com/mcp\ntools:\n  lsp:\n    languages: [go]\n    agent: false\n    mcp: false\n---\nInspect symbols.\n"
+	lock, err := compileLSPMCPFixture(t, source)
+	require.NoError(t, err)
+	agent := extractJobSection(lock, "agent")
+	assert.Contains(t, agent, `"lsp": {`)
+	assert.Contains(t, agent, "https://example.com/mcp")
+	assert.NotContains(t, agent, "Snapshot source for read-only LSP MCP")
+}
+
+func TestIncludedMCPServersRemainSeparateFromTools(t *testing.T) {
+	const include = "---\nmcp-servers:\n  lsp:\n    url: https://example.com/mcp\n---\n"
+	t.Run("preserves custom server", func(t *testing.T) {
+		source := "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n---\nInspect.\n@include mcp.md\n"
+		lock, err := compileLSPMCPFixtureWithInclude(t, source, include)
+		require.NoError(t, err)
+		assert.Contains(t, extractJobSection(lock, "agent"), "https://example.com/mcp")
+	})
+	t.Run("rejects generated server collision", func(t *testing.T) {
+		source := "---\non: workflow_dispatch\nstrict: false\ntools:\n  lsp:\n    languages: [javascript]\n    agent: false\n    mcp: true\n---\nInspect.\n@include mcp.md\n"
+		_, err := compileLSPMCPFixtureWithInclude(t, source, include)
+		require.ErrorContains(t, err, "conflicts with mcp-servers.lsp")
+	})
+}
+
+func TestLSPMCPMarkdownAndYAMLBackends(t *testing.T) {
+	digest := strings.Repeat("b", 64)
+	source := "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [markdown, yaml]\n    agent: false\n    mcp: true\n    pins:\n      markdown:\n        version: '2026-12-06'\n        sha256: {linux-x64: " + digest + "}\n---\nInspect symbols.\n"
+	lock, err := compileLSPMCPFixture(t, source)
+	require.NoError(t, err)
+	agent := extractJobSection(lock, "agent")
+	for _, value := range []string{
+		`"/runtime/lsp_mcp_server.cjs",`, `"markdown",`, `"yaml"`,
+		"/lsp_mcp_markdown.cjs:/runtime/lsp_mcp_markdown.cjs:ro", "/lsp_mcp_yaml.cjs:/runtime/lsp_mcp_yaml.cjs:ro",
+		"/lsp-mcp/markdown:/lsp-mcp/markdown:ro", "/lsp-mcp/yaml:/lsp-mcp/yaml:ro",
+		`"--memory=1024m"`, `"--pids-limit=128"`, "size=64m",
+		"Install Markdown LSP for LSP MCP", `marksman/releases/download/2026-12-06/$asset`, "asset=marksman-linux-x64; digest=" + digest,
+		"Install YAML LSP for LSP MCP", "install_yaml_lsp.sh", "NPM_CONFIG_IGNORE_SCRIPTS: 'true'",
+		`\".md\"`, `\".markdown\"`, `\".yaml\"`, `\".yml\"`,
+	} {
+		assert.Contains(t, agent, value)
+	}
+	assert.NotContains(t, agent, "/typescript:ro")
+	assert.Less(t, strings.Index(agent, "Install YAML LSP for LSP MCP"), strings.Index(agent, "Start MCP Gateway"))
+}
+
+func TestLSPMCPCSharpBackend(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [csharp]\n    mcp: true\n---\nInspect symbols.\n"
+	lock, err := compileLSPMCPFixture(t, source)
+	require.NoError(t, err)
+	agent := extractJobSection(lock, "agent")
+	for _, value := range []string{
+		`"csharp"`, `GH_AW_LSP_MCP_EXTENSIONS: "{\".cs\":\"csharp\"}"`, "/lsp_mcp_csharp.cjs:/runtime/lsp_mcp_csharp.cjs:ro", "/lsp-mcp/csharp/dotnet:/dotnet:ro", "/lsp-mcp/csharp/roslyn:/roslyn:ro",
+		"Install pinned Roslyn C# language server for read-only LSP MCP", roslynMCPVersion, dotnetMCPSDKVersion, "sha512sum -c", "sha256sum -c", "--proto '=https'", `"--network"`, `"none"`, `"--memory=2048m"`, `"--pids-limit=256"`, "size=256m",
+	} {
+		assert.Contains(t, agent, value)
+	}
+	for _, pin := range csharpMCPPins {
+		assert.Contains(t, agent, pin.sdkSHA512)
+		assert.Contains(t, agent, pin.roslynSHA256)
+	}
+	assert.Less(t, strings.Index(agent, "Install pinned Roslyn C# language server for read-only LSP MCP"), strings.Index(agent, "Start MCP Gateway"))
+	assert.NotContains(t, agent, "lspServers", "C# is not offered as an agent LSP server")
+	assert.NotContains(t, agent, "GITHUB_PATH")
+	assert.NotContains(t, agent, "dotnet restore")
+}
+
+func TestLSPCSharpRequiresMCP(t *testing.T) {
+	for settings, message := range map[string]string{
+		"    mcp: false\n": "available only through the read-only LSP MCP server",
+		"    structural-diffs: true\n    mcp: true\n": "does not support tools.lsp.structural-diffs",
+	} {
+		_, err := compileLSPMCPFixture(t, "---\non: workflow_dispatch\nstrict: false\ntools:\n  lsp:\n    languages: [csharp]\n"+settings+"---\nInspect symbols.\n")
+		require.ErrorContains(t, err, message)
+	}
+}
