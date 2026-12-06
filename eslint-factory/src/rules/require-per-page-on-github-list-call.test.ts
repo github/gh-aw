@@ -1,4 +1,5 @@
 import { RuleTester } from "eslint";
+import * as parser from "@typescript-eslint/parser";
 import { describe, expect, it } from "vitest";
 import { requirePerPageOnGithubListCallRule } from "./require-per-page-on-github-list-call";
 
@@ -35,6 +36,17 @@ describe("require-per-page-on-github-list-call", () => {
         `function f(undefined) { github.rest.issues.listComments({ per_page: undefined }); }`,
         { code: `function f(context, undefined) { github.paginate(github.rest.issues.listComments, { ...context.repo, per_page: undefined }); }`, options: [{ checkPaginate: true }] },
         `async function f() { await github.rest.issues.listComments(params); }`,
+        `const params = { per_page: 100 }; github.rest.issues.listComments(params);`,
+        `const params = { ...unknown }; github.rest.issues.listComments(params);`,
+        `let params = {}; params = { per_page: 100 }; github.rest.issues.listComments(params);`,
+        `const params = {}; params = { per_page: 100 }; github.rest.issues.listComments(params);`,
+        `function f(params) { github.rest.issues.listComments(params); }`,
+        `const params = {}; params.per_page = 100; github.rest.issues.listComments(params);`,
+        `const params = {}; Object.assign(params, { per_page: 100 }); github.rest.issues.listComments(params);`,
+        `const params = {}; const alias = params; alias.per_page = 100; github.rest.issues.listComments(params);`,
+        `const params = {}; github.rest.issues.listComments(params); params.per_page = 100;`,
+        `const params = {}; function f(params) { github.rest.issues.listComments(params); }`,
+        { code: `const params = { per_page: 100 }; github.paginate(github.rest.issues.listComments, params);`, options: [{ checkPaginate: true }] },
         `async function f() { await github.rest.issues.get({ owner, repo, issue_number: 1 }); }`,
         `async function f() { await github.paginate(github.rest.issues.listComments, { owner, repo }); }`,
         { code: `github.paginate(github.rest.issues.listComments, { ...context.repo, per_page: 100 });`, options: [{ checkPaginate: true }] },
@@ -87,6 +99,10 @@ describe("require-per-page-on-github-list-call", () => {
           errors: [{ messageId: "missingPerPage" }],
         },
         ...[
+          `const params = { owner, repo }; github.rest.issues.listComments(params)`,
+          `const params = { per_page: undefined }; github.rest.issues.listComments(params)`,
+          `const base = { owner, repo }; const params = { ...base }; github.rest.issues.listComments(params)`,
+          `const params = { per_page: 100, ...{ per_page: null } }; github.rest.issues.listComments(params)`,
           `github["rest"]["issues"]["listComments"]({})`,
           `github?.rest.issues.listComments({})`,
           `github.rest.issues?.listComments?.({})`,
@@ -101,12 +117,39 @@ describe("require-per-page-on-github-list-call", () => {
           `(() => { const { issues: api } = github.rest; api.listComments({}); })()`,
           `(() => { const { rest } = github; const { issues } = rest; issues.listComments({}); })()`,
         ].map(code => ({ code, errors: [{ messageId: "missingPerPage", data: { method: "issues.listComments" } }] })),
+        {
+          code: `const params = {}; github.rest.issues.listComments(params); github.rest.issues.listComments(params)`,
+          errors: [{ messageId: "missingPerPage" }, { messageId: "missingPerPage" }],
+        },
         ...[
+          `const params = {}; github.paginate(github.rest.issues.listComments, params)`,
           `const { rest } = github; github.paginate(rest.issues["listComments"], { ...context.repo })`,
           `github.paginate(github["rest"].issues.listComments, { per_page: null })`,
           `github.paginate(github.rest.issues.listComments, { per_page: 0 })`,
         ].map(code => ({ code, options: [{ checkPaginate: true }], errors: [{ messageId: "missingPaginatePerPage", data: { method: "issues.listComments" } }] })),
       ],
+    });
+  });
+
+  it("checks TypeScript-wrapped arguments", () => {
+    const tsTester = new RuleTester({ languageOptions: { parser, ecmaVersion: 2022, sourceType: "module" } });
+    tsTester.run("require-per-page-on-github-list-call", requirePerPageOnGithubListCallRule, {
+      valid: [
+        `github.rest.issues.listComments(({ per_page: 100 } as any));`,
+        `github.rest.issues.listComments(({ per_page: 100 } satisfies object));`,
+        `github.rest.issues.listComments(({ per_page: 100 })!);`,
+        `github.rest.issues.listComments(<any>{ per_page: 100 });`,
+        `const params = {} as any; params.per_page = 100; github.rest.issues.listComments(params as any);`,
+        `const params = {}; Object.assign(params as any, { per_page: 100 }); github.rest.issues.listComments(params!);`,
+      ],
+      invalid: [
+        `github.rest.issues.listComments(({ owner, repo } as any));`,
+        `github.rest.issues.listComments(({ owner, repo } satisfies object));`,
+        `github.rest.issues.listComments(({ owner, repo })!);`,
+        `github.rest.issues.listComments(<any>{ owner, repo });`,
+        `const params = { owner, repo } as const; github.rest.issues.listComments((params as any)!);`,
+        `github.rest.issues.listComments(({ ...({ owner, repo } as object) } satisfies object));`,
+      ].map(code => ({ code, errors: [{ messageId: "missingPerPage" as const }] })),
     });
   });
 });
