@@ -2,14 +2,15 @@
 
 Rank every slide by storytelling quality, then pick the N worst for a remake. The rubric distils `story-review.md`, the `data-stories.md` review checklist and `visual-language.md` into criteria judged from what the audience sees, without a story dossier. Ranking never replaces stage 7 review of a remade slide.
 
-Tools in `story/`: `rank-extract.js` (page-side extractor, `window.CracktroRank`) and `rank.mjs` (`signals` and `rank` CLI; tests in `rank.test.mjs`).
+Tools in `story/`: `rank-extract.js` (page-side extractor and capturer, `window.CracktroRank`), `receive.mjs` (loopback receiver saving what the page POSTs) and `rank.mjs` (`signals` and `rank` CLI; tests in `rank.test.mjs`).
 
 ## Procedure
 
 1. **Extract** what each slide shows at its first and last step. Serve the repository root (so the extractor is fetchable) and open the deck in the browser canvas:
 
    ```bash
-   python3 -m http.server 4329 --bind 127.0.0.1 --directory .   # run async, attached
+   python3 -m http.server 4329 --bind 127.0.0.1 --directory .                    # run async, attached
+   node .github/skills/cracktro/story/receive.mjs --dir "$TMPDIR/rank"           # run async, attached; port 4330
    # open http://127.0.0.1:4329/<deck>/   (gh-aw: /docs/public/cracktro/)
    ```
 
@@ -19,14 +20,14 @@ Tools in `story/`: `rank-extract.js` (page-side extractor, `window.CracktroRank`
    (0, eval)(await (await fetch("/.github/skills/cracktro/story/rank-extract.js")).text());
    CracktroRank.start();   // options: { settle, step, maxSteps, cap, only: [ids] }
    CracktroRank.state();   // poll until done (about 2 s per slide)
-   CracktroRank.result();  // records
+   fetch("http://127.0.0.1:4330/extract.json", { method: "POST", body: JSON.stringify(CracktroRank.result()) });
    ```
 
-   A full deck is a few hundred KB: POST `JSON.stringify(CracktroRank.result())` from the page to a tiny local receiver writing `$TMPDIR/rank/extract.json`, rather than routing it through the agent's context.
+   A full deck is a few hundred KB: always POST it to the receiver (`$TMPDIR/rank/extract.json`), never route it through the agent's context.
 2. **Signals**: `node .github/skills/cracktro/story/rank.mjs signals --extract $TMPDIR/rank/extract.json --out $TMPDIR/rank/records.json`. It joins each slide with its `slides.md` Summary, Captions and Visualization, marks band headers and the title slide (`kind`), and adds deterministic flags (below). Flags direct attention; they never score.
 3. **Judge** every `kind: "slide"` record with the rubric. Split records into batches of about 25 in deck order (add each slide's neighbour headings) and give each batch to a fresh reviewer subagent with this file and the calibration anchors. Each returns a JSON array of `{ id, scores, why, fix }`. One reviewer per batch, never one per criterion.
 4. **Rank**: concatenate the arrays into `scores.json` and run `rank.mjs rank --records records.json --scores scores.json [--worst N] [--json out.json]`. It rejects unknown, duplicate or missing ids, out-of-range scores and low scores without a `why`, then sorts worst first.
-5. **Confirm** the bottom 1.5×N with `.stage` captures of their last step (Preview loop). Rescore a slide whose capture contradicts its text-only score (a strong chart the text hides, or a slide that reads well but renders broken), then rerun step 4.
+5. **Confirm** the bottom 1.5×N (and the anchors) with captures of their last step. Use `CracktroRank.shoot([ids])` (poll `state()`), not canvas screenshots: it renders each slide's DOM with the deck's own PDF engine (`CracktroPdf.picture`, lazy-loaded from `pdf.js` beside `runtime.js`) after stepping to the end, calling `still()` and finishing finite animations, and POSTs a 1920×1080 JPEG to the receiver (`$TMPDIR/rank/<id>.jpg`, about 1 s per slide; no repaint waits, stale or mid-transition frames). Then view the files. Pictures omit the deck background and grid; a `tick`-built slide without `still()` may render mid-build, so check it in the canvas. Rescore a slide whose capture contradicts its text-only score (a strong chart the text hides, or a slide that reads well but renders broken), then rerun step 4.
 6. **Select** the N worst `slide` rows. Take at most three from one band; when a band holds more, keep its three lowest, take the next slide from elsewhere and record the skipped ids.
 
 Keep records, scores and the ranked table in the session's files folder, never in the repository.

@@ -89,3 +89,14 @@ test("rank sorts worst first, breaks ties on thesis + arc, and worst skips heade
     ["b"]
   );
 });
+
+test("receiver keeps names inside its folder and decodes data URLs", async () => {
+  const { fileName, decode } = await import("./receive.mjs");
+  assert.equal(fileName("/extract.json"), "extract.json");
+  assert.equal(fileName("/continuous-ai.jpg"), "continuous-ai.jpg");
+  assert.equal(fileName("/..%2Fx.jpg"), null);
+  assert.equal(fileName("/a/b.jpg"), null);
+  assert.equal(fileName("/.."), null);
+  assert.deepEqual(decode("data:image/jpeg;base64,AQID"), Buffer.from([1, 2, 3]));
+  assert.equal(decode('[{"id":"s"}]'), '[{"id":"s"}]');
+});
