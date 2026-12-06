@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": []
+  },
+  "files": ["../.github/skills/teacher/engine/runtime.d.ts", "../.github/skills/teacher/engine/runtime.js"],
+  "include": ["public/teacher/decks/*.js"]
+}

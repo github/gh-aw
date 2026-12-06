@@ -664,8 +664,12 @@ test-all: test test-js test-wasm-golden test-scripts test-guidance
 test-cracktro-voice:
 	node --test .github/skills/cracktro/tts/voice.test.mjs .github/skills/cracktro/refresh/repo.test.mjs .github/skills/cracktro/refresh/brand.test.mjs .github/skills/cracktro/scaffold.test.mjs .github/skills/cracktro/synth.test.mjs .github/skills/cracktro/motion.test.mjs .github/skills/cracktro/story/check.test.mjs
 
+.PHONY: test-teacher
+test-teacher:
+	node --test .github/skills/teacher/engine.test.mjs .github/skills/teacher/scaffold.test.mjs .github/skills/teacher/check.test.mjs
+
 .PHONY: test-guidance
-test-guidance: test-cracktro-voice
+test-guidance: test-cracktro-voice test-teacher
 	python3 -m unittest discover -s .github/skills/agentic-workflows/tests -p 'test_*.py'
 	python3 -m unittest discover -s .github/skills/native-session-validation/scripts -p 'test_*.py'
 

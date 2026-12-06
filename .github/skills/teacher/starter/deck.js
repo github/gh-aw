@@ -1,0 +1,63 @@
+// Starter deck for the teacher runtime (runtime.js): a deck about the flashcard app itself.
+// Written once by the teacher skill's scaffold.mjs when the app has no deck; replace it with decks about your codebase.
+// Format: the teacher skill's deck-format.md. Evidence paths point at the engine copied into the app folder.
+TeacherDeck.deck({
+  id: "teacher",
+  title: "How teacher works",
+  subject: "%APP%",
+  summary: "The flashcard app itself: decks, entities, relations, cards and the review session.",
+  entities: [
+    {
+      id: "runtime",
+      kind: "module",
+      name: "runtime.js",
+      text: "The engine: one classic script with no dependencies. It defines `TeacherDeck`, builds the page and handles clicks, keys and swipes.",
+      path: "%APP%/runtime.js",
+      anchor: "// ---------- start ----------",
+    },
+    { id: "deck", kind: "file", name: "Deck file", text: "One JavaScript file per deck in `decks/`. It calls `TeacherDeck.deck` with the entities and relations of one part of the codebase.", path: "%APP%/decks" },
+    { id: "entity", kind: "concept", name: "Entity", text: "A noun of the codebase: a module, object, struct, enum, error, invariant, constant, directory, file or concept.", path: "%APP%/runtime.js", anchor: "const KINDS = [" },
+    { id: "kinds", kind: "enum", name: "Kinds", text: "`module`, `object`, `struct`, `enum`, `error`, `invariant`, `constant`, `directory`, `file`, `concept`.", path: "%APP%/runtime.js", anchor: "const KINDS = [" },
+    { id: "relation", kind: "concept", name: "Relation", text: "A verb that links two entities of one deck, such as `has-many` or `requires`.", path: "%APP%/runtime.js", anchor: "const VERBS = {" },
+    { id: "verbs", kind: "enum", name: "Verbs", text: "`has-a`, `has-many`, `is-like`, `implements`, `extends`, `indexed-by`, `part-of`, `requires`, `guarantees`, `has-type`.", path: "%APP%/runtime.js", anchor: "const VERBS = {" },
+    { id: "evidence", kind: "concept", name: "Evidence", text: "Where a fact was read: a repository path and, for a file, an exact fragment of one line called the `anchor`.", path: "%APP%/runtime.js", anchor: "const validate = def => {" },
+    { id: "card", kind: "object", name: "Card", text: "One flashcard. Each entity gets a card, followed by one card for each verb it uses.", path: "%APP%/runtime.js", anchor: "const cards = def => {" },
+    {
+      id: "session",
+      kind: "object",
+      name: "Session",
+      text: "The review of one deck: a queue of cards, a position in it, and the set of cards marked known.",
+      path: "%APP%/runtime.js",
+      anchor: "const session = (list, known = [], startId) => {",
+    },
+    {
+      id: "known-set",
+      kind: "concept",
+      name: "Known cards",
+      text: "The cards you graded Got it. The browser keeps them per deck, so a later visit starts at the first card that is not known.",
+      path: "%APP%/runtime.js",
+      anchor: "// ---------- session ----------",
+    },
+  ],
+  relations: [
+    { from: "runtime", verb: "has-many", to: "deck", text: "Every deck file registers itself with the runtime when the page loads.", path: "%APP%/decks" },
+    {
+      from: "runtime",
+      verb: "implements",
+      to: "session",
+      text: "`session` is a plain function in the runtime with no page access, so it can be tested without a browser.",
+      path: "%APP%/runtime.js",
+      anchor: "const session = (list, known = [], startId) => {",
+    },
+    { from: "deck", verb: "has-many", to: "entity", text: "`entities` lists them in the order they are taught.", path: "%APP%/runtime.js", anchor: "const validate = def => {" },
+    { from: "deck", verb: "has-many", to: "relation", text: "`relations` lists the verbs between the deck's entities.", path: "%APP%/runtime.js", anchor: "const validate = def => {" },
+    { from: "entity", verb: "has-type", to: "kinds", text: "`kind` is one of the ten kinds.", path: "%APP%/runtime.js", anchor: "const KINDS = [" },
+    { from: "entity", verb: "requires", to: "evidence", text: "An entity without a path is rejected.", path: "%APP%/runtime.js", anchor: "const validate = def => {" },
+    { from: "relation", verb: "has-type", to: "verbs", text: "`verb` is one of the ten verbs.", path: "%APP%/runtime.js", anchor: "const VERBS = {" },
+    { from: "relation", verb: "requires", to: "entity", text: "Both ends must be entities of the same deck.", path: "%APP%/runtime.js", anchor: "const validate = def => {" },
+    { from: "relation", verb: "requires", to: "evidence", text: "A relation without a path is rejected.", path: "%APP%/runtime.js", anchor: "const validate = def => {" },
+    { from: "card", verb: "part-of", to: "session", text: "A session walks the cards of one deck.", path: "%APP%/runtime.js", anchor: "const cards = def => {" },
+    { from: "session", verb: "has-a", to: "known-set", text: "Got it adds a card to the set. Again removes it and queues the card once more.", path: "%APP%/runtime.js", anchor: "// ---------- session ----------" },
+    { from: "known-set", verb: "indexed-by", to: "deck", text: "Known cards are stored under a key that contains the deck id.", path: "%APP%/runtime.js", anchor: "// ---------- view ----------" },
+  ],
+});

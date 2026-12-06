@@ -15,6 +15,7 @@ on:
       - '.github/skills/cracktro/slides.md'
       - '.github/skills/cracktro/build/**'
       - '.github/skills/cracktro/engine/runtime.*'
+      - '.github/skills/teacher/engine/runtime.*'
       - '.github/workflows/docs.yml'
   push:
     branches:
@@ -27,6 +28,7 @@ on:
       - '.github/skills/cracktro/slides.md'
       - '.github/skills/cracktro/build/**'
       - '.github/skills/cracktro/engine/runtime.*'
+      - '.github/skills/teacher/engine/runtime.*'
       - '.github/workflows/docs.yml'
       - 'Makefile'
 
