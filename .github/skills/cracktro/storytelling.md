@@ -91,6 +91,12 @@ slide text still follows `content-rules.md`. Never name people anywhere.
 
 ## Deck inventory
 
+**Bands are separate stories.** Continuity (neighbours, transitions, callbacks, repetition, distinctness) is
+designed and judged only among slides of the same band, in band order. A band header resets it: a band's first
+slide opens fresh and its last closes the band arc. Never borrow context from, write a transition into or out of,
+or penalise a repeat against a slide in another band; deck-level checks (metaphor worlds, dominance, the deck arc)
+are the only cross-band comparisons.
+
 The checker prints the inventory (slide, band, patterns, structure, metaphor world, layout, interaction)
 with `--inventory`. Read it before stage 5 and at review: it fails on a reused metaphor world, on a missing
 band in `refresh/deck.json` and on two slides in a planned band sharing a layout archetype or `custom: <name>`
