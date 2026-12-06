@@ -10,6 +10,10 @@ const { prepareMarkdownFixtures } = require("../../../scripts/markdown_metadata_
 const { readMarkdownMetadata } = require("./markdown_metadata.cjs");
 const core = { info: vi.fn(), debug: vi.fn(), warning: vi.fn(), setFailed: vi.fn(), setOutput: vi.fn() };
 global.core = core;
+const lazyFeaturesWithSafeOutputs = JSON.stringify({
+  xpia: true,
+  "safe-outputs": { tools: { create_pull_request_review_comment: 10 } },
+});
 
 describe("create_prompt", () => {
   let tempDir;
@@ -28,6 +32,7 @@ describe("create_prompt", () => {
     ["eager", "pi-bare-awf-docker", "{}"],
     ["lazy", "pi-bare-awf-docker", "{}"],
     ["lazy", "awf-docker-files", "{}"],
+    ["lazy", "awf-docker-files", lazyFeaturesWithSafeOutputs],
     ["eager", "pi-bare-awf-docker", Buffer.from('{"xpia":true}').toString("base64")],
     ["lazy", "pi-bare-awf-docker", Buffer.from("{}").toString("base64")],
     ["", "pi-bare-awf-docker", "{}"],
@@ -63,8 +68,12 @@ describe("create_prompt", () => {
       return;
     }
     expect(core.setFailed).not.toHaveBeenCalled();
+    const expectedCounts =
+      features === lazyFeaturesWithSafeOutputs
+        ? { templates: 7, skills: 5 }
+        : { templates: 3, skills: mode === "lazy" ? 3 : 0 };
     expect(core.debug.mock.calls.filter(([message]) => message.startsWith("system_prompt: "))).toEqual([
-      [`system_prompt: {"event":"render_completed","mode":"${mode}","templates":3,"skills":${mode === "lazy" ? 3 : 0},"duplicates":0,"unresolved":0}`],
+      [`system_prompt: {"event":"render_completed","mode":"${mode}","templates":${expectedCounts.templates},"skills":${expectedCounts.skills},"duplicates":0,"unresolved":0}`],
     ]);
     expect(core.info.mock.calls).toEqual([["Created workflow prompt"]]);
     await interpolatePrompt();
@@ -72,7 +81,13 @@ describe("create_prompt", () => {
     expect(core.setOutput).toHaveBeenCalledWith("mode", mode);
     expect(JSON.parse(fs.readFileSync(info, "utf8")).system_prompt_mode).toBe(mode);
     const system = fs.readFileSync(path.join(setupRoot, "aw-prompts/system.txt"), "utf8");
+    expect(system.startsWith("<system>\n")).toBe(true);
+    expect(system.endsWith("</system>\n")).toBe(true);
     expect(system).toContain(mode === "lazy" ? "<routing>" : "Immutable security policy");
+    if (features === lazyFeaturesWithSafeOutputs) {
+      const safeOutputSkill = fs.readFileSync(path.join(setupRoot, "system-prompt-handoff/skills/aw-safe-outputs/SKILL.md"), "utf8");
+      expect(safeOutputSkill).toContain("create_pull_request_review_comment(max:10)");
+    }
     expect(fs.readFileSync(path.join(setupRoot, "aw-prompts/user.txt"), "utf8")).toBe("Say hello.\n");
     expect(fs.readFileSync(prompt, "utf8")).toBe(system + "Say hello.\n");
   });
