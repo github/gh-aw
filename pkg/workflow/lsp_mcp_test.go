@@ -62,6 +62,9 @@ func TestLSPMCPCompilation(t *testing.T) {
 			assert.Contains(t, agent, `"--memory=1024m"`)
 			assert.Contains(t, agent, `"--memory-swap=1024m"`)
 			assert.NotContains(t, agent, "/runtime/lsp_mcp_server.cjs:rw")
+			assert.Contains(t, agent, "/runtime/mcp_logger.cjs:ro")
+			assert.Contains(t, agent, "/runtime/error_helpers.cjs:ro")
+			assert.NotContains(t, agent, "DEBUG=lsp:workspace")
 			assert.NotContains(t, agent, "export GH_AW_MCP_CLI_SERVERS=")
 			switch engine {
 			case "claude":

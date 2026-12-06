@@ -1,21 +1,27 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
+const { once } = require("node:events");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { PassThrough, Writable } = require("node:stream");
 const test = require("node:test");
 
 const {
   LANGUAGES,
   assertReport,
   assertStructuralReport,
+  checkMcpReplay,
   decodeScalar,
   dockerArgs,
   extractMcpServer,
+  forwardLspDiagnostics,
   parseJobEnv,
   parseSteps,
   readCommandFile,
+  rpcClient,
   selectForEvent,
   selectLanguages,
   shellCommand,
@@ -51,6 +57,7 @@ test("shared LSP runtime, client, compiler, and CI changes select every language
 
 test("language-specific changes narrow the selection", () => {
   assert.deepEqual(selectLanguages(["pkg/workflow/lsp_mcp.go"]), MCP);
+  assert.deepEqual(selectLanguages(["actions/setup/js/mcp_logger.cjs"]), MCP);
   assert.deepEqual(selectLanguages(["actions/setup/js/lsp_mcp_go.cjs"]), ["go"]);
   assert.deepEqual(selectLanguages(["actions/setup/typescript-lsp/package-lock.json"]), ["typescript", "javascript"]);
   assert.deepEqual(selectLanguages(["actions/setup/js/lsp_mcp_yaml.cjs"]), ["yaml"]);
@@ -151,7 +158,151 @@ test("dockerArgs expands gateway variables and rejects unresolved ones", () => {
   const server = { container: "img@sha256:abc", entrypoint: "node", entrypointArgs: ["${GH_AW_MCP_ENV_RUNNER_TEMP}/server.cjs"], mounts: ["${GH_AW_MCP_ENV_GITHUB_WORKSPACE}:/w:ro"], args: ["--network", "none"] };
   assert.deepEqual(dockerArgs(server, { GH_AW_MCP_ENV_RUNNER_TEMP: "/rt", GH_AW_MCP_ENV_GITHUB_WORKSPACE: "/ws" }), ["run", "--rm", "-i", "--network", "none", "-v", "/ws:/w:ro", "--entrypoint", "node", "img@sha256:abc", "/rt/server.cjs"]);
   assert.throws(() => dockerArgs(server, { GH_AW_MCP_ENV_RUNNER_TEMP: "/rt" }), /Unresolved gateway variable GH_AW_MCP_ENV_GITHUB_WORKSPACE/);
+  assert.deepEqual(dockerArgs(server, { GH_AW_MCP_ENV_RUNNER_TEMP: "/rt", GH_AW_MCP_ENV_GITHUB_WORKSPACE: "/ws" }, true).slice(3, 7), ["--env", "DEBUG=lsp:workspace", "--network", "none"]);
 });
+
+test("the replay only forwards complete allowlisted stderr records, with a fixed cap", () => {
+  const stderr = new PassThrough();
+  let logged = "";
+  forwardLspDiagnostics(
+    stderr,
+    new Writable({
+      write(chunk, _encoding, callback) {
+        logged += chunk;
+        callback();
+      },
+    })
+  );
+  const event = '[2026-01-01T00:00:00.000Z] [lsp:workspace] {"phase":"workspace_symbol","outcome":"rpc_error"}';
+  const sentinel = "secret-token file:///private/source.ts query_Name";
+  stderr.write(`${sentinel}\n${event.slice(0, 22)}`);
+  stderr.write(event.slice(22) + "\n");
+  stderr.write(`${event.slice(0, -1)},"query":"${sentinel}"}\n`);
+  stderr.write(`${"x".repeat(4096)}${event}\n`);
+  stderr.write(`${event}\0\n`);
+  stderr.write(`${event}\r\n`);
+  stderr.write(`${event.replace("rpc_error", "unknown")}\n`);
+  assert.equal(logged, event + "\n");
+  stderr.end((event + "\n").repeat(80) + sentinel);
+  assert.equal(logged, (event + "\n").repeat(64));
+});
+
+function replayLanguageServer(mode) {
+  const sentinel = `secret-token ${process.env.PRIVATE_VALUE}`;
+  let pending = Buffer.alloc(0);
+  process.stderr.write(`${sentinel}\n`);
+  process.stdin.on("data", chunk => {
+    pending = Buffer.concat([pending, chunk]);
+    for (;;) {
+      const headerEnd = pending.indexOf("\r\n\r\n");
+      if (headerEnd < 0) break;
+      const start = headerEnd + 4;
+      const length = Number(pending.toString("ascii", 0, headerEnd).split(":")[1]);
+      if (pending.length < start + length) break;
+      const { id, method, params } = JSON.parse(pending.subarray(start, start + length));
+      pending = pending.subarray(start + length);
+      let response;
+      if (method === "initialize") response = { result: { capabilities: { workspaceSymbolProvider: true } } };
+      if (method === "workspace/symbol") {
+        if (mode === "timeout") continue;
+        if (mode === "exit") process.exit(7);
+        response = { error: { code: -32603, message: sentinel, data: params } };
+      }
+      if (method === "shutdown") response = { result: null };
+      if (method === "exit") process.exit(0);
+      if (response) {
+        const payload = Buffer.from(JSON.stringify({ jsonrpc: "2.0", id, ...response }));
+        process.stdout.write(Buffer.concat([Buffer.from(`Content-Length: ${payload.length}\r\n\r\n`), payload]));
+      }
+    }
+  });
+}
+
+async function replayMcpServer({ clientPath, serverPath, workspace, source, mode, lsp }) {
+  const { pathToFileURL } = require("node:url");
+  const { createSymbolSession, serve } = require(serverPath);
+  const { emitLspDiagnostic, openLspProject } = require(clientPath);
+  emitLspDiagnostic("workspace_symbol", source.text);
+  const range = { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } };
+  const session = createSymbolSession([source], async () => ["Greeter", "greet"].map(name => ({ name, kind: 12, range, selectionRange: range })), {
+    workspace,
+    openProject: async () => ({
+      project: await openLspProject({ command: process.execPath, args: ["-e", lsp], rootUri: pathToFileURL(workspace).href, timeoutMs: 500, env: { PRIVATE_VALUE: source.text } }),
+      anchors: [source.path],
+    }),
+    backends: [{ name: "typescript", extensions: { ".js": "javascript", ".ts": "typescript" }, ready: async () => mode !== "timeout" }],
+  });
+  session.warm();
+  try {
+    await serve(session);
+  } finally {
+    await session.close();
+  }
+}
+
+for (const [language, mode, enabled] of [
+  ["javascript", "rpc_error", true],
+  ["typescript", "timeout", true],
+  ["typescript", "exit", true],
+  ["javascript", "rpc_error", false],
+]) {
+  test(`${language} MCP replay: ${mode} with diagnostics ${enabled ? "on" : "off"}`, async t => {
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-replay-private-"));
+    t.after(() => fs.rmSync(workspace, { recursive: true, force: true }));
+    const source = { path: `src/a.${language === "javascript" ? "js" : "ts"}`, languageId: language, text: "Private Source Symbol token file:///private/path" };
+    fs.mkdirSync(path.join(workspace, "src"));
+    fs.writeFileSync(path.join(workspace, source.path), source.text);
+    const options = {
+      clientPath: require.resolve("../actions/setup/js/lsp_client.cjs"),
+      serverPath: require.resolve("../actions/setup/js/lsp_mcp_server.cjs"),
+      workspace,
+      source,
+      mode,
+      lsp: `(${replayLanguageServer.toString()})(${JSON.stringify(mode)})`,
+    };
+    const child = spawn(process.execPath, ["-e", `(${replayMcpServer.toString()})(${JSON.stringify(options)})`], { env: { DEBUG: enabled ? "lsp:workspace" : "" } });
+    const done = once(child, "close");
+    let raw = "";
+    let logged = "";
+    child.stderr.on("data", chunk => {
+      raw += chunk;
+    });
+    forwardLspDiagnostics(
+      child.stderr,
+      new Writable({
+        write(chunk, _encoding, callback) {
+          logged += chunk;
+          callback();
+        },
+      })
+    );
+    try {
+      await assert.rejects(checkMcpReplay(rpcClient(child, enabled), language, ["list_symbols", "get_symbol", "find_symbol", "find_references"], enabled), {
+        message: enabled ? "MCP find_symbol failed" : "MCP find_symbol failed: Language server could not find workspace symbols",
+      });
+    } finally {
+      child.stdin.end();
+      assert.deepEqual(await done, [0, null]);
+    }
+    assert.equal(raw, logged);
+    if (!enabled) return assert.equal(logged, "");
+    const events = logged
+      .trim()
+      .split("\n")
+      .map(line => JSON.parse(line.slice(line.indexOf("{"))));
+    assert.deepEqual(events.slice(0, 4), [
+      { phase: "workspace_start", outcome: "started" },
+      { phase: "initialize", outcome: "started" },
+      { phase: "workspace_start", outcome: mode === "timeout" ? "readiness_unconfirmed" : "ready" },
+      { phase: "workspace_symbol", outcome: "started" },
+    ]);
+    if (mode === "exit") {
+      assert.ok(events.some(event => event.phase === "server" && event.outcome === "exit_nonzero"));
+    } else {
+      assert.deepEqual(events.slice(4), [{ phase: "workspace_symbol", outcome: mode }, ...(mode === "timeout" ? [{ phase: "server", outcome: "client_killed" }] : [])]);
+    }
+  });
+}
 
 test("shellCommand mirrors GitHub Actions shell templates", () => {
   assert.deepEqual(shellCommand("bash", "/s.sh"), { command: "bash", args: ["--noprofile", "--norc", "-eo", "pipefail", "/s.sh"] });

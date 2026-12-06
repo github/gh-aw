@@ -13,6 +13,8 @@ const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { emitLspDiagnostic, isLspDiagnosticMessage, LSP_DIAGNOSTICS_NAMESPACE, MAX_LSP_DIAGNOSTICS } = require("../actions/setup/js/lsp_client.cjs");
+const { debugEnabled } = require("../actions/setup/js/mcp_logger.cjs");
 
 const ROOT = path.resolve(__dirname, "..");
 const SETUP = path.join(ROOT, "actions", "setup");
@@ -29,7 +31,7 @@ const SHARED_PATHS = [
   /^scripts\/lsp-integration(\.test)?\.cjs$/,
   /^\.github\/workflows\/cgo\.yml$/,
 ];
-const MCP_PATHS = [/^actions\/setup\/js\/lsp_mcp_(server|common|snapshot)\.cjs$/, /^actions\/setup\/js\/lsp_mcp_server\.test\.cjs$/, /^pkg\/workflow\/lsp_mcp\.go$/];
+const MCP_PATHS = [/^actions\/setup\/js\/(?:lsp_mcp_(?:server|common|snapshot)|mcp_logger|error_helpers)\.cjs$/, /^actions\/setup\/js\/lsp_mcp_server\.test\.cjs$/, /^pkg\/workflow\/lsp_mcp\.go$/];
 const DOCUMENT_MCP_PATHS = [...MCP_PATHS, /^pkg\/workflow\/lsp_mcp_backends\.go$/, /^actions\/setup\/js\/lsp_mcp_backends\.test\.cjs$/];
 const TYPESCRIPT_PATHS = [
   /^actions\/setup\/js\/lsp_mcp_typescript\.cjs$/,
@@ -821,23 +823,60 @@ const MCP_FIXTURES = {
   },
 };
 
-/** @param {{container: string, entrypoint: string, entrypointArgs: string[], mounts: string[], args: string[]}} server @param {Record<string,string>} variables */
-function dockerArgs(server, variables) {
+/** @param {{container: string, entrypoint: string, entrypointArgs: string[], mounts: string[], args: string[]}} server @param {Record<string,string>} variables @param {boolean} diagnostics */
+function dockerArgs(server, variables, diagnostics = false) {
   /** @param {string} value */
   const expand = value =>
     value.replace(/\$\{([A-Z_][A-Z0-9_]*)\}/g, (_, name) => {
       if (!Object.hasOwn(variables, name)) throw new Error(`Unresolved gateway variable ${name}`);
       return variables[name];
     });
-  return ["run", "--rm", "-i", ...server.args.map(expand), ...server.mounts.flatMap(mount => ["-v", expand(mount)]), "--entrypoint", server.entrypoint, server.container, ...server.entrypointArgs.map(expand)];
+  return [
+    "run",
+    "--rm",
+    "-i",
+    ...(diagnostics ? ["--env", `DEBUG=${LSP_DIAGNOSTICS_NAMESPACE}`] : []),
+    ...server.args.map(expand),
+    ...server.mounts.flatMap(mount => ["-v", expand(mount)]),
+    "--entrypoint",
+    server.entrypoint,
+    server.container,
+    ...server.entrypointArgs.map(expand),
+  ];
+}
+
+/** @param {import("node:stream").Readable} input @param {NodeJS.WritableStream} output */
+function forwardLspDiagnostics(input, output = process.stdout) {
+  let line = "";
+  let dropping = false;
+  let emitted = 0;
+  input.on("data", (/** @type {Buffer} */ chunk) => {
+    for (let start = 0; start < chunk.length && emitted < MAX_LSP_DIAGNOSTICS;) {
+      const newline = chunk.indexOf(10, start);
+      const end = newline === -1 ? chunk.length : newline;
+      // Forward only complete MCP logger records to the Actions step log.
+      if (!dropping && line.length + end - start <= 160) line += chunk.toString("latin1", start, end);
+      else dropping = true;
+      if (newline === -1) break;
+      const message = !dropping && /^\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\] \[lsp:workspace\] ([\s\S]+)$/u.exec(line)?.[1];
+      if (message && isLspDiagnosticMessage(message)) {
+        output.write(line + "\n");
+        emitted++;
+      }
+      line = "";
+      dropping = false;
+      start = end + 1;
+    }
+  });
 }
 
 /** Minimal line-delimited JSON-RPC client for the stdio MCP server. @param {import("node:child_process").ChildProcessWithoutNullStreams} child */
-function rpcClient(child) {
+function rpcClient(child, diagnostics = false) {
   let buffer = "";
   let nextId = 1;
   /** @type {Map<number, (value: any) => void>} */
   const pending = new Map();
+  const failResponse = Symbol("invalid MCP response");
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", chunk => {
     buffer += chunk;
@@ -845,7 +884,16 @@ function rpcClient(child) {
       const line = buffer.slice(0, index);
       buffer = buffer.slice(index + 1);
       if (!line.trim()) continue;
-      const message = JSON.parse(line);
+      let message;
+      try {
+        message = JSON.parse(line);
+        if (diagnostics && (!message || typeof message !== "object")) throw new Error("Invalid MCP response");
+      } catch (error) {
+        if (!diagnostics) throw error;
+        for (const finish of pending.values()) finish(failResponse);
+        pending.clear();
+        return;
+      }
       pending.get(message.id)?.(message);
       pending.delete(message.id);
     }
@@ -857,7 +905,8 @@ function rpcClient(child) {
       const timer = setTimeout(() => reject(new Error(`MCP ${method} timed out`)), 60000);
       pending.set(id, message => {
         clearTimeout(timer);
-        if (message.error) reject(new Error(`MCP ${method} failed: ${JSON.stringify(message.error)}`));
+        if (message === failResponse) reject(new Error(`MCP ${method} returned an invalid response`));
+        else if (message.error) reject(new Error(diagnostics ? `MCP ${method} failed` : `MCP ${method} failed: ${JSON.stringify(message.error)}`));
         else resolve(message.result);
       });
       child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
@@ -865,20 +914,76 @@ function rpcClient(child) {
 }
 
 /** @param {(method: string, params: unknown) => Promise<any>} request @param {string} name @param {unknown} args */
-async function callTool(request, name, args) {
+async function callTool(request, name, args, diagnostics = false) {
   const deadline = Date.now() + 120000;
   for (;;) {
     const result = await request("tools/call", { name, arguments: args });
     const text = result.content?.[0]?.text ?? "";
-    if (!result.isError) return JSON.parse(text);
-    if (!text.includes("retry shortly") || Date.now() > deadline) throw new Error(`MCP ${name} failed: ${text}`);
+    if (!result.isError) {
+      try {
+        return JSON.parse(text);
+      } catch (error) {
+        if (diagnostics) throw new Error(`MCP ${name} returned invalid JSON`);
+        throw error;
+      }
+    }
+    if (!text.includes("retry shortly") || Date.now() > deadline) throw new Error(diagnostics ? `MCP ${name} failed` : `MCP ${name} failed: ${text}`);
     await new Promise(resolve => setTimeout(resolve, 2000));
   }
 }
 
 /** @param {unknown} actual @param {unknown} expected @param {string} label */
-function assertEqual(actual, expected, label) {
-  if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+function assertEqual(actual, expected, label, diagnostics = false) {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(diagnostics ? `${label}: unexpected result` : `${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+
+/** @param {ReturnType<typeof rpcClient>} request @param {string} language @param {string[]} expectedTools */
+async function checkMcpReplay(request, language, expectedTools, diagnostics = false) {
+  const fixture = MCP_FIXTURES[language];
+  const tool = (/** @type {string} */ name, /** @type {unknown} */ args) => callTool(request, name, args, diagnostics);
+  const checkEqual = (/** @type {unknown} */ actual, /** @type {unknown} */ expected, /** @type {string} */ label) => assertEqual(actual, expected, label, diagnostics);
+  await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "lsp-integration", version: "1.0.0" } });
+  const tools = await request("tools/list", {});
+  checkEqual(tools.tools.map((/** @type {{name: string}} */ entry) => entry.name).sort(), [...expectedTools].sort(), "tools/list");
+  const listed = await tool("list_symbols", { path: fixture.list[0] });
+  checkEqual(
+    listed.symbols.map((/** @type {{name: string}} */ symbol) => symbol.name),
+    fixture.list[1],
+    "list_symbols"
+  );
+  const listedSymbol = listed.symbols.find((/** @type {{name: string}} */ symbol) => symbol.name === (fixture.get ?? fixture.list[1][0]));
+  checkEqual((await tool("get_symbol", { id: listedSymbol.id })).symbol, listedSymbol, "get_symbol");
+  if (fixture.find) {
+    const { symbols } = await tool("find_symbol", fixture.find.args);
+    checkEqual(
+      symbols.map((/** @type {any} */ symbol) => [symbol.path, symbol.selectionRange.start]),
+      [fixture.find.symbol],
+      "find_symbol"
+    );
+    if (fixture.find.references) {
+      const { references } = await tool("find_references", { id: symbols[0].id });
+      checkEqual(references, fixture.find.references, "find_references");
+    }
+  }
+  if (fixture.workspaceCheck) {
+    const check = fixture.workspaceCheck;
+    let matches;
+    // Rust can answer before its asynchronous index is populated.
+    for (let attempt = 0; ; attempt++) {
+      const { symbols, unavailable } = await tool("find_symbol", { query: check.query });
+      if (unavailable?.length) throw new Error(diagnostics ? "find_symbol reported backend unavailable" : `find_symbol reported backend unavailable: ${JSON.stringify(unavailable)}`);
+      matches = symbols.filter((/** @type {{path: string, name: string}} */ symbol) => symbol.path === check.path && symbol.name.endsWith(check.name));
+      if (matches.length || !check.waitForIndex || attempt >= 20) break;
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    checkEqual(matches.length, 1, diagnostics ? "find_symbol" : `find_symbol ${check.path}:${check.name}`);
+    const { references } = await tool("find_references", { id: matches[0].id });
+    checkEqual(
+      references.map((/** @type {{path: string}} */ item) => item.path),
+      [check.referencePath],
+      "find_references paths"
+    );
+  }
 }
 
 /** Replays the compiled snapshot/install steps and drives the rendered MCP container. @param {string} language */
@@ -893,53 +998,18 @@ async function mcp(language) {
   replay(pick(parseSteps(lock, "agent"), [...fixture.install, "Snapshot source for read-only LSP MCP"]), { runnerTemp, workspace });
 
   const server = extractMcpServer(lock, "lsp");
+  const diagnostics = debugEnabled(LSP_DIAGNOSTICS_NAMESPACE);
   execFileSync("docker", ["pull", server.container], { stdio: "inherit" });
-  const child = spawn("docker", dockerArgs(server, { GH_AW_MCP_ENV_RUNNER_TEMP: runnerTemp, GH_AW_MCP_ENV_GITHUB_WORKSPACE: workspace }), { stdio: ["pipe", "pipe", "inherit"] });
-  const exited = new Promise(resolve => child.on("exit", resolve));
+  const child = spawn("docker", dockerArgs(server, { GH_AW_MCP_ENV_RUNNER_TEMP: runnerTemp, GH_AW_MCP_ENV_GITHUB_WORKSPACE: workspace }, diagnostics), { stdio: ["pipe", "pipe", diagnostics ? "pipe" : "inherit"] });
+  if (child.stderr) forwardLspDiagnostics(child.stderr);
+  const exited = new Promise(resolve => {
+    child.once("close", (code, signal) => {
+      if (signal || code) emitLspDiagnostic("container", signal ? "signaled" : code === 137 ? "exit_137" : "exit_nonzero");
+      resolve(undefined);
+    });
+  });
   try {
-    const request = rpcClient(child);
-    await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "lsp-integration", version: "1.0.0" } });
-    const tools = await request("tools/list", {});
-    assertEqual(tools.tools.map((/** @type {{name: string}} */ tool) => tool.name).sort(), [...server.tools].sort(), "tools/list");
-    const listed = await callTool(request, "list_symbols", { path: fixture.list[0] });
-    assertEqual(
-      listed.symbols.map((/** @type {{name: string}} */ symbol) => symbol.name),
-      fixture.list[1],
-      "list_symbols"
-    );
-    const listedSymbol = listed.symbols.find((/** @type {{name: string}} */ symbol) => symbol.name === (fixture.get ?? fixture.list[1][0]));
-    assertEqual((await callTool(request, "get_symbol", { id: listedSymbol.id })).symbol, listedSymbol, "get_symbol");
-    if (fixture.find) {
-      const { symbols } = await callTool(request, "find_symbol", fixture.find.args);
-      assertEqual(
-        symbols.map((/** @type {any} */ symbol) => [symbol.path, symbol.selectionRange.start]),
-        [fixture.find.symbol],
-        "find_symbol"
-      );
-      if (fixture.find.references) {
-        const { references } = await callTool(request, "find_references", { id: symbols[0].id });
-        assertEqual(references, fixture.find.references, "find_references");
-      }
-    }
-    if (fixture.workspaceCheck) {
-      const check = fixture.workspaceCheck;
-      let matches;
-      // Rust can answer before its asynchronous index is populated.
-      for (let attempt = 0; ; attempt++) {
-        const { symbols, unavailable } = await callTool(request, "find_symbol", { query: check.query });
-        if (unavailable?.length) throw new Error(`find_symbol reported backend unavailable: ${JSON.stringify(unavailable)}`);
-        matches = symbols.filter((/** @type {{path: string, name: string}} */ symbol) => symbol.path === check.path && symbol.name.endsWith(check.name));
-        if (matches.length || !check.waitForIndex || attempt >= 20) break;
-        await new Promise(resolve => setTimeout(resolve, 500));
-      }
-      assertEqual(matches.length, 1, `find_symbol ${check.path}:${check.name}`);
-      const { references } = await callTool(request, "find_references", { id: matches[0].id });
-      assertEqual(
-        references.map((/** @type {{path: string}} */ item) => item.path),
-        [check.referencePath],
-        "find_references paths"
-      );
-    }
+    await checkMcpReplay(rpcClient(child, diagnostics), language, server.tools, diagnostics);
     console.log(`${language}: read-only LSP MCP container answered compiled symbol queries`);
   } finally {
     child.stdin.end();
@@ -980,4 +1050,21 @@ if (require.main === module) {
   });
 }
 
-module.exports = { LANGUAGES, assertReport, assertStructuralReport, decodeScalar, dockerArgs, extractMcpServer, parseJobEnv, parseSteps, readCommandFile, selectForEvent, selectLanguages, shellCommand, testNamePattern };
+module.exports = {
+  LANGUAGES,
+  assertReport,
+  assertStructuralReport,
+  checkMcpReplay,
+  decodeScalar,
+  dockerArgs,
+  extractMcpServer,
+  forwardLspDiagnostics,
+  parseJobEnv,
+  parseSteps,
+  readCommandFile,
+  rpcClient,
+  selectForEvent,
+  selectLanguages,
+  shellCommand,
+  testNamePattern,
+};

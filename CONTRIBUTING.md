@@ -688,6 +688,17 @@ languages, and language-specific files select only their language. Test-only Go
 files and unrelated paths select none. Non-PR events and diff failures select
 all languages.
 
+The JavaScript and TypeScript MCP replay steps set
+`DEBUG=lsp:workspace`. To opt in on Linux locally, prefix the
+`node scripts/lsp-integration.cjs mcp typescript` command with the same setting.
+The replay forwards at most 64 allowlisted `lsp:workspace` phase/outcome lines
+from container stderr to the Actions step's stdout, where runner masking applies.
+Nonzero container exits are reported as fixed categories.
+For example, `readiness_unconfirmed` means project startup completed without
+confirmation from every opened anchor; `exit_137` does not establish an OOM.
+The diagnostics do not include source, paths, queries, payloads, raw stderr,
+or exception text, and are off in normal workflow containers.
+
 To run locally, use `plan`, `provision` and `run` with a language:
 
 ```bash

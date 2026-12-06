@@ -3088,6 +3088,8 @@ jobs:
     - name: Replay structural capture and offline analysis
       run: node scripts/lsp-integration.cjs structural typescript
     - name: Replay read-only LSP MCP container
+      env:
+        DEBUG: lsp:workspace
       run: node scripts/lsp-integration.cjs mcp typescript
 
   lsp-integration-javascript:
@@ -3138,6 +3140,8 @@ jobs:
     - name: Replay structural capture and offline analysis
       run: node scripts/lsp-integration.cjs structural javascript
     - name: Replay read-only LSP MCP container
+      env:
+        DEBUG: lsp:workspace
       run: node scripts/lsp-integration.cjs mcp javascript
 
   lsp-integration-python:

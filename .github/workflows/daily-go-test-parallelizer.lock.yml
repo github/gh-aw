@@ -1060,7 +1060,7 @@ jobs:
 
           # Generate JSON config for MCP gateway
           GH_AW_NODE=$(which node 2>/dev/null || command -v node 2>/dev/null || echo node)
-          cat << GH_AW_MCP_CONFIG_2826eb34659e13b1_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
+          cat << GH_AW_MCP_CONFIG_0f94a29f86a3a115_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
           {
             "mcpServers": {
               "lsp": {
@@ -1075,6 +1075,8 @@ jobs:
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/lsp_mcp_server.cjs:/runtime/lsp_mcp_server.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/lsp_mcp_common.cjs:/runtime/lsp_mcp_common.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/lsp_client.cjs:/runtime/lsp_client.cjs:ro",
+                  "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/mcp_logger.cjs:/runtime/mcp_logger.cjs:ro",
+                  "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/error_helpers.cjs:/runtime/error_helpers.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/lsp-mcp/snapshot.json:/snapshot.json:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/lsp_mcp_go.cjs:/runtime/lsp_mcp_go.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/lsp-mcp/go/bin:/gopls:ro",
@@ -1164,7 +1166,7 @@ jobs:
               }
             }
           }
-          GH_AW_MCP_CONFIG_2826eb34659e13b1_EOF
+          GH_AW_MCP_CONFIG_0f94a29f86a3a115_EOF
 
           # Sync converter output to writable CODEX_HOME for Codex
           "$(command -v node)" "${RUNNER_TEMP}/gh-aw/actions/convert_gateway_config_codex.cjs" --copy-config

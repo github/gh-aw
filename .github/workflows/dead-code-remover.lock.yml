@@ -1051,7 +1051,7 @@ jobs:
 
           mkdir -p "$HOME/.copilot"
           GH_AW_NODE=$(which node 2>/dev/null || command -v node 2>/dev/null || echo node)
-          cat << GH_AW_MCP_CONFIG_75cc23bb70ccafe5_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
+          cat << GH_AW_MCP_CONFIG_d698741c3d963bed_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
           {
             "mcpServers": {
               "github": {
@@ -1083,6 +1083,8 @@ jobs:
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/lsp_mcp_server.cjs:/runtime/lsp_mcp_server.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/lsp_mcp_common.cjs:/runtime/lsp_mcp_common.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/lsp_client.cjs:/runtime/lsp_client.cjs:ro",
+                  "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/mcp_logger.cjs:/runtime/mcp_logger.cjs:ro",
+                  "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/error_helpers.cjs:/runtime/error_helpers.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/lsp-mcp/snapshot.json:/snapshot.json:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/lsp_mcp_go.cjs:/runtime/lsp_mcp_go.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/lsp-mcp/go/bin:/gopls:ro",
@@ -1173,7 +1175,7 @@ jobs:
               }
             }
           }
-          GH_AW_MCP_CONFIG_75cc23bb70ccafe5_EOF
+          GH_AW_MCP_CONFIG_d698741c3d963bed_EOF
       - name: Mount MCP servers as CLIs
         id: mount-mcp-clis
         continue-on-error: true

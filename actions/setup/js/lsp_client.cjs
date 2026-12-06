@@ -1,5 +1,6 @@
 const { spawn } = require("node:child_process");
 const { TextDecoder } = require("node:util");
+const { createLogger, debugEnabled } = require("./mcp_logger.cjs");
 
 const MAX_HEADER_BYTES = 8192;
 const MAX_FRAME_BYTES = 2 * 1024 * 1024;
@@ -12,6 +13,30 @@ const DEFAULT_TIMEOUT_MS = 5000;
 const PROJECT_REQUEST_TIMEOUT_MS = 30000;
 const MAX_TIMEOUT_MS = 60000;
 const SHUTDOWN_GRACE_MS = 200;
+
+const LSP_DIAGNOSTICS_NAMESPACE = "lsp:workspace";
+const MAX_LSP_DIAGNOSTICS = 64;
+const diagnosticOutcomes = {
+  workspace_start: ["started", "ready", "no_readable_anchors", "readiness_unconfirmed", "failed"],
+  workspace_refresh: ["failed"],
+  initialize: ["started", "rpc_error", "timeout", "send_error", "invalid_capabilities", "unsupported"],
+  workspace_symbol: ["started", "rpc_error", "timeout", "send_error", "invalid_result", "no_located_symbols", "received_symbols"],
+  server: ["spawn_error", "request_stream_error", "response_stream_error", "response_stream_closed", "invalid_response_stream", "exit_zero", "exit_nonzero", "signaled", "client_killed"],
+  container: ["exit_nonzero", "exit_137", "signaled"],
+};
+/** @param {string} phase @param {string} outcome */
+const lspDiagnosticMessage = (phase, outcome) => JSON.stringify({ phase, outcome });
+const lspDiagnosticMessages = new Set(Object.entries(diagnosticOutcomes).flatMap(([phase, outcomes]) => outcomes.map(outcome => lspDiagnosticMessage(phase, outcome))));
+const log = createLogger(LSP_DIAGNOSTICS_NAMESPACE);
+let diagnosticsEmitted = 0;
+
+/** @param {keyof typeof diagnosticOutcomes} phase @param {string} outcome */
+function emitLspDiagnostic(phase, outcome) {
+  if (diagnosticsEmitted >= MAX_LSP_DIAGNOSTICS || typeof phase !== "string" || typeof outcome !== "string" || !debugEnabled(LSP_DIAGNOSTICS_NAMESPACE)) return;
+  if (!Object.hasOwn(diagnosticOutcomes, phase) || !diagnosticOutcomes[phase].includes(outcome)) return;
+  diagnosticsEmitted++;
+  log.debug(lspDiagnosticMessage(phase, outcome));
+}
 
 /** @typedef {{line: number, character: number}} Position */
 /** @typedef {{start: Position, end: Position}} Range */
@@ -235,12 +260,14 @@ function readConfigurationItems(params) {
  * @param {RequestResponder} [onRequest] */
 function launch(command, args, cwd, env, timeoutMs, budget = "process", onNotification = undefined, configuration = undefined, onRequest = undefined) {
   const child = spawn(command, args, { cwd, env, shell: false, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
-  /** @type {Map<number, {resolve: (value: unknown) => void, reject: (error: Error) => void}>} */
+  /** @typedef {"initialize" | "workspace_symbol"} RequestPhase */
+  /** @type {Map<number, {resolve: (value: unknown) => void, reject: (error: Error) => void, phase?: RequestPhase}>} */
   const pending = new Map();
   let nextId = 0;
   /** @type {Error | undefined} */
   let failure;
   let exiting = false;
+  let clientKilled = false;
   let stdoutBytes = 0;
   let messageCount = 0;
   const header = Buffer.alloc(MAX_HEADER_BYTES);
@@ -252,16 +279,17 @@ function launch(command, args, cwd, env, timeoutMs, budget = "process", onNotifi
   const stopped = new Promise(resolve => child.once("close", resolve));
   const deadline = budget === "process" ? setTimeout(() => fail("LSP deadline exceeded"), timeoutMs) : undefined;
 
-  /** @param {string} reason */
-  function fail(reason) {
+  /** @param {string} reason @param {string} [outcome] */
+  function fail(reason, outcome) {
     if (failure) return;
+    if (budget === "request" && outcome) emitLspDiagnostic("server", outcome);
     failure = new Error(reason);
     clearTimeout(deadline);
     for (const { reject } of pending.values()) reject(failure);
     pending.clear();
     child.stdin.destroy();
     child.stdout.destroy();
-    if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) clientKilled = child.kill("SIGKILL");
   }
 
   /** @param {object} contents */
@@ -301,8 +329,10 @@ function launch(command, args, cwd, env, timeoutMs, budget = "process", onNotifi
     const waiter = pending.get(id);
     if (!waiter) return;
     pending.delete(id);
-    if (hasError) waiter.reject(new Error("LSP request failed"));
-    else waiter.resolve(message.result);
+    if (hasError) {
+      if (waiter.phase) emitLspDiagnostic(waiter.phase, "rpc_error");
+      waiter.reject(new Error("LSP request failed"));
+    } else waiter.resolve(message.result);
   }
 
   function readContentLength() {
@@ -344,37 +374,48 @@ function launch(command, args, cwd, env, timeoutMs, budget = "process", onNotifi
     }
   }
 
-  child.once("error", () => fail("LSP server process failed"));
-  child.stdin.on("error", () => fail("LSP request stream failed"));
-  child.stdout.on("error", () => fail("LSP response stream failed"));
+  if (budget === "request") {
+    child.once("exit", (code, signal) => {
+      if (!exiting || code !== 0) emitLspDiagnostic("server", signal ? (signal === "SIGKILL" && clientKilled ? "client_killed" : "signaled") : code === 0 ? "exit_zero" : "exit_nonzero");
+    });
+  }
+  child.once("error", () => fail("LSP server process failed", "spawn_error"));
+  child.stdin.on("error", () => fail("LSP request stream failed", "request_stream_error"));
+  child.stdout.on("error", () => fail("LSP response stream failed", "response_stream_error"));
   child.stdout.once("end", () => {
-    if (!exiting) fail("LSP response stream closed");
+    if (!exiting) fail("LSP response stream closed", "response_stream_closed");
   });
   child.stdout.on("data", chunk => {
     if (failure) return;
     try {
       read(chunk);
     } catch {
-      fail("Invalid or oversized LSP response stream");
+      fail("Invalid or oversized LSP response stream", "invalid_response_stream");
     }
   });
 
   /** @param {string} method @param {object | undefined} [params] */
   function request(method, params) {
     const id = ++nextId;
+    const phase = budget === "request" ? (method === "initialize" ? "initialize" : method === "workspace/symbol" ? "workspace_symbol" : undefined) : undefined;
     /** @type {ReturnType<typeof setTimeout> | undefined} */
     let timer;
     if (budget === "request" && !failure) {
       stdoutBytes = 0;
       messageCount = 0;
-      timer = setTimeout(() => fail("LSP request deadline exceeded"), timeoutMs);
+      timer = setTimeout(() => {
+        if (!failure && phase) emitLspDiagnostic(phase, "timeout");
+        fail("LSP request deadline exceeded");
+      }, timeoutMs);
     }
     /** @type {Promise<unknown>} */
     const result = new Promise((resolve, reject) => {
       try {
         send({ id, method, params });
-        pending.set(id, { resolve, reject });
+        pending.set(id, { resolve, reject, phase });
+        if (phase) emitLspDiagnostic(phase, "started");
       } catch (error) {
+        if (phase) emitLspDiagnostic(phase, "send_error");
         reject(error);
       }
     });
@@ -721,12 +762,21 @@ async function openLspProject({ command, args, cwd, env, rootUri, workspaceFolde
       },
       initializationOptions,
     });
-    if (!isRecord(result) || !isRecord(result.capabilities)) throw new Error("Invalid LSP capabilities");
+    if (!isRecord(result) || !isRecord(result.capabilities)) {
+      emitLspDiagnostic("initialize", "invalid_capabilities");
+      throw new Error("Invalid LSP capabilities");
+    }
     client.notify("initialized", {});
     initialized = true;
     const { capabilities } = result;
-    if (capabilities.positionEncoding !== undefined && capabilities.positionEncoding !== "utf-16") throw new Error("Unsupported LSP position encoding");
-    if (!isProvider(capabilities.workspaceSymbolProvider)) throw new Error("LSP workspace queries are unsupported");
+    if (capabilities.positionEncoding !== undefined && capabilities.positionEncoding !== "utf-16") {
+      emitLspDiagnostic("initialize", "unsupported");
+      throw new Error("Unsupported LSP position encoding");
+    }
+    if (!isProvider(capabilities.workspaceSymbolProvider)) {
+      emitLspDiagnostic("initialize", "unsupported");
+      throw new Error("LSP workspace queries are unsupported");
+    }
     supportsReferences = isProvider(capabilities.referencesProvider);
     await afterInitialize?.((method, params) => client.notify(method, params));
   } catch (error) {
@@ -772,7 +822,15 @@ async function openLspProject({ command, args, cwd, env, rootUri, workspaceFolde
     },
     /** @param {string} query */
     async workspaceSymbols(query) {
-      return readWorkspaceSymbols(await client.request("workspace/symbol", { query }));
+      const result = await client.request("workspace/symbol", { query });
+      try {
+        const symbols = readWorkspaceSymbols(result);
+        emitLspDiagnostic("workspace_symbol", symbols.length ? "received_symbols" : "no_located_symbols");
+        return symbols;
+      } catch (error) {
+        emitLspDiagnostic("workspace_symbol", "invalid_result");
+        throw error;
+      }
     },
     /** @param {string} uri @param {Position} position */
     async references(uri, position) {
@@ -783,4 +841,13 @@ async function openLspProject({ command, args, cwd, env, rootUri, workspaceFolde
   };
 }
 
-module.exports = { collectLspEvidence, collectLspDocumentSymbols, openLspProject, startLspEvidenceSession };
+module.exports = {
+  collectLspEvidence,
+  collectLspDocumentSymbols,
+  openLspProject,
+  startLspEvidenceSession,
+  emitLspDiagnostic,
+  LSP_DIAGNOSTICS_NAMESPACE,
+  MAX_LSP_DIAGNOSTICS,
+  isLspDiagnosticMessage: (/** @type {string} */ message) => lspDiagnosticMessages.has(message),
+};

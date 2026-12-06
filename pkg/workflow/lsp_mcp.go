@@ -270,6 +270,8 @@ func renderLSPMCP(yaml *strings.Builder, data *WorkflowData, isLast bool) error 
 		SetupActionDestinationShell + "/lsp_mcp_server.cjs:/runtime/lsp_mcp_server.cjs:ro",
 		SetupActionDestinationShell + "/lsp_mcp_common.cjs:/runtime/lsp_mcp_common.cjs:ro",
 		SetupActionDestinationShell + "/lsp_client.cjs:/runtime/lsp_client.cjs:ro",
+		SetupActionDestinationShell + "/mcp_logger.cjs:/runtime/mcp_logger.cjs:ro",
+		SetupActionDestinationShell + "/error_helpers.cjs:/runtime/error_helpers.cjs:ro",
 		lspMCPSnapshot + ":/snapshot.json:ro",
 	}
 	memoryMB, tmpfsMB, pids := 0, 0, 0

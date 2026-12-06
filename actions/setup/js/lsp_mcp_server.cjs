@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { fileURLToPath, pathToFileURL } = require("node:url");
+const { emitLspDiagnostic } = require("./lsp_client.cjs");
 const { LspMcpUnavailableError, isRecord, isSourcePath, MAX_PATH_LENGTH } = require("./lsp_mcp_common.cjs");
 
 const MAX_FILE_BYTES = 128 * 1024;
@@ -301,6 +302,7 @@ function createSymbolSession(snapshot, collect, options = {}) {
       slot.launches++;
       slot.loading = true;
       slot.opened.clear();
+      emitLspDiagnostic("workspace_start", "started");
       const pending = openProject(workspace, backend).then(async state => {
         const uris = [];
         for (const anchor of state.anchors) {
@@ -310,7 +312,8 @@ function createSymbolSession(snapshot, collect, options = {}) {
             // An unreadable anchor only reduces project coverage.
           }
         }
-        await Promise.all(uris.map(uri => ready(backend, state.project, uri)));
+        const readiness = await Promise.all(uris.map(uri => ready(backend, state.project, uri)));
+        emitLspDiagnostic("workspace_start", !uris.length ? "no_readable_anchors" : readiness.includes(false) ? "readiness_unconfirmed" : "ready");
         return state;
       });
       pending.then(
@@ -318,6 +321,7 @@ function createSymbolSession(snapshot, collect, options = {}) {
           if (slot.state === pending) slot.loading = false;
         },
         () => {
+          emitLspDiagnostic("workspace_start", "failed");
           if (slot.state === pending) {
             slot.state = undefined;
             slot.loading = false;
@@ -425,7 +429,12 @@ function createSymbolSession(snapshot, collect, options = {}) {
           const results = [];
           // A server may search only the projects of its most recently opened file, so visit each project in turn.
           for (const anchor of anchors) {
-            refresh(backend, project, anchor);
+            try {
+              refresh(backend, project, anchor);
+            } catch (error) {
+              emitLspDiagnostic("workspace_refresh", "failed");
+              throw error;
+            }
             results.push(...(await project.workspaceSymbols(query)));
           }
           return results;
