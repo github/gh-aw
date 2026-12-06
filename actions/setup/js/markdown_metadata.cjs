@@ -3,7 +3,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { createHash } = require("node:crypto");
+const { createHash, randomUUID } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const { parseLockFileHeaders, parseMarkdownJSON } = require("./lock_file_headers.cjs");
 const { parseStrictJSON } = require("./work_queue_codec.cjs");
@@ -22,6 +22,9 @@ let records = new Map();
 let initialized = false;
 /** @type {Map<string, MetadataRecord>} */
 let generatedRecords = new Map();
+const inlineSkillTokenPrefix = `\x00SKILL_DESCRIPTION_${randomUUID()}_`;
+/** @type {Map<string, string>} */
+const stagedSkillDescriptions = new Map();
 
 /** @param {string} source */
 function metadataDigest(source) {
@@ -67,6 +70,20 @@ function findMetadataRecord(kind, digest) {
     found ??= candidate;
   }
   return found;
+}
+
+/** @param {string} source */
+function inlineSkillDescription(source) {
+  if (source.startsWith(inlineSkillTokenPrefix)) return stagedSkillDescriptions.get(source);
+  restoreCachedMetadata();
+  const record = findMetadataRecord("artifact", metadataDigest(`inline-skill\x00${source}`));
+  const description = record?.value?.skill_description;
+  return !record?.error && typeof description === "string" && description.trim() ? description : undefined;
+}
+
+/** @param {string} content */
+function stripInlineSkillHeaders(content) {
+  return content.replace(new RegExp(`^---\n${inlineSkillTokenPrefix}\\d+\x00\n---$`, "gm"), "");
 }
 
 /**
@@ -121,7 +138,7 @@ function markdownMetadataBlocks(content, documentOnly = false) {
     const sourceEnd = /** @type {number} */ lines[closing].index;
     const source = content.slice(sourceStart, sourceEnd).replace(/\r?\n$/, "");
     const end = sourceEnd + lineText(closing).length;
-    blocks.push({ start, end, source, skill: /^##[ \t]+skill:/.test(header) });
+    blocks.push({ start, end, source, skill: /^##[ \t]+skill:/.test(header), validSkill: /^##[ \t]+skill:[ \t]+`[a-z][a-z0-9_-]*`[ \t]*$/.test(lineText(index)) });
     index = closing;
     if (documentOnly) break;
   }
@@ -581,28 +598,44 @@ function removeDocumentFrontmatter(content) {
  * Apply author text operations to decoded JSON scalar values independently of
  * the document structure. Engine frontmatter is JSON (a YAML-compatible subset).
  * @param {string} content @param {(text: string) => string} transform
+ * @param {"preserve" | "stage"} [inlineSkills]
  */
-function transformMarkdownContent(content, transform) {
+function transformMarkdownContent(content, transform, inlineSkills) {
   const blocks = markdownMetadataBlocks(content);
   if (!blocks.length) return transform(content);
-  const prefix = `\x00METADATA_${require("node:crypto").randomUUID()}_`;
+  const prefix = `\x00METADATA_${randomUUID()}_`;
+  /** @type {Array<() => string>} */
   const metadata = [];
   let cursor = 0;
   let result = "";
   for (const block of blocks) {
     result += content.slice(cursor, block.start);
     if (block.skill) {
+      if (inlineSkills && block.validSkill) {
+        const description = inlineSkillDescription(block.source);
+        if (description !== undefined) {
+          let header = content.slice(block.start, block.end);
+          if (inlineSkills === "stage") {
+            // Keep the verified description opaque to runtime import expansion.
+            const token = block.source.startsWith(inlineSkillTokenPrefix) ? block.source : `${inlineSkillTokenPrefix}${stagedSkillDescriptions.size}\x00`;
+            stagedSkillDescriptions.set(token, description);
+            header = `---\n${token}\n---`;
+          }
+          metadata.push(() => header);
+          result += `${prefix}${metadata.length - 1}\x00`;
+        }
+      }
       cursor = block.end;
       continue;
     }
     const value = readDocumentMetadata(block.source).value ?? {};
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("agent frontmatter must be a mapping");
-    metadata.push(value);
+    metadata.push(() => `---\n${renderMetadata(transformValues(value, transform))}\n---`);
     result += `${prefix}${metadata.length - 1}\x00`;
     cursor = block.end;
   }
   result = transform(result + content.slice(cursor));
-  return result.replace(new RegExp(`${prefix}(\\d+)\x00`, "g"), (_, index) => `---\n${renderMetadata(transformValues(metadata[Number(index)], transform))}\n---`);
+  return result.replace(new RegExp(`${prefix}(\\d+)\x00`, "g"), (_, index) => metadata[Number(index)]());
 }
 
 /** @param {string} operation @param {string} content @param {{value?: string, replacements?: Record<string, string>}} [options] */
@@ -638,6 +671,8 @@ module.exports = {
   missingMarkdownMetadata,
   persistMarkdownMetadata,
   editMarkdownMetadata,
+  inlineSkillDescription,
+  stripInlineSkillHeaders,
   removeDocumentFrontmatter,
   transformMarkdownContent,
   transformValues,

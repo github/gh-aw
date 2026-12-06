@@ -10,47 +10,114 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { nativeSkillPaths } = require("./system_prompt_skills.cjs");
+const { assertProtectedMount, nativeSkillPaths, protectedDirectory } = require("./system_prompt_skills.cjs");
 
 // Written by activation next to the extracted skills; listed in extraction order.
 const INLINE_SKILL_MANIFEST = ".gh-aw-inline-skills.json";
-// Runtime list consumed by the CLI command line and the sub-agent extension.
+// Legacy/eager runtime list consumed by the CLI and the sub-agent extension.
 const WORKFLOW_SKILL_ARGS_FILE = "workflow-skill-args";
+const DEFAULT_STAGING_DIR = "/tmp/gh-aw/.pi";
 const SKILL_NAME_RE = /^[a-z][a-z0-9_-]*$/;
 // Paths are word-split by the shell command line, so only allow characters that are inert there.
-const SAFE_PATH_RE = /^[A-Za-z0-9._/-]+$/;
+const UNSAFE_PATH_RE = /[^A-Za-z0-9._/-]/;
+
+/** @param {string} name @param {NodeJS.ProcessEnv} env */
+function assertUnreservedSkillName(name, env) {
+  if (env.GH_AW_SYSTEM_PROMPT_OPT_IN === "true" && name.startsWith("aw-")) throw new Error("Inline skill names beginning with aw- are reserved for AW");
+}
 
 /**
- * Returns the staged SKILL.md paths of the workflow inline skills listed in the
- * activation manifest. Missing manifests yield an empty list.
- * @param {string} agentDir - Managed Pi agent directory holding the staged skills.
- * @param {string} [stagingDir] - Activation artifact Pi directory.
- * @returns {string[]}
+ * @param {string} skillsDir
+ * @param {NodeJS.ProcessEnv} env
+ * @param {boolean} [required]
  */
-function resolveWorkflowSkillPaths(agentDir, stagingDir = process.env.GH_AW_PI_STAGING_DIR || "/tmp/gh-aw/.pi") {
-  const manifestPath = path.join(stagingDir, "skills", INLINE_SKILL_MANIFEST);
+function readWorkflowSkillNames(skillsDir, env, required = false) {
+  const manifestPath = path.join(skillsDir, INLINE_SKILL_MANIFEST);
   let names;
   try {
+    if (!fs.lstatSync(manifestPath).isFile()) throw new Error("Not a regular file");
     names = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return [];
+    if (!required && error instanceof Error && "code" in error && error.code === "ENOENT") return [];
     throw new Error(`Invalid Pi inline skill manifest ${manifestPath}`, { cause: error });
   }
   if (!Array.isArray(names)) throw new Error(`Invalid Pi inline skill manifest ${manifestPath}`);
-  const paths = [];
-  for (const name of new Set(names)) {
+  const unique = new Set(names);
+  for (const name of unique) {
     if (typeof name !== "string" || !SKILL_NAME_RE.test(name)) throw new Error(`Invalid Pi inline skill name in manifest: ${JSON.stringify(name)}`);
-    const skillPath = path.join(agentDir, "skills", name, "SKILL.md");
-    if (!SAFE_PATH_RE.test(skillPath)) throw new Error(`Unsafe Pi skill path: ${skillPath}`);
-    let stat;
-    try {
-      stat = fs.lstatSync(skillPath);
-    } catch {
-      continue;
-    }
-    if (stat.isFile()) paths.push(skillPath);
+    assertUnreservedSkillName(name, env);
   }
-  return paths;
+  return [...unique];
+}
+
+/**
+ * @param {string} agentDir
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {string[]}
+ */
+function resolveWorkflowSkillPaths(agentDir, env = process.env) {
+  if (env.GH_AW_SYSTEM_PROMPT_MODE === "lazy") return protectedWorkflowSkillPaths(env);
+  const names = readWorkflowSkillNames(path.join(env.GH_AW_PI_STAGING_DIR || DEFAULT_STAGING_DIR, "skills"), env);
+  return names.flatMap(name => {
+    const skillPath = path.join(agentDir, "skills", name, "SKILL.md");
+    if (UNSAFE_PATH_RE.test(skillPath)) throw new Error(`Unsafe Pi skill path: ${skillPath}`);
+    try {
+      return fs.lstatSync(skillPath).isFile() ? [skillPath] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** @param {NodeJS.ProcessEnv} env */
+function protectedWorkflowSkillsDirectory(env) {
+  if (env.GH_AW_SYSTEM_PROMPT_OPT_IN !== "true") throw new Error("Lazy Pi workflow skills require the system prompt opt-in");
+  return path.join(path.dirname(protectedDirectory(env)), "trusted-pi-workflow-skills");
+}
+
+/** @param {string} skillsDir @param {string} name */
+function regularSkillPath(skillsDir, name) {
+  const folder = path.join(skillsDir, name);
+  const file = path.join(folder, "SKILL.md");
+  if (UNSAFE_PATH_RE.test(file)) throw new Error(`Unsafe Pi skill path: ${file}`);
+  if (!fs.lstatSync(folder).isDirectory() || !fs.lstatSync(file).isFile()) throw new Error(`Invalid Pi inline skill file: ${file}`);
+  return file;
+}
+
+/**
+ * Install only activation-listed workflow skills on the host, after deferred substitutions
+ * and before AWF launches. The empty manifest is required even when there are no inline skills.
+ * @param {NodeJS.ProcessEnv} env
+ * @param {string} [stagingDir]
+ */
+function installWorkflowSkills(env, stagingDir = DEFAULT_STAGING_DIR) {
+  const destination = protectedWorkflowSkillsDirectory(env);
+  const source = path.join(stagingDir, "skills");
+  const names = readWorkflowSkillNames(source, env);
+  if (names.length && fs.realpathSync(source) !== source) throw new Error("Pi inline skill staging has a symlinked parent");
+  fs.mkdirSync(destination, { mode: 0o700 });
+  for (const name of names) {
+    const file = regularSkillPath(source, name);
+    const folder = path.join(destination, name);
+    fs.mkdirSync(folder, { mode: 0o700 });
+    fs.copyFileSync(file, path.join(folder, "SKILL.md"), fs.constants.COPYFILE_EXCL);
+  }
+  fs.writeFileSync(path.join(destination, INLINE_SKILL_MANIFEST), JSON.stringify(names) + "\n", { flag: "wx", mode: 0o444 });
+}
+
+/** @param {NodeJS.ProcessEnv} env */
+function protectedWorkflowSkillPaths(env) {
+  const directory = protectedWorkflowSkillsDirectory(env);
+  // Neither /tmp/gh-aw nor the managed agent directory is trusted in lazy mode.
+  // The host-installed snapshot needs the same verified read-only mount as AW skills.
+  assertProtectedMount(directory);
+  if (fs.realpathSync(directory) !== directory) throw new Error("Pi workflow skill storage has a symlinked parent");
+  return readWorkflowSkillNames(directory, env, true).map(name => regularSkillPath(directory, name));
+}
+
+/** @param {NodeJS.ProcessEnv} env */
+function removeProtectedWorkflowSkills(env) {
+  fs.rmSync(protectedWorkflowSkillsDirectory(env), { recursive: true });
 }
 
 /** @param {string[]} paths @returns {string[]} */
@@ -59,7 +126,7 @@ function skillArgs(paths) {
 }
 
 /**
- * Writes the explicit --skill arguments, one token per line, for the CLI and sub-agents.
+ * Writes eager --skill arguments, one token per line, for the CLI and sub-agents.
  * @param {string} agentDir
  * @param {string[]} paths
  */
@@ -71,13 +138,12 @@ function writeWorkflowSkillArgs(agentDir, paths) {
 
 /**
  * Reads the explicit --skill arguments written by {@link writeWorkflowSkillArgs}.
- * Only well-formed `--skill <agentDir>/skills/<name>/SKILL.md` pairs are accepted.
+ * Lazy mode never reads the model-writable args, manifest, or skill files.
  * @param {string} [agentDir]
  * @returns {string[]}
  */
 function readWorkflowSkillArgs(agentDir = process.env.PI_CODING_AGENT_DIR || "/tmp/gh-aw/pi-agent-dir") {
-  // Do not read model-writable registration data for AW-owned skills.
-  if (process.env.GH_AW_SYSTEM_PROMPT_MODE === "lazy") return skillArgs(nativeSkillPaths(process.env));
+  if (process.env.GH_AW_SYSTEM_PROMPT_MODE === "lazy") return skillArgs([...nativeSkillPaths(process.env), ...resolveWorkflowSkillPaths(agentDir)]);
   let raw;
   try {
     raw = fs.readFileSync(path.join(agentDir, WORKFLOW_SKILL_ARGS_FILE), "utf8");
@@ -93,8 +159,9 @@ function readWorkflowSkillArgs(agentDir = process.env.PI_CODING_AGENT_DIR || "/t
     if (tokens[i] !== "--skill" || path.join(skillsDir, name, "SKILL.md") !== skillPath || !SKILL_NAME_RE.test(name)) {
       throw new Error("Invalid Pi workflow skill arguments");
     }
+    assertUnreservedSkillName(name, process.env);
   }
   return tokens;
 }
 
-module.exports = { INLINE_SKILL_MANIFEST, WORKFLOW_SKILL_ARGS_FILE, resolveWorkflowSkillPaths, skillArgs, writeWorkflowSkillArgs, readWorkflowSkillArgs };
+module.exports = { INLINE_SKILL_MANIFEST, WORKFLOW_SKILL_ARGS_FILE, resolveWorkflowSkillPaths, skillArgs, writeWorkflowSkillArgs, readWorkflowSkillArgs, installWorkflowSkills, removeProtectedWorkflowSkills };

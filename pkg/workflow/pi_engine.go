@@ -416,12 +416,14 @@ func (e *PiEngine) buildPiArgs(workflowData *WorkflowData) []string {
 // piBareWorkflowSkillArgs returns the shell fragment that expands, at run time, to one
 // explicit --skill argument per workflow inline skill. Bare mode disables ambient skill
 // discovery with --no-skills, but pi still loads explicit --skill paths. pi_runtime.cjs
-// derives the list from the skills activation extracted and staged, validates every
-// path, and writes it one token per line before pi starts; sub-agents and the SDK and
-// RPC drivers use the same list.
+// derives the list from activation. Lazy mode captures the verified list directly
+// from the runtime; eager mode keeps the legacy arguments file.
 func piBareWorkflowSkillArgs(workflowData *WorkflowData) string {
 	if workflowData.EngineConfig == nil || !workflowData.EngineConfig.Bare {
 		return ""
+	}
+	if systemPromptMode(workflowData) != "" && lazySystemPromptSupported(workflowData) {
+		return ` ${GH_AW_PI_WORKFLOW_SKILL_ARGS}`
 	}
 	return fmt.Sprintf(` $(cat %s 2>/dev/null)`, path.Join(constants.TmpPiAgentDir, piWorkflowSkillArgsFile))
 }
@@ -582,7 +584,10 @@ func (e *PiEngine) buildPiCommand(workflowData *WorkflowData, commandName string
 	}
 	piRuntimeCommand := fmt.Sprintf(`%s "%s/pi_runtime.cjs"`, nodeRuntimeResolutionCommand, SetupActionDestinationShell)
 	if systemPromptMode(workflowData) != "" && lazySystemPromptSupported(workflowData) {
-		piRuntimeCommand = `case "${GH_AW_SYSTEM_PROMPT_MODE:-}" in eager|lazy) ;; *) printf '%s\n' 'Missing validated system prompt mode in sandbox' >&2; exit 1;; esac && ( ` + piRuntimeCommand + ` )`
+		piRuntimeCommand = `case "${GH_AW_SYSTEM_PROMPT_MODE:-}" in ` +
+			`lazy) GH_AW_PI_WORKFLOW_SKILL_ARGS=$( ` + piRuntimeCommand + ` ) || exit $? ;; ` +
+			`eager) ( ` + piRuntimeCommand + ` ) || exit $?; GH_AW_PI_WORKFLOW_SKILL_ARGS=$(cat ` + path.Join(constants.TmpPiAgentDir, piWorkflowSkillArgsFile) + ` 2>/dev/null) || true ;; ` +
+			`*) printf '%s\n' 'Missing validated system prompt mode in sandbox' >&2; exit 1;; esac`
 	}
 	if piModelsJSONSetup != "" {
 		piCommand = piModelsJSONSetup + piRuntimeCommand + " && " + piCommand
@@ -701,6 +706,9 @@ func (e *PiEngine) buildPiExecutionEnv(workflowData *WorkflowData, profile unive
 	}
 	applyPiToolPolicyEnv(env, workflowData)
 	applyModelRoutingEnv(env, workflowData)
+	if systemPromptMode(workflowData) != "" {
+		env["GH_AW_SYSTEM_PROMPT_OPT_IN"] = "true"
+	}
 	return env
 }
 

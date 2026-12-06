@@ -124,9 +124,11 @@ function readAuthorPrompt(filename, env, bindings, protectValue, priorContent) {
   if (!workspaceDir) throw new Error(`${ERR_CONFIG}: Author prompt requires GITHUB_WORKSPACE`);
   const { normalizedPath, normalizedBaseFolder } = resolveRuntimeImportFilePath(filename, workspaceDir);
   assertRuntimeImportRealPathWithinBase(normalizedPath, normalizedBaseFolder, filename);
-  let content = fs.readFileSync(normalizedPath, "utf8");
+  const raw = fs.readFileSync(normalizedPath, "utf8");
   // Keep the body from being rediscovered as document frontmatter in each pass.
-  content = transformMarkdownContent("\n" + removeDocumentFrontmatter(content), removeXMLComments);
+  let content = "\n" + removeDocumentFrontmatter(raw);
+  const transformAuthor = (/** @type {(text: string) => string} */ transform) => transformMarkdownContent(content, transform, "preserve");
+  content = transformAuthor(removeXMLComments);
   // Body imports promoted into earlier compiler chunks must not run twice.
   const importPattern = /\{\{#(?:runtime-import|import)\??(?:[ \t]+|[ \t]*:[ \t]*)([^{}]+)\}\}/g;
   const importKey = (/** @type {string} */ target) => {
@@ -134,8 +136,8 @@ function readAuthorPrompt(filename, env, bindings, protectValue, priorContent) {
     return range ? resolveRuntimeImportKey(range[1], workspaceDir, Number(range[2]), Number(range[3])) : resolveRuntimeImportKey(target.trim(), workspaceDir);
   };
   const priorImports = new Set([...priorContent.matchAll(importPattern)].map(match => importKey(match[1])));
-  content = transformMarkdownContent(content, text => text.replace(importPattern, (match, target) => (priorImports.has(importKey(target)) ? "" : match)));
-  content = transformMarkdownContent(content, text => bindAuthorExpressions(text, bindings, env, protectValue));
+  content = transformAuthor(text => text.replace(importPattern, (match, target) => (priorImports.has(importKey(target)) ? "" : match)));
+  content = transformAuthor(text => bindAuthorExpressions(text, bindings, env, protectValue));
   content = content.slice(1);
   return content.endsWith("\n") ? content : content + "\n";
 }

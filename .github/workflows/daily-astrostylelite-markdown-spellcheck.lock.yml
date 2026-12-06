@@ -416,7 +416,7 @@ jobs:
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
           GH_AW_PROMPT_ENV: "[\"GH_AW_ENGINE_ID\",\"GH_AW_EXPERIMENTS_PROMPT_STYLE\",\"GH_AW_EXPR_C643D108\",\"GH_AW_NEEDS_SPELLCHECK_OUTPUTS_DICTIONARY_PATH\",\"GH_AW_NEEDS_SPELLCHECK_OUTPUTS_FILES_CHECKED\",\"GH_AW_NEEDS_SPELLCHECK_OUTPUTS_FINDINGS_COUNT\",\"GH_AW_PROMPT\",\"GH_AW_SKILL_DIR\",\"GH_AW_SKILL_EXT\",\"GH_AW_SUB_AGENT_DIR\",\"GH_AW_SUB_AGENT_EXT\",\"GH_AW_SYSTEM_PROMPT_MODE\",\"GH_AW_SYSTEM_PROMPT_OPT_IN\"]"
           GH_AW_SKILL_DIR: .claude/skills
-          GH_AW_SKILL_EXT: .md
+          GH_AW_SKILL_EXT: /SKILL.md
           GH_AW_SUB_AGENT_DIR: .claude/agents
           GH_AW_SUB_AGENT_EXT: .md
           GH_AW_SYSTEM_PROMPT_MODE: ${{ steps.create-system-prompt.outputs.mode }}
@@ -696,7 +696,7 @@ jobs:
             // Call the substitution function
             return await substitutePlaceholders({
               file: process.env.GH_AW_PROMPT,
-              inlineArtifacts: [{"directory":".claude/agents","extension":".md"},{"directory":".claude/skills","extension":".md"}],
+              inlineArtifacts: [{"directory":".claude/agents","extension":".md"},{"directory":".claude/skills","extension":"/SKILL.md"}],
               substitutions: {
                 GH_AW_DEFERRED_386607E053D03E85: process.env.GH_AW_DEFERRED_386607E053D03E85,
                 GH_AW_DEFERRED_B328D8C5111E544F: process.env.GH_AW_DEFERRED_B328D8C5111E544F,

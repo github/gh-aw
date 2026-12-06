@@ -82,12 +82,16 @@ The runtime resolves these references from the same immutable lock before
 installing records; missing, recursive, overlapping, or conflicting references
 are rejected. The existing header fields remain the source of truth.
 Matching values are referenced regardless of JSON type, including booleans,
-numbers, and empty containers. Skill descriptions and IDs are not added to
-these maps:
-repository skill files are installed unchanged, inline skill frontmatter is
-discarded without parsing, and inventory records only directory-derived names,
-sources, scopes, and content digests. The existing `skills` field remains the
-safe-update inventory of explicitly declared installation references.
+numbers, and empty containers. For Pi, the compiler stores only nonblank string
+descriptions from inline skill headers under separate source digests. The
+runtime discards the author header and writes metadata using the skill marker
+name and the compiled description, or a generated description if none is
+available. Copilot, Codex, and Claude discard the author header and use the
+marker name with a generated description. Claude stages these files at
+`.claude/skills/<name>/SKILL.md` so the bare-mode workflow plugin can load them.
+Repository skill files are installed unchanged. The `skills` safe-update
+inventory contains only directory-derived names, sources, scopes, and content
+digests.
 Authored agent descriptions are not stored in these maps. Pi advertises agent
 names only; Codex and Claude use the agent name for required native descriptions.
 
