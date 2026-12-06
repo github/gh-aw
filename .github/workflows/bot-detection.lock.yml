@@ -99,7 +99,7 @@ jobs:
   activation:
     name: activation
     needs: precompute
-    if: "${{ github.run_attempt == 1 && (needs.precompute.outputs.action != 'none') }}"
+    if: needs.precompute.outputs.action != 'none'
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
@@ -1872,7 +1872,7 @@ jobs:
     needs:
       - activation
       - agent
-    if: "${{ github.run_attempt == 1 && (always() && needs.agent.result == 'success') }}"
+    if: always() && needs.agent.result == 'success'
     runs-on: ubuntu-latest
     # Permissions for the evals job (workflow permissions default to none).
     permissions:
@@ -2043,7 +2043,6 @@ jobs:
 
   precompute:
     name: precompute
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-latest
     # Permissions for the precompute job (workflow permissions default to none).
     permissions:
@@ -2855,7 +2854,7 @@ jobs:
     needs:
       - activation
       - evals
-    if: "${{ github.run_attempt == 1 && (always() && (!cancelled()) && needs.evals.result != 'skipped') }}"
+    if: always() && (!cancelled()) && needs.evals.result != 'skipped'
     runs-on: ubuntu-slim
     # Permissions for the push_evals_state job (workflow permissions default to none).
     permissions:

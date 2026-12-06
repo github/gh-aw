@@ -89,7 +89,7 @@ env:
 jobs:
   activation:
     name: activation
-    if: "${{ github.run_attempt == 1 && (github.run_attempt == 1) }}"
+    if: github.run_attempt == 1
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
@@ -1743,7 +1743,7 @@ jobs:
       - agent
       - safe_outputs
       - verify_smoke_admission
-    if: "${{ github.run_attempt == 1 && (failure() && needs.verify_smoke_admission.result == 'failure' && github.run_attempt == 1) }}"
+    if: failure() && needs.verify_smoke_admission.result == 'failure' && github.run_attempt == 1
     runs-on: ubuntu-slim
     # Permissions for the report_smoke_failure job (workflow permissions default to none).
     permissions:
@@ -1997,7 +1997,7 @@ jobs:
     needs:
       - agent
       - safe_outputs
-    if: "${{ github.run_attempt == 1 && (always()) }}"
+    if: always()
     runs-on: ubuntu-slim
     # Permissions for the verify_smoke_admission job (workflow permissions default to none).
     permissions: {}

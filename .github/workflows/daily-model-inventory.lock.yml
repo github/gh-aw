@@ -99,7 +99,6 @@ env:
 jobs:
   activation:
     name: activation
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
@@ -1569,7 +1568,6 @@ jobs:
   collect_anthropic_models:
     name: collect_anthropic_models
     needs: activation
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-latest
     # Permissions for the collect_anthropic_models job (workflow permissions default to none).
     permissions:
@@ -1639,7 +1637,6 @@ jobs:
   collect_copilot_billing_models:
     name: collect_copilot_billing_models
     needs: activation
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-latest
     # Permissions for the collect_copilot_billing_models job (workflow permissions default to none).
     permissions:
@@ -1686,7 +1683,6 @@ jobs:
   collect_copilot_sdk_models:
     name: collect_copilot_sdk_models
     needs: activation
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-latest
     # Permissions for the collect_copilot_sdk_models job (workflow permissions default to none).
     permissions:
@@ -1764,7 +1760,6 @@ jobs:
   collect_gemini_models:
     name: collect_gemini_models
     needs: activation
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-latest
     # Permissions for the collect_gemini_models job (workflow permissions default to none).
     permissions:
@@ -1836,7 +1831,6 @@ jobs:
   collect_openai_models:
     name: collect_openai_models
     needs: activation
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-latest
     # Permissions for the collect_openai_models job (workflow permissions default to none).
     permissions:
@@ -2352,7 +2346,7 @@ jobs:
     needs:
       - activation
       - agent
-    if: "${{ github.run_attempt == 1 && (always() && needs.agent.result != 'skipped') }}"
+    if: always() && needs.agent.result != 'skipped'
     runs-on: ubuntu-latest
     # Permissions for the detection job (workflow permissions default to none).
     permissions:
@@ -2708,7 +2702,7 @@ jobs:
       - activation
       - agent
       - detection
-    if: "${{ github.run_attempt == 1 && (always() && needs.agent.result == 'success') }}"
+    if: always() && needs.agent.result == 'success'
     runs-on: ubuntu-latest
     # Permissions for the evals job (workflow permissions default to none).
     permissions:
@@ -2883,7 +2877,7 @@ jobs:
     needs:
       - activation
       - evals
-    if: "${{ github.run_attempt == 1 && (always() && (!cancelled()) && needs.evals.result != 'skipped') }}"
+    if: always() && (!cancelled()) && needs.evals.result != 'skipped'
     runs-on: ubuntu-slim
     # Permissions for the push_evals_state job (workflow permissions default to none).
     permissions:

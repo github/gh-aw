@@ -126,7 +126,9 @@ jobs:
   activation:
     name: activation
     needs: pre_activation
-    if: "${{ github.run_attempt == 1 && (needs.pre_activation.outputs.activated == 'true' && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size)) }}"
+    if: >
+      needs.pre_activation.outputs.activated == 'true' && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_review') ||
+      github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size)
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
@@ -1973,7 +1975,7 @@ jobs:
     needs:
       - activation
       - agent
-    if: "${{ github.run_attempt == 1 && (always() && needs.agent.result != 'skipped') }}"
+    if: always() && needs.agent.result != 'skipped'
     runs-on: ubuntu-latest
     # Permissions for the detection job (workflow permissions default to none).
     permissions:
@@ -2327,7 +2329,7 @@ jobs:
       - activation
       - agent
       - detection
-    if: "${{ github.run_attempt == 1 && (always() && needs.agent.result == 'success') }}"
+    if: always() && needs.agent.result == 'success'
     runs-on: ubuntu-latest
     # Permissions for the evals job (workflow permissions default to none).
     permissions:
@@ -2498,7 +2500,12 @@ jobs:
 
   pre_activation:
     name: pre_activation
-    if: "${{ github.run_attempt == 1 && (((!(github.event_name == 'issue_comment') || !contains(fromJSON('[\"OWNER\",\"MEMBER\",\"COLLABORATOR\"]'), github.event.comment.author_association)) && (!(github.event_name == 'issues') || !contains(fromJSON('[\"OWNER\",\"MEMBER\",\"COLLABORATOR\"]'), github.event.issue.author_association)) && (!(github.event_name == 'pull_request') || !contains(fromJSON('[\"OWNER\",\"MEMBER\",\"COLLABORATOR\"]'), github.event.pull_request.author_association))) && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size)) }}"
+    if: >
+      ((!(github.event_name == 'issue_comment') || !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) &&
+      (!(github.event_name == 'issues') || !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)) &&
+      (!(github.event_name == 'pull_request') || !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association))) &&
+      ((github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || github.event.pull_request.stack == null ||
+      github.event.pull_request.stack.position == github.event.pull_request.stack.size)
     runs-on: ubuntu-slim
     # Permissions for the pre_activation job (workflow permissions default to none).
     permissions:
@@ -2586,7 +2593,7 @@ jobs:
     needs:
       - activation
       - evals
-    if: "${{ github.run_attempt == 1 && (always() && (!cancelled()) && needs.evals.result != 'skipped') }}"
+    if: always() && (!cancelled()) && needs.evals.result != 'skipped'
     runs-on: ubuntu-slim
     # Permissions for the push_evals_state job (workflow permissions default to none).
     permissions:
@@ -2813,7 +2820,7 @@ jobs:
       - activation
       - agent
       - detection
-    if: "${{ github.run_attempt == 1 && (always() && needs.activation.result != 'skipped') }}"
+    if: always() && needs.activation.result != 'skipped'
     runs-on: ubuntu-slim
     # Permissions for the unlock job (workflow permissions default to none).
     permissions:
@@ -2865,7 +2872,11 @@ jobs:
       - activation
       - agent
       - detection
-    if: "${{ github.run_attempt == 1 && (always() && needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' && needs.agent.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'repository_dispatch' || github.event_name == 'delete' || github.event_name == 'registry_package' || github.event_name == 'page_build' || github.event_name == 'schedule' || github.event_name == 'pull_request')) }}"
+    if: >
+      always() && needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' &&
+      needs.agent.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'repository_dispatch' || github.event_name == 'delete' || github.event_name == 'registry_package' ||
+      github.event_name == 'page_build' || github.event_name == 'schedule' || github.event_name == 'pull_request')
     runs-on: ubuntu-slim
     # Permissions for the update_cache_memory job (workflow permissions default to none).
     permissions:

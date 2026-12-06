@@ -103,7 +103,10 @@ jobs:
   activation:
     name: activation
     needs: pre_activation
-    if: "${{ github.run_attempt == 1 && (needs.pre_activation.outputs.activated == 'true' && ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.repository_id) && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size))) }}"
+    if: >
+      needs.pre_activation.outputs.activated == 'true' && ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.repository_id) &&
+      ((github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || github.event.pull_request.stack == null ||
+      github.event.pull_request.stack.position == github.event.pull_request.stack.size))
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
@@ -2079,7 +2082,10 @@ jobs:
 
   pre_activation:
     name: pre_activation
-    if: "${{ github.run_attempt == 1 && ((github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.repository_id) && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size)) }}"
+    if: >
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.repository_id) &&
+      ((github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || github.event.pull_request.stack == null ||
+      github.event.pull_request.stack.position == github.event.pull_request.stack.size)
     runs-on: ubuntu-slim
     # Permissions for the pre_activation job (workflow permissions default to none).
     permissions:
@@ -2135,7 +2141,7 @@ jobs:
       - activation
       - agent
       - safe_outputs
-    if: "${{ github.run_attempt == 1 && (always() && (!cancelled())) }}"
+    if: always() && (!cancelled())
     runs-on: ubuntu-slim
     # Permissions for the push_repo_memory job (workflow permissions default to none).
     permissions:

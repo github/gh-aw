@@ -85,7 +85,6 @@ env:
 jobs:
   activation:
     name: activation
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-slim
     environment: aoai-model
     # Permissions for the activation job (workflow permissions default to none).
@@ -1580,7 +1579,7 @@ jobs:
     needs:
       - activation
       - agent
-    if: "${{ github.run_attempt == 1 && (always() && needs.agent.result == 'success') }}"
+    if: always() && needs.agent.result == 'success'
     runs-on: ubuntu-latest
     environment: aoai-model
     # Permissions for the evals job (workflow permissions default to none).
@@ -1755,7 +1754,7 @@ jobs:
     needs:
       - activation
       - evals
-    if: "${{ github.run_attempt == 1 && (always() && (!cancelled()) && needs.evals.result != 'skipped') }}"
+    if: always() && (!cancelled()) && needs.evals.result != 'skipped'
     runs-on: ubuntu-slim
     # Permissions for the push_evals_state job (workflow permissions default to none).
     permissions:

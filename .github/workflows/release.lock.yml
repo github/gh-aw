@@ -109,7 +109,7 @@ jobs:
   activation:
     name: activation
     needs: pre_activation
-    if: "${{ github.run_attempt == 1 && (needs.pre_activation.outputs.activated == 'true') }}"
+    if: needs.pre_activation.outputs.activated == 'true'
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
@@ -1493,7 +1493,6 @@ jobs:
       - config
       - release
       - safe_outputs
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-latest
     # Permissions for the comment_release_prs job (workflow permissions default to none).
     permissions:
@@ -2046,7 +2045,6 @@ jobs:
       - activation
       - pre_activation
       - validate_container_pins
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-latest
     outputs:
       release_tag: "${{ steps.compute_config.outputs.release_tag }}"
@@ -2189,7 +2187,6 @@ jobs:
       - config
       - pre_activation
       - push_tag
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: windows-latest
     steps:
       - name: Configure GH_HOST for enterprise compatibility
@@ -2472,7 +2469,7 @@ jobs:
     needs:
       - activation
       - agent
-    if: "${{ github.run_attempt == 1 && (always() && needs.agent.result == 'success') }}"
+    if: always() && needs.agent.result == 'success'
     runs-on: ubuntu-latest
     # Permissions for the evals job (workflow permissions default to none).
     permissions:
@@ -2643,7 +2640,6 @@ jobs:
 
   pre_activation:
     name: pre_activation
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-slim
     # Permissions for the pre_activation job (workflow permissions default to none).
     permissions:
@@ -2699,7 +2695,7 @@ jobs:
     needs:
       - activation
       - evals
-    if: "${{ github.run_attempt == 1 && (always() && (!cancelled()) && needs.evals.result != 'skipped') }}"
+    if: always() && (!cancelled()) && needs.evals.result != 'skipped'
     runs-on: ubuntu-slim
     # Permissions for the push_evals_state job (workflow permissions default to none).
     permissions:
@@ -2787,7 +2783,6 @@ jobs:
       - activation
       - config
       - pre_activation
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-latest
     # Permissions for the push_tag job (workflow permissions default to none).
     permissions:
@@ -2874,7 +2869,6 @@ jobs:
       - config
       - pre_activation
       - sync_actions
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-latest
     # Permissions for the release job (workflow permissions default to none).
     permissions:
@@ -3240,7 +3234,6 @@ jobs:
       - defender
       - pre_activation
       - push_tag
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-latest
     environment: gh-aw-actions-release
     steps:
@@ -3261,7 +3254,6 @@ jobs:
     needs:
       - activation
       - pre_activation
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-latest
     steps:
       - name: Configure GH_HOST for enterprise compatibility

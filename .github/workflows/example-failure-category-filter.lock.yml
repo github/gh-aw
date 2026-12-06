@@ -87,7 +87,6 @@ env:
 jobs:
   activation:
     name: activation
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
@@ -1805,7 +1804,7 @@ jobs:
     needs:
       - activation
       - agent
-    if: "${{ github.run_attempt == 1 && (always() && needs.agent.result != 'skipped') }}"
+    if: always() && needs.agent.result != 'skipped'
     runs-on: ubuntu-latest
     # Permissions for the detection job (workflow permissions default to none).
     permissions:

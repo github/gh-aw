@@ -95,7 +95,6 @@ env:
 jobs:
   activation:
     name: activation
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
@@ -1410,7 +1409,6 @@ jobs:
   cleanup_completed_sources:
     name: cleanup_completed_sources
     needs: activation
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-latest
     # Permissions for the cleanup_completed_sources job (workflow permissions default to none).
     permissions:
@@ -1887,7 +1885,7 @@ jobs:
     needs:
       - activation
       - agent
-    if: "${{ github.run_attempt == 1 && (always() && needs.agent.result != 'skipped') }}"
+    if: always() && needs.agent.result != 'skipped'
     runs-on: ubuntu-latest
     # Permissions for the detection job (workflow permissions default to none).
     permissions:
@@ -2238,7 +2236,9 @@ jobs:
     needs:
       - agent
       - detection
-    if: "${{ github.run_attempt == 1 && ((!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'publish_essential_issues') && needs.detection.result == 'success') }}"
+    if: >
+      (!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'publish_essential_issues') &&
+      needs.detection.result == 'success'
     runs-on: ubuntu-latest
     # Permissions for the publish_essential_issues job (workflow permissions default to none).
     permissions:

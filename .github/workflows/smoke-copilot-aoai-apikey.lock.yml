@@ -112,7 +112,10 @@ jobs:
   activation:
     name: activation
     needs: pre_activation
-    if: "${{ github.run_attempt == 1 && (needs.pre_activation.outputs.activated == 'true' && ((fromJSON(github.event.inputs.aw_context || '{}').event_type == 'pull_request') && (fromJSON(github.event.inputs.aw_context || '{}').trigger_label == 'smoke') || !(fromJSON(github.event.inputs.aw_context || '{}').event_type == 'pull_request'))) }}"
+    if: >
+      needs.pre_activation.outputs.activated == 'true' && ((fromJSON(github.event.inputs.aw_context || '{}').event_type == 'pull_request') &&
+      (fromJSON(github.event.inputs.aw_context || '{}').trigger_label == 'smoke') || !(fromJSON(github.event.inputs.aw_context ||
+      '{}').event_type == 'pull_request'))
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
@@ -3104,7 +3107,7 @@ jobs:
       - activation
       - agent
       - detection
-    if: "${{ github.run_attempt == 1 && (needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' && (needs.agent.result == 'success')) }}"
+    if: "${{ needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' && (needs.agent.result == 'success') }}"
     runs-on: ubuntu-latest
     # Permissions for the check_token_telemetry job (workflow permissions default to none).
     permissions:
@@ -3676,7 +3679,7 @@ jobs:
     needs:
       - activation
       - agent
-    if: "${{ github.run_attempt == 1 && (always() && needs.agent.result != 'skipped') }}"
+    if: always() && needs.agent.result != 'skipped'
     runs-on: ubuntu-latest
     # Permissions for the detection job (workflow permissions default to none).
     permissions:
@@ -4104,7 +4107,7 @@ jobs:
       - activation
       - agent
       - detection
-    if: "${{ github.run_attempt == 1 && (always() && needs.agent.result == 'success') }}"
+    if: always() && needs.agent.result == 'success'
     runs-on: ubuntu-latest
     # Permissions for the evals job (workflow permissions default to none).
     permissions:
@@ -4283,7 +4286,9 @@ jobs:
 
   pre_activation:
     name: pre_activation
-    if: "${{ github.run_attempt == 1 && ((fromJSON(github.event.inputs.aw_context || '{}').event_type == 'pull_request') && (fromJSON(github.event.inputs.aw_context || '{}').trigger_label == 'smoke') || !(fromJSON(github.event.inputs.aw_context || '{}').event_type == 'pull_request')) }}"
+    if: >
+      (fromJSON(github.event.inputs.aw_context || '{}').event_type == 'pull_request') && (fromJSON(github.event.inputs.aw_context ||
+      '{}').trigger_label == 'smoke') || !(fromJSON(github.event.inputs.aw_context || '{}').event_type == 'pull_request')
     runs-on: ubuntu-slim
     # Permissions for the pre_activation job (workflow permissions default to none).
     permissions:
@@ -4356,7 +4361,7 @@ jobs:
     needs:
       - activation
       - evals
-    if: "${{ github.run_attempt == 1 && (always() && (!cancelled()) && needs.evals.result != 'skipped') }}"
+    if: always() && (!cancelled()) && needs.evals.result != 'skipped'
     runs-on: ubuntu-slim
     # Permissions for the push_evals_state job (workflow permissions default to none).
     permissions:
@@ -4443,7 +4448,7 @@ jobs:
   push_experiments_state:
     name: push_experiments_state
     needs: activation
-    if: "${{ github.run_attempt == 1 && (always() && (!cancelled()) && needs.activation.result == 'success') }}"
+    if: always() && (!cancelled()) && needs.activation.result == 'success'
     runs-on: ubuntu-slim
     # Permissions for the push_experiments_state job (workflow permissions default to none).
     permissions:
@@ -4696,7 +4701,9 @@ jobs:
     needs:
       - agent
       - detection
-    if: "${{ github.run_attempt == 1 && ((!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'send_slack_message') && needs.detection.result == 'success') }}"
+    if: >
+      (!cancelled()) && needs.agent.result != 'skipped' && contains(needs.agent.outputs.output_types, 'send_slack_message') &&
+      needs.detection.result == 'success'
     runs-on: ubuntu-latest
     # Permissions for the send_slack_message job (workflow permissions default to none).
     permissions:
@@ -4761,7 +4768,11 @@ jobs:
       - activation
       - agent
       - detection
-    if: "${{ github.run_attempt == 1 && (always() && needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' && needs.agent.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'repository_dispatch' || github.event_name == 'delete' || github.event_name == 'registry_package' || github.event_name == 'page_build' || github.event_name == 'schedule' || github.event_name == 'pull_request')) }}"
+    if: >
+      always() && needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' &&
+      needs.agent.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'repository_dispatch' || github.event_name == 'delete' || github.event_name == 'registry_package' ||
+      github.event_name == 'page_build' || github.event_name == 'schedule' || github.event_name == 'pull_request')
     runs-on: ubuntu-slim
     # Permissions for the update_cache_memory job (workflow permissions default to none).
     permissions:

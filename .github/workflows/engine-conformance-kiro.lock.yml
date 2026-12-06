@@ -95,7 +95,6 @@ env:
 jobs:
   activation:
     name: activation
-    if: "${{ github.run_attempt == 1 }}"
     runs-on: ubuntu-slim
     # Permissions for the activation job (workflow permissions default to none).
     permissions:
