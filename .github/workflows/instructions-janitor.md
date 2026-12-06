@@ -43,10 +43,9 @@ tools:
   - wc -l .github/aw/*.md
   - wc -c .github/aw/*.md
   - "python3 scripts/check-instruction-prefixes.py:*"
-  - "git log --since=\"*\" --pretty=format:\"%h %s\" -- docs/ .github/aw/"
-  - "git log --since=\"*\" --name-only --pretty=format:\"%h %s\" -- docs/ .github/aw/"
-  - "git diff *..HEAD -- docs/ .github/aw/"
-  - "git show --stat *"
+  - git log
+  - git diff
+  - git show --stat
   - ls .github/aw/
   cache-memory: true
   cli-proxy: false
@@ -116,7 +115,7 @@ Use small, topic-focused files.
 - find the latest release tag
 - run a single bounded history pass:
   ```bash
-  git log --since=<release-date> --name-only --pretty=format:"%h %s" -- docs/ .github/aw/
+  git log -n 100 --since=<release-date> --name-only --pretty=format:"%h %s" -- docs/ .github/aw/
   ```
 - if there are relevant changes, run one batched diff to review all affected content at once:
   ```bash

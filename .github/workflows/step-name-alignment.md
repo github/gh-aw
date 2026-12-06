@@ -78,19 +78,21 @@ timeout-minutes: 30
 tools:
   edit:
   bash:
-  - "rg *"
-  - "cat *"
-  - "sed -n *"
-  - "git diff *"
-  - "git status *"
+  - rg
+  - cat
+  - sed -n
+  - git diff
+  - git status
   - make fmt
   - make recompile
   - make update-wasm-golden
-  - "go test ./pkg/workflow *"
-  - "yq *"
-  - find .github/workflows -name "*.lock.yml" -type f
-  - "jq *"
-  - "git log --since=\"24 hours ago\" --oneline --name-only -- \".github/workflows/*.lock.yml\""
+  - go test ./pkg/workflow -run
+  - yq
+  - find .github/workflows
+  - cat docs/src/content/docs/reference/glossary.md
+  - cat /tmp/gh-aw/agent/step-alignment-input.json
+  - jq . /tmp/gh-aw/agent/step-alignment-input.json
+  - 'git log -n 100 --since="24 hours ago" --oneline --name-only -- .github/workflows'
   cache-memory: true
   github:
     mode: gh-proxy
@@ -132,7 +134,7 @@ Do not iterate through low-priority style tweaks. Use `noop` when no novel, high
 - Never edit `.lock.yml` or golden fixtures manually. Regenerate them from the changed sources. Never edit provenance-managed workflows with `source:` frontmatter; skip those findings.
 - Keep agent GitHub access read-only. Publish only through `safe-outputs.create-pull-request`; never create an issue or push a branch with `gh`, git, or an API.
 - Before editing, check open PRs and both open and closed step-name-alignment issues, plus cache history. Skip duplicate findings and changes already covered by another PR; unrelated existing issues do not block novel fixes.
-- Read the repository's `AGENTS.md`. For Go changes, run `make fmt`, focused `go test ./pkg/workflow -run '<affected tests>'`, and `make update-wasm-golden` when compiler fixtures change. After Go or authored workflow changes, run `make recompile`. Verify the final diff contains only step-name changes, coupled lookups/tests, and their generated outputs; exclude unrelated regenerated files.
+- Read the repository's `AGENTS.md`. For Go changes, run `make fmt`, focused `go test ./pkg/workflow -run '^TestName$'` with the exact affected test name, and `make update-wasm-golden` when compiler fixtures change. After Go or authored workflow changes, run `make recompile`. Verify the final diff contains only step-name changes, coupled lookups/tests, and their generated outputs; exclude unrelated regenerated files.
 - If validation fails, evidence is ambiguous, or a necessary change falls outside `allowed-files`, do not publish a PR. Report the blocker through the available diagnostic safe output. Missing cache on the first run is normal.
 - The single draft PR must contain actual file changes, the old/new names, rationale, affected source locations, and validation results. Link relevant existing issues without claiming unrelated findings are resolved.
 - Persist reviewed findings and created PR references in cache memory once. Use `noop` after successful analysis if no publishable change remains.
@@ -332,6 +334,8 @@ Before making changes:
 2. **Avoid duplicate work** - Check open pull requests and existing open/closed issues; do not repeat fixes already proposed or completed
 3. **Check for patterns** - If you've established a naming pattern, apply it consistently
 4. **Update your cache** with new findings
+
+Use the allowlisted `git log -n 100 --since="24 hours ago" --oneline --name-only -- .github/workflows` command to review recent workflow changes. It is intentionally bounded to the last 100 commits.
 
 When checking existing issues with the GitHub CLI, use valid state values:
 

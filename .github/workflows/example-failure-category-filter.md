@@ -4,7 +4,9 @@ name: Example Failure Category Filter
 on:
   workflow_dispatch:
 
-
+permissions:
+  contents: read
+  copilot-requests: write
 safe-outputs:
   report-failure-as-issue:
     - agent_failure           # Only report genuine agent-side failures
@@ -19,9 +21,6 @@ safe-outputs:
   create-issue:
 imports:
   - shared/reporting.md
-permissions:
-  contents: read
-  copilot-requests: write
 engine:
   id: pi
   model-provider: github

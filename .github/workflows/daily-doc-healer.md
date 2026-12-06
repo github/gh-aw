@@ -6,6 +6,7 @@ on:
   workflow_dispatch: null
 max-daily-ai-credits: 10000
 permissions:
+  copilot-requests: write
   contents: read
   issues: read
   pull-requests: read
@@ -40,13 +41,14 @@ safe-outputs:
   noop: null
 description: Self-healing companion to the Daily Documentation Updater that detects documentation gaps missed by DDUw and proposes corrections
 emoji: 📝
-model: "${{ needs.activation.outputs.model_size }}"
+model: "${{ needs.activation.outputs.model_size_v2 }}"
 engine:
   id: claude
+  model-provider: github
 name: Daily Documentation Healer
 strict: true
 experiments:
-  model_size:
+  model_size_v2:
     variants: [claude-sonnet-5, claude-haiku-4.5]
     description: "Tests whether Claude Haiku detects and corrects documentation gaps with equivalent quality at lower token cost versus Claude Sonnet."
     hypothesis: "H0: no change in issue/PR creation rate or run success rate. H1: Claude Haiku reduces AI credit usage >=30% with equivalent run success rate (>=0.90)."
@@ -59,9 +61,9 @@ experiments:
         threshold: "<=0.10"
     min_samples: 20
     continual:
-      seed: daily-doc-healer-model-size-v1
+      seed: daily-doc-healer-model-size-v2
       ramp: [10, 25, 50]
-    start_date: "2026-06-04"
+    start_date: "2026-12-06"
 timeout-minutes: 45
 tools:
   bash:
