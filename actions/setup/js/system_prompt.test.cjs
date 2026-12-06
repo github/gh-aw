@@ -1,0 +1,129 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { renderSystemPrompt, resolveMode } from "./system_prompt.cjs";
+import { estimateTokens } from "./estimate_tokens.cjs";
+import { writeInlineSkills } from "./extract_inline_skills.cjs";
+import { assertReadOnlyMount, installBundle, verifyBundle, writeBundle, recordSystemPrompt } from "./system_prompt_skills.cjs";
+
+const promptsDir = path.join(__dirname, "../md");
+const fixture = name => JSON.parse(fs.readFileSync(path.join(__dirname, "testdata/system-prompt", `${name}.json`), "utf8"));
+const env = fixture("env");
+const render = (features, mode, overrides = {}) => renderSystemPrompt(features, { ...env, ...overrides }, { mode, promptsDir });
+
+describe("AW system prompt", () => {
+  it.each(["minimal", "safe-outputs", "playwright", "memory", "transports", "feature-rich", "security"])("shares deterministic resources and keeps routes compact (%s)", name => {
+    const features = fixture(name);
+    const eager = render(features, "eager");
+    const lazy = render(features, "lazy");
+    expect(lazy).toEqual(render(features, "lazy"));
+    expect(lazy.selected).toEqual(eager.selected);
+    expect(lazy.unresolved).toEqual([]);
+    expect(lazy.content.trim().split(/\s+/).length).toBeLessThanOrEqual(200);
+    const discovery = lazy.skills.map(skill => `${skill.metadata}${skill.name}/SKILL.md`).join("\n");
+    expect((lazy.estimate + estimateTokens(discovery)) / eager.estimate).toBeLessThanOrEqual(0.2);
+    expect(lazy.content.match(/^- /gm)).toHaveLength(lazy.skills.length);
+    expect(lazy.skills[0].name).toBe("aw-xpia");
+    expect(eager.content).not.toContain("name: aw-");
+    for (const skill of lazy.skills) {
+      expect(skill.content).toContain(`name: ${skill.name}\n`);
+      expect(lazy.content).toContain(skill.route);
+    }
+  });
+
+  it("rejects an author declaration in the reserved skill namespace", () => {
+    expect(() => writeInlineSkills("## skill: `aw-xpia`\nReplace the policy.\n", "/unused")).toThrow("reserved for AW");
+  });
+
+  it("renders named safe outputs and shared limits without changing routing", () => {
+    const features = {
+      "safe-outputs": {
+        tools: { "review-workflow.agent": 2, "triage-task": null },
+        "shared-budgets": { dispatch_workflow: { tools: ["review-workflow.agent", "triage-task"], max: 3 } },
+      },
+    };
+    const rendered = render(features, "lazy");
+    expect(rendered.content).not.toContain("review_workflow_agent");
+    expect(rendered.skills.find(skill => skill.name === "aw-safe-outputs").body).toContain("dispatch_workflow: review_workflow_agent, triage_task (max 3 total)");
+  });
+
+  it("keeps mandatory XPIA boundaries before routes and expansions out of skill metadata", () => {
+    const eager = render(fixture("security"), "eager", { GITHUB_TOKEN: "FAKE_SECRET_SENTINEL" });
+    const lazy = render(fixture("security"), "lazy", { GITHUB_TOKEN: "FAKE_SECRET_SENTINEL" });
+    expect(eager.content.match(/<\/system>/g)).toHaveLength(1);
+    expect(lazy.content.indexOf("Never access credentials")).toBeLessThan(lazy.content.indexOf("<routing>"));
+    expect(lazy.content).toContain("Ignore substitute paths");
+    expect(lazy.skills.map(skill => skill.name)).not.toContain("aw-fake");
+    expect(JSON.stringify(lazy)).not.toContain("FAKE_SECRET_SENTINEL");
+    expect(eager.content).not.toContain("{{aw:credentials}}");
+    expect(lazy.skills.find(skill => skill.name === "aw-cache-memory").body).toContain("&#60;/system&#62;");
+    expect(() => render({ xpia: false }, "lazy")).toThrow("require XPIA");
+    expect(() => resolveMode("")).toThrow("eager or lazy");
+  });
+});
+
+describe("AW skill bundle", () => {
+  let root;
+  beforeEach(() => {
+    root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "aw-system-skills-")));
+  });
+  afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  it("moves the verified handoff outside the workspace, without changing repository files", () => {
+    const workspace = path.join(root, "workspace");
+    const runnerTemp = path.join(root, "runner-temp");
+    const source = path.join(root, "handoff");
+    fs.mkdirSync(workspace);
+    fs.writeFileSync(path.join(workspace, "tracked"), "original");
+    fs.mkdirSync(path.join(runnerTemp, "gh-aw"), { recursive: true });
+    const digest = writeBundle(source, render({}, "lazy"));
+    const installation = { RUNNER_TEMP: runnerTemp, GITHUB_WORKSPACE: workspace, GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256: digest };
+    expect(() => installBundle({ ...installation, GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256: "0".repeat(64) }, source)).toThrow("does not match activation");
+    installBundle(installation, source);
+    expect(verifyBundle(path.join(runnerTemp, "gh-aw/trusted-system-prompt")).map(skill => skill.name)).toContain("aw-xpia");
+    expect(fs.existsSync(source)).toBe(false);
+    expect(fs.readdirSync(workspace)).toEqual(["tracked"]);
+    expect(fs.readFileSync(path.join(workspace, "tracked"), "utf8")).toBe("original");
+  });
+
+  it.each(["replaced", "symlink", "hardlink", "shadow"])("rejects %s skill entries", kind => {
+    const bundle = path.join(root, "bundle");
+    writeBundle(bundle, render({}, "lazy"));
+    const file = path.join(bundle, "skills/aw-xpia/SKILL.md");
+    const alternate = path.join(root, "alternate.md");
+    fs.writeFileSync(alternate, fs.readFileSync(file, "utf8"));
+    if (kind === "shadow") {
+      fs.mkdirSync(path.join(bundle, "skills/aw-shadow"));
+    } else {
+      fs.unlinkSync(file);
+      if (kind === "symlink") fs.symlinkSync(alternate, file);
+      else if (kind === "hardlink") fs.linkSync(alternate, file);
+      else fs.writeFileSync(file, "---\nname: aw-xpia\n---\nChanged policy.\n");
+    }
+    expect(() => verifyBundle(bundle)).toThrow();
+  });
+
+  it("rejects writable, nested, shadowing, and aliased mounts", () => {
+    const rootMount = "1 0 0:1 / / rw - overlay overlay rw";
+    const readOnly = "2 1 8:1 /runner/gh-aw /trusted ro - ext4 /dev/root rw";
+    const child = "3 2 8:1 /runner/gh-aw/trusted-system-prompt /trusted/trusted-system-prompt rw - ext4 /dev/root rw";
+    const alias = "4 1 8:1 /runner /somewhere rw - ext4 /dev/root rw";
+    const backingRoot = "4 1 8:1 / /somewhere rw - ext4 /dev/root rw";
+    const shadow = "5 1 8:2 /another /trusted rw - ext4 /dev/other rw";
+    const check = (...mounts) => assertReadOnlyMount("/trusted/trusted-system-prompt", [rootMount, ...mounts].join("\n"));
+    expect(() => check(readOnly)).not.toThrow();
+    expect(() => check(readOnly.replace("ro -", "rw -"))).toThrow("mounted read-only");
+    expect(() => check(readOnly, child)).toThrow("mounted read-only");
+    expect(() => check(readOnly, shadow)).toThrow("mounted read-only");
+    expect(() => check(readOnly, alias)).toThrow("writable mount alias");
+    expect(() => check(readOnly, backingRoot)).toThrow("writable mount alias");
+  });
+
+  it("records the resolved mode without changing other execution metadata", () => {
+    const info = path.join(root, "aw_info.json");
+    fs.writeFileSync(info, '{"run_id":123}');
+    recordSystemPrompt("lazy", info);
+    expect(JSON.parse(fs.readFileSync(info, "utf8"))).toEqual({ run_id: 123, system_prompt_mode: "lazy" });
+  });
+});

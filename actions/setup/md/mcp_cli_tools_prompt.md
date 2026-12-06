@@ -1,3 +1,7 @@
+---
+name: aw-mcp-cli
+description: "MCP command-line tools"
+---
 <mcp-clis>
 The following servers are available as CLI executables on `PATH`. Invoke them from bash when you need CLI transport. Unless a server is explicitly listed in another prompt section as an MCP tool (for example `<safe-output-tools>`), do not call these via an MCP tool interface.
 

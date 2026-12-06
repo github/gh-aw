@@ -8,7 +8,7 @@ import substitutePlaceholders from "./substitute_placeholders.cjs";
 
 const { prepareMarkdownFixtures } = require("../../../scripts/markdown_metadata_test_adapter.cjs");
 const { readMarkdownMetadata } = require("./markdown_metadata.cjs");
-const core = { info: vi.fn(), debug: vi.fn(), warning: vi.fn(), setFailed: vi.fn() };
+const core = { info: vi.fn(), debug: vi.fn(), warning: vi.fn(), setFailed: vi.fn(), setOutput: vi.fn() };
 global.core = core;
 
 describe("create_prompt", () => {
@@ -20,6 +20,47 @@ describe("create_prompt", () => {
     originalEnv = { ...process.env };
     core.info.mockReset();
     core.setFailed.mockReset();
+    core.setOutput.mockReset();
+  });
+
+  it.each(["eager", "lazy", "", "compact"])("uses the resolved mode with an unchanged prompt config (%j)", async mode => {
+    const setupRoot = path.join(tempDir, "gh-aw");
+    fs.mkdirSync(setupRoot);
+    fs.cpSync(path.join(__dirname, "../md"), path.join(setupRoot, "prompts"), { recursive: true });
+    const prompt = path.join(setupRoot, "aw-prompts/prompt.txt");
+    const info = path.join(setupRoot, "aw_info.json");
+    fs.writeFileSync(info, "{}");
+    Object.assign(process.env, {
+      RUNNER_TEMP: tempDir,
+      GITHUB_WORKSPACE: tempDir,
+      GH_AW_PROMPT: prompt,
+      GH_AW_PROMPT_CONFIG: '{"items":[{"content_env":"GH_AW_PROMPT_CONTENT_0000"}],"system_item_count":0}',
+      GH_AW_PROMPT_CONTENT_0000: "Say hello.\n",
+      GH_AW_SYSTEM_PROMPT_FEATURES: Buffer.from("{}").toString("base64"),
+      GH_AW_SYSTEM_PROMPT_MODE: mode,
+      GH_AW_SYSTEM_PROMPT_ISOLATION: "pi-bare-awf-docker",
+    });
+    const stage = file => (String(file).startsWith("/tmp/gh-aw/") ? path.join(setupRoot, String(file).slice("/tmp/gh-aw/".length)) : file);
+    for (const method of ["mkdirSync", "writeFileSync", "readFileSync", "lstatSync"]) {
+      const original = fs[method];
+      vi.spyOn(fs, method).mockImplementation((file, ...args) => original(stage(file), ...args));
+    }
+    await main(core);
+    if (mode !== "eager" && mode !== "lazy") {
+      expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining("must resolve to eager or lazy"));
+      expect(core.setOutput).not.toHaveBeenCalled();
+      expect(fs.existsSync(prompt)).toBe(false);
+      return;
+    }
+    expect(core.setFailed).not.toHaveBeenCalled();
+    await interpolatePrompt();
+    expect(core.setFailed).not.toHaveBeenCalled();
+    expect(core.setOutput).toHaveBeenCalledWith("mode", mode);
+    expect(JSON.parse(fs.readFileSync(info, "utf8")).system_prompt_mode).toBe(mode);
+    const system = fs.readFileSync(path.join(setupRoot, "aw-prompts/system.txt"), "utf8");
+    expect(system).toContain(mode === "lazy" ? "<routing>" : "Immutable security policy");
+    expect(fs.readFileSync(path.join(setupRoot, "aw-prompts/user.txt"), "utf8")).toBe("Say hello.\n");
+    expect(fs.readFileSync(prompt, "utf8")).toBe(system + "Say hello.\n");
   });
 
   afterEach(() => {

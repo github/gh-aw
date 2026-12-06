@@ -13,6 +13,54 @@ features:
   action-mode: "script"
 ```
 
+## System Prompt Mode (`features.system-prompt`)
+
+Choose `eager` to include detailed AW guidance in the system prompt, or `lazy` to include a compact routing table and register detailed guidance as native skills. Eager is the default. To select a mode at run time, compile once with an Actions expression:
+
+```yaml wrap
+engine:
+  id: pi
+  bare: true
+features:
+  system-prompt: ${{ vars.AW_SYSTEM_PROMPT_MODE || 'eager' }}
+```
+
+Set `AW_SYSTEM_PROMPT_MODE` to `lazy` for the experimental runs. After the initial compilation, changing the variable does not change the lock file. Invalid literals fail compilation; an expression that resolves to anything other than `eager` or `lazy` fails setup.
+
+Lazy is experimental and currently limited to the pinned bare Pi CLI with standard Docker AWF settings and XPIA enabled. Custom setup, engine extensions, skill or agent imports, and custom mounts are unsupported. Setup stops rather than running with unverified isolation. Workflows that omit the feature still use the legacy eager assembly path.
+
+### Rendering and isolation
+
+The compiler passes a base64-encoded JSON projection of workflow capabilities in `GH_AW_SYSTEM_PROMPT_FEATURES` and the Actions-resolved mode in `GH_AW_SYSTEM_PROMPT_MODE`. The projection contains selected capability flags, tool names and bounds, checkout facts, and memory configuration—not entire execution or credential configurations. JavaScript selects and orders the templates and reads runtime facts from explicit GitHub and AW environment variables. It does not expand arbitrary environment variables.
+
+For new instructions, add a packaged Markdown template under `actions/setup/md/` with `name: aw-…` and a quoted, trigger-first `description`. Add an activation rule to the renderer in `actions/setup/js/system_prompt.cjs`. Use `{{aw:key}}` for explicitly supplied values; validate or escape data before substitution. Rendered values cannot change template metadata. Multiple templates can share a skill identity and routing description. Both modes use the same operational bodies.
+
+The lazy prompt puts the XPIA trust boundary before the routing table. Activation hands the generated files to the agent job and passes the SHA-256 manifest digest separately as a job output. Trusted setup verifies and moves the bundle outside the checkout and agent-writable staging area. Before Pi starts, setup rejects writable mounts, aliases and replaceable mount ancestors, then passes explicit `--skill` paths with ambient discovery disabled. Trusted cleanup verifies the digest and file inventory after execution. The generated source directory is outside Git and agent artifact collection roots; this does not prevent an agent from transcribing content it can read.
+
+### Local evaluation
+
+From the repository root, run the same renderer used by setup:
+
+```sh
+node actions/setup/js/scripts/render_system_prompt.cjs \
+  --features actions/setup/js/testdata/system-prompt/feature-rich.json \
+  --env actions/setup/js/testdata/system-prompt/env.json \
+  --mode compare --load aw-xpia --out "$TMPDIR/aw-prompt-comparison"
+```
+
+Use a new output directory. Inspect `eager/system-prompt.md`, `lazy/system-prompt.md`, `lazy/skills/`, and `comparison.json`. Replace `feature-rich.json` with `minimal.json`, `safe-outputs.json`, `playwright.json`, `memory.json`, `transports.json`, or `security.json` to exercise another configuration.
+
+| Fixture | Eager tokens | Lazy routing + discovery tokens | Initial reduction | Routing words |
+| --- | ---: | ---: | ---: | ---: |
+| Minimal | 816 | 156 | 80.9% | 49 |
+| Feature-rich | 5,072 | 467 | 90.8% | 94 |
+
+These are estimates at four characters per token, comparing the two modes of the new renderer. Discovery estimates use relative skill paths and metadata, not actual Pi serialization. The estimates exclude tool schemas, user content, and native engine defaults. Loading XPIA alone brings the minimal fixture to an estimated 832 tokens, above its eager baseline.
+
+To evaluate deployed cohorts, group Unified Agentic Session (UAS) records by `workflow.info.data.systemPromptMode` and match workflow revision, engine, model, and task. Compare provider-reported input, output and cached token counts alongside latency, cost, completion, grader results and safe-output correctness. Assess skill discovery and XPIA behavior separately; attribute AW-only overhead from captured prompts and inventory as an estimate unless the engine reports it directly. CAO consumers can use the same UAS field. Live AWF isolation and production reliability and token savings have not been established by the offline comparison.
+
+See the [Agent Skills specification](https://agentskills.io/specification) and [Freehand: The Bitter Lesson Comes to Agent Harnesses](https://arxiv.org/abs/2612.02442).
+
 ## Action Mode (`features.action-mode`)
 
 Controls how the workflow compiler generates custom action references in compiled workflows. Can be set to `"dev"`, `"release"`, `"action"`, or `"script"`.

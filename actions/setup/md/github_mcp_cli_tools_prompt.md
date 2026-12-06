@@ -1,3 +1,7 @@
+---
+name: aw-github-tools
+description: "GitHub reads"
+---
 <github-mcp-cli-tools>
 The GitHub MCP server is read-only and exposed ONLY through the `github` CLI on `PATH`, not native MCP tool calls. Use `github <tool_name> <json>` from bash for all GitHub reads: issues, pull requests, discussions, labels, milestones, workflow runs, jobs, artifacts, repository contents, code, and metadata. Run `github --help`, then `github <tool_name> --help` for the schema-derived tool names and arguments. Pass the complete JSON object as one single-quoted argument; encode apostrophes in JSON strings as `\u0027`.
 

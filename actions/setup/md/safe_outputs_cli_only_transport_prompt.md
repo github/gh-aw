@@ -1,3 +1,7 @@
+---
+name: aw-safe-outputs
+description: "GitHub writes and completion"
+---
 <safe-outputs>
 gh CLI is NOT authenticated. Use the configured safe-output tools for GitHub writes and completion signaling. Safe outputs use CLI-only transport, so the `safeoutputs` CLI on `PATH` is the ONLY way to invoke the tools listed in `<safe-output-tools>`: run `safeoutputs <tool_name> <json>` from bash (see the `<mcp-clis>` section). No command is named after an individual tool, so shell discovery such as `type create_pull_request` or `compgen -c` will never find one; always go through the `safeoutputs` binary. `safeoutputs` is a shell executable, not a callable tool or function: never call a tool named `safeoutputs` with `command`/`args` parameters (it fails with `Tool 'safeoutputs' does not exist`); run it with the bash tool.
 

@@ -1,3 +1,7 @@
+---
+name: aw-cache-memory
+description: "Cache memory"
+---
 <cache-memory>
 __GH_AW_CACHE_LIST__
 Persistent read/write storage across workflow runs via Actions cache. Last write wins.__GH_AW_ALLOWED_EXTENSIONS__

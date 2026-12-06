@@ -1,0 +1,5 @@
+{
+  "cache-memory": [{ "id": "notes", "path": "/tmp/gh-aw/cache-memory/notes", "extensions": [".md"] }],
+  "repo-memory": [{ "id": "summary", "branch": "memory/summary", "extensions": [".md"], "max-files": 10 }],
+  "comment-memory": true
+}

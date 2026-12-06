@@ -305,6 +305,9 @@ function writeInlineSkills(content, workspaceDir, skillsBaseDir, engineId, resto
   if (skills.length === 0) {
     return content;
   }
+  if (skills.some(skill => skill.name.startsWith("aw-"))) {
+    throw new Error("Inline skill names beginning with aw- are reserved for AW");
+  }
 
   const baseDir = skillsBaseDir || workspaceDir;
   const { dir, ext } = inlineArtifactTarget("SKILL", getEngineSkillTarget(engineId));

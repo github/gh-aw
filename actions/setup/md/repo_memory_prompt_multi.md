@@ -1,3 +1,7 @@
+---
+name: aw-repo-memory
+description: "Repository memory"
+---
 <repo-memory>
 ## Repo Memory Locations Available
 

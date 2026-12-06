@@ -5,6 +5,8 @@ import path from "node:path";
 import { createRequire } from "node:module";
 
 const { inventoryDirectory, detectSkillConflicts, main } = createRequire(import.meta.url)("./skill_inventory.cjs");
+const { writeBundle } = createRequire(import.meta.url)("./system_prompt_skills.cjs");
+const { renderSystemPrompt } = createRequire(import.meta.url)("./system_prompt.cjs");
 
 describe("skill inventory", () => {
   let root;
@@ -19,12 +21,29 @@ describe("skill inventory", () => {
     global.core = { warning: vi.fn(), info: vi.fn() };
   });
   afterEach(() => {
+    vi.unstubAllEnvs();
     if (oldWorkspace === undefined) delete process.env.GITHUB_WORKSPACE;
     else process.env.GITHUB_WORKSPACE = oldWorkspace;
     if (oldSkillDir === undefined) delete process.env.GH_AW_SKILL_DIR;
     else process.env.GH_AW_SKILL_DIR = oldSkillDir;
     global.core = oldCore;
     fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("includes verified AW system skills without disclosing their bodies", () => {
+    const handoff = path.join(fs.realpathSync(root), "system-prompt-handoff");
+    const rendered = renderSystemPrompt({}, {}, { mode: "lazy", promptsDir: path.join(__dirname, "../md") });
+    const digest = writeBundle(handoff, rendered);
+    const inventoryPath = path.join(root, "inventory.json");
+    process.env.GH_AW_SKILL_DIR = ".pi/skills";
+    vi.stubEnv("GH_AW_SYSTEM_PROMPT_MODE", "lazy");
+    vi.stubEnv("GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", digest);
+    main({ stagedRoot: fs.realpathSync(root), inventoryPath });
+    const { skills } = JSON.parse(fs.readFileSync(inventoryPath, "utf8"));
+    expect(skills).toContainEqual({ name: "aw-xpia", source: "aw-system/aw-xpia", scope: "engine", digest: expect.stringMatching(/^sha256:[a-f0-9]{64}$/) });
+    expect(skills).toHaveLength(rendered.skills.length);
+    vi.stubEnv("GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", "0".repeat(64));
+    expect(() => main({ stagedRoot: fs.realpathSync(root), inventoryPath })).toThrow("does not match activation");
   });
 
   it("records stable names, sources, scopes and digests without descriptions or content", () => {

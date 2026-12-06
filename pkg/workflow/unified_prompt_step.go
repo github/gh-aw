@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -395,7 +396,7 @@ func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Bu
 		AuthorExpressions map[string]string  `json:"author_expressions,omitempty"`
 	}
 
-	renderConfig := promptRenderConfig{}
+	renderConfig := promptRenderConfig{Items: []promptRenderItem{}}
 	if data.MainWorkflowPromptPath != "" {
 		renderConfig.AuthorExpressions = promptAuthorExpressions(expressionMappings)
 	}
@@ -480,6 +481,9 @@ func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Bu
 	// Generate the step with all environment variables. Prompt text and expression
 	// values are passed as environment data and never interpolated into JavaScript.
 	yaml.WriteString("      - name: Create prompt with built-in context\n")
+	if systemPromptMode(data) != "" {
+		yaml.WriteString("        id: create-system-prompt\n")
+	}
 	yaml.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
 	yaml.WriteString("        env:\n")
 	yaml.WriteString("          GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions\n")
@@ -488,6 +492,13 @@ func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Bu
 		yaml.WriteString("          GH_AW_SAFE_OUTPUTS: ${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl\n")
 	}
 	writeYAMLEnv(yaml, "          ", "GH_AW_PROMPT_CONFIG", string(configJSON))
+	if mode := systemPromptMode(data); mode != "" {
+		features, err := json.Marshal(c.systemPromptFeatures(data))
+		if err != nil {
+			panic(fmt.Sprintf("BUG: cannot encode system prompt features: %v", err))
+		}
+		c.emitSystemPromptFeatures(yaml, data, mode, base64.StdEncoding.EncodeToString(features))
+	}
 
 	// Add all environment variables in sorted order for consistency
 	envKeys := sliceutil.SortedKeys(allEnvVars)

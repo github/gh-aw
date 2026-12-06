@@ -1,3 +1,7 @@
+---
+name: aw-safe-outputs
+description: "GitHub writes and completion"
+---
 
 **Creating a Pull Request**
 

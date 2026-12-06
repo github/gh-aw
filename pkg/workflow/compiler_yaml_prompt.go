@@ -48,7 +48,13 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 	yaml := &strings.Builder{}
 	compilerYamlPromptLog.Printf("Generating prompt for workflow: %s (markdown size: %d bytes)", data.Name, len(data.MarkdownContent))
 
-	builtinSections := c.collectPromptSections(data)
+	if err := validateSystemPromptMode(data); err != nil {
+		return err
+	}
+	var builtinSections []PromptSection
+	if systemPromptMode(data) == "" {
+		builtinSections = c.collectPromptSections(data)
+	}
 	compilerYamlPromptLog.Printf("Collected %d built-in prompt sections", len(builtinSections))
 
 	userPromptChunks, expressionMappings, err := c.processPromptImportEntries(data)

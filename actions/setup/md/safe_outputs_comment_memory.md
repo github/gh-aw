@@ -1,3 +1,7 @@
+---
+name: aw-safe-outputs
+description: "GitHub writes and completion"
+---
 <comment-memory-instructions>
 If comment_memory is enabled, memory files are available at `/tmp/gh-aw/comment-memory/*.md`.
 
