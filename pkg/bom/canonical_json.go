@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -114,9 +114,7 @@ func appendCanonicalJSONValue(dst []byte, value any) ([]byte, error) {
 		for key := range value {
 			keys = append(keys, key)
 		}
-		sort.Slice(keys, func(i, j int) bool {
-			return compareUTF16(keys[i], keys[j]) < 0
-		})
+		slices.SortFunc(keys, compareUTF16)
 		dst = append(dst, '{')
 		for i, key := range keys {
 			if i > 0 {
