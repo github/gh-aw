@@ -98,6 +98,28 @@ function connection(pages, key, defaultBranch, identity) {
   return { nodes, workflowsTree: tree.oid };
 }
 
+function initialInventory(owner, repo, defaultBranch) {
+  const [page] = graphql(INVENTORY_QUERY, owner, repo, ["-f", `tree=${defaultBranch}:.github/workflows`]);
+  const { object: tree, refs } = page;
+  if (
+    page.defaultBranchRef?.name !== defaultBranch ||
+    tree?.__typename !== "Tree" ||
+    !/^[a-f0-9]{40,64}$/.test(tree.oid || "") ||
+    !Number.isSafeInteger(refs?.totalCount) ||
+    !Array.isArray(refs?.nodes) ||
+    typeof refs?.pageInfo?.hasNextPage !== "boolean" ||
+    refs.nodes.length > 100 ||
+    refs.totalCount < refs.nodes.length ||
+    (refs.pageInfo.hasNextPage && (refs.nodes.length !== 100 || refs.totalCount <= refs.nodes.length || !refs.pageInfo.endCursor)) ||
+    (!refs.pageInfo.hasNextPage && refs.totalCount !== refs.nodes.length) ||
+    refs.nodes.some(branch => typeof branch?.name !== "string" || !branch.name) ||
+    new Set(refs.nodes.map(branch => branch.name)).size !== refs.nodes.length
+  ) {
+    throw new Error("Initial branch inventory is incomplete or workflow configuration changed");
+  }
+  return { branches: refs.nodes, workflowsTree: tree.oid };
+}
+
 function inventory(owner, repo, defaultBranch) {
   const pages = graphql(INVENTORY_QUERY, owner, repo, ["-f", `tree=${defaultBranch}:.github/workflows`], true);
   const result = connection(pages, "refs", defaultBranch, branch => branch?.name);
@@ -299,7 +321,7 @@ function main(args = process.argv.slice(2), env = process.env, overrides = {}) {
     return;
   }
   if (args.some(arg => !["--delete", "--scheduled"].includes(arg)) || new Set(args).size !== args.length) throw new Error("Usage: delete-old-copilot-branches.sh [--delete] [--scheduled]");
-  const services = { repositoryInfo, inventory, openRefs, checkoutTree, discoverStateRoots, loadPriorObservations, deletionProtected, ref, pushDelete, ...overrides };
+  const services = { repositoryInfo, initialInventory, inventory, openRefs, checkoutTree, discoverStateRoots, loadPriorObservations, deletionProtected, ref, pushDelete, ...overrides };
   const repository = env.GITHUB_REPOSITORY || JSON.parse(command("gh", ["repo", "view", "--json", "nameWithOwner"])).nameWithOwner;
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) throw new Error("Invalid GITHUB_REPOSITORY");
   const [owner, repo] = repository.split("/");
@@ -322,21 +344,21 @@ function main(args = process.argv.slice(2), env = process.env, overrides = {}) {
   const checkout = env.BRANCH_GC_DEFAULT_CHECKOUT || ".";
   const workflowsTree = services.checkoutTree(checkout);
   const roots = services.discoverStateRoots(checkout);
-  const { branches, workflowsTree: branchTree } = services.inventory(owner, repo, defaultBranch);
-  const { refs: open, workflowsTree: openTree } = services.openRefs(owner, repo, defaultBranch);
-  if (workflowsTree !== branchTree || workflowsTree !== openTree) {
+  const { branches: initialBranches, workflowsTree: initialTree } = services.initialInventory(owner, repo, defaultBranch);
+  const { refs: initialOpen, workflowsTree: initialOpenTree } = services.openRefs(owner, repo, defaultBranch);
+  if (workflowsTree !== initialTree || workflowsTree !== initialOpenTree) {
     throw new Error("Default-branch workflow configuration changed; refusing branch cleanup");
   }
-  const now = Date.now();
-  const classified = branches.map(branch => classify(branch, defaultBranch, open, repository, now, roots)).filter(Boolean);
-  const merged = orderCandidates(
-    classified.filter(candidate => candidate.reason === "merged"),
-    now
+  const initialNow = Date.now();
+  const initialMerged = orderCandidates(
+    initialBranches.map(branch => classify(branch, defaultBranch, initialOpen, repository, initialNow, roots)).filter(candidate => candidate?.reason === "merged"),
+    initialNow
   );
+  const initialNames = new Set(initialMerged.map(candidate => candidate.name));
   if (observationDays !== DEFAULT_OBSERVATION_DAYS) {
     console.warn(`Operator override: ${observationDays} observation days.${observationDays === 0 ? " Newly created or changed branches may be collected immediately." : ""}`);
   }
-  console.log(`Scanned ${branches.length} branches; ${merged.length} merged candidates before deletion-rule checks. Limit: ${max}.`);
+  console.log(`Fast pass: ${initialMerged.length} merged candidates from ${initialBranches.length} branches before deletion-rule checks. Limit: ${max}.`);
   let selected = 0;
   let deleted = 0;
   let blocked = 0;
@@ -389,6 +411,21 @@ function main(args = process.argv.slice(2), env = process.env, overrides = {}) {
       console.log(`Deleted ${candidate.name}.`);
     }
   }
+  collect(initialMerged);
+  console.log(`Fast pass: selected ${selected}; deleted ${deleted}; blocked ${blocked}; changed ${changed}.`);
+
+  const { branches, workflowsTree: branchTree } = services.inventory(owner, repo, defaultBranch);
+  const { refs: open, workflowsTree: openTree } = services.openRefs(owner, repo, defaultBranch);
+  if (workflowsTree !== branchTree || workflowsTree !== openTree) {
+    throw new Error("Default-branch workflow configuration changed during cleanup");
+  }
+  const now = Date.now();
+  const classified = branches.map(branch => classify(branch, defaultBranch, open, repository, now, roots)).filter(Boolean);
+  const merged = orderCandidates(
+    classified.filter(candidate => candidate.reason === "merged" && !initialNames.has(candidate.name)),
+    now
+  );
+  console.log(`Scanned ${branches.length} branches; ${merged.length} remaining merged candidates before deletion-rule checks.`);
   collect(merged);
   console.log(`Merged-PR pass: selected ${selected}; deleted ${deleted}; blocked ${blocked}; changed ${changed}.`);
 
@@ -414,4 +451,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { classify, connection, deletionProtected, discoverStateRoots, main, orderCandidates, pushDelete };
+module.exports = { classify, connection, deletionProtected, discoverStateRoots, initialInventory, main, orderCandidates, pushDelete };

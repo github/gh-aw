@@ -63,7 +63,8 @@ if (tool === "date" && args.join(" ") === "+%s") {
 } else if (tool === "gh" && args[0] === "api") {
   if (fixture.apiFailure) process.exit(1);
   const endpoint = args[args.length - 1];
-  const result = endpoint.includes("/rules/branches/") && fixture.rulePages ? fixture.rulePages
+  const result = args[1] === "graphql" && fixture.graphql ? fixture.graphql
+    : endpoint.includes("/rules/branches/") && fixture.rulePages ? fixture.rulePages
     : endpoint.includes("/branches/") && fixture.branchProtection ? { protection: fixture.branchProtection }
     : fixture.releases;
   const json = JSON.stringify(result);
@@ -162,6 +163,7 @@ function servicesFor(branches, options = {}) {
     repositoryInfo: () => ({ defaultBranch: "main" }),
     checkoutTree: () => workflowTree,
     discoverStateRoots: () => roots,
+    initialInventory: () => ({ branches: branches.slice(0, 100), workflowsTree: options.initialTree || workflowTree }),
     inventory: () => ({ branches, workflowsTree: options.inventoryTree || workflowTree }),
     openRefs: () => ({
       refs: new Set(++openChecks > 1 ? options.newlyOpen || [] : options.initialOpen || []),
@@ -214,17 +216,38 @@ test("scheduled cleanup collects closed and no-PR branches outside automation pr
   assert.deepEqual(fixture.deleted, ["docs/merged", "human/closed", "human/no-pr"]);
 });
 
-test("merged cleanup runs before observation-based closed PR and garbage collection passes", t => {
+test("merged cleanup starts before the full inventory and observation-based passes", t => {
   const branches = [branch("human/closed", "CLOSED", 30), branch("human/no-pr", null, 30), branch("docs/merged", "MERGED", 30)];
   const events = [];
   const fixture = servicesFor(branches, { priorAgeDays: 15, beforePush: candidate => events.push(`delete:${candidate.name}`) });
+  const inventory = fixture.services.inventory;
+  fixture.services.inventory = (...args) => {
+    events.push("full inventory");
+    return inventory(...args);
+  };
   const load = fixture.services.loadPriorObservations;
   fixture.services.loadPriorObservations = args => {
     events.push("load observations");
     return load(args);
   };
   main(["--delete"], stateEnv(t), fixture.services);
-  assert.deepEqual(events, ["delete:docs/merged", "load observations", "delete:human/closed", "delete:human/no-pr"]);
+  assert.deepEqual(events, ["delete:docs/merged", "full inventory", "load observations", "delete:human/closed", "delete:human/no-pr"]);
+});
+
+test("full inventory still cleans merged branches outside the first page", t => {
+  const branches = [...Array.from({ length: 100 }, (_, i) => branch(`memory/state-${i}`, null, 30)), branch("docs/later", "MERGED", 30)];
+  const fixture = servicesFor(branches);
+  main(["--delete"], stateEnv(t), fixture.services);
+  assert.deepEqual(fixture.deleted, ["docs/later"]);
+});
+
+test("an incomplete full inventory stops cleanup after the fast pass", t => {
+  const fixture = servicesFor([branch("docs/merged", "MERGED", 30)]);
+  fixture.services.inventory = () => {
+    throw new Error("inventory incomplete");
+  };
+  assert.throws(() => main(["--delete"], stateEnv(t), fixture.services), /inventory incomplete/);
+  assert.deepEqual(fixture.deleted, ["docs/merged"]);
 });
 
 test("invalid observations stop the deferred pass after merged cleanup", t => {
@@ -398,6 +421,30 @@ test("inventory pagination rejects missing pages, duplicates and changed workflo
   assert.throws(() => connection([page(["one"], false)], "refs", "main", item => item.name), /incomplete/);
   assert.throws(() => connection([page(["one"], true), page(["one"], false)], "refs", "main", item => item.name), /duplicates/);
   assert.throws(() => connection([page(["one"], true), page(["two"], false, 2, "d".repeat(40))], "refs", "main", item => item.name), /changed/);
+});
+
+test("initial inventory reads only the first complete branch page", t => {
+  const page = {
+    defaultBranchRef: { name: "main" },
+    object: { oid: workflowTree, __typename: "Tree" },
+    refs: { totalCount: 1, nodes: [branch("docs/merged")], pageInfo: { hasNextPage: false, endCursor: "cursor" } },
+  };
+  const fixture = harness(t, { graphql: { data: { repository: page } } });
+  const run = fixture.run(`node -e 'console.log(JSON.stringify(require(process.argv[1]).initialInventory("github", "gh-aw", "main")))' "$SCRIPT"`, {
+    SCRIPT: path.join(root, "scripts/delete-old-copilot-branches.cjs"),
+  });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(JSON.parse(run.stdout).branches[0].name, "docs/merged");
+  assert.equal(fixture.calls().length, 1);
+  assert.ok(!fixture.calls()[0].includes("--paginate"));
+
+  page.refs = { totalCount: 101, nodes: [branch("docs/merged")], pageInfo: { hasNextPage: true, endCursor: "cursor" } };
+  const malformed = harness(t, { graphql: { data: { repository: page } } });
+  const failed = malformed.run(`node -e 'require(process.argv[1]).initialInventory("github", "gh-aw", "main")' "$SCRIPT"`, {
+    SCRIPT: path.join(root, "scripts/delete-old-copilot-branches.cjs"),
+  });
+  assert.notEqual(failed.status, 0);
+  assert.match(failed.stderr, /Initial branch inventory is incomplete/);
 });
 
 test("daily rotation and a protection-check budget prevent protected branches from starving the backlog", t => {
