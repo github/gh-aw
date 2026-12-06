@@ -1,4 +1,5 @@
 import { RuleTester } from "eslint";
+import * as tsParser from "@typescript-eslint/parser";
 import { describe, expect, it } from "vitest";
 import { requireNanCheckAfterSplitIndexParseRule } from "./require-nan-check-after-split-index-parse";
 
@@ -241,6 +242,55 @@ function b() {
         `${declaration} if (Number.isNaN(n)) throw Error(); function f() { use(n); }`,
         `let n = parseInt(endpoint.split(":")[1], 10); if (Number.isNaN(n)) throw Error(); n = NaN; use(n);`,
       ].map(code => ({ code, errors: [{ messageId: "requireNaNCheck", suggestions: 1 }] })),
+    });
+  });
+
+  it("tracks split aliases, element selection, coercions, and assignments", () => {
+    cjsRuleTester.run("require-nan-check-after-split-index-parse", requireNanCheckAfterSplitIndexParseRule, {
+      valid: [
+        `const parts = entry.split(":"); const n = parseInt(parts[1], 10); if (Number.isNaN(n)) throw Error(); use(n);`,
+        `const n = Number(entry?.split(":")[1]); if (!Number.isFinite(n)) throw Error(); use(n);`,
+        `const n = +entry.split(":").pop(); if (Number.isNaN(n)) throw Error(); use(n);`,
+        `const n = Number(entry.split(":").at(-1)); if (Number.isNaN(n)) throw Error(); use(n);`,
+        `const [, id] = entry.split(":"); const n = parseInt(id, 10); if (Number.isNaN(n)) throw Error(); use(n);`,
+        `const [, id = "1"] = entry.split(":"); const n = parseInt(id, 10); if (Number.isNaN(n)) throw Error(); use(n);`,
+        `let n; n = parseInt(entry.split(":")[1], 10); if (Number.isNaN(n)) throw Error(); use(n);`,
+        `function f(n) { n = +entry.split(":")[1]; if (Number.isNaN(n)) throw Error(); return n; }`,
+        `const parts = entry.split(":"); function f(parts) { const n = Number(parts[1]); use(n); }`,
+        `let parts = entry.split(":"); const n = parseInt(parts[1], 10); use(n);`,
+        `function f(Number) { const n = Number(entry.split(":")[1]); use(n); }`,
+        `const [id] = other; const n = parseInt(id, 10); use(n);`,
+      ],
+      invalid: [
+        `const parts = entry.split(":"); const n = parseInt(parts[1], 10); use(n);`,
+        `const n = parseInt(entry?.split(":")[1], 10); use(n);`,
+        `const n = parseInt(entry.split(":").pop(), 10); use(n);`,
+        `const parts = entry.split(":"); const n = parseInt(parts.at(-1), 10); use(n);`,
+        `const [, id] = entry.split(":"); const n = parseInt(id, 10); use(n);`,
+        `const [, id = "1"] = entry.split(":"); const n = parseInt(id, 10); use(n);`,
+        `const parts = entry.split(":"); const [id] = parts; const n = Number(id); use(n);`,
+        `const n = Number(entry.split(":")[1]); use(n);`,
+        `const n = +entry.split(":")[1]; use(n);`,
+      ]
+        .map(code => ({ code, errors: [{ messageId: "requireNaNCheck", suggestions: 1 }] }))
+        .concat(
+          [
+            `let n; n = parseInt(entry.split(":")[1], 10); use(n);`,
+            `function f(n) { n = Number(entry.split(":")[1]); return n; }`,
+            `let n; if (!Number.isNaN(n)) { n = +entry.split(":")[1]; use(n); }`,
+            `let n; n = +entry.split(":")[1]; if (Number.isNaN(n)) throw Error(); n = NaN; use(n);`,
+            `let n; use(n = Number(entry.split(":")[1])); if (Number.isNaN(n)) throw Error();`,
+            `let n; function send() { use(n); } n = +entry.split(":")[1]; send(); if (Number.isNaN(n)) throw Error();`,
+          ].map(code => ({ code, errors: [{ messageId: "requireNaNCheck", suggestions: 0 }] }))
+        ),
+    });
+  });
+
+  it("unwraps TypeScript non-null and optional chain expressions", () => {
+    const tsRuleTester = new RuleTester({ languageOptions: { parser: tsParser, ecmaVersion: 2022, sourceType: "module" } });
+    tsRuleTester.run("require-nan-check-after-split-index-parse", requireNanCheckAfterSplitIndexParseRule, {
+      valid: [`const parts = entry?.split(":")!; const n = Number(parts[1]!); if (Number.isNaN(n)) throw Error(); use(n);`],
+      invalid: [`const parts = entry?.split(":")!; const n = Number(parts[1]!); use(n);`, `const n = +(entry?.split(":")[1]!); use(n);`].map(code => ({ code, errors: [{ messageId: "requireNaNCheck", suggestions: 1 }] })),
     });
   });
 
