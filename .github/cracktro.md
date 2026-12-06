@@ -5,6 +5,7 @@ serve: docs/public
 url: https://github.github.com/gh-aw/cracktro/
 people: mascots
 engines: random
+visualization: editorial
 ---
 
 # Cracktro deck layout

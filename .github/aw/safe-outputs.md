@@ -13,6 +13,8 @@ Safe outputs are the write path for agentic workflows. Keep the main agent job r
 | Workflow dispatch, automation, code scanning, checks, agent sessions, and assignment flows | [safe-outputs-automation.md](safe-outputs-automation.md) |
 | Runtime defaults, custom jobs, scripts, actions, global config, and output variables | [safe-outputs-runtime.md](safe-outputs-runtime.md) |
 
+For inline comments on pull-request code lines, use [`create-pull-request-review-comment`](safe-outputs-content.md#create-pull-request-review-comment).
+
 ## Shared Rules
 
 - Prefer the most specific built-in safe output before creating a custom job.

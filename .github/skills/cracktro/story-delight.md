@@ -1,7 +1,8 @@
 # Story stage 5: design for delight
 
 Load from `storytelling.md` stage 5, after the thesis and beats exist. Output: `concepts[]` (at least three)
-and the selected `metaphor`. Delight is unexpected understanding, not decorative animation.
+and the selected `metaphor`; for data slides also `visualization` (Data slides below). Delight is unexpected
+understanding, not decorative animation.
 
 ## Eleven-star exploration
 
@@ -34,6 +35,43 @@ Each concept: `{ stars, name, metaphor, mechanics, scores, selected }`. Score 0�
 
 Select exactly one (`selected: true`), usually the highest total without any 0; say in `rationale` why it beat
 the runner-up.
+
+## Data slides: visualization concepts
+
+A substantive data slide (measured or illustrative numbers carry the thesis) also explores how to draw them.
+Load `visual-language.md`; follow the layout's `visualization` preference (§6 there). Steps, recorded in the
+dossier's `visualization` object and each concept's `visual` block (`storytelling.md` Dossier):
+
+1. **Evidence and takeaway.** `takeaway`: the sentence the audience should leave with, true to the ledger;
+   `audience`: who reads it and what they already know.
+2. **Intent and data.** `intent[]`: analytical intents, primary first (`visual-language.md` §1); `data`: n, type
+   (counts, durations, categories, series), range, period, uncertainty, measured or illustrative.
+3. **Visual narrative.** `patterns[]`: how the visual states unfold (§2), chosen to serve `narrative.patterns`.
+4. **Three materially different concepts.** At least three `concepts[]` carry `visual: { techniques[],
+   composition, animation, scores }` with different technique sets or compositions (§3–4): for example unit
+   chart vs slope chart vs data comic, not one bar chart in three palettes. Colour, styling, font or easing
+   changes are not different concepts; the checker counts distinct technique + composition signatures.
+5. **Inventory and neighbours.** Read the visualization inventory (`story/check.mjs --visuals`, `--tours` when
+   tours exist) and the neighbouring slides' Visualization fields; record what you saw in `inventory`
+   ("3 of 41 slides classified; neighbours use heatmap and line-chart"). Unclassified slides prove nothing.
+6. **Evaluate.** Score each concept's `visual.scores` 0–3:
+
+   | Key | Question |
+   |---|---|
+   | `perception` | Does the primary comparison use a high-ranked channel (position, length) for the intent? |
+   | `accuracy` | Are scales, baselines, areas and uncertainty honest (`data-stories.md` §5)? |
+   | `memorability` | Is there one meaningful, data-tied image the audience will recall? |
+   | `accessibility` | Colour-blind safe, labelled, readable at a glance, a static end state? |
+   | `originality` | Does it differ from neighbours, tours and frequent inventory techniques (unless continuity is the point)? |
+   | `performance` | Can the runtime draw it in SVG or canvas at 60 fps with no new dependency (`perf.md`)? |
+
+7. **Select and record.** The selected concept has no 0 and `accuracy` ≥ 2; break ties as the layout's
+   preference says (`visual-language.md` §6); its `rationale` names the runner-up and why it lost. Repetition is a soft penalty: choose a familiar technique when it is clearly the
+   most accurate, or when repeating it supports a comparison or band continuity (record that as `continuity:`
+   in the slide's Visualization field). Never pick a novel encoding that misleads.
+
+After production (stage 6) write the shipped encoding into the slide's `#### Visualization` field in
+`slides.md`; it is authoritative for what the slide shows, so do not copy it into the dossier.
 
 ## Metaphor through mechanics
 

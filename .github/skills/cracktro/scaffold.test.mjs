@@ -104,7 +104,12 @@ test("loadLayout resolves deck, slides, serve and page against the repository ro
     url: "https://example.com/talk/",
     people: "mascots",
     engines: "workflow",
+    visualization: "editorial",
   });
+  writeFileSync(join(dir, LAYOUT), "---\ndeck: site/static/talk\nserve: site/static\nvisualization: experimental # thresholds\n---\n");
+  assert.equal(loadLayout(dir).visualization, "experimental");
+  writeFileSync(join(dir, LAYOUT), "---\ndeck: site/static/talk\nserve: site/static\nvisualization: fancy\n---\n");
+  assert.throws(() => loadLayout(dir), /layout visualization "fancy" is not one of analytical, editorial, experimental/);
   writeFileSync(join(dir, LAYOUT), "---\ndeck: site/static/talk\nserve: site/static\npeople: github\n---\n");
   assert.equal(loadLayout(dir).people, "github");
   writeFileSync(join(dir, LAYOUT), "---\ndeck: site/static/talk\nserve: site/static\npeople: logins\n---\n");
@@ -240,6 +245,31 @@ test("starter chart builds an honest, accessible data story and supports reduced
   assert.ok(!bars[7].classList.contains("focus"));
 
   const still = loadStarter(true).find(item => item.id === "feature-data-story");
+  still.enter(1);
+  assert.equal(still.el.dataset.step, "3");
+});
+
+test("starter visualization demo morphs one dataset through three recorded concepts", () => {
+  const slide = loadStarter().find(item => item.id === "feature-visual-concepts");
+  const nodes = slide.el.descendants();
+  const view = nodes.find(node => node.classList.contains("ct-vz"));
+  const units = nodes.filter(node => node.classList.contains("ct-vz-u"));
+  assert.equal(units.length, 52, "one unit per minute of the eight runs");
+  assert.equal(units.filter(node => node.classList.contains("hot")).length, 14);
+  slide.enter(1);
+  const seen = [[view.getAttribute("data-view"), view.getAttribute("aria-label")]];
+  while (slide.onNext()) seen.push([view.getAttribute("data-view"), view.getAttribute("aria-label")]);
+  assert.deepEqual(
+    seen.map(([v]) => v),
+    ["bar", "dot", "unit", "unit"]
+  );
+  assert.match(seen[1][1], /strip plot.*six minutes past the next/);
+  assert.match(seen[2][1], /52 squares.*27% of all run time/);
+  const record = parseSlides(starterSlides("Talk")).find(item => item.id === "feature-visual-concepts").visualization;
+  assert.equal(record.status, "classified");
+  assert.deepEqual(record.techniques, ["bar-chart", "strip-plot", "unit-chart"]);
+  for (const technique of record.techniques) assert.match(slide.el.textContent, new RegExp(technique));
+  const still = loadStarter(true).find(item => item.id === "feature-visual-concepts");
   still.enter(1);
   assert.equal(still.el.dataset.step, "3");
 });

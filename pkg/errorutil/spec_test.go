@@ -31,6 +31,7 @@ func TestSpec_PublicAPI_IsNotFoundError(t *testing.T) {
 	}{
 		{name: "documented: nil returns false", err: nil, want: false},
 		{name: "documented: numeric 404 match", err: errors.New("HTTP 404: Not Found"), want: true},
+		{name: "documented: numeric 404 without not found text", err: errors.New("HTTP 404"), want: true},
 		{name: "documented: lowercase not found", err: errors.New("not found"), want: true},
 		{name: "documented: case-insensitive uppercase NOT FOUND", err: errors.New("RESOURCE NOT FOUND"), want: true},
 		{name: "documented: case-insensitive mixed Not Found", err: errors.New("Resource Not Found"), want: true},
@@ -43,6 +44,33 @@ func TestSpec_PublicAPI_IsNotFoundError(t *testing.T) {
 			t.Parallel()
 			got := errorutil.IsNotFoundError(tt.err)
 			assert.Equal(t, tt.want, got, "IsNotFoundError(%v) mismatch for: %s", tt.err, tt.name)
+		})
+	}
+}
+
+// TestSpec_PublicAPI_IsNotFoundOutput validates the case-insensitive command
+// output classification documented in the errorutil README.md Public API.
+func TestSpec_PublicAPI_IsNotFoundOutput(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		output string
+		want   bool
+	}{
+		{name: "HTTP 404 without not found text", output: "HTTP 404", want: true},
+		{name: "lowercase not found phrase", output: "resource not found", want: true},
+		{name: "uppercase not found phrase", output: "RESOURCE NOT FOUND", want: true},
+		{name: "mixed-case not found phrase", output: "Resource Not Found", want: true},
+		{name: "empty output", output: "", want: false},
+		{name: "different HTTP status", output: "HTTP 403: Forbidden", want: false},
+		{name: "unrelated output", output: "request completed", want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, errorutil.IsNotFoundOutput(tt.output),
+				"IsNotFoundOutput(%q) should satisfy the README contract for %s", tt.output, tt.name)
 		})
 	}
 }
@@ -65,6 +93,8 @@ func TestSpec_PublicAPI_IsForbiddenError(t *testing.T) {
 	}{
 		{name: "documented: nil returns false", err: nil, want: false},
 		{name: "documented: HTTP 403 pattern", err: errors.New("HTTP 403: Forbidden"), want: true},
+		{name: "documented: HTTP 403 without forbidden text", err: errors.New("HTTP 403"), want: true},
+		{name: "documented: lowercase HTTP 403 without forbidden text", err: errors.New("http 403"), want: true},
 		{name: "documented: 403 Forbidden pattern", err: errors.New("403 Forbidden"), want: true},
 		{name: "documented: case-insensitive http 403", err: errors.New("http 403: forbidden"), want: true},
 		{name: "documented: case-insensitive HTTP 403 FORBIDDEN", err: errors.New("HTTP 403: FORBIDDEN"), want: true},
@@ -100,6 +130,8 @@ func TestSpec_PublicAPI_IsGoneError(t *testing.T) {
 	}{
 		{name: "documented: nil returns false", err: nil, want: false},
 		{name: "documented: HTTP 410 pattern", err: errors.New("HTTP 410: Gone"), want: true},
+		{name: "documented: HTTP 410 without gone text", err: errors.New("HTTP 410"), want: true},
+		{name: "documented: lowercase HTTP 410 without gone text", err: errors.New("http 410"), want: true},
 		{name: "documented: 410 Gone pattern", err: errors.New("410 Gone"), want: true},
 		{name: "documented: case-insensitive http 410", err: errors.New("http 410: gone"), want: true},
 		{name: "documented: case-insensitive HTTP 410 GONE", err: errors.New("HTTP 410: GONE"), want: true},
@@ -130,13 +162,15 @@ func TestSpec_PublicAPI_IsRateLimitError(t *testing.T) {
 		{name: "documented phrase rate limit exceeded", output: "rate limit exceeded for installation", want: true},
 		{name: "documented phrase secondary rate limit", output: "secondary rate limit triggered", want: true},
 		{name: "case-insensitive", output: "API RATE LIMIT EXCEEDED", want: true},
+		{name: "case-insensitive secondary rate limit", output: "SECONDARY RATE LIMIT triggered", want: true},
 		{name: "non-matching output", output: "404: not found", want: false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tt.want, errorutil.IsRateLimitError(tt.output))
+			assert.Equal(t, tt.want, errorutil.IsRateLimitError(tt.output),
+				"IsRateLimitError(%q) should satisfy the README contract for %s", tt.output, tt.name)
 		})
 	}
 }
@@ -152,19 +186,28 @@ func TestSpec_PublicAPI_IsAuthError(t *testing.T) {
 	}{
 		{name: "GH_TOKEN reference", output: "GH_TOKEN is invalid or expired", want: true},
 		{name: "GITHUB_TOKEN reference", output: "GITHUB_TOKEN: authentication failed", want: true},
+		{name: "GITHUB_TOKEN marker alone", output: "GITHUB_TOKEN", want: true},
+		{name: "case-insensitive GH_TOKEN marker", output: "gh_token", want: true},
+		{name: "case-insensitive GITHUB_TOKEN marker", output: "github_token", want: true},
 		{name: "authentication marker", output: "authentication required", want: true},
+		{name: "case-insensitive authentication marker", output: "AUTHENTICATION required", want: true},
 		{name: "not logged into marker", output: "you are not logged into any GitHub hosts", want: true},
+		{name: "case-insensitive not logged into marker", output: "NOT LOGGED INTO any GitHub hosts", want: true},
 		{name: "unauthorized", output: "401: unauthorized", want: true},
+		{name: "case-insensitive unauthorized marker", output: "UNAUTHORIZED", want: true},
 		{name: "permission denied marker", output: "permission denied for this resource", want: true},
+		{name: "case-insensitive permission denied marker", output: "PERMISSION DENIED for this resource", want: true},
 		{name: "forbidden is not inherently an auth failure", output: "403: forbidden", want: false},
 		{name: "saml enforcement", output: "Resource protected by organization SAML enforcement", want: true},
+		{name: "case-insensitive SAML enforcement marker", output: "saml ENFORCEMENT", want: true},
 		{name: "non-auth output", output: "404: not found", want: false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tt.want, errorutil.IsAuthError(tt.output))
+			assert.Equal(t, tt.want, errorutil.IsAuthError(tt.output),
+				"IsAuthError(%q) should satisfy the README contract for %s", tt.output, tt.name)
 		})
 	}
 }
@@ -220,7 +263,10 @@ func TestSpec_PublicAPI_IsAlreadyMergedError(t *testing.T) {
 	}{
 		{name: "documented: nil returns false", err: nil, want: false},
 		{name: "documented: already merged phrase", err: errors.New("Pull request is already merged"), want: true},
+		{name: "documented: case-insensitive already merged phrase", err: errors.New("Pull request is ALREADY merged"), want: true},
 		{name: "documented: MERGED state literal", err: errors.New("state is MERGED"), want: true},
+		{name: "documented: lowercase merged is not the state literal", err: errors.New("state is merged"), want: false},
+		{name: "documented: mixed-case merged is not the state literal", err: errors.New("state is Merged"), want: false},
 		{name: "documented: non-matching error returns false", err: errors.New("network timeout"), want: false},
 		{name: "documented: failed merge wording returns false", err: errors.New("Pull request could not be merged"), want: false},
 		{name: "documented: not merged wording returns false", err: errors.New("pull request is not merged"), want: false},
