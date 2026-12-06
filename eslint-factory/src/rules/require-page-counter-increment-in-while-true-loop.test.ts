@@ -35,6 +35,7 @@ describe("require-page-counter-increment-in-while-true-loop", () => {
         `let page = 1; while (true) { api({ page }); if (done) break; ++page; }`,
         `let page = 1; const step = 2; while (true) { api({ page }); if (done) break; page += step; }`,
         `var page = 1; while (true) { api({ page }); if (done) break; page++; }`,
+        `var page = 1; while (true) { const result = api(page); if (!result.next) break; var page = result.next; }`,
         `let page = Number(start); while (true) { api({ page }); if (done) break; page++; }`,
         `let page = parseInt(start, 10); while (true) { api({ page }); if (done) break; page++; }`,
         `let page = -1; while (true) { api({ page }); if (done) break; page++; }`,
@@ -62,6 +63,8 @@ describe("require-page-counter-increment-in-while-true-loop", () => {
       invalid: [
         ...[
           `var page = 1; while (true) { api({ page }); if (done) break; }`,
+          `var page = 1; while (true) { api({ page }); if (done) break; var page = 1; }`,
+          `var page = 1; while (true) { api({ page }); if (done) break; var page = page - 1; }`,
           `let page = Number(start); while (true) { api({ page }); if (done) break; }`,
           `let page = parseInt(start, 10); while (true) { api({ page }); if (done) break; }`,
           `let page = +1; while (true) { api({ page }); if (done) break; }`,

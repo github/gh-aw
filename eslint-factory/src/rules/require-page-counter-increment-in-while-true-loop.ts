@@ -26,6 +26,7 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
     const functions: (TSESTree.FunctionDeclaration | TSESTree.FunctionExpression | TSESTree.ArrowFunctionExpression)[] = [];
     const identifiers: TSESTree.Identifier[] = [];
     const updates: TSESTree.UpdateExpression[] = [];
+    const declarations: TSESTree.VariableDeclarator[] = [];
     const sourceCode = context.sourceCode;
 
     function isWithin(node: TSESTree.Node, container: TSESTree.Node): boolean {
@@ -176,7 +177,18 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
     function hasCounterAdvance(loop: PaginationLoop, counter: TSESTree.VariableDeclarator): boolean {
       return (
         updates.some(node => node.operator === "++" && node.argument.type === "Identifier" && isCounterIdentifier(node.argument, counter) && isWithin(node, loop.body) && !isInNestedFunction(node, loop)) ||
-        assignments.some(node => isCounterReassignment(node, counter) && isWithin(node, loop.body) && !isInNestedFunction(node, loop))
+        assignments.some(node => isCounterReassignment(node, counter) && isWithin(node, loop.body) && !isInNestedFunction(node, loop)) ||
+        declarations.some(
+          node =>
+            node.parent.type === "VariableDeclaration" &&
+            node.parent.kind === "var" &&
+            node.id.type === "Identifier" &&
+            node.init &&
+            isCounterIdentifier(node.id, counter) &&
+            isCounterAdvanceValue(node.init, counter) &&
+            isWithin(node, loop.body) &&
+            !isInNestedFunction(node, loop)
+        )
       );
     }
 
@@ -241,6 +253,9 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
       },
       UpdateExpression(node) {
         updates.push(node);
+      },
+      VariableDeclarator(node) {
+        declarations.push(node);
       },
       "WhileStatement:exit"(node) {
         if (node.test.type === "Literal" && ["boolean", "number", "string"].includes(typeof node.test.value) && Boolean(node.test.value)) checkLoop(node);
