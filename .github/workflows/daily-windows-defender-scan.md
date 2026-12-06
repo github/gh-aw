@@ -19,7 +19,7 @@ permissions:
   copilot-requests: write
 tracker-id: daily-windows-defender-scan
 engine:
-  id: codex
+  id: pi
   model-provider: github
 model: copilot/gpt-6-sol
 max-daily-ai-credits: 10000

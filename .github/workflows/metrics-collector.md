@@ -12,7 +12,8 @@ permissions:
 
 
 engine:
-  id: codex
+  id: pi
+  model-provider: github
 model: copilot/gpt-6-luna
 imports:
   - uses: shared/meta-analysis-base.md

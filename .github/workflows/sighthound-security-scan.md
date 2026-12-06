@@ -13,7 +13,7 @@ permissions:
   copilot-requests: write
 model: router/economy
 engine:
-  id: codex
+  id: pi
   model-provider: github
 strict: true
 if: needs.sighthound_scan.outputs.actionable_findings_detected == 'true'

@@ -13,7 +13,9 @@ permissions:
   issues: read
   pull-requests: read
 tracker-id: aw-failure-investigator
-engine: claude
+engine:
+  id: pi
+  model-provider: anthropic
 experiments:
   tone_variant:
     variants: [clinical, assertive, narrative]

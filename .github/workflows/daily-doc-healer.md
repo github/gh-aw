@@ -42,7 +42,8 @@ description: Self-healing companion to the Daily Documentation Updater that dete
 emoji: 📝
 model: "${{ needs.activation.outputs.model_size }}"
 engine:
-  id: claude
+  id: pi
+  model-provider: anthropic
 name: Daily Documentation Healer
 strict: true
 experiments:

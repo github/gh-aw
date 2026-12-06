@@ -14,8 +14,8 @@ sandbox:
     id: awf
 tracker-id: daily-pr-review-cursor
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 strict: true
 network:
   allowed:

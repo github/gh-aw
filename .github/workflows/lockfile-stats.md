@@ -12,7 +12,7 @@ permissions:
   pull-requests: read
 model: router/economy
 engine:
-  id: claude
+  id: pi
   model-provider: github
 tools:
   cli-proxy: true

@@ -30,7 +30,7 @@ description: "Daily Go module usage reviewer - analyzes direct dependencies prio
 emoji: 🐹
 model: router/economy
 engine:
-  id: claude
+  id: pi
   model-provider: github
 name: Go Fan
 strict: true

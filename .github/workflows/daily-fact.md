@@ -16,7 +16,7 @@ permissions:
 tracker-id: daily-fact-thread
 model: openai/gpt-5.6-terra
 engine:
-  id: codex
+  id: pi
   model-provider: openai
 strict: true
 experiments:

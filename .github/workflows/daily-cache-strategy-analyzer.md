@@ -16,7 +16,7 @@ permissions:
 tracker-id: daily-cache-strategy-analyzer
 model: openai/gpt-6-luna
 engine:
-  id: codex
+  id: pi
   model-provider: openai
 strict: true
 experiments:

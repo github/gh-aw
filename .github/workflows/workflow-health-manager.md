@@ -8,8 +8,8 @@ permissions:
   pull-requests: read
   actions: read
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 tools:
   cli-proxy: true
   bash: [":*"]

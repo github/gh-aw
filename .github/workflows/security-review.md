@@ -46,7 +46,7 @@ evals:
   - id: findings_specific
     question: Does the agent output describe specific, concrete security concerns tied to the pull request changes rather than generic advice?
 engine:
-  id: codex
+  id: pi
   model-provider: openai
 model: openai/gpt-6-sol
 features:

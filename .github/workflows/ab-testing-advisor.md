@@ -38,7 +38,7 @@ description: Daily A/B testing advisor that selects a workflow without experimen
 emoji: 🧪
 model: router/balanced
 engine:
-  id: codex
+  id: pi
   env:
     GOCACHE: /tmp/gh-aw/agent/go-build-cache
     GOMODCACHE: /tmp/gh-aw/agent/go-mod-cache

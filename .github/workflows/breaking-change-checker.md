@@ -11,8 +11,8 @@ permissions:
   pull-requests: read
   copilot-requests: write
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 max-tool-denials: 3
 experiments:
   tone_variant:

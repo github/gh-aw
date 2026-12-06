@@ -26,8 +26,8 @@ on:
     events: [pull_request_comment, pull_request_review_comment]
 if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 model: copilot/gpt-5
 permissions:
   contents: read

@@ -1,7 +1,7 @@
 ---
 private: true
 emoji: "🧪"
-description: Daily test workflow using Claude with custom safe-output job containing choice inputs
+description: Daily test workflow using Pi with custom safe-output job containing choice inputs
 on:
   schedule:
     - cron: "daily around 12:00 on weekdays"  # ~12 PM UTC, weekdays only
@@ -12,7 +12,9 @@ permissions:
   issues: read
   pull-requests: read
 tracker-id: daily-choice-test
-engine: claude
+engine:
+  id: pi
+  model-provider: anthropic
 strict: true
 timeout-minutes: 10
 

@@ -14,7 +14,8 @@ permissions:
   issues: read
   copilot-requests: write
 engine:
-  id: codex
+  id: pi
+  model-provider: openai
 model: openai/gpt-5.6-luna
 strict: true
 sandbox:

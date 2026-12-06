@@ -15,7 +15,8 @@ permissions:
   discussions: read
 tracker-id: detection-analysis-report-daily
 engine:
-  id: claude
+  id: pi
+  model-provider: anthropic
   mcp:
     tool-timeout: 10m
 tools:

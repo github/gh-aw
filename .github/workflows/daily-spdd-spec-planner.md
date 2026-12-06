@@ -19,8 +19,8 @@ sandbox:
     id: awf
 tracker-id: daily-spdd-spec-planner
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 max-tool-denials: 3
 strict: true
 

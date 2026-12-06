@@ -20,7 +20,8 @@ tracker-id: hourly-ci-cleaner
 # - max-turns: 20 (hard limit via Claude engine)
 max-turns: 20
 engine:
-  id: claude
+  id: pi
+  model-provider: anthropic
   agent: ci-cleaner
 network:
   allowed:

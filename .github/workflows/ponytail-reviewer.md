@@ -16,7 +16,7 @@ on:
     events: [pull_request_comment, pull_request_review_comment]
 model: router/economy
 engine:
-  id: codex
+  id: pi
   model-provider: github
 permissions:
   contents: read

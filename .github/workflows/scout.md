@@ -28,7 +28,9 @@ permissions:
   pull-requests: read
 
 
-engine: claude
+engine:
+  id: pi
+  model-provider: anthropic
 imports:
   - shared/reporting.md
   # Note: arxiv.md excluded — docker.io/mcp/arxiv-mcp-server has Critical/High CVEs (see #51713)

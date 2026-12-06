@@ -31,7 +31,9 @@ safe-outputs:
   noop:
 description: Queue worker for ESLint rule refinement using diagnostics trends from actions/setup/js
 emoji: 🤖
-engine: claude
+engine:
+  id: pi
+  model-provider: anthropic
 name: ESLint Refiner
 concurrency:
   job-discriminator: ${{ github.run_id }}

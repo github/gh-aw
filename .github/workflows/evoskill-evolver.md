@@ -14,8 +14,8 @@ permissions:
   pull-requests: read
   copilot-requests: write
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 tools:
   github:
     mode: gh-proxy

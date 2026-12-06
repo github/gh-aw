@@ -21,7 +21,9 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
-engine: claude
+engine:
+  id: pi
+  model-provider: anthropic
 imports:
   - shared/safe-output-upload-artifact.md
   - shared/reporting.md

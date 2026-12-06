@@ -20,7 +20,7 @@ model: router/economy
 model-routing:
   learning: observe
 engine:
-  id: codex
+  id: pi
   model-provider: github
 strict: true
 network:

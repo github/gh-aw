@@ -107,7 +107,7 @@ func (c *Compiler) shouldPrepareRoutingLearning(data *WorkflowData) bool {
 
 // routingLearningIneligibility returns why the workflow cannot keep a routing history,
 // or "" when it can: its primary model must be chosen by AWF model routing on a
-// Copilot, Claude, or Codex engine, it must emit a conclusion job to publish the
+// Copilot, Claude, Codex, or Pi engine, it must emit a conclusion job to publish the
 // unified session, and it must not be a work-queue worker, a reusable workflow, or
 // run experiments.
 func routingLearningIneligibility(data *WorkflowData) string {
@@ -115,9 +115,9 @@ func routingLearningIneligibility(data *WorkflowData) string {
 		return "its primary model is not chosen by model routing"
 	}
 	switch strings.ToLower(data.EngineConfig.ID) {
-	case string(constants.CopilotEngine), string(constants.ClaudeEngine), string(constants.CodexEngine):
+	case string(constants.CopilotEngine), string(constants.ClaudeEngine), string(constants.CodexEngine), string(constants.PiEngine):
 	default:
-		return fmt.Sprintf("the %s engine is not supported; recording routing history requires Copilot, Claude, or Codex", data.EngineConfig.ID)
+		return fmt.Sprintf("the %s engine is not supported; recording routing history requires Copilot, Claude, Codex, or Pi", data.EngineConfig.ID)
 	}
 	if isWorkQueueWorker(data) {
 		return "work-queue workers are not supported"
@@ -204,7 +204,7 @@ func (c *Compiler) applyRoutingLearning(ctx *workflowBuildContext) error {
 			return nil
 		}
 		err := NewValidationError("model-routing.learning", setting.mode, "cannot record routing history: "+reason,
-			"Learning needs a router-selected primary model (for example model: router/balanced) on a Copilot, Claude, or Codex engine, and a conclusion job (for example via safe-outputs). Remove learning or set it to false.")
+			"Learning needs a router-selected primary model (for example model: router/balanced) on a Copilot, Claude, Codex, or Pi engine, and a conclusion job (for example via safe-outputs). Remove learning or set it to false.")
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	mode := setting.mode

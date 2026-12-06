@@ -20,7 +20,7 @@ description: Analyzes Go type usage patterns and identifies opportunities for be
 emoji: ✍️
 model: router/economy
 engine:
-  id: claude
+  id: pi
   model-provider: github
 name: "Typist - Go Type Analysis"
 strict: true

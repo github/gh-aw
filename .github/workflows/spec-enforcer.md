@@ -40,7 +40,7 @@ model: router/balanced
 model-routing:
   learning: observe
 engine:
-  id: codex
+  id: pi
   model-provider: github
 name: Package Specification Enforcer
 strict: true

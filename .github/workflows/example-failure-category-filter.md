@@ -20,7 +20,7 @@ safe-outputs:
 imports:
   - shared/reporting.md
 engine:
-  id: codex
+  id: pi
   model-provider: openai
 model: openai/gpt-5.6-sol
 features:

@@ -1,8 +1,8 @@
 ---
 private: true
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 skip-if-decision:
   - >-
     Do @/tmp/gh-aw/agent/code-simplifier/recent-context.json and

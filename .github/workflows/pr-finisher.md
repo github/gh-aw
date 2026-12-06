@@ -26,7 +26,9 @@ concurrency:
   group: pr-finisher-${{ inputs.pr_number }}
   cancel-in-progress: false
 strict: true
-engine: copilot
+engine:
+  id: pi
+  model-provider: github
 timeout-minutes: 45
 env:
   PR_FINISHER_WORK_SUMMARY: ${{ inputs.work_summary }}

@@ -13,7 +13,8 @@ permissions:
   pull-requests: read
   issues: read
 engine:
-  id: claude
+  id: pi
+  model-provider: anthropic
 max-turns: 120
 network:
   allowed:

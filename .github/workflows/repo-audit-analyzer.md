@@ -32,7 +32,7 @@ safe-outputs:
     labels: [cookie]
 timeout-minutes: 45
 engine:
-  id: codex
+  id: pi
   model-provider: github
 model: copilot/gpt-5.6-luna
 strict: true

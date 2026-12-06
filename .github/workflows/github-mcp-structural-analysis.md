@@ -17,7 +17,7 @@ permissions:
   copilot-requests: write
 model: router/economy
 engine:
-  id: claude
+  id: pi
   model-provider: github
 strict: true
 tools:

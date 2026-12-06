@@ -16,8 +16,8 @@ on:
     name: review
     events: [pull_request_comment, pull_request_review_comment]
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 model: copilot/gpt-5
 permissions:
   contents: read

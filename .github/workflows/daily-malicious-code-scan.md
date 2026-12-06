@@ -27,8 +27,8 @@ steps:
         fetch --refetch --no-filter --no-tags --no-recurse-submodules \
         --depth=300 origin "$GITHUB_SHA"
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 max-tool-denials: 3
 safe-outputs:
   create-code-scanning-alert:

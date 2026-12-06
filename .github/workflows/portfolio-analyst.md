@@ -15,7 +15,9 @@ sandbox:
   agent:
 
 tracker-id: portfolio-analyst
-engine: claude
+engine:
+  id: pi
+  model-provider: anthropic
 max-turns: 20
 max-ai-credits: 250
 strict: true

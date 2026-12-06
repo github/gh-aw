@@ -11,7 +11,9 @@ permissions:
   issues: read
   pull-requests: read
 tracker-id: blog-auditor-weekly
-engine: claude
+engine:
+  id: pi
+  model-provider: anthropic
 strict: false
 experiments:
   prompt_style:

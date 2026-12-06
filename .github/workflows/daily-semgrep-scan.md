@@ -62,7 +62,7 @@ features:
   system-prompt: lazy
   gh-aw-detection: true
 engine:
-  id: codex
+  id: pi
   model-provider: openai
 model: openai/gpt-6.1-sol
 ---

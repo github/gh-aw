@@ -19,8 +19,8 @@ model: router/economy
 model-routing:
   learning: true
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 strict: true
 network:
   allowed:

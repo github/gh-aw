@@ -39,7 +39,7 @@ description: Automatically reviews and updates documentation to ensure accuracy 
 emoji: 📝
 model: router/balanced
 engine:
-  id: codex
+  id: pi
   model-provider: github
 name: Daily Documentation Updater
 strict: true

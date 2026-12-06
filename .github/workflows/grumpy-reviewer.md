@@ -7,7 +7,9 @@ on:
     strategy: centralized
     name: grumpy
     events: [pull_request_comment, pull_request_review_comment]
-engine: codex
+engine:
+  id: pi
+  model-provider: github
 model: copilot/gpt-6.1-sol
 permissions:
   contents: read

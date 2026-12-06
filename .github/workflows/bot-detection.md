@@ -835,7 +835,7 @@ safe-outputs:
   threat-detection: false
 timeout-minutes: 10
 engine:
-  id: codex
+  id: pi
   model-provider: openai
 model: openai/gpt-5.6-sol
 strict: true

@@ -13,8 +13,8 @@ permissions:
   pull-requests: read
   copilot-requests: write
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 tracker-id: daily-ambient-context-optimizer
 strict: true
 max-daily-ai-credits: 10000

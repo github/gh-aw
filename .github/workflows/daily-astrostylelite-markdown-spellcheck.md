@@ -19,7 +19,7 @@ permissions:
 tracker-id: daily-astrostylelite-markdown-spellcheck
 model: router/economy
 engine:
-  id: claude
+  id: pi
   model-provider: github
 strict: true
 

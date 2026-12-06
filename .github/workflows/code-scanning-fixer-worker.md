@@ -20,8 +20,8 @@ network:
     - go
     - node
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
   model: router/balanced
 max-tool-denials: 3
 imports:

@@ -19,7 +19,7 @@ sandbox:
     id: awf
 model: router/balanced
 engine:
-  id: claude
+  id: pi
   model-provider: github
   mcp:
     tool-timeout: 10m

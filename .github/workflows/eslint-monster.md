@@ -17,7 +17,7 @@ features:
 tracker-id: eslint-monster
 model: router/economy
 engine:
-  id: codex
+  id: pi
   model-provider: github
 strict: true
 concurrency:

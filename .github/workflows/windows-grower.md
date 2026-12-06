@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 model: router/economy
 engine:
-  id: codex
+  id: pi
   model-provider: github
 network: {}
 tools:

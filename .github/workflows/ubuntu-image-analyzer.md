@@ -28,8 +28,8 @@ imports:
 description: Weekly analysis of the default Ubuntu Actions runner image and guidance for creating Docker mimics
 emoji: 🐧
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 name: Ubuntu Actions Image Analyzer
 strict: true
 timeout-minutes: 30

@@ -29,7 +29,7 @@ concurrency:
 max-turns: 100
 model: router/balanced
 engine:
-  id: codex
+  id: pi
   model-provider: github
 imports:
   - shared/pr-safe-output-defaults.md

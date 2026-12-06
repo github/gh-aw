@@ -1,8 +1,8 @@
 ---
 name: Daily Work Queues Report
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 description: Report the status of the repository's work queues each day
 on:
   schedule: daily

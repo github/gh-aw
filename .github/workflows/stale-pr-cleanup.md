@@ -13,8 +13,8 @@ permissions:
   # Note: PR write operations handled via safe-outputs
   copilot-requests: write
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 strict: true
 imports:
   - shared/otlp.md

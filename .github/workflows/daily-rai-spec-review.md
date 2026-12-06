@@ -16,8 +16,8 @@ permissions:
 imports:
   - shared/reporting.md
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 strict: true
 timeout-minutes: 45
 max-ai-credits: 1500

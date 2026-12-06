@@ -12,8 +12,8 @@ permissions:
   actions: read
   copilot-requests: write
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 tools:
   work-queue: true
   cli-proxy: true

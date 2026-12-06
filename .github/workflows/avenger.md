@@ -22,7 +22,7 @@ model: router/balanced
 model-routing:
   learning: observe
 engine:
-  id: copilot
+  id: pi
   model-provider: github
 network:
   allowed:

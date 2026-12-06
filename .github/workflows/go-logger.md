@@ -150,7 +150,7 @@ model: router/balanced
 model-routing:
   learning: observe
 engine:
-  id: claude
+  id: pi
   model-provider: github
 name: Go Logger Enhancement
 timeout-minutes: 30

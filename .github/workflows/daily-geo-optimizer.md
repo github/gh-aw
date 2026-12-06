@@ -13,8 +13,8 @@ permissions:
   copilot-requests: write
 tracker-id: daily-geo-optimizer
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 skip-if-decision:
   - >-
     Do @/tmp/gh-aw/agent/geo-optimizer/docs-site-audit.json,

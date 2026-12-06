@@ -13,8 +13,8 @@ permissions:
 
 model: copilot/mai-code-1.1-flash
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 max-tool-denials: 3
 imports:
   - shared/reporting.md

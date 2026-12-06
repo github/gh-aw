@@ -17,7 +17,7 @@ permissions:
 
 model: router/economy
 engine:
-  id: claude
+  id: pi
   model-provider: github
 imports:
   - shared/otlp.md

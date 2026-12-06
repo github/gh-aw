@@ -13,7 +13,7 @@ permissions:
 
 
 engine:
-  id: claude
+  id: pi
   model-provider: github
 tools:
   cli-proxy: true

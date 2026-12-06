@@ -16,7 +16,7 @@ permissions:
 tracker-id: lint-monster
 model: openai/gpt-6-luna
 engine:
-  id: codex
+  id: pi
   model-provider: openai
 strict: true
 concurrency:

@@ -38,7 +38,7 @@ safe-outputs:
 description: Targeted scan of user-facing aspects to improve clarity, usability, and professionalism in enterprise software context
 emoji: ✨
 engine:
-  id: claude
+  id: pi
   model-provider: github
 name: Delight
 pre-agent-steps:

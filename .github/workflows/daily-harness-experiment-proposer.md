@@ -18,7 +18,8 @@ permissions:
   discussions: read
 
 engine:
-  id: claude
+  id: pi
+  model-provider: anthropic
 strict: true
 max-turns: 40
 max-ai-credits: 2000

@@ -18,7 +18,8 @@ permissions:
   issues: read
   copilot-requests: write
 engine:
-  id: codex
+  id: pi
+  model-provider: openai
 model: openai/gpt-6-luna
 imports:
   - uses: shared/pr-review-base.md

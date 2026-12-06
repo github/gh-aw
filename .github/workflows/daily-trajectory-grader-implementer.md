@@ -24,8 +24,8 @@ permissions:
   pull-requests: read
 
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 skip-if-decision:
   - >-
     Does @/tmp/gh-aw/agent/trajectory-grader-selection.txt report

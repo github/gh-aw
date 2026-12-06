@@ -14,7 +14,7 @@ permissions:
   copilot-requests: write
 tracker-id: api-consumption-report-daily
 engine:
-  id: codex
+  id: pi
   model-provider: github
 tools:
   cache-memory: true

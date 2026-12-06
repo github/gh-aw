@@ -18,7 +18,7 @@ model: router/economy
 model-routing:
   learning: observe
 engine:
-  id: claude
+  id: pi
   model-provider: github
 strict: true
 runtimes:

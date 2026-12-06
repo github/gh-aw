@@ -29,8 +29,8 @@ safe-outputs:
 description: Daily optimizer that reconciles compiler threat coverage with W3C specification-driven detection rules
 emoji: 🔒
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 max-tool-denials: 3
 name: Daily Compiler Threat Spec Optimizer
 strict: true

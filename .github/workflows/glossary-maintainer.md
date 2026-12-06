@@ -16,7 +16,8 @@ permissions:
   actions: read
 
 engine:
-  id: copilot
+  id: pi
+  model-provider: github
   agent: technical-doc-writer
 
 skip-if-decision:

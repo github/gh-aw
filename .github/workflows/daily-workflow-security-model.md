@@ -1,7 +1,7 @@
 ---
 name: Daily Workflow Security Model
 engine:
-  id: codex
+  id: pi
   model-provider: github
 description: Model-check and refine the compiled-workflow TLA+ security architecture, preserving concrete counterexamples.
 on:

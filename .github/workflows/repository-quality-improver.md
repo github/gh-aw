@@ -18,7 +18,7 @@ permissions:
   issues: read
   pull-requests: read
 engine:
-  id: codex
+  id: pi
   model-provider: github
 network:
   allowed:

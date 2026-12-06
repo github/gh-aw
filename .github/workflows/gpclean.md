@@ -58,7 +58,7 @@ experiments:
 
 model: router/economy
 engine:
-  id: codex
+  id: pi
   model-provider: github
 strict: false
 

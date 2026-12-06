@@ -29,7 +29,7 @@ permissions:
 # AI engine configuration
 model: copilot/gpt-5.6-sol
 engine:
-  id: codex
+  id: pi
   model-provider: github
 
 # Import shared reporting guidelines

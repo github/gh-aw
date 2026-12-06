@@ -284,6 +284,16 @@ func TestRoutingLearningObserveWithoutRepoMemory(t *testing.T) {
 	assert.NotContains(t, agentPerms, "actions", "queued observe does not need actions: read")
 }
 
+func TestRoutingLearningObserveOnPiEngine(t *testing.T) {
+	source := "---\non: workflow_dispatch\npermissions:\n  issues: read\nengine:\n  id: pi\n  model-provider: github\nmodel: router\nmodel-routing:\n  learning: observe\nsafe-outputs:\n  noop:\n---\nTriage the newest issue.\n"
+	compiled := compileRoutingLearning(t, source, "", nil)
+	require.NoError(t, compiled.err)
+	require.Equal(t, "observe", compiled.data.RoutingLearningMode)
+	jobs := lockJobs(t, compiled.lock)
+	require.Contains(t, jobs, pushRoutingHistoryJobName)
+	assert.Contains(t, compiled.lock, `GH_AW_ROUTING_ENGINE: "pi"`)
+}
+
 func TestRoutingLearningRejectsUnsupportedSyntax(t *testing.T) {
 	for _, tt := range []struct{ config, diagnostic string }{
 		{"adaptive-routing: observe", "Unknown property: adaptive-routing"},
