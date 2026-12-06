@@ -27,7 +27,7 @@ features:
 
 Set `AW_SYSTEM_PROMPT_MODE` to `lazy` for the experimental runs. After the initial compilation, changing the variable does not change the lock file. Invalid literals fail compilation; an expression that resolves to anything other than `eager` or `lazy` fails setup.
 
-Lazy is experimental and currently limited to the pinned bare Pi CLI with standard Docker AWF settings and XPIA enabled. Inline sub-agents and inline skills, including those from imports, are supported. External `skills:` references, custom setup, engine extensions, and custom mounts are unsupported. Setup stops rather than running with unverified isolation. Workflows that omit the feature still use the legacy eager assembly path.
+Lazy is experimental and currently limited to the pinned bare Pi CLI with standard Docker AWF settings and XPIA enabled. Inline sub-agents, inline skills (including imports), and [individually pinned Pi skills](/gh-aw/reference/engines/pi/#bare-mode-bare) are supported. Custom setup, engine extensions, and custom mounts remain unsupported. The compiler recognizes the exact reviewed PR-diff prefetch step used by the Matt Pocock reviewer; modified or additional pre-agent steps are not eligible. Setup stops rather than running with unverified isolation. Workflows that omit the feature still use the legacy eager assembly path.
 
 ### Rendering and isolation
 

@@ -9,7 +9,7 @@ const { canonicalProviderName } = require("./provider_names.cjs");
 const { writeSecureOutput } = require("./convert_gateway_config_shared.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { INLINE_SKILL_MANIFEST, resolveWorkflowSkillPaths, writeWorkflowSkillArgs } = require("./pi_workflow_skills.cjs");
-const { lazyPiSkillPaths, resolveInstalledMode, verifySystemPrompt } = require("./system_prompt_skills.cjs");
+const { protectedPiSkillPaths, usesProtectedPiSkills, resolveInstalledMode, verifySystemPrompt } = require("./system_prompt_skills.cjs");
 const { openPiDurableSession } = require("./durable_native_session.cjs");
 const PI_MAX_EFFORT_MIN_VERSION = require("./model_routing_engines.json").engines.pi.effort_min_versions.max;
 
@@ -244,8 +244,9 @@ function resolvePiMainThinkingLevel(options) {
 function preparePiRuntime(config = parsePiConfig()) {
   const bare = process.env.GH_AW_PI_BARE === "true";
   const lazy = process.env.GH_AW_SYSTEM_PROMPT_MODE !== undefined && resolveInstalledMode(process.env) === "lazy";
-  if (lazy && !bare) throw new Error("Lazy system prompts require Pi bare mode");
-  const lazySkills = lazy ? lazyPiSkillPaths(process.env) : [];
+  const protectedSkillsEnabled = usesProtectedPiSkills(process.env);
+  if (protectedSkillsEnabled && !bare) throw new Error("Protected Pi skills require Pi bare mode");
+  const protectedSkills = protectedSkillsEnabled ? protectedPiSkillPaths(process.env) : null;
   if (lazy) verifySystemPrompt(process.env);
   const durableSession = openPiDurableSession();
   const agentDir = process.env.PI_CODING_AGENT_DIR || DEFAULT_AGENT_DIR;
@@ -302,16 +303,16 @@ function preparePiRuntime(config = parsePiConfig()) {
   }
   writeSecureOutput(path.join(agentDir, "mcp.json"), JSON.stringify(gateway, null, 2));
 
-  stagePiArtifacts(agentDir);
-  // Bare mode disables skill discovery; explicitly load only the inline skills activation staged.
-  const skillPaths = lazy ? lazySkills : bare ? resolveWorkflowSkillPaths(agentDir) : [];
+  stagePiArtifacts(agentDir, protectedSkillsEnabled);
+  // Bare mode disables discovery; load only explicitly selected skills.
+  const skillPaths = protectedSkills ?? (bare ? resolveWorkflowSkillPaths(agentDir) : []);
   writeWorkflowSkillArgs(agentDir, skillPaths);
   return { agentDir, settings, config, routingSelection, tierSelection: routed ? null : persistedSelection, skillPaths, durableSession };
 }
 
-/** @param {string} agentDir */
-function stagePiArtifacts(agentDir) {
-  for (const kind of ["skills", "agents"]) {
+/** @param {string} agentDir @param {boolean} [protectedSkills] */
+function stagePiArtifacts(agentDir, protectedSkills = false) {
+  for (const kind of protectedSkills ? ["agents"] : ["skills", "agents"]) {
     const source = path.join(process.env.GH_AW_PI_STAGING_DIR || "/tmp/gh-aw/.pi", kind);
     if (fs.existsSync(source)) fs.cpSync(source, path.join(agentDir, kind), { recursive: true, dereference: false, filter: src => path.basename(src) !== INLINE_SKILL_MANIFEST });
   }

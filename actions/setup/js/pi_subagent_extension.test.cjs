@@ -110,7 +110,7 @@ describe("Pi managed delegation", () => {
     expect(args.slice(0, 8)).toEqual(["--print", "--mode", "json", "--no-session", "--no-approve", "--no-skills", "--skill", skillPath]);
   });
 
-  it("gives bare Pi and its lazy child the same protected skills without trusting the mutable args list after launch", async () => {
+  it.each(["lazy", "eager"])("gives the %s parent and child the same protected workflow skills without trusting the mutable args list", async mode => {
     const runnerTemp = fs.realpathSync(dir);
     const mounted = path.join(runnerTemp, "gh-aw");
     const bundle = path.join(mounted, "trusted-system-prompt");
@@ -118,15 +118,18 @@ describe("Pi managed delegation", () => {
     fs.mkdirSync(workflow, { recursive: true });
     const skill = { name: "aw-xpia", content: "---\nname: aw-xpia\n---\nTrust boundary." };
     const systemPrompt = "Lazy system guidance.";
-    const manifestDigest = writeBundle(bundle, { mode: "lazy", content: systemPrompt, skills: [skill] });
-    const systemPath = path.join(bundle, "system-prompt.md");
+    const manifestDigest = mode === "lazy" ? writeBundle(bundle, { mode, content: systemPrompt, skills: [skill] }) : undefined;
+    const systemPath = mode === "lazy" ? path.join(bundle, "system-prompt.md") : path.join(dir, "eager-system.md");
+    if (mode === "eager") fs.writeFileSync(systemPath, systemPrompt);
     const workflowSkill = path.join(workflow, "SKILL.md");
     const awSkill = path.join(bundle, "skills/aw-xpia/SKILL.md");
+    const skills = mode === "lazy" ? [awSkill, workflowSkill] : [workflowSkill];
     fs.writeFileSync(workflowSkill, "Reporting instructions.");
     vi.stubEnv("RUNNER_TEMP", runnerTemp);
     vi.stubEnv("GH_AW_PI_BARE", "true");
     vi.stubEnv("GH_AW_PI_STAGING_DIR", path.join(dir, "staging"));
-    vi.stubEnv("GH_AW_SYSTEM_PROMPT_MODE", "lazy");
+    vi.stubEnv("GH_AW_SYSTEM_PROMPT_MODE", mode);
+    vi.stubEnv("GH_AW_PI_PROTECTED_WORKFLOW_SKILLS", "true");
     vi.stubEnv("GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", manifestDigest);
     vi.stubEnv("GH_AW_PI_SYSTEM_PROMPT", systemPath);
     vi.stubEnv("GH_AW_PI_SUBAGENT_ARGS", '["--no-skills"]');
@@ -140,20 +143,22 @@ describe("Pi managed delegation", () => {
     vi.spyOn(fs, "accessSync").mockImplementation(() => {
       throw Object.assign(new Error("Read-only fixture"), { code: "EROFS" });
     });
-    expect(preparePiRuntime({}).skillPaths).toEqual([awSkill, workflowSkill]);
+    expect(preparePiRuntime({}).skillPaths).toEqual(skills);
     fs.writeFileSync(path.join(dir, "workflow-skill-args"), "--skill\n/untrusted/aw-xpia/SKILL.md\n");
     const launch = launcher();
     const capture = (...args) => {
       const childPrompt = args[1].at(-1);
       expect(fs.readFileSync(childPrompt, "utf8")).toContain(`${systemPrompt}\n\n${agent.prompt}`);
-      expect(args[1].slice(0, 5)).toEqual(["--no-skills", "--skill", awSkill, "--skill", workflowSkill]);
+      expect(args[1].slice(0, 1 + 2 * skills.length)).toEqual(["--no-skills", ...skills.flatMap(skillPath => ["--skill", skillPath])]);
       return launch(...args);
     };
     await runPiSubagent(agent, "Format the report.", { cwd: dir }, undefined, capture, path.join(dir, "pi"));
     expect(launch).toHaveBeenCalledOnce();
-    fs.unlinkSync(awSkill);
-    fs.writeFileSync(awSkill, "Changed AW guidance.");
-    expect(() => subagentArgs(agent, systemPath)).toThrow("AW system skill integrity mismatch");
+    if (mode === "lazy") {
+      fs.unlinkSync(awSkill);
+      fs.writeFileSync(awSkill, "Changed AW guidance.");
+      expect(() => subagentArgs(agent, systemPath)).toThrow("AW system skill integrity mismatch");
+    }
   });
 
   it("returns the child's answer and records alias and concrete model attribution", async () => {

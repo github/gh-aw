@@ -296,6 +296,9 @@ func (c *Compiler) addActivationSingleSkillInstallStep(ctx *activationJobBuildCo
 	ctx.steps = append(ctx.steps, formatYAMLEnv("          ", "GH_AW_SKILL_DIR", skillDir))
 	ctx.steps = append(ctx.steps, formatYAMLEnv("          ", "GH_AW_SKILL_INSTALL_INDEX", strconv.Itoa(stepNumber)))
 	ctx.steps = append(ctx.steps, formatYAMLEnv("          ", "GH_AW_FRONTMATTER_SKILLS", skillRef.Skill))
+	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data) {
+		ctx.steps = append(ctx.steps, formatYAMLEnv("          ", "GH_AW_REQUIRE_SKILL_INSTALL", "true"))
+	}
 	ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", ctx.data)))
 	ctx.steps = append(ctx.steps, "        with:\n")
 	ctx.steps = append(ctx.steps, "          script: |\n")

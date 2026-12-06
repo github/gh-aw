@@ -6,6 +6,7 @@ const path = require("node:path");
 const { digest, skillName } = require("./system_prompt.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { resolveWorkflowSkillPaths, SKILL_NAME_RE } = require("./pi_workflow_skills.cjs");
+const { markdownMetadataBlocks } = require("./markdown_metadata.cjs");
 
 const HANDOFF_DIR = "/tmp/gh-aw/system-prompt-handoff";
 const PROTECTED_SUBDIR = "gh-aw/trusted-system-prompt";
@@ -108,8 +109,8 @@ function protectedDirectory(env) {
   return path.join(temp, PROTECTED_SUBDIR);
 }
 
-/** @param {NodeJS.ProcessEnv} env @param {string} [source] */
-function installBundle(env, source = HANDOFF_DIR) {
+/** @param {NodeJS.ProcessEnv} env */
+function checkedInstallDirectory(env) {
   const directory = protectedDirectory(env);
   const parent = path.dirname(directory);
   if (!env.GITHUB_WORKSPACE) throw new Error("Lazy system prompt setup requires GITHUB_WORKSPACE");
@@ -118,6 +119,12 @@ function installBundle(env, source = HANDOFF_DIR) {
   if (fs.realpathSync(parent) !== parent || inside(workspace, parent) || inside("/tmp/gh-aw", parent)) {
     throw new Error("Lazy system prompt storage must be outside the worktree and writable runtime mounts");
   }
+  return directory;
+}
+
+/** @param {NodeJS.ProcessEnv} env @param {string} [source] */
+function installBundle(env, source = HANDOFF_DIR) {
+  const directory = checkedInstallDirectory(env);
   const expected = env.GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256 ?? "";
   if (!/^[a-f0-9]{64}$/.test(expected)) throw new Error("Missing or invalid activation system prompt manifest digest");
   verifyBundle(source, expected);
@@ -143,17 +150,67 @@ function installedWorkflowSkillPaths(directory) {
     .sort();
 }
 
+/** @param {string} source @param {string} destination */
+function copySkillPackage(source, destination) {
+  assertPlain(source, true);
+  fs.mkdirSync(destination, { mode: 0o700 });
+  for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
+    const file = path.join(source, entry.name);
+    const target = path.join(destination, entry.name);
+    if (entry.isDirectory()) copySkillPackage(file, target);
+    else {
+      assertPlain(file);
+      fs.copyFileSync(file, target, fs.constants.COPYFILE_EXCL);
+    }
+  }
+}
+
 /**
- * Snapshot only activation-declared skills, separately from AW guidance. Pi
- * requires a description even for --skill; use fixed metadata, not skill text.
+ * Accept only the supported scalar fields, then write an unambiguous Pi header
+ * so the installed package cannot register under another skill's identity.
+ * @param {string} name @param {string} content
+ */
+function pinnedSkillContent(name, content) {
+  const header = markdownMetadataBlocks(content, true)[0];
+  if (!header || header.start !== 0) throw new Error(`Missing frontmatter for pinned Pi skill: ${name}`);
+  const fields = new Map();
+  for (const line of header.source.split(/\r?\n/)) {
+    const field = /^(name|description|disable-model-invocation): +([^\s].*)$/.exec(line);
+    if (!field || fields.has(field[1])) throw new Error(`Unsupported frontmatter for pinned Pi skill: ${name}`);
+    fields.set(field[1], field[2].trimEnd());
+  }
+  const description = fields.get("description");
+  const disabled = fields.get("disable-model-invocation");
+  if (fields.get("name") !== name || !description || (disabled !== undefined && disabled !== "true" && disabled !== "false")) {
+    throw new Error(`Invalid name, description or invocation setting for pinned Pi skill: ${name}`);
+  }
+  return `---\n${JSON.stringify({ name, description, ...(disabled !== undefined ? { "disable-model-invocation": disabled === "true" } : {}) })}\n---${content.slice(header.end)}`;
+}
+
+/** @param {string | undefined} raw */
+function pinnedSkillNames(raw) {
+  if (raw === undefined) return [];
+  const names = JSON.parse(raw);
+  if (!Array.isArray(names) || names.some(name => typeof name !== "string" || !/^[a-z][a-z0-9-]{0,63}$/.test(name) || name.startsWith("aw-")) || new Set(names).size !== names.length) {
+    throw new Error("Invalid pinned Pi skill names");
+  }
+  return /** @type {string[]} */ names;
+}
+
+/**
+ * Snapshot only activation-declared skills, separately from AW guidance.
  * @param {string} directory
  * @param {string} [staging]
+ * @param {string[]} [pinned]
  */
-function installWorkflowSkills(directory, staging = PI_STAGING_DIR) {
+function installWorkflowSkills(directory, staging = PI_STAGING_DIR, pinned = []) {
+  if (fs.realpathSync(path.dirname(directory)) !== path.dirname(directory)) throw new Error("Pi workflow skill storage has a symlinked parent");
+  const inline = resolveWorkflowSkillPaths(staging, staging, true);
   fs.mkdirSync(directory, { mode: 0o700 });
-  for (const source of resolveWorkflowSkillPaths(staging, staging, true)) {
+  for (const source of inline) {
     const name = path.basename(path.dirname(source));
     if (name.startsWith("aw-")) throw new Error("Pi workflow skill names beginning with aw- are reserved for AW");
+    if (pinned.includes(name)) throw new Error(`Inline Pi skill conflicts with pinned skill: ${name}`);
     if (fs.realpathSync(source) !== source) throw new Error("Staged Pi workflow skill has a symlinked parent");
     assertPlain(source);
     const folder = path.join(directory, name);
@@ -161,16 +218,28 @@ function installWorkflowSkills(directory, staging = PI_STAGING_DIR) {
     const metadata = { name, description: `Workflow instructions for ${name}. Use when directed by the workflow or delegated task.` };
     fs.writeFileSync(path.join(folder, "SKILL.md"), `---\n${JSON.stringify(metadata)}\n---\n${fs.readFileSync(source, "utf8")}`, { flag: "wx", mode: 0o444 });
   }
+  for (const name of pinned) {
+    const source = path.join(staging, "skills", name);
+    const entry = path.join(source, "SKILL.md");
+    if (!fs.lstatSync(entry, { throwIfNoEntry: false })?.isFile()) throw new Error(`Missing or invalid staged pinned Pi skill: ${name}`);
+    if (fs.realpathSync(entry) !== entry) throw new Error(`Pinned Pi skill has a symlinked path: ${name}`);
+    assertPlain(entry);
+    const content = pinnedSkillContent(name, fs.readFileSync(entry, "utf8"));
+    const folder = path.join(directory, name);
+    copySkillPackage(source, folder);
+    fs.writeFileSync(path.join(folder, "SKILL.md"), content);
+  }
 }
 
 /** @param {NodeJS.ProcessEnv} env */
-function lazyPiSkillPaths(env) {
+function protectedPiSkillPaths(env) {
   const directory = protectedDirectory(env);
   const workflowDirectory = path.join(path.dirname(directory), WORKFLOW_SKILLS_SUBDIR);
+  const lazy = resolveInstalledMode(env) === "lazy";
   const mountInfo = fs.readFileSync("/proc/self/mountinfo", "utf8");
-  assertReadOnlyMount(directory, mountInfo);
   // Both trees share the same checked parent, but neither may have nested mounts.
   assertReadOnlyMount(workflowDirectory, mountInfo);
+  if (lazy) assertReadOnlyMount(directory, mountInfo);
   const capabilities = /^CapBnd:\s+([0-9a-f]+)$/m.exec(fs.readFileSync("/proc/self/status", "utf8"));
   if (!capabilities || BigInt("0x" + capabilities[1]) & (1n << 21n)) {
     throw new Error("Lazy system prompts require a sandbox without CAP_SYS_ADMIN");
@@ -186,8 +255,13 @@ function lazyPiSkillPaths(env) {
     }
     throw new Error("Lazy system prompt storage has a writable mount ancestor");
   }
-  const trusted = verifyBundle(directory, env.GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256 ?? "").map(({ name }) => path.join(directory, "skills", name, "SKILL.md"));
+  const trusted = lazy ? verifyBundle(directory, env.GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256 ?? "").map(({ name }) => path.join(directory, "skills", name, "SKILL.md")) : [];
   return [...trusted, ...installedWorkflowSkillPaths(workflowDirectory)];
+}
+
+/** @param {NodeJS.ProcessEnv} env */
+function usesProtectedPiSkills(env) {
+  return env.GH_AW_SYSTEM_PROMPT_MODE === "lazy" || env.GH_AW_PI_PROTECTED_WORKFLOW_SKILLS === "true";
 }
 
 /** @param {NodeJS.ProcessEnv} env */
@@ -208,15 +282,19 @@ function recordSystemPrompt(mode, file = "/tmp/gh-aw/aw_info.json") {
 
 /** @param {string} operation @param {NodeJS.ProcessEnv} env */
 function main(operation, env = process.env) {
-  if (resolveInstalledMode(env) !== "lazy") return;
-  const directory = protectedDirectory(env);
+  const lazy = resolveInstalledMode(env) === "lazy";
+  const pinned = pinnedSkillNames(env.GH_AW_PI_PINNED_SKILL_NAMES);
+  if (!lazy && pinned.length === 0) return;
+  const directory = checkedInstallDirectory(env);
   const workflowDirectory = path.join(path.dirname(directory), WORKFLOW_SKILLS_SUBDIR);
   if (operation === "install") {
-    installBundle(env);
-    installWorkflowSkills(workflowDirectory);
+    if (lazy) installBundle(env);
+    installWorkflowSkills(workflowDirectory, PI_STAGING_DIR, pinned);
   } else if (operation === "verify-clean") {
-    verifyBundle(directory, env.GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256 ?? "");
-    fs.rmSync(directory, { recursive: true });
+    if (lazy) {
+      verifyBundle(directory, env.GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256 ?? "");
+      fs.rmSync(directory, { recursive: true });
+    }
     fs.rmSync(workflowDirectory, { recursive: true });
   } else {
     throw new Error("Unknown AW system prompt skill operation");
@@ -239,4 +317,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { HANDOFF_DIR, ISOLATION, writeBundle, verifyBundle, installBundle, installWorkflowSkills, lazyPiSkillPaths, resolveInstalledMode, verifySystemPrompt, assertReadOnlyMount, recordSystemPrompt };
+module.exports = { HANDOFF_DIR, ISOLATION, writeBundle, verifyBundle, installBundle, installWorkflowSkills, protectedPiSkillPaths, usesProtectedPiSkills, resolveInstalledMode, verifySystemPrompt, assertReadOnlyMount, recordSystemPrompt };

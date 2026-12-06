@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -74,4 +75,62 @@ func TestSystemPromptModeRejectsInvalidLiteral(t *testing.T) {
 	require.ErrorContains(t, err, "system-prompt")
 	_, err = os.Stat(strings.TrimSuffix(workflowPath, ".md") + ".lock.yml")
 	require.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestCompileSystemPromptWithPinnedSkillsAndPrefetch(t *testing.T) {
+	workflowPath := setupBareInlineSkillRepo(t, "pinned-system-prompt", `---
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: read
+engine:
+  id: pi
+  bare: true
+features:
+  system-prompt: lazy
+imports:
+  - shared/pr-diff-data-fetch.md
+skills:
+  - owner/skills/tdd@`+strings.Repeat("a", 40)+`
+---
+
+Review the pull request.
+`)
+	prefetch, err := os.ReadFile("../../.github/workflows/shared/pr-diff-data-fetch.md")
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(workflowPath), "shared/pr-diff-data-fetch.md"), prefetch, 0o644))
+	lock, data := compileBareInlineSkillWorkflow(t, workflowPath)
+	require.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_ISOLATION: pi-bare-awf-docker")
+	assert.Contains(t, lock, `GH_AW_REQUIRE_SKILL_INSTALL: "true"`)
+	assert.Contains(t, lock, `GH_AW_PI_PINNED_SKILL_NAMES: "[\"tdd\"]"`)
+	assert.Contains(t, lock, `GH_AW_PI_PROTECTED_WORKFLOW_SKILLS: "true"`)
+	prefetchIndex := strings.Index(lock, "name: Pre-fetch PR diff and review comments")
+	installIndex := strings.Index(lock, `system_prompt_skills.cjs" install`)
+	engineIndex := strings.Index(lock, "id: agentic_execution")
+	assert.True(t, prefetchIndex >= 0 && prefetchIndex < installIndex && installIndex < engineIndex, "prefetch and verified skill setup must run before Pi")
+
+	require.NotEmpty(t, data.PreAgentSteps)
+	for _, change := range []struct{ old, replacement string }{
+		{"mkdir -p", "mkdir -v -p"},
+		{"github.token", "secrets.ALTERNATE_TOKEN"},
+		{"2000", "3000"},
+	} {
+		mutated := strings.Replace(data.PreAgentSteps, change.old, change.replacement, 1)
+		require.NotEqual(t, data.PreAgentSteps, mutated)
+		assert.False(t, lazyPreAgentStepsSupported(mutated))
+	}
+}
+
+func TestLazyPinnedSkillNamesRejectsAmbiguousPackages(t *testing.T) {
+	sha := "@" + strings.Repeat("a", 40)
+	for _, refs := range [][]string{
+		{"./skills/tdd"},
+		{"owner/repo/tdd@main"},
+		{"owner/repo" + sha},
+		{"owner/repo/aw-xpia" + sha},
+		{"owner/repo/tdd" + sha, "another/repo/tdd" + sha},
+	} {
+		_, ok := lazyPinnedSkillNames(&WorkflowData{Skills: refs})
+		assert.False(t, ok, "%v", refs)
+	}
 }

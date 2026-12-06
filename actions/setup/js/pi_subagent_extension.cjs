@@ -10,7 +10,7 @@ const { spawn } = require("node:child_process");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { sanitizeProviderErrorMessage } = require("./pi_provider_error.cjs");
 const { readWorkflowSkillArgs, skillArgs } = require("./pi_workflow_skills.cjs");
-const { lazyPiSkillPaths } = require("./system_prompt_skills.cjs");
+const { protectedPiSkillPaths, usesProtectedPiSkills } = require("./system_prompt_skills.cjs");
 const { resolvePiExecutable } = require("./pi_runtime.cjs");
 const { piChildContextBoundary } = require("./pi_context.cjs");
 const maxPendingRecordLength = 16 * 1024 * 1024; // UTF-16 code units, including the record terminator.
@@ -30,7 +30,7 @@ function subagentArgs(agent, promptPath) {
   }
   if (!Array.isArray(inherited) || inherited.some(arg => typeof arg !== "string")) throw new Error("Invalid Pi sub-agent arguments");
   // Resolve lazy registrations from the read-only mount, not the runtime args file.
-  const skills = process.env.GH_AW_SYSTEM_PROMPT_MODE === "lazy" ? skillArgs(lazyPiSkillPaths(process.env)) : readWorkflowSkillArgs();
+  const skills = usesProtectedPiSkills(process.env) ? skillArgs(protectedPiSkillPaths(process.env)) : readWorkflowSkillArgs();
   const args = [...inherited, ...skills, "--no-extensions", "--model", agent.model];
   const actionsDir = process.env.RUNNER_TEMP ? path.join(process.env.RUNNER_TEMP, "gh-aw/actions") : __dirname;
   for (const file of ["pi_provider.cjs", "pi_steering_extension.cjs", "pi_tool_policy.cjs"]) args.push("--extension", path.join(actionsDir, file));

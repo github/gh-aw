@@ -44,13 +44,17 @@ Pi's OpenAI-compatible requests omit `uniqueItems` from provider-facing function
 | `engine.driver: pi_agent_core_driver.cjs` | Uses the full coding-agent SDK session layer, including tools, resources, compaction, and retries. |
 | `engine.driver: pi_rpc_driver.cjs` | Runs a headless RPC subprocess through Pi's RPC client. |
 
-In bare mode, ambient repository and user skills are not discovered. Inline skills (`## skill:` blocks) that activation extracts from the workflow, its imports, or runtime imports remain available: before Pi starts, gh-aw reads the list of skills activation extracted and passes one explicit `--skill /tmp/gh-aw/pi-agent-dir/skills/<name>/SKILL.md` per skill to the CLI, sub-agents, and the SDK and RPC drivers. Workflows without inline skills get no `--skill` arguments.
-
 Project-local executable resources remain untrusted by default. Workflow-installed packages and activation-installed skills use the managed agent directory. Model catalog metadata preserves thinking, vision, token limits, pricing, and cache lifetimes through gateway routing. Workflow system instructions remain separate from user instructions so compaction does not summarize them away.
 
 When AWF `/reflect` completes model discovery and reports reasoning-effort support for the selected provider and model, Pi uses that capability information instead of model-name exceptions. If discovery is incomplete or reflection does not report reasoning capability data, Pi retains the model catalog or `engine.config.model` reasoning setting. Missing effort fields alone do not disable reasoning.
 
 Custom executables without the npm SDK must supply complete model metadata (`reasoning`, `input`, `contextWindow`, and `maxTokens`) in `engine.config.model`.
+
+### Bare Mode (`bare`)
+
+In bare mode, ambient repository and user skills are not discovered. Inline skills (`## skill:` blocks) that activation extracts from the workflow, its imports, or runtime imports remain available through explicit `--skill` paths passed to the CLI, sub-agents, and the SDK and RPC drivers.
+
+On the managed bare CLI with a [system prompt mode](/gh-aw/reference/feature-flags/#system-prompt-mode-featuressystem-prompt) configured and lazy isolation supported, `skills:` also accepts individual `owner/repo/name@<full-commit-sha>` packages. Names must be unique lowercase letters, numbers, or hyphens, start with a letter, and cannot begin with `aw-`. The package's `SKILL.md` must declare the matching name and a single-line description; its only optional header field is `disable-model-invocation: true` or `false`. Setup keeps package-relative assets, rejects links and missing skills, and registers the packages in read-only storage for the parent and sub-agents in both modes.
 
 The integration runs Pi headlessly; terminal UI controls, interactive authentication, and `/share` uploads are not workflow outputs. Native provider fixes, prompt-cache behavior, model switching, codemode worker limits, and session tool restoration come from the installed Pi release. The `kimi-coding` provider uses Chat Completions in v1.3.0; custom native base URLs must include `/v1`. Sandboxed custom routes still require a compatible AWF endpoint.
 

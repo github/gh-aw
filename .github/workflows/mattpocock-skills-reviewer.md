@@ -10,8 +10,10 @@ model: router/economy
 engine:
   id: pi
   model-provider: github
+  bare: true
 features:
   gh-aw-detection: true
+  system-prompt: ${{ vars.AW_SYSTEM_PROMPT_MODE || 'lazy' }}
 max-tool-denials: 5
 
 network:
@@ -88,10 +90,7 @@ Repository: ${{ github.repository }} · PR: #${{ github.event.pull_request.numbe
 
 Use only pre-fetched PR data; never call GitHub tools for PR data, including GitHub MCP, `gh pr diff`, `gh pr view`, or `get_review_comments`. Read `pr-meta.json`, `pr-diff.patch`, and `pr-review-comments.json` from `/tmp/gh-aw/agent/`. Use existing comments to avoid duplicates. The patch omits locks and generated/build artifacts. At the 2,000-line prefetch cap or above, assume possible truncation, prioritize high-impact files, and disclose missing context.
 
-List the pinned Matt Pocock skills in Pi's managed skills directory; read their files only if `review-guidance` is insufficient:
-```bash
-find "${PI_CODING_AGENT_DIR}/skills" -name "SKILL.md" | head -30
-```
+Pi registers the five pinned Matt Pocock skills by name. Read their `SKILL.md` files only if `review-guidance` is insufficient.
 
 Invoke `pr-triage` with the managed `subagent` tool. Require a JSON object with a listed `change_type`, arrays for `recommended_skills` and `key_signals`, and a `high_impact_files` array of objects with `path` and `reason`. Use all four fields. On errors, timeouts, empty output, or invalid JSON or fields, continue via `triage-fallback`; never abort or retry more than once.
 

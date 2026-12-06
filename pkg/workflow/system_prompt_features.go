@@ -1,17 +1,60 @@
 package workflow
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/goccy/go-yaml"
 )
 
 const systemPromptFeature = "system-prompt"
 const systemPromptAgentMode = "${{ needs.activation.outputs.system_prompt_mode }}"
 const systemPromptManifestDigest = "${{ needs.activation.outputs.system_prompt_manifest_sha256 }}"
+const piPinnedSkillsEnv = "GH_AW_PI_PINNED_SKILL_NAMES"
+const piProtectedWorkflowSkillsEnv = "GH_AW_PI_PROTECTED_WORKFLOW_SKILLS"
+
+var lazyPinnedSkillName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
+
+// Only individual, immutable skill packages have a known registration name.
+func lazyPinnedSkillNames(data *WorkflowData) ([]string, bool) {
+	names := []string{}
+	for _, reference := range activationSkillReferences(data) {
+		spec := parseSkillRefSpec(reference.Skill)
+		parts := strings.Split(spec.repoPath, "/")
+		if !spec.isFullSHA || len(parts) != 3 {
+			return nil, false
+		}
+		name := parts[2]
+		if !lazyPinnedSkillName.MatchString(name) || strings.HasPrefix(name, "aw-") || slices.Contains(names, name) {
+			return nil, false
+		}
+		names = append(names, name)
+	}
+	return names, true
+}
+
+// Allow only the exact reviewed PR prefetch step, including its event bindings
+// and read token. Changes to the shared import must be reviewed before admission.
+func lazyPreAgentStepsSupported(steps string) bool {
+	if steps == "" {
+		return true
+	}
+	var parsed struct {
+		Steps []map[string]any `yaml:"pre-agent-steps"`
+	}
+	if err := yaml.Unmarshal([]byte(steps), &parsed); err != nil || len(parsed.Steps) != 1 {
+		return false
+	}
+	canonical, err := json.Marshal(parsed.Steps[0])
+	return err == nil && fmt.Sprintf("%x", sha256.Sum256(canonical)) == "7d015f0d4b05ee9d1f3b63a528c1c245252ab839b0cf77e2239a1404e484da6b"
+}
 
 func systemPromptMode(data *WorkflowData) string {
 	mode, _ := data.Features[systemPromptFeature].(string)
@@ -38,11 +81,13 @@ func lazySystemPromptSupported(data *WorkflowData) bool {
 		(engine.Version != "" && engine.Version != string(constants.DefaultPiVersion)) ||
 		len(engine.Args) != 0 || len(engine.Env) != 0 || len(engine.Extensions) != 0 ||
 		len(data.Plugins) != 0 || len(data.AmbientFolders) != 0 || enclavesEnabled(data) ||
-		data.PreSteps != "" || data.CustomSteps != "" || data.PreAgentSteps != "" || data.PostSteps != "" ||
-		len(data.Skills) != 0 || len(data.SkillReferences) != 0 ||
+		data.PreSteps != "" || data.CustomSteps != "" || !lazyPreAgentStepsSupported(data.PreAgentSteps) || data.PostSteps != "" ||
 		data.UseSamples || data.IsDetectionRun || !isFirewallEnabled(data) || isArcDindTopology(data) ||
 		getSandboxRuntimeProfile(data).Runtime != AgentRuntimeDocker ||
 		isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) {
+		return false
+	}
+	if _, ok := lazyPinnedSkillNames(data); !ok {
 		return false
 	}
 	if len(collectMCPServerConfiguredMounts(data.Tools)) != 0 || IsMCPScriptsEnabled(data.MCPScripts) {
@@ -164,7 +209,7 @@ func systemPromptMemoryFeatures(data *WorkflowData) map[string]any {
 	return features
 }
 
-func generateSystemPromptSkillStep(yaml *strings.Builder, operation string) {
+func generateSystemPromptSkillStep(yaml *strings.Builder, pinnedSkills []string, operation string) {
 	if operation == "install" {
 		yaml.WriteString("      - name: Install trusted system prompt skills\n")
 		yaml.WriteString("        id: install-system-prompt-skills\n")
@@ -175,6 +220,10 @@ func generateSystemPromptSkillStep(yaml *strings.Builder, operation string) {
 	yaml.WriteString("        env:\n")
 	writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MODE", systemPromptAgentMode)
 	writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", systemPromptManifestDigest)
+	if len(pinnedSkills) > 0 {
+		encoded, _ := json.Marshal(pinnedSkills) //nolint:jsonmarshalignoredeerror // A string slice always marshals.
+		writeYAMLEnv(yaml, "          ", piPinnedSkillsEnv, string(encoded))
+	}
 	yaml.WriteString("        run: node \"${RUNNER_TEMP}/gh-aw/actions/system_prompt_skills.cjs\" " + operation + "\n")
 }
 

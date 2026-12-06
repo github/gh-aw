@@ -214,6 +214,9 @@ func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *Wor
 					step = slices.Insert(step, envIndex+1,
 						strings.TrimSuffix(formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MODE", systemPromptAgentMode), "\n"),
 						strings.TrimSuffix(formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", systemPromptManifestDigest), "\n"))
+					if names, _ := lazyPinnedSkillNames(data); len(names) > 0 {
+						step = slices.Insert(step, envIndex+1, strings.TrimSuffix(formatYAMLEnv("          ", piProtectedWorkflowSkillsEnv, "true"), "\n"))
+					}
 				}
 				if secrets := connectorAzureReaderSecrets(data); len(secrets) > 0 {
 					for i := range secrets {
@@ -821,12 +824,15 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 
 	// Add AI execution step using the agentic engine
 	compilerYamlLog.Printf("Generating engine execution steps for %s", engine.GetID())
-	if systemPromptMode(data) != "" && lazySystemPromptSupported(data) {
-		generateSystemPromptSkillStep(yaml, "install")
+	useSystemPromptSkills := systemPromptMode(data) != "" && lazySystemPromptSupported(data)
+	var pinnedSkills []string
+	if useSystemPromptSkills {
+		pinnedSkills, _ = lazyPinnedSkillNames(data)
+		generateSystemPromptSkillStep(yaml, pinnedSkills, "install")
 	}
 	c.generateEngineExecutionSteps(yaml, data, engine, logFileFull)
-	if systemPromptMode(data) != "" && lazySystemPromptSupported(data) {
-		generateSystemPromptSkillStep(yaml, "verify-clean")
+	if useSystemPromptSkills {
+		generateSystemPromptSkillStep(yaml, pinnedSkills, "verify-clean")
 	}
 
 	c.generateAgentRateLimitSnapshotStep(yaml, data, "end")

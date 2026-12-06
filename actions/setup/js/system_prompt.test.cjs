@@ -377,6 +377,34 @@ describe("AW skill bundle", () => {
     expect(() => installWorkflowSkills(path.join(root, "workflow"), staging)).toThrow(/reserved for AW|Missing or invalid/);
   });
 
+  it.each(["valid", "wrong-name", "duplicate-name", "inline-conflict", "symlink", "missing"])("snapshots a %s pinned skill package", variant => {
+    const staging = path.join(root, "staging");
+    const folder = path.join(staging, "skills/tdd");
+    const entry = path.join(folder, "SKILL.md");
+    const destination = path.join(root, "workflow");
+    fs.mkdirSync(path.join(folder, "examples"), { recursive: true });
+    const asset = path.join(folder, "examples/test.md");
+    fs.writeFileSync(asset, "Test example.");
+    if (variant === "symlink") fs.symlinkSync(asset, path.join(folder, "link.md"));
+    if (variant === "inline-conflict") fs.writeFileSync(path.join(staging, "skills", INLINE_SKILL_MANIFEST), '["tdd"]');
+    if (variant !== "missing") {
+      const name = variant === "wrong-name" ? "aw-xpia" : "tdd";
+      const duplicate = variant === "duplicate-name" ? "name: aw-xpia\n" : "";
+      fs.writeFileSync(entry, `---\nname: ${name}\n${duplicate}description: Test first.\ndisable-model-invocation: true\n---\nUse [examples](examples/test.md).\n`);
+    }
+    const install = () => installWorkflowSkills(destination, staging, ["tdd"]);
+    if (variant !== "valid") {
+      expect(install).toThrow();
+      return;
+    }
+    install();
+    fs.writeFileSync(asset, "Changed.");
+    const snapshot = fs.readFileSync(path.join(destination, "tdd/SKILL.md"), "utf8");
+    expect(JSON.parse(snapshot.split("\n")[1])).toEqual({ name: "tdd", description: "Test first.", "disable-model-invocation": true });
+    expect(snapshot).toContain("Use [examples](examples/test.md).");
+    expect(fs.readFileSync(path.join(destination, "tdd/examples/test.md"), "utf8")).toBe("Test example.");
+  });
+
   it("rejects writable, nested, shadowing, and aliased mounts", () => {
     const rootMount = "1 0 0:1 / / rw - overlay overlay rw";
     const readOnly = "2 1 8:1 /runner/gh-aw /trusted ro - ext4 /dev/root rw";

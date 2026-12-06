@@ -153,8 +153,9 @@ describe("install_frontmatter_skills", () => {
     process.env.GH_AW_INFO_ENGINE_ID = "claude";
     process.env.GH_AW_GH_SKILL_AGENT_NAME = "claude-code";
     process.env.GH_AW_FRONTMATTER_SKILLS = ["githubnext/skills@abc123", "githubnext/skills/review/security@def456", "${{ inputs.skill_ref }}"].join("\n");
-    fs.mkdirSync("/tmp/gh-aw/.claude/skills/example", { recursive: true });
-    fs.writeFileSync("/tmp/gh-aw/.claude/skills/example/SKILL.md", "# test\n", "utf8");
+    const example = path.join(tempRoot, ".claude/skills/example");
+    fs.mkdirSync(example, { recursive: true });
+    fs.writeFileSync(path.join(example, "SKILL.md"), "# test\n", "utf8");
 
     await script.main();
 
@@ -163,6 +164,15 @@ describe("install_frontmatter_skills", () => {
     expect(global.exec.exec).toHaveBeenNthCalledWith(3, "gh", ["skill", "install", "${{ inputs.skill_ref }}", "--agent", "claude-code", "--dir", path.join(tempRoot, ".claude/skills"), "--force"]);
     expect(global.core.summary.addRaw).toHaveBeenCalledWith(expect.stringMatching(/^<details>\n<summary>Skill install details<\/summary>/));
     expect(global.core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining('["githubnext/skills@abc123","githubnext/skills/review/security@def456","${{ inputs.skill_ref }}"]'));
+  });
+
+  it("fails setup when a required pinned skill cannot be installed", async () => {
+    vi.stubEnv("GH_AW_REQUIRE_SKILL_INSTALL", "true");
+    vi.stubEnv("GH_AW_SKILL_DIR", ".pi/skills");
+    vi.stubEnv("GH_AW_FRONTMATTER_SKILLS", `owner/skills/tdd@${"a".repeat(40)}`);
+    global.exec.exec.mockRejectedValueOnce(new Error("Skill download failed"));
+    await expect(script.main()).rejects.toThrow("Skill download failed");
+    expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("Skill download failed"));
   });
 
   it("records changed skill digests per installation without copying skill contents or tokenized references", async () => {

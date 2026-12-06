@@ -228,7 +228,7 @@ async function main(options = {}) {
       core.warning(`Failed to install skill '${skillSpec}': ${errorMessage}`);
       failures.push({ skill: skillSpec, error: errorMessage });
       appendSkillInstallFailure(skillSpec, errorMessage);
-      if (installed) throw err;
+      if (installed || process.env.GH_AW_REQUIRE_SKILL_INSTALL === "true") throw err;
     }
   }
 
