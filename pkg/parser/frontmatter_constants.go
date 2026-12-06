@@ -1,0 +1,259 @@
+package parser
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/goccy/go-yaml"
+	"github.com/goccy/go-yaml/ast"
+	yamlparser "github.com/goccy/go-yaml/parser"
+)
+
+// FrontmatterOption supplies the import context needed to resolve exported constants.
+type FrontmatterOption struct {
+	baseDir  string
+	cache    *ImportCache
+	importer *importQueueItem
+}
+
+func WithFrontmatterImports(baseDir string, cache *ImportCache) FrontmatterOption {
+	return FrontmatterOption{baseDir: baseDir, cache: cache}
+}
+
+// Only anchors declared under constants are exported across file boundaries.
+// Ordinary YAML anchors remain local to their document.
+func parseFrontmatterWithConstants(source string, options []FrontmatterOption, parseErr error) (map[string]any, string, error) {
+	root, err := constantFrontmatterNode(source)
+	if err != nil {
+		return nil, "", parseErr
+	}
+	orderedNodes, err := collectConstantNodes(root, options)
+	if err != nil {
+		return nil, "", err
+	}
+	var readers []io.Reader
+	var definitions strings.Builder
+	definitions.WriteString("__gh_aw_constants:\n")
+	names := make(map[string]bool)
+	for _, node := range orderedNodes {
+		constants := constantField(node, "constants")
+		if constants == nil {
+			continue
+		}
+		if err := checkConstantAnchors(constants, names); err != nil {
+			return nil, "", err
+		}
+		readers = append(readers, strings.NewReader(constants.String()))
+		definitions.WriteString("  -\n")
+		indent := strings.Repeat(" ", constants.GetToken().Position.Column-1)
+		for _, line := range strings.Split(strings.TrimSuffix(constants.String(), "\n"), "\n") {
+			definitions.WriteString("    " + strings.TrimPrefix(line, indent) + "\n")
+		}
+	}
+	if len(readers) == 0 {
+		return nil, "", parseErr
+	}
+	var frontmatter map[string]any
+	if err := yaml.NewDecoder(strings.NewReader(source), yaml.ReferenceReaders(readers...)).Decode(&frontmatter); err != nil {
+		return nil, "", fmt.Errorf("resolving constants: %w", err)
+	}
+	return frontmatter, definitions.String() + source, nil
+}
+
+func collectConstantNodes(root ast.Node, options []FrontmatterOption) ([]ast.Node, error) {
+	state := newImportBFSState()
+	if len(options) > 0 {
+		specs, err := constantImportSpecs(root)
+		if err != nil {
+			return nil, err
+		}
+		if options[0].importer == nil {
+			if err := seedInitialImportQueue(specs, options[0].baseDir, options[0].cache, "", "", state); err != nil {
+				return nil, err
+			}
+		} else {
+			for _, spec := range specs {
+				if err := enqueueNestedImportEntry(nestedImportEntry{path: spec.Path}, *options[0].importer, options[0].baseDir, options[0].cache, "", "", state); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	nodes := make(map[string]ast.Node)
+	priorities := make(map[string]int)
+	for len(state.queue) > 0 {
+		item := state.queue[0]
+		state.queue = state.queue[1:]
+		if !strings.HasSuffix(strings.ToLower(item.fullPath), ".md") {
+			continue
+		}
+		content, err := readFileFunc(item.fullPath)
+		if err != nil {
+			return nil, fmt.Errorf("reading constants from %q: %w", item.importPath, err)
+		}
+		text, _, err := extractFrontmatterAndBodyText(string(content))
+		if err != nil {
+			return nil, fmt.Errorf("reading constants from %q: %w", item.importPath, err)
+		}
+		node, err := constantFrontmatterNode(text)
+		if err != nil {
+			return nil, fmt.Errorf("reading constants from %q: %w", item.importPath, err)
+		}
+		nodes[item.fullPath] = node
+		priorities[item.fullPath] = item.priority
+		state.processedOrder = append(state.processedOrder, item.fullPath)
+		state.importPaths[item.fullPath] = item.importPath
+		specs, err := constantImportSpecs(node)
+		if err != nil {
+			return nil, err
+		}
+		for _, spec := range specs {
+			entry := nestedImportEntry{path: spec.Path}
+			if err := enqueueNestedImportEntry(entry, item, options[0].baseDir, options[0].cache, "", "", state); err != nil {
+				return nil, err
+			}
+		}
+	}
+	order, err := topologicalSortImports(state.processedOrder, state.dependencies, state.importPaths, priorities, "")
+	if err != nil {
+		return nil, err
+	}
+	orderedNodes := make([]ast.Node, 0, len(order)+1)
+	for _, path := range order {
+		orderedNodes = append(orderedNodes, nodes[path])
+	}
+	return append(orderedNodes, root), nil
+}
+
+func constantFrontmatterNode(source string) (ast.Node, error) {
+	if strings.TrimSpace(source) == "" {
+		return nil, nil
+	}
+	file, err := yamlparser.ParseBytes([]byte(strings.ReplaceAll(source, "\u00A0", " ")), 0)
+	if err != nil {
+		return nil, err
+	}
+	if len(file.Docs) != 1 {
+		return nil, errors.New("constants require a single YAML document")
+	}
+	return file.Docs[0].Body, nil
+}
+
+func constantField(node ast.Node, name string) ast.Node {
+	if mapping, ok := node.(*ast.MappingNode); ok {
+		for _, field := range mapping.Values {
+			if field.Key.GetToken().Value == name {
+				return field.Value
+			}
+		}
+	}
+	return nil
+}
+
+// Import discovery reads paths only. Parameters are validated and substituted by
+// the normal import stage, after constant references have become literal values.
+func constantImportSpecs(node ast.Node) ([]ImportSpec, error) {
+	imports := constantField(node, "imports")
+	if imports == nil {
+		return nil, nil
+	}
+	if mapping, ok := imports.(*ast.MappingNode); ok {
+		imports = constantField(mapping, "aw")
+		if imports == nil {
+			return nil, nil
+		}
+	}
+	sequence, ok := imports.(*ast.SequenceNode)
+	if !ok {
+		return nil, errors.New("constant resolution requires literal imports")
+	}
+	var specs []ImportSpec
+	for _, entry := range sequence.Values {
+		if _, ok := entry.(*ast.MappingNode); ok {
+			path := constantField(entry, "path")
+			if path == nil {
+				path = constantField(entry, "uses")
+			}
+			entry = path
+		}
+		path, ok := entry.(*ast.StringNode)
+		if !ok || strings.Contains(path.Value, "${{") {
+			return nil, errors.New("constant resolution requires literal import paths")
+		}
+		specs = append(specs, ImportSpec{Path: path.Value})
+	}
+	return specs, nil
+}
+
+func checkConstantAnchors(node ast.Node, names map[string]bool) error {
+	switch value := node.(type) {
+	case *ast.AnchorNode:
+		name := value.Name.GetToken().Value
+		if names[name] {
+			return fmt.Errorf("duplicate constant anchor %q; use a unique anchor name across imports", name)
+		}
+		names[name] = true
+		return checkConstantAnchors(value.Value, names)
+	case *ast.MappingNode:
+		for _, field := range value.Values {
+			if strings.Contains(field.Key.GetToken().Value, "${{") {
+				return errors.New("constants must be compile-time literals, not ${{ }} expressions")
+			}
+			if err := checkConstantAnchors(field.Value, names); err != nil {
+				return err
+			}
+		}
+	case *ast.SequenceNode:
+		for _, entry := range value.Values {
+			if err := checkConstantAnchors(entry, names); err != nil {
+				return err
+			}
+		}
+	case *ast.StringNode:
+		if strings.Contains(value.Value, "${{") {
+			return errors.New("constants must be compile-time literals, not ${{ }} expressions")
+		}
+	case *ast.LiteralNode:
+		return checkConstantAnchors(value.Value, names)
+	case *ast.TagNode:
+		return checkConstantAnchors(value.Value, names)
+	}
+	return nil
+}
+
+func validateConstants(frontmatter map[string]any) error {
+	value, exists := frontmatter["constants"]
+	if !exists {
+		return nil
+	}
+	constants, ok := value.(map[string]any)
+	if !ok {
+		return errors.New("constants must be a mapping of compile-time literals")
+	}
+	if constantValueContainsExpression(constants) {
+		return errors.New("constants must be compile-time literals, not ${{ }} expressions")
+	}
+	return nil
+}
+
+func constantValueContainsExpression(value any) bool {
+	switch value := value.(type) {
+	case string:
+		return strings.Contains(value, "${{")
+	case map[string]any:
+		for key, item := range value {
+			if strings.Contains(key, "${{") || constantValueContainsExpression(item) {
+				return true
+			}
+		}
+	case []any:
+		for _, item := range value {
+			if constantValueContainsExpression(item) {
+				return true
+			}
+		}
+	}
+	return false
+}

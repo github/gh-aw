@@ -3,6 +3,7 @@ package workflow
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -551,7 +552,11 @@ func mergeAndSortIncludedFiles(files1 []string, files2 []string) []string {
 
 func (c *Compiler) extractWorkflowName(cleanPath string, effectiveMarkdown string) (string, error) {
 	if c.contentOverride != "" {
-		workflowName, err := parser.ExtractWorkflowNameFromContent(c.contentOverride, cleanPath)
+		parsed, err := parser.ExtractFrontmatterFromContent(c.contentOverride, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.importCache))
+		if err != nil {
+			return "", fmt.Errorf("failed to extract workflow name: %w", err)
+		}
+		workflowName, err := parser.ExtractWorkflowNameFromMarkdownBody(parsed.Markdown, cleanPath)
 		if err != nil {
 			return "", fmt.Errorf("failed to extract workflow name: %w", err)
 		}

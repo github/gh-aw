@@ -275,6 +275,7 @@ func collectUnexpectedIncludedFrontmatterFields(frontmatter map[string]any) []st
 		"inputs":          {},
 		"import-schema":   {},
 		"features":        {},
+		"constants":       {},
 	}
 	var unexpectedFields []string
 	for key := range frontmatter {

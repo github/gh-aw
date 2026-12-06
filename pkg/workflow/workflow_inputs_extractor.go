@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"os"
+	"path/filepath"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
@@ -28,7 +29,7 @@ func extractInputsFromMarkdown(mdPath, trigger string) (map[string]any, error) {
 		return nil, err
 	}
 
-	result, err := parser.ExtractFrontmatterFromContent(string(content))
+	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), nil))
 	if err != nil || result == nil {
 		workflowInputsExtractorLog.Printf("No frontmatter extracted (err=%v), returning empty inputs", err)
 		return make(map[string]any), nil

@@ -112,7 +112,8 @@ func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueu
 	if err := acc.collectInlineSubAgentWarnings(item.importPath, item.sectionName, rawContent, wasSubstituted, origParsed, origParseErr); err != nil {
 		return nil, nil, err
 	}
-	toolsContent, err := acc.extractToolsContent(rawContent, item, visited, wasSubstituted || documentationRemoved)
+	referencesResolved := len(item.content) > 0 && string(content) != string(item.content)
+	toolsContent, err := acc.extractToolsContent(rawContent, item, visited, wasSubstituted || documentationRemoved || referencesResolved)
 	if err != nil {
 		return nil, nil, err
 	}

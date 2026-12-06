@@ -118,7 +118,7 @@ func mdHasWorkflowDispatch(mdPath string) (bool, error) {
 		dispatchWorkflowValidationLog.Printf("Failed to read %s: %v", mdPath, err)
 		return false, err
 	}
-	result, err := parser.ExtractFrontmatterFromContent(string(content))
+	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), nil))
 	if err != nil || result == nil {
 		return false, err
 	}
@@ -135,7 +135,7 @@ func mdHasWorkQueueTools(mdPath string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	result, err := parser.ExtractFrontmatterFromContent(string(content))
+	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), nil))
 	if err != nil || result == nil {
 		return false, err
 	}
@@ -153,7 +153,7 @@ func mdHasWorkQueueWorker(mdPath string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	result, err := parser.ExtractFrontmatterFromContent(string(content))
+	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), nil))
 	if err != nil || result == nil {
 		return false, err
 	}

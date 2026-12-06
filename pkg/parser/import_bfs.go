@@ -372,7 +372,7 @@ func handleStandardImportItem(item importQueueItem, baseDir string, cache *Impor
 	if err != nil {
 		return fmt.Errorf("failed to read imported file '%s': %w", item.fullPath, err)
 	}
-	result, parseErr := extractImportFrontmatterForNested(content, item)
+	result, parseErr := extractImportFrontmatterForNested(content, item, cache)
 	item.content = content
 	if parseErr != nil {
 		parserLog.Printf("Failed to extract frontmatter from %s: %v", item.fullPath, parseErr)
@@ -383,11 +383,31 @@ func handleStandardImportItem(item importQueueItem, baseDir string, cache *Impor
 		}
 	}
 	state.processedItems[item.fullPath] = item
+	// Field extraction reparses imports independently. Supply literal YAML when
+	// aliases required an imported constant, while retaining authored content for
+	// provenance and action-pin version comments.
+	if _, err := ExtractFrontmatterFromContent(string(content)); err != nil && parseErr == nil {
+		state.acc.collectActionPinSourceVersions([]byte(strings.Join(result.FrontmatterLines, "\n")))
+		original, err := extractFrontmatterForImport(item.fullPath, content, frontmatterImportContext(item, cache))
+		if err != nil {
+			return err
+		}
+		isWorkflowFile := isUnderWorkflowsDirectory(item.fullPath)
+		if err := validateIncludedFrontmatterWithFallback(item.fullPath, original.Frontmatter, isWorkflowFile, false); err != nil && isWorkflowFile {
+			return fmt.Errorf("invalid frontmatter in included file %s: %w", item.fullPath, err)
+		}
+		literals, err := yaml.Marshal(original.Frontmatter)
+		if err != nil {
+			return err
+		}
+		content = []byte("---\n" + string(literals) + "---\n" + original.Markdown)
+	}
 	return state.acc.extractImportFields(content, item, state.visited, false)
 }
 
-func extractImportFrontmatterForNested(content []byte, item importQueueItem) (*FrontmatterResult, error) {
-	result, err := extractFrontmatterForImport(item.fullPath, content)
+func extractImportFrontmatterForNested(content []byte, item importQueueItem, cache *ImportCache) (*FrontmatterResult, error) {
+	options := frontmatterImportContext(item, cache)
+	result, err := extractFrontmatterForImport(item.fullPath, content, options)
 	if err != nil || result == nil {
 		return result, err
 	}
@@ -397,17 +417,23 @@ func extractImportFrontmatterForNested(content []byte, item importQueueItem) (*F
 	if substituted == origContent {
 		return result, nil
 	}
-	if reparse, rerr := ExtractFrontmatterFromContent(substituted); rerr == nil {
+	if reparse, rerr := ExtractFrontmatterFromContent(substituted, options); rerr == nil {
 		result = reparse
 	}
 	return result, nil
 }
 
-func extractFrontmatterForImport(fullPath string, content []byte) (*FrontmatterResult, error) {
+func frontmatterImportContext(item importQueueItem, cache *ImportCache) FrontmatterOption {
+	options := WithFrontmatterImports(item.baseDir, cache)
+	options.importer = &item
+	return options
+}
+
+func extractFrontmatterForImport(fullPath string, content []byte, options ...FrontmatterOption) (*FrontmatterResult, error) {
 	if strings.HasPrefix(fullPath, BuiltinPathPrefix) {
 		return ExtractFrontmatterFromBuiltinFile(fullPath, content)
 	}
-	return ExtractFrontmatterFromContent(string(content))
+	return ExtractFrontmatterFromContent(string(content), options...)
 }
 
 func enqueueNestedImports(frontmatter map[string]any, item importQueueItem, baseDir string, cache *ImportCache, workflowFilePath string, yamlContent string, state *importBFSState) error {

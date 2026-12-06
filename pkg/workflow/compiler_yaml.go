@@ -230,7 +230,11 @@ func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowDat
 
 func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) { //nolint:largefunc // Existing workflow YAML assembly keeps generation steps in order.
 	compilerYamlLog.Printf("Generating YAML for workflow: %s", data.Name)
-	dynamicSecretReferences, err := collectDynamicSecretReferencesFromFrontmatter(data.FrontmatterYAML)
+	frontmatterYAML := data.FrontmatterYAML
+	if data.ResolvedFrontmatterYAML != "" {
+		frontmatterYAML = data.ResolvedFrontmatterYAML
+	}
+	dynamicSecretReferences, err := collectDynamicSecretReferencesFromFrontmatter(frontmatterYAML)
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("collect dynamic secret references from frontmatter: %w", err)
 	}
@@ -431,7 +435,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("runner temp safety rewriting could not complete; ensure generated run/script steps are valid shell or JavaScript commands: %w", err)
 	}
-	documentedYAML, err := documentPermissionComments(yamlContent, data.FrontmatterYAML)
+	documentedYAML, err := documentPermissionComments(yamlContent, frontmatterYAML)
 	if err != nil {
 		compilerYamlLog.Printf("Could not document permission comments for workflow %s: %v", data.Name, err)
 	} else {

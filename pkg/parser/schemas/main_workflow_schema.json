@@ -24,6 +24,10 @@
     }
   ],
   "properties": {
+    "constants": {
+      "type": "object",
+      "description": "Compile-time literal values. YAML anchors declared here can be referenced by aliases in this workflow and workflows that import it. Constants are resolved before validation and are not emitted as a GitHub Actions field."
+    },
     "connectors": {
       "description": "Experimental. Declare third-party endpoints, credential secret names, resource grants and capability definitions directly in AW Markdown. Import normally and select capabilities from the main workflow.",
       "type": "object",
