@@ -1,6 +1,6 @@
 # Data stories: telling a story with measured data
 
-Generic guidance for a deck slide that carries numbers: distributions, time series, heat maps, funnels, dashboards, fleet grids, cost meters. It distils visualization and learning research into rules for author-driven, presenter-stepped, animated 1920×1080 slides. Each rule names its source (author year; full list in Sources). Load it with `slide-patterns.md`, which holds the layout archetypes and step engines. Examples (`#id`) are slides in the gh-aw reference deck (see `slide-patterns.md` "Reference deck: gh-aw"). Reuse the technique, never the data. For workflow slides, the thesis and beats come from `storytelling.md` (intent, evidence ledger, narrative discovery); this file shapes how their numbers are drawn. Data rules still apply: `content-rules.md` (public data, Exceptions) and `data-refresh.md` (a refresh path for every measured number).
+Generic guidance for a deck slide that carries numbers: distributions, time series, heat maps, funnels, dashboards, fleet grids, cost meters. It distils visualization and learning research into rules for author-driven, presenter-stepped, animated 1920×1080 slides. Each rule names its source (author year; full list in Sources). Load it with `slide-patterns.md`, which holds the layout archetypes and step engines. Examples (`#id`) are slides in the gh-aw reference deck (see `slide-patterns.md` "Reference deck: gh-aw"). Reuse the technique, never the data. For workflow slides, the thesis and beats come from `storytelling.md` (intent, evidence ledger, narrative discovery); this file shapes how their numbers are drawn. `visual-language.md` names the analytical intents, visual narrative patterns, techniques, composition and animation (the ids used by the `#### Visualization` slide field and the visualization inventory), compares alternatives per intent and sets how much novelty the layout's `visualization` preference allows; this file holds the encoding, attention, animation, honesty, colour and accessibility rules every option must pass. Data rules still apply: `content-rules.md` (public data, Exceptions) and `data-refresh.md` (a refresh path for every measured number).
 
 ## 1. Find the story before drawing
 
@@ -23,6 +23,8 @@ Generic guidance for a deck slide that carries numbers: distributions, time seri
 6. Shading and colour saturation
 
 Use hue, shape and spatial region for identity only (Bertin 1967/1983; Munzner 2014). Never use hue to mean "more".
+
+Default idioms per audience task below; for materially different alternatives per analytical intent, with their data requirements and limits, see `visual-language.md` §1 and §3.
 
 | Audience task | Default idiom | Notes |
 |---|---|---|
@@ -121,7 +123,7 @@ Rules:
 
 ## 8. Data story recipes
 
-Each recipe lists its states in step order; one state is one presenter step. Recipes marked † have no gh-aw reference yet, so they are good candidates for a new slide.
+Each recipe lists its states in step order; one state is one presenter step. Recipes marked † have no gh-aw reference yet, so they are good candidates for a new slide. Recipes combine a technique, a visual narrative pattern and an animation (`visual-language.md`); classify the slide you build from one in its `#### Visualization` field.
 
 | Recipe | States (→ = next step) | gh-aw reference |
 |---|---|---|

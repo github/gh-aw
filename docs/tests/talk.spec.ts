@@ -3493,6 +3493,8 @@ test.describe("reusable runtime", () => {
           this.paused = false;
           w.played.push([this.src, this.currentTime]);
           w.audio = this;
+          // ?abort: the first start is interrupted, as a browser does when a load restarts
+          if (/[?&]abort/.test(location.search) && w.played.length === 1) return Promise.reject(new DOMException("The operation was aborted.", "AbortError"));
           return Promise.resolve();
         }
         pause() {
@@ -3528,6 +3530,16 @@ test.describe("reusable runtime", () => {
     await page.keyboard.press("v");
     await expect(page.locator(".vcb")).toHaveAttribute("aria-pressed", "true");
     expect(await state()).toEqual({ played: [], spoken: ["Good evening, the top story.", "Thanks, glad to be here."] });
+    // no captions.js (a bare static preview): the recorded file still plays, never the robotic "Now showing" fallback
+    await page.goto("/gh-aw/cracktro/tiny.html?vt&fs=none#hello");
+    await page.keyboard.press("v");
+    await expect(page.locator(".vcb")).toHaveAttribute("aria-pressed", "true");
+    expect(await state()).toEqual({ played: [["voice/tiny-hello.webm", 0]], spoken: [] });
+    // an interrupted start (AbortError) retries the same file instead of falling back to speech synthesis
+    await page.goto("/gh-aw/cracktro/tiny.html?cc&vt&abort&fs=none#hello");
+    await page.keyboard.press("v");
+    await expect(page.locator(".vcb")).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(state).toEqual({ played: [["voice/tiny-hello.webm", 0], ["voice/tiny-hello.webm", 0]], spoken: [] });
     expect(errors).toEqual([]);
   });
 
