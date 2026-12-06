@@ -54,11 +54,50 @@ func TestAgentPersonaExplorerWorkflowSubAgentContract(t *testing.T) {
 	assert.Equal(t, agents[0].Name, agent.Frontmatter["name"])
 	assert.NotEmpty(t, agent.Frontmatter["description"])
 	assert.NotContains(t, agent.Frontmatter, "model", "The evaluator should use the parent model")
-	assert.Contains(t, agent.Markdown, ".github/agents/agentic-workflows.md")
+	assert.Contains(t, agent.Markdown, ".github/skills/agentic-workflows/SKILL.md")
+	assert.NotContains(t, agent.Markdown, ".github/agents/agentic-workflows.md")
 	assert.Contains(t, agent.Markdown, ".github/aw/create-agentic-workflow.md")
 	assert.Contains(t, agent.Markdown, "root_agents_md_context")
 	assert.Contains(t, agent.Markdown, "skill_inventory_context")
 	assert.Contains(t, agent.Markdown, "git_status_snapshot")
 	assert.Contains(t, agent.Markdown, "Do not claim absence")
 	assert.NotContains(t, agent.Markdown, "## Success Criteria", "Parent instructions must stay outside the evaluator")
+	assert.Contains(t, string(content), "skill_sub_agent_strategy_prefix_v1")
+	assert.Contains(t, string(content), "key: skill-persona-explorer-v1")
+	assert.Contains(t, string(content), "title-prefix: \"Skill Persona Exploration - \"")
+	assert.NotContains(t, string(content), "experiments.sub_agent_strategy_prefix_v1")
+	assert.NotContains(t, string(content), "/cache-memory/agent-persona-explorer/")
+}
+
+func TestRetiredDispatcherWorkflowConsumers(t *testing.T) {
+	t.Parallel()
+	repoRoot, err := gitutil.FindGitRoot()
+	if err != nil {
+		t.Skipf("Skipping test: not in a git repository: %v", err)
+	}
+
+	generator, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "workflow-generator.md"))
+	require.NoError(t, err)
+	generatorWorkflow, err := parser.ExtractFrontmatterFromContent(string(generator))
+	require.NoError(t, err)
+	engine, ok := generatorWorkflow.Frontmatter["engine"].(map[string]any)
+	require.True(t, ok)
+	assert.NotContains(t, engine, "agent")
+	assert.Contains(t, generatorWorkflow.Markdown, ".github/skills/agentic-workflows/SKILL.md")
+
+	smoke, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "smoke-agent-public-approved.md"))
+	require.NoError(t, err)
+	smokeWorkflow, err := parser.ExtractFrontmatterFromContent(string(smoke))
+	require.NoError(t, err)
+	outputs, ok := smokeWorkflow.Frontmatter["safe-outputs"].(map[string]any)
+	require.True(t, ok)
+	assignment, ok := outputs["assign-to-agent"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "technical-doc-writer", assignment["custom-agent"])
+
+	profile, err := os.ReadFile(filepath.Join(repoRoot, ".github", "agents", "technical-doc-writer.agent.md"))
+	require.NoError(t, err)
+	customAgent, err := parser.ExtractFrontmatterFromContent(string(profile))
+	require.NoError(t, err)
+	assert.Equal(t, assignment["custom-agent"], customAgent.Frontmatter["name"])
 }

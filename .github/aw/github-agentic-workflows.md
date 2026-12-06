@@ -93,7 +93,7 @@ Use `pull_request` with `paths:` for checks that need only changed files. When a
 For exploration/persona requests, follow
 [ad hoc evaluation](create-agentic-workflow.md#ad-hoc-evaluation-mode).
 Do not create/edit workflows without an explicit implementation request.
-Address the custom agent in conversation; CLI/MCP workflow-management tools
+Use the `agentic-workflows` skill in conversation; CLI/MCP workflow-management tools
 do not accept freeform `prompt`, `scenario` or `query` parameters.
 Return trigger, scope, tools, permissions, safe outputs and `noop` criteria.
 For recurring reports, state window, grouping dimensions and a stable dedup key;

@@ -216,7 +216,7 @@ func TestBuildHelpfulParamError(t *testing.T) {
 		t.Parallel()
 		msg := buildHelpfulParamError("status", []string{"prompt"}, []string{"pattern"})
 		assert.Contains(t, msg, "Unknown parameter 'prompt'", "should mention unknown param")
-		assert.Contains(t, msg, "agentic-workflows custom agent", "should point to the custom agent")
+		assert.Contains(t, msg, "agentic-workflows skill", "should point to the dispatcher skill")
 		assert.NotContains(t, msg, "Did you mean", "should not offer a fuzzy-match suggestion for a freeform param")
 	})
 

@@ -44,26 +44,24 @@ gh aw init
 
 - Configures `.gitattributes` to mark `.lock.yml` files as generated
 - Creates `.github/skills/agentic-workflows/SKILL.md` as the dispatcher skill for AI workflows
+- Removes the legacy `.github/agents/agentic-workflows.md` and `.github/agents/agentic-workflows.agent.md` files if no workflows reference them
 - Configures VSCode settings in `.vscode/settings.json`
-- Creates GH-AW MCP server configuration in `.github/mcp.json`
-- Creates `.github/workflows/copilot-setup-steps.yml` with setup instructions
 
-**Note**: The command may prompt for additional configuration or secrets. If secrets are needed, `gh aw init` will provide instructions for setting them up. You don't need to configure secrets as part of this initial setup.
+If the user also wants GitHub Copilot MCP integration, run `gh aw init --engine copilot` instead. This also creates `.github/mcp.json` and `.github/workflows/copilot-setup-steps.yml`. You don't need to configure secrets as part of initial setup.
 
 ## Step 3: Review Changes
 
-Check what files were created:
+Review the added, updated, and removed files:
 
 ```bash
 git status
 ```
 
-You should see new/modified files including:
+Check for these setup files:
 
 - `.gitattributes`
 - `.github/skills/agentic-workflows/SKILL.md`
 - `.vscode/settings.json`
-- `.github/mcp.json`
 
 Commit the initialization changes:
 

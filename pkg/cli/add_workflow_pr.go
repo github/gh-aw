@@ -90,15 +90,9 @@ func addWorkflowsWithPR(ctx context.Context, workflows []*ResolvedWorkflow, opts
 
 	// Create file tracker for rollback capability
 	tracker := NewFileTracker()
+	trackAddInitializedFiles(tracker, opts.initializedFiles)
 	if opts.addWizard != nil {
-		for _, initializedFile := range opts.addWizard.initializedFiles {
-			if initializedFile.wasExisting {
-				tracker.OriginalContent[initializedFile.path] = initializedFile.originalContent
-				tracker.TrackModified(initializedFile.path)
-			} else {
-				tracker.TrackCreated(initializedFile.path)
-			}
-		}
+		trackAddInitializedFiles(tracker, opts.addWizard.initializedFiles)
 	}
 
 	// Ensure we switch back to original branch on exit
@@ -230,6 +224,22 @@ func addWorkflowsWithPR(ctx context.Context, workflows []*ResolvedWorkflow, opts
 	}
 
 	return prNumber, prURL, nil
+}
+
+func trackAddInitializedFiles(tracker *FileTracker, files []addInitializedFile) {
+	for _, file := range files {
+		if file.wasExisting {
+			tracker.OriginalContent[file.path] = file.originalContent
+			tracker.OriginalMode[file.path] = file.originalMode
+			if _, err := os.Lstat(file.path); errors.Is(err, os.ErrNotExist) {
+				tracker.TrackDeleted(file.path)
+			} else {
+				tracker.TrackModified(file.path)
+			}
+		} else {
+			tracker.TrackCreated(file.path)
+		}
+	}
 }
 
 func buildAddWorkflowPRBody(workflows []*ResolvedWorkflow, opts AddOptions) string {

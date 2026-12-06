@@ -531,7 +531,7 @@ export default defineConfig({
             { label: "Enterprise Configuration (Compiler Controls)", link: "/reference/compiler-enterprise-environment-controls/" },
             { label: "Environment Variables", link: "/reference/environment-variables/" },
             { label: "FAQ", link: "/reference/faq/" },
-            { label: "GH-AW Agent", link: "/reference/custom-agent-for-aw/" },
+            { label: "GH-AW Skill", link: "/reference/custom-agent-for-aw/" },
             { label: "GH-AW as MCP Server", link: "/reference/gh-aw-as-mcp-server/" },
             { label: "GitHub (Checkout)", link: "/reference/checkout/" },
             { label: "GitHub (Read Tools)", link: "/reference/github-tools/" },
