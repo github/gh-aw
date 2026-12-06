@@ -2646,60 +2646,50 @@
   .nz-rej.hot { background: #db6d2826; box-shadow: 0 0 34px -8px #db6d2899; }
   .nz-rej b { font: 700 16px/1 var(--mono); letter-spacing: .08em; color: #ffa657; }
   .nz-rej span { font: 500 13px/1 var(--mono); color: #d1d7e0; }
+  .awl .slide-head h2 { font-size: 104px; --lg: #ffa657; }
   .awl-file, .awl-run, .awl-out { position: absolute; border-radius: 16px; background: #0d1117f2; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; opacity: 0; }
-  .active .awl-file, .active .awl-run, .active .awl-out { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 300ms + 250ms); }
-  .awl-file { left: 90px; width: 560px; }
+  .active .awl-file, .active .awl-run, .active .awl-out { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 250ms + 250ms); }
+  .awl-file, .awl-out { width: 600px; }
+  .awl-file { top: 300px; }
+  .awl-out { top: 650px; }
   .awl-file .cm-tab, .awl-run .cm-tab, .awl-out .cm-tab { height: 44px; font-size: 18px; }
-  .awl-file .cm-tab .sv, .awl-run .cm-tab .sv, .awl-out .cm-tab .sv { margin-left: auto; font-size: 13px; letter-spacing: .08em; color: #79c0ff; }
-  .awl-code { padding: 10px 0 12px; font: 500 15px/22px var(--mono); color: #d1d7e0; white-space: pre; }
-  .awl-l { position: relative; height: 22px; padding: 0 20px; transition: background .3s, box-shadow .3s; }
-  .awl-l.cur { background: #4493f81a; box-shadow: inset 3px 0 #4493f8; }
-  .awl-l.bad { background: #db6d2814; box-shadow: inset 3px 0 #db6d28; }
-  .awl-l.bad.hot { background: #db6d2838; }
-  .awl-m { position: absolute; right: 12px; top: 0; font: 700 13px/22px var(--mono); font-style: normal; color: #ffa657; opacity: 0; }
-  .awl-l.bad .awl-m { opacity: 1; }
-  .awl-run { left: 690px; top: 290px; width: 560px; height: 545px; }
-  .awl-lab { display: block; font: 600 12px/1 var(--mono); font-style: normal; letter-spacing: .12em; color: #656c76; }
-  .awl-asts { display: flex; align-items: center; gap: 10px; padding: 18px 22px 6px; }
-  .awl-asts .awl-lab { margin-right: 4px; }
-  .awl-asts em { margin-left: auto; font: 500 14px/1 var(--mono); font-style: normal; color: #656c76; }
-  .awl-ast { padding: 6px 11px; border-radius: 8px; border: 1px solid #3d444d; font: 600 14px/1 var(--mono); color: #9198a1; transition: border-color .3s, background .3s, color .3s; }
-  .awl-ast.on { border-color: #4493f8; background: #4493f826; color: #f0f6fc; }
-  .awl-rule { margin: 14px 22px 0; padding: 12px 16px; border-radius: 12px; background: #161b22; border: 1px solid #30363d; font: 500 16px/28px var(--mono); color: #9198a1; transition: border-color .3s, box-shadow .3s; }
-  .awl-run.live .awl-rule { border-color: #db6d28; box-shadow: 0 0 34px -12px #db6d28aa; }
-  .awl-rh { color: #656c76; }
-  .awl-f { display: grid; grid-template-columns: 112px 1fr; padding-left: 20px; }
-  .awl-f i { font-style: normal; color: #79c0ff; }
-  .awl-f span { color: #d1d7e0; white-space: nowrap; }
-  .awl-f .id { color: #f0f6fc; font-weight: 700; }
-  .awl-f .sev { color: #ffa657; font-weight: 700; }
-  .awl-f .sev.w { color: #d1d7e0; }
-  .awl-detail { padding: 16px 22px 0; opacity: 0; }
-  .awl-run.live .awl-detail { opacity: 1; }
-  .awl-run.swap .awl-rule > .awl-f span, .awl-run.swap .awl-detail p, .awl-run.swap .awl-detail pre { animation: awl-swap .45s ease both; }
-  @keyframes awl-swap { from { opacity: 0; transform: translateY(6px); } }
-  .awl-why { margin: 8px 0 16px; min-height: 48px; font: 500 17px/1.4 var(--sans); color: #f0f6fc; }
-  .awl-fix { margin: 8px 0 0; padding: 10px 14px; border-radius: 10px; background: #4493f814; box-shadow: inset 3px 0 #4493f8; font: 500 14px/22px var(--mono); color: #79c0ff; white-space: pre; overflow: hidden; }
-  .awl-out { left: 1290px; top: 290px; width: 540px; height: 545px; }
-  .awl-d { display: grid; grid-template-columns: 34px 1fr auto; column-gap: 8px; align-items: baseline; margin: 0 14px; padding: 7px 8px; border-bottom: 1px solid #21262d; opacity: 0; transform: translateX(-12px); transition: opacity .35s, transform .35s, background .3s; }
-  .awl-d.on { opacity: 1; transform: none; }
-  .awl-d.hot { background: #db6d2826; border-radius: 8px; }
-  .awl-d > i { grid-row: span 2; font: 700 18px/1 var(--mono); font-style: normal; color: #ffa657; }
-  .awl-d.w > i { color: #d1d7e0; }
-  .awl-d b { font: 600 15px/1.25 var(--mono); color: #f0f6fc; }
-  .awl-d em { font: 600 12px/1 var(--mono); font-style: normal; letter-spacing: .06em; color: #ffa657; }
-  .awl-d.w em { color: #9198a1; }
-  .awl-d span { grid-column: 2 / span 2; font: 500 13px/1.35 var(--mono); color: #9198a1; white-space: nowrap; }
-  .awl-wire { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; opacity: 0; transition: opacity .3s; }
-  .awl-wire.on { opacity: 1; }
-  .awl-wire path { fill: none; stroke: #ffa657; stroke-width: 2.5; stroke-dasharray: 8 8; filter: drop-shadow(0 0 6px #db6d28); animation: nz-flow .9s linear infinite; }
-  .awl-wire circle { fill: #ffa657; }
-  .awl-foot { position: absolute; left: 90px; top: 866px; width: 1740px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-  .awl-card { padding: 14px 20px; border-radius: 14px; background: #0d1117f8; border: 1px solid #3d444d; opacity: 0; }
-  .active .awl-card { animation: rise .7s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 140ms + 1.1s); }
-  .awl-card b { display: block; font-size: 20px; line-height: 1.2; font-variation-settings: "wght" 700, "wdth" var(--wdth); color: #f0f6fc; }
-  .awl-card b i { font-style: normal; color: #79c0ff; margin-right: 8px; }
-  .awl-card span { display: block; margin-top: 6px; font: 500 14px/1.4 var(--mono); color: #9198a1; }
+  .awl-file .cm-tab .sv, .awl-run .cm-tab .sv, .awl-out .cm-tab .sv { margin-left: auto; font-size: 13px; letter-spacing: .08em; color: #9198a1; }
+  .awl-code { padding: 10px 0 12px; font: 500 17px/30px var(--mono); color: #d1d7e0; white-space: pre; }
+  .awl-l { height: 30px; padding: 0 20px; transition: background .3s, box-shadow .3s; }
+  .awl-l.hit { background: #db6d2822; box-shadow: inset 4px 0 #db6d28; color: #f0f6fc; }
+  .awl-l.hot { background: #db6d2855; }
+  .awl-run { left: 760px; top: 300px; width: 400px; border-color: #db6d2866; }
+  .awl-ast { display: flex; justify-content: space-between; padding: 12px 16px 4px; font: 600 14px/1 var(--mono); letter-spacing: .08em; color: #656c76; }
+  .awl-ast span { padding: 8px 10px; border: 1px dashed #3d444d; border-radius: 8px; transition: color .4s, border-color .4s; }
+  .awl.parsed .awl-ast span { color: #f0f6fc; border: 1px solid #ffa65799; }
+  .awl-rule { display: flex; align-items: center; gap: 14px; height: 56px; padding: 0 18px; font: 600 18px/1 var(--mono); color: #9198a1; transition: background .3s, color .3s; }
+  .awl-rule i { font-style: normal; font-size: 15px; letter-spacing: .06em; color: #656c76; transition: color .3s; }
+  .awl-rule.on { color: #f0f6fc; }
+  .awl-rule.on i { color: #ffa657; }
+  .awl-rule.hot { background: #db6d2833; }
+  .awl-more { padding: 6px 18px 14px; font: 500 14px/1 var(--mono); color: #656c76; }
+  .awl-row { display: grid; grid-template-columns: 26px 92px 1fr; align-items: center; column-gap: 8px; height: 56px; padding: 0 20px;
+    opacity: 0; transform: translateX(var(--dx)); transition: opacity .4s, transform .5s cubic-bezier(.2,.9,.2,1), background .3s; }
+  .awl-row.on { opacity: 1; transform: none; }
+  .awl-row.hot { background: #db6d2833; }
+  .awl-row b { font: 700 20px/1 var(--mono); }
+  .awl-row em { font: 600 16px/1 var(--mono); font-style: normal; }
+  .awl-row.e b, .awl-row.e em { color: #ffa657; }
+  .awl-row.w b, .awl-row.w em { color: #d1d7e0; }
+  .awl-row span { font: 600 17px/1.15 var(--mono); color: #f0f6fc; }
+  .awl-row span small { display: block; font: 500 14px/1.3 var(--mono); color: #9198a1; }
+  .awl-wire { position: absolute; inset: 0; width: 1920px; height: 1080px; pointer-events: none; overflow: visible; }
+  .awl-wire path { fill: none; stroke: #ffa657; stroke-width: 3; opacity: 0; transition: opacity .3s; }
+  .awl-wire path.on { opacity: .9; }
+  .awl-wire .br { stroke-dasharray: 8 8; stroke-width: 2.5; }
+  .awl-eq { position: absolute; left: 960px; transform: translate(-50%, -50%) scale(.7); padding: 8px 16px; border-radius: 999px;
+    background: #0d1117; border: 2px solid #ffa657; font: 700 18px/1 var(--mono); color: #ffa657; white-space: nowrap; opacity: 0;
+    transition: opacity .4s, transform .5s cubic-bezier(.2,.9,.2,1); }
+  .awl-eq.on { opacity: 1; transform: translate(-50%, -50%); }
+  .awl-say { position: absolute; left: 110px; right: 110px; top: 896px; text-align: center; font: 600 34px/1.2 var(--sans); color: #f0f6fc; opacity: 0; transition: opacity .5s; }
+  .awl-say small { display: block; margin-top: 10px; font: 500 20px/1.3 var(--mono); color: #9198a1; }
+  .awl.peak .awl-say { opacity: 1; }
+  .awl-tag { position: absolute; right: 110px; top: 84px; font: 600 14px/1 var(--mono); letter-spacing: .1em; color: #9198a1; padding: 8px 12px; border: 1px solid #3d444d; border-radius: 8px; }
 
   /* ---- Sandboxed Steps (sbx-) ---- */
   .sbx { --lg: #79c0ff; }
@@ -7802,229 +7792,179 @@
     });
   }
 
-  // Actions Linting: gh aw lint runs one read-only rule runner over the authored AW AST and native Actions ASTs; findings wire from line to rule to diagnostic
+  // Actions Linting: valid YAML still hides workflow threats; gh aw lint parses workflows and names each threat and its fix
   {
     resetIndex();
-    // [file, line, finding index or -1]
+    const SVGNS = "http://www.w3.org/2000/svg";
+    // rule rows in the runner: [threat ID, rule, fix from its diagnostic]
+    const RULES = [
+      ["CTR-001", "permission-scope", "least-privilege permissions"],
+      ["CTR-002", "action-pin", "pin to a commit SHA"],
+      ["CTR-006", "template-injection", "bind via env, quote it"],
+    ];
+    // synthetic files; hits[k] is the line rule k flags (real gh aw lint output on these files)
     const FILES = [
       {
         name: "triage.md",
-        tag: "AUTHORED · AW AST",
-        top: 290,
-        lines: [["on:"], ["  pull_request_target:", 0], ["permissions: write-all", 1], ["network:"], ['  allowed: ["*"]', 2], ["steps:"], ["  - uses: actions/checkout@v4", 3], ['  - run: echo "${{ github.event.pull_request.title }}"', 4]],
+        tag: "AGENTIC WORKFLOW · YAML ✓",
+        x: 110,
+        lines: ["---", "on: issues", "permissions: write-all", "steps:", "  - uses: actions/checkout@v4", '  - run: echo "${{ github.event.issue.title }}"', "---", "Triage the issue."],
+        hits: [2, 4, 5],
+        diag: [
+          ["e", "permissions"],
+          ["e", "steps[0].uses"],
+          ["e", "steps[1].run"],
+        ],
       },
       {
         name: "release.yml",
-        tag: "NATIVE · ACTIONS AST",
-        top: 562,
-        lines: [
-          ["on:"],
-          ["  push: { tags: [v*] }"],
-          ["jobs:"],
-          ["  publish:"],
-          ["    steps:"],
-          ["      - uses: actions/cache@v4", 5],
-          ['      - run: curl -fsSL "$INSTALLER" | bash', 6],
-          ["      - run: npx semantic-release", 7],
-          ['      - run: echo "${{ secrets.NPM_TOKEN }}"', 8],
+        tag: "GITHUB ACTIONS · YAML ✓",
+        x: 1210,
+        lines: ["on: issues", "permissions: write-all", "jobs:", "  triage:", "    runs-on: ubuntu-latest", "    steps:", "      - uses: actions/checkout@v4", '      - run: echo "${{ github.event.issue.title }}"'],
+        hits: [1, 6, 7],
+        diag: [
+          ["w", "permissions"],
+          ["w", "jobs.triage.steps[0].uses"],
+          ["e", "jobs.triage.steps[1].run"],
         ],
       },
     ];
-    // [rule, threat ID, severity, file · AST path]
-    const FINDINGS = [
-      ["dangerous-triggers", "CTR-008", "w", "triage.md · on.pull_request_target"],
-      ["permission-scope", "CTR-001", "e", "triage.md · permissions"],
-      ["network-scope", "CTR-011", "e", "triage.md · network.allowed[0]"],
-      ["action-pin", "CTR-002", "e", "triage.md · steps[0].uses"],
-      ["template-injection", "CTR-006", "e", "triage.md · steps[1].run"],
-      ["cache-poisoning", "", "w", "release.yml · jobs.publish.steps[0]"],
-      ["remote-script-execution", "", "w", "release.yml · jobs.publish.steps[1].run"],
-      ["unpinned-package-exec", "", "w", "release.yml · jobs.publish.steps[2].run"],
-      ["secret-leak", "CTR-017", "e", "release.yml · jobs.publish.steps[3].run"],
-    ];
-    // per finding: [targets, what the check sees, fix lines]
-    const RULES = [
-      ["AWAST | ActionsAST", "Fork pull requests run with base-repository secrets and write tokens.", ["on: pull_request", "# or keep roles: admin, maintainer, write"]],
-      ["AWAST | ActionsAST", "Blanket write-all grants every scope to every step.", ["permissions:", "  contents: read"]],
-      ["AWAST", "A bare * lets the agent reach any domain.", ["network:", "  allowed: [defaults, github]"]],
-      ["AWAST | ActionsAST", "A tag can be moved to new code after review.", ["- uses: actions/checkout@<commit-sha> # v4"]],
-      ["AWAST | ActionsAST", "An attacker-controlled title is spliced into shell code.", ["env: { TITLE: ${{ github.event.pull_request.title }} }", 'run: echo "$TITLE"']],
-      ["AWAST | ActionsAST", "A tag release restores a cache any branch could have written.", ["# release jobs: no actions/cache", "# build from a clean tree"]],
-      ["AWAST | ActionsAST", "Downloaded code runs straight from the network.", ['curl -fsSLo install.sh "$INSTALLER"', "sha256sum -c install.sh.sha256 && bash install.sh"]],
-      ["AWAST | ActionsAST", "npx fetches whatever version is published today.", ["- run: npx semantic-release@24.2.0"]],
-      ["AWAST | ActionsAST", "The secret flows into the job log.", ["env: { NPM_TOKEN: ${{ secrets.NPM_TOKEN }} }", "run: npm publish   # never echo it"]],
-    ];
-    const tint = s => {
-      const m = s.match(/^(\s*(?:- )?)([\w-]+)(:)(.*)$/);
-      return m ? [m[1], h("span", { class: "ch-k" }, m[2]), m[3], h("span", { class: "ch-v" }, m[4])] : h("span", { class: "ch-v" }, s);
-    };
-    const seq = [];
-    const cards = FILES.map((f, i) =>
-      h(
-        "div",
-        { class: "awl-file", "--i": i, style: { top: `${f.top}px` } },
-        h("div", { class: "cm-tab" }, f.name, h("span", { class: "sv" }, f.tag)),
+    const lineY = i => 370 + i * 30,
+      ruleY = k => 421 + k * 56,
+      rowY = k => 723 + k * 56;
+    const lineEls = [],
+      rowEls = [];
+    const files = FILES.map((f, s) => {
+      lineEls[s] = f.lines.map(l => h("div", { class: "awl-l" }, l));
+      return h("div", { class: "awl-file", style: `left:${f.x}px`, "--i": s * 2 }, h("div", { class: "cm-tab" }, f.name, h("span", { class: "sv" }, f.tag)), h("div", { class: "awl-code" }, lineEls[s]));
+    });
+    const outs = FILES.map((f, s) => {
+      rowEls[s] = f.diag.map(([sev, at], k) =>
         h(
           "div",
-          { class: "awl-code" },
-          f.lines.map(([s, k]) => {
-            const el = h("div", { class: "awl-l" }, tint(s), k === undefined ? null : h("i", { class: "awl-m" }, FINDINGS[k][2] === "e" ? "✗" : "⚠"));
-            seq.push({ el, k: k === undefined ? -1 : k });
-            return el;
-          })
+          { class: `awl-row ${sev}`, "--dx": s ? "40px" : "-40px" },
+          h("b", {}, sev === "e" ? "✗" : "⚠"),
+          h("em", {}, sev === "e" ? "error" : "warning"),
+          h("span", {}, `${RULES[k][0]} ${RULES[k][1]}`, h("small", {}, `at ${at}`))
         )
-      )
-    );
-    const astEls = [h("span", { class: "awl-ast" }, "AW AST"), h("span", { class: "awl-ast" }, "Actions AST")];
-    const rf = {};
-    const field = (k, cls) => h("div", { class: "awl-f" }, h("i", {}, k), (rf[k] = h("span", { class: cls || "" }, "")));
-    const rule = h("div", { class: "awl-rule" }, h("div", { class: "awl-rh" }, "Rule{"), field("ID", "id"), field("Threat"), field("Severity", "sev"), field("Targets"), h("div", { class: "awl-rh" }, "}"));
-    const checkEl = h("p", { class: "awl-why" });
-    const fixEl = h("pre", { class: "awl-fix" });
-    const detail = h("div", { class: "awl-detail" }, h("i", { class: "awl-lab" }, "CHECKS"), checkEl, h("i", { class: "awl-lab" }, "FIX"), fixEl);
+      );
+      return h("div", { class: "awl-out", style: `left:${f.x}px`, "--i": s * 2 + 1 }, h("div", { class: "cm-tab" }, `${f.name} findings`, h("span", { class: "sv" }, "AST PATHS")), h("div", { style: "padding:8px 0" }, rowEls[s]));
+    });
+    const ruleEls = RULES.map(([id, name]) => h("div", { class: "awl-rule" }, h("i", {}, id), name));
     const run = h(
       "div",
-      { class: "awl-run", "--i": 2 },
-      h("div", { class: "cm-tab" }, "$ gh aw lint", h("span", { class: "sv" }, "READ-ONLY · NO RECOMPILE")),
-      h("div", { class: "awl-asts" }, h("i", { class: "awl-lab" }, "PARSES"), astEls, h("em", {}, "→ one runner")),
-      rule,
-      detail
+      { class: "awl-run", "--i": 1 },
+      h("div", { class: "cm-tab" }, "$ gh aw lint", h("span", { class: "sv" }, "READ-ONLY")),
+      h("div", { class: "awl-ast" }, h("span", {}, "◂ AW AST"), h("span", {}, "ACTIONS AST ▸")),
+      ruleEls,
+      h("div", { class: "awl-more" }, "+ every other rule, same pass")
     );
-    const showRule = k => {
-      const [id, ctr, sev, path] = FINDINGS[k],
-        [targets, why, fix] = RULES[k];
-      rf.ID.textContent = id;
-      rf.Threat.textContent = ctr || "—";
-      rf.Severity.textContent = sev === "e" ? "Error" : "Warning";
-      rf.Severity.className = "sev" + (sev === "w" ? " w" : "");
-      rf.Targets.textContent = targets;
-      checkEl.textContent = why;
-      fixEl.textContent = fix.join("\n");
-      const aw = path.startsWith("triage");
-      astEls[0].classList.toggle("on", aw);
-      astEls[1].classList.toggle("on", !aw);
-      run.classList.remove("swap");
-      void run.offsetWidth;
-      run.classList.add("swap", "live");
-    };
-    const diags = FINDINGS.map(([rule, ctr, sev, path]) =>
-      h("div", { class: "awl-d" + (sev === "w" ? " w" : "") }, h("i", {}, sev === "e" ? "✗" : "⚠"), h("b", {}, rule), h("em", {}, (sev === "e" ? "ERROR" : "WARN") + (ctr ? ` · ${ctr}` : "")), h("span", {}, path))
-    );
-    const out = h("div", { class: "awl-out", "--i": 3 }, h("div", { class: "cm-tab" }, "diagnostics", h("span", { class: "sv" }, "PATHS, NEVER VALUES")), diags);
-    const wire = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    const dots = [0, 1, 2].map(() => document.createElementNS("http://www.w3.org/2000/svg", "circle"));
-    dots.forEach(d => d.setAttribute("r", "5"));
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const svg = document.createElementNS(SVGNS, "svg");
     svg.setAttribute("class", "awl-wire");
     svg.setAttribute("viewBox", "0 0 1920 1080");
-    svg.append(wire, ...dots);
-    const foot = h(
-      "div",
-      { class: "awl-foot" },
-      h("div", { class: "awl-card", "--i": 0 }, h("b", {}, h("i", {}, "+"), "External scanners"), h("span", {}, "compile --actionlint --zizmor --poutine on lock files")),
-      h("div", { class: "awl-card", "--i": 1 }, h("b", {}, h("i", {}, "!"), "Strict by default"), h("span", {}, "AW policy findings fail the compile; native Actions warn")),
-      h("div", { class: "awl-card", "--i": 2 }, h("b", {}, h("i", {}, "↻"), "Rules grow daily"), h("span", {}, "Linter Factory and Rule Minter agents draft new rules"))
-    );
+    svg.setAttribute("aria-hidden", "true");
+    const path = (d, cls) => {
+      const p = document.createElementNS(SVGNS, "path");
+      p.setAttribute("d", d);
+      if (cls) p.setAttribute("class", cls);
+      svg.append(p);
+      return p;
+    };
+    const curve = (x1, y1, x2, y2) => `M${x1},${y1} C${(x1 + x2) / 2},${y1} ${(x1 + x2) / 2},${y2} ${x2},${y2}`;
+    const parseWires = [path(curve(710, 430, 760, 368)), path(curve(1210, 430, 1160, 368))];
+    const ruleWires = RULES.map((_, k) => [path(curve(760, ruleY(k), 710, lineY(FILES[0].hits[k]))), path(curve(1160, ruleY(k), 1210, lineY(FILES[1].hits[k])))]);
+    const bridges = RULES.map((_, k) => path(`M710,${rowY(k)} L1210,${rowY(k)}`, "br"));
+    const eqs = RULES.map(([, , fix], k) => h("div", { class: "awl-eq", style: `top:${rowY(k)}px` }, `fix: ${fix}`));
+    const say = h("div", { class: "awl-say" }, "Valid YAML, three supply-chain threats, three fixes", h("small", {}, "Rules know permissions, action refs and untrusted expressions; each finding names a threat ID and an AST path"));
     const sec = h(
       "section",
-      { class: "slide awl" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Static analysis · two ASTs, one rule runner"), h("h2", {}, letters("Actions "), letters("Linting", "l-grad"))),
-      cards,
+      { class: "slide awl", role: "img" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Static analysis · gh aw lint"), h("h2", {}, letters("A linter that knows "), letters("workflows", "l-grad"))),
+      h("div", { class: "awl-tag" }, "ILLUSTRATIVE · SYNTHETIC FILES · REAL LINT OUTPUT"),
+      files,
       run,
-      out,
+      outs,
       svg,
-      foot
+      eqs,
+      say
     );
-    // finding k → its source line
-    const lineOf = FINDINGS.map((_, k) => seq.find(s => s.k === k).el);
-    const REVEAL = 1.6,
-      STEP = 0.2,
-      DWELL = 1.3,
-      HOT = 2.4;
-    const at = [];
-    let acc = REVEAL;
-    for (const s of seq) {
-      at.push(acc);
-      acc += s.k >= 0 ? DWELL : STEP;
-    }
-    const DONE = acc;
-    const box = el => {
-      const r = el.getBoundingClientRect(),
-        b = sec.getBoundingClientRect(),
-        z = b.width / 1920 || 1;
-      return { x: (r.left - b.left) / z, y: (r.top - b.top) / z, w: r.width / z, h: r.height / z };
-    };
-    let t0 = 0,
-      seen = 0,
-      found = 0,
-      skip = false,
-      hot = -2;
-    const focus = k => {
-      if (k === hot) return;
-      hot = k;
-      lineOf.forEach((l, i) => l.classList.toggle("hot", i === k));
-      diags.forEach((d, i) => d.classList.toggle("hot", i === k));
-      svg.classList.toggle("on", k >= 0);
-      if (k < 0) return;
-      showRule(k);
-      const a = box(lineOf[k]),
-        c = box(rule),
-        d = box(diags[k]);
-      const p = [650, a.y + a.h / 2],
-        q1 = [690, c.y + c.h / 2],
-        q2 = [1250, c.y + c.h / 2],
-        r = [d.x, d.y + d.h / 2];
-      wire.setAttribute("d", `M${p[0]},${p[1]} C${p[0] + 24},${p[1]} ${q1[0] - 24},${q1[1]} ${q1[0]},${q1[1]} M${q2[0]},${q2[1]} C${q2[0] + 24},${q2[1]} ${r[0] - 24},${r[1]} ${r[0]},${r[1]}`);
-      [p, q1, r].forEach(([x, y], i) => {
-        dots[i].setAttribute("cx", x);
-        dots[i].setAttribute("cy", y);
+    const LABEL = [
+      "Illustrative: a synthetic agentic workflow, triage.md, and a synthetic GitHub Actions file, release.yml, are both valid YAML. Each grants write-all, uses actions/checkout@v4 and echoes the issue title. One gh aw lint runner sits between them.",
+      "gh aw lint parses each file as a workflow, not just as YAML: an AW syntax tree and an Actions syntax tree with permissions, steps and expressions.",
+      "Three workflow rules fire in turn: permission-scope CTR-001, action-pin CTR-002 and template-injection CTR-006 flag the matching lines in both files, and each adds a diagnostic with its AST path.",
+      "Peak: valid YAML, three supply-chain threats, three fixes: least-privilege permissions, pin to a commit SHA, and bind the expression through env and quote it. In plain Actions the permission and pin findings are warnings; agentic workflows make them errors.",
+    ];
+    const STEP = 0.9;
+    let st = 0,
+      fired = 0,
+      t0 = 0,
+      skip = false;
+    // draw step `s` with `n` rules fired; `hot` is the rule just fired (-1 none)
+    const draw = (s, n, hot) => {
+      sec.classList.toggle("parsed", s >= 1);
+      sec.classList.toggle("peak", s >= 3);
+      parseWires.forEach(w => w.classList.toggle("on", s === 1));
+      RULES.forEach((_, k) => {
+        const on = k < n,
+          h1 = k === hot;
+        ruleEls[k].classList.toggle("on", on);
+        ruleEls[k].classList.toggle("hot", h1);
+        ruleWires[k].forEach(w => w.classList.toggle("on", h1));
+        FILES.forEach((f, i) => {
+          const l = lineEls[i][f.hits[k]];
+          l.classList.toggle("hit", on);
+          l.classList.toggle("hot", h1);
+          rowEls[i][k].classList.toggle("on", on);
+          rowEls[i][k].classList.toggle("hot", h1);
+        });
+        bridges[k].classList.toggle("on", s >= 3);
+        eqs[k].classList.toggle("on", s >= 3);
       });
+      sec.setAttribute("aria-label", LABEL[Math.min(s, 3)]);
     };
+    const go = s => {
+      st = s;
+      fired = s >= 3 ? RULES.length : 0;
+      t0 = 0;
+      skip = s === 2 && CracktroDeck.reducedMotion();
+      draw(st, fired, -1);
+    };
+    go(0);
     slides.push({
+      id: "actions-linting",
       group: "security",
       under: "supply-chain",
       notes:
-        "What: gh aw lint runs one read-only rule runner over two ASTs, authored AW Markdown and native Actions YAML, without recompiling. Each rule declares an id, an optional compiler threat ID (CTR), the ASTs it targets and a check. Diagnostics carry rule, threat ID, severity and an AST path, never secret values; secret-leak follows secrets through env, shell and step outputs to logs and other sinks. Both workflows and every finding here are synthetic.\nWhy: Supply chain attacks arrive through workflow files: mutable tags, injected expressions, piped installers, unpinned packages, leaked tokens. Static analysis stops them before anything runs, for hand-written Actions too. Strict AW makes policy findings errors; native Actions findings are warnings.\nWhen: Run gh aw lint in CI and before review. Add --actionlint, --zizmor or --poutine to gh aw compile for external scanners. The daily Actions and AW Linter Factory and Lint Rule Minter workflows propose new rules from evidence as draft pull requests.",
-      enter() {
-        t0 = 0;
-        seen = found = 0;
-        skip = false;
-        hot = -2;
-        seq.forEach(s => s.el.classList.remove("cur", "bad", "hot"));
-        diags.forEach(d => d.classList.remove("on", "hot"));
-        run.classList.remove("live", "swap");
-        astEls.forEach(a => a.classList.remove("on"));
-        focus(-1);
+        "What: gh aw lint is a linter built for workflow files. It parses agentic workflow Markdown and GitHub Actions YAML as workflows, with permissions, steps and expressions, and runs read-only rules over them without recompiling. Both files here are valid YAML, yet permission-scope (CTR-001), action-pin (CTR-002) and template-injection (CTR-006) each find a supply-chain threat and name the fix. Both files are synthetic; the diagnostics are from a real gh aw lint run on them.\nWhy: A YAML check only proves the file parses. The risks live in workflow meaning: write-all tokens, mutable action tags, an issue title pasted into shell. Each finding carries a rule, a compiler threat ID where one exists, a severity and an AST path, never secret values. Agentic workflows are strict: the pin and permission findings are errors there and warnings in plain Actions.\nWhen: Run gh aw lint in CI and before review, on agentic and hand-written workflows alike. Error findings fail gh aw compile; add --actionlint, --zizmor or --poutine to compile for the external scanners.",
+      enter(dir) {
+        go(dir < 0 ? 3 : 0);
       },
       onNext() {
-        if (found >= FINDINGS.length) return false;
-        skip = true;
+        if (st === 2 && fired < RULES.length) {
+          skip = true;
+          return true;
+        }
+        if (st >= 3) return false;
+        go(st + 1);
         return true;
       },
+      onPrev() {
+        if (st <= 0) return false;
+        go(st - 1);
+        return true;
+      },
+      still() {
+        go(3);
+      },
       tick(t) {
+        if (st !== 2 || fired >= RULES.length + 1) return;
         if (!t0) t0 = t;
-        if (skip) {
-          skip = false;
-          const next = seq.findIndex((s, i) => i >= seen && s.k >= 0);
-          t0 = Math.min(t0, t - at[next] * 1000);
-        }
-        const e = (t - t0) / 1000;
-        let n = 0;
-        while (n < seq.length && at[n] <= e) n++;
-        while (seen < n) {
-          if (seen) seq[seen - 1].el.classList.remove("cur");
-          const s = seq[seen];
-          s.el.classList.add("cur");
-          if (s.k >= 0) {
-            s.el.classList.add("bad");
-            diags[s.k].classList.add("on");
-            sfx.pop(FINDINGS[s.k][2] === "e" ? 0 : s.k + 3);
-            found++;
-          }
-          seen++;
-        }
-        if (e >= DONE && seen) seq[seen - 1].el.classList.remove("cur");
-        focus(e < DONE ? (seen && seq[seen - 1].k >= 0 ? seq[seen - 1].k : hot >= 0 && e - at[seen - 1] < STEP ? hot : -1) : Math.floor((e - DONE) / HOT) % FINDINGS.length);
+        const n = skip ? RULES.length + 1 : Math.min(RULES.length + 1, Math.floor(((t - t0) / 1000 - 0.3) / STEP) + 1);
+        if (n <= fired) return;
+        fired = n;
+        if (n <= RULES.length) sfx.pop(n * 2);
+        draw(2, Math.min(n, RULES.length), n <= RULES.length ? n - 1 : -1);
+        if (n > RULES.length) fired = RULES.length + 1;
       },
       el: sec,
     });
