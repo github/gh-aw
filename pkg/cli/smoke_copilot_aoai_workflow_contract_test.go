@@ -25,6 +25,8 @@ func TestSmokeCopilotAOAIWorkflowDispatchContract(t *testing.T) {
 
 	for _, workflow := range []string{"smoke-copilot-aoai-apikey.md", "smoke-copilot-aoai-entra.md"} {
 		t.Run(workflow, func(t *testing.T) {
+			t.Parallel()
+
 			content, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", workflow))
 			require.NoError(t, err, "Should read %s workflow", workflow)
 

@@ -18,15 +18,108 @@ const esmRuleTester = new RuleTester({
   },
 });
 
-function expectedSuggestion(statement: string): string {
-  return `{\n  let _mkdtempPrefix;\n  try {\n    ${statement}\n  } catch (err) {\n    throw new Error(\n      "fs.mkdtempSync failed for prefix " + (typeof _mkdtempPrefix === "string" ? _mkdtempPrefix : "<unavailable>") + ": " + (err instanceof Error ? err.message : String(err)),\n      { cause: err },\n    );\n  }\n}`;
+function expectedSuggestion(statement: string, methodName = "mkdtempSync"): string {
+  return `{\n  let _mkdtempPrefix;\n  try {\n    ${statement}\n  } catch (err) {\n    throw new Error(\n      "fs.${methodName} failed for prefix " + (typeof _mkdtempPrefix === "string" ? _mkdtempPrefix : "<unavailable>") + ": " + (err instanceof Error ? err.message : String(err)),\n      { cause: err },\n    );\n  }\n}`;
 }
 
-function expectedDeclaration(name: string, statement: string): string {
-  return `let ${name};\nlet _mkdtempPrefix;\ntry {\n  ${statement}\n} catch (err) {\n  throw new Error(\n    "fs.mkdtempSync failed for prefix " + (typeof _mkdtempPrefix === "string" ? _mkdtempPrefix : "<unavailable>") + ": " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`;
+function expectedDeclaration(name: string, statement: string, methodName = "mkdtempSync"): string {
+  return `let ${name};\nlet _mkdtempPrefix;\ntry {\n  ${statement}\n} catch (err) {\n  throw new Error(\n    "fs.${methodName} failed for prefix " + (typeof _mkdtempPrefix === "string" ? _mkdtempPrefix : "<unavailable>") + ": " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`;
 }
 
 describe("require-mkdtempsync-try-catch", () => {
+  for (const methodName of ["mkdtempSync", "mkdtempDisposableSync"]) {
+    it(`resolves indirect ${methodName} calls and names the method in suggestions`, () => {
+      const forms = [
+        { setup: `const fs = require("fs"); const mk = fs.${methodName}; `, call: "mk" },
+        { setup: `const fs = require("node:fs"); const { ${methodName} } = fs; `, call: methodName },
+        { setup: `const fs = require("fs"); const { ${methodName}: mk } = fs; `, call: "mk" },
+        { setup: `const fs = require("fs"); `, call: `(0, fs.${methodName})` },
+        { setup: "", call: `(prepare(), (0, fs.${methodName}))` },
+        { setup: "", call: `fs.${methodName}` },
+        { setup: "", call: `require("node:fs").${methodName}` },
+        { setup: `const { ${methodName}: mk } = require("fs"); `, call: "(0, mk)" },
+      ];
+      cjsRuleTester.run("require-mkdtempsync-try-catch", requireMkdtempSyncTryCatchRule, {
+        valid: forms.map(({ setup, call }) => `${setup}try { ${call}(p); } catch (e) {}`),
+        invalid: forms.map(({ setup, call }) => ({
+          code: `${setup}${call}(p);`,
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              data: { methodName },
+              suggestions: [
+                {
+                  messageId: "wrapInTryCatch",
+                  data: { methodName },
+                  output: `${setup}${expectedSuggestion(`${call}((_mkdtempPrefix = p));`, methodName)}`,
+                },
+              ],
+            },
+          ],
+        })),
+      });
+    });
+
+    it(`ignores reassigned and shadowed ${methodName} bindings`, () => {
+      cjsRuleTester.run("require-mkdtempsync-try-catch", requireMkdtempSyncTryCatchRule, {
+        valid: [
+          `const fs = require("fs"); let mk = fs.${methodName}; mk = other; mk(p);`,
+          `let fs = require("fs"); fs = mock; const mk = fs.${methodName}; mk(p);`,
+          `let fs = require("fs"); fs = mock; fs.${methodName}(p);`,
+          `const fs = require("fs"); let { ${methodName}: mk } = fs; mk = other; mk(p);`,
+          `let { ${methodName}: mk } = require("fs"); mk = other; (0, mk)(p);`,
+          `const fs = require("fs"); const mk = fs.${methodName}; function run(mk) { mk(p); }`,
+          `const fs = require("fs"); function run(fs) { const mk = fs.${methodName}; mk(p); }`,
+          `const fs = require("fs"); function run(fs) { const { ${methodName}: mk } = fs; mk(p); }`,
+          `const fs = require("fs"); function run(fs) { (0, fs.${methodName})(p); }`,
+          `function run(require) { const fs = require("fs"); const mk = fs.${methodName}; mk(p); }`,
+          `const fs = require("mock-fs"); const { ${methodName}: mk } = fs; mk(p);`,
+          `const fs = require("fs"); (fs.${methodName}, other)(p);`,
+        ],
+        invalid: [],
+      });
+    });
+
+    it(`resolves ESM ${methodName} extraction and sequence calls`, () => {
+      esmRuleTester.run("require-mkdtempsync-try-catch", requireMkdtempSyncTryCatchRule, {
+        valid: [
+          `import fs from "node:fs"; const mk = fs.${methodName}; try { mk(p); } catch (e) {}`,
+          `import * as fs from "fs"; const { ${methodName}: mk } = fs; try { mk(p); } catch (e) {}`,
+          `import { ${methodName} as mk } from "fs"; try { (0, mk)(p); } catch (e) {}`,
+          `import { ${methodName} as mk } from "fs"; function run(mk) { (0, mk)(p); }`,
+        ],
+        invalid: [`import fs from "node:fs"; const mk = fs.${methodName}; mk(p);`, `import * as fs from "fs"; const { ${methodName}: mk } = fs; mk(p);`, `import { ${methodName} as mk } from "fs"; (0, mk)(p);`].map(code => ({
+          code,
+          errors: [{ messageId: "requireTryCatch", data: { methodName }, suggestions: 1 }],
+        })),
+      });
+    });
+  }
+
+  it("uses the disposable method name when hoisting a declaration", () => {
+    cjsRuleTester.run("require-mkdtempsync-try-catch", requireMkdtempSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `const dir = fs.mkdtempDisposableSync(prefix);`,
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              data: { methodName: "mkdtempDisposableSync" },
+              suggestions: [
+                {
+                  messageId: "hoistConstInTryCatch",
+                  data: { methodName: "mkdtempDisposableSync" },
+                  output: expectedDeclaration("dir", "dir = fs.mkdtempDisposableSync((_mkdtempPrefix = prefix));", "mkdtempDisposableSync"),
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
   it("valid: fs.mkdtempSync inside try block passes (CommonJS)", () => {
     cjsRuleTester.run("require-mkdtempsync-try-catch", requireMkdtempSyncTryCatchRule, {
       valid: [
@@ -413,8 +506,8 @@ describe("require-mkdtempsync-try-catch", () => {
     });
   });
 
-  it("captures the actual prefix once and preserves the original error", () => {
-    const source = `fs.mkdtempSync(nextPrefix());`;
+  it.each(["mkdtempSync", "mkdtempDisposableSync"])("captures the actual prefix once and preserves the original error for %s", methodName => {
+    const source = `(0, fs.${methodName})(nextPrefix());`;
     const linter = new Linter();
     const [diagnostic] = linter.verify(source, {
       languageOptions: { ecmaVersion: 2022, sourceType: "commonjs" },
@@ -430,7 +523,7 @@ describe("require-mkdtempsync-try-catch", () => {
       return "/tmp/example-";
     };
     const fs = {
-      mkdtempSync: () => {
+      [methodName]: () => {
         throw cause;
       },
     };
@@ -438,7 +531,7 @@ describe("require-mkdtempsync-try-catch", () => {
       new Function("fs", "nextPrefix", output)(fs, nextPrefix);
       throw new Error("expected an error");
     } catch (err) {
-      expect(err).toHaveProperty("message", "fs.mkdtempSync failed for prefix /tmp/example-: denied");
+      expect(err).toHaveProperty("message", `fs.${methodName} failed for prefix /tmp/example-: denied`);
       expect(err).toHaveProperty("cause", cause);
     }
     expect(evaluations).toBe(1);

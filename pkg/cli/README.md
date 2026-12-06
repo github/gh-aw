@@ -839,6 +839,7 @@ This appendix is generated from the current non-test Go source files in this pac
 | `file_tracker.go` | `(*FileTracker).RollbackModifiedFiles` | `func (*FileTracker).RollbackModifiedFiles(verbose bool) error` | RollbackModifiedFiles restores all modified files to their original state |
 | `file_tracker.go` | `(*FileTracker).StageAllFiles` | `func (*FileTracker).StageAllFiles(verbose bool) error` | StageAllFiles stages all tracked files using git add |
 | `file_tracker.go` | `(*FileTracker).TrackCreated` | `func (*FileTracker).TrackCreated(filePath string)` | TrackCreated adds a file to the created files list |
+| `file_tracker.go` | `(*FileTracker).TrackDeleted` | `func (*FileTracker).TrackDeleted(filePath string)` | TrackDeleted tracks a removed file as modified so rollback can restore its original contents, and marks it so `StageAllFiles` stages the deletion |
 | `file_tracker.go` | `(*FileTracker).TrackModified` | `func (*FileTracker).TrackModified(filePath string)` | TrackModified adds a file to the modified files list and stores its original content |
 | `file_tracker.go` | `NewFileTracker` | `func NewFileTracker() *FileTracker` | NewFileTracker creates a new file tracker |
 | `firewall_log.go` | `(*FirewallAnalysis).AddMetrics` | `func (*FirewallAnalysis).AddMetrics(other LogAnalysis)` | AddMetrics adds metrics from another analysis |
