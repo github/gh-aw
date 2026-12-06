@@ -3,7 +3,7 @@ title: Work queues
 description: Native work-queue configuration, Claim-scoped tools, lifecycle rules, and operator commands.
 ---
 
-`tools.work-queue` provides a native, Git-backed queue with priority-then-FIFO scheduling and task dependencies. The protocol version 5 transaction log, `work-queue.jsonl` on the `work-queue` branch, is authoritative. Issues or a project board can mirror tasks but cannot store the queue. There is no `storage` option.
+`tools.work-queue` provides a native, Git-backed queue with priority-then-FIFO scheduling and task dependencies. The protocol version 5 transaction log, `work-queue.jsonl` on the `work-queue` branch, is authoritative. Issues can mirror tasks, and a GitHub Project can display those Issues, but neither stores the queue. There is no `storage` option.
 
 For architecture, a [minimal deployment example](/gh-aw/patterns/workqueue-ops/#deploy-a-native-queue), and lightweight alternatives, see [WorkQueueOps](/gh-aw/patterns/workqueue-ops/). The [protocol specification](/gh-aw/specs/work-queue-specification/) and the [formal model](https://github.com/github/gh-aw/blob/main/specs/work-queue/README.md) cover implementation contracts and verification.
 
@@ -223,7 +223,7 @@ Resource hosts must match `GITHUB_SERVER_URL` (default `github.com`); one tracke
 }
 ```
 
-A project-mode pool is shown on a GitHub Project that you create; it needs no token. Its Work is tracked with task Issues as in issue mode (project mode turns on `issues` with the defaults when it is absent, and rejects `issues: false`). Each task Issue also carries the pool label `<label>:<pool>`, here `work:triage`, which must fit GitHub's 50-character label limit, and the pool gets no board Issue: the projector labels the open task Issues of a pool moved to project mode and closes its board Issue.
+A project-mode pool tracks Work with task Issues; it does not create or manage a GitHub Project board and needs no token. Project mode enables Issue projection with the defaults when `issues` is absent, and rejects `issues: false`. Each task Issue carries the pool label `<label>:<pool>`, here `work:triage`, which must fit GitHub's 50-character label limit. A GitHub Project can optionally display these Issues, but the queue does not read or act on Project-card moves.
 
 In a repository with [issue statuses](https://docs.github.com/en/issues/tracking-your-work-with-issues/learning-about-issues/about-issue-statuses), the projector keeps each task Issue it created in the status of its Work, in either mode:
 
@@ -236,7 +236,7 @@ In a repository with [issue statuses](https://docs.github.com/en/issues/tracking
 
 Statuses are matched by category, so a running task that someone moved to In review stays there. Without issue statuses, task Issues are only open or closed, with the same closing reasons.
 
-To set up the pool's project:
+To display the pool's task Issues on a GitHub Project:
 
 1. Create a project owned by the same organization or user as the repository, with the **Board** layout and **Status** as its column field.
 2. In the project's **Status** field, add a `Not planned` option. `Todo`, `In Progress`, and `Done` exist by default; `Backlog` and `In review` are optional.
@@ -244,7 +244,7 @@ To set up the pool's project:
 4. In **Workflows**, edit **Auto-add to project**: select the repository, set the filter to `is:issue label:work:triage`, and select **Save and turn on workflow**.
 5. Auto-add skips Issues that already exist. Add the pool's open task Issues once: in the bottom row of a view select **+**, then **Add item from repository**, filter by the pool label, and select **Add selected items**.
 
-Dragging a card to **Done** or **Not planned** closes its Issue, which removes unfinished Work from the queue as described above; the card then settles in **Not planned**. The projector undoes any other move the next time it runs, and reopening a card does not requeue its Work. An issue-mode pool can feed a project the same way, with the filter `is:issue label:work -label:wq-board`.
+Moving a Project card alone does not cancel Work. To cancel unfinished Work, close its task Issue directly as described above. An issue-mode pool can display its Issues on a project the same way, with the filter `is:issue label:work -label:wq-board`.
 
 ## Operator commands
 

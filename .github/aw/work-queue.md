@@ -6,7 +6,7 @@ description: Git-backed work queue agent instructions.
 
 `tools.work-queue` schedules Work DAGs and Claim-scoped effects (protocol v5).
 `work-queue.jsonl` on branch `work-queue` is authoritative; there is no storage selector.
-Issues/PRs are dependencies or mirrors, never storage; a `project` mode pool mirrors Work as board cards.
+Issues/PRs are dependencies or mirrors, never storage. Project mode tracks Work with task Issues; a GitHub Project can display those Issues but is not created or managed by the queue.
 For issue-backed WorkQueueOps and the minimal deployment: [deployment](../../docs/src/content/docs/patterns/workqueue-ops.md).
 
 ## Select the role
@@ -59,11 +59,12 @@ Closing a backing Issue cancels its `available` Work (`related_issue_closed`)
 through generated `.github/workflows/agentic-workqueue.yml`.
 See [tracker reference](../../docs/src/content/docs/reference/work-queue.md#trackers).
 
-For project boards, set `work_queue.mode: project` as the repository default or
+For a project-mode pool, set `work_queue.mode: project` as the repository default or
 `work_queue.pools.<name>.mode: project` for one pool. Project mode creates task
 Issues but no board Issue; it enables default Issue projection when `issues` is
-absent and rejects `issues: false`. Create a GitHub Project board and configure
-issue-status sync and auto-add for the pool label. See
+absent and rejects `issues: false`. Task Issues carry the pool label
+`<label>:<pool>` (at most 50 characters). A GitHub Project can optionally
+display those Issues, but project-card moves alone do not cancel Work. See
 [project mode setup](../../docs/src/content/docs/reference/work-queue.md#project-mode).
 
 ## Plan and dispatch

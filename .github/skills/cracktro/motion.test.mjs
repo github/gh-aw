@@ -51,6 +51,15 @@ test("rapid toggles run each update once and keep the class until the last trans
   assert.deepEqual(t.errors, []);
 });
 
+test("published runtime and type declarations stay in sync with the engine", () => {
+  const publishedRuntime = readFileSync(new URL("../../../docs/public/cracktro/runtime.js", import.meta.url), "utf8");
+  const engineTypes = readFileSync(new URL("./engine/runtime.d.ts", import.meta.url), "utf8");
+  const publishedTypes = readFileSync(new URL("../../../docs/public/cracktro/runtime.d.ts", import.meta.url), "utf8");
+
+  assert.equal(publishedRuntime, RUNTIME);
+  assert.equal(publishedTypes, engineTypes);
+});
+
 test("a failing update is reported once and never repeated", async () => {
   const t = load();
   let n = 0;
