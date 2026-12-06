@@ -2708,10 +2708,12 @@
     })();
     const THEME = {};
     const GROUPS = [...new Set(slides.map(s => s.group))];
-    // DEFAULT_THEME < config.themes[g] < skin.band < skin.dark or skin.light (by the band's own light flag) < skin.bands[g]
+    // DEFAULT_THEME < config.themes[g] < skin.band < skin.dark or skin.light (by the band's own light flag) < skin.bands[g],
+    // except the keys a band theme lists in `fixed` (e.g. Brand Grid's pure white, gridless background), which no skin changes
     const resolveTheme = (g, sk = SKINS[skin]) => {
       const base = { ...DEFAULT_THEME, ...config.themes?.[g] };
-      return { ...base, ...sk?.band, ...(base.light ? sk?.light : sk?.dark), ...sk?.bands?.[g], light: base.light };
+      const kept = Object.fromEntries((base.fixed || []).map(k => [k, base[k]]));
+      return { ...base, ...sk?.band, ...(base.light ? sk?.light : sk?.dark), ...sk?.bands?.[g], ...kept, light: base.light };
     };
     const buildThemes = () => GROUPS.forEach(g => (THEME[g] = resolveTheme(g)));
     buildThemes();
@@ -6738,7 +6740,8 @@
     // MediaRecorder encodes it as WebM (VP9 or VP8, Opus), else MP4 where WebM can't be recorded. No library, server or extension: the
     // file is written in this browser. While recording, the chrome and pointer hide and every key and click is
     // swallowed; Esc or the browser's Stop sharing ends early and still saves what was filmed. Each slide holds for
-    // one pace after it enters and after each step, the last one more; the deck then returns to the slide it showed.
+    // one pace after it enters and after each step, the last one more, and a timed slide (remaining()) first finishes
+    // its autoplay; the deck then returns to the slide it showed.
     // Its options pick the soundtrack and captions: Sound (band music and effects), Captions (the kiosk news captions,
     // kept on the stage so the crop films them) and Voice (the recorded voice track, captured as tab audio); with
     // captions or voice a slide also holds until its conversation is over (the voice at most VOICE_HOLD_MS).
@@ -6934,7 +6937,10 @@
           await reach(n);
           const at = performance.now();
           await wait(VID_IN_MS + STEP);
-          for (let k = 0; k < 60 && !run.stop && slides[cur].onNext?.(); k++) {
+          for (let k = 0; k < 60 && !run.stop; k++) {
+            // a timed slide (Brand Grid) reports how long its autoplay still runs: let it finish rather than skip it
+            for (let r; !run.stop && (r = slides[cur].remaining?.() || 0) > 0; ) await wait(Math.min(r, 1000));
+            if (run.stop || !slides[cur].onNext?.()) break;
             sfx.touch?.();
             sfx.step?.(1);
             await wait(STEP);
@@ -7166,7 +7172,8 @@
     // ---------- embed ----------
     // An embed link (?slide=<id>&embed=1; the share dialog writes the iframe code) shows one slide as an illustration:
     // no chrome, no sound service, no keys, touches, clicks or hash changes. Like kiosk mode it plays on its own: the
-    // slide's steps (onNext) run every quarter kiosk interval; after the last step (or for a slide without steps) the
+    // slide's steps (onNext) run every quarter kiosk interval, each once a timed slide's remaining() autoplay is over;
+    // after the last step (or for a slide without steps) the
     // slide holds, then replays from its entrance. Scrolling back into view replays it; out of view, the timer stops.
     function embedPlay() {
       const STEP_MS = Math.max(500, KIOSK_MS / 4),
@@ -7178,6 +7185,8 @@
         t = setTimeout(fn, ms);
       };
       const step = () => {
+        const r = slides[cur].remaining?.() || 0;
+        if (r > 0) return arm(r, step);
         if (slides[cur].onNext?.()) return arm(STEP_MS, step);
         arm(HOLD_MS, () => {
           replayEntrance();
@@ -7507,13 +7516,14 @@
         th = THEME[cs.group],
         target = th.pal.map(hex),
         bgt = bgOf(th);
-      // light <-> dark swaps the base quickly so text never sits on the wrong background for long
-      const SNAP = REDUCED || pdfBusy;
+      // light <-> dark swaps the base quickly so text never sits on the wrong background for long; a band with a fixed
+      // base (Brand Grid's pure white) snaps to it, so its letterbox is never a shade off while the slide enters
+      const SNAP = REDUCED || pdfBusy || !!th.fixed?.includes("base");
       bgv = SNAP ? bgt : bgv.map((v, i) => v + (bgt[i] - v) * (i < 3 && Math.abs(bgt[0] - bgv[0]) > 90 ? 0.07 : 0.04));
       colors = SNAP ? target : colors.map((c, i) => c.map((v, k) => v + (target[i][k] - v) * 0.03));
 
       ctx.globalCompositeOperation = "source-over";
-      ctx.fillStyle = `rgb(${bgv[0] | 0},${bgv[1] | 0},${bgv[2] | 0})`;
+      ctx.fillStyle = `rgb(${Math.round(bgv[0])},${Math.round(bgv[1])},${Math.round(bgv[2])})`; // rounded: the asymptotic ease never floors short of the target
       ctx.fillRect(0, 0, cw, ch);
       ctx.globalCompositeOperation = "lighter";
       const R = Math.max(cw, ch) * 0.55;
