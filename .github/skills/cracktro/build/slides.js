@@ -4,18 +4,22 @@
 
 import { readFileSync } from "node:fs";
 import { loadLayout } from "./layout.js";
+import { parseVisualization, visualTag } from "./visualization.js";
 
-// A slide: `### <Heading> {#<id>}`, then `#### <Field>` sections in FIELDS order (Notes optional).
+// A slide: `### <Heading> {#<id>}`, then `#### <Field>` sections in FIELDS order (Notes and Visualization optional).
 const SLIDE = /^### (.*?)\s*\{#([^}]*)\}\s*$/;
 const FIELD = /^#### (.*?)\s*$/;
-const FIELDS = ["Notes", "Summary", "Keywords", "Captions"];
+const FIELDS = ["Notes", "Summary", "Keywords", "Captions", "Visualization"];
+const REQUIRED = ["Summary", "Keywords", "Captions"];
 const NOTES = new Set(["illustrative"]);
 // A stable `#id` link anchor: lowercase kebab-case.
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const FENCE = /^\s*(```|~~~)/;
 
 /**
- * @typedef {{ id: string, heading: string, illustrative: boolean, summary: string, keywords: string[], captions: string[], line: number }} Slide
+ * @typedef {import("./visualization.js").Visualization} Visualization
+ * @typedef {{ id: string, heading: string, illustrative: boolean, summary: string, keywords: string[], captions: string[], line: number, visualization?: Visualization }} Slide
+ * `visualization` is present only when the slide has a `#### Visualization` field.
  */
 
 /**
@@ -83,7 +87,7 @@ export function parseSlides(text, source = "slides.md") {
     if (!heading) fail(index, "empty Heading");
     if (!ID.test(id)) fail(index, `invalid Id "${id}" for "${heading}" (expected lowercase kebab-case)`);
     if (ids.has(id)) fail(index, `duplicate Id "${id}" (first on line ${ids.get(id)})`);
-    for (const name of FIELDS.slice(1)) if (!fields.has(name)) fail(index, `missing "#### ${name}" for "${heading}"`);
+    for (const name of REQUIRED) if (!fields.has(name)) fail(index, `missing "#### ${name}" for "${heading}"`);
     const join = (/** @type {string} */ name) =>
       fields
         .get(name)
@@ -119,7 +123,11 @@ export function parseSlides(text, source = "slides.md") {
     ids.set(id, index + 1);
     headings.set(headingKey, index + 1);
     summaries.set(summary, at("Summary") + 1);
-    slides.push({ id, heading, illustrative: notes === "illustrative", summary, keywords, captions, line: index + 1 });
+    /** @type {Slide} */
+    const slide = { id, heading, illustrative: notes === "illustrative", summary, keywords, captions, line: index + 1 };
+    const visual = fields.get("Visualization");
+    if (visual) slide.visualization = parseVisualization(visual.lines, { fail, heading, index: visual.index });
+    slides.push(slide);
   }
   return slides;
 }
@@ -168,7 +176,7 @@ const commentText = text => text.replace(/</g, "\u2039").replace(/>/g, "\u203a")
 
 /**
  * Plain-text slide index for the page's agent guide comment: one `#<id>  <heading>` line per slide, in deck
- * order; band header slides are marked `[band: <name>]`.
+ * order; band header slides are marked `[band: <name>]` and slides with Visualization metadata `[viz: …]`.
  * @param {Slide[]} slides
  * @param {string} [indent]
  */
@@ -176,7 +184,8 @@ export function renderSlideIndex(slides, indent = "") {
   return slides
     .map((slide, i) => {
       const band = /^Band header \(([^)]*)\):/.exec(slide.summary)?.[1];
-      return `${indent}${String(i + 1).padStart(3, " ")}. #${slide.id}  ${commentText(slide.heading)}${band ? `  [band: ${commentText(band)}]` : ""}\n`;
+      const viz = slide.visualization ? `  [${commentText(visualTag(slide.visualization))}]` : "";
+      return `${indent}${String(i + 1).padStart(3, " ")}. #${slide.id}  ${commentText(slide.heading)}${band ? `  [band: ${commentText(band)}]` : ""}${viz}\n`;
     })
     .join("");
 }

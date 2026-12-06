@@ -22,6 +22,10 @@ Every reference slide, prefix and helper below comes from the **GitHub Agentic W
 
 ## Pick an archetype
 
+An archetype is the slide's skeleton and step engine (`layout` in the dossier). Inside a data archetype, choose
+the chart technique, composition and animation with `visual-language.md`; the same archetype can host many
+materially different visualizations.
+
 | Message | Archetype | gh-aw references (`#id` · prefix) |
 |---|---|---|
 | "This config causes that behaviour" | Code ↔ consequence split | `#actions-basics` `gha`, `#anatomy-of-a-workflow` `an`, `#reuse-your-ci` `cwa`, `#sandboxed-steps` `sbx` |
