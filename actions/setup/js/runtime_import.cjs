@@ -1059,23 +1059,25 @@ async function processRuntimeImport(filepathOrUrl, optional, workspaceDir, start
   }
   // Decode compiler metadata before evaluating author expressions. Scalars are
   // transformed separately so evaluated values cannot alter keys or structure.
-  content = transformMarkdownContent(content, text => removeXMLComments(text));
+  const preserveInlineSkillDescriptions = (process.env.GH_AW_ENGINE_ID || "").toLowerCase() === "pi";
+  const transformAuthor = (/** @type {(text: string) => string} */ transform) => transformMarkdownContent(content, transform, preserveInlineSkillDescriptions ? "stage" : undefined);
+  content = transformAuthor(removeXMLComments);
 
   // Raw placeholders are literal; only explicit author expressions select bindings.
-  content = transformMarkdownContent(content, text => text.replace(/\$\{GH_AW_(?:ENV|SECRETS|VARS|EXPR)_[A-Z0-9_]+\}|__GH_AW_(?:ENV|SECRETS|VARS|EXPR)_[A-Z0-9_]+__/g, value => protectValue(value)));
-  content = transformMarkdownContent(content, text => bindAuthorExpressions(text, authorExpressions, process.env, protectValue));
+  content = transformAuthor(text => text.replace(/\$\{GH_AW_(?:ENV|SECRETS|VARS|EXPR)_[A-Z0-9_]+\}|__GH_AW_(?:ENV|SECRETS|VARS|EXPR)_[A-Z0-9_]+__/g, value => protectValue(value)));
+  content = transformAuthor(text => bindAuthorExpressions(text, authorExpressions, process.env, protectValue));
 
   // Wrap expressions in template conditionals
   // This handles {{#if expression}} where expression is not already wrapped in ${{ }}
-  content = transformMarkdownContent(content, text => wrapExpressionsInTemplateConditionals(text));
+  content = transformAuthor(wrapExpressionsInTemplateConditionals);
 
   // Extract and replace GitHub expressions in template conditionals with placeholders
   // This transforms {{#if ${{ expression }} }} to {{#if __GH_AW_PLACEHOLDER__ }}
-  content = transformMarkdownContent(content, text => extractAndReplacePlaceholders(text));
+  content = transformAuthor(extractAndReplacePlaceholders);
 
   // Process GitHub Actions expressions (validate and render safe ones)
   if (hasGitHubActionsMacros(content)) {
-    content = transformMarkdownContent(content, text => processExpressions(text, `File ${filepath}`, protectValue));
+    content = transformAuthor(text => processExpressions(text, `File ${filepath}`, protectValue));
   }
 
   // Close any unterminated "## skill:"/"## agent:" block so this import

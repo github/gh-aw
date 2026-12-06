@@ -6,6 +6,7 @@ import path from "node:path";
 const { inlineArtifactTarget } = await import("./inline_artifact_target.cjs");
 const { writeInlineSubAgents } = await import("./extract_inline_sub_agents.cjs");
 const { writeInlineSkills } = await import("./extract_inline_skills.cjs");
+const { claudeBareCapabilities } = await import("./claude_runtime.cjs");
 const { prepareMarkdownFixtures } = await import("../../../scripts/markdown_metadata_test_adapter.cjs");
 const { installMarkdownMetadata } = require("./markdown_metadata.cjs");
 let dir;
@@ -31,6 +32,16 @@ describe("compiler-owned inline artifact targets", () => {
     const agent = fs.readFileSync(path.join(dir, ".pi/agents/reader.md"), "utf8");
     expect(agent).toBe("---\ndescription: Reads files\n---\nRead.\n");
     expect(fs.existsSync(path.join(dir, ".pi/skills/report/SKILL.md"))).toBe(true);
+  });
+
+  it("exposes a staged inline skill at the bare Claude plugin's discovery path", () => {
+    vi.stubEnv("GH_AW_SKILL_DIR", ".claude/skills");
+    vi.stubEnv("GH_AW_SKILL_EXT", "/SKILL.md");
+    writeInlineSkills("## skill: `report`\nReport.", dir, dir, "claude");
+    const { args, pluginDir } = claudeBareCapabilities(["--bare"], path.join(dir, ".claude"), dir);
+    expect(args).toEqual(["--bare", "--plugin-dir", pluginDir]);
+    const skill = fs.readFileSync(path.join(pluginDir, "skills/report/SKILL.md"), "utf8");
+    expect(skill).toBe('---\n{"name":"report","description":"Workflow instructions for report."}\n---\nReport.\n');
   });
 
   it("honors compiler paths even for engines unknown to JavaScript", () => {

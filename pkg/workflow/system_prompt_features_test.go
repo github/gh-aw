@@ -22,6 +22,8 @@ permissions:
 engine:
   id: pi
   bare: true
+imports:
+  - shared/reporting.md
 features:
   system-prompt: `+mode+`
 tools:
@@ -35,8 +37,10 @@ Say hello.
 	var compiled struct {
 		Jobs map[string]struct {
 			Steps []struct {
-				ID  string
-				Env map[string]string
+				ID   string
+				Name string
+				Env  map[string]string
+				Run  string
 			}
 			Outputs map[string]string
 		}
@@ -46,8 +50,12 @@ Say hello.
 	assert.Equal(t, "${{ steps.create-system-prompt.outputs.mode }}", activation.Outputs["system_prompt_mode"])
 	var creationEnv map[string]string
 	for _, step := range activation.Steps {
-		if step.ID == "create-system-prompt" {
+		switch step.ID {
+		case "create-system-prompt":
 			creationEnv = step.Env
+		}
+		if step.Name == "Interpolate variables and render templates" {
+			assert.Equal(t, "true", step.Env["GH_AW_SYSTEM_PROMPT_OPT_IN"])
 		}
 	}
 	require.NotEmpty(t, creationEnv)
@@ -59,9 +67,59 @@ Say hello.
 	assert.NotContains(t, creationEnv["GH_AW_PROMPT_CONFIG"], "xpia.md")
 	assert.Contains(t, lock, "/tmp/gh-aw/system-prompt-handoff")
 	assert.Contains(t, lock, systemPromptAgentMode)
-	assert.Contains(t, lock, `system_prompt_skills.cjs" install`)
+	install, execute := -1, -1
+	for i, step := range compiled.Jobs["agent"].Steps {
+		switch step.ID {
+		case "install-system-prompt-skills":
+			install = i
+			assert.Equal(t, "true", step.Env["GH_AW_SYSTEM_PROMPT_OPT_IN"])
+			assert.Equal(t, "pi-bare-awf-docker", step.Env["GH_AW_SYSTEM_PROMPT_ISOLATION"])
+			assert.Contains(t, step.Run, `system_prompt_skills.cjs" install`)
+		case "agentic_execution":
+			execute = i
+			assert.Equal(t, "true", step.Env["GH_AW_SYSTEM_PROMPT_OPT_IN"])
+			assert.Contains(t, step.Run, `--mount "${RUNNER_TEMP}/gh-aw:${RUNNER_TEMP}/gh-aw:ro"`)
+			assert.Contains(t, step.Run, `lazy) GH_AW_PI_WORKFLOW_SKILL_ARGS=$(`)
+		}
+	}
+	require.GreaterOrEqual(t, install, 0)
+	require.Greater(t, execute, install)
 	assert.Contains(t, lock, `system_prompt_skills.cjs" verify-clean`)
 	assert.Equal(t, 1, strings.Count(lock, mode))
+}
+
+func TestCompileLazyBareClaudeInlineSkillTargets(t *testing.T) {
+	workflowPath := setupBareInlineSkillRepo(t, "claude-inline-skill", `---
+on: workflow_dispatch
+permissions:
+  contents: read
+engine:
+  id: claude
+  bare: true
+features:
+  system-prompt: lazy
+jobs:
+  release:
+    needs: activation
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.release.outputs.id }}
+    steps:
+      - id: release
+        run: echo "id=123" >> "$GITHUB_OUTPUT"
+---
+
+Use the reporting skill.
+Release: ${{ needs.release.outputs.release_id }}
+
+## skill: `+"`reporting`"+`
+Report: ${{ needs.release.outputs.release_id }}
+`)
+	lock, _ := compileBareInlineSkillWorkflow(t, workflowPath)
+	assert.Contains(t, lock, "GH_AW_SKILL_DIR: .claude/skills\n          GH_AW_SKILL_EXT: /SKILL.md")
+	assert.Contains(t, lock, `{"directory":".claude/skills","extension":"/SKILL.md"}`)
+	assert.Contains(t, lock, "/tmp/gh-aw/.claude/skills\n")
+	assert.Contains(t, lock, "GH_AW_SKILL_DIR: \".claude/skills\"\n        run: bash \"${RUNNER_TEMP}/gh-aw/actions/restore_inline_skills.sh\"")
 }
 
 func TestCompileSystemPromptFeaturesPreservesLiteralJSONValues(t *testing.T) {

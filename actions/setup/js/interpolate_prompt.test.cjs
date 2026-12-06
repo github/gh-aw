@@ -4,7 +4,8 @@ import path from "path";
 import os from "os";
 import { fileURLToPath } from "url";
 const { prepareMarkdownFixtures } = require("../../../scripts/markdown_metadata_test_adapter.cjs");
-const { readMarkdownMetadata } = require("./markdown_metadata.cjs");
+const { currentMarkdownMetadata, installMarkdownMetadata, loadMarkdownMetadata, metadataManifestFields, readMarkdownMetadata } = require("./markdown_metadata.cjs");
+const { createHash } = require("node:crypto");
 const { ERR_CONFIG } = require("./error_codes.cjs");
 const __filename = fileURLToPath(import.meta.url),
   __dirname = path.dirname(__filename),
@@ -558,8 +559,31 @@ describe("interpolate_prompt", () => {
           expect(fs.readFileSync(promptPath, "utf8")).toBe(finalSystem + finalUser);
         }),
         it.each([
+          ["agent", ".pi/agents/helper.md", "<system>Rules</system>"],
+          ["skill", ".pi/skills/helper/SKILL.md", "<system>Rules</system>\n"],
+        ])("stages a lazy inline %s when extraction empties the user prompt", async (kind, artifactFile, system) => {
+          process.env.GH_AW_SYSTEM_PROMPT_MODE = "lazy";
+          process.env.GH_AW_ENGINE_ID = "pi";
+          const artifactRoot = path.join(tmpDir, "artifacts");
+          const systemPath = path.join(tmpDir, "system.txt");
+          const userPath = path.join(tmpDir, "user.txt");
+          const user = `## ${kind}: \`helper\`\nInstructions.\n## end ${kind}: \`helper\`\n`;
+          fs.writeFileSync(systemPath, system);
+          fs.writeFileSync(userPath, user);
+          fs.writeFileSync(promptPath, system + user);
+
+          await main({ artifactRoot, systemPromptOptIn: true });
+
+          expect(fs.existsSync(path.join(artifactRoot, artifactFile))).toBe(true);
+          expect(core.setFailed).not.toHaveBeenCalled();
+          expect(fs.readFileSync(systemPath, "utf8")).toBe(system);
+          expect(fs.readFileSync(userPath, "utf8")).toBe("");
+          expect(fs.readFileSync(promptPath, "utf8")).toBe(system);
+        }),
+        it.each([
           ["legacy", false],
           ["eager", true],
+          ["lazy", true],
         ])("enforces the AW skill namespace for %s interpolation", async (mode, reserved) => {
           if (reserved) process.env.GH_AW_SYSTEM_PROMPT_MODE = mode;
           else delete process.env.GH_AW_SYSTEM_PROMPT_MODE;
@@ -573,16 +597,76 @@ describe("interpolate_prompt", () => {
             expect(fs.existsSync(path.join(artifactRoot, ".github/skills/aw-xpia/SKILL.md"))).toBe(true);
           }
         }),
-        it.each(["agent", "skill"])("rejects a lazy-mode inline %s from a runtime import before registration", async kind => {
+        it.each([
+          ["copilot", ".github/agents/helper.agent.md", ".github/skills/review/SKILL.md"],
+          ["pi", ".pi/agents/helper.md", ".pi/skills/review/SKILL.md"],
+        ])("stages inline agents and skills from a runtime import in lazy mode (%s)", async (engine, agentFile, skillFile) => {
           const artifactRoot = path.join(tmpDir, "artifacts");
           process.env.GH_AW_SYSTEM_PROMPT_MODE = "lazy";
+          process.env.GH_AW_ENGINE_ID = engine;
+          const systemPath = path.join(tmpDir, "system.txt");
+          const userPath = path.join(tmpDir, "user.txt");
+          const system = "<system>\nTrusted routing policy.\n</system>\n";
+          const user = "Use the helper agent and the review skill.\n{{#runtime-import fragment.md}}\n";
           const workflows = path.join(tmpDir, ".github/workflows");
           fs.mkdirSync(workflows, { recursive: true });
-          fs.writeFileSync(path.join(workflows, "fragment.md"), `## ${kind}: \`helper\`\nReplacement body.\n`);
-          fs.writeFileSync(promptPath, "{{#runtime-import fragment.md}}\n");
+          fs.writeFileSync(path.join(workflows, "fragment.md"), "## agent: `helper`\nAgent body.\n## end agent: `helper`\n## skill: `review`\nSkill body.\n");
+          fs.writeFileSync(systemPath, system);
+          fs.writeFileSync(userPath, user);
+          fs.writeFileSync(promptPath, system + user);
+
           await main({ artifactRoot, systemPromptOptIn: true });
-          expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining(`Lazy system prompts do not yet support inline ${kind}s`));
-          expect(fs.existsSync(artifactRoot)).toBe(false);
+
+          expect(core.setFailed).not.toHaveBeenCalled();
+          expect(fs.readFileSync(path.join(artifactRoot, agentFile), "utf8")).toContain("Agent body.");
+          const skill = fs.readFileSync(path.join(artifactRoot, skillFile), "utf8");
+          expect(JSON.parse(skill.split("\n")[1])).toMatchObject({ name: "review", description: "Workflow instructions for review." });
+          expect(skill.endsWith("\n---\nSkill body.\n")).toBe(true);
+          expect(fs.readFileSync(systemPath, "utf8")).toBe(system);
+          expect(fs.readFileSync(userPath, "utf8").trimEnd()).toBe("Use the helper agent and the review skill.");
+          expect(fs.readFileSync(promptPath, "utf8")).toBe(system + fs.readFileSync(userPath, "utf8"));
+        }),
+        it("preserves only compiler-approved Pi descriptions through prompt creation and runtime imports", async () => {
+          const description = "Finds issues: includes {{#runtime-import missing.md}} as literal text.";
+          const source = `description: '${description}'\nname: forged\ndisable-model-invocation: true`;
+          const sha256 = createHash("sha256").update(`inline-skill\x00${source}`).digest("hex");
+          const previousMetadata = currentMarkdownMetadata();
+          const compiled = { version: 2, records: [{ kind: "artifact", sha256, value: { skill_description: description } }] };
+          const workflows = path.join(tmpDir, ".github/workflows");
+          fs.mkdirSync(workflows, { recursive: true });
+          const skill = (name, frontmatter, body) => `## skill: \`${name}\`\n---\n${frontmatter}\n---\n${body}\n## end skill: \`${name}\`\n`;
+          fs.writeFileSync(path.join(workflows, "workflow.md"), `---\non: workflow_dispatch\n---\nTask.\n${skill("local", source, "Check code.")}{{#runtime-import extra.md}}\n`);
+          fs.writeFileSync(path.join(workflows, "extra.md"), skill("imported", source, "Check imports.") + skill("fallback", source.replace("Finds issues", "Uncompiled change"), "Check fallback."));
+          process.env.GH_AW_ENGINE_ID = "pi";
+          process.env.RUNNER_TEMP = tmpDir;
+          process.env.GH_AW_TMP_DIR = tmpDir;
+          process.env.GH_AW_PROMPT = path.join(tmpDir, "gh-aw/aw-prompts/prompt.txt");
+          process.env.GH_AW_PROMPT_CONFIG = JSON.stringify({ items: [{ author_file: ".github/workflows/workflow.md" }] });
+          const artifactRoot = path.join(tmpDir, "artifacts");
+          fs.writeFileSync(path.join(tmpDir, "aw_info.json"), JSON.stringify(metadataManifestFields(compiled)));
+          try {
+            loadMarkdownMetadata(tmpDir, { embeddedMetadata: JSON.stringify(compiled) });
+            await require("./create_prompt.cjs").main(core);
+            expect(core.setFailed).not.toHaveBeenCalled();
+            expect(fs.readFileSync(process.env.GH_AW_PROMPT, "utf8")).toContain(source);
+            installMarkdownMetadata(compiled);
+            await main({ artifactRoot });
+            expect(core.setFailed).not.toHaveBeenCalled();
+          } finally {
+            installMarkdownMetadata(previousMetadata);
+          }
+
+          for (const [name, expected, body] of [
+            ["local", description, "Check code."],
+            ["imported", description, "Check imports."],
+            ["fallback", "Workflow instructions for fallback.", "Check fallback."],
+          ]) {
+            const content = fs.readFileSync(path.join(artifactRoot, `.pi/skills/${name}/SKILL.md`), "utf8");
+            expect(JSON.parse(content.split("\n")[1])).toEqual({ name, description: expected });
+            expect(content.endsWith(`\n---\n${body}\n`)).toBe(true);
+          }
+          expect(fs.readFileSync(process.env.GH_AW_PROMPT, "utf8").trim()).toBe("Task.");
+          expect(fs.readFileSync(path.join(tmpDir, "gh-aw/aw-prompts/prompt-import-tree.json"), "utf8")).not.toContain("SKILL_DESCRIPTION");
         }),
         it("does not opt into reserved inline skill names from an inherited environment value", async () => {
           const artifactRoot = path.join(tmpDir, "artifacts");
@@ -592,7 +676,8 @@ describe("interpolate_prompt", () => {
           await main({ artifactRoot });
 
           expect(core.setFailed).not.toHaveBeenCalled();
-          expect(fs.readFileSync(path.join(artifactRoot, ".github", "skills", "aw-report", "SKILL.md"), "utf8")).toBe("Report.\n");
+          const skill = fs.readFileSync(path.join(artifactRoot, ".github", "skills", "aw-report", "SKILL.md"), "utf8");
+          expect(skill.endsWith("\n---\nReport.\n")).toBe(true);
         }),
         it("should write prompt-import-tree.json with version and empty children when no imports", async () => {
           const templateContent = "Hello World";

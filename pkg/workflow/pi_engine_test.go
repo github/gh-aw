@@ -88,12 +88,19 @@ func TestPiEngine_SystemPromptSetupGatesLaunch(t *testing.T) {
 	command = strings.ReplaceAll(command, `"$GH_AW_NODE_EXEC"`, "stub_node")
 	const stubs = `
 mkdir() { :; }
-cat() { :; }
+cat() {
+    case "$1" in
+        */workflow-skill-args) printf '%s\n' --skill /from-eager/SKILL.md ;;
+    esac
+}
 tee() { command cat; }
 npm() { :; }
 stub_pi() {
     while [ "$#" -gt 1 ]; do
-        if [ "$1" = --append-system-prompt ]; then printf '%s\n' "$2"; return; fi
+        case "$1" in
+            --skill) printf '%s\n' "$1" "$2"; shift ;;
+            --append-system-prompt) printf '%s\n' "$2"; return ;;
+        esac
         shift
     done
     return 99
@@ -101,7 +108,9 @@ stub_pi() {
 stub_node() {
     case "$1" in
         */pi_models_json.cjs) return "$MODEL_STATUS" ;;
-        */pi_runtime.cjs) return "$RUNTIME_STATUS" ;;
+        */pi_runtime.cjs)
+            if [ "$GH_AW_SYSTEM_PROMPT_MODE" = lazy ]; then printf '%s\n' --skill /from-runtime/SKILL.md; fi
+            return "$RUNTIME_STATUS" ;;
         *) return 99 ;;
     esac
 }
@@ -117,8 +126,8 @@ stub_node() {
 		{name: "runtime validation failed", mode: "lazy", runStatus: 24, wantCode: 24},
 		{name: "missing validated mode", wantCode: 1, wantOutput: "Missing validated system prompt mode in sandbox\n"},
 		{name: "prompt export failed", mode: "lazy", wantCode: 1, readOnlyPrompt: true},
-		{name: "verified lazy mode", mode: "lazy", wantOutput: "/runner/gh-aw/trusted-system-prompt/system-prompt.md\n"},
-		{name: "verified eager mode", mode: "eager", wantOutput: "/tmp/gh-aw/aw-prompts/system.txt\n"},
+		{name: "verified lazy mode", mode: "lazy", wantOutput: "--skill\n/from-runtime/SKILL.md\n/runner/gh-aw/trusted-system-prompt/system-prompt.md\n"},
+		{name: "verified eager mode", mode: "eager", wantOutput: "--skill\n/from-eager/SKILL.md\n/tmp/gh-aw/aw-prompts/system.txt\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			script := stubs + command

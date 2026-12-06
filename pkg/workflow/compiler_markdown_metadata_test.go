@@ -118,6 +118,39 @@ func TestCompilerOmitsEmptyActivationMarkdownMetadata(t *testing.T) {
 	require.NotContains(t, generated, "activation metadata chunk")
 }
 
+func TestCompilerEmbedsOnlyPiInlineSkillDescriptions(t *testing.T) {
+	for _, engine := range []string{"pi", "copilot"} {
+		t.Run(engine, func(t *testing.T) {
+			frontmatter := "description: >-\n  Reviews code.\n  Reports findings.\nname: not-the-marker\ndisable-model-invocation: true"
+			_, _, env := compileActivationMetadataWorkflow(t, fmt.Sprintf("---\non: workflow_dispatch\nstrict: false\nengine: %s\n---\n# Work\n\n## skill: `review`\n---\n%s\n---\nSkill body.\n\n## skill: `blank`\n---\ndescription: '  '\n---\nUses the fallback.\n", engine, frontmatter))
+			embedded := env["GH_AW_INFO_MARKDOWN_METADATA"]
+			if engine == "copilot" {
+				require.Empty(t, embedded)
+				return
+			}
+			var catalog GHAWMarkdownMetadata
+			require.NoError(t, json.Unmarshal([]byte(embedded), &catalog))
+			require.Len(t, catalog.Records, 1)
+			digest := sha256.Sum256([]byte("inline-skill\x00" + frontmatter))
+			require.Equal(t, hex.EncodeToString(digest[:]), catalog.Records[0].SHA256)
+			require.JSONEq(t, `{"skill_description":"Reviews code. Reports findings."}`, string(catalog.Records[0].Value))
+		})
+	}
+}
+
+func TestCompilerEmbedsPiRuntimeImportSkillDescription(t *testing.T) {
+	workspace := t.TempDir()
+	workflows := filepath.Join(workspace, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(workflows, 0o700))
+	const description = "description: Reviews a runtime import."
+	require.NoError(t, os.WriteFile(filepath.Join(workflows, "fragment.md"), []byte("## skill: `review`\n---\n"+description+"\n---\nReview.\n"), 0o600))
+	compiler := NewCompiler()
+	compiler.markdownPath = filepath.Join(workflows, "workflow.md")
+	_, catalog := compiler.collectMarkdownMetadataCatalogs(&WorkflowData{EngineConfig: &EngineConfig{ID: "pi"}, RawMarkdown: "{{#runtime-import fragment.md}}\n"})
+	require.Len(t, catalog.Records, 1)
+	require.JSONEq(t, `{"skill_description":"Reviews a runtime import."}`, string(catalog.Records[0].Value))
+}
+
 func TestCompilerEmbedsLargeActivationMarkdownMetadata(t *testing.T) {
 	var content strings.Builder
 	content.WriteString("---\non: workflow_dispatch\nstrict: false\nengine: copilot\n---\n# Work\n\n")
@@ -129,7 +162,8 @@ func TestCompilerEmbedsLargeActivationMarkdownMetadata(t *testing.T) {
 	require.NotContains(t, env, "GH_AW_INFO_MARKDOWN_METADATA")
 	require.Equal(t, "${{ runner.temp }}/gh-aw-markdown-metadata.json", env["GH_AW_INFO_MARKDOWN_METADATA_FILE"])
 	payload := executeActivationMetadataChunks(t, generated, t.TempDir())
-	require.Greater(t, len(payload), 128*1024)
+	payloadSize := len(payload)
+	require.Greater(t, payloadSize, 128*1024)
 	var catalog GHAWMarkdownMetadata
 	require.NoError(t, json.Unmarshal(payload, &catalog))
 	require.Len(t, catalog.Records, 200)
@@ -355,7 +389,7 @@ func TestCompilerMarkdownMetadataDelimiterForms(t *testing.T) {
 	for _, fence := range []string{"\uFEFF---", "  ---\t", "\uFEFF \t--- "} {
 		t.Run(fence, func(t *testing.T) {
 			records := map[string]GHAWMarkdownMetadataRecord{}
-			scanMarkdownMetadata(records, fence+"\r\nmodel: small\r\ntools: [Read]\r\n \t--- \r\nBody", "artifact")
+			scanMarkdownMetadata(records, fence+"\r\nmodel: small\r\ntools: [Read]\r\n \t--- \r\nBody", "artifact", false)
 			require.Len(t, records, 1)
 			for _, record := range records {
 				require.Empty(t, record.Error)
@@ -364,13 +398,13 @@ func TestCompilerMarkdownMetadataDelimiterForms(t *testing.T) {
 		})
 	}
 	records := map[string]GHAWMarkdownMetadataRecord{}
-	scanMarkdownMetadata(records, "---\n---\nBody\n---\nmodel: forged\n---", "artifact")
+	scanMarkdownMetadata(records, "---\n---\nBody\n---\nmodel: forged\n---", "artifact", false)
 	require.Len(t, records, 1)
 	for _, record := range records {
 		require.JSONEq(t, `{}`, string(record.Value))
 	}
 	records = map[string]GHAWMarkdownMetadataRecord{}
-	scanMarkdownMetadata(records, "## agent: reader\n---\nmodel: small", "workflow")
+	scanMarkdownMetadata(records, "## agent: reader\n---\nmodel: small", "workflow", false)
 	require.Len(t, records, 1)
 	for _, record := range records {
 		require.Equal(t, "artifact", record.Kind)

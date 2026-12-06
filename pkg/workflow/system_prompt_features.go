@@ -266,7 +266,7 @@ func systemPromptMemoryFeatures(data *WorkflowData) map[string]any {
 	return features
 }
 
-func generateSystemPromptSkillStep(yaml *strings.Builder, operation string) {
+func generateSystemPromptSkillStep(yaml *strings.Builder, data *WorkflowData, operation string) {
 	if operation == "install" {
 		yaml.WriteString("      - name: Install trusted system prompt skills\n")
 		yaml.WriteString("        id: install-system-prompt-skills\n")
@@ -277,6 +277,10 @@ func generateSystemPromptSkillStep(yaml *strings.Builder, operation string) {
 	yaml.WriteString("        env:\n")
 	writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MODE", systemPromptAgentMode)
 	writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", systemPromptManifestDigest)
+	if data.EngineConfig.ID == "pi" {
+		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", systemPromptIsolation(data))
+		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_OPT_IN", "true")
+	}
 	yaml.WriteString("        run: node \"${RUNNER_TEMP}/gh-aw/actions/system_prompt_skills.cjs\" " + operation + "\n")
 }
 

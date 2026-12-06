@@ -838,11 +838,11 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 	}
 	compilerYamlLog.Printf("Generating engine execution steps for %s", engine.GetID())
 	if systemPromptMode(data) != "" && lazySystemPromptSupported(data) {
-		generateSystemPromptSkillStep(yaml, "install")
+		generateSystemPromptSkillStep(yaml, data, "install")
 	}
 	c.generateEngineExecutionSteps(yaml, data, engine, logFileFull)
 	if systemPromptMode(data) != "" && lazySystemPromptSupported(data) {
-		generateSystemPromptSkillStep(yaml, "verify-clean")
+		generateSystemPromptSkillStep(yaml, data, "verify-clean")
 	}
 
 	c.generateAgentRateLimitSnapshotStep(yaml, data, "end")
