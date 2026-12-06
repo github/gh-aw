@@ -5486,6 +5486,30 @@
               },
               "additionalProperties": false
             },
+            "pins": {
+              "type": "object",
+              "description": "Literal version and SHA-256 overrides for built-in language-server assets and the isolated Node image",
+              "properties": {
+                "image": { "$ref": "#/$defs/lspInstallPin" },
+                "java": { "$ref": "#/$defs/lspInstallPin" },
+                "typescript": { "$ref": "#/$defs/lspInstallPin" },
+                "markdown": {
+                  "type": "object",
+                  "properties": {
+                    "version": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+                    "sha256": {
+                      "type": "object",
+                      "minProperties": 1,
+                      "propertyNames": { "enum": ["linux-x64", "linux-arm64", "macos"] },
+                      "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+                    }
+                  },
+                  "required": ["version", "sha256"],
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
             "servers": {
               "description": "Advanced language server overrides and custom server definitions",
               "allOf": [{ "$ref": "#/$defs/lspServers" }]
@@ -15081,6 +15105,15 @@
     }
   ],
   "$defs": {
+    "lspInstallPin": {
+      "type": "object",
+      "properties": {
+        "version": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      },
+      "required": ["version", "sha256"],
+      "additionalProperties": false
+    },
     "lspServers": {
       "type": "object",
       "patternProperties": {

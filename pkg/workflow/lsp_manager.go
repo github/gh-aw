@@ -102,10 +102,14 @@ func (m *LSPManager) CopilotLSPServers() map[string]LSPServerConfig {
 //
 // Pass nil for workflowData to get secure defaults (scripts disabled, cooldown on).
 func (m *LSPManager) GenerateInstallSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return m.generateInstallSteps(workflowData, false)
+	var pins LSPInstallPins
+	if workflowData != nil {
+		pins = workflowData.lspPins
+	}
+	return m.generateInstallSteps(workflowData, false, pins)
 }
 
-func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated bool) []GitHubActionStep {
+func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated bool, pins LSPInstallPins) []GitHubActionStep {
 	if !m.HasServers() {
 		return nil
 	}
@@ -140,7 +144,7 @@ func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated b
 		var step GitHubActionStep
 		switch {
 		case language == "typescript":
-			step = appendNpmLSPInstallPolicy(generateTypeScriptLSPInstallStep(), runInstallScripts, cooldownEnabled)
+			step = appendNpmLSPInstallPolicy(generateTypeScriptLSPInstallStep(pins.TypeScript), runInstallScripts, cooldownEnabled)
 			if workflowData != nil && isWindowsWSLRunner(workflowData.RunsOn) {
 				step = renderWindowsTypeScriptLSPInstallStep(step)
 			}
@@ -148,9 +152,9 @@ func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated b
 			if config.Command != javaLSPCommand {
 				continue
 			}
-			step = generateJavaLSPInstallStep(spec.StepName)
+			step = generateJavaLSPInstallStep(spec.StepName, pins.Java)
 		case language == "markdown":
-			step = generateMarkdownLSPInstallStep(spec.StepName, isolated)
+			step = generateMarkdownLSPInstallStep(spec.StepName, isolated, pins.Markdown)
 		case len(spec.NpmPackages) > 0:
 			step = generateNpmLSPInstallStep(spec, effectiveVersion, runInstallScripts, cooldownEnabled, isolated)
 		default:

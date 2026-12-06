@@ -19,6 +19,7 @@ type LSPToolConfig struct {
 	StructuralDiffs *bool                      `json:"structural-diffs,omitempty" yaml:"structural-diffs,omitempty"`
 	StructuralDiff  *LSPStructuralDiffConfig   `json:"structural-diff,omitempty" yaml:"structural-diff,omitempty"`
 	Servers         map[string]LSPServerConfig `json:"servers,omitempty" yaml:"servers,omitempty"`
+	Pins            LSPInstallPins             `json:"pins,omitzero" yaml:"pins,omitempty"`
 }
 
 // LSPStructuralDiffConfig enables structural diffs and filters snapshot paths.
@@ -34,6 +35,7 @@ type resolvedWorkflowLSP struct {
 	structuralDiffs     bool
 	structuralDiffFiles *LSPStructuralDiffConfig
 	agentConfigPath     string
+	pins                LSPInstallPins
 }
 
 func resolveWorkflowLSP(frontmatter map[string]any, tools map[string]any) (resolvedWorkflowLSP, error) {
@@ -107,6 +109,10 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 		return resolvedWorkflowLSP{}, err
 	}
 	agentEnabled := config.Agent == nil || *config.Agent
+	if err := config.Pins.validate(builtins, agentEnabled, config.MCP, result.structuralDiffs); err != nil {
+		return resolvedWorkflowLSP{}, err
+	}
+	result.pins = config.Pins
 	if !agentEnabled && len(config.Servers) > 0 {
 		return resolvedWorkflowLSP{}, errors.New("tools.lsp.servers requires agent LSP; use tools.lsp.languages to select trusted built-in servers for structural diffs or read-only MCP")
 	}

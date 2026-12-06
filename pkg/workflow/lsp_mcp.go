@@ -76,7 +76,7 @@ func agentLSPInstallSteps(data *WorkflowData) []GitHubActionStep {
 	}
 	delete(manager.servers, "typescript")
 	pinnedTypeScript := NewLSPManager(map[string]LSPServerConfig{"typescript": {}})
-	return append(manager.GenerateInstallSteps(data), pinnedTypeScript.GenerateInstallSteps(nil)...)
+	return append(manager.GenerateInstallSteps(data), pinnedTypeScript.generateInstallSteps(nil, false, data.lspPins)...)
 }
 
 func (c *Compiler) generateLSPMCPSnapshotStep(yaml *strings.Builder, data *WorkflowData) error {
@@ -102,11 +102,11 @@ func (c *Compiler) generateLSPMCPSnapshotStep(yaml *strings.Builder, data *Workf
 	return nil
 }
 
-func renderLSPMCP(yaml *strings.Builder, isLast bool) error {
+func renderLSPMCP(yaml *strings.Builder, image string, isLast bool) error {
 	yaml.WriteString("              \"lsp\": {\n")
 	err := renderSharedMCPConfig(yaml, lspMCPServerName, map[string]any{
 		"type":           "stdio",
-		"container":      isolatedLSPImage,
+		"container":      image,
 		"entrypoint":     "/usr/local/bin/node",
 		"entrypointArgs": []any{"/runtime/lsp_mcp_server.cjs"},
 		"mounts": []any{

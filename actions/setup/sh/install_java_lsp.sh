@@ -6,8 +6,16 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$script_dir/release_integrity.sh"
 
 # Pin the exact publisher artifacts; do not resolve a tag or fetch digests at runtime.
-jdt_url=https://download.eclipse.org/jdtls/milestones/1.63.0/jdt-language-server-1.63.0-202610191322.tar.gz
+jdt_version=1.63.0-202610191322
 jdt_sha=b1f2abe0b3cccb462cf64fb4a5587c7d09df60cf8be7748b152cbd89d018bdc4
+if [[ "$#" == 2 && "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9]{12}$ && "$2" =~ ^[0-9a-f]{64}$ ]]; then
+  jdt_version="$1"
+  jdt_sha="$2"
+elif [[ "$#" != 0 ]]; then
+  echo "::error::Java LSP override requires a milestone release with build timestamp and its SHA-256."
+  exit 1
+fi
+jdt_url="https://download.eclipse.org/jdtls/milestones/${jdt_version%-*}/jdt-language-server-${jdt_version}.tar.gz"
 jdk_release=https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2
 jdk_strip=1
 case "$(uname -s):$(uname -m)" in
@@ -48,7 +56,12 @@ tar -xzf jdt.tar.gz -C java-lsp/server
 tar -xzf jdk.tar.gz --strip-components "$jdk_strip" -C java-lsp/jdk
 test -x java-lsp/jdk/bin/java
 test -f "java-lsp/server/$jdt_config/config.ini"
-test -f java-lsp/server/plugins/org.eclipse.equinox.launcher_1.8.0.v20260804-1928.jar
+launchers=(java-lsp/server/plugins/org.eclipse.equinox.launcher_*.jar)
+if [[ "${#launchers[@]}" != 1 || ! -f "${launchers[0]}" ]]; then
+  echo "::error::Expected exactly one Eclipse Equinox launcher in the Java LSP release."
+  exit 1
+fi
+printf '%s\n' "${launchers[0]##*/}" > java-lsp/server-launcher
 printf '%s\n' "$jdt_config" > java-lsp/server-config
 install -m 755 "$script_dir/run_java_lsp.sh" java-lsp/bin/gh-aw-jdtls
 

@@ -150,7 +150,7 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 		"        env:\n",
 		"          BASH_ENV: ''\n",
 		formatYAMLEnv("          ", "GH_AW_LSP_LANGUAGES", languages),
-		formatYAMLEnv("          ", "GH_AW_LSP_IMAGE", isolatedLSPImage),
+		formatYAMLEnv("          ", "GH_AW_LSP_IMAGE", data.isolatedLSPImage()),
 		"        run: |\n",
 		"          go_root=''\n",
 		"          if [[ -n \"${GOROOT:-}\" && -x \"$GOROOT/bin/go\" ]]; then\n",

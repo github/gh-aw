@@ -22,6 +22,28 @@ model StructuralDiffOptions {
   excludes?: NonemptyString[];
 }
 
+@pattern("^[0-9a-f]{64}$")
+scalar ReleaseSha256 extends string;
+
+model ReleasePin {
+  version: NonemptyString;
+  sha256: ReleaseSha256;
+}
+
+model MarksmanPin {
+  @pattern("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+  version: string;
+  @doc("At least one digest, keyed by linux-x64, linux-arm64, or macos.")
+  sha256: Record<ReleaseSha256>;
+}
+
+model LspInstallPins {
+  image?: ReleasePin;
+  java?: ReleasePin;
+  typescript?: ReleasePin;
+  markdown?: MarksmanPin;
+}
+
 model LspOptions {
   @doc("Built-in selectors; the permitted set depends on the selected consumers.")
   languages?: NonemptyString[];
@@ -31,6 +53,7 @@ model LspOptions {
   @doc("Enables structural diffs with optional filters. Cannot be combined with structural-diffs: false.")
   "structural-diff"?: StructuralDiffOptions;
   servers?: Servers;
+  pins?: LspInstallPins;
 }
 
 model NoToolsLsp {
