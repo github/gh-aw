@@ -71,10 +71,18 @@ test("rejects malformed Visualization metadata with the offending line", () => {
 });
 
 test("slides without Visualization parse and index exactly as before", () => {
-  const slides = parseSlides(readFileSync(here("../slides.md"), "utf8"));
+  const source = readFileSync(here("../slides.md"), "utf8");
+  const slides = parseSlides(source);
   assert.ok(slides.length > 0);
-  for (const s of slides) assert.ok(!("visualization" in s), s.id);
-  assert.doesNotMatch(renderSlideIndex(slides), /\[viz/);
+  const firstSlide = source.split("\n").slice(0, slides[0].line - 1).join("\n").length;
+  const withoutViz = source.slice(0, firstSlide) + source.slice(firstSlide).replace(/\n#### Visualization\n[^]*?(?=\n### |$)/g, "");
+  const plainDeck = parseSlides(withoutViz);
+  const unlined = (/** @type {any[]} */ list) => list.map(({ line, visualization, ...rest }) => rest);
+  assert.deepEqual(unlined(plainDeck), unlined(slides));
+  for (const s of plainDeck) assert.ok(!("visualization" in s), s.id);
+  assert.doesNotMatch(renderSlideIndex(plainDeck), /\[viz/);
+  const annotated = slides.filter(s => "visualization" in s).map(s => s.id);
+  assert.equal(renderSlideIndex(slides).split("\n").filter(l => /\[viz/.test(l)).length, annotated.length);
   const plain = parseSlides(slide("slide-type: data").replace(/#### Visualization\n[^]*$/, ""), "s.md");
   assert.deepEqual(plain, [{ id: "a", heading: "A", illustrative: false, summary: "First.", keywords: ["one"], captions: ["c", "d"], line: 1 }]);
   assert.equal(renderSlideIndex(plain), "  1. #a  A\n");
