@@ -84,7 +84,8 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
     }
 
     function findCounterReference(loop: PaginationLoop, counter: TSESTree.VariableDeclarator): TSESTree.Identifier | undefined {
-      return identifiers.find(node => isWithin(node, loop.body) && isCounterIdentifier(node, counter));
+      const variable = sourceCode.getDeclaredVariables(counter).find(variable => variable.identifiers.includes(counter.id as TSESTree.Identifier));
+      return identifiers.find(node => isWithin(node, loop.body) && !variable?.identifiers.includes(node) && isCounterIdentifier(node, counter));
     }
 
     function canFallThrough(statement: TSESTree.Statement): boolean {
@@ -106,9 +107,12 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
     function hasBreak(loop: PaginationLoop): boolean {
       return breaks.some(node => {
         if (!isWithin(node, loop.body) || isInNestedFunction(node, loop)) return false;
+        let reachedLoop = false;
         for (let parent: TSESTree.Node | undefined = node.parent; parent; parent = parent.parent) {
           if (node.label) {
             if (parent.type === "LabeledStatement" && parent.label.name === node.label.name) return !isWithin(parent, loop.body);
+            if (parent === loop) reachedLoop = true;
+            else if (reachedLoop && (parent.type === "WhileStatement" || parent.type === "DoWhileStatement" || parent.type === "ForStatement" || parent.type === "ForInStatement" || parent.type === "ForOfStatement")) return false;
           } else if (parent.type === "WhileStatement" || parent.type === "DoWhileStatement" || parent.type === "ForStatement" || parent.type === "ForInStatement" || parent.type === "ForOfStatement" || parent.type === "SwitchStatement") {
             return parent === loop;
           }
@@ -130,7 +134,7 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
     }
 
     function isCounterAdvanceValue(node: TSESTree.Expression, counter: TSESTree.VariableDeclarator): boolean {
-      if (node.type === "Literal" || (node.type === "Identifier" && isCounterIdentifier(node, counter))) return false;
+      if (node.type === "Literal" || (node.type === "UnaryExpression" && isNumericInitializer(node)) || (node.type === "Identifier" && isCounterIdentifier(node, counter))) return false;
       return node.type !== "BinaryExpression" || node.operator !== "-" || ![node.left, node.right].some(operand => operand.type === "Identifier" && isCounterIdentifier(operand, counter));
     }
 
@@ -178,17 +182,7 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
       return (
         updates.some(node => node.operator === "++" && node.argument.type === "Identifier" && isCounterIdentifier(node.argument, counter) && isWithin(node, loop.body) && !isInNestedFunction(node, loop)) ||
         assignments.some(node => isCounterReassignment(node, counter) && isWithin(node, loop.body) && !isInNestedFunction(node, loop)) ||
-        declarations.some(
-          node =>
-            node.parent.type === "VariableDeclaration" &&
-            node.parent.kind === "var" &&
-            node.id.type === "Identifier" &&
-            node.init &&
-            isCounterIdentifier(node.id, counter) &&
-            isCounterAdvanceValue(node.init, counter) &&
-            isWithin(node, loop.body) &&
-            !isInNestedFunction(node, loop)
-        )
+        declarations.some(node => node.parent.type === "VariableDeclaration" && node.parent.kind === "var" && node.init && patternAdvancesCounter(node.id, node.init, counter) && isWithin(node, loop.body) && !isInNestedFunction(node, loop))
       );
     }
 

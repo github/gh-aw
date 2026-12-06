@@ -36,6 +36,10 @@ describe("require-page-counter-increment-in-while-true-loop", () => {
         `let page = 1; const step = 2; while (true) { api({ page }); if (done) break; page += step; }`,
         `var page = 1; while (true) { api({ page }); if (done) break; page++; }`,
         `var page = 1; while (true) { const result = api(page); if (!result.next) break; var page = result.next; }`,
+        `var page = 1; while (true) { var page; if (done) break; }`,
+        `var page = 1; while (true) { var { page } = result; if (done) break; }`,
+        `var page = 1; while (true) { const result = api(page); if (!result.next) break; var { next: page } = result; }`,
+        `var page = 1; while (true) { api(page); if (done) break; var [page] = [page + 1]; }`,
         `let page = Number(start); while (true) { api({ page }); if (done) break; page++; }`,
         `let page = parseInt(start, 10); while (true) { api({ page }); if (done) break; page++; }`,
         `let page = -1; while (true) { api({ page }); if (done) break; page++; }`,
@@ -59,12 +63,18 @@ describe("require-page-counter-increment-in-while-true-loop", () => {
         `let page = 1; while (true) { api({ page }); inner: { break inner; } }`,
         `let page = 1; outer: while (true) { api({ page }); switch (x) { case 1: break outer; } page++; }`,
         `let page = 1; for (;;) { api({ page }); switch (x) { case 1: break; } }`,
+        `outer: while (true) { let page = 1; while (true) { api(page); break outer; } }`,
+        `outer: { while (condition) { let page = 1; while (true) { api(page); break outer; } } }`,
       ],
       invalid: [
         ...[
           `var page = 1; while (true) { api({ page }); if (done) break; }`,
           `var page = 1; while (true) { api({ page }); if (done) break; var page = 1; }`,
           `var page = 1; while (true) { api({ page }); if (done) break; var page = page - 1; }`,
+          `var page = -1; while (true) { api({ page }); if (done) break; var page = -1; }`,
+          `var page = +1; while (true) { api({ page }); if (done) break; var page = +1; }`,
+          `var page = 1; while (true) { api({ page }); if (done) break; var { next: page } = { next: -1 }; }`,
+          `var page = 1; while (true) { api({ page }); if (done) break; var [page] = [+1]; }`,
           `let page = Number(start); while (true) { api({ page }); if (done) break; }`,
           `let page = parseInt(start, 10); while (true) { api({ page }); if (done) break; }`,
           `let page = +1; while (true) { api({ page }); if (done) break; }`,
@@ -90,6 +100,8 @@ describe("require-page-counter-increment-in-while-true-loop", () => {
           `let page = 1; while (true) { api({ page }); if (done) break; }`,
           `let page = 1; while (true) { api({ page }); if (done) { break; } }`,
           `let page = 1; while (true) { api({ page }); if (done) break; page = 1; }`,
+          `let page = 1; while (true) { api({ page }); if (done) break; page = -1; }`,
+          `let page = 1; while (true) { api({ page }); if (done) break; page = +1; }`,
           `let page = 1; while (true) { api({ page }); if (done) break; page -= 1; }`,
           `let page = 1; while (true) { api({ page }); if (done) break; page += 0; }`,
           `let page = 1; while (true) { api({ page }); if (done) break; page += -1; }`,
@@ -126,6 +138,17 @@ describe("require-page-counter-increment-in-while-true-loop", () => {
           code,
           errors: [{ messageId: "requirePageCounterIncrement" as const, data: { name: "page", line: 1 }, suggestions: [] }],
         })),
+        {
+          code: `var page = 1; while (true) { var page; api(page); if (done) break; }`,
+          errors: [
+            {
+              messageId: "requirePageCounterIncrement",
+              data: { name: "page", line: 1 },
+              column: 44,
+              suggestions: [{ messageId: "incrementPageCounter", data: { name: "page" }, output: `var page = 1; while (true) { var page; api(page); if (done) break; page++; }` }],
+            },
+          ],
+        },
         {
           code: `let page = 1; const perPage = 100; while (true) { api({ page, perPage }); if (done) break; }`,
           errors: [
