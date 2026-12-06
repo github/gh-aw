@@ -36,7 +36,7 @@ describe("Session CLI adapter", () => {
       data: { content: "  exact text\n" },
       provenance: { component: "agent", phase: "agent", path: "agent-session.jsonl", index: 0 },
     });
-    expect(lines.every(line => JSON.stringify(JSON.parse(line)) === line)).toBe(true);
+    expect(lines).toContain('{"data":{"content":"  exact text\\n"},"id":"native-id","provenance":{"component":"agent","index":0,"path":"agent-session.jsonl","phase":"agent"},"type":"assistant.message"}');
     expect(jsonl.endsWith("\n")).toBe(true);
     expect(inspectSessionCheckpoint(jsonl).status).toBe("valid");
   });
@@ -51,7 +51,7 @@ describe("Session CLI adapter", () => {
     for (const mode of ["normalize", "markdown"]) expect(() => sessionCLI([mode, file])).toThrow("digest mismatch");
   });
 
-  it("renders legacy Agy records alongside a validated collector footer", () => {
+  it("renders legacy Agy records and reseals their canonicalized replacement", () => {
     const header = { type: "session.format", data: { version: 1 }, provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 0 } };
     const legacy = { type: "session.checkpoint", data: { step_type: "checkpoint", step_index: 1 }, provenance: { component: "agent", phase: "agent", path: "agent-stdio.log", index: 0 } };
     const prefix = `${JSON.stringify(header)}\n${JSON.stringify(legacy)}\n`;
@@ -65,6 +65,9 @@ describe("Session CLI adapter", () => {
     const markdown = sessionCLI(["markdown", file]);
     expect(markdown).toContain("agy.checkpoint");
     expect(markdown).not.toContain("session.checkpoint");
+    const normalized = sessionCLI(["normalize", file]);
+    expect(normalized.split("\n")[1]).toBe('{"data":{"step_index":1,"step_type":"checkpoint"},"provenance":{"component":"agent","index":0,"path":"agent-stdio.log","phase":"agent"},"type":"agy.checkpoint"}');
+    expect(inspectSessionCheckpoint(normalized)).toMatchObject({ status: "valid", checkpoint: { eventCount: 2, digest: expect.not.stringMatching(digest) } });
   });
 
   it("renders unified Markdown using the privacy-preserving shared summary", () => {

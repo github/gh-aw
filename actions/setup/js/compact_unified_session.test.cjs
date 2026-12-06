@@ -561,7 +561,7 @@ describe("bounded compact session file reader", () => {
     expect(fs.readFileSync(file)).toEqual(original);
   });
 
-  it("recovers workflow metadata from an oversized batched webhook record", () => {
+  it.each(["legacy", "canonical"])("recovers workflow metadata from an oversized %s batched webhook record", encoding => {
     const workflowInfo = normalizeUnifiedSessionEvent({
       type: "workflow.info",
       data: {
@@ -586,7 +586,7 @@ describe("bounded compact session file reader", () => {
         },
       },
     });
-    const sourceLine = `${JSON.stringify(workflowInfo)}\n`;
+    const sourceLine = encoding === "canonical" ? serializeSessionArtifact([workflowInfo], [], { secretValues: [] }) : `${JSON.stringify(workflowInfo)}\n`;
     expect(Buffer.byteLength(sourceLine)).toBeGreaterThan(MAX_SOURCE_LINE_BYTES);
     fs.writeFileSync(file, sourceLine);
 
@@ -605,6 +605,7 @@ describe("bounded compact session file reader", () => {
     ]);
     expect(result.oversizedLines).toBe(1);
     expect(result.truncated).toBe(true);
+    expect(result.session).toBe('{"data":{"engineId":"copilot","githubEvent":{"action":"opened","name":"issues"},"runAttempt":"2","runId":"123456","triggerType":"issues"},"type":"workflow.info"}\n');
   });
 
   it("accepts a record at the byte limit and skips the one-byte overflow", () => {

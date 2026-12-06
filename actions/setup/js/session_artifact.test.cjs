@@ -47,7 +47,7 @@ describe("UAS artifact checkpoints", () => {
     }
   });
 
-  it("generates deterministic UTF-8 checkpoints after redaction without changing canonical serialization", () => {
+  it("hashes the canonical session bytes after redaction", () => {
     const content = serialize(events);
     expect(serialize(events)).toBe(content);
     expect(validateSession(content)).toBe(4);
@@ -58,13 +58,39 @@ describe("UAS artifact checkpoints", () => {
     const masked = serializeSessionArtifact(events, ["First"], { secretValues: [], checkpoint: true });
     expect(masked).not.toContain("First");
     expect(inspectSessionCheckpoint(masked).status).toBe("valid");
+    const vector = vectors.find(item => item.id === "header-only");
+    expect(serialize([header])).toBe(
+      vector.prefix +
+        `{"data":{"algorithm":"sha256","digest":"${vector.digest}","eventCount":1,"version":1},"provenance":{"component":"collector","index":1,"path":"usage/aw_session.jsonl","phase":"conclusion"},"type":"session.checkpoint"}\n`
+    );
     expect(() => serialize([...events, checkpoint("0".repeat(64), 3)])).toThrow("Remove existing checkpoints");
+  });
+
+  it("uses RFC 8785 ordering and primitive spellings regardless of input key order", () => {
+    const data = {
+      "\uE000": "private-use",
+      "😀": "supplementary",
+      2: [3, 1, -0, 1e30, 1e-7, undefined],
+      10: { z: "\n\u000F", a: "e\u0301", absent: undefined },
+    };
+    const event = { type: "vendor.extension", data };
+    expect(serializeSessionArtifact([event], [], { secretValues: [] })).toBe('{"data":{"10":{"a":"e\u0301","z":"\\n\\u000f"},"2":[3,1,0,1e+30,1e-7,null],"😀":"supplementary","\uE000":"private-use"},"type":"vendor.extension"}\n');
+    const reordered = { data: { ...data, 10: { a: data[10].a, z: data[10].z } }, type: event.type };
+    expect(serialize([header, reordered])).toBe(serialize([header, event]));
+  });
+
+  it.each([
+    [{ value: { nested: [Infinity] } }, "non-finite number"],
+    [{ value: NaN }, "non-finite number"],
+    [{ value: "\uD800" }, "unpaired Unicode surrogate"],
+    [{ "\uDC00": "invalid key" }, "unpaired Unicode surrogate"],
+  ])("rejects non-JCS input %# without publishing or silently substituting a value", (data, message) => {
+    expect(() => serialize([header, { type: "vendor.extension", data }])).toThrow(message);
   });
 
   it("handles empty observations without inventing an event, while unified files still require a header", () => {
     expect(serializeSessionArtifact([], [], { secretValues: [] })).toBe("");
-    expect(serialize([])).toBe(JSON.stringify(checkpoint(vectors[0].digest, 0)) + "\n");
-    expect(inspectSessionCheckpoint(serialize([])).status).toBe("valid");
+    expect(inspectSessionCheckpoint(serialize([]))).toEqual({ status: "valid", checkpoint: checkpoint(vectors[0].digest, 0).data });
     expect(() => validateSession(serialize([]))).toThrow();
     expect(inspectSessionCheckpoint(serialize([header])).status).toBe("valid");
   });

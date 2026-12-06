@@ -8,6 +8,7 @@ const { normalizeHarnessRetryRecord, normalizeHarnessAttemptEvent, normalizeHarn
 const { normalizeUnifiedSessionEvent } = require("./unified_session_payload.cjs");
 const { sanitizeGithubEventInfo } = require("./github_event_info.cjs");
 const { isCollectorSessionCheckpoint, isLegacyAgyCheckpoint } = require("./session_checkpoint.cjs");
+const { canonicalSessionJSON } = require("./canonical_session_json.cjs");
 
 const COMPACT_UNIFIED_SESSION_VERSION = 1;
 const MAX_COMPACT_SESSION_BYTES = 16 * 1024;
@@ -230,7 +231,7 @@ function compactUnifiedSession(events) {
     inspectedEvents++;
     const projected = projectEvent(event);
     if (!projected) continue;
-    const line = JSON.stringify(projected) + "\n";
+    const line = canonicalSessionJSON(projected) + "\n";
     const length = Buffer.byteLength(line);
     if (length > MAX_COMPACT_SESSION_BYTES) {
       truncated = true;
@@ -268,11 +269,12 @@ function* readEvents(fd, size, stats) {
   let length = 0;
   let oversized = false;
   let read = 0;
-  /** @returns {unknown} */
-  function decode() {
+  let lineStart = 0;
+  /** @param {number} lineEnd @returns {unknown} */
+  function decode(lineEnd) {
     if (oversized) {
       stats.oversizedLines++;
-      return recoverOversizedWorkflowInfo(line.subarray(0, length).toString("utf8"));
+      return recoverOversizedWorkflowInfo(fd, line, lineStart, lineEnd);
     }
     try {
       const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(line.subarray(0, length));
@@ -300,7 +302,9 @@ function* readEvents(fd, size, stats) {
         if (copied < part) oversized = true;
       }
       if (end < count) {
-        if (length || oversized) yield decode();
+        const lineEnd = read - count + end;
+        if (length || oversized) yield decode(lineEnd);
+        lineStart = lineEnd + 1;
         length = 0;
         oversized = false;
       }
@@ -308,7 +312,7 @@ function* readEvents(fd, size, stats) {
     }
   }
   // A scan-boundary fragment is not a complete source record.
-  if (read === size && (length || oversized)) yield decode();
+  if (read === size && (length || oversized)) yield decode(size);
 }
 
 /**
@@ -402,15 +406,18 @@ function readJSONStringToken(text, index) {
 }
 
 /**
- * Recover the bounded workflow metadata prefix when githubEvent identities make
- * the source line too large to decode as a whole.
- * @param {string} text
+ * Recover bounded workflow metadata around a large githubEvent object. In JCS
+ * records, the run fields and event type can follow that object.
+ * @param {number} fd
+ * @param {Buffer} line
+ * @param {number} lineStart
+ * @param {number} lineEnd
  * @returns {unknown}
  */
-function recoverOversizedWorkflowInfo(text) {
+function recoverOversizedWorkflowInfo(fd, line, lineStart, lineEnd) {
+  const text = line.toString("utf8");
   let depth = 0;
   let dataDepth;
-  let type;
   let githubEventStart = -1;
   let githubEventValueStart = -1;
   for (let index = 0; index < text.length;) {
@@ -420,10 +427,7 @@ function recoverOversizedWorkflowInfo(text) {
       const colon = skipWhitespace(text, token.end);
       if (text[colon] === ":") {
         const valueStart = skipWhitespace(text, colon + 1);
-        if (depth === 1 && token.value === "type") {
-          const value = readJSONStringToken(text, valueStart);
-          type = value?.value;
-        } else if (depth === 1 && token.value === "data" && text[valueStart] === "{") {
+        if (depth === 1 && token.value === "data" && text[valueStart] === "{") {
           dataDepth = depth + 1;
         } else if (depth === dataDepth && token.value === "githubEvent") {
           githubEventStart = index;
@@ -438,7 +442,7 @@ function recoverOversizedWorkflowInfo(text) {
     else if (text[index] === "}") depth--;
     index++;
   }
-  if (type !== "workflow.info" || githubEventStart < 0) return undefined;
+  if (githubEventStart < 0 || text[githubEventValueStart] !== "{") return undefined;
 
   /** @type {Record<string, string>} */
   const identity = {};
@@ -479,14 +483,49 @@ function recoverOversizedWorkflowInfo(text) {
     }
   }
 
-  const prefix = text.slice(0, githubEventStart).replace(/,\s*$/, "");
-  const separator = prefix.endsWith("{") ? "" : ",";
-  const eventInfo = Object.keys(identity).length ? `${separator}"githubEvent":${JSON.stringify(identity)}` : "";
+  const prefix = text.slice(0, githubEventValueStart);
+  const prefixBytes = Buffer.byteLength(prefix);
+  if (!line.subarray(0, prefixBytes).equals(Buffer.from(prefix))) return undefined;
+  const scratch = line.subarray(prefixBytes);
+  if (scratch.length === 0) return undefined;
+  const end = skipOversizedJSONObject(fd, scratch, lineStart + prefixBytes, lineEnd);
+  if (end < 0) return undefined;
+  const suffixBytes = lineEnd - end;
+  const eventInfo = canonicalSessionJSON(projectScalars(identity, ["name", "action"]));
+  if (suffixBytes + Buffer.byteLength(eventInfo) > scratch.length) return undefined;
+  if (fs.readSync(fd, scratch, 0, suffixBytes, end) !== suffixBytes) throw new Error(`${ERR_VALIDATION}: Compact unified session source ended before its snapshot size.`);
   try {
-    return JSON.parse(`${prefix}${eventInfo}}}`);
+    const suffix = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(scratch.subarray(0, suffixBytes));
+    const recovered = JSON.parse(prefix + eventInfo + suffix);
+    return recovered?.type === "workflow.info" ? recovered : undefined;
   } catch {
     return undefined;
   }
+}
+
+/** @param {number} fd @param {Buffer} scratch @param {number} offset @param {number} limit */
+function skipOversizedJSONObject(fd, scratch, offset, limit) {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  while (offset < limit) {
+    const count = fs.readSync(fd, scratch, 0, Math.min(scratch.length, limit - offset), offset);
+    if (!count) throw new Error(`${ERR_VALIDATION}: Compact unified session source ended before its snapshot size.`);
+    for (let index = 0; index < count; index++) {
+      const byte = scratch[index];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (byte === 92)
+          escaped = true; // backslash
+        else if (byte === 34) inString = false;
+      } else if (byte === 34) inString = true;
+      else if (byte === 123)
+        depth++; // {
+      else if (byte === 125 && --depth === 0) return offset + index + 1; // }
+    }
+    offset += count;
+  }
+  return -1;
 }
 
 /** @param {string} filePath @returns {CompactUnifiedSession} */

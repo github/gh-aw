@@ -1925,7 +1925,6 @@ describe("AWF model inventories with unknown endpoints and live reasoning metada
     const event = normalizeUnifiedSessionEvent({ type: "model.inventory", data });
     expect(event.data).toEqual(data);
     expect(normalizeUnifiedSessionEvent(structuredClone(event))).toEqual(event);
-    expect(JSON.stringify(normalizeModelInventoryData(data))).toBe(JSON.stringify(data));
   }
 
   function expectAllowlisted(data) {

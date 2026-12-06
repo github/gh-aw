@@ -206,6 +206,19 @@ timing, not additional prompts, summaries, tool arguments or evidence content.
 
 **T-UAS-005 — Absence is not zero.** A normalizer MUST preserve supplied valid values, including `false`, `0`, `""`, `null`, empty objects, and empty arrays. It MUST NOT fabricate source identifiers, timestamps, model names, tool outcomes, duration, cost, token counts, or turn counts to fill missing fields. Unavailable mapped fields MUST be omitted; supplied native optional fields remain supported. An in-memory `undefined` mapped property that is omitted by JSON serialization is equivalent to an absent property.
 
+**T-UAS-098 — Canonical JSON serialization.** Producers serializing new session
+artifacts (`agent-session.jsonl`, `aw_session.jsonl`, and compact unified sessions)
+MUST serialize each event, including the terminal checkpoint when present, using
+the [RFC 8785 JSON Canonicalization Scheme (JCS)](https://www.rfc-editor.org/rfc/rfc8785).
+Emit UTF-8 without a BOM and exactly one LF after each canonical JSON object.
+Sort decoded object keys recursively by UTF-16 code units, preserve event and
+array order, and use ECMAScript number and string serialization without Unicode
+normalization. Non-finite numbers and unpaired surrogates in keys or values
+MUST NOT be serialized; emitted objects MUST NOT contain duplicate member names.
+Apply payload projection and applicable redaction before serialization. This is
+a writer requirement, not a condition for reading older artifacts, preserving
+original downloaded bytes, or verifying their checkpoints.
+
 ### 3.2 Native extensions and metadata
 
 **T-UAS-006 — Open event vocabulary.** A parser or loss-preserving reader MUST retain unknown native dot-namespaced event types and their `data`, top-level fields, and order. The vocabulary is not limited to `user.`, `assistant.`, `tool.`, and `session.`. A display-only renderer MAY omit an extension it cannot display, but MUST NOT remove it from the canonical trace.
@@ -582,7 +595,7 @@ MUST end with exactly one `session.checkpoint` message. It uses the existing
 it has no timestamp, native metadata, or extra fields:
 
 ```json
-{"type":"session.checkpoint","data":{"algorithm":"sha256","digest":"59ba76261e0d5232084d7f2801a7f4961e32a4f1b2eb71fd710d66c80bcef490","eventCount":1,"version":1},"provenance":{"component":"collector","phase":"conclusion","path":"usage/aw_session.jsonl","index":1}}
+{"data":{"algorithm":"sha256","digest":"cbb35da31a8a8406a9eef5fb071e776a76e0a9326ec68ecb25919ce8c377c2f9","eventCount":1,"version":1},"provenance":{"component":"collector","index":1,"path":"usage/aw_session.jsonl","phase":"conclusion"},"type":"session.checkpoint"}
 ```
 
 | Field | Required value |
@@ -600,25 +613,25 @@ Activity metrics, conversation renderers, and lossy compact projections MUST
 exclude it. A compact projection MUST NOT carry the full file's checkpoint
 or imply byte integrity for the projection.
 
-**T-UAS-096 — Exact-byte hashing.** Producers MUST assemble and serialize all
-preceding messages as usual, completing payload projection, source ordering,
-redaction, and grader-result insertion before computing the checkpoint.
+**T-UAS-096 — Exact-byte hashing.** Producers MUST finish payload projection,
+source ordering, redaction, grader-result insertion, and RFC 8785 serialization
+of the preceding messages before computing the checkpoint.
 Compute SHA-256 over the exact UTF-8 serialized bytes from offset zero up to,
 but excluding, the first byte of the checkpoint's physical line. Include every
 preceding newline delimiter and all whitespace. Exclude the entire checkpoint
 message, including its terminating newline. Encode the digest as a 64-character
-lowercase hexadecimal string. Producers MUST NOT parse, normalize, canonicalize,
-or reserialize messages for hashing.
+lowercase hexadecimal string. Producers MUST hash the bytes they actually write,
+not a separate canonicalized or reserialized copy.
 
 Appending the checkpoint and its final LF (`0a`) MUST be the final transformation
 of the uncompressed UAS contents. No bytes, blank lines, messages, or trailing
 whitespace may follow that LF. Compute the digest over uncompressed contents,
 independently of artifact compression, archive metadata, or compression level.
 Incremental hashing during serialization is equivalent if it consumes exactly
-these bytes. JSON key order and escape choices are not canonicalized.
+these bytes.
 
-Section 3.5 requires GH-AW writers to emit compact JSON and LF delimiters.
-Integrity verification nevertheless hashes the bytes supplied, including CR
+New producers emit canonical JSON and LF delimiters. Integrity verification
+nevertheless hashes the original bytes, including CR
 (`0d`) in CRLF or spaces in noncompact input; byte integrity and serialization
 conformance are separate assessments. Literal newlines inside strings remain
 JSON escapes. UTF-8 multibyte characters and literal `\u` escape bytes are
@@ -682,8 +695,8 @@ count. The checkpoint starts at `byteLength` and is excluded in its entirety.
 | Vector | Prefix bytes | Messages | SHA-256 |
 | --- | --- | --- | --- |
 | `empty` | 0 | 0 | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
-| `header-only` | 149 | 1 | `59ba76261e0d5232084d7f2801a7f4961e32a4f1b2eb71fd710d66c80bcef490` |
-| `unicode` | 63 | 1 | `c20a10b2f354123f34e605f53ec08169889da3ea64bfc7875074a799c3ffaf22` |
+| `header-only` | 149 | 1 | `cbb35da31a8a8406a9eef5fb071e776a76e0a9326ec68ecb25919ce8c377c2f9` |
+| `unicode` | 63 | 1 | `979b08a932220e18595a1723aaa95a656ebae775e60a7b64412a5ef0d5270d4f` |
 | `whitespace-crlf` | 58 | 1 | `d4eb4207f2e66b543e32a77e663c64bb5e64ae95f9ab03a49e030b03d4de32a0` |
 
 `header-only` is the exact compact `session.format` line in the vector file
@@ -711,7 +724,7 @@ audit protocol. It does not claim full ACS Audit or ACS Crypto conformance.
 Future work could independently publish checkpoints through OpenTelemetry to
 a trusted external system such as CAO, providing a stronger tamper-evident
 guarantee. That publication, CAO/Guardian integration, per-message hash chains,
-JSON canonicalization, digital signatures, and external storage are out of scope.
+digital signatures, and external storage are out of scope.
 The runtime uses its standard cryptographic library without new dependencies.
 
 ### 3.6 Generated schemas and local tools (Informative)
@@ -831,8 +844,9 @@ Retry diagnostics and arbitrary provider payloads MUST NOT enter compact output.
 
 **T-UAS-077 — Hard output limits.** The serialized compact JSONL MUST contain at
 most **128 records** and **16,384 UTF-8 bytes**, including JSON escaping and one LF
-after each retained record. Each candidate is projected and serialized before
-budget admission. A record that would exceed either limit MUST be omitted whole;
+after each retained record. Each candidate is projected and serialized per
+T-UAS-098 before budget admission. A record that would exceed either limit MUST
+be omitted whole;
 the producer MAY retain a later, smaller record that fits, without reordering.
 When the byte/event limits are reached, the serializer MUST preferentially
 discard low-priority records rather than silently retain only an initial prefix.
@@ -866,9 +880,12 @@ exportable event clock, after transport-budget admission.
 MUST snapshot the nonempty regular file's size, reject a symlink at the file
 path, and inspect no more than the first **67,108,864 bytes** of that snapshot.
 It MUST frame records incrementally without retaining more than **16,384 source
-bytes per line**. An oversized line MUST be discarded through its next LF
-without decoding or parsing its unbounded content; subsequent complete records
-remain eligible. A final unterminated record MAY be decoded only when it reaches
+bytes per line**. An oversized line MUST be skipped through its next LF without
+decoding or parsing its unbounded content. A producer MAY recover bounded
+`workflow.info` metadata by skipping the oversized `githubEvent` object and
+retaining only bounded event identity fields from it. The oversized line still
+counts as truncated, and subsequent complete records remain eligible.
+A final unterminated record MAY be decoded only when it reaches
 the snapshotted file end, not when a scan limit cuts it off. Source growth MUST
 NOT extend the scan. Retained-size records with invalid UTF-8 or JSON, I/O errors,
 missing files, empty files and non-regular files MUST fail explicitly rather than
@@ -2577,6 +2594,7 @@ evidence; compilation alone is not a conformance claim.
 | T-UAS-051, T-UAS-052, T-UAS-053 | Conformance report and isolated test harness | Applicable IDs covered; structural/round-trip/purity assertions; no real production I/O. |
 | T-UAS-054–T-UAS-064 | Six engine adapters; interleaved agent/MCPG/AWF/GitHub API/OTel sources; downstream snapshots/results; leading numeric format version; timestamp units, ties, regressions, and nanoseconds; malformed/missing logs; read/write failure; escaped secrets and symlinks | Complete compact `aw_session.jsonl`, pinned format header, provenance and payload preservation, deterministic source-preserving interleaving, unanchored tail, explicit coverage, safe atomic persistence, existing accounting unchanged. |
 | T-UAS-095–T-UAS-097 | Fixed byte vectors; deterministic serialization and independent GNU digests; modified, removed, inserted, and reordered records; whitespace, LF/CRLF, Unicode and UTF-8 errors; empty sequences; malformed checkpoints, wrong counts and versions; trailing content; gzip round trips; historical files; declared engine assembly | One final checkpoint after redaction and grading; exact uncompressed prefix digest and message count; valid/invalid/absent states; malformed or mismatched files rejected; historical files readable; checkpoint excluded from activity, compact telemetry, and all graders. |
+| T-UAS-098 | Nested objects, integer-like keys, supplementary Unicode keys, arrays, escapes, finite and non-finite numbers, and lone surrogates | RFC 8785 bytes for newly written session records; stable digest regardless of insertion order; invalid JSON values are rejected. |
 | T-UAS-065–T-UAS-066 | Unified file through both publication sinks and the conversation renderer; colliding source IDs; overlapping accounting; hostile/secret text; exhausted summary budget | Known runtime types remain visible, scopes and accounting remain independent, private prompts/payloads stay omitted, output is bounded and safely redacted, source artifact remains intact. |
 | T-UAS-067 | Repeated native/canonical/detector error observations, live timeout evidence, final-zero and missing exits, malformed or duplicate aggregate records, quoted errors and tool failures | One deterministic `agent.execution` record with distinct native codes/types, stable categories, observed exit precedence, unchanged error evidence, and matching JS/Go reader validation. |
 | T-UAS-068 | Goose stream messages/deltas, tool requests/results, cumulative completion usage, source-second timestamps, malformed records, error-only and partial sessions | Exact supported content and IDs, observed outcomes only, no duplicated snapshots or invented partial results, explicit diagnostics. |

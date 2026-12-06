@@ -567,8 +567,9 @@ describe("Unified conclusion session", () => {
     const checkout = events.find(event => event.type === "workflow.pr_checkout_revision");
     expect(checkout?.data).toEqual({ prNumber: 123, selectedSha: selectedSha.toLowerCase() });
     expect(checkout?.provenance).toMatchObject({ component: "workflow", phase: "agent", path: "runtime/pr-checkout" });
-    expect(fs.readFileSync(outputPath, "utf8")).toContain(JSON.stringify(checkout));
-    expect(validateSession(fs.readFileSync(outputPath, "utf8"))).toBe(events.length + 1);
+    const published = fs.readFileSync(outputPath, "utf8");
+    expect(published.trimEnd().split("\n").map(JSON.parse)).toContainEqual(checkout);
+    expect(validateSession(published)).toBe(events.length + 1);
   });
 
   it.each([
@@ -1810,13 +1811,11 @@ describe("Unified conclusion session", () => {
     write("aw-prompts/system.txt", system);
     write("aw-prompts/user.txt", user);
     const events = writeUnifiedSession({ rootDir: root });
-    expect(events.filter(event => event.provenance.component === "prompt")).toEqual([
+    const published = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8").trimEnd().split("\n").map(JSON.parse);
+    expect(published.filter(event => event.provenance.component === "prompt")).toEqual([
       { type: "prompt.system", data: { content: system }, provenance: { component: "prompt", phase: "activation", path: "aw-prompts/system.txt", index: 0 } },
       { type: "prompt.user", data: { content: user }, provenance: { component: "prompt", phase: "activation", path: "aw-prompts/user.txt", index: 0 } },
     ]);
-    expect(fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8")).toContain(
-      JSON.stringify({ type: "prompt.user", data: { content: user }, provenance: { component: "prompt", phase: "activation", path: "aw-prompts/user.txt", index: 0 } })
-    );
     expect(events.at(-1).data.absentComponents).toContain("agent");
   });
 

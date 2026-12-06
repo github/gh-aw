@@ -66,7 +66,7 @@ function sessionCLI(args) {
     if (mode === "normalize") {
       const activity = integrity.status === "valid" ? events.filter(event => !isCollectorSessionCheckpoint(event)) : events;
       const normalized = normalizeEngineSessionEvents(activity, engine ?? "custom", event => ({ ...normalizeUnifiedSessionEvent(event), provenance: event.provenance }));
-      if (normalized === activity) return content.toString("utf8");
+      if (normalized === activity && content === bytes) return bytes.toString("utf8");
       return serializeSessionArtifact(normalized, [], { checkpoint: true });
     }
     return generateCopilotCliStyleSummary(events) + "\n";

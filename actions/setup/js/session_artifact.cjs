@@ -8,6 +8,7 @@ const { collectAddMaskedValues, redactMaskedValues } = require("./add_mask_redac
 const { isLegacyAgyCheckpoint, migrateLegacyAgyCheckpointEvent } = require("./session_checkpoint.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_SYSTEM, ERR_VALIDATION } = require("./error_codes.cjs");
+const { canonicalSessionJSON } = require("./canonical_session_json.cjs");
 
 /** @param {string[]} files @param {unknown} originalError */
 function removeFailedSessionArtifacts(files, originalError) {
@@ -38,7 +39,7 @@ function serializeSessionArtifact(events, maskedValues = [], options = {}) {
   });
   const serialized = redacted.map((event, index) => {
     const serializableEvent = maskedSourceClocks[index] && event?.provenance && typeof event.provenance === "object" ? { ...event, provenance: { ...event.provenance, timestampMs: undefined } } : event;
-    return JSON.stringify(serializableEvent);
+    return canonicalSessionJSON(serializableEvent);
   });
   if (options.rejectStructuralRedaction) {
     try {
@@ -63,7 +64,7 @@ function serializeSessionArtifact(events, maskedValues = [], options = {}) {
     data: { algorithm: "sha256", digest: hash.digest("hex"), eventCount: events.length, version: 1 },
     provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: events.length },
   };
-  return content + JSON.stringify(checkpoint) + "\n";
+  return content + canonicalSessionJSON(checkpoint) + "\n";
 }
 
 /**

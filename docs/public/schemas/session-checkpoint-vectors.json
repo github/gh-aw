@@ -11,17 +11,17 @@
     },
     {
       "id": "header-only",
-      "prefix": "{\"type\":\"session.format\",\"data\":{\"version\":1},\"provenance\":{\"component\":\"collector\",\"phase\":\"conclusion\",\"path\":\"usage/aw_session.jsonl\",\"index\":0}}\n",
+      "prefix": "{\"data\":{\"version\":1},\"provenance\":{\"component\":\"collector\",\"index\":0,\"path\":\"usage/aw_session.jsonl\",\"phase\":\"conclusion\"},\"type\":\"session.format\"}\n",
       "byteLength": 149,
       "eventCount": 1,
-      "digest": "59ba76261e0d5232084d7f2801a7f4961e32a4f1b2eb71fd710d66c80bcef490"
+      "digest": "cbb35da31a8a8406a9eef5fb071e776a76e0a9326ec68ecb25919ce8c377c2f9"
     },
     {
       "id": "unicode",
-      "prefix": "{\"type\":\"assistant.message\",\"data\":{\"content\":\"雪 ☃ 😀\"}}\n",
+      "prefix": "{\"data\":{\"content\":\"雪 ☃ 😀\"},\"type\":\"assistant.message\"}\n",
       "byteLength": 63,
       "eventCount": 1,
-      "digest": "c20a10b2f354123f34e605f53ec08169889da3ea64bfc7875074a799c3ffaf22"
+      "digest": "979b08a932220e18595a1723aaa95a656ebae775e60a7b64412a5ef0d5270d4f"
     },
     {
       "id": "whitespace-crlf",
