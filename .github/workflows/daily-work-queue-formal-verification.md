@@ -124,6 +124,8 @@ evals:
     question: Does the handoff's verdict faithfully represent the WorkQueueV4 result evidence, treating missing evidence as unavailable?
   - id: checkpoint-not-resumable
     question: When checkpoint archive candidates are discussed, does the handoff retain resumable as false? Return UNKNOWN when no archive candidate is discussed.
+features:
+  system-prompt: lazy
 ---
 
 # Work queue formal-verification handoff

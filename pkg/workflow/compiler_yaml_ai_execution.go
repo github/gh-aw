@@ -213,7 +213,8 @@ func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *Wor
 					}
 					step = slices.Insert(step, envIndex+1,
 						strings.TrimSuffix(formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MODE", systemPromptAgentMode), "\n"),
-						strings.TrimSuffix(formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", systemPromptManifestDigest), "\n"))
+						strings.TrimSuffix(formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", systemPromptManifestDigest), "\n"),
+						strings.TrimSuffix(formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", systemPromptIsolation(data)), "\n"))
 				}
 				if secrets := connectorAzureReaderSecrets(data); len(secrets) > 0 {
 					for i := range secrets {

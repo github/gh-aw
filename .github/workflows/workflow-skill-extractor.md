@@ -116,6 +116,8 @@ evals:
     question: When analysis finds no actionable extraction opportunity, does the agent request noop? Return UNKNOWN when an actionable opportunity is identified.
   - id: prefix-packing
     question: For instruction or skill extraction recommendations, does the migration preserve a complete task contract within the first 7500 UTF-8 bytes and identify required rules/routes that would be lost under an 8000-byte query? Return UNKNOWN when no such recommendation is proposed.
+features:
+  system-prompt: lazy
 ---
 # Workflow Skill Extractor
 

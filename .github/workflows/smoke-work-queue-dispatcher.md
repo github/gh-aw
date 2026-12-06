@@ -169,6 +169,8 @@ steps:
         core.info("Staged three synthetic smoke Work for admission; the agentics-maintenance work queue dispatcher launches their workers");
 timeout-minutes: 10
 strict: true
+features:
+  system-prompt: lazy
 ---
 
 # Work Queue Admission Smoke

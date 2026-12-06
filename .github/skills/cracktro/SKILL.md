@@ -36,7 +36,7 @@ A dependency-free deck of horizontal bands, published at the layout's `url`. The
 
 gh-aw's layout shown; substitute your `deck` and `slides`.
 
-- `docs/public/cracktro/index.html`: loads `ops-visuals.js`, `runtime.js`, `deck.js` (classic scripts; `file://` works); holds SEO/Open Graph/Twitter meta (absolute published-deck URLs) and an `AGENT GUIDE` head comment (grid, `#<id>`, DOM, keys, generated slide index; never the literal JSON-LD script tag): update it when navigation changes.
+- `docs/public/cracktro/index.html`: loads `ops-visuals.js`, `runtime.js`, `deck.js` (classic `defer` scripts; `file://` works); paints the inline loader `#cracktro-loader` before scripts run (HTML/CSS only; `--ld-*` per `theme.md`; `create({ loader })`; matches `scaffold.mjs`, test-enforced); holds SEO/Open Graph/Twitter meta (absolute published-deck URLs) and an `AGENT GUIDE` head comment (grid, `#<id>`, DOM, keys, generated slide index; never the literal JSON-LD script tag): update it when navigation changes.
 - `docs/public/cracktro/og-image.png`: 1200x630 title-slide social card, UI hidden; keep it outside `assets/` (avatars only).
 - `docs/public/cracktro/runtime.js`: talk-agnostic `window.CracktroDeck` runtime (stage, chrome, band headers, navigation, search, map, background), vendored from `engine/`; edit both identically (test-enforced). Keep talk content out.
 - `docs/public/cracktro/deck.js`: about 950 KB: deck CSS, slides, prompts, themes, bands, synth. **Never read it whole.** `grep -n` `// ---------- <section> ----------` and `// <Slide title>` markers, then `view_range`.
@@ -64,6 +64,7 @@ Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`dec
 | `slide-patterns.md` | Designing a new slide or reworking a weak one: generic layout archetypes, step engines and visual techniques, each illustrated by a slide in the gh-aw reference deck (https://github.github.com/gh-aw/cracktro/). |
 | `data-stories.md` | Designing or reviewing a slide that carries numbers (chart, heat map, funnel, dashboard): research-backed rules for story arc, encoding, attention, animation, honesty, colour and accessibility, data story recipes and a review checklist. |
 | `visual-language.md` | Choosing or reviewing a data slide's visualization: analytical intents, visual narrative patterns, techniques, composition, animation, the layout `visualization` preference, the `#### Visualization` slide field and the visualization inventory (`story/check.mjs --visuals`). |
+| `story-rank.md` | Ranking every slide by storytelling quality (`story/rank-extract.js`, `story/rank.mjs`, weighted rubric) to pick the weakest for a remake, one child session per slide. |
 | `asset-generator.md` | Setting up or using the `asset-generator` MCP (og/social cards, wallpapers, charts, `create_slide_deck`); where outputs may live. |
 | `voice.md` | Adding, removing or renaming a slide, changing Captions or voices (mandatory); rebuild the voice track. |
 | `theme.md` | Adding or changing a skin (T looks) or fonts (`TYPE`). |
@@ -186,6 +187,7 @@ slides.push({
   enter(dir) {},          // reset per-slide state; dir = 1 forward, -1 back
   tick(t) {},             // called every frame, ONLY for the current slide; t (like CracktroDeck.now(), never performance.now()) is the slide clock, stopped while a tour jump parks it
   onNext() {}, onPrev() {}, onKey(e) {}, // return true to consume (in-slide steps; ←/→/Space/Enter/Backspace, never ⌘/Alt+←/→)
+  steps() {},             // required with onNext: [done, total] presses; done < total exactly when onNext() would consume →; drives the toolbar step pips
   still() {},             // optional; a looping or tick-built slide draws its finished frame for the PDF export (tick then pauses)
 });
 ```

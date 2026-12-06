@@ -24,6 +24,8 @@ safe-outputs:
   noop:
   threat-detection: false
 timeout-minutes: 5
+features:
+  system-prompt: lazy
 ---
 
 # Codex Copilot Auto Canary

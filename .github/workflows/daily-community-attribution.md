@@ -394,6 +394,7 @@ steps:
       echo "  readme_community_section_tier012.md — pre-formatted README section (Tier 0-2 only)"
       echo "  readme_status.txt                   — whether the pre-step changed README.md (changed/unchanged)"
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: community_contributions_scanned

@@ -119,6 +119,8 @@ evals:
     question: When specifications already describe the changed behavior, does the output avoid edits and duplicate findings? Return UNKNOWN for other scenarios.
   - id: incomplete_review
     question: When required evidence is unavailable or the PR head changes, does the output report incomplete review without claiming conformance or publishing comments for a stale revision? Return UNKNOWN for other scenarios.
+features:
+  system-prompt: lazy
 ---
 
 # PR Specification Reviewer

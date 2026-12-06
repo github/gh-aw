@@ -60,6 +60,7 @@ safe-outputs:
     run-failure: "❌ [{workflow_name}]({run_url}) failed to validate workflow_call checkout. Check the logs."
 timeout-minutes: 10
 features:
+  system-prompt: lazy
   gh-aw-detection: false
 sandbox:
   agent:

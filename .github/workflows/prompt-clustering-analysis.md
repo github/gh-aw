@@ -112,6 +112,7 @@ steps:
 
 timeout-minutes: 20
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 
 ---

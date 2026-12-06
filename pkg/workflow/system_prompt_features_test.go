@@ -3,7 +3,6 @@
 package workflow
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"os"
 	"strings"
@@ -54,10 +53,8 @@ Say hello.
 	require.NotEmpty(t, creationEnv)
 	assert.Equal(t, mode, creationEnv["GH_AW_SYSTEM_PROMPT_MODE"])
 	assert.Equal(t, "pi-bare-awf-docker", creationEnv["GH_AW_SYSTEM_PROMPT_ISOLATION"])
-	projection, err := base64.StdEncoding.DecodeString(creationEnv["GH_AW_SYSTEM_PROMPT_FEATURES"])
-	require.NoError(t, err)
 	var features map[string]any
-	require.NoError(t, json.Unmarshal(projection, &features))
+	require.NoError(t, json.Unmarshal([]byte(creationEnv["GH_AW_SYSTEM_PROMPT_FEATURES"]), &features))
 	assert.Equal(t, true, features["xpia"])
 	assert.NotContains(t, creationEnv["GH_AW_PROMPT_CONFIG"], "xpia.md")
 	assert.Contains(t, lock, "/tmp/gh-aw/system-prompt-handoff")
@@ -65,6 +62,110 @@ Say hello.
 	assert.Contains(t, lock, `system_prompt_skills.cjs" install`)
 	assert.Contains(t, lock, `system_prompt_skills.cjs" verify-clean`)
 	assert.Equal(t, 1, strings.Count(lock, mode))
+}
+
+func TestCompileSystemPromptFeaturesPreservesLiteralJSONValues(t *testing.T) {
+	const description = `Keep "café's" \u0024 and ${{ github.event.issue.title }} as data`
+	workflowPath := setupBareInlineSkillRepo(t, "system-prompt-json", `---
+on: workflow_dispatch
+permissions:
+  contents: read
+engine: copilot
+features:
+  system-prompt: eager
+tools:
+  bash: true
+  cache-memory:
+    description: >-
+      `+description+`
+  cli-proxy: false
+---
+
+Say hello.
+`)
+	lock, _ := compileBareInlineSkillWorkflow(t, workflowPath)
+	var compiled struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				ID  string
+				Env map[string]string
+			}
+		}
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(lock), &compiled))
+	for _, step := range compiled.Jobs["activation"].Steps {
+		if step.ID != "create-system-prompt" {
+			continue
+		}
+		projection := step.Env["GH_AW_SYSTEM_PROMPT_FEATURES"]
+		assert.NotContains(t, projection, "${{")
+		assert.Contains(t, projection, `\u0024{{ github.event.issue.title }}`)
+		var features struct {
+			CacheMemory []struct {
+				Description string `json:"description"`
+			} `json:"cache-memory"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(projection), &features))
+		require.Len(t, features.CacheMemory, 1)
+		assert.Equal(t, description, features.CacheMemory[0].Description)
+		return
+	}
+	t.Fatal("activation prompt creation step is missing")
+}
+
+func TestCompileFileBasedLazySystemPrompt(t *testing.T) {
+	for _, engine := range []string{"copilot", "claude", "codex"} {
+		t.Run(engine, func(t *testing.T) {
+			workflowPath := setupBareInlineSkillRepo(t, "lazy-"+engine, `---
+on: workflow_dispatch
+permissions:
+  contents: read
+engine:
+  id: `+engine+`
+features:
+  system-prompt: lazy
+tools:
+  bash: true
+  cli-proxy: false
+---
+
+Say hello.
+`)
+			lock, _ := compileBareInlineSkillWorkflow(t, workflowPath)
+			assert.Contains(t, lock, "awf-docker-files")
+			assert.Contains(t, lock, `system_prompt_skills.cjs" verify-execution || exit $?`)
+			assert.Contains(t, lock, ":/gh-aw-runtime:ro")
+			assert.Contains(t, lock, `system_prompt_skills.cjs" install`)
+			assert.Contains(t, lock, `system_prompt_skills.cjs" verify-clean`)
+			assert.Contains(t, lock, systemPromptManifestDigest)
+		})
+	}
+}
+
+func TestFileBasedLazySystemPromptRejectsUnmanagedExecution(t *testing.T) {
+	base := func() *WorkflowData {
+		return &WorkflowData{
+			EngineConfig:  &EngineConfig{ID: "copilot"},
+			SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
+		}
+	}
+	require.True(t, lazySystemPromptSupported(base()))
+	for name, mutate := range map[string]func(*WorkflowData){
+		"custom command": func(d *WorkflowData) { d.EngineConfig.Command = "custom" },
+		"custom harness": func(d *WorkflowData) { d.EngineConfig.HarnessScript = "custom.cjs" },
+		"custom driver":  func(d *WorkflowData) { d.EngineConfig.Driver = "custom.cjs" },
+		"no file tools":  func(d *WorkflowData) { d.BashDisabled = true },
+		"other engine":   func(d *WorkflowData) { d.EngineConfig.ID = "gemini" },
+		"custom mount": func(d *WorkflowData) {
+			d.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{Mounts: []string{"/runner:/runner:rw"}}}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := base()
+			mutate(data)
+			assert.False(t, lazySystemPromptSupported(data))
+		})
+	}
 }
 
 func TestSystemPromptSafeOutputsExcludeDownstreamHandler(t *testing.T) {
@@ -141,11 +242,10 @@ Say hello.
 				assert.Equal(t, "docs/${{ vars.CHECKOUT_DIR }}", step.Env["GH_AW_SYSTEM_PROMPT_CHECKOUT_0_PATH"])
 				assert.Equal(t, "${{ inputs.refs }}", step.Env["GH_AW_SYSTEM_PROMPT_CHECKOUT_0_FETCH_1"])
 				assert.NotContains(t, step.Env, "GH_AW_SYSTEM_PROMPT_CHECKOUT_0_FETCH_0")
-				projection, err := base64.StdEncoding.DecodeString(step.Env["GH_AW_SYSTEM_PROMPT_FEATURES"])
-				require.NoError(t, err)
-				assert.NotContains(t, string(projection), "${{")
+				projection := step.Env["GH_AW_SYSTEM_PROMPT_FEATURES"]
+				assert.NotContains(t, projection, "${{")
 				var features struct{ Checkouts []map[string]any }
-				require.NoError(t, json.Unmarshal(projection, &features))
+				require.NoError(t, json.Unmarshal([]byte(projection), &features))
 				require.Len(t, features.Checkouts, 1)
 				assert.Contains(t, features.Checkouts[0], "repository")
 				assert.Nil(t, features.Checkouts[0]["repository"])

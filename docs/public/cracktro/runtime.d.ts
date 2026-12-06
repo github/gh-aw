@@ -19,6 +19,8 @@ declare namespace CracktroDeck {
     onNext?(): boolean | void;
     onPrev?(): boolean | void;
     onKey?(event: KeyboardEvent): boolean | void;
+    /** In-slide steps for the toolbar indicator: `[done, total]`, the → presses the slide consumes from its start and how many have run. Keep `done < total` exactly while `onNext()` would return true; a slide without it shows no indicator. */
+    steps?(): [number, number];
     /** Milliseconds a timed slide's autoplay still runs before its next step is due (0 when it rests); video export and embeds wait for it before calling onNext, while a manual Next still skips ahead. */
     remaining?(): number;
     /** Shows a looping or clock-driven slide's finished frame for a still (PDF export), its tick paused until it leaves; without it the clock runs a minute ahead. */
@@ -124,6 +126,20 @@ declare namespace CracktroDeck {
     tokens?: Record<string, string | number>;
     type?: Typography;
     sound?: SoundStyle;
+    /** First-paint loader overrides for this skin: --ld-bg, --ld-fg, --ld-muted, --ld-accent, --ld-track, --ld-font, --ld-size. */
+    loader?: LoaderTokens;
+  }
+
+  /** index.html #cracktro-loader CSS variables (--ld-*). */
+  type LoaderTokens = Record<`--ld-${string}`, string>;
+
+  interface Loader {
+    /** Fade-out in ms after the first frame (default 400; 0 under reduced motion). */
+    fade?: number;
+    /** Minimum time in ms since navigation start that the loader stays up (default 0). */
+    hold?: number;
+    /** --ld-* overrides for every skin; a skin's `loader` overlays them. */
+    tokens?: LoaderTokens;
   }
 
   interface Sound {
@@ -289,6 +305,8 @@ declare namespace CracktroDeck {
     skins?: Record<string, Skin>;
     /** Default skin name; defaults to the first in `skins`. */
     skin?: string;
+    /** index.html's first-paint loader: false removes it at once; skin colours are saved in localStorage aw-loader. */
+    loader?: false | Loader;
     last?: string | null;
     sound?: Sound;
     /** Milliseconds each slide stays up in kiosk mode (K); default 15000, minimum 1000. */
@@ -729,6 +747,8 @@ declare namespace CracktroDeck {
     key(e: KeyboardEvent): boolean;
     /** Index of the current stop (-1 before the first event). */
     at(): number;
+    /** `[done, total]` for a slide's `steps()`: one step per stop; while playing, a step stays pending. */
+    steps(): [number, number];
   }
 
   interface AwActivityOptions {

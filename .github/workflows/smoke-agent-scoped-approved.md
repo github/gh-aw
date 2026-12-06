@@ -55,6 +55,7 @@ safe-outputs:
     run-failure: "❌ [{workflow_name}]({run_url}) {status} testing guard policy: `repos=[github/gh-aw, github/*], min-integrity=approved`. Check the logs for details."
 timeout-minutes: 10
 features:
+  system-prompt: lazy
   gh-aw-detection: false
 sandbox:
   agent:
