@@ -32,7 +32,7 @@ materially different visualizations.
 | "Input is transformed into output" | Transform pipeline | `#turn-intent-to-workflow` `pfx`, `#compiler-normalization` `nz`, `#safe-outputs` `so` |
 | "One entry point picks the right path" | Router / hub fan-out | `#agentic-workflows-router` `gdr`, `#model-routing` `mr`, `#adaptive-routing` `ar` |
 | "Agents and people hand work to each other" | Swimlane hand-off loop | `#event-driven-hand-offs`, `#daily-improvers`, `#terminal-stylist`, `#delight` (`polishLoop`) |
-| "Data crosses a trust boundary only here" | Boundary map with travelling packets | `#safety-and-control` `sec`, `#zero-secret-agents` `zs`, `#memory-with-a-history` `mhl`, `#distributed-tracing` `dtr`, `#github-app-permissions` |
+| "Data crosses a trust boundary only here" | Boundary map with travelling packets | `#safety-and-control` `sec`, `#memory-with-a-history` `mhl`, `#distributed-tracing` `dtr`, `#github-app-permissions` |
 | "An attack is tried and stopped" | Scenario console | `#agentic-attacks` `atk`, `#integrity-filtering` `igf` |
 | "Layers protect a core" | Physical metaphor on canvas | `#supply-chain-hardening` `ch-slide` |
 | "This line triggers this rule and this fix" | Trace across panels | `#actions-linting` `awl` |
