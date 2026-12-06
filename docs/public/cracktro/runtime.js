@@ -7654,6 +7654,12 @@
       current: () => cur,
       tour,
       tours: () => Object.keys(TOURS),
+      // read-only: a tour's slide ids in deck order (agents export tours for story/check.mjs --tours)
+      tourSlides: name => {
+        const set = viewFrom({ tour: name })?.set;
+        if (!set) throw new Error(`CracktroDeck: unknown or empty tour "${name}"`);
+        return [...set].sort((a, b) => a - b).map(i => slides[i].id || "");
+      },
       skin: skinApi,
       skins: () => [...SKIN_NAMES],
       font,

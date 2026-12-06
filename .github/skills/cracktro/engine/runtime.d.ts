@@ -358,6 +358,8 @@ declare namespace CracktroDeck {
     /** Start a configured tour at its first slide, or show every slide again with `null`. */
     tour(name: string | null): void;
     tours(): string[];
+    /** A configured tour's slide ids in deck order, without starting it (throws on an unknown or empty tour). */
+    tourSlides(name: string): string[];
     /** Read the active skin, or switch to one (throws on an unknown name) and return it. */
     skin(name?: string): string;
     skins(): string[];
