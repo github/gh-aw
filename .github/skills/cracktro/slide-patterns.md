@@ -42,7 +42,8 @@ materially different visualizations.
 | "This scales to a fleet" | Dense canvas grid | `#hyperscale-agentics` `hyp`, `#aw-maintenance` `mnt` |
 | "A large reference, toured" | Data-driven catalog with lenses | `#the-grader-catalog` `gcat` |
 | "Explore it yourself" | Clickable explorer | `#for-pms` `pm`, `#continuous-web-accessibility`, `#work-queue-modeled` |
-| "Three related facets" | Static figure + fact list series | `#opentelemetry`, `#github-native-governance`, `#operator-owned-infrastructure` (`ops-visuals.js`) |
+| "Related facets" | Static figure + fact list series | `#github-native-governance`, `#operator-owned-infrastructure` (`ops-visuals.js`) |
+| "Config scope, step by step" | Boundary map with streaming packets | `#opentelemetry` `otx` |
 | "A turning-point idea" | Concept manifesto | `concept-style.md` |
 | "How to use a tool" | Guide board | `guide-style.md` |
 | "Who uses it" (customer logos) | Brand Grid | `brand-grid.md` |
