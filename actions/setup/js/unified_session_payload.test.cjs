@@ -992,7 +992,7 @@ describe("essential unified session payloads", () => {
     ["tool.execution_start", { toolName: "bash", arguments: { command: "cat restricted-file" } }, { toolName: "bash", input: { command: "cat restricted-file" } }],
     ["tool.execution_complete", { result: false, output: null, is_error: true, duration_ms: 0, exit_code: 1, metadata: "duplicate" }, { output: null, result: false, isError: true, durationMs: 0, exitCode: 1 }],
     ["tool.execution_complete", { toolCallId: "declined", status: "declined", exit_code: null }, { toolCallId: "declined", status: "declined", exitCode: null }],
-    ["session.init", { sourceEngine: "copilot", model: "fixture", session_id: "session", tools: Array(100).fill("large descriptor") }, { sourceEngine: "copilot", model: "fixture", sessionId: "session" }],
+    ["session.init", { sourceEngine: "copilot", model: "fixture", session_id: "session", tools: Array(100).fill("large descriptor") }, { sourceEngine: "copilot", model: "fixture", sessionId: "session", availableTools: [] }],
     ["session.init", { sourceEngine: "kiro", agent_version: "2.31.1", provider: "github", credentials: "omit" }, { sourceEngine: "kiro", agentVersion: "2.31.1", provider: "github" }],
     ["session.start", { agentVersion: "2.31.1", provider: "github", model: "auto", headers: "omit" }, { agentVersion: "2.31.1", provider: "github", model: "auto" }],
     ["firewall.http_access", { domain: "example.com", http_status: 0, squid_request_status: "DENIED", credentials: "omit" }, { host: "example.com", status: 0, decision: "DENIED" }],
@@ -1930,7 +1930,6 @@ describe("AWF model inventories with unknown endpoints and live reasoning metada
     const event = normalizeUnifiedSessionEvent({ type: "model.inventory", data });
     expect(event.data).toEqual(data);
     expect(normalizeUnifiedSessionEvent(structuredClone(event))).toEqual(event);
-    expect(JSON.stringify(normalizeModelInventoryData(data))).toBe(JSON.stringify(data));
   }
 
   function expectAllowlisted(data) {
@@ -2109,7 +2108,7 @@ describe("AWF model inventories with unknown endpoints and live reasoning metada
       const withoutSource = publish({});
       expect(withSource.inventories).toHaveLength(1);
       expect(withSource.inventoryWarnings).toHaveLength(0);
-      const unrelated = events => events.filter(event => event.type !== "model.inventory" && event.type !== "session.collection");
+      const unrelated = events => events.filter(event => !["model.inventory", "session.collection", "session.checkpoint"].includes(event.type));
       expect(unrelated(withSource.events)).toEqual(unrelated(withoutSource.events));
       const collection = events => events.find(event => event.type === "session.collection").data;
       const baseline = collection(withoutSource.events);

@@ -37,6 +37,11 @@ func normalizePublishedSession(ctx context.Context, run *parser.GitHubURLCompone
 	if _, matches := candidates[engine]; !matches {
 		return content, nil
 	}
+	if prefix, hasCheckpoint := sessionCheckpointPrefix(content); hasCheckpoint {
+		if err := os.WriteFile(sessionPath, prefix, constants.FilePermSensitive); err != nil {
+			return nil, fmt.Errorf("failed to remove verified checkpoint before normalizing session: %w", err)
+		}
+	}
 	normalized, err := runSessionParser(ctx, "normalize", sessionPath, engine)
 	if err != nil {
 		return nil, fmt.Errorf("failed to normalize published session for engine %q: %w", engine, err)

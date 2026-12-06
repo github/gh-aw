@@ -168,6 +168,9 @@ test-runs/
 # Local queue validation tooling and caches
 /.queue-validation-cache/
 
+# Local gh-aw validation artifacts
+/.gh-aw-validation/
+
 # Local authorization validation cache
 /.authorization-cache/
 

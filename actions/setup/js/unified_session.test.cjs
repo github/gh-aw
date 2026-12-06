@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { collectUnifiedSession, finalizeUnifiedSession, main, mergeSessionSources, normalizeRuntimeEvent, parseEngineSession, sessionTimestamp, writeUnifiedSession } from "./unified_session.cjs";
-import { serializeSessionArtifact, writeSessionArtifact } from "./session_artifact.cjs";
+import { serializeSessionArtifact, writeSessionArtifact, inspectSessionCheckpoint } from "./session_artifact.cjs";
 import { normalizeUnifiedSessionEvent } from "./unified_session_payload.cjs";
 import { createSessionValidator, validateSession } from "./scripts/validate_session.cjs";
 import { compactUnifiedSession } from "./compact_unified_session.cjs";
@@ -35,6 +35,36 @@ describe("Unified conclusion session", () => {
     originalCore = global.core;
     global.core = { info: vi.fn(), warning: vi.fn() };
   });
+
+  it("collects only matching-run gateway availability without tool definitions or secrets", () => {
+    const file = path.join(root, "mcp-logs", "runtime-inventory.json");
+    fs.mkdirSync(path.dirname(file));
+    const data = {
+      runId: "123",
+      runAttempt: "2",
+      servers: [
+        { name: "github", availability: "available", version: "1", endpoint: "urn:gh-aw:mcp-gateway:github", toolListComplete: true, tools: ["unused"], authorization: "private-token" },
+        { name: "offline", availability: "unavailable", endpoint: "https://example.invalid/?token=private-token" },
+      ],
+    };
+    fs.writeFileSync(file, JSON.stringify({ type: "mcp.inventory", data }));
+    let events = collectUnifiedSession({ rootDir: root }).events;
+    expect(events.find(event => event.type === "mcp.inventory")).toMatchObject({
+      data: {
+        runId: "123",
+        runAttempt: "2",
+        servers: [
+          { name: "github", availability: "available", version: "1", endpoint: "urn:gh-aw:mcp-gateway:github", toolListComplete: true, tools: ["unused"] },
+          { name: "offline", availability: "unavailable" },
+        ],
+      },
+      provenance: { component: "mcp", phase: "agent", path: "mcp-logs/runtime-inventory.json" },
+    });
+    expect(JSON.stringify(events)).not.toContain("private-token");
+    fs.writeFileSync(file, JSON.stringify({ type: "mcp.inventory", data: { ...data, runAttempt: "1" } }));
+    events = collectUnifiedSession({ rootDir: root, warn: vi.fn() }).events;
+    expect(events.some(event => event.type === "mcp.inventory")).toBe(false);
+  });
   afterEach(() => {
     restoreModels?.();
     restoreModels = undefined;
@@ -50,6 +80,22 @@ describe("Unified conclusion session", () => {
     fs.writeFileSync(target, typeof entries === "string" ? entries : file.endsWith(".json") ? JSON.stringify(entries) : entries.map(entry => JSON.stringify(entry)).join("\n") + "\n");
     return target;
   }
+
+  it.each(researchEngines)("automatically finalizes %s artifacts with one checkpoint after all graders", engine => {
+    write("agent-session.jsonl", [
+      { type: "assistant.message", data: { sourceEngine: engine, content: "Engine-independent integrity: 雪" } },
+      { type: "session.checkpoint", data: { digest: "spoofed" } },
+    ]);
+    const activity = writeUnifiedSession({ rootDir: root, engine, graders: [], warn() {} });
+    const content = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"));
+    const published = content.toString("utf8").trimEnd().split("\n").map(JSON.parse);
+    expect(inspectSessionCheckpoint(content).status).toBe("valid");
+    expect(published.slice(0, -1)).toEqual(activity);
+    expect(published.at(-2).type).toBe("grader.result");
+    expect(published.at(-1)).toMatchObject({ type: "session.checkpoint", data: { eventCount: activity.length } });
+    expect(published.filter(event => event.type === "session.checkpoint")).toHaveLength(1);
+    expect(validateSession(content.toString("utf8"))).toBe(published.length);
+  });
 
   it.each(researchEngines)("grades canonical context evidence identically in %s conclusion and replay", engine => {
     const scope = { agentId: "main", conversationId: "conversation" };
@@ -365,7 +411,7 @@ describe("Unified conclusion session", () => {
     const message = events.findIndex(event => event.type === "assistant.message");
     expect(events.indexOf(broker[2])).toBeLessThan(message);
     expect(message).toBeLessThan(events.indexOf(broker[3]));
-    expect(validateSession(fs.readFileSync(output, "utf8"))).toBe(events.length);
+    expect(validateSession(fs.readFileSync(output, "utf8"))).toBe(events.length + 1);
   });
 
   it("rejects malformed or tampered Azure broker records independently without leaking secrets or allowing source spoofing", () => {
@@ -405,7 +451,7 @@ describe("Unified conclusion session", () => {
     expect(JSON.stringify(warn.mock.calls)).not.toContain("PRIVATE");
     const content = fs.readFileSync(output, "utf8");
     expect(content).not.toContain("PRIVATE");
-    expect(validateSession(content)).toBe(events.length);
+    expect(validateSession(content)).toBe(events.length + 1);
   });
 
   it("projects Azure broker payloads without copying untrusted metadata", () => {
@@ -440,7 +486,7 @@ describe("Unified conclusion session", () => {
     expect(event?.provenance).toMatchObject({ component: "harness", phase: "agent", path: "agent/harness_retry.json" });
     const content = fs.readFileSync(outputPath, "utf8");
     expect(content).not.toContain("private");
-    expect(validateSession(content)).toBe(events.length);
+    expect(validateSession(content)).toBe(events.length + 1);
   });
 
   it("rejects malformed decision telemetry rather than treating it as a skip", () => {
@@ -481,7 +527,7 @@ describe("Unified conclusion session", () => {
     expect(events).toContainEqual(expect.objectContaining({ type: "session.collection_warning", data: expect.objectContaining({ code: "invalid_durable_session" }) }));
     const content = fs.readFileSync(output, "utf8");
     expect(content).not.toContain("historical");
-    expect(validateSession(content)).toBe(events.length);
+    expect(validateSession(content)).toBe(events.length + 1);
     expect(JSON.stringify(compactUnifiedSession(events))).not.toContain("historical");
     const otlp = require("./send_otlp_span.cjs");
     vi.spyOn(otlp, "parseOTLPEndpoints").mockReturnValue([{ url: "https://collector.example/otlp", headers: {} }]);
@@ -521,8 +567,9 @@ describe("Unified conclusion session", () => {
     const checkout = events.find(event => event.type === "workflow.pr_checkout_revision");
     expect(checkout?.data).toEqual({ prNumber: 123, selectedSha: selectedSha.toLowerCase() });
     expect(checkout?.provenance).toMatchObject({ component: "workflow", phase: "agent", path: "runtime/pr-checkout" });
-    expect(fs.readFileSync(outputPath, "utf8")).toContain(JSON.stringify(checkout));
-    expect(validateSession(fs.readFileSync(outputPath, "utf8"))).toBe(events.length);
+    const published = fs.readFileSync(outputPath, "utf8");
+    expect(published.trimEnd().split("\n").map(JSON.parse)).toContainEqual(checkout);
+    expect(validateSession(published)).toBe(events.length + 1);
   });
 
   it.each([
@@ -755,7 +802,7 @@ describe("Unified conclusion session", () => {
     expect(events.filter(event => event.type === "guardrail.admission")).toEqual([{ type: "guardrail.admission", data: expected, provenance: { component: "guardrail", phase: "admission", path: "usage/aw_session.jsonl", index: 0 } }]);
     const persisted = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
     expect(persisted).not.toContain("PRIVATE_");
-    expect(validateSession(persisted)).toBe(events.length);
+    expect(validateSession(persisted)).toBe(events.length + 1);
     expect(writeUnifiedSession({ rootDir: root, admission }).filter(event => event.type === "guardrail.admission")).toHaveLength(1);
   });
 
@@ -808,8 +855,9 @@ describe("Unified conclusion session", () => {
     const persisted = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
     expect(persisted).not.toContain("private-one");
     expect(persisted).not.toContain("private-two");
-    expect(persisted.trim().split("\n").map(JSON.parse)).toEqual(events);
-    expect(validateSession(persisted)).toBe(events.length);
+    expect(persisted.trim().split("\n").map(JSON.parse).slice(0, -1)).toEqual(events);
+    expect(inspectSessionCheckpoint(persisted).status).toBe("valid");
+    expect(validateSession(persisted)).toBe(events.length + 1);
     expect(writeUnifiedSession({ rootDir: root, graders: [] }).filter(event => event.type === "grader.result")).toEqual([resultEvent]);
   });
 
@@ -832,7 +880,7 @@ describe("Unified conclusion session", () => {
     expect(manifest.customGraders).toEqual(["custom-count"]);
     expect(manifest.graders.every(grader => grader.source === "builtin" && !Object.hasOwn(grader, "script"))).toBe(true);
     expect(fs.existsSync(marker)).toBe(false);
-    expect(validateSession(fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8"))).toBe(events.length);
+    expect(validateSession(fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8"))).toBe(events.length + 1);
   });
 
   it("persists trusted memory.push outcomes separately from agent requests", () => {
@@ -848,7 +896,7 @@ describe("Unified conclusion session", () => {
     const persisted = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
     expect(persisted).not.toContain("memory.save");
     expect(persisted).not.toContain("PRIVATE_");
-    expect(validateSession(persisted)).toBe(events.length);
+    expect(validateSession(persisted)).toBe(events.length + 1);
     expect(writeUnifiedSession({ rootDir: root })).toEqual(events);
   });
 
@@ -875,7 +923,7 @@ describe("Unified conclusion session", () => {
     );
     const persisted = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
     expect(persisted).not.toContain("PRIVATE_");
-    expect(persisted.trim().split("\n").map(JSON.parse)).toEqual(events);
+    expect(persisted.trim().split("\n").map(JSON.parse).slice(0, -1)).toEqual(events);
     expect(writeUnifiedSession({ rootDir: root })).toEqual(events);
   });
 
@@ -1792,13 +1840,11 @@ describe("Unified conclusion session", () => {
     write("aw-prompts/system.txt", system);
     write("aw-prompts/user.txt", user);
     const events = writeUnifiedSession({ rootDir: root });
-    expect(events.filter(event => event.provenance.component === "prompt")).toEqual([
+    const published = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8").trimEnd().split("\n").map(JSON.parse);
+    expect(published.filter(event => event.provenance.component === "prompt")).toEqual([
       { type: "prompt.system", data: { content: system }, provenance: { component: "prompt", phase: "activation", path: "aw-prompts/system.txt", index: 0 } },
       { type: "prompt.user", data: { content: user }, provenance: { component: "prompt", phase: "activation", path: "aw-prompts/user.txt", index: 0 } },
     ]);
-    expect(fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8")).toContain(
-      JSON.stringify({ type: "prompt.user", data: { content: user }, provenance: { component: "prompt", phase: "activation", path: "aw-prompts/user.txt", index: 0 } })
-    );
     expect(events.at(-1).data.absentComponents).toContain("agent");
   });
 
@@ -1997,7 +2043,7 @@ describe("Unified conclusion session", () => {
     write("usage/detection/detection_result.json", { conclusion: "failure", secret_leak: false });
     const events = writeUnifiedSession({ rootDir: root });
     const persisted = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8").trimEnd().split("\n").map(JSON.parse);
-    expect(persisted).toEqual(events);
+    expect(persisted.slice(0, -1)).toEqual(events);
     expect(persisted[0]).toEqual({
       type: "session.format",
       data: { version: 1 },
@@ -2041,8 +2087,8 @@ describe("Unified conclusion session", () => {
     ]);
     expect(events.filter(event => event.type === "experiment.state").map(event => event.data)).toEqual(history.map(({ run_id, assignments }) => ({ runId: run_id, assignments })));
     const persisted = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
-    expect(persisted.trim().split("\n").map(JSON.parse)).toEqual(events);
-    expect(validateSession(persisted)).toBe(events.length);
+    expect(persisted.trim().split("\n").map(JSON.parse).slice(0, -1)).toEqual(events);
+    expect(validateSession(persisted)).toBe(events.length + 1);
     expect(events.at(-1).data.warnings).toBe(0);
     expect(writeUnifiedSession({ rootDir: root })).toEqual(events);
     expect(fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8")).toBe(persisted);
@@ -2108,8 +2154,8 @@ describe("Unified conclusion session", () => {
     });
     expect(events.find(event => event.type === "session.init").data).toEqual({ sourceEngine: "kiro", agentVersion: "2.31.1" });
     const persisted = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
-    expect(persisted.trim().split("\n").map(JSON.parse)).toEqual(events);
-    expect(validateSession(persisted)).toBe(events.length);
+    expect(persisted.trim().split("\n").map(JSON.parse).slice(0, -1)).toEqual(events);
+    expect(validateSession(persisted)).toBe(events.length + 1);
   });
 
   it("prefers runner routing metadata over agent metadata and preserves the harness outcome", () => {
@@ -2240,7 +2286,7 @@ describe("Unified conclusion session", () => {
       },
       provenance: { component: "workflow", path: metadataPath },
     });
-    expect(persisted).toEqual(serializeSessionArtifact(events, ["PRIVATE_CONTEXT"]).trimEnd().split("\n").map(JSON.parse));
+    expect(persisted.slice(0, -1)).toEqual(serializeSessionArtifact(events, ["PRIVATE_CONTEXT"]).trimEnd().split("\n").map(JSON.parse));
     expect(JSON.stringify(workflow)).not.toContain("PRIVATE_CONTEXT");
     expect(JSON.stringify(workflow)).not.toContain("forged");
     const original = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
@@ -2677,8 +2723,8 @@ describe("Unified conclusion session", () => {
     ]);
     const persisted = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
     expect(persisted).not.toContain("PRIVATE_RETRY_OUTPUT");
-    expect(persisted.trim().split("\n").map(JSON.parse)).toEqual(events);
-    expect(validateSession(persisted)).toBe(events.length);
+    expect(persisted.trim().split("\n").map(JSON.parse).slice(0, -1)).toEqual(events);
+    expect(validateSession(persisted)).toBe(events.length + 1);
   });
 
   it.each([

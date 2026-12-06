@@ -7,6 +7,24 @@ const attempt = (number, extra = {}, provenance = {}) => event("harness.attempt"
 const tool = (type, attemptId, data = {}) => event(type, { toolCallId: "same", toolName: "view", ...data }, { component: "agent", attemptId });
 
 describe("gateway tool calls", () => {
+  it("preserves native Agy checkpoints while excluding the collector footer", () => {
+    const native = event("agy.checkpoint", {}, { component: "agent", path: "agent-stdio.log" });
+    const footer = {
+      type: "session.checkpoint",
+      data: { algorithm: "sha256", digest: "0".repeat(64), eventCount: 1, version: 1 },
+      provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 1 },
+    };
+    expect(createSessionLookups([native, footer]).eventsOfType("agy.checkpoint")).toEqual([native]);
+    expect(createSessionLookups([native, footer]).eventsOfType("session.checkpoint")).toEqual([]);
+  });
+
+  it("migrates historical Agy checkpoint records before grader lookups", () => {
+    const legacy = event("session.checkpoint", { step_type: "checkpoint", step_index: 1 }, { component: "agent", phase: "agent", path: "agent-stdio.log" });
+    const lookups = createSessionLookups([legacy]);
+    expect(lookups.eventsOfType("agy.checkpoint")).toEqual([{ ...legacy, type: "agy.checkpoint" }]);
+    expect(lookups.eventsOfType("session.checkpoint")).toEqual([]);
+  });
+
   const gateway = (type, data, attemptId) => event(type, { serverName: "field-guide", ...data }, { component: "mcp", attemptId });
   const native = (type, id, name, data = {}, attemptId) => event(type, { toolCallId: id, toolName: name, ...data }, { component: "agent", attemptId });
 

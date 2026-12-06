@@ -119,7 +119,7 @@ An SSDF-Aligned gh-aw Deployment declares one level:
 
 **Agentic workflow SBOM**: a CycloneDX 1.7 software bill of materials describing declared toolchain dependencies from a compiled lock file, emitted by `gh aw compile --sbom` as `<workflow>.lock.cdx.json`. It is not an inventory of the product an agent develops.
 
-**Operational BOM (OBOM)**: a run-specific CycloneDX 1.7 inventory emitted by a full single-run `gh aw audit` as `run.obom.cdx.json`, describing recorded execution observations and linking to the historical workflow SBOM when recoverable.
+**Operational BOM (OBOM)**: a run-specific native ACS AgBOM inventory emitted by a full single-run `gh aw audit` as `run.obom.agbom.json`, describing runtime inventory and usage, carrying UAS checkpoint integrity, and linking to the historical workflow SBOM when recoverable.
 
 **Safe output**: a declared, validated write operation that a separate job performs on behalf of the read-only agent job. See [Safe Outputs](/gh-aw/reference/safe-outputs/).
 
@@ -193,7 +193,7 @@ A Conforming Mapping MUST maintain a gap register ([Appendix B](#appendix-b-gap-
 |---|---|---|---|---|
 | PO.3.1 | Specify tools and tool types required | Supported | Engine selection (`engine:`), explicit [`tools`](/gh-aw/reference/tools/), [MCP servers via MCP Gateway](/gh-aw/reference/mcp-gateway/), pinned [AWF version](/gh-aw/reference/sandbox/) | Approve the list of permitted engines, models, and MCP servers. |
 | PO.3.2 | Securely deploy, operate, and maintain tools | Enforced | Actions pinned to commit SHAs with committed [`actions-lock.json`](/gh-aw/reference/compilation-process/); embedded compiler version checked against `.github/aw/compat.json` (`blockedVersions`, `minimumVersion`) per [Version Enforcement](/gh-aw/reference/releases/); `sandbox.agent.checksums-sha256` release integrity; [`gh aw upgrade`](/gh-aw/reference/releases/) | Keep the CLI and lock files current. |
-| PO.3.3 | Configure tools to generate evidence artifacts | Evidence | Run artifacts (agent output, firewall audit logs, unified session) per [Artifacts](/gh-aw/reference/artifacts/); [CycloneDX workflow SBOMs](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories) (`gh aw compile --sbom`) and [audit operational BOMs](/gh-aw/reference/audit/#cyclonedx-operational-inventories) (`gh aw audit`); [OpenTelemetry export](/gh-aw/reference/open-telemetry/); [`gh aw audit` and `gh aw logs`](/gh-aw/reference/audit/) | Configure retention and evidence storage. |
+| PO.3.3 | Configure tools to generate evidence artifacts | Evidence | Run artifacts (agent output, firewall audit logs, unified session) per [Artifacts](/gh-aw/reference/artifacts/); [CycloneDX workflow SBOMs](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories) (`gh aw compile --sbom`) and [audit operational BOMs](/gh-aw/reference/audit/#operational-inventories) (`gh aw audit`); [OpenTelemetry export](/gh-aw/reference/open-telemetry/); [`gh aw audit` and `gh aw logs`](/gh-aw/reference/audit/) | Configure retention and evidence storage. |
 
 ### 5.4 PO.4 — Define and Use Criteria for Software Security Checks
 
@@ -218,7 +218,7 @@ A Conforming Mapping MUST maintain a gap register ([Appendix B](#appendix-b-gap-
 | PS.1.1 | Store all code with least privilege and tamper protection | Enforced | Agent jobs receive minimal [`permissions`](/gh-aw/reference/permissions/); agent writes are mediated by [safe outputs](/gh-aw/reference/safe-outputs/); default [protected files](/gh-aw/reference/threat-detection/) guard manifests, CI configuration, and agent instruction files; [safe update](/gh-aw/specs/safe-update-specification/) review of new secrets, actions, and redirects; [frontmatter hash](/gh-aw/specs/frontmatter-hash-specification/) binding lock files to sources | Configure branch protection, rulesets, and CODEOWNERS. |
 | PS.2.1 | Make release integrity verification information available | Supported | SHA-pinned actions and the `github/gh-aw-actions` repository ([compilation process](/gh-aw/reference/compilation-process/)); lock-bound [CycloneDX 1.7 workflow SBOMs](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories) (`gh aw compile --sbom`); AWF checksum manifests; AI attribution [footers](/gh-aw/reference/footers/) on agentic changes | Sign and attest the organization's own releases. |
 | PS.3.1 | Archive and protect each release | Organizational | Lock files and `actions-lock.json` are committed with sources, so the workflow revision behind each agentic change is versioned | Archive released software. |
-| PS.3.2 | Collect and share provenance for each release component | Evidence | Deterministic [CycloneDX 1.7 workflow SBOMs](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories) (`gh aw compile --sbom` emitting `<workflow>.lock.cdx.json` bound to lock SHA-256 and workflow body hash) and run-specific [CycloneDX operational BOMs](/gh-aw/reference/audit/#cyclonedx-operational-inventories) (full single-run `gh aw audit` emitting `run.obom.cdx.json` from Unified Agent Session evidence and linked to the historical lock SBOM via BOM-Link when recoverable); container image SBOMs via `--syft`; run-to-change linkage through footers and run IDs; [`source:` tracking](/gh-aw/reference/frontmatter/) and [`inlined-imports`](/gh-aw/reference/imports/) for workflow provenance; [Dependabot manifest generation](/gh-aw/reference/dependabot/) for workflow runtime dependencies | Retain and share toolchain inventories; generate product-release SBOMs and signed provenance or attestations separately. |
+| PS.3.2 | Collect and share provenance for each release component | Evidence | Deterministic [CycloneDX 1.7 workflow SBOMs](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories) (`gh aw compile --sbom` emitting `<workflow>.lock.cdx.json` bound to lock SHA-256 and workflow body hash) and run-specific [ACS AgBOM operational BOMs](/gh-aw/reference/audit/#operational-inventories) (full single-run `gh aw audit` emitting `run.obom.agbom.json` from Unified Agent Session evidence and linked to the historical lock SBOM when recoverable); container image SBOMs via `--syft`; run-to-change linkage through footers and run IDs; [`source:` tracking](/gh-aw/reference/frontmatter/) and [`inlined-imports`](/gh-aw/reference/imports/) for workflow provenance; [Dependabot manifest generation](/gh-aw/reference/dependabot/) for workflow runtime dependencies | Retain and share toolchain inventories; generate product-release SBOMs and signed provenance or attestations separately. |
 
 ### 6.1 Agentic Inventory Evidence (Informative)
 
@@ -341,7 +341,7 @@ A Level 3 deployment MUST satisfy Level 2 and:
 
 1. MUST export OpenTelemetry traces or retain run artifacts for at least the organization's evidence retention period.
 2. MUST configure `safe-outputs.authorization` for workflows that perform repository writes.
-3. MUST review `gh aw audit` (including run-specific `.obom.cdx.json` operational inventories) or `gh aw logs` reports at a documented interval.
+3. MUST review `gh aw audit` (including run-specific `run.obom.agbom.json` operational inventories) or `gh aw logs` reports at a documented interval.
 4. SHOULD use `manual-approval` environments for workflows that write to production-relevant targets.
 
 ### 9.4 Claims
@@ -376,7 +376,7 @@ An organization claiming alignment MUST state the level, the repositories in sco
 - **T-SSDF-204**: If the Level 2 workflow-inventory recommendation is adopted, each workflow in scope has a committed `.lock.cdx.json` companion generated by `gh aw compile --sbom`. Validate its binding to the committed lock file and workflow source; recompilation with unchanged inputs leaves the companion unchanged (Level 2, conditional).
 - **T-SSDF-301**: Each writing workflow declares `safe-outputs.authorization` or inherits it from `aw.json` (Level 3).
 - **T-SSDF-302**: Telemetry or artifacts for a sampled run are retrievable after the retention period begins (Level 3).
-- **T-SSDF-303**: If full single-run audits are used for Level 3 evidence review, a sampled `gh aw audit RUN_ID` produces `run.obom.cdx.json`, including on cached-report reuse. Check that recorded observations remain distinct from declarations, that the BOM-Link identifies the historical workflow SBOM when recoverable, and that unavailable evidence or provenance is explicitly incomplete rather than replaced with current-checkout data (Level 3, conditional).
+- **T-SSDF-303**: If full single-run audits are used for Level 3 evidence review, a sampled `gh aw audit RUN_ID` produces `run.obom.agbom.json`, including on cached-report reuse. Check that declarations, availability, and usage are distinct, that valid UAS checkpoint and historical SBOM bindings are recorded when available, and that unavailable evidence is explicitly incomplete rather than replaced with current-checkout data (Level 3, conditional).
 
 ### 10.3 Compliance Checklist
 
@@ -511,7 +511,7 @@ gh aw compile --sbom --actionlint --zizmor --poutine
 - [Frontmatter Hash Specification](/gh-aw/specs/frontmatter-hash-specification/)
 - [Unified Agent Session Specification](/gh-aw/specs/unified-agent-session-specification/)
 - [CycloneDX Workflow Inventories](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories)
-- [CycloneDX Operational Inventories](/gh-aw/reference/audit/#cyclonedx-operational-inventories)
+- [Operational Inventories](/gh-aw/reference/audit/#operational-inventories)
 - [Threat Detection](/gh-aw/reference/threat-detection/)
 - [Configuration Governance](/gh-aw/reference/governance/)
 
