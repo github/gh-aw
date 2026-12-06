@@ -204,6 +204,62 @@ describe("read-only LSP MCP", () => {
     }
   });
 
+  it("refreshes repeated workspace queries while preserving pagination and pending retries", async () => {
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-refresh-"));
+    try {
+      fs.writeFileSync(path.join(workspace, "app.ts"), "Alpha\n".repeat(65));
+      const uri = `file://${path.join(workspace, "app.ts")}`;
+      const location = line => ({ uri, range: { start: { line, character: 0 }, end: { line, character: 5 } } });
+      let updated = false;
+      let holdReferences = false;
+      let releaseReferences = () => {};
+      const project = {
+        alive: () => true,
+        open: vi.fn(),
+        change: vi.fn(),
+        analyzed: vi.fn(async () => true),
+        closeDocument: vi.fn(),
+        workspaceSymbols: vi.fn(async () => (updated ? [{ name: "Alpha", kind: 12, location: location(0) }] : Array.from({ length: 60 }, (_, index) => ({ name: `Alpha${index}`, kind: 12, location: location(0) })))),
+        references: vi.fn(async () => {
+          if (holdReferences) return await new Promise(resolve => (releaseReferences = () => resolve([location(64)])));
+          return updated ? [location(64)] : Array.from({ length: 60 }, (_, index) => location(index));
+        }),
+        close: vi.fn(async () => {}),
+      };
+      const call = createSymbolSession([], undefined, { workspace, openProject: async () => ({ project, anchors: ["app.ts"] }), callDeadlineMs: 20 });
+      try {
+        const first = await call("find_symbol", { query: "Alpha" });
+        expect(first.symbols).toHaveLength(50);
+        const references = await call("find_references", { id: first.symbols[0].id });
+        expect(references.references).toHaveLength(50);
+
+        updated = true;
+        const nextSymbols = await call("find_symbol", { query: "Alpha", offset: first.next_offset });
+        const nextReferences = await call("find_references", { id: first.symbols[0].id, offset: references.next_offset });
+        expect(nextSymbols.symbols.map(symbol => symbol.name)).toEqual(Array.from({ length: 10 }, (_, index) => `Alpha${50 + index}`));
+        expect(nextReferences.references).toHaveLength(10);
+        expect(project.workspaceSymbols).toHaveBeenCalledTimes(1);
+        expect(project.references).toHaveBeenCalledTimes(1);
+
+        expect((await call("find_symbol", { query: "Alpha" })).symbols.map(symbol => symbol.name)).toEqual(["Alpha"]);
+        expect((await call("find_references", { id: first.symbols[0].id })).references).toEqual([{ path: "app.ts", range: location(64).range }]);
+        expect(project.workspaceSymbols).toHaveBeenCalledTimes(2);
+        expect(project.references).toHaveBeenCalledTimes(2);
+
+        holdReferences = true;
+        await expect(call("find_references", { id: first.symbols[1].id })).rejects.toThrow("still running; retry shortly");
+        releaseReferences();
+        await new Promise(resolve => setImmediate(resolve));
+        expect((await call("find_references", { id: first.symbols[1].id })).references).toEqual([{ path: "app.ts", range: location(64).range }]);
+        expect(project.references).toHaveBeenCalledTimes(3);
+      } finally {
+        await call.close();
+      }
+    } finally {
+      fs.rmSync(workspace, { force: true, recursive: true });
+    }
+  });
+
   it("routes snapshot listing, workspace search, and references across backends", async () => {
     const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-multi-"));
     try {
@@ -468,9 +524,11 @@ it.skipIf(!pyright)(
         const expected = [{ path: "usage.py", range: { start: { line: 2, character: 9 }, end: { line: 2, character: 14 } } }];
         expect((await call("find_references", { id: greet.id })).references).toEqual(expected);
         if (extension === ".py") {
+          expect((await call("find_symbol", { query: "live_marker", path: "usage.py", kind: 12 })).symbols).toEqual([]);
           fs.writeFileSync(path.join(workspace, "usage.py"), `${usage}\ndef live_marker():\n    instance.greet("Grace")\n`);
           expect((await call("find_symbol", { query: "live_marker", path: "usage.py", kind: 12 })).symbols.map(symbol => symbol.name)).toEqual(["live_marker"]);
           expected.push({ path: "usage.py", range: { start: { line: 5, character: 13 }, end: { line: 5, character: 18 } } });
+          expect((await call("find_references", { id: greet.id })).references).toEqual(expected);
 
           fs.writeFileSync(path.join(workspace, filename), `${body}\ndef live_definition():\n    pass\n`);
           expect((await call("list_symbols", { path: filename })).symbols).toEqual(listed.symbols);
