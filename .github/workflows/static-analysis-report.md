@@ -186,6 +186,8 @@ steps:
 
       echo "Static analysis tool output completeness check passed."
   - name: Assert Grype image scan completeness
+    network:
+      allowed: []
     run: |
       python3 - /tmp/gh-aw/agent/compile-output.txt <<'PY'
       import collections
