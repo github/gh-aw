@@ -515,18 +515,7 @@
           units.push(h("i", { class: `ct-vz-u${r === slow ? " hot" : ""}`, "--r": r, ...Object.fromEntries(Object.entries(pos).map(([key, v]) => [`--${key}`, `${v}px`])) }));
         }
       });
-      const label = (views, style, text, extra = "") =>
-        h(
-          "span",
-          {
-            class: `ct-vz-l ${views
-              .split(" ")
-              .map(v => `v-${v}`)
-              .join(" ")} ${extra}`,
-            style,
-          },
-          text
-        );
+      const label = (views, style, text, extra = "") => h("span", { class: `ct-vz-l ${views.split(" ").map(v => `v-${v}`).join(" ")} ${extra}`, style }, text);
       const labels = [
         ...values.map((value, r) => label("bar", { left: `${70 + r * 112}px`, top: `${370 - value * 24 - 28}px`, transform: "translateX(-50%)" }, String(value), r === slow ? "hot" : "")),
         ...values.map((_, r) => label("bar", { left: `${70 + r * 112}px`, top: "380px", transform: "translateX(-50%)" }, `R${r + 1}`)),
@@ -638,7 +627,12 @@
         tick(t) {
           crew.tick?.(t);
         },
-        el: h("section", { class: "slide ct features" }, head("Features · teams", ["Meet the ", em("crew")]), h("div", { class: "ct-demo ct-crew-board" }, h("div", { class: "ct-demo-label" }, "Illustrative · who builds it"), crew.el)),
+        el: h(
+          "section",
+          { class: "slide ct features" },
+          head("Features · teams", ["Meet the ", em("crew")]),
+          h("div", { class: "ct-demo ct-crew-board" }, h("div", { class: "ct-demo-label" }, "Illustrative · who builds it"), crew.el)
+        ),
       });
     }
 
@@ -827,19 +821,7 @@
               "For authors",
               "A step is one return value",
               h("pre", { class: "ct-code" }, h("b", {}, "onNext"), "() {\n  if (i >= last) ", h("b", {}, "return false"), ";\n  show(++i);\n  ", h("b", {}, "return true"), "; ", h("i", {}, "// consumed"), "\n}"),
-              h(
-                "p",
-                { class: "ct-note" },
-                "Return ",
-                h("b", {}, "true"),
-                " to keep the slide; reset the step in ",
-                h("code", {}, "enter(dir)"),
-                "; ",
-                h("code", {}, "steps()"),
-                " returns ",
-                h("code", {}, "[done, total]"),
-                " for the toolbar's step pips. Kiosk mode skips steps."
-              )
+              h("p", { class: "ct-note" }, "Return ", h("b", {}, "true"), " to keep the slide; reset the step in ", h("code", {}, "enter(dir)"), "; ", h("code", {}, "steps()"), " returns ", h("code", {}, "[done, total]"), " for the toolbar's step pips. Kiosk mode skips steps.")
             )
           )
         )

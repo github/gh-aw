@@ -174,12 +174,7 @@ test("deck pages paint the first-paint loader before deferred scripts", () => {
     assert.doesNotMatch(html, /<script src=/, "classic scripts must be deferred so the loader paints first");
   }
   assert.ok(starter.includes(loaderBody("My <talk>")));
-  const title = /<p class="ld-title">([^<]*)<\/p>/
-    .exec(page)[1]
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, "&");
+  const title = /<p class="ld-title">([^<]*)<\/p>/.exec(page)[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
   const home = /<p class="ld-error">[^<]*<a href="([^"]*)"/.exec(page)?.[1] ?? "";
   assert.ok(page.includes(loaderBody(title, home)), "index.html loader differs from scaffold.mjs loaderBody; edit both");
 });

@@ -1039,27 +1039,15 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Infrastructure as code", "A real workflow on an Arm runner", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29"],
   ["Your traces go to your collector", "Documented organisation-wide OTLP defaults", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110"],
   ["GitHub-native governance", "A real job held by a protected environment", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/release.md?plain=1#L584-L588"],
-  [
-    "Every job runs on your runners, and the compiler enforces it",
-    "Documented self-hosted runner enforcement",
-    "https://github.com/github/gh-aw/blob/35a5c7d9b3196830ad3e5d90b2d5c83f30b6d949/docs/src/content/docs/reference/self-hosted-runners.md?plain=1#L15-L23",
-  ],
+  ["Every job runs on your runners, and the compiler enforces it", "Documented self-hosted runner enforcement", "https://github.com/github/gh-aw/blob/35a5c7d9b3196830ad3e5d90b2d5c83f30b6d949/docs/src/content/docs/reference/self-hosted-runners.md?plain=1#L15-L23"],
   ["GitHub App permissions", "A real shared GitHub App import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/app-config.md?plain=1#L1-L6"],
   ["OIDC token broker", "The documented broker exchange", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/token-broker.md?plain=1#L54-L61"],
   ["SBOM and AgBOM", "The documented SSDF toolchain inventories", "https://github.com/github/gh-aw/blob/7487bb645b50708dd784c99a8919f6c27752f02c/docs/src/content/docs/reference/ssdf.md?plain=1#L91-L99"],
   ["Hyperscale Agentics", "A real shared OTLP import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/otlp.md?plain=1#L6-L14"],
-  [
-    "One dispatcher, one repo per worker, one mission per prompt",
-    "Real dispatcher: only the listed worker, once per run",
-    "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50",
-  ],
+  ["One dispatcher, one repo per worker, one mission per prompt", "Real dispatcher: only the listed worker, once per run", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50"],
   ["AW maintenance", "Real failure triage: duplicates folded into one issue", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L50-L55"],
   ["Session data lake", "The specified redaction boundary", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/specs/unified-agent-session-specification.md?plain=1#L515-L521"],
-  [
-    "Agents find your costliest workflow in one read-only query",
-    "Real optimizer: one costly workflow per weekday",
-    "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6",
-  ],
+  ["Agents find your costliest workflow in one read-only query", "Real optimizer: one costly workflow per weekday", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6"],
   ["Connectors", "A real workflow importing a connector", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-issues.md?plain=1#L19-L23"],
   ["Entra trades OIDC for Azure tokens", "A real engine on Azure with no stored key", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-azure-codex.md?plain=1#L14-L21"],
   ["Webhook gateway", "A documented gateway subscription", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/webhook-triggers.mdx?plain=1#L42-L48"],
@@ -2242,10 +2230,7 @@ test.describe("reusable runtime", () => {
       // Teams: group hosts (people stay mascots), a ring legend, stacked one-person groups and labelled rows.
       const teams = aw.crew({
         stack: true,
-        legend: [
-          { label: "docs", color: "#ffa657" },
-          { label: "cli", color: "#4493f8" },
-        ],
+        legend: [{ label: "docs", color: "#ffa657" }, { label: "cli", color: "#4493f8" }],
         groups: [
           { name: "Docs", host: { login: "octocat" }, members: [{ mascot: "mona", colors: ["#ffa657", "#4493f8"] }, { mascot: "ducky" }] },
           { name: "Solo A", members: [{ mascot: "ducky" }] },
@@ -2253,13 +2238,7 @@ test.describe("reusable runtime", () => {
         ],
       });
       const box = (i: number) => (teams.el.querySelectorAll(".cw-box")[i] as HTMLElement).style;
-      const rows = aw.crew({
-        layout: "rows",
-        groups: [
-          { name: "Crew", host: { mascot: "ducky" }, members: [{ mascot: "mona" }, { engine: "claude" }] },
-          { name: "New", members: [{ mascot: "ducky" }] },
-        ],
-      });
+      const rows = aw.crew({ layout: "rows", groups: [{ name: "Crew", host: { mascot: "ducky" }, members: [{ mascot: "mona" }, { engine: "claude" }] }, { name: "New", members: [{ mascot: "ducky" }] }] });
       const progress: number[] = [];
       const seen: string[] = [];
       const hist = aw.history({
@@ -3622,13 +3601,7 @@ test.describe("reusable runtime", () => {
     await page.goto("/gh-aw/cracktro/tiny.html?cc&vt&abort&fs=none#hello");
     await page.keyboard.press("v");
     await expect(page.locator(".vcb")).toHaveAttribute("aria-pressed", "true");
-    await expect.poll(state).toEqual({
-      played: [
-        ["voice/tiny-hello.webm", 0],
-        ["voice/tiny-hello.webm", 0],
-      ],
-      spoken: [],
-    });
+    await expect.poll(state).toEqual({ played: [["voice/tiny-hello.webm", 0], ["voice/tiny-hello.webm", 0]], spoken: [] });
     expect(errors).toEqual([]);
   });
 
