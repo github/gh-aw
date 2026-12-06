@@ -337,7 +337,7 @@ jobs:
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
           GH_AW_PROMPT_ENV: "[\"GH_AW_ENGINE_ID\",\"GH_AW_PROMPT\",\"GH_AW_SKILL_DIR\",\"GH_AW_SKILL_EXT\",\"GH_AW_SUB_AGENT_DIR\",\"GH_AW_SUB_AGENT_EXT\",\"GH_AW_SYSTEM_PROMPT_MODE\",\"GH_AW_SYSTEM_PROMPT_OPT_IN\"]"
           GH_AW_SKILL_DIR: .claude/skills
-          GH_AW_SKILL_EXT: .md
+          GH_AW_SKILL_EXT: /SKILL.md
           GH_AW_SUB_AGENT_DIR: .claude/agents
           GH_AW_SUB_AGENT_EXT: .md
           GH_AW_SYSTEM_PROMPT_MODE: ${{ steps.create-system-prompt.outputs.mode }}

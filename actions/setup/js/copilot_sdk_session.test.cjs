@@ -351,8 +351,9 @@ describe("copilot_sdk_session runtime configuration", () => {
     expect(fs.readdirSync(config.skills.directories[0]).sort()).toEqual([...names].sort());
     for (const name of names) {
       const content = fs.readFileSync(path.join(config.skills.directories[0], name, "SKILL.md"), "utf8");
-      expect(extractFrontmatterAndBody(content).frontmatterText).toBe("");
-      expect(content.trim()).not.toBe("");
+      const { frontmatterText, markdown } = extractFrontmatterAndBody(content);
+      expect(JSON.parse(frontmatterText)).toEqual({ name, description: `Workflow instructions for ${name}.` });
+      expect(markdown.trim()).not.toBe("");
       expect(prompt).toContain(`/tmp/gh-aw/.github/skills/${name}/SKILL.md`);
       expect(prompt).not.toContain(`Invoke skill \`${name}\``);
     }

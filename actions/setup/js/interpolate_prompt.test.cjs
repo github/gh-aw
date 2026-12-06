@@ -559,6 +559,28 @@ describe("interpolate_prompt", () => {
           expect(fs.readFileSync(promptPath, "utf8")).toBe(finalSystem + finalUser);
         }),
         it.each([
+          ["agent", ".pi/agents/helper.md", "<system>Rules</system>"],
+          ["skill", ".pi/skills/helper/SKILL.md", "<system>Rules</system>\n"],
+        ])("stages a lazy inline %s when extraction empties the user prompt", async (kind, artifactFile, system) => {
+          process.env.GH_AW_SYSTEM_PROMPT_MODE = "lazy";
+          process.env.GH_AW_ENGINE_ID = "pi";
+          const artifactRoot = path.join(tmpDir, "artifacts");
+          const systemPath = path.join(tmpDir, "system.txt");
+          const userPath = path.join(tmpDir, "user.txt");
+          const user = `## ${kind}: \`helper\`\nInstructions.\n## end ${kind}: \`helper\`\n`;
+          fs.writeFileSync(systemPath, system);
+          fs.writeFileSync(userPath, user);
+          fs.writeFileSync(promptPath, system + user);
+
+          await main({ artifactRoot, systemPromptOptIn: true });
+
+          expect(fs.existsSync(path.join(artifactRoot, artifactFile))).toBe(true);
+          expect(core.setFailed).not.toHaveBeenCalled();
+          expect(fs.readFileSync(systemPath, "utf8")).toBe(system);
+          expect(fs.readFileSync(userPath, "utf8")).toBe("");
+          expect(fs.readFileSync(promptPath, "utf8")).toBe(system);
+        }),
+        it.each([
           ["legacy", false],
           ["eager", true],
           ["lazy", true],
@@ -598,12 +620,8 @@ describe("interpolate_prompt", () => {
           expect(core.setFailed).not.toHaveBeenCalled();
           expect(fs.readFileSync(path.join(artifactRoot, agentFile), "utf8")).toContain("Agent body.");
           const skill = fs.readFileSync(path.join(artifactRoot, skillFile), "utf8");
-          if (engine === "pi") {
-            expect(JSON.parse(skill.split("\n")[1])).toMatchObject({ name: "review", description: expect.stringContaining("review") });
-            expect(skill.endsWith("\n---\nSkill body.\n")).toBe(true);
-          } else {
-            expect(skill).toBe("Skill body.\n");
-          }
+          expect(JSON.parse(skill.split("\n")[1])).toMatchObject({ name: "review", description: "Workflow instructions for review." });
+          expect(skill.endsWith("\n---\nSkill body.\n")).toBe(true);
           expect(fs.readFileSync(systemPath, "utf8")).toBe(system);
           expect(fs.readFileSync(userPath, "utf8").trimEnd()).toBe("Use the helper agent and the review skill.");
           expect(fs.readFileSync(promptPath, "utf8")).toBe(system + fs.readFileSync(userPath, "utf8"));
@@ -658,7 +676,8 @@ describe("interpolate_prompt", () => {
           await main({ artifactRoot });
 
           expect(core.setFailed).not.toHaveBeenCalled();
-          expect(fs.readFileSync(path.join(artifactRoot, ".github", "skills", "aw-report", "SKILL.md"), "utf8")).toBe("Report.\n");
+          const skill = fs.readFileSync(path.join(artifactRoot, ".github", "skills", "aw-report", "SKILL.md"), "utf8");
+          expect(skill.endsWith("\n---\nReport.\n")).toBe(true);
         }),
         it("should write prompt-import-tree.json with version and empty children when no imports", async () => {
           const templateContent = "Hello World";

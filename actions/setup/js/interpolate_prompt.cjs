@@ -149,9 +149,10 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
       }
       // Keep the marker on its own line so line-anchored processing (inline
       // agent/skill headings, template blocks) sees the same line starts.
+      // Extraction can trim the following newline when nothing follows it.
       const leadingNewline = system === "" || system.endsWith("\n") ? "" : "\n";
-      splitMarker = `${leadingNewline}\x00GH_AW_PROMPT_SPLIT_${randomUUID()}\x00\n`;
-      content = system + splitMarker + user;
+      splitMarker = `${leadingNewline}\x00GH_AW_PROMPT_SPLIT_${randomUUID()}\x00`;
+      content = system + splitMarker + "\n" + user;
     }
 
     const engineId = process.env.GH_AW_ENGINE_ID || "";
@@ -167,7 +168,7 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
     const importTree = {
       version: 1,
       trust: "author",
-      template: stripInlineSkillHeaders(splitMarker ? content.replace(splitMarker, "") : content),
+      template: stripInlineSkillHeaders(splitMarker ? content.replace(`${splitMarker}\n`, "") : content),
       children: /** @type {ImportTreeNode[]} */ [],
     };
 
@@ -327,12 +328,13 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
 
     if (splitMarker) {
       const parts = content.split(splitMarker);
-      if (parts.length !== 2) {
+      if (parts.length !== 2 || (parts[1] !== "" && !parts[1].startsWith("\n"))) {
         throw new Error(`${ERR_VALIDATION}: Prompt split boundary was lost during processing`);
       }
+      const user = parts[1].slice(1);
       fs.writeFileSync(systemPath, recordFile(parts[0], systemPath), "utf8");
-      fs.writeFileSync(userPath, recordFile(parts[1], userPath), "utf8");
-      content = parts.join("");
+      fs.writeFileSync(userPath, recordFile(user, userPath), "utf8");
+      content = parts[0] + user;
     }
     content = recordFile(content, promptPath);
     fs.writeFileSync(promptPath, content, "utf8");

@@ -88,6 +88,40 @@ Say hello.
 	assert.Equal(t, 1, strings.Count(lock, mode))
 }
 
+func TestCompileLazyBareClaudeInlineSkillTargets(t *testing.T) {
+	workflowPath := setupBareInlineSkillRepo(t, "claude-inline-skill", `---
+on: workflow_dispatch
+permissions:
+  contents: read
+engine:
+  id: claude
+  bare: true
+features:
+  system-prompt: lazy
+jobs:
+  release:
+    needs: activation
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.release.outputs.id }}
+    steps:
+      - id: release
+        run: echo "id=123" >> "$GITHUB_OUTPUT"
+---
+
+Use the reporting skill.
+Release: ${{ needs.release.outputs.release_id }}
+
+## skill: `+"`reporting`"+`
+Report: ${{ needs.release.outputs.release_id }}
+`)
+	lock, _ := compileBareInlineSkillWorkflow(t, workflowPath)
+	assert.Contains(t, lock, "GH_AW_SKILL_DIR: .claude/skills\n          GH_AW_SKILL_EXT: /SKILL.md")
+	assert.Contains(t, lock, `{"directory":".claude/skills","extension":"/SKILL.md"}`)
+	assert.Contains(t, lock, "/tmp/gh-aw/.claude/skills\n")
+	assert.Contains(t, lock, "GH_AW_SKILL_DIR: \".claude/skills\"\n        run: bash \"${RUNNER_TEMP}/gh-aw/actions/restore_inline_skills.sh\"")
+}
+
 func TestCompileSystemPromptFeaturesPreservesLiteralJSONValues(t *testing.T) {
 	const description = `Keep "café's" \u0024 and ${{ github.event.issue.title }} as data`
 	workflowPath := setupBareInlineSkillRepo(t, "system-prompt-json", `---

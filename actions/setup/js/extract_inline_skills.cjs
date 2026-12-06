@@ -24,8 +24,8 @@
 // document (for example via an import) without swallowing unrelated content
 // that follows it, and lets the block itself contain nested "##" headings.
 //
-// Author frontmatter is discarded without parsing. Pi gets a generated identity
-// and uses the compiler-approved description when available.
+// Author frontmatter is discarded without parsing. Copilot, Codex, Claude, and
+// Pi get generated metadata; only Pi uses a compiler-approved description.
 //
 // If no ## skill: markers are present the content is returned unchanged and no
 // files are written.
@@ -247,9 +247,10 @@ function closeUnterminatedSkillMarkers(content) {
  * for inline skill files based on the engine ID.
  *
  * Each AI engine stores its skill definitions in a different location:
- *   claude   → .claude/skills/<name>.md
+ *   claude   → .claude/skills/<name>/SKILL.md
  *   codex    → .codex/skills/<name>/SKILL.md
  *   gemini   → .gemini/skills/<name>.md
+ *   pi       → .pi/skills/<name>/SKILL.md
  *   copilot  → .github/skills/<name>/SKILL.md  (default)
  *   others   → .github/skills/<name>/SKILL.md  (fallback)
  *
@@ -259,7 +260,7 @@ function closeUnterminatedSkillMarkers(content) {
 function getEngineSkillTarget(engineId) {
   switch ((engineId || "").toLowerCase()) {
     case "claude":
-      return { dir: ".claude/skills", ext: ".md" };
+      return { dir: ".claude/skills", ext: "/SKILL.md" };
     case "codex":
       return { dir: ".codex/skills", ext: "/SKILL.md" };
     case "gemini":
@@ -276,9 +277,10 @@ function getEngineSkillTarget(engineId) {
  * engine-appropriate location under skillsBaseDir.
  *
  * The target directory and filename extension are determined by engineId:
- *   - claude  → <base>/.claude/skills/<name>.md
+ *   - claude  → <base>/.claude/skills/<name>/SKILL.md
  *   - codex   → <base>/.codex/skills/<name>/SKILL.md
  *   - gemini  → <base>/.gemini/skills/<name>.md
+ *   - pi      → <base>/.pi/skills/<name>/SKILL.md
  *   - default → <base>/.github/skills/<name>/SKILL.md
  *
  * Returns the main content (before the first ## skill: marker) after stripping
@@ -286,7 +288,7 @@ function getEngineSkillTarget(engineId) {
  * returned unchanged.
  *
  * Skill files are written relative to `skillsBaseDir` (defaults to `workspaceDir`).
- * Pass the gh-aw tmp directory (`/tmp/gh-aw`) as `agentsBaseDir` in production so
+ * Pass the gh-aw tmp directory (`/tmp/gh-aw`) as `skillsBaseDir` in production so
  * the files land under `/tmp/gh-aw/<engine-dir>/` — which is included in the
  * activation artifact and therefore available to the downstream agent job.
  *
@@ -311,7 +313,9 @@ function writeInlineSkills(content, workspaceDir, skillsBaseDir, engineId, resto
   }
 
   const baseDir = skillsBaseDir || workspaceDir;
-  const pi = (engineId || "").toLowerCase() === "pi";
+  const engine = (engineId || "copilot").toLowerCase();
+  const pi = engine === "pi";
+  const needsMetadata = pi || ["copilot", "codex", "claude"].includes(engine);
   const { dir, ext } = inlineArtifactTarget("SKILL", getEngineSkillTarget(engineId));
   const skillsDir = path.join(baseDir, dir);
   core.info(`[extractInlineSkills] Engine: "${engineId || "(default)"}" → dir="${dir}" ext="${ext}"`);
@@ -331,10 +335,10 @@ function writeInlineSkills(content, workspaceDir, skillsBaseDir, engineId, resto
     }
     const header = markdownMetadataBlocks(skill.content, true)[0] ?? null;
     const body = filterInlineSkillFrontmatter(skill.content, skill.name, header);
-    // Pi ignores even explicitly registered skills without a description.
     let filteredContent = body;
-    if (pi) {
-      const description = (header && inlineSkillDescription(header.source)) ?? `Workflow instructions for ${skill.name}.`;
+    if (needsMetadata) {
+      const verifiedDescription = pi && header ? inlineSkillDescription(header.source) : undefined;
+      const description = verifiedDescription ?? `Workflow instructions for ${skill.name}.`;
       filteredContent = editMarkdownMetadata(`---\n{}\n---\n${body}`, () => ({ name: skill.name, description }));
     }
     const skillContent = restoreValues(filteredContent.endsWith("\n") ? filteredContent : filteredContent + "\n", skillPath);

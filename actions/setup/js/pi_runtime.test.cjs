@@ -192,8 +192,8 @@ describe("Pi runtime configuration", () => {
 
     it("writes no Pi manifest for other engines", async () => {
       await activate(reporting, "claude");
-      expect(fs.existsSync(path.join(dir, "activation/.claude/skills/reporting.md"))).toBe(true);
-      expect(fs.readdirSync(path.join(dir, "activation/.claude/skills"))).toEqual(["reporting.md"]);
+      expect(fs.existsSync(path.join(dir, "activation/.claude/skills/reporting/SKILL.md"))).toBe(true);
+      expect(fs.readdirSync(path.join(dir, "activation/.claude/skills"))).toEqual(["reporting"]);
     });
 
     it.each([['["../escape"]'], ['{"name":"reporting"}'], ["[1]"]])("rejects a malformed manifest: %s", manifest => {

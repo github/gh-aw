@@ -86,9 +86,12 @@ numbers, and empty containers. For Pi, the compiler stores only nonblank string
 descriptions from inline skill headers under separate source digests. The
 runtime discards the author header and writes metadata using the skill marker
 name and the compiled description, or a generated description if none is
-available. Other engines still discard the author header. Repository skill
-files are installed unchanged, and the `skills` safe-update inventory still
-contains only directory-derived names, sources, scopes, and content digests.
+available. Copilot, Codex, and Claude discard the author header and use the
+marker name with a generated description. Claude stages these files at
+`.claude/skills/<name>/SKILL.md` so the bare-mode workflow plugin can load them.
+Repository skill files are installed unchanged. The `skills` safe-update
+inventory contains only directory-derived names, sources, scopes, and content
+digests.
 Authored agent descriptions are not stored in these maps. Pi advertises agent
 names only; Codex and Claude use the agent name for required native descriptions.
 

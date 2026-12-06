@@ -63,10 +63,8 @@ func GetEngineSubAgentDir(engineID string) string {
 }
 
 func engineInlineSkillExt(engineID string) string {
-	switch strings.ToLower(engineID) {
-	case "claude", "gemini":
+	if strings.EqualFold(engineID, "gemini") {
 		return ".md"
-	default:
-		return "/SKILL.md"
 	}
+	return "/SKILL.md"
 }
