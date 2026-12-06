@@ -282,7 +282,7 @@ test("moves down to the start of the next band and up keeping the horizontal pos
   // down walks the Continuous AI column first, then leaves for the first slide of the next band
   await page.goto(`/gh-aw/cracktro/#${slideId("CI/CD meetsContinuous AI")}`);
   await page.keyboard.press("ArrowDown");
-  await expect(count).toHaveAttribute("aria-label", at(slideNo("After CI and CD, automate the collaboration")));
+  await expect(count).toHaveAttribute("aria-label", at(slideNo("Continuous AI takes the chores; your team keeps the controls")));
   await page.keyboard.press("ArrowDown");
   await expect(count).toHaveAttribute("aria-label", at(SECURITY));
   // left from a band header wraps to the last main-line slide of the band above (just before the header), skipping its column of examples
