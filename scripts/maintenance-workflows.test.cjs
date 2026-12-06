@@ -141,6 +141,8 @@ test("cleanup requires matching head, age, complete PR history and preserves sta
   assert.equal(eligible(branch("experiments/merged", "MERGED", 100)), null);
   assert.equal(eligible(branch("ledgers/merged", "MERGED", 100)), null);
   assert.equal(eligible(branch("gh-aw-issue-projection/merged", "MERGED", 100)), null);
+  assert.equal(eligible(branch("daily/daily-code-metrics", "MERGED", 100)), null);
+  assert.equal(eligible(branch("master", "MERGED", 100)), null);
   assert.equal(eligible(branch("main", "MERGED", 100)), null);
   const truncated = branch("docs/truncated");
   truncated.associatedPullRequests.totalCount++;
@@ -175,6 +177,16 @@ test("cleanup previews without deleting, and deletes oldest eligible branches up
   assert.deepEqual(fixture.deleted, []);
   main(["--delete"], env, fixture.services);
   assert.deepEqual(fixture.deleted, ["docs/old"]);
+});
+
+test("manual and scheduled cleanup only preview closed and no-PR automation branches", () => {
+  const branches = [branch("linter-miner/closed", "CLOSED", 50), branch("copilot/no-pr", null, 100), branch("docs/merged", "MERGED", 10)];
+  const manual = servicesFor(branches);
+  main(["--delete"], { GITHUB_REPOSITORY: "github/gh-aw" }, manual.services);
+  assert.deepEqual(manual.deleted, ["docs/merged"]);
+  const scheduled = servicesFor(branches);
+  main(["--delete", "--scheduled"], { GITHUB_REPOSITORY: "github/gh-aw" }, scheduled.services);
+  assert.deepEqual(scheduled.deleted, []);
 });
 
 test("scheduled deletion excludes broader policy and rechecks open PRs and changed tips", () => {

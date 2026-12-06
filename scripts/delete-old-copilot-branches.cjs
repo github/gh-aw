@@ -32,7 +32,8 @@ const REF_QUERY = `query($owner: String!, $repo: String!, $ref: String!) {
 }`;
 
 const DAY = 24 * 60 * 60 * 1000;
-const STATE_PREFIXES = ["memory/", "assets/", "evals/", "experiments/", "ledgers/", "gh-aw-issue-projection/"];
+const STATE_PREFIXES = ["memory/", "assets/", "evals/", "experiments/", "ledgers/", "gh-aw-issue-projection/", "daily/"];
+const STATE_BRANCHES = new Set(["master"]);
 const AUTOMATION_PREFIXES = ["copilot/", "linter-miner/"];
 
 function command(program, args) {
@@ -76,7 +77,7 @@ function openRefs(owner, repo) {
 }
 
 function classify(branch, defaultBranch, open, repository, now) {
-  if (!branch?.name || branch.name === defaultBranch || STATE_PREFIXES.some(prefix => branch.name.startsWith(prefix)) || open.has(branch.name)) return null;
+  if (!branch?.name || branch.name === defaultBranch || STATE_BRANCHES.has(branch.name) || STATE_PREFIXES.some(prefix => branch.name.startsWith(prefix)) || open.has(branch.name)) return null;
   const sha = branch.target?.oid;
   const commitTime = Date.parse(branch.target?.committedDate);
   const associated = branch.associatedPullRequests;
@@ -123,7 +124,7 @@ function pushDelete(candidate) {
 function main(args = process.argv.slice(2), env = process.env, services = { inventory, openRefs, deletionProtected, ref, pushDelete }) {
   if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
     console.log("Usage: delete-old-copilot-branches.sh [--delete] [--scheduled]");
-    console.log("Preview by default. Delete matching merged branches after 7 days, closed automation branches after 30 days, and automation branches without PRs after 90 days.");
+    console.log("Preview by default. Delete matching merged branches after 7 days; preview closed automation branches after 30 days and automation branches without PRs after 90 days.");
     console.log("Scheduled deletion is limited to copilot/*; MAX_BRANCHES defaults to 100.");
     return;
   }
@@ -142,17 +143,23 @@ function main(args = process.argv.slice(2), env = process.env, services = { inve
     .map(branch => classify(branch, defaultBranch, open, repository, now))
     .filter(Boolean)
     .sort((a, b) => a.since - b.since || a.name.localeCompare(b.name));
-  console.log(`Scanned ${branches.length} branches; ${candidates.length} eligible before deletion-rule checks. Limit: ${max}.`);
+  console.log(`Scanned ${branches.length} branches; ${candidates.length} cleanup candidates before deletion-rule checks. Limit: ${max}.`);
   let selected = 0;
   let deleted = 0;
   let blocked = 0;
   let changed = 0;
-  const broaderCandidates = scheduled ? candidates.filter(candidate => !candidate.name.startsWith("copilot/")) : [];
+  const staleCandidates = candidates.filter(candidate => candidate.reason !== "merged");
+  for (const candidate of staleCandidates.slice(0, max)) {
+    console.log(`Stale preview only: ${candidate.name} (${candidate.reason}, ${candidate.sha}); branch creation time is unknown`);
+  }
+  if (staleCandidates.length) console.log(`${staleCandidates.length} unmerged or no-PR candidates are preview-only.`);
+  const mergedCandidates = candidates.filter(candidate => candidate.reason === "merged");
+  const broaderCandidates = scheduled ? mergedCandidates.filter(candidate => !candidate.name.startsWith("copilot/")) : [];
   for (const candidate of broaderCandidates.slice(0, max)) {
     console.log(`Broader-policy preview: ${candidate.name} (${candidate.reason}, ${candidate.sha}); deletion rules not checked`);
   }
   if (broaderCandidates.length) console.log(`${broaderCandidates.length} non-Copilot candidates are preview-only on scheduled runs.`);
-  for (const candidate of candidates) {
+  for (const candidate of mergedCandidates) {
     if (scheduled && !candidate.name.startsWith("copilot/")) {
       continue;
     }
@@ -175,7 +182,7 @@ function main(args = process.argv.slice(2), env = process.env, services = { inve
     services.pushDelete(candidate);
     deleted++;
   }
-  console.log(`Selected: ${selected}; deleted: ${deleted}; blocked: ${blocked}; changed: ${changed}; broader-policy preview only: ${broaderCandidates.length}.`);
+  console.log(`Selected: ${selected}; deleted: ${deleted}; blocked: ${blocked}; changed: ${changed}; stale preview only: ${staleCandidates.length}; broader-policy preview only: ${broaderCandidates.length}.`);
 }
 
 if (require.main === module) {
