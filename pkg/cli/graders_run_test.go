@@ -80,9 +80,6 @@ for (const name of ["trace_graders.cjs", "custom_graders_runtime.cjs", "custom_g
 }
 
 func TestRunGraderFromUnifiedSession(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("node unavailable")
-	}
 	workflowID := writeGraderRunWorkflow(t, "---\non: workflow_dispatch\n---\nTest.\n")
 	provenance := `"provenance":{"component":"agent","phase":"agent","path":"agent-session.jsonl","index":0}`
 	events := []string{
