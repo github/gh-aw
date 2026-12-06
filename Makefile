@@ -613,6 +613,7 @@ test-scripts: build test-workflow-tool-contracts test-agent-local-settings test-
 	node --test scripts/check-npm-1es.test.mjs
 	node --test scripts/release-workflows.test.cjs
 	node --test scripts/maintenance-workflows.test.cjs
+	node --test scripts/branch-gc-observations.test.cjs
 	node --test scripts/auditor-workflow.test.cjs
 	bash scripts/extract-workflow-frontmatter-keys_test.sh
 	bash scripts/check-stale-lock-files_test.sh
