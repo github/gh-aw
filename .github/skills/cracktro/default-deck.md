@@ -284,7 +284,10 @@ Synth: the scaffold ships no sound. Implement `Sound` from `runtime.d.ts` in a d
 
 Per AW, run stage 5 (`story-delight.md`): at least three concepts, one selected, its metaphor expressed
 through slide mechanics. Check the deck inventory (`node .github/skills/cracktro/story/check.mjs --inventory
-"$TMPDIR/cracktro-default/stories"`) before selecting, so no two slides share a metaphor world.
+"$TMPDIR/cracktro-default/stories"`) before selecting, so no two slides share a metaphor world. Measured slides
+also follow `story-delight.md` "Data slides: visualization concepts": three materially different
+visualizations, scored under the layout's `visualization` preference against the visualization inventory, and
+the shipped encoding written into the slide's `#### Visualization` field (`visual-language.md`).
 
 Keep the data in one `AW` table (one row per slide: id, cluster, thesis, trigger, engine, safe outputs,
 `MEAS` numbers, window, snapshot, sample, evidence config) so refresh skills edit rows, never layout code.
