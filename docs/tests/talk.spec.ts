@@ -1036,7 +1036,7 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Dispatcher & worker", "Real dispatcher: only the listed worker, once per run", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50"],
   ["AW maintenance", "Real failure triage: duplicates folded into one issue", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L50-L55"],
   ["Session data lake", "The specified redaction boundary", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/specs/unified-agent-session-specification.md?plain=1#L515-L521"],
-  ["Ops data for Agents", "Real optimizer: one costly workflow per weekday", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6"],
+  ["Agents find your costliest workflow in one read-only query", "Real optimizer: one costly workflow per weekday", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6"],
   ["Connectors", "A real workflow importing a connector", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-issues.md?plain=1#L19-L23"],
   ["Azure Intelligence Connectors", "A real engine on Azure with no stored key", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-azure-codex.md?plain=1#L14-L21"],
   ["Webhook gateway", "A documented gateway subscription", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/webhook-triggers.mdx?plain=1#L42-L48"],
@@ -1410,7 +1410,7 @@ test("marks every CAO slide as a research prototype", async ({ page }) => {
       };
     })
   );
-  expect(slides.filter(s => s.badge).map(s => s.heading)).toEqual(["Central Agentic Ops", "Hyperscale Agentics", "Centralized campaigns", "AW maintenance", "Session data lake", "Ops data for Agents"]);
+  expect(slides.filter(s => s.badge).map(s => s.heading)).toEqual(["Central Agentic Ops", "Hyperscale Agentics", "Centralized campaigns", "AW maintenance", "Session data lake", "Agents find your costliest workflow in one read-only query"]);
   const cao = slides.filter(s => s.badge || s.cao);
   expect(cao.map(s => s.heading)).toEqual(expect.arrayContaining(["Turn Intent into Value", "Webhook gateway"]));
   for (const { heading, text, badge } of cao) {
