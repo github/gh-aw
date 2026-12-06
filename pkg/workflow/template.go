@@ -127,6 +127,7 @@ func (c *Compiler) generateInterpolationAndTemplateStep(yaml *strings.Builder, e
 	fmt.Fprintf(yaml, "          GH_AW_PROMPT: %s\n", constants.AwPromptsFileExpr) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	if systemPromptMode(data) != "" {
 		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MODE", "${{ steps.create-system-prompt.outputs.mode }}")
+		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_OPT_IN", "true")
 	}
 	if data.EngineConfig != nil && data.EngineConfig.ID != "" {
 		fmt.Fprintf(yaml, "          GH_AW_ENGINE_ID: \"%s\"\n", data.EngineConfig.ID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
@@ -162,7 +163,7 @@ func (c *Compiler) generateInterpolationAndTemplateStep(yaml *strings.Builder, e
 		if options != "" {
 			options += ", "
 		}
-		options += "systemPromptOptIn: true"
+		options += "systemPromptOptIn: process.env.GH_AW_SYSTEM_PROMPT_OPT_IN === 'true'"
 	}
 	if options != "" {
 		yaml.WriteString("            await main({ " + options + " });\n")

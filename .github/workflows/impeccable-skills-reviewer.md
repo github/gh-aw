@@ -26,6 +26,7 @@ permissions:
   pull-requests: read
   copilot-requests: write
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 
 network:

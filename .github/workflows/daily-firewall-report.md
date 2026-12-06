@@ -6,6 +6,7 @@ engine:
 emoji: "🔒"
 description: Collects and reports on firewall log events to monitor network security and access patterns
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 on:
   workflow_dispatch:

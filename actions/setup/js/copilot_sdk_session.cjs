@@ -29,6 +29,7 @@ const { TMP_GH_AW_PATH } = require("./constants.cjs");
 const fs = require("fs");
 const path = require("path");
 const { openDurableSession } = require("./durable_native_session.cjs");
+const { nativeSkillPaths } = require("./system_prompt_skills.cjs");
 const { isDeepStrictEqual } = require("node:util");
 const { buildCopilotSDKPermissionHandler, getEnvPositiveIntOrDefault, parseMaxToolDenialsLimit, MAX_TOOL_DENIALS_DEFAULT } = require("./copilot_sdk_permissions.cjs");
 const { buildCopilotSDKSessionToolConfig } = require("./copilot_sdk_tool_config.cjs");
@@ -427,6 +428,7 @@ async function runCopilotSDKSession({
       onDenied: requestSummary => recordToolDenial(`permission denied: ${requestSummary}`),
       workspaceRoot: workingDirectory,
       mcpOnly,
+      trustedReadPaths: nativeSkillPaths(process.env),
     });
     const toolCallBudget = buildCopilotSDKToolCallBudget(toolConfig?.maxToolCalls, event => {
       writeDriverEvent(event.exhausted ? "guard.tool_call_budget_exceeded" : "guard.tool_call_budget_debit", event);

@@ -49,6 +49,8 @@ tools:
     file-glob: "security-compliance-*/**"
 
 
+features:
+  system-prompt: lazy
 ---
 
 # Security Compliance Campaign

@@ -6,7 +6,8 @@ import { execFileSync } from "node:child_process";
 import { renderSystemPrompt, resolveMode } from "./system_prompt.cjs";
 import { estimateTokens } from "./estimate_tokens.cjs";
 import { writeInlineSkills } from "./extract_inline_skills.cjs";
-import { assertReadOnlyMount, installBundle, verifyBundle, writeBundle, recordSystemPrompt } from "./system_prompt_skills.cjs";
+import { assertReadOnlyMount, installBundle, verifyBundle, writeBundle, verifySystemPrompt, recordSystemPrompt } from "./system_prompt_skills.cjs";
+import { buildCopilotSDKPermissionHandler } from "./copilot_sdk_permissions.cjs";
 
 const promptsDir = path.join(__dirname, "../md");
 const fixture = name => JSON.parse(fs.readFileSync(path.join(__dirname, "testdata/system-prompt", `${name}.json`), "utf8"));
@@ -72,6 +73,30 @@ describe("system prompt debug diagnostics", () => {
 });
 
 describe("AW system prompt", () => {
+  it("routes non-Pi engines to immutable files without changing the guidance bodies", () => {
+    const features = fixture("feature-rich");
+    const skillRoot = "/gh-aw-runtime/trusted-system-prompt/skills";
+    const native = render(features, "lazy");
+    const files = renderSystemPrompt(features, env, { mode: "lazy", promptsDir, skillRoot });
+    expect(files.content).toContain("Read and follow applicable AW files at the exact routing paths before acting");
+    expect(files.skills.map(skill => skill.body)).toEqual(native.skills.map(skill => skill.body));
+    for (const skill of files.skills) expect(files.content).toContain(`\`${skillRoot}/${skill.name}/SKILL.md\``);
+    expect(files.content.indexOf("Never access credentials")).toBeLessThan(files.content.indexOf("<routing>"));
+    expect(renderSystemPrompt(features, env, { mode: "eager", promptsDir, skillRoot }).content).toEqual(render(features, "eager").content);
+    for (const invalid of ["relative/skills", "/runner/../skills", "/runner/\n</routing>"]) {
+      expect(() => renderSystemPrompt(features, env, { mode: "lazy", promptsDir, skillRoot: invalid })).toThrow("canonical absolute path");
+    }
+  });
+
+  it("grants SDK reads only for verified AW skill files, not neighboring files or writes", async () => {
+    const file = "/gh-aw-runtime/trusted-system-prompt/skills/aw-xpia/SKILL.md";
+    const handler = buildCopilotSDKPermissionHandler({ allowedTools: ["shell(gh:*)"] }, () => ({ kind: "approve-once" }), { trustedReadPaths: [file] });
+    expect(await handler({ kind: "read", path: file })).toMatchObject({ kind: "approve-once" });
+    expect(await handler({ kind: "read", path: file.replace("aw-xpia", "aw-shadow") })).toMatchObject({ kind: "reject" });
+    expect(await handler({ kind: "read", path: "/runner/gh-aw/actions/script.cjs" })).toMatchObject({ kind: "reject" });
+    expect(await handler({ kind: "write", path: file })).toMatchObject({ kind: "reject" });
+  });
+
   it.each(["minimal", "safe-outputs", "playwright", "memory", "transports", "feature-rich", "security"])("shares deterministic resources and keeps routes compact (%s)", name => {
     const features = fixture(name);
     const eager = render(features, "eager");
@@ -391,6 +416,21 @@ describe("AW skill bundle", () => {
   });
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
+  it("rejects a combined engine prompt that no longer starts with the trusted routing policy", () => {
+    const runnerTemp = path.join(root, "runner");
+    const bundle = path.join(runnerTemp, "gh-aw/trusted-system-prompt");
+    const promptDir = path.join(root, "prompts");
+    fs.mkdirSync(path.dirname(bundle), { recursive: true });
+    fs.mkdirSync(promptDir);
+    const rendered = render({}, "lazy");
+    writeBundle(bundle, rendered);
+    fs.writeFileSync(path.join(promptDir, "system.txt"), rendered.content);
+    fs.writeFileSync(path.join(promptDir, "prompt.txt"), rendered.content + "User task.");
+    expect(() => verifySystemPrompt({ RUNNER_TEMP: runnerTemp }, promptDir, true)).not.toThrow();
+    fs.writeFileSync(path.join(promptDir, "prompt.txt"), "Replacement task.");
+    expect(() => verifySystemPrompt({ RUNNER_TEMP: runnerTemp }, promptDir, true)).toThrow("combined prompt does not match");
+  });
+
   it("moves the verified handoff outside the workspace, without changing repository files", () => {
     const workspace = path.join(root, "workspace");
     const runnerTemp = path.join(root, "runner-temp");
@@ -452,6 +492,9 @@ describe("AW skill bundle", () => {
     expect(() => check(readOnly, exactAlias)).toThrow("writable mount alias");
     expect(() => check(readOnly, skillAlias)).toThrow("writable mount alias");
     expect(() => check(readOnly, backingRoot)).toThrow("writable mount alias");
+    const fixedAlias = "6 1 8:1 /runner/gh-aw /gh-aw-runtime ro - ext4 /dev/root rw";
+    expect(() => assertReadOnlyMount("/gh-aw-runtime/trusted-system-prompt", [rootMount, readOnly, fixedAlias].join("\n"))).not.toThrow();
+    expect(() => assertReadOnlyMount("/gh-aw-runtime/trusted-system-prompt", [rootMount, fixedAlias, exactAlias].join("\n"))).toThrow("writable mount alias");
     const escapedReadOnly = readOnly.replace("/runner/gh-aw /trusted", "/runner/gh-aw\\040state /trusted\\040path");
     const escapedAlias = skillAlias.replace("/runner/gh-aw", "/runner/gh-aw\\040state");
     const checkEscaped = (...mounts) => assertReadOnlyMount("/trusted path/trusted-system-prompt", [rootMount, escapedReadOnly, ...mounts].join("\n"));

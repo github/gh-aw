@@ -215,7 +215,7 @@ function isReadPathAllowedByShellRules(requestedPath, allowedPathPatterns, works
  *
  * @param {CopilotSDKPermissionConfig | undefined} permissionConfig
  * @param {import("@microsoft/copilot-sdk").PermissionHandler} approveAll
- * @param {{coreLogger?: CopilotSDKCoreLogger, logger?: (msg: string) => void, onDenied?: (requestSummary: string) => void, workspaceRoot?: string, mcpOnly?: boolean}=} logOptions
+ * @param {{coreLogger?: CopilotSDKCoreLogger, logger?: (msg: string) => void, onDenied?: (requestSummary: string) => void, workspaceRoot?: string, mcpOnly?: boolean, trustedReadPaths?: string[]}=} logOptions
  * @returns {import("@microsoft/copilot-sdk").PermissionHandler}
  */
 function buildCopilotSDKPermissionHandler(permissionConfig, approveAll, logOptions) {
@@ -360,6 +360,7 @@ function buildCopilotSDKPermissionHandler(permissionConfig, approveAll, logOptio
       case "write":
         return allowedToolEntries.has("write");
       case "read":
+        if (typeof request.path === "string" && path.isAbsolute(request.path) && logOptions?.trustedReadPaths?.includes(path.resolve(request.path))) return true;
         // Any read grant (read, read(...), read:*) is path-agnostic in Copilot SDK.
         // Always allow reads for paths at or under the workspace root (GITHUB_WORKSPACE).
         // Every workflow runs inside its own checkout and must be able to read its source tree

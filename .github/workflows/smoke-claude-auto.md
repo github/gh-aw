@@ -52,6 +52,8 @@ post-steps:
           copilotInventory: true,
           resolutionRoles: [],
         });
+features:
+  system-prompt: lazy
 ---
 
 # Claude Auto Smoke Test

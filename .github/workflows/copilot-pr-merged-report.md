@@ -45,6 +45,7 @@ imports:
   - shared/otlp.md
 timeout-minutes: 10
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: merged_prs_analyzed

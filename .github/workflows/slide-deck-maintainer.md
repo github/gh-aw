@@ -95,6 +95,8 @@ steps:
       cd docs || exit 1
       npm ci
 
+features:
+  system-prompt: lazy
 ---
 
 # Slide Deck Maintenance Agent

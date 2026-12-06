@@ -35,6 +35,8 @@ safe-outputs:
   jira-add-comment:
   jira-add-label:
 timeout-minutes: 5
+features:
+  system-prompt: lazy
 ---
 
 # Smoke Issues

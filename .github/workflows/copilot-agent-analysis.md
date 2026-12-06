@@ -59,6 +59,7 @@ tools:
   github:
     mode: local
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: copilot_usage_analyzed

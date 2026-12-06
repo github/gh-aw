@@ -16,6 +16,9 @@ const systemPromptAgentMode = "${{ needs.activation.outputs.system_prompt_mode }
 const systemPromptManifestDigest = "${{ needs.activation.outputs.system_prompt_manifest_sha256 }}"
 
 func systemPromptMode(data *WorkflowData) string {
+	if data == nil {
+		return ""
+	}
 	mode, _ := data.Features[systemPromptFeature].(string)
 	return mode
 }
@@ -31,9 +34,43 @@ func validateSystemPromptMode(data *WorkflowData) error {
 	return nil
 }
 
-// lazySystemPromptSupported only admits the managed Pi entry point with explicit,
-// bare-mode skill discovery and AWF's standard Docker bind mounts.
 func lazySystemPromptSupported(data *WorkflowData) bool {
+	if data == nil || data.EngineConfig == nil {
+		return false
+	}
+	if data.EngineConfig.ID == "pi" {
+		return piLazySystemPromptSupported(data)
+	}
+	engine := data.EngineConfig
+	if !slices.Contains([]string{"copilot", "claude", "codex"}, engine.ID) ||
+		engine.IsInlineDefinition || engine.Command != "" || engine.Config != "" ||
+		engine.Driver != "" || engine.InlineDriver != nil || engine.HarnessScript != "" ||
+		engine.Durable != nil || engine.Version != "" || engine.Agent != "" ||
+		len(engine.Args)+len(engine.Env)+len(engine.Extensions) != 0 ||
+		data.UseSamples || data.IsDetectionRun || enclavesEnabled(data) ||
+		!isFirewallEnabled(data) || isArcDindTopology(data) ||
+		getSandboxRuntimeProfile(data).Runtime != AgentRuntimeDocker ||
+		isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) || data.BashDisabled {
+		return false
+	}
+	// These engines read explicitly routed files, not ambient skill directories.
+	// Author setup and imports cannot override the immutable AW bundle.
+	return systemPromptSandboxSupported(data)
+}
+
+func systemPromptIsolation(data *WorkflowData) string {
+	if !lazySystemPromptSupported(data) {
+		return ""
+	}
+	if data.EngineConfig.ID == "pi" {
+		return "pi-bare-awf-docker"
+	}
+	return "awf-docker-files"
+}
+
+// piLazySystemPromptSupported only admits the managed Pi entry point with explicit,
+// bare-mode skill discovery and AWF's standard Docker bind mounts.
+func piLazySystemPromptSupported(data *WorkflowData) bool {
 	engine := data.EngineConfig
 	if engine == nil || engine.ID != "pi" || !engine.Bare || engine.IsInlineDefinition ||
 		engine.Command != "" || engine.Config != "" || engine.Driver != "" || engine.Durable != nil ||
@@ -47,6 +84,10 @@ func lazySystemPromptSupported(data *WorkflowData) bool {
 		isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) {
 		return false
 	}
+	return systemPromptSandboxSupported(data)
+}
+
+func systemPromptSandboxSupported(data *WorkflowData) bool {
 	if len(collectMCPServerConfiguredMounts(data.Tools)) != 0 || IsMCPScriptsEnabled(data.MCPScripts) {
 		return false
 	}
@@ -301,7 +342,7 @@ func (c *Compiler) emitSystemPromptFeatures(yaml *strings.Builder, data *Workflo
 		writeYAMLEnv(yaml, "          ", key, checkoutBindings[key])
 	}
 	if lazySystemPromptSupported(data) {
-		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", "pi-bare-awf-docker")
+		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", systemPromptIsolation(data))
 	}
 	if len(data.WebhookSubscriptions) > 0 {
 		writeYAMLEnv(yaml, "          ", "GH_AW_WEBHOOK_TRIGGER", webhookTriggerExpression(data))

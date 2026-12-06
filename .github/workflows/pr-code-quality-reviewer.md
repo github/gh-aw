@@ -26,6 +26,7 @@ permissions:
   copilot-requests: write
 
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 
 network:
