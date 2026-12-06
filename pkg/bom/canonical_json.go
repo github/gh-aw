@@ -189,11 +189,8 @@ func appendCanonicalJSONString(dst []byte, value string) []byte {
 
 func canonicalJSONNumber(number json.Number) (string, error) {
 	value, err := strconv.ParseFloat(number.String(), 64)
-	if err != nil {
-		var numberError *strconv.NumError
-		if !errors.As(err, &numberError) || numberError.Err != strconv.ErrRange || value != 0 {
-			return "", fmt.Errorf("invalid JCS number %q: %w", number, err)
-		}
+	if err != nil && (!errors.Is(err, strconv.ErrRange) || value != 0) {
+		return "", fmt.Errorf("invalid JCS number %q: %w", number, err)
 	}
 	if math.IsInf(value, 0) || math.IsNaN(value) {
 		return "", fmt.Errorf("JCS number %q is outside the finite IEEE 754 range", number)
