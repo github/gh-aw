@@ -105,8 +105,7 @@ func validateNoIncludesInTemplateRegions(markdown string) error {
 		regionContent := match[1]
 
 		// Check for import directives in this region
-		lines := strings.Split(regionContent, "\n")
-		for _, line := range lines {
+		for line := range strings.SplitSeq(regionContent, "\n") {
 			// Trim leading/trailing whitespace before checking
 			trimmedLine := strings.TrimSpace(line)
 			directive := parser.ParseImportDirective(trimmedLine)
