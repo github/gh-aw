@@ -296,13 +296,15 @@ function renderSystemPrompt(features, env, { mode: selectedMode, promptsDir, pay
     if (name === "aw-github-tools") trigger += ` via ${githubReadTransport}`;
     if (name === "aw-safe-outputs") {
       trigger += safeCLI ? " via `safeoutputs` only, never `gh` (preflight `safeoutputs --help`)" : " via safe-output tools only, never `gh`";
+      if (safeCLI && Object.hasOwn(safeTools, "add_comment")) trigger += "; comments: `safeoutputs add_comment`";
       if (safe["create-pull-request"]) trigger += "; PRs use `create_pull_request` once, no manual push; report failure, then stop";
-      if (dispatchContinuation) trigger += "; unfinished work at stop: `request_continuation` once with remaining work only, for a new run, not a retry";
+      if (dispatchContinuation) trigger += "; window closing with work left: hand off now via `request_continuation` once (`message`: remaining work only); new run, not a retry";
       if (queueContinuation) trigger += "; work remains when completing a claim: `request_continuation` once for a successor, not a retry";
       if (Object.hasOwn(safeTools, "noop")) trigger += "; completed without a write: `noop`";
       if (features["comment-memory"]) trigger += "; comment-memory paths and file format";
     }
     if (name === "aw-cache-memory" && Object.hasOwn(safeTools, "report_missing_data")) trigger += " (required input with no fallback: `report_missing_data`, type `cache_memory`)";
+    if (name === "aw-repo-memory") trigger += " (after edits, run `push_repo_memory` for the changed `memory_id` if exposed)";
     return `- ${trigger}: \`${name}\`.`;
   });
   const routingContent = `<system>\n<policy>\n${xpiaBoundary}\n${policy}\n</policy>\n${githubTarget}<routing>\n${routes.join("\n")}\n</routing>\n</system>\n`;

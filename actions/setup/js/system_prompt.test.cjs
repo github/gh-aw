@@ -71,6 +71,9 @@ describe("AW system prompt", () => {
     const lazy = render(features, "lazy");
     expect(lazy.content).toContain("GitHub reads via `gh` CLI");
     expect(lazy.content).toContain("GitHub writes and completion via `safeoutputs` only, never `gh` (preflight `safeoutputs --help`)");
+    expect(lazy.content).toContain("comments: `safeoutputs add_comment`");
+    expect(render({ ...features, "safe-outputs": { tools: { create_issue: 1 } } }, "lazy").content).not.toContain("`safeoutputs add_comment`");
+    expect(render({ ...features, "safe-outputs-cli": false }, "lazy").content).not.toContain("`safeoutputs add_comment`");
     const eager = render(features, "eager");
     expect(eager.content).toContain("The `gh` CLI is pre-authenticated for GitHub reads only");
     expect(eager.content).toContain("never use `gh` or direct GitHub API writes");
@@ -80,10 +83,16 @@ describe("AW system prompt", () => {
   });
 
   it("distinguishes dispatch continuation from a successor claim", () => {
-    const dispatch = render({ "safe-outputs": { "continuation-route": "dispatch" } }, "lazy").content;
-    expect(dispatch).toContain("unfinished work at stop: `request_continuation` once with remaining work only, for a new run, not a retry");
+    const dispatch = { "safe-outputs": { "continuation-route": "dispatch" } };
+    const lazy = render(dispatch, "lazy");
+    expect(lazy.content).toContain("window closing with work left: hand off now via `request_continuation` once (`message`: remaining work only); new run, not a retry");
+    for (const body of [render(dispatch, "eager").content, lazy.skills.find(skill => skill.name === "aw-safe-outputs").body]) {
+      expect(body).toContain("If the run window is closing and work remains, hand off now instead of starting more work");
+      expect(body).toContain("Set `message` to the remaining work only, not a completion summary");
+    }
     const queue = render({ "safe-outputs": { "continuation-route": "workqueue" } }, "lazy");
     expect(queue.content).toContain("work remains when completing a claim: `request_continuation` once for a successor, not a retry");
+    expect(queue.content).not.toContain("window closing");
     expect(queue.skills.find(skill => skill.name === "aw-safe-outputs").body).toContain("work_queue_claim_finish");
     expect(render({ "safe-outputs": {} }, "lazy").content).not.toContain("request_continuation");
   });
@@ -109,12 +118,15 @@ describe("AW system prompt", () => {
     expect(commentMemory.body).toContain("/tmp/gh-aw/comment-memory/<memory_id>.md");
     expect(commentMemory.body).toContain("without XML wrappers or generated footer metadata");
     expect(commentMemory.body).toContain("`push_repo_memory` is not for comment memory");
+    const repoMemory = lazy.skills.find(skill => skill.name === "aw-repo-memory");
+    expect(repoMemory.route).toContain("after edits, run `push_repo_memory` for the changed `memory_id` if exposed");
     const eager = render(features, "eager");
-    for (const body of [eager.content, lazy.skills.find(skill => skill.name === "aw-repo-memory").body]) {
+    for (const body of [eager.content, repoMemory.body]) {
       expect(body).toContain("/tmp/gh-aw/repo-memory/summary/");
-      expect(body).toContain("If `push_repo_memory` is exposed, call it with the changed `memory_id`");
-      expect(body).toContain("If the tool is absent, skip this check");
+      expect(body).toContain("call `push_repo_memory` with each changed `memory_id` if the tool is exposed");
+      expect(body).toContain("If the tool is absent, skip validation");
     }
+    expect(render({ "comment-memory": true }, "lazy").content).not.toContain("`push_repo_memory`");
     delete features["comment-memory"];
     expect(render(features, "lazy").skills.some(skill => skill.name === "aw-safe-outputs")).toBe(false);
   });
