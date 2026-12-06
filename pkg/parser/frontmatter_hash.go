@@ -11,6 +11,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/goccy/go-yaml"
+	"github.com/goccy/go-yaml/ast"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/jsonutil"
 	"github.com/github/gh-aw/pkg/logger"
@@ -168,7 +171,7 @@ func ComputeFrontmatterHashFromFileWithReader(filePath string, cache *ImportCach
 		return "", fmt.Errorf("could not read file %q; ensure the path exists and is readable, then retry: %w", filePath, err)
 	}
 
-	// Parse frontmatter once from content; treat inlined-imports as false if parsing fails
+	// Parse without resolving imports; imported aliases can make full YAML decoding fail.
 	var parsedFrontmatter map[string]any
 	if parsed, parseErr := ExtractFrontmatterFromContent(string(content)); parseErr == nil {
 		parsedFrontmatter = parsed.Frontmatter
@@ -191,9 +194,14 @@ func computeFrontmatterHashFromContent(content string, parsedFrontmatter map[str
 	// Get base directory for resolving imports
 	baseDir := filepath.Dir(filePath)
 
-	// Detect inlined-imports from the pre-parsed frontmatter map.
-	// If nil (parsing failed or not provided), inlined-imports is treated as false.
+	// On unresolved imported aliases, detect the literal flag without loading imports.
 	inlinedImports := parseBoolFromFrontmatter(parsedFrontmatter, "inlined-imports")
+	if parsedFrontmatter == nil {
+		inlinedImports, err = inlinedImportsFromUnresolvedFrontmatter(frontmatterText)
+		if err != nil {
+			return "", fmt.Errorf("could not determine inlined-imports in %q: %w", filePath, err)
+		}
+	}
 	frontmatterHashLog.Printf("Hash strategy: inlined_imports=%v, markdown_size=%d bytes", inlinedImports, len(markdown))
 
 	// When inlined-imports is enabled, the entire markdown body is compiled into the lock
@@ -210,6 +218,39 @@ func computeFrontmatterHashFromContent(content string, parsedFrontmatter map[str
 
 	// Compute hash using text-based approach with custom file reader
 	return computeFrontmatterHashTextBasedWithReader(frontmatterText, fullBody, baseDir, cache, relevantExpressions, fileReader)
+}
+
+func inlinedImportsFromUnresolvedFrontmatter(source string) (bool, error) {
+	root, err := constantFrontmatterNode(source)
+	if err != nil {
+		return false, err
+	}
+	node := constantField(root, "inlined-imports")
+	if node == nil && constantField(root, "<<") != nil {
+		return false, errors.New("inlined-imports may be inherited from a YAML merge; provide parsed frontmatter with its imports resolved")
+	}
+	for {
+		switch value := node.(type) {
+		case *ast.AnchorNode:
+			node = value.Value
+		case *ast.AliasNode:
+			return false, errors.New("inlined-imports is an unresolved alias; provide parsed frontmatter with its imports resolved")
+		case *ast.BoolNode:
+			return value.Value, nil
+		case *ast.TagNode:
+			if _, ok := value.Value.(*ast.AliasNode); ok {
+				return false, errors.New("inlined-imports is an unresolved alias; provide parsed frontmatter with its imports resolved")
+			}
+			var decoded any
+			if err := yaml.Unmarshal([]byte(value.String()), &decoded); err != nil {
+				return false, err
+			}
+			result, _ := decoded.(bool)
+			return result, nil
+		default:
+			return false, nil
+		}
+	}
 }
 
 // extractRelevantTemplateExpressions retains the cross-language hash contract's

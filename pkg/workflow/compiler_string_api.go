@@ -97,7 +97,7 @@ func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*Wor
 
 func (c *Compiler) parseStringFrontmatter(content, cleanPath string) (*frontmatterParseResult, error) {
 	// Parse frontmatter directly from content string
-	document, err := aw.Parse(content, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.importCache))
+	document, err := aw.Parse(content, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.getSharedImportCache()))
 	if err != nil {
 		return nil, c.createFrontmatterError(cleanPath, content, err, 2)
 	}

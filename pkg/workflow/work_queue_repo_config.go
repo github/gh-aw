@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workqueue"
 )
 
@@ -89,7 +90,7 @@ func (c *Compiler) configureAWWorkQueue(data *WorkflowData, markdownPath string)
 	if err != nil {
 		return fmt.Errorf("%s: %w", RepoConfigFileName, err)
 	}
-	workers, err := discoverWorkQueueWorkers(markdownPath, isWorkQueueWorker(data))
+	workers, err := discoverWorkQueueWorkers(markdownPath, isWorkQueueWorker(data), c.getSharedImportCache())
 	if err != nil {
 		return err
 	}
@@ -149,14 +150,14 @@ func bindWorkQueuePolicyValidationRepository(env workqueue.PolicyEnv) workqueue.
 
 // discoverWorkQueueWorkers returns the workflow IDs in the workflow's directory
 // that declare tools.work-queue.worker: true, including the compiled workflow itself.
-func discoverWorkQueueWorkers(markdownPath string, worker bool) ([]string, error) {
+func discoverWorkQueueWorkers(markdownPath string, worker bool, caches ...*parser.ImportCache) ([]string, error) {
 	paths, err := filepath.Glob(filepath.Join(filepath.Dir(markdownPath), "*.md"))
 	if err != nil {
 		return nil, fmt.Errorf("work-queue: discover workers: %w", err)
 	}
 	var workers []string
 	for _, path := range paths {
-		declared, err := mdHasWorkQueueWorker(path)
+		declared, err := mdHasWorkQueueWorker(path, caches...)
 		if err != nil {
 			return nil, fmt.Errorf("work-queue: inspect worker %s: %w", path, err)
 		}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 
@@ -14,13 +15,34 @@ import (
 
 // FrontmatterOption supplies the import context needed to resolve exported constants.
 type FrontmatterOption struct {
-	baseDir  string
-	cache    *ImportCache
-	importer *importQueueItem
+	baseDir        string
+	cache          *ImportCache
+	importer       *importQueueItem
+	resolvedRemote map[string]string
 }
 
 func WithFrontmatterImports(baseDir string, cache *ImportCache) FrontmatterOption {
 	return FrontmatterOption{baseDir: baseDir, cache: cache}
+}
+
+func validateConstantAnchorScope(source string, options []FrontmatterOption) error {
+	root, err := constantFrontmatterNode(source)
+	if err != nil {
+		return err
+	}
+	nodes, err := collectConstantNodes(root, source, options, true)
+	if err != nil {
+		return err
+	}
+	names := make(map[string]bool)
+	for _, node := range nodes {
+		if constants := constantField(node, "constants"); constants != nil {
+			if err := checkConstantAnchors(constants, names); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Only anchors declared under constants are exported across file boundaries.
@@ -30,7 +52,7 @@ func parseFrontmatterWithConstants(source string, options []FrontmatterOption, p
 	if err != nil {
 		return nil, "", parseErr
 	}
-	orderedNodes, err := collectConstantNodes(root, options)
+	orderedNodes, err := collectConstantNodes(root, source, options, false)
 	if err != nil {
 		return nil, "", err
 	}
@@ -63,21 +85,34 @@ func parseFrontmatterWithConstants(source string, options []FrontmatterOption, p
 	return frontmatter, definitions.String() + source, nil
 }
 
-func collectConstantNodes(root ast.Node, options []FrontmatterOption) ([]ast.Node, error) {
+func collectConstantNodes(root ast.Node, source string, options []FrontmatterOption, deferMissing bool) ([]ast.Node, error) {
 	state := newImportBFSState()
 	if len(options) > 0 {
-		specs, err := constantImportSpecs(root)
+		if options[0].resolvedRemote != nil {
+			state.resolvedRemote = options[0].resolvedRemote
+		}
+		var inputs map[string]any
+		if options[0].importer != nil {
+			inputs = options[0].importer.inputs
+		}
+		specs, err := constantImportSpecs(root, source, inputs)
 		if err != nil {
 			return nil, err
 		}
 		if options[0].importer == nil {
-			if err := seedInitialImportQueue(specs, options[0].baseDir, options[0].cache, "", "", state); err != nil {
-				return nil, err
+			for index, spec := range specs {
+				if err := seedSingleImportSpec(spec, index, options[0].baseDir, options[0].cache, "", "", state); err != nil {
+					if !deferMissing || !errors.Is(err, os.ErrNotExist) {
+						return nil, err
+					}
+				}
 			}
 		} else {
 			for _, spec := range specs {
-				if err := enqueueNestedImportEntry(nestedImportEntry{path: spec.Path}, *options[0].importer, options[0].baseDir, options[0].cache, "", "", state); err != nil {
-					return nil, err
+				if err := enqueueNestedImportEntry(nestedImportEntry{path: spec.Path, inputs: spec.Inputs}, *options[0].importer, options[0].baseDir, options[0].cache, "", "", state); err != nil {
+					if !deferMissing || !errors.Is(err, os.ErrNotExist) {
+						return nil, err
+					}
 				}
 			}
 		}
@@ -92,6 +127,9 @@ func collectConstantNodes(root ast.Node, options []FrontmatterOption) ([]ast.Nod
 		}
 		content, err := readFileFunc(item.fullPath)
 		if err != nil {
+			if deferMissing && errors.Is(err, os.ErrNotExist) {
+				continue
+			}
 			return nil, fmt.Errorf("reading constants from %q: %w", item.importPath, err)
 		}
 		text, _, err := extractFrontmatterAndBodyText(string(content))
@@ -106,14 +144,16 @@ func collectConstantNodes(root ast.Node, options []FrontmatterOption) ([]ast.Nod
 		priorities[item.fullPath] = item.priority
 		state.processedOrder = append(state.processedOrder, item.fullPath)
 		state.importPaths[item.fullPath] = item.importPath
-		specs, err := constantImportSpecs(node)
+		specs, err := constantImportSpecs(node, text, item.inputs)
 		if err != nil {
 			return nil, err
 		}
 		for _, spec := range specs {
-			entry := nestedImportEntry{path: spec.Path}
+			entry := nestedImportEntry{path: spec.Path, inputs: spec.Inputs}
 			if err := enqueueNestedImportEntry(entry, item, options[0].baseDir, options[0].cache, "", "", state); err != nil {
-				return nil, err
+				if !deferMissing || !errors.Is(err, os.ErrNotExist) {
+					return nil, err
+				}
 			}
 		}
 	}
@@ -155,16 +195,32 @@ func constantField(node ast.Node, name string) ast.Node {
 
 // Import discovery reads paths only. Parameters are validated and substituted by
 // the normal import stage, after constant references have become literal values.
-func constantImportSpecs(node ast.Node) ([]ImportSpec, error) {
+func constantImportSpecs(node ast.Node, source string, inputs map[string]any) ([]ImportSpec, error) {
+	if frontmatter, err := parseFrontmatterYAML(source); err == nil {
+		inputs = applyImportSchemaDefaultsFromFrontmatter(frontmatter, inputs)
+		if substituted := substituteImportInputsInContent(source, inputs); substituted != source {
+			if parsed, err := parseFrontmatterYAML(substituted); err == nil {
+				frontmatter = parsed
+			}
+		}
+		if imports, ok := frontmatter["imports"]; ok {
+			return parseImportSpecsFromField(imports)
+		}
+		return nil, nil
+	}
 	imports := constantField(node, "imports")
 	if imports == nil {
 		return nil, nil
 	}
+	anchors := make(map[string]ast.Node)
+	collectImportAnchors(node, anchors)
+	imports = resolveImportAlias(imports, anchors)
 	if mapping, ok := imports.(*ast.MappingNode); ok {
 		imports = constantField(mapping, "aw")
 		if imports == nil {
 			return nil, nil
 		}
+		imports = resolveImportAlias(imports, anchors)
 	}
 	sequence, ok := imports.(*ast.SequenceNode)
 	if !ok {
@@ -172,12 +228,13 @@ func constantImportSpecs(node ast.Node) ([]ImportSpec, error) {
 	}
 	var specs []ImportSpec
 	for _, entry := range sequence.Values {
+		entry = resolveImportAlias(entry, anchors)
 		if _, ok := entry.(*ast.MappingNode); ok {
 			path := constantField(entry, "path")
 			if path == nil {
 				path = constantField(entry, "uses")
 			}
-			entry = path
+			entry = resolveImportAlias(path, anchors)
 		}
 		path, ok := entry.(*ast.StringNode)
 		if !ok || strings.Contains(path.Value, "${{") {
@@ -186,6 +243,43 @@ func constantImportSpecs(node ast.Node) ([]ImportSpec, error) {
 		specs = append(specs, ImportSpec{Path: path.Value})
 	}
 	return specs, nil
+}
+
+func collectImportAnchors(node ast.Node, anchors map[string]ast.Node) {
+	switch value := node.(type) {
+	case *ast.AnchorNode:
+		anchors[value.Name.GetToken().Value] = value.Value
+		collectImportAnchors(value.Value, anchors)
+	case *ast.MappingNode:
+		for _, field := range value.Values {
+			collectImportAnchors(field.Value, anchors)
+		}
+	case *ast.SequenceNode:
+		for _, entry := range value.Values {
+			collectImportAnchors(entry, anchors)
+		}
+	case *ast.TagNode:
+		collectImportAnchors(value.Value, anchors)
+	}
+}
+
+func resolveImportAlias(node ast.Node, anchors map[string]ast.Node) ast.Node {
+	seen := make(map[string]bool)
+	for {
+		switch value := node.(type) {
+		case *ast.AnchorNode:
+			node = value.Value
+		case *ast.AliasNode:
+			name := value.Value.GetToken().Value
+			if seen[name] {
+				return nil
+			}
+			seen[name] = true
+			node = anchors[name]
+		default:
+			return node
+		}
+	}
 }
 
 func checkConstantAnchors(node ast.Node, names map[string]bool) error {

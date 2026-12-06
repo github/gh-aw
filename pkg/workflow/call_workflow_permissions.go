@@ -69,7 +69,7 @@ func extractJobPermissionsFromParsedWorkflow(workflow map[string]any) *Permissio
 	return merged
 }
 
-func extractCallWorkflowPermissionImport(workflowName, markdownPath string) (*callWorkflowPermissionImport, error) {
+func extractCallWorkflowPermissionImport(workflowName, markdownPath string, caches ...*parser.ImportCache) (*callWorkflowPermissionImport, error) {
 	fileResult, err := findWorkflowFile(workflowName, markdownPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to find workflow file for '%s': %w", workflowName, err)
@@ -106,7 +106,7 @@ func extractCallWorkflowPermissionImport(workflowName, markdownPath string) (*ca
 	}
 
 	if fileResult.mdExists {
-		perms, err := extractPermissionsFromMDFile(fileResult.mdPath)
+		perms, err := extractPermissionsFromMDFile(fileResult.mdPath, caches...)
 		if err != nil {
 			return nil, err
 		}
@@ -167,7 +167,7 @@ func extractPermissionsFromYAMLFile(filePath string) (*Permissions, error) {
 // extractPermissionsFromMDFile reads a .md workflow source and uses the frontmatter-level
 // permissions field plus mandatory activation permissions as a proxy for the job
 // permissions that will be generated when the worker is compiled.
-func extractPermissionsFromMDFile(mdPath string) (*Permissions, error) {
+func extractPermissionsFromMDFile(mdPath string, caches ...*parser.ImportCache) (*Permissions, error) {
 	// mdPath originates from findWorkflowFile(), which validates paths via
 	// isPathWithinDir() to prevent directory traversal before returning them.
 	content, err := os.ReadFile(mdPath) // #nosec G304 -- path pre-validated by findWorkflowFile() via isPathWithinDir()
@@ -175,10 +175,13 @@ func extractPermissionsFromMDFile(mdPath string) (*Permissions, error) {
 		return nil, fmt.Errorf("failed to read workflow source %s: %w", mdPath, err)
 	}
 
-	result, err := parser.ExtractFrontmatterFromContent(string(content))
-	if err != nil || result == nil {
+	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), optionalImportCache(caches)))
+	if err != nil {
 		callWorkflowPermissionsLog.Printf("Failed to extract frontmatter from %s: %v", mdPath, err)
-		return nil, nil
+		return nil, err
+	}
+	if result == nil {
+		return nil, fmt.Errorf("no frontmatter in workflow source %s", mdPath)
 	}
 
 	perms := NewPermissionsContentsRead()

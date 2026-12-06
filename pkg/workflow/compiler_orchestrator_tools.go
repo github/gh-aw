@@ -552,7 +552,7 @@ func mergeAndSortIncludedFiles(files1 []string, files2 []string) []string {
 
 func (c *Compiler) extractWorkflowName(cleanPath string, effectiveMarkdown string) (string, error) {
 	if c.contentOverride != "" {
-		parsed, err := parser.ExtractFrontmatterFromContent(c.contentOverride, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.importCache))
+		parsed, err := parser.ExtractFrontmatterFromContent(c.contentOverride, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.getSharedImportCache()))
 		if err != nil {
 			return "", fmt.Errorf("failed to extract workflow name: %w", err)
 		}

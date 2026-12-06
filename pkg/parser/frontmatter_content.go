@@ -49,6 +49,10 @@ func ExtractFrontmatterFromContent(content string, options ...FrontmatterOption)
 	var resolvedYAML string
 	if err != nil {
 		frontmatter, resolvedYAML, err = parseFrontmatterWithConstants(frontmatterYAML, options, err)
+	} else if len(options) == 0 || options[0].importer == nil {
+		if err = validateConstantAnchorScope(frontmatterYAML, options); err != nil {
+			return nil, err
+		}
 	}
 	if err != nil {
 		return nil, err

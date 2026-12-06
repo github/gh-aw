@@ -117,3 +117,61 @@ func TestFrontmatterConstantsErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestFrontmatterConstantsConflictsWithoutAliases(t *testing.T) {
+	dir := testutil.TempDir(t, "constant-conflicts-*")
+	files := map[string]string{
+		"a.md":       "constants: {model: &shared gpt-5}",
+		"b.md":       "constants: {other: &shared gpt-4}",
+		"wrapper.md": "imports: [b.md]",
+	}
+	for name, text := range files {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("---\n"+text+"\n---\n"), 0600))
+	}
+	for _, tc := range []struct {
+		name, frontmatter string
+	}{
+		{"root and direct", "imports: [a.md]\nconstants: {local: &shared local}"},
+		{"two direct", "imports: [a.md, b.md]"},
+		{"direct and nested", "imports: [a.md, wrapper.md]"},
+		{"missing import does not hide conflict", "imports: [missing.md, a.md, b.md]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := ExtractFrontmatterFromContent("---\n"+tc.frontmatter+"\n---\n", WithFrontmatterImports(dir, nil))
+			require.ErrorContains(t, err, `duplicate constant anchor "shared"`)
+		})
+	}
+	result, err := ExtractFrontmatterFromContent("---\nimports: [a.md, a.md]\n---\n", WithFrontmatterImports(dir, nil))
+	require.NoError(t, err)
+	require.NotNil(t, result)
+}
+
+func TestFrontmatterConstantsOrdinaryImportForms(t *testing.T) {
+	dir := testutil.TempDir(t, "constant-ordinary-imports-*")
+	files := map[string]string{
+		"wrapper.md": "---\nimport-schema:\n  target:\n    type: string\nimports:\n  - uses: './${{ github.aw.import-inputs.target }}.md'\n---\n",
+		"leaf.md":    "---\nconstants: {model: &leaf-model gpt-5, other: &missing value}\n---\n",
+	}
+	for name, content := range files {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(content), 0600))
+	}
+	for _, tc := range []struct {
+		name, source string
+	}{
+		{"repository import", "imports: [owner/repo@main]"},
+		{"parameterized nested path", "imports:\n  - uses: wrapper.md\n    with:\n      target: leaf"},
+		{"locally aliased import list", "definitions: &paths [leaf.md]\nimports: *paths"},
+		{"locally aliased import path", "definitions: &path leaf.md\nimports: [*path]"},
+		{"constant aliased import path", "constants: {file: &f leaf.md}\nimports: [*f]"},
+		{"aliased import path with imported alias", "constants: {file: &f leaf.md}\nimports: [*f]\nmodel: *missing"},
+		{"aliased import list with imported alias", "definitions: &paths [leaf.md]\nimports: *paths\nmodel: *missing"},
+		{"missing import deferred", "imports: [missing.md]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := ExtractFrontmatterFromContent("---\n"+tc.source+"\n---\n", WithFrontmatterImports(dir, nil))
+			require.NoError(t, err)
+		})
+	}
+	_, err := ExtractFrontmatterFromContent("---\nimports:\n  - uses: wrapper.md\n    with:\n      target: leaf\nconstants: {model: &leaf-model local}\n---\n", WithFrontmatterImports(dir, nil))
+	require.ErrorContains(t, err, `duplicate constant anchor "leaf-model"`)
+}
