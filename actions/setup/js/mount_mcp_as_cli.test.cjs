@@ -4,7 +4,10 @@ import fs from "fs";
 import http from "http";
 import os from "os";
 import path from "path";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
+import { promisify } from "node:util";
+import { createSymbolSession, serve } from "./lsp_mcp_server.cjs";
+import { PassThrough } from "node:stream";
 
 import {
   AWF_GATEWAY_IP,
@@ -590,6 +593,117 @@ describe("mount_mcp_as_cli.cjs main() file permissions", () => {
     delete process.env.MCP_GATEWAY_PORT;
     delete global.core;
     vi.resetModules();
+  });
+
+  async function checkLSPMount(selected, dispatch = false) {
+    const session = createSymbolSession([{ path: "src/example.ts", languageId: "typescript", text: "export const value = 1;\n" }], async () => []);
+    const requests = [];
+    server = http.createServer((req, res) => {
+      let body = "";
+      req.on("data", chunk => (body += chunk));
+      req.on("end", async () => {
+        const request = JSON.parse(body);
+        requests.push({ url: req.url, authorization: req.headers.authorization, sessionId: req.headers["mcp-session-id"], request });
+        res.setHeader("Content-Type", "application/json");
+        if (request.method === "initialize") res.setHeader("Mcp-Session-Id", "lsp-cli-session");
+        if (request.method === "notifications/initialized") {
+          res.writeHead(202);
+          res.end();
+          return;
+        }
+        if (req.url === "/mcp/lsp") {
+          const input = new PassThrough();
+          const output = new PassThrough();
+          let reply = "";
+          output.on("data", chunk => (reply += chunk));
+          input.end(JSON.stringify(request) + "\n");
+          await serve(session, input, output);
+          res.end(reply);
+        } else {
+          res.end(JSON.stringify({ jsonrpc: "2.0", id: request.id, result: request.method === "tools/list" ? { tools: [{ name: "noop" }] } : {} }));
+        }
+      });
+    });
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-cli-mount-"));
+    const manifestDir = path.join(tempDir, "gh-aw/mcp-cli");
+    fs.mkdirSync(manifestDir, { recursive: true });
+    fs.writeFileSync(path.join(manifestDir, "manifest.json"), JSON.stringify({ servers: ["lsp", "playwright", "safeoutputs"].map(name => ({ name, url: `http://127.0.0.1:${port}/mcp/${name}` })) }));
+    const env = {
+      ...process.env,
+      RUNNER_TEMP: tempDir,
+      MCP_GATEWAY_AGENT_ID: "lsp-cli-test-agent",
+      MCP_GATEWAY_DOMAIN: "127.0.0.1",
+      MCP_GATEWAY_PORT: String(port),
+      GH_AW_MCP_CLI_MOUNT_SERVERS: JSON.stringify(selected ? ["lsp", "safeoutputs"] : ["safeoutputs"]),
+    };
+    const run = promisify(execFile);
+    try {
+      const mounted = await run(
+        process.execPath,
+        [
+          "-e",
+          `global.core = { info() {}, warning(message) { throw new Error(message); }, addPath(dir) { console.log(dir); }, setOutput() {} };
+require(${JSON.stringify(path.resolve("mount_mcp_as_cli.cjs"))}).main().catch(error => { console.error(error); process.exitCode = 1; });`,
+        ],
+        { env, timeout: 5000 }
+      );
+      const binDir = path.join(manifestDir, "bin");
+      expect(mounted.stdout.trim()).toBe(binDir);
+      expect(fs.existsSync(path.join(binDir, "safeoutputs"))).toBe(true);
+      expect(fs.existsSync(path.join(binDir, "playwright"))).toBe(true);
+      expect(fs.existsSync(path.join(binDir, "lsp"))).toBe(selected);
+      if (!selected) {
+        expect(requests.some(({ url }) => url === "/mcp/lsp")).toBe(false);
+        return;
+      }
+      expect(fs.statSync(path.join(binDir, "lsp")).mode & 0o777).toBe(0o700);
+      const tools = JSON.parse(fs.readFileSync(path.join(manifestDir, "tools/lsp.json"), "utf8"));
+      expect(tools.map(({ name }) => name)).toEqual(["list_symbols", "get_symbol", "find_symbol", "find_references"]);
+      if (!dispatch) return;
+      const shellEnv = { ...env, PATH: `${binDir}:${path.dirname(process.execPath)}:${process.env.PATH}` };
+      const help = await run("bash", ["-c", "lsp --help"], { env: shellEnv, timeout: 5000 });
+      for (const { name } of tools) expect(help.stdout).toContain(name);
+      const result = await run("bash", ["-c", 'lsp list_symbols --path "src/example.ts" --offset 0'], { env: shellEnv, timeout: 5000 });
+      expect(JSON.parse(result.stdout)).toEqual({ symbols: [], next_offset: null, truncated: false });
+      const calls = requests.filter(({ request }) => request.method === "tools/call");
+      expect(calls).toEqual([
+        {
+          url: "/mcp/lsp",
+          authorization: "lsp-cli-test-agent",
+          sessionId: "lsp-cli-session",
+          request: expect.objectContaining({ params: { name: "list_symbols", arguments: { path: "src/example.ts", offset: 0 } } }),
+        },
+      ]);
+    } finally {
+      await session.close();
+    }
+  }
+
+  it.each([true, false])("mounts LSP only when selected by the compiler (selected=%s)", selected => checkLSPMount(selected));
+
+  // Shell dispatch uses the runtime bridge's fixed /tmp/gh-aw audit directory.
+  it.skipIf(process.env.GH_AW_TEST_MCP_CLI_DISPATCH !== "1")("dispatches the generated LSP shell wrapper through the gateway transport", () => checkLSPMount(true, true));
+
+  it.each(["{", '"lsp"', "[1]"])("rejects malformed mount selection before creating wrappers (%s)", async selection => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-cli-selection-"));
+    const manifestDir = path.join(tempDir, "gh-aw/mcp-cli");
+    fs.mkdirSync(manifestDir, { recursive: true });
+    fs.writeFileSync(path.join(manifestDir, "manifest.json"), JSON.stringify({ servers: [{ name: "lsp", url: "http://127.0.0.1/mcp/lsp" }] }));
+    await expect(
+      promisify(execFile)(
+        process.execPath,
+        [
+          "-e",
+          `global.core = { info() {} };
+require(${JSON.stringify(path.resolve("mount_mcp_as_cli.cjs"))}).main().catch(error => { console.error(error.message); process.exitCode = 1; });`,
+        ],
+        { env: { ...process.env, RUNNER_TEMP: tempDir, GH_AW_MCP_CLI_MOUNT_SERVERS: selection }, timeout: 5000 }
+      )
+    ).rejects.toThrow("GH_AW_MCP_CLI_MOUNT_SERVERS must be a JSON array of server names");
+    expect(fs.existsSync(path.join(manifestDir, "bin"))).toBe(false);
   });
 
   it("rewrites an existing 0o755 CLI wrapper script to owner-only permissions (0o700)", async () => {

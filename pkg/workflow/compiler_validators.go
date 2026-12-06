@@ -639,7 +639,9 @@ var experimentalFeatureChecks = []struct {
 	{"security-advisory-safe-outputs", func(w *WorkflowData) bool {
 		return w.SafeOutputs != nil && (w.SafeOutputs.CreateSecurityAdvisory != nil || w.SafeOutputs.AddSecurityAdvisoryComment != nil)
 	}},
-	{"lsp", func(w *WorkflowData) bool { return len(w.LSP) > 0 }},
+	{"lsp", func(w *WorkflowData) bool {
+		return len(w.LSP) > 0 || w.LSPStructuralDiffs || len(w.lspMCPExtensions) > 0
+	}},
 	{"enclaves", hasCloudHypervisorEnclaves},
 	{"plugins", func(w *WorkflowData) bool { return len(w.Plugins) > 0 }},
 	{"drive-memory", func(w *WorkflowData) bool { return w.DriveMemoryConfig != nil && len(w.DriveMemoryConfig.Drives) > 0 }},

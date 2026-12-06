@@ -6,6 +6,7 @@ import "embed"
 // dependencies, not test fixtures. The CLI uses the same sources as Actions.
 //
 //go:embed js/session_cli.cjs js/unified_session.cjs js/unified_session_payload.cjs js/unified_session_render.cjs
+//go:embed js/structural_diff_session.cjs js/structural_diff_limits.cjs js/validate_recovery_envelopes.cjs
 //go:embed js/memory_save_results.cjs
 //go:embed js/durable_session_record.cjs js/durable_files.cjs
 //go:embed js/steering_helpers.cjs js/jsonl_helpers.cjs

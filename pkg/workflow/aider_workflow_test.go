@@ -300,9 +300,13 @@ func TestAiderWorkflowsUseSafeoutputsCLI(t *testing.T) {
 			t.Fatalf("failed to read Aider lock file %s: %v", lockPath, err)
 		}
 		lock := string(lockContent)
-		if !strings.Contains(lock, `GH_AW_MCP_CLI_SERVERS='["safeoutputs"]'`) {
-			t.Errorf("expected safeoutputs MCP CLI to be mounted for %s", path)
-		}
+		_, encoded, found := strings.Cut(lock, "export GH_AW_MCP_CLI_SERVERS='")
+		require.True(t, found, "missing MCP CLI mounts in %s", path)
+		encoded, _, found = strings.Cut(encoded, "'\n")
+		require.True(t, found, "unterminated MCP CLI server list in %s", path)
+		var mounted []string
+		require.NoError(t, json.Unmarshal([]byte(encoded), &mounted), "invalid MCP CLI server list in %s", path)
+		assert.Contains(t, mounted, "safeoutputs", "expected safeoutputs MCP CLI to be mounted for %s", path)
 		if strings.Contains(lock, `--mount "${RUNNER_TEMP}/gh-aw/safeoutputs:${RUNNER_TEMP}/gh-aw/safeoutputs:rw"`) {
 			t.Errorf("Aider execution must not mount the safe-output directory read-write for %s", path)
 		}

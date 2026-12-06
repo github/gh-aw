@@ -24,6 +24,22 @@ async function generateBestEffort(label, generate, coreModule) {
   }
 }
 
+async function main({
+  core: coreModule = global.core,
+  generateSummary = require("./generate_usage_activity_summary.cjs").main,
+  generateSession = require("./unified_session.cjs").main,
+  usageDirectory = "/tmp/gh-aw/usage",
+  structuralDiffs = undefined,
+} = {}) {
+  await generateBestEffort("usage activity summary", generateSummary, coreModule);
+  const fileName = process.env.GH_AW_UAS_FILE_NAME;
+  const onSessionWritten = fileName ? sessionPath => generateBestEffort("unified session download", () => coreModule.setOutput("uas_path", stageUnifiedSession(sessionPath, fileName)), coreModule) : undefined;
+  await generateBestEffort("unified session", () => generateSession({ ...(structuralDiffs === undefined ? {} : { structuralDiffs }), onSessionWritten }), coreModule);
+  for (const file of listFiles(usageDirectory)) {
+    coreModule.info(file);
+  }
+}
+
 function stageUnifiedSession(sessionPath, fileName) {
   if (!/^(?:(?:call-[1-9][0-9]*|[a-f0-9]{8})-)?uas\.jsonl$/.test(fileName)) {
     throw new Error("Invalid unified session artifact filename");
@@ -42,17 +58,6 @@ function stageUnifiedSession(sessionPath, fileName) {
     return artifactPath;
   } catch (error) {
     throw new Error(`Cannot stage the redacted session at ${stagingPrefix}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
-  }
-}
-
-async function main({ core: coreModule = global.core, generateSummary = require("./generate_usage_activity_summary.cjs").main, generateSession = require("./unified_session.cjs").main, usageDirectory = "/tmp/gh-aw/usage" } = {}) {
-  await generateBestEffort("usage activity summary", generateSummary, coreModule);
-  const fileName = process.env.GH_AW_UAS_FILE_NAME;
-  const onSessionWritten = fileName ? sessionPath => generateBestEffort("unified session download", () => coreModule.setOutput("uas_path", stageUnifiedSession(sessionPath, fileName)), coreModule) : undefined;
-  await generateBestEffort("unified session", () => generateSession({ onSessionWritten }), coreModule);
-
-  for (const file of listFiles(usageDirectory)) {
-    coreModule.info(file);
   }
 }
 

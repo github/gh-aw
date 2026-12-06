@@ -2227,6 +2227,18 @@ test.describe("reusable runtime", () => {
           { name: "Agents", color: "#a371f7", members: [{ engine: "claude" }] },
         ],
       });
+      // Teams: group hosts (people stay mascots), a ring legend, stacked one-person groups and labelled rows.
+      const teams = aw.crew({
+        stack: true,
+        legend: [{ label: "docs", color: "#ffa657" }, { label: "cli", color: "#4493f8" }],
+        groups: [
+          { name: "Docs", host: { login: "octocat" }, members: [{ mascot: "mona", colors: ["#ffa657", "#4493f8"] }, { mascot: "ducky" }] },
+          { name: "Solo A", members: [{ mascot: "ducky" }] },
+          { name: "Solo B", hostLabel: "Run by", host: { engine: "copilot" }, members: [{ engine: "codex" }] },
+        ],
+      });
+      const box = (i: number) => (teams.el.querySelectorAll(".cw-box")[i] as HTMLElement).style;
+      const rows = aw.crew({ layout: "rows", groups: [{ name: "Crew", host: { mascot: "ducky" }, members: [{ mascot: "mona" }, { engine: "claude" }] }, { name: "New", members: [{ mascot: "ducky" }] }] });
       const progress: number[] = [];
       const seen: string[] = [];
       const hist = aw.history({
@@ -2262,10 +2274,20 @@ test.describe("reusable runtime", () => {
         people,
         rand,
         crew: {
-          boxes: [...crew.el.querySelectorAll(".cw-box b")].map(e => e.textContent).join(),
+          boxes: [...crew.el.querySelectorAll(".cw-box > b")].map(e => e.textContent).join(),
           labels: [...crew.el.querySelectorAll(".cw-l b")].map(e => e.textContent).join(),
           srcs: [...crew.el.querySelectorAll("img")].map(e => e.getAttribute("src")).join(),
           engines: crew.el.querySelectorAll(".cw-face.eng").length,
+        },
+        teams: {
+          boxes: teams.el.querySelectorAll(".cw-box").length,
+          stacked: box(1).left === box(2).left && box(1).top !== box(2).top && box(0).left !== box(1).left,
+          hosts: [...teams.el.querySelectorAll(".cw-host")].map(e => e.textContent).join(),
+          key: [...teams.el.querySelectorAll(".cw-key span")].map(e => e.textContent).join(),
+          multi: (teams.el.querySelector(".cw-b") as HTMLElement).style.getPropertyValue("--ring").includes("#4493f8"),
+          rows: [...rows.el.querySelectorAll(".cw-tag")].map(e => e.textContent).join("|"),
+          rowBubbles: rows.el.querySelectorAll(".cw-b").length,
+          rowBoxes: rows.el.querySelectorAll(".cw-box").length,
         },
         hist: { start, first, keys, atEnd, play, all, label: hist.el.getAttribute("aria-label"), who: hist.el.querySelector(".hs-who")?.textContent, rising: progress[0] === 0 && Math.max(...progress) === 1 },
         grid,
@@ -2279,12 +2301,14 @@ test.describe("reusable runtime", () => {
           start: throws(() => aw.activity({ start: "someday", counts: [1] })),
           date: throws(() => act.show("someday")),
           mascot: throws(() => aw.who({ mascot: "octocat" })),
+          crew: throws(() => aw.crew({ groups: [] })),
         },
       };
     });
     expect(got.people).toEqual({ mode: "mascots", login: { kind: "mascot", mascot: "mona", label: "Mona", sub: "maintainer", src: "assets/avatars/mona.jpg" }, alt: "ducky", engine: "engine" });
     expect(got.rand).toBe(true);
     expect(got.crew).toEqual({ boxes: "Core,Agents", labels: "Mona,Ducky,Claude", srcs: "assets/avatars/mona.jpg,assets/avatars/ducky.jpg", engines: 1 });
+    expect(got.teams).toEqual({ boxes: 3, stacked: true, hosts: "Hosted byMona,Run byCopilot", key: "docs,cli", multi: true, rows: "Crew2Hosted byDucky|New1", rowBubbles: 3, rowBoxes: 0 });
     expect(got.hist.start).toEqual({ at: -1, stops: 4, on: 0 });
     expect(got.hist.first).toEqual({ at: 0, on: 1, seen: "A" });
     expect(got.hist.keys).toEqual({ home: false, p: false, ctrlA: false, dot: true });
@@ -2303,6 +2327,7 @@ test.describe("reusable runtime", () => {
       start: 'CracktroDeck.aw.activity: invalid start "someday"',
       date: 'CracktroDeck.aw.activity: invalid date "someday"',
       mascot: expect.stringContaining('unknown mascot "octocat"'),
+      crew: "CracktroDeck.aw.crew: no groups",
     });
     expect(requests.filter(p => p.endsWith(".png") && !p.includes("/assets/avatars/"))).toEqual([]);
     expect(errors).toEqual([]);

@@ -49,6 +49,25 @@ This is a shared configuration file.`
 	// indicates that the file was processed successfully
 }
 
+func TestExpandIncludesWithSeparatedToolsAndMCPServers(t *testing.T) {
+	dir := t.TempDir()
+	include := filepath.Join(dir, "shared.md")
+	if err := os.WriteFile(include, []byte("---\nmcp-servers:\n  lsp:\n    url: https://example.com/mcp\n---\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	tools, servers, _, err := ExpandIncludesWithSeparatedToolsAndMCPServers("@include shared.md\n", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tools != "{}" {
+		t.Errorf("tools = %s, want empty object", tools)
+	}
+	if !strings.Contains(servers, `"lsp"`) || !strings.Contains(servers, "https://example.com/mcp") {
+		t.Errorf("MCP servers = %s, want included lsp server", servers)
+	}
+}
+
 // TestProcessIncludedFileWithOnlyNameAndDescription verifies that files with only
 // name and description fields (and no other fields) are processed without warnings
 func TestProcessIncludedFileWithOnlyNameAndDescription(t *testing.T) {

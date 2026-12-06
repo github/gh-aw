@@ -166,6 +166,18 @@ func TestCollectDockerImages_StoresInWorkflowData(t *testing.T) {
 	assert.Len(t, workflowData.DockerImagePins, len(workflowData.DockerImages), "pin count should match image count")
 }
 
+func TestCollectDockerImages_StructuralDiffAddsAnalysisImage(t *testing.T) {
+	workflowData := &WorkflowData{LSPStructuralDiffs: true}
+
+	images := collectDockerImages(map[string]any{}, workflowData, ActionModeRelease)
+
+	assert.Contains(t, images, isolatedLSPImage)
+	assert.Contains(t, workflowData.DockerImagePins, GHAWManifestContainer{
+		Image:       "node:24-bookworm-slim",
+		PinnedImage: isolatedLSPImage,
+	})
+}
+
 // TestCollectDockerImages_SandboxAgentImagesAndProjectMappings verifies that the
 // closed AWF manifest is authoritative while project container_pins continue to
 // transform non-AWF workflow containers.
