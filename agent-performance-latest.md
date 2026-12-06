@@ -1,4 +1,14 @@
-# Agent Performance Analyzer - Latest Run (2026-12-05)
+# Agent Performance Analyzer - Latest Run (2026-12-06)
+
+## 2026-12-06 run (published: weekly discussion "Agent Performance Report - Week of 2026-12-06"; 1 issue, aw_vrc01 for VRC prompt quality; both accepted for downstream application)
+- Data basis: `metrics/latest.json` (2026-12-06T03:03Z). Run counts are complete for the 24h API window (1,198 executed, 85.7% success). Logs are partial (32 batches hit the deadline). Quality and engagement are null, so no quality score. 9-day pooled rates use `metrics/daily/` 11-26 to 12-06.
+- Bottom 10 (24h, executed >= 3): eslint-monster 0/6; eslint-refiner 0/6; visual-regression-checker 1/7 (9-day 12/27); auto-triage-issues 2/7 (9-day 78/109); ai-moderator 56/72; mattpocock 54/65; code-scanning-dispatcher 5/6; daily-go-test-parallelizer 10/12; pr-specification-reviewer 98/113; test-quality-sentinel 60/67.
+- Verdicts: Matt Pocock KEEP (9-day 91.3%; Completion Contract L85, Success Criteria L97, Investigation Budget L107 exist; the 11-22 REDESIGN verdict is superseded). Impeccable insufficient data (6/6 over 9 days, 0 runs in 24h, path-gated; no redesign or deprecation call). Design Decision Gate KEEP (9-day 92.7%).
+- Trackers (issue_read): #84346 OPEN (eslint group); #83741 OPEN (auto-triage); #84840 CLOSED not_planned 12-06T12:41Z, so the WH 12-06 "open" listing is stale; #84823, #84843, #84814 CLOSED; #83577 CLOSED 12-05; #84487 CLOSED 12-06T01:06Z.
+- Pattern labels (judgment from rates; run-level variance not checked): inconsistency candidates auto-triage-issues, ai-moderator, visual-regression-checker. Output counts are null, so over- and under-creation cannot be assessed.
+- Actions (accepted for downstream application, not separately verified on GitHub): weekly discussion; VRC prompt-quality issue (aw_vrc01).
+- Next run: check whether aw_vrc01 was created and whether the VRC rate moved; note the count of VRC runs since 12-06.
+- Open: maintainer decision on `expires: 1d` for WH trackers (recommended 09-21 and 11-14). Token outliers (24h): daily-go-test-parallelizer ~1.5M per run; auto-triage-issues ~448K per run; ponytail-reviewer ~190K per run.
 
 ## 2026-12-05 run (noop)
 - Data basis: `metrics/latest.json` (2026-12-05T03:01Z), `collection_status: partial` (22.7 of 24 h). The snapshot has no quality score, so the ranking uses executed-run success rate (25 workflows with executed >= 3). Output-quality sampling was not done. Live reads were integrity-filtered (ai-moderator title search 10 of 10 removed; Matt Pocock search 6 of 6 removed), so absence of trackers is inconclusive.

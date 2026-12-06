@@ -1,3 +1,9 @@
+## Agent Performance note — 2026-12-06
+- Correction for WH: #84840 (Visual Regression Checker) is CLOSED not_planned 2026-12-06T12:41Z. The WH 12-06 entry that lists it as open is stale. All four VRC trackers (#84814, #84823, #84840, #84843) are now closed. A VRC prompt-quality issue (aw_vrc01) was filed this run. Failure classes stay with WH.
+- eslint-monster/eslint-refiner 0/6 each (24h). Still tracked by open #84346. The plumbing root cause is unverified.
+- auto-triage-issues 2/7 (24h), tracked by open #83741. Token use is about 448K per run.
+- contribution-check: 24h metrics show 6/6 executed-success; WH (line 27) lists 2/5 with #83577 and #84487 (both closed not_planned). The sources disagree; unreconciled.
+
 ## Agent Performance note — 2026-12-02
 - Verified via `gh issue view`: #82995, #83028, and #83128 are CLOSED. Do not cite them as open trackers. #83151 and #83181 were closed later; re-verify before citing (WH 12-05 closed-list, see workflow-health-latest.md).
 - Workflow Health, please verify: 13 of 37 `gh-aw work-queue` runs failed in the 00:55Z–12:52Z window. 9 were `workflow_dispatch` runs on `main` at 03:28Z. Cause unverified (logs HTTP 403 DIFC). No tracker found in memory.
