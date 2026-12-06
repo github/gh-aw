@@ -19,9 +19,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const sessionTestHeader = `{"type":"session.format","data":{"version":1},"provenance":{"component":"collector"}}` + "\n"
-const sessionTestAgentEvent = `{"type":"assistant.message","data":{"content":"Session download works.\n"},"timestamp":"2026-10-02T00:00:01Z","id":"native-1","provenance":{"component":"agent","phase":"agent","path":"agent-session.jsonl","index":0}}` + "\n"
-
 func writeSessionTestFile(t *testing.T, root, name, content string) {
 	t.Helper()
 	file := filepath.Join(root, name)
@@ -115,6 +112,24 @@ func TestSessionsDownloadUsageFirst(t *testing.T) {
 	require.NotContains(t, string(commands), "--name agent")
 }
 
+func TestSessionsDownloadVerifiesPublishedCheckpoint(t *testing.T) {
+	content := checkpointSessionForTest(sessionTestHeader + sessionTestAgentEvent)
+	installSessionTestGH(t, map[string]map[string]string{"usage": {"aw_session.jsonl": content}})
+	output, err := executeSessionTestCommand(t, "123", "--repo", "owner/repo")
+	require.NoError(t, err)
+	require.Equal(t, content, output)
+
+	tampered := strings.Replace(content, "Session download works.", "edited content", 1)
+	installSessionTestGH(t, map[string]map[string]string{"usage": {"aw_session.jsonl": tampered}})
+	_, err = executeSessionTestCommand(t, "123", "--repo", "owner/repo")
+	require.ErrorContains(t, err, "checkpoint digest does not match")
+
+	whitespaceTampered := strings.Replace(content, `"type":"assistant.message"`, ` "type":"assistant.message"`, 1)
+	installSessionTestGH(t, map[string]map[string]string{"usage": {"aw_session.jsonl": whitespaceTampered}})
+	_, err = executeSessionTestCommand(t, "123", "--repo", "owner/repo")
+	require.ErrorContains(t, err, "checkpoint digest does not match")
+}
+
 func TestLoadGraderRunPayloadDownloadsUnifiedSession(t *testing.T) {
 	for _, artifact := range []string{"usage", "called-usage"} {
 		t.Run(artifact, func(t *testing.T) {
@@ -166,7 +181,20 @@ func TestSessionsDownloadNormalizesPublishedPiObservations(t *testing.T) {
 				require.NoError(t, validateSessionJSONL([]byte(output)))
 				require.Contains(t, output, `"usageSnapshot":{"input":0,"output":2}`)
 				require.Contains(t, output, `"input":false,"output":0`)
-				require.Contains(t, output, `"id":"snapshot","timestamp":0`)
+				var snapshotTimestamp json.RawMessage
+				for line := range strings.SplitSeq(strings.TrimSpace(output), "\n") {
+					var event struct {
+						Type      string          `json:"type"`
+						ID        string          `json:"id"`
+						Timestamp json.RawMessage `json:"timestamp"`
+					}
+					require.NoError(t, json.Unmarshal([]byte(line), &event))
+					if event.Type == "session.info" && event.ID == "snapshot" {
+						snapshotTimestamp = event.Timestamp
+						break
+					}
+				}
+				require.JSONEq(t, "0", string(snapshotTimestamp), "session.info snapshot timestamp")
 				require.Contains(t, output, `"numTurns":1`)
 			} else {
 				require.Contains(t, output, "Chronological trace")
@@ -535,6 +563,33 @@ func TestValidateSessionJSONL(t *testing.T) {
 			}
 		})
 	}
+	validCheckpoint := checkpointSessionForTest(sessionTestHeader + sessionTestAgentEvent)
+	require.NoError(t, validateSessionJSONL([]byte(validCheckpoint)))
+	tamperedCheckpoint := strings.Replace(validCheckpoint, "Session download works.", "edited content", 1)
+	require.ErrorContains(t, validateSessionJSONL([]byte(tamperedCheckpoint)), "checkpoint digest does not match")
+}
+
+func TestVerifyUnifiedSessionCheckpointFixedVector(t *testing.T) {
+	prefix := `{"type":"session.format","data":{"version":1},"provenance":{"component":"collector","phase":"conclusion","path":"usage/aw_session.jsonl","index":0}}` + "\n"
+	checkpoint := `{"type":"session.checkpoint","data":{"algorithm":"sha256","digest":"59ba76261e0d5232084d7f2801a7f4961e32a4f1b2eb71fd710d66c80bcef490","eventCount":1,"version":1},"provenance":{"component":"collector","phase":"conclusion","path":"usage/aw_session.jsonl","index":1}}` + "\n"
+	hasCheckpoint, err := verifyUnifiedSessionCheckpoint([]byte(prefix + checkpoint))
+	require.NoError(t, err)
+	require.True(t, hasCheckpoint)
+
+	for _, malformed := range []string{
+		strings.Replace(checkpoint, `"type":"session.checkpoint"`, `"type":"session.checkpoint","type":"vendor.extension"`, 1),
+		strings.Replace(checkpoint, `"type":"session.checkpoint"`, `"type":"session.checkpoint","\u0074ype":"vendor.extension"`, 1),
+	} {
+		_, err := verifyUnifiedSessionCheckpoint([]byte(prefix + malformed))
+		require.ErrorContains(t, err, "duplicate type")
+	}
+
+	legacyAgy := `{"type":"session.checkpoint","data":{"step_type":"checkpoint","step_index":1},"provenance":{"component":"agent","phase":"agent","path":"agent-stdio.log","index":0}}` + "\n"
+	hasCheckpoint, err = verifyUnifiedSessionCheckpoint([]byte(prefix + legacyAgy))
+	require.NoError(t, err)
+	require.False(t, hasCheckpoint)
+	_, hasCheckpoint = sessionCheckpointPrefix([]byte(prefix + legacyAgy))
+	require.False(t, hasCheckpoint)
 }
 
 func requireSessionTestNode(t *testing.T) {

@@ -2415,7 +2415,7 @@ OIDC, credentials, broker, short-lived, secrets, identity, show evidence
 - And what does the job get back once it checks out?
 - A short-lived credential, so no long-lived secret has to be stored in the repository.
 
-### Agentic SBOM {#agentic-sbom}
+### SBOM and AgBOM {#agentic-sbom}
 
 #### Notes
 
@@ -2423,18 +2423,28 @@ illustrative
 
 #### Summary
 
-Opt-in CycloneDX workflow SBOMs bound to each lock file and per-run operational BOMs inventory the actions, containers, engines, skills and MCP servers agents run with, giving evidence for NIST SSDF provenance tasks without claiming conformance.
+An opt-in CycloneDX 1.7 workflow SBOM bound to each compiled lock lists what agents declare, and a full single-run audit exports a native ACS Inspect AgBOM of what one run used, linked to the SBOM of the historical lock that ran, never the current checkout. Read together they expose the gap between declared and used components as NIST SSDF evidence, with session checkpoints showing integrity rather than identity and no ACS or SSDF conformance claim.
 
 #### Keywords
 
-SBOM, OBOM, CycloneDX, SSDF, NIST SP 800-218, provenance, supply chain, compliance, BOM-Link, audit, software bill of materials, attestation, show evidence
+SBOM, OBOM, AgBOM, CycloneDX, ACS, Agent Control Standard, ACS Inspect, run.obom.agbom.json, lock.cdx.json, gh aw compile --sbom, gh aw audit, declared vs used, least privilege, unused MCP tools, historical lock, sbom_ref, BOM-Link, lock_sha256, x-gh-aw.usage, SSDF, NIST SP 800-218, provenance, supply chain, compliance, UAS checkpoint, integrity, software bill of materials, agent bill of materials, unit chart, show evidence
 
 #### Captions
 
-- Compliance teams keep asking one question: what exactly did the agent run with?
-- Compile with the SBOM flag and you get a CycloneDX bill of materials beside each lock file: actions, containers, engine, skills and MCP servers, bound to that lock's hash.
-- And after a run, can you see what was actually used?
-- Audit writes an operational bill of materials from the run's evidence, linked back to the workflow's. Together they give evidence for the NIST secure development framework, not a conformance claim.
+- Compile with the SBOM flag and every lock gets a CycloneDX bill of materials: one cell per action, container, engine, MCP server, tool and skill it declares, bound to that lock's hash.
+- Anything the compiler cannot resolve stays marked as unknown, never guessed.
+- But which of those did the agent actually use, on the lock that really ran?
+- A full audit of one run exports an ACS Inspect agent bill of materials, linked to that historical lock's SBOM when recoverable, and marks what the run used: here only 3 of 12 declared MCP tools. Its session checkpoint shows integrity, not identity, and none of it claims ACS or SSDF conformance.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: part-to-whole, comparison
+narrative-pattern: contrast, reveal
+techniques: unit-chart, timeline
+composition: superposed
+animation: staged-transition
+devices: annotation, direct-labels, highlight, evidence-drill
 
 ### Push SDLC {#push-sdlc}
 

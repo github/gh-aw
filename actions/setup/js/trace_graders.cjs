@@ -1,6 +1,7 @@
 // @ts-check
 
 const { createSessionLookups, stableStringify, isRecord } = require("./grader_session.cjs");
+const { isCollectorSessionCheckpoint, migrateLegacyAgyCheckpointEvent } = require("./session_checkpoint.cjs");
 const { TRAJECTORY_GRADERS } = require("./trajectory_graders.cjs");
 const { analyzeRequestEvidence } = require("./request_evidence_graders.cjs");
 const { analyzeRetryEvidence } = require("./retry_evidence_graders.cjs");
@@ -242,6 +243,7 @@ function withDefaultGraders(graders) {
 function computeGraders(session, graders = []) {
   const manifest = { version: GRADER_VERSION, graders: withDefaultGraders(graders) };
   const lookups = createSessionLookups(session);
+  session = session.filter(event => !isCollectorSessionCheckpoint(event)).map(migrateLegacyAgyCheckpointEvent);
   const results = manifest.graders.filter(grader => grader.enabled).map(grader => runBuiltinGrader(grader.id, session, grader, lookups));
   return { manifest, output: buildGraderOutput(results, lookups) };
 }

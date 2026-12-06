@@ -31,7 +31,8 @@ import "embed"
 //go:embed js/subagent_session_render.cjs
 //go:embed js/gemini_session.cjs
 //go:embed js/langgraph_session.cjs
-//go:embed js/pi_session.cjs js/pi_context.cjs js/pi_session_redaction.cjs js/session_artifact.cjs
+//go:embed js/pi_session.cjs js/pi_context.cjs js/pi_session_redaction.cjs js/session_artifact.cjs js/session_checkpoint.cjs
+//go:embed js/canonical_session_json.cjs
 //go:embed js/log_parser_bootstrap.cjs js/log_parser_format.cjs js/log_parser_shared.cjs
 //go:embed js/sanitized_logging.cjs
 //go:embed js/protected_command_output.cjs

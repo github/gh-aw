@@ -45,12 +45,20 @@ const LOOPBACK_HOST = "127.0.0.1";
 const DOCKER_BRIDGE_INTERFACE = "docker0";
 
 /**
- * Bridged clients resolve host.docker.internal to Docker's host-gateway, the
- * docker0 address. Listen there and on loopback, never on LAN/public interfaces.
+ * Bridged clients resolve host.docker.internal to Docker's host-gateway. Listen
+ * there and on loopback, never on LAN/public interfaces.
  * @param {NodeJS.Dict<os.NetworkInterfaceInfo[]>} [interfaces]
+ * @param {string} [bridgeGateway]
  * @returns {string[]}
  */
-function resolveListenHosts(interfaces = os.networkInterfaces()) {
+function resolveListenHosts(interfaces = os.networkInterfaces(), bridgeGateway = process.env.GH_AW_MCP_SCRIPTS_DOCKER_GATEWAY) {
+  if (bridgeGateway !== undefined) {
+    if (!net.isIPv4(bridgeGateway) || bridgeGateway.startsWith("127.") || bridgeGateway === "0.0.0.0") {
+      throw new Error(`${ERR_CONFIG}: Docker bridge gateway must be a non-loopback, concrete IPv4 address`);
+    }
+    return [LOOPBACK_HOST, bridgeGateway];
+  }
+
   const bridgeHosts = (interfaces[DOCKER_BRIDGE_INTERFACE] || []).filter(info => info.family === "IPv4" && !info.internal).map(info => info.address);
   return [LOOPBACK_HOST, ...new Set(bridgeHosts.filter(host => host !== LOOPBACK_HOST))];
 }

@@ -10,7 +10,7 @@ sidebar:
 **Version**: 0.1.0  
 **Status**: Working Draft  
 **Date**: 2026-05-10  
-**Last Updated**: 2026-11-30<br>
+**Last Updated**: 2026-12-06<br>
 **Editors**: GitHub gh-aw Team
 
 ---
@@ -350,6 +350,10 @@ Every invocation (scheduled, manual, or ad hoc) **MUST** attempt to refresh the 
 4. The workflow **SHOULD** open or update a tracking issue when canonical source unavailability persists from one daily scheduled cron invocation through the next. Manual reruns and ad hoc invocations still perform the refresh and freshness checks above, but do not advance this consecutive-scheduled-run threshold. This persistence threshold applies only to unavailable-source reporting; the daily cadence in §7.4 applies to the full drift check. (T-DR-SAFE-004; see the [fixture index](awf-config-sources-compliance/README.md#safeguards-conformance-tests))
 
 ## Change Log
+
+### 2026-12-06
+
+- Reconciled the Last Updated date with this specification review.
 
 ### 2026-11-17
 

@@ -891,6 +891,8 @@ export interface WorkflowInfoData {
   cliVersion?: JsonValue;
   awfVersion?: JsonValue;
   mcpgVersion?: JsonValue;
+  cacheMemory?: true;
+  subagentModels?: { name: string; model?: string }[];
   model?: JsonValue;
   requestedModel?: JsonValue;
   fallbackModel?: JsonValue;
@@ -1007,6 +1009,19 @@ export interface RuntimeContainerData {
   evidenceIntegrity?: "unverified";
 }
 
+export interface McpInventoryData {
+  runId: string;
+  runAttempt: string;
+  servers: {
+    name: string;
+    availability: "available" | "unavailable";
+    version?: string;
+    endpoint?: string;
+    toolListComplete?: boolean;
+    tools?: string[];
+  }[];
+}
+
 export interface SkillInventoryData {
   skills: { name: string; source: string; scope: string; digest: string; purpose?: string }[];
 }
@@ -1062,7 +1077,20 @@ export interface CollectionData {
 }
 
 /** Known essential payloads. Unknown native extensions remain open. */
+export interface SessionCheckpointData {
+  algorithm: "sha256";
+  /** @pattern ^[0-9a-f]{64}$(?![\s\S]) */
+  digest: string;
+  eventCount: SessionCount;
+  version: 1;
+}
+
+/** Opaque native checkpoint observation retained from the Agy transcript. */
+export type AgyCheckpointData = Record<string, JsonValue>;
+
 export interface UnifiedSessionEventDataMap {
+  "session.checkpoint": SessionCheckpointData;
+  "agy.checkpoint": AgyCheckpointData;
   "context.coverage": ContextCoverageData;
   "context.inference": ContextInferenceData;
   "history.retrieval": HistoryRetrievalData;
@@ -1082,8 +1110,8 @@ export interface UnifiedSessionEventDataMap {
   "skill.context_delivered_ref": { interactionId?: JsonValue; source?: JsonValue; contentId?: JsonValue };
   "session.format": SessionFileFormatData;
   "agent.execution": AgentExecutionData;
-  "session.init": Pick<SessionInitData, "sourceEngine" | "agentVersion" | "provider" | "model" | "sessionId" | "cwd" | "reasoningEffort"> & UnifiedSessionContextData;
-  "session.start": Pick<SessionInitData, "sourceEngine" | "agentVersion" | "provider" | "model" | "sessionId" | "cwd" | "reasoningEffort"> & UnifiedSessionContextData;
+  "session.init": Pick<SessionInitData, "sourceEngine" | "agentVersion" | "provider" | "model" | "sessionId" | "cwd" | "reasoningEffort"> & UnifiedSessionContextData & { availableTools?: string[] };
+  "session.start": Pick<SessionInitData, "sourceEngine" | "agentVersion" | "provider" | "model" | "sessionId" | "cwd" | "reasoningEffort"> & UnifiedSessionContextData & { availableTools?: string[] };
   "session.error": {
     error?: JsonValue;
     message?: JsonValue;
@@ -1202,6 +1230,7 @@ export interface UnifiedSessionEventDataMap {
   "mcp.tool_call": McpObservationData;
   "mcp.event": RuntimeObservationData & { serverName?: JsonValue };
   "mcp.configuration": McpConfigurationData;
+  "mcp.inventory": McpInventoryData;
   "runtime.container": RuntimeContainerData;
   "firewall.http_access": FirewallAccessData;
   "firewall.token_usage": UsageReportData;

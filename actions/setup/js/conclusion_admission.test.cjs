@@ -21,8 +21,13 @@ const base = {
 const jwt = () => `synthetic.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 300 })).toString("base64url")}.signature`;
 const oidc = () => Response.json({ value: jwt() });
 const accepted = () => new Response(null, { status: 202 });
-const compactSession = '{"type":"session.format","data":{"version":1}}\n{"type":"usage.report","data":{"aic":2,"usage":{"inputTokens":10,"outputTokens":3}}}\n';
-const session = compactSession + '{"type":"assistant.message","data":{"content":"done\\nwith Unicode: 🦊"}}\n';
+const compactSession = '{"data":{"version":1},"type":"session.format"}\n{"data":{"aic":2,"usage":{"inputTokens":10,"outputTokens":3}},"type":"usage.report"}\n';
+const session = [
+  '{"type":"session.format","data":{"version":1}}',
+  '{"type":"usage.report","data":{"aic":2,"usage":{"inputTokens":10,"outputTokens":3}}}',
+  '{"type":"assistant.message","data":{"content":"done\\nwith Unicode: 🦊"}}',
+  "",
+].join("\n");
 
 describe("admission conclusion notification", () => {
   let directory;

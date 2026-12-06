@@ -7,6 +7,37 @@ const { COPILOT_WORKFLOW_EVENT_FIELDS } = require("./copilot_workflow_events.cjs
 const { DYNAMIC_WORKFLOW_EVENT_TYPES } = require("./dynamic_workflow_session.cjs");
 const { isTokenCount, sessionContext } = require("./agent_session.cjs");
 const { normalizeMcpConfigurationData } = require("./mcp_configuration.cjs");
+
+/** @param {unknown} value @returns {value is string} */
+function isInventoryIdentifier(value) {
+  return typeof value === "string" && value.length <= 200 && /^[a-zA-Z0-9][a-zA-Z0-9_.:+/@-]*$(?![\s\S])/.test(value);
+}
+
+/** @param {unknown} value @returns {import("./types/unified_session").McpInventoryData | undefined} */
+function normalizeMCPInventory(value) {
+  if (!value || typeof value !== "object" || !("runId" in value) || !("runAttempt" in value) || !("servers" in value)) return undefined;
+  const { runId, runAttempt, servers } = value;
+  if (typeof runId !== "string" || !/^[1-9]\d{0,19}$(?![\s\S])/.test(runId) || typeof runAttempt !== "string" || !/^[1-9]\d{0,19}$(?![\s\S])/.test(runAttempt) || !Array.isArray(servers)) return undefined;
+  /** @type {import("./types/unified_session").McpInventoryData["servers"]} */
+  const projected = [];
+  for (const server of servers.slice(0, 1000)) {
+    if (!server || typeof server.name !== "string" || !/^[A-Za-z0-9_-]{1,100}$(?![\s\S])/.test(server.name)) continue;
+    if (server.availability === "unavailable") {
+      projected.push({ name: server.name, availability: "unavailable" });
+    } else if (server.availability === "available" && Array.isArray(server.tools)) {
+      const tools = [...new Set(server.tools.slice(0, 10000).filter(isInventoryIdentifier))].sort();
+      projected.push({
+        name: server.name,
+        availability: "available",
+        ...(isInventoryIdentifier(server.version) ? { version: server.version } : {}),
+        ...(server.endpoint === `urn:gh-aw:mcp-gateway:${server.name}` ? { endpoint: server.endpoint } : {}),
+        toolListComplete: server.toolListComplete === true && tools.length === server.tools.length,
+        tools,
+      });
+    }
+  }
+  return { runId, runAttempt, servers: projected };
+}
 const { ERR_VALIDATION } = require("./error_codes.cjs");
 const { getMcpRateLimitHint, getRpcRateLimitHint } = require("./mcp_rate_limit.cjs");
 const { redactWebhookPayloads } = require("./webhook_context.cjs");
@@ -258,6 +289,7 @@ const EVENT_FIELDS = {
   "durable.restore": { engine: ["engine"], storage: ["storage"], runId: ["runId"], runAttempt: ["runAttempt"], status: ["status"], parentRunId: ["parentRunId"], artifactId: ["artifactId"] },
   "durable.session": { engine: ["engine"], storage: ["storage"], runId: ["runId"], runAttempt: ["runAttempt"], status: ["status"], parentRunId: ["parentRunId"], sessionId: ["sessionId"] },
   "model.inventory": {},
+  "mcp.inventory": {},
   "plugin.installation": {
     plugin: ["plugin"],
     repository: ["repository"],
@@ -903,6 +935,16 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     for (const field of ["agentVersion", "provider"]) {
       if (typeof data[field] !== "string") delete data[field];
     }
+    if (Array.isArray(source.tools)) {
+      data.availableTools = [...new Set(source.tools.slice(0, 10000).filter(isInventoryIdentifier))].sort();
+    } else if (Array.isArray(source.availableTools)) {
+      data.availableTools = [...new Set(source.availableTools.slice(0, 10000).filter(isInventoryIdentifier))].sort();
+    }
+  }
+  if (event.type === "mcp.inventory") {
+    const inventory = normalizeMCPInventory(source);
+    if (!inventory) throw new Error(`${ERR_VALIDATION}: Invalid MCP inventory snapshot`);
+    Object.assign(data, inventory);
   }
   if (event.type === "harness.decision") {
     const decision = normalizeHarnessDecisionData(source);
@@ -966,6 +1008,14 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
   }
   if (event.type === "workflow.info") {
     if (data.systemPromptMode !== "eager" && data.systemPromptMode !== "lazy") delete data.systemPromptMode;
+    if (source.cache_memory === true || source.cacheMemory === true) data.cacheMemory = true;
+    const peers = source.sub_agent_models ?? source.subagentModels;
+    if (Array.isArray(peers)) {
+      data.subagentModels = peers.slice(0, 1000).flatMap(peer => {
+        if (!peer || !isInventoryIdentifier(peer.name)) return [];
+        return [{ name: peer.name, ...(isInventoryIdentifier(peer.model) ? { model: peer.model } : {}) }];
+      });
+    }
     if (Object.hasOwn(data, "engineHarness") && !normalizeEngineHarness(data.engineHarness)) delete data.engineHarness;
     if (Object.hasOwn(data, "workflowSha") && !(typeof data.workflowSha === "string" && [40, 64].includes(data.workflowSha.length) && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(data.workflowSha))) delete data.workflowSha;
     const environment = source.executionEnvironment ?? source.execution_environment;
@@ -1148,4 +1198,4 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
   };
 }
 
-module.exports = { normalizeUnifiedSessionEvent, normalizeModelInventoryData, evalResultRunId, azureBrokerEvent, hasUnifiedSessionPayload };
+module.exports = { normalizeUnifiedSessionEvent, normalizeModelInventoryData, normalizeMCPInventory, evalResultRunId, azureBrokerEvent, hasUnifiedSessionPayload };

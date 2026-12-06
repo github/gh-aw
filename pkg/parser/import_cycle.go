@@ -4,9 +4,10 @@
 package parser
 
 import (
+	"slices"
+
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
-	"slices"
 )
 
 // findCyclePath uses DFS to find a complete cycle path in the dependency graph.

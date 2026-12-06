@@ -7,6 +7,15 @@ import { normalizeUnifiedSessionEvent } from "./unified_session_payload.cjs";
 import { writeUnifiedSession } from "./unified_session.cjs";
 import { generatePlainTextSummary, generateCopilotCliStyleSummary, generateConversationMarkdown } from "./log_parser_shared.cjs";
 import { validateSession } from "./scripts/validate_session.cjs";
+import { serializeSessionArtifact } from "./session_artifact.cjs";
+
+const expectPersistedSession = (content, activity) => {
+  const records = content.trimEnd().split("\n").map(JSON.parse);
+  const expectedActivity = serializeSessionArtifact(activity).trimEnd().split("\n").map(JSON.parse);
+  expect(records.slice(0, -1)).toEqual(expectedActivity);
+  expect(records.at(-1)).toMatchObject({ type: "session.checkpoint", data: { eventCount: activity.length }, provenance: { component: "collector" } });
+  expect(validateSession(content)).toBe(records.length);
+};
 
 describe("Privacy-preserving MCP configuration", () => {
   let root;
@@ -79,7 +88,7 @@ describe("Privacy-preserving MCP configuration", () => {
     ]);
     const persisted = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
     expect(persisted).not.toContain("PRIVATE_");
-    expect(validateSession(persisted)).toBe(events.length);
+    expectPersistedSession(persisted, events);
     expect(writeUnifiedSession({ rootDir: root })).toEqual(events);
     for (const render of [generatePlainTextSummary, generateCopilotCliStyleSummary, generateConversationMarkdown]) {
       const result = render(events);
