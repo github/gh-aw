@@ -2331,7 +2331,7 @@ policy, variables, organization, protected environments, defaults, admins, show 
 - And who actually enforces those rules once they are set?
 - GitHub controls do, such as protected environments, the same tools admins already trust.
 
-### One compile points every pin at infrastructure you own {#operator-owned-infrastructure}
+### Every job runs on your runners, and the compiler enforces it {#operator-owned-infrastructure}
 
 #### Notes
 
@@ -2339,24 +2339,24 @@ illustrative
 
 #### Summary
 
-In an air-gapped network every public action or image pin in a lock file is unreachable; aw.json prefixes and container pins make gh aw compile rewrite them to the operator's mirror and registry, so self-hosted Linux runners fetch nothing public, while the operator keeps the mirrors, digests and recompiles.
+Self-hosted runners are first class: runs-on moves only the agent job, require_self_hosted_runners in aw.json makes gh aw compile fail until every generated job selects a self-hosted runner, and runs-on-slim plus a detection runner move the rest; rootless installs, ARC with Docker-in-Docker, automatic Node setup and air-gapped mirrors are built in, while Linux hosts and their isolation stay the operator's.
 
 #### Keywords
 
-self-hosted runners, Kubernetes, ARC, Docker-in-Docker, DinD, air-gapped, on-prem, mirror, registry, aw.json, action_pin_prefixes, action_pins, container_pins, lock file, gh aw compile, supply chain, show evidence
+self-hosted runners, first-class support, runs-on, runs-on-slim, require_self_hosted_runners, --require-self-hosted-runners, enforcement, runner groups, framework jobs, threat detection, safe-outputs, aw.json, gh aw compile, Kubernetes, Actions Runner Controller, ARC, Docker-in-Docker, DinD, rootless, actions/setup-node, air-gapped, on-prem, action_pin_prefixes, container_pins, host isolation, show evidence
 
 #### Captions
 
-- Air-gapped runners cannot reach GitHub dot com or public registries, so every public pin in a lock file simply fails.
-- One prefix in aw dot json, and gh aw compile rewrites every action pin to your own mirror, at the same commit.
-- And the container images still point outside?
-- Container pins move them to your registry too: zero public references, and the air gap holds. You keep the mirrors in sync and recompile.
+- Point an agentic workflow at your self-hosted runners with runs-on, and only the agent job moves: five generated jobs still run on GitHub-hosted runners.
+- Turn on require self-hosted runners in aw dot json, and the compiler fails, naming every job that would leave your runners.
+- Add runs-on-slim and a detection runner: all six jobs select your runners, and the compile passes.
+- Self-hosted is first class: rootless installs, Actions Runner Controller with Docker-in-Docker, Node set up for you, and air-gapped mirrors. Host isolation stays yours.
 
 #### Visualization
 
 slide-type: diagram
 narrative-pattern: transformation, contrast
-techniques: custom:boundary-rewrite, code-listing
+techniques: custom:job-migration-board, code-listing, big-number
 composition: juxtaposed
 animation: staged-transition
 devices: annotation, highlight, direct-labels, evidence-drill

@@ -4179,20 +4179,26 @@
   .xsv .mrp-t { fill: #f0f6fc; font: 700 36px var(--sans); }
   .xsv .mrp-m { fill: #e6edf3; font: 500 22px var(--mono); }
   .gap .cell.probe rect { stroke: #f0f6fc; stroke-width: 3; }
-  /* --- operator-owned infrastructure: lock pins rewritten from public hosts to your mirror and registry --- */
+  /* --- operator-owned infrastructure: every generated job moves from GitHub-hosted to your self-hosted runners --- */
   .oin { --lg: #79c0ff; }
-  .oin .slide-head h2 { font-size: 84px; }
-  .xsv .oin-c { fill: #e6edf3; font: 500 19px var(--mono); }
-  .xsv .oin-pub { fill: #ffa657; transition: opacity .4s, transform .4s; }
-  .xsv .oin-ln.rw .oin-pub { opacity: .45; text-decoration: line-through; transform: translateY(-22px) scale(.7); }
-  .xsv .oin-mir { fill: #79c0ff; opacity: 0; transition: opacity .3s; }
-  .xsv .oin-ln.rw .oin-mir { opacity: 1; }
-  .xsv .oin-tp, .xsv .oin-tm { transition: opacity .4s; }
-  .xsv .oin-tm, .xsv .oin-ln.rw .oin-tp { opacity: 0; }
-  .xsv .oin-ln.rw .oin-tm { opacity: 1; }
-  .xsv .oin-n { transition: fill .4s; }
+  .oin .slide-head h2 { font-size: 80px; }
+  .xsv .oin-e { fill: #ffa657; font: 500 19px var(--mono); }
+  .xsv .oin-hz { fill: #db6d280a; stroke: #db6d28; stroke-width: 2; stroke-dasharray: 12 10; transition: opacity .5s; }
+  .xsv .oin-hz.empty { opacity: .45; }
   .xsv .oin-wall { fill: #4493f80a; stroke: #4493f8; stroke-width: 2; stroke-dasharray: 12 10; transition: filter .5s; }
   .xsv .oin-wall.hold { stroke-dasharray: none; filter: drop-shadow(0 0 12px #4493f855); }
+  .xsv .oin-job { transition: transform .7s cubic-bezier(.2, .8, .2, 1); }
+  .xsv .oin-job rect { fill: #161b22; stroke: #db6d28; stroke-width: 2; stroke-dasharray: 8 6; transition: stroke .4s, filter .4s; }
+  .xsv .oin-job.yo { transform: translateX(420px); }
+  .xsv .oin-job.yo rect { stroke: #4493f8; stroke-dasharray: none; }
+  .xsv .oin-job.bad rect { filter: drop-shadow(0 0 10px #db6d2899); }
+  .xsv .oin-jn { fill: #e6edf3; font: 600 20px var(--mono); }
+  .xsv .oin-jr { font: 500 17px var(--mono); transition: opacity .4s; }
+  .xsv .oin-ho { fill: #ffa657; }
+  .xsv .oin-yo { fill: #79c0ff; opacity: 0; }
+  .xsv .oin-job.yo .oin-ho { opacity: 0; }
+  .xsv .oin-job.yo .oin-yo { opacity: 1; }
+  .xsv .oin-n { transition: fill .4s; }
   .oin-cap[hidden] { display: none; }
 
   /* --- enterprise ready --- */
@@ -21967,97 +21973,86 @@
     if (s.key === "observability") pushTracingSlide();
   }
 
-  // One compile points every pin at infrastructure you own: an air-gapped runner cannot reach public hosts, so the lock
-  // file's four public pins fail; aw.json prefixes and container pins rewrite them at compile time to your mirror and
-  // registry until zero public references remain, then the operator's duties (same commits, recompile, Linux runners)
+  // Every job runs on your runners, and the compiler enforces it: runs-on alone moves only the agent job, so five
+  // generated jobs stay GitHub-hosted; require_self_hosted_runners fails the compile and names them; runs-on-slim and
+  // the detection runner move all six; then the first-class runner shapes (rootless, ARC DinD, Node, mirrors)
   {
     resetIndex();
     const B = "#79c0ff",
       O = "#ffa657",
-      LAST = 3;
-    // [prefix, public target, mirror target, rewritten at step, y]
-    const PINS = [
-      ["uses: ", "actions/checkout@<sha> # v4", "acme-corp/actions-checkout@<sha> # v4", 1, 330],
-      ["uses: ", "actions/setup-node@<sha> # v4", "acme-corp/actions-setup-node@<sha> # v4", 1, 384],
-      ["image: ", "ghcr.io/octo-org/mcp-server:1.2", "registry.acme.com/mcp-server:1.2@sha256:…", 2, 438],
-      ["image: ", "node:lts-alpine", "registry.acme.com/node:lts-alpine@sha256:…", 2, 492],
+      LAST = 3,
+      SH = "[self-hosted, linux, x64]";
+    // [job, default runner, moved at step]: real gh aw compile output for an issue-triggered workflow with a safe output
+    const JOBS = [
+      ["pre_activation", "ubuntu-slim", 2],
+      ["activation", "ubuntu-slim", 2],
+      ["agent", "ubuntu-latest", 0],
+      ["detection", "ubuntu-latest", 2],
+      ["safe_outputs", "ubuntu-slim", 2],
+      ["conclusion", "ubuntu-slim", 2],
+    ];
+    const SHAPES = [
+      ["runner.installation: rootless", "native Linux without sudo"],
+      ["runner.topology: arc-dind", "ARC with Docker-in-Docker"],
+      ["actions/setup-node", "added for non-standard runners"],
+      ["container_pins · action_pin_prefixes", "air-gapped mirrors"],
     ];
     let g = "";
-    // aw.json: empty, then one prefix rule, then container pins
-    g += `<rect class="card" x="0" y="0" width="820" height="170" rx="14"/><text class="k" x="24" y="34" style="fill:${B}">.github/workflows/aw.json</text>`;
-    g += `<text class="m x" data-s="0" data-e="1" x="24" y="96">{ }  <tspan style="fill:#9198a1">// no substitutions: every pin points at public hosts</tspan></text>`;
-    g += `<text class="m x" data-s="1" x="24" y="76" style="--hc:${B}">"action_pin_prefixes": { "actions/": <tspan style="fill:${B}">"acme-corp/actions-"</tspan> }</text>`;
-    g += `<g class="x" data-s="2" style="--hc:${B}"><text class="m" x="24" y="118">"container_pins": { "node:lts-alpine": { "image":</text><text class="m" x="24" y="148">  <tspan style="fill:${B}">"registry.acme.com/node:lts-alpine"</tspan>, "digest": "sha256:…" }, … }</text></g>`;
-    g += `<g class="x" data-s="1" style="--hc:${B}"><rect x="0" y="186" width="210" height="40" rx="20" fill="${B}1f" stroke="${B}"/><text class="m" x="105" y="212" text-anchor="middle" style="fill:${B}">$ gh aw compile</text><text x="228" y="212">rewrites pins at compile time · bakes them into the lock</text></g>`;
-    // the lock file: each pin keeps its struck public target as a ghost above its rewritten mirror target
-    g += `<rect class="card" x="0" y="244" width="820" height="276" rx="14"/><text class="k" x="24" y="278">illustrative · agent.lock.yml · what the runner fetches</text>`;
-    PINS.forEach(([pre, pub, mir, , y], i) => {
-      g += `<g class="oin-ln" data-pin="${i}"><text class="oin-c oin-pub" x="24" y="${y}" style="transform-origin:24px ${y}px"><tspan style="fill:#9198a1">${pre}</tspan>${xEsc(pub)}</text><text class="oin-c oin-mir" x="24" y="${y}"><tspan style="fill:#9198a1">${pre}</tspan><tspan class="oin-typ"></tspan></text>`;
-      g += `<text class="oin-c oin-tp" x="796" y="${y}" text-anchor="end" style="fill:${O}">✗ public</text><text class="oin-c oin-tm" x="796" y="${y}" text-anchor="end" style="fill:${B}">✓ yours</text></g>`;
+    // the workflow: runs-on first, then the framework and detection runners
+    g += `<rect class="card" x="0" y="0" width="820" height="248" rx="14"/><text class="k" x="24" y="34">illustrative · .github/workflows/triage.md</text>`;
+    g += `<text class="m" x="24" y="78">runs-on: <tspan style="fill:${B}">${SH}</tspan><tspan style="fill:#9198a1">  # agent job</tspan></text>`;
+    g += `<g class="x" data-s="2" style="--hc:${B}"><text class="m" x="24" y="114">runs-on-slim: <tspan style="fill:${B}">${SH}</tspan><tspan style="fill:#9198a1">  # framework jobs</tspan></text><text class="m" x="24" y="150">safe-outputs:</text><text class="m" x="56" y="182">threat-detection:</text><text class="m" x="88" y="214">runs-on: <tspan style="fill:${B}">${SH}</tspan><tspan style="fill:#9198a1">  # detection job</tspan></text></g>`;
+    // the policy: nothing, then enforcement
+    g += `<rect class="card" x="0" y="266" width="820" height="90" rx="14"/><text class="k" x="24" y="298">.github/workflows/aw.json</text>`;
+    g += `<text class="m x" data-s="0" data-e="1" x="24" y="334">{ }  <tspan style="fill:#9198a1">// nothing checks where the other jobs run</tspan></text>`;
+    g += `<text class="m x" data-s="1" x="24" y="334" style="--hc:${B}">{ "require_self_hosted_runners": <tspan style="fill:${B}">true</tspan> }</text>`;
+    // the compiler's verdict
+    g += `<rect class="card" x="0" y="374" width="820" height="326" rx="14"/><text class="k" x="24" y="408">$ gh aw compile</text>`;
+    g += `<g class="x" data-s="0" data-e="1"><text class="m" x="24" y="450" style="fill:${B}">✓ Compiled 1 workflow: 1 succeeded</text><text class="m" x="24" y="482" style="fill:#9198a1"># five jobs quietly stay on GitHub-hosted runners</text></g>`;
+    g += `<g class="x" data-s="1" data-e="2" style="--hc:${O}"><text class="m" x="24" y="450" style="fill:${O}">✗ self-hosted runner enforcement is enabled, but every</text><text class="m" x="48" y="478" style="fill:${O}">generated job must select a self-hosted runner:</text>`;
+    JOBS.filter(j => j[2])
+      .map(j => j.slice(0, 2))
+      .sort(([a], [b]) => a.localeCompare(b))
+      .forEach(([n, r], i) => (g += `<text class="oin-e" x="24" y="${520 + i * 32}">- job "${n}" uses runner labels [${r}]</text>`));
+    g += `</g>`;
+    g += `<g class="x" data-s="2" style="--hc:${B}"><text class="m" x="24" y="450" style="fill:${B}">✓ Compiled 1 workflow: 1 succeeded</text><text class="m" x="24" y="482" style="fill:#9198a1"># every generated job selects a self-hosted runner</text></g>`;
+    g += `<g class="x" data-s="3" style="--hc:${B}"><text class="k" x="24" y="532" style="fill:${B}">first class on your runners</text>`;
+    SHAPES.forEach(([k, v], i) => (g += `<text class="m" x="24" y="${572 + i * 34}"><tspan style="fill:${B}">${k}</tspan></text><text class="m" x="430" y="${572 + i * 34}" style="fill:#9198a1">${v}</text>`));
+    g += `</g>`;
+    // the runner board: GitHub-hosted on the left, your runners on the right; each generated job moves across
+    g += `<rect class="oin-hz" x="880" y="0" width="380" height="500" rx="20"/><text class="k" x="904" y="34" style="fill:${O}">GitHub-hosted</text>`;
+    g += `<rect class="oin-wall" x="1300" y="0" width="400" height="500" rx="20"/><text class="k" x="1324" y="34" style="fill:${B}">your runners</text>`;
+    JOBS.forEach(([n, r], i) => {
+      const y = 58 + i * 72;
+      g += `<g class="oin-job" style="transition-delay:${i * 80}ms"><rect x="892" y="${y}" width="356" height="56" rx="12"/><text class="oin-jn" x="910" y="${y + 35}">${n}</text><text class="oin-jr oin-ho" x="1232" y="${y + 35}" text-anchor="end">✗ ${r}</text><text class="oin-jr oin-yo" x="1232" y="${y + 35}" text-anchor="end">✓ self-hosted</text></g>`;
     });
     // the count that must reach zero
-    g += `<rect class="card oin-cnt" x="0" y="540" width="820" height="160" rx="14"/><text class="big oin-n" x="34" y="656">4</text>`;
-    g += `<text class="t" x="150" y="606">public references in the lock</text><text class="m oin-why" x="150" y="646"></text>`;
-    // the network: an air-gapped boundary around the runner, the mirror and the registry
-    g += `<rect class="oin-wall" x="880" y="0" width="560" height="700" rx="20"/>`;
-    g += `<text class="k x" data-s="0" data-e="2" x="904" y="34" style="fill:${B}">your network · air-gapped</text><text class="k x" data-s="2" x="904" y="34" style="fill:${B};--hc:${B}">✓ your network · nothing leaves</text>`;
-    g += `<text class="k" x="1460" y="350" text-anchor="middle" transform="rotate(-90 1460 350)">air gap</text><text class="k" x="1480" y="34">public internet</text>`;
-    // wires: [id, path, colour, dashed, shown from, ended at]
-    const WIRES = [
-      ["pa", "M1160 320 C1320 320 1320 230 1480 230", O, 1, 0, 1],
-      ["pi", "M1160 384 C1320 384 1320 470 1480 470", O, 1, 0, 2],
-      ["ma", "M1045 290 C1045 160 1100 100 1190 100", B, 0, 1],
-      ["mi", "M1045 414 C1045 540 1100 610 1190 610", B, 0, 2],
-    ];
-    WIRES.forEach(([id, d, c, dash, s, e]) => {
-      g += `<path class="ln${dash ? " dash" : " x"}" data-w="${id}" data-s="${s}"${e === undefined ? "" : ` data-e="${e}"`} d="${d}" style="stroke:${c};--hc:${c}"/>`;
-    });
-    [
-      [232, 1],
-      [468, 2],
-    ].forEach(([y, e]) => {
-      g += `<g data-s="0" data-e="${e}" style="--hc:${O}"><circle cx="1440" cy="${y}" r="17" fill="#0d1117" stroke="${O}" stroke-width="2"/><text x="1440" y="${y + 7}" text-anchor="middle" style="fill:${O};font:700 20px var(--mono)">✗</text></g>`;
-    });
-    g += `<rect class="card" x="930" y="290" width="230" height="124" rx="14" style="stroke:${B}"/><text class="k" x="950" y="324" style="fill:${B}">your runner</text><text class="t" x="950" y="362">self-hosted Linux</text><text class="m" x="950" y="394">or ARC + DinD</text>`;
-    g += `<g class="x" data-s="1" style="--hc:${B}"><rect class="card" x="1190" y="50" width="230" height="100" rx="14" style="stroke:${B}"/><text class="k" x="1206" y="84" style="fill:${B}">action mirror</text><text class="m" x="1206" y="122">acme-corp/actions-*</text></g>`;
-    g += `<g class="x" data-s="2" style="--hc:${B}"><rect class="card" x="1190" y="560" width="230" height="100" rx="14" style="stroke:${B}"/><text class="k" x="1206" y="594" style="fill:${B}">image registry</text><text class="m" x="1206" y="632">registry.acme.com</text></g>`;
-    g += `<rect class="card" x="1480" y="180" width="220" height="100" rx="14"/><text class="k" x="1496" y="214">github.com</text><text class="m" x="1496" y="252">actions/*</text>`;
-    g += `<rect class="card" x="1480" y="420" width="220" height="100" rx="14"/><text class="k" x="1496" y="454">public registries</text><text class="m" x="1496" y="492">ghcr.io · Docker Hub</text>`;
-    // the release: what the operator owns once nothing public is left
-    g += `<g class="x" data-s="3" style="--hc:${B}"><text x="930" y="448" style="fill:${B}">you run it</text><text x="1420" y="180" text-anchor="end" style="fill:${B}">you keep the same commits</text><text x="1420" y="540" text-anchor="end" style="fill:${B}">you approve the digests</text></g>`;
+    g += `<rect class="card" x="880" y="524" width="820" height="176" rx="14"/><text class="big oin-n" x="912" y="650">5</text>`;
+    g += `<text class="t" x="1030" y="598">jobs on GitHub-hosted runners</text><text class="m oin-why" x="1030" y="642"></text>`;
     const svg = xSvg(g);
     svg.classList.add("oin-sv");
     svg.setAttribute("role", "img");
     const ARIA = [
-      "Illustrative. A lock file lists four pins: actions/checkout and actions/setup-node from github.com, and an MCP server image and the node image from public registries. The runner sits inside an air-gapped network, so both public fetches are cut at the boundary: 4 public references, all unreachable.",
-      "aw.json action_pin_prefixes maps actions/ to acme-corp/actions-. gh aw compile rewrites both action pins to acme-corp/actions-checkout and acme-corp/actions-setup-node at the same commit, and the runner fetches them from the mirror inside the network. 2 public references remain.",
-      "container_pins maps each public image to registry.acme.com with a digest. After compile both images point at the internal registry: 0 public references, every fetch stays inside and the air gap holds.",
-      "You own the rest: the mirror must hold the same commits, you approve the image digests, you re-run gh aw compile after aw.json changes because a CLI upgrade alone moves no pin, and runners must be Linux with Docker.",
+      "Illustrative workflow; the job names and compiler output are real. runs-on: [self-hosted, linux, x64] moves only the agent job onto your runners. pre_activation, activation, detection, safe_outputs and conclusion stay on GitHub-hosted ubuntu-slim or ubuntu-latest runners, and the compile succeeds without noticing: 5 jobs on GitHub-hosted runners.",
+      "aw.json require_self_hosted_runners: true makes gh aw compile fail. Self-hosted runner enforcement is enabled, and the error lists all five jobs that use GitHub-hosted runner labels.",
+      "runs-on-slim moves the framework jobs and safe-outputs.threat-detection.runs-on moves the detection job: all six jobs select a self-hosted runner, 0 remain on GitHub-hosted runners, and the compile passes.",
+      "Self-hosted runners are first class: runner.installation: rootless installs without sudo on native Linux, runner.topology: arc-dind supports Actions Runner Controller with Docker-in-Docker, the compiler adds actions/setup-node for non-standard runners, and container_pins and action_pin_prefixes point air-gapped runners at your mirrors. You still own Linux runners with Docker and a clean host per job.",
     ];
     const WHY = [
-      [O, "✗ each one is unreachable at run time"],
-      [O, "✗ the images still point outside"],
-      [B, "✓ every fetch stays inside · the air gap holds"],
+      [O, "✗ runs-on moves only the agent job"],
+      [O, "✗ the compile fails and names all five"],
+      [B, "✓ all six jobs on your runners · compile passes"],
     ];
     const parts = [...svg.querySelectorAll("[data-s]")];
-    const lines = [...svg.querySelectorAll(".oin-ln")].map((el, i) => ({ el, typ: el.querySelector(".oin-typ"), text: PINS[i][2], at: PINS[i][3], t0: -Infinity }));
+    const jobs = [...svg.querySelectorAll(".oin-job")].map((el, i) => ({ el, at: JOBS[i][2] }));
     const num = svg.querySelector(".oin-n"),
       why = svg.querySelector(".oin-why"),
-      wall = svg.querySelector(".oin-wall");
-    const wire = id => svg.querySelector(`[data-w="${id}"]`);
-    const pk = ["pa", "pi", "ma", "mi"].map((id, i) => {
-      const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      c.setAttribute("r", 8);
-      c.setAttribute("class", "pk");
-      c.style.fill = i < 2 ? O : B;
-      svg.appendChild(c);
-      return { p: wire(id), c, cut: i < 2, len: 0, stop: 0, off: (i % 2) * 800 };
-    });
-    const live = k => (k < 1 ? ["pa", "pi"] : k < 2 ? ["ma", "pi"] : ["ma", "mi"]);
-    const legend = h("div", { class: "xcap oin-cap" }, h("b", {}, "Read it:"), h("span", {}, "✗ public reference · unreachable"), h("span", {}, "✓ your mirror · inside the boundary"), h("span", {}, "illustrative pins and hosts"));
-    const owns = h("div", { class: "xcap oin-cap" }, h("b", {}, "You own the rest:"), h("span", {}, "mirrors hold the same commits"), h("span", {}, "re-run gh aw compile after aw.json changes"), h("span", {}, "a CLI upgrade alone moves no pin"), h("span", {}, "Linux runners with Docker"));
+      wall = svg.querySelector(".oin-wall"),
+      hz = svg.querySelector(".oin-hz");
+    const legend = h("div", { class: "xcap oin-cap" }, h("b", {}, "Read it:"), h("span", {}, "✗ dashed · GitHub-hosted runner"), h("span", {}, "✓ solid · your self-hosted runner"), h("span", {}, "illustrative workflow · real compiler output"));
+    const owns = h("div", { class: "xcap oin-cap" }, h("b", {}, "You still own:"), h("span", {}, "Linux runners with Docker"), h("span", {}, "a clean, isolated host per job"), h("span", {}, "graders and drive memory stay GitHub-hosted"));
     let cur = 0;
-    const show = (k, typed) => {
+    const show = k => {
       cur = k;
       parts.forEach(q => {
         const s = +q.dataset.s,
@@ -22065,37 +22060,33 @@
         q.classList.toggle("on", s <= k && k < e);
         q.classList.toggle("now", s === k && k > 0);
       });
-      const now = CracktroDeck.now();
-      lines.forEach(l => {
-        const rw = k >= l.at;
-        if (rw && !l.el.classList.contains("rw")) l.t0 = typed && k === l.at ? now : -Infinity;
-        l.el.classList.toggle("rw", rw);
-        l.typ.textContent = rw && l.t0 === -Infinity ? l.text : "";
+      jobs.forEach(j => {
+        j.el.classList.toggle("yo", k >= j.at);
+        j.el.classList.toggle("bad", k === 1 && k < j.at);
       });
-      const n = lines.filter(l => k < l.at).length;
+      const n = jobs.filter(j => k < j.at).length;
       num.textContent = n;
       num.style.fill = n ? O : B;
       const [c, w] = WHY[Math.min(k, 2)];
       why.textContent = w;
       why.style.fill = c;
       wall.classList.toggle("hold", k >= 2);
+      hz.classList.toggle("empty", k >= 2);
       legend.hidden = k >= LAST;
       owns.hidden = k < LAST;
-      const on = live(k);
-      pk.forEach(q => (q.on = on.includes(q.p.dataset.w)));
       svg.setAttribute("aria-label", ARIA.slice(0, k + 1).join(" "));
     };
     const step = d => {
       const k = cur + d;
       if (k < 0 || k > LAST) return false;
-      show(k, d > 0 && !CracktroDeck.reducedMotion());
-      if (d > 0) k === 2 ? sfx.review() : k === LAST ? sfx.pop(k) : sfx.compile();
+      show(k);
+      if (d > 0) k === 1 ? sfx.review() : k === LAST ? sfx.pop(k) : sfx.compile();
       return true;
     };
     const el = h(
       "section",
       { class: "slide oin" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Operator-owned infrastructure"), h("h2", {}, letters("One compile points every pin "), h("br"), letters("at infrastructure you own", "l-grad"))),
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Self-hosted runners"), h("h2", {}, letters("Every job runs on your runners, "), h("br"), letters("and the compiler enforces it", "l-grad"))),
       svg,
       legend,
       owns
@@ -22105,29 +22096,28 @@
       id: "operator-owned-infrastructure",
       evidence: {
         kind: "markdown",
-        title: "Documented version-independent action mirrors",
+        title: "Documented self-hosted runner enforcement",
         file: "docs/src/content/docs/reference/self-hosted-runners.md",
-        first: 302,
+        first: 15,
         lines: [
+          "To enforce self-hosted runners for every generated job, set `require_self_hosted_runners` in `.github/workflows/aw.json` or pass `--require-self-hosted-runners` for a one-off compile:",
+          "",
           '```json title=".github/workflows/aw.json"',
           "{",
-          '  "action_pin_prefixes": {',
-          '    "actions/": "acme-corp/actions-"',
-          "  }",
+          '  "require_self_hosted_runners": true',
           "}",
           "```",
           "",
-          "For example, `actions/checkout@<sha> # v4` becomes `acme-corp/actions-checkout@<sha> # v4`. The original repository is pinned first; the mirror must contain the same commits, and no network lookup of the mirror is needed. The longest matching prefix wins, and an exact `action_pins` entry takes precedence. A console message is emitted once per redirected repository.",
+          "The compiler checks all generated jobs, including framework and safe-output jobs. Each must use the `self-hosted` label or a runner group. The `GH_AW_REQUIRE_SELF_HOSTED_RUNNERS=true` compiler environment variable also enables this enforcement.",
         ],
-        mark: [305, 310],
-        note: "The self-hosted runners reference: one action_pin_prefixes entry redirects every actions/ pin to your mirror at compile time and keeps the pinned commit, so the mirror must hold the same commits.",
-        href: "https://github.com/github/gh-aw/blob/35a5c7d9b3196830ad3e5d90b2d5c83f30b6d949/docs/src/content/docs/reference/self-hosted-runners.md?plain=1#L302-L310",
+        mark: [19, 23],
+        note: "The self-hosted runners reference: require_self_hosted_runners makes gh aw compile check every generated job, framework and safe-output jobs included, and fail unless each selects the self-hosted label or a runner group.",
+        href: "https://github.com/github/gh-aw/blob/35a5c7d9b3196830ad3e5d90b2d5c83f30b6d949/docs/src/content/docs/reference/self-hosted-runners.md?plain=1#L15-L23",
       },
       notes:
-        "What: Illustrative pins, hosts and counts. A runner inside an air-gapped network cannot reach github.com or public registries, so every public reference in a lock file fails at run time. In .github/workflows/aw.json, action_pin_prefixes maps actions/ to your mirror (actions/checkout@<sha> becomes acme-corp/actions-checkout@<sha>, the same commit), action_pins maps single actions, and container_pins maps images to your registry with a digest. gh aw compile bakes them into the lock, so no public reference is left to fetch.\nWhy: Some organisations must keep compute and their supply chain inside the boundary. You then own the runners, the mirrors, which must hold the same commits, and upgrades: upgrading the CLI alone does not update an already compiled workflow, so recompile and validate on your runners.\nWhen: Use it when hosted runners or public registries are not allowed. Runners must be Linux with Docker: self-hosted, a runner group, or Kubernetes Actions Runner Controller (ARC) with Docker-in-Docker. macOS and Windows are unsupported, and ARC and GitHub Enterprise Server (GHES) end to end remain unconfirmed.",
+        "What: Illustrative workflow; the job names and the compiler error are real gh aw compile output. runs-on picks the runner for the agent job only. A compiled workflow also has pre_activation, activation, detection, safe_outputs and conclusion jobs, which default to GitHub-hosted ubuntu-slim or ubuntu-latest. runs-on-slim moves the framework jobs, safe-outputs.threat-detection.runs-on the detection job, safe-outputs.runs-on the safe-output jobs, and aw.json maintenance.runs_on the maintenance workflow. require_self_hosted_runners in .github/workflows/aw.json, or --require-self-hosted-runners, fails the compile unless every generated job selects the self-hosted label or a runner group.\nWhy: Organisations that must keep compute inside their boundary need every job there, not just the agent, and a policy the compiler checks instead of a convention. Self-hosted runners are first class: rootless Copilot CLI installs without sudo, runner.topology: arc-dind for Actions Runner Controller (ARC) with Docker-in-Docker, an automatic actions/setup-node step on non-standard runners, and aw.json container_pins and action_pin_prefixes for air-gapped mirrors.\nWhen: Use it when hosted runners are not allowed. Runners must be Linux with Docker; macOS and Windows are unsupported. Labels and enforcement route jobs but do not prove a clean host: provisioning and isolation stay yours. The custom graders and drive-memory jobs always use GitHub-hosted runners, so they cannot pass enforcement, and ARC and GitHub Enterprise Server (GHES) end to end remain unconfirmed.",
       enter(dir) {
-        show(dir < 0 ? LAST : 0, false);
-        pk.forEach(q => (q.c.style.opacity = 0));
+        show(dir < 0 ? LAST : 0);
       },
       onNext() {
         return step(1);
@@ -22135,39 +22125,8 @@
       onPrev() {
         return step(-1);
       },
-      tick(t) {
-        lines.forEach(l => {
-          if (l.t0 === -Infinity || !l.el.classList.contains("rw")) return;
-          const n = Math.min(l.text.length, Math.floor((t - l.t0) / 22));
-          if (l.typ.textContent.length !== n) l.typ.textContent = l.text.slice(0, n);
-          if (n >= l.text.length) l.t0 = -Infinity;
-        });
-        const rm = CracktroDeck.reducedMotion();
-        pk.forEach(q => {
-          if (rm || !q.on) return void (q.c.style.opacity = 0);
-          q.len ||= q.p.getTotalLength();
-          // a cut wire's packet dies at the air gap (x 1440); a mirror wire's packet arrives
-          if (q.cut && !q.stop) {
-            let a = 0,
-              b = q.len;
-            for (let i = 0; i < 14; i++) {
-              const m = (a + b) / 2;
-              q.p.getPointAtLength(m).x < 1440 ? (a = m) : (b = m);
-            }
-            q.stop = a / q.len;
-          }
-          const u = ((t + q.off) % 1600) / 1600,
-            end = q.cut ? q.stop : 1,
-            v = Math.min(u / 0.8, 1) * end;
-          const pt = q.p.getPointAtLength(v * q.len);
-          q.c.setAttribute("cx", pt.x);
-          q.c.setAttribute("cy", pt.y);
-          q.c.style.opacity = u < 0.8 ? 1 : q.cut ? 0 : 1 - (u - 0.8) / 0.2;
-        });
-      },
       still() {
-        show(LAST, false);
-        pk.forEach(q => (q.c.style.opacity = 0));
+        show(LAST);
       },
       el,
     });
