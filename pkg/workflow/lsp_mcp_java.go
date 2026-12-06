@@ -2,7 +2,7 @@ package workflow
 
 import "github.com/github/gh-aw/pkg/constants"
 
-// Java backend pieces for the read-only LSP MCP container; the shared backend registry wires them in.
+// Java backend inputs for the read-only LSP MCP registry in lsp_mcp.go.
 const (
 	javaLSPMCPDir = constants.GhAwRootDirShell + "/lsp-mcp/java"
 	// JDT LS needs a 640 MiB heap plus bounded metaspace, code cache and direct memory.
