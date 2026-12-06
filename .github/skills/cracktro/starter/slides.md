@@ -114,6 +114,37 @@ chart, bars, data story, median, threshold, outlier, illustration, synthetic
 - Can a few numbers reveal an outlier?
 - In this synthetic example, the slowest run takes fourteen minutes, six above the fictional guide.
 
+### Same runs, three drawings {#feature-visual-concepts}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+One synthetic dataset morphs through three visualization concepts, a bar chart, a strip plot and a unit chart, each answering a different question, and the slide's recorded Visualization field.
+
+#### Keywords
+
+visualization, encoding, bar chart, strip plot, unit chart, morph, analytical intent, comparison, distribution, part-to-whole, visual-language, synthetic
+
+#### Captions
+
+- Same eight runs, three different drawings.
+- Bars compare runs, a strip shows the gap, units show the cost.
+- Pick the drawing that answers your question.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: comparison, distribution, part-to-whole
+narrative-pattern: transformation
+techniques: bar-chart, strip-plot, unit-chart
+composition: sequential
+animation: morph
+devices: annotation, direct-labels, reference-line
+continuity: redraws the eight runs of #feature-data-story to compare encodings
+
 ### Build with the skill {#build-with-the-skill}
 
 #### Summary
