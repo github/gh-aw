@@ -16,7 +16,7 @@ export const noPathStartsWithoutSeparatorRule = createRule({
     messages: {
       noBarePathPrefix: "startsWith() with bare path `{{name}}` can match sibling directories.",
       appendSeparator: "Ensure the path ends with a separator (and handle the root directory separately).",
-      includeRoot: "Allow the root itself and require a separator for descendants.",
+      includeRoot: "Allow the root and require a separator for descendants (resolve both paths first).",
     },
   },
   defaultOptions: [],
