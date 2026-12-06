@@ -77,6 +77,18 @@ The Java server uses its own JDK rather than the workflow's `JAVA_HOME` or `runt
 
 Language keys not in this table still work — the compiler skips the auto-install step. Use `pre-agent-steps:` to install the server yourself.
 
+### Read-only Rust MCP backend
+
+The standalone `lsp_rust.cjs` backend uses the SHA-256-pinned rust-analyzer `2026-11-30` Linux x64 release without a Rust toolchain. It provides document symbols, workspace symbol search, and cross-file references for local Rust modules in the live checkout. The shared MCP registry must register this backend before it can be selected in a workflow; this does not enable Rust structural diffs.
+
+The backend supplies inline crate descriptions rather than loading Cargo metadata. Build scripts, procedural macros, checks, toolchain discovery, and repository configuration are disabled or excluded; the process receives an empty executable search path. The outer MCP container must still enforce offline execution and a read-only checkout. Adapter configuration alone is not a sandbox.
+
+Coverage is limited to eight conventional `lib.rs`, `main.rs`, binary, example, or test crate roots, using Rust edition 2021. Without such roots, up to eight standalone `.rs` files are treated as crates. Dependencies, Cargo features, generated sources, other editions, and cross-crate dependency resolution are not inferred. Hidden, vendored, build-output, and symlink paths are excluded. Startup fails explicitly beyond 50,000 directory entries, 2,000 source files, 1 MiB per file, or 8 MiB of source.
+
+Known source files are refreshed from the live checkout before each workspace query, retaining only file metadata between calls. New files and crate roots require a new backend session; server-side filesystem discovery remains disabled to prevent late repository configuration from being loaded.
+
+Focused backend tests accept an already verified platform-specific analyzer binary through `GH_AW_RUST_ANALYZER_ROOT`, pointing to a directory containing `rust-analyzer`. They exercise live cross-file references and hostile repository configuration without downloading or building repository code.
+
 ## LSP-enabled Tools (Copilot Engine)
 
 When agent LSP is configured, Copilot gets semantic code-intelligence tools from the language servers:
