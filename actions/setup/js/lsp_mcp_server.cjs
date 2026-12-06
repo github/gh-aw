@@ -33,8 +33,12 @@ const MAX_SYMBOL_KIND = 26;
  * @type {Record<string, () => import("./lsp_mcp_common.cjs").LspMcpBackend>}
  */
 const BACKENDS = {
+  csharp: () => require("./lsp_mcp_csharp.cjs").backend,
   go: () => require("./lsp_mcp_go.cjs").backend,
+  java: () => require("./lsp_mcp_java.cjs").backend,
   markdown: () => require("./lsp_mcp_markdown.cjs").backend,
+  python: () => require("./lsp_mcp_python.cjs").backend,
+  rust: () => require("./lsp_mcp_rust.cjs").backend,
   typescript: () => require("./lsp_mcp_typescript.cjs").backend,
   yaml: () => require("./lsp_mcp_yaml.cjs").backend,
 };
@@ -105,6 +109,7 @@ const tools = [
 /** @typedef {import("./lsp_mcp_common.cjs").ProjectState} ProjectState */
 /** @typedef {import("./lsp_mcp_common.cjs").LspProject} LspProject */
 /** @typedef {{id: string, path: string, name: string, kind: number, range: import("./lsp_client.cjs").Range, selectionRange: import("./lsp_client.cjs").Range, parent_id?: string}} SymbolEntry */
+/** @template T @typedef {{pending: Promise<T>, delivered: boolean}} CachedQuery */
 
 /** @param {unknown} snapshot @param {Set<string>} languages */
 function readSources(snapshot, languages) {
@@ -230,9 +235,9 @@ function createSymbolSession(snapshot, collect, options = {}) {
   /** @type {Map<string, SymbolEntry>} */
   const ids = new Map();
   let attempts = 0;
-  /** @type {Map<string, Promise<{entries: SymbolEntry[], truncated: boolean}>>} */
+  /** @type {Map<string, CachedQuery<{entries: SymbolEntry[], truncated: boolean}>>} */
   const found = new Map();
-  /** @type {Map<string, Promise<{entries: {path: string, range: import("./lsp_client.cjs").Range}[], truncated: boolean}>>} */
+  /** @type {Map<string, CachedQuery<{entries: {path: string, range: import("./lsp_client.cjs").Range}[], truncated: boolean}>>} */
   const referenced = new Map();
   let queries = 0;
   /** @typedef {{state: Promise<ProjectState> | undefined, loading: boolean, launches: number, opened: Set<string>}} ProjectSlot */
@@ -325,28 +330,41 @@ function createSymbolSession(snapshot, collect, options = {}) {
   }
 
   /**
-   * Shares one in-flight query per key and bounds how long a tool call waits for it, so slow
-   * project loading returns a retryable error instead of hitting the gateway's tool timeout.
+   * Shares in-flight work for retries and completed results for pagination. A new first-page
+   * request after a delivered page starts a fresh query against the live checkout.
    * @template T
-   * @param {Map<string, Promise<T>>} cache @param {string} key @param {LspMcpBackend} backend @param {() => Promise<T>} start
+   * @param {Map<string, CachedQuery<T>>} cache @param {string} key @param {LspMcpBackend} backend
+   * @param {() => Promise<T>} start @param {boolean} firstPage
    * @returns {Promise<T>}
    */
-  function bounded(cache, key, backend, start) {
-    let pending = cache.get(key);
-    if (!pending) {
+  function bounded(cache, key, backend, start, firstPage) {
+    let entry = cache.get(key);
+    if (firstPage && entry?.delivered) {
+      cache.delete(key);
+      entry = undefined;
+    }
+    if (!entry) {
       const created = start();
+      const current = { pending: created, delivered: false };
       created.catch(() => {
-        if (cache.get(key) === created) cache.delete(key);
+        if (cache.get(key) === current) cache.delete(key);
       });
-      cache.set(key, created);
-      pending = created;
+      cache.set(key, current);
+      entry = current;
     }
     /** @type {ReturnType<typeof setTimeout> | undefined} */
     let timer;
+    /** @type {Promise<T>} */
     const deadline = new Promise((_, reject) => {
       timer = setTimeout(() => reject(new ToolError(projects.get(backend)?.loading ? STARTUP_RETRY : QUERY_RETRY)), callDeadlineMs);
     });
-    return Promise.race([pending, deadline]).finally(() => clearTimeout(timer));
+    const current = entry;
+    return Promise.race([current.pending, deadline])
+      .then(result => {
+        current.delivered = true;
+        return result;
+      })
+      .finally(() => clearTimeout(timer));
   }
 
   /**
@@ -380,11 +398,11 @@ function createSymbolSession(snapshot, collect, options = {}) {
 
   /**
    * Locate the symbol's name inside its range. Some servers qualify workspace symbol names
-   * (`pkg.Func`, `Type.Method`, Ruby `Mod::Type#method`), so fall back to the last segment.
+   * (`pkg.Func`, `Type.Method`), so fall back to the last segment.
    * @param {string} text @param {number} start @param {number} end @param {string} name
    */
   function nameOffset(text, start, end, name) {
-    const candidates = [name, name.split(/::|[.#]/u).at(-1) ?? ""];
+    const candidates = [name, name.split(".").at(-1) ?? ""];
     for (const candidate of candidates) {
       if (!candidate) continue;
       const escaped = candidate.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
@@ -395,12 +413,12 @@ function createSymbolSession(snapshot, collect, options = {}) {
   }
 
   /**
-   * @param {LspMcpBackend} backend @param {string} query @param {string | undefined} scope @param {number | undefined} kind
+   * @param {LspMcpBackend} backend @param {string} query @param {string | undefined} scope @param {number | undefined} kind @param {boolean} firstPage
    * @returns {Promise<{entries: SymbolEntry[], truncated: boolean}>}
    */
-  function searchBackend(backend, query, scope, kind) {
+  function searchBackend(backend, query, scope, kind, firstPage) {
     const key = JSON.stringify([backend.name, query, scope ?? null, kind ?? null]);
-    return bounded(found, key, backend, async () => {
+    const start = async () => {
       const symbols = await withProject(
         backend,
         async ({ project, anchors }) => {
@@ -444,7 +462,8 @@ function createSymbolSession(snapshot, collect, options = {}) {
         ids.set(entry.id, entry);
       }
       return { entries, truncated };
-    });
+    };
+    return bounded(found, key, backend, start, firstPage);
   }
 
   /** @param {Record<string, unknown>} args */
@@ -475,7 +494,7 @@ function createSymbolSession(snapshot, collect, options = {}) {
       throw new ToolError(`find_symbol is not supported for ${names} files`);
     }
     const selected = searchable;
-    const settled = await Promise.allSettled(selected.map(backend => searchBackend(backend, query, scope, /** @type {number | undefined} */ kind)));
+    const settled = await Promise.allSettled(selected.map(backend => searchBackend(backend, query, scope, /** @type {number | undefined} */ kind, offset === 0)));
     /** @type {SymbolEntry[]} */
     const entries = [];
     /** @type {{language: string, error: string}[]} */
@@ -511,7 +530,7 @@ function createSymbolSession(snapshot, collect, options = {}) {
     if (!backend) throw new ToolError("File is not available in the workspace");
     const unsupported = `find_references is not supported for ${backend.name} files`;
     if (backend.references === false) throw new ToolError(unsupported);
-    const record = await bounded(referenced, symbol.id, backend, async () => {
+    const start = async () => {
       const locations = await withProject(
         backend,
         async ({ project, anchors }) => {
@@ -556,7 +575,8 @@ function createSymbolSession(snapshot, collect, options = {}) {
       }
       entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character));
       return { entries, truncated };
-    });
+    };
+    const record = await bounded(referenced, symbol.id, backend, start, offset === 0);
     const next = offset + PAGE_SIZE;
     return { references: record.entries.slice(offset, next), next_offset: next < record.entries.length ? next : null, truncated: record.truncated };
   }

@@ -57,7 +57,7 @@ test("language-specific changes narrow the selection", () => {
   assert.deepEqual(selectLanguages(["pkg/workflow/lsp_mcp_backends.go"]), ["yaml", "markdown"]);
   assert.deepEqual(selectLanguages(["pkg/workflow/lsp_markdown.go"]), ["markdown"]);
   assert.deepEqual(selectLanguages(["actions/setup/sh/install_java_lsp.sh"]), ["java"]);
-  assert.deepEqual(selectLanguages(["pkg/workflow/lsp_rust.go"]), ["rust"]);
+  assert.deepEqual(selectLanguages(["pkg/workflow/lsp_mcp_rust.go"]), ["rust"]);
   assert.deepEqual(selectLanguages(["actions/setup/sh/release_integrity.sh"]), ["typescript", "javascript", "yaml", "java"]);
 });
 

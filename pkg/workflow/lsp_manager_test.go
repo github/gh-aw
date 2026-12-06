@@ -251,28 +251,6 @@ func TestLSPManagerGenerateInstallSteps_GoVersionOverride_VPrefix(t *testing.T) 
 	assert.NotContains(t, content, "@vv")
 }
 
-func TestLSPManagerGenerateInstallSteps_RubyDefaultVersion(t *testing.T) {
-	// solargraph is installed with its pinned default version.
-	manager := NewLSPManager(map[string]LSPServerConfig{
-		"ruby": {Command: "solargraph", FileExtensions: map[string]string{".rb": "ruby"}},
-	})
-	steps := manager.GenerateInstallSteps(nil)
-	require.Len(t, steps, 1)
-	content := strings.Join(steps[0], "\n")
-	assert.Contains(t, content, "gem install solargraph -v 0.50.0")
-}
-
-func TestLSPManagerGenerateInstallSteps_RubyVersionOverride(t *testing.T) {
-	// A Version field overrides solargraph gem install version.
-	manager := NewLSPManager(map[string]LSPServerConfig{
-		"ruby": {Command: "solargraph", Version: "0.48.0", FileExtensions: map[string]string{".rb": "ruby"}},
-	})
-	steps := manager.GenerateInstallSteps(nil)
-	require.Len(t, steps, 1)
-	content := strings.Join(steps[0], "\n")
-	assert.Contains(t, content, "gem install solargraph -v 0.48.0")
-}
-
 func TestLSPManagerRuntimeRequirements_NodeBased(t *testing.T) {
 	// Node.js-based LSP servers should all
 	// resolve to the "node" runtime — deduplicated to a single requirement.
@@ -293,16 +271,6 @@ func TestLSPManagerRuntimeRequirements_GoLSP(t *testing.T) {
 	reqs := manager.RuntimeRequirements()
 	require.Len(t, reqs, 1)
 	assert.Equal(t, "go", reqs[0].Runtime.ID)
-}
-
-func TestLSPManagerRuntimeRequirements_RubyLSP(t *testing.T) {
-	// solargraph requires the Ruby runtime.
-	manager := NewLSPManager(map[string]LSPServerConfig{
-		"ruby": {Command: "solargraph", FileExtensions: map[string]string{".rb": "ruby"}},
-	})
-	reqs := manager.RuntimeRequirements()
-	require.Len(t, reqs, 1)
-	assert.Equal(t, "ruby", reqs[0].Runtime.ID)
 }
 
 func TestLSPManagerRuntimeRequirements_RustLSP(t *testing.T) {

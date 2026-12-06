@@ -128,7 +128,7 @@ func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated b
 	var steps []GitHubActionStep
 	for _, language := range slices.Sorted(maps.Keys(m.servers)) {
 		spec, ok := lspInstallSpecs[language]
-		if !ok || isolated && spec.AnalysisCommand == "" {
+		if !ok || spec.MCPOnly || isolated && spec.AnalysisCommand == "" {
 			continue
 		}
 
@@ -226,12 +226,6 @@ func generateNonNpmLSPInstallStep(language string, spec lspInstallSpec, effectiv
 		} else {
 			installCmd = "go install golang.org/x/tools/gopls@latest"
 		}
-	case "ruby":
-		if ver != "" {
-			installCmd = "gem install solargraph -v " + ver
-		} else {
-			installCmd = "gem install solargraph"
-		}
 	default:
 		installCmd = "rustup component add rust-analyzer"
 	}
@@ -295,11 +289,16 @@ type lspInstallSpec struct {
 	StepName           string
 	NpmPackages        []string          // Non-nil: install these packages globally via npm (respects RunInstallScripts + cooldown)
 	NpmPackageVersions map[string]string // Default pinned version for each npm package; key = package name
-	DefaultVersion     string            // Default pinned version for non-npm installs (go, gem)
+	DefaultVersion     string            // Default pinned version for non-npm installs
 	RuntimeID          string            // runtime manager ID for the runtime needed to run this LSP server
+	MCPOnly            bool              // served only by the isolated read-only LSP MCP backend, never to the agent
 }
 
 var lspInstallSpecs = map[string]lspInstallSpec{
+	"csharp": {
+		Languages: map[string]map[string]string{"csharp": {".cs": "csharp"}},
+		MCPOnly:   true,
+	},
 	"go": {
 		Command:         "gopls",
 		AnalysisCommand: "/tools/bin/gopls",
@@ -332,14 +331,6 @@ var lspInstallSpecs = map[string]lspInstallSpec{
 		NpmPackages:        []string{"pyright"},
 		NpmPackageVersions: map[string]string{"pyright": "1.1.399"},
 		RuntimeID:          "node",
-	},
-	"ruby": {
-		Command:        "solargraph",
-		Args:           []string{"stdio"},
-		Languages:      map[string]map[string]string{"ruby": {".rb": "ruby", ".rake": "ruby", ".gemspec": "ruby"}},
-		StepName:       "Install Ruby LSP dependencies",
-		DefaultVersion: "0.50.0",
-		RuntimeID:      "ruby",
 	},
 	"rust": {
 		Command:   "rust-analyzer",

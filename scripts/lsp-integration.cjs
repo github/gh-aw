@@ -107,7 +107,7 @@ const LANGUAGES = {
     structural: false,
     mcp: false,
     prefixes: ["rust: "],
-    paths: [/^pkg\/workflow\/lsp_rust\.go$/],
+    paths: [/^pkg\/workflow\/lsp_mcp_rust\.go$/],
     variable: "GH_AW_TEST_RUST_ANALYZER",
     binary: "rust-analyzer",
   },
@@ -116,10 +116,10 @@ const ALL = Object.keys(LANGUAGES);
 
 /** The Rust acceptance gate runs the compiler's pinned release archive in the production sandbox. */
 function rustArchive() {
-  const source = fs.readFileSync(path.join(ROOT, "pkg/workflow/lsp_rust.go"), "utf8");
+  const source = fs.readFileSync(path.join(ROOT, "pkg/workflow/lsp_mcp_rust.go"), "utf8");
   const version = /\brustLSPVersion\s*=\s*"(\d{4}-\d{2}-\d{2})"/.exec(source)?.[1];
   const sha256 = /\brustLSPSHA256\s*=\s*"([a-f0-9]{64})"/.exec(source)?.[1];
-  if (!version || !sha256) throw new Error("Could not locate the pinned rust-analyzer release in pkg/workflow/lsp_rust.go");
+  if (!version || !sha256) throw new Error("Could not locate the pinned rust-analyzer release in pkg/workflow/lsp_mcp_rust.go");
   return { url: `https://github.com/rust-lang/rust-analyzer/releases/download/${version}/rust-analyzer-x86_64-unknown-linux-gnu.gz`, sha256 };
 }
 

@@ -19,11 +19,31 @@ const isolatedLSPImage = "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14
 var lspMCPTools = []string{"list_symbols", "get_symbol", "find_symbol", "find_references"}
 
 // lspMCPLanguageList names the tools.lsp.languages values that tools.lsp.mcp supports.
-const lspMCPLanguageList = "typescript, javascript, go, markdown, or yaml"
+const lspMCPLanguageList = "csharp, go, java, javascript, markdown, python, rust, typescript, or yaml"
 
 // goplsVersion pins gopls for native, structural, and read-only MCP Go backends. It must build with the default Go toolchain.
 const goplsVersion = "0.24.0"
 const goplsMCPDir = constants.GhAwRootDirShell + "/lsp-mcp/go"
+
+// The C# backend runs the pinned Roslyn language server on a pinned .NET SDK. The SDK provides the
+// MSBuild that Roslyn's build host uses for a design-time build of a generated source-only project.
+const (
+	roslynMCPVersion    = "5.15.0-1.26604.7"
+	roslynMCPFeed       = "https://pkgs.dev.azure.com/azure-public/3ccf6661-f8ce-4e8a-bb2e-eff943ddd3c7/_packaging/3c18fd2c-cc7c-4cef-8ed7-20227ab3275b/nuget/v3/flat2"
+	dotnetMCPSDKVersion = "10.0.404"
+	csharpMCPDir        = constants.GhAwRootDirShell + "/lsp-mcp/csharp"
+)
+
+// csharpMCPPins holds the SHA-512 of each .NET SDK archive and the SHA-256 of each Roslyn
+// language server package, keyed by GitHub runner architecture.
+var csharpMCPPins = []struct{ arch, rid, sdkSHA512, roslynSHA256 string }{
+	{"X64", "linux-x64",
+		"577d0eb17fec33d029104c5c63a1ab0accc3e28776274abef2218dbac5af18d2109b5406d26b31d76f5c245215e3ba0926a94c20246c672c41847c9e1eb1dc50",
+		"aa6863c642261fae9517e807e97b3d87e2e4d5c536da5a9b69ca2fcd4274b8a9"},
+	{"ARM64", "linux-arm64",
+		"3533a3869da219cac45c567aadac3d8e96cdf1c6a04fe1c1d5fdeefea5d45af8424488f0144730d11b4a751f7ad546fb11e4c2b2725cd8401efee726711f8f11",
+		"1afd09b855b5cb0ffef850bff148cef5da5af1adbce6e982b02dde477d083f48"},
+}
 
 // lspMCPBackend describes a built-in language backend of the read-only LSP MCP server. The key in
 // lspMCPBackends is both the tools.lsp.languages built-in key and the runtime backend name passed
@@ -42,6 +62,16 @@ type lspMCPBackend struct {
 }
 
 var lspMCPBackends = map[string]lspMCPBackend{
+	"csharp": {
+		RuntimeFiles: []string{"lsp_mcp_csharp.cjs"},
+		Mounts: func(*WorkflowData) []string {
+			return []string{csharpMCPDir + "/dotnet:/dotnet:ro", csharpMCPDir + "/roslyn:/roslyn:ro"}
+		},
+		InstallSteps: func(*WorkflowData) []GitHubActionStep { return []GitHubActionStep{csharpMCPInstallStep()} },
+		MemoryMB:     2048,
+		TmpfsMB:      256,
+		PIDs:         256,
+	},
 	"go": {
 		RuntimeFiles: []string{"lsp_mcp_go.cjs"},
 		Mounts: func(*WorkflowData) []string {
@@ -52,6 +82,31 @@ var lspMCPBackends = map[string]lspMCPBackend{
 		MemoryMB:     1024,
 		TmpfsMB:      128,
 		PIDs:         128,
+	},
+	"java": {
+		RuntimeFiles: javaLSPMCPRuntimeFiles,
+		Mounts:       javaLSPMCPMounts,
+		InstallSteps: javaLSPMCPInstallSteps,
+		MemoryMB:     javaLSPMCPMemoryMB,
+		TmpfsMB:      javaLSPMCPScratchMB,
+		PIDs:         javaLSPMCPPidsLimit,
+	},
+	"python": {
+		RuntimeFiles: []string{"lsp_mcp_python.cjs", "lsp_mcp_python_guard.cjs"},
+		Mounts:       pythonLSPMCPMounts,
+		InstallSteps: pythonLSPMCPInstallSteps,
+		RuntimeID:    "node",
+		MemoryMB:     512,
+		TmpfsMB:      32,
+		PIDs:         64,
+	},
+	"rust": {
+		RuntimeFiles: []string{"lsp_mcp_rust.cjs"},
+		Mounts:       func(*WorkflowData) []string { return []string{rustLSPDir + ":/rust:ro"} },
+		InstallSteps: func(*WorkflowData) []GitHubActionStep { return []GitHubActionStep{generateRustLSPInstallStep()} },
+		MemoryMB:     1024,
+		TmpfsMB:      32,
+		PIDs:         64,
 	},
 	"typescript": {
 		RuntimeFiles: []string{"lsp_mcp_typescript.cjs"},
@@ -112,6 +167,44 @@ func goplsMCPInstallStep() GitHubActionStep {
 	}
 }
 
+// csharpMCPInstallStep downloads the pinned .NET SDK and Roslyn language server outside the
+// checkout and verifies both archives before extracting them for fixed read-only mounts.
+func csharpMCPInstallStep() GitHubActionStep {
+	step := GitHubActionStep{
+		"      - name: Install pinned Roslyn C# language server for read-only LSP MCP",
+		"        shell: bash --noprofile --norc -eo pipefail {0}",
+		"        timeout-minutes: 10",
+		"        env:",
+		"          BASH_ENV: ''",
+		"        run: |",
+		`          root="` + csharpMCPDir + `"`,
+		`          rm -rf "$root"`,
+		`          mkdir -p "$root/dotnet" "$root/roslyn" "$root/download"`,
+		`          case "$RUNNER_ARCH" in`,
+	}
+	for _, pin := range csharpMCPPins {
+		step = append(step,
+			`            `+pin.arch+`) rid=`+pin.rid+`; sdk_sha512=`+pin.sdkSHA512+`; roslyn_sha256=`+pin.roslynSHA256+` ;;`)
+	}
+	packageID := "roslyn-language-server.$rid"
+	return append(step,
+		`            *) echo "::error::tools.lsp.mcp C# support requires an X64 or ARM64 Linux runner"; exit 1 ;;`,
+		`          esac`,
+		`          sdk="$root/download/dotnet-sdk.tar.gz"`,
+		`          curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$sdk" "https://builds.dotnet.microsoft.com/dotnet/Sdk/`+dotnetMCPSDKVersion+`/dotnet-sdk-`+dotnetMCPSDKVersion+`-$rid.tar.gz"`,
+		`          echo "$sdk_sha512  $sdk" | sha512sum -c -`,
+		`          tar -xzf "$sdk" -C "$root/dotnet" --no-same-owner`,
+		`          nupkg="$root/download/roslyn.nupkg"`,
+		`          curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$nupkg" "`+roslynMCPFeed+`/`+packageID+`/`+roslynMCPVersion+`/`+packageID+`.`+roslynMCPVersion+`.nupkg"`,
+		`          echo "$roslyn_sha256  $nupkg" | sha256sum -c -`,
+		`          unzip -q "$nupkg" "tools/net10.0/$rid/*" -d "$root/download/roslyn"`,
+		`          cp -R "$root/download/roslyn/tools/net10.0/$rid/." "$root/roslyn/"`,
+		`          rm -rf "$root/download"`,
+		`          test -f "$root/roslyn/Microsoft.CodeAnalysis.LanguageServer.dll" && test -x "$root/dotnet/dotnet"`,
+		`          chmod -R a+rX "$root"`,
+	)
+}
+
 // enabledLSPMCPBackends returns the enabled backends in their stable, sorted order.
 func enabledLSPMCPBackends(data *WorkflowData) []lspMCPBackend {
 	backends := make([]lspMCPBackend, 0, len(data.lspMCPBackends))
@@ -149,11 +242,15 @@ func validateLSPMCPEngine(engine string) error {
 	}
 }
 
-func validateLSPMCPRunner(runsOn any) error {
+func validateLSPMCPRunner(runsOn any, backends []string) error {
 	for _, label := range extractRunnerLabels(runsOn) {
 		label = strings.ToLower(label)
 		if strings.HasPrefix(label, "macos") || strings.HasPrefix(label, "windows") || label == "ubuntu-slim" {
 			return errors.New("tools.lsp.mcp requires a Linux runner with Docker; use ubuntu-latest")
+		}
+		// The pinned rust-analyzer release is the Linux x64 build only.
+		if slices.Contains(backends, "rust") && (strings.Contains(label, "arm") || strings.Contains(label, "aarch64")) {
+			return errors.New("tools.lsp.mcp with rust requires a Linux x64 runner; use ubuntu-latest")
 		}
 	}
 	return nil

@@ -109,6 +109,11 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 	if err != nil {
 		return resolvedWorkflowLSP{}, err
 	}
+	for _, key := range sliceutil.SortedKeys(builtins) {
+		if lspInstallSpecs[key].MCPOnly && !config.MCP {
+			return resolvedWorkflowLSP{}, fmt.Errorf("tools.lsp.languages: %q is available only through the read-only LSP MCP server; set tools.lsp.mcp: true", key)
+		}
+	}
 	agentEnabled := config.Agent == nil || *config.Agent
 	if err := config.Pins.validate(builtins, agentEnabled, config.MCP, result.structuralDiffs); err != nil {
 		return resolvedWorkflowLSP{}, err
@@ -148,6 +153,8 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 	}
 	if agentEnabled {
 		result.agentServers = maps.Clone(builtins)
+		// MCP-only languages have no agent server; they are served by the isolated MCP backend.
+		maps.DeleteFunc(result.agentServers, func(key string, _ LSPServerConfig) bool { return lspInstallSpecs[key].MCPOnly })
 		maps.Copy(result.agentServers, NewLSPManager(config.Servers).servers)
 	}
 	return result, nil

@@ -11,12 +11,12 @@ Use `tools.lsp.languages` to select built-in servers without specifying commands
 ```yaml
 tools:
   lsp:
-    languages: [python, ruby, rust]
+    languages: [python, rust]
 ```
 
 Agent LSP is enabled by default. `structural-diffs: true` only accepts `go`, `javascript`, `markdown`, `python`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
 
-Rust remains agent-only until the standalone analyzer produces symbol-backed edits in the pinned Linux sandbox. The opt-in acceptance test uses the [rust-analyzer 2026-11-30 Linux x86-64 GNU archive](https://github.com/rust-lang/rust-analyzer/releases/download/2026-11-30/rust-analyzer-x86_64-unknown-linux-gnu.gz) and verifies its SHA-256 before extraction. On an x86-64 Linux runner with the compiler's pinned analysis image already loaded in Docker, run:
+Rust remains excluded from structural diffs until the standalone analyzer produces symbol-backed edits in the pinned Linux sandbox. The opt-in acceptance test uses the [rust-analyzer 2026-11-30 Linux x86-64 GNU archive](https://github.com/rust-lang/rust-analyzer/releases/download/2026-11-30/rust-analyzer-x86_64-unknown-linux-gnu.gz) and verifies its SHA-256 before extraction. On an x86-64 Linux runner with the compiler's pinned analysis image already loaded in Docker, run:
 
 ```bash
 GH_AW_TEST_RUST_ANALYZER_ARCHIVE=/absolute/path/to/rust-analyzer-x86_64-unknown-linux-gnu.gz \
@@ -62,7 +62,6 @@ For the server keys below, the compiler injects the install step automatically. 
 | `java` | `1.63.0` | Verify and unpack pinned Eclipse JDT LS and Temurin JDK 25 archives on Linux x64 or ARM64 | `gh-aw-jdtls` |
 | `markdown` | `2026-02-08` | Download and SHA-256 verify the pinned Marksman release binary | `marksman` |
 | `python` | `1.1.399` | `npm install -g --ignore-scripts pyright@1.1.399` | `pyright-langserver` |
-| `ruby` | `0.50.0` | `gem install solargraph -v 0.50.0` | `solargraph` |
 | `rust` | n/a | `rustup component add rust-analyzer` | `rust-analyzer` |
 | `typescript` | `6.0.3` / `6.1.0` | `npm ci` with the compiler's bundled lockfile | `typescript-language-server` |
 | `yaml` | `1.15.0` | `npm install -g --ignore-scripts yaml-language-server@1.15.0` | `yaml-language-server` |
@@ -79,9 +78,9 @@ Language keys not in this table still work — the compiler skips the auto-insta
 
 ### Read-only Rust MCP backend
 
-The standalone `lsp_rust.cjs` backend uses the SHA-256-pinned rust-analyzer `2026-11-30` Linux x64 release without a Rust toolchain. It provides document symbols, workspace symbol search, and cross-file references for local Rust modules in the live checkout. The shared MCP registry must register this backend before it can be selected in a workflow; this does not enable Rust structural diffs.
+Select `rust` in `tools.lsp.languages` with `mcp: true` to add the `lsp_mcp_rust.cjs` backend. Before the gateway starts, the compiler installs the SHA-256-pinned rust-analyzer `2026-11-30` Linux x64 release without a Rust toolchain, and mounts it read-only. It provides document symbols, workspace symbol search, and cross-file references for local Rust modules in the live checkout. Rust requires a Linux x64 runner; ARM labels fail compilation. This does not enable Rust structural diffs.
 
-The backend supplies inline crate descriptions rather than loading Cargo metadata. Build scripts, procedural macros, checks, toolchain discovery, and repository configuration are disabled or excluded; the process receives an empty executable search path. The outer MCP container must still enforce offline execution and a read-only checkout. Adapter configuration alone is not a sandbox.
+The backend supplies inline crate descriptions rather than loading Cargo metadata. Build scripts, procedural macros, checks, toolchain discovery, and repository configuration are disabled or excluded; the process receives an empty executable search path. The outer MCP container enforces offline execution and a read-only checkout; adapter configuration alone is not a sandbox.
 
 Coverage is limited to eight conventional `lib.rs`, `main.rs`, binary, example, or test crate roots, using Rust edition 2021. Without such roots, up to eight standalone `.rs` files are treated as crates. Dependencies, Cargo features, generated sources, other editions, and cross-crate dependency resolution are not inferred. Hidden, vendored, build-output, and symlink paths are excluded. Startup fails explicitly beyond 50,000 directory entries, 2,000 source files, 1 MiB per file, or 8 MiB of source.
 
@@ -194,7 +193,6 @@ Installing LSP servers requires network access to the appropriate package regist
 |---|---|
 | `python`, `typescript`, `yaml` | `node` |
 | `go` | `go` |
-| `ruby` | `ruby` |
 | `rust` | `rust` |
 
 ```yaml

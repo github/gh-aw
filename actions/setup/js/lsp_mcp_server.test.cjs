@@ -204,14 +204,70 @@ describe("read-only LSP MCP", () => {
     }
   });
 
+  it("refreshes repeated workspace queries while preserving pagination and pending retries", async () => {
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-refresh-"));
+    try {
+      fs.writeFileSync(path.join(workspace, "app.ts"), "Alpha\n".repeat(65));
+      const uri = `file://${path.join(workspace, "app.ts")}`;
+      const location = line => ({ uri, range: { start: { line, character: 0 }, end: { line, character: 5 } } });
+      let updated = false;
+      let holdReferences = false;
+      let releaseReferences = () => {};
+      const project = {
+        alive: () => true,
+        open: vi.fn(),
+        change: vi.fn(),
+        analyzed: vi.fn(async () => true),
+        closeDocument: vi.fn(),
+        workspaceSymbols: vi.fn(async () => (updated ? [{ name: "Alpha", kind: 12, location: location(0) }] : Array.from({ length: 60 }, (_, index) => ({ name: `Alpha${index}`, kind: 12, location: location(0) })))),
+        references: vi.fn(async () => {
+          if (holdReferences) return await new Promise(resolve => (releaseReferences = () => resolve([location(64)])));
+          return updated ? [location(64)] : Array.from({ length: 60 }, (_, index) => location(index));
+        }),
+        close: vi.fn(async () => {}),
+      };
+      const call = createSymbolSession([], undefined, { workspace, openProject: async () => ({ project, anchors: ["app.ts"] }), callDeadlineMs: 20 });
+      try {
+        const first = await call("find_symbol", { query: "Alpha" });
+        expect(first.symbols).toHaveLength(50);
+        const references = await call("find_references", { id: first.symbols[0].id });
+        expect(references.references).toHaveLength(50);
+
+        updated = true;
+        const nextSymbols = await call("find_symbol", { query: "Alpha", offset: first.next_offset });
+        const nextReferences = await call("find_references", { id: first.symbols[0].id, offset: references.next_offset });
+        expect(nextSymbols.symbols.map(symbol => symbol.name)).toEqual(Array.from({ length: 10 }, (_, index) => `Alpha${50 + index}`));
+        expect(nextReferences.references).toHaveLength(10);
+        expect(project.workspaceSymbols).toHaveBeenCalledTimes(1);
+        expect(project.references).toHaveBeenCalledTimes(1);
+
+        expect((await call("find_symbol", { query: "Alpha" })).symbols.map(symbol => symbol.name)).toEqual(["Alpha"]);
+        expect((await call("find_references", { id: first.symbols[0].id })).references).toEqual([{ path: "app.ts", range: location(64).range }]);
+        expect(project.workspaceSymbols).toHaveBeenCalledTimes(2);
+        expect(project.references).toHaveBeenCalledTimes(2);
+
+        holdReferences = true;
+        await expect(call("find_references", { id: first.symbols[1].id })).rejects.toThrow("still running; retry shortly");
+        releaseReferences();
+        await new Promise(resolve => setImmediate(resolve));
+        expect((await call("find_references", { id: first.symbols[1].id })).references).toEqual([{ path: "app.ts", range: location(64).range }]);
+        expect(project.references).toHaveBeenCalledTimes(3);
+      } finally {
+        await call.close();
+      }
+    } finally {
+      fs.rmSync(workspace, { force: true, recursive: true });
+    }
+  });
+
   it("routes snapshot listing, workspace search, and references across backends", async () => {
     const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-multi-"));
     try {
       fs.writeFileSync(path.join(workspace, "app.ts"), "export const Shared = 1;\n");
       fs.writeFileSync(path.join(workspace, "main.go"), "package main\n\nfunc Shared() {}\n");
-      fs.writeFileSync(path.join(workspace, "lib.rb"), "def shared; end\n");
+      fs.writeFileSync(path.join(workspace, "lib.lua"), "local shared = 1\n");
       const uri = relative => `file://${path.join(workspace, relative)}`;
-      const fakeProject = (relative, name, start, line = 0, foreign = "lib.rb") => ({
+      const fakeProject = (relative, name, start, line = 0, foreign = "lib.lua") => ({
         alive: () => true,
         open: vi.fn(),
         change: vi.fn(),
@@ -226,10 +282,13 @@ describe("read-only LSP MCP", () => {
         supportsReferences: true,
         close: vi.fn(async () => {}),
       });
-      const projects = { typescript: fakeProject("app.ts", "Shared", 13), go: fakeProject("main.go", "main.Shared", 5, 2), ruby: fakeProject("lib.rb", "Lib#shared", 4, 0, "app.ts") };
+      const projects = { typescript: fakeProject("app.ts", "Shared", 13), go: fakeProject("main.go", "main.Shared", 5, 2), lua: fakeProject("lib.lua", "shared", 6, 0, "app.ts") };
       const backend = (name, extensions, extra = {}) => ({ name, extensions, documentSymbols: vi.fn(async () => [declaration(name)]), openProject: vi.fn(), ...extra });
-      const backends = [backend("go", { ".go": "go" }), backend("ruby", { ".rb": "ruby" }, { references: false }), backend("typescript", { ".ts": "typescript" })];
-      const openProject = vi.fn(async (_root, selected) => ({ project: projects[selected.name], anchors: [Object.keys(selected.extensions)[0] === ".go" ? "main.go" : Object.keys(selected.extensions)[0] === ".rb" ? "lib.rb" : "app.ts"] }));
+      const backends = [backend("go", { ".go": "go" }), backend("lua", { ".lua": "lua" }, { references: false }), backend("typescript", { ".ts": "typescript" })];
+      const openProject = vi.fn(async (_root, selected) => ({
+        project: projects[selected.name],
+        anchors: [Object.keys(selected.extensions)[0] === ".go" ? "main.go" : Object.keys(selected.extensions)[0] === ".lua" ? "lib.lua" : "app.ts"],
+      }));
       const snapshot = [source, { path: "main.go", languageId: "go", text: "package main" }];
       const call = createSymbolSession(snapshot, undefined, { workspace, backends, openProject });
       expect((await call("list_symbols", { path: "main.go" })).symbols).toMatchObject([{ name: "go" }]);
@@ -240,23 +299,23 @@ describe("read-only LSP MCP", () => {
       const found = await call("find_symbol", { query: "shared" });
       expect(found.symbols.map(symbol => [symbol.path, symbol.name, symbol.selectionRange.start])).toEqual([
         ["main.go", "main.Shared", { line: 2, character: 5 }],
-        ["lib.rb", "Lib#shared", { line: 0, character: 4 }],
+        ["lib.lua", "shared", { line: 0, character: 6 }],
         ["app.ts", "Shared", { line: 0, character: 13 }],
       ]);
       expect(found).not.toHaveProperty("unavailable");
-      const [goSymbol, rubySymbol, tsSymbol] = found.symbols;
+      const [goSymbol, luaSymbol, tsSymbol] = found.symbols;
       expect((await call("find_references", { id: goSymbol.id })).references).toEqual([{ path: "main.go", range: range(0, 1) }]);
       expect(projects.go.references).toHaveBeenCalledWith(uri("main.go"), { line: 2, character: 5 });
-      await expect(call("find_references", { id: rubySymbol.id })).rejects.toThrow("find_references is not supported for ruby files");
-      expect(projects.ruby.references).not.toHaveBeenCalled();
+      await expect(call("find_references", { id: luaSymbol.id })).rejects.toThrow("find_references is not supported for lua files");
+      expect(projects.lua.references).not.toHaveBeenCalled();
       projects.typescript.supportsReferences = false;
       await expect(call("find_references", { id: tsSymbol.id })).rejects.toThrow("find_references is not supported for typescript files");
 
       expect((await call("find_symbol", { query: "x", path: "app.ts" })).symbols).toMatchObject([{ path: "app.ts" }]);
       expect(projects.go.workspaceSymbols).toHaveBeenCalledOnce();
-      projects.ruby.workspaceSymbols.mockRejectedValueOnce(new Error("crash"));
+      projects.lua.workspaceSymbols.mockRejectedValueOnce(new Error("crash"));
       const partial = await call("find_symbol", { query: "other" });
-      expect(partial.unavailable).toEqual([{ language: "ruby", error: "Language server could not find workspace symbols" }]);
+      expect(partial.unavailable).toEqual([{ language: "lua", error: "Language server could not find workspace symbols" }]);
       expect(partial.symbols.map(symbol => symbol.path)).toEqual(["main.go", "app.ts"]);
       await call.close();
       for (const project of Object.values(projects)) expect(project.close).toHaveBeenCalledOnce();
@@ -332,7 +391,8 @@ describe("read-only LSP MCP", () => {
     expect(markdown.workspaceSymbols).not.toBe(false);
     expect(markdown.references).not.toBe(false);
     expect(yaml).toMatchObject({ name: "yaml", extensions: { ".yaml": "yaml", ".yml": "yaml" }, workspaceSymbols: false, references: false });
-    expect(() => loadBackends(["python"])).toThrow("Unknown");
+    expect(loadBackends(["csharp", "java", "python", "rust", "typescript"]).map(backend => backend.name)).toEqual(["csharp", "java", "python", "rust", "typescript"]);
+    expect(() => loadBackends(["ruby"])).toThrow("Unknown");
     expect(() => loadBackends(["go", "go"])).toThrow("Unknown");
   });
 
@@ -448,6 +508,74 @@ it.skipIf(!gopls && !requiredLanguages.has("go"))(
     } finally {
       fs.rmSync(workspace, { force: true, recursive: true });
       fs.rmSync(scratch, { force: true, recursive: true });
+    }
+  },
+  90000
+);
+
+const pyright = process.env.GH_AW_TEST_PYRIGHT_LSP;
+it.skipIf(!pyright)(
+  "routes Python and stub symbol tools to the pinned Pyright server",
+  async () => {
+    const { documentSymbols: pythonSymbols, openProject: openPythonProject } = require("./lsp_mcp_python.cjs");
+    for (const [extension, body] of [
+      [".py", "class Greeter:\n    def greet(self, name: str) -> str:\n        return name\n"],
+      [".pyi", "class Greeter:\n    def greet(self, name: str) -> str: ...\n"],
+    ]) {
+      const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-python-workspace-"));
+      const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-python-scratch-"));
+      const filename = `api${extension}`;
+      const usage = 'from api import Greeter\ninstance = Greeter()\ninstance.greet("Ada")\n';
+      fs.writeFileSync(path.join(workspace, filename), body);
+      fs.writeFileSync(path.join(workspace, "usage.py"), usage);
+      const backend = {
+        ...loadBackends(["python"])[0],
+        documentSymbols: document => pythonSymbols(document, scratch, pyright),
+        openProject: root => openPythonProject(root, scratch, pyright),
+      };
+      const call = createSymbolSession([{ path: filename, languageId: "python", text: body }], undefined, { workspace, backends: [backend] });
+      call.warm();
+      try {
+        const listed = await call("list_symbols", { path: filename });
+        expect(listed.symbols.map(symbol => symbol.name)).toEqual(expect.arrayContaining(["Greeter", "greet"]));
+        const greet = listed.symbols.find(symbol => symbol.name === "greet");
+        expect(greet).toBeDefined();
+        expect((await call("get_symbol", { id: greet.id })).symbol).toEqual(greet);
+        const found = await call("find_symbol", { query: "greet", path: filename, kind: 6 });
+        expect(found.symbols.map(symbol => [symbol.path, symbol.name])).toEqual([[filename, "greet"]]);
+        const expected = [{ path: "usage.py", range: { start: { line: 2, character: 9 }, end: { line: 2, character: 14 } } }];
+        expect((await call("find_references", { id: greet.id })).references).toEqual(expected);
+        if (extension === ".py") {
+          expect((await call("find_symbol", { query: "live_marker", path: "usage.py", kind: 12 })).symbols).toEqual([]);
+          fs.writeFileSync(path.join(workspace, "usage.py"), `${usage}\ndef live_marker():\n    instance.greet("Grace")\n`);
+          expect((await call("find_symbol", { query: "live_marker", path: "usage.py", kind: 12 })).symbols.map(symbol => symbol.name)).toEqual(["live_marker"]);
+          expected.push({ path: "usage.py", range: { start: { line: 5, character: 13 }, end: { line: 5, character: 18 } } });
+          expect((await call("find_references", { id: greet.id })).references).toEqual(expected);
+
+          fs.writeFileSync(path.join(workspace, filename), `${body}\ndef live_definition():\n    pass\n`);
+          expect((await call("list_symbols", { path: filename })).symbols).toEqual(listed.symbols);
+          expect((await call("find_symbol", { query: "live_definition", path: filename, kind: 12 })).symbols.map(symbol => symbol.name)).toEqual(["live_definition"]);
+
+          fs.writeFileSync(path.join(workspace, "added.py"), "def new_file_symbol():\n    pass\n");
+          expect((await call("find_symbol", { query: "new_file_symbol", path: "added.py", kind: 12 })).symbols.map(symbol => symbol.name)).toEqual(["new_file_symbol"]);
+          fs.unlinkSync(path.join(workspace, "added.py"));
+          expect((await call("find_symbol", { query: "new_file", path: "added.py", kind: 12 })).symbols).toEqual([]);
+
+          fs.writeFileSync(path.join(scratch, "outside.py"), "def outside_symbol():\n    pass\n");
+          fs.symlinkSync(path.join(scratch, "outside.py"), path.join(workspace, "escape.py"));
+          expect((await call("find_symbol", { query: "outside_symbol" })).symbols).toEqual([]);
+        }
+        expect((await call("find_references", { id: found.symbols[0].id })).references).toEqual(expected);
+        if (extension === ".py") {
+          const content = Buffer.alloc(1024 * 1024, 0x20);
+          for (let index = 0; index < 9; index++) fs.writeFileSync(path.join(workspace, `large${index}.py`), content);
+          await expect(call("find_symbol", { query: "budget_check" })).rejects.toThrow("Python workspace changes exceed the source synchronization limit");
+        }
+      } finally {
+        await call.close();
+        fs.rmSync(workspace, { force: true, recursive: true });
+        fs.rmSync(scratch, { force: true, recursive: true });
+      }
     }
   },
   90000

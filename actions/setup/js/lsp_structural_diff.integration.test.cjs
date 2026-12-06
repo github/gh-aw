@@ -64,23 +64,6 @@ const realServers = [
     before: "pub fn keep(value: i32) -> i32 {\n    value + 1\n}\n",
     addition: "\npub fn privateFixtureSymbol(value: i32) -> i32 {\n    keep(value) * 2\n}\n",
   },
-  {
-    languageId: "ruby",
-    variable: "GH_AW_TEST_SOLARGRAPH",
-    version: "0.50.0",
-    args: ["stdio"],
-    versionArg: "--version",
-    file: "sample.gemspec",
-    timeoutMs: 6000,
-    env: {
-      ...(process.env.GH_AW_TEST_SOLARGRAPH_GEM_HOME ? { GEM_HOME: process.env.GH_AW_TEST_SOLARGRAPH_GEM_HOME, GEM_PATH: process.env.GH_AW_TEST_SOLARGRAPH_GEM_HOME } : {}),
-      BUNDLE_GEMFILE: "/nonexistent",
-      BUNDLE_IGNORE_CONFIG: "1",
-      BUNDLE_PLUGINS: "false",
-    },
-    before: "File.write('fixture-executed', 'unexpected')\n\ndef keep(value)\n  value + 1\nend\n",
-    addition: "\ndef privateFixtureSymbol(value)\n  keep(value) * 2\nend\n",
-  },
   ...[".py", ".pyi"].map(extension => ({
     languageId: "python",
     variable: "GH_AW_TEST_PYRIGHT_LSP",
