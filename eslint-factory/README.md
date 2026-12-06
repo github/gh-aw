@@ -1097,9 +1097,9 @@ JSON.stringify(Object.fromEntries(cache));
 
 ### `require-nan-check-after-split-index-parse`
 
-Require NaN validation after parsing a value selected from `split(...)[index]`. A malformed delimited string can otherwise silently pass `NaN` to downstream API calls.
+Require NaN validation after assigning a numeric value parsed from a split element to a local identifier. A malformed delimited string can otherwise silently pass `NaN` to downstream API calls. The rule recognizes indexed access, `pop()`, `at()`, and destructured elements, including `const`-bound split arrays, with `parseInt`, `parseFloat`, `Number`, or unary `+`.
 
-Checks must follow the declaration and protect the path to each use. The rule recognizes NaN, finite and integer checks, as well as suitable truthiness and comparison guards. Truthiness checks also reject `0`, while `??` does not replace `NaN`. A range rejection such as `n < 0 || n > max` alone does not reject `NaN`.
+Checks must follow the declaration or assignment and protect the path to each use. Direct property assignments, object properties, and parses in arguments or returns are not tracked; assign the result to a local identifier before validating it. The rule recognizes NaN, finite and integer checks, as well as suitable truthiness and comparison guards. Truthiness checks also reject `0`, while `??` does not replace `NaN`. A range rejection such as `n < 0 || n > max` alone does not reject `NaN`.
 
 **Flagged form:**
 ```js
