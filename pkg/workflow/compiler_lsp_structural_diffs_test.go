@@ -1,14 +1,18 @@
 package workflow
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -304,4 +308,98 @@ func TestMarkdownLSPCompilerProvisioning(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestStructuralDiffCaptureScriptsRunInGitHubScriptWrapper(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is required for compiler-to-runtime coverage")
+	}
+	runtimeDir, err := filepath.Abs("../../actions/setup/js")
+	require.NoError(t, err)
+	file := filepath.Join(t.TempDir(), "workflow.md")
+	source := "---\non: workflow_dispatch\nstrict: false\nengine: copilot\ntools:\n  lsp:\n    languages: [go]\n    agent: false\n    structural-diffs: true\n---\nTest structural capture.\n"
+	require.NoError(t, os.WriteFile(file, []byte(source), 0o600))
+	require.NoError(t, NewCompiler(WithVersion("dev")).CompileWorkflow(file))
+	raw, err := os.ReadFile(stringutil.MarkdownToLockFile(file))
+	require.NoError(t, err)
+	var lock struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Name string            `yaml:"name"`
+				Env  map[string]string `yaml:"env"`
+				With struct {
+					Script string `yaml:"script"`
+				} `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal(raw, &lock))
+	type captureStep struct {
+		Script string            `json:"script"`
+		Env    map[string]string `json:"env"`
+	}
+	var steps []captureStep
+	for _, phase := range []string{"before", "after"} {
+		for _, step := range lock.Jobs["agent"].Steps {
+			if step.Name == "Capture structural diff snapshots ("+phase+")" {
+				steps = append(steps, captureStep{step.With.Script, step.Env})
+			}
+		}
+	}
+	require.Len(t, steps, 2)
+
+	workspace := t.TempDir()
+	runnerTemp := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(runnerTemp, "gh-aw"), 0o755))
+	require.NoError(t, os.Symlink(runtimeDir, filepath.Join(runnerTemp, "gh-aw", "actions")))
+	git := func(args ...string) {
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd.Dir = workspace
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, string(out))
+	}
+	git("init", "-q")
+	require.NoError(t, os.WriteFile(filepath.Join(workspace, "a.go"), []byte("package a\n"), 0o644))
+	git("add", ".")
+	git("commit", "-qm", "base")
+
+	serialized, err := json.Marshal(steps)
+	require.NoError(t, err)
+	// Mirrors actions/github-script: the step body runs inside an AsyncFunction.
+	command := exec.Command(node, "-e", `
+const fs = require("fs");
+const steps = JSON.parse(process.argv[1]);
+const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
+const core = { info() {}, warning() {}, setFailed(message) { throw new Error(message); } };
+(async () => {
+  for (const [index, step] of steps.entries()) {
+    Object.assign(process.env, step.env);
+    await new AsyncFunction("require", "core", "github", "context", "exec", "io", "getOctokit", step.script)(require, core, {}, {}, {}, {}, () => {});
+    if (index === 0) fs.writeFileSync(process.env.GITHUB_WORKSPACE + "/b.go", "package a\n\nfunc B() {}\n");
+  }
+  process.stdout.write(fs.readFileSync(process.env.RUNNER_TEMP + "/gh-aw/structural-diff-input/snapshots.json", "utf8"));
+})().catch(error => { console.error(error); process.exitCode = 1; });
+`, string(serialized))
+	command.Env = append(os.Environ(), "RUNNER_TEMP="+runnerTemp, "GITHUB_WORKSPACE="+workspace)
+	var stderr strings.Builder
+	command.Stderr = &stderr
+	output, err := command.Output()
+	if runtime.GOOS != "linux" {
+		// Guarded capture IO is Linux-only; elsewhere the compiled scripts must still parse and reach the runtime.
+		require.Error(t, err)
+		assert.Contains(t, stderr.String(), "Structural diff snapshot transfer could not be staged")
+		return
+	}
+	require.NoError(t, err, stderr.String())
+	var transfer struct {
+		Status  string `json:"status"`
+		Changes []struct {
+			Extension string `json:"extension"`
+		} `json:"changes"`
+	}
+	require.NoError(t, json.Unmarshal(output, &transfer), string(output))
+	assert.Equal(t, "ready", transfer.Status)
+	require.Len(t, transfer.Changes, 1)
+	assert.Equal(t, ".go", transfer.Changes[0].Extension)
 }
