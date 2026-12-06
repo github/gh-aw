@@ -6,13 +6,13 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
+const { classify, main, pushDelete } = require("./delete-old-copilot-branches.cjs");
 
 const root = path.join(__dirname, "..");
 const cleanupScript = path.join(root, "scripts/delete-old-copilot-branches.sh");
 const maintenance = fs.readFileSync(path.join(root, ".github/workflows/copilot-maintenance.yml"), "utf8");
 const upgrade = fs.readFileSync(path.join(root, ".github/workflows/upgrade-test.yml"), "utf8");
 const now = 2000000000;
-const old = now - 8 * 86400;
 const hostileRefs = ["copilot/$(touch${IFS}injected)", "copilot/x;touch${IFS}injected;#", "copilot/quote'\"branch", "copilot/HEAD-old"];
 
 function step(source, name) {
@@ -51,7 +51,7 @@ if (tool === "date" && args.join(" ") === "+%s") {
   const branch = fixture.branches.find(branch => "origin/" + branch.name === args[3]);
   if (!branch || branch.date === null) process.exit(1);
   console.log(branch.date);
-} else if (tool === "git" && args[0] === "push") {
+} else if (tool === "git" && (args[0] === "push" || args[0] === "check-ref-format")) {
   process.exit(fixture.pushFailure ? 1 : 0);
 } else if (tool === "gh" && args[0] === "auth") {
   process.exit(0);
@@ -101,94 +101,160 @@ if (tool === "date" && args.join(" ") === "+%s") {
   };
 }
 
-test("cleanup preview preserves valid shell-special refs without pushing", t => {
-  for (const ref of hostileRefs) execFileSync("git", ["check-ref-format", `refs/heads/${ref}`]);
-  const fixture = harness(t, { branches: hostileRefs.map(name => ({ name, date: old, state: "CLOSED" })) });
-  const result = fixture.cleanup();
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /Found 4 branch\(es\) to delete/);
-  assert.deepEqual(
-    fixture.calls().filter(call => call[1] === "push"),
-    []
-  );
-  assert.deepEqual(
-    fixture
-      .calls()
-      .filter(call => call[0] === "gh" && call[1] === "pr")
-      .map(call => call[4]),
-    hostileRefs
-  );
-  fixture.assertNoSideEffects();
+const sha = "a".repeat(40);
+const day = 86400 * 1000;
+const today = Date.now();
+const date = days => new Date(today - days * day).toISOString();
+function branch(name, state = "MERGED", age = 40, tip = sha) {
+  const prs = state
+    ? [
+        {
+          number: 42,
+          state,
+          headRefName: name,
+          headRefOid: tip,
+          headRepository: { nameWithOwner: "github/gh-aw" },
+          mergedAt: state === "MERGED" ? date(age) : null,
+          closedAt: state === "CLOSED" ? date(age) : null,
+        },
+      ]
+    : [];
+  return { name, target: { oid: sha, committedDate: date(age) }, associatedPullRequests: { totalCount: prs.length, nodes: prs } };
+}
+const eligible = item => classify(item, "main", new Set(), "github/gh-aw", today);
+
+test("cleanup requires matching head, age, complete PR history and preserves state branches", () => {
+  assert.equal(eligible(branch("docs/merged", "MERGED", 7)).reason, "merged");
+  assert.equal(eligible(branch("docs/recent-merge", "MERGED", 6)), null);
+  assert.equal(eligible(branch("docs/new-commit", "MERGED", 40, "b".repeat(40))), null);
+  assert.equal(eligible(branch("copilot/closed", "CLOSED", 30)).reason, "closed");
+  assert.equal(eligible(branch("copilot/closed", "CLOSED", 29)), null);
+  assert.equal(eligible(branch("copilot/no-pr", null, 90)).reason, "no PR");
+  assert.equal(eligible(branch("copilot/no-pr", null, 89)), null);
+  assert.equal(eligible(branch("linter-miner/closed", "CLOSED", 30)).reason, "closed");
+  assert.equal(eligible(branch("linter-miner/no-pr", null, 90)).reason, "no PR");
+  assert.equal(eligible(branch("human/no-pr", null, 100)), null);
+  assert.equal(eligible(branch("human/closed", "CLOSED", 100)), null);
+  assert.equal(eligible(branch("memory/merged", "MERGED", 100)), null);
+  assert.equal(eligible(branch("assets/merged", "MERGED", 100)), null);
+  assert.equal(eligible(branch("evals/merged", "MERGED", 100)), null);
+  assert.equal(eligible(branch("experiments/merged", "MERGED", 100)), null);
+  assert.equal(eligible(branch("ledgers/merged", "MERGED", 100)), null);
+  assert.equal(eligible(branch("gh-aw-issue-projection/merged", "MERGED", 100)), null);
+  assert.equal(eligible(branch("main", "MERGED", 100)), null);
+  const truncated = branch("docs/truncated");
+  truncated.associatedPullRequests.totalCount++;
+  assert.equal(eligible(truncated), null);
+  const open = branch("docs/open");
+  open.associatedPullRequests.nodes.push({ state: "OPEN", headRefName: open.name, headRepository: { nameWithOwner: "github/gh-aw" } });
+  open.associatedPullRequests.totalCount++;
+  assert.equal(eligible(open), null);
+  assert.equal(classify(branch("docs/base"), "main", new Set(["docs/base"]), "github/gh-aw", today), null);
 });
 
-test("maintenance deletion passes each ref as one literal argument", t => {
-  const fixture = harness(t, { branches: hostileRefs.map(name => ({ name, date: old, state: "MERGED" })) });
-  const deletion = step(maintenance, "Delete selected branches");
-  assert.doesNotMatch(maintenance, /\beval\b/);
-  assert.match(deletion.section, /if: github.event.inputs.delete_branches == 'true' \|\| github.event_name == 'schedule'/);
-  const result = fixture.run(deletion.run);
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(
-    fixture.calls().filter(call => call[1] === "push"),
-    hostileRefs.map(ref => ["git", "push", "origin", "--delete", "--", ref])
-  );
-  fixture.assertNoSideEffects();
-});
-
-test("cleanup retains age, PR-state, missing-date, and maximum-count filters", t => {
-  const branches = [
-    { name: "copilot/recent", date: now - 86400, state: "CLOSED" },
-    { name: "copilot/boundary", date: now - 7 * 86400, state: "MERGED" },
-    { name: "copilot/open", date: old, state: "OPEN" },
-    { name: "copilot/unknown-date", date: null },
-    { name: "copilot/closed", date: old, state: "CLOSED" },
-    { name: "copilot/merged", date: old, state: "MERGED" },
-    { name: "copilot/no-pr", date: old },
-  ];
-  const fixture = harness(t, { branches });
-  const result = fixture.cleanup(["--delete"], { MAX_BRANCHES: "3.0" });
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(
-    fixture
-      .calls()
-      .filter(call => call[1] === "push")
-      .map(call => call.at(-1)),
-    ["copilot/closed", "copilot/merged", "copilot/no-pr"]
-  );
-  const limited = harness(t, { branches });
-  const limitedResult = limited.cleanup(["--delete"], { MAX_BRANCHES: "1" });
-  assert.equal(limitedResult.status, 0, limitedResult.stderr);
-  assert.deepEqual(
-    limited
-      .calls()
-      .filter(call => call[1] === "push")
-      .map(call => call.at(-1)),
-    ["copilot/closed"]
-  );
-});
-
-for (const failure of ["fetchFailure", "listFailure", "prFailure", "pushFailure"]) {
-  test(`cleanup reports ${failure} instead of successful deletion`, t => {
-    const fixture = harness(t, { branches: [{ name: "copilot/old", date: old }], [failure]: true });
-    const result = fixture.cleanup(["--delete"]);
-    assert.notEqual(result.status, 0);
-    if (failure !== "pushFailure")
-      assert.deepEqual(
-        fixture.calls().filter(call => call[1] === "push"),
-        []
-      );
-  });
+function servicesFor(branches, options = {}) {
+  const deleted = [];
+  let openChecks = 0;
+  const services = {
+    inventory: () => ({ defaultBranch: "main", branches }),
+    openRefs: () => new Set(++openChecks > 1 ? options.newlyOpen || [] : []),
+    deletionProtected: (_, __, name) => (options.protected || []).includes(name),
+    ref: (_, __, name) => options.changed?.[name] || branches.find(item => item.name === name),
+    pushDelete: candidate => {
+      deleted.push(candidate.name);
+    },
+  };
+  return { services, deleted };
 }
 
-test("cleanup handles no branches without pushing", t => {
+test("cleanup previews without deleting, and deletes oldest eligible branches up to the cap", () => {
+  const branches = [branch("docs/new", "MERGED", 10), branch("docs/old", "MERGED", 30), branch("docs/blocked", "MERGED", 40)];
+  const fixture = servicesFor(branches, { protected: ["docs/blocked"] });
+  const env = { GITHUB_REPOSITORY: "github/gh-aw", MAX_BRANCHES: "1" };
+  main([], env, fixture.services);
+  assert.deepEqual(fixture.deleted, []);
+  main(["--delete"], env, fixture.services);
+  assert.deepEqual(fixture.deleted, ["docs/old"]);
+});
+
+test("scheduled deletion excludes broader policy and rechecks open PRs and changed tips", () => {
+  const branches = [branch("docs/merged"), branch("copilot/opened"), branch("copilot/changed"), branch("copilot/safe")];
+  const changed = branch("copilot/changed");
+  changed.target.oid = "b".repeat(40);
+  const fixture = servicesFor(branches, { newlyOpen: ["copilot/opened"], changed: { "copilot/changed": changed } });
+  main(["--delete", "--scheduled"], { GITHUB_REPOSITORY: "github/gh-aw" }, fixture.services);
+  assert.deepEqual(fixture.deleted, ["copilot/safe"]);
+});
+
+test("cleanup rejects invalid limits and surfaces API errors", () => {
+  const fixture = servicesFor([]);
+  for (const limit of ["0", "-1", "3.5", "NaN", "1001"]) {
+    assert.throws(() => main([], { GITHUB_REPOSITORY: "github/gh-aw", MAX_BRANCHES: limit }, fixture.services), /MAX_BRANCHES/);
+  }
+  fixture.services.inventory = () => {
+    throw new Error("API failed");
+  };
+  assert.throws(() => main(["--delete"], { GITHUB_REPOSITORY: "github/gh-aw" }, fixture.services), /API failed/);
+  const ruleFailure = servicesFor([branch("docs/merged")]);
+  ruleFailure.services.deletionProtected = () => {
+    throw new Error("rule lookup failed");
+  };
+  assert.throws(() => main(["--delete"], { GITHUB_REPOSITORY: "github/gh-aw" }, ruleFailure.services), /rule lookup failed/);
+  assert.deepEqual(ruleFailure.deleted, []);
+});
+
+test("conditional deletion passes shell-special branch names as literal git arguments", t => {
   const fixture = harness(t);
-  const result = fixture.cleanup(["--delete"]);
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /No copilot\/\* branches found/);
+  for (const name of hostileRefs) {
+    execFileSync("git", ["check-ref-format", `refs/heads/${name}`]);
+    const result = fixture.run(`node -e 'require(process.argv[1]).pushDelete({name: process.argv[2], sha: process.argv[3]})' "$SCRIPT" "$REF" "$SHA"`, {
+      SCRIPT: path.join(root, "scripts/delete-old-copilot-branches.cjs"),
+      REF: name,
+      SHA: sha,
+    });
+    assert.equal(result.status, 0, result.stderr);
+  }
   assert.deepEqual(
     fixture.calls().filter(call => call[1] === "push"),
-    []
+    hostileRefs.map(name => ["git", "push", `--force-with-lease=refs/heads/${name}:${sha}`, "origin", `:refs/heads/${name}`])
   );
+  fixture.assertNoSideEffects();
+});
+
+test("conditional deletion refuses a branch that moved after inspection", t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-lease-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const remote = path.join(directory, "remote.git");
+  const checkout = path.join(directory, "checkout");
+  execFileSync("git", ["init", "--bare", "--quiet", remote]);
+  execFileSync("git", ["init", "--quiet", "-b", "feature", checkout]);
+  const git = (...args) => execFileSync("git", args, { cwd: checkout, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  git("remote", "add", "origin", remote);
+  fs.writeFileSync(path.join(checkout, "file"), "first");
+  git("add", "file");
+  git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "first");
+  git("push", "--quiet", "origin", "feature");
+  const old = git("rev-parse", "HEAD");
+  fs.writeFileSync(path.join(checkout, "file"), "second");
+  git("add", "file");
+  git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "second");
+  git("push", "--quiet", "origin", "feature");
+  const current = git("rev-parse", "HEAD");
+  const script = path.join(root, "scripts/delete-old-copilot-branches.cjs");
+  const run = expected => spawnSync(process.execPath, ["-e", 'require(process.argv[1]).pushDelete({name:"feature",sha:process.argv[2]})', script, expected], { cwd: checkout, encoding: "utf8" });
+  assert.notEqual(run(old).status, 0);
+  assert.equal(git("ls-remote", "origin", "refs/heads/feature").split(/\s+/)[0], current);
+  assert.equal(run(current).status, 0);
+  assert.equal(git("ls-remote", "origin", "refs/heads/feature"), "");
+});
+
+test("maintenance workflow defaults to 100 and keeps scheduled scope narrower than manual deletion", () => {
+  assert.match(maintenance, /default: 100/);
+  assert.match(maintenance, /pull-requests: read/);
+  const deletion = step(maintenance, "Delete selected branches");
+  assert.match(deletion.section, /github.event.inputs.delete_branches == 'true' \|\| github.event_name == 'schedule'/);
+  assert.match(deletion.run, /--delete --scheduled/);
+  assert.match(deletion.run, /--delete\n/);
 });
 
 test("release selection transports shell-special tags through environment data", t => {

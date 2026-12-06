@@ -15,10 +15,15 @@ on:
         description: 'Maximum number of branches to delete'
         required: false
         type: number
-        default: 10
+        default: 100
 
 permissions:
   contents: write
+  pull-requests: read
+
+concurrency:
+  group: copilot-maintenance-${{ github.repository }}
+  cancel-in-progress: false
 
 jobs:
   delete-old-copilot-branches:
@@ -30,7 +35,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         # v4.2.2
         with:
-          fetch-depth: 0  # Fetch all history for all branches
           persist-credentials: true  # Required for git push operations
 
       - name: Setup Scripts
@@ -71,22 +75,26 @@ jobs:
               core.info(`✅ Scheduled event - permission check skipped`);
             }
 
-      - name: Run copilot branch cleanup script
+      - name: Preview branch cleanup
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.delete_branches != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MAX_BRANCHES: ${{ github.event.inputs.max_branches || '10' }}
+          MAX_BRANCHES: ${{ github.event.inputs.max_branches || '100' }}
         run: |
-          echo "Running copilot branch cleanup script..."
           ./scripts/delete-old-copilot-branches.sh
 
       - name: Delete selected branches
         if: github.event.inputs.delete_branches == 'true' || github.event_name == 'schedule'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MAX_BRANCHES: ${{ github.event.inputs.max_branches || '10' }}
+          MAX_BRANCHES: ${{ github.event.inputs.max_branches || '100' }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          ./scripts/delete-old-copilot-branches.sh --delete
-          echo "✓ Copilot branch cleanup completed"
+          if [[ "$EVENT_NAME" == "schedule" ]]; then
+            ./scripts/delete-old-copilot-branches.sh --delete --scheduled
+          else
+            ./scripts/delete-old-copilot-branches.sh --delete
+          fi
 
       - name: Preview mode notice
         if: github.event.inputs.delete_branches != 'true' && github.event_name != 'schedule'
@@ -98,6 +106,6 @@ jobs:
           echo "To delete branches, re-run this workflow with:"
           echo "  delete_branches: true"
           echo ""
-          echo "See the 'Run copilot branch cleanup script' step"
+          echo "See the 'Preview branch cleanup' step"
           echo "for the list of branches that would be deleted."
           echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
