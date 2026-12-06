@@ -132,11 +132,11 @@ func TestInitPRDescriptionReflectsSelectedOptions(t *testing.T) {
 		Engine: "copilot", Skill: true, Agent: true, MCP: true,
 		CodespaceEnabled: true, CodespaceRepos: []string{"shared-tools"}, PRMessage: "Team context.",
 	})
-	for _, text := range []string{"## Summary", "VS Code", "`.gitattributes`", "dispatcher skill", "custom agent", "MCP", "Codespaces", "`shared-tools`", "Team context."} {
+	for _, text := range []string{"## Summary", "VS Code", "`.gitattributes`", "dispatcher skill", "Remove the legacy agentic-workflows custom agent", "MCP", "Codespaces", "`shared-tools`", "Team context."} {
 		assert.Contains(t, body, text)
 	}
 	skipped := buildInitPRBody(InitOptions{Engine: "claude", NoGitattributes: true, Agent: true, MCP: true})
-	for _, text := range []string{"`.gitattributes`", "dispatcher skill", "custom agent", "MCP", "Codespaces"} {
+	for _, text := range []string{"`.gitattributes`", "dispatcher skill", "Install the GitHub Copilot custom agent", "MCP", "Codespaces"} {
 		assert.NotContains(t, skipped, text)
 	}
 }

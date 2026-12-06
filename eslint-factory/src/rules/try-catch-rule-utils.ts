@@ -204,13 +204,14 @@ export function createFsSyncMethodResolver(sourceCode: TSESLint.SourceCode, fsSy
     while (scope) {
       const variable = scope.set.get(identifierName);
       if (variable && variable.defs.length > 0) {
+        if (variable.references.some(reference => reference.isWrite() && !reference.init)) return false;
         for (const def of variable.defs) {
-          if (isFsImportBinding(def)) {
+          if (isFsImportBinding(def) && (def.node.type === AST_NODE_TYPES.ImportNamespaceSpecifier || def.node.type === AST_NODE_TYPES.ImportDefaultSpecifier)) {
             return true;
           }
           if (def.type !== "Variable") continue;
           const declarator = def.node as TSESTree.VariableDeclarator;
-          if (declarator.id.type === AST_NODE_TYPES.Identifier && isRequireFsCall(declarator.init)) {
+          if (declarator.id.type === AST_NODE_TYPES.Identifier && isRequireFsCall(declarator.init) && !hasAnyBinding("require", declarator)) {
             return true;
           }
         }
@@ -233,14 +234,12 @@ export function createFsSyncMethodResolver(sourceCode: TSESLint.SourceCode, fsSy
     return false;
   }
 
-  function resolveFsSyncMethodFromIdentifier(node: TSESTree.CallExpression): string | null {
-    const callee = node.callee;
-    if (callee.type !== AST_NODE_TYPES.Identifier) return null;
-
-    let scope: SourceCodeScope | null = sourceCode.getScope(node);
+  function resolveFsSyncMethodFromIdentifier(callee: TSESTree.Identifier): string | null {
+    let scope: SourceCodeScope | null = sourceCode.getScope(callee);
     while (scope) {
       const variable = scope.set.get(callee.name);
       if (variable && variable.defs.length > 0) {
+        if (variable.references.some(reference => reference.isWrite() && !reference.init)) return null;
         for (const def of variable.defs) {
           const importedMethod = getFsMethodFromImportBinding(def, fsSyncMethods);
           if (importedMethod !== null) {
@@ -252,7 +251,10 @@ export function createFsSyncMethodResolver(sourceCode: TSESLint.SourceCode, fsSy
           if (def.type !== "Variable") continue;
           const declarator = def.node as TSESTree.VariableDeclarator;
 
-          if (declarator.id.type === AST_NODE_TYPES.ObjectPattern && isRequireFsCall(declarator.init)) {
+          if (
+            declarator.id.type === AST_NODE_TYPES.ObjectPattern &&
+            ((isRequireFsCall(declarator.init) && !hasAnyBinding("require", declarator)) || (declarator.init?.type === AST_NODE_TYPES.Identifier && isIdentifierBoundToFsModule(declarator.init.name, declarator.init)))
+          ) {
             for (const prop of declarator.id.properties) {
               if (prop.type !== AST_NODE_TYPES.Property) continue;
               if (prop.key.type !== AST_NODE_TYPES.Identifier) continue;
@@ -279,9 +281,10 @@ export function createFsSyncMethodResolver(sourceCode: TSESLint.SourceCode, fsSy
     return null;
   }
 
-  return function resolveFsSyncMethod(node: TSESTree.CallExpression): string | null {
-    const callee = node.callee;
-
+  function resolveFsSyncCallee(callee: TSESTree.Node): string | null {
+    if (callee.type === AST_NODE_TYPES.SequenceExpression) {
+      return resolveFsSyncCallee(callee.expressions[callee.expressions.length - 1]);
+    }
     if (callee.type === AST_NODE_TYPES.MemberExpression) {
       if (options.allowInlineRequire && isRequireFsCall(callee.object) && !hasAnyBinding("require", callee.object)) return getFsSyncMethodFromProperty(callee);
       if (callee.object.type !== AST_NODE_TYPES.Identifier) return null;
@@ -291,11 +294,13 @@ export function createFsSyncMethodResolver(sourceCode: TSESLint.SourceCode, fsSy
     }
 
     if (callee.type === AST_NODE_TYPES.Identifier) {
-      return resolveFsSyncMethodFromIdentifier(node);
+      return resolveFsSyncMethodFromIdentifier(callee);
     }
 
     return null;
-  };
+  }
+
+  return node => resolveFsSyncCallee(node.callee);
 }
 
 type TryCatchSuggestionOptions = {

@@ -569,6 +569,9 @@ func buildSafeOutputsSections(safeOutputs *SafeOutputsConfig, commentMemory *Com
 	if safeOutputs.CreateIssues != nil {
 		tools = append(tools, toolWithMaxBudget("create_issue", safeOutputs.CreateIssues.Max))
 	}
+	if safeOutputs.CreateIssueArtifact != nil {
+		tools = append(tools, toolWithMaxBudget("create_issue_artifact", safeOutputs.CreateIssueArtifact.Max))
+	}
 	if safeOutputs.CloseIssues != nil {
 		tools = append(tools, toolWithMaxBudget("close_issue", safeOutputs.CloseIssues.Max))
 	}

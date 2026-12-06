@@ -118,7 +118,7 @@ never overwrite a workflow. Create one primary Markdown file and compiled `.lock
 
 For persona/scenario recommendations:
 
-- Persona answers use only routed guidance; never read `AGENTS.md`, skill files or git state.
+- Use routed guidance and the tested skill; never read `AGENTS.md`, other skills or git state.
 - Use relevant guidance sections: [trigger decision matrix](triggers.md#decision-matrix) first;
   for review/comment-only work, [least-privilege checklist](workflow-patterns.md#least-privilege-for-review-only-and-comment-only-workflows).
 - On conflict, recommend the trigger that satisfies the requirement first;

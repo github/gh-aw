@@ -49,6 +49,7 @@ const TEMPORARY_ID_CANDIDATE_REFERENCE_PATTERN = /\\?#aw\\?_/i;
  * @typedef {Object} RepoIssuePair
  * @property {string} repo - Repository slug in "owner/repo" format
  * @property {number} number - Issue or discussion number
+ * @property {string} [producerType] - Safe-output type that created the entity
  */
 
 /**
@@ -283,7 +284,7 @@ function loadTemporaryIdMapFromFile(filePath) {
  * Build a normalized temporary ID map from an object or Map.
  * Supports values in both formats:
  * - number (legacy)
- * - { repo, number }
+ * - { repo, number, producerType? }
  *
  * @param {any} resolvedTemporaryIds - Object or Map of temporary IDs to resolved values
  * @param {object} [options]
@@ -344,7 +345,7 @@ function loadTemporaryIdMapFromResolved(resolvedTemporaryIds, options = {}) {
         if (number === null) {
           continue;
         }
-        result.set(normalizedKey, { repo: String(value.repo), number });
+        result.set(normalizedKey, { repo: String(value.repo), number, ...(typeof value.producerType === "string" ? { producerType: value.producerType } : {}) });
         continue;
       }
       if ("number" in value) {
@@ -389,7 +390,11 @@ function resolveIssueNumber(value, temporaryIdMap) {
       if (typeof resolvedPair === "object" && resolvedPair !== null) {
         if ("repo" in resolvedPair && "number" in resolvedPair) {
           return {
-            resolved: { repo: String(resolvedPair.repo), number: Number(resolvedPair.number) },
+            resolved: {
+              repo: String(resolvedPair.repo),
+              number: Number(resolvedPair.number),
+              ...(typeof resolvedPair.producerType === "string" ? { producerType: resolvedPair.producerType } : {}),
+            },
             wasTemporaryId: true,
             errorMessage: null,
           };

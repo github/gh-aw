@@ -30,6 +30,9 @@ func computeEnabledToolNames(data *WorkflowData) map[string]struct {
 		enabledTools["create_issue"] = struct {
 		}{}
 	}
+	if data.SafeOutputs.CreateIssueArtifact != nil {
+		enabledTools["create_issue_artifact"] = struct{}{}
+	}
 	if data.SafeOutputs.CreateSecurityAdvisory != nil {
 		enabledTools["create_security_advisory"] = struct{}{}
 	}

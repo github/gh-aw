@@ -15,7 +15,6 @@ permissions:
   pull-requests: read
 engine:
   id: copilot
-  agent: agentic-workflows
 imports:
   - shared/github-guard-policy.md
   - shared/otlp.md

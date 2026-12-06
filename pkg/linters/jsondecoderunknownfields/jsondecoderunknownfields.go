@@ -289,12 +289,12 @@ func (t *decoderTracker) recordWrite(lhs ast.Expr, value aliasState, direct bool
 		mayWriteContainer = mayWriteContainer || isStruct
 	}
 	_, indirect := astutil.UnwrapParenExpr(lhs).(*ast.StarExpr)
-	if indirect && isJSONDecoder(t.pass, lhs) && t.aliases[key].may {
+	if indirect && astutil.IsJSONDecoder(t.pass, lhs) && t.aliases[key].may {
 		if _, pointer := types.Unalias(typ).(*types.Pointer); !pointer {
 			t.strict = false
 		}
 	}
-	t.invalidateAliases(key, direct, indirect && isJSONDecoder(t.pass, lhs), mayWriteContainer)
+	t.invalidateAliases(key, direct, indirect && astutil.IsJSONDecoder(t.pass, lhs), mayWriteContainer)
 	if direct {
 		t.aliases[key] = value
 	} else {
@@ -363,18 +363,6 @@ func isJSONNewDecoder(pass *analysis.Pass, call *ast.CallExpr) bool {
 	return ok && pkgPath == "encoding/json" && funcName == "NewDecoder"
 }
 
-func isJSONDecoder(pass *analysis.Pass, expr ast.Expr) bool {
-	t := pass.TypesInfo.TypeOf(expr)
-	if t == nil {
-		return false
-	}
-	if pointer, ok := t.(*types.Pointer); ok {
-		t = pointer.Elem()
-	}
-	named, ok := types.Unalias(t).(*types.Named)
-	return ok && named.Obj().Name() == "Decoder" && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "encoding/json"
-}
-
 func decoderStorage(pass *analysis.Pass, expr ast.Expr) storageKey {
 	switch expr := astutil.UnwrapParenExpr(expr).(type) {
 	case *ast.Ident:
@@ -409,7 +397,7 @@ func decoderStorage(pass *analysis.Pass, expr ast.Expr) storageKey {
 		return key
 	case *ast.StarExpr:
 		key := decoderStorage(pass, expr.X)
-		if isJSONDecoder(pass, expr.X) {
+		if astutil.IsJSONDecoder(pass, expr.X) {
 			return key
 		}
 		key.path += ".*"

@@ -6,7 +6,11 @@ load each stage guide only when you reach it.
 
 Principles: research consistently, tell stories distinctively. Discover the narrative before choosing the
 metaphor. The metaphor explains; it never decorates. Evidence is explorable, not merely visible. The audience
-discovers something. Never trade empirical accuracy for drama.
+discovers something. Never trade empirical accuracy for drama, or for novelty.
+
+Data slides follow the layout's `visualization` preference (`.github/cracktro.md`: `analytical`, `editorial`
+by default, or `experimental`; `visual-language.md` §6). It tunes how far concepts reach and how strongly
+the inventory penalises repetition; it never relaxes honesty, grounding or accessibility.
 
 Every workflow slide answers, as one story: what the workflow does, why it was created, how it performed
 against that intent, what explains the outcome, and why it matters.
@@ -19,8 +23,8 @@ against that intent, what explains the outcome, and why it matters.
 | 2 | Mine evidence selected by intent | `story-evidence.md` | `evidence[]` |
 | 3 | Discover the story; write the thesis | `story-craft.md` §1–2 | `narrative.patterns`, `thesis`, `limits` |
 | 4 | Choose structure and devices; plan beats | `story-craft.md` §3–5 | `narrative.structure`, `techniques`, `beats[]` |
-| 5 | Explore ≥ 3 creative concepts; select one | `story-delight.md` | `concepts[]`, `metaphor` |
-| 6 | Produce the slide | `slide-patterns.md`, `data-stories.md`, `mechanics.md` | `layout`, `interaction`, `deck.js` |
+| 5 | Explore ≥ 3 creative concepts; select one (data slides: ≥ 3 materially different visualizations) | `story-delight.md`, `visual-language.md` | `concepts[]`, `metaphor`, `visualization` |
+| 6 | Produce the slide; classify what shipped | `slide-patterns.md`, `data-stories.md`, `mechanics.md` | `layout`, `interaction`, `deck.js`, `slides.md` Visualization |
 | 7 | Editorial review | `story-review.md` | `review` |
 
 Stage order is a dependency order: never pick a metaphor (5) before the thesis (3) exists, and never write
@@ -32,6 +36,10 @@ and crew clusters in `slide-patterns.md` and `story-craft.md` §4. Use them only
 record the source for every measured event, count or bubble weight and label synthetic parts illustrative.
 Follow the layout's people mode and `content-rules.md`; gh-aw uses mascots, never real identities.
 
+For an adoption story told with customer logos, use Brand Grid (`brand-grid.md`): one verified brand per
+customer, scale shown through space and turnover (recognition, expansion, saturation, throughput, final
+reveal, departure), never through numbers, duplicated logos or shrinking logos below their minimum.
+
 ## Roles (child agent sessions)
 
 Roles are logical, not one session each. For small decks, one session per workflow covers stages 1–5, then a
@@ -42,8 +50,8 @@ deck editor. For large decks, separate research from creation so interpretation 
 | Intent researcher | Stage 1 | workflow source, git history, prompt (`workflow-prompts.md`) | `intent` |
 | Evidence researcher | Stage 2 | `intent`, refresh skills, `gh aw` reports, GitHub API | `evidence[]`, raw cache |
 | Narrative analyst | Stage 3–4 | `intent`, `evidence[]` | `narrative` |
-| Creative director | Stage 5 | dossier, deck inventory | `concepts[]`, `metaphor` |
-| Slide producer | Stage 6 | dossier, slide guides | `deck.js`, `slides.md`, voice |
+| Creative director | Stage 5 | dossier, deck and visualization inventories, layout `visualization` | `concepts[]`, `metaphor`, `visualization` |
+| Slide producer | Stage 6 | dossier, slide guides | `deck.js`, `slides.md` (with Visualization), voice |
 | Editor | Stage 7, band and deck coherence | all dossiers, captures | `review`, change requests |
 
 Give each child the dossier path, stage guide, content rules and stop condition ("write the field, run
@@ -70,11 +78,12 @@ JSON, validated by `node .github/skills/cracktro/story/check.mjs <dir-or-file>�
 | `intent` | `source`, `provenance`, `problem`, `outcome`, `mechanism`, `beneficiaries`, `success[]`, `evolution[]`, `questions[]` | `story-intent.md` |
 | `evidence[]` | `{ id, level, claim, source, value?, window?, snapshot?, uncertainty?, attribution?, derived_from? }` | `story-evidence.md` |
 | `narrative` | `patterns[]`, `thesis`, `structure`, `techniques[]`, `beats[]`, `limits[]` | `story-craft.md` |
-| `concepts[]` | `{ stars, name, metaphor, mechanics, scores, selected?, rationale? }` | `story-delight.md` |
+| `concepts[]` | `{ stars, name, metaphor, mechanics, scores, visual?, selected?, rationale? }` | `story-delight.md` |
+| `visualization` | data slides: `{ takeaway, audience, data, intent[], patterns[], inventory }`; alternatives live in `concepts[].visual` | `visual-language.md` §7 |
 | `metaphor` | `{ world, mapping[], mechanics[] }` | `story-delight.md` |
 | `layout`, `interaction` | `"<archetype>: detail"` (`slide-patterns.md` Archetypes, `Concept manifesto`, `Guide board` or `custom`); the optional exploration | `story-craft.md` §4 |
 | `band` | `{ id, role }` | `story-craft.md` §6 |
-| `review` | `{ stage, reviewer, scores, notes, tests }` | `story-review.md` |
+| `review` | `{ stage, reviewer, scores, notes, tests }` (`tests.diversity`, `tests.encoding` with `visualization`) | `story-review.md` |
 | `reconsider[]` | conditions that reopen the narrative on refresh | Refresh policy |
 
 Dossiers are agent-facing: PR, issue and task numbers may appear in `source`, `provenance` and `attribution`;
@@ -88,6 +97,17 @@ band in `refresh/deck.json` and on two slides in a planned band sharing a layout
 (unless the band's `layoutRepeats` maps it to a reason), and warns when a structure + layout pair repeats more than
 twice or adjacent slides in a band share a primary pattern. Repetition is allowed only as a deliberate motif,
 callback or justified layout repeat named in `refresh/deck.json`.
+
+The same command appends the visualization inventory read from the layout's `slides` file (`--visuals` prints
+it alone; `--tours FILE`, `--mode`, `--json`, which keeps stdout to the JSON and sends the rest to stderr;
+`visual-language.md` §8). It reports technique, narrative, composition and animation frequencies, consecutive
+repeats, per-tour diversity, example slides per technique and metadata coverage. Slides without a `#### Visualization` field are unclassified: counts are lower bounds, and a
+technique with no example is unknown, never unused. Visual repetition only warns (a soft penalty); a deliberate
+repeat records `continuity:` in the later slide's Visualization field.
+
+Authority: `slides.md` Visualization describes the implemented slide; the dossier's `visualization` and
+`concepts[].visual` record the alternatives considered and why one won. Never copy one into the other; the
+checker warns when the selected concept and the slide disagree.
 
 ## Three levels
 

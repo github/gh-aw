@@ -17,6 +17,12 @@
       "transitions": ["From improvers whose mistakes cost a review to a scanner whose mistakes cost trust: the hand-off now has to carry proof."]
     },
     {
+      "id": "craft",
+      "arc": "A synthetic interlude on the slide-maker's craft: the same evidence drawn three materially different ways before one is chosen.",
+      "slides": ["visual-exploration"],
+      "transitions": ["From proof that findings are real to the choice of how to draw them: an honest number still needs an encoding that keeps it exact."]
+    },
+    {
       "id": "meta",
       "arc": "The deck examines its own maintainer with the same honesty, including the nights it held the curtain.",
       "slides": ["daily-cracktro-maintainer"],

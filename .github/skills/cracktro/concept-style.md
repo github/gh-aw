@@ -89,3 +89,5 @@ Optional and at most one per concept slide: `mascot: "<path>"` (or `{ href, widt
 - Answer line is the largest text; no `letters()`, gradients or glows.
 - A custom visual resets in `reset`, loops in `tick`, and has `body.light` rules; `node --check docs/public/cracktro/deck.js`.
 - Preview the `.stage` mid-loop and after the last entry (SKILL.md Preview loop).
+
+Brand Grid slides (`brand-grid.md`) reuse this template, a header-less solo row on a light, gridless band, but pure white via `CracktroBrandGrid.theme()` and logos only.

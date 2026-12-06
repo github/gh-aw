@@ -181,7 +181,6 @@ own evidence checklists, not an independent execution policy.
 | [debug.md](../../debug.md) | Legacy public router to this bootstrap. |
 | [create.md](../../create.md), [root skill](../../SKILL.md) | General entry points; debugging requests delegate here before setup. |
 | [agentic-workflows skill](../skills/agentic-workflows/SKILL.md), [embedded template](../../pkg/cli/data/agentic_workflows_skill.md) | Installed task routers; select the shared strategy or fleet analysis. |
-| [agentic-workflows agent](../agents/agentic-workflows.md), [embedded template](../../pkg/cli/data/agentic_workflows_agent.md) | Custom-agent routers with the same debugging path. |
 | [debug-agentic-workflow.md](debug-agentic-workflow.md) | Shared diagnosis, patching and execution scope. |
 | [debug-scenarios.md](debug-scenarios.md) | Intent index and capability-specific evidence routes. |
 | [debug-evidence-triage.md](debug-evidence-triage.md) | Existing-run evidence collection and first-failing-boundary isolation. |

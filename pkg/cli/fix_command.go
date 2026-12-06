@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/fileutil"
+	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/spf13/cobra"
@@ -63,9 +64,11 @@ all steps and additionally:
   4. Writes updated files back to disk.
   5. Delete deprecated .github/aw/schemas/agentic-workflow.json file if it exists.
   6. Delete old template files from previous versions if present.
-  7. Delete legacy files under .github/agents/ (.agent.md and .md) and .github/aw/upgrade-agentic-workflow.md.
-  8. Refresh the dispatcher skill and agent at .github/skills/agentic-workflows/SKILL.md
-     and .github/agents/agentic-workflows.md when they differ from the bundled templates;
+  7. Delete legacy files under .github/agents/ and .github/aw/upgrade-agentic-workflow.md.
+     Remove .github/agents/agentic-workflows.md and .github/agents/agentic-workflows.agent.md
+     even when the repository has no workflows, unless a workflow still references the agent.
+  8. Refresh the dispatcher skill at .github/skills/agentic-workflows/SKILL.md
+     when it differs from the bundled template;
      both refresh and legacy cleanup are skipped when instruction-file updates are disabled.
 
 ` + WorkflowIDExplanation,
@@ -130,8 +133,11 @@ func runFixCommand(ctx context.Context, workflowIDs []string, write bool, verbos
 func runFixCommandWithResults(ctx context.Context, workflowIDs []string, write bool, verbose bool, workflowDir string, disabledCodemodIDs []string, skipInstructionFileUpdates bool, onApplied func(string, []string)) error { //nolint:largefunc // Existing command orchestration remains centralized.
 	fixLog.Printf("Running fix command: workflowIDs=%v, write=%v, verbose=%v, workflowDir=%s, disabledCodemodIDs=%v", workflowIDs, write, verbose, workflowDir, disabledCodemodIDs)
 
+	cleanLegacyAgent := write && !skipInstructionFileUpdates
+	useDefaultDir := workflowDir == ""
+
 	// Set up workflow directory (using default if not specified)
-	if workflowDir == "" {
+	if useDefaultDir {
 		workflowDir = constants.GetWorkflowDir()
 		fixLog.Printf("Using default workflow directory: %s", workflowDir)
 	} else {
@@ -156,11 +162,21 @@ func runFixCommandWithResults(ctx context.Context, workflowIDs []string, write b
 		// Process all workflows in the workflow directory
 		files, err = getMarkdownWorkflowFilesRecursively(workflowDir)
 		if err != nil {
-			return err
+			if !cleanLegacyAgent || !useDefaultDir {
+				return err
+			}
+			if _, statErr := os.Stat(workflowDir); !errors.Is(statErr, os.ErrNotExist) {
+				return err
+			}
 		}
 	}
 
 	if len(files) == 0 {
+		if cleanLegacyAgent {
+			if err := deleteLegacyDispatcherAgents(verbose, workflowDir); err != nil && !errors.Is(err, gitutil.ErrNotGitRepository) {
+				return fmt.Errorf("failed to delete legacy agent files: %w", err)
+			}
+		}
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("No workflow files found."))
 		return nil
 	}
@@ -223,10 +239,6 @@ func runFixCommandWithResults(ctx context.Context, workflowIDs []string, write b
 			fixLog.Printf("Failed to update dispatcher skill: %v", err)
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to update dispatcher skill: %v", err)))
 		}
-		if err := ensureAgenticWorkflowsAgent(verbose, write); err != nil {
-			fixLog.Printf("Failed to update agentic workflows custom agent: %v", err)
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to update agentic workflows custom agent: %v", err)))
-		}
 	}
 
 	// Delete old template files from pkg/cli/templates/ (only with --write)
@@ -239,9 +251,9 @@ func runFixCommandWithResults(ctx context.Context, workflowIDs []string, write b
 	}
 
 	// Delete old agent files if write flag is set
-	if write && !skipInstructionFileUpdates {
+	if cleanLegacyAgent {
 		fixLog.Print("Deleting old agent files")
-		if err := deleteLegacyAgentFiles(verbose); err != nil {
+		if err := deleteLegacyAgentFiles(verbose, workflowDir); err != nil {
 			fixLog.Printf("Failed to delete old agent files: %v", err)
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to delete old agent files: %v", err)))
 		}

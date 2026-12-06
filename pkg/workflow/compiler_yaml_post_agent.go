@@ -388,10 +388,13 @@ func (c *Compiler) generateSandboxedRunStepActivityCollector(yaml *strings.Build
 	yaml.WriteString("      - name: Collect sandboxed run-step activity\n")
 	yaml.WriteString("        if: always()\n")
 	yaml.WriteString("        continue-on-error: true\n")
-	yaml.WriteString("        shell: /bin/bash --noprofile --norc -e -o pipefail {0}\n")
+	yaml.WriteString("        shell: /bin/bash --noprofile --norc -pe -o pipefail {0}\n")
 	yaml.WriteString("        env:\n")
-	yaml.WriteString("          BASH_ENV: ''\n")
+	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
+		yaml.WriteString("          " + name + ": ''\n")
+	}
 	yaml.WriteString("        run: |\n")
+	yaml.WriteString("          export PATH=" + sandboxedRunStepHostPath + "\n")
 	yaml.WriteString("          event_dir=\"$RUNNER_TEMP/gh-aw-sandboxed-run-events\"\n")
 	yaml.WriteString("          [[ -d \"$event_dir\" && ! -L \"$event_dir\" && -d /tmp/gh-aw && ! -L /tmp/gh-aw ]] || exit 0\n")
 	yaml.WriteString("          shopt -s nullglob\n")

@@ -286,18 +286,11 @@ func TestConnectorSetupGeneratedInstructions(t *testing.T) {
 	t.Parallel()
 	skill, err := renderAgenticWorkflowsSkillContent([]string{"connectors.md"})
 	require.NoError(t, err)
-	agent, err := buildAgenticWorkflowsAgentContent(t.TempDir())
-	require.NoError(t, err)
 	for _, expected := range []string{
 		"phase-specific credential names/scopes", "local/pinned imports", "golden",
 		"never", "Token acquisition/refresh", "provider permissions remain external",
 	} {
 		require.Contains(t, skill, expected)
-	}
-	for _, expected := range []string{
-		"connectors.md", "secret names only", "importing grants no capabilities or credentials",
-	} {
-		require.Contains(t, agent, expected)
 	}
 	bootstrap := newSecretsBootstrapSubcommand()
 	require.Contains(t, bootstrap.Long, "Only required engine/system secrets")

@@ -33,6 +33,8 @@ sandbox:
 post-steps:
   - name: Verify mini-SWE-agent smoke evidence
     if: always()
+    network:
+      allowed: []
     run: |
       python3 -I - <<'PY'
       import json

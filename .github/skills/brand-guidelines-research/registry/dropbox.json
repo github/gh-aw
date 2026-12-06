@@ -1,0 +1,130 @@
+{
+  "$schema": "../schema.json",
+  "id": "dropbox",
+  "name": "Dropbox",
+  "status": "restricted",
+  "verified": "2026-12-05",
+  "revalidateDays": 180,
+  "sources": [
+    {
+      "url": "https://www.dropbox.com/branding",
+      "title": "Dropbox Branding Guidelines",
+      "kind": "guidelines-document",
+      "official": true
+    },
+    {
+      "url": "https://www.dropbox.com/developers/reference/branding-guide",
+      "title": "Dropbox developer branding guide (redirects to docs.dropboxapi.com)",
+      "kind": "guidelines-document",
+      "official": true
+    },
+    {
+      "url": "https://brand.dropbox.com/",
+      "title": "Dropbox brand materials (page returned no content)",
+      "kind": "brand-portal",
+      "official": true
+    }
+  ],
+  "variants": [
+    {
+      "id": "logo-unspecified",
+      "label": "Dropbox logo (variants not enumerated in readable sources)",
+      "asset": {
+        "kind": "simple-icons"
+      },
+      "approved": "unknown",
+      "background": "unknown",
+      "colors": {
+        "status": "unknown",
+        "evidence": [],
+        "fills": []
+      },
+      "minSize": {
+        "status": "unknown",
+        "evidence": []
+      },
+      "clearSpace": {
+        "status": "unknown",
+        "evidence": []
+      },
+      "transforms": {
+        "status": "unknown",
+        "scale": "unknown",
+        "move": "unknown",
+        "opacity": "unknown",
+        "clip": "unknown",
+        "rotate": "prohibited",
+        "recolor": "prohibited",
+        "effects": "unknown",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "please don't edit, change, distort, recolor, rotate, deconstruct, stretch, reconfigure, or otherwise modify them in any way."
+          }
+        ]
+      }
+    }
+  ],
+  "usage": {
+    "status": "restricted",
+    "commercialUse": "permission-required",
+    "customerShowcase": "unknown",
+    "endorsement": "prohibited",
+    "permission": "Brand team, by email (brand@dropbox.com); check in first for commercial use",
+    "evidence": [
+      {
+        "source": 0,
+        "quote": "Please check in with us before using our brand materials on websites, products, packaging, manuals, or for other commercial or product use."
+      },
+      {
+        "source": 0,
+        "quote": "If you use Dropbox and want to use our logo to link to our site, you can use our logo if it meets the rest of these guidelines."
+      },
+      {
+        "source": 0,
+        "quote": "Please don't use our brand materials in ways that may be confusing, misleading, or suggest a sponsorship, endorsement, or affiliation with Dropbox."
+      },
+      {
+        "source": 1,
+        "quote": "Don't suggest that there's a partnership or that Dropbox endorses your app."
+      }
+    ]
+  },
+  "issues": [
+    {
+      "field": "usage",
+      "kind": "restricted",
+      "detail": "The guidelines ask for a check-in with Dropbox before commercial or product use of brand materials. Keep the brand out of public showcases until permission is recorded."
+    },
+    {
+      "field": "usage.customerShowcase",
+      "kind": "missing",
+      "detail": "The guidelines let Dropbox users use the logo to link to Dropbox; they do not address showing Dropbox as a customer or user of another product."
+    },
+    {
+      "field": "variants[0]",
+      "kind": "missing",
+      "detail": "brand.dropbox.com is a JavaScript app and returned no content. No variants, colours, minimum size or clear space could be read."
+    },
+    {
+      "field": "variants[0].transforms",
+      "kind": "ambiguous",
+      "detail": "Rotate, stretch, distort and recolour are prohibited by name. Opacity, clip, effects and animation are not addressed."
+    },
+    {
+      "field": "usage",
+      "kind": "ambiguous",
+      "detail": "Linking logo use for customers is allowed, but commercial and promotional use needs a check-in, and a presentation is not classified."
+    },
+    {
+      "field": "variants[0].asset",
+      "kind": "missing",
+      "detail": "Glyph match to the simple-icons path was not verified."
+    },
+    {
+      "field": "variants[0].transforms.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    }
+  ]
+}

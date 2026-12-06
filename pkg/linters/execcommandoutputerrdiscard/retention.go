@@ -22,7 +22,7 @@ func expressionRetainsObject(pass *analysis.Pass, body *ast.BlockStmt, expr ast.
 	if !ok {
 		return false
 	}
-	if !isBuiltinCall(pass, call, "append") {
+	if !astutil.IsBuiltinCall(pass, call, "append") {
 		return false
 	}
 	for i, arg := range call.Args {
@@ -77,8 +77,8 @@ func objectRetainedUntil(pass *analysis.Pass, body *ast.BlockStmt, object types.
 			if node.Pos() <= after || node.Pos() >= before || len(node.Args) == 0 {
 				return true
 			}
-			mutates := isBuiltinCall(pass, node, "clear") || isBuiltinCall(pass, node, "copy")
-			mutatesAlias := isBuiltinCall(pass, node, "append") &&
+			mutates := astutil.IsBuiltinCall(pass, node, "clear") || astutil.IsBuiltinCall(pass, node, "copy")
+			mutatesAlias := astutil.IsBuiltinCall(pass, node, "append") &&
 				!isFullSliceAliasAt(pass, body, node.Args[0], object, aliases, after, node.Pos(), make(map[types.Object]bool)) && //nolint:uncheckedsliceindex // len(node.Args) is checked above
 				expressionUsesObjectOrAliasAt(pass, body, node.Args[0], object, aliases, after, node.Pos()) //nolint:uncheckedsliceindex // len(node.Args) is checked above
 			if (mutates || mutatesAlias) &&
@@ -141,7 +141,7 @@ func expressionAliasesObjectAt(pass *analysis.Pass, body *ast.BlockStmt, expr as
 	case *ast.SliceExpr:
 		return expressionAliasesObjectAt(pass, body, expr.X, object, aliases, after, before)
 	case *ast.CallExpr:
-		if isBuiltinCall(pass, expr, "append") && len(expr.Args) > 0 {
+		if astutil.IsBuiltinCall(pass, expr, "append") && len(expr.Args) > 0 {
 			return expressionAliasesObjectAt(pass, body, expr.Args[0], object, aliases, after, before) //nolint:uncheckedsliceindex // len(expr.Args) is checked above
 		}
 		return isSliceConversion(pass, expr) && len(expr.Args) == 1 &&
@@ -204,7 +204,7 @@ func isFullSliceAliasAt(pass *analysis.Pass, body *ast.BlockStmt, expr ast.Expr,
 		if isSliceConversion(pass, expr) && len(expr.Args) == 1 {
 			return isFullSliceAliasAt(pass, body, expr.Args[0], object, aliases, after, before, visiting) //nolint:uncheckedsliceindex // len(expr.Args) is checked above
 		}
-		if !isBuiltinCall(pass, expr, "append") || len(expr.Args) == 0 {
+		if !astutil.IsBuiltinCall(pass, expr, "append") || len(expr.Args) == 0 {
 			return false
 		}
 		if isFullSliceAliasAt(pass, body, expr.Args[0], object, aliases, after, before, visiting) { //nolint:uncheckedsliceindex // append has at least one argument
@@ -327,21 +327,12 @@ func expressionUsesObjectOrAliasAt(pass *analysis.Pass, body *ast.BlockStmt, exp
 	return usesObject
 }
 
-func isBuiltinCall(pass *analysis.Pass, call *ast.CallExpr, name string) bool {
-	ident, ok := astutil.UnwrapParenExpr(call.Fun).(*ast.Ident)
-	if !ok || ident.Name != name {
-		return false
-	}
-	builtin, ok := pass.TypesInfo.Uses[ident].(*types.Builtin)
-	return ok && builtin.Name() == name
-}
-
 func isRetainingAppend(pass *analysis.Pass, expr ast.Expr, object types.Object) bool {
 	call, ok := astutil.UnwrapParenExpr(expr).(*ast.CallExpr)
 	if !ok {
 		return false
 	}
-	if !isBuiltinCall(pass, call, "append") {
+	if !astutil.IsBuiltinCall(pass, call, "append") {
 		return false
 	}
 	for i, arg := range call.Args {

@@ -16,6 +16,7 @@ function reportWarnings(warnings, allWarnings, allPrimaryMissing = false) {
   }
   let reason = "";
   if (allPrimaryMissing) reason = "Prompt, agent output, and patch/bundle files are all missing or empty; refusing to run detection on empty input.";
+  else if (process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT === "true" && warnings.some(w => w.field === "agent_output")) reason = "Issue artifact publication requires readable, complete agent output; refusing to run degraded detection.";
   else if (strict && warnings.some(w => required.has(w.field))) reason = 'Required detection inputs are missing or unusable and GH_AW_DETECTION_CONTINUE_ON_ERROR is "false"; refusing to run degraded detection.';
   else if (rejectWarnings && warnings.length) reason = 'Artifact channels could not be inspected and GH_AW_DETECTION_CONTINUE_ON_WARNING is "false"; refusing to certify a partially readable bundle.';
   if (reason) throw Object.assign(new Error(reason), { warnings: allWarnings.slice(0, 20) });
