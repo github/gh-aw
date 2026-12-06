@@ -64,7 +64,7 @@ Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`dec
 | `slide-patterns.md` | Designing a new slide or reworking a weak one: generic layout archetypes, step engines and visual techniques, each illustrated by a slide in the gh-aw reference deck (https://github.github.com/gh-aw/cracktro/). |
 | `data-stories.md` | Designing or reviewing a slide that carries numbers (chart, heat map, funnel, dashboard): research-backed rules for story arc, encoding, attention, animation, honesty, colour and accessibility, data story recipes and a review checklist. |
 | `visual-language.md` | Choosing or reviewing a data slide's visualization: analytical intents, visual narrative patterns, techniques, composition, animation, the layout `visualization` preference, the `#### Visualization` slide field and the visualization inventory (`story/check.mjs --visuals`). |
-| `../cracktro-story-rank/SKILL.md` | Ranking every slide by storytelling quality (rubric, page extractor, `rank.mjs`) to pick the weakest for a remake. |
+| `../cracktro-story-rank/SKILL.md` | Ranking every slide by storytelling quality (page extractor, `rank.md` rubric) to pick the weakest for a remake. |
 | `asset-generator.md` | Setting up or using the `asset-generator` MCP (og/social cards, wallpapers, charts, `create_slide_deck`); where outputs may live. |
 | `voice.md` | Adding, removing or renaming a slide, changing Captions or voices (mandatory); rebuild the voice track. |
 | `theme.md` | Adding or changing a skin (T looks) or fonts (`TYPE`). |
