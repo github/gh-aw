@@ -2473,42 +2473,48 @@
   .so-note { margin-top: 18px; font-size: 22px; line-height: 1.35; color: #9198a1; }
   .so-note code { font: 600 19px var(--mono); color: #79c0ff; }
 
-  /* --- extend safe outputs: agent calls → built-in handlers, safe scripts, safe jobs --- */
+  /* --- extend safe outputs: flat agent floor, rising capability staircase (built-in → script → job) across the job boundary --- */
   .sx { --lg: #79c0ff; }
-  .slide-head h2.sx-h { font-size: 100px; }
-  .sx-ag { position: absolute; left: 1250px; top: 96px; width: 560px; height: 170px; padding: 20px 24px; border-radius: 18px; border: 2px dashed #4493f8; background: #010409ee; }
-  .active .sx-ag { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both 200ms; }
-  .sx-ag i { display: flex; align-items: center; justify-content: space-between; font: 600 17px/1 var(--mono); letter-spacing: .14em; color: #79c0ff; font-style: normal; }
-  .sx-ag i span { letter-spacing: 0; padding: 7px 12px; border-radius: 99px; border: 1px solid #4493f8; background: #4493f81f; }
-  .sx-term { margin-top: 20px; font: 500 22px/1.3 var(--mono); color: #f0f6fc; white-space: nowrap; overflow: hidden; }
-  .sx-term .p { color: #79c0ff; }
+  .slide-head h2.sx-h { font-size: 84px; line-height: .98; }
+  .sx-tag { display: inline-block; margin-left: 18px; padding: 5px 10px; border-radius: 6px; border: 1px solid #3d444d; font: 600 14px/1 var(--mono); letter-spacing: .14em; color: #9198a1; vertical-align: 2px; }
+  .sx-box { position: absolute; left: 110px; top: 330px; width: 440px; height: 470px; padding: 22px 24px; border-radius: 20px; border: 2px dashed #4493f8; background: #010409ee; }
+  .active .sx-box { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both 150ms; }
+  .sx-box > i { display: flex; align-items: center; justify-content: space-between; font: 600 17px/1 var(--mono); letter-spacing: .14em; color: #79c0ff; font-style: normal; }
+  .sx-box > i span { letter-spacing: 0; padding: 7px 12px; border-radius: 99px; border: 1px solid #4493f8; background: #4493f81f; }
+  .sx-term { margin-top: 22px; height: 52px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; border: 1px solid #30363d; background: #0d1117; font: 500 16px/1 var(--mono); color: #f0f6fc; white-space: nowrap; overflow: hidden; }
+  .sx-term .p { margin-right: 8px; color: #79c0ff; }
   .sx-term .cur::after { content: "▍"; color: #f0f6fc; animation: blink 1s steps(1) infinite; }
-  .sx-ag .sub { margin-top: 12px; font: 500 17px/1 var(--mono); color: #9198a1; }
-  .sx-col { position: absolute; top: 320px; width: 540px; height: 600px; padding: 26px 22px; border-radius: 20px; border: 2px solid #30363d; background: #0d1117e6; transition: border-color .4s, box-shadow .4s; }
-  .active .sx-col { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 300ms + 500ms); }
-  .sx-col.hot { border-color: #4493f8; box-shadow: 0 0 80px -16px #4493f855, inset 0 0 80px -40px #4493f855; }
-  .sx-col > i { font: 600 17px/1 var(--mono); letter-spacing: .18em; color: #79c0ff; font-style: normal; }
-  .sx-col h3 { margin: 14px 0 8px; font-size: 40px; line-height: 1; color: #f0f6fc; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
-  .sx-col .sub { font-size: 21px; line-height: 1.3; color: #9198a1; }
-  .sx-list { margin: 18px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
-  .sx-list li { display: flex; align-items: center; gap: 12px; height: 38px; padding: 0 12px; border-radius: 10px; border: 1px solid #30363d; background: #161b22; font: 500 18px/1 var(--mono); color: #d1d7e0; transition: background .4s, border-color .4s, color .4s; }
-  .sx-list li svg { width: 20px; height: 20px; flex: none; }
-  .sx-code { margin-top: 18px; padding: 12px 14px; border-radius: 12px; border: 1px solid #30363d; background: #010409; font: 500 17px/1.5 var(--mono); color: #d1d7e0; }
-  .sx-code div { white-space: pre; padding: 0 6px; margin: 0 -6px; border-radius: 4px; transition: background .4s, color .4s; }
+  .sx-zero { margin-top: 26px; display: flex; align-items: center; gap: 22px; }
+  .sx-zero b { font: 700 190px/.8 var(--sans); font-variation-settings: "wght" 800, "wdth" 100; color: #79c0ff; text-shadow: 0 0 60px #4493f866; transition: transform .4s, text-shadow .4s; }
+  .sx-zero span { font: 600 25px/1.25 var(--sans); color: #e6edf3; }
+  .sx.p-peak .sx-zero b { transform: scale(1.08); text-shadow: 0 0 90px #4493f8aa; }
+  .sx-box .sub { position: absolute; left: 24px; right: 24px; bottom: 22px; font: 500 19px/1.35 var(--sans); color: #9198a1; }
+  .sx-wall { position: absolute; left: 614px; top: 300px; height: 520px; border-left: 3px dashed #3d444d; }
+  .sx-wall span { position: absolute; left: 0; top: 230px; transform: translateX(-50%); width: 118px; padding: 10px 0; border-radius: 10px; border: 1px solid #3d444d; background: #0d1117; text-align: center; font: 600 15px/1.3 var(--mono); color: #c9d1d9; }
+  .sx-reach { position: absolute; left: 690px; top: 318px; width: 720px; font: 600 26px/1.3 var(--sans); color: #c9d1d9; opacity: .35; transition: opacity .5s; }
+  .sx-reach small { display: block; margin-top: 6px; font: 500 19px/1.35 var(--mono); color: #9198a1; }
+  .sx.p-end .sx-reach, .sx.p-peak .sx-reach { opacity: 1; }
+  .sx-st { position: absolute; bottom: 260px; width: 360px; padding: 20px 20px; border-radius: 18px 18px 0 0; border: 2px dashed #30363d; border-bottom: 0; background: #0d111780; opacity: .32; transition: opacity .5s, border-color .5s, background .5s, box-shadow .5s; }
+  .sx-st.on { opacity: 1; border-style: solid; border-color: #4493f8; background: #0d1117f0; }
+  .sx-st.hot { box-shadow: 0 0 90px -18px #4493f877, inset 0 0 70px -40px #4493f877; }
+  .sx-st > i { font: 600 16px/1 var(--mono); letter-spacing: .18em; color: #79c0ff; font-style: normal; }
+  .sx-st h3 { margin: 10px 0 4px; font-size: 36px; line-height: 1; color: #f0f6fc; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
+  .sx-st .sub { font-size: 19px; line-height: 1.3; color: #9198a1; }
+  .sx-cred { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 7px 12px; border-radius: 99px; border: 1px solid #3d444d; font: 600 16px/1 var(--mono); color: #c9d1d9; background: #ffffff0a; }
+  .sx-cred.key { border-color: #db6d28; color: #ffa657; background: #db6d281f; }
+  .sx.p-peak .sx-cred.key { box-shadow: 0 0 30px -4px #db6d28aa; }
+  .sx-code { margin-top: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid #30363d; background: #010409; font: 500 16px/1.5 var(--mono); color: #d1d7e0; white-space: pre; }
   .sx-code b { font-weight: 600; color: #79c0ff; }
   .sx-code .s { color: #9198a1; }
-  .sx-list li.hl, .sx-code div.hl { background: #4493f826; border-color: #4493f8; color: #f0f6fc; }
-  .sx-tags { position: absolute; left: 22px; right: 22px; bottom: 82px; display: flex; flex-wrap: wrap; gap: 8px; }
-  .sx-tags span { font: 600 15px/1 var(--mono); padding: 7px 11px; border-radius: 99px; border: 1px solid #3d444d; color: #c9d1d9; background: #ffffff0a; }
-  .sx-res { position: absolute; left: 22px; right: 22px; bottom: 22px; height: 44px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; font: 600 18px/1 var(--mono); color: #0d1117; background: #4493f8; white-space: nowrap; overflow: hidden; opacity: 0; transform: translateY(8px); transition: opacity .4s, transform .4s; }
-  .sx-col.done .sx-res { opacity: 1; transform: none; }
-  .sx-pill { position: absolute; left: 0; top: 0; z-index: 3; display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-radius: 99px; border: 2px dashed #4493f8; background: #161b22; font: 600 18px/1 var(--mono); color: #f0f6fc; white-space: nowrap; opacity: 0; transition: transform .8s cubic-bezier(.5,0,.2,1), opacity .3s; }
-  .sx-pill.on { opacity: 1; }
-  .sx-pill span { display: none; color: #79c0ff; }
-  .sx-pill.ok { border-style: solid; }
-  .sx-pill.ok span { display: inline; }
-  .sx-evb { position: absolute; right: 22px; top: 18px; }
-  .sx-foot { position: absolute; left: 110px; top: 950px; width: 1700px; font: 500 24px/1.3 var(--sans); color: #9198a1; opacity: .55; transition: opacity .5s, color .5s; }
+  .sx-code em { font-style: normal; color: #ffa657; }
+  .sx-res { position: absolute; left: 20px; right: 20px; bottom: 16px; font: 600 17px/1 var(--mono); color: #79c0ff; opacity: 0; transition: opacity .4s; }
+  .sx-st.on .sx-res { opacity: 1; }
+  .sx-floor { position: absolute; left: 110px; top: 820px; width: 1700px; border-top: 3px solid #4493f8; }
+  .sx-floor > span { position: absolute; left: 0; top: 18px; width: 440px; font: 600 16px/1.35 var(--mono); letter-spacing: .1em; color: #79c0ff; }
+  .sx-pill { position: absolute; top: 22px; width: 360px; display: flex; align-items: center; justify-content: space-between; height: 46px; padding: 0 16px; box-sizing: border-box; border-radius: 99px; border: 2px dashed #4493f8; background: #161b22; font: 600 18px/1 var(--mono); color: #f0f6fc; white-space: nowrap; opacity: 0; transform: translateY(10px); transition: opacity .4s, transform .4s; }
+  .sx-pill span { color: #79c0ff; font-size: 16px; }
+  .sx-pill.on { opacity: 1; transform: none; }
+  .sx-foot { position: absolute; left: 110px; top: 950px; width: 1700px; font: 500 27px/1.3 var(--sans); color: #9198a1; opacity: 0; transition: opacity .6s; }
   .sx-foot b { font-weight: 600; color: #79c0ff; }
   .sx.p-end .sx-foot { opacity: 1; color: #e6edf3; }
 
@@ -8241,192 +8247,135 @@
     });
   }
 
-  // Extend safe outputs: the agent calls three tools; a built-in handler, an inline safe script and a custom safe job each apply one write
+  // Extend safe outputs: the agent's side stays flat (one typed call, threat detection, no write credentials) while the far side climbs a staircase from built-in handler to safe script to safe job with your secrets
   {
     resetIndex();
-    const CX = [110, 690, 1270];
-    // [octicon, built-in safe output type]: a selection of commonly used built-in types
-    const BUILTIN = [
-      ["issue", "create-issue"],
-      ["pr", "create-pull-request"],
-      ["comment", "add-comment"],
-      ["discussion", "create-discussion"],
-      ["tag", "add-labels"],
-      ["issue", "update-issue"],
-      ["merge", "push-to-pull-request-branch"],
-    ];
-    const SCRIPT = [
-      "safe-outputs:",
-      "  scripts:",
-      "    post-status:",
-      "      description: Log a build status",
-      "      inputs:",
-      "        state: { type: string }",
-      "      script: |",
-      "        core.info(`status ${item.state}`);",
-      "        return { success: true };",
-    ];
-    const JOB = [
-      "safe-outputs:",
-      "  jobs:",
-      "    notify-chat:",
-      "      description: Post to team chat",
-      "      runs-on: ubuntu-latest",
-      "      inputs:",
-      "        message: { type: string }",
-      "      env:",
-      "        HOOK: ${{ secrets.CHAT_HOOK }}",
-      "      steps:",
-      '        - run: notify "$GH_AW_AGENT_OUTPUT"',
+    const SX = [680, 1060, 1440],
+      SH = [300, 420, 540];
+    // [kicker, name, what it can reach, credential chip, key chip?, YAML lines, agent's typed call, result]
+    const STEPS = [
+      ["01 · BUILT IN", "Built-in handler", "GitHub writes gh-aw maintains", "🔒 gh-aw's scoped token", false, ["# safe-outputs", "create-issue: { max: 1 }"], 'create_issue({ title: "Flaky" })', "✓ issue opened"],
+      ["02 · SCRIPT", "Safe script", "Your logic, once per call", "∅ no secrets", false, ["# safe-outputs.scripts", "post-status:", "  script: core.info(…)"], 'post_status({ state: "green" })', "✓ { success: true }"],
+      ["03 · JOB", "Safe job", "Any system, any steps", "🔑 secrets.HOOK", true, ["# safe-outputs.jobs", "notify-chat:", "  env:", "    HOOK: ${{ secrets.HOOK }}", "  steps: [ notify ]"], 'notify_chat({ message: "Fixed" })', "✓ chat notified"],
     ];
     const yl = line => {
-      const m = /^(\s*(?:- )?)([A-Za-z_-]+):(.*)$/.exec(line);
-      return m ? h("div", {}, m[1], h("b", {}, m[2]), ":", m[3]) : h("div", { class: "s" }, line);
+      const m = /^(\s*)([A-Za-z_-]+):(.*)$/.exec(line);
+      if (!m) return h("div", { class: "s" }, line);
+      const rest = m[3].includes("secrets.") ? [" ", h("em", {}, m[3].trim())] : [m[3]];
+      return h("div", {}, m[1], h("b", {}, m[2]), ":", ...rest);
     };
-    const chips = BUILTIN.map(([ico, k]) => h("li", {}, h("span", { class: "sx-ico", "data-ico": ico }), k));
-    const sLines = SCRIPT.map(yl);
-    const jLines = JOB.map(yl);
-    const res = [h("div", { class: "sx-res" }), h("div", { class: "sx-res" }), h("div", { class: "sx-res" })];
-    // Show evidence: a real safe job, placed in the Safe jobs card header (the top-right slot sits on the agent box)
-    const evb = CracktroDeck.evidence({
-      kind: "yaml",
-      title: "A real custom safe job",
-      file: ".github/workflows/daily-choice-test.md",
-      first: 40,
-      lines: ["safe-outputs:", "  staged: true", "  jobs:", "    test_environment:", "      name: test_environment", '      description: "A test job with choice input"', "      runs-on: ubuntu-latest", "      inputs:"],
-      mark: [42, 43, 47],
-      note: "A safe job under safe-outputs.jobs becomes a typed tool with its own inputs; its Actions job runs outside the sandbox, here staged as a preview.",
-      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-choice-test.md?plain=1#L40-L47",
-    });
-    evb.classList.add("sx-evb");
-    const COLS = [
-      ["01 · BUILT IN", "Built-in handlers", "Typed writes gh-aw maintains", h("ul", { class: "sx-list" }, chips), ["no code", "max · target · labels"]],
-      ["02 · SCRIPTS", "Safe scripts", "Inline JavaScript, once per call", h("div", { class: "sx-code" }, sLines), ["in-process", "no secrets"]],
-      ["03 · JOBS", "Safe jobs", "Your own Actions job, with secrets", h("div", { class: "sx-code" }, jLines), ["own runner", "secrets", "any steps"]],
-    ];
-    const cols = COLS.map(([k, t, sub, body, tags], i) =>
+    const stairs = STEPS.map(([k, name, sub, cred, key, code, , result], i) =>
       h(
         "div",
-        { class: "sx-col", "--i": i, style: { left: `${CX[i]}px` } },
+        { class: "sx-st", style: { left: `${SX[i]}px`, height: `${SH[i]}px` } },
         h("i", {}, k),
-        h("h3", {}, t),
+        h("h3", {}, name),
         h("div", { class: "sub" }, sub),
-        body,
-        h(
-          "div",
-          { class: "sx-tags" },
-          tags.map(x => h("span", {}, x))
-        ),
-        res[i],
-        i === 2 ? evb : null
+        h("div", { class: key ? "sx-cred key" : "sx-cred" }, cred),
+        h("div", { class: "sx-code" }, code.map(yl)),
+        h("div", { class: "sx-res" }, result)
       )
     );
-    // [tool call typed by the agent, highlighted rows, result line]
-    const STEPS = [
-      ['create_issue({ title: "Flaky test" })', [chips[0]], "✓ issue #42 opened"],
-      ['post_status({ state: "green" })', sLines.slice(6), "✓ { success: true }"],
-      ['notify_chat({ message: "Fixed" })', jLines.slice(7), "✓ notify-chat job · success"],
-    ];
+    const pills = STEPS.map(([, , , , , , call], i) => h("div", { class: "sx-pill", style: { left: `${SX[i] - 110}px` } }, call.replace(/\(.*$/, "(…)"), h("span", {}, "✓ detection")));
     const typed = h("span", { class: "cur" });
-    const pillName = h("b", {});
-    const pill = h("div", { class: "sx-pill" }, pillName, h("span", {}, "✓ detection"));
     const el = h(
       "section",
       { class: "slide sx" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Built in · scripts · jobs"), h("h2", { class: "sx-h" }, letters("Extend "), letters("safe outputs", "l-grad"))),
-      h("div", { class: "sx-ag" }, h("i", {}, "AGENT · SANDBOXED", h("span", {}, "🔒 read-only")), h("div", { class: "sx-term" }, h("span", { class: "p" }, "› "), typed), h("div", { class: "sub" }, "one typed MCP tool per declared write")),
-      cols,
-      pill,
-      h("div", { class: "sx-foot" }, "One contract for all three: a ", h("b", {}, "typed tool"), " the agent calls, ", h("b", {}, "threat detection"), " on every proposal, and the write applied ", h("b", {}, "outside the sandbox"), ".")
+      h(
+        "div",
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "Safe outputs · extend", h("span", { class: "sx-tag" }, "ILLUSTRATIVE · SYNTHETIC CALLS")),
+        h("h2", { class: "sx-h" }, letters("Extend writes without "), h("br"), letters("handing the agent "), letters("a token", "l-grad"))
+      ),
+      h(
+        "div",
+        { class: "sx-box" },
+        h("i", {}, "AGENT · SANDBOX", h("span", {}, "🔒 read-only")),
+        h("div", { class: "sx-term" }, h("span", { class: "p" }, "›"), typed),
+        h("div", { class: "sx-zero" }, h("b", {}, "0"), h("span", {}, "write credentials", h("br"), "the agent holds")),
+        h("div", { class: "sub" }, "It can only call a typed tool. Every write runs on the far side of the boundary.")
+      ),
+      h("div", { class: "sx-wall" }, h("span", {}, "threat", h("br"), "detection")),
+      h("div", { class: "sx-reach" }, "Reach climbs on the far side ↗", h("small", {}, "GitHub writes → your logic → any system, with secrets")),
+      stairs,
+      h("div", { class: "sx-floor" }, h("span", {}, "AGENT SIDE · FLAT", h("br"), "one typed call per write"), pills),
+      h("div", { class: "sx-foot" }, "Reach grows on the far side; the agent's side never changes: ", h("b", {}, "one typed call"), ", ", h("b", {}, "threat detection"), ", ", h("b", {}, "zero write credentials"), ".")
     );
-    const S0 = 500,
-      DT = 4400,
-      TYPE = 1300,
-      FLY = 1500,
-      OK = 2000,
-      LAND = 2400,
-      END = S0 + STEPS.length * DT,
-      CYC = END + 4200,
-      HOME = [1270, 200];
-    const dest = i => [CX[i] + 120, 296];
-    let t0 = 0,
-      cyc = -1,
-      state = "",
+    // step 0 establishes the sandbox; 1-3 light one stair each (3 is the peak: secrets, still 0 in the sandbox); 4 releases
+    const LAST = 4,
+      DT = 3400,
+      TYPE = 900;
+    let step = 0,
+      tAt = 0,
+      hold = false,
       nTyped = -1,
-      seen = new Set(),
-      iconsDrawn = false;
-    const move = ([x, y], instant) => {
-      if (instant) pill.style.transition = "none";
-      pill.style.transform = `translate(${x}px, ${y}px)`;
-      if (instant) {
-        void pill.offsetWidth;
-        pill.style.transition = "";
-      }
-    };
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
+      now = 0;
+    const show = (k, instant) => {
+      step = k;
+      tAt = now;
+      nTyped = instant ? 1e9 : -1;
+      stairs.forEach((s, i) => {
+        s.classList.toggle("on", k > i);
+        s.classList.toggle("hot", k === i + 1 || (k === LAST && i === 2));
+      });
+      pills.forEach((p, i) => p.classList.toggle("on", k > i));
+      el.classList.toggle("p-peak", k === 3);
+      el.classList.toggle("p-end", k === LAST);
+      const call = k >= 1 ? STEPS[Math.min(k, 3) - 1][6] : "";
+      typed.textContent = instant || k === LAST ? call : "";
+      if (!instant && k >= 1 && k <= 3) sfx.pop(3 + k);
+      if (!instant && k === 3) sfx.compile();
+      if (!instant && k === LAST) sfx.review();
     };
     slides.push({
       under: "safe-outputs",
       id: "extend-safe-outputs",
       group: "security",
+      evidence: {
+        kind: "yaml",
+        title: "A real custom safe job",
+        file: ".github/workflows/daily-choice-test.md",
+        first: 40,
+        lines: ["safe-outputs:", "  staged: true", "  jobs:", "    test_environment:", "      name: test_environment", '      description: "A test job with choice input"', "      runs-on: ubuntu-latest", "      inputs:"],
+        mark: [42, 43, 47],
+        note: "A safe job under safe-outputs.jobs becomes a typed tool with its own inputs; its Actions job runs outside the sandbox, here staged as a preview.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-choice-test.md?plain=1#L40-L47",
+      },
       notes:
-        "What: An illustrative run with synthetic calls. The sandboxed agent writes nothing itself; every declared write is a typed MCP tool. Built-in handlers cover common GitHub writes such as create-issue, create-pull-request, add-comment, create-discussion, add-labels, update-issue and push-to-pull-request-branch, configured with options like max, target and labels. safe-outputs.scripts adds inline JavaScript that runs in-process in the consolidated safe-outputs job, once per tool call, without repository secrets. safe-outputs.jobs adds a full Actions job with its own runner, steps and secrets; it runs once per workflow run and reads every call from $GH_AW_AGENT_OUTPUT. safe-outputs.actions, not shown, wraps a public GitHub Action as a tool.\nWhy: Teams can extend what agents may change, such as chat notifications or external systems, without giving the agent a token; extensions keep threat detection and the job boundary.\nWhen: Prefer a built-in type; use a script for light per-call logic without secrets, and a job when the write needs secrets or a custom runner.",
-      enter() {
-        if (!iconsDrawn) {
-          iconsDrawn = true;
-          el.querySelectorAll(".sx-ico").forEach(s => {
-            s.innerHTML = `<svg viewBox="0 0 24 24" fill="#79c0ff">${OCTI[s.dataset.ico].map(d => `<path d="${d}"/>`).join("")}</svg>`;
-          });
-        }
-        t0 = 0;
-        cyc = -1;
+        "What: An illustrative run with synthetic calls. The sandboxed agent holds no write credentials; every declared write is a typed MCP tool call that passes threat detection before anything is applied. On the far side of that boundary, reach climbs in three steps. Built-in handlers such as create-issue, add-comment or add-labels write with gh-aw's scoped GitHub token. safe-outputs.scripts adds inline JavaScript that runs in-process in the consolidated safe-outputs job, once per tool call, without repository secrets. safe-outputs.jobs adds a full Actions job with its own runner, steps and secrets, here a chat webhook; it runs once per workflow run and reads every call from $GH_AW_AGENT_OUTPUT. safe-outputs.actions, not shown, wraps a public GitHub Action as a tool and sits beside jobs.\nWhy: Teams can extend what agents may change, such as chat notifications or external systems, without giving the agent a token. The staircase only grows on the job side; the agent's side stays one typed call, threat detection and zero write credentials.\nWhen: Prefer a built-in type; use a script for light per-call logic without secrets, and a job when the write needs secrets or a custom runner.",
+      enter(dir) {
+        hold = false;
+        show(dir < 0 || CracktroDeck.reducedMotion() ? LAST : 0, true);
+        if (dir >= 0 && !CracktroDeck.reducedMotion()) typed.textContent = "";
+        tAt = 0;
+      },
+      onNext() {
+        if (step >= LAST) return false;
+        show(step + 1);
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        hold = true;
+        show(step - 1, true);
+        return true;
+      },
+      still() {
+        show(LAST, true);
       },
       tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          seen = new Set();
-          state = "";
-          nTyped = -1;
-          move(HOME, true);
-        }
-        const k = Math.min(STEPS.length - 1, Math.max(0, Math.floor((u - S0) / DT))),
-          v = u - S0 - k * DT,
-          [call] = STEPS[k];
-        const phase = u < S0 ? "idle" : u >= END ? "end" : v < FLY ? "type" : v < OK ? "fly" : v < LAND ? "ok" : "land";
-        const key = `${k}:${phase}`;
-        if (key !== state) {
-          state = key;
-          el.classList.toggle("p-end", phase === "end");
-          pillName.textContent = call.replace(/\(.*$/, "");
-          pill.classList.toggle("on", phase === "fly" || phase === "ok");
-          pill.classList.toggle("ok", phase === "ok");
-          if (phase === "type") move(HOME, true);
-          if (phase === "fly") move(dest(k));
-          cols.forEach((col, i) => {
-            const landed = phase === "end" ? true : i < k || (i === k && phase === "land");
-            col.classList.toggle("done", landed && u >= S0);
-            col.classList.toggle("hot", i === k && phase === "land");
-            if (landed && u >= S0) res[i].textContent = STEPS[i][2];
-          });
-          STEPS.forEach(([, rs], i) => rs.forEach(r => r.classList.toggle("hl", i === k && phase === "land")));
-        }
-        const n = u < S0 ? 0 : u >= END ? call.length : Math.max(0, Math.min(call.length, Math.floor((v / TYPE) * call.length)));
+        now = t;
+        if (!tAt) tAt = t;
+        const e = t - tAt;
+        if (!hold && step < LAST && e >= DT) return show(step + 1);
+        if (step < 1 || step > 3 || nTyped >= 1e9) return;
+        const call = STEPS[step - 1][6],
+          n = Math.min(call.length, Math.floor((e / TYPE) * call.length));
         if (n !== nTyped) {
-          if (n > nTyped && nTyped >= 0 && phase === "type") sfx.key(0.7);
+          if (n > nTyped && n % 3 === 0) sfx.key(0.7);
           nTyped = n;
           typed.textContent = call.slice(0, n);
         }
-        if (phase === "fly") fire("fly" + k, () => sfx.pop(3 + k));
-        if (phase === "ok") fire("ok" + k, () => sfx.pop(6));
-        if (phase === "land") fire("land" + k, () => (k === 2 ? sfx.compile() : sfx.notify(false)));
-        if (phase === "end") fire("end", () => sfx.review());
       },
       el,
     });
