@@ -125,6 +125,7 @@ A PR that adds or changes a slide must show it: upload a 16:9 `.stage` capture (
   - `build/`: `layout.js` reads the layout; `slides.js` parses `slides.md` and renders JSON-LD, captions and the agent-guide slide index; `integration.js` (Astro) applies them; `voiceFingerprint.js` stamps the voice track. gh-aw's `docs/astro.config.mjs` and `talk.spec.ts` import them from here.
   - `tts/`: voice generator; `perf/`: slide performance guard (`perf.md`); `refresh/`: data and evidence helpers; `story/`: story dossier checker and examples (`storytelling.md`); `starter/`: starter talk.
 - `docs/README.md` "Interactive talk": user-facing description (keys, public-content rules).
+- `linkedin/`: `editorial.mjs` helper (concept selection, conceptual deduplication against a `tools.ledger` table, deterministic view deep links) behind `.github/workflows/linkedin-editorial-agent.md`, which proposes LinkedIn carousel posts for human review; `README.md` holds its editorial policy and publishing evidence.
 
 ## Preview tips
 
