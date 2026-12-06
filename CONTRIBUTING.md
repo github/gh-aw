@@ -662,6 +662,42 @@ IDs match CGO check jobs.
 Adding a suite requires updating both the catalog and the runtime's fixed ID
 list, plus job wiring and tests. Never invent historical durations.
 
+### LSP integration jobs
+
+`cgo.yml` runs one `lsp-integration-<language>` job per built-in LSP language.
+Each job compiles fixture workflows with the real compiler, replays the rendered
+install steps to provision the pinned server, and runs the real-server tests with
+`GH_AW_LSP_INTEGRATION_REQUIRED` set, so a missing server fails instead of skipping.
+
+| Job | Native tests | Structural replay | MCP replay |
+|---|---|---|---|
+| `go` | yes | yes | yes |
+| `typescript`, `javascript` (shared server) | yes | yes | yes |
+| `python` | yes | yes | no backend |
+| `yaml`, `markdown` | yes | yes | yes |
+| `java` | yes (JDT LS) | not supported | pending registration |
+| `rust` | offline sandbox acceptance | not supported | pending registration |
+
+Structural and MCP replays need Linux and Docker. The front door can add these
+jobs but never removes them: `node scripts/lsp-integration.cjs select` maps the
+PR diff to languages, and each job also runs when its language is selected.
+Shared LSP runtime, fixture, package, compiler LSP configuration, pin, driver,
+and workflow changes select every language. MCP routing selects the MCP
+languages, and language-specific files select only their language. Test-only Go
+files and unrelated paths select none. Non-PR events and diff failures select
+all languages.
+
+To run locally, use `plan`, `provision` and `run` with a language:
+
+```bash
+node scripts/lsp-integration.cjs plan go
+node scripts/lsp-integration.cjs provision go
+node scripts/lsp-integration.cjs run go
+```
+
+Replays check that the runner's Go and Node versions match the compiled
+`go-version` and `node-version`.
+
 ### CGO unit-test timing
 
 The split uses completed top-level `pass`/`fail` events (not subtests) from
