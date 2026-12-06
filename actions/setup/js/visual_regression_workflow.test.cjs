@@ -102,6 +102,29 @@ describe("visual regression workflow contract", () => {
     expect(workflow).toContain("Do not fetch a baseline from an unapproved location");
   });
 
+  it("checks coverage and findings before choosing a final output", () => {
+    const criteria = workflow.match(/## Success Criteria\n([\s\S]*?)\n## Steps/)?.[1];
+    expect(criteria).toMatch(/mobile, tablet, and desktop/);
+    expect(criteria).toContain("through EOF");
+    expect(criteria).toContain("every observed visual difference and accessibility issue");
+
+    const selfCheck = workflow.match(/## Self-check\n([\s\S]*?)\n## Report Rubric/)?.[1];
+    expect(selfCheck).toMatch(/retry the missing check once/);
+    expect(selfCheck).toMatch(/Never retry a denied capability/);
+    expect(selfCheck).toMatch(/`report_incomplete`.*missing evidence/s);
+    expect(selfCheck).toMatch(/Call `noop` only when actual baseline comparison established no differences for every screenshot/);
+  });
+
+  it("requires actionable visual and accessibility findings in the PR comment", () => {
+    const rubric = workflow.match(/## Report Rubric\n([\s\S]*)$/)?.[1];
+    expect(rubric).toContain("capture status");
+    expect(rubric).toContain("comparison status");
+    expect(rubric).toContain("page URL, affected viewport(s), and element or region");
+    expect(rubric).toMatch(/High.*Medium.*Low/s);
+    expect(rubric).toContain("expected versus observed behavior");
+    expect(rubric).toContain("supporting screenshot or accessibility snapshot");
+  });
+
   it("preserves credential isolation, output limits, and existing proxy policy", () => {
     expect(workflow.match(/persist-credentials: false/g)).toHaveLength(2);
     expect(workflow).toContain("add-comment:\n    max: 1");

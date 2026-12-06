@@ -9,10 +9,12 @@ import (
 
 func TestValidateNoIncludesInTemplateRegions(t *testing.T) {
 	tests := []struct {
-		name    string
-		input   string
-		wantErr bool
-		errMsg  string
+		name        string
+		input       string
+		wantErr     bool
+		errMsg      string
+		errGuidance string
+		errNot      string
 	}{
 		{
 			name: "valid - include outside template region",
@@ -43,8 +45,10 @@ Some content here.
 {{#if github.actor}}
 @import shared/config.md
 {{/if}}`,
-			wantErr: true,
-			errMsg:  "import directives cannot be used inside template regions",
+			wantErr:     true,
+			errMsg:      "import directives cannot be used inside template regions",
+			errGuidance: "Move the directive outside the template region",
+			errNot:      " at line ",
 		},
 		{
 			name: "invalid - optional include inside template region",
@@ -389,6 +393,12 @@ No indent
 				}
 				if tt.errMsg != "" && !strings.Contains(err.Error(), tt.errMsg) {
 					t.Errorf("validateNoIncludesInTemplateRegions() error = %q, want to contain %q", err.Error(), tt.errMsg)
+				}
+				if tt.errGuidance != "" && !strings.Contains(err.Error(), tt.errGuidance) {
+					t.Errorf("validateNoIncludesInTemplateRegions() error = %q, want actionable guidance %q", err.Error(), tt.errGuidance)
+				}
+				if tt.errNot != "" && strings.Contains(err.Error(), tt.errNot) {
+					t.Errorf("validateNoIncludesInTemplateRegions() error = %q, must not contain %q", err.Error(), tt.errNot)
 				}
 			} else {
 				if err != nil {

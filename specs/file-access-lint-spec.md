@@ -106,6 +106,8 @@ Each case is a frontmatter and prompt pair, with the expected findings. These ca
 
 ## 8. Known limitations and future work
 
+`TestFileAccessSpecTraceability` in `pkg/workflow/lint/file_access_test.go` confirms only that each FAL requirement ID is present in test references; it does not verify that those tests exercise the corresponding rule semantics.
+
 - Shell redirection (`echo x > file`) and `sudo` are not modeled. Allowlists that rely on redirection are treated as unable to write.
 - Engine-specific native write tools beyond `edit` are not modeled.
 - Read restrictions are not modeled. The sandbox mounts the host filesystem read-only, so reads are never predicted to fail.
