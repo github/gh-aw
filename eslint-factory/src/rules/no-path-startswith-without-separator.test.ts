@@ -339,4 +339,41 @@ describe("no-path-startswith-without-separator", () => {
       }
     }
   });
+
+  it("keeps equality suggestions safe at semicolonless statement boundaries", () => {
+    const linter = new Linter();
+    for (const direct of [true, false]) {
+      const call = `dest.startsWith(${direct ? 'p.resolve("/repo")' : "root"})`;
+      for (const body of [
+        `const root = p.resolve("/repo")\n${call}`,
+        `const root = p.resolve("/repo")\nevents.push("before")\n${call}`,
+        `const root = p.resolve("/repo")\nif (true) ${call}`,
+        `const root = p.resolve("/repo")\nif (false) ${call}; else events.push("else")`,
+        `const root = p.resolve("/repo")\nswitch (1) { case 1: events.push("before")\n${call} }`,
+        `const root = p.resolve("/repo");\n(${call})`,
+        `const root = p.resolve("/repo")\nconst result = ${call}`,
+      ]) {
+        const code = `const p = require("path"); ${body}`;
+        const [diagnostic] = linter.verify(code, {
+          languageOptions: { ecmaVersion: 2022, sourceType: "commonjs" },
+          plugins: { test: { rules: { rule: noPathStartsWithoutSeparatorRule } } },
+          rules: { "test/rule": "error" },
+        });
+        const suggestion = diagnostic.suggestions!.find(item => item.messageId === "includeRoot")!;
+        expect(suggestion.desc).toContain("Lexical check only");
+        expect(suggestion.desc).toContain("resolve both paths first");
+        const { range, text } = suggestion.fix;
+        const output = code.slice(0, range[0]) + text + code.slice(range[1]);
+        const events: string[] = [];
+        const dest = {
+          startsWith(prefix: string) {
+            events.push("checked");
+            return "/repo/child".startsWith(prefix);
+          },
+        };
+        Function("require", "dest", "events", output)(require, dest, events);
+        expect(events).toEqual(body.includes("if (false)") ? ["else"] : body.includes('events.push("before")') ? ["before", "checked"] : ["checked"]);
+      }
+    }
+  });
 });

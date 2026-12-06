@@ -15,8 +15,8 @@ export const noPathStartsWithoutSeparatorRule = createRule({
     schema: [],
     messages: {
       noBarePathPrefix: "startsWith() with bare path `{{name}}` can match sibling directories.",
-      appendSeparator: "Ensure the path ends with a separator (and handle the root directory separately).",
-      includeRoot: "Allow the root and require a separator for descendants (resolve both paths first).",
+      appendSeparator: "Lexical check only: resolve both paths first, ensure a trailing separator, and handle the root separately; not symlink-aware.",
+      includeRoot: "Lexical check only: resolve both paths first, then allow the root and descendants; not symlink-aware.",
     },
   },
   defaultOptions: [],
@@ -208,7 +208,12 @@ export const noPathStartsWithoutSeparatorRule = createRule({
             const replacement = pathModule
               ? `((value, root, sep) => value === root || value.startsWith(root.endsWith(sep) ? root : root + sep))(${value}, ${root}, ${sep})`
               : `(${value} === ${root} || ${value}.startsWith(${root}.endsWith(${sep}) ? ${root} : ${root} + ${sep}))`;
-            suggestions.push({ messageId: "includeRoot" as const, fix: (fixer: TSESLint.RuleFixer) => fixer.replaceText(node, replacement) });
+            const statement = node.parent;
+            const list = statement?.type === "ExpressionStatement" && statement.expression === node && statement.range[0] === node.range[0] ? statement.parent : null;
+            const statements = list?.type === "Program" || list?.type === "BlockStatement" ? list.body : list?.type === "SwitchCase" ? list.consequent : [];
+            const previousToken = sourceCode.getTokenBefore(node);
+            const needsBoundary = statements.indexOf(statement as TSESTree.Statement) > 0 && previousToken?.value !== ";";
+            suggestions.push({ messageId: "includeRoot" as const, fix: (fixer: TSESLint.RuleFixer) => fixer.replaceText(node, `${needsBoundary ? ";" : ""}${replacement}`) });
           }
           context.report({
             node: arg,
