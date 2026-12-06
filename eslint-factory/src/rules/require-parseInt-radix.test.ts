@@ -42,6 +42,16 @@ describe("require-parseInt-radix", () => {
         `foo(str, 2n ** 200000000n);`,
         `parseInt(...[], 1);`,
         `parseInt(...["11", 2], 37);`,
+        `parseInt.call(null, str, 10);`,
+        `Number["parseInt"]["call"](null, str, 16);`,
+        `globalThis.parseInt.apply(null, [str, 2]);`,
+        `parseInt.apply(null, args);`,
+        `parseInt.call(...args);`,
+        `parseInt.call(null, ...args);`,
+        `parseInt.apply(null, [...args]);`,
+        `parseInt.apply(null, [str, ...args]);`,
+        `parseInt[call](null, str);`,
+        `Number[parseInt](str);`,
         `(0, parseInt)(str, 10);`,
         `Number[\`parseInt\`](str, 10);`,
         `Number[\`parse\${suffix}\`](str);`,
@@ -80,6 +90,8 @@ describe("require-parseInt-radix", () => {
         `const NaN = 10; parseInt(str, NaN);`,
         `function f(parseInt) { (0, parseInt)(str); }`,
         `function f(Number) { (0, Number[\`parseInt\`])(str); }`,
+        `function f(parseInt) { parseInt.call(null, str); }`,
+        `function f(Number) { Number.parseInt.apply(null, [str]); }`,
       ],
       invalid: [],
     });
@@ -96,6 +108,10 @@ describe("require-parseInt-radix", () => {
         {
           code: `parseInt(str.trim());`,
           errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt(str.trim(), 10);` }] }],
+        },
+        {
+          code: `parseInt((str),);`,
+          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt((str), 10,);` }] }],
         },
       ],
     });
@@ -190,23 +206,23 @@ describe("require-parseInt-radix", () => {
       invalid: [
         {
           code: `parseInt(str, 0);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }],
         },
         {
           code: `Number.parseInt(str, 0);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `Number.parseInt(str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `Number.parseInt(str, 10);` }] }],
         },
         {
           code: `globalThis.parseInt(str, 0);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `globalThis.parseInt(str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `globalThis.parseInt(str, 10);` }] }],
         },
         {
           code: `window["parseInt"](str, 0);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `window["parseInt"](str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `window["parseInt"](str, 10);` }] }],
         },
         {
           code: `global.parseInt(str, 0);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `global.parseInt(str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `global.parseInt(str, 10);` }] }],
         },
       ],
     });
@@ -220,7 +236,7 @@ describe("require-parseInt-radix", () => {
         const expression = radix === "" ? `""` : radix;
         return {
           code: `parseInt(str, ${expression});`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }],
         };
       }),
     });
@@ -240,7 +256,7 @@ describe("require-parseInt-radix", () => {
         },
         {
           code: `(0, Number[\`parseInt\`])(str, 37);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `(0, Number[\`parseInt\`])(str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `(0, Number[\`parseInt\`])(str, 10);` }] }],
         },
       ],
     });
@@ -252,23 +268,23 @@ describe("require-parseInt-radix", () => {
       invalid: [
         {
           code: `parseInt(str, undefined);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }],
         },
         {
           code: `Number.parseInt(str, undefined);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `Number.parseInt(str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `Number.parseInt(str, 10);` }] }],
         },
         {
           code: `globalThis.parseInt(str, undefined);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `globalThis.parseInt(str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `globalThis.parseInt(str, 10);` }] }],
         },
         {
           code: `window["parseInt"](str, undefined);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `window["parseInt"](str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `window["parseInt"](str, 10);` }] }],
         },
         {
           code: `global.parseInt(str, undefined);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `global.parseInt(str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `global.parseInt(str, 10);` }] }],
         },
       ],
     });
@@ -280,23 +296,23 @@ describe("require-parseInt-radix", () => {
       invalid: [
         {
           code: `parseInt(str, null);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }],
         },
         {
           code: `Number.parseInt(str, null);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `Number.parseInt(str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `Number.parseInt(str, 10);` }] }],
         },
         {
           code: `globalThis.parseInt(str, null);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `globalThis.parseInt(str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `globalThis.parseInt(str, 10);` }] }],
         },
         {
           code: `window["parseInt"](str, null);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `window["parseInt"](str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `window["parseInt"](str, 10);` }] }],
         },
         {
           code: `global.parseInt(str, null);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `global.parseInt(str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `global.parseInt(str, 10);` }] }],
         },
       ],
     });
@@ -308,23 +324,75 @@ describe("require-parseInt-radix", () => {
       invalid: [
         {
           code: `parseInt(str, NaN);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }],
         },
         {
           code: `Number.parseInt(str, NaN);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `Number.parseInt(str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `Number.parseInt(str, 10);` }] }],
         },
         {
           code: `globalThis.parseInt(str, NaN);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `globalThis.parseInt(str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `globalThis.parseInt(str, 10);` }] }],
         },
         {
           code: `window["parseInt"](str, NaN);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `window["parseInt"](str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `window["parseInt"](str, 10);` }] }],
         },
         {
           code: `global.parseInt(str, NaN);`,
-          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `global.parseInt(str, 10);` }] }],
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `global.parseInt(str, 10);` }] }],
+        },
+      ],
+    });
+  });
+
+  it("reports the class of invalid radix values", () => {
+    cjsRuleTester.run("require-parseInt-radix", requireParseIntRadixRule, {
+      valid: [],
+      invalid: [
+        { code: `parseInt(str, undefined);`, errors: [{ messageId: "invalidRadix", data: { reason: "the value causes implicit base detection" }, suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }] },
+        { code: `parseInt(str, NaN);`, errors: [{ messageId: "invalidRadix", data: { reason: "the value causes implicit base detection" }, suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }] },
+        { code: `parseInt(str, 37);`, errors: [{ messageId: "invalidRadix", data: { reason: "the value is outside the range 2..36" }, suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }] },
+        { code: `parseInt(str, 10n);`, errors: [{ messageId: "invalidRadix", data: { reason: "BigInt is not coercible to a number" }, suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }] },
+      ],
+    });
+  });
+
+  it("inspects call and apply argument lists and suggests the radix in the right place", () => {
+    cjsRuleTester.run("require-parseInt-radix", requireParseIntRadixRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `parseInt.call(null, str);`,
+          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt.call(null, str, 10);` }] }],
+        },
+        {
+          code: `Number["parseInt"]["call"](null, str, 0);`,
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `Number["parseInt"]["call"](null, str, 10);` }] }],
+        },
+        {
+          code: `globalThis.parseInt.apply(null, [str]);`,
+          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `globalThis.parseInt.apply(null, [str, 10]);` }] }],
+        },
+        {
+          code: `window.parseInt.apply(null, [str, 37]);`,
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `window.parseInt.apply(null, [str, 10]);` }] }],
+        },
+        {
+          code: `global.parseInt.apply(null, [str,,]);`,
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `global.parseInt.apply(null, [str, 10,]);` }] }],
+        },
+        {
+          code: `parseInt.apply(null, [(str),,]);`,
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt.apply(null, [(str), 10,]);` }] }],
+        },
+        {
+          code: `parseInt.apply(null, [(str),]);`,
+          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt.apply(null, [(str), 10,]);` }] }],
+        },
+        {
+          code: `parseInt.apply(null, [,,]);`,
+          errors: [{ messageId: "invalidRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt.apply(null, [, 10,]);` }] }],
         },
       ],
     });
