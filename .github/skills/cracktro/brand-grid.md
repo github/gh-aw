@@ -15,6 +15,8 @@ Load this file when adding, configuring or reviewing a slide that shows third-pa
 
 ## Install in a deck
 
+Paths name gh-aw's layout: elsewhere, replace `.github/skills/` with the installed skill directory (`.agents/skills/` after `gh skill install`), here and in the research skill's commands. Brand research is a separate skill: `gh skill install github/gh-aw brand-guidelines-research --allow-hidden-dirs --pin main`.
+
 ```bash
 node .github/skills/cracktro/brand-grid/catalog.mjs install --dir docs/public/cracktro   # <deck>
 ```
@@ -111,6 +113,8 @@ Each record's `transforms` (scale, move, opacity, clip, rotate, recolor, effects
 - Without `scale`, it keeps one size from entrance to exit.
 
 `validate(plan)` samples every step of every phase, intermediate frames included (30 samples per second), because compliant endpoints do not guarantee compliant transitions. Errors (`{code, id, phase, t, detail}`) are `min-size`, `clear-space`, `aspect`, `clipped`, `opacity`, `duplicate`, `move` and `scale`, plus `unit-duplicate` (a brand shown as logo and square at once), `unit-clear-space` (a square inside a logo's clear space) and `unit-count` (the final frame misses brands) for the scale sequence; exposure below `exposureMin` is a warning. The report also lists excluded brands with reasons, unresolved warnings and a `review` list for humans (usage restrictions, permission). Tests require `ok` for every reference slide.
+
+Minimum sizes and clear space are checked in stage pixels (`stage`, 1920×1080 by default). A brand minimum always wins over the optional `maxLogoHeight`/`maxLogoWidth` caps. The runtime scales the stage to fit the window, so a 40 px logo at 960×540 is only 20 CSS px tall. `report.minDisplayScale` is the smallest stage scale that keeps every logo at its minimum. Pass `validate(plan, resolved, { displayScale })` to get a warning when a given window or export size is too small. Present and record at that scale or above. The plan does not re-plan on resize.
 
 ## Reduced motion and navigation
 

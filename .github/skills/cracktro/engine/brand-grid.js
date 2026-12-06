@@ -269,13 +269,45 @@
   // as prohibited (instant, static appearances), never as permitted.
   const RULES = ["scale", "move", "opacity", "clip", "rotate", "recolor", "effects"];
 
-  function pickVariant(record, entry, want) {
+  const CONSTRAINTS = ["minSize", "clearSpace", "colors"];
+  const vStatus = (v, k) => (v ? v[k]?.status ?? v[k] : "unknown");
+  // A variant must describe the artwork the id selects: `si:` takes only upstream glyph variants, `local:` only local assets.
+  const usableFor = (entry, id) => {
+    const force = id.startsWith("si:") ? "simple-icons" : id.startsWith("local:") ? "local" : null;
+    return v =>
+      v.asset?.kind === "simple-icons"
+        ? force !== "local" && (entry.source === "simple-icons" || !!entry.upstream)
+        : force !== "simple-icons" && entry.source !== "simple-icons";
+  };
+
+  function pickVariant(record, entry, id, want) {
     const vs = record?.variants || [];
-    const usable = v =>
-      v.asset?.kind === "simple-icons" ? entry.source === "simple-icons" || !!entry.upstream : entry.source !== "simple-icons" && (!v.asset?.path || entry.render.kind !== "glyph");
-    if (want) return vs.find(v => v.id === want) || null;
-    return vs.find(v => usable(v) && v.approved !== "restricted" && v.background !== "restricted") || vs.find(usable) || null;
+    const usable = usableFor(entry, id);
+    if (want) {
+      const v = vs.find(x => x.id === want);
+      return v && usable(v) ? v : null;
+    }
+    const complete = v => v.approved === "verified" && v.background === "verified" && CONSTRAINTS.every(k => vStatus(v, k) === "verified");
+    const open = v => v.approved !== "restricted" && v.background !== "restricted";
+    return vs.find(v => usable(v) && complete(v)) || vs.find(v => usable(v) && open(v)) || vs.find(usable) || null;
   }
+
+  /** Canonical #RRGGBB key of a colour (hex, black or white), else null. */
+  const hexKey = c => {
+    const s = String(c ?? "").trim().toUpperCase();
+    const m = /^#([0-9A-F]{3}|[0-9A-F]{6})$/.exec(s);
+    if (!m) return s === "BLACK" ? "#000000" : s === "WHITE" ? "#FFFFFF" : null;
+    return "#" + (m[1].length === 3 ? [...m[1]].map(x => x + x).join("") : m[1]);
+  };
+  /** Paint colours an SVG markup string uses (fill, stroke and gradient stops; attributes and CSS). */
+  const svgColors = markup => {
+    const out = new Set();
+    for (const m of String(markup).matchAll(/(?<![\w-])(fill|stroke|stop-color)\s*(?:=\s*(["'])(.*?)\2|:\s*([^;"'}>]+))/gi)) {
+      const c = (m[3] ?? m[4]).trim();
+      if (!/^(none|transparent|inherit|url\(.*\))$/i.test(c)) out.add(c);
+    }
+    return [...out];
+  };
 
   function resolve(list, cat, options = {}) {
     const o = merge(DEFAULTS, options);
@@ -285,36 +317,41 @@
     for (const item of list || []) {
       const spec = typeof item === "string" ? { id: item } : item;
       const reasons = [];
-      if (seen.has(spec.id)) {
+      let entry = cat.get(spec.id);
+      // one appearance per brand, whatever the spelling (`acme`, `local:acme` and `si:acme` are the same brand)
+      const key = entry ? entry.id : String(spec.id);
+      if (seen.has(key)) {
         excluded.push({ id: spec.id, reasons: ["duplicate: a brand appears once (never duplicate logos to suggest scale)"] });
         continue;
       }
-      seen.add(spec.id);
-      let entry = cat.get(spec.id);
+      seen.add(key);
       if (!entry) {
         excluded.push({ id: spec.id, reasons: ["not in the upstream or local catalog"] });
         continue;
       }
       const rec = entry.record;
-      const v = rec ? pickVariant(rec, entry, spec.variant) : null;
+      const v = rec ? pickVariant(rec, entry, String(spec.id), spec.variant) : null;
       // a variant backed by the upstream glyph renders the glyph even when a local entry shares the id
       if (v?.asset?.kind === "simple-icons" && entry.source !== "simple-icons" && entry.upstream) entry = { ...entry.upstream, record: rec, status: entry.status };
-      if (v?.asset?.kind === "local" && v.asset.path && entry.render.kind === "img") entry = { ...entry, render: { kind: "img", src: v.asset.path } };
+      // a local variant with its own asset renders that asset (the approval applies to it, not to the catalog markup)
+      if (v?.asset?.kind === "local" && v.asset.path && entry.render.kind !== "glyph") entry = { ...entry, render: { kind: "img", src: v.asset.path } };
       const issues = (rec?.issues || []).map(i => `${i.field}: ${i.kind}: ${i.detail}`);
       const unresolved = [];
       if (!rec) unresolved.push("no brand-guidelines record (research it with the brand-guidelines-research skill)");
       else {
         if (rec.status === "restricted") reasons.push("record status is restricted");
         if (rec.status === "unknown") unresolved.push("record status is unknown");
-        if (!v) unresolved.push(spec.variant ? `variant "${spec.variant}" is not in the record` : "no approved white-background variant for this asset");
+        if (!v && spec.variant && (rec.variants || []).some(x => x.id === spec.variant))
+          reasons.push(`variant "${spec.variant}" describes different artwork than ${spec.id} selects`);
+        else if (!v) unresolved.push(spec.variant ? `variant "${spec.variant}" is not in the record` : "no approved white-background variant for this asset");
       }
-      const st = k => (v ? v[k]?.status ?? v[k] : "unknown");
+      const st = k => vStatus(v, k);
       if (v) {
         if (v.approved === "restricted") reasons.push(`variant ${v.id} is not approved`);
         else if (v.approved !== "verified") unresolved.push(`variant ${v.id}: approval unknown (a font glyph is not assumed to be an approved logo)`);
         if (v.background === "restricted") reasons.push(`variant ${v.id} is not approved on white`);
         else if (v.background !== "verified") unresolved.push(`variant ${v.id}: white-background approval unknown`);
-        for (const k of ["minSize", "clearSpace", "colors"]) if (st(k) !== "verified") unresolved.push(`variant ${v.id}: ${k} ${st(k)}`);
+        for (const k of CONSTRAINTS) if (st(k) !== "verified") unresolved.push(`variant ${v.id}: ${k} ${st(k)}`);
       }
       const allow = {};
       for (const r of RULES) allow[r] = v?.transforms?.[r] === "allowed";
@@ -322,17 +359,26 @@
       const ms = v?.minSize || {};
       const cs = v?.clearSpace || {};
       const msOk = ms.status === "verified" && (ms.heightPx || ms.widthPx);
-      const csOk = cs.status === "verified" && cs.ratio != null;
+      const csOk = cs.status === "verified" && (cs.ratio != null || cs.minPx > 0);
       let minH = msOk ? Math.max(ms.heightPx || 0, (ms.widthPx || 0) / entry.aspect) : o.fallback.minHeight;
       minH = Math.max(minH, o.minLogoHeight);
-      const clear = csOk ? { ratio: cs.ratio, basis: cs.basis || "height", minPx: cs.minPx || 0 } : { ratio: o.fallback.clear, basis: "height", minPx: 0 };
+      const clear = csOk ? { ratio: cs.ratio ?? 0, basis: cs.basis || "height", minPx: cs.minPx || 0 } : { ratio: o.fallback.clear, basis: "height", minPx: 0 };
       // colour on white
       let fill = entry.fill;
       const fills = v?.colors?.fills || [];
-      if (entry.render.kind === "glyph" && fills.length && !fills.includes(fill)) fill = fills[0];
+      const okFill = c => !!hexKey(c) && fills.some(f => hexKey(f) === hexKey(c));
+      if (entry.render.kind === "glyph" && fills.length && !okFill(fill)) fill = fills[0];
+      // local artwork is never recoloured: its declared fill and, for SVG markup, every paint it uses must be an approved
+      // colour whatever the contrast (white areas are knockouts that show the white background)
+      if (v?.colors?.status === "verified" && entry.render.kind !== "glyph") {
+        const used = new Map(fill ? [[hexKey(fill) ?? fill, fill]] : []);
+        if (entry.render.kind === "svg") for (const c of svgColors(entry.render.markup)) if (!used.has(hexKey(c) ?? c)) used.set(hexKey(c) ?? c, c);
+        const off = [...used.values()].filter(c => !okFill(c) && hexKey(c) !== "#FFFFFF");
+        if (off.length) (draft ? warnings : reasons).push(`${spec.id}: colour ${off.join(", ")} is not an approved colour of variant ${v.id}`);
+      }
       if (fill && entry.render.kind !== "img") {
         const c = contrast(fill);
-        const approved = v?.colors?.status === "verified" && fills.includes(fill);
+        const approved = v?.colors?.status === "verified" && okFill(fill);
         if (c < 3 && !approved) (draft ? warnings : reasons).push(`${spec.id}: colour ${fill} has ${c.toFixed(2)}:1 contrast on white and is not an approved white-background colour`);
         else if (c < 3) warnings.push(`${spec.id}: approved colour ${fill} has only ${c.toFixed(2)}:1 contrast on white`);
       }
@@ -445,10 +491,12 @@
 
   /** Optical sizing: equal visual area where the cell allows it, never below the brand minimum. */
   function sizeIn(b, g, area, o) {
-    const hFit = Math.min(fitHeight(b, g.cw, g.ch, o.spacing), o.maxLogoHeight, o.maxLogoWidth / b.aspect);
+    const hCell = fitHeight(b, g.cw, g.ch, o.spacing);
+    const hFit = Math.min(hCell, o.maxLogoHeight, o.maxLogoWidth / b.aspect);
     const hOpt = Math.min(hFit, Math.sqrt(area / b.aspect));
     const h = Math.max(b.minH, Math.pow(hFit, 1 - o.optical) * Math.pow(hOpt, o.optical));
-    return Math.min(h, hFit);
+    // the brand minimum outranks the optional caps; only the cell (sized from the requirement box) bounds it
+    return Math.max(Math.min(b.minH, hCell), Math.min(h, hFit));
   }
   const opticalArea = (bs, g, o) => {
     const areas = bs.map(b => {
@@ -1092,7 +1140,8 @@
         for (const [id, it] of st.items) if (it.kind === "enter" || it.kind === "move") fullAt.set(id, st.t0 + (it.delay || 0) + (it.dur || 0));
       const budget = T.throughput === "auto" || T.throughput == null ? T.throughputMax ?? 180 : T.throughput;
       const tEnd = t + budget;
-      while (queue.length && t < tEnd) {
+      // anchors may hold every visible slot: then nothing can rotate (G = 0) and the queue stays unshown
+      while (G && queue.length && t < tEnd) {
         const group = groups[gi % G];
         gi++;
         const ready = Math.max(0, ...group.map(i => (fullAt.get(slotOf.get(i)) ?? 0) + exp));
@@ -1106,7 +1155,10 @@
         const k = swapK();
         const stag = order.length > 1 ? Math.min(T.stagger * 0.6, (T.waveSpread * 0.5) / (order.length - 1)) * k : 0;
         order.forEach((i, n) => {
-          if (!queue.length) return;
+          if (!queue.length) {
+            items.set(slotOf.get(i), { kind: "stay", to: cur.get(slotOf.get(i)) });
+            return;
+          }
           const oldId = slotOf.get(i);
           const nb = queue.shift();
           const oldR = cur.get(oldId);
@@ -1129,25 +1181,29 @@
       // let every visible throughput entrant (not only the last wave) reach its exposure before anything else changes
       const needed = Math.max(0, ...[...cur.keys()].filter(id => fullAt.has(id)).map(id => fullAt.get(id) + exp)) - t;
       if (needed > 0) push("D", new Map([...cur].map(([id, r]) => [id, { kind: "stay", to: r }])), needed);
-      if (queue.length) notes.push(`${queue.length} brand(s) not shown within the ${budget}s throughput budget`);
-      // Phase E prep: optionally return to the lead brands
+      if (queue.length)
+        notes.push(G ? `${queue.length} brand(s) not shown within the ${budget}s throughput budget` : `${queue.length} brand(s) not shown: anchors occupy every visible slot, so nothing rotates`);
+      // Phase E prep: optionally return to the lead brands. Visible lead brands (anchors included) keep their cells;
+      // missing ones replace the non-lead occupants, centre-out
       if (o.final === "prominent") {
         const lead = ordered.slice(0, target);
+        const leadIds = new Set(lead.map(b => b.id));
+        const missing = lead.filter(b => !cur.has(b.id));
         const want = new Map();
-        const { rects } = place(lead, curGrid, o);
-        for (const b of lead) want.set(b.id, rects.get(b.id));
         const items = new Map();
-        const delays = new Map();
         let n = 0;
-        for (const [i, id] of [...slotOf].sort((a, b) => curGrid.cells[a[0]].d - curGrid.cells[b[0]].d)) {
-          const leadId = lead[i].id;
-          if (leadId === id) items.set(id, { kind: "stay", to: cur.get(id) });
-          else {
-            const d = n++ * Math.min(T.stagger * 0.5, 0.02);
-            delays.set(i, d);
-            items.set(id, { kind: "exit", from: cur.get(id), delay: d, dur: T.swapOut, drift: null });
-            items.set(leadId, { kind: "enter", to: want.get(leadId), delay: d + T.swapOut + 0.05, dur: T.swapIn, drift: null });
+        for (const [i, id] of [...slotOf].sort((a, b) => curGrid.cells[a[0]].d - curGrid.cells[b[0]].d || a[0] - b[0])) {
+          if (leadIds.has(id) || !missing.length) {
+            items.set(id, { kind: "stay", to: cur.get(id) });
+            want.set(id, cur.get(id));
+            continue;
           }
+          const nb = missing.shift();
+          const nr = rectAt(nb, curGrid.cells[i], sizeIn(nb, curGrid, lastArea, o));
+          const d = n++ * Math.min(T.stagger * 0.5, 0.02);
+          items.set(id, { kind: "exit", from: cur.get(id), delay: d, dur: T.swapOut, drift: null });
+          items.set(nb.id, { kind: "enter", to: nr, delay: d + T.swapOut + 0.05, dur: T.swapIn, drift: null });
+          want.set(nb.id, nr);
         }
         push("D", items, 0.2);
         cur = want;
@@ -1316,6 +1372,9 @@
       errors.push({ code, id, phase: ctx.phase, t: +ctx.t.toFixed(3), detail });
     };
     const ease = easing(o.easing);
+    // minima are stage pixels (o.stage, 1920x1080 by default); the runtime scales the stage to the viewport, so the
+    // smallest compliant display scale is the largest minH / h over every sampled logo
+    let minScale = 0, minScaleAt = null;
     for (const step of p.steps) {
       for (const u of stepTimes(step, options.samples || o.samples)) {
         frames++;
@@ -1324,6 +1383,8 @@
         for (const l of logos) {
           if (ids.has(l.id)) out({ phase: step.phase, t: step.t0 + u }, "duplicate", l.id, "logo shown twice at once");
           ids.add(l.id);
+          const need = p.byId.get(l.id).minH / l.h;
+          if (need > minScale) (minScale = need), (minScaleAt = l);
         }
         checkFrame(logos, p.byId, p.frame, out, { phase: step.phase, t: step.t0 + u });
         if (p.units) checkUnits(p, logos, step.t0 + u, out, { phase: step.phase, t: step.t0 + u });
@@ -1366,10 +1427,19 @@
       errors.push({ code: "synthetic-label", id: "", phase: "", t: 0, detail: "synthetic brands need a visible synthetic-data label" });
     if (p.options.counter != null)
       errors.push({ code: "counter", id: "", phase: "", t: 0, detail: "counter is not supported: the slide shows logos only and conveys scale through space and turnover (each brand is one customer)" });
+    const ds = options.displayScale;
+    if (ds != null && minScaleAt && ds < minScale - 1e-9) {
+      const b = p.byId.get(minScaleAt.id), W = p.frame.W, H = p.frame.H;
+      warnings.push(
+        `display scale ${ds}: ${b.id} renders ${(minScaleAt.h * ds).toFixed(1)} CSS px tall, below its ${b.minH}px minimum; ` +
+          `show the slide at a stage scale of at least ${minScale.toFixed(3)} (${Math.ceil(W * minScale)}x${Math.ceil(H * minScale)} px)`
+      );
+    }
     return {
       ok: errors.length === 0,
       errors,
       warnings,
+      minDisplayScale: minScale,
       excluded: resolved?.excluded || [],
       review: resolved?.review || [],
       notes: p.notes,
@@ -1540,7 +1610,8 @@
     field.className = "bgd-field";
     field.setAttribute("role", "img");
     const names = resolved.brands.map(b => b.name);
-    field.setAttribute("aria-label", `${names.length} logos${o.synthetic ? " (synthetic demonstration data)" : ""}: ${names.slice(0, 24).join(", ")}${names.length > 24 ? ", …" : ""}`);
+    // every brand, not just those on stage at one instant: the logos themselves are aria-hidden while they rotate
+    field.setAttribute("aria-label", `${names.length} logos${o.synthetic ? " (synthetic demonstration data)" : ""}: ${names.join(", ")}`);
     el.appendChild(field);
     if (resolved.brands.length && resolved.brands.every(b => b.allow.move && b.allow.opacity && b.allow.clip)) field.classList.add("bgd-mv");
     // logos only by default: the synthetic-data label lives in the accessible name and notes unless asked on stage
@@ -1599,6 +1670,16 @@
         loadFont(config.fontUrl, resolved.brands.find(b => b.render.kind === "glyph").render.family).then(ok => ok && field.classList.remove("bgd-wait"));
       }
     };
+    // one data URL per SVG render (no blob URLs to revoke); a missing xmlns would stop the markup loading as an image
+    const svgUrls = new WeakMap();
+    const svgUrl = r => {
+      let u = svgUrls.get(r);
+      if (!u) {
+        const m = String(r.markup).replace(/<svg\b(?![^>]*\sxmlns\s*=)/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+        svgUrls.set(r, (u = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(m)));
+      }
+      return u;
+    };
     const assign = (s, b) => {
       s.id = b.id;
       const e = s.el;
@@ -1608,18 +1689,19 @@
       e.classList.toggle("nf", !b.allow.opacity);
       e.setAttribute("aria-hidden", "true");
       const r = b.render;
-      if (r.kind === "svg") e.innerHTML = r.markup;
-      else if (r.kind === "img") {
+      if (r.kind === "svg" || r.kind === "img") {
+        // third-party SVG renders through <img>, where scripts and event handlers never run (never as inline markup)
         e.innerHTML = "";
         const img = document.createElement("img");
         img.alt = "";
         img.decoding = "async";
         img.draggable = false;
-        img.src = r.src;
-        img.onload = () => {
-          const a = img.naturalWidth / img.naturalHeight;
-          if (img.naturalHeight && Math.abs(a - b.aspect) / b.aspect > 0.02) console.warn(`BrandGrid: ${b.id} artwork aspect ${a.toFixed(3)} differs from its declared ${b.aspect.toFixed(3)}`);
-        };
+        img.src = r.kind === "svg" ? svgUrl(r) : r.src;
+        if (r.kind === "img")
+          img.onload = () => {
+            const a = img.naturalWidth / img.naturalHeight;
+            if (img.naturalHeight && Math.abs(a - b.aspect) / b.aspect > 0.02) console.warn(`BrandGrid: ${b.id} artwork aspect ${a.toFixed(3)} differs from its declared ${b.aspect.toFixed(3)}`);
+          };
         e.appendChild(img);
       } else {
         const [x0, y0, x1, y1] = r.box;
@@ -1715,13 +1797,17 @@
           showFinal();
           return true;
         }
-        if (l >= p.marks.E || l > 0.6) {
+        // replay from the start; with reduced motion or an empty plan there is nothing to replay, so Prev changes slide
+        if (!reduced() && p.marks.E > 0 && (l >= p.marks.E || l > 0.6)) {
           lastT = NaN;
-          if (reduced()) showFinal();
-          else at(0);
+          at(0);
           return true;
         }
         return false;
+      },
+      /** ms until autoplay rests (at the final reveal, or the end of the departure): recordings wait for it before Next */
+      remaining() {
+        return reduced() ? 0 : Math.max(0, (limit - local(now())) * 1000);
       },
       still() {
         build();
@@ -1743,6 +1829,8 @@
    * Band theme for Brand Grid rows, after the concept slides' conceptTheme (The factory mindset): a light, gridless,
    * glow-free band, but pure white so the whole viewport (letterbox included) is #FFFFFF. Give each Brand Grid slide
    * its own `group`, list it in `solo` (a header-less row) and set `themes[group] = CracktroBrandGrid.theme()`.
+   * `fixed` keeps skins from recolouring the background or restoring its grid and glow; the background also snaps to
+   * white instead of easing.
    */
   function theme(o = {}) {
     return {
@@ -1757,6 +1845,7 @@
       cell: 32,
       accent: ["#0969da", "#0550ae", "#ddf4ff", "#0969da"],
       prog: [0],
+      fixed: ["base", "pal", "grid", "pattern", "glow", "drift", "ang", "cell"],
       ...o,
     };
   }

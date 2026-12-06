@@ -29,6 +29,34 @@ test("verified values need evidence and verified records need a complete variant
   assert.ok(errs.some(e => e.includes("verified needs one variant")));
 });
 
+test("verified blocks need evidence from an official source", () => {
+  const r = base();
+  r.sources.push({ url: "https://simpleicons.org/", title: "Simple Icons", kind: "catalog", official: false });
+  const catalog = r.sources.length - 1;
+  r.variants[0].minSize = { status: "verified", heightPx: 20, evidence: [{ source: catalog, quote: "q" }] };
+  r.variants[0].approved = "verified";
+  r.variants[0].approvedEvidence = [{ source: catalog, quote: "q" }];
+  r.variants[0].background = "verified";
+  delete r.variants[0].backgroundEvidence;
+  const errs = semantic(r);
+  assert.ok(errs.includes("$.variants[0].minSize: verified needs evidence from an official source"));
+  assert.ok(errs.includes("$.variants[0].approved: verified needs evidence from an official source"));
+  assert.ok(errs.includes("$.variants[0].background: verified needs evidence"));
+  r.variants[0].minSize.evidence.push({ source: 0, quote: "q" });
+  r.variants[0].approvedEvidence = [{ source: 0, quote: "q" }];
+  r.variants[0].backgroundEvidence = [{ source: 1, quote: "q" }];
+  assert.ok(!semantic(r).some(e => e.startsWith("$.variants[0].")));
+});
+
+test("restricted usage forces a restricted record in every state", () => {
+  const r = base();
+  assert.equal(r.usage.status, "restricted");
+  r.status = "unknown";
+  assert.ok(semantic(r).some(e => e.includes("usage is restricted, so the record must be restricted")));
+  r.status = "restricted";
+  assert.ok(!semantic(r).some(e => e.includes("usage is restricted")));
+});
+
 test("non-verified records must surface issues; restricted needs a restricted issue", () => {
   const r = base();
   r.issues = [];
@@ -50,6 +78,7 @@ test("stale, missing and compile", () => {
   assert.deepEqual(missing(entries, ["github", "acme-synthetic"]), ["acme-synthetic"]);
   const js = compile(entries);
   assert.ok(!js.includes('"evidence"'));
+  assert.ok(!/Evidence"/.test(js));
   const mod = { exports: {} };
   new Function("module", "self", js)(mod, undefined);
   assert.equal(Object.keys(mod.exports).length, entries.length);

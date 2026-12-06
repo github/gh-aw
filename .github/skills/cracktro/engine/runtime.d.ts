@@ -19,6 +19,8 @@ declare namespace CracktroDeck {
     onNext?(): boolean | void;
     onPrev?(): boolean | void;
     onKey?(event: KeyboardEvent): boolean | void;
+    /** Milliseconds a timed slide's autoplay still runs before its next step is due (0 when it rests); video export and embeds wait for it before calling onNext, while a manual Next still skips ahead. */
+    remaining?(): number;
     /** Shows a looping or clock-driven slide's finished frame for a still (PDF export), its tick paused until it leaves; without it the clock runs a minute ahead. */
     still?(): void;
     header?: boolean;
@@ -50,6 +52,8 @@ declare namespace CracktroDeck {
     glow?: number;
     /** Multiplier for the glow blobs' drift speed (0 holds them still); default 1. */
     drift?: number;
+    /** Keys no skin may override (skin.band, skin.light/dark and skin.bands[group] are applied beneath them); a fixed `base` also snaps the background instead of easing it. */
+    fixed?: (keyof Theme)[];
     /** Red-wash stops [inner, mid, outer, shade?, edge?]: inner/mid/outer #rrggbb (else the default red wash is kept); shade and edge #rrggbb[aa], defaulting to mid and outer with alpha. */
     wash?: string[];
   }
@@ -1060,7 +1064,7 @@ declare namespace CracktroDeck.BrandGrid {
   }
 
   interface Plan {
-    mode: Mode;
+    mode: ModeId;
     /** Phase start times in seconds: A recognition, B expansion, C saturation, D throughput, E final reveal, F departure. */
     marks: { A: number; B: number; C?: number; D?: number; E: number; F: number; conclude: number; end: number };
     /** Most logos present at once (the slide's DOM slot count). */
@@ -1103,6 +1107,8 @@ declare namespace CracktroDeck.BrandGrid {
     /** Constraint violations in sampled frames (intermediate animation states included). */
     errors: Finding[];
     warnings: string[];
+    /** Smallest stage-to-CSS-pixel scale at which every verified minimum still holds; minimums are in stage pixels. */
+    minDisplayScale: number;
     excluded: Resolved["excluded"];
     review: Resolved["review"];
     notes: string[];
@@ -1152,7 +1158,7 @@ declare namespace CracktroDeck.BrandGrid {
     sample(plan: Plan, t: number): Frame;
     /** Unit squares present at t (centres, sides, alphas; i indexes plan.units). Buffers are reused: copy before awaiting. */
     unitsAt(plan: Plan, t: number): { n: number; i: Int32Array; x: Float64Array; y: Float64Array; s: Float64Array; a: Float64Array };
-    validate(plan: Plan, resolved?: Resolved, options?: { labelled?: boolean }): Report;
+    validate(plan: Plan, resolved?: Resolved, options?: { labelled?: boolean; /** Stage-to-CSS-pixel scale the slide is shown at; warns when logos fall below their minimums. */ displayScale?: number }): Report;
     /** Fictional, clearly labelled demonstration brands with verified synthetic metadata. */
     synthetic(count: number, options?: { seed?: number }): LocalBrand[];
     loadFont(url?: string, family?: string): Promise<boolean>;

@@ -15,7 +15,7 @@
     },
     "name": { "type": "string", "minLength": 1 },
     "status": {
-      "description": "Overall state. verified: every enforceable constraint of at least one white-background variant is sourced. restricted: an authoritative source prohibits or conditions this kind of use. unknown: research incomplete, ambiguous or conflicting.",
+      "description": "Overall state. verified: every enforceable constraint of at least one white-background variant is sourced. restricted: an authoritative source prohibits or conditions this kind of use (required whenever usage.status is restricted). unknown: research incomplete, ambiguous or conflicting.",
       "enum": ["verified", "unknown", "restricted"]
     },
     "verified": { "description": "Date (YYYY-MM-DD) the sources were last checked.", "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
@@ -74,7 +74,7 @@
     "permit": { "enum": ["allowed", "permission-required", "prohibited", "unknown"] },
     "rule": { "description": "allowed, prohibited or unknown (the validator treats unknown as prohibited).", "enum": ["allowed", "prohibited", "unknown"] },
     "evidence": {
-      "description": "Supporting evidence: the source index and a short quotation or paraphrase.",
+      "description": "Supporting evidence: the source index and a short quotation or paraphrase. A verified value needs at least one entry citing an official source.",
       "type": "array",
       "items": {
         "type": "object",
@@ -106,10 +106,12 @@
           ]
         },
         "approved": {
-          "description": "verified: the brand's guidelines approve this artwork (for the glyph: the official mark matches it). unknown: not confirmed. restricted: not approved.",
+          "description": "verified: the brand's guidelines approve this artwork (for the glyph: the official mark matches it); needs approvedEvidence from an official source. unknown: not confirmed. restricted: not approved.",
           "$ref": "#/$defs/state"
         },
-        "background": { "description": "Whether the variant is approved on white.", "$ref": "#/$defs/state" },
+        "approvedEvidence": { "description": "Official evidence that this exact artwork is approved.", "$ref": "#/$defs/evidence" },
+        "background": { "description": "Whether the variant is approved on white; verified needs backgroundEvidence from an official source.", "$ref": "#/$defs/state" },
+        "backgroundEvidence": { "description": "Official evidence that the variant is approved on white backgrounds.", "$ref": "#/$defs/evidence" },
         "colors": {
           "type": "object",
           "additionalProperties": false,

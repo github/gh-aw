@@ -22,6 +22,12 @@
       },
       "approved": "restricted",
       "background": "verified",
+      "backgroundEvidence": [
+        {
+          "source": 0,
+          "quote": "The Spotify green logo should only be used on a black or white background"
+        }
+      ],
       "colors": {
         "status": "unknown",
         "evidence": [
@@ -89,6 +95,12 @@
       },
       "approved": "restricted",
       "background": "verified",
+      "backgroundEvidence": [
+        {
+          "source": 0,
+          "quote": "The black logo should be used on light colored backgrounds."
+        }
+      ],
       "colors": {
         "status": "unknown",
         "evidence": [
@@ -152,6 +164,12 @@
       },
       "approved": "restricted",
       "background": "verified",
+      "backgroundEvidence": [
+        {
+          "source": 0,
+          "quote": "The Spotify green logo should only be used on a black or white background"
+        }
+      ],
       "colors": {
         "status": "unknown",
         "evidence": [
@@ -212,6 +230,12 @@
       },
       "approved": "restricted",
       "background": "verified",
+      "backgroundEvidence": [
+        {
+          "source": 0,
+          "quote": "The black logo should be used on light colored backgrounds."
+        }
+      ],
       "colors": {
         "status": "unknown",
         "evidence": [

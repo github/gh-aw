@@ -59,29 +59,36 @@ export function check(value, schema = SCHEMA, root = SCHEMA, path = "$") {
 }
 
 const ENFORCEABLE = ["minSize", "clearSpace", "colors", "transforms"];
+const isEvidenceKey = k => k === "evidence" || k.endsWith("Evidence");
 
-/** Semantic rules: evidence indices exist, verified states are sourced and complete, unknowns are surfaced. */
+/** Semantic rules: evidence indices exist, verified states cite official sources and are complete, unknowns are surfaced. */
 export function semantic(rec, { file, today } = {}) {
   const errs = [];
   const n = rec.sources?.length || 0;
   const walk = (v, path) => {
     if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
     else if (v && typeof v === "object") {
-      if (Array.isArray(v.evidence)) v.evidence.forEach((e, i) => e.source >= n && errs.push(`${path}.evidence[${i}]: source ${e.source} does not exist`));
-      for (const [k, x] of Object.entries(v)) if (k !== "evidence") walk(x, `${path}.${k}`);
+      for (const [k, x] of Object.entries(v)) {
+        if (!isEvidenceKey(k)) walk(x, `${path}.${k}`);
+        else if (Array.isArray(x)) x.forEach((e, i) => e.source >= n && errs.push(`${path}.${k}[${i}]: source ${e.source} does not exist`));
+      }
     }
   };
   walk(rec, "$");
   if (file && basename(file, ".json") !== rec.id) errs.push(`$.id: ${rec.id} must match the file name`);
   if (today && rec.verified > today) errs.push(`$.verified: ${rec.verified} is in the future`);
   if (!rec.sources?.some(s => s.official) && rec.status === "verified") errs.push("$.status: verified needs at least one official source");
-  const hasEvidence = o => Array.isArray(o?.evidence) && o.evidence.length > 0;
+  const official = ev => Array.isArray(ev) && ev.some(e => rec.sources?.[e.source]?.official === true);
+  const needOfficial = (ev, path) => {
+    if (!Array.isArray(ev) || !ev.length) errs.push(`${path}: verified needs evidence`);
+    else if (!official(ev)) errs.push(`${path}: verified needs evidence from an official source`);
+  };
+  if (rec.usage?.status === "verified") needOfficial(rec.usage.evidence, "$.usage");
   (rec.variants || []).forEach((v, i) => {
     const p = `$.variants[${i}]`;
-    for (const k of ENFORCEABLE) {
-      const o = v[k];
-      if (o?.status === "verified" && !hasEvidence(o)) errs.push(`${p}.${k}: verified needs evidence`);
-    }
+    for (const k of ENFORCEABLE) if (v[k]?.status === "verified") needOfficial(v[k].evidence, `${p}.${k}`);
+    if (v.approved === "verified") needOfficial(v.approvedEvidence, `${p}.approved`);
+    if (v.background === "verified") needOfficial(v.backgroundEvidence, `${p}.background`);
     if (v.minSize?.status === "verified" && !(v.minSize.heightPx || v.minSize.widthPx)) errs.push(`${p}.minSize: verified needs widthPx or heightPx`);
     if (v.clearSpace?.status === "verified" && v.clearSpace.ratio == null && v.clearSpace.minPx == null) errs.push(`${p}.clearSpace: verified needs ratio or minPx`);
     if (v.transforms?.status === "verified" && Object.entries(v.transforms).some(([k, x]) => k !== "status" && k !== "evidence" && x === "unknown"))
@@ -91,8 +98,8 @@ export function semantic(rec, { file, today } = {}) {
     const complete = v =>
       v.approved === "verified" && v.background === "verified" && ["minSize", "clearSpace", "colors", "transforms"].every(k => v[k]?.status === "verified");
     if (!(rec.variants || []).some(complete)) errs.push("$.status: verified needs one variant whose approval, background, minSize, clearSpace, colors and transforms are all verified");
-    if (rec.usage?.status === "restricted") errs.push("$.status: usage is restricted, so the record must be restricted");
   }
+  if (rec.usage?.status === "restricted" && rec.status !== "restricted") errs.push(`$.status: usage is restricted, so the record must be restricted (not ${rec.status})`);
   if (rec.status !== "verified" && !(rec.issues || []).length) errs.push(`$.issues: a ${rec.status} record must list the missing, ambiguous, conflicting or restricted requirements`);
   if (rec.status === "restricted" && !(rec.issues || []).some(i => i.kind === "restricted")) errs.push("$.issues: a restricted record needs an issue of kind restricted");
   return errs;
@@ -124,7 +131,7 @@ export function missing(entries, ids) {
 }
 
 const strip = v =>
-  Array.isArray(v) ? v.map(strip) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== "evidence" && k !== "$schema").map(([k, x]) => [k, strip(x)])) : v;
+  Array.isArray(v) ? v.map(strip) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([k]) => !isEvidenceKey(k) && k !== "$schema").map(([k, x]) => [k, strip(x)])) : v;
 
 /** The runtime registry: id -> record without evidence quotations. */
 export function compile(entries) {

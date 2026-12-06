@@ -33,7 +33,7 @@
         "kind": "simple-icons"
       },
       "approved": "restricted",
-      "background": "verified",
+      "background": "unknown",
       "colors": {
         "status": "unknown",
         "evidence": [
@@ -90,7 +90,7 @@
         "kind": "simple-icons"
       },
       "approved": "restricted",
-      "background": "verified",
+      "background": "unknown",
       "colors": {
         "status": "unknown",
         "evidence": [
@@ -217,6 +217,11 @@
       "field": "variants[1].transforms.status",
       "kind": "ambiguous",
       "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[*].background",
+      "kind": "missing",
+      "detail": "No readable source states that the black mark or lockup is approved on white backgrounds; the colour rule names logo colours only."
     }
   ]
 }

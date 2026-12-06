@@ -116,6 +116,7 @@
         window.labPlay = () => { paused = false; };
         // Recorder: replays the plan's pure frames (BrandGrid.sample, the same frames the slide renders and the validator
         // checks) onto a canvas and captures it with MediaRecorder. Real time divided by `speed`; no network, no screen share.
+        const SYNTHETIC_LABEL = "Synthetic demonstration data: fictional brands";
         const images = new Map();
         const art = b => {
           if (!images.has(b.id)) {
@@ -151,6 +152,14 @@
               g.drawImage(img, l.x, l.y, l.w, l.h);
             }
             g.globalAlpha = 1;
+            // burned in: a downloaded still or video leaves the page's notice and accessible name behind
+            g.font = "600 22px system-ui, sans-serif";
+            g.textBaseline = "bottom";
+            const w = g.measureText(SYNTHETIC_LABEL).width;
+            g.fillStyle = "rgba(255,255,255,0.9)";
+            g.fillRect(16, 1080 - 52, w + 20, 36);
+            g.fillStyle = "#57606a";
+            g.fillText(SYNTHETIC_LABEL, 26, 1080 - 22);
           };
           return { p, c, draw };
         };

@@ -206,3 +206,172 @@ test("theme() makes the solo row a fully white, gridless concept band", () => {
   assert.equal(t.glow, 0);
   assert.equal(t.pattern, "none");
 });
+
+// Step-to-step continuity: a logo visible when a step ends is in the next step (stay, move, swap or exit), never
+// silently dropped or re-entered, and only absent logos enter.
+const assertContinuity = p => {
+  let prev = new Set();
+  for (const [s, st] of p.steps.entries()) {
+    for (const id of prev) {
+      const it = st.items.get(id);
+      assert.ok(it, `step ${s} (${st.phase}) drops ${id}`);
+      assert.notEqual(it.kind, "enter", `step ${s} (${st.phase}) re-enters visible ${id}`);
+    }
+    for (const [id, it] of st.items) if (it.kind !== "enter") assert.ok(prev.has(id), `step ${s} (${st.phase}) shows ${id} without an entrance`);
+    prev = new Set([...st.items].filter(([, it]) => it.kind !== "exit").map(([id]) => id));
+  }
+};
+
+test("a brand minimum above the optional size caps wins over the caps", () => {
+  const { p, resolved } = deck(8, { maxLogoHeight: 30, maxLogoWidth: 60 });
+  assert.ok([...p.byId.values()].every(b => b.minH > 30));
+  for (let t = 0; t < p.duration; t += 0.37) for (const l of BG.sample(p, t).logos) assert.ok(l.h >= p.byId.get(l.id).minH - 0.01, `${l.id} ${l.h}`);
+  assert.deepEqual(BG.validate(p, resolved, { labelled: true }).errors, []);
+});
+
+test("anchors filling every visible slot leave the queue unshown without throwing", () => {
+  const local = BG.synthetic(12, { seed: 7 });
+  const anchors = local.slice(0, 4).map(b => b.id);
+  const { p, resolved } = deck(12, { maxVisible: 4, anchors });
+  assert.ok(p.notes.some(n => /8 brand\(s\) not shown.*anchors/.test(n)), p.notes.join("; "));
+  assertContinuity(p);
+  assert.deepEqual(BG.validate(p, resolved, { labelled: true }).errors, []);
+});
+
+test("a queue remainder smaller than the rotation group keeps the untouched occupants on screen", () => {
+  const { p, resolved } = deck(9, { maxVisible: 8, rotation: "regions" });
+  assert.ok(p.marks.D != null);
+  assertContinuity(p);
+  for (const st of p.steps) if (st.phase === "D") assert.ok(st.items.size >= 8, `${st.items.size} items in a rotation step`);
+  assert.deepEqual(BG.validate(p, resolved, { labelled: true }).errors, []);
+});
+
+test("final: prominent keeps visible lead brands in place and swaps in only the missing ones", () => {
+  // lead brands (anchors, or leads still on screen when a short budget ends) sit in cells other than their lead rank
+  const anchors = BG.synthetic(20, { seed: 7 }).slice(0, 2).map(b => b.id);
+  for (const [n, extra] of [[20, { maxVisible: 8, anchors }], [20, { maxVisible: 12, timing: { throughput: 3 } }]]) {
+    const { p, resolved } = deck(n, { final: "prominent", ...extra });
+    assertContinuity(p);
+    const lead = [...p.byId.keys()].slice(0, p.visible);
+    assert.deepEqual(new Set(BG.sample(p, p.marks.E + 0.01).logos.map(l => l.id)), new Set(lead), `n=${n}`);
+    assert.deepEqual(BG.validate(p, resolved, { labelled: true }).errors, [], `n=${n}`);
+  }
+});
+
+test("the report gives the smallest display scale that keeps every logo at its minimum", () => {
+  const { p, resolved } = deck(64);
+  const v = BG.validate(p, resolved, { labelled: true });
+  assert.ok(v.minDisplayScale > 0 && v.minDisplayScale <= 1, `${v.minDisplayScale}`);
+  assert.deepEqual(v.warnings.filter(w => /display scale/.test(w)), []);
+  const small = BG.validate(p, resolved, { labelled: true, displayScale: 0.5 });
+  assert.ok(small.warnings.some(w => /display scale 0\.5/.test(w)), small.warnings.join("; "));
+  assert.deepEqual(BG.validate(p, resolved, { labelled: true, displayScale: v.minDisplayScale }).warnings.filter(w => /display scale/.test(w)), []);
+});
+
+// Fixture: one brand with an upstream glyph (git) and a local SVG, researched under a test-only record.
+const BLUE = "#0969DA";
+const okVariant = (id, kind, extra = {}) => ({
+  id,
+  asset: { kind },
+  approved: "verified",
+  background: "verified",
+  colors: { status: "verified", fills: [BLUE] },
+  minSize: { status: "verified", heightPx: 40 },
+  clearSpace: { status: "verified", ratio: 0.25 },
+  transforms: { status: "verified" },
+  ...extra,
+});
+const fixture = (variants, svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="${BLUE}"><circle cx="50" cy="50" r="50"/></svg>`, fill = BLUE) =>
+  BG.catalog({ upstream, local: [{ id: "git", name: "Git (local)", aspect: 1, fill, svg }], registry: { git: { id: "git", status: "verified", variants, issues: [] } } });
+
+test("a variant applies only to the artwork its id selects", () => {
+  const cat = fixture([okVariant("glyph", "simple-icons"), okVariant("mark", "local")]);
+  const r = BG.resolve([{ id: "si:git", variant: "mark" }], cat);
+  assert.match(r.excluded[0].reasons.join("; "), /different artwork/);
+  const l = BG.resolve([{ id: "local:git", variant: "glyph" }], cat);
+  assert.match(l.excluded[0].reasons.join("; "), /different artwork/);
+  const forced = BG.resolve(["local:git"], cat).brands[0];
+  assert.equal(forced.variant, "mark");
+  assert.equal(forced.render.kind, "svg");
+  assert.equal(BG.resolve(["si:git"], cat).brands[0].render.kind, "glyph");
+});
+
+test("default selection prefers a fully verified variant over an earlier incomplete one", () => {
+  const cat = fixture([okVariant("draft", "local", { approved: "unknown" }), okVariant("approved", "local")]);
+  const r = BG.resolve(["git"], cat);
+  assert.deepEqual(r.excluded, []);
+  assert.equal(r.brands[0].variant, "approved");
+});
+
+test("duplicates are detected on the canonical brand id, not the requested spelling", () => {
+  const cat = fixture([okVariant("mark", "local"), okVariant("glyph", "simple-icons")]);
+  const r = BG.resolve(["git", "local:git", "si:git"], cat);
+  assert.equal(r.brands.length, 1);
+  assert.equal(r.excluded.filter(e => /duplicate/.test(e.reasons[0])).length, 2);
+});
+
+test("verified clear space given only as minPx is kept", () => {
+  const cat = fixture([okVariant("mark", "local", { clearSpace: { status: "verified", minPx: 24 } })]);
+  const b = BG.resolve(["git"], cat).brands[0];
+  assert.deepEqual(b.clear, { ratio: 0, basis: "height", minPx: 24 });
+});
+
+test("unapproved colourways are rejected whatever their contrast", () => {
+  const variants = [okVariant("mark", "local")];
+  const black = fixture(variants, `<svg viewBox="0 0 100 100" fill="#000"><circle cx="50" cy="50" r="50"/></svg>`, "#000000");
+  assert.match(BG.resolve(["git"], black).excluded[0].reasons.join("; "), /#000000 is not an approved colour/);
+  // the declared fill is approved but the markup paints another colour
+  const hidden = fixture(variants, `<svg viewBox="0 0 100 100" fill="${BLUE}"><path style="fill:#1F2328" d="M0 0h10v10z"/></svg>`);
+  assert.match(BG.resolve(["git"], hidden).excluded[0].reasons.join("; "), /#1F2328/);
+  assert.ok(BG.resolve(["git"], hidden, { compliance: "draft" }).warnings.some(w => /#1F2328/.test(w)));
+  // white knockouts show the white background; stroke="none" and fill-opacity are not colours
+  const knockout = fixture(variants, `<svg viewBox="0 0 100 100" fill="${BLUE}" stroke="none"><circle cx="50" cy="50" r="50"/><circle cx="50" cy="50" r="20" fill="#fff" fill-opacity="1"/></svg>`);
+  assert.equal(BG.resolve(["git"], knockout).brands.length, 1);
+});
+
+test("slide(): Prev and recordings follow the timeline; the accessible name lists every brand", () => {
+  const node = () => ({
+    style: { setProperty() {} },
+    classList: { add() {}, remove() {}, toggle() {} },
+    attrs: {},
+    children: [],
+    setAttribute(k, v) { this.attrs[k] = v; },
+    appendChild(c) { this.children.push(c); return c; },
+    prepend() {},
+  });
+  const saved = [globalThis.document, globalThis.CracktroDeck];
+  let clock = 0, reduce = false;
+  globalThis.document = { createElement: node, getElementById: () => null, head: node() };
+  globalThis.CracktroDeck = { now: () => clock, reducedMotion: () => reduce };
+  try {
+    const local = BG.synthetic(40, { seed: 7 });
+    const mk = ids => BG.slide({ brands: ids, local, upstream, registry });
+    const s = mk(local.map(b => b.id));
+    const { E, F, end } = s.plan.marks;
+    const field = s.el.children.find(c => c.attrs.role === "img");
+    for (const b of s.resolved.brands) assert.ok(field.attrs["aria-label"].includes(b.name), b.name);
+    s.enter(1);
+    assert.ok(Math.abs(s.remaining() - F * 1000) < 1, "autoplay runs to the final reveal");
+    clock = 1000;
+    assert.equal(s.onPrev(), true, "replays from the start once under way");
+    clock = E * 1000 + 1000;
+    assert.ok(s.remaining() > 0 && s.remaining() <= (F - E) * 1000);
+    clock = F * 1000 + 1000;
+    assert.equal(s.remaining(), 0, "rests at the final reveal until Next");
+    assert.equal(s.onNext(), true, "Next departs");
+    assert.ok(Math.abs(s.remaining() - (end - F) * 1000) < 1, "the departure plays out before the recorder moves on");
+    assert.equal(s.onPrev(), true, "Prev undoes a departure");
+    reduce = true;
+    s.enter(1);
+    assert.equal(s.remaining(), 0);
+    assert.equal(s.onPrev(), false, "reduced motion: nothing to replay, Prev changes slide");
+    assert.equal(s.onNext(), true);
+    assert.equal(s.onPrev(), true, "reduced motion: Prev still undoes a departure");
+    reduce = false;
+    const empty = mk([]);
+    empty.enter(1);
+    assert.equal(empty.onPrev(), false, "an empty plan never consumes Prev");
+  } finally {
+    [globalThis.document, globalThis.CracktroDeck] = saved;
+  }
+});

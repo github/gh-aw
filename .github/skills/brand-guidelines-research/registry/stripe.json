@@ -2,7 +2,7 @@
   "$schema": "../schema.json",
   "id": "stripe",
   "name": "Stripe",
-  "status": "unknown",
+  "status": "restricted",
   "verified": "2026-12-05",
   "revalidateDays": 180,
   "sources": [
@@ -26,8 +26,14 @@
       "asset": {
         "kind": "simple-icons"
       },
-      "approved": "verified",
+      "approved": "unknown",
       "background": "verified",
+      "backgroundEvidence": [
+        {
+          "source": 0,
+          "quote": "Use slate and blurple on light backgrounds"
+        }
+      ],
       "colors": {
         "status": "unknown",
         "evidence": [
@@ -77,8 +83,14 @@
       "asset": {
         "kind": "simple-icons"
       },
-      "approved": "verified",
+      "approved": "unknown",
       "background": "verified",
+      "backgroundEvidence": [
+        {
+          "source": 0,
+          "quote": "Use slate and blurple on light backgrounds"
+        }
+      ],
       "colors": {
         "status": "unknown",
         "evidence": [
@@ -118,7 +130,7 @@
   "usage": {
     "status": "restricted",
     "commercialUse": "permission-required",
-    "customerShowcase": "allowed",
+    "customerShowcase": "unknown",
     "endorsement": "prohibited",
     "permission": "Stripe trademarks team by email, for uses beyond noting that you are a Stripe user",
     "evidence": [
@@ -145,6 +157,16 @@
     ]
   },
   "issues": [
+    {
+      "field": "usage",
+      "kind": "restricted",
+      "detail": "The Marks Usage Terms require permission from the Stripe trademarks team for uses beyond noting that you are a Stripe user. Keep the brand out of public showcases until permission is recorded."
+    },
+    {
+      "field": "usage.customerShowcase",
+      "kind": "missing",
+      "detail": "The terms let Stripe users mention their connection to Stripe; they do not address showing Stripe as a customer or user of another product."
+    },
     {
       "field": "variants[*].colors",
       "kind": "missing",
@@ -173,7 +195,7 @@
     {
       "field": "variants[*].asset",
       "kind": "missing",
-      "detail": "Glyph match to the simple-icons path was not verified. Simple-icons shows the 'S' glyph, which is a different mark from the official wordmark."
+      "detail": "Glyph match to the simple-icons path was not verified. Simple-icons shows the 'S' glyph, which is a different mark from the official wordmark, so variant approval stays unknown until the exact wordmark artwork is verified."
     },
     {
       "field": "variants[0].colors.status",

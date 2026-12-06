@@ -2,7 +2,7 @@
   "$schema": "../schema.json",
   "id": "dropbox",
   "name": "Dropbox",
-  "status": "unknown",
+  "status": "restricted",
   "verified": "2026-12-05",
   "revalidateDays": 180,
   "sources": [
@@ -68,7 +68,7 @@
   "usage": {
     "status": "restricted",
     "commercialUse": "permission-required",
-    "customerShowcase": "allowed",
+    "customerShowcase": "unknown",
     "endorsement": "prohibited",
     "permission": "Brand team, by email (brand@dropbox.com); check in first for commercial use",
     "evidence": [
@@ -91,6 +91,16 @@
     ]
   },
   "issues": [
+    {
+      "field": "usage",
+      "kind": "restricted",
+      "detail": "The guidelines ask for a check-in with Dropbox before commercial or product use of brand materials. Keep the brand out of public showcases until permission is recorded."
+    },
+    {
+      "field": "usage.customerShowcase",
+      "kind": "missing",
+      "detail": "The guidelines let Dropbox users use the logo to link to Dropbox; they do not address showing Dropbox as a customer or user of another product."
+    },
     {
       "field": "variants[0]",
       "kind": "missing",

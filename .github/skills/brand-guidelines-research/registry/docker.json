@@ -26,7 +26,7 @@
       "asset": {
         "kind": "simple-icons"
       },
-      "approved": "verified",
+      "approved": "unknown",
       "background": "unknown",
       "colors": {
         "status": "unknown",
@@ -105,7 +105,7 @@
       "asset": {
         "kind": "simple-icons"
       },
-      "approved": "verified",
+      "approved": "unknown",
       "background": "unknown",
       "colors": {
         "status": "unknown",
@@ -224,7 +224,7 @@
     {
       "field": "variants[*].asset",
       "kind": "missing",
-      "detail": "The marketing page and the Trademark Guidelines page differ on logo sourcing ('Docker's product sheet' vs a logo kit). Glyph match to the simple-icons path was not verified."
+      "detail": "The marketing page and the Trademark Guidelines page differ on logo sourcing ('Docker's product sheet' vs a logo kit). Glyph match to the simple-icons path was not verified, so variant approval stays unknown."
     },
     {
       "field": "variants[0].background",

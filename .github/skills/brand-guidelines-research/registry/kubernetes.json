@@ -44,7 +44,7 @@
       "asset": {
         "kind": "simple-icons"
       },
-      "approved": "verified",
+      "approved": "unknown",
       "background": "unknown",
       "colors": {
         "status": "unknown",
@@ -91,7 +91,7 @@
       "asset": {
         "kind": "simple-icons"
       },
-      "approved": "verified",
+      "approved": "unknown",
       "background": "unknown",
       "colors": {
         "status": "unknown",
@@ -198,7 +198,7 @@
     {
       "field": "variants[*].asset",
       "kind": "missing",
-      "detail": "Glyph match to the simple-icons path was not verified."
+      "detail": "Glyph match to the simple-icons path was not verified, so variant approval stays unknown."
     },
     {
       "field": "variants[0].transforms.status",
