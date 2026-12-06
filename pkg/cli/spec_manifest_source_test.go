@@ -90,6 +90,7 @@ func TestParseManifestSourceSpec(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.source, func(t *testing.T) {
+			t.Parallel()
 			spec, isManifest, err := parseManifestSourceSpec(tt.source)
 			if err != nil {
 				t.Fatalf("parseManifestSourceSpec returned error: %v", err)
