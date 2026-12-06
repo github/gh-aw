@@ -13,6 +13,7 @@ declare namespace CracktroDeck {
     evidence?: Evidence;
     key?: string;
     under?: string;
+    /** Built-in techno bed level, 0..1 (tempo 128 → 146 BPM and layers); it rolls across slides until one without it. */
     techno?: number;
     enter?(direction: number): void;
     tick?(time: number): void;
@@ -146,6 +147,7 @@ declare namespace CracktroDeck {
     readonly muted: boolean;
     toggle(): boolean;
     cut(): void;
+    /** Built-in Berlin techno bed (CracktroDeck.synth): level 0..1 sets tempo and layers, 0 fades it out; silent while muted or under a skin with `music: false`. */
     techno(level: number): void;
     slide(direction: number, music: string | undefined, shift: number): void;
     touch(): void;
@@ -231,7 +233,7 @@ declare namespace CracktroDeck {
     whoosh?: boolean;
     /** Button-click feedback per kind (event lists or `(t, kind)` functions, played on the ui bus; a missing kind uses `press`), or false for none. Default: a soft tick, toggles blip up or down. */
     ui?: false | Partial<Record<SynthUiKind, SynthBody>>;
-    /** Extra or replacement methods (e.g. `techno`, `clock`) built from the voice kit. */
+    /** Extra or replacement methods (e.g. `clock`, or a custom `techno` bed) built from the voice kit. */
     extend?(kit: SynthKit, sound: Sound): Record<string, any>;
   }
 

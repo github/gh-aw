@@ -45,6 +45,8 @@ const load = (stored = {}) => {
     resume() {}
   }
   const store = new Map(Object.entries(stored));
+  const timers = new Map();
+  let timerId = 0;
   const any = new Proxy(function () {}, { get: (_t, k) => (k === Symbol.toPrimitive ? () => "" : any), apply: () => any, construct: () => any });
   const ctx = {
     AudioContext,
@@ -60,6 +62,8 @@ const load = (stored = {}) => {
     },
     setTimeout: () => 0,
     clearTimeout() {},
+    setInterval: (fn, ms) => (timers.set(++timerId, { fn, ms }), timerId),
+    clearInterval: id => timers.delete(id),
     addEventListener() {},
     console,
   };
@@ -67,7 +71,7 @@ const load = (stored = {}) => {
   vm.createContext(ctx);
   vm.runInContext("Math.random = () => 0.25;", ctx);
   vm.runInContext(RUNTIME, ctx);
-  return { synth: ctx.CracktroDeck.synth, log, store, at: t => (clock = t) };
+  return { synth: ctx.CracktroDeck.synth, log, store, timers, at: t => (clock = t) };
 };
 
 test("declarative events play exactly the equivalent voice calls", () => {
@@ -240,4 +244,34 @@ test("button feedback: subtle default kinds on the ui bus, skin scale, overrides
   const d = load();
   d.synth({ muted: true }).ui();
   assert.equal(d.log.length, 0, "muted decks stay silent");
+});
+
+test("built-in techno bed: level drives layers and tempo, stops on 0, mute and a music-free skin", () => {
+  const a = load();
+  const s = a.synth({});
+  s.techno(0);
+  assert.equal(a.log.length, 0, "level 0 never creates an AudioContext");
+  s.techno(1);
+  assert.equal(a.timers.size, 1, "one scheduler while the bed plays");
+  assert.ok(a.log.some(l => /^osc\d+\.type=sawtooth$/.test(l)), "acid line and stabs");
+  assert.ok(a.log.some(l => /frequency\.exponentialRampToValueAtTime\(48,/.test(l)), "kick pitch drop");
+  s.techno(0.5);
+  assert.equal(a.timers.size, 1, "a level change keeps the same scheduler");
+  s.techno(0);
+  assert.equal(a.timers.size, 0, "level 0 stops it");
+
+  s.techno(1);
+  s.toggle();
+  assert.equal(a.timers.size, 0, "muting stops it");
+  s.toggle();
+  s.techno(1);
+  s.theme({ music: false });
+  assert.equal(a.timers.size, 0, "a music-free skin stops it");
+  s.techno(1);
+  assert.equal(a.timers.size, 0, "and keeps it silent");
+
+  const lv = load();
+  const k = lv.synth({ extend: () => ({ techno: () => {} }) });
+  k.techno(1);
+  assert.equal(lv.timers.size, 0, "extend replaces the built-in bed");
 });

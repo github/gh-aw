@@ -182,7 +182,7 @@ slides.push({
   experimental: "lsp",    // optional .xbadge; label only from the feature's `cracktro` entry in pkg/workflow/data/experimental_features.json (test-enforced)
   key: "improvers",      // optional; pattern slide heading a column of examples
   under: "improvers",    // optional; hangs below the same-group slide with that key (mechanics.md)
-  techno: 1,              // optional techno layer level
+  techno: 1,              // optional built-in techno bed level 0..1 (synth `techno`; rolls on until a slide without it)
   el: h("section", { class: "slide" }, ...),
   enter(dir) {},          // reset per-slide state; dir = 1 forward, -1 back
   tick(t) {},             // called every frame, ONLY for the current slide; t (like CracktroDeck.now(), never performance.now()) is the slide clock, stopped while a tour jump parks it
