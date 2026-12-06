@@ -147,6 +147,7 @@ actions/setup/js/test-*/
 sample-logs/
 *.invalid.yml
 *.tmp
+.*-tmp/
 
 # Python cache files
 __pycache__/
