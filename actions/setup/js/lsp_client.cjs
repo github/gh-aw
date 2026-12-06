@@ -220,7 +220,13 @@ function isProvider(value) {
  * @param {NodeJS.ProcessEnv} env @param {number} timeoutMs
  * @param {boolean} [persistent] apply the deadline and stream budgets per request instead of per process
  * @param {(method: string, params: unknown) => void} [onNotification] */
-function launch(command, args, cwd, env, timeoutMs, persistent = false, onNotification = undefined) {
+/**
+ * @typedef {(method: string, params: unknown) => {result: unknown} | undefined} RequestResponder
+ * Answers selected server-to-client requests; unanswered requests get "Method not supported".
+ */
+
+/** @param {string} command @param {string[]} args @param {string | undefined} cwd @param {NodeJS.ProcessEnv} env @param {number} timeoutMs @param {boolean} [persistent] @param {(method: string, params: unknown) => void} [onNotification] @param {RequestResponder} [onRequest] */
+function launch(command, args, cwd, env, timeoutMs, persistent = false, onNotification = undefined, onRequest = undefined) {
   const child = spawn(command, args, { cwd, env, shell: false, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
   /** @type {Map<number, {resolve: (value: unknown) => void, reject: (error: Error) => void}>} */
   const pending = new Map();
@@ -269,7 +275,8 @@ function launch(command, args, cwd, env, timeoutMs, persistent = false, onNotifi
       if (typeof method !== "string") throw new Error("Invalid LSP method");
       if (Object.hasOwn(message, "id")) {
         if (!Number.isSafeInteger(id) && !(typeof id === "string" && id.length <= 256)) throw new Error("Invalid LSP server request ID");
-        send({ id, error: { code: -32601, message: "Method not supported" } });
+        const answer = onRequest?.(method, message.params);
+        send(answer ? { id, result: answer.result } : { id, error: { code: -32601, message: "Method not supported" } });
       } else if (onNotification) {
         onNotification(method, message.params);
       }
@@ -543,10 +550,12 @@ async function collectLspEvidence({ command, args = [], cwd, env = {}, uri, lang
 
 /**
  * Collect only document symbols for a caller-isolated virtual document.
- * @param {{command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, uri: string, languageId: string, text: string, initializationOptions?: object}} options
+ * `onRequest` answers server requests, and `beforeOpen` runs after initialization and before the document is opened.
+ * @param {{command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, uri: string, languageId: string, text: string, initializationOptions?: object, workspaceCapabilities?: object, onRequest?: RequestResponder, beforeOpen?: () => Promise<void>, timeoutMs?: number}} options
  */
-async function collectLspDocumentSymbols({ command, args, cwd, env, uri, languageId, text, initializationOptions }) {
-  const client = launch(command, args, cwd, env, DEFAULT_TIMEOUT_MS);
+async function collectLspDocumentSymbols({ command, args, cwd, env, uri, languageId, text, initializationOptions, workspaceCapabilities, onRequest, beforeOpen, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMEOUT_MS) throw new Error("Invalid LSP request timeout");
+  const client = launch(command, args, cwd, env, timeoutMs, false, undefined, onRequest);
   let initialized = false;
   let opened = false;
   try {
@@ -556,6 +565,7 @@ async function collectLspDocumentSymbols({ command, args, cwd, env, uri, languag
       workspaceFolders: null,
       capabilities: {
         general: { positionEncodings: ["utf-16"] },
+        ...(workspaceCapabilities ? { workspace: workspaceCapabilities } : {}),
         textDocument: { documentSymbol: { hierarchicalDocumentSymbolSupport: true } },
       },
       initializationOptions,
@@ -565,6 +575,7 @@ async function collectLspDocumentSymbols({ command, args, cwd, env, uri, languag
     initialized = true;
     if (result.capabilities.positionEncoding !== undefined && result.capabilities.positionEncoding !== "utf-16") throw new Error("Unsupported LSP position encoding");
     if (!isProvider(result.capabilities.documentSymbolProvider)) throw new Error("LSP document symbols are unsupported");
+    await beforeOpen?.();
     client.notify("textDocument/didOpen", { textDocument: { uri, languageId, version: 1, text } });
     opened = true;
     return readSymbols(await client.request("textDocument/documentSymbol", { textDocument: { uri } }), uri);
@@ -593,30 +604,43 @@ function readWorkspaceSymbols(value) {
  * Start one long-lived project server for workspace-wide symbol and reference queries.
  * Each request has its own deadline and stream budget; a failed server stays failed.
  * Returned locations are untrusted and must be confined by the caller.
- * @param {{command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, rootUri: string, initializationOptions?: object, timeoutMs?: number}} options
+ * `workspaceFolders: null` keeps the server from discovering projects in the root. `onRequest` answers
+ * server requests, `onNotification` observes notifications, and `afterInitialize` runs before the
+ * project is returned, with a notifier for server-specific project setup.
+ * @param {{command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, rootUri: string | null, workspaceFolders?: null, initializationOptions?: object, workspaceCapabilities?: object, onRequest?: RequestResponder, onNotification?: (method: string, params: unknown) => void, afterInitialize?: (notify: (method: string, params: object) => void) => Promise<void>, timeoutMs?: number}} options
  */
-async function openLspProject({ command, args, cwd, env, rootUri, initializationOptions, timeoutMs = PROJECT_REQUEST_TIMEOUT_MS }) {
+async function openLspProject({ command, args, cwd, env, rootUri, workspaceFolders, initializationOptions, workspaceCapabilities, onRequest, onNotification, afterInitialize, timeoutMs = PROJECT_REQUEST_TIMEOUT_MS }) {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMEOUT_MS) throw new Error("Invalid LSP request timeout");
   /** @type {Set<string>} */
   const diagnosed = new Set();
   /** @type {Map<string, Set<() => void>>} */
   const diagnosisWaiters = new Map();
-  const client = launch(command, args, cwd, env, timeoutMs, true, (method, params) => {
-    if (method !== "textDocument/publishDiagnostics" || !isRecord(params) || typeof params.uri !== "string") return;
-    diagnosed.add(params.uri);
-    for (const resolve of diagnosisWaiters.get(params.uri) ?? []) resolve();
-    diagnosisWaiters.delete(params.uri);
-  });
+  const client = launch(
+    command,
+    args,
+    cwd,
+    env,
+    timeoutMs,
+    true,
+    (method, params) => {
+      onNotification?.(method, params);
+      if (method !== "textDocument/publishDiagnostics" || !isRecord(params) || typeof params.uri !== "string") return;
+      diagnosed.add(params.uri);
+      for (const resolve of diagnosisWaiters.get(params.uri) ?? []) resolve();
+      diagnosisWaiters.delete(params.uri);
+    },
+    onRequest
+  );
   let initialized = false;
   let supportsReferences = false;
   try {
     const result = await client.request("initialize", {
       processId: process.pid,
       rootUri,
-      workspaceFolders: [{ uri: rootUri, name: "workspace" }],
+      workspaceFolders: workspaceFolders === null || rootUri === null ? null : [{ uri: rootUri, name: "workspace" }],
       capabilities: {
         general: { positionEncodings: ["utf-16"] },
-        workspace: { symbol: {} },
+        workspace: { ...workspaceCapabilities, symbol: {} },
         textDocument: { references: {}, publishDiagnostics: {} },
       },
       initializationOptions,
@@ -628,6 +652,7 @@ async function openLspProject({ command, args, cwd, env, rootUri, initialization
     if (capabilities.positionEncoding !== undefined && capabilities.positionEncoding !== "utf-16") throw new Error("Unsupported LSP position encoding");
     if (!isProvider(capabilities.workspaceSymbolProvider)) throw new Error("LSP workspace queries are unsupported");
     supportsReferences = isProvider(capabilities.referencesProvider);
+    await afterInitialize?.((method, params) => client.notify(method, params));
   } catch (error) {
     await client.close(initialized, undefined);
     throw error;

@@ -128,7 +128,7 @@ func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated b
 	var steps []GitHubActionStep
 	for _, language := range slices.Sorted(maps.Keys(m.servers)) {
 		spec, ok := lspInstallSpecs[language]
-		if !ok || isolated && spec.AnalysisCommand == "" {
+		if !ok || spec.MCPOnly || isolated && spec.AnalysisCommand == "" {
 			continue
 		}
 
@@ -297,9 +297,14 @@ type lspInstallSpec struct {
 	NpmPackageVersions map[string]string // Default pinned version for each npm package; key = package name
 	DefaultVersion     string            // Default pinned version for non-npm installs (go, gem)
 	RuntimeID          string            // runtime manager ID for the runtime needed to run this LSP server
+	MCPOnly            bool              // served only by the isolated read-only LSP MCP backend, never to the agent
 }
 
 var lspInstallSpecs = map[string]lspInstallSpec{
+	"csharp": {
+		Languages: map[string]map[string]string{"csharp": {".cs": "csharp"}},
+		MCPOnly:   true,
+	},
 	"go": {
 		Command:         "gopls",
 		AnalysisCommand: "/tools/bin/gopls",
