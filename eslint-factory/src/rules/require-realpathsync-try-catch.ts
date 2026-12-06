@@ -26,7 +26,7 @@ export const requireRealpathSyncTryCatchRule = createRule({
   defaultOptions: [],
   create(context) {
     const sourceCode = context.sourceCode;
-    const resolveFsSyncMethod = createFsSyncMethodResolver(sourceCode, FS_SYNC_METHODS, { allowUnboundFsIdentifier: true });
+    const resolveFsSyncMethod = createFsSyncMethodResolver(sourceCode, FS_SYNC_METHODS, { allowUnboundFsIdentifier: true, allowRealpathSyncNative: true });
 
     return {
       CallExpression(node) {
@@ -35,7 +35,8 @@ export const requireRealpathSyncTryCatchRule = createRule({
         if (isInsideTryBlock(sourceCode, node)) return;
 
         const argText = node.arguments.length > 0 ? sourceCode.getText(node.arguments[0]) : "";
-        const stmt = findEnclosingStatement(sourceCode, node);
+        const enclosingStatement = findEnclosingStatement(sourceCode, node);
+        const stmt = enclosingStatement && sourceCode.getAncestors(node).some(ancestor => ancestor.type === "VariableDeclaration" && ancestor.range[0] >= enclosingStatement.range[0]) ? null : enclosingStatement;
 
         context.report({
           node,
