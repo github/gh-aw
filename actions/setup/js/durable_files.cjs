@@ -19,13 +19,14 @@ function assertNoSecrets(value, env = process.env) {
 }
 
 function configuration(root) {
+  root = path.resolve(root);
   const files = JSON.parse(process.env.GH_AW_DURABLE_FILES || "[]");
   const bundle = path.join(root, "durable/bundle");
   if (!Array.isArray(files) || !files.length || !process.env.GH_AW_DURABLE_ENGINE) throw new Error("Durable execution requires engine-declared files");
   for (const [index, file] of files.entries()) {
     if (
       typeof file !== "string" ||
-      !file.startsWith(root + path.sep) ||
+      !file.startsWith(root.endsWith(path.sep) ? root : root + path.sep) ||
       path.normalize(file) !== file ||
       file === path.dirname(bundle) ||
       file === bundle ||
@@ -39,6 +40,7 @@ function configuration(root) {
 }
 
 function noSymlinks(file, root) {
+  root = path.resolve(root);
   for (let current = file; current === root || current.startsWith(root.endsWith(path.sep) ? root : root + path.sep); current = path.dirname(current)) {
     if (fs.lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error("Durable files must not contain symlinks");
     if (current === root) break;
