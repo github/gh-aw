@@ -23,6 +23,10 @@ network:
     - defaults
     - github
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   github:
     mode: local
     toolsets: [repos, pull_requests]

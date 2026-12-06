@@ -4,10 +4,8 @@ package parser
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/gitutil"
 )
@@ -72,64 +70,6 @@ func downloadIncludeFromWorkflowSpec(spec string, cache *ImportCache) (string, e
 		}
 	}
 	return writeDownloadedIncludeToTempFile(content)
-}
-
-func parseWorkflowSpecParts(spec string) (string, string, string, string, string, error) {
-	cleanSpec := spec
-	if before, _, ok := strings.Cut(spec, "#"); ok {
-		cleanSpec = before
-	}
-	pathPart, ref, hasRef := strings.Cut(cleanSpec, "@")
-	if !hasRef {
-		ref = "main"
-		remoteLog.Print("No ref specified, defaulting to 'main'")
-	}
-
-	if err := gitutil.ValidateGitRef(ref); err != nil {
-		return "", "", "", "", "", fmt.Errorf("invalid workflowspec ref: %w", err)
-	}
-
-	first, remaining, hasSlash := strings.Cut(pathPart, "/")
-	if !hasSlash {
-		remoteLog.Printf("Invalid workflowspec format: %s", spec)
-		return "", "", "", "", "", errors.New("invalid workflowspec: must be owner/repo/path[@ref]")
-	}
-	second, remaining, hasSlash := strings.Cut(remaining, "/")
-	if !hasSlash {
-		remoteLog.Printf("Invalid workflowspec format: %s", spec)
-		return "", "", "", "", "", errors.New("invalid workflowspec: must be owner/repo/path[@ref]")
-	}
-
-	// Optional host-prefixed format: host/owner/repo/path[@ref]
-	third, filePath, hasPath := strings.Cut(remaining, "/")
-	if hasPath && strings.Contains(first, ".") {
-		host := first
-		owner := second
-		repo := third
-		if !IsGitHubHost(host) {
-			return "", "", "", "", "", fmt.Errorf("invalid workflowspec host %q — expected a GitHub host: 'github.com', 'raw.githubusercontent.com', '*.ghe.com' or '*.github.com' (for example: 'github.com/owner/repo/workflows/ci.md@main')", host)
-		}
-		if !IsValidGitHubIdentifier(owner) || !IsValidGitHubRepositoryName(repo) {
-			return "", "", "", "", "", fmt.Errorf("invalid workflowspec repository '%s/%s' — expected 'host/owner/repo/path[@ref]' format (for example: 'github.com/github/gh-aw/workflows/ci.md@main')", owner, repo)
-		}
-		// Raw content is served from raw.githubusercontent.com but the API and
-		// git remotes live on github.com, so normalize it here.
-		if host == "raw.githubusercontent.com" {
-			host = "github.com"
-		}
-		if err := gitutil.ValidateGitPath(filePath); err != nil {
-			return "", "", "", "", "", fmt.Errorf("invalid workflowspec path: %w", err)
-		}
-		return host, owner, repo, filePath, ref, nil
-	}
-
-	owner := first
-	repo := second
-	filePath = remaining
-	if err := gitutil.ValidateGitPath(filePath); err != nil {
-		return "", "", "", "", "", fmt.Errorf("invalid workflowspec path: %w", err)
-	}
-	return "", owner, repo, filePath, ref, nil
 }
 
 func resolveWorkflowSpecSHAForCache(owner, repo, ref, host string, cache *ImportCache) string {

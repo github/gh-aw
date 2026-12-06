@@ -1,0 +1,1 @@
+/Users/peli/.copilot/repos/copilot-worktrees/gh-aw/pelikhan-ideal-waffle/actions/setup/js/redact_cli_proxy_diagnostics.cjs

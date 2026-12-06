@@ -32,7 +32,7 @@ model: router/balanced
 model-routing:
   learning: observe
 engine:
-  id: pi
+  id: claude
   model-provider: github
 name: Instructions Janitor
 strict: true

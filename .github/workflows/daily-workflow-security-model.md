@@ -37,6 +37,10 @@ steps:
       go build -o /tmp/gh-aw/agent/tla-tools/verify-lock ./cmd/gh-aw-security-model
       go build -o /tmp/gh-aw/agent/tla-tools/gh-aw ./cmd/gh-aw
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   edit:
   bash: ["*"]
   github:

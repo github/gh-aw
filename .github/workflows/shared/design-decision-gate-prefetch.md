@@ -63,6 +63,7 @@ steps:
       else
         gh pr diff "$PR_NUMBER" \
           --repo "$EXPR_GITHUB_REPOSITORY" \
+          --allow-escape-sequences \
           > /tmp/gh-aw/agent/pr.diff
       fi
 

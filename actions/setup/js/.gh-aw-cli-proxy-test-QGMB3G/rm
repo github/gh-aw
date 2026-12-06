@@ -1,0 +1,10 @@
+#!/bin/bash
+for directory in "$@"; do
+  if [ -f "$directory/startup.log" ]; then wc -c < "$directory/startup.log" > "$TEST_CAPTURE_SIZE"; fi
+done
+if [ "$TEST_CLEANUP_FAILURE" = true ]; then
+  printf '%s' "$GH_TOKEN"
+  printf '%s' "$GH_TOKEN" >&2
+  exit 1
+fi
+exec /bin/rm "$@"

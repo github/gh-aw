@@ -192,6 +192,9 @@ func IsImportSafeSharedWorkflowOn(onValue any) bool {
 // See pkg/parser/schema_passthrough_validation_test.go for comprehensive test coverage.
 func ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter map[string]any, filePath string) error {
 	schemaValidationLog.Printf("Validating main workflow frontmatter: file=%s, fields=%d", filePath, len(frontmatter))
+	if err := validateConstants(frontmatter); err != nil {
+		return err
+	}
 	// Filter out ignored fields before validation
 	filtered := filterIgnoredFields(frontmatter)
 	if err := validateRemovedOperationalValueRun(filtered); err != nil {
@@ -254,6 +257,9 @@ func ValidateIncludedFileFrontmatterWithSchemaAndLocation(frontmatter map[string
 	if isCustomAgentFile(filePath) {
 		schemaValidationLog.Printf("Skipping schema validation for custom agent file: %s", filePath)
 		return nil
+	}
+	if err := validateConstants(frontmatter); err != nil {
+		return err
 	}
 
 	// Filter out ignored fields before validation
