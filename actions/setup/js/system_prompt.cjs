@@ -56,7 +56,7 @@ function scalar(value) {
   return String(value)
     .slice(0, 1024)
     .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\r\n]+/gu, " ")
-    .replace(/[<>&`{}\\|_*[\]]/g, character => `&#${character.charCodeAt(0)};`);
+    .replace(/[<>&`{}\\|*[\]]/g, character => `&#${character.charCodeAt(0)};`);
 }
 
 /** @param {unknown} value */

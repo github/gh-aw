@@ -113,6 +113,19 @@ describe("AW system prompt", () => {
     expect(withIssue.content).not.toContain("GitHub reads via");
   });
 
+  it("requires a real terminal safe output when available in both prompt modes", () => {
+    const features = fixture("safe-outputs");
+    const eager = render(features, "eager");
+    const lazy = render(features, "lazy");
+    for (const body of [eager.content, lazy.skills.find(skill => skill.name === "aw-safe-outputs").body]) {
+      expect(body).toContain("You MUST call a terminal safe-output tool");
+      expect(body).toContain("Do not end your response without this terminal signal unless the appropriate terminal output is unavailable.");
+      expect(body).toContain("If the appropriate terminal output is unavailable, report the outcome and limitation in the final response.");
+      expect(body).toContain("A diagnostic does not mark the task complete.");
+      expect(body).toContain("write-once declarations of real actions or outcomes, not probes, auth tests, or placeholder calls.");
+    }
+  });
+
   it.each([
     [{ "github-proxy": true, "github-cli": true }, "`gh` CLI"],
     [{ "github-cli": true }, "`github` MCP CLI"],
@@ -211,6 +224,27 @@ describe("AW system prompt", () => {
     expect(context.body).toContain("`example/docs` at `/home/runner/work/workflows/workflows/docs` (sparse");
     expect(lazy.content).not.toContain(env.GITHUB_WORKSPACE);
     expect(lazy.content).not.toContain("GitHub reads via");
+  });
+
+  it("preserves literal underscores in checkout and repository memory details", () => {
+    const features = {
+      checkouts: [
+        { repository: "owner/my_repo", path: "my_repo" },
+        { multi: true, path: "other_repos" },
+      ],
+      "repo-memory": [{ id: "my_memory", branch: "memory_branch" }],
+    };
+    const eager = render(features, "eager");
+    const lazy = render(features, "lazy");
+    const context = lazy.skills.find(skill => skill.name === "aw-github-context").body;
+    for (const body of [eager.content, context]) {
+      expect(body).toContain("`owner/my_repo` at `/home/runner/work/workflows/workflows/my_repo`");
+      expect(body).toContain("`/home/runner/work/_temp/gh-aw/safeoutputs/checkout-manifest.json`");
+    }
+    const repoMemory = lazy.skills.find(skill => skill.name === "aw-repo-memory").body;
+    for (const body of [eager.content, repoMemory]) {
+      expect(body).toContain("`/tmp/gh-aw/repo-memory/my_memory/`: branch `memory_branch`");
+    }
   });
 
   it("exposes the correct target for a pull request comment, without detailed GitHub context", () => {
