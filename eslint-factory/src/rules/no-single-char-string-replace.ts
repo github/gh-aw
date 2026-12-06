@@ -59,6 +59,24 @@ function stringValue(node: TSESTree.Node): string | null {
   return node.type === "Literal" && typeof node.value === "string" ? node.value : node.type === "TemplateLiteral" && node.expressions.length === 0 ? node.quasis[0].value.cooked : null;
 }
 
+function isTimestampReceiver(node: TSESTree.Node): boolean {
+  node = unwrapReceiver(node);
+  if (node.type === "Identifier") return /(timestamp|time|date|at|iso)$/i.test(node.name);
+  if (node.type === "MemberExpression") {
+    const name = !node.computed && node.property.type === "Identifier" ? node.property.name : node.computed ? stringValue(node.property) : null;
+    return name !== null && /(timestamp|time|date|at|iso)$/i.test(name);
+  }
+  if (node.type === "CallExpression" && node.callee.type === "MemberExpression" && !node.callee.computed && node.callee.property.type === "Identifier") {
+    if (node.callee.property.name === "slice") return isTimestampReceiver(node.callee.object);
+    if (node.callee.property.name === "replace" && node.arguments.length === 2) {
+      const [pattern, replacement] = node.arguments;
+      const text = stringValue(replacement);
+      return (stringValue(pattern) !== null || (pattern.type === "Literal" && "regex" in pattern)) && text !== null && !/[T$]/.test(text) && isTimestampReceiver(node.callee.object);
+    }
+  }
+  return false;
+}
+
 export const noSingleCharStringReplaceRule = createRule({
   name: "no-single-char-string-replace",
   meta: {
@@ -112,6 +130,7 @@ export const noSingleCharStringReplaceRule = createRule({
           if (firstOccurrenceAllowList.some(entry => entry.pattern === value && entry.method === method)) return;
         }
         const replacement = node.arguments[1];
+        if (value === "T" && (stringValue(replacement) === " " || stringValue(replacement) === "") && isTimestampReceiver(receiver)) return;
         const matchesPattern = (expr: TSESTree.Node) => patternValue(expr) === value;
         const isEscape =
           stringValue(replacement) === `\\${value}` ||
