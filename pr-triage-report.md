@@ -33,6 +33,6 @@ None.
 None.
 
 ### Key trends and next actions
-- The current open PR list is dominated by repo-internal and Dependabot authors rather than `app/github-copilot`.
+- The current open PR list is dominated by repo-internal and non-agent authors rather than `app/github-copilot`.
 - No eligible Copilot-authored work remains after applying the exact author filter and 60-minute cooldown.
-- Re-run the triage when a new `app/github-copilot` PR is created or after the current set becomes older than one hour.
+- Re-run the triage when a new `app/github-copilot` PR is created or after active PRs age beyond the one-hour gate.
