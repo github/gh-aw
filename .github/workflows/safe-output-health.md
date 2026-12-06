@@ -22,6 +22,10 @@ engine:
 max-ai-credits: 1500
 max-turns: 200
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   cli-proxy: true
 timeout-minutes: 30
 strict: true
