@@ -999,32 +999,12 @@ declare namespace CracktroDeck.BrandGrid {
     dissolve: number;
     /** Scale sequence: pull-back, the squares contract to unit size (powers of ten). */
     zoom: number;
-    /** Scale sequence: river lanes accelerate to cruise speed. */
-    ramp: number;
-    /** Scale sequence: river lanes decelerate to a stop; the front lane becomes the final composition. */
-    settle: number;
-    /** Scale sequence: the lane bands fill with the remaining unit squares. */
+    /** Scale sequence: unit squares fill outward in accelerating rings around the centre row of logos. */
+    fill: number;
+    /** Scale sequence: the logo band fills with the remaining unit squares, left to right. */
     grow: number;
     /** Departure: squares clear before the final logos leave. */
     unitsOut: number;
-  }
-
-  /** Parallax river of readable logos (scale sequence). */
-  interface River {
-    /** Depth per lane, top to bottom: logo height and speed scale with it. */
-    lanes: number[];
-    /** Front-lane logo height in stage px (never below a brand's minimum). */
-    height: number;
-    /** Front-lane speed in px/s. */
-    speed: number;
-    /** Extra gap between logos in a lane, in lane heights. */
-    gap: number;
-    /** Cruise seconds at full speed. */
-    seconds: number;
-    /** Most of the content height the lanes may take (outer lanes drop first). */
-    share: number;
-    /** Edge feather in px; logos show only while fully inside the slide, never clipped. */
-    fade?: number;
   }
 
   /** Unit squares: one per brand, neutral markers, never logo artwork. */
@@ -1060,9 +1040,8 @@ declare namespace CracktroDeck.BrandGrid {
     rotation?: Rotation | "auto";
     exit?: Exit;
     final?: "current" | "prominent";
-    /** Scale sequence (powers of ten, parallax river, unit fill): "auto" for large-scale cohorts, true or false to force. */
+    /** Scale sequence (powers of ten, unit fill): "auto" for large-scale cohorts, true or false to force. */
     scale?: boolean | "auto";
-    river?: Partial<River>;
     units?: Partial<Units>;
     easing?: string | [number, number, number, number];
     drift?: number;
@@ -1092,15 +1071,12 @@ declare namespace CracktroDeck.BrandGrid {
     scale?: {
       pitch: number;
       side: number;
-      lanes: { depth: number; height: number; y: number; logos: number }[];
-      /** Logos that ride the river. */
-      river: number;
-      /** Logos in the final composition (the stopped front lane). */
+      /** Logos in the final composition (the grid row nearest the centre, held still throughout). */
       final: number;
       /** Unit squares: final + squares = brand count. */
       squares: number;
       slots: number;
-      marks: { condense: number; pullback: number; river: number; stop: number; fill: number };
+      marks: { condense: number; pullback: number; fill: number; band: number };
     };
     /** Unit square timeline (struct of typed arrays); read it with unitsAt. */
     units?: { n: number; ids: string[]; colors: string[]; col: Uint16Array; first: number; last: number };
@@ -1176,8 +1152,6 @@ declare namespace CracktroDeck.BrandGrid {
     sample(plan: Plan, t: number): Frame;
     /** Unit squares present at t (centres, sides, alphas; i indexes plan.units). Buffers are reused: copy before awaiting. */
     unitsAt(plan: Plan, t: number): { n: number; i: Int32Array; x: Float64Array; y: Float64Array; s: Float64Array; a: Float64Array };
-    /** River distance clock: ramp, cruise, settle at speed v; inverse(d) is the first time d is reached (Infinity if never). */
-    riverClock(v: number, ramp: number, cruise: number, settle: number): { v: number; ramp: number; cruise: number; settle: number; end: number; Send: number; S(t: number): number; inverse(d: number): number };
     validate(plan: Plan, resolved?: Resolved, options?: { labelled?: boolean }): Report;
     /** Fictional, clearly labelled demonstration brands with verified synthetic metadata. */
     synthetic(count: number, options?: { seed?: number }): LocalBrand[];

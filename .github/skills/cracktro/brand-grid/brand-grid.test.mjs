@@ -134,7 +134,7 @@ const squaresAt = (p, t) => {
   return Array.from(u.i.subarray(0, u.n), i => p.units.ids[i]);
 };
 
-test("5,000 brands: powers of ten, river and unit fill show every brand once, logo or square", () => {
+test("5,000 brands: powers of ten and unit fill show every brand once, logo or square", () => {
   const t0 = performance.now();
   const { p, resolved } = deck(5000);
   const planMs = performance.now() - t0;
@@ -148,13 +148,19 @@ test("5,000 brands: powers of ten, river and unit fill show every brand once, lo
   assert.equal(new Set(p.units.ids).size, p.units.n, "one square per brand");
   // one brand, one customer: every brand is a logo, a square or both in turn, never both at once
   const seen = new Set(p.units.ids);
-  for (const st of p.steps) for (const [id, it] of st.items) if (it.kind === "enter" || it.kind === "lane") seen.add(id);
+  for (const st of p.steps) for (const [id, it] of st.items) if (it.kind === "enter") seen.add(id);
   assert.equal(seen.size, 5000);
   for (let t = 0; t < p.duration; t += 0.5) {
     const logos = new Set(BG.sample(p, t).logos.map(l => l.id));
     for (const id of squaresAt(p, t)) assert.ok(!logos.has(id), `${id} is a logo and a square at ${t}`);
   }
   const fin = p.marks.F - 1e-6;
+  const finals = BG.sample(p, fin).logos;
+  for (const t of [p.scale.marks.pullback, p.scale.marks.fill, p.scale.marks.band]) {
+    const at = new Map(BG.sample(p, t).logos.map(l => [l.id, l]));
+    assert.equal(at.size, finals.length, `only the centre row stays a logo at ${t}`);
+    for (const l of finals) assert.ok(at.get(l.id)?.x === l.x && at.get(l.id)?.y === l.y, `${l.id} holds still`);
+  }
   assert.equal(BG.sample(p, fin).logos.length + squaresAt(p, fin).length, 5000, "the final composition holds every brand");
   assert.equal(squaresAt(p, p.marks.end - 0.05).length, 0, "squares leave before the slide ends");
   // spatial density saturates at the capacity; scale is carried by squares, not smaller logos
@@ -170,15 +176,6 @@ test("scale: false keeps the rotating cohorts; walls stay on rotation under auto
   assert.deepEqual(BG.validate(p, resolved, { labelled: true }).errors, []);
   assert.equal(deck(512).p.units, undefined);
   assert.ok(deck(1024).p.units, "auto scales cohorts");
-});
-
-test("riverClock ramps, cruises and settles; inverse finds the time a distance is reached", () => {
-  const c = BG.riverClock(200, 1, 10, 2);
-  assert.equal(c.S(1), 100);
-  assert.equal(c.S(11), 2100);
-  assert.equal(c.S(c.end), c.Send);
-  for (const tau of [0.4, 3, 11.5]) assert.ok(Math.abs(c.inverse(c.S(tau)) - tau) < 1e-6, `tau ${tau}`);
-  assert.equal(c.inverse(c.Send + 1), Infinity, "never reached before the river stops");
 });
 
 test("the validator catches a square shown beside its own logo or inside a logo's clear space", () => {

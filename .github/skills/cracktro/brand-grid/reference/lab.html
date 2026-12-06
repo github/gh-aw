@@ -95,8 +95,8 @@
             `plan ${p.planMs.toFixed(1)} ms · validate ${r.stats.ms.toFixed(1)} ms over ${r.stats.frames} frames · build ${buildMs.toFixed(1)} ms · ` +
             `validation ${r.ok ? "OK" : r.errors.length + " error(s)"}\n` +
             (r.errors.slice(0, 5).map(e => `ERROR ${e.code} ${e.id} @${e.t.toFixed(2)}s ${e.detail}`).join("\n") + "\n") +
-            (p.scale ? `scale: pitch ${p.scale.pitch.toFixed(1)}px · ${p.scale.squares} squares · river ${p.scale.river} logos in ${p.scale.lanes.length} lanes · ${p.scale.final} final logos · ` +
-              `condense ${p.scale.marks.condense.toFixed(1)} pull-back ${p.scale.marks.pullback.toFixed(1)} river ${p.scale.marks.river.toFixed(1)} stop ${p.scale.marks.stop.toFixed(1)}\n` : "") +
+            (p.scale ? `scale: pitch ${p.scale.pitch.toFixed(1)}px · ${p.scale.squares} squares · ${p.scale.final} final logos · ` +
+              `condense ${p.scale.marks.condense.toFixed(1)} pull-back ${p.scale.marks.pullback.toFixed(1)} fill ${p.scale.marks.fill.toFixed(1)} band ${p.scale.marks.band.toFixed(1)}\n` : "") +
             p.notes.map(x => "note: " + x).join("\n");
         };
         const loop = t => {

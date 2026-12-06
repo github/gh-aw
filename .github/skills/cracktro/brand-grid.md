@@ -56,7 +56,7 @@ Give every Brand Grid slide its own `group`, list it in `solo` and set `themes[g
 | 33–64 | zoom | The composition zooms out as waves arrive (FLIP moves). |
 | 65–128 | mosaic | The grid usually saturates here; throughput takes over. |
 | 129–512 | wall | Capped near 96 visible; rows rotate. |
-| 513+ | cohorts | The scale sequence: powers of ten, a parallax river, a unit fill (below). |
+| 513+ | cohorts | The scale sequence: powers of ten, then a unit fill (below). |
 
 `capacity()` computes how many logos fit at once from the stage, margins, reserved bands, each brand's minimum size, aspect, clear space and `spacing`/`density`, with a 40 px recognition floor (`minLogoHeight`). It uses deterministic grid packing, never a force simulation. On a 1920×1080 stage the synthetic set saturates at about 81–106 logos. Keep three numbers apart in notes and reviews: **brands** (all listed, each one customer), **capacity** (the most that fit at once) and **brands shown over time** (throughput, bounded by `throughputMax`).
 
@@ -83,9 +83,8 @@ Slides with at most capacity brands skip C and D. `plan.marks` holds each phase'
 | `anchors` | brand ids | Kept from recognition to the end, never rotated. |
 | `waves` | e.g. `[3, 8, 24]` | Explicit reveal group sizes. |
 | `easing` | name or `[x1, y1, x2, y2]` | `inOutCubic` by default. |
-| `timing` | `fade`, `move`, `stagger`, `waveSpread`, `hold`, `holdMin`, `accelerate`, `saturate`, `swapOut`, `swapIn`, `exposure`, `exposureMin`, `rotateEvery`, `rotateAccelerate`, `throughput`, `throughputMax`, `final`, `exitFade`, `exitSpread`, `conclude`, `dissolve`, `zoom`, `ramp`, `settle`, `grow`, `unitsOut` | Seconds or multipliers; see `DEFAULTS` in the engine. |
+| `timing` | `fade`, `move`, `stagger`, `waveSpread`, `hold`, `holdMin`, `accelerate`, `saturate`, `swapOut`, `swapIn`, `exposure`, `exposureMin`, `rotateEvery`, `rotateAccelerate`, `throughput`, `throughputMax`, `final`, `exitFade`, `exitSpread`, `conclude`, `dissolve`, `zoom`, `fill`, `grow`, `unitsOut` | Seconds or multipliers; see `DEFAULTS` in the engine. |
 | `scale` | `"auto"`, `true`, `false` | Scale sequence; `auto` is on for cohorts. |
-| `river` | `lanes` (depths), `height`, `speed`, `gap`, `seconds`, `share`, `fade` | Parallax river lanes. |
 | `units` | `color` (`brand`, `neutral`), `neutral`, `pitchMax`, `pitchMin`, `size` | Unit squares. |
 | `spacing`, `density`, `optical`, `maxVisible`, `minLogoHeight` | | Grid density and optical balance. |
 | `seed` | integer | Same seed, same plan. |
@@ -98,12 +97,11 @@ Defaults were chosen by comparing recorded alternatives (lab and reference deck)
 
 Rotating thousands of logos through 81 cells takes minutes and still looks like 81 logos. From the cohorts mode the slide instead says *how many* with space, one square per brand:
 
-1. **Powers of ten** (`dissolve`, `zoom`): the saturated grid condenses into unit squares, outer ring first, and the view pulls back; squares shrink exponentially toward unit size, opening a band in the middle.
-2. **Parallax river** (`river`, `ramp`, `settle`): lanes of readable logos stream through the band at depth-scaled sizes and speeds (front lane largest and fastest) while unit squares fill outward in elliptical rings at an accelerating rate. Logos are never clipped: each shows only while fully inside the slide, feathered at the edges. Every logo that leaves the river becomes its square.
-3. **Unit fill** (`grow`): the river slows to a stop, the back lanes leave, and the remaining squares fill the bands in whole rows from the outside in. The final composition is the stopped front lane surrounded by every other brand as a square: covered area is the scale.
-4. **Departure** (`unitsOut`): squares clear first in the exit choreography's order, then the last logos leave.
+1. **Powers of ten** (`dissolve`, `zoom`): the saturated grid condenses into unit squares, outer ring first, and the view pulls back; squares shrink exponentially toward unit size. The grid row nearest the centre stays as readable logos, held still from here to the departure.
+2. **Unit fill** (`fill`, `grow`): the remaining brands appear as squares in accelerating rings around the logo row, then the row's band fills in whole rows from the outside in, wiping left to right. The final composition is the logo row surrounded by every other brand as a square: covered area is the scale.
+3. **Departure** (`unitsOut`): squares clear first in the exit choreography's order, then the last logos leave.
 
-Each brand is a logo or a square, never both at once, and the final frame holds every brand (`unit-count`). Squares are neutral markers, never logo artwork: `units.color: "brand"` takes each brand's approved primary colour, `"neutral"` one grey. The pitch is the largest of `units.pitchMax` down to `pitchMin` that fits every square outside the river bands and the final logos' clear space; the plan throws if it cannot. `scale: false` keeps cohort rotation (set `throughput: "auto"` and raise `throughputMax` until `plan.notes` reports no unshown brands); `scale: true` forces the sequence at smaller counts. `plan.scale` reports the pitch, lanes, river and final logo counts, squares and phase marks.
+Each brand is a logo or a square, never both at once, and the final frame holds every brand (`unit-count`). Squares are neutral markers, never logo artwork: `units.color: "brand"` takes each brand's approved primary colour, `"neutral"` one grey. The pitch is the largest of `units.pitchMax` down to `pitchMin` that fits every square outside the final logos' clear space; when none fits, the slide keeps cohort rotation and says so in `plan.notes`. `scale: false` keeps cohort rotation (set `throughput: "auto"` and raise `throughputMax` until `plan.notes` reports no unshown brands); `scale: true` forces the sequence at smaller counts. `plan.scale` reports the pitch, final logo count, squares and phase marks.
 
 ## Brand constraints in motion
 
@@ -130,10 +128,10 @@ Measured on Apple silicon (Node for plan and validate; Safari for the 5,000 slid
 |---|---|---|---|---|
 | 128 | mosaic | 106 | 28 s | 28 ms |
 | 512 | wall | 90 | 58 s | 127 ms |
-| 1,024 | cohorts (scale) | 81 | 39 s | 50 ms |
-| 5,000 | cohorts (scale) | 81 | 39 s | 79 ms |
+| 1,024 | cohorts (scale) | 81 | 34.5 s | 23 ms |
+| 5,000 | cohorts (scale) | 81 | 34.5 s | 22 ms |
 
-The 5,000-brand slide plans in about 50 ms, keeps 81 logo nodes and draws its 4,994 squares on one canvas, repainted only while a square changes; per-frame work in Safari stays under 1 ms. Validation is lazy, so deck load never waits for it.
+The 5,000-brand slide plans in about 50 ms, keeps 81 logo nodes and draws its 4,991 squares on one canvas, repainted only while a square changes; per-frame work in Safari stays under 1 ms. Validation is lazy, so deck load never waits for it.
 
 ## Tests
 

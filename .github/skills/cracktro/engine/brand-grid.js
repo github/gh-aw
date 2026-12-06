@@ -59,19 +59,10 @@
     rotation: "auto",
     exit: "cascade",
     final: "current", // current: settle where throughput ended; prominent: return to the lead brands
-    // Scale sequence (replaces grid rotation): powers of ten (the saturated grid pulls back and every logo condenses
-    // into its unit square), a parallax river (lanes of readable logos stream past at depth-scaled sizes and speeds)
-    // and a unit fill (one square per brand fills the slide: the covered area is the scale). "auto": on for the
-    // large-scale mode (513+ brands); true / false force it.
+    // Scale sequence (replaces grid rotation): powers of ten (the saturated grid pulls back and every logo but the
+    // centre row condenses into its unit square) and a unit fill (one square per brand fills the slide: the covered
+    // area is the scale). "auto": on for the large-scale mode (513+ brands); true / false force it.
     scale: "auto",
-    river: {
-      lanes: [0.6, 1, 0.6], // depth per lane, top to bottom: logo height and speed scale with it (parallax)
-      height: 96, // front-lane logo height (never below a brand's minimum or minLogoHeight)
-      speed: 220, // front-lane speed, px/s
-      gap: 0.35, // extra gap between logos in a lane, in lane heights
-      seconds: 12, // cruise time at full speed
-      share: 0.6, // lanes take at most this share of the content height (outer lanes drop first)
-    },
     // Unit squares are neutral markers (never logo artwork): "brand" takes the brand's approved primary colour.
     units: { color: "brand", neutral: "#8c959f", pitchMax: 40, pitchMin: 5, size: 0.72 },
     easing: "inOutCubic", // name or [x1, y1, x2, y2] cubic-bezier
@@ -97,9 +88,8 @@
       throughputMax: 180, // brands beyond the budget are reported in notes, never shrunk to fit or skipped silently
       dissolve: 0.9, // scale: grid logos condense into unit squares, outer ring first, over this span
       zoom: 1.8, // scale: pull-back, the squares contract to unit size around the centre
-      ramp: 1, // scale: lanes accelerate to cruise speed
-      settle: 2, // scale: lanes decelerate to a stop (the front lane becomes the final composition)
-      grow: 1.2, // scale: the lane bands fill with the remaining unit squares
+      fill: 10, // scale: unit squares fill outward in accelerating rings around the centre row of logos
+      grow: 1.2, // scale: the logo band fills with the remaining unit squares, left to right
       unitsOut: 1.4, // departure: squares clear before the final logos leave
       final: 2.6, // hold of the representative composition before the departure
       exitFade: 0.45,
@@ -609,52 +599,9 @@
         const r = it.drift && mv ? shift(it.from, it.drift, ease(p)) : it.from;
         return { r, opacity: 1 - ease(p) };
       }
-      case "lane": {
-        // parallax river: x = q - depth * S(tau); shown only while fully inside the content rect (never clipped),
-        // feathered at both edges where fading is permitted, else it appears and leaves instantly
-        const x = it.q - it.d * it.rv.S(u + it.off);
-        if (x < it.x0 - EPS || x + it.w > it.x1 + EPS) return null;
-        let a = op ? clamp(Math.min(x - it.x0, it.x1 - x - it.w) / it.fade, 0, 1) : 1;
-        if (it.leave != null && u >= it.leave) {
-          const p = (u - it.leave) / it.leaveDur;
-          if (p >= 1) return null;
-          if (op) a *= 1 - ease(p);
-        }
-        return { r: { x, y: it.y, w: it.w, h: it.h }, opacity: a };
-      }
     }
     return null;
   }
-  /**
-   * River clock: front-lane scroll distance (px) tau seconds after the river starts. Accelerates over `ramp`, cruises
-   * at `v` px/s for `cruise`, then decelerates to a stop over `settle` (constant afterwards).
-   */
-  function riverClock(v, ramp, cruise, settle) {
-    const R = Math.max(ramp, 1e-3), C = Math.max(cruise, 0), D = Math.max(settle, 1e-3);
-    const S = tau => {
-      if (tau <= 0) return 0;
-      if (tau < R) return (v * tau * tau) / (2 * R);
-      if (tau < R + C) return (v * R) / 2 + v * (tau - R);
-      const s = Math.min(tau - R - C, D);
-      return (v * R) / 2 + v * C + v * (s - (s * s) / (2 * D));
-    };
-    const end = R + C + D;
-    const Send = S(end);
-    // first tau with S(tau) >= s (Infinity when the river stops first)
-    const inverse = s => {
-      if (s <= 0) return 0;
-      if (s >= Send - EPS) return Infinity;
-      let a = 0, z = end;
-      for (let i = 0; i < 50; i++) {
-        const m = (a + z) / 2;
-        if (S(m) < s) a = m;
-        else z = m;
-      }
-      return z;
-    };
-    return { v, ramp: R, cruise: C, settle: D, end, Send, S, inverse };
-  }
-
   // ---------- unit squares ----------
   // One neutral square per brand (never logo artwork): the covered area is the scale. Struct of typed arrays:
   //   ta appear, fi fade-in, ma/mb move window, (x0,y0,s0) start and (x1,y1,s1) slot centre and side, to departure,
@@ -946,75 +893,26 @@
     result.marks.C = null;
     result.marks.D = null;
 
-    // Scale sequence (D-E): powers of ten -> parallax river -> unit fill. Returns false (nothing pushed) when the river
-    // or the squares cannot fit, so the grid rotation takes over.
+    // Scale sequence (D-E): powers of ten -> unit fill. Returns false (nothing pushed) when the squares cannot fit, so
+    // the grid rotation takes over.
     const scaleSequence = () => {
-      const R = o.river, UO = o.units, C = f.content;
-      const cx0 = C.x, cx1 = C.x + C.w;
-      const gridIds = [...cur.keys()];
-      const cands = queue.filter(b => b.allow.move);
-      let lanes = R.lanes
-        .map(d => {
-          const h = Math.max(o.minLogoHeight, R.height * d);
-          const ok = cands.filter(b => b.minH <= h + EPS && b.aspect * h <= o.maxLogoWidth + EPS);
-          let c = 0;
-          for (const b of ok) c = Math.max(c, clearOf(b, h));
-          return { d, h, c, ok };
-        })
-        .filter(l => l.ok.length);
-      const stackH = ls => ls.reduce((s, l, i) => s + l.h + (i ? Math.max(l.c, ls[i - 1].c) + o.spacing : 0), 0) + (ls.length ? ls[0].c + ls[ls.length - 1].c : 0);
-      while (lanes.length > 1 && stackH(lanes) > R.share * C.h) lanes = lanes[0].d < lanes[lanes.length - 1].d ? lanes.slice(1) : lanes.slice(0, -1);
-      if (!lanes.length || stackH(lanes) > C.h) {
-        notes.push("scale: no river lane fits the content area; grid rotation instead");
-        return false;
-      }
-      let y = centre.y - stackH(lanes) / 2 + lanes[0].c;
-      lanes.forEach((l, i) => {
-        if (i) y += lanes[i - 1].h + Math.max(l.c, lanes[i - 1].c) + o.spacing;
-        Object.assign(l, { y, band: [y - l.c, y + l.h + l.c], ptr: 0, prev: null, prevC: 0, cursor: cx1, done: false });
+      const UO = o.units, C = f.content;
+      const cx0 = C.x;
+      // the grid row nearest the centre stays as readable logos (the final composition); the rest condense
+      const rowY = new Map();
+      for (const r of cur.values()) rowY.set(r.cell.row, r.y + r.h / 2);
+      let keepRow = null;
+      for (const [row, y] of rowY) if (keepRow == null || Math.abs(y - centre.y) < Math.abs(rowY.get(keepRow) - centre.y) - EPS) keepRow = row;
+      const keep = new Map([...cur].filter(([, r]) => r.cell.row === keepRow));
+      const keepClear = [...keep].map(([id, r]) => {
+        const c = clearOf(byId.get(id), r.h);
+        return [r.x - c, r.y - c, r.x + r.w + c, r.y + r.h + c];
       });
-      // river: fill each lane right to left of the entry edge, always feeding the lane whose next logo shows first
-      const rv = riverClock(R.speed, T.ramp, R.seconds, T.settle);
-      const fade = Math.min(R.fade ?? 48, C.w / 8);
-      const used = new Set();
-      const lane = new Map(); // id -> { b, l, q, w, exit, xs }
-      for (;;) {
-        let l = null;
-        for (const x of lanes) if (!x.done && (!l || (x.cursor - cx1) / x.d < (l.cursor - cx1) / l.d)) l = x;
-        if (!l) break;
-        while (l.ptr < l.ok.length && used.has(l.ok[l.ptr].id)) l.ptr++;
-        if (l.ptr >= l.ok.length) {
-          l.done = true;
-          continue;
-        }
-        const b = l.ok[l.ptr], w = b.aspect * l.h, c = clearOf(b, l.h);
-        const q = l.prev == null ? cx1 - w : Math.max(cx1 - w, l.prev + Math.max(c, l.prevC) + o.spacing + R.gap * l.h);
-        if (q + w - cx1 >= l.d * rv.Send - 1) {
-          l.done = true; // would not show before the river stops
-          continue;
-        }
-        used.add(b.id);
-        l.prev = q + w;
-        l.prevC = c;
-        l.cursor = q + w + c + o.spacing + R.gap * l.h;
-        lane.set(b.id, { b, l, q, w, exit: rv.inverse((q - cx0) / l.d), xs: q - l.d * rv.Send });
-      }
-      // the front lane's fully visible logos at the stop are the final composition; the rest of the river leaves
-      const front = lanes.reduce((a, l) => (l.d > a.d ? l : a));
-      const strip = [], atStop = [];
-      for (const e of lane.values()) {
-        if (e.exit < Infinity) continue;
-        if (e.l === front && e.xs - cx0 >= fade - 1e-6 && cx1 - e.xs - e.w >= fade - 1e-6) strip.push(e);
-        else atStop.push(e);
-      }
-      // unit slots: largest pitch where every non-final brand gets a square; outer slots (O) clear of every lane band
-      // fill while the river runs, inner slots (I) clear of the final logos' clear space fill once it has stopped
-      const k = strip.length, need = N - k, G = gridIds.length;
-      const bands = lanes.map(l => l.band);
-      const stripClear = strip.map(e => {
-        const c = clearOf(e.b, e.l.h);
-        return [e.xs - c, e.l.y - c, e.xs + e.w + c, e.l.y + e.l.h + c];
-      });
+      const band = [Math.min(...keepClear.map(r => r[1])), Math.max(...keepClear.map(r => r[3]))];
+      const gridIds = [...cur.keys()].filter(id => !keep.has(id));
+      // unit slots: largest pitch where every other brand gets a square; outer slots (O) clear of the logo band take
+      // the condensing grid and the ring fill, inner slots (I) clear of the logos' clear space fill last
+      const k = keep.size, need = N - k, G = gridIds.length;
       const slots = (p, build) => {
         const cols = Math.floor(C.w / p + EPS), rows = Math.floor(C.h / p + EPS);
         const x0 = C.x + (C.w - cols * p) / 2 + p / 2, y0 = C.y + (C.h - rows * p) / 2 + p / 2, hs = (p * UO.size) / 2;
@@ -1022,13 +920,13 @@
         const O = [], I = [];
         for (let j = 0; j < rows; j++) {
           const sy = y0 + j * p;
-          const inBand = bands.some(bd => sy + hs > bd[0] && sy - hs < bd[1]);
+          const inBand = sy + hs > band[0] && sy - hs < band[1];
           for (let i = 0; i < cols; i++) {
             const sx = x0 + i * p;
             if (!inBand) {
               nO++;
               if (build) O.push([sx, sy]);
-            } else if (!stripClear.some(r => sx + hs > r[0] && sx - hs < r[2] && sy + hs > r[1] && sy - hs < r[3])) {
+            } else if (!keepClear.some(r => sx + hs > r[0] && sx - hs < r[2] && sy + hs > r[1] && sy - hs < r[3])) {
               nI++;
               if (build) I.push([sx, sy]);
             }
@@ -1082,19 +980,16 @@
       let ready = 0;
       for (const st of steps) for (const [id, it] of st.items) if (it.kind !== "stay" && cur.has(id)) ready = Math.max(ready, st.t0 + itemEnd(it) + expMin);
       if (ready > t + EPS) push("D", stay(cur), ready - t);
-      // D1 condense (outer ring first), D2 pull-back, D3 river
+      // D1 condense (outer ring first), D2 pull-back, D3 ring fill
       const tD = t;
       const dKeys = new Map(gOrder.map(g => [g.id, -Math.hypot((g.cx - centre.x) / C.w, (g.cy - centre.y) / C.h)]));
       const dd = orderDelays(dKeys, T.dissolve, T.stagger);
-      const dItems = new Map(gOrder.map(g => [g.id, { kind: "exit", from: g.r, delay: dd.get(g.id), dur: T.exitFade, drift: null }]));
+      const dItems = stay(keep);
+      for (const g of gOrder) dItems.set(g.id, { kind: "exit", from: g.r, delay: dd.get(g.id), dur: T.exitFade, drift: null });
       push("D", dItems, 0);
       const tZ = t;
-      push("D", new Map(), T.zoom);
+      push("D", stay(keep), T.zoom);
       const tR = t;
-      const rItems = new Map();
-      for (const [id, e] of lane) rItems.set(id, { kind: "lane", rv, d: e.l.d, q: e.q, y: e.l.y, w: e.w, h: e.l.h, x0: cx0, x1: cx1, fade, off: 0, delay: 0, dur: rv.end });
-      push("D", rItems, 0);
-      const tE = t;
       // unit squares: one per brand that does not end as a logo, shown only once its logo (if any) has left
       const units = newUnits(need);
       const colorIdx = new Map();
@@ -1124,62 +1019,42 @@
         const ma = tZ + 0.2 * T.zoom * (n / Math.max(1, gOrder.length - 1));
         addUnit(byId.get(g.id), 0, tD + it.delay + it.dur + 0.005, 0.2, ma, ma + 0.8 * T.zoom, g.cx, g.cy, Math.max(S.s, Math.min(g.r.w, g.r.h) * 0.5), g.slot);
       });
-      // the rest arrive in accelerating rings (radius grows with time) while the river runs; river logos drop into the
-      // next ring as they leave on the left
-      const bulk = queue.filter(b => !lane.has(b.id));
-      const exits = [...lane.values()].filter(e => e.exit < Infinity);
-      const mo = clamp(freeO.length - exits.length, 0, bulk.length);
-      const a0 = tZ + 0.35 * T.zoom, a1 = tR + rv.ramp + rv.cruise;
-      const events = [];
-      for (let j = 0; j < mo; j++) events.push({ b: bulk[j], t: a0 + (a1 - a0) * Math.sqrt((j + 1) / mo) });
-      for (const e of exits) events.push({ b: e.b, t: tR + e.exit + 0.02 });
-      events.sort((a, b) => a.t - b.t);
-      const late = [];
-      let oi = 0;
-      for (const ev of events) {
-        if (oi < freeO.length) addUnit(ev.b, 1, ev.t, grow, ev.t, ev.t + grow, 0, 0, S.s * 0.15, freeO[oi++]);
-        else late.push(ev.b);
+      // the rest arrive in accelerating rings (the radius grows with time) around the logo band
+      const bulk = queue;
+      const mo = Math.min(freeO.length, bulk.length);
+      const a0 = tZ + 0.35 * T.zoom, a1 = tR + T.fill;
+      for (let j = 0; j < mo; j++) {
+        const ta = a0 + (a1 - a0) * Math.sqrt((j + 1) / mo);
+        addUnit(bulk[j], 1, ta, grow, ta, ta + grow, 0, 0, S.s * 0.15, freeO[j]);
       }
-      for (let j = mo; j < bulk.length; j++) late.push(bulk[j]);
-      // E: the river has stopped; back lanes then the cut-off front logos leave, the bands fill in a left-to-right wipe
-      const eKeys = new Map(atStop.map(e => [e.b.id, (1 - e.l.d) * -10 + (e.xs - cx0) / C.w]));
-      const ed = orderDelays(eKeys, 0.6, T.stagger);
-      const eItems = new Map();
-      for (const e of strip) eItems.set(e.b.id, { kind: "stay", to: { x: e.xs, y: e.l.y, w: e.w, h: e.l.h } });
-      let tx = 0;
-      for (const e of atStop) {
-        const lv = ed.get(e.b.id);
-        eItems.set(e.b.id, { ...rItems.get(e.b.id), off: rv.end, dur: lv + T.exitFade, leave: lv, leaveDur: T.exitFade });
-        tx = Math.max(tx, lv + T.exitFade);
-        late.push(e.b);
-      }
-      const tFill = tE + tx + 0.1;
-      // whole rows from the outside in, the last partial row centred: clean edges against the final logos
-      const pool = [...S.I, ...freeO.slice(oi)]
+      push("D", stay(keep), Math.max(0, a1 + grow - t));
+      // E: the logo band fills in whole rows from the outside in (the last partial row centred: clean edges against
+      // the logos), wiping left to right
+      const tE = t;
+      const late = bulk.slice(mo);
+      const pool = [...S.I, ...freeO.slice(mo)]
         .sort((a, b) => Math.abs(b[1] - centre.y) - Math.abs(a[1] - centre.y) || Math.abs(a[0] - centre.x) - Math.abs(b[0] - centre.x))
         .slice(0, late.length);
       late.forEach((b, j) => {
         const sl = pool[j];
-        const ta = tFill + T.grow * clamp((sl[0] - cx0) / C.w, 0, 1);
+        const ta = tE + T.grow * clamp((sl[0] - cx0) / C.w, 0, 1);
         addUnit(b, 1, ta, grow, ta, ta + grow, 0, 0, S.s * 0.15, sl);
       });
       if (ui !== need) throw new Error(`BrandGrid: unit fill placed ${ui} of ${need} squares`);
-      push("E", eItems, tFill - tE - tx + T.grow + grow + T.final);
+      push("E", stay(keep), (late.length ? T.grow + grow : 0) + T.final);
       result.marks.E = tE;
-      cur = new Map(strip.map(e => [e.b.id, eItems.get(e.b.id).to]));
+      cur = keep;
       queue = [];
       result.units = units;
       result.scale = {
         pitch: S.p,
         side: S.s,
-        lanes: lanes.map(l => ({ depth: l.d, height: l.h, y: l.y, logos: [...lane.values()].filter(e => e.l === l).length })),
-        river: lane.size,
         final: k,
         squares: need,
         slots: S.nO + S.nI,
-        marks: { condense: tD, pullback: tZ, river: tR, stop: tE, fill: tFill },
+        marks: { condense: tD, pullback: tZ, fill: tR, band: tE },
       };
-      notes.push(`scale: ${G} grid logos condense into squares, ${lane.size} logos ride a ${lanes.length}-lane river, ${k} remain; ${need} squares at ${S.p.toFixed(1)}px pitch`);
+      notes.push(`scale: ${G} grid logos condense into squares, ${k} remain; ${need} squares at ${S.p.toFixed(1)}px pitch`);
       return true;
     };
 
@@ -1450,7 +1325,7 @@
       // movement and scaling only where permitted (checked on the items: a frame pair cannot tell a move from a swap)
       for (const [id, it] of step.items) {
         const b = p.byId.get(id);
-        if ((it.kind === "move" || it.kind === "lane") && !b.allow.move) out({ phase: step.phase, t: step.t0 }, "move", id, "moves a brand that does not permit movement");
+        if (it.kind === "move" && !b.allow.move) out({ phase: step.phase, t: step.t0 }, "move", id, "moves a brand that does not permit movement");
         if (it.kind === "move" && Math.abs(it.from.h - it.to.h) > 0.01 && !b.allow.scale) out({ phase: step.phase, t: step.t0 }, "scale", id, "animates the size of a brand that does not permit scaling");
       }
     }
@@ -1894,7 +1769,6 @@
     plan,
     sample,
     unitsAt,
-    riverClock,
     validate,
     synthetic,
     loadFont,
