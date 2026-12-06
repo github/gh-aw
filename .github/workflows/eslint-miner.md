@@ -14,25 +14,20 @@ permissions:
 
 tracker-id: eslint-miner
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 max-tool-denials: 3
 concurrency:
   job-discriminator: ${{ github.run_id }}
-lsp:
-  typescript:
-    command: typescript-language-server
-    args: ["--stdio"]
-    fileExtensions:
-      ".ts": typescript
-      ".js": javascript
-      ".cjs": javascript
-      ".mjs": javascript
 network:
   allowed:
     - defaults
     - node
 tools:
+  lsp:
+    agent: false
+    mcp: true
+    languages: [javascript, typescript]
   work-queue:
     require-assignment: true
     worker: true
