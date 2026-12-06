@@ -500,8 +500,7 @@ jobs:
     needs:
       - activation
       - vulnhunter_bundle
-    if: >
-      needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'
+    if: "${{ github.run_attempt == 1 && (needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked') }}"
     runs-on: ubuntu-latest
     # Permissions for the agent job (workflow permissions default to none).
     permissions:
@@ -1477,13 +1476,7 @@ jobs:
       - push_evals_state
       - safe_outputs
       - vulnhunter_bundle
-    if: >
-      always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' ||
-      needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.stale_lock_file_failed == 'true' ||
-      needs.activation.outputs.daily_ai_credits_exceeded == 'true' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'structural_error' ||
-      needs.activation.outputs.daily_ai_credits_guardrail_status == 'transient_error' || (!cancelled()) &&
-      needs.activation.result == 'success' &&
-      needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked' && needs.vulnhunter_bundle.result == 'failure')
+    if: "${{ github.run_attempt == 1 && (always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' || needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.stale_lock_file_failed == 'true' || needs.activation.outputs.daily_ai_credits_exceeded == 'true' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'structural_error' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'transient_error' || (!cancelled()) && needs.activation.result == 'success' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked' && needs.vulnhunter_bundle.result == 'failure')) }}"
     runs-on: ubuntu-slim
     # Permissions for the conclusion job (workflow permissions default to none).
     permissions:
@@ -2552,7 +2545,7 @@ jobs:
       - activation
       - agent
       - detection
-    if: (!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success'
+    if: "${{ github.run_attempt == 1 && ((!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success') }}"
     runs-on: ubuntu-slim
     # Permissions for the safe_outputs job (workflow permissions default to none).
     permissions:

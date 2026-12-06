@@ -717,8 +717,7 @@ jobs:
   agent:
     name: agent
     needs: activation
-    if: >
-      needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'
+    if: "${{ github.run_attempt == 1 && (needs.activation.outputs.daily_ai_credits_exceeded != 'true' && needs.activation.outputs.daily_ai_credits_guardrail_status != 'quota_blocked') }}"
     runs-on: ubuntu-latest
     environment: aoai-model
     # Permissions for the agent job (workflow permissions default to none).
@@ -3261,11 +3260,7 @@ jobs:
       - safe_outputs
       - send_slack_message
       - update_cache_memory
-    if: >
-      always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' ||
-      needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.stale_lock_file_failed == 'true' ||
-      needs.activation.outputs.daily_ai_credits_exceeded == 'true' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'structural_error' ||
-      needs.activation.outputs.daily_ai_credits_guardrail_status == 'transient_error')
+    if: "${{ github.run_attempt == 1 && (always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' || needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.stale_lock_file_failed == 'true' || needs.activation.outputs.daily_ai_credits_exceeded == 'true' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'structural_error' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'transient_error')) }}"
     runs-on: ubuntu-slim
     environment: aoai-model
     # Permissions for the conclusion job (workflow permissions default to none).
@@ -4632,7 +4627,7 @@ jobs:
       - activation
       - agent
       - detection
-    if: (!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success'
+    if: "${{ github.run_attempt == 1 && ((!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success') }}"
     runs-on: ubuntu-slim
     environment: aoai-model
     # Permissions for the safe_outputs job (workflow permissions default to none).

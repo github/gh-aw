@@ -207,6 +207,7 @@ Test publication gate.
 									(name == "push_repo_memory" || detection != "true")))
 							}
 							assert.Equal(t, allowed, evaluateTestCondition(t, condition, map[string]string{
+								"github.run_attempt":     "1",
 								"needs.agent.result":     result,
 								"needs.detection.result": detectionResult,
 								"vars.DETECT":            "true",

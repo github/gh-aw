@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -106,7 +107,15 @@ jobs:
 			assert.Contains(t, job.Needs, gatewayAdmissionJobName, name)
 			assert.Contains(t, job.If, "needs.gateway_admission.result == 'success' && needs.gateway_admission.outputs.verified == 'true'", name)
 		}
-		assert.True(t, strings.HasPrefix(job.If, "${{ needs.gateway_provenance.result == 'success' && needs.gateway_provenance.outputs.verified == 'true'"), "%s: %s", name, job.If)
+		if name == string(constants.AgentJobName) || name == string(constants.SafeOutputsJobName) || name == string(constants.ConclusionJobName) {
+			assert.Contains(t, job.If, "github.run_attempt == 1", name)
+		} else {
+			assert.NotContains(t, job.If, "github.run_attempt == 1", name)
+		}
+		assert.Contains(t, job.If, "needs.gateway_provenance.result == 'success'", name)
+		assert.Contains(t, job.If, "needs.gateway_provenance.outputs.verified == 'true'", name)
+		_, err := ParseExpression(stripExpressionWrapper(job.If))
+		require.NoError(t, err, name)
 		assert.True(t, strings.HasSuffix(strings.TrimSpace(job.If), "}}"), "%s: %s", name, job.If)
 		assert.Equal(t, strings.TrimSpace(job.If), job.If, "trailing scalar text must not turn the gate into a truthy string: %s", name)
 	}
@@ -215,7 +224,7 @@ func TestGatewayProvenanceRejectsInterpolatedConditions(t *testing.T) {
 		"contains('${{ text }}', 'text')",
 		"contains('can''t}}', '}}')",
 	} {
-		assert.True(t, isGatewayProvenanceCondition(condition), condition)
+		assert.True(t, isSingleActionsCondition(condition), condition)
 	}
 }
 

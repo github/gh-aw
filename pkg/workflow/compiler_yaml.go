@@ -163,12 +163,44 @@ func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string)
 	}
 
 	c.finalizeRoutingLearningMaxRunTime(data)
+	if err := c.guardWorkflowReruns(); err != nil {
+		return err
+	}
 
 	// Validate no duplicate steps within jobs (compiler bug detection)
 	if err := c.jobManager.ValidateDuplicateSteps(); err != nil {
 		return fmt.Errorf("duplicate step validation found repeated step names within a job; ensure each step name is unique per job: %w", err)
 	}
 
+	return nil
+}
+
+// Guard the agent, safe-outputs, and conclusion jobs because a failed-jobs-only
+// rerun can reuse successful agent artifacts from an earlier attempt.
+func (c *Compiler) guardWorkflowReruns() error {
+	for name, job := range c.jobManager.GetAllJobs() {
+		switch name {
+		case string(constants.AgentJobName),
+			string(constants.SafeOutputsJobName),
+			string(constants.SafeOutputsHyphenJobName),
+			string(constants.ConclusionJobName):
+		default:
+			continue
+		}
+
+		condition := "github.run_attempt == 1"
+		if job.If != "" {
+			existing := stripExpressionWrapper(job.If)
+			if !isSingleActionsCondition(existing) {
+				return fmt.Errorf("jobs.%s.if must be one GitHub Actions expression, not interpolated text; use one complete ${{ }} wrapper or omit the wrapper", name)
+			}
+			condition += " && (" + existing + ")"
+		} else {
+			condition += " && success()"
+		}
+		job.If = "${{ " + condition + " }}"
+		job.actionsCondition = true
+	}
 	return nil
 }
 

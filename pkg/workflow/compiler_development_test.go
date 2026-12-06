@@ -292,7 +292,7 @@ Debug generated delegated workflow jobs.
 				if enabled {
 					assert.Equal(t, "${{ !always() }}", compiled.Jobs["call-worker"]["if"])
 				} else {
-					assert.NotEqual(t, "${{ !always() }}", compiled.Jobs["call-worker"]["if"])
+					assert.NotContains(t, compiled.Jobs["call-worker"]["if"], "github.run_attempt")
 				}
 			} else {
 				assert.Empty(t, compiled.Jobs["conclusion"]["outputs"])

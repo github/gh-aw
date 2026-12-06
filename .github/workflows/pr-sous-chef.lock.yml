@@ -523,9 +523,7 @@ jobs:
     needs:
       - activation
       - prefilter
-    if: >
-      needs.prefilter.outputs.rate_limit_low == 'false' && (needs.prefilter.outputs.eligible_count > 0 || needs.activation.outputs.slash_command == 'souschef' ||
-      needs.activation.outputs.slash_command == 'cook')
+    if: "${{ github.run_attempt == 1 && (needs.prefilter.outputs.rate_limit_low == 'false' && (needs.prefilter.outputs.eligible_count > 0 || needs.activation.outputs.slash_command == 'souschef' || needs.activation.outputs.slash_command == 'cook')) }}"
     runs-on: ubuntu-24.04
     # Permissions for the agent job (workflow permissions default to none).
     permissions:
@@ -3627,10 +3625,7 @@ jobs:
       - prefilter
       - push_evals_state
       - safe_outputs
-    if: >
-      always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' ||
-      needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.stale_lock_file_failed == 'true' ||
-      (!cancelled()) && needs.activation.result == 'success' && needs.prefilter.result == 'failure')
+    if: "${{ github.run_attempt == 1 && (always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' || needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.stale_lock_file_failed == 'true' || (!cancelled()) && needs.activation.result == 'success' && needs.prefilter.result == 'failure')) }}"
     runs-on: ubuntu-slim
     # Permissions for the conclusion job (workflow permissions default to none).
     permissions:
@@ -4862,7 +4857,7 @@ jobs:
       - agent
       - detection
       - prefilter
-    if: (!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success'
+    if: "${{ github.run_attempt == 1 && ((!cancelled()) && needs.agent.result != 'skipped' && needs.detection.result == 'success') }}"
     runs-on: ubuntu-slim
     # Permissions for the safe_outputs job (workflow permissions default to none).
     permissions:

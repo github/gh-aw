@@ -529,7 +529,7 @@ Gateway.
 			assert.Empty(t, call.Secrets)
 			assert.Empty(t, call.Uses, "disabled calls must not require a compatible callee secret contract")
 		} else {
-			assert.NotEqual(t, "${{ !always() }}", call.If)
+			assert.NotContains(t, call.If, "github.run_attempt")
 		}
 	}
 }

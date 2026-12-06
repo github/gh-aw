@@ -34,7 +34,7 @@ allowed_actions:
   - "github/gh-aw@*"
 ```
 
-Wait a few minutes for policy propagation, then re-run.
+Wait a few minutes for policy propagation, then start a new workflow run.
 
 > [!TIP]
 > The gh-aw actions are open source at [github.com/github/gh-aw/tree/main/actions](https://github.com/github/gh-aw/tree/main/actions) and pinned to specific SHAs.
@@ -60,6 +60,12 @@ To reduce repeated approvals, a repository administrator can disable **Require a
 > Automatic runs can give unreviewed Copilot code access to workflow secrets and write permissions. Review the repository's CI and agentic workflow permissions before changing this policy. Keep approval enabled where those privileges require human review.
 
 ## Workflow Compilation Issues
+
+### Re-run Jobs Are Skipped
+
+On **Re-run all jobs** and **Re-run failed jobs**, the `agent`, `safe_outputs`, and `conclusion` jobs are skipped when `github.run_attempt` is greater than `1`. Admission and provenance checks retain their existing conditions. This prevents stale agent artifacts or outputs from an earlier attempt from being processed.
+
+Start a new workflow run instead. After upgrading gh-aw, recompile and commit the workflow's lock file to apply this guardrail; existing runs retain their original compiled workflow.
 
 ### Frontmatter Field Not Taking Effect
 

@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-
-	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 )
 
 const gatewayProvenanceJobName = "gateway_provenance"
@@ -90,7 +88,7 @@ func (c *Compiler) guardGatewayProvenanceJobs(data *WorkflowData) error {
 		condition := strings.Join(conditions, " && ")
 		if job.If != "" {
 			existing := stripExpressionWrapper(job.If)
-			if !isGatewayProvenanceCondition(existing) {
+			if !isSingleActionsCondition(existing) {
 				return fmt.Errorf("jobs.%s.if must be one GitHub Actions expression, not interpolated text; use one complete ${{ }} wrapper or omit the wrapper", name)
 			}
 			condition += " && (" + existing + ")"
@@ -100,10 +98,4 @@ func (c *Compiler) guardGatewayProvenanceJobs(data *WorkflowData) error {
 		job.actionsCondition = true
 	}
 	return nil
-}
-
-// Interpolation could turn a false condition into a nonempty, truthy string.
-func isGatewayProvenanceCondition(condition string) bool {
-	expression, err := actionslanguageservice.ParseSyntax(condition)
-	return err == nil && expression != nil
 }
