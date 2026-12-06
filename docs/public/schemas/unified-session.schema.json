@@ -150,6 +150,23 @@
       { "if": { "properties": { "type": { "const": "safe_output.execution" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SafeOutputData" } } } },
       { "if": { "properties": { "type": { "const": "safe_output.request" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SafeOutputData" } } } },
       { "if": { "properties": { "type": { "const": "safe_output.result" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SafeOutputResultData" } } } },
+      {
+        "if": { "properties": { "type": { "const": "session.checkpoint" } }, "required": ["type"] },
+        "then": {
+          "additionalProperties": false,
+          "required": ["provenance"],
+          "properties": {
+            "type": { "const": "session.checkpoint" },
+            "data": { "$ref": "#/definitions/SessionCheckpointData" },
+            "provenance": {
+              "type": "object",
+              "required": ["component", "phase", "path", "index"],
+              "additionalProperties": false,
+              "properties": { "component": { "const": "collector" }, "phase": { "const": "conclusion" }, "path": { "const": "usage/aw_session.jsonl" }, "index": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 } }
+            }
+          }
+        }
+      },
       { "if": { "properties": { "type": { "const": "session.collection" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/CollectionData" } } } },
       { "if": { "properties": { "type": { "const": "session.collection_warning" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/CollectionWarningData" } } } },
       { "if": { "properties": { "type": { "const": "session.compaction_end" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/SessionCompactionEndData" } } } },
@@ -1646,6 +1663,18 @@
         }
       },
       "additionalProperties": false
+    },
+    "SessionCheckpointData": {
+      "type": "object",
+      "properties": {
+        "algorithm": { "type": "string", "const": "sha256" },
+        "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$(?![\\s\\S])" },
+        "eventCount": { "$ref": "#/definitions/SessionCount" },
+        "version": { "type": "number", "const": 1 }
+      },
+      "required": ["algorithm", "digest", "eventCount", "version"],
+      "additionalProperties": false,
+      "description": "Known essential payloads. Unknown native extensions remain open."
     },
     "SessionCompactionEndData": {
       "type": "object",

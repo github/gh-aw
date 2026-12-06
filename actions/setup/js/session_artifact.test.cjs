@@ -1,0 +1,253 @@
+import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { gzipSync, gunzipSync } from "node:zlib";
+import { serializeSessionArtifact, inspectSessionCheckpoint } from "./session_artifact.cjs";
+import { createSessionValidator, validateSession } from "./scripts/validate_session.cjs";
+import { createSessionLookups } from "./grader_session.cjs";
+import { computeGraders } from "./trace_graders.cjs";
+import { runCustomGraders } from "./custom_graders_runtime.cjs";
+import { compactUnifiedSession } from "./compact_unified_session.cjs";
+
+const vectors = JSON.parse(fs.readFileSync(new URL("../../../docs/public/schemas/session-checkpoint-vectors.json", import.meta.url), "utf8")).vectors;
+const provenance = count => ({ component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: count });
+const checkpoint = (digest, eventCount) => ({ type: "session.checkpoint", data: { algorithm: "sha256", digest, eventCount, version: 1 }, provenance: provenance(eventCount) });
+const serialize = events => serializeSessionArtifact(events, [], { secretValues: [], checkpoint: true });
+const header = JSON.parse(vectors.find(vector => vector.id === "header-only").prefix);
+const events = [
+  header,
+  { type: "assistant.message", data: { content: "First" }, provenance: { component: "agent", phase: "agent", path: "agent-session.jsonl", index: 0 } },
+  { type: "assistant.message", data: { content: "雪 ☃ 😀" }, provenance: { component: "agent", phase: "agent", path: "agent-session.jsonl", index: 1 } },
+];
+const split = content => content.trimEnd().split("\n");
+const replaceCheckpoint = (content, update) => {
+  const lines = split(content);
+  const event = JSON.parse(lines.pop());
+  update(event);
+  return [...lines, JSON.stringify(event)].join("\n") + "\n";
+};
+
+describe("UAS artifact checkpoints", () => {
+  it.each(vectors)("reproduces fixed $id bytes and digest independently with GNU sha256sum", vector => {
+    const bytes = Buffer.from(vector.prefix, "utf8");
+    expect(bytes.length).toBe(vector.byteLength);
+    const result = spawnSync("sha256sum", [], { input: bytes, encoding: "utf8" });
+    expect(result.status).toBe(0);
+    expect(result.stdout.split(" ")[0]).toBe(vector.digest);
+    const artifact = vector.prefix + JSON.stringify(checkpoint(vector.digest, vector.eventCount)) + "\n";
+    expect(inspectSessionCheckpoint(Buffer.from(artifact))).toEqual({ status: "valid" });
+    const shell = spawnSync("bash", ["-o", "pipefail", "-c", "head -n -1 | sha256sum"], { input: artifact, encoding: "utf8" });
+    expect(shell.status).toBe(0);
+    expect(shell.stdout.split(" ")[0]).toBe(vector.digest);
+  });
+
+  it("generates deterministic UTF-8 checkpoints after redaction without changing canonical serialization", () => {
+    const content = serialize(events);
+    expect(serialize(events)).toBe(content);
+    expect(validateSession(content)).toBe(4);
+    expect(inspectSessionCheckpoint(content)).toEqual({ status: "valid" });
+    const prefix = serializeSessionArtifact(events, [], { secretValues: [] });
+    expect(content.startsWith(prefix)).toBe(true);
+    expect(JSON.parse(split(content).at(-1))).toEqual(checkpoint(createHash("sha256").update(prefix).digest("hex"), 3));
+    const masked = serializeSessionArtifact(events, ["First"], { secretValues: [], checkpoint: true });
+    expect(masked).not.toContain("First");
+    expect(inspectSessionCheckpoint(masked)).toEqual({ status: "valid" });
+    expect(() => serialize([...events, checkpoint("0".repeat(64), 3)])).toThrow("Remove existing checkpoints");
+  });
+
+  it("handles empty observations without inventing an event, while unified files still require a header", () => {
+    expect(serializeSessionArtifact([], [], { secretValues: [] })).toBe("");
+    expect(serialize([])).toBe(JSON.stringify(checkpoint(vectors[0].digest, 0)) + "\n");
+    expect(inspectSessionCheckpoint(serialize([])).status).toBe("valid");
+    expect(() => validateSession(serialize([]))).toThrow();
+    expect(inspectSessionCheckpoint(serialize([header])).status).toBe("valid");
+  });
+
+  it.each([
+    [
+      "modified",
+      lines => {
+        lines[1] = lines[1].replace("First", "Other");
+      },
+    ],
+    [
+      "removed",
+      lines => {
+        lines.splice(1, 1);
+      },
+    ],
+    [
+      "inserted",
+      lines => {
+        lines.splice(1, 0, lines[1]);
+      },
+    ],
+    [
+      "reordered",
+      lines => {
+        [lines[1], lines[2]] = [lines[2], lines[1]];
+      },
+    ],
+    [
+      "whitespace",
+      lines => {
+        lines[1] = " " + lines[1];
+      },
+    ],
+    [
+      "escaped unicode",
+      lines => {
+        lines[2] = lines[2].replace("雪", "\\u96ea");
+      },
+    ],
+    [
+      "removed delimiter",
+      lines => {
+        lines[1] += lines.splice(2, 1)[0];
+      },
+    ],
+    [
+      "blank delimiter",
+      lines => {
+        lines.splice(1, 0, "");
+      },
+    ],
+  ])("rejects %s messages", (_name, mutate) => {
+    const lines = split(serialize(events));
+    mutate(lines);
+    expect(inspectSessionCheckpoint(lines.join("\n") + "\n").status).toBe("invalid");
+  });
+
+  it("rejects newline conversions, truncated checkpoints, invalid UTF-8 and trailing content", () => {
+    const content = serialize(events);
+    for (const changed of [content.replace(/\n/g, "\r\n"), content.slice(0, -1), content.slice(0, -5), content + "\n", content + "{}\n", content + "garbage", content + split(content).at(-1) + "\n"]) {
+      expect(inspectSessionCheckpoint(changed).status).toBe("invalid");
+    }
+    const invalidUtf8 = Buffer.from(content);
+    invalidUtf8[invalidUtf8.indexOf(Buffer.from("雪"))] = 0xff;
+    expect(inspectSessionCheckpoint(invalidUtf8).status).toBe("invalid");
+  });
+
+  it.each([
+    event => {
+      delete event.data.digest;
+    },
+    event => {
+      event.data.digest = "A".repeat(64);
+    },
+    event => {
+      event.data.digest = "0".repeat(63);
+    },
+    event => {
+      event.data.digest = "0".repeat(64) + "\n";
+    },
+    event => {
+      event.data.digest = "0".repeat(64);
+    },
+    event => {
+      event.data.algorithm = "sha512";
+    },
+    event => {
+      event.data.version = 2;
+    },
+    event => {
+      event.data.eventCount = 2;
+      event.provenance.index = 2;
+    },
+    event => {
+      event.data.eventCount = -1;
+    },
+    event => {
+      event.data.eventCount = 1.5;
+    },
+    event => {
+      event.data.eventCount = "3";
+    },
+    event => {
+      event.data.extra = true;
+    },
+    event => {
+      event.timestamp = 0;
+    },
+    event => {
+      event.provenance.component = "agent";
+    },
+    event => {
+      event.provenance.index = 0;
+    },
+    event => {
+      event.provenance.timestampMs = 0;
+    },
+    event => {
+      event.data = null;
+    },
+  ])("rejects malformed checkpoints and incorrect counts %#", mutate => {
+    const changed = replaceCheckpoint(serialize(events), mutate);
+    expect(inspectSessionCheckpoint(changed).status).toBe("invalid");
+    expect(() => validateSession(changed)).toThrow();
+  });
+
+  it("validates checkpoint payload schemas and final positioning without claiming JSON-array byte verification", () => {
+    const validator = createSessionValidator("unified").event;
+    const final = JSON.parse(split(serialize(events)).at(-1));
+    expect(validator(final)).toBe(true);
+    for (const invalid of [
+      { ...final, timestamp: 0 },
+      { ...final, data: { ...final.data, eventCount: -1 } },
+      { ...final, data: { ...final.data, version: 2 } },
+    ])
+      expect(validator(invalid)).toBe(false);
+    expect(() => validateSession(JSON.stringify([header, final, events[1]]), "unified", "json")).toThrow("Invalid final session checkpoint");
+  });
+
+  it("rejects duplicate checkpoint keys, including equivalent escaped names", () => {
+    const content = serialize(events);
+    const lines = split(content);
+    const last = lines.at(-1);
+    for (const changed of [
+      last.replace('"type":"session.checkpoint"', '"type":"session.checkpoint","type":"session.checkpoint"'),
+      last.replace('"version":1', '"version":1,"version":1'),
+      last.replace('"version":1', '"version":1,"\\u0076ersion":1'),
+      last.replace('"index":3', '"index":3,"index":3'),
+    ])
+      expect(inspectSessionCheckpoint([...lines.slice(0, -1), changed].join("\n") + "\n").status).toBe("invalid");
+    const escaped = last.replace('"version":1', '"\\u0076ersion":1');
+    expect(inspectSessionCheckpoint([...lines.slice(0, -1), escaped].join("\n") + "\n").status).toBe("valid");
+  });
+
+  it("verifies uncompressed bytes after gzip round trips", () => {
+    const bytes = Buffer.from(serialize(events));
+    const restored = gunzipSync(gzipSync(bytes));
+    expect(restored.equals(bytes)).toBe(true);
+    expect(inspectSessionCheckpoint(restored).status).toBe("valid");
+    expect(createHash("sha256").update(gzipSync(bytes)).digest("hex")).not.toBe(JSON.parse(split(bytes.toString()).at(-1)).data.digest);
+  });
+
+  it("keeps historical artifacts readable and distinguishes absent from invalid integrity", () => {
+    const historical = fs.readFileSync(new URL("./fixtures/routing-analytics/run-39499464895/aw_session.jsonl", import.meta.url));
+    expect(inspectSessionCheckpoint(historical)).toEqual({ status: "absent" });
+    expect(validateSession(serializeSessionArtifact(events, [], { secretValues: [] }))).toBe(3);
+    expect(inspectSessionCheckpoint(serialize(events)).status).toBe("valid");
+    expect(
+      inspectSessionCheckpoint(
+        replaceCheckpoint(serialize(events), event => {
+          event.data.version = 99;
+        })
+      ).status
+    ).toBe("invalid");
+  });
+
+  it("excludes checkpoints from built-in, custom and operational-value graders and compact metadata", () => {
+    const published = split(serialize(events)).map(line => JSON.parse(line));
+    const lookups = createSessionLookups(published);
+    expect(lookups.eventsOfType("session.checkpoint")).toEqual([]);
+    expect(computeGraders(published)).toEqual(computeGraders(events));
+    const graders = [
+      { id: "no-checkpoint", source: "inline", script: "return {value: session.filter(e => e.type === 'session.checkpoint').length};" },
+      { id: "operational-value", source: "operational-value", script: "return [{id:'activity',value:session.length}];" },
+    ];
+    expect(runCustomGraders(published, graders).output).toEqual(runCustomGraders(events, graders).output);
+    expect(compactUnifiedSession(published)).toEqual(compactUnifiedSession(events));
+  });
+});

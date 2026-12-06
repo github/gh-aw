@@ -13,9 +13,11 @@ const { ERR_SYSTEM, ERR_VALIDATION } = require("./error_codes.cjs");
 const { validateAgentExecution } = require("./agent_execution.cjs");
 const { DYNAMIC_WORKFLOW_EVENT_TYPES } = require("./dynamic_workflow_session.cjs");
 const { safeInfo } = require("./sanitized_logging.cjs");
+const { inspectSessionCheckpoint } = require("./session_artifact.cjs");
 
 const RUNTIME_TYPES = new Set([
   "session.format",
+  "session.checkpoint",
   "agent.execution",
   "session.collection",
   "session.collection_warning",
@@ -130,6 +132,8 @@ function eventDetail(event) {
       return fields(data, ["jobId", "result", "durationMs"]);
     case "session.format":
       return `version=${inline(data.version)}`;
+    case "session.checkpoint":
+      return undefined;
     case "session.init":
     case "session.start":
       return fields(data, ["sourceEngine", "model", "sessionId", "reasoningEffort", "cwd"]);
@@ -375,6 +379,7 @@ function timelineToolKeys(event) {
  * @returns {string}
  */
 function renderUnifiedSession(events, { markdown, maxBytes, maxLineBytes, agentStatistics, agentConversation }) {
+  events = events.filter(event => event?.type !== "session.checkpoint");
   const headers = events.filter(event => event?.type === "session.format" && event.provenance?.component === "collector");
   if (headers.length) validateSessionFileHeader(events);
   if (headers.length > 1) throw new Error(`${ERR_VALIDATION}: Unified session file contains multiple collector format headers`);
@@ -553,7 +558,10 @@ async function publishUnifiedSessionSummary(filePath) {
   let events;
   try {
     events = [];
-    for (const event of iterateJsonlEvents(fs.readFileSync(filePath, "utf8"))) {
+    const content = fs.readFileSync(filePath);
+    const integrity = inspectSessionCheckpoint(content);
+    if (integrity.status === "invalid") throw new Error(`${ERR_VALIDATION}: ${integrity.reason}`);
+    for (const event of iterateJsonlEvents(content.toString("utf8"))) {
       if (event.type === "json") events.push(event.value);
       else if (event.reason !== "blank") throw event.error;
     }

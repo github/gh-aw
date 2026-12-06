@@ -132,6 +132,7 @@ function createSessionLookups(session) {
   if (!Array.isArray(session) || !session.every(event => isRecord(event) && typeof event.type === "string" && isRecord(event.data) && isRecord(event.provenance))) {
     throw new Error(`${ERR_GRADER_SESSION_INVALID}: graders require an in-memory unified session event array`);
   }
+  session = session.filter(event => event.type !== "session.checkpoint");
   /** @type {Map<string, UnifiedSession>} */
   const eventsByType = new Map();
   for (const event of session) {

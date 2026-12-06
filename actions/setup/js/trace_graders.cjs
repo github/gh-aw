@@ -242,6 +242,7 @@ function withDefaultGraders(graders) {
 function computeGraders(session, graders = []) {
   const manifest = { version: GRADER_VERSION, graders: withDefaultGraders(graders) };
   const lookups = createSessionLookups(session);
+  session = session.filter(event => event.type !== "session.checkpoint");
   const results = manifest.graders.filter(grader => grader.enabled).map(grader => runBuiltinGrader(grader.id, session, grader, lookups));
   return { manifest, output: buildGraderOutput(results, lookups) };
 }

@@ -221,6 +221,7 @@ function compactUnifiedSession(events) {
   let inspectedEvents = 0;
   let truncated = false;
   for (const event of events) {
+    if (isRecord(event) && event.type === "session.checkpoint") continue;
     inspectedEvents++;
     const projected = projectEvent(event);
     if (!projected) continue;
