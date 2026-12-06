@@ -111,11 +111,12 @@ A fuzzy schedule expression MUST conform to the following ABNF grammar:
 fuzzy-schedule  = daily-schedule / hourly-schedule / weekly-schedule / interval-schedule
 
 daily-schedule  = "daily" [time-constraint]
-weekly-schedule = "weekly" ["on" weekday] [time-constraint]
+weekly-schedule = "weekly" / (["weekly" "on"] weekday-list [weekly-constraint])
 hourly-schedule = "hourly" / ("every" hour-interval)
 interval-schedule = "every" (minute-interval / hour-interval / day-interval / week-interval)
 
 time-constraint = around-constraint / between-constraint
+weekly-constraint = around-constraint / (["early" / "late"] "morning")
 around-constraint = "around" time-spec
 between-constraint = "between" time-spec "and" time-spec
 
@@ -129,6 +130,8 @@ utc-offset      = "utc" ("+" / "-") (hours / hours ":" minutes)
 
 weekday         = "sunday" / "monday" / "tuesday" / "wednesday" 
                 / "thursday" / "friday" / "saturday"
+                / "sun" / "mon" / "tue" / "wed" / "thu" / "fri" / "sat"
+weekday-list    = weekday *("and" weekday)
 
 hour-24         = 1*2DIGIT  ; 0-23
 hour-12         = 1*2DIGIT  ; 1-12
@@ -214,35 +217,40 @@ The execution SHALL be scattered across all seven days of the week and all hours
 
 #### 3.3.2 Weekly with Day Specification
 
-A weekly day schedule expression SHALL take the form:
+A weekly day schedule expression SHALL take one of these forms:
 
 ```yaml
-weekly on <weekday>
+weekly on <weekday-list>
+<weekday-list>
 ```
 
-An implementation MUST generate a fuzzy cron placeholder: `FUZZY:WEEKLY:DOW * * DOW`
+A weekday list is one or more distinct weekdays joined by `and`. An implementation MUST map them to a sorted, comma-separated string of cron day-of-week numbers (`DAYS`) and generate `FUZZY:WEEKLY:DAYS * * *`.
 
 **Example**:
 ```yaml
 weekly on monday
-# Generates: FUZZY:WEEKLY:1 * * 1
+# Generates: FUZZY:WEEKLY:1 * * *
 # Scatters across all hours on Monday
 ```
 
 #### 3.3.3 Weekly with Time Constraints
 
-A weekly schedule MAY include time constraints using `around` or `between`:
+A weekly schedule with named days MAY include `around <time-spec>`, `morning`, `early morning`, or `late morning`:
 
 ```yaml
-weekly on <weekday> around <time-spec>
-weekly on <weekday> between <start-time> and <end-time>
+weekly on <weekday-list> around <time-spec>
+<weekday-list> morning
+<weekday-list> early morning
+<weekday-list> late morning
 ```
+
+The windows are `[06:00, 12:00)` for `morning`, `[06:00, 09:00)` for `early morning`, and `[09:00, 12:00)` for `late morning`, in the schedule's timezone. Every named day MUST use the same scattered time, independent of the order in which the days were listed.
 
 **Example**:
 ```yaml
-weekly on friday around 17:00
-# Generates: FUZZY:WEEKLY:5:AROUND:17:0 * * 5
-# Scatters Friday 16:00-18:00
+tuesday and wednesday morning
+# Generates: FUZZY:WEEKLY_MORNING:2,3:morning * * *
+# Scatters Tuesday and Wednesday within [06:00, 12:00)
 ```
 
 ### 3.4 Hourly Schedules
@@ -710,14 +718,14 @@ cron = "53 */2 * * *"  (runs at minute 53 every 2 hours)
 
 #### 6.3.5 Weekly Schedule Scattering
 
-For `FUZZY:WEEKLY * * *` and `FUZZY:WEEKLY:DOW * * *`:
+For `FUZZY:WEEKLY * * *` and `FUZZY:WEEKLY:DAYS * * *`:
 
 1. Select day-of-week: `weekday = hash(workflow_identifier) % 7` (0=Sunday, 6=Saturday)  
-   For `FUZZY:WEEKLY:DOW`, the day is fixed from the expression instead.
+   For `FUZZY:WEEKLY:DAYS`, the day-of-week field is taken from the expression instead.
 2. Select time from the **weighted daily time slot pool** (Section 6.3.1)
 3. Generate cron: `<minute> <hour> * * <day>`
 
-Both patterns use the same weighted pool as the daily schedule, ensuring execution times prefer the BEST/GOOD/OK tiers rather than distributing flatly across the full day.
+Both patterns use the same weighted pool as the daily schedule, ensuring execution times prefer the BEST/GOOD/OK tiers rather than distributing flatly across the full day. `FUZZY:WEEKLY_AROUND:DAYS:HH:MM` uses the same time scattering as `daily around`. `FUZZY:WEEKLY_MORNING:DAYS:WINDOW` uses the same scattering as `daily between` for the named window. Both preserve the specified day-of-week field.
 
 **Example**:
 ```
@@ -831,9 +839,9 @@ Where:
 | Hourly | `FUZZY:HOURLY * * *` |
 | Hour interval | `FUZZY:HOURLY:N * * *` |
 | Weekly | `FUZZY:WEEKLY * * *` |
-| Weekly with day | `FUZZY:WEEKLY:DOW * * DOW` |
-| Weekly day around | `FUZZY:WEEKLY:DOW:AROUND:HH:MM * * DOW` |
-| Weekly day between | `FUZZY:WEEKLY:DOW:BETWEEN:SH:SM:EH:EM * * DOW` |
+| Weekly with named days | `FUZZY:WEEKLY:DAYS * * *` |
+| Weekly named days around | `FUZZY:WEEKLY_AROUND:DAYS:HH:MM * * *` |
+| Weekly named days with a morning window | `FUZZY:WEEKLY_MORNING:DAYS:WINDOW * * *`, where `WINDOW` is `morning`, `early_morning`, or `late_morning` |
 | Bi-weekly | `FUZZY:BI-WEEKLY * * *` |
 | Tri-weekly | `FUZZY:TRI-WEEKLY * * *` |
 
@@ -1001,7 +1009,7 @@ A conforming implementation MUST pass all Level 1 tests. Implementations claimin
 
 - **T-SYNTAX-001**: Parse `daily` to `FUZZY:DAILY * * *`
 - **T-SYNTAX-002**: Parse `weekly` to `FUZZY:WEEKLY * * *`
-- **T-SYNTAX-003**: Parse `weekly on monday` to `FUZZY:WEEKLY:1 * * 1`
+- **T-SYNTAX-003**: Parse `weekly on monday` to `FUZZY:WEEKLY:1 * * *`
 - **T-SYNTAX-004**: Parse all weekday names correctly
 - **T-SYNTAX-005**: Reject invalid schedule types
 - **T-SYNTAX-006**: Reject invalid weekday names

@@ -209,6 +209,7 @@ func ScatterSchedule(fuzzyCron, workflowIdentifier string) (string, error) {
 		handleHourly,
 		handleEveryMinute,
 		handleWeeklyAround,
+		handleWeeklyMorning,
 		handleWeeklySpecific,
 		handleWeekly,
 		handleBiWeekly,
@@ -418,7 +419,7 @@ func handleWeeklyAround(fuzzyCron, workflowIdentifier string) (string, bool, err
 	if err != nil {
 		return "", true, err
 	}
-	weekday := parts[0]
+	days := parts[0]
 	targetHour, err := parseBoundedInt(parts[1], 0, 23, "invalid target hour in fuzzy weekly around pattern", fuzzyCron)
 	if err != nil {
 		return "", true, err
@@ -428,9 +429,33 @@ func handleWeeklyAround(fuzzyCron, workflowIdentifier string) (string, bool, err
 		return "", true, err
 	}
 	hour, minute := scatterAroundTime(targetHour, targetMinute, workflowIdentifier)
-	result := fmt.Sprintf("%d %d * * %s", minute, hour, weekday)
-	scheduleFuzzyScatterLog.Printf("FUZZY:WEEKLY_AROUND scattered: weekday=%s, target=%d:%d, scattered=%d:%d, result=%s", weekday, targetHour, targetMinute, hour, minute, result)
+	result := fmt.Sprintf("%d %d * * %s", minute, hour, days)
+	scheduleFuzzyScatterLog.Printf("FUZZY:WEEKLY_AROUND scattered: days=%s, target=%d:%d, scattered=%d:%d, result=%s", days, targetHour, targetMinute, hour, minute, result)
 	return result, true, nil
+}
+
+func handleWeeklyMorning(fuzzyCron, workflowIdentifier string) (string, bool, error) {
+	const prefix = "FUZZY:WEEKLY_MORNING:"
+	if !strings.HasPrefix(fuzzyCron, prefix) {
+		return "", false, nil
+	}
+	const invalidPattern = "invalid fuzzy weekly morning pattern"
+	parts, err := parsePrefixedTokenParts(fuzzyCron, prefix, 2, invalidPattern, invalidPattern)
+	if err != nil {
+		return "", true, err
+	}
+	start, end := 6, 12
+	switch parts[1] {
+	case "morning":
+	case "early_morning":
+		end = 9
+	case "late_morning":
+		start = 9
+	default:
+		return "", true, fmt.Errorf("invalid weekly morning window %q", parts[1])
+	}
+	hour, minute := scatterBetweenTime(start, 0, end, 0, workflowIdentifier)
+	return fmt.Sprintf("%d %d * * %s", minute, hour, parts[0]), true, nil
 }
 
 func handleWeeklySpecific(fuzzyCron, workflowIdentifier string) (string, bool, error) {
@@ -442,10 +467,10 @@ func handleWeeklySpecific(fuzzyCron, workflowIdentifier string) (string, bool, e
 	if len(parts) < 1 {
 		return "", true, fmt.Errorf("invalid fuzzy weekly pattern: %s", fuzzyCron)
 	}
-	weekday := strings.TrimPrefix(parts[0], prefix)
+	days := strings.TrimPrefix(parts[0], prefix)
 	hour, minute := weightedDailyTimeSlot(workflowIdentifier)
-	result := fmt.Sprintf("%d %d * * %s", minute, hour, weekday)
-	scheduleFuzzyScatterLog.Printf("FUZZY:WEEKLY:%s scattered: result=%s", weekday, result)
+	result := fmt.Sprintf("%d %d * * %s", minute, hour, days)
+	scheduleFuzzyScatterLog.Printf("FUZZY:WEEKLY:%s scattered: result=%s", days, result)
 	return result, true, nil
 }
 
