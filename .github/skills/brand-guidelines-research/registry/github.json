@@ -33,7 +33,7 @@
         "kind": "simple-icons"
       },
       "approved": "restricted",
-      "background": "verified",
+      "background": "unknown",
       "colors": {
         "status": "unknown",
         "evidence": [
@@ -90,7 +90,7 @@
         "kind": "simple-icons"
       },
       "approved": "restricted",
-      "background": "verified",
+      "background": "unknown",
       "colors": {
         "status": "unknown",
         "evidence": [
@@ -217,6 +217,11 @@
       "field": "variants[1].transforms.status",
       "kind": "ambiguous",
       "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[*].background",
+      "kind": "missing",
+      "detail": "No recorded official quotation approves these variants on white (#FFFFFF); the page only says to use the highest-contrast option. Background is unknown until a source is cited."
     }
   ]
 }

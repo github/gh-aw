@@ -15,6 +15,15 @@ Load this file when adding, configuring or reviewing a slide that shows third-pa
 
 ## Install in a deck
 
+Install both skills when working outside this repository:
+
+```bash
+gh skill install github/gh-aw cracktro --allow-hidden-dirs --pin main
+gh skill install github/gh-aw brand-guidelines-research --allow-hidden-dirs --pin main
+```
+
+The commands below use the repository's `.github/skills` directory. After `gh skill install`, substitute `.agents/skills` for `.github/skills` in install, research, and test commands.
+
 ```bash
 node .github/skills/cracktro/brand-grid/catalog.mjs install --dir docs/public/cracktro   # <deck>
 ```
@@ -35,7 +44,7 @@ slides.push(BG.slide({
 // create({ ..., solo: { customers: "Customers" }, themes: { customers: BG.theme() } })
 ```
 
-Give every Brand Grid slide its own `group`, list it in `solo` and set `themes[group] = BG.theme()`. That way the band, letterbox and slide are all white. `title`/`subtitle` exist for other decks but are off by default: logos only.
+Give every Brand Grid slide its own `group`, list it in `solo` and set `themes[group] = BG.theme()`. That way the band, letterbox and slide are all white: the theme's white, gridless keys are `fixed` (no skin overrides them) and `snap` jumps the background to white on entry. `title`/`subtitle` exist for other decks but are off by default: logos only.
 
 ## Catalog
 
@@ -110,11 +119,27 @@ Each record's `transforms` (scale, move, opacity, clip, rotate, recolor, effects
 - Without `opacity`, the logo appears and leaves instantly.
 - Without `scale`, it keeps one size from entrance to exit.
 
-`validate(plan)` samples every step of every phase, intermediate frames included (30 samples per second), because compliant endpoints do not guarantee compliant transitions. Errors (`{code, id, phase, t, detail}`) are `min-size`, `clear-space`, `aspect`, `clipped`, `opacity`, `duplicate`, `move` and `scale`, plus `unit-duplicate` (a brand shown as logo and square at once), `unit-clear-space` (a square inside a logo's clear space) and `unit-count` (the final frame misses brands) for the scale sequence; exposure below `exposureMin` is a warning. The report also lists excluded brands with reasons, unresolved warnings and a `review` list for humans (usage restrictions, permission). Tests require `ok` for every reference slide.
+`validate(plan)` samples every step of every phase, intermediate frames included (30 samples per second), because compliant endpoints do not guarantee compliant transitions. Errors (`{code, id, phase, t, detail}`) are `min-size`, `clear-space`, `aspect`, `clipped`, `opacity`, `duplicate`, `move` and `scale`, plus `unit-duplicate` (a brand shown as logo and square at once), `unit-clear-space` (a square inside a logo's clear space) and `unit-count` (the final frame misses brands) for the scale sequence, and `display-fit` (a brand cannot fit at the display scale, below); exposure below `exposureMin` is a warning. The report also lists excluded brands with reasons, unresolved warnings and a `review` list for humans (usage restrictions, permission). Tests require `ok` for every reference slide.
+
+## Display scale (pixel minima on screen)
+
+Brand minimum sizes, clear-space `minPx` and the `minLogoHeight` floor are pixels on the audience's display, but the runtime scales the 1920×1080 stage to the window: at 960×540 a 40-unit logo is 20 CSS px tall. `plan()` therefore takes `displayScale` (CSS px per stage unit, default 1) and divides every pixel minimum by it; ratio-based clear space is unchanged. `planScale(k)` makes it conservative: floored to 1/40 steps, never above 1, and plans unknown values at 1. Larger displays are not credited with smaller minima, so the same plan stays compliant in the 1920×1080 PDF export. `plan.display` reports `{ scale, requested, unfit, fits }`, and every frame check (`min-size`, `clear-space`, units) runs at that scale. Each brand keeps its pixel values in `b.px`.
+
+`slide()` defaults to `displayScale: "auto"`. Until the slide is first entered it plans at 1. On entry it measures the rendered stage with `measureScale(el)`: the slide's client size per stage unit, capped by the window fit so a temporary ZoomIt zoom does not count. When browser zoom-out makes `devicePixelRatio` < 1, the measurement is multiplied by it. After a window resize, the next `tick` re-measures. If the plan scale changed, the slide re-plans (caching up to four scales), rebuilds its logo pool and keeps its phase: playing, final hold or departure. A number pins the scale.
+
+A brand whose minimum box (minimum size plus clear space and `spacing`) is larger than the content area at that scale cannot be shown compliantly. It is hidden, never shrunk, and reported: `plan.display.unfit` (needed and available CSS px), a `plan.notes` entry, a `display-fit` validation error, a console warning and an on-stage `.bgd-tag.fit` notice (“N of M logos hidden: display too small for their minimum size”) that disappears when the window grows. Fewer logos fit at once on smaller displays, so capacity, waves and rotation adapt.
+
+Exports: the deck's PDF pages are 1920×1080 pixels (scale 1), and every plan scale is ≤ 1. The video recorder captures the live tab, which is the measured display. Canvas exports at another width, such as the lab recorder, ask for `slide.planFor(width / 1920)`: it returns the current plan when that plan is already compliant at that scale, otherwise a plan for it.
+
+Limitations:
+- CSS pixels are the unit. Device pixels above 1 per CSS pixel (HiDPI) are not credited, because guidelines state screen sizes in CSS-like pixels.
+- Physical size after the deck hands off pixels is outside the engine: a PDF viewer zoomed below 100%, a projector, a video player scaled down, or a screenshot that is resized later.
+- Each window measures itself, so a presenter window and an audience window of different sizes can show different compositions; each is compliant for its own size.
+- Re-planning on resize restarts the logo pool. A 5,000-brand plan takes about 50–150 ms, so a resize that crosses a 1/40 step can cause one visible pause.
 
 ## Reduced motion and navigation
 
-Under reduced motion the slide shows the final composition statically and the departure is instant. In-slide keys: Next jumps to the final reveal (E), then starts the departure (F), then leaves the slide. Prev during the departure returns to the final reveal, otherwise replays from a deterministic reset. Entering backwards shows the final reveal. ⌘/⌥ arrows leave the slide at any time. A slide creates a fixed pool of logo nodes once (at most the capacity) and reuses them on every visit, with no timers: one `tick` drives everything. `still()` draws the final composition for static exports.
+Under reduced motion the slide shows the final composition statically and the departure is instant. In-slide keys: Next jumps to the final reveal (E), then starts the departure (F), then leaves the slide. Prev during the departure returns to the final reveal, otherwise replays from a deterministic reset; under reduced motion or with an empty plan there is nothing to replay, so Prev goes to the previous slide. Video recordings wait for `pending()` (the timed plan) before each automatic Next; a manual Next still skips. The field's accessible name lists every brand, not a prefix. Entering backwards shows the final reveal. ⌘/⌥ arrows leave the slide at any time. A slide creates a fixed pool of logo nodes once (at most the capacity) and reuses them on every visit, with no timers: one `tick` drives everything. `still()` draws the final composition for static exports.
 
 ## Reference slides and lab
 
@@ -136,7 +161,7 @@ The 5,000-brand slide plans in about 50 ms, keeps 81 logo nodes and draws its 4,
 ## Tests
 
 ```bash
-node --test .github/skills/cracktro/brand-grid/brand-grid.test.mjs .github/skills/brand-guidelines-research/registry.test.mjs
+node --test .github/skills/cracktro/brand-grid/*.test.mjs .github/skills/brand-guidelines-research/registry.test.mjs
 ```
 
 (`make test-cracktro-voice` runs them too.)

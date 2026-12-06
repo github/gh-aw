@@ -45,6 +45,9 @@
     labelBand: 40, // reserved for the optional on-stage synthetic-data label or the draft label
     spacing: 8, // extra grid spacing per cell side, on top of each brand's clear space
     density: 1, // fraction (0..1] of the computed capacity a composition may use
+    // CSS px per stage unit the plan must stay compliant at: pixel minima (minimum size, clear-space minPx and the
+    // minLogoHeight floor) are divided by it. Never credited above 1 (the 1920x1080 PDF export); slide() measures it.
+    displayScale: 1,
     minLogoHeight: 40, // recognition floor (legibility), applied on top of each brand's own minimum
     maxLogoHeight: 220,
     maxLogoWidth: 520,
@@ -131,8 +134,12 @@
     return a;
   };
   const bezier = (x1, y1, x2, y2) => {
-    const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
-    const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+    const cx = 3 * x1,
+      bx = 3 * (x2 - x1) - cx,
+      ax = 1 - cx - bx;
+    const cy = 3 * y1,
+      by = 3 * (y2 - y1) - cy,
+      ay = 1 - cy - by;
     const sx = t => ((ax * t + bx) * t + cx) * t;
     return x => {
       if (x <= 0) return 0;
@@ -166,7 +173,8 @@
       });
       return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
     };
-    const a = lum(hex), b = lum(bg);
+    const a = lum(hex),
+      b = lum(bg);
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   };
 
@@ -236,7 +244,8 @@
       const n = norm(q);
       const out = [];
       const score = (id, name, aka, isLocal) => {
-        const ni = norm(id), nn = norm(name);
+        const ni = norm(id),
+          nn = norm(name);
         let s = 0;
         if (!n) s = 1;
         else if (ni === n || nn === n) s = 100;
@@ -269,46 +278,164 @@
   // as prohibited (instant, static appearances), never as permitted.
   const RULES = ["scale", "move", "opacity", "clip", "rotate", "recolor", "effects"];
 
+  const vstate = (v, k) => v[k]?.status ?? v[k];
+  const complete = v => ["approved", "background", "minSize", "clearSpace", "colors"].every(k => vstate(v, k) === "verified");
+
+  /**
+   * Picks the record variant for the catalog entry's own artwork: an upstream-glyph entry (`si:<slug>`, or a bare id
+   * with no local entry) only takes simple-icons variants, a local entry (`local:<id>` or a bare id) only local ones, so
+   * approvals never transfer to different artwork. Fully verified variants come first, then unrestricted ones (draft
+   * previews). Returns { v, mismatch }: mismatch is an explicitly selected variant for other artwork.
+   */
   function pickVariant(record, entry, want) {
     const vs = record?.variants || [];
-    const usable = v =>
-      v.asset?.kind === "simple-icons" ? entry.source === "simple-icons" || !!entry.upstream : entry.source !== "simple-icons" && (!v.asset?.path || entry.render.kind !== "glyph");
-    if (want) return vs.find(v => v.id === want) || null;
-    return vs.find(v => usable(v) && v.approved !== "restricted" && v.background !== "restricted") || vs.find(usable) || null;
+    const glyph = entry.source === "simple-icons";
+    const usable = v => (v.asset?.kind === "simple-icons" ? glyph : v.asset?.kind === "local" && !glyph && entry.render.kind !== "glyph");
+    if (want) {
+      const v = vs.find(x => x.id === want) || null;
+      return v && !usable(v) ? { v: null, mismatch: v } : { v, mismatch: null };
+    }
+    const ok = vs.filter(usable);
+    const v = ok.find(complete) || ok.find(x => x.approved !== "restricted" && x.background !== "restricted") || ok[0] || null;
+    return { v, mismatch: null };
+  }
+
+  const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+  const hex6 = c => {
+    const s = String(c).trim();
+    if (!HEX.test(s)) return null;
+    const h = s.slice(1).toUpperCase();
+    return "#" + (h.length === 3 ? h.replace(/./g, x => x + x) : h);
+  };
+  // Inline-SVG colour audit allowlists: anything else (stylesheets, gradients, patterns, filters, masks, animation,
+  // foreign content, entities, comments) makes the colours unverifiable rather than overlooked.
+  const SVG_TAGS = new Set(["svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "title", "desc", "defs", "symbol", "use", "clippath"]);
+  const SVG_PAINT = new Set(["fill", "stroke"]);
+  const SVG_DRAW = new Set(["path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "use"]);
+  const SVG_STYLE = new Set([
+    "fill",
+    "stroke",
+    "fill-opacity",
+    "stroke-opacity",
+    "opacity",
+    "stroke-width",
+    "stroke-linecap",
+    "stroke-linejoin",
+    "stroke-miterlimit",
+    "stroke-dasharray",
+    "stroke-dashoffset",
+    "fill-rule",
+    "clip-rule",
+    "display",
+    "visibility",
+    "vector-effect",
+    "shape-rendering",
+    "font-family",
+    "font-size",
+    "font-weight",
+    "font-style",
+    "text-anchor",
+    "letter-spacing",
+  ]);
+  const SVG_ATTR_DENY = /^(?:on|filter$|mask$|mix-blend-mode$|color|stop-color$|flood-color$|lighting-color$|paint-order$|xml:base$)/i;
+  /**
+   * Every colour an inline SVG can paint, as #RRGGBB, or null when it cannot be decided statically. Paint is inherited
+   * down the tree with the SVG initial values (fill black, stroke none), so an element that never sets a fill paints
+   * the default black and is audited as such.
+   */
+  function svgColors(markup) {
+    const s = String(markup || "").replace(/^\s*<\?xml[^>]*\?>/, "");
+    if (/[&]|<!|<\?/.test(s) || !/^\s*<svg[\s>]/i.test(s)) return null;
+    const out = new Set();
+    const stack = [{ fill: "#000000", stroke: null }];
+    const TAG = /<(\/?)([A-Za-z][\w:.-]*)((?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/y;
+    let i = 0;
+    while (i < s.length) {
+      const lt = s.indexOf("<", i);
+      if (lt < 0) break;
+      TAG.lastIndex = lt;
+      const m = TAG.exec(s);
+      if (!m) return null;
+      i = TAG.lastIndex;
+      const name = m[2].toLowerCase();
+      if (!SVG_TAGS.has(name)) return null;
+      if (m[1]) {
+        if (stack.length < 2 || stack.pop().tag !== name) return null;
+        continue;
+      }
+      const paint = { ...stack[stack.length - 1], tag: name };
+      const set = (k, raw) => {
+        const val = String(raw).trim();
+        if (/^none$/i.test(val)) return ((paint[k] = null), true);
+        const c = hex6(val);
+        return c ? ((paint[k] = c), true) : false;
+      };
+      const styles = [];
+      for (const a of m[3].matchAll(/([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+        const k = a[1].toLowerCase(),
+          val = a[2] ?? a[3];
+        if (k.endsWith("href")) {
+          if (!val.startsWith("#")) return null;
+        } else if (k === "style") styles.push(val);
+        else if (SVG_PAINT.has(k)) {
+          if (!set(k, val)) return null;
+        } else if (SVG_ATTR_DENY.test(k) || /url\s*\(|var\s*\(/i.test(val)) return null;
+      }
+      // inline style overrides presentation attributes
+      for (const st of styles)
+        for (const decl of st.split(";")) {
+          if (!decl.trim()) continue;
+          const c = decl.indexOf(":");
+          if (c < 0) return null;
+          const k = decl.slice(0, c).trim().toLowerCase(),
+            val = decl.slice(c + 1).trim();
+          if (!SVG_STYLE.has(k) || /!important|url\s*\(|var\s*\(/i.test(val)) return null;
+          if (SVG_PAINT.has(k) && !set(k, val)) return null;
+        }
+      // every drawing element paints its effective (inherited or default) colours; `use` repaints referenced content
+      if (SVG_DRAW.has(name)) for (const k of SVG_PAINT) if (paint[k]) out.add(paint[k]);
+      if (!m[4]) stack.push(paint);
+    }
+    if (stack.length !== 1 || /\S/.test(s.slice(i))) return null;
+    return [...out];
   }
 
   function resolve(list, cat, options = {}) {
     const o = merge(DEFAULTS, options);
     const draft = o.compliance === "draft";
-    const brands = [], excluded = [], warnings = [], review = [];
+    const brands = [],
+      excluded = [],
+      warnings = [],
+      review = [];
     const seen = new Set();
     for (const item of list || []) {
       const spec = typeof item === "string" ? { id: item } : item;
       const reasons = [];
-      if (seen.has(spec.id)) {
-        excluded.push({ id: spec.id, reasons: ["duplicate: a brand appears once (never duplicate logos to suggest scale)"] });
-        continue;
-      }
-      seen.add(spec.id);
       let entry = cat.get(spec.id);
       if (!entry) {
         excluded.push({ id: spec.id, reasons: ["not in the upstream or local catalog"] });
         continue;
       }
+      // one brand, one logo: `acme`, `local:acme` and `si:acme` name the same brand
+      if (seen.has(entry.id)) {
+        excluded.push({ id: spec.id, reasons: ["duplicate: a brand appears once (never duplicate logos to suggest scale)"] });
+        continue;
+      }
+      seen.add(entry.id);
       const rec = entry.record;
-      const v = rec ? pickVariant(rec, entry, spec.variant) : null;
-      // a variant backed by the upstream glyph renders the glyph even when a local entry shares the id
-      if (v?.asset?.kind === "simple-icons" && entry.source !== "simple-icons" && entry.upstream) entry = { ...entry.upstream, record: rec, status: entry.status };
-      if (v?.asset?.kind === "local" && v.asset.path && entry.render.kind === "img") entry = { ...entry, render: { kind: "img", src: v.asset.path } };
+      const { v, mismatch } = rec ? pickVariant(rec, entry, spec.variant) : { v: null, mismatch: null };
+      if (mismatch) reasons.push(`variant ${mismatch.id} (${mismatch.asset?.kind || "unknown"} asset) does not match the selected ${entry.source} artwork`);
+      // a local variant's approved artwork path replaces the catalog artwork, whether that was an image or inline SVG
+      if (v?.asset?.kind === "local" && v.asset.path && entry.render.kind !== "glyph") entry = { ...entry, render: { kind: "img", src: v.asset.path } };
       const issues = (rec?.issues || []).map(i => `${i.field}: ${i.kind}: ${i.detail}`);
       const unresolved = [];
       if (!rec) unresolved.push("no brand-guidelines record (research it with the brand-guidelines-research skill)");
       else {
         if (rec.status === "restricted") reasons.push("record status is restricted");
         if (rec.status === "unknown") unresolved.push("record status is unknown");
-        if (!v) unresolved.push(spec.variant ? `variant "${spec.variant}" is not in the record` : "no approved white-background variant for this asset");
+        if (!v && !mismatch) unresolved.push(spec.variant ? `variant "${spec.variant}" is not in the record` : "no approved white-background variant for this asset");
       }
-      const st = k => (v ? v[k]?.status ?? v[k] : "unknown");
+      const st = k => (v ? (v[k]?.status ?? v[k]) : "unknown");
       if (v) {
         if (v.approved === "restricted") reasons.push(`variant ${v.id} is not approved`);
         else if (v.approved !== "verified") unresolved.push(`variant ${v.id}: approval unknown (a font glyph is not assumed to be an approved logo)`);
@@ -322,22 +449,33 @@
       const ms = v?.minSize || {};
       const cs = v?.clearSpace || {};
       const msOk = ms.status === "verified" && (ms.heightPx || ms.widthPx);
-      const csOk = cs.status === "verified" && cs.ratio != null;
+      const csOk = cs.status === "verified" && (cs.ratio != null || cs.minPx > 0);
       let minH = msOk ? Math.max(ms.heightPx || 0, (ms.widthPx || 0) / entry.aspect) : o.fallback.minHeight;
       minH = Math.max(minH, o.minLogoHeight);
-      const clear = csOk ? { ratio: cs.ratio, basis: cs.basis || "height", minPx: cs.minPx || 0 } : { ratio: o.fallback.clear, basis: "height", minPx: 0 };
-      // colour on white
-      let fill = entry.fill;
-      const fills = v?.colors?.fills || [];
-      if (entry.render.kind === "glyph" && fills.length && !fills.includes(fill)) fill = fills[0];
-      if (fill && entry.render.kind !== "img") {
-        const c = contrast(fill);
-        const approved = v?.colors?.status === "verified" && fills.includes(fill);
-        if (c < 3 && !approved) (draft ? warnings : reasons).push(`${spec.id}: colour ${fill} has ${c.toFixed(2)}:1 contrast on white and is not an approved white-background colour`);
-        else if (c < 3) warnings.push(`${spec.id}: approved colour ${fill} has only ${c.toFixed(2)}:1 contrast on white`);
+      const clear = csOk ? { ratio: cs.ratio ?? 0, basis: cs.basis || "height", minPx: cs.minPx || 0 } : { ratio: o.fallback.clear, basis: "height", minPx: 0 };
+      // colour on white: every colour the artwork paints must be approved, whatever its contrast
+      const colorsOk = v?.colors?.status === "verified";
+      const fills = (v?.colors?.fills || []).map(hex6).filter(Boolean);
+      let fill = entry.fill ? hex6(entry.fill) || entry.fill : entry.fill;
+      let painted;
+      if (entry.render.kind === "glyph") {
+        if (fills.length && !fills.includes(fill)) fill = fills[0];
+        painted = fill ? [fill] : [];
+      } else painted = entry.render.kind === "svg" ? svgColors(entry.render.markup) : null;
+      if (!painted) {
+        if (fills.length) unresolved.push(`${spec.id}: artwork colours cannot be verified against the approved fills (${entry.render.kind === "img" ? "external image" : "unparseable SVG paint"})`);
+      } else {
+        if (entry.render.kind === "svg" && fill && !painted.includes(fill)) reasons.push(`${spec.id}: declared colour ${fill} does not match the artwork colours ${painted.join(", ") || "(none)"}`);
+        // every painted colour, white included, must be approved: a knockout is artwork, not background
+        for (const c of painted) {
+          const k = contrast(c);
+          const approved = colorsOk && (fills.length ? fills.includes(c) : entry.render.kind !== "glyph");
+          if (fills.length && !fills.includes(c)) (draft ? warnings : reasons).push(`${spec.id}: colour ${c} is not an approved white-background colour (${fills.join(", ")})`);
+          else if (k < 3 && !approved) (draft ? warnings : reasons).push(`${spec.id}: colour ${c} has ${k.toFixed(2)}:1 contrast on white and is not an approved white-background colour`);
+          else if (k < 3 && c !== "#FFFFFF") warnings.push(`${spec.id}: approved colour ${c} has only ${k.toFixed(2)}:1 contrast on white`);
+        }
       }
-      if (v?.aspect && Math.abs(entry.aspect - v.aspect) / v.aspect > 0.03)
-        reasons.push(`artwork aspect ${entry.aspect.toFixed(3)} differs from the approved variant ${v.aspect} (wrong artwork)`);
+      if (v?.aspect && Math.abs(entry.aspect - v.aspect) / v.aspect > 0.03) reasons.push(`artwork aspect ${entry.aspect.toFixed(3)} differs from the approved variant ${v.aspect} (wrong artwork)`);
       if (!entry.aspect || !(entry.aspect > 0)) reasons.push("artwork aspect ratio unknown");
       if (entry.synthetic) review.push({ id: spec.id, detail: "synthetic demonstration brand: label the slide, never present as a real customer" });
       else {
@@ -378,19 +516,49 @@
   const clearOf = (b, h) => Math.max(basisK(b, b.aspect) * h, b.clear.minPx);
   /** Smallest cell (w, h) that holds brand b at its minimum size with its clear space. */
   const minBox = (b, spacing) => {
-    const h = b.minH, w = b.aspect * h, c = clearOf(b, h);
+    const h = b.minH,
+      w = b.aspect * h,
+      c = clearOf(b, h);
     return { w: w + 2 * c + 2 * spacing, h: h + 2 * c + 2 * spacing };
   };
   /** Largest height of brand b inside a cw x ch cell with its clear space (clear space is linear in h above minPx). */
   const fitHeight = (b, cw, ch, spacing) => {
-    const a = b.aspect, k = basisK(b, a), m = b.clear.minPx;
+    const a = b.aspect,
+      k = basisK(b, a),
+      m = b.clear.minPx;
     cw -= 2 * spacing;
     ch -= 2 * spacing;
     return Math.max(0, Math.min(cw / (a + 2 * k), (cw - 2 * m) / a, ch / (1 + 2 * k), ch - 2 * m));
   };
 
+  // ---------- display scale ----------
+  // Brand minima are pixels on the audience's display, but the runtime scales the 1920x1080 stage to the window: at
+  // 960x540 a 40 px logo in stage units shows 20 CSS px tall. Plans therefore convert every pixel minimum to stage
+  // units at a conservative display scale (CSS px per stage unit): floored to 1/40 steps (fewer re-plans on resize),
+  // capped at 1 so the 1920x1080 PDF export and smaller windows both stay compliant (larger displays are never
+  // credited with smaller stage minima), and below 1 when the browser zoom makes CSS pixels smaller than device pixels.
+  const SCALE_STEP = 0.025;
+  /** Plan scale for a measured display scale: floored to SCALE_STEP, at most 1; unknown or invalid scales plan at 1. */
+  function planScale(k) {
+    if (!(k > 0) || !isFinite(k)) return 1;
+    if (k >= 1) return 1;
+    return k >= SCALE_STEP ? Math.floor(k / SCALE_STEP + 1e-9) * SCALE_STEP : k;
+  }
+  /** Measured display scale of a stage element: rendered CSS px per stage unit, never more than the window fit
+   * (a ZoomIt zoom is temporary), times devicePixelRatio when browser zoom-out makes it below 1. null when unmeasurable. */
+  function measureScale(el, W = DEFAULTS.stage.width, H = DEFAULTS.stage.height) {
+    const r = el?.getBoundingClientRect?.();
+    if (!r || !(r.width > 0) || !(r.height > 0)) return null;
+    let k = Math.min(r.width / W, r.height / H);
+    if (root.innerWidth > 0 && root.innerHeight > 0) k = Math.min(k, root.innerWidth / W, root.innerHeight / H);
+    return k * Math.min(1, root.devicePixelRatio > 0 ? root.devicePixelRatio : 1);
+  }
+  /** Brand b with its pixel minima converted to stage units at plan scale k (the original pixel values kept in px). */
+  const atScale = (b, k) => ({ ...b, minH: b.minH / k, clear: { ...b.clear, minPx: b.clear.minPx / k }, px: { minH: b.minH, clearMinPx: b.clear.minPx } });
+
   function frame(o) {
-    const W = o.stage.width, H = o.stage.height;
+    const W = o.stage.width,
+      H = o.stage.height;
     const top = o.margin + (o.title ? o.titleBand : 0);
     const bottom = o.margin + ((o.synthetic && o.syntheticLabel) || o.compliance === "draft" ? o.labelBand : 0);
     const content = { x: o.margin, y: top, w: W - 2 * o.margin, h: H - top - bottom };
@@ -403,14 +571,16 @@
   function capacity(brands, options = {}) {
     const o = merge(DEFAULTS, options);
     const f = frame(o);
-    let rw = 0, rh = 0;
+    let rw = 0,
+      rh = 0;
     for (const b of brands) {
       const m = minBox(b, o.spacing);
       rw = Math.max(rw, m.w);
       rh = Math.max(rh, m.h);
     }
     if (!brands.length) return { cols: 0, rows: 0, capacity: 0, cell: { w: 0, h: 0 }, content: f.content };
-    const cols = Math.floor(f.content.w / rw + EPS), rows = Math.floor(f.content.h / rh + EPS);
+    const cols = Math.floor(f.content.w / rw + EPS),
+      rows = Math.floor(f.content.h / rh + EPS);
     return { cols, rows, capacity: Math.max(0, Math.floor(cols * rows * clamp(o.density, 0.05, 1) + EPS)), cell: { w: rw, h: rh }, content: f.content };
   }
 
@@ -420,7 +590,8 @@
     for (let c = 1; c <= k; c++) {
       const r = Math.ceil(k / c);
       if (c * req.w > content.w + EPS || r * req.h > content.h + EPS) continue;
-      const cw0 = content.w / c, ch0 = content.h / r;
+      const cw0 = content.w / c,
+        ch0 = content.h / r;
       const hFit = Math.min(fitHeight(rep, cw0, ch0, o.spacing), o.maxLogoHeight, o.maxLogoWidth / rep.aspect);
       const score = hFit * 1000 - (c * r - k);
       if (!best || score > best.score + EPS) best = { cols: c, rows: r, score, hFit };
@@ -430,12 +601,15 @@
     const c0 = clearOf(rep, best.hFit);
     const cw = Math.max(req.w, Math.min(content.w / best.cols, rep.aspect * best.hFit + 2 * c0 + 2 * o.spacing + 0.35 * best.hFit));
     const ch = Math.max(req.h, Math.min(content.h / best.rows, best.hFit + 2 * c0 + 2 * o.spacing + 0.35 * best.hFit));
-    const x0 = content.x + (content.w - cw * best.cols) / 2, y0 = content.y + (content.h - ch * best.rows) / 2;
-    const cx = content.x + content.w / 2, cy = content.y + content.h / 2;
+    const x0 = content.x + (content.w - cw * best.cols) / 2,
+      y0 = content.y + (content.h - ch * best.rows) / 2;
+    const cx = content.x + content.w / 2,
+      cy = content.y + content.h / 2;
     const cells = [];
     for (let r = 0; r < best.rows; r++)
       for (let c = 0; c < best.cols; c++) {
-        const x = x0 + c * cw + cw / 2, y = y0 + r * ch + ch / 2;
+        const x = x0 + c * cw + cw / 2,
+          y = y0 + r * ch + ch / 2;
         cells.push({ col: c, row: r, cx: x, cy: y, d: Math.hypot((x - cx) / content.w, (y - cy) / content.h), ang: Math.atan2(y - cy, x - cx) });
       }
     // centre-out: the first brands (the most prominent) take the cells closest to the centre
@@ -445,7 +619,7 @@
 
   /** Optical sizing: equal visual area where the cell allows it, never below the brand minimum. */
   function sizeIn(b, g, area, o) {
-    const hFit = Math.min(fitHeight(b, g.cw, g.ch, o.spacing), o.maxLogoHeight, o.maxLogoWidth / b.aspect);
+    const hFit = Math.min(fitHeight(b, g.cw, g.ch, o.spacing), Math.max(b.minH, Math.min(o.maxLogoHeight, o.maxLogoWidth / b.aspect)));
     const hOpt = Math.min(hFit, Math.sqrt(area / b.aspect));
     const h = Math.max(b.minH, Math.pow(hFit, 1 - o.optical) * Math.pow(hOpt, o.optical));
     return Math.min(h, hFit);
@@ -468,20 +642,22 @@
     if (prev?.size) {
       // zoom-out continuity: logos already on screen take the free cell nearest their position scaled towards the
       // centre, so the composition contracts without logos crossing paths; newcomers fill the rest centre-out
-      let oh = 0, nh = 0, n = 0;
-      for (const b of bs)
-        if (prev.has(b.id)) (oh += prev.get(b.id).h), (nh += sizeIn(b, g, area, o)), n++;
+      let oh = 0,
+        nh = 0,
+        n = 0;
+      for (const b of bs) if (prev.has(b.id)) ((oh += prev.get(b.id).h), (nh += sizeIn(b, g, area, o)), n++);
       const z = n ? nh / oh : 1;
       const pairs = [];
       for (const b of bs) {
         const r = prev.get(b.id);
         if (!r) continue;
-        const tx = centre.x + (r.x + r.w / 2 - centre.x) * z, ty = centre.y + (r.y + r.h / 2 - centre.y) * z;
+        const tx = centre.x + (r.x + r.w / 2 - centre.x) * z,
+          ty = centre.y + (r.y + r.h / 2 - centre.y) * z;
         g.cells.forEach((c, i) => pairs.push([Math.hypot(c.cx - tx, c.cy - ty), b.id, i]));
       }
       pairs.sort((a, b) => a[0] - b[0] || a[2] - b[2] || (a[1] < b[1] ? -1 : 1));
       const used = new Set();
-      for (const [, id, i] of pairs) if (!cellOf.has(id) && !used.has(i)) cellOf.set(id, i), used.add(i);
+      for (const [, id, i] of pairs) if (!cellOf.has(id) && !used.has(i)) (cellOf.set(id, i), used.add(i));
       let next = 0;
       for (const b of bs)
         if (!cellOf.has(b.id)) {
@@ -514,7 +690,8 @@
   // One frame: present logos (opacity > 0) as rects. Checks minimum size, exact aspect ratio, stage clipping, clear
   // space against other logos and reserved elements (title), and opacity where fading is prohibited.
   function checkFrame(logos, byId, f, out, ctx) {
-    const W = f.W, H = f.H;
+    const W = f.W,
+      H = f.H;
     let cellSize = 1;
     const ex = logos.map(l => {
       const b = byId.get(l.id);
@@ -528,14 +705,16 @@
       if (Math.abs(l.w / l.h - b.aspect) > 1e-6 * b.aspect + 1e-9) out(ctx, "aspect", l.id, "distorted aspect ratio");
       if (l.x < -0.01 || l.y < -0.01 || l.x + l.w > W + 0.01 || l.y + l.h > H + 0.01) out(ctx, "clipped", l.id, "logo extends beyond the slide");
       if (l.opacity > 0 && l.opacity < 1 && !b.allow.opacity) out(ctx, "opacity", l.id, "partial opacity on a brand that does not permit fading");
-      for (const ob of f.obstacles)
-        if (e.x0 < ob.x + ob.w && e.x1 > ob.x && e.y0 < ob.y + ob.h && e.y1 > ob.y) out(ctx, "clear-space", l.id, `clear space overlaps the ${ob.kind}`);
+      for (const ob of f.obstacles) if (e.x0 < ob.x + ob.w && e.x1 > ob.x && e.y0 < ob.y + ob.h && e.y1 > ob.y) out(ctx, "clear-space", l.id, `clear space overlaps the ${ob.kind}`);
     }
     // spatial hash for pairwise clear space
     const grid = new Map();
     const key = (i, j) => i * 73856093 + j;
     ex.forEach((e, idx) => {
-      const i0 = Math.floor(e.x0 / cellSize), i1 = Math.floor(e.x1 / cellSize), j0 = Math.floor(e.y0 / cellSize), j1 = Math.floor(e.y1 / cellSize);
+      const i0 = Math.floor(e.x0 / cellSize),
+        i1 = Math.floor(e.x1 / cellSize),
+        j0 = Math.floor(e.y0 / cellSize),
+        j1 = Math.floor(e.y1 / cellSize);
       for (let i = i0; i <= i1; i++)
         for (let j = j0; j <= j1; j++) {
           const k = key(i, j);
@@ -619,7 +798,8 @@
     if (t < ta) return false;
     const to = u.to[i];
     if (t >= to + UNIT_OUT) return false;
-    const ma = u.ma[i], mb = u.mb[i];
+    const ma = u.ma[i],
+      mb = u.mb[i];
     const q = mb > ma ? clamp((t - ma) / (mb - ma), 0, 1) : 1;
     let x, y, s;
     if (u.k[i] === 0) {
@@ -652,9 +832,7 @@
     const b = (u._buf ??= { i: new Int32Array(u.n), x: new Float64Array(u.n), y: new Float64Array(u.n), s: new Float64Array(u.n), a: new Float64Array(u.n) });
     const st = {};
     let n = 0;
-    if (t >= u.first && t < u.last)
-      for (let i = 0; i < u.n; i++)
-        if (unitState(u, i, t, st)) (b.i[n] = i), (b.x[n] = st.x), (b.y[n] = st.y), (b.s[n] = st.s), (b.a[n] = st.a), n++;
+    if (t >= u.first && t < u.last) for (let i = 0; i < u.n; i++) if (unitState(u, i, t, st)) ((b.i[n] = i), (b.x[n] = st.x), (b.y[n] = st.y), (b.s[n] = st.s), (b.a[n] = st.a), n++);
     return { n, ...b };
   }
   /** Merged [start, end] spans where any unit changes; between them the squares are a still image. */
@@ -677,10 +855,12 @@
   /** Whether any unit changes between times a and b (inclusive). */
   const unitsChange = (spans, a, b) => {
     if (a > b) [a, b] = [b, a];
-    let lo = 0, hi = spans.length - 1, k = -1;
+    let lo = 0,
+      hi = spans.length - 1,
+      k = -1;
     while (lo <= hi) {
       const m = (lo + hi) >> 1;
-      if (spans[m][0] <= b) (k = m), (lo = m + 1);
+      if (spans[m][0] <= b) ((k = m), (lo = m + 1));
       else hi = m - 1;
     }
     return k >= 0 && spans[k][1] >= a;
@@ -734,8 +914,7 @@
     for (const it of step.items.values()) {
       if (it.kind === "stay") continue;
       if (it.leave != null) for (const t of [it.leave, it.leave + 1e-3, it.leave + it.leaveDur - 1e-3]) if (t >= 0 && t <= d) ts.add(t);
-      for (const t of [it.delay, it.delay + 1e-3, it.delay + (it.out ?? 0), it.delay + it.dur - (it.in ?? 0), it.delay + it.dur - 1e-3])
-        if (t >= 0 && t <= d) ts.add(t);
+      for (const t of [it.delay, it.delay + 1e-3, it.delay + (it.out ?? 0), it.delay + it.dur - (it.in ?? 0), it.delay + it.dur - 1e-3]) if (t >= 0 && t <= d) ts.add(t);
     }
     return [...ts].sort((a, b) => a - b);
   };
@@ -759,6 +938,24 @@
     const ease = easing(o.easing);
     const f = frame(o);
     const notes = [];
+    // display scale: pixel minima become stage units; a brand whose minimum box exceeds the content area alone cannot
+    // be shown compliantly at this scale, so it is left out and reported (never drawn below its minimum)
+    const k = planScale(o.displayScale);
+    o.displayScale = k;
+    const display = { scale: k, requested: brands.length, unfit: [] };
+    if (k !== 1) brands = brands.map(b => atScale(b, k));
+    brands = brands.filter(b => {
+      const m = minBox(b, o.spacing);
+      if (m.w <= f.content.w + EPS && m.h <= f.content.h + EPS) return true;
+      display.unfit.push({ id: b.id, need: { w: m.w * k, h: m.h * k }, have: { w: f.content.w * k, h: f.content.h * k } });
+      return false;
+    });
+    display.fits = display.unfit.length === 0;
+    if (k < 1) notes.push(`display scale ${k.toFixed(3)}: pixel minima are ${(1 / k).toFixed(2)}x larger in stage units`);
+    if (display.unfit.length)
+      notes.push(
+        `${display.unfit.length} of ${display.requested} brand(s) cannot fit at their minimum size and clear space at display scale ${k.toFixed(3)} (${Math.round(f.content.w * k)}x${Math.round(f.content.h * k)} CSS px of content): hidden, never shrunk; use a larger window or fewer, smaller-minimum brands`
+      );
     if (!ENTRANCES.includes(o.entrance)) throw new Error(`BrandGrid: unknown entrance "${o.entrance}"`);
     if (!EXITS.includes(o.exit)) throw new Error(`BrandGrid: unknown exit "${o.exit}"`);
     const anchorSet = new Set((o.anchors || []).filter(id => brands.some(b => b.id === id)));
@@ -769,7 +966,7 @@
     const rec = recommend(N, cap.capacity, o);
     const mode = MODE[rec.mode];
     const target = Math.min(N, cap.capacity, mode.visible, o.maxVisible);
-    const result = { options: o, mode: rec.mode, recommendation: rec, capacity: cap, count: N, visible: target, steps: [], marks: {}, notes, frame: f, byId };
+    const result = { options: o, mode: rec.mode, recommendation: rec, capacity: cap, count: N, visible: target, steps: [], marks: {}, notes, frame: f, byId, display };
     if (!N || !target) {
       if (N) notes.push("no brand fits the content area at its minimum size and clear space");
       result.marks = { A: 0, B: 0, C: null, D: null, E: 0, F: 0, end: 0 };
@@ -808,7 +1005,8 @@
       const keys = new Map();
       for (const id of ids) {
         const r = rects.get(id);
-        const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+        const cx = r.x + r.w / 2,
+          cy = r.y + r.h / 2;
         keys.set(id, o.entrance === "rows" ? r.cell.row * 1000 + r.cell.col : o.entrance === "scatter" ? rand() : Math.hypot(cx - centre.x, (cy - centre.y) * 1.6));
       }
       return orderDelays(keys, T.waveSpread, T.stagger);
@@ -817,7 +1015,9 @@
       if (!o.drift) return null;
       if (o.entrance === "rows") return { x: 0, y: -o.drift };
       if (o.entrance === "scatter") return null;
-      const dx = r.x + r.w / 2 - centre.x, dy = r.y + r.h / 2 - centre.y, d = Math.hypot(dx, dy) || 1;
+      const dx = r.x + r.w / 2 - centre.x,
+        dy = r.y + r.h / 2 - centre.y,
+        d = Math.hypot(dx, dy) || 1;
       return { x: (-dx / d) * o.drift, y: (-dy / d) * o.drift }; // starts nearer the centre: the universe expands
     };
     const rand = rng(o.seed);
@@ -832,7 +1032,8 @@
       const moveDur = moving.length ? T.move : 0;
       for (const b of bs) {
         if (!cur.has(b.id)) continue;
-        const from = cur.get(b.id), to = rects.get(b.id);
+        const from = cur.get(b.id),
+          to = rects.get(b.id);
         if (sameRect(from, to)) items.set(b.id, { kind: "stay", to });
         else if (b.allow.move && (b.allow.scale || Math.abs(from.h - to.h) < 0.01)) items.set(b.id, { kind: "move", from, to, delay: 0, dur: T.move });
         else items.set(b.id, { kind: "swap", from, to, delay: 0, dur: T.move + 0.2, out: Math.min(T.swapOut, T.move / 2), in: Math.min(T.swapIn, T.move / 2) });
@@ -896,7 +1097,8 @@
     // Scale sequence (D-E): powers of ten -> unit fill. Returns false (nothing pushed) when the squares cannot fit, so
     // the grid rotation takes over.
     const scaleSequence = () => {
-      const UO = o.units, C = f.content;
+      const UO = o.units,
+        C = f.content;
       const cx0 = C.x;
       // the grid row nearest the centre stays as readable logos (the final composition); the rest condense
       const rowY = new Map();
@@ -912,12 +1114,19 @@
       const gridIds = [...cur.keys()].filter(id => !keep.has(id));
       // unit slots: largest pitch where every other brand gets a square; outer slots (O) clear of the logo band take
       // the condensing grid and the row fill, inner slots (I) clear of the logos' clear space fill last
-      const k = keep.size, need = N - k, G = gridIds.length;
+      const k = keep.size,
+        need = N - k,
+        G = gridIds.length;
       const slots = (p, build) => {
-        const cols = Math.floor(C.w / p + EPS), rows = Math.floor(C.h / p + EPS);
-        const x0 = C.x + (C.w - cols * p) / 2 + p / 2, y0 = C.y + (C.h - rows * p) / 2 + p / 2, hs = (p * UO.size) / 2;
-        let nO = 0, nI = 0;
-        const O = [], I = [];
+        const cols = Math.floor(C.w / p + EPS),
+          rows = Math.floor(C.h / p + EPS);
+        const x0 = C.x + (C.w - cols * p) / 2 + p / 2,
+          y0 = C.y + (C.h - rows * p) / 2 + p / 2,
+          hs = (p * UO.size) / 2;
+        let nO = 0,
+          nI = 0;
+        const O = [],
+          I = [];
         for (let j = 0; j < rows; j++) {
           const sy = y0 + j * p;
           const inBand = sy + hs > band[0] && sy - hs < band[1];
@@ -938,7 +1147,8 @@
         const s = slots(p);
         return s.nO >= G && s.nO + s.nI >= need;
       };
-      let lo = UO.pitchMin, hi = UO.pitchMax;
+      let lo = UO.pitchMin,
+        hi = UO.pitchMax;
       if (!fits(lo)) {
         notes.push(`scale: ${need} unit squares do not fit at the minimum pitch ${lo}px; grid rotation instead`);
         return false;
@@ -964,12 +1174,14 @@
         })
         .sort((a, b) => Math.hypot(a.cx - centre.x, a.cy - centre.y) - Math.hypot(b.cx - centre.x, b.cy - centre.y) || (a.id < b.id ? -1 : 1));
       for (const g of gOrder) {
-        const tx = centre.x + (g.cx - centre.x) * z, ty = centre.y + (g.cy - centre.y) * z;
-        let best = -1, bd = Infinity;
+        const tx = centre.x + (g.cx - centre.x) * z,
+          ty = centre.y + (g.cy - centre.y) * z;
+        let best = -1,
+          bd = Infinity;
         for (let i = 0; i < S.O.length; i++)
           if (!takenO[i]) {
             const d = (S.O[i][0] - tx) ** 2 + (S.O[i][1] - ty) ** 2;
-            if (d < bd) (bd = d), (best = i);
+            if (d < bd) ((bd = d), (best = i));
           }
         takenO[best] = 1;
         g.slot = S.O[best];
@@ -1011,7 +1223,7 @@
         units.s1[i] = S.s;
         units.k[i] = kind;
         const colr = UO.color === "brand" && /^#[0-9a-f]{6}$/i.test(b.fill || "") ? b.fill : UO.neutral;
-        if (!colorIdx.has(colr)) colorIdx.set(colr, colorIdx.size), units.colors.push(colr);
+        if (!colorIdx.has(colr)) (colorIdx.set(colr, colorIdx.size), units.colors.push(colr));
         units.col[i] = colorIdx.get(colr);
       };
       gOrder.forEach((g, n) => {
@@ -1025,7 +1237,8 @@
       const rowOf = sl => Math.round((sl[1] < band[0] ? band[0] - sl[1] : sl[1] - band[1]) / S.p);
       freeO.sort((a, b) => rowOf(a) - rowOf(b) || a[0] - b[0] || a[1] - b[1]);
       const mo = Math.min(freeO.length, bulk.length);
-      const a0 = tZ + 0.35 * T.zoom, a1 = tR + T.fill;
+      const a0 = tZ + 0.35 * T.zoom,
+        a1 = tR + T.fill;
       const wipe = Math.min(T.grow, (a1 - a0) / 2);
       const dMax = mo ? rowOf(freeO[mo - 1]) : 0;
       for (let j = 0; j < mo; j++) {
@@ -1038,9 +1251,7 @@
       // the logos), wiping left to right
       const tE = t;
       const late = bulk.slice(mo);
-      const pool = [...S.I, ...freeO.slice(mo)]
-        .sort((a, b) => Math.abs(b[1] - centre.y) - Math.abs(a[1] - centre.y) || Math.abs(a[0] - centre.x) - Math.abs(b[0] - centre.x))
-        .slice(0, late.length);
+      const pool = [...S.I, ...freeO.slice(mo)].sort((a, b) => Math.abs(b[1] - centre.y) - Math.abs(a[1] - centre.y) || Math.abs(a[0] - centre.x) - Math.abs(b[0] - centre.x)).slice(0, late.length);
       late.forEach((b, j) => {
         const sl = pool[j];
         const ta = tE + T.grow * clamp((sl[0] - cx0) / C.w, 0, 1);
@@ -1088,11 +1299,11 @@
       let gi = 0;
       // when each visible logo became fully visible (expansion entrants included), so no rotation cuts its exposure
       const fullAt = new Map();
-      for (const st of steps)
-        for (const [id, it] of st.items) if (it.kind === "enter" || it.kind === "move") fullAt.set(id, st.t0 + (it.delay || 0) + (it.dur || 0));
-      const budget = T.throughput === "auto" || T.throughput == null ? T.throughputMax ?? 180 : T.throughput;
+      for (const st of steps) for (const [id, it] of st.items) if (it.kind === "enter" || it.kind === "move") fullAt.set(id, st.t0 + (it.delay || 0) + (it.dur || 0));
+      const budget = T.throughput === "auto" || T.throughput == null ? (T.throughputMax ?? 180) : T.throughput;
       const tEnd = t + budget;
-      while (queue.length && t < tEnd) {
+      if (!G) notes.push(`${queue.length} brand(s) not shown: anchors occupy every visible slot, so nothing can rotate`);
+      while (G && queue.length && t < tEnd) {
         const group = groups[gi % G];
         gi++;
         const ready = Math.max(0, ...group.map(i => (fullAt.get(slotOf.get(i)) ?? 0) + exp));
@@ -1106,8 +1317,9 @@
         const k = swapK();
         const stag = order.length > 1 ? Math.min(T.stagger * 0.6, (T.waveSpread * 0.5) / (order.length - 1)) * k : 0;
         order.forEach((i, n) => {
-          if (!queue.length) return;
           const oldId = slotOf.get(i);
+          // a partial final group: slots without a replacement keep their occupant
+          if (!queue.length) return items.set(oldId, { kind: "stay", to: cur.get(oldId) });
           const nb = queue.shift();
           const oldR = cur.get(oldId);
           const nr = rectAt(nb, curGrid.cells[i], sizeIn(nb, curGrid, lastArea, o));
@@ -1119,8 +1331,7 @@
           slotOf.set(i, nb.id);
         });
         const step = push("D", items, 0);
-        for (const [id, it] of items)
-          if (it.kind === "enter") fullAt.set(id, step.t0 + it.delay + it.dur);
+        for (const [id, it] of items) if (it.kind === "enter") fullAt.set(id, step.t0 + it.delay + it.dur);
         step.t1 = Math.max(step.t1, step.t0 + every);
         t = step.t1;
         exp = Math.max(expMin, exp * T.rotateAccelerate);
@@ -1129,27 +1340,31 @@
       // let every visible throughput entrant (not only the last wave) reach its exposure before anything else changes
       const needed = Math.max(0, ...[...cur.keys()].filter(id => fullAt.has(id)).map(id => fullAt.get(id) + exp)) - t;
       if (needed > 0) push("D", new Map([...cur].map(([id, r]) => [id, { kind: "stay", to: r }])), needed);
-      if (queue.length) notes.push(`${queue.length} brand(s) not shown within the ${budget}s throughput budget`);
+      if (queue.length && G) notes.push(`${queue.length} brand(s) not shown within the ${budget}s throughput budget`);
       // Phase E prep: optionally return to the lead brands
       if (o.final === "prominent") {
+        // visible lead brands and anchors keep their cells; only other occupants make way for missing leads
         const lead = ordered.slice(0, target);
+        const leadSet = new Set(lead.map(b => b.id));
+        const missing = lead.filter(b => !cur.has(b.id));
         const want = new Map();
-        const { rects } = place(lead, curGrid, o);
-        for (const b of lead) want.set(b.id, rects.get(b.id));
         const items = new Map();
-        const delays = new Map();
         let n = 0;
-        for (const [i, id] of [...slotOf].sort((a, b) => curGrid.cells[a[0]].d - curGrid.cells[b[0]].d)) {
-          const leadId = lead[i].id;
-          if (leadId === id) items.set(id, { kind: "stay", to: cur.get(id) });
-          else {
-            const d = n++ * Math.min(T.stagger * 0.5, 0.02);
-            delays.set(i, d);
-            items.set(id, { kind: "exit", from: cur.get(id), delay: d, dur: T.swapOut, drift: null });
-            items.set(leadId, { kind: "enter", to: want.get(leadId), delay: d + T.swapOut + 0.05, dur: T.swapIn, drift: null });
+        for (const [i, id] of [...slotOf].sort((a, b) => curGrid.cells[a[0]].d - curGrid.cells[b[0]].d || a[0] - b[0])) {
+          const r = cur.get(id);
+          if (leadSet.has(id) || anchorSet.has(id) || !missing.length) {
+            items.set(id, { kind: "stay", to: r });
+            want.set(id, r);
+            continue;
           }
+          const nb = missing.shift();
+          const nr = rectAt(nb, curGrid.cells[i], sizeIn(nb, curGrid, lastArea, o));
+          const d = n++ * Math.min(T.stagger * 0.5, 0.02);
+          items.set(id, { kind: "exit", from: r, delay: d, dur: T.swapOut, drift: null });
+          items.set(nb.id, { kind: "enter", to: nr, delay: d + T.swapOut + 0.05, dur: T.swapIn, drift: null });
+          want.set(nb.id, nr);
         }
-        push("D", items, 0.2);
+        if (n) push("D", items, 0.2);
         cur = want;
       }
     }
@@ -1162,16 +1377,20 @@
     result.marks.F = t;
     if (scaled) {
       // the squares leave first, in the exit's own order (later arrivals first for reverse), then the logos
-      const u = result.units, C = f.content, n = u.ids.length;
+      const u = result.units,
+        C = f.content,
+        n = u.ids.length;
       const span = Math.max(0, T.unitsOut - UNIT_OUT);
-      let lo = Infinity, hi = -Infinity;
+      let lo = Infinity,
+        hi = -Infinity;
       const raw = new Float64Array(n);
       for (let i = 0; i < n; i++) {
         raw[i] = exitKey(o.exit, (u.x1[i] - C.x) / C.w, (u.y1[i] - C.y) / C.h, u.ta[i] / Math.max(1, t));
         lo = Math.min(lo, raw[i]);
         hi = Math.max(hi, raw[i]);
       }
-      let first = Infinity, last = 0;
+      let first = Infinity,
+        last = 0;
       for (let i = 0; i < n; i++) {
         u.to[i] = t + (hi > lo ? ((raw[i] - lo) / (hi - lo)) * span : 0);
         first = Math.min(first, u.ta[i]);
@@ -1186,12 +1405,15 @@
     const keys = new Map();
     const order = new Map(ordered.map((b, i) => [b.id, i]));
     for (const [id, r] of cur) {
-      const nx = (r.x + r.w / 2 - f.content.x) / f.content.w, ny = (r.y + r.h / 2 - f.content.y) / f.content.h;
+      const nx = (r.x + r.w / 2 - f.content.x) / f.content.w,
+        ny = (r.y + r.h / 2 - f.content.y) / f.content.h;
       keys.set(id, exitKey(o.exit, nx, ny, order.get(id)));
     }
     const ed = orderDelays(keys, T.exitSpread, 0.08);
     for (const [id, r] of cur) {
-      const cx = r.x + r.w / 2 - centre.x, cy = r.y + r.h / 2 - centre.y, d = Math.hypot(cx, cy) || 1;
+      const cx = r.x + r.w / 2 - centre.x,
+        cy = r.y + r.h / 2 - centre.y,
+        d = Math.hypot(cx, cy) || 1;
       const drift = !o.drift ? null : o.exit === "cascade" ? { x: o.drift * 0.5, y: o.drift } : o.exit === "sweep" ? { x: o.drift * 1.5, y: 0 } : { x: (cx / d) * o.drift, y: (cy / d) * o.drift };
       exitItems.set(id, { kind: "exit", from: r, delay: ed.get(id), dur: T.exitFade, drift });
     }
@@ -1232,7 +1454,8 @@
     if (kind === "rows") groups = by(c => c.row);
     else if (kind === "columns") groups = by(c => c.col);
     else if (kind === "regions") {
-      const rx = g.cols >= 4 ? 2 : 1, ry = g.rows >= 3 ? 2 : 1;
+      const rx = g.cols >= 4 ? 2 : 1,
+        ry = g.rows >= 3 ? 2 : 1;
       groups = by(c => Math.floor((c.row * ry) / g.rows) * rx + Math.floor((c.col * rx) / g.cols));
       // alternate diagonally opposite regions so turnover sweeps the whole slide
       if (groups.length === 4) groups = [groups[0], groups[3], groups[1], groups[2]];
@@ -1249,10 +1472,12 @@
   function sample(p, t) {
     const steps = p.steps;
     const ease = easing(p.options.easing);
-    let lo = 0, hi = steps.length - 1, idx = -1;
+    let lo = 0,
+      hi = steps.length - 1,
+      idx = -1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
-      if (steps[mid].t0 <= t) (idx = mid), (lo = mid + 1);
+      if (steps[mid].t0 <= t) ((idx = mid), (lo = mid + 1));
       else hi = mid - 1;
     }
     const step = steps[Math.max(0, idx)];
@@ -1279,7 +1504,8 @@
     if (t < u.first || t >= u.last) return;
     const us = unitsAt(p, t);
     if (!us.n) return;
-    const cs = 128, grid = new Map();
+    const cs = 128,
+      grid = new Map();
     for (const l of logos) {
       const i = u.idx.get(l.id);
       if (i != null && u.ta[i] <= t && t < u.to[i] + UNIT_OUT) out(ctx, "unit-duplicate", l.id, "logo and its unit square shown at once");
@@ -1294,19 +1520,20 @@
     }
     if (!grid.size) return;
     for (let j = 0; j < us.n; j++) {
-      const h = us.s[j] / 2, x = us.x[j], y = us.y[j];
+      const h = us.s[j] / 2,
+        x = us.x[j],
+        y = us.y[j];
       for (let a = Math.floor((x - h) / cs); a <= Math.floor((x + h) / cs); a++)
         for (let b = Math.floor((y - h) / cs); b <= Math.floor((y + h) / cs); b++)
-          for (const r of grid.get(a * 4096 + b) || [])
-            if (x + h > r[0] + 0.01 && x - h < r[2] - 0.01 && y + h > r[1] + 0.01 && y - h < r[3] - 0.01)
-              out(ctx, "unit-clear-space", r[4], `square for ${u.ids[us.i[j]]} enters the clear space`);
+          for (const r of grid.get(a * 4096 + b) || []) if (x + h > r[0] + 0.01 && x - h < r[2] - 0.01 && y + h > r[1] + 0.01 && y - h < r[3] - 0.01) out(ctx, "unit-clear-space", r[4], `square for ${u.ids[us.i[j]]} enters the clear space`);
     }
   }
 
   function validate(p, resolved, options = {}) {
     const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
     const o = p.options;
-    const errors = [], warnings = [...(resolved?.warnings || [])];
+    const errors = [],
+      warnings = [...(resolved?.warnings || [])];
     const seen = new Set();
     let frames = 0;
     const out = (ctx, code, id, detail) => {
@@ -1352,20 +1579,25 @@
           }
         for (const [id, r] of full) if (!r.closed && !now.has(id)) r.closed = true;
       }
-      for (const [id, r] of full)
-        if (r.closed && r.end - r.start + dt < floorExp - 0.1 && r.end < p.marks.E)
-          warnings.push(`${id}: visible ${(r.end - r.start + dt).toFixed(2)}s during throughput, below the ${floorExp}s exposure floor`);
+      for (const [id, r] of full) if (r.closed && r.end - r.start + dt < floorExp - 0.1 && r.end < p.marks.E) warnings.push(`${id}: visible ${(r.end - r.start + dt).toFixed(2)}s during throughput, below the ${floorExp}s exposure floor`);
     }
     if (p.units) {
       // every brand ends either as a final logo or as exactly one square
-      const t = p.marks.F - 1e-6, fr = sample(p, t), us = unitsAt(p, t);
-      if (fr.logos.length + us.n !== p.count)
-        errors.push({ code: "unit-count", id: "", phase: "E", t: +t.toFixed(3), detail: `${fr.logos.length} logos + ${us.n} squares != ${p.count} brands` });
+      const t = p.marks.F - 1e-6,
+        fr = sample(p, t),
+        us = unitsAt(p, t);
+      if (fr.logos.length + us.n !== p.count) errors.push({ code: "unit-count", id: "", phase: "E", t: +t.toFixed(3), detail: `${fr.logos.length} logos + ${us.n} squares != ${p.count} brands` });
     }
-    if (p.options.synthetic && !options.labelled && options.labelled !== undefined)
-      errors.push({ code: "synthetic-label", id: "", phase: "", t: 0, detail: "synthetic brands need a visible synthetic-data label" });
-    if (p.options.counter != null)
-      errors.push({ code: "counter", id: "", phase: "", t: 0, detail: "counter is not supported: the slide shows logos only and conveys scale through space and turnover (each brand is one customer)" });
+    if (p.options.synthetic && !options.labelled && options.labelled !== undefined) errors.push({ code: "synthetic-label", id: "", phase: "", t: 0, detail: "synthetic brands need a visible synthetic-data label" });
+    for (const u of p.display?.unfit || [])
+      errors.push({
+        code: "display-fit",
+        id: u.id,
+        phase: "",
+        t: 0,
+        detail: `needs ${Math.ceil(u.need.w)}x${Math.ceil(u.need.h)} CSS px for its minimum size and clear space, the content area is ${Math.floor(u.have.w)}x${Math.floor(u.have.h)} at display scale ${p.display.scale}: hidden`,
+      });
+    if (p.options.counter != null) errors.push({ code: "counter", id: "", phase: "", t: 0, detail: "counter is not supported: the slide shows logos only and conveys scale through space and turnover (each brand is one customer)" });
     return {
       ok: errors.length === 0,
       errors,
@@ -1402,19 +1634,25 @@
       const mark = (x, y, s, k = shape) => {
         const c = s / 2;
         switch (k) {
-          case 0: return `<circle cx="${x + c}" cy="${y + c}" r="${c}"/>`;
-          case 1: return `<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="${s * 0.22}"/>`;
-          case 2: return `<path d="M${x + c} ${y}L${x + s} ${y + s}H${x}Z"/>`;
-          case 3: return `<path d="M${x + c} ${y}L${x + s} ${y + c}L${x + c} ${y + s}L${x} ${y + c}Z"/>`;
-          case 4: return `<circle cx="${x + c}" cy="${y + c}" r="${c}"/><circle cx="${x + c}" cy="${y + c}" r="${c * 0.45}" fill="#fff"/>`;
-          default: return `<path d="M${x + s * 0.25} ${y}H${x + s * 0.75}L${x + s} ${y + c}L${x + s * 0.75} ${y + s}H${x + s * 0.25}L${x} ${y + c}Z"/>`;
+          case 0:
+            return `<circle cx="${x + c}" cy="${y + c}" r="${c}"/>`;
+          case 1:
+            return `<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="${s * 0.22}"/>`;
+          case 2:
+            return `<path d="M${x + c} ${y}L${x + s} ${y + s}H${x}Z"/>`;
+          case 3:
+            return `<path d="M${x + c} ${y}L${x + s} ${y + c}L${x + c} ${y + s}L${x} ${y + c}Z"/>`;
+          case 4:
+            return `<circle cx="${x + c}" cy="${y + c}" r="${c}"/><circle cx="${x + c}" cy="${y + c}" r="${c * 0.45}" fill="#fff"/>`;
+          default:
+            return `<path d="M${x + s * 0.25} ${y}H${x + s * 0.75}L${x + s} ${y + c}L${x + s * 0.75} ${y + s}H${x + s * 0.25}L${x} ${y + c}Z"/>`;
         }
       };
       // Mark-only art (no text): a single shape, an overlapping duo or a row of three, so aspects still vary.
       let vw, vh, body;
-      if (kind === "mark") (vw = 100), (vh = 100), (body = mark(0, 0, 100));
-      else if (kind === "duo") (vw = 160), (vh = 100), (body = mark(0, 0, 100) + `<g fill-opacity="0.55">${mark(60, 0, 100, second)}</g>`);
-      else (vw = 248), (vh = 80), (body = mark(0, 0, 80) + mark(84, 0, 80, second) + mark(168, 0, 80));
+      if (kind === "mark") ((vw = 100), (vh = 100), (body = mark(0, 0, 100)));
+      else if (kind === "duo") ((vw = 160), (vh = 100), (body = mark(0, 0, 100) + `<g fill-opacity="0.55">${mark(60, 0, 100, second)}</g>`));
+      else ((vw = 248), (vh = 80), (body = mark(0, 0, 80) + mark(84, 0, 80, second) + mark(168, 0, 80)));
       const id = `synthetic-${String(i + 1).padStart(4, "0")}-${name.toLowerCase()}`;
       const r = rand();
       const transforms = { status: "verified", scale: "allowed", move: "allowed", opacity: "allowed", clip: "prohibited", rotate: "prohibited", recolor: "prohibited", effects: "prohibited" };
@@ -1439,7 +1677,8 @@
               asset: { kind: "local" },
               approved: "verified",
               background: "verified",
-              colors: { status: "verified", fills: [color] },
+              // white knockouts are part of the synthetic artwork, so its colourway approves them explicitly
+              colors: { status: "verified", fills: /fill="#fff"/.test(body) ? [color, "#FFFFFF"] : [color] },
               aspect: vw / vh,
               minSize: { status: "verified", heightPx: minH },
               clearSpace: { status: "verified", ratio, basis: "height" },
@@ -1500,6 +1739,8 @@
   .bgd-tag { position: absolute; right: 28px; bottom: 18px; font: 500 20px/1 var(--mono, monospace); color: #59636e; background: #f6f8fa;
     border: 1px solid #d1d9e0; border-radius: 6px; padding: 6px 10px; }
   .bgd-tag.draft { right: auto; left: 28px; color: #9a6700; border-color: #d4a72c; background: #fff8c5; }
+  .bgd-tag.fit { bottom: auto; top: 18px; color: #9a6700; border-color: #d4a72c; background: #fff8c5; }
+  .bgd-tag[hidden] { display: none; }
   .bgd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }`;
 
   function ensureCss() {
@@ -1518,7 +1759,20 @@
     const cat = config.catalog || catalog({ upstream: config.upstream, local: config.local, registry: config.registry });
     const opts = { ...config, title: !!(config.title || config.subtitle) };
     const resolved = resolve(config.brands, cat, opts);
-    const p = plan(resolved.brands, opts);
+    // display scale: "auto" (default) measures the rendered stage on entry and after a resize and re-plans when the
+    // conservative plan scale changes, so pixel minima hold on the audience's display; a number pins it. Until measured
+    // (and for the 1920x1080 PDF export) the plan is made at scale 1. Plans are cached per scale (resize back and forth).
+    const autoScale = config.displayScale == null || config.displayScale === "auto";
+    const plans = new Map();
+    const planAt = k => {
+      const q = planScale(k);
+      if (!plans.has(q)) {
+        if (plans.size >= 4) plans.delete(plans.keys().next().value);
+        plans.set(q, plan(resolved.brands, { ...opts, displayScale: q }));
+      }
+      return plans.get(q);
+    };
+    let p = planAt(autoScale ? 1 : config.displayScale);
     // validated on first read (authoring tools, tests): a long plan validates in about a second, so deck load does not wait for it
     let report = null;
     const o = p.options;
@@ -1540,24 +1794,36 @@
     field.className = "bgd-field";
     field.setAttribute("role", "img");
     const names = resolved.brands.map(b => b.name);
-    field.setAttribute("aria-label", `${names.length} logos${o.synthetic ? " (synthetic demonstration data)" : ""}: ${names.slice(0, 24).join(", ")}${names.length > 24 ? ", …" : ""}`);
+    // every brand is named (logos are aria-hidden and rotate): screen readers get the complete list, never a prefix
+    field.setAttribute("aria-label", `${names.length} logos${o.synthetic ? " (synthetic demonstration data)" : ""}${names.length ? ": " + names.join(", ") : ""}`);
     el.appendChild(field);
     if (resolved.brands.length && resolved.brands.every(b => b.allow.move && b.allow.opacity && b.allow.clip)) field.classList.add("bgd-mv");
     // logos only by default: the synthetic-data label lives in the accessible name and notes unless asked on stage
     if (o.synthetic && config.syntheticLabel) el.appendChild(Object.assign(document.createElement("div"), { className: "bgd-tag", textContent: config.syntheticLabel }));
-    if (resolved.brands.some(b => b.draft) || o.compliance === "draft")
-      el.appendChild(Object.assign(document.createElement("div"), { className: "bgd-tag draft", textContent: "Draft: brand compliance not validated" }));
+    if (resolved.brands.some(b => b.draft) || o.compliance === "draft") el.appendChild(Object.assign(document.createElement("div"), { className: "bgd-tag draft", textContent: "Draft: brand compliance not validated" }));
+    // shown only while some brand cannot fit at its pixel minimum on this display (hidden, never shrunk)
+    const fitTag = el.appendChild(Object.assign(document.createElement("div"), { className: "bgd-tag fit", hidden: true }));
+    const showFit = () => {
+      const n = p.display.unfit.length;
+      fitTag.hidden = !n;
+      fitTag.textContent = n ? `${n === p.display.requested ? "All" : n} of ${p.display.requested} logos hidden: display too small for their minimum size` : "";
+      if (n) console.warn(`BrandGrid: ${p.notes.find(x => x.includes("cannot fit")) || `${n} brand(s) cannot fit`}`);
+    };
+    showFit();
     const needsFont = resolved.brands.some(b => b.render.kind === "glyph");
 
     // slot pool: created on first entry, reused forever (no DOM growth across visits)
     const pool = [];
     const slotOf = new Map(); // id -> slot
     let built = false;
-    let cv = null, cx = null, uOrder = null, unitT = NaN;
+    let cv = null,
+      cx = null,
+      uOrder = null,
+      unitT = NaN;
     const ust = {};
     const drawUnits = t => {
       const u = p.units;
-      if (!cx || (unitT === unitT && !unitsChange(u.spans, unitT, t) && (unitT < u.first) === (t < u.first) && (unitT < u.last) === (t < u.last))) return;
+      if (!cx || (unitT === unitT && !unitsChange(u.spans, unitT, t) && unitT < u.first === t < u.first && unitT < u.last === t < u.last)) return;
       unitT = t;
       cx.clearRect(0, 0, cv.width, cv.height);
       if (t < u.first || t >= u.last) return;
@@ -1565,7 +1831,7 @@
       for (let j = 0; j < uOrder.length; j++) {
         const i = uOrder[j];
         if (!unitState(u, i, t, ust)) continue;
-        if (u.col[i] !== col) (col = u.col[i]), (cx.fillStyle = u.colors[col]);
+        if (u.col[i] !== col) ((col = u.col[i]), (cx.fillStyle = u.colors[col]));
         cx.globalAlpha = ust.a;
         cx.fillRect(ust.x - ust.s / 2, ust.y - ust.s / 2, ust.s, ust.s);
       }
@@ -1575,6 +1841,10 @@
       if (built) return;
       built = true;
       ensureCss();
+      if (autoScale && !listening && typeof root.addEventListener === "function") {
+        listening = true;
+        root.addEventListener("resize", () => (dirty = true));
+      }
       if (p.units) {
         // unit squares (one per brand beyond the logos on stage): a single canvas under the logos, redrawn only
         // while some square changes
@@ -1608,18 +1878,23 @@
       e.classList.toggle("nf", !b.allow.opacity);
       e.setAttribute("aria-hidden", "true");
       const r = b.render;
-      if (r.kind === "svg") e.innerHTML = r.markup;
-      else if (r.kind === "img") {
+      if (r.kind === "svg" || r.kind === "img") {
+        // third-party SVG is never parsed into the document: an <img> renders it with scripting and external loads disabled
         e.innerHTML = "";
         const img = document.createElement("img");
         img.alt = "";
         img.decoding = "async";
         img.draggable = false;
-        img.src = r.src;
-        img.onload = () => {
-          const a = img.naturalWidth / img.naturalHeight;
-          if (img.naturalHeight && Math.abs(a - b.aspect) / b.aspect > 0.02) console.warn(`BrandGrid: ${b.id} artwork aspect ${a.toFixed(3)} differs from its declared ${b.aspect.toFixed(3)}`);
-        };
+        if (r.kind === "svg") {
+          const markup = /^\s*(?:<\?xml[^>]*>\s*)?<svg\b[^>]*\sxmlns\s*=/i.test(r.markup) ? r.markup : String(r.markup).replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+          img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(markup);
+        } else {
+          img.src = r.src;
+          img.onload = () => {
+            const a = img.naturalWidth / img.naturalHeight;
+            if (img.naturalHeight && Math.abs(a - b.aspect) / b.aspect > 0.02) console.warn(`BrandGrid: ${b.id} artwork aspect ${a.toFixed(3)} differs from its declared ${b.aspect.toFixed(3)}`);
+          };
+        }
         e.appendChild(img);
       } else {
         const [x0, y0, x1, y1] = r.box;
@@ -1638,7 +1913,7 @@
         if (s.id && !live.has(s.id)) {
           slotOf.delete(s.id);
           s.id = null;
-          if (s.op !== "0") (s.el.style.opacity = "0"), (s.el.style.visibility = "hidden"), (s.op = "0");
+          if (s.op !== "0") ((s.el.style.opacity = "0"), (s.el.style.visibility = "hidden"), (s.op = "0"));
         }
       for (const l of fr.logos) {
         let s = slotOf.get(l.id);
@@ -1650,7 +1925,7 @@
           s.el.setAttribute("aria-label", p.byId.get(l.id).name);
         }
         const tf = `translate(${l.x.toFixed(2)}px,${l.y.toFixed(2)}px) scale(${(l.h / 100).toFixed(4)})`;
-        if (tf !== s.tf) (s.el.style.transform = tf), (s.tf = tf);
+        if (tf !== s.tf) ((s.el.style.transform = tf), (s.tf = tf));
         const op = l.opacity >= 1 ? "1" : l.opacity.toFixed(3);
         if (op !== s.op) {
           if (s.op === "0" || s.op === "") s.el.style.visibility = "visible";
@@ -1660,7 +1935,9 @@
       }
     };
     // state: origin is the slide-clock time (ms) of timeline 0; limit stops autoplay at the final reveal until Next
-    let origin = 0, limit = p.marks.F, departing = false;
+    let origin = 0,
+      limit = p.marks.F,
+      departing = false;
     const at = (local, t = now()) => {
       origin = t - local * 1000;
     };
@@ -1671,9 +1948,59 @@
       at(p.marks.E + (p.marks.F - p.marks.E) * 0.999);
       render(p.marks.F - 1e-6);
     };
+    // adopt the plan for the measured display scale; true when it changed (the DOM pool is rebuilt for it)
+    let dirty = false,
+      listening = false;
+    const adopt = () => {
+      dirty = false;
+      if (!autoScale) return false;
+      const m = measureScale(el, p.frame.W, p.frame.H);
+      if (m == null || planScale(m) === p.display.scale) return false;
+      p = planAt(m);
+      report = null;
+      showFit();
+      if (built) {
+        for (const sl of pool) sl.el.remove?.();
+        pool.length = 0;
+        slotOf.clear();
+        cv?.remove?.();
+        cv = cx = uOrder = null;
+        built = false;
+        build();
+      }
+      lastT = NaN;
+      unitT = NaN;
+      return true;
+    };
+    // after a resize mid-slide: keep the phase (playing, final hold, departure) on the new timeline
+    const rescale = () => {
+      const was = local(now()),
+        oldE = p.marks.E,
+        oldF = p.marks.F;
+      if (!adopt()) return;
+      if (departing) {
+        limit = p.marks.end;
+        at(p.marks.F + Math.max(0, was - oldF));
+      } else if (reduced() || was >= oldF - 1e-3) showFinal();
+      else {
+        limit = p.marks.F;
+        at(was >= oldE ? Math.min(p.marks.E + (was - oldE), p.marks.F) : Math.min(was, p.marks.E));
+      }
+    };
     const s = {
       el,
-      plan: p,
+      get plan() {
+        return p;
+      },
+      /** CSS px per stage unit the current plan is compliant at (and at every larger scale) */
+      get displayScale() {
+        return p.display.scale;
+      },
+      /** A plan compliant when drawn at display scale k (exports, recordings at a chosen width): the current plan when
+       * it already is, else one planned for k. */
+      planFor(k) {
+        return planScale(k) >= p.display.scale ? p : planAt(k);
+      },
       get report() {
         return (report ??= validate(p, resolved, { labelled: true }));
       },
@@ -1681,6 +2008,7 @@
       notes: config.notes,
       group: config.group,
       enter(dir) {
+        adopt();
         build();
         lastT = NaN;
         unitT = NaN;
@@ -1690,6 +2018,7 @@
         else at(0);
       },
       tick(t) {
+        if (dirty) rescale();
         if (reduced()) {
           if (!departing && lastT !== p.marks.F - 1e-6) showFinal();
           return;
@@ -1697,6 +2026,7 @@
         render(local(t));
       },
       onNext() {
+        if (dirty) rescale();
         const l = local(now());
         if (departing) return false;
         if (l < p.marks.E) {
@@ -1710,18 +2040,28 @@
         return true;
       },
       onPrev() {
+        if (dirty) rescale();
         const l = local(now());
         if (departing) {
           showFinal();
           return true;
         }
+        // nothing to replay (reduced motion shows only the final frame; an empty plan has no timeline): let Prev navigate
+        if (reduced() || !(p.marks.E > 0)) return false;
         if (l >= p.marks.E || l > 0.6) {
           lastT = NaN;
-          if (reduced()) showFinal();
-          else at(0);
+          at(0);
           return true;
         }
         return false;
+      },
+      /** ms until autoplay pauses (the final reveal, or the end of a departure): recordings wait for it, Next still skips */
+      pending() {
+        if (reduced()) return 0;
+        // a resize not yet ticked swaps the timeline: measure against the plan the next frame will draw
+        if (dirty) rescale();
+        const l = local(now());
+        return Math.max(0, ((departing ? p.marks.end : p.marks.F) - l) * 1000);
       },
       still() {
         build();
@@ -1743,21 +2083,23 @@
    * Band theme for Brand Grid rows, after the concept slides' conceptTheme (The factory mindset): a light, gridless,
    * glow-free band, but pure white so the whole viewport (letterbox included) is #FFFFFF. Give each Brand Grid slide
    * its own `group`, list it in `solo` (a header-less row) and set `themes[group] = CracktroBrandGrid.theme()`.
+   * The white, gridless, glow-free keys are mandatory: overrides cannot change them, `fixed` keeps skins from
+   * overriding them and `snap` makes the runtime jump the background to white instead of easing toward it.
    */
+  const THEME_FIXED = ["light", "base", "grid", "pattern", "glow"];
   function theme(o = {}) {
+    const required = { light: true, base: [255, 255, 255], grid: [255, 255, 255, 0, 0], pattern: "none", glow: 0 };
     return {
-      light: true,
-      base: [255, 255, 255],
       pal: ["#000000", "#000000", "#000000", "#000000"],
-      grid: [255, 255, 255, 0, 0],
-      pattern: "none",
-      glow: 0,
       drift: 0,
       ang: 0,
       cell: 32,
       accent: ["#0969da", "#0550ae", "#ddf4ff", "#0969da"],
       prog: [0],
       ...o,
+      ...required,
+      fixed: [...new Set([...THEME_FIXED, ...(Array.isArray(o.fixed) ? o.fixed : [])])],
+      snap: true,
     };
   }
 
@@ -1781,6 +2123,8 @@
     slide,
     contrast,
     easing,
+    planScale,
+    measureScale,
     _internal: { fitHeight, minBox, clearOf, gridFor, checkFrame, checkUnits, unitSpans, unitsChange },
   };
 });

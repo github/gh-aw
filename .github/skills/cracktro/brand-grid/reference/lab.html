@@ -126,7 +126,8 @@
           return images.get(b.id);
         };
         const painter = async width => {
-          const p = s.plan, c = s.el.ownerDocument.createElement("canvas");
+          // a recording narrower than the live display gets a plan compliant at its own scale (pixel minima)
+          const p = s.planFor(width / 1920), c = s.el.ownerDocument.createElement("canvas");
           c.width = width;
           c.height = Math.round((width * 9) / 16);
           const k = width / 1920, g = c.getContext("2d");
@@ -151,6 +152,10 @@
               g.drawImage(img, l.x, l.y, l.w, l.h);
             }
             g.globalAlpha = 1;
+            g.fillStyle = "#333";
+            g.font = "24px sans-serif";
+            g.textAlign = "right";
+            g.fillText("Synthetic demonstration data", 1872, 1040);
           };
           return { p, c, draw };
         };

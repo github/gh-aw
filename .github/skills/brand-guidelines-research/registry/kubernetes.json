@@ -44,7 +44,7 @@
       "asset": {
         "kind": "simple-icons"
       },
-      "approved": "verified",
+      "approved": "unknown",
       "background": "unknown",
       "colors": {
         "status": "unknown",
@@ -91,7 +91,7 @@
       "asset": {
         "kind": "simple-icons"
       },
-      "approved": "verified",
+      "approved": "unknown",
       "background": "unknown",
       "colors": {
         "status": "unknown",
@@ -209,6 +209,11 @@
       "field": "variants[1].transforms.status",
       "kind": "ambiguous",
       "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[*].approved",
+      "kind": "missing",
+      "detail": "No official source shows the simple-icons glyph as approved artwork, so approval is unknown until the exact artwork is matched."
     }
   ]
 }

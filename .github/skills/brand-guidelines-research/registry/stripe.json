@@ -2,7 +2,7 @@
   "$schema": "../schema.json",
   "id": "stripe",
   "name": "Stripe",
-  "status": "unknown",
+  "status": "restricted",
   "verified": "2026-12-05",
   "revalidateDays": 180,
   "sources": [
@@ -26,8 +26,16 @@
       "asset": {
         "kind": "simple-icons"
       },
-      "approved": "verified",
+      "approved": "unknown",
       "background": "verified",
+      "evidence": {
+        "background": [
+          {
+            "source": 0,
+            "quote": "Use slate and blurple on light backgrounds"
+          }
+        ]
+      },
       "colors": {
         "status": "unknown",
         "evidence": [
@@ -77,8 +85,16 @@
       "asset": {
         "kind": "simple-icons"
       },
-      "approved": "verified",
+      "approved": "unknown",
       "background": "verified",
+      "evidence": {
+        "background": [
+          {
+            "source": 0,
+            "quote": "Use slate and blurple on light backgrounds"
+          }
+        ]
+      },
       "colors": {
         "status": "unknown",
         "evidence": [
@@ -118,7 +134,7 @@
   "usage": {
     "status": "restricted",
     "commercialUse": "permission-required",
-    "customerShowcase": "allowed",
+    "customerShowcase": "unknown",
     "endorsement": "prohibited",
     "permission": "Stripe trademarks team by email, for uses beyond noting that you are a Stripe user",
     "evidence": [
@@ -173,7 +189,7 @@
     {
       "field": "variants[*].asset",
       "kind": "missing",
-      "detail": "Glyph match to the simple-icons path was not verified. Simple-icons shows the 'S' glyph, which is a different mark from the official wordmark."
+      "detail": "Glyph match to the simple-icons path was not verified. Simple-icons shows the 'S' glyph, which is a different mark from the official wordmark, so approval stays unknown until the exact artwork is matched to an official source."
     },
     {
       "field": "variants[0].colors.status",
@@ -194,6 +210,11 @@
       "field": "variants[1].transforms.status",
       "kind": "ambiguous",
       "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "usage",
+      "kind": "restricted",
+      "detail": "The Marks Usage Terms require permission for uses beyond a Stripe user mentioning its connection with Stripe. Presenting Stripe as a customer or user of another product is not addressed, so customerShowcase is unknown and the brand stays out of public showcases until permission is recorded."
     }
   ]
 }

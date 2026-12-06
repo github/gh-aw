@@ -18,6 +18,8 @@ declare namespace CracktroDeck {
     tick?(time: number): void;
     onNext?(): boolean | void;
     onPrev?(): boolean | void;
+    /** Milliseconds until the slide's timed steps reach their next pause (0 when idle); a video recording waits for it before each automatic onNext, while manual Next still skips. */
+    pending?(): number;
     onKey?(event: KeyboardEvent): boolean | void;
     /** Shows a looping or clock-driven slide's finished frame for a still (PDF export), its tick paused until it leaves; without it the clock runs a minute ahead. */
     still?(): void;
@@ -52,6 +54,10 @@ declare namespace CracktroDeck {
     drift?: number;
     /** Red-wash stops [inner, mid, outer, shade?, edge?]: inner/mid/outer #rrggbb (else the default red wash is kept); shade and edge #rrggbb[aa], defaulting to mid and outer with alpha. */
     wash?: string[];
+    /** Keys skins cannot override for this band (e.g. Brand Grid's mandatory white, gridless base). */
+    fixed?: (keyof Theme)[];
+    /** Jump the background to this band's base instead of easing toward it. */
+    snap?: boolean;
   }
 
   /** One @font-face rule; `src` is a URL, or raw CSS when it contains url(...) or local(...). */
@@ -961,6 +967,8 @@ declare namespace CracktroDeck.BrandGrid {
     /** Shown with draft fallbacks (draft compliance only). */
     draft: boolean;
     issues: string[];
+    /** Original pixel minima (CSS px), kept when a plan converts minH and clear.minPx to stage units at its display scale. */
+    px?: { minH: number; clearMinPx: number };
   }
 
   interface Resolved {
@@ -1021,6 +1029,8 @@ declare namespace CracktroDeck.BrandGrid {
   /** Layout and choreography options (all optional; seconds for timing, stage px for sizes). */
   interface Options {
     stage?: { width: number; height: number };
+    /** CSS px per stage unit the plan must stay compliant at (pixel minima are converted to stage units); default 1. */
+    displayScale?: number;
     margin?: number;
     titleBand?: number;
     labelBand?: number;
@@ -1060,7 +1070,7 @@ declare namespace CracktroDeck.BrandGrid {
   }
 
   interface Plan {
-    mode: Mode;
+    mode: ModeId;
     /** Phase start times in seconds: A recognition, B expansion, C saturation, D throughput, E final reveal, F departure. */
     marks: { A: number; B: number; C?: number; D?: number; E: number; F: number; conclude: number; end: number };
     /** Most logos present at once (the slide's DOM slot count). */
@@ -1080,6 +1090,16 @@ declare namespace CracktroDeck.BrandGrid {
     };
     /** Unit square timeline (struct of typed arrays); read it with unitsAt. */
     units?: { n: number; ids: string[]; colors: string[]; col: Uint16Array; first: number; last: number };
+    /** Display scale the plan is compliant at; `unfit` brands cannot meet their pixel minima there and are hidden (each a `display-fit` error). */
+    display: {
+      /** Conservative (floored) plan scale, CSS px per stage unit. */
+      scale: number;
+      /** The scale asked for (options.displayScale). */
+      requested: number;
+      unfit: { id: string; need: { w: number; h: number }; have: { w: number; h: number } }[];
+      /** False when some brand is unfit. */
+      fits: boolean;
+    };
     [k: string]: unknown;
   }
 
@@ -1090,6 +1110,7 @@ declare namespace CracktroDeck.BrandGrid {
   }
 
   interface Finding {
+    /** e.g. `clear-space`, `unit-clear-space`, `unit-duplicate`, or `display-fit` (a brand's minimum size and clear space, in CSS px, cannot fit the content area at the plan's display scale, so it is hidden). */
     code: string;
     id: string;
     phase: string;
@@ -1111,7 +1132,9 @@ declare namespace CracktroDeck.BrandGrid {
     scope: string;
   }
 
-  interface SlideConfig extends Options {
+  interface SlideConfig extends Omit<Options, "displayScale"> {
+    /** "auto" (default) measures the rendered stage on entry and after a resize and re-plans for it; a number pins the scale. */
+    displayScale?: number | "auto";
     brands: (string | { id: string; variant?: string })[];
     catalog?: Catalog;
     upstream?: unknown;
@@ -1128,7 +1151,12 @@ declare namespace CracktroDeck.BrandGrid {
   }
 
   interface BrandSlide extends Slide {
-    plan: Plan;
+    /** The current plan (replaced when the measured display scale changes). */
+    readonly plan: Plan;
+    /** CSS px per stage unit the current plan is compliant at (and at every larger scale). */
+    readonly displayScale: number;
+    /** A plan compliant when drawn at display scale k (exports, recordings at a chosen width). */
+    planFor(k: number): Plan;
     resolved: Resolved;
     /** Validation of sampled frames (computed on first read). */
     readonly report: Report;
@@ -1160,6 +1188,10 @@ declare namespace CracktroDeck.BrandGrid {
     /** WCAG contrast ratio of a colour on white. */
     contrast(hex: string): number;
     easing(name: Options["easing"]): (x: number) => number;
+    /** Conservative plan scale for a display scale: at most 1, floored to 1/40 steps below it; 1 for invalid input. */
+    planScale(k: unknown): number;
+    /** CSS px per stage unit at which el renders a W x H stage (viewport and devicePixelRatio below 1 included); null before layout. */
+    measureScale(el: Element, W?: number, H?: number): number | null;
   }
 }
 

@@ -2708,10 +2708,13 @@
     })();
     const THEME = {};
     const GROUPS = [...new Set(slides.map(s => s.group))];
-    // DEFAULT_THEME < config.themes[g] < skin.band < skin.dark or skin.light (by the band's own light flag) < skin.bands[g]
+    // DEFAULT_THEME < config.themes[g] < skin.band < skin.dark or skin.light (by the band's own light flag) < skin.bands[g];
+    // a band's own `fixed` keys (e.g. Brand Grid's mandatory white, gridless base) win over every skin layer
     const resolveTheme = (g, sk = SKINS[skin]) => {
       const base = { ...DEFAULT_THEME, ...config.themes?.[g] };
-      return { ...base, ...sk?.band, ...(base.light ? sk?.light : sk?.dark), ...sk?.bands?.[g], light: base.light };
+      const th = { ...base, ...sk?.band, ...(base.light ? sk?.light : sk?.dark), ...sk?.bands?.[g], light: base.light };
+      for (const k of Array.isArray(base.fixed) ? base.fixed : []) if (k in base) th[k] = base[k];
+      return th;
     };
     const buildThemes = () => GROUPS.forEach(g => (THEME[g] = resolveTheme(g)));
     buildThemes();
@@ -6215,14 +6218,7 @@
       shrAsEmbed = shrMode("embed"),
       shrAsPdf = shrMode("pdf"),
       shrAsVideo = shrMode("video"),
-      shrSeg = h(
-        "div",
-        { class: "shr-seg", role: "radiogroup", "aria-label": "Share as" },
-        h("label", {}, shrAsLink, "Link"),
-        h("label", {}, shrAsEmbed, "Embed"),
-        h("label", {}, shrAsPdf, "PDF"),
-        h("label", {}, shrAsVideo, "Video")
-      );
+      shrSeg = h("div", { class: "shr-seg", role: "radiogroup", "aria-label": "Share as" }, h("label", {}, shrAsLink, "Link"), h("label", {}, shrAsEmbed, "Embed"), h("label", {}, shrAsPdf, "PDF"), h("label", {}, shrAsVideo, "Video"));
     const shrTour = h("select", { class: "shr-sel", id: "shr-tour", onchange: () => (pdfOff.clear(), shrPaint()) });
     const shrLink = h("input", { type: "text", class: "shr-in", readOnly: true, "aria-label": "Link to share", onfocus: e => e.target.select() });
     const shrCopyBtn = (field, text) => {
@@ -6316,7 +6312,15 @@
       shrVidOpts = h("div", { class: "shr-g" }, ...(config.sound ? [vidSound.el] : []), vidCc.el, vidVoice.el, ...(MIC_OK ? [vidMic.el] : [])),
       shrMic = h(
         "select",
-        { class: "shr-sel", id: "shr-mic", onchange: () => { try { localStorage.setItem(MIC_KEY, shrMic.value); } catch {} } },
+        {
+          class: "shr-sel",
+          id: "shr-mic",
+          onchange: () => {
+            try {
+              localStorage.setItem(MIC_KEY, shrMic.value);
+            } catch {}
+          },
+        },
         h("option", { value: "" }, "Default microphone")
       ),
       shrMicRow = h("label", { class: "shr-tl", for: "shr-mic" }, "Mic", shrMic),
@@ -6769,16 +6773,22 @@
         if (!ask) return;
         vidMic.input.checked = false;
         shrPaint();
-        pdfSay(
-          e?.name === "NotAllowedError" ? "Microphone blocked: allow it in this site's browser settings to narrate the video." : `No microphone available: ${e?.message || e}`,
-          true
-        );
+        pdfSay(e?.name === "NotAllowedError" ? "Microphone blocked: allow it in this site's browser settings to narrate the video." : `No microphone available: ${e?.message || e}`, true);
       } finally {
         for (const t of probe?.getTracks() || []) t.stop();
       }
     }
     let vidStepS = 2.5;
     const VID_IN_MS = 900; // a slide's entrance transition
+    // A timed slide's steps (pending(), ms until its next pause) play out in full, however long the plan: the only
+    // bound is the time it first reports plus a little slack, so a slide whose clock never advances cannot hang the recording.
+    const VID_SETTLE_SLACK_MS = 5000;
+    const vidSettle = async (pending, wait, stopped, clock = () => performance.now()) => {
+      const ms0 = +pending() || 0;
+      if (!(ms0 > 0) || !Number.isFinite(ms0)) return;
+      const end = clock() + ms0 + VID_SETTLE_SLACK_MS;
+      for (let ms = ms0; !stopped() && ms > 0 && Number.isFinite(ms) && clock() < end; ms = +pending() || 0) await wait(Math.min(ms, 1000, end - clock()));
+    };
     // a slide's least airtime after it enters: one pace, or its captions' dwell or recorded voice when they run longer
     const vidHold = (n, cc, voice) => {
       const v = voice && voiceClip(n) ? +(VT.slides[slides[n].id]?.[1] || 0) * 1000 : 0;
@@ -6881,7 +6891,12 @@
           try {
             mic = await navigator.mediaDevices.getUserMedia({ audio: { ...(micId ? { deviceId: { exact: micId } } : {}), echoCancellation: true, noiseSuppression: true } });
           } catch (e) {
-            throw Object.assign(new Error(`Recording cancelled: ${e?.name === "NotAllowedError" ? "the microphone was not allowed" : e?.name === "OverconstrainedError" || e?.name === "NotFoundError" ? "the chosen microphone is not connected" : `the microphone failed (${e?.message || e})`}.`), { name: "VidMic" });
+            throw Object.assign(
+              new Error(
+                `Recording cancelled: ${e?.name === "NotAllowedError" ? "the microphone was not allowed" : e?.name === "OverconstrainedError" || e?.name === "NotFoundError" ? "the chosen microphone is not connected" : `the microphone failed (${e?.message || e})`}.`
+              ),
+              { name: "VidMic" }
+            );
           }
           const tab = stream.getAudioTracks();
           if (tab.length) {
@@ -6934,10 +6949,19 @@
           await reach(n);
           const at = performance.now();
           await wait(VID_IN_MS + STEP);
+          // a timed slide (pending) plays its timeline out before each automatic step; manual Next still skips it
+          const settle = () =>
+            vidSettle(
+              () => slides[cur].pending?.() ?? 0,
+              wait,
+              () => run.stop
+            );
+          await settle();
           for (let k = 0; k < 60 && !run.stop && slides[cur].onNext?.(); k++) {
             sfx.touch?.();
             sfx.step?.(1);
             await wait(STEP);
+            await settle();
           }
           // hold until the captions have aired and the voice has finished
           if (capOn) await wait(at + capDwell(cur) - performance.now());
@@ -7507,8 +7531,9 @@
         th = THEME[cs.group],
         target = th.pal.map(hex),
         bgt = bgOf(th);
-      // light <-> dark swaps the base quickly so text never sits on the wrong background for long
-      const SNAP = REDUCED || pdfBusy;
+      // light <-> dark swaps the base quickly so text never sits on the wrong background for long; a `snap` band
+      // (Brand Grid's pure white) jumps straight to its base so the letterbox never eases in behind it
+      const SNAP = REDUCED || pdfBusy || !!th.snap;
       bgv = SNAP ? bgt : bgv.map((v, i) => v + (bgt[i] - v) * (i < 3 && Math.abs(bgt[0] - bgv[0]) > 90 ? 0.07 : 0.04));
       colors = SNAP ? target : colors.map((c, i) => c.map((v, k) => v + (target[i][k] - v) * 0.03));
 

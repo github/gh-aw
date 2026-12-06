@@ -13,7 +13,7 @@ Research and maintain machine-readable brand compliance records for any Cracktro
 - Never assume unrestricted use. A rule the guidelines do not address is `unknown`; the validator treats it as prohibited.
 - A simple-icons glyph is a catalog rendering, not an approved logo variant. Approve it (`approved: verified`) only when an official source shows the same artwork.
 - Use only official sources for verified values: the owner's brand portal, guidelines PDF, trademark policy, press kit or asset repository. Third-party catalogs (simple-icons, Wikipedia, logo sites) may locate assets but never verify a rule (`official: false`).
-- Quote or closely paraphrase the source for every verified value (`evidence`: source index + quote). No evidence, no `verified`.
+- Quote or closely paraphrase the source for every verified value (`evidence`: source index + quote). No evidence, no `verified`. Each verified block, including a variant's `approved` and `background` (`variant.evidence.approved` / `.background`), must cite an official source itself; an official citation elsewhere in the record does not count.
 - Record conflicts (`conflicting`), unclear wording (`ambiguous`) and gaps (`missing`) as issues. Surface them to the author; never resolve them by guessing.
 - Record no personal contact data. `usage.permission` names a team or a process, not a person or address.
 
@@ -36,7 +36,7 @@ Research incrementally: only the brands the deck needs, reusing existing records
    - `colors.fills`: approved hex fills on white (uppercase `#RRGGBB`); empty for full-colour artwork that must not be recoloured.
    - `aspect` (width / height) when stated or measurable from the approved artwork.
    - `transforms`: scale, move, opacity, clip, rotate, recolor, effects as `allowed`, `prohibited` or `unknown`. "Do not alter the logo" prohibits recolor and effects; it does not by itself permit or forbid animation.
-4. Research usage: commercial use, showing the logo as a customer or user (`customerShowcase`), implied endorsement, and who grants permission. Any "permission required" makes `usage.status` `restricted`.
+4. Research usage: commercial use, showing the logo as a customer or user (`customerShowcase`), implied endorsement, and who grants permission. Any "permission required" or "prohibited" makes `usage.status` `restricted`, and restricted usage makes the record `restricted` whatever its variants say. An allowance for a brand's own users to mention it is not a customer-showcase allowance; record `customerShowcase` `unknown` unless a source addresses that use.
 5. Set states: block `status` is `verified` only when every value it carries is sourced; a block with any `unknown` rule is `unknown`. The record `status` is:
    - `verified`: one variant has approval, background, minSize, clearSpace, colors and transforms all verified, and usage is not restricted;
    - `restricted`: a source prohibits or conditions this use (add an issue of kind `restricted`);

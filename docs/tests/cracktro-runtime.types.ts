@@ -134,3 +134,25 @@ const conceptTheme: CracktroDeck.Theme = aw.conceptTheme({ ang: Math.PI / 8, mus
 void [concept, conceptTheme];
 // @ts-expect-error a concept layout is split or center
 aw.concept({ group: "g", kicker: "K", problem: "P", answer: "A", layout: "grid" });
+declare const bgPlan: CracktroDeck.BrandGrid.Plan;
+const bgMode: CracktroDeck.BrandGrid.ModeId = bgPlan.mode;
+void (bgPlan.mode === "wall");
+// @ts-expect-error plan.mode is a ModeId string, not a Mode object
+void bgPlan.mode.id;
+const bgTheme: CracktroDeck.Theme = { ...conceptTheme, fixed: ["base", "glow"], snap: true };
+const bgPending: number | undefined = concept.pending?.();
+void [bgMode, bgTheme, bgPending];
+declare const bgApi: CracktroDeck.BrandGrid.API;
+declare const bgSlide: CracktroDeck.BrandGrid.BrandSlide;
+const bgDisplay: { scale: number; fits: boolean } = bgPlan.display;
+const bgUnfit: number = bgPlan.display.unfit[0].need.w + bgPlan.display.unfit[0].have.h + bgPlan.display.requested;
+const bgK: number = bgApi.planScale("x") + bgSlide.displayScale + bgSlide.planFor(0.5).display.scale;
+const bgM: number | null = bgApi.measureScale(document.body, 1920, 1080);
+const bgCfg: CracktroDeck.BrandGrid.SlideConfig = { brands: ["a"], displayScale: "auto" };
+const bgOpt: CracktroDeck.BrandGrid.Options = { displayScale: 0.5 };
+const bgPx: number | undefined = bgPlan.byId.get("a")?.px?.clearMinPx;
+// @ts-expect-error Options.displayScale is a number; "auto" belongs to SlideConfig
+const bgBad: CracktroDeck.BrandGrid.Options = { displayScale: "auto" };
+// @ts-expect-error BrandSlide.plan is readonly
+bgSlide.plan = bgPlan;
+void [bgDisplay, bgUnfit, bgK, bgM, bgCfg, bgOpt, bgPx, bgBad];

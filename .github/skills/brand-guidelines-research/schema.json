@@ -106,10 +106,19 @@
           ]
         },
         "approved": {
-          "description": "verified: the brand's guidelines approve this artwork (for the glyph: the official mark matches it). unknown: not confirmed. restricted: not approved.",
+          "description": "verified: an official source approves this exact artwork (for the glyph: the official mark matches it), cited in evidence.approved. unknown: not confirmed. restricted: not approved.",
           "$ref": "#/$defs/state"
         },
         "background": { "description": "Whether the variant is approved on white.", "$ref": "#/$defs/state" },
+        "evidence": {
+          "description": "Official citations for the approved and background decisions; required when either is verified.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "approved": { "$ref": "#/$defs/evidence" },
+            "background": { "$ref": "#/$defs/evidence" }
+          }
+        },
         "colors": {
           "type": "object",
           "additionalProperties": false,

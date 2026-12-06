@@ -2,7 +2,7 @@
   "$schema": "../schema.json",
   "id": "dropbox",
   "name": "Dropbox",
-  "status": "unknown",
+  "status": "restricted",
   "verified": "2026-12-05",
   "revalidateDays": 180,
   "sources": [
@@ -68,9 +68,9 @@
   "usage": {
     "status": "restricted",
     "commercialUse": "permission-required",
-    "customerShowcase": "allowed",
+    "customerShowcase": "unknown",
     "endorsement": "prohibited",
-    "permission": "Brand team, by email (brand@dropbox.com); check in first for commercial use",
+    "permission": "Dropbox brand team; check in before commercial or product use, as the branding guidelines ask",
     "evidence": [
       {
         "source": 0,
@@ -115,6 +115,11 @@
       "field": "variants[0].transforms.status",
       "kind": "ambiguous",
       "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "usage",
+      "kind": "restricted",
+      "detail": "Commercial and product use needs a check-in with Dropbox first. The customer allowance covers a Dropbox user linking to Dropbox's site, not presenting Dropbox as a customer of another product, so customerShowcase is unknown."
     }
   ]
 }

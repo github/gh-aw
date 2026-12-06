@@ -7,15 +7,22 @@
   const BG = window.CracktroBrandGrid;
   const { h } = window.CracktroDeck;
   const POOL = BG.synthetic(5000, { seed: 42 });
+  // Inline SVG (rendered through an <img>, never parsed into the page) so strict mode can audit every painted colour:
+  // the root paints nothing and each shape sets its own colour; the white knockout stroke is an approved colour.
   const OVERRIDE = {
     ...POOL[0],
-    svg: undefined,
-    src: "assets/synthetic-override.svg",
+    svg:
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 100" width="100%" height="100%" fill="none" aria-hidden="true">' +
+      '<rect x="0" y="10" width="80" height="80" rx="18" fill="#0969DA"/>' +
+      '<path d="M20 50h40M40 30v40" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round"/>' +
+      '<path d="M110 20l30 30-30 30M160 20l30 30-30 30M210 20l30 30-30 30" stroke="#0969DA" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>' +
+      "</svg>",
+    src: undefined,
     aspect: 2.6,
     name: "Override mark (synthetic, local SVG override)",
   };
   // the local artwork has its own aspect, so its (synthetic) registry variant is re-declared to match
-  OVERRIDE.meta = { ...POOL[0].meta, variants: [{ ...POOL[0].meta.variants[0], aspect: 2.6, colors: { status: "verified", fills: ["#0969da"] } }] };
+  OVERRIDE.meta = { ...POOL[0].meta, variants: [{ ...POOL[0].meta.variants[0], aspect: 2.6, colors: { status: "verified", fills: ["#0969DA", "#FFFFFF"] } }] };
   OVERRIDE.fill = "#0969da";
   const make = (n, extra = {}) => {
     const local = extra.local || POOL;
@@ -94,5 +101,11 @@
   });
   // Validation reports for the author (and the visual tests): every slide must validate.
   // Lazy: validating a 5,000-brand plan costs about 1 s, so it runs only when read.
-  Object.defineProperty(window, "BrandGridReports", { configurable: true, get: () => slides.filter(s => s.plan).map(s => ({ title: s.label, ok: s.report.ok, errors: s.report.errors.length, mode: s.plan.mode, capacity: s.plan.capacity.capacity, planMs: s.plan.planMs, validateMs: s.report.stats.ms, duration: s.plan.duration })) });
+  Object.defineProperty(window, "BrandGridReports", {
+    configurable: true,
+    get: () =>
+      slides
+        .filter(s => s.plan)
+        .map(s => ({ title: s.label, ok: s.report.ok, errors: s.report.errors.length, mode: s.plan.mode, capacity: s.plan.capacity.capacity, planMs: s.plan.planMs, validateMs: s.report.stats.ms, duration: s.plan.duration })),
+  });
 })();
