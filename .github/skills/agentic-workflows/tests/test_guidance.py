@@ -354,6 +354,25 @@ class GuidanceTests(unittest.TestCase):
         self.assertIn("do not expose a milestone list/read operation", mcp_tools)
         self.assertIn("report milestone data unavailable", mcp_tools)
 
+        trigger_details = normalized(
+            (ROOT / ".github/aw/create-agentic-workflow-trigger-details.md").read_text()
+        )
+        for required in (
+            "an `issues: read` token",
+            "actions/github-script",
+            "github.paginate(github.rest.issues.listMilestones",
+            "github.rest.issues.listMilestones",
+            "each milestone's `due_on` value",
+            "do not infer them",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, trigger_details)
+
+        safe_outputs = (ROOT / ".github/aw/safe-outputs.md").read_bytes()[:8000].decode("utf-8")
+        self.assertIn("safe-outputs-content.md#create-pull-request-review-comment", safe_outputs)
+        content = (ROOT / ".github/aw/safe-outputs-content.md").read_text()
+        self.assertIn("- `create-pull-request-review-comment:`", content)
+
     def test_workflow_guidance_covers_deterministic_checks_outputs_and_pr_diffs(self):
         patterns = normalized((ROOT / ".github/aw/workflow-patterns.md").read_text())
         self.assertIn("Prefer `steps:` for fixed checks such as status probes, deterministic diffs, or policy tests", patterns)
