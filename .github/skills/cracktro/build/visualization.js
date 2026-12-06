@@ -307,7 +307,11 @@ export function visualInventory(slides, { tours = {}, mode = DEFAULT_MODE } = {}
       for (const t of s.visualization?.techniques ?? []) techniques.add(t);
     }
     const repetition = [];
-    for (let i = 1; i < known.length; i++) if (repeats(known[i - 1], known[i])) repetition.push(pair(known[i - 1], known[i]));
+    // Adjacency follows the tour as listed: an unknown id, like an unclassified slide, breaks repetition.
+    for (let i = 1; i < ids.length; i++) {
+      const [a, b] = [byId.get(ids[i - 1]), byId.get(ids[i])];
+      if (repeats(a, b)) repetition.push(pair(/** @type {VisualSlide} */ (a), /** @type {VisualSlide} */ (b)));
+    }
     const tour = {
       name,
       slides: ids.length,

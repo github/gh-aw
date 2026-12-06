@@ -303,7 +303,8 @@ never traded for novelty.
 
 Dominance is judged only with at least 6 non-header slides that record a primary technique. A deliberate repeat recorded as
 `continuity:` on the later slide silences the repetition warning. Tours warn when 4 or more of their slides with a
-primary technique use fewer than half as many distinct primary techniques. All are soft warnings that never fail a check.
+primary technique use fewer than half as many distinct primary techniques. Tour repetition compares slides
+adjacent in the tour as listed; an unknown slide id, like an unclassified slide, breaks a run. All are soft warnings that never fail a check.
 
 Scoring weights (§7): `analytical` breaks ties by `perception` and `accuracy`; `editorial` by the total;
 `experimental` by `originality` and `memorability`, provided `accuracy` is at least 2.
@@ -311,7 +312,9 @@ Scoring weights (§7): `analytical` breaks ties by `perception` and `accuracy`; 
 ## 7. Creative direction record
 
 At stage 5 (`story-delight.md` "Data slides: visualization concepts"), a dossier for a substantive data slide
-adds a `visualization` object and gives each concept a `visual`. `story/check.mjs` validates them.
+adds a `visualization` object and gives each concept a `visual`. `story/check.mjs` validates them and warns
+(never fails) on a measured dossier without `visualization`, so persisted dossiers that predate it keep passing
+until their slide is reworked.
 
 ```json
 "visualization": {

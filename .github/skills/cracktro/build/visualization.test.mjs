@@ -178,6 +178,9 @@ test("tours report coverage, unknown ids and their own repetition", () => {
   assert.doesNotMatch(dull.warnings.join("\n"), /tour "dull"/, "2 primaries over 4 slides is half");
   const loop = visualInventory(parseSlides(FIXTURE), { tours: { loop: ["queue-growth", "queue-weekly", "queue-growth", "queue-weekly"] } });
   assert.match(loop.warnings.join("\n"), /tour "loop": 4 slides with metadata use only 1 primary technique; vary techniques along the tour/);
+  const gap = visualInventory(parseSlides(FIXTURE), { tours: { gap: ["queue-growth", "missing-slide", "queue-weekly"] } });
+  assert.deepEqual(gap.tours[0].repetition, [], "an unknown id between matching slides breaks tour repetition");
+  assert.deepEqual(gap.tours[0].unknown, ["missing-slide"]);
 });
 
 test("the Markdown inventory states coverage and says nothing can be inferred without metadata", () => {

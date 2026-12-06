@@ -7,7 +7,8 @@
 //   --slides FILE    slides file for the visualization inventory (default: the layout's `slides`)
 //   --tours FILE     JSON { "<tour>": ["slide-id", ...] } (export: CracktroDeck.deck().tourSlides(name) per tours() entry)
 //   --mode MODE      analytical, editorial or experimental (default: the layout's `visualization`, else editorial)
-//   --json           print the visualization inventory as JSON instead of Markdown
+//   --json           print the visualization inventory as JSON instead of Markdown; stdout holds only that JSON
+//                    (the dossier table and summary go to stderr)
 // Visualization inventory warnings print as "warning: visual: ..." and never fail the run.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
@@ -226,7 +227,8 @@ export function checkStories(dossiers, deck = null) {
   for (const { story, where, persisted } of dossiers) {
     errors.push(...checkDossier(story, where, { persisted }));
     if (persisted && story?.review?.reviewer === "self") warnings.push(`${where}: review was not done by a fresh editor context`);
-    if (!persisted && story?.status === "measured" && story.visualization === undefined) warnings.push(`${where}: no visualization exploration recorded (storytelling stage 5)`);
+    // A warning, not an error: persisted dossiers written before stage 5 recorded `visualization` keep passing until reworked.
+    if (story?.status === "measured" && story.visualization === undefined) warnings.push(`${where}: no visualization exploration recorded (storytelling stage 5)`);
     if (story?.id) {
       if (seen.has(story.id)) errors.push(`${where}: duplicate slide id ${story.id} (also in ${seen.get(story.id)})`);
       else seen.set(story.id, where);
@@ -353,7 +355,7 @@ export function defaultPaths() {
 const AUTHORITATIVE = "slides.md Visualization is authoritative for the implemented slide; update it or the dossier";
 
 // Dossiers with a top-level `visualization` against the slides file: the selected concept's visual must match the slide's
-// Visualization metadata (technique set and primary composition). Slides not yet in the list are skipped unless persisted.
+// Visualization metadata (technique set, primary composition and, when both record one, primary animation). Slides not yet in the list are skipped unless persisted.
 export function checkVisualConsistency(dossiers, slides) {
   const warnings = [];
   const byId = new Map(slides.map(s => [s.id, s]));
@@ -375,6 +377,7 @@ export function checkVisualConsistency(dossiers, slides) {
     const diffs = [];
     if (set(v.techniques ?? []) !== set(visual.techniques)) diffs.push(`techniques ${set(v.techniques ?? []) || "(none)"} vs ${set(visual.techniques)}`);
     if (v.composition?.[0] !== visual.composition) diffs.push(`composition ${v.composition?.[0] ?? "(none)"} vs ${visual.composition}`);
+    if (v.animation?.length && typeof visual.animation === "string" && v.animation[0] !== visual.animation) diffs.push(`animation ${v.animation[0]} vs ${visual.animation}`);
     if (diffs.length) warnings.push(`${where}: selected concept's visual disagrees with slide #${story.id} (slide vs dossier: ${diffs.join("; ")}); ${AUTHORITATIVE}`);
   }
   return warnings;
@@ -468,14 +471,16 @@ function main(argv) {
     }
   }
   if (source) res.warnings.push(...checkVisualConsistency(loaded.dossiers, source.slides));
+  // With --json, stdout holds only the visualization inventory JSON; everything else goes to stderr.
+  const info = opts.json ? console.error : console.log;
   if (opts.inventory && res.inventory.length) {
     const cols = Object.keys(res.inventory[0]);
-    console.log(`| ${cols.join(" | ")} |\n|${cols.map(() => "---").join("|")}|`);
-    for (const row of res.inventory) console.log(`| ${cols.map(c => row[c]).join(" | ")} |`);
+    info(`| ${cols.join(" | ")} |\n|${cols.map(() => "---").join("|")}|`);
+    for (const row of res.inventory) info(`| ${cols.map(c => row[c]).join(" | ")} |`);
   }
   if (opts.inventory && source) {
     try {
-      console.log("");
+      info("");
       printVisuals(source, opts);
     } catch (e) {
       errors.push(e.message);
@@ -483,7 +488,7 @@ function main(argv) {
   }
   for (const w of res.warnings) console.warn(`warning: ${w}`);
   for (const e of errors) console.error(`error: ${e}`);
-  console.log(`story check: ${loaded.dossiers.length} dossier(s), ${errors.length} error(s), ${res.warnings.length} warning(s)`);
+  info(`story check: ${loaded.dossiers.length} dossier(s), ${errors.length} error(s), ${res.warnings.length} warning(s)`);
   return errors.length ? 1 : 0;
 }
 

@@ -369,6 +369,8 @@ test("a dossier with a visualization exploration passes; without one nothing cha
   assert.deepEqual(checkDossier(valid()), []);
   assert.match(visualErrors(d => (d.visualization.intent = ["vibes"])), /visualization\.intent\[\] must be from: comparison/);
   assert.match(visualErrors(d => (d.visualization.patterns = ["struggle"])), /visualization\.patterns\[\] must be from: contrast/);
+  assert.match(visualErrors(d => (d.visualization.intent = [])), /visualization\.intent\[\] must be from/);
+  assert.match(visualErrors(d => (d.visualization.patterns = [])), /visualization\.patterns\[\] must be from/);
   assert.match(visualErrors(d => delete d.visualization.audience), /visualization\.audience is required/);
   assert.match(visualErrors(d => (d.concepts[0].visual.techniques = ["radar"])), /unknown techniques "radar" in concepts\[0\]\.visual/);
   assert.match(visualErrors(d => (d.concepts[0].visual.composition = ["single"])), /concepts\[0\]\.visual\.composition must be one id/);
@@ -407,13 +409,15 @@ test("the selected visualization must be accurate and reviewed", () => {
   assert.match(visualErrors(d => (d.review.tests.encoding = "")), /review\.tests\.encoding must record/);
 });
 
-test("measured plans without a visualization exploration warn; persisted stories do not", () => {
+test("measured dossiers without a visualization exploration warn, persisted ones included", () => {
   const warn = /no visualization exploration recorded \(storytelling stage 5\)/;
   assert.match(checkStories([{ story: valid(), where: "a" }]).warnings.join("\n"), warn);
   assert.doesNotMatch(checkStories([{ story: visual(), where: "a" }]).warnings.join("\n"), warn);
   const persisted = valid();
   persisted.review.stage = "slide";
-  assert.doesNotMatch(checkStories([{ story: persisted, where: "p", persisted: true }]).warnings.join("\n"), warn);
+  const res = checkStories([{ story: persisted, where: "p", persisted: true }]);
+  assert.match(res.warnings.join("\n"), warn);
+  assert.deepEqual(res.errors, [], "a missing exploration never fails a persisted dossier");
   const illustrative = valid();
   illustrative.status = "illustrative";
   assert.doesNotMatch(checkStories([{ story: illustrative, where: "i" }]).warnings.join("\n"), warn);
@@ -427,6 +431,11 @@ test("slides.md Visualization is authoritative over the dossier's selected visua
   assert.match(check(md()).join("\n"), /w: slide #sample-slide has no Visualization field; slides\.md Visualization is authoritative for the implemented slide; update it or the dossier/);
   assert.match(check(md("techniques: unit-chart", "composition: sequential")).join("\n"), /disagrees with slide #sample-slide \(slide vs dossier: techniques unit-chart vs small-multiples\+unit-chart\)/);
   assert.match(check(md("techniques: unit-chart, small-multiples", "composition: panels")).join("\n"), /composition panels vs sequential/);
+  assert.match(
+    check(md("techniques: unit-chart, small-multiples", "composition: sequential", "animation: none, progressive-reveal")).join("\n"),
+    /slide vs dossier: animation none vs progressive-reveal\)/
+  );
+  assert.deepEqual(check(md("techniques: unit-chart, small-multiples", "composition: sequential", "animation: progressive-reveal, none")), []);
   assert.deepEqual(check(md(), valid()), [], "dossiers without a visualization exploration are not compared");
 });
 
@@ -449,5 +458,10 @@ test("--visuals prints only the visualization inventory; --json is parseable", (
   assert.equal(inv.mode, "experimental");
   assert.deepEqual(Object.keys(inv), ["mode", "total", "coverage", "frequency", "diversity", "unseen", "repetition", "tours", "warnings"]);
   assert.equal(run("--visuals", "--slides", slides, "--mode", "loud").status, 1);
+  const both = run("--inventory", "--json", "--slides", slides, "--tours", tours);
+  assert.equal(both.status, 0, both.stderr);
+  assert.deepEqual(Object.keys(JSON.parse(both.stdout)), Object.keys(inv), "--inventory --json keeps stdout a single JSON document");
+  assert.match(both.stderr, /^\| slide \| band \|/m);
+  assert.match(both.stderr, /^story check: \d+ dossier/m);
   assert.equal(run("--visuals", "--slides").status, 1);
 });

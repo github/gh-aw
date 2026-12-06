@@ -95,9 +95,9 @@ twice or adjacent slides in a band share a primary pattern. Repetition is allowe
 callback or justified layout repeat named in `refresh/deck.json`.
 
 The same command appends the visualization inventory read from the layout's `slides` file (`--visuals` prints
-it alone; `--tours FILE`, `--mode`, `--json`; `visual-language.md` §8). It reports technique, narrative,
-composition and animation frequencies, consecutive repeats, per-tour diversity, example slides per technique and
-metadata coverage. Slides without a `#### Visualization` field are unclassified: counts are lower bounds, and a
+it alone; `--tours FILE`, `--mode`, `--json`, which keeps stdout to the JSON and sends the rest to stderr;
+`visual-language.md` §8). It reports technique, narrative, composition and animation frequencies, consecutive
+repeats, per-tour diversity, example slides per technique and metadata coverage. Slides without a `#### Visualization` field are unclassified: counts are lower bounds, and a
 technique with no example is unknown, never unused. Visual repetition only warns (a soft penalty); a deliberate
 repeat records `continuity:` in the later slide's Visualization field.
 
