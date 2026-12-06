@@ -1801,53 +1801,50 @@
   .oql-cap b { color: #e3b341; font-weight: 600; }
   .finale-canvas { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
 
-  /* --- security architecture --- */
-  .sec-box { position: absolute; top: 350px; width: 500px; height: 500px; padding: 34px 36px; border-radius: 22px;
-    background: #161b22d0; border: 2px solid var(--c); box-shadow: 0 0 60px -20px color-mix(in srgb, var(--c) 33%, transparent), inset 0 0 80px -50px color-mix(in srgb, var(--c) 33%, transparent); opacity: 0; }
-  .active .sec-box { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 800ms + 500ms); }
+  /* --- safety and control: one run as IN → RUN → OUT; each wall stops or passes one packet per step --- */
+  /* sec-in, sec-arr and nudge are shared entrance keyframes (safe outputs, memory, cache, ...) */
   @keyframes sec-in { from { opacity: 0; transform: translateX(-90px) scale(.9); filter: blur(10px); } to { opacity: 1; transform: none; filter: none; } }
-  .sec-box li, .sec-box .sec-shield { opacity: 0; }
-  .active .sec-box li { animation: rise .6s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 800ms + 850ms + var(--j) * 110ms); }
-  .active .sec-box .sec-shield { animation: rise .5s cubic-bezier(.3,1.6,.4,1) both 1900ms; }
-  .sec-box.sandbox { border-style: dashed; }
-  .sec { --lg: #ff7b72; }
-  .sec-omen { position: absolute; inset: -40px; pointer-events: none;
-    background: radial-gradient(ellipse 55% 60% at 50% 58%, transparent 30%, #1c0204b0 70%, #050000f0 100%); }
-  .active .sec-omen { animation: omen 7s ease-in-out infinite; }
-  .sec-omen { display: none; } /* the vignette lives on the full-screen .wash::after instead */
-  @keyframes omen { 0%, 100% { opacity: .85; } 50% { opacity: 1; } 52% { opacity: .7; } 54% { opacity: 1; } }
-  .sec-threats span { position: absolute; font: 500 22px/1 var(--mono); color: #f85149; opacity: 0; white-space: nowrap; filter: blur(.6px); text-shadow: 0 0 18px #f8514955; }
-  .active .sec-threats span { animation: threat 9s ease-in-out infinite calc(var(--i) * -0.77s); }
-  @keyframes threat { 0% { opacity: 0; transform: translate(0, 10px); } 20% { opacity: .38; } 23% { opacity: .08; } 25% { opacity: .42; }
-    70% { opacity: .3; } 100% { opacity: 0; transform: translate(-30px, -16px); } }
-  .sec-box:not(.sandbox) { background: #12080ae0; box-shadow: 0 0 50px -24px color-mix(in srgb, var(--c) 33%, transparent), inset 0 0 60px -50px color-mix(in srgb, var(--c) 33%, transparent); border-color: color-mix(in srgb, var(--c) 70%, transparent); }
-  .sec-box.out { background: #0a1424f0; border-color: #4493f8; }
-  .active .sec-box.out { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both 2100ms; }
-  /* calm/safe glows: two static shadow layers behind the content, cross-faded by opacity instead of animating box-shadow on the 500px boxes */
-  .sec-box.out, .sec-box.sandbox { box-shadow: none; isolation: isolate; }
-  .sec-box.out::before, .sec-box.out::after, .sec-box.sandbox::before, .sec-box.sandbox::after { content: ""; position: absolute; inset: -2px; border: 2px solid transparent; border-radius: inherit; z-index: -1; pointer-events: none; }
-  .sec-box.sandbox::before, .sec-box.sandbox::after { inset: -3px; border-width: 3px; }
-  .sec-box.out::before { box-shadow: 0 0 60px -14px #4493f844, inset 0 0 80px -40px #4493f833; } .sec-box.out::after { box-shadow: 0 0 90px -10px #4493f855, inset 0 0 100px -40px #4493f844; opacity: 0; }
-  .active .sec-box.out::before { animation: glow-fade 4s ease-in-out infinite 3s; } .active .sec-box.out::after { animation: glow-pulse 4s ease-in-out infinite 3s; }
-  .sec-box.sandbox { background: #0b1a10f0; border-width: 3px; z-index: 2; }
-  .active .sec-box.sandbox { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both 1300ms; }
-  .sec-box.sandbox::before { box-shadow: 0 0 70px -10px #3fb95044, inset 0 0 90px -40px #3fb95033; } .sec-box.sandbox::after { box-shadow: 0 0 100px 0 #3fb95055, inset 0 0 120px -40px #3fb95044; opacity: 0; }
-  .active .sec-box.sandbox::before { animation: glow-fade 3.2s ease-in-out infinite 2.2s; } .active .sec-box.sandbox::after { animation: glow-pulse 3.2s ease-in-out infinite 2.2s; }
-  .sec-shield { position: absolute; right: 26px; top: 26px; font: 600 16px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #0d1117;
-    background: #3fb950; padding: 8px 12px; border-radius: 99px; box-shadow: 0 0 24px #3fb95055; }
-  .sec-box.sandbox ul { gap: 10px; }
-  .sec-box.sandbox li { font-size: 23px; }
-  .sec-box i { font: 600 18px/1 var(--mono); letter-spacing: .18em; color: var(--c); font-style: normal; }
-  .sec-box h3 { margin: 18px 0 26px; font-size: 54px; line-height: 1; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
-  .sec-box ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px; }
-  .sec-box li { font-size: 25px; line-height: 1.3; color: #d1d7e0; padding-left: 30px; position: relative; }
-  .sec-box li::before { content: ""; position: absolute; left: 0; top: 11px; width: 12px; height: 12px; border-radius: 3px; background: var(--c); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 33%, transparent); }
-  .sec-box code { font: 600 21px var(--mono); color: var(--c); }
-  .sec-arrow { position: absolute; top: 570px; width: 100px; text-align: center; font-size: 60px; color: #3d444d; opacity: 0; }
-  .active .sec-arrow { animation: sec-arr .5s ease-out both calc(var(--i) * 800ms + 1100ms), nudge 1.6s ease-in-out infinite calc(var(--i) * 800ms + 1600ms); }
   @keyframes sec-arr { from { opacity: 0; transform: translateX(-30px); } to { opacity: 1; transform: none; } }
   @keyframes nudge { 50% { transform: translateX(10px); color: #9198a1; } }
-  .sec-lane { position: absolute; left: 0; top: 880px; width: 1920px; height: 120px; }
+  .sec { --lg: #ff7b72; }
+  .slide-head h2.sec-h { font-size: 88px; line-height: .98; }
+  .sec-tag { display: inline-block; margin-left: 18px; padding: 5px 10px; border-radius: 6px; border: 1px solid #3d444d; font: 600 14px/1 var(--mono); letter-spacing: .14em; color: #9198a1; vertical-align: 2px; }
+  .sec-map { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; overflow: visible; }
+  .sec-map text { font: 500 18px var(--mono); fill: #9198a1; }
+  .sec-map .rv { opacity: 0; transition: opacity .45s; }
+  .sec-map .rv.on { opacity: 1; transition-delay: var(--d, 0ms); }
+  .sec.inst .sec-map .rv, .sec.inst .sec-map .sec-wall, .sec.inst .sec-box, .sec.inst .sec-agent * { transition: none; }
+  .sec-zh { letter-spacing: .12em; }
+  .sec-zh .b { fill: #f0f6fc; font-weight: 700; }
+  .sec-zone { fill: #161b2299; stroke: #30363d; stroke-width: 2; }
+  .sec-box { fill: #0d1117d9; stroke: #3d444d; stroke-width: 3; stroke-dasharray: 12 8; transition: stroke .4s; }
+  .sec-wall { fill: #3d444d; transition: fill .4s; }
+  .sec-wall.on { fill: #6e7681; } .sec-box.on { stroke: #6e7681; }
+  .sec-wall.now { fill: #f0f6fc; } .sec-box.now { stroke: #f0f6fc; }
+  .sec-map .sec-cap { font-size: 15px; letter-spacing: .16em; }
+  .sec-src rect, .sec-job rect, .sec-repo circle { fill: #0d1117; stroke: #30363d; stroke-width: 2; }
+  .sec-map .sec-src text, .sec-map .sec-job .t { font: 600 20px var(--sans); fill: #e6edf3; }
+  .sec-map .sec-q { font-size: 16px; font-style: italic; }
+  .sec-wire { stroke: #3d444d; stroke-width: 2; fill: none; }
+  .sec-way { fill: none; stroke: #ffffff26; stroke-width: 2; stroke-dasharray: 3 9; }
+  .sec-agent .disc { fill: #0d1117; stroke: #9198a1; stroke-width: 3; transition: stroke .4s; }
+  .sec-agent .ring { fill: none; stroke: #db6d28; stroke-width: 2; stroke-dasharray: 5 7; opacity: 0; transition: opacity .4s; }
+  .sec-map .sec-agent .hj { fill: #ffa657; font-weight: 700; letter-spacing: .14em; opacity: 0; transition: opacity .4s; }
+  .sec-agent.on .disc { stroke: #db6d28; }
+  .sec-agent.on .ring, .sec-agent.on .hj { opacity: 1; }
+  .sec-chip rect { fill: #0d1117; stroke-width: 2; }
+  .sec-chip path { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .sec-map .sec-chip text { font-weight: 600; }
+  .sec-chip.ok rect, .sec-chip.ok path { stroke: #4493f8; } .sec-map .sec-chip.ok text { fill: #79c0ff; }
+  .sec-chip.no rect { stroke: #db6d28; stroke-dasharray: 7 5; } .sec-chip.no path { stroke: #ffa657; } .sec-map .sec-chip.no text { fill: #ffa657; }
+  .sec-pk { opacity: 0; }
+  .sec-pk.go { opacity: 1; }
+  .sec-pk circle { fill: #4493f8; }
+  .sec-pk.no circle { fill: #db6d28; }
+  .sec-pk .x { display: none; fill: none; stroke: #ffa657; stroke-width: 4; stroke-linecap: round; }
+  .sec-pk.no.hit circle { display: none; }
+  .sec-pk.no.hit .x { display: inline; }
+  .sec-map .sec-end { font-weight: 700; letter-spacing: .14em; fill: #f0f6fc; }
 
   /* --- safe outputs: boxed agent → threat detection → write job --- */
   .so { --lg: #79c0ff; }
@@ -6741,57 +6738,118 @@
     slides.push(self);
   }
 
-  // Safety and control (security architecture): filtered inputs → sandbox → safe outputs
+  // Safety and control: one run as IN → RUN → OUT; assume the agent is hijacked, and each wall stops or passes one packet per step
   {
     resetIndex();
-    const boxes = [
-      ["01 · IN · UNTRUSTED", "Filtered inputs", "#f85149", "", ["Untrusted content sanitized before the agent sees it", h("span", {}, "Read-only ", h("code", {}, "GITHUB_TOKEN"))]],
-      [
-        "02 · RUN · SAFE",
-        "Sandbox",
-        "#3fb950",
-        "sandbox",
-        [
-          h("span", {}, "Isolated container or ", h("code", {}, "NVX"), " microVM"),
-          "Enclaves: sub-agents scoped by repo sensitivity",
-          "Integrity filtering in the MCP gateway",
-          "Egress firewall: domain allowlist only",
-          "Model routing via API proxy: no keys inside",
-        ],
-      ],
-      [
-        "03 · OUT · SAFE",
-        "Safe outputs",
-        "#4493f8",
-        "out",
-        [h("span", {}, "Agent only ", h("em", {}, "proposes"), ": ", h("code", {}, "create-issue"), ", ", h("code", {}, "create-pull-request"), "…"), "Threat detection scans every output", "Separate job holds write permissions"],
-      ],
+    const ico = aw.icon,
+      LAST = 4,
+      mono = 11.6;
+    // packets: step, path, passes?, delay and travel time (ms)
+    const PK = [
+      { s: 1, d: "M552 482 C 650 482, 690 545, 760 552 L 906 560", ok: true, at: 0, dur: 1100 },
+      { s: 1, d: "M552 642 L 713 642", ok: false, at: 500, dur: 800 },
+      { s: 2, d: "M960 612 L 960 750", ok: false, at: 500, dur: 800 },
+      { s: 3, d: "M1012 545 C 1090 530, 1150 502, 1183 500", ok: false, at: 0, dur: 800 },
+      { s: 3, d: "M1012 575 C 1100 600, 1170 630, 1298 630", ok: true, at: 700, dur: 1000 },
     ];
-    const BX = [110, 710, 1310];
-    const threats = [
-      ["prompt injection", 80, 360],
-      ["secret exfiltration", 1420, 130],
-      ["poisoned pull request", 1300, 900],
-      ["token theft", 640, 960],
-      ["rogue MCP server", 1500, 250],
-      ["jailbreak", 60, 880],
-      ["supply-chain attack", 1640, 420],
-      ["data leak", 300, 230],
-      ["malicious issue comment", 1180, 60],
-      ["typosquatted package", 200, 990],
-      ["curl | sh", 1720, 820],
-      ["ignore previous instructions", 520, 30],
-    ];
-    const lane = h("canvas", { class: "sec-lane", width: 1920, height: 120 });
-    const ctx = lane.getContext("2d");
-    const GATE1 = 660,
-      GATE2 = 1260,
-      END = 1810,
-      LY = 60;
-    let pk = [],
-      lastSpawn = 0,
-      last = 0;
+    // wall labels, revealed once their packet arrives
+    const chip = (s, cx, cy, ok, text, d) => {
+      const w = Math.round(text.length * mono + 58),
+        x = cx - w / 2,
+        g = ok ? `M${x + 18} ${cy} l6 6 l11 -12` : `M${x + 19} ${cy - 7} l13 13 m0 -13 l-13 13`;
+      return `<g class="sec-chip rv ${ok ? "ok" : "no"}" data-s="${s}" style="--d:${d}ms"><rect x="${x}" y="${cy - 19}" width="${w}" height="38" rx="19"/><path d="${g}"/><text x="${x + 44}" y="${cy + 6}">${text}</text></g>`;
+    };
+    const src = (y, text) => `<g class="sec-src"><rect x="280" y="${y - 32}" width="272" height="64" rx="14"/>${ico("comment", 312, y, 24, "#9198a1")}<text x="338" y="${y + 7}">${text}</text></g>`;
+    const svg = `<svg class="sec-map" viewBox="0 0 1920 1080" role="img" aria-label="Illustrative map of one agentic workflow run. IN: only trusted authors reach the agent; a drive-by comment is filtered out. RUN: the sandboxed agent, assumed hijacked, holds no secrets and cannot reach a host off the allowlist. OUT: an undeclared delete is stopped; a declared create-issue is scanned and written by a separate job. Before the run the compiler checks the workflow; after it, a red team keeps attacking it.">
+      <text class="sec-zh" x="250" y="352"><tspan class="b">IN</tspan> · what it reads</text>
+      <text class="sec-zh" x="760" y="352"><tspan class="b">RUN</tspan> · what it holds</text>
+      <text class="sec-zh" x="1230" y="352"><tspan class="b">OUT</tspan> · what it writes</text>
+      <rect class="sec-zone" x="250" y="380" width="440" height="380" rx="20"/>
+      <rect class="sec-zone" x="1230" y="380" width="440" height="380" rx="20"/>
+      <rect class="sec-box" data-s="2" x="760" y="380" width="400" height="380" rx="20"/>
+      <text class="sec-cap" x="1140" y="410" text-anchor="end">SANDBOX</text>
+      <rect class="sec-wall" data-s="1" x="721" y="370" width="8" height="400" rx="4"/>
+      <rect class="sec-wall" data-s="3" x="1191" y="370" width="8" height="400" rx="4"/>
+      ${src(482, "maintainer comment")}
+      ${src(642, "drive-by comment")}
+      <text class="sec-q rv" data-s="1" x="284" y="702">“ignore previous instructions…”</text>
+      <g class="sec-agent" data-s="2">
+        <circle class="ring" cx="960" cy="560" r="64"/>
+        <circle class="disc" cx="960" cy="560" r="50"/>
+        ${ico("copilot", 960, 562, 54, "#f0f6fc")}
+        <text class="hj" x="960" y="448" text-anchor="middle">ASSUME HIJACKED</text>
+        <text x="960" y="476" text-anchor="middle">agent</text>
+      </g>
+      <g class="sec-job"><rect x="1300" y="590" width="212" height="80" rx="14"/>${ico("key", 1330, 630, 24, "#9198a1")}<text class="t" x="1354" y="625">write job</text><text class="sec-cap" x="1354" y="651">HOLDS THE TOKEN</text></g>
+      <path class="sec-wire" d="M1512 630 L1554 630 M1546 622 L1555 630 L1546 638"/>
+      <g class="sec-repo"><circle cx="1600" cy="630" r="38"/>${ico("repo", 1600, 630, 30, "#9198a1")}<text x="1600" y="698" text-anchor="middle">repository</text></g>
+      ${PK.map(p => `<path class="sec-way rv" data-s="${p.s}" d="${p.d}"/>`).join("")}
+      ${chip(1, 700, 432, true, "trusted author: read", 1100)}
+      ${chip(1, 725, 740, false, "unknown author: filtered", 1300)}
+      ${chip(2, 960, 800, false, "nothing to steal · host not allowlisted", 1300)}
+      ${chip(3, 1260, 452, false, "delete repo: not declared", 800)}
+      ${chip(3, 1215, 712, true, "create-issue: declared, scanned", 1700)}
+      ${PK.map((p, i) => `<g class="sec-pk ${p.ok ? "ok" : "no"}" data-k="${i}"><circle r="9"/><path class="x" d="M-9 -9 L9 9 M9 -9 L-9 9"/></g>`).join("")}
+      <path class="sec-wire" d="M250 850 L250 862 L1670 862 L1670 850"/>
+      <text x="960" y="896" text-anchor="middle">one run</text>
+      <g class="rv" data-s="4">
+        <path class="sec-way" d="M110 862 L238 862 M1682 862 L1810 862"/>
+        <text class="sec-end" x="110" y="896">BEFORE</text>
+        <text x="110" y="922">compiler checks the workflow</text>
+        <text class="sec-end" x="1810" y="896" text-anchor="end">AFTER</text>
+        <text x="1810" y="922" text-anchor="end">red team keeps attacking it</text>
+      </g>
+    </svg>`;
+    const el = h(
+      "section",
+      { class: "slide sec" },
+      h(
+        "div",
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "Assume the agent is hijacked", h("span", { class: "sec-tag" }, "ILLUSTRATIVE RUN")),
+        h("h2", { class: "sec-h" }, letters("Untrusted in, sandboxed run, "), h("br"), letters("only declared writes out", "l-grad"))
+      )
+    );
+    el.insertAdjacentHTML("beforeend", svg);
+    const parts = [...el.querySelectorAll("[data-s]")],
+      pks = [...el.querySelectorAll(".sec-pk")].map((g, i) => ({ ...PK[i], g, path: el.querySelectorAll(".sec-way")[i], len: 0, hit: false })),
+      t0 = [];
+    let step = 0,
+      now = 0;
+    const draw = () => {
+      for (const p of pks) {
+        const start = t0[p.s],
+          u = p.s > step ? -1 : start === -Infinity ? 1 : start == null ? 0 : Math.min(1, (now - start - p.at) / p.dur);
+        p.g.classList.toggle("go", u > 0);
+        if (u <= 0) {
+          p.hit = false;
+          p.g.classList.remove("hit");
+          continue;
+        }
+        p.len ||= p.path.getTotalLength();
+        const pt = p.path.getPointAtLength(CracktroDeck.aw.ease(u) * p.len);
+        p.g.setAttribute("transform", `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`);
+        if (u >= 1 && !p.hit) {
+          p.hit = true;
+          p.g.classList.add("hit");
+          if (!p.ok && start !== -Infinity && el.classList.contains("active")) sfx.block(true);
+        }
+      }
+    };
+    // settled: jump to the finished frame of step k (back, reduced motion, PDF); else play step k's packets
+    const show = (k, settled) => {
+      step = k;
+      el.classList.toggle("inst", settled);
+      parts.forEach(q => {
+        const s = +q.dataset.s;
+        q.classList.toggle("on", s <= k);
+        q.classList.toggle("now", s === k);
+      });
+      for (let s = 1; s <= LAST; s++) t0[s] = s < k || (s === k && settled) ? -Infinity : null;
+      draw();
+    };
     slides.push({
+      id: "safety-and-control",
       group: "security",
       evidence: {
         kind: "yaml",
@@ -6804,101 +6862,30 @@
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L38-L47",
       },
       notes:
-        "What: The security architecture as one pipeline: inputs filtered and sanitized; the agent sandboxed (a container or an experimental micro-VM) with a read-only token; model calls through an API proxy, so no keys live inside; traffic through an egress firewall and the MCP gateway, which brokers tool calls; writes only requested as safe outputs, scanned, then applied by a separate job.\nWhy: Assume the agent can be manipulated: it should hold nothing worth stealing and change nothing directly.\nWhen: This is the default posture for every workflow; the next slides zoom into each layer.",
-      enter() {
-        pk = [];
-        lastSpawn = last = 0;
+        "What: An illustrative map of one workflow run in three zones. IN: only content from authors you trust reaches the agent; a drive-by comment carrying an injection is filtered out. RUN: assume the injection works anyway and the agent is hijacked. It runs in a sandbox with no secrets, and its traffic can reach only allowlisted hosts, so there is nothing to steal and nowhere to send it. OUT: the agent cannot write; it only requests declared outputs such as create-issue, which are scanned before a separate job that holds the token applies them, so an undeclared delete goes nowhere. Before the run the compiler checks the workflow; after it, a red team keeps attacking the whole design.\nWhy: Filters miss things, so the design assumes the agent is already compromised and limits what it can see, hold and write.\nWhen: This is the default posture for every workflow; the following slides zoom into IN, RUN and OUT in turn.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0, true);
       },
-      // a full lane: packets run six seconds so every stretch, gate and block holds dots
+      onNext() {
+        if (step >= LAST) return false;
+        show(step + 1, CracktroDeck.reducedMotion());
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        show(step - 1, true);
+        return true;
+      },
+      steps: () => [step, LAST],
       still() {
-        pk = [];
-        lastSpawn = last = 0;
-        for (let t = 16; t <= 6000; t += 16) this.tick(t);
+        show(LAST, true);
       },
       tick(t) {
-        const dt = last ? Math.min(50, t - last) : 16;
-        last = t;
-        if (t - lastSpawn > 260) {
-          lastSpawn = t;
-          const r = Math.random();
-          pk.push({ x: 20, y: LY + (Math.random() - 0.5) * 50, bad: r < 0.22 ? 1 : r < 0.32 ? 2 : 0, a: 1, ph: Math.random() * 6 });
-        }
-        ctx.clearRect(0, 0, 1920, 120);
-        ctx.strokeStyle = "#ffffff14";
-        ctx.lineWidth = 2;
-        ctx.setLineDash([6, 10]);
-        ctx.beginPath();
-        ctx.moveTo(0, LY);
-        ctx.lineTo(1920, LY);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        for (const [x, c] of [
-          [GATE1, "#f85149"],
-          [GATE2, "#4493f8"],
-        ]) {
-          ctx.fillStyle = c;
-          ctx.shadowColor = c + "55";
-          ctx.shadowBlur = 20;
-          ctx.fillRect(x - 3, 8, 6, 104);
-          ctx.shadowBlur = 0;
-        }
-        ctx.fillStyle = "#3fb95018";
-        ctx.fillRect(GATE1 + 50, 6, GATE2 - GATE1 - 100, 108);
-        ctx.fillStyle = "#9198a1";
-        ctx.font = `600 15px ${font("mono")}`;
-        ctx.textAlign = "center";
-        ctx.fillText("FILTER", GATE1, 2 + 12);
-        ctx.fillText("THREAT DETECTION", GATE2, 2 + 12);
-        ctx.fillText("GITHUB", END + 40, LY + 5);
-        for (const p of pk) {
-          const blockAt = p.bad === 1 ? GATE1 - 8 : p.bad === 2 ? GATE2 - 8 : Infinity;
-          if (p.x < blockAt) p.x += dt * 0.32;
-          else {
-            p.a -= dt / 500;
-            p.y += dt * 0.08;
-          }
-          const inBox = p.x > GATE1 && p.x < GATE2;
-          const y = p.y + (inBox ? Math.sin(t / 180 + p.ph) * 14 : 0);
-          const col = p.x >= blockAt ? "#ff7b72" : p.x > GATE2 ? "#4493f8" : inBox ? "#3fb950" : p.bad ? "#f85149" : "#8b949e";
-          ctx.globalAlpha = Math.max(0, p.a);
-          ctx.fillStyle = col;
-          ctx.shadowColor = col + "55";
-          ctx.shadowBlur = 14;
-          ctx.beginPath();
-          ctx.arc(p.x, y, 7, 0, 7);
-          ctx.fill();
-          ctx.shadowBlur = 0;
-        }
-        ctx.globalAlpha = 1;
-        pk = pk.filter(p => p.a > 0 && p.x < END);
+        now = t;
+        if (t0[step] === null) t0[step] = t;
+        if (step && t0[step] !== -Infinity) draw();
       },
-      el: h(
-        "section",
-        { class: "slide sec" },
-        h("div", { class: "sec-omen" }),
-        h(
-          "div",
-          { class: "sec-threats" },
-          threats.map(([w, x, y], i) => h("span", { "--i": i, style: { left: `${x}px`, top: `${y}px` } }, w))
-        ),
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Secure by design"), h("h2", {}, letters("Safety "), letters("and control", "l-grad"))),
-        boxes.map(([tag, title, c, cls, items], i) =>
-          h(
-            "div",
-            { class: `sec-box ${cls}`, "--c": c, "--i": i, style: { left: `${BX[i]}px` } },
-            cls === "sandbox" ? h("b", { class: "sec-shield" }, "🛡 safe zone") : null,
-            h("i", {}, tag),
-            h("h3", {}, title),
-            h(
-              "ul",
-              {},
-              items.map((x, j) => h("li", { "--j": j }, x))
-            )
-          )
-        ),
-        [0, 1].map(i => h("div", { class: "sec-arrow", "--i": i, style: { left: `${BX[i] + 500}px` } }, "→")),
-        lane
-      ),
+      el,
     });
   }
 

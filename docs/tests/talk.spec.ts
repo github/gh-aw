@@ -994,7 +994,7 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Turn Workflows to Value", "A real value report prompt", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/objective-impact-report.md?plain=1#L62-L65"],
   ["Ask once. The agent picks the guide.", "The real routing agent", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/agents/agentic-workflows.md?plain=1#L1-L10"],
   ["Personas test the guide. Agent fixes it.", "Real persona and prefix evals", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-persona-explorer.md?plain=1#L64-L70"],
-  ["Safety and control", "Real sandbox and declared writes", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L38-L47"],
+  ["Untrusted in, sandboxed run, only declared writes out", "Real sandbox and declared writes", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L38-L47"],
   ["Integrity filtering", "A real minimum-integrity filter", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L47-L52"],
   ["Zero-secret agents", "A real micro-VM agent sandbox", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-work-queue.md?plain=1#L18-L21"],
   ["Safe outputs", "Real safe-outputs: declared writes, with limits", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34"],
@@ -1163,7 +1163,7 @@ test("keeps every key on the host side of the zero-secret agents diagram", async
 
 test("pulses glows by fading static layers instead of re-blurring shadows every frame", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Safety and control")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideNo("Untrusted in, sandboxed run, only declared writes out")}`);
   // an infinite animation of box-shadow, text-shadow or a blur/drop-shadow filter re-rasterizes its glow on every frame
   const repainting = await page.evaluate(() => {
     const flat = (rules: CSSRule[]): CSSRule[] => rules.flatMap(r => ("cssRules" in r ? [r, ...flat([...(r as CSSGroupingRule).cssRules])] : [r]));
@@ -1177,18 +1177,6 @@ test("pulses glows by fading static layers instead of re-blurring shadows every 
     });
   });
   expect(repainting).toEqual([]);
-  // the security boxes still pulse: each cross-fades a pair of static glow layers by opacity alone
-  await expect(page.locator(".slide.active h2")).toContainText("Safety and control");
-  const pulses = await page.evaluate(() =>
-    document
-      .getAnimations()
-      .flatMap(a => {
-        const effect = a.effect as KeyframeEffect;
-        return (effect.target as Element)?.closest(".slide.active .sec-box") && effect.pseudoElement && effect.getComputedTiming().iterations === Infinity ? [effect] : [];
-      })
-      .map(effect => [...new Set(effect.getKeyframes().flatMap(k => Object.keys(k).filter(p => !["offset", "computedOffset", "easing", "composite"].includes(p))))])
-  );
-  expect(pulses).toEqual([["opacity"], ["opacity"], ["opacity"], ["opacity"]]);
 });
 
 test("each slide's Evidence button opens its bundled excerpt with a code-view permalink", async ({ page }) => {

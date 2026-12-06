@@ -371,22 +371,35 @@ prompt injection, exfiltration, secrets, destructive commands, threats, attack
 - That is quite a lineup. Is there one single wall that blocks all of them?
 - No single wall. Each attack is stopped by one or more layered defenses working together.
 
-### Safety and control {#safety-and-control}
+### Untrusted in, sandboxed run, only declared writes out {#safety-and-control}
+
+#### Notes
+
+illustrative
 
 #### Summary
 
-Inputs are filtered, the agent runs sandboxed with a read-only token behind a firewall and gateway, and writes happen only through scanned safe outputs.
+Every agentic workflow run is designed as if the agent is already hijacked: only trusted input reaches it, it runs sandboxed with no secrets and only allowlisted network hosts, and its only writes are declared, scanned requests that a separate job applies, with compile-time checks before the run and continuous red teaming after it.
 
 #### Keywords
 
-sandbox, firewall, read-only token, MCP gateway, defense layers, AWF, show evidence
+assume breach, IN RUN OUT, boundary map, defense in depth, prompt injection, integrity filtering, sandbox, AWF, egress firewall, no secrets, safe outputs, threat detection, write job, compiler checks, red team, show evidence
 
 #### Captions
 
-- Our security coverage continues with the full chain of safety controls around every agent.
-- Inputs are filtered first. Then the agent runs sandboxed, with a read-only token, behind a firewall and gateway.
-- And if the agent needs to change something, say open an issue, how does that happen?
-- Writes happen only through safe outputs, and those are scanned before anything is applied.
+- In three places around every run: what the agent reads, what it holds, and what it writes.
+- Then we assume the injection lands anyway. A hijacked agent with no keys, no open network and no write access has very little to work with.
+- Before a run, the compiler checks the workflow itself. After it, we keep attacking our own design.
+- So start at the front door. What can an attacker slip in through a public comment?
+
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: journey, contrast
+techniques: custom:boundary-map, flow-diagram
+composition: sequential
+animation: progressive-reveal, staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### Integrity filtering {#integrity-filtering}
 
