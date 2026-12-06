@@ -131,6 +131,7 @@
         }
       },
       { "if": { "properties": { "type": { "const": "mcp.guard.blocked" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/McpObservationData" } } } },
+      { "if": { "properties": { "type": { "const": "mcp.inventory" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/McpInventoryData" } } } },
       { "if": { "properties": { "type": { "const": "mcp.rpc.request" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/McpObservationData" } } } },
       { "if": { "properties": { "type": { "const": "mcp.rpc.response" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/McpObservationData" } } } },
       { "if": { "properties": { "type": { "const": "mcp.tool_call" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/McpObservationData" } } } },
@@ -243,6 +244,7 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
+                "availableTools": { "type": "array", "items": { "type": "string" } },
                 "sessionId": { "type": ["string", "null"] },
                 "parentToolUseId": { "$ref": "#/definitions/JsonValue" },
                 "parentToolCallId": { "$ref": "#/definitions/JsonValue" },
@@ -292,6 +294,7 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
+                "availableTools": { "type": "array", "items": { "type": "string" } },
                 "sessionId": { "type": ["string", "null"] },
                 "parentToolUseId": { "$ref": "#/definitions/JsonValue" },
                 "parentToolCallId": { "$ref": "#/definitions/JsonValue" },
@@ -1263,6 +1266,31 @@
       "required": ["servers"],
       "additionalProperties": false
     },
+    "McpInventoryData": {
+      "type": "object",
+      "properties": {
+        "runId": { "type": "string" },
+        "runAttempt": { "type": "string" },
+        "servers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "availability": { "type": "string", "enum": ["available", "unavailable"] },
+              "version": { "type": "string" },
+              "endpoint": { "type": "string" },
+              "toolListComplete": { "type": "boolean" },
+              "tools": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["name", "availability"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["runId", "runAttempt", "servers"],
+      "additionalProperties": false
+    },
     "McpObservationData": {
       "type": "object",
       "properties": {
@@ -1928,6 +1956,8 @@
         "cliVersion": { "$ref": "#/definitions/JsonValue" },
         "awfVersion": { "$ref": "#/definitions/JsonValue" },
         "mcpgVersion": { "$ref": "#/definitions/JsonValue" },
+        "cacheMemory": { "type": "boolean", "const": true },
+        "subagentModels": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string" }, "model": { "type": "string" } }, "required": ["name"], "additionalProperties": false } },
         "model": { "$ref": "#/definitions/JsonValue" },
         "requestedModel": { "$ref": "#/definitions/JsonValue" },
         "fallbackModel": { "$ref": "#/definitions/JsonValue" },

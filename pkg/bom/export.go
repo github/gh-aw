@@ -18,7 +18,7 @@ import (
 var exportLog = logger.New("bom:export")
 
 // Input describes a workflow inventory. LockSHA256 is the SHA-256 of the exact
-// lock bytes. An OBOM may omit it only with an explicit Missing explanation.
+// lock bytes.
 // WorkflowHash is an opaque compiler hash, not a second lock digest.
 // BOMLink, when set, is an external urn:cdx: BOM-Link, never this BOM's identity.
 type Input struct {
@@ -112,23 +112,15 @@ func Export(in Input) ([]byte, error) {
 	// Log only counts and flags: names, endpoints, and property values may be sensitive.
 	exportLog.Printf("Exporting BOM: entries=%d, missing=%d, has_lock_sha=%t, has_workflow_hash=%t",
 		len(in.Entries), len(in.Missing), in.LockSHA256 != "", in.WorkflowHash != "")
-	if in.Kind != "sbom" && in.Kind != "obom" {
-		return nil, errors.New("BOM kind must be sbom or obom; for example, Kind: \"sbom\"")
+	if in.Kind != "sbom" {
+		return nil, errors.New("CycloneDX export requires Kind: \"sbom\"; use AgBOM for observed inventory")
 	}
 	if strings.TrimSpace(in.Name) == "" {
 		return nil, errors.New("BOM name must not be empty")
 	}
-	lockHash := ""
-	if in.LockSHA256 == "" && in.Kind == "obom" {
-		if len(in.Missing) == 0 {
-			return nil, errors.New("an OBOM without a lock SHA-256 requires a missing-provenance explanation")
-		}
-	} else {
-		var err error
-		lockHash, err = normalizeSHA256(in.LockSHA256)
-		if err != nil {
-			return nil, err
-		}
+	lockHash, err := normalizeSHA256(in.LockSHA256)
+	if err != nil {
+		return nil, err
 	}
 	if in.BOMLink != "" && !bomLinkPattern.MatchString(in.BOMLink) {
 		return nil, errors.New("external BOM link must be a CycloneDX BOM-Link; for example, urn:cdx:12345678-1234-5234-8234-123456789abc/1")
@@ -148,9 +140,7 @@ func Export(in Input) ([]byte, error) {
 			Properties: []property{{Name: "gh-aw:inventory-completeness", Value: "incomplete"}},
 		},
 	}
-	if lockHash != "" {
-		d.Metadata.Component.Hashes = []hash{{Algorithm: "SHA-256", Content: lockHash}}
-	}
+	d.Metadata.Component.Hashes = []hash{{Algorithm: "SHA-256", Content: lockHash}}
 	rootRef, err := contentRef("root", d.Metadata.Component)
 	if err != nil {
 		return nil, err
@@ -165,9 +155,6 @@ func Export(in Input) ([]byte, error) {
 		}
 	}
 	missing := slices.Clone(in.Missing)
-	if lockHash == "" {
-		missing = append(missing, "lock-sha256")
-	}
 	if len(in.Entries) == 0 {
 		missing = append(missing, "inventory")
 	}

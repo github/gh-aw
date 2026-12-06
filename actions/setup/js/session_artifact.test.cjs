@@ -29,15 +29,17 @@ const replaceCheckpoint = (content, update) => {
 };
 
 describe("UAS artifact checkpoints", () => {
-  it.each(vectors)("reproduces fixed $id bytes and digest independently with GNU sha256sum", vector => {
+  it.each(vectors)("reproduces fixed $id bytes and digest independently with system SHA-256 tools", vector => {
+    const [program, ...args] = process.platform === "darwin" ? ["shasum", "-a", "256"] : ["sha256sum"];
     const bytes = Buffer.from(vector.prefix, "utf8");
     expect(bytes.length).toBe(vector.byteLength);
-    const result = spawnSync("sha256sum", [], { input: bytes, encoding: "utf8" });
+    const result = spawnSync(program, args, { input: bytes, encoding: "utf8" });
     expect(result.status).toBe(0);
     expect(result.stdout.split(" ")[0]).toBe(vector.digest);
     const artifact = vector.prefix + JSON.stringify(checkpoint(vector.digest, vector.eventCount)) + "\n";
-    expect(inspectSessionCheckpoint(Buffer.from(artifact))).toEqual({ status: "valid" });
-    const shell = spawnSync("bash", ["-o", "pipefail", "-c", "head -n -1 | sha256sum"], { input: artifact, encoding: "utf8" });
+    expect(inspectSessionCheckpoint(Buffer.from(artifact)).status).toBe("valid");
+    const pipeline = process.platform === "darwin" ? "sed '$d' | shasum -a 256" : "head -n -1 | sha256sum";
+    const shell = spawnSync("bash", ["-o", "pipefail", "-c", pipeline], { input: artifact, encoding: "utf8" });
     expect(shell.status).toBe(0);
     expect(shell.stdout.split(" ")[0]).toBe(vector.digest);
   });
@@ -46,13 +48,13 @@ describe("UAS artifact checkpoints", () => {
     const content = serialize(events);
     expect(serialize(events)).toBe(content);
     expect(validateSession(content)).toBe(4);
-    expect(inspectSessionCheckpoint(content)).toEqual({ status: "valid" });
+    expect(inspectSessionCheckpoint(content).status).toBe("valid");
     const prefix = serializeSessionArtifact(events, [], { secretValues: [] });
     expect(content.startsWith(prefix)).toBe(true);
     expect(JSON.parse(split(content).at(-1))).toEqual(checkpoint(createHash("sha256").update(prefix).digest("hex"), 3));
     const masked = serializeSessionArtifact(events, ["First"], { secretValues: [], checkpoint: true });
     expect(masked).not.toContain("First");
-    expect(inspectSessionCheckpoint(masked)).toEqual({ status: "valid" });
+    expect(inspectSessionCheckpoint(masked).status).toBe("valid");
     expect(() => serialize([...events, checkpoint("0".repeat(64), 3)])).toThrow("Remove existing checkpoints");
   });
 

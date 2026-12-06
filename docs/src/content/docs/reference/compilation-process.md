@@ -55,9 +55,9 @@ Changing the lock file invalidates that binding. Regenerate companions with
 `--no-emit` does not write SBOM files. Stable inputs produce stable ordering,
 identifiers, and bytes without adding a wall-clock generation timestamp.
 
-Single-run [audits](/gh-aw/reference/audit/#cyclonedx-operational-inventories) produce an
-operational BOM from recorded execution evidence and link it to the historical
-workflow SBOM.
+Single-run [audits](/gh-aw/reference/audit/#operational-inventories) produce an
+ACS AgBOM from recorded execution evidence and link it to the historical workflow
+SBOM.
 
 ## Repository Configuration (`aw.json`)
 

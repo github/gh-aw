@@ -890,6 +890,8 @@ export interface WorkflowInfoData {
   cliVersion?: JsonValue;
   awfVersion?: JsonValue;
   mcpgVersion?: JsonValue;
+  cacheMemory?: true;
+  subagentModels?: { name: string; model?: string }[];
   model?: JsonValue;
   requestedModel?: JsonValue;
   fallbackModel?: JsonValue;
@@ -1006,6 +1008,19 @@ export interface RuntimeContainerData {
   evidenceIntegrity?: "unverified";
 }
 
+export interface McpInventoryData {
+  runId: string;
+  runAttempt: string;
+  servers: {
+    name: string;
+    availability: "available" | "unavailable";
+    version?: string;
+    endpoint?: string;
+    toolListComplete?: boolean;
+    tools?: string[];
+  }[];
+}
+
 export interface SkillInventoryData {
   skills: { name: string; source: string; scope: string; digest: string; purpose?: string }[];
 }
@@ -1090,8 +1105,8 @@ export interface UnifiedSessionEventDataMap {
   "skill.context_delivered_ref": { interactionId?: JsonValue; source?: JsonValue; contentId?: JsonValue };
   "session.format": SessionFileFormatData;
   "agent.execution": AgentExecutionData;
-  "session.init": Pick<SessionInitData, "sourceEngine" | "agentVersion" | "provider" | "model" | "sessionId" | "cwd" | "reasoningEffort"> & UnifiedSessionContextData;
-  "session.start": Pick<SessionInitData, "sourceEngine" | "agentVersion" | "provider" | "model" | "sessionId" | "cwd" | "reasoningEffort"> & UnifiedSessionContextData;
+  "session.init": Pick<SessionInitData, "sourceEngine" | "agentVersion" | "provider" | "model" | "sessionId" | "cwd" | "reasoningEffort"> & UnifiedSessionContextData & { availableTools?: string[] };
+  "session.start": Pick<SessionInitData, "sourceEngine" | "agentVersion" | "provider" | "model" | "sessionId" | "cwd" | "reasoningEffort"> & UnifiedSessionContextData & { availableTools?: string[] };
   "session.error": {
     error?: JsonValue;
     message?: JsonValue;
@@ -1210,6 +1225,7 @@ export interface UnifiedSessionEventDataMap {
   "mcp.tool_call": McpObservationData;
   "mcp.event": RuntimeObservationData & { serverName?: JsonValue };
   "mcp.configuration": McpConfigurationData;
+  "mcp.inventory": McpInventoryData;
   "runtime.container": RuntimeContainerData;
   "firewall.http_access": FirewallAccessData;
   "firewall.token_usage": UsageReportData;
