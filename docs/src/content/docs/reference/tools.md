@@ -189,7 +189,7 @@ With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), ser
 | Language selector | Server | File extensions | Structural diffs |
 |---|---|---|---|
 | `go` | gopls | `.go` | Yes |
-| `java` | Eclipse JDT LS | `.java` | No |
+| `java` | Eclipse JDT LS | `.java` | Yes |
 | `javascript` | TypeScript Language Server | `.js`, `.jsx`, `.mjs`, `.cjs` | Yes |
 | `markdown` | Marksman | `.md`, `.markdown` | Yes |
 | `python` | Pyright | `.py`, `.pyi` | Yes |
@@ -227,7 +227,7 @@ Use `tools.lsp.pins` to update the built-in assets below. Omitting a pin keeps t
 | --- | --- | --- | --- |
 | `image` | Official `node` image tag, such as `24-bookworm-slim` | Image or multi-platform index digest | Symbol MCP and structural analysis |
 | `typescript` | Exact `typescript-language-server` npm version, such as `6.1.0` | npm tarball digest | Native LSP, symbol MCP, and structural analysis for TypeScript and JavaScript |
-| `java` | JDT LS milestone with build timestamp, such as `1.63.0-202610191322` | JDT LS archive digest | Native Java LSP |
+| `java` | JDT LS milestone with build timestamp, such as `1.63.0-202610191322` | JDT LS archive digest | Native Java LSP and MCP |
 | `markdown` | Marksman release date, such as `2026-02-08` | Map of binary digests keyed by `linux-x64`, `linux-arm64`, or `macos` | Native Markdown LSP and structural analysis |
 
 For Marksman, provide a digest for each platform the workflow runs on. The TypeScript SDK and Java JDK remain on their bundled pins. Use compatible releases from trusted publishers; pinning a digest verifies the downloaded bytes, not their behavior.
@@ -255,6 +255,8 @@ tools:
 IDs remain valid across agent turns served by the same MCP backend session. If the backend reconnects or restarts, or a new run starts, list symbols again; old IDs return an error. `list_symbols` locations refer to a snapshot taken before the agent starts and do not reflect edits made during the run. `find_symbol` and `find_references` read the live checkout, mounted read-only, so they see edits; ranges from `list_symbols` IDs can be stale relative to it.
 
 JavaScript, TypeScript, Go, Markdown, Rust, and YAML are supported; select any combination that your runner supports. Native `servers` overrides are never used by MCP. `list_symbols` indexes individual snapshot files without repository configs. Workspace queries read language configuration and sources from the read-only checkout, without plug-ins or network access, and return only source locations of the selected languages inside the checkout. Go uses a pinned gopls built by the runner's Go toolchain before the agent starts; module dependencies are not downloaded, so symbols from dependencies outside the checkout are not resolved. Markdown uses pinned Marksman: workspace queries need a `.git` directory or `.marksman.toml` at the checkout root, and `find_references` returns links to a heading. YAML uses pinned yaml-language-server with schema fetching and validation disabled; it supports only `list_symbols` and `get_symbol`, and `find_symbol` and `find_references` return a "not supported for yaml files" error. `find_symbol` searches selected backends that support workspace queries and reports any language whose server failed under `unavailable`. The server cannot run commands or edit files. The snapshot contains only tracked source files from the primary checkout and skips hidden paths, dependency folders, links, files over 128 KiB, and content that matches secret screening. It is limited to 2,000 files or 8 MiB, and a backend session can attempt to index at most 32 documents and run at most 128 workspace queries across languages.
+
+Java uses the pinned JDT LS and private JDK. The MCP backend indexes source roots through a synthetic project without importing repository builds or running annotation processors.
 
 Rust uses a SHA-256-pinned rust-analyzer release on Linux x64 runners. It indexes up to eight local crate roots without loading Cargo metadata, build scripts, procedural macros, checks, or `rust-analyzer.toml`. Standard-library, dependency, and cross-crate resolution are not available. New Rust files appear in workspace queries only after the MCP server restarts.
 

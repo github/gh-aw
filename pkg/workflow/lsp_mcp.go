@@ -19,7 +19,7 @@ const isolatedLSPImage = "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14
 var lspMCPTools = []string{"list_symbols", "get_symbol", "find_symbol", "find_references"}
 
 // lspMCPLanguageList names the tools.lsp.languages values that tools.lsp.mcp supports.
-const lspMCPLanguageList = "typescript, javascript, go, markdown, rust, or yaml"
+const lspMCPLanguageList = "typescript, javascript, go, java, markdown, rust, or yaml"
 
 // goplsMCPVersion pins gopls for the read-only MCP backend. It must build with the default Go toolchain.
 const goplsMCPVersion = "0.24.0"
@@ -52,6 +52,14 @@ var lspMCPBackends = map[string]lspMCPBackend{
 		MemoryMB:     1024,
 		TmpfsMB:      128,
 		PIDs:         128,
+	},
+	"java": {
+		RuntimeFiles: javaLSPMCPRuntimeFiles,
+		Mounts:       javaLSPMCPMounts,
+		InstallSteps: javaLSPMCPInstallSteps,
+		MemoryMB:     javaLSPMCPMemoryMB,
+		TmpfsMB:      javaLSPMCPScratchMB,
+		PIDs:         javaLSPMCPPidsLimit,
 	},
 	"rust": {
 		RuntimeFiles: []string{"lsp_mcp_rust.cjs"},

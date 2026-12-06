@@ -60,6 +60,22 @@ func TestLSPMCPCompilation(t *testing.T) {
 	}
 }
 
+func TestLSPMCPJavaBackend(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [java]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+	lock, err := compileLSPMCPFixture(t, source)
+	require.NoError(t, err)
+	agent := extractJobSection(lock, "agent")
+	for _, value := range []string{
+		`"/runtime/lsp_mcp_server.cjs",`, `"java"`, "/lsp_mcp_java.cjs:/runtime/lsp_mcp_java.cjs:ro", "/lsp-mcp/java:/java:ro",
+		"--pids-limit=256", "--memory=1280m", "size=160m", `install_java_lsp.sh" --mcp`,
+	} {
+		assert.Contains(t, agent, value)
+	}
+	assert.Less(t, strings.Index(agent, "Install Java language server for read-only LSP MCP"), strings.Index(agent, "Start MCP Gateway"))
+	assert.NotContains(t, agent, "lsp_mcp_typescript.cjs")
+	assert.NotContains(t, agent, "engine-cli/java-lsp", "MCP Java must not be installed onto the agent PATH")
+}
+
 func TestLSPMCPGoAndTypeScriptBackends(t *testing.T) {
 	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [typescript, go]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
 	lock, err := compileLSPMCPFixture(t, source)
