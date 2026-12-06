@@ -35,7 +35,7 @@ The compiler passes a base64-encoded JSON projection of workflow capabilities in
 
 For new instructions, add a packaged Markdown template under `actions/setup/md/` with `name: aw-…` and a quoted, trigger-first `description`. Add an activation rule to the renderer in `actions/setup/js/system_prompt.cjs`. Use `{{aw:key}}` for explicitly supplied values; validate or escape data before substitution. Rendered values cannot change template metadata. Multiple templates can share a skill identity and routing description. Both modes use the same operational bodies.
 
-The lazy prompt puts the XPIA trust boundary before the routing table. Activation hands the generated files to the agent job and passes the SHA-256 manifest digest separately as a job output. Trusted setup verifies and moves the bundle outside the checkout and agent-writable staging area. Before Pi starts, setup rejects writable mounts, aliases and replaceable mount ancestors, then passes explicit `--skill` paths with ambient discovery disabled. Trusted cleanup verifies the digest and file inventory after execution. The generated source directory is outside Git and agent artifact collection roots; this does not prevent an agent from transcribing content it can read.
+The lazy prompt puts the XPIA trust boundary first. It includes the repository and available issue, discussion, pull request, and comment IDs as run facts and names the configured GitHub read transport in the routing table. Detailed GitHub guidance remains in the registered skills. Activation hands the generated files to the agent job and passes the SHA-256 manifest digest separately as a job output. Trusted setup verifies and moves the bundle outside the checkout and agent-writable staging area. Before Pi starts, setup rejects writable mounts, aliases and replaceable mount ancestors, then passes explicit `--skill` paths with ambient discovery disabled. Trusted cleanup verifies the digest and file inventory after execution. The generated source directory is outside Git and agent artifact collection roots; this does not prevent an agent from transcribing content it can read.
 
 ### Local evaluation
 
@@ -53,7 +53,7 @@ Use a new output directory. Inspect `eager/system-prompt.md`, `lazy/system-promp
 | Fixture | Eager tokens | Lazy routing + discovery tokens | Initial reduction | Routing words |
 | --- | ---: | ---: | ---: | ---: |
 | Minimal | 816 | 156 | 80.9% | 49 |
-| Feature-rich | 5,072 | 467 | 90.8% | 94 |
+| Feature-rich | 5,072 | 506 | 90.0% | 111 |
 
 These are estimates at four characters per token, comparing the two modes of the new renderer. Discovery estimates use relative skill paths and metadata, not actual Pi serialization. The estimates exclude tool schemas, user content, and native engine defaults. Loading XPIA alone brings the minimal fixture to an estimated 832 tokens, above its eager baseline.
 
