@@ -552,32 +552,32 @@ private repos, enclave, data leak, schema, isolation, experimental, show evidenc
 - So they peek at the private material, but only hand back a tightly shaped answer?
 - Exactly, so private data cannot leak into public replies. With the run locked down, what stops the workflow file itself from being unsafe?
 
-### Six static gates stand between Markdown and a runnable lock {#supply-chain-hardening}
+### Your Markdown is rewritten into a hardened workflow {#supply-chain-hardening}
 
 #### Summary
 
-Before any workflow runs, gh aw compile passes it through six families of static checks (trigger admission, expression safety, pinned actions, packages and arguments, least privilege, secret and content scans) and its built-in AW linter; a file that fails a check is never compiled into a runnable lock file.
+gh aw compile does not just check a workflow: it rewrites the short Markdown file you author into a much longer, hardened GitHub Actions lock file, adding protection you never wrote: a role check before the run, a read-only token, network firewall, MCP gateway and secret redaction around the agent, a threat-detection job on its output, and a separate safe-outputs job as the only writer, with every action pinned to a commit SHA. Built-in AW lint and static threat checks run first, and a failing check writes no lock.
 
 #### Keywords
 
-supply chain, compiler threat detection, CTR rules, static analysis, strict mode, gh aw compile, lock file, trigger admission, fork pull requests, pull_request_target, expression safety, template injection, pinned actions, SHA pinning, package hygiene, least privilege, secret scan, hidden markdown, AW lint, built-in linter, gh aw lint, --no-lint, zizmor, poutine, actionlint
+supply chain, hardening, rewrite, compile, gh aw compile, lock file, lock.yml, generated workflow, frontmatter, pre_activation, activation, role check, required roles, lock file hash, stale lock, read-only token, AWF, agent workflow firewall, network firewall, MCP gateway, secret redaction, clean credentials, threat detection, detection job, safe outputs, safe_outputs, least privilege, SHA pinning, pinned actions, env vars, expression safety, template injection, AW lint, gh aw lint, compiler threat detection, CTR rules, strict mode
 
 #### Captions
 
-- The compiler does. Before anything runs, gh aw compile checks the workflow file itself, gate after gate.
-- First, who may start a run and whether untrusted text can reach a shell. Then pinned actions, safe packages, permissions and secrets, plus the built-in AW linter.
-- And if a file fails just one of those checks?
-- Then no lock file is written, so that version never runs. But checks catch the mistakes we know; how do we know no run order skips a gate?
+- The compiler does. Before anything runs, gh aw compile rewrites your short Markdown file into a much longer, hardened workflow.
+- First, only trusted roles can start it. The agent gets a read-only token, a firewall and a gateway for its tools, and its secrets are scrubbed.
+- Then a job you never wrote checks the agent's output for threats; only after that can a separate job write anything.
+- Actions get pinned, and if a check fails, no lock is written. Checks catch the mistakes we know; how do we know no run order skips a gate?
 
 #### Visualization
 
 slide-type: diagram
 analytical-intent: flow
 narrative-pattern: accumulation
-techniques: flow-diagram, custom:gate-corridor
-composition: single
-animation: progressive-reveal, outcome-loop
-devices: highlight, direct-labels, pictograms
+techniques: flow-diagram, custom:source-to-lock-wires
+composition: juxtaposed
+animation: progressive-reveal
+devices: highlight, direct-labels, annotation
 
 ### Actions Linting {#actions-linting}
 

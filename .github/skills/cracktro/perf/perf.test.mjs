@@ -68,7 +68,7 @@ test("#supply-chain-hardening stays within the default budgets in the real deck"
 
 // Runs the real #supply-chain-hardening slide block from deck.js against a recording 2D context. Canvas
 // shadowBlur re-blurs a shape's whole bounding box on every draw; the slide's earlier six blurred ~600px rings kept the
-// main thread over half busy. The gate corridor that replaced them must stay cheap too: so steady-state frames must draw no blurred shapes and reuse baked sprites.
+// main thread over half busy. The source-to-lock wires that replaced them must stay cheap too: so steady-state frames must draw no blurred shapes and reuse one baked pulse sprite.
 const runSupplyChainSlide = () => {
   const lines = deckSource.split("\n");
   const start = lines.findIndex(l => l.startsWith(SUPPLY_CHAIN));
@@ -123,8 +123,8 @@ const runSupplyChainSlide = () => {
 test("#supply-chain-hardening keeps animating without per-frame shadow blurs", { skip: noSupplyChain }, () => {
   const { slide, canvases, frames } = runSupplyChainSlide();
   slide.enter(1);
-  while (slide.onNext()); // the message step streams workflow files through the gates
-  frames(180); // the first frame bakes every glow sprite
+  while (slide.onNext()); // the message step lights every authored-line-to-job wire
+  frames(180); // the first frame bakes the pulse sprite
   const baked = canvases.length;
   const ops = frames(300);
   assert.deepEqual(
@@ -134,11 +134,10 @@ test("#supply-chain-hardening keeps animating without per-frame shadow blurs", {
   );
   assert.equal(canvases.length, baked, "glow sprites were rebuilt instead of reused");
   const count = op => ops.filter(o => o.op === op).length;
-  assert.ok(count("drawImage") >= 300, "lock glow and workflow-file sprites not drawn every frame");
-  assert.ok(count("fillRect") >= 300 * 12, "gate posts not drawn every frame");
-  const fileXs = new Set(ops.filter(o => o.op === "drawImage" && o.args[0].width === 44).map(o => o.args[1]));
-  assert.ok(fileXs.size > 50, `workflow files stalled at ${fileXs.size} positions`);
-  assert.ok(ops.some(o => o.op === "fillText" && String(o.args[0]).startsWith("✕")), "no file was refused at a gate");
+  assert.ok(count("stroke") >= 300 * 4, "source-to-lock wires not drawn every frame");
+  assert.ok(count("drawImage") >= 300 * 4 * 3, "wire pulses not drawn every frame");
+  const pulseXs = new Set(ops.filter(o => o.op === "drawImage" && o.args[0].width === 28).map(o => Math.round(o.args[1])));
+  assert.ok(pulseXs.size > 50, `wire pulses stalled at ${pulseXs.size} positions`);
 });
 
 test("heartbeat reports elapsed time and the current phase until stopped", async () => {
