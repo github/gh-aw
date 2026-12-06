@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	pathpkg "path"
@@ -17,6 +18,7 @@ import (
 	"github.com/cli/go-gh/v2/pkg/api"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/ctxutil"
+	"github.com/github/gh-aw/pkg/envutil"
 	"github.com/github/gh-aw/pkg/errorutil"
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/gitutil"
@@ -357,9 +359,10 @@ func downloadFileViaGit(ctx context.Context, owner, repo, path, ref, host string
 	return content, nil
 }
 
-// maxRawDownloadBytes caps the size of a file fetched from raw.githubusercontent.com,
-// matching the limit applied to public GitHub API responses.
-const maxRawDownloadBytes int64 = 10 << 20
+const (
+	defaultMaxRawDownloadBytes = 10 << 20
+	maxRawDownloadBytesEnv     = "GH_AW_MAX_RAW_DOWNLOAD_BYTES"
+)
 
 // downloadFileViaRawURL fetches a file using the raw.githubusercontent.com URL.
 // This requires no authentication for public repositories and no git installation.
@@ -386,12 +389,13 @@ func downloadFileViaRawURL(ctx context.Context, owner, repo, filePath, ref strin
 
 	// Bound the read so an oversized or unbounded response cannot exhaust memory
 	// before the client timeout fires. Read one extra byte to detect overflow.
-	content, err := io.ReadAll(io.LimitReader(resp.Body, maxRawDownloadBytes+1))
+	maxBytes := envutil.GetIntFromEnv(maxRawDownloadBytesEnv, defaultMaxRawDownloadBytes, 1, math.MaxInt-1, remoteLog)
+	content, err := io.ReadAll(io.LimitReader(resp.Body, int64(maxBytes)+1))
 	if err != nil {
 		return nil, fmt.Errorf("failed to read raw URL response body for %s: %w", rawURL, err)
 	}
-	if int64(len(content)) > maxRawDownloadBytes {
-		return nil, fmt.Errorf("raw URL response for %s exceeds %d bytes", rawURL, maxRawDownloadBytes)
+	if len(content) > maxBytes {
+		return nil, fmt.Errorf("raw URL response for %s exceeds %d bytes", rawURL, maxBytes)
 	}
 
 	remoteLog.Printf("Successfully downloaded file via raw URL: %s", rawURL)
