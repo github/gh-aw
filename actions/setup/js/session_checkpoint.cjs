@@ -8,13 +8,7 @@ function isCollectorSessionCheckpoint(event) {
 
 /** @param {any} event @returns {boolean} */
 function isLegacyAgyCheckpoint(event) {
-  return (
-    event?.type === "session.checkpoint" &&
-    event.provenance?.component === "agent" &&
-    event.provenance?.phase === "agent" &&
-    event.provenance?.path === "agent-stdio.log" &&
-    isLegacyAgyCheckpointData(event)
-  );
+  return event?.type === "session.checkpoint" && event.provenance?.component === "agent" && event.provenance?.phase === "agent" && event.provenance?.path === "agent-stdio.log" && isLegacyAgyCheckpointData(event);
 }
 
 /** @param {any} event @returns {boolean} */
