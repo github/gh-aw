@@ -262,14 +262,22 @@ async function main(core) {
     const payload = typeof context === "undefined" ? null : context.payload;
     let systemContent;
     const featureData = process.env.GH_AW_SYSTEM_PROMPT_FEATURES;
-    const mode = featureData === undefined ? undefined : resolveMode(process.env.GH_AW_SYSTEM_PROMPT_MODE ?? "");
+    const debug = (/** @type {string} */ message) => core.debug(message);
+    const mode = featureData === undefined ? undefined : resolveMode(process.env.GH_AW_SYSTEM_PROMPT_MODE ?? "", debug);
     if (mode !== undefined && featureData !== undefined) {
       if (mode === "lazy" && process.env.GH_AW_SYSTEM_PROMPT_ISOLATION !== ISOLATION) {
+        debug('system_prompt: {"event":"render_failed","mode":"lazy","reason":"unsupported_isolation"}');
         throw new Error("Lazy system prompts require managed bare Pi with the standard AWF Docker sandbox");
       }
-      const features = JSON.parse(Buffer.from(featureData, "base64").toString("utf8"));
-      const rendered = renderSystemPrompt(features, process.env, { mode, promptsDir, payload });
-      if (rendered.unresolved.length) throw new Error(`Unresolved AW system template variables: ${rendered.unresolved.join(", ")}`);
+      let features;
+      try {
+        features = JSON.parse(Buffer.from(featureData, "base64").toString("utf8"));
+      } catch (cause) {
+        debug('system_prompt: {"event":"render_failed","reason":"invalid_feature_json"}');
+        throw new Error(`${ERR_PARSE}: Cannot decode AW system prompt features as JSON`, { cause });
+      }
+      const rendered = renderSystemPrompt(features, process.env, { mode, promptsDir, payload, debug });
+      if (rendered.unresolved.length) throw new Error(`Unresolved AW system template variables (${rendered.unresolved.length}); check packaged prompt resources`);
       if (mode === "lazy") core.setOutput("system_prompt_manifest_sha256", writeBundle(HANDOFF_DIR, rendered));
       // Never re-evaluate system content as author macros or inline skills.
       systemContent = literals.protect(rendered.content);
@@ -307,7 +315,7 @@ async function main(core) {
       recordSystemPrompt(mode);
       core.setOutput("mode", mode);
     }
-    core.info(`Created prompt at ${resolvedPromptPath} (${Buffer.byteLength(content, "utf8")} bytes)`);
+    core.info("Created workflow prompt");
   } catch (error) {
     core.setFailed(`${ERR_CONFIG}: ${getErrorMessage(error)}`);
   }

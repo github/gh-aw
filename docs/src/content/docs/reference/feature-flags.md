@@ -39,6 +39,8 @@ The lazy prompt puts the XPIA trust boundary first. For workflows with GitHub co
 
 Activation hands the generated files to the agent job and passes the SHA-256 manifest digest separately as a job output. Trusted setup verifies and moves the bundle outside the checkout and agent-writable staging area. Before Pi starts, setup rejects writable mounts, aliases and replaceable mount ancestors, then passes explicit `--skill` paths with ambient discovery disabled. Trusted cleanup verifies the digest and file inventory after execution. The generated source directory is outside Git and agent artifact collection roots; this does not prevent an agent from transcribing content it can read.
 
+Actions step debug logging (`ACTIONS_STEP_DEBUG=true`) includes `system_prompt` diagnostics for the runtime renderer: the resolved mode, aggregate counts, and fixed failure categories. These diagnostics omit rendered text, environment and event values, configured names, paths, and content fingerprints. For the local renderer, set `NODE_DEBUG=gh-aw-system-prompt` to enable the same render diagnostics on stderr.
+
 ### Local evaluation
 
 From the repository root, run the same renderer used by setup:

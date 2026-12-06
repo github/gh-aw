@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -12,6 +12,64 @@ const promptsDir = path.join(__dirname, "../md");
 const fixture = name => JSON.parse(fs.readFileSync(path.join(__dirname, "testdata/system-prompt", `${name}.json`), "utf8"));
 const env = fixture("env");
 const render = (features, mode, overrides = {}) => renderSystemPrompt(features, { ...env, ...overrides }, { mode, promptsDir });
+
+describe("system prompt debug diagnostics", () => {
+  it.each(["eager", "lazy"])("reports only aggregate counts without changing the %s result", mode => {
+    const features = {
+      "trial-repository": "private-owner/private-repo",
+      "cache-memory": [{ path: "/private/cache-location", description: "private-cache-description" }],
+      "safe-outputs": { tools: { private_custom_tool: 1 } },
+    };
+    const runtime = { ...env, GITHUB_ACTOR: "private-actor", GITHUB_WORKSPACE: "/private/workspace", GITHUB_TOKEN: "private-token" };
+    const payload = { issue: { number: 938471, body: "private issue text" } };
+    const debug = vi.fn();
+    const options = { mode, promptsDir, payload };
+    const result = renderSystemPrompt(features, runtime, { ...options, debug });
+
+    expect(result).toEqual(renderSystemPrompt(features, runtime, options));
+    expect(result.content + result.skills.map(skill => skill.body).join("\n")).toContain("private-cache-description");
+    expect(debug.mock.calls).toEqual([[`system_prompt: ${JSON.stringify({ event: "render_completed", mode, templates: result.selected.length, skills: result.skills.length, duplicates: 0, unresolved: 0 })}`]]);
+  });
+
+  it.each([
+    [null, undefined, "invalid_features", "features must be an object"],
+    [{}, "private-mode\n::warning::", "invalid_mode", "must resolve to eager or lazy"],
+  ])("does not echo rejected renderer inputs (%j, %j)", (features, mode, reason, message) => {
+    const debug = vi.fn();
+    expect(() => renderSystemPrompt(features, env, { mode, promptsDir, debug })).toThrow(message);
+    expect(debug.mock.calls).toEqual([[`system_prompt: ${JSON.stringify({ event: "render_failed", reason })}`]]);
+  });
+
+  it("reports a missing resource without exposing the local directory", () => {
+    const debug = vi.fn();
+    expect(() => renderSystemPrompt({}, env, { mode: "lazy", promptsDir: path.join(promptsDir, "private-resource-location"), debug })).toThrow(/^Cannot read AW system prompt resource: xpia\.md$/);
+    expect(debug.mock.calls).toEqual([['system_prompt: {"event":"render_failed","mode":"lazy","reason":"resource_read"}']]);
+  });
+
+  it("does not log arbitrary composition errors", () => {
+    const debug = vi.fn();
+    const protect = () => {
+      throw new Error("private value\n::warning::do not log");
+    };
+    expect(() => renderSystemPrompt({ github: true }, env, { mode: "eager", promptsDir, protect, debug })).toThrow(/^Cannot compose AW system prompt; check the workflow feature configuration$/);
+    expect(debug.mock.calls).toEqual([['system_prompt: {"event":"render_failed","mode":"eager","reason":"composition"}']]);
+  });
+
+  it("counts unresolved references and duplicate bodies without emitting their values", () => {
+    const debug = vi.fn();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-render-diagnostics-"));
+    try {
+      const template = '---\nname: aw-test\ndescription: "Test instructions"\n---\nPrivate body {{aw:private-placeholder}}\n';
+      for (const name of ["temp_folder_prompt.md", "markdown.md"]) fs.writeFileSync(path.join(dir, name), template);
+      const result = renderSystemPrompt({ xpia: false }, env, { promptsDir: dir, debug });
+      expect(result.unresolved).toHaveLength(2);
+      expect(result.duplicates).toHaveLength(1);
+      expect(debug.mock.calls).toEqual([['system_prompt: {"event":"render_unresolved","mode":"eager","templates":2,"skills":0,"duplicates":1,"unresolved":2}']]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("AW system prompt", () => {
   it.each(["minimal", "safe-outputs", "playwright", "memory", "transports", "feature-rich", "security"])("shares deterministic resources and keeps routes compact (%s)", name => {

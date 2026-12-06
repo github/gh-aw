@@ -3,11 +3,21 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { parseArgs } = require("node:util");
+const { debuglog, parseArgs } = require("node:util");
 const { renderSystemPrompt, resolveMode } = require("../system_prompt.cjs");
 const { writeBundle } = require("../system_prompt_skills.cjs");
 const { estimateTokens } = require("../estimate_tokens.cjs");
 const { getErrorMessage } = require("../error_helpers.cjs");
+const debug = debuglog("gh-aw-system-prompt");
+
+/** @param {string} file @param {"features" | "environment"} kind */
+function readFixture(file, kind) {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (cause) {
+    throw new Error(`Cannot read the system prompt ${kind} fixture as JSON`, { cause });
+  }
+}
 
 function main() {
   const { values } = parseArgs({
@@ -16,12 +26,12 @@ function main() {
   if (!values.features || !values.env || !values.out) {
     throw new Error("Usage: render_system_prompt.cjs --features FILE --env FILE --out NEW_DIRECTORY [--mode eager|lazy|compare] [--load aw-SKILL]");
   }
-  const features = JSON.parse(fs.readFileSync(values.features, "utf8"));
-  const env = JSON.parse(fs.readFileSync(values.env, "utf8"));
+  const features = readFixture(values.features, "features");
+  const env = readFixture(values.env, "environment");
   if (!env || typeof env !== "object" || Array.isArray(env) || Object.values(env).some(value => typeof value !== "string")) throw new Error("Environment fixture must be an object of strings");
   const promptsDir = path.resolve(__dirname, "../../md");
-  const modes = values.mode === "compare" ? /** @type {const} */ ["eager", "lazy"] : [resolveMode(values.mode)];
-  const rendered = modes.map(mode => renderSystemPrompt(features, env, { mode, promptsDir }));
+  const modes = values.mode === "compare" ? /** @type {const} */ ["eager", "lazy"] : [resolveMode(values.mode, debug)];
+  const rendered = modes.map(mode => renderSystemPrompt(features, env, { mode, promptsDir, debug }));
   const lazy = rendered.find(result => result.mode === "lazy");
   const eager = rendered.find(result => result.mode === "eager");
   const loads = new Set(values.load);
@@ -72,7 +82,7 @@ function main() {
     );
   }
   const unresolved = [...new Set(rendered.flatMap(result => result.unresolved))];
-  if (unresolved.length) throw new Error(`Unresolved AW system template variables: ${unresolved.join(", ")}`);
+  if (unresolved.length) throw new Error(`Unresolved AW system template variables (${unresolved.length}); check packaged prompt resources`);
 }
 
 try {

@@ -19,6 +19,7 @@ describe("create_prompt", () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-create-prompt-"));
     originalEnv = { ...process.env };
     core.info.mockReset();
+    core.debug.mockReset();
     core.setFailed.mockReset();
     core.setOutput.mockReset();
   });
@@ -48,11 +49,16 @@ describe("create_prompt", () => {
     await main(core);
     if (mode !== "eager" && mode !== "lazy") {
       expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining("must resolve to eager or lazy"));
+      expect(core.debug.mock.calls).toEqual([['system_prompt: {"event":"render_failed","reason":"invalid_mode"}']]);
       expect(core.setOutput).not.toHaveBeenCalled();
       expect(fs.existsSync(prompt)).toBe(false);
       return;
     }
     expect(core.setFailed).not.toHaveBeenCalled();
+    expect(core.debug.mock.calls.filter(([message]) => message.startsWith("system_prompt: "))).toEqual([
+      [`system_prompt: {"event":"render_completed","mode":"${mode}","templates":3,"skills":${mode === "lazy" ? 3 : 0},"duplicates":0,"unresolved":0}`],
+    ]);
+    expect(core.info.mock.calls).toEqual([["Created workflow prompt"]]);
     await interpolatePrompt();
     expect(core.setFailed).not.toHaveBeenCalled();
     expect(core.setOutput).toHaveBeenCalledWith("mode", mode);
@@ -61,6 +67,19 @@ describe("create_prompt", () => {
     expect(system).toContain(mode === "lazy" ? "<routing>" : "Immutable security policy");
     expect(fs.readFileSync(path.join(setupRoot, "aw-prompts/user.txt"), "utf8")).toBe("Say hello.\n");
     expect(fs.readFileSync(prompt, "utf8")).toBe(system + "Say hello.\n");
+  });
+
+  it("reports malformed system prompt feature JSON without echoing it", async () => {
+    Object.assign(process.env, {
+      RUNNER_TEMP: tempDir,
+      GH_AW_PROMPT: path.join(tempDir, "gh-aw/aw-prompts/prompt.txt"),
+      GH_AW_PROMPT_CONFIG: '{"items":[]}',
+      GH_AW_SYSTEM_PROMPT_FEATURES: Buffer.from('{"private-feature-value"').toString("base64"),
+      GH_AW_SYSTEM_PROMPT_MODE: "eager",
+    });
+    await main(core);
+    expect(core.debug.mock.calls).toEqual([['system_prompt: {"event":"render_failed","reason":"invalid_feature_json"}']]);
+    expect(core.setFailed.mock.calls).toEqual([["ERR_CONFIG: ERR_PARSE: Cannot decode AW system prompt features as JSON"]]);
   });
 
   afterEach(() => {
