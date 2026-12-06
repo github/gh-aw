@@ -693,6 +693,8 @@ declare namespace CracktroDeck {
     host?: AwWho;
     /** Caption above the host's label (default "Hosted by"). */
     hostLabel?: string;
+    /** Clusters: bubble columns in the box (default half the members, at most 4), e.g. the member count for one row. */
+    cols?: number;
   }
 
   interface AwCrewOptions {

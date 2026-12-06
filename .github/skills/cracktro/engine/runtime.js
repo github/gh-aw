@@ -838,7 +838,7 @@
       LAB = 58,
       TAG = 240;
     const heads = groups.map(g => (g.host && !rowsLayout ? 112 : 54));
-    const cols = groups.map(g => Math.max(1, Math.min(4, Math.ceil(g.members.length / 2))));
+    const cols = groups.map(g => Math.max(1, Math.min(g.members.length, g.cols ?? Math.min(4, Math.ceil(g.members.length / 2)))));
     const rows = groups.map((g, i) => Math.ceil(g.members.length / cols[i]));
     /** @type {{ gi: number[], cols: number }[]} */
     const columns = [];
@@ -979,7 +979,7 @@
           return;
         }
         still = false;
-        const dt = Math.min(0.05, last ? (t - last) / 1000 : 1 / 60);
+        const dt = Math.max(0, Math.min(0.05, last ? (t - last) / 1000 : 1 / 60));
         last = t;
         const s = t / 1000,
           damp = Math.pow(0.86, dt * 60);
