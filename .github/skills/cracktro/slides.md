@@ -2183,22 +2183,33 @@ A/B testing, experiments, graders, evals, variants, grading, show evidence
 - So who gets to decide which version actually wins the matchup?
 - Evals do. They judge which variant is better, so improvements are measured, not guessed.
 
-### The Grader Catalog {#the-grader-catalog}
+### Grade the session, not just the answer {#the-grader-catalog}
 
 #### Summary
 
-Experimental: every built-in grader, grouped by what it measures, with its unit, formula, the Unified Agent Session data it reads and its research provenance, separating paper-derived metrics from engineering-native ones.
+Experimental: every agent run leaves a recorded Unified Agent Session, and built-in graders score how the agent worked, not just what it shipped: each asks one question of that record (cost, tools, recovery, policy, behaviour, dynamics, memory), none calls a model so the same session always gets the same grades, and a few run on every session while the rest are opt-in.
 
 #### Keywords
 
-grader catalog, built-in graders, trace graders, deterministic grading, metrics, Unified Agent Session, UAS, provenance, research-derived, engineering-native, arXiv, recurrence quantification analysis, RQA, nDTW, Lempel-Ziv complexity, entropy rate, working-set rebuild factor, grounding accuracy, tool success rate, retry recovery, default graders
+graders, built-in graders, session grading, agentic session, agent session, Unified Agent Session, UAS, trace graders, deterministic grading, no model call, reproducible scores, defaults, default graders, opt-in graders, frontmatter graders, metrics, cost, tool success, retries, loops, policy, trajectory, compaction, history retrieval, context and memory, grader catalog, unit chart, small multiples, show evidence
 
 #### Captions
 
-- From the lab: the grader catalog, every built-in grader in one grid.
-- Each grader is deterministic. It reads one Unified Agent Session and never calls a model.
-- Open a card and you get the unit, the formula and the session records behind the number.
-- Some come straight from research papers, others from running the system. Each says which, so the numbers stay honest.
+- Every agent run leaves a record: each model request, tool call, retry and network hit, kept as one session.
+- Seventy-seven built-in graders read that record, each asking one question: what did it cost, did its tools work, what did it remember.
+- And here is the point: zero of seventy-seven call a model. Same session in, same scores out.
+- Ten grade every run by default: cost, tool success, loops and retries. The other sixty-seven you switch on.
+- A pass on the answer hides how the agent got there. Grade the session, and open any square for its formula.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: part-to-whole, comparison, distribution
+narrative-pattern: reveal, contrast
+techniques: unit-chart, small-multiples
+composition: single
+animation: morph, progressive-reveal, staged-transition
+devices: highlight, direct-labels, annotation, evidence-drill
 
 ### Turn Intent into Value {#turn-intent-into-value}
 
