@@ -85,6 +85,13 @@ echo "Server configuration:"
 echo "  Port: $GH_AW_MCP_SCRIPTS_PORT"
 echo "  Working directory: $(pwd)"
 
+# Bind to the address Docker uses for host-gateway, not an assumed interface name.
+if ! DOCKER_BRIDGE_GATEWAY="$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}' 2>/dev/null)" || [[ -z "$DOCKER_BRIDGE_GATEWAY" ]]; then
+  echo "::error::Unable to determine Docker's default bridge gateway."
+  exit 1
+fi
+export GH_AW_MCP_SCRIPTS_DOCKER_GATEWAY="$DOCKER_BRIDGE_GATEWAY"
+
 # Ensure logs directory exists
 mkdir -p /tmp/gh-aw/mcp-scripts/logs
 
@@ -130,9 +137,10 @@ for i in {1..10}; do
     exit 1
   fi
   
-  # Check if server is responding
-  if curl -s -f "http://localhost:$GH_AW_MCP_SCRIPTS_PORT/health" > /dev/null 2>&1; then
-    echo "MCP Scripts server is ready (attempt $i/10)"
+  # Check both host-loopback and the address used by Docker's host-gateway.
+  if curl --noproxy '*' -s -f "http://localhost:$GH_AW_MCP_SCRIPTS_PORT/health" > /dev/null 2>&1 &&
+    curl --noproxy '*' -s -f "http://$DOCKER_BRIDGE_GATEWAY:$GH_AW_MCP_SCRIPTS_PORT/health" > /dev/null 2>&1; then
+    echo "MCP Scripts server is ready on loopback and Docker bridge (attempt $i/10)"
     
     # Print the startup log for debugging
     echo "::group::Server Log Contents"
