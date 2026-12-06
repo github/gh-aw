@@ -543,10 +543,12 @@ async function collectLspEvidence({ command, args = [], cwd, env = {}, uri, lang
 
 /**
  * Collect only document symbols for a caller-isolated virtual document.
- * @param {{command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, uri: string, languageId: string, text: string, initializationOptions?: object}} options
+ * Slow-starting servers may pass a longer `timeoutMs`, bounded like project requests.
+ * @param {{command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, uri: string, languageId: string, text: string, initializationOptions?: object, timeoutMs?: number}} options
  */
-async function collectLspDocumentSymbols({ command, args, cwd, env, uri, languageId, text, initializationOptions }) {
-  const client = launch(command, args, cwd, env, DEFAULT_TIMEOUT_MS);
+async function collectLspDocumentSymbols({ command, args, cwd, env, uri, languageId, text, initializationOptions, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMEOUT_MS) throw new Error("Invalid LSP request timeout");
+  const client = launch(command, args, cwd, env, timeoutMs);
   let initialized = false;
   let opened = false;
   try {
