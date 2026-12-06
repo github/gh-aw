@@ -1,6 +1,6 @@
 // Package linters is a namespace for gh-aw's custom Go analysis linters.
 //
-// All 107 active analyzers:
+// All 108 active analyzers:
 //
 //   - appendbytestring — flags append(b, []byte(s)...) calls where s is a string that can be simplified to append(b, s...)
 //   - appendoneelement — flags append(s, []T{x}...) calls where a single-element slice literal is spread and can be simplified to append(s, x)
@@ -95,6 +95,7 @@
 //   - timeafterleak — flags time.After in select cases inside loops that leak timer channels
 //   - timesleepnocontext — flags time.Sleep calls in context-aware functions that should propagate cancellation
 //   - timenowsub — reports time.Now().Sub(t) calls that should be simplified to time.Since(t)
+//   - timeurlparseignorederror — flags time and URL parsing calls where the error is discarded
 //   - tolowerequalfold — flags case-insensitive comparisons via ToLower/ToUpper that should use EqualFold
 //   - trimleftright — flags strings.TrimLeft/TrimRight calls with a multi-character literal cutset where TrimPrefix/TrimSuffix was likely intended
 //   - trimspacestringbytes — reports strings.TrimSpace(string(b)) for byte slices and recommends considering bytes.TrimSpace
