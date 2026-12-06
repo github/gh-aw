@@ -56,6 +56,7 @@ imports:
   - shared/mcp/sentry.md
   - shared/reporting.md
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: failures_analyzed

@@ -63,6 +63,8 @@ tools:
     toolsets:
     - default
 tracker-id: layout-spec-maintainer
+features:
+  system-prompt: lazy
 ---
 
 # Layout Specification Maintainer

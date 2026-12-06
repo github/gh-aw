@@ -61,9 +61,9 @@ test("preserves navigation, slide links, speaker notes, and sound controls", asy
   expect(await page.evaluate(() => localStorage.getItem("aw-mute"))).toBe("0");
   await page.getByRole("button", { name: "Toggle sound (M)", exact: true }).evaluate(button => button.blur());
 
-  // Space follows the main line from Event-driven Hand-offs to Repo Commands
+  // Space follows the main line from Event-driven Hand-offs to Slash commands compile into guarded triggers
   await page.keyboard.press("Space");
-  await expect(page).toHaveURL(new RegExp(`/gh-aw/cracktro/#${slideId("Repo Commands")}$`));
+  await expect(page).toHaveURL(new RegExp(`/gh-aw/cracktro/#${slideId("Slash commands compile into guarded triggers")}$`));
   await page.keyboard.press("Alt+ArrowLeft");
   await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(HANDOFFS));
   await page.reload();
@@ -962,6 +962,15 @@ test("lists every slide and reports the voice track in sync at runtime", async (
   expect(sync.synced).toEqual(SLIDES.map(slide => slide.id));
 });
 
+test("counts the in-slide steps of every stepped slide for the toolbar step indicator", async ({ page }) => {
+  await page.goto("/gh-aw/cracktro/");
+  const unsized = await page.evaluate(
+    ids => CracktroDeck.deck()!.slides.flatMap((s, i) => (s.onNext && !s.steps ? [ids[i]] : [])),
+    SLIDES.map(slide => slide.id)
+  );
+  expect(unsized).toEqual([]);
+});
+
 test("publishes a social card for link previews", async ({ page, request }) => {
   await page.goto("/gh-aw/cracktro/");
   const image = "https://github.github.com/gh-aw/cracktro/og-image.png";
@@ -989,10 +998,10 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Integrity filtering", "A real minimum-integrity filter", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L47-L52"],
   ["Zero-secret agents", "A real micro-VM agent sandbox", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-work-queue.md?plain=1#L18-L21"],
   ["Safe outputs", "Real safe-outputs: declared writes, with limits", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34"],
-  ["Extend safe outputs", "A real custom safe job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-choice-test.md?plain=1#L40-L47"],
+  ["Extend writes without handing the agent a token", "A real custom safe job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-choice-test.md?plain=1#L40-L47"],
   ["Model-checked", "A real daily model check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-workflow-security-model.md?plain=1#L6-L9"],
   ["Build The Factory That Works For You", "A real Dispatcher workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L4-L13"],
-  ["Repo Commands", "Real slash and label commands", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L4-L10"],
+  ["Slash commands compile into guarded triggers", "Real slash and label commands", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L4-L10"],
   ["Issue statuses", "Real status safe output", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L89-L92"],
   ["Pull Request Review²", "Real ready-for-review trigger", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-code-quality-reviewer.md?plain=1#L6-L13"],
   ["Ponytail Reviewer", "Real comment-only review", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ponytail-reviewer.md?plain=1#L95-L100"],
@@ -1020,6 +1029,7 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Precision checkout", "A real sparse checkout", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L31-L35"],
   ["Imports & reuse", "Real imports with inputs", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L16-L23"],
   ["Experiments, graders & evals", "A real experiment scored by a grader", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L52-L58"],
+  ["Grade the session, not just the answer", "Graders read one recorded session", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/grader-catalog.md?plain=1#L6-L10"],
   ["Turn Intent into Value", "The real workflow's deterministic check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/schema-feature-coverage.md?plain=1#L54-L60"],
   ["Audit & Optimize", "A real audit-and-optimize agent", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/q.md?plain=1#L65-L71"],
   ["Token efficiency is security", "Real routing on the GitHub provider", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L19-L24"],
@@ -1027,18 +1037,19 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Continuous Red Teaming", "The real red-team workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L4-L9"],
   ["Responsible AI", "A real staged, screened workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/designer-drift-audit.md?plain=1#L20-L24"],
   ["Infrastructure as code", "A real workflow on an Arm runner", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29"],
-  ["OpenTelemetry", "Documented organisation-wide OTLP defaults", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110"],
+  ["Your traces go to your collector", "Documented organisation-wide OTLP defaults", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110"],
   ["GitHub-native governance", "A real job held by a protected environment", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/release.md?plain=1#L584-L588"],
+  ["Every job runs on your runners, and the compiler enforces it", "Documented self-hosted runner enforcement", "https://github.com/github/gh-aw/blob/35a5c7d9b3196830ad3e5d90b2d5c83f30b6d949/docs/src/content/docs/reference/self-hosted-runners.md?plain=1#L15-L23"],
   ["GitHub App permissions", "A real shared GitHub App import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/app-config.md?plain=1#L1-L6"],
   ["OIDC token broker", "The documented broker exchange", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/token-broker.md?plain=1#L54-L61"],
   ["SBOM and AgBOM", "The documented SSDF toolchain inventories", "https://github.com/github/gh-aw/blob/7487bb645b50708dd784c99a8919f6c27752f02c/docs/src/content/docs/reference/ssdf.md?plain=1#L91-L99"],
   ["Hyperscale Agentics", "A real shared OTLP import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/otlp.md?plain=1#L6-L14"],
-  ["Dispatcher & worker", "Real dispatcher: only the listed worker, once per run", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50"],
+  ["One dispatcher, one repo per worker, one mission per prompt", "Real dispatcher: only the listed worker, once per run", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50"],
   ["AW maintenance", "Real failure triage: duplicates folded into one issue", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L50-L55"],
   ["Session data lake", "The specified redaction boundary", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/specs/unified-agent-session-specification.md?plain=1#L515-L521"],
-  ["Ops data for Agents", "Real optimizer: one costly workflow per weekday", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6"],
+  ["Agents find your costliest workflow in one read-only query", "Real optimizer: one costly workflow per weekday", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6"],
   ["Connectors", "A real workflow importing a connector", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-issues.md?plain=1#L19-L23"],
-  ["Azure Intelligence Connectors", "A real engine on Azure with no stored key", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-azure-codex.md?plain=1#L14-L21"],
+  ["Entra trades OIDC for Azure tokens", "A real engine on Azure with no stored key", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-azure-codex.md?plain=1#L14-L21"],
   ["Webhook gateway", "A documented gateway subscription", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/webhook-triggers.mdx?plain=1#L42-L48"],
   ["Issue Monster", "Real assign-to-agent gate", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L546-L552"],
   ["Hunt · Falsify · Fix", "Real bounded scan scope", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-vulnhunter-scan.md?plain=1#L78-L83"],
@@ -1329,12 +1340,12 @@ test.describe("agentic engineering slides", () => {
 });
 
 test("places the enterprise tracing, access and event slides beside their neighbours", async ({ page }) => {
-  expect(slideNo("Distributed tracing")).toBe(slideNo("OpenTelemetry") + 1);
-  expect(slideNo("GitHub App permissions")).toBe(slideNo("Operator-owned infrastructure") + 1);
+  expect(slideNo("Distributed tracing")).toBe(slideNo("Your traces go to your collector") + 1);
+  expect(slideNo("GitHub App permissions")).toBe(slideNo("Every job runs on your runners, and the compiler enforces it") + 1);
   expect(slideNo("Multi-repo PRs")).toBe(slideNo("GitHub App permissions") + 1);
   expect(slideNo("OIDC token broker")).toBe(slideNo("Multi-repo PRs") + 1);
-  expect(slideNo("Azure Intelligence Connectors")).toBe(slideNo("Connectors") + 1);
-  expect(slideNo("Webhook gateway")).toBe(slideNo("Azure Intelligence Connectors") + 1);
+  expect(slideNo("Entra trades OIDC for Azure tokens")).toBe(slideNo("Connectors") + 1);
+  expect(slideNo("Webhook gateway")).toBe(slideNo("Entra trades OIDC for Azure tokens") + 1);
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   const NEW: [string, string | null][] = [
@@ -1410,7 +1421,7 @@ test("marks every CAO slide as a research prototype", async ({ page }) => {
       };
     })
   );
-  expect(slides.filter(s => s.badge).map(s => s.heading)).toEqual(["Central Agentic Ops", "Hyperscale Agentics", "Centralized campaigns", "AW maintenance", "Session data lake", "Ops data for Agents"]);
+  expect(slides.filter(s => s.badge).map(s => s.heading)).toEqual(["Central Agentic Ops", "Hyperscale Agentics", "Centralized campaigns", "AW maintenance", "Session data lake", "Agents find your costliest workflow in one read-only query"]);
   const cao = slides.filter(s => s.badge || s.cao);
   expect(cao.map(s => s.heading)).toEqual(expect.arrayContaining(["Turn Intent into Value", "Webhook gateway"]));
   for (const { heading, text, badge } of cao) {
@@ -1853,6 +1864,7 @@ const TINY_DECK = `<!doctype html><html lang="en"><head><meta charset="utf-8"><t
         enter: d => (window.shown = d < 0 ? 3 : 0),
         onNext: () => window.shown < 3 && ++window.shown > 0,
         onPrev: () => window.shown > 0 && --window.shown >= 0,
+        steps: () => [window.shown, 3],
       }
     : {};
   // ?auto reveals them on its own like the deck's timed slides, one per 700 ms of the slide clock (enter stamps
@@ -2377,6 +2389,31 @@ test.describe("reusable runtime", () => {
     await expect(heading(page)).toHaveText("Part one");
     await page.keyboard.press("Home");
     await expect(heading(page)).toHaveText("Hello");
+    expect(errors).toEqual([]);
+  });
+
+  test("shows a slide's in-slide steps in a subtle indicator so → reads as step or slide", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?reveal#hello");
+    const stp = page.locator(".stp");
+    // slides without steps() show nothing
+    await expect(stp).not.toHaveClass(/\bon\b/);
+    await page.evaluate(() => (location.hash = "#goodbye"));
+    await expect(heading(page)).toHaveText("Goodbye");
+    await expect(stp).toHaveClass(/\bon\b/);
+    await expect(stp.locator("i")).toHaveCount(3);
+    await expect(stp.locator("i.d")).toHaveCount(0);
+    await expect(stp).toHaveAttribute("aria-label", "Step 0 of 3 shown · → runs the next step");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(stp.locator("i.d")).toHaveCount(2);
+    await expect(stp).not.toHaveClass(/\bend\b/);
+    await page.keyboard.press("ArrowRight");
+    await expect(stp.locator("i.d")).toHaveCount(3);
+    await expect(stp).toHaveClass(/\bend\b/);
+    await expect(stp).toHaveAttribute("aria-label", "Last step shown (3 of 3) · → next slide");
+    await page.keyboard.press("ArrowLeft");
+    await expect(stp.locator("i.d")).toHaveCount(2);
+    await expect(stp).not.toHaveClass(/\bend\b/);
     expect(errors).toEqual([]);
   });
 

@@ -60,6 +60,7 @@ experiments:
     analysis_type: mann_whitney
     issue: 32335
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: repair-or-optimization-path

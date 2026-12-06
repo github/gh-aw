@@ -46,6 +46,7 @@ imports:
       title-prefix: "[storify] "
       expires: 2d
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: episodes_analyzed

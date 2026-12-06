@@ -53,6 +53,8 @@ imports:
 
 
   - shared/otlp.md
+features:
+  system-prompt: lazy
 ---
 
 # Organization Health Report

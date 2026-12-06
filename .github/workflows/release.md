@@ -1087,6 +1087,8 @@ evals:
 sandbox:
   agent:
     runtime: docker
+features:
+  system-prompt: lazy
 ---
 
 # Release Highlights Generator

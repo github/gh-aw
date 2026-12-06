@@ -50,6 +50,8 @@ post-steps:
           copilotInventory: true,
           resolutionRoles: [],
         });
+features:
+  system-prompt: lazy
 ---
 
 # Codex Bare Auto Smoke Test

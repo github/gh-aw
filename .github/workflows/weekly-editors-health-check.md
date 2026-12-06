@@ -59,6 +59,8 @@ evals:
     question: When a documentation patch is proposed, are new preview images limited to editors whose URLs returned HTTP 200? Return UNKNOWN when no patch is proposed.
   - id: no-screenshots-noop
     question: When no screenshots could be taken, does the agent request noop instead of a pull request? Return UNKNOWN when screenshots were taken.
+features:
+  system-prompt: lazy
 ---
 
 # Weekly Editors Health Check

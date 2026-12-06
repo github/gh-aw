@@ -40,6 +40,8 @@ First load `SKILL.md` and `brand.md`. `mechanics.md` describes the band `THEME`s
    | `accent` | 4 band header colours |
    | `music`, `prog` | the band's music and its per-step shifts |
 3. **Chrome.** `tokens` colours the nav buttons, dots, minimap and dialogs: `--ui-accent`, `--ui-bg`, `--ui-line`, `--ui-fg`, `--ui-hi`, `--ui-dot`. Any other `--*` token is also set on `:root`, so deck CSS can read it. Keep one accent hue.
+
+   The first-paint loader (`#cracktro-loader` in `index.html`, shown before any script runs) takes the skin's first-band `base` as `--ld-bg` (light bands also get dark `--ld-fg`, `--ld-muted` and `--ld-track`) and `--ui-accent` as `--ld-accent`. Override with `loader: { "--ld-bg": …, "--ld-fg": …, "--ld-muted": …, "--ld-accent": …, "--ld-track": …, "--ld-font": …, "--ld-size": … }`; `create({ loader: { tokens } })` sets them for every skin. The runtime saves each skin's values in localStorage `aw-loader`, so they apply from the next visit's first paint (the first visit uses the `index.html` defaults). Keep `--ld-font` a system font list: a webfont would delay the first paint.
 4. **Typography.** `type` overlays the deck's `TYPE`:
    - Families, as CSS family lists that may use `var(--mono)`: `sans`, `display` (titles and `letters()` headings) and `mono` (code and labels).
    - `width` sets the `"wdth"` axis.

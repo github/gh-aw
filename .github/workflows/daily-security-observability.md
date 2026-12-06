@@ -197,6 +197,7 @@ evals:
   - id: unified_report_created
     question: Was a unified security observability report created combining both data sources?
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 ---
 

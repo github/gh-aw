@@ -99,6 +99,8 @@ evals:
   - id: pr-created-or-explained
     question: Was a blog post pull request created when a draft was ready, or did the agent clearly explain why no pull request was needed?
 
+features:
+  system-prompt: lazy
 ---
 
 # Weekly Blog Post Writer

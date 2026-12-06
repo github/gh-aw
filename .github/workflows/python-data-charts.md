@@ -37,6 +37,8 @@ evals:
     question: Does the proposed report distinguish generated sample data from collected repository metrics?
   - id: historical-trends
     question: When historical data is available, do the charts show progression over that history? Return UNKNOWN when no historical data is available.
+features:
+  system-prompt: lazy
 ---
 
 # Python Data Visualization Generator
