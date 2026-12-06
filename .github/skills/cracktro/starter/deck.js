@@ -250,6 +250,7 @@
           i = dir < 0 ? n : 0;
           paint();
         },
+        steps: () => [i, n],
         onNext() {
           if (i >= n) return false;
           i++;
@@ -419,6 +420,7 @@
           "What: A simulated agent loop sends a request, runs a tool and returns a result. The terminal and three reveals echo the stepped agent-loop demonstration in the gh-aw deck; this is not a real run.\nWhy: Showing one state at a time keeps a process legible while the presenter controls its pace.\nWhen: Press → for each beat and ← to retrace it; the slide navigation buttons skip the beats.",
         el,
         enter: st.enter,
+        steps: st.steps,
         onNext: st.onNext,
         onPrev: st.onPrev,
       });
@@ -482,6 +484,7 @@
           st.enter(CracktroDeck.reducedMotion() ? -1 : dir);
           paint();
         },
+        steps: st.steps,
         onNext() {
           const moved = st.onNext();
           paint();
@@ -573,6 +576,7 @@
           st.enter(CracktroDeck.reducedMotion() ? -1 : dir);
           paint();
         },
+        steps: st.steps,
         onNext() {
           const moved = st.onNext();
           paint();
@@ -659,6 +663,7 @@
           "What: The /cracktro skill in three layers: a core file the agent always reads, reference guides it loads only when a task needs them, and specialist guides for themes, voice and notes in the same skill.\nWhy: Small always-on rules keep every edit consistent, and lazy guides keep the agent's context free for your slides.\nWhen: Name the skill, the outcome and the slide id in your prompt; the agent picks the guide.",
         el,
         enter: st.enter,
+        steps: st.steps,
         onNext: st.onNext,
         onPrev: st.onPrev,
       });
@@ -740,6 +745,7 @@
         tick() {
           if (!built) build();
         },
+        steps: st.steps,
         onNext: st.onNext,
         onPrev: st.onPrev,
       });
@@ -769,7 +775,7 @@
               "For authors",
               "A step is one return value",
               h("pre", { class: "ct-code" }, h("b", {}, "onNext"), "() {\n  if (i >= last) ", h("b", {}, "return false"), ";\n  show(++i);\n  ", h("b", {}, "return true"), "; ", h("i", {}, "// consumed"), "\n}"),
-              h("p", { class: "ct-note" }, "Return ", h("b", {}, "true"), " to keep the slide; reset the step in ", h("code", {}, "enter(dir)"), ". Kiosk mode skips steps.")
+              h("p", { class: "ct-note" }, "Return ", h("b", {}, "true"), " to keep the slide; reset the step in ", h("code", {}, "enter(dir)"), "; ", h("code", {}, "steps()"), " returns ", h("code", {}, "[done, total]"), " for the toolbar's step pips. Kiosk mode skips steps.")
             )
           )
         )
@@ -782,6 +788,7 @@
           "What: Each row lights up with one press of →; the last step shows how a slide claims a key press.\nWhy: Steps let one slide build an argument, while ⌘ or Alt with an arrow always changes slide, so a presenter never gets stuck inside a demo.\nWhen: Use steps for reveals and demos; keep each slide's state in its own closure and reset it in enter.",
         el,
         enter: st.enter,
+        steps: st.steps,
         onNext: st.onNext,
         onPrev: st.onPrev,
       });
@@ -1055,6 +1062,7 @@
           "What: An illustrative array supplies three cards; each step highlights a source row and the card it renders.\nWhy: Keeping content in data and rendering it consistently makes repeated visuals easier to update. The code and cards use the same fields.\nWhen: Use this pattern for a catalog or chart; measured figures also need a source, time window, snapshot and refresh guide.",
         el,
         enter: st.enter,
+        steps: st.steps,
         onNext: st.onNext,
         onPrev: st.onPrev,
       });
@@ -1129,6 +1137,7 @@
           "What: The voice pipeline: written captions, a generated caption script, recorded clips keyed by a hash of their captions, and playback that checks the hash first.\nWhy: A stale recording never speaks words the slide no longer says; the browser's local speech covers anything unrecorded.\nWhen: Rebuild clips with the /cracktro voice guide in the same change as any caption edit, once your docs build generates captions.",
         el,
         enter: st.enter,
+        steps: st.steps,
         onNext: st.onNext,
         onPrev: st.onPrev,
       });
@@ -1260,6 +1269,7 @@
         el,
         enter: dir => (st.enter(dir), paint()),
         tick: paint,
+        steps: st.steps,
         onNext() {
           if (!st.onNext()) return false;
           sound.touch();

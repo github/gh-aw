@@ -4699,6 +4699,7 @@
       enter(dir) {
         ghaShow(dir < 0 ? 5 : 0);
       },
+      steps: () => [ghaStage, 5],
       onNext() {
         if (ghaStage >= 5) return false;
         ghaShow(ghaStage + 1);
@@ -5205,6 +5206,7 @@
         [bot, lock, cc].forEach(e => e.classList.remove("on", "hot"));
         [...lines, ...bands, ...calls, ...paths, ...dots, ...braces, ...Object.values(toks).flat()].forEach(e => e.classList.remove("on", "hot"));
       },
+      steps: () => [seen >= 5 ? 1 : 0, 1],
       onNext() {
         if (seen >= 5) return false;
         skip = true;
@@ -5414,6 +5416,7 @@
           if (tile < 0) lines[i].classList.add("on");
         });
       },
+      steps: () => [seen >= N ? 1 : 0, 1],
       onNext() {
         if (seen >= N) return false;
         skip = true;
@@ -5556,6 +5559,10 @@
         msg.replaceChildren(caret());
         pre.replaceChildren();
         ypre.replaceChildren();
+      },
+      steps() {
+        const e = (now - t0) / 1000;
+        return [t0 ? STAGES.filter(s => s <= e + 0.05).length : STAGES.length, STAGES.length];
       },
       onNext() {
         if (!t0) return false;
@@ -6017,6 +6024,7 @@
         done = false;
         [...kpis, ...panels].forEach(e => e.classList.remove("done"));
       },
+      steps: () => [!t0 || done ? 1 : 0, 1],
       onNext() {
         if (!t0 || done) return false;
         t0 = Math.min(t0, now - (START + DUR) * 1000);
@@ -6640,6 +6648,7 @@
         done = new Set();
         setScenario(dir < 0 ? SC.length - 1 : 0);
       },
+      steps: () => [sc, SC.length - 1],
       onNext() {
         if (sc < SC.length - 1) {
           done.add(sc);
@@ -7396,6 +7405,7 @@
       enter(dir) {
         show(dir < 0 ? LAST : 0);
       },
+      steps: () => [p, LAST],
       onNext() {
         if (p >= LAST) return false;
         show(p + 1);
@@ -7898,6 +7908,7 @@
         FIXES.forEach((_, k) => fix(k, false));
         focus(-1);
       },
+      steps: () => [seen, FIXES.length],
       onNext() {
         if (seen >= FIXES.length) return false;
         skip = true;
@@ -8077,6 +8088,7 @@
       enter(dir) {
         go(dir < 0 ? 3 : 0);
       },
+      steps: () => [found, FINDINGS.length],
       onNext() {
         if (st === 2 && fired < RULES.length) {
           skip = true;
@@ -8909,6 +8921,7 @@
       enter(dir) {
         setStage(dir < 0 ? LAST : 0);
       },
+      steps: () => [stage, LAST],
       onNext() {
         if (stage >= LAST) return false;
         setStage(stage + 1);
@@ -9662,6 +9675,7 @@
           skip = false;
           reset();
         },
+        steps: () => [seen + 1, SEQ.length],
         onNext() {
           if (seen >= SEQ.length - 1) return false;
           skip = true;
@@ -9893,6 +9907,7 @@
           skip = false;
           reset();
         },
+        steps: () => [seen + 1, SEQ.length],
         onNext() {
           if (seen >= SEQ.length - 1) return false;
           skip = true;
@@ -10690,6 +10705,7 @@
         now = !(dir < 0);
         era(dir < 0);
       },
+      steps: () => [now ? 1 : 0, 1],
       onNext: () => era(true),
       onPrev: () => era(false),
       tick: t => (now ? flowNow : flow).tick(t),
@@ -11241,6 +11257,7 @@
         shown = BASE;
         setStep(0);
       },
+      steps: () => [step, STEPS.length],
       onNext() {
         if (step < STEPS.length) {
           setStep(step + 1);
@@ -11807,6 +11824,7 @@
         last = 0;
         jump(0);
       },
+      steps: () => [stage, ACTS.length - 1],
       onNext() {
         if (stage < ACTS.length - 1) {
           flush();
@@ -12213,6 +12231,7 @@
         last = 0;
         jump(0);
       },
+      steps: () => [stage, STEPS.length - 1],
       onNext() {
         if (stage < STEPS.length - 1) {
           flush();
@@ -12671,6 +12690,7 @@
         sfx.mr.reset();
         cx.clearRect(0, 0, 1920, 1080);
       },
+      steps: () => [build, 2],
       onNext() {
         if (build >= 2) return false;
         setBuild(build + 1, CracktroDeck.now());
@@ -13149,6 +13169,10 @@
         // slide clock, which tick also gets, so a tour parked and resumed keeps the story where it was
         if (dir < 0) seek(END, CracktroDeck.now());
         else seek(0, CracktroDeck.now() + 600);
+      },
+      steps() {
+        const e = Math.max(0, CracktroDeck.now() - s0);
+        return [BEATS.filter(b => b <= e + 300).length - 1, BEATS.length - 1];
       },
       onNext() {
         // during the short lead-in after entering, the story clock is still below zero
@@ -13872,6 +13896,7 @@
         last = 0;
         played = new Set();
       },
+      steps: () => [step, 2],
       onNext() {
         if (step >= 2) return false;
         step++;
@@ -14461,6 +14486,7 @@
         verbose = true;
         go(dir < 0 ? LAST : 0, dir < 0);
       },
+      steps: () => [step, LAST],
       onNext() {
         if (step >= LAST) return false;
         go(step + 1);
@@ -15296,6 +15322,8 @@
         built = -1;
         render();
       },
+      // rev 0..5 on the first config, then one step per further config
+      steps: () => [cfg === 0 ? rev : 5 + cfg, 5 + CFG.length - 1],
       onNext() {
         if (cfg === 0 && rev < 5) rev++;
         else if (cfg < CFG.length - 1) cfg++;
@@ -17408,6 +17436,7 @@
       enter(dir) {
         set(dir < 0 ? STEPS.length - 1 : 0);
       },
+      steps: () => [step, STEPS.length - 1],
       onNext() {
         if (step < STEPS.length - 1) {
           set(step + 1);
@@ -17929,6 +17958,8 @@
         auto = true;
         go(0, true);
       },
+      // a step still typing out takes one → to finish it
+      steps: () => [Math.max(0, step - (done ? 0 : 1)), N],
       onNext() {
         auto = false;
         if (!done) return (finish(), true);
@@ -19656,6 +19687,8 @@
         step = dir < 0 ? LAST : 0;
         apply();
       },
+      // an open chip takes one → to close it
+      steps: () => [manual && openId ? Math.min(step, STEPS.length - 2) : step, STEPS.length - 1],
       onNext() {
         if (manual && openId) return (close(), true);
         if (step >= LAST) return false;
@@ -19941,6 +19974,7 @@
         void el.offsetWidth;
         el.classList.remove("tiv-now");
       },
+      steps: () => [!t0 || now - t0 >= END ? 1 : 0, 1],
       onNext() {
         if (!t0 || now - t0 >= END) return false;
         t0 = now - END;
@@ -20121,6 +20155,7 @@
         void el.offsetWidth;
         el.classList.remove("vg-now");
       },
+      steps: () => [!t0 || now - t0 >= END ? 1 : 0, 1],
       onNext() {
         if (!t0 || now - t0 >= END) return false;
         t0 = now - END;
@@ -20511,6 +20546,7 @@
         void el.offsetWidth;
         el.classList.remove("dtv-now");
       },
+      steps: () => [!t0 || now - t0 >= END ? 1 : 0, 1],
       onNext() {
         if (!t0 || now - t0 >= END) return false;
         t0 = now - END;
@@ -20982,6 +21018,7 @@
           }
           paint((t - t0) % CYC);
         },
+        steps: () => [!t0 || (last - t0) % CYC >= MSG ? 1 : 0, 1],
         onNext() {
           if (!t0 || (last - t0) % CYC >= MSG) return false;
           t0 = last - cyc * CYC - MSG - 700;
@@ -21521,6 +21558,7 @@
       enter(dir) {
         focus(dir < 0 ? RAI.length - 1 : -1);
       },
+      steps: () => [f + 1, RAI.length],
       onNext() {
         if (f < RAI.length - 1) {
           focus(f + 1);
@@ -22871,6 +22909,7 @@
       enter(dir) {
         show(dir < 0 ? LAST : 0);
       },
+      steps: () => [cur, LAST],
       onNext() {
         return step(1);
       },
@@ -23870,6 +23909,7 @@
         show(dir < 0 ? LAST : 0);
         packets.forEach((_, i) => place(i, 0));
       },
+      steps: () => [seen >= 2 ? 1 : 0, 1],
       onNext() {
         if (step >= LAST) return false;
         show(step + 1);
@@ -25056,6 +25096,7 @@
         pk.setAttribute("cx", 220 + p * 1230);
         pk.style.opacity = p < 0.08 ? p / 0.08 : p > 0.9 ? (1 - p) / 0.1 : 1;
       },
+      steps: () => [step, PAGES.length - 1],
       onNext() {
         if (step >= ARIA.length - 1) return false;
         set(step + 1, true);
@@ -25705,6 +25746,7 @@
       tick(t) {
         hist.tick(t);
       },
+      steps: () => hist.steps(),
       onNext: () => hist.next(),
       onPrev: () => hist.prev(),
       onKey: e => hist.key(e),
@@ -27378,6 +27420,7 @@
         const u = (t - t0) % (LAST * BEAT + HOLD);
         show(Math.min(LAST, Math.floor(u / BEAT)));
       },
+      steps: () => [beat, LAST],
       onNext() {
         if (beat >= LAST) return false;
         manual = true;
@@ -29401,6 +29444,7 @@
         if (!man) show(Math.min(LAST, Math.floor(e / STEP)));
         if (k >= 0 && k < GEN.length && t - ts > BAKE) svg.querySelector("#dltGen" + k).classList.add("done");
       },
+      steps: () => [k, LAST],
       onNext() {
         if (k >= LAST) return false;
         man = 1;
@@ -29612,6 +29656,7 @@
       enter(dir) {
         show(dir < 0 ? STEPS : 0);
       },
+      steps: () => [st, STEPS],
       onNext() {
         if (st >= STEPS) return false;
         show(st + 1);
@@ -31468,6 +31513,7 @@
       enter(dir) {
         pick(dir < 0 ? 1 : 0);
       },
+      steps: () => [sel === 0 ? 0 : 1, 1],
       onNext() {
         if (sel === 0) return (pick(1), sfx.step(), true);
       },
