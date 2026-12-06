@@ -184,6 +184,9 @@ With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), ser
 
 ### Language Server Protocol (`lsp:`)
 
+> [!NOTE]
+> **Experimental.** LSP configuration, read-only MCP tools, and structural diffs may change. The compiler warns when a workflow enables LSP.
+
 `tools.lsp.languages` selects built-in language servers and installs them automatically. `agent` defaults to `true` and requires the Copilot engine.
 
 | Language selector | Server | File extensions | Structural diffs |
@@ -239,9 +242,9 @@ See [Structural diff evidence](/gh-aw/explanation/structural-diffs/) for runner 
 
 #### Read-only symbol MCP (`tools.lsp.mcp`)
 
-Set `mcp: true` to expose the `lsp` MCP server. It is off by default and does not enable native agent LSP or structural diffs. Copilot, Claude, and Codex can use it on a Linux runner with Docker, a primary repository checkout, and the built-in MCP Gateway (v0.5.17 or newer). Enclaves are not supported.
+Set `mcp: true` to expose the `lsp` MCP server. It is off by default and does not enable native agent LSP or structural diffs. It uses the workflow engine's standard MCP transport and requires a Linux runner with Docker, a primary repository checkout, and the built-in MCP Gateway (v0.5.17 or newer). Enclaves are not supported. Set `agent: false` on non-Copilot engines to disable the default native LSP consumer.
 
-With `tools.cli-proxy: true`, the server is exposed as an executable `lsp` shell wrapper on `PATH` instead of in the agent's MCP configuration. Run `lsp --help` for the backend's tool names, or `lsp list_symbols --path src/example.ts`. The compiler adds `lsp:*` to restricted Bash allowlists on engines that support them. No compiler-owned `lsp` wrapper is mounted when either `cli-proxy` or `lsp.mcp` is disabled.
+Engines with an MCP client use `lsp` directly by default. With `tools.cli-proxy: true`, the server is exposed as an executable `lsp` shell wrapper on `PATH` instead. Engines without an MCP client, such as Aider and LangGraph, automatically use this proxy and require shell access. Run `lsp --help` for the backend's tool names, or `lsp list_symbols --path src/example.ts`. The compiler adds `lsp:*` to restricted Bash allowlists on engines that support them.
 
 ```aw wrap
 tools:

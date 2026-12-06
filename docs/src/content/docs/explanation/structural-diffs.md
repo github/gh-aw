@@ -3,6 +3,9 @@ title: Structural Diff Evidence
 description: How offline language servers turn agent workspace changes into review evidence.
 ---
 
+> [!NOTE]
+> **Experimental.** Structural diff configuration and evidence formats may change.
+
 Structural diff analysis records mechanically similar edits for review. It borrows [Compose's idea of grouping concrete edit occurrences for review](https://arxiv.org/html/2612.06202v1#S4.SS1), but computes versioned fingerprints from LSP evidence rather than AST shapes and does not use an LLM to cluster groups. It is observational: results do not affect the agent's tools, model context, permissions, or safe-output authorization.
 
 ## Collection and isolation

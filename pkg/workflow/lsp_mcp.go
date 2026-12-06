@@ -166,15 +166,6 @@ func lspMCPWorkspaceMount(data *WorkflowData) (string, error) {
 	return source + ":/workspace:ro", nil
 }
 
-func validateLSPMCPEngine(engine string) error {
-	switch engine {
-	case "", "copilot", "claude", "codex":
-		return nil
-	default:
-		return fmt.Errorf("tools.lsp.mcp is supported only by the Copilot, Claude, and Codex engines (found %q)", engine)
-	}
-}
-
 func validateLSPMCPRunner(runsOn any, backends []string) error {
 	for _, label := range extractRunnerLabels(runsOn) {
 		label = strings.ToLower(label)
@@ -226,7 +217,7 @@ func validateLSPMCPWorkflow(data *WorkflowData) error {
 	if strings.EqualFold(version, "latest") || !versionAtLeast(version, string(constants.DefaultMCPGatewayVersion), lspMCPMinGatewayVersion) {
 		return fmt.Errorf("tools.lsp.mcp requires a pinned MCP Gateway version %s or newer", lspMCPMinGatewayVersion)
 	}
-	return validateLSPMCPEngine(ResolveEngineID(data))
+	return nil
 }
 
 func agentLSPInstallSteps(data *WorkflowData) []GitHubActionStep {

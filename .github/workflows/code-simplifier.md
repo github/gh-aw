@@ -49,6 +49,10 @@ network:
     - go
 
 tools:
+  lsp:
+    agent: false
+    mcp: true
+    languages: [go, javascript, typescript]
   cli-proxy: true
   github:
     mode: local

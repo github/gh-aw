@@ -1,10 +1,10 @@
 ---
-description: Language Server Protocol (LSP) configuration reference for gh-aw Copilot workflows — frontmatter syntax, supported servers, and file extension mapping.
+description: Language Server Protocol (LSP) configuration reference for GitHub Agentic Workflows — frontmatter syntax, supported servers, and file extension mapping.
 ---
 
 # LSP Configuration
 
-> ⚠️ **Experimental.** LSP emits a compile-time warning and may change. Agent LSP requires `engine: copilot`; structural diffs are independent of engine support.
+> ⚠️ **Experimental.** LSP emits a compile-time warning and may change. Native agent LSP requires `engine: copilot`. Read-only symbol MCP and structural diffs do not require Copilot.
 
 Use `tools.lsp.languages` to select built-in servers without specifying commands, arguments, or extensions:
 
@@ -26,6 +26,8 @@ GH_AW_TEST_RUST_ANALYZER_ARCHIVE=/absolute/path/to/rust-analyzer-x86_64-unknown-
 The test uses in-memory snapshots with no checkout, project configuration, Rust toolchain, or network access in the container. It requires a symbol-backed addition; a successful server launch alone does not qualify.
 
 The compiler generates an `lspServers` block for the Copilot CLI and injects install steps for built-in servers.
+
+Set `tools.lsp.mcp: true` to expose read-only symbol tools through the engine's MCP client or the `lsp` CLI proxy. Engines without an MCP client use the proxy automatically. Set `agent: false` on non-Copilot engines.
 
 ## Syntax
 

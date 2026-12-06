@@ -47,7 +47,7 @@ func requireLSPMCPExtensions(t *testing.T, agent, expected string) {
 }
 
 func TestLSPMCPCompilation(t *testing.T) {
-	for _, engine := range []string{"copilot", "claude", "codex"} {
+	for _, engine := range NewEngineRegistry().GetSupportedEngines() {
 		t.Run(engine, func(t *testing.T) {
 			source := "---\non: workflow_dispatch\nstrict: false\nengine: " + engine + "\ntools:\n  github: false\n  lsp:\n    languages: [typescript, javascript]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
 			lock, err := compileLSPMCPFixture(t, source)
@@ -60,13 +60,60 @@ func TestLSPMCPCompilation(t *testing.T) {
 				assert.Contains(t, agent, value)
 			}
 			assert.NotContains(t, agent, "/runtime/lsp_mcp_server.cjs:rw")
-			if engine == "claude" {
+			assert.NotContains(t, agent, "export GH_AW_MCP_CLI_SERVERS=")
+			switch engine {
+			case "claude":
 				assert.Contains(t, agent, "mcp__lsp__list_symbols,mcp__lsp__get_symbol,mcp__lsp__find_symbol,mcp__lsp__find_references")
+			case "agy":
+				assert.Contains(t, agent, "convert_gateway_config_agy.cjs")
+				assert.Contains(t, agent, "GH_AW_MCP_CONFIG: ${{ github.workspace }}/.agents/mcp_config.json")
+			case "gemini":
+				assert.Contains(t, agent, "GH_AW_MCP_CONFIG: ${{ github.workspace }}/.gemini/settings.json")
+			case "pi":
+				assert.Contains(t, agent, "export GH_AW_PI_NATIVE_MCP=1")
 			}
 			assert.Less(t, strings.Index(agent, "Install TypeScript LSP dependencies"), strings.Index(agent, "Snapshot source for read-only LSP MCP"))
 			assert.Less(t, strings.Index(agent, "Snapshot source for read-only LSP MCP"), strings.Index(agent, "Start MCP Gateway"))
 			assert.Greater(t, strings.Index(agent, "Remove read-only LSP MCP source snapshot"), strings.Index(agent, "Stop MCP Gateway"))
 			assert.Contains(t, agent, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
+		})
+	}
+}
+
+func TestLSPMCPImportedEngineTransport(t *testing.T) {
+	for _, tc := range []struct {
+		engine string
+		cli    bool
+	}{
+		{engine: "opencode"},
+		{engine: "aider", cli: true},
+		{engine: "deepseek-harness", cli: true},
+		{engine: "langgraph", cli: true},
+		{engine: "mini-swe-agent", cli: true},
+	} {
+		t.Run(tc.engine, func(t *testing.T) {
+			file := "shared/" + tc.engine + ".md"
+			definition, err := os.ReadFile("../../.github/workflows/" + file)
+			require.NoError(t, err)
+			source := "---\non: workflow_dispatch\nstrict: false\npermissions:\n  contents: read\n  copilot-requests: write\n" +
+				"imports: [" + file + "]\nmodel: copilot/auto\nengine:\n  id: " + tc.engine + "\ntools:\n  lsp:\n    languages: [typescript]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+			compiled := compileDefaultRoutingFiles(t, map[string]string{"main.md": source, file: string(definition)})
+			require.NoError(t, compiled.err)
+			agent := extractJobSection(compiled.lock, "agent")
+			assert.Contains(t, agent, `"lsp": {`)
+			assert.Contains(t, agent, `"find_references"`)
+			if tc.cli {
+				assert.Contains(t, agent, `GH_AW_MCP_CLI_MOUNT_SERVERS: '["lsp","safeoutputs"]'`)
+				assert.Contains(t, agent, `export GH_AW_MCP_CLI_SERVERS='["lsp","safeoutputs"]'`)
+				assert.Contains(t, agent, `export PATH="${RUNNER_TEMP}/gh-aw/mcp-cli/bin:$PATH"`)
+				prompt := buildMCPCLIPromptSection(compiled.data)
+				require.NotNil(t, prompt)
+				assert.Contains(t, prompt.EnvVars["GH_AW_MCP_CLI_SERVERS_LIST"], "lsp --help")
+			} else {
+				assert.NotContains(t, agent, "export GH_AW_MCP_CLI_SERVERS=")
+				assert.Contains(t, agent, "opencode_mcp_config_adapter.cjs")
+				assert.Contains(t, agent, "GH_AW_MCP_CONFIG: /tmp/gh-aw/opencode-mcp.json")
+			}
 		})
 	}
 }
@@ -279,7 +326,6 @@ func TestLSPMCPRejectsUnsupportedConfiguration(t *testing.T) {
 		{"unpinned gateway", "javascript", "sandbox:\n  mcp:\n    version: latest\n", "requires a pinned MCP Gateway"},
 		{"custom gateway", "javascript", "sandbox:\n  mcp:\n    container: ghcr.io/example/gateway\n", "requires the built-in MCP gateway"},
 		{"no checkout", "javascript", "checkout: false\n", "requires a primary repository checkout"},
-		{"unsupported engine", "javascript", "engine: pi\n", "supported only by"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			source := "---\non: workflow_dispatch\nstrict: false\n" + tc.extra + "tools:\n  lsp:\n    languages: [" + tc.language + "]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
