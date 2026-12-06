@@ -266,7 +266,7 @@ Band music and named in-slide sounds are lists of voice events that the runtime 
 
 #### Keywords
 
-sound, synth, CracktroDeck.synth, voice events, bell, pad, osc, music, mute, M key
+sound, synth, CracktroDeck.synth, voice events, bell, pad, osc, music, mute, M key, techno, techno bed, beat
 
 #### Captions
 

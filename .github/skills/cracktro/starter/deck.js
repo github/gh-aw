@@ -1251,6 +1251,7 @@
             at(2, row(["chord"], "pad · slow filtered chord")),
             at(3, row(["sweep"], "osc · one oscillator sliding up, panned right")),
             row(["voices"], "tone, bell, pad, osc, click; at, note, every, dur, vol, pan, dry"),
+            row(["techno"], "built-in bed · a slide's techno: 0..1 sets tempo and layers"),
             h("p", { class: "ct-note" }, "Sound: ", state, ". Named sounds become methods (", h("code", {}, "sound.chime()"), ") that play only in a slide's first 15 seconds; a skin's ", h("code", {}, "sound"), " restyles them all.")
           )
         )
@@ -1265,7 +1266,7 @@
         id: "sound-is-data",
         group: "build",
         notes:
-          "What: Sound as a declaration for CracktroDeck.synth: band music and named in-slide sounds as lists of voice events. Each step here plays one of them.\nWhy: Data is easy to prompt, review and restyle; the runtime owns the audio graph, mute, skin styling and the in-slide sound window.\nWhen: Add a named sound for a moment that deserves one; drop to a function of the voice kit only for loops or sequencers.",
+          "What: Sound as a declaration for CracktroDeck.synth: band music and named in-slide sounds as lists of voice events. Each step here plays one of them.\nWhy: Data is easy to prompt, review and restyle; the runtime owns the audio graph, mute, skin styling and the in-slide sound window.\nWhen: Add a named sound for a moment that deserves one; set a slide's techno level (0 to 1) for the built-in techno bed, which rolls across slides until one without it; drop to a function of the voice kit only for loops or sequencers.",
         el,
         enter: dir => (st.enter(dir), paint()),
         tick: paint,
