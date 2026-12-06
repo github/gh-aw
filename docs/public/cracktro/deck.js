@@ -4384,16 +4384,14 @@
   .hist-flag circle { fill: var(--c); stroke: #0d1117; stroke-width: 3; }
   .hist-fl { fill: var(--c); font: 700 22px var(--sans); }
   .hist-fd { fill: #9198a1; font: 500 16px var(--mono); }
-  /* --- road to GA (measured, aw.history) and the crew (illustrative, aw.crew) --- */
+  /* --- road to GA (measured, aw.history) --- */
   .rtg-vis { position: absolute; left: 0; top: 300px; }
   .rtg-act { position: absolute; right: 110px; top: 128px; }
-  .rtg-foot, .tcw-foot { position: absolute; left: 110px; right: 110px; bottom: 54px; display: flex; justify-content: space-between; gap: 40px; font: 500 18px/1.3 var(--mono); color: #9198a1; opacity: 0; }
-  .active :is(.rtg-foot, .tcw-foot) { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .6s; }
-  .rtg-foot kbd, .tcw-foot kbd { font: 600 16px/1 var(--mono); padding: 3px 8px; border: 1px solid #ffffff30; border-radius: 6px; color: #f0f6fc; }
+  .rtg-foot { position: absolute; left: 110px; right: 110px; bottom: 54px; display: flex; justify-content: space-between; gap: 40px; font: 500 18px/1.3 var(--mono); color: #9198a1; opacity: 0; }
+  .active .rtg-foot { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .6s; }
+  .rtg-foot kbd { font: 600 16px/1 var(--mono); padding: 3px 8px; border: 1px solid #ffffff30; border-radius: 6px; color: #f0f6fc; }
   .rtg-bar { position: absolute; left: 110px; right: 110px; top: 970px; height: 4px; border-radius: 2px; background: #ffffff14; overflow: hidden; }
   .rtg-bar i { display: block; height: 100%; width: 100%; background: #4493f8; transform-origin: left; transform: scaleX(0); }
-  .tcw-vis { position: absolute; left: 120px; top: 300px; }
-  .tcw-foot code { color: #79c0ff; }
   /* --- how PRs land (measured distributions) --- */
   .land-panels { position: absolute; left: 110px; top: 290px; width: 1700px; display: flex; gap: 100px; }
   .land-panel { width: 800px; opacity: 0; }
@@ -25758,48 +25756,6 @@
         h("div", { class: "rtg-act" }, act.el),
         h("div", { class: "rtg-bar" }, bar),
         h("div", { class: "rtg-foot" }, h("span", {}, "Source: git log on main and 549 v* version tags; gaps compressed"), h("span", {}, h("kbd", {}, "→"), " step  ", h("kbd", {}, "A"), " play  ", h("kbd", {}, "."), " finish"))
-      ),
-    });
-  }
-
-  // The crew: illustrative aw.crew bubbles of who builds a project, maintainers, community and agents (mascots only)
-  {
-    resetIndex();
-    const crew = aw.crew({
-      width: 1680,
-      height: 600,
-      groups: [
-        { name: "Maintainers", color: "#4493f8", members: [{ mascot: "mona", role: "maintainer", weight: 3 }] },
-        { name: "Community", color: "#ffa657", members: [{ mascot: "ducky", role: "contributor", weight: 2 }] },
-        {
-          name: "Agents",
-          color: "#d2a8ff",
-          members: [
-            { engine: "copilot", role: "coding agent", weight: 3 },
-            { engine: "claude", role: "engine", weight: 2 },
-            { engine: "codex", role: "engine", weight: 2 },
-            { engine: "pi", role: "engine", weight: 1 },
-            { engine: "agy", role: "engine", weight: 1 },
-          ],
-        },
-      ],
-    });
-    slides.push({
-      group: "data",
-      notes:
-        "What: Illustrative: who builds a project with agentic workflows, maintainers, community contributors and the agents they direct. Bubble sizes are synthetic, not measured shares.\nWhy: Agents join the team as contributors whose work people review; they do not replace the people.\nWhen: Move the pointer through the bubbles to scatter them. The deck draws people as the Mona and Ducky mascots; a deck whose layout sets people: github shows real logins instead.",
-      enter() {
-        crew.reset?.();
-      },
-      tick(t) {
-        crew.tick?.(t);
-      },
-      el: h(
-        "section",
-        { class: "slide", "--lg": "#d2a8ff" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Illustrative · who builds it"), h("h2", {}, letters("The "), letters("crew", "l-grad"))),
-        h("div", { class: "tcw-vis" }, crew.el),
-        h("div", { class: "tcw-foot" }, h("span", {}, "People are mascots; sizes are illustrative"), h("span", {}, "Layout ", h("code", {}, "people: mascots"), " · ", h("code", {}, "github"), " shows real logins"))
       ),
     });
   }
