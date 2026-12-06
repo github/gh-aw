@@ -111,14 +111,21 @@ func findWorkflowFile(workflowName string, currentWorkflowPath string) (*findWor
 // the workflow includes a workflow_dispatch trigger in its 'on:' section.
 // This is used to validate same-batch dispatch-workflow targets whose .lock.yml has
 // not yet been generated.
-func mdHasWorkflowDispatch(mdPath string) (bool, error) {
+func optionalImportCache(caches []*parser.ImportCache) *parser.ImportCache {
+	if len(caches) > 0 {
+		return caches[0]
+	}
+	return nil
+}
+
+func mdHasWorkflowDispatch(mdPath string, caches ...*parser.ImportCache) (bool, error) {
 	dispatchWorkflowValidationLog.Printf("Checking for workflow_dispatch trigger in: %s", mdPath)
 	content, err := os.ReadFile(mdPath) // #nosec G304 -- mdPath is validated via isPathWithinDir in findWorkflowFile
 	if err != nil {
 		dispatchWorkflowValidationLog.Printf("Failed to read %s: %v", mdPath, err)
 		return false, err
 	}
-	result, err := parser.ExtractFrontmatterFromContent(string(content))
+	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), optionalImportCache(caches)))
 	if err != nil || result == nil {
 		return false, err
 	}
@@ -130,12 +137,12 @@ func mdHasWorkflowDispatch(mdPath string) (bool, error) {
 }
 
 // mdHasWorkQueueTools reports whether a workflow source enables the work-queue tool.
-func mdHasWorkQueueTools(mdPath string) (bool, error) {
+func mdHasWorkQueueTools(mdPath string, caches ...*parser.ImportCache) (bool, error) {
 	content, err := os.ReadFile(mdPath) // #nosec G304 -- mdPath is validated via isPathWithinDir in findWorkflowFile
 	if err != nil {
 		return false, err
 	}
-	result, err := parser.ExtractFrontmatterFromContent(string(content))
+	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), optionalImportCache(caches)))
 	if err != nil || result == nil {
 		return false, err
 	}
@@ -148,12 +155,12 @@ func mdHasWorkQueueTools(mdPath string) (bool, error) {
 }
 
 // mdHasWorkQueueWorker reports whether a workflow source declares itself as a queue worker.
-func mdHasWorkQueueWorker(mdPath string) (bool, error) {
+func mdHasWorkQueueWorker(mdPath string, caches ...*parser.ImportCache) (bool, error) {
 	content, err := os.ReadFile(mdPath) // #nosec G304 -- mdPath is validated via isPathWithinDir in findWorkflowFile
 	if err != nil {
 		return false, err
 	}
-	result, err := parser.ExtractFrontmatterFromContent(string(content))
+	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), optionalImportCache(caches)))
 	if err != nil || result == nil {
 		return false, err
 	}
@@ -204,9 +211,9 @@ func lockHasWorkQueueProtocol(lockPath string) (bool, error) {
 
 // extractMDWorkflowDispatchInputs reads a .md workflow file's frontmatter and extracts
 // the workflow_dispatch inputs schema, mirroring extractWorkflowDispatchInputs for .md sources.
-func extractMDWorkflowDispatchInputs(mdPath string) (map[string]any, error) {
+func extractMDWorkflowDispatchInputs(mdPath string, caches ...*parser.ImportCache) (map[string]any, error) {
 	dispatchWorkflowValidationLog.Printf("Extracting workflow_dispatch inputs from: %s", mdPath)
-	inputs, err := extractInputsFromMarkdown(mdPath, "workflow_dispatch")
+	inputs, err := extractInputsFromMarkdown(mdPath, "workflow_dispatch", caches...)
 	if err != nil {
 		return nil, err
 	}

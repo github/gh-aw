@@ -3,7 +3,6 @@
 package validationerror_test
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -29,7 +28,7 @@ func TestSpec_Types_PayloadAndValidationError(t *testing.T) {
 	assert.Equal(t, payload.Suggestion, payload.ValidationSuggestion(), "ValidationSuggestion()")
 
 	var target validationerror.ValidationError
-	require.True(t, errors.As(error(&exampleError{Payload: payload}), &target),
+	require.ErrorAs(t, &exampleError{Payload: payload}, &target,
 		"Payload embedded in an error should implement ValidationError")
 }
 

@@ -81,6 +81,7 @@ type importBFSState struct {
 	queue          []importQueueItem
 	visited        map[string]struct{}
 	visitedInputs  map[string]map[string]any
+	resolvedRemote map[string]string
 	processedOrder []string
 	processedItems map[string]importQueueItem
 	dependencies   map[string][]string
@@ -92,6 +93,7 @@ func newImportBFSState() *importBFSState {
 	return &importBFSState{
 		visited:        make(map[string]struct{}),
 		visitedInputs:  make(map[string]map[string]any),
+		resolvedRemote: make(map[string]string),
 		processedItems: make(map[string]importQueueItem),
 		dependencies:   make(map[string][]string),
 		importPaths:    make(map[string]string),
@@ -151,7 +153,7 @@ func seedInitialImportQueue(importSpecs []ImportSpec, baseDir string, cache *Imp
 func seedSingleImportSpec(importSpec ImportSpec, priority int, baseDir string, cache *ImportCache, workflowFilePath string, yamlContent string, state *importBFSState) error {
 	importPath := importSpec.Path
 	filePath, sectionName := splitPathAndSection(importPath)
-	fullPath, err := resolveSeedImportPath(filePath, importPath, baseDir, cache, workflowFilePath, yamlContent)
+	fullPath, err := resolveSeedImportPath(filePath, importPath, baseDir, cache, workflowFilePath, yamlContent, state)
 	if err != nil {
 		if isRepositoryImport(importPath) {
 			parserLog.Printf("Detected repository import: %s", importPath)
@@ -167,8 +169,8 @@ func seedSingleImportSpec(importSpec ImportSpec, priority int, baseDir string, c
 	return enqueueImportPath(state, importPath, fullPath, sectionName, baseDir, importSpec.Inputs, origin, priority)
 }
 
-func resolveSeedImportPath(filePath, importPath, baseDir string, cache *ImportCache, workflowFilePath string, yamlContent string) (string, error) {
-	fullPath, err := ResolveIncludePath(filePath, baseDir, cache)
+func resolveSeedImportPath(filePath, importPath, baseDir string, cache *ImportCache, workflowFilePath string, yamlContent string, state *importBFSState) (string, error) {
+	fullPath, err := resolveImportForTraversal(filePath, baseDir, cache, state)
 	if err != nil {
 		return "", formatInitialImportResolveError(filePath, importPath, workflowFilePath, yamlContent, err)
 	}
@@ -176,6 +178,27 @@ func resolveSeedImportPath(filePath, importPath, baseDir string, cache *ImportCa
 		return "", err
 	}
 	return fullPath, nil
+}
+
+func resolveImportForTraversal(filePath, baseDir string, cache *ImportCache, state *importBFSState) (string, error) {
+	// Reuse a successful resolution only within this traversal, without replacing
+	// the caller's cache or bypassing its policy on the first resolution.
+	var key string
+	if IsWorkflowSpec(filePath) {
+		host, owner, repo, remotePath, ref, err := parseWorkflowSpecParts(filePath)
+		if err != nil {
+			return "", err
+		}
+		key = strings.Join([]string{host, strings.ToLower(owner), strings.ToLower(repo), path.Clean(remotePath), ref}, "\x00")
+		if resolved, ok := state.resolvedRemote[key]; ok {
+			return resolved, nil
+		}
+	}
+	resolved, err := ResolveIncludePath(filePath, baseDir, cache)
+	if err == nil && key != "" {
+		state.resolvedRemote[key] = resolved
+	}
+	return resolved, err
 }
 
 func formatInitialImportResolveError(filePath, importPath, workflowFilePath, yamlContent string, resolveErr error) error {
@@ -372,7 +395,7 @@ func handleStandardImportItem(item importQueueItem, baseDir string, cache *Impor
 	if err != nil {
 		return fmt.Errorf("failed to read imported file '%s': %w", item.fullPath, err)
 	}
-	result, parseErr := extractImportFrontmatterForNested(content, item)
+	result, parseErr := extractImportFrontmatterForNested(content, item, cache, state)
 	item.content = content
 	if parseErr != nil {
 		parserLog.Printf("Failed to extract frontmatter from %s: %v", item.fullPath, parseErr)
@@ -383,11 +406,31 @@ func handleStandardImportItem(item importQueueItem, baseDir string, cache *Impor
 		}
 	}
 	state.processedItems[item.fullPath] = item
+	// Field extraction reparses imports independently. Supply literal YAML when
+	// aliases required an imported constant, while retaining authored content for
+	// provenance and action-pin version comments.
+	if _, err := ExtractFrontmatterFromContent(string(content)); err != nil && parseErr == nil {
+		state.acc.collectActionPinSourceVersions([]byte(strings.Join(result.FrontmatterLines, "\n")))
+		original, err := extractFrontmatterForImport(item.fullPath, content, frontmatterImportContext(item, cache, state))
+		if err != nil {
+			return err
+		}
+		isWorkflowFile := isUnderWorkflowsDirectory(item.fullPath)
+		if err := validateIncludedFrontmatterWithFallback(item.fullPath, original.Frontmatter, isWorkflowFile, false); err != nil && isWorkflowFile {
+			return fmt.Errorf("invalid frontmatter in included file %s: %w", item.fullPath, err)
+		}
+		literals, err := yaml.Marshal(original.Frontmatter)
+		if err != nil {
+			return err
+		}
+		content = []byte("---\n" + string(literals) + "---\n" + original.Markdown)
+	}
 	return state.acc.extractImportFields(content, item, state.visited, false)
 }
 
-func extractImportFrontmatterForNested(content []byte, item importQueueItem) (*FrontmatterResult, error) {
-	result, err := extractFrontmatterForImport(item.fullPath, content)
+func extractImportFrontmatterForNested(content []byte, item importQueueItem, cache *ImportCache, state *importBFSState) (*FrontmatterResult, error) {
+	options := frontmatterImportContext(item, cache, state)
+	result, err := extractFrontmatterForImport(item.fullPath, content, options)
 	if err != nil || result == nil {
 		return result, err
 	}
@@ -397,17 +440,24 @@ func extractImportFrontmatterForNested(content []byte, item importQueueItem) (*F
 	if substituted == origContent {
 		return result, nil
 	}
-	if reparse, rerr := ExtractFrontmatterFromContent(substituted); rerr == nil {
+	if reparse, rerr := ExtractFrontmatterFromContent(substituted, options); rerr == nil {
 		result = reparse
 	}
 	return result, nil
 }
 
-func extractFrontmatterForImport(fullPath string, content []byte) (*FrontmatterResult, error) {
+func frontmatterImportContext(item importQueueItem, cache *ImportCache, state *importBFSState) FrontmatterOption {
+	options := WithFrontmatterImports(item.baseDir, cache)
+	options.importer = &item
+	options.resolvedRemote = state.resolvedRemote
+	return options
+}
+
+func extractFrontmatterForImport(fullPath string, content []byte, options ...FrontmatterOption) (*FrontmatterResult, error) {
 	if strings.HasPrefix(fullPath, BuiltinPathPrefix) {
 		return ExtractFrontmatterFromBuiltinFile(fullPath, content)
 	}
-	return ExtractFrontmatterFromContent(string(content))
+	return ExtractFrontmatterFromContent(string(content), options...)
 }
 
 func enqueueNestedImports(frontmatter map[string]any, item importQueueItem, baseDir string, cache *ImportCache, workflowFilePath string, yamlContent string, state *importBFSState) error {
@@ -444,7 +494,7 @@ func enqueueNestedImportEntry(entry nestedImportEntry, item importQueueItem, bas
 		return err
 	}
 	nestedBaseDir := determineNestedBaseDir(item, resolvedPath, baseDir)
-	nestedFullPath, err := ResolveIncludePath(resolvedPath, nestedBaseDir, cache)
+	nestedFullPath, err := resolveImportForTraversal(resolvedPath, nestedBaseDir, cache, state)
 	if err != nil {
 		return formatNestedResolveError(nestedImportPath, nestedFilePath, item, workflowFilePath, yamlContent, err)
 	}
@@ -485,6 +535,9 @@ func resolveRemoteNestedPath(item importQueueItem, nestedFilePath string) (strin
 	basePath = path.Clean(basePath)
 	resolvedPath := fmt.Sprintf("%s/%s/%s/%s@%s",
 		item.remoteOrigin.Owner, item.remoteOrigin.Repo, basePath, cleanPath, item.remoteOrigin.Ref)
+	if item.remoteOrigin.Host != "" {
+		resolvedPath = item.remoteOrigin.Host + "/" + resolvedPath
+	}
 	nestedRemoteOrigin, err := parseRemoteOrigin(resolvedPath)
 	if err != nil {
 		return "", nil, fmt.Errorf("invalid workflowspec ref in %q: %w", resolvedPath, err)

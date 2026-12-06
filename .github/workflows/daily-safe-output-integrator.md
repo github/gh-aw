@@ -45,6 +45,10 @@ name: Daily Safe Output Integrator
 strict: true
 timeout-minutes: 20
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   bash:
   - "*"
   - find pkg/cli/workflows -name "test-*.md" -type f

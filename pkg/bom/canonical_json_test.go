@@ -1,10 +1,62 @@
 package bom
 
 import (
+	"bufio"
+	"compress/gzip"
+	"math"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
+
+const acsJCSVectors = "acs/testdata/jcs"
+
+func TestCanonicalizeJSONACSGoReferenceVectors(t *testing.T) {
+	for _, name := range []string{"arrays", "french", "structures", "unicode", "values", "weird"} {
+		t.Run(name, func(t *testing.T) {
+			input, err := os.ReadFile(filepath.Join(acsJCSVectors, "input", name+".json"))
+			require.NoError(t, err)
+			want, err := os.ReadFile(filepath.Join(acsJCSVectors, "output", name+".json"))
+			require.NoError(t, err)
+
+			got, err := canonicalizeJSON(input)
+			require.NoError(t, err)
+			require.Equal(t, string(want), string(got))
+		})
+	}
+}
+
+func TestCanonicalizeJSONACSGoES6Numbers(t *testing.T) {
+	file, err := os.Open(filepath.Join(acsJCSVectors, "es6-numbers.txt.gz"))
+	require.NoError(t, err)
+	defer file.Close()
+
+	vectors, err := gzip.NewReader(file)
+	require.NoError(t, err)
+	defer vectors.Close()
+
+	scanner := bufio.NewScanner(vectors)
+	count := 0
+	for scanner.Scan() {
+		count++
+		bits, want, ok := strings.Cut(scanner.Text(), ",")
+		require.True(t, ok, "malformed vector at line %d", count)
+		raw, err := strconv.ParseUint(bits, 16, 64)
+		require.NoError(t, err, "invalid binary64 bits at line %d", count)
+
+		// Feed the same binary64 value in Go's scientific notation, not the expected ECMAScript spelling.
+		input := strconv.FormatFloat(math.Float64frombits(raw), 'e', -1, 64)
+		got, err := canonicalizeJSON([]byte(input))
+		require.NoError(t, err, "vector %d (%s)", count, bits)
+		require.Equal(t, want, string(got), "vector %d (%s)", count, bits)
+	}
+	require.NoError(t, scanner.Err())
+	require.Equal(t, 5000, count)
+}
 
 func TestCanonicalizeJSONNumbers(t *testing.T) {
 	input := []byte(`[333333333.33333329,1E30,4.50,2e-3,0.000000000000000000000000001,1e-6,1e-7,1e20,1e21,-0]`)
@@ -32,10 +84,13 @@ func TestCanonicalizeJSONStringEscaping(t *testing.T) {
 func TestCanonicalizeJSONRejectsInvalidOrAmbiguousInput(t *testing.T) {
 	for _, input := range [][]byte{
 		[]byte(`{"key":1,"key":2}`),
+		[]byte(`{"nested":{"key":1,"\u006bey":2}}`),
 		[]byte(`"\ud800"`),
 		[]byte(`"\udc00"`),
+		[]byte("\"\xff\""),
 		[]byte(`1e400`),
 		[]byte(`{} []`),
+		[]byte(`{key:1}`),
 	} {
 		t.Run(string(input), func(t *testing.T) {
 			_, err := canonicalizeJSON(input)

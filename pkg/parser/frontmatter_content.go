@@ -23,10 +23,13 @@ type FrontmatterResult struct {
 	FrontmatterLines []string       // Original frontmatter lines for error context
 	FrontmatterStart int            // Line number where frontmatter starts (1-based)
 	FieldLines       map[string]int // Absolute line numbers (1-based) of top-level frontmatter keys in the file
+	// Self-contained YAML for consumers that reparse frontmatter. Original lines
+	// remain authoritative for source diagnostics and lock hashing.
+	ResolvedYAML string
 }
 
 // ExtractFrontmatterFromContent parses YAML frontmatter from markdown content string
-func ExtractFrontmatterFromContent(content string) (*FrontmatterResult, error) {
+func ExtractFrontmatterFromContent(content string, options ...FrontmatterOption) (*FrontmatterResult, error) {
 	parserLog.Printf("Extracting frontmatter from content: size=%d bytes", len(content))
 	firstNewline, firstLine := splitFirstLine(content)
 	if !isFrontmatterDelimiterLine(firstLine) {
@@ -43,7 +46,18 @@ func ExtractFrontmatterFromContent(content string) (*FrontmatterResult, error) {
 	frontmatterYAML := content[searchStart:frontmatterEndStart]
 	frontmatterLines, fieldLines := extractFrontmatterMetadata(frontmatterYAML, frontmatterStartLine)
 	frontmatter, err := parseFrontmatterYAML(frontmatterYAML)
+	var resolvedYAML string
 	if err != nil {
+		frontmatter, resolvedYAML, err = parseFrontmatterWithConstants(frontmatterYAML, options, err)
+	} else if len(options) == 0 || options[0].importer == nil {
+		if err = validateConstantAnchorScope(frontmatterYAML, options); err != nil {
+			return nil, err
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := validateConstants(frontmatter); err != nil {
 		return nil, err
 	}
 	markdown := extractMarkdownAfterFrontmatter(content, markdownStart)
@@ -55,6 +69,7 @@ func ExtractFrontmatterFromContent(content string) (*FrontmatterResult, error) {
 		FrontmatterLines: frontmatterLines,
 		FrontmatterStart: frontmatterStartLine,
 		FieldLines:       fieldLines,
+		ResolvedYAML:     resolvedYAML,
 	}, nil
 }
 
@@ -303,6 +318,21 @@ func ExtractMarkdownContent(content string) (string, error) {
 	}
 
 	return result.Markdown, nil
+}
+
+// ExtractMarkdownBody strips frontmatter without decoding YAML. Use it when the
+// frontmatter has already been validated in the import compilation stage.
+func ExtractMarkdownBody(content string) (string, error) {
+	firstNewline, firstLine := splitFirstLine(content)
+	if !isFrontmatterDelimiterLine(firstLine) {
+		return content, nil
+	}
+	searchStart := computeFrontmatterSearchStart(content, firstNewline)
+	_, markdownStart, err := findFrontmatterDelimiters(content, searchStart)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(extractMarkdownAfterFrontmatter(content, markdownStart)), nil
 }
 
 // findH1WorkflowName scans at most the first 64 lines of markdownBody for an H1 header

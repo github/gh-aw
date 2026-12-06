@@ -118,6 +118,62 @@ imports:
 
 Shared OTLP configuration can reference whole values such as `${{ github.aw.metadata.<key> }}` in `observability.otlp.attributes` and `observability.otlp.resource-attributes`. These resolve at compile time against each importing root workflow's `metadata` map, so callers need not pass them as inputs. Only simple, existing keys work, and only explicitly selected values are exported.
 
+## Compile-time constants (`constants`)
+
+`constants:` declares literal values reusable with YAML anchors (`&name`) and
+aliases (`*name`). Anchors declared under `constants` are also available to
+workflows that import the component, including through nested imports.
+References resolve before schema validation and workflow generation, not at
+GitHub Actions runtime. The `constants` field is not emitted in the lock.
+
+A shared defaults fragment can declare the model once:
+
+```aw wrap
+---
+constants:
+  model: &fleet-model gpt-5.1
+model: *fleet-model
+---
+```
+
+An importing workflow can use the same literal as a reusable-workflow input
+default while keeping a runtime override:
+
+```aw wrap
+---
+imports: [shared/defaults.md]
+on:
+  workflow_call:
+    inputs:
+      model:
+        type: string
+        default: *fleet-model
+engine:
+  id: copilot
+  model: ${{ inputs.model }}
+---
+Summarize the repository.
+```
+
+Changing only the fragment's constant and recompiling updates the lock's
+literal input default. An explicit input `default` is never replaced: use
+`default: gpt-4.1`, for example, to select a different default. No input name or
+model binding receives automatic inheritance; inheritance is requested with an
+alias, and works in any YAML value, not only input defaults.
+
+Constants can be strings, numbers, booleans, nulls, arrays, or mappings. Their
+resolved values must not contain `${{ }}` expressions. Normal YAML aliases and
+merge keys can reference them; aliases do not interpolate inside strings or
+Markdown. Destination fields still enforce their usual types.
+
+Only anchors under `constants` are exported; other anchors remain file-local.
+When resolving imported references, exported anchor names must be unique across
+the import graph; duplicate names and missing references are errors. The normal
+import precedence for fields such as `model` is unchanged. Import paths must be
+literal so the constant-resolution pass can discover dependencies; `with`
+parameters remain part of the later import stage, not constant declarations.
+Wrapper workflows cannot read these constants at runtime.
+
 ## Import Schema (`import-schema`)
 
 `import-schema` declares a typed parameter contract. Callers pass values via `with`, and the compiler validates them and substitutes them into the frontmatter and body.

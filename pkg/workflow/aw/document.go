@@ -28,14 +28,15 @@ type SourceLocation struct {
 }
 
 type documentSource struct {
-	header      string
-	frontmatter string
+	header       string
+	frontmatter  string
+	resolvedYAML string
 }
 
 // Parse accepts main workflows, shared imports, redirect placeholders, and
 // plain Markdown. Semantic workflow validation happens during compilation.
-func Parse(content string) (*Document, error) {
-	result, err := parser.ExtractFrontmatterFromContent(content)
+func Parse(content string, options ...parser.FrontmatterOption) (*Document, error) {
+	result, err := parser.ExtractFrontmatterFromContent(content, options...)
 	if err != nil {
 		return nil, err
 	}
@@ -53,8 +54,9 @@ func Parse(content string) (*Document, error) {
 			FieldLines:       result.FieldLines,
 		},
 		source: &documentSource{
-			header:      header,
-			frontmatter: string(frontmatter),
+			header:       header,
+			frontmatter:  string(frontmatter),
+			resolvedYAML: result.ResolvedYAML,
 		},
 	}, nil
 }
@@ -92,6 +94,12 @@ func Emit(document *Document) (string, error) {
 	if original := document.source; original != nil {
 		if string(frontmatter) == original.frontmatter {
 			header = original.header
+		} else if _, hasConstants := document.Frontmatter["constants"]; hasConstants {
+			preserved, err := preserveConstantAnchors(frontmatter, document.Location.FrontmatterLines)
+			if err != nil {
+				return "", fmt.Errorf("preserving constant anchors: %w", err)
+			}
+			header = "---\n" + string(preserved) + "---\n"
 		}
 	}
 	return header + document.Markdown, nil
@@ -104,13 +112,17 @@ func (document *Document) FrontmatterResult() *parser.FrontmatterResult {
 	if document.Location.FrontmatterStart > 0 || len(document.Frontmatter) > 0 {
 		markdown = strings.TrimSpace(markdown)
 	}
-	return &parser.FrontmatterResult{
+	result := &parser.FrontmatterResult{
 		Frontmatter:      cloneMapping(document.Frontmatter),
 		Markdown:         markdown,
 		FrontmatterLines: slices.Clone(document.Location.FrontmatterLines),
 		FrontmatterStart: document.Location.FrontmatterStart,
 		FieldLines:       maps.Clone(document.Location.FieldLines),
 	}
+	if document.source != nil {
+		result.ResolvedYAML = document.source.resolvedYAML
+	}
+	return result
 }
 
 func cloneMapping(source map[string]any) map[string]any {
