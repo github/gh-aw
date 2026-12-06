@@ -36,6 +36,7 @@ imports:
   - shared/otlp.md
   - shared/reporting.md
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: assignment-made

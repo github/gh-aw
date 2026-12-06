@@ -658,6 +658,8 @@ steps:
       node-version: "24"
 imports:
   - shared/reporting.md
+features:
+  system-prompt: lazy
 ---
 
 # Auditor

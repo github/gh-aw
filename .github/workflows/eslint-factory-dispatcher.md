@@ -58,6 +58,8 @@ steps:
         core.info(`ESLint factory cohort ${plan.date}: ${plan.nodes.length} tasks for rules ${plan.rules.join(", ")}`);
 timeout-minutes: 15
 strict: true
+features:
+  system-prompt: lazy
 ---
 
 # ESLint Factory Dispatcher

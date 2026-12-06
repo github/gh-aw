@@ -3,9 +3,11 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -116,16 +118,33 @@ func TestPRCodeQualityReviewerWorkflowSafeOutputConsistency(t *testing.T) {
 	lock, err := os.ReadFile(workflowPath + ".lock.yml")
 	require.NoError(t, err)
 
-	_, toolsBlock, ok := strings.Cut(string(lock), "<safe-output-tools>")
-	require.True(t, ok)
-	toolsBlock, _, ok = strings.Cut(toolsBlock, "</safe-output-tools>")
-	require.True(t, ok)
-	toolsLine := regexp.MustCompile(`(?m)^\s*Tools: ([^\n]+)`).FindStringSubmatch(toolsBlock)
-	require.Len(t, toolsLine, 2)
 	var promptTools []string
-	for tool := range strings.SplitSeq(toolsLine[1], ", ") {
-		name, _, _ := strings.Cut(tool, "(")
-		promptTools = append(promptTools, name)
+	if strings.Contains(string(lock), "GH_AW_SYSTEM_PROMPT_MODE: lazy") {
+		featureLine := regexp.MustCompile(`(?m)^\s*GH_AW_SYSTEM_PROMPT_FEATURES:\s+("(\\.|[^"\\])*")\s*$`).FindStringSubmatch(string(lock))
+		require.Len(t, featureLine, 3)
+		featureJSON, err := strconv.Unquote(featureLine[1])
+		require.NoError(t, err)
+		var features struct {
+			SafeOutputs struct {
+				Tools map[string]json.RawMessage `json:"tools"`
+			} `json:"safe-outputs"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(featureJSON), &features))
+		require.NotEmpty(t, features.SafeOutputs.Tools)
+		for name := range features.SafeOutputs.Tools {
+			promptTools = append(promptTools, name)
+		}
+	} else {
+		_, toolsBlock, ok := strings.Cut(string(lock), "<safe-output-tools>")
+		require.True(t, ok)
+		toolsBlock, _, ok = strings.Cut(toolsBlock, "</safe-output-tools>")
+		require.True(t, ok)
+		toolsLine := regexp.MustCompile(`(?m)^\s*Tools: ([^\n]+)`).FindStringSubmatch(toolsBlock)
+		require.Len(t, toolsLine, 2)
+		for tool := range strings.SplitSeq(toolsLine[1], ", ") {
+			name, _, _ := strings.Cut(tool, "(")
+			promptTools = append(promptTools, name)
+		}
 	}
 
 	manifest, err := workflow.ExtractGHAWManifestFromLockFile(string(lock))

@@ -157,6 +157,8 @@ post-steps:
       JS
 timeout-minutes: 10
 strict: true
+features:
+  system-prompt: lazy
 ---
 
 # Work Queue Worker Smoke

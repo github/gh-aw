@@ -70,6 +70,7 @@ imports:
   - shared/reporting.md
   - shared/otlp.md
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: cache_logs_analyzed

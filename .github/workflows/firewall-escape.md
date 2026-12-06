@@ -92,6 +92,8 @@ jobs:
             - File operations failed`,
               labels: ['bug', 'firewall', 'automated', 'backlog:security']
             });
+features:
+  system-prompt: lazy
 ---
 
 # The Great Escapi

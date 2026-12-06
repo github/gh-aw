@@ -95,6 +95,7 @@ imports:
   - shared/token-telemetry-check.md
   - shared/reporting.md
 features:
+  system-prompt: lazy
   gh-aw-detection: false
 evals:
   - id: prompt_style_test_goal_met

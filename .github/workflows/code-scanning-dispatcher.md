@@ -75,6 +75,8 @@ steps:
         core.info(`Code scanning: ${plan.open_alerts} open alert(s), ${plan.covered.length} covered by open pull requests, ${plan.admitted} new cluster(s), ${plan.nodes.length} node(s) staged`);
 timeout-minutes: 15
 strict: true
+features:
+  system-prompt: lazy
 ---
 
 # Code Scanning Dispatcher

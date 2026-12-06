@@ -120,7 +120,8 @@ func TestGenerateInterpolationAndTemplateStep_SystemPromptOptIn(t *testing.T) {
 	data.Features = map[string]any{systemPromptFeature: "eager"}
 	yaml.Reset()
 	compiler.generateInterpolationAndTemplateStep(&yaml, nil, data, false)
-	assert.Contains(t, yaml.String(), "await main({ systemPromptOptIn: true });")
+	assert.Contains(t, yaml.String(), "GH_AW_SYSTEM_PROMPT_OPT_IN: \"true\"")
+	assert.Contains(t, yaml.String(), "await main({ systemPromptOptIn: process.env.GH_AW_SYSTEM_PROMPT_OPT_IN === 'true' });")
 	assert.Contains(t, yaml.String(), "steps.create-system-prompt.outputs.mode")
 }
 

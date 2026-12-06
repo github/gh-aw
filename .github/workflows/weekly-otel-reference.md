@@ -37,6 +37,8 @@ safe-outputs:
       - .github/aw/otel.md
       - specs/otel/messages.tsp
       - specs/otel/README.md
+features:
+  system-prompt: lazy
 ---
 
 # Weekly OpenTelemetry Reference

@@ -151,6 +151,7 @@ evals:
   - id: issue_created_or_noop
     question: Was a security issue created for verified exploitable findings, or was noop used when VulnHunter found nothing actionable?
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 ---
 

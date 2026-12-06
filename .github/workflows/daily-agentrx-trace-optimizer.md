@@ -88,6 +88,7 @@ imports:
       title-prefix: "[agentrx-optimizer] "
       expires: 7d
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: sub_agent_strategy_goal_met

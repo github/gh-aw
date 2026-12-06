@@ -90,6 +90,8 @@ post-steps:
         "Verified trusted activation packaging, recursive hidden-file restoration, " +
         "native Workflow invocation, fixture contents, and run-ID argument propagation.\n");
       NODE
+features:
+  system-prompt: lazy
 ---
 
 # Claude Dynamic Workflow Smoke Test

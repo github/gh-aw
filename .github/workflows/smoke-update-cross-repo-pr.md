@@ -68,6 +68,7 @@ imports:
   - shared/smoke-test-brevity.md
   - shared/reporting.md
 features:
+  system-prompt: lazy
   gh-aw-detection: false
 ---
 
