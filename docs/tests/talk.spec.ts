@@ -181,15 +181,15 @@ test("fuzzy-searches slide titles, keywords, summaries and text from the dock's 
   await expect(dialog).toBeVisible();
   await expect(input).toBeFocused();
   await expect(options).toHaveCount(TOTAL);
-  await input.fill("zero secrt");
-  await expect(options.first()).toContainText("Zero-secret agents");
-  await expect(options.first().locator(".fz-t mark")).toHaveText(["Zero", "secret"]);
+  await input.fill("nothng steal");
+  await expect(options.first()).toContainText("Nothing to steal");
+  await expect(options.first().locator(".fz-t mark")).toHaveText(["Nothing", "steal"]);
   await page.keyboard.press("Enter");
   await expect(dialog).toBeHidden();
-  await expect(count).toHaveAttribute("aria-label", at(slideNo("Zero-secret agents")));
+  await expect(count).toHaveAttribute("aria-label", at(slideNo("Nothing to steal")));
   // deck keys work again once the dialog closes
   await page.keyboard.press("Alt+ArrowRight");
-  await expect(count).toHaveAttribute("aria-label", at(slideNo("Zero-secret agents") + 1));
+  await expect(count).toHaveAttribute("aria-label", at(slideNo("Nothing to steal") + 1));
 
   // "/" opens it; summaries from slides.md are searchable and shown; arrows pick a result; Escape leaves the deck alone
   await page.keyboard.press("/");
@@ -213,7 +213,7 @@ test("fuzzy-searches slide titles, keywords, summaries and text from the dock's 
   await expect(options).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await expect(count).toHaveAttribute("aria-label", at(slideNo("Zero-secret agents") + 1));
+  await expect(count).toHaveAttribute("aria-label", at(slideNo("Nothing to steal") + 1));
   await page.keyboard.press("/");
   await input.fill("");
   await page.keyboard.press("ArrowDown");
@@ -996,7 +996,7 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Personas test the guide. Agent fixes it.", "Real persona and prefix evals", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-persona-explorer.md?plain=1#L64-L70"],
   ["Safety and control", "Real sandbox and declared writes", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L38-L47"],
   ["Integrity filtering", "A real minimum-integrity filter", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L47-L52"],
-  ["Zero-secret agents", "A real micro-VM agent sandbox", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-work-queue.md?plain=1#L18-L21"],
+  ["Nothing to steal", "A real micro-VM agent sandbox", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-work-queue.md?plain=1#L18-L21"],
   ["Safe outputs", "Real safe-outputs: declared writes, with limits", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34"],
   ["Extend writes without handing the agent a token", "A real custom safe job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-choice-test.md?plain=1#L40-L47"],
   ["Model-checked", "A real daily model check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-workflow-security-model.md?plain=1#L6-L9"],
@@ -1151,11 +1151,11 @@ test("keeps role and avatar circles flat", async ({ page }) => {
   }
 });
 
-test("keeps every key on the host side of the zero-secret agents diagram", async ({ page }) => {
+test("keeps every key on the host side of the nothing-to-steal (zero-secret agents) diagram", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Zero-secret agents")}`);
-  await expect(page.locator(".slide.active h2")).toContainText("Zero-secret agents");
+  await page.goto(`/gh-aw/cracktro/#${slideNo("Nothing to steal")}`);
+  await expect(page.locator(".slide.active h2")).toContainText("Nothing to steal");
   await expect(page.locator(".zs-vm-g .zs-key")).toHaveCount(0);
   await expect(page.locator(".zs-svg .zs-key")).toHaveCount(2);
   expect(errors).toEqual([]);

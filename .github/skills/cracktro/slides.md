@@ -409,7 +409,7 @@ trust, min-integrity, untrusted input, public repo, MCP gateway, author associat
 - So a stranger's sneaky comment just quietly disappears before the model reads it?
 - Right. Anything below the configured minimum integrity is dropped before the model sees it. But if one still got through, what could it steal?
 
-### Zero-secret agents {#zero-secret-agents}
+### Nothing to steal {#zero-secret-agents}
 
 #### Notes
 
@@ -417,18 +417,29 @@ illustrative
 
 #### Summary
 
-The agent runs in an isolated sandbox, here the experimental micro-VM runtime, holding no credentials; every key stays on the host behind the MCP gateway, API proxy and egress firewall.
+Nothing to steal: the agent's sandbox, here the experimental micro-VM runtime, holds no API key and no GitHub token. Model calls and GitHub reads pick up their keys on the host, at the API proxy and the GitHub MCP server, and the egress firewall blocks unlisted hosts, so a hijacked agent has nothing to take and nowhere to send it.
 
 #### Keywords
 
-credentials, micro-VM, API proxy, egress, no secrets, isolation, show evidence
+zero-secret agents, credentials, no secrets, API proxy, GitHub MCP server, MCP gateway, egress firewall, allowlist, exfiltration, prompt injection, token theft, micro-VM, cloud-hypervisor, isolation, show evidence
 
 #### Captions
 
-- Here's one of my favorite security ideas: agents that carry no secrets at all.
-- The agent runs in an isolated sandbox, here the experimental micro-VM runtime, and holds no credentials.
-- Then where do the keys live, if the agent is not holding them?
-- Every key stays on the host, behind the MCP gateway, the API proxy and the egress firewall.
+- Nothing at all. Let a hijacked agent search its own sandbox, and it finds no API key and no GitHub token.
+- The keys live on the host. A model call leaves the sandbox empty-handed, and the API proxy adds the key on the way out.
+- So a GitHub read works the same way?
+- Yes. The GitHub MCP server holds the token outside the box, here an experimental micro-VM, and the firewall blocks any host not on the allowlist.
+- So there's nothing to send, and nowhere to send it. But if the agent holds no token, how does any work reach the repository?
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow, comparison
+narrative-pattern: reveal
+techniques: custom:key-search, flow-diagram, code-listing
+composition: single
+animation: progressive-reveal, staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### Sandboxed Steps {#sandboxed-steps}
 
