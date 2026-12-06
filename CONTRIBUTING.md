@@ -676,7 +676,7 @@ install steps to provision the pinned server, and runs the real-server tests wit
 | `python` | yes | yes | no backend |
 | `yaml`, `markdown` | yes | yes | yes |
 | `java` | yes (JDT LS) | not supported | pending registration |
-| `rust` | offline sandbox acceptance | not supported | pending registration |
+| `rust` | yes (rustup `rust-analyzer`), plus pinned release in the offline sandbox | not supported | pending registration |
 
 Structural and MCP replays need Linux and Docker. The front door can add these
 jobs but never removes them: `node scripts/lsp-integration.cjs select` maps the

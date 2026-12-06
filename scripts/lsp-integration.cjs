@@ -43,7 +43,8 @@ const TYPESCRIPT_PATHS = [
 /**
  * Support on this branch. `structural` and `mcp` mirror the compiler's enabled
  * backends. Java and Rust MCP runtime pieces are not compiler-registered yet,
- * so their jobs cover only the native agent servers (Rust also its sandbox gate).
+ * so their jobs cover only the native agent servers (Rust also its pinned
+ * release archive in the offline sandbox gate).
  */
 const LANGUAGES = {
   go: {
@@ -102,15 +103,25 @@ const LANGUAGES = {
     variable: "GH_AW_TEST_JAVA_LSP",
     binary: "gh-aw-jdtls",
   },
-  rust: { structural: false, mcp: false, prefixes: ["rust: "], paths: [], variable: "GH_AW_TEST_RUST_ANALYZER_ARCHIVE", binary: "rust-analyzer" },
+  rust: {
+    structural: false,
+    mcp: false,
+    prefixes: ["rust: "],
+    paths: [/^pkg\/workflow\/lsp_rust\.go$/],
+    variable: "GH_AW_TEST_RUST_ANALYZER",
+    binary: "rust-analyzer",
+  },
 };
 const ALL = Object.keys(LANGUAGES);
 
-// The Rust acceptance gate runs the pinned release archive in the production sandbox.
-const RUST_ARCHIVE = {
-  url: "https://github.com/rust-lang/rust-analyzer/releases/download/2026-11-30/rust-analyzer-x86_64-unknown-linux-gnu.gz",
-  sha256: "15adb90cfe2abc96b96806de31f644e3230cc47e632c3da9af1912d0f53f1ba7",
-};
+/** The Rust acceptance gate runs the compiler's pinned release archive in the production sandbox. */
+function rustArchive() {
+  const source = fs.readFileSync(path.join(ROOT, "pkg/workflow/lsp_rust.go"), "utf8");
+  const version = /\brustLSPVersion\s*=\s*"(\d{4}-\d{2}-\d{2})"/.exec(source)?.[1];
+  const sha256 = /\brustLSPSHA256\s*=\s*"([a-f0-9]{64})"/.exec(source)?.[1];
+  if (!version || !sha256) throw new Error("Could not locate the pinned rust-analyzer release in pkg/workflow/lsp_rust.go");
+  return { url: `https://github.com/rust-lang/rust-analyzer/releases/download/${version}/rust-analyzer-x86_64-unknown-linux-gnu.gz`, sha256 };
+}
 
 /** @param {string[]} files */
 function selectLanguages(files) {
@@ -540,12 +551,17 @@ async function provision(language) {
   const env = replay(steps, { runnerTemp, workspace: freshDir(`workspace-${language}`) });
 
   if (language === "rust") {
-    // The agent install is rustup-managed; acceptance runs the pinned release archive.
-    if (!which(env, "rust-analyzer") && spawnSync("rustup", ["which", "rust-analyzer"], { env }).status !== 0) throw new Error("rustup did not provision rust-analyzer");
+    // The agent's PATH entry is a rustup proxy; test the toolchain binary the compiled install added.
+    const resolved = spawnSync("rustup", ["which", "rust-analyzer"], { env, encoding: "utf8" });
+    const binary = resolved.status === 0 ? resolved.stdout.trim() : "";
+    if (!binary || !fs.existsSync(binary)) throw new Error(`rustup did not provision rust-analyzer: ${(resolved.stderr || resolved.error?.message || "").trim()}`);
+    exportValue(config.variable, binary);
+    // The offline sandbox acceptance gate runs the compiler's pinned release archive.
+    const pinned = rustArchive();
     const archive = path.join(stateDir(), "rust-analyzer.gz");
-    execFileSync("curl", ["--disable", "--proto", "=https", "--proto-redir", "=https", "-fsSL", "--max-time", "120", RUST_ARCHIVE.url, "-o", archive], { stdio: "inherit" });
+    execFileSync("curl", ["--disable", "--proto", "=https", "--proto-redir", "=https", "-fsSL", "--max-time", "120", pinned.url, "-o", archive], { stdio: "inherit" });
     const digest = createHash("sha256").update(fs.readFileSync(archive)).digest("hex");
-    if (digest !== RUST_ARCHIVE.sha256) throw new Error(`rust-analyzer archive digest mismatch: ${digest}`);
+    if (digest !== pinned.sha256) throw new Error(`rust-analyzer archive digest mismatch: ${digest}`);
     pullIsolatedImage();
     exportValue("GH_AW_TEST_RUST_ANALYZER_ARCHIVE", archive);
     return;

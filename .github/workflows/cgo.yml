@@ -3375,7 +3375,7 @@ jobs:
     - name: Compile LSP fixtures with gh-aw
       # Fails if the compiled toolchain pins diverge from the runner set up above.
       run: node scripts/lsp-integration.cjs plan rust
-    - name: Provision pinned Rust language server from compiled steps
+    - name: Provision rustup and pinned Rust language servers from compiled steps
       run: node scripts/lsp-integration.cjs provision rust
     - name: Run required real-server tests
       run: node scripts/lsp-integration.cjs run rust

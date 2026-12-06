@@ -54,6 +54,17 @@ const realServers = [
     addition: "privateFixtureSymbol:\n  value: 2\n",
   },
   {
+    // The agent install is `rustup component add rust-analyzer`, so the version follows the runner toolchain.
+    languageId: "rust",
+    variable: "GH_AW_TEST_RUST_ANALYZER",
+    version: /^rust-analyzer \d+\.\d+\.\d+ \(/,
+    args: [],
+    versionArg: "--version",
+    file: "sample.rs",
+    before: "pub fn keep(value: i32) -> i32 {\n    value + 1\n}\n",
+    addition: "\npub fn privateFixtureSymbol(value: i32) -> i32 {\n    keep(value) * 2\n}\n",
+  },
+  {
     languageId: "ruby",
     variable: "GH_AW_TEST_SOLARGRAPH",
     version: "0.50.0",
