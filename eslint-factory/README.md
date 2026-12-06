@@ -1369,7 +1369,7 @@ const normalized = value.replace("|", "-");
 
 **Allow-list:** `toISOString().replace("T", ...)` is exempt because ISO timestamps contain one date/time separator. The pattern may also be a local, unchanged `const` initialized to `"T"`.
 
-**Limitations:** With TypeScript parser type information, receivers that are provably non-string are skipped. Without it, the rule only considers identifiers, string literals, template literals, calls, and member expressions as receivers; these can still refer to non-string objects. Unknown types may also be reported. The rule cannot determine whether replacing only the first occurrence is intentional, and `replaceAll()` suggestions can change behavior or fail for non-string receivers. Review each suggestion and suppress intentional or false-positive cases with a reason.
+**Limitations:** With TypeScript parser type information, receivers that are provably non-string are skipped. The bundled ESLint configuration does not enable type-aware parsing; this filtering applies only when a consumer configures it. Without type information, the rule considers identifiers, string literals, template literals, calls, member expressions, `new String()`, and supported wrappers and conditional or logical expressions containing them; these can still refer to non-string objects. Unknown types may also be reported. The rule cannot determine whether replacing only the first occurrence is intentional, and `replaceAll()` suggestions can change behavior or fail for non-string receivers. Review each suggestion and suppress intentional or false-positive cases with a reason.
 
 ### `no-dynamic-string-replacement`
 
