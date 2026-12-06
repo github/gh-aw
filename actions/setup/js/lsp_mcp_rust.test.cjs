@@ -6,7 +6,8 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { backend, rustProjectLayout, rustInitializationOptions, rustEnvironment, openRustProject, rustDocumentSymbols } = require("./lsp_rust.cjs");
+const { createSymbolSession } = require("./lsp_mcp_server.cjs");
+const { backend, rustProjectLayout, rustInitializationOptions, rustEnvironment, openRustProject, rustDocumentSymbols } = require("./lsp_mcp_rust.cjs");
 
 function temporaryWorkspace(run) {
   const workspace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lsp-rust-")));
@@ -42,7 +43,7 @@ describe("source-only Rust LSP backend", () => {
         files: { watcher: "client", exclude: layout.exclude },
       });
       expect(rustEnvironment("/scratch")).toEqual({ HOME: "/scratch", TMPDIR: "/scratch", XDG_CONFIG_HOME: "/scratch", CARGO_HOME: "/scratch", RUSTUP_HOME: "/scratch", PATH: "" });
-      expect(backend.extensions).toEqual({ rs: "rust" });
+      expect(backend.extensions).toEqual({ ".rs": "rust" });
     });
   });
 
@@ -131,4 +132,31 @@ describe.skipIf(!toolRoot)("pinned rust-analyzer integration", () => {
       fs.rmSync(scratch, { recursive: true });
     }
   }, 30000);
+
+  it("serves list_symbols, find_symbol, and find_references through the shared MCP session", async () => {
+    const workspace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lsp-rust-mcp-")));
+    const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lsp-rust-mcp-home-")));
+    const rust = { ...backend, documentSymbols: source => rustDocumentSymbols(source, toolRoot, scratch), openProject: root => openRustProject(root, toolRoot, scratch) };
+    const texts = { "src/lib.rs": "mod shapes;\npub fn area() -> u32 { shapes::square(2) }\n", "src/shapes.rs": "pub fn square(side: u32) -> u32 { side * side }\n" };
+    for (const file of Object.keys(texts)) fs.mkdirSync(path.dirname(path.join(workspace, file)), { recursive: true });
+    for (const [file, text] of Object.entries(texts)) fs.writeFileSync(path.join(workspace, file), text);
+    const call = createSymbolSession([{ path: "src/shapes.rs", languageId: "rust", text: texts["src/shapes.rs"] }], undefined, { workspace, backends: [rust] });
+    try {
+      const listed = await call("list_symbols", { path: "src/shapes.rs" });
+      expect(listed.symbols).toEqual([expect.objectContaining({ name: "square", path: "src/shapes.rs" })]);
+      let found;
+      for (let i = 0; i < 50 && !found?.symbols.length; i++) {
+        found = await call("find_symbol", { query: "square" });
+        if (!found.symbols.length) await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      expect(found).not.toHaveProperty("unavailable");
+      expect(found.symbols).toEqual([expect.objectContaining({ name: "square", path: "src/shapes.rs" })]);
+      const references = await call("find_references", { id: found.symbols[0].id });
+      expect(references.references).toEqual([{ path: "src/lib.rs", range: { start: { line: 1, character: 31 }, end: { line: 1, character: 37 } } }]);
+    } finally {
+      await call.close();
+      fs.rmSync(workspace, { recursive: true });
+      fs.rmSync(scratch, { recursive: true });
+    }
+  }, 60000);
 });

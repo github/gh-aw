@@ -164,7 +164,7 @@ func TestLSPMCPCLIProxyMountSelection(t *testing.T) {
 func TestLSPMCPRejectsUnsupportedConfiguration(t *testing.T) {
 	for _, tc := range []struct{ name, language, extra, message string }{
 		{"custom collision", "typescript", "mcp-servers:\n  lsp:\n    url: https://example.com/mcp\n", "conflicts with mcp-servers.lsp"},
-		{"unsupported language", "rust", "", "cannot safely run"},
+		{"unsupported language", "python", "", "cannot safely run"},
 		{"no language", "", "", "requires at least one language"},
 		{"unsupported runner", "javascript", "runs-on: windows-latest\n", "requires a Linux runner"},
 		{"slim runner", "javascript", "runs-on: ubuntu-slim\n", "requires a Linux runner"},

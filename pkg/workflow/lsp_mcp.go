@@ -19,7 +19,7 @@ const isolatedLSPImage = "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14
 var lspMCPTools = []string{"list_symbols", "get_symbol", "find_symbol", "find_references"}
 
 // lspMCPLanguageList names the tools.lsp.languages values that tools.lsp.mcp supports.
-const lspMCPLanguageList = "typescript, javascript, go, markdown, or yaml"
+const lspMCPLanguageList = "typescript, javascript, go, markdown, rust, or yaml"
 
 // goplsMCPVersion pins gopls for the read-only MCP backend. It must build with the default Go toolchain.
 const goplsMCPVersion = "0.24.0"
@@ -52,6 +52,14 @@ var lspMCPBackends = map[string]lspMCPBackend{
 		MemoryMB:     1024,
 		TmpfsMB:      128,
 		PIDs:         128,
+	},
+	"rust": {
+		RuntimeFiles: []string{"lsp_mcp_rust.cjs"},
+		Mounts:       func(*WorkflowData) []string { return []string{rustLSPDir + ":/rust:ro"} },
+		InstallSteps: func(*WorkflowData) []GitHubActionStep { return []GitHubActionStep{generateRustLSPInstallStep()} },
+		MemoryMB:     1024,
+		TmpfsMB:      32,
+		PIDs:         64,
 	},
 	"typescript": {
 		RuntimeFiles: []string{"lsp_mcp_typescript.cjs"},
@@ -149,11 +157,15 @@ func validateLSPMCPEngine(engine string) error {
 	}
 }
 
-func validateLSPMCPRunner(runsOn any) error {
+func validateLSPMCPRunner(runsOn any, backends []string) error {
 	for _, label := range extractRunnerLabels(runsOn) {
 		label = strings.ToLower(label)
 		if strings.HasPrefix(label, "macos") || strings.HasPrefix(label, "windows") || label == "ubuntu-slim" {
 			return errors.New("tools.lsp.mcp requires a Linux runner with Docker; use ubuntu-latest")
+		}
+		// The pinned rust-analyzer release is the Linux x64 build only.
+		if slices.Contains(backends, "rust") && (strings.Contains(label, "arm") || strings.Contains(label, "aarch64")) {
+			return errors.New("tools.lsp.mcp with rust requires a Linux x64 runner; use ubuntu-latest")
 		}
 	}
 	return nil
