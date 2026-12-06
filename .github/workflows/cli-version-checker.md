@@ -42,10 +42,6 @@ steps:
       test -x "$GOPATH/bin/golangci-lint"
       "$GOPATH/bin/golangci-lint" version
 tools:
-  work-queue:
-    worker: true
-    require-assignment: true
-    schedule-pool: daily
   cli-proxy: true
   web-fetch:
   cache-memory: true

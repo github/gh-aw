@@ -45,10 +45,6 @@ network:
     - go
     - node
 tools:
-  work-queue:
-    worker: true
-    require-assignment: true
-    schedule-pool: daily
   cli-proxy: true
   bash:
     - "*"

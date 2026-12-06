@@ -49,10 +49,6 @@ steps:
 strict: true
 timeout-minutes: 30
 tools:
-  work-queue:
-    worker: true
-    require-assignment: true
-    schedule-pool: daily
   bash:
   - "*"
   cache-memory: true

@@ -26,10 +26,6 @@ network:
     - securitylab.github.com
     - docs.zizmor.sh
 tools:
-  work-queue:
-    worker: true
-    require-assignment: true
-    schedule-pool: daily
   github:
     mode: gh-proxy
     toolsets: [default]

@@ -42,10 +42,6 @@ name: Daily File Diet
 strict: true
 timeout-minutes: 20
 tools:
-  work-queue:
-    worker: true
-    require-assignment: true
-    schedule-pool: daily
   bash:
   - cat /tmp/gh-aw/agent/file-diet-metrics.json
   cli-proxy: true

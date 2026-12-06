@@ -66,7 +66,7 @@ jobs:
           # Only validate Go modules - other linters run in CI
           VALIDATE_GO_MODULES: "true"
           # Scheduled runs have no diff, so they must validate the full codebase.
-          VALIDATE_ALL_CODEBASE: "true"
+          VALIDATE_ALL_CODEBASE: ${{ github.event_name == 'schedule' && 'true' || 'false' }}
           # Avoid false-negative failures from super-linter summary formatter
           ENABLE_GITHUB_ACTIONS_STEP_SUMMARY: "false"
           ENABLE_GITHUB_PULL_REQUEST_SUMMARY_COMMENT: "false"
@@ -126,10 +126,6 @@ steps:
       name: super-linter-log
       path: /tmp/gh-aw/agent/
 tools:
-  work-queue:
-    worker: true
-    require-assignment: true
-    schedule-pool: daily
   cli-proxy: true
   cache-memory: true
   edit:

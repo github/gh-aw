@@ -29,10 +29,6 @@ imports:
       labels: [refactoring, ai-generated]
   - shared/otlp.md
 tools:
-  work-queue:
-    worker: true
-    require-assignment: true
-    schedule-pool: daily
   cli-proxy: true
   github:
     mode: gh-proxy

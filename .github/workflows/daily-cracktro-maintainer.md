@@ -22,10 +22,6 @@ network:
     - playwright
     - "127.0.0.1"
 tools:
-  work-queue:
-    worker: true
-    require-assignment: true
-    schedule-pool: daily
   github:
     mode: gh-proxy
     toolsets: [repos, issues, pull_requests, actions]
