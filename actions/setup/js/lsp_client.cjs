@@ -731,9 +731,24 @@ function readWorkspaceSymbols(value) {
  * `workspaceFolders: null` keeps the server from discovering projects in the root. `onRequest` answers
  * server requests, `onNotification` observes notifications, and `afterInitialize` runs before the
  * project is returned, with a notifier for server-specific project setup.
- * @param {{command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, rootUri: string | null, workspaceFolders?: null, initializationOptions?: object, configuration?: Record<string, unknown>, workspaceCapabilities?: object, onRequest?: RequestResponder, onNotification?: (method: string, params: unknown) => void, afterInitialize?: (notify: (method: string, params: object) => void) => Promise<void>, timeoutMs?: number}} options
+ * @param {{command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, rootUri: string | null, workspaceFolders?: null, initializationOptions?: object, configuration?: Record<string, unknown>, workspaceCapabilities?: object, experimentalCapabilities?: object, onRequest?: RequestResponder, onNotification?: (method: string, params: unknown) => void, afterInitialize?: (notify: (method: string, params: object) => void) => Promise<void>, timeoutMs?: number}} options
  */
-async function openLspProject({ command, args, cwd, env, rootUri, workspaceFolders, initializationOptions, configuration, workspaceCapabilities, onRequest, onNotification, afterInitialize, timeoutMs = PROJECT_REQUEST_TIMEOUT_MS }) {
+async function openLspProject({
+  command,
+  args,
+  cwd,
+  env,
+  rootUri,
+  workspaceFolders,
+  initializationOptions,
+  configuration,
+  workspaceCapabilities,
+  experimentalCapabilities,
+  onRequest,
+  onNotification,
+  afterInitialize,
+  timeoutMs = PROJECT_REQUEST_TIMEOUT_MS,
+}) {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMEOUT_MS) throw new Error("Invalid LSP request timeout");
   /** @type {Set<string>} */
   const diagnosed = new Set();
@@ -759,6 +774,7 @@ async function openLspProject({ command, args, cwd, env, rootUri, workspaceFolde
         general: { positionEncodings: ["utf-16"] },
         workspace: { ...workspaceCapabilities, symbol: {}, ...(configuration ? { configuration: true } : {}) },
         textDocument: { references: {}, publishDiagnostics: {} },
+        ...(experimentalCapabilities ? { experimental: experimentalCapabilities } : {}),
       },
       initializationOptions,
     });

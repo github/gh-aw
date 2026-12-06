@@ -6,6 +6,11 @@ const path = require("node:path");
 const MAX_PATH_LENGTH = 512;
 const MAX_WALK_ENTRIES = 50000;
 const MAX_PROJECTS = 8;
+// UUID v4 generation cannot issue the nil UUID. The startup probe uses it to reach the
+// authenticated stdio session without indexing a document or exposing a new MCP tool.
+const LSP_WARMUP_ID = "00000000-0000-0000-0000-000000000000";
+const LSP_STALE_ID = "Unknown or stale symbol ID; call list_symbols or find_symbol again";
+const LSP_INITIALIZING = "LSP workspace is initializing; wait a few seconds and retry the same call";
 
 /**
  * A language backend for the read-only LSP MCP server. Backends own their trusted tool
@@ -104,4 +109,4 @@ function findWorkspaceAnchors(workspace, { configs, isSource }) {
   return anchors;
 }
 
-module.exports = { LspMcpUnavailableError, findWorkspaceAnchors, isRecord, isSourcePath, MAX_PATH_LENGTH };
+module.exports = { LspMcpUnavailableError, findWorkspaceAnchors, isRecord, isSourcePath, MAX_PATH_LENGTH, LSP_WARMUP_ID, LSP_STALE_ID, LSP_INITIALIZING };

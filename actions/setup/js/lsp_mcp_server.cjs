@@ -5,7 +5,7 @@ const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { fileURLToPath, pathToFileURL } = require("node:url");
 const { emitLspDiagnostic } = require("./lsp_client.cjs");
-const { LspMcpUnavailableError, isRecord, isSourcePath, MAX_PATH_LENGTH } = require("./lsp_mcp_common.cjs");
+const { LspMcpUnavailableError, isRecord, isSourcePath, MAX_PATH_LENGTH, LSP_WARMUP_ID, LSP_STALE_ID, LSP_INITIALIZING } = require("./lsp_mcp_common.cjs");
 
 const MAX_FILE_BYTES = 128 * 1024;
 const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024;
@@ -24,7 +24,6 @@ const MAX_QUERY_LENGTH = 256;
 const PROJECT_LOAD_WAIT_MS = 20000;
 // Stay well under the gateway's default 60-second tool timeout; slow work keeps running for a retry.
 const CALL_DEADLINE_MS = 40000;
-const STARTUP_RETRY = "LSP workspace server is still loading the project; retry shortly";
 const QUERY_RETRY = "LSP workspace query is still running; retry shortly";
 const MAX_SYMBOL_KIND = 26;
 
@@ -241,9 +240,10 @@ function createSymbolSession(snapshot, collect, options = {}) {
   /** @type {Map<string, CachedQuery<{entries: {path: string, range: import("./lsp_client.cjs").Range}[], truncated: boolean}>>} */
   const referenced = new Map();
   let queries = 0;
-  /** @typedef {{state: Promise<ProjectState> | undefined, loading: boolean, launches: number, opened: Set<string>}} ProjectSlot */
+  /** @typedef {{pending?: Promise<void>, current?: ProjectState, failure?: Error, launches: number, opened: Set<string>}} ProjectSlot */
   /** @type {Map<LspMcpBackend, ProjectSlot>} */
-  const projects = new Map(backends.map(backend => [backend, { state: undefined, loading: false, launches: 0, opened: new Set() }]));
+  const projects = new Map(backends.map(backend => [backend, { launches: 0, opened: new Set() }]));
+  let warming = false;
 
   /** @param {LspMcpBackend} backend @returns {ProjectSlot} */
   function slotOf(backend) {
@@ -297,51 +297,72 @@ function createSymbolSession(snapshot, collect, options = {}) {
   /** @param {LspMcpBackend} backend */
   function startProject(backend) {
     const slot = slotOf(backend);
-    if (!slot.state) {
-      if (slot.launches >= MAX_PROJECT_STARTS) throw new ToolError("LSP workspace server is unavailable for this session");
+    if (!slot.pending && !slot.failure && !slot.current?.project.alive()) {
+      if (slot.launches >= MAX_PROJECT_STARTS) {
+        slot.failure = new ToolError("LSP workspace server is unavailable for this session");
+        return slot;
+      }
+      const previous = slot.current;
+      slot.current = undefined;
       slot.launches++;
-      slot.loading = true;
       slot.opened.clear();
       emitLspDiagnostic("workspace_start", "started");
-      const pending = openProject(workspace, backend).then(async state => {
-        const uris = [];
-        for (const anchor of state.anchors) {
-          try {
-            uris.push(refresh(backend, state.project, anchor).uri);
-          } catch {
-            // An unreadable anchor only reduces project coverage.
+      /** @type {ProjectState | undefined} */
+      let state;
+      slot.pending = new Promise(resolve => setImmediate(resolve))
+        .then(async () => {
+          if (previous) await previous.project.close();
+          state = await openProject(workspace, backend);
+          const uris = [];
+          for (const anchor of state.anchors) {
+            try {
+              uris.push(refresh(backend, state.project, anchor).uri);
+            } catch {
+              // An unreadable anchor only reduces project coverage.
+            }
           }
-        }
-        const readiness = await Promise.all(uris.map(uri => ready(backend, state.project, uri)));
-        emitLspDiagnostic("workspace_start", !uris.length ? "no_readable_anchors" : readiness.includes(false) ? "readiness_unconfirmed" : "ready");
-        return state;
-      });
-      pending.then(
-        () => {
-          if (slot.state === pending) slot.loading = false;
-        },
-        () => {
+          const project = state.project;
+          if (!uris.length) {
+            emitLspDiagnostic("workspace_start", "no_readable_anchors");
+            throw new Error("LSP workspace has no readable anchors");
+          }
+          const readiness = await Promise.all(uris.map(uri => ready(backend, project, uri)));
+          if (!project.alive()) throw new Error("LSP workspace server stopped during startup");
+          if (readiness.includes(false)) {
+            emitLspDiagnostic("workspace_start", "readiness_unconfirmed");
+            throw new ToolError("LSP workspace server did not become ready within the startup limit");
+          }
+          emitLspDiagnostic("workspace_start", "ready");
+          slot.current = state;
+        })
+        .catch(async error => {
           emitLspDiagnostic("workspace_start", "failed");
-          if (slot.state === pending) {
-            slot.state = undefined;
-            slot.loading = false;
-          }
-        }
-      );
-      slot.state = pending;
+          slot.failure = error instanceof Error ? error : new Error("LSP workspace startup failed");
+          if (state) await state.project.close().catch(() => {});
+        })
+        .finally(() => {
+          slot.pending = undefined;
+        });
     }
-    return slot.state;
+    return slot;
+  }
+
+  /** @param {LspMcpBackend[]} selected */
+  function requireReady(selected) {
+    // Start all applicable projects even if the first one is still loading.
+    const slots = selected.map(startProject);
+    if (slots.some(slot => slot.pending && !slot.failure)) throw new ToolError(LSP_INITIALIZING);
   }
 
   /**
    * Shares in-flight work for retries and completed results for pagination. A new first-page
    * request after a delivered page starts a fresh query against the live checkout.
    * @template T
-   * @param {Map<string, CachedQuery<T>>} cache @param {string} key @param {LspMcpBackend} backend
+   * @param {Map<string, CachedQuery<T>>} cache @param {string} key
    * @param {() => Promise<T>} start @param {boolean} firstPage
    * @returns {Promise<T>}
    */
-  function bounded(cache, key, backend, start, firstPage) {
+  function bounded(cache, key, start, firstPage) {
     let entry = cache.get(key);
     if (firstPage && entry?.delivered) {
       cache.delete(key);
@@ -360,7 +381,7 @@ function createSymbolSession(snapshot, collect, options = {}) {
     let timer;
     /** @type {Promise<T>} */
     const deadline = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new ToolError(projects.get(backend)?.loading ? STARTUP_RETRY : QUERY_RETRY)), callDeadlineMs);
+      timer = setTimeout(() => reject(new ToolError(QUERY_RETRY)), callDeadlineMs);
     });
     const current = entry;
     return Promise.race([current.pending, deadline])
@@ -379,16 +400,11 @@ function createSymbolSession(snapshot, collect, options = {}) {
     if (queries >= MAX_WORKSPACE_QUERIES) throw new ToolError(`LSP session has reached its ${MAX_WORKSPACE_QUERIES}-query workspace limit`);
     queries++;
     const slot = slotOf(backend);
-    /** @type {ProjectState | undefined} */
-    let state;
     try {
-      state = await startProject(backend);
-      return await run(state);
+      if (slot.failure) throw slot.failure;
+      if (!slot.current) throw new ToolError(LSP_INITIALIZING);
+      return await run(slot.current);
     } catch (error) {
-      if (state && !state.project.alive()) {
-        slot.state = undefined;
-        await state.project.close();
-      }
       if (error instanceof ToolError) throw error;
       throw new ToolError(error instanceof LspMcpUnavailableError ? error.message : failure);
     }
@@ -472,7 +488,7 @@ function createSymbolSession(snapshot, collect, options = {}) {
       }
       return { entries, truncated };
     };
-    return bounded(found, key, backend, start, firstPage);
+    return bounded(found, key, start, firstPage);
   }
 
   /** @param {Record<string, unknown>} args */
@@ -503,6 +519,7 @@ function createSymbolSession(snapshot, collect, options = {}) {
       throw new ToolError(`find_symbol is not supported for ${names} files`);
     }
     const selected = searchable;
+    requireReady(selected);
     const settled = await Promise.allSettled(selected.map(backend => searchBackend(backend, query, scope, /** @type {number | undefined} */ kind, offset === 0)));
     /** @type {SymbolEntry[]} */
     const entries = [];
@@ -539,6 +556,7 @@ function createSymbolSession(snapshot, collect, options = {}) {
     if (!backend) throw new ToolError("File is not available in the workspace");
     const unsupported = `find_references is not supported for ${backend.name} files`;
     if (backend.references === false) throw new ToolError(unsupported);
+    requireReady([backend]);
     const start = async () => {
       const locations = await withProject(
         backend,
@@ -585,7 +603,7 @@ function createSymbolSession(snapshot, collect, options = {}) {
       entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character));
       return { entries, truncated };
     };
-    const record = await bounded(referenced, symbol.id, backend, start, offset === 0);
+    const record = await bounded(referenced, symbol.id, start, offset === 0);
     const next = offset + PAGE_SIZE;
     return { references: record.entries.slice(offset, next), next_offset: next < record.entries.length ? next : null, truncated: record.truncated };
   }
@@ -597,8 +615,9 @@ function createSymbolSession(snapshot, collect, options = {}) {
     if (name === "find_references") return findReferences(args);
     if (name === "get_symbol") {
       if (Object.keys(args).length !== 1 || typeof args.id !== "string" || !ID_PATTERN.test(args.id)) throw new ToolError("Expected a symbol ID from list_symbols or find_symbol");
+      if (args.id === LSP_WARMUP_ID) call.warm();
       const symbol = ids.get(args.id);
-      if (!symbol) throw new ToolError("Unknown or stale symbol ID; call list_symbols or find_symbol again");
+      if (!symbol) throw new ToolError(LSP_STALE_ID);
       return { symbol };
     }
     if (name !== "list_symbols") throw new ToolError("Unknown LSP tool");
@@ -611,6 +630,10 @@ function createSymbolSession(snapshot, collect, options = {}) {
     if (!source || !language) throw new ToolError("File is not available in the LSP source snapshot");
     let record = indexed.get(source.path);
     if (!record) {
+      const slot = slotOf(language.backend);
+      // Let the live server finish its initial load before starting a second server
+      // for the snapshot. A workspace failure does not make the snapshot unavailable.
+      if (slot.pending && !slot.failure) throw new ToolError(LSP_INITIALIZING);
       if (attempts >= MAX_INDEXED_FILES) throw new ToolError(`LSP session has reached its ${MAX_INDEXED_FILES}-request indexing limit`);
       attempts++;
       try {
@@ -625,22 +648,18 @@ function createSymbolSession(snapshot, collect, options = {}) {
     return { symbols: record.entries.slice(offset, next), next_offset: next < record.entries.length ? next : null, truncated: record.truncated };
   }
 
-  /** Start every workspace server without waiting so they preload while the agent starts. */
+  /** Start once in the authenticated backend, not in the gateway's discovery process. */
   call.warm = () => {
-    for (const backend of backends.filter(needsWorkspace)) {
-      try {
-        startProject(backend).catch(() => {});
-      } catch {
-        // The first tool call reports the unavailable server.
-      }
+    if (!warming) {
+      warming = true;
+      for (const backend of backends.filter(needsWorkspace)) startProject(backend);
     }
   };
   call.close = async () => {
     await Promise.all(
       [...projects.values()].map(async slot => {
-        const pending = slot.state;
-        slot.state = undefined;
-        if (pending) await pending.then(state => state.project.close()).catch(() => {});
+        await slot.pending;
+        if (slot.current) await slot.current.project.close().catch(() => {});
       })
     );
   };
@@ -731,7 +750,6 @@ async function main() {
     fs.closeSync(fd);
   }
   const session = createSymbolSession(snapshot, undefined, { backends: loadBackends(process.argv.slice(2)) });
-  session.warm();
   try {
     await serve(session);
   } finally {

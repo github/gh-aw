@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 const require = createRequire(import.meta.url);
 const { createSymbolSession, loadBackends, serve, MAX_FILE_BYTES } = require("./lsp_mcp_server.cjs");
 const { documentSymbols, findProjectAnchors, openTypeScriptProject } = require("./lsp_mcp_typescript.cjs");
-const { LspMcpUnavailableError } = require("./lsp_mcp_common.cjs");
+const { LspMcpUnavailableError, LSP_INITIALIZING, LSP_WARMUP_ID, LSP_STALE_ID } = require("./lsp_mcp_common.cjs");
 const { snapshotSources } = require("./lsp_mcp_snapshot.cjs");
 const source = { path: "src/app.ts", languageId: "typescript", text: "export class Example { check() { return true; } }" };
 const range = (start, end) => ({ start: { line: 0, character: start }, end: { line: 0, character: end } });
@@ -33,6 +33,18 @@ async function requests(call, messages) {
 }
 
 const payload = reply => JSON.parse(reply.result.content[0].text);
+
+async function callWhenReady(call, name, args) {
+  const deadline = Date.now() + 65000;
+  for (;;) {
+    try {
+      return await call(name, args);
+    } catch (error) {
+      if (error.message !== LSP_INITIALIZING || Date.now() >= deadline) throw error;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+  }
+}
 
 describe("read-only LSP MCP", () => {
   it("advertises only symbol reads and keeps distinct, reusable IDs across calls", async () => {
@@ -123,21 +135,14 @@ describe("read-only LSP MCP", () => {
         references: vi.fn(async () => [at("pkg/use.js", 0, 4, 11), at("src/app.ts", 0, 13, 20), at("pkg/use.js", 0, 4, 11), { uri: "file:///etc/passwd", range: range(0, 1) }]),
         close: vi.fn(async () => {}),
       };
-      let fail = true;
-      const openProject = vi.fn(async () => {
-        if (fail) {
-          fail = false;
-          throw new Error("boom");
-        }
-        return { project, anchors: findProjectAnchors(workspace) };
-      });
+      const openProject = vi.fn(async () => ({ project, anchors: findProjectAnchors(workspace) }));
       expect(findProjectAnchors(workspace)).toEqual(["src/app.ts", "pkg/use.js"]);
       const call = createSymbolSession([], undefined, { workspace, openProject });
       call.warm();
       for (const args of [{}, { query: "" }, { query: "x", path: "../src" }, { query: "x", path: "/etc" }, { query: "x", kind: 27 }, { query: "x", offset: -1 }, { query: "x\n" }, { query: "x", extra: 1 }]) {
         await expect(call("find_symbol", args)).rejects.toThrow("Expected");
       }
-      const found = await call("find_symbol", { query: "Example", path: "src/", kind: 5 });
+      const found = await callWhenReady(call, "find_symbol", { query: "Example", path: "src/", kind: 5 });
       expect(found).toMatchObject({ next_offset: null, truncated: false });
       expect(found.symbols).toEqual([
         {
@@ -168,7 +173,7 @@ describe("read-only LSP MCP", () => {
       });
       expect(project.references).toHaveBeenCalledWith(uri("src/app.ts"), { line: 0, character: 13 });
       await expect(call("find_references", { id: "00000000-0000-4000-8000-000000000000" })).rejects.toThrow("stale");
-      expect(openProject).toHaveBeenCalledTimes(2);
+      expect(openProject).toHaveBeenCalledOnce();
       await call.close();
       expect(project.close).toHaveBeenCalledOnce();
     } finally {
@@ -176,30 +181,74 @@ describe("read-only LSP MCP", () => {
     }
   });
 
-  it("returns a retryable error while the project loads and reuses the in-flight query on retry", async () => {
+  it("warms before a symbol query, reports initialization immediately, then returns symbols", async () => {
     const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-slow-"));
     try {
       fs.writeFileSync(path.join(workspace, "app.ts"), "export const Slow = 1;\n");
-      let release = () => {};
-      const loaded = new Promise(resolve => (release = resolve));
+      const loaded = Promise.withResolvers();
+      const started = Promise.withResolvers();
       const project = {
         alive: () => true,
         open: vi.fn(),
         change: vi.fn(),
-        analyzed: vi.fn(() => loaded.then(() => true)),
+        analyzed: vi.fn(() => {
+          started.resolve();
+          return loaded.promise.then(() => true);
+        }),
         closeDocument: vi.fn(),
         workspaceSymbols: vi.fn(async () => [{ name: "Slow", kind: 14, location: { uri: `file://${path.join(workspace, "app.ts")}`, range: range(13, 17) } }]),
         references: vi.fn(async () => []),
         close: vi.fn(async () => {}),
       };
-      const call = createSymbolSession([], undefined, { workspace, openProject: async () => ({ project, anchors: ["app.ts"] }), callDeadlineMs: 20 });
-      call.warm();
-      await expect(call("find_symbol", { query: "Slow" })).rejects.toThrow("still loading the project; retry shortly");
-      release();
-      expect((await call("find_symbol", { query: "Slow" })).symbols).toMatchObject([{ path: "app.ts", name: "Slow" }]);
-      expect(project.workspaceSymbols).toHaveBeenCalledOnce();
-      await call.close();
+      const openProject = vi.fn(async () => ({ project, anchors: ["app.ts"] }));
+      const collect = vi.fn(async () => [declaration("Slow", 13, 17)]);
+      const call = createSymbolSession([{ path: "app.ts", languageId: "typescript", text: "export const Slow = 1;\n" }], collect, { workspace, openProject });
+      const tool = (name, args) => requests(call, [message(1, "tools/call", { name, arguments: args })]).then(([reply]) => reply.result);
+      try {
+        await requests(call, [message(1, "tools/list")]);
+        expect(openProject).not.toHaveBeenCalled();
+        expect(await tool("get_symbol", { id: LSP_WARMUP_ID })).toMatchObject({ isError: true, content: [{ text: LSP_STALE_ID }] });
+        await started.promise;
+        await tool("get_symbol", { id: LSP_WARMUP_ID });
+        expect(openProject).toHaveBeenCalledOnce();
+        for (const [name, args] of [
+          ["find_symbol", { query: "Slow" }],
+          ["list_symbols", { path: "app.ts" }],
+        ]) {
+          expect(await tool(name, args)).toMatchObject({ isError: true, content: [{ text: LSP_INITIALIZING }] });
+        }
+        expect(project.workspaceSymbols).not.toHaveBeenCalled();
+        expect(collect).not.toHaveBeenCalled();
+        loaded.resolve();
+        expect((await callWhenReady(call, "find_symbol", { query: "Slow" })).symbols).toMatchObject([{ path: "app.ts", name: "Slow" }]);
+        expect((await call("list_symbols", { path: "app.ts" })).symbols).toMatchObject([{ path: "app.ts", name: "Slow" }]);
+        expect(project.workspaceSymbols).toHaveBeenCalledOnce();
+      } finally {
+        loaded.resolve();
+        await call.close();
+      }
     } finally {
+      fs.rmSync(workspace, { force: true, recursive: true });
+    }
+  });
+
+  it("closes an unready workspace without hiding its failure or disabling snapshot reads", async () => {
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-unready-"));
+    const file = { path: "app.ts", languageId: "typescript", text: "Slow" };
+    fs.writeFileSync(path.join(workspace, file.path), file.text);
+    const project = { alive: () => true, open: vi.fn(), analyzed: vi.fn(async () => false), workspaceSymbols: vi.fn(), close: vi.fn(async () => {}) };
+    const openProject = vi.fn(async () => ({ project, anchors: [file.path] }));
+    const call = createSymbolSession([file], async () => [declaration("Slow")], { workspace, openProject });
+    try {
+      call.warm();
+      await expect(callWhenReady(call, "find_symbol", { query: "Slow" })).rejects.toThrow(/^LSP workspace server did not become ready within the startup limit$/u);
+      await expect(call("find_symbol", { query: "Slow" })).rejects.toThrow("startup limit");
+      expect(project.workspaceSymbols).not.toHaveBeenCalled();
+      expect(openProject).toHaveBeenCalledOnce();
+      expect(project.close).toHaveBeenCalledOnce();
+      expect((await call("list_symbols", { path: file.path })).symbols).toMatchObject([{ name: "Slow" }]);
+    } finally {
+      await call.close();
       fs.rmSync(workspace, { force: true, recursive: true });
     }
   });
@@ -228,7 +277,7 @@ describe("read-only LSP MCP", () => {
       };
       const call = createSymbolSession([], undefined, { workspace, openProject: async () => ({ project, anchors: ["app.ts"] }), callDeadlineMs: 20 });
       try {
-        const first = await call("find_symbol", { query: "Alpha" });
+        const first = await callWhenReady(call, "find_symbol", { query: "Alpha" });
         expect(first.symbols).toHaveLength(50);
         const references = await call("find_references", { id: first.symbols[0].id });
         expect(references.references).toHaveLength(50);
@@ -296,7 +345,7 @@ describe("read-only LSP MCP", () => {
       expect(backends[0].documentSymbols).toHaveBeenCalledOnce();
       expect(() => createSymbolSession([{ path: "x.py", languageId: "python", text: "" }], undefined, { backends })).toThrow("Invalid source");
 
-      const found = await call("find_symbol", { query: "shared" });
+      const found = await callWhenReady(call, "find_symbol", { query: "shared" });
       expect(found.symbols.map(symbol => [symbol.path, symbol.name, symbol.selectionRange.start])).toEqual([
         ["main.go", "main.Shared", { line: 2, character: 5 }],
         ["lib.lua", "shared", { line: 0, character: 6 }],
@@ -352,7 +401,7 @@ describe("read-only LSP MCP", () => {
       expect(openProject).not.toHaveBeenCalled();
 
       const mixed = createSymbolSession(snapshot, undefined, { workspace, backends: [markdown, yaml], openProject });
-      const found = await mixed("find_symbol", { query: "Title" });
+      const found = await callWhenReady(mixed, "find_symbol", { query: "Title" });
       expect(found.symbols).toMatchObject([{ path: "a.md", name: "Title" }]);
       expect(found).not.toHaveProperty("unavailable");
       expect(ready).toHaveBeenCalledWith(project, uri, expect.any(Number));
@@ -369,15 +418,18 @@ describe("read-only LSP MCP", () => {
           throw new LspMcpUnavailableError("No Markdown root marker in the workspace");
         }),
       });
-      await expect(failing("find_symbol", { query: "Title" })).rejects.toThrow("No Markdown root marker in the workspace");
+      await expect(callWhenReady(failing, "find_symbol", { query: "Title" })).rejects.toThrow("No Markdown root marker in the workspace");
+      const fail = vi.fn(async () => {
+        throw new Error(`secret ${workspace}`);
+      });
       const generic = createSymbolSession([], undefined, {
         workspace,
         backends: [markdown],
-        openProject: vi.fn(async () => {
-          throw new Error(`secret ${workspace}`);
-        }),
+        openProject: fail,
       });
-      await expect(generic("find_symbol", { query: "Title" })).rejects.toThrow("Language server could not find workspace symbols");
+      await expect(callWhenReady(generic, "find_symbol", { query: "Title" })).rejects.toThrow(/^Language server could not find workspace symbols$/u);
+      await expect(generic("find_symbol", { query: "Title" })).rejects.toThrow(/^Language server could not find workspace symbols$/u);
+      expect(fail).toHaveBeenCalledOnce();
     } finally {
       fs.rmSync(workspace, { force: true, recursive: true });
     }
@@ -468,7 +520,7 @@ for (const [language, extension, files] of [
         });
         call.warm();
         try {
-          expect((await call("list_symbols", { path: filename })).symbols.map(symbol => symbol.name)).toEqual(["Greeter", "greet"]);
+          expect((await callWhenReady(call, "list_symbols", { path: filename })).symbols.map(symbol => symbol.name)).toEqual(["Greeter", "greet"]);
           const { symbols } = await call("find_symbol", { query: "greet", kind: 6 });
           expect(symbols.map(symbol => [symbol.path, symbol.name, symbol.selectionRange.start])).toEqual([[filename, "greet", { line: 1, character: 2 }]]);
           expect((await call("find_references", { id: symbols[0].id })).references).toEqual([{ path: `src/b.${extension}`, range: { start: { line: 1, character: 14 }, end: { line: 1, character: 19 } } }]);
@@ -509,7 +561,7 @@ it.skipIf(!gopls && !requiredLanguages.has("go"))(
       const call = createSymbolSession([{ path: "greet/greet.go", languageId: "go", text: lib }], undefined, { workspace, backends: [backend], openProject: root => openGoProject(root, gopls, goRoot, scratch) });
       call.warm();
       try {
-        expect((await call("list_symbols", { path: "greet/greet.go" })).symbols.map(symbol => symbol.name)).toEqual(["Greeter", "(Greeter).Greet"]);
+        expect((await callWhenReady(call, "list_symbols", { path: "greet/greet.go" })).symbols.map(symbol => symbol.name)).toEqual(["Greeter", "(Greeter).Greet"]);
         const { symbols } = await call("find_symbol", { query: "Greet", kind: 6 });
         expect(symbols.map(symbol => [symbol.path, symbol.selectionRange.start])).toEqual([["greet/greet.go", { line: 4, character: 15 }]]);
         expect((await call("find_references", { id: symbols[0].id })).references).toEqual([{ path: "main.go", range: { start: { line: 4, character: 30 }, end: { line: 4, character: 35 } } }]);
@@ -548,7 +600,7 @@ it.skipIf(!pyright && process.env.GH_AW_LSP_INTEGRATION_REQUIRED !== "python")(
       const call = createSymbolSession([{ path: filename, languageId: "python", text: body }], undefined, { workspace, backends: [backend] });
       call.warm();
       try {
-        const listed = await call("list_symbols", { path: filename });
+        const listed = await callWhenReady(call, "list_symbols", { path: filename });
         expect(listed.symbols.map(symbol => symbol.name)).toEqual(expect.arrayContaining(["Greeter", "greet"]));
         const greet = listed.symbols.find(symbol => symbol.name === "greet");
         expect(greet).toBeDefined();

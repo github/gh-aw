@@ -64,6 +64,7 @@ func TestLSPMCPCompilation(t *testing.T) {
 			assert.NotContains(t, agent, "/runtime/lsp_mcp_server.cjs:rw")
 			assert.Contains(t, agent, "/runtime/mcp_logger.cjs:ro")
 			assert.Contains(t, agent, "/runtime/error_helpers.cjs:ro")
+			assert.Contains(t, agent, "export GH_AW_MCP_GATEWAY_WARM_LSP=1")
 			assert.NotContains(t, agent, "DEBUG=lsp:workspace")
 			assert.NotContains(t, agent, "export GH_AW_MCP_CLI_SERVERS=")
 			switch engine {
@@ -106,6 +107,7 @@ func TestLSPMCPImportedEngineTransport(t *testing.T) {
 			require.NoError(t, compiled.err)
 			agent := extractJobSection(compiled.lock, "agent")
 			assert.Contains(t, agent, `"lsp": {`)
+			assert.Contains(t, agent, "export GH_AW_MCP_GATEWAY_WARM_LSP=1")
 			assert.Contains(t, agent, `"find_references"`)
 			if tc.cli {
 				assert.Contains(t, agent, `GH_AW_MCP_CLI_MOUNT_SERVERS: '["lsp","safeoutputs"]'`)

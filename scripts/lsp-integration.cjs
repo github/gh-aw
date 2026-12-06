@@ -15,6 +15,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { emitLspDiagnostic, isLspDiagnosticMessage, LSP_DIAGNOSTICS_NAMESPACE, MAX_LSP_DIAGNOSTICS } = require("../actions/setup/js/lsp_client.cjs");
 const { debugEnabled } = require("../actions/setup/js/mcp_logger.cjs");
+const { LSP_WARMUP_ID, LSP_STALE_ID, LSP_INITIALIZING } = require("../actions/setup/js/lsp_mcp_common.cjs");
 
 const ROOT = path.resolve(__dirname, "..");
 const SETUP = path.join(ROOT, "actions", "setup");
@@ -31,7 +32,7 @@ const SHARED_PATHS = [
   /^scripts\/lsp-integration(\.test)?\.cjs$/,
   /^\.github\/workflows\/cgo\.yml$/,
 ];
-const MCP_PATHS = [/^actions\/setup\/js\/(?:lsp_mcp_(?:server|common|snapshot)|mcp_logger|error_helpers)\.cjs$/, /^actions\/setup\/js\/lsp_mcp_server\.test\.cjs$/, /^pkg\/workflow\/lsp_mcp\.go$/];
+const MCP_PATHS = [/^actions\/setup\/js\/(?:lsp_mcp_(?:server|common|snapshot)|check_mcp_servers|mcp_logger|error_helpers)\.cjs$/, /^actions\/setup\/js\/lsp_mcp_server\.test\.cjs$/, /^pkg\/workflow\/(?:lsp_mcp|mcp_setup_gateway)\.go$/];
 const DOCUMENT_MCP_PATHS = [...MCP_PATHS, /^pkg\/workflow\/lsp_mcp_backends\.go$/, /^actions\/setup\/js\/lsp_mcp_backends\.test\.cjs$/];
 const TYPESCRIPT_PATHS = [
   /^actions\/setup\/js\/lsp_mcp_typescript\.cjs$/,
@@ -754,7 +755,7 @@ const TYPESCRIPT_MCP = /** @param {string} extension */ extension => ({
 /**
  * Expected answers mirror the pinned-server unit tests in lsp_mcp_server.test.cjs and
  * lsp_mcp_backends.test.cjs, here served through the compiled container instead.
- * @type {Record<string, {files: Record<string,string>, install: string[], list: [string, string[]], find?: {args: Record<string, unknown>, symbol: [string, {line: number, character: number}], references?: unknown[]}, workspaceCheck?: {query: string, path: string, name: string, referencePath: string, waitForIndex?: boolean}}>}
+ * @type {Record<string, {files: Record<string,string>, install: string[], list: [string, string[]], find?: {args: Record<string, unknown>, symbol: [string, {line: number, character: number}], references?: unknown[]}, workspaceCheck?: {query: string, path: string, name: string, referencePath: string}}>}
  */
 const MCP_FIXTURES = {
   go: {
@@ -795,7 +796,7 @@ const MCP_FIXTURES = {
     },
     install: ["Install pinned read-only Rust LSP"],
     list: ["src/shapes.rs", ["square"]],
-    workspaceCheck: { query: "square", path: "src/shapes.rs", name: "square", referencePath: "src/lib.rs", waitForIndex: true },
+    workspaceCheck: { query: "square", path: "src/shapes.rs", name: "square", referencePath: "src/lib.rs" },
   },
   csharp: {
     files: {
@@ -927,8 +928,8 @@ async function callTool(request, name, args, diagnostics = false) {
         throw error;
       }
     }
-    if (!text.includes("retry shortly") || Date.now() > deadline) throw new Error(diagnostics ? `MCP ${name} failed` : `MCP ${name} failed: ${text}`);
-    await new Promise(resolve => setTimeout(resolve, 2000));
+    if (text !== LSP_INITIALIZING || Date.now() >= deadline) throw new Error(diagnostics ? `MCP ${name} failed` : `MCP ${name} failed: ${text}`);
+    await new Promise(resolve => setTimeout(resolve, 250));
   }
 }
 
@@ -945,6 +946,8 @@ async function checkMcpReplay(request, language, expectedTools, diagnostics = fa
   await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "lsp-integration", version: "1.0.0" } });
   const tools = await request("tools/list", {});
   checkEqual(tools.tools.map((/** @type {{name: string}} */ entry) => entry.name).sort(), [...expectedTools].sort(), "tools/list");
+  const warmed = await request("tools/call", { name: "get_symbol", arguments: { id: LSP_WARMUP_ID } });
+  if (warmed?.isError !== true || warmed.content?.[0]?.text !== LSP_STALE_ID) throw new Error("MCP LSP warm-up was not acknowledged");
   const listed = await tool("list_symbols", { path: fixture.list[0] });
   checkEqual(
     listed.symbols.map((/** @type {{name: string}} */ symbol) => symbol.name),
@@ -967,15 +970,9 @@ async function checkMcpReplay(request, language, expectedTools, diagnostics = fa
   }
   if (fixture.workspaceCheck) {
     const check = fixture.workspaceCheck;
-    let matches;
-    // Rust can answer before its asynchronous index is populated.
-    for (let attempt = 0; ; attempt++) {
-      const { symbols, unavailable } = await tool("find_symbol", { query: check.query });
-      if (unavailable?.length) throw new Error(diagnostics ? "find_symbol reported backend unavailable" : `find_symbol reported backend unavailable: ${JSON.stringify(unavailable)}`);
-      matches = symbols.filter((/** @type {{path: string, name: string}} */ symbol) => symbol.path === check.path && symbol.name.endsWith(check.name));
-      if (matches.length || !check.waitForIndex || attempt >= 20) break;
-      await new Promise(resolve => setTimeout(resolve, 500));
-    }
+    const { symbols, unavailable } = await tool("find_symbol", { query: check.query });
+    if (unavailable?.length) throw new Error(diagnostics ? "find_symbol reported backend unavailable" : `find_symbol reported backend unavailable: ${JSON.stringify(unavailable)}`);
+    const matches = symbols.filter((/** @type {{path: string, name: string}} */ symbol) => symbol.path === check.path && symbol.name.endsWith(check.name));
     checkEqual(matches.length, 1, diagnostics ? "find_symbol" : `find_symbol ${check.path}:${check.name}`);
     const { references } = await tool("find_references", { id: matches[0].id });
     checkEqual(

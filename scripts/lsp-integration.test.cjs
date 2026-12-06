@@ -218,7 +218,7 @@ function replayLanguageServer(mode) {
   });
 }
 
-async function replayMcpServer({ clientPath, serverPath, workspace, source, mode, lsp }) {
+async function replayMcpServer({ clientPath, serverPath, workspace, source, lsp }) {
   const { pathToFileURL } = require("node:url");
   const { createSymbolSession, serve } = require(serverPath);
   const { emitLspDiagnostic, openLspProject } = require(clientPath);
@@ -230,9 +230,8 @@ async function replayMcpServer({ clientPath, serverPath, workspace, source, mode
       project: await openLspProject({ command: process.execPath, args: ["-e", lsp], rootUri: pathToFileURL(workspace).href, timeoutMs: 500, env: { PRIVATE_VALUE: source.text } }),
       anchors: [source.path],
     }),
-    backends: [{ name: "typescript", extensions: { ".js": "javascript", ".ts": "typescript" }, ready: async () => mode !== "timeout" }],
+    backends: [{ name: "typescript", extensions: { ".js": "javascript", ".ts": "typescript" }, ready: async () => true }],
   });
-  session.warm();
   try {
     await serve(session);
   } finally {
@@ -257,7 +256,6 @@ for (const [language, mode, enabled] of [
       serverPath: require.resolve("../actions/setup/js/lsp_mcp_server.cjs"),
       workspace,
       source,
-      mode,
       lsp: `(${replayLanguageServer.toString()})(${JSON.stringify(mode)})`,
     };
     const child = spawn(process.execPath, ["-e", `(${replayMcpServer.toString()})(${JSON.stringify(options)})`], { env: { DEBUG: enabled ? "lsp:workspace" : "" } });
@@ -293,7 +291,7 @@ for (const [language, mode, enabled] of [
     assert.deepEqual(events.slice(0, 4), [
       { phase: "workspace_start", outcome: "started" },
       { phase: "initialize", outcome: "started" },
-      { phase: "workspace_start", outcome: mode === "timeout" ? "readiness_unconfirmed" : "ready" },
+      { phase: "workspace_start", outcome: "ready" },
       { phase: "workspace_symbol", outcome: "started" },
     ]);
     if (mode === "exit") {

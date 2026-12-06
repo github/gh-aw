@@ -223,10 +223,11 @@ alias ToolFailureMessage =
   | "Expected a symbol ID from list_symbols or find_symbol and an optional valid offset"
   | "File is not available in the workspace"
   | "LSP workspace server is unavailable for this session"
+  | "LSP workspace server did not become ready within the startup limit"
   | "LSP session has reached its 128-query workspace limit"
   | "Language server could not find workspace symbols"
   | "Language server could not find references"
-  | "LSP workspace server is still loading the project; retry shortly"
+  | "LSP workspace is initializing; wait a few seconds and retry the same call"
   | "LSP workspace query is still running; retry shortly"
   | "LSP symbol operation failed";
 

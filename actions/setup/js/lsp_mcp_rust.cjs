@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { collectLspDocumentSymbols, openLspProject } = require("./lsp_client.cjs");
+const { isRecord, LspMcpUnavailableError } = require("./lsp_mcp_common.cjs");
 
 const MAX_ENTRIES = 50000;
 const MAX_FILES = 2000;
@@ -11,6 +12,7 @@ const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_CRATES = 8;
 const EXCLUDED_DIRS = new Set(["node_modules", "vendor", "target"]);
+const INDEX_WAIT_MS = 20000;
 
 /**
  * Build a bounded source-only project without reading Cargo or rust-analyzer configuration.
@@ -164,6 +166,12 @@ function liveRustProject(root, files, versions, project) {
  */
 async function openRustProject(workspace = "/workspace", toolRoot = "/rust", scratch = "/tmp") {
   const { root, anchors, exclude, files, versions } = rustProjectLayout(workspace);
+  /** @type {(value: boolean) => void} */
+  let indexed = () => {};
+  /** @type {Promise<boolean>} */
+  const indexing = new Promise(resolve => {
+    indexed = resolve;
+  });
   const project = await openLspProject({
     command: path.join(toolRoot, "rust-analyzer"),
     args: [],
@@ -171,7 +179,26 @@ async function openRustProject(workspace = "/workspace", toolRoot = "/rust", scr
     env: rustEnvironment(scratch),
     rootUri: pathToFileURL(root).href,
     initializationOptions: rustInitializationOptions(root, anchors, exclude),
+    experimentalCapabilities: { serverStatusNotification: true },
+    onNotification: (method, params) => {
+      if (method === "experimental/serverStatus" && isRecord(params)) {
+        if (params.health === "error") indexed(false);
+        else if (params.quiescent === true) indexed(true);
+      }
+    },
   });
+  let timer;
+  try {
+    const deadline = new Promise(resolve => {
+      timer = setTimeout(resolve, INDEX_WAIT_MS, false);
+    });
+    if (!(await Promise.race([indexing, deadline]))) throw new LspMcpUnavailableError("Rust workspace indexing did not finish successfully");
+  } catch (error) {
+    await project.close();
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
   return { project: liveRustProject(root, files, versions, project), anchors };
 }
 
@@ -198,6 +225,7 @@ function rustDocumentSymbols(source, toolRoot = "/rust", scratch = "/tmp") {
 const backend = {
   name: "rust",
   extensions: { ".rs": "rust" },
+  ready: async project => project.alive(),
   documentSymbols: (source, scratch) => rustDocumentSymbols(source, "/rust", scratch),
   openProject: (workspace, scratch) => openRustProject(workspace, "/rust", scratch),
 };

@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
 const { createSymbolSession } = require("./lsp_mcp_server.cjs");
+const { LSP_INITIALIZING } = require("./lsp_mcp_common.cjs");
 const { backend, rustProjectLayout, rustInitializationOptions, rustEnvironment, openRustProject, rustDocumentSymbols } = require("./lsp_mcp_rust.cjs");
 
 function temporaryWorkspace(run) {
@@ -145,9 +146,15 @@ describe.skipIf(!toolRoot)("pinned rust-analyzer integration", () => {
       const listed = await call("list_symbols", { path: "src/shapes.rs" });
       expect(listed.symbols).toEqual([expect.objectContaining({ name: "square", path: "src/shapes.rs" })]);
       let found;
-      for (let i = 0; i < 50 && !found?.symbols.length; i++) {
-        found = await call("find_symbol", { query: "square" });
-        if (!found.symbols.length) await new Promise(resolve => setTimeout(resolve, 100));
+      const deadline = Date.now() + 50000;
+      for (;;) {
+        try {
+          found = await call("find_symbol", { query: "square" });
+          break;
+        } catch (error) {
+          if (error.message !== LSP_INITIALIZING || Date.now() >= deadline) throw error;
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
       }
       expect(found).not.toHaveProperty("unavailable");
       expect(found.symbols).toEqual([expect.objectContaining({ name: "square", path: "src/shapes.rs" })]);

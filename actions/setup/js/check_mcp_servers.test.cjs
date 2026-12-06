@@ -8,6 +8,7 @@ import { createRequire } from "module";
 
 const require = createRequire(import.meta.url);
 const { checkMcpServers } = require("./check_mcp_servers.cjs");
+const { LSP_WARMUP_ID, LSP_STALE_ID } = require("./lsp_mcp_common.cjs");
 const SCRIPT_PATH = path.join(__dirname, "check_mcp_servers.cjs");
 
 /**
@@ -128,6 +129,30 @@ describe("check_mcp_servers.cjs", () => {
     const file = writeConfig({ mcpServers: { github: { type: "http", url: "http://127.0.0.1:1/mcp/github" } } });
     expect(await run(file)).toBe(1);
     expect(output()).toContain("github: failed to connect (required)");
+  });
+
+  it("prewarms only the authenticated LSP backend before returning from gateway setup", async () => {
+    const config = writeConfig({ mcpServers: { lsp: { url: "http://localhost:8080/mcp/lsp", headers: { Authorization: "discovery" } } } });
+    const calls = [];
+    const postImpl = async (url, headers, raw) => {
+      const rpc = JSON.parse(raw);
+      calls.push([url, headers, rpc]);
+      if (rpc.method === "initialize") return { status: "200", headers: { "mcp-session-id": "transport" }, body: "{}" };
+      if (rpc.method === "notifications/initialized") return { status: "202", body: "" };
+      if (rpc.method === "tools/call") return { status: "200", body: `event: message\ndata: ${JSON.stringify({ id: rpc.id, result: { isError: true, content: [{ type: "text", text: LSP_STALE_ID }] } })}\n\n` };
+      return { status: "200", body: "{}" };
+    };
+    expect(await run(config, { GH_AW_MCP_GATEWAY_WARM_LSP: "1", MCP_GATEWAY_AGENT_ID: "primary" }, { postImpl })).toBe(0);
+    expect(calls.map(([, , rpc]) => rpc.method)).toEqual(["ping", "initialize", "notifications/initialized", "tools/list", "tools/call"]);
+    expect(calls.every(([, headers]) => headers.Authorization === "primary")).toBe(true);
+    expect(calls.at(-1)).toEqual([
+      "http://localhost:8080/mcp/lsp",
+      { Authorization: "primary", "Mcp-Session-Id": "transport" },
+      { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "get_symbol", arguments: { id: LSP_WARMUP_ID } } },
+    ]);
+    calls.length = 0;
+    expect(await run(config, {}, { postImpl })).toBe(0);
+    expect(calls.map(([, , rpc]) => rpc.method)).toEqual(["ping", "initialize", "tools/list"]);
   });
 
   it("uses progressive timeouts and delays for failed probes", async () => {
