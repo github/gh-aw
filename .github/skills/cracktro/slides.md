@@ -2423,18 +2423,18 @@ illustrative
 
 #### Summary
 
-Opt-in CycloneDX workflow SBOMs bound to each lock file and per-run operational BOMs inventory the actions, containers, engines, skills and MCP servers agents run with, giving evidence for NIST SSDF provenance tasks without claiming conformance.
+Opt-in CycloneDX 1.7 workflow SBOMs bound to each compiled lock file inventory what agents declare, and full single-run audits export a native ACS Inspect AgBOM of what a run used, linked to the historical SBOM, giving NIST SSDF provenance evidence without claiming ACS or SSDF conformance.
 
 #### Keywords
 
-SBOM, OBOM, CycloneDX, SSDF, NIST SP 800-218, provenance, supply chain, compliance, BOM-Link, audit, software bill of materials, attestation, show evidence
+SBOM, OBOM, AgBOM, CycloneDX, ACS, Agent Control Standard, ACS Inspect, run.obom.agbom.json, lock.cdx.json, SSDF, NIST SP 800-218, provenance, supply chain, compliance, BOM-Link, UAS checkpoint, integrity, audit, software bill of materials, agent bill of materials, show evidence
 
 #### Captions
 
 - Compliance teams keep asking one question: what exactly did the agent run with?
 - Compile with the SBOM flag and you get a CycloneDX bill of materials beside each lock file: actions, containers, engine, skills and MCP servers, bound to that lock's hash.
 - And after a run, can you see what was actually used?
-- Audit writes an operational bill of materials from the run's evidence, linked back to the workflow's. Together they give evidence for the NIST secure development framework, not a conformance claim.
+- A full audit of one run exports an agent bill of materials in the ACS Inspect format, linked back to the SBOM of the lock that ran. Its session checkpoint shows integrity, not identity, and none of it claims ACS or SSDF conformance.
 
 ### Push SDLC {#push-sdlc}
 

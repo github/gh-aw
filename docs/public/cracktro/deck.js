@@ -22258,8 +22258,9 @@
     });
   }
 
-  // Agentic SBOM: gh aw compile --sbom writes a lock-bound CycloneDX workflow SBOM of declared components (unresolved
-  // ones stay marked), gh aw audit writes a run OBOM of observed ones linked back by BOM-Link, and both supply NIST SSDF evidence
+  // Agentic SBOM: gh aw compile --sbom writes a lock-bound CycloneDX 1.7 workflow SBOM of declared components (unresolved
+  // ones stay marked); a full single-run gh aw audit exports a native ACS Inspect AgBOM of runtime components and usage,
+  // linked to the historical SBOM by BOM-Link and checked against the UAS checkpoint (integrity only); both supply NIST SSDF evidence
   {
     resetIndex();
     let g = "";
@@ -22286,16 +22287,16 @@
     });
     g += `<g class="x" data-s="4" style="--hc:${O}"><rect x="456" y="${136 + 6 * 38 - 26}" width="588" height="44" rx="10" fill="${O}14" stroke="${O}" stroke-width="2" stroke-dasharray="8 6"/><text class="m" x="464" y="${136 + 6 * 38}" style="fill:${O}">? unresolved</text><text class="m" x="640" y="${136 + 6 * 38}">${xEsc("${{ inputs.ref }} · transitive deps")}</text></g>`;
     g += `<g class="x" data-s="4" style="--hc:${O}"><text x="464" y="${136 + 7 * 38}" style="fill:${O}">marked incomplete, never guessed</text></g>`;
-    // run OBOM: what a run actually used
-    g += card(1140, 20, 560, 410, 5, "run OBOM · observed", "gh aw audit · .obom.cdx.json");
+    // run AgBOM: what one audited run actually used, in native ACS Inspect JSON (not CycloneDX)
+    g += card(1140, 20, 560, 410, 5, "run AgBOM · ACS Inspect · used", "run.obom.agbom.json");
     [
       ["engine", "version seen"],
-      ["containers", "digests seen"],
+      ["MCP tools", "declared · used"],
       ["inference", "endpoint · model alias"],
-      ["runner", "environment"],
+      ["containers", "digests seen"],
     ].forEach(([kind, v], j) => (g += `<text class="m" x="1164" y="${136 + j * 38}" style="fill:${B}">${kind}</text><text class="m" x="1334" y="${136 + j * 38}">${v}</text>`));
-    g += `<text x="1164" y="${136 + 4 * 38}">unverified telemetry, not attested</text></g>`;
-    g += `<g class="x" data-s="6" style="--hc:${B}"><text class="m" x="1164" y="${136 + 6 * 38}" style="fill:${B}">BOM-Link → workflow SBOM</text><text x="1164" y="${136 + 7 * 38}">of the exact lock that ran</text></g>`;
+    g += `<text x="1164" y="${136 + 4 * 38}">UAS checkpoint: integrity, not identity</text></g>`;
+    g += `<g class="x" data-s="6" style="--hc:${B}"><text class="m" x="1164" y="${136 + 6 * 38}" style="fill:${B}">sbom_ref BOM-Link → SBOM</text><text x="1164" y="${136 + 7 * 38}">historical lock that ran, if recoverable</text></g>`;
     g += `<path class="ln" data-s="1" data-p="1" data-c="${B}" d="M360 225 H440" style="stroke:${B}"/>`;
     g += `<path class="ln" data-s="5" data-p="5" data-c="${B}" d="M1060 150 H1140" style="stroke:${B}"/>`;
     g += `<text x="1100" y="136" text-anchor="middle" data-s="5" class="x">run</text>`;
@@ -22303,7 +22304,7 @@
     // NIST SSDF tasks these files give evidence for
     g += `<g data-s="7" style="--hc:${B}"><text class="k" x="0" y="470" style="fill:${B}">NIST SSDF · SP 800-218 · what these files evidence</text></g>`;
     [
-      [7, "PS.3.2 · evidence", "Component provenance", "SBOM + OBOM per run"],
+      [7, "PS.3.2 · evidence", "Component provenance", "SBOM + AgBOM per run"],
       [7, "PO.3.3 · evidence", "Tools emit evidence", "compile and audit"],
       [8, "PW.4.4 · enforced", "Stale binding check", "lock changed → regenerate"],
       [8, "PW.4.1 · supported", "Know your components", "actions · images · MCP"],
@@ -22312,15 +22313,15 @@
         c = j === 2 ? "#4493f8" : B;
       g += `<g class="x" data-s="${s}" style="--hc:${c}"><rect class="card" x="${x}" y="490" width="410" height="120" rx="14" style="stroke:${c};stroke-width:2"/><text class="k" x="${x + 22}" y="524" style="fill:${c}">${k}</text><text class="t" x="${x + 22}" y="562">${t}</text><text class="m" x="${x + 22}" y="594">${xEsc(m)}</text></g>`;
     });
-    g += `<g class="x" data-s="9" style="--hc:${O}"><rect x="0" y="630" width="1700" height="62" rx="14" fill="${O}14" stroke="${O}" stroke-width="2" stroke-dasharray="10 8"/><text class="k" x="24" y="667" style="fill:${O}">✗ gap</text><text class="m" x="120" y="668">not signed provenance · not an attestation · your release SBOMs and SSDF conformance stay yours</text></g>`;
+    g += `<g class="x" data-s="9" style="--hc:${O}"><rect x="0" y="630" width="1700" height="62" rx="14" fill="${O}14" stroke="${O}" stroke-width="2" stroke-dasharray="10 8"/><text class="k" x="24" y="667" style="fill:${O}">✗ gap</text><text class="m" x="120" y="668">not signed provenance · not an attestation · no ACS profile or SSDF conformance claim</text></g>`;
     const svg = xSvg(g);
     const stage = xStage(svg, 10, 900, 4800, k => (k === 9 ? sfx.block(true) : k === 4 ? sfx.block(false) : k <= 3 ? sfx.key(0.8) : sfx.pop(k)));
     const el = h(
       "section",
       { class: "slide asb" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "CycloneDX 1.7 · NIST SSDF (SP 800-218)"), h("h2", {}, letters("Agentic "), letters("SBOM", "l-grad"))),
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "CycloneDX 1.7 SBOM · ACS AgBOM · NIST SSDF (SP 800-218)"), h("h2", {}, letters("Agentic "), letters("SBOM", "l-grad"))),
       svg,
-      h("div", { class: "xcap" }, h("b", {}, "Opt in:"), h("span", {}, "gh aw compile --sbom"), h("span", {}, "gh aw audit <run>"), h("span", {}, "commit .lock.cdx.json"), h("span", {}, "evidence, not conformance"))
+      h("div", { class: "xcap" }, h("b", {}, "Opt in:"), h("span", {}, "gh aw compile --sbom"), h("span", {}, "gh aw audit <run> → AgBOM"), h("span", {}, "commit .lock.cdx.json"), h("span", {}, "evidence, not conformance"))
     );
     slides.push({
       group: "enterprise",
@@ -22334,14 +22335,19 @@
           "CycloneDX 1.7 JSON. These support toolchain evidence (PO.3.3), release integrity",
           "information (PS.2.1), component provenance (PS.3.2), and component maintenance",
           "(PW.4.1, PW.4.4); they are not SBOMs for the software an agent produces.",
+          "",
+          "| Inventory | Command and output | Evidence |",
+          "|---|---|---|",
+          "| Workflow SBOM | [`gh aw compile --sbom`](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories) writes `<workflow>.lock.cdx.json` beside the lock file. | Declared actions, containers, runtimes, compiler, engines, models, imports, skills, plugins, and MCP servers where available. Deterministic output binds the exact lock-file SHA-256 and workflow body hash; validation detects stale companions. |",
+          "| Operational BOM (OBOM) | A full single-run [`gh aw audit RUN_ID`](/gh-aw/reference/audit/#operational-inventories) writes `run.obom.agbom.json` in the audit output directory. | Native ACS AgBOM runtime inventory, usage, and UAS checkpoint integrity. The execution extension references the historical CycloneDX workflow SBOM when recoverable. |",
         ],
-        mark: [91, 92, 94],
-        note: "The SSDF reference: gh-aw writes CycloneDX 1.7 inventories of the agentic toolchain that support SSDF evidence tasks, and says they are not SBOMs for the software an agent produces.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/ssdf.md?plain=1#L91-L94",
+        mark: [92, 98, 99],
+        note: "The SSDF reference: compile writes a CycloneDX 1.7 workflow SBOM bound to the lock, while a full single-run audit writes a native ACS AgBOM with UAS checkpoint integrity that references the historical SBOM when recoverable.",
+        href: "https://github.com/github/gh-aw/blob/7487bb645b50708dd784c99a8919f6c27752f02c/docs/src/content/docs/reference/ssdf.md?plain=1#L91-L99",
       },
       id: "agentic-sbom",
       notes:
-        "What: Illustrative components and run. gh aw compile --sbom writes a CycloneDX 1.7 software bill of materials (SBOM) beside each lock file, listing the actions, containers, agent engine, skills, MCP servers and compiler the workflow declares, bound to the lock's SHA-256. Anything it cannot resolve stays marked incomplete. gh aw audit then writes a run's operational BOM (OBOM) of what was observed, linked back by BOM-Link.\nWhy: Agentic workflows pull in more than code. NIST's Secure Software Development Framework (SSDF, SP 800-218) asks for component provenance (PS.3.2) and tool-generated evidence (PO.3.3). These files are evidence, not signatures, attestations or conformance.\nWhen: Turn it on when auditors ask what your agents ran with: commit the SBOMs and review audits on a schedule.",
+        "What: Illustrative components and run. gh aw compile --sbom (opt-in) writes a deterministic CycloneDX 1.7 software bill of materials (SBOM), scan.lock.cdx.json, beside each lock file: the actions, containers, agent engine, skills, MCP servers and compiler the workflow declares, bound to the lock's SHA-256 and workflow body hash. Anything it cannot resolve stays marked incomplete. A full single-run gh aw audit then exports run.obom.agbom.json, an operational bill of materials in native OWASP Agent Control Standard (ACS) Inspect AgBOM JSON, not CycloneDX: runtime components and what the run used. It fetches the historical lock and its SBOM from the revision that ran, never the current checkout, and links them by a CycloneDX BOM-Link (sbom_ref) with SBOM and lock digests; if that history is unrecoverable, the AgBOM says so. Audit checks the Unified Agent Session (UAS) checkpoint first: verified means the bytes match, which is integrity, not authentication or attestation.\nWhy: Agentic workflows pull in more than code. NIST's Secure Software Development Framework (SSDF, SP 800-218) asks for component provenance (PS.3.2) and tool-generated evidence (PO.3.3). These files are evidence; they claim neither ACS profile nor SSDF conformance.\nWhen: Turn it on when auditors ask what your agents ran with: commit the SBOMs and keep the AgBOMs of audited runs.",
       enter() {
         stage.enter();
       },
