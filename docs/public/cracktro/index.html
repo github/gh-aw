@@ -107,15 +107,74 @@
     <meta name="twitter:image" content="https://github.github.com/gh-aw/cracktro/og-image.png">
     <meta name="twitter:image:alt" content="Title slide reading GitHub Agentic Workflows in white and green on a dark grid.">
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"PresentationDigitalDocument","name":"GitHub Agentic Workflows Talk","description":"An interactive talk about GitHub Agentic Workflows: authoring, safety, agentic processes, costs, and centralized campaigns.","url":"https://github.github.com/gh-aw/cracktro/","image":"https://github.github.com/gh-aw/cracktro/og-image.png","inLanguage":"en","isPartOf":{"@type":"WebSite","name":"GitHub Agentic Workflows","url":"https://github.github.com/gh-aw/"}}</script>
+    <!-- Loader: painted from this inline HTML and CSS before any script runs (system fonts, no requests, transform-only
+      animation); runtime.js fades it out after the deck's first frame. Theme it with the --ld-* variables below (each
+      skin's are saved by the runtime in localStorage aw-loader and applied by the inline script) and configure it with
+      create({ loader }). -->
+    <style>
+      html { background: #0d1117; }
+      #cracktro-loader {
+        --ld-bg: #0d1117; --ld-fg: #f0f6fc; --ld-muted: #9198a1; --ld-accent: #3fb950; --ld-track: #ffffff1f;
+        --ld-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+        --ld-size: clamp(40px, 7vw, 120px); --ld-fade: 0.4s;
+        position: fixed; inset: 0; z-index: 2147483646; display: flex; flex-direction: column; align-items: center;
+        justify-content: center; gap: 24px; padding: 24px; box-sizing: border-box; text-align: center;
+        background: var(--ld-bg); color: var(--ld-fg); font: 16px/1.4 var(--ld-font); transition: opacity var(--ld-fade) ease;
+        pointer-events: none;
+      }
+      #cracktro-loader p { margin: 0; }
+      #cracktro-loader .ld-kicker { color: var(--ld-muted); font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase; }
+      #cracktro-loader .ld-title { max-width: 14ch; font-size: var(--ld-size); font-weight: 700; line-height: 1.05; letter-spacing: -0.02em; }
+      #cracktro-loader .ld-bar { position: relative; width: min(320px, 60vw); height: 4px; overflow: hidden; border-radius: 2px; background: var(--ld-track); }
+      #cracktro-loader .ld-bar i { position: absolute; inset: 0; width: 40%; border-radius: inherit; background: var(--ld-accent); animation: ld-run 1.2s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+      #cracktro-loader .ld-note { color: var(--ld-muted); font-size: 14px; }
+      #cracktro-loader .ld-error { display: none; color: var(--ld-muted); }
+      #cracktro-loader a { color: var(--ld-accent); }
+      #cracktro-loader[data-state="error"] .ld-bar, #cracktro-loader[data-state="error"] .ld-note { display: none; }
+      #cracktro-loader[data-state="error"] { pointer-events: auto; }
+      #cracktro-loader[data-state="error"] .ld-error { display: block; }
+      #cracktro-loader[data-state="done"] { opacity: 0; pointer-events: none; }
+      #cracktro-loader[data-motion="off"] .ld-bar i { animation: none; width: 100%; opacity: 0.5; }
+      @media (prefers-reduced-motion: reduce) { #cracktro-loader .ld-bar i { animation: none; width: 100%; opacity: 0.5; } }
+      @keyframes ld-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+    </style>
+    <noscript><style>#cracktro-loader { display: none; }</style></noscript>
   </head>
   <body>
     <noscript>This interactive talk requires JavaScript. <a href="../">Read the documentation instead.</a></noscript>
-    <script src="./ops-visuals.js"></script>
-    <script src="./runtime.js"></script>
-    <script src="./captions.js"></script>
-    <script src="./voice/index.js"></script>
-    <script src="./wizard-data.js"></script>
-    <script src="./wizard.js"></script>
-    <script src="./deck.js"></script>
+    <div id="cracktro-loader" role="status" aria-live="polite">
+      <p class="ld-kicker">An interactive talk</p>
+      <p class="ld-title">GitHub Agentic Workflows</p>
+      <div class="ld-bar"><i></i></div>
+      <p class="ld-note">Loading the talk…</p>
+      <p class="ld-error">The talk could not start. <a href="../">Read the documentation instead.</a></p>
+    </div>
+    <script>
+      (function () {
+        var l = document.getElementById("cracktro-loader");
+        var p = function (k) {
+          var v = new URLSearchParams(location.hash.slice(1)).get(k);
+          return v != null ? v : new URLSearchParams(location.search).get(k);
+        };
+        try {
+          var m = JSON.parse(localStorage.getItem("aw-loader") || "null"), s = m && m.skins;
+          var t = (s && (s[p("skin")] || s[localStorage.getItem("aw-skin")] || s[m.default])) || {};
+          for (var k in t) if (/^--ld-[\w-]+$/.test(k)) l.style.setProperty(k, String(t[k]));
+          var mo = p("motion");
+          if (mo != null ? /^(0|off|false|no)$/i.test(mo) : localStorage.getItem("aw-motion") === "off") l.dataset.motion = "off";
+        } catch (e) {}
+        addEventListener("load", function () {
+          var d = window.CracktroDeck;
+          if (l.isConnected && !(d && d.deck && d.deck())) l.dataset.state = "error";
+        });
+      })();
+    </script>
+    <script defer src="./ops-visuals.js"></script>
+    <script defer src="./runtime.js"></script>
+    <script defer src="./captions.js"></script>
+    <script defer src="./voice/index.js"></script>
+    <script defer src="./wizard-data.js"></script>
+    <script defer src="./wizard.js"></script>
+    <script defer src="./deck.js"></script>
   </body>
 </html>
