@@ -108,8 +108,8 @@ const g = gen; setTimeout(() => { if (g !== gen) return; /* stamp the layer */ }
 
 ### Trace across panels
 
-- **Layout:** sources left, a rule card centre (fields: rule, severity, targets, why, fix), diagnostics right, footer cards.
-- **Mechanics:** `focus(k)` fills the rule card and draws one SVG wire (stage-sized `viewBox 0 0 1920 1080` overlay) from the source line through the rule to the diagnostic; restart a CSS animation with `classList.remove(c); void el.offsetWidth; classList.add(c)`.
+- **Layout:** two source files left and right with findings panels below them, a rule card centre; the peak bridges matching findings with one fix label each.
+- **Mechanics:** a stage-sized SVG overlay (`viewBox 0 0 1920 1080`) draws wires from each flagged source line through its rule to its finding; `tick` fires the rules in turn, `onNext` skips to the finished cascade, and `still()` draws the peak.
 - **Why:** static analysis reads as a traceable path from code to fix.
 
 ### Animated dashboard
