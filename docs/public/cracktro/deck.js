@@ -1684,28 +1684,48 @@
   .hyp-val div { display: flex; justify-content: space-between; font: 500 18px/1 var(--mono); color: #c9d1d9; }
   .hyp-val strong { font: 700 22px/1 var(--mono); color: #f0f6fc; }
   /* --- gh cao: AW maintenance --- */
-  .mnt-loops { position: absolute; left: 110px; top: 300px; width: 700px; display: flex; flex-direction: column; gap: 22px; }
-  .mnt-loop { display: grid; grid-template-columns: 64px 1fr; column-gap: 18px; padding: 16px 20px; border-left: 4px solid #30363d; border-radius: 6px; opacity: 0; transition: background .4s, border-color .4s; }
-  .active .mnt-loop { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 140ms + 400ms); }
-  .mnt-loop i { grid-row: span 2; font: 600 22px/1 var(--mono); color: var(--c); padding-top: 8px; font-style: normal; }
-  .mnt-loop b { font-size: 36px; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
-  .mnt-loop span { font-size: 21px; color: #9198a1; line-height: 1.35; }
-  .mnt-loop.on { border-color: var(--c); background: #ffffff0d; }
-  .mnt-loop.done b::after { content: " ✓"; color: #3fb950; }
-  .mnt-fleet { position: absolute; left: 880px; top: 290px; width: 930px; opacity: 0; }
-  .active .mnt-fleet { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 300ms; }
-  .mnt-top { font: 500 22px/1 var(--mono); color: #9198a1; margin-bottom: 26px; }
-  .mnt-top b { color: #f0f6fc; transition: color .4s; }
-  .mnt-top b.on { color: #3fb950; }
-  .mnt-sep { margin: 0 14px; color: #3d444d; }
+  .mnt-msg { position: absolute; left: 110px; top: 258px; width: 1700px; font-size: 44px; line-height: 1.1; color: #f0f6fc; font-variation-settings: "wght" 650, "wdth" var(--wdth); }
+  .mnt-msg.in { animation: rise .5s cubic-bezier(.2,.9,.2,1) both; }
+  .mnt.peak .mnt-msg { color: #56d4dd; }
+  .mnt-loops { position: absolute; left: 110px; top: 360px; width: 660px; display: flex; flex-direction: column; gap: 16px; opacity: 0; }
+  .active .mnt-loops { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 300ms; }
+  .mnt-loop { display: grid; grid-template-columns: 56px 1fr; column-gap: 16px; row-gap: 6px; padding: 14px 18px; border-left: 4px solid #30363d; border-radius: 6px; opacity: .38; transition: opacity .4s, background .4s, border-color .4s; }
+  .mnt-loop i { grid-row: span 3; font: 600 22px/1 var(--mono); color: #56d4dd; padding-top: 8px; font-style: normal; }
+  .mnt-loop b { font-size: 32px; line-height: 1.05; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
+  .mnt-loop span { font-size: 19px; color: #9198a1; line-height: 1.3; }
+  .mnt-loop em { font: 600 18px/1 var(--mono); font-style: normal; color: #56d4dd; letter-spacing: .02em; visibility: hidden; }
+  .mnt-loop.on, .mnt-loop.done { opacity: 1; }
+  .mnt-loop.on { border-color: #56d4dd; background: #56d4dd14; }
+  .mnt-loop.done { opacity: .78; }
+  .mnt-loop.on em, .mnt-loop.done em { visibility: visible; }
+  .mnt-loop.done i::before { content: "✓ "; }
+  .mnt-fleet { position: absolute; left: 850px; top: 352px; width: 960px; opacity: 0; }
+  .active .mnt-fleet { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 200ms; }
+  .mnt-tag { font: 600 16px/1 var(--mono); letter-spacing: .12em; color: #9198a1; text-transform: uppercase; }
+  .mnt-top { display: flex; align-items: baseline; gap: 14px; margin: 14px 0 20px; font: 500 24px/1 var(--mono); color: #9198a1; }
+  .mnt-top > b { font: 700 72px/1 var(--mono); color: #f0f6fc; transition: color .4s; }
+  .mnt.peak .mnt-top > b { color: #56d4dd; }
+  .mnt-ver { margin-left: auto; font-size: 20px; }
+  .mnt-ver b { color: #ffa657; }
+  .mnt-ver b.on { color: #56d4dd; }
   .mnt-grid { display: flex; flex-direction: column; gap: 12px; }
-  .mnt-row { display: grid; grid-template-columns: 130px repeat(8, 88px); gap: 12px; align-items: center; }
+  .mnt-row { display: grid; grid-template-columns: 124px repeat(8, 92px); gap: 10px; align-items: center; }
   .mnt-org { font: 500 18px/1 var(--mono); color: #9198a1; }
-  .mnt-tile { --tc: #3fb950; position: relative; height: 84px; border: 2px solid var(--tc); border-radius: 10px; background: color-mix(in srgb, var(--tc) 14%, #0d1117); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; transition: border-color .35s, background .35s; }
-  .mnt-tile b { font: 600 19px/1 var(--mono); color: #f0f6fc; }
-  .mnt-tile em { font: 600 14px/1 var(--mono); font-style: normal; color: var(--tc); text-transform: uppercase; letter-spacing: .06em; min-height: 14px; }
+  .mnt-tile { height: 74px; border: 2px solid #30363d; border-radius: 10px; background: #161b22; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; transition: border-color .35s, background .35s; }
+  .mnt-tile b { font: 600 18px/1 var(--mono); color: #9198a1; }
+  .mnt-tile em { font: 600 14px/1 var(--mono); font-style: normal; color: #6e7681; letter-spacing: .04em; }
+  .mnt-tile.bad { border: 2px dashed #db6d28; background: color-mix(in srgb, #db6d28 12%, #0d1117); }
+  .mnt-tile.bad b { color: #f0f6fc; }
+  .mnt-tile.bad em { color: #ffa657; }
+  .mnt-tile.fixed { border-color: #56d4dd; background: color-mix(in srgb, #56d4dd 16%, #0d1117); }
+  .mnt-tile.fixed b { color: #f0f6fc; }
+  .mnt-tile.fixed em { color: #56d4dd; }
   .mnt-tile.fix { animation: mnt-fix .6s ease-out; }
-  @keyframes mnt-fix { 40% { transform: scale(1.12); box-shadow: 0 0 22px #3fb95055; } }
+  @keyframes mnt-fix { 40% { transform: scale(1.1); box-shadow: 0 0 22px #56d4dd55; } }
+  .mnt-key { display: flex; gap: 30px; margin-top: 22px; font: 500 17px/1 var(--mono); color: #9198a1; }
+  .mnt-key span::before { content: ""; display: inline-block; width: 22px; height: 14px; margin-right: 10px; vertical-align: -2px; border-radius: 4px; border: 2px solid #30363d; background: #161b22; }
+  .mnt-key .k-bad::before { border: 2px dashed #db6d28; background: color-mix(in srgb, #db6d28 12%, #0d1117); }
+  .mnt-key .k-fix::before { border-color: #56d4dd; background: color-mix(in srgb, #56d4dd 16%, #0d1117); }
   /* --- gh cao: session data lake --- */
   .lake-wrap { position: absolute; left: 110px; top: 300px; width: 1700px; height: 660px; opacity: 0; }
   .active .lake-wrap { animation: rise .9s cubic-bezier(.2,.9,.2,1) both 300ms; }
@@ -23640,78 +23660,128 @@
     });
   }
 
-  // AW maintenance: gh cao keeps a fleet of agentic workflows healthy; maintenance loops (update, integrity drift, failure clustering, token optimization) sweep a grid of repos back to green, one loop at a time
+  // AW maintenance: in an illustrative gh cao fleet, 23 of 40 repos need care; four maintenance loops (version update, integrity drift, failure clustering, token optimization) each sweep their share back to healthy, one step at a time, until all 40 are healthy
   {
     resetIndex();
     const ORGS = ["@platform", "@payments", "@mobile", "@data", "@infra"];
     const NAMES = ["web", "api", "docs", "cli", "sdk", "ops", "auth", "ui"];
-    // every problem shares one attention hue; the tag on the tile says which loop fixes it
-    const KIND = { old: "#e3b341", drift: "#e3b341", fail: "#e3b341", heavy: "#e3b341" };
-    const TAG = { old: "v1.8", drift: "drift", fail: "fail", heavy: "heavy" };
+    const TOTAL = ORGS.length * NAMES.length;
     const LOOPS = [
-      ["old", "gh cao update", "Bump gh-aw-version in cao.json · recompile every lock · ship one atomic revision"],
-      ["drift", "Integrity drift", "Compare each lock file with its source · report what drifted"],
-      ["fail", "Failure investigator", "Cluster failed runs by signature · one issue per root cause"],
-      ["heavy", "Token optimizer", "Audit spend · propose a smaller model or fewer turns"],
+      { n: 10, tag: "v1.8", ok: "v1.9", name: "gh cao update", what: "Bump gh-aw-version in cao.json · recompile every lock · ship one atomic revision", res: "+10 healthy · one revision", msg: "One version bump recompiles 10 repos in a single revision" },
+      { n: 4, tag: "drift", ok: "lock", name: "Integrity drift", what: "Compare each lock file with its source · flag and recompile what drifted", res: "+4 healthy · locks match source", msg: "A drift check puts 4 stray lock files back in sync" },
+      { n: 4, tag: "fail", ok: "issue", name: "Failure investigator", what: "Cluster failed runs by signature · one issue per root cause", res: "+4 healthy · 4 failures, 1 issue", msg: "4 failing repos fold into one root-cause issue" },
+      { n: 5, tag: "heavy", ok: "lean", name: "Token optimizer", what: "Audit spend · propose a smaller model or fewer turns", res: "+5 healthy · smaller model, fewer turns", msg: "A token audit trims the 5 heaviest workflows" },
     ];
-    const loops = LOOPS.map(([k, b, s], i) => h("div", { class: "mnt-loop", "--i": i, "--c": "#56d4dd" }, h("i", {}, String(i + 1).padStart(2, "0")), h("b", {}, b), h("span", {}, s)));
+    const BAD = LOOPS.reduce((a, l) => a + l.n, 0);
+    const MSG = [`${BAD} of ${TOTAL} repos have quietly drifted out of shape`, ...LOOPS.map(l => l.msg), `Four loops bring all ${TOTAL} repos back to healthy`];
+    const LAST = MSG.length - 1;
+    const rows = LOOPS.map((l, i) => h("div", { class: "mnt-loop" }, h("i", {}, String(i + 1).padStart(2, "0")), h("b", {}, l.name), h("span", {}, l.what), h("em", {}, l.res)));
     const tiles = [];
     const grid = h(
       "div",
-      { class: "mnt-grid" },
-      ORGS.map((o, r) =>
+      { class: "mnt-grid", role: "img" },
+      ORGS.map(o =>
         h(
           "div",
-          { class: "mnt-row", "--i": r },
+          { class: "mnt-row" },
           h("span", { class: "mnt-org" }, o),
           NAMES.map(n => {
             const tag = h("em", {}, "");
             const el = h("div", { class: "mnt-tile" }, h("b", {}, n), tag);
-            tiles.push({ el, tag, kind: "ok" });
+            tiles.push({ el, tag, loop: -1, j: 0, st: "" });
             return el;
           })
         )
       )
     );
-    const ver = h("b", {}, "v1.8");
+    // deterministic spread of the problems, so every showing (and screenshot) tells the same story
+    {
+      let s = 11;
+      const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+      const idx = tiles.map((_, i) => i);
+      for (let i = idx.length - 1; i > 0; i--) {
+        const j = Math.floor(rnd() * (i + 1));
+        [idx[i], idx[j]] = [idx[j], idx[i]];
+      }
+      let k = 0;
+      LOOPS.forEach((l, L) =>
+        idx
+          .slice(k, (k += l.n))
+          .sort((a, b) => a - b)
+          .forEach((t, j) => Object.assign(tiles[t], { loop: L, j }))
+      );
+    }
     const healthy = h("b", {}, "0");
-    const fleet = h("div", { class: "mnt-fleet" }, h("div", { class: "mnt-top" }, h("span", {}, "cao.json · gh-aw-version "), ver, h("span", { class: "mnt-sep" }, "·"), h("span", {}, "healthy "), healthy, h("span", {}, " / 40")), grid);
+    const ver = h("b", {}, "v1.8");
+    const msg = h("div", { class: "mnt-msg" }, "");
+    const fleet = h(
+      "div",
+      { class: "mnt-fleet" },
+      h("div", { class: "mnt-tag" }, "ILLUSTRATIVE · simulated fleet · 5 orgs × 8 repos"),
+      h("div", { class: "mnt-top" }, healthy, h("span", {}, `/ ${TOTAL} healthy`), h("span", { class: "mnt-ver" }, "cao.json gh-aw-version ", ver)),
+      grid,
+      h("div", { class: "mnt-key" }, h("span", { class: "k-bad" }, "needs care"), h("span", { class: "k-fix" }, "fixed by a loop"), h("span", {}, "already healthy"))
+    );
     const el = h(
       "section",
       { class: "slide mnt", "--lg": "#56d4dd" },
       h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · keep the fleet current"), h("h2", {}, letters("AW "), letters("maintenance", "l-grad"))),
-      h("div", { class: "mnt-loops" }, loops),
+      msg,
+      h("div", { class: "mnt-loops" }, rows),
       fleet
     );
-    const CYC = 16000,
-      START = 1600,
-      PHASE = 2600;
-    let t0 = 0,
-      cyc = -1,
-      seen = new Set(),
-      plan = [];
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
+    let step = 0,
+      t1 = null,
+      inst = true,
+      busy = false;
+    const paint = (p, fixed) => {
+      const st = p.loop < 0 ? "ok" : fixed ? "fixed" : "bad";
+      if (p.st === st) return false;
+      p.st = st;
+      p.el.className = `mnt-tile ${st}`;
+      p.tag.textContent = st === "ok" ? "✓" : st === "fixed" ? `✓ ${LOOPS[p.loop].ok}` : LOOPS[p.loop].tag;
+      return true;
     };
-    const paint = p => {
-      p.el.className = `mnt-tile${p.kind === "ok" ? "" : " bad"}`;
-      p.el.style.setProperty("--tc", KIND[p.kind] || "#3fb950");
-      p.tag.textContent = TAG[p.kind] || "";
+    const render = u => {
+      let ok = 0,
+        pending = false;
+      for (const p of tiles) {
+        const L = p.loop,
+          at = 450 + p.j * (1300 / (LOOPS[L]?.n || 1)),
+          fixed = L < 0 || L < step - 1 || step === LAST || (L === step - 1 && u >= at);
+        if (L === step - 1 && !fixed) pending = true;
+        if (paint(p, fixed) && fixed && !inst) {
+          p.el.classList.remove("fix");
+          void p.el.offsetWidth;
+          p.el.classList.add("fix");
+          sfx.pop(L * 2 + p.j);
+        }
+        if (fixed) ok++;
+      }
+      healthy.textContent = String(ok);
+      grid.setAttribute("aria-label", `Illustrative fleet: ${ok} of ${TOTAL} repositories healthy${ok < TOTAL ? `, ${TOTAL - ok} need care` : ""}`);
+      return pending;
     };
-    const seed = () => {
-      const bag = [...Array(10).fill("old"), ...Array(4).fill("drift"), ...Array(4).fill("fail"), ...Array(5).fill("heavy")];
-      const idx = tiles.map((_, i) => i).sort(() => Math.random() - 0.5);
-      tiles.forEach(p => (p.kind = "ok"));
-      bag.forEach((k, i) => (tiles[idx[i]].kind = k));
-      tiles.forEach(paint);
-      plan = LOOPS.map(([k], i) => tiles.filter(p => p.kind === k).map((p, j) => ({ p, at: START + i * PHASE + 350 + j * (1800 / Math.max(4, tiles.filter(q => q.kind === k).length)) })));
-      ver.textContent = "v1.8";
-      ver.classList.remove("on");
-      loops.forEach(l => l.classList.remove("on", "done"));
+    const show = (s, instant) => {
+      step = Math.max(0, Math.min(LAST, s));
+      t1 = null;
+      inst = !!instant || CracktroDeck.reducedMotion();
+      el.classList.toggle("peak", step === LAST);
+      rows.forEach((r, i) => {
+        r.classList.toggle("on", step === i + 1);
+        r.classList.toggle("done", step > i + 1);
+      });
+      msg.textContent = MSG[step];
+      msg.classList.remove("in");
+      if (!inst) {
+        void msg.offsetWidth;
+        msg.classList.add("in");
+      }
+      ver.textContent = step >= 1 ? "v1.9" : "v1.8";
+      ver.classList.toggle("on", step >= 1);
+      busy = render(inst ? Infinity : 0);
+      if (step === LAST && !inst) sfx.compile();
     };
-    const count = () => (healthy.textContent = String(tiles.filter(p => p.kind === "ok").length));
     slides.push({
       group: "cao",
       evidence: {
@@ -23725,47 +23795,29 @@
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L50-L55",
       },
       notes:
-        "What: An illustrative, simulated fleet with synthetic names and counts; gh cao is a research prototype. Amber tiles show why they need attention: an old gh-aw version, a lock file drifted from its Markdown, failing runs, or heavy token use. Four loops sweep them: an atomic version bump and recompile, a drift check, a failure investigator filing one issue per root cause, and a token optimizer.\nWhy: Dozens of workflows decay quietly, and hand-editing lock files doesn't scale.\nWhen: Consider it once you maintain agentic workflows in many repositories.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
+        "What: An illustrative, simulated fleet with synthetic org and repo names and counts; gh cao is a research prototype. 23 of 40 repos start in dashed orange, tagged with why they need care: an old gh-aw version, a lock file drifted from its Markdown, failing runs, or heavy token use. Each step runs one loop and its tiles turn teal: one atomic version bump and recompile, a drift check, a failure investigator that files one issue per root cause, and a token optimizer. The last step lands all 40 healthy.\nWhy: Dozens of workflows decay quietly, and hand-editing lock files in every repository doesn't scale.\nWhen: Consider it once you maintain agentic workflows in many repositories.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0, true);
+      },
+      onNext() {
+        if (busy) {
+          inst = true;
+          busy = render(Infinity);
+          return true;
+        }
+        if (step >= LAST) return false;
+        show(step + 1);
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        show(step - 1, true);
+        return true;
       },
       tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          seen = new Set();
-          seed();
-          count();
-        }
-        LOOPS.forEach((_, i) => {
-          const at = START + i * PHASE;
-          if (u >= at)
-            fire("l" + i, () => {
-              loops.forEach((l, j) => l.classList.toggle("on", j === i));
-              if (i) loops[i - 1].classList.add("done");
-              if (i === 0) ((ver.textContent = "v1.9"), ver.classList.add("on"));
-              sfx.step(1);
-            });
-          plan[i].forEach(({ p, at: a }, j) => {
-            if (u >= a)
-              fire(`f${i}.${j}`, () => {
-                p.kind = "ok";
-                paint(p);
-                p.el.classList.add("fix");
-                count();
-                sfx.pop(i * 2 + j);
-              });
-          });
-        });
-        if (u >= START + LOOPS.length * PHASE)
-          fire("done", () => {
-            loops.forEach(l => (l.classList.remove("on"), l.classList.add("done")));
-            sfx.compile();
-          });
+        if (!busy) return;
+        if (t1 === null) t1 = t;
+        busy = render(t - t1);
       },
       el,
     });

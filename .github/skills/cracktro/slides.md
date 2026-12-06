@@ -2656,18 +2656,28 @@ illustrative
 
 #### Summary
 
-Research prototype: maintenance loops keep a fleet of agentic workflows healthy by updating versions, fixing drifted lock files, clustering failures and optimizing tokens.
+Research prototype: four maintenance loops sweep a drifting fleet of agentic workflows back to healthy, one at a time: an atomic version bump and recompile, a lock file drift check, failure clustering into one issue per root cause, and token optimization.
 
 #### Keywords
 
-maintenance, upgrades, lock files, drift, failures, tokens, show evidence
+maintenance, fleet health, status grid, unit chart, upgrades, version bump, recompile, lock files, integrity drift, failures, root cause, token optimization, show evidence
 
 #### Captions
 
-- Even agentic workflows need upkeep, and maintenance loops are on the job in this research prototype.
-- They keep a fleet healthy by updating versions and fixing lock files that have drifted.
-- Do they do anything beyond those routine version updates?
-- They also cluster failures and optimize tokens, so the fleet stays healthy and lean.
+- In this research prototype, twenty three of forty repositories have quietly drifted: old versions, stale lock files, failing runs, heavy token use.
+- One version bump recompiles ten of them in a single revision, and a drift check resyncs four lock files.
+- And the four repositories with failing runs, do they each get their own issue?
+- No, the failures fold into one issue per root cause, a token audit trims the heaviest workflows, and all forty are healthy.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: part-to-whole, comparison
+narrative-pattern: transformation
+techniques: unit-chart
+composition: single
+animation: staged-transition
+devices: highlight, direct-labels, annotation, evidence-drill
 
 ### Session data lake {#session-data-lake}
 
