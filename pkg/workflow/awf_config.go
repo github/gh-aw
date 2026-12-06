@@ -412,7 +412,7 @@ type AWFLoggingConfig struct {
 type AWFEnvironmentConfig struct {
 	// EnvAll forwards all host environment variables into the agent container.
 	// Maps to: --env-all
-	EnvAll bool `json:"envAll,omitempty"`
+	EnvAll bool `json:"envAll"`
 
 	// ExcludeEnv lists variable names withheld when EnvAll is true.
 	// Maps to: --exclude-env <name> (repeatable)
