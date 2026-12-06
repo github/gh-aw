@@ -145,7 +145,7 @@ Continuous AI, definition, category, GitHub Next, CI/CD, continuous integration,
 - Every team has chores done by hand, every time: docs, triage, summaries, fault analysis, quality checks.
 - Watch them move. One by one, each chore leaves the people lane and Continuous AI runs it on an event: a push, a new issue, a failed run.
 - So who's left in charge once the people lane is empty?
-- Still the team. It chooses the models and automations, how they're invoked and how they fit the workflow.
+- Still the team. The machine takes the repetitive work, not the judgement: people steer every automation and answer for what it does.
 
 #### Visualization
 
@@ -155,7 +155,7 @@ techniques: custom:chore-handoff, illustration
 composition: juxtaposed
 animation: morph, progressive-reveal, ambient
 devices: annotation, highlight, direct-labels, pictograms
-continuity: CI and CD shrink to one muted strip because CI/CD meets Continuous AI already tells the lineage; the moment is the hand-off, each chore struck out of the people lane as it lands in the Continuous AI lane, and the team's controls close the slide
+continuity: no CI/CD lineage because CI/CD meets Continuous AI, just before, already tells it; the moment is the hand-off, each chore struck out of the people lane as it lands in the Continuous AI lane, and the last step lights the team's controls (models, triggers, workflow fit) on that lane's header
 
 ### Anatomy of a workflow {#anatomy-of-a-workflow}
 

@@ -145,29 +145,23 @@
   .cai-head h2 { margin: 16px 0 0; font-size: 70px; line-height: 1.04; color: #f0f6fc; font-variation-settings: "wght" 700, "wdth" var(--wdth); --lg: #5fed83; }
   .cai-head h2 .line { display: block; white-space: nowrap; }
   .cai-map { position: absolute; inset: 0; }
-  .cai-past { position: absolute; left: 110px; top: 298px; display: flex; align-items: center; gap: 14px; font: 500 18px/1 var(--mono); letter-spacing: .04em; color: #6e7681; white-space: nowrap; }
-  .cai-past i { width: 12px; height: 12px; border-radius: 50%; background: #484f58; }
-  .cai-past s { width: 70px; height: 3px; border-radius: 2px; background: #30363d; text-decoration: none; }
-  .cai-past b { font-weight: 700; color: #9198a1; }
-  .cai-past .nx { color: #3fb950; } .cai-past .nx i { background: #3fb950; } .cai-past s.nx { background: linear-gradient(90deg, #30363d, #3fb950); }
-  .cai-past span { display: inline-flex; align-items: center; gap: 10px; }
-  .cai-lane { position: absolute; top: 352px; height: 468px; border-radius: 18px; box-sizing: border-box; transition: border-color .6s, background .6s; }
+  .cai-lane { position: absolute; top: 320px; height: 560px; border-radius: 18px; box-sizing: border-box; transition: border-color .6s, background .6s; }
   .cai-lane.ppl { left: 110px; width: 760px; border: 1px dashed #3d444d; background: #151b2399; }
   .cai-lane.ai { left: 990px; width: 820px; border: 1px solid #30363d; background: #0d111799; }
   .cai-map.s1 .cai-lane.ai { border-color: #2ea04399; background: #2ea0430d; }
   .cai-lab { position: absolute; left: 30px; top: 26px; right: 30px; display: flex; align-items: baseline; gap: 14px; white-space: nowrap; }
-  .cai-lab svg { align-self: center; width: 32px; height: 32px; fill: #9198a1; transition: fill .6s; }
+  .cai-lab > svg { align-self: center; width: 32px; height: 32px; fill: #9198a1; transition: fill .6s; }
   .cai-lab b { font: 700 30px/1 var(--sans); color: #e6edf3; }
-  .cai-lab span { font: 500 16px/1.2 var(--mono); letter-spacing: .04em; color: #9198a1; }
+  .cai-lab > span { font: 500 16px/1.2 var(--mono); letter-spacing: .04em; color: #9198a1; }
   .cai-lane.ai .cai-lab b { color: #9198a1; transition: color .6s; }
   .cai-map.s1 .cai-lane.ai .cai-lab b { color: #f0f6fc; }
-  .cai-map.s1 .cai-lane.ai .cai-lab svg { fill: #3fb950; }
-  .cai-go { position: absolute; left: 880px; top: 556px; width: 100px; height: 60px; opacity: .25; transition: opacity .6s; }
+  .cai-map.s1 .cai-lane.ai .cai-lab > svg { fill: #3fb950; }
+  .cai-go { position: absolute; left: 880px; top: 570px; width: 100px; height: 60px; opacity: .25; transition: opacity .6s; }
   .cai-go svg { width: 100%; height: 100%; }
   .cai-map.s1 .cai-go { opacity: 1; }
   .cai-chip { position: absolute; left: 0; top: 0; width: 330px; height: 54px; }
   .cai-chip.mv { transition: transform 1s cubic-bezier(.6,0,.2,1); transition-delay: var(--d, 0s); z-index: 1; }
-  .cai-map.snap .cai-chip, .cai-map.snap .cai-chip *, .cai-map.snap .cai-chip::after, .cai-map.snap .cai-lane, .cai-map.snap .cai-lab *, .cai-map.snap .cai-go, .cai-map.snap .cai-ctl, .cai-map.snap .cai-ctl * { transition: none !important; }
+  .cai-map.snap .cai-chip, .cai-map.snap .cai-chip *, .cai-map.snap .cai-chip::after, .cai-map.snap .cai-lane, .cai-map.snap .cai-lab *, .cai-map.snap .cai-go, .cai-map.snap .cai-knobs, .cai-map.snap .cai-knobs * { transition: none !important; }
   .cai-in { position: absolute; inset: 0; display: flex; align-items: center; gap: 12px; padding: 0 16px; box-sizing: border-box; border-radius: 12px; border: 1px solid #3d444d; background: #161b22; transition: border-color .5s, background .5s, opacity .5s; transition-delay: var(--d, 0s); }
   .active .cai-in { animation: rise .6s cubic-bezier(.2,.9,.2,1) both calc(.3s + var(--i) * .05s); }
   .cai-chip.mv .cai-in { transition-delay: calc(var(--d, 0s) + .6s); }
@@ -183,11 +177,13 @@
   .cai-chip.auto code { opacity: 1; }
   .cai-chip.hot .cai-in { border-color: #3fb950; box-shadow: 0 0 0 1px #3fb950, 0 0 40px -6px #3fb95055; }
   .cai-chip.hot code { color: #3fb950; }
-  .cai-ctl { position: absolute; left: 110px; right: 110px; top: 852px; display: flex; align-items: center; gap: 18px; opacity: 0; transform: translateY(18px); transition: opacity .6s, transform .6s cubic-bezier(.2,.9,.2,1); }
-  .cai-ctl svg { width: 36px; height: 36px; fill: #3fb950; }
-  .cai-ctl b { margin-right: 10px; font: 700 30px/1 var(--sans); color: #f0f6fc; white-space: nowrap; }
-  .cai-ctl em { font: 600 24px/1 var(--sans); font-style: normal; color: #f0f6fc; padding: 16px 24px; border-radius: 2em; border: 1px solid #2ea04399; background: #2ea04324; white-space: nowrap; opacity: 0; transform: translateY(10px); transition: opacity .5s, transform .5s; transition-delay: calc(.2s + var(--i) * .15s); }
-  .cai-map.s2 .cai-ctl, .cai-map.s2 .cai-ctl em { opacity: 1; transform: none; }
+  .cai-knobs { margin-left: auto; align-self: center; display: flex; align-items: center; gap: 8px; }
+  .cai-map .cai-lane.ai .cai-knobs > svg { width: 26px; height: 26px; fill: #484f58; transition: fill .5s; }
+  .cai-knob { display: inline-flex; align-items: center; gap: 8px; padding: 9px 13px; border-radius: 2em; border: 1px dashed #3d444d; font: 600 16px/1 var(--mono); color: #6e7681; white-space: nowrap; transition: color .5s, border-color .5s, background .5s, box-shadow .5s; transition-delay: calc(var(--i) * .18s); }
+  .cai-knob svg { width: 20px; height: 20px; color: #6e7681; transition: color .5s; transition-delay: inherit; }
+  .cai-map.s2 .cai-lane.ai .cai-knobs > svg { fill: #3fb950; }
+  .cai-map.s2 .cai-knob { color: #f0f6fc; border: 1px solid #3fb950; background: #2ea04326; box-shadow: 0 0 26px -6px #3fb95080; }
+  .cai-map.s2 .cai-knob svg { color: #3fb950; }
   .cai-foot { position: absolute; left: 110px; bottom: 40px; font: 500 17px/1.3 var(--mono); color: #6e7681; }
 
   /* --- central agentic ops --- */
@@ -5050,7 +5046,7 @@
       CAI_GAP = 380,
       CAI_MOVE = 1000;
     // Both lanes hold a 2 x 4 grid; each chore leaves a struck-out ghost in the people lane as it moves across
-    const caiAt = (ai, i) => [ai ? 1020 + (i % 2) * 400 : 140 + (i % 2) * 350, 446 + Math.floor(i / 2) * 92];
+    const caiAt = (ai, i) => [ai ? 1020 + (i % 2) * 400 : 140 + (i % 2) * 350, 430 + Math.floor(i / 2) * 106];
     const caiChip = (cls, i, kids) => h("div", { class: `cai-chip ${cls}`, "--i": i, "--d": `${(i * CAI_GAP) / 1000}s` }, h("div", { class: "cai-in" }, caiIcon(CAI[i][1]), h("b", {}, CAI[i][0])), kids);
     const caiGhost = CAI.map((c, i) => {
       const g = caiChip("gh", i);
@@ -5059,25 +5055,23 @@
       return g;
     });
     const caiMov = CAI.map((c, i) => caiChip("mv", i, h("code", {}, c[2])));
+    // The team's three controls sit on the Continuous AI lane itself and light on the last step
+    const CAI_KNOB = [
+      ["models", "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"],
+      ["triggers", "M13 2 4 14h7l-1 8 9-12h-7l1-8z"],
+      ["workflow fit", "M3 4h6v6H3zM15 14h6v6h-6zM6 10v4a3 3 0 0 0 3 3h6"],
+    ];
+    const caiKnobs = h("div", { class: "cai-knobs" }, caiIcon("people"), CAI_KNOB.map(([t, d], i) => h("span", { class: "cai-knob", "--i": i, innerHTML: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>${t}` })));
     const caiMap = h(
       "div",
       {
         class: "cai-map",
         role: "img",
         "aria-label":
-          "CI and CD already automate integration and deployment. Eight collaboration chores sit in a lane done by people: documentation, code improvement, triage, summarization, fault analysis, quality, team motivation and accessibility. One by one each moves into the Continuous AI lane with an illustrative trigger, leaving a struck-out ghost behind. Last, the team keeps the controls: which models and automations run, how they are invoked and how they fit the workflow.",
+          "Eight collaboration chores sit in a lane done by people: documentation, code improvement, triage, summarization, fault analysis, quality, team motivation and accessibility. One by one each moves into the Continuous AI lane with an illustrative trigger, leaving a struck-out ghost behind. Last, the team's three controls on the Continuous AI lane light up: which models run, which triggers invoke them and how they fit the workflow.",
       },
-      h(
-        "div",
-        { class: "cai-past" },
-        h("span", {}, h("i"), h("b", {}, "CI"), "automated integration"),
-        h("s"),
-        h("span", {}, h("i"), h("b", {}, "CD"), "automated deployment"),
-        h("s", { class: "nx" }),
-        h("span", { class: "nx" }, h("i"), "next: the collaboration")
-      ),
       h("div", { class: "cai-lane ppl" }, h("div", { class: "cai-lab" }, caiIcon("people"), h("b", {}, "Done by people"), h("span", {}, "by hand, every time"))),
-      h("div", { class: "cai-lane ai" }, h("div", { class: "cai-lab" }, caiIcon("sparkle"), h("b", {}, "Continuous AI"), h("span", {}, "automates the collaboration"))),
+      h("div", { class: "cai-lane ai" }, h("div", { class: "cai-lab" }, caiIcon("sparkle"), h("b", {}, "Continuous AI"), caiKnobs)),
       h("div", {
         class: "cai-go",
         innerHTML:
@@ -5085,13 +5079,6 @@
       }),
       caiGhost,
       caiMov,
-      h(
-        "div",
-        { class: "cai-ctl" },
-        caiIcon("sliders"),
-        h("b", {}, "Team in control"),
-        ["which models and automations", "how they are invoked", "how they fit the workflow"].map((t, i) => h("em", { "--i": i }, t))
-      ),
       h("div", { class: "cai-foot" }, "Continuous AI: any automated AI that supports software collaboration (GitHub Next) · triggers illustrative")
     );
     let caiStep = 0,
