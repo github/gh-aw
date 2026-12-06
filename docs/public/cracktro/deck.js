@@ -1588,22 +1588,65 @@
   .rollout s { text-decoration: none; color: #3d444d; }
   .cg > .xbadge, .xp > .xbadge { top: 24px; }
   .ek > .xbadge { right: 560px; }
-  /* --- gh cao: dispatcher & worker anatomy (reuses an- file, band and callout styles) --- */
-  .dw .an-file { top: 262px; width: 740px; }
-  .dw .an-code { font: 500 20px/28px var(--mono); }
-  .dw .an-ln { height: 28px; }
-  .dw-tag { margin-left: auto; font: 700 14px/1 var(--mono); letter-spacing: .16em; padding: 6px 10px; border-radius: 8px; color: #0d1117; background: var(--c); }
-  .dw .an-call { top: 856px; width: 553px; height: 130px; }
-  .dw .an-call p { font-size: 20px; }
-  .dw-wire { position: absolute; inset: 0; width: 1920px; height: 1080px; pointer-events: none; overflow: visible; }
-  .dw-wire path { fill: none; stroke: var(--c); stroke-width: 3; stroke-dasharray: 6 8; opacity: 0; transition: opacity .5s; }
-  .dw-wire.on path { opacity: .7; animation: an-flow .8s linear infinite; }
-  .dw-wire circle { fill: var(--c); opacity: 0; transition: opacity .4s; }
-  .dw-wire.on circle { opacity: 1; }
-  .dw-lbl { position: absolute; left: 960px; top: 760px; transform: translate(-50%, -50%) scale(.9); padding: 8px 12px; border-radius: 10px; background: #0d1117; border: 1px solid var(--c);
-    font: 600 16px/1.25 var(--mono); color: var(--c); text-align: center; white-space: nowrap; opacity: 0; transition: opacity .5s, transform .6s cubic-bezier(.3,1.6,.4,1); }
-  .dw-lbl.on { opacity: 1; transform: translate(-50%, -50%); }
-  .dw-lbl small { display: block; font-size: 13px; color: #9198a1; }
+  /* --- gh cao: dispatcher & worker fan-out (one repo per worker inside shared control) --- */
+  .dw .slide-head h2 { font-size: 76px; }
+  .dw .slide-head h2 .line { display: block; }
+  .dw-ill { position: absolute; right: 110px; top: 250px; font: 600 14px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #9198a1; border: 1px dashed #656c76; padding: 8px 12px; border-radius: 8px; }
+  .dw-card { position: absolute; box-sizing: border-box; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; }
+  .dw-file { height: 52px; box-sizing: border-box; padding: 0 20px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #3d444d; font: 500 18px/1 var(--mono); color: #d1d7e0; white-space: nowrap; }
+  .dw-role { margin-left: auto; font: 700 13px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; padding: 6px 9px; border-radius: 7px; color: #9198a1; border: 1px solid #3d444d; transition: color .5s, background .5s, border-color .5s; }
+  .dw.s2 .dw-role { color: #0d1117; background: #56d4dd; border-color: #56d4dd; }
+  .dw-disp { left: 130px; top: 340px; width: 460px; height: 560px; }
+  .dw-mission { padding: 18px 20px 4px; font-size: 25px; line-height: 1.3; color: #f0f6fc; font-variation-settings: "wght" 600, "wdth" 100; }
+  .dw-mission b { color: #56d4dd; font-weight: inherit; }
+  .dw-hd { margin: 14px 20px 6px; display: flex; justify-content: space-between; font: 600 13px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #656c76; }
+  .dw-row { height: 58px; margin: 0 20px; display: flex; align-items: center; gap: 14px; font: 500 19px/1 var(--mono); color: #d1d7e0; }
+  .dw-row > span { width: 170px; }
+  .dw-bar { flex: 1; height: 14px; border-radius: 7px; background: #21262d; overflow: hidden; }
+  .dw-bar i { display: block; height: 100%; width: var(--w); border-radius: 7px; background: #56d4dd; transform: scaleX(0); transform-origin: left; transition: transform .7s cubic-bezier(.2,.8,.2,1) calc(.25s + var(--k) * .12s); }
+  .dw.active .dw-bar i, .dw.still .dw-bar i { transform: none; }
+  .dw-row em { width: 52px; font: 600 12px/1 var(--mono); font-style: normal; letter-spacing: .12em; text-transform: uppercase; color: #56d4dd; text-align: center; }
+  .dw-row.skip > span { color: #656c76; text-decoration: line-through; }
+  .dw-row.skip .dw-bar i { background: repeating-linear-gradient(90deg, #656c76 0 6px, transparent 6px 10px); }
+  .dw-row.skip em { color: #9198a1; border: 1px dashed #656c76; border-radius: 6px; padding: 4px 0; }
+  .dw-wk { left: 860px; width: 440px; height: 112px; padding: 0 20px; opacity: .4; transition: opacity .5s, border-color .5s, box-shadow .5s; }
+  .dw-wk.on { opacity: 1; border-color: #56d4dd; box-shadow: 0 0 40px -18px #56d4dd88; }
+  .dw-wk .dw-file { padding: 0; border: 0; height: 50px; }
+  .dw-tgt { display: flex; align-items: center; gap: 12px; font: 500 17px/1 var(--mono); color: #9198a1; }
+  .dw-tgt b { color: #0d1117; background: #56d4dd; padding: 7px 10px; border-radius: 8px; font-weight: 600; opacity: 0; transform: scale(.6); transition: opacity .3s, transform .4s cubic-bezier(.3,1.6,.4,1); }
+  .dw-wk.on .dw-tgt b { opacity: 1; transform: none; }
+  .dw-tgt small { margin-left: auto; font-size: 16px; color: #d1d7e0; }
+  .dw-more { position: absolute; left: 860px; top: 872px; width: 440px; text-align: center; font: 500 16px/1 var(--mono); color: #9198a1; }
+  .dw-svg { position: absolute; inset: 0; width: 1920px; height: 1080px; pointer-events: none; overflow: visible; }
+  .dw-w { fill: none; stroke: #56d4dd; stroke-width: 3; stroke-dasharray: 6 8; opacity: 0; transition: opacity .5s; }
+  .dw.s1 .dw-w { opacity: .7; animation: an-flow .8s linear infinite; }
+  .dw-pk { fill: #56d4dd; opacity: 0; transition: opacity .3s; }
+  .dw.s1 .dw-pk { opacity: 1; }
+  .dw-bd { fill: #56d4dd08; stroke: #56d4dd; stroke-width: 2; stroke-dasharray: 10 10; opacity: 0; transition: opacity .7s; }
+  .dw.s2 .dw-bd { opacity: .8; }
+  .dw-lk { fill: none; stroke: #56d4dd; stroke-width: 3; opacity: 0; transition: opacity .5s; }
+  .dw.s3 .dw-lk { opacity: .8; }
+  .dw-ctl { position: absolute; left: 130px; top: 934px; width: 1660px; height: 56px; display: flex; align-items: center; gap: 14px; font: 500 18px/1 var(--mono); color: #d1d7e0; opacity: 0; transform: translateY(12px); transition: opacity .6s .2s, transform .6s .2s; }
+  .dw.s2 .dw-ctl { opacity: 1; transform: none; }
+  .dw-ctl b { color: #56d4dd; font-weight: 600; margin-right: 6px; }
+  .dw-ctl span { padding: 7px 11px; border-radius: 8px; border: 1px solid #56d4dd88; color: #b3f0f5; }
+  .dw-ctl i { margin-left: auto; font-style: normal; color: #9198a1; }
+  .dw-pr { left: 1360px; top: 340px; width: 430px; padding-bottom: 14px; opacity: 0; transform: translateX(24px); transition: opacity .5s, transform .5s; }
+  .dw.s3 .dw-pr { opacity: 1; transform: none; }
+  .dw-pr .dw-file b { margin-left: auto; color: #0d1117; background: #56d4dd; padding: 6px 9px; border-radius: 7px; font-weight: 600; font-size: 15px; }
+  .dw-ph { padding: 14px 20px 6px; font: 700 19px/1.2 var(--mono); color: #79c0ff; }
+  .dw-pl { margin: 0 20px; min-height: 44px; display: flex; align-items: center; gap: 10px; font-size: 20px; line-height: 1.3; color: #d1d7e0; }
+  .dw-pl > span { position: relative; white-space: nowrap; transition: color .4s calc(.6s + var(--k) * .45s); }
+  .dw-pl > span::after { content: ""; position: absolute; left: -2px; right: -2px; top: 54%; height: 2px; background: #9198a1; transform: scaleX(0); transform-origin: left; transition: transform .35s calc(.6s + var(--k) * .45s); }
+  .dw.s3 .dw-pl.cut > span { color: #656c76; }
+  .dw.s3 .dw-pl.cut > span::after { transform: none; }
+  .dw-pl em { margin-left: auto; white-space: nowrap; font: 600 13px/1 var(--mono); font-style: normal; letter-spacing: .06em; color: #b3f0f5; padding: 5px 7px; border-radius: 6px; border: 1px solid #56d4dd88; opacity: 0; transform: translateX(-10px); transition: opacity .3s calc(.75s + var(--k) * .45s), transform .3s calc(.75s + var(--k) * .45s); }
+  .dw.s3 .dw-pl em { opacity: 1; transform: none; }
+  .dw-pm { margin: 12px 20px 4px; font: 600 13px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #656c76; transition: color .4s 2.6s; }
+  .dw.s3 .dw-pm { color: #56d4dd; }
+  .dw-pl.keep { padding-left: 14px; border-left: 4px solid transparent; transition: border-color .4s 2.6s, color .4s 2.6s; }
+  .dw.s3 .dw-pl.keep { border-color: #56d4dd; color: #f0f6fc; }
+  .dw.still * { transition: none !important; }
   /* --- gh cao: hyperscale agentics --- */
   .hyp-scale, .hyp-cv, .hyp-sinks, .hyp-outs { position: absolute; opacity: 0; }
   .active .hyp-scale, .active .hyp-cv, .active .hyp-sinks, .active .hyp-outs { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 160ms + 300ms); }
@@ -23203,113 +23246,113 @@
     });
   }
 
-  // Dispatcher & worker: the EU CRA campaign's dispatcher and one worker, condensed; both import shared control,
-  // the dispatcher hands one target_repo to each worker, and each prompt keeps only its mission
+  // Dispatcher & worker: in the illustrative EU CRA campaign the dispatcher ranks repos and hands exactly one target_repo
+  // to each worker; shared control.md wraps both, so the worker prompt sheds targeting, tokens, caps and format and keeps only its mission
   {
     resetIndex();
-    const C = { ctl: "#56d4dd", wk: "#b3f0f5", pr: "#d1d7e0" };
-    const tok = (k, text) => h("span", { class: "an-tok", "--c": C[k], style: { color: C[k] } }, text);
-    const yamlLine = l => {
-      if (l === "---") return [h("span", { style: { color: "#656c76" } }, l)];
-      const [code, note] = l.split(/(?<=\S)\s+(?=# )/);
-      const m = code.match(/^(\s*(?:- )?)([\w-]+:)(.*)$/);
-      const kids = m ? [m[1], h("span", { style: { color: m[1] ? "#7ee787" : "#ff7b72" } }, m[2]), h("span", { style: { color: "#a5d6ff" } }, m[3])] : [h("span", { style: { color: /^\s*#/.test(code) ? "#656c76" : "#a5d6ff" } }, code)];
-      if (note) kids.push(h("span", { style: { color: "#656c76" } }, " " + note));
-      return kids;
-    };
-    const heading = text => [h("span", { style: { color: "#79c0ff", fontWeight: 700 } }, text)];
-    const control = role => ["imports:", "  - uses: shared/control.md", "    with:", "      campaign: eu-cra-compliance", `      role: ${role}`];
-    // [file, tag, YAML lines, prompt lines, bands: [kind, first line, last line]]
-    const FILES = [
-      [
-        "eu-cra-compliance.md",
-        "dispatcher",
-        ["---", "on: { schedule: hourly }", ...control("orchestrator"), "safe-outputs:", "  dispatch-workflow:", "    workflows:", "      - eu-cra-compliance-supply-chain-sbom-auditor", "      # + 5 more CRA workers", "    max: 48", "---"],
-        [heading("# EU CRA"), ["Rank org repos by product signals, then"], ["pick useful ", tok("wk", "workers"), " per repo. ", tok("pr", "Never audit.")]],
-        [
-          ["ctl", 3, 7],
-          ["wk", 8, 13],
-          ["pr", 15, 17],
-        ],
-      ],
-      [
-        "eu-cra-compliance-supply-chain-sbom-auditor.md",
-        "worker",
-        ["---", "on: workflow_dispatch  # one target_repo", ...control("worker"), "      worker: supply-chain-sbom-auditor", "safe-outputs:", "  create-issue:", "    max: 1", "---"],
-        [heading("# EU CRA / Supply Chain"), ["Audit ", tok("wk", "target/"), " SBOM and provenance evidence."], ["File one issue. ", tok("pr", "Never claim compliance.")]],
-        [
-          ["wk", 2, 2],
-          ["ctl", 3, 8],
-          ["wk", 9, 11],
-          ["pr", 13, 15],
-        ],
-      ],
+    const REPOS = [
+      ["payments/api", 0.94],
+      ["platform/web", 0.81],
+      ["mobile/app", 0.68],
+      ["data/pipeline", 0.55],
+      ["infra/terraform", 0.2],
+      ["docs/site", 0.1],
     ];
-    const LH = 28,
-      LEFT = [110, 1070],
-      TOP = 262,
-      CODE_TOP = TOP + 56 + 18;
-    const panes = FILES.map(([file, tag, yaml, body, spans], p) => {
-      const lines = [...yaml.map(yamlLine), ...body].map(kids => h("div", { class: "an-ln" }, kids));
-      const bands = spans.map(([k, a, b]) => {
-        const el = h("div", { class: "an-band", "--c": C[k], style: { top: `${18 + (a - 1) * LH}px`, height: `${(b - a + 1) * LH}px` } });
-        return { k, a, b, el };
-      });
-      const el = h(
-        "div",
-        { class: "an-file", style: { left: `${LEFT[p]}px` } },
-        h("div", { class: "file" }, `📄 ${file}`, h("span", { class: "dw-tag", "--c": p ? C.wk : C.ctl }, tag)),
-        h(
-          "div",
-          { class: "an-code" },
-          bands.map(b => b.el),
-          lines
-        )
-      );
-      return { el, lines, bands, toks: [...el.querySelectorAll(".an-tok")] };
-    });
-    const lineY = n => CODE_TOP + (n - 1) * LH + LH / 2;
-    const wire = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    wire.setAttribute("class", "dw-wire");
-    wire.setAttribute("viewBox", "0 0 1920 1080");
-    wire.style.setProperty("--c", C.wk);
-    const y0 = lineY(11),
-      y1 = lineY(2),
-      x0 = LEFT[0] + 740,
-      x1 = LEFT[1];
-    wire.innerHTML = `<path d="M ${x0} ${y0} C ${x0 + 120} ${y0} ${x1 - 120} ${y1} ${x1} ${y1}"/><circle r="9"/>`;
-    const path = wire.querySelector("path"),
-      packet = wire.querySelector("circle");
-    let plen = 0;
-    const lbl = h("div", { class: "dw-lbl", "--c": C.wk }, "target_repo", h("small", {}, "one repo per worker"));
-    const CALLS = [
-      ["ctl", "Import control", "imports:", ["Shared ", h("code", {}, "control.md"), " brings admission, credentials and caps; ", h("code", {}, "role"), " picks the job."]],
-      ["wk", "Workers", "dispatch-workflow", ["The dispatcher ranks repos and dispatches; each worker gets one ", h("code", {}, "target_repo"), "."]],
-      ["pr", "Simple prompt", "markdown body", "Just the mission. Control supplies targets, limits and the report format."],
-    ];
-    const calls = CALLS.map(([k, title, chip, text], i) =>
-      h("div", { class: "an-call", "--c": C[k], style: { left: `${110 + i * 573}px` } }, h("div", { class: "an-num" }, String(i + 1).padStart(2, "0")), h("h3", {}, title, h("code", {}, chip)), h("p", {}, text))
+    const ADMIT = 4,
+      ROW0 = 512,
+      ROW = 58,
+      WK0 = 340,
+      WKH = 112,
+      WKG = 134;
+    const rowY = i => ROW0 + i * ROW + ROW / 2;
+    const wkY = i => WK0 + i * WKG + WKH / 2;
+    const role = r => h("span", { class: "dw-role" }, r);
+    const disp = h(
+      "div",
+      { class: "dw-card dw-disp" },
+      h("div", { class: "dw-file" }, "eu-cra-compliance.md", role("orchestrator")),
+      h("div", { class: "dw-mission" }, "Rank repos by product signals. ", h("b", {}, "Never audit.")),
+      h("div", { class: "dw-hd" }, h("span", {}, "org repos"), h("span", {}, "signal")),
+      REPOS.map(([name, w], k) => h("div", { class: `dw-row${k >= ADMIT ? " skip" : ""}` }, h("span", {}, name), h("div", { class: "dw-bar" }, h("i", { "--w": `${w * 100}%`, "--k": k })), h("em", {}, k >= ADMIT ? "skip" : "→")))
     );
-    const KINDS = ["ctl", "wk", "pr"];
-    const lit = (i, on) => {
-      const k = KINDS[i];
-      for (const pane of panes)
-        for (const b of pane.bands) {
-          if (b.k !== k) continue;
-          b.el.classList.toggle("on", on);
-          for (let n = b.a - 1; n < b.b; n++) pane.lines[n].classList.toggle("on", on);
-        }
-      calls[i].classList.toggle("on", on);
-      if (k === "wk") [wire, lbl].forEach(e => e.classList.toggle("on", on));
+    const workers = REPOS.slice(0, ADMIT).map(([name], i) =>
+      h(
+        "div",
+        { class: "dw-card dw-wk", style: { top: `${WK0 + i * WKG}px` } },
+        h("div", { class: "dw-file" }, "sbom-auditor", role("worker")),
+        h("div", { class: "dw-tgt" }, "target_repo", h("b", {}, name), h("small", {}, "→ 1 issue"))
+      )
+    );
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("class", "dw-svg");
+    svg.setAttribute("viewBox", "0 0 1920 1080");
+    const x0 = 590,
+      x1 = 860;
+    svg.innerHTML =
+      `<rect class="dw-bd" x="100" y="318" width="1720" height="694" rx="24"/>` +
+      workers.map((_, i) => `<path class="dw-w" d="M ${x0} ${rowY(i)} C ${x0 + 130} ${rowY(i)} ${x1 - 130} ${wkY(i)} ${x1} ${wkY(i)}"/>`).join("") +
+      `<path class="dw-lk" d="M 1300 ${wkY(0)} L 1360 ${wkY(0)}"/>` +
+      workers.map(() => `<circle class="dw-pk" r="8" cx="${x0}" cy="0"/>`).join("");
+    const paths = [...svg.querySelectorAll(".dw-w")],
+      packets = [...svg.querySelectorAll(".dw-pk")];
+    const CUT = [
+      ["Find the right repo.", "→ dispatcher"],
+      ["Token and scopes.", "→ control"],
+      ["Stay under caps.", "→ control"],
+      ["Report format.", "→ control"],
+    ];
+    const prompt = h(
+      "div",
+      { class: "dw-card dw-pr" },
+      h("div", { class: "dw-file" }, "worker prompt", h("b", {}, "payments/api")),
+      h("div", { class: "dw-ph" }, "# EU CRA / Supply Chain"),
+      CUT.map(([text, to], k) => h("div", { class: "dw-pl cut", "--k": k }, h("span", {}, text), h("em", {}, to))),
+      h("div", { class: "dw-pm" }, "mission · all that stays"),
+      h("div", { class: "dw-pl keep" }, "Audit the SBOM and provenance evidence."),
+      h("div", { class: "dw-pl keep" }, "File one issue. Never claim compliance.")
+    );
+    const ctl = h(
+      "div",
+      { class: "dw-ctl" },
+      h("b", {}, "imports shared/control.md"),
+      ["admission", "credentials", "write caps", "report format"].map(c => h("span", {}, c)),
+      h("i", {}, "one reviewed file · role picks the job")
+    );
+    const root = h(
+      "section",
+      { class: "slide dw", "--lg": "#56d4dd" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · campaign anatomy · EU CRA"), h("h2", {}, letters("One dispatcher, one repo per worker, "), letters("one mission per prompt", "l-grad"))),
+      h("div", { class: "dw-ill" }, "Illustrative · fictitious repos"),
+      svg,
+      disp,
+      workers,
+      h("div", { class: "dw-more" }, "+5 more CRA workers · dispatch max 48"),
+      prompt,
+      ctl
+    );
+    const LAST = 3,
+      FLY = 0.8,
+      STAGGER = 0.22;
+    let step = 0,
+      ts = 0,
+      landed = 0,
+      plen = [];
+    const show = n => {
+      step = n;
+      ts = 0;
+      for (let k = 1; k <= LAST; k++) root.classList.toggle(`s${k}`, n >= k);
+      if (n !== 1) landed = n > 1 ? ADMIT : 0;
+      workers.forEach((w, i) => w.classList.toggle("on", i < landed));
     };
-    const REVEAL = 0.6,
-      GAP = 1.1,
-      CYCLE = REVEAL + GAP * 3,
-      HOT = 2.6;
-    let t0 = 0,
-      seen = -1,
-      skip = false;
+    const place = (i, p) => {
+      if (!plen[i]) plen[i] = paths[i].getTotalLength();
+      const pt = paths[i].getPointAtLength(p * plen[i]);
+      packets[i].setAttribute("cx", pt.x);
+      packets[i].setAttribute("cy", pt.y);
+    };
     slides.push({
+      id: "dispatcher-and-worker",
       group: "cao",
       evidence: {
         kind: "yaml",
@@ -23318,55 +23361,54 @@
         first: 45,
         lines: ["safe-outputs:", "  github-token: ${{ secrets.GITHUB_TOKEN }}", "  dispatch-workflow:", "    workflows: [code-scanning-fixer-worker]", "    target-ref: ${{ github.event.repository.default_branch }}", "    max: 1"],
         mark: [47, 48, 50],
-        note: "gh-aw's own code scanning dispatcher may dispatch only its listed worker, at most once per run; the cross-repository EU CRA campaign pair on the slide is the illustrative gh cao prototype.",
+        note: "gh-aw's own code scanning dispatcher may dispatch only its listed worker, at most once per run; the cross-repository EU CRA campaign fan-out on the slide is the illustrative gh cao prototype.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50",
       },
       notes:
-        "What: An illustrative, condensed pair from the EU CRA campaign in gh cao, a research prototype whose interfaces may change. The dispatcher and each worker import the same shared control component with a different role; the dispatcher may only dispatch the listed workers, each worker gets one target repository and files one advisory issue. Only the mission stays in each prompt.\nWhy: Admission, credentials, caps and reporting live in one reviewed file, so campaign authors write short prompts and cannot widen authority.\nWhen: Use this shape when one campaign fans out over many repositories.",
-      enter() {
-        t0 = 0;
-        seen = -1;
-        skip = false;
-        if (!plen) plen = path.getTotalLength();
-        KINDS.forEach((_, i) => lit(i, false));
-        [...calls, ...panes.flatMap(p => [...p.bands.map(b => b.el), ...p.toks])].forEach(e => e.classList.remove("hot"));
+        "What: An illustrative EU CRA campaign from gh cao, a research prototype whose interfaces may change; repo names are fictitious. The dispatcher ranks repositories and admits only the strongest, then dispatches each worker with exactly one target repository. Both files import the same shared control component, so the worker prompt drops targeting, tokens, write caps and report format and keeps only its mission.\nWhy: Admission, credentials, caps and reporting live in one reviewed file, so campaign authors write short prompts and cannot widen authority; one repo per run keeps every issue traceable.\nWhen: Use this shape when one campaign fans out over many repositories. Show evidence opens gh-aw's real dispatcher, which may dispatch only its listed worker.",
+      enter(dir) {
+        root.classList.remove("still");
+        show(dir < 0 ? LAST : 0);
+        packets.forEach((_, i) => place(i, 0));
       },
       onNext() {
-        if (seen >= 2) return false;
-        skip = true;
+        if (step >= LAST) return false;
+        show(step + 1);
+        sfx.pop(step * 2);
         return true;
       },
-      tick(t) {
-        if (!t0) t0 = t;
-        if (skip) ((skip = false), (t0 = Math.min(t0, t - CYCLE * 1000)));
-        const e = (t - t0) / 1000;
-        const n = Math.min(2, Math.floor((e - REVEAL) / GAP));
-        while (seen < n) {
-          seen++;
-          lit(seen, true);
-          sfx.pop(seen * 2);
-        }
-        if (seen >= 1 && plen) {
-          const pt = path.getPointAtLength(((e * 0.7) % 1) * plen);
-          packet.setAttribute("cx", pt.x);
-          packet.setAttribute("cy", pt.y);
-        }
-        const hot = e >= CYCLE ? KINDS[Math.floor((e - CYCLE) / HOT) % 3] : null;
-        calls.forEach((c, i) => c.classList.toggle("hot", hot === KINDS[i]));
-        for (const pane of panes) {
-          pane.bands.forEach(b => b.el.classList.toggle("hot", hot === b.k));
-          pane.toks.forEach(el => el.classList.toggle("hot", el.style.getPropertyValue("--c") === C[hot]));
-        }
+      onPrev() {
+        if (step <= 0) return false;
+        show(step - 1);
+        return true;
       },
-      el: h(
-        "section",
-        { class: "slide dw", "--lg": "#56d4dd" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · campaign anatomy · EU CRA"), h("h2", {}, letters("Dispatcher & "), letters("worker", "l-grad"))),
-        panes.map(p => p.el),
-        wire,
-        lbl,
-        calls
-      ),
+      // the message step: every worker holds its repo and the prompt is down to its mission
+      still() {
+        root.classList.add("still");
+        show(LAST);
+        packets.forEach((_, i) => place(i, 1));
+      },
+      tick(t) {
+        if (step < 1) return;
+        if (!ts) ts = t;
+        const e = (t - ts) / 1000;
+        if (CracktroDeck.reducedMotion()) {
+          if (landed < ADMIT) ((landed = ADMIT), workers.forEach(w => w.classList.add("on")));
+          packets.forEach((_, i) => place(i, 1));
+          return;
+        }
+        const first = landed < ADMIT;
+        packets.forEach((_, i) => {
+          const p = first ? Math.max(0, Math.min(1, (e - i * STAGGER) / FLY)) : (e * 0.6 + i * 0.25) % 1;
+          place(i, p);
+          if (first && p >= 1 && i === landed) {
+            workers[i].classList.add("on");
+            sfx.pop(i);
+            if (++landed === ADMIT) ts = t;
+          }
+        });
+      },
+      el: root,
     });
   }
 

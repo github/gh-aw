@@ -2609,7 +2609,7 @@ campaigns, rollout, control repo, fleet, organization
 - And what exactly do those campaigns carry out to repositories?
 - Agentic processes, rolled out consistently instead of set up one repository at a time.
 
-### Dispatcher & worker {#dispatcher-and-worker}
+### One dispatcher, one repo per worker, one mission per prompt {#dispatcher-and-worker}
 
 #### Notes
 
@@ -2617,18 +2617,28 @@ illustrative
 
 #### Summary
 
-Research prototype: a campaign dispatcher and its workers import one shared control component, the dispatcher hands each worker a single target repository, and each prompt keeps only its mission.
+Research prototype: a campaign dispatcher ranks repositories and hands each worker exactly one target repository, while a shared control component supplies admission, credentials, write caps and report format, so each worker prompt shrinks to its mission.
 
 #### Keywords
 
-dispatcher, orchestrator, worker, shared control, imports, dispatch-workflow, campaign anatomy, EU CRA, Cyber Resilience Act, show evidence
+dispatcher, orchestrator, worker, fan-out, target_repo, one repo per worker, mission prompt, shared control, control.md, imports, dispatch-workflow, admission, write caps, campaign anatomy, EU CRA, Cyber Resilience Act, show evidence
 
 #### Captions
 
-- Inside a campaign now, a look at the dispatcher and its workers.
-- In this research prototype, both import one shared control component.
-- So how does the work actually get split up between them?
-- The dispatcher hands each worker a single target repository, and each prompt keeps only its mission.
+- Inside a campaign now: who decides which repository each agent works on?
+- In this research prototype, the dispatcher ranks the org and sends every worker exactly one repository.
+- And the plumbing, like tokens, write caps and report format?
+- One shared control file handles those, so a worker prompt shrinks to two lines: audit this repo, file one issue.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: transformation
+techniques: flow-diagram, code-listing
+composition: nested
+animation: progressive-reveal
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### AW maintenance {#aw-maintenance}
 
