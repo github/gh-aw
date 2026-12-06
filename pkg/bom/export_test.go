@@ -174,7 +174,6 @@ func TestExportIdentityChangesWithEvidence(t *testing.T) {
 	tests := map[string]func(*Input){
 		"lock":     func(in *Input) { in.LockSHA256 = LockHash([]byte("different")) },
 		"workflow": func(in *Input) { in.WorkflowHash = "different" },
-		"kind":     func(in *Input) { in.Kind = "obom" },
 		"run":      func(in *Input) { in.RunID = "42" },
 		"state":    func(in *Input) { in.Entries[0].State = "observed" },
 		"version":  func(in *Input) { in.Entries[0].Version = "1.1" },
@@ -259,7 +258,7 @@ func TestEndpoints(t *testing.T) {
 }
 
 func TestMissingInventory(t *testing.T) {
-	for _, kind := range []string{"sbom", "obom"} {
+	for _, kind := range []string{"sbom"} {
 		data := mustExport(t, Input{Name: "unknown", Kind: kind, LockSHA256: LockHash(nil)})
 		d := readDocument(t, data)
 		for _, missing := range []string{"inventory", "workflow-hash"} {
@@ -270,28 +269,14 @@ func TestMissingInventory(t *testing.T) {
 		if d.Compositions[0].Aggregate != "incomplete" {
 			t.Fatal("empty inventory cannot be complete")
 		}
-		if err := CheckBinding(data, nil, ""); (err != nil) != (kind == "obom") {
-			t.Fatalf("binding should accept only SBOM: %v", err)
+		if err := CheckBinding(data, nil, ""); err != nil {
+			t.Fatalf("binding should accept the SBOM: %v", err)
 		}
 	}
 }
 
-func TestOBOMUnknownLock(t *testing.T) {
-	in := Input{Name: "runtime", Kind: "obom", Missing: []string{"immutable lock provenance unavailable"}}
-	data := mustExport(t, in)
-	d := readDocument(t, data)
-	if len(d.Metadata.Component.Hashes) != 0 || !hasProperty(d.Metadata.Properties, "gh-aw:missing", "lock-sha256") {
-		t.Fatal("unknown lock must be explicit, not a fabricated hash")
-	}
-	if err := CheckBinding(data, nil, ""); err == nil {
-		t.Fatal("an unbound OBOM cannot pass SBOM binding")
-	}
-	in.Missing = nil
-	if _, err := Export(in); err == nil {
-		t.Fatal("unbound OBOM requires a missing provenance explanation")
-	}
-	in.Kind = "sbom"
-	in.Missing = []string{"unknown"}
+func TestSBOMRequiresLock(t *testing.T) {
+	in := Input{Name: "runtime", Kind: "sbom", Missing: []string{"unknown"}}
 	if _, err := Export(in); err == nil {
 		t.Fatal("SBOM must have a lock binding")
 	}

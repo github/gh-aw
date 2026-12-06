@@ -161,7 +161,9 @@ describe("safe-output application outcomes", () => {
         const persisted = fs.readFileSync(path.join(root, type, "usage/aw_session.jsonl"), "utf8");
         expect(persisted).not.toContain("fake_done");
         expect(persisted).not.toContain("PRIVATE");
-        expect(validateSession(persisted)).toBe(events.length);
+        const persistedEvents = persisted.trimEnd().split("\n").map(JSON.parse);
+        expect(persistedEvents.at(-1)?.type).toBe("session.checkpoint");
+        expect(validateSession(persisted)).toBe(persistedEvents.length);
       }
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
@@ -633,7 +635,9 @@ describe("safe-output application outcomes", () => {
       expect(events.find(event => event.type === "workflow.job_result").data).toEqual({ jobId: "external_job", result: "failure" });
       const persisted = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
       expect(persisted).not.toContain("PRIVATE");
-      expect(validateSession(persisted)).toBe(events.length);
+      const persistedEvents = persisted.trimEnd().split("\n").map(JSON.parse);
+      expect(persistedEvents.at(-1)?.type).toBe("session.checkpoint");
+      expect(validateSession(persisted)).toBe(persistedEvents.length);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

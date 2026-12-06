@@ -163,6 +163,13 @@ func readGraderPayload(reader io.Reader, source string) (json.RawMessage, error)
 	if len(data) > maxGraderPayloadBytes {
 		return nil, fmt.Errorf("unified session from %s exceeds the %d-byte limit", source, maxGraderPayloadBytes)
 	}
+	hasCheckpoint, err := verifyUnifiedSessionCheckpoint(data)
+	if err != nil {
+		return nil, fmt.Errorf("unified session from %s has an invalid checkpoint: %w", source, err)
+	}
+	if hasCheckpoint {
+		data, _ = sessionCheckpointPrefix(data)
+	}
 	data = bytes.TrimSpace(data)
 	if len(data) == 0 {
 		return nil, fmt.Errorf("unified session from %s is empty", source)
@@ -254,7 +261,7 @@ func graderRuntimeArgs(directory, permissionFlag string, grader graderRunDefinit
 
 // Offline staging and the replay implementation digest must cover identical sources.
 var graderRuntimeSources = []string{
-	"trace_graders.cjs", "grader_session.cjs", "error_codes.cjs", "trajectory_graders.cjs", "builtin_graders.json", "working_set_metrics_core.cjs", "custom_graders_runtime.cjs", "custom_grader_worker.cjs",
+	"trace_graders.cjs", "grader_session.cjs", "session_checkpoint.cjs", "error_codes.cjs", "trajectory_graders.cjs", "builtin_graders.json", "working_set_metrics_core.cjs", "custom_graders_runtime.cjs", "custom_grader_worker.cjs",
 	"request_evidence_graders.cjs", "retry_evidence_graders.cjs", "invocation_evidence_graders.cjs", "revision_evidence_graders.cjs", "enforcement_evidence_graders.cjs",
 	"context_evidence_graders.cjs", "context_memory_evidence_graders.cjs",
 	"agent_session.cjs", "provider_refusal.cjs", "harness_retry_record.cjs", "mask_value_matcher.cjs",

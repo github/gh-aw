@@ -4,9 +4,9 @@ spec: true
 description: Draft contract for canonical traces, full unified artifacts, and bounded compact unified sessions.
 sidebar:
   order: 1365
-version: "2.18.0"
+version: "2.19.0"
 status: Draft
-publication_date: "2026-11-30"
+publication_date: "2026-12-05"
 editors:
   - name: GitHub Agentic Workflows Team
     organization: GitHub
@@ -14,9 +14,9 @@ editors:
 
 # Unified Agent Session Specification
 
-**Version**: 2.18.0<br>
+**Version**: 2.19.0<br>
 **Status**: Draft<br>
-**Publication Date**: 2026-11-30<br>
+**Publication Date**: 2026-12-05<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
 **This Version**: [unified-agent-session-specification](/gh-aw/specs/unified-agent-session-specification/)<br>
 **Latest Version**: This document
@@ -31,7 +31,7 @@ This specification defines the session traces used by GitHub Agentic Workflows: 
 
 This is a **GitHub Agentic Workflows project specification**, written using W3C-inspired document conventions. It is **not an official W3C standard**, W3C publication, or W3C-endorsed recommendation.
 
-Version 2.18.0 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
+Version 2.19.0 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
 
 The specification version belongs to this document. The unified file's leading
 `session.format` record carries an independent numeric serialization-format
@@ -205,6 +205,19 @@ timing, not additional prompts, summaries, tool arguments or evidence content.
 **T-UAS-004 — Core support and partiality.** Parsers and readers MUST support all core types in Section 4. A parser MUST emit the applicable core event for each supported source observation, but MUST accept traces without initialization, messages, completions, or a session result. An empty array is a valid representation of no supported observations.
 
 **T-UAS-005 — Absence is not zero.** A normalizer MUST preserve supplied valid values, including `false`, `0`, `""`, `null`, empty objects, and empty arrays. It MUST NOT fabricate source identifiers, timestamps, model names, tool outcomes, duration, cost, token counts, or turn counts to fill missing fields. Unavailable mapped fields MUST be omitted; supplied native optional fields remain supported. An in-memory `undefined` mapped property that is omitted by JSON serialization is equivalent to an absent property.
+
+**T-UAS-098 — Canonical JSON serialization.** Producers serializing new session
+artifacts (`agent-session.jsonl`, `aw_session.jsonl`, and compact unified sessions)
+MUST serialize each event, including the terminal checkpoint when present, using
+the [RFC 8785 JSON Canonicalization Scheme (JCS)](https://www.rfc-editor.org/rfc/rfc8785).
+Emit UTF-8 without a BOM and exactly one LF after each canonical JSON object.
+Sort decoded object keys recursively by UTF-16 code units, preserve event and
+array order, and use ECMAScript number and string serialization without Unicode
+normalization. Non-finite numbers and unpaired surrogates in keys or values
+MUST NOT be serialized; emitted objects MUST NOT contain duplicate member names.
+Apply payload projection and applicable redaction before serialization. This is
+a writer requirement, not a condition for reading older artifacts, preserving
+original downloaded bytes, or verifying their checkpoints.
 
 ### 3.2 Native extensions and metadata
 
@@ -574,6 +587,146 @@ retention policy, not a default summary or a public log preview. Its size can
 exceed the former telemetry-only usage artifact; summary display budgets do not
 truncate this file.
 
+#### 3.5.1 Cryptographic checkpoint (Normative)
+
+**T-UAS-095 — Checkpoint message.** Newly assembled full unified JSONL artifacts
+MUST end with exactly one `session.checkpoint` message. It uses the existing
+`type`/`data`/`provenance` envelope. Version 1 has exactly the fields shown below;
+it has no timestamp, native metadata, or extra fields:
+
+```json
+{"data":{"algorithm":"sha256","digest":"cbb35da31a8a8406a9eef5fb071e776a76e0a9326ec68ecb25919ce8c377c2f9","eventCount":1,"version":1},"provenance":{"component":"collector","index":1,"path":"usage/aw_session.jsonl","phase":"conclusion"},"type":"session.checkpoint"}
+```
+
+| Field | Required value |
+| --- | --- |
+| `data.algorithm` | The string `sha256`. |
+| `data.digest` | Exactly 64 lowercase hexadecimal characters (`0`–`9`, `a`–`f`). |
+| `data.eventCount` | Number of preceding UAS messages, including `session.format`, collection metadata, and grader results; excludes the checkpoint. An integer from 0 through 9007199254740991. The conceptual event count uses camelCase to match UAS payload conventions, not `event_count`. |
+| `data.version` | The integer `1`, independent of the specification and `session.format` versions. |
+| `provenance` | Collector-owned file metadata: `component: "collector"`, `phase: "conclusion"`, `path: "usage/aw_session.jsonl"`, and `index` equal to `data.eventCount`. No native provenance or source clock. |
+
+The checkpoint is file metadata, not an agent observation. It MUST NOT be
+timestamp-sorted, imported from source logs, included in collection source
+inventories, or passed to built-in, custom, or operational-value graders.
+Activity metrics, conversation renderers, and lossy compact projections MUST
+exclude it. A compact projection MUST NOT carry the full file's checkpoint
+or imply byte integrity for the projection.
+
+**T-UAS-096 — Exact-byte hashing.** Producers MUST finish payload projection,
+source ordering, redaction, grader-result insertion, and RFC 8785 serialization
+of the preceding messages before computing the checkpoint.
+Compute SHA-256 over the exact UTF-8 serialized bytes from offset zero up to,
+but excluding, the first byte of the checkpoint's physical line. Include every
+preceding newline delimiter and all whitespace. Exclude the entire checkpoint
+message, including its terminating newline. Encode the digest as a 64-character
+lowercase hexadecimal string. Producers MUST hash the bytes they actually write,
+not a separate canonicalized or reserialized copy.
+
+Appending the checkpoint and its final LF (`0a`) MUST be the final transformation
+of the uncompressed UAS contents. No bytes, blank lines, messages, or trailing
+whitespace may follow that LF. Compute the digest over uncompressed contents,
+independently of artifact compression, archive metadata, or compression level.
+Incremental hashing during serialization is equivalent if it consumes exactly
+these bytes.
+
+New producers emit canonical JSON and LF delimiters. Integrity verification
+nevertheless hashes the original bytes, including CR
+(`0d`) in CRLF or spaces in noncompact input; byte integrity and serialization
+conformance are separate assessments. Literal newlines inside strings remain
+JSON escapes. UTF-8 multibyte characters and literal `\u` escape bytes are
+different byte sequences even when they decode to the same string.
+
+**T-UAS-097 — Independent verification and compatibility.** A consumer assessing
+integrity MUST use the original uncompressed byte stream, not an event array or
+a text stream with newline conversion. It MUST:
+
+1. Scan physical LF-delimited JSONL records, preserving byte offsets. Locate
+   the sole checkpoint, validate its envelope, required fields, algorithm,
+   digest syntax, count range, provenance, and supported version, and require
+   its terminating LF to be the final byte. Invalid UTF-8, malformed records,
+   duplicate checkpoint member names (including equivalent JSON escapes),
+   duplicate checkpoints, and any subsequent content are invalid.
+2. Compute SHA-256 over all bytes preceding the checkpoint's physical line,
+   without decoding and re-encoding those bytes.
+3. Compare the lowercase hexadecimal result with `data.digest`.
+4. Count preceding messages and compare with `data.eventCount`. Each preceding
+   nonblank physical line is exactly one JSON object with a string `type` and
+   object `data`; blank lines are not messages and invalidate checkpointed files.
+
+Consumers MUST distinguish **valid**, **invalid**, and **absent** checkpoints.
+They MUST reject malformed checkpoints, unsupported checkpoint versions,
+digest or event-count mismatches, and unexpected following content rather than
+treating these as absent or falling back to unverified success. Historical
+artifacts without checkpoints MUST remain readable; absent means unverified,
+not corrupt and not verified. Removing the entire checkpoint is indistinguishable
+from a historical artifact without an independently trusted expectation.
+An already parsed JSON array can validate structure but cannot establish the
+digest of the original JSONL serialization. Any transformation of a checkpointed
+file MUST first validate its original bytes, remove the old checkpoint, and
+generate a new one over the final replacement bytes; an unchanged file can
+retain its original checkpoint.
+
+After validating framing and the final checkpoint, this illustrative command
+computes the digest independently:
+
+```bash
+head -n -1 session.jsonl | sha256sum
+```
+
+This assumes GNU coreutils `head` (negative `-n` means all but the last physical
+line) and `sha256sum`, an LF-terminated file, and no shell/text-mode newline
+conversion. It is not a complete verifier: it neither validates the checkpoint
+nor checks the event count. Decompress first when necessary; for a gzip stream,
+`gzip -dc session.jsonl.gz | head -n -1 | sha256sum` hashes the same prefix.
+Use pipeline failure checking (for example Bash `set -o pipefail`) in automation.
+Other languages can use their standard SHA-256 library over the same byte slice;
+no GH-AW import, SDK, or dedicated verification command is required.
+
+#### 3.5.2 Fixed checkpoint test vectors
+
+The [machine-readable fixed vectors](/gh-aw/schemas/session-checkpoint-vectors.json)
+are published with this specification. Decode each JSON `prefix` string once,
+then encode it as UTF-8 without a BOM or extra newline. Those bytes, and only
+those bytes, are the hash input. Append a checkpoint with the recorded digest
+and count using the envelope above, then one LF; `provenance.index` equals the
+count. The checkpoint starts at `byteLength` and is excluded in its entirety.
+
+| Vector | Prefix bytes | Messages | SHA-256 |
+| --- | --- | --- | --- |
+| `empty` | 0 | 0 | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `header-only` | 149 | 1 | `cbb35da31a8a8406a9eef5fb071e776a76e0a9326ec68ecb25919ce8c377c2f9` |
+| `unicode` | 63 | 1 | `979b08a932220e18595a1723aaa95a656ebae775e60a7b64412a5ef0d5270d4f` |
+| `whitespace-crlf` | 58 | 1 | `d4eb4207f2e66b543e32a77e663c64bb5e64ae95f9ab03a49e030b03d4de32a0` |
+
+`header-only` is the exact compact `session.format` line in the vector file
+followed by LF; it pairs with the illustrative checkpoint above. `unicode`
+contains literal UTF-8 `雪 ☃ 😀` and a final LF. `whitespace-crlf` begins with
+one space, contains a space after the first comma and literal backslash-`n`
+inside the string, and ends with CRLF. The last two vectors isolate hashing
+boundaries; they are not complete unified files because they lack the leading
+header. The whitespace vector also deliberately violates compact-writer
+framing. An empty canonical sequence is permitted by T-UAS-004, so its hash is
+defined; a full unified artifact still requires `session.format`, making
+`header-only` the minimum full-file prefix.
+
+#### 3.5.3 Security considerations (Informative)
+
+An embedded checkpoint enables self-contained integrity verification and
+corruption detection. It does not authenticate the producer or independently
+protect against an attacker who can rewrite the artifact and recompute the
+checkpoint. Checkpoint-only changes are not protected by the digest; consumers
+must validate checkpoint fields and counts separately.
+
+This independent GH-AW feature is inspired by the tamper-evident audit mechanisms
+of the OWASP Agent Control Standard (ACS), not an implementation of its Guardian
+audit protocol. It does not claim full ACS Audit or ACS Crypto conformance.
+Future work could independently publish checkpoints through OpenTelemetry to
+a trusted external system such as CAO, providing a stronger tamper-evident
+guarantee. That publication, CAO/Guardian integration, per-message hash chains,
+digital signatures, and external storage are out of scope.
+The runtime uses its standard cryptographic library without new dependencies.
+
 ### 3.6 Generated schemas and local tools (Informative)
 
 The declaration files are the machine-readable signature source.
@@ -691,8 +844,9 @@ Retry diagnostics and arbitrary provider payloads MUST NOT enter compact output.
 
 **T-UAS-077 — Hard output limits.** The serialized compact JSONL MUST contain at
 most **128 records** and **16,384 UTF-8 bytes**, including JSON escaping and one LF
-after each retained record. Each candidate is projected and serialized before
-budget admission. A record that would exceed either limit MUST be omitted whole;
+after each retained record. Each candidate is projected and serialized per
+T-UAS-098 before budget admission. A record that would exceed either limit MUST
+be omitted whole;
 the producer MAY retain a later, smaller record that fits, without reordering.
 When the byte/event limits are reached, the serializer MUST preferentially
 discard low-priority records rather than silently retain only an initial prefix.
@@ -726,9 +880,12 @@ exportable event clock, after transport-budget admission.
 MUST snapshot the nonempty regular file's size, reject a symlink at the file
 path, and inspect no more than the first **67,108,864 bytes** of that snapshot.
 It MUST frame records incrementally without retaining more than **16,384 source
-bytes per line**. An oversized line MUST be discarded through its next LF
-without decoding or parsing its unbounded content; subsequent complete records
-remain eligible. A final unterminated record MAY be decoded only when it reaches
+bytes per line**. An oversized line MUST be skipped through its next LF without
+decoding or parsing its unbounded content. A producer MAY recover bounded
+`workflow.info` metadata by skipping the oversized `githubEvent` object and
+retaining only bounded event identity fields from it. The oversized line still
+counts as truncated, and subsequent complete records remain eligible.
+A final unterminated record MAY be decoded only when it reaches
 the snapshotted file end, not when a scan limit cuts it off. Source growth MUST
 NOT extend the scan. Retained-size records with invalid UTF-8 or JSON, I/O errors,
 missing files, empty files and non-regular files MUST fail explicitly rather than
@@ -912,6 +1069,7 @@ source for opaque fields.
 | `mcp.difc.filtered`, `mcp.guard.blocked` | DIFC and guard-policy diagnostics; no inferred successful tool outcome. |
 | `mcp.tool_call`, `mcp.event` | Structured gateway calls or other gateway log messages. |
 | `mcp.configuration` | Sanitized pre-startup inventory from `mcp-logs/configuration.jsonl`, including detection-phase gateways when present. `servers` retains only `serverName`, recognized `transport`, explicit boolean `required`, and string `tools` filters. An empty inventory or tool filter is preserved; absent settings are not inferred. URLs, container images, commands, arguments, environment, headers, credentials, gateway settings, policies, and unknown fields are omitted before persistence. Registered secrets are additionally redacted by the session artifact writer. This records configuration, not successful connections or available tools. |
+| `mcp.inventory` | Post-initialization gateway discovery for the matching run and attempt. Retains server names, reported versions and logical gateway references, availability, and listed tool names only. An unavailable or potentially paginated list does not imply tools are absent. Native agent starts may also carry bounded `availableTools`; repeated native lists can expose changes without relying on tool invocations. |
 | `connector.azure_token_broker` | Timestamped, allowlisted broker lifecycle, cache, renewal, assertion, and exchange observations from `azure_token_broker.jsonl`, with `connector` provenance and `agent` or `safe-output` phase. Payloads contain only the fixed event name; tokens, assertions, identities, scopes, endpoints, error details, and other fields are excluded. `broker.audit.truncated` indicates a per-broker event limit or aggregate size limit. Evidence is best-effort; missing evidence does not establish that no exchange occurred. |
 | `firewall.http_access` | AWF network audit observations, including operational entries without a host. |
 | `firewall.token_usage`, `firewall.model_routing`, `firewall.upstream_error`, `firewall.steering`, `firewall.event` | API proxy accounting, essential AWF model-routing selection/request records, identifier-only upstream error responses (T-UAS-082), token/time steering, tracker and other firewall messages. |
@@ -2435,6 +2593,8 @@ evidence; compilation alone is not a conformance claim.
 | T-UAS-049, T-UAS-050 | Hostile HTML/fences, mask values, oversized display, partial parse boundary | Safe/redacted publication, explicit truncation, canonical source remains unchanged. |
 | T-UAS-051, T-UAS-052, T-UAS-053 | Conformance report and isolated test harness | Applicable IDs covered; structural/round-trip/purity assertions; no real production I/O. |
 | T-UAS-054–T-UAS-064 | Six engine adapters; interleaved agent/MCPG/AWF/GitHub API/OTel sources; downstream snapshots/results; leading numeric format version; timestamp units, ties, regressions, and nanoseconds; malformed/missing logs; read/write failure; escaped secrets and symlinks | Complete compact `aw_session.jsonl`, pinned format header, provenance and payload preservation, deterministic source-preserving interleaving, unanchored tail, explicit coverage, safe atomic persistence, existing accounting unchanged. |
+| T-UAS-095–T-UAS-097 | Fixed byte vectors; deterministic serialization and independent GNU digests; modified, removed, inserted, and reordered records; whitespace, LF/CRLF, Unicode and UTF-8 errors; empty sequences; malformed checkpoints, wrong counts and versions; trailing content; gzip round trips; historical files; declared engine assembly | One final checkpoint after redaction and grading; exact uncompressed prefix digest and message count; valid/invalid/absent states; malformed or mismatched files rejected; historical files readable; checkpoint excluded from activity, compact telemetry, and all graders. |
+| T-UAS-098 | Nested objects, integer-like keys, supplementary Unicode keys, arrays, escapes, finite and non-finite numbers, and lone surrogates | RFC 8785 bytes for newly written session records; stable digest regardless of insertion order; invalid JSON values are rejected. |
 | T-UAS-065–T-UAS-066 | Unified file through both publication sinks and the conversation renderer; colliding source IDs; overlapping accounting; hostile/secret text; exhausted summary budget | Known runtime types remain visible, scopes and accounting remain independent, private prompts/payloads stay omitted, output is bounded and safely redacted, source artifact remains intact. |
 | T-UAS-067 | Repeated native/canonical/detector error observations, live timeout evidence, final-zero and missing exits, malformed or duplicate aggregate records, quoted errors and tool failures | One deterministic `agent.execution` record with distinct native codes/types, stable categories, observed exit precedence, unchanged error evidence, and matching JS/Go reader validation. |
 | T-UAS-068 | Goose stream messages/deltas, tool requests/results, cumulative completion usage, source-second timestamps, malformed records, error-only and partial sessions | Exact supported content and IDs, observed outcomes only, no duplicated snapshots or invented partial results, explicit diagnostics. |
@@ -2977,6 +3137,14 @@ Malformed logs and very large records can exhaust memory or produce misleading s
 Native IDs can collide, timestamps can be out of order, and a trace can contain ambiguous concurrent calls. Exact-ID pairing avoids attributing a failure or output to the wrong tool. Cross-session concatenation requires an external boundary policy; this specification does not invent a wrapper or fabricated session IDs to resolve such ambiguity.
 
 ## 13. Change Log (Informative)
+
+### Version 2.19.0 - Draft (2026-12-05)
+
+- Define the final `session.checkpoint` message, exact uncompressed byte hashing,
+  independent verification, compatibility states, and fixed UTF-8 test vectors.
+- Generate checkpoints after redaction and grader results for newly assembled
+  full artifacts; exclude them from activity, graders, and compact projections.
+- State corruption-detection limits without claiming ACS conformance.
 
 ### Version 2.18.0 - Draft (2026-11-30)
 

@@ -35,13 +35,10 @@ func TestSpec_PublicAPI_LockHash(t *testing.T) {
 // TestSpec_PublicAPI_Export enforces Public API and Inventory and determinism:
 // supplied components and services produce deterministic, valid CycloneDX 1.7.
 func TestSpec_PublicAPI_Export(t *testing.T) {
-	for _, kind := range []string{"sbom", "obom"} {
+	for _, kind := range []string{"sbom"} {
 		t.Run(kind, func(t *testing.T) {
 			in := specInput(kind)
 			state := "declared"
-			if kind == "obom" {
-				state = "observed"
-			}
 			in.Entries = []bom.Entry{
 				{Type: "library", Name: "specified-library", State: state, Kind: kind},
 				{
@@ -96,10 +93,10 @@ func TestSpec_PublicAPI_Export(t *testing.T) {
 
 // TestSpec_PublicAPI_ExportKind enforces the Input type's documented kind set.
 func TestSpec_PublicAPI_ExportKind(t *testing.T) {
-	for _, kind := range []string{"", "unsupported"} {
+	for _, kind := range []string{"", "unsupported", "obom"} {
 		t.Run("invalid kind="+kind, func(t *testing.T) {
 			_, err := bom.Export(specInput(kind))
-			assert.Error(t, err, "Input.Kind must be sbom or obom")
+			assert.Error(t, err, "CycloneDX export must be SBOM only")
 		})
 	}
 }
@@ -140,7 +137,7 @@ func TestSpec_PublicAPI_Validate(t *testing.T) {
 // TestSpec_PublicAPI_SerialNumber enforces the documented validated,
 // deterministic UUID v5 serial without prescribing its namespace or value.
 func TestSpec_PublicAPI_SerialNumber(t *testing.T) {
-	for _, kind := range []string{"sbom", "obom"} {
+	for _, kind := range []string{"sbom"} {
 		t.Run(kind, func(t *testing.T) {
 			data, err := bom.Export(specInput(kind))
 			require.NoError(t, err, "the serial-number fixture should export")
@@ -181,7 +178,6 @@ func TestSpec_PublicAPI_CheckBinding(t *testing.T) {
 		{name: "matching SBOM", kind: "sbom", lock: lock, workflowHash: workflowHash},
 		{name: "different lock bytes", kind: "sbom", lock: []byte("specified workflow lock"), workflowHash: workflowHash, wantErr: true},
 		{name: "different workflow hash", kind: "sbom", lock: lock, workflowHash: strings.Repeat("b", 64), wantErr: true},
-		{name: "OBOM with matching evidence", kind: "obom", lock: lock, workflowHash: workflowHash, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -193,50 +189,6 @@ func TestSpec_PublicAPI_CheckBinding(t *testing.T) {
 				return
 			}
 			require.NoError(t, err, "CheckBinding should accept matching SBOM evidence")
-		})
-	}
-}
-
-// TestSpec_DesignDecision_MissingLockEvidence enforces Inventory and
-// determinism: an OBOM without a lock digest needs a Missing explanation and
-// cannot pass binding validation.
-func TestSpec_DesignDecision_MissingLockEvidence(t *testing.T) {
-	tests := []struct {
-		name    string
-		missing []string
-		wantErr bool
-	}{
-		{name: "unexplained missing lock", wantErr: true},
-		{name: "explained missing lock", missing: []string{"Lock evidence was not supplied."}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			in := specInput("obom")
-			in.LockSHA256 = ""
-			in.Missing = tt.missing
-			data, err := bom.Export(in)
-			if tt.wantErr {
-				assert.Error(t, err, "an OBOM with no lock digest requires a missing-evidence explanation")
-				return
-			}
-			require.NoError(t, err, "an explained missing lock should permit OBOM export")
-			require.NoError(t, bom.Validate(data), "an OBOM with explained missing evidence should remain valid")
-			var document struct {
-				Metadata struct {
-					Properties []struct {
-						Name  string `json:"name"`
-						Value string `json:"value"`
-					} `json:"properties"`
-				} `json:"metadata"`
-			}
-			require.NoError(t, json.Unmarshal(data, &document), "the exported OBOM should decode")
-			assert.Contains(t, document.Metadata.Properties, struct {
-				Name  string `json:"name"`
-				Value string `json:"value"`
-			}{Name: "gh-aw:missing", Value: tt.missing[0]},
-				"the supplied missing-evidence explanation should be preserved")
-			assert.Error(t, bom.CheckBinding(data, []byte("specified workflow lock\n"), in.WorkflowHash),
-				"an OBOM without a lock digest cannot pass CheckBinding")
 		})
 	}
 }

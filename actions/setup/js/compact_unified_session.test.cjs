@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const fs = require("node:fs");
 const path = require("node:path");
+const { createHash } = require("node:crypto");
 const { collectUnifiedSession } = require("./unified_session.cjs");
+const { serializeSessionArtifact } = require("./session_artifact.cjs");
 const { normalizeUnifiedSessionEvent } = require("./unified_session_payload.cjs");
 const {
   compactUnifiedSession,
@@ -434,6 +436,67 @@ describe("bounded compact session file reader", () => {
     fs.rmSync(directory, { recursive: true, force: true });
   });
 
+  it("verifies the source checkpoint before projecting and keeps checkpoint-free files compatible", () => {
+    const activity = [event("session.format", { version: 1 }), event("usage.report", { aic: 2 })];
+    fs.writeFileSync(file, serializeSessionArtifact(activity, [], { checkpoint: true }));
+    expect(parse(readCompactUnifiedSession(file))).toEqual(activity);
+
+    fs.writeFileSync(file, serializeSessionArtifact(activity, [], { checkpoint: true }).replace('"aic":2', '"aic":3'));
+    expect(() => readCompactUnifiedSession(file)).toThrow("Session checkpoint integrity mismatch");
+
+    fs.writeFileSync(file, activity.map(JSON.stringify).join("\n") + "\n");
+    expect(parse(readCompactUnifiedSession(file))).toEqual(activity);
+    const footer = {
+      ...event("session.checkpoint", {}),
+      provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 2 },
+    };
+    expect(parse({ session: compactUnifiedSession([footer]).session })).toEqual([]);
+    const legacy = { ...event("session.checkpoint", { step_type: "checkpoint", step_index: 1 }), provenance: { component: "agent", phase: "agent", path: "agent-stdio.log", index: 0 } };
+    expect(parse(compactUnifiedSession([legacy])).map(item => item.type)).toEqual(["agy.checkpoint"]);
+
+    const header = { ...event("session.format", { version: 1 }), provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 0 } };
+    const prefix = `${JSON.stringify(header)}\n${JSON.stringify(legacy)}\n`;
+    const digest = createHash("sha256").update(prefix).digest("hex");
+    const nativeFooter = {
+      type: "session.checkpoint",
+      data: { algorithm: "sha256", digest, eventCount: 2, version: 1 },
+      provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 2 },
+    };
+    fs.writeFileSync(file, `${prefix}${JSON.stringify(nativeFooter)}\n`);
+    expect(parse(readCompactUnifiedSession(file)).map(item => item.type)).toEqual(["session.format", "agy.checkpoint"]);
+
+    fs.writeFileSync(file, `${JSON.stringify(header)}\n${JSON.stringify(legacy)}\n`);
+    expect(parse(readCompactUnifiedSession(file)).map(item => item.type)).toEqual(["session.format", "agy.checkpoint"]);
+  });
+
+  it("verifies bytes beyond the projection scan limit", () => {
+    const header = Buffer.from('{"type":"session.format","data":{"version":1}}\n');
+    const fillerSize = MAX_SOURCE_SCAN_BYTES + 1024;
+    const zeros = Buffer.alloc(64 * 1024);
+    const hash = createHash("sha256").update(header);
+    for (let remaining = fillerSize; remaining > 0; remaining -= zeros.length) hash.update(zeros.subarray(0, Math.min(remaining, zeros.length)));
+    hash.update("\n");
+    const eventCount = 2;
+    const footer = Buffer.from(
+      JSON.stringify({
+        type: "session.checkpoint",
+        data: { algorithm: "sha256", digest: hash.digest("hex"), eventCount, version: 1 },
+        provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: eventCount },
+      }) + "\n"
+    );
+    const fd = fs.openSync(file, "w");
+    try {
+      fs.writeSync(fd, header, 0, header.length, 0);
+      fs.ftruncateSync(fd, header.length + fillerSize + 1 + footer.length);
+      fs.writeSync(fd, Buffer.from("\n"), 0, 1, header.length + fillerSize);
+      fs.writeSync(fd, footer, 0, footer.length, header.length + fillerSize + 1);
+      fs.writeSync(fd, Buffer.from([1]), 0, 1, MAX_SOURCE_SCAN_BYTES + 1);
+    } finally {
+      fs.closeSync(fd);
+    }
+    expect(() => readCompactUnifiedSession(file)).toThrow("Session checkpoint integrity mismatch");
+  });
+
   it("preserves retry and final execution metadata with three evaluations of 100 errored questions", () => {
     const decisions = Array.from({ length: 3 }, (_, index) => ({
       proposedAttempt: index + 1,
@@ -498,7 +561,7 @@ describe("bounded compact session file reader", () => {
     expect(fs.readFileSync(file)).toEqual(original);
   });
 
-  it("recovers workflow metadata from an oversized batched webhook record", () => {
+  it.each(["legacy", "canonical"])("recovers workflow metadata from an oversized %s batched webhook record", encoding => {
     const workflowInfo = normalizeUnifiedSessionEvent({
       type: "workflow.info",
       data: {
@@ -523,7 +586,7 @@ describe("bounded compact session file reader", () => {
         },
       },
     });
-    const sourceLine = `${JSON.stringify(workflowInfo)}\n`;
+    const sourceLine = encoding === "canonical" ? serializeSessionArtifact([workflowInfo], [], { secretValues: [] }) : `${JSON.stringify(workflowInfo)}\n`;
     expect(Buffer.byteLength(sourceLine)).toBeGreaterThan(MAX_SOURCE_LINE_BYTES);
     fs.writeFileSync(file, sourceLine);
 
@@ -542,6 +605,7 @@ describe("bounded compact session file reader", () => {
     ]);
     expect(result.oversizedLines).toBe(1);
     expect(result.truncated).toBe(true);
+    expect(result.session).toBe('{"data":{"engineId":"copilot","githubEvent":{"action":"opened","name":"issues"},"runAttempt":"2","runId":"123456","triggerType":"issues"},"type":"workflow.info"}\n');
   });
 
   it("accepts a record at the byte limit and skips the one-byte overflow", () => {

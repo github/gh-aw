@@ -339,6 +339,7 @@ for (const type of interpretedTestTypes) {
       ...(type === "harness.decision" ? {proposedAttempt:1, outcome:"deny", questions:[{question:1, outcome:"deny"}], latencyMs:0, timestamp:0, avoidedInvocation:true} : {}),
       ...(type === "engine.retry" ? {attempt:1, maxRetries:3, backoffMs:0} : {}),
       ...(type === "mcp.configuration" ? {servers:[]} : type === "model.inventory" ? {endpoints:[]} : {}),
+      ...(type === "mcp.inventory" ? {runId:"1", runAttempt:"1", servers:[]} : {}),
       engineId:"aider", content:"INJECTED", toolCallId:"injected", agentMetrics:{injected:{totalNanoAiu:999}},
     },
   });

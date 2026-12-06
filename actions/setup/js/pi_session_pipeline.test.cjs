@@ -64,7 +64,9 @@ describe("Pi native-to-unified artifact pipeline", () => {
     expect(messages.find(event => event.type === "tool.execution_start").data.input).toEqual({ command: "printf sanitized" });
     expect(messages.find(event => event.agentId)?.agentId).toBe("legacy:pi:sanitized-reader:1");
     const bytes = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
-    expect(validateSession(bytes)).toBe(unified.length);
+    const persisted = readEvents(path.join(root, "usage/aw_session.jsonl"));
+    expect(persisted.at(-1)?.type).toBe("session.checkpoint");
+    expect(validateSession(bytes)).toBe(persisted.length);
     expect(readEvents(path.join(root, "agent-session.jsonl"))).toEqual(original);
     writeUnifiedSession({ rootDir: root, engine: "pi", warn: vi.fn() });
     expect(fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8")).toBe(bytes);
@@ -178,7 +180,9 @@ describe("Pi native-to-unified artifact pipeline", () => {
     expect(compactUnifiedSession(published).session).not.toContain('"type":"context.coverage"');
     expect(published.find(event => event.type === "tool.execution_start").data).toMatchObject({ conversationId: "sanitized-session", input: { command: "printf sanitized" } });
     expect(published.find(event => event.type === "tool.execution_start").data).not.toHaveProperty("contextActionKind");
-    expect(validateSession(fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8"))).toBe(published.length);
+    const persisted = readEvents(path.join(root, "usage/aw_session.jsonl"));
+    expect(persisted.at(-1)?.type).toBe("session.checkpoint");
+    expect(validateSession(fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8"))).toBe(persisted.length);
 
     fs.appendFileSync(path.join(root, "agent-session.jsonl"), '{"type":\n');
     expect(writeUnifiedSession({ rootDir: root, engine: "pi", warn: vi.fn() }).some(event => event.type === "context.coverage")).toBe(false);
@@ -320,7 +324,9 @@ describe("Pi native-to-unified artifact pipeline", () => {
 
     const unified = writeUnifiedSession({ rootDir: root, engine: "pi", warn: vi.fn() });
     const file = path.join(root, "usage/aw_session.jsonl");
-    expect(readEvents(file)).toEqual(unified);
+    const persisted = readEvents(file);
+    expect(persisted.at(-1)?.type).toBe("session.checkpoint");
+    expect(persisted.slice(0, -1)).toEqual(unified);
     const agent = unified.filter(event => event.provenance?.path === "agent-session.jsonl" && event.type !== "agent.execution");
     expect(agent.map(event => event.type)).toEqual(parsed.map(event => event.type));
     expect(agent.map(event => event.data)).toEqual(parsed.map(event => normalizeUnifiedSessionEvent(event).data));

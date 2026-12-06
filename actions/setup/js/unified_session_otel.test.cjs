@@ -6,6 +6,7 @@ import { collectUnifiedSession, writeUnifiedSession } from "./unified_session.cj
 import { normalizeOtelEvents } from "./unified_session_otel.cjs";
 import { validateSession } from "./scripts/validate_session.cjs";
 import { generatePlainTextSummary } from "./log_parser_shared.cjs";
+import { inspectSessionCheckpoint } from "./session_artifact.cjs";
 
 const traceId = "0123456789abcdef0123456789abcdef";
 const spanId = "0123456789abcdef";
@@ -116,7 +117,11 @@ describe("Unified OTel observations", () => {
     expect(events.filter(event => event.provenance.component === "otel")).toHaveLength(6);
     expect(events.at(-1).data.sources.filter(source => source.component === "otel")).toEqual([{ component: "otel", phase: "agent", path: "otel.jsonl", events: 6, timestampUnit: "nanoseconds" }]);
     const content = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
-    expect(validateSession(content)).toBe(events.length);
+    const records = content.trimEnd().split("\n").map(JSON.parse);
+    expect(records.slice(0, -1)).toEqual(JSON.parse(JSON.stringify(events)));
+    expect(records.at(-1)).toMatchObject({ type: "session.checkpoint", data: { eventCount: events.length }, provenance: { component: "collector" } });
+    expect(inspectSessionCheckpoint(content).status).toBe("valid");
+    expect(validateSession(content)).toBe(records.length);
     expect(content).toContain("first line\\nsecond line");
     expect(writeUnifiedSession({ rootDir: root })).toEqual(events);
     const summary = generatePlainTextSummary(events);

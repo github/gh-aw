@@ -841,7 +841,7 @@ describe("start_mcp_gateway logging", () => {
     const end = source.indexOf("\n    } else {", start);
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
     const runSuccessBlock = new AsyncFunction(
-      "{ nowMs, printTiming, waitForSafeOutputsReadiness, core, writeGatewayStartupMarker, recordGatewayContainerEvidence }",
+      "{ nowMs, printTiming, waitForSafeOutputsReadiness, core, writeGatewayStartupMarker, recordGatewayContainerEvidence, recordGatewayInventory }",
       `const succeeded = true, healthCheckStart = 10, gatewayStartupStartedAt = 0;
        const configObj = {}, gatewayPort = 8080, agentId = "test", healthRetryConfig = {}, gatewayStartupMarker = "marker", logDir = "fixture/mcp-logs";
        ${source.slice(start, end)}
@@ -856,6 +856,7 @@ describe("start_mcp_gateway logging", () => {
     });
     const marker = vi.fn();
     const record = vi.fn();
+    const inventory = vi.fn();
     const result = runSuccessBlock({
       nowMs: () => clock,
       printTiming: (startMs, label) => timings.push([label, clock - startMs]),
@@ -863,16 +864,19 @@ describe("start_mcp_gateway logging", () => {
       core: { info: vi.fn() },
       writeGatewayStartupMarker: marker,
       recordGatewayContainerEvidence: record,
+      recordGatewayInventory: inventory,
     });
     if (fails) {
       const rejection = expect(result).rejects.toBe(failure);
       await rejection;
       expect(marker).not.toHaveBeenCalled();
       expect(record).not.toHaveBeenCalled();
+      expect(inventory).not.toHaveBeenCalled();
     } else {
       await result;
       expect(marker).toHaveBeenCalledWith("marker");
       expect(record).toHaveBeenCalledWith("fixture/mcp-logs");
+      expect(inventory).toHaveBeenCalledWith({}, 8080, "test", "fixture/mcp-logs", undefined);
     }
     expect(timings).toEqual([
       ["Health check wait", 20],
