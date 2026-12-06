@@ -1,6 +1,17 @@
 import { ASTUtils, ESLintUtils, TSESLint, TSESTree } from "@typescript-eslint/utils";
+import ts from "typescript";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
+
+// Each pair identifies a known single-occurrence pattern in a method's result.
+const firstOccurrenceAllowList = [{ method: "toISOString", pattern: "T" }];
+
+function isDefinitelyNonString(type: ts.Type): boolean {
+  if (type.isUnion()) return type.types.every(isDefinitelyNonString);
+  if (type.isIntersection()) return false;
+  if (type.flags & ts.TypeFlags.Object) return type.getSymbol()?.getName() !== "String";
+  return !!(type.flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.BigIntLike | ts.TypeFlags.ESSymbolLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void | ts.TypeFlags.NonPrimitive));
+}
 
 function stringValue(node: TSESTree.Node): string | null {
   return node.type === "Literal" && typeof node.value === "string" ? node.value : node.type === "TemplateLiteral" && node.expressions.length === 0 ? node.quasis[0].value.cooked : null;
@@ -49,15 +60,21 @@ export const noSingleCharStringReplaceRule = createRule({
           return;
         }
         const receiver = callee.object;
+        const services = sourceCode.parserServices;
+        const receiverType = services?.program && services.esTreeNodeToTSNodeMap ? services.program.getTypeChecker().getTypeAtLocation(services.esTreeNodeToTSNodeMap.get(receiver)) : null;
+        if (receiverType && isDefinitelyNonString(receiverType)) return;
         if (
-          value === "T" &&
-          receiver.type === "CallExpression" &&
-          receiver.callee.type === "MemberExpression" &&
-          !receiver.callee.computed &&
-          receiver.callee.property.type === "Identifier" &&
-          receiver.callee.property.name === "toISOString"
-        ) {
+          !(receiverType && receiverType.flags & ts.TypeFlags.StringLike) &&
+          receiver.type !== "Identifier" &&
+          !(receiver.type === "Literal" && typeof receiver.value === "string") &&
+          receiver.type !== "TemplateLiteral" &&
+          receiver.type !== "CallExpression" &&
+          receiver.type !== "MemberExpression"
+        )
           return;
+        if (receiver.type === "CallExpression" && receiver.callee.type === "MemberExpression" && !receiver.callee.computed && receiver.callee.property.type === "Identifier") {
+          const method = receiver.callee.property.name;
+          if (firstOccurrenceAllowList.some(entry => entry.pattern === value && entry.method === method)) return;
         }
         const replacement = node.arguments[1];
         const matchesPattern = (expr: TSESTree.Node) => patternValue(expr) === value;
