@@ -23,6 +23,8 @@ engine:
 model: copilot/gpt-5.6-sol
 strict: false
 
+features:
+  system-prompt: lazy
 ---
 
 # Example: Properly Provisioned Permissions

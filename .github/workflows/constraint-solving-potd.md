@@ -35,6 +35,7 @@ safe-outputs:
     close-older-discussions: true
     expires: 7d
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: discussion-created

@@ -46,6 +46,7 @@ safe-outputs:
     run-success: "⚒️ Masterpiece complete! [{workflow_name}]({run_url}) has crafted your workflow. May it serve you well! 🎖️"
     run-failure: "🛠️ Forge cooling down! [{workflow_name}]({run_url}) {status}. The anvil awaits another attempt..."
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: workflow_file_generated

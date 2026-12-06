@@ -74,6 +74,7 @@ timeout-minutes: 20
 tools:
   cli-proxy: true
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 experiments:
   nlp_prompt_style:

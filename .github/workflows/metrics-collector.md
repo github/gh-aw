@@ -221,6 +221,8 @@ timeout-minutes: 30
 safe-outputs:
   noop:
 
+features:
+  system-prompt: lazy
 ---
 
 {{#runtime-import? .github/shared-instructions.md}}

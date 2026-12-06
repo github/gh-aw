@@ -354,6 +354,7 @@ steps:
         core.info(`Failed runs in payload: ${payload.failed_run_ids.length}`);
         core.info(`Existing tracking issues in payload: ${existingTrackingIssues.length}`);
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: failures_investigated

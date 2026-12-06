@@ -62,6 +62,7 @@ safe-outputs:
 
 timeout-minutes: 30
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: experiments_analyzed

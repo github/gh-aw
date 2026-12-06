@@ -24,7 +24,13 @@ describe("create_prompt", () => {
     core.setOutput.mockReset();
   });
 
-  it.each(["eager", "lazy", "", "compact"])("uses the resolved mode with an unchanged prompt config (%j)", async mode => {
+  it.each([
+    ["eager", "pi-bare-awf-docker"],
+    ["lazy", "pi-bare-awf-docker"],
+    ["lazy", "awf-docker-files"],
+    ["", "pi-bare-awf-docker"],
+    ["compact", "pi-bare-awf-docker"],
+  ])("uses the resolved mode with an unchanged prompt config (%j, %s)", async (mode, isolation) => {
     const setupRoot = path.join(tempDir, "gh-aw");
     fs.mkdirSync(setupRoot);
     fs.cpSync(path.join(__dirname, "../md"), path.join(setupRoot, "prompts"), { recursive: true });
@@ -39,7 +45,7 @@ describe("create_prompt", () => {
       GH_AW_PROMPT_CONTENT_0000: "Say hello.\n",
       GH_AW_SYSTEM_PROMPT_FEATURES: Buffer.from("{}").toString("base64"),
       GH_AW_SYSTEM_PROMPT_MODE: mode,
-      GH_AW_SYSTEM_PROMPT_ISOLATION: "pi-bare-awf-docker",
+      GH_AW_SYSTEM_PROMPT_ISOLATION: isolation,
     });
     const stage = file => (String(file).startsWith("/tmp/gh-aw/") ? path.join(setupRoot, String(file).slice("/tmp/gh-aw/".length)) : file);
     for (const method of ["mkdirSync", "writeFileSync", "readFileSync", "lstatSync"]) {

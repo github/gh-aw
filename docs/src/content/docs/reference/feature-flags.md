@@ -15,7 +15,7 @@ features:
 
 ## System Prompt Mode (`features.system-prompt`)
 
-Choose `eager` to include detailed AW guidance in the system prompt, or `lazy` to include a compact routing table and register detailed guidance as native skills. Eager is the default. To select a mode at run time, compile once with an Actions expression:
+Choose `eager` to include detailed AW guidance in the system prompt, or `lazy` to include a compact routing table and load detailed guidance on demand. Pi registers native skills; Copilot (CLI and SDK), Claude, and Codex receive explicit paths to the same immutable skill files. Eager is the default. To select a mode at run time, compile once with an Actions expression:
 
 ```yaml wrap
 engine:
@@ -27,7 +27,7 @@ features:
 
 Set `AW_SYSTEM_PROMPT_MODE` to `lazy` for the experimental runs. After the initial compilation, changing the variable does not change the lock file. Invalid literals fail compilation; an expression that resolves to anything other than `eager` or `lazy` fails setup.
 
-Lazy is experimental and currently limited to the pinned bare Pi CLI with standard Docker AWF settings and XPIA enabled. Custom setup, engine extensions, skill or agent imports, and custom mounts are unsupported. Setup stops rather than running with unverified isolation. Workflows that omit the feature still use the legacy eager assembly path.
+Lazy is experimental and requires standard Docker AWF settings and XPIA enabled. Pi requires the pinned bare CLI without custom setup, engine extensions, or skill or agent imports. Copilot, Claude, and Codex use the managed default engine version with file-reading tools enabled; existing workflow setup and imports are retained. Custom engine commands, configurations, drivers, arguments, environment overrides, durable sessions, MCP scripts, and custom sandbox or MCP mounts are unsupported. Setup stops rather than running with unverified isolation. Workflows that omit the feature still use the legacy eager assembly path.
 
 ### Rendering and isolation
 
@@ -37,7 +37,7 @@ For new instructions, add a packaged Markdown template under `actions/setup/md/`
 
 The lazy prompt puts the XPIA trust boundary first. For workflows with GitHub context, it includes validated run identity and triggering-item facts. The routing table names the configured read and write transports, comment operation, and available completion and blocker signals. It includes the runner scratch path and, when enabled, the comment-memory path pattern. Detailed instructions and checkout paths stay in the skills.
 
-Activation hands the generated files to the agent job and passes the SHA-256 manifest digest separately as a job output. Trusted setup verifies and moves the bundle outside the checkout and agent-writable staging area. Before Pi starts, setup rejects writable mounts, aliases and replaceable mount ancestors, then passes explicit `--skill` paths with ambient discovery disabled. Trusted cleanup verifies the digest and file inventory after execution. The generated source directory is outside Git and agent artifact collection roots; this does not prevent an agent from transcribing content it can read.
+Activation hands the generated files to the agent job and passes the SHA-256 manifest digest separately as a job output. Trusted setup verifies and moves the bundle outside the checkout and agent-writable staging area. Before execution, setup rejects writable mounts, aliases and replaceable mount ancestors. Pi receives explicit `--skill` paths with ambient discovery disabled. Copilot, Claude, and Codex read the exact absolute paths named in the routing table through a read-only `/gh-aw-runtime` alias, independent of runner temp paths; sandbox preflight verifies that their combined task prompt starts with the trusted routing policy. Copilot SDK grants reads of verified skill files without granting writes or access to neighboring files. Trusted cleanup verifies the digest and file inventory after execution. The generated source directory is outside Git and agent artifact collection roots; this does not prevent an agent from transcribing content it can read.
 
 Actions step debug logging (`ACTIONS_STEP_DEBUG=true`) includes `system_prompt` diagnostics for the runtime renderer: the resolved mode, aggregate counts, and fixed failure categories. These diagnostics omit rendered text, environment and event values, configured names, paths, and content fingerprints. For the local renderer, set `NODE_DEBUG=gh-aw-system-prompt` to enable the same render diagnostics on stderr.
 

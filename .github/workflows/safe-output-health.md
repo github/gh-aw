@@ -43,6 +43,8 @@ steps:
       script: |
         const { checkCadence } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/safe_output_health_cadence.cjs`);
         await checkCadence({ github, context, core });
+features:
+  system-prompt: lazy
 ---
 
 # Safe Output Health Monitor

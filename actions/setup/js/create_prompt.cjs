@@ -12,7 +12,7 @@ const { createLiteralValues, literalFileKey, writeLiteralState } = require("./pr
 const { bindAuthorExpressions } = require("./author_prompt.cjs");
 const { removeDocumentFrontmatter, transformMarkdownContent } = require("./markdown_metadata.cjs");
 const { renderSystemPrompt, resolveMode } = require("./system_prompt.cjs");
-const { writeBundle, HANDOFF_DIR, ISOLATION, recordSystemPrompt } = require("./system_prompt_skills.cjs");
+const { writeBundle, HANDOFF_DIR, ISOLATION, FILE_ISOLATION, FILE_RUNTIME_DIR, recordSystemPrompt } = require("./system_prompt_skills.cjs");
 const LEDGER_REPLAY_PROMPT = "/tmp/gh-aw/ledgers/replay-prompt.txt";
 
 /**
@@ -265,9 +265,9 @@ async function main(core) {
     const debug = (/** @type {string} */ message) => core.debug(message);
     const mode = featureData === undefined ? undefined : resolveMode(process.env.GH_AW_SYSTEM_PROMPT_MODE ?? "", debug);
     if (mode !== undefined && featureData !== undefined) {
-      if (mode === "lazy" && process.env.GH_AW_SYSTEM_PROMPT_ISOLATION !== ISOLATION) {
+      if (mode === "lazy" && ![ISOLATION, FILE_ISOLATION].includes(process.env.GH_AW_SYSTEM_PROMPT_ISOLATION ?? "")) {
         debug('system_prompt: {"event":"render_failed","mode":"lazy","reason":"unsupported_isolation"}');
-        throw new Error("Lazy system prompts require managed bare Pi with the standard AWF Docker sandbox");
+        throw new Error(`${ERR_CONFIG}: Lazy system prompts require a supported managed engine with the standard AWF Docker sandbox`);
       }
       let features;
       try {
@@ -276,7 +276,8 @@ async function main(core) {
         debug('system_prompt: {"event":"render_failed","reason":"invalid_feature_json"}');
         throw new Error(`${ERR_PARSE}: Cannot decode AW system prompt features as JSON`, { cause });
       }
-      const rendered = renderSystemPrompt(features, process.env, { mode, promptsDir, payload, debug });
+      const skillRoot = mode === "lazy" && process.env.GH_AW_SYSTEM_PROMPT_ISOLATION === FILE_ISOLATION ? path.join(FILE_RUNTIME_DIR, "skills") : undefined;
+      const rendered = renderSystemPrompt(features, process.env, { mode, promptsDir, skillRoot, payload, debug });
       if (rendered.unresolved.length) throw new Error(`Unresolved AW system template variables (${rendered.unresolved.length}); check packaged prompt resources`);
       if (mode === "lazy") core.setOutput("system_prompt_manifest_sha256", writeBundle(HANDOFF_DIR, rendered));
       // Never re-evaluate system content as author macros or inline skills.

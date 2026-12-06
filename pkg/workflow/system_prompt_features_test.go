@@ -67,6 +67,61 @@ Say hello.
 	assert.Equal(t, 1, strings.Count(lock, mode))
 }
 
+func TestCompileFileBasedLazySystemPrompt(t *testing.T) {
+	for _, engine := range []string{"copilot", "claude", "codex"} {
+		t.Run(engine, func(t *testing.T) {
+			workflowPath := setupBareInlineSkillRepo(t, "lazy-"+engine, `---
+on: workflow_dispatch
+permissions:
+  contents: read
+engine:
+  id: `+engine+`
+features:
+  system-prompt: lazy
+tools:
+  bash: true
+  cli-proxy: false
+---
+
+Say hello.
+`)
+			lock, _ := compileBareInlineSkillWorkflow(t, workflowPath)
+			assert.Contains(t, lock, "awf-docker-files")
+			assert.Contains(t, lock, `system_prompt_skills.cjs" verify-execution || exit $?`)
+			assert.Contains(t, lock, ":/gh-aw-runtime:ro")
+			assert.Contains(t, lock, `system_prompt_skills.cjs" install`)
+			assert.Contains(t, lock, `system_prompt_skills.cjs" verify-clean`)
+			assert.Contains(t, lock, systemPromptManifestDigest)
+		})
+	}
+}
+
+func TestFileBasedLazySystemPromptRejectsUnmanagedExecution(t *testing.T) {
+	base := func() *WorkflowData {
+		return &WorkflowData{
+			EngineConfig:  &EngineConfig{ID: "copilot"},
+			SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
+		}
+	}
+	require.True(t, lazySystemPromptSupported(base()))
+	for name, mutate := range map[string]func(*WorkflowData){
+		"custom command": func(d *WorkflowData) { d.EngineConfig.Command = "custom" },
+		"custom harness": func(d *WorkflowData) { d.EngineConfig.HarnessScript = "custom.cjs" },
+		"custom driver":  func(d *WorkflowData) { d.EngineConfig.Driver = "custom.cjs" },
+		"no file tools":  func(d *WorkflowData) { d.BashDisabled = true },
+		"other engine":   func(d *WorkflowData) { d.EngineConfig.ID = "gemini" },
+		"custom mount": func(d *WorkflowData) {
+			d.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{Mounts: []string{"/runner:/runner:rw"}}}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := base()
+			mutate(data)
+			assert.False(t, lazySystemPromptSupported(data))
+		})
+	}
+}
+
 func TestSystemPromptSafeOutputsExcludeDownstreamHandler(t *testing.T) {
 	config := &SafeOutputsConfig{ReportIncomplete: &ReportIncompleteConfig{}}
 	projection := systemPromptSafeOutputs(&WorkflowData{SafeOutputs: config})

@@ -88,6 +88,8 @@ steps:
       echo "✅ Quality metrics collected → /tmp/gh-aw/agent/analysis-context.md"
 
 
+features:
+  system-prompt: lazy
 ---
 
 # Repository Quality Improvement Agent

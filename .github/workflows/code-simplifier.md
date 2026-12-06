@@ -149,6 +149,8 @@ evals:
   - id: pr_created_or_noop
     question: Was a pull request created with simplifications, or was noop used when no improvements were needed?
 
+features:
+  system-prompt: lazy
 ---
 
 # Code Simplifier Agent
