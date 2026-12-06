@@ -115,6 +115,14 @@ function findContinuationOutsideBlock(setFailedNode: TSESTree.Statement, ancesto
       }
     }
 
+    // Leaving a try/catch still executes its finally block, including after break.
+    if (ancestor.type === AST_NODE_TYPES.TryStatement && ancestor.finalizer && childNode !== ancestor.finalizer) {
+      const next = ancestor.finalizer.body.find(isExecutableStatement);
+      if (next) {
+        return next;
+      }
+    }
+
     // Loop back-edges: reaching the end of an enclosing loop body may begin the
     // next iteration, so execution can continue even without later siblings.
     const isEnclosingLoopWithBody =
@@ -263,44 +271,51 @@ export const requireReturnAfterCoreSetFailedRule = createRule({
     }
 
     function reportNested(node: TSESTree.Statement, next: TSESTree.Statement, location = "outer-block code"): void {
+      const nodeAncestors = sourceCode.getAncestors(node);
+      const runsInFinally = sourceCode
+        .getAncestors(next)
+        .some(ancestor => ancestor.type === AST_NODE_TYPES.BlockStatement && ancestor.parent?.type === AST_NODE_TYPES.TryStatement && ancestor.parent.finalizer === ancestor && !nodeAncestors.includes(ancestor));
       context.report({
         node,
         messageId: "missingReturnAfterSetFailed",
         data: {
           next: `${location} (${next.type} on line ${next.loc.start.line})`,
-          advice: "Add a return, throw, or process.exit(...) immediately after core.setFailed() to stop execution before this continuation.",
+          advice: runsInFinally
+            ? "No return suggestion is offered because finally still executes after return; preserve required cleanup and guard or move further work out of finally."
+            : "Add a return, throw, or process.exit(...) immediately after core.setFailed() to stop execution before this continuation.",
         },
-        suggest: isInsideFunctionLike(node)
-          ? [
-              {
-                messageId: "addReturn",
-                fix(fixer) {
-                  const directControlBodyContainer = getDirectControlBodyContainer(node);
-                  if (directControlBodyContainer !== null) {
-                    return fixer.replaceText(node, `{ ${sourceCode.getText(node)} return; }`);
-                  }
+        suggest:
+          isInsideFunctionLike(node) && !runsInFinally
+            ? [
+                {
+                  messageId: "addReturn",
+                  fix(fixer) {
+                    const directControlBodyContainer = getDirectControlBodyContainer(node);
+                    if (directControlBodyContainer !== null) {
+                      return fixer.replaceText(node, `{ ${sourceCode.getText(node)} return; }`);
+                    }
 
-                  const nextTokenOrComment = sourceCode.getTokenAfter(node, { includeComments: true });
-                  const hasTrailingCommentOnSameLine =
-                    nextTokenOrComment !== null && (nextTokenOrComment.type === AST_TOKEN_TYPES.Line || nextTokenOrComment.type === AST_TOKEN_TYPES.Block) && nextTokenOrComment.loc.start.line === node.loc.end.line;
-                  if (hasTrailingCommentOnSameLine) {
+                    const nextTokenOrComment = sourceCode.getTokenAfter(node, { includeComments: true });
+                    const hasTrailingCommentOnSameLine =
+                      nextTokenOrComment !== null && (nextTokenOrComment.type === AST_TOKEN_TYPES.Line || nextTokenOrComment.type === AST_TOKEN_TYPES.Block) && nextTokenOrComment.loc.start.line === node.loc.end.line;
+                    if (hasTrailingCommentOnSameLine) {
+                      const line = sourceCode.lines[node.loc.start.line - 1] ?? "";
+                      const indent = /^(\s*)/.exec(line)?.[1] ?? "";
+                      return fixer.insertTextAfter(nextTokenOrComment, `\n${indent}return;`);
+                    }
+
+                    const nextToken = sourceCode.getTokenAfter(node);
+                    if (nextToken && nextToken.loc.start.line === node.loc.end.line) {
+                      // Next token (e.g. closing '}') is on the same line — insert inline
+                      return fixer.insertTextAfter(node, " return;");
+                    }
                     const line = sourceCode.lines[node.loc.start.line - 1] ?? "";
                     const indent = /^(\s*)/.exec(line)?.[1] ?? "";
-                    return fixer.insertTextAfter(nextTokenOrComment, `\n${indent}return;`);
-                  }
-
-                  const nextToken = sourceCode.getTokenAfter(node);
-                  if (nextToken && nextToken.loc.start.line === node.loc.end.line) {
-                    // Next token (e.g. closing '}') is on the same line — insert inline
-                    return fixer.insertTextAfter(node, " return;");
-                  }
-                  const line = sourceCode.lines[node.loc.start.line - 1] ?? "";
-                  const indent = /^(\s*)/.exec(line)?.[1] ?? "";
-                  return fixer.insertTextAfter(node, `\n${indent}return;`);
+                    return fixer.insertTextAfter(node, `\n${indent}return;`);
+                  },
                 },
-              },
-            ]
-          : undefined,
+              ]
+            : undefined,
       });
     }
 

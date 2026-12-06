@@ -219,6 +219,34 @@ describe("require-return-after-core-setfailed", () => {
     });
   });
 
+  it("reports finally continuation after direct and nested breaks without an ineffective return suggestion", () => {
+    ruleTester.run("require-return-after-core-setfailed", requireReturnAfterCoreSetFailedRule, {
+      valid: [`function f() { try { for (;;) { core.setFailed("bad"); break; } } finally { function cleanup() {} ; } }`],
+      invalid: [
+        {
+          code: `function f() { try { for (;;) { core.setFailed("bad"); break; } } finally { publishResults(); } }`,
+          errors: [
+            {
+              message:
+                "core.setFailed() does not stop execution — post-loop code (ExpressionStatement on line 1) still runs in a failed state. No return suggestion is offered because finally still executes after return; preserve required cleanup and guard or move further work out of finally.",
+              suggestions: undefined,
+            },
+          ],
+        },
+        {
+          code: `function f() { try { switch (x) { case 1: if (bad) { core.setFailed("bad"); } break; } } finally { publishResults(); } }`,
+          errors: [
+            {
+              message:
+                "core.setFailed() does not stop execution — post-switch code (ExpressionStatement on line 1) still runs in a failed state. No return suggestion is offered because finally still executes after return; preserve required cleanup and guard or move further work out of finally.",
+              suggestions: undefined,
+            },
+          ],
+        },
+      ],
+    });
+  });
+
   it("invalid: core.setFailed followed by non-control-transfer statement", () => {
     ruleTester.run("require-return-after-core-setfailed", requireReturnAfterCoreSetFailedRule, {
       valid: [],

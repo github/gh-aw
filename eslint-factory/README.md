@@ -773,6 +773,8 @@ Diagnostics identify the continuation statement's kind and line, distinguishing 
 
 When a block ends with `core.setFailed()` followed by a call that may perform cleanup, no return suggestion is offered because it would skip that call. Preserve required cleanup, then return or throw before further work; the diagnostic requires manual review rather than assuming the call is safe to skip.
 
+An enclosing `finally` block also counts as a continuation after a break. No return suggestion is offered for this continuation because `finally` still executes after return; preserve cleanup and guard or move further work out of `finally`.
+
 **Cross-block fall-through:** the rule also flags `core.setFailed(...)` that is the last statement of a nested block when the enclosing block has a subsequent statement that would execute unconditionally after the nested block exits:
 ```js
 // Flagged — doMore() runs after setFailed even though they are in different blocks
