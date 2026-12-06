@@ -726,6 +726,10 @@ Why: the `URL` constructor throws a `TypeError` when given an invalid or relativ
 - `` new URL(`https://${host}/path`) `` — template literal with expressions.
 - `new URL(host + "/x")` — string concatenation containing a variable.
 - `new URL("/path", base)` — dynamic second (base) argument.
+- `new URL(...args)` — spread arguments, which may contain invalid values or no arguments.
+- `new globalThis.URL(urlStr)`, `new global.URL(urlStr)`, and `new window.URL(urlStr)` — unshadowed global-object constructors.
+- `new NodeURL(urlStr)` when `NodeURL` is a named `URL` import or destructured `require` binding from `url` or `node:url`.
+- `new url.URL(urlStr)` for Node URL namespace imports or `require` bindings, including direct `require("url").URL` and aliases of that member.
 - `new URL()` — zero arguments (always throws `TypeError` at runtime).
 
 **Out of scope (not flagged):**
@@ -734,7 +738,7 @@ Why: the `URL` constructor throws a `TypeError` when given an invalid or relativ
 - `new URL("https://github.com" + "/owner/repo")` — concatenation of string literals only.
 - `new URL(import.meta.url)` — `import.meta.url` is always a valid absolute URL in ES modules.
 - `new URL("./relative/path", import.meta.url)` — `import.meta.url` as the base is safe.
-- `function parse(URL, value) { return new URL(value); }` — `URL` shadowed by a local binding is not the global constructor.
+- `function parse(URL, value) { return new URL(value); }` — `URL` shadowed by an unrelated local binding is not the global constructor.
 - Calls already inside a `try` block with a `catch` clause.
 
 **Known limitation — no autofix for `VariableDeclaration`:** when the flagged `new URL(...)` appears as the initializer of a variable declaration (`const u = new URL(urlStr)`), the rule reports the error but emits no autofix suggestion. Wrapping that statement in `try { ... } catch { ... }` would move subsequent uses of `u` outside the `try` block, leaving them referencing an undeclared binding. Only `ExpressionStatement` and `ReturnStatement` positions receive an autofix suggestion.
