@@ -77,6 +77,7 @@ func (c *Compiler) buildInitialWorkflowData(
 		FrontmatterName:            toolsResult.frontmatterName,
 		FrontmatterEmoji:           toolsResult.frontmatterEmoji,
 		FrontmatterYAML:            strings.Join(result.FrontmatterLines, "\n"),
+		ResolvedFrontmatterYAML:    result.ResolvedYAML,
 		ActionPinSourceVersions:    sourceActionPinVersions(result, importsResult.ActionPinSourceVersions),
 		FrontmatterFieldLines:      result.FieldLines,
 		RawMarkdown:                result.Markdown,

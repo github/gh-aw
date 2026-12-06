@@ -277,7 +277,7 @@ func (c *Compiler) processOrderedPromptImports(data *WorkflowData) (userPromptCh
 				continue
 			}
 			source := parser.RemoveConnectorDocumentation(string(rawContent))
-			importedBody, extractErr := parser.ExtractMarkdownContent(source)
+			importedBody, extractErr := parser.ExtractMarkdownBody(source)
 			if extractErr != nil {
 				importedBody = source
 			}

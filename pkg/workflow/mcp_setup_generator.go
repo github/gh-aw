@@ -89,7 +89,9 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, tools map[string]any,
 
 	// Populate dispatch-workflow file mappings before generating config
 	// This ensures workflow_files is available in the config.json
-	populateDispatchWorkflowFiles(workflowData, c.markdownPath)
+	if err := populateDispatchWorkflowFiles(workflowData, c.markdownPath, c.getSharedImportCache()); err != nil {
+		return err
+	}
 
 	// Populate call-workflow file mappings before generating config
 	// This ensures workflow_files is available in the config.json
@@ -136,7 +138,9 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, tools map[string]any,
 	hasAgenticWorkflows := slices.Contains(mcpTools, "agentic-workflows")
 	generateAgenticWorkflowsInstallStep(c, yaml, hasAgenticWorkflows, workflowData)
 
-	generateSafeOutputsSetup(c, yaml, safeOutputConfig, workflowData)
+	if err := generateSafeOutputsSetup(c, yaml, safeOutputConfig, workflowData); err != nil {
+		return err
+	}
 	if err := generateMCPScriptsSetup(yaml, workflowData); err != nil {
 		return fmt.Errorf("failed to generate mcp-scripts setup YAML: %w", err)
 	}
