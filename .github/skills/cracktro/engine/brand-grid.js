@@ -88,7 +88,7 @@
       throughputMax: 180, // brands beyond the budget are reported in notes, never shrunk to fit or skipped silently
       dissolve: 0.9, // scale: grid logos condense into unit squares, outer ring first, over this span
       zoom: 1.8, // scale: pull-back, the squares contract to unit size around the centre
-      fill: 10, // scale: unit squares fill outward in accelerating rings around the centre row of logos
+      fill: 10, // scale: unit squares fill the grid row by row outward from the centre row of logos, each row wiping left to right
       grow: 1.2, // scale: the logo band fills with the remaining unit squares, left to right
       unitsOut: 1.4, // departure: squares clear before the final logos leave
       final: 2.6, // hold of the representative composition before the departure
@@ -911,7 +911,7 @@
       const band = [Math.min(...keepClear.map(r => r[1])), Math.max(...keepClear.map(r => r[3]))];
       const gridIds = [...cur.keys()].filter(id => !keep.has(id));
       // unit slots: largest pitch where every other brand gets a square; outer slots (O) clear of the logo band take
-      // the condensing grid and the ring fill, inner slots (I) clear of the logos' clear space fill last
+      // the condensing grid and the row fill, inner slots (I) clear of the logos' clear space fill last
       const k = keep.size, need = N - k, G = gridIds.length;
       const slots = (p, build) => {
         const cols = Math.floor(C.w / p + EPS), rows = Math.floor(C.h / p + EPS);
@@ -980,7 +980,7 @@
       let ready = 0;
       for (const st of steps) for (const [id, it] of st.items) if (it.kind !== "stay" && cur.has(id)) ready = Math.max(ready, st.t0 + itemEnd(it) + expMin);
       if (ready > t + EPS) push("D", stay(cur), ready - t);
-      // D1 condense (outer ring first), D2 pull-back, D3 ring fill
+      // D1 condense (outer ring first), D2 pull-back, D3 row fill
       const tD = t;
       const dKeys = new Map(gOrder.map(g => [g.id, -Math.hypot((g.cx - centre.x) / C.w, (g.cy - centre.y) / C.h)]));
       const dd = orderDelays(dKeys, T.dissolve, T.stagger);
@@ -1019,13 +1019,19 @@
         const ma = tZ + 0.2 * T.zoom * (n / Math.max(1, gOrder.length - 1));
         addUnit(byId.get(g.id), 0, tD + it.delay + it.dur + 0.005, 0.2, ma, ma + 0.8 * T.zoom, g.cx, g.cy, Math.max(S.s, Math.min(g.r.w, g.r.h) * 0.5), g.slot);
       });
-      // the rest arrive in accelerating rings (the radius grows with time) around the logo band
+      // the rest fill the grid row by row outward from the logo band (above and below together), each row wiping
+      // left to right; rows start ever sooner after one another, so the front is a stepped diagonal that accelerates
       const bulk = queue;
+      const rowOf = sl => Math.round((sl[1] < band[0] ? band[0] - sl[1] : sl[1] - band[1]) / S.p);
+      freeO.sort((a, b) => rowOf(a) - rowOf(b) || a[0] - b[0] || a[1] - b[1]);
       const mo = Math.min(freeO.length, bulk.length);
       const a0 = tZ + 0.35 * T.zoom, a1 = tR + T.fill;
+      const wipe = Math.min(T.grow, (a1 - a0) / 2);
+      const dMax = mo ? rowOf(freeO[mo - 1]) : 0;
       for (let j = 0; j < mo; j++) {
-        const ta = a0 + (a1 - a0) * Math.sqrt((j + 1) / mo);
-        addUnit(bulk[j], 1, ta, grow, ta, ta + grow, 0, 0, S.s * 0.15, freeO[j]);
+        const sl = freeO[j];
+        const ta = a0 + (a1 - wipe - a0) * Math.sqrt(dMax ? rowOf(sl) / dMax : 0) + wipe * clamp((sl[0] - cx0) / C.w, 0, 1);
+        addUnit(bulk[j], 1, ta, grow, ta, ta + grow, 0, 0, S.s * 0.15, sl);
       }
       push("D", stay(keep), Math.max(0, a1 + grow - t));
       // E: the logo band fills in whole rows from the outside in (the last partial row centred: clean edges against

@@ -999,7 +999,7 @@ declare namespace CracktroDeck.BrandGrid {
     dissolve: number;
     /** Scale sequence: pull-back, the squares contract to unit size (powers of ten). */
     zoom: number;
-    /** Scale sequence: unit squares fill outward in accelerating rings around the centre row of logos. */
+    /** Scale sequence: unit squares fill the grid row by row outward from the centre row of logos, each row wiping left to right. */
     fill: number;
     /** Scale sequence: the logo band fills with the remaining unit squares, left to right. */
     grow: number;
