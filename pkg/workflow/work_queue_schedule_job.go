@@ -132,6 +132,10 @@ func (c *Compiler) guardWorkQueueScheduleJobs(data *WorkflowData) error {
 		if err := syncWorkQueueScheduleJob(schedule, activation); err != nil {
 			return err
 		}
+		// The copied needs were not part of the earlier dependency validation.
+		if err := c.jobManager.ValidateDependencies(); err != nil {
+			return fmt.Errorf("jobs.%s copies the activation job's needs: %w", workQueueScheduleJobName, err)
+		}
 	}
 
 	exempt := map[string]struct{}{}

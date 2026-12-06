@@ -74,4 +74,13 @@ func TestGuardWorkQueueScheduleJobs(t *testing.T) {
 		err := c.guardWorkQueueScheduleJobs(scheduledWorkerData())
 		require.EqualError(t, err, "jobs.report.if must be one GitHub Actions expression, not interpolated text; use one complete ${{ }} wrapper or omit the wrapper")
 	})
+
+	t.Run("rejects activation needs that make the schedule job depend on itself", func(t *testing.T) {
+		c := scheduleGuardCompiler(t, &Job{Name: "gate", Needs: []string{workQueueScheduleJobName}})
+		activation := c.jobManager.GetAllJobs()["activation"]
+		activation.Needs = append(activation.Needs, "gate")
+		err := c.guardWorkQueueScheduleJobs(scheduledWorkerData())
+		require.ErrorContains(t, err, "jobs.work_queue_schedule copies the activation job's needs")
+		require.ErrorContains(t, err, "cycle")
+	})
 }
