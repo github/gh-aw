@@ -29,12 +29,12 @@ materially different visualizations.
 | Message | Archetype | gh-aw references (`#id` · prefix) |
 |---|---|---|
 | "This config causes that behaviour" | Code ↔ consequence split | `#actions-basics` `gha`, `#anatomy-of-a-workflow` `an`, `#reuse-your-ci` `cwa`, `#sandboxed-steps` `sbx` |
-| "Input is transformed into output" | Transform pipeline | `#turn-intent-to-workflow` `pfx`, `#compiler-normalization` `nz`, `#safe-outputs` `so` |
+| "Input is transformed into output" | Transform pipeline | `#turn-intent-to-workflow` `pfx`, `#compiler-normalization` `nz`, `#safe-outputs` `so`, `#supply-chain-hardening` `ch` (gates in series) |
 | "One entry point picks the right path" | Router / hub fan-out | `#agentic-workflows-router` `gdr`, `#model-routing` `mr`, `#adaptive-routing` `ar` |
 | "Agents and people hand work to each other" | Swimlane hand-off loop | `#event-driven-hand-offs`, `#daily-improvers`, `#terminal-stylist`, `#delight` (`polishLoop`) |
 | "Data crosses a trust boundary only here" | Boundary map with travelling packets | `#zero-secret-agents` `zs`, `#memory-with-a-history` `mhl`, `#distributed-tracing` `dtr`, `#github-app-permissions` |
 | "An attack is tried and stopped" | Scenario console | `#agentic-attacks` `atk`, `#integrity-filtering` `igf` |
-| "Layers protect a core" | Physical metaphor on canvas | `#supply-chain-hardening` `ch-slide`, `#safety-and-control` `sec` |
+| "Layers protect a core" | Physical metaphor on canvas | `#safety-and-control` `sec` |
 | "This line triggers this rule and this fix" | Trace across panels | `#actions-linting` `awl` |
 | "Outcomes improve together over time" | Animated dashboard | `#turn-workflow-to-value` `tv` |
 | "Here is what the data shows" | Measured chart that animates into evidence | `#fuzzy-schedules` `fzs`, `#week-of-daily-runs` `fzw`, `#continuous-web-accessibility` `a11y`, `#how-prs-land` |
@@ -102,7 +102,7 @@ const g = gen; setTimeout(() => { if (g !== gen) return; /* stamp the layer */ }
 
 ### Physical metaphor on canvas
 
-- **Layout:** a protected core (lock file) centre, concentric rotating dashed rings for defence layers, attacks flying in, file cards flanking, per-layer hit counters in a legend.
+- **Layout:** a protected core centre, one visible shape per defence layer around it, attacks flying in and stopping at the layer that catches them; label each layer on the picture, not in a legend. Prefer gates in series (Transform pipeline) when the layers are sequential pass/fail checks rather than nested protection.
 - **Mechanics:** canvas redrawn in `tick`; **bake static glows into offscreen sprites once** (`bake(w, h, paint)`), never `shadowBlur` per frame (`perf.md`). Use `font(role)` for canvas text.
 - **Why:** "defence in depth" becomes a memorable picture rather than a list.
 

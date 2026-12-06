@@ -548,10 +548,10 @@ supply chain, compiler threat detection, CTR rules, static analysis, strict mode
 #### Visualization
 
 slide-type: diagram
-analytical-intent: hierarchy
+analytical-intent: flow
 narrative-pattern: accumulation
-techniques: custom:concentric-gates, flow-diagram
-composition: superposed
+techniques: flow-diagram, custom:gate-corridor
+composition: single
 animation: progressive-reveal, outcome-loop
 devices: highlight, direct-labels, pictograms
 
