@@ -73,7 +73,9 @@ describe("AW system prompt", () => {
     expect(lazy.content).toContain("GitHub writes and completion via `safeoutputs` only, never `gh` (preflight `safeoutputs --help`)");
     expect(lazy.content).toContain("comments: `safeoutputs add_comment`");
     expect(render({ ...features, "safe-outputs": { tools: { create_issue: 1 } } }, "lazy").content).not.toContain("`safeoutputs add_comment`");
-    expect(render({ ...features, "safe-outputs-cli": false }, "lazy").content).not.toContain("`safeoutputs add_comment`");
+    const native = render({ ...features, "safe-outputs-cli": false }, "lazy").content;
+    expect(native).toContain("via safe-output tools only, never `gh`; comments: `add_comment`");
+    expect(native).not.toContain("`safeoutputs add_comment`");
     const eager = render(features, "eager");
     expect(eager.content).toContain("The `gh` CLI is pre-authenticated for GitHub reads only");
     expect(eager.content).toContain("never use `gh` or direct GitHub API writes");
@@ -100,7 +102,11 @@ describe("AW system prompt", () => {
   it("surfaces only configured PR, completion, and cache diagnostic actions", () => {
     const safeOutputs = render(fixture("safe-outputs"), "lazy").content;
     expect(safeOutputs).toContain("PRs use `create_pull_request` once, no manual push; report failure, then stop");
-    expect(safeOutputs).toContain("completed without a write: `noop`");
+    expect(safeOutputs).toContain("if available: `noop` (done, no action), `report_incomplete` (task blocked or failed)");
+    expect(safeOutputs).not.toMatch(/report_missing_tool|report_missing_data/);
+    const diagnostics = render({ "safe-outputs": { tools: { report_missing_tool: 1, report_missing_data: 1 } } }, "lazy");
+    expect(diagnostics.content).toContain("`report_missing_tool` (missing tool), `report_missing_data` (required input unavailable)");
+    expect(diagnostics.content).not.toMatch(/`noop`|`report_incomplete`|`add_comment`/);
     const memory = fixture("memory");
     expect(render(memory, "lazy").content).toContain("missing or malformed cache (required input with no fallback: `report_missing_data`, type `cache_memory`)");
     delete memory["safe-outputs"];
@@ -114,8 +120,8 @@ describe("AW system prompt", () => {
     delete features["safe-outputs"];
     const lazy = render(features, "lazy");
     const commentMemory = lazy.skills.find(skill => skill.name === "aw-safe-outputs");
-    expect(commentMemory.route).toContain("comment-memory paths and file format");
-    expect(commentMemory.body).toContain("/tmp/gh-aw/comment-memory/<memory_id>.md");
+    expect(commentMemory.route).toContain("`/tmp/gh-aw/comment-memory/<memory_id>.md` (resolve the full path)");
+    expect(commentMemory.body).toContain("Replace `<memory_id>` with the entry ID; give the full resolved path");
     expect(commentMemory.body).toContain("without XML wrappers or generated footer metadata");
     expect(commentMemory.body).toContain("`push_repo_memory` is not for comment memory");
     const repoMemory = lazy.skills.find(skill => skill.name === "aw-repo-memory");
@@ -134,7 +140,7 @@ describe("AW system prompt", () => {
   it("routes workflow diagnostics to AW runner scratch rather than the checkout", () => {
     const lazy = render({}, "lazy");
     const scratch = lazy.skills.find(skill => skill.name === "aw-temp-folder");
-    expect(scratch.route).toContain("AW runner scratch");
+    expect(scratch.route).toContain("AW runner scratch in `/tmp/gh-aw/agent/`");
     expect(scratch.body).toContain("<path>/tmp/gh-aw/agent/</path>");
     expect(scratch.body).toContain("including diagnostic notes");
     expect(scratch.body).toContain("not the checkout or the root /tmp/ directory");

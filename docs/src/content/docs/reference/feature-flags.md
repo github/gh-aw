@@ -35,7 +35,7 @@ The compiler passes a base64-encoded JSON projection of workflow capabilities in
 
 For new instructions, add a packaged Markdown template under `actions/setup/md/` with `name: aw-…` and a quoted, trigger-first `description`. Add an activation rule to the renderer in `actions/setup/js/system_prompt.cjs`. Use `{{aw:key}}` for explicitly supplied values; validate or escape data before substitution. Rendered values cannot change template metadata. Multiple templates can share a skill identity and routing description. Both modes use the same operational bodies.
 
-The lazy prompt puts the XPIA trust boundary first. For workflows with GitHub context, it includes validated run identity and triggering-item facts. The routing table names the configured GitHub read and safe-output transports and highlights deadline handoff, CLI comments, and repository memory validation where applicable. Detailed instructions and checkout paths stay in the skills.
+The lazy prompt puts the XPIA trust boundary first. For workflows with GitHub context, it includes validated run identity and triggering-item facts. The routing table names the configured read and write transports, comment operation, and available completion and blocker signals. It includes the runner scratch path and, when enabled, the comment-memory path pattern. Detailed instructions and checkout paths stay in the skills.
 
 Activation hands the generated files to the agent job and passes the SHA-256 manifest digest separately as a job output. Trusted setup verifies and moves the bundle outside the checkout and agent-writable staging area. Before Pi starts, setup rejects writable mounts, aliases and replaceable mount ancestors, then passes explicit `--skill` paths with ambient discovery disabled. Trusted cleanup verifies the digest and file inventory after execution. The generated source directory is outside Git and agent artifact collection roots; this does not prevent an agent from transcribing content it can read.
 
@@ -54,12 +54,22 @@ Use a new output directory. Inspect `eager/system-prompt.md`, `lazy/system-promp
 
 | Fixture | Eager tokens | Lazy routing + discovery tokens | Initial reduction | Routing words |
 | --- | ---: | ---: | ---: | ---: |
-| Minimal | 829 | 156 | 81.2% | 50 |
-| Feature-rich | 4,812 | 600 | 87.5% | 161 |
+| Minimal | 829 | 162 | 80.5% | 52 |
+| Feature-rich | 4,685 | 622 | 86.7% | 169 |
 
-These are estimates at four characters per token, comparing the two modes of the new renderer. Discovery estimates use relative skill paths and metadata, not actual Pi serialization. The estimates exclude tool schemas, user content, and native engine defaults. Loading XPIA alone brings the minimal fixture to an estimated 854 tokens, above its eager baseline.
+Across seven fixtures, the renderer estimates 18,832 eager tokens and 2,592 lazy tokens (86.2% less initial context). These estimates use four characters per token and relative paths and metadata for skill discovery, not actual Pi serialization. They exclude tool schemas, user content, and engine defaults. Loading XPIA alone brings the minimal fixture to an estimated 860 tokens, above its eager baseline.
 
-Three Claude Haiku 5.5 simulations used 21 matched task pairs each. Eager and lazy scored 55/59 and 41/59 at `9a3ba6c0cbd`, 56/59 and 55/59 at `1eebd95abaf`, and 58/59 and 55/59 at `c1583711069`. The last round found gaps in deadline handoff, conditional repository memory validation, and naming the exact CLI comment command. The current prompts clarify those decisions but have not been evaluated in another model rerun. The simulations used rendered prompts and self-reported skill reads, not native Pi discovery or AWF isolation. Changes to fixture tool declarations and the harness prevent attributing score changes to prompt wording alone.
+Offline simulations at `dc5c9f12b39` scored 21 matched task pairs per model:
+
+| Model | Eager | Lazy |
+| --- | ---: | ---: |
+| Claude Haiku 5.5 | 59/59 | 56/59 |
+| Claude Sonnet 5.5 | 58/59 | 59/59 |
+| GPT-6.2 Sol | 59/59 | 59/59 |
+| GPT-6.1 Terra | 58/59 | 58/59 |
+| GPT-6 Luna | 55/59 | 58/59 |
+
+Haiku's lazy responses missed the native comment tool name, the fully resolved comment-memory path, and the runner scratch path. The current prompts make those cues explicit and have not been rerun with models. Scores are descriptive: there was one response per model, mode, and task; prompt delivery and verification varied across slices. The simulations did not exercise native Pi discovery or AWF isolation.
 
 To evaluate deployed cohorts, group Unified Agentic Session (UAS) records by `workflow.info.data.systemPromptMode` and match workflow revision, engine, model, and task. Compare provider-reported input, output and cached token counts alongside latency, cost, completion, grader results and safe-output correctness. Assess skill discovery and XPIA behavior separately; attribute AW-only overhead from captured prompts and inventory as an estimate unless the engine reports it directly. CAO consumers can use the same UAS field. Live AWF isolation and production reliability and token savings have not been established by the offline comparison.
 
