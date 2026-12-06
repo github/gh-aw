@@ -32,7 +32,6 @@ safe-outputs:
     labels: [automation, testing, "backlog:smoke-tests"]
 timeout-minutes: 5
 features:
-  system-prompt: lazy
   gh-aw-detection: false
 sandbox:
   agent:

@@ -61,7 +61,6 @@ imports:
   - shared/otlp.md
   - shared/graders.md
 features:
-  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: personas_generated
