@@ -7,7 +7,7 @@
 **Date**: November 11, 2026
 **Last full validation of the 1.0.0 baseline**: 2026-07-15
 **Full requirement revalidation**: 2026-11-08 (see [validation report](security-architecture-spec-validation.md); unresolved mappings are not certified)
-**Current compiled-lock structure check**: 2026-11-08 (representative ten-job topology; see [validation report](security-architecture-spec-validation.md))
+**Current compiled-lock structure check**: 2026-11-29 (representative eight-job topology; see [validation report](security-architecture-spec-validation.md))
 
 ## Overview
 
@@ -357,7 +357,7 @@ The normative requirements remain in [`security-architecture-spec.md`](security-
 
 ### Entities
 
-The architecture's principal entities are the compiled workflow jobs (`pre_activation`, `admission`, `activation`, `agent`, `detection`, `evals`, `push_evals_state`, `safe_outputs`, `conclusion`, `conclusion_admission`), the sanitized input, structured agent output, and the permission scopes granted to each job.
+The architecture's principal entities are the compiled workflow jobs (`pre_activation`, `activation`, `agent`, `detection`, `evals`, `push_evals_state`, `safe_outputs`, `conclusion`), the sanitized input, structured agent output, and the permission scopes granted to each job. Admission is a step in `activation`.
 
 ### Approach
 
@@ -365,11 +365,11 @@ Workflows are compiled to GitHub Actions with least-privilege job separation: th
 
 ### Structure
 
-The full specification's Sections 4–12 define the security layers, and the [validation report](security-architecture-spec-validation.md#current-compiled-job-structure-2026-11-08) maps them to the compiled job structure.
+The full specification's Sections 4–12 define the security layers, and the [validation report](security-architecture-spec-validation.md#current-compiled-job-structure-2026-11-29) maps them to the compiled job structure.
 
 ### Evidence
 
-The [validation report](security-architecture-spec-validation.md) distinguishes the historical 2026-07-15 full validation of the 1.0.0 baseline from the 2026-11-08 requirement revalidation and compiled-lock check. The November 8 lock check confirms the representative ten-job topology, not uniform permissions across workflows or completion of unresolved requirement mappings.
+The [validation report](security-architecture-spec-validation.md) distinguishes the historical 2026-07-15 full validation of the 1.0.0 baseline, the 2026-11-08 requirement revalidation, and the 2026-11-29 compiled-lock check. The November 29 check confirms the representative eight-job topology, not uniform permissions across workflows or completion of unresolved requirement mappings.
 
 ### Assumptions
 
@@ -388,7 +388,7 @@ Compiled lock files are the evidence for generated job structure and permissions
 
 ### Operations
 
-The representative workflow orders its jobs as `pre_activation` → `admission` → `activation` → `agent` → `detection` → `evals` → `push_evals_state`, with `safe_outputs` also following `detection`, and `conclusion` → `conclusion_admission` terminal. The conclusion job is terminal reporting/cleanup, not a required security layer. See the current job table in the [validation report](security-architecture-spec-validation.md#current-compiled-job-structure-2026-11-08).
+The representative workflow declares eight top-level jobs: `pre_activation`, `activation` (with admission as a step), `agent`, `detection`, `evals`, `push_evals_state`, `safe_outputs`, and `conclusion`. `safe_outputs` follows `detection`; `conclusion` is terminal reporting/cleanup, not a required security layer. See the current job table in the [validation report](security-architecture-spec-validation.md#current-compiled-job-structure-2026-11-29).
 
 ### Norms
 
@@ -426,7 +426,7 @@ This canvas covers requirements, entities, approach, structure, operations, norm
 
 ## Implementation Status
 
-This summary covers the **1.0.0 architecture baseline** and its reference implementation. The 2026-07-15 full-validation grade is historical. The 2026-11-08 requirement revalidation and compiled-lock check certify only the evidence and limits stated in the validation report.
+This summary covers the **1.0.0 architecture baseline** and its reference implementation. The 2026-07-15 full-validation grade is historical. The 2026-11-08 requirement revalidation and 2026-11-29 compiled-lock check certify only the evidence and limits stated in the validation report.
 
 - **Reference Implementation**: GitHub Agentic Workflows (Go-based)
 - **Compiled Format**: GitHub Actions YAML (`.lock.yml` files)
@@ -456,7 +456,7 @@ The historical validation established the following minimum `.lock.yml` behavior
 - Runtime repository/fork validation, timestamp validation, and action pinning remain present in compiled output
 - Concurrency controls and threat-detection job placement are validated against current lock-file generation
 
-The **2026-11-08 compiled-lock check** confirms the ten-job structure in `.github/workflows/security-review.lock.yml`. The related requirement revalidation verifies PM-08 default fork denial and explicit allowlisting, while retaining workflow-specific permission scope limits and the unresolved mappings recorded in the validation report. It does not update the historical full-validation grade.
+The **2026-11-29 compiled-lock check** confirms the eight-job structure in `.github/workflows/security-review.lock.yml`. The separate 2026-11-08 requirement revalidation verifies PM-08 default fork denial and explicit allowlisting, while retaining workflow-specific permission scope limits and the unresolved mappings recorded in the validation report. It does not update the historical full-validation grade.
 
 ## Next Steps
 
@@ -496,7 +496,7 @@ The **2026-11-08 compiled-lock check** confirms the ten-job structure in `.githu
 | Track conclusion job note from validation doc | ✅ Done (2026-07-06) | Documented the optional `conclusion` job as non-normative cleanup/reporting guidance |
 | Audit trusted-users runtime enforcement coverage | ✅ Done (2026-07-06) | Sections 8-9 now document runtime `trusted-users` enforcement scope directly in this spec summary (membership checks gate privileged runtime access) |
 | Add formal model and test suite for SG-01 through SG-07 | ✅ Done (2026-07-09) | Added "Formal Model" (TLA+/F*/Z3 invariants), "Behavioral Coverage Map" (15 predicates), and "Generated Test Suite" sections; 15 tests in `pkg/workflow/security_architecture_sg_formal_test.go` |
-| Sync PM-11 formal coverage into behavioral coverage map | ✅ Done (2026-07-15) | Added `TestFormalPM11_PreActivationContainsMembershipStep` to the behavioral coverage map and generated suite notes; formal suite now tracks 16 tests in `pkg/workflow/security_architecture_sg_formal_test.go` |
+| Sync PM-11 formal coverage into behavioral coverage map | ✅ Done (2026-07-15) | Added `TestFormalPM11_PreActivationContainsMembershipStep` to the behavioral coverage map and generated suite notes; the formal test file currently contains 24 `TestFormal` functions |
 | Sync §12 CS/RS coverage update from daily SPDD queue | ✅ Done (2026-07-28) | Added formal coverage map/test-suite entries for T-CS-001/002 and T-RS-003..008; synced to `specs/security-architecture-spec-validation.md` §12 matrix |
 | Add RS-05a for workflow_dispatch + aw_context PR checkout | ✅ Done (2026-08-01) | Security threat review cleared; added RS-05a to §11.3 (repository scope, actor trust, parse resilience, ref isolation); validation §7a added with 9-test unit evidence; §12 matrix updated; spec bumped to v1.0.1 |
 | Recheck compiled ten-job structure | ✅ Targeted check (2026-11-03) | `.github/workflows/security-review.lock.yml` confirms the ten jobs; full revalidation remains pending and PM-08 is UNVERIFIED in the validation report |
