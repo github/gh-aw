@@ -14,12 +14,11 @@ export const requireRealpathSyncTryCatchRule = createRule({
       description:
         "Require fs.realpathSync calls in actions/setup/js scripts to be wrapped in try/catch. " +
         "realpathSync throws synchronously when the target path is missing, permissions are denied, or a symlink cycle is encountered; " +
-        "without a call-site try/catch, the containment check is skipped and the original error loses useful call-site context.",
+        "when checking path containment, treat failure as denial.",
     },
     schema: [],
     messages: {
-      requireTryCatch:
-        "Wrap fs.realpathSync({{arg}}) in try/catch — realpathSync throws on missing paths, permission denied, or symlink cycles; without a call-site try/catch, you lose the original error context and get a generic engine-level stack instead of a specific message with `{ cause }`.",
+      requireTryCatch: "Wrap fs.realpathSync({{arg}}) in try/catch. For containment or symlink guards, treat failure as denial: rethrow with { cause: err } rather than continuing with an unresolved path.",
       wrapInTryCatch: "Wrap in try { ... } catch { ... } and re-throw with { cause: err } to preserve context.",
     },
   },
@@ -54,7 +53,6 @@ export const requireRealpathSyncTryCatchRule = createRule({
                       stmt,
                       buildTryCatchSuggestion(stmtText, {
                         indent,
-                        todoComment: "TODO: handle filesystem failure for this fs.realpathSync call.",
                         errorPrefix: "fs.realpathSync failed: ",
                       })
                     );
