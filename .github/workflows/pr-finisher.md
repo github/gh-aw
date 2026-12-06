@@ -26,6 +26,7 @@ concurrency:
   group: pr-finisher-${{ inputs.pr_number }}
   cancel-in-progress: false
 strict: true
+model: router
 engine:
   id: pi
   model-provider: github

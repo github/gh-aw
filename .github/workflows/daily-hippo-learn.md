@@ -15,7 +15,7 @@ permissions:
 
   copilot-requests: write
 tracker-id: daily-hippo-learn
-model: copilot/gpt-5
+model: router/balanced
 engine:
   id: pi
   model-provider: github

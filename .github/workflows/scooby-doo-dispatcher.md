@@ -154,7 +154,7 @@ permissions:
 features:
   gh-aw-detection: true
 
-model: copilot/gpt-5
+model: router/balanced
 engine: pi
 imports:
   - shared/activation-app.md

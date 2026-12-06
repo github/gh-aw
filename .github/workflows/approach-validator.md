@@ -18,12 +18,14 @@ concurrency:
   cancel-in-progress: true
 max-daily-ai-credits: 10000
 permissions:
+  copilot-requests: write
   contents: read
   issues: read
   pull-requests: read
+model: router
 engine:
   id: pi
-  model-provider: anthropic
+  model-provider: github
 imports:
   - shared/safe-output-upload-artifact.md
   - shared/reporting.md

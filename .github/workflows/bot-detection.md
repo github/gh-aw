@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
 max-daily-ai-credits: 10000
 permissions:
+  copilot-requests: write
   contents: read
   pull-requests: read
   issues: read
@@ -836,8 +837,8 @@ safe-outputs:
 timeout-minutes: 10
 engine:
   id: pi
-  model-provider: openai
-model: openai/gpt-5.6-sol
+  model-provider: github
+model: router/balanced
 strict: true
 
 evals:

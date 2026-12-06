@@ -8,14 +8,16 @@ on:
   workflow_dispatch:
 max-daily-ai-credits: 10000
 permissions:
+  copilot-requests: write
   contents: read
   actions: read
   issues: read
   pull-requests: read
 tracker-id: aw-failure-investigator
+model: router
 engine:
   id: pi
-  model-provider: anthropic
+  model-provider: github
 experiments:
   tone_variant:
     variants: [clinical, assertive, narrative]

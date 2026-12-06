@@ -27,7 +27,7 @@ permissions:
   pull-requests: read
 
 # AI engine configuration
-model: copilot/gpt-5.6-sol
+model: router/balanced
 engine:
   id: pi
   model-provider: github

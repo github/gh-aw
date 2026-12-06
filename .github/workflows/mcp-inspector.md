@@ -9,6 +9,7 @@ permissions:
   issues: read
   pull-requests: read
   actions: read
+model: router
 engine:
   id: pi
   model-provider: github

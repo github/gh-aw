@@ -28,7 +28,7 @@ if: github.event_name != 'pull_request' || github.event.pull_request.draft == fa
 engine:
   id: pi
   model-provider: github
-model: copilot/gpt-5
+model: router/balanced
 permissions:
   contents: read
   issues: read

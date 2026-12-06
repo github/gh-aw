@@ -11,15 +11,17 @@ on:
 tracker-id: daily-harness-experiment-proposer
 
 permissions:
+  copilot-requests: write
   contents: read
   actions: read
   issues: read
   pull-requests: read
   discussions: read
 
+model: router
 engine:
   id: pi
-  model-provider: anthropic
+  model-provider: github
 strict: true
 max-turns: 40
 max-ai-credits: 2000

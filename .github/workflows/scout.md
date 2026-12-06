@@ -23,14 +23,16 @@ on:
           - shallow
           - full
 permissions:
+  copilot-requests: write
   contents: read
   issues: read
   pull-requests: read
 
 
+model: router
 engine:
   id: pi
-  model-provider: anthropic
+  model-provider: github
 imports:
   - shared/reporting.md
   # Note: arxiv.md excluded — docker.io/mcp/arxiv-mcp-server has Critical/High CVEs (see #51713)

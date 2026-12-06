@@ -13,6 +13,7 @@ sandbox:
   agent:
     id: awf
 tracker-id: daily-pr-review-cursor
+model: router
 engine:
   id: pi
   model-provider: github

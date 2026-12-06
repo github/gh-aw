@@ -10,7 +10,7 @@ on:
 engine:
   id: pi
   model-provider: github
-model: copilot/gpt-6.1-sol
+model: router/robust
 permissions:
   contents: read
   pull-requests: read

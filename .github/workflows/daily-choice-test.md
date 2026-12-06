@@ -8,13 +8,15 @@ on:
   workflow_dispatch:
 max-daily-ai-credits: 10000
 permissions:
+  copilot-requests: write
   contents: read
   issues: read
   pull-requests: read
 tracker-id: daily-choice-test
+model: router
 engine:
   id: pi
-  model-provider: anthropic
+  model-provider: github
 strict: true
 timeout-minutes: 10
 

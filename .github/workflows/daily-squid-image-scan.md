@@ -1,5 +1,6 @@
 ---
 name: Daily Container Image Security Scan
+model: router
 engine:
   id: pi
   model-provider: github

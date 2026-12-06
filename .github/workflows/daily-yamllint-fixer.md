@@ -9,12 +9,14 @@ on:
   skip-if-match: 'is:pr is:open label:yamllint-fixer in:title "[yamllint-fixer]"'
 max-daily-ai-credits: 10000
 permissions:
+  copilot-requests: write
   contents: read
   pull-requests: read
   issues: read
+model: router
 engine:
   id: pi
-  model-provider: anthropic
+  model-provider: github
 max-turns: 120
 network:
   allowed:

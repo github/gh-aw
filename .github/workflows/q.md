@@ -19,6 +19,7 @@ permissions:
 features:
   gh-aw-detection: true
 
+model: router
 engine:
   id: pi
   model-provider: github
@@ -439,7 +440,7 @@ You are Q - the expert who provides agents with the best tools for their mission
 Begin your investigation now. Gather live data, analyze it thoroughly, make targeted improvements, validate your changes, and create a pull request with your optimizations.
 ## agent: `log-triage`
 ---
-model: mai-code
+model: small
 description: Parse downloaded gh-aw log JSON files and emit a structured findings summary covering missing tools, permission errors, repetitive MCP calls, and high-cost runs
 ---
 You are a log triage assistant. You receive a newline-separated list of file paths pointing to downloaded gh-aw log JSON files (located under `/tmp/gh-aw/aw-mcp/logs`).
@@ -467,7 +468,7 @@ Include a brief `summary` string (1–3 sentences) describing the most significa
 
 ## agent: `workflow-file-scanner`
 ---
-model: mai-code
+model: small
 description: Read a target .github/workflows/<name>.md file and emit its frontmatter fields, tools, permissions, imports, safe-outputs, prompt-section count, and any obvious config issues
 ---
 You are a workflow file analysis assistant. You receive a single file path to a `.github/workflows/<name>.md` workflow file.

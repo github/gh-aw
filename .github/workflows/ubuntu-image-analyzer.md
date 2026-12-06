@@ -27,6 +27,7 @@ imports:
 - shared/otlp.md
 description: Weekly analysis of the default Ubuntu Actions runner image and guidance for creating Docker mimics
 emoji: 🐧
+model: router
 engine:
   id: pi
   model-provider: github

@@ -15,7 +15,7 @@ permissions:
 engine:
   id: pi
   model-provider: github
-model: copilot/gpt-5.6-luna
+model: router/economy
 strict: true
 tracker-id: daily-regulatory
 max-ai-credits: 1000

@@ -19,7 +19,7 @@ sandbox:
 engine:
   id: pi
   model-provider: github
-model: copilot/gpt-6-luna
+model: router/economy
 strict: true
 tracker-id: daily-performance-summary
 tools:

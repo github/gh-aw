@@ -14,7 +14,7 @@ max-turns: 30
 max-ai-credits: 50
 features:
   gh-aw-detection: false
-model: copilot/gpt-5
+model: router/balanced
 engine:
   id: pi
   env:

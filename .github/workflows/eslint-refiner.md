@@ -3,6 +3,7 @@ private: true
 on:
   workflow_dispatch:
 permissions:
+  copilot-requests: write
   contents: read
   discussions: read
   issues: read
@@ -31,9 +32,10 @@ safe-outputs:
   noop:
 description: Queue worker for ESLint rule refinement using diagnostics trends from actions/setup/js
 emoji: 🤖
+model: router
 engine:
   id: pi
-  model-provider: anthropic
+  model-provider: github
 name: ESLint Refiner
 concurrency:
   job-discriminator: ${{ github.run_id }}

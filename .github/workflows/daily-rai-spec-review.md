@@ -15,6 +15,7 @@ permissions:
   copilot-requests: write
 imports:
   - shared/reporting.md
+model: router
 engine:
   id: pi
   model-provider: github

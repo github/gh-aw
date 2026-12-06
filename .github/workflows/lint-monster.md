@@ -7,6 +7,7 @@ on:
   schedule: daily
   workflow_dispatch:
 permissions:
+  copilot-requests: write
   contents: read
   issues: read
   discussions: read
@@ -14,10 +15,10 @@ permissions:
 
 
 tracker-id: lint-monster
-model: openai/gpt-6-luna
+model: router/economy
 engine:
   id: pi
-  model-provider: openai
+  model-provider: github
 strict: true
 concurrency:
   group: lint-monster

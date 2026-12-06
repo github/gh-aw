@@ -14,7 +14,7 @@ permissions:
 engine:
   id: pi
   model-provider: github
-model: copilot/gpt-6-luna
+model: router/economy
 imports:
   - uses: shared/meta-analysis-base.md
     with:

@@ -9,7 +9,7 @@ permissions:
   copilot-requests: write
 name: Smoke Pi Sub Agents
 strict: true
-model: copilot/gpt-5.3
+model: router/economy
 engine:
   id: pi
   bare: true

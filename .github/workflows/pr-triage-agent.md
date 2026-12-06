@@ -11,7 +11,7 @@ permissions:
   pull-requests: read
 
 
-model: copilot/mai-code-1.1-flash
+model: router/economy
 engine:
   id: pi
   model-provider: github

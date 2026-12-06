@@ -18,7 +18,7 @@ on:
 engine:
   id: pi
   model-provider: github
-model: copilot/gpt-5
+model: router/balanced
 permissions:
   contents: read
   issues: read

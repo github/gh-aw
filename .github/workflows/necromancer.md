@@ -17,7 +17,7 @@ permissions:
 
 
 engine: pi
-model: copilot/gpt-6.1-sol
+model: router/robust
 strict: true
 timeout-minutes: 25
 network:

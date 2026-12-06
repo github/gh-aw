@@ -1,5 +1,6 @@
 ---
 name: Daily Work Queues Report
+model: router
 engine:
   id: pi
   model-provider: github

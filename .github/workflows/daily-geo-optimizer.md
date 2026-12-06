@@ -12,6 +12,7 @@ permissions:
   discussions: read
   copilot-requests: write
 tracker-id: daily-geo-optimizer
+model: router
 engine:
   id: pi
   model-provider: github

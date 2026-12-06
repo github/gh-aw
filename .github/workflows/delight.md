@@ -37,6 +37,7 @@ safe-outputs:
     run-success: ✅ Analysis complete! [{workflow_name}]({run_url}) has identified targeted improvements for user experience.
 description: Targeted scan of user-facing aspects to improve clarity, usability, and professionalism in enterprise software context
 emoji: ✨
+model: router
 engine:
   id: pi
   model-provider: github

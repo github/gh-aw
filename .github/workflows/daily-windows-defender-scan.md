@@ -21,7 +21,7 @@ tracker-id: daily-windows-defender-scan
 engine:
   id: pi
   model-provider: github
-model: copilot/gpt-6-sol
+model: router/robust
 max-daily-ai-credits: 10000
 max-turns: 80
 timeout-minutes: 45

@@ -14,7 +14,7 @@ tracker-id: daily-repo-chronicle
 engine:
   id: pi
   model-provider: github
-model: copilot/grok-4.7
+model: router/balanced
 
 timeout-minutes: 45
 

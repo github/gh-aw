@@ -9,14 +9,16 @@ timeout-minutes: 45
 max-ai-credits: 1500
 max-daily-ai-credits: 10000
 permissions:
+  copilot-requests: write
   contents: read
   actions: read
   issues: read
   discussions: read
 tracker-id: detection-analysis-report-daily
+model: router
 engine:
   id: pi
-  model-provider: anthropic
+  model-provider: github
   mcp:
     tool-timeout: 10m
 tools:

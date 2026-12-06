@@ -16,7 +16,7 @@ permissions:
 
   copilot-requests: write
 tracker-id: daily-news-weekday
-model: copilot/grok
+model: router/economy
 engine:
   id: pi
   model-provider: github

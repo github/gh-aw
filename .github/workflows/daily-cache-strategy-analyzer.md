@@ -8,16 +8,17 @@ on:
   workflow_dispatch:
 max-daily-ai-credits: 10000
 permissions:
+  copilot-requests: write
   contents: read
   actions: read
   issues: read
   pull-requests: read
   discussions: read
 tracker-id: daily-cache-strategy-analyzer
-model: openai/gpt-6-luna
+model: router/economy
 engine:
   id: pi
-  model-provider: openai
+  model-provider: github
 strict: true
 experiments:
   model_size:

@@ -48,7 +48,7 @@ evals:
   - id: report_with_charts_created
     question: Was a report or discussion created with trending charts and quota analysis?
 
-model: copilot/auto
+model: router
 ---
 
 # GitHub API Consumption Report Agent
@@ -276,7 +276,7 @@ safeoutputs noop '{"message":"No reporting action needed: [brief explanation]"}'
 
 ## agent: `metrics-aggregator`
 ---
-model: gpt-5
+model: large
 description: Parses aw log directories and writes aggregated API consumption summaries
 ---
 You are a metrics aggregation sub-agent for the API consumption report.
@@ -355,7 +355,7 @@ Requirements:
 
 ## agent: `history-appender`
 ---
-model: gpt-5
+model: large
 description: Merges the current 24-hour snapshot into cache-memory trending history
 ---
 You are the cache-memory history append sub-agent for the API consumption report.
@@ -403,7 +403,7 @@ Return a concise summary including whether cache was restored and how many entri
 
 ## agent: `chart-script-writer`
 ---
-model: gpt-5
+model: large
 description: Writes the complete matplotlib and seaborn chart generator for API consumption reporting
 ---
 You are the chart-writing sub-agent for the API consumption report.

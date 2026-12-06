@@ -21,8 +21,8 @@ imports:
   - shared/reporting.md
 engine:
   id: pi
-  model-provider: openai
-model: openai/gpt-5.6-sol
+  model-provider: github
+model: router/balanced
 features:
   system-prompt: lazy
 ---

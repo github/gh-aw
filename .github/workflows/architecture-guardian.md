@@ -10,6 +10,7 @@ permissions:
   contents: read
   actions: read
   copilot-requests: write
+model: router
 engine:
   id: pi
   model-provider: github

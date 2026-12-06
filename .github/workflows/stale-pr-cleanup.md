@@ -12,6 +12,7 @@ permissions:
   issues: read
   # Note: PR write operations handled via safe-outputs
   copilot-requests: write
+model: router
 engine:
   id: pi
   model-provider: github

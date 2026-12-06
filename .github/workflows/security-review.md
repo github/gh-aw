@@ -47,8 +47,8 @@ evals:
     question: Does the agent output describe specific, concrete security concerns tied to the pull request changes rather than generic advice?
 engine:
   id: pi
-  model-provider: openai
-model: openai/gpt-6-sol
+  model-provider: github
+model: router/robust
 features:
   system-prompt: lazy
 ---

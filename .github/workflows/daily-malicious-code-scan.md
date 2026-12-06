@@ -26,6 +26,7 @@ steps:
       git -c "http.${GITHUB_SERVER_URL}/.extraheader=AUTHORIZATION: basic $auth" \
         fetch --refetch --no-filter --no-tags --no-recurse-submodules \
         --depth=300 origin "$GITHUB_SHA"
+model: router
 engine:
   id: pi
   model-provider: github
@@ -359,7 +360,7 @@ Begin your daily malicious code scan now. Analyze all code changes from the last
 ## agent: `suspicious-pattern-classifier`
 ---
 description: Classify a single file diff against six malicious-code threat categories and return matches with evidence.
-model: gpt-6-luna
+model: small
 ---
 You receive one file path and its diff or content. Decide which of these six categories match and return a JSON array.
 
@@ -382,7 +383,7 @@ Return JSON only: `[{"category":"...","evidence":"<short quote or line>","line":
 ## agent: `threat-scorer`
 ---
 description: Assign a 0-10 threat score and severity bucket to a single suspicious-code finding.
-model: gpt-6-luna
+model: small
 ---
 You receive one finding: `{category, evidence, file, confidence}`.
 

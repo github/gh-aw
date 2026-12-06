@@ -13,6 +13,7 @@ permissions:
 
 
 tracker-id: eslint-miner
+model: router
 engine:
   id: pi
   model-provider: github

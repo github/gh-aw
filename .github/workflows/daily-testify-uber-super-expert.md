@@ -18,6 +18,7 @@ imports:
 - shared/otlp.md
 description: Daily expert that improves one Go test file and proposes validated testify-based edits in a draft PR
 emoji: 🧪
+model: router
 engine:
   id: pi
   model-provider: github

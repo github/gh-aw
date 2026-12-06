@@ -20,7 +20,7 @@ engine:
   id: pi
   durable:
     retention-days: 7
-model: copilot/gpt-6-sol
+model: router/robust
 
 network:
   allowed:

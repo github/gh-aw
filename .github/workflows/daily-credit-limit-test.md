@@ -14,7 +14,7 @@ permissions:
   contents: read
   issues: read
 engine: pi
-model: copilot/gpt-5
+model: router/balanced
 strict: true
 sandbox:
   agent:

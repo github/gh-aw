@@ -21,6 +21,7 @@ permissions:
   copilot-requests: write
 strict: true
 
+model: router
 engine:
   id: pi
   model-provider: github

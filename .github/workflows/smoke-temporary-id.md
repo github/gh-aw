@@ -22,7 +22,7 @@ permissions:
   issues: read
   pull-requests: read
 engine: pi
-model: copilot/gpt-5
+model: router/balanced
 strict: true
 network:
   allowed:

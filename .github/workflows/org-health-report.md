@@ -12,6 +12,7 @@ permissions:
   discussions: read
 
 
+model: router
 engine:
   id: pi
   model-provider: github

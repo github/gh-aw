@@ -14,7 +14,7 @@ permissions:
   pull-requests: read
   actions: read
 engine: pi
-model: copilot/claude-opus-5.5
+model: router/robust
 strict: true
 timeout-minutes: 40
 network:

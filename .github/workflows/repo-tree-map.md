@@ -13,7 +13,7 @@ permissions:
 
 
 engine: pi
-model: copilot/gpt-5
+model: router/balanced
 
 tools:
   work-queue:

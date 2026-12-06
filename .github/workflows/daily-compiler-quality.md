@@ -30,6 +30,7 @@ safe-outputs:
   noop:
 description: Analyzes compiler code daily to assess if it meets human-written quality standards, creates discussion reports, and uses cache memory to avoid re-analyzing unchanged files
 emoji: 📊
+model: router
 engine:
   id: pi
   model-provider: github

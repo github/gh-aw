@@ -28,7 +28,7 @@ concurrency:
   group: dependabot-burner
   cancel-in-progress: false
   job-discriminator: ${{ github.run_id }}
-model: copilot/gpt-5
+model: router/balanced
 engine:
   id: pi
 env:

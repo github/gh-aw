@@ -28,7 +28,7 @@ concurrency:
   group: "gh-aw-${{ github.workflow }}-${{ github.event.issue.number || github.event.pull_request.number }}"
   cancel-in-progress: false
 engine: pi
-model: copilot/claude-haiku-4.5
+model: router/economy
 network:
   allowed:
     - defaults

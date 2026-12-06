@@ -6,14 +6,16 @@ on:
   schedule: weekly on wednesday around 12:00
 max-daily-ai-credits: 10000
 permissions:
+  copilot-requests: write
   actions: read
   contents: read
   issues: read
   pull-requests: read
 tracker-id: blog-auditor-weekly
+model: router
 engine:
   id: pi
-  model-provider: anthropic
+  model-provider: github
 strict: false
 experiments:
   prompt_style:

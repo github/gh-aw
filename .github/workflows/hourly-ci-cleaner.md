@@ -5,6 +5,7 @@ description: CI cleaner that fixes format, lint, and test issues when CI fails o
 on:
   workflow_dispatch:
 permissions:
+  copilot-requests: write
   contents: read
   actions: read
   issues: read
@@ -19,9 +20,10 @@ tracker-id: hourly-ci-cleaner
 # - Budget target: 15-20 turns for typical CI fixes
 # - max-turns: 20 (hard limit via Claude engine)
 max-turns: 20
+model: router
 engine:
   id: pi
-  model-provider: anthropic
+  model-provider: github
   agent: ci-cleaner
 network:
   allowed:

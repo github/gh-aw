@@ -6,6 +6,7 @@ on:
     - cron: "0 16 * * 1"
   workflow_dispatch:
 permissions:
+  copilot-requests: write
   contents: read
   actions: read
   issues: read
@@ -15,9 +16,10 @@ sandbox:
   agent:
 
 tracker-id: portfolio-analyst
+model: router
 engine:
   id: pi
-  model-provider: anthropic
+  model-provider: github
 max-turns: 20
 max-ai-credits: 250
 strict: true

@@ -19,8 +19,8 @@ permissions:
   copilot-requests: write
 engine:
   id: pi
-  model-provider: openai
-model: openai/gpt-6-luna
+  model-provider: github
+model: router/economy
 imports:
   - uses: shared/pr-review-base.md
     with:

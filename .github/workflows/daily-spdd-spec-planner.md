@@ -18,6 +18,7 @@ sandbox:
   agent:
     id: awf
 tracker-id: daily-spdd-spec-planner
+model: router
 engine:
   id: pi
   model-provider: github

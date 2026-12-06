@@ -13,6 +13,7 @@ sandbox:
   agent:
     id: awf
 tracker-id: daily-spec-coverage-kiro
+model: router
 engine:
   id: pi
   model-provider: github

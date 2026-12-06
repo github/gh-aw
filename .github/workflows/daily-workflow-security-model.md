@@ -1,5 +1,6 @@
 ---
 name: Daily Workflow Security Model
+model: router
 engine:
   id: pi
   model-provider: github

@@ -11,6 +11,7 @@ permissions:
 concurrency:
   group: ci-front-door-researcher
   cancel-in-progress: false
+model: router
 engine:
   id: pi
   model-provider: github

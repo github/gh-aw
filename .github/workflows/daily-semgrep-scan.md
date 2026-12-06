@@ -63,8 +63,8 @@ features:
   gh-aw-detection: true
 engine:
   id: pi
-  model-provider: openai
-model: openai/gpt-6.1-sol
+  model-provider: github
+model: router/robust
 ---
 
 Scan the repository for SQL injection vulnerabilities using Semgrep.

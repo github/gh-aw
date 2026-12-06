@@ -19,6 +19,7 @@ sandbox:
   agent:
     id: awf
 tracker-id: daily-workflow-updater
+model: router
 engine:
   id: pi
   model-provider: github

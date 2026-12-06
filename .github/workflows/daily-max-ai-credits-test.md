@@ -15,8 +15,8 @@ permissions:
   copilot-requests: write
 engine:
   id: pi
-  model-provider: openai
-model: openai/gpt-5.6-luna
+  model-provider: github
+model: router/economy
 strict: true
 sandbox:
   agent:

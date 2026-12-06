@@ -24,7 +24,7 @@ safe-outputs:
     title-prefix: "[linter] "
     labels: [automation, code-quality, cookie]
 engine: pi
-model: copilot/mai-code-1.1-flash
+model: router/economy
 name: Super Linter Report
 timeout-minutes: 15
 imports:

@@ -18,10 +18,7 @@ permissions:
 name: Smoke Service Ports
 engine:
   id: pi
-  fallback-models:
-    - copilot/gpt-5.6-luna
-    - copilot/claude-haiku-5.5
-model: copilot/gpt-5.3-codex
+model: router/balanced
 strict: true
 sandbox:
   agent:

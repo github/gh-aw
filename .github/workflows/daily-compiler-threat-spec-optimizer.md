@@ -28,6 +28,7 @@ safe-outputs:
     title-prefix: "[compiler-threat-spec] "
 description: Daily optimizer that reconciles compiler threat coverage with W3C specification-driven detection rules
 emoji: 🔒
+model: router
 engine:
   id: pi
   model-provider: github

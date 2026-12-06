@@ -8,16 +8,17 @@ on:
   workflow_dispatch:
 max-daily-ai-credits: 10000
 permissions:
+  copilot-requests: write
   contents: read
   issues: read
   pull-requests: read
   actions: read
   discussions: read
 tracker-id: daily-fact-thread
-model: openai/gpt-5.6-terra
+model: router/balanced
 engine:
   id: pi
-  model-provider: openai
+  model-provider: github
 strict: true
 experiments:
   reasoning_depth:
