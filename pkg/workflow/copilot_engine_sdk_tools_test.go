@@ -102,6 +102,23 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 			permissions: []string{"github", "read", "shell", "web-fetch", "write"},
 		},
 		{
+			name: "LSP MCP tools enable SDK MCP capability",
+			workflowData: &WorkflowData{
+				EngineConfig:     &EngineConfig{CopilotSDK: true},
+				Tools:            map[string]any{},
+				ParsedTools:      NewTools(map[string]any{}),
+				lspMCPExtensions: map[string]string{".ts": "typescript"},
+			},
+			args: []string{
+				"--allow-tool", "lsp(list_symbols)",
+				"--allow-tool", "lsp(get_symbol)",
+				"--allow-tool", "lsp(find_symbol)",
+				"--allow-tool", "lsp(find_references)",
+			},
+			capabilities: copilotSDKToolCapabilities{MCP: true},
+			permissions:  []string{"lsp(find_references)", "lsp(find_symbol)", "lsp(get_symbol)", "lsp(list_symbols)", "read"},
+		},
+		{
 			name: "empty bash allowlist is explicitly disabled",
 			workflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{CopilotSDK: true},

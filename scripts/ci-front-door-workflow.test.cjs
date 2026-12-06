@@ -28,10 +28,11 @@ function condition(job) {
   return job.match(/^    if: (.+)$/m)?.[1];
 }
 
-function evaluate(expression, { event = "pull_request", ref = "refs/pull/1/merge", result = "success", suites = "[]", results = {}, cancelled = false } = {}) {
+function evaluate(expression, { event = "pull_request", ref = "refs/pull/1/merge", result = "success", suites = "[]", results = {}, cancelled = false, lspLanguages = "[]" } = {}) {
   const needs = Object.fromEntries(Object.keys(jobs).map(id => [id, { result: results[id] || "success" }]));
   needs["front-door-decision"] = { result, outputs: { suite_ids: suites } };
-  return vm.runInNewContext(expression.replace(/\bneeds\.([\w-]+)/g, 'needs["$1"]'), {
+  needs["checkout-cache"].outputs = { "lsp-languages": lspLanguages };
+  return vm.runInNewContext(expression.replace(/\bneeds\.([\w-]+)/g, 'needs["$1"]').replace(/\.outputs\.([\w-]+)/g, '.outputs["$1"]'), {
     github: { event_name: event, ref },
     needs,
     always: () => true,
@@ -81,6 +82,42 @@ test("the selector catalog covers every CGO check job eligible for PRs", () => {
   assert.doesNotMatch(jobs["cross-platform-build"], /matrix:[\s\S]*outputs\.suite_ids/);
   assert.equal(condition(decision), "github.event_name == 'pull_request'");
   assert.equal(condition(jobs["summarize-timing"]), "always()");
+});
+
+test("LSP integration jobs run per language from the deterministic filter or the front door", () => {
+  const { LANGUAGES } = require("./lsp-integration.cjs");
+  const lspJobs = Object.keys(jobs).filter(id => id.startsWith("lsp-integration-"));
+  assert.deepEqual(
+    lspJobs,
+    Object.keys(LANGUAGES).map(language => `lsp-integration-${language}`)
+  );
+  assert.match(jobs["checkout-cache"], /^      lsp-languages: \$\{\{ steps\.lsp\.outputs\.lsp-languages \|\| '\[\]' \}\}$/m);
+  assert.match(jobs["checkout-cache"], /^      run: node scripts\/lsp-integration\.cjs select$/m);
+  assert.match(jobs["front-door-conformance"], /^        node --test scripts\/lsp-integration\.test\.cjs$/m);
+  for (const [language, { structural, mcp, prefixes }] of Object.entries(LANGUAGES)) {
+    const id = `lsp-integration-${language}`;
+    const job = jobs[id];
+    const other = language === "go" ? "rust" : "go";
+    // The filter is additive: a model selection that omits the job cannot suppress it.
+    assert.equal(evaluate(condition(job), { suites: '["test"]', lspLanguages: JSON.stringify([language]) }), true, id);
+    assert.equal(evaluate(condition(job), { suites: '["test"]', lspLanguages: JSON.stringify([other]) }), false, id);
+    assert.equal(evaluate(condition(job), { suites: JSON.stringify(["test", id]) }), true, id);
+    assert.equal(evaluate(condition(job), { event: "push", suites: "" }), true, id);
+    assert.match(job, new RegExp(`^      run: node scripts/lsp-integration\\.cjs plan ${language}$`, "m"), id);
+    for (const command of ["provision", "run"]) {
+      assert.equal(new RegExp(`^      run: node scripts/lsp-integration\\.cjs ${command} ${language}$`, "m").test(job), prefixes.length > 0, id);
+    }
+    assert.equal(new RegExp(`lsp-integration\\.cjs structural ${language}$`, "m").test(job), structural, id);
+    assert.equal(new RegExp(`lsp-integration\\.cjs mcp ${language}$`, "m").test(job), mcp, id);
+    assert.doesNotMatch(job, /continue-on-error/, id);
+  }
+  const triggers = workflow.split("\njobs:\n")[0];
+  for (const event of ["push", "pull_request"]) {
+    const trigger = triggers.match(new RegExp(`^  ${event}:\\n((?: {4}.*\\n)+)`, "m"))[1];
+    for (const pattern of ["actions/setup/js/lsp_*", "actions/setup/js/fixtures/lsp_*", "actions/setup/typescript-lsp/**", "actions/setup/yaml-lsp/**"]) {
+      assert.ok(trigger.includes(`    - '${pattern}'\n`), `${event}: ${pattern}`);
+    }
+  }
 });
 
 test("PageIndex lock and source changes trigger an independent hash-locked install check", () => {

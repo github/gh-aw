@@ -83,6 +83,9 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, tools map[string]any,
 
 	mcpTools := collectMCPTools(workflowData)
 	tools = toolsWithEnclaveGitHubIssues(tools, workflowData)
+	if err := c.generateLSPMCPSnapshotStep(yaml, workflowData); err != nil {
+		return err
+	}
 
 	// Populate dispatch-workflow file mappings before generating config
 	// This ensures workflow_files is available in the config.json
@@ -197,6 +200,9 @@ func toolsWithEnclaveGitHubIssues(tools map[string]any, workflowData *WorkflowDa
 
 func collectMCPTools(workflowData *WorkflowData) []string {
 	var mcpTools []string
+	if len(workflowData.lspMCPExtensions) > 0 {
+		mcpTools = append(mcpTools, lspMCPServerName)
+	}
 	for toolName, toolValue := range workflowData.Tools {
 		if toolValue == false {
 			continue

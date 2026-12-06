@@ -161,6 +161,10 @@ func isMainWorkflowFrontmatter(frontmatter map[string]any) bool {
 }
 
 func (c *Compiler) validateStringWorkflowData(workflowData *WorkflowData, cleanPath string) error {
+	if err := c.validateLSPSupport(workflowData); err != nil {
+		return fmt.Errorf("%s: %w", cleanPath, err)
+	}
+
 	// Validate bash tool configuration
 	if err := validateBashToolConfig(workflowData.ParsedTools, workflowData.Name); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
