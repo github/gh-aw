@@ -224,7 +224,7 @@ async function analyzeTransfer(transfer, { languages, runnerTemp, goRoot, image 
       const session = sessions[phase];
       if (!session?.alive()) return side;
       const evidence = await session.collect({ uri, languageId: language.languageId, text: side.text, timeoutMs });
-      if (!session.alive()) warn("Offline structural analysis session stopped; using textual fallback for its remaining snapshots");
+      if (!session.alive()) warn(`Offline structural analysis session stopped (${language.languageId}: ${session.stopReason() ?? "unknown reason"}); using textual fallback for its remaining snapshots`);
       return { ...side, ...evidence, uri };
     };
     try {

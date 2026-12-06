@@ -6,6 +6,8 @@ const { collectLspDocumentSymbols, openLspProject } = require("./lsp_client.cjs"
 const { findWorkspaceAnchors } = require("./lsp_mcp_common.cjs");
 
 const TS_ROOT = "/typescript/node_modules";
+// The one-CPU container also warms a workspace server while this server starts.
+const DOCUMENT_TIMEOUT_MS = 15000;
 const EXTENSIONS = { ".ts": "typescript", ".mts": "typescript", ".cts": "typescript", ".tsx": "typescriptreact", ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".jsx": "javascriptreact" };
 const PROJECT_CONFIGS = ["tsconfig.json", "jsconfig.json"];
 
@@ -30,6 +32,7 @@ function documentSymbols(source, toolRoot = TS_ROOT, scratch = "/tmp") {
     uri: `file:///virtual/document${path.posix.extname(source.path).toLowerCase()}`,
     languageId: source.languageId,
     text: source.text,
+    timeoutMs: DOCUMENT_TIMEOUT_MS,
   });
 }
 

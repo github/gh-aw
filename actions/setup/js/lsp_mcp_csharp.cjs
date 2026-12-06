@@ -8,6 +8,7 @@ const { LspMcpUnavailableError, isRecord, isSourcePath } = require("./lsp_mcp_co
 
 const DOTNET_ROOT = "/dotnet";
 const ROSLYN = "/roslyn/Microsoft.CodeAnalysis.LanguageServer.dll";
+const NATIVE_ROOT = "/csharp-native";
 const TARGET_FRAMEWORK = "net10.0";
 const EXTENSIONS = { ".cs": "csharp" };
 const MAX_SOURCE_FILES = 5000;
@@ -41,6 +42,7 @@ function dotnetEnv(dotnetRoot, scratch) {
     DOTNET_CLI_HOME: scratch,
     NUGET_PACKAGES: `${scratch}/nuget`,
     PATH: `${dotnetRoot}:/usr/bin:/bin`,
+    LD_LIBRARY_PATH: NATIVE_ROOT,
     DOTNET_ROOT: dotnetRoot,
     DOTNET_MULTILEVEL_LOOKUP: "0",
     DOTNET_CLI_TELEMETRY_OPTOUT: "1",

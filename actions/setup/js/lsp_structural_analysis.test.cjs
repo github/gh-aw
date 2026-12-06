@@ -191,6 +191,7 @@ test("reuses a separate session per backend and snapshot side", async () => {
     expect(active).toBeLessThanOrEqual(2);
     return {
       alive: () => opened[0] !== entry || entry.documents.length < 2,
+      stopReason: () => "LSP response stream closed",
       async collect(/** @type {{text: string, uri: string}} */ doc) {
         entry.documents.push(doc.text);
         entry.uris.push(doc.uri);
@@ -223,5 +224,6 @@ test("reuses a separate session per backend and snapshot side", async () => {
   expect(new Set(opened[1].uris).size).toBe(3);
   expect(active).toBe(0);
   expect(warn).toHaveBeenCalledTimes(1);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("javascript: LSP response stream closed"));
   expect(result.summary.textualFiles).toBe(5);
 });

@@ -303,6 +303,7 @@ Inspect C# changes.
 		}
 	}
 	require.Equal(t, csharpAnalysisArgs, csharp)
+	assert.Contains(t, csharp, "LD_LIBRARY_PATH=/tools/csharp/native")
 	assert.NotContains(t, csharp, "--extension")
 }
 

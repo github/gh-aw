@@ -257,6 +257,7 @@ describe("collectLspEvidence", () => {
         } else {
           expect(evidence.coverage).toEqual(allError);
           expect(session.alive()).toBe(false);
+          expect(session.stopReason()).toBe("LSP pre-open configuration failed");
         }
       }
     } finally {

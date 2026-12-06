@@ -415,6 +415,7 @@ function launch(command, args, cwd, env, timeoutMs, budget = "process", onNotifi
     close,
     abort: fail,
     alive: () => !failure,
+    stopReason: () => failure?.message,
     /** @param {number} milliseconds */
     beginDocument(milliseconds) {
       stdoutBytes = 0;
@@ -568,6 +569,7 @@ function startLspEvidenceSession({ command, args = [], cwd, env = {}, workspaceC
   let busy = false;
   return {
     alive: client.alive,
+    stopReason: client.stopReason,
     /** @param {EvidenceDocument} document */
     async collect(document) {
       const evidence = emptyEvidence();
@@ -577,19 +579,22 @@ function startLspEvidenceSession({ command, args = [], cwd, env = {}, workspaceC
       const { uri, languageId, text, timeoutMs = DEFAULT_TIMEOUT_MS } = document;
       const finish = oneShotTimeout === undefined ? client.beginDocument(timeoutMs) : undefined;
       let opened = false;
+      let failure = "LSP initialization failed";
       try {
         if (!capabilities) {
           capabilities = await initializeEvidence(client.request, workspaceCapabilities);
           client.notify("initialized", {});
           initialized = true;
           if (capabilities.positionEncoding !== undefined && capabilities.positionEncoding !== "utf-16") throw new Error("Unsupported LSP position encoding");
+          failure = "LSP pre-open configuration failed";
           await beforeOpen?.();
         }
+        failure = "LSP document collection failed";
         client.notify("textDocument/didOpen", { textDocument: { uri, languageId, version: 1, text } });
         opened = true;
         await gatherDocumentEvidence(client.request, capabilities, document, evidence, ignoreSemanticTokens, ignoreReferences);
       } catch {
-        client.abort("LSP evidence session failed");
+        client.abort(failure);
       } finally {
         if (opened && client.alive()) {
           try {

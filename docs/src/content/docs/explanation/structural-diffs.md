@@ -20,7 +20,7 @@ A separate compiler-owned GitHub-hosted Linux job installs the built-in servers 
 
 Standard [LSP](https://microsoft.github.io/language-server-protocol/) can expose document symbols, semantic tokens, selection ranges, and selected same-document references. It does not expose a complete abstract syntax tree or a stable cross-version node identity. Results vary by server and by document context; a server can support a method without providing useful evidence for an isolated file. Cross-file resolution, project-specific types, and precise rename or move detection are not guaranteed.
 
-The report is `partial` if any evidence type is unsupported, missing, or only partially collected. A partial report can still contain symbol-backed edits from both snapshots. Roslyn, for example, provides document symbols and selection ranges for standalone C# files, but the analysis does not request semantic tokens or references in that mode.
+The report is `partial` if any evidence type is unsupported, missing, or only partially collected. A partial report can still contain symbol-backed edits from both snapshots. Roslyn, for example, provides document symbols and selection ranges for standalone C# files, but the analysis does not request semantic tokens or references in that mode. Provisioning verifies and stages Roslyn's .NET runtime dependencies for read-only use by the offline container.
 
 For Python, Pyright analyzes `.py` and `.pyi` snapshots without a Python interpreter, project configuration, or installed project packages. It provides document symbols but does not advertise semantic tokens or selection ranges in this mode.
 

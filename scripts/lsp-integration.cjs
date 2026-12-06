@@ -773,7 +773,7 @@ const MCP_FIXTURES = {
       "usage.py": 'from api import Greeter\ninstance = Greeter()\ninstance.greet("Ada")\n',
     },
     install: ["Setup Node.js", "Install Python LSP MCP dependencies"],
-    list: ["api.py", ["Greeter", "greet"]],
+    list: ["api.py", ["Greeter", "greet", "name"]],
     find: { args: { query: "greet", path: "api.py", kind: 6 }, symbol: ["api.py", { line: 1, character: 8 }], references: [reference("usage.py", 2, 9, 14)] },
   },
   java: {
@@ -811,7 +811,7 @@ const MCP_FIXTURES = {
     },
     install: ["Install Markdown LSP for LSP MCP"],
     list: ["README.md", ["Project Title", "Usage"]],
-    find: { args: { query: "Install" }, symbol: ["docs/setup.md", { line: 2, character: 0 }], references: [reference("README.md", 2, 4, 40)] },
+    find: { args: { query: "Install" }, symbol: ["docs/setup.md", { line: 2, character: 3 }], references: [reference("README.md", 2, 4, 40)] },
   },
   yaml: {
     // yaml-language-server 1.15.0 has no workspace symbols, so only document symbols are served.

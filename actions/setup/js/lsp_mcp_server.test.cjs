@@ -461,11 +461,16 @@ for (const [language, extension, files] of [
       try {
         fs.mkdirSync(path.join(workspace, "src"));
         for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(workspace, name), text);
-        const call = createSymbolSession([], undefined, { workspace, openProject: root => openTypeScriptProject(root, modules, scratch) });
+        const filename = `src/a.${extension}`;
+        const call = createSymbolSession([{ path: filename, languageId: language, text: files[filename] }], document => documentSymbols(document, modules, scratch), {
+          workspace,
+          openProject: root => openTypeScriptProject(root, modules, scratch),
+        });
         call.warm();
         try {
+          expect((await call("list_symbols", { path: filename })).symbols.map(symbol => symbol.name)).toEqual(["Greeter", "greet"]);
           const { symbols } = await call("find_symbol", { query: "greet", kind: 6 });
-          expect(symbols.map(symbol => [symbol.path, symbol.name, symbol.selectionRange.start])).toEqual([[`src/a.${extension}`, "greet", { line: 1, character: 2 }]]);
+          expect(symbols.map(symbol => [symbol.path, symbol.name, symbol.selectionRange.start])).toEqual([[filename, "greet", { line: 1, character: 2 }]]);
           expect((await call("find_references", { id: symbols[0].id })).references).toEqual([{ path: `src/b.${extension}`, range: { start: { line: 1, character: 14 }, end: { line: 1, character: 19 } } }]);
         } finally {
           await call.close();
