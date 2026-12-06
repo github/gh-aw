@@ -1,4 +1,4 @@
-import { ASTUtils, ESLintUtils, TSESTree } from "@typescript-eslint/utils";
+import { ASTUtils, ESLintUtils, TSESLint, TSESTree } from "@typescript-eslint/utils";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
 
@@ -14,9 +14,9 @@ export const noPathStartsWithoutSeparatorRule = createRule({
     },
     schema: [],
     messages: {
-      noBarePathPrefix:
-        "startsWith() with bare directory path `{{name}}` also matches sibling directories (e.g. /work/repo-evil starts with /work/repo). Compare against `root.endsWith(path.sep) ? root : root + path.sep` (and allow `=== root` separately), or use path.relative() and reject `relative === '..'`, `relative.startsWith('..' + path.sep)`, or `path.isAbsolute(relative)`.",
+      noBarePathPrefix: "startsWith() with bare path `{{name}}` can match sibling directories.",
       appendSeparator: "Ensure the path ends with a separator (and handle the root directory separately).",
+      includeRoot: "Allow the root itself and require a separator for descendants.",
     },
   },
   defaultOptions: [],
@@ -169,6 +169,22 @@ export const noPathStartsWithoutSeparatorRule = createRule({
       return isPathModule(resolvePathBinding(object)) ? sourceCode.getText(object) : null;
     }
 
+    function variablePathModule(node: TSESTree.Node, at: TSESTree.Node): string | null {
+      if (node.type !== "Identifier") return null;
+      const variable = ASTUtils.findVariable(sourceCode.getScope(node), node);
+      if (!variable || variable.defs.length !== 1 || variable.references.some(ref => ref.isWrite() && !ref.init)) return null;
+      const def = variable.defs[0];
+      if (def.type !== "Variable" || def.parent.kind !== "const" || !def.node.init) return null;
+      const init = def.node.init;
+      const module = suggestionPathModule(init);
+      if (!module || init.type !== "CallExpression" || init.callee.type !== "MemberExpression") return null;
+      const object = init.callee.object;
+      if (sourceCode.getCommentsInside(object).length) return null;
+      const identifier = object.type === "Identifier" ? object : object.type === "MemberExpression" ? object.object : null;
+      if (identifier?.type !== "Identifier" || ASTUtils.findVariable(sourceCode.getScope(identifier), identifier) !== ASTUtils.findVariable(sourceCode.getScope(at), identifier.name)) return null;
+      return module;
+    }
+
     return {
       CallExpression(node) {
         const callee = node.callee;
@@ -178,11 +194,27 @@ export const noPathStartsWithoutSeparatorRule = createRule({
         const arg = node.arguments[0];
         if (arg && isBarePathValue(arg)) {
           const pathModule = suggestionPathModule(arg);
+          const variableModule = variablePathModule(arg, node);
+          const receiver = callee.object;
+          const canIncludeRoot = receiver.type === "Identifier" && !node.optional && !callee.optional && node.parent?.type !== "ChainExpression" && node.arguments.length === 1 && sourceCode.getCommentsInside(node).length === 0;
+          const suggestions = [];
+          if (pathModule) {
+            suggestions.push({ messageId: "appendSeparator" as const, fix: (fixer: TSESLint.RuleFixer) => fixer.replaceText(arg, `${pathModule}.join(${sourceCode.getText(arg)}, ${pathModule}.sep)`) });
+          }
+          if (canIncludeRoot && (pathModule || variableModule)) {
+            const value = sourceCode.getText(receiver);
+            const root = sourceCode.getText(arg);
+            const sep = `${pathModule || variableModule}.sep`;
+            const replacement = pathModule
+              ? `((value, root, sep) => value === root || value.startsWith(root.endsWith(sep) ? root : root + sep))(${value}, ${root}, ${sep})`
+              : `(${value} === ${root} || ${value}.startsWith(${root}.endsWith(${sep}) ? ${root} : ${root} + ${sep}))`;
+            suggestions.push({ messageId: "includeRoot" as const, fix: (fixer: TSESLint.RuleFixer) => fixer.replaceText(node, replacement) });
+          }
           context.report({
             node: arg,
             messageId: "noBarePathPrefix",
             data: { name: sourceCode.getText(arg) },
-            suggest: pathModule ? [{ messageId: "appendSeparator", fix: fixer => fixer.replaceText(arg, `${pathModule}.join(${sourceCode.getText(arg)}, ${pathModule}.sep)`) }] : undefined,
+            suggest: suggestions,
           });
         }
       },

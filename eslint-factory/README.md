@@ -275,13 +275,15 @@ The rule also flags `.filter()`, `.some()`, `.every()`, `.find()`, `.findIndex()
 
 ### `no-path-startswith-without-separator`
 
-Disallow `value.startsWith(root)` where `root` is a bare `path.resolve()`/`path.join()`/`path.normalize()` result (directly or via a single-assignment variable). `/work/repo-evil` passes a `startsWith("/work/repo")` check. Compare against `root.endsWith(path.sep) ? root : root + path.sep` (plus `=== root`) or use `path.relative()` and reject `relative === ".."`, `relative.startsWith(".." + path.sep)`, or `path.isAbsolute(relative)`.
+Disallow `value.startsWith(root)` where `root` is a bare `path.resolve()`/`path.join()`/`path.normalize()` result (directly or via a single-assignment variable). `/work/repo-evil` passes a `startsWith("/work/repo")` check. Compare against `root.endsWith(path.sep) ? root : root + path.sep` (plus `=== root`) or use `path.relative()` and reject `relative === ".."`, `relative.startsWith(".." + path.sep)`, or `path.isAbsolute(relative)`. Choose the separator for the path flavor and account for filesystem roots, which already end in a separator.
 
 The rule does not restrict the receiver: even a URL or log line is reported when compared against a bare path result, because the receiver's type and purpose cannot be reliably determined syntactically.
 
 The rule resolves `path` and `node:path` imports and `require()` bindings, including aliases, destructured methods and separators, and `posix` and `win32` variants. It recognizes `path.join()` when its last argument, or `path.normalize()` when its argument, ends syntactically in a compatible path separator binding or a string or template literal ending in `/` for generic and POSIX paths, or `\` for explicit `win32` paths. It also recognizes these terminators as the last operand of a `+` expression. A single literal `/` passed to generic or POSIX `path.resolve()` is recognized as a filesystem root. Other `path.resolve()` calls are treated as bare. This is a conservative syntactic check: it does not prove that earlier `path.join()` arguments are nonempty, and it flags forward-slash terminators for `win32` even though Node normalizes them. A root-relative Windows path can also prefix UNC paths; use a drive-qualified resolved path for containment.
 
-For direct calls on a path module binding, the rule suggests adding the matching separator only when missing, evaluating the path call once. The suggestion excludes a non-root directory itself; allow equality separately when needed.
+Binding analysis ignores parameters, imports, bindings with multiple definitions, and variables with non-initialization writes, even when a branch assigns a bare path. Review these cases manually.
+
+For direct calls on a path module binding, the rule suggests adding the matching separator only when missing, evaluating the path call once. That suggestion excludes a non-root directory itself. A separate suggestion includes equality and descendants for direct calls and `const` bindings when the receiver is an identifier and the appropriate path module is available without shadowing. It preserves existing trailing separators and evaluates direct path calls once. Optional calls, extra arguments, complex receivers, comments within the call, and unavailable or shadowed path bindings are not rewritten by this suggestion.
 
 ### `no-split-filter-trim-without-trim-map`
 
