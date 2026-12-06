@@ -358,7 +358,7 @@ illustrative
 
 #### Summary
 
-Common attacks on agents, from prompt injection and secret exfiltration to hidden notes for the next agent and destructive commands, each run into two to four defence layers, from input filtering to the safe-outputs job that writes last: threat detection flags them all, but another layer always stops each attack first, so no attack depends on a single wall.
+Common attacks on agents, from prompt injection and secret exfiltration to hidden notes for the next agent and destructive commands, each run into two to four defence layers, from input filtering to the safe-outputs job that writes last: threat detection flags most of them but not all, and another layer always stops each attack first, so no attack depends on a single wall.
 
 #### Keywords
 
@@ -368,8 +368,8 @@ prompt injection, exfiltration, secrets, destructive commands, threats, attack, 
 
 - Prompt injection turns anything an agent reads into a weapon: an issue, a comment, even a dependency's README.
 - Here are five attacks from the OWASP lists for language models and agents, from stealing a secret to deleting the repository.
-- Each one runs into two to four walls. Before safe outputs write anything, threat detection reviews what the agent produced, and it flags all five.
-- But that check is a model reading attacker text too, so it never stands alone: another wall always got there first. So where do the walls go?
+- Each one runs into two to four walls. Before safe outputs write anything, threat detection reviews what the agent produced, and it flags four of the five.
+- It misses the image-link leak, and a model reading attacker text can be fooled, so it never stands alone: another wall always got there first. So where do the walls go?
 
 #### Visualization
 
