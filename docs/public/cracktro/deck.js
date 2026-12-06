@@ -4320,38 +4320,56 @@
   .psc-c.on { opacity: 1; } .psc-c.i { fill: #d29922; } .psc-c.a { fill: #79c0ff; } .psc-c.r { fill: #d2a8ff; } .psc-c.f { fill: #ff7b72; } .psc-c.n { fill: #9198a1; }
   .psc-v { text-anchor: end; font-weight: 700; } .psc-v.k { fill: #3fb950; filter: drop-shadow(0 0 6px #3fb95099); }
   .psc-m { width: 1360px; }
-  .rcm-card { position: absolute; top: 290px; left: var(--x); width: 540px; height: 540px; box-sizing: border-box; padding: 26px 30px; border: 2px solid color-mix(in srgb, var(--c) 55%, transparent); border-top-width: 6px; border-radius: 18px; background: #0d1117e6; opacity: 0; }
-    .active .rcm-card { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 160ms + .4s); }
-  .rcm-card > i, .lsm-card > i { display: block; font: 700 17px var(--mono); font-style: normal; letter-spacing: .14em; color: var(--c); }
-  .rcm-card h3 { margin: 12px 0 14px; font: 700 48px/1.1 var(--mono); color: #f0f6fc; }
+  .lsm-card > i { display: block; font: 700 17px var(--mono); font-style: normal; letter-spacing: .14em; color: var(--c); }
   .rcm-fm { font: 500 21px/1.5 var(--mono); white-space: pre; color: #c9d1d9; background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 10px 16px; }
   .rcm-fm .k { color: #ff7b72; } .rcm-fm .v { color: #a5d6ff; }
-  .rcm-thread { margin-top: 18px; display: flex; flex-direction: column; gap: 12px; }
-  .rcm-a { opacity: 0; }
-  .active .rcm-a { animation: rise .6s cubic-bezier(.2,.9,.2,1) both calc(var(--d) * 600ms + 1.4s); }
-  .rcm-msg { display: flex; align-items: center; gap: 14px; font-size: 21px; color: #e6edf3; }
-  .rcm-msg .b { flex: 1; padding: 10px 14px; border: 1px solid #30363d; border-radius: 10px; background: #161b22; }
-  .rcm-msg.bot .b { border-style: dashed; color: #c9d1d9; }
-  .rcm-msg b { font-family: var(--mono); color: #79c0ff; } .rcm-msg em { color: #9198a1; } .rcm-msg s { color: #9198a1; }
-  .rcm-av { width: 46px; height: 46px; border-radius: 50%; border: 2px solid #30363d; flex: none; }
-  .rcm-gear { width: 46px; height: 46px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 22px; background: #ab7df833; color: #d2a8ff; border: 2px solid #ab7df8; }
-  .rcm-react { align-self: flex-start; margin-left: 60px; padding: 4px 14px; border-radius: 999px; border: 1px solid #4493f8; background: #4493f81f; font-size: 19px; color: #e6edf3; }
-  .rcm-lbl { display: inline-block; padding: 2px 14px; border-radius: 999px; background: #79c0ff26; border: 1px solid #79c0ff; color: #cae8ff; font: 600 19px/1.4 var(--mono); }
-  .rcm-lbl.big { font-size: 40px; padding: 2px 26px; }
-  .rcm-pr { display: flex; align-items: center; gap: 12px; font-size: 21px; color: #e6edf3; padding: 10px 14px; border: 1px solid #30363d; border-radius: 10px; background: #161b22; }
-  .rcm-pr .n { font: 700 16px var(--mono); padding: 2px 8px; border-radius: 6px; background: #238636; color: #fff; }
-  .rcm-pr .rcm-lbl { margin-left: auto; }
-  .active .rcm-pr .rcm-lbl.drop { animation: rcm-drop .5s ease both 3.2s; }
-  @keyframes rcm-drop { to { opacity: .35; text-decoration: line-through; } }
-  .rcm-ev { display: flex; flex-direction: column; gap: 10px; }
-  .rcm-ev > div { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 12px; padding: 5px 0 5px 14px; border-left: 3px solid #ab7df8; }
-  .rcm-ev > div.g { border-left-color: #3fb950; }
-  .rcm-ev b { font: 600 19px var(--mono); color: #e6edf3; } .rcm-ev span { font-size: 17px; color: #9198a1; }
   .rcm-wins { position: absolute; left: 110px; top: 878px; width: 1700px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 22px; }
   .rcm-wins > div { border-left: 4px solid #79c0ff; padding: 4px 0 4px 16px; opacity: 0; }
   .active .rcm-wins > div { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 140ms + 1.2s); }
   .rcm-wins b { display: block; font: 700 22px/1.15 var(--mono); white-space: nowrap; color: #f0f6fc; }
   .rcm-wins span { display: block; margin-top: 6px; font-size: 18px; line-height: 1.3; color: #c9d1d9; }
+  .rcx .slide-head h2 { font-size: 84px; line-height: .95; --lg: #79c0ff; }
+  .rcx-code, .rcx-thread { position: absolute; top: 318px; width: 830px; height: 580px; box-sizing: border-box; border: 1px solid #30363d; border-radius: 16px; background: #0d1117e6; }
+  .rcx-code { left: 110px; padding: 0 28px 20px; }
+  .rcx-thread { left: 980px; padding: 18px 28px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .rcx-tab { margin: 0 -28px 18px; padding: 12px 28px; border-bottom: 1px solid #30363d; font: 600 17px var(--mono); color: #9198a1; }
+  .rcx-line { display: inline-block; padding: 6px 18px; border: 2px solid #4493f8; border-radius: 10px; background: #4493f814; font: 700 40px/1.2 var(--mono); color: #e6edf3; }
+  .rcx-line .k { color: #9198a1; } .rcx-line .v { color: #79c0ff; }
+  .rcx-arrow { margin: 14px 0 8px; font: 600 15px var(--mono); letter-spacing: .14em; color: #9198a1; opacity: 0; transition: opacity .4s; }
+  .rcx-code.on .rcx-arrow { opacity: 1; }
+  .rcx-row { display: grid; grid-template-columns: 136px 1fr; gap: 14px; margin-bottom: 8px; padding: 7px 0 7px 14px; border-left: 4px solid #30363d; opacity: 0; transform: translateY(12px); transition: opacity .45s, transform .45s cubic-bezier(.2,.9,.2,1), border-color .3s; }
+  .rcx-row.on { opacity: .55; transform: none; }
+  .rcx-row.hl, .rcx-code.all .rcx-row { opacity: 1; }
+  .rcx-row.hl { border-left-color: #4493f8; }
+  .rcx-row > b { font: 700 16px/1.7 var(--mono); letter-spacing: .12em; color: #79c0ff; }
+  .rcx-row > div { font: 500 19px/1.4 var(--mono); color: #e6edf3; overflow-wrap: anywhere; }
+  .rcx-row code { font: 500 18px/1.4 var(--mono); white-space: nowrap; color: #a5d6ff; }
+  .rcx-row em { display: block; margin-top: 3px; font: italic 400 19px/1.3 var(--sans); color: #9198a1; }
+  .rcx-th { display: flex; justify-content: space-between; font: 600 15px var(--mono); letter-spacing: .12em; color: #9198a1; }
+  .rcx-tally { color: #79c0ff; }
+  .rcx-msg { display: flex; align-items: flex-start; gap: 14px; font-size: 22px; color: #e6edf3; transition: opacity .4s; }
+  .rcx-msg .b { flex: 1; padding: 10px 16px; border: 1px solid #30363d; border-radius: 10px; background: #161b22; transition: border-color .3s, background .3s; }
+  .rcx-msg b { font-family: var(--mono); color: #79c0ff; }
+  .rcx-meta { display: flex; gap: 10px; margin-top: 8px; min-height: 26px; }
+  .rcx-ev, .rcx-tag { padding: 1px 10px; border-radius: 999px; font: 600 15px/1.5 var(--mono); opacity: 0; transition: opacity .4s; }
+  .rcx-ev { border: 1px solid #30363d; color: #9198a1; }
+  .rcx-thread.on .rcx-ev, .rcx-msg.out .rcx-tag, .rcx-msg.win .rcx-tag { opacity: 1; }
+  .rcx-tag { border: 1px dashed #db6d28; color: #ffa657; }
+  .rcx-msg.out { opacity: .5; }
+  .rcx-msg.out.hl { opacity: 1; }
+  .rcx-msg.out .b { border-style: dashed; border-color: #db6d28; }
+  .rcx-msg.out .t { color: #9198a1; text-decoration: line-through 2px #ffa657; }
+  .rcx-msg.win .b { border: 2px solid #4493f8; background: #4493f81a; }
+  .rcx-msg.win .rcx-tag { border: 1px solid #4493f8; background: #4493f833; color: #f0f6fc; }
+  .rcx-av, .rcx-gear { width: 48px; height: 48px; flex: none; border-radius: 50%; border: 2px solid #30363d; box-sizing: border-box; }
+  .rcx-gear { display: grid; place-items: center; font-size: 22px; background: #4493f81f; color: #79c0ff; border-color: #4493f8; }
+  .rcx-msg.bot .b { background: #0d1117; color: #c9d1d9; }
+  .rcx-msg.bot u { color: #79c0ff; }
+  .rcx-react { align-self: flex-start; margin: -4px 0 0 62px; padding: 2px 14px; border: 1px solid #4493f8; border-radius: 999px; background: #4493f81f; font-size: 19px; color: #e6edf3; }
+  .rcx-react, .rcx-msg.bot, .rcx-foot { opacity: 0; transform: translateY(10px); transition: opacity .45s, transform .45s cubic-bezier(.2,.9,.2,1); }
+  .rcx-react.on, .rcx-msg.bot.on, .rcx-foot.on { opacity: 1; transform: none; }
+  .rcx-foot { position: absolute; left: 110px; top: 928px; width: 1700px; padding: 6px 0 6px 18px; border-left: 4px solid #4493f8; font-size: 25px; color: #c9d1d9; }
+  .rcx-foot code { font-family: var(--mono); color: #79c0ff; }
   .lsm-board { position: absolute; left: 110px; top: 280px; width: 1100px; }
   .lsm-svg { display: block; width: 1100px; height: 600px; overflow: visible; }
   .lsm-n rect { fill: #161b22; stroke: #30363d; stroke-width: 2; transition: fill .35s, stroke .35s; }
@@ -9390,83 +9408,76 @@
       ),
     });
 
-    // Repo Commands: slash_command and label_command are synthetic triggers; one front matter line expands into the real
-    // issue, comment, pull request and discussion events plus a first-word guard, role check, reaction, status comment and label removal
+    // Repo Commands: one front matter line, on: /review, unfolds step by step into what the compiler writes (events,
+    // first-word guard, role check, activation) while a synthetic thread narrows three comments to one run; label_command closes
     {
       resetIndex();
-      const C = { s: "#79c0ff", l: "#79c0ff", x: "#ab7df8" };
-      const yaml = rows =>
+      const LAST = 5;
+      let stage = 0;
+      const ROWS = [
+        ["EVENTS", "issues · issue_comment · pull_request · pull_request_review_comment · discussion · discussion_comment", "every comment wakes the workflow"],
+        ["GUARD", h("code", {}, "if: startsWith(github.event.comment.body, '/review ')"), "the command must be the first word"],
+        ["ROLES", "admin · maintainer · write", "everyone else stops before the agent"],
+        ["ACTIVATION", "👀 reaction · status comment · run link", "the thread shows that the run started"],
+      ];
+      const rows = ROWS.map(([k, v, why]) => h("div", { class: "rcx-row" }, h("b", {}, k), h("div", {}, v, h("em", {}, why))));
+      const code = h(
+        "div",
+        { class: "rcx-code" },
+        h("div", { class: "rcx-tab" }, "📄 .github/workflows/review.md"),
+        h("div", { class: "rcx-line" }, h("span", { class: "k" }, "on: "), h("span", { class: "v" }, "/review")),
+        h("div", { class: "rcx-arrow" }, "↓ GH AW COMPILE WRITES"),
+        rows
+      );
+      const avatar = who => h("img", { class: "rcx-av", src: `assets/avatars/${who}.jpg`, alt: "" });
+      const msg = (face, body, tag) =>
         h(
           "div",
-          { class: "rcm-fm" },
-          rows.map(([ind, key, val]) => h("div", {}, ind, h("span", { class: "k" }, key), val ? h("span", { class: "v" }, val) : null))
+          { class: "rcx-msg" },
+          face,
+          h("div", { class: "b" }, h("div", { class: "t" }, body), h("div", { class: "rcx-meta" }, h("span", { class: "rcx-ev" }, "issue_comment"), h("span", { class: "rcx-tag" }, tag)))
         );
-      const avatar = who => h("img", { class: "rcm-av", src: `assets/avatars/${who}.jpg`, alt: "" });
-      const slash = h(
+      const bot = (mark, ...body) => h("div", { class: "rcx-msg bot" }, h("div", { class: "rcx-gear", "aria-hidden": "true" }, mark), h("div", { class: "b" }, ...body));
+      const mA = msg(avatar("mona"), ["Looks good, maybe ", h("b", {}, "/review"), " later?"], "skipped · not the first word");
+      const mB = msg(avatar("ducky"), h("b", {}, "/review"), "skipped · read role");
+      const mC = msg(avatar("mona"), [h("b", {}, "/review"), " focus on the cache layer"], "admitted · run starts");
+      const react = h("div", { class: "rcx-react" }, "👀 1");
+      const started = bot("⚙", "Agent started · ", h("u", {}, "view run"));
+      const posted = bot("✓", "Review posted · comment ", h("b", {}, "/review"), " to run again");
+      const TALLY = ["3 COMMENTS", "3 EVENTS", "2 STILL MATCH", "1 ADMITTED", "1 RUN", "3 COMMENTS · 1 RUN"];
+      const tally = h("span", { class: "rcx-tally" });
+      const thread = h(
         "div",
-        { class: "rcm-card", "--c": C.s, "--i": 0, "--x": "110px" },
-        h("i", {}, "SLASH COMMAND"),
-        h("h3", {}, "/review"),
-        yaml([["", "on: ", "/review"]]),
-        h("div", { class: "rcm-thread" }, [
-          h("div", { class: "rcm-msg rcm-a", "--d": 0 }, avatar("mona"), h("div", { class: "b" }, h("b", {}, "/review"), " focus on the cache layer")),
-          h("div", { class: "rcm-react rcm-a", "--d": 1 }, "👀 1"),
-          h("div", { class: "rcm-msg bot rcm-a", "--d": 2 }, h("div", { class: "rcm-gear" }, "⚙"), h("div", { class: "b" }, "Agent started · ", h("u", {}, "view run"))),
-          h("div", { class: "rcm-msg bot rcm-a", "--d": 3 }, h("div", { class: "rcm-gear" }, "✓"), h("div", { class: "b" }, "Review posted · ", h("em", {}, "comment /review to run again"))),
-        ])
+        { class: "rcx-thread" },
+        h("div", { class: "rcx-th" }, h("span", {}, "ILLUSTRATIVE · SYNTHETIC THREAD"), tally),
+        mA,
+        mB,
+        mC,
+        react,
+        started,
+        posted
       );
-      const label = h(
+      const foot = h(
         "div",
-        { class: "rcm-card", "--c": C.l, "--i": 1, "--x": "690px" },
-        h("i", {}, "LABEL COMMAND"),
-        h("h3", {}, h("span", { class: "rcm-lbl big" }, "deploy")),
-        yaml([
-          ["", "on:", ""],
-          ["  ", "label_command: ", "deploy"],
-        ]),
-        h("div", { class: "rcm-thread" }, [
-          h("div", { class: "rcm-pr rcm-a", "--d": 0 }, h("span", { class: "n" }, "PR"), " Add cache layer", h("span", { class: "rcm-lbl drop" }, "deploy")),
-          h("div", { class: "rcm-msg rcm-a", "--d": 1 }, avatar("ducky"), h("div", { class: "b" }, "added the ", h("span", { class: "rcm-lbl" }, "deploy"), " label")),
-          h("div", { class: "rcm-msg bot rcm-a", "--d": 2 }, h("div", { class: "rcm-gear" }, "⚙"), h("div", { class: "b" }, "Agent started · label ", h("s", {}, "deploy"), " removed")),
-          h("div", { class: "rcm-msg bot rcm-a", "--d": 3 }, h("div", { class: "rcm-gear" }, "↻"), h("div", { class: "b" }, h("em", {}, "apply the label again to re-run"))),
-        ])
+        { class: "rcx-foot" },
+        "Same shape for ",
+        h("code", {}, "label_command: deploy"),
+        ": the label is removed when the run starts, so applying it again re-runs."
       );
-      const EXPAND = [
-        ["issues", "opened · edited · reopened"],
-        ["issue_comment", "created · edited"],
-        ["pull_request", "opened · edited · reopened"],
-        ["pull_request_review_comment", "created · edited"],
-        ["discussion(_comment)", "created · edited"],
-        ["labeled", "issues · pull requests · discussions"],
-        ["if:", "command is the first word"],
-        ["roles:", "admin · maintainer · write"],
-        ["activation", "👀 reaction · status comment"],
-      ];
-      const expand = h(
-        "div",
-        { class: "rcm-card rcm-x", "--c": C.x, "--i": 2, "--x": "1270px" },
-        h("i", {}, "THE COMPILER WRITES"),
-        h("h3", {}, "Real events"),
-        h(
-          "div",
-          { class: "rcm-ev" },
-          EXPAND.map(([k, v], j) => h("div", { class: `rcm-a${j > 5 ? " g" : ""}`, "--d": j * 0.45 }, h("b", {}, k), h("span", {}, v)))
-        )
-      );
-      const WINS = [
-        ["One line", "replaces a hand-written event matrix and its if: guards"],
-        ["No accidental runs", "the command must be the first word; other events stop early"],
-        ["Role-gated", "only admitted repository roles start the agent"],
-        ["Visible", "reaction, status comment and run link on the thread"],
-        ["Repeatable", "comment again or re-apply the label to re-run"],
-        ["Discoverable", "centralized routing adds a /help command"],
-      ];
-      const wins = h(
-        "div",
-        { class: "rcm-wins" },
-        WINS.map(([b, s], i) => h("div", { "--i": i }, h("b", {}, b), h("span", {}, s)))
-      );
+      const show = s => {
+        stage = s;
+        rows.forEach((r, i) => (r.classList.toggle("on", s > i), r.classList.toggle("hl", s === i + 1)));
+        code.classList.toggle("on", s >= 1);
+        code.classList.toggle("all", s >= LAST);
+        thread.classList.toggle("on", s >= 1);
+        [mA, mB].forEach((m, i) => (m.classList.toggle("out", s >= i + 2), m.classList.toggle("hl", s === i + 2)));
+        mC.classList.toggle("win", s >= 4);
+        [react, started].forEach(e => e.classList.toggle("on", s >= 4));
+        [posted, foot].forEach(e => e.classList.toggle("on", s >= LAST));
+        tally.textContent = TALLY[s];
+      };
       slides.push({
+        id: "repo-commands",
         group: "process",
         evidence: {
           kind: "yaml",
@@ -9480,15 +9491,36 @@
         },
         key: "commands",
         notes:
-          "What: An illustrative example with a synthetic thread and pull request. Actions has no slash-command or label-command events, so gh-aw expands one line, such as on: /review or label_command: deploy, into the real triggers plus a guard. /review fires only as the first word; the deploy label is removed when the run starts so it can be reapplied.\nWhy: Fewer accidental runs, admission limited to admin, maintainer or write roles by default, and visible feedback in the thread.\nWhen: Use commands when people should pull an agent into a conversation on demand.",
+          "What: An illustrative example with a synthetic thread. Actions has no slash-command event, so gh-aw expands one line, on: /review, into the real issue, comment, pull request and discussion triggers, an if: guard that needs /review as the first word, a role check (admin, maintainer or write by default) and an eyes reaction with a status comment. Step through: three comments become three events, the guard drops the mid-sentence mention, the role check drops a read-only commenter, and one run starts. label_command works the same way and removes its label when the run starts, so applying it again re-runs.\nWhy: One line replaces a hand-written event matrix and its guards, prevents accidental runs and shows feedback in the thread.\nWhen: Use commands when people should pull an agent into a conversation on demand.",
+        enter(dir) {
+          show(dir < 0 ? LAST : 0);
+        },
+        onNext() {
+          if (stage >= LAST) return false;
+          show(stage + 1);
+          sfx.pop(stage * 2);
+          return true;
+        },
+        onPrev() {
+          if (stage <= 0) return false;
+          show(stage - 1);
+          return true;
+        },
+        still() {
+          show(LAST);
+        },
         el: h(
           "section",
-          { class: "slide rcm" },
-          h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "ChatOps · LabelOps · synthetic triggers"), h("h2", {}, letters("Repo "), letters("Commands", "l-grad"))),
-          slash,
-          label,
-          expand,
-          wins
+          { class: "slide rcx" },
+          h(
+            "div",
+            { class: "slide-head" },
+            h("div", { class: "kicker" }, "Repo commands · ChatOps · LabelOps"),
+            h("h2", {}, letters("One line of front matter "), h("br"), letters("becomes a guarded trigger", "l-grad"))
+          ),
+          code,
+          thread,
+          foot
         ),
       });
     }

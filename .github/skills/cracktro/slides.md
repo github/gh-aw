@@ -694,7 +694,7 @@ IssueOps, DailyOps, ReviewOps, LabelOps, events, handoff
 - And in all of those patterns, who gets the final say on what happens?
 - Agents do the work, people make the decisions. That split is the heart of every pattern.
 
-### Repo Commands {#repo-commands}
+### One line of front matter becomes a guarded trigger {#repo-commands}
 
 #### Notes
 
@@ -702,18 +702,27 @@ illustrative
 
 #### Summary
 
-Slash commands and label commands are synthetic triggers: one front matter line compiles into the real issue, comment, pull request and discussion events with a first-word guard, role check, reaction and status comment, so people call an agent exactly when they want it and can run it again.
+Slash commands and label commands are synthetic triggers: one front matter line compiles into the real issue, comment, pull request and discussion events plus a first-word guard, a role check and a reaction with a status comment, so a passing mention or an unadmitted commenter never starts the agent and only a deliberate command does; a label command removes its label when the run starts, so applying it again re-runs.
 
 #### Keywords
 
-slash command, ChatOps, label command, triggers, reaction, comment command, show evidence
+slash command, slash_command, ChatOps, label command, label_command, LabelOps, synthetic trigger, first-word guard, startsWith, role check, roles, eyes reaction, status comment, accidental runs, show evidence
 
 #### Captions
 
-- Over in chat: calling an agent with a simple slash command or label.
-- These are synthetic triggers. One front matter line compiles into the real issue, comment and pull request events.
-- What keeps random folks from setting the agent off by accident in a busy thread?
-- A first-word guard and a role check, plus a reaction and status comment. People call it exactly when they want it.
+- One line of front matter, on slash review, becomes a trigger that only fires when somebody really means it.
+- The compiler writes the real issue, comment, pull request and discussion events, then a guard: the command must be the first word.
+- So three comments mention review. The passing mention is skipped, and the commenter with read access only is skipped too.
+- Only the deliberate command starts one run, with an eyes reaction and a status comment. Label commands work the same way.
+
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: transformation, journey
+techniques: code-listing, custom:comment-sieve
+composition: juxtaposed
+animation: progressive-reveal
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### LabelOps state machines {#labelops-state-machines}
 
