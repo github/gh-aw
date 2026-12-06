@@ -13,6 +13,7 @@ const { buildGraderOutput, normalizeResult, BUILTIN_GRADERS, GRADER_VERSION } = 
  */
 function runCustomGraders(session, graders) {
   const lookups = createSessionLookups(session);
+  session = session.filter(event => event.type !== "session.checkpoint");
   const worker = path.join(__dirname, "custom_grader_worker.cjs");
   const permission = process.allowedNodeEnvironmentFlags.has("--permission") ? "--permission" : "--experimental-permission";
   const ids = new Set();

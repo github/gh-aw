@@ -1233,7 +1233,7 @@ function collectUnifiedSession({
   }
   // Only the dedicated broker files and collector can publish these observations.
   for (const source of sources) {
-    const isSpoofed = event => event.type === "routing.observation" || (event.type === "connector.azure_token_broker" && !brokerSources.has(source));
+    const isSpoofed = event => event.type === "session.checkpoint" || event.type === "routing.observation" || (event.type === "connector.azure_token_broker" && !brokerSources.has(source));
     if (!source.events.some(isSpoofed)) continue;
     source.indices = source.events.flatMap((event, index) => (isSpoofed(event) ? [] : [source.indices?.[index] ?? index]));
     source.events = source.events.filter(event => !isSpoofed(event));
@@ -1284,7 +1284,7 @@ function writeUnifiedSession(options = {}) {
       }
       events = require("./grader_artifacts.cjs").writeGraderArtifacts(session, path.dirname(outputPath), options.graders, options.customGraderIds);
     }
-    writeSessionArtifact(outputPath, events, maskedValues);
+    writeSessionArtifact(outputPath, events, maskedValues, { checkpoint: true });
     return events;
   } catch (error) {
     const graderFiles = options.graders === undefined ? [] : ["grader_manifest.json", "grader_results.json"].map(file => path.join(path.dirname(outputPath), "graders", file));

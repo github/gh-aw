@@ -6,6 +6,7 @@ const path = require("node:path");
 const { Ajv } = require("ajv");
 const { validateSessionFileHeader } = require("../unified_session_render.cjs");
 const { sessionOrderingEntries, sessionTimestampNs } = require("../unified_session_order.cjs");
+const { inspectSessionCheckpoint } = require("../session_artifact.cjs");
 
 const SCHEMA_DIRECTORY = path.resolve(__dirname, "../../../../docs/public/schemas");
 
@@ -23,8 +24,10 @@ function schemaDiagnostic(errors) {
   return [...new Set(errors?.map(error => `${error.schemaPath}: ${error.message}`) ?? ["Schema validation failed without diagnostics"])].join("; ");
 }
 
-/** @param {string} content @param {"agent" | "unified"} kind @param {"json" | "jsonl"} format */
+/** @param {string | Buffer} content @param {"agent" | "unified"} kind @param {"json" | "jsonl"} format */
 function validateSession(content, kind = "unified", format = "jsonl") {
+  const serialized = content;
+  content = typeof content === "string" ? content : content.toString("utf8");
   const validators = createSessionValidator(kind);
   let events = [];
   if (format === "json") {
@@ -57,11 +60,19 @@ function validateSession(content, kind = "unified", format = "jsonl") {
   if (!validators.array) throw new Error("Session array schema is unavailable");
   if (!validators.array(events)) throw new Error(`Invalid ${kind} session: ${schemaDiagnostic(validators.array.errors)}`);
   if (kind === "unified") {
+    if (format === "jsonl") {
+      const integrity = inspectSessionCheckpoint(serialized);
+      if (integrity.status === "invalid") throw new Error(`Invalid unified session: ${integrity.reason}`);
+    }
     validateSessionFileHeader(events);
+    const checkpoints = events.filter(event => event.type === "session.checkpoint");
+    if (checkpoints.length > 1 || (checkpoints.length && (events.at(-1) !== checkpoints[0] || checkpoints[0].data.eventCount !== events.length - 1 || checkpoints[0].provenance.index !== checkpoints[0].data.eventCount)))
+      throw new Error("Invalid final session checkpoint");
+    const activity = events.filter(event => event.type !== "session.checkpoint");
     const sourceKey = source => JSON.stringify([source.component, source.phase, source.path]);
     const sources = new Map();
     const units = new Map(events.find(event => event.type === "session.collection" && event.provenance.component === "collector")?.data.sources?.map(source => [sourceKey(source), source.timestampUnit]) ?? []);
-    for (const [index, event] of events.entries()) {
+    for (const [index, event] of activity.entries()) {
       const sourcePath = event.provenance.path;
       if (!sourcePath || /^(?:[/\\]|[a-z]:)/i.test(sourcePath) || sourcePath.split(/[/\\]/).includes("..")) throw new Error(`Invalid relative provenance path at record ${index + 1}`);
       if (index === 0) continue;
@@ -88,7 +99,7 @@ function validateSession(content, kind = "unified", format = "jsonl") {
     const keys = new Map(ordered.map(({ event, time }) => [event.event, time]));
     let previousTime;
     let unanchored = false;
-    for (const [index, event] of events.entries()) {
+    for (const [index, event] of activity.entries()) {
       if (index === 0) continue;
       const time = keys.get(event);
       if (time === undefined) unanchored = true;
@@ -109,7 +120,7 @@ function main(args) {
   }
   if (kind !== "agent" && kind !== "unified") throw new Error("Invalid session kind");
   if (format !== "json" && format !== "jsonl") throw new Error("Invalid session format");
-  const count = validateSession(fs.readFileSync(filename, "utf8"), kind, format);
+  const count = validateSession(fs.readFileSync(filename), kind, format);
   process.stdout.write(`Valid ${kind} session: ${count} record(s)\n`);
 }
 

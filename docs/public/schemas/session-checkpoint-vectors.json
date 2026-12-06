@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "encoding": "UTF-8",
+  "vectors": [
+    {
+      "id": "empty",
+      "prefix": "",
+      "byteLength": 0,
+      "eventCount": 0,
+      "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "id": "header-only",
+      "prefix": "{\"type\":\"session.format\",\"data\":{\"version\":1},\"provenance\":{\"component\":\"collector\",\"phase\":\"conclusion\",\"path\":\"usage/aw_session.jsonl\",\"index\":0}}\n",
+      "byteLength": 149,
+      "eventCount": 1,
+      "digest": "59ba76261e0d5232084d7f2801a7f4961e32a4f1b2eb71fd710d66c80bcef490"
+    },
+    {
+      "id": "unicode",
+      "prefix": "{\"type\":\"assistant.message\",\"data\":{\"content\":\"雪 ☃ 😀\"}}\n",
+      "byteLength": 63,
+      "eventCount": 1,
+      "digest": "c20a10b2f354123f34e605f53ec08169889da3ea64bfc7875074a799c3ffaf22"
+    },
+    {
+      "id": "whitespace-crlf",
+      "prefix": " {\"type\":\"assistant.message\", \"data\":{\"content\":\"a\\nb\"}}\r\n",
+      "byteLength": 58,
+      "eventCount": 1,
+      "digest": "d4eb4207f2e66b543e32a77e663c64bb5e64ae95f9ab03a49e030b03d4de32a0"
+    }
+  ]
+}

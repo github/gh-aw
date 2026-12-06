@@ -1061,7 +1061,16 @@ export interface CollectionData {
 }
 
 /** Known essential payloads. Unknown native extensions remain open. */
+export interface SessionCheckpointData {
+  algorithm: "sha256";
+  /** @pattern ^[0-9a-f]{64}$(?![\s\S]) */
+  digest: string;
+  eventCount: SessionCount;
+  version: 1;
+}
+
 export interface UnifiedSessionEventDataMap {
+  "session.checkpoint": SessionCheckpointData;
   "context.coverage": ContextCoverageData;
   "context.inference": ContextInferenceData;
   "history.retrieval": HistoryRetrievalData;

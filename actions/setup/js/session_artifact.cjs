@@ -2,6 +2,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { createHash } = require("node:crypto");
 const { collectArtifactSecretValues, redactManifestValue } = require("./safe_output_manifest.cjs");
 const { collectAddMaskedValues, redactMaskedValues } = require("./add_mask_redaction.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
@@ -20,10 +21,11 @@ function removeFailedSessionArtifacts(files, originalError) {
  * Redact decoded string values before JSON serialization, including correlation IDs.
  * @param {import("./types/agent_session").AgentSession} events
  * @param {string[]} [maskedValues]
- * @param {{rejectStructuralRedaction?: boolean, secretValues?: string[]}} [options]
+ * @param {{rejectStructuralRedaction?: boolean, secretValues?: string[], checkpoint?: boolean}} [options]
  * @returns {string}
  */
 function serializeSessionArtifact(events, maskedValues = [], options = {}) {
+  if (options.checkpoint && events.some(event => event.type === "session.checkpoint")) throw new Error(`${ERR_VALIDATION}: Remove existing checkpoints before assembling a unified session`);
   const secretValues = options.secretValues ?? collectArtifactSecretValues();
   const redacted = redactManifestValue(events, secretValues, { maskedValues, maskKeys: !!options.rejectStructuralRedaction });
   if (!Array.isArray(redacted)) throw new Error(`${ERR_VALIDATION}: Expected a session event array`);
@@ -48,7 +50,89 @@ function serializeSessionArtifact(events, maskedValues = [], options = {}) {
       throw new Error(`${ERR_VALIDATION}: Session redaction changed structural fields or serialization`, { cause: error });
     }
   }
-  return serialized.join("\n") + (events.length ? "\n" : "");
+  const content = serialized.join("\n") + (events.length ? "\n" : "");
+  if (!options.checkpoint) return content;
+  // Hash only final UTF-8 bytes, after redaction; never redact the checkpoint.
+  const hash = createHash("sha256");
+  for (const line of serialized) hash.update(line + "\n", "utf8");
+  const checkpoint = {
+    type: "session.checkpoint",
+    data: { algorithm: "sha256", digest: hash.digest("hex"), eventCount: events.length, version: 1 },
+    provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: events.length },
+  };
+  return content + JSON.stringify(checkpoint) + "\n";
+}
+
+/**
+ * Inspect original uncompressed bytes, not parsed/reserialized events.
+ * @param {string | Buffer} content
+ * @returns {{status: "absent" | "valid" | "invalid", reason?: string}}
+ */
+function inspectSessionCheckpoint(content) {
+  const bytes = typeof content === "string" ? Buffer.from(content, "utf8") : content;
+  let start = 0;
+  let count = 0;
+  let checkpoint;
+  let checkpointStart = 0;
+  let checkpointEnd = 0;
+  let checkpointLine = "";
+  let malformed = false;
+  let invalidJson = false;
+  /** @param {string} reason @returns {{status: "invalid", reason: string}} */
+  const invalid = reason => ({ status: "invalid", reason });
+  while (start < bytes.length) {
+    const newline = bytes.indexOf(10, start);
+    const end = newline === -1 ? bytes.length : newline + 1;
+    const line = bytes.subarray(start, end);
+    let event;
+    try {
+      event = JSON.parse(line.toString("utf8"));
+    } catch {
+      malformed = true;
+      if (line.toString("utf8").trim()) invalidJson = true;
+    }
+    if (event?.type === "session.checkpoint") {
+      if (checkpoint) return invalid("Multiple session checkpoints");
+      checkpoint = event;
+      checkpointStart = start;
+      checkpointEnd = end;
+      checkpointLine = line.toString("utf8");
+    } else if (!checkpoint) {
+      if (!event || typeof event.type !== "string" || !event.data || typeof event.data !== "object" || Array.isArray(event.data)) malformed = true;
+      count++;
+    }
+    start = end;
+  }
+  if (!checkpoint) return invalidJson ? invalid("Malformed session JSONL") : { status: "absent" };
+  if (checkpointEnd !== bytes.length) return invalid("Unexpected content following session checkpoint");
+  if (malformed || !bytes.equals(Buffer.from(bytes.toString("utf8"), "utf8")) || bytes.at(-1) !== 10) return invalid("Malformed checkpointed session JSONL");
+  const { data, provenance } = checkpoint;
+  if (
+    Object.keys(checkpoint).sort().join(",") !== "data,provenance,type" ||
+    !data ||
+    typeof data !== "object" ||
+    Array.isArray(data) ||
+    Object.keys(data).sort().join(",") !== "algorithm,digest,eventCount,version" ||
+    data.algorithm !== "sha256" ||
+    typeof data.digest !== "string" ||
+    !/^[0-9a-f]{64}$(?![\s\S])/.test(data.digest) ||
+    !Number.isSafeInteger(data.eventCount) ||
+    data.eventCount < 0 ||
+    !provenance ||
+    Object.keys(provenance).sort().join(",") !== "component,index,path,phase" ||
+    provenance.component !== "collector" ||
+    provenance.phase !== "conclusion" ||
+    provenance.path !== "usage/aw_session.jsonl" ||
+    provenance.index !== data.eventCount
+  )
+    return invalid("Malformed session checkpoint");
+  // Version 1 has eleven distinct keys and only fixed string values.
+  if ((checkpointLine.match(/"(?:[^"\\]|\\.)*"\s*:/g) ?? []).length !== 11) return invalid("Duplicate session checkpoint fields");
+  if (data.version !== 1) return invalid("Unsupported session checkpoint version");
+  if (data.eventCount !== count) return invalid("Session checkpoint event count mismatch");
+  const digest = createHash("sha256").update(bytes.subarray(0, checkpointStart)).digest("hex");
+  if (digest !== data.digest) return invalid("Session checkpoint digest mismatch");
+  return { status: "valid" };
 }
 
 const sessionPayloadFields = new Map([
@@ -87,7 +171,7 @@ function assertSessionStructurePreserved(original, redacted, maskedValues, event
  * @param {string} outputPath
  * @param {import("./types/agent_session").AgentSession} events
  * @param {string[]} [maskedValues]
- * @param {{rejectStructuralRedaction?: boolean}} [options]
+ * @param {{rejectStructuralRedaction?: boolean, checkpoint?: boolean}} [options]
  */
 function writeSessionArtifact(outputPath, events, maskedValues = [], options = {}) {
   const temporaryPath = `${outputPath}.tmp`;
@@ -102,4 +186,4 @@ function writeSessionArtifact(outputPath, events, maskedValues = [], options = {
   }
 }
 
-module.exports = { serializeSessionArtifact, writeSessionArtifact, removeFailedSessionArtifacts, collectAddMaskedValues };
+module.exports = { serializeSessionArtifact, inspectSessionCheckpoint, writeSessionArtifact, removeFailedSessionArtifacts, collectAddMaskedValues };

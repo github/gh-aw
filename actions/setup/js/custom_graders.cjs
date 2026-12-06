@@ -1,14 +1,17 @@
 const fs = require("fs");
 const path = require("path");
 const { runCustomGraders, validateOperationalValueMetrics } = require("./custom_graders_runtime.cjs");
+const { inspectSessionCheckpoint } = require("./session_artifact.cjs");
 
 /** @param {{sessionPath?: string, outputDirectory?: string}} [options] */
 async function main(options = {}) {
   const { iterateJsonlEvents } = require("./jsonl_helpers.cjs");
   const { readGraderManifestEnvironment } = require("./grader_artifacts.cjs");
   const session = [];
-  const content = fs.readFileSync(options.sessionPath ?? "/tmp/gh-aw/usage/aw_session.jsonl", "utf8");
-  for (const entry of iterateJsonlEvents(content)) {
+  const content = fs.readFileSync(options.sessionPath ?? "/tmp/gh-aw/usage/aw_session.jsonl");
+  const integrity = inspectSessionCheckpoint(content);
+  if (integrity.status === "invalid") throw new Error(`invalid unified session for custom graders: ${integrity.reason}`);
+  for (const entry of iterateJsonlEvents(content.toString("utf8"))) {
     if (entry.type === "json") session.push(entry.value);
     else if (entry.reason !== "blank") throw new Error("invalid unified session for custom graders");
   }

@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { generateSessionSchemas, SCHEMA_DIRECTORY } from "./generate_session_schemas.cjs";
 import { validateSession, createSessionValidator } from "./validate_session.cjs";
 import { collectUnifiedSession, parseEngineSession, SESSION_FILE_FORMAT_VERSION } from "../unified_session.cjs";
-import { serializeSessionArtifact } from "../session_artifact.cjs";
+import { serializeSessionArtifact, inspectSessionCheckpoint } from "../session_artifact.cjs";
 import { normalizeUnifiedSessionEvent } from "../unified_session_payload.cjs";
 import { sessionCLI } from "../session_cli.cjs";
 import { success as claudeSuccess } from "../fixtures/claude_ci_sessions.cjs";
@@ -318,7 +318,8 @@ describe("Generated session schemas", () => {
         .concat([[extension.type, extension.data]])
     );
     const reconstructed = sessionCLI(["reconstruct", root, engine]);
-    expect(validateSession(reconstructed)).toBe(saved.length);
+    expect(validateSession(reconstructed)).toBe(saved.length + 1);
+    expect(inspectSessionCheckpoint(reconstructed).status).toBe("valid");
     expect(
       JSON.parse(
         reconstructed

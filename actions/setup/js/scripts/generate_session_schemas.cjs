@@ -59,10 +59,33 @@ async function generateSessionSchemas() {
     if (!map.properties) throw new Error(`Missing ${kind} session payload map`);
     const branches = Object.entries(map.properties)
       .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-      .map(([type, data]) => ({
-        if: { properties: { type: { const: type } }, required: ["type"] },
-        then: { properties: { data } },
-      }));
+      .map(
+        /** @returns {Schema} */ ([type, data]) => ({
+          if: { properties: { type: { const: type } }, required: ["type"] },
+          then:
+            type === "session.checkpoint"
+              ? {
+                  additionalProperties: false,
+                  required: ["provenance"],
+                  properties: {
+                    type: { const: "session.checkpoint" },
+                    data,
+                    provenance: {
+                      type: "object",
+                      required: ["component", "phase", "path", "index"],
+                      additionalProperties: false,
+                      properties: {
+                        component: { const: "collector" },
+                        phase: { const: "conclusion" },
+                        path: { const: "usage/aw_session.jsonl" },
+                        index: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+                      },
+                    },
+                  },
+                }
+              : { properties: { data } },
+        })
+      );
     /** @type {Schema} */
     const event = {
       type: "object",
