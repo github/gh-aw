@@ -215,7 +215,7 @@ describe("ESLint factory producer and dispatcher", () => {
     for (const environment of environments) {
       const policy = readWorkQueuePolicyEnv(environment);
       expect(policy).toMatchObject({ version: 5, pending_limit: settings.pending_limit });
-      expect(policy.pools.default.concurrency).toBe(settings.concurrency);
+      expect(policy.pools.default.concurrency).toBe(settings.pools.default.concurrency);
       expect(policy.pools["eslint-factory"].concurrency).toBe(settings.pools["eslint-factory"].concurrency);
       for (const worker of ESLINT_WORKERS) expect(policyAllowsWorker(policy, "eslint-factory", worker), worker).toBe(true);
       expect(policy.effect_scope).toBe(repository);
