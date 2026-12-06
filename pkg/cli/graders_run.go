@@ -32,6 +32,9 @@ const (
 //go:embed graders_run.cjs
 var gradersRunScript []byte
 
+//go:embed graders_native.go
+var nativeGraderSource []byte
+
 type graderRunConfig struct {
 	Workflow string
 	GraderID string
@@ -206,6 +209,9 @@ func readGraderPayload(reader io.Reader, source string) (json.RawMessage, error)
 }
 
 func runSessionGrader(ctx context.Context, grader graderRunDefinition, payload json.RawMessage, output io.Writer) error {
+	if handled, err := runNativeBuiltinGrader(grader, payload, output); handled || err != nil {
+		return err
+	}
 	nodePath, err := exec.LookPath("node")
 	if err != nil {
 		return errors.New("node is required to run graders")
