@@ -25,7 +25,7 @@
 // that follows it, and lets the block itself contain nested "##" headings.
 //
 // Author frontmatter is discarded without parsing. Pi gets a generated identity
-// and description so that it recognizes the staged SKILL.md.
+// and uses the compiler-approved description when available.
 //
 // If no ## skill: markers are present the content is returned unchanged and no
 // files are written.
@@ -35,7 +35,7 @@ const path = require("path");
 const { collectInlineEndMarkers, unknownInlineEndMarkerError } = require("./inline_marker_helpers.cjs");
 const { inlineArtifactTarget } = require("./inline_artifact_target.cjs");
 const { INLINE_SKILL_MANIFEST } = require("./pi_workflow_skills.cjs");
-const { editMarkdownMetadata, markdownMetadataBlocks } = require("./markdown_metadata.cjs");
+const { editMarkdownMetadata, inlineSkillDescription, markdownMetadataBlocks } = require("./markdown_metadata.cjs");
 
 // Regex for the start marker: ## skill: `name` (lowercase identifier)
 const START_MARKER_RE = /^##[ \t]+skill:[ \t]+`([a-z][a-z0-9_-]*)`[ \t]*$/gm;
@@ -59,12 +59,11 @@ const H2_HEADING_RE = /^##[ \t]/gm;
  *
  * @param {string} content   - Raw skill block content (frontmatter + prompt).
  * @param {string} skillName - Name of the extracted skill.
+ * @param {ReturnType<typeof markdownMetadataBlocks>[number] | null} [block]
  * @returns {string} Skill body without frontmatter.
  */
-function filterInlineSkillFrontmatter(content, skillName) {
-  const block = markdownMetadataBlocks(content, true)[0];
-  if (!block) return content;
-  return content.slice(block.end).replace(/^\r?\n/, "");
+function filterInlineSkillFrontmatter(content, skillName, block = markdownMetadataBlocks(content, true)[0] ?? null) {
+  return block ? content.slice(block.end).replace(/^\r?\n/, "") : content;
 }
 
 /**
@@ -330,9 +329,14 @@ function writeInlineSkills(content, workspaceDir, skillsBaseDir, engineId, resto
     } catch (err) {
       throw new Error(`Failed to create directory ${path.dirname(skillPath)}: ${String(err)}`, { cause: err });
     }
-    const body = filterInlineSkillFrontmatter(skill.content, skill.name);
+    const header = markdownMetadataBlocks(skill.content, true)[0] ?? null;
+    const body = filterInlineSkillFrontmatter(skill.content, skill.name, header);
     // Pi ignores even explicitly registered skills without a description.
-    const filteredContent = pi ? editMarkdownMetadata(`---\n{}\n---\n${body}`, () => ({ name: skill.name, description: `Workflow instructions for ${skill.name}.` })) : body;
+    let filteredContent = body;
+    if (pi) {
+      const description = (header && inlineSkillDescription(header.source)) ?? `Workflow instructions for ${skill.name}.`;
+      filteredContent = editMarkdownMetadata(`---\n{}\n---\n${body}`, () => ({ name: skill.name, description }));
+    }
     const skillContent = restoreValues(filteredContent.endsWith("\n") ? filteredContent : filteredContent + "\n", skillPath);
     try {
       fs.writeFileSync(skillPath, skillContent, "utf8");

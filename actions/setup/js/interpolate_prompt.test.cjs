@@ -4,7 +4,8 @@ import path from "path";
 import os from "os";
 import { fileURLToPath } from "url";
 const { prepareMarkdownFixtures } = require("../../../scripts/markdown_metadata_test_adapter.cjs");
-const { readMarkdownMetadata } = require("./markdown_metadata.cjs");
+const { currentMarkdownMetadata, installMarkdownMetadata, loadMarkdownMetadata, metadataManifestFields, readMarkdownMetadata } = require("./markdown_metadata.cjs");
+const { createHash } = require("node:crypto");
 const { ERR_CONFIG } = require("./error_codes.cjs");
 const __filename = fileURLToPath(import.meta.url),
   __dirname = path.dirname(__filename),
@@ -606,6 +607,48 @@ describe("interpolate_prompt", () => {
           expect(fs.readFileSync(systemPath, "utf8")).toBe(system);
           expect(fs.readFileSync(userPath, "utf8").trimEnd()).toBe("Use the helper agent and the review skill.");
           expect(fs.readFileSync(promptPath, "utf8")).toBe(system + fs.readFileSync(userPath, "utf8"));
+        }),
+        it("preserves only compiler-approved Pi descriptions through prompt creation and runtime imports", async () => {
+          const description = "Finds issues: includes {{#runtime-import missing.md}} as literal text.";
+          const source = `description: '${description}'\nname: forged\ndisable-model-invocation: true`;
+          const sha256 = createHash("sha256").update(`inline-skill\x00${source}`).digest("hex");
+          const previousMetadata = currentMarkdownMetadata();
+          const compiled = { version: 2, records: [{ kind: "artifact", sha256, value: { skill_description: description } }] };
+          const workflows = path.join(tmpDir, ".github/workflows");
+          fs.mkdirSync(workflows, { recursive: true });
+          const skill = (name, frontmatter, body) => `## skill: \`${name}\`\n---\n${frontmatter}\n---\n${body}\n## end skill: \`${name}\`\n`;
+          fs.writeFileSync(path.join(workflows, "workflow.md"), `---\non: workflow_dispatch\n---\nTask.\n${skill("local", source, "Check code.")}{{#runtime-import extra.md}}\n`);
+          fs.writeFileSync(path.join(workflows, "extra.md"), skill("imported", source, "Check imports.") + skill("fallback", source.replace("Finds issues", "Uncompiled change"), "Check fallback."));
+          process.env.GH_AW_ENGINE_ID = "pi";
+          process.env.RUNNER_TEMP = tmpDir;
+          process.env.GH_AW_TMP_DIR = tmpDir;
+          process.env.GH_AW_PROMPT = path.join(tmpDir, "gh-aw/aw-prompts/prompt.txt");
+          process.env.GH_AW_PROMPT_CONFIG = JSON.stringify({ items: [{ author_file: ".github/workflows/workflow.md" }] });
+          const artifactRoot = path.join(tmpDir, "artifacts");
+          fs.writeFileSync(path.join(tmpDir, "aw_info.json"), JSON.stringify(metadataManifestFields(compiled)));
+          try {
+            loadMarkdownMetadata(tmpDir, { embeddedMetadata: JSON.stringify(compiled) });
+            await require("./create_prompt.cjs").main(core);
+            expect(core.setFailed).not.toHaveBeenCalled();
+            expect(fs.readFileSync(process.env.GH_AW_PROMPT, "utf8")).toContain(source);
+            installMarkdownMetadata(compiled);
+            await main({ artifactRoot });
+            expect(core.setFailed).not.toHaveBeenCalled();
+          } finally {
+            installMarkdownMetadata(previousMetadata);
+          }
+
+          for (const [name, expected, body] of [
+            ["local", description, "Check code."],
+            ["imported", description, "Check imports."],
+            ["fallback", "Workflow instructions for fallback.", "Check fallback."],
+          ]) {
+            const content = fs.readFileSync(path.join(artifactRoot, `.pi/skills/${name}/SKILL.md`), "utf8");
+            expect(JSON.parse(content.split("\n")[1])).toEqual({ name, description: expected });
+            expect(content.endsWith(`\n---\n${body}\n`)).toBe(true);
+          }
+          expect(fs.readFileSync(process.env.GH_AW_PROMPT, "utf8").trim()).toBe("Task.");
+          expect(fs.readFileSync(path.join(tmpDir, "gh-aw/aw-prompts/prompt-import-tree.json"), "utf8")).not.toContain("SKILL_DESCRIPTION");
         }),
         it("does not opt into reserved inline skill names from an inherited environment value", async () => {
           const artifactRoot = path.join(tmpDir, "artifacts");

@@ -18,7 +18,7 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_API, ERR_CONFIG, ERR_VALIDATION } = require("./error_codes.cjs");
 const { renderMarkdownTemplate } = require("./render_template.cjs");
 const { createLiteralValues, readLiteralState, restoreInlineMetadata, writeLiteralState, literalFileKey } = require("./prompt_literal_values.cjs");
-const { recoverCheckoutMarkdownMetadata, transformMarkdownContent } = require("./markdown_metadata.cjs");
+const { recoverCheckoutMarkdownMetadata, stripInlineSkillHeaders, transformMarkdownContent } = require("./markdown_metadata.cjs");
 
 /**
  * @typedef {Object} ImportTreeNode
@@ -154,7 +154,8 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
       content = system + splitMarker + user;
     }
 
-    content = transformMarkdownContent(content, text => text);
+    const engineId = process.env.GH_AW_ENGINE_ID || "";
+    content = transformMarkdownContent(content, text => text, engineId.toLowerCase() === "pi" ? "stage" : undefined);
     // Step 1: Process local file runtime imports without network access
     core.info("\n========================================");
     core.info("[main] STEP 1: Runtime Imports");
@@ -166,7 +167,7 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
     const importTree = {
       version: 1,
       trust: "author",
-      template: splitMarker ? content.replace(splitMarker, "") : content,
+      template: stripInlineSkillHeaders(splitMarker ? content.replace(splitMarker, "") : content),
       children: /** @type {ImportTreeNode[]} */ [],
     };
 
@@ -183,14 +184,13 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
     } else {
       core.info("No runtime import macros found, skipping runtime import processing");
     }
-
     // Write the import tree JSON to the artifact directory so threat detection can
     // analyse provenance without re-parsing the rendered prompt.
     const importTreePath = path.join(promptDir, "prompt-import-tree.json");
     core.info("[main] Writing import tree artifact");
     const restoreImportTree = (/** @type {ImportTreeNode[]} */ nodes) => {
       for (const node of nodes) {
-        node.rawContent = restoreValues(node.rawContent);
+        node.rawContent = restoreValues(stripInlineSkillHeaders(node.rawContent));
         restoreImportTree(node.children);
       }
     };
@@ -209,7 +209,6 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
       const beforeExtraction = content.length;
       // Write agents to /tmp/gh-aw/<engine-dir>/ so the files are included in the
       // activation artifact and available to the downstream agent job.
-      const engineId = process.env.GH_AW_ENGINE_ID || "";
       content = writeInlineSubAgents(content, workspaceDir, artifactRoot, engineId, restoreArtifact);
       const afterExtraction = content.length;
       core.info(`Inline sub-agents extracted and written`);
@@ -227,7 +226,6 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
     const hasSkillMarkers = /^##[ \t]+skill:[ \t]+`[a-z]/m.test(content);
     if (hasSkillMarkers) {
       const beforeExtraction = content.length;
-      const engineId = process.env.GH_AW_ENGINE_ID || "";
       content = writeInlineSkills(content, workspaceDir, artifactRoot, engineId, restoreArtifact, systemPromptOptIn);
       const afterExtraction = content.length;
       core.info(`Inline skills extracted and written`);
@@ -235,6 +233,7 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
     } else {
       core.info("No inline skill markers found, skipping");
     }
+    content = stripInlineSkillHeaders(content);
 
     // Step 2: Interpolate variables
     core.info("\n========================================");

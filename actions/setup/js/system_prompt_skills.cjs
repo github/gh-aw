@@ -102,7 +102,7 @@ function assertReadOnlyMount(directory, mountInfo) {
 /** @param {NodeJS.ProcessEnv} env */
 function protectedDirectory(env) {
   const temp = env.RUNNER_TEMP || "";
-  if (!path.isAbsolute(temp) || !/^[A-Za-z0-9._/-]+$/.test(temp) || path.normalize(temp) !== temp || inside("/tmp", temp)) {
+  if (!path.isAbsolute(temp) || /[^A-Za-z0-9._/-]/.test(temp) || path.normalize(temp) !== temp || inside("/tmp", temp)) {
     throw new Error("Lazy system prompt setup requires a canonical runner temp path outside /tmp");
   }
   return path.join(temp, PROTECTED_SUBDIR);
@@ -131,6 +131,12 @@ function nativeSkillPaths(env) {
   if (env.GH_AW_SYSTEM_PROMPT_MODE === undefined) return [];
   if (resolveInstalledMode(env) === "eager") return [];
   const directory = env.GH_AW_SYSTEM_PROMPT_ISOLATION === FILE_ISOLATION ? FILE_RUNTIME_DIR : protectedDirectory(env);
+  assertProtectedMount(directory);
+  return verifyBundle(directory, env.GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256 ?? "").map(({ name }) => path.join(directory, "skills", name, "SKILL.md"));
+}
+
+/** @param {string} directory */
+function assertProtectedMount(directory) {
   assertReadOnlyMount(directory, fs.readFileSync("/proc/self/mountinfo", "utf8"));
   const capabilities = /^CapBnd:\s+([0-9a-f]+)$/m.exec(fs.readFileSync("/proc/self/status", "utf8"));
   if (!capabilities || BigInt("0x" + capabilities[1]) & (1n << 21n)) {
@@ -147,7 +153,6 @@ function nativeSkillPaths(env) {
     }
     throw new Error("Lazy system prompt storage has a writable mount ancestor");
   }
-  return verifyBundle(directory, env.GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256 ?? "").map(({ name }) => path.join(directory, "skills", name, "SKILL.md"));
 }
 
 /** @param {NodeJS.ProcessEnv} env @param {string} [promptDir] @param {boolean} [combined] */
@@ -180,12 +185,14 @@ function main(operation, env = process.env) {
   const directory = protectedDirectory(env);
   if (operation === "install") {
     installBundle(env);
+    if (env.GH_AW_SYSTEM_PROMPT_ISOLATION === ISOLATION) require("./pi_workflow_skills.cjs").installWorkflowSkills(env);
   } else if (operation === "verify-execution") {
     if (env.GH_AW_SYSTEM_PROMPT_ISOLATION !== FILE_ISOLATION) throw new Error("Invalid file-based system prompt isolation");
     nativeSkillPaths(env);
     verifySystemPrompt(env, undefined, true);
   } else if (operation === "verify-clean") {
     verifyBundle(directory, env.GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256 ?? "");
+    if (env.GH_AW_SYSTEM_PROMPT_ISOLATION === ISOLATION) require("./pi_workflow_skills.cjs").removeProtectedWorkflowSkills(env);
     fs.rmSync(directory, { recursive: true });
   } else {
     throw new Error("Unknown AW system prompt skill operation");
@@ -208,4 +215,18 @@ if (require.main === module) {
   }
 }
 
-module.exports = { HANDOFF_DIR, ISOLATION, FILE_ISOLATION, FILE_RUNTIME_DIR, writeBundle, verifyBundle, installBundle, nativeSkillPaths, verifySystemPrompt, assertReadOnlyMount, recordSystemPrompt };
+module.exports = {
+  HANDOFF_DIR,
+  ISOLATION,
+  FILE_ISOLATION,
+  FILE_RUNTIME_DIR,
+  writeBundle,
+  verifyBundle,
+  installBundle,
+  nativeSkillPaths,
+  verifySystemPrompt,
+  assertReadOnlyMount,
+  assertProtectedMount,
+  protectedDirectory,
+  recordSystemPrompt,
+};
