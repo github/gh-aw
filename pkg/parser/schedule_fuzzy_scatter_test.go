@@ -384,7 +384,7 @@ func TestScatterScheduleWeeklyMorning(t *testing.T) {
 		{"late morning", 9, 12},
 	} {
 		t.Run(tt.window, func(t *testing.T) {
-			fuzzyCron, _, err := ParseSchedule("tuesday and wednesday " + tt.window)
+			fuzzyCron, _, err := ParseSchedule("weekly on tuesday and wednesday " + tt.window)
 			require.NoError(t, err)
 			hours := make(map[int]bool)
 			for i := range 100 {

@@ -111,7 +111,7 @@ A fuzzy schedule expression MUST conform to the following ABNF grammar:
 fuzzy-schedule  = daily-schedule / hourly-schedule / weekly-schedule / interval-schedule
 
 daily-schedule  = "daily" [time-constraint]
-weekly-schedule = "weekly" / (["weekly" "on"] weekday-list [weekly-constraint])
+weekly-schedule = "weekly" ["on" weekday-list [weekly-constraint]]
 hourly-schedule = "hourly" / ("every" hour-interval)
 interval-schedule = "every" (minute-interval / hour-interval / day-interval / week-interval)
 
@@ -217,11 +217,10 @@ The execution SHALL be scattered across all seven days of the week and all hours
 
 #### 3.3.2 Weekly with Day Specification
 
-A weekly day schedule expression SHALL take one of these forms:
+A weekly day schedule expression SHALL take the following form:
 
 ```yaml
 weekly on <weekday-list>
-<weekday-list>
 ```
 
 A weekday list is one or more distinct weekdays joined by `and`. An implementation MUST map them to a sorted, comma-separated string of cron day-of-week numbers (`DAYS`) and generate `FUZZY:WEEKLY:DAYS * * *`.
@@ -239,16 +238,16 @@ A weekly schedule with named days MAY include `around <time-spec>`, `morning`, `
 
 ```yaml
 weekly on <weekday-list> around <time-spec>
-<weekday-list> morning
-<weekday-list> early morning
-<weekday-list> late morning
+weekly on <weekday-list> morning
+weekly on <weekday-list> early morning
+weekly on <weekday-list> late morning
 ```
 
 The windows are `[06:00, 12:00)` for `morning`, `[06:00, 09:00)` for `early morning`, and `[09:00, 12:00)` for `late morning`, in the schedule's timezone. Every named day MUST use the same scattered time, independent of the order in which the days were listed.
 
 **Example**:
 ```yaml
-tuesday and wednesday morning
+weekly on tuesday and wednesday morning
 # Generates: FUZZY:WEEKLY_MORNING:2,3:morning * * *
 # Scatters Tuesday and Wednesday within [06:00, 12:00)
 ```

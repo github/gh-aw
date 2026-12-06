@@ -292,18 +292,18 @@ Greet the user warmly.
 }
 
 func TestCompileToYAML_WeeklyMorningSchedule(t *testing.T) {
-	const expression = "tuesday and wednesday morning"
+	const weekdays = "weekly on tuesday and wednesday"
 	for _, tt := range []struct {
 		name     string
 		trigger  string
 		timezone string
 		hours    string
 	}{
-		{name: "shorthand", trigger: "on: " + expression, hours: "[6-9]|1[01]"},
-		{name: "schedule string", trigger: "on:\n  schedule: tuesday and wednesday early morning", hours: "[6-8]"},
+		{name: "shorthand", trigger: "on: " + weekdays + " morning", hours: "[6-9]|1[01]"},
+		{name: "schedule string", trigger: "on:\n  schedule: " + weekdays + " early morning", hours: "[6-8]"},
 		{
 			name:     "Pacific time",
-			trigger:  "on:\n  schedule:\n    - cron: tuesday and wednesday late morning\n      timezone: America/Los_Angeles",
+			trigger:  "on:\n  schedule:\n    - cron: " + weekdays + " late morning\n      timezone: America/Los_Angeles",
 			timezone: "America/Los_Angeles",
 			hours:    "9|1[01]",
 		},

@@ -34,7 +34,7 @@ Schedule expressions convert to cron format. There are two types:
 | **Weekly** | `weekly` | Scattered day/time | Fuzzy |
 | | `weekly on monday` | Monday, scattered time | Fuzzy |
 | | `weekly on friday around 5pm` | Friday 4pm-6pm | Fuzzy |
-| | `tuesday and wednesday morning` | Tuesday and Wednesday, 6am-noon | Fuzzy |
+| | `weekly on tuesday and wednesday morning` | Tuesday and Wednesday, 6am-noon | Fuzzy |
 | **Bi-weekly** | `bi-weekly` | Scattered across 2 weeks | Fuzzy |
 | **Tri-weekly** | `tri-weekly` | Scattered across 3 weeks | Fuzzy |
 | **Intervals** | `every 10 minutes` | Every 10 minutes, scattered start minute | Fuzzy |
@@ -111,10 +111,10 @@ Recompiling existing workflows changes their schedule once. In particular, `ever
 
 ```aw wrap
 on:
-  schedule: tuesday and wednesday morning
+  schedule: weekly on tuesday and wednesday morning
 ```
 
-`weekly` scatters both the day and time. Specify days with `weekly on monday` or `weekly on tuesday and wednesday`. Full weekday names and three-letter abbreviations are accepted. The `weekly on` prefix is optional when days are named.
+`weekly` scatters both the day and time. Specify days with `weekly on monday` or `weekly on tuesday and wednesday`. Full weekday names and three-letter abbreviations are accepted.
 
 All named days share one scattered time. Use `morning` for 6am-noon, `early morning` for 6am-9am, or `late morning` for 9am-noon. Each window excludes its end time. For a preferred time, use an explicit constraint such as `weekly on friday around 5pm`.
 
@@ -140,7 +140,7 @@ on:
       timezone: "Asia/Tokyo"         # 2:00 PM JST daily
     - cron: "0 8 * * 1"
       timezone: "Europe/London"      # 8:00 AM GMT/BST on Mondays
-    - cron: tuesday and wednesday morning
+    - cron: weekly on tuesday and wednesday morning
       timezone: "America/Los_Angeles"
 ```
 

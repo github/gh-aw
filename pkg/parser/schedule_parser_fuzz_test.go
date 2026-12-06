@@ -311,7 +311,7 @@ func FuzzScheduleParser(f *testing.F) {
 	f.Add("daily  at  12:00")
 	f.Add("daily\tat\t12:00")
 	f.Add("weekly   on   monday")
-	f.Add("tuesday and wednesday morning")
+	f.Add("weekly on tuesday and wednesday morning")
 	f.Add("every   10   minutes")
 
 	// Mixed valid/invalid patterns

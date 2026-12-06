@@ -157,9 +157,6 @@ func (p *ScheduleParser) parseBase() (string, error) {
 		return p.parseMonthlyBase()
 
 	default:
-		if mapWeekday(baseType) != "" {
-			return p.parseWeeklyDaySchedule(0)
-		}
 		return "", fmt.Errorf("unsupported schedule type '%s', use 'daily', 'hourly', 'weekly', 'bi-weekly', 'tri-weekly', or 'monthly'", baseType)
 	}
 }
@@ -477,10 +474,11 @@ func (p *ScheduleParser) parseWeeklyBase() (string, error) {
 	if len(p.tokens) < 3 || p.tokens[1] != "on" {
 		return "", errors.New("weekly schedule requires 'on <weekday>' or use 'weekly' alone for fuzzy schedule")
 	}
-	return p.parseWeeklyDaySchedule(2)
+	return p.parseWeeklyDaySchedule()
 }
 
-func (p *ScheduleParser) parseWeeklyDaySchedule(start int) (string, error) {
+func (p *ScheduleParser) parseWeeklyDaySchedule() (string, error) {
+	const start = 2 // Skip "weekly on".
 	var weekdays []string
 	next := start
 	for {
