@@ -55,6 +55,9 @@ imports:
   - shared/otlp.md
   - shared/reporting.md
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
   agentic-workflows:
   cache-memory: true

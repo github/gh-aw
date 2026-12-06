@@ -42,6 +42,9 @@ sandbox:
   agent:
     id: awf
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cache-memory: true
   cli-proxy: true
   github:

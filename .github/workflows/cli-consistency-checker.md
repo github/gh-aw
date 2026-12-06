@@ -31,6 +31,9 @@ imports:
   - shared/reporting.md
   - shared/graders.md
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   bash:
     - "*"
 pre-agent-steps:

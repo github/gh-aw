@@ -15,6 +15,9 @@ permissions:
 
   copilot-requests: write
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
   github:
     min-integrity: approved

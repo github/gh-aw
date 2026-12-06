@@ -27,6 +27,9 @@ timeout-minutes: 45
 runtimes:
   go: {}
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
   github:
     mode: local

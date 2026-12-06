@@ -17,6 +17,9 @@ max-tool-denials: 3
 strict: true
 tracker-id: daily-action-setup-security-audit
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   github:
     mode: local
     toolsets: [issues]

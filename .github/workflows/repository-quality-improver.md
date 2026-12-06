@@ -32,6 +32,9 @@ imports:
   - shared/repository-quality-report-template.md
   - shared/otlp.md
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
   edit:
   bash: ["*"]

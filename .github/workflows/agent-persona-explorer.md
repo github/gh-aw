@@ -2,7 +2,9 @@
 private: true
 emoji: "🎭"
 description: Explores agentic-workflows skill behavior by generating software personas and analyzing responses to common automation tasks
-on: daily
+on:
+  schedule: daily
+  workflow_dispatch:
 max-daily-ai-credits: 10000
 model: router/economy
 engine:
@@ -39,6 +41,9 @@ experiments:
 # - Output limits: Concise documentation (<1000 words with progressive disclosure)
 # - Target: 30-50% token reduction while maintaining quality
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
   github:
     mode: local

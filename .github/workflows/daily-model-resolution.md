@@ -23,6 +23,9 @@ engine:
 max-tool-denials: 3
 strict: true
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   agentic-workflows: true
   bash: true
 safe-outputs:

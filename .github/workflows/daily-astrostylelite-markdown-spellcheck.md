@@ -257,6 +257,9 @@ steps:
       path: /tmp/gh-aw/agent/spellcheck
 
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
   bash: true
   edit:

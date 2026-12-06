@@ -25,6 +25,9 @@ network:
     - go
     - api.osv.dev
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
   github:
     mode: gh-proxy

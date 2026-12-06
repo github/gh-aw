@@ -48,6 +48,9 @@ cache:
       prompt-clustering-cache-
 
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   github:
     mode: local
   cache-memory: true

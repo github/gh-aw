@@ -21,6 +21,9 @@ engine:
   model-provider: github
 strict: true
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
   github:
     mode: local

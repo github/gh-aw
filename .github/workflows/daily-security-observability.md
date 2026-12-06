@@ -163,6 +163,9 @@ steps:
         > /tmp/gh-aw/agent/security-audit-candidates.json
 
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   bash:
     - "*"
   edit:

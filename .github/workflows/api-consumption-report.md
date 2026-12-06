@@ -17,6 +17,9 @@ engine:
   id: codex
   model-provider: github
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cache-memory: true
   cli-proxy: true
 safe-outputs:

@@ -793,3 +793,72 @@ tools:
 		})
 	}
 }
+
+func TestWorkQueueScheduledWorkerCompilation(t *testing.T) {
+	dir := testutil.TempDir(t, "work-queue-scheduled-worker-")
+	workflowPath := filepath.Join(dir, "work-queue-scheduled-worker.md")
+	const schedule = "  schedule:\n    - cron: \"17 9 * * *\"\n"
+	workflow := `---
+on:
+` + schedule + `  workflow_dispatch:
+  skip-if-match: "is:issue is:open in:title sentinel"
+engine: claude
+tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+safe-outputs:
+  create-issue:
+    max: 1
+---
+
+Run the scheduled mission.
+`
+	compile := func(source string) (string, map[string]any) {
+		t.Helper()
+		require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0o600))
+		compiler := NewCompiler(WithVersion("integration"))
+		compiler.gitRoot = dir
+		compiler.SetApprove(true)
+		require.NoError(t, compiler.CompileWorkflow(workflowPath))
+		content, err := os.ReadFile(filepath.Join(dir, "work-queue-scheduled-worker.lock.yml"))
+		require.NoError(t, err)
+		var parsed map[string]any
+		require.NoError(t, yaml.Unmarshal(content, &parsed))
+		return string(content), parsed
+	}
+
+	compiled, parsed := compile(workflow)
+
+	on := parsed["on"].(map[string]any)
+	require.Equal(t, "17 9 * * *", on["schedule"].([]any)[0].(map[string]any)["cron"])
+	require.Contains(t, on["workflow_dispatch"].(map[string]any)["inputs"].(map[string]any), "work_queue_assignment")
+
+	jobs := parsed["jobs"].(map[string]any)
+	scheduleJob := jobs[workQueueScheduleJobName].(map[string]any)
+	require.Equal(t, string(constants.PreActivationJobName), scheduleJob["needs"])
+	scheduleIf := scheduleJob["if"].(string)
+	require.Contains(t, scheduleIf, "github.event_name == 'schedule'")
+	require.Contains(t, scheduleIf, "needs.pre_activation.outputs.activated == 'true'")
+	require.Equal(t, map[string]any{"contents": "write"}, scheduleJob["permissions"])
+	scheduleSection := extractJobSection(compiled, workQueueScheduleJobName)
+	require.Contains(t, scheduleSection, "work_queue_schedule.cjs")
+	require.Contains(t, scheduleSection, `GH_AW_WORKFLOW_ID: "work-queue-scheduled-worker"`)
+	require.Contains(t, scheduleSection, "GH_AW_WORK_QUEUE_POLICY")
+	require.NotContains(t, scheduleSection, "GH_AW_WORK_QUEUE_ROLE")
+
+	for name, value := range jobs {
+		condition, _ := value.(map[string]any)["if"].(string)
+		switch name {
+		case workQueueScheduleJobName:
+		case string(constants.PreActivationJobName):
+			require.NotContains(t, condition, "!= 'schedule'")
+		default:
+			require.True(t, strings.HasPrefix(condition, "${{ github.event_name != 'schedule'"), "jobs.%s.if = %q", name, condition)
+		}
+	}
+
+	compiled, parsed = compile(strings.Replace(workflow, schedule, "", 1))
+	require.NotContains(t, parsed["jobs"].(map[string]any), workQueueScheduleJobName)
+	require.NotContains(t, compiled, "github.event_name != 'schedule'")
+}

@@ -3,6 +3,7 @@ private: true
 emoji: "⚡"
 description: Daily session-driven workflow optimization using AgentRx trajectory diagnostics
 on:
+  workflow_dispatch:
   schedule: daily on weekdays
 max-daily-ai-credits: 10000
 permissions:
@@ -36,6 +37,9 @@ sandbox:
   agent:
     id: awf
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   agentic-workflows: true
   bash: true
 steps:

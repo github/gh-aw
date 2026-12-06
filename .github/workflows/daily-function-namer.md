@@ -65,6 +65,9 @@ runtimes:
 network:
   allowed: [defaults, go]
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
   cache-memory: true
   github:

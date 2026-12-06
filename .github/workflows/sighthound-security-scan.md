@@ -143,6 +143,9 @@ steps:
       path: /tmp/gh-aw/agent/sighthound
 
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   bash: false
   cli-proxy: false
 mcp-scripts:

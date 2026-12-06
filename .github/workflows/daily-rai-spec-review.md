@@ -27,6 +27,9 @@ sandbox:
   agent:
     id: awf
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   github:
     mode: gh-proxy
     toolsets: [repos, issues, pull_requests]

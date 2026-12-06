@@ -68,6 +68,9 @@ safe-outputs:
 strict: true
 
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
 
 evals:

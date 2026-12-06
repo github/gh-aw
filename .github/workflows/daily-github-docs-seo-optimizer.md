@@ -21,6 +21,9 @@ max-daily-ai-credits: 10000
 strict: true
 timeout-minutes: 30
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   github: false
   bash: false
   cli-proxy: false

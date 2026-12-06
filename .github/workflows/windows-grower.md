@@ -21,6 +21,9 @@ engine:
   model-provider: github
 network: {}
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cache-memory:
     key: windows-grower
   github:

@@ -49,6 +49,9 @@ steps:
 strict: true
 timeout-minutes: 30
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   bash:
   - "*"
   cache-memory: true

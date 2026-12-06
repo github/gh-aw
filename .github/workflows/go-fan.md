@@ -64,6 +64,9 @@ experiments:
     tags: ["harness_dimension:generation control", "harness_subtype:prompt_tightening"]
 
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   bash:
   - cat go.mod
   - cat go.sum

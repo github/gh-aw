@@ -18,6 +18,9 @@ imports:
   - shared/squad.md
   - shared/reporting.md
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   bash: true
   github:
     mode: gh-proxy

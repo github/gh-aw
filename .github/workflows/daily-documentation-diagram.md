@@ -32,6 +32,9 @@ pre-agent-steps:
     working-directory: ./docs
     run: npm ci --legacy-peer-deps
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cache-memory:
     retention-days: 30
     allowed-extensions: [".json"]

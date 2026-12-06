@@ -126,6 +126,9 @@ steps:
       name: ${{ needs.vulnhunter_bundle.outputs.artifact_name }}
       path: /tmp/gh-aw/agent/vulnhunter
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   bash:
     - "*"
 safe-outputs:

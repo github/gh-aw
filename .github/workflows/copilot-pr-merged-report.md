@@ -24,6 +24,9 @@ max-tool-denials: 3
 strict: false
 
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
   github: false
 

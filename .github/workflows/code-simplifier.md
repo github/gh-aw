@@ -14,6 +14,7 @@ emoji: "🔧"
 name: Code Simplifier
 description: Analyzes recently modified code and creates pull requests with simplifications that improve clarity, consistency, and maintainability while preserving functionality
 on:
+  workflow_dispatch:
   schedule: daily
 
 max-turns: 50
@@ -49,6 +50,9 @@ network:
     - go
 
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
   github:
     mode: local

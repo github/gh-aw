@@ -63,6 +63,9 @@ sandbox:
   agent:
     id: awf
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   bash:
   - "*"
   cli-proxy: true

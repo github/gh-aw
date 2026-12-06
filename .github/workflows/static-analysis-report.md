@@ -28,6 +28,9 @@ engine:
 network:
   allowed: [defaults, go]
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   edit:
   github:
     mode: local

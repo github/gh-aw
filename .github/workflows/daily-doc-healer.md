@@ -64,6 +64,9 @@ experiments:
     start_date: "2026-06-04"
 timeout-minutes: 45
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   bash:
   - find docs -name "*.md" -o -name "*.mdx"
   - cat .github/workflows/daily-doc-updater.md

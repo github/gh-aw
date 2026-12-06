@@ -22,6 +22,9 @@ engine:
   id: claude
   model-provider: github
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
   github:
     mode: local

@@ -34,6 +34,9 @@ experiments:
     issue: 42467
 tracker-id: breaking-change-checker
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: false
   github:
     mode: local

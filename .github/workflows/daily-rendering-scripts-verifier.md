@@ -46,6 +46,9 @@ experiments:
     tags: ["harness_dimension:context assembly", "harness_subtype:remove_redundant_context"]
 
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cache-memory: true
   bash:
     - "ls*"

@@ -27,6 +27,9 @@ engine:
   id: langgraph
 max-turns: 20
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
   bash: true
 safe-outputs:

@@ -62,6 +62,10 @@ jobs:
           path: /tmp/gh-aw/
       - name: Verify per-run credit rejection
         run: node .github/scripts/check-max-ai-credits.cjs /tmp/gh-aw/
+tools:
+  work-queue:
+    worker: true
+    require-assignment: true
 ---
 
 ### Daily Max AI Credits Test

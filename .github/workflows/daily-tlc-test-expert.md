@@ -25,6 +25,9 @@ imports:
   - shared/reporting.md
   - shared/tla-plus.md
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   github:
     mode: gh-proxy
     toolsets: [default, issues, pull_requests]

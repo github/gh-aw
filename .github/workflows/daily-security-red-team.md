@@ -25,6 +25,9 @@ network:
     - github
     - node
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cache-memory: true
   github:
     mode: gh-proxy

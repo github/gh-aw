@@ -57,6 +57,9 @@ name: Package Specification Librarian
 strict: true
 timeout-minutes: 25
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   bash: ["*"]
   cli-proxy: true
   edit: null

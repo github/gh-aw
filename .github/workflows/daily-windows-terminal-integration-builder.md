@@ -14,6 +14,9 @@ permissions:
   issues: read
   copilot-requests: write
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   github:
     mode: gh-proxy
     toolsets: [default]

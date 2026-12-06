@@ -19,6 +19,9 @@ network:
     - defaults
     - go
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: false
   github:
     toolsets: [issues]

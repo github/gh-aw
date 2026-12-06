@@ -3,6 +3,7 @@ private: true
 emoji: "🦙"
 description: Daily test of the Copilot BYOK endpoint using a local Ollama instance with a small model
 on:
+  workflow_dispatch:
   schedule: daily on weekdays
 max-daily-ai-credits: 10000
 permissions:
@@ -20,6 +21,9 @@ engine:
 strict: true
 timeout-minutes: 20
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   github: false
 steps:
   - name: Install Ollama

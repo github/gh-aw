@@ -1,0 +1,137 @@
+package workflow
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/sliceutil"
+)
+
+var workQueueScheduleJobLog = logger.New("workflow:work_queue_schedule_job")
+
+const workQueueScheduleJobName = string(constants.WorkQueueScheduleJobName)
+
+// isScheduledWorkQueueWorker reports whether a queue worker declares on.schedule.
+// Its scheduled runs submit Work for the worker instead of running the agent.
+func isScheduledWorkQueueWorker(data *WorkflowData) bool {
+	if !isWorkQueueWorker(data) {
+		return false
+	}
+	events, parsed := activationEventSet(data.On)
+	return parsed && setutil.Contains(events, "schedule")
+}
+
+// addWorkQueueScheduleJob adds the job that turns a scheduled worker run into a
+// work-queue submission. It mirrors activation's needs and condition so it runs
+// exactly when a scheduled run would have activated. Activation must already exist.
+func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
+	if !isScheduledWorkQueueWorker(data) {
+		return nil
+	}
+	workQueueScheduleJobLog.Print("Adding scheduled work submission job")
+
+	setupActionRef := c.resolveActionReference("./actions/setup", data)
+	if setupActionRef == "" && !c.actionMode.IsScript() {
+		return errors.New("setup action reference is required but could not be resolved")
+	}
+
+	steps := c.generateCheckoutActionsFolder(data)
+	steps = append(steps, c.generateSetupStepForJob(workQueueScheduleJobName, data, setupActionRef, SetupActionDestination, false, "", "", "")...)
+	steps = append(steps,
+		"      - name: Submit scheduled work\n",
+		"        id: work_queue_schedule\n",
+		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		"        env:\n",
+		formatYAMLEnv("          ", "GH_AW_WORKFLOW_ID", data.WorkflowID),
+	)
+	if data.WorkQueuePolicy != nil && data.WorkQueuePolicy.PolicyJSON != "" {
+		steps = append(steps, workQueuePolicyJSONEnvironment(data.WorkQueuePolicy.PolicyJSON)...)
+	}
+	var staged *TemplatableBool
+	if data.SafeOutputs != nil {
+		staged = data.SafeOutputs.Staged
+	}
+	if value := resolveSafeOutputsStagedValue(c.trialMode, staged); value != nil {
+		steps = append(steps, "          GH_AW_SAFE_OUTPUTS_STAGED: "+fmt.Sprintf("%q", *value)+"\n")
+	}
+	steps = append(steps,
+		"        with:\n",
+		"          script: |\n",
+		generateGitHubScriptWithRequire("work_queue_schedule.cjs"),
+	)
+	if c.actionMode.IsScript() {
+		steps = append(steps, c.generateScriptModeCleanupStep(data))
+	}
+
+	condition := ConditionNode(BuildEventTypeEquals("schedule"))
+	var needs []string
+	if activation, exists := c.jobManager.GetJob(string(constants.ActivationJobName)); exists {
+		needs = slices.Clone(activation.Needs)
+		if activation.If != "" {
+			condition = BuildAnd(condition, &ExpressionNode{Expression: stripExpressionWrapper(activation.If)})
+		}
+	}
+
+	permissions := NewPermissions()
+	permissions.Set(PermissionContents, PermissionWrite)
+
+	return c.jobManager.AddJob(&Job{
+		Name:           workQueueScheduleJobName,
+		Needs:          needs,
+		If:             RenderCondition(condition),
+		RunsOn:         c.formatFrameworkJobRunsOn(data),
+		Permissions:    permissions.RenderToYAML(),
+		Steps:          steps,
+		TimeoutMinutes: 5,
+	})
+}
+
+// guardWorkQueueScheduleJobs gates every job off for schedule events except the
+// schedule job and the jobs it needs, so a scheduled worker run only submits Work.
+// Apply after typed condition lowering so no later pass rewrites the conditions.
+func (c *Compiler) guardWorkQueueScheduleJobs(data *WorkflowData) error {
+	if !isScheduledWorkQueueWorker(data) {
+		return nil
+	}
+	jobs := c.jobManager.GetAllJobs()
+	if _, exists := jobs[workQueueScheduleJobName]; !exists {
+		return nil
+	}
+
+	exempt := map[string]struct{}{}
+	pending := []string{workQueueScheduleJobName}
+	for len(pending) > 0 {
+		name := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		if setutil.Contains(exempt, name) {
+			continue
+		}
+		exempt[name] = struct{}{}
+		if job, exists := jobs[name]; exists {
+			pending = append(pending, job.Needs...)
+		}
+	}
+
+	for _, name := range sliceutil.SortedKeys(jobs) {
+		if setutil.Contains(exempt, name) {
+			continue
+		}
+		job := jobs[name]
+		condition := "github.event_name != 'schedule'"
+		if job.If != "" {
+			existing := stripExpressionWrapper(job.If)
+			if !isGatewayProvenanceCondition(existing) {
+				return fmt.Errorf("jobs.%s.if must be one GitHub Actions expression, not interpolated text; use one complete ${{ }} wrapper or omit the wrapper", name)
+			}
+			condition += " && (" + existing + ")"
+		}
+		job.If = "${{ " + condition + " }}"
+		// Folded YAML would append text outside the expression and make it truthy.
+		job.actionsCondition = true
+	}
+	return nil
+}

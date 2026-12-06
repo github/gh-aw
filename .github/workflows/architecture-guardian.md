@@ -33,6 +33,9 @@ imports:
   - shared/otlp.md
   - shared/graders.md
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
   bash:
     - "cat:*"

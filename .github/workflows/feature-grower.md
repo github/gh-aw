@@ -14,6 +14,9 @@ concurrency:
   group: feature-grower
   cancel-in-progress: false
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cache-memory:
     key: feature-grower
   github:

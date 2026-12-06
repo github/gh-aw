@@ -25,6 +25,9 @@ network:
     - github
     - go
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   github:
     mode: local
     toolsets: [repos, pull_requests]

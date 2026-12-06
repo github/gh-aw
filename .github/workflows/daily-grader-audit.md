@@ -18,6 +18,9 @@ engine:
   mcp:
     tool-timeout: 10m
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
   agentic-workflows:
 safe-outputs:

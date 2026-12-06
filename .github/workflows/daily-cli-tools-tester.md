@@ -15,6 +15,9 @@ permissions:
   actions: read
   copilot-requests: write
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
   agentic-workflows:
     allow-write-tools: true

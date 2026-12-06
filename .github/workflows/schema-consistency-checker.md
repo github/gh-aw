@@ -24,6 +24,9 @@ engine:
   model: ${{ inputs.level || 'router/economy' }}
 max-ai-credits: 1500
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
   edit:
   bash: ["*"]

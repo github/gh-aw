@@ -43,6 +43,9 @@ safe-outputs:
   mentions: false
   allowed-github-references: []
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
   bash:
     - "cat /tmp/gh-aw/agent/graft-changed-files.txt"

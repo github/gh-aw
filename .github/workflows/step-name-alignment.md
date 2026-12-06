@@ -76,6 +76,9 @@ sandbox:
 name: Step Name Alignment
 timeout-minutes: 30
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   edit:
   bash:
   - rg*

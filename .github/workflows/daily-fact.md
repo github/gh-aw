@@ -50,6 +50,9 @@ sandbox:
     id: awf
     runtime: cloud-hypervisor
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
   cli-proxy: true
   github:
     mode: local
