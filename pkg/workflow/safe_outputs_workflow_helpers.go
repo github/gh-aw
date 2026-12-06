@@ -48,22 +48,24 @@ func generateWorkflowToolDefinition(opts workflowToolDefinitionOptions) map[stri
 	return tool
 }
 
-func resolveWorkflowExtension(fileResult *findWorkflowFileResult) (string, bool) {
+// resolveWorkflowToolSource selects the input source and delivered workflow extension.
+// Markdown-only same-batch targets use Markdown for input extraction but will
+// produce a .lock.yml file. Compiled locks take precedence over YAML and Markdown.
+func resolveWorkflowToolSource(fileResult *findWorkflowFileResult) (path, extension string, useMD, found bool) {
 	if fileResult.lockExists {
-		safeOutputsWorkflowHelpersLog.Print("Resolved workflow extension: .lock.yml (lock file exists)")
-		return ".lock.yml", true
+		return fileResult.lockPath, ".lock.yml", false, true
 	}
 	if fileResult.ymlExists {
-		ext := filepath.Ext(fileResult.ymlPath)
-		safeOutputsWorkflowHelpersLog.Printf("Resolved workflow extension: %s (yml/yaml file exists)", ext)
-		return ext, true
+		return fileResult.ymlPath, filepath.Ext(fileResult.ymlPath), false, true
 	}
 	if fileResult.mdExists {
-		// .md-only: the workflow is a same-batch compilation target that will produce a .lock.yml
-		safeOutputsWorkflowHelpersLog.Print("Resolved workflow extension: .lock.yml (md-only, same-batch target)")
-		return ".lock.yml", true
+		return fileResult.mdPath, ".lock.yml", true, true
 	}
+	return "", "", false, false
+}
 
-	safeOutputsWorkflowHelpersLog.Print("Failed to resolve workflow extension: no candidate files exist")
-	return "", false
+func resolveWorkflowExtension(fileResult *findWorkflowFileResult) (string, bool) {
+	_, extension, useMD, found := resolveWorkflowToolSource(fileResult)
+	safeOutputsWorkflowHelpersLog.Printf("Resolved workflow extension: extension=%s, markdown=%t, found=%t", extension, useMD, found)
+	return extension, found
 }

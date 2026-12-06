@@ -3,7 +3,6 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -148,20 +147,8 @@ func generateDynamicTools(data *WorkflowData, markdownPath string, caches ...*pa
 				continue
 			}
 
-			var workflowPath string
-			var extension string
-			var useMD bool
-			if fileResult.lockExists {
-				workflowPath = fileResult.lockPath
-				extension = ".lock.yml"
-			} else if fileResult.ymlExists {
-				workflowPath = fileResult.ymlPath
-				extension = filepath.Ext(fileResult.ymlPath)
-			} else if fileResult.mdExists {
-				workflowPath = fileResult.mdPath
-				extension = ".lock.yml"
-				useMD = true
-			} else {
+			workflowPath, extension, useMD, found := resolveWorkflowToolSource(fileResult)
+			if !found {
 				safeOutputsConfigLog.Printf("Warning: no workflow file found for %s (checked .lock.yml, .yml, .md)", workflowName)
 				dynamicTools = append(dynamicTools, generateDispatchWorkflowTool(workflowName, make(map[string]any), data.SafeOutputs.DispatchWorkflow.AllowedRefs, false))
 				continue
@@ -219,20 +206,8 @@ func generateDynamicTools(data *WorkflowData, markdownPath string, caches ...*pa
 				continue
 			}
 
-			var workflowPath string
-			var extension string
-			var useMD bool
-			if fileResult.lockExists {
-				workflowPath = fileResult.lockPath
-				extension = ".lock.yml"
-			} else if fileResult.ymlExists {
-				workflowPath = fileResult.ymlPath
-				extension = filepath.Ext(fileResult.ymlPath)
-			} else if fileResult.mdExists {
-				workflowPath = fileResult.mdPath
-				extension = ".lock.yml"
-				useMD = true
-			} else {
+			workflowPath, extension, useMD, found := resolveWorkflowToolSource(fileResult)
+			if !found {
 				safeOutputsConfigLog.Printf("Warning: no workflow file found for %s (checked .lock.yml, .yml, .md)", workflowName)
 				dynamicTools = append(dynamicTools, generateCallWorkflowTool(workflowName, make(map[string]any)))
 				continue
