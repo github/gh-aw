@@ -181,7 +181,20 @@ func TestSessionsDownloadNormalizesPublishedPiObservations(t *testing.T) {
 				require.NoError(t, validateSessionJSONL([]byte(output)))
 				require.Contains(t, output, `"usageSnapshot":{"input":0,"output":2}`)
 				require.Contains(t, output, `"input":false,"output":0`)
-				require.Contains(t, output, `"id":"snapshot","timestamp":0`)
+				var snapshotTimestamp json.RawMessage
+				for line := range strings.SplitSeq(strings.TrimSpace(output), "\n") {
+					var event struct {
+						Type      string          `json:"type"`
+						ID        string          `json:"id"`
+						Timestamp json.RawMessage `json:"timestamp"`
+					}
+					require.NoError(t, json.Unmarshal([]byte(line), &event))
+					if event.Type == "session.info" && event.ID == "snapshot" {
+						snapshotTimestamp = event.Timestamp
+						break
+					}
+				}
+				require.JSONEq(t, "0", string(snapshotTimestamp), "session.info snapshot timestamp")
 				require.Contains(t, output, `"numTurns":1`)
 			} else {
 				require.Contains(t, output, "Chronological trace")
