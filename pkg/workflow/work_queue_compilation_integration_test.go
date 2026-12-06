@@ -793,3 +793,121 @@ tools:
 		})
 	}
 }
+
+func TestWorkQueueScheduledWorkerCompilation(t *testing.T) {
+	dir := testutil.TempDir(t, "work-queue-scheduled-worker-")
+	workflowPath := filepath.Join(dir, "work-queue-scheduled-worker.md")
+	const schedule = "  schedule:\n    - cron: \"17 9 * * *\"\n"
+	workflow := `---
+on:
+` + schedule + `  workflow_dispatch:
+  skip-if-match: "is:issue is:open in:title sentinel"
+engine: claude
+tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+safe-outputs:
+  create-issue:
+    max: 1
+---
+
+Run the scheduled mission.
+`
+	const schedulePool = "    schedule-pool: daily\n"
+	workflow = strings.Replace(workflow, "    require-assignment: true\n", "    require-assignment: true\n"+schedulePool, 1)
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, ".github", "workflows"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, RepoConfigFileName), []byte(`{"work_queue":{"pools":{"daily":{"concurrency":6}}}}`), 0o600))
+	compileErr := func(source string) error {
+		t.Helper()
+		require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0o600))
+		compiler := NewCompiler(WithVersion("integration"))
+		compiler.gitRoot = dir
+		compiler.SetApprove(true)
+		return compiler.CompileWorkflow(workflowPath)
+	}
+	compile := func(source string) (string, map[string]any) {
+		t.Helper()
+		require.NoError(t, compileErr(source))
+		content, err := os.ReadFile(filepath.Join(dir, "work-queue-scheduled-worker.lock.yml"))
+		require.NoError(t, err)
+		var parsed map[string]any
+		require.NoError(t, yaml.Unmarshal(content, &parsed))
+		return string(content), parsed
+	}
+
+	compiled, parsed := compile(workflow)
+
+	on := parsed["on"].(map[string]any)
+	require.Equal(t, "17 9 * * *", on["schedule"].([]any)[0].(map[string]any)["cron"])
+	require.Contains(t, on["workflow_dispatch"].(map[string]any)["inputs"].(map[string]any), "work_queue_assignment")
+
+	jobs := parsed["jobs"].(map[string]any)
+	scheduleJob := jobs[workQueueScheduleJobName].(map[string]any)
+	require.Equal(t, string(constants.PreActivationJobName), scheduleJob["needs"])
+	scheduleIf := scheduleJob["if"].(string)
+	require.Contains(t, scheduleIf, "github.event_name == 'schedule'")
+	require.Contains(t, scheduleIf, "needs.pre_activation.outputs.activated == 'true'")
+	require.Equal(t, map[string]any{"actions": "read", "contents": "write"}, scheduleJob["permissions"])
+	require.NotContains(t, scheduleJob, "environment")
+	scheduleSection := extractJobSection(compiled, workQueueScheduleJobName)
+	require.Contains(t, scheduleSection, "work_queue_schedule.cjs")
+	require.Contains(t, scheduleSection, `GH_AW_WORKFLOW_ID: "work-queue-scheduled-worker"`)
+	require.Contains(t, scheduleSection, `GH_AW_WORK_QUEUE_SCHEDULE_POOL: "daily"`)
+	require.Contains(t, scheduleSection, "GH_AW_WORK_QUEUE_POLICY")
+	require.NotContains(t, scheduleSection, "GH_AW_WORK_QUEUE_ROLE")
+
+	for name, value := range jobs {
+		condition, _ := value.(map[string]any)["if"].(string)
+		switch name {
+		case workQueueScheduleJobName:
+		case string(constants.PreActivationJobName):
+			require.NotContains(t, condition, "!= 'schedule'")
+		default:
+			require.True(t, strings.HasPrefix(condition, "${{ github.event_name != 'schedule'"), "jobs.%s.if = %q", name, condition)
+		}
+	}
+
+	guarded := strings.Replace(workflow, "  workflow_dispatch:\n", "  workflow_dispatch:\n  manual-approval: approvals\n  needs: [authorize]\n", 1)
+	guarded = strings.Replace(guarded, "safe-outputs:\n", `jobs:
+  activation:
+    needs: [authorize]
+    if: needs.authorize.result == 'success'
+  authorize:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo authorized
+safe-outputs:
+`, 1)
+	_, guardedParsed := compile(guarded)
+	guardedJobs := guardedParsed["jobs"].(map[string]any)
+	guardedSchedule := guardedJobs[workQueueScheduleJobName].(map[string]any)
+	require.Contains(t, guardedSchedule["needs"], "authorize")
+	require.Contains(t, guardedSchedule["if"], "needs.authorize.result == 'success'")
+	require.Equal(t, "approvals", guardedSchedule["environment"])
+	authorizationIf, _ := guardedJobs["authorize"].(map[string]any)["if"].(string)
+	require.NotContains(t, authorizationIf, "!= 'schedule'")
+
+	compiled, _ = compile(strings.Replace(workflow, schedulePool, "", 1))
+	require.Contains(t, extractJobSection(compiled, workQueueScheduleJobName), `GH_AW_WORK_QUEUE_SCHEDULE_POOL: "default"`)
+
+	_, parsed = compile(strings.Replace(workflow, "  workflow_dispatch:\n", "  workflow_dispatch:\n  manual-approval: approvers\n", 1))
+	approval := parsed["jobs"].(map[string]any)[workQueueScheduleJobName].(map[string]any)
+	require.Equal(t, parsed["jobs"].(map[string]any)["activation"].(map[string]any)["environment"], approval["environment"])
+	require.NotEmpty(t, approval["environment"])
+
+	err := compileErr(strings.Replace(workflow, "safe-outputs:\n", "jobs:\n  work_queue_schedule:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo injected\nsafe-outputs:\n", 1))
+	require.ErrorContains(t, err, "jobs.work_queue_schedule is compiler-owned and cannot be customized")
+
+	err = compileErr(strings.Replace(workflow, "engine: claude\n", "engine: claude\nif: github.event_name == 'schedule'\n", 1))
+	require.ErrorContains(t, err, "a condition on github.event_name or github.event.schedule cannot hold")
+	err = compileErr(strings.Replace(workflow, "schedule-pool: daily", "schedule-pool: weekly", 1))
+	require.ErrorContains(t, err, `tools.work-queue.schedule-pool: pool "weekly" is not configured in .github/workflows/aw.json work_queue.pools`)
+
+	err = compileErr(strings.Replace(workflow, schedule, "", 1))
+	require.ErrorContains(t, err, "tools.work-queue.schedule-pool: requires worker: true and on.schedule")
+
+	compiled, parsed = compile(strings.Replace(strings.Replace(workflow, schedule, "", 1), schedulePool, "", 1))
+	require.NotContains(t, parsed["jobs"].(map[string]any), workQueueScheduleJobName)
+	require.NotContains(t, compiled, "github.event_name != 'schedule'")
+}

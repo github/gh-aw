@@ -5326,6 +5326,45 @@ tools:
   edit:
     {}
 
+  # Language Server Protocol (LSP) settings for the agent, read-only MCP, and
+  # structural diffs
+  # (optional)
+  lsp:
+    # Language identifiers from the built-in LSP registry
+    # (optional)
+    languages: []
+      # Array of strings
+
+    # Expose the configured language servers to the agent
+    # (optional)
+    agent: true
+
+    # Expose bounded, read-only symbol tools through a separate MCP server
+    # (optional)
+    mcp: true
+
+    # Use the configured language servers to generate structural diffs
+    # (optional)
+    structural-diffs: true
+
+    # Enable structural diffs with optional checkout-relative path filters
+    # (optional)
+    structural-diff:
+      # Capture only matching files. An empty or omitted list includes all eligible
+      # files.
+      # (optional)
+      includes: []
+        # Array of strings
+
+      # Skip matching files even when included.
+      # (optional)
+      excludes: []
+        # Array of strings
+
+    # Advanced language server overrides and custom server definitions
+    # (optional)
+    servers: {}
+
   # Playwright CLI browser automation tool for web scraping, testing, and UI
   # interactions
   # (optional)
@@ -5412,6 +5451,12 @@ tools:
     # it receives work_queue_assignment {version: 5, dispatch_id} when dispatched.
     # (optional)
     worker: true
+
+    # Pool that receives the Work a scheduled run of this worker submits. Requires
+    # worker: true and on.schedule; the pool must be configured in aw.json
+    # work_queue.pools.
+    # (optional)
+    schedule-pool: "example-value"
 
     # Workflow-level Issue projection setting; conflicts with aw.json
     # work_queue.issues, which is preferred. Git remains authoritative; projection is
@@ -5980,13 +6025,10 @@ tools:
   repo-memory: [{"id":"default","branch-name":"memory/default"},{"id":"session","branch-name":"memory/session"}]
     # Array items: object
 
-# ⚠️ Experimental. Top-level Language Server Protocol (LSP) configuration for
-# Copilot CLI. Each key is a language identifier and each value defines the server
-# command, args, and file extension mappings. Using this field emits a
-# compile-time warning.
+# Legacy top-level Language Server Protocol (LSP) configuration for Copilot CLI.
+# Use tools.lsp.servers instead. Run gh aw fix to migrate.
 # (optional)
-lsp:
-  {}
+lsp: {}
 
 # Cache configuration for workflow (uses actions/cache syntax)
 # (optional)

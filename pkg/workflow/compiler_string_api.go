@@ -97,7 +97,7 @@ func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*Wor
 
 func (c *Compiler) parseStringFrontmatter(content, cleanPath string) (*frontmatterParseResult, error) {
 	// Parse frontmatter directly from content string
-	document, err := aw.Parse(content)
+	document, err := aw.Parse(content, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.getSharedImportCache()))
 	if err != nil {
 		return nil, c.createFrontmatterError(cleanPath, content, err, 2)
 	}
@@ -161,6 +161,10 @@ func isMainWorkflowFrontmatter(frontmatter map[string]any) bool {
 }
 
 func (c *Compiler) validateStringWorkflowData(workflowData *WorkflowData, cleanPath string) error {
+	if err := c.validateLSPSupport(workflowData); err != nil {
+		return fmt.Errorf("%s: %w", cleanPath, err)
+	}
+
 	// Validate bash tool configuration
 	if err := validateBashToolConfig(workflowData.ParsedTools, workflowData.Name); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)

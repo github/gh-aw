@@ -30,6 +30,15 @@ const SUITE_IDS = Object.freeze([
   "cross-platform-build",
   "alpine-container-test",
   "safe-outputs-conformance",
+  "lsp-integration-go",
+  "lsp-integration-typescript",
+  "lsp-integration-javascript",
+  "lsp-integration-python",
+  "lsp-integration-yaml",
+  "lsp-integration-markdown",
+  "lsp-integration-java",
+  "lsp-integration-rust",
+  "lsp-integration-csharp",
 ]);
 const JOB_DEPENDENCIES = Object.freeze({
   test: Object.freeze(["verify-integration-build"]),

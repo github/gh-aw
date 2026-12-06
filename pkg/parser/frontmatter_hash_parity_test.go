@@ -60,6 +60,10 @@ func TestNestedImportHashGoJavaScriptParity(t *testing.T) {
 	inlined := maps.Clone(files)
 	inlined[fixture.Workflow.Path] = strings.Replace(inlined[fixture.Workflow.Path], "engine: copilot", "engine: copilot\ninlined-imports: true", 1)
 	scenarios["inlined imports"] = inlined
+	unresolvedAlias := maps.Clone(inlined)
+	unresolvedAlias[fixture.Workflow.Path] += "\n"
+	unresolvedAlias[fixture.Workflow.Path] = strings.Replace(unresolvedAlias[fixture.Workflow.Path], "inlined-imports: true", "inlined-imports: true\nmodel: *imported-model", 1)
+	scenarios["inlined imports with unresolved alias"] = unresolvedAlias
 	crlf := make(map[string]string, len(files))
 	for path, content := range files {
 		crlf[path] = strings.ReplaceAll(content, "\n", "\r\n")

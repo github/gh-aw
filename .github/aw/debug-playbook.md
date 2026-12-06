@@ -249,12 +249,13 @@ or bypass profiles/effect scope.
 | `graph_invalid`, `work_identity_invalid`, `work_invalid`, `resource_invalid`|Graph/node identity, Work fields, resource refs.|Fix submission; keep admitted identity.|
 | `dependency_cycle`, `dependency_invalid`, `dependency_pending`, `observation_invalid`|DAG edges, predecessor state, Observation fields.|Fix graph; never fabricate completion.|
 | `resource_limit`, `assignment_limit`, `work_queue_pending_limit`|GRAPH_NODES/MAX_PENDING_WORK, 48 KiB assignment, `pending_limit`.|Wait for drain or batch; keep limits.|
-| `work_queue_graph_limit`|Nodes in the submitted graph.|Split the graph into bounded submissions.|
-| `work_queue_intent_invalid`|Staged queue intent shape and tool calls.|Correct the malformed intent; do not replay invalid input.|
-| `dispatcher_invalid`|Compiled `GH_AW_WORK_QUEUE_DISPATCHER` JSON and pool, parallel, retry, and frequency values.|Correct the dispatcher configuration and recompile the workflow.|
+| `work_queue_graph_limit`|Submitted graph nodes.|Split into bounded submissions.|
+| `work_queue_intent_invalid`|Staged queue intent and tool calls.|Fix malformed intent; never replay invalid input.|
+| `dispatcher_invalid`|Compiled `GH_AW_WORK_QUEUE_DISPATCHER` JSON and pool, parallel, retry, and frequency values.|Fix configuration; recompile.|
+| `schedule_invalid`|Worker `GH_AW_WORKFLOW_ID` and `GH_AW_WORK_QUEUE_SCHEDULE_POOL`.|Recompile to restore missing values.|
 | `work_queue_dispatch_budget_exceeded`|Requested dispatches vs remaining run budget.|Reduce `max_dispatches` or adjust the safe-output dispatch maximum.|
-| `work_queue_profile_not_approved`|Worker profile vs pool policy.|Use a configured profile and recompile the workflow.|
-| `work_queue_worker_not_allowlisted`|Pool profiles vs dispatcher allowlist.|Add the worker to the dispatcher allowlist and recompile.|
+| `work_queue_profile_not_approved`|Worker profile vs pool policy.|Use a configured profile; recompile.|
+| `work_queue_worker_not_allowlisted`|Pool profiles vs dispatcher allowlist.|Allowlist the worker in the dispatcher; recompile.|
 | `work_queue_worker_dispatch_unsupported`|Worker/dispatcher role and requested operation.|Run `dispatch_next` from a dispatcher; workers cannot claim Work.|
 | `work_queue_control_claim_not_authorized`|Open Claim and run binding.|Submit child Work only from the worker's bound, open Claim.|
 | `external_admission_unverified`|External dependency, subject, or backing Issue identity.|Correct the reference and verify dependency-read access.|

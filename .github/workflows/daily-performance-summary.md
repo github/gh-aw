@@ -23,6 +23,10 @@ model: copilot/gpt-6-luna
 strict: true
 tracker-id: daily-performance-summary
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   cli-proxy: true
   github:
     mode: gh-proxy

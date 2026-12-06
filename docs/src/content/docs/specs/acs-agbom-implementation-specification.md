@@ -4,9 +4,9 @@ spec: true
 description: Draft GH-AW profile for exporting and consuming audited run inventories in native OWASP ACS Inspect AgBOM format.
 sidebar:
   order: 1372
-version: "0.1.0"
+version: "0.2.0"
 status: Draft
-publication_date: "2026-12-05"
+publication_date: "2026-12-06"
 editors:
   - name: GitHub Agentic Workflows Team
     organization: GitHub
@@ -14,9 +14,9 @@ editors:
 
 # ACS AgBOM Implementation Specification
 
-**Version**: 0.1.0<br>
+**Version**: 0.2.0<br>
 **Status**: Working Draft<br>
-**Draft date**: 2026-12-05<br>
+**Draft date**: 2026-12-06<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
 **Latest version**: This document
 
@@ -203,6 +203,8 @@ The producer MUST report unavailable historical binding in `missing` without emb
 
 Tests apply to the role listed. Run the cases with fixed bytes, fixed time where possible, and stubbed historical fetches. No live workflow, MCP backend, or CAO installation is required. Rows marked **independent** specify checks for profile consumers; they do not assert that a separate importer or a single end-to-end test exists in this repository.
 
+The [ACS Go Guardian conformance report](https://github.com/GenAI-Security-Project/agent-control-standard/blob/900f6d7b2aa1d39a07e8e0de3e7fb53ef423cab4/reference-implementations/agt-go/docs/conformance.md) covers ACS-Core protocol behavior, which is outside this profile. GH-AW reuses the Go reference implementation's [pinned JCS vectors](https://github.com/GenAI-Security-Project/agent-control-standard/tree/900f6d7b2aa1d39a07e8e0de3e7fb53ef423cab4/reference-implementations/agt-go/internal/jcs/testdata) for AgBOM hashing only. The tests run offline with the pinned schemas and do not establish Guardian, ACS-Core, or Inspect protocol conformance.
+
 | Test ID | Role | Procedure and expected result | Repository evidence |
 | --- | --- | --- | --- |
 | T-AGB-001 | Producer, consumer | Validate the pinned upstream fixture offline. Reject an unsupported version, CycloneDX OBOM, or a required-field-deficient skill inserted into native `components`. | `TestAgBOMUpstreamFixture`, `TestValidateAgBOMRejectsCycloneDX`; `pkg/bom/agbom.go`. |
@@ -213,8 +215,8 @@ Tests apply to the role listed. Run the cases with fixed bytes, fixed time where
 | T-AGB-006 | Producer, consumer | Record two available tools, call only one, then supply a changed native list. Keep the unused tool available without marking it used, keep the previous inventory after a removal, and resolve IDs across native and partial records without inventing versions. | `TestAuditBOMAvailabilityAndUsageAreIndependent`; `linkAuditAgBOMTools` and `completeAuditAgBOMComponent` in `audit_agbom.go`. |
 | T-AGB-007 | Producer | Supply a paginated first list and matching then stale attempt metadata. Preserve accepted discovered names and partiality without publishing the cursor; ignore the stale snapshot. | Pagination case in `mount_mcp_as_cli.test.cjs`; matching-run gateway test in `unified_session.test.cjs`; `auditMCPInventory` in `audit_bom_evidence.go`. |
 | T-AGB-008 | Producer | Add secrets to endpoint URLs, prompts or tool payloads and use false-source events. Export only allowed metadata. Distinguish image-config digest from registry RepoDigests and reject foreign or stale container evidence. | `TestAuditBOMObservationsAndSecrets`, `TestAuditBOMRecordedContainerTelemetry`. |
-| T-AGB-009 | Producer, consumer | Recompute both JSON hashes independently. Change only generation time, execution, or usage without changing selected records: only the document hash changes. Change a selected record or its link: both change. Reorder object keys: neither changes. Reject a wrong hash or duplicate member in a hashed document; decline unsupported projection comparison. | `TestAgBOMUpstreamFixture`, `TestAuditBOMAvailabilityAndUsageAreIndependent`, `TestAuditBOMUsesOriginalTerminalCheckpoint`; independent checks per §6 and Appendix A. |
-| T-AGB-010 | Producer, consumer | Canonicalize Unicode keys, escaped strings, and finite numbers using RFC 8785 rules. Reject duplicate members, lone surrogates, overflowing numbers, and extra JSON values. | `TestCanonicalizeJSON*` in `pkg/bom/canonical_json_test.go`; the upstream fixture also checks that the internal implementation preserves its published digest. |
+| T-AGB-009 | Producer, consumer | Recompute both JSON hashes independently. Change only generation time, execution, or usage without changing selected records: only the document hash changes. Change a selected record or its link: both change. Reorder object keys: neither changes. Reject a wrong hash or duplicate member in a hashed document; decline unsupported projection comparison. | `TestAgBOMUpstreamFixture`, `TestAgBOMCanonicalDocumentHash`, `TestAuditBOMAvailabilityAndUsageAreIndependent`, `TestAuditBOMUsesOriginalTerminalCheckpoint`; independent checks per §6 and Appendix A. |
+| T-AGB-010 | Producer, consumer | Match all six upstream canonical JSON outputs byte-for-byte and all 5,000 ECMAScript number spellings. Reject duplicate decoded members, invalid UTF-8, lone surrogates, overflowing numbers, and invalid or extra JSON values. | `TestCanonicalizeJSONACSGoReferenceVectors`, `TestCanonicalizeJSONACSGoES6Numbers`, and `TestCanonicalizeJSONRejectsInvalidOrAmbiguousInput`; the upstream AgBOM fixture also checks its published digest. |
 
 The Go evidence is in `pkg/bom/`, `pkg/cli/audit_bom_test.go`, and `pkg/workflow/sbom_test.go`. To run the focused Go suite from the repository root:
 
@@ -293,6 +295,10 @@ An embedded checkpoint detects changed bytes relative to the embedded digest. An
 A small [TLA+](https://lamport.azurewebsites.net/tla/tla.html) model can check publish ordering, especially if the exporter adds coordination for concurrent readers or writers. Start with a possible stale AgBOM, no current verdict, and no seal. Model clearing stale output, accepting original evidence (`valid`, `absent`, `invalid`, or `no-file`), binding or omitting the companion, sealing, and publishing. Suggested invariants are `InvalidNeverPublishes` (§3.2), `VerifiedReferencesOriginal` (§3.2), `CompanionReferenceRequiresBinding` (§4.2 and §7), and `SealFollowsProjection` (§6). A minimal TLC configuration can use one run, two attempts, a stale or absent initial output, and each evidence verdict and binding outcome. This is a model suggestion, not an ACS protocol model or a completed model-checking result.
 
 ## 11. Change log
+
+### Version 0.2.0 (Working Draft)
+
+- **Added**: T-AGB-010, offline conformance checks against the pinned ACS Go JCS vectors and ECMAScript number corpus; clarified that this coverage does not establish ACS protocol conformance.
 
 ### Version 0.1.0 (Working Draft)
 
