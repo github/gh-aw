@@ -2,6 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const os = require("node:os");
 const { execFileSync } = require("node:child_process");
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -11,9 +12,12 @@ const ARTIFACT_NAME = "gh-aw-branch-gc-observations-v1";
 const WORKFLOW_PATH = ".github/workflows/copilot-maintenance.yml";
 const STATE_FILE = "observations.json";
 
+function observationTempDirectory(env = process.env) {
+  return env.RUNNER_TEMP || env.TMPDIR || os.tmpdir();
+}
+
 function downloadArtifact(runId, repository) {
-  const temp = process.env.RUNNER_TEMP || process.env.TMPDIR;
-  if (!temp) throw new Error("RUNNER_TEMP or TMPDIR is required to download branch observations");
+  const temp = observationTempDirectory();
   const directory = fs.mkdtempSync(path.join(temp, "branch-gc-observations-"));
   try {
     execFileSync("gh", ["run", "download", String(runId), "--repo", repository, "--name", ARTIFACT_NAME, "--dir", directory], {
@@ -197,4 +201,4 @@ function writeObservations(file, { repository, defaultBranch, runId, observedAt,
   if (outputFile) fs.appendFileSync(outputFile, "observations_written=true\n");
 }
 
-module.exports = { ARTIFACT_NAME, DAY, DEFAULT_OBSERVATION_DAYS, MAX_OBSERVATION_GAP, loadPriorObservations, observe, parseState, writeObservations };
+module.exports = { ARTIFACT_NAME, DAY, DEFAULT_OBSERVATION_DAYS, MAX_OBSERVATION_GAP, loadPriorObservations, observe, observationTempDirectory, parseState, writeObservations };

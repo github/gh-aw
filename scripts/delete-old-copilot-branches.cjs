@@ -5,6 +5,7 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const { DAY, DEFAULT_OBSERVATION_DAYS, loadPriorObservations, observe, writeObservations } = require("./branch-gc-observations.cjs");
+const { normalizeBranchName } = require("../actions/setup/js/normalize_branch_name.cjs");
 
 const BRANCH_FIELDS = `
   name
@@ -39,12 +40,17 @@ const OPEN_PRS_QUERY = `query($owner: String!, $repo: String!, $tree: String!, $
 const REF_QUERY = `query($owner: String!, $repo: String!, $ref: String!) {
   repository(owner: $owner, name: $repo) { ref(qualifiedName: $ref) { ${BRANCH_FIELDS} } }
 }`;
+const PROTECTION_QUERY = `query($owner: String!, $repo: String!, $ref: String!) {
+  repository(owner: $owner, name: $repo) { ref(qualifiedName: $ref) { refUpdateRule { pattern } } }
+}`;
 
 const STATE_PREFIXES = ["memory/", "assets/", "evals/", "experiments/", "ledgers/", "gh-aw-issue-projection/", "daily/"];
 const STATE_BRANCHES = new Set(["master", "work-queue"]);
-const STATE_VARIABLES = new Set(["BRANCH_NAME", "GH_AW_MEMORY_BRANCH_NAME", "GH_AW_STATE_BRANCH", "GH_AW_EXPERIMENT_BRANCH", "GH_AW_ASSETS_BRANCH"]);
+const STATE_VARIABLES = new Set(["BRANCH_NAME", "GH_AW_MEMORY_BRANCH_NAME", "GH_AW_STATE_BRANCH", "GH_AW_EXPERIMENT_BRANCH", "GH_AW_ASSETS_BRANCH", "GH_AW_CLAIM_ADAPTER_CONFIG"]);
 const MAX_PROTECTION_CHECKS = 350;
 const DAILY_ROTATION = 200;
+const MERGED_PROTECTION_CHECK_LIMIT = Math.floor(MAX_PROTECTION_CHECKS / 2);
+const CLOSED_PROTECTION_CHECK_LIMIT = Math.floor(MAX_PROTECTION_CHECKS * 0.8);
 
 function command(program, args) {
   return execFileSync(program, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
@@ -67,7 +73,16 @@ function graphql(query, owner, repo, extra = [], paginate = false) {
 function repositoryInfo(owner, repo) {
   const data = githubApi([`repos/${owner}/${repo}`]);
   if (typeof data.default_branch !== "string" || !data.default_branch) throw new Error("Repository default branch is missing");
-  return { defaultBranch: data.default_branch };
+  let cloneUrl;
+  try {
+    cloneUrl = new URL(data.clone_url);
+  } catch {
+    throw new Error("Repository clone URL is missing or invalid");
+  }
+  if (cloneUrl.protocol !== "https:" || cloneUrl.username || cloneUrl.password || cloneUrl.search || cloneUrl.hash || cloneUrl.pathname.replace(/\/$/, "") !== `/${owner}/${repo}.git`) {
+    throw new Error("Repository clone URL does not match the inspected repository");
+  }
+  return { defaultBranch: data.default_branch, cloneUrl: data.clone_url };
 }
 
 function connection(pages, key, defaultBranch, identity) {
@@ -196,14 +211,50 @@ function discoverStateRoots(checkout) {
         if (childIndent < 0) childIndent = indent;
         const match = /^\s*(?:"([A-Z_]+)"|'([A-Z_]+)'|([A-Z_]+)):\s*(.*)$/.exec(line);
         const name = match && (match[1] || match[2] || match[3]);
-        if (indent === childIndent && STATE_VARIABLES.has(name)) values.push({ name, value: yamlScalar(match[4]) });
+        if (indent === childIndent && STATE_VARIABLES.has(name)) {
+          const rawValue = match[4].trim();
+          if (/^[|>](?:[+-][1-9]?|[1-9][+-]?)?(?:\s+#.*)?$/.test(rawValue) || /^\*[^\s#]+(?:\s+#.*)?$/.test(rawValue)) {
+            throw new Error(`Unsupported YAML alias or block scalar for ${name} in ${file}`);
+          }
+          values.push({ name, value: yamlScalar(match[4]) });
+        }
       }
       if (/:\s*[|>][+-]?\d?\s*(?:#.*)?$/.test(line)) scalarIndent = indent;
     }
     const hasAssetBinding = values.some(item => item.name === "GH_AW_ASSETS_BRANCH" && item.value !== "${{ env.GH_AW_ASSETS_BRANCH }}");
+    const hasClaimAdapterBinding = values.some(item => item.name === "GH_AW_CLAIM_ADAPTER_CONFIG" && item.value !== "${{ env.GH_AW_CLAIM_ADAPTER_CONFIG }}");
     for (const { name, value } of values) {
       if (!value) continue;
       if (name === "GH_AW_ASSETS_BRANCH" && value === "${{ env.GH_AW_ASSETS_BRANCH }}" && hasAssetBinding) continue;
+      if (name === "GH_AW_CLAIM_ADAPTER_CONFIG" && value === "${{ env.GH_AW_CLAIM_ADAPTER_CONFIG }}" && hasClaimAdapterBinding) continue;
+      if (name === "GH_AW_CLAIM_ADAPTER_CONFIG") {
+        let config;
+        try {
+          config = JSON.parse(value);
+        } catch {
+          throw new Error(`Cannot resolve claim adapter configuration in ${file}`);
+        }
+        const branchPrefix = config?.["git-tree"]?.["branch-prefix"];
+        if (branchPrefix === undefined) continue;
+        if (typeof branchPrefix !== "string" || !branchPrefix) throw new Error(`Cannot resolve claim adapter branch prefix in ${file}`);
+        const expression = branchPrefix.indexOf("${{");
+        const literalPrefix = expression < 0 ? branchPrefix : branchPrefix.slice(0, expression);
+        if (!literalPrefix || /[\s$]/.test(literalPrefix)) throw new Error(`Cannot resolve claim adapter branch prefix in ${file}`);
+        const normalizedPrefix = normalizeBranchName(literalPrefix);
+        if (!normalizedPrefix) throw new Error(`Cannot resolve claim adapter branch prefix in ${file}`);
+        prefixes.add(`${normalizedPrefix}/claims/`);
+        continue;
+      }
+      if (name === "GH_AW_ASSETS_BRANCH") {
+        const expression = value.indexOf("${{");
+        const literalPrefix = expression < 0 ? value : value.slice(0, expression);
+        if (expression >= 0 && !literalPrefix) throw new Error(`Cannot resolve dynamic state branch in ${file}: ${name}`);
+        const normalized = normalizeBranchName(literalPrefix);
+        if (!normalized) throw new Error(`Cannot resolve state branch in ${file}: ${name}`);
+        if (expression >= 0) prefixes.add(normalized);
+        else names.add(normalized);
+        continue;
+      }
       const expression = value.indexOf("${{");
       if (expression >= 0) {
         const prefix = value.slice(0, expression);
@@ -282,17 +333,22 @@ function deletionProtected(owner, repo, name) {
   if (rules(owner, repo, name).some(rule => rule.type === "deletion")) return true;
   const branch = githubApi([`repos/${owner}/${repo}/branches/${encodeURIComponent(name)}`]);
   if (typeof branch.protection?.enabled !== "boolean") throw new Error(`Incomplete branch protection for ${name}`);
-  return branch.protection.enabled;
+  if (branch.protection.enabled) return true;
+  const [data] = graphql(PROTECTION_QUERY, owner, repo, ["-f", `ref=refs/heads/${name}`]);
+  const ref = data.ref;
+  if (!ref || ref.refUpdateRule === undefined) throw new Error(`Incomplete classic branch protection check for ${name}`);
+  return ref.refUpdateRule !== null;
 }
 
 function ref(owner, repo, name) {
   return graphql(REF_QUERY, owner, repo, ["-f", `ref=refs/heads/${name}`])[0].ref;
 }
 
-function pushDelete(candidate) {
+function pushDelete(candidate, destination) {
+  if (typeof destination !== "string" || !destination) throw new Error("Inspected repository push destination is required");
   const fullRef = `refs/heads/${candidate.name}`;
   command("git", ["check-ref-format", fullRef]);
-  command("git", ["push", `--force-with-lease=${fullRef}:${candidate.sha}`, "origin", `:${fullRef}`]);
+  command("git", ["push", `--force-with-lease=${fullRef}:${candidate.sha}`, destination, `:${fullRef}`]);
 }
 
 function orderCandidates(candidates, now) {
@@ -311,7 +367,7 @@ function orderCandidates(candidates, now) {
 
 function main(args = process.argv.slice(2), env = process.env, overrides = {}) {
   if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
-    console.log("Usage: delete-old-copilot-branches.sh [--delete] [--scheduled]");
+    console.log("Usage: delete-old-copilot-branches.sh [--delete]");
     console.log("Preview by default. Collect merged branches after 7 days and other unchanged branches after 15 days of observations.");
     console.log("Open PR branches, configured state branches, and deletion-protected branches are excluded. MAX_BRANCHES defaults to 100.");
     console.log("For manual runs, BRANCH_GC_OBSERVATION_DAYS overrides 15; 0 skips the waiting period and can delete newly created or changed branches.");
@@ -320,7 +376,7 @@ function main(args = process.argv.slice(2), env = process.env, overrides = {}) {
     console.log("Protection checks are limited per run.");
     return;
   }
-  if (args.some(arg => !["--delete", "--scheduled"].includes(arg)) || new Set(args).size !== args.length) throw new Error("Usage: delete-old-copilot-branches.sh [--delete] [--scheduled]");
+  if (args.some(arg => arg !== "--delete") || new Set(args).size !== args.length) throw new Error("Usage: delete-old-copilot-branches.sh [--delete]");
   const services = { repositoryInfo, initialInventory, inventory, openRefs, checkoutTree, discoverStateRoots, loadPriorObservations, deletionProtected, ref, pushDelete, ...overrides };
   const repository = env.GITHUB_REPOSITORY || JSON.parse(command("gh", ["repo", "view", "--json", "nameWithOwner"])).nameWithOwner;
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) throw new Error("Invalid GITHUB_REPOSITORY");
@@ -332,7 +388,7 @@ function main(args = process.argv.slice(2), env = process.env, overrides = {}) {
   if (!/^\d+$/.test(observationInput) || !Number.isSafeInteger(observationDays) || !Number.isSafeInteger(observationDays * DAY)) {
     throw new Error("BRANCH_GC_OBSERVATION_DAYS must be a nonnegative integer representable in milliseconds");
   }
-  if ((args.includes("--scheduled") || env.GITHUB_EVENT_NAME === "schedule") && observationDays !== DEFAULT_OBSERVATION_DAYS) {
+  if (env.GITHUB_EVENT_NAME === "schedule" && observationDays !== DEFAULT_OBSERVATION_DAYS) {
     throw new Error("Scheduled cleanup must use the default 15-day observation period");
   }
   const deleting = args.includes("--delete");
@@ -340,7 +396,7 @@ function main(args = process.argv.slice(2), env = process.env, overrides = {}) {
   if (env.GITHUB_ACTIONS === "true" && (!env.BRANCH_GC_STATE_FILE || !/^[1-9]\d*$/.test(env.GITHUB_RUN_ID || ""))) {
     throw new Error("The workflow must provide its observation state file and run ID");
   }
-  const { defaultBranch } = services.repositoryInfo(owner, repo);
+  const { defaultBranch, cloneUrl } = services.repositoryInfo(owner, repo);
   const checkout = env.BRANCH_GC_DEFAULT_CHECKOUT || ".";
   const workflowsTree = services.checkoutTree(checkout);
   const roots = services.discoverStateRoots(checkout);
@@ -354,7 +410,6 @@ function main(args = process.argv.slice(2), env = process.env, overrides = {}) {
     initialBranches.map(branch => classify(branch, defaultBranch, initialOpen, repository, initialNow, roots)).filter(candidate => candidate?.reason === "merged"),
     initialNow
   );
-  const initialNames = new Set(initialMerged.map(candidate => candidate.name));
   if (observationDays !== DEFAULT_OBSERVATION_DAYS) {
     console.warn(`Operator override: ${observationDays} observation days.${observationDays === 0 ? " Newly created or changed branches may be collected immediately." : ""}`);
   }
@@ -364,15 +419,17 @@ function main(args = process.argv.slice(2), env = process.env, overrides = {}) {
   let blocked = 0;
   let changed = 0;
   let protectionChecks = 0;
+  const attempted = new Set();
   let observations;
   let state;
-  function collect(candidates) {
+  function collect(candidates, checkLimit = MAX_PROTECTION_CHECKS) {
     for (const candidate of candidates) {
       if (selected >= max) break;
-      if (protectionChecks >= MAX_PROTECTION_CHECKS) {
+      if (protectionChecks >= checkLimit) {
         console.log("Reached the per-run branch protection check budget; remaining branches will be reconsidered on a later run.");
         break;
       }
+      attempted.add(candidate.name);
       protectionChecks++;
       if (services.deletionProtected(owner, repo, candidate.name)) {
         blocked++;
@@ -393,7 +450,7 @@ function main(args = process.argv.slice(2), env = process.env, overrides = {}) {
         console.log(`Skipped changed or protected branch: ${candidate.name}`);
         continue;
       }
-      if (protectionChecks >= MAX_PROTECTION_CHECKS) {
+      if (protectionChecks >= checkLimit) {
         console.log("Reached the per-run branch protection check budget; remaining branches will be reconsidered on a later run.");
         break;
       }
@@ -406,12 +463,12 @@ function main(args = process.argv.slice(2), env = process.env, overrides = {}) {
       }
       if (observations?.branches.delete(candidate.name)) writeObservations(env.BRANCH_GC_STATE_FILE, state);
       selected++;
-      services.pushDelete(candidate);
+      services.pushDelete(candidate, cloneUrl);
       deleted++;
       console.log(`Deleted ${candidate.name}.`);
     }
   }
-  collect(initialMerged);
+  collect(initialMerged, MERGED_PROTECTION_CHECK_LIMIT);
   console.log(`Fast pass: selected ${selected}; deleted ${deleted}; blocked ${blocked}; changed ${changed}.`);
 
   const { branches, workflowsTree: branchTree } = services.inventory(owner, repo, defaultBranch);
@@ -422,11 +479,11 @@ function main(args = process.argv.slice(2), env = process.env, overrides = {}) {
   const now = Date.now();
   const classified = branches.map(branch => classify(branch, defaultBranch, open, repository, now, roots)).filter(Boolean);
   const merged = orderCandidates(
-    classified.filter(candidate => candidate.reason === "merged" && !initialNames.has(candidate.name)),
+    classified.filter(candidate => candidate.reason === "merged" && !attempted.has(candidate.name)),
     now
   );
   console.log(`Scanned ${branches.length} branches; ${merged.length} remaining merged candidates before deletion-rule checks.`);
-  collect(merged);
+  collect(merged, MERGED_PROTECTION_CHECK_LIMIT);
   console.log(`Merged-PR pass: selected ${selected}; deleted ${deleted}; blocked ${blocked}; changed ${changed}.`);
 
   const observedNow = Date.now();
@@ -437,7 +494,7 @@ function main(args = process.argv.slice(2), env = process.env, overrides = {}) {
   const closed = observations.ready.filter(candidate => candidate.reason === "closed");
   const remaining = observations.ready.filter(candidate => candidate.reason !== "closed");
   console.log(`${observations.branches.size} under observation; ${closed.length} closed PR and ${remaining.length} other candidates before deletion-rule checks.`);
-  collect(orderCandidates(closed, observedNow));
+  collect(orderCandidates(closed, observedNow), CLOSED_PROTECTION_CHECK_LIMIT);
   collect(orderCandidates(remaining, observedNow));
   console.log(`Selected: ${selected}; deleted: ${deleted}; blocked: ${blocked}; changed: ${changed}.`);
 }

@@ -212,7 +212,7 @@ test("cleanup previews safely and prioritizes merged PRs under the cap", t => {
 test("scheduled cleanup collects closed and no-PR branches outside automation prefixes", t => {
   const branches = [branch("human/closed", "CLOSED", 50), branch("human/no-pr", null, 1), branch("docs/merged", "MERGED", 10), branch("work-queue", null, 100)];
   const fixture = servicesFor(branches, { priorAgeDays: 15 });
-  main(["--delete", "--scheduled"], stateEnv(t), fixture.services);
+  main(["--delete"], stateEnv(t), fixture.services);
   assert.deepEqual(fixture.deleted, ["docs/merged", "human/closed", "human/no-pr"]);
 });
 
@@ -328,12 +328,7 @@ test("scheduled cleanup cannot override the default observation period", t => {
   const fixture = servicesFor(branches, { priorAgeDays: 3 });
   main(["--delete"], stateEnv(t, { GITHUB_EVENT_NAME: "schedule" }), fixture.services);
   assert.deepEqual(fixture.deleted, []);
-  for (const [args, event] of [
-    [["--scheduled"], "workflow_dispatch"],
-    [[], "schedule"],
-  ]) {
-    assert.throws(() => main(args, stateEnv(t, { GITHUB_EVENT_NAME: event, BRANCH_GC_OBSERVATION_DAYS: "0" }), fixture.services), /Scheduled cleanup/);
-  }
+  assert.throws(() => main([], stateEnv(t, { GITHUB_EVENT_NAME: "schedule", BRANCH_GC_OBSERVATION_DAYS: "0" }), fixture.services), /Scheduled cleanup/);
   assert.deepEqual(fixture.deleted, []);
 });
 
@@ -358,7 +353,7 @@ test("deletion rechecks open PRs, branch tips, PR state and deletion rules", t =
   changed.target.oid = "b".repeat(40);
   const reopened = branch("docs/reopened", "OPEN");
   const fixture = servicesFor(branches, { priorAgeDays: 15, newlyOpen: ["docs/opened"], changed: { "docs/changed": changed, "docs/reopened": reopened }, newlyProtected: ["docs/protected"] });
-  main(["--delete", "--scheduled"], stateEnv(t), fixture.services);
+  main(["--delete"], stateEnv(t), fixture.services);
   assert.deepEqual(fixture.deleted, ["docs/safe"]);
 });
 
@@ -447,8 +442,9 @@ test("initial inventory reads only the first complete branch page", t => {
   assert.match(failed.stderr, /Initial branch inventory is incomplete/);
 });
 
-test("daily rotation and a protection-check budget prevent protected branches from starving the backlog", t => {
-  const candidates = Array.from({ length: 700 }, (_, i) => ({ name: `closed/${String(i).padStart(3, "0")}`, reason: "closed", since: 0 }));
+test("daily rotation and reserved protection checks prevent priority groups from starving the backlog", t => {
+  const candidates = Array.from({ length: 400 }, (_, i) => ({ name: `closed/${String(i).padStart(3, "0")}`, reason: "closed", since: 0 }));
+  const lowerPriority = Array.from({ length: 400 }, (_, i) => ({ name: `other/${String(i).padStart(3, "0")}`, reason: "no PR", since: 0 }));
   const seen = new Set();
   for (let dayNumber = 0; dayNumber < 4; dayNumber++) {
     const ordered = orderCandidates([...candidates, { name: "merged", reason: "merged", since: 0 }], dayNumber * day);
@@ -457,16 +453,17 @@ test("daily rotation and a protection-check budget prevent protected branches fr
   }
   assert.equal(seen.size, candidates.length);
 
-  const branches = candidates.slice(0, 400).map(candidate => branch(candidate.name, "CLOSED", 40));
+  const branches = [...candidates.map(candidate => branch(candidate.name, "CLOSED", 40)), ...lowerPriority.map(candidate => branch(candidate.name, null, 40))];
   const fixture = servicesFor(branches, { priorAgeDays: 15 });
-  let checks = 0;
-  fixture.services.deletionProtected = () => {
-    checks++;
+  const checks = new Set();
+  fixture.services.deletionProtected = (_, __, name) => {
+    checks.add(name);
     return true;
   };
   t.mock.method(console, "log", () => {});
   main(["--delete"], stateEnv(t), fixture.services);
-  assert.equal(checks, 350);
+  assert.equal([...checks].filter(name => name.startsWith("closed/")).length, 280);
+  assert.equal([...checks].filter(name => name.startsWith("other/")).length, 70);
   assert.deepEqual(fixture.deleted, []);
 });
 
@@ -481,22 +478,35 @@ test("state root discovery handles configured names and prefixes and rejects amb
     [
       "env:",
       "    GH_AW_MEMORY_BRANCH_NAME: 'custom-memory' # persistent",
-      '    GH_AW_ASSETS_BRANCH: "custom-assets/${{ github.workflow }}"',
+      '    GH_AW_ASSETS_BRANCH: "custom--assets/${{ github.workflow }}"',
+      '    GH_AW_CLAIM_ADAPTER_CONFIG: "{\\"effect-type\\":\\"git_tree\\",\\"git-tree\\":{\\"branch-prefix\\":\\"custom--memory\\"}}"',
       "jobs:",
       "  test:",
       "    steps:",
       "      - env:",
       "          BRANCH_NAME: custom-state",
       "          GH_AW_ASSETS_BRANCH: ${{ env.GH_AW_ASSETS_BRANCH }}",
+      '          GH_AW_CLAIM_ADAPTER_CONFIG: \'{"effect-type":"git_tree","git-tree":{"branch-prefix":"nested--memory"}}\'',
       "        run: |",
       "          env: { BRANCH_NAME: not-a-workflow-env }",
+      "      - env:",
+      "          GH_AW_CLAIM_ADAPTER_CONFIG: ${{ env.GH_AW_CLAIM_ADAPTER_CONFIG }}",
+      "        run: |",
+      "          true",
       "",
     ].join("\n")
   );
   const configured = discoverStateRoots(directory);
   for (const name of ["master", "work-queue", "custom-memory", "custom-state"]) assert.ok(configured.names.has(name), name);
-  assert.ok(configured.prefixes.has("custom-assets/"));
+  for (const prefix of ["custom-assets/", "custom-memory/claims/", "nested-memory/claims/"]) assert.ok(configured.prefixes.has(prefix), prefix);
+  assert.ok(!configured.prefixes.has("custom-memory-claims/"));
   assert.ok(!configured.names.has("not-a-workflow-env"));
+  fs.writeFileSync(file, "env:\n  GH_AW_ASSETS_BRANCH: project--assets\n");
+  assert.ok(discoverStateRoots(directory).names.has("project-assets"));
+  fs.writeFileSync(file, "env:\n  BRANCH_NAME: *state\n");
+  assert.throws(() => discoverStateRoots(directory), /Unsupported YAML alias/);
+  fs.writeFileSync(file, "env:\n  GH_AW_STATE_BRANCH: |-\n    hidden-state\n");
+  assert.throws(() => discoverStateRoots(directory), /Unsupported YAML alias or block scalar/);
   fs.writeFileSync(file, "env:\n  GH_AW_STATE_BRANCH: ${{ inputs.branch }}\n");
   assert.throws(() => discoverStateRoots(directory), /Cannot resolve dynamic state branch/);
   fs.writeFileSync(file, "env: {BRANCH_NAME: hidden-state}\n");
@@ -518,24 +528,34 @@ test("deletion checks every rules page and respects classic branch protection", 
   const protectedBranch = check(classic, "feature/test");
   assert.equal(protectedBranch.status, 0, protectedBranch.stderr);
   assert.equal(protectedBranch.stdout.trim(), "true");
+  const classicRule = harness(t, {
+    rulePages: [[]],
+    branchProtection: { enabled: false },
+    graphql: { data: { repository: { ref: { refUpdateRule: { pattern: "feature/*" } } } } },
+  });
+  assert.equal(check(classicRule, "feature/test").stdout.trim(), "true");
+  const missingClassicRule = harness(t, { rulePages: [[]], branchProtection: { enabled: false }, graphql: { data: { repository: { ref: {} } } } });
+  assert.notEqual(check(missingClassicRule, "feature/test").status, 0);
   const malformed = harness(t, { rulePages: [{ type: "deletion" }] });
   assert.notEqual(check(malformed, "feature/test").status, 0);
 });
 
 test("conditional deletion passes shell-special branch names as literal git arguments", t => {
   const fixture = harness(t);
+  const destination = "https://github.com/github/gh-aw.git";
   for (const name of hostileRefs) {
     execFileSync("git", ["check-ref-format", `refs/heads/${name}`]);
-    const result = fixture.run(`node -e 'require(process.argv[1]).pushDelete({name: process.argv[2], sha: process.argv[3]})' "$SCRIPT" "$REF" "$SHA"`, {
+    const result = fixture.run(`node -e 'require(process.argv[1]).pushDelete({name: process.argv[2], sha: process.argv[3]}, process.argv[4])' "$SCRIPT" "$REF" "$SHA" "$DESTINATION"`, {
       SCRIPT: path.join(root, "scripts/delete-old-copilot-branches.cjs"),
       REF: name,
       SHA: sha,
+      DESTINATION: destination,
     });
     assert.equal(result.status, 0, result.stderr);
   }
   assert.deepEqual(
     fixture.calls().filter(call => call[1] === "push"),
-    hostileRefs.map(name => ["git", "push", `--force-with-lease=refs/heads/${name}:${sha}`, "origin", `:refs/heads/${name}`])
+    hostileRefs.map(name => ["git", "push", `--force-with-lease=refs/heads/${name}:${sha}`, destination, `:refs/heads/${name}`])
   );
   fixture.assertNoSideEffects();
 });
@@ -560,7 +580,11 @@ test("conditional deletion refuses a branch that moved after inspection", t => {
   git("push", "--quiet", "origin", "feature");
   const current = git("rev-parse", "HEAD");
   const script = path.join(root, "scripts/delete-old-copilot-branches.cjs");
-  const run = expected => spawnSync(process.execPath, ["-e", 'require(process.argv[1]).pushDelete({name:"feature",sha:process.argv[2]})', script, expected], { cwd: checkout, encoding: "utf8" });
+  const run = expected =>
+    spawnSync(process.execPath, ["-e", 'require(process.argv[1]).pushDelete({name:"feature",sha:process.argv[2]},process.argv[3])', script, expected, remote], {
+      cwd: checkout,
+      encoding: "utf8",
+    });
   assert.notEqual(run(old).status, 0);
   assert.equal(git("ls-remote", "origin", "refs/heads/feature").split(/\s+/)[0], current);
   assert.equal(run(current).status, 0);
@@ -573,14 +597,37 @@ test("maintenance workflow persists observations and applies the same policy on 
   assert.match(maintenance, /actions: read/);
   assert.match(maintenance, /pull-requests: read/);
   assert.match(maintenance, /github.run_attempt == 1/);
-  assert.match(maintenance, /name: Checkout default branch configuration[\s\S]*?persist-credentials: false/);
+  assert.match(maintenance, /github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)/);
+  const repositoryCheckout = maintenance.split("name: Checkout repository\n")[1]?.split(/\n      - name:/)[0];
+  assert.ok(repositoryCheckout, "Missing authenticated repository checkout");
+  assert.match(repositoryCheckout, /persist-credentials: true/);
+  assert.doesNotMatch(repositoryCheckout, /path:/);
+  const defaultCheckout = maintenance.split("name: Checkout default branch configuration\n")[1]?.split(/\n      - name:/)[0];
+  assert.ok(defaultCheckout, "Missing default-branch checkout");
+  assert.match(defaultCheckout, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}/);
+  assert.match(defaultCheckout, /path: \.branch-gc-default/);
+  assert.match(defaultCheckout, /persist-credentials: false/);
+  assert.match(defaultCheckout, /sparse-checkout-cone-mode: false/);
+  assert.match(defaultCheckout, /\/\.github\/workflows\//);
+  assert.match(defaultCheckout, /\/scripts\/delete-old-copilot-branches\.sh/);
+  assert.match(defaultCheckout, /\/scripts\/delete-old-copilot-branches\.cjs/);
+  assert.match(defaultCheckout, /\/scripts\/branch-gc-observations\.cjs/);
+  assert.match(defaultCheckout, /\/actions\/setup\/js\/normalize_branch_name\.cjs/);
   assert.match(maintenance, /name: Save branch observations[\s\S]*?observations_written == 'true'/);
   const collection = step(maintenance, "Collect branches");
   assert.match(collection.section, /BRANCH_GC_STATE_FILE:/);
+  assert.match(collection.section, /BRANCH_GC_DEFAULT_CHECKOUT: \$\{\{ github\.workspace \}\}\/\.branch-gc-default/);
+  assert.doesNotMatch(collection.section, /working-directory:/);
   assert.match(collection.section, /BRANCH_GC_OBSERVATION_DAYS: \$\{\{ github\.event_name == 'workflow_dispatch' && github\.event\.inputs != null && format\('\{0\}', github\.event\.inputs\.observation_days\) \|\| '15' \}\}/);
+  assert.match(collection.run, /\.branch-gc-default\/scripts\/delete-old-copilot-branches\.sh/);
+  assert.doesNotMatch(collection.run, /(?:^|\s)\.\/scripts\/delete-old-copilot-branches\.sh/);
   assert.match(collection.run, /"\$EVENT_NAME" == "schedule" \|\| "\$DELETE_BRANCHES" == "true"/);
   assert.match(collection.run, /--delete/);
-  assert.doesNotMatch(collection.run, /--scheduled/);
+});
+
+test("state root discovery includes roots declared by repository workflow files", () => {
+  const configured = discoverStateRoots(root);
+  for (const name of ["memory/daily-news", "daily/daily-code-metrics", "evals/eslintrefiner"]) assert.ok(configured.names.has(name), name);
 });
 
 test("release selection transports shell-special tags through environment data", t => {

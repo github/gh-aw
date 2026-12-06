@@ -5,12 +5,18 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
-const { ARTIFACT_NAME, DAY, MAX_OBSERVATION_GAP, loadPriorObservations, observe, parseState, writeObservations } = require("./branch-gc-observations.cjs");
+const { ARTIFACT_NAME, DAY, MAX_OBSERVATION_GAP, loadPriorObservations, observationTempDirectory, observe, parseState, writeObservations } = require("./branch-gc-observations.cjs");
 
 const now = Date.parse("2026-06-01T00:00:00Z");
 const sha = "a".repeat(40);
 const fingerprint = "b".repeat(64);
 const candidate = { name: "human/closed", sha, fingerprint, reason: "closed", notBefore: now - 30 * DAY };
+
+test("artifact downloads preserve configured temp directories and fall back to the platform default", () => {
+  assert.equal(observationTempDirectory({ RUNNER_TEMP: "runner-temp", TMPDIR: "tmp-dir" }), "runner-temp");
+  assert.equal(observationTempDirectory({ TMPDIR: "tmp-dir" }), "tmp-dir");
+  assert.equal(observationTempDirectory({}), os.tmpdir());
+});
 
 function prior(firstObservedAt, observedAt = now - DAY) {
   return {
