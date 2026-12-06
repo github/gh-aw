@@ -34,6 +34,7 @@ Schedule expressions convert to cron format. There are two types:
 | **Weekly** | `weekly` | Scattered day/time | Fuzzy |
 | | `weekly on monday` | Monday, scattered time | Fuzzy |
 | | `weekly on friday around 5pm` | Friday 4pm-6pm | Fuzzy |
+| | `weekly on tuesday and wednesday morning` | Tuesday and Wednesday, 6am-noon | Fuzzy |
 | **Bi-weekly** | `bi-weekly` | Scattered across 2 weeks | Fuzzy |
 | **Tri-weekly** | `tri-weekly` | Scattered across 3 weeks | Fuzzy |
 | **Intervals** | `every 10 minutes` | Every 10 minutes, scattered start minute | Fuzzy |
@@ -109,13 +110,15 @@ Recompiling existing workflows changes their schedule once. In particular, `ever
 ### Weekly Schedules
 
 ```yaml
-schedule: weekly                          # Scattered day/time (e.g., 43 5 * * 1)
+schedule: weekly                          # Scattered day/time
 schedule: weekly on monday                # Monday at scattered time
 schedule: weekly on monday around 09:00   # Monday 8am-10am
-schedule: weekly on friday around 5pm     # Friday 4pm-6pm
+schedule: weekly on tuesday and wednesday morning
 ```
 
-Supported weekdays: `sunday` through `saturday`.
+`weekly` scatters both the day and time. Specify days with `weekly on monday` or `weekly on tuesday and wednesday`. Full weekday names and three-letter abbreviations are accepted.
+
+All named days share one scattered time. Use `morning` for 6am-noon, `early morning` for 6am-9am, or `late morning` for 9am-noon. Each window excludes its end time. For a preferred time, use an explicit constraint such as `weekly on friday around 5pm`.
 
 ### Bi-weekly and Tri-weekly Schedules
 
@@ -128,7 +131,7 @@ The day-of-month step resets each month, so these schedules do not guarantee 14 
 
 ## IANA Timezone Field
 
-For cron-based schedule items, use the optional `timezone` field to interpret the cron expression in a specific timezone rather than UTC:
+Use the optional `timezone` field on a schedule list item to interpret its cron expression in a specific timezone rather than UTC. The `cron` value can be an explicit cron expression or a fuzzy schedule:
 
 ```yaml
 on:
@@ -139,12 +142,14 @@ on:
       timezone: "Asia/Tokyo"         # 2:00 PM JST daily
     - cron: "0 8 * * 1"
       timezone: "Europe/London"      # 8:00 AM GMT/BST on Mondays
+    - cron: weekly on tuesday and wednesday morning
+      timezone: "America/Los_Angeles"
 ```
 
-The field accepts any [IANA timezone identifier](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) (e.g., `America/New_York`, `UTC`). The compiler converts the cron expression to UTC using the specified timezone rules, including daylight saving time.
+The field accepts any [IANA timezone identifier](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) (e.g., `America/New_York`, `UTC`). The compiler preserves the timezone in the generated workflow, and GitHub Actions applies its daylight saving rules.
 
 > [!NOTE]
-> The `timezone` field applies only to cron-based items (`- cron: "..."`) in the list form. For fuzzy schedules written as strings (e.g., `daily around 9am`), use the inline `utc+N` / `utc-N` offset syntax instead.
+> Use the list form for an IANA timezone. For shorthand schedules with an explicit time, `utc+N` or `utc-N` specifies a fixed offset instead.
 
 ## UTC Offset and Time Formats
 

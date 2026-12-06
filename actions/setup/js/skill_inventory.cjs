@@ -3,6 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { HANDOFF_DIR, verifyBundle } = require("./system_prompt_skills.cjs");
 
 const INVENTORY_PATH = "/tmp/gh-aw/skill_inventory.json";
 const INSTALL_HISTORY_PATH = "/tmp/gh-aw/skill_install_history.json";
@@ -50,6 +51,13 @@ function main({ stagedRoot = "/tmp/gh-aw", inventoryPath = INVENTORY_PATH, histo
   if (workspace) {
     for (const directory of ["skills", ".github/skills"]) {
       skills.push(...inventoryDirectory(path.join(workspace, directory), "repository", directory));
+    }
+  }
+  if (process.env.GH_AW_SYSTEM_PROMPT_MODE === "lazy") {
+    const digest = process.env.GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256 ?? "";
+    const handoff = path.join(resolvedStagedRoot, path.basename(HANDOFF_DIR));
+    for (const skill of verifyBundle(handoff, digest)) {
+      skills.push({ name: skill.name, source: `aw-system/${skill.name}`, scope: "engine", digest: `sha256:${skill.sha256}` });
     }
   }
   skills.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || (a.source < b.source ? -1 : a.source > b.source ? 1 : 0));

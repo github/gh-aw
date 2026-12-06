@@ -57,6 +57,9 @@ func validateFeatures(data *WorkflowData) error {
 	}
 
 	featuresValidationLog.Printf("Validating features: count=%d", len(data.Features))
+	if err := validateSystemPromptMode(data); err != nil {
+		return err
+	}
 
 	// Validate action-tag if present
 	if actionTagVal, exists := data.Features["action-tag"]; exists {

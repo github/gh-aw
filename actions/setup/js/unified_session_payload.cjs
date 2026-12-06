@@ -563,6 +563,7 @@ const EVENT_FIELDS = {
   },
   "workflow.info": {
     dryRun: ["dryRun", "dry_run"],
+    systemPromptMode: ["systemPromptMode", "system_prompt_mode"],
     engineId: ["engineId", "engine_id", "engine"],
     engineHarness: ["engineHarness", "engine_harness"],
     agentVersion: ["agentVersion", "agent_version"],
@@ -964,6 +965,7 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     }
   }
   if (event.type === "workflow.info") {
+    if (data.systemPromptMode !== "eager" && data.systemPromptMode !== "lazy") delete data.systemPromptMode;
     if (Object.hasOwn(data, "engineHarness") && !normalizeEngineHarness(data.engineHarness)) delete data.engineHarness;
     if (Object.hasOwn(data, "workflowSha") && !(typeof data.workflowSha === "string" && [40, 64].includes(data.workflowSha.length) && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(data.workflowSha))) delete data.workflowSha;
     const environment = source.executionEnvironment ?? source.execution_environment;

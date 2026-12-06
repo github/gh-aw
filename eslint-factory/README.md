@@ -109,7 +109,7 @@ negative controls and validated readable traces without live effects.
 | [`no-core-error-then-setfailed`](#no-core-error-then-setfailed) | Disallow a redundant `core.error()` call immediately before `core.setFailed()` with the same message |
 | [`require-escaped-regexp-interpolation`](#require-escaped-regexp-interpolation) | Require regex-escaping of interpolated values in `new RegExp()` template literals |
 | [`require-lastindex-reset-before-global-exec-loop`](#require-lastindex-reset-before-global-exec-loop) | Require resetting stateful regexes before global `exec()` loops |
-| [`require-page-counter-increment-in-while-true-loop`](#require-page-counter-increment-in-while-true-loop) | Require page counters to advance in manual `while (true)` pagination loops |
+| [`require-page-counter-increment-in-while-true-loop`](#require-page-counter-increment-in-while-true-loop) | Require page counters to advance in unconditional pagination loops |
 | [`require-getexecoutput-exitcode-check`](#require-getexecoutput-exitcode-check) | Require `exitCode` / returned exit code to be read after `getExecOutput()` or `exec()` with `{ ignoreReturnCode: true }` |
 | [`prefer-actions-exec-over-child-process`](#prefer-actions-exec-over-child-process) | Prefer `@actions/exec` over `child_process` to spawn processes that run to completion |
 | [`no-unguarded-async-timer-callback`](#no-unguarded-async-timer-callback) | Require async timer callbacks to wrap their entire body in try/catch |
@@ -277,7 +277,7 @@ The rule also flags `.filter()`, `.some()`, `.every()`, `.find()`, `.findIndex()
 
 Disallow `value.startsWith(root)` where `root` is a bare `path.resolve()`/`path.join()`/`path.normalize()` result (directly or via a single-assignment variable). `/work/repo-evil` passes a `startsWith("/work/repo")` check. Compare against `root.endsWith(path.sep) ? root : root + path.sep` (plus `=== root`) or use `path.relative()` and reject `relative === ".."`, `relative.startsWith(".." + path.sep)`, or `path.isAbsolute(relative)`.
 
-The rule does not restrict the receiver: even a URL or log line is reported when compared against a bare path result, because the receiver's type and purpose cannot be reliably determined syntactically.
+The rule does not restrict the receiver when the argument is a bare path result: even a URL or log line is reported. It also reports unresolved root identifiers and member expressions when the receiver is a path call or a variable derived from one, including a variable walked upward with `path.dirname()`. Literal prefixes and known separator-terminated values are excluded. This heuristic does not infer that a parameter receiver is a path.
 
 The rule resolves `path` and `node:path` imports and `require()` bindings, including aliases, destructured methods and separators, and `posix` and `win32` variants. It recognizes `path.join()` when its last argument, or `path.normalize()` when its argument, ends syntactically in a compatible path separator binding or a string or template literal ending in `/` for generic and POSIX paths, or `\` for explicit `win32` paths. It also recognizes these terminators as the last operand of a `+` expression. A single literal `/` passed to generic or POSIX `path.resolve()` is recognized as a filesystem root. Other `path.resolve()` calls are treated as bare. This is a conservative syntactic check: it does not prove that earlier `path.join()` arguments are nonempty, and it flags forward-slash terminators for `win32` even though Node normalizes them. A root-relative Windows path can also prefix UNC paths; use a drive-qualified resolved path for containment.
 
@@ -726,6 +726,10 @@ Why: the `URL` constructor throws a `TypeError` when given an invalid or relativ
 - `` new URL(`https://${host}/path`) `` — template literal with expressions.
 - `new URL(host + "/x")` — string concatenation containing a variable.
 - `new URL("/path", base)` — dynamic second (base) argument.
+- `new URL(...args)` — spread arguments, which may contain invalid values or no arguments.
+- `new globalThis.URL(urlStr)`, `new global.URL(urlStr)`, and `new window.URL(urlStr)` — unshadowed global-object constructors.
+- `new NodeURL(urlStr)` when `NodeURL` is a named `URL` import or destructured `require` binding from `url` or `node:url`.
+- `new url.URL(urlStr)` for Node URL namespace imports or `require` bindings, including direct `require("url").URL` and aliases of that member.
 - `new URL()` — zero arguments (always throws `TypeError` at runtime).
 
 **Out of scope (not flagged):**
@@ -734,7 +738,7 @@ Why: the `URL` constructor throws a `TypeError` when given an invalid or relativ
 - `new URL("https://github.com" + "/owner/repo")` — concatenation of string literals only.
 - `new URL(import.meta.url)` — `import.meta.url` is always a valid absolute URL in ES modules.
 - `new URL("./relative/path", import.meta.url)` — `import.meta.url` as the base is safe.
-- `function parse(URL, value) { return new URL(value); }` — `URL` shadowed by a local binding is not the global constructor.
+- `function parse(URL, value) { return new URL(value); }` — `URL` shadowed by an unrelated local binding is not the global constructor.
 - Calls already inside a `try` block with a `catch` clause.
 
 **Known limitation — no autofix for `VariableDeclaration`:** when the flagged `new URL(...)` appears as the initializer of a variable declaration (`const u = new URL(urlStr)`), the rule reports the error but emits no autofix suggestion. Wrapping that statement in `try { ... } catch { ... }` would move subsequent uses of `u` outside the `try` block, leaving them referencing an undeclared binding. Only `ExpressionStatement` and `ReturnStatement` positions receive an autofix suggestion.
@@ -1215,7 +1219,9 @@ while ((match = RE.exec(text)) !== null) process(match);
 
 ### `require-page-counter-increment-in-while-true-loop`
 
-Require a numeric `let` counter immediately preceding a `while (true)` loop to be incremented or reassigned when used by the loop. The rule only checks block-bodied loops containing a `break` outside nested functions; the break is a heuristic and need not be a pagination exit. Consecutive variable declarations may separate the counter from the loop. The rule checks for an advance anywhere in the loop, not on every control-flow path.
+Require a `let` or `var` counter immediately preceding an unconditional loop to be incremented or reassigned when used by the loop. Recognized initializers are numeric literals, unary `+` or `-` applied to numeric literals, and direct calls named `Number` or `parseInt`. Other initializers, including identifiers, other calls, and member calls such as `Number.parseInt`, are not inferred. `const` declarations are not checked.
+
+The rule checks block-bodied `while` loops with a truthy boolean, numeric, or string literal condition, and `for (;;)` loops. A `break` must exit the loop (including a labeled break to an enclosing label); breaks targeting nested loops or switches do not qualify. The break is a heuristic and need not be a pagination exit. Consecutive variable declarations may separate the counter from the loop, and labels may wrap it. The rule checks for an advance anywhere in the loop, not on every control-flow path.
 
 The diagnostic points to the first counter reference in the loop and includes the declaration line. When the body can fall through at its final statement, an optional suggestion adds an increment at the end; review other paths such as `continue` before applying it.
 
@@ -1378,9 +1384,13 @@ const normalized = value.replaceAll("_", "-");
 
 **Intentional first-match uses:** Add an `eslint-disable-next-line` comment with a reason when the input is guaranteed to contain the character at most once:
 ```js
-// eslint-disable-next-line no-single-char-string-replace -- This value contains at most one delimiter.
+// eslint-disable-next-line gh-aw-custom/no-single-char-string-replace -- This value contains at most one delimiter.
 const normalized = value.replace("|", "-");
 ```
+
+**Allow-list:** `toISOString().replace("T", ...)` is exempt because ISO timestamps contain one date/time separator. The pattern may also be a local, unchanged `const` initialized to `"T"`.
+
+**Limitations:** With TypeScript parser type information, receivers that are provably non-string are skipped. The bundled ESLint configuration does not enable type-aware parsing; this filtering applies only when a consumer configures it. Without type information, the rule considers identifiers, string literals, template literals, calls, member expressions, `new String()`, and supported wrappers and conditional or logical expressions containing them; these can still refer to non-string objects. Unknown types may also be reported. The rule cannot determine whether replacing only the first occurrence is intentional, and `replaceAll()` suggestions can change behavior or fail for non-string receivers. Review each suggestion and suppress intentional or false-positive cases with a reason.
 
 ### `no-dynamic-string-replacement`
 
@@ -1408,7 +1418,7 @@ Require validation of dynamic values passed to `new Date(...)` before calling `t
 
 Require an explicit `per_page` value on Octokit REST `list*` calls whose endpoints support pagination. `repos.listLanguages` is excluded because it returns all languages and does not accept `per_page`. Statically invalid values such as `per_page: undefined`, `per_page: void 0`, `per_page: null`, and `per_page: 0` are also reported; dynamic values are allowed.
 
-The rule checks spreads of local object literals and `context.repo`. It does not report a call if an unresolved spread might supply `per_page`. Set the rule option `{ checkPaginate: true }` to also check `github.paginate(listMethod, options)`. This check is off by default: pagination retrieves all pages, but the default page size of 30 can require more requests.
+The rule checks object literals, TypeScript-wrapped expressions, and local `const` object arguments that are not mutated or otherwise exposed. It also checks spreads of local object literals and `context.repo`. It does not report a call if an unresolved spread might supply `per_page`, or if a local argument may have been mutated. Set the rule option `{ checkPaginate: true }` to also check `github.paginate(listMethod, options)`. This check is off by default: pagination retrieves all pages, but the default page size of 30 can require more requests.
 
 **Flagged form:**
 ```js

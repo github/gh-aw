@@ -27,8 +27,7 @@ const context = {
   commitUrl: "https://example.test/synthetic/repository/commit/0123456",
 };
 
-// These are agent instructions, not published comments, bodies, or diagnostics.
-// New Markdown templates are included automatically unless explicitly excluded.
+// These legacy agent instructions have no skill metadata.
 const instructionTemplates = new Set([
   "cache_memory_prompt.md",
   "cache_memory_prompt_multi.md",
@@ -177,11 +176,12 @@ function renderMessagePreviews() {
   for (const name of instructionTemplates) expect(files).toContain(name);
   for (const name of files.filter(name => !instructionTemplates.has(name))) {
     const filename = `${promptsDirectory}/${name}`;
+    const template = readFileSync(filename, "utf8");
+    if (/^---\r?\nname: aw-[a-z0-9-]+\r?\n/.test(template)) continue;
     let body;
     if (name === "firewall_blocked_domains.md") {
       body = require("./firewall_blocked_domains.cjs").generateBlockedDomainsSection(["api.github.com", "synthetic.example.test"], filename);
     } else {
-      const template = readFileSync(filename, "utf8");
       body = core.renderTemplateFromFile(filename, syntheticTemplateContext(template));
     }
     expect(body, `Unrendered placeholder in ${name}`).not.toMatch(/\{\w+\}/);
@@ -191,7 +191,7 @@ function renderMessagePreviews() {
     "# Synthetic message previews",
     "",
     "Generated locally by `messages_preview.test.cjs` from synthetic test fixtures only. Nothing is published to GitHub.",
-    "This file covers message generators and every bundled Markdown body/diagnostic template; agent-only instruction templates are excluded explicitly.",
+    "This file covers message generators and bundled Markdown body/diagnostic templates, not agent-only instructions.",
     "",
     previews.join("\n---\n\n"),
   ].join("\n");

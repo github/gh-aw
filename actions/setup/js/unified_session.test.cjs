@@ -1308,6 +1308,35 @@ describe("Unified conclusion session", () => {
     expect(events.filter(event => event.type === "grader.result")).toHaveLength(1);
   });
 
+  it.each([undefined, "", "eager", "lazy"])("publishes only the trusted activation mode (%j) in live conclusion", async mode => {
+    if (mode === undefined) delete process.env.GH_AW_RESOLVED_SYSTEM_PROMPT_MODE;
+    else process.env.GH_AW_RESOLVED_SYSTEM_PROMPT_MODE = mode;
+    const recordedMode = mode === "lazy" ? "eager" : "lazy";
+    write("runtime/aw_info.json", { run_id: 123, systemPromptMode: recordedMode, system_prompt_mode: recordedMode });
+
+    const offline = collectUnifiedSession({ rootDir: root }).events;
+    expect(offline.find(event => event.type === "workflow.info").data.systemPromptMode).toBe(recordedMode);
+
+    global.core.summary = { addDetails: vi.fn(), write: vi.fn().mockResolvedValue(undefined) };
+    process.env.GITHUB_STEP_SUMMARY = path.join(root, "step-summary.md");
+    await main({ rootDir: root, jobDurations: {}, graders: [] });
+    const published = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
+    const info = published.find(event => event.type === "workflow.info").data;
+    if (mode) expect(info.systemPromptMode).toBe(mode);
+    else expect(info).not.toHaveProperty("systemPromptMode");
+  });
+
+  it("ignores an agent-claimed mode when the live activation has no mode", async () => {
+    delete process.env.GH_AW_RESOLVED_SYSTEM_PROMPT_MODE;
+    write("runtime/aw_info.json", { run_id: 123, systemPromptMode: "lazy", system_prompt_mode: "lazy" });
+    global.core.summary = { addDetails: vi.fn(), write: vi.fn().mockResolvedValue(undefined) };
+    process.env.GITHUB_STEP_SUMMARY = path.join(root, "step-summary.md");
+    await main({ rootDir: root, jobDurations: {} });
+    const events = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
+    expect(events.find(event => event.type === "workflow.info").data.systemPromptMode).toBeUndefined();
+    expect(collectUnifiedSession({ rootDir: root }).events.find(event => event.type === "workflow.info").data.systemPromptMode).toBe("lazy");
+  });
+
   it.each(["aw_info.json", "activation/aw_info.json", "runtime/aw_info.json"])("reconciles reused successful activation from %s at the live conclusion boundary, not offline replay", async metadataPath => {
     const workflowId = "org/repo/.github/workflows/worker.lock.yml@refs/heads/main";
     const callerWorkflowRef = "org/parent/.github/workflows/caller.yml@refs/heads/main";

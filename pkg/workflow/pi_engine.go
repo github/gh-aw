@@ -567,14 +567,23 @@ func (e *PiEngine) buildPiCommand(workflowData *WorkflowData, commandName string
 		if len(afterDash) > 0 {
 			trailingArgs = " " + shellJoinArgs(afterDash)
 		}
+		systemPromptPath := "/tmp/gh-aw/aw-prompts/system.txt"
+		systemPromptSetup := ""
+		if systemPromptMode(workflowData) != "" && lazySystemPromptSupported(workflowData) {
+			systemPromptSetup = `if [ "$GH_AW_SYSTEM_PROMPT_MODE" = lazy ]; then export GH_AW_PI_SYSTEM_PROMPT="${RUNNER_TEMP}/gh-aw/trusted-system-prompt/system-prompt.md"; fi && `
+			systemPromptPath = `"$GH_AW_PI_SYSTEM_PROMPT"`
+		}
 		piCommand = fmt.Sprintf(
-			`cat /tmp/gh-aw/aw-prompts/user.txt | %s%s %s%s%s --append-system-prompt /tmp/gh-aw/aw-prompts/system.txt --extension "${RUNNER_TEMP}/gh-aw/actions/pi_provider.cjs" --extension "${RUNNER_TEMP}/gh-aw/actions/pi_steering_extension.cjs" --extension "${RUNNER_TEMP}/gh-aw/actions/pi_tool_policy.cjs" --extension "${RUNNER_TEMP}/gh-aw/actions/pi_subagent_extension.cjs" --extension builtin:mcp --extension builtin:codemode --extension builtin:tool-search%s 2>&1 | tee %s`,
-			routingEnv, commandName, shellJoinArgs(beforeDash), piBareWorkflowSkillArgs(workflowData), modelArg, trailingArgs, PiStreamingLogFile)
+			`%scat /tmp/gh-aw/aw-prompts/user.txt | %s%s %s%s%s --append-system-prompt %s --extension "${RUNNER_TEMP}/gh-aw/actions/pi_provider.cjs" --extension "${RUNNER_TEMP}/gh-aw/actions/pi_steering_extension.cjs" --extension "${RUNNER_TEMP}/gh-aw/actions/pi_tool_policy.cjs" --extension "${RUNNER_TEMP}/gh-aw/actions/pi_subagent_extension.cjs" --extension builtin:mcp --extension builtin:codemode --extension builtin:tool-search%s 2>&1 | tee %s`,
+			systemPromptSetup, routingEnv, commandName, shellJoinArgs(beforeDash), piBareWorkflowSkillArgs(workflowData), modelArg, systemPromptPath, trailingArgs, PiStreamingLogFile)
 	}
 	if !driverConfigured && piSessionSettings(workflowData).Export {
 		piCommand += fmt.Sprintf(` && (export GH_AW_AGENT_OUTPUT="%s" && %s "%s/pi_session_export.cjs")`, PiStreamingLogFile, nodeRuntimeResolutionCommand, SetupActionDestinationShell)
 	}
 	piRuntimeCommand := fmt.Sprintf(`%s "%s/pi_runtime.cjs"`, nodeRuntimeResolutionCommand, SetupActionDestinationShell)
+	if systemPromptMode(workflowData) != "" && lazySystemPromptSupported(workflowData) {
+		piRuntimeCommand = `case "${GH_AW_SYSTEM_PROMPT_MODE:-}" in eager|lazy) ;; *) printf '%s\n' 'Missing validated system prompt mode in sandbox' >&2; exit 1;; esac && ( ` + piRuntimeCommand + ` )`
+	}
 	if piModelsJSONSetup != "" {
 		piCommand = piModelsJSONSetup + piRuntimeCommand + " && " + piCommand
 	} else {

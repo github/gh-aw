@@ -1109,6 +1109,11 @@ describe("essential unified session payloads", () => {
     expect(normalizeUnifiedSessionEvent(metadata)).toEqual(metadata);
   });
 
+  it.each(["eager", "lazy", "unrecognized"])("keeps only valid resolved system prompt modes (%s)", mode => {
+    const metadata = normalizeUnifiedSessionEvent({ type: "workflow.info", data: { system_prompt_mode: mode } });
+    expect(metadata.data).toEqual(mode === "unrecognized" ? {} : { systemPromptMode: mode });
+  });
+
   it.each(["a".repeat(40), "b".repeat(64)])("retains executing workflow provenance and allowlisted environment (%s)", workflowSha => {
     const workflowRef = "org/platform/.github/workflows/worker.lock.yml@refs/tags/v1";
     const metadata = normalizeUnifiedSessionEvent({
