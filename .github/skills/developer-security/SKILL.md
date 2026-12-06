@@ -8,9 +8,10 @@ description: "Security best practices for gh-aw workflows and Go code: template 
 
 Security guidelines for implementing or reviewing gh-aw workflow features and Go code.
 
-Branch-dispatch security gate: only when dispatching a modified workflow from a
-published feature branch; routine editing, compilation and local tests do not
-require it. Load before reviewing: action pins,
+Branch-dispatch security gate: only when dispatching a modified agentic workflow
+from a published feature branch, not ordinary GitHub Actions YAML or standalone
+scripts; routine editing, compilation and local tests do not require it.
+Load before reviewing: action pins,
 [Supply Chain Security](#supply-chain-security); permissions,
 [Workflow Structure and Permissions](#workflow-structure-and-permissions);
 scanner runs, [Static Analysis Integration](#static-analysis-integration);
@@ -332,7 +333,7 @@ This applies to final replies and task-completion summaries: omit the entire
 findings table when empty, including its header; never put the no-findings
 sentence in a table row.
 Report validation blockers and incomplete coverage separately. Only when
-dispatching a modified workflow from a published feature branch, follow the
+dispatching a modified agentic workflow from a published feature branch, follow the
 [branch-dispatch security gate](../../aw/debug-security-review.md#user-visible-result).
 
 ### Security Checklist

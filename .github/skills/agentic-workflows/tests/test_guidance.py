@@ -1367,7 +1367,7 @@ class GuidanceTests(unittest.TestCase):
         self.assertIn("A draft PR is recommended, not required,", strategy)
         self.assertIn("and a merge is not required.", normalized(strategy))
         gate = (ROOT / ".github/aw/debug-security-review.md").read_text()
-        self.assertIn("only when dispatching a modified workflow from a published", normalized(gate))
+        self.assertIn("only when dispatching a modified agentic workflow from a published", normalized(gate))
         self.assertIn("published feature branch", gate)
         self.assertIn("A draft PR is recommended, not required,", gate)
         self.assertIn("and a merge is not required.", normalized(gate))
@@ -1714,17 +1714,27 @@ class GuidanceTests(unittest.TestCase):
             with self.subTest(safety_contract=required):
                 self.assertIn(required, gate)
 
-    def test_security_gate_is_limited_to_modified_branch_dispatch(self):
+    def test_security_gate_is_limited_to_agentic_workflow_branch_dispatch(self):
         gate = (ROOT / ".github/aw/debug-security-review.md").read_text()
         scope = gate.split("# Modified-Workflow Branch Dispatch Security Gate\n", 1)[1].split(
             "\n## ", 1
         )[0]
+        for required in (
+            "modified agentic workflow", "authored gh-aw Markdown", "generated `.lock.yml`",
+            "ordinary GitHub Actions YAML", "standalone scripts",
+            "still review reachable imports and code", "other applicable security and authorization rules",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, normalized(scope))
         for excluded in (
             "authoring", "editing", "ordinary review", "compilation",
             "local reproduction", "unmodified default-branch",
         ):
             with self.subTest(excluded=excluded):
                 self.assertIn(excluded, scope)
+        security_skill = normalized((ROOT / ".github/skills/developer-security/SKILL.md").read_text())
+        self.assertIn("only when dispatching a modified agentic workflow", security_skill)
+        self.assertIn("not ordinary GitHub Actions YAML or standalone scripts", security_skill)
         strategy = DEBUG_GUIDE.read_text()
         self.assertIn("editing, compilation and local reproduction do not require that gate", normalized(strategy).lower())
         live = LIVE_TESTING.read_text()
