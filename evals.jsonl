@@ -94,3 +94,5 @@
 {"id":"report_created","question":"Was a data science report produced with quality trends and adoption metrics?","answer":"UNKNOWN","model":"gpt-6-luna","timestamp":"2026-11-30T12:48:06.890Z","runid":"46420425365"}
 {"id":"evals_data_analyzed","question":"Did the agent analyze evals feature adoption and per-question pass rates across agentic workflows?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-05T11:56:08.634Z","runid":"47516367916"}
 {"id":"report_created","question":"Was a data science report produced with quality trends and adoption metrics?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-05T11:56:08.634Z","runid":"47516367916"}
+{"id":"evals_data_analyzed","question":"Did the agent analyze evals feature adoption and per-question pass rates across agentic workflows?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-06T11:56:34.464Z","runid":"47645826970"}
+{"id":"report_created","question":"Was a data science report produced with quality trends and adoption metrics?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-06T11:56:34.464Z","runid":"47645826970"}
