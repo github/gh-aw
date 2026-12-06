@@ -301,7 +301,9 @@ never traded for novelty.
 | `editorial` (default) | clarity, memorability, storytelling and variety together | at least one concept beyond the §1 first options | 2 adjacent slides | more than 34% |
 | `experimental` | original visual metaphors, bespoke SVG, data comics, cinematic transitions | at least one `custom:` technique, `data-comic` or `panels` concept | 2 adjacent slides | more than 25% |
 
-Dominance is judged only with at least 6 non-header slides that record a primary technique. A deliberate repeat recorded as
+Dominance is judged only with at least 6 non-header slides that record a primary technique. Adjacent means
+adjacent within a band: a band header (or an unclassified slide) breaks a run, so repeats never chain across
+bands. A deliberate repeat recorded as
 `continuity:` on the later slide silences the repetition warning. Tours warn when 4 or more of their slides with a
 primary technique use fewer than half as many distinct primary techniques. Tour repetition compares slides
 adjacent in the tour as listed; an unknown slide id, like an unclassified slide, breaks a run. All are soft warnings that never fail a check.
