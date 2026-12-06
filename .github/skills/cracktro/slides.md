@@ -2331,7 +2331,7 @@ policy, variables, organization, protected environments, defaults, admins, show 
 - And who actually enforces those rules once they are set?
 - GitHub controls do, such as protected environments, the same tools admins already trust.
 
-### Operator-owned infrastructure {#operator-owned-infrastructure}
+### One compile points every pin at infrastructure you own {#operator-owned-infrastructure}
 
 #### Notes
 
@@ -2339,18 +2339,27 @@ illustrative
 
 #### Summary
 
-Operators run agentic jobs on their own Linux runners, on Kubernetes, or in air-gapped networks with mirrored actions and container images.
+In an air-gapped network every public action or image pin in a lock file is unreachable; aw.json prefixes and container pins make gh aw compile rewrite them to the operator's mirror and registry, so self-hosted Linux runners fetch nothing public, while the operator keeps the mirrors, digests and recompiles.
 
 #### Keywords
 
-self-hosted runners, Kubernetes, air-gapped, mirror, on-prem
+self-hosted runners, Kubernetes, ARC, Docker-in-Docker, DinD, air-gapped, on-prem, mirror, registry, aw.json, action_pin_prefixes, action_pins, container_pins, lock file, gh aw compile, supply chain, show evidence
 
 #### Captions
 
-- For teams that want to own the hardware, here is your infrastructure update.
-- Operators can run agentic jobs on their own Linux runners or on Kubernetes.
-- Even in locked-down networks with no outside access at all?
-- Yes, air-gapped networks work too, using mirrored actions and container images.
+- Air-gapped runners cannot reach GitHub dot com or public registries, so every public pin in a lock file simply fails.
+- One prefix in aw dot json, and gh aw compile rewrites every action pin to your own mirror, at the same commit.
+- And the container images still point outside?
+- Container pins move them to your registry too: zero public references, and the air gap holds. You keep the mirrors in sync and recompile.
+
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: transformation, contrast
+techniques: custom:boundary-rewrite, code-listing
+composition: juxtaposed
+animation: staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### GitHub App permissions {#github-app-permissions}
 

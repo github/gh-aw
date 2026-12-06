@@ -4179,6 +4179,21 @@
   .xsv .mrp-t { fill: #f0f6fc; font: 700 36px var(--sans); }
   .xsv .mrp-m { fill: #e6edf3; font: 500 22px var(--mono); }
   .gap .cell.probe rect { stroke: #f0f6fc; stroke-width: 3; }
+  /* --- operator-owned infrastructure: lock pins rewritten from public hosts to your mirror and registry --- */
+  .oin { --lg: #79c0ff; }
+  .oin .slide-head h2 { font-size: 84px; }
+  .xsv .oin-c { fill: #e6edf3; font: 500 19px var(--mono); }
+  .xsv .oin-pub { fill: #ffa657; transition: opacity .4s, transform .4s; }
+  .xsv .oin-ln.rw .oin-pub { opacity: .45; text-decoration: line-through; transform: translateY(-22px) scale(.7); }
+  .xsv .oin-mir { fill: #79c0ff; opacity: 0; transition: opacity .3s; }
+  .xsv .oin-ln.rw .oin-mir { opacity: 1; }
+  .xsv .oin-tp, .xsv .oin-tm { transition: opacity .4s; }
+  .xsv .oin-tm, .xsv .oin-ln.rw .oin-tp { opacity: 0; }
+  .xsv .oin-ln.rw .oin-tm { opacity: 1; }
+  .xsv .oin-n { transition: fill .4s; }
+  .xsv .oin-wall { fill: #4493f80a; stroke: #4493f8; stroke-width: 2; stroke-dasharray: 12 10; transition: filter .5s; }
+  .xsv .oin-wall.hold { stroke-dasharray: none; filter: drop-shadow(0 0 12px #4493f855); }
+  .oin-cap[hidden] { display: none; }
 
   /* --- enterprise ready --- */
   .er { --ec: #4493f8; --lg: #79c0ff; }
@@ -21856,8 +21871,8 @@
     });
   };
 
-  // Enterprise operations: three static slides whose diagrams come from ops-visuals.js, the same source the
-  // docs landing page renders, so the deck and the site show one picture of observability, governance and infrastructure.
+  // Enterprise operations: static slides whose diagrams come from ops-visuals.js, the same source the
+  // docs landing page renders, so the deck and the site show one picture of observability and governance.
   for (const s of [
     {
       key: "observability",
@@ -21921,22 +21936,6 @@
       notes:
         "What: An illustrative diagram of enforcement layers. gh aw env sets GH_AW_DEFAULT_* variables at enterprise, organisation or repository scope, with front matter winning; GH_AW_POLICY_* variables can switch capabilities off. Beneath sit protected environments, branch rulesets requiring checks, and Actions policies on allowed actions and runner groups.\nWhy: The variables are cooperative defaults, not locked policy, so enforcement must come from GitHub controls. An environment without protection rules adds no review.\nWhen: Set defaults centrally for convenience; rely on environments, rulesets and Actions policies for anything you must enforce.",
     },
-    {
-      key: "infrastructure",
-      color: "#4493f8",
-      kicker: "Your runners, mirrors and registries",
-      head: [["Operator-owned "], ["infrastructure", "l-grad"]],
-      tag: ["Compile-time substitutions ", h("b", {}, "point every pin at infrastructure you run"), "."],
-      facts: [
-        ["Self-hosted Linux", "Linux runners with Docker, selected through runs-on with the self-hosted label or a runner group."],
-        ["ARC + DinD", "runner.topology: arc-dind with a privileged Docker-in-Docker sidecar and a shared work volume."],
-        ["Mirrors and registries", "aw.json action_pins, action_pin_prefixes and container_pins rewrite the lock file to your mirrors."],
-        ["Pinned versions", "Upgrading the CLI alone never upgrades lock pins; recompile, then validate on your runners."],
-      ],
-      own: [h("b", {}, "Operator owned: "), "runners, mirrors, images and upgrades. ARC and GHES end to end remain unconfirmed."],
-      notes:
-        "What: An illustrative diagram of where agentic jobs run: Linux runners with Docker, self-hosted runner groups, or Kubernetes Actions Runner Controller (ARC) with a Docker-in-Docker sidecar. For air-gapped networks, aw.json maps actions and images to internal mirrors at compile time. macOS and Windows are unsupported.\nWhy: Some organisations must keep compute inside their boundary. You then own runners, mirrors and upgrades, and must recompile: upgrading the CLI alone doesn't update lock pins.\nWhen: Choose this when hosted runners are not allowed. ARC and GitHub Enterprise Server (GHES) end-to-end support remains unconfirmed.",
-    },
   ]) {
     resetIndex();
     const fig = h("figure", { class: "ops-fig" });
@@ -21966,6 +21965,212 @@
     );
     slides.push({ group: "enterprise", evidence: s.evidence, notes: s.notes, el });
     if (s.key === "observability") pushTracingSlide();
+  }
+
+  // One compile points every pin at infrastructure you own: an air-gapped runner cannot reach public hosts, so the lock
+  // file's four public pins fail; aw.json prefixes and container pins rewrite them at compile time to your mirror and
+  // registry until zero public references remain, then the operator's duties (same commits, recompile, Linux runners)
+  {
+    resetIndex();
+    const B = "#79c0ff",
+      O = "#ffa657",
+      LAST = 3;
+    // [prefix, public target, mirror target, rewritten at step, y]
+    const PINS = [
+      ["uses: ", "actions/checkout@<sha> # v4", "acme-corp/actions-checkout@<sha> # v4", 1, 330],
+      ["uses: ", "actions/setup-node@<sha> # v4", "acme-corp/actions-setup-node@<sha> # v4", 1, 384],
+      ["image: ", "ghcr.io/octo-org/mcp-server:1.2", "registry.acme.com/mcp-server:1.2@sha256:…", 2, 438],
+      ["image: ", "node:lts-alpine", "registry.acme.com/node:lts-alpine@sha256:…", 2, 492],
+    ];
+    let g = "";
+    // aw.json: empty, then one prefix rule, then container pins
+    g += `<rect class="card" x="0" y="0" width="820" height="170" rx="14"/><text class="k" x="24" y="34" style="fill:${B}">.github/workflows/aw.json</text>`;
+    g += `<text class="m x" data-s="0" data-e="1" x="24" y="96">{ }  <tspan style="fill:#9198a1">// no substitutions: every pin points at public hosts</tspan></text>`;
+    g += `<text class="m x" data-s="1" x="24" y="76" style="--hc:${B}">"action_pin_prefixes": { "actions/": <tspan style="fill:${B}">"acme-corp/actions-"</tspan> }</text>`;
+    g += `<g class="x" data-s="2" style="--hc:${B}"><text class="m" x="24" y="118">"container_pins": { "node:lts-alpine": { "image":</text><text class="m" x="24" y="148">  <tspan style="fill:${B}">"registry.acme.com/node:lts-alpine"</tspan>, "digest": "sha256:…" }, … }</text></g>`;
+    g += `<g class="x" data-s="1" style="--hc:${B}"><rect x="0" y="186" width="210" height="40" rx="20" fill="${B}1f" stroke="${B}"/><text class="m" x="105" y="212" text-anchor="middle" style="fill:${B}">$ gh aw compile</text><text x="228" y="212">rewrites pins at compile time · bakes them into the lock</text></g>`;
+    // the lock file: each pin keeps its struck public target as a ghost above its rewritten mirror target
+    g += `<rect class="card" x="0" y="244" width="820" height="276" rx="14"/><text class="k" x="24" y="278">illustrative · agent.lock.yml · what the runner fetches</text>`;
+    PINS.forEach(([pre, pub, mir, , y], i) => {
+      g += `<g class="oin-ln" data-pin="${i}"><text class="oin-c oin-pub" x="24" y="${y}" style="transform-origin:24px ${y}px"><tspan style="fill:#9198a1">${pre}</tspan>${xEsc(pub)}</text><text class="oin-c oin-mir" x="24" y="${y}"><tspan style="fill:#9198a1">${pre}</tspan><tspan class="oin-typ"></tspan></text>`;
+      g += `<text class="oin-c oin-tp" x="796" y="${y}" text-anchor="end" style="fill:${O}">✗ public</text><text class="oin-c oin-tm" x="796" y="${y}" text-anchor="end" style="fill:${B}">✓ yours</text></g>`;
+    });
+    // the count that must reach zero
+    g += `<rect class="card oin-cnt" x="0" y="540" width="820" height="160" rx="14"/><text class="big oin-n" x="34" y="656">4</text>`;
+    g += `<text class="t" x="150" y="606">public references in the lock</text><text class="m oin-why" x="150" y="646"></text>`;
+    // the network: an air-gapped boundary around the runner, the mirror and the registry
+    g += `<rect class="oin-wall" x="880" y="0" width="560" height="700" rx="20"/>`;
+    g += `<text class="k x" data-s="0" data-e="2" x="904" y="34" style="fill:${B}">your network · air-gapped</text><text class="k x" data-s="2" x="904" y="34" style="fill:${B};--hc:${B}">✓ your network · nothing leaves</text>`;
+    g += `<text class="k" x="1460" y="350" text-anchor="middle" transform="rotate(-90 1460 350)">air gap</text><text class="k" x="1480" y="34">public internet</text>`;
+    // wires: [id, path, colour, dashed, shown from, ended at]
+    const WIRES = [
+      ["pa", "M1160 320 C1320 320 1320 230 1480 230", O, 1, 0, 1],
+      ["pi", "M1160 384 C1320 384 1320 470 1480 470", O, 1, 0, 2],
+      ["ma", "M1045 290 C1045 160 1100 100 1190 100", B, 0, 1],
+      ["mi", "M1045 414 C1045 540 1100 610 1190 610", B, 0, 2],
+    ];
+    WIRES.forEach(([id, d, c, dash, s, e]) => {
+      g += `<path class="ln${dash ? " dash" : " x"}" data-w="${id}" data-s="${s}"${e === undefined ? "" : ` data-e="${e}"`} d="${d}" style="stroke:${c};--hc:${c}"/>`;
+    });
+    [
+      [232, 1],
+      [468, 2],
+    ].forEach(([y, e]) => {
+      g += `<g data-s="0" data-e="${e}" style="--hc:${O}"><circle cx="1440" cy="${y}" r="17" fill="#0d1117" stroke="${O}" stroke-width="2"/><text x="1440" y="${y + 7}" text-anchor="middle" style="fill:${O};font:700 20px var(--mono)">✗</text></g>`;
+    });
+    g += `<rect class="card" x="930" y="290" width="230" height="124" rx="14" style="stroke:${B}"/><text class="k" x="950" y="324" style="fill:${B}">your runner</text><text class="t" x="950" y="362">self-hosted Linux</text><text class="m" x="950" y="394">or ARC + DinD</text>`;
+    g += `<g class="x" data-s="1" style="--hc:${B}"><rect class="card" x="1190" y="50" width="230" height="100" rx="14" style="stroke:${B}"/><text class="k" x="1206" y="84" style="fill:${B}">action mirror</text><text class="m" x="1206" y="122">acme-corp/actions-*</text></g>`;
+    g += `<g class="x" data-s="2" style="--hc:${B}"><rect class="card" x="1190" y="560" width="230" height="100" rx="14" style="stroke:${B}"/><text class="k" x="1206" y="594" style="fill:${B}">image registry</text><text class="m" x="1206" y="632">registry.acme.com</text></g>`;
+    g += `<rect class="card" x="1480" y="180" width="220" height="100" rx="14"/><text class="k" x="1496" y="214">github.com</text><text class="m" x="1496" y="252">actions/*</text>`;
+    g += `<rect class="card" x="1480" y="420" width="220" height="100" rx="14"/><text class="k" x="1496" y="454">public registries</text><text class="m" x="1496" y="492">ghcr.io · Docker Hub</text>`;
+    // the release: what the operator owns once nothing public is left
+    g += `<g class="x" data-s="3" style="--hc:${B}"><text x="930" y="448" style="fill:${B}">you run it</text><text x="1420" y="180" text-anchor="end" style="fill:${B}">you keep the same commits</text><text x="1420" y="540" text-anchor="end" style="fill:${B}">you approve the digests</text></g>`;
+    const svg = xSvg(g);
+    svg.classList.add("oin-sv");
+    svg.setAttribute("role", "img");
+    const ARIA = [
+      "Illustrative. A lock file lists four pins: actions/checkout and actions/setup-node from github.com, and an MCP server image and the node image from public registries. The runner sits inside an air-gapped network, so both public fetches are cut at the boundary: 4 public references, all unreachable.",
+      "aw.json action_pin_prefixes maps actions/ to acme-corp/actions-. gh aw compile rewrites both action pins to acme-corp/actions-checkout and acme-corp/actions-setup-node at the same commit, and the runner fetches them from the mirror inside the network. 2 public references remain.",
+      "container_pins maps each public image to registry.acme.com with a digest. After compile both images point at the internal registry: 0 public references, every fetch stays inside and the air gap holds.",
+      "You own the rest: the mirror must hold the same commits, you approve the image digests, you re-run gh aw compile after aw.json changes because a CLI upgrade alone moves no pin, and runners must be Linux with Docker.",
+    ];
+    const WHY = [
+      [O, "✗ each one is unreachable at run time"],
+      [O, "✗ the images still point outside"],
+      [B, "✓ every fetch stays inside · the air gap holds"],
+    ];
+    const parts = [...svg.querySelectorAll("[data-s]")];
+    const lines = [...svg.querySelectorAll(".oin-ln")].map((el, i) => ({ el, typ: el.querySelector(".oin-typ"), text: PINS[i][2], at: PINS[i][3], t0: -Infinity }));
+    const num = svg.querySelector(".oin-n"),
+      why = svg.querySelector(".oin-why"),
+      wall = svg.querySelector(".oin-wall");
+    const wire = id => svg.querySelector(`[data-w="${id}"]`);
+    const pk = ["pa", "pi", "ma", "mi"].map((id, i) => {
+      const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      c.setAttribute("r", 8);
+      c.setAttribute("class", "pk");
+      c.style.fill = i < 2 ? O : B;
+      svg.appendChild(c);
+      return { p: wire(id), c, cut: i < 2, len: 0, stop: 0, off: (i % 2) * 800 };
+    });
+    const live = k => (k < 1 ? ["pa", "pi"] : k < 2 ? ["ma", "pi"] : ["ma", "mi"]);
+    const legend = h("div", { class: "xcap oin-cap" }, h("b", {}, "Read it:"), h("span", {}, "✗ public reference · unreachable"), h("span", {}, "✓ your mirror · inside the boundary"), h("span", {}, "illustrative pins and hosts"));
+    const owns = h("div", { class: "xcap oin-cap" }, h("b", {}, "You own the rest:"), h("span", {}, "mirrors hold the same commits"), h("span", {}, "re-run gh aw compile after aw.json changes"), h("span", {}, "a CLI upgrade alone moves no pin"), h("span", {}, "Linux runners with Docker"));
+    let cur = 0;
+    const show = (k, typed) => {
+      cur = k;
+      parts.forEach(q => {
+        const s = +q.dataset.s,
+          e = q.dataset.e === undefined ? Infinity : +q.dataset.e;
+        q.classList.toggle("on", s <= k && k < e);
+        q.classList.toggle("now", s === k && k > 0);
+      });
+      const now = CracktroDeck.now();
+      lines.forEach(l => {
+        const rw = k >= l.at;
+        if (rw && !l.el.classList.contains("rw")) l.t0 = typed && k === l.at ? now : -Infinity;
+        l.el.classList.toggle("rw", rw);
+        l.typ.textContent = rw && l.t0 === -Infinity ? l.text : "";
+      });
+      const n = lines.filter(l => k < l.at).length;
+      num.textContent = n;
+      num.style.fill = n ? O : B;
+      const [c, w] = WHY[Math.min(k, 2)];
+      why.textContent = w;
+      why.style.fill = c;
+      wall.classList.toggle("hold", k >= 2);
+      legend.hidden = k >= LAST;
+      owns.hidden = k < LAST;
+      const on = live(k);
+      pk.forEach(q => (q.on = on.includes(q.p.dataset.w)));
+      svg.setAttribute("aria-label", ARIA.slice(0, k + 1).join(" "));
+    };
+    const step = d => {
+      const k = cur + d;
+      if (k < 0 || k > LAST) return false;
+      show(k, d > 0 && !CracktroDeck.reducedMotion());
+      if (d > 0) k === 2 ? sfx.review() : k === LAST ? sfx.pop(k) : sfx.compile();
+      return true;
+    };
+    const el = h(
+      "section",
+      { class: "slide oin" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Operator-owned infrastructure"), h("h2", {}, letters("One compile points every pin "), h("br"), letters("at infrastructure you own", "l-grad"))),
+      svg,
+      legend,
+      owns
+    );
+    slides.push({
+      group: "enterprise",
+      id: "operator-owned-infrastructure",
+      evidence: {
+        kind: "markdown",
+        title: "Documented version-independent action mirrors",
+        file: "docs/src/content/docs/reference/self-hosted-runners.md",
+        first: 302,
+        lines: [
+          '```json title=".github/workflows/aw.json"',
+          "{",
+          '  "action_pin_prefixes": {',
+          '    "actions/": "acme-corp/actions-"',
+          "  }",
+          "}",
+          "```",
+          "",
+          "For example, `actions/checkout@<sha> # v4` becomes `acme-corp/actions-checkout@<sha> # v4`. The original repository is pinned first; the mirror must contain the same commits, and no network lookup of the mirror is needed. The longest matching prefix wins, and an exact `action_pins` entry takes precedence. A console message is emitted once per redirected repository.",
+        ],
+        mark: [305, 310],
+        note: "The self-hosted runners reference: one action_pin_prefixes entry redirects every actions/ pin to your mirror at compile time and keeps the pinned commit, so the mirror must hold the same commits.",
+        href: "https://github.com/github/gh-aw/blob/35a5c7d9b3196830ad3e5d90b2d5c83f30b6d949/docs/src/content/docs/reference/self-hosted-runners.md?plain=1#L302-L310",
+      },
+      notes:
+        "What: Illustrative pins, hosts and counts. A runner inside an air-gapped network cannot reach github.com or public registries, so every public reference in a lock file fails at run time. In .github/workflows/aw.json, action_pin_prefixes maps actions/ to your mirror (actions/checkout@<sha> becomes acme-corp/actions-checkout@<sha>, the same commit), action_pins maps single actions, and container_pins maps images to your registry with a digest. gh aw compile bakes them into the lock, so no public reference is left to fetch.\nWhy: Some organisations must keep compute and their supply chain inside the boundary. You then own the runners, the mirrors, which must hold the same commits, and upgrades: upgrading the CLI alone does not update an already compiled workflow, so recompile and validate on your runners.\nWhen: Use it when hosted runners or public registries are not allowed. Runners must be Linux with Docker: self-hosted, a runner group, or Kubernetes Actions Runner Controller (ARC) with Docker-in-Docker. macOS and Windows are unsupported, and ARC and GitHub Enterprise Server (GHES) end to end remain unconfirmed.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0, false);
+        pk.forEach(q => (q.c.style.opacity = 0));
+      },
+      onNext() {
+        return step(1);
+      },
+      onPrev() {
+        return step(-1);
+      },
+      tick(t) {
+        lines.forEach(l => {
+          if (l.t0 === -Infinity || !l.el.classList.contains("rw")) return;
+          const n = Math.min(l.text.length, Math.floor((t - l.t0) / 22));
+          if (l.typ.textContent.length !== n) l.typ.textContent = l.text.slice(0, n);
+          if (n >= l.text.length) l.t0 = -Infinity;
+        });
+        const rm = CracktroDeck.reducedMotion();
+        pk.forEach(q => {
+          if (rm || !q.on) return void (q.c.style.opacity = 0);
+          q.len ||= q.p.getTotalLength();
+          // a cut wire's packet dies at the air gap (x 1440); a mirror wire's packet arrives
+          if (q.cut && !q.stop) {
+            let a = 0,
+              b = q.len;
+            for (let i = 0; i < 14; i++) {
+              const m = (a + b) / 2;
+              q.p.getPointAtLength(m).x < 1440 ? (a = m) : (b = m);
+            }
+            q.stop = a / q.len;
+          }
+          const u = ((t + q.off) % 1600) / 1600,
+            end = q.cut ? q.stop : 1,
+            v = Math.min(u / 0.8, 1) * end;
+          const pt = q.p.getPointAtLength(v * q.len);
+          q.c.setAttribute("cx", pt.x);
+          q.c.setAttribute("cy", pt.y);
+          q.c.style.opacity = u < 0.8 ? 1 : q.cut ? 0 : 1 - (u - 0.8) / 0.2;
+        });
+      },
+      still() {
+        show(LAST, false);
+        pk.forEach(q => (q.c.style.opacity = 0));
+      },
+      el,
+    });
   }
 
   // GitHub App permissions: one App installed on selected repositories mints short-lived, scoped tokens; the agent reads,
