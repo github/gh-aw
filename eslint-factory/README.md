@@ -951,6 +951,8 @@ Require `fs.rmSync` calls in `actions/setup/js` scripts to be wrapped in `try/ca
 
 **Not flagged:** Calls already inside an enclosing `try { ... } catch { ... }` block.
 
+The rule recognizes aliases of the Node.js `fs` module and `rmSync`, and treats an unbound `fs` identifier as the module. A locally bound `fs`, such as a function parameter, is not treated as the module unless its binding resolves to `fs`. An outer `try` does not guard a deferred callback; put the `try/catch` inside the callback instead.
+
 ### `no-core-error-then-process-exit`
 
 Disallow `core.error()` immediately followed by `process.exit(nonzero)`.

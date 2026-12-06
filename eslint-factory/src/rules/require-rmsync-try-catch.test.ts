@@ -59,8 +59,55 @@ describe("require-rmsync-try-catch", () => {
 
   it("valid: other fs methods remain out of scope", () => {
     cjsRuleTester.run("require-rmsync-try-catch", requireRmSyncTryCatchRule, {
-      valid: [`fs.existsSync(path);`, `fs.unlinkSync(path);`, `fs.statSync(path);`, `fs.readdirSync(dir);`],
+      valid: [`fs.existsSync(path);`, `fs.unlinkSync(path);`, `fs.statSync(path);`, `fs.readdirSync(dir);`, `fs.rm(path, callback);`, `fs.promises.rm(path);`, `fs.promises.rmSync(path);`],
       invalid: [],
+    });
+  });
+
+  it("resolves aliases without treating a shadowed fs parameter as the module", () => {
+    cjsRuleTester.run("require-rmsync-try-catch", requireRmSyncTryCatchRule, {
+      valid: [
+        `function f(fs) { fs.rmSync(x); }`,
+        `const fs = require("fs"); function f(fs) { fs.rmSync(x); }`,
+        `const f = require("fs"); try { f.rmSync(x); } catch (e) {}`,
+        `const { rmSync: rm } = require("fs"); try { rm(x); } catch (e) {}`,
+      ],
+      invalid: [
+        { code: `const f = require("fs"); f.rmSync(x);`, errors: [{ messageId: "requireTryCatch", data: { arg: "x" }, suggestions: 1 }] },
+        { code: `const { rmSync: rm } = require("fs"); rm(x);`, errors: [{ messageId: "requireTryCatch", data: { arg: "x" }, suggestions: 1 }] },
+      ],
+    });
+  });
+
+  it("requires a try/catch inside deferred callbacks", () => {
+    cjsRuleTester.run("require-rmsync-try-catch", requireRmSyncTryCatchRule, {
+      valid: [`try { setTimeout(() => { try { fs.rmSync(x); } catch (e) {} }, 0); } catch (e) {}`, `try { promise.then(() => { try { fs.rmSync(x); } catch (e) {} }); } catch (e) {}`],
+      invalid: [
+        { code: `try { setTimeout(() => { fs.rmSync(x); }, 0); } catch (e) {}`, errors: [{ messageId: "requireTryCatch", data: { arg: "x" }, suggestions: 1 }] },
+        { code: `try { promise.then(() => fs.rmSync(x)); } catch (e) {}`, errors: [{ messageId: "requireTryCatch", data: { arg: "x" }, suggestions: [] }] },
+      ],
+    });
+  });
+
+  it("describes missing and spread path arguments", () => {
+    cjsRuleTester.run("require-rmsync-try-catch", requireRmSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        { code: `fs.rmSync();`, errors: [{ messageId: "requireTryCatch", data: { arg: "path argument not provided" }, suggestions: 1 }] },
+        { code: `fs.rmSync(...args);`, errors: [{ messageId: "requireTryCatch", data: { arg: "path supplied via spread arguments" }, suggestions: 1 }] },
+        { code: `fs.rmSync(...args, options);`, errors: [{ messageId: "requireTryCatch", data: { arg: "path supplied via spread arguments" }, suggestions: 1 }] },
+        { code: `fs.rmSync(dir, ...options);`, errors: [{ messageId: "requireTryCatch", data: { arg: "dir" }, suggestions: 1 }] },
+      ],
+    });
+  });
+
+  it("does not suggest unsafe wrapping for declarations or concise arrow bodies", () => {
+    cjsRuleTester.run("require-rmsync-try-catch", requireRmSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        { code: `const result = fs.rmSync(dir);`, errors: [{ messageId: "requireTryCatch", data: { arg: "dir" }, suggestions: [] }] },
+        { code: `const remove = () => fs.rmSync(dir);`, errors: [{ messageId: "requireTryCatch", data: { arg: "dir" }, suggestions: [] }] },
+      ],
     });
   });
 
