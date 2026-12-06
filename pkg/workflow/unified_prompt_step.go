@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -498,7 +497,8 @@ func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Bu
 		if err != nil {
 			panic(fmt.Sprintf("BUG: cannot encode system prompt features: %v", err))
 		}
-		c.emitSystemPromptFeatures(yaml, data, mode, base64.StdEncoding.EncodeToString(features), bindings)
+		// Keep Actions expressions in feature values inert until JSON decoding.
+		c.emitSystemPromptFeatures(yaml, data, mode, inertJSON(features), bindings)
 	}
 
 	// Add all environment variables in sorted order for consistency

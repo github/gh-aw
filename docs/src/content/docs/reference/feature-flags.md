@@ -31,7 +31,7 @@ Lazy is experimental and requires standard Docker AWF settings and XPIA enabled.
 
 ### Rendering and isolation
 
-The compiler passes a base64-encoded JSON projection of workflow capabilities in `GH_AW_SYSTEM_PROMPT_FEATURES` and the Actions-resolved mode in `GH_AW_SYSTEM_PROMPT_MODE`. The projection contains selected capability flags, tool names and bounds, checkout facts, and memory configuration—not entire execution or credential configurations. JavaScript selects and orders the templates and reads runtime facts from explicit GitHub and AW environment variables. It does not expand arbitrary environment variables.
+The compiler passes a JSON-encoded projection of workflow capabilities in `GH_AW_SYSTEM_PROMPT_FEATURES` and the Actions-resolved mode in `GH_AW_SYSTEM_PROMPT_MODE`. Expressions in the projection remain literal data. Previously compiled base64-encoded projections remain supported. The projection contains selected capability flags, tool names and bounds, checkout facts, and memory configuration—not entire execution or credential configurations. JavaScript selects and orders the templates and reads runtime facts from explicit GitHub and AW environment variables. It does not expand arbitrary environment variables.
 
 For new instructions, add a packaged Markdown template under `actions/setup/md/` with `name: aw-…` and a quoted, trigger-first `description`. Add an activation rule to the renderer in `actions/setup/js/system_prompt.cjs`. Use `{{aw:key}}` for explicitly supplied values; validate or escape data before substitution. Rendered values cannot change template metadata. Multiple templates can share a skill identity and routing description. Both modes use the same operational bodies.
 

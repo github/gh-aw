@@ -25,12 +25,14 @@ describe("create_prompt", () => {
   });
 
   it.each([
-    ["eager", "pi-bare-awf-docker"],
-    ["lazy", "pi-bare-awf-docker"],
-    ["lazy", "awf-docker-files"],
-    ["", "pi-bare-awf-docker"],
-    ["compact", "pi-bare-awf-docker"],
-  ])("uses the resolved mode with an unchanged prompt config (%j, %s)", async (mode, isolation) => {
+    ["eager", "pi-bare-awf-docker", "{}"],
+    ["lazy", "pi-bare-awf-docker", "{}"],
+    ["lazy", "awf-docker-files", "{}"],
+    ["eager", "pi-bare-awf-docker", Buffer.from('{"xpia":true}').toString("base64")],
+    ["lazy", "pi-bare-awf-docker", Buffer.from("{}").toString("base64")],
+    ["", "pi-bare-awf-docker", "{}"],
+    ["compact", "pi-bare-awf-docker", "{}"],
+  ])("uses the resolved mode with an unchanged prompt config (%j, %s, %s)", async (mode, isolation, features) => {
     const setupRoot = path.join(tempDir, "gh-aw");
     fs.mkdirSync(setupRoot);
     fs.cpSync(path.join(__dirname, "../md"), path.join(setupRoot, "prompts"), { recursive: true });
@@ -43,7 +45,7 @@ describe("create_prompt", () => {
       GH_AW_PROMPT: prompt,
       GH_AW_PROMPT_CONFIG: '{"items":[{"content_env":"GH_AW_PROMPT_CONTENT_0000"}],"system_item_count":0}',
       GH_AW_PROMPT_CONTENT_0000: "Say hello.\n",
-      GH_AW_SYSTEM_PROMPT_FEATURES: Buffer.from("{}").toString("base64"),
+      GH_AW_SYSTEM_PROMPT_FEATURES: features,
       GH_AW_SYSTEM_PROMPT_MODE: mode,
       GH_AW_SYSTEM_PROMPT_ISOLATION: isolation,
     });
@@ -75,17 +77,33 @@ describe("create_prompt", () => {
     expect(fs.readFileSync(prompt, "utf8")).toBe(system + "Say hello.\n");
   });
 
-  it("reports malformed system prompt feature JSON without echoing it", async () => {
+  it.each([
+    ["malformed JSON", '{"private-feature-value"'],
+    ["malformed legacy encoding", Buffer.from('{"private-feature-value":true}').toString("base64") + "!"],
+  ])("reports %s in system prompt features without echoing it", async (_label, features) => {
     Object.assign(process.env, {
       RUNNER_TEMP: tempDir,
       GH_AW_PROMPT: path.join(tempDir, "gh-aw/aw-prompts/prompt.txt"),
       GH_AW_PROMPT_CONFIG: '{"items":[]}',
-      GH_AW_SYSTEM_PROMPT_FEATURES: Buffer.from('{"private-feature-value"').toString("base64"),
+      GH_AW_SYSTEM_PROMPT_FEATURES: features,
       GH_AW_SYSTEM_PROMPT_MODE: "eager",
     });
     await main(core);
     expect(core.debug.mock.calls).toEqual([['system_prompt: {"event":"render_failed","reason":"invalid_feature_json"}']]);
     expect(core.setFailed.mock.calls).toEqual([["ERR_CONFIG: ERR_PARSE: Cannot decode AW system prompt features as JSON"]]);
+  });
+
+  it("rejects a valid JSON feature projection that is not an object", async () => {
+    Object.assign(process.env, {
+      RUNNER_TEMP: tempDir,
+      GH_AW_PROMPT: path.join(tempDir, "gh-aw/aw-prompts/prompt.txt"),
+      GH_AW_PROMPT_CONFIG: '{"items":[]}',
+      GH_AW_SYSTEM_PROMPT_FEATURES: "[]",
+      GH_AW_SYSTEM_PROMPT_MODE: "eager",
+    });
+    await main(core);
+    expect(core.debug.mock.calls).toEqual([['system_prompt: {"event":"render_failed","reason":"invalid_features"}']]);
+    expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining("AW system prompt features must be an object"));
   });
 
   it("keeps Actions-resolved checkout facts separate from author placeholder substitution", async () => {
@@ -101,7 +119,10 @@ describe("create_prompt", () => {
       GH_AW_PROMPT: file,
       GH_AW_PROMPT_CONFIG: '{"items":[{"content_env":"GH_AW_PROMPT_CONTENT_0000"}]}',
       GH_AW_PROMPT_CONTENT_0000: `Author value: ${marker}\n`,
-      GH_AW_SYSTEM_PROMPT_FEATURES: Buffer.from(JSON.stringify({ checkouts: [{ repository: null, path: null, fetch: [null], current: true }] })).toString("base64"),
+      GH_AW_SYSTEM_PROMPT_FEATURES: JSON.stringify({
+        checkouts: [{ repository: null, path: null, fetch: [null], current: true }],
+        "cache-memory": [{ path: "/tmp/gh-aw/cache-memory/default", description: "Review café's ${{ inputs.title }}" }],
+      }).replace(/\$/g, "\\u0024"),
       GH_AW_SYSTEM_PROMPT_MODE: "eager",
       GH_AW_SYSTEM_PROMPT_CHECKOUT_0_REPOSITORY: "example/content",
       GH_AW_SYSTEM_PROMPT_CHECKOUT_0_PATH: `docs/${marker}`,
@@ -123,6 +144,7 @@ describe("create_prompt", () => {
     const prompt = fs.readFileSync(file, "utf8");
     expect(prompt).toContain(`/docs/${marker}\` (fetch-depth=1; additional refs: \`release/*\`)`);
     expect(prompt).toContain("Default GitHub operations to `example/content`");
+    expect(prompt).toContain("Review café's $&#123;&#123; inputs.title &#125;&#125;");
     expect(prompt).toContain("</system>\nAuthor value: resolved\n");
   });
 

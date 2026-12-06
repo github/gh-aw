@@ -271,7 +271,11 @@ async function main(core) {
       }
       let features;
       try {
-        features = JSON.parse(Buffer.from(featureData, "base64").toString("utf8"));
+        // Previously compiled locks contain base64-encoded compact JSON objects.
+        const legacy = featureData.startsWith("eyJ") || featureData === "e30=";
+        const bytes = legacy ? Buffer.from(featureData, "base64") : undefined;
+        if (bytes && bytes.toString("base64") !== featureData) throw new Error("Invalid legacy feature encoding");
+        features = JSON.parse(bytes ? bytes.toString("utf8") : featureData);
       } catch (cause) {
         debug('system_prompt: {"event":"render_failed","reason":"invalid_feature_json"}');
         throw new Error(`${ERR_PARSE}: Cannot decode AW system prompt features as JSON`, { cause });
