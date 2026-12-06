@@ -85,7 +85,7 @@ negative controls and validated readable traces without live effects.
 | [`require-http-response-error-listener`](#require-http-response-error-listener) | Require an `'error'` listener on response objects in `http` / `https` request and get callbacks |
 | [`require-json-parse-try-catch`](#require-json-parse-try-catch) | Require try/catch around `JSON.parse(...)` calls |
 | [`require-mkdirsync-try-catch`](#require-mkdirsync-try-catch) | Require try/catch around `fs.mkdirSync` calls |
-| [`require-mkdtempsync-try-catch`](#require-mkdtempsync-try-catch) | Require try/catch around `fs.mkdtempSync` calls |
+| [`require-mkdtempsync-try-catch`](#require-mkdtempsync-try-catch) | Require try/catch around `fs.mkdtempSync` and `fs.mkdtempDisposableSync` calls |
 | [`require-realpathsync-try-catch`](#require-realpathsync-try-catch) | Require try/catch around `fs.realpathSync` calls |
 | [`require-new-url-try-catch`](#require-new-url-try-catch) | Require try/catch around `new URL(variable)` calls |
 | [`require-parseInt-radix`](#require-parseInt-radix) | Require an explicit radix argument to `parseInt()` |
@@ -109,7 +109,7 @@ negative controls and validated readable traces without live effects.
 | [`no-core-error-then-setfailed`](#no-core-error-then-setfailed) | Disallow a redundant `core.error()` call immediately before `core.setFailed()` with the same message |
 | [`require-escaped-regexp-interpolation`](#require-escaped-regexp-interpolation) | Require regex-escaping of interpolated values in `new RegExp()` template literals |
 | [`require-lastindex-reset-before-global-exec-loop`](#require-lastindex-reset-before-global-exec-loop) | Require resetting stateful regexes before global `exec()` loops |
-| [`require-page-counter-increment-in-while-true-loop`](#require-page-counter-increment-in-while-true-loop) | Require page counters to advance in manual `while (true)` pagination loops |
+| [`require-page-counter-increment-in-while-true-loop`](#require-page-counter-increment-in-while-true-loop) | Require page counters to advance in unconditional pagination loops |
 | [`require-getexecoutput-exitcode-check`](#require-getexecoutput-exitcode-check) | Require `exitCode` / returned exit code to be read after `getExecOutput()` or `exec()` with `{ ignoreReturnCode: true }` |
 | [`prefer-actions-exec-over-child-process`](#prefer-actions-exec-over-child-process) | Prefer `@actions/exec` over `child_process` to spawn processes that run to completion |
 | [`no-unguarded-async-timer-callback`](#no-unguarded-async-timer-callback) | Require async timer callbacks to wrap their entire body in try/catch |
@@ -600,9 +600,9 @@ Why: `parseInt`, `parseFloat`, `Number.parseInt`, `Number.parseFloat`, and `Numb
 - `String(process.env.FOO)`, template literals, and one-level `const` aliases, including `const { FOO } = process.env`
 - TypeScript assertions and non-null expressions: `process.env.FOO as string`, `process.env.FOO!`
 
-The rule tracks conversions assigned to an identifier in a declaration or an `=` assignment, including logical expressions. Only `||` replaces a `NaN` left operand; conversions on the left of `??` or `&&`, and on the right of any logical operator, still require validation. Inline conversions, class fields, destructuring or default assignment targets, destructured aliases with defaults, and aliases beyond one level are out of scope.
+The rule tracks conversions assigned to an identifier in a declaration or an `=` assignment, including logical expressions and arguments to the unshadowed global `Math.min`, `Math.max`, `Math.floor`, `Math.round`, `Math.ceil`, and `Math.trunc`. Only `||` replaces a `NaN` left operand; conversions on the left of `??` or `&&`, and on the right of any logical operator, still require validation. Inline conversions, object properties, member assignments, class fields, destructuring or default assignment targets, destructured aliases with defaults, and aliases beyond one level are out of scope.
 
-**Considered validated when** the same binding is passed as the sole argument to `Number.isNaN(...)`, `isNaN(...)`, `Number.isFinite(...)`, `isFinite(...)`, `Number.isInteger(...)`, or `Number.isSafeInteger(...)`, optionally wrapped in an unshadowed global `Number(...)` conversion. The rule also recognizes `n !== n`, truthiness conditions in `if`, ternary, and loop tests, and identifiers on the left of `||` or `&&` (not `??`). Checks can occur anywhere in the file; the rule does not analyze control flow or whether a check occurs after each assignment.
+**Considered validated when** the same binding is passed as the sole argument to `Number.isNaN(...)`, `isNaN(...)`, `Number.isFinite(...)`, `isFinite(...)`, `Number.isInteger(...)`, or `Number.isSafeInteger(...)`, optionally wrapped in an unshadowed global `Number(...)` conversion, unary `+`, or TypeScript assertion or non-null expression. The rule also recognizes `n !== n`, truthiness conditions in `if`, ternary, and loop tests, and identifiers on the left of `||` or `&&` (not `??`). Checks can occur anywhere in the file, including after first use; the rule does not analyze control flow or whether a check occurs after each assignment.
 
 **Safe pattern:**
 ```js
@@ -641,9 +641,9 @@ try {
 
 ### `require-mkdtempsync-try-catch`
 
-Require `fs.mkdtempSync` calls to be wrapped in `try/catch`.
+Require `fs.mkdtempSync` and `fs.mkdtempDisposableSync` calls to be wrapped in `try/catch`.
 
-Why: `mkdtempSync` throws synchronously when the parent directory does not exist, permissions are denied, or disk space is exhausted. A call-site catch can name the failed directory prefix while preserving the native error as its cause. A subsequent cleanup `try/finally` does not catch creation failures, so this idiom is still flagged.
+Why: Both methods throw synchronously when the parent directory does not exist, permissions are denied, or disk space is exhausted. A call-site catch can name the failed directory prefix while preserving the native error as its cause. A subsequent cleanup `try/finally` does not catch creation failures, so this idiom is still flagged.
 
 A catch outside a known deferred callback, an async function, or a constructor callback is not considered protection. Other callbacks are assumed synchronous.
 
@@ -654,8 +654,13 @@ A catch outside a known deferred callback, an async function, or a constructor c
 - `const { mkdtempSync } = require("fs"); mkdtempSync(prefix)` — destructured binding from `require("fs")` or `require("node:fs")`.
 - ESM namespace and default imports: `import * as fs from "fs"; fs.mkdtempSync(prefix)` or `import fs from "node:fs"`.
 - ESM named imports: `import { mkdtempSync } from "fs"; mkdtempSync(prefix)`.
+- Method extraction and destructuring from a bound fs object: `const mk = fs.mkdtempSync; mk(prefix)` or `const { mkdtempSync } = fs; mkdtempSync(prefix)`.
+- Sequence callees: `(0, fs.mkdtempSync)(prefix)`.
+
+The same forms are detected for `mkdtempDisposableSync`; diagnostics and suggestions use the actual method name.
 
 **Out of scope:**
+- Reassigned bindings and bindings shadowed by parameters or local declarations.
 - Objects whose `require` source is not the Node `fs` / `node:fs` module (e.g. `mockFs.mkdtempSync`, `storage.mkdtempSync`, or `const fs = require("mock-fs"); fs.mkdtempSync`).
 - Other `fs` methods such as `mkdirSync` — use `require-mkdirsync-try-catch`; use `require-fs-io-try-catch` for `statSync`, `readdirSync`, `copyFileSync`, `unlinkSync`, and `renameSync`.
 - `try { ... } finally { ... }` without a `catch` clause is still flagged.
@@ -721,6 +726,10 @@ Why: the `URL` constructor throws a `TypeError` when given an invalid or relativ
 - `` new URL(`https://${host}/path`) `` — template literal with expressions.
 - `new URL(host + "/x")` — string concatenation containing a variable.
 - `new URL("/path", base)` — dynamic second (base) argument.
+- `new URL(...args)` — spread arguments, which may contain invalid values or no arguments.
+- `new globalThis.URL(urlStr)`, `new global.URL(urlStr)`, and `new window.URL(urlStr)` — unshadowed global-object constructors.
+- `new NodeURL(urlStr)` when `NodeURL` is a named `URL` import or destructured `require` binding from `url` or `node:url`.
+- `new url.URL(urlStr)` for Node URL namespace imports or `require` bindings, including direct `require("url").URL` and aliases of that member.
 - `new URL()` — zero arguments (always throws `TypeError` at runtime).
 
 **Out of scope (not flagged):**
@@ -729,7 +738,7 @@ Why: the `URL` constructor throws a `TypeError` when given an invalid or relativ
 - `new URL("https://github.com" + "/owner/repo")` — concatenation of string literals only.
 - `new URL(import.meta.url)` — `import.meta.url` is always a valid absolute URL in ES modules.
 - `new URL("./relative/path", import.meta.url)` — `import.meta.url` as the base is safe.
-- `function parse(URL, value) { return new URL(value); }` — `URL` shadowed by a local binding is not the global constructor.
+- `function parse(URL, value) { return new URL(value); }` — `URL` shadowed by an unrelated local binding is not the global constructor.
 - Calls already inside a `try` block with a `catch` clause.
 
 **Known limitation — no autofix for `VariableDeclaration`:** when the flagged `new URL(...)` appears as the initializer of a variable declaration (`const u = new URL(urlStr)`), the rule reports the error but emits no autofix suggestion. Wrapping that statement in `try { ... } catch { ... }` would move subsequent uses of `u` outside the `try` block, leaving them referencing an undeclared binding. Only `ExpressionStatement` and `ReturnStatement` positions receive an autofix suggestion.
@@ -760,14 +769,20 @@ Why: `core.setFailed()` only marks the action as failed at the end of the run �
 - `return` / `return value`
 - `throw new Error(...)`
 - `process.exit(...)`
-- `break` (inside a loop or switch body)
+- `break` (only when no executable continuation follows the loop, switch, or labeled target within the current function)
 - `continue` (inside a loop body)
 
 **Out of scope:**
 - Calls on unrecognized objects: `other.setFailed("bad")` is not flagged.
 - `setFailed("bad")` as a bare identifier call (not destructured from a core alias) is not flagged.
 
-**Known limitation:** `break` and `continue` are accepted as control-transfer statements within loop or switch bodies, but they do not prevent post-loop or post-switch statements from running in a failed state. Detecting that kind of continuation is out of scope.
+Diagnostics identify the continuation statement's kind and line, distinguishing direct siblings, outer-block code, and post-loop or post-switch code. A `break` with executable code after its target is reported even when the break is outside the immediate block containing `core.setFailed()`.
+
+**Known limitation:** `continue` remains accepted for loop guards, even though later iterations and post-loop statements can still run in a failed state.
+
+When a block ends with `core.setFailed()` followed by a call that may perform cleanup, no return suggestion is offered because it would skip that call. Preserve required cleanup, then return or throw before further work; the diagnostic requires manual review rather than assuming the call is safe to skip.
+
+An enclosing `finally` block also counts as a continuation after a break. No return suggestion is offered for this continuation because `finally` still executes after return; preserve cleanup and guard or move further work out of `finally`.
 
 **Cross-block fall-through:** the rule also flags `core.setFailed(...)` that is the last statement of a nested block when the enclosing block has a subsequent statement that would execute unconditionally after the nested block exits:
 ```js
@@ -951,6 +966,8 @@ Require `fs.rmSync` calls in `actions/setup/js` scripts to be wrapped in `try/ca
 
 **Not flagged:** Calls already inside an enclosing `try { ... } catch { ... }` block.
 
+The rule recognizes aliases of the Node.js `fs` module and `rmSync`, and treats an unbound `fs` identifier as the module. A locally bound `fs`, such as a function parameter, is not treated as the module unless its binding resolves to `fs`. An outer `try` does not guard a deferred callback; put the `try/catch` inside the callback instead.
+
 ### `no-core-error-then-process-exit`
 
 Disallow `core.error()` immediately followed by `process.exit(nonzero)`.
@@ -1097,9 +1114,11 @@ JSON.stringify(Object.fromEntries(cache));
 
 ### `require-nan-check-after-split-index-parse`
 
-Require NaN validation after parsing a value selected from `split(...)[index]`. A malformed delimited string can otherwise silently pass `NaN` to downstream API calls.
+Require NaN validation after assigning a numeric value parsed from a split element to a local identifier. A malformed delimited string can otherwise silently pass `NaN` to downstream API calls. The rule recognizes indexed access, `pop()`, `at()`, and destructured elements, including `const`-bound split arrays, with `parseInt`, `parseFloat`, `Number`, or unary `+`.
 
-Checks must follow the declaration and protect the path to each use. The rule recognizes NaN, finite and integer checks, as well as suitable truthiness and comparison guards. Truthiness checks also reject `0`, while `??` does not replace `NaN`. A range rejection such as `n < 0 || n > max` alone does not reject `NaN`.
+Checks must follow the declaration or assignment and protect the path to each use. Direct property assignments, object properties, and parses in arguments or returns are not tracked; assign the result to a local identifier before validating it. The rule recognizes NaN, finite and integer checks, as well as suitable truthiness and comparison guards. Truthiness checks also reject `0`, while `??` does not replace `NaN`. A range rejection such as `n < 0 || n > max` alone does not reject `NaN`.
+
+The analysis is conservative: consuming an assignment expression immediately or writing to the identifier again is reported, even if a later check or reassignment is guarded. Use separate identifiers for separately validated values.
 
 **Flagged form:**
 ```js
@@ -1200,7 +1219,9 @@ while ((match = RE.exec(text)) !== null) process(match);
 
 ### `require-page-counter-increment-in-while-true-loop`
 
-Require a numeric `let` counter immediately preceding a `while (true)` loop to be incremented or reassigned when used by the loop. The rule only checks block-bodied loops containing a `break` outside nested functions; the break is a heuristic and need not be a pagination exit. Consecutive variable declarations may separate the counter from the loop. The rule checks for an advance anywhere in the loop, not on every control-flow path.
+Require a `let` or `var` counter immediately preceding an unconditional loop to be incremented or reassigned when used by the loop. Recognized initializers are numeric literals, unary `+` or `-` applied to numeric literals, and direct calls named `Number` or `parseInt`. Other initializers, including identifiers, other calls, and member calls such as `Number.parseInt`, are not inferred. `const` declarations are not checked.
+
+The rule checks block-bodied `while` loops with a truthy boolean, numeric, or string literal condition, and `for (;;)` loops. A `break` must exit the loop (including a labeled break to an enclosing label); breaks targeting nested loops or switches do not qualify. The break is a heuristic and need not be a pagination exit. Consecutive variable declarations may separate the counter from the loop, and labels may wrap it. The rule checks for an advance anywhere in the loop, not on every control-flow path.
 
 The diagnostic points to the first counter reference in the loop and includes the declaration line. When the body can fall through at its final statement, an optional suggestion adds an increment at the end; review other paths such as `continue` before applying it.
 
@@ -1363,9 +1384,13 @@ const normalized = value.replaceAll("_", "-");
 
 **Intentional first-match uses:** Add an `eslint-disable-next-line` comment with a reason when the input is guaranteed to contain the character at most once:
 ```js
-// eslint-disable-next-line no-single-char-string-replace -- This value contains at most one delimiter.
+// eslint-disable-next-line gh-aw-custom/no-single-char-string-replace -- This value contains at most one delimiter.
 const normalized = value.replace("|", "-");
 ```
+
+**Allow-list:** `toISOString().replace("T", ...)` is exempt because ISO timestamps contain one date/time separator. The pattern may also be a local, unchanged `const` initialized to `"T"`.
+
+**Limitations:** With TypeScript parser type information, receivers that are provably non-string are skipped. The bundled ESLint configuration does not enable type-aware parsing; this filtering applies only when a consumer configures it. Without type information, the rule considers identifiers, string literals, template literals, calls, member expressions, `new String()`, and supported wrappers and conditional or logical expressions containing them; these can still refer to non-string objects. Unknown types may also be reported. The rule cannot determine whether replacing only the first occurrence is intentional, and `replaceAll()` suggestions can change behavior or fail for non-string receivers. Review each suggestion and suppress intentional or false-positive cases with a reason.
 
 ### `no-dynamic-string-replacement`
 
@@ -1393,7 +1418,7 @@ Require validation of dynamic values passed to `new Date(...)` before calling `t
 
 Require an explicit `per_page` value on Octokit REST `list*` calls whose endpoints support pagination. `repos.listLanguages` is excluded because it returns all languages and does not accept `per_page`. Statically invalid values such as `per_page: undefined`, `per_page: void 0`, `per_page: null`, and `per_page: 0` are also reported; dynamic values are allowed.
 
-The rule checks spreads of local object literals and `context.repo`. It does not report a call if an unresolved spread might supply `per_page`. Set the rule option `{ checkPaginate: true }` to also check `github.paginate(listMethod, options)`. This check is off by default: pagination retrieves all pages, but the default page size of 30 can require more requests.
+The rule checks object literals, TypeScript-wrapped expressions, and local `const` object arguments that are not mutated or otherwise exposed. It also checks spreads of local object literals and `context.repo`. It does not report a call if an unresolved spread might supply `per_page`, or if a local argument may have been mutated. Set the rule option `{ checkPaginate: true }` to also check `github.paginate(listMethod, options)`. This check is off by default: pagination retrieves all pages, but the default page size of 30 can require more requests.
 
 **Flagged form:**
 ```js

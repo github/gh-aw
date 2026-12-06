@@ -12,6 +12,13 @@ function memberName(member: TSESTree.MemberExpression): string | null {
   return null;
 }
 
+function unwrap(node: TSESTree.Expression): TSESTree.Expression {
+  while (node.type === "TSAsExpression" || node.type === "TSSatisfiesExpression" || node.type === "TSNonNullExpression" || node.type === "TSTypeAssertion") {
+    node = node.expression;
+  }
+  return node;
+}
+
 function destructuredProperty(identifier: TSESTree.Identifier, sourceCode: TSESLint.SourceCode): { name: string; init: TSESTree.Expression } | null {
   const variable = ASTUtils.findVariable(sourceCode.getScope(identifier), identifier);
   if (!variable || variable.defs.length !== 1) return null;
@@ -65,6 +72,7 @@ export const requirePerPageOnGithubListCallRule = createRule({
     const cache = new Map<TSESTree.Node, PageSize>();
 
     function pageSize(node: TSESTree.Expression): PageSize {
+      node = unwrap(node);
       const cached = cache.get(node);
       if (cached) return cached;
       // Break cycles while resolving nested spreads.
@@ -111,6 +119,35 @@ export const requirePerPageOnGithubListCallRule = createRule({
       return "absent";
     }
 
+    function argumentObject(arg: TSESTree.Expression): TSESTree.ObjectExpression | null {
+      const unwrapped = unwrap(arg);
+      if (unwrapped.type === "ObjectExpression") return unwrapped;
+      if (unwrapped.type !== "Identifier") return null;
+      const variable = ASTUtils.findVariable(context.sourceCode.getScope(unwrapped), unwrapped);
+      const def = variable?.defs[0];
+      if (!variable || variable.defs.length !== 1 || def?.type !== "Variable" || def.parent.kind !== "const" || def.node.id.type !== "Identifier" || !def.node.init || def.parent.parent.type === "ExportNamedDeclaration") return null;
+      const init = unwrap(def.node.init);
+      if (init.type !== "ObjectExpression") return null;
+      if (
+        variable.references.some(ref => {
+          if (ref.init) return false;
+          if (ref.isWrite()) return true;
+          let use: TSESTree.Node = ref.identifier;
+          while (use.parent && (use.parent.type === "TSAsExpression" || use.parent.type === "TSSatisfiesExpression" || use.parent.type === "TSNonNullExpression" || use.parent.type === "TSTypeAssertion") && use.parent.expression === use) {
+            use = use.parent;
+          }
+          const parent = use.parent;
+          if (parent?.type === "SpreadElement" && parent.parent.type === "ObjectExpression") return false;
+          if (parent?.type !== "CallExpression") return true;
+          const paginate = checkPaginate && parent.callee.type === "MemberExpression" && ASTUtils.getPropertyName(parent.callee) === "paginate";
+          const index = paginate ? 1 : 0;
+          return parent.arguments[index] !== use || !isRestListCallee(paginate ? parent.arguments[0] : parent.callee, context.sourceCode);
+        })
+      )
+        return null;
+      return init;
+    }
+
     return {
       CallExpression(node: TSESTree.CallExpression) {
         const paginate = checkPaginate && node.callee.type === "MemberExpression" && ASTUtils.getPropertyName(node.callee) === "paginate";
@@ -118,8 +155,9 @@ export const requirePerPageOnGithubListCallRule = createRule({
         const method = isRestListCallee(paginate ? node.arguments[0] : node.callee, context.sourceCode);
         if (!method || nonPaginatedRestListMethods.has(method)) return;
         const arg = node.arguments[paginate ? 1 : 0];
-        if (arg?.type !== "ObjectExpression") return;
-        if (pageSize(arg) !== "possiblySet") {
+        if (!arg || arg.type === "SpreadElement") return;
+        const object = argumentObject(arg);
+        if (object && pageSize(object) !== "possiblySet") {
           context.report({ node: node.callee, messageId: paginate ? "missingPaginatePerPage" : "missingPerPage", data: { method } });
         }
       },

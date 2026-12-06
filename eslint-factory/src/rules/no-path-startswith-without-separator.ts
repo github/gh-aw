@@ -103,13 +103,13 @@ export const noPathStartsWithoutSeparatorRule = createRule({
         return isPathSeparator(node.right, module);
       }
       const binding = resolvePathBinding(node);
-      if (binding === `${module}:sep` || (module === "module" && binding === "posix:sep") || (module === "win32" && binding === "module:sep")) return true;
+      if (binding === `${module}:sep` || (module === "module" && binding === "posix:sep") || (module === "win32" && (binding === "module:sep" || binding === "posix:sep"))) return true;
       if (node.type === "Literal" && typeof node.value === "string") {
-        return node.value.endsWith(module === "win32" ? "\\" : "/");
+        return node.value.endsWith("/") || (module === "win32" && node.value.endsWith("\\"));
       }
       if (node.type === "TemplateLiteral") {
         const tail = node.quasis[node.quasis.length - 1]?.value.cooked;
-        return tail?.endsWith(module === "win32" ? "\\" : "/") === true;
+        return tail?.endsWith("/") === true || (module === "win32" && tail?.endsWith("\\") === true);
       }
       return false;
     }
