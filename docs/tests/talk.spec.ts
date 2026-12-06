@@ -181,15 +181,15 @@ test("fuzzy-searches slide titles, keywords, summaries and text from the dock's 
   await expect(dialog).toBeVisible();
   await expect(input).toBeFocused();
   await expect(options).toHaveCount(TOTAL);
-  await input.fill("zero secrt");
-  await expect(options.first()).toContainText("Zero-secret agents");
-  await expect(options.first().locator(".fz-t mark")).toHaveText(["Zero", "secret"]);
+  await input.fill("nothng steal");
+  await expect(options.first()).toContainText("Nothing to steal");
+  await expect(options.first().locator(".fz-t mark")).toHaveText(["Nothing", "steal"]);
   await page.keyboard.press("Enter");
   await expect(dialog).toBeHidden();
-  await expect(count).toHaveAttribute("aria-label", at(slideNo("Zero-secret agents")));
+  await expect(count).toHaveAttribute("aria-label", at(slideNo("Nothing to steal")));
   // deck keys work again once the dialog closes
   await page.keyboard.press("Alt+ArrowRight");
-  await expect(count).toHaveAttribute("aria-label", at(slideNo("Zero-secret agents") + 1));
+  await expect(count).toHaveAttribute("aria-label", at(slideNo("Nothing to steal") + 1));
 
   // "/" opens it; summaries from slides.md are searchable and shown; arrows pick a result; Escape leaves the deck alone
   await page.keyboard.press("/");
@@ -213,7 +213,7 @@ test("fuzzy-searches slide titles, keywords, summaries and text from the dock's 
   await expect(options).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await expect(count).toHaveAttribute("aria-label", at(slideNo("Zero-secret agents") + 1));
+  await expect(count).toHaveAttribute("aria-label", at(slideNo("Nothing to steal") + 1));
   await page.keyboard.press("/");
   await input.fill("");
   await page.keyboard.press("ArrowDown");
@@ -994,9 +994,9 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Turn Workflows to Value", "A real value report prompt", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/objective-impact-report.md?plain=1#L62-L65"],
   ["Ask once. The agent picks the guide.", "The real routing agent", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/agents/agentic-workflows.md?plain=1#L1-L10"],
   ["Personas test the guide. Agent fixes it.", "Real persona and prefix evals", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-persona-explorer.md?plain=1#L64-L70"],
-  ["Safety and control", "Real sandbox and declared writes", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L38-L47"],
+  ["Untrusted in, sandboxed run, only declared writes out", "Real sandbox and declared writes", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L38-L47"],
   ["Integrity filtering", "A real minimum-integrity filter", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L47-L52"],
-  ["Zero-secret agents", "A real micro-VM agent sandbox", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-work-queue.md?plain=1#L18-L21"],
+  ["Nothing to steal", "A real micro-VM agent sandbox", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-work-queue.md?plain=1#L18-L21"],
   ["Safe outputs", "Real safe-outputs: declared writes, with limits", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34"],
   ["Extend writes without handing the agent a token", "A real custom safe job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-choice-test.md?plain=1#L40-L47"],
   ["Model-checked", "A real daily model check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-workflow-security-model.md?plain=1#L6-L9"],
@@ -1035,7 +1035,7 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Token efficiency is security", "Real routing on the GitHub provider", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L19-L24"],
   ["Need-to-know enclaves", "The documented enclaves contract", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/enclaves.md?plain=1#L6-L8"],
   ["Continuous Red Teaming", "The real red-team workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L4-L9"],
-  ["Responsible AI", "A real staged, screened workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/designer-drift-audit.md?plain=1#L20-L24"],
+  ["People stay accountable: the agent only proposes", "A real staged, screened workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/designer-drift-audit.md?plain=1#L20-L24"],
   ["Infrastructure as code", "A real workflow on an Arm runner", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29"],
   ["Your traces go to your collector", "Documented organisation-wide OTLP defaults", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110"],
   ["GitHub-native governance", "A real job held by a protected environment", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/release.md?plain=1#L584-L588"],
@@ -1151,11 +1151,11 @@ test("keeps role and avatar circles flat", async ({ page }) => {
   }
 });
 
-test("keeps every key on the host side of the zero-secret agents diagram", async ({ page }) => {
+test("keeps every key on the host side of the nothing-to-steal (zero-secret agents) diagram", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Zero-secret agents")}`);
-  await expect(page.locator(".slide.active h2")).toContainText("Zero-secret agents");
+  await page.goto(`/gh-aw/cracktro/#${slideNo("Nothing to steal")}`);
+  await expect(page.locator(".slide.active h2")).toContainText("Nothing to steal");
   await expect(page.locator(".zs-vm-g .zs-key")).toHaveCount(0);
   await expect(page.locator(".zs-svg .zs-key")).toHaveCount(2);
   expect(errors).toEqual([]);
@@ -1163,7 +1163,7 @@ test("keeps every key on the host side of the zero-secret agents diagram", async
 
 test("pulses glows by fading static layers instead of re-blurring shadows every frame", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Safety and control")}`);
+  await page.goto(`/gh-aw/cracktro/#${slideNo("Untrusted in, sandboxed run, only declared writes out")}`);
   // an infinite animation of box-shadow, text-shadow or a blur/drop-shadow filter re-rasterizes its glow on every frame
   const repainting = await page.evaluate(() => {
     const flat = (rules: CSSRule[]): CSSRule[] => rules.flatMap(r => ("cssRules" in r ? [r, ...flat([...(r as CSSGroupingRule).cssRules])] : [r]));
@@ -1177,18 +1177,6 @@ test("pulses glows by fading static layers instead of re-blurring shadows every 
     });
   });
   expect(repainting).toEqual([]);
-  // the security boxes still pulse: each cross-fades a pair of static glow layers by opacity alone
-  await expect(page.locator(".slide.active h2")).toContainText("Safety and control");
-  const pulses = await page.evaluate(() =>
-    document
-      .getAnimations()
-      .flatMap(a => {
-        const effect = a.effect as KeyframeEffect;
-        return (effect.target as Element)?.closest(".slide.active .sec-box") && effect.pseudoElement && effect.getComputedTiming().iterations === Infinity ? [effect] : [];
-      })
-      .map(effect => [...new Set(effect.getKeyframes().flatMap(k => Object.keys(k).filter(p => !["offset", "computedOffset", "easing", "composite"].includes(p))))])
-  );
-  expect(pulses).toEqual([["opacity"], ["opacity"], ["opacity"], ["opacity"]]);
 });
 
 test("each slide's Evidence button opens its bundled excerpt with a code-view permalink", async ({ page }) => {

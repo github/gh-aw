@@ -67,8 +67,8 @@ test("#supply-chain-hardening stays within the default budgets in the real deck"
 });
 
 // Runs the real #supply-chain-hardening slide block from deck.js against a recording 2D context. Canvas
-// shadowBlur re-blurs a shape's whole bounding box on every draw; its six blurred ~700px rings kept the
-// main thread over half busy, so steady-state frames must draw no blurred shapes and reuse baked sprites.
+// shadowBlur re-blurs a shape's whole bounding box on every draw; the slide's earlier six blurred ~600px rings kept the
+// main thread over half busy. The source-to-lock wires that replaced them must stay cheap too: so steady-state frames must draw no blurred shapes and reuse one baked pulse sprite.
 const runSupplyChainSlide = () => {
   const lines = deckSource.split("\n");
   const start = lines.findIndex(l => l.startsWith(SUPPLY_CHAIN));
@@ -83,6 +83,7 @@ const runSupplyChainSlide = () => {
       save: () => stack.push({ ...state }),
       restore: () => Object.assign(state, stack.pop()),
       createRadialGradient: () => ({ addColorStop() {} }),
+      measureText: text => ({ width: String(text).length * 10 }),
     };
     const ctx = new Proxy(state, {
       get: (_, k) => own[k] || (k in state ? state[k] : (...args) => ops.push({ op: k, blur: state.shadowBlur, args })),
@@ -100,12 +101,13 @@ const runSupplyChainSlide = () => {
     return e;
   };
   const slides = [];
-  new Function("slides", "h", "letters", "resetIndex", "document", lines.slice(start, end).join("\n"))(
+  new Function("slides", "h", "letters", "resetIndex", "document", "font", lines.slice(start, end).join("\n"))(
     slides,
     el,
     () => el("span"),
     () => {},
-    { createElement: tag => el(tag) }
+    { createElement: tag => el(tag) },
+    () => "monospace"
   );
   const [slide] = slides;
   const stage = canvases.find(c => c.attrs.class === "ch-cv");
@@ -121,7 +123,8 @@ const runSupplyChainSlide = () => {
 test("#supply-chain-hardening keeps animating without per-frame shadow blurs", { skip: noSupplyChain }, () => {
   const { slide, canvases, frames } = runSupplyChainSlide();
   slide.enter(1);
-  frames(180); // one full core pulse bakes every glow sprite
+  while (slide.onNext()); // the message step lights every authored-line-to-job wire
+  frames(180); // the first frame bakes the pulse sprite
   const baked = canvases.length;
   const ops = frames(300);
   assert.deepEqual(
@@ -131,10 +134,10 @@ test("#supply-chain-hardening keeps animating without per-frame shadow blurs", {
   );
   assert.equal(canvases.length, baked, "glow sprites were rebuilt instead of reused");
   const count = op => ops.filter(o => o.op === op).length;
-  assert.ok(count("drawImage") >= 300, "core glow sprite not drawn every frame");
-  assert.ok(count("stroke") >= 300 * 6 * 3, "rotating shells and their glow strokes not drawn every frame");
-  const blocked = ops.filter(o => o.op === "fillText" && o.args[1] === 975 && o.args[2] === 654).map(o => +o.args[0]);
-  assert.ok(blocked.at(-1) > blocked[0], `blocked counter stalled at ${blocked[0]}`);
+  assert.ok(count("stroke") >= 300 * 4, "source-to-lock wires not drawn every frame");
+  assert.ok(count("drawImage") >= 300 * 4 * 3, "wire pulses not drawn every frame");
+  const pulseXs = new Set(ops.filter(o => o.op === "drawImage" && o.args[0].width === 28).map(o => Math.round(o.args[1])));
+  assert.ok(pulseXs.size > 50, `wire pulses stalled at ${pulseXs.size} positions`);
 });
 
 test("heartbeat reports elapsed time and the current phase until stopped", async () => {
