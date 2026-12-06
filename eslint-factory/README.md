@@ -600,9 +600,9 @@ Why: `parseInt`, `parseFloat`, `Number.parseInt`, `Number.parseFloat`, and `Numb
 - `String(process.env.FOO)`, template literals, and one-level `const` aliases, including `const { FOO } = process.env`
 - TypeScript assertions and non-null expressions: `process.env.FOO as string`, `process.env.FOO!`
 
-The rule tracks conversions assigned to an identifier in a declaration or an `=` assignment, including logical expressions. Only `||` replaces a `NaN` left operand; conversions on the left of `??` or `&&`, and on the right of any logical operator, still require validation. Inline conversions, class fields, destructuring or default assignment targets, destructured aliases with defaults, and aliases beyond one level are out of scope.
+The rule tracks conversions assigned to an identifier in a declaration or an `=` assignment, including logical expressions and arguments to the unshadowed global `Math.min`, `Math.max`, `Math.floor`, `Math.round`, `Math.ceil`, and `Math.trunc`. Only `||` replaces a `NaN` left operand; conversions on the left of `??` or `&&`, and on the right of any logical operator, still require validation. Inline conversions, object properties, member assignments, class fields, destructuring or default assignment targets, destructured aliases with defaults, and aliases beyond one level are out of scope.
 
-**Considered validated when** the same binding is passed as the sole argument to `Number.isNaN(...)`, `isNaN(...)`, `Number.isFinite(...)`, `isFinite(...)`, `Number.isInteger(...)`, or `Number.isSafeInteger(...)`, optionally wrapped in an unshadowed global `Number(...)` conversion. The rule also recognizes `n !== n`, truthiness conditions in `if`, ternary, and loop tests, and identifiers on the left of `||` or `&&` (not `??`). Checks can occur anywhere in the file; the rule does not analyze control flow or whether a check occurs after each assignment.
+**Considered validated when** the same binding is passed as the sole argument to `Number.isNaN(...)`, `isNaN(...)`, `Number.isFinite(...)`, `isFinite(...)`, `Number.isInteger(...)`, or `Number.isSafeInteger(...)`, optionally wrapped in an unshadowed global `Number(...)` conversion, unary `+`, or TypeScript assertion or non-null expression. The rule also recognizes `n !== n`, truthiness conditions in `if`, ternary, and loop tests, and identifiers on the left of `||` or `&&` (not `??`). Checks can occur anywhere in the file, including after first use; the rule does not analyze control flow or whether a check occurs after each assignment.
 
 **Safe pattern:**
 ```js
@@ -760,14 +760,20 @@ Why: `core.setFailed()` only marks the action as failed at the end of the run â€
 - `return` / `return value`
 - `throw new Error(...)`
 - `process.exit(...)`
-- `break` (inside a loop or switch body)
+- `break` (only when no executable continuation follows the loop, switch, or labeled target within the current function)
 - `continue` (inside a loop body)
 
 **Out of scope:**
 - Calls on unrecognized objects: `other.setFailed("bad")` is not flagged.
 - `setFailed("bad")` as a bare identifier call (not destructured from a core alias) is not flagged.
 
-**Known limitation:** `break` and `continue` are accepted as control-transfer statements within loop or switch bodies, but they do not prevent post-loop or post-switch statements from running in a failed state. Detecting that kind of continuation is out of scope.
+Diagnostics identify the continuation statement's kind and line, distinguishing direct siblings, outer-block code, and post-loop or post-switch code. A `break` with executable code after its target is reported even when the break is outside the immediate block containing `core.setFailed()`.
+
+**Known limitation:** `continue` remains accepted for loop guards, even though later iterations and post-loop statements can still run in a failed state.
+
+When a block ends with `core.setFailed()` followed by a call that may perform cleanup, no return suggestion is offered because it would skip that call. Preserve required cleanup, then return or throw before further work; the diagnostic requires manual review rather than assuming the call is safe to skip.
+
+An enclosing `finally` block also counts as a continuation after a break. No return suggestion is offered for this continuation because `finally` still executes after return; preserve cleanup and guard or move further work out of `finally`.
 
 **Cross-block fall-through:** the rule also flags `core.setFailed(...)` that is the last statement of a nested block when the enclosing block has a subsequent statement that would execute unconditionally after the nested block exits:
 ```js
@@ -950,6 +956,8 @@ Require `fs.rmSync` calls in `actions/setup/js` scripts to be wrapped in `try/ca
 `rmSync` throws synchronously on permission errors, invalid paths, or unexpected filesystem state; an unhandled throw crashes the action without surfacing a useful diagnostic.
 
 **Not flagged:** Calls already inside an enclosing `try { ... } catch { ... }` block.
+
+The rule recognizes aliases of the Node.js `fs` module and `rmSync`, and treats an unbound `fs` identifier as the module. A locally bound `fs`, such as a function parameter, is not treated as the module unless its binding resolves to `fs`. An outer `try` does not guard a deferred callback; put the `try/catch` inside the callback instead.
 
 ### `no-core-error-then-process-exit`
 

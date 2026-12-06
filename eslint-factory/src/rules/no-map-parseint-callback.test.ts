@@ -36,6 +36,7 @@ describe("no-map-parseint-callback", () => {
         `parts.map(v => parseInt(v, 10));`,
         `parts.map(parseFloat);`,
         `function f(parseInt) { return a.map(parseInt); }`,
+        `function f(Number) { return a.map(Number.parseInt); }`,
         `function f(parseInt) { return a.flatMap(parseInt); }`,
         `function f(parseInt) { return Array.from(a, parseInt); }`,
         `function f(self) { return a.map(self?.parseInt); }`,
