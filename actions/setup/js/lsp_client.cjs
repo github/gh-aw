@@ -216,11 +216,18 @@ function isProvider(value) {
   return value === true || isRecord(value);
 }
 
+/** @param {unknown} params @returns {string[]} */
+function readConfigurationItems(params) {
+  const items = isRecord(params) && Array.isArray(params.items) ? params.items.slice(0, MAX_PROBES) : [];
+  return items.map(item => (isRecord(item) && typeof item.section === "string" ? item.section : ""));
+}
+
 /** @param {string} command @param {string[]} args @param {string | undefined} cwd
  * @param {NodeJS.ProcessEnv} env @param {number} timeoutMs
  * @param {boolean} [persistent] apply the deadline and stream budgets per request instead of per process
- * @param {(method: string, params: unknown) => void} [onNotification] */
-function launch(command, args, cwd, env, timeoutMs, persistent = false, onNotification = undefined) {
+ * @param {(method: string, params: unknown) => void} [onNotification]
+ * @param {Record<string, unknown>} [configuration] settings sections returned to workspace/configuration requests */
+function launch(command, args, cwd, env, timeoutMs, persistent = false, onNotification = undefined, configuration = undefined) {
   const child = spawn(command, args, { cwd, env, shell: false, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
   /** @type {Map<number, {resolve: (value: unknown) => void, reject: (error: Error) => void}>} */
   const pending = new Map();
@@ -269,7 +276,8 @@ function launch(command, args, cwd, env, timeoutMs, persistent = false, onNotifi
       if (typeof method !== "string") throw new Error("Invalid LSP method");
       if (Object.hasOwn(message, "id")) {
         if (!Number.isSafeInteger(id) && !(typeof id === "string" && id.length <= 256)) throw new Error("Invalid LSP server request ID");
-        send({ id, error: { code: -32601, message: "Method not supported" } });
+        if (method === "workspace/configuration" && configuration) send({ id, result: readConfigurationItems(message.params).map(section => (Object.hasOwn(configuration, section) ? configuration[section] : null)) });
+        else send({ id, error: { code: -32601, message: "Method not supported" } });
       } else if (onNotification) {
         onNotification(method, message.params);
       }
@@ -543,10 +551,10 @@ async function collectLspEvidence({ command, args = [], cwd, env = {}, uri, lang
 
 /**
  * Collect only document symbols for a caller-isolated virtual document.
- * @param {{command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, uri: string, languageId: string, text: string, initializationOptions?: object}} options
+ * @param {{command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, uri: string, languageId: string, text: string, initializationOptions?: object, configuration?: Record<string, unknown>}} options
  */
-async function collectLspDocumentSymbols({ command, args, cwd, env, uri, languageId, text, initializationOptions }) {
-  const client = launch(command, args, cwd, env, DEFAULT_TIMEOUT_MS);
+async function collectLspDocumentSymbols({ command, args, cwd, env, uri, languageId, text, initializationOptions, configuration }) {
+  const client = launch(command, args, cwd, env, DEFAULT_TIMEOUT_MS, false, undefined, configuration);
   let initialized = false;
   let opened = false;
   try {
@@ -556,6 +564,7 @@ async function collectLspDocumentSymbols({ command, args, cwd, env, uri, languag
       workspaceFolders: null,
       capabilities: {
         general: { positionEncodings: ["utf-16"] },
+        ...(configuration ? { workspace: { configuration: true } } : {}),
         textDocument: { documentSymbol: { hierarchicalDocumentSymbolSupport: true } },
       },
       initializationOptions,
@@ -593,20 +602,22 @@ function readWorkspaceSymbols(value) {
  * Start one long-lived project server for workspace-wide symbol and reference queries.
  * Each request has its own deadline and stream budget; a failed server stays failed.
  * Returned locations are untrusted and must be confined by the caller.
- * @param {{command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, rootUri: string, initializationOptions?: object, timeoutMs?: number}} options
+ * @param {{command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, rootUri: string, initializationOptions?: object, configuration?: Record<string, unknown>, timeoutMs?: number}} options
  */
-async function openLspProject({ command, args, cwd, env, rootUri, initializationOptions, timeoutMs = PROJECT_REQUEST_TIMEOUT_MS }) {
+async function openLspProject({ command, args, cwd, env, rootUri, initializationOptions, configuration, timeoutMs = PROJECT_REQUEST_TIMEOUT_MS }) {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMEOUT_MS) throw new Error("Invalid LSP request timeout");
   /** @type {Set<string>} */
   const diagnosed = new Set();
   /** @type {Map<string, Set<() => void>>} */
   const diagnosisWaiters = new Map();
-  const client = launch(command, args, cwd, env, timeoutMs, true, (method, params) => {
+  /** @param {string} method @param {unknown} params */
+  const onNotification = (method, params) => {
     if (method !== "textDocument/publishDiagnostics" || !isRecord(params) || typeof params.uri !== "string") return;
     diagnosed.add(params.uri);
     for (const resolve of diagnosisWaiters.get(params.uri) ?? []) resolve();
     diagnosisWaiters.delete(params.uri);
-  });
+  };
+  const client = launch(command, args, cwd, env, timeoutMs, true, onNotification, configuration);
   let initialized = false;
   let supportsReferences = false;
   try {
@@ -616,7 +627,7 @@ async function openLspProject({ command, args, cwd, env, rootUri, initialization
       workspaceFolders: [{ uri: rootUri, name: "workspace" }],
       capabilities: {
         general: { positionEncodings: ["utf-16"] },
-        workspace: { symbol: {} },
+        workspace: { symbol: {}, ...(configuration ? { configuration: true } : {}) },
         textDocument: { references: {}, publishDiagnostics: {} },
       },
       initializationOptions,
