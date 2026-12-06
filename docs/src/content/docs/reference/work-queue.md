@@ -234,7 +234,7 @@ In a repository with [issue statuses](https://docs.github.com/en/issues/tracking
 | `completed` | Done | Closed as completed |
 | `cancelled` | Not planned | Closed as not planned |
 
-Statuses are matched by category, so a running task that someone moved to In review stays there. Without issue statuses, task Issues are only open or closed, with the same closing reasons.
+Statuses are matched by category, so an `In review` status on a task Issue is preserved while its Work is running. Without issue statuses, task Issues are only open or closed, with the same closing reasons.
 
 To display the pool's task Issues on a GitHub Project:
 
