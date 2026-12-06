@@ -564,6 +564,14 @@ describe("mcp_http_server_runner.cjs - logStartupError", () => {
 });
 
 describe("mcp_http_server_runner.cjs - resolveListenHosts", () => {
+  it("uses the Docker gateway address even when Node does not enumerate its interface", () => {
+    expect(resolveListenHosts({ lo: [] }, "172.17.0.1")).toEqual(["127.0.0.1", "172.17.0.1"]);
+  });
+
+  it.each(["not-an-ip", "127.0.0.1", "0.0.0.0"])("rejects an unsafe Docker gateway address %s", gateway => {
+    expect(() => resolveListenHosts({ docker0: [] }, gateway)).toThrow("Docker bridge gateway must be a non-loopback, concrete IPv4 address");
+  });
+
   it("adds only the Docker bridge IPv4 gateway to loopback", () => {
     const iface = (address, family = "IPv4", internal = false) => ({ address, family, internal, netmask: "", mac: "", cidr: null });
     expect(
