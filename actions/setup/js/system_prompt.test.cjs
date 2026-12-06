@@ -97,7 +97,7 @@ describe("AW system prompt", () => {
     delete memory["safe-outputs"];
     const lazy = render(memory, "lazy");
     expect(lazy.content).not.toMatch(/report_missing_data|`noop`|`create_pull_request`/);
-    expect(lazy.skills.find(skill => skill.name === "aw-cache-memory").body).toContain("Report the blocker with `report_incomplete` if available, otherwise in the final response.");
+    expect(lazy.skills.find(skill => skill.name === "aw-cache-memory").body).toContain("If `report_missing_data` is unavailable, report the blocker with `report_incomplete` if available, otherwise in the final response.");
   });
 
   it("routes comment memory even without configured safe outputs and keeps repo validation separate", () => {
@@ -195,7 +195,7 @@ describe("AW system prompt", () => {
 describe("AW skill bundle", () => {
   let root;
   beforeEach(() => {
-    root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "aw-system-skills-")));
+    root = fs.realpathSync(fs.mkdtempSync(path.join(__dirname, ".aw-system-skills-")));
   });
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 

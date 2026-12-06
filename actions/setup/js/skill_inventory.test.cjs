@@ -35,15 +35,18 @@ describe("skill inventory", () => {
     const rendered = renderSystemPrompt({}, {}, { mode: "lazy", promptsDir: path.join(__dirname, "../md") });
     const digest = writeBundle(handoff, rendered);
     const inventoryPath = path.join(root, "inventory.json");
+    const historyPath = path.join(root, "skill_install_history.json");
+    const options = { stagedRoot: fs.realpathSync(root), inventoryPath, historyPath };
     process.env.GH_AW_SKILL_DIR = ".pi/skills";
+    vi.stubEnv("GITHUB_WORKSPACE", root);
     vi.stubEnv("GH_AW_SYSTEM_PROMPT_MODE", "lazy");
     vi.stubEnv("GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", digest);
-    main({ stagedRoot: fs.realpathSync(root), inventoryPath });
+    main(options);
     const { skills } = JSON.parse(fs.readFileSync(inventoryPath, "utf8"));
     expect(skills).toContainEqual({ name: "aw-xpia", source: "aw-system/aw-xpia", scope: "engine", digest: expect.stringMatching(/^sha256:[a-f0-9]{64}$/) });
     expect(skills).toHaveLength(rendered.skills.length);
     vi.stubEnv("GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", "0".repeat(64));
-    expect(() => main({ stagedRoot: fs.realpathSync(root), inventoryPath })).toThrow("does not match activation");
+    expect(() => main(options)).toThrow("does not match activation");
   });
 
   it("records stable names, sources, scopes and digests without descriptions or content", () => {

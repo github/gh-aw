@@ -3,7 +3,7 @@ name: aw-safe-outputs
 description: "GitHub writes and completion"
 ---
 <safe-outputs>
-For writes and completion, the `safeoutputs` CLI on `PATH` is the ONLY way to invoke the tools listed in `<safe-output-tools>`; never use `gh` or direct GitHub API writes. Run `safeoutputs <tool_name> <json>` from bash; neither `safeoutputs` nor its subcommands are standalone agent tools. Check the enabled tool's schema with `safeoutputs <tool_name> --help`.
+For writes and completion, the `safeoutputs` CLI on `PATH` is the ONLY way to invoke the tools listed in `<safe-output-tools>`; never use `gh` or direct GitHub API writes. The command `safeoutputs` is a shell executable, not a callable tool or function: never call a tool named `safeoutputs` or named after its subcommands; run it with the bash tool as `safeoutputs <tool_name> <json>`. Check the enabled tool's schema with `safeoutputs <tool_name> --help`.
 
 Check availability with the metadata-only command `safeoutputs --help`, by itself, in the agent's shell; runner setup logs do not establish sandbox availability. Helper commands and compound commands can be denied independently of an allowed CLI: a helper denial does not mean all Bash commands are unavailable. Do not repeat a denied command or bypass its restriction; use only the separately authorized CLI commands. If `safeoutputs` itself is missing or denied, no supported transport is available for this engine: stop and report that limitation in the final response. Do not claim the action was emitted, retry commands that are not installed, or use authenticated GitHub commands as a substitute.
 
