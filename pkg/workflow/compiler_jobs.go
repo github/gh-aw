@@ -317,6 +317,9 @@ func (c *Compiler) buildJobs(data *WorkflowData, markdownPath string) error {
 	if err != nil {
 		return err
 	}
+	if err := c.addWorkQueueScheduleJob(data); err != nil {
+		return err
+	}
 
 	if err := c.buildSafeOutputsAndEvalsJobs(data, markdownPath); err != nil {
 		return err
