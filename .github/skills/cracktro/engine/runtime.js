@@ -7509,7 +7509,7 @@
       colors = SNAP ? target : colors.map((c, i) => c.map((v, k) => v + (target[i][k] - v) * 0.03));
 
       ctx.globalCompositeOperation = "source-over";
-      ctx.fillStyle = `rgb(${bgv[0] | 0},${bgv[1] | 0},${bgv[2] | 0})`;
+      ctx.fillStyle = `rgb(${Math.round(bgv[0])},${Math.round(bgv[1])},${Math.round(bgv[2])})`; // rounded: the asymptotic ease never floors short of the target
       ctx.fillRect(0, 0, cw, ch);
       ctx.globalCompositeOperation = "lighter";
       const R = Math.max(cw, ch) * 0.55;

@@ -41,6 +41,7 @@ Every reference slide, prefix and helper below comes from the **GitHub Agentic W
 | "Three related facets" | Static figure + fact list series | `#opentelemetry`, `#github-native-governance`, `#operator-owned-infrastructure` (`ops-visuals.js`) |
 | "A turning-point idea" | Concept manifesto | `concept-style.md` |
 | "How to use a tool" | Guide board | `guide-style.md` |
+| "Who uses it" (customer logos) | Brand Grid | `brand-grid.md` |
 
 ## Archetypes
 

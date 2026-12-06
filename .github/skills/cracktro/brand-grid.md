@@ -1,0 +1,132 @@
+# Brand Grid
+
+A slide type that shows customer and product logos and nothing else. Each brand is one customer. There is no counter, caption or number: the white space the logos fill and the turnover of brands over time carry the scale. The engine is `engine/brand-grid.js` (`window.CracktroBrandGrid`, types `CracktroDeck.BrandGrid` in `engine/runtime.d.ts`). It is opt-in: `scaffold.mjs` never copies it.
+
+Load this file when adding, configuring or reviewing a slide that shows third-party logos. Brand rules come from `.github/skills/brand-guidelines-research/SKILL.md`; never put a logo on a slide without its record.
+
+## Rules (mandatory)
+
+- Show only real, consenting customers, one logo each. Never duplicate a logo, invent a customer or imply that turnover means newly acquired customers.
+- Logos only: no captions, cards, borders, shadows, containers or on-stage numbers. The background is pure white `#FFFFFF` in every theme; it cannot be overridden.
+- Public decks use `compliance: "strict"` (the default): only `verified` brands with an approved white-background variant are shown, and every excluded brand is reported. `draft` previews unknown brands with conservative fallbacks and a "Draft" tag; never publish a draft.
+- A missing or `unknown` record means research, not a guess: run the Brand Guidelines Research skill for those brands only.
+- `validate()` covers layout and motion only. Legal permission, trademark authorization and showcase consent always need human review (`report.review`).
+- Synthetic demonstration data (`BrandGrid.synthetic`) must say so in the notes and the accessible name; reference decks never mix it with real brands.
+
+## Install in a deck
+
+```bash
+node .github/skills/cracktro/brand-grid/catalog.mjs install --dir docs/public/cracktro   # <deck>
+```
+
+`install` copies `brand-grid.js`, `simple-icons-index.js` (the searchable upstream index), `brand-registry.js` (the compiled registry) and, unless `--no-font`, `brand-fonts/SimpleIcons.woff2` with its licence and disclaimer. Load the scripts after `runtime.js` and before `deck.js`. The font is fetched only when a Brand Grid slide that shows an upstream glyph is entered.
+
+```js
+// deck.js: a header-less solo row on a pure white band, the concept-slide template (concept-style.md)
+const BG = window.CracktroBrandGrid;
+slides.push(BG.slide({
+  group: "customers",
+  upstream: window.CracktroSimpleIcons,
+  registry: window.CracktroBrandRegistry,
+  fontUrl: "brand-fonts/SimpleIcons.woff2",
+  brands: ["github", "npm", "kubernetes"], // most prominent first
+  notes: "...",
+}));
+// create({ ..., solo: { customers: "Customers" }, themes: { customers: BG.theme() } })
+```
+
+Give every Brand Grid slide its own `group`, list it in `solo` and set `themes[group] = BG.theme()`. That way the band, letterbox and slide are all white. `title`/`subtitle` exist for other decks but are off by default: logos only.
+
+## Catalog
+
+- Upstream: `simple-icons-font` (pinned version and tarball integrity in `catalog.mjs`). Its icon data is CC0-1.0, but every mark stays its owner's trademark. A glyph is a rendering, never an approved logo variant by itself. Regenerate the index with `catalog.mjs index`; search with `catalog.mjs search QUERY`; read source and guidelines links with `catalog.mjs info SLUG`.
+- Local: `local: [{ id, name, aspect, svg | src, fill, aka, meta }]` for brands missing upstream or needing their approved artwork (SVG or PNG under the deck). Do not copy upstream logos locally.
+- Ids: a bare id prefers the local entry, then upstream. `si:<slug>` forces the upstream glyph and `local:<id>` forces the local entry.
+- Picker: serve the skill folder and open `brand-grid/picker.html` (`?font=` points at a local copy of the font for previews). It searches upstream, local and registry entries; shows each brand's compliance state, excluded reasons and open issues; recommends a mode for the selection; and prints the research command for brands without a record, a local-asset hint for brands missing upstream, and a slide snippet.
+
+## Scale (thresholds are preferences)
+
+`recommend(n)` maps the brand count to a mode; `mode` overrides it. The computed capacity always wins over the table.
+
+| Brands | Mode | Why |
+|---|---|---|
+| 1–8 | spotlight | Few marks can be large: recognition first. |
+| 9–16 | grid | A calm, spacious grid still reads logo by logo. |
+| 17–32 | reveal | Waves keep each new group recognizable. |
+| 33–64 | zoom | The composition zooms out as waves arrive (FLIP moves). |
+| 65–128 | mosaic | The grid usually saturates here; throughput takes over. |
+| 129–512 | wall | Capped near 96 visible; rows rotate. |
+| 513+ | cohorts | Capped near 120 visible; cohorts rotate with accelerating turnover. |
+
+`capacity()` computes how many logos fit at once from the stage, margins, reserved bands, each brand's minimum size, aspect, clear space and `spacing`/`density`, with a 40 px recognition floor (`minLogoHeight`). It uses deterministic grid packing, never a force simulation. On a 1920×1080 stage the synthetic set saturates at about 81–106 logos. Keep three numbers apart in notes and reviews: **brands** (all listed, each one customer), **capacity** (the most that fit at once) and **brands shown over time** (throughput, bounded by `throughputMax`).
+
+## Storytelling sequence
+
+One continuous plan per slide, sampled deterministically (`sample(plan, t)`) by the slide, the validator and the recorder alike:
+
+- **A, recognition**: a few prominent brands, large, near the centre.
+- **B, expansion**: staggered, accelerating waves; existing logos slide to their new cells (FLIP) while the grid zooms out. Logos shrink only while every visible logo still meets its constraints.
+- **C, saturation**: the planner detects that no smaller cell is compliant and stops shrinking.
+- **D, throughput**: brands rotate in coordinated waves without increasing density. Anchors stay put, exposure never drops below `exposureMin`, and turnover accelerates by `rotateAccelerate`.
+- **E, final reveal**: a stable, representative composition (`final: "current"` or `"prominent"`), held for `timing.final`. → or Space jumps here.
+- **F, departure**: the exit choreography clears the white canvas, then holds it empty for `timing.conclude` before the next slide. → or Space again starts it.
+
+Slides with at most capacity brands skip C and D. `plan.marks` holds each phase's start time; `plan.notes` lists every compromise (dropped drift, move→swap fallbacks, brands beyond the throughput budget).
+
+## Choreography
+
+| Option | Values (default first) | Notes |
+|---|---|---|
+| `entrance` | `universe`, `rows`, `scatter` | `universe`: outward rings from the centre, which reads as adoption spreading. |
+| `rotation` | `auto`, `rows`, `regions`, `cohorts`, `columns`, `scatter` | `auto` takes the mode's choice: regions up to mosaic, rows for walls, cohorts beyond. |
+| `exit` | `cascade`, `reverse`, `collapse`, `sweep` | `cascade`: a diagonal wave from the top left, the strongest closing beat. |
+| `anchors` | brand ids | Kept from recognition to the end, never rotated. |
+| `waves` | e.g. `[3, 8, 24]` | Explicit reveal group sizes. |
+| `easing` | name or `[x1, y1, x2, y2]` | `inOutCubic` by default. |
+| `timing` | `fade`, `move`, `stagger`, `waveSpread`, `hold`, `holdMin`, `accelerate`, `saturate`, `swapOut`, `swapIn`, `exposure`, `exposureMin`, `rotateEvery`, `rotateAccelerate`, `throughput`, `throughputMax`, `final`, `exitFade`, `exitSpread`, `conclude` | Seconds or multipliers; see `DEFAULTS` in the engine. |
+| `spacing`, `density`, `optical`, `maxVisible`, `minLogoHeight` | | Grid density and optical balance. |
+| `seed` | integer | Same seed, same plan. |
+
+Defaults were chosen by comparing recorded alternatives (lab and reference deck):
+- Entrances look alike once settled but differ in motion. `universe` keeps one focal point and grows from it; `rows` reads as a list and `scatter` as noise.
+- `cascade` is a single readable diagonal. `reverse` (contract to the centre) is a good bookend for `universe`, `collapse` reads as regional, and `sweep` as a wipe.
+
+At 5,000 brands use `throughput: "auto"` and raise `throughputMax` (seconds) until `plan.notes` reports no unshown brands, keeping `exposureMin` at 1 s or more. The reference slide shows all 5,000 in about 3 minutes.
+
+## Brand constraints in motion
+
+Each record's `transforms` (scale, move, opacity, clip, rotate, recolor, effects) is enforced per brand; anything not `allowed` is prohibited:
+- Without `move`, the logo swaps cells (fade out, fade in) instead of sliding; about a quarter of moves also swap because a slide would cross another logo's clear space.
+- Without `opacity`, the logo appears and leaves instantly.
+- Without `scale`, it keeps one size from entrance to exit.
+
+`validate(plan)` samples every step of every phase, intermediate frames included (30 samples per second), because compliant endpoints do not guarantee compliant transitions. Errors (`{code, id, phase, t, detail}`) are `min-size`, `clear-space`, `aspect`, `clipped`, `opacity`, `duplicate`, `move` and `scale`; exposure below `exposureMin` is a warning. The report also lists excluded brands with reasons, unresolved warnings and a `review` list for humans (usage restrictions, permission). Tests require `ok` for every reference slide.
+
+## Reduced motion and navigation
+
+Under reduced motion the slide shows the final composition statically and the departure is instant. In-slide keys: Next jumps to the final reveal (E), then starts the departure (F), then leaves the slide. Prev during the departure returns to the final reveal, otherwise replays from a deterministic reset. Entering backwards shows the final reveal. ⌘/⌥ arrows leave the slide at any time. A slide creates a fixed pool of logo nodes once (at most the capacity) and reuses them on every visit, with no timers: one `tick` drives everything. `still()` draws the final composition for static exports.
+
+## Reference slides and lab
+
+Serve `.github/skills/cracktro/` and open:
+- `brand-grid/reference/`: one slide per scale (8 to 5,000 synthetic brands), the alternative choreographies at 256, and a local SVG override. `window.BrandGridReports` validates every slide on read.
+- `brand-grid/reference/lab.html?n=64`: scrubber, presets, reduced-motion toggle, frame stats and a WebM recorder (`labRecord`) that replays the pure frames.
+
+Measured on Apple silicon (Node for plan and validate; Safari for the 5,000 slide):
+
+| Brands | Mode | Max visible | Duration | Validate |
+|---|---|---|---|---|
+| 128 | mosaic | 106 | 28 s | 28 ms |
+| 512 | wall | 90 | 58 s | 127 ms |
+| 1,024 | cohorts | 102 | 57 s | 242 ms |
+| 5,000 | cohorts | 102 | 184 s | ~1 s |
+
+The 5,000-brand slide plans in about 45 ms, loads in about 0.4 s, keeps 102 logo nodes and renders at about 120 fps (p95 frame 9 ms). Validation is lazy, so deck load never waits for it.
+
+## Tests
+
+```bash
+node --test .github/skills/cracktro/brand-grid/brand-grid.test.mjs .github/skills/brand-guidelines-research/registry.test.mjs
+```
+
+(`make test-cracktro-voice` runs them too.)

@@ -32,6 +32,10 @@ and crew clusters in `slide-patterns.md` and `story-craft.md` §4. Use them only
 record the source for every measured event, count or bubble weight and label synthetic parts illustrative.
 Follow the layout's people mode and `content-rules.md`; gh-aw uses mascots, never real identities.
 
+For an adoption story told with customer logos, use Brand Grid (`brand-grid.md`): one verified brand per
+customer, scale shown through space and turnover (recognition, expansion, saturation, throughput, final
+reveal, departure), never through numbers, duplicated logos or shrinking logos below their minimum.
+
 ## Roles (child agent sessions)
 
 Roles are logical, not one session each. For small decks, one session per workflow covers stages 1–5, then a

@@ -879,9 +879,254 @@ declare namespace CracktroDeck {
   }
 }
 
+/** Brand Grid (engine/brand-grid.js, opt-in): a scale-adaptive, constraint-aware logo slide. Guide: brand-grid.md. */
+declare namespace CracktroDeck.BrandGrid {
+  type Status = "verified" | "unknown" | "restricted" | "unresearched";
+  type Rule = "scale" | "move" | "opacity" | "clip" | "rotate" | "recolor" | "effects";
+  type ModeId = "spotlight" | "grid" | "reveal" | "zoom" | "mosaic" | "wall" | "cohorts";
+  type Entrance = "universe" | "rows" | "scatter";
+  type Rotation = "rows" | "regions" | "cohorts" | "columns" | "scatter";
+  type Exit = "cascade" | "reverse" | "collapse" | "sweep";
+
+  interface Mode {
+    id: ModeId;
+    /** Largest brand count the mode is preferred for (a preference, never a capacity promise). */
+    max: number;
+    label: string;
+    /** Logos in the recognition wave. */
+    recognition: number;
+    /** Wave size multiplier during expansion. */
+    growth: number;
+    /** Most logos the mode shows at once (the computed capacity still wins). */
+    visible: number;
+    rotation: Rotation;
+  }
+
+  /** A local brand: an approved SVG (`svg` markup) or PNG/SVG file (`src`); a local id takes precedence over the upstream slug. */
+  interface LocalBrand {
+    id: string;
+    name?: string;
+    /** Artwork width / height. */
+    aspect: number;
+    svg?: string;
+    src?: string;
+    fill?: string;
+    aka?: string[];
+    /** Inline brand-guidelines record (schema.json), instead of a registry entry. */
+    meta?: unknown;
+    /** Fictional demonstration brand. */
+    synthetic?: boolean;
+  }
+
+  interface CatalogEntry {
+    id: string;
+    name: string;
+    source: "simple-icons" | "local" | "synthetic";
+    aspect: number;
+    fill: string | null;
+    render: { kind: "glyph" | "svg" | "img"; [k: string]: unknown };
+    status: Status;
+    /** Brand-guidelines record (registry or inline `meta`), or null when unresearched. */
+    record: unknown | null;
+    /** Upstream says the brand publishes guidelines. */
+    guidelines?: boolean;
+    aka: string[];
+  }
+
+  interface Catalog {
+    /** `slug`, `si:<slug>` (force upstream) or `local:<id>` (force local). */
+    get(id: string): CatalogEntry | null;
+    search(query: string, limit?: number): CatalogEntry[];
+    readonly size: number;
+    readonly upstream: unknown;
+    readonly registry: Record<string, unknown>;
+  }
+
+  /** A brand that passed resolve(): renderable, with its mechanically enforceable constraints. */
+  interface Brand {
+    id: string;
+    name: string;
+    status: Status;
+    variant: string | null;
+    aspect: number;
+    fill: string | null;
+    /** Minimum logo height in stage px (verified minimum, draft fallback, and the recognition floor). */
+    minH: number;
+    clear: { ratio: number; basis: "height" | "width" | "min-side" | "max-side"; minPx: number };
+    /** Transformations the guidelines permit; anything else is instant or static. */
+    allow: Record<Rule, boolean>;
+    synthetic: boolean;
+    /** Shown with draft fallbacks (draft compliance only). */
+    draft: boolean;
+    issues: string[];
+  }
+
+  interface Resolved {
+    brands: Brand[];
+    excluded: { id: string; name?: string; status?: Status; reasons: string[]; issues?: string[] }[];
+    warnings: string[];
+    /** Human review items: legal permission and trademark authorization are outside automated validation. */
+    review: { id: string; detail: string }[];
+  }
+
+  interface Timing {
+    fade: number;
+    move: number;
+    stagger: number;
+    waveSpread: number;
+    hold: number;
+    holdMin: number;
+    accelerate: number;
+    saturate: number;
+    swapOut: number;
+    swapIn: number;
+    /** Full-opacity seconds per logo when throughput starts. */
+    exposure: number;
+    /** Exposure floor as turnover accelerates. */
+    exposureMin: number;
+    rotateEvery: number | null;
+    rotateAccelerate: number;
+    /** Throughput seconds, or "auto": until every brand has been shown, capped by throughputMax. */
+    throughput: number | "auto";
+    throughputMax: number;
+    final: number;
+    exitFade: number;
+    exitSpread: number;
+    conclude: number;
+  }
+
+  /** Layout and choreography options (all optional; seconds for timing, stage px for sizes). */
+  interface Options {
+    stage?: { width: number; height: number };
+    margin?: number;
+    titleBand?: number;
+    labelBand?: number;
+    spacing?: number;
+    density?: number;
+    minLogoHeight?: number;
+    maxLogoHeight?: number;
+    maxLogoWidth?: number;
+    optical?: number;
+    compliance?: "strict" | "draft";
+    fallback?: { minHeight: number; clear: number };
+    mode?: ModeId | "auto";
+    maxVisible?: number;
+    anchors?: string[];
+    waves?: number[] | null;
+    entrance?: Entrance;
+    rotation?: Rotation | "auto";
+    exit?: Exit;
+    final?: "current" | "prominent";
+    easing?: string | [number, number, number, number];
+    drift?: number;
+    seed?: number;
+    samples?: number;
+    timing?: Partial<Timing>;
+  }
+
+  interface Capacity {
+    cols: number;
+    rows: number;
+    /** Most logos that fit at once at their minimum size and clear space. */
+    capacity: number;
+    cell: { w: number; h: number };
+    content: { x: number; y: number; w: number; h: number };
+  }
+
+  interface Plan {
+    mode: Mode;
+    /** Phase start times in seconds: A recognition, B expansion, C saturation, D throughput, E final reveal, F departure. */
+    marks: { A: number; B: number; C?: number; D?: number; E: number; F: number; conclude: number; end: number };
+    /** Most logos present at once (the slide's DOM slot count). */
+    maxPresent: number;
+    options: Required<Options> & { timing: Timing };
+    byId: Map<string, Brand>;
+    [k: string]: unknown;
+  }
+
+  interface Frame {
+    t: number;
+    phase: "A" | "B" | "C" | "D" | "E" | "F";
+    logos: { id: string; x: number; y: number; w: number; h: number; opacity: number }[];
+  }
+
+  interface Finding {
+    code: string;
+    id: string;
+    phase: string;
+    /** Timeline second of the failing sampled frame. */
+    t: number;
+    detail: string;
+  }
+
+  interface Report {
+    ok: boolean;
+    /** Constraint violations in sampled frames (intermediate animation states included). */
+    errors: Finding[];
+    warnings: string[];
+    excluded: Resolved["excluded"];
+    review: Resolved["review"];
+    notes: string[];
+    stats: { frames: number; ms: number };
+    /** Mechanical brand constraints only; legal permission and trademark authorization need human review. */
+    scope: string;
+  }
+
+  interface SlideConfig extends Options {
+    brands: (string | { id: string; variant?: string })[];
+    catalog?: Catalog;
+    upstream?: unknown;
+    local?: LocalBrand[];
+    registry?: Record<string, unknown>;
+    title?: string;
+    subtitle?: string;
+    /** The simple-icons web font (`catalog.mjs install` copies it to DECK/brand-fonts/), lazy-loaded when a glyph is shown. */
+    fontUrl?: string;
+    /** Optional on-stage label for synthetic data (otherwise it is in the accessible name and notes). */
+    syntheticLabel?: string;
+    notes?: string;
+    group?: string;
+  }
+
+  interface BrandSlide extends Slide {
+    plan: Plan;
+    resolved: Resolved;
+    /** Validation of sampled frames (computed on first read). */
+    readonly report: Report;
+    /** Jump to a timeline time in seconds (previews, recordings, tests). */
+    seek(t: number): void;
+  }
+
+  interface API {
+    readonly MODES: Mode[];
+    readonly DEFAULTS: Required<Options> & { timing: Timing };
+    readonly ENTRANCES: Entrance[];
+    readonly ROTATIONS: Rotation[];
+    readonly EXITS: Exit[];
+    /** Band theme for a Brand Grid row: the concept slides' light gridless band, pure white. */
+    theme(overrides?: Partial<Theme>): Theme;
+    catalog(src?: { upstream?: unknown; local?: LocalBrand[]; registry?: Record<string, unknown> }): Catalog;
+    resolve(list: SlideConfig["brands"], catalog: Catalog, options?: Options): Resolved;
+    capacity(brands: Brand[], options?: Options): Capacity;
+    recommend(count: number, capacity: number, options?: Options): { mode: ModeId; preferred: ModeId; label: string; reason: string };
+    plan(brands: Brand[], options?: Options): Plan;
+    sample(plan: Plan, t: number): Frame;
+    validate(plan: Plan, resolved?: Resolved, options?: { labelled?: boolean }): Report;
+    /** Fictional, clearly labelled demonstration brands with verified synthetic metadata. */
+    synthetic(count: number, options?: { seed?: number }): LocalBrand[];
+    loadFont(url?: string, family?: string): Promise<boolean>;
+    slide(config: SlideConfig): BrandSlide;
+    /** WCAG contrast ratio of a colour on white. */
+    contrast(hex: string): number;
+    easing(name: Options["easing"]): (x: number) => number;
+  }
+}
+
 declare const CracktroDeck: CracktroDeck.API;
 
 interface Window {
+  /** Brand Grid engine (engine/brand-grid.js), when a deck loads it. */
+  CracktroBrandGrid?: CracktroDeck.BrandGrid.API;
   CracktroDeck: CracktroDeck.API;
   /** The PDF engine (pdf.js beside runtime.js), loaded by the share dialog's PDF tab on first use. */
   CracktroPdf?: {
