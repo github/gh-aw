@@ -995,6 +995,47 @@ declare namespace CracktroDeck.BrandGrid {
     exitFade: number;
     exitSpread: number;
     conclude: number;
+    /** Scale sequence: grid logos condense into unit squares, outer ring first, over this span. */
+    dissolve: number;
+    /** Scale sequence: pull-back, the squares contract to unit size (powers of ten). */
+    zoom: number;
+    /** Scale sequence: river lanes accelerate to cruise speed. */
+    ramp: number;
+    /** Scale sequence: river lanes decelerate to a stop; the front lane becomes the final composition. */
+    settle: number;
+    /** Scale sequence: the lane bands fill with the remaining unit squares. */
+    grow: number;
+    /** Departure: squares clear before the final logos leave. */
+    unitsOut: number;
+  }
+
+  /** Parallax river of readable logos (scale sequence). */
+  interface River {
+    /** Depth per lane, top to bottom: logo height and speed scale with it. */
+    lanes: number[];
+    /** Front-lane logo height in stage px (never below a brand's minimum). */
+    height: number;
+    /** Front-lane speed in px/s. */
+    speed: number;
+    /** Extra gap between logos in a lane, in lane heights. */
+    gap: number;
+    /** Cruise seconds at full speed. */
+    seconds: number;
+    /** Most of the content height the lanes may take (outer lanes drop first). */
+    share: number;
+    /** Edge feather in px; logos show only while fully inside the slide, never clipped. */
+    fade?: number;
+  }
+
+  /** Unit squares: one per brand, neutral markers, never logo artwork. */
+  interface Units {
+    /** "brand": the brand's approved primary colour; "neutral": one grey. */
+    color: "brand" | "neutral";
+    neutral: string;
+    pitchMax: number;
+    pitchMin: number;
+    /** Square side as a share of the pitch. */
+    size: number;
   }
 
   /** Layout and choreography options (all optional; seconds for timing, stage px for sizes). */
@@ -1019,6 +1060,10 @@ declare namespace CracktroDeck.BrandGrid {
     rotation?: Rotation | "auto";
     exit?: Exit;
     final?: "current" | "prominent";
+    /** Scale sequence (powers of ten, parallax river, unit fill): "auto" for large-scale cohorts, true or false to force. */
+    scale?: boolean | "auto";
+    river?: Partial<River>;
+    units?: Partial<Units>;
     easing?: string | [number, number, number, number];
     drift?: number;
     seed?: number;
@@ -1043,6 +1088,22 @@ declare namespace CracktroDeck.BrandGrid {
     maxPresent: number;
     options: Required<Options> & { timing: Timing };
     byId: Map<string, Brand>;
+    /** Scale sequence summary (absent when it is off or cannot fit). */
+    scale?: {
+      pitch: number;
+      side: number;
+      lanes: { depth: number; height: number; y: number; logos: number }[];
+      /** Logos that ride the river. */
+      river: number;
+      /** Logos in the final composition (the stopped front lane). */
+      final: number;
+      /** Unit squares: final + squares = brand count. */
+      squares: number;
+      slots: number;
+      marks: { condense: number; pullback: number; river: number; stop: number; fill: number };
+    };
+    /** Unit square timeline (struct of typed arrays); read it with unitsAt. */
+    units?: { n: number; ids: string[]; colors: string[]; col: Uint16Array; first: number; last: number };
     [k: string]: unknown;
   }
 
@@ -1113,6 +1174,10 @@ declare namespace CracktroDeck.BrandGrid {
     recommend(count: number, capacity: number, options?: Options): { mode: ModeId; preferred: ModeId; label: string; reason: string };
     plan(brands: Brand[], options?: Options): Plan;
     sample(plan: Plan, t: number): Frame;
+    /** Unit squares present at t (centres, sides, alphas; i indexes plan.units). Buffers are reused: copy before awaiting. */
+    unitsAt(plan: Plan, t: number): { n: number; i: Int32Array; x: Float64Array; y: Float64Array; s: Float64Array; a: Float64Array };
+    /** River distance clock: ramp, cruise, settle at speed v; inverse(d) is the first time d is reached (Infinity if never). */
+    riverClock(v: number, ramp: number, cruise: number, settle: number): { v: number; ramp: number; cruise: number; settle: number; end: number; Send: number; S(t: number): number; inverse(d: number): number };
     validate(plan: Plan, resolved?: Resolved, options?: { labelled?: boolean }): Report;
     /** Fictional, clearly labelled demonstration brands with verified synthetic metadata. */
     synthetic(count: number, options?: { seed?: number }): LocalBrand[];

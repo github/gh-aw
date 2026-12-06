@@ -28,6 +28,7 @@
       <label>rotation <select id="rotation"></select></label>
       <label>exit <select id="exit"></select></label>
       <label>final <select id="final"><option>current</option><option>prominent</option></select></label>
+      <label>scale <select id="scale"><option>auto</option><option>on</option><option>off</option></select></label>
       <label><input type="checkbox" id="anchors"> anchors</label>
       <label><input type="checkbox" id="reduced"> reduced motion</label>
       <label>seed <input id="seed" type="number" value="7" style="width: 4em"></label>
@@ -74,6 +75,7 @@
             rotation: $("rotation").value,
             exit: $("exit").value,
             final: $("final").value,
+            scale: { auto: "auto", on: true, off: false }[$("scale").value],
             anchors: $("anchors").checked ? POOL.slice(0, 4).map(b => b.id) : [],
             seed: +$("seed").value,
           });
@@ -93,6 +95,8 @@
             `plan ${p.planMs.toFixed(1)} ms · validate ${r.stats.ms.toFixed(1)} ms over ${r.stats.frames} frames · build ${buildMs.toFixed(1)} ms · ` +
             `validation ${r.ok ? "OK" : r.errors.length + " error(s)"}\n` +
             (r.errors.slice(0, 5).map(e => `ERROR ${e.code} ${e.id} @${e.t.toFixed(2)}s ${e.detail}`).join("\n") + "\n") +
+            (p.scale ? `scale: pitch ${p.scale.pitch.toFixed(1)}px · ${p.scale.squares} squares · river ${p.scale.river} logos in ${p.scale.lanes.length} lanes · ${p.scale.final} final logos · ` +
+              `condense ${p.scale.marks.condense.toFixed(1)} pull-back ${p.scale.marks.pullback.toFixed(1)} river ${p.scale.marks.river.toFixed(1)} stop ${p.scale.marks.stop.toFixed(1)}\n` : "") +
             p.notes.map(x => "note: " + x).join("\n");
         };
         const loop = t => {
@@ -121,13 +125,12 @@
           }
           return images.get(b.id);
         };
-        window.labRecord = async ({ speed = 1, width = 1280, from = 0, to } = {}) => {
+        const painter = async width => {
           const p = s.plan, c = s.el.ownerDocument.createElement("canvas");
           c.width = width;
           c.height = Math.round((width * 9) / 16);
           const k = width / 1920, g = c.getContext("2d");
           await Promise.all([...p.byId.values()].map(art));
-          const o = p.options, end = to ?? p.marks.end + 0.8;
           const draw = async t => {
             const fr = BG.sample(p, t);
             g.setTransform(1, 0, 0, 1, 0, 0);
@@ -135,8 +138,12 @@
             g.fillStyle = "#fff";
             g.fillRect(0, 0, c.width, c.height);
             g.scale(k, k);
-            g.textAlign = "center";
-            g.textBaseline = "middle";
+            const u = BG.unitsAt(p, t);
+            for (let j = 0; j < u.n; j++) {
+              g.globalAlpha = u.a[j];
+              g.fillStyle = p.units.colors[p.units.col[u.i[j]]];
+              g.fillRect(u.x[j] - u.s[j] / 2, u.y[j] - u.s[j] / 2, u.s[j], u.s[j]);
+            }
             for (const l of fr.logos) {
               const img = await art(p.byId.get(l.id));
               if (!img) continue;
@@ -145,6 +152,16 @@
             }
             g.globalAlpha = 1;
           };
+          return { p, c, draw };
+        };
+        window.labStill = async (t, width = 1920) => {
+          const { c, draw } = await painter(width);
+          await draw(t);
+          return new Promise(r => c.toBlob(r, "image/png"));
+        };
+        window.labRecord = async ({ speed = 1, width = 1280, from = 0, to } = {}) => {
+          const { p, c, draw } = await painter(width);
+          const end = to ?? p.marks.end + 0.8;
           const stream = c.captureStream(30);
           const rec = new MediaRecorder(stream, { mimeType: "video/webm;codecs=vp9", videoBitsPerSecond: 4e6 });
           const chunks = [];
@@ -174,7 +191,7 @@
           a.click();
           setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         };
-        for (const id of ["n", "mode", "entrance", "rotation", "exit", "final", "anchors", "seed"]) $(id).addEventListener("change", build);
+        for (const id of ["n", "mode", "entrance", "rotation", "exit", "final", "scale", "anchors", "seed"]) $(id).addEventListener("change", build);
         $("reduced").addEventListener("change", () => s.enter(1));
         $("replay").onclick = () => { paused = false; s.enter(1); };
         $("next").onclick = () => { paused = false; s.onNext(); };
