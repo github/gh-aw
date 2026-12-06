@@ -76,6 +76,19 @@ test("unchanged tips become eligible only after a continuous fifteen-day observa
   assert.equal(result.ready[0].since, start);
 });
 
+test("operator observation periods honor their threshold and zero allows an initial observation", () => {
+  const state = prior(now - 3 * DAY);
+  assert.equal(observe([candidate], state, now - 1, 3).ready.length, 0);
+  assert.equal(observe([candidate], state, now, 3).ready.length, 1);
+  assert.equal(observe([candidate], null, now, 3).ready.length, 0);
+  const initial = observe([candidate], null, now, 0);
+  assert.equal(initial.ready[0].name, candidate.name);
+  assert.equal(initial.branches.get(candidate.name).firstObservedAt, now);
+  const changed = { ...candidate, sha: "c".repeat(40) };
+  assert.equal(observe([changed], state, now, 0).ready[0].sha, changed.sha);
+  for (const days of [-1, 1.5, NaN, Number.MAX_SAFE_INTEGER]) assert.throws(() => observe([candidate], null, now, days), /nonnegative integer/);
+});
+
 test("tip changes, PR transitions, missing observations and disappeared branches reset the timer", () => {
   const state = prior(now - 20 * DAY);
   for (const changed of [

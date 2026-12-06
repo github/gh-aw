@@ -2,7 +2,8 @@
 name: Copilot Maintenance
 
 # Merged tips are eligible after seven days. Other branches require 15 days of
-# unchanged observations; missing observations or a gap over three days reset the timer.
+# unchanged observations by default; operators can override this on manual runs.
+# Missing observations or a gap over three days reset the timer.
 on:
   schedule:
     - cron: "0 2 * * *"  # Daily at 2:00 AM UTC
@@ -18,6 +19,11 @@ on:
         required: false
         type: number
         default: 100
+      observation_days:
+        description: 'Days unchanged before deletion (0 skips the waiting period)'
+        required: false
+        type: number
+        default: 15
 
 permissions:
   actions: read
@@ -91,6 +97,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MAX_BRANCHES: ${{ github.event.inputs.max_branches || '100' }}
+          BRANCH_GC_OBSERVATION_DAYS: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs != null && format('{0}', github.event.inputs.observation_days) || '15' }}
           BRANCH_GC_DEFAULT_CHECKOUT: ${{ github.workspace }}/.branch-gc-default
           BRANCH_GC_STATE_FILE: ${{ runner.temp }}/branch-gc/observations.json
           EVENT_NAME: ${{ github.event_name }}

@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
-const { DAY, loadPriorObservations, observe, writeObservations } = require("./branch-gc-observations.cjs");
+const { DAY, DEFAULT_OBSERVATION_DAYS, loadPriorObservations, observe, writeObservations } = require("./branch-gc-observations.cjs");
 
 const BRANCH_FIELDS = `
   name
@@ -239,11 +239,10 @@ function classify(branch, defaultBranch, open, repository, now, roots) {
   const notBefore = Math.max(0, ...associated.nodes.map(pr => Date.parse(pr.state === "MERGED" ? pr.mergedAt : pr.closedAt) || 0));
   const prs = associated.nodes.filter(pr => pr.headRefName === branch.name && pr.headRepository?.nameWithOwner === repository);
   if (prs.some(pr => pr.state === "OPEN")) return null;
-  const merged = prs
-    .filter(pr => pr.state === "MERGED" && pr.headRefOid === sha)
-    .map(pr => ({ reason: "merged", since: Math.max(commitTime, Date.parse(pr.mergedAt)), pr: pr.number }))
-    .filter(candidate => now - candidate.since >= 7 * DAY);
-  if (merged.length) return { ...merged.sort((a, b) => a.since - b.since)[0], name: branch.name, sha, fingerprint };
+  const merged = prs.filter(pr => pr.state === "MERGED" && pr.headRefOid === sha).map(pr => ({ reason: "merged", since: Math.max(commitTime, Date.parse(pr.mergedAt)), pr: pr.number }));
+  const eligibleMerged = merged.filter(candidate => now - candidate.since >= 7 * DAY);
+  if (eligibleMerged.length) return { ...eligibleMerged.sort((a, b) => a.since - b.since)[0], name: branch.name, sha, fingerprint };
+  if (merged.length) return null;
   const closed = prs.filter(pr => pr.state === "CLOSED").sort((a, b) => Date.parse(b.closedAt) - Date.parse(a.closedAt) || a.number - b.number);
   if (closed.length) return { name: branch.name, sha, reason: "closed", pr: closed[0].number, fingerprint, notBefore };
   return { name: branch.name, sha, reason: prs.length ? "other" : "no PR", fingerprint, notBefore };
@@ -293,6 +292,8 @@ function main(args = process.argv.slice(2), env = process.env, overrides = {}) {
     console.log("Usage: delete-old-copilot-branches.sh [--delete] [--scheduled]");
     console.log("Preview by default. Collect merged branches after 7 days and other unchanged branches after 15 days of observations.");
     console.log("Open PR branches, configured state branches, and deletion-protected branches are excluded. MAX_BRANCHES defaults to 100.");
+    console.log("For manual runs, BRANCH_GC_OBSERVATION_DAYS overrides 15; 0 skips the waiting period and can delete newly created or changed branches.");
+    console.log("The seven-day minimum for matching merged tips is unchanged.");
     console.log("Missing or observations older than 3 days restart the timer; invalid snapshots stop cleanup. Protection checks are limited per run.");
     return;
   }
@@ -303,6 +304,14 @@ function main(args = process.argv.slice(2), env = process.env, overrides = {}) {
   const [owner, repo] = repository.split("/");
   const max = Number(env.MAX_BRANCHES || "100");
   if (!Number.isSafeInteger(max) || max < 1 || max > 1000) throw new Error("MAX_BRANCHES must be an integer between 1 and 1000");
+  const observationInput = env.BRANCH_GC_OBSERVATION_DAYS || String(DEFAULT_OBSERVATION_DAYS);
+  const observationDays = Number(observationInput);
+  if (!/^\d+$/.test(observationInput) || !Number.isSafeInteger(observationDays) || !Number.isSafeInteger(observationDays * DAY)) {
+    throw new Error("BRANCH_GC_OBSERVATION_DAYS must be a nonnegative integer representable in milliseconds");
+  }
+  if ((args.includes("--scheduled") || env.GITHUB_EVENT_NAME === "schedule") && observationDays !== DEFAULT_OBSERVATION_DAYS) {
+    throw new Error("Scheduled cleanup must use the default 15-day observation period");
+  }
   const deleting = args.includes("--delete");
   if (deleting && !env.BRANCH_GC_STATE_FILE) throw new Error("BRANCH_GC_STATE_FILE is required when deleting branches");
   if (env.GITHUB_ACTIONS === "true" && (!env.BRANCH_GC_STATE_FILE || !/^[1-9]\d*$/.test(env.GITHUB_RUN_ID || ""))) {
@@ -320,7 +329,10 @@ function main(args = process.argv.slice(2), env = process.env, overrides = {}) {
   const now = Date.now();
   const classified = branches.map(branch => classify(branch, defaultBranch, open, repository, now, roots)).filter(Boolean);
   const previous = services.loadPriorObservations({ repository, defaultBranch, now, api: githubApi });
-  const observations = observe(classified, previous, now);
+  if (observationDays !== DEFAULT_OBSERVATION_DAYS) {
+    console.warn(`Operator override: ${observationDays} observation days.${observationDays === 0 ? " Newly created or changed branches may be collected immediately." : ""}`);
+  }
+  const observations = observe(classified, previous, now, observationDays);
   const state = { repository, defaultBranch, runId: env.GITHUB_RUN_ID, observedAt: now, branches: observations.branches };
   if (env.BRANCH_GC_STATE_FILE) writeObservations(env.BRANCH_GC_STATE_FILE, state, env.GITHUB_OUTPUT);
   const candidates = orderCandidates([...classified.filter(candidate => candidate.reason === "merged"), ...observations.ready], now);

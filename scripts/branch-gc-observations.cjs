@@ -5,7 +5,7 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 
 const DAY = 24 * 60 * 60 * 1000;
-const INACTIVITY = 15 * DAY;
+const DEFAULT_OBSERVATION_DAYS = 15;
 const MAX_OBSERVATION_GAP = 3 * DAY;
 const ARTIFACT_NAME = "gh-aw-branch-gc-observations-v1";
 const WORKFLOW_PATH = ".github/workflows/copilot-maintenance.yml";
@@ -148,7 +148,10 @@ function loadPriorObservations({ repository, defaultBranch, now, api, download =
   return previous;
 }
 
-function observe(candidates, previous, now) {
+function observe(candidates, previous, now, observationDays = DEFAULT_OBSERVATION_DAYS) {
+  if (!Number.isSafeInteger(observationDays) || observationDays < 0 || !Number.isSafeInteger(observationDays * DAY)) {
+    throw new Error("Observation days must be a nonnegative integer representable in milliseconds");
+  }
   if (previous && (previous.observedAt > now || now - previous.observedAt > MAX_OBSERVATION_GAP)) {
     throw new Error("Previous branch observations are outside the allowed observation interval");
   }
@@ -165,7 +168,7 @@ function observe(candidates, previous, now) {
       firstObservedAt: unchanged ? prior.firstObservedAt : now,
     };
     branches.set(entry.name, entry);
-    if (unchanged && now - entry.firstObservedAt >= INACTIVITY) {
+    if (observationDays === 0 || (unchanged && now - entry.firstObservedAt >= observationDays * DAY)) {
       ready.push({ ...candidate, since: entry.firstObservedAt });
     }
   }
@@ -194,4 +197,4 @@ function writeObservations(file, { repository, defaultBranch, runId, observedAt,
   if (outputFile) fs.appendFileSync(outputFile, "observations_written=true\n");
 }
 
-module.exports = { ARTIFACT_NAME, DAY, INACTIVITY, MAX_OBSERVATION_GAP, loadPriorObservations, observe, parseState, writeObservations };
+module.exports = { ARTIFACT_NAME, DAY, DEFAULT_OBSERVATION_DAYS, MAX_OBSERVATION_GAP, loadPriorObservations, observe, parseState, writeObservations };

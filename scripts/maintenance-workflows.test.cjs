@@ -134,7 +134,7 @@ const eligible = (item, open = new Set()) => classify(item, "main", open, "githu
 
 test("classifies all branches while preserving open PRs, state roots and incomplete histories", () => {
   assert.equal(eligible(branch("docs/merged", "MERGED", 7)).reason, "merged");
-  assert.equal(eligible(branch("docs/recent-merge", "MERGED", 6)).reason, "other");
+  assert.equal(eligible(branch("docs/recent-merge", "MERGED", 6)), null);
   assert.equal(eligible(branch("docs/new-commit", "MERGED", 40, "b".repeat(40))).reason, "other");
   assert.equal(eligible(branch("copilot/closed", "CLOSED", 1)).reason, "closed");
   assert.equal(eligible(branch("copilot/no-pr", null, 1)).reason, "no PR");
@@ -226,6 +226,61 @@ test("the first run only deletes previously merged tips and starts observing oth
   );
 });
 
+test("manual observation override can collect without prior observations while retaining safety exclusions", t => {
+  const branches = [
+    branch("human/closed", "CLOSED", 1),
+    branch("human/no-pr", null, 0),
+    branch("human/recent-merge", "MERGED", 1),
+    branch("main", "CLOSED", 1),
+    branch("work-queue", null, 100),
+    branch("memory/state", null, 100),
+    branch("docs/open", "OPEN", 1),
+    branch("docs/protected", "CLOSED", 1),
+    branch("docs/newly-open", "CLOSED", 1),
+    branch("docs/newly-protected", "CLOSED", 1),
+    branch("docs/changed", "CLOSED", 1),
+  ];
+  const changed = branch("docs/changed", "CLOSED", 1);
+  changed.target.oid = "b".repeat(40);
+  const fixture = servicesFor(branches, {
+    protected: ["docs/protected"],
+    newlyOpen: ["docs/newly-open"],
+    newlyProtected: ["docs/newly-protected"],
+    changed: { "docs/changed": changed },
+  });
+  const env = stateEnv(t, { BRANCH_GC_OBSERVATION_DAYS: "0", GITHUB_EVENT_NAME: "workflow_dispatch" });
+  main(["--delete"], env, fixture.services);
+  assert.deepEqual(fixture.deleted, ["human/closed", "human/no-pr"]);
+
+  const capped = servicesFor(branches.slice(0, 2));
+  main(["--delete"], stateEnv(t, { BRANCH_GC_OBSERVATION_DAYS: "0", MAX_BRANCHES: "1" }), capped.services);
+  assert.deepEqual(capped.deleted, ["human/closed"]);
+});
+
+test("manual nonzero observation overrides require the specified period", t => {
+  const branches = [branch("human/closed", "CLOSED", 30)];
+  const before = servicesFor(branches, { priorAgeDays: 2 });
+  main(["--delete"], stateEnv(t, { BRANCH_GC_OBSERVATION_DAYS: "3" }), before.services);
+  assert.deepEqual(before.deleted, []);
+  const ready = servicesFor(branches, { priorAgeDays: 3 });
+  main(["--delete"], stateEnv(t, { BRANCH_GC_OBSERVATION_DAYS: "3" }), ready.services);
+  assert.deepEqual(ready.deleted, ["human/closed"]);
+});
+
+test("scheduled cleanup cannot override the default observation period", t => {
+  const branches = [branch("human/closed", "CLOSED", 30)];
+  const fixture = servicesFor(branches, { priorAgeDays: 3 });
+  main(["--delete"], stateEnv(t, { GITHUB_EVENT_NAME: "schedule" }), fixture.services);
+  assert.deepEqual(fixture.deleted, []);
+  for (const [args, event] of [
+    [["--scheduled"], "workflow_dispatch"],
+    [[], "schedule"],
+  ]) {
+    assert.throws(() => main(args, stateEnv(t, { GITHUB_EVENT_NAME: event, BRANCH_GC_OBSERVATION_DAYS: "0" }), fixture.services), /Scheduled cleanup/);
+  }
+  assert.deepEqual(fixture.deleted, []);
+});
+
 test("a newly closed PR cannot inherit an older no-PR observation", t => {
   const closed = branch("human/topic", "CLOSED", 1);
   const before = eligible(branch("human/topic", null, 100));
@@ -275,6 +330,15 @@ test("cleanup rejects invalid limits and surfaces API errors", t => {
   for (const limit of ["0", "-1", "3.5", "NaN", "1001"]) {
     assert.throws(() => main([], { GITHUB_REPOSITORY: "github/gh-aw", MAX_BRANCHES: limit }, fixture.services), /MAX_BRANCHES/);
   }
+  for (const days of ["-1", "3.5", "NaN", "1e2", " ", "9007199254740991"]) {
+    assert.throws(() => main([], { GITHUB_REPOSITORY: "github/gh-aw", BRANCH_GC_OBSERVATION_DAYS: days }, fixture.services), /BRANCH_GC_OBSERVATION_DAYS/);
+  }
+  const corrupt = servicesFor([branch("human/closed", "CLOSED", 1)]);
+  corrupt.services.loadPriorObservations = () => {
+    throw new Error("invalid observations");
+  };
+  assert.throws(() => main(["--delete"], stateEnv(t, { BRANCH_GC_OBSERVATION_DAYS: "0" }), corrupt.services), /invalid observations/);
+  assert.deepEqual(corrupt.deleted, []);
   fixture.services.inventory = () => {
     throw new Error("API failed");
   };
@@ -425,6 +489,7 @@ test("conditional deletion refuses a branch that moved after inspection", t => {
 
 test("maintenance workflow persists observations and applies the same policy on schedule", () => {
   assert.match(maintenance, /default: 100/);
+  assert.match(maintenance, /observation_days:\n(?:[^\n]*\n){3}\s*default: 15/);
   assert.match(maintenance, /actions: read/);
   assert.match(maintenance, /pull-requests: read/);
   assert.match(maintenance, /github.run_attempt == 1/);
@@ -432,6 +497,7 @@ test("maintenance workflow persists observations and applies the same policy on 
   assert.match(maintenance, /name: Save branch observations[\s\S]*?observations_written == 'true'/);
   const collection = step(maintenance, "Collect branches");
   assert.match(collection.section, /BRANCH_GC_STATE_FILE:/);
+  assert.match(collection.section, /BRANCH_GC_OBSERVATION_DAYS: \$\{\{ github\.event_name == 'workflow_dispatch' && github\.event\.inputs != null && format\('\{0\}', github\.event\.inputs\.observation_days\) \|\| '15' \}\}/);
   assert.match(collection.run, /"\$EVENT_NAME" == "schedule" \|\| "\$DELETE_BRANCHES" == "true"/);
   assert.match(collection.run, /--delete/);
   assert.doesNotMatch(collection.run, /--scheduled/);
