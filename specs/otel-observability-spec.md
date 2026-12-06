@@ -22,7 +22,7 @@ editors:
 
 ## Abstract
 
-This specification defines the compatibility-first OpenTelemetry observability contract for GitHub Agentic Workflows (`gh-aw`). It specifies the existing `observability.otlp` configuration surface, OTLP export behavior, trace-context compatibility variables, resource identity, built-in span attributes, local telemetry mirrors, security controls, and conformance obligations. Version 0.4.0 preserves the contract already used by workflows, dashboards, and artifacts, and treats additional OpenTelemetry alignment as additive evolution rather than a replacement standard.
+This specification defines the compatibility-first OpenTelemetry observability contract for GitHub Agentic Workflows (`gh-aw`). It specifies the existing `observability.otlp` configuration surface, OTLP export behavior, trace-context compatibility variables, resource identity, built-in span attributes, local telemetry mirrors, security controls, and conformance obligations. The v0.4.0 compatibility baseline preserves the contract already used by workflows, dashboards, and artifacts, and treats additional OpenTelemetry alignment as additive evolution rather than a replacement standard.
 
 ## Status of This Document
 
@@ -32,7 +32,7 @@ Version 0.10.0 adds additive model-selection provenance and routing-learning att
 
 Sections explicitly marked **Informative** are non-normative. All other sections are normative unless stated otherwise.
 
-Implementation mapping, validation requirements, and compatibility test expectations are defined in this specification so version 0.7.0 has one authoritative contract.
+Implementation mapping, validation requirements, and compatibility test expectations are defined in this version 0.10.0 specification as one authoritative contract.
 
 Implementations claiming conformance MUST identify the version and conformance classes they implement. A conformance claim for version 0.10.0 is a compatibility claim: it MUST preserve externally observable behavior documented by this specification unless a later specification explicitly defines a migration period and compatibility alias.
 
@@ -272,7 +272,7 @@ The policy applies to required exporter setup values, not to ordinary telemetry 
 
 ### 5.6 Reserved Extension Fields
 
-`mode`, `signals`, and `capture-content` are reserved extension fields. They are not part of the Level 1 or Level 2 compatibility contract in version 0.4.0.
+`mode`, `signals`, and `capture-content` are reserved extension fields. They are not part of the Level 1 or Level 2 compatibility contract established by the v0.4.0 baseline.
 
 If an implementation adds `mode`, it SHOULD accept `collector`, `direct`, and `auto`, and direct export MUST remain available for existing workflows.
 
@@ -487,7 +487,7 @@ Across GitHub Actions steps and jobs, the stable gh-aw carriers are `GITHUB_AW_O
 
 The implementation SHOULD emit `TRACEPARENT` where child tools can consume W3C Trace Context. It MAY also emit `TRACESTATE` when non-empty and `BAGGAGE` when non-empty.
 
-When both gh-aw carriers and W3C carriers are present, they MUST describe the same active trace context. New W3C carriers MUST NOT replace or suppress the gh-aw carriers in version 0.4.0.
+When both gh-aw carriers and W3C carriers are present, they MUST describe the same active trace context. New W3C carriers MUST NOT replace or suppress the gh-aw carriers under the v0.4.0 compatibility baseline.
 
 ### 7.3 Workflow Root Context
 
@@ -1276,7 +1276,7 @@ The following items track coverage and possible future requirements; they do not
 
 ### Sync Notes
 
-Sections 15.2 and 16.1/16.6 define the privacy and delivery contracts; §17.1.A maps existing implementation tests, while §17.1.2 distinguishes current coverage from tracked follow-ups. Changes to content capture, redaction, mirrors, exporter retries, fan-out, or shutdown behavior MUST update the corresponding test mapping. Revalidate the shipped compatibility contract with `make validate-otel-contract`.
+Sections 15.2 and 16.1/16.6 define the privacy and delivery contracts; §17.1.A maps existing implementation tests, while §17.1.2 distinguishes current coverage from tracked follow-ups. Changes to content capture, redaction, mirrors, exporter retries, fan-out, or shutdown behavior MUST update the corresponding test mapping. Revalidate the shipped compatibility contract with `make validate-otel-contract`. The 2026-12-06 v0.10.0 version-reference sync was checked with this target and passed.
 
 ---
 
@@ -1385,7 +1385,7 @@ Level 3 extension tests MUST prove that the extension is additive. They MUST NOT
 
 ### 17.3 Implementation Map
 
-The following implementation areas are authoritative for version 0.4.0 compatibility:
+The following implementation areas are authoritative for the v0.4.0 compatibility baseline:
 
 | Contract area | Implementation and tests |
 |---|---|

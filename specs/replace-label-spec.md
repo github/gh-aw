@@ -79,7 +79,7 @@ This specification does NOT cover:
 
 The `replace-label` type is designed to satisfy the following goals:
 
-1. **Reduced race window**: Remove and add operations MUST execute in a single GitHub API round-trip to eliminate the observable intermediate state compared to two separate requests.
+1. **Reduced race window**: The implementation MUST use targeted GraphQL removal and addition mutations rather than a full-label-set write, preserving unrelated labels added after the state read. Both changes are handled in one invocation rather than through separate `remove-labels` and `add-labels` safe-output requests, which is intended to reduce the race window. The mutations are separate and non-transactional, so partial state remains observable between them and one mutation may succeed before the other fails.
 2. **Idempotency on missing source label**: If the label to be removed is not present on the target item, the operation MUST still add the new label and succeed, rather than failing.
 3. **Least privilege**: Allowlist-based configuration MUST constrain which labels agents may add or remove, limiting the blast radius of a misbehaving agent.
 4. **Pre-existing labels**: Labels referenced in `label_to_add` MUST already exist in the repository; the implementation resolves repository label IDs before attempting a mutation and MUST return a hard error when a label is missing.
@@ -379,7 +379,7 @@ Immediately before writing, the implementation re-reads the target's current sta
 
 **RL-034**: When `label_to_remove` is not currently attached to the target item, the implementation MUST proceed with the operation, issue no removal mutation, and add `label_to_add`. The operation MUST NOT fail in this case (see §1.3, Design Goal 2).
 
-### 5.8 Stage 8: REST Label Update
+### 5.8 Stage 8: GraphQL Label Update
 
 **RL-036**: The implementation MUST execute label changes with targeted GraphQL `removeLabelsFromLabelable` and `addLabelsToLabelable` mutations using the target's node ID and the IDs of only the requested labels. It MUST NOT use `issues.setLabels` or another full-label-set write.
 
@@ -480,13 +480,15 @@ A partial-success condition arises when the GraphQL response does not confirm th
 
 ## 8. Security Considerations
 
+**Safeguard:** The add and remove GraphQL mutations are separate and non-transactional (RL-043, RL-046). The race-window reduction described in §1.3 does not provide an atomic transition: one mutation may take effect before the other fails, leaving a partial update.
+
 ### 8.1 Label Allowlist Enforcement
 
 Label allowlists and blocklists are the primary mechanism preventing AI agents from performing unintended or malicious label transitions. For example, a `blocked: ["~*"]` pattern would prohibit any label whose name begins with `~`, while `blocked: ["*[bot]"]` would prohibit adding bot-created labels.
 
 **RL-049**: Allowlist and blocklist evaluation MUST be performed server-side (in the JavaScript handler executing within GitHub Actions), not by the AI agent. Agents MUST NOT be trusted to self-enforce label restrictions.
 
-**RL-049a**: A conforming implementation MUST re-check `label_to_add` against the current server-side allowlist and blocklist state immediately before invoking `PUT /repos/{owner}/{repo}/issues/{issue_number}/labels`. If the label is blocked or no longer allowed at that point, the implementation MUST reject the message without calling the write API.
+**RL-049a**: A conforming implementation MUST re-check `label_to_add` against the current server-side allowlist and blocklist state immediately before executing the GraphQL label mutations. If the label is blocked or no longer allowed at that point, the implementation MUST reject the message without calling a mutation.
 
 ### 8.2 Cross-Repository Restrictions
 
@@ -524,7 +526,7 @@ The staged-mode preview SHOULD identify the `label_to_add` value that would be r
 
 ### 8.7 Sync Notes
 
-Review changes to the REST failure and retry semantics in [Section 7](#7-error-handling) against the shared [delivery and adoption contract](safe-output-lifecycle.md). Provider failures, including `404`, MUST NOT establish rejection or deletion without supporting evidence.
+Review changes to the GraphQL mutation failure and retry semantics in [Section 7](#7-error-handling) against the shared [delivery and adoption contract](safe-output-lifecycle.md). Provider failures, including `404`, MUST NOT establish rejection or deletion without supporting evidence.
 
 ---
 
@@ -908,6 +910,8 @@ The message is skipped. The workflow run is not marked as failed.
 - Updated the interface, error handling, compliance requirements, and examples to match targeted mutations.
 
 ### Version 1.0.1 (Revision) — 2026-06-22
+
+This historical REST revision was superseded by the targeted GraphQL mutations in version 1.0.3.
 
 - Replaced GraphQL mutation (Stage 8) with a single REST `PUT /repos/{owner}/{repo}/issues/{issue_number}/labels` call (`setLabels`), achieving true atomicity: either the entire label set update succeeds or fails with no partial-success scenario.
 - Removed Stage 7 label-resolution step (no longer requires node-ID lookup); replaced with label-set computation from the already-fetched issue state.
