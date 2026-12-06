@@ -22258,70 +22258,110 @@
     });
   }
 
-  // Agentic SBOM: gh aw compile --sbom writes a lock-bound CycloneDX 1.7 workflow SBOM of declared components (unresolved
-  // ones stay marked); a full single-run gh aw audit exports a native ACS Inspect AgBOM of runtime components and usage,
-  // linked to the historical SBOM by BOM-Link and checked against the UAS checkpoint (integrity only); both supply NIST SSDF evidence
+  // SBOM and AgBOM: gh aw compile --sbom writes a lock-bound CycloneDX 1.7 workflow SBOM of what each lock revision declares
+  // (unresolved parts stay marked); a full single-run gh aw audit exports a native ACS Inspect AgBOM of what one run used,
+  // linked by BOM-Link to the SBOM of the lock that ran (never HEAD) after a UAS checkpoint check (integrity only); SSDF evidence
   {
     resetIndex();
     let g = "";
     const B = "#79c0ff",
-      O = "#ffa657";
-    const card = (x, y, w, ht, s, k, title, c = B) =>
-      `<g data-s="${s}" style="--hc:${c}"><rect class="card" x="${x}" y="${y}" width="${w}" height="${ht}" rx="16" style="stroke:${c};stroke-width:2"/><text class="k" x="${x + 24}" y="${y + 38}" style="fill:${c}">${k}</text><text class="t" x="${x + 24}" y="${y + 76}">${xEsc(title)}</text>`;
-    // compile: one workflow, two companions
-    g += card(0, 40, 360, 370, 0, "compile · opt-in", "gh aw compile --sbom");
-    ["workflow.md", "→ scan.lock.yml", "→ scan.lock.cdx.json", "", "CycloneDX 1.7", "same inputs, same bytes"].forEach((l, j) => (g += `<text class="m" x="24" y="${156 + j * 34}"${j === 2 ? ` style="fill:${B}"` : ""}>${xEsc(l)}</text>`));
+      O = "#ffa657",
+      G = "#656c76",
+      LAST = 4,
+      RY = 70;
+    // lock history rail: r1, r2 (compiled with --sbom), the audited run, r3 = HEAD
+    g += `<text class="k" x="0" y="20" style="fill:#9198a1">scan.lock.yml history</text>`;
+    g += `<path class="ln" d="M0 ${RY} H1680" style="stroke:#3d444d"/><text x="1700" y="${RY + 6}" text-anchor="end">time →</text>`;
+    g += `<g data-s="0"><circle cx="110" cy="${RY}" r="10" fill="${G}"/><text x="110" y="${RY + 36}" text-anchor="middle">r1</text></g>`;
+    g += `<g data-s="0" style="--hc:${B}"><circle cx="430" cy="${RY}" r="13" fill="#0d1117" stroke="${B}" stroke-width="4"/><text class="m" x="430" y="${RY + 36}" text-anchor="middle" style="fill:${B}">r2 · compiled --sbom</text><path class="ln" d="M430 ${RY + 46} V140" style="stroke:${B}"/></g>`;
+    g += `<g class="x" data-s="2" style="--hc:${B}"><rect x="690" y="${RY - 11}" width="22" height="22" rx="3" transform="rotate(45 701 ${RY})" fill="${B}"/><text class="m" x="700" y="${RY + 36}" text-anchor="middle">run on r2</text></g>`;
+    g += `<g class="x" data-s="2" style="--hc:${O}"><circle cx="1000" cy="${RY}" r="10" fill="${G}"/><path d="M986 ${RY - 14} l28 28 M1014 ${RY - 14} l-28 28" stroke="${O}" stroke-width="4"/><text x="1000" y="${RY - 26}" text-anchor="middle">r3 · HEAD · current checkout</text><text x="1000" y="${RY + 36}" text-anchor="middle" style="fill:${O}">✗ audit never reads HEAD</text></g>`;
+    // BOM-Link from the run AgBOM back to the SBOM of the lock that ran
+    g += `<path class="ln asb-lk x" data-s="2" pathLength="1" d="M1420 138 C1420 40 900 -40 446 ${RY - 8}" style="stroke:${B};--hc:${B}"/>`;
+    g += `<text class="m x" data-s="2" x="1150" y="4" text-anchor="middle" style="fill:${B};--hc:${B}">sbom_ref · BOM-Link, when history is recoverable</text>`;
+    // workflow SBOM of r2: one cell per declared component
+    g += `<g data-s="0" style="--hc:${B}"><rect class="card" x="0" y="140" width="1080" height="470" rx="16" style="stroke:${B};stroke-width:2"/><text class="k" x="24" y="178" style="fill:${B}">workflow SBOM · CycloneDX 1.7 · declared</text><text class="t" x="24" y="214">scan.lock.cdx.json</text><text class="m" x="1056" y="178" text-anchor="end" style="fill:${B}">✓ bound to r2 lock SHA-256</text></g>`;
+    const ROWS = [
+      ["actions", 4, -1, "not in AgBOM"],
+      ["containers", 3, -2, "1 gateway digest observed"],
+      ["engine", 1, -2, "version observed"],
+      ["MCP servers", 2, 2, "2 used"],
+      ["MCP tools", 12, 3, "3 of 12 used"],
+      ["skills", 2, 1, "1 used · partial"],
+      ["unresolved", 2, 0, ""],
+    ];
+    ROWS.forEach(([kind, n, used, note], i) => {
+      const y = 246 + i * 46,
+        un = kind === "unresolved",
+        c = un ? O : B;
+      let cells = "",
+        fill = "";
+      for (let j = 0; j < n; j++) {
+        const x = 200 + j * 44;
+        cells += un
+          ? `<rect x="${x}" y="${y}" width="32" height="32" rx="6" fill="none" stroke="${O}" stroke-width="2" stroke-dasharray="5 4"/><text x="${x + 16}" y="${y + 23}" text-anchor="middle" style="fill:${O};font-weight:700">?</text>`
+          : `<rect x="${x}" y="${y}" width="32" height="32" rx="6" fill="none" stroke="${B}" stroke-width="2"/>`;
+        if (j < used) fill += `<rect x="${x + 5}" y="${y + 5}" width="22" height="22" rx="3" fill="${B}"/>`;
+        else if (used === -2 && j === 0) fill += `<circle cx="${x + 16}" cy="${y + 16}" r="8" fill="none" stroke="${B}" stroke-width="3"/>`;
+        else if (used === -1) fill += `<rect x="${x}" y="${y}" width="32" height="32" rx="6" fill="#0d1117" stroke="${G}" stroke-width="2"/><path d="M${x + 8} ${y + 16} H${x + 24}" stroke="${G}" stroke-width="2"/>`;
+      }
+      const s = un ? 1 : 0;
+      g += `<g${un ? ` class="x"` : ""} data-s="${s}" style="--hc:${c}"><text class="m" x="24" y="${y + 23}" style="fill:${c}">${kind}</text>${cells}</g>`;
+      if (un) g += `<text class="m x" data-s="1" x="1056" y="${y + 23}" text-anchor="end" style="fill:${O};--hc:${O}">kept explicit, never guessed</text>`;
+      else {
+        g += `<text class="x" data-s="0" data-e="3" x="1056" y="${y + 23}" text-anchor="end">${n} declared</text>`;
+        if (fill) g += `<g class="x" data-s="3" style="--hc:${B}">${fill}</g>`;
+        g += `<text class="${used === 3 && n === 12 ? "t" : used < 0 ? "" : "m"} x" data-s="3" x="1056" y="${y + 24}" text-anchor="end"${used !== -1 ? ` style="fill:${B}"` : ""}>${note}</text>`;
+      }
+    });
+    g += `<text x="24" y="594" class="x" data-s="3"><tspan style="fill:${B}">■</tspan> used (x-gh-aw.usage)  <tspan style="fill:${B}">○</tspan> runtime observation  □ no use observed, not proof of absence</text>`;
+    g += `<text class="k" x="1056" y="214" text-anchor="end" style="fill:#9198a1">illustrative components</text>`;
+    // run AgBOM: native ACS Inspect JSON, not CycloneDX
+    g += `<g class="x" data-s="2" style="--hc:${B}"><rect class="card" x="1140" y="140" width="560" height="470" rx="16" style="stroke:${B};stroke-width:2"/><text class="k" x="1164" y="178" style="fill:${B}">run AgBOM · ACS Inspect</text><text class="t" x="1164" y="214">run.obom.agbom.json</text>`;
+    [
+      ["gh aw audit <run>", ""],
+      ["full single-run audit", ""],
+      ["sbom_ref → r2 SBOM", B],
+      ["lock_sha256 ✓ r2", B],
+    ].forEach(([l, c], j) => (g += `<text class="m" x="1164" y="${266 + j * 38}"${c ? ` style="fill:${c}"` : ""}>${xEsc(l)}</text>`));
     g += `</g>`;
-    // workflow SBOM: what the lock declares
-    g += card(440, 20, 620, 410, 1, "workflow SBOM · declared", "scan.lock.cdx.json") + `</g>`;
-    g += `<g class="x" data-s="3" style="--hc:${B}"><text class="m" x="1036" y="96" text-anchor="end" style="fill:${B}">✓ lock SHA-256 · body hash</text></g>`;
-    [
-      [1, "action", "actions/checkout · pinned SHA"],
-      [1, "container", "MCP gateway · image digest"],
-      [2, "engine", "agent CLI · version"],
-      [2, "skill", "imported skill · ref"],
-      [2, "MCP server", "github · toolsets"],
-      [3, "compiler", "gh-aw · version"],
-    ].forEach(([s, kind, v], j) => {
-      g += `<g class="x" data-s="${s}" style="--hc:${B}"><text class="m" x="464" y="${136 + j * 38}" style="fill:${B}">${kind}</text><text class="m" x="640" y="${136 + j * 38}">${xEsc(v)}</text></g>`;
-    });
-    g += `<g class="x" data-s="4" style="--hc:${O}"><rect x="456" y="${136 + 6 * 38 - 26}" width="588" height="44" rx="10" fill="${O}14" stroke="${O}" stroke-width="2" stroke-dasharray="8 6"/><text class="m" x="464" y="${136 + 6 * 38}" style="fill:${O}">? unresolved</text><text class="m" x="640" y="${136 + 6 * 38}">${xEsc("${{ inputs.ref }} · transitive deps")}</text></g>`;
-    g += `<g class="x" data-s="4" style="--hc:${O}"><text x="464" y="${136 + 7 * 38}" style="fill:${O}">marked incomplete, never guessed</text></g>`;
-    // run AgBOM: what one audited run actually used, in native ACS Inspect JSON (not CycloneDX)
-    g += card(1140, 20, 560, 410, 5, "run AgBOM · ACS Inspect · used", "run.obom.agbom.json");
-    [
-      ["engine", "version seen"],
-      ["MCP tools", "declared · used"],
-      ["inference", "endpoint · model alias"],
-      ["containers", "digests seen"],
-    ].forEach(([kind, v], j) => (g += `<text class="m" x="1164" y="${136 + j * 38}" style="fill:${B}">${kind}</text><text class="m" x="1334" y="${136 + j * 38}">${v}</text>`));
-    g += `<text x="1164" y="${136 + 4 * 38}">UAS checkpoint: integrity, not identity</text></g>`;
-    g += `<g class="x" data-s="6" style="--hc:${B}"><text class="m" x="1164" y="${136 + 6 * 38}" style="fill:${B}">sbom_ref BOM-Link → SBOM</text><text x="1164" y="${136 + 7 * 38}">historical lock that ran, if recoverable</text></g>`;
-    g += `<path class="ln" data-s="1" data-p="1" data-c="${B}" d="M360 225 H440" style="stroke:${B}"/>`;
-    g += `<path class="ln" data-s="5" data-p="5" data-c="${B}" d="M1060 150 H1140" style="stroke:${B}"/>`;
-    g += `<text x="1100" y="136" text-anchor="middle" data-s="5" class="x">run</text>`;
-    g += `<path class="ln dash" data-s="6" data-p="6" data-c="${B}" d="M1140 360 H1060" style="stroke:${B}"/>`;
-    // NIST SSDF tasks these files give evidence for
-    g += `<g data-s="7" style="--hc:${B}"><text class="k" x="0" y="470" style="fill:${B}">NIST SSDF · SP 800-218 · what these files evidence</text></g>`;
-    [
-      [7, "PS.3.2 · evidence", "Component provenance", "SBOM + AgBOM per run"],
-      [7, "PO.3.3 · evidence", "Tools emit evidence", "compile and audit"],
-      [8, "PW.4.4 · enforced", "Stale binding check", "lock changed → regenerate"],
-      [8, "PW.4.1 · supported", "Know your components", "actions · images · MCP"],
-    ].forEach(([s, k, t, m], j) => {
-      const x = j * 430,
-        c = j === 2 ? "#4493f8" : B;
-      g += `<g class="x" data-s="${s}" style="--hc:${c}"><rect class="card" x="${x}" y="490" width="410" height="120" rx="14" style="stroke:${c};stroke-width:2"/><text class="k" x="${x + 22}" y="524" style="fill:${c}">${k}</text><text class="t" x="${x + 22}" y="562">${t}</text><text class="m" x="${x + 22}" y="594">${xEsc(m)}</text></g>`;
-    });
-    g += `<g class="x" data-s="9" style="--hc:${O}"><rect x="0" y="630" width="1700" height="62" rx="14" fill="${O}14" stroke="${O}" stroke-width="2" stroke-dasharray="10 8"/><text class="k" x="24" y="667" style="fill:${O}">✗ gap</text><text class="m" x="120" y="668">not signed provenance · not an attestation · no ACS profile or SSDF conformance claim</text></g>`;
+    g += `<g class="x" data-s="3" style="--hc:${B}"><text class="m" x="1164" y="${266 + 4 * 38}" style="fill:${B}">x-gh-aw.usage</text><path class="ln" d="M1150 ${246 + 4 * 46 + 16} H1092" style="stroke:${B}"/><path d="M1092 ${246 + 4 * 46 + 8} l-12 8 12 8z" fill="${B}"/></g>`;
+    g += `<g class="x" data-s="4" style="--hc:${B}"><rect x="1160" y="476" width="520" height="114" rx="12" fill="${B}14" stroke="${B}" stroke-width="2"/><text class="k" x="1180" y="510" style="fill:${B}">UAS checkpoint ✓ verified</text><text class="m" x="1180" y="544">bytes match: integrity,</text><text class="m" x="1180" y="574">not identity or attestation</text></g>`;
+    g += `<g class="x" data-s="4" style="--hc:${O}"><rect x="0" y="634" width="1700" height="60" rx="14" fill="${O}14" stroke="${O}" stroke-width="2" stroke-dasharray="10 8"/><text class="k" x="24" y="670" style="fill:${O}">✗ limits</text><text class="m" x="150" y="671">SSDF PS.3.2 · PO.3.3 evidence · not signed provenance · no ACS profile or SSDF conformance claim</text></g>`;
     const svg = xSvg(g);
-    const stage = xStage(svg, 10, 900, 4800, k => (k === 9 ? sfx.block(true) : k === 4 ? sfx.block(false) : k <= 3 ? sfx.key(0.8) : sfx.pop(k)));
+    svg.setAttribute("role", "img");
+    const ARIA = [
+      "Illustrative lock history with revisions r1 and r2. The workflow SBOM of r2, scan.lock.cdx.json in CycloneDX 1.7, is bound to the r2 lock hash and lists one cell per declared component: 4 actions, 3 containers, 1 engine, 2 MCP servers, 12 MCP tools and 2 skills.",
+      "Two unresolved entries appear as dashed question-mark cells, kept explicit rather than guessed.",
+      "A run happens on r2, then HEAD moves to r3. A full single-run audit writes run.obom.agbom.json, a native ACS Inspect AgBOM whose sbom_ref BOM-Link points back to the r2 SBOM; HEAD is struck out because audit never reads the current checkout.",
+      "The AgBOM usage fills the cells the run used on the same grid: both MCP servers, 1 of 2 skills and only 3 of 12 MCP tools. The gateway container digest and the engine version appear as runtime observations, not usage, and actions are not tracked by the AgBOM. Unfilled cells mean no use observed, not proof of absence.",
+      "The UAS checkpoint is verified, meaning the bytes match: integrity, not identity or attestation. The inventories are SSDF PS.3.2 and PO.3.3 evidence, with no ACS profile or SSDF conformance claim.",
+    ];
+    const parts = [...svg.querySelectorAll("[data-s]")];
+    let cur = 0;
+    const show = k => {
+      cur = k;
+      parts.forEach(q => {
+        const s = +q.dataset.s,
+          e = q.dataset.e === undefined ? Infinity : +q.dataset.e;
+        q.classList.toggle("on", s <= k && k < e);
+        q.classList.toggle("now", s === k && k > 0);
+      });
+      svg.setAttribute("aria-label", ARIA.slice(0, k + 1).join(" "));
+    };
+    const step = d => {
+      const k = cur + d;
+      if (k < 0 || k > LAST) return false;
+      show(k);
+      if (d > 0) k === 1 ? sfx.block(false) : k === LAST ? sfx.block(true) : sfx.pop(k);
+      return true;
+    };
     const el = h(
       "section",
       { class: "slide asb" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "CycloneDX 1.7 SBOM · ACS AgBOM · NIST SSDF (SP 800-218)"), h("h2", {}, letters("Agentic "), letters("SBOM", "l-grad"))),
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Declared at compile · used at run · pinned to the lock that ran"), h("h2", {}, letters("SBOM and "), letters("AgBOM", "l-grad"))),
       svg,
-      h("div", { class: "xcap" }, h("b", {}, "Opt in:"), h("span", {}, "gh aw compile --sbom"), h("span", {}, "gh aw audit <run> → AgBOM"), h("span", {}, "commit .lock.cdx.json"), h("span", {}, "evidence, not conformance"))
+      h("div", { class: "xcap" }, h("b", {}, "Opt in:"), h("span", {}, "gh aw compile --sbom"), h("span", {}, "gh aw audit <run>"), h("span", {}, "CycloneDX 1.7 SBOM"), h("span", {}, "ACS Inspect AgBOM"), h("span", {}, "NIST SSDF evidence"))
     );
     slides.push({
       group: "enterprise",
@@ -22347,12 +22387,18 @@
       },
       id: "agentic-sbom",
       notes:
-        "What: Illustrative components and run. gh aw compile --sbom (opt-in) writes a deterministic CycloneDX 1.7 software bill of materials (SBOM), scan.lock.cdx.json, beside each lock file: the actions, containers, agent engine, skills, MCP servers and compiler the workflow declares, bound to the lock's SHA-256 and workflow body hash. Anything it cannot resolve stays marked incomplete. A full single-run gh aw audit then exports run.obom.agbom.json, an operational bill of materials in native OWASP Agent Control Standard (ACS) Inspect AgBOM JSON, not CycloneDX: runtime components and what the run used. It fetches the historical lock and its SBOM from the revision that ran, never the current checkout, and links them by a CycloneDX BOM-Link (sbom_ref) with SBOM and lock digests; if that history is unrecoverable, the AgBOM says so. Audit checks the Unified Agent Session (UAS) checkpoint first: verified means the bytes match, which is integrity, not authentication or attestation.\nWhy: Agentic workflows pull in more than code. NIST's Secure Software Development Framework (SSDF, SP 800-218) asks for component provenance (PS.3.2) and tool-generated evidence (PO.3.3). These files are evidence; they claim neither ACS profile nor SSDF conformance.\nWhen: Turn it on when auditors ask what your agents ran with: commit the SBOMs and keep the AgBOMs of audited runs.",
-      enter() {
-        stage.enter();
+        "What: Illustrative components and run. One lock history, one grid. gh aw compile --sbom (opt-in) writes a deterministic CycloneDX 1.7 software bill of materials (SBOM), scan.lock.cdx.json, beside the lock: one cell per declared action, container, engine, MCP server, tool and skill, bound to that lock's SHA-256, with unresolved parts kept explicit, never guessed. Later HEAD moves on. A full single-run gh aw audit then writes run.obom.agbom.json, a native ACS Inspect agentic bill of materials (AgBOM), not CycloneDX. When that history is recoverable, its sbom_ref BOM-Link and lock_sha256 point to the SBOM of the historical lock that ran, never the current checkout; if that history is gone the AgBOM says it is incomplete. Its usage marks the same grid: here only 3 of 12 declared MCP tools; the gateway digest and engine version are runtime observations, not usage, and actions are not in the AgBOM. Why: the gap between declared and used is what a reviewer trims. An empty cell means no use observed, not proof of absence, and skill and tool records are partial. Before export, audit checks the UAS checkpoint on the original session bytes: verified means digest, version and event count match, integrity, not identity or attestation; missing is unverified, invalid blocks export. When: commit the .lock.cdx.json for review, keep audit AgBOMs as NIST SSDF evidence (PS.3.2, PO.3.3); never claim signed provenance, an ACS profile or SSDF conformance.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0);
       },
-      tick(t) {
-        stage.tick(t);
+      onNext() {
+        return step(1);
+      },
+      onPrev() {
+        return step(-1);
+      },
+      still() {
+        show(LAST);
       },
       el,
     });
