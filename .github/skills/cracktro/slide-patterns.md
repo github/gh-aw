@@ -42,7 +42,8 @@ materially different visualizations.
 | "This scales to a fleet" | Dense canvas grid | `#hyperscale-agentics` `hyp`, `#aw-maintenance` `mnt` |
 | "A large reference, toured" | Data-driven catalog with lenses | `#the-grader-catalog` `gcat` |
 | "Explore it yourself" | Clickable explorer | `#for-pms` `pm`, `#continuous-web-accessibility`, `#work-queue-modeled` |
-| "Three related facets" | Static figure + fact list series | `#opentelemetry`, `#github-native-governance`, `#operator-owned-infrastructure` (`ops-visuals.js`) |
+| "Related facets" | Static figure + fact list series | `#github-native-governance`, `#operator-owned-infrastructure` (`ops-visuals.js`) |
+| "Config scope, step by step" | Boundary map with streaming packets | `#opentelemetry` `otx` |
 | "A turning-point idea" | Concept manifesto | `concept-style.md` |
 | "How to use a tool" | Guide board | `guide-style.md` |
 | "Who uses it" (customer logos) | Brand Grid | `brand-grid.md` |
@@ -107,8 +108,8 @@ const g = gen; setTimeout(() => { if (g !== gen) return; /* stamp the layer */ }
 
 ### Trace across panels
 
-- **Layout:** sources left, a rule card centre (fields: rule, severity, targets, why, fix), diagnostics right, footer cards.
-- **Mechanics:** `focus(k)` fills the rule card and draws one SVG wire (stage-sized `viewBox 0 0 1920 1080` overlay) from the source line through the rule to the diagnostic; restart a CSS animation with `classList.remove(c); void el.offsetWidth; classList.add(c)`.
+- **Layout:** two source files left and right with findings panels below them, a rule card centre; the peak bridges matching findings with one fix label each.
+- **Mechanics:** a stage-sized SVG overlay (`viewBox 0 0 1920 1080`) draws wires from each flagged source line through its rule to its finding; `tick` fires the rules in turn, `onNext` skips to the finished cascade, and `still()` draws the peak.
 - **Why:** static analysis reads as a traceable path from code to fix.
 
 ### Animated dashboard

@@ -503,18 +503,27 @@ illustrative
 
 #### Summary
 
-gh aw lint is read-only static analysis: one rule runner checks authored agentic workflows and native GitHub Actions YAML through two ASTs, and each rule carries a CTR threat ID and a severity. Findings cover expressions and secret flow, action integrity, permissions and triggers, network and sandbox, and outputs and caches. Diagnostics name file paths, never secret values. AW policy findings are errors in strict mode, external scanners such as actionlint, zizmor and poutine add depth on lock files, and agentic workflows keep adding new rules.
+gh aw lint is a dedicated, read-only linter for GitHub Actions and agentic workflows. A file can be valid YAML and still grant write-all permissions, run an action from a movable tag or echo an untrusted issue title into a shell. Rules that understand permissions, action references and untrusted expressions catch those supply-chain threats; each finding names a CTR threat ID, a severity, an AST path and a fix, never a secret value. Policy errors fail the compile, and scanners such as actionlint, zizmor and poutine add depth on lock files.
 
 #### Keywords
 
-gh aw lint, Actions Linting, static analysis, linter, AST, rule runner, CTR threat IDs, strict mode, action-pin, template-injection, secret-leak, otlp-secret-leak, permission-scope, dangerous-triggers, network-scope, remote-script-execution, unpinned-package-exec, cache-poisoning, artipacked, impostor-commit, pull_request_target, write-all, actionlint, zizmor, poutine, runner-guard, shellcheck, Linter Factory, Lint Rule Minter, supply chain, SAST
+gh aw lint, Actions Linting, workflow linter, GitHub Actions lint, agentic workflow lint, static analysis, linter, AST, AST path, CTR threat IDs, severity, permission-scope, action-pin, template-injection, write-all, least privilege, SHA pinning, expression injection, untrusted input, github.event.issue.title, strict mode, actionlint, zizmor, poutine, supply chain, SAST
 
 #### Captions
 
-- Next up: static analysis. Can we catch a supply chain attack before the workflow ever runs?
-- gh aw lint runs one read-only rule runner over two trees: the authored agentic workflow and plain GitHub Actions YAML.
-- Every rule maps to a threat ID, like unpinned actions, template injection, write-all permissions or secrets leaking into logs, and diagnostics point at paths, never values.
-- In strict mode, policy errors fail the compile. Scanners like actionlint and zizmor add depth, and agents keep minting new rules.
+- Next up: static analysis. Both of these workflows are valid YAML. Are they safe?
+- A generic YAML checker stops at syntax. gh aw lint is built for workflows: it parses agentic workflows and plain GitHub Actions alike.
+- Its rules know permissions, action references and untrusted expressions, so each risky line becomes a finding with a threat ID and an exact path.
+- Valid YAML, three supply-chain threats, three fixes: least-privilege permissions, a pinned commit, and untrusted input bound through env.
+
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: reveal, anomaly
+techniques: code-listing, flow-diagram
+composition: panels
+animation: progressive-reveal
+devices: annotation, highlight, direct-labels
 
 ### Safe outputs {#safe-outputs}
 
@@ -538,7 +547,7 @@ writes, threat detection, safe-outputs, scoped jobs, permissions, proposals, YAM
 - So who actually presses the button once a proposal is cleared?
 - A separate, scoped job applies only the declared outputs, adding the configured prefix and labels. The agent itself never writes.
 
-### Extend safe outputs {#extend-safe-outputs}
+### Extend writes without handing the agent a token {#extend-safe-outputs}
 
 #### Notes
 
@@ -546,19 +555,29 @@ illustrative
 
 #### Summary
 
-Every agent write is a typed tool: built-in handlers cover common GitHub writes such as issues, pull requests, comments and labels, safe scripts add inline JavaScript run once per call without secrets, and safe jobs add a custom Actions job with its own steps and secrets, all behind threat detection and outside the sandbox.
+Teams can extend what an agent may change without giving it a token: reach climbs on the far side of threat detection, from built-in handlers on gh-aw's scoped token, to safe scripts with per-call logic and no secrets, to safe jobs with their own steps and secrets, while the agent's side stays one typed tool call with zero write credentials.
 
 #### Keywords
 
-extensibility, custom safe outputs, safe-outputs.scripts, safe-outputs.jobs, safe-outputs.actions, inline script handlers, custom jobs, MCP tools, GH_AW_AGENT_OUTPUT, create-issue, create-pull-request, add-comment, create-discussion, add-labels, update-issue, push-to-pull-request-branch, chat notification, webhooks, secrets, built-in handlers, show evidence
+extensibility, custom safe outputs, safe-outputs.scripts, safe-outputs.jobs, safe-outputs.actions, inline script handlers, custom jobs, MCP tools, typed tool call, GH_AW_AGENT_OUTPUT, create-issue, built-in handlers, scoped token, write credentials, token, secrets, secrets exposure, capability ladder, staircase, job boundary, threat detection, sandbox, chat notification, webhooks, show evidence
 
 #### Captions
 
-- Safe outputs are not a closed list. Here's how teams extend what an agent may change.
-- Built-in handlers cover the common GitHub writes, such as issues, pull requests, comments and labels.
-- And when a team needs something gh-aw does not ship, like a chat notification?
-- A safe script adds a little JavaScript that runs once per call, with no secrets.
-- A safe job is a full Actions job with its own steps and secrets. All three stay typed tools, behind threat detection, outside the sandbox.
+- Teams always want agents to do more. Notify a chat, call a webhook. Does that mean handing the agent a token?
+- Start with the sandbox. The agent holds zero write credentials, and every write is a typed tool call that passes threat detection.
+- One step up, a built-in handler writes with gh-aw's scoped token. Next, a safe script adds your own logic per call, still with no secrets.
+- At the top, a safe job runs your own steps with your secrets, here a chat webhook. And the sandbox still holds zero.
+- Reach grows only on the far side. The agent's side never changes: one typed call, threat detection, zero write credentials.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: comparison
+narrative-pattern: contrast
+techniques: custom:capability-staircase, flow-diagram, code-listing
+composition: single
+animation: progressive-reveal, staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### Model-checked {#model-checked}
 
@@ -694,7 +713,7 @@ IssueOps, DailyOps, ReviewOps, LabelOps, events, handoff
 - And in all of those patterns, who gets the final say on what happens?
 - Agents do the work, people make the decisions. That split is the heart of every pattern.
 
-### Repo Commands {#repo-commands}
+### Slash commands compile into guarded triggers {#repo-commands}
 
 #### Notes
 
@@ -702,18 +721,27 @@ illustrative
 
 #### Summary
 
-Slash commands and label commands are synthetic triggers: one front matter line compiles into the real issue, comment, pull request and discussion events with a first-word guard, role check, reaction and status comment, so people call an agent exactly when they want it and can run it again.
+Slash commands and label commands are synthetic triggers: one front matter line compiles into the real issue, comment, pull request and discussion events plus a first-word guard, a role check and a reaction with a status comment, so a passing mention or an unadmitted commenter never starts the agent and only a deliberate command does; a label command removes its label when the run starts, so applying it again re-runs.
 
 #### Keywords
 
-slash command, ChatOps, label command, triggers, reaction, comment command, show evidence
+slash command, slash_command, ChatOps, label command, label_command, LabelOps, synthetic trigger, first-word guard, startsWith, role check, roles, eyes reaction, status comment, accidental runs, show evidence
 
 #### Captions
 
-- Over in chat: calling an agent with a simple slash command or label.
-- These are synthetic triggers. One front matter line compiles into the real issue, comment and pull request events.
-- What keeps random folks from setting the agent off by accident in a busy thread?
-- A first-word guard and a role check, plus a reaction and status comment. People call it exactly when they want it.
+- A slash command is one line of front matter, on slash review, and it compiles into a trigger that only fires when somebody really means it.
+- The compiler writes the real issue, comment, pull request and discussion events, then a guard: the command must be the first word.
+- So three comments mention review. The passing mention is skipped, and the commenter with read access only is skipped too.
+- Only the deliberate command starts one run, with an eyes reaction and a status comment. Label commands work the same way.
+
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: transformation, journey
+techniques: code-listing, custom:comment-sieve
+composition: juxtaposed
+animation: progressive-reveal
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### LabelOps state machines {#labelops-state-machines}
 
@@ -2268,7 +2296,7 @@ YAML, IaC, runners, actions, enterprise controls, compile, show evidence
 - What about the controls enterprises already depend on?
 - Those stay in place, and the agent keeps running behind the firewall.
 
-### OpenTelemetry {#opentelemetry}
+### Your traces go to your collector {#opentelemetry}
 
 #### Notes
 
@@ -2276,18 +2304,26 @@ illustrative
 
 #### Summary
 
-Agentic workflows export OpenTelemetry traces to collectors you run, configured per workflow or as an organization default.
+Agentic workflows always record OpenTelemetry spans locally and can export them over OTLP to a collector you run, configured per workflow in frontmatter or once as an organization default; a collector outage never fails a run.
 
 #### Keywords
 
-OTel, OTLP, traces, telemetry, observability, collector, show evidence
+OTel, OTLP, OpenTelemetry, traces, spans, telemetry, observability, collector, otel.jsonl, observability.otlp, frontmatter endpoint, GH_AW_DEFAULT_OTLP_ENDPOINT, GH_AW_DEFAULT_OTLP_HEADERS, organization default, opt out, masked headers, AI credits, alerts, boundary map, show evidence
 
 #### Captions
 
-- On observability, agentic workflows speak OpenTelemetry.
-- They export traces to collectors you run yourself, not to someone else's backend.
-- Is that something teams configure workflow by workflow, then?
-- Either per workflow or as an organization default, whichever fits your team.
+- Every agentic workflow run already records OpenTelemetry spans to a local file. So where can those traces actually go?
+- Add an endpoint in the workflow frontmatter, and its spans stream to the collector you run, with the auth headers masked.
+- Do we have to edit every workflow to switch that on?
+- No. One organization default covers every workflow without its own config. And if your collector goes down, the export fails quietly and the run still succeeds.
+
+#### Visualization
+
+slide-type: diagram
+techniques: flow-diagram, bar-chart
+composition: single
+animation: staged-transition, ambient
+devices: annotation, highlight, direct-labels, reference-line, evidence-drill
 
 ### Distributed tracing {#distributed-tracing}
 
@@ -2497,7 +2533,7 @@ third-party, integrations, Slack, Jira, connectors, services, show evidence
 - Does every workflow get all of that access?
 - No, a workflow imports the connector and selects only the reads and writes it needs.
 
-### Azure Intelligence Connectors {#azure-intelligence-connectors}
+### Entra trades OIDC for Azure tokens {#azure-intelligence-connectors}
 
 #### Notes
 
@@ -2505,18 +2541,29 @@ illustrative
 
 #### Summary
 
-Experimental Azure AI Gateway, Web IQ, Foundry IQ, Azure Monitor and Azure DevOps connectors, plus supported Azure OpenAI and Azure MCP options, each take their own credential route; Microsoft Entra workload identity federation replaces stored Azure secrets where supported.
+Where supported, Microsoft Entra workload identity federation trades a run's GitHub OIDC token for a short-lived Azure token on a trusted host outside the agent, after checking issuer, exact subject and audience, so no Azure secret is stored; Azure OpenAI, Azure AI Gateway models and MCP servers and the Azure Monitor federated reader federate, while experimental Web IQ, Foundry IQ and Azure DevOps and the Azure MCP server use a stored token by default, and a failed exchange fails closed.
 
 #### Keywords
 
-Azure, Microsoft Azure, Azure AI Gateway, Web IQ, Foundry IQ, Azure AI Search, knowledge base, Azure Monitor, Log Analytics, Azure DevOps, Azure OpenAI, BYOK, Codex, Azure MCP server, Microsoft Entra ID, workload identity federation, OIDC, azure-oidc, credential broker, connectors, grounding, inference, show evidence
+Azure, Microsoft Azure, Azure AI Gateway, Web IQ, Foundry IQ, Azure AI Search, knowledge base, Azure Monitor, Log Analytics, Azure DevOps, Azure OpenAI, BYOK, Codex, Azure MCP server, Microsoft Entra ID, workload identity federation, federated identity credential, token exchange, AzureADTokenExchange, OIDC, id-token write, azure-oidc, no stored secret, client secret, short-lived token, credential broker, connectors, grounding, inference, show evidence
 
 #### Captions
 
-- On Azure: one workflow run can reach seven Azure services through connectors, engines and MCP servers.
-- Inference, grounding, operations data and work items each take their own lane and their own credential.
-- Does every Azure call need a stored secret?
-- No, where supported, Microsoft Entra trades the run's OIDC token for a short-lived access token, outside the agent.
+- Calling Azure from a workflow used to mean storing a long-lived client secret and handing it to the run.
+- Instead, the run asks GitHub for an OIDC token that says exactly which repository and branch it is.
+- So who decides whether that is enough to reach Azure?
+- Microsoft Entra checks the issuer, the exact subject and the audience on a trusted host, then hands back a short-lived token: there is no Azure secret left to steal.
+- Most Azure routes federate today; a few connectors still use a stored token by default, and a failed exchange fails closed.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: contrast, transformation
+techniques: flow-diagram, illustration
+composition: superposed
+animation: staged-transition
+devices: highlight, annotation, direct-labels, evidence-drill
 
 ### Webhook gateway {#webhook-gateway}
 
@@ -2597,7 +2644,7 @@ campaigns, rollout, control repo, fleet, organization
 - And what exactly do those campaigns carry out to repositories?
 - Agentic processes, rolled out consistently instead of set up one repository at a time.
 
-### Dispatcher & worker {#dispatcher-and-worker}
+### One dispatcher, one repo per worker, one mission per prompt {#dispatcher-and-worker}
 
 #### Notes
 
@@ -2605,18 +2652,28 @@ illustrative
 
 #### Summary
 
-Research prototype: a campaign dispatcher and its workers import one shared control component, the dispatcher hands each worker a single target repository, and each prompt keeps only its mission.
+Research prototype: a campaign dispatcher ranks repositories and hands each worker exactly one target repository, while a shared control component supplies admission, credentials, write caps and report format, so each worker prompt shrinks to its mission.
 
 #### Keywords
 
-dispatcher, orchestrator, worker, shared control, imports, dispatch-workflow, campaign anatomy, EU CRA, Cyber Resilience Act, show evidence
+dispatcher, orchestrator, worker, fan-out, target_repo, one repo per worker, mission prompt, shared control, control.md, imports, dispatch-workflow, admission, write caps, campaign anatomy, EU CRA, Cyber Resilience Act, show evidence
 
 #### Captions
 
-- Inside a campaign now, a look at the dispatcher and its workers.
-- In this research prototype, both import one shared control component.
-- So how does the work actually get split up between them?
-- The dispatcher hands each worker a single target repository, and each prompt keeps only its mission.
+- Inside a campaign now: who decides which repository each agent works on?
+- In this research prototype, the dispatcher ranks the org and sends every worker exactly one repository.
+- And the plumbing, like tokens, write caps and report format?
+- One shared control file handles those, so a worker prompt shrinks to two lines: audit this repo, file one issue.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: transformation
+techniques: flow-diagram, code-listing
+composition: nested
+animation: progressive-reveal
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### AW maintenance {#aw-maintenance}
 
@@ -2626,18 +2683,28 @@ illustrative
 
 #### Summary
 
-Research prototype: maintenance loops keep a fleet of agentic workflows healthy by updating versions, fixing drifted lock files, clustering failures and optimizing tokens.
+Research prototype: four maintenance loops sweep a drifting fleet of agentic workflows back to healthy, one at a time: an atomic version bump and recompile, a lock file drift check, failure clustering into one issue per root cause, and token optimization.
 
 #### Keywords
 
-maintenance, upgrades, lock files, drift, failures, tokens, show evidence
+maintenance, fleet health, status grid, unit chart, upgrades, version bump, recompile, lock files, integrity drift, failures, root cause, token optimization, show evidence
 
 #### Captions
 
-- Even agentic workflows need upkeep, and maintenance loops are on the job in this research prototype.
-- They keep a fleet healthy by updating versions and fixing lock files that have drifted.
-- Do they do anything beyond those routine version updates?
-- They also cluster failures and optimize tokens, so the fleet stays healthy and lean.
+- In this research prototype, twenty three of forty repositories have quietly drifted: old versions, stale lock files, failing runs, heavy token use.
+- One version bump recompiles ten of them in a single revision, and a drift check resyncs four lock files.
+- And the four repositories with failing runs, do they each get their own issue?
+- No, the failures fold into one issue per root cause, a token audit trims the heaviest workflows, and all forty are healthy.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: part-to-whole, comparison
+narrative-pattern: transformation
+techniques: unit-chart
+composition: single
+animation: staged-transition
+devices: highlight, direct-labels, annotation, evidence-drill
 
 ### Session data lake {#session-data-lake}
 
@@ -2660,7 +2727,7 @@ data lake, sessions, redaction, analytics, storage, show evidence
 - Is that the same place the dashboards use?
 - No, it is kept separate from the dashboard store by design.
 
-### Ops data for Agents {#ops-data-for-agents}
+### Agents find your costliest workflow in one read-only query {#ops-data-for-agents}
 
 #### Notes
 
@@ -2668,18 +2735,28 @@ illustrative
 
 #### Summary
 
-Research prototype: agents query operations data through a constrained dashboard language and a read-only MCP server to find and optimize the costliest workflows.
+Research prototype: one read-only query through the gh cao MCP server ranks a fleet's workflows by AI Credits, so an agent sees which single workflow dominates spend and fixes that one first.
 
 #### Keywords
 
-dashboard, query language, MCP, operations, costliest workflows, show evidence
+ops data, operations data, ranking, top 10, costliest workflow, AI Credits, AIC, spend, bar chart, dashboard language, query language, cao_query, MCP, read-only, loopback, gh cao, audit smell, model downgrade, token optimizer, research prototype, show evidence
 
 #### Captions
 
-- Another research prototype: agents analyzing operations data.
-- They query it through a constrained dashboard language and a read-only MCP server.
-- And what are those agents looking for in all that data?
-- The costliest workflows, so they can find them and optimize them.
+- In this research prototype, an agent asks one question: which workflows cost the most this week?
+- One read-only query, no SQL and no scripts, returns the ten costliest workflows, ranked.
+- In this illustrative fleet, issue triage burns 4,820 AI Credits, nearly twice the next workflow.
+- Its audit smell says a smaller model will do, so one optimizer pull request could cut it by almost half.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: ranking, comparison
+narrative-pattern: reveal
+techniques: bar-chart
+composition: juxtaposed
+animation: progressive-reveal
+devices: highlight, annotation, direct-labels, perspective, evidence-drill
 
 ### AW factory {#aw-factory}
 
