@@ -57,7 +57,7 @@ func (pins LSPInstallPins) validate(builtins map[string]LSPServerConfig, agent, 
 		}
 	}
 	if pin := pins.Markdown; pin != nil {
-		if builtins["markdown"].Command == "" || (!agent && !analysis) {
+		if builtins["markdown"].Command == "" || (!agent && !mcp && !analysis) {
 			return errors.New("tools.lsp.pins.markdown requires the built-in Markdown LSP")
 		}
 		if !lspMarksmanVersionPattern.MatchString(pin.Version) || len(pin.SHA256) == 0 {

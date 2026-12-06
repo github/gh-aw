@@ -226,3 +226,24 @@ func TestIncludedMCPServersRemainSeparateFromTools(t *testing.T) {
 		require.ErrorContains(t, err, "conflicts with mcp-servers.lsp")
 	})
 }
+
+func TestLSPMCPMarkdownAndYAMLBackends(t *testing.T) {
+	digest := strings.Repeat("b", 64)
+	source := "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [markdown, yaml]\n    agent: false\n    mcp: true\n    pins:\n      markdown:\n        version: '2026-12-06'\n        sha256: {linux-x64: " + digest + "}\n---\nInspect symbols.\n"
+	lock, err := compileLSPMCPFixture(t, source)
+	require.NoError(t, err)
+	agent := extractJobSection(lock, "agent")
+	for _, value := range []string{
+		`"/runtime/lsp_mcp_server.cjs",`, `"markdown",`, `"yaml"`,
+		"/lsp_mcp_markdown.cjs:/runtime/lsp_mcp_markdown.cjs:ro", "/lsp_mcp_yaml.cjs:/runtime/lsp_mcp_yaml.cjs:ro",
+		"/lsp-mcp/markdown:/lsp-mcp/markdown:ro", "/lsp-mcp/yaml:/lsp-mcp/yaml:ro",
+		`"--memory=1024m"`, `"--pids-limit=128"`, "size=64m",
+		"Install Markdown LSP for LSP MCP", `marksman/releases/download/2026-12-06/$asset`, "asset=marksman-linux-x64; digest=" + digest,
+		"Install YAML LSP for LSP MCP", "install_yaml_lsp.sh", "NPM_CONFIG_IGNORE_SCRIPTS: 'true'",
+		`\".md\"`, `\".markdown\"`, `\".yaml\"`, `\".yml\"`,
+	} {
+		assert.Contains(t, agent, value)
+	}
+	assert.NotContains(t, agent, "/typescript:ro")
+	assert.Less(t, strings.Index(agent, "Install YAML LSP for LSP MCP"), strings.Index(agent, "Start MCP Gateway"))
+}

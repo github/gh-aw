@@ -12,6 +12,11 @@ func generateMarkdownLSPInstallStep(name string, isolated bool, pin *lspMarksman
 	if isolated {
 		binDir = lspAnalysisDir + "/bin"
 	}
+	return generateMarksmanInstallStep(name, binDir, pin)
+}
+
+// generateMarksmanInstallStep downloads the pinned Marksman release into binDir after a per-platform SHA-256 check.
+func generateMarksmanInstallStep(name, binDir string, pin *lspMarksmanPin) GitHubActionStep {
 	version := markdownLSPVersion
 	digests := map[string]string{
 		"linux-x64":   "be5098e8213219269c47fc0d916a66fa31ce0602ec967475c722260aabf26087",
