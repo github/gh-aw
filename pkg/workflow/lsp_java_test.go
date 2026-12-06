@@ -65,3 +65,15 @@ esac
 		})
 	}
 }
+
+func TestJavaLSPMCPBackendProvisioning(t *testing.T) {
+	step := javaLSPMCPInstallSteps(&WorkflowData{lspPins: LSPInstallPins{Java: &lspReleasePin{Version: "1.64.0-202612060730", SHA256: "abc"}}})
+	require.Len(t, step, 1)
+	require.Contains(t, step[0], `        run: bash "`+SetupActionDestinationShell+`/install_java_lsp.sh" --mcp 1.64.0-202612060730 abc`)
+	require.Equal(t, []string{"${RUNNER_TEMP}/gh-aw/lsp-mcp/java:/java:ro"}, javaLSPMCPMounts(nil))
+	require.Equal(t, []string{"lsp_mcp_java.cjs"}, javaLSPMCPRuntimeFiles)
+	// -Xmx640m, MaxMetaspaceSize=320m, code cache, direct memory and thread stacks must fit.
+	require.GreaterOrEqual(t, javaLSPMCPMemoryMB, 640+320+64+64+64)
+	require.GreaterOrEqual(t, javaLSPMCPScratchMB, 128)
+	require.Greater(t, javaLSPMCPPidsLimit, 64)
+}

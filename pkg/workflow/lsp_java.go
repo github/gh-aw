@@ -8,7 +8,15 @@ const (
 )
 
 func generateJavaLSPInstallStep(name string, pin *lspReleasePin) GitHubActionStep {
+	return javaLSPInstallStep(name, pin, false)
+}
+
+// javaLSPInstallStep installs onto the agent PATH, or with mcp into a read-only MCP tool tree.
+func javaLSPInstallStep(name string, pin *lspReleasePin, mcp bool) GitHubActionStep {
 	command := `bash "` + SetupActionDestinationShell + `/install_java_lsp.sh"`
+	if mcp {
+		command += " --mcp"
+	}
 	if pin != nil {
 		command += " " + pin.Version + " " + pin.SHA256
 	}
