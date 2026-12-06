@@ -1132,6 +1132,8 @@
         return false;
       },
       at: () => k,
+      // → presses from the start: one per stop; while playing, → only stops the play, so a step is still pending
+      steps: () => [auto ? Math.min(k + 1, stops.length - 1) : k + 1, stops.length],
     };
     api.reset(1);
     return api;
@@ -1824,6 +1826,20 @@
   .dots button.col { box-shadow: 0 3px 0 -1px #ffffff80; }
   .dots button.sub { width: 4px; height: 6px; margin: 1px -1px 0; border-radius: 2px; background: #ffffff26; }
   .dots button.sub.on { width: 12px; background: #f0f6fc; }
+  /* in-slide steps (a slide's steps() hook): filled pips are shown steps, hollow ones are what → still runs;
+     all filled and dimmed means → moves to the next slide */
+  .stp { position: fixed; left: 50%; bottom: calc(22px + var(--sb)); transform: translateX(-50%); display: none; align-items: center; gap: 5px; z-index: 4; pointer-events: none;
+    opacity: .55; transition: opacity .3s; color: var(--ui-fg); font: 500 11px/8px var(--mono); letter-spacing: .04em; }
+  .stp.on { display: flex; }
+  .stp.end { opacity: .22; }
+  .stp i { width: 6px; height: 6px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--ui-dot); transition: background .25s, box-shadow .25s; }
+  .stp i.d { background: var(--ui-hi); box-shadow: none; }
+  body.light .stp { color: #424a53; }
+  body.light .stp i { box-shadow: inset 0 0 0 1.5px #818b98; }
+  body.light .stp i.d { background: #1f2328; }
+  .prv-top .prv-stp { color: #9198a1; font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+  .prv-top .prv-stp:empty { display: none; }
+  .prv-top .prv-stp.end { opacity: .55; }
   /* --- example column button (dock): only on a column's head and its examples --- */
   .vnb { position: fixed; right: calc(504px + var(--wz, 0px) + var(--sr)); bottom: calc(10px + var(--sb)); height: 34px; padding: 0 10px 0 6px; display: none; align-items: center; gap: 4px; border: 1px solid var(--ui-line); border-radius: 8px;
     background: var(--ui-bg); color: var(--ui-fg); font: 600 13px/1 var(--mono); cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; touch-action: manipulation; }
@@ -1882,11 +1898,13 @@
   body.compact-nav .arrows { display: flex; }
   /* compact dock: translucent after a few idle seconds (body.nav-idle); any touch, key or focus restores it.
      Idle fading preserves hit targets; keyboard focus keeps its control fully readable. */
-  body.compact-nav :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .mob, .drb, .tourp) { transition: opacity .4s, color .2s, border-color .2s, background .2s,
+  body.compact-nav :is(.arrows, .stp, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .mob, .drb, .tourp) { transition: opacity .4s, color .2s, border-color .2s, background .2s,
     transform .45s cubic-bezier(.2,.9,.2,1), bottom .45s cubic-bezier(.2,.9,.2,1); }
   body.compact-nav.nav-idle :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .mob, .drb, .tourp) { opacity: .4; }
+  body.compact-nav.nav-idle .stp { opacity: .3; }
+  body.compact-nav.nav-idle .stp.end { opacity: .15; }
   body.compact-nav.nav-idle :is(.arrows:has(:focus-visible), .vnb:focus-visible, .snd:focus-visible, .fzb:focus-visible, .smb:focus-visible, .ntb:focus-visible, .ksb:focus-visible, .wzb:focus-visible, .shb:focus-visible, .mob:focus-visible, .drb:focus-visible, .tourp:has(:focus-visible)) { opacity: 1; }
-  @media (prefers-reduced-motion: reduce) { body.compact-nav :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .mob, .drb, .tourp) { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { body.compact-nav :is(.arrows, .stp, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .mob, .drb, .tourp) { transition: none; } }
   .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob { position: fixed; right: calc(24px + var(--sr)); bottom: calc(10px + var(--sb)); width: 34px; height: 34px; padding: 6px; border: 1px solid var(--ui-line); border-radius: 8px;
     background: var(--ui-bg); color: var(--ui-fg); cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; }
   .snd:hover, .fzb:hover, .smb:hover, .ntb:hover, .ksb:hover, .ccb:hover, .vcb:hover, .wzb:hover, .shb:hover, .mob:hover { color: var(--ui-hi); border-color: var(--ui-fg); }
@@ -1943,7 +1961,7 @@
   body.light .ntb[aria-pressed="true"] { color: #1f2328; }
   /* kiosk mode: slides rotate on their own; the chrome hides except the stop button and the sound toggle beside it,
      which fade when idle */
-  body.kiosk :is(.dots, .arrows, .vnb, .fzb, .smb, .ntb, .wzb, .shb, .mob, .drb, .ink-pad, .spot, .spot-tint, .tourp, .notes, .progress) { display: none !important; }
+  body.kiosk :is(.dots, .arrows, .stp, .vnb, .fzb, .smb, .ntb, .wzb, .shb, .mob, .drb, .ink-pad, .spot, .spot-tint, .tourp, .notes, .progress) { display: none !important; }
   body.kiosk :is(.ksb, .snd) { opacity: 1; color: #f0f6fc; border-color: #f0f6fc; transition: opacity .4s, color .2s, border-color .2s; }
   body.kiosk .snd { right: calc(144px + var(--sr)); }
   body.kiosk.nav-idle :is(.ksb, .snd):not(:focus-visible) { opacity: 0; }
@@ -1980,7 +1998,7 @@
   body.light.kiosk .tmb { color: #1f2328; border-color: #1f2328; background: #e6eaefcc; }
   /* the presenter window: the live slide on the left (the deck's own stage, synced with the audience window), and a
      side panel with the clock, elapsed time, next slide, speaker notes and controls */
-  body.presenter :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .pwb, .tmb, .wzb, .shb, .mob, .drb, .tourp, .notes, .progress, .cc) { display: none !important; }
+  body.presenter :is(.dots, .arrows, .stp, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .pwb, .tmb, .wzb, .shb, .mob, .drb, .tourp, .notes, .progress, .cc) { display: none !important; }
   .prv { display: none; }
   body.presenter .prv { position: fixed; top: 0; right: 0; bottom: 0; width: var(--pvw); z-index: 6; display: flex; flex-direction: column; gap: 14px; padding: 16px 18px;
     background: #0d1117; border-left: 1px solid #3d444d; color: #f0f6fc; font: 400 15px/1.4 var(--sans); }
@@ -2315,12 +2333,12 @@
   /* --- kiosk lobby: a shared kiosk link waits for one click, the gesture that may start sound, fullscreen and the animations --- */
   .lby { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px;
     background: #0d1117e6; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #f0f6fc; text-align: center; font-family: var(--sans); }
-  body.lobby :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .drb, .ink-pad, .spot, .spot-tint, .tourp, .notes, .progress) { display: none !important; }
+  body.lobby :is(.dots, .arrows, .stp, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .drb, .ink-pad, .spot, .spot-tint, .tourp, .notes, .progress) { display: none !important; }
   body.lobby .stage * { animation-play-state: paused !important; }
   /* --- embed: one slide in an iframe, no chrome and no input (the stage is inert) --- */
-  body.embed :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .tourp, .notes, .progress, .cc) { display: none !important; }
+  body.embed :is(.dots, .arrows, .stp, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .tourp, .notes, .progress, .cc) { display: none !important; }
   /* a video recording (share dialog, Video tab) films the stage alone: no chrome, no pointer */
-  body.rec :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .drb, .pwb, .tmb, .ink-pad, .spot, .spot-tint, .tourp, .notes, .progress, .evb-slot) { display: none !important; }
+  body.rec :is(.dots, .arrows, .stp, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .drb, .pwb, .tmb, .ink-pad, .spot, .spot-tint, .tourp, .notes, .progress, .evb-slot) { display: none !important; }
   body.rec, body.rec * { cursor: none !important; }
   body.rec .cc-box { bottom: 72px !important; }
   .lby-k { margin: 0; font: 600 14px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: #79c0ff; }
@@ -2988,6 +3006,37 @@
     const nextBtn = arrowBtn("Next slide", "⌘/Alt+→", "Meta+ArrowRight Alt+ArrowRight", "M9 5l7 7-7 7", () => next());
     const bandNextBtn = arrowBtn("Next band", "PgDn or Shift+↓", "PageDown Shift+ArrowDown", "M18 5v14M6 6l7 6-7 6", () => band(1));
     const arrows = h("div", { class: "arrows" }, lineStartBtn, bandPrevBtn, prevBtn, nextBtn, bandNextBtn);
+    // In-slide step indicator: a slide's optional steps() returns [done, total], the → presses it consumes from its
+    // start and how many have run, so the presenter sees whether → steps inside the slide or moves to the next one.
+    // Polled once a frame after tick (time-driven slides advance on their own); the DOM changes only when it does.
+    const stp = h("div", { class: "stp", role: "img" });
+    let stpKey = "",
+      stpText = "";
+    const STP_PIPS = 12;
+    function slideSteps() {
+      const s = slides[cur]?.steps?.();
+      const total = s ? Math.max(0, Math.floor(+s[1]) || 0) : 0;
+      return total ? [Math.max(0, Math.min(total, Math.floor(+s[0]) || 0)), total] : null;
+    }
+    function paintSteps() {
+      const s = lobby ? null : slideSteps();
+      const key = s ? `${cur}:${s[0]}/${s[1]}` : "";
+      if (key === stpKey) return;
+      stpKey = key;
+      stp.classList.toggle("on", !!s);
+      stp.classList.toggle("end", !!s && s[0] >= s[1]);
+      stpText = !s ? "" : s[0] >= s[1] ? `Last step shown (${s[1]} of ${s[1]}) · → next slide` : `Step ${s[0]} of ${s[1]} shown · → runs the next step`;
+      if (!s) {
+        stp.replaceChildren();
+        stp.removeAttribute("aria-label");
+      } else {
+        const [done, total] = s;
+        stp.replaceChildren(...(total > STP_PIPS ? [`${done}/${total}`] : Array.from({ length: total }, (_, i) => h("i", { class: i < done ? "d" : "" }))));
+        stp.setAttribute("aria-label", stpText);
+        stp.title = stpText;
+      }
+      if (PRESENTER) paintPresenterSteps(s);
+    }
     // Column button (dock): shown on a column's head and its examples. On the head it is lit with a bouncing
     // arrow and the example count, so the audience knows there is a line below; it steps down the column and,
     // on the last example, turns into an up arrow back to the pattern.
@@ -3655,6 +3704,7 @@
       ccEl,
       progress,
       dots,
+      stp,
       arrows,
       vnb,
       ksb,
@@ -4736,7 +4786,13 @@
         pvBtn("Clear drawings (Esc)", "clear", () => inkClear(true))
       )
     );
-    const pvTop = h("div", { class: "prv-top" }, pvPos, pvTtl, pvSt);
+    const pvStp = h("span", { class: "prv-stp" });
+    const pvTop = h("div", { class: "prv-top" }, pvPos, pvStp, pvTtl, pvSt);
+    function paintPresenterSteps(s) {
+      pvStp.classList.toggle("end", !!s && s[0] >= s[1]);
+      pvStp.replaceChildren(!s ? "" : s[0] >= s[1] ? `· step ${s[1]}/${s[1]} → next slide` : `· step ${s[0]}/${s[1]}`);
+      pvStp.title = stpText;
+    }
     for (const el of [pv, pvTop]) for (const t of ["touchstart", "touchend"]) el.addEventListener(t, e => e.stopPropagation(), { passive: true });
     pvNotes.addEventListener("keydown", e => ["ArrowDown", "ArrowUp", "PageDown", "PageUp", " "].includes(e.key) && e.stopPropagation());
     if (PRESENTER) {
@@ -7664,6 +7720,7 @@
 
       if (capOn) capFrame();
       if (!lobby && !parked() && !evdOpen() && !pdfStill) slides[cur]?.tick?.(t - clockOff);
+      paintSteps();
       if (PRESENTER) pvTick();
       requestAnimationFrame(frame);
     }

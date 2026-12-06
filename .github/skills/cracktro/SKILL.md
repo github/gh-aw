@@ -186,6 +186,7 @@ slides.push({
   enter(dir) {},          // reset per-slide state; dir = 1 forward, -1 back
   tick(t) {},             // called every frame, ONLY for the current slide; t (like CracktroDeck.now(), never performance.now()) is the slide clock, stopped while a tour jump parks it
   onNext() {}, onPrev() {}, onKey(e) {}, // return true to consume (in-slide steps; ←/→/Space/Enter/Backspace, never ⌘/Alt+←/→)
+  steps() {},             // required with onNext: [done, total] presses; done < total exactly when onNext() would consume →; drives the toolbar step pips
   still() {},             // optional; a looping or tick-built slide draws its finished frame for the PDF export (tick then pauses)
 });
 ```

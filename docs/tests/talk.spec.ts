@@ -962,6 +962,15 @@ test("lists every slide and reports the voice track in sync at runtime", async (
   expect(sync.synced).toEqual(SLIDES.map(slide => slide.id));
 });
 
+test("counts the in-slide steps of every stepped slide for the toolbar step indicator", async ({ page }) => {
+  await page.goto("/gh-aw/cracktro/");
+  const unsized = await page.evaluate(
+    ids => CracktroDeck.deck()!.slides.flatMap((s, i) => (s.onNext && !s.steps ? [ids[i]] : [])),
+    SLIDES.map(slide => slide.id)
+  );
+  expect(unsized).toEqual([]);
+});
+
 test("publishes a social card for link previews", async ({ page, request }) => {
   await page.goto("/gh-aw/cracktro/");
   const image = "https://github.github.com/gh-aw/cracktro/og-image.png";
@@ -1853,6 +1862,7 @@ const TINY_DECK = `<!doctype html><html lang="en"><head><meta charset="utf-8"><t
         enter: d => (window.shown = d < 0 ? 3 : 0),
         onNext: () => window.shown < 3 && ++window.shown > 0,
         onPrev: () => window.shown > 0 && --window.shown >= 0,
+        steps: () => [window.shown, 3],
       }
     : {};
   // ?auto reveals them on its own like the deck's timed slides, one per 700 ms of the slide clock (enter stamps
@@ -2377,6 +2387,31 @@ test.describe("reusable runtime", () => {
     await expect(heading(page)).toHaveText("Part one");
     await page.keyboard.press("Home");
     await expect(heading(page)).toHaveText("Hello");
+    expect(errors).toEqual([]);
+  });
+
+  test("shows a slide's in-slide steps in a subtle indicator so → reads as step or slide", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?reveal#hello");
+    const stp = page.locator(".stp");
+    // slides without steps() show nothing
+    await expect(stp).not.toHaveClass(/\bon\b/);
+    await page.evaluate(() => (location.hash = "#goodbye"));
+    await expect(heading(page)).toHaveText("Goodbye");
+    await expect(stp).toHaveClass(/\bon\b/);
+    await expect(stp.locator("i")).toHaveCount(3);
+    await expect(stp.locator("i.d")).toHaveCount(0);
+    await expect(stp).toHaveAttribute("aria-label", "Step 0 of 3 shown · → runs the next step");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(stp.locator("i.d")).toHaveCount(2);
+    await expect(stp).not.toHaveClass(/\bend\b/);
+    await page.keyboard.press("ArrowRight");
+    await expect(stp.locator("i.d")).toHaveCount(3);
+    await expect(stp).toHaveClass(/\bend\b/);
+    await expect(stp).toHaveAttribute("aria-label", "Last step shown (3 of 3) · → next slide");
+    await page.keyboard.press("ArrowLeft");
+    await expect(stp.locator("i.d")).toHaveCount(2);
+    await expect(stp).not.toHaveClass(/\bend\b/);
     expect(errors).toEqual([]);
   });
 
