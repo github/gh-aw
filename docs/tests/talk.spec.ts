@@ -1038,7 +1038,7 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Session data lake", "The specified redaction boundary", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/specs/unified-agent-session-specification.md?plain=1#L515-L521"],
   ["Ops data for Agents", "Real optimizer: one costly workflow per weekday", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6"],
   ["Connectors", "A real workflow importing a connector", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-issues.md?plain=1#L19-L23"],
-  ["Azure Intelligence Connectors", "A real engine on Azure with no stored key", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-azure-codex.md?plain=1#L14-L21"],
+  ["Entra trades OIDC for Azure tokens", "A real engine on Azure with no stored key", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-azure-codex.md?plain=1#L14-L21"],
   ["Webhook gateway", "A documented gateway subscription", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/webhook-triggers.mdx?plain=1#L42-L48"],
   ["Issue Monster", "Real assign-to-agent gate", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L546-L552"],
   ["Hunt · Falsify · Fix", "Real bounded scan scope", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-vulnhunter-scan.md?plain=1#L78-L83"],
@@ -1333,8 +1333,8 @@ test("places the enterprise tracing, access and event slides beside their neighb
   expect(slideNo("GitHub App permissions")).toBe(slideNo("Operator-owned infrastructure") + 1);
   expect(slideNo("Multi-repo PRs")).toBe(slideNo("GitHub App permissions") + 1);
   expect(slideNo("OIDC token broker")).toBe(slideNo("Multi-repo PRs") + 1);
-  expect(slideNo("Azure Intelligence Connectors")).toBe(slideNo("Connectors") + 1);
-  expect(slideNo("Webhook gateway")).toBe(slideNo("Azure Intelligence Connectors") + 1);
+  expect(slideNo("Entra trades OIDC for Azure tokens")).toBe(slideNo("Connectors") + 1);
+  expect(slideNo("Webhook gateway")).toBe(slideNo("Entra trades OIDC for Azure tokens") + 1);
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   const NEW: [string, string | null][] = [

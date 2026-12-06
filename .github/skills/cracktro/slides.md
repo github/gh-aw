@@ -2488,7 +2488,7 @@ third-party, integrations, Slack, Jira, connectors, services, show evidence
 - Does every workflow get all of that access?
 - No, a workflow imports the connector and selects only the reads and writes it needs.
 
-### Azure Intelligence Connectors {#azure-intelligence-connectors}
+### Entra trades OIDC for Azure tokens {#azure-intelligence-connectors}
 
 #### Notes
 
@@ -2496,18 +2496,29 @@ illustrative
 
 #### Summary
 
-Experimental Azure AI Gateway, Web IQ, Foundry IQ, Azure Monitor and Azure DevOps connectors, plus supported Azure OpenAI and Azure MCP options, each take their own credential route; Microsoft Entra workload identity federation replaces stored Azure secrets where supported.
+Where supported, Microsoft Entra workload identity federation trades a run's GitHub OIDC token for a short-lived Azure token on a trusted host outside the agent, after checking issuer, exact subject and audience, so no Azure secret is stored; Azure OpenAI, Azure AI Gateway models and MCP servers and the Azure Monitor federated reader federate, while experimental Web IQ, Foundry IQ and Azure DevOps and the Azure MCP server use a stored token by default, and a failed exchange fails closed.
 
 #### Keywords
 
-Azure, Microsoft Azure, Azure AI Gateway, Web IQ, Foundry IQ, Azure AI Search, knowledge base, Azure Monitor, Log Analytics, Azure DevOps, Azure OpenAI, BYOK, Codex, Azure MCP server, Microsoft Entra ID, workload identity federation, OIDC, azure-oidc, credential broker, connectors, grounding, inference, show evidence
+Azure, Microsoft Azure, Azure AI Gateway, Web IQ, Foundry IQ, Azure AI Search, knowledge base, Azure Monitor, Log Analytics, Azure DevOps, Azure OpenAI, BYOK, Codex, Azure MCP server, Microsoft Entra ID, workload identity federation, federated identity credential, token exchange, AzureADTokenExchange, OIDC, id-token write, azure-oidc, no stored secret, client secret, short-lived token, credential broker, connectors, grounding, inference, show evidence
 
 #### Captions
 
-- On Azure: one workflow run can reach seven Azure services through connectors, engines and MCP servers.
-- Inference, grounding, operations data and work items each take their own lane and their own credential.
-- Does every Azure call need a stored secret?
-- No, where supported, Microsoft Entra trades the run's OIDC token for a short-lived access token, outside the agent.
+- Calling Azure from a workflow used to mean storing a long-lived client secret and handing it to the run.
+- Instead, the run asks GitHub for an OIDC token that says exactly which repository and branch it is.
+- So who decides whether that is enough to reach Azure?
+- Microsoft Entra checks the issuer, the exact subject and the audience on a trusted host, then hands back a short-lived token: there is no Azure secret left to steal.
+- Most Azure routes federate today; a few connectors still use a stored token by default, and a failed exchange fails closed.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: contrast, transformation
+techniques: flow-diagram, illustration
+composition: superposed
+animation: staged-transition
+devices: highlight, annotation, direct-labels, evidence-drill
 
 ### Webhook gateway {#webhook-gateway}
 
