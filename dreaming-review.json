@@ -1,31 +1,32 @@
 {
   "version": 1,
   "source_hashes": {
-    "git-sim-state.json": "211e25683f354ba731f4647d094ecf3241729911fd06dc4be32d6f2bff3f2121",
-    "git-sim-strategies.md": "9fcf229531fd18b31f57946c2d30f70aaee2f7c29623769186be896ea23c131b"
+    "git-sim-state.json": "935378b838f934ddea27f624e48137b636eb2dcea60851d0d988d96e474ea6d1",
+    "git-sim-strategies.md": "bfdecc44c0f9f6d847d16332f4831ccf687c8f1370484fa0eee7349fe98f012a"
   },
   "repository_files": {
-    "actions/setup/js/generate_git_patch.cjs": "774595bec6620811bd09110ed9c726a0df5efe6f797e96504d0704833be0a6fe",
+    "actions/setup/js/create_pull_request.cjs": "65f58266613921e7b539c9b4c14a7e3484e4b31e24df583ab4d8937b77b68af0",
     "actions/setup/js/generate_git_bundle.cjs": "ab539b13a17b28999fd562ba6367734bfd910b8e9b1be21e8844176e9709ecaa",
-    "actions/setup/js/safe_outputs_handlers.cjs": "a3840b9bdf29a05acf6030e0c188bf40918be6a45fd0cfb6b66e21a8941b9d5b",
-    "actions/setup/js/create_pull_request.cjs": "5e7d17155e04cf9d0b58cd848389abe53b79a9c368024224658b5fd1a668ea90",
-    "actions/setup/js/push_to_pull_request_branch.cjs": "798cfb12edab1ca09843818dc48f3c2f32230b49ed64fe8e4e1ed6aba60f6b32",
-    "actions/setup/js/safe_outputs_tools.json": "699e83157153b887ac60181d5c180a3b68bb918a90f6a9b3c4636070b8a4f3cc",
+    "actions/setup/js/generate_git_patch.cjs": "774595bec6620811bd09110ed9c726a0df5efe6f797e96504d0704833be0a6fe",
     "actions/setup/js/push_signed_commits.test.cjs": "e97ad46fe55ae281093148ce65d74ba2efe7f4c0cd6b44a75609dd5d3388cb96",
-    "pkg/workflow/create_pull_request.go": "fe933db960ddade5d765872fc0451be868badb0ca5f289b3047f7859d6896836",
-    "pkg/workflow/safe_outputs_config_global.go": "572e0b14344b0bd2a9758ec3a1b662bd6e0eb7b11136391a893dd65df28247a0",
-    "pkg/workflow/safe_outputs_handler_registry_pull_requests.go": "3b169b19be1d265adb5c369cc6fb820e74c3fadb469f67f61dde24fc310e74a3",
-    "pkg/workflow/safe_outputs_config_generation.go": "7bd88df43c242ce68baeaec526cc13db70fc36c9d124e504d4734b979680b7a6",
-    "pkg/workflow/compiler_types.go": "9455646e8d4aeabba5c73d4c8d3ffd9427edc7091e26a92e7cdaa367d9ec0f8a",
-    ".github/aw/safe-outputs-runtime.md": "83e5ec7fd7a961948aaa0609d051fb2ea4bce9efbfdee314e990f68f1a7b46ce",
-    ".github/workflows/daily-safeoutputs-git-simulator.md": "546f805713935d6a179911e79aad56d70117be25ce63f044adf2d6da47bfc94a"
+    "actions/setup/js/push_to_pull_request_branch.cjs": "dea18aee4aa4e70278c7fe69e7b31be8d10c3217b6e0c4bb6cef3b6710bfa6bb",
+    "actions/setup/js/safe_outputs_handlers.cjs": "e75327a0ecf36b1d940740c881b7d643a9aca27d30fb9e039bac750a7a153b57",
+    "actions/setup/js/safe_outputs_tools.json": "1a46a2b139359b83b01f1d5ebd8d682fb432599365daad5ce1ebcd4b991ab5da",
+    "pkg/workflow/compiler_types.go": "ac226e4f38bf00e356e8880262481613eb457b9d477c0dc6d266bf1415649125",
+    "pkg/workflow/create_pull_request.go": "0142c9b15338706eb3123349b9719c0569824cf121f3eba5a45df5035c5fa1a4",
+    "pkg/workflow/safe_outputs_config_generation.go": "cdc6a1e61d588b2a0301a302723477641d2b60a07460e7254404720e48f836c4",
+    "pkg/workflow/safe_outputs_config_global.go": "0689e4c538db6921c8b08c3ce7194bdc62e67f0f9ed3b305c3fad9a636e5a8b1",
+    "pkg/workflow/safe_outputs_handler_registry_pull_requests.go": "ae8a85cab3465aaa6a6bbe7d52303eef81fd2120668a51627db9bd32a522d409",
+    ".github/aw/safe-outputs-runtime.md": "ad81c77db681d70a5fa1dde49527c9bcb46735834eb05f5b1abde01ed94edcbf",
+    ".github/workflows/daily-safeoutputs-git-simulator.md": "b594a26e8209d6b9e1162805d5b2755aecfb6003cc5c0893f773cd526683ead3"
   },
   "reviewed_note_ids": [
     "ldg-9ce6aa6e-0c59-4f9f-84aa-8f0e257d0df5",
     "ldg-431f2296-e848-4a58-aa89-bc75b9cf3f41",
     "ldg-d89eff10-51e7-4f6b-baa2-d4697492c527",
     "ldg-d6fd9e56-0d01-44c5-9ca8-3d8085f00bab",
-    "ldg-24b1946c-a422-4ae8-b660-f8ecb93c8f01"
+    "ldg-24b1946c-a422-4ae8-b660-f8ecb93c8f01",
+    "ldg-d89b0a71-2d6d-4a51-9869-19a6b3bf294f"
   ],
   "lesson_count": 10,
   "signals": []
