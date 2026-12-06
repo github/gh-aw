@@ -45,6 +45,7 @@ tools:
   work-queue:
     worker: true
     require-assignment: true
+    schedule-pool: daily
   cli-proxy: true
   web-fetch:
   cache-memory: true

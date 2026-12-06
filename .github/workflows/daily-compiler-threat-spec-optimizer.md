@@ -53,6 +53,7 @@ tools:
   work-queue:
     worker: true
     require-assignment: true
+    schedule-pool: daily
   bash:
   - git
   - cat

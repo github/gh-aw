@@ -31,6 +31,7 @@ tools:
   work-queue:
     worker: true
     require-assignment: true
+    schedule-pool: daily
   edit:
   github:
     mode: local

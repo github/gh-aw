@@ -146,6 +146,7 @@ tools:
   work-queue:
     worker: true
     require-assignment: true
+    schedule-pool: daily
   bash: false
   cli-proxy: false
 mcp-scripts:

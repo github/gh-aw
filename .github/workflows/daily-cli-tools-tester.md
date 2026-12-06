@@ -18,6 +18,7 @@ tools:
   work-queue:
     worker: true
     require-assignment: true
+    schedule-pool: daily
   cli-proxy: true
   agentic-workflows:
     allow-write-tools: true

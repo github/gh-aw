@@ -105,6 +105,12 @@ func (c *Compiler) configureAWWorkQueue(data *WorkflowData, markdownPath string)
 	if issues := workQueueIssuesConfig(data); issues != nil {
 		env.Issues = &workqueue.IssuesEnv{Label: issues.Label, TitlePrefix: issues.TitlePrefix, OrphanedAfterDays: issues.OrphanedAfterDays}
 	}
+	if isScheduledWorkQueueWorker(data) {
+		pool := workQueueSchedulePool(data)
+		if _, configured := env.Pools[pool]; !configured {
+			return fmt.Errorf("tools.work-queue.schedule-pool: pool %q is not configured in %s work_queue.pools", pool, RepoConfigFileName)
+		}
+	}
 	if err := workqueue.ValidatePolicyEnv(bindWorkQueuePolicyValidationRepository(env)); err != nil {
 		return fmt.Errorf("work-queue: invalid compiled policy: %w", err)
 	}

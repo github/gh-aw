@@ -46,6 +46,7 @@ tools:
   work-queue:
     worker: true
     require-assignment: true
+    schedule-pool: daily
   cli-proxy: true
   bash:
     - "cat /tmp/gh-aw/agent/graft-changed-files.txt"

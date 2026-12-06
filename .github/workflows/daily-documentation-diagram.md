@@ -35,6 +35,7 @@ tools:
   work-queue:
     worker: true
     require-assignment: true
+    schedule-pool: daily
   cache-memory:
     retention-days: 30
     allowed-extensions: [".json"]

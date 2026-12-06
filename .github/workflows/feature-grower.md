@@ -17,6 +17,7 @@ tools:
   work-queue:
     worker: true
     require-assignment: true
+    schedule-pool: daily
   cache-memory:
     key: feature-grower
   github:

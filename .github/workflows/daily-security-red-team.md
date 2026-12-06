@@ -28,6 +28,7 @@ tools:
   work-queue:
     worker: true
     require-assignment: true
+    schedule-pool: daily
   cache-memory: true
   github:
     mode: gh-proxy

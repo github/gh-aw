@@ -66,6 +66,7 @@ tools:
   work-queue:
     worker: true
     require-assignment: true
+    schedule-pool: daily
 ---
 
 ### Daily Max AI Credits Test

@@ -814,13 +814,21 @@ safe-outputs:
 
 Run the scheduled mission.
 `
-	compile := func(source string) (string, map[string]any) {
+	const schedulePool = "    schedule-pool: daily\n"
+	workflow = strings.Replace(workflow, "    require-assignment: true\n", "    require-assignment: true\n"+schedulePool, 1)
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, ".github", "workflows"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, RepoConfigFileName), []byte(`{"work_queue":{"pools":{"daily":{"concurrency":6}}}}`), 0o600))
+	compileErr := func(source string) error {
 		t.Helper()
 		require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0o600))
 		compiler := NewCompiler(WithVersion("integration"))
 		compiler.gitRoot = dir
 		compiler.SetApprove(true)
-		require.NoError(t, compiler.CompileWorkflow(workflowPath))
+		return compiler.CompileWorkflow(workflowPath)
+	}
+	compile := func(source string) (string, map[string]any) {
+		t.Helper()
+		require.NoError(t, compileErr(source))
 		content, err := os.ReadFile(filepath.Join(dir, "work-queue-scheduled-worker.lock.yml"))
 		require.NoError(t, err)
 		var parsed map[string]any
@@ -844,6 +852,7 @@ Run the scheduled mission.
 	scheduleSection := extractJobSection(compiled, workQueueScheduleJobName)
 	require.Contains(t, scheduleSection, "work_queue_schedule.cjs")
 	require.Contains(t, scheduleSection, `GH_AW_WORKFLOW_ID: "work-queue-scheduled-worker"`)
+	require.Contains(t, scheduleSection, `GH_AW_WORK_QUEUE_SCHEDULE_POOL: "daily"`)
 	require.Contains(t, scheduleSection, "GH_AW_WORK_QUEUE_POLICY")
 	require.NotContains(t, scheduleSection, "GH_AW_WORK_QUEUE_ROLE")
 
@@ -858,7 +867,16 @@ Run the scheduled mission.
 		}
 	}
 
-	compiled, parsed = compile(strings.Replace(workflow, schedule, "", 1))
+	compiled, _ = compile(strings.Replace(workflow, schedulePool, "", 1))
+	require.Contains(t, extractJobSection(compiled, workQueueScheduleJobName), `GH_AW_WORK_QUEUE_SCHEDULE_POOL: "default"`)
+
+	err := compileErr(strings.Replace(workflow, "schedule-pool: daily", "schedule-pool: weekly", 1))
+	require.ErrorContains(t, err, `tools.work-queue.schedule-pool: pool "weekly" is not configured in .github/workflows/aw.json work_queue.pools`)
+
+	err = compileErr(strings.Replace(workflow, schedule, "", 1))
+	require.ErrorContains(t, err, "tools.work-queue.schedule-pool: requires worker: true and on.schedule")
+
+	compiled, parsed = compile(strings.Replace(strings.Replace(workflow, schedule, "", 1), schedulePool, "", 1))
 	require.NotContains(t, parsed["jobs"].(map[string]any), workQueueScheduleJobName)
 	require.NotContains(t, compiled, "github.event_name != 'schedule'")
 }

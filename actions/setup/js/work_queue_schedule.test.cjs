@@ -15,14 +15,21 @@ function scheduleContext(overrides = {}) {
 }
 
 function policy() {
-  return { version: 5, pending_limit: 30, issues: false, effect_scope: "owner/repo", workers: ["worker"], pools: { default: { concurrency: 3, per_account_limit: 0, max_attempts: 3 } } };
+  return {
+    version: 5,
+    pending_limit: 30,
+    issues: false,
+    effect_scope: "owner/repo",
+    workers: ["worker"],
+    pools: { default: { concurrency: 3, per_account_limit: 0, max_attempts: 3 }, daily: { concurrency: 6, per_account_limit: 0, max_attempts: 2 } },
+  };
 }
 
 function fakeCore() {
   return { info: vi.fn(), warning: vi.fn(), setOutput: vi.fn(), setFailed: vi.fn() };
 }
 
-const ENV_KEYS = ["GITHUB_WORKFLOW_REF", "GITHUB_REF", "GH_AW_WORK_QUEUE_ROLE", "GH_AW_WORK_QUEUE_POLICY", "GH_AW_WORKFLOW_ID", "GH_AW_SAFE_OUTPUTS_STAGED"];
+const ENV_KEYS = ["GITHUB_WORKFLOW_REF", "GITHUB_REF", "GH_AW_WORK_QUEUE_ROLE", "GH_AW_WORK_QUEUE_POLICY", "GH_AW_WORKFLOW_ID", "GH_AW_WORK_QUEUE_SCHEDULE_POOL", "GH_AW_SAFE_OUTPUTS_STAGED"];
 /** @type {Record<string, string | undefined>} */
 const savedEnv = {};
 
@@ -32,6 +39,7 @@ beforeEach(() => {
     delete process.env[key];
   }
   process.env.GITHUB_WORKFLOW_REF = WORKER_REF;
+  process.env.GH_AW_WORK_QUEUE_SCHEDULE_POOL = "daily";
 });
 
 afterEach(() => {
@@ -42,7 +50,7 @@ afterEach(() => {
 });
 
 describe("work_queue_schedule", () => {
-  it("submits one Work for the worker to the default pool", async () => {
+  it("submits one Work for the worker to the compiled schedule pool", async () => {
     const fake = h.fakeQueueGitHub();
     const core = fakeCore();
 
@@ -52,7 +60,7 @@ describe("work_queue_schedule", () => {
     expect(tasks).toHaveLength(1);
     expect(tasks[0]).toMatchObject({
       state: "available",
-      pool: "default",
+      pool: "daily",
       worker_profile: "worker",
       graph_id: "schedule:worker:4242",
       node_key: "root",
@@ -86,10 +94,19 @@ describe("work_queue_schedule", () => {
     expect((await readTasks({ githubClient: fake.githubClient, context: scheduleContext() })).tasks).toEqual([]);
   });
 
-  it("rejects a run without a worker ID", async () => {
+  it("rejects a schedule pool the policy does not configure", async () => {
+    const fake = h.fakeQueueGitHub();
+
+    await expect(main({ githubClient: fake.githubClient, context: scheduleContext(), core: fakeCore(), policy: policy(), worker: "worker", pool: "weekly" })).rejects.toMatchObject({ code: "pool_invalid" });
+    expect((await readTasks({ githubClient: fake.githubClient, context: scheduleContext() })).tasks).toEqual([]);
+  });
+
+  it("rejects a run without a worker ID or schedule pool", async () => {
     const fake = h.fakeQueueGitHub();
 
     await expect(main({ githubClient: fake.githubClient, context: scheduleContext(), core: fakeCore(), policy: policy() })).rejects.toMatchObject({ code: "schedule_invalid" });
+    delete process.env.GH_AW_WORK_QUEUE_SCHEDULE_POOL;
+    await expect(main({ githubClient: fake.githubClient, context: scheduleContext(), core: fakeCore(), policy: policy(), worker: "worker" })).rejects.toMatchObject({ code: "schedule_invalid" });
   });
 
   it("submits nothing in staged mode", async () => {

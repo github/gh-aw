@@ -25,6 +25,7 @@ tools:
   work-queue:
     worker: true
     require-assignment: true
+    schedule-pool: daily
   cli-proxy: true
 timeout-minutes: 30
 strict: true

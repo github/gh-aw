@@ -49,6 +49,7 @@ tools:
   work-queue:
     worker: true
     require-assignment: true
+    schedule-pool: daily
   bash:
   - find pkg -name "*.go" ! -name "*_test.go" -type f
   - find pkg -type f -name "*.go" ! -name "*_test.go"

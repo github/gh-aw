@@ -69,6 +69,19 @@ tools:
 
 Dispatchers also declare the worker workflows in `safe-outputs.dispatch-workflow.workflows` and bound launches per run with `max`. The [deployment example](/gh-aw/patterns/workqueue-ops/#deploy-a-native-queue) combines these declarations. Standalone `tools.repo-memory` persistence is unsupported in native queue workers; memory-backed queues are separate [alternative patterns](/gh-aw/patterns/workqueue-ops/).
 
+A worker with `on.schedule` does not run its agent on scheduled runs. A compiler-owned `work_queue_schedule` job instead submits one Work item for the worker, after the workflow's activation checks (`skip-if-match`, `stop-after`, `if:`) pass, and every other job is skipped. Re-running the same scheduled run does not submit a second item. The Work goes to the `default` pool unless `tools.work-queue.schedule-pool` names another pool configured in `aw.json`:
+
+```yaml title="Scheduled worker"
+on:
+  schedule: daily
+  workflow_dispatch:
+tools:
+  work-queue:
+    require-assignment: true
+    worker: true
+    schedule-pool: daily
+```
+
 | Role | Agent tools |
 | --- | --- |
 | Observer | `work_queue_read` only. |

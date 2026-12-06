@@ -49,6 +49,7 @@ tools:
   work-queue:
     worker: true
     require-assignment: true
+    schedule-pool: daily
   cache-memory: true
   bash:
     - "ls*"

@@ -25,6 +25,17 @@ func isScheduledWorkQueueWorker(data *WorkflowData) bool {
 	return parsed && setutil.Contains(events, "schedule")
 }
 
+// workQueueSchedulePool returns the pool a scheduled worker run submits to:
+// tools.work-queue.schedule-pool, or the implicit default pool.
+func workQueueSchedulePool(data *WorkflowData) string {
+	if config, ok := data.Tools["work-queue"].(map[string]any); ok {
+		if pool, ok := config["schedule-pool"].(string); ok {
+			return pool
+		}
+	}
+	return "default"
+}
+
 // addWorkQueueScheduleJob adds the job that turns a scheduled worker run into a
 // work-queue submission. It mirrors activation's needs and condition so it runs
 // exactly when a scheduled run would have activated. Activation must already exist.
@@ -47,6 +58,7 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 		formatYAMLEnv("          ", "GH_AW_WORKFLOW_ID", data.WorkflowID),
+		formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_SCHEDULE_POOL", workQueueSchedulePool(data)),
 	)
 	if data.WorkQueuePolicy != nil && data.WorkQueuePolicy.PolicyJSON != "" {
 		steps = append(steps, workQueuePolicyJSONEnvironment(data.WorkQueuePolicy.PolicyJSON)...)

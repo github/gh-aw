@@ -67,6 +67,7 @@ tools:
   work-queue:
     worker: true
     require-assignment: true
+    schedule-pool: daily
   bash:
   - find docs -name "*.md" -o -name "*.mdx"
   - cat .github/workflows/daily-doc-updater.md

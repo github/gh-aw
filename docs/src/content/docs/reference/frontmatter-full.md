@@ -5413,6 +5413,12 @@ tools:
     # (optional)
     worker: true
 
+    # Pool that receives the Work a scheduled run of this worker submits. Requires
+    # worker: true and on.schedule; the pool must be configured in aw.json
+    # work_queue.pools.
+    # (optional)
+    schedule-pool: "example-value"
+
     # Workflow-level Issue projection setting; conflicts with aw.json
     # work_queue.issues, which is preferred. Git remains authoritative; projection is
     # best-effort.

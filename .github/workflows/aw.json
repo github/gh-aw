@@ -14,7 +14,8 @@
     "retry": { "max_attempts": 3 },
     "issues": { "label": "work" },
     "pools": {
-      "default": { "mode": "issue", "concurrency": 6, "retry": { "max_attempts": 2 }, "frequency": "every 30m" },
+      "default": {},
+      "daily": { "mode": "issue", "concurrency": 6, "retry": { "max_attempts": 2 }, "frequency": "every 30m" },
       "smoke-work-queue": { "concurrency": 2, "frequency": "every 6h" },
       "code-scanning": { "concurrency": 3, "frequency": "every 4h" },
       "daily-reports": { "concurrency": 3, "per_account_limit": 1, "frequency": "daily around 12:00" },

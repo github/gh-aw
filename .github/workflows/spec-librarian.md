@@ -60,6 +60,7 @@ tools:
   work-queue:
     worker: true
     require-assignment: true
+    schedule-pool: daily
   bash: ["*"]
   cli-proxy: true
   edit: null

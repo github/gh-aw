@@ -6,20 +6,17 @@ const { queueError } = require("./work_queue_codec.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
 const { addTasks } = require("./workqueue.cjs");
 
-/** Scheduled workers always submit to the default pool. */
-const SCHEDULE_POOL = "default";
-
 /**
  * The Work one scheduled run submits for its own worker. graph_id binds the run,
  * so re-running the same scheduled run resubmits the same Work ID (a no-op).
- * @param {{worker: string, runId: string, schedule: string}} run
+ * @param {{worker: string, pool: string, runId: string, schedule: string}} run
  * @returns {import("./workqueue.cjs").NewTask}
  */
-function buildScheduledTask({ worker, runId, schedule }) {
+function buildScheduledTask({ worker, pool, runId, schedule }) {
   return {
     graph_id: `schedule:${worker}:${runId}`,
     node_key: "root",
-    pool: SCHEDULE_POOL,
+    pool,
     worker_profile: worker,
     payload: { plan: "Run this workflow's scheduled mission as written in its instructions.", trigger: "schedule", schedule, scheduled_run_id: runId },
   };
@@ -29,7 +26,7 @@ function buildScheduledTask({ worker, runId, schedule }) {
  * Entry point of a compiled work_queue_schedule job: a scheduled run of a queue
  * worker submits Work for that worker instead of running the agent.
  * Queue errors (pending limit, unapproved profile, missing policy) fail the step.
- * @param {{core?: any, githubClient?: any, context?: any, branch?: string, policy?: import("./work_queue_policy.cjs").PolicyEnv | null, worker?: string}} [options]
+ * @param {{core?: any, githubClient?: any, context?: any, branch?: string, policy?: import("./work_queue_policy.cjs").PolicyEnv | null, worker?: string, pool?: string}} [options]
  * @returns {Promise<{work_id: string, submitted: boolean}>}
  */
 async function main(options = {}) {
@@ -37,8 +34,9 @@ async function main(options = {}) {
   const githubClient = options.githubClient || global.github;
   const context = options.context || global.context;
   const worker = options.worker || process.env.GH_AW_WORKFLOW_ID;
-  if (!worker) throw queueError("schedule_invalid", "GH_AW_WORKFLOW_ID is missing; recompile the workflow");
-  const task = buildScheduledTask({ worker, runId: String(context.runId), schedule: String(context.payload.schedule) });
+  const pool = options.pool || process.env.GH_AW_WORK_QUEUE_SCHEDULE_POOL;
+  if (!worker || !pool) throw queueError("schedule_invalid", "GH_AW_WORKFLOW_ID or GH_AW_WORK_QUEUE_SCHEDULE_POOL is missing; recompile the workflow");
+  const task = buildScheduledTask({ worker, pool, runId: String(context.runId), schedule: String(context.payload.schedule) });
   if (isStagedMode(undefined)) {
     coreApi.info(`Work queue schedule: staged mode; Work for ${worker} not submitted`);
     return { work_id: "", submitted: false };
@@ -55,8 +53,8 @@ async function main(options = {}) {
   );
   const workId = added.work_ids[0];
   coreApi.setOutput("work_id", workId);
-  coreApi.info(`Work queue schedule: submitted Work ${workId} for ${worker} to pool ${SCHEDULE_POOL}`);
+  coreApi.info(`Work queue schedule: submitted Work ${workId} for ${worker} to pool ${pool}`);
   return { work_id: workId, submitted: true };
 }
 
-module.exports = { SCHEDULE_POOL, buildScheduledTask, main };
+module.exports = { buildScheduledTask, main };

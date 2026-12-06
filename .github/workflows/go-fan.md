@@ -67,6 +67,7 @@ tools:
   work-queue:
     worker: true
     require-assignment: true
+    schedule-pool: daily
   bash:
   - cat go.mod
   - cat go.sum
