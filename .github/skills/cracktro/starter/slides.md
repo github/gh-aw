@@ -1,7 +1,9 @@
 # Cracktro slide list
 
 Ordered slides of this deck, linked by stable Id (`#<id>`), never by position. Format: one `###` section
-`<Heading> {#<id>}` per slide, then `####` fields Notes (optional: `illustrative`), Summary, Keywords, Captions.
+`<Heading> {#<id>}` per slide, then `####` fields Notes (optional: `illustrative`), Summary, Keywords, Captions,
+Visualization (optional, agent-only: `key: value` lines classifying the drawn visualization; see the skill's
+`visual-language.md`).
 Band headers are generated from `BANDS` in deck.js; list them too, with a Summary starting `Band header (<band>):`.
 This starter is a tutorial about the deck itself: replace its sections together with the slides in deck.js.
 

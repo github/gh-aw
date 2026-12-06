@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { checkDossier, checkStories, defaultPaths, extractStories, load } from "./check.mjs";
+import { parseSlides } from "../build/slides.js";
+import { checkDossier, checkStories, checkVisualConsistency, defaultPaths, extractStories, load } from "./check.mjs";
 
 const here = p => fileURLToPath(new URL(p, import.meta.url));
 
@@ -336,4 +338,116 @@ test("SKILL.md routes to the storytelling guides, which keep their research refe
   const craft = readFileSync(here("../story-craft.md"), "utf8");
   for (const ref of ["classics.mit.edu/Aristotle/poetics", "10.1017/9781009208932.008", "resonatebook.com", "10.1109/TVCG.2010.179", "idl.uw.edu/papers/narrative", "10.1007/978-1-4419-8279-7", "mastersofscale.com/brian-chesky"])
     assert.ok(craft.includes(ref), ref);
+});
+
+const scores = (v = 2) => ({ perception: v, accuracy: v, memorability: v, accessibility: v, originality: v, performance: v });
+const visual = () => {
+  const d = valid();
+  d.visualization = {
+    takeaway: "Three in four doc fixes merge.",
+    audience: "Contributors who know the docs.",
+    data: "Per run: opened and merged PR counts over one month.",
+    intent: ["part-to-whole"],
+    patterns: ["accumulation"],
+    inventory: "No unit chart among slides with metadata.",
+  };
+  d.concepts[0].visual = { techniques: ["bar-chart"], composition: "single", animation: "none", scores: scores() };
+  d.concepts[1].visual = { techniques: ["unit-chart", "small-multiples"], composition: "sequential", animation: "progressive-reveal", scores: scores(3) };
+  d.concepts[2].visual = { techniques: ["custom:tide-marks"], composition: "superposed", animation: "custom:ebb", scores: scores(1) };
+  d.review.tests.diversity = "three technique sets and compositions";
+  d.review.tests.encoding = "one square per PR keeps counts exact";
+  return d;
+};
+const visualErrors = mutate => {
+  const d = visual();
+  mutate(d);
+  return checkDossier(d).join("\n");
+};
+
+test("a dossier with a visualization exploration passes; without one nothing changes", () => {
+  assert.deepEqual(checkDossier(visual()), []);
+  assert.deepEqual(checkDossier(valid()), []);
+  assert.match(visualErrors(d => (d.visualization.intent = ["vibes"])), /visualization\.intent\[\] must be from: comparison/);
+  assert.match(visualErrors(d => (d.visualization.patterns = ["struggle"])), /visualization\.patterns\[\] must be from: contrast/);
+  assert.match(visualErrors(d => delete d.visualization.audience), /visualization\.audience is required/);
+  assert.match(visualErrors(d => (d.concepts[0].visual.techniques = ["radar"])), /unknown techniques "radar" in concepts\[0\]\.visual/);
+  assert.match(visualErrors(d => (d.concepts[0].visual.composition = ["single"])), /concepts\[0\]\.visual\.composition must be one id/);
+  assert.match(visualErrors(d => (d.concepts[0].visual.scores.performance = 4)), /concepts\[0\]\.visual: scores\.performance must be 0-3/);
+  assert.match(visualErrors(d => delete d.concepts[2].visual), /visual block on at least three concepts/);
+});
+
+test("visualization concepts must differ in technique set or composition, not styling", () => {
+  const distinct = /three materially different visualization concepts \(technique set or composition\); colour or styling changes do not count/;
+  assert.match(
+    visualErrors(d => (d.concepts[2].visual = { ...d.concepts[0].visual, animation: "morph", scores: scores(1) })),
+    distinct
+  );
+  assert.match(
+    visualErrors(d => (d.concepts[2].visual = { ...d.concepts[1].visual, techniques: ["small-multiples", "unit-chart"] })),
+    distinct
+  );
+  assert.equal(
+    visualErrors(d => (d.concepts[2].visual = { ...d.concepts[0].visual, composition: "juxtaposed" })),
+    ""
+  );
+});
+
+test("the selected visualization must be accurate and reviewed", () => {
+  assert.match(visualErrors(d => (d.concepts[1].visual.scores.accuracy = 1)), /selected concept's visual scores\.accuracy must be at least 2/);
+  assert.match(visualErrors(d => (d.concepts[1].visual.scores.accessibility = 0)), /selected concept's visual scores 0/);
+  assert.match(
+    visualErrors(d => {
+      delete d.concepts[1].visual;
+      d.concepts.push({ ...d.concepts[0], stars: 11, name: "Extra", metaphor: "orchards", visual: { ...d.concepts[0].visual, composition: "panels" } });
+      delete d.concepts[3].selected;
+    }),
+    /selected concept needs a visual block/
+  );
+  assert.match(visualErrors(d => delete d.review.tests.diversity), /review\.tests\.diversity must record/);
+  assert.match(visualErrors(d => (d.review.tests.encoding = "")), /review\.tests\.encoding must record/);
+});
+
+test("measured plans without a visualization exploration warn; persisted stories do not", () => {
+  const warn = /no visualization exploration recorded \(storytelling stage 5\)/;
+  assert.match(checkStories([{ story: valid(), where: "a" }]).warnings.join("\n"), warn);
+  assert.doesNotMatch(checkStories([{ story: visual(), where: "a" }]).warnings.join("\n"), warn);
+  const persisted = valid();
+  persisted.review.stage = "slide";
+  assert.doesNotMatch(checkStories([{ story: persisted, where: "p", persisted: true }]).warnings.join("\n"), warn);
+  const illustrative = valid();
+  illustrative.status = "illustrative";
+  assert.doesNotMatch(checkStories([{ story: illustrative, where: "i" }]).warnings.join("\n"), warn);
+});
+
+test("slides.md Visualization is authoritative over the dossier's selected visual", () => {
+  const md = (...viz) =>
+    ["### Sample {#sample-slide}", "#### Summary", "S.", "#### Keywords", "k", "#### Captions", "- a", "- b", ...(viz.length ? ["#### Visualization", ...viz] : [])].join("\n");
+  const check = (text, story = visual()) => checkVisualConsistency([{ story, where: "w" }], parseSlides(text));
+  assert.deepEqual(check(md("slide-type: data", "techniques: small-multiples, unit-chart", "composition: sequential")), []);
+  assert.match(check(md()).join("\n"), /w: slide #sample-slide has no Visualization field; slides\.md Visualization is authoritative for the implemented slide; update it or the dossier/);
+  assert.match(check(md("techniques: unit-chart", "composition: sequential")).join("\n"), /disagrees with slide #sample-slide \(slide vs dossier: techniques unit-chart vs small-multiples\+unit-chart\)/);
+  assert.match(check(md("techniques: unit-chart, small-multiples", "composition: panels")).join("\n"), /composition panels vs sequential/);
+  assert.deepEqual(check(md(), valid()), [], "dossiers without a visualization exploration are not compared");
+});
+
+const CLI = here("./check.mjs");
+const run = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8" });
+
+test("--visuals prints only the visualization inventory; --json is parseable", () => {
+  const slides = here("../build/fixtures/visual-slides.md");
+  const tours = here("../build/fixtures/visual-tours.json");
+  const md = run("--visuals", "--slides", slides, "--tours", tours);
+  assert.equal(md.status, 0, md.stderr);
+  assert.match(md.stdout, /^## Visualization inventory \(mode: editorial\)/);
+  assert.match(md.stdout, /Coverage: 6 classified \(60%\), 2 partial \(20%\), 2 unclassified \(20%\) of 10 slides\./);
+  assert.match(md.stdout, /\| short \| 3 \|/);
+  assert.doesNotMatch(md.stdout, /story check:/);
+  assert.match(md.stderr, /^warning: visual: #triage-flow, #triage-lanes repeat sankey/m);
+  const json = run("--visuals", "--slides", slides, "--tours", tours, "--mode", "experimental", "--json");
+  assert.equal(json.status, 0, json.stderr);
+  const inv = JSON.parse(json.stdout);
+  assert.equal(inv.mode, "experimental");
+  assert.deepEqual(Object.keys(inv), ["mode", "total", "coverage", "frequency", "diversity", "unseen", "repetition", "tours", "warnings"]);
+  assert.equal(run("--visuals", "--slides", slides, "--mode", "loud").status, 1);
+  assert.equal(run("--visuals", "--slides").status, 1);
 });

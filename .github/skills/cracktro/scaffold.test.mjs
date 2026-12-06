@@ -104,7 +104,12 @@ test("loadLayout resolves deck, slides, serve and page against the repository ro
     url: "https://example.com/talk/",
     people: "mascots",
     engines: "workflow",
+    visualization: "editorial",
   });
+  writeFileSync(join(dir, LAYOUT), "---\ndeck: site/static/talk\nserve: site/static\nvisualization: experimental # thresholds\n---\n");
+  assert.equal(loadLayout(dir).visualization, "experimental");
+  writeFileSync(join(dir, LAYOUT), "---\ndeck: site/static/talk\nserve: site/static\nvisualization: fancy\n---\n");
+  assert.throws(() => loadLayout(dir), /layout visualization "fancy" is not one of analytical, editorial, experimental/);
   writeFileSync(join(dir, LAYOUT), "---\ndeck: site/static/talk\nserve: site/static\npeople: github\n---\n");
   assert.equal(loadLayout(dir).people, "github");
   writeFileSync(join(dir, LAYOUT), "---\ndeck: site/static/talk\nserve: site/static\npeople: logins\n---\n");

@@ -1,10 +1,32 @@
 #!/usr/bin/env node
 // Validates cracktro story dossiers (storytelling.md) and the deck-wide story inventory.
-// Usage: node .github/skills/cracktro/story/check.mjs [--inventory] [dir-or-file ...]; include deck.json for deck-wide checks.
-// Defaults to the skill's refresh/ folder, where shipped slides keep a ```json story block.
+// Usage: node .github/skills/cracktro/story/check.mjs [--inventory] [--slides FILE] [--tours FILE] [--mode MODE] [--json] [dir-or-file ...];
+// include deck.json for deck-wide checks. Defaults to the skill's refresh/ folder, where shipped slides keep a ```json story block.
+//   --inventory      print the dossier inventory table, then the visualization inventory of the slides file
+//   --visuals        print only the visualization inventory (no dossiers are loaded)
+//   --slides FILE    slides file for the visualization inventory (default: the layout's `slides`)
+//   --tours FILE     JSON { "<tour>": ["slide-id", ...] } (export: CracktroDeck.deck().tourSlides(name) per tours() entry)
+//   --mode MODE      analytical, editorial or experimental (default: the layout's `visualization`, else editorial)
+//   --json           print the visualization inventory as JSON instead of Markdown
+// Visualization inventory warnings print as "warning: visual: ..." and never fail the run.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadLayout } from "../build/layout.js";
+import { loadSlides } from "../build/slides.js";
+import {
+  ANALYTICAL_INTENTS,
+  NARRATIVE_PATTERNS,
+  TECHNIQUES as VISUAL_TECHNIQUES,
+  VISUAL_SCORES,
+  VISUALIZATION_MODES,
+  renderVisualInventory,
+  visualInventory,
+  vocabularyError,
+} from "../build/visualization.js";
+
+export { ANALYTICAL_INTENTS, NARRATIVE_PATTERNS, VISUAL_TECHNIQUES, VISUAL_SCORES, VISUALIZATION_MODES };
+export { ANIMATIONS, COMPOSITIONS, DEVICES, SLIDE_TYPES } from "../build/visualization.js";
 
 export const PATTERNS = ["transformation", "accumulation", "discovery", "struggle", "breakthrough", "prevention", "evolution", "irony", "trade-off", "unfinished"];
 export const STRUCTURES = ["aristotelian", "reversal", "recognition", "tension", "labov", "in-medias-res", "nonlinear", "parallel"];
@@ -46,6 +68,54 @@ const norm = v =>
     .toLowerCase();
 const score = v => Number.isInteger(v) && v >= 0 && v <= 3;
 const kind = x => String(x).split(":")[0].trim();
+
+// A concept's visual signature: its technique set and composition; colour or styling changes do not change it.
+const signature = visual => `${[...visual.techniques].sort().join("+")}|${visual.composition}`;
+const VISUAL = { takeaway: "the one sentence a viewer should remember", audience: "who reads it and what they know", data: "the data shape (fields, scale, window)", inventory: "what the visualization inventory showed" };
+
+// Visualization exploration (storytelling stage 5): `visualization` plus `concepts[].visual`. Opt-in: without a top-level
+// `visualization` only malformed `visual` blocks are reported.
+function checkVisualization(d, err) {
+  const cs = Array.isArray(d.concepts) ? d.concepts : [];
+  const valid = [];
+  for (const [i, c] of cs.entries()) {
+    const v = c?.visual;
+    if (v === undefined) continue;
+    const at = `concepts[${i}].visual`;
+    if (!v || typeof v !== "object" || Array.isArray(v)) {
+      err(`${at} must be an object { techniques[], composition, animation, scores }`);
+      continue;
+    }
+    const problems = [];
+    if (!arr(v.techniques)) problems.push(`${at}.techniques[] needs at least one technique id`);
+    else {
+      if (new Set(v.techniques).size !== v.techniques.length) problems.push(`${at}.techniques[] must not repeat a technique`);
+      for (const t of v.techniques) problems.push(vocabularyError("techniques", t, ` in ${at}`));
+    }
+    for (const k of ["composition", "animation"]) problems.push(typeof v[k] === "string" ? vocabularyError(k, v[k], ` in ${at}`) : `${at}.${k} must be one id (string)`);
+    for (const k of VISUAL_SCORES) if (!score(v.scores?.[k])) problems.push(`${at}: scores.${k} must be 0-3`);
+    const found = problems.filter(Boolean);
+    found.forEach(err);
+    if (!found.length) valid.push(v);
+  }
+  const vz = d.visualization;
+  if (vz === undefined) return;
+  if (!vz || typeof vz !== "object" || Array.isArray(vz)) return err("visualization must be an object { takeaway, audience, data, intent[], patterns[], inventory }");
+  for (const [k, what] of Object.entries(VISUAL)) if (!str(vz[k])) err(`visualization.${k} is required (${what})`);
+  if (!arr(vz.intent) || !vz.intent.every(x => ANALYTICAL_INTENTS.includes(x))) err(`visualization.intent[] must be from: ${ANALYTICAL_INTENTS.join(", ")}`);
+  if (!arr(vz.patterns) || !vz.patterns.every(x => NARRATIVE_PATTERNS.includes(x))) err(`visualization.patterns[] must be from: ${NARRATIVE_PATTERNS.join(", ")}`);
+  if (cs.filter(c => c?.visual !== undefined).length < 3) err("concepts[] need a visual block on at least three concepts (techniques, composition, animation, scores)");
+  if (new Set(valid.map(signature)).size < 3) err("concepts[] need three materially different visualization concepts (technique set or composition); colour or styling changes do not count");
+  const pick = cs.find(c => c?.selected === true);
+  if (pick) {
+    if (pick.visual === undefined) err("selected concept needs a visual block");
+    else if (pick.visual && typeof pick.visual === "object") {
+      if (VISUAL_SCORES.some(k => pick.visual.scores?.[k] === 0)) err("selected concept's visual scores 0 on a criterion");
+      if (score(pick.visual.scores?.accuracy) && pick.visual.scores.accuracy < 2) err("selected concept's visual scores.accuracy must be at least 2");
+    }
+  }
+  for (const k of ["diversity", "encoding"]) if (!str(d.review?.tests?.[k])) err(`review.tests.${k} must record the check and verdict (visualization exploration)`);
+}
 
 export function checkDossier(d, where = d?.id ?? "?", { persisted = false } = {}) {
   const errors = [];
@@ -144,6 +214,7 @@ export function checkDossier(d, where = d?.id ?? "?", { persisted = false } = {}
   if (!["plan", "slide"].includes(r.stage)) err('review.stage must be "plan" (before production) or "slide" (reviewed on captures)');
   else if (persisted && r.stage !== "slide") err('a persisted story needs review.stage "slide" (reviewed on the shipped slide)');
   if (!["editor", "self"].includes(r.reviewer)) err('review.reviewer must be "editor" (fresh context) or "self"');
+  checkVisualization(d, err);
   return errors;
 }
 
@@ -155,6 +226,7 @@ export function checkStories(dossiers, deck = null) {
   for (const { story, where, persisted } of dossiers) {
     errors.push(...checkDossier(story, where, { persisted }));
     if (persisted && story?.review?.reviewer === "self") warnings.push(`${where}: review was not done by a fresh editor context`);
+    if (!persisted && story?.status === "measured" && story.visualization === undefined) warnings.push(`${where}: no visualization exploration recorded (storytelling stage 5)`);
     if (story?.id) {
       if (seen.has(story.id)) errors.push(`${where}: duplicate slide id ${story.id} (also in ${seen.get(story.id)})`);
       else seen.set(story.id, where);
@@ -278,18 +350,136 @@ export function defaultPaths() {
   return [fileURLToPath(new URL("../refresh/", import.meta.url))];
 }
 
+const AUTHORITATIVE = "slides.md Visualization is authoritative for the implemented slide; update it or the dossier";
+
+// Dossiers with a top-level `visualization` against the slides file: the selected concept's visual must match the slide's
+// Visualization metadata (technique set and primary composition). Slides not yet in the list are skipped unless persisted.
+export function checkVisualConsistency(dossiers, slides) {
+  const warnings = [];
+  const byId = new Map(slides.map(s => [s.id, s]));
+  const set = list => [...list].sort().join("+");
+  for (const { story, where, persisted } of dossiers) {
+    if (!story || typeof story !== "object" || Array.isArray(story) || story.visualization === undefined) continue;
+    const slide = byId.get(story.id);
+    if (!slide) {
+      if (persisted) warnings.push(`${where}: slide #${story.id} is not in the slides file; ${AUTHORITATIVE}`);
+      continue;
+    }
+    const visual = (Array.isArray(story.concepts) ? story.concepts : []).find(c => c?.selected === true)?.visual;
+    if (!visual || !Array.isArray(visual.techniques)) continue;
+    const v = slide.visualization;
+    if (!v) {
+      warnings.push(`${where}: slide #${story.id} has no Visualization field; ${AUTHORITATIVE}`);
+      continue;
+    }
+    const diffs = [];
+    if (set(v.techniques ?? []) !== set(visual.techniques)) diffs.push(`techniques ${set(v.techniques ?? []) || "(none)"} vs ${set(visual.techniques)}`);
+    if (v.composition?.[0] !== visual.composition) diffs.push(`composition ${v.composition?.[0] ?? "(none)"} vs ${visual.composition}`);
+    if (diffs.length) warnings.push(`${where}: selected concept's visual disagrees with slide #${story.id} (slide vs dossier: ${diffs.join("; ")}); ${AUTHORITATIVE}`);
+  }
+  return warnings;
+}
+
+const VALUE_FLAGS = ["--slides", "--tours", "--mode"];
+
+function parseArgs(argv) {
+  const opts = { inventory: false, visuals: false, json: false, slides: "", tours: "", mode: "", paths: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--inventory" || a === "--visuals" || a === "--json") opts[a.slice(2)] = true;
+    else if (VALUE_FLAGS.includes(a)) {
+      const value = argv[++i];
+      if (!value || value.startsWith("--")) throw new Error(`${a} needs a value`);
+      opts[a.slice(2)] = value;
+    } else opts.paths.push(a);
+  }
+  if (opts.mode && !VISUALIZATION_MODES.includes(opts.mode)) throw new Error(`--mode "${opts.mode}" is not one of ${VISUALIZATION_MODES.join(", ")}`);
+  return opts;
+}
+
+function readTours(file) {
+  const tours = JSON.parse(readFileSync(file, "utf8"));
+  const ok = tours && typeof tours === "object" && !Array.isArray(tours) && Object.values(tours).every(ids => Array.isArray(ids) && ids.every(str));
+  if (!ok) throw new Error(`${file}: tours must be a JSON object { "<tour>": ["slide-id", ...] }`);
+  return tours;
+}
+
+// Slides and mode for the visualization inventory: --slides, else the layout's slides; --mode, else the layout's preference.
+// Returns { slides } on success or { skip } when no slides file is available.
+function visualSource(opts) {
+  let layout = null;
+  let missing = "";
+  try {
+    layout = loadLayout();
+  } catch (e) {
+    missing = e.message;
+  }
+  if (!opts.slides && !layout) return { skip: missing };
+  const file = opts.slides ? resolve(opts.slides) : layout.slides;
+  return { file, slides: loadSlides(file), mode: opts.mode || layout?.visualization || "editorial" };
+}
+
+function printVisuals(source, opts) {
+  const inv = visualInventory(source.slides, { tours: opts.tours ? readTours(resolve(opts.tours)) : {}, mode: source.mode });
+  console.log(opts.json ? JSON.stringify(inv, null, 2) : renderVisualInventory(inv).trimEnd());
+  for (const w of inv.warnings) console.warn(`warning: visual: ${w}`);
+}
+
 function main(argv) {
-  const inventory = argv.includes("--inventory");
-  const args = argv.filter(a => a !== "--inventory");
-  const paths = args.length ? args : defaultPaths();
+  let opts;
+  try {
+    opts = parseArgs(argv);
+  } catch (e) {
+    console.error(`error: ${e.message}`);
+    return 1;
+  }
+  if (opts.visuals) {
+    try {
+      const source = visualSource(opts);
+      if (source.skip) {
+        console.error(`error: --visuals needs --slides FILE or a deck layout: ${source.skip}`);
+        return 1;
+      }
+      printVisuals(source, opts);
+    } catch (e) {
+      console.error(`error: ${e.message}`);
+      return 1;
+    }
+    return 0;
+  }
+  const paths = opts.paths.length ? opts.paths : defaultPaths();
   const loaded = load(paths.map(p => resolve(p)));
   const res = checkStories(loaded.dossiers, loaded.deck);
   const errors = [...loaded.errors, ...res.errors];
   if (!loaded.deck) errors.push("deck.json is required for deck-wide checks; include it in the input paths");
-  if (inventory && res.inventory.length) {
+  // Slides are read only for --inventory, an explicit --slides, or dossiers that record a visualization exploration.
+  let source = null;
+  if (opts.inventory || opts.slides || loaded.dossiers.some(d => d.story?.visualization !== undefined)) {
+    try {
+      source = visualSource(opts);
+      if (source.skip) {
+        if (opts.inventory) console.warn(`note: visualization inventory skipped (no slides file): ${source.skip}`);
+        source = null;
+      }
+    } catch (e) {
+      if (opts.slides || opts.inventory) errors.push(e.message);
+      else console.warn(`note: visualization consistency skipped: ${e.message}`);
+      source = null;
+    }
+  }
+  if (source) res.warnings.push(...checkVisualConsistency(loaded.dossiers, source.slides));
+  if (opts.inventory && res.inventory.length) {
     const cols = Object.keys(res.inventory[0]);
     console.log(`| ${cols.join(" | ")} |\n|${cols.map(() => "---").join("|")}|`);
     for (const row of res.inventory) console.log(`| ${cols.map(c => row[c]).join(" | ")} |`);
+  }
+  if (opts.inventory && source) {
+    try {
+      console.log("");
+      printVisuals(source, opts);
+    } catch (e) {
+      errors.push(e.message);
+    }
   }
   for (const w of res.warnings) console.warn(`warning: ${w}`);
   for (const e of errors) console.error(`error: ${e}`);
