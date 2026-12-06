@@ -409,10 +409,13 @@ function launch(command, args, cwd, env, timeoutMs, persistent = false, onNotifi
  * foreign symbol/reference locations are dropped and references are deduplicated.
  * Supported requests yielding no evidence have collected coverage and empty values.
  *
- * @param {{command: string, args?: string[], cwd?: string, env?: NodeJS.ProcessEnv, uri: string, languageId: string, text: string, timeoutMs?: number}} options
+ * `onRequest` answers server requests, and `beforeOpen` runs after initialization and before the
+ * document is opened; if it rejects, every feature keeps error coverage.
+ *
+ * @param {{command: string, args?: string[], cwd?: string, env?: NodeJS.ProcessEnv, uri: string, languageId: string, text: string, timeoutMs?: number, workspaceCapabilities?: object, onRequest?: RequestResponder, beforeOpen?: () => Promise<void>}} options
  * @returns {Promise<Evidence>}
  */
-async function collectLspEvidence({ command, args = [], cwd, env = {}, uri, languageId, text, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+async function collectLspEvidence({ command, args = [], cwd, env = {}, uri, languageId, text, timeoutMs = DEFAULT_TIMEOUT_MS, workspaceCapabilities, onRequest, beforeOpen }) {
   /** @type {Evidence} */
   const evidence = {
     symbols: [],
@@ -459,13 +462,14 @@ async function collectLspEvidence({ command, args = [], cwd, env = {}, uri, lang
   }
 
   try {
-    client = launch(command, args, cwd, env, timeoutMs);
+    client = launch(command, args, cwd, env, timeoutMs, false, undefined, onRequest);
     const { request, notify } = client;
     const result = await request("initialize", {
       processId: null,
       rootUri: null,
       capabilities: {
         general: { positionEncodings: ["utf-16"] },
+        ...(workspaceCapabilities ? { workspace: workspaceCapabilities } : {}),
         textDocument: {
           documentSymbol: { hierarchicalDocumentSymbolSupport: true },
           semanticTokens: {
@@ -509,6 +513,7 @@ async function collectLspEvidence({ command, args = [], cwd, env = {}, uri, lang
     notify("initialized", {});
     initialized = true;
     if (capabilities.positionEncoding !== undefined && capabilities.positionEncoding !== "utf-16") return evidence;
+    await beforeOpen?.();
     notify("textDocument/didOpen", { textDocument: { uri, languageId, version: 1, text } });
     openedUri = uri;
     const lines = text.split(/\r\n|\r|\n/);

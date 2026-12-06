@@ -109,6 +109,11 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 	if err != nil {
 		return resolvedWorkflowLSP{}, err
 	}
+	for _, key := range sliceutil.SortedKeys(builtins) {
+		if lspInstallSpecs[key].AgentUnsupported && !result.structuralDiffs && !config.MCP {
+			return resolvedWorkflowLSP{}, fmt.Errorf("tools.lsp.languages: %q has no native agent LSP server; enable tools.lsp.structural-diffs to use it", key)
+		}
+	}
 	agentEnabled := config.Agent == nil || *config.Agent
 	if err := config.Pins.validate(builtins, agentEnabled, config.MCP, result.structuralDiffs); err != nil {
 		return resolvedWorkflowLSP{}, err
@@ -148,6 +153,7 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 	}
 	if agentEnabled {
 		result.agentServers = maps.Clone(builtins)
+		maps.DeleteFunc(result.agentServers, func(key string, _ LSPServerConfig) bool { return lspInstallSpecs[key].AgentUnsupported })
 		maps.Copy(result.agentServers, NewLSPManager(config.Servers).servers)
 	}
 	return result, nil
@@ -220,7 +226,7 @@ func resolveBuiltInLSPServers(languages []string, diffField string) (map[string]
 func supportedLSPLanguages(structuralDiffs bool) string {
 	var languages []string
 	for _, spec := range lspInstallSpecs {
-		if structuralDiffs && spec.AnalysisCommand == "" {
+		if (structuralDiffs && spec.AnalysisCommand == "") || (!structuralDiffs && spec.AgentUnsupported) {
 			continue
 		}
 		languages = slices.AppendSeq(languages, maps.Keys(spec.Languages))

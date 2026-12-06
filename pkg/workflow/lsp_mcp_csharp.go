@@ -2,12 +2,13 @@ package workflow
 
 import "github.com/github/gh-aw/pkg/constants"
 
-// C# provisioning for the read-only LSP MCP server. Registration (the "csharp" entry in
-// lspMCPBackends, MCP-only gating in tools.lsp validation, the extension map and language list)
-// belongs to the shared LSP MCP routing and must use csharpLSPMCPBackend unchanged.
+// C# provisioning for Roslyn. Structural diffs register C# through lspInstallSpecs. Read-only LSP
+// MCP registration (the "csharp" entry in lspMCPBackends and the MCP language list) belongs to the
+// shared LSP MCP routing and must use csharpLSPMCPBackend unchanged.
 //
-// The backend runs the pinned Roslyn language server on a pinned .NET SDK. The SDK provides the
-// MSBuild that Roslyn's build host uses for a design-time build of a generated source-only project.
+// Roslyn runs on a pinned .NET SDK. The SDK provides the MSBuild that Roslyn's build host uses for
+// a design-time build of the MCP backend's generated source-only project; structural diffs open
+// only miscellaneous files and never load a project.
 const (
 	roslynMCPVersion    = "5.15.0-1.26604.7"
 	roslynMCPFeed       = "https://pkgs.dev.azure.com/azure-public/3ccf6661-f8ce-4e8a-bb2e-eff943ddd3c7/_packaging/3c18fd2c-cc7c-4cef-8ed7-20227ab3275b/nuget/v3/flat2"
@@ -26,30 +27,46 @@ var csharpMCPPins = []struct{ arch, rid, sdkSHA512, roslynSHA256 string }{
 		"1afd09b855b5cb0ffef850bff148cef5da5af1adbce6e982b02dde477d083f48"},
 }
 
-// csharpLSPMCPBackend is the C# entry for lspMCPBackends. C# has no native agent LSP server or
-// structural-diff support, so registration must also reject it unless tools.lsp.mcp is true.
+// csharpLSPMCPBackend is the C# entry for lspMCPBackends. C# has no native agent LSP server;
+// resolveLSPToolConfig already rejects it unless structural diffs or tools.lsp.mcp consume it.
 var csharpLSPMCPBackend = lspMCPBackend{
 	RuntimeFiles: []string{"lsp_mcp_csharp.cjs"},
 	Mounts: func(*WorkflowData) []string {
 		return []string{csharpMCPDir + "/dotnet:/dotnet:ro", csharpMCPDir + "/roslyn:/roslyn:ro"}
 	},
-	InstallSteps: func(*WorkflowData) []GitHubActionStep { return []GitHubActionStep{csharpMCPInstallStep()} },
-	MemoryMB:     2048,
-	TmpfsMB:      256,
-	PIDs:         256,
+	InstallSteps: func(*WorkflowData) []GitHubActionStep {
+		return []GitHubActionStep{csharpInstallStep("Install pinned Roslyn C# language server for read-only LSP MCP", csharpMCPDir)}
+	},
+	MemoryMB: 2048,
+	TmpfsMB:  256,
+	PIDs:     256,
 }
 
-// csharpMCPInstallStep downloads the pinned .NET SDK and Roslyn language server outside the
-// checkout and verifies both archives before extracting them for fixed read-only mounts.
-func csharpMCPInstallStep() GitHubActionStep {
+// csharpAnalysisDir holds Roslyn for structural diffs; the analysis container mounts lspAnalysisDir at /tools.
+const csharpAnalysisDir = lspAnalysisDir + "/csharp"
+
+// csharpAnalysisArgs launch Roslyn through /usr/bin/env in the structural-diff container with the
+// .NET host offline and kept in the container's temporary storage. Never add --extension.
+var csharpAnalysisArgs = []string{
+	"PATH=/tools/csharp/dotnet:/usr/bin:/bin", "HOME=/tmp", "TMPDIR=/tmp", "DOTNET_CLI_HOME=/tmp", "NUGET_PACKAGES=/tmp/nuget",
+	"DOTNET_ROOT=/tools/csharp/dotnet", "DOTNET_MULTILEVEL_LOOKUP=0", "DOTNET_CLI_TELEMETRY_OPTOUT=1", "DOTNET_NOLOGO=1",
+	"DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1", "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1", "DOTNET_gcServer=0", "DOTNET_EnableDiagnostics=0",
+	"MSBUILDDISABLENODEREUSE=1",
+	"/tools/csharp/dotnet/dotnet", "/tools/csharp/roslyn/Microsoft.CodeAnalysis.LanguageServer.dll",
+	"--stdio", "--logLevel", "Warning", "--telemetryLevel", "off", "--extensionLogDirectory", "/tmp/logs",
+}
+
+// csharpInstallStep downloads the pinned .NET SDK and Roslyn language server into root, outside
+// the checkout, and verifies both archives before extracting them for fixed read-only mounts.
+func csharpInstallStep(name, root string) GitHubActionStep {
 	step := GitHubActionStep{
-		"      - name: Install pinned Roslyn C# language server for read-only LSP MCP",
+		"      - name: " + name,
 		"        shell: bash --noprofile --norc -eo pipefail {0}",
 		"        timeout-minutes: 10",
 		"        env:",
 		"          BASH_ENV: ''",
 		"        run: |",
-		`          root="` + csharpMCPDir + `"`,
+		`          root="` + root + `"`,
 		`          rm -rf "$root"`,
 		`          mkdir -p "$root/dotnet" "$root/roslyn" "$root/download"`,
 		`          case "$RUNNER_ARCH" in`,
@@ -60,7 +77,7 @@ func csharpMCPInstallStep() GitHubActionStep {
 	}
 	packageID := "roslyn-language-server.$rid"
 	return append(step,
-		`            *) echo "::error::tools.lsp.mcp C# support requires an X64 or ARM64 Linux runner"; exit 1 ;;`,
+		`            *) echo "::error::C# LSP support requires an X64 or ARM64 Linux runner"; exit 1 ;;`,
 		`          esac`,
 		`          sdk="$root/download/dotnet-sdk.tar.gz"`,
 		`          curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$sdk" "https://builds.dotnet.microsoft.com/dotnet/Sdk/`+dotnetMCPSDKVersion+`/dotnet-sdk-`+dotnetMCPSDKVersion+`-$rid.tar.gz"`,

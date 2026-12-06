@@ -11,7 +11,7 @@ func TestCSharpLSPMCPBackendProvisioning(t *testing.T) {
 	step := strings.Join(csharpLSPMCPBackend.InstallSteps(nil)[0], "\n")
 	for _, value := range []string{
 		roslynMCPVersion, dotnetMCPSDKVersion, "sha512sum -c", "sha256sum -c", "--proto '=https'",
-		`*) echo "::error::tools.lsp.mcp C# support requires an X64 or ARM64 Linux runner"; exit 1 ;;`,
+		`*) echo "::error::C# LSP support requires an X64 or ARM64 Linux runner"; exit 1 ;;`,
 	} {
 		assert.Contains(t, step, value)
 	}

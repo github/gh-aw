@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { collectChanges } = require("./lsp_snapshot_capture.cjs");
-const { analyze, analysisLogSummary, readTransfer, sandboxCommand } = require("./lsp_structural_analysis.cjs");
+const { SANDBOX_BUDGETS, analyze, analysisLogSummary, readTransfer, sandboxBudget, sandboxCommand } = require("./lsp_structural_analysis.cjs");
 const { diffStructuralSnapshots } = require("./lsp_structural_diff.cjs");
 
 const language = { extension: ".ts", languageId: "typescript", command: "/typescript/bin/server", args: ["--stdio"] };
@@ -102,6 +102,14 @@ test("starts Marksman without ICU in the same offline sandbox", () => {
   expect(args.slice(-2)).toEqual(["/tools/bin/marksman", "server"]);
 });
 
+test("gives Roslyn a larger but still bounded offline sandbox", () => {
+  expect(sandboxBudget("typescript")).toBe(SANDBOX_BUDGETS.default);
+  const budget = sandboxBudget("csharp");
+  const args = sandboxCommand("/runner", "", image, "/usr/bin/env", ["/tools/csharp/dotnet/dotnet", "--stdio"], budget);
+  expect(args).toEqual(expect.arrayContaining(["--network=none", "--read-only", "--pids-limit=256", "--cpus=2", "--memory=1536m", "--memory-swap=1536m", "/tmp:rw,noexec,nosuid,nodev,size=128m"]));
+  expect(args.slice(-5)).toEqual(["--kill-after=1s", "30s", "/usr/bin/env", "/tools/csharp/dotnet/dotnet", "--stdio"]);
+});
+
 test("analysis logs report aggregate coverage without identifying any edit", () => {
   const source = "const privateIdentifier = 'private source';";
   const file = "private/path/example.ts";
@@ -158,6 +166,28 @@ test.runIf(process.platform === "linux")("reports budget exhaustion once with no
     expect(collect).not.toHaveBeenCalled();
     expect(warn.mock.calls).toEqual([["Structural analysis deadline reached; using textual fallback for the remaining snapshots"]]);
     expect(result.summary.textualFiles).toBe(2);
+  } finally {
+    fs.rmSync(runnerTemp, { recursive: true });
+  }
+});
+
+test.runIf(process.platform === "linux")("opens C# documents only through the project-loading guard", async () => {
+  const runnerTemp = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-lsp-csharp-"));
+  try {
+    const input = path.join(runnerTemp, "snapshots.json");
+    const csharp = { extension: ".cs", languageId: "csharp", command: "/usr/bin/env", args: ["/tools/csharp/dotnet/dotnet"] };
+    const changes = [{ path: "c".repeat(64), extension: ".cs", before: null, after: { text: "class A {}" } }];
+    fs.writeFileSync(input, JSON.stringify({ version: 1, status: "ready", skippedFiles: 0, changes }));
+    const coverage = { symbols: "collected", semanticTokens: "collected", selectionRanges: "collected", references: "collected" };
+    const collect = vi.fn().mockResolvedValue({ symbols: [], semanticTokens: { legend: { tokenTypes: [], tokenModifiers: [] }, data: [] }, selectionRanges: [], references: [], coverage });
+    const result = await analyze({ input, runnerTemp, goRoot: "", image, languages: [csharp] }, { collect, preflight: vi.fn(), warn: vi.fn(), now: () => 0 });
+    expect(result.coverage.semanticTokens.unsupported).toBe(1);
+    const [options] = collect.mock.calls[0];
+    expect(options).toMatchObject({ languageId: "csharp", timeoutMs: 29000, workspaceCapabilities: { configuration: true } });
+    expect(options.args).toEqual(expect.arrayContaining(["--memory=1536m", "30s"]));
+    const items = ["projects.dotnet_load_on_demand", "projects.dotnet_enable_file_based_programs", "projects.dotnet_enable_automatic_restore", "unrelated"].map(section => ({ section }));
+    expect(options.onRequest("workspace/configuration", { items })).toEqual({ result: ["false", "false", "false", null] });
+    await expect(options.beforeOpen()).resolves.toBeUndefined();
   } finally {
     fs.rmSync(runnerTemp, { recursive: true });
   }

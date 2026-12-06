@@ -125,6 +125,21 @@ async function documentSymbols(source, dotnetRoot = DOTNET_ROOT, roslyn = ROSLYN
 }
 
 /**
+ * Session hooks for one isolated structural-diff document. The document is a miscellaneous file
+ * outside any project, and it is opened only after the safety configuration has been answered, so
+ * agent-written file-based program directives cannot trigger a build or restore.
+ * @param {number} timeoutMs
+ */
+function structuralSession(timeoutMs) {
+  const config = configurationResponder();
+  return {
+    workspaceCapabilities: { configuration: true },
+    onRequest: config.onRequest,
+    beforeOpen: () => within(config.answered, Math.min(CONFIGURATION_WAIT_MS, timeoutMs), CONFIGURATION_UNANSWERED),
+  };
+}
+
+/**
  * List checkout C# files in a bounded, sorted, breadth-first walk without following links.
  * @param {string} workspace
  */
@@ -303,4 +318,4 @@ const backend = {
   ready: () => Promise.resolve(true),
 };
 
-module.exports = { DISABLED_OPTIONS, REQUIRED_DISABLED_OPTIONS, backend, configurationResponder, documentSymbols, dotnetEnv, escapeItemSpec, findCSharpSources, isProjectLoadError, openCSharpProject, syntheticProject };
+module.exports = { DISABLED_OPTIONS, REQUIRED_DISABLED_OPTIONS, backend, configurationResponder, documentSymbols, dotnetEnv, escapeItemSpec, findCSharpSources, isProjectLoadError, openCSharpProject, structuralSession, syntheticProject };

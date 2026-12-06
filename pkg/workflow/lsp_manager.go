@@ -128,7 +128,7 @@ func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated b
 	var steps []GitHubActionStep
 	for _, language := range slices.Sorted(maps.Keys(m.servers)) {
 		spec, ok := lspInstallSpecs[language]
-		if !ok || isolated && spec.AnalysisCommand == "" {
+		if !ok || isolated && spec.AnalysisCommand == "" || !isolated && spec.AgentUnsupported {
 			continue
 		}
 
@@ -153,6 +153,8 @@ func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated b
 				continue
 			}
 			step = generateJavaLSPInstallStep(spec.StepName, pins.Java)
+		case language == "csharp":
+			step = csharpInstallStep(spec.StepName, csharpAnalysisDir)
 		case language == "markdown":
 			step = generateMarkdownLSPInstallStep(spec.StepName, isolated, pins.Markdown)
 		case len(spec.NpmPackages) > 0:
@@ -297,9 +299,19 @@ type lspInstallSpec struct {
 	NpmPackageVersions map[string]string // Default pinned version for each npm package; key = package name
 	DefaultVersion     string            // Default pinned version for non-npm installs (go, gem)
 	RuntimeID          string            // runtime manager ID for the runtime needed to run this LSP server
+	AgentUnsupported   bool              // never offered to the agent as a native LSP server
 }
 
 var lspInstallSpecs = map[string]lspInstallSpec{
+	// Roslyn would load repository projects and run MSBuild for the agent, so C# is available only
+	// to isolated consumers that disable project loading.
+	"csharp": {
+		AnalysisCommand:  "/usr/bin/env",
+		AnalysisArgs:     csharpAnalysisArgs,
+		Languages:        map[string]map[string]string{"csharp": {".cs": "csharp"}},
+		StepName:         "Install pinned Roslyn C# language server",
+		AgentUnsupported: true,
+	},
 	"go": {
 		Command:         "gopls",
 		AnalysisCommand: "/tools/bin/gopls",

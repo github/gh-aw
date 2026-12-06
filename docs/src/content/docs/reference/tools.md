@@ -188,6 +188,7 @@ With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), ser
 
 | Language selector | Server | File extensions | Structural diffs |
 |---|---|---|---|
+| `csharp` | Roslyn | `.cs` | Yes |
 | `go` | gopls | `.go` | Yes |
 | `java` | Eclipse JDT LS | `.java` | No |
 | `javascript` | TypeScript Language Server | `.js`, `.jsx`, `.mjs`, `.cjs` | Yes |
@@ -203,6 +204,8 @@ JavaScript and TypeScript share an installation from the bundled npm lockfile. R
 On Linux x64 and ARM64, `java` installs the [Eclipse JDT LS 1.63.0 milestone](https://download.eclipse.org/jdtls/milestones/1.63.0/) (EPL-2.0) and [Temurin JDK 25.0.5.1+2](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2) (GPL-2.0 with the Classpath Exception). The installer verifies both archives against bundled SHA-256 pins before extraction. The JDK is private to the server; it does not change the workflow's `JAVA_HOME` or `runtimes.java`. Use a custom Java server command if you need to supply launch arguments or a different version.
 
 Markdown uses the [MIT-licensed Marksman release `2026-02-08`](https://github.com/artempyanykh/marksman/releases/tag/2026-02-08). The compiler verifies the binary's SHA-256 digest before installing it at runtime. The installer supports glibc Linux and macOS on x64 and ARM64, including Linux under WSL. No .NET SDK is required, but the native agent environment must provide the system libraries Marksman uses, including ICU on Linux. The release cannot be overridden.
+
+`csharp` installs the [Roslyn language server](https://github.com/dotnet/roslyn) `5.15.0-1.26604.7` on the .NET SDK `10.0.404`, both verified against bundled digests. It is available only for structural diffs: the compiler rejects it unless structural diffs are enabled, and never gives it to the agent. Each changed C# file is analysed alone, without loading projects, restoring packages or running MSBuild, analyzers or source generators. Evidence is limited to that file's syntax and in-file references, and Roslyn provides no semantic tokens for it.
 
 Structural diffs are off by default and work independently of native engine LSP support. Enable them with `structural-diff` or the unfiltered shorthand `structural-diffs: true`. Every selected language must support structural diffs; the compiler rejects agent-only selections because their installers are not configured for pinned, isolated analysis.
 
