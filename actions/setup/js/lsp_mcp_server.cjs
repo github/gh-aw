@@ -34,6 +34,7 @@ const MAX_SYMBOL_KIND = 26;
  */
 const BACKENDS = {
   go: () => require("./lsp_mcp_go.cjs").backend,
+  rust: () => require("./lsp_mcp_rust.cjs").backend,
   typescript: () => require("./lsp_mcp_typescript.cjs").backend,
 };
 

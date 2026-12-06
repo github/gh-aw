@@ -267,7 +267,7 @@ func (c *Compiler) resolveToolsConfiguration(
 		return nil, errors.New("tools.lsp.mcp conflicts with mcp-servers.lsp; rename the custom server or set tools.lsp.mcp: false")
 	}
 	if len(lsp.mcpExtensions) > 0 {
-		if err := validateLSPMCPRunner(result.Frontmatter["runs-on"]); err != nil {
+		if err := validateLSPMCPRunner(result.Frontmatter["runs-on"], lsp.mcpBackends); err != nil {
 			return nil, err
 		}
 	}

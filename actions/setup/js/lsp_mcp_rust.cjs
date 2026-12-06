@@ -194,12 +194,11 @@ function rustDocumentSymbols(source, toolRoot = "/rust", scratch = "/tmp") {
   });
 }
 
+/** @type {import("./lsp_mcp_common.cjs").LspMcpBackend} */
 const backend = {
   name: "rust",
-  extensions: { rs: "rust" },
-  /** @param {{path: string, languageId: string, text: string}} source @param {string} scratch */
+  extensions: { ".rs": "rust" },
   documentSymbols: (source, scratch) => rustDocumentSymbols(source, "/rust", scratch),
-  /** @param {string} workspace @param {string} scratch */
   openProject: (workspace, scratch) => openRustProject(workspace, "/rust", scratch),
 };
 
