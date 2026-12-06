@@ -179,6 +179,10 @@ jobs:
       - name: Write audit metadata
         network:
           allowed: []
+        env:
+          AUDIT_RUN_ID: ${{ github.run_id }}
+          AUDIT_REPOSITORY: ${{ github.repository }}
+          REPOSITORY_URL: https://github.com/${{ github.repository }}
         run: |
           python3 - <<'EOF'
           import datetime
@@ -186,11 +190,11 @@ jobs:
           import os
 
           metadata = {
-            "run_id": os.environ["GITHUB_RUN_ID"],
+            "run_id": os.environ["AUDIT_RUN_ID"],
             "timestamp": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H-%M-%S"),
             "docs_url": "https://github.github.com/gh-aw/",
             "readme_url": os.environ["REPOSITORY_URL"],
-            "repository": os.environ["GITHUB_REPOSITORY"],
+            "repository": os.environ["AUDIT_REPOSITORY"],
           }
           path = "/tmp/gh-aw/agent/geo-optimizer/metadata.json"
           with open(path, "w") as f:
