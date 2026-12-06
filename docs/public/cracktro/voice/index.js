@@ -124,7 +124,7 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "hyperscale-agentics":["c921cd1d",18.493],
   "centralized-campaigns":["dd0599f0",19.365],
   "dispatcher-and-worker":["caea5db9",19.048],
-  "aw-maintenance":["aa87a5aa",19.873],
+  "aw-maintenance":["93b0d012",30.61],
   "session-data-lake":["7e71d90b",17.257],
   "ops-data-for-agents":["d28dfbe1",18.456],
   "aw-factory":["3eed4aa1",14.706],
