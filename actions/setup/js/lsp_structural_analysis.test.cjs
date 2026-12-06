@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { collectChanges } = require("./lsp_snapshot_capture.cjs");
-const { SANDBOX_BUDGETS, analyze, analysisLogSummary, readTransfer, sandboxBudget, sandboxCommand } = require("./lsp_structural_analysis.cjs");
+const { analyze, analyzeTransfer, analysisLogSummary, readTransfer, sandboxBudget, sandboxCommand } = require("./lsp_structural_analysis.cjs");
 const { diffStructuralSnapshots } = require("./lsp_structural_diff.cjs");
 
 const language = { extension: ".ts", languageId: "typescript", command: "/typescript/bin/server", args: ["--stdio"] };
@@ -93,7 +93,7 @@ test("container has no checkout, network, credentials or unbounded resources", (
     "type=bind,src=/runner/gh-aw/engine-cli/typescript-lsp,dst=/typescript,readonly",
     "type=bind,src=/runner-tool-cache/go,dst=/go,readonly",
   ]);
-  expect(args.slice(-6)).toEqual(["/usr/bin/timeout", image, "--kill-after=1s", "7s", language.command, "--stdio"]);
+  expect(args.slice(-6)).toEqual(["/usr/bin/timeout", image, "--kill-after=1s", "90s", language.command, "--stdio"]);
 });
 
 test("starts Marksman without ICU in the same offline sandbox", () => {
@@ -103,11 +103,10 @@ test("starts Marksman without ICU in the same offline sandbox", () => {
 });
 
 test("gives Roslyn a larger but still bounded offline sandbox", () => {
-  expect(sandboxBudget("typescript")).toBe(SANDBOX_BUDGETS.default);
   const budget = sandboxBudget("csharp");
-  const args = sandboxCommand("/runner", "", image, "/usr/bin/env", ["/tools/csharp/dotnet/dotnet", "--stdio"], budget);
-  expect(args).toEqual(expect.arrayContaining(["--network=none", "--read-only", "--pids-limit=256", "--cpus=2", "--memory=1536m", "--memory-swap=1536m", "/tmp:rw,noexec,nosuid,nodev,size=128m"]));
-  expect(args.slice(-5)).toEqual(["--kill-after=1s", "30s", "/usr/bin/env", "/tools/csharp/dotnet/dotnet", "--stdio"]);
+  const args = sandboxCommand("/runner", "", image, "/usr/bin/env", ["/tools/csharp/dotnet/dotnet", "--stdio"], budget, "analysis-session");
+  expect(args).toEqual(expect.arrayContaining(["--name", "analysis-session", "--network=none", "--read-only", "--pids-limit=256", "--cpus=2", "--memory=1536m", "--memory-swap=1536m", "/tmp:rw,noexec,nosuid,nodev,size=128m"]));
+  expect(args.slice(-5)).toEqual(["--kill-after=1s", "90s", "/usr/bin/env", "/tools/csharp/dotnet/dotnet", "--stdio"]);
 });
 
 test("analysis logs report aggregate coverage without identifying any edit", () => {
@@ -133,18 +132,18 @@ test.runIf(process.platform === "linux")("rejects traversal manifests and falls 
     write({ ...base, after: { text: base.after.text, symbols: [], coverage: {} } });
     expect(() => readTransfer(input, new Map([[".ts", language]]))).toThrow("Invalid structural snapshot entry");
     write(base);
-    const collect = vi.fn();
+    const startSession = vi.fn();
     const result = await analyze(
       { input, runnerTemp, goRoot: "", image, languages: [language] },
       {
-        collect,
+        startSession,
         preflight: () => {
           throw new Error("offline sandbox unavailable");
         },
         warn: vi.fn(),
       }
     );
-    expect(collect).not.toHaveBeenCalled();
+    expect(startSession).not.toHaveBeenCalled();
     expect(result.status).toBe("partial");
     expect(result.observations[0]?.mode).toBe("textual");
     expect(JSON.stringify(result)).not.toContain(base.after.text);
@@ -159,11 +158,11 @@ test.runIf(process.platform === "linux")("reports budget exhaustion once with no
     const input = path.join(runnerTemp, "snapshots.json");
     const changes = ["a", "b"].map(id => ({ path: id.repeat(64), extension: ".ts", before: null, after: { text: "private source" } }));
     fs.writeFileSync(input, JSON.stringify({ version: 1, status: "ready", skippedFiles: 0, changes }));
-    const collect = vi.fn();
+    const startSession = vi.fn();
     const warn = vi.fn();
     const now = vi.fn().mockReturnValueOnce(0).mockReturnValue(90000);
-    const result = await analyze({ input, runnerTemp, goRoot: "", image, languages: [language] }, { collect, preflight: vi.fn(), warn, now });
-    expect(collect).not.toHaveBeenCalled();
+    const result = await analyze({ input, runnerTemp, goRoot: "", image, languages: [language] }, { startSession, preflight: vi.fn(), warn, now });
+    expect(startSession).not.toHaveBeenCalled();
     expect(warn.mock.calls).toEqual([["Structural analysis deadline reached; using textual fallback for the remaining snapshots"]]);
     expect(result.summary.textualFiles).toBe(2);
   } finally {
@@ -171,24 +170,58 @@ test.runIf(process.platform === "linux")("reports budget exhaustion once with no
   }
 });
 
-test.runIf(process.platform === "linux")("opens C# documents only through the project-loading guard", async () => {
-  const runnerTemp = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-lsp-csharp-"));
-  try {
-    const input = path.join(runnerTemp, "snapshots.json");
-    const csharp = { extension: ".cs", languageId: "csharp", command: "/usr/bin/env", args: ["/tools/csharp/dotnet/dotnet"] };
-    const changes = [{ path: "c".repeat(64), extension: ".cs", before: null, after: { text: "class A {}" } }];
-    fs.writeFileSync(input, JSON.stringify({ version: 1, status: "ready", skippedFiles: 0, changes }));
-    const coverage = { symbols: "collected", semanticTokens: "collected", selectionRanges: "collected", references: "collected" };
-    const collect = vi.fn().mockResolvedValue({ symbols: [], semanticTokens: { legend: { tokenTypes: [], tokenModifiers: [] }, data: [] }, selectionRanges: [], references: [], coverage });
-    const result = await analyze({ input, runnerTemp, goRoot: "", image, languages: [csharp] }, { collect, preflight: vi.fn(), warn: vi.fn(), now: () => 0 });
-    expect(result.coverage.semanticTokens.unsupported).toBe(1);
-    const [options] = collect.mock.calls[0];
-    expect(options).toMatchObject({ languageId: "csharp", timeoutMs: 29000, workspaceCapabilities: { configuration: true } });
-    expect(options.args).toEqual(expect.arrayContaining(["--memory=1536m", "30s"]));
-    const items = ["projects.dotnet_load_on_demand", "projects.dotnet_enable_file_based_programs", "projects.dotnet_enable_automatic_restore", "unrelated"].map(section => ({ section }));
-    expect(options.onRequest("workspace/configuration", { items })).toEqual({ result: ["false", "false", "false", null] });
-    await expect(options.beforeOpen()).resolves.toBeUndefined();
-  } finally {
-    fs.rmSync(runnerTemp, { recursive: true });
-  }
+test("reuses a separate session per backend and snapshot side", async () => {
+  const javascript = { ...language, extension: ".js", languageId: "javascript" };
+  const yaml = { extension: ".yaml", languageId: "yaml", command: "/tools/bin/yaml-language-server", args: ["--stdio"] };
+  const changes = [
+    { path: "a".repeat(64), extension: ".ts", before: { text: "before ts" }, after: { text: "after ts" } },
+    { path: "b".repeat(64), extension: ".yaml", before: null, after: { text: "after yaml" } },
+    { path: "c".repeat(64), extension: ".js", before: { text: "before js" }, after: { text: "after js" } },
+    { path: "d".repeat(64), extension: ".ts", before: null, after: { text: "added ts" } },
+    { path: "e".repeat(64), extension: ".ts", before: { text: "before deleted" }, after: null },
+  ];
+  const config = { runnerTemp: "", goRoot: "", image, languages: [language, javascript, yaml] };
+  /** @type {{command: string, documents: string[], uris: string[]}[]} */
+  const opened = [];
+  let active = 0;
+  const startSession = vi.fn((/** @type {string} */ _temp, /** @type {string} */ _go, /** @type {string} */ _image, /** @type {typeof language} */ backend) => {
+    const entry = { command: backend.command, documents: /** @type {string[]} */ [], uris: /** @type {string[]} */ [] };
+    opened.push(entry);
+    active++;
+    expect(active).toBeLessThanOrEqual(2);
+    return {
+      alive: () => opened[0] !== entry || entry.documents.length < 2,
+      async collect(/** @type {{text: string, uri: string}} */ doc) {
+        entry.documents.push(doc.text);
+        entry.uris.push(doc.uri);
+        return {
+          symbols: [],
+          semanticTokens: null,
+          selectionRanges: [],
+          references: [],
+          coverage: /** @type {const} */ { symbols: "collected", semanticTokens: "unsupported", selectionRanges: "unsupported", references: "unsupported" },
+        };
+      },
+      close: async () => {
+        active--;
+      },
+    };
+  });
+  const warn = vi.fn();
+  const preflight = vi.fn();
+  const transfer = { status: "ready", skippedFiles: 0, changes };
+  expect((await analyzeTransfer({ ...transfer, changes: [] }, config, { startSession, preflight, warn })).summary.inputFiles).toBe(0);
+  expect(preflight).not.toHaveBeenCalled();
+  expect(startSession).not.toHaveBeenCalled();
+
+  const result = await analyzeTransfer(transfer, config, { startSession, preflight, warn });
+  expect(opened.map(({ command, documents }) => [command, documents])).toEqual([
+    [language.command, ["before ts", "before js"]],
+    [language.command, ["after ts", "after js", "added ts"]],
+    [yaml.command, ["after yaml"]],
+  ]);
+  expect(new Set(opened[1].uris).size).toBe(3);
+  expect(active).toBe(0);
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(result.summary.textualFiles).toBe(5);
 });

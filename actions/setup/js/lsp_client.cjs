@@ -229,11 +229,11 @@ function readConfigurationItems(params) {
 
 /** @param {string} command @param {string[]} args @param {string | undefined} cwd
  * @param {NodeJS.ProcessEnv} env @param {number} timeoutMs
- * @param {boolean} [persistent] apply the deadline and stream budgets per request instead of per process
+ * @param {"process" | "request" | "document"} [budget] scope the deadline and stream limits
  * @param {(method: string, params: unknown) => void} [onNotification]
  * @param {Record<string, unknown>} [configuration] fallback settings for workspace/configuration
  * @param {RequestResponder} [onRequest] */
-function launch(command, args, cwd, env, timeoutMs, persistent = false, onNotification = undefined, configuration = undefined, onRequest = undefined) {
+function launch(command, args, cwd, env, timeoutMs, budget = "process", onNotification = undefined, configuration = undefined, onRequest = undefined) {
   const child = spawn(command, args, { cwd, env, shell: false, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
   /** @type {Map<number, {resolve: (value: unknown) => void, reject: (error: Error) => void}>} */
   const pending = new Map();
@@ -249,7 +249,7 @@ function launch(command, args, cwd, env, timeoutMs, persistent = false, onNotifi
   let bodyLength = 0;
   const decoder = new TextDecoder("utf-8", { fatal: true });
   const stopped = new Promise(resolve => child.once("exit", resolve));
-  const deadline = persistent ? undefined : setTimeout(() => fail("LSP deadline exceeded"), timeoutMs);
+  const deadline = budget === "process" ? setTimeout(() => fail("LSP deadline exceeded"), timeoutMs) : undefined;
 
   /** @param {string} reason */
   function fail(reason) {
@@ -361,7 +361,7 @@ function launch(command, args, cwd, env, timeoutMs, persistent = false, onNotifi
     const id = ++nextId;
     /** @type {ReturnType<typeof setTimeout> | undefined} */
     let timer;
-    if (persistent && !failure) {
+    if (budget === "request" && !failure) {
       stdoutBytes = 0;
       messageCount = 0;
       timer = setTimeout(() => fail("LSP request deadline exceeded"), timeoutMs);
@@ -409,50 +409,40 @@ function launch(command, args, cwd, env, timeoutMs, persistent = false, onNotifi
     }
   }
 
-  return { request, notify, close, alive: () => !failure };
+  return {
+    request,
+    notify,
+    close,
+    abort: fail,
+    alive: () => !failure,
+    /** @param {number} milliseconds */
+    beginDocument(milliseconds) {
+      stdoutBytes = 0;
+      messageCount = 0;
+      const timer = setTimeout(() => fail("LSP document deadline exceeded"), milliseconds);
+      return () => clearTimeout(timer);
+    },
+  };
 }
 
-/**
- * Collect evidence for one document using one caller-sandboxed stdio command.
- * URI/position data in replies is untrusted. Ranges and delta tokens use UTF-16;
- * foreign symbol/reference locations are dropped and references are deduplicated.
- * Supported requests yielding no evidence have collected coverage and empty values.
- *
- * `onRequest` answers server requests, and `beforeOpen` runs after initialization and before the
- * document is opened; if it rejects, every feature keeps error coverage.
- *
- * @param {{command: string, args?: string[], cwd?: string, env?: NodeJS.ProcessEnv, uri: string, languageId: string, text: string, timeoutMs?: number, workspaceCapabilities?: object, onRequest?: RequestResponder, beforeOpen?: () => Promise<void>}} options
- * @returns {Promise<Evidence>}
+/** @typedef {{uri: string, languageId: string, text: string, timeoutMs?: number}} EvidenceDocument */
+/** @typedef {{command: string, args?: string[], cwd?: string, env?: NodeJS.ProcessEnv, workspaceCapabilities?: object, onRequest?: RequestResponder, beforeOpen?: () => Promise<void>, ignoreSemanticTokens?: boolean}} EvidenceCommand */
+
+/** @param {EvidenceDocument} document */
+function validEvidenceDocument({ uri, languageId, text, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+  return (
+    typeof uri === "string" && URL.canParse(uri) && typeof languageId === "string" && typeof text === "string" && Buffer.byteLength(text) <= MAX_FRAME_BYTES && Number.isSafeInteger(timeoutMs) && timeoutMs > 0 && timeoutMs <= MAX_TIMEOUT_MS
+  );
+}
+
+/** URI/position data is untrusted; only matching UTF-16 document locations are retained.
+ * @param {ReturnType<typeof launch>["request"]} request
+ * @param {Record<string, unknown>} capabilities
+ * @param {EvidenceDocument} document
+ * @param {Evidence} evidence
+ * @param {boolean} ignoreSemanticTokens
  */
-async function collectLspEvidence({ command, args = [], cwd, env = {}, uri, languageId, text, timeoutMs = DEFAULT_TIMEOUT_MS, workspaceCapabilities, onRequest, beforeOpen }) {
-  /** @type {Evidence} */
-  const evidence = {
-    symbols: [],
-    semanticTokens: null,
-    selectionRanges: [],
-    references: [],
-    coverage: { symbols: "error", semanticTokens: "error", selectionRanges: "error", references: "error" },
-  };
-
-  if (
-    typeof uri !== "string" ||
-    !URL.canParse(uri) ||
-    typeof languageId !== "string" ||
-    typeof text !== "string" ||
-    Buffer.byteLength(text) > MAX_FRAME_BYTES ||
-    !Number.isSafeInteger(timeoutMs) ||
-    timeoutMs <= 0 ||
-    timeoutMs > MAX_TIMEOUT_MS
-  ) {
-    return evidence;
-  }
-
-  /** @type {ReturnType<typeof launch> | undefined} */
-  let client;
-  let initialized = false;
-  /** @type {string | undefined} */
-  let openedUri;
-
+async function gatherDocumentEvidence(request, capabilities, { uri, text }, evidence, ignoreSemanticTokens) {
   /**
    * @template {keyof Evidence["coverage"]} K
    * @param {K} feature @param {boolean} supported @param {() => Promise<Evidence[K]>} collect
@@ -469,97 +459,165 @@ async function collectLspEvidence({ command, args = [], cwd, env = {}, uri, lang
       evidence.coverage[feature] = "error";
     }
   }
-
-  try {
-    client = launch(command, args, cwd, env, timeoutMs, false, undefined, undefined, onRequest);
-    const { request, notify } = client;
-    const result = await request("initialize", {
-      processId: null,
-      rootUri: null,
-      capabilities: {
-        general: { positionEncodings: ["utf-16"] },
-        ...(workspaceCapabilities ? { workspace: workspaceCapabilities } : {}),
-        textDocument: {
-          documentSymbol: { hierarchicalDocumentSymbolSupport: true },
-          semanticTokens: {
-            requests: { full: true },
-            tokenTypes: [
-              "namespace",
-              "type",
-              "class",
-              "enum",
-              "interface",
-              "struct",
-              "typeParameter",
-              "parameter",
-              "variable",
-              "property",
-              "enumMember",
-              "event",
-              "function",
-              "method",
-              "macro",
-              "keyword",
-              "modifier",
-              "comment",
-              "string",
-              "number",
-              "regexp",
-              "operator",
-              "decorator",
-            ],
-            tokenModifiers: ["declaration", "definition", "readonly", "static", "deprecated", "abstract", "async", "modification", "documentation", "defaultLibrary"],
-            formats: ["relative"],
-          },
-          selectionRange: {},
-          references: {},
-        },
-      },
+  const textDocument = { uri };
+  const lines = text.split(/\r\n|\r|\n/);
+  const probes = documentProbes(lines);
+  const symbols = gather("symbols", isProvider(capabilities.documentSymbolProvider), async () => readSymbols(await request("textDocument/documentSymbol", { textDocument }), uri));
+  const provider = !ignoreSemanticTokens && fullSemanticTokensProvider(capabilities.semanticTokensProvider);
+  if (!provider) evidence.coverage.semanticTokens = "unsupported";
+  const semanticTokens =
+    provider &&
+    gather("semanticTokens", true, async () => {
+      const legend = readLegend(provider);
+      return readSemanticTokens(await request("textDocument/semanticTokens/full", { textDocument }), legend);
     });
-    if (!isRecord(result) || !isRecord(result.capabilities)) return evidence;
-    const capabilities = result.capabilities;
-    const textDocument = { uri };
-    notify("initialized", {});
-    initialized = true;
-    if (capabilities.positionEncoding !== undefined && capabilities.positionEncoding !== "utf-16") return evidence;
-    await beforeOpen?.();
-    notify("textDocument/didOpen", { textDocument: { uri, languageId, version: 1, text } });
-    openedUri = uri;
-    const lines = text.split(/\r\n|\r|\n/);
-    const probes = documentProbes(lines);
-    const symbols = gather("symbols", isProvider(capabilities.documentSymbolProvider), async () => readSymbols(await request("textDocument/documentSymbol", { textDocument }), uri));
-    const provider = fullSemanticTokensProvider(capabilities.semanticTokensProvider);
-    if (!provider) evidence.coverage.semanticTokens = "unsupported";
-    const semanticTokens =
-      provider &&
-      gather("semanticTokens", true, async () => {
-        const legend = readLegend(provider);
-        return readSemanticTokens(await request("textDocument/semanticTokens/full", { textDocument }), legend);
-      });
-    const selectionRanges = gather("selectionRanges", isProvider(capabilities.selectionRangeProvider), async () => {
-      if (probes.length === 0) return [];
-      return readSelectionRanges(await request("textDocument/selectionRange", { textDocument, positions: probes }), probes);
-    });
-    const references = gather("references", isProvider(capabilities.referencesProvider), async () => {
-      await symbols;
-      const batches = await Promise.all(
-        referenceProbes(evidence.symbols, probes, lines).map(async position => asArray(await request("textDocument/references", { textDocument, position, context: { includeDeclaration: false } })).map(readLocation))
-      );
-      const locations = new Map();
-      for (const batch of batches) {
-        for (const { uri: target, range } of batch) {
-          if (target === uri) locations.set(`${positionKey(range.start)}-${positionKey(range.end)}`, { uri, range });
-        }
+  const selectionRanges = gather("selectionRanges", isProvider(capabilities.selectionRangeProvider), async () => {
+    if (probes.length === 0) return [];
+    return readSelectionRanges(await request("textDocument/selectionRange", { textDocument, positions: probes }), probes);
+  });
+  const references = gather("references", isProvider(capabilities.referencesProvider), async () => {
+    await symbols;
+    const batches = await Promise.all(
+      referenceProbes(evidence.symbols, probes, lines).map(async position => asArray(await request("textDocument/references", { textDocument, position, context: { includeDeclaration: false } })).map(readLocation))
+    );
+    const locations = new Map();
+    for (const batch of batches) {
+      for (const { uri: target, range } of batch) {
+        if (target === uri) locations.set(`${positionKey(range.start)}-${positionKey(range.end)}`, { uri, range });
       }
-      return [...locations.values()];
-    });
-    await Promise.all([symbols, semanticTokens, selectionRanges, references]);
-  } catch {
-    // Launch and handshake failures leave every unattempted feature in error coverage.
-  } finally {
-    await client?.close(initialized, openedUri);
-  }
+    }
+    return [...locations.values()];
+  });
+  await Promise.all([symbols, semanticTokens, selectionRanges, references]);
+}
+
+/** @returns {Evidence} */
+function emptyEvidence() {
+  /** @type {Evidence} */
+  const evidence = {
+    symbols: [],
+    semanticTokens: null,
+    selectionRanges: [],
+    references: [],
+    coverage: { symbols: "error", semanticTokens: "error", selectionRanges: "error", references: "error" },
+  };
+
   return evidence;
+}
+
+/** @param {ReturnType<typeof launch>["request"]} request @param {object} [workspaceCapabilities] */
+async function initializeEvidence(request, workspaceCapabilities) {
+  const result = await request("initialize", {
+    processId: null,
+    rootUri: null,
+    capabilities: {
+      general: { positionEncodings: ["utf-16"] },
+      ...(workspaceCapabilities ? { workspace: workspaceCapabilities } : {}),
+      textDocument: {
+        documentSymbol: { hierarchicalDocumentSymbolSupport: true },
+        semanticTokens: {
+          requests: { full: true },
+          tokenTypes: [
+            "namespace",
+            "type",
+            "class",
+            "enum",
+            "interface",
+            "struct",
+            "typeParameter",
+            "parameter",
+            "variable",
+            "property",
+            "enumMember",
+            "event",
+            "function",
+            "method",
+            "macro",
+            "keyword",
+            "modifier",
+            "comment",
+            "string",
+            "number",
+            "regexp",
+            "operator",
+            "decorator",
+          ],
+          tokenModifiers: ["declaration", "definition", "readonly", "static", "deprecated", "abstract", "async", "modification", "documentation", "defaultLibrary"],
+          formats: ["relative"],
+        },
+        selectionRange: {},
+        references: {},
+      },
+    },
+  });
+  if (!isRecord(result) || !isRecord(result.capabilities)) throw new Error("Invalid LSP capabilities");
+  return result.capabilities;
+}
+
+/** Run sequential documents through one standalone server.
+ * @param {EvidenceCommand} options
+ * @param {number} [oneShotTimeout] apply one deadline to the entire process for the one-document collector
+ */
+function startLspEvidenceSession({ command, args = [], cwd, env = {}, workspaceCapabilities, onRequest, beforeOpen, ignoreSemanticTokens = false }, oneShotTimeout) {
+  const client = launch(command, args, cwd, env, oneShotTimeout ?? DEFAULT_TIMEOUT_MS, oneShotTimeout === undefined ? "document" : "process", undefined, undefined, onRequest);
+  /** @type {Record<string, unknown> | undefined} */
+  let capabilities;
+  let initialized = false;
+  let busy = false;
+  return {
+    alive: client.alive,
+    /** @param {EvidenceDocument} document */
+    async collect(document) {
+      const evidence = emptyEvidence();
+      if (!validEvidenceDocument(document) || !client.alive()) return evidence;
+      if (busy) throw new Error("LSP evidence session already has an active document");
+      busy = true;
+      const { uri, languageId, text, timeoutMs = DEFAULT_TIMEOUT_MS } = document;
+      const finish = oneShotTimeout === undefined ? client.beginDocument(timeoutMs) : undefined;
+      let opened = false;
+      try {
+        if (!capabilities) {
+          capabilities = await initializeEvidence(client.request, workspaceCapabilities);
+          client.notify("initialized", {});
+          initialized = true;
+          if (capabilities.positionEncoding !== undefined && capabilities.positionEncoding !== "utf-16") throw new Error("Unsupported LSP position encoding");
+          await beforeOpen?.();
+        }
+        client.notify("textDocument/didOpen", { textDocument: { uri, languageId, version: 1, text } });
+        opened = true;
+        await gatherDocumentEvidence(client.request, capabilities, document, evidence, ignoreSemanticTokens);
+      } catch {
+        client.abort("LSP evidence session failed");
+      } finally {
+        if (opened && client.alive()) {
+          try {
+            client.notify("textDocument/didClose", { textDocument: { uri } });
+          } catch {
+            client.abort("LSP document close failed");
+          }
+        }
+        finish?.();
+        busy = false;
+      }
+      return evidence;
+    },
+    close: () => client.close(initialized, undefined),
+  };
+}
+
+/** @param {EvidenceCommand & EvidenceDocument} options */
+async function collectLspEvidence(options) {
+  if (!validEvidenceDocument(options)) return emptyEvidence();
+  /** @type {ReturnType<typeof startLspEvidenceSession> | undefined} */
+  let session;
+  try {
+    session = startLspEvidenceSession(options, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+    return await session.collect(options);
+  } catch {
+    return emptyEvidence();
+  } finally {
+    await session?.close();
+  }
 }
 
 /**
@@ -569,7 +627,7 @@ async function collectLspEvidence({ command, args = [], cwd, env = {}, uri, lang
  */
 async function collectLspDocumentSymbols({ command, args, cwd, env, uri, languageId, text, initializationOptions, configuration, workspaceCapabilities, onRequest, beforeOpen, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMEOUT_MS) throw new Error("Invalid LSP request timeout");
-  const client = launch(command, args, cwd, env, timeoutMs, false, undefined, configuration, onRequest);
+  const client = launch(command, args, cwd, env, timeoutMs, "process", undefined, configuration, onRequest);
   let initialized = false;
   let opened = false;
   try {
@@ -637,7 +695,7 @@ async function openLspProject({ command, args, cwd, env, rootUri, workspaceFolde
     for (const resolve of diagnosisWaiters.get(params.uri) ?? []) resolve();
     diagnosisWaiters.delete(params.uri);
   };
-  const client = launch(command, args, cwd, env, timeoutMs, true, handleNotification, configuration, onRequest);
+  const client = launch(command, args, cwd, env, timeoutMs, "request", handleNotification, configuration, onRequest);
   let initialized = false;
   let supportsReferences = false;
   try {
@@ -714,4 +772,4 @@ async function openLspProject({ command, args, cwd, env, rootUri, workspaceFolde
   };
 }
 
-module.exports = { collectLspEvidence, collectLspDocumentSymbols, openLspProject };
+module.exports = { collectLspEvidence, collectLspDocumentSymbols, openLspProject, startLspEvidenceSession };

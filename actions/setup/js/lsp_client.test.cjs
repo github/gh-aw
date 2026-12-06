@@ -2,7 +2,8 @@ import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { collectLspEvidence, openLspProject } = require("./lsp_client.cjs");
+const { collectLspEvidence, openLspProject, startLspEvidenceSession } = require("./lsp_client.cjs");
+const { structuralSession } = require("./lsp_mcp_csharp.cjs");
 const uri = "file:///workspace/sample.fake";
 const foreignUri = "file:///outside/secret.fake";
 const text = "  🐙 fn\r\ncall()";
@@ -21,6 +22,9 @@ function mockServer({ uri, foreignUri, text, legend, mode }) {
   let methodPhase = 0;
   let remaining = 4;
   let delayedSymbols;
+  let openDocument;
+  let configured = false;
+  const roslyn = mode === "roslyn" || mode === "roslyn-incomplete";
   const range = (line, start, end) => ({ start: { line, character: start }, end: { line, character: end } });
   const frame = message => {
     const payload = Buffer.from(JSON.stringify({ jsonrpc: "2.0", ...message }));
@@ -49,6 +53,11 @@ function mockServer({ uri, foreignUri, text, legend, mode }) {
         return process.stdout.write(Buffer.concat(Array.from({ length: 513 }, () => frame({ method: "$/progress", params: {} }))));
       }
       const capabilities = { documentSymbolProvider: true, selectionRangeProvider: {}, referencesProvider: true, semanticTokensProvider: { full: { delta: true }, legend } };
+      if (mode === "reuse") return reply(id, { capabilities: { documentSymbolProvider: true } });
+      if (roslyn) {
+        assert.deepEqual(params.capabilities.workspace, { configuration: true });
+        return reply(id, { capabilities: { documentSymbolProvider: true, semanticTokensProvider: capabilities.semanticTokensProvider } });
+      }
       if (mode === "non-utf16") capabilities.positionEncoding = "utf-8";
       if (mode === "mixed-coverage") {
         delete capabilities.referencesProvider;
@@ -56,7 +65,44 @@ function mockServer({ uri, foreignUri, text, legend, mode }) {
       }
       return reply(id, { capabilities });
     }
-    if (method === "initialized") return assert.equal(methodPhase++, 1);
+    if (method === "initialized") {
+      assert.equal(methodPhase++, 1);
+      if (roslyn) {
+        const sections = ["projects.dotnet_load_on_demand", "projects.dotnet_enable_file_based_programs", "projects.dotnet_enable_automatic_restore"];
+        if (mode === "roslyn-incomplete") sections.pop();
+        send({ id: "roslyn-config", method: "workspace/configuration", params: { items: sections.map(section => ({ section })) } });
+      }
+      return;
+    }
+    if (mode === "reuse" || roslyn) {
+      if (id === "roslyn-config" && method === undefined) {
+        assert.deepEqual(message.result, Array(mode === "roslyn" ? 3 : 2).fill("false"));
+        configured = mode === "roslyn";
+        return;
+      }
+      if (method === "textDocument/didOpen") {
+        if (roslyn) assert.ok(configured);
+        assert.equal(openDocument, undefined);
+        openDocument = params.textDocument;
+        return;
+      }
+      if (method === "textDocument/documentSymbol") {
+        assert.equal(params.textDocument.uri, openDocument.uri);
+        const span = range(0, 0, openDocument.text.length);
+        return reply(id, [{ name: openDocument.text, kind: 12, range: span, selectionRange: span }]);
+      }
+      if (method === "textDocument/didClose") {
+        assert.equal(params.textDocument.uri, openDocument.uri);
+        openDocument = undefined;
+        return;
+      }
+      if (method === "shutdown") {
+        assert.equal(openDocument, undefined);
+        return reply(id, null);
+      }
+      if (method === "exit") return process.exit(0);
+      assert.fail("Unexpected reusable-session method");
+    }
     if (method === "textDocument/didOpen") {
       assert.equal(methodPhase++, 2);
       assert.notEqual(mode, "non-utf16");
@@ -173,6 +219,47 @@ describe("collectLspEvidence", () => {
       references: [{ uri, range: range(1, 0, 4) }],
       coverage: allCollected,
     });
+  });
+
+  it("initializes once and opens and closes distinct documents within the same server", async () => {
+    const session = startLspEvidenceSession({ command: process.execPath, args: ["-e", `(${mockServer.toString()})(${JSON.stringify({ mode: "reuse" })})`] });
+    try {
+      for (const [name, extension] of [
+        ["first", "ts"],
+        ["second", "js"],
+      ]) {
+        const evidence = await session.collect({ uri: `file:///tmp/${name}.${extension}`, languageId: extension === "ts" ? "typescript" : "javascript", text: name });
+        expect(evidence.symbols.map(symbol => symbol.name)).toEqual([name]);
+        expect(session.alive()).toBe(true);
+      }
+    } finally {
+      await session.close();
+    }
+    expect(session.alive()).toBe(false);
+  });
+
+  it.each(["roslyn", "roslyn-incomplete"])("requires Roslyn safety configuration before reusing a session (%s)", async mode => {
+    const session = startLspEvidenceSession({
+      ...structuralSession(mode === "roslyn" ? 3000 : 500),
+      command: process.execPath,
+      args: ["-e", `(${mockServer.toString()})(${JSON.stringify({ mode, legend })})`],
+    });
+    try {
+      for (const name of ["First", "Second"]) {
+        const source = `class ${name} {}`;
+        const evidence = await session.collect({ uri: `file:///tmp/${name}.cs`, languageId: "csharp", text: source });
+        if (mode === "roslyn") {
+          expect(evidence.symbols.map(symbol => symbol.name)).toEqual([source]);
+          expect(evidence.coverage.semanticTokens).toBe("unsupported");
+          expect(session.alive()).toBe(true);
+        } else {
+          expect(evidence.coverage).toEqual(allError);
+          expect(session.alive()).toBe(false);
+        }
+      }
+    } finally {
+      await session.close();
+    }
   });
 
   it("distinguishes unsupported capabilities from malformed or failed feature responses", async () => {

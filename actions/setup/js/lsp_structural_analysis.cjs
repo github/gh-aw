@@ -2,9 +2,10 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
+const { execFile, execFileSync } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
-const { collectLspEvidence } = require("./lsp_client.cjs");
+const { promisify } = require("node:util");
+const { startLspEvidenceSession } = require("./lsp_client.cjs");
 const { diffStructuralSnapshots } = require("./lsp_structural_diff.cjs");
 const { MAX_TRANSFER_BYTES } = require("./lsp_snapshot_capture.cjs");
 const { MAX_FILE_BYTES, MAX_FILES, MAX_ARTIFACT_BYTES } = require("./structural_diff_limits.cjs");
@@ -12,39 +13,35 @@ const { readGuardedFile, writeGuardedFile } = require("./symlink_guard.cjs");
 
 const DEADLINE_MS = 90000;
 /**
- * Per-document container budgets. Roslyn needs more threads, memory, and time for a cold .NET start.
- * @typedef {{seconds: number, memory: string, pids: number, cpus: number, tmpfs: string}} SandboxBudget
+ * Roslyn needs more threads, memory, and time for a cold .NET start.
+ * @typedef {{documentTimeoutMs: number, memory: string, pids: number, cpus: number, tmpfs: string}} SandboxBudget
  * @type {{default: SandboxBudget, csharp: SandboxBudget}}
  */
 const SANDBOX_BUDGETS = {
-  default: { seconds: 7, memory: "512m", pids: 64, cpus: 1, tmpfs: "32m" },
-  csharp: { seconds: 30, memory: "1536m", pids: 256, cpus: 2, tmpfs: "128m" },
+  default: { documentTimeoutMs: 6000, memory: "512m", pids: 64, cpus: 1, tmpfs: "32m" },
+  csharp: { documentTimeoutMs: 29000, memory: "1536m", pids: 256, cpus: 2, tmpfs: "128m" },
 };
 /** Session hooks for servers that need protocol setup before a document is opened. */
 const SESSION_HOOKS = {
   /** @param {number} timeoutMs */
   csharp: timeoutMs => require("./lsp_mcp_csharp.cjs").structuralSession(timeoutMs),
 };
-/**
- * Features a server advertises but cannot provide for an isolated document. Roslyn returns an empty
- * semantic token stream for miscellaneous files, which would otherwise read as collected evidence.
- * @type {Record<string, "semanticTokens"[]>}
- */
-const UNSUPPORTED_FEATURES = { csharp: ["semanticTokens"] };
 const dockerEnv = { PATH: "/usr/bin:/bin", HOME: "/nonexistent", DOCKER_HOST: "unix:///var/run/docker.sock" };
+const exec = promisify(execFile);
 
 /** @param {string} languageId */
 function sandboxBudget(languageId) {
   return languageId === "csharp" ? SANDBOX_BUDGETS.csharp : SANDBOX_BUDGETS.default;
 }
 
-/** @param {string} runnerTemp @param {string} goRoot @param {string} image @param {string} command @param {string[]} args @param {SandboxBudget} [budget] */
-function sandboxCommand(runnerTemp, goRoot, image, command, args, budget = SANDBOX_BUDGETS.default) {
+/** @param {string} runnerTemp @param {string} goRoot @param {string} image @param {string} command @param {string[]} args @param {SandboxBudget} [budget] @param {string} [name] */
+function sandboxCommand(runnerTemp, goRoot, image, command, args, budget = SANDBOX_BUDGETS.default, name) {
   /** @param {string} from @param {string} to */
   const bind = (from, to) => ["--mount", `type=bind,src=${from},dst=${to},readonly`];
   return [
     "run",
     "--rm",
+    ...(name ? ["--name", name] : []),
     "-i",
     "--pull=never",
     "--network=none",
@@ -91,10 +88,35 @@ function sandboxCommand(runnerTemp, goRoot, image, command, args, budget = SANDB
     "/usr/bin/timeout",
     image,
     "--kill-after=1s",
-    `${budget.seconds}s`,
+    `${DEADLINE_MS / 1000}s`,
     command,
     ...args,
   ];
+}
+
+/** @param {string} runnerTemp @param {string} goRoot @param {string} image @param {import("./lsp_snapshot_capture.cjs").Language} language @param {(message: string) => void} warn @param {number} timeoutMs */
+function startSandboxSession(runnerTemp, goRoot, image, language, warn, timeoutMs) {
+  const name = `gh-aw-structural-lsp-${randomBytes(16).toString("hex")}`;
+  const docker = "/usr/bin/docker";
+  const options = { cwd: "/", env: dockerEnv };
+  const hooks = language.languageId === "csharp" ? SESSION_HOOKS.csharp(timeoutMs) : {};
+  const args = sandboxCommand(runnerTemp, goRoot, image, language.command, language.args, sandboxBudget(language.languageId), name);
+  const session = startLspEvidenceSession({ command: docker, args, ...options, ...hooks });
+  return {
+    ...session,
+    async close() {
+      await session.close();
+      // Killing the attached Docker client is not sufficient to stop the container.
+      try {
+        await exec(docker, ["rm", "--force", name], { ...options, timeout: 2000, maxBuffer: 4096 });
+      } catch (error) {
+        const stderr = error instanceof Error && "stderr" in error ? String(error.stderr) : "";
+        if (!stderr.includes(`No such container: ${name}`) && !stderr.includes(`removal of container ${name} is already in progress`)) {
+          warn("Offline structural analysis container cleanup could not be confirmed");
+        }
+      }
+    },
+  };
 }
 
 /** @param {unknown} side */
@@ -129,20 +151,27 @@ function readTransfer(file, languages) {
   return /** @type {{status: string, skippedFiles: number, changes: import("./lsp_snapshot_capture.cjs").Change[]}} */ transfer;
 }
 
-/**
- * @param {{languages: import("./lsp_snapshot_capture.cjs").Language[], input: string, runnerTemp: string, goRoot: string, image: string}} config
- * @param {{warn: (message: string) => void, collect?: typeof collectLspEvidence, preflight?: () => void, now?: () => number, key?: Buffer}} options
- */
-async function analyze({ languages, input, runnerTemp, goRoot, image }, { warn, collect = collectLspEvidence, preflight, now = Date.now, key = randomBytes(32) }) {
+/** @typedef {{warn: (message: string) => void, startSession?: typeof startSandboxSession, preflight?: () => void, now?: () => number, key?: Buffer}} AnalysisOptions */
+/** @typedef {{languages: import("./lsp_snapshot_capture.cjs").Language[], runnerTemp: string, goRoot: string, image: string}} AnalysisConfig */
+
+/** @param {AnalysisConfig & {input: string}} config @param {AnalysisOptions} options */
+async function analyze({ input, ...config }, options) {
+  const { languages } = config;
   const lookup = new Map(languages.map(language => [language.extension, language]));
   let transfer;
   try {
     transfer = readTransfer(input, lookup);
   } catch {
-    warn("Structural diff snapshot artifact is missing or invalid");
-    return report([], "unavailable", 0, key);
+    options.warn("Structural diff snapshot artifact is missing or invalid");
+    return report([], "unavailable", 0, options.key ?? randomBytes(32));
   }
+  return analyzeTransfer(transfer, config, options);
+}
+
+/** @param {ReturnType<typeof readTransfer>} transfer @param {AnalysisConfig} config @param {AnalysisOptions} options */
+async function analyzeTransfer(transfer, { languages, runnerTemp, goRoot, image }, { warn, startSession = startSandboxSession, preflight, now = Date.now, key = randomBytes(32) }) {
   if (transfer.status === "unavailable") return report([], "unavailable", transfer.skippedFiles, key);
+  const lookup = new Map(languages.map(language => [language.extension, language]));
   let offline = true;
   const changedText = transfer.changes.some(change => change.before?.text !== change.after?.text && (typeof change.before?.text === "string" || typeof change.after?.text === "string"));
   if (changedText) {
@@ -156,47 +185,53 @@ async function analyze({ languages, input, runnerTemp, goRoot, image }, { warn, 
   }
   const deadline = now() + DEADLINE_MS;
   const changes = [];
-  let exhaustedBudget = false;
+  /** @type {Map<string, {language: import("./lsp_snapshot_capture.cjs").Language, change: import("./lsp_snapshot_capture.cjs").Change}[]>} */
+  const backends = new Map();
   for (const change of transfer.changes) {
     const language = lookup.get(change.extension);
     if (!language) throw new Error("Unknown compiled structural diff language");
-    const uri = `file:///tmp/document${language.extension}`;
-    /** @param {import("./lsp_snapshot_capture.cjs").Source|null} side */
-    const inspect = async side => {
-      if (!side) return null;
-      if (typeof side.text !== "string" || !offline || change.before?.text === change.after?.text) return side;
+    const backend = JSON.stringify([language.command, language.args]);
+    const batch = backends.get(backend) ?? [];
+    batch.push({ language, change });
+    backends.set(backend, batch);
+  }
+  let exhaustedBudget = false;
+  for (const batch of backends.values()) {
+    /** @type {Partial<Record<"before"|"after", ReturnType<typeof startSandboxSession> | null>>} */
+    const sessions = {};
+    /** @param {"before"|"after"} phase @param {(typeof batch)[number]} entry @param {string} uri */
+    const inspect = async (phase, { change, language }, uri) => {
+      const side = change[phase];
+      if (typeof side?.text !== "string" || !offline || change.before?.text === change.after?.text) return side;
       const remaining = deadline - now();
       if (remaining <= 0) {
         exhaustedBudget = true;
         return side;
       }
-      try {
-        const budget = sandboxBudget(language.languageId);
-        // Leave the container's own deadline as the backstop for a client that stops responding.
-        const timeoutMs = Math.min((budget.seconds - 1) * 1000, remaining);
-        const hooks = language.languageId === "csharp" ? SESSION_HOOKS.csharp(timeoutMs) : {};
-        const evidence = await collect({
-          ...hooks,
-          command: "/usr/bin/docker",
-          args: sandboxCommand(runnerTemp, goRoot, image, language.command, language.args, budget),
-          cwd: "/",
-          env: dockerEnv,
-          uri,
-          languageId: language.languageId,
-          text: side.text,
-          timeoutMs,
-        });
-        for (const feature of UNSUPPORTED_FEATURES[language.languageId] ?? []) {
-          evidence[feature] = null;
-          evidence.coverage[feature] = "unsupported";
+      const timeoutMs = Math.min(sandboxBudget(language.languageId).documentTimeoutMs, remaining);
+      if (sessions[phase] === undefined) {
+        try {
+          sessions[phase] = startSession(runnerTemp, goRoot, image, language, warn, timeoutMs);
+        } catch {
+          // A failed session does not trigger a cold start for every remaining file.
+          sessions[phase] = null;
+          warn("Offline structural analysis session could not be started; using textual fallback");
         }
-        return { ...side, ...evidence, uri };
-      } catch {
-        // Do not publish protocol errors or server output; coverage identifies failed collection.
-        return side;
       }
+      const session = sessions[phase];
+      if (!session?.alive()) return side;
+      const evidence = await session.collect({ uri, languageId: language.languageId, text: side.text, timeoutMs });
+      if (!session.alive()) warn("Offline structural analysis session stopped; using textual fallback for its remaining snapshots");
+      return { ...side, ...evidence, uri };
     };
-    changes.push({ path: change.path, languageId: language.languageId, before: await inspect(change.before), after: await inspect(change.after) });
+    try {
+      for (const [index, entry] of batch.entries()) {
+        const uri = `file:///tmp/document-${index}${entry.language.extension}`;
+        changes.push({ path: entry.change.path, languageId: entry.language.languageId, before: await inspect("before", entry, uri), after: await inspect("after", entry, uri) });
+      }
+    } finally {
+      await Promise.all(Object.values(sessions).map(session => session?.close()));
+    }
   }
   if (exhaustedBudget) warn("Structural analysis deadline reached; using textual fallback for the remaining snapshots");
   return report(changes, "ready", transfer.skippedFiles, key);
@@ -268,4 +303,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { SANDBOX_BUDGETS, analyze, analysisLogSummary, sandboxBudget, sandboxCommand, readTransfer };
+module.exports = { analyze, analyzeTransfer, analysisLogSummary, sandboxBudget, sandboxCommand, readTransfer };

@@ -7,7 +7,7 @@ const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const { pathToFileURL } = require("node:url");
 const { gunzipSync } = require("node:zlib");
-const { collectLspEvidence } = require("./lsp_client.cjs");
+const { collectLspEvidence, startLspEvidenceSession } = require("./lsp_client.cjs");
 const { sandboxCommand } = require("./lsp_structural_analysis.cjs");
 const { diffStructuralSnapshots } = require("./lsp_structural_diff.cjs");
 const typescriptPin = require("../typescript-lsp/package.json").dependencies["typescript-language-server"];
@@ -345,6 +345,45 @@ integrationTest(
 
 const protocolFixture = path.join(__dirname, "fixtures", "lsp_structural_diff_server.cjs");
 const fixtureText = "const localFixture = 1;\n";
+
+integrationTest(
+  "typescript: reuses separate before and after sessions for TypeScript and JavaScript",
+  async () => {
+    const command = process.env.GH_AW_TEST_TYPESCRIPT_LSP;
+    assert(command && path.isAbsolute(command));
+    await withWorkspace(async ({ cwd, env }) => {
+      const args = ["--stdio"];
+      const before = startLspEvidenceSession({ command, args, cwd, env });
+      const after = startLspEvidenceSession({ command, args, cwd, env });
+      try {
+        for (const [index, [languageId, extension]] of [
+          ["typescript", "ts"],
+          ["javascript", "js"],
+          ["typescript", "ts"],
+        ].entries()) {
+          const uri = pathToFileURL(path.join(cwd, `document-${index}.${extension}`)).href;
+          for (const [session, side] of [
+            [before, "before"],
+            [after, "after"],
+          ]) {
+            const name = `${side}Only${index}`;
+            const evidence = await session.collect({ uri, languageId, text: `export function ${name}() { return 1; }\n`, timeoutMs: 6000 });
+            assert.equal(evidence.coverage.symbols, "collected");
+            assert.deepEqual(
+              evidence.symbols.map(symbol => symbol.name),
+              [name]
+            );
+            assert(session.alive());
+          }
+        }
+      } finally {
+        await Promise.all([before.close(), after.close()]);
+      }
+    });
+  },
+  25000,
+  unprovisioned("typescript", process.env.GH_AW_TEST_TYPESCRIPT_LSP)
+);
 
 async function collectFixture(mode, timeoutMs, run) {
   return withWorkspace(async ({ cwd, env }) => {

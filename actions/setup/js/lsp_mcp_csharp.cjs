@@ -116,14 +116,16 @@ async function documentSymbols(source, dotnetRoot = DOTNET_ROOT, roslyn = ROSLYN
 }
 
 /**
- * Session hooks for one isolated structural-diff document. The document is a miscellaneous file
- * outside any project, and it is opened only after the safety configuration has been answered, so
+ * Session hooks for isolated structural-diff documents. Each is a miscellaneous file
+ * outside any project, opened only after the server has received the safety configuration, so
  * agent-written file-based program directives cannot trigger a build or restore.
  * @param {number} timeoutMs
  */
 function structuralSession(timeoutMs) {
   const config = configurationResponder();
   return {
+    // Roslyn advertises tokens but cannot provide them for miscellaneous files.
+    ignoreSemanticTokens: true,
     workspaceCapabilities: { configuration: true },
     onRequest: config.onRequest,
     beforeOpen: () => within(config.answered, Math.min(CONFIGURATION_WAIT_MS, timeoutMs), CONFIGURATION_UNANSWERED),
