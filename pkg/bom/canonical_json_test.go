@@ -17,14 +17,16 @@ func TestCanonicalizeJSONSortsKeysByUTF16(t *testing.T) {
 	input := []byte(`{"😀":"emoji","𝄞":"music","€":"euro","1":"one","\u000f":"control","\r":"cr"}`)
 	canonical, err := canonicalizeJSON(input)
 	require.NoError(t, err)
-	require.Equal(t, `{"\r":"cr","\u000f":"control","1":"one","€":"euro","𝄞":"music","😀":"emoji"}`, string(canonical))
+	want := []byte(`{"\r":"cr","\u000f":"control","1":"one","€":"euro","𝄞":"music","😀":"emoji"}`)
+	require.Equal(t, want, canonical)
 }
 
 func TestCanonicalizeJSONStringEscaping(t *testing.T) {
 	input := []byte(`{"text":"<>&\u2028\u2029\u0000\t\"\\/"}`)
 	canonical, err := canonicalizeJSON(input)
 	require.NoError(t, err)
-	require.Equal(t, `{"text":"<>&  \u0000\t\"\\/"}`, string(canonical))
+	want := []byte(`{"text":"<>&  \u0000\t\"\\/"}`)
+	require.Equal(t, want, canonical)
 }
 
 func TestCanonicalizeJSONRejectsInvalidOrAmbiguousInput(t *testing.T) {
