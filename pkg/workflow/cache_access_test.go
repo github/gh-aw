@@ -54,7 +54,7 @@ func TestCompiledCacheAccessBoundaries(t *testing.T) {
 				assert.Equal(t, "write-only", publisher["cache-mode"])
 				assert.Equal(t, map[string]any{"actions": "write", "contents": "read"}, publisher["permissions"])
 				condition := strings.Join(strings.Fields(publisher["if"].(string)), " ")
-				assert.Equal(t, "${{ github.run_attempt == 1 && (always() && needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' && needs.agent.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'repository_dispatch' || github.event_name == 'delete' || github.event_name == 'registry_package' || github.event_name == 'page_build' || github.event_name == 'schedule' || github.event_name == 'pull_request')) }}", condition)
+				assert.Equal(t, "always() && needs.detection.result == 'success' && needs.detection.outputs.detection_success == 'true' && needs.agent.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'repository_dispatch' || github.event_name == 'delete' || github.event_name == 'registry_package' || github.event_name == 'page_build' || github.event_name == 'schedule' || github.event_name == 'pull_request')", condition)
 				assert.ElementsMatch(t, []any{"activation", "agent", "detection"}, publisher["needs"])
 				publisherSteps := fmt.Sprint(publisher["steps"])
 				assert.Contains(t, publisherSteps, "actions/cache/save@")

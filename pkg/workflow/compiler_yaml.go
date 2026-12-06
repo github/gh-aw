@@ -175,10 +175,19 @@ func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string)
 	return nil
 }
 
-// Guard every job, including always() consumers and custom jobs, because a
-// failed-jobs-only rerun can reuse successful dependencies from an earlier attempt.
+// Guard the agent, safe-outputs, and conclusion jobs because a failed-jobs-only
+// rerun can reuse successful agent artifacts from an earlier attempt.
 func (c *Compiler) guardWorkflowReruns() error {
 	for name, job := range c.jobManager.GetAllJobs() {
+		switch name {
+		case string(constants.AgentJobName),
+			string(constants.SafeOutputsJobName),
+			string(constants.SafeOutputsHyphenJobName),
+			string(constants.ConclusionJobName):
+		default:
+			continue
+		}
+
 		condition := "github.run_attempt == 1"
 		if job.If != "" {
 			existing := stripExpressionWrapper(job.If)

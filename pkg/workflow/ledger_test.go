@@ -46,7 +46,7 @@ func TestLedgerPersistenceRequiresSuccessfulSafeOutputs(t *testing.T) {
 			require.NoError(t, yaml.Unmarshal(lock, &compiled))
 			job, ok := compiled.Jobs[pushLedgerChangesJobName]
 			require.True(t, ok)
-			require.Equal(t, "${{ github.run_attempt == 1 && (always() && needs.safe_outputs.result == 'success') }}", job.If)
+			require.Equal(t, "always() && needs.safe_outputs.result == 'success'", job.If)
 			require.Contains(t, job.Needs, "safe_outputs")
 			var guardedSteps []string
 			for _, step := range job.Steps {

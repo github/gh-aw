@@ -35,7 +35,7 @@ func TestCustomJobDetectionStatusOnlyPreAgentOutputs(t *testing.T) {
 	reporter, exists := compiler.jobManager.GetJob("flag_failed_review")
 	require.True(t, exists)
 	assert.Contains(t, reporter.Needs, "detection")
-	assert.Equal(t, "${{ github.run_attempt == 1 && (always()) }}", reporter.If)
+	assert.Equal(t, "always()", reporter.If)
 	assert.Contains(t, content, "needs.eligibility.outputs.head_sha")
 	assert.NotContains(t, content, "detection-gate:")
 

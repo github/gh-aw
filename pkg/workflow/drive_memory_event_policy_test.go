@@ -39,7 +39,7 @@ func TestCompiledDriveMemoryEventPolicy(t *testing.T) {
 			jobs := compiled["jobs"].(map[string]any)
 			agent := extractJobSection(content, "agent")
 			publisher := jobs[updateDriveMemoryJobName].(map[string]any)
-			assert.Equal(t, "${{ github.run_attempt == 1 && ("+driveMemoryAcceptedCondition+") }}", strings.Join(strings.Fields(publisher["if"].(string)), " "))
+			assert.Equal(t, driveMemoryAcceptedCondition, strings.Join(strings.Fields(publisher["if"].(string)), " "))
 			assert.ElementsMatch(t, []any{"agent", "detection", "activation"}, publisher["needs"])
 			assert.Equal(t, map[string]any{"contents": "read", "id-token": "write", "drives": "write"}, publisher["permissions"])
 			assert.Contains(t, agent, "write: false")
@@ -76,7 +76,7 @@ func TestCompiledDriveMemoryPersistenceModes(t *testing.T) {
 							assert.Contains(t, agent, "write: false")
 							assert.NotContains(t, agent, "actions/gh-drives-preview/commit@")
 							publisher := jobs[updateDriveMemoryJobName].(map[string]any)
-							assert.Equal(t, "${{ github.run_attempt == 1 && ("+driveMemoryAcceptedCondition+") }}", strings.Join(strings.Fields(publisher["if"].(string)), " "))
+							assert.Equal(t, driveMemoryAcceptedCondition, strings.Join(strings.Fields(publisher["if"].(string)), " "))
 						}
 					})
 				}

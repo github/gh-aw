@@ -138,7 +138,7 @@ Test dry-run cache isolation.
 					require.True(t, ok)
 					custom, ok := jobs["custom"].(map[string]any)
 					require.True(t, ok)
-					assert.Equal(t, "${{ github.run_attempt == 1 && (!always()) }}", custom["if"])
+					assert.Equal(t, "${{ !always() }}", custom["if"])
 				} else {
 					assert.Contains(t, string(content), "actions/cache@")
 				}
@@ -290,9 +290,9 @@ Debug generated delegated workflow jobs.
 			if source == delegatedSource {
 				require.Contains(t, compiled.Jobs, "call-worker")
 				if enabled {
-					assert.Equal(t, "${{ github.run_attempt == 1 && (!always()) }}", compiled.Jobs["call-worker"]["if"])
+					assert.Equal(t, "${{ !always() }}", compiled.Jobs["call-worker"]["if"])
 				} else {
-					assert.NotEqual(t, "${{ github.run_attempt == 1 && (!always()) }}", compiled.Jobs["call-worker"]["if"])
+					assert.NotContains(t, compiled.Jobs["call-worker"]["if"], "github.run_attempt")
 				}
 			} else {
 				assert.Empty(t, compiled.Jobs["conclusion"]["outputs"])
@@ -380,7 +380,7 @@ Test development job controls.
 		for _, name := range []string{"push_repo_memory", "push_custom"} {
 			require.Contains(t, compiled.Jobs, name)
 			if enabled {
-				assert.Equal(t, "${{ github.run_attempt == 1 && (!always()) }}", compiled.Jobs[name]["if"], name)
+				assert.Equal(t, "${{ !always() }}", compiled.Jobs[name]["if"], name)
 			} else {
 				assert.NotEqual(t, false, compiled.Jobs[name]["if"], name)
 			}

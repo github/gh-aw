@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -28,7 +29,7 @@ func TestGuardWorkflowReruns(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewCompiler()
-			job := &Job{Name: "consumer", If: tt.condition, Needs: []string{"agent"}, RunsOn: "runs-on: ubuntu-latest"}
+			job := &Job{Name: string(constants.SafeOutputsJobName), If: tt.condition, Needs: []string{"agent"}, RunsOn: "runs-on: ubuntu-latest"}
 			require.NoError(t, c.jobManager.AddJob(job))
 			require.NoError(t, c.guardWorkflowReruns())
 
@@ -40,7 +41,7 @@ func TestGuardWorkflowReruns(t *testing.T) {
 				} `yaml:"jobs"`
 			}
 			require.NoError(t, yaml.Unmarshal([]byte(rendered.String()), &compiled))
-			condition := compiled.Jobs["consumer"].If
+			condition := compiled.Jobs[string(constants.SafeOutputsJobName)].If
 			assert.Equal(t, "${{ "+tt.expected+" }}", condition)
 			_, err := ParseExpression(stripExpressionWrapper(condition))
 			require.NoError(t, err)
@@ -58,42 +59,33 @@ func TestGuardWorkflowRerunsRejectsInvalidConditions(t *testing.T) {
 	} {
 		t.Run(condition, func(t *testing.T) {
 			c := NewCompiler()
-			require.NoError(t, c.jobManager.AddJob(&Job{Name: "consumer", If: condition}))
-			require.ErrorContains(t, c.guardWorkflowReruns(), "jobs.consumer.if must be one GitHub Actions expression")
+			require.NoError(t, c.jobManager.AddJob(&Job{Name: string(constants.SafeOutputsJobName), If: condition}))
+			require.ErrorContains(t, c.guardWorkflowReruns(), "jobs.safe_outputs.if must be one GitHub Actions expression")
 		})
 	}
 }
 
-func TestCompiledWorkflowRejectsInvalidRerunConditions(t *testing.T) {
-	for _, job := range []struct {
-		name, frontmatter string
-	}{
-		{"prepare", "on:\n  workflow_dispatch:\n  needs: [prepare]\n"},
-		{"publish", "on: workflow_dispatch\nsafe-outputs:\n  threat-detection: false\n"},
-	} {
-		t.Run(job.name, func(t *testing.T) {
-			source := "---\nstrict: false\nengine: copilot\n" + job.frontmatter + `
-jobs:
-  ` + job.name + `:
-    runs-on: ubuntu-latest
-    if: "true) || always() || (true"
-    steps:
-      - run: echo test
----
-Test workflow.
-`
-			compiler := NewCompiler()
-			data, err := compiler.ParseWorkflowString(source, "invalid.md")
-			require.NoError(t, err)
-			_, err = compiler.CompileToYAML(data, "invalid.md")
-			require.ErrorContains(t, err, "jobs."+job.name+".if must be one GitHub Actions expression")
-		})
+func TestGuardWorkflowRerunsLeavesOtherJobsUntouched(t *testing.T) {
+	c := NewCompiler()
+	for _, name := range []string{"activation", "detection", "reusable"} {
+		require.NoError(t, c.jobManager.AddJob(&Job{Name: name, If: "always()"}))
 	}
+	malformedCondition := "true) || always() || (true"
+	require.NoError(t, c.jobManager.AddJob(&Job{Name: "prepare", If: malformedCondition}))
+	require.NoError(t, c.guardWorkflowReruns())
+	for _, name := range []string{"activation", "detection", "reusable"} {
+		job, ok := c.jobManager.GetJob(name)
+		require.True(t, ok)
+		assert.Equal(t, "always()", job.If)
+	}
+	prepare, ok := c.jobManager.GetJob("prepare")
+	require.True(t, ok)
+	assert.Equal(t, malformedCondition, prepare.If)
 }
 
 func TestGuardWorkflowRerunsPreservesImplicitSuccess(t *testing.T) {
 	c := NewCompiler()
-	job := &Job{Name: "consumer", Needs: []string{"agent"}}
+	job := &Job{Name: string(constants.SafeOutputsJobName), Needs: []string{"agent"}}
 	require.NoError(t, c.jobManager.AddJob(job))
 	require.NoError(t, c.guardWorkflowReruns())
 	for _, tt := range []struct {
@@ -113,7 +105,7 @@ func TestGuardWorkflowRerunsPreservesImplicitSuccess(t *testing.T) {
 	}
 }
 
-func TestCompiledWorkflowSkipsReruns(t *testing.T) {
+func TestCompiledWorkflowGuardsRerunSensitiveJobs(t *testing.T) {
 	jobs := compileContinueOnErrorTestWorkflow(t, `safe-outputs:
   create-issue:
 jobs:
@@ -131,10 +123,18 @@ jobs:
 	for _, name := range []string{"activation", "agent", "safe_outputs", "conclusion", "validate_agent_output", "reusable"} {
 		require.Contains(t, jobs, name)
 	}
-	for name, job := range jobs {
+	for _, name := range []string{"agent", "safe_outputs", "conclusion"} {
+		job := jobs[name]
 		condition, ok := job["if"].(string)
 		require.True(t, ok, "job %s must have a rerun guard", name)
 		assert.True(t, strings.HasPrefix(condition, "${{ github.run_attempt == 1"), "job %s: %s", name, condition)
+		_, err := ParseExpression(stripExpressionWrapper(condition))
+		require.NoError(t, err, "job %s", name)
+	}
+	for _, name := range []string{"activation", "validate_agent_output", "reusable"} {
+		condition, ok := jobs[name]["if"].(string)
+		require.True(t, ok, "job %s must retain its authored condition", name)
+		assert.NotContains(t, condition, "github.run_attempt", "job %s: %s", name, condition)
 		_, err := ParseExpression(stripExpressionWrapper(condition))
 		require.NoError(t, err, "job %s", name)
 	}
@@ -150,6 +150,6 @@ jobs:
 		}
 		assert.True(t, evaluateTestCondition(t, condition, contexts), "%s: %s", name, condition)
 		contexts["github.run_attempt"] = "2"
-		assert.False(t, evaluateTestCondition(t, condition, contexts), name)
+		assert.True(t, evaluateTestCondition(t, condition, contexts), name)
 	}
 }

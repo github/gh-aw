@@ -261,7 +261,7 @@ func TestCompiledRoutedWorkflowsKeepThreatDetectionJob(t *testing.T) {
 
 				detection := routed.Jobs["detection"]
 				require.NotNil(t, detection, "routed workflow must retain the detection job")
-				require.Equal(t, "${{ github.run_attempt == 1 && (always() && needs.agent.result != 'skipped') }}", detection["if"])
+				require.Equal(t, "always() && needs.agent.result != 'skipped'", detection["if"])
 				detectionYAML, err := yamlv3.Marshal(detection)
 				require.NoError(t, err)
 				for _, forbidden := range []string{

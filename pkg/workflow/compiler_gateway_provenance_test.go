@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -67,7 +68,7 @@ jobs:
 	require.Contains(t, compiled.Jobs, gatewayProvenanceJobName)
 	gate := compiled.Jobs[gatewayProvenanceJobName]
 	assert.Empty(t, gate.Needs)
-	assert.Equal(t, "${{ github.run_attempt == 1 && success() }}", gate.If)
+	assert.Empty(t, gate.If)
 	assert.Nil(t, gate.Environment)
 	assert.Equal(t, map[string]string{"contents": "read"}, gate.Permissions)
 	assert.Equal(t, map[string]string{
@@ -106,7 +107,11 @@ jobs:
 			assert.Contains(t, job.Needs, gatewayAdmissionJobName, name)
 			assert.Contains(t, job.If, "needs.gateway_admission.result == 'success' && needs.gateway_admission.outputs.verified == 'true'", name)
 		}
-		assert.Contains(t, job.If, "github.run_attempt == 1", name)
+		if name == string(constants.AgentJobName) || name == string(constants.SafeOutputsJobName) || name == string(constants.ConclusionJobName) {
+			assert.Contains(t, job.If, "github.run_attempt == 1", name)
+		} else {
+			assert.NotContains(t, job.If, "github.run_attempt == 1", name)
+		}
 		assert.Contains(t, job.If, "needs.gateway_provenance.result == 'success'", name)
 		assert.Contains(t, job.If, "needs.gateway_provenance.outputs.verified == 'true'", name)
 		_, err := ParseExpression(stripExpressionWrapper(job.If))
