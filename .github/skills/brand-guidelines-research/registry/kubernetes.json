@@ -1,0 +1,214 @@
+{
+  "$schema": "../schema.json",
+  "id": "kubernetes",
+  "name": "Kubernetes",
+  "status": "restricted",
+  "verified": "2026-12-05",
+  "revalidateDays": 180,
+  "sources": [
+    {
+      "url": "https://github.com/cncf/artwork/blob/main/projects/kubernetes/README.md",
+      "title": "CNCF artwork: Kubernetes logos",
+      "kind": "asset-repository",
+      "official": true
+    },
+    {
+      "url": "https://github.com/cncf/artwork",
+      "title": "CNCF artwork repository README",
+      "kind": "asset-repository",
+      "official": true
+    },
+    {
+      "url": "https://raw.githubusercontent.com/cncf/artwork/main/LICENSE.md",
+      "title": "CNCF artwork LICENSE.md",
+      "kind": "trademark-policy",
+      "official": true
+    },
+    {
+      "url": "https://www.linuxfoundation.org/legal/trademark-usage",
+      "title": "Linux Foundation Trademark Usage",
+      "kind": "trademark-policy",
+      "official": true
+    },
+    {
+      "url": "https://github.com/cncf/foundation/blob/main/style-guide.md",
+      "title": "CNCF Style Guide",
+      "kind": "guidelines-document",
+      "official": true
+    }
+  ],
+  "variants": [
+    {
+      "id": "icon-color",
+      "label": "Kubernetes icon (colour)",
+      "asset": {
+        "kind": "simple-icons"
+      },
+      "approved": "unknown",
+      "background": "unknown",
+      "colors": {
+        "status": "unknown",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "5 versions (color/black/white/all blue/and blue with white text)."
+          }
+        ],
+        "fills": []
+      },
+      "minSize": {
+        "status": "unknown",
+        "evidence": []
+      },
+      "clearSpace": {
+        "status": "unknown",
+        "evidence": []
+      },
+      "transforms": {
+        "status": "unknown",
+        "scale": "unknown",
+        "move": "unknown",
+        "opacity": "unknown",
+        "clip": "unknown",
+        "rotate": "unknown",
+        "recolor": "prohibited",
+        "effects": "unknown",
+        "evidence": [
+          {
+            "source": 3,
+            "quote": "A logo should not be displayed with color variations, or with other elements superimposed on top of the logo."
+          },
+          {
+            "source": 3,
+            "quote": "A trademark should not be altered or amended in any way."
+          }
+        ]
+      }
+    },
+    {
+      "id": "icon-black",
+      "label": "Kubernetes icon (black)",
+      "asset": {
+        "kind": "simple-icons"
+      },
+      "approved": "unknown",
+      "background": "unknown",
+      "colors": {
+        "status": "unknown",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "5 versions (color/black/white/all blue/and blue with white text)."
+          }
+        ],
+        "fills": []
+      },
+      "minSize": {
+        "status": "unknown",
+        "evidence": []
+      },
+      "clearSpace": {
+        "status": "unknown",
+        "evidence": []
+      },
+      "transforms": {
+        "status": "unknown",
+        "scale": "unknown",
+        "move": "unknown",
+        "opacity": "unknown",
+        "clip": "unknown",
+        "rotate": "unknown",
+        "recolor": "prohibited",
+        "effects": "unknown",
+        "evidence": [
+          {
+            "source": 3,
+            "quote": "A logo should not be displayed with color variations, or with other elements superimposed on top of the logo."
+          }
+        ]
+      }
+    }
+  ],
+  "usage": {
+    "status": "restricted",
+    "commercialUse": "permission-required",
+    "customerShowcase": "permission-required",
+    "endorsement": "prohibited",
+    "permission": "Linux Foundation trademarks team, written permission",
+    "evidence": [
+      {
+        "source": 3,
+        "quote": "Do not use a logo of The Linux Foundation on posters, brochures, signs, websites, or other marketing materials to promote your events, products or services without written permission"
+      },
+      {
+        "source": 3,
+        "quote": "fair use does not permit you to state or imply that the owner of a mark produces, endorses, or supports your company, products, or services."
+      },
+      {
+        "source": 3,
+        "quote": "Do not use The Linux Foundation trademarks more prominently than your own company, product or service name."
+      },
+      {
+        "source": 2,
+        "quote": "All artwork in this repo is made available under the Linux Foundation trademark usage guidelines."
+      }
+    ]
+  },
+  "issues": [
+    {
+      "field": "usage.customerShowcase",
+      "kind": "restricted",
+      "detail": "Showing this logo as a customer or user needs the owner's written permission (see usage.permission). Keep the brand out of public showcases until permission is recorded."
+    },
+    {
+      "field": "variants[*].minSize",
+      "kind": "missing",
+      "detail": "No minimum size in any fetched source."
+    },
+    {
+      "field": "variants[*].clearSpace",
+      "kind": "missing",
+      "detail": "No clear-space rule in any fetched source."
+    },
+    {
+      "field": "variants[*].colors",
+      "kind": "missing",
+      "detail": "No official hex found. #326CE5 is the simple-icons value only. The README names black and white versions with no hex."
+    },
+    {
+      "field": "variants[*].aspect",
+      "kind": "missing",
+      "detail": "Aspect ratio not stated. The icon is described as 'square' in the artwork README."
+    },
+    {
+      "field": "variants[*].background",
+      "kind": "ambiguous",
+      "detail": "The README shows the white version over a grey table, not a stated white-background rule."
+    },
+    {
+      "field": "variants[*].transforms",
+      "kind": "ambiguous",
+      "detail": "The LF example 'should not change scale' is an image caption with unknown meaning. Opacity, clip, rotate, move and animation are not addressed."
+    },
+    {
+      "field": "usage",
+      "kind": "ambiguous",
+      "detail": "The LF policy is about LF-owned marks. It was not confirmed that it names Kubernetes explicitly. The artwork LICENSE.md ties the repo to it."
+    },
+    {
+      "field": "variants[*].asset",
+      "kind": "missing",
+      "detail": "Glyph match to the simple-icons path was not verified, so variant approval stays unknown."
+    },
+    {
+      "field": "variants[0].transforms.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[1].transforms.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    }
+  ]
+}

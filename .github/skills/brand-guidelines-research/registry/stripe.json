@@ -1,0 +1,221 @@
+{
+  "$schema": "../schema.json",
+  "id": "stripe",
+  "name": "Stripe",
+  "status": "restricted",
+  "verified": "2026-12-05",
+  "revalidateDays": 180,
+  "sources": [
+    {
+      "url": "https://stripe.com/newsroom/information",
+      "title": "Stripe Newsroom - About Stripe / Media assets (redirect from /newsroom/brand-assets)",
+      "kind": "press-kit",
+      "official": true
+    },
+    {
+      "url": "https://stripe.com/legal/marks",
+      "title": "Stripe Marks Usage Terms (redirect from /marks/legal; last updated June 12, 2023)",
+      "kind": "trademark-policy",
+      "official": true
+    }
+  ],
+  "variants": [
+    {
+      "id": "wordmark-slate",
+      "label": "Stripe wordmark, slate, on light backgrounds",
+      "asset": {
+        "kind": "simple-icons"
+      },
+      "approved": "unknown",
+      "background": "verified",
+      "backgroundEvidence": [
+        {
+          "source": 0,
+          "quote": "Use slate and blurple on light backgrounds"
+        }
+      ],
+      "colors": {
+        "status": "unknown",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "The Stripe wordmark is available in three colors. Use slate and blurple on light backgrounds, and white on dark backgrounds."
+          }
+        ],
+        "fills": []
+      },
+      "minSize": {
+        "status": "unknown",
+        "evidence": []
+      },
+      "clearSpace": {
+        "status": "unknown",
+        "evidence": []
+      },
+      "transforms": {
+        "status": "unknown",
+        "scale": "unknown",
+        "move": "unknown",
+        "opacity": "unknown",
+        "clip": "unknown",
+        "rotate": "unknown",
+        "recolor": "prohibited",
+        "effects": "unknown",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "Do not use any other color for the wordmark."
+          },
+          {
+            "source": 1,
+            "quote": "Modify or alter our Marks in any way."
+          },
+          {
+            "source": 1,
+            "quote": "Add anything in such close proximity to our Marks as to create a new mark with its own distinct commercial impression."
+          }
+        ]
+      }
+    },
+    {
+      "id": "wordmark-blurple",
+      "label": "Stripe wordmark, blurple, on light backgrounds",
+      "asset": {
+        "kind": "simple-icons"
+      },
+      "approved": "unknown",
+      "background": "verified",
+      "backgroundEvidence": [
+        {
+          "source": 0,
+          "quote": "Use slate and blurple on light backgrounds"
+        }
+      ],
+      "colors": {
+        "status": "unknown",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "Use slate and blurple on light backgrounds"
+          }
+        ],
+        "fills": []
+      },
+      "minSize": {
+        "status": "unknown",
+        "evidence": []
+      },
+      "clearSpace": {
+        "status": "unknown",
+        "evidence": []
+      },
+      "transforms": {
+        "status": "unknown",
+        "scale": "unknown",
+        "move": "unknown",
+        "opacity": "unknown",
+        "clip": "unknown",
+        "rotate": "unknown",
+        "recolor": "prohibited",
+        "effects": "unknown",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "Do not use any other color for the wordmark."
+          }
+        ]
+      }
+    }
+  ],
+  "usage": {
+    "status": "restricted",
+    "commercialUse": "permission-required",
+    "customerShowcase": "unknown",
+    "endorsement": "prohibited",
+    "permission": "Stripe trademarks team by email, for uses beyond noting that you are a Stripe user",
+    "evidence": [
+      {
+        "source": 1,
+        "quote": "we appreciate that many of our Users... will often want to mention their connection with us, and will often want to use our name or logo to do so."
+      },
+      {
+        "source": 1,
+        "quote": "Use our Marks only on the portion of your website or application that directly relates to our services"
+      },
+      {
+        "source": 1,
+        "quote": "not in a way that will imply endorsement by us of your goods or services"
+      },
+      {
+        "source": 1,
+        "quote": "Use our Marks more prominently than your own (or any others')."
+      },
+      {
+        "source": 1,
+        "quote": "Use our Marks on any tangible merchandise, including any promotional, marketing, swag, or other physical items."
+      }
+    ]
+  },
+  "issues": [
+    {
+      "field": "usage",
+      "kind": "restricted",
+      "detail": "The Marks Usage Terms require permission from the Stripe trademarks team for uses beyond noting that you are a Stripe user. Keep the brand out of public showcases until permission is recorded."
+    },
+    {
+      "field": "usage.customerShowcase",
+      "kind": "missing",
+      "detail": "The terms let Stripe users mention their connection to Stripe; they do not address showing Stripe as a customer or user of another product."
+    },
+    {
+      "field": "variants[*].colors",
+      "kind": "missing",
+      "detail": "The page names slate, blurple and white but gives no hex values. Official hex not obtained; do not use simple-icons #635BFF as authoritative."
+    },
+    {
+      "field": "variants[*].minSize",
+      "kind": "missing",
+      "detail": "No minimum size, clear space or aspect ratio. The Marks Usage Terms defer to 'style guidelines... that we may give you', which were not found."
+    },
+    {
+      "field": "usage",
+      "kind": "ambiguous",
+      "detail": "Users may mention their connection to Stripe, but the terms limit logo use to the portion of a site that relates to Stripe's services and bar implying endorsement. Use in a third-party presentation is not addressed."
+    },
+    {
+      "field": "usage",
+      "kind": "ambiguous",
+      "detail": "Newsroom: the 'Stripe badge' is for businesses that use Stripe, on checkout pages. The Marks Usage Terms cite the stylized word mark and the parallelogram logo icon as examples. Whether the icon-only mark is approved standalone is not stated."
+    },
+    {
+      "field": "variants[*].transforms",
+      "kind": "missing",
+      "detail": "Stretch, rotation, opacity, clip, effects and animation are not addressed beyond 'don't modify'."
+    },
+    {
+      "field": "variants[*].asset",
+      "kind": "missing",
+      "detail": "Glyph match to the simple-icons path was not verified. Simple-icons shows the 'S' glyph, which is a different mark from the official wordmark, so variant approval stays unknown until the exact wordmark artwork is verified."
+    },
+    {
+      "field": "variants[0].colors.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[0].transforms.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[1].colors.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[1].transforms.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    }
+  ]
+}

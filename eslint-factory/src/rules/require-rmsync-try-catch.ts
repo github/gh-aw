@@ -1,4 +1,4 @@
-import { ESLintUtils } from "@typescript-eslint/utils";
+import { AST_NODE_TYPES, ESLintUtils } from "@typescript-eslint/utils";
 import { buildTryCatchSuggestion, createFsSyncMethodResolver, findEnclosingStatement, isInsideTryBlock } from "./try-catch-rule-utils";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
@@ -34,7 +34,8 @@ export const requireRmSyncTryCatchRule = createRule({
         if (methodName !== "rmSync") return;
         if (isInsideTryBlock(sourceCode, node)) return;
 
-        const argText = node.arguments.length > 0 ? sourceCode.getText(node.arguments[0]) : "";
+        const firstArg = node.arguments[0];
+        const argText = !firstArg ? "path argument not provided" : firstArg.type === AST_NODE_TYPES.SpreadElement ? "path supplied via spread arguments" : sourceCode.getText(firstArg);
         const stmt = findEnclosingStatement(sourceCode, node);
 
         context.report({
