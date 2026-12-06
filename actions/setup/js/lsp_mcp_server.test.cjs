@@ -7,7 +7,9 @@ import { Readable, Writable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { createSymbolSession, documentSymbols, findProjectAnchors, openTypeScriptProject, serve, MAX_FILE_BYTES } = require("./lsp_mcp_server.cjs");
+const { createSymbolSession, loadBackends, serve, MAX_FILE_BYTES } = require("./lsp_mcp_server.cjs");
+const { documentSymbols, findProjectAnchors, openTypeScriptProject } = require("./lsp_mcp_typescript.cjs");
+const { LspMcpUnavailableError } = require("./lsp_mcp_common.cjs");
 const { snapshotSources } = require("./lsp_mcp_snapshot.cjs");
 const source = { path: "src/app.ts", languageId: "typescript", text: "export class Example { check() { return true; } }" };
 const range = (start, end) => ({ start: { line: 0, character: start }, end: { line: 0, character: end } });
@@ -202,6 +204,133 @@ describe("read-only LSP MCP", () => {
     }
   });
 
+  it("routes snapshot listing, workspace search, and references across backends", async () => {
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-multi-"));
+    try {
+      fs.writeFileSync(path.join(workspace, "app.ts"), "export const Shared = 1;\n");
+      fs.writeFileSync(path.join(workspace, "main.go"), "package main\n\nfunc Shared() {}\n");
+      fs.writeFileSync(path.join(workspace, "lib.rb"), "def shared; end\n");
+      const uri = relative => `file://${path.join(workspace, relative)}`;
+      const fakeProject = (relative, name, start, line = 0, foreign = "lib.rb") => ({
+        alive: () => true,
+        open: vi.fn(),
+        change: vi.fn(),
+        analyzed: vi.fn(async () => true),
+        closeDocument: vi.fn(),
+        workspaceSymbols: vi.fn(async () => [
+          { name, kind: 12, location: { uri: uri(relative), range: { start: { line, character: 0 }, end: { line, character: start + 6 } } } },
+          // Results for another backend's files are dropped.
+          { name, kind: 12, location: { uri: uri(foreign), range: range(0, 1) } },
+        ]),
+        references: vi.fn(async () => [{ uri: uri(relative), range: range(0, 1) }]),
+        supportsReferences: true,
+        close: vi.fn(async () => {}),
+      });
+      const projects = { typescript: fakeProject("app.ts", "Shared", 13), go: fakeProject("main.go", "main.Shared", 5, 2), ruby: fakeProject("lib.rb", "shared", 4, 0, "app.ts") };
+      const backend = (name, extensions, extra = {}) => ({ name, extensions, documentSymbols: vi.fn(async () => [declaration(name)]), openProject: vi.fn(), ...extra });
+      const backends = [backend("go", { ".go": "go" }), backend("ruby", { ".rb": "ruby" }, { references: false }), backend("typescript", { ".ts": "typescript" })];
+      const openProject = vi.fn(async (_root, selected) => ({ project: projects[selected.name], anchors: [Object.keys(selected.extensions)[0] === ".go" ? "main.go" : Object.keys(selected.extensions)[0] === ".rb" ? "lib.rb" : "app.ts"] }));
+      const snapshot = [source, { path: "main.go", languageId: "go", text: "package main" }];
+      const call = createSymbolSession(snapshot, undefined, { workspace, backends, openProject });
+      expect((await call("list_symbols", { path: "main.go" })).symbols).toMatchObject([{ name: "go" }]);
+      expect((await call("list_symbols", { path: source.path })).symbols).toMatchObject([{ name: "typescript" }]);
+      expect(backends[0].documentSymbols).toHaveBeenCalledOnce();
+      expect(() => createSymbolSession([{ path: "x.py", languageId: "python", text: "" }], undefined, { backends })).toThrow("Invalid source");
+
+      const found = await call("find_symbol", { query: "shared" });
+      expect(found.symbols.map(symbol => [symbol.path, symbol.name, symbol.selectionRange.start])).toEqual([
+        ["main.go", "main.Shared", { line: 2, character: 5 }],
+        ["lib.rb", "shared", { line: 0, character: 4 }],
+        ["app.ts", "Shared", { line: 0, character: 13 }],
+      ]);
+      expect(found).not.toHaveProperty("unavailable");
+      const [goSymbol, rubySymbol, tsSymbol] = found.symbols;
+      expect((await call("find_references", { id: goSymbol.id })).references).toEqual([{ path: "main.go", range: range(0, 1) }]);
+      expect(projects.go.references).toHaveBeenCalledWith(uri("main.go"), { line: 2, character: 5 });
+      await expect(call("find_references", { id: rubySymbol.id })).rejects.toThrow("find_references is not supported for ruby files");
+      expect(projects.ruby.references).not.toHaveBeenCalled();
+      projects.typescript.supportsReferences = false;
+      await expect(call("find_references", { id: tsSymbol.id })).rejects.toThrow("find_references is not supported for typescript files");
+
+      expect((await call("find_symbol", { query: "x", path: "app.ts" })).symbols).toMatchObject([{ path: "app.ts" }]);
+      expect(projects.go.workspaceSymbols).toHaveBeenCalledOnce();
+      projects.ruby.workspaceSymbols.mockRejectedValueOnce(new Error("crash"));
+      const partial = await call("find_symbol", { query: "other" });
+      expect(partial.unavailable).toEqual([{ language: "ruby", error: "Language server could not find workspace symbols" }]);
+      expect(partial.symbols.map(symbol => symbol.path)).toEqual(["main.go", "app.ts"]);
+      await call.close();
+      for (const project of Object.values(projects)) expect(project.close).toHaveBeenCalledOnce();
+    } finally {
+      fs.rmSync(workspace, { force: true, recursive: true });
+    }
+  });
+
+  it("supports document-only backends, sanitized startup errors, and backend readiness", async () => {
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-partial-"));
+    try {
+      fs.writeFileSync(path.join(workspace, "a.md"), "# Title\n");
+      const uri = `file://${path.join(workspace, "a.md")}`;
+      const project = {
+        alive: () => true,
+        open: vi.fn(),
+        change: vi.fn(),
+        analyzed: vi.fn(async () => true),
+        closeDocument: vi.fn(),
+        workspaceSymbols: vi.fn(async () => [{ name: "Title", kind: 15, location: { uri, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 7 } } } }]),
+        references: vi.fn(async () => []),
+        close: vi.fn(async () => {}),
+      };
+      const ready = vi.fn(async () => {});
+      const yaml = { name: "yaml", extensions: { ".yml": "yaml" }, workspaceSymbols: false, references: false, documentSymbols: vi.fn(async () => [declaration("key")]), openProject: vi.fn() };
+      const markdown = { name: "markdown", extensions: { ".md": "markdown" }, ready, documentSymbols: vi.fn(async () => []), openProject: vi.fn() };
+      const snapshot = [{ path: "c.yml", languageId: "yaml", text: "key: 1" }];
+      const openProject = vi.fn(async () => ({ project, anchors: ["a.md"] }));
+
+      const yamlOnly = createSymbolSession(snapshot, undefined, { workspace, backends: [yaml], openProject });
+      yamlOnly.warm();
+      expect((await yamlOnly("list_symbols", { path: "c.yml" })).symbols).toMatchObject([{ name: "key" }]);
+      await expect(yamlOnly("find_symbol", { query: "key" })).rejects.toThrow("find_symbol is not supported for yaml files");
+      expect(openProject).not.toHaveBeenCalled();
+
+      const mixed = createSymbolSession(snapshot, undefined, { workspace, backends: [markdown, yaml], openProject });
+      const found = await mixed("find_symbol", { query: "Title" });
+      expect(found.symbols).toMatchObject([{ path: "a.md", name: "Title" }]);
+      expect(found).not.toHaveProperty("unavailable");
+      expect(ready).toHaveBeenCalledWith(project, uri, expect.any(Number));
+      expect(project.analyzed).not.toHaveBeenCalled();
+      await expect(mixed("find_symbol", { query: "key", path: "c.yml" })).rejects.toThrow("find_symbol is not supported for yaml files");
+      const [yamlSymbol] = (await mixed("list_symbols", { path: "c.yml" })).symbols;
+      await expect(mixed("find_references", { id: yamlSymbol.id })).rejects.toThrow("find_references is not supported for yaml files");
+      await mixed.close();
+
+      const failing = createSymbolSession([], undefined, {
+        workspace,
+        backends: [markdown],
+        openProject: vi.fn(async () => {
+          throw new LspMcpUnavailableError("No Markdown root marker in the workspace");
+        }),
+      });
+      await expect(failing("find_symbol", { query: "Title" })).rejects.toThrow("No Markdown root marker in the workspace");
+      const generic = createSymbolSession([], undefined, {
+        workspace,
+        backends: [markdown],
+        openProject: vi.fn(async () => {
+          throw new Error(`secret ${workspace}`);
+        }),
+      });
+      await expect(generic("find_symbol", { query: "Title" })).rejects.toThrow("Language server could not find workspace symbols");
+    } finally {
+      fs.rmSync(workspace, { force: true, recursive: true });
+    }
+  });
+
+  it("selects only known built-in backends", () => {
+    expect(loadBackends([]).map(backend => backend.name)).toEqual(["typescript"]);
+    expect(loadBackends(["go", "typescript"]).map(backend => backend.name)).toEqual(["go", "typescript"]);
+    expect(() => loadBackends(["python"])).toThrow("Unknown");
+    expect(() => loadBackends(["go", "go"])).toThrow("Unknown");
+  });
+
   it("fails closed on oversized MCP frames without dispatching them", async () => {
     const call = vi.fn();
     await expect(requests(call, [message(1, "tools/call", { name: "list_symbols", arguments: { path: "x".repeat(20000) } })])).rejects.toThrow("Oversized");
@@ -270,4 +399,37 @@ it.skipIf(!pinnedModules)(
     }
   },
   60000
+);
+
+const gopls = process.env.GH_AW_TEST_GOPLS;
+it.skipIf(!gopls)(
+  "lists document symbols, workspace symbols, and cross-package references with gopls",
+  async () => {
+    const { documentSymbols: goSymbols, openGoProject, backend: goBackend } = require("./lsp_mcp_go.cjs");
+    const goRoot = execFileSync("go", ["env", "GOROOT"]).toString().trim();
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-go-"));
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-go-scratch-"));
+    try {
+      fs.mkdirSync(path.join(workspace, "greet"));
+      fs.writeFileSync(path.join(workspace, "go.mod"), "module example.com/demo\n\ngo 1.21\n");
+      const lib = "package greet\n\ntype Greeter struct{}\n\nfunc (Greeter) Greet(name string) string { return name }\n";
+      fs.writeFileSync(path.join(workspace, "greet/greet.go"), lib);
+      fs.writeFileSync(path.join(workspace, "main.go"), 'package main\n\nimport "example.com/demo/greet"\n\nfunc main() { greet.Greeter{}.Greet("x") }\n');
+      const backend = { ...goBackend, documentSymbols: document => goSymbols(document, gopls, goRoot, scratch) };
+      const call = createSymbolSession([{ path: "greet/greet.go", languageId: "go", text: lib }], undefined, { workspace, backends: [backend], openProject: root => openGoProject(root, gopls, goRoot, scratch) });
+      call.warm();
+      try {
+        expect((await call("list_symbols", { path: "greet/greet.go" })).symbols.map(symbol => symbol.name)).toEqual(["Greeter", "(Greeter).Greet"]);
+        const { symbols } = await call("find_symbol", { query: "Greet", kind: 6 });
+        expect(symbols.map(symbol => [symbol.path, symbol.selectionRange.start])).toEqual([["greet/greet.go", { line: 4, character: 15 }]]);
+        expect((await call("find_references", { id: symbols[0].id })).references).toEqual([{ path: "main.go", range: { start: { line: 4, character: 30 }, end: { line: 4, character: 35 } } }]);
+      } finally {
+        await call.close();
+      }
+    } finally {
+      fs.rmSync(workspace, { force: true, recursive: true });
+      fs.rmSync(scratch, { force: true, recursive: true });
+    }
+  },
+  90000
 );

@@ -117,6 +117,7 @@ type WorkflowData struct {
 	LSPStructuralDiffs             bool
 	lspStructuralDiffFiles         *LSPStructuralDiffConfig
 	lspMCPExtensions               map[string]string
+	lspMCPBackends                 []string // sorted built-in read-only LSP MCP backends
 	lspAgentConfigPath             string
 	ParsedTools                    *Tools              // Structured tools configuration (NEW: parsed from Tools map)
 	LedgerConfig                   *LedgerToolConfig   // Standalone Git-backed ledger configuration

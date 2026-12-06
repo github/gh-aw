@@ -60,6 +60,33 @@ func TestLSPMCPCompilation(t *testing.T) {
 	}
 }
 
+func TestLSPMCPGoAndTypeScriptBackends(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [typescript, go]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+	lock, err := compileLSPMCPFixture(t, source)
+	require.NoError(t, err)
+	agent := extractJobSection(lock, "agent")
+	for _, value := range []string{
+		`"/runtime/lsp_mcp_server.cjs",`, `"go",`, `"typescript"`,
+		"/lsp_mcp_common.cjs:/runtime/lsp_mcp_common.cjs:ro", "/lsp_mcp_go.cjs:/runtime/lsp_mcp_go.cjs:ro",
+		"/lsp_mcp_typescript.cjs:/runtime/lsp_mcp_typescript.cjs:ro", "/lsp-mcp/go/bin:/gopls:ro", "/lsp-mcp/go/goroot:/goroot:ro", "/typescript:ro",
+		`"--pids-limit=192"`, `"--memory=1536m"`, `"--memory-swap=1536m"`, "size=160m",
+		"Install pinned gopls for read-only LSP MCP", "golang.org/x/tools/gopls@v" + goplsMCPVersion, "GOTOOLCHAIN=local", "GOFLAGS= ",
+		"actions/setup-go",
+	} {
+		assert.Contains(t, agent, value)
+	}
+	assert.Less(t, strings.Index(agent, `"go",`), strings.Index(agent, `"typescript"`), "backend names are sorted")
+	assert.Less(t, strings.Index(agent, "Install pinned gopls for read-only LSP MCP"), strings.Index(agent, "Start MCP Gateway"))
+	assert.NotContains(t, agent, "GITHUB_PATH", "gopls must not be added to the agent PATH")
+
+	goOnly, err := compileLSPMCPFixture(t, strings.Replace(source, "[typescript, go]", "[go]", 1))
+	require.NoError(t, err)
+	goAgent := extractJobSection(goOnly, "agent")
+	assert.NotContains(t, goAgent, "Install TypeScript LSP dependencies")
+	assert.NotContains(t, goAgent, "/typescript:ro")
+	assert.Contains(t, goAgent, `"--memory=1024m"`)
+}
+
 func TestLSPMCPDoesNotReplaceOtherConsumers(t *testing.T) {
 	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  lsp:\n    languages: [typescript]\n    structural-diffs: true\n    mcp: true\n---\nInspect symbols.\n"
 	lock, err := compileLSPMCPFixture(t, source)
@@ -97,7 +124,7 @@ func TestLSPMCPCLIProxyAndCopilotSDKPermissions(t *testing.T) {
 func TestLSPMCPRejectsUnsupportedConfiguration(t *testing.T) {
 	for _, tc := range []struct{ name, language, extra, message string }{
 		{"custom collision", "typescript", "mcp-servers:\n  lsp:\n    url: https://example.com/mcp\n", "conflicts with mcp-servers.lsp"},
-		{"unsupported language", "go", "", "cannot safely run"},
+		{"unsupported language", "ruby", "", "cannot safely run"},
 		{"no language", "", "", "requires at least one language"},
 		{"unsupported runner", "javascript", "runs-on: windows-latest\n", "requires a Linux runner"},
 		{"slim runner", "javascript", "runs-on: ubuntu-slim\n", "requires a Linux runner"},

@@ -106,6 +106,14 @@ func DetectRuntimeRequirements(workflowData *WorkflowData) []RuntimeRequirement 
 		if nodeRuntime := findRuntimeByID("node"); nodeRuntime != nil {
 			updateRequiredRuntime(nodeRuntime, string(constants.DefaultNodeVersion), requirements)
 		}
+		for _, backend := range enabledLSPMCPBackends(workflowData) {
+			if backend.RuntimeID == "" {
+				continue
+			}
+			if runtime := findRuntimeByID(backend.RuntimeID); runtime != nil {
+				updateRequiredRuntime(runtime, "", requirements)
+			}
+		}
 	}
 
 	// Apply runtime overrides from frontmatter
