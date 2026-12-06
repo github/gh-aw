@@ -681,7 +681,7 @@ func TestCopilotEngineGrantsLSPMCPTools(t *testing.T) {
 		lspMCPExtensions: map[string]string{".ts": "typescript"},
 	}
 	args := NewCopilotEngine().computeCopilotToolArguments(nil, nil, nil, workflowData)
-	for _, tool := range []string{"lsp(list_symbols)", "lsp(get_symbol)"} {
+	for _, tool := range []string{"lsp(list_symbols)", "lsp(get_symbol)", "lsp(find_symbol)", "lsp(find_references)"} {
 		if !slices.Contains(args, "--allow-tool") || !slices.Contains(args, tool) {
 			t.Errorf("missing Copilot permission for %q in %v", tool, args)
 		}

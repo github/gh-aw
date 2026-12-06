@@ -79,7 +79,7 @@ alias LspFrontmatter = LegacyLspFrontmatter | ToolsLspFrontmatter | NoLspFrontma
 
 @minLength(1)
 @maxLength(512)
-@doc("Primary-checkout-relative, accepted by isSourcePath and present in the snapshot.")
+@doc("Primary-checkout-relative and accepted by isSourcePath; present in the snapshot for list_symbols, or in the read-only checkout for workspace results.")
 scalar SourcePath extends string;
 
 @pattern("^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
@@ -122,6 +122,32 @@ model GetSymbolArguments {
   id: SymbolId;
 }
 
+@minLength(1)
+@maxLength(256)
+scalar SymbolQuery extends string;
+
+@minValue(1)
+@maxValue(26)
+scalar SymbolKind extends int32;
+
+model FindSymbolArguments {
+  query: SymbolQuery;
+  @doc("Checkout-relative path prefix; a trailing slash is ignored.")
+  path?: SourcePath;
+  kind?: SymbolKind;
+  offset?: SymbolOffset = 0;
+}
+
+model FindReferencesArguments {
+  id: SymbolId;
+  offset?: SymbolOffset = 0;
+}
+
+model ReferenceEntry {
+  path: SourcePath;
+  range: Range;
+}
+
 model ListSymbolsResult {
   @maxItems(50)
   symbols: SymbolEntry[];
@@ -131,6 +157,20 @@ model ListSymbolsResult {
 
 model GetSymbolResult {
   symbol: SymbolEntry;
+}
+
+model FindSymbolResult {
+  @maxItems(50)
+  symbols: SymbolEntry[];
+  next_offset: SymbolOffset | null;
+  truncated: boolean;
+}
+
+model FindReferencesResult {
+  @maxItems(50)
+  references: ReferenceEntry[];
+  next_offset: SymbolOffset | null;
+  truncated: boolean;
 }
 
 @maxLength(128)
@@ -144,6 +184,12 @@ alias ToolCallParams = {
 } | {
   name: "get_symbol";
   arguments: GetSymbolArguments;
+} | {
+  name: "find_symbol";
+  arguments: FindSymbolArguments;
+} | {
+  name: "find_references";
+  arguments: FindReferencesArguments;
 };
 
 model ToolsCallRequest {
@@ -159,20 +205,29 @@ model TextContent {
 }
 
 model ToolCallSuccess {
-  @doc("The text is JSON encoding ListSymbolsResult or GetSymbolResult, according to the tool name.")
+  @doc("The text is JSON encoding ListSymbolsResult, GetSymbolResult, FindSymbolResult, or FindReferencesResult, according to the tool name.")
   content: [TextContent];
 }
 
 alias ToolFailureMessage =
   "Expected a tool name and arguments"
   | "Tool arguments must be an object"
-  | "Expected a symbol ID from list_symbols"
-  | "Unknown or stale symbol ID; call list_symbols again"
+  | "Expected a symbol ID from list_symbols or find_symbol"
+  | "Unknown or stale symbol ID; call list_symbols or find_symbol again"
   | "Unknown LSP tool"
   | "Expected a checkout-relative source path and an optional valid offset"
   | "File is not available in the LSP source snapshot"
   | "LSP session has reached its 32-request indexing limit"
   | "Language server could not list document symbols"
+  | "Expected a symbol query, optional checkout-relative path prefix, optional symbol kind, and an optional valid offset"
+  | "Expected a symbol ID from list_symbols or find_symbol and an optional valid offset"
+  | "File is not available in the workspace"
+  | "LSP workspace server is unavailable for this session"
+  | "LSP session has reached its 128-query workspace limit"
+  | "Language server could not find workspace symbols"
+  | "Language server could not find references"
+  | "LSP workspace server is still loading the project; retry shortly"
+  | "LSP workspace query is still running; retry shortly"
   | "LSP symbol operation failed";
 
 model ToolCallFailure {

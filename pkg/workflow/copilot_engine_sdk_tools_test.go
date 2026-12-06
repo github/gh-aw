@@ -112,9 +112,11 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 			args: []string{
 				"--allow-tool", "lsp(list_symbols)",
 				"--allow-tool", "lsp(get_symbol)",
+				"--allow-tool", "lsp(find_symbol)",
+				"--allow-tool", "lsp(find_references)",
 			},
 			capabilities: copilotSDKToolCapabilities{MCP: true},
-			permissions:  []string{"lsp(get_symbol)", "lsp(list_symbols)", "read"},
+			permissions:  []string{"lsp(find_references)", "lsp(find_symbol)", "lsp(get_symbol)", "lsp(list_symbols)", "read"},
 		},
 		{
 			name: "empty bash allowlist is explicitly disabled",

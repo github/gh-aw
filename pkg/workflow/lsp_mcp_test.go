@@ -45,12 +45,12 @@ func TestLSPMCPCompilation(t *testing.T) {
 			assert.Equal(t, 1, strings.Count(agent, "Install TypeScript LSP dependencies"))
 			assert.NotContains(t, agent, "lspServers")
 			assert.NotContains(t, lock, "Capture structural diff snapshots")
-			for _, value := range []string{"Snapshot source for read-only LSP MCP", isolatedLSPImage, `"lsp": {`, `"list_symbols"`, `"get_symbol"`, `"--network"`, `"none"`, `"--read-only"`, `"--pull=never"`, `/snapshot.json:ro`, `/typescript:ro`} {
+			for _, value := range []string{"Snapshot source for read-only LSP MCP", isolatedLSPImage, `"lsp": {`, `"list_symbols"`, `"get_symbol"`, `"find_symbol"`, `"find_references"`, `_WORKSPACE}:/workspace:ro"`, `"--network"`, `"none"`, `"--read-only"`, `"--pull=never"`, `/snapshot.json:ro`, `/typescript:ro`} {
 				assert.Contains(t, agent, value)
 			}
 			assert.NotContains(t, agent, "/runtime/lsp_mcp_server.cjs:rw")
 			if engine == "claude" {
-				assert.Contains(t, agent, "mcp__lsp__list_symbols,mcp__lsp__get_symbol")
+				assert.Contains(t, agent, "mcp__lsp__list_symbols,mcp__lsp__get_symbol,mcp__lsp__find_symbol,mcp__lsp__find_references")
 			}
 			assert.Less(t, strings.Index(agent, "Install TypeScript LSP dependencies"), strings.Index(agent, "Snapshot source for read-only LSP MCP"))
 			assert.Less(t, strings.Index(agent, "Snapshot source for read-only LSP MCP"), strings.Index(agent, "Start MCP Gateway"))
@@ -89,6 +89,8 @@ func TestLSPMCPCLIProxyAndCopilotSDKPermissions(t *testing.T) {
 		assert.Contains(t, agent, `"mcp":true`)
 		assert.Contains(t, agent, "lsp(list_symbols)")
 		assert.Contains(t, agent, "lsp(get_symbol)")
+		assert.Contains(t, agent, "lsp(find_symbol)")
+		assert.Contains(t, agent, "lsp(find_references)")
 	})
 }
 
@@ -118,6 +120,19 @@ func TestLSPMCPAllowsExplicitCurrentCheckoutWhenDefaultIsSkipped(t *testing.T) {
 	require.NoError(t, err)
 	agent := extractJobSection(lock, "agent")
 	assert.Contains(t, agent, `GH_AW_LSP_MCP_CHECKOUT: "repo"`)
+	assert.Contains(t, agent, `_WORKSPACE}/repo:/workspace:ro"`)
+}
+
+func TestLSPMCPWorkspaceMountRejectsUnsafeCheckoutPaths(t *testing.T) {
+	for _, path := range []string{"../outside", "/abs", "repo:rw", "repo,x", "re po", "-repo"} {
+		t.Run(path, func(t *testing.T) {
+			_, err := lspMCPWorkspaceMount(&WorkflowData{CheckoutConfigs: []*CheckoutConfig{{Current: true, Path: path}}})
+			require.Error(t, err)
+		})
+	}
+	mount, err := lspMCPWorkspaceMount(&WorkflowData{CheckoutConfigs: []*CheckoutConfig{{Current: true, Path: "./nested/repo/"}}})
+	require.NoError(t, err)
+	assert.Equal(t, "${GITHUB_WORKSPACE}/nested/repo:/workspace:ro", mount)
 }
 
 func TestLSPMCPDisabledDoesNotReserveCustomServer(t *testing.T) {

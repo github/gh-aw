@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { collectLspEvidence } = require("./lsp_client.cjs");
+const { collectLspEvidence, openLspProject } = require("./lsp_client.cjs");
 const uri = "file:///workspace/sample.fake";
 const foreignUri = "file:///outside/secret.fake";
 const text = "  🐙 fn\r\ncall()";
@@ -203,5 +203,61 @@ describe("collectLspEvidence", () => {
     const start = performance.now();
     expect((await collect("hung-shutdown", 6000)).coverage).toEqual(allCollected);
     expect(performance.now() - start).toBeLessThan(3000);
+  });
+});
+
+function projectServer() {
+  const separator = "\r\n\r\n";
+  let buffer = Buffer.alloc(0);
+  const send = message => {
+    const payload = Buffer.from(JSON.stringify({ jsonrpc: "2.0", ...message }));
+    process.stdout.write(Buffer.concat([Buffer.from(`Content-Length: ${payload.length}${separator}`), payload]));
+  };
+  const at = (uri, line) => ({ uri, range: { start: { line, character: 0 }, end: { line, character: 3 } } });
+  function receive({ method, id, params }) {
+    if (method === "initialize") return send({ id, result: { capabilities: { workspaceSymbolProvider: true, referencesProvider: true } } });
+    if (method === "workspace/symbol") {
+      if (params.query === "hang") return;
+      return send({
+        id,
+        result: [
+          { name: params.query, kind: 12, location: at("file:///workspace/a.ts", 1) },
+          { name: "rangeless", kind: 12, location: { uri: "file:///workspace/a.ts" } },
+        ],
+      });
+    }
+    if (method === "textDocument/references") return send({ id, result: [at("file:///workspace/b.ts", 2)] });
+    if (method === "shutdown") return send({ id, result: null });
+    if (method === "exit") process.exit(0);
+  }
+  process.stdin.on("data", chunk => {
+    buffer = Buffer.concat([buffer, chunk]);
+    for (;;) {
+      const end = buffer.indexOf(separator);
+      if (end < 0) return;
+      const length = Number(buffer.subarray(0, end).toString().split(":")[1]);
+      const start = end + separator.length;
+      if (buffer.length < start + length) return;
+      receive(JSON.parse(buffer.subarray(start, start + length).toString("utf8")));
+      buffer = buffer.subarray(start + length);
+    }
+  });
+}
+
+describe("openLspProject", () => {
+  it("serves repeated workspace queries until a single request exceeds its own deadline", async () => {
+    const project = await openLspProject({ command: process.execPath, args: ["-e", `(${projectServer.toString()})()`], rootUri: "file:///workspace", timeoutMs: 400 });
+    try {
+      for (const query of ["first", "second"]) {
+        expect(await project.workspaceSymbols(query)).toEqual([{ name: query, kind: 12, location: { uri: "file:///workspace/a.ts", range: range(1, 0, 3) } }]);
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+      expect(await project.references("file:///workspace/a.ts", { line: 1, character: 0 })).toEqual([{ uri: "file:///workspace/b.ts", range: range(2, 0, 3) }]);
+      expect(project.alive()).toBe(true);
+      await expect(project.workspaceSymbols("hang")).rejects.toThrow("deadline");
+      expect(project.alive()).toBe(false);
+    } finally {
+      await project.close();
+    }
   });
 });
