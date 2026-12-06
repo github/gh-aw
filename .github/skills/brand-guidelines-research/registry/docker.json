@@ -1,0 +1,265 @@
+{
+  "$schema": "../schema.json",
+  "id": "docker",
+  "name": "Docker",
+  "status": "restricted",
+  "verified": "2026-12-05",
+  "revalidateDays": 180,
+  "sources": [
+    {
+      "url": "https://www.docker.com/company/newsroom/media-resources/",
+      "title": "Docker brand guidelines",
+      "kind": "brand-portal",
+      "official": true
+    },
+    {
+      "url": "https://www.docker.com/legal/trademark-guidelines/",
+      "title": "Docker Trademark Guidelines",
+      "kind": "trademark-policy",
+      "official": true
+    }
+  ],
+  "variants": [
+    {
+      "id": "symbol-ether",
+      "label": "Symbol, Ether (#101010) on Zero/Canvas",
+      "asset": {
+        "kind": "simple-icons"
+      },
+      "approved": "unknown",
+      "background": "unknown",
+      "colors": {
+        "status": "unknown",
+        "fills": [
+          "#101010"
+        ],
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "The logo may appear on other approved brand colors, provided there is sufficient contrast."
+          },
+          {
+            "source": 0,
+            "quote": "Always use these color treatments exactly as provided."
+          }
+        ]
+      },
+      "minSize": {
+        "status": "verified",
+        "heightPx": 24,
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "the combination mark and the symbol should be at least 24px tall."
+          }
+        ]
+      },
+      "clearSpace": {
+        "status": "verified",
+        "ratio": 0.5,
+        "basis": "width",
+        "reference": "x = full width of the symbol",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "The minimum clear space is 0.5x, where x is the full width of the symbol."
+          }
+        ]
+      },
+      "transforms": {
+        "status": "unknown",
+        "scale": "unknown",
+        "move": "unknown",
+        "opacity": "unknown",
+        "clip": "unknown",
+        "rotate": "prohibited",
+        "recolor": "prohibited",
+        "effects": "prohibited",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "Do not stretch or distort"
+          },
+          {
+            "source": 0,
+            "quote": "Do not rotate"
+          },
+          {
+            "source": 0,
+            "quote": "Do not apply shadows or effects"
+          },
+          {
+            "source": 0,
+            "quote": "Do not use unapproved colors"
+          },
+          {
+            "source": 0,
+            "quote": "Do not outline the combination mark"
+          }
+        ]
+      }
+    },
+    {
+      "id": "combination-ether",
+      "label": "Combination mark (symbol + logotype), Ether on Zero/Canvas",
+      "asset": {
+        "kind": "simple-icons"
+      },
+      "approved": "unknown",
+      "background": "unknown",
+      "colors": {
+        "status": "unknown",
+        "fills": [
+          "#101010"
+        ],
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "The symbol, the logotype and the combination mark are each available in the five approved colorways"
+          }
+        ]
+      },
+      "minSize": {
+        "status": "verified",
+        "heightPx": 24,
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "the combination mark and the symbol should be at least 24px tall."
+          }
+        ]
+      },
+      "clearSpace": {
+        "status": "unknown",
+        "reference": "x = width of the 'o' in the logotype, 1x on every side (not mechanically a ratio of mark width or height)",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "a minimum clear space of 1x on every side, where x is the width of the \"o\" in the logotype."
+          }
+        ]
+      },
+      "transforms": {
+        "status": "unknown",
+        "scale": "unknown",
+        "move": "unknown",
+        "opacity": "unknown",
+        "clip": "unknown",
+        "rotate": "prohibited",
+        "recolor": "prohibited",
+        "effects": "prohibited",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "Do not stretch or distort"
+          },
+          {
+            "source": 0,
+            "quote": "Do not alter the spacing"
+          },
+          {
+            "source": 0,
+            "quote": "Do not rearrange the elements"
+          }
+        ]
+      }
+    }
+  ],
+  "usage": {
+    "status": "restricted",
+    "commercialUse": "permission-required",
+    "customerShowcase": "permission-required",
+    "endorsement": "prohibited",
+    "permission": "Docker Legal Department via trademark contact; prior express written permission",
+    "evidence": [
+      {
+        "source": 1,
+        "quote": "may be taken only from Docker's product sheet or from Docker's service screen shot following authorization from us."
+      },
+      {
+        "source": 1,
+        "quote": "All other uses are prohibited except by express written permission, requested in advance"
+      },
+      {
+        "source": 1,
+        "quote": "Any permitted use must not falsely imply or suggest a sponsorship or endorsement by, or a partnership or affiliation with Docker."
+      },
+      {
+        "source": 1,
+        "quote": "Our word Marks (but not logo marks or other graphic depictions of our Marks) may be used in an informational context"
+      }
+    ]
+  },
+  "issues": [
+    {
+      "field": "variants[*].background",
+      "kind": "ambiguous",
+      "detail": "Pure #FFFFFF is not a named background. The nearest are Zero #FFFDFA and Canvas #F5F2EE. 'X on Y' colorway meaning is inferred from captions only."
+    },
+    {
+      "field": "variants[*].minSize",
+      "kind": "missing",
+      "detail": "Only a 24px height is stated. No print size and no minimum for the logotype alone."
+    },
+    {
+      "field": "variants[*].aspect",
+      "kind": "missing",
+      "detail": "Aspect ratio not stated."
+    },
+    {
+      "field": "variants[1].clearSpace",
+      "kind": "ambiguous",
+      "detail": "The clear-space unit is the 'o' width, which cannot be expressed as a width or height ratio without the artwork."
+    },
+    {
+      "field": "usage",
+      "kind": "restricted",
+      "detail": "The Trademark Guidelines restrict logo use to authorized uses. Customer-showcase use is not listed, so written permission is needed."
+    },
+    {
+      "field": "variants[*].transforms",
+      "kind": "missing",
+      "detail": "Opacity, clip, animation and move are not addressed."
+    },
+    {
+      "field": "variants[*].asset",
+      "kind": "missing",
+      "detail": "The marketing page and the Trademark Guidelines page differ on logo sourcing ('Docker's product sheet' vs a logo kit). Glyph match to the simple-icons path was not verified, so variant approval stays unknown."
+    },
+    {
+      "field": "variants[0].background",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[0].colors.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[0].transforms.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[1].background",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[1].colors.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[1].clearSpace.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[1].transforms.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    }
+  ]
+}
