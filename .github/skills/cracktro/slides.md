@@ -2378,7 +2378,7 @@ policy, variables, organization, protected environments, defaults, admins, show 
 - And who actually enforces those rules once they are set?
 - GitHub controls do, such as protected environments, the same tools admins already trust.
 
-### Operator-owned infrastructure {#operator-owned-infrastructure}
+### Every job runs on your runners, and the compiler enforces it {#operator-owned-infrastructure}
 
 #### Notes
 
@@ -2386,18 +2386,27 @@ illustrative
 
 #### Summary
 
-Operators run agentic jobs on their own Linux runners, on Kubernetes, or in air-gapped networks with mirrored actions and container images.
+Self-hosted runners are first class: runs-on moves only the agent job, require_self_hosted_runners in aw.json makes gh aw compile fail until every generated job selects a self-hosted runner, and runs-on-slim plus a detection runner move the rest; rootless installs, ARC with Docker-in-Docker, automatic Node setup and air-gapped mirrors are built in, while Linux hosts and their isolation stay the operator's.
 
 #### Keywords
 
-self-hosted runners, Kubernetes, air-gapped, mirror, on-prem
+self-hosted runners, first-class support, runs-on, runs-on-slim, require_self_hosted_runners, --require-self-hosted-runners, enforcement, runner groups, framework jobs, threat detection, safe-outputs, aw.json, gh aw compile, Kubernetes, Actions Runner Controller, ARC, Docker-in-Docker, DinD, rootless, actions/setup-node, air-gapped, on-prem, action_pin_prefixes, container_pins, host isolation, show evidence
 
 #### Captions
 
-- For teams that want to own the hardware, here is your infrastructure update.
-- Operators can run agentic jobs on their own Linux runners or on Kubernetes.
-- Even in locked-down networks with no outside access at all?
-- Yes, air-gapped networks work too, using mirrored actions and container images.
+- Point an agentic workflow at your self-hosted runners with runs-on, and only the agent job moves: five generated jobs still run on GitHub-hosted runners.
+- Turn on require self-hosted runners in aw dot json, and the compiler fails, naming every job that would leave your runners.
+- Add runs-on-slim and a detection runner: all six jobs select your runners, and the compile passes.
+- Self-hosted is first class: rootless installs, Actions Runner Controller with Docker-in-Docker, Node set up for you, and air-gapped mirrors. Host isolation stays yours.
+
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: transformation, contrast
+techniques: custom:job-migration-board, code-listing, big-number
+composition: juxtaposed
+animation: staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### GitHub App permissions {#github-app-permissions}
 
