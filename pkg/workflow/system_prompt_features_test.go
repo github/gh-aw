@@ -1,0 +1,177 @@
+//go:build !integration
+
+package workflow
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestCompileSystemPromptMode(t *testing.T) {
+	const mode = "${{ vars.AW_SYSTEM_PROMPT_MODE || 'eager' }}"
+	workflowPath := setupBareInlineSkillRepo(t, "system-prompt", `---
+on: workflow_dispatch
+permissions:
+  contents: read
+engine:
+  id: pi
+  bare: true
+features:
+  system-prompt: `+mode+`
+tools:
+  bash: false
+  cli-proxy: false
+---
+
+Say hello.
+`)
+	lock, _ := compileBareInlineSkillWorkflow(t, workflowPath)
+	var compiled struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				ID  string
+				Env map[string]string
+			}
+			Outputs map[string]string
+		}
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(lock), &compiled))
+	activation := compiled.Jobs["activation"]
+	assert.Equal(t, "${{ steps.create-system-prompt.outputs.mode }}", activation.Outputs["system_prompt_mode"])
+	var creationEnv map[string]string
+	for _, step := range activation.Steps {
+		if step.ID == "create-system-prompt" {
+			creationEnv = step.Env
+		}
+	}
+	require.NotEmpty(t, creationEnv)
+	assert.Equal(t, mode, creationEnv["GH_AW_SYSTEM_PROMPT_MODE"])
+	assert.Equal(t, "pi-bare-awf-docker", creationEnv["GH_AW_SYSTEM_PROMPT_ISOLATION"])
+	projection, err := base64.StdEncoding.DecodeString(creationEnv["GH_AW_SYSTEM_PROMPT_FEATURES"])
+	require.NoError(t, err)
+	var features map[string]any
+	require.NoError(t, json.Unmarshal(projection, &features))
+	assert.Equal(t, true, features["xpia"])
+	assert.NotContains(t, creationEnv["GH_AW_PROMPT_CONFIG"], "xpia.md")
+	assert.Contains(t, lock, "/tmp/gh-aw/system-prompt-handoff")
+	assert.Contains(t, lock, systemPromptAgentMode)
+	assert.Contains(t, lock, `system_prompt_skills.cjs" install`)
+	assert.Contains(t, lock, `system_prompt_skills.cjs" verify-clean`)
+	assert.Equal(t, 1, strings.Count(lock, mode))
+}
+
+func TestSystemPromptSafeOutputsExcludeDownstreamHandler(t *testing.T) {
+	config := &SafeOutputsConfig{ReportIncomplete: &ReportIncompleteConfig{}}
+	projection := systemPromptSafeOutputs(&WorkflowData{SafeOutputs: config})
+	tools, ok := projection["tools"].(map[string]any)
+	require.True(t, ok)
+	assert.Contains(t, tools, "report_incomplete")
+	assert.NotContains(t, tools, "create_report_incomplete_issue")
+}
+
+func TestSystemPromptModeRejectsInvalidLiteral(t *testing.T) {
+	workflowPath := setupBareInlineSkillRepo(t, "invalid-mode", "---\non: workflow_dispatch\nfeatures:\n  system-prompt: compact\n---\n\nSay hello.\n")
+	err := NewCompiler().CompileWorkflow(workflowPath)
+	require.ErrorContains(t, err, "system-prompt")
+	_, err = os.Stat(strings.TrimSuffix(workflowPath, ".md") + ".lock.yml")
+	require.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestCompileSystemPromptCheckoutBindings(t *testing.T) {
+	for _, strategy := range []string{"runtime", "legacy"} {
+		t.Run(strategy, func(t *testing.T) {
+			featuresSection := ""
+			if strategy == "runtime" {
+				featuresSection = "features:\n  system-prompt: eager\n"
+			}
+			workflowPath := setupBareInlineSkillRepo(t, "system-prompt-checkout", `---
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        type: string
+      refs:
+        type: string
+permissions:
+  contents: read
+engine:
+  id: pi
+  bare: true
+`+featuresSection+`checkout:
+  - repository: ${{ inputs.repo }}
+    path: docs/${{ vars.CHECKOUT_DIR }}
+    fetch: ["main", "${{ inputs.refs }}"]
+    current: true
+tools:
+  bash: false
+  cli-proxy: false
+---
+
+Say hello.
+`)
+			lock, _ := compileBareInlineSkillWorkflow(t, workflowPath)
+			var compiled struct {
+				Jobs map[string]struct {
+					Steps []struct {
+						ID   string
+						Name string
+						Env  map[string]string
+					}
+				}
+			}
+			require.NoError(t, yaml.Unmarshal([]byte(lock), &compiled))
+			for _, step := range compiled.Jobs["activation"].Steps {
+				if step.Name != "Create prompt with built-in context" {
+					continue
+				}
+				if strategy == "legacy" {
+					assert.Empty(t, step.ID)
+					assert.NotContains(t, lock, "GH_AW_SYSTEM_PROMPT_CHECKOUT_")
+					return
+				}
+				assert.Equal(t, "create-system-prompt", step.ID)
+				assert.Equal(t, "${{ inputs.repo }}", step.Env["GH_AW_SYSTEM_PROMPT_CHECKOUT_0_REPOSITORY"])
+				assert.Equal(t, "docs/${{ vars.CHECKOUT_DIR }}", step.Env["GH_AW_SYSTEM_PROMPT_CHECKOUT_0_PATH"])
+				assert.Equal(t, "${{ inputs.refs }}", step.Env["GH_AW_SYSTEM_PROMPT_CHECKOUT_0_FETCH_1"])
+				assert.NotContains(t, step.Env, "GH_AW_SYSTEM_PROMPT_CHECKOUT_0_FETCH_0")
+				projection, err := base64.StdEncoding.DecodeString(step.Env["GH_AW_SYSTEM_PROMPT_FEATURES"])
+				require.NoError(t, err)
+				assert.NotContains(t, string(projection), "${{")
+				var features struct{ Checkouts []map[string]any }
+				require.NoError(t, json.Unmarshal(projection, &features))
+				require.Len(t, features.Checkouts, 1)
+				assert.Contains(t, features.Checkouts[0], "repository")
+				assert.Nil(t, features.Checkouts[0]["repository"])
+				assert.Contains(t, features.Checkouts[0], "path")
+				assert.Nil(t, features.Checkouts[0]["path"])
+				assert.Equal(t, []any{"main", nil}, features.Checkouts[0]["fetch"])
+				assert.Contains(t, step.Env["GH_AW_PROMPT_ENV"], "GH_AW_SYSTEM_PROMPT_CHECKOUT_0_REPOSITORY")
+				return
+			}
+			t.Fatal("activation prompt creation step is missing")
+		})
+	}
+}
+
+func TestSystemPromptCheckoutBindingAvailability(t *testing.T) {
+	data := &WorkflowData{
+		Env: "env:\n  CHECKOUT_PATH: ${{ secrets.PRIVATE_VALUE }}\n",
+		CheckoutConfigs: []*CheckoutConfig{
+			{Repository: "${{ steps.agent-only.outputs.repo }}", Path: "${{ env.CHECKOUT_PATH }}", Fetch: []string{"${{ needs.ready.outputs.ref }}", "${{ needs.later.outputs.ref }}"}},
+			{Repository: "${{ inputs.repositories }}", Path: "related", Multi: true},
+		},
+	}
+	checkouts, bindings := systemPromptCheckouts(data, []string{"ready"})
+	require.Len(t, checkouts, 2)
+	assert.Equal(t, false, checkouts[0]["repository"])
+	assert.Equal(t, false, checkouts[0]["path"])
+	assert.Equal(t, []any{nil, false}, checkouts[0]["fetch"])
+	assert.Equal(t, map[string]string{"GH_AW_SYSTEM_PROMPT_CHECKOUT_0_FETCH_0": "${{ needs.ready.outputs.ref }}"}, bindings)
+}

@@ -291,6 +291,41 @@ Greet the user warmly.
 	assert.Contains(t, yaml, "jobs:")
 }
 
+func TestCompileToYAML_WeeklyMorningSchedule(t *testing.T) {
+	const weekdays = "weekly on tuesday and wednesday"
+	for _, tt := range []struct {
+		name     string
+		trigger  string
+		timezone string
+		hours    string
+	}{
+		{name: "shorthand", trigger: "on: " + weekdays + " morning", hours: "[6-9]|1[01]"},
+		{name: "schedule string", trigger: "on:\n  schedule: " + weekdays + " early morning", hours: "[6-8]"},
+		{
+			name:     "Pacific time",
+			trigger:  "on:\n  schedule:\n    - cron: " + weekdays + " late morning\n      timezone: America/Los_Angeles",
+			timezone: "America/Los_Angeles",
+			hours:    "9|1[01]",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			markdown := "---\nname: weekly-morning\n" + tt.trigger + "\nengine: copilot\n---\nDescribe the changes.\n"
+			compiler := NewCompiler(WithNoEmit(true))
+			compiler.SetWorkflowIdentifier("workflow.md")
+			wd, err := compiler.ParseWorkflowString(markdown, "workflow.md")
+			require.NoError(t, err)
+
+			yaml, err := compiler.CompileToYAML(wd, "workflow.md")
+			require.NoError(t, err)
+			assert.Regexp(t, `(?m)^\s+- cron: "[0-5]?[0-9] (`+tt.hours+`) \* \* 2,3"`, yaml)
+			assert.Contains(t, yaml, "workflow_dispatch:")
+			if tt.timezone != "" {
+				assert.Contains(t, yaml, "timezone: "+tt.timezone)
+			}
+		})
+	}
+}
+
 func TestCompileToYAML_RequiresSelfHostedRunners(t *testing.T) {
 	t.Setenv(compilerenv.RequireSelfHostedRunners, "true")
 	markdown := `---

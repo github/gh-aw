@@ -3,8 +3,11 @@ package atif
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +18,53 @@ import (
 )
 
 const header = `{"type":"session.format","data":{"version":1},"provenance":{"component":"collector"}}` + "\n"
+
+func checkpointedSession(t *testing.T, events string, eventCount int) string {
+	t.Helper()
+	prefix := header + events
+	digest := sha256.Sum256([]byte(prefix))
+	footer := fmt.Sprintf(
+		`{"type":"session.checkpoint","data":{"algorithm":"sha256","digest":"%s","eventCount":%d,"version":1},"provenance":{"component":"collector","phase":"conclusion","path":"usage/aw_session.jsonl","index":%d}}`+"\n",
+		hex.EncodeToString(digest[:]),
+		eventCount,
+		eventCount,
+	)
+	return prefix + footer
+}
+
+func TestConvertCollectorCheckpoint(t *testing.T) {
+	events := `{"type":"assistant.message","data":{"content":"hello"}}` + "\n"
+	input := checkpointedSession(t, events, 2)
+	trajectory, err := Convert(t.Context(), strings.NewReader(input))
+	require.NoError(t, err)
+	require.Len(t, trajectory.Steps, 1)
+	require.Equal(t, "hello", trajectory.Steps[0].Message)
+	require.Equal(t, 1, trajectory.FinalMetrics.TotalSteps)
+
+	t.Run("rejects a changed prefix", func(t *testing.T) {
+		_, err := Convert(t.Context(), strings.NewReader(strings.Replace(input, "hello", "tampered", 1)))
+		require.ErrorContains(t, err, "invalid unified session checkpoint")
+	})
+
+	t.Run("rejects ambiguous checkpoint type members", func(t *testing.T) {
+		ambiguous := strings.Replace(input, `"type":"session.checkpoint"`, `"type":"session.checkpoint","type":"vendor.extension"`, 1)
+		_, err := Convert(t.Context(), strings.NewReader(ambiguous))
+		require.ErrorContains(t, err, "invalid unified session checkpoint")
+	})
+
+	t.Run("preserves historical native Agy checkpoints", func(t *testing.T) {
+		legacy := `{"type":"session.checkpoint","data":{"step_type":"checkpoint","step_index":1},"provenance":{"component":"agent","phase":"agent","path":"agent-stdio.log","index":0}}` + "\n"
+		trajectory := convert(t, legacy)
+		require.Len(t, trajectory.Steps, 1)
+		require.Equal(t, 1, trajectory.FinalMetrics.TotalSteps)
+
+		checkpointed := checkpointedSession(t, legacy, 2)
+		trajectory, err := Convert(t.Context(), strings.NewReader(checkpointed))
+		require.NoError(t, err)
+		require.Len(t, trajectory.Steps, 1)
+		require.Equal(t, 1, trajectory.FinalMetrics.TotalSteps)
+	})
+}
 
 func TestReconcileMetricsMapGrowth(t *testing.T) {
 	for _, tc := range []struct {

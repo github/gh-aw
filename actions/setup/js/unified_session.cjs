@@ -7,7 +7,7 @@ const { isSessionEvent, isNestedSessionEvent } = require("./agent_session.cjs");
 const { hasCopilotConversation, deduplicateCopilotFallback, normalizeCopilotSession } = require("./copilot_session.cjs");
 const { collectAddMaskedValues, serializeSessionArtifact, writeSessionArtifact, removeFailedSessionArtifacts } = require("./session_artifact.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { normalizeUnifiedSessionEvent, normalizeModelInventoryData, evalResultRunId, azureBrokerEvent } = require("./unified_session_payload.cjs");
+const { normalizeUnifiedSessionEvent, normalizeModelInventoryData, normalizeMCPInventory, evalResultRunId, azureBrokerEvent } = require("./unified_session_payload.cjs");
 const { ERR_SYSTEM, ERR_VALIDATION, ERR_PARSE } = require("./error_codes.cjs");
 const { collectAgentExecution, parseAgentExitCode, validateAgentExitCode, isAgentExecutionEvent, hasCopilotModelCatalogRecovery } = require("./agent_execution.cjs");
 const { normalizeEngineLogEntries, normalizeEngineSessionEvents, parseEngineLog } = require("./engine_log_parser.cjs");
@@ -22,6 +22,7 @@ const { isDurableSessionRecord } = require("./durable_session_record.cjs");
 const { buildWorkflowCallId } = require("./aw_context.cjs");
 const { FIREWALL_AUTH_PROVIDER_HOSTS } = require("./provider_auth.cjs");
 const { ARTIFACT_FILE: STRUCTURAL_DIFF_FILE, COMPONENT: STRUCTURAL_DIFF_COMPONENT, collectStructuralDiffEvents, isStructuralDiffEventType } = require("./structural_diff_session.cjs");
+const { isLegacyAgyCheckpointData } = require("./session_checkpoint.cjs");
 
 const SESSION_FILE_FORMAT_VERSION = 1;
 /** @typedef {{directory?: string}} StructuralDiffInput */
@@ -108,7 +109,10 @@ function mergeSessionSources(sources, engine) {
         const nativeFile = agentShutdown && isNativePath(source.path.split(path.sep).join("/"));
         const copilotSource = agentShutdown && (engine === "copilot" || nativeFile);
         const fallbackShutdown = copilotSource && !nativeFile && !(source.path === "agent-session.jsonl" && hasPersistedNativeAccounting(event));
-        const normalized = normalizeUnifiedSessionEvent(fallbackShutdown ? withoutAccountingSnapshot(event) : event, source.phase, copilotSource);
+        const legacyAgyCheckpoint = event.type === "session.checkpoint" && source.component === "agent" && engine === "agy" && isLegacyAgyCheckpointData(event);
+        /** @type {SessionEvent} */
+        const sourceEvent = legacyAgyCheckpoint ? { ...event, type: "agy.checkpoint" } : event;
+        const normalized = normalizeUnifiedSessionEvent(fallbackShutdown ? withoutAccountingSnapshot(sourceEvent) : sourceEvent, source.phase, copilotSource);
         const native = event.provenance;
         const sourceIndex =
           source.component === "agent" &&
@@ -292,7 +296,7 @@ function finalizeUnifiedSession({ sources, warnings, routingEstimates, routingOb
 /**
  * Collect only known runtime directories; never follow artifact symlinks.
  * Replicated firewall files use logs > audit > legacy precedence, including empty files.
- * @param {{rootDir?: string, engine?: string, render?: boolean, protectedSessionCapture?: boolean, warn?: (message: string) => void, dailyAIC?: NodeJS.ProcessEnv, executionIdentity?: {runId?: string, runAttempt: number}, admission?: NodeJS.ProcessEnv, jobResults?: string, safeJobNames?: string, safeJobResults?: string, memorySaveResults?: string, jobDurations?: Record<string, number>, routingObservation?: boolean, structuralDiffs?: StructuralDiffInput}} [options]
+ * @param {{rootDir?: string, engine?: string, render?: boolean, protectedSessionCapture?: boolean, warn?: (message: string) => void, dailyAIC?: NodeJS.ProcessEnv, executionIdentity?: {runId?: string, runAttempt: number}, admission?: NodeJS.ProcessEnv, jobResults?: string, safeJobNames?: string, safeJobResults?: string, memorySaveResults?: string, jobDurations?: Record<string, number>, routingObservation?: boolean, structuralDiffs?: StructuralDiffInput, resolvedSystemPromptMode?: string}} [options]
  * @returns {{events: import("./types/unified_session").UnifiedSession, maskedValues: string[]}}
  */
 function collectUnifiedSession({
@@ -311,6 +315,7 @@ function collectUnifiedSession({
   jobDurations = {},
   routingObservation = false,
   structuralDiffs,
+  resolvedSystemPromptMode,
 } = {}) {
   const liveIdentity = executionIdentity?.runId && Number.isSafeInteger(executionIdentity.runAttempt) && executionIdentity.runAttempt > 0 ? executionIdentity : undefined;
   let currentRunId = liveIdentity?.runId ?? dailyAIC.GITHUB_RUN_ID;
@@ -499,6 +504,11 @@ function collectUnifiedSession({
     add(metadata, "workflow", phase, "workflow.info");
     const event = sources.at(-1)?.events[0];
     const info = event?.data;
+    if (info && resolvedSystemPromptMode !== undefined) {
+      delete info.systemPromptMode;
+      delete info.system_prompt_mode;
+      if (resolvedSystemPromptMode === "eager" || resolvedSystemPromptMode === "lazy") info.system_prompt_mode = resolvedSystemPromptMode;
+    }
     const observedEngine = info?.engine_id;
     if (engine === undefined && typeof observedEngine === "string") engine = observedEngine;
     if (liveIdentity && event) {
@@ -526,6 +536,16 @@ function collectUnifiedSession({
       if (!currentRunId || !currentRunAttempt || record?.runId !== String(currentRunId) || record?.runAttempt !== String(currentRunAttempt)) continue;
       const { data } = normalizeUnifiedSessionEvent({ type: "runtime.container", data: record }, "agent");
       if (data.component === "mcp-gateway" && data.imageId) sources.push({ component: "runtime", phase: "agent", path: path.relative(rootDir, containerEvidence), events: [{ type: "runtime.container", data }] });
+    }
+  }
+  const mcpInventory = choose(["mcp-logs/runtime-inventory.json", "agent/mcp-logs/runtime-inventory.json"]);
+  if (mcpInventory) {
+    const record = records(mcpInventory)[0];
+    const data = record?.type === "mcp.inventory" ? normalizeMCPInventory(record.data) : undefined;
+    if (data && currentRunId && currentRunAttempt && data.runId === String(currentRunId) && data.runAttempt === String(currentRunAttempt)) {
+      sources.push({ component: "mcp", phase: "agent", path: path.relative(rootDir, mcpInventory), events: [{ type: "mcp.inventory", data: { ...data } }] });
+    } else {
+      report(mcpInventory, "invalid_mcp_inventory", undefined);
     }
   }
   const durableFile = choose(["agent/durable-session.jsonl", "usage/agent/durable-session.jsonl"]);
@@ -1236,7 +1256,13 @@ function collectUnifiedSession({
   }
   // Do not accept collector-owned evidence from native or agent-supplied event streams.
   for (const source of sources) {
-    const isSpoofed = event => event.type === "routing.observation" || isStructuralDiffEventType(event.type) || event.type.startsWith("structural_diff.") || (event.type === "connector.azure_token_broker" && !brokerSources.has(source));
+    const isLegacyAgyCheckpoint = event => event.type === "session.checkpoint" && source.component === "agent" && engine === "agy" && isLegacyAgyCheckpointData(event);
+    const isSpoofed = event =>
+      (event.type === "session.checkpoint" && !isLegacyAgyCheckpoint(event)) ||
+      event.type === "routing.observation" ||
+      isStructuralDiffEventType(event.type) ||
+      event.type.startsWith("structural_diff.") ||
+      (event.type === "connector.azure_token_broker" && !brokerSources.has(source));
     if (!source.events.some(isSpoofed)) continue;
     source.indices = source.events.flatMap((event, index) => (isSpoofed(event) ? [] : [source.indices?.[index] ?? index]));
     source.events = source.events.filter(event => !isSpoofed(event));
@@ -1272,7 +1298,7 @@ function collectUnifiedSession({
 }
 
 /**
- * @param {{rootDir?: string, engine?: string, outputPath?: string, warn?: (message: string) => void, executionIdentity?: {runId?: string, runAttempt: number}, admission?: NodeJS.ProcessEnv, jobDurations?: Record<string, number>, graders?: any[], customGraderIds?: string[], routingObservation?: boolean, structuralDiffs?: StructuralDiffInput}} [options]
+ * @param {{rootDir?: string, engine?: string, outputPath?: string, warn?: (message: string) => void, executionIdentity?: {runId?: string, runAttempt: number}, admission?: NodeJS.ProcessEnv, jobDurations?: Record<string, number>, graders?: any[], customGraderIds?: string[], routingObservation?: boolean, structuralDiffs?: StructuralDiffInput, resolvedSystemPromptMode?: string}} [options]
  * @returns {import("./types/unified_session").UnifiedSession}
  */
 function writeUnifiedSession(options = {}) {
@@ -1291,7 +1317,7 @@ function writeUnifiedSession(options = {}) {
       }
       events = require("./grader_artifacts.cjs").writeGraderArtifacts(session, path.dirname(outputPath), options.graders, options.customGraderIds);
     }
-    writeSessionArtifact(outputPath, events, maskedValues);
+    writeSessionArtifact(outputPath, events, maskedValues, { checkpoint: true });
     return events;
   } catch (error) {
     const graderFiles = options.graders === undefined ? [] : ["grader_manifest.json", "grader_results.json"].map(file => path.join(path.dirname(outputPath), "graders", file));
@@ -1308,7 +1334,17 @@ async function main(options = {}) {
   const executionIdentity = options.executionIdentity ?? { runId: process.env.GITHUB_RUN_ID, runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT) };
   const outputPath = options.outputPath ?? path.join(options.rootDir ?? "/tmp/gh-aw", "usage/aw_session.jsonl");
   // Only the conclusion job has the final job results the routing verdict needs.
-  const events = writeUnifiedSession({ ...options, outputPath, executionIdentity, jobDurations, graders: manifest.graders, customGraderIds: options.customGraderIds ?? manifest.customGraders, routingObservation: true });
+  const events = writeUnifiedSession({
+    ...options,
+    outputPath,
+    executionIdentity,
+    jobDurations,
+    graders: manifest.graders,
+    customGraderIds: options.customGraderIds ?? manifest.customGraders,
+    routingObservation: true,
+    // Leave artifact-based inference to offline collectors that omit this option.
+    resolvedSystemPromptMode: process.env.GH_AW_RESOLVED_SYSTEM_PROMPT_MODE ?? "",
+  });
   await options.onSessionWritten?.(outputPath);
   const { publishUnifiedSessionSummary } = require("./unified_session_render.cjs");
   await publishUnifiedSessionSummary(outputPath);

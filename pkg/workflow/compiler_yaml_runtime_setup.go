@@ -309,6 +309,10 @@ func (c *Compiler) generateActivationArtifactAndCommentMemorySteps(yaml *strings
 
 	yaml.WriteString("      - name: Prepare comment memory files\n")
 	fmt.Fprintf(yaml, "        uses: %s\n", getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	if systemPromptMode(data) != "" {
+		yaml.WriteString("        env:\n")
+		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MODE", systemPromptAgentMode)
+	}
 	yaml.WriteString("        with:\n")
 	fmt.Fprintf(yaml, "          github-token: %s\n", resolveSafeOutputGitHubToken(data.CommentMemoryConfig.GitHubToken)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("          script: |\n")

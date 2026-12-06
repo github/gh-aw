@@ -1,0 +1,6 @@
+{
+  "cache-memory": [{ "id": "notes", "path": "/tmp/gh-aw/cache-memory/notes", "extensions": [".md"] }],
+  "repo-memory": [{ "id": "summary", "branch": "memory/summary", "extensions": [".md"], "max-files": 10 }],
+  "comment-memory": true,
+  "safe-outputs": { "tools": { "report_missing_data": 1, "report_incomplete": 1, "noop": 2 } }
+}

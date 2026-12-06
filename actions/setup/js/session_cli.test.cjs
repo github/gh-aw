@@ -3,7 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { sessionCLI, UnrecognizedSessionError } from "./session_cli.cjs";
+import { inspectSessionCheckpoint } from "./session_artifact.cjs";
 
 describe("Session CLI adapter", () => {
   let root;
@@ -34,8 +36,38 @@ describe("Session CLI adapter", () => {
       data: { content: "  exact text\n" },
       provenance: { component: "agent", phase: "agent", path: "agent-session.jsonl", index: 0 },
     });
-    expect(lines.every(line => JSON.stringify(JSON.parse(line)) === line)).toBe(true);
+    expect(lines).toContain('{"data":{"content":"  exact text\\n"},"id":"native-id","provenance":{"component":"agent","index":0,"path":"agent-session.jsonl","phase":"agent"},"type":"assistant.message"}');
     expect(jsonl.endsWith("\n")).toBe(true);
+    expect(inspectSessionCheckpoint(jsonl).status).toBe("valid");
+  });
+
+  it("rejects corrupt checkpointed files before rendering or normalization", () => {
+    write("agent-session.jsonl", [{ type: "assistant.message", data: { content: "Original" } }]);
+    const content = sessionCLI(["reconstruct", root]);
+    const file = write("checkpointed.jsonl", content);
+    expect(sessionCLI(["normalize", file])).toBe(content);
+    expect(sessionCLI(["markdown", file])).not.toContain("session.checkpoint");
+    write("checkpointed.jsonl", content.replace("Original", "Modified"));
+    for (const mode of ["normalize", "markdown"]) expect(() => sessionCLI([mode, file])).toThrow("digest mismatch");
+  });
+
+  it("renders legacy Agy records and reseals their canonicalized replacement", () => {
+    const header = { type: "session.format", data: { version: 1 }, provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 0 } };
+    const legacy = { type: "session.checkpoint", data: { step_type: "checkpoint", step_index: 1 }, provenance: { component: "agent", phase: "agent", path: "agent-stdio.log", index: 0 } };
+    const prefix = `${JSON.stringify(header)}\n${JSON.stringify(legacy)}\n`;
+    const digest = createHash("sha256").update(prefix).digest("hex");
+    const footer = {
+      type: "session.checkpoint",
+      data: { algorithm: "sha256", digest, eventCount: 2, version: 1 },
+      provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 2 },
+    };
+    const file = write("legacy-checkpoint.jsonl", `${prefix}${JSON.stringify(footer)}\n`);
+    const markdown = sessionCLI(["markdown", file]);
+    expect(markdown).toContain("agy.checkpoint");
+    expect(markdown).not.toContain("session.checkpoint");
+    const normalized = sessionCLI(["normalize", file]);
+    expect(normalized.split("\n")[1]).toBe('{"data":{"step_index":1,"step_type":"checkpoint"},"provenance":{"component":"agent","index":0,"path":"agent-stdio.log","phase":"agent"},"type":"agy.checkpoint"}');
+    expect(inspectSessionCheckpoint(normalized)).toMatchObject({ status: "valid", checkpoint: { eventCount: 2, digest: expect.not.stringMatching(digest) } });
   });
 
   it("renders unified Markdown using the privacy-preserving shared summary", () => {
@@ -72,7 +104,8 @@ describe("Session CLI adapter", () => {
     const text = sessionCLI(["normalize", file, "pi"]);
     const normalized = text.trim().split("\n").map(JSON.parse);
     expect(normalized[1]).toEqual({ type: "session.info", timestamp: 0, data: { model: "reported", sourceType: "message_snapshot", role: "assistant", usageSnapshot: { input: 0 } }, provenance });
-    expect(normalized.slice(2)).toEqual(records.slice(2));
+    expect(normalized.slice(2, -1)).toEqual(records.slice(2));
+    expect(inspectSessionCheckpoint(text).status).toBe("valid");
     expect(sessionCLI(["normalize", write("normalized.jsonl", text), "pi"])).toBe(text);
     expect(sessionCLI(["normalize", file, "copilot"])).toBe(fs.readFileSync(file, "utf8"));
     expect(sessionCLI(["normalize", file])).toBe(fs.readFileSync(file, "utf8"));
@@ -85,7 +118,7 @@ describe("Session CLI adapter", () => {
       { type: "pi.subagent_dispatch", data: { agent: "reader", invocation_id: "child", resolved_model: "small" }, provenance },
     ]);
     const normalized = sessionCLI(["normalize", file, "pi"]).trim().split("\n").map(JSON.parse);
-    expect(normalized.slice(1)).toEqual([
+    expect(normalized.slice(1, -1)).toEqual([
       { type: "subagent.started", agentId: "child", data: { invocationId: "child", agentName: "reader", resolvedModel: "small" }, provenance },
       { type: "subagent.configured", agentId: "child", data: { invocationId: "child", model: "small" }, provenance },
     ]);
@@ -109,7 +142,7 @@ describe("Session CLI adapter", () => {
     const invalid = spawnSync(process.execPath, [executable, "markdown", write("invalid.jsonl", "not JSON")], { encoding: "utf8" });
     expect(invalid.error).toBeUndefined();
     expect(invalid.status).toBe(1);
-    expect(invalid.stderr).toContain("Invalid session JSONL");
+    expect(invalid.stderr).toContain("Malformed session JSONL");
   });
 
   it("rejects invalid session files and unsupported versions", () => {

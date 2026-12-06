@@ -1,0 +1,8 @@
+{
+  "github": true,
+  "safe-outputs": {
+    "tools": { "add_comment": 3, "create_issue": 2, "create_pull_request": 1, "request_continuation": 1, "noop": 2, "report_incomplete": 1 },
+    "create-pull-request": true,
+    "continuation-route": "dispatch"
+  }
+}

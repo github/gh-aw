@@ -3385,6 +3385,11 @@
       "type": "object",
       "additionalProperties": true,
       "properties": {
+        "system-prompt": {
+          "type": "string",
+          "anyOf": [{ "enum": ["eager", "lazy"] }, { "pattern": "^\\$\\{\\{[\\s\\S]+\\}\\}$" }],
+          "description": "Experimental AW system prompt mode: eager (default) or lazy. A whole GitHub Actions expression can choose the mode at runtime."
+        },
         "intentional-failure": {
           "type": "boolean",
           "default": false,

@@ -73,6 +73,46 @@ func TestParseScheduleDayIntervalCalendarReset(t *testing.T) {
 	assert.Equal(t, []string{"*/5", "*", "*"}, fields[2:])
 }
 
+func TestParseScheduleWeeklyDayLists(t *testing.T) {
+	tests := []struct {
+		input string
+		want  string
+	}{
+		{"weekly on tuesday and wednesday morning", "FUZZY:WEEKLY_MORNING:2,3:morning * * *"},
+		{"weekly on Wednesday and Tue morning", "FUZZY:WEEKLY_MORNING:2,3:morning * * *"},
+		{"weekly on tuesday and wednesday early morning", "FUZZY:WEEKLY_MORNING:2,3:early_morning * * *"},
+		{"weekly on tuesday and wednesday late morning", "FUZZY:WEEKLY_MORNING:2,3:late_morning * * *"},
+		{"weekly on tue and wed around 9am", "FUZZY:WEEKLY_AROUND:2,3:9:0 * * *"},
+		{"weekly on tuesday and thursday and saturday", "FUZZY:WEEKLY:2,4,6 * * *"},
+		{"weekly on sunday morning", "FUZZY:WEEKLY_MORNING:0:morning * * *"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.input, func(t *testing.T) {
+			cron, original, err := ParseSchedule(tt.input)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, cron)
+			assert.Equal(t, tt.input, original)
+		})
+	}
+
+	for _, tt := range []struct{ input, wantError string }{
+		{"weekly on tuesday and", "expected weekday after 'and'"},
+		{"weekly on tuesday and funday morning", "invalid weekday 'funday'"},
+		{"weekly on tuesday and tue morning", "duplicate weekday 'tue'"},
+		{"weekly on tuesday and wednesday morning extra", "expected 'morning', 'early morning', or 'late morning'"},
+		{"weekly on tuesday and wednesday early", "expected 'morning', 'early morning', or 'late morning'"},
+	} {
+		t.Run(tt.input, func(t *testing.T) {
+			_, _, err := ParseSchedule(tt.input)
+			require.ErrorContains(t, err, tt.wantError)
+			require.ErrorIs(t, err, ErrUnsupportedSyntax)
+		})
+	}
+
+	_, _, err := ParseSchedule("tuesday and wednesday morning")
+	require.ErrorContains(t, err, "unsupported schedule type 'tuesday'")
+}
+
 func TestParseSchedule(t *testing.T) {
 	tests := []struct {
 		name           string

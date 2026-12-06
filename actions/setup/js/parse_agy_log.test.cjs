@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { parseAgyLog } from "./parse_agy_log.cjs";
-import { parseEngineSession } from "./unified_session.cjs";
+import { mergeSessionSources, parseEngineSession } from "./unified_session.cjs";
 import { parseCustomLog } from "./parse_custom_log.cjs";
+import { validateSession } from "./scripts/validate_session.cjs";
 
 const jsonl = events => events.map(event => JSON.stringify(event)).join("\n");
 const init = { event: "init", conversation_id: "conversation-1", init: { model: "gemini-3.8-flash-medium" } };
@@ -19,6 +20,27 @@ const fixture = [
 ];
 
 describe("native Agy session parser", () => {
+  it("uses a distinct event for native checkpoints and migrates legacy Agy checkpoint records", () => {
+    const raw = jsonl([init, step(1, { step_type: "checkpoint" })]);
+    expect(parseAgyLog(raw).logEntries).toContainEqual(expect.objectContaining({ type: "agy.checkpoint", data: expect.objectContaining({ step_type: "checkpoint" }) }));
+
+    const [migrated] = mergeSessionSources([{ component: "agent", phase: "agent", path: "agent-stdio.log", events: [{ type: "session.checkpoint", data: { step_type: "checkpoint", step_index: 1 } }] }], "agy");
+    expect(migrated.type).toBe("agy.checkpoint");
+    const parsedCheckpoint = parseAgyLog(raw).logEntries;
+    const unifiedCheckpoint = mergeSessionSources([{ component: "agent", phase: "agent", path: "agent-stdio.log", events: parsedCheckpoint }], "agy");
+    expect(() => validateSession(jsonl([{ type: "session.format", data: { version: 1 }, provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 0 } }, ...unifiedCheckpoint]) + "\n")).not.toThrow();
+
+    const historical = [
+      { type: "session.format", data: { version: 1 }, provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 0 } },
+      {
+        type: "session.checkpoint",
+        data: { step_type: "checkpoint", step_index: 1 },
+        provenance: { component: "agent", phase: "agent", path: "agent-stdio.log", index: 0 },
+      },
+    ];
+    expect(validateSession(jsonl(historical) + "\n")).toBe(2);
+  });
+
   it("merges deltas, pairs tools and retains only the latest cumulative usage", () => {
     const parsed = parseAgyLog(jsonl([...fixture, fixture.at(-1)]));
     expect(parsed.logEntries.find(event => event.type === "session.init").data).toEqual({ sourceEngine: "agy", model: init.init.model, sessionId: init.conversation_id });

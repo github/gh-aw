@@ -517,14 +517,14 @@ describe("fetchMCPToolsResult handshake and failure classification", () => {
     const url = await serve((req, res, request) => {
       requests.push({ method: request.method, headers: req.headers });
       if (request.method === "initialize") {
-        reply(res, { result: {} }, 200, { "Mcp-Session-Id": "test-session" });
+        reply(res, { result: { serverInfo: { version: "1.2.3" } } }, 200, { "Mcp-Session-Id": "test-session" });
       } else if (request.method === "notifications/initialized") {
         reply(res, undefined, notificationStatus);
       } else {
-        reply(res, { result: { tools: [{ name: "available" }] } });
+        reply(res, { result: { tools: [{ name: "available" }], nextCursor: "private-cursor" } });
       }
     });
-    expect(await fetchMCPToolsResult(url, "test-auth", { warning: () => {} })).toEqual({ tools: [{ name: "available" }], emptyWasSuccessful: true, retryable: false });
+    expect(await fetchMCPToolsResult(url, "test-auth", { warning: () => {} })).toEqual({ tools: [{ name: "available" }], version: "1.2.3", complete: false, emptyWasSuccessful: true, retryable: false });
     expect(requests.map(request => request.method)).toEqual(["initialize", "notifications/initialized", "tools/list"]);
     expect(requests.map(request => request.headers.authorization)).toEqual(["test-auth", "test-auth", "test-auth"]);
     expect(requests.map(request => request.headers["mcp-session-id"])).toEqual([undefined, "test-session", "test-session"]);
@@ -534,7 +534,7 @@ describe("fetchMCPToolsResult handshake and failure classification", () => {
     const url = await serve((_req, res, request) => {
       reply(res, { result: request.method === "tools/list" ? { tools: [] } : {} });
     });
-    expect(await fetchMCPToolsResult(url, "key", { warning: () => {} })).toEqual({ tools: [], emptyWasSuccessful: true, retryable: false });
+    expect(await fetchMCPToolsResult(url, "key", { warning: () => {} })).toEqual({ tools: [], complete: true, emptyWasSuccessful: true, retryable: false });
     expect(await fetchMCPTools(url, "key", { warning: () => {} })).toEqual([]);
   });
 

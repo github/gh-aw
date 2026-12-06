@@ -1,0 +1,7 @@
+{
+  "github": true,
+  "github-proxy": true,
+  "mcp-cli": ["safeoutputs", "docs"],
+  "safe-outputs-cli": true,
+  "safe-outputs": { "tools": { "add_comment": 1 } }
+}

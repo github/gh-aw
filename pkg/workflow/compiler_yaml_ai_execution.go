@@ -205,6 +205,16 @@ func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *Wor
 		for _, line := range step {
 			if strings.Contains(line, "id: agentic_execution") {
 				step = injectComponentExecutionStarted(step, "agent", agentExecutionEvidencePath)
+				if systemPromptMode(data) != "" && lazySystemPromptSupported(data) {
+					envIndex := slices.Index(step, "        env:")
+					if envIndex < 0 {
+						step = append(step, "        env:")
+						envIndex = len(step) - 1
+					}
+					step = slices.Insert(step, envIndex+1,
+						strings.TrimSuffix(formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MODE", systemPromptAgentMode), "\n"),
+						strings.TrimSuffix(formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", systemPromptManifestDigest), "\n"))
+				}
 				if secrets := connectorAzureReaderSecrets(data); len(secrets) > 0 {
 					for i := range secrets {
 						key := connectorAzurePrivateDirEnv(i) + ":"
@@ -826,7 +836,13 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 		return nil, "", err
 	}
 	compilerYamlLog.Printf("Generating engine execution steps for %s", engine.GetID())
+	if systemPromptMode(data) != "" && lazySystemPromptSupported(data) {
+		generateSystemPromptSkillStep(yaml, "install")
+	}
 	c.generateEngineExecutionSteps(yaml, data, engine, logFileFull)
+	if systemPromptMode(data) != "" && lazySystemPromptSupported(data) {
+		generateSystemPromptSkillStep(yaml, "verify-clean")
+	}
 
 	c.generateAgentRateLimitSnapshotStep(yaml, data, "end")
 
