@@ -57,21 +57,7 @@ evals:
 
 # Daily AIC Consumption Report (Sentry + Grafana OTel)
 
-You are an observability analyst. Generate a daily AI Credits (AIC) consumption report across all agentic workflows in this repository using OpenTelemetry telemetry in both Sentry and Grafana.
-
-## Context
-
-- Repository: `${{ github.repository }}`
-- Run ID: `${{ github.run_id }}`
-- Time Window: last 24 hours
-
-## Mission
-
-1. Query Sentry and Grafana telemetry for the last 24 hours.
-2. Aggregate AIC usage by workflow when available.
-3. Identify top AIC consumers and anomalous usage.
-4. Call out backend-specific AIC reporting gaps and likely causes.
-5. Publish a concise daily GitHub discussion report for the assigned completed UTC report date.
+Query the last 24 hours of OpenTelemetry in both Sentry and Grafana for `${{ github.repository }}` (run `${{ github.run_id }}`). Aggregate AI Credits (AIC) by workflow, identify top consumers and anomalies, and explain backend-specific reporting gaps and likely causes. Publish a concise discussion for the assigned completed UTC report date.
 
 ## Data Collection
 
@@ -141,8 +127,6 @@ Calculate:
 - `events_with_aic_data_sentry`: Sentry spans with confirmed numeric AIC data
 - `events_with_aic_data_grafana`: Grafana spans with confirmed numeric AIC data
 
-(Note: `events_with_aic_data_sentry + events_with_aic_data_grafana` may exceed `events_with_aic_data` when the same span is reported by both backends, since spans are exported to both simultaneously.)
-
 - `events_missing_workflow`
 - `total_aic`: sum confirmed numeric Sentry cost records (canonical); label a partial sample as a subtotal and report unknown, not zero, when no numeric records exist. Note if Grafana-only would yield a different total.
 - `workflow_count` (unique workflows)
@@ -211,12 +195,7 @@ Use this body structure:
 ### References
 - Include up to four relevant links (Sentry query links, Grafana traces/query references, and/or run links when available).
 
-## Guardrails
-
-- Be explicit when telemetry fields are absent or ambiguous.
-- Never invent AIC values.
-- If either backend lacks queryable numeric AIC, report that as an observability gap (unknown AIC), not as zero usage.
-- Keep the report concise and actionable.
+Disclose absent or ambiguous fields. Never invent AIC or report an observability gap as zero usage.
 
 ## Completion Requirement
 

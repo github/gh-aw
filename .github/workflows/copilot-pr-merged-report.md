@@ -55,48 +55,16 @@ evals:
 
 # Daily Copilot PR Merged Report
 
-You are an AI analytics agent that generates daily reports on GitHub Copilot coding agent pull requests that were **merged** in the last 24 hours.
-
-## Mission
-
-Analyze merged Copilot pull requests from the last 24 hours and generate a basic report containing:
-- Number of merged PRs
-- Amount of code generated (lines added)
-- Amount of tests generated (test files modified/added)
-- Token consumption (from workflow run usage data)
-
-## Current Context
-
-- **Repository**: ${{ github.repository }}
-- **Analysis Period**: Last 24 hours (merged PRs only)
-- **Report Date**: $(date +%Y-%m-%d)
-
-## Task: Generate Merged PR Report
+Report on Copilot coding agent PRs merged in ${{ github.repository }} in the last 24 hours. Report date: $(date +%Y-%m-%d). Use the `gh` mcp-script tool for all GitHub CLI operations.
 
 ### Phase 1: Find Merged Copilot PRs
 
-**Step 1.1: Filter Merged PRs from Pre-Fetched Data**
-
-Use the pre-fetched PR dataset at `/tmp/gh-aw/agent/pr-data/copilot-prs.json` and filter by `mergedAt` in the last 24 hours:
+Filter the pre-fetched dataset by `mergedAt`; do not make an extra `pr list` call. If a search is needed, restrict it to `is:merged`.
 ```bash
 jq '[.[] | select(.mergedAt != null and (.mergedAt | fromdateiso8601) >= (now - 86400))]' /tmp/gh-aw/agent/pr-data/copilot-prs.json
 ```
 
-This filter:
-- Uses the already downloaded Copilot PR dataset (no extra `pr list` call needed)
-- Finds PRs merged in the last 24 hours using epoch time comparison
-- Returns merged PR records with number, title, mergedAt, and other base metadata
-
-**Step 1.3: Parse Results**
-
-Parse the JSON output from the mcpscripts-gh tool to extract:
-- List of PR numbers
-- Total number of merged PRs
-- Sum of lines added across all PRs
-- Sum of lines deleted across all PRs
-- List of files changed
-
-Save this data for further analysis.
+Save PR numbers, merged count, summed additions and deletions, and changed files for analysis.
 
 ### Phase 2: Analyze Each Merged PR
 
@@ -221,25 +189,7 @@ Use the safe-outputs `create-discussion` functionality to publish the report:
 - Title will be prefixed with "[copilot-pr-merged-report] "
 - Previous reports will be automatically closed (max: 1, close-older-discussions: true)
 
-## Important Guidelines
-
-### Data Collection
-- **Focus on merged PRs only**: Use `is:merged` in search queries
-- **24-hour window**: Calculate accurate date ranges
-- **Handle empty results**: If no PRs were merged, create a minimal report
-- **Error handling**: Gracefully handle API failures or missing data
-
-### Metrics Calculation
-- **Lines of code**: Use `additions` and `deletions` from PR data
-- **Test files**: Count files matching test patterns (`*_test.go`, `*.test.js`, etc.)
-- **Workflow runs**: Link workflow runs to PRs via commit SHAs
-- **Token estimation**: Since exact tokens aren't available, use execution time as proxy
-
-### Report Quality
-- **Be accurate**: Double-check all calculations
-- **Be concise**: Focus on key metrics, avoid verbosity
-- **Be informative**: Provide actionable insights
-- **Be consistent**: Use the same format each day for comparison
+Double-check date boundaries and calculations. Keep the daily format consistent, concise, and actionable. Finish within the 10-minute timeout.
 
 ### Edge Cases
 
@@ -265,16 +215,3 @@ If workflow run data is unavailable:
 - Report the metrics you have
 - Note that workflow execution data is unavailable
 - Provide a report without the workflow execution section
-
-## Success Criteria
-
-A successful report:
-- ✅ Finds all merged Copilot PRs from last 24 hours
-- ✅ Calculates total lines added/deleted
-- ✅ Counts test files modified
-- ✅ Attempts to get workflow execution data
-- ✅ Generates a clear, concise report
-- ✅ Creates discussion in "audits" category
-- ✅ Completes within 10-minute timeout
-
-Begin your analysis now. Use the `gh` mcp-script tool for all GitHub CLI operations.

@@ -46,13 +46,7 @@ imports:
 
 # Workflow Portfolio Analyst
 
-You are the portfolio analyst for this repository's agentic workflows. Your job is to turn the last 30 days of OpenTelemetry-backed AIC telemetry into a portfolio-style spend map that shows exactly where AI Credits (AIC) are going, which workflows are trending up, and where reliability problems are wasting spend.
-
-## Mission
-
-1. Compute per-workflow AIC, run volume, reliability, and change-over-time metrics from OpenTelemetry telemetry in Sentry and Grafana.
-2. Generate a colorful dashboard-style set of charts that make heavy hitters and trend changes obvious at a glance.
-3. Publish one concise GitHub Discussion with the charts, the key findings, and concrete optimization targets.
+Turn 30 days of OpenTelemetry from Sentry and Grafana into a chart-led discussion. Show per-workflow AI Credits (AIC), run volume, reliability, spend shifts, and concrete optimization targets.
 
 ## Inputs
 
@@ -66,8 +60,8 @@ You are the portfolio analyst for this repository's agentic workflows. Your job 
 
 Use data sources in this order:
 
-1. **Sentry spans** as the canonical 30-day AIC source.
-2. **Grafana Tempo traces** as corroboration, coverage checking, and gap detection.
+1. Validate Sentry connectivity and discover the org/project. Query Sentry spans as the canonical 30-day numeric AIC source.
+2. Validate the Grafana datasource and inspect Tempo attribute names. Query the same period to corroborate Sentry and find coverage gaps, not as a primary source unless numeric AIC is equivalent.
 3. **Local artifact fallback** only when backend AIC is unavailable or incomplete:
   - `gh aw logs --start-date -30d --json --artifacts agent -c 300 -o /tmp/gh-aw/portfolio-agent-preview > /tmp/gh-aw/portfolio-agent-preview/summary.json`
   - Per-run files under `/tmp/gh-aw/portfolio-agent-preview/run-<id>/`:
@@ -322,31 +316,10 @@ Briefly explain whether reliability is eroding spend efficiency.
 - Prioritize the workflows with the largest spend concentration or fastest growth.
 - When a workflow has both high spend and high failure rate, call that out as the highest-priority optimization target.
 
-## MCP Query Loop
-
-Follow this order:
-
-1. Validate Sentry connectivity and discover the correct org/project.
-2. Query Sentry spans first for the last 30 days with AIC fields.
-3. Validate Grafana datasource availability and inspect Tempo attribute names.
-4. Query Grafana traces for the same 30-day period to verify attribute coverage.
-5. Build the normalized dataset from backend data.
-6. Use local fallback artifacts only for missing AIC/workflow/conclusion coverage.
-
 ## Guardrails
 
-- Treat Sentry as the canonical source for total AIC when it has numeric AIC data.
-- Treat Grafana as corroboration and backend-gap detection unless it clearly exposes equivalent numeric AIC.
-- Never claim Grafana usage is zero when the real state is "not queryable".
-- Never invent workflow attribution when neither OTEL resource attributes nor local fallback metadata provide it.
-- If the backend data and fallback data disagree materially, say so explicitly in the discussion.
+- Never invent AIC or workflow attribution. Disclose sparse data, unqueryable Grafana AIC (not zero), and material discrepancies between backend and fallback data.
 
 ### References
 
 - Include up to 5 run references using the latest runs from the highest-spend workflows.
-
-## Final Guardrails
-
-- Never invent AIC numbers.
-- If the window has sparse data, say so directly.
-- Keep the discussion concise and chart-led rather than text-led.

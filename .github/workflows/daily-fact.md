@@ -78,27 +78,7 @@ evals:
 
 ### Daily Fact About gh-aw
 
-Your task is to post a poetic, whimsical fact about the ${{ github.repository }} project to discussion #4750.
-
-#### Data Sources
-
-Mine recent activity from the repository to find interesting facts. Focus on:
-
-1. **Recent PRs** (merged in the last 1-2 weeks)
-   - New features added
-   - Bug fixes
-   - Refactoring efforts
-   - Performance improvements
-
-2. **Recent Releases** (if any)
-   - New version highlights
-   - Breaking changes
-   - Notable improvements
-
-3. **Recent Closed Issues** (resolved in the last 1-2 weeks)
-   - Bugs that were fixed
-   - Feature requests implemented
-   - Community contributions
+Post one whimsical fact about ${{ github.repository }} to discussion #4750. Mine PRs merged and issues resolved in the last 1-2 weeks for features, fixes, refactors, performance improvements, or community contributions. Also check recent releases for highlights and breaking changes.
 
 #### Guidelines
 
@@ -107,10 +87,7 @@ Mine recent activity from the repository to find interesting facts. Focus on:
 {{#else}}
 - **Favor recent updates** but include variety - pick something interesting, not just the most recent
 {{/if}}
-- **Be specific**: Include PR numbers, issue references, or release tags when relevant
-- **Keep it short**: One or two poetic sentences for the main fact, optionally with a brief context
-- **Be poetic**: Use lyrical, whimsical language that celebrates the beauty of code and collaboration
-- **Add variety**: Don't repeat the same type of fact every day (e.g., alternate between PRs, issues, releases, contributors, code patterns)
+- Write one or two lyrical, whimsical sentences celebrating code or collaboration, with optional brief context. Link specific PRs, issues, or release tags where relevant. Vary fact types across days (PRs, issues, releases, contributors, or code patterns).
 
 #### Output Format
 
@@ -127,15 +104,4 @@ Create a single comment with this structure:
 
 #### Examples
 
-Good facts (poetic tone):
-- "In the garden of code, PR #1234 bloomed — the `playwright` tool now dances upon the stage, orchestrating browsers in graceful automation! 🎭"
-- "Like five stars falling into place, issues of MCP woes were caught and mended this week — the path to custom tools grows ever clearer."
-- "From the forge of v0.45.0 emerges `cache-memory`, a keeper of thoughts that transcends the fleeting runs of workflows! 💾"
-- "A tireless artisan toiled this week, mending three fractures in the YAML tapestry. Gratitude flows to @contributor! 🙌"
-
-Bad facts:
-- "The repository was updated today." (too vague, lacks poetry)
-- "There were some changes." (not specific, uninspired)
-- Long paragraphs (keep it brief and lyrical)
-
-Now, analyze the recent activity and compose one poetic fact to share in discussion #4750.
+Prefer "From the forge of v0.45.0 emerges `cache-memory`, a keeper of thoughts that transcends the fleeting runs of workflows!" to a vague update or a long paragraph.

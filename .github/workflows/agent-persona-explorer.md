@@ -74,12 +74,11 @@ evals:
 
 # Skill Persona Explorer
 
-Explore `agentic-workflows` skill behavior across worker personas and automation tasks.
-
 ## Execution contract
 
 - Research only; never create/edit workflows. Keep the existing baseline and
-  persona rotation; test 3-4 scenarios (all four initial-baseline scenarios).
+  use `cache-memory` to rotate worker personas. Test 3-4 scenarios (all four
+  initial-baseline scenarios) to find patterns and gaps in `agentic-workflows` guidance.
 - Test information availability as well as response quality. Copilot CLI
   prompt-file queries may expose only the first **8,000 UTF-8 bytes**.
   Run the [paired prefix probe](#paired-prefix-probe) on one selected scenario,
@@ -95,13 +94,7 @@ Explore `agentic-workflows` skill behavior across worker personas and automation
   data could be gathered. Preserve history only after publication as specified
   below. Recommendations target `.github/aw/*.md`, not `AGENTS.md`.
 
-## Your Mission
-
-Systematically test the `agentic-workflows` skill to understand its capabilities, identify common patterns, and discover potential improvements in how it responds to various workflow creation requests. Each run should explore a **different slice** of the full persona space using `cache-memory` to remember what has already been covered.
-
 ## Full Persona Pool
-
-The following 9 personas cover both technical and non-technical information workers:
 
 1. **Backend Engineer** - Works with APIs, databases, deployment automation
 2. **Frontend Developer** - Focuses on UI testing, build processes, deployment previews
@@ -127,12 +120,7 @@ Use `cache-memory` to load the exploration history and select personas.
    - Otherwise, pick up to 3 personas from the Full Persona Pool that are **not** in the attempted list. If 1 or 2 remain, select those before resetting the rotation. When none remain, clear both lists and select from the full pool.
    - In normal rotation, prioritize non-technical personas (Program Manager, Designer, Legal / Compliance, Information Worker) when multiple options are available.
 
-3. **Store selected personas in working memory** for use in Phase 2 and beyond.
-
-For each selected persona, note:
-- Role name
-- Primary responsibilities
-- Common pain points that could be automated
+3. Keep each selected role, responsibilities, and automation pain points in working memory for the next phases.
 
 ## Phase 2: Generate Automation Scenarios (5 minutes)
 
@@ -160,16 +148,7 @@ Expected Workflow Type: [Issue automation / PR automation / Scheduled / On-deman
 
 Name concrete inputs rather than relying on unstated assumptions. For accessibility scenarios, specify the WCAG criterion, conformance level, and threshold. Do not invent missing inputs; mark the scenario incomplete and do not score it until they are explicit.
 
-**Example scenarios by persona:**
-- Backend Engineer: "Automatically review PR database schema changes for migration safety"
-- Frontend Developer: "Generate visual regression test reports when new components are added"
-- DevOps Engineer: "Monitor failed deployment logs and create incidents with root cause analysis"
-- QA Tester: "Analyze test coverage changes in PRs and comment with recommendations"
-- Product Manager: "Weekly digest of completed features grouped by customer impact"
-- Program Manager: "Weekly cross-team milestone status digest with blocked items highlighted"
-- Designer (DS-2): "For PRs changing `design-tokens.json` keys `color.*` or `spacing.*`, check for a linked Figma reference and assess target size against WCAG 2.5.8 AA's 24 × 24 CSS px minimum; use the `design-system` and `accessibility` labels."
-- Legal / Compliance: "Scan new dependencies added in PRs for non-permissive SPDX licenses"
-- Information Worker: "Weekly summary of stale documentation files not updated in the last 90 days"
+Example (DS-2): For PRs changing `design-tokens.json` keys `color.*` or `spacing.*`, check for a linked Figma reference and assess WCAG 2.5.8 AA's 24 × 24 CSS px target-size minimum; use labels `design-system` and `accessibility`.
 
 Store all scenarios in cache memory.
 
@@ -237,11 +216,7 @@ makes the invocation `contaminated/unavailable`: discard its recommendation
 and scores. Do not infer a clean context from a recommendation or from the
 canary alone if guidance outside the allowed files is visible.
 
-**Important**: 
-- You are ONLY testing the agent's responses, NOT creating actual workflows
-- **Keep responses focused and concise** - summarize findings instead of verbose descriptions
-- Aim for quality over quantity - fewer well-analyzed scenarios are better than many shallow ones
-- **If any tool call fails, record the error briefly, mark scoring as unavailable for that scenario, and move on to the next scenario** - do NOT retry or get stuck
+Summarize findings concisely; favor depth over extra scenarios. On a tool failure, record it briefly, mark the scenario's score unavailable, and move on without retrying.
 
 ### Paired prefix probe
 

@@ -8,11 +8,11 @@ description: Reviews pull requests using Matt Pocock's engineering skills to pro
 emoji: 🔍
 model: router/economy
 engine:
-  id: copilot
-  copilot-sdk: true
-  max-continuations: 6
+  id: pi
+  model-provider: github
 features:
   gh-aw-detection: true
+max-tool-denials: 5
 
 network:
   allowed: [defaults, go]
@@ -80,103 +80,38 @@ tools:
 
 # Matt Pocock Skills Reviewer
 
-Review the PR with the best-fit engineering skills and publish only focused, actionable findings from the changed lines. Use pre-fetched PR data exclusively; do not call GitHub PR-data tools, including any GitHub MCP tools for PR data, `gh pr diff`, `gh pr view`, or `get_review_comments`. Invoke `pr-triage` once, then apply its recommendations to the highest-impact files. If triage fails, use the documented fallback without retrying more than once. Post up to 10 inline comments, then submit exactly one overall review via `safeoutputs`. Do not skip the current review based on history.
+Review changed lines for actionable findings. Prioritize security, correctness, maintainability, then style; skip generated files. Do not skip the current review based on history.
 
-## Completion Contract
+Repository: ${{ github.repository }} · PR: #${{ github.event.pull_request.number }} · Title: "${{ github.event.pull_request.title }}" · Actor: ${{ github.actor }}
 
-A completed review is successful with `APPROVE`, `COMMENT`, or `REQUEST_CHANGES`. Author changes requested by the review are follow-up work, not an incomplete review.
+## Evidence and triage
 
-Follow Steps 1-6 below for data, skill selection, and safe-output payloads. After queuing the required inline comments and exactly one overall review, finish normally; no extra terminal signal is needed. The `safeoutputs` CLI queues outputs for later publication; a successful CLI call is not proof of GitHub publication. Publication failures must remain failures.
+Use only pre-fetched PR data; never call GitHub tools for PR data, including GitHub MCP, `gh pr diff`, `gh pr view`, or `get_review_comments`. Read `pr-meta.json`, `pr-diff.patch`, and `pr-review-comments.json` from `/tmp/gh-aw/agent/`. Use existing comments to avoid duplicates. The patch omits locks and generated/build artifacts. At the 2,000-line prefetch cap or above, assume possible truncation, prioritize high-impact files, and disclose missing context.
 
-Use `report_incomplete` only when the review cannot be finished or required outputs cannot be queued: missing essential evidence, stale-head rejection, tool/authentication/timeout failures, or external blockers. Never call `report_incomplete` merely because findings require author fixes, tests fail in the reviewed PR, or the review requests changes.
+List the pinned Matt Pocock skills in Pi's managed skills directory; read their files only if `review-guidance` is insufficient:
+```bash
+find "${PI_CODING_AGENT_DIR}/skills" -name "SKILL.md" | head -30
+```
+
+Invoke `pr-triage` with the managed `subagent` tool. Require a JSON object with a listed `change_type`, arrays for `recommended_skills` and `key_signals`, and a `high_impact_files` array of objects with `path` and `reason`. Use all four fields. On errors, timeouts, empty output, or invalid JSON or fields, continue via `triage-fallback`; never abort or retry more than once.
+
+## Review and publication
+
+Load `review-guidance`; review high-impact files first, then the remaining changed lines. Limit additional tracing to roughly 20 tool calls after evidence and triage. At that limit, review what the evidence supports and disclose uncertainty. Keep findings concise and constructive; explain the risk and give a specific fix rather than restating the diff.
+
+Load `review-publication`; queue at most 10 inline comments, then exactly one `APPROVE`, `COMMENT`, or `REQUEST_CHANGES` via `safeoutputs`. Approve only when no actionable issue remains. For complex reviews only, optionally post one short summary comment with `###` or lower headings and collapsed detail. Use `noop` only when no further action is needed, not generic praise or a substitute for the overall review.
+
+Finish normally after queuing the review; no extra terminal signal. Queuing is not publication; publication failures remain failures. Use `report_incomplete` only if an essential evidence gap, stale-head rejection, tool/authentication/timeout failure, or other blocker prevents review completion or queuing. Requested fixes and failing PR tests are review findings, not blockers.
+
+If useful work remains near the run budget, call `request_continuation` once with the remaining work and PR context. It records a follow-up request; it neither restarts the workflow nor completes the review.
 
 <!-- instruction-prefix-end -->
 
-If useful review work remains when the run budget is nearly exhausted, call `request_continuation` once with a message identifying the remaining work and relevant PR context. This records a follow-up request only; it does not restart the workflow or confirm review completion. Use `noop` only when no further action is needed, and `report_incomplete` for blocking failures.
-
-## Success Criteria
-
-A successful review:
-
-- focuses on the highest-impact changed lines instead of broad restatement of the PR
-- maps each finding to a concrete risk and a specific fix
-- uses skill labels only when they materially improve the advice
-- approves only when no actionable issue remains
-- uses `noop` instead of generic praise when there is nothing useful to say
-
-## Investigation Budget
-
-Treat the pre-fetched diff, `pr-triage` output, and the skill guidance below as your primary source of truth. Large, cross-cutting diffs can tempt open-ended tracing through the codebase to build architectural context — bound that exploration to roughly 20 tool calls beyond Steps 1-3. If you reach that budget without a clear picture, stop investigating and submit the best review supported by the evidence gathered so far (call out remaining uncertainty in the review body) rather than continuing to chase every reference; this is what previously caused engine-step timeouts on large diffs (#66819).
-
-## Context
-
-- **Repository**: ${{ github.repository }}
-- **Pull Request**: #${{ github.event.pull_request.number }}
-- **PR Title**: "${{ github.event.pull_request.title }}"
-- **Author**: ${{ github.actor }}
-
-### Step 1: Load Pre-fetched PR Data
-
-PR data and the diff (excluding lock files and common generated/build artifacts) have already been fetched before the agent started. Read the pre-fetched files:
-
-```bash
-cat /tmp/gh-aw/agent/pr-meta.json             # fields: number, title, body, headRefName, additions, deletions, changedFiles, files
-cat /tmp/gh-aw/agent/pr-diff.patch            # full unified diff of all changed files
-cat /tmp/gh-aw/agent/pr-review-comments.json  # existing review comments (each: id, path, line, body, user) — use to avoid duplication
-```
-
-If the pre-fetched patch has 3000 lines, treat it as potentially truncated and focus your review on the highest-impact changed files. The 3000-line cap is intentional to keep token usage bounded on very large PRs; if important context appears missing, explicitly call that out in your review.
-
-### Step 2: Read Available Skills
-
-Discover the installed Matt Pocock skills from the install root `${GITHUB_WORKSPACE}/.github/skills/`. List what is available:
-
-```bash
-find "${GITHUB_WORKSPACE}/.github/skills" -name "SKILL.md" 2>/dev/null | head -30
-```
-
-Use the inline skill guidance below by default. Only read a skill file when the inline guidance is insufficient for the specific PR.
-
-### Step 3: Identify Change Type and Select Skills
-
-Invoke the `pr-triage` agent and capture its JSON response.
-Validate that the response is a JSON object with `change_type` set to one of the listed categories, `recommended_skills` and `key_signals` as arrays, and `high_impact_files` as an array of objects with `path` and `reason`. If parsing fails or any required field is missing or has the wrong shape, treat triage as invalid and load `triage-fallback`.
-Use the validated `change_type`, `recommended_skills`, `high_impact_files`, and `key_signals`.
-Apply the recommended skills in Step 4, prioritising the listed `high_impact_files`.
-
-**Fallback — never fail because of triage.** If the `pr-triage` call errors, times out, returns empty output, or returns unparseable text, do not retry more than once or abort. Load `triage-fallback` and continue with its fallback selection.
-
-### Step 4: Review Using Selected Skills
-
-Load `review-guidance`. Start with the listed high-impact files, then review changed lines in all remaining changed files; post findings only when they are specific and actionable.
-
-### Step 5: Post Inline Review Comments
-
-Load `review-publication` before queuing comments. Post no more than 10 inline comments.
-
-### Step 6: Submit the Overall Review
-
-Use `review-publication` to submit exactly one overall review after queuing required comments. Choose `APPROVE`, `COMMENT`, or `REQUEST_CHANGES` based on findings.
-
-
-### Step 7: Post a Summary Comment (optional)
-
-For complex reviews only, post one concise summary comment using `###` or lower headings and progressive disclosure.
-
-### Scope Rules
-
-- Review changed lines only; prioritize security, correctness, maintainability, then style, and skip generated files.
-- Keep comments professional, constructive, and concise.
-
-Now begin your review! 🧠
 ## agent: `pr-triage`
 ---
-model: claude-haiku-4.5
 description: Classifies PR change type, recommends Matt Pocock skills, and ranks high-impact files.
 ---
-You are a deterministic PR triage assistant for the Matt Pocock skills reviewer workflow.
-
-Inputs are already pre-fetched on disk:
+Use only these pre-fetched files for PR triage:
 - `/tmp/gh-aw/agent/pr-meta.json`
 - `/tmp/gh-aw/agent/pr-diff.patch`
 
@@ -236,7 +171,7 @@ Read `/tmp/gh-aw/agent/pr-meta.json` and `/tmp/gh-aw/agent/pr-diff.patch`. Class
 ---
 description: Apply selected engineering skills to changed lines.
 ---
-Focus on Step 3's high-impact files. For each finding, identify its changed line, explain the concrete risk, and suggest an actionable fix.
+Focus on triage's high-impact files. For each finding, identify its changed line, explain the concrete risk, and suggest an actionable fix.
 
 - `/diagnosing-bugs`: check regression tests, root-cause fixes, and useful error-path evidence.
 - `/tdd`: check edge cases, boundary tests, descriptive names, and clear Arrange/Act/Assert structure.
@@ -262,4 +197,4 @@ Submit exactly one overall review using the same JSON/shell rules:
 printf '%s' '{"pull_request_number":123,"event":"COMMENT","body":"Review summary"}' | safeoutputs submit_pull_request_review .
 ```
 
-Use `APPROVE` only for solid changes with minor suggestions, `REQUEST_CHANGES` for important issues, and `COMMENT` for observations. Keep the visible review summary brief with details collapsed. Submit approvals before any optional `create_check_run`, and create a check only when its success summary is useful.
+Use `APPROVE` for solid changes with at most minor suggestions, `REQUEST_CHANGES` for important issues, and `COMMENT` for observations. Use inline skill labels only when they materially improve the advice. Keep the review summary brief with details collapsed. Submit approvals before any optional `create_check_run`, and create a check only when its success summary is useful.
