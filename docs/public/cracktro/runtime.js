@@ -2744,6 +2744,45 @@
       sfx.theme?.(sk.sound || {});
     };
     paintSkin();
+    // Loader: index.html paints #cracktro-loader before any script runs. config.loader false removes it at once;
+    // otherwise { fade, hold, tokens } set its fade-out (ms), the minimum time it shows since navigation (ms) and
+    // --ld-* overrides. Each skin's --ld-* colours (its first band's base, its --ui-accent, then tokens and the
+    // skin's loader field) are saved in localStorage aw-loader, so the next visit's first paint matches the skin.
+    const LOADER = config.loader === false ? false : config.loader || {};
+    const loaderTokens = sk => {
+      const th = resolveTheme(slides[0].group, sk);
+      const accent = { ...config.tokens, ...sk.tokens }["--ui-accent"];
+      return {
+        "--ld-bg": `rgb(${(th.base || DEFAULT_THEME.base).join(",")})`,
+        ...(th.light ? { "--ld-fg": "#1f2328", "--ld-muted": "#59636e", "--ld-track": "#1f232826" } : {}),
+        ...(accent ? { "--ld-accent": String(accent) } : {}),
+        ...LOADER.tokens,
+        ...sk.loader,
+      };
+    };
+    const dismissLoader = () => {
+      const el = document.getElementById("cracktro-loader");
+      if (!el) return;
+      if (LOADER === false) return el.remove();
+      try {
+        const skins = Object.fromEntries((SKIN_NAMES.length ? SKIN_NAMES : [""]).map(n => [n, loaderTokens(SKINS[n] || {})]));
+        const map = JSON.stringify({ default: SKIN_DEFAULT, skins });
+        if (localStorage.getItem("aw-loader") !== map) localStorage.setItem("aw-loader", map);
+      } catch {}
+      const fade = reducedMotion() ? 0 : Math.max(0, LOADER.fade ?? 400);
+      const hold = Math.max(0, (LOADER.hold ?? 0) - performance.now());
+      // Two frames: the stage has painted under the loader before it starts to fade.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() =>
+          setTimeout(() => {
+            el.style.setProperty("--ld-fade", `${fade}ms`);
+            el.dataset.state = "done";
+            el.setAttribute("aria-busy", "false");
+            setTimeout(() => el.remove(), fade);
+          }, hold)
+        )
+      );
+    };
     const canvas = h("canvas", { class: "bg" });
 
     // Rows follow each group's first appearance, so a slide joins its band wherever its code sits.
@@ -7633,6 +7672,7 @@
     if (EMBED) embedPlay();
     post({ t: "hello" }, true);
     requestAnimationFrame(frame);
+    dismissLoader();
     // tour(name) starts a config.tours entry at its first slide; tour(null) shows every slide again
     const tour = name => {
       const v = name == null ? null : viewFrom({ tour: name });
