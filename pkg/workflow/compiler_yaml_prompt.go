@@ -3,6 +3,7 @@ package workflow
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -79,7 +80,11 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 	// workflow has a workflow_dispatch trigger with item_number.
 	applyWorkflowDispatchFallbacks(expressionMappings, data.HasDispatchItemNumber)
 
-	allExpressionMappings, promptContent := c.generateUnifiedPromptCreationStepWithContent(yaml, builtinSections, userPromptChunks, expressionMappings, data)
+	activationNeeds := beforeActivationJobs
+	if preActivationJobCreated {
+		activationNeeds = slices.Concat(activationNeeds, []string{string(constants.PreActivationJobName)})
+	}
+	allExpressionMappings, promptContent := c.generateUnifiedPromptCreationStepWithContent(yaml, builtinSections, userPromptChunks, expressionMappings, data, activationNeeds...)
 
 	// Merge all known needs.* expressions for the substitution step.
 	knownNeedsExpressions := generateKnownNeedsExpressions(data, preActivationJobCreated)

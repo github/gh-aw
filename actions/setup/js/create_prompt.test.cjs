@@ -82,6 +82,44 @@ describe("create_prompt", () => {
     expect(core.setFailed.mock.calls).toEqual([["ERR_CONFIG: ERR_PARSE: Cannot decode AW system prompt features as JSON"]]);
   });
 
+  it("keeps Actions-resolved checkout facts separate from author placeholder substitution", async () => {
+    const root = path.join(tempDir, "gh-aw");
+    fs.mkdirSync(root);
+    fs.cpSync(path.join(__dirname, "../md"), path.join(root, "prompts"), { recursive: true });
+    const file = path.join(root, "aw-prompts/prompt.txt");
+    const marker = "__GH_AW_EXAMPLE__";
+    Object.assign(process.env, {
+      RUNNER_TEMP: tempDir,
+      GITHUB_WORKSPACE: tempDir,
+      GITHUB_REPOSITORY: "example/workflows",
+      GH_AW_PROMPT: file,
+      GH_AW_PROMPT_CONFIG: '{"items":[{"content_env":"GH_AW_PROMPT_CONTENT_0000"}]}',
+      GH_AW_PROMPT_CONTENT_0000: `Author value: ${marker}\n`,
+      GH_AW_SYSTEM_PROMPT_FEATURES: Buffer.from(JSON.stringify({ checkouts: [{ repository: null, path: null, fetch: [null], current: true }] })).toString("base64"),
+      GH_AW_SYSTEM_PROMPT_MODE: "eager",
+      GH_AW_SYSTEM_PROMPT_CHECKOUT_0_REPOSITORY: "example/content",
+      GH_AW_SYSTEM_PROMPT_CHECKOUT_0_PATH: `docs/${marker}`,
+      GH_AW_SYSTEM_PROMPT_CHECKOUT_0_FETCH_0: "release/*",
+    });
+    const read = fs.readFileSync;
+    const write = fs.writeFileSync;
+    const stat = fs.lstatSync;
+    const info = path.join(root, "aw_info.json");
+    fs.writeFileSync(info, "{}");
+    const stage = pathname => (pathname === "/tmp/gh-aw/aw_info.json" ? info : pathname);
+    vi.spyOn(fs, "readFileSync").mockImplementation((pathname, ...args) => read(stage(pathname), ...args));
+    vi.spyOn(fs, "writeFileSync").mockImplementation((pathname, ...args) => write(stage(pathname), ...args));
+    vi.spyOn(fs, "lstatSync").mockImplementation((pathname, ...args) => stat(stage(pathname), ...args));
+    await main(core);
+    await interpolatePrompt();
+    await substitutePlaceholders({ file, substitutions: { GH_AW_EXAMPLE: "resolved" } });
+    expect(core.setFailed).not.toHaveBeenCalled();
+    const prompt = fs.readFileSync(file, "utf8");
+    expect(prompt).toContain(`/docs/${marker}\` (fetch-depth=1; additional refs: \`release/*\`)`);
+    expect(prompt).toContain("Default GitHub operations to `example/content`");
+    expect(prompt).toContain("</system>\nAuthor value: resolved\n");
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
     process.env = originalEnv;

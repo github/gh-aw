@@ -2,11 +2,13 @@ package workflow
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 )
 
 const systemPromptFeature = "system-prompt"
@@ -72,7 +74,7 @@ func lazySystemPromptSupported(data *WorkflowData) bool {
 
 // Only project fields intended for the model. Execution configs may also contain
 // credentials, source code, or writable paths and must not be passed through.
-func (c *Compiler) systemPromptFeatures(data *WorkflowData) map[string]any {
+func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[string]any) map[string]any {
 	cliServers := getMCPCLIServerNames(data)
 	cliOnly := getMCPCLIExcludeFromAgentConfig(data)
 	var contentsRead bool
@@ -103,16 +105,6 @@ func (c *Compiler) systemPromptFeatures(data *WorkflowData) map[string]any {
 	if !data.BashDisabled {
 		features["mcp-cli"] = cliServers
 	}
-	var checkouts []map[string]any
-	for _, checkout := range data.CheckoutConfigs {
-		if checkout != nil {
-			checkouts = append(checkouts, map[string]any{
-				"repository": checkout.Repository, "path": checkout.Path, "multi": checkout.Multi,
-				"wiki": checkout.Wiki, "current": checkout.Current, "fetch-depth": checkout.FetchDepth,
-				"fetch": checkout.Fetch, "sparse": checkout.SparseCheckout != "",
-			})
-		}
-	}
 	features["checkouts"] = checkouts
 	var enclaves []*EnclaveRepository
 	for _, enclave := range data.Enclaves {
@@ -124,6 +116,75 @@ func (c *Compiler) systemPromptFeatures(data *WorkflowData) map[string]any {
 	maps.Copy(features, systemPromptMemoryFeatures(data))
 	features["safe-outputs"] = systemPromptSafeOutputs(data)
 	return features
+}
+
+func systemPromptCheckouts(data *WorkflowData, activationNeeds []string) ([]map[string]any, map[string]string) {
+	var checkouts []map[string]any
+	bindings := make(map[string]string)
+	environment := parseEnvYAMLSection(data.Env)
+	for _, checkout := range data.CheckoutConfigs {
+		if checkout == nil {
+			continue
+		}
+		project := func(field, value string) any {
+			if !hasExpressionMarker(value) {
+				return value
+			}
+			if systemPromptCheckoutExpressionAvailable(value, activationNeeds, environment) {
+				bindings[fmt.Sprintf("GH_AW_SYSTEM_PROMPT_CHECKOUT_%d_%s", len(checkouts), field)] = value
+				return nil // The renderer looks up only this checkout slot.
+			}
+			return false // No binding: not available in activation.
+		}
+		repository := any("")
+		if !checkout.Multi {
+			repository = project("REPOSITORY", checkout.Repository)
+		}
+		fetch := make([]any, 0, len(checkout.Fetch))
+		for index, ref := range checkout.Fetch {
+			fetch = append(fetch, project(fmt.Sprintf("FETCH_%d", index), ref))
+		}
+		checkouts = append(checkouts, map[string]any{
+			"repository": repository, "path": project("PATH", checkout.Path), "multi": checkout.Multi,
+			"wiki": checkout.Wiki, "current": checkout.Current, "fetch-depth": checkout.FetchDepth,
+			"fetch": fetch, "sparse": checkout.SparseCheckout != "",
+		})
+	}
+	return checkouts, bindings
+}
+
+// Values that only exist in the agent job cannot describe its checkout at
+// activation time. Never project credential contexts into the prompt.
+func systemPromptCheckoutExpressionAvailable(value string, activationNeeds []string, environment map[string]any) bool {
+	expressions, err := actionslanguageservice.ExtractExpressions(value)
+	if err != nil || len(expressions) == 0 {
+		return false
+	}
+	for _, span := range expressions {
+		expression, err := actionslanguageservice.ParseSyntax(strings.TrimSpace(span.Content))
+		if err != nil || expressionUsesCredentialReference(expression, false) {
+			return false
+		}
+		for _, reference := range actionslanguageservice.References(expression) {
+			switch strings.ToLower(reference[0]) {
+			case "github", "inputs", "vars":
+				if len(reference) < 2 {
+					return false
+				}
+			case "env":
+				if len(reference) != 2 || promptEnvironmentVariableUsesCredentials(environment, reference[1]) {
+					return false
+				}
+			case "needs":
+				if len(reference) < 3 || !slices.ContainsFunc(activationNeeds, func(job string) bool { return strings.EqualFold(job, reference[1]) }) {
+					return false
+				}
+			default:
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func systemPromptMemoryFeatures(data *WorkflowData) map[string]any {
@@ -185,6 +246,10 @@ func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
 	}
 	tools := make(map[string]any)
 	for name, builder := range handlerRegistry {
+		if name == "create_report_incomplete_issue" {
+			// This downstream handler is not registered as an agent-facing tool.
+			continue
+		}
 		if handler := builder(config); handler != nil {
 			tools[name] = handler["max"]
 		}
@@ -229,9 +294,12 @@ func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
 	}
 }
 
-func (c *Compiler) emitSystemPromptFeatures(yaml *strings.Builder, data *WorkflowData, mode string, featureJSON string) {
+func (c *Compiler) emitSystemPromptFeatures(yaml *strings.Builder, data *WorkflowData, mode string, featureJSON string, checkoutBindings map[string]string) {
 	writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MODE", mode)
 	writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_FEATURES", featureJSON)
+	for _, key := range slices.Sorted(maps.Keys(checkoutBindings)) {
+		writeYAMLEnv(yaml, "          ", key, checkoutBindings[key])
+	}
 	if lazySystemPromptSupported(data) {
 		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", "pi-bare-awf-docker")
 	}

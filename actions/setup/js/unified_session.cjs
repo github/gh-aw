@@ -1315,7 +1315,8 @@ async function main(options = {}) {
     graders: manifest.graders,
     customGraderIds: options.customGraderIds ?? manifest.customGraders,
     routingObservation: true,
-    resolvedSystemPromptMode: process.env.GH_AW_RESOLVED_SYSTEM_PROMPT_MODE,
+    // Leave artifact-based inference to offline collectors that omit this option.
+    resolvedSystemPromptMode: process.env.GH_AW_RESOLVED_SYSTEM_PROMPT_MODE ?? "",
   });
   await options.onSessionWritten?.(outputPath);
   const { publishUnifiedSessionSummary } = require("./unified_session_render.cjs");

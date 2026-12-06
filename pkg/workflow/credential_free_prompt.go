@@ -78,23 +78,26 @@ func validatePromptSecretBindings(data *WorkflowData, localImports string) error
 			continue
 		}
 		name := ref[1] //nolint:uncheckedsliceindex // The context and variable name are checked above.
-		credential := false
-		switch strings.ToUpper(name) {
-		case "GITHUB_TOKEN", "GH_TOKEN", "COPILOT_GITHUB_TOKEN", "GH_AW_GITHUB_TOKEN", "GH_AW_GITHUB_MCP_SERVER_TOKEN", "ACTIONS_RUNTIME_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN":
-			credential = true
-		}
-		for key, value := range env {
-			if strings.EqualFold(key, name) {
-				if text, ok := value.(string); ok {
-					credential = credential || promptValueUsesCredentials(text)
-				}
-			}
-		}
-		if credential {
+		if promptEnvironmentVariableUsesCredentials(env, name) {
 			return fmt.Errorf("prompt expression env.%s references a credential; prompt creation has no secrets available. Use a non-secret environment variable or pass credentials only to the step that needs them", name)
 		}
 	}
 	return nil
+}
+
+func promptEnvironmentVariableUsesCredentials(env map[string]any, name string) bool {
+	switch strings.ToUpper(name) {
+	case "GITHUB_TOKEN", "GH_TOKEN", "COPILOT_GITHUB_TOKEN", "GH_AW_GITHUB_TOKEN", "GH_AW_GITHUB_MCP_SERVER_TOKEN", "ACTIONS_RUNTIME_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN":
+		return true
+	}
+	for key, value := range env {
+		if strings.EqualFold(key, name) {
+			if text, ok := value.(string); ok && promptValueUsesCredentials(text) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func configureCredentialFreePromptAction(step *WorkflowStep) error {

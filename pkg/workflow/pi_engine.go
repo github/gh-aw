@@ -570,7 +570,7 @@ func (e *PiEngine) buildPiCommand(workflowData *WorkflowData, commandName string
 		systemPromptPath := "/tmp/gh-aw/aw-prompts/system.txt"
 		systemPromptSetup := ""
 		if systemPromptMode(workflowData) != "" && lazySystemPromptSupported(workflowData) {
-			systemPromptSetup = `if [ "$GH_AW_SYSTEM_PROMPT_MODE" = lazy ]; then export GH_AW_PI_SYSTEM_PROMPT="${RUNNER_TEMP}/gh-aw/trusted-system-prompt/system-prompt.md"; fi; `
+			systemPromptSetup = `if [ "$GH_AW_SYSTEM_PROMPT_MODE" = lazy ]; then export GH_AW_PI_SYSTEM_PROMPT="${RUNNER_TEMP}/gh-aw/trusted-system-prompt/system-prompt.md"; fi && `
 			systemPromptPath = `"$GH_AW_PI_SYSTEM_PROMPT"`
 		}
 		piCommand = fmt.Sprintf(
@@ -582,7 +582,7 @@ func (e *PiEngine) buildPiCommand(workflowData *WorkflowData, commandName string
 	}
 	piRuntimeCommand := fmt.Sprintf(`%s "%s/pi_runtime.cjs"`, nodeRuntimeResolutionCommand, SetupActionDestinationShell)
 	if systemPromptMode(workflowData) != "" && lazySystemPromptSupported(workflowData) {
-		piRuntimeCommand = `case "${GH_AW_SYSTEM_PROMPT_MODE:-}" in eager|lazy) ;; *) printf '%s\n' 'Missing validated system prompt mode in sandbox' >&2; exit 1;; esac; ` + piRuntimeCommand
+		piRuntimeCommand = `case "${GH_AW_SYSTEM_PROMPT_MODE:-}" in eager|lazy) ;; *) printf '%s\n' 'Missing validated system prompt mode in sandbox' >&2; exit 1;; esac && ( ` + piRuntimeCommand + ` )`
 	}
 	if piModelsJSONSetup != "" {
 		piCommand = piModelsJSONSetup + piRuntimeCommand + " && " + piCommand

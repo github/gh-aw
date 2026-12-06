@@ -78,7 +78,7 @@ function assertReadOnlyMount(directory, mountInfo) {
   const mounts = mountInfo
     .trim()
     .split("\n")
-    .map(line => line.split(" "));
+    .map(line => line.split(" ").map(field => field.replace(/\\(040|011|012|134)/g, (_, octal) => String.fromCharCode(parseInt(octal, 8)))));
   const matches = mounts.filter(fields => fields.length > 6 && inside(fields[4], directory)).sort((a, b) => b[4].length - a[4].length);
   const binding = matches[0];
   if (
@@ -90,8 +90,9 @@ function assertReadOnlyMount(directory, mountInfo) {
   ) {
     throw new Error("Lazy system prompts require the runner AW directory to be mounted read-only without nested mounts");
   }
-  // The same backing subtree must not be reachable through any writable bind.
-  if (mounts.some(fields => fields !== binding && fields[2] === binding[2] && fields[5]?.split(",").includes("rw") && (inside(fields[3], binding[3]) || inside(binding[3], fields[3])))) {
+  // Check the bundle's backing subtree, not writable siblings of the bundle.
+  const backingDirectory = path.join(binding[3], path.relative(binding[4], directory));
+  if (mounts.some(fields => fields !== binding && fields[2] === binding[2] && fields[5]?.split(",").includes("rw") && (inside(fields[3], backingDirectory) || inside(backingDirectory, fields[3])))) {
     throw new Error("Lazy system prompt storage has a writable mount alias");
   }
 }

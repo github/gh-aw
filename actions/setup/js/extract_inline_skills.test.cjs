@@ -270,6 +270,12 @@ describe("writeInlineSkills", () => {
     expect(written).not.toContain("description");
   });
 
+  it("writes an aw-prefixed inline skill when the system prompt feature is omitted", () => {
+    const content = ["Main.", "", skillMarker("aw-report"), "Report."].join("\n");
+    expect(writeInlineSkills(content, tmpDir)).toBe("Main.");
+    expect(fs.readFileSync(path.join(tmpDir, ".github", "skills", "aw-report", "SKILL.md"), "utf8")).toBe("Report.\n");
+  });
+
   it("writes Codex skills as discoverable SKILL.md files", () => {
     const content = "# Workflow\n\nMain prompt.\n\n" + skillMarker("helper") + "\n---\ndescription: A helper skill\n---\nYou are a helper.";
     const result = writeInlineSkills(content, tmpDir, tmpDir, "codex");

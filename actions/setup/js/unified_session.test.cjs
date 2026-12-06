@@ -1308,11 +1308,22 @@ describe("Unified conclusion session", () => {
     expect(events.filter(event => event.type === "grader.result")).toHaveLength(1);
   });
 
-  it.each(["eager", "lazy", ""])("uses the conclusion's validated activation mode (%j) rather than a runtime artifact claim", mode => {
-    write("runtime/aw_info.json", { run_id: 123, systemPromptMode: "lazy", system_prompt_mode: "lazy" });
-    const { events } = collectUnifiedSession({ rootDir: root, resolvedSystemPromptMode: mode });
-    expect(events.find(event => event.type === "workflow.info").data.systemPromptMode).toBe(mode || undefined);
-    expect(collectUnifiedSession({ rootDir: root }).events.find(event => event.type === "workflow.info").data.systemPromptMode).toBe("lazy");
+  it.each([undefined, "", "eager", "lazy"])("publishes only the trusted activation mode (%j) in live conclusion", async mode => {
+    if (mode === undefined) delete process.env.GH_AW_RESOLVED_SYSTEM_PROMPT_MODE;
+    else process.env.GH_AW_RESOLVED_SYSTEM_PROMPT_MODE = mode;
+    const recordedMode = mode === "lazy" ? "eager" : "lazy";
+    write("runtime/aw_info.json", { run_id: 123, systemPromptMode: recordedMode, system_prompt_mode: recordedMode });
+
+    const offline = collectUnifiedSession({ rootDir: root }).events;
+    expect(offline.find(event => event.type === "workflow.info").data.systemPromptMode).toBe(recordedMode);
+
+    global.core.summary = { addDetails: vi.fn(), write: vi.fn().mockResolvedValue(undefined) };
+    process.env.GITHUB_STEP_SUMMARY = path.join(root, "step-summary.md");
+    await main({ rootDir: root, jobDurations: {}, graders: [] });
+    const published = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
+    const info = published.find(event => event.type === "workflow.info").data;
+    if (mode) expect(info.systemPromptMode).toBe(mode);
+    else expect(info).not.toHaveProperty("systemPromptMode");
   });
 
   it.each(["aw_info.json", "activation/aw_info.json", "runtime/aw_info.json"])("reconciles reused successful activation from %s at the live conclusion boundary, not offline replay", async metadataPath => {

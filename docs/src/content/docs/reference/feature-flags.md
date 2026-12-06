@@ -57,9 +57,9 @@ Use a new output directory. Inspect `eager/system-prompt.md`, `lazy/system-promp
 | Fixture | Eager tokens | Lazy routing + discovery tokens | Initial reduction | Routing words |
 | --- | ---: | ---: | ---: | ---: |
 | Minimal | 829 | 162 | 80.5% | 52 |
-| Feature-rich | 4,685 | 622 | 86.7% | 169 |
+| Feature-rich | 4,766 | 644 | 86.5% | 177 |
 
-Across seven fixtures, the renderer estimates 18,832 eager tokens and 2,592 lazy tokens (86.2% less initial context). These estimates use four characters per token and relative paths and metadata for skill discovery, not actual Pi serialization. They exclude tool schemas, user content, and engine defaults. Loading XPIA alone brings the minimal fixture to an estimated 860 tokens, above its eager baseline.
+Across seven fixtures, the renderer estimates 19,169 eager tokens and 2,614 lazy tokens (86.4% less initial context). These estimates use four characters per token and relative paths and metadata for skill discovery, not actual Pi serialization. They exclude tool schemas, user content, and engine defaults. Loading XPIA alone brings the minimal fixture to an estimated 860 tokens, above its eager baseline.
 
 Offline simulations at `dc5c9f12b39` scored 21 matched task pairs per model:
 
@@ -73,7 +73,7 @@ Offline simulations at `dc5c9f12b39` scored 21 matched task pairs per model:
 
 Haiku's lazy responses missed the native comment tool name, the fully resolved comment-memory path, and the runner scratch path. The current prompts make those cues explicit and have not been rerun with models. Scores are descriptive: there was one response per model, mode, and task; prompt delivery and verification varied across slices. The simulations did not exercise native Pi discovery or AWF isolation.
 
-To evaluate deployed cohorts, group Unified Agentic Session (UAS) records by `workflow.info.data.systemPromptMode` and match workflow revision, engine, model, and task. Compare provider-reported input, output and cached token counts alongside latency, cost, completion, grader results and safe-output correctness. Assess skill discovery and XPIA behavior separately; attribute AW-only overhead from captured prompts and inventory as an estimate unless the engine reports it directly. CAO consumers can use the same UAS field. Live AWF isolation and production reliability and token savings have not been established by the offline comparison.
+To evaluate deployed cohorts, group Unified Agentic Session (UAS) records by `workflow.info.data.systemPromptMode` and match workflow revision, engine, model, and task. Live conclusion records include the field only when activation reports a valid mode; offline collection can infer it from artifact metadata. Compare provider-reported input, output and cached token counts alongside latency, cost, completion, grader results and safe-output correctness. Assess skill discovery and XPIA behavior separately; attribute AW-only overhead from captured prompts and inventory as an estimate unless the engine reports it directly. CAO consumers can use the same UAS field. Live AWF isolation and production reliability and token savings have not been established by the offline comparison.
 
 See the [Agent Skills specification](https://agentskills.io/specification) and [Freehand: The Bitter Lesson Comes to Agent Harnesses](https://arxiv.org/abs/2612.02442).
 

@@ -326,7 +326,7 @@ func (c *Compiler) generateUnifiedPromptCreationStep(yaml *strings.Builder, buil
 	return mappings
 }
 
-func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Builder, builtinSections []PromptSection, userPromptChunks []string, expressionMappings []*ExpressionMapping, data *WorkflowData) ([]*ExpressionMapping, map[string]string) { //nolint:largefunc // Existing prompt generation preserves emitted YAML ordering.
+func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Builder, builtinSections []PromptSection, userPromptChunks []string, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) ([]*ExpressionMapping, map[string]string) { //nolint:largefunc // Existing prompt generation preserves emitted YAML ordering.
 	unifiedPromptLog.Print("Generating unified prompt creation step")
 	unifiedPromptLog.Printf("Built-in sections: %d, User prompt chunks: %d", len(builtinSections), len(userPromptChunks))
 
@@ -493,11 +493,12 @@ func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Bu
 	}
 	writeYAMLEnv(yaml, "          ", "GH_AW_PROMPT_CONFIG", string(configJSON))
 	if mode := systemPromptMode(data); mode != "" {
-		features, err := json.Marshal(c.systemPromptFeatures(data))
+		checkouts, bindings := systemPromptCheckouts(data, activationNeeds)
+		features, err := json.Marshal(c.systemPromptFeatures(data, checkouts))
 		if err != nil {
 			panic(fmt.Sprintf("BUG: cannot encode system prompt features: %v", err))
 		}
-		c.emitSystemPromptFeatures(yaml, data, mode, base64.StdEncoding.EncodeToString(features))
+		c.emitSystemPromptFeatures(yaml, data, mode, base64.StdEncoding.EncodeToString(features), bindings)
 	}
 
 	// Add all environment variables in sorted order for consistency

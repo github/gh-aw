@@ -564,9 +564,19 @@ describe("interpolate_prompt", () => {
           fs.mkdirSync(workflows, { recursive: true });
           fs.writeFileSync(path.join(workflows, "fragment.md"), `## ${kind}: \`helper\`\nReplacement body.\n`);
           fs.writeFileSync(promptPath, "{{#runtime-import fragment.md}}\n");
-          await main({ artifactRoot });
+          await main({ artifactRoot, systemPromptOptIn: true });
           expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining(`Lazy system prompts do not yet support inline ${kind}s`));
           expect(fs.existsSync(artifactRoot)).toBe(false);
+        }),
+        it("does not opt into reserved inline skill names from an inherited environment value", async () => {
+          const artifactRoot = path.join(tmpDir, "artifacts");
+          process.env.GH_AW_SYSTEM_PROMPT_MODE = "lazy";
+          fs.writeFileSync(promptPath, "Task.\n\n## skill: `aw-report`\nReport.\n");
+
+          await main({ artifactRoot });
+
+          expect(core.setFailed).not.toHaveBeenCalled();
+          expect(fs.readFileSync(path.join(artifactRoot, ".github", "skills", "aw-report", "SKILL.md"), "utf8")).toBe("Report.\n");
         }),
         it("should write prompt-import-tree.json with version and empty children when no imports", async () => {
           const templateContent = "Hello World";
