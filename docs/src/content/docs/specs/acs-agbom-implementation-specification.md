@@ -4,9 +4,9 @@ spec: true
 description: Draft GH-AW profile for exporting and consuming audited run inventories in native OWASP ACS Inspect AgBOM format.
 sidebar:
   order: 1372
-version: "0.1.0"
+version: "0.2.0"
 status: Draft
-publication_date: "2026-12-05"
+publication_date: "2026-12-06"
 editors:
   - name: GitHub Agentic Workflows Team
     organization: GitHub
@@ -14,9 +14,9 @@ editors:
 
 # ACS AgBOM Implementation Specification
 
-**Version**: 0.1.0<br>
+**Version**: 0.2.0<br>
 **Status**: Working Draft<br>
-**Draft date**: 2026-12-05<br>
+**Draft date**: 2026-12-06<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
 **Latest version**: This document
 
@@ -295,6 +295,10 @@ An embedded checkpoint detects changed bytes relative to the embedded digest. An
 A small [TLA+](https://lamport.azurewebsites.net/tla/tla.html) model can check publish ordering, especially if the exporter adds coordination for concurrent readers or writers. Start with a possible stale AgBOM, no current verdict, and no seal. Model clearing stale output, accepting original evidence (`valid`, `absent`, `invalid`, or `no-file`), binding or omitting the companion, sealing, and publishing. Suggested invariants are `InvalidNeverPublishes` (§3.2), `VerifiedReferencesOriginal` (§3.2), `CompanionReferenceRequiresBinding` (§4.2 and §7), and `SealFollowsProjection` (§6). A minimal TLC configuration can use one run, two attempts, a stale or absent initial output, and each evidence verdict and binding outcome. This is a model suggestion, not an ACS protocol model or a completed model-checking result.
 
 ## 11. Change log
+
+### Version 0.2.0 (Working Draft)
+
+- **Added**: T-AGB-010, offline conformance checks against the pinned ACS Go JCS vectors and ECMAScript number corpus; clarified that this coverage does not establish ACS protocol conformance.
 
 ### Version 0.1.0 (Working Draft)
 
