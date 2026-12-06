@@ -7,7 +7,7 @@ const { isSessionEvent, isNestedSessionEvent } = require("./agent_session.cjs");
 const { hasCopilotConversation, deduplicateCopilotFallback, normalizeCopilotSession } = require("./copilot_session.cjs");
 const { collectAddMaskedValues, serializeSessionArtifact, writeSessionArtifact, removeFailedSessionArtifacts } = require("./session_artifact.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { normalizeUnifiedSessionEvent, normalizeModelInventoryData, evalResultRunId, azureBrokerEvent } = require("./unified_session_payload.cjs");
+const { normalizeUnifiedSessionEvent, normalizeModelInventoryData, normalizeMCPInventory, evalResultRunId, azureBrokerEvent } = require("./unified_session_payload.cjs");
 const { ERR_SYSTEM, ERR_VALIDATION, ERR_PARSE } = require("./error_codes.cjs");
 const { collectAgentExecution, parseAgentExitCode, validateAgentExitCode, isAgentExecutionEvent, hasCopilotModelCatalogRecovery } = require("./agent_execution.cjs");
 const { normalizeEngineLogEntries, normalizeEngineSessionEvents, parseEngineLog } = require("./engine_log_parser.cjs");
@@ -523,6 +523,16 @@ function collectUnifiedSession({
       if (!currentRunId || !currentRunAttempt || record?.runId !== String(currentRunId) || record?.runAttempt !== String(currentRunAttempt)) continue;
       const { data } = normalizeUnifiedSessionEvent({ type: "runtime.container", data: record }, "agent");
       if (data.component === "mcp-gateway" && data.imageId) sources.push({ component: "runtime", phase: "agent", path: path.relative(rootDir, containerEvidence), events: [{ type: "runtime.container", data }] });
+    }
+  }
+  const mcpInventory = choose(["mcp-logs/runtime-inventory.json", "agent/mcp-logs/runtime-inventory.json"]);
+  if (mcpInventory) {
+    const record = records(mcpInventory)[0];
+    const data = record?.type === "mcp.inventory" ? normalizeMCPInventory(record.data) : undefined;
+    if (data && currentRunId && currentRunAttempt && data.runId === String(currentRunId) && data.runAttempt === String(currentRunAttempt)) {
+      sources.push({ component: "mcp", phase: "agent", path: path.relative(rootDir, mcpInventory), events: [{ type: "mcp.inventory", data: { ...data } }] });
+    } else {
+      report(mcpInventory, "invalid_mcp_inventory", undefined);
     }
   }
   const durableFile = choose(["agent/durable-session.jsonl", "usage/agent/durable-session.jsonl"]);

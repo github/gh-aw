@@ -37,6 +37,8 @@ const os = require("os");
 const path = require("path");
 const { renderLogToStdout } = require("./render_log_to_stdout.cjs");
 const { lstatGuard, writeGuardedFile } = require("./symlink_guard.cjs");
+const { normalizeMCPInventory } = require("./unified_session_payload.cjs");
+const { writeSessionArtifact } = require("./session_artifact.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_SAFE_OUTPUTS_GATEWAY_CONFIG } = require("./error_codes.cjs");
 const { getSetupTimeoutMs } = require("./child_process_timeouts.cjs");
@@ -272,7 +274,7 @@ function resolveGatewayHealthRetryConfig(env = process.env) {
  * @param {string | undefined} agentId
  * @param {ReturnType<typeof resolveGatewayHealthRetryConfig>} retryConfig
  * @param {number} [startupStartMs]
- * @returns {Promise<void>}
+ * @returns {Promise<Awaited<ReturnType<typeof fetchMCPToolsResult>> | undefined>}
  */
 async function waitForSafeOutputsReadiness(config, gatewayPort, agentId, retryConfig, startupStartMs = nowMs()) {
   const servers = config.mcpServers;
@@ -293,6 +295,7 @@ async function waitForSafeOutputsReadiness(config, gatewayPort, agentId, retryCo
   let permanentFailure = false;
   let insufficientBudget = false;
   let lastProbe = "shared startup deadline exceeded";
+  let registered;
   core.info("Waiting for MCP gateway safeoutputs tool registration...");
   try {
     await retryGatewayStartup(
@@ -319,6 +322,7 @@ async function waitForSafeOutputsReadiness(config, gatewayPort, agentId, retryCo
           throw codedError("safeoutputs tools/list has no registered tools");
         }
         if (nowMs() < deadline) {
+          registered = result;
           core.info(`MCP gateway safeoutputs is ready with ${result.tools.length} tool(s) after ${attempts} attempt(s)`);
         }
       },
@@ -341,6 +345,43 @@ async function waitForSafeOutputsReadiness(config, gatewayPort, agentId, retryCo
       { nonRetryable: permanentFailure }
     );
     throw readinessError;
+  }
+  return registered;
+}
+
+/**
+ * @param {Record<string, unknown>} config
+ * @param {string | undefined} port
+ * @param {string | undefined} agentId
+ * @param {string} logDir
+ * @param {Awaited<ReturnType<typeof fetchMCPToolsResult>> | undefined} safeOutputs
+ */
+async function recordGatewayInventory(config, port, agentId, logDir, safeOutputs) {
+  const runId = process.env.GITHUB_RUN_ID || "";
+  const runAttempt = process.env.GITHUB_RUN_ATTEMPT || "";
+  if (!/^[1-9]\d*$/.test(runId) || !/^[1-9]\d*$/.test(runAttempt) || !port || !/^\d+$/.test(port) || !agentId) return;
+  if (!config.mcpServers || typeof config.mcpServers !== "object") return;
+  const names = Object.keys(config.mcpServers)
+    .filter(name => /^[A-Za-z0-9_-]{1,100}$/.test(name))
+    .sort();
+  const safeServer = ["safeoutputs", "safe-outputs"].find(name => names.includes(name));
+  try {
+    const servers = await Promise.all(
+      names.map(async name => {
+        const endpoint = `http://localhost:${port}/mcp/${name}`;
+        const result = name === safeServer && safeOutputs ? safeOutputs : await fetchMCPToolsResult(endpoint, agentId, core, 1000);
+        return {
+          name,
+          availability: result.emptyWasSuccessful ? "available" : "unavailable",
+          ...(result.emptyWasSuccessful ? { version: result.version, endpoint: `urn:gh-aw:mcp-gateway:${name}`, toolListComplete: result.complete === true, tools: result.tools.map(tool => tool?.name) } : {}),
+        };
+      })
+    );
+    const evidence = normalizeMCPInventory({ runId, runAttempt, servers });
+    if (!evidence) throw new Error(`${ERR_SYSTEM}: Invalid MCP inventory`);
+    writeSessionArtifact(path.join(logDir, "runtime-inventory.json"), [{ type: "mcp.inventory", data: { ...evidence } }]);
+  } catch {
+    core.warning("Gateway tool availability evidence is unavailable");
   }
 }
 
@@ -1322,14 +1363,16 @@ async function main() {
     if (succeeded) {
       printTiming(healthCheckStart, "Health check wait");
       const safeOutputsReadinessStart = nowMs();
+      let safeOutputs;
       try {
-        await waitForSafeOutputsReadiness(configObj, gatewayPort, agentId, healthRetryConfig, gatewayStartupStartedAt);
+        safeOutputs = await waitForSafeOutputsReadiness(configObj, gatewayPort, agentId, healthRetryConfig, gatewayStartupStartedAt);
       } finally {
         printTiming(safeOutputsReadinessStart, "Safe outputs readiness wait");
       }
       core.info("Gateway is ready!");
       writeGatewayStartupMarker(gatewayStartupMarker);
       recordGatewayContainerEvidence(logDir);
+      await recordGatewayInventory(configObj, gatewayPort, agentId, logDir, safeOutputs);
     } else {
       core.error("");
       core.error("ERROR: Gateway failed to become ready");

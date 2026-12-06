@@ -96,7 +96,7 @@ information (PS.2.1), component provenance (PS.3.2), and component maintenance
 | Inventory | Command and output | Evidence |
 |---|---|---|
 | Workflow SBOM | [`gh aw compile --sbom`](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories) writes `<workflow>.lock.cdx.json` beside the lock file. | Declared actions, containers, runtimes, compiler, engines, models, imports, skills, plugins, and MCP servers where available. Deterministic output binds the exact lock-file SHA-256 and workflow body hash; validation detects stale companions. |
-| Operational BOM (OBOM) | A full single-run [`gh aw audit RUN_ID`](/gh-aw/reference/audit/#cyclonedx-operational-inventories) writes `run.obom.cdx.json` in the audit output directory. | Recorded engine versions, container digests, inference endpoints, model aliases, and execution-environment details. A CycloneDX BOM-Link connects it to the historical workflow SBOM when the executed revision can be recovered. |
+| Operational BOM (OBOM) | A full single-run [`gh aw audit RUN_ID`](/gh-aw/reference/audit/#operational-inventories) writes `run.obom.agbom.json` in the audit output directory. | Native ACS AgBOM runtime inventory, usage, and UAS checkpoint integrity. The execution extension references the historical CycloneDX workflow SBOM when recoverable. |
 
 Default compilation does not emit a workflow SBOM. Full single-run audits emit
 an OBOM, including when reusing a cached report; job- and step-only audits do not

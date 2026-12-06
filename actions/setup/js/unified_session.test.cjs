@@ -35,6 +35,36 @@ describe("Unified conclusion session", () => {
     originalCore = global.core;
     global.core = { info: vi.fn(), warning: vi.fn() };
   });
+
+  it("collects only matching-run gateway availability without tool definitions or secrets", () => {
+    const file = path.join(root, "mcp-logs", "runtime-inventory.json");
+    fs.mkdirSync(path.dirname(file));
+    const data = {
+      runId: "123",
+      runAttempt: "2",
+      servers: [
+        { name: "github", availability: "available", version: "1", endpoint: "urn:gh-aw:mcp-gateway:github", toolListComplete: true, tools: ["unused"], authorization: "private-token" },
+        { name: "offline", availability: "unavailable", endpoint: "https://example.invalid/?token=private-token" },
+      ],
+    };
+    fs.writeFileSync(file, JSON.stringify({ type: "mcp.inventory", data }));
+    let events = collectUnifiedSession({ rootDir: root }).events;
+    expect(events.find(event => event.type === "mcp.inventory")).toMatchObject({
+      data: {
+        runId: "123",
+        runAttempt: "2",
+        servers: [
+          { name: "github", availability: "available", version: "1", endpoint: "urn:gh-aw:mcp-gateway:github", toolListComplete: true, tools: ["unused"] },
+          { name: "offline", availability: "unavailable" },
+        ],
+      },
+      provenance: { component: "mcp", phase: "agent", path: "mcp-logs/runtime-inventory.json" },
+    });
+    expect(JSON.stringify(events)).not.toContain("private-token");
+    fs.writeFileSync(file, JSON.stringify({ type: "mcp.inventory", data: { ...data, runAttempt: "1" } }));
+    events = collectUnifiedSession({ rootDir: root, warn: vi.fn() }).events;
+    expect(events.some(event => event.type === "mcp.inventory")).toBe(false);
+  });
   afterEach(() => {
     restoreModels?.();
     restoreModels = undefined;
@@ -59,7 +89,7 @@ describe("Unified conclusion session", () => {
     const activity = writeUnifiedSession({ rootDir: root, engine, graders: [], warn() {} });
     const content = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"));
     const published = content.toString("utf8").trimEnd().split("\n").map(JSON.parse);
-    expect(inspectSessionCheckpoint(content)).toEqual({ status: "valid" });
+    expect(inspectSessionCheckpoint(content).status).toBe("valid");
     expect(published.slice(0, -1)).toEqual(activity);
     expect(published.at(-2).type).toBe("grader.result");
     expect(published.at(-1)).toMatchObject({ type: "session.checkpoint", data: { eventCount: activity.length } });

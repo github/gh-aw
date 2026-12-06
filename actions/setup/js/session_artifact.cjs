@@ -66,7 +66,7 @@ function serializeSessionArtifact(events, maskedValues = [], options = {}) {
 /**
  * Inspect original uncompressed bytes, not parsed/reserialized events.
  * @param {string | Buffer} content
- * @returns {{status: "absent" | "valid" | "invalid", reason?: string}}
+ * @returns {{status: "absent"} | {status: "invalid", reason: string} | {status: "valid", checkpoint: {algorithm: "sha256", digest: string, eventCount: number, version: 1}}}
  */
 function inspectSessionCheckpoint(content) {
   const bytes = typeof content === "string" ? Buffer.from(content, "utf8") : content;
@@ -132,7 +132,7 @@ function inspectSessionCheckpoint(content) {
   if (data.eventCount !== count) return invalid("Session checkpoint event count mismatch");
   const digest = createHash("sha256").update(bytes.subarray(0, checkpointStart)).digest("hex");
   if (digest !== data.digest) return invalid("Session checkpoint digest mismatch");
-  return { status: "valid" };
+  return { status: "valid", checkpoint: { algorithm: "sha256", digest, eventCount: count, version: 1 } };
 }
 
 const sessionPayloadFields = new Map([

@@ -17,7 +17,7 @@ class UnrecognizedSessionError extends Error {
   }
 }
 
-/** @param {string} inputPath @returns {Buffer} */
+/** @param {string | number} inputPath @returns {Buffer} */
 function readSessionInput(inputPath) {
   try {
     return fs.readFileSync(inputPath);
@@ -34,6 +34,9 @@ function readSessionInput(inputPath) {
  */
 function sessionCLI(args) {
   const [mode, inputPath, engine, customParser] = args;
+  if (mode === "inspect-checkpoint") {
+    return JSON.stringify(inspectSessionCheckpoint(readSessionInput(0)));
+  }
   if (!inputPath) throw new Error("A session input path is required");
   if (mode === "reconstruct") {
     const { events, maskedValues } = collectUnifiedSession({

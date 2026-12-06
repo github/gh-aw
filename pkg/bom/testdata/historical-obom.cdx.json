@@ -1,0 +1,16 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:12345678-1234-5234-8234-123456789abc",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "workflow-run-42",
+      "bom-ref": "historical-root",
+      "properties": [{ "name": "gh-aw:kind", "value": "obom" }]
+    },
+    "properties": [{ "name": "gh-aw:inventory-completeness", "value": "incomplete" }]
+  },
+  "dependencies": [{ "ref": "historical-root", "dependsOn": [] }]
+}
