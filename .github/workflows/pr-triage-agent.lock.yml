@@ -1499,6 +1499,7 @@ jobs:
         id: mount-mcp-clis
         continue-on-error: true
         env:
+          GH_AW_MCP_CLI_MOUNT_SERVERS: '["github","safeoutputs"]'
           MCP_GATEWAY_AGENT_ID: ${{ steps.start-mcp-gateway.outputs.gateway-agent-id }}
           MCP_GATEWAY_DOMAIN: ${{ steps.start-mcp-gateway.outputs.gateway-domain }}
           MCP_GATEWAY_PORT: ${{ steps.start-mcp-gateway.outputs.gateway-port }}
