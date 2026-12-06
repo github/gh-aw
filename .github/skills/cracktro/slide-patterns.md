@@ -140,7 +140,12 @@ onNext() { if (!t0 || done) return false; t0 = Math.min(t0, now - (START + DUR) 
 
 - **Timeline:** `aw.history({ events, width, height, onEvent, onProgress })` (runtime) lays dated events on a horizontally scrolling rail with month and year ticks, alternating cards, a big flipping month date and compressed gaps; wire `enter: d => hist.reset(d)`, `tick`, `onNext: () => hist.next()`, `onPrev`, `onKey: e => hist.key(e)` (A plays, `.` finishes; P, Home and End stay deck keys); `big: true` marks announcements (`#road-to-ga`).
 - **Activity grid:** `aw.activity({ start, counts, caption, unit })` (runtime) draws a GitHub Insights-style contribution card, one square per day in quartile greens with a running total; drive it from the timeline with `onProgress: (u, date) => act.show(date)` so squares fill and the newest glow as the date moves (`#road-to-ga`, measured commits per day).
-- **Crew:** `aw.crew({ groups: [{ name, color, members: [{ login, mascot, role, engine, weight }] }] })` draws grouped bubble clusters with spring physics and pointer repulsion; people resolve through `aw.who`, so the layout's `people` mode decides mascots or GitHub avatars (`#the-crew`).
+- **Crew (teams):** `aw.crew({ groups: [{ name, color, host, hostLabel, members: [{ login, mascot, role, engine, weight, colors }] }], layout, stack, legend })` draws teams as floating bubbles with spring physics and pointer repulsion; people resolve through `aw.who`, so the layout's `people` mode decides mascots or GitHub avatars (`#the-crew`).
+  - Clusters (default `layout: "clusters"`): one tinted box per group, name in the group colour and a member count pill; `weight` sizes bubbles. `stack: true` stacks consecutive one-member groups two per column to save width.
+  - Rows (`layout: "rows"`): one labelled row per group (tag, count, host) with members spread in a gentle zigzag, e.g. an established crew above its newcomers.
+  - Hosts: a group's `host` (an `aw.who` person or engine) shows as a chip under its name, labelled `hostLabel` (default "Hosted by"), for a lead, sponsor or owning org.
+  - Rings: each bubble spins a glowing comet ring in its group colour; a member's `colors` (up to 8) splits it into a multi-hue ring, keyed by `legend: [{ label, color }]` (top right), e.g. which repositories a person contributes to.
+  - Motion: boxes, tags and bubbles pop in staggered when the slide becomes active; reduced motion keeps everything still. Call `reset()` in `enter` and `tick(t)` in `tick`. Long group names ellipsize in narrow boxes.
 - **Rules:** a timeline of measured dates needs a `content-rules.md` Exception and a refresh plan; a crew slide is illustrative unless its sizes are measured.
 
 ### Side-by-side race / strike-out

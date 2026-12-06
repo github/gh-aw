@@ -684,8 +684,25 @@ declare namespace CracktroDeck {
     colors?: readonly string[];
   }
 
+  interface AwCrewGroup {
+    name: string;
+    /** Box (or row tag) and default ring colour (default #4493f8). */
+    color?: string;
+    members: readonly AwCrewMember[];
+    /** The group's lead, drawn as a chip under the group name (resolved through `aw.who`). */
+    host?: AwWho;
+    /** Caption above the host's label (default "Hosted by"). */
+    hostLabel?: string;
+  }
+
   interface AwCrewOptions {
-    groups: readonly { name: string; color?: string; members: readonly AwCrewMember[] }[];
+    groups: readonly AwCrewGroup[];
+    /** `clusters` (default): one tinted box per group, side by side; `rows`: one labelled row per group, top to bottom. */
+    layout?: "clusters" | "rows";
+    /** Clusters: consecutive one-person groups share a column, stacked (default false). */
+    stack?: boolean;
+    /** Key for member ring colours, drawn above the top right corner. */
+    legend?: readonly { label: string; color: string }[];
     /** Size of the visual (default 1680x620), gap between group boxes (36) and the largest cell (210). */
     width?: number;
     height?: number;

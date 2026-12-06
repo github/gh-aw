@@ -823,55 +823,120 @@
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   };
-  // Crew: people (and engine agents) as floating bubbles grouped in labelled boxes. Bubbles spring to their home cell
-  // with a slow wobble, push apart and dodge the pointer; with reduced motion they sit still. Sizes follow `weight`,
-  // rings `colors` (a conic ring of several hues) or the group colour. People resolve through aw.who.
+  // Crew (teams): people (and engine agents) as floating bubbles grouped in labelled, tinted boxes, or in labelled rows
+  // (`layout: "rows"`). Bubbles pop in staggered, spring to their home cell with a slow wobble, push apart and dodge
+  // the pointer; with reduced motion they sit still. Sizes follow `weight`, spinning rings `colors` (a conic ring of
+  // several hues, keyed by `legend`) or the group colour. A group may name a `host` (lead) shown as a chip in its
+  // header; with `stack`, consecutive one-person groups share a column. People resolve through aw.who.
   /** @param {CracktroDeck.AwCrewOptions} o @returns {CracktroDeck.AwVisual} */
   const awCrew = o => {
-    const { groups, width = 1680, height = 620, gap = 36, cell: maxCell = 210, seed = 0x63726577 } = o;
+    const { groups, width = 1680, height = 620, gap = 36, cell: maxCell = 210, seed = 0x63726577, layout = "clusters", stack = false, legend } = o;
+    if (!groups.length) throw new Error("CracktroDeck.aw.crew: no groups");
+    const rowsLayout = layout === "rows";
     const PAD = 22,
-      HEAD = 54,
-      LAB = 58;
+      BOXGAP = 20,
+      LAB = 58,
+      TAG = 240;
+    const heads = groups.map(g => (g.host && !rowsLayout ? 112 : 54));
     const cols = groups.map(g => Math.max(1, Math.min(4, Math.ceil(g.members.length / 2))));
     const rows = groups.map((g, i) => Math.ceil(g.members.length / cols[i]));
-    const totalCols = cols.reduce((a, b) => a + b, 0);
-    const maxRows = Math.max(...rows);
-    const cell = Math.min(maxCell, (width - gap * (groups.length - 1) - 2 * PAD * groups.length) / totalCols, (height - HEAD - PAD) / maxRows - LAB);
+    /** @type {{ gi: number[], cols: number }[]} */
+    const columns = [];
+    groups.forEach((g, gi) => {
+      const prev = columns[columns.length - 1];
+      const solo = stack && g.members.length === 1;
+      if (solo && prev && prev.cols === 1 && prev.gi.length < 2 && groups[prev.gi[0]].members.length === 1) prev.gi.push(gi);
+      else columns.push({ gi: [gi], cols: cols[gi] });
+    });
+    const totalCols = columns.reduce((a, c) => a + c.cols, 0);
+    const fitH = Math.min(
+      ...columns.map(c => (height - c.gi.reduce((a, gi) => a + heads[gi] + PAD, 0) - BOXGAP * (c.gi.length - 1)) / c.gi.reduce((a, gi) => a + rows[gi], 0) - LAB)
+    );
     const maxW = Math.max(1, ...groups.flatMap(g => g.members.map(m => m.weight ?? 1)));
-    const el = h("div", { class: "cw", style: `width:${width}px;height:${height}px` });
+    const el = h("div", { class: "cw" + (rowsLayout ? " cw-rows" : ""), style: `width:${width}px;height:${height}px` });
+    if (legend && legend.length)
+      el.append(
+        h(
+          "div",
+          { class: "cw-key" },
+          legend.map((k, i) => h("span", { style: `--i:${i};--c:${k.color}` }, h("i", {}), k.label))
+        )
+      );
+    /** @param {CracktroDeck.AwCrewGroup} g @param {number} i */
+    const hostChip = (g, i) => {
+      if (!g.host) return null;
+      const f = awWho(g.host, i);
+      return h("div", { class: "cw-host", title: [f.label, f.sub].filter(Boolean).join(" · ") }, awFace(f, "cw-hf"), h("div", {}, h("span", {}, g.hostLabel ?? "Hosted by"), h("b", {}, f.label)));
+    };
     /** @type {{ el: HTMLElement, hx: number, hy: number, x: number, y: number, vx: number, vy: number, r: number, ph: number, f: number }[]} */
     const bubbles = [];
-    const usedW = totalCols * cell + groups.length * 2 * PAD + gap * (groups.length - 1);
-    let left = (width - usedW) / 2,
-      n = 0;
-    groups.forEach((g, gi) => {
-      const bw = cols[gi] * cell + 2 * PAD,
-        bh = HEAD + rows[gi] * (cell + LAB) + PAD / 2,
-        top = (height - bh) / 2;
-      const c = g.color || "#4493f8";
-      el.append(h("div", { class: "cw-box", style: `left:${left}px;top:${top}px;width:${bw}px;height:${bh}px;--c:${c}` }, h("b", {}, g.name), h("span", {}, String(g.members.length))));
-      g.members.forEach((m, mi) => {
-        const face = awWho(m, n++);
-        const r = cell * (0.27 + 0.13 * Math.sqrt((m.weight ?? 1) / maxW));
-        const ring = (m.colors && m.colors.length ? m.colors : [c]).slice(0, 8);
-        const conic = ring.length > 1 ? `conic-gradient(${ring.map((k, i) => `${k} ${(i / ring.length) * 360}deg ${((i + 1) / ring.length) * 360}deg`).join(",")})` : ring[0];
-        const col = mi % cols[gi],
-          row = Math.floor(mi / cols[gi]);
-        const inRow = Math.min(cols[gi], g.members.length - row * cols[gi]);
-        const hx = left + PAD + (col + (cols[gi] - inRow) / 2 + 0.5) * cell,
-          hy = top + HEAD + row * (cell + LAB) + cell / 2;
-        const b = h(
-          "div",
-          { class: "cw-b", style: `width:${2 * r}px;height:${2 * r}px;--ring:${conic};--c:${c}`, title: [face.label, face.sub].filter(Boolean).join(" · ") },
-          h("i", { class: "cw-ring" }),
-          awFace(face, "cw-face"),
-          h("div", { class: "cw-l" }, h("b", {}, face.label), face.sub ? h("span", {}, face.sub) : null)
-        );
-        el.append(b);
-        bubbles.push({ el: b, hx, hy, x: hx, y: hy, vx: 0, vy: 0, r, ph: 0, f: 0 });
+    let n = 0;
+    /** @param {CracktroDeck.AwCrewMember} m @param {string} c @param {number} cell @param {number} hx @param {number} hy */
+    const bubble = (m, c, cell, hx, hy) => {
+      const face = awWho(m, n);
+      const r = cell * (0.27 + 0.13 * Math.sqrt((m.weight ?? 1) / maxW));
+      const ring = (m.colors && m.colors.length ? m.colors : [c]).slice(0, 8);
+      const conic =
+        ring.length > 1
+          ? `conic-gradient(${ring.map((k, i) => `${k} ${(i / ring.length) * 360}deg ${((i + 1) / ring.length) * 360}deg`).join(",")})`
+          : `conic-gradient(${ring[0]}, transparent 70%, ${ring[0]})`;
+      const b = h(
+        "div",
+        { class: "cw-b", style: `width:${2 * r}px;height:${2 * r}px;--ring:${conic};--c:${c};--i:${n};--spin:${5 + (n % 4)}s`, title: [face.label, face.sub].filter(Boolean).join(" · ") },
+        h("i", { class: "cw-ring" }),
+        awFace(face, "cw-face"),
+        h("div", { class: "cw-l" }, h("b", { class: face.label.length > 11 ? "long" : "" }, face.label), face.sub ? h("span", {}, face.sub) : null)
+      );
+      el.append(b);
+      bubbles.push({ el: b, hx, hy, x: hx, y: hy, vx: 0, vy: 0, r, ph: 0, f: 0 });
+      n++;
+    };
+    if (rowsLayout) {
+      // One labelled row per group, members evenly spaced with a gentle zigzag.
+      const rowH = height / groups.length;
+      groups.forEach((g, gi) => {
+        const c = g.color || "#4493f8",
+          k = g.members.length;
+        const step = Math.min(maxCell * 1.9, (width - TAG) / Math.max(1, k));
+        const cell = Math.min(maxCell, step, rowH - LAB);
+        const cy = gi * rowH + (rowH - LAB) / 2;
+        el.append(h("div", { class: "cw-tag", style: `top:${cy}px;--c:${c};--i:${gi}` }, h("b", {}, g.name), h("span", {}, String(k)), hostChip(g, gi)));
+        const x0 = TAG + (width - TAG - step * k) / 2 + step / 2;
+        g.members.forEach((m, j) => bubble(m, c, cell, x0 + j * step, cy + (j % 2 ? cell * 0.08 : -cell * 0.04)));
       });
-      left += bw + gap;
-    });
+    } else {
+      const cell = Math.min(maxCell, (width - gap * (columns.length - 1) - 2 * PAD * columns.length) / totalCols, fitH);
+      const usedW = totalCols * cell + columns.length * 2 * PAD + gap * (columns.length - 1);
+      let left = (width - usedW) / 2,
+        bi = 0;
+      for (const column of columns) {
+        const bw = column.cols * cell + 2 * PAD;
+        const hs = column.gi.map(gi => heads[gi] + rows[gi] * (cell + LAB) + PAD / 2);
+        let top = (height - hs.reduce((a, b) => a + b, 0) - BOXGAP * (hs.length - 1)) / 2;
+        column.gi.forEach((gi, si) => {
+          const g = groups[gi],
+            c = g.color || "#4493f8",
+            bh = hs[si];
+          el.append(
+            h(
+              "div",
+              { class: "cw-box", style: `left:${left}px;top:${top}px;width:${bw}px;height:${bh}px;--c:${c};--i:${bi++}` },
+              h("b", {}, g.name),
+              h("span", {}, String(g.members.length)),
+              hostChip(g, gi)
+            )
+          );
+          g.members.forEach((m, mi) => {
+            const col = mi % cols[gi],
+              row = Math.floor(mi / cols[gi]);
+            const inRow = Math.min(cols[gi], g.members.length - row * cols[gi]);
+            bubble(m, c, cell, left + PAD + (col + (column.cols - inRow) / 2 + 0.5) * cell, top + heads[gi] + row * (cell + LAB) + cell / 2);
+          });
+          top += bh + BOXGAP;
+        });
+        left += bw + gap;
+      }
+    }
     /** @type {{ x: number, y: number } | null} */
     let mouse = null,
       last = 0,
@@ -2680,19 +2745,46 @@
     text-transform: uppercase; color: #8b949e; }
   .ac-n { font: 600 15px/1 var(--mono); letter-spacing: .08em; color: #8b949e; }
   .ac-n b { font: 700 34px/1 var(--sans); letter-spacing: 0; color: #f0f6fc; font-variant-numeric: tabular-nums; margin-right: 4px; }
-  /* aw.crew: grouped bubbles (positions set by tick) */
+  /* aw.crew: grouped bubbles (positions set by tick); boxes and bubbles pop in on the active slide */
   .cw { position: relative; font-family: var(--sans); color: #f0f6fc; touch-action: none; }
-  .cw-box { position: absolute; border-radius: 22px; border: 1px solid rgba(240,246,252,.12); background: rgba(22,27,34,.55); }
-  .cw-box b { position: absolute; left: 22px; top: 14px; font: 700 26px/1 var(--sans); color: #f0f6fc; }
-  .cw-box span { position: absolute; right: 22px; top: 14px; font: 600 20px/1 var(--mono); color: var(--c); }
+  .cw-box { position: absolute; border-radius: 22px; border: 1px solid color-mix(in srgb, var(--c) 45%, #3d444d);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--c) 14%, #161b228c), color-mix(in srgb, var(--c) 3%, #161b228c) 60%);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--c) 30%, transparent); }
+  .cw-box > b { position: absolute; left: 22px; right: 56px; top: 14px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 700 26px/1 var(--sans); color: var(--c); }
+  .cw-box > span, .cw-tag > span { position: absolute; right: 16px; top: 11px; min-width: 30px; padding: 4px 9px; box-sizing: border-box; text-align: center;
+    border-radius: 2em; font: 600 18px/1 var(--mono); color: #f0f6fc; background: color-mix(in srgb, var(--c) 30%, #3d444d); }
+  .cw-host { position: absolute; left: 18px; top: 52px; max-width: calc(100% - 36px); box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 4px 14px 4px 4px; border-radius: 2em;
+    background: color-mix(in srgb, var(--c) 14%, #0d111799); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); white-space: nowrap; }
+  .cw-hf { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--c); display: grid; place-items: center; }
+  .cw-hf.eng svg { width: 56%; height: 56%; }
+  .cw-host > div { min-width: 0; }
+  .cw-hf { flex: none; }
+  .cw-host b { display: block; overflow: hidden; text-overflow: ellipsis; font: 700 18px/1.1 var(--sans); color: #f0f6fc; }
+  .cw-host span { display: block; font: 500 13px/1.2 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: #9198a1; }
+  .cw-tag { position: absolute; left: 0; width: 210px; transform: translateY(-50%); }
+  .cw-tag > b { display: block; padding-right: 56px; font: 600 20px/1.2 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--c); }
+  .cw-tag > span { top: 0; right: 0; }
+  .cw-tag .cw-host { position: relative; left: 0; top: 12px; display: inline-flex; }
+  .cw-key { position: absolute; right: 0; bottom: calc(100% + 18px); display: flex; gap: 26px; }
+  .cw-key span { display: flex; align-items: center; gap: 10px; font: 600 20px/1 var(--mono); color: #f0f6fcd0; }
+  .cw-key i { width: 16px; height: 16px; border-radius: 50%; background: var(--c); box-shadow: 0 0 16px var(--c); }
   .cw-b { position: absolute; left: 0; top: 0; will-change: transform; }
-  .cw-ring { position: absolute; inset: -5px; border-radius: 50%; background: var(--ring); }
-  .cw-face { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: #0d1117; border: 3px solid #0d1117;
-    box-sizing: border-box; display: grid; place-items: center; }
+  .cw-ring { position: absolute; inset: -6px; border-radius: 50%; background: var(--ring); box-shadow: 0 0 26px -6px var(--c); animation: cw-spin var(--spin, 6s) linear infinite; }
+  .cw-face { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: #0d1117; border: 4px solid #0d1117;
+    box-sizing: border-box; display: grid; place-items: center; transition: scale .3s cubic-bezier(.3,1.6,.4,1); }
+  .cw-b:hover .cw-face { scale: 1.04; }
   .cw-face.eng svg { width: 56%; height: 56%; }
-  .cw-l { position: absolute; left: 50%; top: calc(100% + 10px); transform: translateX(-50%); text-align: center; white-space: nowrap; pointer-events: none; }
+  .cw-l { position: absolute; left: 50%; top: calc(100% + 12px); transform: translateX(-50%); text-align: center; white-space: nowrap; pointer-events: none; }
   .cw-l b { display: block; font: 600 19px/1.1 var(--sans); color: #f0f6fc; }
+  .cw-l b.long { font-size: 16px; }
   .cw-l span { display: block; font: 400 15px/1.2 var(--mono); color: #8b949e; }
+  .active .cw-box, .active .cw-tag { animation: cw-in .9s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 110ms + 150ms); }
+  .active .cw-b { animation: cw-pop .8s cubic-bezier(.2,1.1,.3,1) both calc(var(--i) * 70ms + 300ms); }
+  .active .cw-key span { animation: rise .7s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 80ms + 500ms); }
+  @keyframes cw-in { from { opacity: 0; translate: 0 30px; scale: .98; } }
+  @keyframes cw-pop { from { opacity: 0; scale: .6; } }
+  @keyframes cw-spin { to { rotate: 360deg; } }
+  @media (prefers-reduced-motion: reduce) { .cw-ring, .active .cw-box, .active .cw-tag, .active .cw-b, .active .cw-key span { animation: none; } .cw-face { transition: none; } }
   `;
 
   // ---------- create ----------
