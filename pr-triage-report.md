@@ -1,5 +1,5 @@
 ### Executive totals
-- Scanned open PRs: 39
+- Scanned open PRs: 15
 - Eligible app/github-copilot PRs: 0
 - PRs skipped by 1-hour cooldown: 0
 - Auto-merge candidates: 0
@@ -38,4 +38,4 @@ None.
 - Re-run the triage when a new `app/github-copilot` PR appears or an active PR ages past the freshness threshold.
 
 **References:**
-- [§47617577918](https://github.com/github/gh-aw/actions/runs/47617577918)
+- [§47684159430](https://github.com/github/gh-aw/actions/runs/47684159430)
