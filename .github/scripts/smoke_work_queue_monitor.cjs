@@ -16,8 +16,8 @@ const DISPATCHER_WORKFLOW = ".github/workflows/agentics-maintenance.yml";
 const WORKER_WORKFLOW = ".github/workflows/smoke-work-queue-worker.lock.yml";
 const ADMISSION_WORKFLOW = ".github/workflows/smoke-work-queue-dispatcher.lock.yml";
 // Smoke dispatcher runs admitted since the newest grant before dispatch counts as stalled.
-// Admission and dispatch share a six-hour cadence, so a working pool has at most two
-// waiting, even when a tick starts late; three means two ticks in a row granted nothing.
+// Admission runs every six hours and dispatch every hour, so a working pool has at most one
+// waiting; three means every hourly tick across two admission cycles granted nothing.
 const STALLED_ADMISSIONS = 3;
 const ACTIVE_RUN_STATES = new Set(["queued", "in_progress", "waiting", "pending", "requested"]);
 const UNBOUND_DISPATCH_STATES = new Set(["reserved", "started"]);
