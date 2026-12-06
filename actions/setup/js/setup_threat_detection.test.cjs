@@ -13,7 +13,7 @@ describe("setup_threat_detection", () => {
     vi.resetModules();
     testRoot = fs.mkdtempSync(path.join(os.tmpdir(), "setup-threat-detection-"));
     // Redirect the runtime's fixed paths into a per-test directory, including CJS fs calls.
-    for (const method of ["existsSync", "statSync", "readFileSync", "writeFileSync", "mkdirSync", "readdirSync", "rmSync"]) {
+    for (const method of ["existsSync", "statSync", "openSync", "readFileSync", "writeFileSync", "mkdirSync", "readdirSync", "rmSync"]) {
       const original = fs[method].bind(fs);
       vi.spyOn(fs, method).mockImplementation((file, ...args) => {
         if (typeof file === "string" && (file === TMP_ROOT || file.startsWith(TMP_ROOT + "/") || file === TEMPLATE_DIR || file.startsWith(TEMPLATE_DIR + "/"))) {
@@ -38,6 +38,7 @@ describe("setup_threat_detection", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
     fs.rmSync(testRoot, { recursive: true, force: true });
     delete process.env.GH_AW_PROMPTS_DIR;
@@ -168,6 +169,23 @@ describe("setup_threat_detection", () => {
     await module.main();
 
     expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("Patch/bundle file(s) expected but not found"));
+  });
+
+  it.each([
+    ["valid", '{"items":[]}', true],
+    ["artifact within detector budget", JSON.stringify({ items: [{ type: "create_issue_artifact", artifact: { name: "Notes", body: "x".repeat(32 * 1024) } }] }), true],
+    ["artifact above detector budget", JSON.stringify({ items: [{ type: "create_issue_artifact", artifact: { name: "Notes", body: "x".repeat(1024 * 1024) } }] }), false],
+    ["invalid envelope", "{}", false],
+  ])("requires structured issue-artifact evidence before starting the inline detector (%s)", async (_name, output, ready) => {
+    setupCoreMocks();
+    vi.stubEnv("GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT", "true");
+    fs.writeFileSync(path.join(THREAT_DIR, "agent_output.json"), output);
+
+    const module = await import("./setup_threat_detection.cjs");
+    await module.main();
+
+    expect(global.core.setOutput).toHaveBeenLastCalledWith("ready", String(ready));
+    if (!ready) expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("Issue artifact publication requires"));
   });
 
   it.each([

@@ -48,6 +48,8 @@ safe-outputs:
     max-patch-files: 10
     max-patch-size: 256
   noop:
+features:
+  system-prompt: lazy
 ---
 
 # Actions and AW Lint Rule Minter

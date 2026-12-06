@@ -39,6 +39,10 @@ safe-outputs:
     protected-files: allowed
 
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   cli-proxy: true
   github:
     mode: gh-proxy
@@ -57,6 +61,7 @@ evals:
   - id: update_pr_created_or_noop
     question: Did the agent create a pull request for required updates, or report that no changes were needed?
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 ---
 

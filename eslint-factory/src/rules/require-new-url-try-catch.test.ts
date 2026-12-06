@@ -1,4 +1,5 @@
 import { RuleTester } from "eslint";
+import * as tsParser from "@typescript-eslint/parser";
 import { describe, it } from "vitest";
 import { requireNewUrlTryCatchRule } from "./require-new-url-try-catch";
 
@@ -11,6 +12,14 @@ const cjsRuleTester = new RuleTester({
 
 const esmRuleTester = new RuleTester({
   languageOptions: {
+    ecmaVersion: 2022,
+    sourceType: "module",
+  },
+});
+
+const tsRuleTester = new RuleTester({
+  languageOptions: {
+    parser: tsParser,
     ecmaVersion: 2022,
     sourceType: "module",
   },
@@ -49,6 +58,51 @@ describe("require-new-url-try-catch", () => {
     });
   });
 
+  it("only recognizes catch-protected try blocks", () => {
+    cjsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [`try { new URL(x); } catch {} finally {}`, `try { try {} catch { new URL(x); } } catch {}`, `try { try {} finally { new URL(x); } } catch {}`],
+      invalid: [
+        { code: `try { new URL(x); } finally {}`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `try {} catch { new URL(x); }`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `try {} finally { new URL(x); }`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+      ],
+    });
+  });
+
+  it("only crosses known synchronous function boundaries", () => {
+    cjsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [
+        `try { return list.map(u => new URL(u)); } catch {}`,
+        `try { list.forEach(function (u) { new URL(u); }); } catch {}`,
+        `try { (() => new URL(x))(); } catch {}`,
+        `try { (function () { return new URL(x); })(); } catch {}`,
+        `try { handlers.push(u => { try { return new URL(u); } catch {} }); } catch {}`,
+        `try { setTimeout(() => { try { new URL(x); } catch {} }, 0); } catch {}`,
+      ],
+      invalid: [
+        { code: `try { function parse(u) { return new URL(u); } } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `try { handlers.push(u => new URL(u)); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `try { const parse = function (u) { return new URL(u); }; } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `try { unknown(u => new URL(u)); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `try { list.map(async u => new URL(u)); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `try { (async () => new URL(x))(); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `try { (function* () { new URL(x); })(); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `try { list.map(null, u => new URL(u)); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `try { new Promise(resolve => new URL(x)); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `try { promise.then(() => new URL(x)); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `try { emitter.on("data", () => new URL(x)); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `try { setTimeout(() => (() => new URL(x))(), 0); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+      ],
+    });
+  });
+
+  it("treats awaited promise callbacks as deferred", () => {
+    esmRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [],
+      invalid: [{ code: `try { await Promise.resolve().then(() => new URL(x)); } catch {}`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] }],
+    });
+  });
+
   it("valid: URL shadowed by a local binding is not the global constructor (CommonJS)", () => {
     cjsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
       valid: [
@@ -58,6 +112,110 @@ describe("require-new-url-try-catch", () => {
         `const URL = require("./my-url"); const u = new URL(variable);`,
       ],
       invalid: [],
+    });
+  });
+
+  it("recognizes Node URL destructuring without mistaking other bindings", () => {
+    cjsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [
+        `const { URL } = require("url"); try { new URL(x); } catch {}`,
+        `const { URL: NodeURL } = require("node:url"); try { new NodeURL(x); } catch {}`,
+        `const { URL } = require("./my-url"); new URL(x);`,
+        `const { other: URL } = require("url"); new URL(x);`,
+        `function f(require) { const { URL } = require("url"); new URL(x); }`,
+        `const { URL } = require("url"); function f(URL) { new URL(x); }`,
+        `let { URL } = require("url"); URL = custom; new URL(x);`,
+        `require = () => ({ URL: class {} }); const { URL: NodeURL } = require("url"); new NodeURL(x);`,
+        `/* global require */ require = fake; const { URL } = require("url"); new URL(x);`,
+        `const { URL: NodeURL = fallback } = require("./other"); new NodeURL(x);`,
+        `let { URL: NodeURL = fallback } = require("url"); NodeURL = custom; new NodeURL(x);`,
+      ],
+      invalid: [
+        { code: `const { URL } = require("url"); new URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `const { URL } = require("node:url"); new URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `const { URL: NodeURL } = require("url"); new NodeURL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `const { URL: NodeURL = fallback } = require("node:url"); new NodeURL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `const { URL = fallback } = require("url"); new URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+      ],
+    });
+  });
+
+  it("recognizes Node URL module member and alias forms", () => {
+    cjsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [
+        `const url = require("url"); try { new url.URL(x); } catch {}`,
+        `const url = require("./other"); new url.URL(x);`,
+        `let url = require("url"); url = other; new url.URL(x);`,
+        `const url = require("url"); function f(url) { new url.URL(x); }`,
+        `function f(require) { const url = require("url"); new url.URL(x); }`,
+        `require = fake; const url = require("url"); new url.URL(x);`,
+        `require = fake; new (require("url").URL)(x);`,
+        `const URL = require("./other").URL; new URL(x);`,
+        `const url = require("url"); new url[dynamic](x);`,
+        `const a = b, b = a; new a.URL(x);`,
+      ],
+      invalid: [
+        { code: `const url = require("url"); new url.URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `const url = require("node:url"); new url["URL"](x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `new (require("url").URL)(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `const URL = require("url").URL; new URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `const url = require("node:url"); const NodeURL = url.URL; new NodeURL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `const url = require("url"); const { URL: NodeURL } = url; new NodeURL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+      ],
+    });
+    esmRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [`import * as url from "./other"; new url.URL(x);`, `import * as url from "url"; function f(url) { new url.URL(x); }`, `import url from "url"; try { new url.URL(x); } catch {}`],
+      invalid: [
+        { code: `import * as url from "url"; new url.URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `import url from "node:url"; new url.URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `import { default as url } from "url"; new url.URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+      ],
+    });
+  });
+
+  it("recognizes named Node URL imports", () => {
+    esmRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [
+        `import { URL } from "url"; try { new URL(x); } catch {}`,
+        `import { URL as NodeURL } from "node:url"; try { new NodeURL(x); } catch {}`,
+        `import { URL } from "./my-url"; new URL(x);`,
+        `import { other as URL } from "url"; new URL(x);`,
+        `import URL from "url"; new URL(x);`,
+        `import { URL } from "url"; function f(URL) { new URL(x); }`,
+      ],
+      invalid: [
+        { code: `import { URL } from "url"; new URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `import { URL } from "node:url"; new URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `import { URL as NodeURL } from "node:url"; new NodeURL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+      ],
+    });
+  });
+
+  it("recognizes unshadowed global-object URL constructors", () => {
+    cjsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [
+        `try { new globalThis.URL(x); new global.URL(x); new window.URL(x); } catch {}`,
+        `function f(globalThis, global, window) { new globalThis.URL(x); new global.URL(x); new window.URL(x); }`,
+        `new other.URL(x);`,
+        `new globalThis[dynamic](x);`,
+        `new globalThis.URL("https://example.com");`,
+      ],
+      invalid: [
+        { code: `new globalThis.URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `new global.URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `new window.URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `new globalThis["URL"](x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+      ],
+    });
+  });
+
+  it("reports spread arguments with their source text", () => {
+    cjsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [`try { new URL(...args); } catch {}`, `try { new URL("/path", ...args); } catch {}`],
+      invalid: [
+        { code: `new URL(...args);`, errors: [{ messageId: "requireTryCatch", data: { args: "...args", position: " (first argument)" }, suggestions: 1 }] },
+        { code: `new URL("/path", ...args);`, errors: [{ messageId: "requireTryCatch", data: { args: '"/path", ...args', position: " (base argument)" }, suggestions: 1 }] },
+      ],
     });
   });
 
@@ -84,7 +242,7 @@ describe("require-new-url-try-catch", () => {
           errors: [
             {
               messageId: "requireTryCatch",
-              data: { arg: "endpoint" },
+              data: { args: "endpoint", position: " (first argument)" },
               suggestions: [
                 {
                   messageId: "wrapInTryCatch",
@@ -95,13 +253,12 @@ describe("require-new-url-try-catch", () => {
           ],
         },
         {
-          // VariableDeclaration — error is reported but no suggestion (wrapping would put
-          // subsequent uses of `u` out of scope).
+          // A declaration without later uses is reported without a hoisting suggestion.
           code: `const u = new URL(urlStr);`,
           errors: [
             {
               messageId: "requireTryCatch",
-              data: { arg: "urlStr" },
+              data: { args: "urlStr", position: " (first argument)" },
             },
           ],
         },
@@ -119,7 +276,7 @@ describe("require-new-url-try-catch", () => {
           errors: [
             {
               messageId: "requireTryCatch",
-              data: { arg: "process.env.GITHUB_SERVER_URL" },
+              data: { args: "process.env.GITHUB_SERVER_URL", position: " (first argument)" },
             },
           ],
         },
@@ -132,11 +289,12 @@ describe("require-new-url-try-catch", () => {
       valid: [],
       invalid: [
         {
-          // VariableDeclaration — no suggestion
+          // VariableDeclaration without later uses — no suggestion
           code: "const u = new URL(`https://${host}/path`);",
           errors: [
             {
               messageId: "requireTryCatch",
+              data: { args: "`https://${host}/path`", position: " (first argument)" },
             },
           ],
         },
@@ -153,7 +311,7 @@ describe("require-new-url-try-catch", () => {
           errors: [
             {
               messageId: "requireTryCatch",
-              data: { arg: 'host + "/x"' },
+              data: { args: 'host + "/x"', position: " (first argument)" },
             },
           ],
         },
@@ -166,12 +324,12 @@ describe("require-new-url-try-catch", () => {
       valid: [],
       invalid: [
         {
-          // VariableDeclaration — no suggestion
+          // VariableDeclaration without later uses — no suggestion
           code: `const u = new URL(urlStr);`,
           errors: [
             {
               messageId: "requireTryCatch",
-              data: { arg: "urlStr" },
+              data: { args: "urlStr", position: " (first argument)" },
             },
           ],
         },
@@ -189,7 +347,7 @@ describe("require-new-url-try-catch", () => {
           errors: [
             {
               messageId: "requireTryCatch",
-              data: { arg: "base" },
+              data: { args: '"/path", base', position: " (base argument)" },
               suggestions: [
                 {
                   messageId: "wrapInTryCatch",
@@ -205,7 +363,7 @@ describe("require-new-url-try-catch", () => {
           errors: [
             {
               messageId: "requireTryCatch",
-              data: { arg: "urlStr" },
+              data: { args: "urlStr, base", position: " (first argument)" },
               suggestions: [
                 {
                   messageId: "wrapInTryCatch",
@@ -229,7 +387,7 @@ describe("require-new-url-try-catch", () => {
           errors: [
             {
               messageId: "requireTryCatch",
-              data: { arg: "" },
+              data: { args: "", position: "" },
               suggestions: [
                 {
                   messageId: "wrapInTryCatch",
@@ -238,6 +396,114 @@ describe("require-new-url-try-catch", () => {
               ],
             },
           ],
+        },
+      ],
+    });
+  });
+
+  it("invalid: const and let declarations with later reads offer a hoisting suggestion", () => {
+    cjsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `function f() {\n  const u = new URL(urlStr);\n  return u;\n}`,
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              suggestions: [
+                {
+                  messageId: "wrapInTryCatch",
+                  output: `function f() {\n  let u;\n  try {\n    u = new URL(urlStr);\n  } catch (err) {\n    // TODO: handle invalid URL for this new URL(...) call.\n    throw new Error(\n      "URL constructor call failed: " + (err instanceof Error ? err.message : String(err)),\n      { cause: err },\n    );\n  }\n  return u;\n}`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          code: `function f() {\n  let u = new URL(urlStr);\n  return u;\n}`,
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              suggestions: [
+                {
+                  messageId: "wrapInTryCatch",
+                  output: `function f() {\n  let u;\n  try {\n    u = new URL(urlStr);\n  } catch (err) {\n    // TODO: handle invalid URL for this new URL(...) call.\n    throw new Error(\n      "URL constructor call failed: " + (err instanceof Error ? err.message : String(err)),\n      { cause: err },\n    );\n  }\n  return u;\n}`,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("invalid: hoisting suggestions preserve preceding same-line statements", () => {
+    cjsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `function f() {\n  const a = 1; const u = new URL(urlStr);\n  return u;\n}`,
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              suggestions: [
+                {
+                  messageId: "wrapInTryCatch",
+                  output: `function f() {\n  const a = 1; let u;\n  try {\n    u = new URL(urlStr);\n  } catch (err) {\n    // TODO: handle invalid URL for this new URL(...) call.\n    throw new Error(\n      "URL constructor call failed: " + (err instanceof Error ? err.message : String(err)),\n      { cause: err },\n    );\n  }\n  return u;\n}`,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("invalid: hoisting suggestions preserve TypeScript annotations", () => {
+    tsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `function f() {\n  const u: URL & { cached?: boolean } = new URL(urlStr);\n  return u;\n}`,
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              suggestions: [
+                {
+                  messageId: "wrapInTryCatch",
+                  output: `function f() {\n  let u: URL & { cached?: boolean };\n  try {\n    u = new URL(urlStr);\n  } catch (err) {\n    // TODO: handle invalid URL for this new URL(...) call.\n    throw new Error(\n      "URL constructor call failed: " + (err instanceof Error ? err.message : String(err)),\n      { cause: err },\n    );\n  }\n  return u;\n}`,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("invalid: declarations with pre-initialization references do not offer a hoisting suggestion", () => {
+    cjsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `function f() {\n  console.log(u);\n  const u = new URL(urlStr);\n  return u;\n}`,
+          errors: [{ messageId: "requireTryCatch", suggestions: [] }],
+        },
+        {
+          code: `function f() {\n  const u = new URL(typeof u, "https://example.com");\n  return u;\n}`,
+          errors: [{ messageId: "requireTryCatch", suggestions: [] }],
+        },
+      ],
+    });
+  });
+
+  it("invalid: destructuring declarations do not offer a suggestion", () => {
+    cjsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `function f() {\n  const { hostname } = new URL(urlStr);\n  return hostname;\n}`,
+          errors: [{ messageId: "requireTryCatch", suggestions: [] }],
         },
       ],
     });

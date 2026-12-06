@@ -38,7 +38,7 @@ const {
   routingEndpointPaths,
   selectSubagentModelFromAWF,
 } = require("./awf_model_routing.cjs");
-const CLAUDE_SUPPORTED_EFFORTS = getAWFModelRoutingPolicy("claude").supportedEfforts;
+const CLAUDE_SUPPORTED_EFFORTS = getAWFModelRoutingPolicy("claude").supportedEfforts ?? [];
 const { claudeSupportsSubagentEffort } = require("./claude_runtime.cjs");
 const { MODEL_NOT_SUPPORTED_PATTERN } = require("./detect_agent_errors.cjs");
 const { inlineArtifactTarget } = require("./inline_artifact_target.cjs");

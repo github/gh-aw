@@ -37,16 +37,12 @@ Guard policies are only evaluated when lockdown is not active.`
 		"the emitted warning must contain the exact §9.5.2 example message")
 }
 
-// TestHasGitHubLockdownGuardPolicyConflictDeprecatedReposField covers the
-// deprecated 'repos' alias branch directly on GitHubToolConfig, which the
-// frontmatter parser never populates because it normalizes 'repos' into
-// 'allowed-repos'.
-func TestHasGitHubLockdownGuardPolicyConflictDeprecatedReposField(t *testing.T) {
-	github := &GitHubToolConfig{Lockdown: true, Repos: GitHubReposScope{"all"}}
+func TestHasGitHubLockdownGuardPolicyConflictAllowedReposField(t *testing.T) {
+	github := &GitHubToolConfig{Lockdown: true, AllowedRepos: GitHubReposScope{"all"}}
 	assert.True(t, hasGitHubGuardPolicyFields(github),
-		"deprecated 'repos' alias must count as a configured guard-policy field")
+		"'allowed-repos' must count as a configured guard-policy field")
 	assert.True(t, hasGitHubLockdownGuardPolicyConflict(github),
-		"lockdown combined with deprecated 'repos' alias must be reported as a conflict")
+		"lockdown combined with 'allowed-repos' must be reported as a conflict")
 
 	tools := &Tools{GitHub: github}
 	compiler := NewCompiler()
@@ -58,24 +54,21 @@ func TestHasGitHubLockdownGuardPolicyConflictDeprecatedReposField(t *testing.T) 
 	assert.Equal(t, 1, compiler.GetWarningCount())
 }
 
-// TestValidateGitHubGuardPolicyNormalizesDeprecatedReposField verifies that
-// validation treats a struct-literal 'repos' value identically to
-// 'allowed-repos', including the min-integrity requirement.
-func TestValidateGitHubGuardPolicyNormalizesDeprecatedReposField(t *testing.T) {
-	tools := &Tools{GitHub: &GitHubToolConfig{Repos: GitHubReposScope{"all"}}}
+func TestValidateGitHubGuardPolicyAllowedReposField(t *testing.T) {
+	tools := &Tools{GitHub: &GitHubToolConfig{AllowedRepos: GitHubReposScope{"all"}}}
 	err := validateGitHubGuardPolicy(tools, "test-workflow")
 	require.Error(t, err)
 	require.ErrorContains(t, err, "'github.min-integrity' is required")
 
-	tools = &Tools{GitHub: &GitHubToolConfig{Repos: GitHubReposScope{"not-a-valid-scope"}, MinIntegrity: GitHubIntegrityApproved}}
+	tools = &Tools{GitHub: &GitHubToolConfig{AllowedRepos: GitHubReposScope{"not-a-valid-scope"}, MinIntegrity: GitHubIntegrityApproved}}
 	err = validateGitHubGuardPolicy(tools, "test-workflow")
 	require.Error(t, err)
 	require.ErrorContains(t, err, "must be in format")
 
-	tools = &Tools{GitHub: &GitHubToolConfig{Repos: GitHubReposScope{"all"}, MinIntegrity: GitHubIntegrityApproved}}
+	tools = &Tools{GitHub: &GitHubToolConfig{AllowedRepos: GitHubReposScope{"all"}, MinIntegrity: GitHubIntegrityApproved}}
 	require.NoError(t, validateGitHubGuardPolicy(tools, "test-workflow"))
 	assert.Equal(t, GitHubReposScope{"all"}, tools.GitHub.AllowedRepos,
-		"deprecated 'repos' alias must be normalized into 'allowed-repos'")
+		"'allowed-repos' must retain its scope")
 }
 
 // TestEmitGitHubLockdownGuardPolicyWarningWhenValidationFails verifies that the

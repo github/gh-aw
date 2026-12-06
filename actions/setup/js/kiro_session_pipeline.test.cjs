@@ -8,6 +8,7 @@ import { parseKiroLog } from "./parse_kiro_log.cjs";
 import { parseBehaviorLog } from "./engine_log_parser.cjs";
 import { runLogParser } from "./log_parser_bootstrap.cjs";
 import { writeUnifiedSession } from "./unified_session.cjs";
+import { inspectSessionCheckpoint } from "./session_artifact.cjs";
 
 // Match the native require cache used by the bootstrap's artifact redaction.
 const require = createRequire(import.meta.url);
@@ -19,6 +20,13 @@ describe("Kiro canonical session artifact pipeline", () => {
   let originalCore;
   let originalGatewayPaths;
   const readEvents = file => fs.readFileSync(file, "utf8").trimEnd().split("\n").map(JSON.parse);
+  const expectPersistedSession = (file, events) => {
+    const content = fs.readFileSync(file, "utf8");
+    const records = content.trimEnd().split("\n").map(JSON.parse);
+    expect(records.slice(0, -1)).toEqual(JSON.parse(JSON.stringify(events)));
+    expect(records.at(-1)).toMatchObject({ type: "session.checkpoint", data: { eventCount: events.length }, provenance: { component: "collector" } });
+    expect(inspectSessionCheckpoint(content).status).toBe("valid");
+  };
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-kiro-session-"));
@@ -90,7 +98,7 @@ describe("Kiro canonical session artifact pipeline", () => {
 
     const unifiedPath = path.join(root, "usage/aw_session.jsonl");
     const unified = writeUnifiedSession({ rootDir: root, engine: "kiro", warn: vi.fn() });
-    expect(readEvents(unifiedPath)).toEqual(unified);
+    expectPersistedSession(unifiedPath, unified);
     const agent = unified.filter(event => event.provenance?.component === "agent" && event.provenance.path === "agent-session.jsonl");
     expect(agent.map(event => event.type)).toEqual(canonical.filter(event => event.type !== "agent.execution").map(event => event.type));
     expect(agent.find(event => event.type === "session.init").data).toEqual(canonical.find(event => event.type === "session.init").data);
@@ -166,7 +174,7 @@ describe("Kiro canonical session artifact pipeline", () => {
     const canonical = readEvents(path.join(root, "agent-session.jsonl"));
     expect(canonical.filter(event => event.type !== "agent.execution")).toEqual(parseKiroLog(raw).logEntries);
     const unified = writeUnifiedSession({ rootDir: root, engine: "kiro", warn: vi.fn() });
-    expect(readEvents(path.join(root, "usage/aw_session.jsonl"))).toEqual(unified);
+    expectPersistedSession(path.join(root, "usage/aw_session.jsonl"), unified);
     for (const events of [canonical, unified]) {
       expect(events.filter(event => event.type === "assistant.message").map(event => event.data.content)).toEqual(answers);
       expect(events.filter(event => event.type === "tool.execution_start").map(event => event.data)).toEqual([{ toolName: "shell", input: { command } }]);

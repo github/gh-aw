@@ -9,12 +9,13 @@ const iso = d => new Date(d).toISOString().slice(0, 10);
 const [, , a, b] = process.argv;
 const end = b || iso(Date.now() - DAY);
 const start = a || iso(Date.parse(end) - 29 * DAY);
-const REPO = process.env.REPO || "github/gh-aw";
+import { repo } from "./repo.mjs";
+const REPO = repo(); // from context (env, gh, origin)
 
 // review-body footers of the three reviewer workflows
 const REVIEWERS = { skills: "🧠 *Reviewed using Matt Pocock", quality: "🔎 *Code quality review by", test: "🧪 *Test quality analysis by" };
 const NAMES = ["Matt Pocock Skills Reviewer", "PR Code Quality Reviewer", "Test Quality Sentinel"];
-const NUDGE_MARK = "gh-aw-workflow-call-id: github/gh-aw/pr-sous-chef";
+const NUDGE_MARK = `gh-aw-workflow-call-id: ${REPO}/pr-sous-chef`;
 
 const Q = `query($q:String!,$after:String){search(query:$q,type:ISSUE,first:20,after:$after){
   pageInfo{hasNextPage endCursor}

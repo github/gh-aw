@@ -130,6 +130,8 @@ evals:
     question: Did the agent apply only actionable trusted feedback on the selected PR, or explicitly report why it could not?
   - id: validated-pr-push
     question: Were code changes locally validated and submitted only to the selected existing PR branch, excluding workflow YAML, without merging or triggering CI?
+features:
+  system-prompt: lazy
 ---
 
 # PR Finisher

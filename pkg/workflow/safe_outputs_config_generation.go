@@ -164,6 +164,7 @@ func addStandardHandlerConfigs(safeOutputsConfig map[string]any, data *WorkflowD
 func stripTrustedJobHandlerKeys(handlerName string, handlerCfg map[string]any) {
 	delete(handlerCfg, "github-token")
 	delete(handlerCfg, "head-github-token")
+	delete(handlerCfg, "review")
 	if tools, ok := handlerCfg["tools"].(map[string]any); ok {
 		for _, tool := range tools {
 			if toolConfig, ok := tool.(map[string]any); ok {

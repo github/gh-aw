@@ -80,9 +80,6 @@ for (const name of ["trace_graders.cjs", "custom_graders_runtime.cjs", "custom_g
 }
 
 func TestRunGraderFromUnifiedSession(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("node unavailable")
-	}
 	workflowID := writeGraderRunWorkflow(t, "---\non: workflow_dispatch\n---\nTest.\n")
 	provenance := `"provenance":{"component":"agent","phase":"agent","path":"agent-session.jsonl","index":0}`
 	events := []string{
@@ -108,6 +105,28 @@ func TestRunGraderFromUnifiedSession(t *testing.T) {
 	}
 }
 
+func TestReadGraderPayloadVerifiesAndOmitsCheckpoint(t *testing.T) {
+	content := checkpointSessionForTest(sessionTestHeader + sessionTestAgentEvent)
+	payload, err := readGraderPayload(strings.NewReader(content), "test input")
+	require.NoError(t, err)
+	var events []json.RawMessage
+	require.NoError(t, json.Unmarshal(payload, &events))
+	require.Len(t, events, 2)
+
+	tampered := strings.Replace(content, "Session download works.", "edited content", 1)
+	_, err = readGraderPayload(strings.NewReader(tampered), "test input")
+	require.ErrorContains(t, err, "checkpoint digest does not match")
+
+	whitespaceTampered := strings.Replace(content, `"type":"assistant.message"`, ` "type":"assistant.message"`, 1)
+	_, err = readGraderPayload(strings.NewReader(whitespaceTampered), "test input")
+	require.ErrorContains(t, err, "checkpoint digest does not match")
+
+	legacy, err := readGraderPayload(strings.NewReader(sessionTestHeader+sessionTestAgentEvent), "historical input")
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(legacy, &events))
+	require.Len(t, events, 2)
+}
+
 func TestRunGraderRejectsCustomCode(t *testing.T) {
 	for _, entry := range []string{
 		"operational-value:\n    run: ../evaluator.sh",
@@ -130,11 +149,11 @@ func TestReplayOptInRequestEvidenceGrader(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node unavailable")
 	}
-	workflowID := writeGraderRunWorkflow(t, "---\non: workflow_dispatch\ngraders:\n  peak-context-tokens: {}\n---\nTest.\n")
+	workflowID := writeGraderRunWorkflow(t, "---\non: workflow_dispatch\ngraders:\n  peak-context-input-tokens: {}\n---\nTest.\n")
 	const receipt = `{"type":"firewall.token_usage","data":{"requestId":"r","usage":{"inputTokens":3,"inputTokensIncludeCache":false,"cacheReadInputTokens":5,"cacheCreationInputTokens":0}},"provenance":{"component":"firewall","phase":"agent","path":"sandbox/firewall/audit/api-proxy-logs/token-usage.jsonl","index":1}}`
 	var output bytes.Buffer
 	require.NoError(t, runGrader(context.Background(), graderRunConfig{
-		Workflow: workflowID, GraderID: "peak-context-tokens", Input: strings.NewReader(receipt), Output: &output,
+		Workflow: workflowID, GraderID: "peak-context-input-tokens", Input: strings.NewReader(receipt), Output: &output,
 	}))
 	var result struct {
 		Value  *float64
@@ -144,6 +163,91 @@ func TestReplayOptInRequestEvidenceGrader(t *testing.T) {
 	require.NotNil(t, result.Value)
 	assert.InDelta(t, 8, *result.Value, 0)
 	assert.Equal(t, "pass", result.Status)
+}
+
+func TestReplayImportedContextResearchGrader(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node unavailable")
+	}
+	fragments := map[string]string{
+		"context-efficiency": "context-depth-work",
+		"context-compaction": "compaction-count",
+		"historical-memory":  "history-retrieval-count",
+	}
+	copies := make(map[string][]byte, len(fragments))
+	for fragment := range fragments {
+		data, err := os.ReadFile("../../.github/workflows/shared/graders/" + fragment + ".md")
+		require.NoError(t, err)
+		copies[fragment] = data
+	}
+	workflowID := writeGraderRunWorkflow(t, `---
+on: workflow_dispatch
+imports:
+  - shared/graders/context-efficiency.md
+  - shared/graders/context-compaction.md
+  - shared/graders/historical-memory.md
+---
+Test.
+`)
+	require.NoError(t, os.MkdirAll(".github/workflows/shared/graders", 0o755))
+	for fragment, data := range copies {
+		require.NoError(t, os.WriteFile(".github/workflows/shared/graders/"+fragment+".md", data, 0o600))
+	}
+	const session = `{"type":"context.coverage","data":{"inference":true,"compaction":true,"history":true},"provenance":{"component":"agent","phase":"agent","path":"agent-session.jsonl","index":0}}
+{"type":"context.inference","data":{"callId":"1","agentId":"main","conversationId":"test","purpose":"task","status":"completed","usage":{"inputTokens":10,"outputTokens":3,"inputTokensIncludeCache":true}},"provenance":{"component":"agent","phase":"agent","path":"agent-session.jsonl","index":1}}
+`
+	for _, id := range fragments {
+		var output bytes.Buffer
+		require.NoError(t, runGrader(context.Background(), graderRunConfig{
+			Workflow: workflowID, GraderID: id, Input: strings.NewReader(session), Output: &output,
+		}))
+		var result struct {
+			Value  *float64
+			Passed *bool
+			Status string
+		}
+		require.NoError(t, json.Unmarshal(output.Bytes(), &result))
+		require.NotNil(t, result.Value)
+		expected := 0.0
+		if id == "context-depth-work" {
+			expected = 33
+		}
+		assert.InDelta(t, expected, *result.Value, 0, id)
+		assert.Nil(t, result.Passed, id)
+		assert.Equal(t, "pass", result.Status, id)
+	}
+}
+
+func TestReplayObservedContextResearchGrader(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node unavailable")
+	}
+	workflowID := writeGraderRunWorkflow(t, `---
+on: workflow_dispatch
+graders:
+  peak-context-tokens:
+    config:
+      evidence-mode: observed
+---
+Test.
+`)
+	const receipt = `{"type":"context.inference","data":{"callId":"call-1","agentId":"main","conversationId":"test","purpose":"task","status":"completed","usage":{"inputTokens":10,"outputTokens":3,"inputTokensIncludeCache":true}},"provenance":{"component":"agent","phase":"agent","path":"agent-session.jsonl","index":1}}`
+	var output bytes.Buffer
+	require.NoError(t, runGrader(context.Background(), graderRunConfig{
+		Workflow: workflowID, GraderID: "peak-context-tokens", Input: strings.NewReader(receipt), Output: &output,
+	}))
+	var result struct {
+		Value    *float64
+		Passed   *bool
+		Status   string
+		Evidence json.RawMessage
+	}
+	require.NoError(t, json.Unmarshal(output.Bytes(), &result))
+	require.NotNil(t, result.Value)
+	assert.InDelta(t, 13, *result.Value, 0)
+	assert.Nil(t, result.Passed)
+	assert.Equal(t, "observed", result.Status)
+	assert.JSONEq(t, `{"mode":"observed","interpretation":"lower-bound","sampleSize":1}`, string(result.Evidence))
 }
 
 func TestRunOperationalValueJavaScriptFromUnifiedSession(t *testing.T) {

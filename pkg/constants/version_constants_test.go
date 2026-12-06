@@ -21,16 +21,15 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 		{"Codex", DefaultCodexVersion, "0.172.0"},
 		{"Gemini CLI", DefaultGeminiVersion, "0.64.0"},
 		{"Agy CLI", DefaultAgyVersion, "1.3.6"},
-		{"Pi CLI", DefaultPiVersion, "1.6.0"},
+		{"Pi CLI", DefaultPiVersion, "1.7.0"},
 		{"GitHub MCP Server", DefaultGitHubMCPServerVersion, "v2.3.0"},
-		{"Firewall", DefaultFirewallVersion, "v0.29.22"},
+		{"Firewall", DefaultFirewallVersion, "v0.29.23"},
 		{"Model routing fallback and endpoints", AWFModelRoutingFallbackMinVersion, "v0.29.21"},
 		{"Model routing supported efforts", AWFRoutingSupportedEffortsMinVersion, "v0.29.22"},
-		{"Cost-only model routing", AWFCostOnlyModelRoutingMinVersion, "v0.29.17"},
 		{"OpenAI WIF", AWFOpenAIWIFMinVersion, "v0.29.21"},
 		{"Router", DefaultRouterVersion, "0.1.3"},
 		{"Router image release", AWFRouterReleaseImageMinVersion, "v0.28.62"},
-		{"MCP Gateway", DefaultMCPGatewayVersion, "v0.5.17"},
+		{"MCP Gateway", DefaultMCPGatewayVersion, "v0.5.18"},
 	}
 
 	for _, tt := range tests {

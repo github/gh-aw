@@ -11,8 +11,8 @@ Recompute with `terminal-stylist.mjs`, then patch `deck.js`. Read-only on GitHub
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/terminal-stylist.md` | gh-aw | Stylist: audits `pkg/` console output and files one checklist issue | `[terminal-stylist] ` discussions (before the switch) and issues; their closing PRs |
-| Copilot coding agent (not a workflow) | gh-aw | Fixes each checklist issue | merged closing PRs, author `app/copilot-swe-agent` or a `copilot/` head branch |
+| `.github/workflows/terminal-stylist.md` | `$REPO` | Stylist: audits `pkg/` console output and files one checklist issue | `[terminal-stylist] ` discussions (before the switch) and issues; their closing PRs |
+| Copilot coding agent (not a workflow) | `$REPO` | Fixes each checklist issue | merged closing PRs, author `app/copilot-swe-agent` or a `copilot/` head branch |
 
 ## 1. Slide
 

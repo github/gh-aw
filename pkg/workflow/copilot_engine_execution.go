@@ -425,6 +425,8 @@ func (e *CopilotEngine) buildCopilotCommand(workflowData *WorkflowData, copilotA
 	copilotCommand, copilotSDKServerArgsJSON := e.buildCopilotBaseCommand(workflowData, copilotArgs, execPrefix)
 	copilotCommand = wrapCustomHarnessDecisionCommand(workflowData, e.GetID(), e.GetHarnessScriptName(), copilotCommand)
 	copilotCommand = prependTypeScriptLSPPath(workflowData, copilotCommand)
+	copilotCommand = prependJavaLSPPath(workflowData, copilotCommand)
+	copilotCommand = prependMarkdownLSPPath(workflowData, copilotCommand)
 	if isFirewallEnabled(workflowData) {
 		return e.buildCopilotFirewallCommand(workflowData, copilotCommand, customCommandScriptSetup, isBYOKMode, logFile), copilotSDKServerArgsJSON
 	}
@@ -442,7 +444,11 @@ func (e *CopilotEngine) buildCopilotBaseCommand(workflowData *WorkflowData, copi
 	}
 	if isFirewallEnabled(workflowData) {
 		// Sandbox mode: add workspace dir and pass prompt file path directly
-		return fmt.Sprintf(`%s %s --add-dir "${GITHUB_WORKSPACE}" --prompt-file %s`, execPrefix, shellJoinArgs(copilotArgs), promptFilePath), ""
+		trustedDir := ""
+		if systemPromptMode(workflowData) != "" && systemPromptIsolation(workflowData) == "awf-docker-files" {
+			trustedDir = ` --add-dir /gh-aw-runtime/trusted-system-prompt`
+		}
+		return fmt.Sprintf(`%s %s --add-dir "${GITHUB_WORKSPACE}"%s --prompt-file %s`, execPrefix, shellJoinArgs(copilotArgs), trustedDir, promptFilePath), ""
 	}
 	// Non-sandbox mode: pass prompt file path directly
 	return fmt.Sprintf(`%s %s --prompt-file %s`, execPrefix, shellJoinArgs(copilotArgs), promptFilePath), ""

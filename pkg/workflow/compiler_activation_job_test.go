@@ -1160,12 +1160,13 @@ func TestLocalSkillSparseCheckoutTopLevelDirs(t *testing.T) {
 // TestGenerateGitHubFolderCheckoutStep_ExtraPaths verifies that extraPaths are
 // correctly appended to the sparse-checkout list.
 func TestGenerateGitHubFolderCheckoutStep_ExtraPaths(t *testing.T) {
-	result := NewCheckoutManager(nil).GenerateGitHubFolderCheckoutStep("", "", "", getActionPin, "actions/setup", "custom/path")
+	result := NewCheckoutManager(nil).GenerateGitHubFolderCheckoutStep("", "", "", getActionPin, "actions/setup", "actions/setup/js", "custom/path")
 	combined := strings.Join(result, "")
 
 	assert.Contains(t, combined, ".github", "should include .github")
 	assert.Contains(t, combined, ".agents", "should include .agents")
 	assert.Contains(t, combined, "actions/setup", "should include extra path actions/setup")
+	assert.NotContains(t, combined, "\n            actions/setup/js\n", "a nested path is covered by its parent in cone mode")
 	assert.Contains(t, combined, "custom/path", "should include extra path custom/path")
 }
 

@@ -381,9 +381,9 @@ func TestComposedPromptSafeOutputsGuidanceStaysTransportNeutral(t *testing.T) {
 		"final composed prompt should preserve genuine incomplete outcomes")
 	assert.Contains(t, finalPrompt, "call `report_incomplete` with the blocker instead",
 		"final composed prompt should report blocked work as incomplete")
-	assert.Contains(t, finalPrompt, "Never call `report_incomplete` just because someone else must still act on your findings",
+	assert.Contains(t, finalPrompt, "complete a review or triage, even if someone must act on them",
 		"final composed prompt should treat negative findings as completed outcomes")
-	assert.Contains(t, finalPrompt, "Earlier safe-output calls do not satisfy this final-step requirement",
+	assert.Contains(t, finalPrompt, "Earlier calls do not qualify",
 		"final composed prompt should not treat an earlier output as the terminal signal")
 }
 
@@ -628,6 +628,12 @@ func TestGeneratedWorkflowsPromptStructure(t *testing.T) {
 
 			// Check for system tags in the prompt creation
 			if strings.Contains(lockStr, "Create prompt with built-in context") {
+				if strings.Contains(lockStr, "GH_AW_SYSTEM_PROMPT_MODE: lazy") {
+					assert.Contains(t, lockStr, "GH_AW_SYSTEM_PROMPT_FEATURES:",
+						"Lazy system prompts should provide their runtime feature configuration")
+					return
+				}
+
 				// Should have opening system tag
 				assert.Contains(t, lockStr, "<system>",
 					"Workflow should have opening system tag")

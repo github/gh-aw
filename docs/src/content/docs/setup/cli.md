@@ -11,7 +11,7 @@ The `gh aw` CLI extension enables developers to create, manage, and execute AI-p
 
 | Command | Description | When to use |
 |---------|-------------|-------------|
-| [`gh aw init`](#init) | Set up your repository for agentic workflows | First time configuring a repo — creates skills, agents, and `.gitattributes` |
+| [`gh aw init`](#init) | Set up your repository for agentic workflows | Install the dispatcher skill and configure `.gitattributes` |
 | [`gh aw doctor`](#doctor) | Run repository and authentication diagnostics | Verifying `gh` auth, repo ownership, or local checkout state before setup work |
 | [`gh aw add-wizard`](#add-wizard) | Add workflows with interactive guided setup | Adding a community workflow and want guided prompts for secrets and auth |
 | [`gh aw add`](#add) | Add workflows from other repositories (non-interactive) | Scripted or CI-based workflow installation without interactive prompts |
@@ -188,16 +188,17 @@ The command works outside a Git repository, requires no authentication or networ
 
 #### `init`
 
-Initialize repository for agentic workflows. Configures `.gitattributes` (unless `--no-gitattributes` is set), creates the dispatcher skill file (`.github/skills/agentic-workflows/SKILL.md`), and performs non-interactive setup. With the Copilot engine (`--engine copilot`), it also creates the Agentic Workflows custom agent (`.github/agents/agentic-workflows.md`) and enables MCP server integration by default (use `--no-mcp`/`--no-agent` to skip these Copilot-specific artifacts). Use `--no-skill` to skip dispatcher skill creation. Non-Copilot engines skip Copilot-specific artifacts; see [Initializing for non-Copilot engines](#initializing-for-non-copilot-engines).
+Initialize a repository for agentic workflows. Configures `.gitattributes` unless `--no-gitattributes` is set, and creates the dispatcher skill at `.github/skills/agentic-workflows/SKILL.md` unless `--no-skill` is set. It removes the legacy `.github/agents/agentic-workflows.md` and `.github/agents/agentic-workflows.agent.md` files for every engine, including when `--no-skill` is set, unless a workflow still references the agent. With `--engine copilot`, it also enables MCP server integration unless `--no-mcp` is set. See [Initializing for non-Copilot engines](#initializing-for-non-copilot-engines).
+
+The deprecated `--no-agent` flag remains accepted but does not prevent legacy agent cleanup.
 
 Initialization can use a token SAML-authorized for a different organization: if the public skill file-list API returns HTTP 403, `init` fetches the list from `raw.githubusercontent.com` without authentication. If that also fails, it warns and uses the bundled list. Creating a pull request still requires authorization for the target repository.
 
 ```bash wrap
 gh aw init                              # Initialize repository with defaults (non-interactive)
 gh aw init --engine claude              # Skip Copilot-specific artifacts
-gh aw init --no-mcp                     # Skip MCP server integration (Copilot engine)
+gh aw init --engine copilot --no-mcp    # Skip MCP server integration
 gh aw init --no-skill                   # Skip dispatcher skill creation
-gh aw init --no-agent                   # Skip custom agent creation (Copilot engine)
 gh aw init --no-gitattributes           # Skip .gitattributes configuration
 gh aw init --codespaces                 # Configure Codespaces for current repo only
 gh aw init --codespaces=repo1,repo2     # Configure Codespaces with additional repos
@@ -206,18 +207,18 @@ gh aw init --create-pull-request        # Initialize and open a pull request
 gh aw init --create-pull-request --auto-merge  # Initialize, open a PR, and enable auto-merge
 ```
 
-**Options:** `--engine/-e`, `--no-mcp`, `--no-skill`, `--no-agent`, `--no-gitattributes`, `--codespaces`, `--completions`, `--create-pull-request`, `--pr-message` (see [pull request descriptions](#pull-request-descriptions)), `--auto-merge` (requires `--create-pull-request`; see [auto-merge requirements](#pull-request-auto-merge))
+**Options:** `--engine/-e`, `--no-mcp`, `--no-skill`, `--no-gitattributes`, `--codespaces`, `--completions`, `--create-pull-request`, `--pr-message` (see [pull request descriptions](#pull-request-descriptions)), `--auto-merge` (requires `--create-pull-request`; see [auto-merge requirements](#pull-request-auto-merge))
 
 ##### Initializing for non-Copilot engines
 
 With `--engine claude`, `--engine codex`, `--engine gemini`, or `--engine pi`, `init` still performs the engine-independent setup and only skips the Copilot-specific artifacts:
 
-| Artifact | Copilot engine | Other engines | Replacement for other engines |
+| Artifact | Explicit `--engine copilot` | Default or other engines | Notes |
 |---|:---:|:---:|---|
 | `.gitattributes` entries for compiled `.lock.yml` files | ✅ | ✅ | Created for every engine unless `--no-gitattributes` is set |
-| Dispatcher skill `.github/skills/agentic-workflows/SKILL.md` | ✅ | ✅ | Not needed — created for every engine; the instructions are plain Markdown that any agent can be pointed at |
-| Custom agent `.github/agents/agentic-workflows.md` | ✅ | ❌ | Use the dispatcher skill, or author an agent file in your own agent's format (Claude Code subagents, Codex prompts) from the same instructions |
-| MCP wiring: `.github/mcp.json` and `.github/workflows/copilot-setup-steps.yml` | ✅ | ❌ | Register `gh aw mcp-server` in your own MCP host configuration — see [GH-AW as an MCP Server](/gh-aw/reference/gh-aw-as-mcp-server/) |
+| Dispatcher skill `.github/skills/agentic-workflows/SKILL.md` | ✅ | ✅ | See [using the dispatcher skill](/gh-aw/reference/custom-agent-for-aw/) |
+| Legacy Agentic Workflows custom agent | Removed | Removed | Use the dispatcher skill |
+| MCP wiring: `.github/mcp.json` and `.github/workflows/copilot-setup-steps.yml` | ✅ | ❌ | Use `--no-mcp` to skip or [configure the MCP server manually](/gh-aw/reference/gh-aw-as-mcp-server/) |
 
 After `init`, the remaining steps are the same for every engine: pick the engine in workflow frontmatter (`engine: claude`, `engine: codex`, `engine: gemini`, `engine: pi`) and configure that engine's authentication secret. See [AI Engines](/gh-aw/reference/engines/) and [Authentication](/gh-aw/reference/auth/).
 
@@ -396,12 +397,15 @@ gh aw fix --list-codemods              # List available codemods
 
 Without `--write`, no files are modified. With `--write`, `fix` writes the updated
 workflow files, deletes the deprecated `.github/aw/schemas/agentic-workflow.json` and
-obsolete template files under `pkg/cli/templates/` when present, and removes old
-legacy files under `.github/agents/` (including `.agent.md` and `.md` files) and
-`.github/aw/upgrade-agentic-workflow.md` when present. It also refreshes
-`.github/skills/agentic-workflows/SKILL.md` and `.github/agents/agentic-workflows.md`
-when they differ from the bundled templates. The legacy agent-file cleanup and this
-refresh are skipped when instruction-file updates are disabled.
+obsolete template files under `pkg/cli/templates/` when present, and removes known
+legacy agent files and `.github/aw/upgrade-agentic-workflow.md`. It removes
+`.github/agents/agentic-workflows.md` and `.github/agents/agentic-workflows.agent.md`
+even if the repository has no workflows, unless a workflow still references the agent. Remove
+`engine.agent: agentic-workflows` and legacy agent imports, use the dispatcher skill, and recompile workflows before
+retrying cleanup. It also refreshes
+`.github/skills/agentic-workflows/SKILL.md` when it differs from the bundled
+template. The cleanup and skill refresh are skipped when instruction-file updates
+are disabled.
 
 Use `--disable-codemod` (repeatable) to skip specific codemod IDs by name. Unlike the `--no-X` flags used elsewhere in the CLI (which toggle boolean options), `--disable-codemod` takes a codemod ID as its value and can be specified multiple times, so the `--no-codemod` pattern does not apply here.
 
@@ -1486,11 +1490,11 @@ The `--repo` flag accepts `owner/repo` form and is required unless `--org` is pr
 
 #### `upgrade`
 
-Upgrade repository with latest agent files and apply codemods to all workflows.
+Refresh repository setup and apply codemods to all workflows.
 
 ```bash wrap
-gh aw upgrade                              # Upgrade repository agent files and all workflows
-gh aw upgrade --no-fix                     # Update agent files only (skip codemods, actions, and compilation)
+gh aw upgrade                              # Refresh repository setup and upgrade workflows
+gh aw upgrade --no-fix                     # Refresh repository setup (skip codemods, actions, and compilation)
 gh aw upgrade --create-pull-request        # Upgrade and open a pull request
 gh aw upgrade --jsonl                     # Emit machine-readable upgrade messages
 gh aw upgrade --create-pull-request --auto-merge  # Upgrade, open a PR, and enable auto-merge
@@ -1502,11 +1506,11 @@ gh aw upgrade --audit --json               # Dependency audit in JSON format
 gh aw upgrade --org my-org --create-issue --yes  # Auto-accept per-repo confirmations (required in CI)
 ```
 
-**Options:** `--dir/-d`, `--engine/-e`, `--repo/-r`, `--no-fix`, `--no-actions`, `--no-compile`, `--no-agent`, `--no-mcp`, `--no-skill`, `--disable-codemod`, `--create-pull-request`, `--pr-message` (see [pull request descriptions](#pull-request-descriptions)), `--auto-merge` (requires `--create-pull-request`; see [auto-merge requirements](#pull-request-auto-merge)), `--create-issue`, `--org`, `--enterprise`, `--repos`, `--interactive/-i`, `--dry-run`, `--concurrency`, `--replace-existing`, `--yes/-y`, `--audit`, `--json/-j`, `--jsonl`, `--approve`, `--pre-releases`
+**Options:** `--dir/-d`, `--engine/-e`, `--repo/-r`, `--no-fix`, `--no-actions`, `--no-compile`, `--no-mcp`, `--no-skill`, `--disable-codemod`, `--create-pull-request`, `--pr-message` (see [pull request descriptions](#pull-request-descriptions)), `--auto-merge` (requires `--create-pull-request`; see [auto-merge requirements](#pull-request-auto-merge)), `--create-issue`, `--org`, `--enterprise`, `--repos`, `--interactive/-i`, `--dry-run`, `--concurrency`, `--replace-existing`, `--yes/-y`, `--audit`, `--json/-j`, `--jsonl`, `--approve`, `--pre-releases`
 
 `--jsonl` uses the same [structured message contract](/gh-aw/specs/update-upgrade-jsonl-specification/) as `update`; it is separate from the dependency audit's `--json` format.
 
-The dispatcher skill is updated by default. The Copilot custom agent and setup-steps workflow are created only when a workflow uses Copilot (including when the engine is omitted), or updated if the respective file already exists. An explicit `--engine` overrides workflow engine detection. Use `--no-agent`, `--no-mcp`, or `--no-skill` to skip the corresponding files, even when they already exist.
+The dispatcher skill is updated by default. Legacy agent cleanup runs when a workflow uses Copilot (including when the engine is omitted) or `.github/agents/agentic-workflows.md` exists. The Copilot setup-steps workflow is created when a workflow uses Copilot, or updated if it already exists. An explicit `--engine` overrides workflow engine detection. Use `--no-mcp` or `--no-skill` to skip the corresponding file. The deprecated `--no-agent` flag remains accepted and skips legacy agent cleanup.
 
 Org mode (`--org`) previews or creates upgrade pull requests across every repository in an organization. Use `--repos` to limit org mode to repositories matching one or more glob patterns, `--create-issue` to open an issue in each org repository with agentic workflows (requires `--org`), and `--yes/-y` to auto-accept org-mode upgrade confirmations (required in CI).
 
@@ -1594,7 +1598,7 @@ gh aw connector linear setup --input 'reader-secret="LINEAR_DEV_READ_KEY"'
 
 **Binding options:** `--root`, `--file`, repeatable `--input name=JSON`, repeatable `--resource-grant resource=JSON-array`. Each `--resource-grant` replaces that resource's declared allowlist. The former `--grant` spelling is deprecated; use `--resource-grant` instead.
 
-**Setup options:** `--repo` (setup only), `--phase` (optional credential-phase filter).
+**Setup options:** `--repo` (setup only), `--phase` (optional credential-phase filter: `agent`, `context`, `safe-output`, or `inference`). The `inference` phase prints provisioning metadata; it is not supported by `test`.
 
 **Test options:** `--phase` (`agent`, `context`, `safe-output`, or `trigger`), `--capability`, `--args` (JSON object; default `{}`), `--remote-tool` (exact hosted MCP method), `--native-event` (trigger discriminator), `--node-runtime` (trusted matching shared Node runtime; required for annotated safe-output content), `--timeout` (duration greater than zero and at most `20s`; default `20s`).
 
@@ -1643,7 +1647,11 @@ gh aw mcp add workflow server --tool-id my-server  # Override the tool ID
 
 See [MCPs Guide](/gh-aw/guides/mcps/).
 
-#### `pr transfer`
+#### `pr`
+
+Pull request utilities. The `transfer` subcommand transfers a pull request between repositories. Running `gh aw pr` displays the group help.
+
+##### `pr transfer`
 
 Transfer pull request to another repository, preserving changes, title, and description.
 
@@ -1691,7 +1699,7 @@ When no workflow is specified, lists all workflows with a summary of allowed and
 
 #### `work-queue`
 
-This command is experimental. Inspect and operate the Git-backed priority-FIFO work queue (protocol v4). The alias `work` accepts the same subcommands and flags. Dispatchers claim and launch Work; workers bind and finish their own Claims. Operator commands publish as the repository administrator.
+This command is experimental. Inspect and operate the Git-backed priority-FIFO work queue (protocol v5). The alias `work` accepts the same subcommands and flags. Dispatchers claim and launch Work; workers bind and finish their own Claims. Operator commands publish as the repository administrator.
 
 ```bash wrap
 gh aw work-queue state --repo owner/repo --json
@@ -1701,22 +1709,23 @@ gh aw work-queue stats --repo owner/repo
 
 **Persistent options:** `--repo/-r` (`owner/repo`; defaults to the current repository), `--branch` (queue branch, default `work-queue`), `--json/-j`.
 
-**Subcommands:** `replay`, `stats`, `state`, `inspect`, `tui`, `submit-work`, `submit-graph`, `cancel-work`, `release`, `clear`, `compact`, `dispatch`. Use `gh aw work-queue <subcommand> --help` for all subcommand-specific options.
+**Subcommands:** `replay`, `stats`, `state`, `inspect`, `tui`, `submit-work`, `submit-graph`, `cancel-work`, `release`, `clear`, `compact`, `dispatch`, `graph`. Use `gh aw work-queue <subcommand> --help` for all subcommand-specific options.
 
 | Subcommand | Options and behavior |
 | --- | --- |
-| `replay` (`read`) | Validates the ledger and lists Work states. `--run-id` or `--file` replays a captured activation snapshot (read only). `--pool` adds a scheduling prediction; `--max-claims` (default: 1), `--max-dispatches` (default: 1), and `--concurrency` (default: 16) bound it. |
+| `replay` (`read`) | Validates the ledger and lists Work states. `--run-id` or `--file` replays a captured activation snapshot (read only). `--pool` adds a scheduling prediction; `--max-claims` (default: 1), `--max-dispatches` (default: 1), and `--concurrency` (default: 1) bound it. |
 | `stats` | Counts Work, Claims, and dispatches per pool. |
 | `state` | `--graph`, `--pool`, `--state`, and `--search` filter rows; `--offset` (default: 0) and `--limit` (1–256, default: 80) paginate the result. |
 | `inspect` | Exactly one of `--work-id` or `--claim-id` selects the Work or Claim; shows metadata, dependencies, dispatch, run, and effects. |
 | `tui` (`interactive`) | Keyboard-driven Work/Claim browser with checked operator actions. |
 | `submit-work` | `--file` reads the JSON payload object (`-` for stdin); `--worker-profile` (required) names the worker workflow. `--graph-id` sets the graph namespace (default: canonical payload SHA-256), `--node-key` the node identity (default: `root`), `--pool` the pool (default: `default`), `--priority` 1–5 (default: 3; 1 is dispatched first), and `--fairness-key` the account key for `per_account_limit` (default: one shared bucket). |
-| `submit-graph` | `--file` reads a JSON array of 1–256 complete v4 Work operations, admitted atomically. |
+| `submit-graph` | `--file` reads a JSON array of 1–256 complete v5 Work operations, admitted atomically. |
 | `cancel-work` | `--work-id` selects available Work (comma-separated or repeated, maximum 256); `--reason` defaults to `operator`. Claimed Work must be released first. |
 | `release` | `--dispatch-id` selects a dispatch; `--reason` defaults to `operator`. Its open Claims' Work returns to the pool, or is cancelled after `max_attempts`. |
 | `clear` | Releases every non-closed dispatch and cancels all available Work with reason `operator`. `--dry-run` previews without publishing. Refuses CI, including previews; mutations require interactive confirmation. |
 | `compact` | Replaces the ledger with one Checkpoint commit; Git history keeps the prior log. `--min-lines` (default: 1) checkpoints only longer ledgers. |
 | `dispatch <dispatcher>` | Runs a dispatcher workflow to claim and launch the next Work. `--dry-run` previews without launching; `--wait` waits for the dispatcher run, not for workers. |
+| `graph` | `--pool` selects the pool (default: `default`). `--file` renders a local `work-queue.jsonl` (`-` for stdin) and needs no repository. |
 
 `clear` does not stop running workflows: a late worker finds its Claims closed and cannot complete them. Completed Work and ledger history are retained. See [clearing unfinished Work](/gh-aw/reference/work-queue/#clear-unfinished-work) for operator procedures.
 

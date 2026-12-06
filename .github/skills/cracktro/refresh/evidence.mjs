@@ -4,16 +4,30 @@
 //   node .github/skills/cracktro/refresh/evidence.mjs               check: JSON report, exit 1 on drift
 //   node .github/skills/cracktro/refresh/evidence.mjs repin [ref]   re-pin at ref (default origin/main)
 // repin finds each excerpt verbatim at the new commit, then rewrites only `first`, `mark` and `href` in
-// deck.js and the matching permalinks in docs/tests/talk.spec.ts. An excerpt whose lines changed upstream
-// is reported as "stale" and keeps its old pin: edit its `lines` (and `mark`) by hand, then repin again.
+// the layout's deck.js (`.github/cracktro.md` `deck`) and the matching permalinks in docs/tests/talk.spec.ts
+// when that file exists. An excerpt whose lines changed upstream is reported as "stale" and keeps its old pin:
+// edit its `lines` (and `mark`) by hand, then repin again. Excerpts may come from several repositories; each
+// resolves `ref` in its own repository (`origin/<branch>` becomes `<branch>` for other repositories).
 // Sources come from local git objects (`git fetch origin` first), else `gh api` raw contents. No secrets.
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { promisify } from "node:util";
+import { pathToFileURL } from "node:url";
+import { loadLayout } from "../build/layout.js";
+import { repo as currentRepo, repoRoot } from "./repo.mjs";
 
 const sh = promisify(execFile);
-const ROOT = new URL("../../../../", import.meta.url);
-const DECK = new URL("docs/public/cracktro/deck.js", ROOT);
+const ROOT = pathToFileURL(`${repoRoot()}/`);
+const deckPath = () => {
+  try {
+    return pathToFileURL(join(loadLayout().deck, "deck.js"));
+  } catch {
+    return new URL("docs/public/cracktro/deck.js", ROOT);
+  }
+};
+const DECK = deckPath();
 const SPEC = new URL("docs/tests/talk.spec.ts", ROOT);
 const PIN = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/blob\/([0-9a-f]{40})\/([^#?\s]+)\?plain=1#L(\d+)(?:-L(\d+))?$/;
 
@@ -66,12 +80,21 @@ const source = async (owner, repo, sha, path) => {
   return cache.get(key);
 };
 
-const resolve = async ref => {
-  try {
-    return (await sh("git", ["rev-parse", "--verify", `${ref}^{commit}`], { cwd: ROOT })).stdout.trim();
-  } catch {
-    return (await sh("gh", ["api", `repos/github/gh-aw/commits/${ref}`, "--jq", ".sha"])).stdout.trim();
+const shas = new Map();
+const resolve = async (slug, ref) => {
+  const key = `${slug}@${ref}`;
+  if (!shas.has(key)) {
+    let sha = "";
+    if (slug.toLowerCase() === currentRepo().toLowerCase()) {
+      try {
+        sha = (await sh("git", ["rev-parse", "--verify", `${ref}^{commit}`], { cwd: ROOT })).stdout.trim();
+      } catch {}
+    }
+    if (!sha) sha = (await sh("gh", ["api", `repos/${slug}/commits/${ref.replace(/^origin\//, "")}`, "--jq", ".sha"])).stdout.trim();
+    if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`could not resolve ${ref} in ${slug} to a full commit SHA`);
+    shas.set(key, sha);
   }
+  return shas.get(key);
 };
 
 const [mode = "check", ref = "origin/main"] = process.argv.slice(2);
@@ -92,12 +115,12 @@ if (mode === "check") {
     report.push({ deckLine: line, title: cfg.title, href: cfg.href, status: drift.length ? "drift" : "ok", ...(drift.length && { drift }) });
   }
 } else {
-  const sha = await resolve(ref);
-  if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`could not resolve ${ref} to a full commit SHA`);
-  let spec = await readFile(SPEC, "utf8");
+  const hasSpec = existsSync(SPEC);
+  let spec = hasSpec ? await readFile(SPEC, "utf8") : "";
   // Rewrite from the end so earlier offsets stay valid.
   for (const c of [...configs].reverse()) {
     const { cfg, owner, repo, path } = c;
+    const sha = await resolve(`${owner}/${repo}`, ref);
     const src = await source(owner, repo, sha, path);
     const n = cfg.lines.length,
       hits = [];
@@ -118,7 +141,7 @@ if (mode === "check") {
     report.unshift({ deckLine: c.line, title: cfg.title, status: href === cfg.href ? "unchanged" : "repinned", href, ...(shift && { shift }) });
   }
   await writeFile(DECK, deck);
-  await writeFile(SPEC, spec);
+  if (hasSpec) await writeFile(SPEC, spec);
 }
 
 console.log(JSON.stringify(report, null, 2));

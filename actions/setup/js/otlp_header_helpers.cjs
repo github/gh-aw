@@ -72,6 +72,7 @@ function collectOTLPSecretValues(forRunnerMasking) {
     if (Array.isArray(endpoints)) {
       for (const endpoint of endpoints) {
         if (typeof endpoint?.headers === "string") headers.push(endpoint.headers);
+        if (typeof endpoint?.metrics_headers === "string") headers.push(endpoint.metrics_headers);
       }
     }
   }

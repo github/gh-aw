@@ -10,7 +10,7 @@ sidebar:
 **Version**: 0.1.0  
 **Status**: Working Draft  
 **Date**: 2026-05-10  
-**Last Updated**: 2026-11-30<br>
+**Last Updated**: 2026-12-06<br>
 **Editors**: GitHub gh-aw Team
 
 ---
@@ -159,7 +159,7 @@ The following fields previously existed in schema but were missed in spec CLI ma
 | `experimental.modelRouting` | config-only (required and `true` when `apiProxy.routing` is present) | `pkg/workflow/awf_config_test.go` (`TestValidateAWFConfigJSON_ModelRoutingGate`) |
 | `apiProxy.routing.endpoints` | config-only (engine-supported routing endpoints; gated to AWF v0.29.21+ and apiProxy image v0.29.21+ via `AWFModelRoutingFallbackMinVersion`) | `pkg/workflow/model_routing_policy_test.go` (`TestBuildAWFConfigJSON_ModelRoutingEndpoints`) |
 
-AWF v0.29.17 restricts `apiProxy.routing.objective.goal` to `cost`. Its backward-compatible reader accepts legacy routing-table bundles, not `cost-speed` requests. gh-aw rejects `cost-speed` for effective AWF versions v0.29.17 and newer while retaining it in the embedded schema for older pinned versions. Existing feature minimums remain unchanged; `AWFCostOnlyModelRoutingMinVersion` gates this retirement.
+AWF v0.29.17 restricts `apiProxy.routing.objective.goal` to `cost`. Its backward-compatible reader accepts legacy routing-table bundles, not `cost-speed` requests. gh-aw restricts `apiProxy.routing.objective.goal` to `cost` in both compiler validation and the embedded schema across all AWF versions (including older pins). Existing feature minimums remain unchanged.
 
 The v0.29.17 published schema, runtime schema, and release schema asset also add optional `apiProxy.routing.topK` (integer, 1–32). gh-aw does not emit this field; exposing ranked routing options remains follow-up work. The upstream spec additionally documents CLI-only `--home` and the optional Azure Foundry provider port; neither requires a new compiler-emitted config field.
 
@@ -350,6 +350,10 @@ Every invocation (scheduled, manual, or ad hoc) **MUST** attempt to refresh the 
 4. The workflow **SHOULD** open or update a tracking issue when canonical source unavailability persists from one daily scheduled cron invocation through the next. Manual reruns and ad hoc invocations still perform the refresh and freshness checks above, but do not advance this consecutive-scheduled-run threshold. This persistence threshold applies only to unavailable-source reporting; the daily cadence in §7.4 applies to the full drift check. (T-DR-SAFE-004; see the [fixture index](awf-config-sources-compliance/README.md#safeguards-conformance-tests))
 
 ## Change Log
+
+### 2026-12-06
+
+- Reconciled the Last Updated date with this specification review.
 
 ### 2026-11-17
 

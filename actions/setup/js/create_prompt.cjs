@@ -11,6 +11,8 @@ const { resolveRuntimeImportFilePath, assertRuntimeImportRealPathWithinBase, res
 const { createLiteralValues, literalFileKey, writeLiteralState } = require("./prompt_literal_values.cjs");
 const { bindAuthorExpressions } = require("./author_prompt.cjs");
 const { removeDocumentFrontmatter, transformMarkdownContent } = require("./markdown_metadata.cjs");
+const { renderSystemPrompt, resolveMode } = require("./system_prompt.cjs");
+const { writeBundle, HANDOFF_DIR, ISOLATION, FILE_ISOLATION, FILE_RUNTIME_DIR, recordSystemPrompt } = require("./system_prompt_skills.cjs");
 const LEDGER_REPLAY_PROMPT = "/tmp/gh-aw/ledgers/replay-prompt.txt";
 
 /**
@@ -194,7 +196,8 @@ function renderPrompt(config, env, promptsDir, replayPromptPath = LEDGER_REPLAY_
     }
     const promptFile = resolvePromptFile(promptsDir, filename);
     try {
-      result += fs.readFileSync(promptFile, "utf8");
+      const source = fs.readFileSync(promptFile, "utf8");
+      result += source.replace(/^---\r?\nname: aw-[a-z0-9-]+\r?\ndescription: "[^\r\n]+"\r?\n---\r?\n/, "");
     } catch (error) {
       throw new Error(`${ERR_SYSTEM}: Failed to read prompt file: ${getErrorMessage(error)}`, { cause: error });
     }
@@ -256,8 +259,36 @@ async function main(core) {
     const promptsDir = path.join(runnerTemp, "gh-aw", "prompts");
     const promptOutputDir = path.join(runnerTemp, "gh-aw", "aw-prompts");
     const systemItemCount = config.system_item_count ?? 0;
-    const systemContent = renderPrompt({ ...config, items: config.items.slice(0, systemItemCount) }, process.env, promptsDir, LEDGER_REPLAY_PROMPT, literals.protect);
     const payload = typeof context === "undefined" ? null : context.payload;
+    let systemContent;
+    const featureData = process.env.GH_AW_SYSTEM_PROMPT_FEATURES;
+    const debug = (/** @type {string} */ message) => core.debug(message);
+    const mode = featureData === undefined ? undefined : resolveMode(process.env.GH_AW_SYSTEM_PROMPT_MODE ?? "", debug);
+    if (mode !== undefined && featureData !== undefined) {
+      if (mode === "lazy" && ![ISOLATION, FILE_ISOLATION].includes(process.env.GH_AW_SYSTEM_PROMPT_ISOLATION ?? "")) {
+        debug('system_prompt: {"event":"render_failed","mode":"lazy","reason":"unsupported_isolation"}');
+        throw new Error(`${ERR_CONFIG}: Lazy system prompts require a supported managed engine with the standard AWF Docker sandbox`);
+      }
+      let features;
+      try {
+        // Previously compiled locks contain base64-encoded compact JSON objects.
+        const legacy = featureData.startsWith("eyJ") || featureData === "e30=";
+        const bytes = legacy ? Buffer.from(featureData, "base64") : undefined;
+        if (bytes && bytes.toString("base64") !== featureData) throw new Error("Invalid legacy feature encoding");
+        features = JSON.parse(bytes ? bytes.toString("utf8") : featureData);
+      } catch (cause) {
+        debug('system_prompt: {"event":"render_failed","reason":"invalid_feature_json"}');
+        throw new Error(`${ERR_PARSE}: Cannot decode AW system prompt features as JSON`, { cause });
+      }
+      const skillRoot = mode === "lazy" && process.env.GH_AW_SYSTEM_PROMPT_ISOLATION === FILE_ISOLATION ? path.join(FILE_RUNTIME_DIR, "skills") : undefined;
+      const rendered = renderSystemPrompt(features, process.env, { mode, promptsDir, skillRoot, payload, debug });
+      if (rendered.unresolved.length) throw new Error(`Unresolved AW system template variables (${rendered.unresolved.length}); check packaged prompt resources`);
+      if (mode === "lazy") core.setOutput("system_prompt_manifest_sha256", writeBundle(HANDOFF_DIR, rendered));
+      // Never re-evaluate system content as author macros or inline skills.
+      systemContent = literals.protect(rendered.content);
+    } else {
+      systemContent = renderPrompt({ ...config, items: config.items.slice(0, systemItemCount) }, process.env, promptsDir, LEDGER_REPLAY_PROMPT, literals.protect);
+    }
     const workClaimContent = renderWorkClaim(payload);
     const continuationContent = renderContinuationRequest(payload);
     // Keep event data opaque, but retain the newline before author-owned structure.
@@ -285,7 +316,11 @@ async function main(core) {
       literals.state.files[literalFileKey(resolvedPromptPath, file)] = { opaque: text, rendered: text, metadata: false };
     }
     writeLiteralState(resolvedPromptPath, literals.state);
-    core.info(`Created prompt at ${resolvedPromptPath} (${Buffer.byteLength(content, "utf8")} bytes)`);
+    if (mode !== undefined) {
+      recordSystemPrompt(mode);
+      core.setOutput("mode", mode);
+    }
+    core.info("Created workflow prompt");
   } catch (error) {
     core.setFailed(`${ERR_CONFIG}: ${getErrorMessage(error)}`);
   }

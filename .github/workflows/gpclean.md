@@ -33,6 +33,10 @@ safe-outputs:
     max: 1
 
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   cli-proxy: true
   cache-memory: true
   github:
@@ -100,6 +104,8 @@ evals:
   - id: tool_verbosity_goal_met
     question: Does the agent output show that the objective for experiment tool_verbosity was successfully completed?
 
+features:
+  system-prompt: lazy
 ---
 
 {{#if experiments.tool_verbosity == 'minimal_toolset' }}

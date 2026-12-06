@@ -215,12 +215,20 @@ func formatSession(ctx context.Context, content []byte, sessionPath, format stri
 		return nil, err
 	}
 	if format == "markdown" {
+		if prefix, hasCheckpoint := sessionCheckpointPrefix(content); hasCheckpoint {
+			if err := os.WriteFile(sessionPath, prefix, constants.FilePermSensitive); err != nil {
+				return nil, fmt.Errorf("failed to remove verified checkpoint before formatting session: %w", err)
+			}
+		}
 		return runSessionParser(ctx, "markdown", sessionPath)
 	}
 	return content, nil
 }
 
 func validateSessionJSONL(content []byte) error {
+	if _, err := verifyUnifiedSessionCheckpoint(content); err != nil {
+		return fmt.Errorf("invalid unified session checkpoint: %w", err)
+	}
 	records := 0
 	hasAgentExecution := false
 	for index, line := range bytes.Split(content, []byte("\n")) {

@@ -2,16 +2,21 @@ import { ESLintUtils, TSESTree } from "@typescript-eslint/utils";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
 
+type PaginationLoop = TSESTree.WhileStatement | TSESTree.ForStatement;
+
 export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
   name: "require-page-counter-increment-in-while-true-loop",
   meta: {
     type: "problem",
     docs: {
-      description: "Require page counters used by manual `while (true)` pagination loops to be incremented or reassigned.",
+      description: "Require page counters used by unconditional pagination loops to be incremented or reassigned.",
     },
+    hasSuggestions: true,
     schema: [],
     messages: {
-      requirePageCounterIncrement: "Page counter '{{name}}' is used in this `while (true)` loop but is never incremented or reassigned. The loop can repeatedly fetch the same page.",
+      requirePageCounterIncrement:
+        "Page counter '{{name}}', declared at line {{line}}, is used in this unconditional loop but is never incremented or reassigned. The loop can repeatedly fetch the same page; increment it (for example `page++`) before the next iteration, or derive it from the response.",
+      incrementPageCounter: "Increment '{{name}}' at the end of the loop body.",
     },
   },
   defaultOptions: [],
@@ -21,27 +26,39 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
     const functions: (TSESTree.FunctionDeclaration | TSESTree.FunctionExpression | TSESTree.ArrowFunctionExpression)[] = [];
     const identifiers: TSESTree.Identifier[] = [];
     const updates: TSESTree.UpdateExpression[] = [];
+    const declarations: TSESTree.VariableDeclarator[] = [];
     const sourceCode = context.sourceCode;
 
     function isWithin(node: TSESTree.Node, container: TSESTree.Node): boolean {
       return node.range[0] >= container.range[0] && node.range[1] <= container.range[1];
     }
 
-    function isInNestedFunction(node: TSESTree.Node, loop: TSESTree.WhileStatement): boolean {
+    function isInNestedFunction(node: TSESTree.Node, loop: PaginationLoop): boolean {
       return functions.some(fn => isWithin(fn, loop.body) && isWithin(node, fn));
     }
 
-    function getCountersImmediatelyBefore(loop: TSESTree.WhileStatement): TSESTree.VariableDeclarator[] {
-      const parent = loop.parent;
+    function isNumericInitializer(node: TSESTree.Expression | null | undefined): boolean {
+      if (!node) return false;
+      if (node.type === "Literal") return typeof node.value === "number";
+      if (node.type === "UnaryExpression" && (node.operator === "+" || node.operator === "-")) {
+        return node.argument.type === "Literal" && typeof node.argument.value === "number";
+      }
+      return node.type === "CallExpression" && node.callee.type === "Identifier" && (node.callee.name === "Number" || node.callee.name === "parseInt");
+    }
+
+    function getCountersImmediatelyBefore(loop: PaginationLoop): TSESTree.VariableDeclarator[] {
+      let statement: TSESTree.Statement = loop;
+      while (statement.parent?.type === "LabeledStatement") statement = statement.parent;
+      const parent = statement.parent;
       if (parent?.type !== "BlockStatement" && parent?.type !== "Program") return [];
 
-      const index = parent.body.indexOf(loop);
+      const index = parent.body.indexOf(statement);
       const counters: TSESTree.VariableDeclarator[] = [];
       for (let i = index - 1; i >= 0; i--) {
         const statement = parent.body[i];
         if (statement?.type !== "VariableDeclaration") break;
-        if (statement.kind === "let") {
-          counters.unshift(...statement.declarations.filter(declaration => declaration.id.type === "Identifier" && declaration.init?.type === "Literal" && typeof declaration.init.value === "number"));
+        if (statement.kind === "let" || statement.kind === "var") {
+          counters.unshift(...statement.declarations.filter(declaration => declaration.id.type === "Identifier" && isNumericInitializer(declaration.init)));
         }
       }
       return counters;
@@ -66,12 +83,42 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
       return false;
     }
 
-    function hasCounterReference(loop: TSESTree.WhileStatement, counter: TSESTree.VariableDeclarator): boolean {
-      return identifiers.some(node => isWithin(node, loop.body) && isCounterIdentifier(node, counter));
+    function findCounterReference(loop: PaginationLoop, counter: TSESTree.VariableDeclarator): TSESTree.Identifier | undefined {
+      const variable = sourceCode.getDeclaredVariables(counter).find(variable => variable.identifiers.includes(counter.id as TSESTree.Identifier));
+      return identifiers.find(node => isWithin(node, loop.body) && !variable?.identifiers.includes(node) && isCounterIdentifier(node, counter));
     }
 
-    function hasBreak(loop: TSESTree.WhileStatement): boolean {
-      return breaks.some(node => isWithin(node, loop.body) && !isInNestedFunction(node, loop));
+    function canFallThrough(statement: TSESTree.Statement): boolean {
+      switch (statement.type) {
+        case "ExpressionStatement":
+        case "VariableDeclaration":
+        case "EmptyStatement":
+        case "DebuggerStatement":
+          return true;
+        case "BlockStatement":
+          return statement.body.every(canFallThrough);
+        case "IfStatement":
+          return !statement.alternate || canFallThrough(statement.consequent) || canFallThrough(statement.alternate);
+        default:
+          return false;
+      }
+    }
+
+    function hasBreak(loop: PaginationLoop): boolean {
+      return breaks.some(node => {
+        if (!isWithin(node, loop.body) || isInNestedFunction(node, loop)) return false;
+        let reachedLoop = false;
+        for (let parent: TSESTree.Node | undefined = node.parent; parent; parent = parent.parent) {
+          if (node.label) {
+            if (parent.type === "LabeledStatement" && parent.label.name === node.label.name) return !isWithin(parent, loop.body);
+            if (parent === loop) reachedLoop = true;
+            else if (reachedLoop && (parent.type === "WhileStatement" || parent.type === "DoWhileStatement" || parent.type === "ForStatement" || parent.type === "ForInStatement" || parent.type === "ForOfStatement")) return false;
+          } else if (parent.type === "WhileStatement" || parent.type === "DoWhileStatement" || parent.type === "ForStatement" || parent.type === "ForInStatement" || parent.type === "ForOfStatement" || parent.type === "SwitchStatement") {
+            return parent === loop;
+          }
+        }
+        return false;
+      });
     }
 
     function isNonPositiveNumericLiteral(node: TSESTree.Expression): boolean {
@@ -83,15 +130,100 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
     function isCounterAdvanceAssignment(node: TSESTree.AssignmentExpression, counter: TSESTree.VariableDeclarator): boolean {
       if (node.operator === "+=") return !isNonPositiveNumericLiteral(node.right);
       if (node.operator !== "=") return false;
-      if (node.right.type === "Literal" || (node.right.type === "Identifier" && isCounterIdentifier(node.right, counter))) return false;
-      return node.right.type !== "BinaryExpression" || node.right.operator !== "-" || ![node.right.left, node.right.right].some(operand => operand.type === "Identifier" && isCounterIdentifier(operand, counter));
+      return isCounterAdvanceValue(node.right, counter);
     }
 
-    function hasCounterAdvance(loop: TSESTree.WhileStatement, counter: TSESTree.VariableDeclarator): boolean {
+    function isCounterAdvanceValue(node: TSESTree.Expression, counter: TSESTree.VariableDeclarator): boolean {
+      if (node.type === "Literal" || (node.type === "UnaryExpression" && isNumericInitializer(node)) || (node.type === "Identifier" && isCounterIdentifier(node, counter))) return false;
+      return node.type !== "BinaryExpression" || node.operator !== "-" || ![node.left, node.right].some(operand => operand.type === "Identifier" && isCounterIdentifier(operand, counter));
+    }
+
+    function propertyKey(node: TSESTree.Property): string | undefined {
+      if (!node.computed && node.key.type === "Identifier") return node.key.name;
+      if (node.key.type === "Literal") return String(node.key.value);
+      return undefined;
+    }
+
+    function patternAdvancesCounter(node: TSESTree.Node, value: TSESTree.Expression | null | undefined, counter: TSESTree.VariableDeclarator): boolean {
+      switch (node.type) {
+        case "Identifier":
+          return isCounterIdentifier(node, counter) && value !== null && (value === undefined || isCounterAdvanceValue(value, counter));
+        case "ObjectPattern":
+          return node.properties.some(property => {
+            if (property.type !== "Property") return patternAdvancesCounter(property, value, counter);
+            let assignedValue: TSESTree.Expression | null | undefined;
+            if (value?.type === "ObjectExpression" && value.properties.every(candidate => candidate.type === "Property" && candidate.kind === "init" && propertyKey(candidate) !== undefined) && propertyKey(property) !== undefined) {
+              const assignedProperty = [...value.properties].reverse().find(candidate => candidate.type === "Property" && propertyKey(candidate) === propertyKey(property));
+              assignedValue = assignedProperty?.type === "Property" ? (assignedProperty.value as TSESTree.Expression) : null;
+            }
+            return patternAdvancesCounter(property.value, assignedValue, counter);
+          });
+        case "ArrayPattern":
+          return node.elements.some((element, index) => {
+            if (element === null) return false;
+            const assignedValue = value?.type === "ArrayExpression" && !value.elements.some(candidate => candidate?.type === "SpreadElement") ? (value.elements[index] ?? null) : undefined;
+            return patternAdvancesCounter(element, assignedValue?.type === "SpreadElement" ? undefined : assignedValue, counter);
+          });
+        case "AssignmentPattern":
+          return patternAdvancesCounter(node.left, value === null ? node.right : value, counter);
+        case "RestElement":
+          return patternAdvancesCounter(node.argument, undefined, counter);
+        default:
+          return false;
+      }
+    }
+
+    function isCounterReassignment(node: TSESTree.AssignmentExpression, counter: TSESTree.VariableDeclarator): boolean {
+      if (node.left.type === "Identifier") return isCounterIdentifier(node.left, counter) && isCounterAdvanceAssignment(node, counter);
+      return (node.left.type === "ObjectPattern" || node.left.type === "ArrayPattern") && patternAdvancesCounter(node.left, node.right, counter);
+    }
+
+    function hasCounterAdvance(loop: PaginationLoop, counter: TSESTree.VariableDeclarator): boolean {
       return (
         updates.some(node => node.operator === "++" && node.argument.type === "Identifier" && isCounterIdentifier(node.argument, counter) && isWithin(node, loop.body) && !isInNestedFunction(node, loop)) ||
-        assignments.some(node => node.left.type === "Identifier" && isCounterIdentifier(node.left, counter) && isCounterAdvanceAssignment(node, counter) && isWithin(node, loop.body) && !isInNestedFunction(node, loop))
+        assignments.some(node => isCounterReassignment(node, counter) && isWithin(node, loop.body) && !isInNestedFunction(node, loop)) ||
+        declarations.some(node => node.parent.type === "VariableDeclaration" && node.parent.kind === "var" && node.init && patternAdvancesCounter(node.id, node.init, counter) && isWithin(node, loop.body) && !isInNestedFunction(node, loop))
       );
+    }
+
+    function checkLoop(node: PaginationLoop): void {
+      if (node.body.type !== "BlockStatement" || !hasBreak(node)) return;
+
+      for (const counter of getCountersImmediatelyBefore(node)) {
+        const name = (counter.id as TSESTree.Identifier).name;
+        const reference = findCounterReference(node, counter);
+        if (reference && !hasCounterAdvance(node, counter)) {
+          const body = node.body;
+          const lastStatement = body.body[body.body.length - 1];
+          const closingBrace = sourceCode.getLastToken(body);
+          const lastToken = closingBrace && sourceCode.getTokenBefore(closingBrace, { includeComments: true });
+          const canSuggest = lastStatement && canFallThrough(lastStatement) && closingBrace && lastToken && !sourceCode.getScope(body).set.has(name);
+          context.report({
+            node: reference,
+            messageId: "requirePageCounterIncrement",
+            data: { name, line: counter.loc.start.line },
+            ...(canSuggest
+              ? {
+                  suggest: [
+                    {
+                      messageId: "incrementPageCounter" as const,
+                      data: { name },
+                      fix(fixer) {
+                        const multiline = lastToken.loc.end.line < closingBrace.loc.start.line;
+                        const linePrefix = sourceCode.lines[lastStatement.loc.start.line - 1].slice(0, lastStatement.loc.start.column);
+                        const closingPrefix = sourceCode.lines[closingBrace.loc.start.line - 1].slice(0, closingBrace.loc.start.column);
+                        const indent = /^\s*$/.test(linePrefix) ? linePrefix : `${/^\s*$/.test(closingPrefix) ? closingPrefix : ""}  `;
+                        const lastValue = sourceCode.getLastToken(lastStatement)?.value;
+                        const separator = lastValue === ";" || (lastValue === "}" && (lastStatement.type === "IfStatement" || lastStatement.type === "BlockStatement")) ? "" : ";";
+                        return fixer.insertTextAfter(lastToken, multiline ? `\n${indent}${name}++;` : `${separator} ${name}++;`);
+                      },
+                    },
+                  ],
+                }
+              : {}),
+          });
+        }
+      }
     }
 
     return {
@@ -116,19 +248,14 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
       UpdateExpression(node) {
         updates.push(node);
       },
+      VariableDeclarator(node) {
+        declarations.push(node);
+      },
       "WhileStatement:exit"(node) {
-        if (node.test.type !== "Literal" || node.test.value !== true || node.body.type !== "BlockStatement" || !hasBreak(node)) return;
-
-        for (const counter of getCountersImmediatelyBefore(node)) {
-          const name = (counter.id as TSESTree.Identifier).name;
-          if (hasCounterReference(node, counter) && !hasCounterAdvance(node, counter)) {
-            context.report({
-              node: counter,
-              messageId: "requirePageCounterIncrement",
-              data: { name },
-            });
-          }
-        }
+        if (node.test.type === "Literal" && ["boolean", "number", "string"].includes(typeof node.test.value) && Boolean(node.test.value)) checkLoop(node);
+      },
+      "ForStatement:exit"(node) {
+        if (!node.init && !node.test && !node.update) checkLoop(node);
       },
     };
   },

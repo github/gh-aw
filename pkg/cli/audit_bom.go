@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/github/gh-aw/pkg/bom"
 	"github.com/github/gh-aw/pkg/console"
@@ -19,7 +20,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow"
 )
 
-const auditOBOMName = "run.obom.cdx.json"
+const auditOBOMName = "run.obom.agbom.json"
 const auditSBOMName = "workflow.sbom.cdx.json"
 
 var auditBOMSHA = regexp.MustCompile(`^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$`)
@@ -44,7 +45,7 @@ func exportAuditBOM(ctx context.Context, cfg auditRunConfig) error {
 	if err := exportAuditBOMWithFetch(ctx, cfg, fetch); err != nil {
 		return err
 	}
-	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("CycloneDX operational BOM: "+filepath.Join(cfg.outputDir, auditOBOMName)))
+	fmt.Fprintln(os.Stderr, console.FormatInfoMessage("ACS AgBOM operational inventory: "+filepath.Join(cfg.outputDir, auditOBOMName)))
 	return nil
 }
 
@@ -52,36 +53,30 @@ func exportAuditBOMWithFetch(ctx context.Context, cfg auditRunConfig, fetch audi
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	input := bom.Input{Name: fmt.Sprintf("workflow-run-%d", cfg.runID), Kind: "obom", RunID: strconv.FormatInt(cfg.runID, 10)}
-	info, entries, missing := readAuditBOMEvidence(cfg.outputDir, cfg.runID)
-	input.Entries, input.Missing = entries, missing
-	if err := bindAuditSBOM(ctx, cfg, info, &input, fetch); err != nil {
+	output := filepath.Join(cfg.outputDir, auditOBOMName)
+	// Do not leave a previously verified document next to invalid evidence.
+	if err := os.Remove(output); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	evidence, err := readAuditAgBOMEvidence(ctx, cfg.outputDir, cfg.runID)
+	if err != nil {
+		return err
+	}
+	if err := bindAuditSBOM(ctx, cfg, evidence.info, &evidence, fetch); err != nil {
 		// API diagnostics may contain URLs or credentials. Publish only a fixed reason.
-		input.Missing = append(input.Missing, "historical SBOM unavailable: "+auditBOMFailureReason(err))
+		evidence.missing = append(evidence.missing, "historical SBOM unavailable: "+auditBOMFailureReason(err))
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 	}
-	for i := range input.Entries {
-		if input.Entries[i].State == "observed" {
-			if input.Entries[i].Properties == nil {
-				input.Entries[i].Properties = make(map[string]string)
-			}
-			input.Entries[i].Properties["evidence-integrity"] = "unverified"
-			input.Entries[i].Properties["evidence-semantics"] = "recorded observation; not authenticated or cryptographically attested"
-		}
-	}
-	data, err := bom.Export(input)
+	data, err := exportAuditAgBOM(evidence, cfg.runID, time.Now())
 	if err != nil {
 		return fmt.Errorf("export operational BOM: %w", err)
-	}
-	if err := bom.Validate(data); err != nil {
-		return fmt.Errorf("validate operational BOM: %w", err)
 	}
 	if err := os.MkdirAll(cfg.outputDir, constants.DirPermOwnerOnly); err != nil {
 		return err
 	}
-	return writeSessionFileAtomically(filepath.Join(cfg.outputDir, auditOBOMName), data)
+	return writeSessionFileAtomically(output, data)
 }
 
 var errAuditBOMProvenance = errors.New("immutable execution provenance unavailable")
@@ -233,7 +228,7 @@ func auditBOMInfoMatchesExecution(info map[string]any, repository, path, sha str
 	return true
 }
 
-func bindAuditSBOM(ctx context.Context, cfg auditRunConfig, info map[string]any, input *bom.Input, fetch auditBOMFetch) error {
+func bindAuditSBOM(ctx context.Context, cfg auditRunConfig, info map[string]any, evidence *auditAgBOMEvidence, fetch auditBOMFetch) error {
 	// Never leave a prior successful companion listed beside a new incomplete
 	// export whose provenance or authorization no longer validates.
 	if err := os.Remove(filepath.Join(cfg.outputDir, auditSBOMName)); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -266,18 +261,23 @@ func bindAuditSBOM(ctx context.Context, cfg auditRunConfig, info map[string]any,
 			}
 		}
 	}
-	input.Entries = append(input.Entries, bom.Entry{
-		Type: "application", Name: "workflow-execution-provenance", State: "observed", Kind: "execution-provenance",
-		Properties: map[string]string{"source": source, "repository": repository, "workflow-path": path, "workflow-sha": sha},
-	})
+	evidence.execution["workflow_source"] = source
+	evidence.execution["workflow_ref"] = repository + "/" + path
+	evidence.execution["workflow_sha"] = sha
 	lockEndpoint := "repos/" + repository + "/contents/" + path + "?ref=" + url.QueryEscape(sha)
 	lock, err := fetch(ctx, lockEndpoint)
 	if err != nil {
 		return auditBOMFetchFailure(err)
 	}
-	input.LockSHA256 = bom.LockHash(lock)
-	input.WorkflowHash = workflow.SBOMWorkflowHash(lock)
-	input.CompilerVersion = auditBOMIdentifierValue(info, "cliVersion", "cli_version")
+	evidence.execution["lock_sha256"] = bom.LockHash(lock)
+	workflowHash := workflow.SBOMWorkflowHash(lock)
+	evidence.execution["workflow_hash"] = workflowHash
+	declarations, err := declaredManifestAgBOMEntries(lock)
+	if err != nil {
+		evidence.missing = append(evidence.missing, "historical compiler inventory invalid")
+	} else {
+		evidence.entries = append(evidence.entries, declarations...)
+	}
 	sbomPath := strings.TrimSuffix(path, ".yml") + ".cdx.json"
 	sbomData, fetchErr := fetch(ctx, "repos/"+repository+"/contents/"+sbomPath+"?ref="+url.QueryEscape(sha))
 	if fetchErr != nil {
@@ -288,13 +288,13 @@ func bindAuditSBOM(ctx context.Context, cfg auditRunConfig, info map[string]any,
 			return auditBOMFetchFailure(fetchErr)
 		}
 	}
-	if fetchErr != nil || bom.CheckBinding(sbomData, lock, input.WorkflowHash) != nil {
+	if fetchErr != nil || bom.CheckBinding(sbomData, lock, workflowHash) != nil {
 		sbomData, err = workflow.ExportSBOM(lock, filepath.Base(path))
 		if err != nil {
 			return errAuditBOMHistorical
 		}
 	}
-	if err := bom.CheckBinding(sbomData, lock, input.WorkflowHash); err != nil {
+	if err := bom.CheckBinding(sbomData, lock, workflowHash); err != nil {
 		return errAuditBOMHistorical
 	}
 	serial, err := bom.SerialNumber(sbomData)
@@ -312,9 +312,10 @@ func bindAuditSBOM(ctx context.Context, cfg auditRunConfig, info map[string]any,
 	if json.Unmarshal(sbomData, &document) != nil || document.Version < 1 || document.Metadata.Component.Ref == "" {
 		return errAuditBOMHistorical
 	}
-	input.BOMLink = fmt.Sprintf("urn:cdx:%s/%d#%s", strings.TrimPrefix(serial, "urn:uuid:"), document.Version, document.Metadata.Component.Ref)
 	if err := writeSessionFileAtomically(filepath.Join(cfg.outputDir, auditSBOMName), sbomData); err != nil {
 		return err
 	}
+	evidence.execution["sbom_sha256"] = bom.LockHash(sbomData)
+	evidence.execution["sbom_ref"] = fmt.Sprintf("urn:cdx:%s/%d#%s", strings.TrimPrefix(serial, "urn:uuid:"), document.Version, document.Metadata.Component.Ref)
 	return nil
 }

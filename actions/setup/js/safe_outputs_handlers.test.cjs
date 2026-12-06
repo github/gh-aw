@@ -85,6 +85,49 @@ describe("safe_outputs_handlers", () => {
     handlers = createHandlers(mockServer, mockAppendSafeOutput);
   });
 
+  describe("create_issue_artifact", () => {
+    it("records the full body and a temporary issue ID in the same structured item", () => {
+      const configured = createHandlers(mockServer, mockAppendSafeOutput, { create_issue_artifact: { target: "*" } });
+      const artifact = { type: "plan", name: "Plan", body: "Implementation plan" };
+      configured.createIssueArtifactHandler({ issue_number: "aw_report", artifact });
+      expect(mockAppendSafeOutput).toHaveBeenCalledWith(expect.objectContaining({ type: "create_issue_artifact", issue_number: "aw_report", artifact }));
+    });
+
+    it("rejects unsafe paths before recording an artifact", () => {
+      expect(() => handlers.createIssueArtifactHandler({ artifact: { name: "Notes", path: "../notes.md" } })).toThrow(/absolute file path/);
+      expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+    });
+
+    it("rejects an oversized body before recording it", () => {
+      const configured = createHandlers(mockServer, mockAppendSafeOutput, { create_issue_artifact: { target: "123", max_size: 2 } });
+      expect(() => configured.createIssueArtifactHandler({ artifact: { name: "Notes", body: "éa" } })).toThrow("3 UTF-8 bytes, exceeding max-size");
+      expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+    });
+
+    it("requires allowed types before reading files or recording artifacts, including implicit generic", () => {
+      const configured = createHandlers(mockServer, mockAppendSafeOutput, { create_issue_artifact: { target: "123", allowed_types: ["plan"] } });
+      expect(() => configured.createIssueArtifactHandler({ artifact: { name: "Notes", path: "/not-read.md" } })).toThrow(/"generic" is not permitted by allowed-types/);
+      expect(() => configured.createIssueArtifactHandler({ artifact: { name: "Notes", type: "embedded_html", body: "Notes" } })).toThrow(/"embedded_html" is not permitted by allowed-types/);
+      expect(mockAppendSafeOutput).not.toHaveBeenCalled();
+      configured.createIssueArtifactHandler({ artifact: { name: "Plan", type: "plan", body: "Notes" } });
+      expect(mockAppendSafeOutput).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not record a sixth artifact when the resolved max is five", () => {
+      const configured = createHandlers(mockServer, mockAppendSafeOutput, { create_issue_artifact: { target: "123", max: "5" } });
+      for (let index = 0; index < 5; index++) configured.createIssueArtifactHandler({ artifact: { name: `Notes ${index}`, body: "Notes" } });
+      expect(() => configured.createIssueArtifactHandler({ artifact: { name: "Sixth", body: "Notes" } })).toThrow(/5 of 5/);
+      expect(mockAppendSafeOutput).toHaveBeenCalledTimes(5);
+    });
+
+    it("uses the bounded agent-side maximum when a dynamic publication limit is unresolved", () => {
+      const configured = createHandlers(mockServer, mockAppendSafeOutput, { create_issue_artifact: { target: "123", max: "" } });
+      for (let index = 0; index < 5; index++) configured.createIssueArtifactHandler({ artifact: { name: `Notes ${index}`, body: "Notes" } });
+      expect(() => configured.createIssueArtifactHandler({ artifact: { name: "Sixth", body: "Notes" } })).toThrow(/5 of 5/);
+      expect(mockAppendSafeOutput).toHaveBeenCalledTimes(5);
+    });
+  });
+
   describe("update_issue artifact paths", () => {
     let restoreDescriptors;
 
@@ -4355,6 +4398,18 @@ describe("safe_outputs_handlers", () => {
       expect(JSON.parse(second.content[0].text).result).toBe(expected);
     });
 
+    it.each([" aw_canonical ", "invalid-id", undefined])("keeps the canonical temporary ID consistent for MCP duplicate aliases (%j)", temporary_id => {
+      const h = createHandlers(mockServer, mockAppendSafeOutput, { create_issue: { deduplicate_by_title: true } });
+      h.createIssueHandler({ title: "Weekly Audit", temporary_id });
+      h.createIssueHandler({ title: "Weekly Audit", temporary_id: "aw_duplicate" });
+      const canonical = mockAppendSafeOutput.mock.calls[0][0];
+      const duplicate = mockAppendSafeOutput.mock.calls[1][0];
+      expect(canonical.temporary_id).toMatch(/^aw_[A-Za-z0-9_]{3,12}$/);
+      expect(duplicate._duplicate_temporary_id).toBe(canonical.temporary_id);
+      expect(duplicate.temporary_id).toBe("aw_duplicate");
+      if (temporary_id === " aw_canonical ") expect(canonical.temporary_id).toBe("aw_canonical");
+    });
+
     it("should deduplicate against fallback title derived from first meaningful body line", () => {
       const h = createHandlers(mockServer, mockAppendSafeOutput, {
         create_issue: {
@@ -4362,7 +4417,7 @@ describe("safe_outputs_handlers", () => {
         },
       });
 
-      const first = h.createIssueHandler({ body: "\n\n## Incident Summary\n\nBody A details" });
+      const first = h.createIssueHandler({ body: "\n\n## Incident Summary\n\nBody A details", temporary_id: "aw_canonical" });
       const second = h.createIssueHandler({ title: "Incident Summary", body: "Body B details" });
 
       const firstResponse = JSON.parse(first.content[0].text);
@@ -4371,6 +4426,7 @@ describe("safe_outputs_handlers", () => {
       expect(secondResponse.result).toBe("duplicate_dropped");
       const droppedEntry = mockAppendSafeOutput.mock.calls[1][0];
       expect(droppedEntry._dropped_duplicate_by_title).toBe(true);
+      expect(droppedEntry._duplicate_temporary_id).toBe("aw_canonical");
     });
 
     it("should fall back to Agent Output when title and body are blank", () => {

@@ -313,7 +313,7 @@ func logVerboseDownloadSummary(opts downloadArtifactsOptions) {
 	} else {
 		fmt.Fprintln(os.Stderr, console.FormatVerboseMessage(fmt.Sprintf("Artifact file count: %d", fileCount)))
 		for _, f := range firstFiles {
-			fmt.Fprintln(os.Stderr, console.FormatVerboseMessage("  • "+f))
+			fmt.Fprintln(os.Stderr, console.FormatListItem(f))
 		}
 		if fileCount > len(firstFiles) {
 			fmt.Fprintln(os.Stderr, console.FormatVerboseMessage(fmt.Sprintf("  … %d more files omitted", fileCount-len(firstFiles))))

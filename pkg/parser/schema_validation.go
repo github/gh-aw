@@ -16,6 +16,18 @@ import (
 
 var schemaValidationLog = logger.New("parser:schema_validation")
 
+// ErrRemovedGitHubRepos provides migration guidance for the removed repository scope alias.
+var ErrRemovedGitHubRepos = errors.New("'tools.github.repos' is no longer supported; use 'tools.github.allowed-repos' instead")
+
+func validateRemovedGitHubRepos(frontmatter map[string]any) error {
+	tools, _ := frontmatter["tools"].(map[string]any)
+	github, _ := tools["github"].(map[string]any)
+	if _, exists := github["repos"]; exists {
+		return ErrRemovedGitHubRepos
+	}
+	return nil
+}
+
 // sharedWorkflowForbiddenFields is a map for O(1) lookup of forbidden fields in shared workflows
 var sharedWorkflowForbiddenFields = buildForbiddenFieldsMap()
 
@@ -180,9 +192,18 @@ func IsImportSafeSharedWorkflowOn(onValue any) bool {
 // See pkg/parser/schema_passthrough_validation_test.go for comprehensive test coverage.
 func ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter map[string]any, filePath string) error {
 	schemaValidationLog.Printf("Validating main workflow frontmatter: file=%s, fields=%d", filePath, len(frontmatter))
+	if err := validateConstants(frontmatter); err != nil {
+		return err
+	}
 	// Filter out ignored fields before validation
 	filtered := filterIgnoredFields(frontmatter)
 	if err := validateRemovedOperationalValueRun(filtered); err != nil {
+		return err
+	}
+	if err := validateRemovedGitHubRepos(filtered); err != nil {
+		return err
+	}
+	if err := validateRemovedModelRoutingCostSpeed(filtered); err != nil {
 		return err
 	}
 
@@ -237,10 +258,19 @@ func ValidateIncludedFileFrontmatterWithSchemaAndLocation(frontmatter map[string
 		schemaValidationLog.Printf("Skipping schema validation for custom agent file: %s", filePath)
 		return nil
 	}
+	if err := validateConstants(frontmatter); err != nil {
+		return err
+	}
 
 	// Filter out ignored fields before validation
 	filtered := filterIgnoredFields(frontmatter)
 	if err := validateRemovedOperationalValueRun(filtered); err != nil {
+		return err
+	}
+	if err := validateRemovedGitHubRepos(filtered); err != nil {
+		return err
+	}
+	if err := validateRemovedModelRoutingCostSpeed(filtered); err != nil {
 		return err
 	}
 

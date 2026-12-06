@@ -2938,7 +2938,15 @@ async function main(config = {}) {
           }
           core.info(`Creating REQUEST_CHANGES review for PR #${pullRequest.number} due to protected files or detection caution`);
           try {
-            await withRetry(() => githubClient.rest.pulls.createReview(requestChangesParams), RATE_LIMIT_RETRY_CONFIG, `create REQUEST_CHANGES review for PR #${pullRequest.number}`);
+            let reviewClient = githubClient;
+            if (config.review !== undefined) {
+              const reviewToken = typeof config.review?.["github-token"] === "string" ? config.review["github-token"].trim() : "";
+              if (!reviewToken || typeof global.getOctokit !== "function") {
+                throw new Error("Configured caution review credentials are unavailable");
+              }
+              reviewClient = global.getOctokit(reviewToken);
+            }
+            await withRetry(() => reviewClient.rest.pulls.createReview(requestChangesParams), RATE_LIMIT_RETRY_CONFIG, `create REQUEST_CHANGES review for PR #${pullRequest.number}`);
             core.info(`Created REQUEST_CHANGES review for PR #${pullRequest.number}`);
           } catch (requestChangesError) {
             core.warning(`Failed to create REQUEST_CHANGES review for PR #${pullRequest.number}: ${getErrorMessage(requestChangesError)}. An independent reviewer must review this pull request before merge.`);

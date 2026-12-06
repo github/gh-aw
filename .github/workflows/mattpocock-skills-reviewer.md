@@ -12,6 +12,7 @@ engine:
   copilot-sdk: true
   max-continuations: 6
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 
 network:

@@ -171,11 +171,7 @@ func hasPreAgentStepsWithGHToken(data *WorkflowData) bool {
 func getDIFCProxyPolicyJSON(githubTool map[string]any, data *WorkflowData, gatewayConfig *MCPGatewayRuntimeConfig) string {
 	policy := make(map[string]any)
 
-	// Support both 'allowed-repos' (preferred) and deprecated 'repos'
-	repos, hasRepos := githubTool["allowed-repos"]
-	if !hasRepos {
-		repos, hasRepos = githubTool["repos"]
-	}
+	repos, hasRepos := githubGuardRepositoryScope(githubTool)
 	integrity, hasIntegrity := githubTool["min-integrity"]
 
 	if !hasRepos && !hasIntegrity {
@@ -521,10 +517,7 @@ func buildCLIProxyPolicyJSON(githubToolConfig map[string]any, data *WorkflowData
 		return defaultCliProxyPolicyJSONTemplate
 	}
 
-	repos, hasRepos := githubToolConfig["allowed-repos"]
-	if !hasRepos {
-		repos, hasRepos = githubToolConfig["repos"]
-	}
+	repos, hasRepos := githubGuardRepositoryScope(githubToolConfig)
 	_, hasIntegrity := githubToolConfig["min-integrity"]
 
 	var policy map[string]any

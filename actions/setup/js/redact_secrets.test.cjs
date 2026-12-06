@@ -47,6 +47,30 @@ describe("redact_secrets.cjs", () => {
     expect(mockCore.setFailed).not.toHaveBeenCalled();
   });
 
+  it("removes structural snapshots when secret redaction rewrites their source", async () => {
+    const { main } = require("./redact_secrets.cjs");
+    const secret = "synthetic-structural-secret";
+    vi.stubEnv("GH_AW_SECRET_NAMES", "STRUCTURAL_TEST");
+    vi.stubEnv("SECRET_STRUCTURAL_TEST", secret);
+    const snapshot = path.join(process.env.RUNNER_TEMP, "gh-aw/structural-diff-input/snapshots.json");
+    fs.mkdirSync(path.dirname(snapshot), { recursive: true });
+    fs.writeFileSync(
+      snapshot,
+      JSON.stringify({
+        version: 1,
+        status: "ready",
+        skippedFiles: 0,
+        changes: [{ path: "a".repeat(64), extension: ".ts", before: null, after: { text: `const value = "${secret}";` } }],
+      })
+    );
+
+    await main();
+
+    expect(fs.existsSync(snapshot)).toBe(false);
+    expect(mockCore.warning).toHaveBeenCalledWith("Removed structural diff snapshots after secret redaction modified source");
+    expect(mockCore.setFailed).not.toHaveBeenCalled();
+  });
+
   it("coalesces installation tokens and overlapping masks in step summaries", () => {
     const { redactStepSummaryContent } = require("./redact_secrets.cjs");
     const segment = "overlapping-segment";

@@ -3,6 +3,7 @@ package workflow
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -48,7 +49,13 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 	yaml := &strings.Builder{}
 	compilerYamlPromptLog.Printf("Generating prompt for workflow: %s (markdown size: %d bytes)", data.Name, len(data.MarkdownContent))
 
-	builtinSections := c.collectPromptSections(data)
+	if err := validateSystemPromptMode(data); err != nil {
+		return err
+	}
+	var builtinSections []PromptSection
+	if systemPromptMode(data) == "" {
+		builtinSections = c.collectPromptSections(data)
+	}
 	compilerYamlPromptLog.Printf("Collected %d built-in prompt sections", len(builtinSections))
 
 	userPromptChunks, expressionMappings, err := c.processPromptImportEntries(data)
@@ -73,7 +80,11 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 	// workflow has a workflow_dispatch trigger with item_number.
 	applyWorkflowDispatchFallbacks(expressionMappings, data.HasDispatchItemNumber)
 
-	allExpressionMappings, promptContent := c.generateUnifiedPromptCreationStepWithContent(yaml, builtinSections, userPromptChunks, expressionMappings, data)
+	activationNeeds := beforeActivationJobs
+	if preActivationJobCreated {
+		activationNeeds = slices.Concat(activationNeeds, []string{string(constants.PreActivationJobName)})
+	}
+	allExpressionMappings, promptContent := c.generateUnifiedPromptCreationStepWithContent(yaml, builtinSections, userPromptChunks, expressionMappings, data, activationNeeds...)
 
 	// Merge all known needs.* expressions for the substitution step.
 	knownNeedsExpressions := generateKnownNeedsExpressions(data, preActivationJobCreated)
@@ -266,7 +277,7 @@ func (c *Compiler) processOrderedPromptImports(data *WorkflowData) (userPromptCh
 				continue
 			}
 			source := parser.RemoveConnectorDocumentation(string(rawContent))
-			importedBody, extractErr := parser.ExtractMarkdownContent(source)
+			importedBody, extractErr := parser.ExtractMarkdownBody(source)
 			if extractErr != nil {
 				importedBody = source
 			}

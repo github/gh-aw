@@ -3,6 +3,7 @@
 const { isDeepStrictEqual } = require("node:util");
 const { calculateWorkingSetFromEntries } = require("./working_set_metrics_core.cjs");
 const { ERR_GRADER_SESSION_INVALID } = require("./error_codes.cjs");
+const { isCollectorSessionCheckpoint, migrateLegacyAgyCheckpointEvent } = require("./session_checkpoint.cjs");
 
 /** @typedef {import("./types/unified_session").UnifiedSession} UnifiedSession */
 
@@ -132,6 +133,7 @@ function createSessionLookups(session) {
   if (!Array.isArray(session) || !session.every(event => isRecord(event) && typeof event.type === "string" && isRecord(event.data) && isRecord(event.provenance))) {
     throw new Error(`${ERR_GRADER_SESSION_INVALID}: graders require an in-memory unified session event array`);
   }
+  session = session.filter(event => !isCollectorSessionCheckpoint(event)).map(migrateLegacyAgyCheckpointEvent);
   /** @type {Map<string, UnifiedSession>} */
   const eventsByType = new Map();
   for (const event of session) {
@@ -394,6 +396,7 @@ function createSessionLookups(session) {
   return {
     eventsOfType,
     eventsOfSource,
+    eventIndex: event => eventIndices.get(event),
     toolCalls,
     toolCallsById,
     trace,

@@ -33,7 +33,7 @@ const { isProbingNoopMessage, validateCreatePullRequestIntent, validatePushToPul
 const { globPatternToRegex } = require("./glob_pattern_helpers.cjs");
 const { resolveInvocationContext } = require("./invocation_context_helpers.cjs");
 const { lstatGuard, normalizeGuardedPath, resolveWorkspaceOrTmpPath, validateUploadSourcePath, readGuardedFile, writeGuardedFile } = require("./symlink_guard.cjs");
-const { resolveIssueArtifactPaths } = require("./issue_artifacts.cjs");
+const { resolveIssueArtifactPaths, resolveCreateIssueArtifactMax } = require("./issue_artifacts.cjs");
 const { validateValueAgainstSchema } = require("./schema-validation.cjs");
 const { resolveDataSchema } = require("./data_schema_normalizer.cjs");
 const { normalizeBlankOptionalFields } = require("./optional_field_normalizer.cjs");
@@ -463,6 +463,10 @@ function createHandlers(server, appendSafeOutput, config = {}) {
    */
   function getExplicitMax(type) {
     const toolConfig = getSafeOutputsToolConfig(config, type);
+    if (type === "create_issue_artifact") {
+      if (typeof toolConfig?.max === "string" && toolConfig.max.trim() === "") return 5;
+      return resolveCreateIssueArtifactMax(toolConfig?.max);
+    }
     if (!toolConfig || typeof toolConfig !== "object") return null;
     if (!("max" in toolConfig)) return null;
     const maxVal = toolConfig.max;
@@ -756,7 +760,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     throw new Error(`${ERR_VALIDATION}: ${getErrorMessage(error)}`, { cause: error });
   }
   const createIssueTitlePrefix = createIssueConfig.title_prefix ?? "";
-  /** @type {Map<string, Array<{title: string, normalizedTitle: string}>>} */
+  /** @type {Map<string, Array<import("./issue_title_dedup.cjs").TitleCandidate>>} */
   const seenIssueTitlesByRepo = new Map();
 
   /**
@@ -2276,6 +2280,9 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     resolvedTitle = applyTitlePrefix(sanitizeTitle(resolvedTitle, createIssueTitlePrefix), createIssueTitlePrefix);
 
     if (deduplicateByTitle.enabled || deduplicateByLabels.length > 0) {
+      const tempIdResult = getOrGenerateTemporaryId(entry, "issue");
+      if (tempIdResult.error) return buildIntentErrorResponse(tempIdResult.error);
+      entry.temporary_id = tempIdResult.temporaryId;
       const normalizedTitle = normalizeTitleForDedup(resolvedTitle);
       const seenTitles = seenIssueTitlesByRepo.get(scopedKey(resolvedRepo)) || [];
       const duplicate = findDuplicateIssue(normalizedTitle, seenTitles, deduplicateByTitle);
@@ -2286,6 +2293,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
           _dedup_source: "mcp-within-run",
           _duplicate_title: duplicate.title,
           _duplicate_distance: duplicate.distance,
+          ...(duplicate.temporaryId ? { _duplicate_temporary_id: duplicate.temporaryId } : {}),
         };
         const largeContentResponse = maybeHandleLargeContent(droppedEntry);
         if (!largeContentResponse) {
@@ -2309,7 +2317,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
         .map(label => sanitizeLabelContent(String(label).trim()).slice(0, 64))
         .filter(Boolean);
       if (hasDeduplicationLabels(labels, deduplicateByLabels)) {
-        seenTitles.push({ title: resolvedTitle, normalizedTitle });
+        seenTitles.push({ title: resolvedTitle, normalizedTitle, temporaryId: entry.temporary_id });
         seenIssueTitlesByRepo.set(scopedKey(resolvedRepo), seenTitles);
       }
     }
@@ -3245,6 +3253,18 @@ function createHandlers(server, appendSafeOutput, config = {}) {
       `To close a specific pull request, supply pull_request_number explicitly.`,
   });
 
+  const recordIssueArtifact = createTriggeringContextHandler({
+    toolName: "create_issue_artifact",
+    explicitNumberFields: [],
+    contextType: "issue",
+    buildErrorMessage: eventName => `create_issue_artifact requires a triggering issue; "${eventName}" is not an issue event. Configure a fixed target or target: '*' with issue_number.`,
+  });
+  const createIssueArtifactHandler = args => {
+    const artifactConfig = getSafeOutputsToolConfig(config, "create_issue_artifact");
+    const [artifact] = resolveIssueArtifactPaths([args?.artifact], 1, artifactConfig.max_size, "create_issue_artifact", artifactConfig.allowed_types);
+    return recordIssueArtifact({ ...args, artifact });
+  };
+
   /**
    * Handler for merge_pull_request tool.
    * Per Safe Outputs Specification MCE1: validates PR context on egress when no
@@ -3397,6 +3417,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     submitPullRequestReviewHandler,
     dismissPullRequestReviewHandler,
     updateIssueHandler,
+    createIssueArtifactHandler,
     updatePullRequestHandler,
     closePullRequestHandler,
     mergePullRequestHandler,

@@ -32,7 +32,7 @@ permissions:
   contents: read
 tools:
   github:
-    repos: all
+    allowed-repos: all
     min-integrity: unapproved
 ---
 
@@ -57,7 +57,7 @@ tools:
   bash: false
   cli-proxy: false
   github:
-    repos: public
+    allowed-repos: public
     min-integrity: none
 ---
 
@@ -80,7 +80,7 @@ permissions:
   contents: read
 tools:
   github:
-    repos:
+    allowed-repos:
       - github/gh-aw
     min-integrity: approved
 ---
@@ -104,7 +104,7 @@ permissions:
   contents: read
 tools:
   github:
-    repos:
+    allowed-repos:
       - myorg/*
     min-integrity: approved
 ---
@@ -131,7 +131,7 @@ permissions:
   contents: read
 tools:
   github:
-    repos:
+    allowed-repos:
       - github/gh-aw
       - github/copilot-cli
     min-integrity: merged

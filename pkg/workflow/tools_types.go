@@ -82,6 +82,7 @@ type ToolsConfig struct {
 	CommentMemory    *CommentMemoryToolConfig    `yaml:"comment-memory,omitempty"`
 	RepoMemory       *RepoMemoryToolConfig       `yaml:"repo-memory,omitempty"`
 	Ledger           *LedgerToolConfig           `yaml:"ledger,omitempty"`
+	LSP              *LSPToolConfig              `yaml:"lsp,omitempty" json:"lsp,omitempty"`
 	Timeout          *TemplatableInt32           `yaml:"timeout,omitempty"`
 	StartupTimeout   *TemplatableInt32           `yaml:"startup-timeout,omitempty"`
 
@@ -263,6 +264,9 @@ func (t *ToolsConfig) ToMap() map[string]any { //nolint:largefunc // Existing co
 			result["agentic-workflows"] = map[string]any{"allow-write-tools": true}
 		}
 	}
+	if t.LSP != nil {
+		result["lsp"] = t.LSP
+	}
 	if t.CacheMemory != nil {
 		result["cache-memory"] = t.CacheMemory.Raw
 	}
@@ -420,9 +424,7 @@ type GitHubToolConfig struct {
 	// Guard policy fields (flat syntax under github:)
 	// AllowedRepos defines the access scope for policy enforcement.
 	// Supports: "all", "public", or an array of patterns ["owner/repo", "owner/*"] (lowercase)
-	AllowedRepos GitHubReposScope `yaml:"allowed-repos,omitempty"`
-	// Repos is deprecated. Use AllowedRepos (yaml:"allowed-repos") instead.
-	Repos                          GitHubReposScope `yaml:"repos,omitempty"`
+	AllowedRepos                   GitHubReposScope `yaml:"allowed-repos,omitempty"`
 	reposParseErr                  error
 	unsupportedAccessControlFields []string
 	// MinIntegrity defines the minimum integrity level required: "none", "unapproved", "approved", "merged"

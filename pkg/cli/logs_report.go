@@ -1040,17 +1040,15 @@ func renderLogsConsoleToWriter(w io.Writer, data LogsData) {
 
 	// Show key metrics in a concise format
 	if data.Summary.TotalErrors > 0 || data.Summary.TotalWarnings > 0 {
-		fmt.Fprintf(os.Stderr, "  %s %d errors, %d warnings across %d runs\n",
-			console.FormatInfoMessage("•"),
+		fmt.Fprintln(os.Stderr, console.FormatListItem(fmt.Sprintf("%d errors, %d warnings across %d runs",
 			data.Summary.TotalErrors,
 			data.Summary.TotalWarnings,
-			data.Summary.TotalRuns)
+			data.Summary.TotalRuns)))
 	}
 
 	if len(data.ToolUsage) > 0 {
-		fmt.Fprintf(os.Stderr, "  %s %d unique tools used\n",
-			console.FormatInfoMessage("•"),
-			len(data.ToolUsage))
+		fmt.Fprintln(os.Stderr, console.FormatListItem(fmt.Sprintf("%d unique tools used",
+			len(data.ToolUsage))))
 	}
 
 	if len(data.Observability) > 0 {

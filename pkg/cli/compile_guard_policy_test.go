@@ -46,7 +46,7 @@ This workflow uses min-integrity without specifying repos.
 			expectError: false,
 		},
 		{
-			name: "min-integrity with explicit repos=all compiles",
+			name: "min-integrity with explicit allowed-repos=all compiles",
 			workflowContent: `---
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ permissions:
 engine: copilot
 tools:
   github:
-    repos: all
+    allowed-repos: all
     min-integrity: unapproved
 ---
 
@@ -66,7 +66,7 @@ This workflow uses both repos and min-integrity.
 			expectError: false,
 		},
 		{
-			name: "min-integrity with repos=public compiles",
+			name: "min-integrity with allowed-repos=public compiles",
 			workflowContent: `---
 on:
   workflow_dispatch:
@@ -75,7 +75,7 @@ permissions:
 engine: copilot
 tools:
   github:
-    repos: public
+    allowed-repos: public
     min-integrity: approved
 ---
 
@@ -86,7 +86,7 @@ This workflow restricts to public repos.
 			expectError: false,
 		},
 		{
-			name: "min-integrity with repos array compiles",
+			name: "min-integrity with allowed-repos array compiles",
 			workflowContent: `---
 on:
   workflow_dispatch:
@@ -95,7 +95,7 @@ permissions:
 engine: copilot
 tools:
   github:
-    repos:
+    allowed-repos:
       - owner/repo
     min-integrity: merged
 ---
@@ -107,7 +107,7 @@ This workflow specifies a repos array.
 			expectError: false,
 		},
 		{
-			name: "repos only without min-integrity fails validation",
+			name: "allowed-repos only without min-integrity fails validation",
 			workflowContent: `---
 on:
   workflow_dispatch:
@@ -116,7 +116,7 @@ permissions:
 engine: copilot
 tools:
   github:
-    repos: all
+    allowed-repos: all
 ---
 
 # Guard Policy Test

@@ -3325,8 +3325,7 @@ engine:
     # Array of strings
 
   # Deprecated. Use a router model value for cost routing, or top-level
-  # model-routing: false to opt out. The cost-speed objective requires an AWF pin
-  # older than v0.29.17 and has no equivalent cost selector. See
+  # model-routing: false to opt out. See
   # https://github.github.com/gh-aw/reference/model-routing/.
   # (optional)
   # Accepted formats:
@@ -3334,8 +3333,7 @@ engine:
   # Format 1: object
   model-routing:
     # Routing objective: cost prefers the cheapest model and effort that meet the
-    # mode's target; cost-speed prefers the fastest model and effort that meet it, but
-    # requires an AWF pin older than v0.29.17.
+    # mode's target.
     goal: "cost"
 
     # Routing quality profile: economy, balanced, and robust set increasing quality
@@ -4485,8 +4483,7 @@ engine:
     cwd: "example-value"
 
     # Deprecated. Use a router model value for cost routing, or top-level
-    # model-routing: false to opt out. The cost-speed objective requires an AWF pin
-    # older than v0.29.17 and has no equivalent cost selector. See
+    # model-routing: false to opt out. See
     # https://github.github.com/gh-aw/reference/model-routing/.
     # (optional)
     # Accepted formats:
@@ -4494,8 +4491,7 @@ engine:
     # Format 1: object
     model-routing:
       # Routing objective: cost prefers the cheapest model and effort that meet the
-      # mode's target; cost-speed prefers the fastest model and effort that meet it, but
-      # requires an AWF pin older than v0.29.17.
+      # mode's target.
       goal: "cost"
 
       # Routing quality profile: economy, balanced, and robust set increasing quality
@@ -5330,6 +5326,45 @@ tools:
   edit:
     {}
 
+  # Language Server Protocol (LSP) settings for the agent, read-only MCP, and
+  # structural diffs
+  # (optional)
+  lsp:
+    # Language identifiers from the built-in LSP registry
+    # (optional)
+    languages: []
+      # Array of strings
+
+    # Expose the configured language servers to the agent
+    # (optional)
+    agent: true
+
+    # Expose bounded, read-only symbol tools through a separate MCP server
+    # (optional)
+    mcp: true
+
+    # Use the configured language servers to generate structural diffs
+    # (optional)
+    structural-diffs: true
+
+    # Enable structural diffs with optional checkout-relative path filters
+    # (optional)
+    structural-diff:
+      # Capture only matching files. An empty or omitted list includes all eligible
+      # files.
+      # (optional)
+      includes: []
+        # Array of strings
+
+      # Skip matching files even when included.
+      # (optional)
+      excludes: []
+        # Array of strings
+
+    # Advanced language server overrides and custom server definitions
+    # (optional)
+    servers: {}
+
   # Playwright CLI browser automation tool for web scraping, testing, and UI
   # interactions
   # (optional)
@@ -5416,6 +5451,12 @@ tools:
     # it receives work_queue_assignment {version: 5, dispatch_id} when dispatched.
     # (optional)
     worker: true
+
+    # Pool that receives the Work a scheduled run of this worker submits. Requires
+    # worker: true and on.schedule; the pool must be configured in aw.json
+    # work_queue.pools.
+    # (optional)
+    schedule-pool: "example-value"
 
     # Workflow-level Issue projection setting; conflicts with aw.json
     # work_queue.issues, which is preferred. Git remains authoritative; projection is
@@ -5984,13 +6025,10 @@ tools:
   repo-memory: [{"id":"default","branch-name":"memory/default"},{"id":"session","branch-name":"memory/session"}]
     # Array items: object
 
-# ⚠️ Experimental. Top-level Language Server Protocol (LSP) configuration for
-# Copilot CLI. Each key is a language identifier and each value defines the server
-# command, args, and file extension mappings. Using this field emits a
-# compile-time warning.
+# Legacy top-level Language Server Protocol (LSP) configuration for Copilot CLI.
+# Use tools.lsp.servers instead. Run gh aw fix to migrate.
 # (optional)
-lsp:
-  {}
+lsp: {}
 
 # Cache configuration for workflow (uses actions/cache syntax)
 # (optional)
@@ -16751,6 +16789,12 @@ safe-outputs:
         # (optional)
         workflows: "read"
 
+  # Experimental. Create an artifact on a GitHub issue after AI threat detection.
+  # Configure max (1–5, default 1), max-size (default 1 MiB), and allowed-types
+  # (default all supported types).
+  # (optional)
+  create-issue-artifact: null
+
   # Enable AI agents to edit and update existing GitHub issue content, titles,
   # labels, assignees, and metadata.
   # (optional)
@@ -22771,8 +22815,7 @@ safe-outputs:
         # Array of strings
 
       # Deprecated. Use a router model value for cost routing, or top-level
-      # model-routing: false to opt out. The cost-speed objective requires an AWF pin
-      # older than v0.29.17 and has no equivalent cost selector. See
+      # model-routing: false to opt out. See
       # https://github.github.com/gh-aw/reference/model-routing/.
       # (optional)
       # Accepted formats:
@@ -22780,8 +22823,7 @@ safe-outputs:
       # Format 1: object
       model-routing:
         # Routing objective: cost prefers the cheapest model and effort that meet the
-        # mode's target; cost-speed prefers the fastest model and effort that meet it, but
-        # requires an AWF pin older than v0.29.17.
+        # mode's target.
         goal: "cost"
 
         # Routing quality profile: economy, balanced, and robust set increasing quality
@@ -23931,8 +23973,7 @@ safe-outputs:
         cwd: "example-value"
 
         # Deprecated. Use a router model value for cost routing, or top-level
-        # model-routing: false to opt out. The cost-speed objective requires an AWF pin
-        # older than v0.29.17 and has no equivalent cost selector. See
+        # model-routing: false to opt out. See
         # https://github.github.com/gh-aw/reference/model-routing/.
         # (optional)
         # Accepted formats:
@@ -23940,8 +23981,7 @@ safe-outputs:
         # Format 1: object
         model-routing:
           # Routing objective: cost prefers the cheapest model and effort that meet the
-          # mode's target; cost-speed prefers the fastest model and effort that meet it, but
-          # requires an AWF pin older than v0.29.17.
+          # mode's target.
           goal: "cost"
 
           # Routing quality profile: economy, balanced, and robust set increasing quality
@@ -25404,6 +25444,11 @@ observability:
       # allowlist.
       url: "example-value"
 
+      # Optional provider-independent OTLP metrics URL for this endpoint. Metrics are
+      # sent here instead of deriving the metrics signal URL from url.
+      # (optional)
+      metrics-url: "example-value"
+
       # (optional)
       # Accepted formats:
 
@@ -25422,6 +25467,12 @@ observability:
     endpoint: []
       # Array items: A single OTLP endpoint with a URL and optional per-endpoint
       # headers.
+
+    # Optional provider-independent OTLP metrics collector URL. Supports GitHub
+    # Actions expressions. When omitted, metrics continue to use each endpoint's
+    # metrics-url or the legacy trace endpoint.
+    # (optional)
+    metrics-endpoint: "example-value"
 
     # HTTP headers for the backward-compat string endpoint form. Only used when
     # endpoint is a plain string; object/array endpoint entries carry their own
@@ -25497,7 +25548,7 @@ observability:
       audience: "example-value"
 
     # Exchange a GitHub Actions OIDC token for a cloud access token before OTLP
-    # export. Google Workload Identity Federation is currently supported.
+    # export.
     # (optional)
     workload-identity:
       # Cloud workload identity provider.
@@ -25508,11 +25559,31 @@ observability:
       # The GitHub OIDC audience (https://iam.googleapis.com/...) and Google STS
       # audience (//iam.googleapis.com/...) are derived from it; either fully-qualified
       # form is also accepted.
+      # (optional)
       audience: "example-value"
 
       # Optional Google service account email to impersonate after STS token exchange.
       # (optional)
       service-account: "example-value"
+
+      # Azure tenant ID used for workload identity token exchange.
+      # (optional)
+      azure-tenant-id: "example-value"
+
+      # Azure application client ID used for workload identity token exchange.
+      # (optional)
+      azure-client-id: "example-value"
+
+      # Azure cloud environment. Accepts public, usgovernment, or china; supports GitHub
+      # Actions expressions. Defaults to public Azure.
+      # (optional)
+      # Accepted formats:
+
+      # Format 1: string
+      azure-cloud: "public"
+
+      # Format 2: string
+      azure-cloud: "example-value"
 
   # Format 2: Disable compiler-managed OTLP configuration, including defaults and
   # imported settings, when set in the main workflow.

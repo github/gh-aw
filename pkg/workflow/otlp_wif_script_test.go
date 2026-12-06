@@ -32,3 +32,12 @@ func TestGetExchangeOTLPWorkloadIdentityScript(t *testing.T) {
 	assert.Contains(t, script, "GH_AW_OTLP_WIF_SERVICE_ACCOUNT")
 	assert.Contains(t, script, "await main();")
 }
+
+func TestExchangeOTLPAzureWorkloadIdentityScriptInSync(t *testing.T) {
+	_, currentFile, _, _ := runtime.Caller(0)
+	repoRoot := filepath.Join(filepath.Dir(currentFile), "..", "..")
+	sourceBytes, err := os.ReadFile(filepath.Join(repoRoot, "actions", "setup", "js", "exchange_otlp_azure_workload_identity.cjs"))
+	require.NoError(t, err)
+	assert.Equal(t, string(sourceBytes), exchangeOTLPAzureWorkloadIdentityScript)
+	assert.Contains(t, getExchangeOTLPAzureWorkloadIdentityScript(), "await main();")
+}

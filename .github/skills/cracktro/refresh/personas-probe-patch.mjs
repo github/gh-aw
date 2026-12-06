@@ -1,12 +1,17 @@
 #!/usr/bin/env node
 // Read-only: recomputes the measured data for the cracktro "Personas · Probe · Patch" slide.
-// Usage: node .github/skills/cracktro/refresh/personas-probe-patch.mjs [END=YYYY-MM-DD] > /tmp/ppx.json
+// Usage: node .github/skills/cracktro/refresh/personas-probe-patch.mjs > "$TMPDIR/ppx.json"
 // Needs an authenticated `gh` and a checkout of the repository; makes only read queries.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 
-const REPO = process.env.REPO || "github/gh-aw";
-const END = process.argv[2] || new Date().toISOString().slice(0, 10);
+import { repo } from "./repo.mjs";
+if (process.argv.length > 2) throw new Error("The historical snapshot is fixed at 2026-11-15; no date argument is accepted.");
+const END = "2026-11-15";
+const WORKFLOW_REV = "85e84e1b1056fa0aab725ac0f88270c95d3f47ed";
+const AGENT_REV = "f68ef6a73e5c7f7f7e2c144463d0e175b6ff4018";
+const historicalWorkflow = execFileSync("git", ["show", `${WORKFLOW_REV}:.github/workflows/agent-persona-explorer.md`], { encoding: "utf8" });
+const historicalAgent = execFileSync("git", ["show", `${AGENT_REV}:.github/agents/agentic-workflows.md`]);
+const REPO = repo(); // from context (env, gh, origin)
 const gh = args => JSON.parse(execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 28 }));
 const DAY = 864e5;
 // Snapshot cutoff: end of the END day (UTC). Later merges and closures do not count.
@@ -53,8 +58,8 @@ const out = {
   mergedPrs: fixPrs.length,
   copilotPrs: fixPrs.filter(p => p.author.login === "app/copilot-swe-agent").length,
   botPrs: fixPrs.filter(p => BOTS.test(p.author.login)).length,
-  personas: (readFileSync(".github/workflows/agent-persona-explorer.md", "utf8").match(/^\d+\. \*\*[^*]+\*\* - /gm) || []).length,
-  agentBytes: Buffer.byteLength(readFileSync(".github/agents/agentic-workflows.md")),
+  personas: (historicalWorkflow.match(/^\d+\. \*\*[^*]+\*\* - /gm) || []).length,
+  agentBytes: historicalAgent.length,
   REPORTS,
   // Paste into the slide block: one bar per report, classified by index (days can repeat).
   deck: `const DAYS = ${JSON.stringify(REPORTS.map(r => r[0]))};\nconst CLS = "${REPORTS.map(r => (r[1] === "open" ? "x" : r[1])).join("")}";`,

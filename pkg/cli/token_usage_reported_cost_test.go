@@ -11,6 +11,8 @@ import (
 )
 
 func TestReportedNativeUsageCostsWithoutCatalog(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		name string
 		json string
@@ -22,6 +24,8 @@ func TestReportedNativeUsageCostsWithoutCatalog(t *testing.T) {
 		{"credits take precedence", `{"ai_credits":3,"total_cost_usd":0.25}`, 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			var parsed map[string]any
 			require.NoError(t, json.Unmarshal([]byte(tc.json), &parsed))
 			aic, found := parseLegacyUsageAIC(parsed)
@@ -38,6 +42,8 @@ func TestReportedNativeUsageCostsWithoutCatalog(t *testing.T) {
 }
 
 func TestRawUsageWithoutReportedCostsIsUnpriced(t *testing.T) {
+	t.Parallel()
+
 	for _, input := range []string{
 		`{"model":"gpt-5.4","provider":"openai","input_tokens":100000,"output_tokens":10000}`,
 		`{"model":"gpt-5.4","cost_usd":-1}`,
@@ -58,6 +64,8 @@ func TestRawUsageWithoutReportedCostsIsUnpriced(t *testing.T) {
 }
 
 func TestReportedCumulativeCreditsSupplyMissingDelta(t *testing.T) {
+	t.Parallel()
+
 	summary := &TokenUsageSummary{ByModel: map[string]*ModelTokenUsage{"future-model": {}}}
 	populateAICFromTokenUsageEntries(summary, []TokenUsageEntry{
 		{Model: "future-model", AICreditsTotal: json.RawMessage("2.5")},
@@ -69,6 +77,8 @@ func TestReportedCumulativeCreditsSupplyMissingDelta(t *testing.T) {
 }
 
 func TestReportedCumulativeCreditsAgreeAcrossAttribution(t *testing.T) {
+	t.Parallel()
+
 	entries := []TokenUsageEntry{
 		{Timestamp: "2026-11-13T10:00:02Z", RequestID: "main", Model: "future-model",
 			Purpose: "agent", CallerSource: "caller_header", AICreditsTotal: json.RawMessage("1.5")},

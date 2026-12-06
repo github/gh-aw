@@ -19,3 +19,10 @@ var exchangeOTLPWorkloadIdentityScript string
 func getExchangeOTLPWorkloadIdentityScript() string {
 	return strings.TrimSpace(exchangeOTLPWorkloadIdentityScript) + "\nawait main();"
 }
+
+//go:embed js/exchange_otlp_azure_workload_identity.cjs
+var exchangeOTLPAzureWorkloadIdentityScript string
+
+func getExchangeOTLPAzureWorkloadIdentityScript() string {
+	return strings.TrimSpace(exchangeOTLPAzureWorkloadIdentityScript) + "\nawait main();"
+}

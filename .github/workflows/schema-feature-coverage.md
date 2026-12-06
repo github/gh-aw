@@ -45,6 +45,8 @@ evals:
     question: Are proposed changes confined to new schema-demos/schema-demo-*.md files? Return UNKNOWN when no patches are proposed.
   - id: full-coverage-noop
     question: When the scan shows all schema fields are covered, does the agent request noop? Return UNKNOWN when uncovered fields remain or scan results are unavailable.
+features:
+  system-prompt: lazy
 ---
 
 # Schema Feature Coverage Checker

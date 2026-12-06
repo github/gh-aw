@@ -11,7 +11,7 @@ Recompute with `chaos-pr-bundle-fuzzer.sh`, then patch `deck.js`. Read-only on G
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/chaos-pr-bundle-fuzzer.md` | gh-aw | Scheduled chaos agent that picks a persona and an under-tested git strategy, commits a tiny change and requests one draft test PR through create-pull-request | `[chaos-test]` PRs on `chaos/` branches and workflow runs |
+| `.github/workflows/chaos-pr-bundle-fuzzer.md` | `$REPO` | Scheduled chaos agent that picks a persona and an under-tested git strategy, commits a tiny change and requests one draft test PR through create-pull-request | `[chaos-test]` PRs on `chaos/` branches and workflow runs |
 
 ## 1. Slide
 

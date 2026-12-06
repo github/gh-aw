@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
@@ -259,7 +260,10 @@ func (c *Compiler) buildCallWorkflowJobs(data *WorkflowData, markdownPath string
 	var jobNames []string
 
 	for _, workflowName := range config.Workflows {
-		callJob := c.buildCallWorkflowJob(data, workflowName, markdownPath)
+		callJob, err := c.buildCallWorkflowJob(data, workflowName, markdownPath)
+		if err != nil {
+			return nil, err
+		}
 		authorizationJob, err := c.buildCallWorkflowLaunchAuthorization(data, workflowName, callJob)
 		if err != nil {
 			return nil, err
@@ -279,7 +283,7 @@ func (c *Compiler) buildCallWorkflowJobs(data *WorkflowData, markdownPath string
 	return jobNames, nil
 }
 
-func (c *Compiler) buildCallWorkflowJob(data *WorkflowData, workflowName, markdownPath string) *Job {
+func (c *Compiler) buildCallWorkflowJob(data *WorkflowData, workflowName, markdownPath string) (*Job, error) {
 	// Build the job name: "call-{sanitized-workflow-name}"
 	// sanitizeJobName normalizes underscores and periods to hyphens.
 	sanitizedName := sanitizeJobName(workflowName)
@@ -298,6 +302,10 @@ func (c *Compiler) buildCallWorkflowJob(data *WorkflowData, workflowName, markdo
 	// envelope is only forwarded when the worker explicitly declares a `payload`
 	// input; GitHub Actions rejects a `uses:` step that passes an input the
 	// called workflow does not declare, so it must not be added unconditionally.
+	inputs, err := buildCallWorkflowInputs(workflowName, markdownPath, jobName, c.getSharedImportCache())
+	if err != nil {
+		return nil, err
+	}
 	callJob := &Job{
 		Name: jobName,
 		Actions: &actions.Job{
@@ -311,7 +319,7 @@ func (c *Compiler) buildCallWorkflowJob(data *WorkflowData, workflowName, markdo
 			},
 		},
 		Uses: workflowPath,
-		With: buildCallWorkflowInputs(workflowName, markdownPath, jobName),
+		With: inputs,
 	}
 	if c.dryRun {
 		callJob.Needs = []string{"safe_outputs"}
@@ -320,20 +328,21 @@ func (c *Compiler) buildCallWorkflowJob(data *WorkflowData, workflowName, markdo
 		// and unnecessary; placeholders need neither credential postprocessing.
 		callJob.Outputs = dryRunReferencedOutputs(data.On, data.Jobs, c.jobManager.GetAllJobs())[jobName]
 		makeDryRunJobInert(callJob, c.dryRunPlaceholderRunsOn(data, callJob))
-		return callJob
+		return callJob, nil
 	}
 	addCallWorkflowSecrets(callJob, workflowName, markdownPath)
-	addCallWorkflowPermissions(callJob, data, workflowName, markdownPath)
-	return callJob
+	if err := addCallWorkflowPermissions(callJob, data, workflowName, markdownPath, c.getSharedImportCache()); err != nil {
+		return nil, err
+	}
+	return callJob, nil
 }
 
-func buildCallWorkflowInputs(workflowName, markdownPath, jobName string) map[string]any {
+func buildCallWorkflowInputs(workflowName, markdownPath, jobName string, caches ...*parser.ImportCache) (map[string]any, error) {
 	with := make(map[string]any)
 	if markdownPath != "" {
 		fileResult, findErr := findWorkflowFile(workflowName, markdownPath)
 		if findErr != nil {
-			compilerSafeOutputJobsLog.Printf("Warning: could not find worker workflow file for '%s': %v. "+
-				"Typed inputs will not be forwarded in the with: block.", workflowName, findErr)
+			return nil, fmt.Errorf("finding worker workflow %q: %w", workflowName, findErr)
 		} else {
 			var workflowInputs map[string]any
 			var inputErr error
@@ -343,14 +352,13 @@ func buildCallWorkflowInputs(workflowName, markdownPath, jobName string) map[str
 			case fileResult.ymlExists:
 				workflowInputs, inputErr = extractWorkflowCallInputs(fileResult.ymlPath)
 			case fileResult.mdExists:
-				workflowInputs, inputErr = extractMDWorkflowCallInputs(fileResult.mdPath)
+				workflowInputs, inputErr = extractMDWorkflowCallInputs(fileResult.mdPath, caches...)
 			default:
 				compilerSafeOutputJobsLog.Printf("Warning: no worker file found for '%s'; "+
 					"typed inputs will not be forwarded in the with: block.", workflowName)
 			}
 			if inputErr != nil {
-				compilerSafeOutputJobsLog.Printf("Warning: could not extract workflow_call inputs for '%s': %v. "+
-					"Typed inputs will not be forwarded in the with: block.", workflowName, inputErr)
+				return nil, fmt.Errorf("extracting workflow_call inputs for %q: %w", workflowName, inputErr)
 			} else if workflowInputs != nil {
 				typedInputCount := 0
 				for inputName := range workflowInputs {
@@ -370,7 +378,7 @@ func buildCallWorkflowInputs(workflowName, markdownPath, jobName string) map[str
 		}
 	}
 
-	return with
+	return with, nil
 }
 
 func addCallWorkflowSecrets(callJob *Job, workflowName, markdownPath string) {
@@ -406,7 +414,7 @@ func addCallWorkflowSecrets(callJob *Job, workflowName, markdownPath string) {
 	}
 }
 
-func addCallWorkflowPermissions(callJob *Job, data *WorkflowData, workflowName, markdownPath string) {
+func addCallWorkflowPermissions(callJob *Job, data *WorkflowData, workflowName, markdownPath string, caches ...*parser.ImportCache) error {
 	jobName := callJob.Name
 	// Compute the call-<worker> job's permission envelope as the union of:
 	//   1. The caller's own declared permissions (the base scope the caller controls).
@@ -425,12 +433,9 @@ func addCallWorkflowPermissions(callJob *Job, data *WorkflowData, workflowName, 
 	var importedPerms *callWorkflowPermissionImport
 	var permErr error
 	if markdownPath != "" {
-		importedPerms, permErr = extractCallWorkflowPermissionImport(workflowName, markdownPath)
+		importedPerms, permErr = extractCallWorkflowPermissionImport(workflowName, markdownPath, caches...)
 		if permErr != nil {
-			// Non-fatal: log and continue. The worker file may not exist yet (it may be
-			// compiled in the same batch), in which case we fall back to the caller's
-			// own declared permissions.
-			compilerSafeOutputJobsLog.Printf("Could not extract worker permissions for call-workflow job '%s' (falling back to caller-only permissions): %v", jobName, permErr)
+			return fmt.Errorf("extracting worker permissions for call-workflow job %q: %w", jobName, permErr)
 		} else if importedPerms != nil && importedPerms.permissions != nil {
 			// Compute the union by merging caller and worker permissions into a
 			// fresh map-based Permissions. Starting from a blank slate (rather
@@ -456,6 +461,7 @@ func addCallWorkflowPermissions(callJob *Job, data *WorkflowData, workflowName, 
 		}
 	}
 
+	return nil
 }
 
 func buildCallWorkflowInputExpression(inputName string) string {

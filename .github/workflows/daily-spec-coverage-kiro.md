@@ -22,6 +22,10 @@ network:
     - defaults
     - github
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   github:
     mode: local
     toolsets: [repos, issues]
@@ -45,6 +49,7 @@ imports:
   - shared/otlp.md
   - shared/reporting.md
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: scanner-faithful-findings

@@ -22,6 +22,10 @@ network:
     - defaults
     - github
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   github:
     mode: local
     toolsets: [repos, pull_requests]
@@ -51,6 +55,7 @@ imports:
     with:
       preset: feature_spec
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: accurate-review-coverage

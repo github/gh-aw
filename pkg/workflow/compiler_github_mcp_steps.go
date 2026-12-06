@@ -60,10 +60,7 @@ func githubLockdownStepConfiguredGuardValues(githubTool any) (minIntegrity strin
 	if v, exists := toolConfig["min-integrity"]; exists {
 		minIntegrity = serializeEnvStringValue(v)
 	}
-	// Support both 'allowed-repos' (preferred) and deprecated 'repos'
-	if v, exists := toolConfig["allowed-repos"]; exists {
-		repos = serializeEnvStringValue(v)
-	} else if v, exists := toolConfig["repos"]; exists {
+	if v, exists := githubGuardRepositoryScope(toolConfig); exists {
 		repos = serializeEnvStringValue(v)
 	}
 	// Detect private-to-public-flows: allow to inform the default repos value.

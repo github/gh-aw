@@ -27,6 +27,10 @@ sandbox:
   agent:
     id: awf
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   cli-proxy: true
   github:
     mode: gh-proxy
@@ -75,6 +79,8 @@ safe-outputs:
 imports:
   - shared/pr-safe-output-defaults.md
   - shared/reporting.md
+features:
+  system-prompt: lazy
 ---
 
 # Daily Declarative Engine Improver

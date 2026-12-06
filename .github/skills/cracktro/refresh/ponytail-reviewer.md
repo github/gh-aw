@@ -11,8 +11,8 @@ Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/
 
 | Workflow file | Repo | Role in the slide | Signal mined |
 |---|---|---|---|
-| `.github/workflows/ponytail-reviewer.md` | github/gh-aw | complexity reviewer on ready for review, `/ponytail`, `/review` | reviews whose body contains `workflow_id: ponytail-reviewer`; their inline threads; `Lean: -N lines` / `net: -N lines` and `· N AIC` in the body |
-| same workflow, Actions runs | github/gh-aw | run count, noop share, per-run AIC | runs API; `agent-output-fallback` artifact (`agent_output.json` item types, `agent_usage.json` `ai_credits`) |
+| `.github/workflows/ponytail-reviewer.md` | `$REPO` | complexity reviewer on ready for review, `/ponytail`, `/review` | reviews whose body contains `workflow_id: ponytail-reviewer`; their inline threads; `Lean: -N lines` / `net: -N lines` and `· N AIC` in the body |
+| same workflow, Actions runs | `$REPO` | run count, noop share, per-run AIC | runs API; `agent-output-fallback` artifact (`agent_output.json` item types, `agent_usage.json` `ai_credits`) |
 
 Never name the author of the external `ponytail-review` skill (a personal handle) on the slide, in notes, in `slides.md` or here.
 

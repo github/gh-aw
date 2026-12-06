@@ -73,6 +73,7 @@ import { noUnguardedAsyncTimerCallbackRule } from "./rules/no-unguarded-async-ti
 import { requireFiniteCheckBeforeDateToIsoStringRule } from "./rules/require-finite-check-before-date-toisostring";
 import { requireNullCheckWithTypeofObjectRule } from "./rules/require-null-check-with-typeof-object";
 import { noSplitFilterTrimWithoutTrimMapRule } from "./rules/no-split-filter-trim-without-trim-map";
+import { noDirectGitExecFileSyncRule } from "./rules/no-direct-git-execfilesync";
 
 const plugin = {
   meta: {
@@ -152,6 +153,7 @@ const plugin = {
     "no-unguarded-async-timer-callback": noUnguardedAsyncTimerCallbackRule,
     "no-async-foreach-callback": noAsyncForEachCallbackRule,
     "no-split-filter-trim-without-trim-map": noSplitFilterTrimWithoutTrimMapRule,
+    "no-direct-git-execfilesync": noDirectGitExecFileSyncRule,
     "require-finite-check-before-date-toisostring": requireFiniteCheckBeforeDateToIsoStringRule,
     "require-null-check-with-typeof-object": requireNullCheckWithTypeofObjectRule,
   },

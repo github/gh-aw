@@ -93,6 +93,26 @@ func extractToolsFromFrontmatter(frontmatter map[string]any) (string, error) {
 	return strings.TrimSpace(string(extractedJSON)), nil
 }
 
+func extractToolsOnlyFromFrontmatter(frontmatter map[string]any) (string, error) {
+	return extractFrontmatterMapField(frontmatter, "tools")
+}
+
+func extractMCPServersFromFrontmatter(frontmatter map[string]any) (string, error) {
+	return extractFrontmatterMapField(frontmatter, "mcp-servers")
+}
+
+func extractFrontmatterMapField(frontmatter map[string]any, fieldName string) (string, error) {
+	value, ok := frontmatter[fieldName].(map[string]any)
+	if !ok || len(value) == 0 {
+		return "{}", nil
+	}
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return "{}", nil
+	}
+	return strings.TrimSpace(string(encoded)), nil
+}
+
 // extractFrontmatterField extracts a specific field from frontmatter as JSON string
 func extractFrontmatterField(content, fieldName, emptyValue string) (string, error) {
 	contentExtractorLog.Printf("Extracting field: %s", fieldName)

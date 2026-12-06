@@ -8,8 +8,12 @@ import substitutePlaceholders from "./substitute_placeholders.cjs";
 
 const { prepareMarkdownFixtures } = require("../../../scripts/markdown_metadata_test_adapter.cjs");
 const { readMarkdownMetadata } = require("./markdown_metadata.cjs");
-const core = { info: vi.fn(), debug: vi.fn(), warning: vi.fn(), setFailed: vi.fn() };
+const core = { info: vi.fn(), debug: vi.fn(), warning: vi.fn(), setFailed: vi.fn(), setOutput: vi.fn() };
 global.core = core;
+const lazyFeaturesWithSafeOutputs = JSON.stringify({
+  xpia: true,
+  "safe-outputs": { tools: { create_pull_request_review_comment: 10 } },
+});
 
 describe("create_prompt", () => {
   let tempDir;
@@ -19,7 +23,141 @@ describe("create_prompt", () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-create-prompt-"));
     originalEnv = { ...process.env };
     core.info.mockReset();
+    core.debug.mockReset();
     core.setFailed.mockReset();
+    core.setOutput.mockReset();
+  });
+
+  it.each([
+    ["eager", "pi-bare-awf-docker", "{}"],
+    ["lazy", "pi-bare-awf-docker", "{}"],
+    ["lazy", "awf-docker-files", "{}"],
+    ["lazy", "awf-docker-files", lazyFeaturesWithSafeOutputs],
+    ["eager", "pi-bare-awf-docker", Buffer.from('{"xpia":true}').toString("base64")],
+    ["lazy", "pi-bare-awf-docker", Buffer.from("{}").toString("base64")],
+    ["", "pi-bare-awf-docker", "{}"],
+    ["compact", "pi-bare-awf-docker", "{}"],
+  ])("uses the resolved mode with an unchanged prompt config (%j, %s, %s)", async (mode, isolation, features) => {
+    const setupRoot = path.join(tempDir, "gh-aw");
+    fs.mkdirSync(setupRoot);
+    fs.cpSync(path.join(__dirname, "../md"), path.join(setupRoot, "prompts"), { recursive: true });
+    const prompt = path.join(setupRoot, "aw-prompts/prompt.txt");
+    const info = path.join(setupRoot, "aw_info.json");
+    fs.writeFileSync(info, "{}");
+    Object.assign(process.env, {
+      RUNNER_TEMP: tempDir,
+      GITHUB_WORKSPACE: tempDir,
+      GH_AW_PROMPT: prompt,
+      GH_AW_PROMPT_CONFIG: '{"items":[{"content_env":"GH_AW_PROMPT_CONTENT_0000"}],"system_item_count":0}',
+      GH_AW_PROMPT_CONTENT_0000: "Say hello.\n",
+      GH_AW_SYSTEM_PROMPT_FEATURES: features,
+      GH_AW_SYSTEM_PROMPT_MODE: mode,
+      GH_AW_SYSTEM_PROMPT_ISOLATION: isolation,
+    });
+    const stage = file => (String(file).startsWith("/tmp/gh-aw/") ? path.join(setupRoot, String(file).slice("/tmp/gh-aw/".length)) : file);
+    for (const method of ["mkdirSync", "writeFileSync", "readFileSync", "lstatSync"]) {
+      const original = fs[method];
+      vi.spyOn(fs, method).mockImplementation((file, ...args) => original(stage(file), ...args));
+    }
+    await main(core);
+    if (mode !== "eager" && mode !== "lazy") {
+      expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining("must resolve to eager or lazy"));
+      expect(core.debug.mock.calls).toEqual([['system_prompt: {"event":"render_failed","reason":"invalid_mode"}']]);
+      expect(core.setOutput).not.toHaveBeenCalled();
+      expect(fs.existsSync(prompt)).toBe(false);
+      return;
+    }
+    expect(core.setFailed).not.toHaveBeenCalled();
+    const expectedCounts = features === lazyFeaturesWithSafeOutputs ? { templates: 7, skills: 5 } : { templates: 3, skills: mode === "lazy" ? 3 : 0 };
+    expect(core.debug.mock.calls.filter(([message]) => message.startsWith("system_prompt: "))).toEqual([
+      [`system_prompt: {"event":"render_completed","mode":"${mode}","templates":${expectedCounts.templates},"skills":${expectedCounts.skills},"duplicates":0,"unresolved":0}`],
+    ]);
+    expect(core.info.mock.calls).toEqual([["Created workflow prompt"]]);
+    await interpolatePrompt();
+    expect(core.setFailed).not.toHaveBeenCalled();
+    expect(core.setOutput).toHaveBeenCalledWith("mode", mode);
+    expect(JSON.parse(fs.readFileSync(info, "utf8")).system_prompt_mode).toBe(mode);
+    const system = fs.readFileSync(path.join(setupRoot, "aw-prompts/system.txt"), "utf8");
+    expect(system.startsWith("<system>\n")).toBe(true);
+    expect(system.endsWith("</system>\n")).toBe(true);
+    expect(system).toContain(mode === "lazy" ? "<routing>" : "Immutable security policy");
+    if (features === lazyFeaturesWithSafeOutputs) {
+      const safeOutputSkill = fs.readFileSync(path.join(setupRoot, "system-prompt-handoff/skills/aw-safe-outputs/SKILL.md"), "utf8");
+      expect(safeOutputSkill).toContain("create_pull_request_review_comment(max:10)");
+    }
+    expect(fs.readFileSync(path.join(setupRoot, "aw-prompts/user.txt"), "utf8")).toBe("Say hello.\n");
+    expect(fs.readFileSync(prompt, "utf8")).toBe(system + "Say hello.\n");
+  });
+
+  it.each([
+    ["malformed JSON", '{"private-feature-value"'],
+    ["malformed legacy encoding", Buffer.from('{"private-feature-value":true}').toString("base64") + "!"],
+  ])("reports %s in system prompt features without echoing it", async (_label, features) => {
+    Object.assign(process.env, {
+      RUNNER_TEMP: tempDir,
+      GH_AW_PROMPT: path.join(tempDir, "gh-aw/aw-prompts/prompt.txt"),
+      GH_AW_PROMPT_CONFIG: '{"items":[]}',
+      GH_AW_SYSTEM_PROMPT_FEATURES: features,
+      GH_AW_SYSTEM_PROMPT_MODE: "eager",
+    });
+    await main(core);
+    expect(core.debug.mock.calls).toEqual([['system_prompt: {"event":"render_failed","reason":"invalid_feature_json"}']]);
+    expect(core.setFailed.mock.calls).toEqual([["ERR_CONFIG: ERR_PARSE: Cannot decode AW system prompt features as JSON"]]);
+  });
+
+  it("rejects a valid JSON feature projection that is not an object", async () => {
+    Object.assign(process.env, {
+      RUNNER_TEMP: tempDir,
+      GH_AW_PROMPT: path.join(tempDir, "gh-aw/aw-prompts/prompt.txt"),
+      GH_AW_PROMPT_CONFIG: '{"items":[]}',
+      GH_AW_SYSTEM_PROMPT_FEATURES: "[]",
+      GH_AW_SYSTEM_PROMPT_MODE: "eager",
+    });
+    await main(core);
+    expect(core.debug.mock.calls).toEqual([['system_prompt: {"event":"render_failed","reason":"invalid_features"}']]);
+    expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining("AW system prompt features must be an object"));
+  });
+
+  it("keeps Actions-resolved checkout facts separate from author placeholder substitution", async () => {
+    const root = path.join(tempDir, "gh-aw");
+    fs.mkdirSync(root);
+    fs.cpSync(path.join(__dirname, "../md"), path.join(root, "prompts"), { recursive: true });
+    const file = path.join(root, "aw-prompts/prompt.txt");
+    const marker = "__GH_AW_EXAMPLE__";
+    Object.assign(process.env, {
+      RUNNER_TEMP: tempDir,
+      GITHUB_WORKSPACE: tempDir,
+      GITHUB_REPOSITORY: "example/workflows",
+      GH_AW_PROMPT: file,
+      GH_AW_PROMPT_CONFIG: '{"items":[{"content_env":"GH_AW_PROMPT_CONTENT_0000"}]}',
+      GH_AW_PROMPT_CONTENT_0000: `Author value: ${marker}\n`,
+      GH_AW_SYSTEM_PROMPT_FEATURES: JSON.stringify({
+        checkouts: [{ repository: null, path: null, fetch: [null], current: true }],
+        "cache-memory": [{ path: "/tmp/gh-aw/cache-memory/default", description: "Review café's ${{ inputs.title }}" }],
+      }).replace(/\$/g, "\\u0024"),
+      GH_AW_SYSTEM_PROMPT_MODE: "eager",
+      GH_AW_SYSTEM_PROMPT_CHECKOUT_0_REPOSITORY: "example/content",
+      GH_AW_SYSTEM_PROMPT_CHECKOUT_0_PATH: `docs/${marker}`,
+      GH_AW_SYSTEM_PROMPT_CHECKOUT_0_FETCH_0: "release/*",
+    });
+    const read = fs.readFileSync;
+    const write = fs.writeFileSync;
+    const stat = fs.lstatSync;
+    const info = path.join(root, "aw_info.json");
+    fs.writeFileSync(info, "{}");
+    const stage = pathname => (pathname === "/tmp/gh-aw/aw_info.json" ? info : pathname);
+    vi.spyOn(fs, "readFileSync").mockImplementation((pathname, ...args) => read(stage(pathname), ...args));
+    vi.spyOn(fs, "writeFileSync").mockImplementation((pathname, ...args) => write(stage(pathname), ...args));
+    vi.spyOn(fs, "lstatSync").mockImplementation((pathname, ...args) => stat(stage(pathname), ...args));
+    await main(core);
+    await interpolatePrompt();
+    await substitutePlaceholders({ file, substitutions: { GH_AW_EXAMPLE: "resolved" } });
+    expect(core.setFailed).not.toHaveBeenCalled();
+    const prompt = fs.readFileSync(file, "utf8");
+    expect(prompt).toContain(`/docs/${marker}\` (fetch-depth=1; additional refs: \`release/*\`)`);
+    expect(prompt).toContain("Default GitHub operations to `example/content`");
+    expect(prompt).toContain("Review café's $&#123;&#123; inputs.title &#125;&#125;");
+    expect(prompt).toContain("</system>\nAuthor value: resolved\n");
   });
 
   afterEach(() => {

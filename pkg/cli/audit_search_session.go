@@ -92,7 +92,20 @@ func readAuditSearchSession(ctx context.Context, runDir string) (docs []auditSea
 }
 
 func parseAuditSearchSession(ctx context.Context, input io.Reader) ([]auditSearchDocument, error) {
-	limited := &io.LimitedReader{R: input, N: maxAuditSearchSessionBytes + 1}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	content, err := io.ReadAll(io.LimitReader(input, maxAuditSearchSessionBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read unified session search input: %w", err)
+	}
+	if len(content) > maxAuditSearchSessionBytes {
+		return nil, errors.New("unified session exceeds the 64 MiB search input limit")
+	}
+	if _, err := verifyUnifiedSessionCheckpoint(content); err != nil {
+		return nil, fmt.Errorf("invalid unified session checkpoint: %w", err)
+	}
+	limited := &io.LimitedReader{R: bytes.NewReader(content), N: maxAuditSearchSessionBytes + 1}
 	reader := bufio.NewReader(limited)
 	headerSeen := false
 	textBytes := 0
@@ -120,6 +133,8 @@ func parseAuditSearchSession(ctx context.Context, input io.Reader) ([]auditSearc
 					return nil, err
 				}
 				headerSeen = true
+			} else if isCollectorSessionCheckpointLine(line) {
+				// Checkpoints are verified file metadata, not searchable activity.
 			} else {
 				if event.Type == "session.format" && event.Provenance.Component == "collector" {
 					return nil, errors.New("unified session contains multiple collector format headers")

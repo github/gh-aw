@@ -63,6 +63,24 @@ safe-outputs:
 
 Configure steering independently at [`safe-outputs.steer`](/gh-aw/reference/safe-outputs/#steering-issues-steer). Steering does not pre-create or override a branch, so `branch-prefix`, cross-repository targets, branch policies, multiple outputs, and checkout configuration behave as usual.
 
+### Caution review credentials
+
+`create-pull-request.review` optionally supplies a separate identity for the automated `REQUEST_CHANGES` review posted when protected-files `request-review` or detection caution requires independent review. This does not change `reviewers` or `team-reviewers`, which request human or bot reviewers.
+
+```aw wrap
+safe-outputs:
+  create-pull-request:
+    protected-files: request-review
+    review:
+      github-token: ${{ secrets.CAUTION_REVIEW_TOKEN }}
+```
+
+Alternatively, replace `review.github-token` with `review.github-app`, using the standard `client-id` and `private-key` fields. Configure exactly one credential, belonging to an identity distinct from the PR author, with `pull-requests: write` on the upstream PR repository. Use a different GitHub App or PAT user: another token from the same App still has the same bot identity. The App token requests only that permission and is revoked after the job. It defaults to `target-repo` (or the current repository); for multiple or dynamic targets, configure the App's `owner` and `repositories` with the target repository names, not `owner/repo` slugs. Org-wide `repositories: ["*"]` and extra App permissions are not supported here.
+
+Reviewer App tokens are prepared before the safe-output handler runs, even when no caution review is needed. This incurs a token request and may emit a nonfatal authentication warning on ordinary runs; the token is only used for caution reviews. Repository names must be nonempty literals, not expressions, so an unset variable cannot grant installation-wide access.
+
+Review credentials are available only in the trusted safe-output job, never to the agent, and are used only to publish the caution review. Checkout, branch writes, PR creation, labels, and reviewer requests retain their existing credentials. Without `review`, the PR author's client remains the default. Review-only App preparation and minting failures do not stop PR creation or unrelated safe outputs. If review credentials are unavailable at publication time (for example, minting failed or was skipped by `ignore-if-missing`) or review publication fails, the PR remains created with a warning; the handler never substitutes a `COMMENT` review or falls back to the author's credentials. Auto-merge remains disabled for caution PRs even when the review succeeds.
+
 ### Branch targeting
 
 `base-branch` sets the PR target. It defaults to `github.base_ref` on pull request events and `github.ref_name` on push events. To let the agent pick the target at runtime, use `allowed-base-branches`: the agent's `base` value is accepted only if it matches a configured glob.

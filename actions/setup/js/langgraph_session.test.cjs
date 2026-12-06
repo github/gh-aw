@@ -7,7 +7,16 @@ import { loadEngineLogParser, parseBehaviorLog } from "./engine_log_parser.cjs";
 import { collectUnifiedSession, writeUnifiedSession } from "./unified_session.cjs";
 import { runLogParser } from "./log_parser_bootstrap.cjs";
 import { validateSession } from "./scripts/validate_session.cjs";
+import { serializeSessionArtifact } from "./session_artifact.cjs";
 import { computeInclusiveInputTokens } from "./model_costs.cjs";
+
+const expectPersistedSession = (content, activity) => {
+  const records = content.trimEnd().split("\n").map(JSON.parse);
+  const expectedActivity = serializeSessionArtifact(activity).trimEnd().split("\n").map(JSON.parse);
+  expect(records.slice(0, -1)).toEqual(expectedActivity);
+  expect(records.at(-1)).toMatchObject({ type: "session.checkpoint", data: { eventCount: activity.length }, provenance: { component: "collector" } });
+  expect(validateSession(content)).toBe(records.length);
+};
 
 // Synthetic messages_to_dict shape observed in LangGraph 1.2.23 trajectories.
 const trajectory = {
@@ -99,7 +108,7 @@ describe("LangGraph native trajectory pipeline", () => {
     const canonical = fs.readFileSync(path.join(root, "agent-session.jsonl"), "utf8");
     expect(canonical).not.toContain("not a separate event");
     const events = writeUnifiedSession({ rootDir: root, engine: "langgraph", warn: vi.fn() });
-    expect(validateSession(fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8"))).toBe(events.length);
+    expectPersistedSession(fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8"), events);
     expect(events.filter(event => event.type === "assistant.message")).toHaveLength(3);
     expect(events.filter(event => event.type === "tool.execution_start")).toHaveLength(2);
     expect(global.core.setFailed).not.toHaveBeenCalled();
@@ -162,7 +171,7 @@ describe("LangGraph native trajectory pipeline", () => {
     write("agent-stdio.log", `  Done.\n${JSON.stringify(trajectory)}\n`);
     const native = writeUnifiedSession({ rootDir: root, engine: "langgraph", warn: vi.fn() });
     const output = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
-    expect(validateSession(output)).toBe(native.length);
+    expectPersistedSession(output, native);
     expect(native.filter(event => event.provenance.component === "agent").every(event => event.provenance.path === "agent/langgraph.traj.json")).toBe(true);
     expect(native.filter(event => event.type === "assistant.message")).toHaveLength(3);
     expect(native.filter(event => event.type === "tool.execution_complete")).toHaveLength(2);
@@ -196,7 +205,7 @@ describe("LangGraph native trajectory pipeline", () => {
     expect(parsed.logEntries.find(event => event.type === "langgraph.message").data.record).toEqual(sample.messages[3]);
     write("agent/langgraph.traj.json", JSON.stringify(sample));
     const events = writeUnifiedSession({ rootDir: root, engine: "langgraph", warn: vi.fn() });
-    expect(validateSession(fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8"))).toBe(events.length);
+    expectPersistedSession(fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8"), events);
   });
 
   it("redacts native messages, tool inputs/results, and unknown records before UAS publication", () => {
@@ -209,11 +218,11 @@ describe("LangGraph native trajectory pipeline", () => {
     sample.messages[2].data.content = secret;
     sample.messages.push({ type: "future_message", data: { content: secret } });
     write("agent/langgraph.traj.json", JSON.stringify(sample));
-    writeUnifiedSession({ rootDir: root, engine: "langgraph", warn: vi.fn() });
+    const events = writeUnifiedSession({ rootDir: root, engine: "langgraph", warn: vi.fn() });
     const content = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
     expect(content).not.toContain(secret);
     expect(content).toContain("***REDACTED***");
-    expect(validateSession(content)).toBeGreaterThan(0);
+    expectPersistedSession(content, events);
   });
 
   it("rejects malformed native structure and accounting without exposing payloads", () => {
@@ -242,7 +251,7 @@ describe("LangGraph native trajectory pipeline", () => {
     const warnings = vi.fn();
     const events = writeUnifiedSession({ rootDir: root, engine: "langgraph", warn: warnings, graders: [] });
     const content = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
-    expect(validateSession(content)).toBe(events.length);
+    expectPersistedSession(content, events);
     expect(events.some(event => event.provenance.component === "mcp")).toBe(true);
     expect(content).not.toContain("PRIVATE_PAYLOAD");
     expect(events.some(event => event.type === "session.collection_warning" && event.data.code === "invalid_langgraph_trajectory")).toBe(true);
@@ -258,7 +267,7 @@ describe("LangGraph native trajectory pipeline", () => {
     const events = writeUnifiedSession({ rootDir: root, engine: "langgraph", warn: warnings, graders: [] });
     expect(events.some(event => event.type === "session.collection_warning" && event.data.code === "invalid_langgraph_trajectory" && event.data.path === "agent-stdio.log")).toBe(true);
     const content = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
-    expect(validateSession(content)).toBe(events.length);
+    expectPersistedSession(content, events);
     expect(content).not.toContain("PRIVATE_PAYLOAD");
     expect(content).toContain('"type":"agent.execution"');
   });

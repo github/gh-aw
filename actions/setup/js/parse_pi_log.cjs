@@ -4,6 +4,7 @@
 const { createEngineLogParser, generateConversationMarkdown, generateInformationSection, buildStepSummaryDetailsSection, formatInitializationSummary, formatToolUse, parseLogEntries } = require("./log_parser_shared.cjs");
 const { transformFlatSessionEntries, projectSessionResult, selectSessionResult, reconcileSessionUsage } = require("./agent_session.cjs");
 const { transformPiV3Entries, computePiV3Stats, normalizePiObservations } = require("./pi_session.cjs");
+const { iterateJsonlEvents } = require("./jsonl_helpers.cjs");
 
 const main = createEngineLogParser({
   parserName: "Pi",
@@ -16,10 +17,10 @@ const main = createEngineLogParser({
  * Normalize native streaming events and historical flat records directly into
  * canonical session events, then render the shared conversation and usage view.
  * @param {string} logContent - The raw log content to parse
- * @param {{sourceEngine?: string, displayName?: string, render?: boolean}} [options]
+ * @param {{sourceEngine?: string, displayName?: string, render?: boolean, exitCode?: number}} [options]
  * @returns {{markdown: string, logEntries: Array, mcpFailures: Array<string>, maxTurnsHit: boolean}} Parsed log data
  */
-function parsePiStreamLog(logContent, { sourceEngine = "pi", displayName = "Pi", render = true } = {}) {
+function parsePiStreamLog(logContent, { sourceEngine = "pi", displayName = "Pi", render = true, exitCode } = {}) {
   if (!logContent) {
     return {
       markdown: buildStepSummaryDetailsSection(displayName, "No log content provided."),
@@ -29,7 +30,9 @@ function parsePiStreamLog(logContent, { sourceEngine = "pi", displayName = "Pi",
     };
   }
 
-  const rawEntries = (parseLogEntries(logContent) ?? []).filter(e => e && typeof e === "object" && !Array.isArray(e));
+  const parsedEntries = parseLogEntries(logContent) ?? [];
+  const containsCanonicalContext = parsedEntries.some(e => ["context.coverage", "context.inference", "history.retrieval"].includes(e?.type));
+  const rawEntries = parsedEntries.filter(e => e && typeof e === "object" && !Array.isArray(e) && !["context.coverage", "context.inference", "history.retrieval"].includes(e.type));
 
   if (rawEntries.length === 0) {
     return {
@@ -47,7 +50,19 @@ function parsePiStreamLog(logContent, { sourceEngine = "pi", displayName = "Pi",
   // renders the conversation and token stats for both.
   const useV3Schema = isPiV3Schema(rawEntries);
   const stats = useV3Schema ? computePiV3Stats(rawEntries, { sourceEngine }) : null;
-  const canonicalLogEntries = transformPiV3Entries(rawEntries, undefined, { sourceEngine });
+  let completed = exitCode === 0 && logContent.endsWith("\n") && !containsCanonicalContext;
+  if (completed) {
+    // Pi interleaves non-JSON diagnostics with the native stream. A rejected
+    // JSON record cannot be treated as a complete observation.
+    for (const entry of iterateJsonlEvents(logContent, { lineFilter: line => line.startsWith("{") || line.startsWith("[{") })) {
+      if (entry.type === "invalid" && entry.reason === "blank") continue;
+      if (entry.type === "invalid" || !entry.value || typeof entry.value.type !== "string") {
+        completed = false;
+        break;
+      }
+    }
+  }
+  const canonicalLogEntries = transformPiV3Entries(rawEntries, undefined, { sourceEngine, completed });
   if (stats) {
     const terminal = [...canonicalLogEntries].reverse().find(event => event.type === "session.result");
     const selected = selectSessionResult(canonicalLogEntries);
@@ -89,7 +104,7 @@ function parsePiStreamLog(logContent, { sourceEngine = "pi", displayName = "Pi",
 
 /**
  * @param {string} logContent - The raw log content to parse
- * @param {{render?: boolean}} [options]
+ * @param {{render?: boolean, exitCode?: number}} [options]
  * @returns {{markdown: string, logEntries: Array, mcpFailures: Array<string>, maxTurnsHit: boolean}} Parsed log data
  */
 function parsePiLog(logContent, options = {}) {

@@ -15,6 +15,10 @@ permissions:
 
   copilot-requests: write
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   cli-proxy: true
   github:
     min-integrity: approved
@@ -57,6 +61,8 @@ evals:
     question: Did the agent apply at least one label to an unlabeled issue, or correctly skip when no unlabeled issues were found?
   - id: allowed_labels_only
     question: Does the agent output show that only labels from the allowed set were applied to issues?
+features:
+  system-prompt: lazy
 ---
 
 # Issue Triage Agent

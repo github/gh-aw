@@ -56,6 +56,20 @@ const trace = [
 ];
 
 describe("unified session publication views", () => {
+  it("renders native Agy checkpoints and omits only the collector footer", () => {
+    const native = event("session.checkpoint", { step_type: "checkpoint", step_index: 1 }, "agent", 0, 1, "agent-stdio.log");
+    const footer = {
+      type: "session.checkpoint",
+      data: { algorithm: "sha256", digest: "0".repeat(64), eventCount: 2, version: 1 },
+      provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 2 },
+    };
+    const output = generatePlainTextSummary([header, native, footer]);
+    expect(output).toContain("native Agy checkpoint");
+    expect(output).toContain("agy.checkpoint");
+    expect(output).not.toContain("session.checkpoint");
+    expect(output).toContain("Records: 2");
+  });
+
   it("renders skip decisions with outcomes, errors, latency, and avoided invocations", () => {
     const events = [
       header,

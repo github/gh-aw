@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { captionHash, injectSlideMetadata, loadSlides, parseSlides, renderCaptions, serializeJsonLd, slideParts } from "../src/lib/cracktro/slides.js";
-import { readVoiceFingerprint } from "../src/lib/cracktro/voiceFingerprint.js";
+import { captionHash, injectSlideMetadata, loadSlides, parseSlides, renderCaptions, serializeJsonLd, slideParts } from "../../.github/skills/cracktro/build/slides.js";
+import { readVoiceFingerprint } from "../../.github/skills/cracktro/build/voiceFingerprint.js";
 
 // The ordered slide list lives in .github/skills/cracktro/slides.md; a slide's number is its position, its link the stable #id.
 const SLIDES = loadSlides();
@@ -61,9 +61,9 @@ test("preserves navigation, slide links, speaker notes, and sound controls", asy
   expect(await page.evaluate(() => localStorage.getItem("aw-mute"))).toBe("0");
   await page.getByRole("button", { name: "Toggle sound (M)", exact: true }).evaluate(button => button.blur());
 
-  // Space follows the main line from Event-driven Hand-offs to Repo Commands
+  // Space follows the main line from Event-driven Hand-offs to Slash commands compile into guarded triggers
   await page.keyboard.press("Space");
-  await expect(page).toHaveURL(new RegExp(`/gh-aw/cracktro/#${slideId("Repo Commands")}$`));
+  await expect(page).toHaveURL(new RegExp(`/gh-aw/cracktro/#${slideId("Slash commands compile into guarded triggers")}$`));
   await page.keyboard.press("Alt+ArrowLeft");
   await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(HANDOFFS));
   await page.reload();
@@ -74,6 +74,24 @@ test("preserves navigation, slide links, speaker notes, and sound controls", asy
   await page.keyboard.press("End");
   await page.keyboard.press("Alt+ArrowRight");
   await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(TOTAL));
+});
+
+test("keeps the arrow cursor across controls, dialogs, drawing, and idle kiosk mode", async ({ page }) => {
+  await page.goto(`/gh-aw/cracktro/#${slideId("Security")}`);
+  await expect(page.locator(".slide.active")).toHaveCSS("cursor", "default");
+  await expect(page.locator(".snd")).toHaveCSS("cursor", "default");
+  await page.getByRole("button", { name: "Draw arrows", exact: true }).click();
+  await expect(page.locator(".ink-pad")).toHaveCSS("cursor", "default");
+  await page.keyboard.press("Control+2");
+  await page.getByRole("button", { name: "Search slides (/)", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Search slides" })).toHaveCSS("cursor", "default");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("w");
+  await expect(page.locator("dialog.wz .wz-b").first()).toHaveCSS("cursor", "default");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => document.body.classList.add("kiosk", "nav-idle"));
+  await expect(page.locator("body")).toHaveCSS("cursor", "default");
+  await expect(page.locator(".slide.active")).toHaveCSS("cursor", "default");
 });
 
 test("toggles speaker notes from the toolbar and keyboard without advancing slides", async ({ page }) => {
@@ -779,6 +797,31 @@ test("draws edge to edge on phones and keeps the wide-screen dock opaque", async
   await expect(page.locator(".snd")).toHaveCSS("opacity", "1");
 });
 
+test("gives button clicks subtle feedback without doubling navigation sounds", async ({ page }) => {
+  await page.goto(`/gh-aw/cracktro/#${HANDOFFS}`);
+  await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(HANDOFFS));
+  await page.evaluate(() => {
+    const w = window as unknown as { sfx: { ui(kind: string): void }; uiKinds: string[] };
+    w.uiKinds = [];
+    w.sfx.ui = kind => w.uiKinds.push(kind);
+  });
+  const kinds = () => page.evaluate(() => (window as unknown as { uiKinds: string[] }).uiKinds);
+  const notes = page.getByRole("button", { name: "Toggle speaker notes (N)", exact: true });
+  await notes.click();
+  await expect.poll(kinds).toEqual(["on"]);
+  await notes.click();
+  await expect.poll(kinds).toEqual(["on", "off"]);
+  // a dot click moves the slide: its whoosh is the feedback, so no extra button tick
+  await page.getByRole("button", { name: `Slide ${HANDOFFS + 1}`, exact: true }).click();
+  await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(HANDOFFS + 1));
+  await page.evaluate(() => new Promise(r => setTimeout(r, 50)));
+  expect(await kinds()).toEqual(["on", "off"]);
+  // scripted clicks are not user feedback
+  await notes.evaluate(b => (b as HTMLButtonElement).click());
+  await page.evaluate(() => new Promise(r => setTimeout(r, 50)));
+  expect(await kinds()).toEqual(["on", "off"]);
+});
+
 test("starts the slide-change whoosh silent instead of with a full-scale bass burst", async ({ page }) => {
   await page.goto("/gh-aw/cracktro/#1");
   // render one slide change offline: a GainNode passes at full gain until its first scheduled event,
@@ -880,19 +923,19 @@ test("generates the kiosk closed captions from slides.md, in deck order, as one 
 });
 
 test("keeps the recorded voice track in sync with slides.md and voice.json", () => {
-  const voiceSetup = ".github/skills/cracktro-voice/SKILL.md#setup-once-per-machine";
+  const voiceSetup = ".github/skills/cracktro/voice.md#setup-once-per-machine";
   const voicePython = '--python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"';
   const scope: { CracktroVoice?: { config: string; slides: Record<string, [string, number]> } } = {};
   new Function("window", readFileSync(new URL("../public/cracktro/voice/index.js", import.meta.url), "utf8"))(scope);
   const voice = scope.CracktroVoice!;
-  // stale entries mean captions or voice.json changed; see .github/skills/cracktro-voice/SKILL.md#setup-once-per-machine, then run:
-  // node .github/skills/cracktro-voice/voice.mjs build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"
+  // stale entries mean captions or voice.json changed; see .github/skills/cracktro/voice.md#setup-once-per-machine, then run:
+  // node .github/skills/cracktro/tts/voice.mjs build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"
   // the persona reference clips define the cloned voices, so their bytes are part of the fingerprint
   const { refs, fingerprint } = readVoiceFingerprint();
   const missing = Object.values(refs)
     .filter(ref => ref.sha === "missing")
     .map(ref => ref.file);
-  expect(missing, `persona reference clips missing; see ${voiceSetup}; run: node .github/skills/cracktro-voice/voice.mjs voices ${voicePython}`).toEqual([]);
+  expect(missing, `persona reference clips missing; see ${voiceSetup}; run: node .github/skills/cracktro/tts/voice.mjs voices ${voicePython}`).toEqual([]);
   expect(voice.config).toBe(fingerprint);
   expect(Object.keys(voice.slides)).toEqual(SLIDES.map(slide => slide.id));
   const files = readdirSync(new URL("../public/cracktro/voice/", import.meta.url)).sort();
@@ -919,6 +962,15 @@ test("lists every slide and reports the voice track in sync at runtime", async (
   expect(sync.synced).toEqual(SLIDES.map(slide => slide.id));
 });
 
+test("counts the in-slide steps of every stepped slide for the toolbar step indicator", async ({ page }) => {
+  await page.goto("/gh-aw/cracktro/");
+  const unsized = await page.evaluate(
+    ids => CracktroDeck.deck()!.slides.flatMap((s, i) => (s.onNext && !s.steps ? [ids[i]] : [])),
+    SLIDES.map(slide => slide.id)
+  );
+  expect(unsized).toEqual([]);
+});
+
 test("publishes a social card for link previews", async ({ page, request }) => {
   await page.goto("/gh-aw/cracktro/");
   const image = "https://github.github.com/gh-aw/cracktro/og-image.png";
@@ -933,13 +985,91 @@ test("publishes a social card for link previews", async ({ page, request }) => {
 // Show evidence panels in deck.js source order: [slide heading, panel title, pinned code-view permalink].
 // Regenerate with .github/skills/cracktro/refresh/evidence.mjs (repin rewrites these permalinks too).
 const EVIDENCE_PERMALINKS: [string, string, string][] = [
-  ["Safe outputs", "Real safe-outputs: declared writes, with limits", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34"],
-  ["Repo Commands", "Real slash and label commands", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L4-L10"],
-  ["Any agent, any provider", "Real engine and model provider", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L30-L33"],
-  ["Fuzzy schedules", "A real fuzzy daily schedule", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8"],
-  ["Agent memory", "Real cache and repository memory", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/firewall-escape.md?plain=1#L59-L64"],
-  ["Ephemerals", "Real outputs that carry their own end", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/daily-news.md?plain=1#L65-L69"],
-  ["Patch to PR", "A real create-pull-request config", "https://github.com/github/gh-aw/blob/efc3115d3a9ccdf6419c0f748c5987e1762d580a/.github/workflows/cloclo.md?plain=1#L49-L56"],
+  ["GitHub Actions, in five steps", "A real plain Actions workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-local-settings-security.yml?plain=1#L6-L15"],
+  ["CI/CD meetsContinuous AI", "A real agent job in a compiled lock file", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.lock.yml?plain=1#L580-L588"],
+  ["Anatomy of a workflow", "A real workflow: front matter, then prompt", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/dev.md?plain=1#L21-L30"],
+  ["Reuse your CI", "A real custom Actions job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ace-editor.md?plain=1#L21-L30"],
+  ["Turn Intent to Workflows", "A real compiled lock file header", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.lock.yml?plain=1#L20-L22"],
+  ["Workflows evolve. Runs select.", "Real evals and an A/B experiment", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L43-L49"],
+  ["Turn Workflows to Value", "A real value report prompt", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/objective-impact-report.md?plain=1#L62-L65"],
+  ["Ask once. The agent picks the guide.", "The real routing agent", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/agents/agentic-workflows.md?plain=1#L1-L10"],
+  ["Personas test the guide. Agent fixes it.", "Real persona and prefix evals", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-persona-explorer.md?plain=1#L64-L70"],
+  ["Safety and control", "Real sandbox and declared writes", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L38-L47"],
+  ["Integrity filtering", "A real minimum-integrity filter", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L47-L52"],
+  ["Zero-secret agents", "A real micro-VM agent sandbox", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-work-queue.md?plain=1#L18-L21"],
+  ["Safe outputs", "Real safe-outputs: declared writes, with limits", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34"],
+  ["Extend writes without handing the agent a token", "A real custom safe job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-choice-test.md?plain=1#L40-L47"],
+  ["Model-checked", "A real daily model check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-workflow-security-model.md?plain=1#L6-L9"],
+  ["Build The Factory That Works For You", "A real Dispatcher workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L4-L13"],
+  ["Slash commands compile into guarded triggers", "Real slash and label commands", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L4-L10"],
+  ["Issue statuses", "Real status safe output", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L89-L92"],
+  ["Pull Request Review²", "Real ready-for-review trigger", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-code-quality-reviewer.md?plain=1#L6-L13"],
+  ["Ponytail Reviewer", "Real comment-only review", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ponytail-reviewer.md?plain=1#L95-L100"],
+  ["Cost management", "Real cost levers in one frontmatter", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/example-workflow-analyzer.md?plain=1#L6-L15"],
+  ["Cost guardrails", "Real execution controls and a daily budget", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ai-moderator.md?plain=1#L23-L29"],
+  ["Budget steering", "The real token-steering setting", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/frontmatter-full.md?plain=1#L2937-L2941"],
+  ["Model routing", "A real routed workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-updater.md?plain=1#L40-L43"],
+  ["Adaptive routing", "Real adaptive routing, switched on", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-go-test-parallelizer.md?plain=1#L14-L17"],
+  ["DeterministicOps", "A real deterministic data step", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/workflow-health-manager.md?plain=1#L42-L50"],
+  ["CLI vs MCP", "Real gh-proxy and cli-proxy tools", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/org-health-report.md?plain=1#L18-L21"],
+  ["Inlined Skills & Agents", "A real inline agent on a smaller model", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-simplifier.md?plain=1#L288-L292"],
+  ["Agents that debug agents", "A real agent that debugs agents", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L379-L383"],
+  ["Any agent, any provider", "Real engine and model provider", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L30-L33"],
+  ["Bring your own key", "A real bring-your-own-key provider", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-aoai-apikey.md?plain=1#L26-L32"],
+  ["MCP through the gateway", "A real MCP server with an integrity floor", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L36-L42"],
+  ["Don’t Run the Agent", "A real cheap gate before the agent", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-trajectory-grader-implementer.md?plain=1#L9-L12"],
+  ["It’s ok to say no(op)", "Real honest outcomes", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ci-front-door-researcher.md?plain=1#L33-L38"],
+  ["Fuzzy schedules", "A real fuzzy daily schedule", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8"],
+  ["Agent memory", "Real cache and repository memory", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L59-L64"],
+  ["Memory with a History", "A real ledger table", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L40-L45"],
+  ["Durable execution", "A real request-continuation", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L89-L91"],
+  ["Agents Trigger Agents", "A real dispatch to a worker agent", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50"],
+  ["Ephemerals", "Real outputs that carry their own end", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-news.md?plain=1#L65-L69"],
+  ["Index & search", "The documented indexing job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/qmd.md?plain=1#L69-L74"],
+  ["Precision checkout", "A real sparse checkout", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L31-L35"],
+  ["Imports & reuse", "Real imports with inputs", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L16-L23"],
+  ["Experiments, graders & evals", "A real experiment scored by a grader", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L52-L58"],
+  ["Grade the session, not just the answer", "Graders read one recorded session", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/grader-catalog.md?plain=1#L6-L10"],
+  ["Turn Intent into Value", "The real workflow's deterministic check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/schema-feature-coverage.md?plain=1#L54-L60"],
+  ["Audit & Optimize", "A real audit-and-optimize agent", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/q.md?plain=1#L65-L71"],
+  ["Token efficiency is security", "Real routing on the GitHub provider", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L19-L24"],
+  ["Need-to-know enclaves", "The documented enclaves contract", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/enclaves.md?plain=1#L6-L8"],
+  ["Continuous Red Teaming", "The real red-team workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L4-L9"],
+  ["Responsible AI", "A real staged, screened workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/designer-drift-audit.md?plain=1#L20-L24"],
+  ["Infrastructure as code", "A real workflow on an Arm runner", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29"],
+  ["Your traces go to your collector", "Documented organisation-wide OTLP defaults", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110"],
+  ["GitHub-native governance", "A real job held by a protected environment", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/release.md?plain=1#L584-L588"],
+  ["Every job runs on your runners, and the compiler enforces it", "Documented self-hosted runner enforcement", "https://github.com/github/gh-aw/blob/35a5c7d9b3196830ad3e5d90b2d5c83f30b6d949/docs/src/content/docs/reference/self-hosted-runners.md?plain=1#L15-L23"],
+  ["GitHub App permissions", "A real shared GitHub App import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/app-config.md?plain=1#L1-L6"],
+  ["OIDC token broker", "The documented broker exchange", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/token-broker.md?plain=1#L54-L61"],
+  ["SBOM and AgBOM", "The documented SSDF toolchain inventories", "https://github.com/github/gh-aw/blob/7487bb645b50708dd784c99a8919f6c27752f02c/docs/src/content/docs/reference/ssdf.md?plain=1#L91-L99"],
+  ["Hyperscale Agentics", "A real shared OTLP import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/otlp.md?plain=1#L6-L14"],
+  ["One dispatcher, one repo per worker, one mission per prompt", "Real dispatcher: only the listed worker, once per run", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50"],
+  ["AW maintenance", "Real failure triage: duplicates folded into one issue", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L50-L55"],
+  ["Session data lake", "The specified redaction boundary", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/specs/unified-agent-session-specification.md?plain=1#L515-L521"],
+  ["Agents find your costliest workflow in one read-only query", "Real optimizer: one costly workflow per weekday", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6"],
+  ["Connectors", "A real workflow importing a connector", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-issues.md?plain=1#L19-L23"],
+  ["Entra trades OIDC for Azure tokens", "A real engine on Azure with no stored key", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-azure-codex.md?plain=1#L14-L21"],
+  ["Webhook gateway", "A documented gateway subscription", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/webhook-triggers.mdx?plain=1#L42-L48"],
+  ["Issue Monster", "Real assign-to-agent gate", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L546-L552"],
+  ["Hunt · Falsify · Fix", "Real bounded scan scope", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-vulnhunter-scan.md?plain=1#L78-L83"],
+  ["Instrument · Debug · Repeat", "Real manifest predicate", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-logger.md?plain=1#L59-L63"],
+  ["Mine · Refine · Apply", "Real mining brief", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/linter-miner.md?plain=1#L214-L218"],
+  ["Explore · Reuse · Lint", "Real strategy split", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/sergo.md?plain=1#L111-L114"],
+  ["Semantic clustering", "Real grouping rule", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L129-L132"],
+  ["Spec · Model · Test", "Real TLC test workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-tlc-test-expert.md?plain=1#L2-L4"],
+  ["Work queue, modeled", "Real work queue check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-work-queue-formal-verification.md?plain=1#L2-L7"],
+  ["Go Fan", "Real Go Fan workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L26-L29"],
+  ["Delight", "Real Delight safe output", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/delight.md?plain=1#L25-L32"],
+  ["Continuous Web Accessibility", "Real accessibility audit step", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L231-L236"],
+  ["Decide · Draft · Record", "Real ADR write scope", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/design-decision-gate.md?plain=1#L86-L95"],
+  ["Spec-driven testing", "Real spec enforcer", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/spec-enforcer.md?plain=1#L27-L36"],
+  ["Docs that heal", "Real doc healer", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L24-L34"],
+  ["Multi-device tester", "Real device matrix", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L6-L13"],
+  ["Personas · Probe · Patch", "Real prefix probe", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-persona-explorer.md?plain=1#L82-L85"],
+  ["Speech To Agent", "Real dictation brief", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/dictation-prompt.md?plain=1#L69-L71"],
+  ["PR Sous Chef", "Real Copilot hand-off", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L125-L131"],
+  ["Patch to PR", "A real create-pull-request config", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L49-L56"],
 ];
 // The panel's source link reads "View lines <first>–<last> at commit <short SHA>".
 const evidencePin = (href: string) => {
@@ -956,15 +1086,24 @@ test("publishes synthetic examples without profile assets or private source refe
   // index.html loads runtime.js, captions.js, then deck.js; check all, in load order.
   const source = (await Promise.all(["runtime.js", "captions.js", "deck.js"].map(async file => (await request.get(`/gh-aw/cracktro/${file}`)).text()))).join("\n");
   const GO_FAN_PR = "https://github.com/github/gh-aw/pull/42945";
-  // Show evidence panels link their bundled excerpts to the exact lines of public gh-aw workflows at a full commit SHA, in code view.
-  const EVIDENCE_LINK = /https:\/\/github\.com\/github\/gh-aw\/blob\/[0-9a-f]{40}\/\.github\/workflows\/[\w.-]+\.md\?plain=1#L\d+-L\d+/g;
+  // Show evidence panels link their bundled excerpts to the exact lines of public gh-aw files at a full commit SHA, in code view:
+  // workflows (including shared imports and lock files), .github/aw and .github/agents instructions, and docs pages.
+  const EVIDENCE_LINK = /https:\/\/github\.com\/github\/gh-aw\/blob\/[0-9a-f]{40}\/(?:\.github\/(?:workflows|aw|agents)|docs\/src\/content\/docs)\/[\w./-]+\.(?:md|mdx|ya?ml)\?plain=1#L\d+-L\d+/g;
   expect(source.match(EVIDENCE_LINK)).toEqual(EVIDENCE_PERMALINKS.map(([, , href]) => href));
   const unpinned = source.replace(EVIDENCE_LINK, "");
   expect(unpinned.replaceAll(GO_FAN_PR, "").match(/\bwho:\s|(?<![.\w])github(?:next)?\/(?!squad\b)[\w.-]+|\b[a-f0-9]{40}\b/i)).toBeNull();
   for (const ref of source.match(/assets\/avatars\/[^"'`\s)]*/g) ?? []) expect(ref).toMatch(allowedAvatar);
   // Bring your own key shows a fictitious vendor-neutral router as a literal COPILOT_PROVIDER_BASE_URL (code text, not a link).
   const BYOK_ENDPOINT = "https://myrouter.example.com/v1";
-  expect(unpinned.match(/https:\/\/[^"'\s]+/g)).toEqual(["https://github.github.com/gh-aw/introduction/overview/", "https://api.github.com/repositories/", BYOK_ENDPOINT, GO_FAN_PR, "https://github.com/chrizbo/agentics-beyond-code"]);
+  // runtime.js holds the avatar base for decks that set `people: github`; gh-aw keeps the default `people: mascots` and never uses it.
+  expect(unpinned.match(/https:\/\/[^"'\s]+/g)).toEqual([
+    "https://github.com/",
+    "https://github.github.com/gh-aw/introduction/overview/",
+    "https://api.github.com/repositories/",
+    BYOK_ENDPOINT,
+    GO_FAN_PR,
+    "https://github.com/chrizbo/agentics-beyond-code",
+  ]);
 
   const externalRequests: string[] = [];
   const errors: string[] = [];
@@ -1059,7 +1198,7 @@ test("each slide's Evidence button opens its bundled excerpt with a code-view pe
     await page.goto(`/gh-aw/cracktro/#${slideNo(heading)}`);
     await expect(page.locator(".slide.active h2")).toHaveText(heading);
     const trigger = page.locator(".slide.active").getByRole("button", { name: "Show evidence" });
-    await expect(trigger).toHaveText("Evidence");
+    await expect(trigger).toHaveText("");
     await trigger.click();
     const panel = page.getByRole("dialog", { name: title });
     await expect(panel).toBeVisible();
@@ -1201,12 +1340,12 @@ test.describe("agentic engineering slides", () => {
 });
 
 test("places the enterprise tracing, access and event slides beside their neighbours", async ({ page }) => {
-  expect(slideNo("Distributed tracing")).toBe(slideNo("OpenTelemetry") + 1);
-  expect(slideNo("GitHub App permissions")).toBe(slideNo("Operator-owned infrastructure") + 1);
+  expect(slideNo("Distributed tracing")).toBe(slideNo("Your traces go to your collector") + 1);
+  expect(slideNo("GitHub App permissions")).toBe(slideNo("Every job runs on your runners, and the compiler enforces it") + 1);
   expect(slideNo("Multi-repo PRs")).toBe(slideNo("GitHub App permissions") + 1);
   expect(slideNo("OIDC token broker")).toBe(slideNo("Multi-repo PRs") + 1);
-  expect(slideNo("Azure Intelligence Connectors")).toBe(slideNo("Connectors") + 1);
-  expect(slideNo("Webhook gateway")).toBe(slideNo("Azure Intelligence Connectors") + 1);
+  expect(slideNo("Entra trades OIDC for Azure tokens")).toBe(slideNo("Connectors") + 1);
+  expect(slideNo("Webhook gateway")).toBe(slideNo("Entra trades OIDC for Azure tokens") + 1);
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   const NEW: [string, string | null][] = [
@@ -1282,7 +1421,7 @@ test("marks every CAO slide as a research prototype", async ({ page }) => {
       };
     })
   );
-  expect(slides.filter(s => s.badge).map(s => s.heading)).toEqual(["Central Agentic Ops", "Hyperscale Agentics", "Centralized campaigns", "AW maintenance", "Session data lake", "Ops data for Agents"]);
+  expect(slides.filter(s => s.badge).map(s => s.heading)).toEqual(["Central Agentic Ops", "Hyperscale Agentics", "Centralized campaigns", "AW maintenance", "Session data lake", "Agents find your costliest workflow in one read-only query"]);
   const cao = slides.filter(s => s.badge || s.cao);
   expect(cao.map(s => s.heading)).toEqual(expect.arrayContaining(["Turn Intent into Value", "Webhook gateway"]));
   for (const { heading, text, badge } of cao) {
@@ -1656,6 +1795,33 @@ test("runs a ZoomIt-style break timer from the slide map or Ctrl+3", async ({ pa
   await expect(timer).toBeFocused();
 });
 
+test("animates the break timer in and out as a view transition unless motion is reduced", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/gh-aw/cracktro/");
+  const timer = page.getByRole("dialog", { name: "Break timer" });
+  const press = () =>
+    page.evaluate(() => {
+      dispatchEvent(new KeyboardEvent("keydown", { key: "3", code: "Digit3", ctrlKey: true, bubbles: true }));
+      return { open: (document.querySelector("dialog.tmr") as HTMLDialogElement).open, vt: document.documentElement.classList.contains("tmr-vt") };
+    });
+  // the dialog opens in the transition's update, after the old state is captured
+  expect(await press()).toEqual({ open: false, vt: true });
+  await expect(timer).toBeVisible();
+  await expect(timer).toHaveCSS("view-transition-name", "cracktro-timer");
+  await expect(page.locator("html")).not.toHaveClass(/\btmr-vt\b/);
+  await page.keyboard.press("Escape");
+  await expect(timer).toBeHidden();
+  await expect(page.locator("html")).not.toHaveClass(/\btmr-vt\b/);
+  // reduced motion (and browsers without the API) open and close it at once
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await press()).toEqual({ open: true, vt: false });
+  await page.keyboard.press("Escape");
+  await expect(timer).toBeHidden();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => ((document as any).startViewTransition = undefined));
+  expect(await press()).toEqual({ open: true, vt: false });
+});
+
 test("keeps an example in a view only together with its pattern slide", async ({ page }) => {
   const view = (s: string[]) => Buffer.from(JSON.stringify({ s })).toString("base64url");
   await page.goto(`/gh-aw/cracktro/#github-agentic-workflows&view=${view(["github-agentic-workflows", "repo-assist"])}`);
@@ -1698,6 +1864,7 @@ const TINY_DECK = `<!doctype html><html lang="en"><head><meta charset="utf-8"><t
         enter: d => (window.shown = d < 0 ? 3 : 0),
         onNext: () => window.shown < 3 && ++window.shown > 0,
         onPrev: () => window.shown > 0 && --window.shown >= 0,
+        steps: () => [window.shown, 3],
       }
     : {};
   // ?auto reveals them on its own like the deck's timed slides, one per 700 ms of the slide clock (enter stamps
@@ -1808,6 +1975,411 @@ test.describe("reusable runtime", () => {
     expect(errors).toEqual([]);
   });
 
+  test("gives every deck the agentic workflow kit (CracktroDeck.aw)", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html");
+    await expect(heading(page)).toHaveText("Hello");
+    const got = await page.evaluate(() => {
+      const { aw } = (window as unknown as { CracktroDeck: { aw: Record<string, any> } }).CracktroDeck;
+      const a = aw.pickEngine(),
+        b = aw.pickEngine();
+      const seq = Array.from({ length: 12 }, () => a());
+      const throws = (fn: () => unknown) => {
+        try {
+          fn();
+          return "";
+        } catch (e) {
+          return (e as Error).message;
+        }
+      };
+      const svg = aw.svg(
+        { viewBox: "0 0 400 200", label: "Flow" },
+        aw.arrows("t") + aw.agent({ id: "a1", x: 60, y: 60, w: 200, engine: "claude" }) + aw.contributor({ x: 60, y: 150, w: 220 }) + aw.wire({ d: "M0 0H10", color: "b", prefix: "t" })
+      );
+      document.body.append(svg);
+      return {
+        same: seq.join() === Array.from({ length: 12 }, () => b()).join(),
+        known: seq.every(e => aw.engines.includes(e)),
+        enginesMode: aw.enginesMode(),
+        declared: [aw.pickEngine()("claude"), aw.pickEngine()()],
+        merge: aw.icon("merge", 0, 0, 32),
+        inheritFill: aw.icon("pr", 0, 0, 24, null),
+        badgeIsAgentDisc: aw.agent({ x: 50, y: 60, engine: "claude" }).includes(aw.badge({ x: 50, y: 60, engine: "claude" })),
+        badgeIcon: aw.badge({ x: 0, y: 0, r: 20, icon: "pr" }),
+        arrow: aw.arrow("z", "#fff", 6),
+        unknownIcon: throws(() => aw.icon("nope", 0, 0, 24)),
+        realPerson: throws(() => aw.developer({ x: 0, y: 0, avatar: "octocat" })),
+        role: svg.getAttribute("role"),
+        label: svg.getAttribute("aria-label"),
+        disc: svg.querySelector("#a1 circle")?.getAttribute("fill"),
+        pill: svg.querySelector("#a1 .fm-pill text")?.textContent,
+        avatar: svg.querySelector("image")?.getAttribute("href"),
+        clip: svg.querySelector("clipPath")?.id === svg.querySelector("image")?.getAttribute("clip-path")?.slice(5, -1),
+        marker: svg.querySelector(".fm-wire.b")?.getAttribute("marker-end"),
+        taskOpacity: getComputedStyle(svg.querySelector("#a1")!).opacity,
+      };
+    });
+    expect(got.same).toBe(true);
+    expect(got.known).toBe(true);
+    // Without a cracktro-engines meta the picker returns each workflow's declared engine (copilot when omitted).
+    expect(got.enginesMode).toBe("workflow");
+    expect(got.declared).toEqual(["claude", "copilot"]);
+    expect(got.merge).toContain("scale(2)");
+    expect(got.inheritFill).not.toContain("fill=");
+    expect(got.badgeIsAgentDisc).toBe(true);
+    expect(got.badgeIcon).toContain('fill="#8957e5"');
+    expect(got.badgeIcon).toContain('fill="#f0f6fc"');
+    expect(got.arrow).toMatch(/<marker id="z"[^>]*markerWidth="6"[^>]*>.*fill="#fff"/);
+    expect(got.unknownIcon).toMatch(/unknown icon "nope"/);
+    expect(got.realPerson).toMatch(/people are only the mascots mona, ducky/);
+    expect(got).toMatchObject({ role: "img", label: "Flow", disc: "#d97757", pill: "Claude", avatar: "assets/avatars/ducky.jpg", clip: true, marker: "url(#tB)", taskOpacity: "0.45" });
+    expect(errors).toEqual([]);
+  });
+
+  test("runs agentic workflow processes (aw.lanes, aw.edges, aw.process, aw.cues)", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html");
+    await expect(heading(page)).toHaveText("Hello");
+    const got = await page.evaluate(() => {
+      const { aw } = (window as unknown as { CracktroDeck: { aw: Record<string, any> } }).CracktroDeck;
+      const svg = aw.svg(
+        { viewBox: "0 0 800 300" },
+        aw.lanes(
+          [
+            [0, 400, "AGENTS"],
+            [400, 800, "PEOPLE"],
+          ],
+          { id: "pL", width: 800, height: 300 }
+        ) +
+          aw.arrows("p") +
+          aw.edges(
+            [
+              ["e1", "M100 100H300", "p", ["opens", "PR"], 200, 80],
+              ["e2", "M300 100H600", "b", null],
+            ],
+            { prefix: "p" }
+          ) +
+          aw.agent({ id: "n0", x: 100, y: 100 }) +
+          aw.box({ id: "n1", x: 300, y: 100, icon: "pr" }) +
+          aw.maintainer({ id: "n2", x: 600, y: 100, w: 0 }) +
+          `<circle class="fm-dot" r="9"/>`
+      );
+      document.body.append(svg);
+      const log: string[] = [];
+      const flow = aw.process({
+        svg,
+        seq: [
+          ["e1", "n1"],
+          [null, "n1", 500],
+          ["e2", "n2"],
+        ],
+        start: 100,
+        step: 1000,
+        hold: 400,
+        first: "n0",
+        lane: { n0: 0, n1: 0, n2: 1 },
+        lanePrefix: "pL",
+        stages: { null: (f: number, k: number) => log.push(`stage ${k}`) },
+        pop: (k: number) => log.push(`pop ${k}`),
+        onArrive: (k: number, n: string) => log.push(`arrive ${k} ${n}`),
+      });
+      const dot = svg.querySelector(".fm-dot") as SVGElement;
+      const at = (ms: number) => (flow.tick(1 + ms), { on: [...svg.querySelectorAll(".on")].map(e => e.id).join(), hot: [...svg.querySelectorAll(".hot")].map(e => e.id).join(), dot: dot.style.opacity });
+      flow.reset();
+      const s = [at(0), at(500), at(950), at(1300), at(2000), at(2500), at(2700)];
+      const wrapped = at(flow.cycle + 10);
+      const cues = aw.cues({ svg, pop: (k: number) => log.push(`fly ${k}`) });
+      const { at: cue, flight } = cues.clear();
+      cue(50, () => log.push("cue"));
+      flight(100, "e2", 200, "#4493f8", 3);
+      cues.play(150);
+      const flying = { hot: svg.querySelector("#e2")!.classList.contains("hot"), fill: dot.getAttribute("fill"), dot: dot.style.opacity };
+      cues.play(400);
+      return {
+        lanes: [...svg.querySelectorAll(".mra-lane")].map(e => e.id + ":" + e.textContent).join(),
+        dividers: svg.querySelectorAll(".fm-div").length,
+        label: svg.querySelector("#e1 + .mra-l")?.textContent,
+        tspans: svg.querySelectorAll("#e1 + .mra-l tspan").length,
+        unlabelled: svg.querySelector("#e2")?.nextElementSibling?.classList.contains("mra-l"),
+        marker: svg.querySelector("#e2")?.getAttribute("marker-end"),
+        timeline: aw.timeline(
+          [
+            ["a", "x"],
+            [null, "y", 500],
+          ],
+          100,
+          1000
+        ),
+        cycle: flow.cycle,
+        s,
+        wrapped,
+        flying,
+        landed: { hot: svg.querySelector("#e2")!.classList.contains("hot"), dot: dot.style.opacity },
+        log,
+      };
+    });
+    expect(got).toMatchObject({ lanes: "pL0:AGENTS,pL1:PEOPLE", dividers: 1, label: "opensPR", tspans: 2, unlabelled: false, marker: "url(#pB)", timeline: { at: [100, 1100], end: 1600 }, cycle: 3000 });
+    expect(got.s).toEqual([
+      { on: "pL0,n0", hot: "", dot: "0" },
+      { on: "pL0,n0", hot: "e1", dot: "1" },
+      { on: "pL0,n0,n1", hot: "e1", dot: "1" },
+      { on: "pL0,n0,n1", hot: "", dot: "0" },
+      { on: "pL0,n0,n1", hot: "e2", dot: "1" },
+      { on: "pL0,pL1,n0,n1,n2", hot: "e2", dot: "1" },
+      { on: "pL0,pL1,n0,n1,n2", hot: "", dot: "0" },
+    ]);
+    expect(got.wrapped).toEqual({ on: "pL0,n0", hot: "", dot: "0" });
+    expect(got.flying).toEqual({ hot: true, fill: "#4493f8", dot: "1" });
+    expect(got.landed).toEqual({ hot: false, dot: "0" });
+    expect(got.log).toEqual(["pop 0", "pop 0", "arrive 0 n1", "stage 1", "pop 0", "pop 2", "arrive 2 n2", "cue", "fly 3"]);
+    expect(errors).toEqual([]);
+  });
+
+  test("builds concept slides (aw.concept, aw.conceptTheme, aw.tiles, aw.race)", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html");
+    await expect(heading(page)).toHaveText("Hello");
+    const got = await page.evaluate(() => {
+      const { aw } = (window as unknown as { CracktroDeck: { aw: Record<string, any> } }).CracktroDeck;
+      const log: string[] = [];
+      const tiles = aw.tiles({ n: 3, glyphs: ["pr"], rand: () => 0 });
+      const split = aw.concept({ group: "g", kicker: "K", problem: "P", answer: "A", visual: tiles });
+      const race = aw.race({ slow: { label: "slow", ms: 1000 }, fast: { label: "fast", ms: 250 }, max: 3, delay: 1100, rest: 500, onSlow: () => log.push("slow"), onFast: (n: number) => log.push(`fast ${n}`) });
+      const center = aw.concept({
+        group: "g",
+        layout: "center",
+        cls: "x",
+        kicker: "K",
+        problem: "P",
+        answer: ["A", "B"],
+        visual: race,
+        mascot: "m.png",
+        enter(this: unknown, d: number) {
+          log.push(`enter ${d} ${this === center}`);
+        },
+        tick: (t: number) => log.push(`tick ${t}`),
+      });
+      const kids = (el: Element) => [...el.children].map(e => e.className).join();
+      const trays = () => [...race.el.querySelectorAll(".cn-tray")].map(e => e.children.length).join();
+      const fills = () => [...race.el.querySelectorAll(".cn-pill i")].map(e => (e as HTMLElement).style.width).join();
+      center.enter(1);
+      center.tick(10);
+      center.tick(1760);
+      const mid = { trays: trays(), fills: fills() };
+      center.tick(2120);
+      const lap = { trays: trays(), fills: fills() };
+      center.tick(2615);
+      const rested = trays();
+      center.tick(2700);
+      center.enter(-1);
+      tiles.tick(200);
+      return {
+        split: { cls: split.el.className, slide: kids(split.el), copy: kids(split.el.firstElementChild!), group: split.group },
+        center: { cls: center.el.className, slide: kids(center.el), copy: kids(center.el.firstElementChild!), go: [...center.el.querySelectorAll(".cn-go")].map(e => e.textContent).join() },
+        mascot: center.el.querySelector(".cn-mascot image")?.getAttribute("href"),
+        labels: [...race.el.querySelectorAll(".cn-pill span")].map(e => e.textContent).join(),
+        tiles: {
+          count: tiles.el.children.length,
+          n: tiles.el.style.getPropertyValue("--n"),
+          glyphs: tiles.el.querySelectorAll(".cn-tile.g.grey svg").length,
+          last: (tiles.el.lastElementChild as HTMLElement).style.getPropertyValue("--i"),
+          flipped: tiles.el.firstElementChild!.classList.contains("flip"),
+        },
+        mid,
+        lap,
+        rested,
+        reset: { trays: trays(), fills: fills() },
+        log,
+        theme: aw.conceptTheme({ ang: 1, music: "m" }),
+      };
+    });
+    expect(got.split).toEqual({ cls: "slide cn cn-split", slide: "cn-copy,cn-tiles cn-vis", copy: "kicker,cn-stop,cn-go", group: "g" });
+    expect(got.center).toEqual({ cls: "slide cn cn-center x", slide: "cn-copy,cn-mascot", copy: "kicker,cn-stop,cn-vs cn-vis,cn-go,cn-go", go: "A,B" });
+    expect(got).toMatchObject({ mascot: "m.png", labels: "slow,fast", tiles: { count: 9, n: "3", glyphs: 9, last: "4", flipped: true } });
+    expect(got.mid).toEqual({ trays: "0,2", fills: "65%,60%" });
+    expect(got.lap).toEqual({ trays: "1,3", fills: "100%,100%" });
+    expect(got.rested).toBe("0,0");
+    expect(got.reset).toEqual({ trays: "0,0", fills: "0px,0px" });
+    expect(got.log).toEqual(["enter 1 true", "tick 10", "fast 1", "fast 2", "tick 1760", "fast 3", "slow", "tick 2120", "tick 2615", "tick 2700", "enter -1 true"]);
+    expect(got.theme).toMatchObject({ light: true, grid: [200, 209, 218, 0, 0], ang: 1, music: "m", prog: [0] });
+    expect(errors).toEqual([]);
+  });
+
+  test("builds timelines, activity grids and crews (aw.history, aw.activity, aw.crew) with mascot people", async ({ page }) => {
+    const { requests, errors } = await open(page, "/gh-aw/cracktro/tiny.html");
+    await expect(heading(page)).toHaveText("Hello");
+    const got = await page.evaluate(() => {
+      const { aw } = (window as unknown as { CracktroDeck: { aw: Record<string, any> } }).CracktroDeck;
+      const throws = (f: () => unknown) => {
+        try {
+          f();
+          return "";
+        } catch (e) {
+          return (e as Error).message;
+        }
+      };
+      const kd = (key: string, init: KeyboardEventInit = {}) => new KeyboardEvent("keydown", { key, ...init });
+      // Without a cracktro-people meta every person is a mascot, even one with a login.
+      const people = { mode: aw.people(), login: aw.who({ login: "octocat", role: "maintainer" }, 0), alt: aw.who({}, 1).mascot, engine: aw.who({ engine: "copilot" }).kind };
+      const r1 = aw.rand(7),
+        r2 = aw.rand(7);
+      const rand = [r1(), r1()].join() === [r2(), r2()].join();
+      const crew = aw.crew({
+        groups: [
+          { name: "Core", members: [{ login: "octocat" }, { mascot: "ducky", weight: 3 }] },
+          { name: "Agents", color: "#a371f7", members: [{ engine: "claude" }] },
+        ],
+      });
+      // Teams: group hosts (people stay mascots), a ring legend, stacked one-person groups and labelled rows.
+      const teams = aw.crew({
+        stack: true,
+        legend: [{ label: "docs", color: "#ffa657" }, { label: "cli", color: "#4493f8" }],
+        groups: [
+          { name: "Docs", host: { login: "octocat" }, members: [{ mascot: "mona", colors: ["#ffa657", "#4493f8"] }, { mascot: "ducky" }] },
+          { name: "Solo A", members: [{ mascot: "ducky" }] },
+          { name: "Solo B", hostLabel: "Run by", host: { engine: "copilot" }, members: [{ engine: "codex" }] },
+        ],
+      });
+      const box = (i: number) => (teams.el.querySelectorAll(".cw-box")[i] as HTMLElement).style;
+      const rows = aw.crew({ layout: "rows", groups: [{ name: "Crew", host: { mascot: "ducky" }, members: [{ mascot: "mona" }, { engine: "claude" }] }, { name: "New", members: [{ mascot: "ducky" }] }] });
+      const progress: number[] = [];
+      const seen: string[] = [];
+      const hist = aw.history({
+        events: [
+          { date: "2026-03-01", title: "B" },
+          { date: "2026-01-01", title: "A", big: true },
+          { date: "2026-10-28", title: "GA", who: { login: "octocat" } },
+        ],
+        onEvent: (e: { title: string }) => seen.push(e.title),
+        onProgress: (u: number) => progress.push(u),
+      });
+      const on = () => [...hist.el.querySelectorAll(".hs-ev.on")].length;
+      const start = { at: hist.at(), stops: hist.stops, on: on() };
+      hist.next();
+      for (let t = 16; t < 20000; t += 16) hist.tick(t);
+      const first = { at: hist.at(), on: on(), seen: seen.join() };
+      const keys = { home: hist.key(kd("Home")), p: hist.key(kd("p")), ctrlA: hist.key(kd("a", { ctrlKey: true })), dot: hist.key(kd(".")) };
+      const atEnd = hist.at();
+      const play = hist.key(kd("A"));
+      hist.reset(-1);
+      const all = { at: hist.at(), on: on(), next: hist.next() };
+      hist.reset(1);
+      const act = aw.activity({ start: "2026-01-01", counts: [0, 1, 2, 3, 4, 5, 0, 8], caption: "Commits per day", unit: "commits" });
+      const total = () => act.el.querySelector(".ac-n b")!.textContent;
+      const grid = { days: act.days, cells: act.el.querySelectorAll("rect").length, shown: act.shown(), total: total(), label: act.el.getAttribute("aria-label") };
+      act.show("2026-01-04");
+      const mid = { shown: act.shown(), total: total(), hot: act.el.querySelectorAll("rect.hot").length, on: act.el.classList.contains("on") };
+      act.show(Date.parse("2025-12-31"));
+      const before = act.shown();
+      act.show();
+      const full = { shown: act.shown(), total: total(), off: act.el.querySelectorAll("rect.off").length, hot: act.el.querySelectorAll("rect.hot").length };
+      return {
+        people,
+        rand,
+        crew: {
+          boxes: [...crew.el.querySelectorAll(".cw-box > b")].map(e => e.textContent).join(),
+          labels: [...crew.el.querySelectorAll(".cw-l b")].map(e => e.textContent).join(),
+          srcs: [...crew.el.querySelectorAll("img")].map(e => e.getAttribute("src")).join(),
+          engines: crew.el.querySelectorAll(".cw-face.eng").length,
+        },
+        teams: {
+          boxes: teams.el.querySelectorAll(".cw-box").length,
+          stacked: box(1).left === box(2).left && box(1).top !== box(2).top && box(0).left !== box(1).left,
+          hosts: [...teams.el.querySelectorAll(".cw-host")].map(e => e.textContent).join(),
+          key: [...teams.el.querySelectorAll(".cw-key span")].map(e => e.textContent).join(),
+          multi: (teams.el.querySelector(".cw-b") as HTMLElement).style.getPropertyValue("--ring").includes("#4493f8"),
+          rows: [...rows.el.querySelectorAll(".cw-tag")].map(e => e.textContent).join("|"),
+          rowBubbles: rows.el.querySelectorAll(".cw-b").length,
+          rowBoxes: rows.el.querySelectorAll(".cw-box").length,
+        },
+        hist: { start, first, keys, atEnd, play, all, label: hist.el.getAttribute("aria-label"), who: hist.el.querySelector(".hs-who")?.textContent, rising: progress[0] === 0 && Math.max(...progress) === 1 },
+        grid,
+        mid,
+        before,
+        full,
+        errors: {
+          history: throws(() => aw.history({ events: [{ date: "soon", title: "x" }] })),
+          empty: throws(() => aw.history({ events: [] })),
+          counts: throws(() => aw.activity({ start: "2026-01-01", counts: [1, -1] })),
+          start: throws(() => aw.activity({ start: "someday", counts: [1] })),
+          date: throws(() => act.show("someday")),
+          mascot: throws(() => aw.who({ mascot: "octocat" })),
+          crew: throws(() => aw.crew({ groups: [] })),
+        },
+      };
+    });
+    expect(got.people).toEqual({ mode: "mascots", login: { kind: "mascot", mascot: "mona", label: "Mona", sub: "maintainer", src: "assets/avatars/mona.jpg" }, alt: "ducky", engine: "engine" });
+    expect(got.rand).toBe(true);
+    expect(got.crew).toEqual({ boxes: "Core,Agents", labels: "Mona,Ducky,Claude", srcs: "assets/avatars/mona.jpg,assets/avatars/ducky.jpg", engines: 1 });
+    expect(got.teams).toEqual({ boxes: 3, stacked: true, hosts: "Hosted byMona,Run byCopilot", key: "docs,cli", multi: true, rows: "Crew2Hosted byDucky|New1", rowBubbles: 3, rowBoxes: 0 });
+    expect(got.hist.start).toEqual({ at: -1, stops: 4, on: 0 });
+    expect(got.hist.first).toEqual({ at: 0, on: 1, seen: "A" });
+    expect(got.hist.keys).toEqual({ home: false, p: false, ctrlA: false, dot: true });
+    expect(got.hist.atEnd).toBe(3);
+    expect(got.hist.play).toBe(true);
+    expect(got.hist.all).toEqual({ at: 3, on: 3, next: false });
+    expect(got.hist).toMatchObject({ label: "1 Jan 2026: A; 1 Mar 2026: B; 28 Oct 2026: GA", who: "Mona", rising: true });
+    expect(got.grid).toEqual({ days: 8, cells: 8, shown: 0, total: "0", label: "Commits per day: 23 commits, 1 Jan 2026 to 8 Jan 2026" });
+    expect(got.mid).toEqual({ shown: 4, total: "6", hot: 3, on: true });
+    expect(got.before).toBe(0);
+    expect(got.full).toEqual({ shown: 8, total: "23", off: 0, hot: 0 });
+    expect(got.errors).toEqual({
+      history: 'CracktroDeck.aw.history: invalid date "soon"',
+      empty: "CracktroDeck.aw.history: no events",
+      counts: "CracktroDeck.aw.activity: counts must be non-negative numbers",
+      start: 'CracktroDeck.aw.activity: invalid start "someday"',
+      date: 'CracktroDeck.aw.activity: invalid date "someday"',
+      mascot: expect.stringContaining('unknown mascot "octocat"'),
+      crew: "CracktroDeck.aw.crew: no groups",
+    });
+    expect(requests.filter(p => p.endsWith(".png") && !p.includes("/assets/avatars/"))).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test("draws people with a login as GitHub users when the layout sets people: github", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    // Never load real avatars in tests: answer any github.com request with an empty response.
+    await page.route("https://github.com/**", route => route.fulfill({ status: 204, body: "" }));
+    await page.route("**/gh-aw/cracktro/tiny-gh.html*", route => route.fulfill({ contentType: "text/html", body: TINY_DECK.replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta name="cracktro-people" content="github">') }));
+    await page.goto("/gh-aw/cracktro/tiny-gh.html");
+    await expect(heading(page)).toHaveText("Hello");
+    const got = await page.evaluate(() => {
+      const { aw } = (window as unknown as { CracktroDeck: { aw: Record<string, any> } }).CracktroDeck;
+      let invalid = "";
+      try {
+        aw.who({ login: "-bad login" });
+      } catch (e) {
+        invalid = (e as Error).message;
+      }
+      return { mode: aw.people(), login: aw.who({ login: "octocat", role: "maintainer" }), anon: aw.who({}, 1).kind, invalid };
+    });
+    expect(got).toEqual({
+      mode: "github",
+      login: { kind: "github", label: "@octocat", sub: "maintainer", src: "https://github.com/octocat.png?size=160" },
+      anon: "mascot",
+      invalid: 'CracktroDeck.aw: invalid GitHub login "-bad login"',
+    });
+    expect(errors).toEqual([]);
+  });
+
+  test("draws seeded random engines when the layout sets engines: random", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.route("**/gh-aw/cracktro/tiny-rnd.html*", route => route.fulfill({ contentType: "text/html", body: TINY_DECK.replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta name="cracktro-engines" content="random">') }));
+    await page.goto("/gh-aw/cracktro/tiny-rnd.html");
+    await expect(heading(page)).toHaveText("Hello");
+    const got = await page.evaluate(() => {
+      const { aw } = (window as unknown as { CracktroDeck: { aw: Record<string, any> } }).CracktroDeck;
+      const a = aw.pickEngine(),
+        b = aw.pickEngine();
+      const seq = Array.from({ length: 12 }, () => a("claude"));
+      return { mode: aw.enginesMode(), same: seq.join() === Array.from({ length: 12 }, () => b()).join(), distinct: new Set(seq).size };
+    });
+    // Random mode ignores the declared engine and draws the same seeded sequence on every load.
+    expect(got.mode).toBe("random");
+    expect(got.same).toBe(true);
+    expect(got.distinct).toBeGreaterThan(1);
+    expect(errors).toEqual([]);
+  });
+
   test("calls slide hooks and follows the URL hash", async ({ page }) => {
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html");
     await expect(heading(page)).toHaveText("Hello");
@@ -1842,6 +2414,31 @@ test.describe("reusable runtime", () => {
     await expect(heading(page)).toHaveText("Part one");
     await page.keyboard.press("Home");
     await expect(heading(page)).toHaveText("Hello");
+    expect(errors).toEqual([]);
+  });
+
+  test("shows a slide's in-slide steps in a subtle indicator so → reads as step or slide", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?reveal#hello");
+    const stp = page.locator(".stp");
+    // slides without steps() show nothing
+    await expect(stp).not.toHaveClass(/\bon\b/);
+    await page.evaluate(() => (location.hash = "#goodbye"));
+    await expect(heading(page)).toHaveText("Goodbye");
+    await expect(stp).toHaveClass(/\bon\b/);
+    await expect(stp.locator("i")).toHaveCount(3);
+    await expect(stp.locator("i.d")).toHaveCount(0);
+    await expect(stp).toHaveAttribute("aria-label", "Step 0 of 3 shown · → runs the next step");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(stp.locator("i.d")).toHaveCount(2);
+    await expect(stp).not.toHaveClass(/\bend\b/);
+    await page.keyboard.press("ArrowRight");
+    await expect(stp.locator("i.d")).toHaveCount(3);
+    await expect(stp).toHaveClass(/\bend\b/);
+    await expect(stp).toHaveAttribute("aria-label", "Last step shown (3 of 3) · → next slide");
+    await page.keyboard.press("ArrowLeft");
+    await expect(stp.locator("i.d")).toHaveCount(2);
+    await expect(stp).not.toHaveClass(/\bend\b/);
     expect(errors).toEqual([]);
   });
 
@@ -2234,6 +2831,25 @@ test.describe("reusable runtime", () => {
     await expect(heading(page)).toHaveText("Alpha");
     await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
 
+    // the kiosk dock's break timer opens over kiosk mode without stopping it; the slide holds, then gets a full dwell
+    const timer = page.getByRole("dialog", { name: "Break timer" });
+    await page.getByRole("button", { name: "Break timer (Ctrl+3)" }).click();
+    await expect(timer).toBeVisible();
+    await page.clock.runFor(2 * KIOSK_MS);
+    await expect(heading(page)).toHaveText("Alpha");
+    await page.keyboard.press("Escape");
+    await expect(timer).toBeHidden();
+    await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
+    await page.keyboard.press("Control+3");
+    await expect(timer).toBeVisible();
+    await page.keyboard.press("Control+3");
+    await expect(timer).toBeHidden();
+    await expect(kiosk).toHaveAttribute("aria-pressed", "true");
+    await page.clock.runFor(KIOSK_MS - 1000);
+    await expect(heading(page)).toHaveText("Alpha");
+    await page.clock.runFor(1000);
+    await expect(heading(page)).toHaveText("Beta");
+
     // the button stops it, leaves the fullscreen it entered, restores the chrome and leaves no timer behind
     await kiosk.click();
     await expect(page.getByRole("button", { name: "Start kiosk mode: rotate slides in fullscreen (K)" })).toHaveAttribute("aria-pressed", "false");
@@ -2526,6 +3142,246 @@ test.describe("reusable runtime", () => {
     expect(errors).toEqual([]);
   });
 
+  test("picks PDF slides by title with check boxes, a band box and a filter instead of page numbers", async ({ page }) => {
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html#beta");
+    await page.keyboard.press("s");
+    const dialog = page.locator("dialog.shr");
+    await dialog.getByRole("radio", { name: "PDF" }).check();
+    const pick = dialog.locator("#shr-pick");
+    const summary = pick.locator("summary");
+    const download = dialog.getByRole("button", { name: "Download PDF" });
+    // collapsed until asked, every slide of the choice ticked
+    await expect(summary).toHaveText("SlidesAll 5");
+    await expect(pick.getByRole("checkbox", { name: "Alpha", exact: true })).toBeHidden();
+    await summary.click();
+    const band = pick.getByRole("checkbox", { name: "Every slide in Part one" });
+    const alpha = pick.getByRole("checkbox", { name: "Alpha", exact: true });
+    await expect(alpha).toBeChecked();
+    // a band box clears its slides; one slide back makes it mixed
+    await band.uncheck();
+    await expect(summary).toHaveText("Slides2 of 5");
+    await alpha.check();
+    await expect(band).toHaveJSProperty("indeterminate", true);
+    await expect(dialog.locator(".shr-note:visible")).toHaveText(/^3 of 5 slides/);
+    // the filter narrows the list; None clears only what it shows
+    await pick.getByRole("searchbox", { name: "Filter slides" }).fill("bye");
+    await expect(alpha).toBeHidden();
+    await pick.getByRole("button", { name: "None", exact: true }).click();
+    await expect(summary).toHaveText("Slides2 of 5");
+    await pick.getByRole("button", { name: "None", exact: true }).click();
+    await pick.getByRole("searchbox", { name: "Filter slides" }).fill("");
+    await pick.getByRole("button", { name: "None", exact: true }).click();
+    await expect(summary).toHaveText("Slides0 of 5");
+    await expect(pick).toHaveAttribute("aria-invalid", "true");
+    await expect(download).toBeDisabled();
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText("No slide is ticked: choose at least one slide.");
+    await pick.getByRole("button", { name: "All", exact: true }).click();
+    await expect(download).toBeEnabled();
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText("");
+    // Current ticks the slide the deck shows and nothing else
+    await pick.getByRole("button", { name: "Current", exact: true }).click();
+    await expect(summary).toHaveText("Slides1 of 5");
+    await expect(pick.getByRole("checkbox", { name: "Beta", exact: true })).toBeChecked();
+    await expect(alpha).not.toBeChecked();
+    await pick.getByRole("button", { name: "All", exact: true }).click();
+    // a new slide choice starts with all of its slides ticked
+    await pick.getByRole("checkbox", { name: "Hello", exact: true }).uncheck();
+    await dialog.locator("#shr-tour").selectOption("tour=part");
+    await expect(summary).toHaveText(/^SlidesAll \d+$/);
+    await expect(pick.getByRole("checkbox", { name: "Hello", exact: true })).toHaveCount(0);
+    // reopening clears the filter and shows the slides it hid
+    await dialog.locator("#shr-tour").selectOption({ label: "All slides" });
+    await pick.getByRole("searchbox", { name: "Filter slides" }).fill("bye");
+    await expect(alpha).toBeHidden();
+    await dialog.getByRole("radio", { name: "PDF" }).focus();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await page.keyboard.press("s");
+    await dialog.getByRole("radio", { name: "PDF" }).check();
+    await summary.click();
+    await expect(pick.getByRole("searchbox", { name: "Filter slides" })).toHaveValue("");
+    await expect(alpha).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("records the chosen slides into a video with burned-in captions, then restores the deck", async ({ page }) => {
+    test.setTimeout(90_000);
+    // the browser's share prompt and save picker can't be answered headless: a canvas stream stands in for the tab,
+    // and the picker hands back a file whose writes are read back instead of saved
+    await page.addInitScript(() => {
+      const w = window as unknown as { saved: { name: string; size: number; type: string } | null; share: string; shared: unknown };
+      w.saved = null;
+      w.share = "ok";
+      const c = document.createElement("canvas");
+      c.width = 64;
+      c.height = 36;
+      navigator.mediaDevices.getDisplayMedia = async options => {
+        w.shared = options;
+        if (w.share !== "ok") throw new DOMException("denied", w.share);
+        const g = c.getContext("2d")!;
+        setInterval(() => g.fillRect(0, 0, 64, 36), 50);
+        return c.captureStream(30);
+      };
+      (window as unknown as { showSaveFilePicker: unknown }).showSaveFilePicker = async ({ suggestedName }: { suggestedName: string }) => ({
+        name: suggestedName,
+        createWritable: async () => ({
+          write: async (b: Blob) => (w.saved = { name: suggestedName, size: b.size, type: b.type }),
+          close: async () => {},
+        }),
+      });
+    });
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?cc#beta");
+    await page.keyboard.press("s");
+    const dialog = page.locator("dialog.shr");
+    await dialog.getByRole("radio", { name: "Video" }).check();
+    await expect(dialog.getByRole("heading", { name: "Record a video" })).toBeVisible();
+    // no recorded voice track: the voice option stays off, since speech synthesis never reaches a tab capture
+    await expect(dialog.getByRole("checkbox", { name: /^Voice/ })).toBeDisabled();
+    const note = dialog.locator(".shr-note:visible");
+    await dialog.locator("#shr-pick summary").click();
+    await dialog.getByRole("button", { name: "None", exact: true }).click();
+    for (const name of ["Hello", "Goodbye"]) await dialog.getByRole("checkbox", { name, exact: true }).check();
+    const paced = await note.textContent();
+    await dialog.locator("#shr-step").selectOption("1.5");
+    // the estimate follows the chosen pace before anything is recorded
+    await expect(note).not.toHaveText(paced!);
+    const plain = await note.textContent();
+    await dialog.getByRole("checkbox", { name: /^Captions/ }).check();
+    // captions hold each slide until they have aired, so the estimate grows
+    await expect(note).not.toHaveText(plain!);
+
+    await page.evaluate(() => ((window as unknown as { share: string }).share = "NotAllowedError"));
+    await dialog.getByRole("button", { name: "Record video" }).click();
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText(/^Recording cancelled/);
+    await expect(page).toHaveURL(/#beta$/);
+
+    await page.evaluate(() => ((window as unknown as { share: string }).share = "ok"));
+    await dialog.getByRole("button", { name: "Record video" }).click();
+    await expect(page.locator("body")).toHaveClass(/\brec\b/);
+    await expect(page.locator("body")).toHaveClass(/\bcc-on\b/);
+    await expect(heading(page)).toHaveText("Hello");
+    await expect(page.locator(".dots")).toBeHidden();
+    // the captions air on the stage itself, inside the cropped picture
+    await expect(page.locator(".cc-box")).toContainText("GOOD EVENING", { timeout: 15_000 });
+    // the chrome is off camera and keys can't move the recording
+    await page.keyboard.press("Meta+ArrowRight");
+    await expect(heading(page)).toHaveText("Hello");
+    await expect(heading(page)).toHaveText("Goodbye", { timeout: 30_000 });
+    await expect(page).toHaveTitle(/^● REC 2\/2 · Tiny deck$/);
+    await expect(dialog).toBeVisible({ timeout: 30_000 });
+    // the recording waits in the dialog, playable, until Save video… writes it where the reader chooses
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText(/^Recorded Tiny deck - 2 of 5 slides\.webm \(2 slides, .*Save video… to choose where it goes/);
+    await expect(dialog.locator("video.shr-vid")).toHaveAttribute("src", /^blob:/);
+    await expect(dialog.getByRole("button", { name: "Save video…" })).toBeFocused();
+    expect(await page.evaluate(() => (window as unknown as { saved: unknown }).saved)).toBeNull();
+    await dialog.getByRole("button", { name: "Save video…" }).click();
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText("Saved Tiny deck - 2 of 5 slides.webm in the folder you chose.");
+    const saved = await page.waitForFunction(() => (window as unknown as { saved: unknown }).saved).then(h => h.jsonValue() as Promise<{ name: string; size: number; type: string }>);
+    expect(saved.name).toBe("Tiny deck - 2 of 5 slides.webm");
+    expect(saved.type).toBe("video/webm");
+    expect(saved.size).toBeGreaterThan(0);
+    // captions requested no audio: neither sound nor voice was chosen
+    expect(await page.evaluate(() => (window as unknown as { shared: { audio: unknown } }).shared.audio)).toBe(false);
+    await expect(page).toHaveTitle("Tiny deck");
+    await expect(page).toHaveURL(/#beta$/);
+    await expect(heading(page)).toHaveText("Beta");
+    await expect(page.locator("body")).not.toHaveClass(/\b(rec|cc-on|kiosk)\b/);
+    await expect(dialog.getByRole("radio", { name: "Video" })).toBeChecked();
+    await dialog.getByRole("button", { name: "Discard" }).click();
+    await expect(dialog.locator(".shr-vo")).toBeHidden();
+    await expect(dialog.locator("video.shr-vid")).not.toHaveAttribute("src");
+    expect(errors).toEqual([]);
+  });
+
+  test("records live narration from the chosen microphone into the video", async ({ page }) => {
+    test.setTimeout(60_000);
+    // headless browsers have no microphones: two fake inputs, labelled once permission is granted, play a tone
+    await page.addInitScript(() => {
+      const w = window as unknown as { asked: unknown[]; mics: MediaStreamTrack[]; mic: string; recorded: number };
+      w.asked = [];
+      w.mics = [];
+      w.mic = "ok";
+      w.recorded = -1;
+      let granted = false;
+      const tone = () => {
+        const ac = new AudioContext();
+        const out = ac.createMediaStreamDestination();
+        const o = ac.createOscillator();
+        o.connect(out);
+        o.start();
+        return out.stream;
+      };
+      const md = navigator.mediaDevices;
+      md.enumerateDevices = async () =>
+        (granted
+          ? [
+              { kind: "audioinput", deviceId: "default", label: "Default - Desk mic" },
+              { kind: "audioinput", deviceId: "desk", label: "Desk mic" },
+              { kind: "audioinput", deviceId: "usb", label: "USB mic" },
+              { kind: "videoinput", deviceId: "cam", label: "Camera" },
+            ]
+          : [{ kind: "audioinput", deviceId: "", label: "" }]) as MediaDeviceInfo[];
+      md.getUserMedia = async constraints => {
+        w.asked.push(constraints);
+        if (w.mic !== "ok") throw new DOMException("denied", w.mic);
+        granted = true;
+        const s = tone();
+        w.mics.push(...s.getAudioTracks());
+        return s;
+      };
+      const c = document.createElement("canvas");
+      c.width = 64;
+      c.height = 36;
+      md.getDisplayMedia = async () => {
+        const g = c.getContext("2d")!;
+        setInterval(() => g.fillRect(0, 0, 64, 36), 50);
+        return c.captureStream(30);
+      };
+      const Recorder = window.MediaRecorder;
+      window.MediaRecorder = class extends Recorder {
+        constructor(s: MediaStream, o?: MediaRecorderOptions) {
+          super(s, o);
+          w.recorded = s.getAudioTracks().length;
+        }
+      };
+    });
+    const { errors } = await open(page, "/gh-aw/cracktro/tiny.html#beta");
+    await page.keyboard.press("s");
+    const dialog = page.locator("dialog.shr");
+    await dialog.getByRole("radio", { name: "Video" }).check();
+    const mic = dialog.getByRole("checkbox", { name: /^Microphone/ });
+    const pick = dialog.locator("#shr-mic");
+    await expect(mic).not.toBeChecked();
+    await expect(pick).toBeHidden();
+    // ticking it asks once for permission, so the picker can name each input
+    await mic.check();
+    await expect(pick.locator("option")).toHaveText(["Default microphone", "Desk mic", "USB mic"]);
+    await pick.selectOption("usb");
+    expect(await page.evaluate(() => localStorage.getItem("aw-mic"))).toBe("usb");
+    await dialog.locator("#shr-pick summary").click();
+    await dialog.getByRole("button", { name: "None", exact: true }).click();
+    await dialog.getByRole("checkbox", { name: "Hello", exact: true }).check();
+    await dialog.locator("#shr-step").selectOption("1.5");
+
+    await page.evaluate(() => ((window as unknown as { mic: string }).mic = "NotAllowedError"));
+    await dialog.getByRole("button", { name: "Record video" }).click();
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText("Recording cancelled: the microphone was not allowed.");
+    await expect(page.locator("body")).not.toHaveClass(/\brec\b/);
+
+    await page.evaluate(() => ((window as unknown as { mic: string }).mic = "ok"));
+    await dialog.getByRole("button", { name: "Record video" }).click();
+    await expect(dialog.locator(".shr-pdf-s")).toHaveText(/^Recorded Tiny deck - Hello\.webm/, { timeout: 30_000 });
+    const w = await page.evaluate(() => {
+      const v = window as unknown as { asked: unknown[]; mics: MediaStreamTrack[]; recorded: number };
+      return { asked: v.asked.at(-1), recorded: v.recorded, live: v.mics.filter(t => t.readyState === "live").length };
+    });
+    expect(w.asked).toEqual({ audio: { deviceId: { exact: "usb" }, echoCancellation: true, noiseSuppression: true } });
+    // the narration is the recording's audio, and the microphone is released afterwards
+    expect(w.recorded).toBe(1);
+    expect(w.live).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
   test("starts kiosk mode with closed captions on, toggles them from the CC button or C, and ends them with kiosk mode", async ({ page }) => {
     await page.clock.install();
     await fakeFullscreen(page);
@@ -2699,6 +3555,8 @@ test.describe("reusable runtime", () => {
           this.paused = false;
           w.played.push([this.src, this.currentTime]);
           w.audio = this;
+          // ?abort: the first start is interrupted, as a browser does when a load restarts
+          if (/[?&]abort/.test(location.search) && w.played.length === 1) return Promise.reject(new DOMException("The operation was aborted.", "AbortError"));
           return Promise.resolve();
         }
         pause() {
@@ -2734,6 +3592,16 @@ test.describe("reusable runtime", () => {
     await page.keyboard.press("v");
     await expect(page.locator(".vcb")).toHaveAttribute("aria-pressed", "true");
     expect(await state()).toEqual({ played: [], spoken: ["Good evening, the top story.", "Thanks, glad to be here."] });
+    // no captions.js (a bare static preview): the recorded file still plays, never the robotic "Now showing" fallback
+    await page.goto("/gh-aw/cracktro/tiny.html?vt&fs=none#hello");
+    await page.keyboard.press("v");
+    await expect(page.locator(".vcb")).toHaveAttribute("aria-pressed", "true");
+    expect(await state()).toEqual({ played: [["voice/tiny-hello.webm", 0]], spoken: [] });
+    // an interrupted start (AbortError) retries the same file instead of falling back to speech synthesis
+    await page.goto("/gh-aw/cracktro/tiny.html?cc&vt&abort&fs=none#hello");
+    await page.keyboard.press("v");
+    await expect(page.locator(".vcb")).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(state).toEqual({ played: [["voice/tiny-hello.webm", 0], ["voice/tiny-hello.webm", 0]], spoken: [] });
     expect(errors).toEqual([]);
   });
 

@@ -33,6 +33,8 @@ sandbox:
 post-steps:
   - name: Verify LangGraph smoke evidence
     if: always()
+    network:
+      allowed: []
     run: |
       python3 -I - <<'PY'
       import json

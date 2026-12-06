@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -98,7 +98,7 @@ func formatWriteOnAppScopesError(scopes []PermissionScope) error {
 	for i, s := range scopes {
 		scopeStrs[i] = string(s)
 	}
-	sort.Strings(scopeStrs)
+	slices.Sort(scopeStrs)
 
 	var lines []string
 	lines = append(lines, "GitHub App permissions must be declared as \"read\" only.")
@@ -148,8 +148,8 @@ func validateGitHubMCPAppPermissionsNoWrite(workflowData *WorkflowData) error {
 	if len(invalidScopes) == 0 {
 		return nil
 	}
-	sort.Strings(invalidScopes)
-	sort.Strings(writeScopes)
+	slices.Sort(invalidScopes)
+	slices.Sort(writeScopes)
 
 	var lines []string
 	lines = append(lines, "Invalid permission levels in tools.github.github-app.permissions.")
@@ -191,7 +191,7 @@ func validateMentionGitHubAppPermissionsReadOnly(workflowData *WorkflowData) err
 	if len(invalidScopes) == 0 {
 		return nil
 	}
-	sort.Strings(invalidScopes)
+	slices.Sort(invalidScopes)
 	return NewValidationError(
 		"safe-outputs.mentions.github-app.permissions",
 		strings.Join(invalidScopes, ", "),
@@ -261,7 +261,7 @@ func formatGitHubAppRequiredError(appOnlyScopes []PermissionScope) error {
 	for i, s := range appOnlyScopes {
 		scopeStrs[i] = string(s)
 	}
-	sort.Strings(scopeStrs)
+	slices.Sort(scopeStrs)
 
 	var lines []string
 	lines = append(lines, "GitHub App-only permissions require a GitHub App to be configured.")

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 )
@@ -33,7 +34,7 @@ import (
 // the workflow configuration at compile time.
 //
 //nolint:largefunc // Dynamic tool generation is intentionally kept as one exhaustive flow.
-func generateDynamicTools(data *WorkflowData, markdownPath string) ([]map[string]any, error) {
+func generateDynamicTools(data *WorkflowData, markdownPath string, caches ...*parser.ImportCache) ([]map[string]any, error) {
 	var dynamicTools []map[string]any
 
 	if data.LedgerConfig != nil {
@@ -171,13 +172,12 @@ func generateDynamicTools(data *WorkflowData, markdownPath string) ([]map[string
 			var workflowInputs map[string]any
 			var inputsErr error
 			if useMD {
-				workflowInputs, inputsErr = extractMDWorkflowDispatchInputs(workflowPath)
+				workflowInputs, inputsErr = extractMDWorkflowDispatchInputs(workflowPath, caches...)
 			} else {
 				workflowInputs, inputsErr = extractWorkflowDispatchInputs(workflowPath)
 			}
 			if inputsErr != nil {
-				safeOutputsConfigLog.Printf("Warning: failed to extract inputs for workflow %s from %s: %v", workflowName, workflowPath, inputsErr)
-				workflowInputs = make(map[string]any)
+				return nil, fmt.Errorf("failed to extract inputs for workflow %s from %s: %w", workflowName, workflowPath, inputsErr)
 			}
 
 			queueWorker := slices.Contains(data.SafeOutputs.DispatchWorkflow.WorkQueueWorkflows, workflowName)
@@ -244,13 +244,12 @@ func generateDynamicTools(data *WorkflowData, markdownPath string) ([]map[string
 			var workflowInputs map[string]any
 			var inputsErr error
 			if useMD {
-				workflowInputs, inputsErr = extractMDWorkflowCallInputs(workflowPath)
+				workflowInputs, inputsErr = extractMDWorkflowCallInputs(workflowPath, caches...)
 			} else {
 				workflowInputs, inputsErr = extractWorkflowCallInputs(workflowPath)
 			}
 			if inputsErr != nil {
-				safeOutputsConfigLog.Printf("Warning: failed to extract inputs for workflow %s from %s: %v", workflowName, workflowPath, inputsErr)
-				workflowInputs = make(map[string]any)
+				return nil, fmt.Errorf("failed to extract inputs for workflow %s from %s: %w", workflowName, workflowPath, inputsErr)
 			}
 
 			dynamicTools = append(dynamicTools, generateCallWorkflowTool(workflowName, workflowInputs))
@@ -392,6 +391,9 @@ func computeRequiredFieldAdditions(safeOutputs *SafeOutputsConfig) map[string][]
 	if safeOutputs.CreateIssues != nil && safeOutputs.CreateIssues.RequireTemporaryID {
 		additions["create_issue"] = []string{"temporary_id"}
 	}
+	if safeOutputs.CreateIssueArtifact != nil && safeOutputs.CreateIssueArtifact.Target == "*" {
+		additions["create_issue_artifact"] = []string{"issue_number"}
+	}
 	if safeOutputs.CreatePullRequests != nil && safeOutputs.CreatePullRequests.RequireTemporaryID {
 		additions["create_pull_request"] = []string{"temporary_id"}
 	}
@@ -524,7 +526,7 @@ func computePropertyInjections(safeOutputs *SafeOutputsConfig) map[string]map[st
 // the final ${RUNNER_TEMP}/gh-aw/safeoutputs/tools.json.
 //
 //nolint:largefunc // Tool metadata assembly is intentionally kept as one flow.
-func generateToolsMetaJSON(data *WorkflowData, markdownPath string) (string, error) {
+func generateToolsMetaJSON(data *WorkflowData, markdownPath string, caches ...*parser.ImportCache) (string, error) {
 	if data.SafeOutputs == nil && !data.LedgerConfig.Enabled() {
 		empty := ToolsMeta{
 			DescriptionSuffixes: map[string]string{},
@@ -565,10 +567,9 @@ func generateToolsMetaJSON(data *WorkflowData, markdownPath string) (string, err
 	}
 
 	// Generate dynamic tool definitions (custom jobs + dispatch/call workflow tools).
-	dynamicTools, err := generateDynamicTools(data, markdownPath)
+	dynamicTools, err := generateDynamicTools(data, markdownPath, caches...)
 	if err != nil {
-		safeOutputsConfigLog.Printf("Error generating dynamic tools: %v", err)
-		dynamicTools = []map[string]any{}
+		return "", fmt.Errorf("generating dynamic tools: %w", err)
 	}
 	if dynamicTools == nil {
 		dynamicTools = []map[string]any{}

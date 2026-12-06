@@ -44,6 +44,8 @@ timeout-minutes: 10
 sandbox:
   agent:
     id: awf
+features:
+  system-prompt: lazy
 ---
 
 # Smoke Test: Claude on GitHub Provider PR Summary

@@ -93,7 +93,7 @@ func DisplaySecurityAdvisories(advisories []SecurityAdvisory) {
 	}
 
 	// Display header with bordered box using console helper
-	errorBox := console.RenderErrorBox("🔴 SECURITY ADVISORIES")
+	errorBox := console.RenderErrorBox("SECURITY ADVISORIES")
 	for _, line := range errorBox {
 		fmt.Fprintln(os.Stderr, line)
 	}

@@ -1002,25 +1002,11 @@ An optional frontmatter field that attaches an emoji to represent the workflow v
 
 A compact syntax for label-based triggers: `on: issue labeled bug` or `on: pull_request labeled needs-review`.
 
-### LSP (`lsp:`)
+### LSP (`tools.lsp`)
 
-An experimental frontmatter field that declares Language Server Protocol (LSP) servers for Copilot-engine workflows. At compile time, the compiler generates `~/.copilot/settings.json` with an `lspServers` block and injects install steps for known server ecosystems. When configured, Copilot gets semantic code-intelligence tools: symbol lookup, go-to-definition, find references, hover/type info, diagnostics, and rename/refactor — enabling symbol-aware navigation of large codebases.
+Shared Language Server Protocol (LSP) configuration for agent code intelligence, post-agent structural diff evidence, or both. Native agent integration currently requires Copilot. Structural analysis is independent of native engine support. The legacy top-level `lsp:` field remains compatible; `gh aw fix` migrates it.
 
-The built-in `typescript` entry installs TypeScript and its language server from a bundled npm lockfile. Omit `version` or specify the bundled server version (`6.1.0`).
-
-Only supported with `engine: copilot`; any other engine causes a compile-time error. Emits an experimental feature warning at compile time.
-
-```aw wrap
-engine:
-  id: copilot
-lsp:
-  go:
-    command: gopls
-    fileExtensions:
-      ".go": go
-```
-
-See [AI Engines Reference](/gh-aw/reference/engines/). The compiler expands the shorthand to standard GitHub Actions trigger syntax and automatically includes a `workflow_dispatch` trigger with an `inputs.item_number` parameter, enabling manual dispatch for a specific issue or pull request. Supported for `issue`, `pull_request`, and `discussion` events. See [LabelOps patterns](/gh-aw/patterns/label-ops/).
+See [Language Server Protocol](/gh-aw/reference/tools/#language-server-protocol-lsp) and [Structural diff evidence](/gh-aw/explanation/structural-diffs/).
 
 ### Labels
 
@@ -1335,9 +1321,9 @@ A failure category reported when one or more frontmatter skills could not be ins
 
 A GitHub Personal Access Token with granular permission control, specifying exactly which repositories the token can access and what permissions it has. Created at github.com/settings/personal-access-tokens.
 
-### Copilot-Only Artifacts (`--no-mcp`, `--no-agent`)
+### Copilot-Only Artifacts (`--no-mcp`)
 
-Configuration files that `gh aw init` creates only when the Copilot engine is selected (`--engine copilot`): the Agentic Workflows custom agent (`.github/agents/agentic-workflows.md`) and MCP server integration. Both are enabled by default with the Copilot engine; pass `--no-mcp` to skip MCP server integration or `--no-agent` to skip custom agent creation. Non-Copilot engines skip these artifacts automatically. See [CLI Reference](/gh-aw/setup/cli/#init).
+MCP server configuration files that `gh aw init` creates when `--engine copilot` is selected. Pass `--no-mcp` to skip them. The dispatcher skill is engine-independent, and the retired Agentic Workflows custom agent is removed during initialization. See [CLI Reference](/gh-aw/setup/cli/#init).
 
 ### `RUNNER_TEMP` / `${{ runner.temp }}`
 

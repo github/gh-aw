@@ -4,6 +4,7 @@ emoji: "🔍"
 name: Go Pattern Detector
 description: Detects common Go code patterns and anti-patterns to maintain code quality and consistency
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 on:
   schedule:
@@ -68,6 +69,10 @@ safe-outputs:
 strict: true
 
 tools:
+  lsp:
+    agent: false
+    mcp: true
+    languages: [go]
   cli-proxy: true
 
 evals:

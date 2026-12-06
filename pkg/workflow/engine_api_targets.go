@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"net/url"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -263,6 +264,16 @@ func GetCopilotAllowlistTargets(workflowData *WorkflowData) []string {
 		if target == "" {
 			return
 		}
+		// Firewall domains exclude ports; API proxy targets retain them separately.
+		authority := target
+		if !strings.Contains(authority, "://") {
+			authority = "//" + authority
+		}
+		parsed, err := url.Parse(authority)
+		if err != nil || parsed.Hostname() == "" {
+			return
+		}
+		target = parsed.Hostname()
 		if _, exists := seen[target]; exists {
 			return
 		}

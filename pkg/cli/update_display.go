@@ -3,7 +3,7 @@ package cli
 import (
 	"fmt"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -52,12 +52,12 @@ func groupUpdateFailures(failures []updateFailure) []updateFailureGroup {
 	for reason := range grouped {
 		reasons = append(reasons, reason)
 	}
-	sort.Strings(reasons)
+	slices.Sort(reasons)
 
 	result := make([]updateFailureGroup, 0, len(reasons))
 	for _, reason := range reasons {
 		names := grouped[reason]
-		sort.Strings(names)
+		slices.Sort(names)
 		result = append(result, updateFailureGroup{
 			Workflows: strings.Join(names, ", "),
 			Reason:    reason,

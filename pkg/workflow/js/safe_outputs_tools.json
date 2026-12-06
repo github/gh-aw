@@ -1256,6 +1256,38 @@
     }
   },
   {
+    "name": "create_issue_artifact",
+    "description": "Experimental. Attach one new artifact to an existing GitHub issue without editing the issue or its existing artifacts. Provide artifact.name and exactly one of artifact.body or artifact.path. issue_number is required only for target: '*'.",
+    "inputSchema": {
+      "type": "object",
+      "required": ["artifact"],
+      "properties": {
+        "artifact": {
+          "type": "object",
+          "description": "Artifact to attach, with a name and exactly one of inline body or file path, e.g. {\"name\":\"Report\",\"body\":\"Summary\"}.",
+          "required": ["name"],
+          "oneOf": [{ "required": ["body"] }, { "required": ["path"] }],
+          "properties": {
+            "name": { "type": "string", "minLength": 1, "pattern": ".*\\S.*" },
+            "type": { "type": "string", "enum": ["generic", "plan", "link", "embedded_html"], "default": "generic" },
+            "body": { "type": "string", "minLength": 1, "description": "Inline artifact content: Markdown, a URL, or HTML source, according to type." },
+            "path": { "type": "string", "pattern": "^/", "description": "Literal absolute path to a UTF-8 text file in the workspace or /tmp/gh-aw/agent. The backend reads it before recording the request." }
+          },
+          "additionalProperties": false
+        },
+        "issue_number": {
+          "type": ["integer", "string"],
+          "description": "Positive issue number or temporary issue ID. Applies only when the workflow sets target: '*'."
+        },
+        "repo": { "type": "string", "description": "Optional destination repository allowed by workflow configuration." }
+      },
+      "additionalProperties": false
+    },
+    "x-safe-outputs-target-requirements": {
+      "*": { "primary": "issue_number", "anyOf": ["issue_number"] }
+    }
+  },
+  {
     "name": "update_issue",
     "description": "Update an existing GitHub issue's title, body, labels, assignees, milestone, or artifacts WITHOUT closing it. This tool is primarily for editing issue metadata and content. REQUIRED: Provide at least one of: status, title, body, labels, assignees, milestone, or artifacts. While it supports changing status between 'open' and 'closed', use close_issue instead when you want to close an issue with a closing comment. Body updates support replacing, appending to, prepending content, or updating a per-run \"island\" section. IMPORTANT: The behavior of this tool depends on the workflow's `update-issue: target:` configuration. When `target: triggering` (the default), the tool always updates the issue that triggered the workflow and `issue_number` is ignored. When `target: '*'`, the `issue_number` field controls which issue is updated. The tool will fail (not skip silently) when `target: triggering` and there is no triggering issue (e.g., in scheduled or workflow_dispatch workflows).",
     "inputSchema": {

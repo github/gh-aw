@@ -1,6 +1,63 @@
-import { ESLintUtils, TSESLint, TSESTree } from "@typescript-eslint/utils";
+import { ASTUtils, ESLintUtils, TSESLint, TSESTree } from "@typescript-eslint/utils";
+import ts from "typescript";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
+
+// Each pair identifies a known single-occurrence pattern in a method's result.
+const firstOccurrenceAllowList = [{ method: "toISOString", pattern: "T" }];
+
+function isDefinitelyNonString(type: ts.Type): boolean {
+  if (type.isUnion()) return type.types.every(isDefinitelyNonString);
+  if (type.isIntersection()) return type.types.every(isDefinitelyNonString);
+  if (type.flags & ts.TypeFlags.Object) return !isDefinitelyString(type);
+  return !!(type.flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.BigIntLike | ts.TypeFlags.ESSymbolLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void | ts.TypeFlags.NonPrimitive));
+}
+
+function isDefinitelyString(type: ts.Type): boolean {
+  if (type.isUnion()) return type.types.every(isDefinitelyString);
+  if (type.isIntersection()) return type.types.some(isDefinitelyString);
+  if (type.flags & ts.TypeFlags.StringLike) return true;
+  if (!(type.flags & ts.TypeFlags.Object)) return false;
+  if (type.getSymbol()?.getName() === "String") return true;
+  if ((type as ts.ObjectType).objectFlags & ts.ObjectFlags.ClassOrInterface) return (type.getBaseTypes() ?? []).some(isDefinitelyString);
+  return false;
+}
+
+function unwrapReceiver(node: TSESTree.Node): TSESTree.Node {
+  switch (node.type) {
+    case "TSAsExpression":
+    case "TSTypeAssertion":
+    case "TSNonNullExpression":
+    case "TSSatisfiesExpression":
+    case "TSInstantiationExpression":
+    case "ChainExpression":
+      return unwrapReceiver(node.expression);
+    case "AwaitExpression":
+      return unwrapReceiver(node.argument);
+    default:
+      return node;
+  }
+}
+
+function isSupportedReceiver(node: TSESTree.Node): boolean {
+  node = unwrapReceiver(node);
+  switch (node.type) {
+    case "ConditionalExpression":
+      return isSupportedReceiver(node.consequent) || isSupportedReceiver(node.alternate);
+    case "LogicalExpression":
+      return isSupportedReceiver(node.left) || isSupportedReceiver(node.right);
+    case "NewExpression":
+      return node.callee.type === "Identifier" && node.callee.name === "String";
+    case "Literal":
+      return typeof node.value === "string";
+    default:
+      return node.type === "Identifier" || node.type === "TemplateLiteral" || node.type === "CallExpression" || node.type === "MemberExpression";
+  }
+}
+
+function stringValue(node: TSESTree.Node): string | null {
+  return node.type === "Literal" && typeof node.value === "string" ? node.value : node.type === "TemplateLiteral" && node.expressions.length === 0 ? node.quasis[0].value.cooked : null;
+}
 
 export const noSingleCharStringReplaceRule = createRule({
   name: "no-single-char-string-replace",
@@ -19,6 +76,17 @@ export const noSingleCharStringReplaceRule = createRule({
   },
   defaultOptions: [],
   create(context) {
+    const sourceCode = context.sourceCode;
+
+    function patternValue(node: TSESTree.Node): string | null {
+      if (node.type !== "Identifier") return stringValue(node);
+      const variable = ASTUtils.findVariable(sourceCode.getScope(node), node);
+      if (!variable || variable.defs.length !== 1 || variable.references.some(ref => ref.isWrite() && !ref.init)) return null;
+      const def = variable.defs[0];
+      if (def.type !== "Variable" || def.parent.kind !== "const" || def.node.id.type !== "Identifier" || !def.node.init) return null;
+      return stringValue(def.node.init);
+    }
+
     return {
       CallExpression(node: TSESTree.CallExpression) {
         const callee = node.callee;
@@ -29,27 +97,29 @@ export const noSingleCharStringReplaceRule = createRule({
           return;
         }
         const pattern = node.arguments[0];
-        const value = pattern.type === "Literal" && typeof pattern.value === "string" ? pattern.value : pattern.type === "TemplateLiteral" && pattern.expressions.length === 0 ? pattern.quasis[0].value.cooked : null;
+        const value = patternValue(pattern);
         if (value == null || [...value].length !== 1) {
           return;
         }
         const receiver = callee.object;
-        if (
-          value === "T" &&
-          receiver.type === "CallExpression" &&
-          receiver.callee.type === "MemberExpression" &&
-          !receiver.callee.computed &&
-          receiver.callee.property.type === "Identifier" &&
-          receiver.callee.property.name === "toISOString"
-        ) {
-          return;
+        const services = sourceCode.parserServices;
+        const receiverType = services?.program && services.esTreeNodeToTSNodeMap ? services.program.getTypeChecker().getTypeAtLocation(services.esTreeNodeToTSNodeMap.get(receiver)) : null;
+        if (receiverType && isDefinitelyNonString(receiverType)) return;
+        if (!(receiverType && isDefinitelyString(receiverType)) && !isSupportedReceiver(receiver)) return;
+        const unwrappedReceiver = unwrapReceiver(receiver);
+        if (unwrappedReceiver.type === "CallExpression" && unwrappedReceiver.callee.type === "MemberExpression" && !unwrappedReceiver.callee.computed && unwrappedReceiver.callee.property.type === "Identifier") {
+          const method = unwrappedReceiver.callee.property.name;
+          if (firstOccurrenceAllowList.some(entry => entry.pattern === value && entry.method === method)) return;
         }
         const replacement = node.arguments[1];
-        const replacementValue =
-          replacement.type === "Literal" && typeof replacement.value === "string" ? replacement.value : replacement.type === "TemplateLiteral" && replacement.expressions.length === 0 ? replacement.quasis[0].value.cooked : null;
+        const matchesPattern = (expr: TSESTree.Node) => patternValue(expr) === value;
+        const isEscape =
+          stringValue(replacement) === `\\${value}` ||
+          (replacement.type === "BinaryExpression" && replacement.operator === "+" && stringValue(replacement.left) === "\\" && matchesPattern(replacement.right)) ||
+          (replacement.type === "TemplateLiteral" && replacement.expressions.length === 1 && replacement.quasis[0].value.cooked === "\\" && replacement.quasis[1].value.cooked === "" && matchesPattern(replacement.expressions[0]));
         context.report({
           node: callee.property,
-          messageId: replacementValue?.includes("\\") ? "regexEscapeReplace" : "singleCharReplace",
+          messageId: isEscape ? "regexEscapeReplace" : "singleCharReplace",
           data: { pattern: value },
           suggest: [
             {

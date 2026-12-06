@@ -49,6 +49,8 @@ engine:
   id: codex
   model-provider: openai
 model: openai/gpt-6-sol
+features:
+  system-prompt: lazy
 ---
 
 # Security Review Agent 🔒

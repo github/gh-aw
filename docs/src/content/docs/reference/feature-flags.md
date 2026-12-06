@@ -13,6 +13,70 @@ features:
   action-mode: "script"
 ```
 
+## System Prompt Mode (`features.system-prompt`)
+
+Choose `eager` to include detailed AW guidance in the system prompt, or `lazy` to include a compact routing table and load detailed guidance on demand. Pi registers native skills; Copilot (CLI and SDK), Claude, and Codex receive explicit paths to the same immutable skill files. Eager is the default. To select a mode at run time, compile once with an Actions expression:
+
+```yaml wrap
+engine:
+  id: pi
+  bare: true
+features:
+  system-prompt: ${{ vars.AW_SYSTEM_PROMPT_MODE || 'eager' }}
+```
+
+Set `AW_SYSTEM_PROMPT_MODE` to `lazy` for the experimental runs. After the initial compilation, changing the variable does not change the lock file. Invalid literals fail compilation; an expression that resolves to anything other than `eager` or `lazy` fails setup.
+
+Lazy is experimental and requires standard Docker AWF settings and XPIA enabled. Pi requires the pinned bare CLI without custom setup, engine extensions, or skill or agent imports. Copilot, Claude, and Codex use the managed default engine version with file-reading tools enabled; existing workflow setup and imports are retained. Custom engine commands, configurations, drivers, arguments, environment overrides, durable sessions, MCP scripts, and custom sandbox or MCP mounts are unsupported. Setup stops rather than running with unverified isolation. Workflows that omit the feature still use the legacy eager assembly path.
+
+### Rendering and isolation
+
+The compiler passes a JSON-encoded projection of workflow capabilities in `GH_AW_SYSTEM_PROMPT_FEATURES` and the Actions-resolved mode in `GH_AW_SYSTEM_PROMPT_MODE`. Expressions in the projection remain literal data. Previously compiled base64-encoded projections remain supported. The projection contains selected capability flags, tool names and bounds, checkout facts, and memory configuration—not entire execution or credential configurations. JavaScript selects and orders the templates and reads runtime facts from explicit GitHub and AW environment variables. It does not expand arbitrary environment variables.
+
+For new instructions, add a packaged Markdown template under `actions/setup/md/` with `name: aw-…` and a quoted, trigger-first `description`. Add an activation rule to the renderer in `actions/setup/js/system_prompt.cjs`. Use `{{aw:key}}` for explicitly supplied values; validate or escape data before substitution. Rendered values cannot change template metadata. Multiple templates can share a skill identity and routing description. Both modes use the same operational bodies.
+
+The lazy prompt puts the XPIA trust boundary first. For workflows with GitHub context, it includes validated run identity and triggering-item facts. The routing table names the configured read and write transports, comment operation, and available completion and blocker signals. It includes the runner scratch path and, when enabled, the comment-memory path pattern. Detailed instructions and checkout paths stay in the skills.
+
+Activation hands the generated files to the agent job and passes the SHA-256 manifest digest separately as a job output. Trusted setup verifies and moves the bundle outside the checkout and agent-writable staging area. Before execution, setup rejects writable mounts, aliases and replaceable mount ancestors. Pi receives explicit `--skill` paths with ambient discovery disabled. Copilot, Claude, and Codex read the exact absolute paths named in the routing table through a read-only `/gh-aw-runtime` alias, independent of runner temp paths; sandbox preflight verifies that their combined task prompt starts with the trusted routing policy. Copilot SDK grants reads of verified skill files without granting writes or access to neighboring files. Trusted cleanup verifies the digest and file inventory after execution. The generated source directory is outside Git and agent artifact collection roots; this does not prevent an agent from transcribing content it can read.
+
+Actions step debug logging (`ACTIONS_STEP_DEBUG=true`) includes `system_prompt` diagnostics for the runtime renderer: the resolved mode, aggregate counts, and fixed failure categories. These diagnostics omit rendered text, environment and event values, configured names, paths, and content fingerprints. For the local renderer, set `NODE_DEBUG=gh-aw-system-prompt` to enable the same render diagnostics on stderr.
+
+### Local evaluation
+
+From the repository root, run the same renderer used by setup:
+
+```sh
+node actions/setup/js/scripts/render_system_prompt.cjs \
+  --features actions/setup/js/testdata/system-prompt/feature-rich.json \
+  --env actions/setup/js/testdata/system-prompt/env.json \
+  --mode compare --load aw-xpia --out "$TMPDIR/aw-prompt-comparison"
+```
+
+Use a new output directory. Inspect `eager/system-prompt.md`, `lazy/system-prompt.md`, `lazy/skills/`, and `comparison.json`. Replace `feature-rich.json` with `minimal.json`, `safe-outputs.json`, `playwright.json`, `memory.json`, `transports.json`, or `security.json` to exercise another configuration.
+
+| Fixture | Eager tokens | Lazy routing + discovery tokens | Initial reduction | Routing words |
+| --- | ---: | ---: | ---: | ---: |
+| Minimal | 829 | 162 | 80.5% | 52 |
+| Feature-rich | 4,766 | 644 | 86.5% | 177 |
+
+Across seven fixtures, the renderer estimates 19,169 eager tokens and 2,614 lazy tokens (86.4% less initial context). These estimates use four characters per token and relative paths and metadata for skill discovery, not actual Pi serialization. They exclude tool schemas, user content, and engine defaults. Loading XPIA alone brings the minimal fixture to an estimated 860 tokens, above its eager baseline.
+
+Offline simulations at `dc5c9f12b39` scored 21 matched task pairs per model:
+
+| Model | Eager | Lazy |
+| --- | ---: | ---: |
+| Claude Haiku 5.5 | 59/59 | 56/59 |
+| Claude Sonnet 5.5 | 58/59 | 59/59 |
+| GPT-6.2 Sol | 59/59 | 59/59 |
+| GPT-6.1 Terra | 58/59 | 58/59 |
+| GPT-6 Luna | 55/59 | 58/59 |
+
+Haiku's lazy responses missed the native comment tool name, the fully resolved comment-memory path, and the runner scratch path. The current prompts make those cues explicit and have not been rerun with models. Scores are descriptive: there was one response per model, mode, and task; prompt delivery and verification varied across slices. The simulations did not exercise native Pi discovery or AWF isolation.
+
+To evaluate deployed cohorts, group Unified Agentic Session (UAS) records by `workflow.info.data.systemPromptMode` and match workflow revision, engine, model, and task. Live conclusion records include the field only when activation reports a valid mode; offline collection can infer it from artifact metadata. Compare provider-reported input, output and cached token counts alongside latency, cost, completion, grader results and safe-output correctness. Assess skill discovery and XPIA behavior separately; attribute AW-only overhead from captured prompts and inventory as an estimate unless the engine reports it directly. CAO consumers can use the same UAS field. Live AWF isolation and production reliability and token savings have not been established by the offline comparison.
+
+See the [Agent Skills specification](https://agentskills.io/specification) and [Freehand: The Bitter Lesson Comes to Agent Harnesses](https://arxiv.org/abs/2612.02442).
+
 ## Action Mode (`features.action-mode`)
 
 Controls how the workflow compiler generates custom action references in compiled workflows. Can be set to `"dev"`, `"release"`, `"action"`, or `"script"`.

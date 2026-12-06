@@ -86,6 +86,10 @@ func runSessionParser(ctx context.Context, args ...string) ([]byte, error) {
 }
 
 func runSessionParserWithSources(ctx context.Context, additionalSources map[string][]byte, args ...string) ([]byte, error) {
+	return runSessionParserWithInput(ctx, nil, additionalSources, args...)
+}
+
+func runSessionParserWithInput(ctx context.Context, input []byte, additionalSources map[string][]byte, args ...string) ([]byte, error) {
 	additionalSources, err := sessionParserEngineSources(additionalSources, args)
 	if err != nil {
 		return nil, err
@@ -122,6 +126,9 @@ func runSessionParserWithSources(ctx context.Context, additionalSources map[stri
 
 	cmd := exec.CommandContext(ctx, "node", append([]string{filepath.Join(tempDir, "session_cli.cjs")}, args...)...)
 	cmd.Dir = tempDir
+	if input != nil {
+		cmd.Stdin = bytes.NewReader(input)
+	}
 	var diagnostics bytes.Buffer
 	cmd.Stderr = &diagnostics
 	output, err := cmd.Output()

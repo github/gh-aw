@@ -170,6 +170,8 @@ function save(remote, number, outcome, options = {}) {
     sleepFn = async () => {},
     session,
     generation = GENERATION,
+    mode = "observe",
+    exploreAllowed,
   } = options;
   const workspaceDir = fs.mkdtempSync(path.join(root, `run-${number}-`));
   return main({
@@ -178,11 +180,12 @@ function save(remote, number, outcome, options = {}) {
     env: {
       GH_AW_ROUTING_WORKFLOW: "triage",
       GH_AW_ROUTING_GENERATION: generation,
-      GH_AW_ROUTING_MODE: "observe",
+      GH_AW_ROUTING_MODE: mode,
       GH_AW_ROUTING_ENGINE: "copilot",
       GH_AW_ROUTING_GOAL: "cost",
       GH_AW_ROUTING_LEVEL: "",
       GH_AW_ROUTING_SESSION_FILE: session ?? sessionFile(`session-${number}`, outcome),
+      ...(exploreAllowed === undefined ? {} : { GH_AW_ROUTING_EXPLORE_ALLOWED: String(exploreAllowed), GH_AW_ROUTING_EXPLORE_REASON: "clear" }),
       GITHUB_RUN_ATTEMPT: attempt,
       GITHUB_WORKFLOW_REF: `octo/demo/.github/workflows/triage.lock.yml@${ref}`,
       GH_TOKEN: "test-token",
@@ -360,7 +363,7 @@ describe("push_routing_history configuration", () => {
 
 describe("push_routing_history saves", () => {
   it.each([
-    ["success", { quality: "NO" }, "Routing judge: quality NO."],
+    ["success", { quality: "NO" }, "Routing judge: quality NO (counted as a failure)."],
     ["failure", { environment: "YES", errors: ["invocation_cap_exceeded", "transport_wedge"] }, "Routing judge: environment YES (invocation_cap_exceeded, transport_wedge)."],
     ["skip", {}, null],
   ])("keeps only the trusted judge evidence matching a %s verdict", async (outcome, expected, summary) => {
@@ -380,11 +383,25 @@ describe("push_routing_history saves", () => {
     ];
     fs.appendFileSync(session, events.map(event => JSON.stringify(event)).join("\n") + "\n");
     await save(remote, 1, outcome, { session });
-    const [{ quality, environment, errors }] = remoteRuns(remote);
+    const [line] = remoteRuns(remote);
+    const { quality, environment, errors } = line;
     expect({ ...(quality ? { quality } : {}), ...(environment ? { environment } : {}), ...(errors ? { errors } : {}) }).toEqual(expected);
+    if (outcome === "success") {
+      const scope = remoteState(remote).scopes["copilot/cost/shared"];
+      expect(line).toMatchObject({ counted: true, note: null });
+      expect(scope.pairs[PAIR].history.at(-1)[2]).toBe(false);
+      expect(scope.pairs[PAIR].streak).toBe(0);
+      expect(scope.last_success_seq).toBe(1);
+    } else if (outcome === "failure") {
+      const state = remoteState(remote);
+      expect(line).toMatchObject({ counted: false, note: "environment_failure", environment: "YES", errors: ["invocation_cap_exceeded", "transport_wedge"] });
+      expect(state.seq).toBe(0);
+      expect(state.scopes["copilot/cost/shared"].pairs[PAIR]).toBeUndefined();
+    }
     const rendered = global.core.summary.addRaw.mock.calls.at(-1)[0];
     if (summary) expect(rendered).toContain(summary);
     else expect(rendered).not.toContain("Routing judge:");
+    if (outcome === "failure") expect(rendered).toContain("not counted (environment_failure)");
   });
 
   it("creates the branch on the first write and records the run", async () => {
@@ -721,7 +738,7 @@ describe("push_routing_history saves", () => {
 
     await save(remote, 556, "success", { github });
     expect(github.calls.jobs).toEqual([]);
-    expect(remoteState(remote).unexplained).toBe(1);
+    expect(remoteState(remote).unexplained).toBe(0);
     expect(remoteState(remote).reconciled_through).toBe(556);
     expect(remoteRuns(remote).filter(line => line.number === 50)).toEqual([]);
     expect(remoteRuns(remote).at(-1)).toMatchObject({ number: 556, counted: true, note: null });
@@ -1023,7 +1040,7 @@ describe("push_routing_history saves", () => {
     expect(finalState).not.toHaveProperty("unresolved_run_ids");
   });
 
-  it("does not re-charge an evicted legacy failure when upgrading a full 500-line runs.jsonl", async () => {
+  it("never skips unverified evicted runs when upgrading a legacy state lacking reconciled_through", async () => {
     const remote = bareRemote();
     const writtenRuns = Array.from({ length: 500 }, (_, i) => ({
       run: String(9003 + i),
@@ -1067,10 +1084,275 @@ describe("push_routing_history saves", () => {
     const github = fakeGitHub(remote, { runs: apiRuns, jobs: { 9002: [agent, writer("failure")] } });
 
     await save(remote, 503, "success", { github });
-    expect(github.calls.lists).toEqual([]);
+    // Bounded 2-page scan covers #502..#303 and cannot verify evicted #1..#2, so reconciled_through stays at
+    // reset_after_run (0) and exploration stays paused until gh aw routing reset.
+    expect(github.calls.lists).toHaveLength(2);
     expect(github.calls.jobs).toEqual([]);
-    expect(remoteState(remote)).toMatchObject({ last_run: 503, reconciled_through: 503, unexplained: 1, unresolved_runs: [] });
+    expect(remoteState(remote)).toMatchObject({
+      last_run: 503,
+      reconciled_through: 0,
+      unexplained: 0,
+      unexplained_window: { runs: [503], charged: [] },
+      unresolved_runs: [],
+    });
     expect(remoteRuns(remote).filter(line => line.number === 2)).toEqual([]);
+  });
+
+  it("reconciles an unsaved run below since_run on a legacy state lacking reconciled_through instead of trusting since_run", async () => {
+    const remote = bareRemote();
+    seedHistory(
+      remote,
+      {
+        ...emptyState("triage"),
+        generation: { hash: GENERATION, since_run: 100 },
+        last_run: 100,
+        unexplained: 0,
+      },
+      []
+    );
+    const agent = { name: "agent", conclusion: "failure", started_at: "2026-11-24T09:00:00Z" };
+    const writer = conclusion => ({ name: "push_routing_history", conclusion, started_at: "2026-11-24T09:10:00Z" });
+    const github = fakeGitHub(remote, {
+      runs: Array.from({ length: 100 }, (_, i) => {
+        const number = 100 - i;
+        return paginationRun(number, { conclusion: number === 99 ? "failure" : "success", head_sha: "sha-current" });
+      }),
+      jobs: { 9099: [agent, writer("failure")] },
+      contents: {
+        "sha-current:.github/workflows/triage.lock.yml": `env:\n  GH_AW_ROUTING_GENERATION: "${GENERATION}"\n`,
+      },
+    });
+
+    await save(remote, 101, "success", { github });
+    expect(github.calls.lists).toHaveLength(1);
+    expect(remoteState(remote)).toMatchObject({ last_run: 101, reconciled_through: 101, unresolved_runs: [], unexplained: 1 });
+    expect(remoteRuns(remote)).toMatchObject([
+      { number: 99, generation: GENERATION, unexplained: true, note: "unsaved" },
+      { number: 101, generation: GENERATION, unexplained: false, note: null },
+    ]);
+  });
+
+  it("skips definition reads for clean runs already older than a full 50-run window", async () => {
+    const remote = bareRemote();
+    const fullRuns = Array.from({ length: 50 }, (_, i) => 101 + i);
+    const github = fakeGitHub(remote, {
+      runs: [paginationRun(151, { conclusion: "skipped", head_sha: "sha-new" }), ...Array.from({ length: 20 }, (_, i) => paginationRun(50 - i, { conclusion: "skipped", head_sha: `sha-old-${i}` }))],
+      contents: {
+        "sha-new:.github/workflows/triage.lock.yml": `env:\n  GH_AW_ROUTING_GENERATION: "${GENERATION}"\n`,
+      },
+    });
+    const { listing } = await listRuns({
+      githubClient: github,
+      owner: "octo",
+      repo: "repo",
+      workflowFile: "triage.lock.yml",
+      workflowPath: ".github/workflows/triage.lock.yml",
+      defaultBranch: "main",
+      runId: "9152",
+      runNumber: 152,
+      state: {
+        ...emptyState("triage"),
+        generation: { hash: GENERATION, since_run: 1 },
+        last_run: 150,
+        reconciled_through: 150,
+        unresolved_runs: Array.from({ length: 20 }, (_, i) => 31 + i),
+        unexplained: 0,
+        unexplained_window: { runs: fullRuns, charged: [] },
+      },
+      runs: [],
+      generation: GENERATION,
+    });
+    // Only #151 triggered a getContent read; all 20 clean runs below cutoff 101 were skipped.
+    expect(github.calls.contents).toEqual([{ path: ".github/workflows/triage.lock.yml", ref: "sha-new" }]);
+    expect(listing.find(item => item.number === 151)?.generation).toBe(GENERATION);
+  });
+
+  it("defers non-saved runs in unresolved_runs when definition lookup budget is exhausted instead of charging them as unverified", async () => {
+    const remote = bareRemote();
+    const agent = { name: "agent", conclusion: "failure", started_at: "2026-11-24T09:00:00Z" };
+    const writer = conclusion => ({ name: "push_routing_history", conclusion, started_at: "2026-11-24T09:10:00Z" });
+    const github = fakeGitHub(remote, {
+      runs: [paginationRun(52, { conclusion: "failure", head_sha: "sha-52" }), paginationRun(51, { conclusion: "success", head_sha: "sha-51" })],
+      jobs: { 9052: [agent, writer("failure")] },
+    });
+    const { listing, reconciliation } = await listRuns({
+      githubClient: github,
+      owner: "octo",
+      repo: "repo",
+      workflowFile: "triage.lock.yml",
+      workflowPath: ".github/workflows/triage.lock.yml",
+      defaultBranch: "main",
+      runId: "9053",
+      runNumber: 53,
+      state: {
+        ...emptyState("triage"),
+        generation: { hash: GENERATION, since_run: 1 },
+        last_run: 50,
+        reconciled_through: 50,
+        unresolved_runs: [],
+        unexplained: 0,
+      },
+      runs: [],
+      generation: GENERATION,
+      definitionBudget: { remaining: 0 },
+    });
+    expect(github.calls.contents).toEqual([]);
+    expect(listing.some(item => item.number === 52)).toBe(false);
+    expect(reconciliation.unresolved).toContain(52);
+  });
+
+  it("does not turn clean runs skipped by the definition budget into save-coverage obligations", async () => {
+    const contents = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`sha-${101 + i}:.github/workflows/triage.lock.yml`, `env:\n  GH_AW_ROUTING_GENERATION: "${GENERATION}"\n`]));
+    const github = fakeGitHub(null, { runs: Array.from({ length: 50 }, (_, i) => paginationRun(150 - i, { conclusion: "skipped", head_sha: `sha-${150 - i}` })), contents });
+    const state = {
+      ...emptyState("triage"),
+      generation: { hash: GENERATION, since_run: 1 },
+      last_run: 100,
+      reconciled_through: 100,
+      unexplained: 2,
+      unexplained_window: { runs: [99, 100], charged: [99, 100] },
+    };
+    const evidence = await listRuns({
+      githubClient: github,
+      owner: "octo",
+      repo: "repo",
+      workflowFile: "triage.lock.yml",
+      workflowPath: ".github/workflows/triage.lock.yml",
+      defaultBranch: "main",
+      runId: "9151",
+      runNumber: 151,
+      state,
+      runs: [],
+      generation: GENERATION,
+    });
+    expect(evidence.reconciliation).toMatchObject({ verified: true, unresolved: [] });
+    expect(evidence.listing.filter(run => run.generation === GENERATION)).toHaveLength(16);
+    expect(github.calls.contents).toHaveLength(16);
+  });
+
+  it("retries a missing save after a temporary definition read failure without deferring clean saves", async () => {
+    const github = fakeGitHub(null, {
+      runs: [paginationRun(53, { head_sha: "missing" }), paginationRun(52, { head_sha: "shared", conclusion: "failure" }), paginationRun(51, { head_sha: "shared" })],
+      jobs: {
+        9052: [
+          { name: "agent", started_at: runCreatedAt(52), conclusion: "failure" },
+          { name: "push_routing_history", conclusion: "failure" },
+        ],
+      },
+      contents: { shared: `env:\n  GH_AW_ROUTING_GENERATION: "${GENERATION}"\n` },
+    });
+    const getContent = github.rest.repos.getContent;
+    const failedRead = vi.fn(async () => {
+      throw Object.assign(new Error("Service unavailable"), { status: 503 });
+    });
+    github.rest.repos.getContent = args => (args.ref === "shared" ? failedRead() : getContent(args));
+    const options = {
+      githubClient: github,
+      owner: "octo",
+      repo: "repo",
+      workflowFile: "triage.lock.yml",
+      workflowPath: ".github/workflows/triage.lock.yml",
+      defaultBranch: "main",
+      runId: "9054",
+      runNumber: 54,
+      state: { ...emptyState("triage"), generation: { hash: GENERATION, since_run: 1 }, last_run: 50, reconciled_through: 50 },
+      runs: [],
+      generation: GENERATION,
+    };
+    const first = await listRuns(options);
+    expect(failedRead).toHaveBeenCalledOnce();
+    expect(first.reconciliation.unresolved).toEqual([52]);
+    expect(first.listing).toEqual([
+      { id: "9051", number: 51, conclusion: "success" },
+      { id: "9053", number: 53, conclusion: "success" },
+    ]);
+
+    github.rest.repos.getContent = getContent;
+    const retried = await listRuns({ ...options, runId: "9055", runNumber: 55, state: { ...options.state, reconciled_through: 54, unresolved_runs: first.reconciliation.unresolved } });
+    expect(retried.reconciliation).toMatchObject({ unresolved: [], resolved: [52] });
+    expect(retried.listing).toMatchObject([{ number: 52, generation: GENERATION, agent_ran: true }]);
+    expect(github.calls.contents.map(call => call.ref)).toEqual(["missing", "shared"]);
+  });
+
+  it.each([false, true])("reports charge recovery without promising coverage recovery (workflow edit: %s)", async edited => {
+    const remote = bareRemote();
+    seedHistory(
+      remote,
+      {
+        ...emptyState("triage"),
+        generation: { hash: GENERATION, since_run: 1 },
+        last_run: 300,
+        reconciled_through: 0,
+        unexplained: 2,
+        unexplained_window: { runs: Array.from({ length: 50 }, (_, i) => 251 + i), charged: [251, 252] },
+      },
+      []
+    );
+    await save(remote, 301, "success", { generation: edited ? `${"c".repeat(64)}:${"d".repeat(64)}` : GENERATION });
+    expect(remoteState(remote)).toMatchObject({ unexplained: edited ? 0 : 1, reconciled_through: 0 });
+    const summary = global.core.summary.addRaw.mock.calls.map(([text]) => text).join("\n");
+    expect(summary).toContain("reconciliation_unverified");
+    expect(summary).not.toContain("exploration resumed");
+    if (!edited) expect(summary).toContain("unexplained-run pause cleared");
+  });
+
+  it("verifies reconciled default-branch run definitions for sliding-window aging while keeping pull_request_target unsaved charges unverified", async () => {
+    const remote = bareRemote();
+    const OLD_GEN = `${"e".repeat(64)}:${"f".repeat(64)}`;
+    // Seed 49 verified runs #2..#50 with 2 charges (#2 and #30), so exploration is paused.
+    seedHistory(
+      remote,
+      {
+        ...emptyState("triage"),
+        generation: { hash: GENERATION, since_run: 1 },
+        last_run: 50,
+        reconciled_through: 50,
+        unresolved_runs: [],
+        unexplained: 2,
+        unexplained_window: {
+          runs: Array.from({ length: 49 }, (_, i) => 2 + i),
+          charged: [2, 30],
+        },
+      },
+      []
+    );
+    const agent = { name: "agent", conclusion: "failure", started_at: "2026-11-24T09:00:00Z" };
+    const writer = conclusion => ({ name: "push_routing_history", conclusion, started_at: "2026-11-24T09:10:00Z" });
+    const github = fakeGitHub(remote, {
+      runs: [
+        // #53: verified current-definition clean skipped run -> advances window.
+        paginationRun(53, { conclusion: "skipped", head_sha: "sha-current" }),
+        // #52: older-definition clean run -> settles coverage without aging window.
+        paginationRun(52, { conclusion: "skipped", head_sha: "sha-old" }),
+        // #51: pull_request_target unsaved run -> unverified conservative charge without aging window.
+        paginationRun(51, { event: "pull_request_target", head_branch: "fork-pr", conclusion: "failure", head_sha: "sha-pr" }),
+        paginationRun(50, { head_sha: "sha-current" }),
+      ],
+      jobs: { 9051: [agent, writer("failure")] },
+      contents: {
+        "sha-current:.github/workflows/triage.lock.yml": `env:\n  GH_AW_ROUTING_GENERATION: "${GENERATION}"\n`,
+        "sha-old:.github/workflows/triage.lock.yml": `env:\n  GH_AW_ROUTING_GENERATION: "${OLD_GEN}"\n`,
+        "sha-pr:.github/workflows/triage.lock.yml": `env:\n  GH_AW_ROUTING_GENERATION: "${GENERATION}"\n`,
+      },
+    });
+
+    await save(remote, 54, "success", { github });
+    // Never reads pull_request_target head_sha ("sha-pr").
+    expect(github.calls.contents.map(c => c.ref)).not.toContain("sha-pr");
+    // Verified #53 + own #54 bring verified count from 49 -> 50 (#3..#50, #53, #54), displacing #2!
+    // Unverified #51 stays in unverified, so unexplained is 2 (#30 + unverified #51).
+    const state = remoteState(remote);
+    expect(state.reconciled_through).toBe(54);
+    expect(state.unexplained_window.runs).toHaveLength(50);
+    expect(state.unexplained_window.runs[0]).toBe(3);
+    expect(state.unexplained_window.runs.slice(-2)).toEqual([53, 54]);
+    expect(state.unexplained_window.charged).toEqual([30]);
+    expect(state.unexplained_window.unverified).toEqual([51]);
+    expect(state.unexplained).toBe(2);
+    expect(remoteRuns(remote)).toMatchObject([
+      { number: 51, generation: null, unexplained: true, note: "unsaved" },
+      { number: 54, generation: GENERATION, unexplained: false, note: null },
+    ]);
   });
 
   it("keeps aged-out unresolved_runs unresolved with 0 getWorkflowRun calls and strips legacy ID/cursor/first_write fields", async () => {
@@ -2136,5 +2418,141 @@ describe("routing history writer parity between full agent artifact and fallback
       remoteUrl: remote,
     });
     expect(remoteState(remote).scopes["copilot/cost/shared"]).toMatchObject({ last_role: "observe", last_live_role: "test" });
+
+    // A subsequent live pre-selection failure must not overwrite last_live_role="test" with last_role="observe".
+    const preSelectionSession = path.join(root, "preselect-22.jsonl");
+    fs.writeFileSync(
+      preSelectionSession,
+      `${JSON.stringify({
+        type: "firewall.model_routing",
+        data: { stage: "failure", code: "provider_unavailable" },
+        provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl" },
+      })}\n`
+    );
+    await save(remote, 22, null, { github: fakeGitHub(remote), mode: "live", exploreAllowed: true, session: preSelectionSession });
+    expect(remoteState(remote).unexplained).toBe(0);
+    expect(remoteState(remote).scopes["copilot/cost/shared"]).toMatchObject({ last_role: "observe", last_live_role: "test" });
+  });
+
+  it("identifies proven pre-selection routing failures in sessionEvidence while excluding untrusted, malformed, or post-selection activity", () => {
+    const routingPath = "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl";
+    const usagePath = "sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl";
+    const receiptPath = "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl";
+    const legacyRoutingPath = "sandbox/firewall-audit-logs/api-proxy-logs/model-routing.jsonl";
+    const legacyUsagePath = "sandbox/firewall-audit-logs/api-proxy-logs/token-usage.jsonl";
+
+    const failureEvent = {
+      type: "firewall.model_routing",
+      data: { stage: "failure", code: "provider_unavailable" },
+      provenance: { component: "firewall", phase: "agent", path: routingPath },
+    };
+    expect(sessionEvidence([failureEvent]).preSelectionFailure).toBe(true);
+
+    // Classifier-only token usage on protected paths (by direct purpose or matching classifier request) still qualifies.
+    const withDirectClassifierUsage = [failureEvent, { type: "firewall.token_usage", data: { requestId: "cls-1", purpose: "routing_classification", aic: 0.01 }, provenance: { component: "firewall", phase: "agent", path: usagePath } }];
+    expect(sessionEvidence(withDirectClassifierUsage).preSelectionFailure).toBe(true);
+
+    const withLinkedClassifierUsage = [
+      { type: "firewall.model_routing", data: { stage: "classification", purpose: "routing_classification", attempt: 1 }, provenance: { component: "firewall", phase: "agent", path: routingPath } },
+      { type: "firewall.model_routing", data: { stage: "request", requestId: "cls-2", purpose: "routing_classification" }, provenance: { component: "firewall", phase: "agent", path: routingPath } },
+      { type: "firewall.token_usage", data: { requestId: "cls-2", aic: 0.01 }, provenance: { component: "firewall", phase: "agent", path: usagePath } },
+      failureEvent,
+    ];
+    expect(sessionEvidence(withLinkedClassifierUsage).preSelectionFailure).toBe(true);
+    expect(
+      sessionEvidence([...withLinkedClassifierUsage, { type: "firewall.token_usage", data: { requestId: "cls-2", purpose: "agent", aic: 0.01 }, provenance: { component: "firewall", phase: "agent", path: usagePath } }]).preSelectionFailure
+    ).toBeUndefined();
+
+    // Legacy agent-writable firewall logs cannot prove pre-selection failure or excuse classifier usage.
+    expect(sessionEvidence([{ type: "firewall.model_routing", data: { stage: "failure", code: "provider_unavailable" }, provenance: { component: "firewall", phase: "agent", path: legacyRoutingPath } }]).preSelectionFailure).toBeUndefined();
+    expect(
+      sessionEvidence([failureEvent, { type: "firewall.token_usage", data: { requestId: "cls-1", purpose: "routing_classification", aic: 0.01 }, provenance: { component: "firewall", phase: "agent", path: legacyUsagePath } }])
+        .preSelectionFailure
+    ).toBeUndefined();
+
+    const warning = data => ({ type: "session.collection_warning", data, provenance: { component: "collector", phase: "conclusion" } });
+    expect(sessionEvidence([failureEvent, warning({ path: receiptPath, code: "malformed_jsonl", line: 1 })]).preSelectionFailure).toBeUndefined();
+    expect(sessionEvidence([failureEvent, warning({ code: "malformed_jsonl" })]).preSelectionFailure).toBeUndefined();
+    expect(sessionEvidence([failureEvent, warning({ path: "sandbox/firewall/audit", code: "symlink_not_read" })]).preSelectionFailure).toBeUndefined();
+    expect(sessionEvidence([failureEvent, warning({ path: "agent-session.jsonl", code: "malformed_jsonl", line: 1 })]).preSelectionFailure).toBe(true);
+
+    // Post-selection primary-phase failure does not qualify as pre-selection, even when it is the only routing record.
+    expect(
+      sessionEvidence([{ type: "firewall.model_routing", data: { stage: "failure", phase: "primary", code: "provider_unavailable" }, provenance: { component: "firewall", phase: "agent", path: routingPath } }]).preSelectionFailure
+    ).toBeUndefined();
+
+    // A selection, unknown routing stage, non-classifier activity, or receipt disqualifies it.
+    expect(
+      sessionEvidence([
+        failureEvent,
+        { type: "firewall.model_routing", data: { stage: "selection", selectedProvider: "copilot", wireModel: "model-a", selectedEffort: "high" }, provenance: { component: "firewall", phase: "agent", path: routingPath } },
+      ]).preSelectionFailure
+    ).toBeUndefined();
+    expect(sessionEvidence([failureEvent, { ...failureEvent, data: { stage: "dispatch", purpose: "routing_classification" } }]).preSelectionFailure).toBeUndefined();
+
+    expect(sessionEvidence([failureEvent, { type: "firewall.token_usage", data: { requestId: "req-1", aic: 0.5 }, provenance: { component: "firewall", phase: "agent", path: usagePath } }]).preSelectionFailure).toBeUndefined();
+
+    expect(
+      sessionEvidence([
+        failureEvent,
+        { type: "firewall.model_routing", data: { stage: "request", requestId: "req-1", routed: "as_selected", requestedModel: "model-a" }, provenance: { component: "firewall", phase: "agent", path: routingPath } },
+      ]).preSelectionFailure
+    ).toBeUndefined();
+
+    expect(
+      sessionEvidence([
+        failureEvent,
+        {
+          type: "firewall.routing_learning",
+          data: { role: "serve", selected: PAIR },
+          provenance: { component: "firewall", phase: "agent", path: receiptPath },
+        },
+      ]).preSelectionFailure
+    ).toBeUndefined();
+    for (const path of [receiptPath, routingPath, usagePath]) {
+      const unrecognized = { type: "firewall.event", data: {}, provenance: { component: "firewall", phase: "agent", path } };
+      expect(sessionEvidence([failureEvent, unrecognized]).preSelectionFailure, path).toBeUndefined();
+    }
+
+    expect(
+      sessionEvidence([
+        {
+          type: "firewall.model_routing",
+          data: { stage: "failure", code: "provider_unavailable" },
+          provenance: { component: "firewall", phase: "detection", path: routingPath },
+        },
+      ]).preSelectionFailure
+    ).toBeUndefined();
+  });
+
+  it("does not increment unexplained or create an empty scope for live pre-selection routing failures", async () => {
+    const remote = bareRemote();
+    const writeSession = (number, events) => {
+      const file = path.join(root, `preselect-${number}.jsonl`);
+      fs.writeFileSync(file, events.map(event => `${JSON.stringify(event)}\n`).join(""));
+      return file;
+    };
+    const routingPath = "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl";
+    const usagePath = "sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl";
+    const preSelectionFailure = {
+      type: "firewall.model_routing",
+      data: { stage: "failure", code: "provider_unavailable" },
+      provenance: { component: "firewall", phase: "agent", path: routingPath },
+    };
+
+    // Two startup failures (zero usage, then classifier-only usage) leave unexplained at 0 and create no scope.
+    await save(remote, 1, null, { github: fakeGitHub(remote), mode: "live", exploreAllowed: true, session: writeSession(1, [preSelectionFailure]) });
+    await save(remote, 2, null, {
+      github: fakeGitHub(remote),
+      mode: "live",
+      exploreAllowed: true,
+      session: writeSession(2, [{ type: "firewall.token_usage", data: { requestId: "cls-1", purpose: "routing_classification", aic: 0.01 }, provenance: { component: "firewall", phase: "agent", path: usagePath } }, preSelectionFailure]),
+    });
+    expect(remoteState(remote).unexplained).toBe(0);
+    expect(remoteState(remote).scopes).toEqual({});
+    expect(remoteRuns(remote)).toMatchObject([
+      { run: "9001", note: "no_agent", counted: false },
+      { run: "9002", note: "no_agent", counted: false },
+    ]);
   });
 });

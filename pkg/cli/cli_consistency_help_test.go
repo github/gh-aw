@@ -229,11 +229,11 @@ func TestCLIDocsDocumentCommandSideEffectsAndDefaults(t *testing.T) {
 		".github/aw/upgrade-agentic-workflow.md",
 		".github/skills/agentic-workflows/SKILL.md",
 		".github/agents/agentic-workflows.md",
+		".github/agents/agentic-workflows.agent.md",
 	} {
 		assert.Contains(t, fixDocs, path, "fix docs should describe --write changes to %s", path)
 	}
 	assert.Contains(t, fixDocs, "Without `--write`, no files are modified.")
-	assert.Contains(t, fixDocs, "including `.agent.md` and `.md` files")
 	assert.Contains(t, fixDocs, "skipped when instruction-file updates are disabled")
 
 	trialDocs := section("trial", "run")

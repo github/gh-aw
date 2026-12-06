@@ -12,7 +12,7 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
     schema: [],
     messages: {
       requireNaNCheck:
-        "Numeric value '{{name}}' parsed from process.env is never validated. Add a guard such as Number.isNaN({{name}}), isNaN({{name}}), Number.isFinite({{name}}), isFinite({{name}}), Number.isInteger({{name}}), Number.isSafeInteger({{name}}), {{name}} !== {{name}}, a truthiness check, or a logical fallback.",
+        "Numeric value '{{name}}' parsed from process.env is never validated. Before use, add a guard such as Number.isNaN({{name}}), isNaN({{name}}), Number.isFinite({{name}}), isFinite({{name}}), Number.isInteger({{name}}), Number.isSafeInteger({{name}}), {{name}} !== {{name}}, a truthiness check, or a logical fallback.",
     },
   },
   defaultOptions: [],
@@ -28,6 +28,13 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
       return node.type === "MemberExpression" && !node.computed && node.object.type === "Identifier" && node.object.name === "process" && node.property.type === "Identifier" && node.property.name === "env";
     }
 
+    function constDefinition(node: TSESTree.Identifier) {
+      const variable = findVariable(node);
+      if (!variable || variable.defs.length !== 1 || variable.references.some(ref => ref.isWrite() && !ref.init)) return;
+      const def = variable.defs[0];
+      if (def.type === "Variable" && def.parent.kind === "const" && def.node.init) return def;
+    }
+
     /**
      * Returns true when the given node contains or is a process.env property access.
      * Handles member expressions, optional chaining, logical fallbacks, and ternaries.
@@ -36,19 +43,25 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
       switch (node.type) {
         case "Identifier": {
           if (!resolveAlias) return false;
-          const variable = findVariable(node);
-          if (!variable || variable.defs.length !== 1 || variable.references.filter(ref => ref.isWrite()).length !== 1) return false;
-          const def = variable.defs[0];
-          if (def.type !== "Variable" || def.parent.kind !== "const" || !def.node.init) return false;
+          const def = constDefinition(node);
+          if (!def?.node.init) return false;
           if (def.node.id.type === "Identifier") return containsEnvAccess(def.node.init, false);
           if (def.node.id.type !== "ObjectPattern" || !isProcessEnv(def.node.init)) return false;
-          return def.node.id.properties.some(prop => prop.type === "Property" && prop.value.type === "Identifier" && prop.value.name === node.name);
+          return def.node.id.properties.some(prop => {
+            if (prop.type !== "Property") return false;
+            const value = prop.value.type === "AssignmentPattern" ? prop.value.left : prop.value;
+            return value.type === "Identifier" && value.name === node.name;
+          });
         }
         case "MemberExpression": {
           const obj = node.object;
           // Direct process.env.FOO or process.env["FOO"]
           if (isProcessEnv(obj)) {
             return true;
+          }
+          if (resolveAlias && obj.type === "Identifier") {
+            const def = constDefinition(obj);
+            if (def?.node.id.type === "Identifier" && def.node.init && isProcessEnv(def.node.init)) return true;
           }
           // Recurse into the object to handle deeper chains
           return containsEnvAccess(obj, resolveAlias);
@@ -166,6 +179,24 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
         trackParse(target, value.right);
         return;
       }
+      if (
+        value.type === "CallExpression" &&
+        value.callee.type === "MemberExpression" &&
+        !value.callee.computed &&
+        value.callee.object.type === "Identifier" &&
+        value.callee.object.name === "Math" &&
+        !findVariable(value.callee.object)?.defs.length &&
+        value.callee.property.type === "Identifier"
+      ) {
+        const method = value.callee.property.name;
+        if (["min", "max", "floor", "round", "ceil", "trunc"].includes(method)) {
+          const args = method === "min" || method === "max" ? value.arguments : value.arguments.slice(0, 1);
+          for (const arg of args) {
+            if (arg.type !== "SpreadElement") trackParse(target, arg);
+          }
+          return;
+        }
+      }
       if ((value.type === "CallExpression" && isNumericParseCallFromEnv(value)) || (value.type === "UnaryExpression" && value.operator === "+" && containsEnvAccess(value.argument))) {
         unvalidated.push({ name: target.name, binding: findVariable(target) ?? target.name, node: value });
       }
@@ -174,6 +205,10 @@ export const requireNanCheckAfterEnvNumericParseRule = createRule({
     function markValidationArgument(expr: TSESTree.Node): void {
       if (expr.type === "Identifier") {
         validated.add(findVariable(expr) ?? expr.name);
+      } else if (expr.type === "TSAsExpression" || expr.type === "TSNonNullExpression") {
+        markValidationArgument(expr.expression);
+      } else if (expr.type === "UnaryExpression" && expr.operator === "+") {
+        markValidationArgument(expr.argument);
       } else if (expr.type === "CallExpression" && expr.callee.type === "Identifier" && expr.callee.name === "Number" && !findVariable(expr.callee)?.defs.length && expr.arguments.length === 1) {
         markValidationArgument(expr.arguments[0]);
       }

@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"maps"
@@ -70,9 +71,14 @@ func (acc *importAccumulator) extractImportFields(content []byte, item importQue
 
 func validateImportedRouting(fm map[string]any, fullPath string) error {
 	// Markdown outside the workflows directory permits unknown fields. Dropping a
-	// removed learning opt-out could inadvertently enable a repository default.
+	// removed learning opt-out could inadvertently enable a repository default, and
+	// merging a retired cost-speed import into a goal: cost workflow would silently
+	// lose the rejected goal.
 	if _, removed := fm["adaptive-routing"]; removed {
 		return errors.New("adaptive-routing is no longer supported; set learning under model-routing instead")
+	}
+	if err := validateRemovedModelRoutingCostSpeed(fm); err != nil {
+		return err
 	}
 	if routing, ok := fm["model-routing"]; ok {
 		return ValidateIncludedFileFrontmatterWithSchemaAndLocation(map[string]any{"model-routing": routing}, fullPath)
@@ -107,7 +113,8 @@ func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueu
 	if err := acc.collectInlineSubAgentWarnings(item.importPath, item.sectionName, rawContent, wasSubstituted, origParsed, origParseErr); err != nil {
 		return nil, nil, err
 	}
-	toolsContent, err := acc.extractToolsContent(rawContent, item, visited, wasSubstituted || documentationRemoved)
+	referencesResolved := len(item.content) > 0 && !bytes.Equal(content, item.content)
+	toolsContent, err := acc.extractToolsContent(rawContent, item, visited, wasSubstituted || documentationRemoved || referencesResolved)
 	if err != nil {
 		return nil, nil, err
 	}

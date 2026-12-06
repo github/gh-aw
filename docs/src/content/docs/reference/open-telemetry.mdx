@@ -84,6 +84,22 @@ https://<logs-dce-domain>/datacollectionRules/<dcr-immutable-id>/streams/Microso
 
 The exporter retains a complete `/v1/traces` path, including query parameters. For base endpoints, it appends `/v1/traces`. Set `AZURE_MONITOR_OTLP_AUTHORIZATION` to the complete `Bearer <access-token>` header value for a Microsoft Entra identity authorized to write to the DCR (typically **Monitoring Metrics Publisher**). Provision and refresh that token outside this helper; protobuf encoding does not provide Azure authentication or make an Application Insights connection string an OTLP endpoint.
 
+For Azure Monitor metrics, use a separate metrics endpoint for the `Microsoft-OTLP-Metrics` stream:
+
+```yaml wrap
+env:
+  OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+observability:
+  otlp:
+    endpoint:
+      url: https://<logs-dce-domain>/datacollectionRules/<dcr-immutable-id>/streams/Microsoft-OTLP-Traces/otlp/v1/traces
+      headers:
+        Authorization: ${{ secrets.AZURE_MONITOR_OTLP_AUTHORIZATION }}
+      metrics-url: https://<name>.metrics.ingest.monitor.azure.com/datacollectionRules/<dcr-immutable-id>/streams/Microsoft-OTLP-Metrics/otlp/v1/metrics
+```
+
+The separate metrics endpoint is preferred for Azure Monitor. With the backward-compatible string `endpoint` form, set top-level `metrics-endpoint` instead. Metrics without a separate endpoint continue to use the configured trace endpoints.
+
 When compact session logs are enabled, the exporter selects the independent `Microsoft-OTLP-Logs` stream for the same DCE and DCR, preserving query parameters:
 
 ```text wrap
@@ -186,6 +202,35 @@ observability:
       audience: ${{ vars.GCP_WIF_PROVIDER }}
       service-account: ${{ vars.GCP_SA_EMAIL }}
 ```
+
+### Azure Workload Identity Federation
+
+Azure Monitor OTLP export can exchange a GitHub Actions OIDC token for a Microsoft Entra access token. Configure `provider: azure`, the Entra tenant and application client IDs, and the cloud:
+
+```yaml wrap
+env:
+  OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+observability:
+  otlp:
+    endpoint:
+      url: https://<ingest-name>.ingest.monitor.azure.com/datacollectionRules/<dcr-id>/streams/Microsoft-OTLP-Traces/otlp/v1/traces
+      metrics-url: https://<name>.metrics.ingest.monitor.azure.com/datacollectionRules/<dcr-id>/streams/Microsoft-OTLP-Metrics/otlp/v1/metrics
+    workload-identity:
+      provider: azure
+      azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+      azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+      azure-cloud: public
+```
+
+`azure-tenant-id` and `azure-client-id` are required UUIDs. Literal values are checked at compile time; `${{ }}` expressions are checked at runtime. gh-aw uses the pinned Azure Monitor scope for the selected cloud: `https://monitor.azure.com/.default` (Public), `https://monitor.azure.us/.default` (US Government), or `https://monitor.azure.cn/.default` (China). `azure-cloud` accepts `public`, `usgovernment`, or `china` and defaults to `public`. `audience` is optional and defaults to `api://AzureADTokenExchange`.
+
+The configured trace and metrics endpoints must use HTTPS hosts in the selected Azure Monitor ingestion domain; HTTP loopback collectors are permitted for local testing. A separate `metrics-url` is recommended so traces and metrics use the correct Azure Monitor stream. The workload identity principal must be federated for the GitHub Actions repository and authorized to publish OTLP telemetry to the DCR. Static OTLP headers remain supported. When no `Authorization` header is configured, gh-aw adds the exchanged identity token as an authorization bearer header; an existing `Authorization` header is preserved.
+
+The in-process exporter does not follow redirects for bearer-authenticated requests. Configure the final ingestion URL directly.
+
+:::caution[Token lifetime]
+Each job exchanges the token once, before setup, and does not refresh it. Entra access tokens typically last 60–90 minutes. If a job runs longer, later exports, including the final conclusion span, logs, and metrics, fail with HTTP 401 and are dropped with a warning; the job itself still succeeds. Keep `timeout-minutes` below the token lifetime or expect truncated telemetry for longer runs.
+:::
 
 ## Read telemetry through MCP
 
@@ -447,7 +492,11 @@ env:
   GH_AW_OTEL_METRICS: "false"
 ```
 
-The compiler injects `${{ vars.GH_AW_OTEL_METRICS || 'true' }}` unless the workflow defines `GH_AW_OTEL_METRICS` itself. To manage the Actions variable by repository, organization, or enterprise scope, use `gh aw env get` and `gh aw env update` with `default_otel_metrics: false`; deleting the variable restores the default-on behavior. Only the literal value `true` enables metrics. When enabled, metrics are sent to `/v1/metrics` as OTLP/HTTP JSON by default, or as protobuf when `OTEL_EXPORTER_OTLP_METRICS_PROTOCOL` or `OTEL_EXPORTER_OTLP_PROTOCOL` selects `http/protobuf` (see [Protobuf encoding](#protobuf-encoding-and-azure-monitor)), using the configured OTLP endpoints and their per-endpoint headers, and are mirrored to `/tmp/gh-aw/otel-metrics.jsonl` before export. The unified artifact includes the metrics mirror only when the effective runtime value is `true`. It contains metrics recorded in the agent job before artifact upload, including that job's built-in metrics; built-in metrics from other jobs are exported at post-job time and are not included in an artifact.
+The compiler injects `${{ vars.GH_AW_OTEL_METRICS || 'true' }}` unless the workflow defines `GH_AW_OTEL_METRICS` itself. To manage the Actions variable by repository, organization, or enterprise scope, use `gh aw env get` and `gh aw env update` with `default_otel_metrics: false`; deleting the variable restores the default-on behavior. Only the literal value `true` enables metrics.
+
+When enabled, metrics are sent to `/v1/metrics` as OTLP/HTTP JSON by default, or as protobuf when `OTEL_EXPORTER_OTLP_METRICS_PROTOCOL` or `OTEL_EXPORTER_OTLP_PROTOCOL` selects `http/protobuf` (see [Protobuf encoding](#protobuf-encoding-and-azure-monitor)). Set top-level `metrics-endpoint` with the backward-compatible string `endpoint` form, or `metrics-url` on an object or array endpoint entry. Specify the complete metrics URL, including its path; gh-aw sends to it unchanged. When no separate metrics endpoint is configured, metrics use all configured OTLP endpoints and their per-endpoint headers. Metrics are mirrored to `/tmp/gh-aw/otel-metrics.jsonl` before export. The unified artifact includes the metrics mirror only when the effective runtime value is `true`. It contains metrics recorded in the agent job before artifact upload, including that job's built-in metrics; built-in metrics from other jobs are exported at post-job time and are not included in an artifact.
+
+The separate metrics endpoint is honored by gh-aw's in-process JavaScript metrics exporter. Child engines and the MCP gateway retain their own exporter configuration and do not honor this separate metrics endpoint setting.
 
 The GenAI input counter includes cache-read and cache-write tokens exactly once when the source's cache semantics are known. Data points include `gen_ai.operation.name`, `gen_ai.provider.name`, and `gen_ai.token.modality` (`unknown` when modality is unavailable); zero or unavailable token values are omitted. `gen_ai.invoke_agent.duration` identifies the in-process agent invocation.
 

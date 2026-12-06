@@ -23,7 +23,7 @@ See [syntax.md](syntax.md) for the schema index and [syntax-engine.md](syntax-en
   - Example: `metadata: { team: "platform", priority: "high" }`
 - **`github-token:`** - GitHub token override (must use `${{ secrets.* }}` syntax). Not a top-level field: set it under `on:` (trigger checks), `tools.github`, or `safe-outputs`.
 - **`on.roles:`** - Repository access roles that can trigger workflow (array or `"all"`). Default `[admin, maintainer, write]`; available roles: `admin`, `maintainer`, `maintain`, `write`, `triage`, `read`, `all`.
-- **`on.bots:`** - Bot identifiers allowed to trigger workflow regardless of role permissions (array; e.g. `[dependabot[bot], renovate[bot], github-actions[bot]]`). The bot must be active (installed) on the repository to trigger.
+- **`on.bots:`** - Bot identifiers allowed to trigger workflow regardless of role permissions (array; e.g. `[dependabot[bot], renovate[bot], github-actions[bot]]`). Only GitHub accounts of type `Bot` match; human accounts, even with listed logins, must pass `on.roles:`. The bot must also be active (installed) on the repository.
 - **`strict:`** - Enable enhanced validation for production workflows (boolean, defaults to `true`; strongly recommended)
   - Prefer `strict: true`; `strict: false` is dangerous, should be extremely rare, and must be carefully security reviewed before use
 - **`model:`** - Default LLM model for the agentic engine (string). A nested `engine.model` takes precedence for that engine instance. Accepts full model IDs (e.g. `claude-3-5-sonnet-20241022`, `gpt-5.4`), aliases (e.g. `small`, `large`), and the router values `router`, `router/economy`, `router/balanced`, and `router/robust` (gh-aw per-task model routing; see [syntax-engine.md](syntax-engine.md) for requirements and details). **Unless the task needs a specific model, use `model: router` or a `router/` level.** Eligible workflows with no model already route the same way; see the [default routing eligibility rules](https://github.github.com/gh-aw/reference/model-routing/#default-routing-for-workflows-without-a-model).
@@ -169,7 +169,7 @@ See [syntax.md](syntax.md) for the schema index and [syntax-engine.md](syntax-en
       - Preferred: provide GitHub App credentials (`app-id`/`client-id` + `private-key`) to mint a token with `actions/create-github-app-token` before `actions/setup`.
       - OIDC mode is used when `github-app` is configured without credentials (`app-id`/`client-id` + `private-key`).
       - OIDC mode requires `permissions.id-token: write` on the workflow/job.
-    - `workload-identity:` - Exchange a GitHub Actions OIDC token for a cloud access token before OTLP export. Only `provider: google` is currently supported; requires `audience:` (Google Workload Identity Provider resource name) and accepts optional `service-account:` to impersonate after STS token exchange.
+    - `workload-identity:` - Exchange a GitHub Actions OIDC token for a cloud access token before OTLP export. `provider: google` requires `audience:` (Google Workload Identity Provider resource name) and accepts optional `service-account:` to impersonate after STS token exchange. `provider: azure` requires `azure-tenant-id:` and `azure-client-id:`; optional `azure-cloud:` selects `public` (default), `usgovernment`, or `china`. See the [OpenTelemetry reference](https://github.github.com/gh-aw/reference/open-telemetry/#azure-workload-identity-federation) for Azure Monitor endpoint and federation requirements.
     - `headers:` - Map of HTTP header names to values (e.g. `Authorization: ${{ secrets.OTLP_AUTH }}`) for the string `endpoint:` form; object/array endpoints carry their own `headers:`. Injected as `OTEL_EXPORTER_OTLP_HEADERS`. The comma-separated `key=value` string form is deprecated.
     - `if-missing:` - `error` (default), `warn`, or `ignore` when endpoint/header values resolve empty at runtime (affects MCP gateway OTLP setup only).
     - `attributes:` - Optional map of custom span attributes; values are static strings or `{{ <span-attribute> }}` templates. Exported to backends and masked in runner logs.
@@ -309,6 +309,20 @@ See [syntax.md](syntax.md) for the schema index and [syntax-engine.md](syntax-en
   - **`sandbox.agent.runtime`** (string) selects the sandbox security and topology profile: `docker` (default: rootless AWF with network isolation), `docker-sudo-iptables` (privileged AWF with legacy iptables networking and host/service access), or `cloud-hypervisor` (preview KVM runtime). Omitting the field is equivalent to `docker`. Cloud Hypervisor is incompatible with `runner.topology: arc-dind`.
   - **`sandbox.agent.allow-host-ports`** (array of integers) additional host TCP ports the agent may connect to. Requires `runtime: docker-sudo-iptables`. Ports published by `services:` are reached via `--allow-host-service-ports` instead; use this only for host daemons not declared there. There is no `sandbox.agent.legacy-security` field — that mode was replaced by `runtime: docker-sudo-iptables`.
   - **Strict mode**: `sandbox.agent` blocks without an explicit `id: awf` are rejected in strict mode. Any non-nil, non-disabled agent config without `id`/`type` defaults to AWF at runtime.
+
+- **Step-level `network:` / `sandbox:` (experimental)** - Put either field on a `run:` step to execute that script in AWF. Supported locations are `pre-steps:`, `steps:`, `pre-agent-steps:`, `post-steps:`, and custom-job `pre-steps:` / `steps:`. For example:
+
+  ```yaml
+  steps:
+    - run: npm ci
+      network:
+        allowed: [node]
+    - run: npm test
+      network:
+        allowed: [] # No network access
+  ```
+
+  Step-level `network:` does not inherit the top-level policy. If only `sandbox:` is set, the step gets the default ecosystem network policy. Sandboxed steps require AWF v0.29.15 or newer and a Linux runner without ARC/DinD; they must run sequentially, cannot use `background:` or a `parallel:` group, and cannot be `uses:` steps. Unsupported step sections fail compilation. See [sandboxed run steps](../../docs/src/content/docs/reference/steps-jobs.md#sandboxed-run-steps-experimental) for options and limitations.
 
 - **`enclaves:`** - AWF-owned private-repository executors exposed only through the compiler-launched MCP gateway (array). See [enclaves.md](enclaves.md) for the full schema and usage.
 

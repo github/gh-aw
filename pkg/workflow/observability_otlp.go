@@ -226,10 +226,16 @@ func getOTLPWorkloadIdentity(config *FrontmatterConfig, frontmatter map[string]a
 	provider, _ := workloadIdentity["provider"].(string)
 	audience, _ := workloadIdentity["audience"].(string)
 	serviceAccount, _ := workloadIdentity["service-account"].(string)
+	tenantID, _ := workloadIdentity["azure-tenant-id"].(string)
+	clientID, _ := workloadIdentity["azure-client-id"].(string)
+	cloud, _ := workloadIdentity["azure-cloud"].(string)
 	return &OTLPWorkloadIdentityConfig{
 		Provider:       provider,
 		Audience:       audience,
 		ServiceAccount: serviceAccount,
+		AzureTenantID:  tenantID,
+		AzureClientID:  clientID,
+		AzureCloud:     cloud,
 	}
 }
 
@@ -457,8 +463,24 @@ func generateOTLPAttributesMaskStep() string {
 // environment variable as a JSON array.  Each entry carries the endpoint URL and
 // its optional normalized (comma-separated key=value) headers string.
 type otlpEndpointEntry struct {
-	URL     string `json:"url"`
-	Headers string `json:"headers,omitempty"`
+	URL                  string `json:"url"`
+	Headers              string `json:"headers,omitempty"`
+	MetricsURL           string `json:"metrics_url,omitempty"`
+	MetricsURLConfigured bool   `json:"-"`
+	MetricsHeaders       string `json:"metrics_headers,omitempty"`
+}
+
+func (entry otlpEndpointEntry) MarshalJSON() ([]byte, error) {
+	var metricsURL *string
+	if entry.MetricsURLConfigured || entry.MetricsURL != "" {
+		metricsURL = &entry.MetricsURL
+	}
+	return json.Marshal(struct {
+		URL            string  `json:"url"`
+		Headers        string  `json:"headers,omitempty"`
+		MetricsURL     *string `json:"metrics_url,omitempty"`
+		MetricsHeaders string  `json:"metrics_headers,omitempty"`
+	}{URL: entry.URL, Headers: entry.Headers, MetricsURL: metricsURL, MetricsHeaders: entry.MetricsHeaders})
 }
 
 // collectOTLPCustomAttributes reads the `observability.otlp.attributes` map from
@@ -615,7 +637,12 @@ func collectAllOTLPEndpoints(frontmatter map[string]any) []otlpEndpointEntry {
 		// Backward-compat string form: endpoint: "https://..."
 		if ep != "" {
 			headers := normalizeOTLPHeadersForEndpoint(topHeadersRaw, ep)
-			entries = append(entries, otlpEndpointEntry{URL: ep, Headers: headers})
+			metricsURL, metricsURLConfigured := otlpMap["metrics-endpoint"].(string)
+			metricsHeaders := ""
+			if metricsURL != "" {
+				metricsHeaders = normalizeOTLPHeadersForEndpoint(topHeadersRaw, metricsURL)
+			}
+			entries = append(entries, otlpEndpointEntry{URL: ep, Headers: headers, MetricsURL: metricsURL, MetricsURLConfigured: metricsURLConfigured, MetricsHeaders: metricsHeaders})
 		}
 	case map[string]any:
 		// Object form: endpoint: {url: "...", headers: {...}}
@@ -624,7 +651,12 @@ func collectAllOTLPEndpoints(frontmatter map[string]any) []otlpEndpointEntry {
 			if h, hasH := ep["headers"]; hasH {
 				headers = normalizeOTLPHeadersForEndpoint(h, url)
 			}
-			entries = append(entries, otlpEndpointEntry{URL: url, Headers: headers})
+			metricsURL, metricsURLConfigured := ep["metrics-url"].(string)
+			metricsHeaders := ""
+			if h, hasH := ep["headers"]; hasH && metricsURL != "" {
+				metricsHeaders = normalizeOTLPHeadersForEndpoint(h, metricsURL)
+			}
+			entries = append(entries, otlpEndpointEntry{URL: url, Headers: headers, MetricsURL: metricsURL, MetricsURLConfigured: metricsURLConfigured, MetricsHeaders: metricsHeaders})
 		}
 	case []any:
 		// Array form: endpoint: [{url: ..., headers: {...}}, ...]
@@ -641,7 +673,12 @@ func collectAllOTLPEndpoints(frontmatter map[string]any) []otlpEndpointEntry {
 			if h, hasH := itemMap["headers"]; hasH {
 				headers = normalizeOTLPHeadersForEndpoint(h, url)
 			}
-			entries = append(entries, otlpEndpointEntry{URL: url, Headers: headers})
+			metricsURL, metricsURLConfigured := itemMap["metrics-url"].(string)
+			metricsHeaders := ""
+			if h, hasH := itemMap["headers"]; hasH && metricsURL != "" {
+				metricsHeaders = normalizeOTLPHeadersForEndpoint(h, metricsURL)
+			}
+			entries = append(entries, otlpEndpointEntry{URL: url, Headers: headers, MetricsURL: metricsURL, MetricsURLConfigured: metricsURLConfigured, MetricsHeaders: metricsHeaders})
 		}
 	}
 
@@ -692,6 +729,9 @@ func extractRawOTLPEndpointMaps(obs map[string]any) []map[string]any {
 			entry := map[string]any{"url": ep}
 			if headersRaw != nil {
 				entry["headers"] = headersRaw
+			}
+			if metricsURL, ok := otlpMap["metrics-endpoint"].(string); ok {
+				entry["metrics-url"] = metricsURL
 			}
 			result = append(result, entry)
 		}
@@ -834,15 +874,27 @@ func allowOTLPEndpointDomains(workflowData *WorkflowData, entries []otlpEndpoint
 		workflowData.NetworkPermissions.Allowed = append(workflowData.NetworkPermissions.Allowed, domains...)
 	}
 
-	if workloadIdentity := getOTLPWorkloadIdentity(workflowData.ParsedFrontmatter, workflowData.RawFrontmatter); workloadIdentity != nil &&
-		strings.EqualFold(strings.TrimSpace(workloadIdentity.Provider), "google") {
-		allow("sts.googleapis.com", "iamcredentials.googleapis.com")
-		otlpLog.Print("Added Google workload identity hosts to network allowlist")
+	if workloadIdentity := getOTLPWorkloadIdentity(workflowData.ParsedFrontmatter, workflowData.RawFrontmatter); workloadIdentity != nil {
+		switch strings.ToLower(strings.TrimSpace(workloadIdentity.Provider)) {
+		case "google":
+			allow("sts.googleapis.com", "iamcredentials.googleapis.com")
+		case "azure":
+			if cloud, ok := otlpAzureClouds[otlpAzureCloud(workloadIdentity)]; ok {
+				allow(cloud.authority)
+			} else if otlpDeferred(workloadIdentity.AzureCloud) {
+				for _, cloud := range []string{"public", "usgovernment", "china"} {
+					allow(otlpAzureClouds[cloud].authority)
+				}
+			}
+		}
 	}
 	for _, e := range entries {
 		if domain := extractOTLPEndpointDomain(e.URL); domain != "" {
 			allow(domain)
 			otlpLog.Printf("Added OTLP domain to network allowlist: %s", domain)
+		}
+		if domain := extractOTLPEndpointDomain(e.MetricsURL); domain != "" {
+			allow(domain)
 		}
 	}
 }

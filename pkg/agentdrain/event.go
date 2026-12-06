@@ -1,7 +1,7 @@
 package agentdrain
 
 import (
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -26,7 +26,7 @@ func FlattenEvent(evt AgentEvent, excludeFields []string) string {
 	keys := sliceutil.FilterMapKeys(evt.Fields, func(k string, _ string) bool {
 		return !setutil.Contains(excluded, k)
 	})
-	sort.Strings(keys)
+	slices.Sort(keys)
 
 	parts := make([]string, 0, len(keys)+1)
 	if evt.Stage != "" {

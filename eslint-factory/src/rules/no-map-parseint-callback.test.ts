@@ -36,8 +36,25 @@ describe("no-map-parseint-callback", () => {
         `parts.map(v => parseInt(v, 10));`,
         `parts.map(parseFloat);`,
         `function f(parseInt) { return a.map(parseInt); }`,
+        `function f(Number) { return a.map(Number.parseInt); }`,
+        `function f(parseInt) { return a.flatMap(parseInt); }`,
+        `function f(parseInt) { return Array.from(a, parseInt); }`,
+        `function f(self) { return a.map(self?.parseInt); }`,
+        `function f(Number, globalThis, window, self) { a.map(Number.parseInt); a.flatMap(globalThis.parseInt); a.map(window.parseInt); a.map(self.parseInt); }`,
+        `function f(Number, global) { a.map(Number["parseInt"]); a.map(global.parseInt); }`,
+        `function f(Array) { return Array.from(a, parseInt); }`,
+        `const Array = { from(value, mapper) { return mapper(value); } }; Array.from(a, parseInt);`,
+        `Array.from(a);`,
+        `Array.from(a, Number);`,
+        `Array.from(a, v => parseInt(v, 10));`,
+        `Array.from(...args, parseInt);`,
+        `other.from(a, parseInt);`,
+        `a[method](parseInt);`,
+        "a[`m${method}`](parseInt);",
+        "Array[`fr${suffix}`](a, parseInt);",
+        "a.map(window[`parse${suffix}`]);",
+        "function f(Array, window) { Array[`from`](a, parseInt); a[`map`](window[`parseInt`]); }",
         { code: `import { parseInt } from "x"; a.map(parseInt);`, languageOptions: { sourceType: "module" } },
-        `a.forEach(parseInt);`,
       ],
       invalid: [
         {
@@ -67,6 +84,37 @@ describe("no-map-parseint-callback", () => {
             },
           ],
         },
+        ...[
+          [`parts.flatMap(parseInt);`, `parts.flatMap(value => parseInt(value, 10));`],
+          [`a.forEach(parseInt);`, `a.forEach(value => parseInt(value, 10));`],
+          [`Array.from(parts, parseInt);`, `Array.from(parts, value => parseInt(value, 10));`],
+          [`Array.from(parts, Number.parseInt);`, `Array.from(parts, value => Number.parseInt(value, 10));`],
+          [`Array.from(parts, Number.parseInt, thisArg);`, `Array.from(parts, value => Number.parseInt(value, 10), thisArg);`],
+          [`Array["from"](parts, globalThis.parseInt);`, `Array["from"](parts, value => globalThis.parseInt(value, 10));`],
+          [`parts.map(globalThis.parseInt);`, `parts.map(value => globalThis.parseInt(value, 10));`],
+          [`parts.map(global.parseInt);`, `parts.map(value => global.parseInt(value, 10));`],
+          [`parts.map(Number["parseInt"]);`, `parts.map(value => Number["parseInt"](value, 10));`],
+          [`parts.map(window.parseInt);`, `parts.map(value => window.parseInt(value, 10));`],
+          [`parts.map(self.parseInt);`, `parts.map(value => self.parseInt(value, 10));`],
+          [`parts.map(Number?.parseInt);`, `parts.map(value => Number?.parseInt(value, 10));`],
+          [`parts.map(globalThis?.parseInt);`, `parts.map(value => globalThis?.parseInt(value, 10));`],
+          [`parts.map(window?.parseInt);`, `parts.map(value => window?.parseInt(value, 10));`],
+          [`parts.map(self?.parseInt);`, `parts.map(value => self?.parseInt(value, 10));`],
+          [`parts.flatMap(self["parseInt"]);`, `parts.flatMap(value => self["parseInt"](value, 10));`],
+          [`Array.from(parts, self.parseInt);`, `Array.from(parts, value => self.parseInt(value, 10));`],
+          [`parts["map"](parseInt);`, `parts["map"](value => parseInt(value, 10));`],
+          [`parts.map?.(parseInt);`, `parts.map?.(value => parseInt(value, 10));`],
+          [`parts?.["map"]?.(self.parseInt);`, `parts?.["map"]?.(value => self.parseInt(value, 10));`],
+          [`parts["flatMap"](Number["parseInt"], thisArg);`, `parts["flatMap"](value => Number["parseInt"](value, 10), thisArg);`],
+          ["parts[`map`](parseInt);", "parts[`map`](value => parseInt(value, 10));"],
+          ["parts[`flatMap`](Number[`parseInt`], thisArg);", "parts[`flatMap`](value => Number[`parseInt`](value, 10), thisArg);"],
+          ["Array[`from`](parts, globalThis[`parseInt`], thisArg);", "Array[`from`](parts, value => globalThis[`parseInt`](value, 10), thisArg);"],
+          ["parts.map(window[`parseInt`]);", "parts.map(value => window[`parseInt`](value, 10));"],
+          ["parts[`m\\u0061p`](parseInt);", "parts[`m\\u0061p`](value => parseInt(value, 10));"],
+        ].map(([code, output]) => ({
+          code,
+          errors: [{ messageId: "noMapParseInt" as const, suggestions: [{ messageId: "wrapWithExplicitRadix" as const, output }] }],
+        })),
         {
           code: `a.map(parseInt, thisArg);`,
           errors: [
@@ -81,7 +129,26 @@ describe("no-map-parseint-callback", () => {
           errors: [
             {
               messageId: "noMapParseInt",
-              suggestions: [{ messageId: "wrapWithExplicitRadix", output: `const value = 42; a.map(value => parseInt(value, 10));` }],
+              suggestions: [{ messageId: "wrapWithExplicitRadix", output: `const value = 42; a.map(value1 => parseInt(value1, 10));` }],
+            },
+          ],
+        },
+        {
+          code: `const value = 42; function f(value1) { let value2; return a.map?.(global.parseInt); }`,
+          errors: [
+            {
+              messageId: "noMapParseInt",
+              suggestions: [{ messageId: "wrapWithExplicitRadix", output: `const value = 42; function f(value1) { let value2; return a.map?.(value3 => global.parseInt(value3, 10)); }` }],
+            },
+          ],
+        },
+        {
+          code: `a.map(parseInt);`,
+          languageOptions: { globals: { value: "readonly" } },
+          errors: [
+            {
+              messageId: "noMapParseInt",
+              suggestions: [{ messageId: "wrapWithExplicitRadix", output: `a.map(value1 => parseInt(value1, 10));` }],
             },
           ],
         },
@@ -95,6 +162,35 @@ describe("no-map-parseint-callback", () => {
           ],
         },
       ],
+    });
+  });
+
+  it("flags predicate and forEach callbacks because they pass the index as radix, but skips reducers with different argument order", () => {
+    const methods = ["filter", "some", "every", "find", "findIndex", "forEach"];
+    ruleTester.run("no-map-parseint-callback", noMapParseIntCallbackRule, {
+      valid: [
+        `a.reduce(parseInt);`,
+        `a.reduceRight(Number.parseInt);`,
+        ...methods.flatMap(method => [`a.${method}(value => parseInt(value, 10));`, `function f(parseInt) { a.${method}(parseInt); }`, `function f(Number) { a.${method}(Number.parseInt); }`, `a.${method}();`]),
+      ],
+      invalid: methods.flatMap(method =>
+        ["parseInt", "Number.parseInt"].flatMap(callback =>
+          [`.${method}`, `["${method}"]`, `?.${method}`].map(access => ({
+            code: `a${access}(${callback}, thisArg);`,
+            errors: [
+              {
+                messageId: "noMapParseInt" as const,
+                suggestions: [
+                  {
+                    messageId: "wrapWithExplicitRadix" as const,
+                    output: `a${access}(value => ${callback}(value, 10), thisArg);`,
+                  },
+                ],
+              },
+            ],
+          }))
+        )
+      ),
     });
   });
 

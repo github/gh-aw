@@ -38,6 +38,14 @@ head:
           },
           {
             "@type": "Question",
+            "name": "Can I use Copilot Fusion in agentic workflows?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Agentic workflows use Copilot's bring-your-own-key (BYOK) routes, which do not support Copilot Fusion. Use model routing, designed for automation, to select a model for each workflow run."
+            }
+          },
+          {
+            "@type": "Question",
             "name": "Can I run Claude Code on a schedule in GitHub Actions using gh-aw?",
             "acceptedAnswer": {
               "@type": "Answer",
@@ -109,6 +117,10 @@ It runs on top of GitHub Actions. `gh aw compile` turns the Markdown into a `.lo
 ### Which AI engine should I use?
 
 GitHub Copilot is the default. Claude Code supports fine-grained turn control (`max-turns`). Codex and Gemini use their provider models, and Pi can route to multiple providers but has additional proxy requirements. Credentials are covered in [Who pays for the use of AI?](#who-pays-for-the-use-of-ai). Compare [AI engines](/gh-aw/reference/engines/) before selecting one.
+
+### Can I use Copilot Fusion in agentic workflows?
+
+No. Agentic workflows use Copilot's bring-your-own-key (BYOK) routes, which do not support Copilot Fusion. Instead, use [model routing](/gh-aw/reference/model-routing/), which selects a model for each workflow run and is designed for automation.
 
 ### Can I run Claude Code on a schedule in GitHub Actions using gh-aw?
 
@@ -381,6 +393,20 @@ steps:
 Artifact downloads do not preserve executable permissions, so the final step restores them for the binary. Top-level `cache:` runs in the agent job, so a custom setup job needs its own cache configuration if it also requires persistent caching. See [importing top-level jobs](/gh-aw/reference/imports/#importing-top-level-jobs) for dependency ordering and artifact handoffs.
 
 ## Guardrails
+
+### How do I disable the built-in XPIA prompt?
+
+The cross-prompt injection attack (XPIA) prompt is included by default. To disable it, set the feature flag in the workflow's frontmatter and recompile with `gh aw compile`:
+
+```aw wrap
+---
+strict: false
+features:
+  disable-xpia-prompt: true
+---
+```
+
+Disabling the prompt removes a protection against prompt injection, and disabling strict mode also relaxes other security validation. Strict mode does not permit this flag; a repository can enforce strict mode for all workflows. Workflows compiled with `strict: false` cannot run in public repositories. See [Strict Mode](/gh-aw/reference/frontmatter/#strict-mode-strict).
 
 ### Can assigned build and test commands use toolchain caches and configured nonsecret values?
 
@@ -703,7 +729,7 @@ One workflow is simpler to maintain; multiple workflows give better separation o
 
 Both work: AI-assisted authoring gives guidance, and manual editing gives full control.
 
-GitHub Copilot users can run `gh aw init` and then use `agentic-workflows create` in Copilot Chat on github.com or the GitHub mobile app. Claude Code and other CLI agent users can run `gh aw init --engine claude` to skip Copilot-specific files, then use the `create.md` prompt directly:
+Run `gh aw init`, then ask your coding agent to use the [`agentic-workflows` skill](/gh-aw/reference/custom-agent-for-aw/) to create a workflow. If you can't load repository skills, share the standalone `create.md` prompt instead:
 
 ```text wrap
 Create a workflow for GitHub Agentic Workflows using https://raw.githubusercontent.com/github/gh-aw/main/create.md

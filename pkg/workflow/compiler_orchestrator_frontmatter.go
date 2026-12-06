@@ -154,7 +154,7 @@ func (c *Compiler) readAndParseFrontmatter(markdownPath string) (string, []byte,
 
 	// Parse frontmatter and markdown
 	orchestratorFrontmatterLog.Printf("Parsing frontmatter from file: %s", cleanPath)
-	document, err := aw.Parse(contentString)
+	document, err := aw.Parse(contentString, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.getSharedImportCache()))
 	if err != nil {
 		orchestratorFrontmatterLog.Printf("Frontmatter extraction failed: %v", err)
 		return "", nil, "", nil, nil, c.createFrontmatterError(cleanPath, contentString, err, 2)

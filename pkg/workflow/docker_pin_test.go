@@ -166,6 +166,18 @@ func TestCollectDockerImages_StoresInWorkflowData(t *testing.T) {
 	assert.Len(t, workflowData.DockerImagePins, len(workflowData.DockerImages), "pin count should match image count")
 }
 
+func TestCollectDockerImages_StructuralDiffAddsAnalysisImage(t *testing.T) {
+	workflowData := &WorkflowData{LSPStructuralDiffs: true}
+
+	images := collectDockerImages(map[string]any{}, workflowData, ActionModeRelease)
+
+	assert.Contains(t, images, isolatedLSPImage)
+	assert.Contains(t, workflowData.DockerImagePins, GHAWManifestContainer{
+		Image:       "node:24-bookworm-slim",
+		PinnedImage: isolatedLSPImage,
+	})
+}
+
 // TestCollectDockerImages_SandboxAgentImagesAndProjectMappings verifies that the
 // closed AWF manifest is authoritative while project container_pins continue to
 // transform non-AWF workflow containers.
@@ -501,7 +513,7 @@ func TestResolveMCPGatewayContainerImagePreservesDigest(t *testing.T) {
 	})
 	t.Run("default gateway reviewed digest", func(t *testing.T) {
 		image := string(constants.DefaultMCPGatewayContainer) + ":" + string(constants.DefaultMCPGatewayVersion)
-		assert.Equal(t, image+"@sha256:729e3f7660f5111f89141e4f1797b3a96020cbcd581978482fb072e78e69a343",
+		assert.Equal(t, image+"@sha256:1a3fc6f8813c7e4bb08709125b3255affb0b0d38958e1c99507396d01936f00b",
 			resolveMCPGatewayContainerImage(image, nil))
 	})
 	t.Run("mapped digest", func(t *testing.T) {

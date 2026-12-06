@@ -19,7 +19,6 @@ const (
 	bootstrapMCPConfigPath    = ".github/mcp.json"
 	bootstrapCopilotSetupPath = ".github/workflows/copilot-setup-steps.yml"
 	bootstrapAgenticSkillPath = ".github/skills/agentic-workflows/SKILL.md"
-	bootstrapAgenticAgentPath = ".github/agents/agentic-workflows.md"
 )
 
 func missingBootstrapInitMarkers(ctx context.Context, baseDir string, engineOverride string) ([]string, error) {
@@ -43,6 +42,22 @@ func missingBootstrapInitMarkers(ctx context.Context, baseDir string, engineOver
 
 func isBootstrapInitMarkerSatisfied(ctx context.Context, baseDir string, marker string) (bool, error) {
 	markerPath := filepath.Join(baseDir, filepath.FromSlash(marker))
+	if isLegacyDispatcherAgentPath(marker) {
+		root, err := os.OpenRoot(baseDir)
+		if err != nil {
+			return false, fmt.Errorf("failed to open repository for %s: %w", marker, err)
+		}
+		defer root.Close()
+		_, err = root.Lstat(filepath.FromSlash(marker))
+		if errors.Is(err, os.ErrNotExist) {
+			return true, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("failed to inspect %s: %w", marker, err)
+		}
+		return false, nil
+	}
+
 	info, err := os.Stat(markerPath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -102,16 +117,6 @@ func isBootstrapInitMarkerSatisfied(ctx context.Context, baseDir string, marker 
 			return false, fmt.Errorf("failed to inspect %s: %w", marker, err)
 		}
 		return strings.TrimSpace(string(content)) == strings.TrimSpace(expected), nil
-	case bootstrapAgenticAgentPath:
-		expected, err := buildAgenticWorkflowsAgentContent(baseDir)
-		if err != nil {
-			return false, fmt.Errorf("failed to inspect %s: %w", marker, err)
-		}
-		content, err := os.ReadFile(markerPath)
-		if err != nil {
-			return false, fmt.Errorf("failed to inspect %s: %w", marker, err)
-		}
-		return strings.TrimSpace(string(content)) == strings.TrimSpace(expected), nil
 	default:
 		return info.Size() > 0, nil
 	}
@@ -121,11 +126,12 @@ func expectedBootstrapInitMarkers(engineOverride string) []string {
 	markers := []string{
 		".gitattributes",
 		".vscode/settings.json",
+		bootstrapAgenticSkillPath,
+		legacyDispatcherAgentPath,
+		legacyDispatcherAgentVariantPath,
 	}
-	if engineOverride == "" || engineOverride == "copilot" {
+	if engineOverride == "copilot" {
 		markers = append(markers,
-			bootstrapAgenticSkillPath,
-			bootstrapAgenticAgentPath,
 			bootstrapMCPConfigPath,
 			bootstrapCopilotSetupPath,
 		)

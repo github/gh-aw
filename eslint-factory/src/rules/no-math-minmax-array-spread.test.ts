@@ -108,6 +108,33 @@ describe("no-math-minmax-array-spread", () => {
     });
   });
 
+  it("invalid: later loop and closure references can mutate bounded arrays before use", () => {
+    cjsRuleTester.run("no-math-minmax-array-spread", noMathMinMaxArraySpreadRule, {
+      valid: [
+        `const buf = [a, b]; Math.max(...buf); buf.push(...more);`,
+        `const buf = [a, b]; for (const x of runs) { Math.max(...buf); if (buf.length) log(x); }`,
+        `const buf = [a, b]; Math.max(...buf); function size() { return buf.length; }`,
+        `function run() { const buf = [a, b]; Math.max(...buf); buf.push(...more); }`,
+        `const buf = [a, b]; Math.max(...buf); for (const x of runs) { buf.push(...x.values); }`,
+        `for (const x of runs) { const buf = [a, b]; Math.max(...buf); buf.push(...x.values); }`,
+      ],
+      invalid: [
+        `const buf = [a, b]; for (const x of runs) { console.log(Math.max(...buf)); buf.push(...x.values); }`,
+        `for (const buf = [a, b]; running;) { Math.max(...buf); buf.push(...more); }`,
+        `const buf = [a, b]; for (let i = 0; i < runs.length; i++) { Math.max(...buf); consume(buf); }`,
+        `const buf = [a, b]; for (const key in runs) { Math.max(...buf); buf.length = runs[key]; }`,
+        `const buf = [a, b]; while (running) { Math.max(...buf); buf[index] = value; }`,
+        `const buf = [a, b]; do { Math.max(...buf); buf.length++; } while (running);`,
+        `const buf = [a, b]; grow(); Math.max(...buf); function grow() { buf.push(...more); }`,
+        `function grow() { buf.push(...more); } const buf = [a, b]; grow(); Math.max(...buf);`,
+        `const buf = [a, b]; const grow = () => { buf.push(...more); }; grow(); Math.max(...buf);`,
+        `const buf = [a, b]; run(); function run() { grow(); Math.max(...buf); } function grow() { consume(buf); }`,
+        `const buf = [a, b]; Math.max(...buf); register(function () { buf.length = count; });`,
+        `function run() { const buf = [a, b]; grow(); Math.max(...buf); function grow() { buf.push(...more); } }`,
+      ].map(code => ({ code, errors: [{ messageId: "noMathMinMaxArraySpread" }] })),
+    });
+  });
+
   it("valid: a shadowed Math binding is ignored", () => {
     cjsRuleTester.run("no-math-minmax-array-spread", noMathMinMaxArraySpreadRule, {
       valid: [
@@ -201,7 +228,12 @@ const largest = Math.max(...values);`,
       invalid: [
         {
           code: `const smallest = Math.min(...values);`,
-          errors: [{ messageId: "noMathMinMaxArraySpread" }],
+          errors: [
+            {
+              message:
+                "Avoid Math.min(...values) — spreading an iterable of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `Array.from(values).reduce((a, b) => Math.min(a, b), Infinity)` instead — the `Infinity` initializer preserves the same result as `Math.min(...values)` on an empty iterable.",
+            },
+          ],
         },
         {
           code: `const largest = Math.max(...values);`,
@@ -222,6 +254,24 @@ const largest = Math.max(...values);`,
         {
           code: `const smallest = Math.min(...runs.map(run => run.duration).filter(Boolean));`,
           errors: [{ messageId: "noMathMinMaxArraySpread" }],
+        },
+        {
+          code: `Math.min(...map.values());`,
+          errors: [
+            {
+              message:
+                "Avoid Math.min(...map.values()) — spreading an iterable of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `Array.from(map.values()).reduce((a, b) => Math.min(a, b), Infinity)` instead — the `Infinity` initializer preserves the same result as `Math.min(...map.values())` on an empty iterable.",
+            },
+          ],
+        },
+        {
+          code: `Math.max(...generator());`,
+          errors: [
+            {
+              message:
+                "Avoid Math.max(...generator()) — spreading an iterable of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `Array.from(generator()).reduce((a, b) => Math.max(a, b), -Infinity)` instead — the `-Infinity` initializer preserves the same result as `Math.max(...generator())` on an empty iterable.",
+            },
+          ],
         },
         {
           code: `const largest = Math.max(...[...values]);`,
@@ -275,11 +325,11 @@ const largest = Math.max(...values);`,
       ],
       invalid: [
         {
-          code: `Math.max(...new Set(values));`,
+          code: `Math.max(...new Set(xs));`,
           errors: [
             {
               message:
-                "Avoid Math.max(...new Set(values)) — spreading an iterable of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `Array.from(new Set(values)).reduce((a, b) => Math.max(a, b), -Infinity)` instead — the `-Infinity` initializer preserves the same result as `Math.max(...new Set(values))` on an empty iterable.",
+                "Avoid Math.max(...new Set(xs)) — spreading an iterable of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `Array.from(new Set(xs)).reduce((a, b) => Math.max(a, b), -Infinity)` instead — the `-Infinity` initializer preserves the same result as `Math.max(...new Set(xs))` on an empty iterable.",
             },
           ],
         },

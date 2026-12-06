@@ -116,6 +116,20 @@ async function main() {
   // The agent-output artifact is also downloaded to /tmp/gh-aw/threat-detection/
   // The artifact contains /tmp/gh-aw/agent_output.json which becomes /tmp/gh-aw/threat-detection/agent_output.json
   const agentOutputPath = path.join(threatDetectionDir, AGENT_OUTPUT_FILENAME);
+  if (process.env.GH_AW_DETECTION_REQUIRE_AGENT_OUTPUT === "true") {
+    const { inspectAgentOutput } = require("./threat_artifacts.cjs");
+    const output = inspectAgentOutput(threatDetectionDir);
+    let valid = false;
+    try {
+      valid = output.status === "ok" && Array.isArray(JSON.parse(output.content)?.items);
+    } catch {
+      valid = false;
+    }
+    if (!valid) {
+      core.setFailed(`${ERR_VALIDATION}: Issue artifact publication requires readable, complete agent output within the detection input budget.`);
+      return;
+    }
+  }
   if (!checkFileExists(agentOutputPath, threatDetectionDir, "Agent output file", true, continueOnError)) {
     return;
   }

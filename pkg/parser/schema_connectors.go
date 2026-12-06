@@ -3,7 +3,7 @@ package parser
 import (
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 )
 
 // HasConnectorTriggers distinguishes a main workflow with connector triggers
@@ -36,7 +36,7 @@ func GetSafeOutputFieldKeys() ([]string, error) {
 	for field := range safeOutputMetaFields {
 		keys = append(keys, field)
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	return keys, nil
 }
 

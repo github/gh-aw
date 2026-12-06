@@ -58,7 +58,7 @@ func TestPrintCompilationSummaryWithFailedWorkflows(t *testing.T) {
 				"🟠 HIGH PRIORITY:",
 				"🟡 MEDIUM PRIORITY:",
 				"🔵 LOW PRIORITY:",
-				"💡 Recovery plan:",
+				"i Recovery plan:",
 				"Use a supported engine name in frontmatter",
 				"Either enable strict mode for the workflow or remove the unsupported network configuration.",
 			},

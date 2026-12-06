@@ -204,7 +204,7 @@ function parseAgyLog(content) {
           emit("agy.step_update", {});
         }
       } else if (body.step_type === "checkpoint") {
-        if (!usage) emit("session.checkpoint", {});
+        if (!usage) emit("agy.checkpoint", {});
       } else {
         emit("agy.step_update", {});
       }

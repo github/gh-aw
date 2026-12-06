@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"path"
 	"strconv"
 	"strings"
 )
@@ -277,9 +278,7 @@ func (cm *CheckoutManager) generateActivationCheckoutStep(repository, ref, token
 	}
 	if !fullCheckout {
 		sb.WriteString("          sparse-checkout: |\n")
-		sb.WriteString("            .github\n")
-		sb.WriteString("            .agents\n")
-		for _, p := range extraPaths {
+		for _, p := range pruneNestedSparseCheckoutPaths(append([]string{".github", ".agents"}, extraPaths...)) {
 			fmt.Fprintf(&sb, "            %s\n", p)
 		}
 		sb.WriteString("          sparse-checkout-cone-mode: true\n")
@@ -287,6 +286,36 @@ func (cm *CheckoutManager) generateActivationCheckoutStep(repository, ref, token
 	sb.WriteString("          fetch-depth: 1\n")
 
 	return []string{sb.String()}
+}
+
+func pruneNestedSparseCheckoutPaths(paths []string) []string {
+	cleaned := make([]string, len(paths))
+	for i, candidate := range paths {
+		cleaned[i] = path.Clean(candidate)
+	}
+
+	result := make([]string, 0, len(paths))
+	seen := make(map[string]struct{}, len(paths))
+	for i, candidate := range cleaned {
+		if _, exists := seen[candidate]; exists {
+			continue
+		}
+
+		covered := false
+		for j, parent := range cleaned {
+			if i != j && candidate != parent && strings.HasPrefix(candidate, parent+"/") {
+				covered = true
+				break
+			}
+		}
+		if covered {
+			continue
+		}
+
+		seen[candidate] = struct{}{}
+		result = append(result, paths[i])
+	}
+	return result
 }
 
 func (cm *CheckoutManager) generateConfigureGitCredentialsStepsForRoot(gitRemoteToken string, condition ConditionNode, rootRepo string) []string {

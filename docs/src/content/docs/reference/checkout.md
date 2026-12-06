@@ -391,6 +391,8 @@ Each `allowed-checkouts` entry requires a literal `owner/repository` and a non-e
 
 When a workflow in a central repository targets a different repository, `current: true` tells the agent which repository is its primary target. The agent uses it as the default for GitHub operations such as creating issues, opening PRs, and reading content, unless the prompt says otherwise. Without it, the agent defaults to the repository where the workflow runs.
 
+The primary target does not change which repository owns the triggering issue, discussion, or pull request. With runtime system prompts, checkout expressions are shown only when their values can be resolved during activation. Values available only in the agent job are not shown as verified checkout details.
+
 ```yaml wrap
 checkout:
   - repository: org/target-repo

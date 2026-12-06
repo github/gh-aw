@@ -67,13 +67,11 @@ func buildInitPRBody(opts InitOptions) string {
 	if opts.Skill {
 		body.WriteString("- Install the agentic-workflows dispatcher skill.\n")
 	}
+	body.WriteString("- Remove the legacy agentic-workflows custom agent if present.\n")
 	if opts.Engine != "" {
 		body.WriteString("- **Engine:** `" + markdownText(opts.Engine) + "`.\n")
 	}
 	if opts.Engine == "copilot" {
-		if opts.Agent {
-			body.WriteString("- Install the GitHub Copilot custom agent.\n")
-		}
 		if opts.MCP {
 			body.WriteString("- Configure the gh-aw MCP server and Copilot setup steps.\n")
 		}

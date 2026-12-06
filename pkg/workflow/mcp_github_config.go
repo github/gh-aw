@@ -460,11 +460,11 @@ func parseGitHubAllowedToolsAndLimits(allowedSetting any) ([]string, map[string]
 }
 
 // getGitHubGuardPolicies extracts guard policies from GitHub tool configuration.
-// It reads the flat allowed-repos/repos/min-integrity/blocked-users/trusted-users/approval-labels fields
+// It reads the flat allowed-repos/min-integrity/blocked-users/trusted-users/approval-labels fields
 // and wraps them for MCP gateway rendering.
 // When min-integrity is set but allowed-repos is not, repos defaults to "all" because the MCP
 // Gateway requires repos to be present in the allow-only policy.
-// Note: repos-only (without min-integrity) is rejected earlier by validateGitHubGuardPolicy,
+// Note: allowed-repos without min-integrity is rejected earlier by validateGitHubGuardPolicy,
 // so this function will never be called with repos but without min-integrity in practice.
 // When blocked-users, trusted-users, or approval-labels are set, their values are unioned with
 // the org/repo variable fallback expressions so that a centrally-configured variable extends the
@@ -477,11 +477,7 @@ func getGitHubGuardPolicies(githubTool map[string]any) map[string]any {
 	}
 	hasToolCallLimits := len(toolCallLimits) > 0
 
-	// Support both 'allowed-repos' (preferred) and deprecated 'repos'
-	repos, hasRepos := githubTool["allowed-repos"]
-	if !hasRepos {
-		repos, hasRepos = githubTool["repos"]
-	}
+	repos, hasRepos := githubGuardRepositoryScope(githubTool)
 	integrity, hasIntegrity := githubTool["min-integrity"]
 	if hasRepos || hasIntegrity || hasToolCallLimits {
 		policy := map[string]any{}

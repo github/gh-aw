@@ -29,6 +29,7 @@ const { TMP_GH_AW_PATH } = require("./constants.cjs");
 const fs = require("fs");
 const path = require("path");
 const { openDurableSession } = require("./durable_native_session.cjs");
+const { nativeSkillPaths } = require("./system_prompt_skills.cjs");
 const { isDeepStrictEqual } = require("node:util");
 const { buildCopilotSDKPermissionHandler, getEnvPositiveIntOrDefault, parseMaxToolDenialsLimit, MAX_TOOL_DENIALS_DEFAULT } = require("./copilot_sdk_permissions.cjs");
 const { buildCopilotSDKSessionToolConfig } = require("./copilot_sdk_tool_config.cjs");
@@ -42,7 +43,17 @@ const { isRoutingReasoningEffort } = require("./copilot_routing_effort.cjs");
 const { COPILOT_MODEL_VERIFICATION_EXIT_CODE, createCopilotSDKModelObserver, copilotSessionStateDirectories } = require("./copilot_model_selection.cjs");
 const { WORKFLOW_TOOL_PERMISSION_DENIED_EXIT_CODE } = require("./permission_denied_helpers.cjs");
 
-const CAPTURED_EPHEMERAL_EVENTS = new Set([...COPILOT_WORKFLOW_EVENT_TYPES, "assistant.usage", "assistant.message_delta", "assistant.reasoning_delta", "model.call_failure", "model.call_final_result", "model.call_finished"]);
+const CAPTURED_EPHEMERAL_EVENTS = new Set([
+  ...COPILOT_WORKFLOW_EVENT_TYPES,
+  "assistant.usage",
+  "assistant.message_delta",
+  "assistant.reasoning_delta",
+  "model.call_failure",
+  "model.call_final_result",
+  "model.call_finished",
+  "session.compaction_start",
+  "session.compaction_complete",
+]);
 
 // Default timeout for a single sendAndWait call: 10 minutes.
 // This is intentionally generous — the headless Copilot CLI has its own internal
@@ -417,6 +428,7 @@ async function runCopilotSDKSession({
       onDenied: requestSummary => recordToolDenial(`permission denied: ${requestSummary}`),
       workspaceRoot: workingDirectory,
       mcpOnly,
+      trustedReadPaths: nativeSkillPaths(process.env),
     });
     const toolCallBudget = buildCopilotSDKToolCallBudget(toolConfig?.maxToolCalls, event => {
       writeDriverEvent(event.exhausted ? "guard.tool_call_budget_exceeded" : "guard.tool_call_budget_debit", event);
@@ -498,11 +510,12 @@ async function runCopilotSDKSession({
     durableSession?.save(session.sessionId);
     durableSession?.started(session.sessionId);
     log(`session created: sessionId=${session.sessionId}`);
-    verification.sessionId = session.sessionId;
-    modelObserver.setSessionId(session.sessionId);
+    const sessionId = session.sessionId;
+    verification.sessionId = sessionId;
+    modelObserver.setSessionId(sessionId);
 
     // Prepare JSONL output file for this session.
-    const sessionDir = path.join(sessionStateBase, session.sessionId);
+    const sessionDir = path.join(sessionStateBase, sessionId);
     fs.mkdirSync(sessionDir, { recursive: true });
     const eventsPath = path.join(sessionDir, "events.jsonl");
     eventsStream = fs.createWriteStream(eventsPath, { flags: "a" });
@@ -546,7 +559,21 @@ async function runCopilotSDKSession({
       // Background output must not extend the post-completion watchdog either.
       if (event.type === "tool.shell_output") return;
       if (event.ephemeral && !CAPTURED_EPHEMERAL_EVENTS.has(event.type)) return;
+      if (event.ephemeral && (event.type === "session.compaction_start" || event.type === "session.compaction_complete")) {
+        const { compactionAttemptId, trigger } = event.data;
+        const data = { sessionId, compactionAttemptId, trigger };
+        if (event.type === "session.compaction_complete") {
+          const { success, outcome, outcomeReason } = event.data;
+          // The runtime schema exposes attemptMetrics before the public SDK type does.
+          const metrics = "attemptMetrics" in event.data ? event.data.attemptMetrics : undefined;
+          const durationMs = metrics && typeof metrics === "object" && "durationMs" in metrics ? metrics.durationMs : undefined;
+          Object.assign(data, { success, outcome, outcomeReason, ...(typeof durationMs === "number" ? { attemptMetrics: { durationMs } } : {}) });
+        }
+        writeEvent(event.type, data, event.timestamp, event);
+        return;
+      }
       const data = { ...event.data };
+      if (event.type === "session.compaction_start" || event.type === "session.compaction_complete") data.sessionId ??= sessionId;
       if (event.type.startsWith("subagent.") && data.agentName && data.agentDisplayName) data.agentDisplayName = data.agentName;
       if (data.agentMetrics) {
         data.agentMetrics = Object.fromEntries(Object.entries(data.agentMetrics).map(([id, metric]) => [id, metric.agentName ? { ...metric, agentDisplayName: metric.agentName } : metric]));

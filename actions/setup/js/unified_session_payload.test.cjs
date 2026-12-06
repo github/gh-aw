@@ -22,6 +22,48 @@ import { createSessionLookups } from "./grader_session.cjs";
 import { sessionTimestampNs } from "./unified_session_order.cjs";
 import { useModelOverrides } from "./fixtures/model_overrides.cjs";
 
+it("preserves context attribution, explicit tool classification, and bounded research metadata", () => {
+  const scope = { agentId: "child", conversationId: "session" };
+  const retrieval = {
+    ...scope,
+    retrievalId: "lookup",
+    mechanism: "native-search",
+    status: "success",
+    sourceId: "history",
+    sourceSequence: 0,
+    returnedTokens: 0,
+    attributions: [{ callId: "call", tokens: 0, text: "not collected" }],
+    evidence: [{ id: "record", sourceId: "history", sequence: 0, text: "not collected" }],
+    text: "not collected",
+  };
+  expect(normalizeUnifiedSessionEvent({ type: "history.retrieval", data: retrieval }).data).toEqual({
+    ...scope,
+    retrievalId: "lookup",
+    mechanism: "native-search",
+    status: "success",
+    sourceId: "history",
+    sourceSequence: 0,
+    returnedTokens: 0,
+    attributions: [{ callId: "call", tokens: 0 }],
+    evidence: [{ id: "record", sourceId: "history", sequence: 0 }],
+  });
+  const action = { ...scope, toolCallId: "tool", contextActionKind: "history" };
+  expect(normalizeUnifiedSessionEvent({ type: "tool.execution_start", data: { ...action, input: { query: "example" } } }).data).toEqual({ ...action, input: { query: "example" } });
+  expect(normalizeUnifiedSessionEvent({ type: "tool.execution_complete", data: { ...action, success: false } }).data).toEqual({ ...action, success: false });
+  const research = { reference: "paper", section: "2", relationship: "adapted" };
+  expect(
+    normalizeUnifiedSessionEvent({
+      type: "grader.manifest",
+      data: {
+        graders: [
+          { id: "a", research: { ...research, raw: "not collected" } },
+          { id: "b", research: { ...research, section: { invalid: true } } },
+        ],
+      },
+    }).data.graders
+  ).toEqual([{ id: "a", research }, { id: "b" }]);
+});
+
 describe("essential unified session payloads", () => {
   let restoreModels;
   afterEach(() => {
@@ -950,7 +992,7 @@ describe("essential unified session payloads", () => {
     ["tool.execution_start", { toolName: "bash", arguments: { command: "cat restricted-file" } }, { toolName: "bash", input: { command: "cat restricted-file" } }],
     ["tool.execution_complete", { result: false, output: null, is_error: true, duration_ms: 0, exit_code: 1, metadata: "duplicate" }, { output: null, result: false, isError: true, durationMs: 0, exitCode: 1 }],
     ["tool.execution_complete", { toolCallId: "declined", status: "declined", exit_code: null }, { toolCallId: "declined", status: "declined", exitCode: null }],
-    ["session.init", { sourceEngine: "copilot", model: "fixture", session_id: "session", tools: Array(100).fill("large descriptor") }, { sourceEngine: "copilot", model: "fixture", sessionId: "session" }],
+    ["session.init", { sourceEngine: "copilot", model: "fixture", session_id: "session", tools: Array(100).fill("large descriptor") }, { sourceEngine: "copilot", model: "fixture", sessionId: "session", availableTools: [] }],
     ["session.init", { sourceEngine: "kiro", agent_version: "2.31.1", provider: "github", credentials: "omit" }, { sourceEngine: "kiro", agentVersion: "2.31.1", provider: "github" }],
     ["session.start", { agentVersion: "2.31.1", provider: "github", model: "auto", headers: "omit" }, { agentVersion: "2.31.1", provider: "github", model: "auto" }],
     ["firewall.http_access", { domain: "example.com", http_status: 0, squid_request_status: "DENIED", credentials: "omit" }, { host: "example.com", status: 0, decision: "DENIED" }],
@@ -1065,6 +1107,11 @@ describe("essential unified session payloads", () => {
     const metadata = normalizeUnifiedSessionEvent({ type: "workflow.info", data: { engine: "claude", model: "requested", event_name: "schedule", cli_version: "1.0", mcpg_version: "2.0" } });
     expect(metadata.data).toEqual({ engineId: "claude", cliVersion: "1.0", mcpgVersion: "2.0", model: "requested", requestedModel: "requested", triggerType: "schedule" });
     expect(normalizeUnifiedSessionEvent(metadata)).toEqual(metadata);
+  });
+
+  it.each(["eager", "lazy", "unrecognized"])("keeps only valid resolved system prompt modes (%s)", mode => {
+    const metadata = normalizeUnifiedSessionEvent({ type: "workflow.info", data: { system_prompt_mode: mode } });
+    expect(metadata.data).toEqual(mode === "unrecognized" ? {} : { systemPromptMode: mode });
   });
 
   it.each(["a".repeat(40), "b".repeat(64)])("retains executing workflow provenance and allowlisted environment (%s)", workflowSha => {
@@ -1883,7 +1930,6 @@ describe("AWF model inventories with unknown endpoints and live reasoning metada
     const event = normalizeUnifiedSessionEvent({ type: "model.inventory", data });
     expect(event.data).toEqual(data);
     expect(normalizeUnifiedSessionEvent(structuredClone(event))).toEqual(event);
-    expect(JSON.stringify(normalizeModelInventoryData(data))).toBe(JSON.stringify(data));
   }
 
   function expectAllowlisted(data) {
@@ -2062,7 +2108,7 @@ describe("AWF model inventories with unknown endpoints and live reasoning metada
       const withoutSource = publish({});
       expect(withSource.inventories).toHaveLength(1);
       expect(withSource.inventoryWarnings).toHaveLength(0);
-      const unrelated = events => events.filter(event => event.type !== "model.inventory" && event.type !== "session.collection");
+      const unrelated = events => events.filter(event => !["model.inventory", "session.collection", "session.checkpoint"].includes(event.type));
       expect(unrelated(withSource.events)).toEqual(unrelated(withoutSource.events));
       const collection = events => events.find(event => event.type === "session.collection").data;
       const baseline = collection(withoutSource.events);

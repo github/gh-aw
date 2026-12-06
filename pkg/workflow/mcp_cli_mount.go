@@ -1,11 +1,11 @@
 package workflow
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -129,6 +129,9 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 				servers = append(servers, name)
 			}
 		}
+		if len(data.lspMCPExtensions) > 0 && !slices.Contains(servers, lspMCPServerName) {
+			servers = append(servers, lspMCPServerName)
+		}
 	}
 
 	if data.ParsedTools != nil && data.ParsedTools.CLIProxy &&
@@ -182,7 +185,7 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 		return nil
 	}
 
-	sort.Strings(servers)
+	slices.Sort(servers)
 	mcpCLIMountLog.Printf("MCP CLI servers selected: %v", servers)
 	return servers
 }
@@ -339,6 +342,8 @@ func (c *Compiler) generateMCPCLIMountStep(yaml *strings.Builder, data *Workflow
 	yaml.WriteString("        id: mount-mcp-clis\n")
 	yaml.WriteString("        continue-on-error: true\n")
 	yaml.WriteString("        env:\n")
+	mountServersJSON, _ := json.Marshal(servers) //nolint:jsonmarshalignoredeerror // Marshaling a string slice cannot fail.
+	fmt.Fprintf(yaml, "          GH_AW_MCP_CLI_MOUNT_SERVERS: %s\n", quoteYAMLEnvValue(string(mountServersJSON)))
 	if !enclavesEnabled(data) {
 		yaml.WriteString("          MCP_GATEWAY_AGENT_ID: ${{ steps.start-mcp-gateway.outputs.gateway-agent-id }}\n")
 	}

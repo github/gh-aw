@@ -6,12 +6,14 @@ import "embed"
 // dependencies, not test fixtures. The CLI uses the same sources as Actions.
 //
 //go:embed js/session_cli.cjs js/unified_session.cjs js/unified_session_payload.cjs js/unified_session_render.cjs
+//go:embed js/structural_diff_session.cjs js/structural_diff_limits.cjs js/validate_recovery_envelopes.cjs
 //go:embed js/memory_save_results.cjs
 //go:embed js/durable_session_record.cjs js/durable_files.cjs
 //go:embed js/steering_helpers.cjs js/jsonl_helpers.cjs
 //go:embed js/schema-validation.cjs js/json_schema_validation.cjs js/memory_schema_contract.cjs
 //go:embed js/add_labels_schema.cjs
 //go:embed js/skill_inventory.cjs js/markdown_metadata.cjs js/error_recovery.cjs js/github_rate_limit_logger.cjs
+//go:embed js/system_prompt_skills.cjs js/system_prompt.cjs js/estimate_tokens.cjs
 //go:embed js/github_api_quota.cjs js/github_api_diagnostics.cjs
 //go:embed js/unified_session_order.cjs js/unified_session_otel.cjs
 //go:embed js/trace_graders.cjs js/grader_session.cjs js/grader_artifacts.cjs js/trajectory_graders.cjs js/builtin_graders.json js/working_set_metrics.cjs js/working_set_metrics_core.cjs
@@ -30,7 +32,8 @@ import "embed"
 //go:embed js/subagent_session_render.cjs
 //go:embed js/gemini_session.cjs
 //go:embed js/langgraph_session.cjs
-//go:embed js/pi_session.cjs js/pi_session_redaction.cjs js/session_artifact.cjs
+//go:embed js/pi_session.cjs js/pi_context.cjs js/pi_session_redaction.cjs js/session_artifact.cjs js/session_checkpoint.cjs
+//go:embed js/canonical_session_json.cjs
 //go:embed js/log_parser_bootstrap.cjs js/log_parser_format.cjs js/log_parser_shared.cjs
 //go:embed js/sanitized_logging.cjs
 //go:embed js/protected_command_output.cjs

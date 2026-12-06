@@ -80,7 +80,7 @@ func inspectMCPServer(config parser.RegistryMCPServerConfig, toolFilter string, 
 	mcpInspectServerLog.Print("Validating server secrets")
 	if err := validateServerSecrets(config, verbose, useActionsSecrets); err != nil {
 		mcpInspectServerLog.Printf("Secret validation failed: %v", err)
-		errorBox := console.RenderErrorBox(fmt.Sprintf("❌ Secret validation failed: %s", err))
+		errorBox := console.RenderErrorBox(fmt.Sprintf("Secret validation failed: %s", err))
 		for _, line := range errorBox {
 			fmt.Fprintln(os.Stderr, line)
 		}
@@ -92,7 +92,7 @@ func inspectMCPServer(config parser.RegistryMCPServerConfig, toolFilter string, 
 	info, err := connectToMCPServer(config, verbose)
 	if err != nil {
 		mcpInspectServerLog.Printf("Connection failed: %v", err)
-		errorBox := console.RenderErrorBox(fmt.Sprintf("❌ Connection failed: %s", err))
+		errorBox := console.RenderErrorBox(fmt.Sprintf("Connection failed: %s", err))
 		for _, line := range errorBox {
 			fmt.Fprintln(os.Stderr, line)
 		}
@@ -627,7 +627,7 @@ func displayToolAllowanceHint(info *parser.MCPServerInfo) {
 
 	if len(blockedTools) > 0 {
 		fmt.Fprintln(os.Stderr)
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("💡 To allow blocked tools, add them to your workflow frontmatter:"))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("To allow blocked tools, add them to your workflow frontmatter:"))
 
 		// Show the frontmatter syntax example
 		fmt.Fprintf(os.Stderr, "\n")
@@ -658,7 +658,7 @@ func displayToolAllowanceHint(info *parser.MCPServerInfo) {
 	} else if len(info.Config.Allowed) == 0 {
 		// No explicit allowed list - all tools are allowed by default
 		fmt.Fprintln(os.Stderr)
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("💡 All tools are currently allowed (no 'allowed' list specified)"))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("All tools are currently allowed (no 'allowed' list specified)"))
 		if len(info.Tools) > 0 {
 			fmt.Fprintln(os.Stderr)
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("To restrict tools, add an 'allowed' list to your workflow frontmatter:"))
@@ -674,7 +674,7 @@ func displayToolAllowanceHint(info *parser.MCPServerInfo) {
 	} else {
 		// All tools are explicitly allowed
 		fmt.Fprintln(os.Stderr)
-		fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("✅ All available tools are explicitly allowed in your workflow"))
+		fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("All available tools are explicitly allowed in your workflow"))
 	}
 
 	fmt.Fprintln(os.Stderr)

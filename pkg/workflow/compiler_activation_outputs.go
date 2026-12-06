@@ -193,6 +193,9 @@ func (c *Compiler) addActivationArtifactUploadStep(ctx *activationJobBuildContex
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/aw-prompts/prompt-template.txt\n")
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/aw-prompts/prompt-import-tree.json\n")
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/aw-prompts/prompt-literal-values.json\n")
+	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data) {
+		ctx.steps = append(ctx.steps, "            /tmp/gh-aw/system-prompt-handoff\n")
+	}
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/"+constants.GithubRateLimitsFilename.String()+"\n")
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/base\n")
 	if len(ctx.data.AmbientFolders) > 0 {
@@ -217,7 +220,9 @@ func (c *Compiler) addActivationArtifactUploadStep(ctx *activationJobBuildContex
 }
 
 func hasSkillInventory(data *WorkflowData) bool {
-	return data != nil && (len(data.Skills) > 0 || len(data.SkillReferences) > 0 || isFeatureEnabled(constants.FeatureFlag("inline-agents"), data))
+	return data != nil && (len(data.Skills) > 0 || len(data.SkillReferences) > 0 ||
+		isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) ||
+		(systemPromptMode(data) != "" && lazySystemPromptSupported(data)))
 }
 
 func (c *Compiler) addActivationSkillInventoryStep(ctx *activationJobBuildContext, engineID string) {
@@ -228,6 +233,14 @@ func (c *Compiler) addActivationSkillInventoryStep(ctx *activationJobBuildContex
 		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", ctx.data)),
 		"        env:\n",
 		formatYAMLEnv("          ", "GH_AW_SKILL_DIR", skillDir),
+	)
+	if systemPromptMode(ctx.data) != "" && lazySystemPromptSupported(ctx.data) {
+		ctx.steps = append(ctx.steps,
+			formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MODE", "${{ steps.create-system-prompt.outputs.mode }}"),
+			formatYAMLEnv("          ", "GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", "${{ steps.create-system-prompt.outputs.system_prompt_manifest_sha256 }}"),
+		)
+	}
+	ctx.steps = append(ctx.steps,
 		"        with:\n",
 		"          script: |\n",
 		generateGitHubScriptWithRequire("skill_inventory.cjs"),

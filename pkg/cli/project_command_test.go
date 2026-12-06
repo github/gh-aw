@@ -409,6 +409,8 @@ func TestProjectConfigWithProjectSetup(t *testing.T) {
 // gh api graphql --input -, rather than raw -f key=value argument concatenation.
 // These tests guard against regression to the vulnerable pattern flagged by Semgrep #627/#628.
 func TestGraphQLRequestBodyStructure(t *testing.T) {
+	t.Parallel()
+
 	assertQueryAndVariables := func(t *testing.T, body map[string]any, expectedVarKeys ...string) {
 		t.Helper()
 		assert.Contains(t, body, "query", "request body must have 'query' key (not inline string concat)")
@@ -722,6 +724,8 @@ func jqPathArg(t *testing.T, args []string) string {
 // stay static templates that declare their inputs as GraphQL variables, so user-controlled
 // values can never be interpolated into a query string.
 func TestProjectGraphQLQueryConstantsAreParameterized(t *testing.T) {
+	t.Parallel()
+
 	queries := map[string][]string{
 		"validateOrgOwnerQuery":  {"$login: String!"},
 		"validateUserOwnerQuery": {"$login: String!"},

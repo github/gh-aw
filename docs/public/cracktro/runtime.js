@@ -3,11 +3,13 @@
 // Classic script (no build, works from file://); load it before the deck script that calls CracktroDeck.create(config).
 // It owns the stage, band headers, dock chrome, navigation, URL hash, search, slide map and animated background.
 (() => {
+  // this script's URL, readable only while it runs: lazily loaded engine files (pdf.js) sit beside it
+  const RUNTIME_SRC = /** @type {HTMLScriptElement | null} */ (document.currentScript)?.src || "";
   // ---------- helpers ----------
   const h = (tag, attrs = {}, ...kids) => {
     const el = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
-      if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+      if (k === "style" && typeof v === "object") for (const [p, x] of Object.entries(v)) p.startsWith("--") ? el.style.setProperty(p, x) : (el.style[p] = x);
       else if (k.startsWith("--")) el.style.setProperty(k, v);
       else if (k in el && k !== "class") el[k] = v;
       else el.setAttribute(k, v);
@@ -27,16 +29,17 @@
 
   // Show evidence: evidence(cfg) returns a button a slide places where its demo makes a claim. It opens a modal panel
   // with an excerpt bundled in the deck (no network request) while the slide's clock and CSS animations hold still;
-  // Esc or Close returns focus to the button and the demo resumes from the same point. A YAML excerpt must link to
-  // its exact lines at a pinned commit: a blob permalink with a full SHA, ?plain=1 (code view, so Markdown files show
-  // line numbers instead of rendering) and a matching #L<first>-L<last> anchor.
-  const EVIDENCE_KINDS = { yaml: "YAML excerpt", diff: "Pull request diff", run: "Recorded run" };
+  // Esc or Close returns focus to the button and the demo resumes from the same point. A file excerpt (YAML or Markdown)
+  // must link to its exact lines at a pinned commit: a blob permalink with a full SHA, ?plain=1 (code view, so Markdown
+  // files show line numbers instead of rendering) and a matching #L<first>-L<last> anchor.
+  const EVIDENCE_KINDS = { yaml: "YAML excerpt", markdown: "Markdown excerpt", diff: "Pull request diff", run: "Recorded run" };
+  const EVIDENCE_FILE_KINDS = new Set(["yaml", "markdown"]);
   const EVIDENCE_PIN = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/([0-9a-f]{40})\/[^#?\s]+\?plain=1#L(\d+)(?:-L(\d+))?$/;
   let evidenceShow = null; // set by create(): opens the panel for a config and its trigger button
   const evidenceCfg = new WeakMap(); // button -> config, so a linked presenter or audience window opens the same panel
   /** @param {CracktroDeck.Evidence} cfg */
   const evidence = cfg => {
-    const { kind, title, lines, first, mark = [], href } = cfg || /** @type {any} */ ({});
+    const { kind, title, lines, first, mark = [], href } = cfg || /** @type {any} */ {};
     const fail = why => {
       throw new Error(`CracktroDeck.evidence: ${why}`);
     };
@@ -47,7 +50,7 @@
     const last = first + lines.length - 1;
     if (mark.some(n => !Number.isInteger(n) || n < first || n > last)) fail(`mark lines must lie in ${first}-${last}`);
     if (!/^https:\/\//.test(href || "")) fail("href must be an https link to the source");
-    if (kind === "yaml") {
+    if (EVIDENCE_FILE_KINDS.has(kind)) {
       const pin = EVIDENCE_PIN.exec(href);
       if (!pin || +pin[2] !== first || +(pin[3] ?? pin[2]) !== last) fail(`href must link lines L${first}-L${last} at a pinned commit (full SHA) in code view (?plain=1)`);
     }
@@ -61,9 +64,83 @@
     });
     evidenceCfg.set(b, cfg);
     b.innerHTML =
-      '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/><path d="m10 12-2 2 2 2M14 12l2 2-2 2"/></svg><span>Evidence</span>';
+      '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/><path d="m10 12-2 2 2 2M14 12l2 2-2 2"/></svg>';
     return b;
   };
+
+  // Phone dialog: phone(cfg) opens a full-screen phone (GitHub app chat) showing one user message, e.g. the prompt that
+  // started a workflow. The phone slides down over a blue-glow dot-grid backdrop and back up on close before detaching.
+  // While open, the rest of the page is inert and a capturing keydown listener swallows deck keys (Esc closes, Tab cycles
+  // its controls); the overlay stops click and touch propagation, so swipes and clicks never reach the deck.
+  const phoneEl = h("div", { class: "awd", role: "dialog", "aria-modal": "true" });
+  let phoneBack = null,
+    phoneInert = [],
+    phoneT = 0,
+    phoneKeys = false;
+  const phoneClose = () => {
+    if (!phoneEl.classList.contains("on")) return;
+    phoneEl.classList.remove("on");
+    phoneT = setTimeout(() => phoneEl.remove(), 500);
+    for (const el of phoneInert) el.inert = false;
+    phoneInert = [];
+    phoneBack?.focus?.();
+  };
+  /** @param {CracktroDeck.Phone} cfg */
+  const phone = cfg => {
+    const { title, subtitle, chip, message, reply, label = "Message", time = "9:41" } = cfg || /** @type {any} */ {};
+    if (!title) throw new Error("CracktroDeck.phone: title is required");
+    if (typeof message !== "string" || !message) throw new Error("CracktroDeck.phone: message must be a non-empty string");
+    if (!phoneKeys) {
+      phoneKeys = true;
+      phoneEl.addEventListener("click", e => (e.stopPropagation(), e.target === phoneEl && phoneClose()));
+      for (const t of ["touchstart", "touchend"]) phoneEl.addEventListener(t, e => e.stopPropagation(), { passive: true });
+      addEventListener(
+        "keydown",
+        e => {
+          if (!phoneEl.classList.contains("on")) return;
+          e.stopImmediatePropagation();
+          if (e.key === "Escape") (e.preventDefault(), phoneClose());
+          else if (e.key === "Tab") {
+            const f = [...phoneEl.querySelectorAll("button, [tabindex='0']")],
+              i = f.indexOf(document.activeElement);
+            e.preventDefault();
+            f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
+          }
+        },
+        true
+      );
+    }
+    if (!phoneEl.classList.contains("on")) phoneBack = document.activeElement;
+    phoneEl.setAttribute("aria-label", label);
+    const close = h("button", { type: "button", class: "awd-x", "aria-label": "Close", "aria-keyshortcuts": "Escape", title: "Close (Esc)", onclick: phoneClose }, "Done");
+    phoneEl.replaceChildren(
+      h(
+        "div",
+        { class: "awd-ph" },
+        h("div", { class: "awd-st", "aria-hidden": "true" }, h("span", {}, time), h("i", { class: "awd-di" }), h("span", { class: "awd-sig" }, "▂▄▆ ◔")),
+        h("div", { class: "awd-nav" }, h("span", { class: "awd-bk", "aria-hidden": "true" }, "‹"), h("div", { class: "awd-tt" }, h("b", {}, title), subtitle ? h("small", {}, ` · ${subtitle}`) : null), close),
+        h(
+          "div",
+          { class: "awd-chat", tabindex: "0", role: "region", "aria-label": label },
+          h("div", { class: "awd-me" }, chip ? h("span", { class: "awd-chip" }, chip) : null, message),
+          reply ? h("div", { class: "awd-bot" }, h("span", { class: "awd-av" }, reply.avatar ?? "✦"), h("div", {}, h("b", {}, reply.name ?? "Copilot"), h("p", {}, reply.text))) : null
+        ),
+        h("i", { class: "awd-home" })
+      )
+    );
+    clearTimeout(phoneT);
+    if (!phoneEl.classList.contains("on")) {
+      phoneInert = [...document.body.children].filter(el => el instanceof HTMLElement).filter(el => el !== phoneEl && !el.inert);
+      for (const el of phoneInert) el.inert = true;
+    }
+    document.body.append(phoneEl);
+    phoneEl.offsetWidth; // commit the off-screen state so the phone slides down
+    phoneEl.classList.add("on");
+    close.focus({ preventScroll: true });
+    return phoneClose;
+  };
+  phone.close = phoneClose;
+  phone.isOpen = () => phoneEl.classList.contains("on");
 
   // Fallbacks for decks that omit a theme, band label or sound service.
   // pattern: "grid" | "dots" | "cross" | "lines" | "none"; glow scales the drifting glows (0 hides them); drift scales their speed.
@@ -152,6 +229,1622 @@
   const PRESENTER = !EMBED && loadFlag("presenter");
   const PRESENTER_SID = PRESENTER ? String(loadParam("presenter")) : "";
 
+  // ---------- agentic workflows ----------
+  // CracktroDeck.aw: the kit every cracktro deck gets for drawing GitHub Agentic Workflows. It covers agentic engines
+  // (brands, marks, a seeded picker), Octicons, and SVG markup builders for flow nodes: engine agents, people
+  // (developer, maintainer, community), output boxes, pills, chips and wire markers. Builders return markup strings
+  // for an <svg>'s innerHTML, in that SVG's user units. Labels are SVG markup, so pass untrusted text through aw.esc.
+  // The base fm-* classes they emit are styled in runtimeCss; a deck's own CSS overrides them.
+  // Engines in AW_ENGINES order; the order seeds pickEngine, so append new engines at the end.
+  /** @type {CracktroDeck.Engine[]} */
+  const AW_ENGINES = ["codex", "claude", "copilot", "pi", "agy"];
+  const AW_NAMES = { copilot: "Copilot", claude: "Claude", codex: "Codex", pi: "Pi", agy: "Antigravity" };
+  // Brand colours: disc (bg), mark on the disc (fg), optional disc ring, bare mark on the dark canvas (mark).
+  // OpenAI (Codex) and Pi brands are monochrome.
+  const AW_BRAND = {
+    copilot: { bg: "#8957e5", fg: "#f0f6fc" },
+    claude: { bg: "#d97757", fg: "#ffffff", mark: "#d97757" },
+    codex: { bg: "#f0f6fc", fg: "#0d0d0d", mark: "#f0f6fc" },
+    pi: { bg: "#111111", fg: "#f6f6f6", ring: "#f6f6f6", mark: "#f6f6f6" },
+    agy: { bg: "#3186ff", fg: "#ffffff", mark: "#3186ff" },
+  };
+  // People are only the GitHub mascots: mona (maintainer) and ducky (community contributor); a developer is either.
+  const AW_AVATARS = { mona: "assets/avatars/mona.jpg", ducky: "assets/avatars/ducky.jpg" };
+  const AW_ROLES = {
+    developer: { label: "Developer", avatar: "mona", pill: "b", ring: "#4493f8" },
+    maintainer: { label: "Maintainer", avatar: "mona", pill: "b", ring: "#4493f8" },
+    community: { label: "Community", avatar: "ducky", pill: "g", ring: "#3fb950" },
+  };
+  // Primer Octicons (© GitHub, Inc., MIT license) as path lists on a 24 grid, except those listed in AW_GRID.
+  const AW_ICONS = {
+    copilot: [
+      "M23.922 16.992c-.861 1.495-5.859 5.023-11.922 5.023-6.063 0-11.061-3.528-11.922-5.023A.641.641 0 0 1 0 16.736v-2.869a.841.841 0 0 1 .053-.22c.372-.935 1.347-2.292 2.605-2.656.167-.429.414-1.055.644-1.517a10.195 10.195 0 0 1-.052-1.086c0-1.331.282-2.499 1.132-3.368.397-.406.89-.717 1.474-.952 1.399-1.136 3.392-2.093 6.122-2.093 2.731 0 4.767.957 6.166 2.093.584.235 1.077.546 1.474.952.85.869 1.132 2.037 1.132 3.368 0 .368-.014.733-.052 1.086.23.462.477 1.088.644 1.517 1.258.364 2.233 1.721 2.605 2.656a.832.832 0 0 1 .053.22v2.869a.641.641 0 0 1-.078.256ZM12.172 11h-.344a4.323 4.323 0 0 1-.355.508C10.703 12.455 9.555 13 7.965 13c-1.725 0-2.989-.359-3.782-1.259a2.005 2.005 0 0 1-.085-.104L4 11.741v6.585c1.435.779 4.514 2.179 8 2.179 3.486 0 6.565-1.4 8-2.179v-6.585l-.098-.104s-.033.045-.085.104c-.793.9-2.057 1.259-3.782 1.259-1.59 0-2.738-.545-3.508-1.492a4.323 4.323 0 0 1-.355-.508h-.016.016Zm.641-2.935c.136 1.057.403 1.913.878 2.497.442.544 1.134.938 2.344.938 1.573 0 2.292-.337 2.657-.751.384-.435.558-1.15.558-2.361 0-1.14-.243-1.847-.705-2.319-.477-.488-1.319-.862-2.824-1.025-1.487-.161-2.192.138-2.533.529-.269.307-.437.808-.438 1.578v.021c0 .265.021.562.063.893Zm-1.626 0c.042-.331.063-.628.063-.894v-.02c-.001-.77-.169-1.271-.438-1.578-.341-.391-1.046-.69-2.533-.529-1.505.163-2.347.537-2.824 1.025-.462.472-.705 1.179-.705 2.319 0 1.211.175 1.926.558 2.361.365.414 1.084.751 2.657.751 1.21 0 1.902-.394 2.344-.938.475-.584.742-1.44.878-2.497Z",
+      "M14.5 14.25a1 1 0 0 1 1 1v2a1 1 0 0 1-2 0v-2a1 1 0 0 1 1-1Zm-5 0a1 1 0 0 1 1 1v2a1 1 0 0 1-2 0v-2a1 1 0 0 1 1-1Z",
+    ],
+    // Engine marks for workflow nodes (pickEngine): Claude, OpenAI/Codex from Simple Icons (CC0), Pi from pi.dev,
+    // Antigravity (agy) from antigravity.google, normalised to a 24 grid. Trademarks belong to their respective owners.
+    claude: [
+      "m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z",
+    ],
+    codex: [
+      "M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z",
+    ],
+    pi: ["M17 12H12V7H2V2H17V12Z", "M22 22H17V12H22V22Z", "M7 22H2V7H7V12H12V17H7V22Z"],
+    agy: [
+      "M21.191 22.28C22.463 23.235 24.373 22.599 22.623 20.849C17.373 15.758 18.486 1.758 11.963 1.758C5.441 1.758 6.554 15.758 1.304 20.849C-0.605 22.758 1.463 23.235 2.736 22.28C7.668 18.94 7.35 13.053 11.963 13.053C16.577 13.053 16.259 18.94 21.191 22.28Z",
+    ],
+    tag: [
+      "M7.75 6.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Z",
+      "M2.5 1h8.44a1.5 1.5 0 0 1 1.06.44l10.25 10.25a1.5 1.5 0 0 1 0 2.12l-8.44 8.44a1.5 1.5 0 0 1-2.12 0L1.44 12A1.497 1.497 0 0 1 1 10.94V2.5A1.5 1.5 0 0 1 2.5 1Zm0 1.5v8.44l10.25 10.25 8.44-8.44L10.94 2.5Z",
+    ],
+    comment: [
+      "M1.5 4.25c0-.966.784-1.75 1.75-1.75h17.5c.966 0 1.75.784 1.75 1.75v12.5a1.75 1.75 0 0 1-1.75 1.75h-9.69l-3.573 3.573A1.458 1.458 0 0 1 5 21.043V18.5H3.25a1.75 1.75 0 0 1-1.75-1.75ZM3.25 4a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h2.5a.75.75 0 0 1 .75.75v3.19l3.72-3.72a.749.749 0 0 1 .53-.22h10a.25.25 0 0 0 .25-.25V4.25a.25.25 0 0 0-.25-.25Z",
+    ],
+    pr: [
+      "M16 19.25a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0Zm-14.5 0a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0Zm0-14.5a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0ZM4.75 3a1.75 1.75 0 1 0 .001 3.501A1.75 1.75 0 0 0 4.75 3Zm0 14.5a1.75 1.75 0 1 0 .001 3.501A1.75 1.75 0 0 0 4.75 17.5Zm14.5 0a1.75 1.75 0 1 0 .001 3.501 1.75 1.75 0 0 0-.001-3.501Z",
+      "M13.405 1.72a.75.75 0 0 1 0 1.06L12.185 4h4.065A3.75 3.75 0 0 1 20 7.75v8.75a.75.75 0 0 1-1.5 0V7.75a2.25 2.25 0 0 0-2.25-2.25h-4.064l1.22 1.22a.75.75 0 0 1-1.061 1.06l-2.5-2.5a.75.75 0 0 1 0-1.06l2.5-2.5a.75.75 0 0 1 1.06 0ZM4.75 7.25A.75.75 0 0 1 5.5 8v8A.75.75 0 0 1 4 16V8a.75.75 0 0 1 .75-.75Z",
+    ],
+    issue: ["M12 1c6.075 0 11 4.925 11 11s-4.925 11-11 11S1 18.075 1 12 5.925 1 12 1ZM2.5 12a9.5 9.5 0 0 0 9.5 9.5 9.5 9.5 0 0 0 9.5-9.5A9.5 9.5 0 0 0 12 2.5 9.5 9.5 0 0 0 2.5 12Zm9.5 2a2 2 0 1 1-.001-3.999A2 2 0 0 1 12 14Z"],
+    repo: [
+      "M3 2.75A2.75 2.75 0 0 1 5.75 0h14.5a.75.75 0 0 1 .75.75v20.5a.75.75 0 0 1-.75.75h-6a.75.75 0 0 1 0-1.5h5.25v-4H6A1.5 1.5 0 0 0 4.5 18v.75c0 .716.43 1.334 1.05 1.605a.75.75 0 0 1-.6 1.374A3.251 3.251 0 0 1 3 18.75ZM19.5 1.5H5.75c-.69 0-1.25.56-1.25 1.25v12.651A2.989 2.989 0 0 1 6 15h13.5Z",
+      "M7 18.25a.25.25 0 0 1 .25-.25h5a.25.25 0 0 1 .25.25v5.01a.25.25 0 0 1-.397.201l-2.206-1.604a.25.25 0 0 0-.294 0L7.397 23.46a.25.25 0 0 1-.397-.2v-5.01Z",
+    ],
+    discussion: [
+      "M1.75 1h12.5c.966 0 1.75.784 1.75 1.75v9.5A1.75 1.75 0 0 1 14.25 14H8.061l-2.574 2.573A1.458 1.458 0 0 1 3 15.543V14H1.75A1.75 1.75 0 0 1 0 12.25v-9.5C0 1.784.784 1 1.75 1ZM1.5 2.75v9.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h6.5a.25.25 0 0 0 .25-.25v-9.5a.25.25 0 0 0-.25-.25H1.75a.25.25 0 0 0-.25.25Z",
+      "M22.5 8.75a.25.25 0 0 0-.25-.25h-3.5a.75.75 0 0 1 0-1.5h3.5c.966 0 1.75.784 1.75 1.75v9.5A1.75 1.75 0 0 1 22.25 20H21v1.543a1.457 1.457 0 0 1-2.487 1.03L15.939 20H10.75A1.75 1.75 0 0 1 9 18.25v-1.465a.75.75 0 0 1 1.5 0v1.465c0 .138.112.25.25.25h5.5a.75.75 0 0 1 .53.22l2.72 2.72v-2.19a.75.75 0 0 1 .75-.75h2a.25.25 0 0 0 .25-.25v-9.5Z",
+    ],
+    tasklist: [
+      "M3 6a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Zm1.5 4.5h4v-4h-4Zm8.25-5a.75.75 0 0 0 0 1.5h7.5a.75.75 0 0 0 0-1.5h-7.5Zm0 6a.75.75 0 0 0 0 1.5h7.5a.75.75 0 0 0 0-1.5h-7.5Zm0 6a.75.75 0 0 0 0 1.5h7.5a.75.75 0 0 0 0-1.5h-7.5Zm-2.97-2.53a.75.75 0 0 1 0 1.06l-3.5 3.5a.75.75 0 0 1-1.06 0l-2-2a.75.75 0 1 1 1.06-1.06l1.47 1.47 2.97-2.97a.75.75 0 0 1 1.06 0Z",
+    ],
+    stopwatch: [
+      "M10.25 0h3.5a.75.75 0 0 1 0 1.5h-1v1.278a9.954 9.954 0 0 1 5.636 2.276L19.72 3.72a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042l-1.315 1.316A9.959 9.959 0 0 1 22 12.75c0 5.523-4.477 10-10 10s-10-4.477-10-10a9.959 9.959 0 0 1 2.535-6.654L3.22 4.78a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l1.335 1.334a9.958 9.958 0 0 1 5.635-2.276V1.5h-1a.75.75 0 0 1 0-1.5ZM12 21.25a8.5 8.5 0 1 0-.001-17.001A8.5 8.5 0 0 0 12 21.25Z",
+    ],
+    merge: [
+      "M5.45 5.154A4.25 4.25 0 0 0 9.25 7.5h1.378a2.251 2.251 0 1 1 0 1.5H9.25A5.734 5.734 0 0 1 5 7.123v3.505a2.25 2.25 0 1 1-1.5 0V5.372a2.25 2.25 0 1 1 1.95-.218ZM4.25 13.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm8.5-4.5a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5ZM5 3.25a.75.75 0 1 0 0 .005V3.25Z",
+    ],
+    person: ["M12 2.5a5.5 5.5 0 0 1 3.096 10.047 9.005 9.005 0 0 1 5.9 8.181.75.75 0 1 1-1.499.044 7.5 7.5 0 0 0-14.993 0 .75.75 0 0 1-1.5-.045 9.005 9.005 0 0 1 5.9-8.18A5.5 5.5 0 0 1 12 2.5ZM8 8a4 4 0 1 0 8 0 4 4 0 0 0-8 0Z"],
+    calendar: [
+      "M6.75 0a.75.75 0 0 1 .75.75V3h9V.75a.75.75 0 0 1 1.5 0V3h2.75c.966 0 1.75.784 1.75 1.75v16a1.75 1.75 0 0 1-1.75 1.75H3.25a1.75 1.75 0 0 1-1.75-1.75v-16C1.5 3.784 2.284 3 3.25 3H6V.75A.75.75 0 0 1 6.75 0ZM21 9.5H3v11.25c0 .138.112.25.25.25h17.5a.25.25 0 0 0 .25-.25Zm-17.75-5a.25.25 0 0 0-.25.25V8h18V4.75a.25.25 0 0 0-.25-.25Z",
+    ],
+    key: [
+      "M16.75 8.5a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5Z",
+      "M15.75 0a8.25 8.25 0 1 1-2.541 16.101l-1.636 1.636a1.744 1.744 0 0 1-1.237.513H9.25a.25.25 0 0 0-.25.25v1.448a.876.876 0 0 1-.256.619l-.214.213a.75.75 0 0 1-.545.22H5.25a.25.25 0 0 0-.25.25v1A1.75 1.75 0 0 1 3.25 24h-1.5A1.75 1.75 0 0 1 0 22.25v-2.836c0-.464.185-.908.513-1.236l7.386-7.388A8.249 8.249 0 0 1 15.75 0ZM9 8.25a6.733 6.733 0 0 0 .463 2.462.75.75 0 0 1-.168.804l-7.722 7.721a.25.25 0 0 0-.073.177v2.836c0 .138.112.25.25.25h1.5a.25.25 0 0 0 .25-.25v-1c0-.966.784-1.75 1.75-1.75H7.5v-1c0-.966.784-1.75 1.75-1.75h1.086a.25.25 0 0 0 .177-.073l1.971-1.972a.75.75 0 0 1 .804-.168A6.75 6.75 0 1 0 9 8.25Z",
+    ],
+    lock: [
+      "M6 9V7.25C6 3.845 8.503 1 12 1s6 2.845 6 6.25V9h.5a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 19.5v-8A2.5 2.5 0 0 1 5.5 9Zm-1.5 2.5v8a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-13a1 1 0 0 0-1 1Zm3-4.25V9h9V7.25c0-2.67-1.922-4.75-4.5-4.75-2.578 0-4.5 2.08-4.5 4.75Z",
+    ],
+    repoLocked: [
+      "M3 2.75A2.75 2.75 0 0 1 5.75 0h14.5a.75.75 0 0 1 .75.75v8a.75.75 0 0 1-1.5 0V1.5H5.75c-.69 0-1.25.56-1.25 1.25v12.651A2.987 2.987 0 0 1 6 15h5.25a.75.75 0 0 1 0 1.5H6A1.5 1.5 0 0 0 4.5 18v1.25c0 .69.56 1.25 1.25 1.25h5a.75.75 0 0 1 0 1.5h-5A2.75 2.75 0 0 1 3 19.25V2.75Z",
+      "M15 14.5a3.5 3.5 0 1 1 7 0V16h.25c.966 0 1.75.784 1.75 1.75v4.5A1.75 1.75 0 0 1 22.25 24h-7.5A1.75 1.75 0 0 1 13 22.25v-4.5c0-.966.784-1.75 1.75-1.75H15Zm3.5-2a2 2 0 0 0-2 2V16h4v-1.5a2 2 0 0 0-2-2Z",
+    ],
+    github: [
+      "M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943",
+    ],
+    globe: [
+      "M12 1c6.075 0 11 4.925 11 11s-4.925 11-11 11S1 18.075 1 12 5.925 1 12 1Zm3.241 10.5v-.001c-.1-2.708-.992-4.904-1.89-6.452a13.919 13.919 0 0 0-1.304-1.88L12 3.11l-.047.059c-.354.425-.828 1.06-1.304 1.88-.898 1.547-1.79 3.743-1.89 6.451Zm-12.728 0h4.745c.1-3.037 1.1-5.49 2.093-7.204.39-.672.78-1.233 1.119-1.673C6.11 3.329 2.746 7 2.513 11.5Zm18.974 0C21.254 7 17.89 3.329 13.53 2.623c.339.44.729 1.001 1.119 1.673.993 1.714 1.993 4.167 2.093 7.204ZM8.787 13c.182 2.478 1.02 4.5 1.862 5.953.382.661.818 1.29 1.304 1.88l.047.057.047-.059c.354-.425.828-1.06 1.304-1.88.842-1.451 1.679-3.471 1.862-5.951Zm-1.504 0H2.552a9.505 9.505 0 0 0 7.918 8.377 15.773 15.773 0 0 1-1.119-1.673C8.413 18.085 7.47 15.807 7.283 13Zm9.434 0c-.186 2.807-1.13 5.085-2.068 6.704-.39.672-.78 1.233-1.118 1.673A9.506 9.506 0 0 0 21.447 13Z",
+    ],
+    package: [
+      "M12.876.64V.639l8.25 4.763c.541.313.875.89.875 1.515v9.525a1.75 1.75 0 0 1-.875 1.516l-8.25 4.762a1.748 1.748 0 0 1-1.75 0l-8.25-4.763a1.75 1.75 0 0 1-.875-1.515V6.917c0-.625.334-1.202.875-1.515L11.126.64a1.748 1.748 0 0 1 1.75 0Zm-1 1.298L4.251 6.34l7.75 4.474 7.75-4.474-7.625-4.402a.248.248 0 0 0-.25 0Zm.875 19.123 7.625-4.402a.25.25 0 0 0 .125-.216V7.639l-7.75 4.474ZM3.501 7.64v8.803c0 .09.048.172.125.216l7.625 4.402v-8.947Z",
+    ],
+    xCircle: [
+      "M9.036 7.976a.75.75 0 0 0-1.06 1.06L10.939 12l-2.963 2.963a.75.75 0 1 0 1.06 1.06L12 13.06l2.963 2.964a.75.75 0 0 0 1.061-1.06L13.061 12l2.963-2.964a.75.75 0 1 0-1.06-1.06L12 10.939 9.036 7.976Z",
+      "M12 1c6.075 0 11 4.925 11 11s-4.925 11-11 11S1 18.075 1 12 5.925 1 12 1ZM2.5 12a9.5 9.5 0 0 0 9.5 9.5 9.5 9.5 0 0 0 9.5-9.5A9.5 9.5 0 0 0 12 2.5 9.5 9.5 0 0 0 2.5 12Z",
+    ],
+    shieldCheck: [
+      "M16.53 9.78a.75.75 0 0 0-1.06-1.06L11 13.19l-1.97-1.97a.75.75 0 0 0-1.06 1.06l2.5 2.5a.75.75 0 0 0 1.06 0l5-5Z",
+      "m12.54.637 8.25 2.675A1.75 1.75 0 0 1 22 4.976V10c0 6.19-3.771 10.704-9.401 12.83a1.704 1.704 0 0 1-1.198 0C5.77 20.705 2 16.19 2 10V4.976c0-.758.489-1.43 1.21-1.664L11.46.637a1.748 1.748 0 0 1 1.08 0Zm-.617 1.426-8.25 2.676a.249.249 0 0 0-.173.237V10c0 5.46 3.28 9.483 8.43 11.426a.199.199 0 0 0 .14 0C17.22 19.483 20.5 15.461 20.5 10V4.976a.25.25 0 0 0-.173-.237l-8.25-2.676a.253.253 0 0 0-.154 0Z",
+    ],
+    file: [
+      "M3 3a2 2 0 0 1 2-2h9.982a2 2 0 0 1 1.414.586l4.018 4.018A2 2 0 0 1 21 7.018V21a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm2-.5a.5.5 0 0 0-.5.5v18a.5.5 0 0 0 .5.5h14a.5.5 0 0 0 .5-.5V8.5h-4a2 2 0 0 1-2-2v-4Zm10 0v4a.5.5 0 0 0 .5.5h4a.5.5 0 0 0-.146-.336l-4.018-4.018A.5.5 0 0 0 15 2.5Z",
+    ],
+    star: [
+      "M12 .25a.75.75 0 0 1 .673.418l3.058 6.197 6.839.994a.75.75 0 0 1 .415 1.279l-4.948 4.823 1.168 6.811a.751.751 0 0 1-1.088.791L12 18.347l-6.117 3.216a.75.75 0 0 1-1.088-.79l1.168-6.812-4.948-4.823a.75.75 0 0 1 .416-1.28l6.838-.993L11.327.668A.75.75 0 0 1 12 .25Z",
+    ],
+    branch: [
+      "M15 4.75a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0ZM2.5 19.25a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0Zm0-14.5a3.25 3.25 0 1 1 6.5 0 3.25 3.25 0 0 1-6.5 0ZM5.75 6.5a1.75 1.75 0 1 0-.001-3.501A1.75 1.75 0 0 0 5.75 6.5Zm0 14.5a1.75 1.75 0 1 0-.001-3.501A1.75 1.75 0 0 0 5.75 21Zm12.5-14.5a1.75 1.75 0 1 0-.001-3.501A1.75 1.75 0 0 0 18.25 6.5Z",
+      "M5.75 16.75A.75.75 0 0 1 5 16V8a.75.75 0 0 1 1.5 0v8a.75.75 0 0 1-.75.75Z",
+      "M17.5 8.75v-1H19v1a3.75 3.75 0 0 1-3.75 3.75h-7a1.75 1.75 0 0 0-1.75 1.75H5A3.25 3.25 0 0 1 8.25 11h7a2.25 2.25 0 0 0 2.25-2.25Z",
+    ],
+    check: ["M21.03 5.72a.75.75 0 0 1 0 1.06l-11.5 11.5a.747.747 0 0 1-1.072-.012l-5.5-5.75a.75.75 0 1 1 1.084-1.036l4.97 5.195L19.97 5.72a.75.75 0 0 1 1.06 0Z"],
+  };
+  const AW_GRID = { merge: 16 };
+  const awEsc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const awBrand = n => AW_BRAND[n] || AW_BRAND.copilot;
+  const awDisc = n => `fill="${awBrand(n).bg}"${awBrand(n).ring ? ` stroke="${awBrand(n).ring}" stroke-width="2"` : ""}`;
+  const awFg = n => awBrand(n).fg;
+  const awMark = n => awBrand(n).mark || "#f0f6fc";
+  const awAvatarStyle = n => ({ background: awBrand(n).bg, boxShadow: awBrand(n).ring ? `inset 0 0 0 2px ${awBrand(n).ring}` : "" });
+  // Engine policy: the layout's `engines` setting, mirrored into the page as <meta name="cracktro-engines" content="...">.
+  // "workflow" (default, also when the tag is missing) draws each workflow with the engine it declares;
+  // "random" draws a seeded engine per slide for engine diversity.
+  /** @type {CracktroDeck.EnginesMode | ""} */
+  let awEnginesMode = "";
+  /** @returns {CracktroDeck.EnginesMode} */
+  const awEnginesPolicy = () => awEnginesMode || (awEnginesMode = document.querySelector('meta[name="cracktro-engines"]')?.getAttribute("content")?.trim() === "random" ? "random" : "workflow");
+  // A deterministic engine sequence (mulberry32 over the engine list): the same seed draws the same engines on every
+  // load. Each call takes the workflow's declared engine: `workflow` mode returns it (copilot when omitted), `random`
+  // mode ignores it and advances the sequence, so a deck switches policy without changing its slides.
+  /** @param {number} [seed] @param {readonly string[]} [list] @returns {(engine?: string) => string} */
+  const awPickEngine = (seed = 0x6a77, list = AW_ENGINES) => {
+    let a = seed | 0;
+    return engine => {
+      a = (a + 0x6d2b79f5) | 0;
+      if (awEnginesPolicy() === "workflow") return engine || "copilot";
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return list[Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * list.length)];
+    };
+  };
+  const awGrid = n => AW_GRID[n] || 24;
+  const awPaths = n => {
+    if (!AW_ICONS[n]) throw new Error(`CracktroDeck.aw: unknown icon "${n}"; known: ${Object.keys(AW_ICONS).join(", ")}`);
+    return AW_ICONS[n].map(d => `<path d="${d}"/>`).join("");
+  };
+  // fill null or "" omits the attribute so the mark inherits its group's fill.
+  /** @param {string} n @param {number} x @param {number} y @param {number} sz @param {string | null} [fill] */
+  const awIcon = (n, x, y, sz, fill = "#f0f6fc") => `<g transform="translate(${x - sz / 2},${y - sz / 2}) scale(${sz / awGrid(n)})"${fill ? ` fill="${fill}"` : ""}>${awPaths(n)}</g>`;
+  const awIconSvg = (n, fill) => `<svg viewBox="0 0 ${awGrid(n)} ${awGrid(n)}"${fill ? ` fill="${fill}"` : ""}>${awPaths(n)}</svg>`;
+  /** @param {{ x: number, y: number, w: number, label: string, cls?: string }} o */
+  const awPill = ({ x, y, w, label, cls = "" }) => `<g class="fm-pill${cls ? " " + cls : ""}"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>`;
+  const awNode = (base, { id, cls }) => `<g class="${base}${cls ? " " + cls : ""}"${id ? ` id="${id}"` : ""}>`;
+  // An engine disc with a centred mark: the engine's own mark (nudged 1 down) or any Octicon (centred, white).
+  /** @param {CracktroDeck.AwBadge} o */
+  const awBadge = ({ x, y, r = 34, engine = "copilot", icon = engine, size = r + 4, dy = icon === engine ? 1 : 0, fill = icon === engine ? awFg(engine) : "#f0f6fc" }) =>
+    `<circle cx="${x}" cy="${y}" r="${r}" ${awDisc(engine)}/>${awIcon(icon, x, y + dy, size, fill)}`;
+  /** @param {CracktroDeck.AwAgent} o */
+  const awAgent = ({ id, x, y, w, label, engine = "copilot", cls }) => awNode("fm-task", { id, cls }) + (w ? awPill({ x, y, w, label: label ?? AW_NAMES[engine] ?? engine }) : "") + awBadge({ x, y, engine }) + "</g>";
+  let awClipN = 0;
+  const awAvatarClip = id => `<clipPath id="${id}" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>`;
+  /** @param {CracktroDeck.AwPerson} o */
+  const awPerson = ({ id, x, y, w = 200, label, role = "developer", avatar, clip, cls }) => {
+    const r = AW_ROLES[role];
+    if (!r) throw new Error(`CracktroDeck.aw: unknown role "${role}"; known: ${Object.keys(AW_ROLES).join(", ")}`);
+    const href = AW_AVATARS[avatar || r.avatar];
+    if (!href) throw new Error(`CracktroDeck.aw: unknown avatar "${avatar}"; people are only the mascots ${Object.keys(AW_AVATARS).join(", ")}`);
+    const own = clip ? "" : awAvatarClip((clip = `awAvatar${++awClipN}`));
+    return (
+      awNode("fm-task", { id, cls }) +
+      own +
+      (w ? awPill({ x, y, w, label: label ?? r.label, cls: r.pill }) : "") +
+      `<circle cx="${x}" cy="${y}" r="34" fill="#0d1117" stroke="${r.ring}" stroke-width="3"/><image href="${href}" x="${x - 31}" y="${y - 31}" width="62" height="62" clip-path="url(#${clip})"/></g>`
+    );
+  };
+  /** @param {CracktroDeck.AwNode & { icon: string, fill?: string }} o */
+  const awBox = ({ id, x, y, icon, fill, cls }) => awNode("fm-out", { id, cls }) + `<rect x="${x - 36}" y="${y - 34}" width="72" height="68" rx="14"/>${awIcon(icon, x, y, 34, fill)}</g>`;
+  /** @param {{ cx: number, y: number, w: number, icon: string, label: string }} o */
+  const awChip = ({ cx, y, w, icon, label }) => `<rect x="${cx - w / 2}" y="${y - 26}" width="${w}" height="52" rx="14"/>${awIcon(icon, cx - w / 2 + 26, y, 24)}<text x="${cx - w / 2 + 46}" y="${y + 7}">${label}</text>`;
+  // Arrowhead <marker> for marker-end="url(#<id>)"; arrows(prefix) gives url(#<prefix>P) purple (agent work) and
+  // url(#<prefix>B) blue (people and GitHub) for fm-wire edges.
+  /** @param {string} id @param {string} fill @param {number} [size] */
+  const awArrow = (id, fill, size = 7) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="${size}" markerHeight="${size}" orient="auto"><path d="M0 0L10 5L0 10z" fill="${fill}"/></marker>`;
+  const awArrows = prefix => awArrow(prefix + "P", "#ab7df8") + awArrow(prefix + "B", "#4493f8");
+  /** @param {{ id?: string, d: string, color?: "p" | "b", prefix?: string }} o */
+  const awWire = ({ id, d, color = "p", prefix }) => `<path class="fm-wire ${color}"${id ? ` id="${id}"` : ""} d="${d}"${prefix ? ` marker-end="url(#${prefix}${color === "b" ? "B" : "P"})"` : ""}/>`;
+  // An <svg> for a flow: class, viewBox and accessible name set, markup as its children.
+  /** @param {{ cls?: string, viewBox?: string, label?: string }} o @param {string} [markup] */
+  const awSvg = ({ cls = "fm-svg", viewBox, label }, markup = "") => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", cls);
+    if (viewBox) svg.setAttribute("viewBox", viewBox);
+    if (label) {
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", label);
+    }
+    svg.innerHTML = markup;
+    return svg;
+  };
+
+  // Processes: a swimlane flow whose token (.fm-dot) walks a SEQ of edges, lighting each node (.on) and its lane on arrival.
+  // Swimlane header: the band, a title per [x0, x1, title] (id `<id><i>`, .mra-lane lights with .on) and a divider at each inner x0.
+  /** @param {readonly CracktroDeck.AwLane[]} rows @param {{ id: string, width: number, height: number }} o */
+  const awLanes = (rows, { id, width, height }) => {
+    let g = `<rect class="fm-lane" x="0" y="0" width="${width}" height="60"/>`;
+    rows.forEach(([x0, x1, t], i) => {
+      g += `<text class="fm-lane-t mra-lane" id="${id}${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
+      if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${height}"/>`;
+    });
+    return g;
+  };
+  // Edges: an .fm-wire per [id, path, class, label, lx, ly, anchor, labelClass], each followed by its .mra-l label (markup;
+  // a list stacks tspans 26 apart; null omits it), so `.fm-wire.hot + .mra-l` lights it. `prefix` picks url(#<prefix>P) for classes
+  // starting with p, else B; `marker(cls, edgeId)` returns any marker id, or "" for none; `id(edgeId)` maps element ids.
+  /** @param {readonly CracktroDeck.AwEdge[]} rows @param {CracktroDeck.AwEdgeOptions} [o] */
+  const awEdges = (rows, { prefix, marker, id = x => x } = {}) => {
+    const mk = marker || (c => (prefix ? prefix + (c.startsWith("p") ? "P" : "B") : ""));
+    let g = "";
+    for (const [eid, d, c, lab, lx, ly, an = "middle", extra] of rows) {
+      const m = mk(c, eid);
+      g += `<path class="fm-wire ${c}" id="${id(eid)}" d="${d}"${m ? ` marker-end="url(#${m})"` : ""}/>`;
+      if (lab != null)
+        g += `<text class="mra-l ${c}${extra ? " " + extra : ""}" x="${lx}" y="${ly}" text-anchor="${an}">${typeof lab === "string" ? lab : lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
+    }
+    return g;
+  };
+  const awEase = (/** @type {number} */ u) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+  // Start time of each step (ms from cycle start) and when the last one ends; a step lasts s[2] or `step`.
+  /** @param {readonly CracktroDeck.AwStep[]} seq @param {number} start @param {number} step */
+  const awTimeline = (seq, start, step) => {
+    const at = [];
+    let end = start;
+    for (const s of seq) {
+      at.push(end);
+      end += s[2] || step;
+    }
+    return { at, end };
+  };
+  // The process engine: call reset() in enter and tick(t) in tick. Each cycle (start + steps + hold) clears `clear`
+  // classes and lights `first`; a step [edge, node(s), ms?] moves the dot along the edge (eased over `arrive` of the
+  // step, coloured by `colour(path)`) and lights the node once it arrives. A null edge, or one named in `stages`, is a
+  // stage: the dot hides, nodes up to it light and stages[edge](f, k, cycle) draws it (f 0..1).
+  /** @param {CracktroDeck.AwProcessOptions} o @returns {CracktroDeck.AwProcess} */
+  const awProcess = o => {
+    const { svg: root, seq, start = 900, step = 1000, hold = 1200, first, lane = {}, lanePrefix = "", clear = ["on", "hot"], stages = {}, arrive = 0.8 } = o;
+    const $ = (/** @type {string} */ id) => /** @type {SVGElement} */ root.querySelector("#" + id);
+    const dot = /** @type {SVGElement} */ o.dot || root.querySelector(".fm-dot");
+    const resolve = o.resolve || (id => id);
+    const colour = o.colour || (p => (p.classList.contains("b") ? "#4493f8" : "#ab7df8"));
+    const pop = o.pop || (() => {});
+    const { at, end } = awTimeline(seq, start, step);
+    const cycle = end + hold;
+    const sel = clear.map(c => "." + c).join(", ");
+    let t0 = 0,
+      cyc = -1,
+      popK = -1;
+    /** @param {string | readonly string[]} nids */
+    const light = nids => {
+      for (const n of [].concat(/** @type {any} */ nids)) {
+        const id = resolve(n, cyc);
+        $(id).classList.add("on");
+        if (id in lane) $(lanePrefix + lane[id]).classList.add("on");
+        if (o.onLight) o.onLight(id, cyc);
+      }
+    };
+    const isStage = (/** @type {string | null} */ eid) => eid == null || Object.prototype.hasOwnProperty.call(stages, eid);
+    /** @param {number} t */
+    const tick = t => {
+      if (o.still && reducedMotion()) {
+        if (cyc !== -2) ((cyc = -2), o.still());
+        t0 = 0;
+        return;
+      }
+      if (!t0) t0 = t;
+      const e = t - t0,
+        c = Math.floor(e / cycle),
+        u = e % cycle;
+      if (o.onFrame) o.onFrame(e, c);
+      if (c !== cyc) {
+        cyc = c;
+        root.querySelectorAll(sel).forEach(x => x.classList.remove(...clear));
+        if (o.onCycle) o.onCycle(c);
+        if (first) light(first);
+        popK = -1;
+      }
+      root.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
+      if (u < start || u >= end) {
+        dot.style.opacity = "0";
+        if (o.onRest) o.onRest(u >= end, c);
+        return;
+      }
+      let k = 0;
+      while (k + 1 < seq.length && at[k + 1] <= u) k++;
+      const [eid, nid, dur] = seq[k],
+        f = (u - at[k]) / (dur || step);
+      if (isStage(eid)) {
+        dot.style.opacity = "0";
+        for (let j = 0; j <= k; j++) light(seq[j][1]);
+        const fn = stages[String(eid)];
+        if (fn) fn(f, k, c);
+        return;
+      }
+      const p = /** @type {SVGGeometryElement} */ (/** @type {unknown} */ ($(resolve(/** @type {string} */ (eid), c)))),
+        q = p.getPointAtLength(p.getTotalLength() * awEase(Math.min(1, f / arrive)));
+      p.classList.add("hot");
+      if (dot.style.opacity !== "1") pop(0);
+      dot.style.opacity = "1";
+      dot.setAttribute("cx", String(q.x));
+      dot.setAttribute("cy", String(q.y));
+      dot.setAttribute("fill", colour(p));
+      for (let j = 0; j < k; j++) light(seq[j][1]);
+      if (o.onMove) o.onMove(k, f, f >= arrive, c);
+      if (f >= arrive) {
+        if (popK !== k) {
+          popK = k;
+          pop(k);
+          if (o.onArrive) o.onArrive(k, nid, c);
+        }
+        light(nid);
+      }
+    };
+    return {
+      at,
+      end,
+      cycle,
+      tick,
+      light,
+      reset() {
+        t0 = 0;
+        cyc = -1;
+      },
+      get cycleIndex() {
+        return cyc;
+      },
+    };
+  };
+  // A scripted process (cue sheet): build one cycle with at(ms, fn) cues and flight(ms, edgeId, ms, colour, k) dot moves
+  // (the edge is .hot and pop(k) sounds while it flies), then call play(u) each frame with the ms into the cycle. clear()
+  // forgets the cues and returns the sheet, so a cycle script starts with `const { at, flight } = cues.clear()`.
+  /** @param {CracktroDeck.AwCuesOptions} o @returns {CracktroDeck.AwCues} */
+  const awCues = o => {
+    const root = o.svg,
+      dot = /** @type {SVGElement} */ o.dot || root.querySelector(".fm-dot"),
+      pop = o.pop || (() => {});
+    /** @type {[number, () => void][]} */
+    let ev = [],
+      evI = 0;
+    /** @type {{ p: SVGGeometryElement, start: number, dur: number, col: string } | null} */
+    let fly = null;
+    /** @type {CracktroDeck.AwCues} */
+    const cues = {
+      at: (ms, fn) => void ev.push([ms, fn]),
+      flight(ms, id, dur, col, k = 0) {
+        const p = /** @type {SVGGeometryElement} */ (/** @type {unknown} */ (root.querySelector("#" + id)));
+        cues.at(ms, () => {
+          fly = { p, start: ms, dur, col };
+          p.classList.add("hot");
+          pop(k);
+        });
+        cues.at(ms + dur, () => {
+          fly = null;
+          p.classList.remove("hot");
+        });
+      },
+      clear() {
+        ev = [];
+        evI = 0;
+        fly = null;
+        return cues;
+      },
+      play(u) {
+        while (evI < ev.length && ev[evI][0] <= u) ev[evI++][1]();
+        if (!fly) {
+          dot.style.opacity = "0";
+          return;
+        }
+        const q = fly.p.getPointAtLength(fly.p.getTotalLength() * awEase(Math.min(1, (u - fly.start) / fly.dur)));
+        dot.style.opacity = "1";
+        dot.setAttribute("cx", String(q.x));
+        dot.setAttribute("cy", String(q.y));
+        dot.setAttribute("fill", fly.col);
+      },
+    };
+    return cues;
+  };
+  // Concept slides: one idea of the talk as a manifesto (a kicker, a neutral problem line, the largest green answer
+  // line(s) and one live visual), entering and leaving horizontally on a light, gridless band (conceptTheme). Layout
+  // "split" puts the copy left and a 770px visual square right; "center" stacks the copy with the visual between the
+  // problem and answer lines. A visual is an element or { el, reset?, tick? }: concept() resets it on enter and ticks it.
+  /** @param {Partial<CracktroDeck.Theme>} [o] @returns {CracktroDeck.Theme} */
+  const awConceptTheme = (o = {}) => ({
+    light: true,
+    base: [200, 209, 218],
+    pal: ["#000000", "#000000", "#000000", "#000000"],
+    grid: [200, 209, 218, 0, 0],
+    ang: 0,
+    cell: 32,
+    accent: ["#56d364", "#2ea043", "#aff5b4", "#4493f8"],
+    prog: [0],
+    ...o,
+  });
+  /** @param {CracktroDeck.AwConceptOptions} o @returns {CracktroDeck.Slide} */
+  const awConcept = o => {
+    const { kicker, problem, answer, layout = "split", visual, mascot, cls, enter, tick, ...rest } = o;
+    /** @type {CracktroDeck.AwVisual | null} */
+    const vis = !visual ? null : visual instanceof Element ? { el: visual } : visual;
+    if (vis) vis.el.classList.add("cn-vis");
+    const copy = h(
+      "div",
+      { class: "cn-copy" },
+      h("div", { class: "kicker" }, kicker),
+      h("h2", { class: "cn-stop" }, problem),
+      layout === "center" && vis ? vis.el : null,
+      [answer].flat().map(a => h("h2", { class: "cn-go" }, a))
+    );
+    let lean = null;
+    if (mascot) {
+      const m = typeof mascot === "string" ? { href: mascot } : mascot;
+      const { width = 411, height = 565, rotate = 14 } = m;
+      lean = h("div", { class: "cn-mascot", "aria-hidden": "true" });
+      lean.innerHTML = `<svg viewBox="0 0 ${width} ${height}"><image href="${awEsc(m.href)}" width="${width}" height="${height}" transform="rotate(${rotate} 120 ${height})"/></svg>`;
+    }
+    /** @type {CracktroDeck.Slide} */
+    const slide = {
+      ...rest,
+      el: h("section", { class: `slide cn cn-${layout}${cls ? " " + cls : ""}` }, copy, layout === "center" || !vis ? null : vis.el, lean),
+      enter(dir) {
+        if (vis && vis.reset) vis.reset();
+        if (enter) enter.call(slide, dir);
+      },
+      tick(t) {
+        if (vis && vis.tick) vis.tick(t);
+        if (tick) tick.call(slide, t);
+      },
+    };
+    return slide;
+  };
+  // Tiles: an n×n board of green swatches and code glyphs (text, or aw.icons names) where `flips` random tiles turn
+  // over every `every` ms and land as a glyph with probability `mix`, the factory turning code into features.
+  /** @param {CracktroDeck.AwTilesOptions} [o] @returns {CracktroDeck.AwVisual} */
+  const awTiles = (o = {}) => {
+    const {
+      n = 7,
+      glyphs = ["=", "(", ")", "<", "{", "}", "/>", "pr", "branch", "check"],
+      palette = ["#aff5b4", "#7ee787", "#3fb950", "#3fb950", "#2ea043", "#238636", "#30363d", "#161b22", "#0d1117"],
+      mix = 0.2,
+      grey = 0.3,
+      flips = 2,
+      every = 110,
+      rand = Math.random,
+    } = o;
+    const pick = (/** @type {readonly any[]} */ a) => a[(rand() * a.length) | 0];
+    /** @type {HTMLElement[]} */
+    const tiles = [];
+    const paint = (/** @type {HTMLElement} */ c, /** @type {boolean} */ glyph) => {
+      if (glyph) {
+        const g = pick(glyphs);
+        c.className = "cn-tile g" + (rand() < grey ? " grey" : "");
+        c.style.background = "";
+        c.innerHTML = AW_ICONS[g] ? awIconSvg(g) : `<b>${awEsc(g)}</b>`;
+      } else {
+        c.className = "cn-tile";
+        c.innerHTML = "";
+        c.style.background = pick(palette);
+      }
+    };
+    const el = h("div", { class: "cn-tiles", "--n": n });
+    for (let i = 0; i < n * n; i++) {
+      const c = h("div", { class: "cn-tile", "--i": (i % n) + Math.floor(i / n) });
+      paint(c, rand() < mix);
+      el.append(c);
+      tiles.push(c);
+    }
+    let last = 0;
+    return {
+      el,
+      reset: () => void (last = 0),
+      tick(t) {
+        if (t - last < every) return;
+        last = t;
+        for (let k = 0; k < flips; k++) {
+          const c = pick(tiles);
+          c.classList.add("flip");
+          setTimeout(() => {
+            paint(c, rand() < mix);
+            c.classList.add("flop");
+            setTimeout(() => c.classList.remove("flop"), 260);
+          }, 200);
+        }
+      },
+    };
+  };
+  // Race: two labelled pills, blue "slow" vs green "fast", fill side by side; each fast lap drops an icon into its tray
+  // (onFast(count), up to max) and the one slow lap drops one at the end (onSlow), then both reset after `rest` ms.
+  /** @param {CracktroDeck.AwRaceOptions} o @returns {CracktroDeck.AwVisual} */
+  const awRace = o => {
+    const { slow, fast, max = 30, delay = 1100, rest = 1600, sep = "VS", icon = "merge", onSlow, onFast } = o;
+    const mark = awIconSvg(icon);
+    const lane = (/** @type {string} */ cls, /** @type {string} */ label) => {
+      const fill = h("i"),
+        tray = h("div", { class: "cn-tray" });
+      return { fill, tray, el: h("div", { class: `cn-lane ${cls}` }, h("div", { class: "cn-pill" }, fill, h("span", {}, label)), tray) };
+    };
+    const a = lane("cn-slow", slow.label),
+      b = lane("cn-fast", fast.label);
+    let t0 = 0,
+      nA = 0,
+      nB = 0;
+    return {
+      el: h("div", { class: "cn-vs" }, a.el, h("b", {}, sep), b.el),
+      reset() {
+        t0 = 0;
+        nA = nB = 0;
+        for (const l of [a, b]) {
+          l.tray.replaceChildren();
+          l.fill.style.width = "0";
+        }
+      },
+      tick(t) {
+        if (!t0) t0 = t + delay;
+        const e = t - t0;
+        if (e < 0) return;
+        const loop = e % (slow.ms + rest);
+        if (loop < 30 && (nA || nB)) {
+          nA = nB = 0;
+          a.tray.replaceChildren();
+          b.tray.replaceChildren();
+        }
+        const ls = Math.min(loop, slow.ms);
+        a.fill.style.width = `${(ls / slow.ms) * 100}%`;
+        b.fill.style.width = `${ls >= slow.ms ? 100 : ((ls % fast.ms) / fast.ms) * 100}%`;
+        const f = Math.min(max, Math.floor(ls / fast.ms));
+        while (nB < f) {
+          b.tray.insertAdjacentHTML("beforeend", mark);
+          if (onFast) onFast(++nB);
+          else nB++;
+        }
+        if (loop >= slow.ms && !nA) {
+          a.tray.insertAdjacentHTML("beforeend", mark);
+          nA = 1;
+          if (onSlow) onSlow();
+        }
+      },
+    };
+  };
+  // People policy: the layout's `people` setting, mirrored into the page as <meta name="cracktro-people" content="...">.
+  // "mascots" (default, also when the tag is missing) draws every person as mona or ducky and never shows a login;
+  // "github" draws people that carry a `login` as @login with their GitHub avatar. aw.who resolves one person.
+  /** @type {CracktroDeck.PeopleMode | ""} */
+  let awPeopleMode = "";
+  /** @returns {CracktroDeck.PeopleMode} */
+  const awPeople = () => awPeopleMode || (awPeopleMode = document.querySelector('meta[name="cracktro-people"]')?.getAttribute("content")?.trim() === "github" ? "github" : "mascots");
+  const AW_MASCOT_NAMES = { mona: "Mona", ducky: "Ducky" };
+  // Avatar base for `people: github` only; mascot decks never request it.
+  const AW_GITHUB = "https://github.com/";
+  const AW_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+  /** @param {CracktroDeck.AwWho} p @param {number} [i] @returns {CracktroDeck.AwWhoFace} */
+  const awWho = (p, i = 0) => {
+    const sub = p.role ?? "";
+    if (p.engine) return { kind: "engine", engine: p.engine, label: AW_NAMES[p.engine] || p.engine, sub, src: "" };
+    if (p.login && awPeople() === "github") {
+      if (!AW_LOGIN.test(p.login)) throw new Error(`CracktroDeck.aw: invalid GitHub login "${p.login}"`);
+      return { kind: "github", label: `@${p.login}`, sub, src: `${AW_GITHUB}${p.login}.png?size=160` };
+    }
+    const m = p.mascot || (i % 2 ? "ducky" : "mona");
+    if (!AW_AVATARS[m]) throw new Error(`CracktroDeck.aw: unknown mascot "${m}"; people are only the mascots ${Object.keys(AW_AVATARS).join(", ")}`);
+    return { kind: "mascot", mascot: m, label: AW_MASCOT_NAMES[m], sub, src: AW_AVATARS[m] };
+  };
+  // An HTML face for a resolved person: an engine disc with its mark, else a circular avatar image.
+  /** @param {CracktroDeck.AwWhoFace} f @param {string} cls */
+  const awFace = (f, cls) => {
+    if (f.kind === "engine") {
+      const d = h("i", { class: `${cls} eng`, style: awAvatarStyle(f.engine || "copilot") });
+      d.innerHTML = awIconSvg(f.engine || "copilot", awFg(f.engine || "copilot"));
+      return d;
+    }
+    return h("img", { class: cls, src: f.src, alt: "", loading: "lazy", decoding: "async", referrerpolicy: "no-referrer" });
+  };
+  // mulberry32: a seeded random source for deterministic layouts.
+  /** @param {number} seed @returns {() => number} */
+  const awRand = seed => {
+    let a = seed | 0;
+    return () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+  // Crew (teams): people (and engine agents) as floating bubbles grouped in labelled, tinted boxes, or in labelled rows
+  // (`layout: "rows"`). Bubbles pop in staggered, spring to their home cell with a slow wobble, push apart and dodge
+  // the pointer; with reduced motion they sit still. Sizes follow `weight`, spinning rings `colors` (a conic ring of
+  // several hues, keyed by `legend`) or the group colour. A group may name a `host` (lead) shown as a chip in its
+  // header; with `stack`, consecutive one-person groups share a column. People resolve through aw.who.
+  /** @param {CracktroDeck.AwCrewOptions} o @returns {CracktroDeck.AwVisual} */
+  const awCrew = o => {
+    const { groups, width = 1680, height = 620, gap = 36, cell: maxCell = 210, seed = 0x63726577, layout = "clusters", stack = false, legend } = o;
+    if (!groups.length) throw new Error("CracktroDeck.aw.crew: no groups");
+    const rowsLayout = layout === "rows";
+    const PAD = 22,
+      BOXGAP = 20,
+      LAB = 58,
+      TAG = 240;
+    const heads = groups.map(g => (g.host && !rowsLayout ? 112 : 54));
+    const cols = groups.map(g => Math.max(1, Math.min(g.members.length, g.cols ?? Math.min(4, Math.ceil(g.members.length / 2)))));
+    const rows = groups.map((g, i) => Math.ceil(g.members.length / cols[i]));
+    /** @type {{ gi: number[], cols: number }[]} */
+    const columns = [];
+    groups.forEach((g, gi) => {
+      const prev = columns[columns.length - 1];
+      const solo = stack && g.members.length === 1;
+      if (solo && prev && prev.cols === 1 && prev.gi.length < 2 && groups[prev.gi[0]].members.length === 1) prev.gi.push(gi);
+      else columns.push({ gi: [gi], cols: cols[gi] });
+    });
+    const totalCols = columns.reduce((a, c) => a + c.cols, 0);
+    const fitH = Math.min(
+      ...columns.map(c => (height - c.gi.reduce((a, gi) => a + heads[gi] + PAD, 0) - BOXGAP * (c.gi.length - 1)) / c.gi.reduce((a, gi) => a + rows[gi], 0) - LAB)
+    );
+    const maxW = Math.max(1, ...groups.flatMap(g => g.members.map(m => m.weight ?? 1)));
+    const el = h("div", { class: "cw" + (rowsLayout ? " cw-rows" : ""), style: `width:${width}px;height:${height}px` });
+    if (legend && legend.length)
+      el.append(
+        h(
+          "div",
+          { class: "cw-key" },
+          legend.map((k, i) => h("span", { style: `--i:${i};--c:${k.color}` }, h("i", {}), k.label))
+        )
+      );
+    /** @param {CracktroDeck.AwCrewGroup} g @param {number} i */
+    const hostChip = (g, i) => {
+      if (!g.host) return null;
+      const f = awWho(g.host, i);
+      return h("div", { class: "cw-host", title: [f.label, f.sub].filter(Boolean).join(" · ") }, awFace(f, "cw-hf"), h("div", {}, h("span", {}, g.hostLabel ?? "Hosted by"), h("b", {}, f.label)));
+    };
+    /** @type {{ el: HTMLElement, hx: number, hy: number, x: number, y: number, vx: number, vy: number, r: number, ph: number, f: number }[]} */
+    const bubbles = [];
+    let n = 0;
+    /** @param {CracktroDeck.AwCrewMember} m @param {string} c @param {number} cell @param {number} hx @param {number} hy */
+    const bubble = (m, c, cell, hx, hy) => {
+      const face = awWho(m, n);
+      const r = cell * (0.27 + 0.13 * Math.sqrt((m.weight ?? 1) / maxW));
+      const ring = (m.colors && m.colors.length ? m.colors : [c]).slice(0, 8);
+      const conic =
+        ring.length > 1
+          ? `conic-gradient(${ring.map((k, i) => `${k} ${(i / ring.length) * 360}deg ${((i + 1) / ring.length) * 360}deg`).join(",")})`
+          : `conic-gradient(${ring[0]}, transparent 70%, ${ring[0]})`;
+      const b = h(
+        "div",
+        { class: "cw-b", style: `width:${2 * r}px;height:${2 * r}px;--ring:${conic};--c:${c};--i:${n};--spin:${5 + (n % 4)}s`, title: [face.label, face.sub].filter(Boolean).join(" · ") },
+        h("i", { class: "cw-ring" }),
+        awFace(face, "cw-face"),
+        h("div", { class: "cw-l" }, h("b", { class: face.label.length > 11 ? "long" : "" }, face.label), face.sub ? h("span", {}, face.sub) : null)
+      );
+      el.append(b);
+      bubbles.push({ el: b, hx, hy, x: hx, y: hy, vx: 0, vy: 0, r, ph: 0, f: 0 });
+      n++;
+    };
+    if (rowsLayout) {
+      // One labelled row per group, members evenly spaced with a gentle zigzag.
+      const rowH = height / groups.length;
+      groups.forEach((g, gi) => {
+        const c = g.color || "#4493f8",
+          k = g.members.length;
+        const step = Math.min(maxCell * 1.9, (width - TAG) / Math.max(1, k));
+        const cell = Math.min(maxCell, step, rowH - LAB);
+        const cy = gi * rowH + (rowH - LAB) / 2;
+        el.append(h("div", { class: "cw-tag", style: `top:${cy}px;--c:${c};--i:${gi}` }, h("b", {}, g.name), h("span", {}, String(k)), hostChip(g, gi)));
+        const x0 = TAG + (width - TAG - step * k) / 2 + step / 2;
+        g.members.forEach((m, j) => bubble(m, c, cell, x0 + j * step, cy + (j % 2 ? cell * 0.08 : -cell * 0.04)));
+      });
+    } else {
+      const cell = Math.min(maxCell, (width - gap * (columns.length - 1) - 2 * PAD * columns.length) / totalCols, fitH);
+      const usedW = totalCols * cell + columns.length * 2 * PAD + gap * (columns.length - 1);
+      let left = (width - usedW) / 2,
+        bi = 0;
+      for (const column of columns) {
+        const bw = column.cols * cell + 2 * PAD;
+        const hs = column.gi.map(gi => heads[gi] + rows[gi] * (cell + LAB) + PAD / 2);
+        let top = (height - hs.reduce((a, b) => a + b, 0) - BOXGAP * (hs.length - 1)) / 2;
+        column.gi.forEach((gi, si) => {
+          const g = groups[gi],
+            c = g.color || "#4493f8",
+            bh = hs[si];
+          el.append(
+            h(
+              "div",
+              { class: "cw-box", style: `left:${left}px;top:${top}px;width:${bw}px;height:${bh}px;--c:${c};--i:${bi++}` },
+              h("b", {}, g.name),
+              h("span", {}, String(g.members.length)),
+              hostChip(g, gi)
+            )
+          );
+          g.members.forEach((m, mi) => {
+            const col = mi % cols[gi],
+              row = Math.floor(mi / cols[gi]);
+            const inRow = Math.min(cols[gi], g.members.length - row * cols[gi]);
+            bubble(m, c, cell, left + PAD + (col + (column.cols - inRow) / 2 + 0.5) * cell, top + heads[gi] + row * (cell + LAB) + cell / 2);
+          });
+          top += bh + BOXGAP;
+        });
+        left += bw + gap;
+      }
+    }
+    /** @type {{ x: number, y: number } | null} */
+    let mouse = null,
+      last = 0,
+      still = false;
+    el.addEventListener("pointermove", e => {
+      const rect = el.getBoundingClientRect();
+      if (!rect.width) return;
+      const k = el.offsetWidth / rect.width;
+      mouse = { x: (e.clientX - rect.left) * k, y: (e.clientY - rect.top) * k };
+    });
+    el.addEventListener("pointerleave", () => void (mouse = null));
+    const place = () => {
+      for (const b of bubbles) b.el.style.transform = `translate(${(b.x - b.r).toFixed(1)}px,${(b.y - b.r).toFixed(1)}px)`;
+    };
+    const reset = () => {
+      const rand = awRand(seed);
+      still = reducedMotion();
+      last = 0;
+      mouse = null;
+      for (const b of bubbles) {
+        b.ph = rand() * Math.PI * 2;
+        b.f = 0.6 + rand() * 0.6;
+        b.vx = b.vy = 0;
+        b.x = still ? b.hx : width / 2 + (rand() - 0.5) * 120;
+        b.y = still ? b.hy : height / 2 + (rand() - 0.5) * 80;
+      }
+      place();
+    };
+    reset();
+    return {
+      el,
+      reset,
+      tick(t) {
+        if (reducedMotion()) {
+          if (!still) {
+            still = true;
+            for (const b of bubbles) Object.assign(b, { x: b.hx, y: b.hy, vx: 0, vy: 0 });
+            place();
+          }
+          return;
+        }
+        still = false;
+        const dt = Math.max(0, Math.min(0.05, last ? (t - last) / 1000 : 1 / 60));
+        last = t;
+        const s = t / 1000,
+          damp = Math.pow(0.86, dt * 60);
+        for (const b of bubbles) {
+          let ax = (b.hx + Math.sin(s * b.f + b.ph) * 5 - b.x) * 60,
+            ay = (b.hy + Math.cos(s * b.f * 0.8 + b.ph) * 4 - b.y) * 60;
+          if (mouse) {
+            const dx = b.x - mouse.x,
+              dy = b.y - mouse.y,
+              d = Math.hypot(dx, dy) || 1,
+              push = b.r + 120;
+            if (d < push) {
+              const f = ((push - d) / push) * 9000;
+              ax += (dx / d) * f;
+              ay += (dy / d) * f;
+            }
+          }
+          b.vx = (b.vx + ax * dt) * damp;
+          b.vy = (b.vy + ay * dt) * damp;
+        }
+        for (let i = 0; i < bubbles.length; i++)
+          for (let j = i + 1; j < bubbles.length; j++) {
+            const a = bubbles[i],
+              c = bubbles[j],
+              dx = c.x - a.x,
+              dy = c.y - a.y,
+              d = Math.hypot(dx, dy) || 1,
+              min = a.r + c.r + 14;
+            if (d < min) {
+              const k = ((min - d) / d) * 0.5 * 30;
+              a.vx -= dx * k * dt;
+              a.vy -= dy * k * dt;
+              c.vx += dx * k * dt;
+              c.vy += dy * k * dt;
+            }
+          }
+        for (const b of bubbles) {
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+        }
+        place();
+      },
+    };
+  };
+  // History: a horizontal, scrolling timeline of dated events. Gaps between events are compressed (sqrt of the day gap,
+  // clamped), cards alternate above and below the axis (two levels when crowded), month ticks label the axis and a big
+  // outlined month follows the playhead. next()/prev() glide the playhead stop by stop (one per event, then the end);
+  // play() autoplays at `speed` px/s; key() handles A (play/pause) and . (finish), leaving P, Home and End to the deck.
+  // Events may carry a person (aw.who).
+  const AW_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const awDay = (/** @type {string | number} */ d) => Math.floor((typeof d === "number" ? d : Date.parse(`${d}T00:00:00Z`)) / 864e5);
+  /** @param {CracktroDeck.AwHistoryOptions} o @returns {CracktroDeck.AwHistory} */
+  const awHistory = o => {
+    const { width = 1920, height = 700, start = 260, axis = Math.round(height / 2), stems = [44, 196], minGap = 170, maxGap = 560, scale = 30, speed = 220, lead = 0.62, label, onEvent, onProgress } = o;
+    const evs = o.events.map((e, i) => ({ ...e, day: awDay(e.date), x: 0, up: false, lv: 1, on: false, el: /** @type {HTMLElement | null} */ null, src: i })).sort((a, b) => a.day - b.day || a.src - b.src);
+    if (!evs.length) throw new Error("CracktroDeck.aw.history: no events");
+    for (const e of evs) if (!Number.isFinite(e.day)) throw new Error(`CracktroDeck.aw.history: invalid date "${e.date}"`);
+    let x = start;
+    /** @type {Record<string, { x: number, lv: number }>} */
+    const lastSide = { up: { x: -1e9, lv: 2 }, down: { x: -1e9, lv: 2 } };
+    evs.forEach((e, i) => {
+      if (i) x += Math.min(minGap + Math.sqrt(e.day - evs[i - 1].day) * scale, maxGap);
+      e.x = x;
+      e.up = i % 2 === 0;
+      const side = lastSide[e.up ? "up" : "down"];
+      e.lv = e.x - side.x < 420 && side.lv === 1 ? 2 : 1;
+      lastSide[e.up ? "up" : "down"] = { x: e.x, lv: e.lv };
+    });
+    const end = x + 240;
+    const stops = [...evs.map(e => e.x), end];
+    const xOf = (/** @type {number} */ day) => {
+      if (day <= evs[0].day) return evs[0].x;
+      for (let i = 1; i < evs.length; i++) if (day <= evs[i].day) return evs[i - 1].x + ((evs[i].x - evs[i - 1].x) * (day - evs[i - 1].day)) / (evs[i].day - evs[i - 1].day || 1);
+      return evs[evs.length - 1].x;
+    };
+    const dayOf = (/** @type {number} */ px) => {
+      if (px <= evs[0].x) return evs[0].day;
+      for (let i = 1; i < evs.length; i++) if (px <= evs[i].x) return evs[i - 1].day + ((evs[i].day - evs[i - 1].day) * (px - evs[i - 1].x)) / (evs[i].x - evs[i - 1].x || 1);
+      return evs[evs.length - 1].day;
+    };
+    const fmtDay = (/** @type {number} */ d) => {
+      const t = new Date(d * 864e5);
+      return `${t.getUTCDate()} ${AW_MON[t.getUTCMonth()]} ${t.getUTCFullYear()}`;
+    };
+    const track = h("div", { class: "hs-track", style: `width:${end + 200}px;--axis:${axis}px` });
+    const fill = h("i", { class: "hs-fill", style: `left:${start - 80}px` });
+    const head = h("i", { class: "hs-head" });
+    track.append(h("i", { class: "hs-axis", style: `left:${start - 80}px;width:${end - start + 80}px` }), fill);
+    // month ticks; January ticks carry the year
+    const d0 = new Date(evs[0].day * 864e5),
+      dN = evs[evs.length - 1].day;
+    let lastTick = -1e9;
+    for (let y = d0.getUTCFullYear(), m = d0.getUTCMonth() + 1; ; m++) {
+      const day = awDay(Date.UTC(y, m, 1));
+      if (day > dN) break;
+      const tx = xOf(day);
+      if (tx - lastTick < 80) continue;
+      lastTick = tx;
+      const mon = new Date(day * 864e5).getUTCMonth();
+      track.append(h("i", { class: `hs-tick${mon === 0 ? " yr" : ""}`, style: `left:${tx}px` }, h("span", {}, mon === 0 ? String(new Date(day * 864e5).getUTCFullYear()) : AW_MON[mon])));
+    }
+    evs.forEach((e, i) => {
+      const stem = stems[e.lv - 1] ?? stems[0];
+      const face = e.who ? awWho(e.who, i) : null;
+      const card = h(
+        "div",
+        { class: `hs-card ${e.up ? "up" : "down"}${e.big ? " big" : ""}`, style: `${e.up ? "bottom" : "top"}:${stem}px` },
+        face ? awFace(face, "hs-face") : null,
+        h(
+          "div",
+          { class: "hs-txt" },
+          h("time", { datetime: new Date(e.day * 864e5).toISOString().slice(0, 10) }, fmtDay(e.day)),
+          h("b", {}, e.title),
+          e.sub ? h("span", {}, e.sub) : null,
+          face ? h("span", { class: "hs-who" }, face.label) : null
+        )
+      );
+      e.el = h("div", { class: "hs-ev", style: `left:${e.x}px${e.color ? `;--c:${e.color}` : ""}` }, h("i", { class: `hs-stem ${e.up ? "up" : "down"}`, style: `height:${stem}px` }), h("i", { class: "hs-dot" }), card);
+      track.append(e.el);
+    });
+    track.append(head);
+    const date = h("div", { class: "hs-date", "aria-hidden": "true" });
+    const el = h("div", { class: "hs", style: `width:${width}px;height:${height}px`, role: "img", "aria-label": label || evs.map(e => `${fmtDay(e.day)}: ${e.title}`).join("; ") }, date, track);
+    let k = -1,
+      px = start - 60,
+      target = px,
+      auto = false,
+      last = 0,
+      shown = NaN,
+      month = "";
+    const draw = (/** @type {boolean} */ quiet) => {
+      for (let i = 0; i < evs.length; i++) {
+        const e = evs[i],
+          on = px >= e.x - 1;
+        if (on === e.on) continue;
+        e.on = on;
+        e.el?.classList.toggle("on", on);
+        if (on && !quiet && onEvent) onEvent(e, i);
+      }
+      const sc = Math.max(0, Math.min(px - width * lead, end + 200 - width));
+      track.style.transform = `translateX(${(-sc).toFixed(1)}px)`;
+      fill.style.width = `${Math.max(0, px - start + 80).toFixed(1)}px`;
+      head.style.left = `${px.toFixed(1)}px`;
+      const dd = new Date(dayOf(px) * 864e5);
+      const mm = `${AW_MON[dd.getUTCMonth()]} ${dd.getUTCFullYear()}`;
+      if (mm !== month) {
+        month = mm;
+        date.textContent = mm;
+        date.classList.remove("flip");
+        void date.offsetWidth;
+        date.classList.add("flip");
+      }
+      if (px !== shown) {
+        shown = px;
+        if (onProgress) onProgress(Math.max(0, Math.min(1, (px - start) / (end - start))), Math.round(dayOf(px)) * 864e5);
+      }
+    };
+    const go = (/** @type {number} */ i) => {
+      k = Math.max(-1, Math.min(stops.length - 1, i));
+      target = k < 0 ? start - 60 : stops[k];
+    };
+    /** @type {CracktroDeck.AwHistory} */
+    const api = {
+      el,
+      stops: stops.length,
+      reset(dir = 1) {
+        auto = false;
+        last = 0;
+        go(dir < 0 ? stops.length - 1 : -1);
+        px = target;
+        draw(true);
+      },
+      tick(t) {
+        const dt = Math.min(0.05, last ? (t - last) / 1000 : 1 / 60);
+        last = t;
+        if (px === target) return;
+        const d = target - px;
+        const v = auto ? speed : Math.max(100, Math.min(900, Math.abs(d) * 2.6));
+        px = reducedMotion() ? target : px + Math.sign(d) * Math.min(Math.abs(d), v * dt);
+        if (auto) {
+          while (k + 1 < stops.length && px >= stops[k + 1]) k++;
+          if (px === target) auto = false;
+        }
+        draw(false);
+      },
+      next() {
+        if (auto) {
+          auto = false;
+          target = px;
+          return true;
+        }
+        if (k >= stops.length - 1) return false;
+        go(k + 1);
+        return true;
+      },
+      prev() {
+        auto = false;
+        if (k < 0 && px <= start - 60) return false;
+        go(px > (stops[k] ?? start - 60) + 1 ? k : k - 1);
+        return true;
+      },
+      play(on = !auto) {
+        auto = on;
+        if (on) {
+          if (k >= stops.length - 1 && px >= end) (go(-1), (px = target));
+          k = -1;
+          while (k + 1 < stops.length && stops[k + 1] <= px) k++;
+          target = end;
+        } else target = px;
+      },
+      key(e) {
+        if (e.metaKey || e.ctrlKey || e.altKey) return false;
+        if (e.key === "a" || e.key === "A") return (api.play(), true);
+        if (e.key === ".") return (go(stops.length - 1), (auto = false), true);
+        return false;
+      },
+      at: () => k,
+      // → presses from the start: one per stop; while playing, → only stops the play, so a step is still pending
+      steps: () => [auto ? Math.min(k + 1, stops.length - 1) : k + 1, stops.length],
+    };
+    api.reset(1);
+    return api;
+  };
+
+  // aw.activity: a GitHub Insights-style contribution grid, one square per day (weeks as columns, Sunday on top),
+  // shaded in four quartile levels of the non-zero days like GitHub's graph; show(date) fills it up to that day with
+  // the newest days glowing and a running total, so it can follow aw.history's onProgress date.
+  const AW_GREENS = ["#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"];
+  /** @param {CracktroDeck.AwActivityOptions} o @returns {CracktroDeck.AwActivity} */
+  const awActivity = o => {
+    const { counts, cell = 11, gap = 3, colors = AW_GREENS, caption = "", unit = "", label } = o;
+    const day0 = awDay(o.start),
+      n = counts.length;
+    if (!Number.isFinite(day0)) throw new Error(`CracktroDeck.aw.activity: invalid start "${o.start}"`);
+    if (!n || counts.some(c => !(c >= 0))) throw new Error("CracktroDeck.aw.activity: counts must be non-negative numbers");
+    const nz = counts.filter(c => c > 0).sort((a, b) => a - b);
+    const q = (/** @type {number} */ f) => nz[Math.floor(f * (nz.length - 1))] ?? 1;
+    const cuts = [q(0.25), q(0.5), q(0.75)];
+    const level = (/** @type {number} */ c) => (c <= 0 ? 0 : c <= cuts[0] ? 1 : c <= cuts[1] ? 2 : c <= cuts[2] ? 3 : 4);
+    const sums = counts.reduce((a, c, i) => (a.push((a[i - 1] ?? 0) + c), a), /** @type {number[]} */ []);
+    const wd = new Date(day0 * 864e5).getUTCDay(),
+      step = cell + gap,
+      weeks = Math.ceil((n + wd) / 7),
+      w = weeks * step - gap,
+      ht = 7 * step - gap;
+    const rects = counts.map((c, i) => `<rect class="ac-c off" x="${Math.floor((i + wd) / 7) * step}" y="${((i + wd) % 7) * step}" width="${cell}" height="${cell}" rx="2" fill="${colors[level(c)]}"/>`);
+    const svgEl = awSvg({ cls: "ac-g", viewBox: `0 0 ${w} ${ht}` }, rects.join(""));
+    svgEl.setAttribute("width", String(w));
+    svgEl.setAttribute("height", String(ht));
+    svgEl.setAttribute("aria-hidden", "true");
+    const cells = /** @type {SVGRectElement[]} */ [...svgEl.children];
+    const nf = new Intl.NumberFormat("en-US");
+    const num = h("b", {}, "0");
+    const fmt = (/** @type {number} */ d) => {
+      const t = new Date(d * 864e5);
+      return `${t.getUTCDate()} ${AW_MON[t.getUTCMonth()]} ${t.getUTCFullYear()}`;
+    };
+    const el = h(
+      "div",
+      { class: "ac", role: "img", "aria-label": label || `${caption || "Activity"}: ${nf.format(sums[n - 1])}${unit ? ` ${unit}` : ""}, ${fmt(day0)} to ${fmt(day0 + n - 1)}` },
+      svgEl,
+      h("div", { class: "ac-cap" }, h("span", {}, caption), h("span", { class: "ac-n" }, num, unit ? ` ${unit}` : ""))
+    );
+    let cur = -1;
+    /** @type {number[]} */
+    let hot = [];
+    /** @type {CracktroDeck.AwActivity} */
+    const api = {
+      el,
+      days: n,
+      show(date) {
+        const i = date == null ? n - 1 : Math.max(-1, Math.min(n - 1, awDay(date) - day0));
+        if (Number.isNaN(i)) throw new Error(`CracktroDeck.aw.activity: invalid date "${date}"`);
+        if (i === cur) return;
+        for (let j = Math.min(cur, i) + 1; j <= Math.max(cur, i); j++) cells[j].classList.toggle("off", j > i);
+        for (const j of hot) cells[j].classList.remove("hot");
+        hot = i >= 0 && i < n - 1 ? [i - 2, i - 1, i].filter(j => j >= 0) : [];
+        for (const j of hot) cells[j].classList.add("hot");
+        cur = i;
+        num.textContent = nf.format(i < 0 ? 0 : sums[i]);
+        el.classList.toggle("on", i >= 0);
+      },
+      shown: () => cur + 1,
+    };
+    api.show(-Infinity);
+    return api;
+  };
+  const aw = Object.freeze({
+    engines: Object.freeze([...AW_ENGINES]),
+    names: Object.freeze({ ...AW_NAMES }),
+    brands: /** @type {CracktroDeck.AW["brands"]} */ (Object.freeze(Object.fromEntries(Object.entries(AW_BRAND).map(([k, v]) => [k, Object.freeze({ ...v })])))),
+    icons: Object.freeze(Object.fromEntries(Object.entries(AW_ICONS).map(([k, v]) => [k, Object.freeze([...v])]))),
+    avatars: Object.freeze({ ...AW_AVATARS }),
+    esc: awEsc,
+    brand: awBrand,
+    name: n => AW_NAMES[n] || n,
+    disc: awDisc,
+    fg: awFg,
+    mark: awMark,
+    avatarStyle: awAvatarStyle,
+    pickEngine: awPickEngine,
+    enginesMode: awEnginesPolicy,
+    grid: awGrid,
+    icon: awIcon,
+    iconSvg: awIconSvg,
+    agent: awAgent,
+    badge: awBadge,
+    person: awPerson,
+    developer: o => awPerson({ ...o, role: "developer" }),
+    maintainer: o => awPerson({ ...o, role: "maintainer" }),
+    contributor: o => awPerson({ ...o, role: "community" }),
+    avatarClip: awAvatarClip,
+    box: awBox,
+    pill: awPill,
+    chip: awChip,
+    arrow: awArrow,
+    arrows: awArrows,
+    wire: awWire,
+    svg: awSvg,
+    lanes: awLanes,
+    edges: awEdges,
+    ease: awEase,
+    timeline: awTimeline,
+    process: awProcess,
+    cues: awCues,
+    concept: awConcept,
+    conceptTheme: awConceptTheme,
+    tiles: awTiles,
+    race: awRace,
+    people: awPeople,
+    // a method rather than a key-value pair: talk.spec.ts rejects a "who" key in deck sources as person data
+    who(/** @type {CracktroDeck.AwWho} */ p, /** @type {number | undefined} */ i) {
+      return awWho(p, i);
+    },
+    rand: awRand,
+    history: awHistory,
+    activity: awActivity,
+    crew: awCrew,
+  });
+
+  // ---------- synth ----------
+  // synth(def) builds a CracktroDeck.Sound from a declaration: a tiny WebAudio synth with shared voices (tone, bell,
+  // pad, osc, click, whoosh), a per-slide bus and the mute, skin and in-slide cue rules every deck needs. `def` (or a
+  // function of the voice kit returning it) names band music and in-slide sounds as event lists or functions; see
+  // runtime.d.ts SynthDef. Nothing touches WebAudio until the first unmuted sound, so a muted deck costs nothing.
+  /**
+   * @param {CracktroDeck.SynthDef | ((kit: CracktroDeck.SynthKit) => CracktroDeck.SynthDef)} [def]
+   * @returns {CracktroDeck.Sound & Record<string, any>}
+   */
+  const synth = (def = {}) => {
+    // `out` is the current slide's bus; cut() fades and replaces it on every slide change, so long themes and drones
+    // scheduled for one slide never leak into the next. `master` persists (delay and compressor); `dry` skips the echo.
+    let ac = null,
+      master = null,
+      out = null,
+      dry = null,
+      fbG = null,
+      wetG = null,
+      tr = 0, // semitone shift for tone/bell/pad while a band's music is scheduled
+      sk = {}, // the active skin's sound style (theme()): { wave, bell, detune, transpose, music, echo, volume, ui }
+      ui = null, // button-feedback bus into `dry`, scaled by the skin's `ui` and `volume`
+      bus = null, // set while a ui sound schedules its events, so they land on the ui bus
+      played = 0, // sounds requested so far; a click that already made one gets no extra button tick
+      cueSince = 0,
+      noiseBuf = null;
+    const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
+    const hz = m => 440 * 2 ** ((m - 69) / 12);
+    const mix = () => {
+      if (!ac) return;
+      const echo = Math.max(0, sk.echo ?? 1);
+      master.gain.value = 0.5 * Math.max(0, sk.volume ?? 1);
+      fbG.gain.value = Math.min(0.85, 0.38 * echo);
+      wetG.gain.value = 0.32 * echo;
+      ui.gain.value = Math.max(0, sk.ui ?? 1) * Math.max(0, sk.volume ?? 1);
+    };
+    const init = () => {
+      if (ac) {
+        if (ac.state === "suspended") ac.resume();
+        return ac;
+      }
+      const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
+      if (!AC) return null;
+      ac = new AC();
+      master = ac.createGain();
+      master.gain.value = 0.5;
+      out = ac.createGain();
+      out.connect(master);
+      const comp = ac.createDynamicsCompressor();
+      dry = ac.createGain();
+      dry.gain.value = 0.5;
+      dry.connect(comp);
+      const dl = ac.createDelay(1),
+        fb = ac.createGain(),
+        wet = ac.createGain(),
+        lp = ac.createBiquadFilter();
+      dl.delayTime.value = 0.27;
+      fb.gain.value = 0.38;
+      wet.gain.value = 0.32;
+      lp.type = "lowpass";
+      lp.frequency.value = 2600;
+      master.connect(comp);
+      master.connect(dl);
+      dl.connect(lp);
+      lp.connect(fb);
+      fb.connect(dl);
+      lp.connect(wet);
+      wet.connect(comp);
+      comp.connect(ac.destination);
+      fbG = fb;
+      wetG = wet;
+      ui = ac.createGain();
+      ui.connect(dry);
+      mix();
+      return ac;
+    };
+    const cut = () => {
+      if (!ac) return;
+      cueSince = ac.currentTime;
+      const old = out,
+        t = ac.currentTime;
+      old.gain.cancelScheduledValues(t);
+      old.gain.setValueAtTime(old.gain.value, t);
+      old.gain.linearRampToValueAtTime(0, t + 0.25);
+      setTimeout(() => old.disconnect(), 400);
+      out = ac.createGain();
+      out.connect(master);
+    };
+    const noise = () => {
+      if (noiseBuf) return noiseBuf;
+      noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      return noiseBuf;
+    };
+    // A GainNode passes at full gain (1) until its first scheduled event, so silence it right away:
+    // a source started before `t` must not blast an unshaped burst into the speaker.
+    const env = (g, t, a, peak, rel) => {
+      g.gain.value = 0.0001;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(peak, t + a);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + a + rel);
+    };
+    const tone = (m, t, { type = "triangle", dur = 0.5, vol = 0.18, cutoff = 3000, detune = 7, dest = out } = {}) => {
+      const f = ac.createBiquadFilter(),
+        g = ac.createGain();
+      f.type = "lowpass";
+      f.Q.value = 6;
+      f.frequency.setValueAtTime(cutoff, t);
+      f.frequency.exponentialRampToValueAtTime(400, t + dur);
+      [-detune, detune].forEach(dt => {
+        const o = ac.createOscillator();
+        o.type = sk.wave || type;
+        o.frequency.value = hz(m + tr);
+        o.detune.value = dt * (sk.detune ?? 1);
+        o.connect(f);
+        o.start(t);
+        o.stop(t + dur + 0.05);
+      });
+      f.connect(g);
+      g.connect(dest);
+      env(g, t, 0.008, vol, dur);
+    };
+    const whoosh = (t, dir) => {
+      const src = ac.createBufferSource(),
+        f = ac.createBiquadFilter(),
+        g = ac.createGain(),
+        pan = ac.createStereoPanner?.();
+      src.buffer = noise();
+      f.type = "bandpass";
+      f.Q.value = 1.4;
+      const [a, b] = dir > 0 ? [300, 5200] : [5200, 300];
+      f.frequency.setValueAtTime(a, t);
+      f.frequency.exponentialRampToValueAtTime(b, t + 0.42);
+      src.connect(f);
+      f.connect(g);
+      if (pan) {
+        pan.pan.setValueAtTime(-0.8 * dir, t);
+        pan.pan.linearRampToValueAtTime(0.8 * dir, t + 0.45);
+        g.connect(pan);
+        pan.connect(out);
+      } else g.connect(out);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.115, t + 0.18);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+      src.start(t, Math.random() * 0.4);
+      src.stop(t + 0.55);
+      // sub drop for weight: starts silent with the envelope and swells in, so small speakers get no click
+      const o = ac.createOscillator(),
+        og = ac.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(dir > 0 ? 90 : 60, t + 0.12);
+      o.frequency.exponentialRampToValueAtTime(dir > 0 ? 50 : 80, t + 0.5);
+      o.connect(og);
+      og.connect(out);
+      env(og, t + 0.12, 0.06, 0.16, 0.36);
+      o.start(t + 0.12);
+      o.stop(t + 0.6);
+    };
+    const osc = (type, f0, t, dur, vol, { f1 = f0, dest = out, a = 0.005 } = {}) => {
+      const o = ac.createOscillator(),
+        g = ac.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f0, t);
+      if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      o.connect(g);
+      g.connect(dest);
+      env(g, t, a, vol, dur);
+      o.start(t);
+      o.stop(t + a + dur + 0.05);
+    };
+    const bell = (m, t, vol = 0.08, dur = 1.6, dest = out) =>
+      [
+        [1, 1],
+        [2.76, 0.4],
+        [5.4, 0.18],
+        [8.93, 0.08],
+      ].forEach(([r, v]) => osc(sk.bell || "sine", hz(m + tr) * r, t, dur / r ** 0.4, vol * v, { dest }));
+    const pan = (p, dest = out) => {
+      const n = ac.createStereoPanner?.();
+      if (!n) return dest;
+      n.pan.value = p;
+      n.connect(dest);
+      return n;
+    };
+    const click = (t, f = 3000, vol = 0.12, q = 4, dest = out) => {
+      const src = ac.createBufferSource(),
+        bp = ac.createBiquadFilter(),
+        g = ac.createGain();
+      src.buffer = noise();
+      bp.type = "bandpass";
+      bp.frequency.value = f;
+      bp.Q.value = q;
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(dest);
+      env(g, t, 0.001, vol, 0.03);
+      src.start(t, Math.random() * 0.5);
+      src.stop(t + 0.05);
+    };
+    const pad = (ms, t, dur, vol = 0.05, type = "sawtooth", cut = 1800, dest = out) =>
+      ms.forEach(m => {
+        const f = ac.createBiquadFilter(),
+          g = ac.createGain();
+        f.type = "lowpass";
+        f.frequency.setValueAtTime(300, t);
+        f.frequency.linearRampToValueAtTime(cut, t + dur * 0.5);
+        f.frequency.linearRampToValueAtTime(400, t + dur);
+        [-9, 9].forEach(d => {
+          const o = ac.createOscillator();
+          o.type = sk.wave || type;
+          o.frequency.value = hz(m + tr);
+          o.detune.value = d * (sk.detune ?? 1);
+          o.connect(f);
+          o.start(t);
+          o.stop(t + dur + 0.1);
+        });
+        f.connect(g);
+        g.connect(dest);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.4);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      });
+    // One declarative event (SynthEvent) at time base `t`: `note` may be a list, played together, or `every` seconds
+    // apart; `pan` (-1..1) places it; `dry` skips the echo. Unset fields keep each voice's defaults.
+    const VOICES = {
+      tone: (e, m, t, dest) => tone(m, t, { type: e.type, dur: e.dur, vol: e.vol, cutoff: e.cutoff, detune: e.detune, dest }),
+      bell: (e, m, t, dest) => bell(m, t, e.vol, e.dur, dest),
+      osc: (e, m, t, dest) => osc(e.type || "sine", e.hz ?? hz(m), t, e.dur ?? 0.2, e.vol ?? 0.05, { f1: e.to ?? (e.toNote != null ? hz(e.toNote) : undefined), dest, a: e.attack }),
+      click: (e, m, t, dest) => click(t, e.hz, e.vol, e.q, dest),
+    };
+    const schedule = (events, t0) => {
+      for (const e of events) {
+        const t = t0 + (e.at || 0),
+          to = bus || (e.dry ? dry : out),
+          dest = e.pan != null ? pan(e.pan, to) : to;
+        if (e.voice === "pad") {
+          pad([].concat(e.note), t, e.dur ?? 2, e.vol, e.type, e.cutoff, dest);
+          continue;
+        }
+        const play = VOICES[e.voice];
+        if (!play) throw new Error(`CracktroDeck.synth: unknown voice "${e.voice}"`);
+        const notes = e.note == null ? [undefined] : [].concat(e.note);
+        notes.forEach((m, i) => play(e, m, t + i * (e.every || 0), dest));
+      }
+    };
+    const play = fn => {
+      played++;
+      if (muted || !init()) return;
+      fn(ac.currentTime + 0.01);
+    };
+    // In-slide event sounds (pops, keys, pings) only play while the slide is fresh, so looping animations don't
+    // repeat their melody forever. Entering a slide or stepping restarts the window.
+    const CUE_WINDOW = 15;
+    const cue = fn => {
+      if (ac && ac.currentTime - cueSince > CUE_WINDOW) return;
+      play(fn);
+    };
+    let muted = true;
+    const kit = {
+      get ac() {
+        return ac;
+      },
+      get out() {
+        return out;
+      },
+      get master() {
+        return master;
+      },
+      get dry() {
+        return dry;
+      },
+      get ui() {
+        return ui;
+      },
+      get style() {
+        return sk;
+      },
+      get muted() {
+        return muted;
+      },
+      init,
+      hz,
+      env,
+      noise,
+      tone,
+      bell,
+      osc,
+      click,
+      pad,
+      pan,
+      whoosh,
+      play,
+      cue,
+      schedule,
+    };
+    /** @type {CracktroDeck.SynthDef} */
+    const spec = (typeof def === "function" ? def(kit) : def) || {};
+    const key = spec.storage || "aw-mute";
+    // an embedded slide and the presenter window stay silent without touching the saved preference
+    muted =
+      EMBED ||
+      PRESENTER ||
+      (() => {
+        try {
+          const v = localStorage.getItem(key);
+          return v == null ? !!spec.muted : v === "1";
+        } catch {
+          return !!spec.muted;
+        }
+      })();
+    const run = (x, t, args) => (typeof x === "function" ? x(t, ...args) : schedule(x, t));
+    const MUSIC = spec.music || {};
+    // Button feedback (sfx.ui(kind)): subtle by default, a soft tick for a press and a short blip up or down for a
+    // toggle turned on or off. `spec.ui` replaces kinds (event lists or (t, kind) functions) or, false, drops them;
+    // events land on the echo-free ui bus, which outlives slide changes and follows the skin's `ui` and `volume`.
+    const UI =
+      spec.ui === false
+        ? null
+        : {
+            press: [{ voice: "click", hz: 2400, vol: 0.03, q: 5 }],
+            on: t => (click(t, 2600, 0.025, 5, ui), osc(sk.wave || "triangle", 1320, t, 0.05, 0.012, { f1: 1760, dest: ui })),
+            off: t => (click(t, 1800, 0.025, 5, ui), osc(sk.wave || "triangle", 1320, t, 0.05, 0.012, { f1: 990, dest: ui })),
+            ...(spec.ui || {}),
+          };
+    // Built-in Berlin techno bed, driven by a slide's `techno` level: 4/4 kick, off-beat hats, acid line, claps and
+    // stabs. k in (0..1] sets both tempo (128 → 146 BPM) and how many layers are in; 0 fades it out. It plays on `dry`
+    // and the persistent `master`, so it rolls across slide changes until a slide without `techno` stops it. A skin
+    // with `music: false` keeps it silent; `extend` may replace it.
+    const TZ = { k: 0, timer: null, next: 0, i: 0, bus: null, send: null };
+    const ACID = [36, 36, 48, 36, 39, 36, 43, 46, 36, 36, 48, 51, 36, 39, 43, 36];
+    const ACC = [1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 0, 0, 1, 0];
+    const tnoise = (t, dur, vol, type, f, q = 1, dest = TZ.bus) => {
+      const src = ac.createBufferSource(),
+        bf = ac.createBiquadFilter(),
+        g = ac.createGain();
+      src.buffer = noise();
+      bf.type = type;
+      bf.frequency.value = f;
+      bf.Q.value = q;
+      src.connect(bf);
+      bf.connect(g);
+      g.connect(dest);
+      env(g, t, 0.001, vol, dur);
+      src.start(t, Math.random() * 0.5);
+      src.stop(t + dur + 0.05);
+    };
+    const kick = t => {
+      const o = ac.createOscillator(),
+        g = ac.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(160, t);
+      o.frequency.exponentialRampToValueAtTime(48, t + 0.11);
+      o.connect(g);
+      g.connect(TZ.bus);
+      env(g, t, 0.002, 0.95, 0.32);
+      o.start(t);
+      o.stop(t + 0.4);
+      tnoise(t, 0.012, 0.25, "highpass", 3000);
+    };
+    const acid = (m, t, dur, cutoff, acc) => {
+      const o = ac.createOscillator(),
+        bf = ac.createBiquadFilter(),
+        g = ac.createGain();
+      o.type = "sawtooth";
+      o.frequency.value = hz(m);
+      bf.type = "lowpass";
+      bf.Q.value = acc ? 18 : 11;
+      bf.frequency.setValueAtTime(cutoff * (acc ? 1.8 : 1), t);
+      bf.frequency.exponentialRampToValueAtTime(140, t + dur);
+      o.connect(bf);
+      bf.connect(g);
+      g.connect(TZ.bus);
+      env(g, t, 0.003, acc ? 0.16 : 0.1, dur);
+      o.start(t);
+      o.stop(t + dur + 0.05);
+    };
+    const stab = t =>
+      [60, 63, 67, 70].forEach(m => {
+        const o = ac.createOscillator(),
+          bf = ac.createBiquadFilter(),
+          g = ac.createGain();
+        o.type = "sawtooth";
+        o.frequency.value = hz(m);
+        o.detune.value = (Math.random() - 0.5) * 16;
+        bf.type = "lowpass";
+        bf.frequency.setValueAtTime(3200, t);
+        bf.frequency.exponentialRampToValueAtTime(500, t + 0.18);
+        o.connect(bf);
+        bf.connect(g);
+        g.connect(TZ.send);
+        env(g, t, 0.003, 0.035, 0.18);
+        o.start(t);
+        o.stop(t + 0.25);
+      });
+    const tsched = () => {
+      while (TZ.next < ac.currentTime + 0.12) {
+        const k = TZ.k,
+          s16 = 60 / (128 + 18 * k) / 4,
+          t = TZ.next,
+          i = TZ.i % 16,
+          bar = (TZ.i / 16) | 0;
+        if (i % 4 === 0) kick(t);
+        if (i % 4 === 2) tnoise(t, 0.11, 0.11, "highpass", 8000);
+        if (k > 0.25 && (i === 4 || i === 12)) [0, 0.011, 0.022].forEach(d => tnoise(t + d, d === 0.022 ? 0.14 : 0.02, 0.18, "bandpass", 1500, 1.2));
+        if (k > 0.45 && i % 4 !== 2) tnoise(t, 0.03, 0.035 + (i % 2 ? 0 : 0.02), "highpass", 9500);
+        acid(ACID[i] + (bar % 4 === 3 ? 5 : 0), t, s16 * 0.9, 300 + 2600 * k * (0.6 + 0.4 * Math.sin(TZ.i / 24)), ACC[i]);
+        if (k > 0.7 && (i === 3 || i === 10)) stab(t);
+        if (k > 0.85 && i === 14 && bar % 2) tnoise(t, s16 * 2, 0.06, "bandpass", 600 + 400 * Math.random(), 3);
+        TZ.next += s16;
+        TZ.i++;
+      }
+    };
+    const techno = level => {
+      let k = Math.min(1, Math.max(0, +level || 0));
+      if (muted || sk.music === false || (k > 0 && !init())) k = 0;
+      TZ.k = k;
+      if (k > 0 && !TZ.timer) {
+        const t = ac.currentTime;
+        TZ.bus = ac.createGain();
+        TZ.bus.gain.setValueAtTime(0.0001, t);
+        TZ.bus.gain.exponentialRampToValueAtTime(1, t + 0.4);
+        TZ.bus.connect(dry);
+        TZ.send = ac.createGain();
+        TZ.send.gain.value = 1;
+        TZ.send.connect(TZ.bus);
+        TZ.send.connect(master);
+        TZ.next = t + 0.05;
+        TZ.i = 0;
+        TZ.timer = setInterval(tsched, 25);
+        tsched();
+      } else if (k <= 0 && TZ.timer) {
+        clearInterval(TZ.timer);
+        TZ.timer = null;
+        const b = TZ.bus,
+          s = TZ.send,
+          t = ac.currentTime;
+        b.gain.cancelScheduledValues(t);
+        b.gain.setValueAtTime(b.gain.value, t);
+        b.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+        setTimeout(() => {
+          b.disconnect();
+          s.disconnect();
+        }, 600);
+      }
+    };
+    const api = {
+      unlock: init,
+      cut,
+      // a presenter step inside a slide restarts the in-slide sound window
+      touch: () => ac && (cueSince = ac.currentTime),
+      techno,
+      // a slide change: the whoosh, then the band's music shifted by `shift` semitones. The skin may transpose it,
+      // swap in one theme for every band (`music: "<name>"`) or drop it (`music: false`).
+      slide: (dir, music, shift = 0) =>
+        play(t => {
+          if (spec.whoosh !== false) whoosh(t, dir);
+          if (sk.music === false) return;
+          tr = shift + (sk.transpose || 0);
+          try {
+            const m = MUSIC[typeof sk.music === "string" && MUSIC[sk.music] ? sk.music : music];
+            if (m) run(m, t, []);
+          } finally {
+            tr = 0;
+          }
+        }),
+      step: (dir = 1) =>
+        play(t => {
+          const m = 72 + SCALE[(Math.random() * 6) | 0];
+          tone(dir > 0 ? m : m - 5, t, { type: "square", dur: 0.18, vol: 0.06, cutoff: 4200, detune: 4 });
+          tone(dir > 0 ? m + 12 : m - 17, t + 0.06, { type: "triangle", dur: 0.25, vol: 0.05, cutoff: 5000, detune: 2 });
+        }),
+      ui(kind = "press") {
+        const body = UI && (UI[kind] || UI.press);
+        if (!body || sk.ui === 0 || sk.ui === false) return;
+        play(t => {
+          bus = ui;
+          try {
+            run(body, t, [kind]);
+          } finally {
+            bus = null;
+          }
+        });
+      },
+      // how many sounds were requested; create() compares it around a click to avoid doubling feedback
+      get played() {
+        return played;
+      },
+      // runtime skin hook (CracktroDeck create `skins[*].sound`): restyles voices, music and mix live
+      theme(o) {
+        sk = o || {};
+        mix();
+        if (sk.music === false) this.techno(0);
+      },
+      toggle() {
+        muted = !muted;
+        if (muted) this.techno(0);
+        try {
+          localStorage.setItem(key, muted ? "1" : "0");
+        } catch {}
+        if (!muted) this.step();
+        return muted;
+      },
+      get muted() {
+        return muted;
+      },
+    };
+    // Named sounds become methods: an event list or { events | play(t, ...args), gap, always }. `gap` drops repeats
+    // closer than that many seconds; `always` plays past the in-slide cue window (timers, alarms).
+    for (const [name, s] of Object.entries(spec.sounds || {})) {
+      /** @type {{ events?: CracktroDeck.SynthEvent[], play?: (t: number, ...args: any[]) => void, gap?: number, always?: boolean }} */
+      const o = Array.isArray(s) || typeof s === "function" ? { play: /** @type {any} */ (s) } : s,
+        body = o.play || o.events,
+        gap = o.gap || 0;
+      let last = -Infinity;
+      api[name] = (...args) =>
+        (o.always ? play : cue)(t => {
+          if (gap && t - last < gap) return;
+          last = t;
+          run(body, t, args);
+        });
+    }
+    Object.assign(api, spec.extend?.(kit, api) || {});
+    return api;
+  };
+
   // ---------- motion ----------
   // Animations off (Q, a link's motion=0, controller.motion) makes the deck behave as under the OS "reduce motion"
   // setting: every `prefers-reduced-motion: reduce` media rule applies, reducedMotion() is true for slide code, and
@@ -231,6 +1924,8 @@
   :where(.stage) :where(h1, h2, h3, .ch) { font-family: var(--display); }
   :root { --ui-accent: #3fb950; --ui-bg: #151b23cc; --ui-line: #3d444d; --ui-fg: #9198a1; --ui-hi: #f0f6fc; --ui-dot: #ffffff40; }
   *, *::before, *::after { box-sizing: border-box; }
+  /* Keep the arrow over deck content, controls, and overlays. */
+  *, *::before, *::after, *::backdrop { cursor: default !important; }
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #0d1117; color: #f0f6fc;
     font-family: var(--sans); -webkit-font-smoothing: antialiased; }
   canvas.bg { position: fixed; inset: 0; width: 100vw; height: 100vh; }
@@ -240,6 +1935,8 @@
      crossing groups: vertical push, up going forward and down going back (same duration and easing) */
   .slide.active { visibility: visible; pointer-events: auto; animation: slide-in .8s cubic-bezier(.26,.86,.44,.985) both; }
   .slide.leaving { visibility: visible; animation: slide-out .8s cubic-bezier(.26,.86,.44,.985) both; }
+  /* a slide left at a later step keeps children that set visibility: visible themselves; clip them out */
+  .slide:not(.active):not(.leaving) { clip-path: inset(50%); }
   /* hidden slides stay in the DOM: pause their (often infinite) animations so off-screen loops cost no frames until shown */
   .slide:not(.active):not(.leaving) *, .slide:not(.active):not(.leaving) *::before, .slide:not(.active):not(.leaving) *::after { animation-play-state: paused !important; }
   @keyframes slide-in { from { transform: translateX(var(--dx, 100%)); } to { transform: none; } }
@@ -316,6 +2013,20 @@
   .dots button.col { box-shadow: 0 3px 0 -1px #ffffff80; }
   .dots button.sub { width: 4px; height: 6px; margin: 1px -1px 0; border-radius: 2px; background: #ffffff26; }
   .dots button.sub.on { width: 12px; background: #f0f6fc; }
+  /* in-slide steps (a slide's steps() hook): filled pips are shown steps, hollow ones are what → still runs;
+     all filled and dimmed means → moves to the next slide */
+  .stp { position: fixed; left: 50%; bottom: calc(22px + var(--sb)); transform: translateX(-50%); display: none; align-items: center; gap: 5px; z-index: 4; pointer-events: none;
+    opacity: .55; transition: opacity .3s; color: var(--ui-fg); font: 500 11px/8px var(--mono); letter-spacing: .04em; }
+  .stp.on { display: flex; }
+  .stp.end { opacity: .22; }
+  .stp i { width: 6px; height: 6px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--ui-dot); transition: background .25s, box-shadow .25s; }
+  .stp i.d { background: var(--ui-hi); box-shadow: none; }
+  body.light .stp { color: #424a53; }
+  body.light .stp i { box-shadow: inset 0 0 0 1.5px #818b98; }
+  body.light .stp i.d { background: #1f2328; }
+  .prv-top .prv-stp { color: #9198a1; font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+  .prv-top .prv-stp:empty { display: none; }
+  .prv-top .prv-stp.end { opacity: .55; }
   /* --- example column button (dock): only on a column's head and its examples --- */
   .vnb { position: fixed; right: calc(504px + var(--wz, 0px) + var(--sr)); bottom: calc(10px + var(--sb)); height: 34px; padding: 0 10px 0 6px; display: none; align-items: center; gap: 4px; border: 1px solid var(--ui-line); border-radius: 8px;
     background: var(--ui-bg); color: var(--ui-fg); font: 600 13px/1 var(--mono); cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; touch-action: manipulation; }
@@ -374,11 +2085,13 @@
   body.compact-nav .arrows { display: flex; }
   /* compact dock: translucent after a few idle seconds (body.nav-idle); any touch, key or focus restores it.
      Idle fading preserves hit targets; keyboard focus keeps its control fully readable. */
-  body.compact-nav :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .mob, .drb, .tourp) { transition: opacity .4s, color .2s, border-color .2s, background .2s,
+  body.compact-nav :is(.arrows, .stp, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .mob, .drb, .tourp) { transition: opacity .4s, color .2s, border-color .2s, background .2s,
     transform .45s cubic-bezier(.2,.9,.2,1), bottom .45s cubic-bezier(.2,.9,.2,1); }
   body.compact-nav.nav-idle :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .mob, .drb, .tourp) { opacity: .4; }
+  body.compact-nav.nav-idle .stp { opacity: .3; }
+  body.compact-nav.nav-idle .stp.end { opacity: .15; }
   body.compact-nav.nav-idle :is(.arrows:has(:focus-visible), .vnb:focus-visible, .snd:focus-visible, .fzb:focus-visible, .smb:focus-visible, .ntb:focus-visible, .ksb:focus-visible, .wzb:focus-visible, .shb:focus-visible, .mob:focus-visible, .drb:focus-visible, .tourp:has(:focus-visible)) { opacity: 1; }
-  @media (prefers-reduced-motion: reduce) { body.compact-nav :is(.arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .mob, .drb, .tourp) { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { body.compact-nav :is(.arrows, .stp, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .wzb, .shb, .mob, .drb, .tourp) { transition: none; } }
   .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob { position: fixed; right: calc(24px + var(--sr)); bottom: calc(10px + var(--sb)); width: 34px; height: 34px; padding: 6px; border: 1px solid var(--ui-line); border-radius: 8px;
     background: var(--ui-bg); color: var(--ui-fg); cursor: pointer; z-index: 5; transition: color .2s, border-color .2s, background .2s; }
   .snd:hover, .fzb:hover, .smb:hover, .ntb:hover, .ksb:hover, .ccb:hover, .vcb:hover, .wzb:hover, .shb:hover, .mob:hover { color: var(--ui-hi); border-color: var(--ui-fg); }
@@ -416,7 +2129,7 @@
   .ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 40; overflow: visible; }
   .ink * { fill: none; stroke-linecap: round; stroke-linejoin: round; }
   .ink-pad { position: fixed; inset: 0; z-index: 4; display: none; cursor: crosshair; touch-action: none; }
-  body.inking .ink-pad { display: block; }
+  body:is(.inking, .zooming) .ink-pad { display: block; }
   /* spotlight: the window dims except a circle at the pointer (--spx, --spy, --spr in client px), below the dock;
      the edge eases from clear at about half the radius to a light dim at 1.6x, so the light stands out and the rest stays readable */
   .spot { position: fixed; inset: 0; z-index: 4; pointer-events: none; visibility: hidden; opacity: 0; transition: opacity .35s, visibility .35s;
@@ -434,11 +2147,10 @@
   .ntb[aria-pressed="true"] { color: #f0f6fc; border-color: currentColor; box-shadow: inset 0 -3px currentColor; }
   body.light .ntb[aria-pressed="true"] { color: #1f2328; }
   /* kiosk mode: slides rotate on their own; the chrome hides except the stop button and the sound toggle beside it,
-     which fade (with the cursor) when idle */
-  body.kiosk :is(.dots, .arrows, .vnb, .fzb, .smb, .ntb, .wzb, .shb, .mob, .drb, .ink-pad, .spot, .spot-tint, .tourp, .notes, .progress) { display: none !important; }
+     which fade when idle */
+  body.kiosk :is(.dots, .arrows, .stp, .vnb, .fzb, .smb, .ntb, .wzb, .shb, .mob, .drb, .ink-pad, .spot, .spot-tint, .tourp, .notes, .progress) { display: none !important; }
   body.kiosk :is(.ksb, .snd) { opacity: 1; color: #f0f6fc; border-color: #f0f6fc; transition: opacity .4s, color .2s, border-color .2s; }
   body.kiosk .snd { right: calc(144px + var(--sr)); }
-  body.kiosk.nav-idle { cursor: none; }
   body.kiosk.nav-idle :is(.ksb, .snd):not(:focus-visible) { opacity: 0; }
   body.light.kiosk :is(.ksb, .snd) { color: #1f2328; border-color: #1f2328; }
   /* closed captioning (CC): kiosk mode with the muted-TV captions of a bar or an airport gate. Two speakers talk each
@@ -464,9 +2176,16 @@
   body.kiosk.nav-idle .pwb:not(:focus-visible) { opacity: 0; }
   body.light.kiosk .pwb { color: #1f2328; border-color: #1f2328; background: #e6eaefcc; }
   .pwb[aria-pressed="true"] { box-shadow: inset 0 -3px currentColor; }
+  /* break timer in kiosk mode: its dock button shows only in kiosk mode, left of the presenter button; the rotation holds while it is open */
+  .tmb { display: none; position: fixed; right: calc(264px + var(--sr)); bottom: calc(10px + var(--sb)); width: 34px; height: 34px; padding: 6px; border: 1px solid #f0f6fc; border-radius: 8px;
+    background: var(--ui-bg); color: #f0f6fc; cursor: pointer; z-index: 5; transition: opacity .4s, color .2s, border-color .2s; }
+  .tmb svg { width: 100%; height: 100%; display: block; }
+  body.kiosk .tmb { display: block; }
+  body.kiosk.nav-idle .tmb:not(:focus-visible) { opacity: 0; }
+  body.light.kiosk .tmb { color: #1f2328; border-color: #1f2328; background: #e6eaefcc; }
   /* the presenter window: the live slide on the left (the deck's own stage, synced with the audience window), and a
      side panel with the clock, elapsed time, next slide, speaker notes and controls */
-  body.presenter :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .pwb, .wzb, .shb, .mob, .drb, .tourp, .notes, .progress, .cc) { display: none !important; }
+  body.presenter :is(.dots, .arrows, .stp, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .pwb, .tmb, .wzb, .shb, .mob, .drb, .tourp, .notes, .progress, .cc) { display: none !important; }
   .prv { display: none; }
   body.presenter .prv { position: fixed; top: 0; right: 0; bottom: 0; width: var(--pvw); z-index: 6; display: flex; flex-direction: column; gap: 14px; padding: 16px 18px;
     background: #0d1117; border-left: 1px solid #3d444d; color: #f0f6fc; font: 400 15px/1.4 var(--sans); }
@@ -540,6 +2259,7 @@
     .snd, .fzb, .smb, .ntb, .ksb, .vnb { bottom: calc(52px + var(--sb)); }
     /* kiosk's stop and sound buttons move up a row: the presenter button closes up beside captions */
     .pwb { right: calc(144px + var(--sr)); }
+    .tmb { right: calc(184px + var(--sr)); }
     /* the tools row is full on a phone: the column button keeps its old slot and the wizard joins the arrows' row, at the left */
     .vnb { right: calc(224px + var(--sr)); }
     .wzb { right: auto; left: calc(12px + var(--sl)); }
@@ -689,6 +2409,29 @@
   .shr-sel { flex: 1; min-width: 0; cursor: pointer; }
   .shr-l { display: flex; flex-wrap: wrap; gap: 8px; }
   .shr-in { flex: 1; min-width: 200px; font-weight: 500; color: #9198a1; }
+  /* PDF and video slide picker: a collapsed summary that opens into check boxes per slide, grouped by band */
+  .shr-pk { border: 1px solid #3d444d; border-radius: 8px; background: #151b23; }
+  .shr-pk[aria-invalid="true"] { border-color: #db6d28; }
+  .shr-pk > summary { display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; font: 600 13px/1 var(--mono); color: #9198a1; letter-spacing: .04em;
+    list-style: none; }
+  .shr-pk > summary::-webkit-details-marker { display: none; }
+  .shr-pk > summary::before { content: "▸"; color: #9198a1; transition: transform .15s; }
+  .shr-pk[open] > summary::before { transform: rotate(90deg); }
+  .shr-pk > summary:focus-visible { outline: 3px solid #ab7df8; outline-offset: 2px; border-radius: 8px; }
+  .shr-pk-n { color: #f0f6fc; letter-spacing: 0; }
+  .shr-pk-b { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; }
+  .shr-pk-f { min-width: 140px; }
+  .shr-pk-l { display: flex; flex-direction: column; gap: 10px; max-height: min(44vh, 360px); overflow-y: auto; padding: 2px; }
+  .shr-pk-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 10px; }
+  .shr-pk-h, .shr-pk-s { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+  .shr-pk-h { grid-column: 1 / -1; border-radius: 0 6px 6px 0; box-shadow: inset 3px 0 0 var(--c, #3d444d); font: 600 12px/1.3 var(--mono); color: #f0f6fc; letter-spacing: .04em; text-transform: uppercase; }
+  .shr-pk-s { font: 500 13px/1.3 var(--sans); color: #c9d1d9; }
+  .shr-pk-s span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shr-pk-s.hd span { font-style: italic; color: #9198a1; }
+  .shr-pk-h:hover, .shr-pk-s:hover { background: #1f2630; }
+  .shr-pk input[type="checkbox"] { flex: none; width: 15px; height: 15px; margin: 0; accent-color: #4493f8; cursor: inherit; }
+  .shr-pk :is(.shr-pk-h, .shr-pk-s):has(:focus-visible) { outline: 3px solid #ab7df8; outline-offset: 1px; }
+  .shr-pk-e { margin: 0; font: 500 12px/1.4 var(--mono); color: #9198a1; }
   .shr-code { flex-basis: 100%; line-height: 1.45; resize: vertical; word-break: break-all; }
   .shr [hidden] { display: none; }
   .shr-seg { display: inline-flex; align-self: flex-start; padding: 3px; gap: 3px; border: 1px solid #3d444d; border-radius: 8px; background: #151b23; }
@@ -702,9 +2445,19 @@
   .shr-db { cursor: pointer; }
   .shr-db:hover { color: #f0f6fc; border-color: #9198a1; }
   .shr-db.go { color: #0d1117; background: #4493f8; border-color: #4493f8; }
+  .shr-db:disabled { opacity: .55; cursor: progress; }
+  .shr-pdf-s { margin: 0; min-height: 1.4em; font: 500 12px/1.4 var(--mono); color: #9198a1; }
+  .shr-pdf-s.err { color: #ffa657; }
+  .shr-vo { display: flex; flex-direction: column; gap: 10px; }
+  .shr-vid { display: block; width: 100%; max-height: 40vh; aspect-ratio: 16 / 9; background: #000; border: 1px solid #3d444d; border-radius: 6px; }
+  .shr-pdf-p { width: 100%; height: 6px; border-radius: 999px; overflow: hidden; background: #151b23; border: 1px solid #3d444d; }
+  .shr-pdf-p i { display: block; height: 100%; width: 0; background: #4493f8; }
   .shr :is(.shr-sel, .shr-in, .shr-db):focus-visible { outline: 3px solid #ab7df8; outline-offset: 2px; }
   body.light .shr { background: #f6f8fa; color: #1f2328; border-color: #9ea7b3; }
-  body.light :is(.shr-o, .shr-sel, .shr-in, .shr-db) { background: #ffffff; border-color: #9ea7b3; color: #1f2328; }
+  body.light :is(.shr-o, .shr-sel, .shr-in, .shr-db, .shr-pk) { background: #ffffff; border-color: #9ea7b3; color: #1f2328; }
+  body.light :is(.shr-pk-n, .shr-pk-h) { color: #1f2328; }
+  body.light .shr-pk-s { color: #1f2328; }
+  body.light :is(.shr-pk-h, .shr-pk-s):hover { background: #f6f8fa; }
   body.light .shr-o:has(input:checked) { border-color: #0969da; background: #0969da14; }
   body.light :is(.shr-h, .shr-tl, .shr-o small, .shr-in) { color: #59636e; }
   body.light .shr-db.go { color: #ffffff; background: #0969da; border-color: #0969da; }
@@ -712,6 +2465,10 @@
   body.light .shr-seg label { color: #59636e; }
   body.light .shr-seg label:has(input:checked) { color: #ffffff; background: #0969da; }
   body.light .shr-note b { color: #1f2328; }
+  body.light .shr-pdf-s { color: #59636e; }
+  body.light .shr-pdf-s.err { color: #bc4c00; }
+  body.light .shr-pdf-p { background: #ffffff; border-color: #9ea7b3; }
+  body.light .shr-pdf-p i { background: #0969da; }
   /* --- break timer (Ctrl+3 or the slide map): ZoomIt-style full-screen countdown; the ring empties, then a dashed orange ring counts the overtime --- */
   .tmr { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; --c: #4493f8;
     background: #0d1117eb; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: #f0f6fc; font-family: var(--sans); z-index: 20; }
@@ -743,6 +2500,16 @@
   .tmr-b[aria-pressed="false"] { color: #9198a1; border-style: dashed; text-decoration: line-through; }
   .tmr-hint { margin: 0; font: 500 12px/1.4 var(--mono); color: #9198a1; text-align: center; }
   @media (prefers-reduced-motion: reduce) { .tmr-arc { transition: none; } .tmr.over .tmr-n { animation: none; } }
+  /* opening and closing ride a View Transition where the browser has one (skipped under reduced motion or animations
+     off): the timer rises in and sinks away over the live deck, whose own snapshot does not crossfade */
+  .tmr[open] { view-transition-name: cracktro-timer; }
+  @keyframes tmr-in { from { opacity: 0; transform: scale(1.06); } }
+  @keyframes tmr-out { to { opacity: 0; transform: scale(.96); } }
+  ::view-transition-new(cracktro-timer):only-child { animation: tmr-in .34s cubic-bezier(.2, .7, .2, 1) both; }
+  ::view-transition-old(cracktro-timer):only-child { animation: tmr-out .22s cubic-bezier(.4, 0, 1, 1) both; }
+  html.tmr-vt::view-transition-old(root) { display: none; }
+  html.tmr-vt::view-transition-new(root) { animation: none; }
+  @media (prefers-reduced-motion: reduce) { ::view-transition-group(cracktro-timer), ::view-transition-old(cracktro-timer), ::view-transition-new(cracktro-timer) { animation: none; } }
   body.light .tmr { --c: #0969da; background: #f6f8faf0; color: #1f2328; }
   body.light .tmr.paused { --c: #59636e; }
   body.light .tmr.over { --c: #bc4c00; }
@@ -753,10 +2520,14 @@
   /* --- kiosk lobby: a shared kiosk link waits for one click, the gesture that may start sound, fullscreen and the animations --- */
   .lby { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px;
     background: #0d1117e6; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #f0f6fc; text-align: center; font-family: var(--sans); }
-  body.lobby :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .drb, .ink-pad, .spot, .spot-tint, .tourp, .notes, .progress) { display: none !important; }
+  body.lobby :is(.dots, .arrows, .stp, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .drb, .ink-pad, .spot, .spot-tint, .tourp, .notes, .progress) { display: none !important; }
   body.lobby .stage * { animation-play-state: paused !important; }
   /* --- embed: one slide in an iframe, no chrome and no input (the stage is inert) --- */
-  body.embed :is(.dots, .arrows, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .tourp, .notes, .progress, .cc) { display: none !important; }
+  body.embed :is(.dots, .arrows, .stp, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .tourp, .notes, .progress, .cc) { display: none !important; }
+  /* a video recording (share dialog, Video tab) films the stage alone: no chrome, no pointer */
+  body.rec :is(.dots, .arrows, .stp, .vnb, .snd, .fzb, .smb, .ntb, .ksb, .ccb, .vcb, .wzb, .shb, .mob, .drb, .pwb, .tmb, .ink-pad, .spot, .spot-tint, .tourp, .notes, .progress, .evb-slot) { display: none !important; }
+  body.rec, body.rec * { cursor: none !important; }
+  body.rec .cc-box { bottom: 72px !important; }
   .lby-k { margin: 0; font: 600 14px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: #79c0ff; }
   .lby-t { margin: 0; max-width: 18ch; font-family: var(--display); font-size: clamp(36px, 6vw, 84px); line-height: 1.02; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
   .lby-s { margin: 0; font: 500 15px/1.5 var(--mono); color: #9198a1; }
@@ -884,11 +2655,39 @@
   body.light .tourp button { border-color: #9ea7b3; background: #e6eaefcc; color: #424a53; }
   body.light .tourp-t { color: #1f2328; }
   body.light .tourp-b i { color: #0969da; }
+  /* --- phone dialog: phone(cfg) shows one user message in a full-screen phone (GitHub app chat) --- */
+  .awd { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; overflow: hidden; background: #010409eb; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); opacity: 0; pointer-events: none; transition: opacity .45s ease; }
+  .awd.on { opacity: 1; pointer-events: auto; }
+  /* backdrop: a Copilot-blue glow behind the phone over a dot grid fading to the edges; both swell in as the dialog opens */
+  .awd::before, .awd::after { content: ""; position: absolute; inset: 0; transition: transform 1s cubic-bezier(.16,1,.3,1), opacity .8s ease; }
+  .awd::before { background: radial-gradient(ellipse 60% 75% at 50% 45%, #1f6feb66, #8957e526 50%, transparent 80%); transform: scale(.6); opacity: 0; }
+  .awd::after { background: radial-gradient(#4493f859 1.3px, transparent 2px) 50% 50% / 28px 28px; mask: radial-gradient(ellipse 85% 85% at 50% 50%, #000 25%, transparent 85%); transform: scale(1.15); opacity: 0; }
+  .awd.on::before, .awd.on::after { transform: none; opacity: 1; }
+  .awd-ph { position: relative; display: flex; flex-direction: column; height: min(94vh, 980px); aspect-ratio: 9 / 16; max-width: 94vw; background: #0d1117; border: 10px solid #1c1c1e; border-radius: 46px; box-shadow: 0 0 0 2px #3d444d, 0 0 90px 10px #1f6feb40, 0 40px 120px #000c; font: 400 clamp(15px, 2vh, 19px)/1.5 var(--sans); color: #f0f6fc; z-index: 1; transform: translateY(calc(-50vh - 60%)); transition: transform .4s cubic-bezier(.55,0,.75,.2); }
+  .awd-ph::before, .awd-ph::after { content: ""; position: absolute; width: 4px; border-radius: 2px; background: #3d444d; }
+  .awd-ph::before { right: -16px; top: 22%; height: 9%; }
+  .awd-ph::after { left: -16px; top: 16%; height: 16%; background: linear-gradient(#3d444d 0 42%, transparent 0 58%, #3d444d 0); }
+  .awd-st { display: flex; justify-content: space-between; align-items: center; padding: 8px 26px 2px; font-size: .75em; font-weight: 600; }
+  .awd-di { width: 84px; height: 24px; border-radius: 14px; background: #000; }
+  .awd-sig { font-size: .8em; letter-spacing: .1em; }
+  .awd-home { position: absolute; left: 33%; right: 33%; bottom: 7px; height: 4px; border-radius: 2px; background: #f0f6fc; pointer-events: none; }
+  .awd.on .awd-ph { transform: none; transition: transform .75s cubic-bezier(.22,1.25,.36,1) .05s; }
+  @media (prefers-reduced-motion: reduce) { .awd::before, .awd::after, .awd-ph, .awd.on .awd-ph { transform: none; transition: opacity .2s; } }
+  .awd-nav { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid #262c36; font-size: .9em; }
+  .awd-bk { color: #4493f8; font-size: 1.3em; line-height: 1; }
+  .awd-tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .awd-tt small { color: #9198a1; font-size: .85em; }
+  .awd-x { all: unset; color: #4493f8; font-weight: 600; cursor: pointer; }
+  .awd-x:focus-visible, .awd-chat:focus-visible { outline: 2px solid #4493f8; outline-offset: 2px; }
+  .awd-chat { flex: 1; overflow-y: auto; padding: 14px 12px 24px; border-radius: 0 0 36px 36px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; }
+  .awd-me { background: #1f6feb; color: #fff; padding: 12px 16px; border-radius: 18px 18px 6px 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .awd-chip { display: inline-block; margin: 0 6px 4px 0; padding: 1px 8px; border-radius: 8px; background: #ffffff2e; font: 600 .8em var(--mono); }
+  .awd-bot { display: flex; gap: 10px; align-items: center; color: #9198a1; font-size: .85em; } .awd-bot b { color: #f0f6fc; } .awd-bot p { margin: 0; }
+  .awd-av { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #8957e5; color: #fff; }
   /* --- show evidence: an in-slide button (stage px) opens a bundled excerpt over the held slide --- */
-  .evb { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px 7px 9px; font: 600 16px/1 var(--mono); letter-spacing: .04em; color: #79c0ff;
-    background: #0d1117e6; border: 1.5px solid #4493f899; border-radius: 8px; cursor: pointer; pointer-events: auto; transition: background .2s, border-color .2s, box-shadow .3s; }
+  .evb { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; color: #8b949e; opacity: .55;
+    background: transparent; border: 1px solid #30363d; border-radius: 8px; cursor: pointer; pointer-events: auto; transition: opacity .2s, color .2s, background .2s, border-color .2s, box-shadow .3s; }
   .evb svg { width: 20px; height: 20px; flex: none; }
-  .evb:hover, .evb.cue { background: #4493f826; border-color: #4493f8; box-shadow: 0 0 18px #4493f866; }
+  .evb:hover, .evb:focus-visible, .evb.cue { opacity: 1; color: #79c0ff; background: #4493f826; border-color: #4493f8; box-shadow: 0 0 18px #4493f866; }
   .evb:focus-visible { outline: 4px solid #ab7df8; outline-offset: 4px; }
   .evb-slot { position: absolute; right: 110px; top: 76px; z-index: 5; }
   .evb-slot.evb-low { top: 150px; }
@@ -915,6 +2714,199 @@
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; } }
   /* animations off (Q): on top of the reduced-motion rules, staggered entrances and transitions finish at once */
   html.motion-off *, html.motion-off *::before, html.motion-off *::after { animation-delay: 0s !important; transition-duration: .001s !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+  /* agentic workflow flows (CracktroDeck.aw): lanes, wires, pills, task nodes and output boxes; a lit node or box has .on and --c */
+  .fm-lane { fill: #ffffff0d; }
+  .fm-lane-t { fill: #9198a1; font: 600 20px var(--mono); letter-spacing: .2em; text-anchor: middle; }
+  .fm-div { stroke: #ffffff1a; stroke-width: 1; }
+  .fm-wire { fill: none; stroke-width: 2; opacity: .55; transition: opacity .4s; }
+  .fm-wire.p { stroke: #ab7df8; } .fm-wire.b { stroke: #4493f8; }
+  .fm-pill rect { fill: #0d1117; stroke: #ab7df8; stroke-width: 2; filter: drop-shadow(0 0 10px #8957e566); transition: all .4s; }
+  .fm-pill.b rect { stroke: #4493f8; filter: drop-shadow(0 0 10px #1f6feb66); }
+  .fm-pill text { fill: #f0f6fc; font: 600 22px var(--sans); text-anchor: middle; }
+  .fm-task, .fm-sched, .fm-maint { transition: opacity .4s; }
+  .fm-task { opacity: .45; } .fm-task.on { opacity: 1; }
+  .fm-task.on rect, .fm-sched.on rect { stroke: var(--c); fill: #161b22; filter: drop-shadow(0 0 18px var(--c)); }
+  .fm-maint.on circle { filter: drop-shadow(0 0 18px #4493f8); }
+  .fm-out rect { fill: #0d1117; stroke: #9198a1; stroke-width: 2; }
+  .fm-out { opacity: .35; transform-box: fill-box; transform-origin: center; transition: opacity .3s; }
+  .fm-out.on { opacity: 1; animation: fm-pop .5s cubic-bezier(.3,1.6,.4,1); }
+  .fm-out.on rect { stroke: var(--c); filter: drop-shadow(0 0 14px var(--c)); }
+  .fm-pill.g rect { stroke: #9198a1; filter: none; }
+  .fm-dot { filter: drop-shadow(0 0 8px currentColor); opacity: 0; }
+  .fm-wire.hot { opacity: 1; stroke-width: 3; }
+  .mra-l { font: 600 21px var(--sans); fill: #ab7df8; opacity: .55; transition: opacity .4s; }
+  .mra-l.b { fill: #79c0ff; }
+  .fm-wire.hot + .mra-l { opacity: 1; }
+  .mra-lane { transition: fill .4s; } .mra-lane.on { fill: #f0f6fc; }
+  @keyframes fm-pop { from { transform: scale(.4); } }
+  /* concept slides (CracktroDeck.aw.concept): neutral problem line, green answer line(s), one live visual; light bands via body.light */
+  .cn-copy h2 { margin: 0; letter-spacing: -.02em; }
+  .cn-stop { color: #f0f6fc; } .cn-go { color: #3fb950; }
+  .cn-split .cn-copy { position: absolute; left: 110px; top: 150px; width: 860px; }
+  .cn-split .cn-copy h2 { font-variation-settings: "wght" 560, "wdth" var(--wdth); }
+  .cn-split .cn-stop { margin-top: 30px; font-size: 80px; line-height: 1.04; }
+  .cn-split .cn-go { margin-top: 44px; font-size: 100px; line-height: 1.02; }
+  .cn-split .cn-vis { position: absolute; left: 1050px; top: 110px; width: 770px; height: 770px; border-radius: 36px; overflow: hidden;
+    box-shadow: 0 30px 120px #0008, 0 0 0 1px #ffffff14; }
+  .cn-center { display: grid; place-items: center; }
+  .cn-center .cn-copy { position: absolute; left: 160px; right: 160px; top: 150px; text-align: center; }
+  .cn-center .cn-copy h2 { font-variation-settings: "wght" 520, "wdth" var(--wdth); }
+  .cn-center .cn-stop { margin-top: 26px; font-size: 76px; line-height: 1.1; }
+  .cn-center .cn-go { font-size: 112px; line-height: 1.04; }
+  .cn-center .cn-vis { margin: 64px 0 60px; }
+  .cn-tiles { display: grid; grid-template: repeat(var(--n), 1fr) / repeat(var(--n), 1fr); }
+  .cn-tile { display: grid; place-items: center; transition: background .3s, transform .2s ease-in; color: #0d1117; background: #f6f8fa; }
+  .active .cn-tile { animation: cn-tile .6s cubic-bezier(.3,1.5,.4,1) both calc(var(--i) * 45ms + 300ms); }
+  .cn-tile.g { background: #f6f8fa; } .cn-tile.g.grey { background: #d0d7de; }
+  .cn-tile b { font: 700 38px/1 var(--mono); }
+  .cn-tile svg { width: 38px; height: 38px; fill: #0d1117; }
+  .cn-tile.flip { transform: rotateY(90deg); }
+  .cn-tile.flop { transform: rotateY(0); transition: transform .26s cubic-bezier(.3,1.6,.4,1); }
+  .cn-vs { display: flex; justify-content: center; align-items: flex-start; gap: 70px; }
+  .cn-vs > b { font: 500 40px/86px var(--mono); color: #8b949e; }
+  .cn-lane { width: 400px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  .cn-pill { position: relative; overflow: hidden; width: 100%; height: 86px; border: 2px solid var(--c); border-radius: 43px; color: var(--c);
+    font: 500 38px/82px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+  .cn-pill i { position: absolute; inset: 0; width: 0; background: var(--c); opacity: .22; }
+  .cn-pill span { position: relative; }
+  .cn-tray { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; min-height: 52px; width: 100%; }
+  .cn-tray svg { width: 30px; height: 30px; fill: var(--c); animation: cn-pop .35s cubic-bezier(.3,1.6,.4,1) both; }
+  .cn-slow { --c: #4493f8; } .cn-fast { --c: #3fb950; }
+  .cn-mascot { position: absolute; left: 0; bottom: 0; width: 440px; height: 900px; overflow: hidden; pointer-events: none; }
+  .cn-mascot svg { position: absolute; left: -240px; bottom: -80px; width: 480px; height: 660px; overflow: visible; }
+  body.light .cn-stop { color: #1f2328; } body.light .cn-go { color: #116329; }
+  body.light .cn-split .cn-vis { box-shadow: 0 30px 90px #1f232826, 0 0 0 1px #1f23281f; }
+  body.light .cn-vs > b { color: #424a53; }
+  body.light .cn-slow { --c: #0550ae; } body.light .cn-fast { --c: #116329; }
+  body.light .cn-pill i { opacity: .14; }
+  /* horizontal motion only: no vertical band push or fade for the slide itself; split copy enters left and the visual right,
+     centred copy alternates sides (the visual's first child left, last right, a <b> separator pops); all leave the way they came */
+  .slide.cn:is(.up-in, .down-in, .leaving) { animation: none; }
+  .slide.cn.fadeout { opacity: 1; }
+  .slide.cn-split.active .cn-copy > * { animation: cn-l .9s cubic-bezier(.2,.9,.25,1) both; }
+  .slide.cn-split.active .cn-copy > :nth-child(2) { animation-delay: .12s; }
+  .slide.cn-split.active .cn-copy > :nth-child(3) { animation-delay: .24s; }
+  .slide.cn-split.active .cn-copy > :nth-child(n+4) { animation-delay: .36s; }
+  .slide.cn-split.active .cn-vis { animation: cn-r .9s cubic-bezier(.2,.9,.25,1) both .1s; }
+  .slide.cn-split:is(.fadeout, .leaving) .cn-copy > * { animation: cn-lo .55s cubic-bezier(.6,0,.85,.3) both !important; }
+  .slide.cn-split:is(.fadeout, .leaving) .cn-vis { animation: cn-ro .55s cubic-bezier(.6,0,.85,.3) both !important; }
+  .cn-center.active .cn-copy > :nth-child(odd):not(.cn-vs), .cn-center.active .cn-vs > :first-child { animation: cn-l .9s cubic-bezier(.2,.9,.25,1) both; }
+  .cn-center.active .cn-copy > :nth-child(even):not(.cn-vs), .cn-center.active .cn-vs > :last-child { animation: cn-r .9s cubic-bezier(.2,.9,.25,1) both; }
+  .cn-center.active .cn-copy > :nth-child(2) { animation-delay: .15s !important; }
+  .cn-center.active .cn-copy > .cn-vis:not(.cn-vs), .cn-center.active .cn-vs > * { animation-delay: .45s !important; }
+  .cn-center.active .cn-vs > b { animation: cn-vs .5s cubic-bezier(.3,1.6,.4,1) both 1.05s !important; }
+  .cn-center.active .cn-copy > :nth-child(4) { animation-delay: .8s !important; }
+  .cn-center.active .cn-copy > :nth-child(5) { animation-delay: .95s !important; }
+  .cn-center.active .cn-copy > :nth-child(n+6) { animation-delay: 1.1s !important; }
+  .cn-center:is(.fadeout, .leaving) .cn-copy > :nth-child(odd):not(.cn-vs), .cn-center:is(.fadeout, .leaving) .cn-vs > :first-child {
+    animation: cn-lo .55s cubic-bezier(.6,0,.85,.3) both !important; }
+  .cn-center:is(.fadeout, .leaving) .cn-copy > :nth-child(even):not(.cn-vs), .cn-center:is(.fadeout, .leaving) .cn-vs > :last-child {
+    animation: cn-ro .55s cubic-bezier(.6,0,.85,.3) both !important; }
+  .cn-center:is(.fadeout, .leaving) .cn-vs > b { animation: cn-vso .25s ease-in both !important; }
+  .cn.active .cn-mascot svg { animation: cn-l 1s cubic-bezier(.2,.9,.25,1) both .3s, cn-bob 3.2s ease-in-out infinite 1.3s; }
+  .cn:is(.fadeout, .leaving) .cn-mascot svg { animation: cn-lo .55s cubic-bezier(.6,0,.85,.3) both !important; }
+  @keyframes cn-l { from { opacity: 0; transform: translateX(-1500px); } }
+  @keyframes cn-r { from { opacity: 0; transform: translateX(1500px); } }
+  @keyframes cn-lo { to { opacity: 0; transform: translateX(-1500px); } }
+  @keyframes cn-ro { to { opacity: 0; transform: translateX(1500px); } }
+  @keyframes cn-vs { from { opacity: 0; transform: scale(0); } }
+  @keyframes cn-vso { to { opacity: 0; transform: scale(0); } }
+  @keyframes cn-pop { from { transform: scale(0); } }
+  @keyframes cn-bob { 50% { transform: translateY(-14px); } }
+  @keyframes cn-tile { from { transform: scale(0) rotate(-20deg); } }
+  /* aw.history: scrolling timeline (track translates, cards fade in as the playhead crosses them) */
+  .hs { position: relative; overflow: hidden; font-family: var(--sans); color: #f0f6fc; --c: #4493f8;
+    mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); }
+  .hs-date { position: absolute; left: 0; right: 0; top: 0; text-align: center; font: 800 132px/1 var(--sans); letter-spacing: -.02em;
+    color: transparent; -webkit-text-stroke: 2px rgba(121,192,255,.22); pointer-events: none; white-space: nowrap; }
+  .hs-date.flip { animation: hs-flip .45s cubic-bezier(.2,.9,.25,1) both; }
+  .hs-track { position: absolute; left: 0; top: 0; bottom: 0; will-change: transform; }
+  .hs-axis, .hs-fill { position: absolute; top: calc(var(--axis) - 2px); height: 4px; border-radius: 2px; }
+  .hs-axis { background: rgba(240,246,252,.14); }
+  .hs-fill { background: linear-gradient(90deg, rgba(68,147,248,.2), var(--c)); width: 0; }
+  .hs-head { position: absolute; top: calc(var(--axis) - 11px); width: 22px; height: 22px; margin-left: -11px; border-radius: 50%;
+    background: #f0f6fc; box-shadow: 0 0 0 6px rgba(68,147,248,.35); }
+  .hs-tick { position: absolute; top: calc(var(--axis) + 10px); width: 1px; height: 12px; background: rgba(240,246,252,.3); }
+  .hs-tick span { position: absolute; top: 16px; left: 0; transform: translateX(-50%); font: 500 17px/1 var(--mono); color: #8b949e; white-space: nowrap; }
+  .hs-tick.yr { height: 20px; background: rgba(240,246,252,.6); }
+  .hs-tick.yr span { font-weight: 700; color: #f0f6fc; font-size: 20px; }
+  .hs-ev { position: absolute; top: var(--axis); width: 0; height: 0; }
+  .hs-dot { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; background: #0d1117; border: 3px solid rgba(240,246,252,.3);
+    transition: border-color .3s, background .3s, transform .3s; }
+  .hs-stem { position: absolute; left: -1px; width: 2px; background: linear-gradient(var(--c), transparent); opacity: 0; transition: opacity .35s; }
+  .hs-stem.up { bottom: 9px; background: linear-gradient(transparent, var(--c)); }
+  .hs-stem.down { top: 9px; }
+  .hs-card { position: absolute; left: -24px; display: flex; gap: 14px; align-items: center; width: max-content; max-width: 380px; padding: 14px 18px;
+    border-radius: 14px; background: rgba(22,27,34,.92); border: 1px solid rgba(240,246,252,.12); border-left: 4px solid var(--c);
+    opacity: 0; transition: opacity .4s, transform .5s cubic-bezier(.2,.9,.25,1); }
+  .hs-card.up { transform: translateY(24px); }
+  .hs-card.down { transform: translateY(-24px); }
+  .hs-txt { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .hs-txt time { font: 600 17px/1 var(--mono); color: #8b949e; }
+  .hs-txt b { font: 700 28px/1.15 var(--sans); color: #f0f6fc; }
+  .hs-txt span { font: 400 19px/1.3 var(--sans); color: #c9d1d9; }
+  .hs-txt .hs-who { font: 500 15px/1 var(--mono); color: #8b949e; }
+  .hs-face { flex: none; width: 56px; height: 56px; border-radius: 50%; object-fit: cover; background: #0d1117; display: grid; place-items: center; }
+  .hs-face.eng svg { width: 60%; height: 60%; }
+  .hs-card.big { max-width: 460px; padding: 18px 22px; background: rgba(22,27,34,.97); border-color: var(--c); }
+  .hs-card.big b { font-size: 38px; }
+  .hs-ev.on .hs-card { opacity: 1; transform: none; }
+  .hs-ev.on .hs-stem { opacity: 1; }
+  .hs-ev.on .hs-dot { border-color: var(--c); background: var(--c); }
+  .hs-ev.on:has(.big) .hs-dot { transform: scale(1.5); }
+  @keyframes hs-flip { from { opacity: 0; transform: translateY(-40px) rotateX(70deg); } }
+  /* aw.activity: Insights-style contribution grid (cells fill as show() advances) */
+  .ac { display: inline-flex; flex-direction: column; gap: 12px; padding: 18px 20px 16px; border-radius: 12px; border: 1px solid rgba(240,246,252,.12);
+    background: rgba(13,17,23,.78); font-family: var(--sans); color: #f0f6fc; opacity: .45; transition: opacity .6s; }
+  .ac.on { opacity: 1; }
+  .ac-g { display: block; overflow: visible; }
+  .ac-c { transition: opacity .25s; }
+  .ac-c.off { fill: rgba(240,246,252,.07); }
+  .ac-c.hot { filter: drop-shadow(0 0 4px #39d353); }
+  .ac-cap { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; font: 500 15px/1 var(--mono); letter-spacing: .12em;
+    text-transform: uppercase; color: #8b949e; }
+  .ac-n { font: 600 15px/1 var(--mono); letter-spacing: .08em; color: #8b949e; }
+  .ac-n b { font: 700 34px/1 var(--sans); letter-spacing: 0; color: #f0f6fc; font-variant-numeric: tabular-nums; margin-right: 4px; }
+  /* aw.crew: grouped bubbles (positions set by tick); boxes and bubbles pop in on the active slide */
+  .cw { position: relative; font-family: var(--sans); color: #f0f6fc; touch-action: none; }
+  .cw-box { position: absolute; border-radius: 22px; border: 1px solid color-mix(in srgb, var(--c) 45%, #3d444d);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--c) 14%, #161b228c), color-mix(in srgb, var(--c) 3%, #161b228c) 60%);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--c) 30%, transparent); }
+  .cw-box > b { position: absolute; left: 22px; right: 56px; top: 14px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 700 26px/1 var(--sans); color: var(--c); }
+  .cw-box > span, .cw-tag > span { position: absolute; right: 16px; top: 11px; min-width: 30px; padding: 4px 9px; box-sizing: border-box; text-align: center;
+    border-radius: 2em; font: 600 18px/1 var(--mono); color: #f0f6fc; background: color-mix(in srgb, var(--c) 30%, #3d444d); }
+  .cw-host { position: absolute; left: 18px; top: 52px; max-width: calc(100% - 36px); box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 4px 14px 4px 4px; border-radius: 2em;
+    background: color-mix(in srgb, var(--c) 14%, #0d111799); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); white-space: nowrap; }
+  .cw-hf { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--c); display: grid; place-items: center; }
+  .cw-hf.eng svg { width: 56%; height: 56%; }
+  .cw-host > div { min-width: 0; }
+  .cw-hf { flex: none; }
+  .cw-host b { display: block; overflow: hidden; text-overflow: ellipsis; font: 700 18px/1.1 var(--sans); color: #f0f6fc; }
+  .cw-host span { display: block; font: 500 13px/1.2 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: #9198a1; }
+  .cw-tag { position: absolute; left: 0; width: 210px; transform: translateY(-50%); }
+  .cw-tag > b { display: block; padding-right: 56px; font: 600 20px/1.2 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--c); }
+  .cw-tag > span { top: 0; right: 0; }
+  .cw-tag .cw-host { position: relative; left: 0; top: 12px; display: inline-flex; }
+  .cw-key { position: absolute; right: 0; bottom: calc(100% + 18px); display: flex; gap: 26px; }
+  .cw-key span { display: flex; align-items: center; gap: 10px; font: 600 20px/1 var(--mono); color: #f0f6fcd0; }
+  .cw-key i { width: 16px; height: 16px; border-radius: 50%; background: var(--c); box-shadow: 0 0 16px var(--c); }
+  .cw-b { position: absolute; left: 0; top: 0; will-change: transform; }
+  .cw-ring { position: absolute; inset: -6px; border-radius: 50%; background: var(--ring); box-shadow: 0 0 26px -6px var(--c); animation: cw-spin var(--spin, 6s) linear infinite; }
+  .cw-face { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: #0d1117; border: 4px solid #0d1117;
+    box-sizing: border-box; display: grid; place-items: center; transition: scale .3s cubic-bezier(.3,1.6,.4,1); }
+  .cw-b:hover .cw-face { scale: 1.04; }
+  .cw-face.eng svg { width: 56%; height: 56%; }
+  .cw-l { position: absolute; left: 50%; top: calc(100% + 12px); transform: translateX(-50%); text-align: center; white-space: nowrap; pointer-events: none; }
+  .cw-l b { display: block; font: 600 19px/1.1 var(--sans); color: #f0f6fc; }
+  .cw-l b.long { font-size: 16px; }
+  .cw-l span { display: block; font: 400 15px/1.2 var(--mono); color: #8b949e; }
+  .active .cw-box, .active .cw-tag { animation: cw-in .9s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 110ms + 150ms); }
+  .active .cw-b { animation: cw-pop .8s cubic-bezier(.2,1.1,.3,1) both calc(var(--i) * 70ms + 300ms); }
+  .active .cw-key span { animation: rise .7s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 80ms + 500ms); }
+  @keyframes cw-in { from { opacity: 0; translate: 0 30px; scale: .98; } }
+  @keyframes cw-pop { from { opacity: 0; scale: .6; } }
+  @keyframes cw-spin { to { rotate: 360deg; } }
+  @media (prefers-reduced-motion: reduce) { .cw-ring, .active .cw-box, .active .cw-tag, .active .cw-b, .active .cw-key span { animation: none; } .cw-face { transition: none; } }
   `;
 
   // ---------- create ----------
@@ -948,10 +2940,12 @@
     })();
     const THEME = {};
     const GROUPS = [...new Set(slides.map(s => s.group))];
-    // DEFAULT_THEME < config.themes[g] < skin.band < skin.dark or skin.light (by the band's own light flag) < skin.bands[g]
+    // DEFAULT_THEME < config.themes[g] < skin.band < skin.dark or skin.light (by the band's own light flag) < skin.bands[g],
+    // except the keys a band theme lists in `fixed` (e.g. Brand Grid's pure white, gridless background), which no skin changes
     const resolveTheme = (g, sk = SKINS[skin]) => {
       const base = { ...DEFAULT_THEME, ...config.themes?.[g] };
-      return { ...base, ...sk?.band, ...(base.light ? sk?.light : sk?.dark), ...sk?.bands?.[g], light: base.light };
+      const kept = Object.fromEntries((base.fixed || []).map(k => [k, base[k]]));
+      return { ...base, ...sk?.band, ...(base.light ? sk?.light : sk?.dark), ...sk?.bands?.[g], ...kept, light: base.light };
     };
     const buildThemes = () => GROUPS.forEach(g => (THEME[g] = resolveTheme(g)));
     buildThemes();
@@ -982,6 +2976,45 @@
       sfx.theme?.(sk.sound || {});
     };
     paintSkin();
+    // Loader: index.html paints #cracktro-loader before any script runs. config.loader false removes it at once;
+    // otherwise { fade, hold, tokens } set its fade-out (ms), the minimum time it shows since navigation (ms) and
+    // --ld-* overrides. Each skin's --ld-* colours (its first band's base, its --ui-accent, then tokens and the
+    // skin's loader field) are saved in localStorage aw-loader, so the next visit's first paint matches the skin.
+    const LOADER = config.loader === false ? false : config.loader || {};
+    const loaderTokens = sk => {
+      const th = resolveTheme(slides[0].group, sk);
+      const accent = { ...config.tokens, ...sk.tokens }["--ui-accent"];
+      return {
+        "--ld-bg": `rgb(${(th.base || DEFAULT_THEME.base).join(",")})`,
+        ...(th.light ? { "--ld-fg": "#1f2328", "--ld-muted": "#59636e", "--ld-track": "#1f232826" } : {}),
+        ...(accent ? { "--ld-accent": String(accent) } : {}),
+        ...LOADER.tokens,
+        ...sk.loader,
+      };
+    };
+    const dismissLoader = () => {
+      const el = document.getElementById("cracktro-loader");
+      if (!el) return;
+      if (LOADER === false) return el.remove();
+      try {
+        const skins = Object.fromEntries((SKIN_NAMES.length ? SKIN_NAMES : [""]).map(n => [n, loaderTokens(SKINS[n] || {})]));
+        const map = JSON.stringify({ default: SKIN_DEFAULT, skins });
+        if (localStorage.getItem("aw-loader") !== map) localStorage.setItem("aw-loader", map);
+      } catch {}
+      const fade = reducedMotion() ? 0 : Math.max(0, LOADER.fade ?? 400);
+      const hold = Math.max(0, (LOADER.hold ?? 0) - performance.now());
+      // Two frames: the stage has painted under the loader before it starts to fade.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() =>
+          setTimeout(() => {
+            el.style.setProperty("--ld-fade", `${fade}ms`);
+            el.dataset.state = "done";
+            el.setAttribute("aria-busy", "false");
+            setTimeout(() => el.remove(), fade);
+          }, hold)
+        )
+      );
+    };
     const canvas = h("canvas", { class: "bg" });
 
     // Rows follow each group's first appearance, so a slide joins its band wherever its code sits.
@@ -1187,6 +3220,37 @@
     const nextBtn = arrowBtn("Next slide", "⌘/Alt+→", "Meta+ArrowRight Alt+ArrowRight", "M9 5l7 7-7 7", () => next());
     const bandNextBtn = arrowBtn("Next band", "PgDn or Shift+↓", "PageDown Shift+ArrowDown", "M18 5v14M6 6l7 6-7 6", () => band(1));
     const arrows = h("div", { class: "arrows" }, lineStartBtn, bandPrevBtn, prevBtn, nextBtn, bandNextBtn);
+    // In-slide step indicator: a slide's optional steps() returns [done, total], the → presses it consumes from its
+    // start and how many have run, so the presenter sees whether → steps inside the slide or moves to the next one.
+    // Polled once a frame after tick (time-driven slides advance on their own); the DOM changes only when it does.
+    const stp = h("div", { class: "stp", role: "img" });
+    let stpKey = "",
+      stpText = "";
+    const STP_PIPS = 12;
+    function slideSteps() {
+      const s = slides[cur]?.steps?.();
+      const total = s ? Math.max(0, Math.floor(+s[1]) || 0) : 0;
+      return total ? [Math.max(0, Math.min(total, Math.floor(+s[0]) || 0)), total] : null;
+    }
+    function paintSteps() {
+      const s = lobby ? null : slideSteps();
+      const key = s ? `${cur}:${s[0]}/${s[1]}` : "";
+      if (key === stpKey) return;
+      stpKey = key;
+      stp.classList.toggle("on", !!s);
+      stp.classList.toggle("end", !!s && s[0] >= s[1]);
+      stpText = !s ? "" : s[0] >= s[1] ? `Last step shown (${s[1]} of ${s[1]}) · → next slide` : `Step ${s[0]} of ${s[1]} shown · → runs the next step`;
+      if (!s) {
+        stp.replaceChildren();
+        stp.removeAttribute("aria-label");
+      } else {
+        const [done, total] = s;
+        stp.replaceChildren(...(total > STP_PIPS ? [`${done}/${total}`] : Array.from({ length: total }, (_, i) => h("i", { class: i < done ? "d" : "" }))));
+        stp.setAttribute("aria-label", stpText);
+        stp.title = stpText;
+      }
+      if (PRESENTER) paintPresenterSteps(s);
+    }
     // Column button (dock): shown on a column's head and its examples. On the head it is lit with a bouncing
     // arrow and the example count, so the audience knows there is a line below; it steps down the column and,
     // on the last example, turns into an up arrow back to the pattern.
@@ -1411,6 +3475,21 @@
     pwb.innerHTML =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="13" height="10" rx="1.5"/><path d="M6 18h5M8.5 14v4"/><rect x="17" y="4" width="5" height="14" rx="1"/><path d="M18.5 8h2M18.5 11h2"/></svg>';
     for (const t of ["touchstart", "touchend"]) pwb.addEventListener(t, e => e.stopPropagation(), { passive: true });
+    // break timer (Ctrl+3): its dock button shows only while kiosk mode runs, which keeps running under the timer
+    const tmb = h("button", {
+      class: "tmb",
+      type: "button",
+      "aria-haspopup": "dialog",
+      "aria-keyshortcuts": "Control+3",
+      "aria-label": "Break timer (Ctrl+3)",
+      title: "Break timer (Ctrl+3)",
+      onclick: e => {
+        e.stopPropagation();
+        openTimer();
+      },
+    });
+    tmb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M10 2h4M12 2v3"/></svg>';
+    for (const t of ["touchstart", "touchend"]) tmb.addEventListener(t, e => e.stopPropagation(), { passive: true });
     // tour pill (top right, only during a tour): the tour title and position open the map; × shows every slide again.
     // After a jump out of a tour it stays as a way back: it resumes the tour where it was left (B); × forgets it.
     const tourT = h("span", { class: "tourp-t" }),
@@ -1459,8 +3538,9 @@
     // button) erases the slide's drawings and leaves draw mode.
     // Two pointer tools sit beside them and combine with each other and with drawing: the spotlight (Ctrl+4) dims the
     // window except a circle that follows the pointer, and zoom (Ctrl+1, ZoomIt) magnifies the stage around the
-    // pointer, panning as it moves. The wheel zooms while zoomed, else resizes the spotlight; +/- step the zoom and
-    // [/] the spotlight. Esc leaves both first, keeping the drawings.
+    // pointer, panning as it moves until a click fixes the view and enters draw mode (Ctrl+drag draws at once). The
+    // wheel zooms while zoomed, else resizes the spotlight; +/- step the zoom and [/] the spotlight. Esc leaves both
+    // first, keeping the drawings.
     const INK = { r: "#f85149", g: "#3fb950", b: "#4493f8", o: "#ffa657", y: "#ffe135", p: "#db61a2" };
     let inkTool = null,
       inkColor = INK.y,
@@ -1483,8 +3563,22 @@
     };
     const arBtn = inkBtn("ar", "Draw arrows", "Control+2", "Draw arrows (Ctrl+2; Ctrl+Shift+drag anywhere)", '<path d="M19 19 6 6M6 6h8M6 6v8"/>', () => setInk(inkTool === "arrow" ? null : "arrow"));
     const bxBtn = inkBtn("bx", "Draw boxes", "Control+2", "Draw boxes (Ctrl+drag anywhere)", '<rect x="4" y="6" width="16" height="12" rx="1"/>', () => setInk(inkTool === "box" ? null : "box"));
-    const spBtn = inkBtn("sp", "Spotlight", "Control+4", "Spotlight: follows the pointer, wheel resizes (Ctrl+4)", '<circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>', () => setSpot(!spotOn));
-    const zmBtn = inkBtn("zm", "Zoom", "Control+1", "Zoom: magnify around the pointer, wheel changes the level (Ctrl+1)", '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.9-4.9M10.5 7.5v6M7.5 10.5h6"/>', () => setZoom(!zoomOn));
+    const spBtn = inkBtn(
+      "sp",
+      "Spotlight",
+      "Control+4",
+      "Spotlight: follows the pointer, wheel resizes (Ctrl+4)",
+      '<circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+      () => setSpot(!spotOn)
+    );
+    const zmBtn = inkBtn(
+      "zm",
+      "Zoom",
+      "Control+1",
+      "Zoom: magnify around the pointer, click to fix the view and draw, wheel changes the level (Ctrl+1)",
+      '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.9-4.9M10.5 7.5v6M7.5 10.5h6"/>',
+      () => setZoom(!zoomOn)
+    );
     const clBtn = inkBtn("cl", "Clear drawings", "Escape", "Clear drawings (Esc)", '<path d="M9 20h11"/><path d="M4.6 15.4 13.4 6.6a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L12 20H9.2z"/><path d="M9 11l5 5"/>', () => inkClear(true));
     // draw mode catches the pointer over the whole window (below the dock), so slides never see the drag
     const inkPad = h("div", { class: "ink-pad", "aria-hidden": "true" });
@@ -1517,6 +3611,8 @@
     let spotOn = false,
       spotR = 240,
       zoomOn = false,
+      zoomFixed = false, // a click fixed the view: the pointer no longer pans it
+      zoomInk = false, // that click entered draw mode, so leaving zoom leaves it too
       zoomLv = 2,
       zoomAt = [W / 2, H / 2],
       zoomT = null,
@@ -1561,6 +3657,10 @@
       on = !!on && !inkBlocked();
       if (on === zoomOn) return;
       zoomOn = on;
+      zoomFixed = false;
+      if (!on && zoomInk) setInk(null);
+      zoomInk = false;
+      document.body.classList.toggle("zooming", on);
       if (on && ptr) zoomAt = zoomFrom(ptr);
       zmBtn.setAttribute("aria-pressed", String(zoomOn));
       paintStage(true);
@@ -1578,8 +3678,8 @@
       e => {
         ptr = [e.clientX, e.clientY];
         if (spotOn) paintSpot();
-        // a drag in progress keeps the view still, so the shape stays under the pointer
-        if (zoomOn && !inkDrag) {
+        // a fixed view or a drag in progress keeps the view still, so the shape stays under the pointer
+        if (zoomOn && !zoomFixed && !inkDrag) {
           zoomAt = zoomFrom(ptr);
           paintStage(false);
         }
@@ -1609,7 +3709,7 @@
       }
       return s.inkEl;
     }
-    // one shape: [tool, colour, x1, y1, x2, y2], drawn as a white outline then the colour, with streamer's widths
+    // one shape: [tool, colour, x1, y1, x2, y2], drawn as a thin white outline then the colour
     function inkShape(g, [tool, color, x1, y1, x2, y2]) {
       const NS = "http://www.w3.org/2000/svg";
       let d, w;
@@ -1618,15 +3718,15 @@
         const len = Math.hypot(x2 - x1, y2 - y1) || 1,
           ux = (x2 - x1) / len,
           uy = (y2 - y1) / len,
-          size = (W / 60) * 3,
+          size = W / 30,
           wx = size / 1.61;
         const p = (a, b) => `${(x1 + ux * a - uy * b).toFixed(1)} ${(y1 + uy * a + ux * b).toFixed(1)}`;
         d = `M${x2.toFixed(1)} ${y2.toFixed(1)}L${p(0, 0)}M${p(size, wx)}L${p(0, 0)}L${p(size, -wx)}`;
-        w = [(W / 60) * 0.8, (W / 60) * 0.7 * 0.8];
+        w = [W / 160, W / 240];
       } else {
         const [l, t, r, b] = [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)].map(v => v.toFixed(1));
         d = `M${l} ${t}H${r}V${b}H${l}Z`;
-        w = [(W / 100 / 0.7) * 0.8, (W / 100) * 0.8];
+        w = [W / 160, W / 240];
       }
       g.replaceChildren(
         ...[
@@ -1684,7 +3784,22 @@
     const inkBlocked = () => kiosk || lobby || fz.open || smp.open || shr.open || tmr.open || wizOpen() || evdOpen();
     inkPad.addEventListener("pointerdown", e => {
       if (e.button !== 0 || inkBlocked()) return;
-      inkStart(e, e.ctrlKey || e.metaKey ? (e.shiftKey ? "arrow" : "box") : inkTool);
+      const ctl = e.ctrlKey || e.metaKey;
+      // ZoomIt: while zoomed, the first click fixes the view and enters draw mode; Ctrl+drag fixes it and draws
+      if (zoomOn && !zoomFixed) {
+        zoomFixed = true;
+        if (!ctl) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!inkTool) {
+            zoomInk = true;
+            setInk("arrow");
+          }
+          return;
+        }
+      }
+      if (!ctl && !inkTool) return;
+      inkStart(e, ctl ? (e.shiftKey ? "arrow" : "box") : inkTool);
     });
     // ZoomIt gestures without draw mode: Ctrl+Shift+drag draws an arrow, Ctrl+drag a box
     stage.addEventListener(
@@ -1803,12 +3918,13 @@
       ccEl,
       progress,
       dots,
+      stp,
       arrows,
       vnb,
       ksb,
       ccb,
       vcb,
-      ...(EMBED || PRESENTER ? [] : [pwb]),
+      ...(EMBED || PRESENTER ? [] : [pwb, tmb]),
       shBtn,
       moBtn,
       ...(wzBtn ? [wzBtn] : []),
@@ -1838,7 +3954,7 @@
             return li.scrollHeight <= li.clientHeight + 1 && t.scrollHeight <= t.clientHeight + 1 && t.scrollWidth <= t.clientWidth + 1;
           });
         const base = parseFloat(getComputedStyle(ts[0]).fontSize);
-        for (let fs = base; !fits() && fs > base * 0.6; ) {
+        for (let fs = base; !fits() && fs > base * 0.6;) {
           fs--;
           ts.forEach(t => (t.style.fontSize = `${fs}px`));
         }
@@ -2140,19 +4256,27 @@
     // ---------- navigation ----------
     let cur = -1,
       redT = null,
-      bgN = null; // slide whose THEME the background shows while a staged light/dark swap is pending
+      pdfBusy = false, // a PDF export is stepping through slides (see share): the background snaps, peers stay put
+      /** @type {{ stop: boolean, wake?: () => void } | null} */
+      vidRun = null, // a video recording is playing the slides (see share): peers stay put
+      /** @type {{ file: File, url: string } | null} */
+      vidOut = null, // the last recording, kept until it is saved, replaced or discarded (see share)
+      pdfStill = false, // the export holds the current slide's still() frame: no tick
+      bgN = null, // slide whose THEME the background shows while a staged light/dark swap is pending
+      navN = 0; // moves started; a click that navigates already gets the slide whoosh, so no button tick
     // entering a "red" slide forward: the current slide first fades to red, then the red slide enters under the wash
     function go(n) {
       n = Math.max(0, Math.min(slides.length - 1, n));
       if (redT) return;
       // coming back to the slide a jump left, by any route, resumes the tour there
-      if (ret && !view && n === ret.n) return resumeTour();
+      if (ret && !view && n === ret.n) return (navN++, resumeTour());
       if (!vis(n)) {
         // jumping outside the tour leaves it, parking its slide (a jump from outside keeps the first return point)
         if (view && cur >= 0 && vis(cur)) ret = { view, n: cur, at: performance.now(), off: clockOff };
         setView(null, true);
       }
       if (n === cur) return;
+      navN++;
       if (cur >= 0 && n > cur && slides[n].red && !slides[cur].red && !reducedMotion()) {
         paintWash(THEME[slides[n].group]);
         wash.classList.add("on", "cover");
@@ -2355,7 +4479,7 @@
       }
       if (tmr.open) {
         // the modal timer owns the keys, even if focus fell outside it (Escape included)
-        if (!tmr.contains(target)) e.key === "Escape" ? tmr.close() : tmrKey(e);
+        if (!tmr.contains(target)) e.key === "Escape" ? tmrClose() : tmrKey(e);
         return;
       }
       if (fz.open || smp.open || shr.open || wizOpen() || evdOpen()) return; // the search, map, share, wizard and evidence dialogs handle their own keys
@@ -2458,6 +4582,25 @@
         setMotion(motionOff);
       }
     });
+    // Button feedback: a real click on a control plays sfx.ui (subtle; "on"/"off" for a toggle's new state) once its
+    // handlers have run, unless the click already made a sound (a move's whoosh, a step, the mute toggle, a slide cue).
+    const UI_SEL = 'button, summary, input[type="checkbox"], input[type="radio"], [role="button"], [role="switch"], [role="tab"], [role^="menuitem"], [role="option"]';
+    addEventListener(
+      "click",
+      e => {
+        if (!e.isTrusted || typeof sfx.ui !== "function") return;
+        const el = e.target instanceof Element ? e.target.closest(UI_SEL) : null;
+        if (!el || el.matches(':disabled, [aria-disabled="true"]')) return;
+        const heard = sfx.played,
+          moved = navN;
+        setTimeout(() => {
+          if (sfx.played !== heard || navN !== moved) return;
+          const on = el instanceof HTMLInputElement ? String(el.checked) : (el.getAttribute("aria-pressed") ?? el.getAttribute("aria-checked"));
+          sfx.ui(on === "true" ? "on" : on === "false" ? "off" : "press");
+        });
+      },
+      true
+    );
     // Clicks never move between slides (only keys, the dock, swipes and jump targets do); a click on a
     // jump target (band-header tile) opens its slide. The listener sits on the stage so iOS Safari dispatches it.
     stage.addEventListener("click", e => {
@@ -2615,8 +4758,7 @@
       inkShape(inkLiveG, shape);
     }
     const inkLiveDrop = () => inkLiveG?.remove();
-    const okShape = v =>
-      Array.isArray(v) && v.length === 6 && (v[0] === "arrow" || v[0] === "box") && typeof v[1] === "string" && /^#[0-9a-f]{6}$/i.test(v[1]) && v.slice(2).every(Number.isFinite);
+    const okShape = v => Array.isArray(v) && v.length === 6 && (v[0] === "arrow" || v[0] === "box") && typeof v[1] === "string" && /^#[0-9a-f]{6}$/i.test(v[1]) && v.slice(2).every(Number.isFinite);
     // replaces a slide's drawings with a peer's (no rebroadcast)
     function inkSet(s, shapes) {
       if (!s || !Array.isArray(shapes)) return;
@@ -2662,7 +4804,7 @@
         pendingGo = null;
         if (p !== n) return go(p);
       }
-      if (linked && n !== peerN) {
+      if (linked && n !== peerN && !pdfBusy && !vidRun) {
         peerN = n;
         post({ t: "go", n });
       }
@@ -2717,7 +4859,7 @@
       } else if (m.t === "step" && n === cur && !redT) slides[cur][m.d < 0 ? "onPrev" : "onNext"]?.();
       else if (m.t === "key" && n === cur && !redT && typeof m.key === "string")
         slides[cur].onKey?.(
-          /** @type {any} */ ({
+          /** @type {any} */ {
             key: m.key,
             code: String(m.code || ""),
             shiftKey: !!m.shiftKey,
@@ -2728,7 +4870,7 @@
             target: document.body,
             preventDefault() {},
             stopPropagation() {},
-          })
+          }
         );
       else if (m.t === "view") applyView(m.v);
       else if (m.t === "ink" && n >= 0) inkSet(slides[n], m.shapes);
@@ -2858,7 +5000,13 @@
         pvBtn("Clear drawings (Esc)", "clear", () => inkClear(true))
       )
     );
-    const pvTop = h("div", { class: "prv-top" }, pvPos, pvTtl, pvSt);
+    const pvStp = h("span", { class: "prv-stp" });
+    const pvTop = h("div", { class: "prv-top" }, pvPos, pvStp, pvTtl, pvSt);
+    function paintPresenterSteps(s) {
+      pvStp.classList.toggle("end", !!s && s[0] >= s[1]);
+      pvStp.replaceChildren(!s ? "" : s[0] >= s[1] ? `· step ${s[1]}/${s[1]} → next slide` : `· step ${s[0]}/${s[1]}`);
+      pvStp.title = stpText;
+    }
     for (const el of [pv, pvTop]) for (const t of ["touchstart", "touchend"]) el.addEventListener(t, e => e.stopPropagation(), { passive: true });
     pvNotes.addEventListener("keydown", e => ["ArrowDown", "ArrowUp", "PageDown", "PageUp", " "].includes(e.key) && e.stopPropagation());
     if (PRESENTER) {
@@ -2931,7 +5079,7 @@
         return;
       }
       const s = slides[k],
-        el = /** @type {HTMLElement} */ (s.el.cloneNode(true));
+        el = /** @type {HTMLElement} */ s.el.cloneNode(true);
       el.classList.remove("leaving", "fadeout", "up-in", "up-out", "down-in", "down-out");
       el.classList.add("active");
       el.querySelector(":scope > svg.ink")?.remove();
@@ -3351,7 +5499,7 @@
         "div",
         { class: "smp-bar" },
         h("h2", { class: "smp-h" }, "Break timer"),
-        h("button", { class: "fz-x", type: "button", "aria-label": "Close timer (Esc)", "aria-keyshortcuts": "Escape Control+3", title: "Close timer (Esc or Ctrl+3)", onclick: () => tmr.close() }, "Esc")
+        h("button", { class: "fz-x", type: "button", "aria-label": "Close timer (Esc)", "aria-keyshortcuts": "Escape Control+3", title: "Close timer (Esc or Ctrl+3)", onclick: () => tmrClose() }, "Esc")
       ),
       h(
         "div",
@@ -3436,16 +5584,67 @@
       else ((tmrLeft = tmrRem()), (tmrPaused = true));
       tmrPaint();
     }
+    // Opening and closing animate as a View Transition where the browser has one; under reduced motion (OS setting,
+    // Q or motion=0), in a hidden tab or without the API the dialog opens and closes at once. The update runs exactly
+    // once; a newer transition skips an older one with an expected AbortError, and the class stays until the last ends.
+    let tmrVtLive = 0;
+    function tmrMotion(/** @type {() => void} */ update) {
+      const d = document;
+      if (typeof d.startViewTransition !== "function" || reducedMotion() || d.hidden) return update();
+      const root = d.documentElement;
+      let ran = false;
+      const once = () => {
+        if (ran) return;
+        ran = true;
+        update();
+      };
+      /** @type {Set<unknown>} */
+      const seen = new Set();
+      const report = (/** @type {unknown} */ e) => {
+        if ((e instanceof DOMException && e.name === "AbortError") || seen.has(e)) return;
+        seen.add(e);
+        console.error("cracktro: timer transition failed", e);
+      };
+      const end = () => {
+        if (--tmrVtLive <= 0) ((tmrVtLive = 0), root.classList.remove("tmr-vt"));
+        try {
+          once();
+        } catch (e) {
+          report(e);
+        }
+      };
+      tmrVtLive++;
+      root.classList.add("tmr-vt");
+      /** @type {ViewTransition} */
+      let vt;
+      try {
+        vt = d.startViewTransition(once);
+      } catch (e) {
+        report(e);
+        end();
+        return;
+      }
+      vt.updateCallbackDone.catch(report);
+      vt.ready.catch(report);
+      vt.finished.then(end, end);
+    }
+    // kiosk mode keeps running under the timer: its rotation holds while the dialog is open (see kioskArm)
     function openTimer(min = tmrMin) {
       if (EMBED || lobby) return;
       for (const d of [fz, smp, shr]) if (d.open) d.close();
-      if (kiosk) setKiosk(false);
       tmrStart(min);
-      if (!tmr.open) tmr.showModal();
       // keys go to the dialog, not the first button, so Space pauses instead of pressing it
-      tmr.focus({ preventScroll: true });
+      const show = () => {
+        if (!tmr.open) tmr.showModal();
+        tmr.focus({ preventScroll: true });
+      };
+      if (tmr.open) show();
+      else tmrMotion(show);
       clearInterval(tmrIv);
       tmrIv = setInterval(tmrPaint, 100);
+    }
+    function tmrClose() {
+      if (tmr.open) tmrMotion(() => tmr.open && tmr.close());
     }
     function tmrKey(e) {
       /** @type {any} */
@@ -3454,7 +5653,14 @@
       if (e.ctrlKey && !e.altKey && !e.metaKey && (e.code === "Digit3" || k === "3")) {
         e.preventDefault();
         e.stopPropagation(); // else the window's Ctrl+3 reopens it
-        tmr.close();
+        tmrClose();
+        return;
+      }
+      if (k === "Escape") {
+        // closed here (not natively) so it can animate; the window must not see it (notes, ink, kiosk take Escape)
+        e.preventDefault();
+        e.stopPropagation();
+        tmrClose();
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey || ((k === " " || k === "Enter") && target.closest?.("button"))) return;
@@ -3464,7 +5670,7 @@
       else if ((k === "r" || k === "R") && !e.repeat) tmrStart(tmrTotal / TMR_MIN);
       else if ((k === "t" || k === "T") && !e.repeat && !tmrTickBtn.hidden) tmrTickToggle();
       else if ((k === "m" || k === "M") && !e.repeat) toggleSound();
-      else return; // Escape closes the dialog natively
+      else return;
       e.preventDefault();
     }
     tmr.addEventListener("keydown", tmrKey);
@@ -3487,6 +5693,8 @@
       /** @type {any} */
       const active = document.activeElement;
       active?.blur?.();
+      // a kiosk slide gets a full dwell after the break
+      kioskArm();
     });
     for (const t of ["touchstart", "touchend"]) tmr.addEventListener(t, e => e.stopPropagation(), { passive: true });
 
@@ -3558,7 +5766,7 @@
     evd.addEventListener("keydown", e => {
       if (e.key !== "Tab") return;
       const f = [...evd.querySelectorAll("button, a[href], [tabindex='0']")];
-      const i = f.indexOf(/** @type {any} */ (document.activeElement)),
+      const i = f.indexOf(/** @type {any} */ document.activeElement),
         to = e.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : i === f.length - 1 ? 0 : i + 1;
       e.preventDefault();
       f[to]?.focus();
@@ -3629,7 +5837,18 @@
           [["U"], "Back to the pattern of an example"],
         ],
       ],
-      ["Jump", [[["Shift+Home"], "First slide of the band"], [["Home", "End"], "First or last slide"], [["1…9+Enter"], "Slide by number"], [["/", "Ctrl+K", "⌘+K"], "Search slides"], [["G"], "Slide map (this screen)"], [["B"], "Back to the tour after a jump out of it, at the same slide and step"], ...WIZARD_KEYS]],
+      [
+        "Jump",
+        [
+          [["Shift+Home"], "First slide of the band"],
+          [["Home", "End"], "First or last slide"],
+          [["1…9+Enter"], "Slide by number"],
+          [["/", "Ctrl+K", "⌘+K"], "Search slides"],
+          [["G"], "Slide map (this screen)"],
+          [["B"], "Back to the tour after a jump out of it, at the same slide and step"],
+          ...WIZARD_KEYS,
+        ],
+      ],
       [
         "Show",
         [
@@ -3657,7 +5876,7 @@
           [["R", "G", "B", "O", "Y", "P"], "In draw mode: red, green, blue, orange, yellow or pink"],
           [["E"], "In draw mode: erase the slide's drawings"],
           [["Ctrl+Z", "⌘+Z"], "In draw mode: undo the last shape"],
-          [["Ctrl+1"], "Zoom on or off: magnify around the pointer, which pans the view (or the dock's zoom tool)"],
+          [["Ctrl+1"], "Zoom on or off: magnify around the pointer, which pans the view; click to fix it and draw (or the dock's zoom tool)"],
           [["+", "-"], "While zoomed: zoom in or out (or the wheel)"],
           [["Ctrl+4"], "Spotlight on or off: dim all but a circle at the pointer (or the dock's spotlight tool)"],
           [["[", "]"], "With the spotlight: smaller or larger (or the wheel, when not zoomed)"],
@@ -4274,8 +6493,9 @@
     // S (or the dock's share button) opens a dialog that builds a deep link: the current slide, a tour or the current
     // view, and launch options as hash parameters (&kiosk=1, &sound=1|0, &cc=1|0, &voice=1|0). Opening the link
     // applies them once (see launch below); a kiosk link first shows the lobby, whose Start click is the user
-    // gesture browsers require for sound, fullscreen and speech. The Link | Embed switch at the top turns the dialog
-    // into iframe code for the current slide alone (see embedCode).
+    // gesture browsers require for sound, fullscreen and speech. The Link | Embed | PDF | Video switch at the top turns
+    // the dialog into iframe code for the current slide alone (see embedCode), a PDF of the chosen slides (see
+    // pdfExport) or a recording of them playing (see vidExport).
     const shrOpt = (text, sub) => {
       const input = h("input", { type: "checkbox", onchange: () => shrPaint() }),
         small = h("small", {}, sub);
@@ -4286,12 +6506,35 @@
       shrSound = shrOpt("Sound", "Band music and effects"),
       shrCc = shrOpt("Captions (CC)", "Kiosk news captions"),
       shrVoice = shrOpt("Voice", VOICE ? "Captions read aloud" : "Not supported in this browser"),
-      shrSkin = shrOpt("Theme", "");
+      shrSkin = shrOpt("Theme", ""),
+      // the Video tab's own soundtrack and captions; the voice is the recorded track (REC): tab capture hears an audio
+      // element, not the system speech engine speechSynthesis talks through
+      vidSound = shrOpt("Sound", "Band music and effects"),
+      vidCc = shrOpt("Captions (CC)", "Burned into the picture"),
+      vidVoice = shrOpt("Voice", REC ? "The recorded voice track" : "Needs the recorded voice track"),
+      vidMic = shrOpt("Microphone", "Your live narration, mixed in");
+    // a video plays the talk as presented: sound and the recorded voice start on, captions off; choices then persist
+    vidSound.input.checked = true;
+    vidVoice.input.checked = REC;
+    // the microphone starts off; ticking it asks for permission once, which is also what reveals device names
+    const MIC_OK = !!navigator.mediaDevices?.getUserMedia,
+      MIC_KEY = "aw-mic";
+    vidMic.input.addEventListener("change", () => vidMic.input.checked && micList(true));
+    if (MIC_OK) navigator.mediaDevices.addEventListener?.("devicechange", () => vidMic.input.checked && micList(false));
     const shrMode = v => h("input", { type: "radio", name: "shr-mode", value: v, onchange: () => shrPaint() }),
       shrAsLink = shrMode("link"),
       shrAsEmbed = shrMode("embed"),
-      shrSeg = h("div", { class: "shr-seg", role: "radiogroup", "aria-label": "Share as" }, h("label", {}, shrAsLink, "Link"), h("label", {}, shrAsEmbed, "Embed"));
-    const shrTour = h("select", { class: "shr-sel", id: "shr-tour", onchange: () => shrPaint() });
+      shrAsPdf = shrMode("pdf"),
+      shrAsVideo = shrMode("video"),
+      shrSeg = h(
+        "div",
+        { class: "shr-seg", role: "radiogroup", "aria-label": "Share as" },
+        h("label", {}, shrAsLink, "Link"),
+        h("label", {}, shrAsEmbed, "Embed"),
+        h("label", {}, shrAsPdf, "PDF"),
+        h("label", {}, shrAsVideo, "Video")
+      );
+    const shrTour = h("select", { class: "shr-sel", id: "shr-tour", onchange: () => (pdfOff.clear(), shrPaint()) });
     const shrLink = h("input", { type: "text", class: "shr-in", readOnly: true, "aria-label": "Link to share", onfocus: e => e.target.select() });
     const shrCopyBtn = (field, text) => {
       const b = h(
@@ -4344,7 +6587,73 @@
       shrSlide = h("b", {}),
       shrLinkOpts = h("div", { class: "shr-g" }, shrHere.el, shrKiosk.el, ...(config.sound ? [shrSound.el] : []), shrCc.el, shrVoice.el, ...(SKIN_NAMES.length > 1 ? [shrSkin.el] : [])),
       shrEmbedNote = h("p", { class: "shr-tl shr-note" }, shrSlide, h("span", {}, "plays its steps on its own: silent, no navigation")),
-      shrEmbedRow = h("div", { class: "shr-l" }, shrEmbed, shrEmbedCopy, shrPreview);
+      shrEmbedRow = h("div", { class: "shr-l" }, shrEmbed, shrEmbedCopy, shrPreview),
+      // the PDF and video slide choice: a collapsed summary that opens into a check box per slide, grouped by band;
+      // the filter narrows the list and All/None act on the slides it shows; Current ticks the current slide alone
+      shrPickN = h("span", { class: "shr-pk-n" }),
+      shrPickFind = h("input", {
+        class: "shr-in shr-pk-f",
+        type: "search",
+        autocomplete: "off",
+        spellcheck: "false",
+        placeholder: "Filter slides",
+        "aria-label": "Filter slides",
+        oninput: () => pdfFilter(),
+      }),
+      shrPickAll = h("button", { class: "shr-db", type: "button", onclick: () => pdfSet(true) }, "All"),
+      shrPickNone = h("button", { class: "shr-db", type: "button", onclick: () => pdfSet(false) }, "None"),
+      shrPickCur = h("button", { class: "shr-db", type: "button", title: "Tick only the current slide", onclick: () => pdfOnlyCurrent() }, "Current"),
+      shrPickList = h("div", { class: "shr-pk-l", role: "group", "aria-label": "Slides to include" }),
+      shrPickNil = h("p", { class: "shr-pk-e", hidden: true }, "No slide matches the filter."),
+      shrPagesRow = h(
+        "details",
+        { class: "shr-pk", id: "shr-pick" },
+        h("summary", {}, "Slides", shrPickN),
+        h("div", { class: "shr-pk-b" }, h("div", { class: "shr-l" }, shrPickFind, shrPickAll, shrPickNone, shrPickCur), shrPickNil, shrPickList)
+      ),
+      shrStep = h(
+        "select",
+        {
+          class: "shr-sel shr-step",
+          id: "shr-step",
+          onchange: () => {
+            vidStepS = +shrStep.value || 2.5;
+            shrPaint();
+          },
+        },
+        ...[1.5, 2.5, 4, 6].map(s => h("option", { value: String(s) }, `${s} s per step`))
+      ),
+      shrStepRow = h("label", { class: "shr-tl", for: "shr-step" }, "Pace", shrStep),
+      shrVidOpts = h("div", { class: "shr-g" }, ...(config.sound ? [vidSound.el] : []), vidCc.el, vidVoice.el, ...(MIC_OK ? [vidMic.el] : [])),
+      shrMic = h(
+        "select",
+        { class: "shr-sel", id: "shr-mic", onchange: () => { try { localStorage.setItem(MIC_KEY, shrMic.value); } catch {} } },
+        h("option", { value: "" }, "Default microphone")
+      ),
+      shrMicRow = h("label", { class: "shr-tl", for: "shr-mic" }, "Mic", shrMic),
+      shrPdfCount = h("b", {}),
+      shrPdfWhat = h("span", {}),
+      shrPdfNote = h("p", { class: "shr-tl shr-note" }, shrPdfCount, shrPdfWhat),
+      shrPdfBtn = h("button", { class: "shr-db go", type: "button", onclick: () => pdfExport() }, "Download PDF"),
+      shrVidBtn = h("button", { class: "shr-db go", type: "button", onclick: () => vidExport() }, "Record video"),
+      shrPdfBar = h("i", {}),
+      shrPdfProg = h("div", { class: "shr-pdf-p", role: "progressbar", "aria-label": "PDF progress", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "0", hidden: true }, shrPdfBar),
+      shrPdfMsg = h("p", { class: "shr-pdf-s", role: "status", "aria-live": "polite" }),
+      shrPdfRow = h("div", { class: "shr-l" }, shrPdfBtn, shrVidBtn),
+      // a finished recording waits here: play it, then save it where you choose, share it or discard it
+      shrVidPlay = h("video", { class: "shr-vid", controls: true, playsInline: true, preload: "metadata", "aria-label": "The recorded video" }),
+      shrVidSave = h("button", { class: "shr-db go", type: "button", onclick: () => vidSave() }, "Save video…"),
+      shrVidShare = h("button", { class: "shr-db", type: "button", hidden: true, onclick: () => vidShare() }, "Share…"),
+      shrVidDrop = h("button", { class: "shr-db", type: "button", onclick: () => vidDrop() }, "Discard"),
+      shrVidOut = h("div", { class: "shr-vo", hidden: true }, shrVidPlay, h("div", { class: "shr-l" }, shrVidSave, shrVidShare, shrVidDrop));
+    // deck indices left out of a PDF or video (ticked = included); the slide choice or a fresh dialog brings them all back
+    const pdfOff = new Set();
+    let pdfKey = "";
+    /** @type {{ n: number, box: HTMLInputElement, row: HTMLElement, text: string }[]} */
+    let pdfItems = [];
+    /** @typedef {{ key: number, box: HTMLInputElement, row: HTMLElement, grid: HTMLElement, name: string, items: typeof pdfItems }} PdfBand */
+    /** @type {PdfBand[]} */
+    let pdfBands = [];
     const shr = h(
       "dialog",
       { class: "shr", "aria-labelledby": "shr-h" },
@@ -4357,19 +6666,64 @@
         shrLinkOpts,
         shrLinkRow,
         shrEmbedNote,
-        shrEmbedRow
+        shrEmbedRow,
+        shrPagesRow,
+        shrStepRow,
+        shrVidOpts,
+        shrMicRow,
+        shrPdfNote,
+        shrPdfRow,
+        shrPdfProg,
+        shrPdfMsg,
+        shrVidOut
       )
     );
     document.body.append(shr);
     shr.addEventListener("click", e => e.target === shr && shr.close());
     for (const t of ["touchstart", "touchend"]) shr.addEventListener(t, e => e.stopPropagation(), { passive: true });
     function shrPaint() {
-      // an embed is the current slide alone, silent, without kiosk mode: the link options do not apply
+      // an embed is the current slide alone, silent, without kiosk mode: the link options do not apply; a PDF or a
+      // video keeps only the slide choice (and a video its pace)
       const e = shrAsEmbed.checked,
+        pdf = shrAsPdf.checked,
+        vid = shrAsVideo.checked,
+        out = pdf || vid,
         k = shrKiosk.input.checked;
-      shrHead.textContent = e ? "Embed a slide" : "Share a link";
-      shrSlides.hidden = shrLinkOpts.hidden = shrLinkRow.hidden = e;
+      shrHead.textContent = e ? "Embed a slide" : pdf ? "Download a PDF" : vid ? "Record a video" : "Share a link";
+      shrSlides.hidden = e;
+      shrLinkOpts.hidden = shrLinkRow.hidden = e || out;
       shrEmbedNote.hidden = shrEmbedRow.hidden = !e;
+      shrPagesRow.hidden = shrPdfNote.hidden = shrPdfRow.hidden = shrPdfMsg.hidden = !out;
+      shrStepRow.hidden = shrVidOpts.hidden = shrVidBtn.hidden = !vid;
+      vidVoice.input.disabled = !REC;
+      shrMicRow.hidden = !vid || !vidMic.input.checked;
+      shrPdfBtn.hidden = !pdf;
+      shrPdfProg.hidden = !pdf || !pdfRun;
+      shrVidOut.hidden = !vid || !vidOut || !!vidRun;
+      // a result or error line belongs to the tab that wrote it
+      const mode = pdf ? "pdf" : vid ? "video" : "";
+      if (mode && shrPdfMsg.dataset.mode !== mode && !pdfRun && !vidRun) pdfSay("");
+      if (mode) shrPdfMsg.dataset.mode = mode;
+      if (out) {
+        const n = pdfSlides().length,
+          { order, err } = pdfPick();
+        pdfList();
+        shrPickCur.disabled = !pdfSlides().includes(cur);
+        shrPickN.textContent = order?.length === n ? `All ${n}` : `${order?.length || 0} of ${n}`;
+        shrPdfCount.textContent = err ? `${n} slide${n === 1 ? "" : "s"}` : `${order.length < n ? `${order.length} of ` : ""}${n} slide${n === 1 ? "" : "s"}`;
+        shrPdfWhat.textContent = vid
+          ? `play their steps in real time, ${vidLength(order || [])}, recorded from this tab by the browser: share this tab when it asks`
+          : "each at its last step, rendered in this browser into one file that fits a LinkedIn document post";
+        shrPagesRow.setAttribute("aria-invalid", String(!!err));
+        if (!pdfRun && !vidRun) {
+          const why = err || (vid && !VIDEO_OK ? "This browser cannot record a tab: try Chrome, Edge or Firefox." : "");
+          shrPdfBtn.disabled = shrVidBtn.disabled = !!why;
+          // a slide-choice error owns the status line only while it stands: a valid choice clears it, not a result
+          if (why) pdfSay(why, true);
+          else if (shrPdfMsg.dataset.pages) pdfSay("");
+          shrPdfMsg.dataset.pages = why ? "1" : "";
+        }
+      }
       shrSlide.textContent = label(slides[cur]);
       shrCc.input.disabled = !k;
       shrVoice.input.disabled = !k || !VOICE;
@@ -4403,9 +6757,630 @@
       shrSkin.small.textContent = SKINS[skin]?.title || skin;
       shrSkin.input.checked = skin !== SKIN_DEFAULT;
       shrAsLink.checked = true;
+      pdfOff.clear();
+      shrPickFind.value = "";
+      pdfFilter();
+      shrPagesRow.open = false;
+      shrStep.value = String(vidStepS);
+      pdfSay("");
       shrPaint();
       shr.showModal();
       shrCopy.focus();
+    }
+
+    // ---------- pdf ----------
+    // The share dialog's PDF tab renders the chosen slides (all, the current view or a tour, optionally narrowed to
+    // the slides ticked in its picker) into one PDF in the
+    // browser: pdf.js (window.CracktroPdf, beside runtime.js) loads on first use. Each slide is shown, stepped to its
+    // last step (onNext until it declines, then its still() frame, or else its clock run ahead for timed steps, finite
+    // animations finished), then drawn over its background, wash and grid into a 1920x1080 JPEG page with the slide's
+    // title as a bookmark.
+    // Closing the dialog cancels; the deck returns to the slide it showed, with sound and peers untouched.
+    /** @type {{ cancelled: boolean } | null} */
+    let pdfRun = null;
+    /** @type {Promise<NonNullable<Window["CracktroPdf"]>> | null} */
+    let pdfLib = null;
+    const loadPdf = () =>
+      (pdfLib ??= new Promise((ok, no) => {
+        if (window.CracktroPdf) return ok(window.CracktroPdf);
+        const s = h("script", { src: new URL("pdf.js", RUNTIME_SRC || location.href).href, async: true });
+        s.onload = () => (window.CracktroPdf ? ok(window.CracktroPdf) : no(new Error("pdf.js did not define CracktroPdf")));
+        s.onerror = () => no(new Error("could not load pdf.js"));
+        document.head.append(s);
+      }).catch(e => {
+        pdfLib = null;
+        throw e;
+      }));
+    // the slide choice's indices in deck order: "" all, else a tour or view key
+    const pdfSlides = () => {
+      const v = shrTour.value && viewFrom(Object.fromEntries(new URLSearchParams(shrTour.value)));
+      return v ? [...v.set].sort((a, b) => a - b) : slides.map((_, i) => i);
+    };
+    // the chosen slides still ticked in the picker: the deck indices to render in order, or why there are none
+    /** @returns {{ order: number[], err?: undefined } | { order?: undefined, err: string }} */
+    function pdfPick() {
+      const order = pdfSlides().filter(n => !pdfOff.has(n));
+      return order.length ? { order } : { err: "No slide is ticked: choose at least one slide." };
+    }
+    // the picker's check boxes for the chosen slides, rebuilt when that choice changes: a band's slides sit under a
+    // band check box (mixed when only some are ticked); slides outside a band stand alone
+    function pdfList() {
+      const all = pdfSlides(),
+        key = all.join();
+      if (key !== pdfKey) {
+        pdfKey = key;
+        pdfItems = [];
+        pdfBands = [];
+        const kids = [];
+        /** @type {PdfBand | null} */
+        let band = null;
+        for (const n of all) {
+          const s = slides[n],
+            text = label(s) || rowName(s.group),
+            box = h("input", { type: "checkbox", onchange: () => (box.checked ? pdfOff.delete(n) : pdfOff.add(n), shrPaint()) }),
+            row = h("label", { class: `shr-pk-s${s.header ? " hd" : ""}`, title: text }, box, h("span", {}, text)),
+            item = { n, box, row, text: text.toLowerCase() };
+          pdfItems.push(item);
+          if (BANDS[s.group]) {
+            if (band?.key !== s.band) {
+              const bbox = h("input", { type: "checkbox", "aria-label": `Every slide in ${rowName(s.group)}` }),
+                grid = h("div", { class: "shr-pk-g", role: "group", "aria-label": rowName(s.group) });
+              const b = (band = {
+                key: s.band,
+                box: bbox,
+                row: h("label", { class: "shr-pk-h", "--c": THEME[s.group].accent[0] }, bbox, rowName(s.group)),
+                grid,
+                name: rowName(s.group).toLowerCase(),
+                items: [],
+              });
+              bbox.onchange = () => {
+                for (const it of b.items) bbox.checked ? pdfOff.delete(it.n) : pdfOff.add(it.n);
+                shrPaint();
+              };
+              grid.append(band.row);
+              pdfBands.push(band);
+              kids.push(grid);
+            }
+            band.items.push(item);
+            band.grid.append(row);
+          } else {
+            band = null;
+            const last = kids.at(-1);
+            if (last?.classList.contains("solo")) last.append(row);
+            else kids.push(h("div", { class: "shr-pk-g solo" }, row));
+          }
+        }
+        shrPickList.replaceChildren(...kids);
+        pdfFilter();
+      }
+      for (const it of pdfItems) it.box.checked = !pdfOff.has(it.n);
+      for (const b of pdfBands) {
+        const on = b.items.filter(it => !pdfOff.has(it.n)).length;
+        b.box.checked = on === b.items.length;
+        b.box.indeterminate = on > 0 && on < b.items.length;
+      }
+    }
+    // the filter hides slides whose title (or band name) misses it, and bands left empty
+    function pdfFilter() {
+      const q = shrPickFind.value.trim().toLowerCase();
+      let shown = 0;
+      for (const it of pdfItems) {
+        const band = pdfBands.find(b => b.items.includes(it));
+        it.row.hidden = !!q && !it.text.includes(q) && !band?.name.includes(q);
+        if (!it.row.hidden) shown++;
+      }
+      for (const b of pdfBands) b.row.hidden = b.grid.hidden = b.items.every(it => it.row.hidden);
+      for (const g of shrPickList.querySelectorAll(".solo")) g.hidden = [...g.children].every(r => r.hidden);
+      shrPickNil.hidden = shown > 0;
+    }
+    // All/None tick or clear the slides the filter shows
+    function pdfSet(on) {
+      for (const it of pdfItems) if (!it.row.hidden) on ? pdfOff.delete(it.n) : pdfOff.add(it.n);
+      shrPaint();
+    }
+    // Current ticks the slide the deck shows and clears every other one, filtered or not
+    function pdfOnlyCurrent() {
+      for (const n of pdfSlides()) n === cur ? pdfOff.delete(n) : pdfOff.add(n);
+      shrPaint();
+      pdfItems.find(it => it.n === cur)?.row.scrollIntoView({ block: "nearest" });
+    }
+    /** @param {string} text */
+    function pdfSay(text, err = false) {
+      shrPdfMsg.textContent = text;
+      shrPdfMsg.classList.toggle("err", err);
+    }
+    // a frame, or 50 ms when the tab is hidden and frames stop
+    const pdfFrame = () =>
+      new Promise(ok => {
+        const t = setTimeout(ok, 50);
+        requestAnimationFrame(() => (clearTimeout(t), ok(null)));
+      });
+    const pdfSettle = async el => {
+      for (const a of el.getAnimations({ subtree: true }))
+        try {
+          if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
+        } catch {}
+      await pdfFrame();
+    };
+    async function pdfPage(lib, n, out) {
+      const s = slides[n],
+        th = THEME[s.group];
+      pdfStill = false;
+      show(n, true);
+      await pdfFrame();
+      for (let k = 0; k < 60 && s.onNext?.(); k++) {
+        clockOff -= 4000;
+        await pdfFrame();
+      }
+      // a looping slide would wrap past its end: it shows its finished frame itself
+      if (s.still) {
+        s.still();
+        pdfStill = true;
+      } else clockOff -= 60000; // timed steps and tick-driven builds run to their end
+      await pdfFrame();
+      await pdfSettle(s.el);
+      await pdfSettle(wash);
+      await pdfFrame(); // the background repaints with the slide's theme
+      const g = out.getContext("2d");
+      if (!g) throw new Error("this browser has no canvas memory left for the page");
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      const [r, gr, b] = th.base || [13, 17, 23];
+      g.fillStyle = `rgb(${r},${gr},${b})`;
+      g.fillRect(0, 0, W, H);
+      // the stage's unzoomed box in client px crops the window-sized background canvases
+      const bx = fitC[0] - (W * fitS) / 2,
+        by = fitC[1] - (H * fitS) / 2,
+        crop = (c, k) => g.drawImage(c, bx * k, by * k, W * fitS * k, H * fitS * k, 0, 0, W, H);
+      // a drawn picture drops its image at once: WebKit frees decoded pictures lazily, starving later slides' canvases
+      const paint = img => {
+        g.drawImage(img, 0, 0, W, H);
+        img.src = "";
+      };
+      crop(canvas, canvas.width / innerWidth);
+      if (s.red) {
+        // the wash fills the window like the background: picture it at that size and crop the stage from it
+        const img = await lib.picture(wash, { width: innerWidth, height: innerHeight });
+        crop(img, 1);
+        img.src = "";
+      }
+      crop(gridc, gridc.width / innerWidth);
+      const skip = el => el.classList?.contains("evb-slot");
+      paint(await lib.picture(s.el, { width: W, height: H, skip }));
+      return { jpeg: await lib.jpeg(out, 0.9), width: W, height: H, title: label(s) };
+    }
+    // LinkedIn document posts take one page size (every page here is 1920x1080), at most 300 pages and 100 MB
+    const LINKEDIN = { pages: 300, bytes: 100 * 1048576 };
+    // the file name, without its extension, for the current choice: taken once when a run starts, as the picker stays live
+    const pdfStem = () => {
+      const v = shrTour.value && viewFrom(Object.fromEntries(new URLSearchParams(shrTour.value))),
+        n = pdfSlides().length,
+        order = pdfPick().order || [],
+        pages = order.length && order.length < n && (order.length === 1 ? label(slides[order[0]]) : `${order.length} of ${n} slides`);
+      const base = [document.title || "slides", v?.title, pages].filter(Boolean).join(" - ");
+      return (
+        base
+          .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 120) || "slides"
+      );
+    };
+    async function pdfExport() {
+      const pick = pdfPick();
+      if (pdfRun || !pick.order) return;
+      const run = (pdfRun = { cancelled: false }),
+        order = pick.order,
+        name = `${pdfStem()}.pdf`,
+        back = cur,
+        loud = config.sound && !sfx.muted,
+        // one page canvas for the whole run: WebKit frees canvas memory lazily and fails a long deck otherwise
+        out = h("canvas", { width: W, height: H });
+      const say = pdfSay;
+      const bar = f => {
+        shrPdfBar.style.width = `${(f * 100).toFixed(1)}%`;
+        shrPdfProg.setAttribute("aria-valuenow", String(Math.round(f * 100)));
+      };
+      shrPdfBtn.disabled = true;
+      shrPdfProg.hidden = false;
+      bar(0);
+      say("Loading the PDF generator…");
+      try {
+        const lib = await loadPdf();
+        if (kiosk) setKiosk(false);
+        setInk(null);
+        setSpot(false);
+        setZoom(false);
+        if (loud) applySound(false);
+        pdfBusy = true;
+        const pages = [];
+        for (const [i, n] of order.entries()) {
+          if (run.cancelled) return;
+          say(`Rendering slide ${i + 1} of ${order.length}: ${label(slides[n])}`);
+          try {
+            pages.push(await pdfPage(lib, n, out));
+          } catch (e) {
+            if (e instanceof Error && e.name !== "SecurityError") e.message = `${label(slides[n])}: ${e.message}`;
+            throw e;
+          }
+          bar((i + 1) / order.length);
+        }
+        if (run.cancelled) return;
+        say("Writing the PDF…");
+        const blob = lib.build(pages, { title: document.title || "" }),
+          url = URL.createObjectURL(blob),
+          a = h("a", { href: url, download: name });
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        const big = pages.length > LINKEDIN.pages || blob.size > LINKEDIN.bytes;
+        say(
+          `Downloaded ${name} (${pages.length} page${pages.length === 1 ? "" : "s"}, ${(blob.size / 1048576).toFixed(1)} MB).` +
+            (big ? ` Too large for a LinkedIn document post (at most ${LINKEDIN.pages} pages and 100 MB): choose fewer pages.` : ""),
+          big
+        );
+      } catch (e) {
+        console.warn("CracktroDeck: PDF export failed", e);
+        say(e?.name === "SecurityError" ? "This browser will not read back rendered slides; try Chrome, Edge or Firefox." : `PDF export failed: ${e?.message || e}`, true);
+      } finally {
+        out.width = out.height = 0;
+        pdfStill = false;
+        if (pdfBusy) {
+          pdfBusy = false;
+          if (back >= 0) show(back, true);
+        }
+        if (loud) applySound(true);
+        shrPdfBtn.disabled = false;
+        shrPdfProg.hidden = true;
+        if (pdfRun === run) pdfRun = null;
+        shrPdfMsg.dataset.pages = "";
+        if (shr.open) shrPaint();
+      }
+    }
+    shr.addEventListener("close", () => {
+      if (pdfRun) pdfRun.cancelled = true;
+      shrVidPlay.pause();
+    });
+
+    // ---------- video ----------
+    // The share dialog's Video tab records the chosen slides (the same choice and ticked slides as the PDF) playing in
+    // real time, transitions, steps and sound included, with the browser's own tab capture: getDisplayMedia asks to
+    // share this tab (preferCurrentTab), Region Capture crops it to the stage where supported (Chromium), and
+    // MediaRecorder encodes it as WebM (VP9 or VP8, Opus), else MP4 where WebM can't be recorded. No library, server or extension: the
+    // file is written in this browser. While recording, the chrome and pointer hide and every key and click is
+    // swallowed; Esc or the browser's Stop sharing ends early and still saves what was filmed. Each slide holds for
+    // one pace after it enters and after each step, the last one more, and a timed slide (remaining()) first finishes
+    // its autoplay; the deck then returns to the slide it showed.
+    // Its options pick the soundtrack and captions: Sound (band music and effects), Captions (the kiosk news captions,
+    // kept on the stage so the crop films them) and Voice (the recorded voice track, captured as tab audio); with
+    // captions or voice a slide also holds until its conversation is over (the voice at most VOICE_HOLD_MS).
+    // Microphone adds the presenter's live narration from the input chosen under Mic, mixed with the tab audio.
+    const VIDEO_OK = !!(navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder);
+    // fills the Mic picker with this machine's audio inputs, keeping the last choice; browsers name devices only after
+    // the page may use a microphone, so ask (from the Microphone tick) opens and closes one to get that permission
+    async function micList(ask) {
+      const md = navigator.mediaDevices;
+      let probe = null;
+      try {
+        const inputs = async () => (await md.enumerateDevices()).filter(d => d.kind === "audioinput");
+        let devs = await inputs();
+        if (ask && !devs.some(d => d.label)) {
+          probe = await md.getUserMedia({ audio: true });
+          devs = await inputs();
+        }
+        let keep = shrMic.value;
+        try {
+          keep ||= localStorage.getItem(MIC_KEY) || "";
+        } catch {}
+        shrMic.replaceChildren(
+          h("option", { value: "" }, "Default microphone"),
+          ...devs.filter(d => d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications").map((d, i) => h("option", { value: d.deviceId }, d.label || `Microphone ${i + 1}`))
+        );
+        shrMic.value = [...shrMic.options].some(o => o.value === keep) ? keep : "";
+      } catch (e) {
+        if (!ask) return;
+        vidMic.input.checked = false;
+        shrPaint();
+        pdfSay(
+          e?.name === "NotAllowedError" ? "Microphone blocked: allow it in this site's browser settings to narrate the video." : `No microphone available: ${e?.message || e}`,
+          true
+        );
+      } finally {
+        for (const t of probe?.getTracks() || []) t.stop();
+      }
+    }
+    let vidStepS = 2.5;
+    const VID_IN_MS = 900; // a slide's entrance transition
+    // a slide's least airtime after it enters: one pace, or its captions' dwell or recorded voice when they run longer
+    const vidHold = (n, cc, voice) => {
+      const v = voice && voiceClip(n) ? +(VT.slides[slides[n].id]?.[1] || 0) * 1000 : 0;
+      return Math.max(vidStepS * 1000, cc ? capDwell(n) : 0, Math.min(v, VOICE_HOLD_MS));
+    };
+    const vidLength = order => {
+      const cc = vidCc.input.checked,
+        voice = vidVoice.input.checked && REC,
+        s = Math.round(order.reduce((t, n) => t + VID_IN_MS + vidHold(n, cc, voice), vidStepS * 1000) / 1000);
+      return `at least ${s < 90 ? `${s} s` : `${Math.round(s / 60)} min`}`;
+    };
+    // the first container and codecs this browser records, WebM first; audio only when a type carries it
+    const vidType = audio =>
+      (audio
+        ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1.42E01E,mp4a.40.2"]
+        : ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4;codecs=avc1.640028", "video/mp4;codecs=avc1.42E01E", "video/mp4"]
+      ).find(t => MediaRecorder.isTypeSupported(t)) || "";
+    async function vidExport() {
+      const pick = pdfPick();
+      if (vidRun || pdfRun || !pick.order || !VIDEO_OK) return;
+      shrVidPlay.pause();
+      vidStepS = +shrStep.value || 2.5;
+      const run = (vidRun = /** @type {{ stop: boolean, wake?: () => void }} */ ({ stop: false })),
+        order = pick.order,
+        back = cur,
+        keepView = view,
+        keepRet = ret,
+        keepTour = shrTour.value,
+        keepOff = [...pdfOff],
+        stem = pdfStem(),
+        title = document.title,
+        loud = !!config.sound && !sfx.muted,
+        wantSound = !!config.sound && vidSound.input.checked,
+        wantCc = vidCc.input.checked,
+        wantVoice = vidVoice.input.checked && REC,
+        wantMic = MIC_OK && vidMic.input.checked,
+        micId = shrMic.value,
+        STEP = vidStepS * 1000;
+      shrVidBtn.disabled = true;
+      pdfSay("Choose this tab in the browser's share prompt…");
+      sfx.unlock?.();
+      /** @type {MediaStream | null} */
+      let stream = null,
+        /** @type {MediaStream | null} */
+        mic = null,
+        /** @type {AudioContext | null} */
+        mix = null,
+        rec = null,
+        note = "",
+        failed = false,
+        moved = false;
+      const swallow = e => {
+        if (e.type === "keydown" && e.key === "Escape") vidStop();
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      };
+      const BLOCK = ["keydown", "keyup", "pointerdown", "click", "wheel", "touchstart"];
+      const wait = ms =>
+        new Promise(ok => {
+          if (run.stop) return ok(null);
+          const t = setTimeout(ok, ms);
+          run.wake = () => (clearTimeout(t), ok(null));
+        });
+      // a staged move takes 1.5 s, longer in a throttled tab: wait for the slide itself, and never film the wrong one
+      const reach = async n => {
+        const t = performance.now();
+        while (!run.stop && (cur !== n || redT)) {
+          if (performance.now() - t > 20000) throw Object.assign(new Error(`Recording cancelled: the slide "${label(slides[n])}" did not come up.`), { name: "VidSlide" });
+          // a move asked for during another staged move is dropped: ask again once it lands
+          if (cur !== n && !redT) go(n);
+          await wait(100);
+        }
+      };
+      try {
+        // must run first in the click: the share prompt needs its user activation
+        stream = await navigator.mediaDevices.getDisplayMedia(
+          /** @type {any} */ ({
+            video: { displaySurface: "browser", frameRate: { ideal: 30, max: 60 } },
+            audio: wantSound || wantVoice ? { suppressLocalAudioPlayback: false } : false,
+            preferCurrentTab: true,
+            selfBrowserSurface: "include",
+            surfaceSwitching: "exclude",
+            systemAudio: "exclude",
+          })
+        );
+        const track = /** @type {MediaStreamTrack & { cropTo?: (target: unknown) => Promise<void> }} */ (stream.getVideoTracks()[0]);
+        track.addEventListener("ended", vidStop);
+        const Crop = /** @type {any} */ (window).CropTarget;
+        if (Crop && track.cropTo) {
+          try {
+            await track.cropTo(await Crop.fromElement(stage));
+          } catch {
+            throw Object.assign(new Error("Share this tab to record its slides: another tab or window cannot be cropped to the stage."), { name: "VidTab" });
+          }
+        } else note = " The whole shared surface was filmed: this browser cannot crop it to the stage.";
+        // the narrator's microphone joins the tab's audio: a recorder keeps one audio track, so both are mixed into one
+        let film = stream;
+        if (wantMic) {
+          pdfSay("Allow the microphone if the browser asks…");
+          try {
+            mic = await navigator.mediaDevices.getUserMedia({ audio: { ...(micId ? { deviceId: { exact: micId } } : {}), echoCancellation: true, noiseSuppression: true } });
+          } catch (e) {
+            throw Object.assign(new Error(`Recording cancelled: ${e?.name === "NotAllowedError" ? "the microphone was not allowed" : e?.name === "OverconstrainedError" || e?.name === "NotFoundError" ? "the chosen microphone is not connected" : `the microphone failed (${e?.message || e})`}.`), { name: "VidMic" });
+          }
+          const tab = stream.getAudioTracks();
+          if (tab.length) {
+            mix = new AudioContext();
+            const out = mix.createMediaStreamDestination();
+            mix.createMediaStreamSource(new MediaStream(tab)).connect(out);
+            mix.createMediaStreamSource(mic).connect(out);
+            await mix.resume();
+            film = new MediaStream([track, ...out.stream.getAudioTracks()]);
+          } else film = new MediaStream([track, ...mic.getAudioTracks()]);
+        }
+        let type = vidType(film.getAudioTracks().length > 0);
+        if (!type || (film.getAudioTracks().length && !/,/.test(type))) {
+          if (wantMic) throw Object.assign(new Error("Recording cancelled: this browser cannot record sound with the video, so the microphone would be lost."), { name: "VidAudio" });
+          if (film.getAudioTracks().length) note += " The sound was left out: this browser cannot record it with the video.";
+          for (const a of film.getAudioTracks()) film.removeTrack(a);
+          type = vidType(false);
+        }
+        if (shr.open) shr.close();
+        if (kiosk) setKiosk(false);
+        if (wizOpen()) wizard.close?.();
+        setInk(null);
+        setSpot(false);
+        setZoom(false);
+        applySound(wantSound);
+        document.body.classList.add("rec");
+        for (const t of BLOCK) addEventListener(t, swallow, { capture: true });
+        moved = true;
+        // the first slide waits off camera, then plays from its entrance
+        await reach(order[0]);
+        await wait(VID_IN_MS);
+        if (run.stop) throw Object.assign(new Error("Recording stopped before it began."), { name: "VidStop" });
+        const chunks = [];
+        rec = new MediaRecorder(film, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 8e6 });
+        rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+        const done = new Promise(ok => rec.addEventListener("stop", ok, { once: true }));
+        const t0 = performance.now();
+        rec.start(1000);
+        // captions and voice run as in kiosk mode, without its rotation: show() restarts them on every slide
+        capOn = wantCc;
+        voiceOn = wantVoice;
+        paintCap();
+        paintVoice();
+        replayEntrance();
+        if (capOn) capEnter();
+        if (voiceOn) voiceEnter();
+        for (const [i, n] of order.entries()) {
+          if (run.stop) break;
+          document.title = `● REC ${i + 1}/${order.length} · ${title}`;
+          await reach(n);
+          const at = performance.now();
+          await wait(VID_IN_MS + STEP);
+          for (let k = 0; k < 60 && !run.stop; k++) {
+            // a timed slide (Brand Grid) reports how long its autoplay still runs: let it finish rather than skip it
+            for (let r; !run.stop && (r = slides[cur].remaining?.() || 0) > 0; ) await wait(Math.min(r, 1000));
+            if (run.stop || !slides[cur].onNext?.()) break;
+            sfx.touch?.();
+            sfx.step?.(1);
+            await wait(STEP);
+          }
+          // hold until the captions have aired and the voice has finished
+          if (capOn) await wait(at + capDwell(cur) - performance.now());
+          while (voiceOn && voiceBusy() && !run.stop && performance.now() - at < VOICE_HOLD_MS) await wait(200);
+        }
+        await wait(STEP);
+        const secs = (performance.now() - t0) / 1000;
+        // ending the share stops the recorder on its own
+        if (rec.state !== "inactive") rec.stop();
+        await done;
+        document.title = title;
+        const mime = (rec.mimeType || type || "video/webm").split(";")[0],
+          ext = /mp4/.test(mime) ? "mp4" : "webm",
+          blob = new Blob(chunks, { type: mime }),
+          name = `${stem}.${ext}`,
+          { width, height } = track.getSettings();
+        vidKeep(blob, name);
+        const ss = Math.round(secs);
+        note =
+          `Recorded ${name} (${order.length} slide${order.length === 1 ? "" : "s"}, ${ss < 90 ? `${ss} s` : `${Math.floor(ss / 60)} min ${ss % 60} s`}, ${vidSize(blob.size)}` +
+          (width && height ? `, ${width}x${height}` : "") +
+          `${run.stop ? ", stopped early" : ""}). Play it below, then Save video… to choose where it goes.` +
+          note;
+      } catch (e) {
+        const name = e?.name;
+        if (name !== "VidStop") console.warn("CracktroDeck: video recording failed", e);
+        note =
+          name === "NotAllowedError" || name === "AbortError"
+            ? "Recording cancelled: the browser was not allowed to share this tab."
+            : ["VidTab", "VidStop", "VidMic", "VidAudio", "VidSlide"].includes(name)
+              ? e.message
+              : `Video recording failed: ${e?.message || e}`;
+        failed = true;
+      } finally {
+        if (rec?.state === "recording") rec.stop();
+        for (const t of [...(stream?.getTracks() || []), ...(mic?.getTracks() || [])]) t.stop();
+        mix?.close().catch(() => {});
+        for (const t of BLOCK) removeEventListener(t, swallow, { capture: true });
+        if (capOn) {
+          capOn = false;
+          cc = null;
+          ccPaint();
+          paintCap();
+        }
+        if (voiceOn) {
+          voiceOn = false;
+          vc = null;
+          voiceStop();
+          paintVoice();
+        }
+        if (moved) applySound(loud);
+        document.body.classList.remove("rec");
+        document.title = title;
+        if (moved) {
+          ret = keepRet;
+          if (view !== keepView) setView(keepView, true);
+          if (back >= 0) show(back, true);
+        }
+        if (vidRun === run) vidRun = null;
+        shrVidBtn.disabled = false;
+        openShare();
+        if (shr.open) {
+          shrAsVideo.checked = true;
+          if ([...shrTour.options].some(o => o.value === keepTour)) shrTour.value = keepTour;
+          for (const n of keepOff) pdfOff.add(n);
+          shrStep.value = String(vidStepS);
+          shrPaint();
+          pdfSay(note, failed);
+          if (failed || !vidOut) shrVidBtn.focus();
+          else {
+            shrVidSave.focus();
+            shrVidOut.scrollIntoView({ block: "nearest" });
+          }
+        }
+      }
+      function vidStop() {
+        run.stop = true;
+        run.wake?.();
+      }
+    }
+    const vidSize = b => (b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`);
+    // The recording stays in this page until it is saved or discarded: a silent download can land in a folder the
+    // reader never sees, or nowhere in an embedded browser, so saving is an explicit step with a visible result.
+    function vidKeep(blob, name) {
+      if (vidOut) URL.revokeObjectURL(vidOut.url);
+      const file = new File([blob], name, { type: blob.type.split(";")[0] });
+      vidOut = { file, url: URL.createObjectURL(blob) };
+      shrVidPlay.src = vidOut.url;
+      shrVidShare.hidden = !navigator.canShare?.({ files: [file] });
+    }
+    // Save video… asks where to save it (the File System Access picker, Chromium) and names the file it wrote; other
+    // browsers get a regular download, and the player's own menu (right-click, Save video as) still works
+    async function vidSave() {
+      const o = vidOut;
+      if (!o) return;
+      const pick = /** @type {any} */ (window).showSaveFilePicker;
+      if (pick) {
+        try {
+          const ext = o.file.name.split(".").pop(),
+            fh = await pick({ suggestedName: o.file.name, types: [{ description: `${ext.toUpperCase()} video`, accept: { [o.file.type]: [`.${ext}`] } }] }),
+            w = await fh.createWritable();
+          await w.write(o.file);
+          await w.close();
+          return pdfSay(`Saved ${fh.name} in the folder you chose.`);
+        } catch (e) {
+          if (e?.name === "AbortError") return;
+          console.warn("CracktroDeck: save picker failed, downloading instead", e);
+        }
+      }
+      const a = h("a", { href: o.url, download: o.file.name });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      pdfSay(`Sent ${o.file.name} to this browser's downloads. Not there? Right-click the video and choose Save video as.`);
+    }
+    function vidShare() {
+      const o = vidOut;
+      o && navigator.share({ files: [o.file], title: o.file.name }).catch(e => e?.name !== "AbortError" && pdfSay(`Sharing failed: ${e?.message || e}`, true));
+    }
+    function vidDrop() {
+      if (!vidOut) return;
+      URL.revokeObjectURL(vidOut.url);
+      vidOut = null;
+      shrVidPlay.removeAttribute("src");
+      shrVidPlay.load();
+      pdfSay("");
+      shrPaint();
+      shrVidBtn.focus();
     }
 
     // ---------- kiosk lobby ----------
@@ -4506,7 +7481,8 @@
     // ---------- embed ----------
     // An embed link (?slide=<id>&embed=1; the share dialog writes the iframe code) shows one slide as an illustration:
     // no chrome, no sound service, no keys, touches, clicks or hash changes. Like kiosk mode it plays on its own: the
-    // slide's steps (onNext) run every quarter kiosk interval; after the last step (or for a slide without steps) the
+    // slide's steps (onNext) run every quarter kiosk interval, each once a timed slide's remaining() autoplay is over;
+    // after the last step (or for a slide without steps) the
     // slide holds, then replays from its entrance. Scrolling back into view replays it; out of view, the timer stops.
     function embedPlay() {
       const STEP_MS = Math.max(500, KIOSK_MS / 4),
@@ -4518,6 +7494,8 @@
         t = setTimeout(fn, ms);
       };
       const step = () => {
+        const r = slides[cur].remaining?.() || 0;
+        if (r > 0) return arm(r, step);
         if (slides[cur].onNext?.()) return arm(STEP_MS, step);
         arm(HOLD_MS, () => {
           replayEntrance();
@@ -4640,11 +7618,12 @@
 
     // ---------- voice ----------
     // V (or the voice button in the kiosk dock) reads each slide's caption lines aloud. A recorded voice track comes
-    // first: config.voice (voice/index.js, generated by .github/skills/cracktro-voice) maps each slide id to
+    // first: config.voice (voice/index.js, generated by .github/skills/cracktro/tts/voice.mjs) maps each slide id to
     // [caption hash, duration s] of its same-origin file <base><id>.webm (base "voice/"); the file plays only while the
-    // FNV-1a hash of the slide's live caption lines matches, so edited captions never play stale audio. Otherwise
-    // (no track, no captions, stale or failed file, no WebM/Opus) the browser's native speech synthesis reads them
-    // (no network: only voices with localService are used, never the unspecified browser default, so a browser with
+    // FNV-1a hash of the slide's live caption lines matches, so edited captions never play stale audio. Without
+    // captions.js (a bare static server or file://) nothing can be checked, so the file plays as generated from the
+    // same slides.md. Otherwise (no track, stale or failed file, no WebM/Opus) the browser's native speech synthesis
+    // reads them (no network: only voices with localService are used, never the unspecified browser default, so a browser with
     // no local voice, or one still loading its list, stays silent), alternating two voices (or two pitches) for the
     // two speakers.
     // With neither the button stays disabled and V does nothing. Voice starts kiosk mode if needed, ends with
@@ -4679,7 +7658,7 @@
         first = pool[0] || null;
       return [first, pool[1] || first];
     };
-    // the sync key of generate-time captionHash (docs/src/lib/cracktro/slides.js): FNV-1a 32-bit over the joined turns
+    // the sync key of generate-time captionHash (cracktro skill build/slides.js): FNV-1a 32-bit over the joined turns
     const voiceHash = (/** @type {string[]} */ lines) => {
       const text = lines.join("\n");
       let x = 0x811c9dc5;
@@ -4694,7 +7673,9 @@
         rec = REC && VT.slides[id],
         lines = CAP.scripts?.[id],
         base = typeof VT?.base === "string" && /^[\w./-]*$/.test(VT.base) ? VT.base : "voice/";
-      if (!Array.isArray(rec) || !Array.isArray(lines) || rec[0] !== voiceHash(lines.map(String)) || !/^[\w-]+$/.test(id)) return null;
+      if (!Array.isArray(rec) || !/^[\w-]+$/.test(id)) return null;
+      // unverified (no captions.js): still the recorded voice, never the robotic "Now showing" fallback
+      if (Array.isArray(lines) && rec[0] !== voiceHash(lines.map(String))) return null;
       return `${base}${id}.webm`;
     };
     // The voice clip check that voiceClip runs, without playing anything or needing an audio-capable browser.
@@ -4729,7 +7710,8 @@
       a.onerror = fail;
       a.src = src;
       const p = a.play();
-      if (p?.catch) p.catch(fail);
+      // an interrupted load (AbortError) is transient: start the same file once more before speech synthesis takes over
+      if (p?.catch) p.catch(e => (e?.name === "AbortError" && vc === s && !s.done ? a.play()?.catch?.(fail) : fail()));
     }
     const voiceStop = () => {
       TTS?.cancel();
@@ -4748,7 +7730,8 @@
       else voiceSpeak(s);
     }
     function voiceSpeak(/** @type {{ done: boolean }} */ s) {
-      if (!TTS) return void (s.done = true);
+      // a video recording hears only the recorded track: tab capture never carries the system speech engine
+      if (!TTS || vidRun) return void (s.done = true);
       const lines = capLines(cur).map(String).filter(Boolean),
         voices = voicePick();
       if (!lines.length) return void (s.done = true);
@@ -4842,12 +7825,14 @@
         th = THEME[cs.group],
         target = th.pal.map(hex),
         bgt = bgOf(th);
-      // light <-> dark swaps the base quickly so text never sits on the wrong background for long
-      bgv = REDUCED ? bgt : bgv.map((v, i) => v + (bgt[i] - v) * (i < 3 && Math.abs(bgt[0] - bgv[0]) > 90 ? 0.07 : 0.04));
-      colors = REDUCED ? target : colors.map((c, i) => c.map((v, k) => v + (target[i][k] - v) * 0.03));
+      // light <-> dark swaps the base quickly so text never sits on the wrong background for long; a band with a fixed
+      // base (Brand Grid's pure white) snaps to it, so its letterbox is never a shade off while the slide enters
+      const SNAP = REDUCED || pdfBusy || !!th.fixed?.includes("base");
+      bgv = SNAP ? bgt : bgv.map((v, i) => v + (bgt[i] - v) * (i < 3 && Math.abs(bgt[0] - bgv[0]) > 90 ? 0.07 : 0.04));
+      colors = SNAP ? target : colors.map((c, i) => c.map((v, k) => v + (target[i][k] - v) * 0.03));
 
       ctx.globalCompositeOperation = "source-over";
-      ctx.fillStyle = `rgb(${bgv[0] | 0},${bgv[1] | 0},${bgv[2] | 0})`;
+      ctx.fillStyle = `rgb(${Math.round(bgv[0])},${Math.round(bgv[1])},${Math.round(bgv[2])})`; // rounded: the asymptotic ease never floors short of the target
       ctx.fillRect(0, 0, cw, ch);
       ctx.globalCompositeOperation = "lighter";
       const R = Math.max(cw, ch) * 0.55;
@@ -4870,7 +7855,7 @@
       // Blueprint pattern: `cell` px minor lines (or dots/crosses at their crossings), a major one every 5, anchored
       // centre-top, turned (around the screen centre) to the band's `ang`; "lines" keeps the horizontals, "none" nothing.
       const gTarget = th.ang;
-      gAng = REDUCED ? gTarget : gAng + (gTarget - gAng) * 0.035;
+      gAng = SNAP ? gTarget : gAng + (gTarget - gAng) * 0.035;
       if (Math.abs(gTarget - gAng) < 1e-4) gAng = gTarget;
       const k = Math.min(cw / W, ch / H),
         minor = bgv[8] * k,
@@ -4948,7 +7933,8 @@
       }
 
       if (capOn) capFrame();
-      if (!lobby && !parked() && !evdOpen()) slides[cur]?.tick?.(t - clockOff);
+      if (!lobby && !parked() && !evdOpen() && !pdfStill) slides[cur]?.tick?.(t - clockOff);
+      paintSteps();
       if (PRESENTER) pvTick();
       requestAnimationFrame(frame);
     }
@@ -4957,6 +7943,7 @@
     if (EMBED) embedPlay();
     post({ t: "hello" }, true);
     requestAnimationFrame(frame);
+    dismissLoader();
     // tour(name) starts a config.tours entry at its first slide; tour(null) shows every slide again
     const tour = name => {
       const v = name == null ? null : viewFrom({ tour: name });
@@ -4992,6 +7979,12 @@
       current: () => cur,
       tour,
       tours: () => Object.keys(TOURS),
+      // read-only: a tour's slide ids in deck order (agents export tours for story/check.mjs --tours)
+      tourSlides: name => {
+        const set = viewFrom({ tour: name })?.set;
+        if (!set) throw new Error(`CracktroDeck: unknown or empty tour "${name}"`);
+        return [...set].sort((a, b) => a - b).map(i => slides[i].id || "");
+      },
       skin: skinApi,
       skins: () => [...SKIN_NAMES],
       font,
@@ -5004,5 +7997,5 @@
     return controller;
   }
 
-  window.CracktroDeck = { h, letters, resetIndex, evidence, create, deck: () => DECK, font, reducedMotion, now, embed: EMBED, presenter: PRESENTER };
+  window.CracktroDeck = { h, letters, resetIndex, evidence, phone, create, synth, deck: () => DECK, font, reducedMotion, now, embed: EMBED, presenter: PRESENTER, aw };
 })();

@@ -2511,6 +2511,33 @@ ${diffs}
     expect(createReviewCall.event).toBe("REQUEST_CHANGES");
   });
 
+  it("should publish protected-file reviews with separate credentials only", async () => {
+    writePatch("protected-separate-review", createPatchWithFiles(".github/aw/instructions.md"));
+    const createReview = vi.fn().mockResolvedValue({ data: { id: 88 } });
+    const previousGetOctokit = Object.getOwnPropertyDescriptor(global, "getOctokit");
+    global.getOctokit = vi.fn().mockReturnValue({ rest: { pulls: { createReview } } });
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({
+        review: { "github-token": "review-token" },
+        protected_path_prefixes: [".github/"],
+        protected_files_policy: "request_review",
+        auto_merge: true,
+      });
+      const result = await handler({ title: "Test PR", body: "", branch: "protected-separate-review" }, {});
+      expect(result.success).toBe(true);
+      expect(global.getOctokit).toHaveBeenCalledWith("review-token");
+      expect(createReview).toHaveBeenCalledOnce();
+      expect(createReview).toHaveBeenCalledWith(expect.objectContaining({ event: "REQUEST_CHANGES", owner: "test-owner", repo: "test-repo" }));
+      expect(global.github.rest.pulls.createReview).not.toHaveBeenCalled();
+      expect(global.github.rest.pulls.create).toHaveBeenCalledOnce();
+      expect(global.github.graphql).not.toHaveBeenCalledWith(expect.stringContaining("enablePullRequestAutoMerge"), expect.anything());
+    } finally {
+      if (previousGetOctokit) Object.defineProperty(global, "getOctokit", previousGetOctokit);
+      else delete global.getOctokit;
+    }
+  });
+
   it("should disable auto-merge without downgrading a rejected protected-files review to COMMENT", async () => {
     writePatch("protected-review-own-pr", createPatchWithFiles(".github/aw/instructions.md"));
     global.github.rest.pulls.createReview.mockRejectedValue(new Error("Can not request changes on your own pull request"));
@@ -4452,6 +4479,63 @@ describe("create_pull_request - threat detection caution", () => {
     expect(global.github.rest.pulls.createReview).toHaveBeenCalledWith(expect.objectContaining({ event: "REQUEST_CHANGES" }));
     expect(global.github.graphql).not.toHaveBeenCalledWith(expect.stringContaining("enablePullRequestAutoMerge"), expect.anything());
     expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("independent reviewer"));
+  });
+
+  it("should leave ordinary PR creation and auto-merge unchanged with review credentials", async () => {
+    const previousGetOctokit = Object.getOwnPropertyDescriptor(global, "getOctokit");
+    global.getOctokit = vi.fn();
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ allow_empty: true, auto_merge: true, draft: false, review: { "github-token": "review-token" } });
+      const result = await handler({ title: "Test PR", body: "" }, {});
+      expect(result.success).toBe(true);
+      expect(global.getOctokit).not.toHaveBeenCalled();
+      expect(global.github.rest.pulls.createReview).not.toHaveBeenCalled();
+      expect(global.github.graphql).toHaveBeenCalledWith(expect.stringContaining("enablePullRequestAutoMerge"), expect.anything());
+    } finally {
+      if (previousGetOctokit) Object.defineProperty(global, "getOctokit", previousGetOctokit);
+      else delete global.getOctokit;
+    }
+  });
+
+  it.each(["success", "review failure", "empty token", "client failure"])("should isolate detection review credentials: %s", async mode => {
+    process.env.GH_AW_DETECTION_CONCLUSION = "warning";
+    process.env.GH_AW_DETECTION_REASON = "threat_detected";
+    const createReview = vi.fn().mockResolvedValue({ data: { id: 88 } });
+    if (mode === "review failure") createReview.mockRejectedValue(new Error("Review permission denied"));
+    const previousGetOctokit = Object.getOwnPropertyDescriptor(global, "getOctokit");
+    global.getOctokit = vi.fn(() => {
+      if (mode === "client failure") throw new Error("Client unavailable");
+      return { rest: { pulls: { createReview } } };
+    });
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({
+        allow_empty: true,
+        auto_merge: true,
+        draft: false,
+        labels: ["caution"],
+        reviewers: ["human-reviewer"],
+        review: { "github-token": mode === "empty token" ? "" : "review-token" },
+      });
+      const result = await handler({ title: "Test PR", body: "Agent body content" }, {});
+      expect(result.success).toBe(true);
+      expect(global.github.rest.pulls.create).toHaveBeenCalledOnce();
+      expect(global.github.rest.pulls.createReview).not.toHaveBeenCalled();
+      expect(global.github.rest.pulls.requestReviewers).toHaveBeenCalledOnce();
+      expect(global.github.rest.issues.addLabels).toHaveBeenCalledOnce();
+      if (mode === "success" || mode === "review failure") {
+        expect(createReview).toHaveBeenCalledOnce();
+        expect(createReview).toHaveBeenCalledWith(expect.objectContaining({ event: "REQUEST_CHANGES", owner: "test-owner", repo: "test-repo", pull_number: 42 }));
+      } else {
+        expect(createReview).not.toHaveBeenCalled();
+      }
+      if (mode !== "success") expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("Failed to create REQUEST_CHANGES review"));
+      expect(global.github.graphql).not.toHaveBeenCalledWith(expect.stringContaining("enablePullRequestAutoMerge"), expect.anything());
+    } finally {
+      if (previousGetOctokit) Object.defineProperty(global, "getOctokit", previousGetOctokit);
+      else delete global.getOctokit;
+    }
   });
 
   it("should prepend caution alert at top of PR body when GH_AW_DETECTION_CONCLUSION is warning", async () => {

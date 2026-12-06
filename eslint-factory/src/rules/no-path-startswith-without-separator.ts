@@ -8,13 +8,15 @@ export const noPathStartsWithoutSeparatorRule = createRule({
   name: "no-path-startswith-without-separator",
   meta: {
     type: "problem",
+    hasSuggestions: true,
     docs: {
       description: "Disallow containment checks that call startsWith with a bare path.resolve/join/normalize result, because sibling directories sharing the prefix pass the check.",
     },
     schema: [],
     messages: {
       noBarePathPrefix:
-        "startsWith() with a bare directory path also matches sibling directories (e.g. /work/repo-evil starts with /work/repo). Compare against `root.endsWith(path.sep) ? root : root + path.sep` (and allow `=== root` separately), or use path.relative() and reject `relative === '..'`, `relative.startsWith('..' + path.sep)`, or `path.isAbsolute(relative)`.",
+        "startsWith() with bare directory path `{{name}}` also matches sibling directories (e.g. /work/repo-evil starts with /work/repo). Compare against `root.endsWith(path.sep) ? root : root + path.sep` (and allow `=== root` separately), or use path.relative() and reject `relative === '..'`, `relative.startsWith('..' + path.sep)`, or `path.isAbsolute(relative)`.",
+      appendSeparator: "Ensure the path ends with a separator (and handle the root directory separately).",
     },
   },
   defaultOptions: [],
@@ -30,7 +32,7 @@ export const noPathStartsWithoutSeparatorRule = createRule({
 
     function pathMember(name: string, module: string): string | null {
       if (name === "posix" || name === "win32") return name;
-      if (name === "sep" || PATH_METHODS.has(name)) return `${module}:${name}`;
+      if (name === "sep" || name === "dirname" || PATH_METHODS.has(name)) return `${module}:${name}`;
       return null;
     }
 
@@ -59,7 +61,10 @@ export const noPathStartsWithoutSeparatorRule = createRule({
         const module = pathModule(def.parent.source.value);
         if (!module) return null;
         if (def.node.type === "ImportDefaultSpecifier" || def.node.type === "ImportNamespaceSpecifier") return module;
-        if (def.node.type === "ImportSpecifier" && def.node.imported.type === "Identifier") return def.node.imported.name === "default" ? module : pathMember(def.node.imported.name, module);
+        if (def.node.type === "ImportSpecifier") {
+          const imported = def.node.imported.type === "Identifier" ? def.node.imported.name : def.node.imported.value;
+          if (typeof imported === "string") return imported === "default" ? module : pathMember(imported, module);
+        }
       }
       if (def.type !== "Variable") return null;
       const declarator = def.node;
@@ -71,8 +76,10 @@ export const noPathStartsWithoutSeparatorRule = createRule({
       const name = node.name;
       function resolvePattern(pattern: TSESTree.ObjectPattern, binding: string): string | null {
         for (const prop of pattern.properties) {
-          if (prop.type !== "Property" || prop.computed || prop.key.type !== "Identifier") continue;
-          const member = pathMember(prop.key.name, binding);
+          if (prop.type !== "Property" || prop.computed) continue;
+          const key = prop.key.type === "Identifier" ? prop.key.name : prop.key.type === "Literal" ? prop.key.value : null;
+          if (typeof key !== "string") continue;
+          const member = pathMember(key, binding);
           if (!member) continue;
           if (prop.value.type === "Identifier" && prop.value.name === name) return member;
           if (prop.value.type === "ObjectPattern" && isPathModule(member)) {
@@ -96,13 +103,15 @@ export const noPathStartsWithoutSeparatorRule = createRule({
         return isPathSeparator(node.right, module);
       }
       const binding = resolvePathBinding(node);
-      if (binding === `${module}:sep` || binding === "posix:sep" || (module === "win32" && binding === "module:sep")) return true;
+      if (binding === `${module}:sep` || (module === "module" && binding === "posix:sep") || (module === "win32" && (binding === "module:sep" || binding === "posix:sep"))) return true;
       if (node.type === "Literal" && typeof node.value === "string") {
         return node.value.endsWith("/") || (module === "win32" && node.value.endsWith("\\"));
       }
       if (node.type === "TemplateLiteral") {
         const tail = node.quasis[node.quasis.length - 1]?.value.cooked;
-        return tail?.endsWith("/") === true || (module === "win32" && tail?.endsWith("\\") === true);
+        if (tail?.endsWith("/") === true || (module === "win32" && tail?.endsWith("\\") === true)) return true;
+        const lastExpression = node.expressions[node.expressions.length - 1];
+        return tail === "" && lastExpression != null && isPathSeparator(lastExpression, module);
       }
       return false;
     }
@@ -112,6 +121,10 @@ export const noPathStartsWithoutSeparatorRule = createRule({
       const binding = pathCallMethod(node);
       if (!binding) return false;
       const [module, method] = binding.split(":");
+      const firstArgument = node.arguments[0];
+      if (method === "resolve" && module !== "win32" && node.arguments.length === 1 && firstArgument?.type === "Literal" && firstArgument.value === "/") {
+        return true;
+      }
       if (method === "join") {
         const lastArgument = node.arguments[node.arguments.length - 1];
         return lastArgument != null && isPathSeparator(lastArgument, module);
@@ -145,6 +158,110 @@ export const noPathStartsWithoutSeparatorRule = createRule({
       return false;
     }
 
+    function pathFlavors(node: TSESTree.Node, seen = new Set<TSESTree.Node>()): Set<string> {
+      const method = pathCallMethod(node);
+      if (method) return new Set([method.split(":")[0]]);
+      if (node.type === "CallExpression" && resolvePathBinding(node.callee)?.endsWith(":dirname") && node.arguments.length === 1) {
+        const argument = node.arguments[0];
+        if (argument.type !== "SpreadElement" && pathFlavors(argument, seen).size) {
+          return new Set([resolvePathBinding(node.callee)!.split(":")[0]]);
+        }
+      }
+      if (node.type !== "Identifier") return new Set();
+      const variable = ASTUtils.findVariable(sourceCode.getScope(node), node);
+      if (!variable || variable.defs.length !== 1) return new Set();
+      const def = variable.defs[0];
+      if (def.type !== "Variable" || def.node.id.type !== "Identifier" || seen.has(def.node)) return new Set();
+      seen.add(def.node);
+      const flavors = def.node.init ? pathFlavors(def.node.init, seen) : new Set<string>();
+      for (const ref of variable.references) {
+        if (!ref.isWrite() || ref.init) continue;
+        const value = ref.writeExpr;
+        if (!(
+          ref.identifier.parent.type === "AssignmentExpression" &&
+          ref.identifier.parent.operator === "=" &&
+          ref.identifier.parent.left === ref.identifier &&
+          value?.type === "CallExpression" &&
+          resolvePathBinding(value.callee)?.endsWith(":dirname") === true &&
+          value.arguments.length === 1 &&
+          value.arguments[0].type === "Identifier" &&
+          ASTUtils.findVariable(sourceCode.getScope(value.arguments[0]), value.arguments[0]) === variable
+        ))
+          return new Set();
+        flavors.add(resolvePathBinding(value.callee)!.split(":")[0]);
+      }
+      return flavors;
+    }
+
+    function sameIdentifier(a: TSESTree.Node, b: TSESTree.Node): boolean {
+      if (a.type !== "Identifier" || b.type !== "Identifier") return false;
+      const variable = ASTUtils.findVariable(sourceCode.getScope(a), a);
+      const other = ASTUtils.findVariable(sourceCode.getScope(b), b);
+      return a.name === b.name && variable === other;
+    }
+
+    function sameSeparator(a: TSESTree.Node, b: TSESTree.Node): boolean {
+      const binding = resolvePathBinding(a);
+      if (binding?.endsWith(":sep")) return binding === resolvePathBinding(b);
+      return a.type === "Literal" && b.type === "Literal" && typeof a.value === "string" && a.value === b.value;
+    }
+
+    function isGuardedSeparator(node: TSESTree.Node, module: string): boolean {
+      if (node.type !== "ConditionalExpression" || node.test.type !== "CallExpression" || node.test.optional || node.test.arguments.length !== 1) return false;
+      const callee = node.test.callee;
+      const separator = node.test.arguments[0];
+      if (callee.type !== "MemberExpression" || callee.computed || callee.optional || callee.property.type !== "Identifier" || callee.property.name !== "endsWith" || separator.type === "SpreadElement") return false;
+      const alternate = node.alternate;
+      return (
+        alternate.type === "BinaryExpression" &&
+        alternate.operator === "+" &&
+        sameIdentifier(callee.object, node.consequent) &&
+        sameIdentifier(callee.object, alternate.left) &&
+        isPathSeparator(separator, module) &&
+        sameSeparator(separator, alternate.right)
+      );
+    }
+
+    function isUnresolvedRoot(node: TSESTree.Node, flavors: Set<string>, seen = new Set<TSESTree.Node>()): boolean {
+      const method = pathCallMethod(node);
+      if (method) {
+        const pathFlavor = method.split(":")[0];
+        return !isSeparatorTerminatedPathCall(node) || [...flavors].some(flavor => pathFlavor !== "posix" && pathFlavor !== flavor && !(pathFlavor === "module" && flavor === "win32"));
+      }
+      if ([...flavors].every(module => isPathSeparator(node, module) || isGuardedSeparator(node, module))) return false;
+      if (node.type === "Literal" || (node.type === "TemplateLiteral" && node.expressions.length === 0)) return false;
+      if (node.type === "MemberExpression") return true;
+      if (node.type !== "Identifier") return true;
+      const variable = ASTUtils.findVariable(sourceCode.getScope(node), node);
+      if (!variable || variable.defs.length !== 1) return true;
+      const def = variable.defs[0];
+      if (def.type !== "Variable" || def.node.id.type !== "Identifier" || seen.has(def.node)) return true;
+      seen.add(def.node);
+      const values: TSESTree.Node[] = def.node.init ? [def.node.init] : [];
+      for (const ref of variable.references) {
+        if (!ref.isWrite() || ref.init) continue;
+        if (ref.identifier.parent.type !== "AssignmentExpression" || ref.identifier.parent.operator !== "=" || ref.identifier.parent.left !== ref.identifier || !ref.writeExpr) return true;
+        values.push(ref.writeExpr);
+      }
+      if (!values.length) return true;
+      return values.some(value => {
+        return isUnresolvedRoot(value, flavors, new Set(seen));
+      });
+    }
+
+    function suggestionPathModule(node: TSESTree.Node): string | null {
+      if (node.type !== "CallExpression" || node.optional || node.callee.type !== "MemberExpression" || node.callee.computed || node.callee.optional) return null;
+      const firstArgument = node.arguments[0];
+      if (pathCallMethod(node)?.startsWith("win32:") && node.arguments.length === 1 && firstArgument?.type === "Literal" && (firstArgument.value === "/" || firstArgument.value === "\\")) return null;
+      const object = node.callee.object;
+      if (
+        object.type !== "Identifier" &&
+        !(object.type === "MemberExpression" && !object.computed && !object.optional && object.object.type === "Identifier" && object.property.type === "Identifier" && (object.property.name === "posix" || object.property.name === "win32"))
+      )
+        return null;
+      return isPathModule(resolvePathBinding(object)) ? sourceCode.getText(object) : null;
+    }
+
     return {
       CallExpression(node) {
         const callee = node.callee;
@@ -152,8 +269,15 @@ export const noPathStartsWithoutSeparatorRule = createRule({
           return;
         }
         const arg = node.arguments[0];
-        if (arg && isBarePathValue(arg)) {
-          context.report({ node: arg, messageId: "noBarePathPrefix" });
+        const flavors = pathFlavors(callee.object);
+        if (arg && (isBarePathValue(arg) || (flavors.size > 0 && isUnresolvedRoot(arg, flavors)))) {
+          const pathModule = isSeparatorTerminatedPathCall(arg) ? null : suggestionPathModule(arg);
+          context.report({
+            node: arg,
+            messageId: "noBarePathPrefix",
+            data: { name: sourceCode.getText(arg) },
+            suggest: pathModule ? [{ messageId: "appendSeparator", fix: fixer => fixer.replaceText(arg, `${pathModule}.join(${sourceCode.getText(arg)}, ${pathModule}.sep)`) }] : undefined,
+          });
         }
       },
     };

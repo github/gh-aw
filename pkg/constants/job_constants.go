@@ -73,6 +73,7 @@ const UploadCodeCoverageJobName JobName = "upload_code_coverage"
 const ConclusionJobName JobName = "conclusion"
 const ConclusionAdmissionJobName JobName = "conclusion_admission"
 const GradersJobName JobName = "graders"
+const StructuralDiffsJobName JobName = "structural_diffs"
 const UnlockJobName JobName = "unlock"
 const PushExperimentsStateJobName JobName = "push_experiments_state"
 const ReportExperimentsJobName JobName = "report_experiments"
@@ -82,6 +83,7 @@ const PushRoutingHistoryJobName JobName = "push_routing_history"
 const PushLedgerChangesJobName JobName = "push_ledger_changes"
 const UpdateCacheMemoryJobName JobName = "update_cache_memory"
 const UpdateDriveMemoryJobName JobName = "update_drive_memory"
+const WorkQueueScheduleJobName JobName = "work_queue_schedule"
 
 // AgentFailureStepName is the generated conclusion step that reports agent failures.
 const AgentFailureStepName = "Handle agent failure"
@@ -137,6 +139,7 @@ var KnownBuiltInJobNames = map[string]struct{}{
 	string(ConclusionJobName):          {},
 	string(ConclusionAdmissionJobName): {},
 	string(GradersJobName):             {},
+	string(StructuralDiffsJobName):     {},
 	string(UnlockJobName):              {},
 }
 
@@ -151,6 +154,7 @@ var MaintenanceJobDependencies = map[string]JobName{
 	string(PushExperimentsStateJobName): ActivationJobName,
 	string(ReportExperimentsJobName):    ConclusionJobName,
 	string(PushRoutingHistoryJobName):   ConclusionJobName,
+	string(WorkQueueScheduleJobName):    PreActivationJobName,
 }
 
 // IsCompilerOwnedJobName includes generated maintenance jobs, which are not
@@ -283,6 +287,9 @@ const ExperimentArtifactName ArtifactName = "experiment"
 // UsageArtifactName is the compact artifact produced by the conclusion job with
 // workflow-run metadata and token-usage files used by lightweight reporting paths.
 const UsageArtifactName ArtifactName = "usage"
+
+// UnifiedSessionArtifactName is the conclusion job's unarchived session download.
+const UnifiedSessionArtifactName ArtifactName = "uas.jsonl"
 
 // SafeOutputItemsArtifactName is the artifact name for the safe output items manifest.
 // This artifact contains the JSONL manifest of all items created by safe output handlers

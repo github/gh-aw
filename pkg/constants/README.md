@@ -114,7 +114,7 @@ surface; consumers should use the named values rather than duplicate paths.
 `AWFCliProxyGHListMinVersion`, `AWFCliProxyMinVersion`,
 `AWFCloudHypervisorCommand`, `AWFCloudHypervisorFilesystemAllowWriteMinVersion`,
 `AWFCloudHypervisorMinVersion`, `AWFCloudHypervisorModelRoutingMinVersion`,
-`AWFCloudHypervisorPrimaryEnclaveMinVersion`, `AWFCostOnlyModelRoutingMinVersion`,
+`AWFCloudHypervisorPrimaryEnclaveMinVersion`,
 `AWFDatabricksOIDCMinVersion`, `AWFModelRoutingFallbackMinVersion`,
 `AWFPrivateHostSocketDirsMinVersion`, `AWFRoutingSupportedEffortsMinVersion`,
 `AWFCopilotProviderHostAllowlistMinVersion`,

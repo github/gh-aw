@@ -281,17 +281,19 @@ func buildNpmEngineInstallStepsWithAWF(npmSteps []GitHubActionStep, workflowData
 	}
 
 	// Copy Copilot CLI to daemon-visible path for ARC/DinD.
-	// With --rootless, the binary is at ~/.local/bin/copilot; otherwise /usr/local/bin/copilot.
+	// With --rootless, the binary is already at ${RUNNER_TEMP}/gh-aw/bin/copilot;
+	// otherwise it is at /usr/local/bin/copilot.
 	// On ARC/DinD, the AWF command references ${RUNNER_TEMP}/gh-aw/bin/copilot which is
-	// daemon-visible, so we copy from wherever the install script placed it.
+	// daemon-visible, so copy only when the installed CLI is a different file.
 	if stageCopilotCLI && isFirewallEnabled(workflowData) && isArcDindTopology(workflowData) {
 		copyStep := GitHubActionStep([]string{
 			"      - name: Copy Copilot CLI to daemon-visible path",
 			"        run: |",
 			"          mkdir -p \"${RUNNER_TEMP}/gh-aw/bin\"",
 			`          COPILOT_SRC="$(command -v copilot)"`,
-			"          cp \"$COPILOT_SRC\" \"${RUNNER_TEMP}/gh-aw/bin/copilot\"",
-			"          chmod +x \"${RUNNER_TEMP}/gh-aw/bin/copilot\"",
+			`          COPILOT_DST="${RUNNER_TEMP}/gh-aw/bin/copilot"`,
+			`          [[ "$COPILOT_SRC" -ef "$COPILOT_DST" ]] || cp "$COPILOT_SRC" "$COPILOT_DST"`,
+			`          chmod +x "$COPILOT_DST"`,
 		})
 		steps = append(steps, copyStep)
 	}

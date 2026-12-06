@@ -30,6 +30,10 @@ imports:
   - shared/otlp.md
 tools:
   cli-proxy: true
+  lsp:
+    agent: false
+    mcp: true
+    languages: [go, javascript]
   github:
     mode: gh-proxy
     toolsets: [repos, issues]

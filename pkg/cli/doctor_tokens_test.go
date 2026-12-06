@@ -101,7 +101,7 @@ func TestDoctorTokensRepositoryRegression(t *testing.T) {
 	cache.SetReadOnly(true)
 	for _, tt := range []struct{ workflow, secret string }{
 		{"pr-sous-chef", "AWI_MAINTENANCE_TOKEN"},
-		{"eslint-monster", "GH_AW_AGENT_TOKEN"},
+		{"scooby-doo-worker", "GH_AW_AGENT_TOKEN"},
 	} {
 		names, _, err := discoverDoctorTokens(filepath.Join(root, ".github/workflows", tt.workflow+".md"), cache)
 		require.NoError(t, err)

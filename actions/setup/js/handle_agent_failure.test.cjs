@@ -2165,54 +2165,130 @@ describe("handle_agent_failure", () => {
       { name: "other reason", role: "serve", reason: "no_challenger" },
       { name: "no receipt" },
       { name: "unprotected receipt", role: "serve", receiptPath: "sandbox/firewall-audit-logs/api-proxy-logs/adaptive-selection.jsonl" },
-    ])("reports adaptive routing only for a trusted hold ($name)", async ({ role, reuse, opening, reason = "all_suspended", receiptPath = "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl" }) => {
-      const session = path.join(tmpDir, "aw_session.jsonl");
-      /** @type {unknown[]} */
-      const events = [{ type: "session.format", data: { version: 1 }, provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 0 } }];
-      if (role) {
-        events.push({
-          type: "firewall.routing_learning",
-          data: { role, reason, selected: "github-copilot/model-a@low", would: role === "observe" ? "github-copilot/model-b@high" : null },
-          provenance: { component: "firewall", phase: "agent", path: receiptPath, index: 0 },
-        });
-      }
-      fs.writeFileSync(session, events.map(event => JSON.stringify(event)).join("\n"));
-      vi.stubEnv("GH_AW_UNIFIED_SESSION", session);
-      for (const template of ["agent_failure_issue.md", "agent_failure_comment.md"]) {
-        fs.writeFileSync(path.join(promptsDir, template), fs.readFileSync(new URL(`../md/${template}`, import.meta.url), "utf8"));
-      }
-      const create = vi.fn().mockResolvedValue({ data: { number: 101, html_url: "https://github.com/owner/repo/issues/101", node_id: "I_101" } });
-      const createComment = vi.fn().mockResolvedValue({ data: { id: 1001 } });
-      global.github = {
-        rest: {
-          search: {
-            issuesAndPullRequests: vi.fn(async ({ q }) => ({
-              data: {
-                items: reuse && q.includes("is:issue") ? [{ number: 42, html_url: "https://github.com/owner/repo/issues/42", body: buildExistingIssueBody({ branch: "feature/current", categories: ["missing_safe_outputs"] }) }] : [],
-              },
-            })),
-          },
-          issues: { create, createComment },
-          pulls: { get: vi.fn() },
-        },
-        graphql: vi.fn(),
-      };
-      try {
-        await main();
-        const publish = reuse ? createComment : create;
-        expect(publish).toHaveBeenCalledOnce();
-        const { body } = publish.mock.calls[0][0];
-        if (opening) {
-          expect(body).toContain(`> [!NOTE]\n> ${opening}`);
-          expect(body).toContain("`gh aw routing status test-workflow`");
-        } else {
-          expect(body).not.toContain("gh aw routing status");
+      {
+        name: "failed agent with environment YES",
+        agentConclusion: "failure",
+        evalEvents: [{ id: "routing_environment", answer: "YES" }],
+        judgeSentence: "The routing judge thinks this failure was outside the model's control, so the workflow itself probably needs a fix.",
+      },
+      {
+        name: "failed agent with environment NO",
+        agentConclusion: "failure",
+        evalEvents: [{ id: "routing_environment", answer: "NO" }],
+        judgeSentence: "The routing judge thinks this failure came from the model, not the workflow.",
+      },
+      {
+        name: "last trusted environment answer wins",
+        agentConclusion: "failure",
+        evalEvents: [
+          { id: "routing_environment", answer: "YES" },
+          { id: "routing_environment", answer: "NO" },
+          { id: "routing_environment", answer: "YES", component: "agent" },
+        ],
+        judgeSentence: "The routing judge thinks this failure came from the model, not the workflow.",
+      },
+      {
+        name: "failed agent with environment UNKNOWN",
+        agentConclusion: "failure",
+        evalEvents: [{ id: "routing_environment", answer: "UNKNOWN" }],
+      },
+      {
+        name: "failed agent with no environment answer",
+        agentConclusion: "failure",
+        evalEvents: [],
+      },
+      {
+        name: "failed agent with untrusted provenance",
+        agentConclusion: "failure",
+        evalEvents: [
+          { id: "routing_environment", answer: "YES", component: "agent" },
+          { id: "routing_environment", answer: "NO", phase: "agent" },
+        ],
+      },
+      {
+        name: "successful agent whose later step failed",
+        agentConclusion: "success",
+        evalEvents: [{ id: "routing_environment", answer: "YES" }],
+      },
+      {
+        name: "held workflow combines hold notice and judge sentence in one alert",
+        role: "serve",
+        agentConclusion: "failure",
+        opening: "Adaptive routing is holding this workflow on `github-copilot/model-a@low`, its best-known model",
+        evalEvents: [{ id: "routing_environment", answer: "YES" }],
+        judgeSentence: "The routing judge thinks this failure was outside the model's control, so the workflow itself probably needs a fix.",
+      },
+    ])(
+      "reports adaptive routing holds and judge views ($name)",
+      async ({ role, reuse, opening, reason = "all_suspended", receiptPath = "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl", agentConclusion, evalEvents = [], judgeSentence }) => {
+        const session = path.join(tmpDir, "aw_session.jsonl");
+        /** @type {unknown[]} */
+        const events = [{ type: "session.format", data: { version: 1 }, provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 0 } }];
+        if (role) {
+          events.push({
+            type: "firewall.routing_learning",
+            data: { role, reason, selected: "github-copilot/model-a@low", would: role === "observe" ? "github-copilot/model-b@high" : null },
+            provenance: { component: "firewall", phase: "agent", path: receiptPath, index: 0 },
+          });
         }
-        expect(body).not.toContain("{adaptive_routing_context}");
-      } finally {
-        vi.unstubAllEnvs();
+        for (const [index, ev] of evalEvents.entries()) {
+          events.push({
+            type: "eval.result",
+            data: { id: ev.id, answer: ev.answer },
+            provenance: { component: ev.component ?? "eval", phase: ev.phase ?? "evals", path: "evals/evals.jsonl", index },
+          });
+        }
+        fs.writeFileSync(session, events.map(event => JSON.stringify(event)).join("\n"));
+        vi.stubEnv("GH_AW_UNIFIED_SESSION", session);
+        if (agentConclusion !== undefined) vi.stubEnv("GH_AW_AGENT_CONCLUSION", agentConclusion);
+        if (agentConclusion === "success") {
+          // Trigger a post-agent failure so the failure issue is still created.
+          vi.stubEnv("GH_AW_CODE_PUSH_FAILURE_ERRORS", "failed to push branch");
+        }
+        for (const template of ["agent_failure_issue.md", "agent_failure_comment.md"]) {
+          fs.writeFileSync(path.join(promptsDir, template), fs.readFileSync(new URL(`../md/${template}`, import.meta.url), "utf8"));
+        }
+        const create = vi.fn().mockResolvedValue({ data: { number: 101, html_url: "https://github.com/owner/repo/issues/101", node_id: "I_101" } });
+        const createComment = vi.fn().mockResolvedValue({ data: { id: 1001 } });
+        global.github = {
+          rest: {
+            search: {
+              issuesAndPullRequests: vi.fn(async ({ q }) => ({
+                data: {
+                  items: reuse && q.includes("is:issue") ? [{ number: 42, html_url: "https://github.com/owner/repo/issues/42", body: buildExistingIssueBody({ branch: "feature/current", categories: ["missing_safe_outputs"] }) }] : [],
+                },
+              })),
+            },
+            issues: { create, createComment },
+            pulls: { get: vi.fn() },
+          },
+          graphql: vi.fn(),
+        };
+        try {
+          await main();
+          const publish = reuse ? createComment : create;
+          expect(publish).toHaveBeenCalledOnce();
+          const { body } = publish.mock.calls[0][0];
+          if (opening) {
+            expect(body).toContain(`> [!NOTE]\n> ${opening}`);
+            expect(body).toContain("`gh aw routing status test-workflow`");
+          } else {
+            expect(body).not.toContain("gh aw routing status");
+          }
+          if (opening && judgeSentence) {
+            expect(body).toContain(`\n>\n> ${judgeSentence}`);
+            expect(body.match(/> \[!NOTE\]/g)).toHaveLength(1);
+          } else if (judgeSentence) {
+            expect(body).toContain(`> [!NOTE]\n> ${judgeSentence}`);
+          } else {
+            expect(body).not.toContain("The routing judge thinks this failure");
+          }
+          expect(body).not.toContain("{adaptive_routing_context}");
+        } finally {
+          vi.unstubAllEnvs();
+        }
       }
-    });
+    );
 
     it.each([false, true])("publishes unified mismatch context and grouping in a failure report (reuse=%s)", async reuse => {
       const mismatch = {

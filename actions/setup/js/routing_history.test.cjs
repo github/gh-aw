@@ -20,6 +20,23 @@ function expectSame(actual, expected, path = "state") {
   for (const key of Object.keys(expected)) expectSame(actual[key], expected[key], `${path}.${key}`);
 }
 
+// Project away post-AW2 fields when comparing against frozen AW-2 oracle fixtures that omit them,
+// while still asserting exact `unexplained` counts and every AW-2 field.
+function stripPostAW2State(state, expected) {
+  const copy = structuredClone(state);
+  if (!Object.hasOwn(expected, "unexplained_window")) delete copy.unexplained_window;
+  return copy;
+}
+
+function stripPostAW2Lines(lines, expected) {
+  return lines.map((entry, idx) => {
+    const copy = { ...entry };
+    const exp = expected[idx];
+    if (!exp || !Object.hasOwn(exp, "unexplained")) delete copy.unexplained;
+    return copy;
+  });
+}
+
 // Per-step expectations reduce each pair's history to its length and newest entry.
 function project(state) {
   const projected = structuredClone(state);
@@ -37,20 +54,20 @@ describe("routing history oracle vectors", () => {
     let runs = [];
     timeline.steps.forEach((step, index) => {
       const result = applyRun(state, runs, step.run);
-      expectSame(result.lines, step.lines, `${timeline.name}[${index}].lines`);
-      expectSame(project(result.state), step.state, `${timeline.name}[${index}].state`);
+      expectSame(stripPostAW2Lines(result.lines, step.lines), step.lines, `${timeline.name}[${index}].lines`);
+      expectSame(stripPostAW2State(project(result.state), step.state), step.state, `${timeline.name}[${index}].state`);
       state = result.state;
       runs = trimRuns([...runs, ...result.lines]);
     });
-    expectSame(state, timeline.final.state, `${timeline.name}.final`);
+    expectSame(stripPostAW2State(state, timeline.final.state), timeline.final.state, `${timeline.name}.final`);
   });
 
   it.each(vectors.cases.filter(vector => vector.run).map(vector => [vector.name, vector]))("%s", (_name, vector) => {
     const before = structuredClone(vector.state);
     const result = applyRun(vector.state, vector.runs, vector.run, { bounds: vector.bounds });
-    expectSame(result.state, vector.expect.state);
-    expectSame(result.lines, vector.expect.lines, "lines");
-    if (vector.expect.runs) expectSame(trimRuns([...vector.runs, ...result.lines], vector.bounds), vector.expect.runs, "runs");
+    expectSame(stripPostAW2State(result.state, vector.expect.state), vector.expect.state);
+    expectSame(stripPostAW2Lines(result.lines, vector.expect.lines), vector.expect.lines, "lines");
+    if (vector.expect.runs) expectSame(stripPostAW2Lines(trimRuns([...vector.runs, ...result.lines], vector.bounds), vector.expect.runs), vector.expect.runs, "runs");
     expect(vector.state).toEqual(before);
   });
 });
@@ -359,6 +376,62 @@ describe("live no_agent exploration accounting", () => {
     expect(result.state.scopes[SCOPE].last_role).toBe("test");
     expect(result.lines).toMatchObject([{ note: "no_agent", role: null, pair: CHALLENGER, counted: false }]);
   });
+
+  it("records proven live pre-selection failures as no_agent without incrementing unexplained, changing last_role, or creating a scope", () => {
+    const preSelectionRun = {
+      workflow: "pr-sous-chef",
+      run: { id: "45000000010", number: 1, attempt: 1 },
+      at: "2026-11-01T00:00:00Z",
+      generation: GENERATION,
+      mode: "live",
+      scope: SCOPE,
+      observation: null,
+      pair: null,
+      cost: null,
+      receipt: null,
+      prepare: { explore_allowed: true },
+      pre_selection_failure: true,
+    };
+
+    const first = applyRun(emptyState("pr-sous-chef"), [], preSelectionRun);
+    expect(first.state.unexplained).toBe(0);
+    expect(first.state.scopes).toEqual({});
+    expect(first.lines).toMatchObject([{ note: "no_agent", role: null, pair: null, outcome: null, counted: false }]);
+
+    const { state, runs } = baseLiveState();
+    const afterServe = applyRun(state, runs, {
+      ...preSelectionRun,
+      run: { id: "45000000011", number: 2, attempt: 1 },
+      at: "2026-11-02T00:00:00Z",
+    });
+    expect(afterServe.state.unexplained).toBe(0);
+    expect(afterServe.state.scopes[SCOPE].last_role).toBe("serve");
+    expect(afterServe.lines).toMatchObject([{ note: "no_agent", role: null, pair: null, outcome: null, counted: false }]);
+  });
+
+  it.each([
+    ["pre_selection_failure absent", { pre_selection_failure: undefined, receipt: null, pair: null }],
+    ["pre_selection_failure false", { pre_selection_failure: false, receipt: null, pair: null }],
+    ["unbound receipt present", { pre_selection_failure: true, pair: null, receipt: {} }],
+    ["selected pair present", { pre_selection_failure: true, receipt: null, pair: CHALLENGER }],
+  ])("keeps live no_agent unexplained when %s", (_label, overrides) => {
+    const { state, runs } = baseLiveState();
+    const result = applyRun(state, runs, {
+      workflow: "pr-sous-chef",
+      run: { id: "45000000012", number: 2, attempt: 1 },
+      at: "2026-11-02T00:00:00Z",
+      generation: GENERATION,
+      mode: "live",
+      scope: SCOPE,
+      observation: null,
+      cost: null,
+      prepare: { explore_allowed: true },
+      ...overrides,
+    });
+    expect(result.state.unexplained).toBe(1);
+    expect(result.state.scopes[SCOPE].last_role).toBe("test");
+    expect(result.lines).toMatchObject([{ note: "no_agent", role: null, pair: overrides.pair, counted: false }]);
+  });
 });
 
 describe("sibling-effort suspension settlement", () => {
@@ -529,7 +602,7 @@ describe("verified reconciliation coverage", () => {
       })
     );
     expect(result.lines.map(line => ({ number: line.number, note: line.note }))).toEqual([{ number: 556, note: null }]);
-    expect(result.state.unexplained).toBe(1);
+    expect(result.state.unexplained).toBe(0);
     expect(result.state.reconciled_through).toBe(556);
     expect(result.state.unresolved_runs).toEqual([]);
   });
@@ -613,16 +686,16 @@ describe("verified reconciliation coverage", () => {
     expect(step.state.unresolved_runs).toEqual([]);
   });
 
-  it("does not advance reconciled_through on unverified listings and bootstraps legacy state from its fence rather than last_run", () => {
+  it("does not advance reconciled_through on unverified listings and starts legacy states from reset_after_run rather than since_run or last_run", () => {
     const legacy = {
       ...emptyState("triage"),
-      generation: { hash: GEN1, since_run: 1 },
+      generation: { hash: GEN1, since_run: 100 },
       last_run: 100,
     };
-    // Legacy state lacks reconciled_through: bootstrap from since_run (1), not last_run (100), so unverified #99 is still reconciled.
+    // Legacy state lacks reconciled_through: start from reset_after_run (0), not since_run (100) or last_run (100), so unverified #99 is still reconciled.
     const unverified = applyRun(legacy, [], makeRun(101, { reconciliation: { verified: false } }));
     expect(unverified.state.last_run).toBe(101);
-    expect(unverified.state.reconciled_through).toBe(1);
+    expect(unverified.state.reconciled_through).toBe(0);
     expect(unverified.state.unresolved_runs).toEqual([]);
 
     const upgraded = applyRun(
@@ -793,5 +866,452 @@ describe("verified reconciliation coverage", () => {
     expect(unverified.state).not.toHaveProperty("first_write_run");
     expect(unverified.state).not.toHaveProperty("unresolved_run_ids");
     expect(unverified.state).not.toHaveProperty("unresolved_lookup_cursor");
+  });
+});
+
+describe("routing judge quality answer", () => {
+  const GEN = "9f2c41d0";
+  const SCOPE = "copilot/cost/shared";
+  const PAIR = "github-copilot/model-a@high";
+  const OTHER = "github-copilot/model-b@high";
+
+  const makeRun = (number, outcome, overrides = {}) => ({
+    workflow: "triage",
+    run: { id: String(8000 + number), number, attempt: 1 },
+    at: `2026-12-04T0${number}:00:00Z`,
+    generation: GEN,
+    mode: "observe",
+    scope: SCOPE,
+    observation: { outcome },
+    pair: PAIR,
+    cost: { credits: 5, model_credits: 5, tokens: null },
+    ...overrides,
+  });
+
+  it("counts a pass graded NO as a failed history entry while resetting streak and advancing last_success_seq", () => {
+    let state = emptyState("triage");
+    let runs = [];
+    // Two failures build a streak of 2 (one short of STREAK_NEW=3).
+    for (const n of [1, 2]) {
+      const step = applyRun(state, runs, makeRun(n, "failure"));
+      state = step.state;
+      runs = trimRuns([...runs, ...step.lines]);
+    }
+    expect(state.scopes[SCOPE].pairs[PAIR].streak).toBe(2);
+    expect(state.scopes[SCOPE].last_success_seq).toBe(0);
+
+    const noPass = applyRun(state, runs, makeRun(3, "success", { quality: "NO" }));
+    const pair = noPass.state.scopes[SCOPE].pairs[PAIR];
+    expect(pair.history.at(-1)[2]).toBe(false);
+    expect(pair.streak).toBe(0);
+    expect(pair.suspended).toBeNull();
+    expect(noPass.state.scopes[SCOPE].last_success_seq).toBe(3);
+    expect(noPass.lines).toMatchObject([{ number: 3, outcome: "success", counted: true, note: null }]);
+
+    // Compare against a normal pass from the same starting state: rate is strictly lower.
+    const normalPass = applyRun(state, runs, makeRun(3, "success"));
+    expect(pair.summary.rate).toBeLessThan(normalPass.state.scopes[SCOPE].pairs[PAIR].summary.rate);
+  });
+
+  const failUntilSuspended = (state, runs, pair, startNumber) => {
+    let next = { state, runs };
+    for (let i = 0; i < 3; i += 1) {
+      const step = applyRun(next.state, next.runs, makeRun(startNumber + i, "failure", { pair }));
+      next = { state: step.state, runs: trimRuns([...next.runs, ...step.lines]) };
+    }
+    return next;
+  };
+
+  it("releases a suspended pair and a workflow hold on a pass graded NO while storing a failed entry", () => {
+    let { state, runs } = failUntilSuspended(emptyState("triage"), [], PAIR, 1);
+    ({ state, runs } = failUntilSuspended(state, runs, OTHER, 4));
+    expect(state.scopes[SCOPE].pairs[PAIR].suspended).toEqual({ since_seq: 3, pending: 3 });
+    expect(state.scopes[SCOPE].pairs[OTHER].suspended).toEqual({ since_seq: 6, pending: 3 });
+
+    const events = [];
+    const result = applyRun(state, runs, makeRun(7, "success", { quality: "NO" }), { events });
+    const scope = result.state.scopes[SCOPE];
+    expect(events).toEqual([[PAIR, "back"]]);
+    expect(scope.pairs[PAIR].suspended).toBeNull();
+    expect(scope.pairs[PAIR].streak).toBe(0);
+    expect(scope.pairs[PAIR].history.map(e => [e[0], e[2]])).toEqual([[7, false]]);
+    // Advancing last_success_seq ends the hold and makes the other suspended pair's retry due.
+    expect(scope.last_success_seq).toBe(7);
+    expect(scope.last_success_seq).toBeGreaterThan(scope.pairs[OTHER].suspended.since_seq);
+  });
+
+  it("releases a suspended same-base sibling on a pass graded NO while storing a failed entry", () => {
+    const sibling = "github-copilot/model-a@low";
+    const { state, runs } = failUntilSuspended(emptyState("triage"), [], sibling, 1);
+    expect(state.scopes[SCOPE].pairs[sibling].suspended).toEqual({ since_seq: 3, pending: 3 });
+
+    const events = [];
+    const result = applyRun(state, runs, makeRun(4, "success", { quality: "NO" }), { events });
+    const scope = result.state.scopes[SCOPE];
+    expect(events).toEqual([[PAIR, "back"]]);
+    expect(scope.pairs[sibling].suspended).toBeNull();
+    expect(scope.pairs[sibling].streak).toBe(0);
+    expect(scope.pairs[PAIR].history.map(e => [e[0], e[2]])).toEqual([[4, false]]);
+    expect(scope.last_success_seq).toBe(4);
+  });
+
+  it.each(["YES", "UNKNOWN", null, undefined])("keeps a pass unchanged when quality is %s", quality => {
+    const overrides = quality === undefined ? {} : { quality };
+    const result = applyRun(emptyState("triage"), [], makeRun(1, "success", overrides));
+    const pair = result.state.scopes[SCOPE].pairs[PAIR];
+    expect(pair.history.at(-1)[2]).toBe(true);
+    expect(pair.streak).toBe(0);
+    expect(result.state.scopes[SCOPE].last_success_seq).toBe(1);
+  });
+
+  it.each(["NO", "UNKNOWN", null, undefined])("keeps a failure counted when environment is %s", environment => {
+    const overrides = environment === undefined ? {} : { environment };
+    const result = applyRun(emptyState("triage"), [], makeRun(1, "failure", { quality: "YES", ...overrides }));
+    const pair = result.state.scopes[SCOPE].pairs[PAIR];
+    expect(pair.history.at(-1)[2]).toBe(false);
+    expect(pair.streak).toBe(1);
+    expect(result.state.scopes[SCOPE].last_success_seq).toBe(0);
+    expect(result.lines).toMatchObject([{ number: 1, outcome: "failure", counted: true, note: null }]);
+  });
+
+  const makeLiveReceipt = (number, pair, role, incumbent = pair) => ({
+    workflow: "triage",
+    run: { id: String(8000 + number), attempt: 1 },
+    generation: GEN,
+    mode: "live",
+    scope: SCOPE,
+    role,
+    selected: pair,
+    incumbent: { before: incumbent, after: incumbent },
+  });
+
+  it.each(["observe", "live"])("records a failure graded environment YES as not counted (%s mode) without changing model state", mode => {
+    // Seed an active incumbent and a suspended pair with a due retry so every invariant is exercised.
+    let { state, runs } = failUntilSuspended(emptyState("triage"), [], PAIR, 1);
+    const okStep = applyRun(state, runs, makeRun(4, "success", { pair: OTHER }));
+    state = okStep.state;
+    runs = trimRuns([...runs, ...okStep.lines]);
+    state.scopes[SCOPE].incumbent = OTHER;
+
+    const beforeScope = structuredClone(state.scopes[SCOPE]);
+    const beforeSeq = state.seq;
+    const events = [];
+    const run = makeRun(5, "failure", {
+      mode,
+      pair: PAIR,
+      environment: "YES",
+      ...(mode === "live" ? { receipt: makeLiveReceipt(5, PAIR, "probe", OTHER) } : {}),
+    });
+    const result = applyRun(state, runs, run, { events });
+    const afterScope = result.state.scopes[SCOPE];
+
+    expect(events).toEqual([]);
+    expect(result.lines).toMatchObject([{ number: 5, role: mode === "live" ? "probe" : "observe", pair: PAIR, outcome: "failure", credits: 5, counted: false, note: "environment_failure" }]);
+    expect(result.state.seq).toBe(beforeSeq);
+    expect(afterScope.incumbent).toBe(beforeScope.incumbent);
+    expect(afterScope.last_success_seq).toBe(beforeScope.last_success_seq);
+    expect(afterScope.pairs[PAIR]).toEqual(beforeScope.pairs[PAIR]);
+    expect(afterScope.pairs[OTHER]).toEqual(beforeScope.pairs[OTHER]);
+  });
+
+  it.each([
+    ["receipt_missing", null],
+    ["receipt_mismatch", { ...makeLiveReceipt(1, PAIR, "serve"), selected: OTHER }],
+  ])("preserves %s on a live failure even when environment is YES", (expectedNote, receipt) => {
+    const result = applyRun(emptyState("triage"), [], makeRun(1, "failure", { mode: "live", environment: "YES", receipt }));
+    expect(result.lines).toMatchObject([{ number: 1, outcome: "failure", counted: false, note: expectedNote }]);
+    expect(result.state.seq).toBe(0);
+  });
+
+  it("still counts a passing run as a success even when environment is YES", () => {
+    const result = applyRun(emptyState("triage"), [], makeRun(1, "success", { environment: "YES" }));
+    const pair = result.state.scopes[SCOPE].pairs[PAIR];
+    expect(result.lines).toMatchObject([{ number: 1, outcome: "success", counted: true, unexplained: false, note: null }]);
+    expect(pair.history.at(-1)[2]).toBe(true);
+    expect(result.state.scopes[SCOPE].last_success_seq).toBe(1);
+  });
+});
+
+describe("50-run sliding unexplained-run window", () => {
+  const GEN1 = `${"1".repeat(64)}:${"2".repeat(64)}`;
+  const GEN2 = `${"3".repeat(64)}:${"4".repeat(64)}`;
+  const SCOPE = "copilot/cost/shared";
+  const PAIR = "github-copilot/model-a@high";
+
+  const makeLiveReceipt = (number, generation = GEN1) => ({
+    workflow: "triage",
+    run: { id: String(10000 + number), attempt: 1 },
+    generation,
+    mode: "live",
+    scope: SCOPE,
+    role: "serve",
+    selected: PAIR,
+    incumbent: { before: PAIR, after: PAIR },
+  });
+
+  const makeRun = (number, overrides = {}) => ({
+    workflow: "triage",
+    run: { id: String(10000 + number), number, attempt: 1 },
+    at: new Date(Date.UTC(2026, 10, 1, 0, number, 0)).toISOString().replace(/\.\d{3}Z$/, "Z"),
+    generation: GEN1,
+    mode: "live",
+    scope: SCOPE,
+    observation: { outcome: "success" },
+    pair: PAIR,
+    cost: { credits: 4, model_credits: 4, tokens: [100, 0, 0, 50, null] },
+    receipt: makeLiveReceipt(number, overrides.generation || GEN1),
+    prepare: { explore_allowed: true },
+    listing: [],
+    reconciliation: { verified: true, unresolved: [], resolved: [] },
+    ...overrides,
+  });
+
+  it("pauses at 2 charges within the newest 50 verified runs and resumes automatically once 50 newer verified runs displace the first charge, independent of runs.jsonl trimming", () => {
+    let state = emptyState("triage");
+    let runs = [];
+    // #1: live missing receipt (+1 charge).
+    let res = applyRun(state, runs, makeRun(1, { receipt: null }), { bounds: { runs_lines: 5 } });
+    expect(res.lines).toMatchObject([{ number: 1, generation: GEN1, unexplained: true, note: "receipt_missing" }]);
+    expect(res.state.unexplained).toBe(1);
+    expect(res.state.unexplained_window).toEqual({ runs: [1], charged: [1] });
+    state = res.state;
+    runs = trimRuns([...runs, ...res.lines], { runs_lines: 5 });
+
+    // #2..#30: 29 clean verified runs.
+    for (let n = 2; n <= 30; n += 1) {
+      res = applyRun(state, runs, makeRun(n), { bounds: { runs_lines: 5 } });
+      state = res.state;
+      runs = trimRuns([...runs, ...res.lines], { runs_lines: 5 });
+    }
+    expect(runs).toHaveLength(5);
+    expect(state.unexplained).toBe(1);
+    expect(state.scopes[SCOPE].pairs[PAIR].history.length).toBe(29);
+
+    // #32 reconciles #31 as a verified current-definition unsaved run (+1 charge -> total 2, paused).
+    res = applyRun(
+      state,
+      runs,
+      makeRun(32, {
+        listing: [{ id: "10031", number: 31, conclusion: "failure", agent_ran: true, generation: GEN1 }],
+      }),
+      { bounds: { runs_lines: 5 } }
+    );
+    expect(res.lines).toMatchObject([
+      { number: 31, generation: GEN1, unexplained: true, note: "unsaved" },
+      { number: 32, generation: GEN1, unexplained: false, note: null },
+    ]);
+    expect(res.state.unexplained).toBe(2);
+    expect(res.state.unexplained_window.charged).toEqual([1, 31]);
+    state = res.state;
+    runs = trimRuns([...runs, ...res.lines], { runs_lines: 5 });
+
+    // #33..#50: window fills to 50 runs (#1..#50); both charges remain inside the window.
+    for (let n = 33; n <= 50; n += 1) {
+      res = applyRun(state, runs, makeRun(n), { bounds: { runs_lines: 5 } });
+      state = res.state;
+      runs = trimRuns([...runs, ...res.lines], { runs_lines: 5 });
+    }
+    expect(state.unexplained_window.runs).toHaveLength(50);
+    expect(state.unexplained_window.runs[0]).toBe(1);
+    expect(state.unexplained).toBe(2);
+
+    // #51: 50th newer verified run displaces #1 -> unexplained drops 2 -> 1 while preserving learned history.
+    res = applyRun(state, runs, makeRun(51), { bounds: { runs_lines: 5 } });
+    expect(res.state.unexplained_window.runs).toHaveLength(50);
+    expect(res.state.unexplained_window.runs[0]).toBe(2);
+    expect(res.state.unexplained_window.charged).toEqual([31]);
+    expect(res.state.unexplained).toBe(1);
+    expect(res.state.scopes[SCOPE].pairs[PAIR].history.length).toBe(49);
+  });
+
+  it("ages the window only with verified current-definition runs, bounds unverified unsaved charges without aging, and ignores late reconciliation older than the newest 50", () => {
+    let state = emptyState("triage");
+    let runs = [];
+    // Seed 49 verified runs #2..#50 with one charge at #2.
+    let res = applyRun(state, runs, makeRun(2, { receipt: null }));
+    state = res.state;
+    runs = trimRuns([...runs, ...res.lines]);
+    for (let n = 3; n <= 50; n += 1) {
+      res = applyRun(state, runs, makeRun(n));
+      state = res.state;
+      runs = trimRuns([...runs, ...res.lines]);
+    }
+    expect(state.unexplained_window.runs).toHaveLength(49);
+    expect(state.unexplained).toBe(1);
+
+    // #53 reconciles:
+    // - #51: clean run with unknown definition (e.g. pull_request_target skipped) -> must NOT age the window.
+    // - #52: clean run with older definition -> must NOT age the window.
+    // - #53: own verified run -> window reaches 50 runs (#2..#50, #53), so #2 is NOT displaced.
+    res = applyRun(
+      state,
+      runs,
+      makeRun(53, {
+        listing: [
+          { id: "10051", number: 51, conclusion: "skipped" },
+          { id: "10052", number: 52, conclusion: "success", generation: GEN2 },
+        ],
+      })
+    );
+    expect(res.state.unexplained_window.runs).toHaveLength(50);
+    expect(res.state.unexplained_window.runs[0]).toBe(2);
+    expect(res.state.unexplained_window.charged).toEqual([2]);
+    expect(res.state.unexplained).toBe(1);
+    state = res.state;
+    runs = trimRuns([...runs, ...res.lines]);
+
+    // #55 reconciles #54 as an unverified-definition unsaved run (e.g. pull_request_target):
+    // #54 charges conservatively in `unverified` without aging `runs`, while #55 (verified) displaces #2.
+    // Then check with 49 runs first to prove unverified #54 does not displace an earlier charge on its own.
+    const stateBefore55 = structuredClone(state);
+    stateBefore55.unexplained_window.runs = stateBefore55.unexplained_window.runs.slice(0, 49); // [2..50]
+    stateBefore55.reconciled_through = 53;
+    const withUnverified = applyRun(
+      stateBefore55,
+      runs,
+      makeRun(55, {
+        listing: [{ id: "10054", number: 54, conclusion: "failure", agent_ran: true }],
+      })
+    );
+    expect(withUnverified.lines).toMatchObject([
+      { number: 54, generation: null, unexplained: true, note: "unsaved" },
+      { number: 55, generation: GEN1, unexplained: false, note: null },
+    ]);
+    // 50 verified runs ([2..50, 55]) keep #2, AND unverified #54 adds +1 -> total 2.
+    expect(withUnverified.state.unexplained_window.runs).toHaveLength(50);
+    expect(withUnverified.state.unexplained_window.runs[0]).toBe(2);
+    expect(withUnverified.state.unexplained_window.charged).toEqual([2]);
+    expect(withUnverified.state.unexplained_window.unverified).toEqual([54]);
+    expect(withUnverified.state.unexplained).toBe(2);
+
+    // Late reconciliation of runs older than the newest 50 (#1 verified unsaved and #2 unverified unsaved
+    // when runs holds [101..150]) must not re-trigger or extend a pause.
+    const newerState = {
+      ...emptyState("triage"),
+      generation: { hash: GEN1, since_run: 1 },
+      last_run: 150,
+      reconciled_through: 150,
+      unresolved_runs: [10, 11],
+      unexplained: 1,
+      unexplained_window: {
+        runs: Array.from({ length: 50 }, (_, i) => 101 + i),
+        charged: [140],
+      },
+    };
+    const late = applyRun(
+      newerState,
+      [],
+      makeRun(151, {
+        listing: [
+          { id: "10010", number: 10, conclusion: "failure", agent_ran: true, generation: GEN1 },
+          { id: "10011", number: 11, conclusion: "failure", agent_ran: true },
+        ],
+        reconciliation: { verified: true, unresolved: [], resolved: [10, 11] },
+      })
+    );
+    expect(late.lines).toMatchObject([
+      { number: 10, generation: GEN1, unexplained: false, note: "unsaved" },
+      { number: 11, generation: null, unexplained: false, note: "unsaved" },
+      { number: 151, generation: GEN1, unexplained: false, note: null },
+    ]);
+    expect(late.state.unexplained).toBe(1);
+    expect(late.state.unexplained_window).toEqual({
+      runs: Array.from({ length: 50 }, (_, i) => 102 + i),
+      charged: [140],
+    });
+
+    // Verified non-matching definitions above since_run (e.g. after reverting GEN1 -> GEN2 -> GEN1)
+    // settle as older_definition without charging unexplained or entering unverified.
+    const reverted = applyRun(
+      {
+        ...emptyState("triage"),
+        generation: { hash: GEN1, since_run: 50 },
+        last_run: 100,
+        reconciled_through: 100,
+        unresolved_runs: [],
+        unexplained: 0,
+        unexplained_window: { runs: [100], charged: [] },
+      },
+      [],
+      makeRun(103, {
+        listing: [
+          { id: "10101", number: 101, conclusion: "failure", agent_ran: true, generation: GEN2 },
+          { id: "10102", number: 102, conclusion: "failure", agent_ran: true, generation: GEN2 },
+        ],
+      })
+    );
+    expect(reverted.lines).toMatchObject([
+      { number: 101, generation: GEN2, unexplained: false, note: "older_definition" },
+      { number: 102, generation: GEN2, unexplained: false, note: "older_definition" },
+      { number: 103, generation: GEN1, unexplained: false, note: null },
+    ]);
+    expect(reverted.state.unexplained).toBe(0);
+    expect(reverted.state.unexplained_window).toEqual({ runs: [100, 103], charged: [] });
+
+    // Verified current-definition clean reconciled runs DO advance the window and displace unverified #54 after 50 newer verified runs.
+    let s = withUnverified.state;
+    let r = trimRuns([...runs, ...withUnverified.lines]);
+    // #55 is already 1 newer verified run after #54; add 48 reconciled verified clean runs (#56..#103) + #104 own run = 50 newer verified runs.
+    const verifiedCleanListing = Array.from({ length: 48 }, (_, i) => ({
+      id: String(10056 + i),
+      number: 56 + i,
+      conclusion: "skipped",
+      generation: GEN1,
+    }));
+    const cleared = applyRun(s, r, makeRun(104, { listing: verifiedCleanListing }));
+    expect(cleared.state.unexplained_window.runs).toEqual(Array.from({ length: 50 }, (_, i) => 55 + i));
+    expect(cleared.state.unexplained_window.unverified).toBeUndefined();
+    expect(cleared.state.unexplained).toBe(0);
+  });
+
+  it("starts a fresh window on upgrade without discarding learned history or verified save coverage", () => {
+    const learned = applyRun(emptyState("triage"), [], makeRun(200));
+    expect(learned.state.scopes[SCOPE].pairs[PAIR].history).toHaveLength(1);
+    const preUpgrade = {
+      ...learned.state,
+      reconciled_through: 200,
+      unresolved_runs: [199],
+      unexplained: 2,
+    };
+    delete preUpgrade.unexplained_window;
+
+    const saved = applyRun(preUpgrade, learned.lines, makeRun(201, { receipt: null, observation: null, pair: null, pre_selection_failure: true, reconciliation: { verified: false } }));
+    expect(saved.state.unexplained).toBe(0);
+    expect(saved.state.unexplained_window).toEqual({ runs: [201], charged: [] });
+    expect(saved.state.scopes).toEqual(preUpgrade.scopes);
+    expect(saved.state.reconciled_through).toBe(200);
+    expect(saved.state.unresolved_runs).toEqual([199]);
+  });
+
+  it("recomputes the scalar from the window even when saving an older-definition run", () => {
+    const learned = applyRun(emptyState("triage"), [], makeRun(200, { receipt: null }));
+    const saved = applyRun({ ...learned.state, unexplained: 2 }, learned.lines, makeRun(199, { generation: GEN2 }));
+    expect(saved.lines).toMatchObject([{ number: 199, note: "older_definition", unexplained: false }]);
+    expect(saved.state.unexplained_window).toEqual({ runs: [200], charged: [200] });
+    expect(saved.state.unexplained).toBe(1);
+  });
+
+  it("records explicit generation and unexplained charge status on live receipt-denied, skip, and no_agent records", () => {
+    const base = {
+      ...emptyState("triage"),
+      generation: { hash: GEN1, since_run: 1 },
+      last_run: 1,
+      reconciled_through: 1,
+      unresolved_runs: [],
+    };
+    // Live missing receipt with explore_allowed: false does not charge unexplained.
+    const deniedMissing = applyRun(base, [], makeRun(2, { receipt: null, prepare: { explore_allowed: false } }));
+    expect(deniedMissing.lines).toMatchObject([{ number: 2, generation: GEN1, unexplained: false, note: "receipt_missing" }]);
+    expect(deniedMissing.state.unexplained).toBe(0);
+
+    // Live skip with unbound receipt and explore_allowed: true DOES charge unexplained.
+    const unboundSkip = applyRun(base, [], makeRun(3, { receipt: null, observation: { outcome: "skip", reason: "cancelled" } }));
+    expect(unboundSkip.lines).toMatchObject([{ number: 3, generation: GEN1, unexplained: true, note: "cancelled" }]);
+    expect(unboundSkip.state.unexplained).toBe(1);
+
+    // Live proven pre-selection failure does not charge unexplained.
+    const preSel = applyRun(base, [], makeRun(4, { receipt: null, observation: null, pair: null, pre_selection_failure: true }));
+    expect(preSel.lines).toMatchObject([{ number: 4, generation: GEN1, unexplained: false, note: "no_agent" }]);
+    expect(preSel.state.unexplained).toBe(0);
   });
 });

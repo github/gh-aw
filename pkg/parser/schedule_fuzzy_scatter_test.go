@@ -5,8 +5,11 @@ package parser
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestScatterSchedule(t *testing.T) {
@@ -371,6 +374,58 @@ func TestScatterScheduleWeeklyOnDayDeterministic(t *testing.T) {
 	}
 }
 
+func TestScatterScheduleWeeklyMorning(t *testing.T) {
+	for _, tt := range []struct {
+		window     string
+		start, end int
+	}{
+		{"morning", 6, 12},
+		{"early morning", 6, 9},
+		{"late morning", 9, 12},
+	} {
+		t.Run(tt.window, func(t *testing.T) {
+			fuzzyCron, _, err := ParseSchedule("weekly on tuesday and wednesday " + tt.window)
+			require.NoError(t, err)
+			hours := make(map[int]bool)
+			for i := range 100 {
+				seed := fmt.Sprintf("workflow-%d", i)
+				cron, err := ScatterSchedule(fuzzyCron, seed)
+				require.NoError(t, err)
+				require.True(t, IsCronExpression(cron))
+				fields := strings.Fields(cron)
+				require.Equal(t, []string{"*", "*", "2,3"}, fields[2:])
+				hour, err := strconv.Atoi(fields[1])
+				require.NoError(t, err)
+				require.GreaterOrEqual(t, hour, tt.start)
+				require.Less(t, hour, tt.end)
+				hours[hour] = true
+
+				again, err := ScatterSchedule(fuzzyCron, seed)
+				require.NoError(t, err)
+				require.Equal(t, cron, again)
+			}
+			require.Len(t, hours, tt.end-tt.start)
+		})
+	}
+}
+
+func TestScatterScheduleWeeklyMorningDayList(t *testing.T) {
+	for _, days := range []string{"0", "6", "0,1,2,3,4,5,6"} {
+		t.Run("valid_"+days, func(t *testing.T) {
+			cron, err := ScatterSchedule("FUZZY:WEEKLY_MORNING:"+days+":morning * * *", "workflow")
+			require.NoError(t, err)
+			require.True(t, IsCronExpression(cron))
+			require.Equal(t, days, strings.Fields(cron)[4])
+		})
+	}
+	for _, days := range []string{"", "7", "-1", "10", "mon", "*", "1-5", "1,", ",1", "1,,2", "1,8"} {
+		t.Run("invalid_"+days, func(t *testing.T) {
+			_, err := ScatterSchedule("FUZZY:WEEKLY_MORNING:"+days+":morning * * *", "workflow")
+			require.Error(t, err)
+		})
+	}
+}
+
 func TestScatterScheduleWeeklyAround(t *testing.T) {
 	tests := []struct {
 		name               string
@@ -386,6 +441,14 @@ func TestScatterScheduleWeeklyAround(t *testing.T) {
 			fuzzyCron:          "FUZZY:WEEKLY_AROUND:1:9:0 * * *",
 			workflowIdentifier: "workflow1",
 			targetWeekday:      "1",
+			targetHour:         9,
+			targetMinute:       0,
+		},
+		{
+			name:               "valid fuzzy Tuesday and Wednesday around 9am",
+			fuzzyCron:          "FUZZY:WEEKLY_AROUND:2,3:9:0 * * *",
+			workflowIdentifier: "workflow1",
+			targetWeekday:      "2,3",
 			targetHour:         9,
 			targetMinute:       0,
 			expectError:        false,

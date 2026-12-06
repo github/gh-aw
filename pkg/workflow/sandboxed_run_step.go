@@ -13,22 +13,22 @@
 //
 // The compiler removes both keys and compiles them into an AWF config file
 // (the same AWFConfigFile schema the agent step uses), passed through the step
-// environment, plus a fixed GitHub Actions custom shell that runs the script
+// environment, plus a GitHub Actions custom shell that runs the script
 // inside AWF:
 //
 //	- run: npm ci
-//	  shell: bash -c "umask 077 && d=$(mktemp -d ...) && trap 'rm -rf \"$d\"' EXIT && ... awf --config ... --home \"$d/home\" --mount ... -- \"$GH_AW_AWF_RUN\"" awf {0}
+//	    shell: bash -pc "umask 077 && d=$(mktemp -d ...) && trap 'rm -rf \"$d\"' EXIT && ... awf --config ... --home \"$d/home\" --mount ... -- \"$GH_AW_AWF_RUN\"" awf {0}
 //	  env:
 //	    GH_AW_AWF_CONFIG: '{"$schema":"...","network":{"allowDomains":[...]},...}'
 //	    GH_AW_AWF_MOUNTS: ""
-//	    GH_AW_AWF_RUN: cd "$GITHUB_WORKSPACE" && exec bash -e /tmp/gh-aw-sandboxed-run/step
+//	    GH_AW_AWF_RUN: ... && cd "$GITHUB_WORKSPACE" && exec bash -e /tmp/gh-aw-sandboxed-run/step
 //
 // AWF only reads its config from a file (--config), so the shell writes the
 // environment value to a file first. Each step stages its script and config in
 // a private directory created with mktemp under RUNNER_TEMP, which is not
-// mounted into any AWF sandbox, and removes it when AWF exits. The script is
-// mounted read-only at a fixed container path. Because a --mount flag replaces
-// the config mounts, user mounts are passed as --mount flags too. AWF runs with
+// mounted into any AWF sandbox, and removes it when AWF exits. The script and
+// explicitly selected environment entries are mounted read-only. Because a
+// --mount flag replaces config mounts, user mounts use --mount flags too. AWF runs with
 // --home pointing at a fresh per-step directory, so the sandbox never sees the
 // runner's real home directory, where AWF and other host tools are installed.
 
@@ -85,8 +85,8 @@ const sandboxedRunStepUnsafeChars = "{}\"'`$\\ \t\n\r,;&|<>()?"
 
 var sandboxedRunStepMemoryPattern = regexp.MustCompile(`^[0-9]+[bkmgBKMG]?$`)
 
-// These variables must be overridden in the step environment, before the
-// runner starts Bash, rather than only unset inside the shell body.
+// These variables must be overridden in the step environment before the
+// runner starts Bash.
 var sandboxedRunStepHostStartupEnvVarNames = []string{
 	"BASH_ENV",
 	"GLIBC_TUNABLES",
@@ -212,7 +212,7 @@ func expandSandboxedRunStep(step map[string]any, workflowData *WorkflowData, ste
 				"Use literal values for shell, working-directory, network and sandbox settings. Pass dynamic data to the script through env: and read it as $VAR.")
 		}
 	}
-	env, err := buildSandboxedRunStepEnv(step, configJSON, command, mounts, stepIndex)
+	env, names, err := buildSandboxedRunStepEnv(step, configJSON, command, mounts, stepIndex)
 	if err != nil {
 		return nil, err
 	}
@@ -222,7 +222,7 @@ func expandSandboxedRunStep(step map[string]any, workflowData *WorkflowData, ste
 			expanded[k] = v
 		}
 	}
-	expanded["shell"] = sandboxedRunStepShell()
+	expanded["shell"] = sandboxedRunStepShell(names...)
 	expanded["env"] = env
 	return expanded, nil
 }
@@ -428,6 +428,7 @@ func isCanonicalSandboxedRunStepMountPath(p string) bool {
 }
 
 const (
+	sandboxedRunStepHostPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 	// sandboxedRunStepContainerDir is the sandbox directory where the step
 	// script is mounted read-only.
 	sandboxedRunStepContainerDir = "/tmp/gh-aw-sandboxed-run"
@@ -436,6 +437,8 @@ const (
 	sandboxedRunStepAWFPath = "$RUNNER_TEMP/gh-aw-sandboxed-run-awf/bin/awf"
 	// sandboxedRunStepScript is the step script path inside AWF.
 	sandboxedRunStepScript = sandboxedRunStepContainerDir + "/step"
+	// sandboxedRunStepEnvFile contains NUL-delimited NAME=value entries inside AWF.
+	sandboxedRunStepEnvFile = sandboxedRunStepContainerDir + "/env"
 	// sandboxedRunStepConfigEnv carries the AWF config JSON to the custom shell.
 	sandboxedRunStepConfigEnv = "GH_AW_AWF_CONFIG"
 	// sandboxedRunStepCommandEnv carries the command AWF runs inside the sandbox.
@@ -448,7 +451,7 @@ const (
 	sandboxedRunStepEventArtifact = constants.TmpGhAwDirSlash + "sandboxed-run-steps.jsonl"
 )
 
-// sandboxedRunStepShell is the custom shell shared by every sandboxed run step.
+// sandboxedRunStepShell builds the custom shell for a sandboxed run step.
 // It must not contain braces besides {0}, which the runner replaces with the
 // script path.
 //
@@ -456,15 +459,19 @@ const (
 // RUNNER_TEMP, created with umask 077, so no other path is followed and
 // nothing is visible to the agent sandbox, which mounts /tmp/gh-aw. The
 // directory also holds the fresh home passed to AWF --home and Docker config.
-// AWF is not exec'd so the EXIT trap removes the directory; bash keeps AWF's
-// exit status.
+// AWF reads some network policy inputs directly from its host environment, so
+// launch it with only the paths it needs. Transfer step variables through the
+// private read-only mount to preserve multiline values and keep them off argv.
+// AWF is not exec'd so the EXIT trap can clean up and preserve its exit status.
 // $GH_AW_AWF_MOUNTS is split into words with globbing disabled; the compiler
 // only emits mounts without whitespace or glob characters.
-func sandboxedRunStepShell() string {
-	hostEnvToClear := append(slices.Clone(otlpSandboxExcludedEnvVarNames), sandboxedRunStepHostPolicyEnvVarNames...)
-	hostEnvToClear = append(hostEnvToClear, sandboxedRunStepHostStartupEnvVarNames...)
-	return fmt.Sprintf(`/bin/bash -c "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH; unset %[1]s; umask 077; start=$(/usr/bin/date +%%s%%3N); d=; trap 'status=$?; end=$(/usr/bin/date +%%s%%3N); duration=$((end-start)); if [[ -d \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\" && ! -L \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\" ]]; then printf \"%%s\\t%%s\\n\" \"$status\" \"$duration\" > \"$RUNNER_TEMP/gh-aw-sandboxed-run-events/step-$%[7]s.tsv\"; fi; [ -z \"$d\" ] || rm -rf \"$d\"; exit \"$status\"' EXIT; d=$(mktemp -d \"$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX\") && mkdir \"$d/home\" \"$d/docker\" && DOCKER_CONFIG=\"$d/docker\" && export DOCKER_CONFIG && cp \"$1\" \"$d/step\" && printf '%%s' \"$%[2]s\" > \"$d/config.json\" && set -f && \"%[3]s\" --config \"$d/config.json\" --home \"$d/home\" --mount \"$d/step:%[4]s:ro\" $%[5]s -- \"$%[6]s\"" awf {0}`,
-		strings.Join(hostEnvToClear, " "), sandboxedRunStepConfigEnv, sandboxedRunStepAWFPath, sandboxedRunStepScript, sandboxedRunStepMountsEnv, sandboxedRunStepCommandEnv, sandboxedRunStepIndexEnv)
+func sandboxedRunStepShell(names ...string) string {
+	var entries strings.Builder
+	for _, name := range append([]string{"GITHUB_WORKSPACE"}, names...) {
+		fmt.Fprintf(&entries, ` \"%s=$%s\"`, name, name)
+	}
+	return fmt.Sprintf(`/bin/bash -pc "set -- \"$1\"%[2]s; PATH=`+sandboxedRunStepHostPath+`; export PATH; umask 077; start=$(date +%%s%%3N); d=; trap 'status=$?; if [[ -d \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\" && ! -L \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\" ]]; then end=$(date +%%s%%3N); if [[ $start =~ ^[0-9]+$ && $end =~ ^[0-9]+$ ]]; then printf \"%%s\\t%%s\\n\" \"$status\" \"$((end-start))\" > \"$RUNNER_TEMP/gh-aw-sandboxed-run-events/step-$%[1]s.tsv\"; else echo \"::warning::Could not record sandboxed run step timing\" >&2; fi; fi; [ -z \"$d\" ] || rm -rf \"$d\"; exit \"$status\"' EXIT; d=$(mktemp -d \"$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX\") && mkdir \"$d/home\" \"$d/docker\" \"$d/input\" \"$d/tmp\" && cp \"$1\" \"$d/input/step\" && shift && printf '%%s\000' \"$@\" > \"$d/input/env\" && printf '%%s' \"$%[3]s\" > \"$d/config.json\" && set -f && /usr/bin/env -i \"PATH=$PATH\" \"HOME=$HOME\" \"GITHUB_WORKSPACE=$GITHUB_WORKSPACE\" \"RUNNER_TEMP=$RUNNER_TEMP\" \"TMPDIR=$d/tmp\" \"DOCKER_CONFIG=$d/docker\" \"%[4]s\" --config \"$d/config.json\" --home \"$d/home\" --mount \"$d/input:%[5]s:ro\" $%[6]s -- \"$%[7]s\"" awf {0}`,
+		sandboxedRunStepIndexEnv, entries.String(), sandboxedRunStepConfigEnv, sandboxedRunStepAWFPath, sandboxedRunStepContainerDir, sandboxedRunStepMountsEnv, sandboxedRunStepCommandEnv)
 }
 
 // buildSandboxedRunStepMountArgs returns the user mounts as sorted AWF --mount
@@ -478,6 +485,9 @@ func buildSandboxedRunStepMountArgs(mounts []string) string {
 	}
 	return strings.Join(args, " ")
 }
+
+// AWF executes the command with Bash, so custom templates only accept literal words.
+var sandboxedRunStepLiteralShellPattern = regexp.MustCompile(`^[A-Za-z0-9_./][A-Za-z0-9_./+-]*(?:[ \t]+[A-Za-z0-9_./+=:@%,-]+)*$`)
 
 // sandboxedRunStepInnerShell maps the step's original shell to the command AWF
 // runs on the copied script. Without a shell the runner default on Linux
@@ -497,16 +507,16 @@ func sandboxedRunStepInnerShell(shell string) (string, error) {
 		return "", NewValidationError("shell", shell, "sandboxed run steps only support Linux shells",
 			"Use bash, sh, python, or a custom shell template containing {0}.")
 	default:
-		if !strings.Contains(template, "{0}") || strings.ContainsAny(template, "\n\r") {
+		if !strings.Contains(template, "{0}") || strings.ContainsAny(shell, "\n\r") {
 			return "", NewValidationError("shell", shell, "custom shell for a sandboxed run step must be a single-line template containing {0}",
 				"Use a template such as: shell: perl {0}")
 		}
-		// The template is emitted in an env value, which Actions evaluates
-		// (unlike the step's shell field), and AWF runs it with bash -c.
-		if strings.ContainsAny(strings.ReplaceAll(template, "{0}", ""), "{}$`") {
-			return "", NewValidationError("shell", shell, "custom shell for a sandboxed run step must not contain expressions, '$', backticks or braces other than {0}",
+		command := strings.ReplaceAll(template, "{0}", sandboxedRunStepScript)
+		if !sandboxedRunStepLiteralShellPattern.MatchString(command) {
+			return "", NewValidationError("shell", shell, "custom shell for a sandboxed run step must use a literal executable and unquoted arguments, not shell syntax or expressions",
 				"Use a literal template such as: shell: perl {0}. Pass dynamic data to the script through env: instead.")
 		}
+		return command, nil
 	}
 	return strings.ReplaceAll(template, "{0}", sandboxedRunStepScript), nil
 }
@@ -538,21 +548,7 @@ func buildSandboxedRunStepCommand(innerShell, workingDir string) (string, error)
 	if err != nil {
 		return "", err
 	}
-	return cd + " && exec " + inner, nil
-}
-
-// sandboxedRunStepExcludedEnvVarNames lists host variables that must not reach
-// the sandboxed script: host-only temp paths, the compiler's own variables, the
-// Actions OIDC request credentials, and OTLP endpoints/headers, matching what
-// the agent step excludes. OTLP variables are always excluded because the
-// workflow's OTLP env is injected after steps are expanded.
-func sandboxedRunStepExcludedEnvVarNames() []string {
-	names := append(slices.Clone(awfHostRuntimeTmpEnvVarNames),
-		sandboxedRunStepConfigEnv, sandboxedRunStepCommandEnv, sandboxedRunStepMountsEnv, sandboxedRunStepIndexEnv,
-		"ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "DOCKER_CONFIG")
-	names = append(names, sandboxedRunStepHostStartupEnvVarNames...)
-	names = append(names, otlpSandboxExcludedEnvVarNames...)
-	return append(names, sandboxedRunStepHostPolicyEnvVarNames...)
+	return `while IFS= read -r -d '' GH_AW_AWF_ENV_ENTRY; do export "$GH_AW_AWF_ENV_ENTRY" || exit; done < ` + sandboxedRunStepEnvFile + " && " + cd + " && exec " + inner, nil
 }
 
 // buildSandboxedRunStepAWFConfig builds the AWF config JSON for a sandboxed run
@@ -577,14 +573,11 @@ func buildSandboxedRunStepAWFConfig(cfg *sandboxedRunStepConfig, workflowData *W
 		MemoryLimit: cfg.Memory,
 	}
 
-	// AWF --home (required above) postdates excludeEnv, so it is always supported.
-	environment := &AWFEnvironmentConfig{EnvAll: true, ExcludeEnv: sandboxedRunStepExcludedEnvVarNames()}
-
 	awfConfig := &AWFConfigFile{
 		Schema:      buildAWFConfigSchemaURL(firewallConfig),
 		Network:     network,
 		Container:   container,
-		Environment: environment,
+		Environment: &AWFEnvironmentConfig{EnvAll: false},
 	}
 	if cfg.LogLevel != "" {
 		awfConfig.Logging = &AWFLoggingConfig{LogLevel: cfg.LogLevel}
@@ -596,21 +589,28 @@ func buildSandboxedRunStepAWFConfig(cfg *sandboxedRunStepConfig, workflowData *W
 // flags into the step's env without overriding user-defined variables. The
 // mounts variable is always set, even when empty, so a job-level or GITHUB_ENV
 // value cannot add mounts.
-func buildSandboxedRunStepEnv(step map[string]any, configJSON, command, mounts string, stepIndex int) (map[string]any, error) {
+func buildSandboxedRunStepEnv(step map[string]any, configJSON, command, mounts string, stepIndex int) (map[string]any, []string, error) {
 	env := make(map[string]any)
 	if raw, ok := step["env"]; ok && raw != nil {
 		userEnv, ok := raw.(map[string]any)
 		if !ok {
-			return nil, NewValidationError("env", fmt.Sprintf("%v", raw), "step 'env' must be a mapping",
+			return nil, nil, NewValidationError("env", fmt.Sprintf("%v", raw), "step 'env' must be a mapping",
 				"Use a YAML mapping, for example:\n  env:\n    NODE_ENV: test")
 		}
 		maps.Copy(env, userEnv)
 	}
-	reserved := append([]string{sandboxedRunStepConfigEnv, sandboxedRunStepCommandEnv, sandboxedRunStepMountsEnv, sandboxedRunStepIndexEnv}, sandboxedRunStepHostStartupEnvVarNames...)
-	for _, name := range reserved {
-		if _, exists := env[name]; exists {
-			return nil, NewValidationError("env."+name, "", "this environment variable is reserved for sandboxed run steps",
-				"Rename the variable; "+name+" is set by the compiler.")
+	var names []string
+	for _, name := range slices.Sorted(maps.Keys(env)) {
+		if !sandboxedRunStepEnvNamePattern.MatchString(name) {
+			return nil, nil, NewValidationError("env."+name, "", "sandboxed run step environment names must be shell identifiers",
+				"Use a name containing only letters, digits, and underscores, starting with a letter or underscore.")
+		}
+		if isSandboxedRunStepReservedEnv(name) {
+			return nil, nil, NewValidationError("env."+name, "", "this environment variable is reserved for sandboxed run steps",
+				"Remove the reserved variable from the step's env.")
+		}
+		if env[name] != nil {
+			names = append(names, name)
 		}
 	}
 	env[sandboxedRunStepConfigEnv] = configJSON
@@ -620,7 +620,23 @@ func buildSandboxedRunStepEnv(step map[string]any, configJSON, command, mounts s
 	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
 		env[name] = ""
 	}
-	return env, nil
+	return env, names, nil
+}
+
+var sandboxedRunStepEnvNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+func isSandboxedRunStepReservedEnv(name string) bool {
+	switch name {
+	case sandboxedRunStepConfigEnv, sandboxedRunStepCommandEnv, sandboxedRunStepMountsEnv, sandboxedRunStepIndexEnv,
+		"GH_AW_AWF_ENV_ENTRY", "GITHUB_WORKSPACE", "RUNNER_TEMP", "HOME", "PATH", "DOCKER_CONFIG", "BASHOPTS", "SHELLOPTS", "ENV",
+		"ACTIONS_RUNTIME_TOKEN", "ACTIONS_RESULTS_URL", "ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+		"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "NO_PROXY", "no_proxy", "ALL_PROXY", "all_proxy":
+		return true
+	}
+	return slices.Contains(sandboxedRunStepHostStartupEnvVarNames, name) ||
+		slices.Contains(awfHostRuntimeTmpEnvVarNames, name) ||
+		slices.Contains(otlpSandboxExcludedEnvVarNames, name) ||
+		slices.Contains(sandboxedRunStepHostPolicyEnvVarNames, name)
 }
 
 // injectSandboxedRunAWFInstall prepends a private rootless AWF install step to

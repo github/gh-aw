@@ -46,6 +46,8 @@ evals:
     question: Did the workflow review pull requests open for 30 or more days and classify them according to the cleanup policy?
   - id: actions-taken-or-noop
     question: Were the appropriate stale PR comments, labels, and closures applied when needed, or was noop used correctly when no action was required?
+features:
+  system-prompt: lazy
 ---
 
 # Stale PR Cleanup Agent 🧹

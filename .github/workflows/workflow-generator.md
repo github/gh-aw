@@ -15,7 +15,6 @@ permissions:
   pull-requests: read
 engine:
   id: copilot
-  agent: agentic-workflows
 imports:
   - shared/github-guard-policy.md
   - shared/otlp.md
@@ -41,6 +40,8 @@ evals:
     question: Does the requested issue-body update preserve the user's original workflow requirements when appending the design instructions?
   - id: triggering-issue-handoff
     question: Does the agent request assignment of the triggering issue to the Copilot coding agent?
+features:
+  system-prompt: lazy
 ---
 
 {{#runtime-import? .github/shared-instructions.md}}

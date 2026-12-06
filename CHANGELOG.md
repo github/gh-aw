@@ -18,6 +18,10 @@ and mixed edits continue to require write-or-higher repository permission.
 
 ### Breaking changes
 
+`tools.github.repos` is no longer supported. Rename it to
+`tools.github.allowed-repos`, or run `gh aw fix` to migrate, then recompile.
+If both fields are present, remove `repos` and review `allowed-repos`.
+
 Cursor and Kiro vendor API, authentication, and CLI download hosts are no
 longer included in engine defaults. Workflows importing either engine must append
 `cursor-vendor` or `kiro-vendor` to their existing `network.allowed` list,
@@ -213,6 +217,23 @@ the first accepted submission atomically creates Policy and Work. Remove
 `initializeWorkQueue`, `initializationContext`, and pre-submission `policy`
 commands from setup scripts. The `policy` command only updates existing,
 quiescent queues. Historical Policy-only genesis records remain readable.
+
+Project-mode work-queue pools no longer manage a GitHub Projects v2 board and
+moving or deleting a Project card no longer cancels Work. Project mode now
+enables task-Issue tracking with `<label>:<pool>` labels. To retain a Project
+view, configure it to auto-add task Issues with the pool label and enable
+**Sync with issue status**. Remove `issues: false` from project-mode
+configurations, and ensure the generated `<label>:<pool>` label is no longer
+than GitHub's 50-character limit. Cancel available Work with
+`gh aw work-queue cancel-work --work-id ID`; release a claimed Dispatch first.
+The `GH_AW_PROJECT_GITHUB_TOKEN` is no longer required for this integration;
+remove it only if no other workflow uses it. There is no compatibility path
+for the API-managed board.
+
+`gh aw work-queue graph` no longer includes a Mermaid dependency graph. Its
+table columns change from Pending, Running, and Completed (with Cancelled
+listed separately) to Todo, In progress, Done, and Not planned. Update scripts
+and documentation that parse or embed the previous output.
 
 ## v0.40.1 - 2026-02-03
 

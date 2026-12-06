@@ -88,7 +88,7 @@ controls must fail with the exact invariant named below.
 | Model | Exhaustive bound | Controls |
 |---|---|---|
 | Baseline | 18,984 generated states, 16,272 distinct states, depth 5, zero queued states | Ten deliberate defects below check acceptance evidence, delivery/deletion, attribution, publication, and summary invariants. |
-| Shared fixtures | 77 cases in the recorded run; 420 generated states, 360 distinct states, zero queued states | `FixtureAgreement` checks each case's expected typed result. Equal projected records collapse into the same initial state. |
+| Shared fixtures | 95 cases in the current corpus; the last recorded run covered 77 cases and had 420 generated states, 360 distinct states, and zero queued states | `FixtureAgreement` checks each case's expected typed result. Equal projected records collapse into the same initial state. |
 
 These are reproducible finite bounds, not a proof over arbitrary inputs.
 
@@ -129,7 +129,7 @@ reevaluation, or economic/AIC attribution. It also does not prove unbounded
 multi-action aggregation or telemetry delivery. No TLAPS, F*, or Z3 proof is
 claimed.
 
-## Last synced with implementation (2026-11-06)
+## Last synced with implementation (2026-12-05)
 
 - **Go evaluators and tests:** `pkg/cli/outcome_evaluation.go`,
   `pkg/cli/outcome_eval.go`, the per-action `pkg/cli/outcome_eval_*.go`

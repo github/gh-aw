@@ -88,6 +88,60 @@
       "description": "Run scripts/check-safe-outputs-conformance.sh to check safe-output specifications, schemas, Go configuration, and JavaScript handlers for consistency.",
       "historical_duration_seconds": null,
       "mandatory": false
+    },
+    {
+      "id": "lsp-integration-go",
+      "description": "Compile LSP fixtures with gh-aw, provision real servers from the compiled steps, and require native agent, structural-diff, and read-only MCP paths with the pinned gopls to pass (scripts/lsp-integration.cjs go).",
+      "historical_duration_seconds": null,
+      "mandatory": false
+    },
+    {
+      "id": "lsp-integration-typescript",
+      "description": "Compile LSP fixtures with gh-aw, provision real servers from the compiled steps, and require native agent, structural-diff, and read-only MCP paths with the pinned typescript-language-server to pass (scripts/lsp-integration.cjs typescript).",
+      "historical_duration_seconds": null,
+      "mandatory": false
+    },
+    {
+      "id": "lsp-integration-javascript",
+      "description": "Compile LSP fixtures with gh-aw, provision real servers from the compiled steps, and require native agent, structural-diff, and read-only MCP paths for JavaScript files through the shared pinned typescript-language-server to pass (scripts/lsp-integration.cjs javascript).",
+      "historical_duration_seconds": null,
+      "mandatory": false
+    },
+    {
+      "id": "lsp-integration-python",
+      "description": "Compile LSP fixtures and require native agent, structural-diff, and read-only MCP paths with the pinned Pyright server to pass (scripts/lsp-integration.cjs python).",
+      "historical_duration_seconds": null,
+      "mandatory": false
+    },
+    {
+      "id": "lsp-integration-yaml",
+      "description": "Compile LSP fixtures with gh-aw, provision real servers from the compiled steps, and require native agent, structural-diff, and read-only MCP paths with the pinned yaml-language-server to pass (scripts/lsp-integration.cjs yaml).",
+      "historical_duration_seconds": null,
+      "mandatory": false
+    },
+    {
+      "id": "lsp-integration-markdown",
+      "description": "Compile LSP fixtures with gh-aw, provision real servers from the compiled steps, and require native agent, structural-diff, and read-only MCP paths with the pinned Marksman server to pass (scripts/lsp-integration.cjs markdown).",
+      "historical_duration_seconds": null,
+      "mandatory": false
+    },
+    {
+      "id": "lsp-integration-java",
+      "description": "Compile LSP fixtures and require native agent and read-only MCP paths with the pinned Eclipse JDT Language Server to pass (scripts/lsp-integration.cjs java).",
+      "historical_duration_seconds": null,
+      "mandatory": false
+    },
+    {
+      "id": "lsp-integration-rust",
+      "description": "Compile LSP fixtures and require the offline sandbox acceptance gate and read-only MCP replay with pinned rust-analyzer to pass (scripts/lsp-integration.cjs rust).",
+      "historical_duration_seconds": null,
+      "mandatory": false
+    },
+    {
+      "id": "lsp-integration-csharp",
+      "description": "Compile and run the read-only C# LSP MCP container with pinned Roslyn and .NET, checking document and workspace symbols and cross-file references (scripts/lsp-integration.cjs csharp).",
+      "historical_duration_seconds": null,
+      "mandatory": false
     }
   ]
 }

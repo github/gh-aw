@@ -25,6 +25,7 @@ go.work
 dist/
 build/
 run-*/
+!.github/skills/cracktro/build/
 
 # IDE files
 .idea/
@@ -167,6 +168,9 @@ test-runs/
 # Local queue validation tooling and caches
 /.queue-validation-cache/
 
+# Local gh-aw validation artifacts
+/.gh-aw-validation/
+
 # Local authorization validation cache
 /.authorization-cache/
 
@@ -200,6 +204,7 @@ test-inline-*.lock.yml
 !docs/public/robots.txt
 !docs/public/.well-known/ai.txt
 !.github/workflows/requirements-agentrx.txt
+!.github/skills/cracktro/engine/fonts/*-LICENSE.txt
 conclusion/
 detection/
 
@@ -221,3 +226,6 @@ test-script-mode.lock.yml
 
 # Playwright CLI output (screenshots, console logs captured during agent runs)
 .playwright-cli/
+
+# omp agent session state
+.omp/

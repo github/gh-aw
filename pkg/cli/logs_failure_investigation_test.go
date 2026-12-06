@@ -125,13 +125,14 @@ func TestFailureInvestigationUnknownIntentionalAndDuplicateRuns(t *testing.T) {
 	require.NotNil(t, plan)
 	assert.Equal(t, 2, plan.UniqueFailedRuns)
 	assert.Equal(t, 2, plan.MetadataOnlyRuns)
-	assert.Len(t, plan.SelectedRuns, 1)
+	require.Len(t, plan.SelectedRuns, 1)
 	assert.Equal(t, int64(2), plan.SelectedRuns[0].RunID)
 	assert.Equal(t, 2, plan.CoveredRuns)
 	for i := range runs {
 		runs[i].IntentionalFailure = true
 	}
 	plan = buildFailureInvestigation(runs, annotateFailureClusters(runs))
+	require.NotNil(t, plan)
 	assert.Equal(t, 2, plan.IntentionalFailureRuns)
 	assert.Zero(t, plan.EligibleClusters)
 	assert.Empty(t, plan.SelectedRuns)

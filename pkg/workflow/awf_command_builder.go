@@ -92,6 +92,9 @@ func BuildAWFCommand(config AWFCommandConfig) string {
 	}
 	modelsJSONPathExport := buildModelsJSONPathExportScript(isArcDind)
 	engineCommand := rewriteEngineCommandForRuntime(config.EngineCommand, isArcDind)
+	if systemPromptMode(config.WorkflowData) != "" && systemPromptIsolation(config.WorkflowData) == "awf-docker-files" {
+		engineCommand = nodeRuntimeResolutionCommand + ` "${RUNNER_TEMP}/gh-aw/actions/system_prompt_skills.cjs" verify-execution || exit $?; ` + engineCommand
+	}
 	if isNVXRuntime(config.WorkflowData) {
 		engineCommand = rewriteNVXEngineCommand(engineCommand)
 		modelsJSONPathExport += "\n" + buildNVXAssetSetup()
@@ -192,6 +195,10 @@ func buildExpandableAWFArgs(config AWFCommandConfig, isCloudHypervisor, isArcDin
 		}
 	} else if !isCloudHypervisor {
 		expandableArgs += fmt.Sprintf(` --mount "%s:%s:ro" --mount "%s:/host%s:ro"`, ghAwDir, ghAwDir, ghAwDir, ghAwDir)
+	}
+	if systemPromptMode(config.WorkflowData) != "" && systemPromptIsolation(config.WorkflowData) == "awf-docker-files" {
+		// A stable read-only alias keeps activation routes valid across runner paths.
+		expandableArgs += fmt.Sprintf(` --mount "%s:/gh-aw-runtime:ro"`, ghAwDir)
 	}
 	expandableArgs, arcDindDockerHostProbe = appendArcDindMountSettings(expandableArgs, arcDindDockerHostProbe, isArcDind)
 	if isArcDind && config.WorkflowData != nil && config.WorkflowData.EngineConfig != nil && config.WorkflowData.EngineConfig.CopilotSDK {

@@ -30,6 +30,10 @@ network:
   - defaults
   - go
 tools:
+  lsp:
+    agent: false
+    mcp: true
+    languages: [go]
   edit:
   bash:
   - "*"

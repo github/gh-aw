@@ -93,6 +93,31 @@ func TestAuditSearchUnifiedSession(t *testing.T) {
 	assert.Zero(t, missing.MatchingEvents)
 }
 
+func TestAuditSearchVerifiesCheckpointAndKeepsHistoricalSessions(t *testing.T) {
+	prefix := auditSearchTestHeader + auditSearchTestEvent("assistant.message", "searchable content", 0)
+	checkpointed := checkpointSessionForTest(prefix)
+	docs, err := parseAuditSearchSession(context.Background(), strings.NewReader(checkpointed))
+	require.NoError(t, err)
+	require.Len(t, docs, 1, "verified checkpoint metadata must not become searchable activity")
+
+	tampered := strings.Replace(checkpointed, "searchable content", "edited content", 1)
+	_, err = parseAuditSearchSession(context.Background(), strings.NewReader(tampered))
+	require.ErrorContains(t, err, "checkpoint digest does not match")
+
+	whitespaceTampered := strings.Replace(checkpointed, `"type":"assistant.message"`, ` "type":"assistant.message"`, 1)
+	_, err = parseAuditSearchSession(context.Background(), strings.NewReader(whitespaceTampered))
+	require.ErrorContains(t, err, "checkpoint digest does not match")
+
+	legacyDocs, err := parseAuditSearchSession(context.Background(), strings.NewReader(prefix))
+	require.NoError(t, err)
+	require.Len(t, legacyDocs, 1, "historical checkpoint-free sessions remain readable")
+
+	legacyAgy := auditSearchTestHeader + `{"type":"session.checkpoint","data":{"step_type":"checkpoint","step_index":1},"provenance":{"component":"agent","phase":"agent","path":"agent-stdio.log","index":0}}` + "\n"
+	agyDocs, err := parseAuditSearchSession(context.Background(), strings.NewReader(legacyAgy))
+	require.NoError(t, err)
+	require.Len(t, agyDocs, 1, "legacy Agy checkpoints remain searchable observations")
+}
+
 func TestAuditSearchDrainGrouping(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

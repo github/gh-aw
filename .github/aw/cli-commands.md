@@ -58,7 +58,7 @@ For read-only health and checkpoint guidance, see [Check Current Workflow Health
 > [!IMPORTANT]
 > **When dispatch is permitted and human-validated, prefer `gh aw run` over `gh workflow run <file>.lock.yml`** — it handles workflow resolution, input validation, and run-tracking. This preference grants no authorization.
 
-For troubleshooting, first follow the shared [strategy](debug-agentic-workflow.md): respect explicit no-dispatch contexts, and handle `403 Forbidden` from a permitted run attempt by stopping live debugging and returning to diagnosis/patching. Do not retry unchanged or bypass the denial. `--dry-run` is a compilation profile, not run access or authorization. Revalidate each source/lock revision; a valid [session authorization](debug-security-review.md#session-authorization) can cover in-scope iterations without repeated human approval.
+Troubleshooting: first follow the shared [strategy](debug-agentic-workflow.md). Respect explicit no-dispatch contexts. On `403 Forbidden` from a permitted run attempt, stop live debugging and return to diagnosis/patching; never retry unchanged or bypass the denial. `--dry-run` is a compilation profile, not run access or authorization. Modified workflow dispatched from a published branch: follow the [branch-dispatch security gate](debug-security-review.md), including its session-authorization rules. That gate does not apply to ordinary editing, compilation, local reproduction, or unmodified default-branch dispatch; other dispatches use the applicable live authorization rules.
 
 Follow the [live-outcome table](debug-live-testing.md#live-debug-loop) for unknown dispatch results, moved refs, run-SHA mismatches and audit/log denial. `--repeat` requires an approved matching run-count budget; examples below do not grant approval. Codespaces may still return SAML-related 403 responses — check the active token source and SSO authorization using the shared credential triage (environment tokens override stored CLI credentials); do not automatically replace tokens or retry a denied run.
 
@@ -107,11 +107,11 @@ Initialize a repository for agentic workflows.
 ```bash
 gh aw init                              # Initialize with defaults (non-interactive)
 gh aw init --engine claude              # Skip Copilot-specific artifacts
-gh aw init --no-mcp                     # Skip MCP server integration (Copilot engine)
-gh aw init --no-agent                   # Skip custom agent creation (Copilot engine)
+gh aw init --engine copilot --no-mcp    # Skip MCP server integration
+gh aw init --no-skill                   # Skip dispatcher skill creation
 ```
 
-Creates `.github/skills/agentic-workflows/SKILL.md`. With the Copilot engine (default), also creates the custom agent (`.github/agents/agentic-workflows.md`) and enables MCP server integration — use `--no-mcp`/`--no-agent` to skip either. Non-Copilot engines skip both Copilot-specific artifacts automatically.
+Creates `.github/skills/agentic-workflows/SKILL.md` unless `--no-skill` is set, and removes both legacy Agentic Workflows agent filenames for every engine. The deprecated `--no-agent` flag does not prevent cleanup. With `--engine copilot`, it also enables MCP server integration unless `--no-mcp` is set.
 
 ---
 ### `gh aw doctor`
@@ -280,7 +280,7 @@ gh aw format --dir custom/workflows # Format workflows in a custom directory
 Upgrade the repository's agentic workflows configuration to the latest gh-aw version.
 
 ```bash
-gh aw upgrade               # Upgrade agent files + codemods + compile
+gh aw upgrade               # Refresh repository setup + codemods + compile
 gh aw upgrade -v            # Verbose output
 gh aw upgrade --no-fix      # Skip codemods and compilation
 gh aw upgrade --create-pull-request         # Open a PR with the upgrade changes (alias: --pr)

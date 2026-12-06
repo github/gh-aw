@@ -41,9 +41,10 @@ on:
   schedule:
     - cron: "37 */2 * * *"  # Every 2 hours (based on minimum expires: 1 days)
     - cron: "21 */4 * * *"  # Work queue dispatcher: every 4h (pools: code-scanning)
-    - cron: "46 11 * * *"  # Work queue dispatcher: daily around 12:00 (pools: daily-reports)
+    - cron: "16/30 * * * *"  # Work queue dispatcher: every 30m (pools: daily)
+    - cron: "6 12 * * *"  # Work queue dispatcher: daily around 12:00 (pools: daily-reports)
     - cron: "31 */1 * * *"  # Work queue dispatcher: every 1h (pools: default, scooby-doo, smoke-work-queue)
-    - cron: "46 8 * * *"  # Work queue dispatcher: daily around 09:00 (pools: engine-conformance)
+    - cron: "6 9 * * *"  # Work queue dispatcher: daily around 09:00 (pools: engine-conformance)
     - cron: "54 10 * * *"  # Work queue dispatcher: daily (pools: eslint-factory)
   push:
     branches:
@@ -1050,7 +1051,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      plan_created: ${{ steps.plan_0.outputs.plan_created == 'true' || steps.plan_1.outputs.plan_created == 'true' || steps.plan_2.outputs.plan_created == 'true' || steps.plan_3.outputs.plan_created == 'true' || steps.plan_4.outputs.plan_created == 'true' || steps.plan_5.outputs.plan_created == 'true' || steps.plan_6.outputs.plan_created == 'true' || steps.plan_7.outputs.plan_created == 'true' }}
+      plan_created: ${{ steps.plan_0.outputs.plan_created == 'true' || steps.plan_1.outputs.plan_created == 'true' || steps.plan_2.outputs.plan_created == 'true' || steps.plan_3.outputs.plan_created == 'true' || steps.plan_4.outputs.plan_created == 'true' || steps.plan_5.outputs.plan_created == 'true' || steps.plan_6.outputs.plan_created == 'true' || steps.plan_7.outputs.plan_created == 'true' || steps.plan_8.outputs.plan_created == 'true' }}
       plans_uploaded: ${{ steps.upload_plans.outcome == 'success' }}
       plan_0_created: ${{ steps.plan_0.outputs.plan_created }}
       plan_1_created: ${{ steps.plan_1.outputs.plan_created }}
@@ -1060,6 +1061,7 @@ jobs:
       plan_5_created: ${{ steps.plan_5.outputs.plan_created }}
       plan_6_created: ${{ steps.plan_6.outputs.plan_created }}
       plan_7_created: ${{ steps.plan_7.outputs.plan_created }}
+      plan_8_created: ${{ steps.plan_8.outputs.plan_created }}
     steps:
       - name: Checkout actions folder
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1586,11 +1588,112 @@ jobs:
             const { main } = require(path.join(actionsDir, 'ledger_compaction_plan.cjs'));
             await main();
 
+      - name: Plan ledger compaction (linkedin-publications, untrusted, read-only)
+        if: ${{ inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'linkedin-publications' }}
+        continue-on-error: true
+        timeout-minutes: 15
+        id: plan_7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_AW_LEDGER_COMPACTION_CONFIG: |-
+            {
+              "branch_name": "ledgers/linkedin-publications",
+              "compaction": {
+                "schedule": "daily",
+                "min_segments": 32,
+                "max_segments": 128
+              },
+              "key": "id",
+              "max_patch_kb": 16,
+              "max_record_kb": 8,
+              "max_segment_kb": 100,
+              "name": "linkedin-publications",
+              "schema": {
+                "properties": {
+                  "concept": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "issue": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "keywords": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "link": {
+                    "type": "string"
+                  },
+                  "related": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "slides": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "status": {
+                    "enum": [
+                      "proposed",
+                      "published",
+                      "declined"
+                    ]
+                  },
+                  "summary": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "date",
+                  "title",
+                  "concept",
+                  "summary",
+                  "keywords",
+                  "related",
+                  "slides",
+                  "link",
+                  "issue",
+                  "status"
+                ],
+                "type": "object"
+              },
+              "type": "table"
+            }
+          GH_AW_LEDGER_COMPACTION_TRIGGER: ${{ inputs.operation == 'compact_ledger' && 'requested' || 'scheduled' }}
+          GH_AW_LEDGER_COMPACTION_PLAN_FILE: ${{ runner.temp }}/gh-aw/ledger-compaction/plan-7.json
+        with:
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'ledger_compaction_plan.cjs'));
+            await main();
+
       - name: Plan ledger compaction (smoke, untrusted, read-only)
         if: ${{ inputs.operation != 'compact_ledger' || inputs.ledger == '' || inputs.ledger == 'smoke' }}
         continue-on-error: true
         timeout-minutes: 15
-        id: plan_7
+        id: plan_8
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1634,7 +1737,7 @@ jobs:
               "type": "table"
             }
           GH_AW_LEDGER_COMPACTION_TRIGGER: ${{ inputs.operation == 'compact_ledger' && 'requested' || 'scheduled' }}
-          GH_AW_LEDGER_COMPACTION_PLAN_FILE: ${{ runner.temp }}/gh-aw/ledger-compaction/plan-7.json
+          GH_AW_LEDGER_COMPACTION_PLAN_FILE: ${{ runner.temp }}/gh-aw/ledger-compaction/plan-8.json
         with:
           script: |
             const path = require('path');
@@ -1645,7 +1748,7 @@ jobs:
             await main();
 
       - name: Upload ledger compaction plans
-        if: ${{ steps.plan_0.outputs.plan_created == 'true' || steps.plan_1.outputs.plan_created == 'true' || steps.plan_2.outputs.plan_created == 'true' || steps.plan_3.outputs.plan_created == 'true' || steps.plan_4.outputs.plan_created == 'true' || steps.plan_5.outputs.plan_created == 'true' || steps.plan_6.outputs.plan_created == 'true' || steps.plan_7.outputs.plan_created == 'true' }}
+        if: ${{ steps.plan_0.outputs.plan_created == 'true' || steps.plan_1.outputs.plan_created == 'true' || steps.plan_2.outputs.plan_created == 'true' || steps.plan_3.outputs.plan_created == 'true' || steps.plan_4.outputs.plan_created == 'true' || steps.plan_5.outputs.plan_created == 'true' || steps.plan_6.outputs.plan_created == 'true' || steps.plan_7.outputs.plan_created == 'true' || steps.plan_8.outputs.plan_created == 'true' }}
         id: upload_plans
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1654,7 +1757,7 @@ jobs:
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '1' }}
           if-no-files-found: error
       - name: Report ledger compaction planning failures
-        if: ${{ steps.plan_0.outcome == 'failure' || steps.plan_1.outcome == 'failure' || steps.plan_2.outcome == 'failure' || steps.plan_3.outcome == 'failure' || steps.plan_4.outcome == 'failure' || steps.plan_5.outcome == 'failure' || steps.plan_6.outcome == 'failure' || steps.plan_7.outcome == 'failure' }}
+        if: ${{ steps.plan_0.outcome == 'failure' || steps.plan_1.outcome == 'failure' || steps.plan_2.outcome == 'failure' || steps.plan_3.outcome == 'failure' || steps.plan_4.outcome == 'failure' || steps.plan_5.outcome == 'failure' || steps.plan_6.outcome == 'failure' || steps.plan_7.outcome == 'failure' || steps.plan_8.outcome == 'failure' }}
         run: exit 1
 
   ledger_compaction_apply:
@@ -2197,9 +2300,110 @@ jobs:
             const { main } = require(path.join(actionsDir, 'ledger_compaction_apply.cjs'));
             await main();
 
-      - name: Validate and apply ledger compaction (smoke, trusted)
+      - name: Validate and apply ledger compaction (linkedin-publications, trusted)
         if: ${{ needs.ledger_compaction_plan.outputs.plan_7_created == 'true' }}
         id: apply_7
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_AW_LEDGER_COMPACTION_CONFIG: |-
+            {
+              "branch_name": "ledgers/linkedin-publications",
+              "compaction": {
+                "schedule": "daily",
+                "min_segments": 32,
+                "max_segments": 128
+              },
+              "key": "id",
+              "max_patch_kb": 16,
+              "max_record_kb": 8,
+              "max_segment_kb": 100,
+              "name": "linkedin-publications",
+              "schema": {
+                "properties": {
+                  "concept": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "issue": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "keywords": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "link": {
+                    "type": "string"
+                  },
+                  "related": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "slides": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "status": {
+                    "enum": [
+                      "proposed",
+                      "published",
+                      "declined"
+                    ]
+                  },
+                  "summary": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "date",
+                  "title",
+                  "concept",
+                  "summary",
+                  "keywords",
+                  "related",
+                  "slides",
+                  "link",
+                  "issue",
+                  "status"
+                ],
+                "type": "object"
+              },
+              "type": "table"
+            }
+          GH_AW_LEDGER_COMPACTION_TRIGGER: ${{ inputs.operation == 'compact_ledger' && 'requested' || 'scheduled' }}
+          GH_AW_LEDGER_COMPACTION_PLAN_FILE: ${{ runner.temp }}/gh-aw/ledger-compaction/plan-7.json
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'ledger_compaction_apply.cjs'));
+            await main();
+
+      - name: Validate and apply ledger compaction (smoke, trusted)
+        if: ${{ needs.ledger_compaction_plan.outputs.plan_8_created == 'true' }}
+        id: apply_8
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -2244,7 +2448,7 @@ jobs:
               "type": "table"
             }
           GH_AW_LEDGER_COMPACTION_TRIGGER: ${{ inputs.operation == 'compact_ledger' && 'requested' || 'scheduled' }}
-          GH_AW_LEDGER_COMPACTION_PLAN_FILE: ${{ runner.temp }}/gh-aw/ledger-compaction/plan-7.json
+          GH_AW_LEDGER_COMPACTION_PLAN_FILE: ${{ runner.temp }}/gh-aw/ledger-compaction/plan-8.json
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -2255,7 +2459,7 @@ jobs:
             const { main } = require(path.join(actionsDir, 'ledger_compaction_apply.cjs'));
             await main();
       - name: Report ledger compaction application failures
-        if: ${{ steps.apply_0.outcome == 'failure' || steps.apply_1.outcome == 'failure' || steps.apply_2.outcome == 'failure' || steps.apply_3.outcome == 'failure' || steps.apply_4.outcome == 'failure' || steps.apply_5.outcome == 'failure' || steps.apply_6.outcome == 'failure' || steps.apply_7.outcome == 'failure' }}
+        if: ${{ steps.apply_0.outcome == 'failure' || steps.apply_1.outcome == 'failure' || steps.apply_2.outcome == 'failure' || steps.apply_3.outcome == 'failure' || steps.apply_4.outcome == 'failure' || steps.apply_5.outcome == 'failure' || steps.apply_6.outcome == 'failure' || steps.apply_7.outcome == 'failure' || steps.apply_8.outcome == 'failure' }}
         run: exit 1
 
   work_queue_compaction:
@@ -2285,7 +2489,7 @@ jobs:
         env:
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance"
-          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"code-scanning-fixer-worker\",\"daily-compiler-quality\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-issues-report\",\"daily-observability-report\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-secrets-analysis\",\"daily-team-evolution-insights\",\"daily-token-consumption-report\",\"deep-report\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"repo-tree-map\",\"scooby-doo-worker\",\"smoke-work-queue-worker\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":2,\"per_account_limit\":0,\"max_attempts\":3}}}"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"ci-coach\",\"code-scanning-fixer-worker\",\"daily-action-setup-security-audit\",\"daily-compiler-quality\",\"daily-declarative-engine-improver\",\"daily-documentation-diagram\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-go-osv-scan\",\"daily-graft-intelligence\",\"daily-issues-report\",\"daily-model-resolution\",\"daily-observability-report\",\"daily-performance-summary\",\"daily-pr-review-cursor\",\"daily-rai-spec-review\",\"daily-regression-audit-kiro\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-safe-output-integrator\",\"daily-schema-audit-cursor\",\"daily-secrets-analysis\",\"daily-security-observability\",\"daily-security-red-team\",\"daily-spdd-spec-planner\",\"daily-spec-coverage-kiro\",\"daily-spending-forecast\",\"daily-squid-image-scan\",\"daily-team-evolution-insights\",\"daily-tlc-test-expert\",\"daily-token-consumption-report\",\"daily-windows-terminal-integration-builder\",\"daily-workflow-security-model\",\"daily-workflow-updater\",\"deep-report\",\"docs-noob-tester\",\"draft-pr-cleanup\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"enterprise-docs-audit\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"github-mcp-structural-analysis\",\"go-fan\",\"gpclean\",\"issue-arborist\",\"issue-triage-agent\",\"jsweep\",\"lint-monster\",\"linter-miner\",\"lockfile-stats\",\"prompt-clustering-analysis\",\"repo-tree-map\",\"safe-output-health\",\"scooby-doo-worker\",\"smoke-work-queue-worker\",\"spec-extractor\",\"squad-game-planner\",\"sub-issue-closer\",\"typist\",\"workflow-normalizer\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily\":{\"concurrency\":6,\"per_account_limit\":0,\"max_attempts\":2},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":2,\"per_account_limit\":0,\"max_attempts\":3}}}"
         with:
           script: |
             const path = require('path');
@@ -2325,8 +2529,49 @@ jobs:
         env:
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance"
-          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"code-scanning-fixer-worker\",\"daily-compiler-quality\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-issues-report\",\"daily-observability-report\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-secrets-analysis\",\"daily-team-evolution-insights\",\"daily-token-consumption-report\",\"deep-report\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"repo-tree-map\",\"scooby-doo-worker\",\"smoke-work-queue-worker\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":2,\"per_account_limit\":0,\"max_attempts\":3}}}"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"ci-coach\",\"code-scanning-fixer-worker\",\"daily-action-setup-security-audit\",\"daily-compiler-quality\",\"daily-declarative-engine-improver\",\"daily-documentation-diagram\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-go-osv-scan\",\"daily-graft-intelligence\",\"daily-issues-report\",\"daily-model-resolution\",\"daily-observability-report\",\"daily-performance-summary\",\"daily-pr-review-cursor\",\"daily-rai-spec-review\",\"daily-regression-audit-kiro\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-safe-output-integrator\",\"daily-schema-audit-cursor\",\"daily-secrets-analysis\",\"daily-security-observability\",\"daily-security-red-team\",\"daily-spdd-spec-planner\",\"daily-spec-coverage-kiro\",\"daily-spending-forecast\",\"daily-squid-image-scan\",\"daily-team-evolution-insights\",\"daily-tlc-test-expert\",\"daily-token-consumption-report\",\"daily-windows-terminal-integration-builder\",\"daily-workflow-security-model\",\"daily-workflow-updater\",\"deep-report\",\"docs-noob-tester\",\"draft-pr-cleanup\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"enterprise-docs-audit\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"github-mcp-structural-analysis\",\"go-fan\",\"gpclean\",\"issue-arborist\",\"issue-triage-agent\",\"jsweep\",\"lint-monster\",\"linter-miner\",\"lockfile-stats\",\"prompt-clustering-analysis\",\"repo-tree-map\",\"safe-output-health\",\"scooby-doo-worker\",\"smoke-work-queue-worker\",\"spec-extractor\",\"squad-game-planner\",\"sub-issue-closer\",\"typist\",\"workflow-normalizer\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily\":{\"concurrency\":6,\"per_account_limit\":0,\"max_attempts\":2},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":2,\"per_account_limit\":0,\"max_attempts\":3}}}"
           GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"code-scanning\",\"parallel\":3,\"retry\":3,\"frequency\":\"every 4h\"}"
+        with:
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'workqueue.cjs'));
+            await main();
+
+  work_queue_dispatch_daily:
+    name: Dispatch work queue pool daily
+    if: ${{ (!(github.event.repository.fork)) && github.event_name == 'schedule' && github.event.schedule == '16/30 * * * *' }}
+    runs-on: ubuntu-slim
+    # Launching workers needs actions: write, the queue ledger contents: write; dependency refresh reads Issues
+    # and pull requests, and Issue mirroring rewrites task cards and boards (issues: write).
+    permissions:
+      actions: write # Create or update workflow runs and artifacts.
+      contents: write # Create or update repository contents.
+      issues: write # Create or update issues and comments.
+      pull-requests: read # Read pull requests and review comments for workflow context.
+    steps:
+      - name: Checkout actions folder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            actions
+          clean: false
+          persist-credentials: false
+
+      - name: Setup Scripts
+        uses: ./actions/setup
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+
+      - name: Dispatch work queue pool daily
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          GH_AW_WORKFLOW_ID: "agentics-maintenance"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"ci-coach\",\"code-scanning-fixer-worker\",\"daily-action-setup-security-audit\",\"daily-compiler-quality\",\"daily-declarative-engine-improver\",\"daily-documentation-diagram\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-go-osv-scan\",\"daily-graft-intelligence\",\"daily-issues-report\",\"daily-model-resolution\",\"daily-observability-report\",\"daily-performance-summary\",\"daily-pr-review-cursor\",\"daily-rai-spec-review\",\"daily-regression-audit-kiro\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-safe-output-integrator\",\"daily-schema-audit-cursor\",\"daily-secrets-analysis\",\"daily-security-observability\",\"daily-security-red-team\",\"daily-spdd-spec-planner\",\"daily-spec-coverage-kiro\",\"daily-spending-forecast\",\"daily-squid-image-scan\",\"daily-team-evolution-insights\",\"daily-tlc-test-expert\",\"daily-token-consumption-report\",\"daily-windows-terminal-integration-builder\",\"daily-workflow-security-model\",\"daily-workflow-updater\",\"deep-report\",\"docs-noob-tester\",\"draft-pr-cleanup\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"enterprise-docs-audit\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"github-mcp-structural-analysis\",\"go-fan\",\"gpclean\",\"issue-arborist\",\"issue-triage-agent\",\"jsweep\",\"lint-monster\",\"linter-miner\",\"lockfile-stats\",\"prompt-clustering-analysis\",\"repo-tree-map\",\"safe-output-health\",\"scooby-doo-worker\",\"smoke-work-queue-worker\",\"spec-extractor\",\"squad-game-planner\",\"sub-issue-closer\",\"typist\",\"workflow-normalizer\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily\":{\"concurrency\":6,\"per_account_limit\":0,\"max_attempts\":2},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":2,\"per_account_limit\":0,\"max_attempts\":3}}}"
+          GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"daily\",\"parallel\":6,\"retry\":2,\"frequency\":\"every 30m\"}"
         with:
           script: |
             const path = require('path');
@@ -2338,7 +2583,7 @@ jobs:
 
   work_queue_dispatch_daily_reports:
     name: Dispatch work queue pool daily-reports
-    if: ${{ (!(github.event.repository.fork)) && github.event_name == 'schedule' && github.event.schedule == '46 11 * * *' }}
+    if: ${{ (!(github.event.repository.fork)) && github.event_name == 'schedule' && github.event.schedule == '6 12 * * *' }}
     runs-on: ubuntu-slim
     # Launching workers needs actions: write, the queue ledger contents: write; dependency refresh reads Issues
     # and pull requests, and Issue mirroring rewrites task cards and boards (issues: write).
@@ -2366,7 +2611,7 @@ jobs:
         env:
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance"
-          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"code-scanning-fixer-worker\",\"daily-compiler-quality\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-issues-report\",\"daily-observability-report\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-secrets-analysis\",\"daily-team-evolution-insights\",\"daily-token-consumption-report\",\"deep-report\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"repo-tree-map\",\"scooby-doo-worker\",\"smoke-work-queue-worker\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":2,\"per_account_limit\":0,\"max_attempts\":3}}}"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"ci-coach\",\"code-scanning-fixer-worker\",\"daily-action-setup-security-audit\",\"daily-compiler-quality\",\"daily-declarative-engine-improver\",\"daily-documentation-diagram\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-go-osv-scan\",\"daily-graft-intelligence\",\"daily-issues-report\",\"daily-model-resolution\",\"daily-observability-report\",\"daily-performance-summary\",\"daily-pr-review-cursor\",\"daily-rai-spec-review\",\"daily-regression-audit-kiro\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-safe-output-integrator\",\"daily-schema-audit-cursor\",\"daily-secrets-analysis\",\"daily-security-observability\",\"daily-security-red-team\",\"daily-spdd-spec-planner\",\"daily-spec-coverage-kiro\",\"daily-spending-forecast\",\"daily-squid-image-scan\",\"daily-team-evolution-insights\",\"daily-tlc-test-expert\",\"daily-token-consumption-report\",\"daily-windows-terminal-integration-builder\",\"daily-workflow-security-model\",\"daily-workflow-updater\",\"deep-report\",\"docs-noob-tester\",\"draft-pr-cleanup\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"enterprise-docs-audit\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"github-mcp-structural-analysis\",\"go-fan\",\"gpclean\",\"issue-arborist\",\"issue-triage-agent\",\"jsweep\",\"lint-monster\",\"linter-miner\",\"lockfile-stats\",\"prompt-clustering-analysis\",\"repo-tree-map\",\"safe-output-health\",\"scooby-doo-worker\",\"smoke-work-queue-worker\",\"spec-extractor\",\"squad-game-planner\",\"sub-issue-closer\",\"typist\",\"workflow-normalizer\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily\":{\"concurrency\":6,\"per_account_limit\":0,\"max_attempts\":2},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":2,\"per_account_limit\":0,\"max_attempts\":3}}}"
           GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"daily-reports\",\"parallel\":3,\"retry\":3,\"frequency\":\"daily around 12:00\"}"
         with:
           script: |
@@ -2407,7 +2652,7 @@ jobs:
         env:
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance"
-          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"code-scanning-fixer-worker\",\"daily-compiler-quality\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-issues-report\",\"daily-observability-report\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-secrets-analysis\",\"daily-team-evolution-insights\",\"daily-token-consumption-report\",\"deep-report\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"repo-tree-map\",\"scooby-doo-worker\",\"smoke-work-queue-worker\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":2,\"per_account_limit\":0,\"max_attempts\":3}}}"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"ci-coach\",\"code-scanning-fixer-worker\",\"daily-action-setup-security-audit\",\"daily-compiler-quality\",\"daily-declarative-engine-improver\",\"daily-documentation-diagram\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-go-osv-scan\",\"daily-graft-intelligence\",\"daily-issues-report\",\"daily-model-resolution\",\"daily-observability-report\",\"daily-performance-summary\",\"daily-pr-review-cursor\",\"daily-rai-spec-review\",\"daily-regression-audit-kiro\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-safe-output-integrator\",\"daily-schema-audit-cursor\",\"daily-secrets-analysis\",\"daily-security-observability\",\"daily-security-red-team\",\"daily-spdd-spec-planner\",\"daily-spec-coverage-kiro\",\"daily-spending-forecast\",\"daily-squid-image-scan\",\"daily-team-evolution-insights\",\"daily-tlc-test-expert\",\"daily-token-consumption-report\",\"daily-windows-terminal-integration-builder\",\"daily-workflow-security-model\",\"daily-workflow-updater\",\"deep-report\",\"docs-noob-tester\",\"draft-pr-cleanup\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"enterprise-docs-audit\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"github-mcp-structural-analysis\",\"go-fan\",\"gpclean\",\"issue-arborist\",\"issue-triage-agent\",\"jsweep\",\"lint-monster\",\"linter-miner\",\"lockfile-stats\",\"prompt-clustering-analysis\",\"repo-tree-map\",\"safe-output-health\",\"scooby-doo-worker\",\"smoke-work-queue-worker\",\"spec-extractor\",\"squad-game-planner\",\"sub-issue-closer\",\"typist\",\"workflow-normalizer\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily\":{\"concurrency\":6,\"per_account_limit\":0,\"max_attempts\":2},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":2,\"per_account_limit\":0,\"max_attempts\":3}}}"
           GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"default\",\"parallel\":3,\"retry\":3,\"frequency\":\"every 1h\"}"
         with:
           script: |
@@ -2420,7 +2665,7 @@ jobs:
 
   work_queue_dispatch_engine_conformance:
     name: Dispatch work queue pool engine-conformance
-    if: ${{ (!(github.event.repository.fork)) && github.event_name == 'schedule' && github.event.schedule == '46 8 * * *' }}
+    if: ${{ (!(github.event.repository.fork)) && github.event_name == 'schedule' && github.event.schedule == '6 9 * * *' }}
     runs-on: ubuntu-slim
     # Launching workers needs actions: write, the queue ledger contents: write; dependency refresh reads Issues
     # and pull requests, and Issue mirroring rewrites task cards and boards (issues: write).
@@ -2448,7 +2693,7 @@ jobs:
         env:
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance"
-          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"code-scanning-fixer-worker\",\"daily-compiler-quality\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-issues-report\",\"daily-observability-report\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-secrets-analysis\",\"daily-team-evolution-insights\",\"daily-token-consumption-report\",\"deep-report\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"repo-tree-map\",\"scooby-doo-worker\",\"smoke-work-queue-worker\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":2,\"per_account_limit\":0,\"max_attempts\":3}}}"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"ci-coach\",\"code-scanning-fixer-worker\",\"daily-action-setup-security-audit\",\"daily-compiler-quality\",\"daily-declarative-engine-improver\",\"daily-documentation-diagram\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-go-osv-scan\",\"daily-graft-intelligence\",\"daily-issues-report\",\"daily-model-resolution\",\"daily-observability-report\",\"daily-performance-summary\",\"daily-pr-review-cursor\",\"daily-rai-spec-review\",\"daily-regression-audit-kiro\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-safe-output-integrator\",\"daily-schema-audit-cursor\",\"daily-secrets-analysis\",\"daily-security-observability\",\"daily-security-red-team\",\"daily-spdd-spec-planner\",\"daily-spec-coverage-kiro\",\"daily-spending-forecast\",\"daily-squid-image-scan\",\"daily-team-evolution-insights\",\"daily-tlc-test-expert\",\"daily-token-consumption-report\",\"daily-windows-terminal-integration-builder\",\"daily-workflow-security-model\",\"daily-workflow-updater\",\"deep-report\",\"docs-noob-tester\",\"draft-pr-cleanup\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"enterprise-docs-audit\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"github-mcp-structural-analysis\",\"go-fan\",\"gpclean\",\"issue-arborist\",\"issue-triage-agent\",\"jsweep\",\"lint-monster\",\"linter-miner\",\"lockfile-stats\",\"prompt-clustering-analysis\",\"repo-tree-map\",\"safe-output-health\",\"scooby-doo-worker\",\"smoke-work-queue-worker\",\"spec-extractor\",\"squad-game-planner\",\"sub-issue-closer\",\"typist\",\"workflow-normalizer\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily\":{\"concurrency\":6,\"per_account_limit\":0,\"max_attempts\":2},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":2,\"per_account_limit\":0,\"max_attempts\":3}}}"
           GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"engine-conformance\",\"parallel\":3,\"retry\":3,\"frequency\":\"daily around 09:00\"}"
         with:
           script: |
@@ -2489,7 +2734,7 @@ jobs:
         env:
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance"
-          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"code-scanning-fixer-worker\",\"daily-compiler-quality\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-issues-report\",\"daily-observability-report\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-secrets-analysis\",\"daily-team-evolution-insights\",\"daily-token-consumption-report\",\"deep-report\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"repo-tree-map\",\"scooby-doo-worker\",\"smoke-work-queue-worker\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":2,\"per_account_limit\":0,\"max_attempts\":3}}}"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"ci-coach\",\"code-scanning-fixer-worker\",\"daily-action-setup-security-audit\",\"daily-compiler-quality\",\"daily-declarative-engine-improver\",\"daily-documentation-diagram\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-go-osv-scan\",\"daily-graft-intelligence\",\"daily-issues-report\",\"daily-model-resolution\",\"daily-observability-report\",\"daily-performance-summary\",\"daily-pr-review-cursor\",\"daily-rai-spec-review\",\"daily-regression-audit-kiro\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-safe-output-integrator\",\"daily-schema-audit-cursor\",\"daily-secrets-analysis\",\"daily-security-observability\",\"daily-security-red-team\",\"daily-spdd-spec-planner\",\"daily-spec-coverage-kiro\",\"daily-spending-forecast\",\"daily-squid-image-scan\",\"daily-team-evolution-insights\",\"daily-tlc-test-expert\",\"daily-token-consumption-report\",\"daily-windows-terminal-integration-builder\",\"daily-workflow-security-model\",\"daily-workflow-updater\",\"deep-report\",\"docs-noob-tester\",\"draft-pr-cleanup\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"enterprise-docs-audit\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"github-mcp-structural-analysis\",\"go-fan\",\"gpclean\",\"issue-arborist\",\"issue-triage-agent\",\"jsweep\",\"lint-monster\",\"linter-miner\",\"lockfile-stats\",\"prompt-clustering-analysis\",\"repo-tree-map\",\"safe-output-health\",\"scooby-doo-worker\",\"smoke-work-queue-worker\",\"spec-extractor\",\"squad-game-planner\",\"sub-issue-closer\",\"typist\",\"workflow-normalizer\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily\":{\"concurrency\":6,\"per_account_limit\":0,\"max_attempts\":2},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":2,\"per_account_limit\":0,\"max_attempts\":3}}}"
           GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"eslint-factory\",\"parallel\":21,\"retry\":3,\"frequency\":\"daily\"}"
         with:
           script: |
@@ -2531,7 +2776,7 @@ jobs:
         env:
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance"
-          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"code-scanning-fixer-worker\",\"daily-compiler-quality\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-issues-report\",\"daily-observability-report\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-secrets-analysis\",\"daily-team-evolution-insights\",\"daily-token-consumption-report\",\"deep-report\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"repo-tree-map\",\"scooby-doo-worker\",\"smoke-work-queue-worker\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":2,\"per_account_limit\":0,\"max_attempts\":3}}}"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"ci-coach\",\"code-scanning-fixer-worker\",\"daily-action-setup-security-audit\",\"daily-compiler-quality\",\"daily-declarative-engine-improver\",\"daily-documentation-diagram\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-go-osv-scan\",\"daily-graft-intelligence\",\"daily-issues-report\",\"daily-model-resolution\",\"daily-observability-report\",\"daily-performance-summary\",\"daily-pr-review-cursor\",\"daily-rai-spec-review\",\"daily-regression-audit-kiro\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-safe-output-integrator\",\"daily-schema-audit-cursor\",\"daily-secrets-analysis\",\"daily-security-observability\",\"daily-security-red-team\",\"daily-spdd-spec-planner\",\"daily-spec-coverage-kiro\",\"daily-spending-forecast\",\"daily-squid-image-scan\",\"daily-team-evolution-insights\",\"daily-tlc-test-expert\",\"daily-token-consumption-report\",\"daily-windows-terminal-integration-builder\",\"daily-workflow-security-model\",\"daily-workflow-updater\",\"deep-report\",\"docs-noob-tester\",\"draft-pr-cleanup\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"enterprise-docs-audit\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"github-mcp-structural-analysis\",\"go-fan\",\"gpclean\",\"issue-arborist\",\"issue-triage-agent\",\"jsweep\",\"lint-monster\",\"linter-miner\",\"lockfile-stats\",\"prompt-clustering-analysis\",\"repo-tree-map\",\"safe-output-health\",\"scooby-doo-worker\",\"smoke-work-queue-worker\",\"spec-extractor\",\"squad-game-planner\",\"sub-issue-closer\",\"typist\",\"workflow-normalizer\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily\":{\"concurrency\":6,\"per_account_limit\":0,\"max_attempts\":2},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":2,\"per_account_limit\":0,\"max_attempts\":3}}}"
           GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"scooby-doo\",\"parallel\":3,\"retry\":1,\"frequency\":\"every 1h\"}"
         with:
           script: |
@@ -2573,7 +2818,7 @@ jobs:
         env:
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance"
-          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"code-scanning-fixer-worker\",\"daily-compiler-quality\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-issues-report\",\"daily-observability-report\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-secrets-analysis\",\"daily-team-evolution-insights\",\"daily-token-consumption-report\",\"deep-report\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"repo-tree-map\",\"scooby-doo-worker\",\"smoke-work-queue-worker\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":2,\"per_account_limit\":0,\"max_attempts\":3}}}"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":30,\"issues\":{\"label\":\"work\",\"title_prefix\":\"[WQ]\",\"orphaned_after_days\":30},\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"artifacts-summary\",\"ci-coach\",\"code-scanning-fixer-worker\",\"daily-action-setup-security-audit\",\"daily-compiler-quality\",\"daily-declarative-engine-improver\",\"daily-documentation-diagram\",\"daily-evals-report\",\"daily-firewall-report\",\"daily-go-osv-scan\",\"daily-graft-intelligence\",\"daily-issues-report\",\"daily-model-resolution\",\"daily-observability-report\",\"daily-performance-summary\",\"daily-pr-review-cursor\",\"daily-rai-spec-review\",\"daily-regression-audit-kiro\",\"daily-regulatory\",\"daily-repo-chronicle\",\"daily-safe-output-integrator\",\"daily-schema-audit-cursor\",\"daily-secrets-analysis\",\"daily-security-observability\",\"daily-security-red-team\",\"daily-spdd-spec-planner\",\"daily-spec-coverage-kiro\",\"daily-spending-forecast\",\"daily-squid-image-scan\",\"daily-team-evolution-insights\",\"daily-tlc-test-expert\",\"daily-token-consumption-report\",\"daily-windows-terminal-integration-builder\",\"daily-workflow-security-model\",\"daily-workflow-updater\",\"deep-report\",\"docs-noob-tester\",\"draft-pr-cleanup\",\"engine-conformance-agy\",\"engine-conformance-aider\",\"engine-conformance-claude\",\"engine-conformance-codex\",\"engine-conformance-copilot\",\"engine-conformance-crush\",\"engine-conformance-cursor\",\"engine-conformance-deepseek-harness\",\"engine-conformance-factory\",\"engine-conformance-gemini\",\"engine-conformance-goose\",\"engine-conformance-kiro\",\"engine-conformance-langgraph\",\"engine-conformance-mini-swe-agent\",\"engine-conformance-opencode\",\"engine-conformance-pi\",\"engine-conformance-pydantic-ai\",\"enterprise-docs-audit\",\"eslint-miner\",\"eslint-monster\",\"eslint-refiner\",\"github-mcp-structural-analysis\",\"go-fan\",\"gpclean\",\"issue-arborist\",\"issue-triage-agent\",\"jsweep\",\"lint-monster\",\"linter-miner\",\"lockfile-stats\",\"prompt-clustering-analysis\",\"repo-tree-map\",\"safe-output-health\",\"scooby-doo-worker\",\"smoke-work-queue-worker\",\"spec-extractor\",\"squad-game-planner\",\"sub-issue-closer\",\"typist\",\"workflow-normalizer\"],\"pools\":{\"code-scanning\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"daily\":{\"concurrency\":6,\"per_account_limit\":0,\"max_attempts\":2},\"daily-reports\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"default\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":3},\"engine-conformance\":{\"concurrency\":3,\"per_account_limit\":1,\"max_attempts\":3},\"eslint-factory\":{\"concurrency\":21,\"per_account_limit\":0,\"max_attempts\":3},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":1,\"mode\":\"project\"},\"smoke-work-queue\":{\"concurrency\":2,\"per_account_limit\":0,\"max_attempts\":3}}}"
           GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"smoke-work-queue\",\"parallel\":2,\"retry\":3,\"frequency\":\"every 1h\"}"
         with:
           script: |

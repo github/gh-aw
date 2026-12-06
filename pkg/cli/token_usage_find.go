@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 
@@ -153,7 +153,7 @@ func findUsageJSONLFilesInDirs(dirs []string) ([]string, []string) {
 		}
 	}
 
-	sort.Strings(files)
+	slices.Sort(files)
 	tokenUsageLog.Printf("Found %d usage JSONL file(s) across %d dir(s) (%d warning(s))", len(files), len(dirs), len(warnings))
 	return files, warnings
 }

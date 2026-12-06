@@ -6,6 +6,8 @@ const path = require("node:path");
 const { Ajv } = require("ajv");
 const { validateSessionFileHeader } = require("../unified_session_render.cjs");
 const { sessionOrderingEntries, sessionTimestampNs } = require("../unified_session_order.cjs");
+const { inspectSessionCheckpoint } = require("../session_artifact.cjs");
+const { isLegacyAgyCheckpoint, migrateLegacyAgyCheckpointJsonl } = require("../session_checkpoint.cjs");
 
 const SCHEMA_DIRECTORY = path.resolve(__dirname, "../../../../docs/public/schemas");
 
@@ -23,22 +25,26 @@ function schemaDiagnostic(errors) {
   return [...new Set(errors?.map(error => `${error.schemaPath}: ${error.message}`) ?? ["Schema validation failed without diagnostics"])].join("; ");
 }
 
-/** @param {string} content @param {"agent" | "unified"} kind @param {"json" | "jsonl"} format */
+/** @param {string | Buffer} content @param {"agent" | "unified"} kind @param {"json" | "jsonl"} format */
 function validateSession(content, kind = "unified", format = "jsonl") {
+  const bytes = content;
+  const serialized = kind === "unified" && format === "jsonl" ? migrateLegacyAgyCheckpointJsonl(bytes) : bytes;
+  const text = typeof serialized === "string" ? serialized : serialized.toString("utf8");
   const validators = createSessionValidator(kind);
   let events = [];
   if (format === "json") {
     let value;
     try {
-      value = JSON.parse(content);
+      value = JSON.parse(text);
     } catch {
       throw new Error("Invalid session JSON");
     }
     if (!Array.isArray(value)) throw new Error("Session JSON must be an event array, not a wrapper");
     events = value;
+    if (kind === "unified") events = events.map(event => (isLegacyAgyCheckpoint(event) ? { ...event, type: "agy.checkpoint" } : event));
   } else {
-    if (kind === "unified" && !content.endsWith("\n")) throw new Error("Unified session JSONL must end with a newline");
-    for (const entry of iterateJsonlEvents(content)) {
+    if (kind === "unified" && !text.endsWith("\n")) throw new Error("Unified session JSONL must end with a newline");
+    for (const entry of iterateJsonlEvents(text)) {
       const index = entry.lineNumber - 1;
       const line = entry.rawLine.replace(/\n$/, "");
       if (entry.type === "invalid") {
@@ -46,7 +52,7 @@ function validateSession(content, kind = "unified", format = "jsonl") {
           if (kind === "unified") throw new Error(`Blank unified session JSONL line ${index + 1}`);
           continue;
         }
-        throw new Error(`Invalid session JSONL at line ${index + 1}`);
+        throw new Error(`Malformed session JSONL at line ${index + 1}`);
       }
       const event = entry.value;
       if (kind === "unified" && /\s/.test(line.replace(/"(?:[^"\\]|\\.)*"/g, ""))) throw new Error(`Unified session JSONL must use compact JSON at line ${index + 1}`);
@@ -56,12 +62,21 @@ function validateSession(content, kind = "unified", format = "jsonl") {
   }
   if (!validators.array) throw new Error("Session array schema is unavailable");
   if (!validators.array(events)) throw new Error(`Invalid ${kind} session: ${schemaDiagnostic(validators.array.errors)}`);
+  // Legacy Agy checkpoints are not collector checkpoints, despite sharing their original event type.
   if (kind === "unified") {
+    if (format === "jsonl") {
+      const integrity = inspectSessionCheckpoint(bytes);
+      if (integrity.status === "invalid") throw new Error(`Invalid unified session: ${integrity.reason}`);
+    }
     validateSessionFileHeader(events);
+    const checkpoints = events.filter(event => event.type === "session.checkpoint");
+    if (checkpoints.length > 1 || (checkpoints.length && (events.at(-1) !== checkpoints[0] || checkpoints[0].data.eventCount !== events.length - 1 || checkpoints[0].provenance.index !== checkpoints[0].data.eventCount)))
+      throw new Error("Invalid final session checkpoint");
+    const activity = events.filter(event => event.type !== "session.checkpoint");
     const sourceKey = source => JSON.stringify([source.component, source.phase, source.path]);
     const sources = new Map();
     const units = new Map(events.find(event => event.type === "session.collection" && event.provenance.component === "collector")?.data.sources?.map(source => [sourceKey(source), source.timestampUnit]) ?? []);
-    for (const [index, event] of events.entries()) {
+    for (const [index, event] of activity.entries()) {
       const sourcePath = event.provenance.path;
       if (!sourcePath || /^(?:[/\\]|[a-z]:)/i.test(sourcePath) || sourcePath.split(/[/\\]/).includes("..")) throw new Error(`Invalid relative provenance path at record ${index + 1}`);
       if (index === 0) continue;
@@ -88,7 +103,7 @@ function validateSession(content, kind = "unified", format = "jsonl") {
     const keys = new Map(ordered.map(({ event, time }) => [event.event, time]));
     let previousTime;
     let unanchored = false;
-    for (const [index, event] of events.entries()) {
+    for (const [index, event] of activity.entries()) {
       if (index === 0) continue;
       const time = keys.get(event);
       if (time === undefined) unanchored = true;
@@ -109,7 +124,7 @@ function main(args) {
   }
   if (kind !== "agent" && kind !== "unified") throw new Error("Invalid session kind");
   if (format !== "json" && format !== "jsonl") throw new Error("Invalid session format");
-  const count = validateSession(fs.readFileSync(filename, "utf8"), kind, format);
+  const count = validateSession(fs.readFileSync(filename), kind, format);
   process.stdout.write(`Valid ${kind} session: ${count} record(s)\n`);
 }
 

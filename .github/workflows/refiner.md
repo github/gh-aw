@@ -33,8 +33,8 @@ safe-outputs:
     max: 1
   messages:
     run-started: "🔍 Starting code refinement... [{workflow_name}]({run_url}) is analyzing PR #${{ github.event.pull_request.number }} for style alignment and security issues"
-    run-success: "✅ Refinement complete! [{workflow_name}]({run_url}) has created a PR with improvements for PR #${{ github.event.pull_request.number }}"
-    run-failure: "❌ Refinement failed! [{workflow_name}]({run_url}) {status} while processing PR #${{ github.event.pull_request.number }}"
+    run-success: "✅ Refinement analysis complete! [{workflow_name}]({run_url}) has finished its analysis of PR #${{ github.event.pull_request.number }}"
+    run-failure: "❌ Refinement run for [{workflow_name}]({run_url}) ended with status {status} while processing PR #${{ github.event.pull_request.number }}"
 timeout-minutes: 30
 concurrency:
   group: "refiner-${{ github.event.pull_request.number }}"
@@ -46,6 +46,8 @@ evals:
     question: Did the agent analyze the pull request for code style alignment, security issues, and test improvements?
   - id: refinement_pr_or_noop
     question: Was a refinement pull request created with improvements, or was a comment or noop used when no changes were needed?
+features:
+  system-prompt: lazy
 ---
 
 # Code Refiner

@@ -68,7 +68,7 @@ Before upgrading, always review what's new:
    ```
 
    This single command will automatically:
-   - Update all agent and prompt files to the latest templates (like `gh aw init`)
+   - Refresh the dispatcher skill and applicable Copilot setup files
    - Apply automatic codemods to fix deprecated fields in all workflows (like `gh aw fix --write`)
    - Update GitHub Actions versions in `.github/aw/actions-lock.json`
    - Compile all workflows to generate lock files (like `gh aw compile`)
@@ -76,7 +76,7 @@ Before upgrading, always review what's new:
 2. **Optional Flags**
 
    - `gh aw upgrade --create-pull-request` - Open a pull request with the upgrade changes (alias: `--pr`)
-   - `gh aw upgrade --no-fix` - Update agent files only (skip codemods, actions, and compilation)
+   - `gh aw upgrade --no-fix` - Refresh repository setup (skip codemods, actions, and compilation)
    - `gh aw upgrade --no-actions` - Skip updating GitHub Actions versions
    - `gh aw upgrade --dir custom/workflows` - Upgrade workflows in custom directory
 
@@ -187,7 +187,7 @@ After fixing all errors:
    - Check that lock files are valid GitHub Actions YAML
 
 > [!NOTE]
-> If you used the `gh aw upgrade` command in step 2, agent files and instructions have already been updated. The manual refresh step below is only needed if you followed the manual upgrade process.
+> If you used `gh aw upgrade` in step 2, the dispatcher skill and applicable Copilot setup files have already been refreshed.
 
 Read the remaining sections below before finishing: creating outputs (success and failure report templates), best practices, and important notes.
 
@@ -240,12 +240,12 @@ Upgraded all agentic workflows to gh-aw version [VERSION].
 
 ### Post-Upgrade Steps
 - ✅ Ran `gh aw upgrade` to update all components
-- ✅ All agent files and instructions updated automatically
+- ✅ Repository setup artifacts refreshed automatically
 
 ## Files Changed
 - Updated `.md` workflow files: [LIST]
 - Generated `.lock.yml` files: [LIST]
-- Updated agent files: [LIST]
+- Updated repository setup files: [LIST]
 ```
 
 ### If Compilation Errors Cannot Be Fixed

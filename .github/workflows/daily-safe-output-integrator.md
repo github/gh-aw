@@ -45,6 +45,10 @@ name: Daily Safe Output Integrator
 strict: true
 timeout-minutes: 20
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   bash:
   - "*"
   - find pkg/cli/workflows -name "test-*.md" -type f
@@ -78,6 +82,7 @@ evals:
   - id: pr_created_or_noop
     question: Was a PR created with new test workflows and compilation tests for missing safe-output types, or was noop used when coverage was complete?
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 ---
 

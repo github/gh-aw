@@ -15,6 +15,10 @@ engine:
   id: claude
   model-provider: github
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   cli-proxy: true
   cache-memory: true
   bash: true
@@ -30,6 +34,8 @@ imports:
       expires: 1d
 
   - shared/otlp.md
+features:
+  system-prompt: lazy
 ---
 
 # Lockfile Statistics Analysis Agent

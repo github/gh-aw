@@ -42,6 +42,12 @@ func collectMCPServersForManifest(data *WorkflowData) []GHAWManifestMCPServer {
 	// because that mode exposes GitHub access through the gh CLI rather than MCP.
 	for _, toolName := range collectMCPTools(data) {
 		switch toolName {
+		case lspMCPServerName:
+			if len(data.lspMCPExtensions) > 0 {
+				add(toolName, lspMCPTools)
+			} else if toolConfig, ok := data.Tools[toolName].(map[string]any); ok {
+				add(toolName, collectGenericMCPManifestTools(toolConfig))
+			}
 		case "cache-memory":
 			// cache-memory is collected for setup sequencing but is backed by a file
 			// share, not an MCP server entry in generated engine configs.
@@ -140,6 +146,10 @@ func collectLedgerSafeOutputToolNames(ledgerConfig *LedgerToolConfig) []string {
 }
 
 func collectSafeOutputsManifestTools(data *WorkflowData) []string {
+	if data.UseSamples {
+		return []string{"noop"}
+	}
+
 	tools := collectLedgerSafeOutputToolNames(data.LedgerConfig)
 	safeOutputs := data.SafeOutputs
 	if safeOutputs == nil {

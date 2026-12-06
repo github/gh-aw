@@ -50,11 +50,11 @@ describe("otlp_header_helpers.cjs", () => {
   it("retains duplicate headers and disabled endpoint credentials", () => {
     vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", "x-api-key=synthetic-primary,x-api-key=synthetic-secondary");
     vi.stubEnv("GH_AW_OTLP_ALL_HEADERS", "x-api-key=synthetic-aggregate");
-    vi.stubEnv("GH_AW_OTLP_ENDPOINTS", JSON.stringify([{ enabled: false, headers: "x-api-key=synthetic-disabled" }]));
+    vi.stubEnv("GH_AW_OTLP_ENDPOINTS", JSON.stringify([{ enabled: false, headers: "x-api-key=synthetic-disabled", metrics_headers: "x-api-key=synthetic-metrics" }]));
 
     const values = getOTLPSecretValues();
 
-    for (const value of ["synthetic-primary", "synthetic-secondary", "synthetic-aggregate", "synthetic-disabled"]) {
+    for (const value of ["synthetic-primary", "synthetic-secondary", "synthetic-aggregate", "synthetic-disabled", "synthetic-metrics"]) {
       expect(values).toContain(value);
     }
   });

@@ -16,7 +16,7 @@ const RESERVED_SUBAGENT_NAME = "main";
  *   endpoints: string[],
  *   allow_endpoint_override?: boolean,
  *   candidate_models?: string[],
- *   supported_efforts: string[],
+ *   supported_efforts: string[] | null,
  *   effort_min_versions?: Record<string, string>,
  *   effort_map?: Record<string, string>,
  *   selector_providers?: string[],
@@ -34,7 +34,7 @@ const RESERVED_SUBAGENT_NAME = "main";
  *   endpoints: readonly string[],
  *   allowEndpointOverride: boolean,
  *   candidateModels: readonly string[] | null,
- *   supportedEfforts: readonly string[],
+ *   supportedEfforts: readonly string[] | null,
  *   effortMinVersions: Readonly<Record<string, string>>,
  *   effortMap: Readonly<Record<string, string>>,
  *   selectorProviders: readonly string[],
@@ -57,18 +57,24 @@ const AWF_MODEL_SELECTOR_TIMEOUT_MS = 15000;
 /** @type {Readonly<Record<string, AWFModelRoutingPolicy>>} */
 const MODEL_ROUTING_ENGINES = Object.freeze(
   Object.fromEntries(
-    Object.entries(MODEL_ROUTING_ENGINES_TABLE.engines).map(([engine, entry]) => [
-      engine.toLowerCase(),
-      Object.freeze({
-        endpoints: Object.freeze([...entry.endpoints]),
-        allowEndpointOverride: Boolean(entry.allow_endpoint_override),
-        candidateModels: Array.isArray(entry.candidate_models) && entry.candidate_models.length > 0 ? Object.freeze([...entry.candidate_models]) : null,
-        supportedEfforts: Object.freeze([...entry.supported_efforts]),
-        effortMinVersions: Object.freeze({ ...(entry.effort_min_versions || {}) }),
-        effortMap: Object.freeze({ ...(entry.effort_map || {}) }),
-        selectorProviders: Array.isArray(entry.selector_providers) && entry.selector_providers.length > 0 ? Object.freeze(entry.selector_providers.map(provider => canonicalProviderName(provider)).filter(Boolean)) : Object.freeze([]),
-      }),
-    ])
+    Object.entries(MODEL_ROUTING_ENGINES_TABLE.engines).map(([engine, entry]) => {
+      const efforts = entry.supported_efforts;
+      if (efforts !== null && (!Array.isArray(efforts) || !efforts.every(isRoutingReasoningEffort))) {
+        throw new Error(`Invalid supported_efforts for the ${engine} engine: expected null or an array of supported reasoning efforts`);
+      }
+      return [
+        engine.toLowerCase(),
+        Object.freeze({
+          endpoints: Object.freeze([...entry.endpoints]),
+          allowEndpointOverride: Boolean(entry.allow_endpoint_override),
+          candidateModels: Array.isArray(entry.candidate_models) && entry.candidate_models.length > 0 ? Object.freeze([...entry.candidate_models]) : null,
+          supportedEfforts: efforts === null ? null : Object.freeze([...efforts]),
+          effortMinVersions: Object.freeze({ ...(entry.effort_min_versions || {}) }),
+          effortMap: Object.freeze({ ...(entry.effort_map || {}) }),
+          selectorProviders: Array.isArray(entry.selector_providers) && entry.selector_providers.length > 0 ? Object.freeze(entry.selector_providers.map(provider => canonicalProviderName(provider)).filter(Boolean)) : Object.freeze([]),
+        }),
+      ];
+    })
   )
 );
 
@@ -153,7 +159,7 @@ function isRoutingReasoningEffort(effort) {
 function mapAWFRoutingEffort(engine, effort) {
   if (effort === null) return { effort: null, error: null };
   const policy = getAWFModelRoutingPolicy(engine);
-  if (!isRoutingReasoningEffort(effort) || !policy.supportedEfforts.includes(effort)) {
+  if (!isRoutingReasoningEffort(effort) || !Array.isArray(policy.supportedEfforts) || !policy.supportedEfforts.includes(effort)) {
     return { effort: null, error: `AWF model routing effort "${effort}" is not supported by the ${engine} engine` };
   }
   return { effort: policy.effortMap[effort] ?? effort, error: null };
@@ -644,7 +650,7 @@ function getAWFMainModelIntent({ configuredModel, provider, aliasMap, selectorEn
  *   candidateModels?: string[] | null,
  *   supportedEfforts?: readonly string[],
  * }} options
- * @returns {{ provider: string, endpoints: string[], candidate_models: string[] | null, supported_efforts: string[] }}
+ * @returns {{ provider: string, endpoints: string[], candidate_models: string[] | null, supported_efforts: string[] | null }}
  */
 function getAWFSelectorConstraints(options) {
   const engine = String(options.engine || "").toLowerCase();
@@ -657,13 +663,13 @@ function getAWFSelectorConstraints(options) {
   /** @type {string[]} */
   let endpoints = [...(known ? policy.endpoints : MODEL_ROUTING_ENGINES.copilot.endpoints)];
   const candidateModels = known ? policy.candidateModels : null;
-  /** @type {readonly string[]} */
+  /** @type {readonly string[] | null} */
   let supportedEfforts = known ? policy.supportedEfforts : ROUTING_REASONING_EFFORTS;
 
   if (engine === "pi") {
     const mappedPiEndpoint = options.piModelApi ? PI_API_ROUTING_ENDPOINTS[String(options.piModelApi).trim()] : "";
     if (mappedPiEndpoint) endpoints = [mappedPiEndpoint];
-    if (options.piSupportsMax === false) {
+    if (options.piSupportsMax === false && Array.isArray(supportedEfforts)) {
       supportedEfforts = supportedEfforts.filter(effort => !policy.effortMinVersions[effort]);
     }
   } else if (engine === "copilot" || !known) {
@@ -681,7 +687,7 @@ function getAWFSelectorConstraints(options) {
     provider,
     endpoints,
     candidate_models: options.candidateModels?.length ? [...options.candidateModels] : candidateModels ? [...candidateModels] : null,
-    supported_efforts: [...(options.supportedEfforts ?? supportedEfforts)],
+    supported_efforts: (options.supportedEfforts ?? supportedEfforts)?.slice() ?? null,
   };
 }
 
@@ -867,8 +873,9 @@ async function selectModelFromAWF(options) {
   if (effort === null && !allowNoEffort) {
     rejectSelection("no_eligible_candidate", `AWF did not select an explicit reasoning effort for ${options.engine}.`);
   }
-  if (effort !== null && !constraints.supported_efforts.includes(effort)) {
-    rejectSelection("no_eligible_candidate", `AWF model selector effort "${effort}" is outside supported_efforts [${constraints.supported_efforts.join(", ")}] for ${options.engine}.`);
+  if (effort !== null && (!Array.isArray(constraints.supported_efforts) || !constraints.supported_efforts.includes(effort))) {
+    const allowed = Array.isArray(constraints.supported_efforts) ? `[${constraints.supported_efforts.join(", ")}]` : "null";
+    rejectSelection("no_eligible_candidate", `AWF model selector effort "${effort}" is outside supported_efforts ${allowed} for ${options.engine}.`);
   }
   const mapped = mapAWFRoutingEffort(options.engine, effort);
   if (mapped.error) {

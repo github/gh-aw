@@ -28,7 +28,7 @@ on: workflow_dispatch
 engine: copilot
 tools:
   github:
-    repos: all
+    allowed-repos: all
     min-integrity: unapproved
 permissions:
   contents: read
@@ -72,7 +72,7 @@ on: workflow_dispatch
 engine: copilot
 tools:
   github:
-    repos:
+    allowed-repos:
       - owner/repo
     min-integrity: approved
 permissions:

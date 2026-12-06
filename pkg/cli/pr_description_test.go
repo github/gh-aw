@@ -17,6 +17,8 @@ import (
 )
 
 func TestPRMessageFlags(t *testing.T) {
+	t.Parallel()
+
 	validate := func(string) error { return nil }
 	commands := []*cobra.Command{
 		NewInitCommand(), NewAddCommand(validate), NewAddWizardCommand(validate),
@@ -25,6 +27,8 @@ func TestPRMessageFlags(t *testing.T) {
 	}
 	for _, cmd := range commands {
 		t.Run(cmd.Name(), func(t *testing.T) {
+			t.Parallel()
+
 			flag := cmd.Flags().Lookup("pr-message")
 			require.NotNil(t, flag)
 			assert.Empty(t, flag.DefValue)
@@ -37,6 +41,8 @@ func TestPRMessageFlags(t *testing.T) {
 }
 
 func TestAppendPRMessage(t *testing.T) {
+	t.Parallel()
+
 	for _, message := range []string{"", " \n\t"} {
 		assert.Equal(t, "Summary\n", appendPRMessage("Summary\n", message))
 	}
@@ -45,6 +51,8 @@ func TestAppendPRMessage(t *testing.T) {
 }
 
 func TestPRBodyLimitIncludesFooter(t *testing.T) {
+	t.Parallel()
+
 	available := maxPRBodyCharacters - utf8.RuneCountInString(withPRFooter(""))
 	require.NoError(t, validatePRBody(strings.Repeat("a", available)))
 	require.ErrorContains(t, validatePRBody(strings.Repeat("a", available+1)), "65,536-character limit")
@@ -52,6 +60,8 @@ func TestPRBodyLimitIncludesFooter(t *testing.T) {
 }
 
 func TestOversizedPRDescriptionsFailBeforeSideEffects(t *testing.T) {
+	t.Parallel()
+
 	body := strings.Repeat("a", maxPRBodyCharacters)
 	_, err := createPRWithChanges(context.Background(), "unused", "unused", "Title", body, false, false)
 	require.ErrorContains(t, err, "65,536-character limit")
@@ -116,20 +126,24 @@ func TestCreatePRIncludesFooterAndLiteralMessage(t *testing.T) {
 }
 
 func TestInitPRDescriptionReflectsSelectedOptions(t *testing.T) {
+	t.Parallel()
+
 	body := buildInitPRBody(InitOptions{
 		Engine: "copilot", Skill: true, Agent: true, MCP: true,
 		CodespaceEnabled: true, CodespaceRepos: []string{"shared-tools"}, PRMessage: "Team context.",
 	})
-	for _, text := range []string{"## Summary", "VS Code", "`.gitattributes`", "dispatcher skill", "custom agent", "MCP", "Codespaces", "`shared-tools`", "Team context."} {
+	for _, text := range []string{"## Summary", "VS Code", "`.gitattributes`", "dispatcher skill", "Remove the legacy agentic-workflows custom agent", "MCP", "Codespaces", "`shared-tools`", "Team context."} {
 		assert.Contains(t, body, text)
 	}
 	skipped := buildInitPRBody(InitOptions{Engine: "claude", NoGitattributes: true, Agent: true, MCP: true})
-	for _, text := range []string{"`.gitattributes`", "dispatcher skill", "custom agent", "MCP", "Codespaces"} {
+	for _, text := range []string{"`.gitattributes`", "dispatcher skill", "Install the GitHub Copilot custom agent", "MCP", "Codespaces"} {
 		assert.NotContains(t, skipped, text)
 	}
 }
 
 func TestTransferPRDescriptionPreservesOriginal(t *testing.T) {
+	t.Parallel()
+
 	originalBody := "## Original plan\n\n- Preserve this **Markdown**."
 	info := &PRInfo{
 		Number: 123, SourceRepo: "source/repo", AuthorLogin: "contributor",
@@ -145,6 +159,8 @@ func TestTransferPRDescriptionPreservesOriginal(t *testing.T) {
 }
 
 func TestTransferPRDescriptionLinksOriginalBaseRepository(t *testing.T) {
+	t.Parallel()
+
 	info := &PRInfo{Number: 123, SourceRepo: "contributor/fork", TargetRepo: "upstream/repo"}
 	body := buildTransferPRBody(info)
 	assert.Contains(t, body, "[upstream/repo#123](https://github.com/upstream/repo/pull/123)")
@@ -155,12 +171,16 @@ func TestTransferPRDescriptionLinksOriginalBaseRepository(t *testing.T) {
 }
 
 func TestAddPRDescriptionIncludesCustomMessage(t *testing.T) {
+	t.Parallel()
+
 	body := buildAddWorkflowPRBody(nil, AddOptions{PRMessage: "## Rollout\n\nEnable after review."})
 	assert.Contains(t, body, "## Workflows")
 	assert.True(t, strings.HasSuffix(body, "## Rollout\n\nEnable after review."))
 }
 
 func TestDeployPRMessagePropagation(t *testing.T) {
+	t.Parallel()
+
 	cmd := NewDeployCommand(func(string) error { return nil })
 	require.NoError(t, cmd.Flags().Set("pr-message", "Deployment context."))
 	opts, _, err := parseDeployCommandOptions(cmd, []string{"workflow"}, func(string) error { return nil })
@@ -174,6 +194,8 @@ func TestDeployPRMessagePropagation(t *testing.T) {
 }
 
 func TestDeployPRDescriptionOmitsLocalDirectories(t *testing.T) {
+	t.Parallel()
+
 	local := filepath.Join(t.TempDir(), "private-project", "my-workflow.md")
 	_, body := buildDeployPRMetadata([]string{local, "owner/repo/workflow@v1"}, "target/repo")
 	assert.Contains(t, body, "- `my-workflow.md`")

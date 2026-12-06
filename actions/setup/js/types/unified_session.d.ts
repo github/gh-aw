@@ -1,11 +1,16 @@
 import type {
   AgentExecutionData,
   AssistantRefusalData,
+  ContextCoverageData,
+  ContextInferenceData,
   DetectionResultData,
   EventMetadata,
+  HistoryRetrievalData,
   JsonValue,
   MessageData,
   SessionCount,
+  SessionCompactionEndData,
+  SessionCompactionStartData,
   SessionEvent,
   SessionEventDataMap,
   SessionFileFormatData,
@@ -648,11 +653,18 @@ export interface GraderData {
 
 export interface GraderManifestData {
   version?: JsonValue;
-  graders?: GraderData[];
+  graders?: (GraderData & { research?: { reference: string; section: string; relationship: string } })[];
   customGraders?: string[];
 }
 
+export interface GraderEvidence {
+  mode: "observed";
+  interpretation: "lower-bound" | "sample-statistic";
+  sampleSize: SessionCount;
+}
+
 export interface GraderMeasurementData extends GraderData {
+  evidence?: GraderEvidence;
   implementation?: {
     id?: JsonValue;
     version?: JsonValue;
@@ -871,6 +883,7 @@ export interface ModelSelectionData {
 
 export interface WorkflowInfoData {
   engineId?: JsonValue;
+  systemPromptMode?: "eager" | "lazy";
   /** Compiled Copilot harness; absent means unknown, never inferred from engineId. */
   engineHarness?: "copilot-cli" | "copilot-sdk";
   /** Configured engine version from aw_info.agent_version, not an observed installed version. */
@@ -878,6 +891,8 @@ export interface WorkflowInfoData {
   cliVersion?: JsonValue;
   awfVersion?: JsonValue;
   mcpgVersion?: JsonValue;
+  cacheMemory?: true;
+  subagentModels?: { name: string; model?: string }[];
   model?: JsonValue;
   requestedModel?: JsonValue;
   fallbackModel?: JsonValue;
@@ -994,6 +1009,19 @@ export interface RuntimeContainerData {
   evidenceIntegrity?: "unverified";
 }
 
+export interface McpInventoryData {
+  runId: string;
+  runAttempt: string;
+  servers: {
+    name: string;
+    availability: "available" | "unavailable";
+    version?: string;
+    endpoint?: string;
+    toolListComplete?: boolean;
+    tools?: string[];
+  }[];
+}
+
 export interface SkillInventoryData {
   skills: { name: string; source: string; scope: string; digest: string; purpose?: string }[];
 }
@@ -1048,8 +1076,97 @@ export interface CollectionData {
   absentComponents: string[];
 }
 
+/** @pattern ^p1:[a-f0-9]{64}(?![\s\S]) */
+export type StructuralDiffPathId = string;
+/** @pattern ^s1:[a-f0-9]{64}(?![\s\S]) */
+export type StructuralDiffFingerprint = string;
+export type StructuralDiffOperation = "added" | "deleted" | "modified";
+export type StructuralDiffFeature = "symbols" | "semanticTokens" | "selectionRanges" | "references";
+
+export interface StructuralDiffEdit {
+  op: StructuralDiffOperation;
+  fp: StructuralDiffFingerprint;
+  /** @maxItems 4 @uniqueItems true */
+  ev: StructuralDiffFeature[];
+}
+
+export interface StructuralDiffObservationData {
+  pathId: StructuralDiffPathId;
+  op: StructuralDiffOperation;
+  mode: "structural" | "mixed" | "textual" | "unavailable";
+  fp: StructuralDiffFingerprint | null;
+  /** @maxItems 16 */
+  edits: StructuralDiffEdit[];
+  omitted: SessionCount;
+}
+
+export interface StructuralDiffGroupData {
+  fp: StructuralDiffFingerprint;
+  op: StructuralDiffOperation;
+  /** @minimum 2 @maximum 384 @multipleOf 1 */
+  n: number;
+  /** @minItems 2 @maxItems 64 @uniqueItems true */
+  pathIds: StructuralDiffPathId[];
+}
+
+export interface StructuralDiffFeatureCounts {
+  available: SessionCount;
+  partial: SessionCount;
+  unsupported: SessionCount;
+  missing: SessionCount;
+}
+
+export interface StructuralDiffSummary {
+  inputFiles: SessionCount;
+  structuralFiles: SessionCount;
+  mixedFiles: SessionCount;
+  textualFiles: SessionCount;
+  unavailableFiles: SessionCount;
+  unchangedFiles: SessionCount;
+  skippedFiles: SessionCount;
+  groups: SessionCount;
+  omittedGroups: SessionCount;
+}
+
+export type StructuralDiffCoverageData =
+  | {
+      version: 1;
+      status: "complete" | "partial" | "unavailable";
+      /** Describes the evidence sources, not an attestation of agent edits. */
+      provenance: { source: "agent-worktree-snapshots"; analysis: "isolated-lsp"; attested: false };
+      summary: StructuralDiffSummary;
+      coverage: Record<StructuralDiffFeature, StructuralDiffFeatureCounts>;
+      capture?: { skippedFiles: SessionCount };
+    }
+  | {
+      version: 1;
+      status: "unavailable";
+      reason: "download_unavailable" | "missing_artifact" | "invalid_artifact" | "redacted";
+    };
+
 /** Known essential payloads. Unknown native extensions remain open. */
+export interface SessionCheckpointData {
+  algorithm: "sha256";
+  /** @pattern ^[0-9a-f]{64}$(?![\s\S]) */
+  digest: string;
+  eventCount: SessionCount;
+  version: 1;
+}
+
+/** Opaque native checkpoint observation retained from the Agy transcript. */
+export type AgyCheckpointData = Record<string, JsonValue>;
+
 export interface UnifiedSessionEventDataMap {
+  "session.checkpoint": SessionCheckpointData;
+  "agy.checkpoint": AgyCheckpointData;
+  "sdiff.observation": StructuralDiffObservationData;
+  "sdiff.group": StructuralDiffGroupData;
+  "sdiff.coverage": StructuralDiffCoverageData;
+  "context.coverage": ContextCoverageData;
+  "context.inference": ContextInferenceData;
+  "history.retrieval": HistoryRetrievalData;
+  "session.compaction_start": SessionCompactionStartData;
+  "session.compaction_end": SessionCompactionEndData;
   "durable.restore": DurableRestoreData;
   "durable.session": DurableStartupData;
   "workflow.job_result": WorkflowJobResultData;
@@ -1064,8 +1181,8 @@ export interface UnifiedSessionEventDataMap {
   "skill.context_delivered_ref": { interactionId?: JsonValue; source?: JsonValue; contentId?: JsonValue };
   "session.format": SessionFileFormatData;
   "agent.execution": AgentExecutionData;
-  "session.init": Pick<SessionInitData, "sourceEngine" | "agentVersion" | "provider" | "model" | "sessionId" | "cwd" | "reasoningEffort"> & UnifiedSessionContextData;
-  "session.start": Pick<SessionInitData, "sourceEngine" | "agentVersion" | "provider" | "model" | "sessionId" | "cwd" | "reasoningEffort"> & UnifiedSessionContextData;
+  "session.init": Pick<SessionInitData, "sourceEngine" | "agentVersion" | "provider" | "model" | "sessionId" | "cwd" | "reasoningEffort"> & UnifiedSessionContextData & { availableTools?: string[] };
+  "session.start": Pick<SessionInitData, "sourceEngine" | "agentVersion" | "provider" | "model" | "sessionId" | "cwd" | "reasoningEffort"> & UnifiedSessionContextData & { availableTools?: string[] };
   "session.error": {
     error?: JsonValue;
     message?: JsonValue;
@@ -1125,7 +1242,9 @@ export interface UnifiedSessionEventDataMap {
     /** Observed native usage, not an additive accounting contribution. */
     usageSnapshot?: JsonValue;
   };
-  "tool.execution_start": Pick<ToolExecutionStartData, "toolCallId" | "stepIndex" | "toolName" | "input" | "inputTruncated" | "command" | "mcpServerName"> & Pick<UnifiedMessageData, "messageId" | "model"> & UnifiedSessionContextData;
+  "tool.execution_start": Pick<ToolExecutionStartData, "toolCallId" | "stepIndex" | "toolName" | "input" | "inputTruncated" | "command" | "mcpServerName" | "contextActionKind" | "conversationId"> &
+    Pick<UnifiedMessageData, "messageId" | "model"> &
+    UnifiedSessionContextData;
   "tool.execution_update": Pick<ToolExecutionStartData, "toolCallId" | "stepIndex" | "toolName" | "input" | "mcpServerName"> &
     Pick<UnifiedMessageData, "messageId" | "model"> & {
       output?: JsonValue;
@@ -1163,6 +1282,8 @@ export interface UnifiedSessionEventDataMap {
     | "taskType"
     | "workflowName"
     | "workflowRunId"
+    | "contextActionKind"
+    | "conversationId"
   > &
     Pick<UnifiedMessageData, "messageId" | "model"> &
     UnifiedSessionContextData;
@@ -1180,6 +1301,7 @@ export interface UnifiedSessionEventDataMap {
   "mcp.tool_call": McpObservationData;
   "mcp.event": RuntimeObservationData & { serverName?: JsonValue };
   "mcp.configuration": McpConfigurationData;
+  "mcp.inventory": McpInventoryData;
   "runtime.container": RuntimeContainerData;
   "firewall.http_access": FirewallAccessData;
   "firewall.token_usage": UsageReportData;

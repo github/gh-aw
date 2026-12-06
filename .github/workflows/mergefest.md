@@ -62,6 +62,8 @@ steps:
       EOF
 
 
+features:
+  system-prompt: lazy
 ---
 
 # Mergefest - Merge Main into Pull Request Branch

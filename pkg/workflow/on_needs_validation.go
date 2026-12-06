@@ -2,7 +2,7 @@ package workflow
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -109,7 +109,7 @@ func extractNeedsJobReferencesFromPrompt(promptContent string) []string {
 		seen[jobName] = struct{}{}
 		jobNames = append(jobNames, jobName)
 	}
-	sort.Strings(jobNames)
+	slices.Sort(jobNames)
 	return jobNames
 }
 

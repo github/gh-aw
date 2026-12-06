@@ -613,6 +613,7 @@ test-scripts: build test-workflow-tool-contracts test-agent-local-settings test-
 	node --test scripts/check-npm-1es.test.mjs
 	node --test scripts/release-workflows.test.cjs
 	node --test scripts/maintenance-workflows.test.cjs
+	node --test scripts/branch-gc-observations.test.cjs
 	node --test scripts/auditor-workflow.test.cjs
 	bash scripts/extract-workflow-frontmatter-keys_test.sh
 	bash scripts/check-stale-lock-files_test.sh
@@ -662,7 +663,7 @@ test-all: test test-js test-wasm-golden test-scripts test-guidance
 
 .PHONY: test-cracktro-voice
 test-cracktro-voice:
-	node --test .github/skills/cracktro-voice/voice.test.mjs
+	node --test .github/skills/cracktro/tts/voice.test.mjs .github/skills/cracktro/refresh/repo.test.mjs .github/skills/cracktro/refresh/brand.test.mjs .github/skills/cracktro/scaffold.test.mjs .github/skills/cracktro/synth.test.mjs .github/skills/cracktro/motion.test.mjs .github/skills/cracktro/story/check.test.mjs .github/skills/cracktro/story/rank.test.mjs .github/skills/cracktro/build/visualization.test.mjs .github/skills/cracktro/linkedin/editorial.test.mjs .github/skills/cracktro/brand-grid/brand-grid.test.mjs .github/skills/brand-guidelines-research/registry.test.mjs
 
 .PHONY: test-guidance
 test-guidance: test-cracktro-voice

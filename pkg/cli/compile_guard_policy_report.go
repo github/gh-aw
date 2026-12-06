@@ -3,7 +3,7 @@ package cli
 import (
 	"fmt"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -36,7 +36,7 @@ func hasGuardPolicyFields(github *workflow.GitHubToolConfig) bool {
 	if github == nil {
 		return false
 	}
-	hasRepos := github.AllowedRepos != nil || github.Repos != nil
+	hasRepos := github.AllowedRepos != nil
 	hasMinIntegrity := github.MinIntegrity != ""
 	hasBlockedUsers := len(github.BlockedUsers) > 0 || github.BlockedUsersExpr != ""
 	hasApprovalLabels := len(github.ApprovalLabels) > 0 || github.ApprovalLabelsExpr != ""
@@ -52,7 +52,7 @@ func formatGuardPolicyReposScope(scope workflow.GitHubReposScope) string {
 		return "all (default)"
 	}
 	patterns := append([]string(nil), scope...)
-	sort.Strings(patterns)
+	slices.Sort(patterns)
 	return strings.Join(patterns, ", ")
 }
 
@@ -65,11 +65,6 @@ func buildGuardPolicyDryRunReport(workflowName string, github *workflow.GitHubTo
 		return nil
 	}
 
-	repos := github.AllowedRepos
-	if repos == nil {
-		repos = github.Repos
-	}
-
 	minIntegrity := string(github.MinIntegrity)
 	if minIntegrity == "" {
 		minIntegrity = "none (default)"
@@ -78,7 +73,7 @@ func buildGuardPolicyDryRunReport(workflowName string, github *workflow.GitHubTo
 	return &guardPolicyDryRunReport{
 		Workflow:       workflowName,
 		Lockdown:       github.Lockdown,
-		PermittedRepos: formatGuardPolicyReposScope(repos),
+		PermittedRepos: formatGuardPolicyReposScope(github.AllowedRepos),
 		MinIntegrity:   minIntegrity,
 		BlockedUsers:   github.BlockedUsers,
 		TrustedUsers:   github.TrustedUsers,

@@ -49,6 +49,7 @@ timeout-minutes: 15
 tools:
   cli-proxy: true
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: prompt_patterns_analyzed
