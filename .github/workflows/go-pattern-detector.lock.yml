@@ -343,7 +343,7 @@ jobs:
             const { setupPromptGlobals } = require(process.env.GH_AW_ACTIONS_DIR + '/setup_prompt_globals.cjs');
             setupPromptGlobals(core, context);
             const { main } = require(process.env.GH_AW_ACTIONS_DIR + '/interpolate_prompt.cjs');
-            await main({ authorExpressions: {"github.actor":"GH_AW_GITHUB_ACTOR","github.event.after":"GH_AW_GITHUB_EVENT_AFTER","github.repository":"GH_AW_GITHUB_REPOSITORY"}, systemPromptOptIn: true });
+            await main({ authorExpressions: {"github.actor":"GH_AW_GITHUB_ACTOR","github.event.after":"GH_AW_GITHUB_EVENT_AFTER","github.repository":"GH_AW_GITHUB_REPOSITORY"}, systemPromptOptIn: process.env.GH_AW_SYSTEM_PROMPT_OPT_IN === 'true' });
         env:
           GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions
           GH_AW_ENGINE_ID: claude
@@ -356,12 +356,13 @@ jobs:
           GH_AW_OTLP_LOGS_ENABLED: ""
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          GH_AW_PROMPT_ENV: "[\"GH_AW_ENGINE_ID\",\"GH_AW_GITHUB_ACTOR\",\"GH_AW_GITHUB_EVENT_AFTER\",\"GH_AW_GITHUB_REPOSITORY\",\"GH_AW_PROMPT\",\"GH_AW_SKILL_DIR\",\"GH_AW_SKILL_EXT\",\"GH_AW_SUB_AGENT_DIR\",\"GH_AW_SUB_AGENT_EXT\",\"GH_AW_SYSTEM_PROMPT_MODE\"]"
+          GH_AW_PROMPT_ENV: "[\"GH_AW_ENGINE_ID\",\"GH_AW_GITHUB_ACTOR\",\"GH_AW_GITHUB_EVENT_AFTER\",\"GH_AW_GITHUB_REPOSITORY\",\"GH_AW_PROMPT\",\"GH_AW_SKILL_DIR\",\"GH_AW_SKILL_EXT\",\"GH_AW_SUB_AGENT_DIR\",\"GH_AW_SUB_AGENT_EXT\",\"GH_AW_SYSTEM_PROMPT_MODE\",\"GH_AW_SYSTEM_PROMPT_OPT_IN\"]"
           GH_AW_SKILL_DIR: .claude/skills
           GH_AW_SKILL_EXT: .md
           GH_AW_SUB_AGENT_DIR: .claude/agents
           GH_AW_SUB_AGENT_EXT: .md
           GH_AW_SYSTEM_PROMPT_MODE: ${{ steps.create-system-prompt.outputs.mode }}
+          GH_AW_SYSTEM_PROMPT_OPT_IN: "true"
           OTEL_EXPORTER_OTLP_ENDPOINT: ""
           OTEL_EXPORTER_OTLP_HEADERS: ""
           OTEL_EXPORTER_OTLP_PROTOCOL: ""
