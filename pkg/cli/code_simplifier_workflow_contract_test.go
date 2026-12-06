@@ -26,6 +26,9 @@ func TestCodeSimplifierWorkflowSubAgentModelContract(t *testing.T) {
 	text := string(content)
 	assert.Contains(t, text, "## agent: `scope-filter`", "Workflow should define the scope-filter sub-agent")
 	assert.Contains(t, text, "## agent: `simplification-scout`", "Workflow should define the simplification-scout sub-agent")
-	assert.Contains(t, text, "model: claude-haiku-4.5", "Sub-agents should pin a supported Haiku model")
-	assert.NotContains(t, text, "model: small", "Sub-agents should not use the unresolved 'small' alias")
+	// Pi resolves sub-agent size aliases through GH_AW_PI_MODEL_ALIASES, so the
+	// sub-agents use the portable 'small' alias instead of a pinned model.
+	assert.Contains(t, text, "id: pi", "Workflow should run on the Pi engine, which resolves sub-agent model aliases")
+	assert.Contains(t, text, "model: small", "Sub-agents should use the 'small' size alias")
+	assert.NotContains(t, text, "model: claude-haiku-4.5", "Sub-agents should not pin a specific model")
 }

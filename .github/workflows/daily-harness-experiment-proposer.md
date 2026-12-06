@@ -65,7 +65,7 @@ imports:
   - shared/reporting.md
 
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 
 steps:

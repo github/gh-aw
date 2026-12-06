@@ -65,7 +65,7 @@ evals:
   - id: no-finding-preserves-issues
     question: When no replacement issue is requested, does the agent refrain from requesting closure of existing refactoring issues? Return UNKNOWN when a replacement issue is requested.
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # Semantic Function Refactoring: Read-Only Analysis

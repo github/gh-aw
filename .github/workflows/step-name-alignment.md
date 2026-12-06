@@ -78,20 +78,18 @@ timeout-minutes: 30
 tools:
   edit:
   bash:
-  - rg*
-  - cat*
-  - sed -n*
-  - git diff*
-  - git status*
+  - "rg *"
+  - "cat *"
+  - "sed -n *"
+  - "git diff *"
+  - "git status *"
   - make fmt
   - make recompile
   - make update-wasm-golden
-  - go test ./pkg/workflow*
-  - yq*
+  - "go test ./pkg/workflow *"
+  - "yq *"
   - find .github/workflows -name "*.lock.yml" -type f
-  - cat docs/src/content/docs/reference/glossary.md
-  - cat /tmp/gh-aw/agent/step-alignment-input.json
-  - jq* /tmp/gh-aw/agent/step-alignment-input.json
+  - "jq *"
   - "git log --since=\"24 hours ago\" --oneline --name-only -- \".github/workflows/*.lock.yml\""
   cache-memory: true
   github:
@@ -211,7 +209,7 @@ Read this manifest first and use it as your primary dataset.
 Read it directly with:
 
 ```bash
-cat /tmp/gh-aw/agent/step-alignment-input.json | jq .
+jq . /tmp/gh-aw/agent/step-alignment-input.json
 ```
 
 Do not run exploratory `/tmp` directory scans (`ls`, `find`, `cp`) to discover this file.

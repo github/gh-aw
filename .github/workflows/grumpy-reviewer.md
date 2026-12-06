@@ -36,7 +36,7 @@ evals:
   - id: verdict-matches-blockers
     question: When the review identifies must-fix issues, does the requested unified review use REQUEST_CHANGES? Return UNKNOWN when no must-fix issues are identified.
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 > ⚠️ **Deprecated**: This agent is superseded by the [PR Code Quality Reviewer](pr-code-quality-reviewer.md), which consolidates code quality and nitpick reviews into a single pass. Use `/review` instead of `/grumpy` for new PRs. This agent is kept for backward compatibility but will be removed in a future release.

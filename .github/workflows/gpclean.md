@@ -105,7 +105,7 @@ evals:
     question: Does the agent output show that the objective for experiment tool_verbosity was successfully completed?
 
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 {{#if experiments.tool_verbosity == 'minimal_toolset' }}

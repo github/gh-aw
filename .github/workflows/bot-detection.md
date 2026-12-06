@@ -848,7 +848,7 @@ evals:
     question: Was the triage issue updated with findings, or was noop correctly used when no suspicious activity was detected?
 
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # Bot Detection

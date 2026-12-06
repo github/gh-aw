@@ -6,7 +6,6 @@ on:
   workflow_dispatch: null
 max-daily-ai-credits: 10000
 permissions:
-  copilot-requests: write
   contents: read
   issues: read
   pull-requests: read
@@ -43,15 +42,14 @@ description: Self-healing companion to the Daily Documentation Updater that dete
 emoji: 📝
 model: "${{ needs.activation.outputs.model_size }}"
 engine:
-  id: pi
-  model-provider: github
+  id: claude
 name: Daily Documentation Healer
 strict: true
 experiments:
   model_size:
-    variants: [router/balanced, router/economy]
-    description: "Tests whether the economy routing level detects and corrects documentation gaps with equivalent quality at lower token cost versus the balanced level."
-    hypothesis: "H0: no change in issue/PR creation rate or run success rate. H1: router/economy reduces AI credit usage >=30% with equivalent run success rate (>=0.90)."
+    variants: [claude-sonnet-5, claude-haiku-4.5]
+    description: "Tests whether Claude Haiku detects and corrects documentation gaps with equivalent quality at lower token cost versus Claude Sonnet."
+    hypothesis: "H0: no change in issue/PR creation rate or run success rate. H1: Claude Haiku reduces AI credit usage >=30% with equivalent run success rate (>=0.90)."
     metric: ai_credits_total
     secondary_metrics: [run_success_rate, run_duration_ms]
     guardrail_metrics:
@@ -61,9 +59,9 @@ experiments:
         threshold: "<=0.10"
     min_samples: 20
     continual:
-      seed: daily-doc-healer-model-size-v2
+      seed: daily-doc-healer-model-size-v1
       ramp: [10, 25, 50]
-    start_date: "2026-12-06"
+    start_date: "2026-06-04"
 timeout-minutes: 45
 tools:
   bash:

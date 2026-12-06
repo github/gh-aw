@@ -69,7 +69,7 @@ safe-outputs:
     retention-days: 14
   noop:
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 evals:
   - id: genuine-violation-not-control

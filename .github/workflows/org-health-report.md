@@ -55,7 +55,7 @@ imports:
 
   - shared/otlp.md
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # Organization Health Report

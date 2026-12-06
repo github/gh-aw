@@ -83,7 +83,7 @@ evals:
   - id: pr_created_or_noop
     question: Was a PR created with new test workflows and compilation tests for missing safe-output types, or was noop used when coverage was complete?
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 ---
 

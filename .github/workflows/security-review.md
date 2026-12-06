@@ -50,7 +50,7 @@ engine:
   model-provider: github
 model: router/robust
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # Security Review Agent 🔒

@@ -85,7 +85,7 @@ evals:
   - id: pull_requests_created_or_noop
     question: Were validated pull requests created to correct tool descriptions or workflow prompts, or was noop used when no actionable errors were found?
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 ---
 

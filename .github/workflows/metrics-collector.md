@@ -223,7 +223,7 @@ safe-outputs:
   noop:
 
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 {{#runtime-import? .github/shared-instructions.md}}

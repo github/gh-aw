@@ -72,7 +72,7 @@ pre-agent-steps:
       echo "Metrics loaded: $(jq 'length' /tmp/gh-aw/agent/failing-workflows.json) failing workflows (<80% success)"
 
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 {{#runtime-import? .github/shared-instructions.md}}

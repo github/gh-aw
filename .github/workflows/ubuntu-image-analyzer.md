@@ -48,7 +48,7 @@ tools:
     - actions
 tracker-id: ubuntu-image-analyzer
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 # Ubuntu Actions Image Analyzer
 

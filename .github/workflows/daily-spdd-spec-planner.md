@@ -87,7 +87,7 @@ evals:
   - id: prioritized_plan_reported
     question: Did the agent report a prioritized plan with actionable specification work items?
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 ---
 

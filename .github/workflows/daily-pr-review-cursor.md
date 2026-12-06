@@ -56,7 +56,7 @@ imports:
     with:
       preset: feature_spec
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 evals:
   - id: accurate-review-coverage

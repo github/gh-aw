@@ -52,7 +52,7 @@ evals:
   - id: evidence-cited
     question: Does the agent output cite specific repository characteristics or existing workflows as evidence supporting its recommendations?
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # Repository Audit & Agentic Workflow Opportunity Analyzer

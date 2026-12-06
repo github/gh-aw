@@ -48,7 +48,7 @@ imports:
 tools:
   cli-proxy: true
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 sandbox:
   agent:

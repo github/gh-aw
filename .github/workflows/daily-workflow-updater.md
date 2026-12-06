@@ -62,7 +62,7 @@ evals:
   - id: update_pr_created_or_noop
     question: Did the agent create a pull request for required updates, or report that no changes were needed?
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 ---
 

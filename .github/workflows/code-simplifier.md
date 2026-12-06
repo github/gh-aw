@@ -155,7 +155,7 @@ evals:
     question: Was a pull request created with simplifications, or was noop used when no improvements were needed?
 
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # Code Simplifier Agent

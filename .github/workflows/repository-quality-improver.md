@@ -90,7 +90,7 @@ steps:
 
 
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # Repository Quality Improvement Agent

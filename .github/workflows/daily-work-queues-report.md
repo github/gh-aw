@@ -38,7 +38,7 @@ evals:
   - id: snapshot-not-history
     question: When native queue activity is reported, are claimed 24-hour state changes supported by historical evidence rather than inferred from the activation snapshot alone? Return UNKNOWN when no native activity claim is made.
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # Daily Work Queues Report

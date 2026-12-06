@@ -179,7 +179,7 @@ evals:
     question: Does the agent output show that the objective for experiment caveman_mode was successfully completed?
 
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 ---
 

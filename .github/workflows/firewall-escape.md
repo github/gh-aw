@@ -94,7 +94,7 @@ jobs:
               labels: ['bug', 'firewall', 'automated', 'backlog:security']
             });
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # The Great Escapi

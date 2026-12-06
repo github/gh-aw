@@ -62,7 +62,7 @@ steps:
 timeout-minutes: 15
 strict: true
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # Daily Discussion Report Dispatcher

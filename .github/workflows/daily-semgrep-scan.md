@@ -59,7 +59,7 @@ evals:
     question: Does the findings report match the writing style expected for the assigned semgrep_output_format variant (e.g., short active-voice sentences with one fact per sentence when the variant is "ste")?
 
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 engine:
   id: pi

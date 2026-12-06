@@ -146,7 +146,7 @@ evals:
   - id: actionable-findings
     question: Does the agent output include actionable recommendations rather than only generic observations?
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 ---
 

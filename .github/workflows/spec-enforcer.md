@@ -62,7 +62,7 @@ evals:
   - id: pr_created_or_noop
     question: Was a pull request created with new or updated test suites, or was noop used when no packages required test generation?
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # Package Specification Enforcer

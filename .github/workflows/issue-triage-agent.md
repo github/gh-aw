@@ -62,7 +62,7 @@ evals:
   - id: allowed_labels_only
     question: Does the agent output show that only labels from the allowed set were applied to issues?
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # Issue Triage Agent

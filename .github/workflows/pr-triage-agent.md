@@ -67,7 +67,7 @@ evals:
   - id: report-produced
     question: Does the agent output include a triage report summarizing the PRs processed?
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # PR Triage Agent

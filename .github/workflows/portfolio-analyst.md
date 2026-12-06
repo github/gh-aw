@@ -47,7 +47,7 @@ imports:
   - shared/trends.md
   - shared/reporting.md
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # Workflow Portfolio Analyst

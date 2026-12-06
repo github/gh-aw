@@ -35,7 +35,7 @@ imports:
 
   - shared/otlp.md
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # Lockfile Statistics Analysis Agent

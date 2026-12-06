@@ -40,7 +40,7 @@ imports:
   - shared/otlp.md
   - shared/graders.md
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 evals:
   - id: api_usage_collected

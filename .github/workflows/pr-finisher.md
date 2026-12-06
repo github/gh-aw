@@ -134,7 +134,7 @@ evals:
   - id: validated-pr-push
     question: Were code changes locally validated and submitted only to the selected existing PR branch, excluding workflow YAML, without merging or triggering CI?
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # PR Finisher

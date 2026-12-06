@@ -66,7 +66,7 @@ pre-agent-steps:
         core.info(`Code scanning cluster: ${selection.alerts.length} alert(s) to fix, ${selection.covered_alerts.length} covered by open pull requests`);
 timeout-minutes: 50
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 evals:
   - id: alerts_analyzed

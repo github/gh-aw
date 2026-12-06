@@ -180,7 +180,7 @@ evals:
   - id: simulator_findings_reported
     question: Did the agent report the simulator results and any systematic safe-output issues it found?
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 ---
 

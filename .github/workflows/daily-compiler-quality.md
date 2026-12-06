@@ -184,14 +184,9 @@ Organize analysis state in `/tmp/gh-aw/cache-memory/`:
 
 ### Initialize or Load Cache
 
-1. **Check if cache exists**:
+1. **Ensure the cache directory exists** (idempotent; safe when the cache is already populated):
    ```bash
-   if [ -d /tmp/gh-aw/cache-memory/compiler-quality ]; then
-     echo "Cache exists, loading previous state"
-   else
-     echo "Initializing new cache"
-     mkdir -p /tmp/gh-aw/cache-memory/compiler-quality/analyses
-   fi
+   mkdir -p /tmp/gh-aw/cache-memory/compiler-quality/analyses
    ```
 
 2. **Load file hashes** from `file-hashes.json`:
@@ -279,15 +274,10 @@ Look for: error wrapping (fmt.Errorf with %w), validation checks, error returns.
 - **Dependencies**: Are dependencies minimized and clear?
 - **Documentation**: Are exported functions documented?
 
-**Analysis**:
+**Analysis** (literal paths only; the Bash allowlist rejects `$(...)`, variables, and redirection):
 ```bash
-# Check for test file
-test_file="pkg/workflow/$(basename "$file" .go)_test.go"
-if [ -f "$test_file" ]; then
-  test_loc=$(wc -l < "$test_file")
-  source_loc=$(wc -l < "$file")
-  ratio=$(echo "scale=2; $test_loc / $source_loc" | bc)
-fi
+# Count source and test lines in one call, then compute the ratio yourself
+wc -l pkg/workflow/compiler.go pkg/workflow/compiler_test.go
 ```
 
 #### 5. Code Patterns & Best Practices (15 points)
@@ -366,19 +356,11 @@ For each analyzed file, document:
 
 ### Save Analysis to Cache
 
-```bash
-# Save individual file analysis
-cat > /tmp/gh-aw/cache-memory/compiler-quality/analyses/compiler_orchestrator.go.json <<EOF
-{...analysis JSON...}
-EOF
+The Bash allowlist rejects shell redirection (`>`, `>>`), heredocs (`<<`), and subshells, so never write cache files with Bash. Use the native file-writing tool (`write`, or `edit` for in-place changes) instead:
 
-# Update file hash
-jq '.["compiler_orchestrator.go"] = "abc123..."' \
-  /tmp/gh-aw/cache-memory/compiler-quality/file-hashes.json \
-  > /tmp/gh-aw/cache-memory/compiler-quality/file-hashes.json.tmp
-mv /tmp/gh-aw/cache-memory/compiler-quality/file-hashes.json.tmp \
-  /tmp/gh-aw/cache-memory/compiler-quality/file-hashes.json
-```
+1. **Save each file analysis**: write the complete analysis JSON to `/tmp/gh-aw/cache-memory/compiler-quality/analyses/<file>.go.json` (for example `compiler_orchestrator.go.json`).
+2. **Update file hashes**: read the current map with `jq . /tmp/gh-aw/cache-memory/compiler-quality/file-hashes.json` (skip when the file does not exist yet), merge the new `"<file>.go": "<git hash>"` entries, then write the whole updated JSON object back to `/tmp/gh-aw/cache-memory/compiler-quality/file-hashes.json`.
+3. **Update rotation state and index**: write `rotation.json` and `analysis-index.json` the same way.
 
 ## Phase 4: Historical Trend Analysis
 

@@ -71,7 +71,7 @@ experiments:
       issue: 33280
     issue: 33280
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 evals:
   - id: performance_analyzed

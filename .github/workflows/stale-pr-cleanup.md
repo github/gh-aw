@@ -48,7 +48,7 @@ evals:
   - id: actions-taken-or-noop
     question: Were the appropriate stale PR comments, labels, and closures applied when needed, or was noop used correctly when no action was required?
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # Stale PR Cleanup Agent 🧹

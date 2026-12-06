@@ -57,7 +57,7 @@ imports:
   - shared/pr-safe-output-defaults.md
   - shared/reporting.md
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # EvoSkill Evolver

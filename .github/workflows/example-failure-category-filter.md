@@ -19,12 +19,15 @@ safe-outputs:
   create-issue:
 imports:
   - shared/reporting.md
+permissions:
+  contents: read
+  copilot-requests: write
 engine:
   id: pi
   model-provider: github
 model: router/balanced
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # Example: Failure Category Filtering

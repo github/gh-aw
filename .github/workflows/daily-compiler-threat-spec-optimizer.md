@@ -74,7 +74,7 @@ tools:
     - code_security
 tracker-id: daily-compiler-threat-spec-optimizer
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 evals:
   - id: threat_coverage_analyzed

@@ -126,7 +126,7 @@ safe-outputs:
   noop:
 
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 evals:
   - id: correct-catalog-selection

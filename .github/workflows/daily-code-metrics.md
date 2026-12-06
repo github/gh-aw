@@ -89,7 +89,7 @@ pre-agent-steps:
       SPECS
       fi
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 evals:
   - id: metrics_collected

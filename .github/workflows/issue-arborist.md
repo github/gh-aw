@@ -110,7 +110,7 @@ evals:
   - id: sub_issues_linked_or_noop
     question: Were related issues linked as sub-issues, or was noop used when no linkable relationships were found?
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 {{#if experiments.prompt_style == 'detailed'}}

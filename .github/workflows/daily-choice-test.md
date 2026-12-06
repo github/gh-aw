@@ -78,7 +78,7 @@ safe-outputs:
 imports:
   - shared/otlp.md
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 ---
 

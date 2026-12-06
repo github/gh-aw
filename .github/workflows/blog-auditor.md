@@ -51,7 +51,7 @@ tools:
     - "mktemp *"
     - "cat *"
     - "gh aw compile *"
-    - "find * -maxdepth 1"
+    - "find *"
     - "rm *"
     - "test *"
 timeout-minutes: 10
@@ -64,7 +64,7 @@ imports:
   - shared/otlp.md
   - shared/graders.md
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 evals:
   - id: audit-completed
@@ -154,19 +154,18 @@ Extract code snippets from the blog page and validate them against the latest ag
    - Filter to only workflow-related snippets (those containing frontmatter with `---` markers AND at least one of these workflow fields: `on:`, `engine:`, `tools:`, `permissions:`, `safe-outputs:`)
    - Valid workflow snippets must have both YAML frontmatter structure and workflow-specific configuration
 
-2. **Create Temporary Directory**: Use bash with `mktemp` to create a secure temporary directory
+2. **Create Temporary Directory**: Use bash with `mktemp` to create a secure temporary directory, and note the printed path (for example `/tmp/tmp.AbC123`). The Bash allowlist rejects variables, `$(...)`, and redirection, so reuse the literal path in later commands.
    ```bash
-   TEMP_DIR="$(mktemp -d)"
+   mktemp -d
    ```
 
-3. **Write Snippets to Files**: For each extracted code snippet, write it to a temporary file
-   - Use bash `echo` to write the snippet content to a file
+3. **Write Snippets to Files**: For each extracted code snippet, write it to a file in that directory
+   - Use the native file-writing tool (`write`) to save the snippet content; do not use `echo` with redirection
    - Name files sequentially: `snippet-1.md`, `snippet-2.md`, etc.
-   - Store the temporary directory path in a variable for cleanup
 
-4. **Validate All Snippets**: Use the `agentic-workflows` MCP `compile` tool (preferred; the `gh aw` CLI may be unavailable in the sandbox) to validate the snippets. If the shell supports it, `gh aw compile` with the `--dir` flag validates all snippets at once
+4. **Validate All Snippets**: Use the `agentic-workflows` MCP `compile` tool (preferred; the `gh aw` CLI may be unavailable in the sandbox) to validate the snippets. If the shell supports it, `gh aw compile` with the `--dir` flag validates all snippets at once (replace the path with the one `mktemp -d` printed)
    ```bash
-   gh aw compile --no-emit --validate --dir "$TEMP_DIR"
+   gh aw compile --no-emit --validate --dir /tmp/tmp.AbC123
    ```
    - The `--dir` flag specifies the temporary directory containing snippet files
    - The `--no-emit` flag validates without generating lock files
@@ -178,11 +177,9 @@ Extract code snippets from the blog page and validate them against the latest ag
    - Count snippets with validation errors
    - Store error messages for reporting
 
-6. **Cleanup**: Remove temporary files after validation, with safety checks
+6. **Cleanup**: Remove the temporary directory after validation, using the exact literal path `mktemp -d` printed (never an empty or broad path)
    ```bash
-   if [ -n "$TEMP_DIR" ] && [ -d "$TEMP_DIR" ]; then
-     rm -rf "$TEMP_DIR"
-   fi
+   rm -rf /tmp/tmp.AbC123
    ```
 
 ### Phase 4: Generate Timestamp

@@ -16,7 +16,7 @@ permissions:
   issues: read
 
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 
 strict: true
@@ -26,14 +26,14 @@ tools:
     toolsets: [default]
   cli-proxy: true
   bash:
-    - "git diff*"
-    - "git log*"
-    - "cat*"
-    - "ls*"
-    - "wc*"
-    - "split*"
-    - "head*"
-    - "tail*"
+    - "git diff *"
+    - "git log *"
+    - "cat *"
+    - "ls *"
+    - "wc *"
+    - "split *"
+    - "head *"
+    - "tail *"
 steps:
   - name: Fetch and chunk PR diff
     env:
@@ -96,8 +96,7 @@ Write in a clear, considered tone. Be accurate, concise, and machine-friendly. A
 ### Step 1 — Check for meaningful changes
 
 ```bash
-cat /tmp/gh-aw/agent/diff-stat.txt /tmp/gh-aw/agent/commits.txt \
-    /tmp/gh-aw/agent/chunk-count.txt /tmp/gh-aw/agent/chunk-manifest.txt
+cat /tmp/gh-aw/agent/diff-stat.txt /tmp/gh-aw/agent/commits.txt /tmp/gh-aw/agent/chunk-count.txt /tmp/gh-aw/agent/chunk-manifest.txt
 ```
 
 If `diff-stat.txt` is empty (no non-generated files changed), call `noop` with reason "No non-generated changes found" and stop.

@@ -104,7 +104,7 @@ evals:
   - id: refinements_reported
     question: Did the agent report actionable ESLint rule refinements or explain why no refinement was needed?
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # ESLint Refiner
