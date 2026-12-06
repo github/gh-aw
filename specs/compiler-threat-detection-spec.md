@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Actions Compiler Threat Detection Specification
 
-**Version**: 1.0.129
+**Version**: 1.0.130
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -32,7 +32,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 | Versions | Minimum gh-aw |
 |---|---:|
-| `1.0.60`–`1.0.129` | Unreleased |
+| `1.0.60`–`1.0.130` | Unreleased |
 | `1.0.44`–`1.0.59` | Unreleased |
 | `1.0.40`–`1.0.43` | `v0.87.9` |
 | `1.0.39` | `v0.87.9` |
@@ -63,7 +63,7 @@ The following implementation snapshot complements the detailed mapping in Sectio
 | Fork admission and checkout expansion | `pkg/workflow/filters.go`, `pkg/workflow/checkout_manager.go` | `pkg/workflow/filters_forks_test.go`, `pkg/workflow/checkout_multi_test.go` | 2026-11-04 |
 | CTR-032 publisher provenance | `pkg/workflow/compiler_safe_outputs_steps.go`, `actions/setup/js/execution_provenance.cjs` | `pkg/workflow/safe_outputs_job_identity_test.go`, `actions/setup/js/execution_provenance.test.cjs` | 2026-11-04 |
 | Compile-time engine release cooldown | `pkg/workflow/engine_release_cooldown.go`, `pkg/workflow/engine_installation_packages.go` | `pkg/workflow/engine_release_cooldown_test.go` | 2026-11-23 |
-| CTR-040 no-follow host copies and safe-output staging | `actions/setup/sh/safe_copy_lib.sh`, `actions/setup/sh/safe_copy.sh`, `actions/setup/js/durable_session.cjs`, `actions/setup/js/staging_conflicts.cjs` | `pkg/workflow/safe_copy_script_test.go`, `pkg/workflow/copilot_session_copy_test.go`, `actions/setup/js/durable_session.test.cjs`, `actions/setup/js/upload_artifact.test.cjs` | 2026-12-04 |
+| CTR-040 no-follow host copies and safe-output staging | `actions/setup/sh/safe_copy_lib.sh`, `actions/setup/sh/safe_copy.sh`, `actions/setup/js/durable_session.cjs`, `actions/setup/js/durable_files.cjs`, `actions/setup/js/staging_conflicts.cjs` | `pkg/workflow/safe_copy_script_test.go`, `pkg/workflow/copilot_session_copy_test.go`, `actions/setup/js/durable_session.test.cjs`, `actions/setup/js/durable_files.test.cjs`, `actions/setup/js/upload_artifact.test.cjs` | 2026-12-06 |
 
 ## 3. Threat Model Overview
 
@@ -1115,7 +1115,7 @@ This is an existing-behavior mapping. The writer's `contents: write` is a delibe
 | Safe-output artifact staging copies | `actions/setup/js/staging_conflicts.cjs`, used by `upload_artifact.cjs` and `safe_outputs_handlers.cjs` | `actions/setup/js/upload_artifact.test.cjs` and `actions/setup/js/safe_outputs_handlers.test.cjs`: bounded reads, source swaps, exclusive publication, and Linux-only fail-closed behavior |
 | Detection firewall logs, audit, and harness retry | `pkg/workflow/threat_detection_steps.go` | `TestBuildCopyDetectionFirewallLogsStep` in `pkg/workflow/threat_detection_firewall_test.go` |
 | Gemini client error reports | `pkg/workflow/gemini_engine.go` | `TestGeminiEngine` in `pkg/workflow/gemini_engine_test.go` |
-| Durable Copilot session capture and trim | `actions/setup/js/durable_session.cjs`: `findSymlinkBelow`, `trustedRoot`, `copyRegularTree`, `displayPath` | `actions/setup/js/durable_session.test.cjs`: planted leaf/parent links during trim (relative link location in the error), symlinked durable directory, skipped source links (summary without host paths) |
+| Durable Copilot session capture and trim | `actions/setup/js/durable_session.cjs`: `findSymlinkBelow`, `trustedRoot`, `copyRegularTree`, `displayPath`; `actions/setup/js/durable_files.cjs`: `noSymlinks(file, root)` checks the root itself and performs separator-aware ancestor traversal | `actions/setup/js/durable_session.test.cjs`: planted leaf/parent links during trim (relative link location in the error), symlinked durable directory, skipped source links (summary without host paths); `actions/setup/js/durable_files.test.cjs`: symlinked-root regression |
 | Bounded formal model | [`specs/workflow-security/HostArtifactCopy.tla`](workflow-security/HostArtifactCopy.tla): planted leaf, parent, and source links; fail-closed refusal; `actions`-excluding consolidation; trusted module load; diagnostics | `specs/workflow-security/check.py` `check_host_artifact_copy`: exhaustive secure baseline, nine single-guard negative controls that each violate exactly their named invariant, and four reachability witnesses |
 
 These are local filesystem regressions with fake targets and a bounded abstract model. They do not prove AWF mount layout, runner `HOME` sharing, that the implementation refines the model, or the behavior of any particular model.

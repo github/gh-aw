@@ -1953,6 +1953,7 @@
       "type": "object",
       "properties": {
         "engineId": { "$ref": "#/definitions/JsonValue" },
+        "systemPromptMode": { "type": "string", "enum": ["eager", "lazy"] },
         "engineHarness": { "type": "string", "enum": ["copilot-cli", "copilot-sdk"], "description": "Compiled Copilot harness; absent means unknown, never inferred from engineId." },
         "agentVersion": { "$ref": "#/definitions/JsonValue", "description": "Configured engine version from aw_info.agent_version, not an observed installed version." },
         "cliVersion": { "$ref": "#/definitions/JsonValue" },

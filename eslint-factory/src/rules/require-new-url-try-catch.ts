@@ -1,4 +1,4 @@
-import { AST_NODE_TYPES, ESLintUtils, TSESTree } from "@typescript-eslint/utils";
+import { AST_NODE_TYPES, ASTUtils, ESLintUtils, TSESTree } from "@typescript-eslint/utils";
 import { buildTryCatchSuggestion, SAFE_WRAPPABLE_STATEMENT_TYPES } from "./try-catch-rule-utils";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
@@ -39,6 +39,53 @@ export const requireNewUrlTryCatchRule = createRule({
         scope = scope.upper;
       }
       return false;
+    }
+
+    function isUrlModule(value: unknown): boolean {
+      return value === "url" || value === "node:url";
+    }
+
+    function isUrlProperty(node: TSESTree.Node, computed: boolean): boolean {
+      return (!computed && node.type === AST_NODE_TYPES.Identifier && node.name === "URL") || (node.type === AST_NODE_TYPES.Literal && node.value === "URL");
+    }
+
+    function resolveUrlBinding(node: TSESTree.Node, seen = new Set<TSESTree.Node>()): "module" | "constructor" | null {
+      if (node.type === AST_NODE_TYPES.CallExpression && node.callee.type === AST_NODE_TYPES.Identifier && node.callee.name === "require" && node.arguments.length === 1) {
+        const binding = ASTUtils.findVariable(sourceCode.getScope(node.callee), node.callee);
+        const references = binding ? binding.references : sourceCode.getScope(sourceCode.ast).through.filter(ref => ref.identifier.name === "require");
+        return !binding?.defs.length && !references.some(ref => ref.isWrite()) && node.arguments[0].type === AST_NODE_TYPES.Literal && isUrlModule(node.arguments[0].value) ? "module" : null;
+      }
+      if (node.type === AST_NODE_TYPES.MemberExpression && isUrlProperty(node.property, node.computed)) {
+        if (node.object.type === AST_NODE_TYPES.Identifier && ["globalThis", "global", "window"].includes(node.object.name) && !hasLocalBinding(node.object, node.object.name)) return "constructor";
+        return resolveUrlBinding(node.object, seen) === "module" ? "constructor" : null;
+      }
+      if (node.type !== AST_NODE_TYPES.Identifier) return null;
+
+      const variable = ASTUtils.findVariable(sourceCode.getScope(node), node);
+      if (!variable?.defs.length) return node.name === "URL" ? "constructor" : null;
+      if (variable.defs.length !== 1 || variable.references.some(ref => ref.isWrite() && !ref.init)) return null;
+      const def = variable.defs[0];
+      if (seen.has(def.node)) return null;
+      seen.add(def.node);
+      if (def.type === "ImportBinding" && def.parent.type === AST_NODE_TYPES.ImportDeclaration && isUrlModule(def.parent.source.value)) {
+        if (def.node.type === AST_NODE_TYPES.ImportNamespaceSpecifier || def.node.type === AST_NODE_TYPES.ImportDefaultSpecifier) return "module";
+        if (def.node.type === AST_NODE_TYPES.ImportSpecifier) {
+          const imported = def.node.imported.type === AST_NODE_TYPES.Identifier ? def.node.imported.name : def.node.imported.value;
+          return imported === "URL" ? "constructor" : imported === "default" ? "module" : null;
+        }
+      }
+      if (def.type !== "Variable") return null;
+      const init = def.node.init;
+      if (!init) return null;
+      if (def.node.id.type === AST_NODE_TYPES.Identifier) return resolveUrlBinding(init, seen);
+      if (def.node.id.type !== AST_NODE_TYPES.ObjectPattern || resolveUrlBinding(init, seen) !== "module") return null;
+      return def.node.id.properties.some(property => {
+        if (property.type !== AST_NODE_TYPES.Property || !isUrlProperty(property.key, property.computed)) return false;
+        const value = property.value.type === AST_NODE_TYPES.AssignmentPattern ? property.value.left : property.value;
+        return value.type === AST_NODE_TYPES.Identifier && value.name === node.name;
+      })
+        ? "constructor"
+        : null;
     }
 
     function isInsideTryBlock(node: TSESTree.Node): boolean {
@@ -134,7 +181,6 @@ export const requireNewUrlTryCatchRule = createRule({
 
     /** Returns true when an argument is a runtime-dynamic expression (not a compile-time constant). */
     function isDynamicArg(arg: TSESTree.CallExpressionArgument): boolean {
-      if (arg.type === "SpreadElement") return false;
       return !isStaticStringExpression(arg);
     }
 
@@ -155,10 +201,7 @@ export const requireNewUrlTryCatchRule = createRule({
 
     return {
       NewExpression(node) {
-        // Only flag `new URL(...)` — the global URL constructor.
-        if (node.callee.type !== AST_NODE_TYPES.Identifier || node.callee.name !== "URL") return;
-        // Skip when URL is shadowed by a local binding (e.g. a parameter or import named URL).
-        if (hasLocalBinding(node, "URL")) return;
+        if (resolveUrlBinding(node.callee) !== "constructor") return;
 
         const firstArg = node.arguments[0];
         const secondArg = node.arguments[1];

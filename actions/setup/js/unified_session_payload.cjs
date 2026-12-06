@@ -595,6 +595,7 @@ const EVENT_FIELDS = {
   },
   "workflow.info": {
     dryRun: ["dryRun", "dry_run"],
+    systemPromptMode: ["systemPromptMode", "system_prompt_mode"],
     engineId: ["engineId", "engine_id", "engine"],
     engineHarness: ["engineHarness", "engine_harness"],
     agentVersion: ["agentVersion", "agent_version"],
@@ -1006,6 +1007,7 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     }
   }
   if (event.type === "workflow.info") {
+    if (data.systemPromptMode !== "eager" && data.systemPromptMode !== "lazy") delete data.systemPromptMode;
     if (source.cache_memory === true || source.cacheMemory === true) data.cacheMemory = true;
     const peers = source.sub_agent_models ?? source.subagentModels;
     if (Array.isArray(peers)) {

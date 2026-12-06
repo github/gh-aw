@@ -248,6 +248,13 @@ describe("writeInlineSkills", () => {
     }
   });
 
+  it("allows the AW namespace for legacy workflows and reserves it for opted-in workflows", () => {
+    const content = "Main.\n\n" + skillMarker("aw-xpia") + "\nLegacy skill.";
+    expect(() => writeInlineSkills(content, tmpDir, tmpDir, "copilot", undefined, true)).toThrow("reserved for AW");
+    expect(writeInlineSkills(content, tmpDir)).toBe("Main.");
+    expect(fs.readFileSync(path.join(tmpDir, ".github/skills/aw-xpia/SKILL.md"), "utf8")).toContain("Legacy skill.");
+  });
+
   it("returns original content unchanged when no markers present", () => {
     const content = "# Workflow\n\nNo skills here.";
     const result = writeInlineSkills(content, tmpDir);
@@ -268,6 +275,12 @@ describe("writeInlineSkills", () => {
     const written = fs.readFileSync(skillPath, "utf8");
     expect(written).toContain("You are a helper.");
     expect(written).not.toContain("description");
+  });
+
+  it("writes an aw-prefixed inline skill when the system prompt feature is omitted", () => {
+    const content = ["Main.", "", skillMarker("aw-report"), "Report."].join("\n");
+    expect(writeInlineSkills(content, tmpDir)).toBe("Main.");
+    expect(fs.readFileSync(path.join(tmpDir, ".github", "skills", "aw-report", "SKILL.md"), "utf8")).toBe("Report.\n");
   });
 
   it("writes Codex skills as discoverable SKILL.md files", () => {

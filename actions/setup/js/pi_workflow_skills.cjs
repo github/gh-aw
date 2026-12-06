@@ -10,6 +10,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { nativeSkillPaths } = require("./system_prompt_skills.cjs");
 
 // Written by activation next to the extracted skills; listed in extraction order.
 const INLINE_SKILL_MANIFEST = ".gh-aw-inline-skills.json";
@@ -75,6 +76,8 @@ function writeWorkflowSkillArgs(agentDir, paths) {
  * @returns {string[]}
  */
 function readWorkflowSkillArgs(agentDir = process.env.PI_CODING_AGENT_DIR || "/tmp/gh-aw/pi-agent-dir") {
+  // Do not read model-writable registration data for AW-owned skills.
+  if (process.env.GH_AW_SYSTEM_PROMPT_MODE === "lazy") return skillArgs(nativeSkillPaths(process.env));
   let raw;
   try {
     raw = fs.readFileSync(path.join(agentDir, WORKFLOW_SKILL_ARGS_FILE), "utf8");

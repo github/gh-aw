@@ -45,12 +45,16 @@ func TestSkillCommand(t *testing.T) {
 }
 
 func TestShippedMarkdownTemplatesAvoidParentRelativeLinks(t *testing.T) {
+	t.Parallel()
+
 	paths, err := filepath.Glob("data/*.md")
 	require.NoError(t, err)
 	require.NotEmpty(t, paths)
 
 	for _, path := range paths {
 		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+
 			content, err := os.ReadFile(path)
 			require.NoError(t, err)
 			require.NotRegexp(t, `(?m)(\]\(\s*<?|^\s*\[[^\]]+\]:\s*<?)(\./)?\.\./`, string(content),
@@ -60,6 +64,8 @@ func TestShippedMarkdownTemplatesAvoidParentRelativeLinks(t *testing.T) {
 }
 
 func TestSkillCommandRejectsArguments(t *testing.T) {
+	t.Parallel()
+
 	var output bytes.Buffer
 	cmd := newSkillCommand(&output)
 	cmd.SetErr(io.Discard)
@@ -69,6 +75,8 @@ func TestSkillCommandRejectsArguments(t *testing.T) {
 }
 
 func TestSkillCommandWriteError(t *testing.T) {
+	t.Parallel()
+
 	cmd := newSkillCommand(skillCommandErrorWriter{})
 	cmd.SetErr(io.Discard)
 	cmd.SetArgs(nil)

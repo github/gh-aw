@@ -109,6 +109,21 @@ func TestGenerateInterpolationAndTemplateStep_WithPreservedDefinitions(t *testin
 	}
 }
 
+func TestGenerateInterpolationAndTemplateStep_SystemPromptOptIn(t *testing.T) {
+	compiler := &Compiler{}
+	data := &WorkflowData{ParsedTools: NewTools(map[string]any{})}
+	var yaml strings.Builder
+	compiler.generateInterpolationAndTemplateStep(&yaml, nil, data, true)
+	assert.Contains(t, yaml.String(), "await main();")
+	assert.NotContains(t, yaml.String(), "GH_AW_SYSTEM_PROMPT_MODE")
+
+	data.Features = map[string]any{systemPromptFeature: "eager"}
+	yaml.Reset()
+	compiler.generateInterpolationAndTemplateStep(&yaml, nil, data, false)
+	assert.Contains(t, yaml.String(), "await main({ systemPromptOptIn: true });")
+	assert.Contains(t, yaml.String(), "steps.create-system-prompt.outputs.mode")
+}
+
 // TestGenerateInterpolationAndTemplateStep_WithRuntimeImport ensures the interpolation step
 // is emitted whenever the compiled prompt contains a {{#runtime-import}} macro, even when
 // the markdown body has no expressions, no {{#if}} patterns, and github is disabled.

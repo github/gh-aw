@@ -18,7 +18,7 @@ describe("require-realpathsync-try-catch", () => {
     });
   });
 
-  it("flags CommonJS calls and offers an autofix", () => {
+  it("flags CommonJS calls and suggests rethrowing with the original cause", () => {
     cjsRuleTester.run("require-realpathsync-try-catch", requireRealpathSyncTryCatchRule, {
       valid: [],
       invalid: [
@@ -26,12 +26,18 @@ describe("require-realpathsync-try-catch", () => {
           code: `fs.realpathSync(unresolved);`,
           errors: [
             {
-              messageId: "requireTryCatch",
-              data: { arg: "unresolved" },
+              message: /fs\.realpathSync\(unresolved\).*treat failure as denial: rethrow with \{ cause: err \}/,
               suggestions: [
                 {
                   messageId: "wrapInTryCatch",
-                  output: `try {\n  fs.realpathSync(unresolved);\n} catch (err) {\n  // TODO: handle filesystem failure for this fs.realpathSync call.\n  throw new Error(\n    "fs.realpathSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`,
+                  output: `try {
+  fs.realpathSync(unresolved);
+} catch (err) {
+  throw new Error(
+    "fs.realpathSync failed: " + (err instanceof Error ? err.message : String(err)),
+    { cause: err },
+  );
+}`,
                 },
               ],
             },

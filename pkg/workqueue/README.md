@@ -134,6 +134,12 @@ For the full queue behavior and operator configuration, see the [work-queue refe
 | `ValidatePolicyEnv` | `func ValidatePolicyEnv(env PolicyEnv) error` | Validates a policy environment. |
 | `PolicyEnv.MarshalJSON` | `func (env PolicyEnv) MarshalJSON() ([]byte, error)` | Canonical policy-environment encoding. |
 
+### Rendering Functions
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `RenderPool` | `func RenderPool(state Projection, pool string) string` | Renders the pool's tasks as a Markdown kanban table with Todo, In progress, Done, and Not planned columns. Cards use FIFO order, with available tasks ordered by priority; each column is capped at `RenderBoardRows` cards with overflow indicated. An empty pool renders `No tasks in pool \`<pool>\`.`. The function is pure and byte-identical to `work_queue_render.cjs`'s `renderPool`. |
+
 ## Usage Example
 
 ```go

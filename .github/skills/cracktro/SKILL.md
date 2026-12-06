@@ -59,6 +59,7 @@ Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`dec
 | `refresh/evidence.md` | Adding (encouraged), checking or re-pinning a Show evidence excerpt; regenerate with `refresh/evidence.mjs`. |
 | `brand.md` | Any colour, gradient, glow, title or font change; brand/Primer palette, semantic hues, regularization pass. |
 | `concept-style.md` | Adding or restyling a concept slide like The factory mindset or Trust the process (`aw.concept`, `aw.conceptTheme`, `aw.tiles`, `aw.race`: light header-less row, problem/answer statements, one live metaphor, horizontal split motion). |
+| `brand-grid.md` | Showing customer or product logos (`CracktroBrandGrid`): logos only on pure white, one brand per customer, scale-adaptive layout and choreography; brand rules via the `brand-guidelines-research` skill. |
 | `guide-style.md` | Adding or restyling a guide slide like the `/agentic-workflows` router, authoring loop or persona optimization (column under Turn Intent to Workflows, title block, one looping board, blue accent). |
 | `slide-patterns.md` | Designing a new slide or reworking a weak one: generic layout archetypes, step engines and visual techniques, each illustrated by a slide in the gh-aw reference deck (https://github.github.com/gh-aw/cracktro/). |
 | `data-stories.md` | Designing or reviewing a slide that carries numbers (chart, heat map, funnel, dashboard): research-backed rules for story arc, encoding, attention, animation, honesty, colour and accessibility, data story recipes and a review checklist. |
@@ -124,6 +125,7 @@ A PR that adds or changes a slide must show it: upload a 16:9 `.stage` capture (
   - `build/`: `layout.js` reads the layout; `slides.js` parses `slides.md` and renders JSON-LD, captions and the agent-guide slide index; `integration.js` (Astro) applies them; `voiceFingerprint.js` stamps the voice track. gh-aw's `docs/astro.config.mjs` and `talk.spec.ts` import them from here.
   - `tts/`: voice generator; `perf/`: slide performance guard (`perf.md`); `refresh/`: data and evidence helpers; `story/`: story dossier checker and examples (`storytelling.md`); `starter/`: starter talk.
 - `docs/README.md` "Interactive talk": user-facing description (keys, public-content rules).
+- `linkedin/`: `editorial.mjs` helper (concept selection, conceptual deduplication against a `tools.ledger` table, deterministic view deep links) behind `.github/workflows/linkedin-editorial-agent.md`, which proposes LinkedIn carousel posts for human review; `README.md` holds its editorial policy and publishing evidence.
 
 ## Preview tips
 

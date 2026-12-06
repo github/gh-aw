@@ -883,6 +883,7 @@ export interface ModelSelectionData {
 
 export interface WorkflowInfoData {
   engineId?: JsonValue;
+  systemPromptMode?: "eager" | "lazy";
   /** Compiled Copilot harness; absent means unknown, never inferred from engineId. */
   engineHarness?: "copilot-cli" | "copilot-sdk";
   /** Configured engine version from aw_info.agent_version, not an observed installed version. */

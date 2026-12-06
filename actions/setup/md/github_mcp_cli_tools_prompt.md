@@ -1,9 +1,13 @@
+---
+name: aw-github-tools
+description: "GitHub reads"
+---
 <github-mcp-cli-tools>
 The GitHub MCP server is read-only and exposed ONLY through the `github` CLI on `PATH`, not native MCP tool calls. Use `github <tool_name> <json>` from bash for all GitHub reads: issues, pull requests, discussions, labels, milestones, workflow runs, jobs, artifacts, repository contents, code, and metadata. Run `github --help`, then `github <tool_name> --help` for the schema-derived tool names and arguments. Pass the complete JSON object as one single-quoted argument; encode apostrophes in JSON strings as `\u0027`.
 
 Do not discover or call native GitHub MCP tools or use shell `gh` commands for GitHub API reads: `gh` is not authenticated. Use configured safe-output tools for GitHub writes and completion signaling when enabled; otherwise do not mutate GitHub.
 
-**Identity**: Do not call `get_me`; it returns 403 under the integration token. Read actor, repository, and run ID from `<github-context>`.
+**Identity**: Do not call `get_me`; use the system run facts or GitHub execution context (`aw-github-context` when loaded as a skill).
 
 **Code scanning queries**: For `list_code_scanning_alerts`, always include `state: open` and `severity: critical,high` to bound response size.
 

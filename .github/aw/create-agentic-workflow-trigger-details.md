@@ -45,6 +45,8 @@ Call `noop` when the window has no slipped milestones or newly blocked dependenc
 
 GitHub's [issue trigger documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#issues) describes `milestoned` for when an issue is added to a milestone, but does not specify that creating an issue already assigned to a milestone emits that activity. Do not rely on `milestoned` alone: include `opened` and process that event only when `github.event.issue.milestone != null`. Continue using `milestoned` for later assignments and `demilestoned` for removals.
 
+The GitHub MCP toolsets do not expose milestone reads. If the workflow is configured with a `steps:` prefetch and an `issues: read` token, use `actions/github-script` with `github.paginate(github.rest.issues.listMilestones, {owner: context.repo.owner, repo: context.repo.repo, state: "all"})` and provide each milestone's `due_on` value to the agent. Otherwise, report milestone due dates unavailable; do not infer them.
+
 ## Backend review guidance
 
 For backend-focused PR automation (schema migrations and API compatibility):

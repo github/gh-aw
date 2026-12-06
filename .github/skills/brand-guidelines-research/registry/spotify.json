@@ -1,0 +1,385 @@
+{
+  "$schema": "../schema.json",
+  "id": "spotify",
+  "name": "Spotify",
+  "status": "restricted",
+  "verified": "2026-12-05",
+  "revalidateDays": 180,
+  "sources": [
+    {
+      "url": "https://developer.spotify.com/documentation/design",
+      "title": "Design & Branding Guidelines",
+      "kind": "brand-portal",
+      "official": true
+    }
+  ],
+  "variants": [
+    {
+      "id": "icon-green",
+      "label": "Icon (green) on white or black",
+      "asset": {
+        "kind": "simple-icons"
+      },
+      "approved": "restricted",
+      "background": "verified",
+      "backgroundEvidence": [
+        {
+          "source": 0,
+          "quote": "The Spotify green logo should only be used on a black or white background"
+        }
+      ],
+      "colors": {
+        "status": "unknown",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "The Spotify green logo should only be used on a black or white background"
+          }
+        ],
+        "fills": []
+      },
+      "minSize": {
+        "status": "verified",
+        "widthPx": 21,
+        "heightPx": 21,
+        "printWidthMm": 6,
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "The Spotify icon should never be smaller than 21px in digital or 6mm in print."
+          }
+        ]
+      },
+      "clearSpace": {
+        "status": "verified",
+        "ratio": 0.5,
+        "basis": "height",
+        "reference": "x = half the height of the icon",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "The exclusion zone is equal to half the height of the icon (marked as × in the diagram)."
+          }
+        ]
+      },
+      "transforms": {
+        "status": "unknown",
+        "scale": "unknown",
+        "move": "unknown",
+        "opacity": "unknown",
+        "clip": "unknown",
+        "rotate": "prohibited",
+        "recolor": "prohibited",
+        "effects": "unknown",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "Don't stretch or alter the shape of the logo"
+          },
+          {
+            "source": 0,
+            "quote": "Don't rotate the logo"
+          },
+          {
+            "source": 0,
+            "quote": "Its orientation, color, and composition should remain as indicated in this document — there are no exceptions."
+          }
+        ]
+      }
+    },
+    {
+      "id": "icon-black",
+      "label": "Icon (black) on light backgrounds",
+      "asset": {
+        "kind": "simple-icons"
+      },
+      "approved": "restricted",
+      "background": "verified",
+      "backgroundEvidence": [
+        {
+          "source": 0,
+          "quote": "The black logo should be used on light colored backgrounds."
+        }
+      ],
+      "colors": {
+        "status": "unknown",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "The black logo should be used on light colored backgrounds."
+          }
+        ],
+        "fills": []
+      },
+      "minSize": {
+        "status": "verified",
+        "widthPx": 21,
+        "heightPx": 21,
+        "printWidthMm": 6,
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "The Spotify icon should never be smaller than 21px in digital or 6mm in print."
+          }
+        ]
+      },
+      "clearSpace": {
+        "status": "verified",
+        "ratio": 0.5,
+        "basis": "height",
+        "reference": "x = half the height of the icon",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "The exclusion zone is equal to half the height of the icon (marked as × in the diagram)."
+          }
+        ]
+      },
+      "transforms": {
+        "status": "unknown",
+        "scale": "unknown",
+        "move": "unknown",
+        "opacity": "unknown",
+        "clip": "unknown",
+        "rotate": "prohibited",
+        "recolor": "prohibited",
+        "effects": "unknown",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "Don't stretch or alter the shape of the logo"
+          },
+          {
+            "source": 0,
+            "quote": "Don't rotate the logo"
+          }
+        ]
+      }
+    },
+    {
+      "id": "full-green",
+      "label": "Full logo (icon + wordmark), green, on white or black",
+      "asset": {
+        "kind": "simple-icons"
+      },
+      "approved": "restricted",
+      "background": "verified",
+      "backgroundEvidence": [
+        {
+          "source": 0,
+          "quote": "The Spotify green logo should only be used on a black or white background"
+        }
+      ],
+      "colors": {
+        "status": "unknown",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "The Spotify green logo, pictured top left, is our primary logo colorway"
+          }
+        ],
+        "fills": []
+      },
+      "minSize": {
+        "status": "verified",
+        "widthPx": 70,
+        "printWidthMm": 20,
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "The Spotify logo should never be smaller than 70px in digital or 20mm in print."
+          }
+        ]
+      },
+      "clearSpace": {
+        "status": "unknown",
+        "reference": "Exclusion zone is half the icon height; the full-logo reference measurement is not separately stated",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "Always apply the logo and the icon's exclusion zone"
+          }
+        ]
+      },
+      "transforms": {
+        "status": "unknown",
+        "scale": "unknown",
+        "move": "unknown",
+        "opacity": "unknown",
+        "clip": "unknown",
+        "rotate": "prohibited",
+        "recolor": "prohibited",
+        "effects": "unknown",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "Don't stretch or alter the shape of the logo"
+          },
+          {
+            "source": 0,
+            "quote": "Don't fill the lines of the logo"
+          }
+        ]
+      }
+    },
+    {
+      "id": "full-black",
+      "label": "Full logo, black, on light backgrounds",
+      "asset": {
+        "kind": "simple-icons"
+      },
+      "approved": "restricted",
+      "background": "verified",
+      "backgroundEvidence": [
+        {
+          "source": 0,
+          "quote": "The black logo should be used on light colored backgrounds."
+        }
+      ],
+      "colors": {
+        "status": "unknown",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "The black logo should be used on light colored backgrounds."
+          }
+        ],
+        "fills": []
+      },
+      "minSize": {
+        "status": "verified",
+        "widthPx": 70,
+        "printWidthMm": 20,
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "The Spotify logo should never be smaller than 70px in digital or 20mm in print."
+          }
+        ]
+      },
+      "clearSpace": {
+        "status": "unknown",
+        "reference": "Exclusion zone is half the icon height; not separately stated for the full logo",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "Always apply the logo and the icon's exclusion zone"
+          }
+        ]
+      },
+      "transforms": {
+        "status": "unknown",
+        "scale": "unknown",
+        "move": "unknown",
+        "opacity": "unknown",
+        "clip": "unknown",
+        "rotate": "prohibited",
+        "recolor": "prohibited",
+        "effects": "unknown",
+        "evidence": [
+          {
+            "source": 0,
+            "quote": "Don't stretch or alter the shape of the logo"
+          }
+        ]
+      }
+    }
+  ],
+  "usage": {
+    "status": "restricted",
+    "commercialUse": "unknown",
+    "customerShowcase": "unknown",
+    "endorsement": "prohibited",
+    "permission": "Use governed by Spotify Developer Terms of Service; no separate permission route stated",
+    "evidence": [
+      {
+        "source": 0,
+        "quote": "Don't use the Spotify brand together with any other brand or in any co-branded communications."
+      },
+      {
+        "source": 0,
+        "quote": "It shouldn't imply endorsement by Spotify, but suggesting to users that it is 'for Spotify' is acceptable."
+      },
+      {
+        "source": 0,
+        "quote": "By using these resources, you accept our Developer Terms of Service"
+      },
+      {
+        "source": 0,
+        "quote": "you should always use our full logo (icon + wordmark). We do allow using only our icon if it's featured as an app icon"
+      }
+    ]
+  },
+  "issues": [
+    {
+      "field": "variants[*].colors",
+      "kind": "missing",
+      "detail": "No hex values in text. Spotify Green appears only in a swatch image. #191414 is mentioned only as a fallback artwork background."
+    },
+    {
+      "field": "variants[*].aspect",
+      "kind": "missing",
+      "detail": "Aspect ratio not stated."
+    },
+    {
+      "field": "variants[2].clearSpace",
+      "kind": "ambiguous",
+      "detail": "The exclusion zone is defined as half the icon height; its application to the full logo is only implied."
+    },
+    {
+      "field": "usage",
+      "kind": "conflicting",
+      "detail": "The page says the icon may be used standalone when space is limited or the brand is established, but also that partner integrations should use the full logo, with the icon only as an app icon."
+    },
+    {
+      "field": "usage",
+      "kind": "restricted",
+      "detail": "The guidelines cover partner integrations of Spotify content. A customer showcase or co-branded slide is not addressed, and the page forbids pairing brands."
+    },
+    {
+      "field": "variants[*].transforms",
+      "kind": "missing",
+      "detail": "Opacity, clip, effects, move and animation are not addressed for the logo. Artwork cropping and overlay rules apply to album art only."
+    },
+    {
+      "field": "variants[*].asset",
+      "kind": "missing",
+      "detail": "Glyph match to the simple-icons path was not verified."
+    },
+    {
+      "field": "variants[0].colors.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[1].colors.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[2].colors.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[2].clearSpace.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[3].colors.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[3].clearSpace.status",
+      "kind": "ambiguous",
+      "detail": "Research marked this ambiguous; recorded as unknown until a source settles it."
+    },
+    {
+      "field": "variants[*].transforms",
+      "kind": "missing",
+      "detail": "Rotation and recolouring are prohibited. Scaling during animation, movement, opacity, clipping and effects are not addressed, so the validator treats them as prohibited."
+    }
+  ]
+}

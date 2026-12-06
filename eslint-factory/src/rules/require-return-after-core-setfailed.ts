@@ -10,15 +10,14 @@ function isCoreLikeIdentifier(name: string): boolean {
 
 /**
  * Returns true when the statement unconditionally transfers control out of the
- * current block: `return`, `throw`, `break`, `continue`, or `process.exit(...)`.
+ * current block: `return`, `throw`, `continue`, or `process.exit(...)`.
  *
- * Known limitation: `break` and `continue` only exit the innermost loop/switch
- * iteration — they do not prevent post-loop or post-switch statements from
- * running in a failed state. The rule accepts them to cover the common loop
- * guard pattern; detecting post-loop continuation is out of scope.
+ * Known limitation: `continue` only ends the current iteration and does not
+ * prevent later iterations or post-loop statements from running in a failed
+ * state. Break targets are checked separately for subsequent continuation.
  */
 function isControlTransfer(node: TSESTree.Statement): boolean {
-  const matchesControlTransferType = node.type === AST_NODE_TYPES.ReturnStatement || node.type === AST_NODE_TYPES.ThrowStatement || node.type === AST_NODE_TYPES.BreakStatement || node.type === AST_NODE_TYPES.ContinueStatement;
+  const matchesControlTransferType = node.type === AST_NODE_TYPES.ReturnStatement || node.type === AST_NODE_TYPES.ThrowStatement || node.type === AST_NODE_TYPES.ContinueStatement;
   if (matchesControlTransferType) {
     return true;
   }
@@ -41,14 +40,14 @@ function isControlTransfer(node: TSESTree.Statement): boolean {
 
 /**
  * Checks a list of sequential statements for `core.setFailed(...)` calls that
- * are not immediately followed by a control-transfer statement.
+ * and checks their following statements for continuation.
  */
 function checkStatementList(stmts: TSESTree.Statement[], isSetFailed: (node: TSESTree.Statement) => boolean, report: (node: TSESTree.Statement, next: TSESTree.Statement) => void): void {
   for (let i = 0; i < stmts.length; i++) {
     const stmt = stmts[i];
     if (!isSetFailed(stmt)) continue;
     const next = stmts[i + 1];
-    if (next && !isControlTransfer(next)) {
+    if (next) {
       report(stmt, next);
     }
   }
@@ -61,6 +60,7 @@ function isExecutableStatement(node: TSESTree.ProgramStatement): node is TSESTre
     node.type !== AST_NODE_TYPES.ExportDefaultDeclaration &&
     node.type !== AST_NODE_TYPES.ExportNamedDeclaration &&
     node.type !== AST_NODE_TYPES.TSModuleDeclaration &&
+    node.type !== AST_NODE_TYPES.EmptyStatement &&
     // Hoisted declarations have no sequential runtime effect — not a continuation
     node.type !== AST_NODE_TYPES.FunctionDeclaration &&
     node.type !== AST_NODE_TYPES.TSInterfaceDeclaration &&
@@ -101,9 +101,9 @@ function findContinuationOutsideBlock(setFailedNode: TSESTree.Statement, ancesto
 
     let stmts: readonly TSESTree.Statement[] | null = null;
     if (ancestor.type === AST_NODE_TYPES.BlockStatement) {
-      stmts = ancestor.body;
+      stmts = ancestor.body.filter(isExecutableStatement);
     } else if (ancestor.type === AST_NODE_TYPES.SwitchCase) {
-      stmts = ancestor.consequent;
+      stmts = ancestor.consequent.filter(isExecutableStatement);
     } else if (ancestor.type === AST_NODE_TYPES.Program) {
       stmts = ancestor.body.filter(isExecutableStatement);
     }
@@ -112,6 +112,14 @@ function findContinuationOutsideBlock(setFailedNode: TSESTree.Statement, ancesto
       const idx = stmts.findIndex(s => s === childNode);
       if (idx >= 0 && idx < stmts.length - 1) {
         return stmts[idx + 1];
+      }
+    }
+
+    // Leaving a try/catch still executes its finally block, including after break.
+    if (ancestor.type === AST_NODE_TYPES.TryStatement && ancestor.finalizer && childNode !== ancestor.finalizer) {
+      const next = ancestor.finalizer.body.find(isExecutableStatement);
+      if (next) {
+        return next;
       }
     }
 
@@ -160,12 +168,11 @@ export const requireReturnAfterCoreSetFailedRule = createRule({
       description:
         "Require a return, throw, break, continue, or process.exit() statement immediately after core.setFailed() to prevent execution from continuing after a failure is declared. " +
         "core.setFailed() only marks the action as failed at the end; it does not stop execution. " +
-        "Note: break and continue are accepted as control-transfer statements within loop/switch bodies, but they do not prevent post-loop or post-switch code from running in a failed state (known limitation).",
+        "Break is accepted only when no executable continuation follows its target. Continue remains accepted even though later iterations and post-loop code may run (known limitation).",
     },
     schema: [],
     messages: {
-      missingReturnAfterSetFailed:
-        "core.setFailed() does not stop execution — add a control-transfer statement (for example: return, throw, break, continue, or process.exit(...)) immediately after to prevent the action from continuing in a failed state.",
+      missingReturnAfterSetFailed: "core.setFailed() does not stop execution — {{next}} still runs in a failed state. {{advice}}",
       addReturn: "Add 'return;' after core.setFailed() to stop execution.",
     },
   },
@@ -224,6 +231,12 @@ export const requireReturnAfterCoreSetFailedRule = createRule({
       context.report({
         node,
         messageId: "missingReturnAfterSetFailed",
+        data: {
+          next: `the next ${next.type} on line ${next.loc.start.line}`,
+          advice: isBlockTerminalCallCleanup
+            ? "No return suggestion is offered because it would skip a possible cleanup call; preserve required cleanup, then return or throw before further work."
+            : "Add a control-transfer statement (for example: return, throw, or process.exit(...)) immediately after core.setFailed().",
+        },
         suggest:
           isInsideFunctionLike(node) && !isBlockTerminalCallCleanup
             ? [
@@ -257,49 +270,85 @@ export const requireReturnAfterCoreSetFailedRule = createRule({
       return null;
     }
 
-    function reportNested(node: TSESTree.Statement): void {
+    function reportNested(node: TSESTree.Statement, next: TSESTree.Statement, location = "outer-block code"): void {
+      const nodeAncestors = sourceCode.getAncestors(node);
+      const runsInFinally = sourceCode
+        .getAncestors(next)
+        .some(ancestor => ancestor.type === AST_NODE_TYPES.BlockStatement && ancestor.parent?.type === AST_NODE_TYPES.TryStatement && ancestor.parent.finalizer === ancestor && !nodeAncestors.includes(ancestor));
       context.report({
         node,
         messageId: "missingReturnAfterSetFailed",
-        suggest: isInsideFunctionLike(node)
-          ? [
-              {
-                messageId: "addReturn",
-                fix(fixer) {
-                  const directControlBodyContainer = getDirectControlBodyContainer(node);
-                  if (directControlBodyContainer !== null) {
-                    return fixer.replaceText(node, `{ ${sourceCode.getText(node)} return; }`);
-                  }
+        data: {
+          next: `${location} (${next.type} on line ${next.loc.start.line})`,
+          advice: runsInFinally
+            ? "No return suggestion is offered because finally still executes after return; preserve required cleanup and guard or move further work out of finally."
+            : "Add a return, throw, or process.exit(...) immediately after core.setFailed() to stop execution before this continuation.",
+        },
+        suggest:
+          isInsideFunctionLike(node) && !runsInFinally
+            ? [
+                {
+                  messageId: "addReturn",
+                  fix(fixer) {
+                    const directControlBodyContainer = getDirectControlBodyContainer(node);
+                    if (directControlBodyContainer !== null) {
+                      return fixer.replaceText(node, `{ ${sourceCode.getText(node)} return; }`);
+                    }
 
-                  const nextTokenOrComment = sourceCode.getTokenAfter(node, { includeComments: true });
-                  const hasTrailingCommentOnSameLine =
-                    nextTokenOrComment !== null && (nextTokenOrComment.type === AST_TOKEN_TYPES.Line || nextTokenOrComment.type === AST_TOKEN_TYPES.Block) && nextTokenOrComment.loc.start.line === node.loc.end.line;
-                  if (hasTrailingCommentOnSameLine) {
+                    const nextTokenOrComment = sourceCode.getTokenAfter(node, { includeComments: true });
+                    const hasTrailingCommentOnSameLine =
+                      nextTokenOrComment !== null && (nextTokenOrComment.type === AST_TOKEN_TYPES.Line || nextTokenOrComment.type === AST_TOKEN_TYPES.Block) && nextTokenOrComment.loc.start.line === node.loc.end.line;
+                    if (hasTrailingCommentOnSameLine) {
+                      const line = sourceCode.lines[node.loc.start.line - 1] ?? "";
+                      const indent = /^(\s*)/.exec(line)?.[1] ?? "";
+                      return fixer.insertTextAfter(nextTokenOrComment, `\n${indent}return;`);
+                    }
+
+                    const nextToken = sourceCode.getTokenAfter(node);
+                    if (nextToken && nextToken.loc.start.line === node.loc.end.line) {
+                      // Next token (e.g. closing '}') is on the same line — insert inline
+                      return fixer.insertTextAfter(node, " return;");
+                    }
                     const line = sourceCode.lines[node.loc.start.line - 1] ?? "";
                     const indent = /^(\s*)/.exec(line)?.[1] ?? "";
-                    return fixer.insertTextAfter(nextTokenOrComment, `\n${indent}return;`);
-                  }
-
-                  const nextToken = sourceCode.getTokenAfter(node);
-                  if (nextToken && nextToken.loc.start.line === node.loc.end.line) {
-                    // Next token (e.g. closing '}') is on the same line — insert inline
-                    return fixer.insertTextAfter(node, " return;");
-                  }
-                  const line = sourceCode.lines[node.loc.start.line - 1] ?? "";
-                  const indent = /^(\s*)/.exec(line)?.[1] ?? "";
-                  return fixer.insertTextAfter(node, `\n${indent}return;`);
+                    return fixer.insertTextAfter(node, `\n${indent}return;`);
+                  },
                 },
-              },
-            ]
-          : undefined,
+              ]
+            : undefined,
       });
+    }
+
+    function checkContinuation(stmt: TSESTree.Statement, next: TSESTree.Statement, nested = false): void {
+      if (next.type === AST_NODE_TYPES.BreakStatement) {
+        const ancestors = sourceCode.getAncestors(next);
+        for (let i = ancestors.length - 1; i >= 0; i--) {
+          const target = ancestors[i];
+          const isTarget = next.label ? target.type === AST_NODE_TYPES.LabeledStatement && target.label.name === next.label.name : isLoopStatement(target) || target.type === AST_NODE_TYPES.SwitchStatement;
+          if (isTarget) {
+            const continuation = findContinuationOutsideBlock(target as TSESTree.Statement, ancestors.slice(0, i));
+            if (continuation !== null) {
+              const body = target.type === AST_NODE_TYPES.LabeledStatement ? target.body : target;
+              const location = isLoopStatement(body) ? "post-loop code" : body.type === AST_NODE_TYPES.SwitchStatement ? "post-switch code" : "post-break code";
+              reportNested(stmt, continuation, location);
+            }
+            return;
+          }
+        }
+      } else if (!isControlTransfer(next)) {
+        if (nested) {
+          reportNested(stmt, next);
+        } else {
+          report(stmt, next);
+        }
+      }
     }
 
     function checkNestedContinuation(stmt: TSESTree.Statement): void {
       const ancestors = sourceCode.getAncestors(stmt);
       const continuation = findContinuationOutsideBlock(stmt, ancestors);
-      if (continuation !== null && !isControlTransfer(continuation)) {
-        reportNested(stmt);
+      if (continuation !== null) {
+        checkContinuation(stmt, continuation, true);
       }
     }
 
@@ -317,7 +366,7 @@ export const requireReturnAfterCoreSetFailedRule = createRule({
       },
       // Check statement blocks: if body, else body, while body, function body, etc.
       BlockStatement(node: TSESTree.BlockStatement) {
-        checkStatementList(node.body, isCoreSetFailedStatement, report);
+        checkStatementList(node.body, isCoreSetFailedStatement, checkContinuation);
 
         // Cross-block fall-through: when core.setFailed() is the last statement of
         // this block, check whether any enclosing block has subsequent statements.
@@ -342,7 +391,7 @@ export const requireReturnAfterCoreSetFailedRule = createRule({
       // Handle single-statement arrow functions (no braces) — rare but safe to skip
       // The main case is BlockStatement above.
       SwitchCase(node: TSESTree.SwitchCase) {
-        checkStatementList(node.consequent, isCoreSetFailedStatement, report);
+        checkStatementList(node.consequent, isCoreSetFailedStatement, checkContinuation);
         // Fall-through: when setFailed is the last consequent statement with no terminator,
         // execution falls through to the next case — same pattern as BlockStatement above.
         const lastStmt = node.consequent[node.consequent.length - 1];
@@ -354,7 +403,7 @@ export const requireReturnAfterCoreSetFailedRule = createRule({
         checkDirectControlBody(node.body);
       },
       Program(node: TSESTree.Program) {
-        checkStatementList(node.body.filter(isExecutableStatement), isCoreSetFailedStatement, report);
+        checkStatementList(node.body.filter(isExecutableStatement), isCoreSetFailedStatement, checkContinuation);
       },
     };
   },

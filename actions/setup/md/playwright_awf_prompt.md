@@ -1,3 +1,7 @@
+---
+name: aw-playwright
+description: "Browser automation"
+---
 <playwright-awf-policy>
 This workflow runs Playwright CLI inside the AWF (agentic workflow firewall)
 sandbox. The following rules take precedence over any generic Playwright CLI
