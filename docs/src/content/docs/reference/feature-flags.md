@@ -35,7 +35,7 @@ The compiler passes a base64-encoded JSON projection of workflow capabilities in
 
 For new instructions, add a packaged Markdown template under `actions/setup/md/` with `name: aw-…` and a quoted, trigger-first `description`. Add an activation rule to the renderer in `actions/setup/js/system_prompt.cjs`. Use `{{aw:key}}` for explicitly supplied values; validate or escape data before substitution. Rendered values cannot change template metadata. Multiple templates can share a skill identity and routing description. Both modes use the same operational bodies.
 
-The lazy prompt puts the XPIA trust boundary first. For workflows with GitHub context, it includes the validated repository and available triggering item and comment IDs as run facts. The routing table names the configured GitHub read transport, if any; detailed instructions stay in the skills.
+The lazy prompt puts the XPIA trust boundary first. For workflows with GitHub context, it includes validated run identity and triggering-item facts. The routing table names the configured GitHub read and safe-output transports and routes tasks such as continuation, missing required cache, and checkout lookup. Detailed instructions and checkout paths stay in the skills.
 
 Activation hands the generated files to the agent job and passes the SHA-256 manifest digest separately as a job output. Trusted setup verifies and moves the bundle outside the checkout and agent-writable staging area. Before Pi starts, setup rejects writable mounts, aliases and replaceable mount ancestors, then passes explicit `--skill` paths with ambient discovery disabled. Trusted cleanup verifies the digest and file inventory after execution. The generated source directory is outside Git and agent artifact collection roots; this does not prevent an agent from transcribing content it can read.
 
@@ -54,12 +54,12 @@ Use a new output directory. Inspect `eager/system-prompt.md`, `lazy/system-promp
 
 | Fixture | Eager tokens | Lazy routing + discovery tokens | Initial reduction | Routing words |
 | --- | ---: | ---: | ---: | ---: |
-| Minimal | 816 | 156 | 80.9% | 49 |
-| Feature-rich | 5,120 | 506 | 90.1% | 111 |
+| Minimal | 816 | 162 | 80.1% | 52 |
+| Feature-rich | 4,924 | 579 | 88.2% | 149 |
 
-These are estimates at four characters per token, comparing the two modes of the new renderer. Discovery estimates use relative skill paths and metadata, not actual Pi serialization. The estimates exclude tool schemas, user content, and native engine defaults. Loading XPIA alone brings the minimal fixture to an estimated 832 tokens, above its eager baseline.
+These are estimates at four characters per token, comparing the two modes of the new renderer. Discovery estimates use relative skill paths and metadata, not actual Pi serialization. The estimates exclude tool schemas, user content, and native engine defaults. Loading XPIA alone brings the minimal fixture to an estimated 839 tokens, above its eager baseline.
 
-In an eight-session Claude Haiku 5.5 simulation of the initial implementation, eager scored 16/16 and lazy scored 13/16 on four paired tasks. Lazy used an estimated 92% fewer AW instruction tokens initially and 65% fewer after observed skill reads, but took longer in every pair and used about 10% more whole-session Copilot app input tokens. A separate two-task follow-up compared an adapted lazy prompt that surfaced GitHub target and transport facts with the original modes: adapted lazy and eager each scored 7/8, and original lazy scored 6/8. Adapted lazy correctly identified the triggering item and planned reads with the configured transport, with no consistent latency improvement. Both simulations used rendered prompts and file reads in the app, not native Pi skill discovery or AWF isolation.
+In a 42-run Claude Haiku 5.5 simulation at `9a3ba6c0cbd`, eager scored 55/59 and lazy scored 41/59 across 21 matched task pairs. Lazy missed some safe-output, continuation, cache, and checkout instructions when it did not consult the relevant skill. The current routing addresses those gaps, but the model trials have not been repeated on the revised prompts. The simulation used rendered prompts and self-reported skill reads in the app, not native Pi discovery or AWF isolation.
 
 To evaluate deployed cohorts, group Unified Agentic Session (UAS) records by `workflow.info.data.systemPromptMode` and match workflow revision, engine, model, and task. Compare provider-reported input, output and cached token counts alongside latency, cost, completion, grader results and safe-output correctness. Assess skill discovery and XPIA behavior separately; attribute AW-only overhead from captured prompts and inventory as an estimate unless the engine reports it directly. CAO consumers can use the same UAS field. Live AWF isolation and production reliability and token savings have not been established by the offline comparison.
 
