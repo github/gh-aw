@@ -91,6 +91,31 @@ describe("require-nan-check-after-env-numeric-parse", () => {
     }
   });
 
+  it("tracks whole-env aliases and destructured defaults in CJS and ESM", () => {
+    const parses = [
+      `const env = process.env; const n = Number(env.X);`,
+      `const env = process.env; const n = Number(env["X"]);`,
+      `const { X = "1" } = process.env; const n = parseInt(X, 10);`,
+      `const { X: x = "1" } = process.env; const n = parseInt(x, 10);`,
+    ];
+    for (const tester of [cjsRuleTester, esmRuleTester]) {
+      tester.run("require-nan-check-after-env-numeric-parse", requireNanCheckAfterEnvNumericParseRule, {
+        valid: [
+          ...parses.map(code => `${code} if (Number.isNaN(n)) throw new Error();`),
+          `const env = process.env; function f(env) { const n = Number(env.X); }`,
+          `const env = process.env; { const env = { X: "1" }; const n = Number(env.X); }`,
+          `let env = process.env; env = { X: "1" }; const n = Number(env.X);`,
+          `const env = process.env; env = { X: "1" }; const n = Number(env.X);`,
+          `const { X = "1" } = process.env; X = "2"; const n = Number(X);`,
+        ],
+        invalid: parses.map(code => ({
+          code,
+          errors: [{ messageId: "requireNaNCheck" as const, data: { name: "n" } }],
+        })),
+      });
+    }
+  });
+
   it("tracks logical-wrapped initializers and assignments without guarding the right operand", () => {
     cjsRuleTester.run("require-nan-check-after-env-numeric-parse", requireNanCheckAfterEnvNumericParseRule, {
       valid: [
@@ -436,7 +461,6 @@ const maxFileCount = parseInt(process.env.MAX_FILE_COUNT, 10);
         `const raw = process.env.X; const alias = raw; const n = Number(alias);`,
         `const raw = process.env.X; raw = "42"; const n = Number(raw);`,
         `const raw = process.env.X; function f(raw) { const n = Number(raw); }`,
-        `const { X = "42" } = process.env; const n = Number(X);`,
         `Math.max(1, Number(process.env.X)); const obj = { limit: parseInt(process.env.X) };`,
         `const { x = Number(process.env.X) } = {}; class C { x = Number(process.env.X); }`,
       ],
