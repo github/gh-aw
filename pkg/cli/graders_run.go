@@ -163,6 +163,13 @@ func readGraderPayload(reader io.Reader, source string) (json.RawMessage, error)
 	if len(data) > maxGraderPayloadBytes {
 		return nil, fmt.Errorf("unified session from %s exceeds the %d-byte limit", source, maxGraderPayloadBytes)
 	}
+	hasCheckpoint, err := verifyUnifiedSessionCheckpoint(data)
+	if err != nil {
+		return nil, fmt.Errorf("unified session from %s has an invalid checkpoint: %w", source, err)
+	}
+	if hasCheckpoint {
+		data, _ = sessionCheckpointPrefix(data)
+	}
 	data = bytes.TrimSpace(data)
 	if len(data) == 0 {
 		return nil, fmt.Errorf("unified session from %s is empty", source)

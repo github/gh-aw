@@ -14,10 +14,12 @@ const { validateAgentExecution } = require("./agent_execution.cjs");
 const { DYNAMIC_WORKFLOW_EVENT_TYPES } = require("./dynamic_workflow_session.cjs");
 const { safeInfo } = require("./sanitized_logging.cjs");
 const { inspectSessionCheckpoint } = require("./session_artifact.cjs");
+const { isCollectorSessionCheckpoint, isLegacyAgyCheckpoint, migrateLegacyAgyCheckpointEvent } = require("./session_checkpoint.cjs");
 
 const RUNTIME_TYPES = new Set([
   "session.format",
   "session.checkpoint",
+  "agy.checkpoint",
   "agent.execution",
   "session.collection",
   "session.collection_warning",
@@ -133,7 +135,9 @@ function eventDetail(event) {
     case "session.format":
       return `version=${inline(data.version)}`;
     case "session.checkpoint":
-      return undefined;
+      return isLegacyAgyCheckpoint(event) ? "native Agy checkpoint" : undefined;
+    case "agy.checkpoint":
+      return "native Agy checkpoint";
     case "session.init":
     case "session.start":
       return fields(data, ["sourceEngine", "model", "sessionId", "reasoningEffort", "cwd"]);
@@ -379,7 +383,7 @@ function timelineToolKeys(event) {
  * @returns {string}
  */
 function renderUnifiedSession(events, { markdown, maxBytes, maxLineBytes, agentStatistics, agentConversation }) {
-  events = events.filter(event => event?.type !== "session.checkpoint");
+  events = events.filter(event => !isCollectorSessionCheckpoint(event)).map(migrateLegacyAgyCheckpointEvent);
   const headers = events.filter(event => event?.type === "session.format" && event.provenance?.component === "collector");
   if (headers.length) validateSessionFileHeader(events);
   if (headers.length > 1) throw new Error(`${ERR_VALIDATION}: Unified session file contains multiple collector format headers`);

@@ -9,6 +9,7 @@ const { generateCopilotCliStyleSummary } = require("./log_parser_shared.cjs");
 const { validateSessionFileHeader } = require("./unified_session_render.cjs");
 const { normalizeEngineLogEntries, normalizeEngineSessionEvents, parseBehaviorLog } = require("./engine_log_parser.cjs");
 const { normalizeUnifiedSessionEvent } = require("./unified_session_payload.cjs");
+const { isCollectorSessionCheckpoint, migrateLegacyAgyCheckpointJsonl } = require("./session_checkpoint.cjs");
 
 class UnrecognizedSessionError extends Error {
   constructor() {
@@ -48,21 +49,22 @@ function sessionCLI(args) {
     return serializeSessionArtifact(events, maskedValues, { checkpoint: true });
   }
   if (mode === "markdown" || mode === "normalize") {
-    const content = readSessionInput(inputPath);
-    const integrity = inspectSessionCheckpoint(content);
+    const bytes = readSessionInput(inputPath);
+    const integrity = inspectSessionCheckpoint(bytes);
     if (integrity.status === "invalid") throw new Error(`Invalid unified session: ${integrity.reason}`);
+    const content = migrateLegacyAgyCheckpointJsonl(bytes);
     const events = [];
     for (const entry of iterateJsonlEvents(content.toString("utf8"))) {
       if (entry.type === "invalid") {
         if (entry.reason === "blank") continue;
-        throw new Error(`Invalid session JSONL at record ${events.length + 1}`, { cause: entry.error });
+        throw new Error(`Malformed session JSONL at record ${events.length + 1}`, { cause: entry.error });
       }
       if (!isSessionEvent(entry.value)) throw new Error(`Invalid session event at record ${events.length + 1}`);
       events.push(entry.value);
     }
     validateSessionFileHeader(events);
     if (mode === "normalize") {
-      const activity = integrity.status === "valid" ? events.filter(event => event.type !== "session.checkpoint") : events;
+      const activity = integrity.status === "valid" ? events.filter(event => !isCollectorSessionCheckpoint(event)) : events;
       const normalized = normalizeEngineSessionEvents(activity, engine ?? "custom", event => ({ ...normalizeUnifiedSessionEvent(event), provenance: event.provenance }));
       if (normalized === activity) return content.toString("utf8");
       return serializeSessionArtifact(normalized, [], { checkpoint: true });

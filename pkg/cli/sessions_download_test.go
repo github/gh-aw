@@ -5,7 +5,10 @@ package cli
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,6 +30,15 @@ func writeSessionTestFile(t *testing.T, root, name, content string) {
 	file := filepath.Join(root, name)
 	require.NoError(t, os.MkdirAll(filepath.Dir(file), constants.DirPermSensitive))
 	require.NoError(t, os.WriteFile(file, []byte(content), constants.FilePermSensitive))
+}
+
+func checkpointSessionForTest(prefix string) string {
+	digest := sha256.Sum256([]byte(prefix))
+	checkpoint := fmt.Sprintf(
+		`{"type":"session.checkpoint","data":{"algorithm":"sha256","digest":%q,"eventCount":%d,"version":1},"provenance":{"component":"collector","phase":"conclusion","path":"usage/aw_session.jsonl","index":%d}}`,
+		hex.EncodeToString(digest[:]), strings.Count(prefix, "\n"), strings.Count(prefix, "\n"),
+	)
+	return prefix + checkpoint + "\n"
 }
 
 func installSessionTestGH(t *testing.T, artifacts map[string]map[string]string) string {
@@ -113,6 +125,24 @@ func TestSessionsDownloadUsageFirst(t *testing.T) {
 	require.Contains(t, string(commands), "--name usage")
 	require.Regexp(t, `-R ([^ ]*/)?owner/repo`, string(commands))
 	require.NotContains(t, string(commands), "--name agent")
+}
+
+func TestSessionsDownloadVerifiesPublishedCheckpoint(t *testing.T) {
+	content := checkpointSessionForTest(sessionTestHeader + sessionTestAgentEvent)
+	installSessionTestGH(t, map[string]map[string]string{"usage": {"aw_session.jsonl": content}})
+	output, err := executeSessionTestCommand(t, "123", "--repo", "owner/repo")
+	require.NoError(t, err)
+	require.Equal(t, content, output)
+
+	tampered := strings.Replace(content, "Session download works.", "edited content", 1)
+	installSessionTestGH(t, map[string]map[string]string{"usage": {"aw_session.jsonl": tampered}})
+	_, err = executeSessionTestCommand(t, "123", "--repo", "owner/repo")
+	require.ErrorContains(t, err, "checkpoint digest does not match")
+
+	whitespaceTampered := strings.Replace(content, `"type":"assistant.message"`, ` "type":"assistant.message"`, 1)
+	installSessionTestGH(t, map[string]map[string]string{"usage": {"aw_session.jsonl": whitespaceTampered}})
+	_, err = executeSessionTestCommand(t, "123", "--repo", "owner/repo")
+	require.ErrorContains(t, err, "checkpoint digest does not match")
 }
 
 func TestLoadGraderRunPayloadDownloadsUnifiedSession(t *testing.T) {
@@ -535,6 +565,33 @@ func TestValidateSessionJSONL(t *testing.T) {
 			}
 		})
 	}
+	validCheckpoint := checkpointSessionForTest(sessionTestHeader + sessionTestAgentEvent)
+	require.NoError(t, validateSessionJSONL([]byte(validCheckpoint)))
+	tamperedCheckpoint := strings.Replace(validCheckpoint, "Session download works.", "edited content", 1)
+	require.ErrorContains(t, validateSessionJSONL([]byte(tamperedCheckpoint)), "checkpoint digest does not match")
+}
+
+func TestVerifyUnifiedSessionCheckpointFixedVector(t *testing.T) {
+	prefix := `{"type":"session.format","data":{"version":1},"provenance":{"component":"collector","phase":"conclusion","path":"usage/aw_session.jsonl","index":0}}` + "\n"
+	checkpoint := `{"type":"session.checkpoint","data":{"algorithm":"sha256","digest":"59ba76261e0d5232084d7f2801a7f4961e32a4f1b2eb71fd710d66c80bcef490","eventCount":1,"version":1},"provenance":{"component":"collector","phase":"conclusion","path":"usage/aw_session.jsonl","index":1}}` + "\n"
+	hasCheckpoint, err := verifyUnifiedSessionCheckpoint([]byte(prefix + checkpoint))
+	require.NoError(t, err)
+	require.True(t, hasCheckpoint)
+
+	for _, malformed := range []string{
+		strings.Replace(checkpoint, `"type":"session.checkpoint"`, `"type":"session.checkpoint","type":"vendor.extension"`, 1),
+		strings.Replace(checkpoint, `"type":"session.checkpoint"`, `"type":"session.checkpoint","\u0074ype":"vendor.extension"`, 1),
+	} {
+		_, err := verifyUnifiedSessionCheckpoint([]byte(prefix + malformed))
+		require.ErrorContains(t, err, "duplicate type")
+	}
+
+	legacyAgy := `{"type":"session.checkpoint","data":{"step_type":"checkpoint","step_index":1},"provenance":{"component":"agent","phase":"agent","path":"agent-stdio.log","index":0}}` + "\n"
+	hasCheckpoint, err = verifyUnifiedSessionCheckpoint([]byte(prefix + legacyAgy))
+	require.NoError(t, err)
+	require.False(t, hasCheckpoint)
+	_, hasCheckpoint = sessionCheckpointPrefix([]byte(prefix + legacyAgy))
+	require.False(t, hasCheckpoint)
 }
 
 func requireSessionTestNode(t *testing.T) {

@@ -29,19 +29,22 @@ const replaceCheckpoint = (content, update) => {
 };
 
 describe("UAS artifact checkpoints", () => {
-  it.each(vectors)("reproduces fixed $id bytes and digest independently with system SHA-256 tools", vector => {
-    const [program, ...args] = process.platform === "darwin" ? ["shasum", "-a", "256"] : ["sha256sum"];
+  it.each(vectors)("reproduces fixed $id bytes and digest", vector => {
     const bytes = Buffer.from(vector.prefix, "utf8");
     expect(bytes.length).toBe(vector.byteLength);
-    const result = spawnSync(program, args, { input: bytes, encoding: "utf8" });
-    expect(result.status).toBe(0);
-    expect(result.stdout.split(" ")[0]).toBe(vector.digest);
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(vector.digest);
     const artifact = vector.prefix + JSON.stringify(checkpoint(vector.digest, vector.eventCount)) + "\n";
-    expect(inspectSessionCheckpoint(Buffer.from(artifact)).status).toBe("valid");
-    const pipeline = process.platform === "darwin" ? "sed '$d' | shasum -a 256" : "head -n -1 | sha256sum";
-    const shell = spawnSync("bash", ["-o", "pipefail", "-c", pipeline], { input: artifact, encoding: "utf8" });
-    expect(shell.status).toBe(0);
-    expect(shell.stdout.split(" ")[0]).toBe(vector.digest);
+    expect(inspectSessionCheckpoint(Buffer.from(artifact))).toEqual({ status: "valid", checkpoint: checkpoint(vector.digest, vector.eventCount).data });
+    if (process.platform === "linux" || process.platform === "darwin") {
+      const [program, ...args] = process.platform === "darwin" ? ["shasum", "-a", "256"] : ["sha256sum"];
+      const result = spawnSync(program, args, { input: bytes, encoding: "utf8" });
+      expect(result.status).toBe(0);
+      expect(result.stdout.split(" ")[0]).toBe(vector.digest);
+      const pipeline = process.platform === "darwin" ? "sed '$d' | shasum -a 256" : "head -n -1 | sha256sum";
+      const shell = spawnSync("bash", ["-o", "pipefail", "-c", pipeline], { input: artifact, encoding: "utf8" });
+      expect(shell.status).toBe(0);
+      expect(shell.stdout.split(" ")[0]).toBe(vector.digest);
+    }
   });
 
   it("generates deterministic UTF-8 checkpoints after redaction without changing canonical serialization", () => {
@@ -203,7 +206,7 @@ describe("UAS artifact checkpoints", () => {
     expect(() => validateSession(JSON.stringify([header, final, events[1]]), "unified", "json")).toThrow("Invalid final session checkpoint");
   });
 
-  it("rejects duplicate checkpoint keys, including equivalent escaped names", () => {
+  it("rejects duplicate checkpoint keys and ambiguous checkpoint types, including escaped names", () => {
     const content = serialize(events);
     const lines = split(content);
     const last = lines.at(-1);
@@ -214,8 +217,29 @@ describe("UAS artifact checkpoints", () => {
       last.replace('"index":3', '"index":3,"index":3'),
     ])
       expect(inspectSessionCheckpoint([...lines.slice(0, -1), changed].join("\n") + "\n").status).toBe("invalid");
+    for (const changed of [
+      last.replace('"type":"session.checkpoint"', '"type":"session.checkpoint","type":"vendor.extension"'),
+      last.replace('"type":"session.checkpoint"', '"type":"session.checkpoint","\\u0074ype":"vendor.extension"'),
+      last.replace('"type":"session.checkpoint"', '"\\u0074ype":"vendor.extension","type":"session.checkpoint"'),
+    ]) {
+      const malformed = [...lines.slice(0, -1), changed].join("\n") + "\n";
+      expect(inspectSessionCheckpoint(malformed).status).toBe("invalid");
+      expect(() => validateSession(malformed)).toThrow();
+    }
     const escaped = last.replace('"version":1', '"\\u0076ersion":1');
     expect(inspectSessionCheckpoint([...lines.slice(0, -1), escaped].join("\n") + "\n").status).toBe("valid");
+  });
+
+  it.each([
+    ["eventCount", '"eventCount":1', '"eventCount":1.0000000000000001'],
+    ["version", '"version":1', '"version":1.0000000000000001'],
+    ["provenance.index", '"index":1', '"index":1.0000000000000001'],
+  ])("rejects non-integer original numeric token for %s", (_field, original, changedToken) => {
+    const oneEventArtifact = serialize([header]);
+    const changed = oneEventArtifact.replace(original, changedToken);
+    expect(changed).not.toBe(oneEventArtifact);
+    expect(inspectSessionCheckpoint(changed).status).toBe("invalid");
+    expect(() => validateSession(changed)).toThrow();
   });
 
   it("verifies uncompressed bytes after gzip round trips", () => {
@@ -229,6 +253,15 @@ describe("UAS artifact checkpoints", () => {
   it("keeps historical artifacts readable and distinguishes absent from invalid integrity", () => {
     const historical = fs.readFileSync(new URL("./fixtures/routing-analytics/run-39499464895/aw_session.jsonl", import.meta.url));
     expect(inspectSessionCheckpoint(historical)).toEqual({ status: "absent" });
+    const legacyAgyCheckpoint =
+      JSON.stringify({
+        type: "session.checkpoint",
+        data: { step_type: "checkpoint", step_index: 1 },
+        provenance: { component: "agent", phase: "agent", path: "agent-stdio.log", index: 0 },
+      }) + "\n";
+    expect(inspectSessionCheckpoint(legacyAgyCheckpoint)).toEqual({ status: "absent" });
+    const ambiguousLegacyCheckpoint = legacyAgyCheckpoint.replace('"type":"session.checkpoint"', '"type":"session.checkpoint","type":"session.checkpoint"');
+    expect(inspectSessionCheckpoint(ambiguousLegacyCheckpoint).status).toBe("invalid");
     expect(validateSession(serializeSessionArtifact(events, [], { secretValues: [] }))).toBe(3);
     expect(inspectSessionCheckpoint(serialize(events)).status).toBe("valid");
     expect(
@@ -238,6 +271,20 @@ describe("UAS artifact checkpoints", () => {
         })
       ).status
     ).toBe("invalid");
+  });
+
+  it("migrates a legacy Agy checkpoint even when a valid collector footer is present", () => {
+    const legacy = {
+      type: "session.checkpoint",
+      data: {},
+      provenance: { component: "agent", phase: "agent", path: "agent-stdio.log", index: 0 },
+    };
+    const prefix = `${JSON.stringify(header)}\n${JSON.stringify(legacy)}\n`;
+    const digest = createHash("sha256").update(prefix).digest("hex");
+    const content = `${prefix}${JSON.stringify(checkpoint(digest, 2))}\n`;
+    expect(inspectSessionCheckpoint(content)).toEqual({ status: "valid", checkpoint: checkpoint(digest, 2).data });
+    expect(validateSession(content)).toBe(3);
+    expect(serializeSessionArtifact([header, legacy], [], { secretValues: [], checkpoint: true })).toContain('"type":"agy.checkpoint"');
   });
 
   it("excludes checkpoints from built-in, custom and operational-value graders and compact metadata", () => {

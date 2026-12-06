@@ -4,6 +4,7 @@ const { spawnSync } = require("child_process");
 const { createHash } = require("crypto");
 const path = require("path");
 const { createSessionLookups, serializeLookupsForWorker } = require("./grader_session.cjs");
+const { isCollectorSessionCheckpoint, migrateLegacyAgyCheckpointEvent } = require("./session_checkpoint.cjs");
 const { buildGraderOutput, normalizeResult, BUILTIN_GRADERS, GRADER_VERSION } = require("./trace_graders.cjs");
 
 /**
@@ -13,7 +14,7 @@ const { buildGraderOutput, normalizeResult, BUILTIN_GRADERS, GRADER_VERSION } = 
  */
 function runCustomGraders(session, graders) {
   const lookups = createSessionLookups(session);
-  session = session.filter(event => event.type !== "session.checkpoint");
+  session = session.filter(event => !isCollectorSessionCheckpoint(event)).map(migrateLegacyAgyCheckpointEvent);
   const worker = path.join(__dirname, "custom_grader_worker.cjs");
   const permission = process.allowedNodeEnvironmentFlags.has("--permission") ? "--permission" : "--experimental-permission";
   const ids = new Set();

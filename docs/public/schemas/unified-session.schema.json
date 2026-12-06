@@ -11,6 +11,7 @@
     "allOf": [
       { "$ref": "#/definitions/EventMetadata" },
       { "if": { "properties": { "type": { "const": "agent.execution" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/AgentExecutionData" } } } },
+      { "if": { "properties": { "type": { "const": "agy.checkpoint" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/AgyCheckpointData" } } } },
       { "if": { "properties": { "type": { "const": "assistant.message" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/UnifiedMessageData" } } } },
       {
         "if": { "properties": { "type": { "const": "assistant.message_update" } }, "required": ["type"] },
@@ -493,6 +494,7 @@
       "required": ["categories", "errorCodes", "errorTypes"],
       "additionalProperties": {}
     },
+    "AgyCheckpointData": { "$ref": "#/definitions/Record%3Cstring%2CJsonValue%3E", "description": "Opaque native checkpoint observation retained from the Agy transcript." },
     "CollectionData": {
       "type": "object",
       "properties": {

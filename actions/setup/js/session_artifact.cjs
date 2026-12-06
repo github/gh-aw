@@ -5,6 +5,7 @@ const path = require("path");
 const { createHash } = require("node:crypto");
 const { collectArtifactSecretValues, redactManifestValue } = require("./safe_output_manifest.cjs");
 const { collectAddMaskedValues, redactMaskedValues } = require("./add_mask_redaction.cjs");
+const { isLegacyAgyCheckpoint, migrateLegacyAgyCheckpointEvent } = require("./session_checkpoint.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_SYSTEM, ERR_VALIDATION } = require("./error_codes.cjs");
 
@@ -25,10 +26,11 @@ function removeFailedSessionArtifacts(files, originalError) {
  * @returns {string}
  */
 function serializeSessionArtifact(events, maskedValues = [], options = {}) {
+  if (!Array.isArray(events)) throw new Error(`${ERR_VALIDATION}: Expected a session event array`);
+  events = events.map(migrateLegacyAgyCheckpointEvent);
   if (options.checkpoint && events.some(event => event.type === "session.checkpoint")) throw new Error(`${ERR_VALIDATION}: Remove existing checkpoints before assembling a unified session`);
   const secretValues = options.secretValues ?? collectArtifactSecretValues();
   const redacted = redactManifestValue(events, secretValues, { maskedValues, maskKeys: !!options.rejectStructuralRedaction });
-  if (!Array.isArray(redacted)) throw new Error(`${ERR_VALIDATION}: Expected a session event array`);
   const maskedSourceClocks = redacted.map((event, index) => {
     const sourceTimestamp = events[index]?.timestamp;
     return typeof sourceTimestamp === "string" && (redacted[index]?.timestamp !== sourceTimestamp || redactMaskedValues(sourceTimestamp, maskedValues) !== sourceTimestamp);
@@ -64,6 +66,159 @@ function serializeSessionArtifact(events, maskedValues = [], options = {}) {
 }
 
 /**
+ * Find root type members without recursively inspecting ordinary event payloads.
+ * @param {string} json
+ * @returns {string[]}
+ */
+function findRootJsonTypes(json) {
+  let position = 0;
+  const skipWhitespace = () => {
+    while (/\s/.test(json[position] ?? "")) position++;
+  };
+  const scanString = () => {
+    const start = position++;
+    while (position < json.length) {
+      if (json[position] === "\\") position += 2;
+      else if (json[position++] === '"') break;
+    }
+    return json.slice(start, position);
+  };
+  const skipValue = () => {
+    skipWhitespace();
+    const start = position;
+    if (json[position] === '"') {
+      scanString();
+    } else if (json[position] === "{" || json[position] === "[") {
+      /** @type {string[]} */
+      const closing = [json[position] === "{" ? "}" : "]"];
+      position++;
+      while (position < json.length && closing.length) {
+        if (json[position] === '"') {
+          scanString();
+        } else if (json[position] === "{") {
+          closing.push("}");
+          position++;
+        } else if (json[position] === "[") {
+          closing.push("]");
+          position++;
+        } else if (json[position] === closing.at(-1)) {
+          closing.pop();
+          position++;
+        } else {
+          position++;
+        }
+      }
+    } else {
+      while (position < json.length && !/[\s,[\]{}]/.test(json[position])) position++;
+    }
+    return json.slice(start, position);
+  };
+  skipWhitespace();
+  if (json[position++] !== "{") return [];
+  /** @type {string[]} */
+  const types = [];
+  while (position < json.length) {
+    skipWhitespace();
+    if (json[position] === "}") break;
+    const name = JSON.parse(scanString());
+    skipWhitespace();
+    position++;
+    const value = skipValue();
+    if (name === "type" && value.startsWith('"')) {
+      const type = JSON.parse(value);
+      if (typeof type === "string") types.push(type);
+    }
+    skipWhitespace();
+    if (json[position++] === "}") break;
+  }
+  return types;
+}
+
+/**
+ * Preserve JSON object member names and numeric tokens before JSON.parse erases
+ * duplicate keys and rounds numbers.
+ * @param {string} json
+ */
+function scanJsonMembers(json) {
+  let position = 0;
+  let hasDuplicateMember = false;
+  let hasDuplicateType = false;
+  const numberTokens = new Map();
+  const skipWhitespace = () => {
+    while (/\s/.test(json[position] ?? "")) position++;
+  };
+  const scanString = () => {
+    const start = position++;
+    while (position < json.length) {
+      if (json[position] === "\\") position += 2;
+      else if (json[position++] === '"') break;
+    }
+    return JSON.parse(json.slice(start, position));
+  };
+  /** @param {(string | number)[]} memberPath */
+  const scanValue = memberPath => {
+    skipWhitespace();
+    const first = json[position];
+    if (first === '"') {
+      scanString();
+      return;
+    }
+    if (first === "{") {
+      position++;
+      skipWhitespace();
+      const names = new Set();
+      if (json[position] === "}") {
+        position++;
+        return;
+      }
+      while (position < json.length) {
+        skipWhitespace();
+        const name = scanString();
+        if (names.has(name)) {
+          hasDuplicateMember = true;
+          if (memberPath.length === 0 && name === "type") hasDuplicateType = true;
+        }
+        names.add(name);
+        skipWhitespace();
+        position++;
+        scanValue([...memberPath, name]);
+        skipWhitespace();
+        if (json[position++] === "}") break;
+      }
+      return;
+    }
+    if (first === "[") {
+      position++;
+      skipWhitespace();
+      if (json[position] === "]") {
+        position++;
+        return;
+      }
+      let index = 0;
+      while (position < json.length) {
+        scanValue([...memberPath, index++]);
+        skipWhitespace();
+        if (json[position++] === "]") break;
+      }
+      return;
+    }
+    if (first === "-" || (first >= "0" && first <= "9")) {
+      const start = position;
+      while (position < json.length && !/[\s,[\]{}]/.test(json[position])) position++;
+      if (memberPath.length === 2 && memberPath[0] === "data" && ["eventCount", "version"].includes(String(memberPath[1]))) {
+        numberTokens.set(memberPath.join("."), json.slice(start, position));
+      } else if (memberPath.length === 2 && memberPath[0] === "provenance" && memberPath[1] === "index") {
+        numberTokens.set(memberPath.join("."), json.slice(start, position));
+      }
+      return;
+    }
+    while (position < json.length && !/[\s,[\]{}]/.test(json[position])) position++;
+  };
+  scanValue([]);
+  return { hasDuplicateMember, hasDuplicateType, numberTokens };
+}
+
+/**
  * Inspect original uncompressed bytes, not parsed/reserialized events.
  * @param {string | Buffer} content
  * @returns {{status: "absent"} | {status: "invalid", reason: string} | {status: "valid", checkpoint: {algorithm: "sha256", digest: string, eventCount: number, version: 1}}}
@@ -75,7 +230,7 @@ function inspectSessionCheckpoint(content) {
   let checkpoint;
   let checkpointStart = 0;
   let checkpointEnd = 0;
-  let checkpointLine = "";
+  let checkpointMembers;
   let malformed = false;
   let invalidJson = false;
   /** @param {string} reason @returns {{status: "invalid", reason: string}} */
@@ -85,18 +240,22 @@ function inspectSessionCheckpoint(content) {
     const end = newline === -1 ? bytes.length : newline + 1;
     const line = bytes.subarray(start, end);
     let event;
+    let members;
     try {
-      event = JSON.parse(line.toString("utf8"));
+      const json = line.toString("utf8");
+      const isCheckpoint = findRootJsonTypes(json).includes("session.checkpoint");
+      event = JSON.parse(json);
+      if (isCheckpoint) members = scanJsonMembers(json);
     } catch {
       malformed = true;
       if (line.toString("utf8").trim()) invalidJson = true;
     }
-    if (event?.type === "session.checkpoint") {
+    if (members && (!isLegacyAgyCheckpoint(event) || members.hasDuplicateType)) {
       if (checkpoint) return invalid("Multiple session checkpoints");
       checkpoint = event;
       checkpointStart = start;
       checkpointEnd = end;
-      checkpointLine = line.toString("utf8");
+      checkpointMembers = members;
     } else if (!checkpoint) {
       if (!event || typeof event.type !== "string" || !event.data || typeof event.data !== "object" || Array.isArray(event.data)) malformed = true;
       count++;
@@ -106,7 +265,11 @@ function inspectSessionCheckpoint(content) {
   if (!checkpoint) return invalidJson ? invalid("Malformed session JSONL") : { status: "absent" };
   if (checkpointEnd !== bytes.length) return invalid("Unexpected content following session checkpoint");
   if (malformed || !bytes.equals(Buffer.from(bytes.toString("utf8"), "utf8")) || bytes.at(-1) !== 10) return invalid("Malformed checkpointed session JSONL");
+  if (checkpointMembers?.hasDuplicateMember) return invalid("Duplicate session checkpoint fields");
   const { data, provenance } = checkpoint;
+  const eventCountToken = checkpointMembers?.numberTokens.get("data.eventCount");
+  const indexToken = checkpointMembers?.numberTokens.get("provenance.index");
+  const isExactNonnegativeInteger = value => typeof value === "string" && /^(?:0|[1-9]\d*)$/.test(value);
   if (
     Object.keys(checkpoint).sort().join(",") !== "data,provenance,type" ||
     !data ||
@@ -118,6 +281,9 @@ function inspectSessionCheckpoint(content) {
     !/^[0-9a-f]{64}$(?![\s\S])/.test(data.digest) ||
     !Number.isSafeInteger(data.eventCount) ||
     data.eventCount < 0 ||
+    !isExactNonnegativeInteger(eventCountToken) ||
+    !isExactNonnegativeInteger(indexToken) ||
+    eventCountToken !== indexToken ||
     !provenance ||
     Object.keys(provenance).sort().join(",") !== "component,index,path,phase" ||
     provenance.component !== "collector" ||
@@ -126,9 +292,7 @@ function inspectSessionCheckpoint(content) {
     provenance.index !== data.eventCount
   )
     return invalid("Malformed session checkpoint");
-  // Version 1 has eleven distinct keys and only fixed string values.
-  if ((checkpointLine.match(/"(?:[^"\\]|\\.)*"\s*:/g) ?? []).length !== 11) return invalid("Duplicate session checkpoint fields");
-  if (data.version !== 1) return invalid("Unsupported session checkpoint version");
+  if (data.version !== 1 || checkpointMembers?.numberTokens.get("data.version") !== "1") return invalid("Unsupported session checkpoint version");
   if (data.eventCount !== count) return invalid("Session checkpoint event count mismatch");
   const digest = createHash("sha256").update(bytes.subarray(0, checkpointStart)).digest("hex");
   if (digest !== data.digest) return invalid("Session checkpoint digest mismatch");

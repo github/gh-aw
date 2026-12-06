@@ -2,10 +2,12 @@
 "use strict";
 
 const fs = require("node:fs");
+const { createHash } = require("node:crypto");
 const { ERR_VALIDATION } = require("./error_codes.cjs");
 const { normalizeHarnessRetryRecord, normalizeHarnessAttemptEvent, normalizeHarnessDecisionData, MAX_HARNESS_ATTEMPTS } = require("./harness_retry_record.cjs");
 const { normalizeUnifiedSessionEvent } = require("./unified_session_payload.cjs");
 const { sanitizeGithubEventInfo } = require("./github_event_info.cjs");
+const { isCollectorSessionCheckpoint, isLegacyAgyCheckpoint } = require("./session_checkpoint.cjs");
 
 const COMPACT_UNIFIED_SESSION_VERSION = 1;
 const MAX_COMPACT_SESSION_BYTES = 16 * 1024;
@@ -20,6 +22,7 @@ const EVENT_FIELDS = {
   "durable.restore": ["engine", "storage", "runId", "runAttempt", "status", "parentRunId", "artifactId"],
   "durable.session": ["engine", "storage", "runId", "runAttempt", "status", "parentRunId", "sessionId"],
   "session.format": ["version"],
+  "agy.checkpoint": [],
   "workflow.info": [
     "engineId",
     "agentVersion",
@@ -138,39 +141,41 @@ function projectScalars(record, fields) {
 
 /** @param {unknown} event */
 function projectEvent(event) {
-  if (!isRecord(event) || typeof event.type !== "string" || !Object.hasOwn(EVENT_FIELDS, event.type) || !isRecord(event.data)) return undefined;
+  if (!isRecord(event) || typeof event.type !== "string" || !isRecord(event.data)) return undefined;
+  const type = isLegacyAgyCheckpoint(event) ? "agy.checkpoint" : event.type;
+  if (!Object.hasOwn(EVENT_FIELDS, type)) return undefined;
   /** @type {Record<string, unknown>} */
-  const data = projectScalars(event.data, EVENT_FIELDS[event.type]);
-  if (event.type === "workflow.info" && isRecord(event.data.githubEvent)) {
+  const data = projectScalars(event.data, EVENT_FIELDS[type]);
+  if (type === "workflow.info" && isRecord(event.data.githubEvent)) {
     const githubEvent = sanitizeGithubEventInfo(event.data.githubEvent);
     if (githubEvent) {
       const identity = projectScalars(githubEvent, ["name", "action"]);
       if (Object.keys(identity).length) data.githubEvent = identity;
     }
   }
-  if (event.type === "runtime.container") {
-    const normalized = normalizeUnifiedSessionEvent({ type: event.type, data: event.data }).data;
+  if (type === "runtime.container") {
+    const normalized = normalizeUnifiedSessionEvent({ type, data: event.data }).data;
     if (!normalized.component || !normalized.imageId || !normalized.runId || !normalized.runAttempt) return undefined;
-    Object.assign(data, projectScalars(normalized, EVENT_FIELDS[event.type]));
+    Object.assign(data, projectScalars(normalized, EVENT_FIELDS[type]));
     for (const field of ["runId", "runAttempt"]) {
       if (!Object.hasOwn(normalized, field)) delete data[field];
     }
     data.evidenceIntegrity = normalized.evidenceIntegrity;
     if (Array.isArray(normalized.repoDigests)) data.repoDigests = normalized.repoDigests.filter(value => typeof value === "string" && Buffer.byteLength(value) <= MAX_COMPACT_STRING_BYTES);
   }
-  if (event.type === "workflow.info" && isRecord(event.data.executionEnvironment)) {
+  if (type === "workflow.info" && isRecord(event.data.executionEnvironment)) {
     const environment = projectScalars(event.data.executionEnvironment, ["os", "architecture", "imageOS", "imageVersion"]);
     for (const field of Object.keys(environment)) {
       if (typeof environment[field] !== "string" || !environment[field]) delete environment[field];
     }
     if (Object.keys(environment).length) data.executionEnvironment = environment;
   }
-  if (event.type === "harness.decision") {
+  if (type === "harness.decision") {
     const decision = normalizeHarnessDecisionData(event.data);
     if (!decision) return undefined;
     Object.assign(data, decision);
   }
-  if (event.type === "engine.retry") {
+  if (type === "engine.retry") {
     const retry = event.data;
     if (typeof retry.attempt !== "number" || !Number.isSafeInteger(retry.attempt) || retry.attempt < 1) return undefined;
     data.attempt = retry.attempt;
@@ -179,16 +184,16 @@ function projectEvent(event) {
       if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) data[field] = value;
     }
   }
-  if (event.type === "harness.retry" || event.type === "harness.attempt") {
-    const retry = event.type === "harness.retry" ? normalizeHarnessRetryRecord(event.data) : normalizeHarnessAttemptEvent(event.data);
+  if (type === "harness.retry" || type === "harness.attempt") {
+    const retry = type === "harness.retry" ? normalizeHarnessRetryRecord(event.data) : normalizeHarnessAttemptEvent(event.data);
     if (!retry) return undefined;
     Object.assign(data, retry);
-    if (event.type === "harness.retry") delete data.decisionResults;
+    if (type === "harness.retry") delete data.decisionResults;
   }
-  if (["session.result", "usage.report", "firewall.token_usage"].includes(event.type) && isRecord(event.data.usage)) data.usage = projectScalars(event.data.usage, USAGE_FIELDS);
-  if (event.type === "grader.result" && isRecord(event.data.run)) data.run = projectScalars(event.data.run, GRADER_RUN_FIELDS);
+  if (["session.result", "usage.report", "firewall.token_usage"].includes(type) && isRecord(event.data.usage)) data.usage = projectScalars(event.data.usage, USAGE_FIELDS);
+  if (type === "grader.result" && isRecord(event.data.run)) data.run = projectScalars(event.data.run, GRADER_RUN_FIELDS);
   /** @type {Record<string, unknown>} */
-  const projected = { type: event.type, data, ...projectScalars(event, ["timestamp"]) };
+  const projected = { type, data, ...projectScalars(event, ["timestamp"]) };
   if (isRecord(event.provenance)) {
     const provenance = projectScalars(event.provenance, ["component", "phase", "path", "index"]);
     if (typeof event.provenance.timestampMs === "number" && Number.isFinite(event.provenance.timestampMs)) provenance.timestampMs = event.provenance.timestampMs;
@@ -221,7 +226,7 @@ function compactUnifiedSession(events) {
   let inspectedEvents = 0;
   let truncated = false;
   for (const event of events) {
-    if (isRecord(event) && event.type === "session.checkpoint") continue;
+    if (isCollectorSessionCheckpoint(event)) continue;
     inspectedEvents++;
     const projected = projectEvent(event);
     if (!projected) continue;
@@ -304,6 +309,71 @@ function* readEvents(fd, size, stats) {
   }
   // A scan-boundary fragment is not a complete source record.
   if (read === size && (length || oversized)) yield decode();
+}
+
+/**
+ * Validate the collector footer without retaining the source snapshot. Hashing
+ * uses positioned reads so the projection pass can keep its own bounded scan.
+ * @param {number} fd
+ * @param {number} size
+ */
+function verifyCheckpointSnapshot(fd, size) {
+  const tailSize = Math.min(size, MAX_SOURCE_LINE_BYTES + 2);
+  const tail = Buffer.alloc(tailSize);
+  const tailRead = fs.readSync(fd, tail, 0, tailSize, size - tailSize);
+  if (tailRead !== tailSize) throw new Error(`${ERR_VALIDATION}: Compact unified session source ended before its snapshot size.`);
+  const lineEnd = tail.at(-1) === 10 ? tail.length - 1 : tail.length;
+  const lineStart = tail.lastIndexOf(10, lineEnd - 1) + 1;
+  const line = tail.subarray(lineStart, lineEnd);
+  let footer;
+  try {
+    footer = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(line));
+  } catch {
+    if (line.includes(Buffer.from('"session.checkpoint"'))) throw new Error(`${ERR_VALIDATION}: Invalid session checkpoint.`);
+    return;
+  }
+  if (!isRecord(footer) || footer.type !== "session.checkpoint") return;
+  if (isLegacyAgyCheckpoint(footer)) return;
+  if (tail.at(-1) !== 10 || line.length > MAX_SOURCE_LINE_BYTES) throw new Error(`${ERR_VALIDATION}: Invalid session checkpoint.`);
+  const { data, provenance } = footer;
+  if (
+    Object.keys(footer).sort().join(",") !== "data,provenance,type" ||
+    !isRecord(data) ||
+    Object.keys(data).sort().join(",") !== "algorithm,digest,eventCount,version" ||
+    data.algorithm !== "sha256" ||
+    typeof data.digest !== "string" ||
+    !/^[0-9a-f]{64}$/.test(data.digest) ||
+    typeof data.eventCount !== "number" ||
+    !Number.isSafeInteger(data.eventCount) ||
+    data.eventCount < 0 ||
+    !isRecord(provenance) ||
+    Object.keys(provenance).sort().join(",") !== "component,index,path,phase" ||
+    provenance.component !== "collector" ||
+    provenance.phase !== "conclusion" ||
+    provenance.path !== "usage/aw_session.jsonl" ||
+    provenance.index !== data.eventCount ||
+    (line.toString("utf8").match(/"(?:[^"\\]|\\.)*"\s*:/g) ?? []).length !== 11
+  ) {
+    throw new Error(`${ERR_VALIDATION}: Invalid session checkpoint.`);
+  }
+  if (data.version !== 1) throw new Error(`${ERR_VALIDATION}: Unsupported session checkpoint version.`);
+
+  const prefixBytes = size - tailSize + lineStart;
+  if (prefixBytes > 0 && tail[lineStart - 1] !== 10) throw new Error(`${ERR_VALIDATION}: Invalid session checkpoint.`);
+  const hash = createHash("sha256");
+  const chunk = Buffer.alloc(64 * 1024);
+  let offset = 0;
+  let eventCount = 0;
+  while (offset < prefixBytes) {
+    const count = fs.readSync(fd, chunk, 0, Math.min(chunk.length, prefixBytes - offset), offset);
+    if (!count) throw new Error(`${ERR_VALIDATION}: Compact unified session source ended before its snapshot size.`);
+    hash.update(chunk.subarray(0, count));
+    for (let index = 0; index < count; index++) if (chunk[index] === 10) eventCount++;
+    offset += count;
+  }
+  if (eventCount !== data.eventCount || hash.digest("hex") !== data.digest) {
+    throw new Error(`${ERR_VALIDATION}: Session checkpoint integrity mismatch.`);
+  }
 }
 
 /** @param {string} text @param {number} index */
@@ -425,6 +495,7 @@ function readCompactUnifiedSession(filePath) {
   try {
     const stat = fs.fstatSync(fd);
     if (!stat.isFile() || !Number.isSafeInteger(stat.size) || stat.size === 0) throw new Error(`${ERR_VALIDATION}: Compact unified session requires a nonempty regular source file.`);
+    verifyCheckpointSnapshot(fd, stat.size);
     const stats = { oversizedLines: 0 };
     const compact = compactUnifiedSession(readEvents(fd, stat.size, stats));
     const scanTruncated = stat.size > MAX_SOURCE_SCAN_BYTES;

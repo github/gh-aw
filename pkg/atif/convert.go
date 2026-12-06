@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -57,11 +59,114 @@ type converter struct {
 	headerSeen bool
 }
 
+type checkpointRecord struct {
+	Type       string               `json:"type"`
+	Data       checkpointData       `json:"data"`
+	Provenance checkpointProvenance `json:"provenance"`
+}
+
+type checkpointData struct {
+	Algorithm  string `json:"algorithm"`
+	Digest     string `json:"digest"`
+	EventCount int    `json:"eventCount"`
+	Version    int    `json:"version"`
+}
+
+type checkpointProvenance struct {
+	Component string `json:"component"`
+	Phase     string `json:"phase"`
+	Path      string `json:"path"`
+	Index     int    `json:"index"`
+}
+
+type lastByteReader struct {
+	reader io.Reader
+	last   byte
+	read   bool
+}
+
+func (r *lastByteReader) Read(buffer []byte) (int, error) {
+	count, err := r.reader.Read(buffer)
+	if count > 0 {
+		r.last = buffer[count-1]
+		r.read = true
+	}
+	return count, err
+}
+
+func scanSessionLines(data []byte, atEOF bool) (int, []byte, error) {
+	if index := bytes.IndexByte(data, '\n'); index >= 0 {
+		return index + 1, data[:index+1], nil
+	}
+	if atEOF && len(data) > 0 {
+		return len(data), data, nil
+	}
+	return 0, nil, nil
+}
+
+func hasCollectorCheckpointType(line []byte) (bool, error) {
+	decoder := json.NewDecoder(bytes.NewReader(line))
+	token, err := decoder.Token()
+	if err != nil {
+		return false, err
+	}
+	if delimiter, ok := token.(json.Delim); !ok || delimiter != '{' {
+		return false, nil
+	}
+	typeSeen := false
+	checkpointTypeSeen := false
+	for decoder.More() {
+		token, err := decoder.Token()
+		if err != nil {
+			return false, err
+		}
+		key, ok := token.(string)
+		if !ok {
+			return false, errors.New("unified session event has a non-string member")
+		}
+		var value json.RawMessage
+		if err := decoder.Decode(&value); err != nil {
+			return false, err
+		}
+		if key != "type" {
+			continue
+		}
+		var eventType string
+		if err := json.Unmarshal(value, &eventType); err == nil && eventType == "session.checkpoint" {
+			checkpointTypeSeen = true
+		}
+		if typeSeen && checkpointTypeSeen {
+			return false, errors.New("unified session has ambiguous checkpoint type members")
+		}
+		typeSeen = true
+	}
+	if _, err := decoder.Token(); err != nil {
+		return false, err
+	}
+	return checkpointTypeSeen, nil
+}
+
+func isLegacyAgyCheckpoint(ev event) bool {
+	if ev.Type != "session.checkpoint" ||
+		ev.Provenance.Component != "agent" ||
+		ev.Provenance.Phase != "agent" ||
+		ev.Provenance.Path != "agent-stdio.log" {
+		return false
+	}
+	if len(ev.Data) == 0 {
+		return true
+	}
+	var stepType string
+	return json.Unmarshal(ev.Data["step_type"], &stepType) == nil && stepType == "checkpoint"
+}
+
 // Convert reads one versioned unified session. It preserves source records in
 // extras, including observations which cannot safely become ATIF tool calls.
 func Convert(ctx context.Context, input io.Reader) (*Trajectory, error) {
 	limited := &io.LimitedReader{R: input, N: MaxSessionBytes + 1}
-	scanner := bufio.NewScanner(limited)
+	tracked := &lastByteReader{reader: limited}
+	scanner := bufio.NewScanner(tracked)
+	scanner.Split(scanSessionLines)
 	scanner.Buffer(make([]byte, 4096), MaxSessionBytes+1)
 	trajectory := &Trajectory{
 		SchemaVersion: SchemaVersion,
@@ -74,6 +179,10 @@ func Convert(ctx context.Context, input io.Reader) (*Trajectory, error) {
 		trajectory: trajectory, calls: make(map[toolIdentity][]int),
 		terminals: make(map[eventScope]map[string]json.RawMessage), engines: make(map[sourceScope]string),
 	}
+	sourceHash := sha256.New()
+	sourceRecords := 0
+	sourceHasBlankLine := false
+	checkpointSeen := false
 	for line := 1; scanner.Scan(); line++ {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -81,10 +190,55 @@ func Convert(ctx context.Context, input io.Reader) (*Trajectory, error) {
 		if limited.N <= 0 {
 			return nil, errors.New("unified session exceeds the 64 MiB ATIF input limit")
 		}
-		raw := bytes.TrimSpace(scanner.Bytes())
+		rawLine := bytes.Clone(scanner.Bytes())
+		if checkpointSeen {
+			return nil, fmt.Errorf("unified session contains content after its collector checkpoint at line %d", line)
+		}
+		raw := bytes.TrimSpace(rawLine)
 		if len(raw) == 0 {
+			sourceHash.Write(rawLine)
+			sourceRecords++
+			sourceHasBlankLine = true
 			continue
 		}
+		var candidate event
+		if err := json.Unmarshal(raw, &candidate); err == nil {
+			hasCheckpoint, err := hasCollectorCheckpointType(raw)
+			if err != nil {
+				return nil, fmt.Errorf("invalid unified session checkpoint at line %d", line)
+			}
+			if hasCheckpoint && candidate.Type != "session.checkpoint" {
+				return nil, fmt.Errorf("invalid unified session checkpoint at line %d", line)
+			}
+			if hasCheckpoint && !isLegacyAgyCheckpoint(candidate) {
+				var checkpoint checkpointRecord
+				if err := json.Unmarshal(raw, &checkpoint); err != nil {
+					return nil, fmt.Errorf("invalid unified session checkpoint at line %d", line)
+				}
+				encoded, err := json.Marshal(checkpoint)
+				if err != nil || !bytes.Equal(raw, encoded) {
+					return nil, fmt.Errorf("invalid unified session checkpoint at line %d", line)
+				}
+				if !conversion.headerSeen || sourceHasBlankLine ||
+					checkpoint.Type != "session.checkpoint" ||
+					checkpoint.Data.Algorithm != "sha256" ||
+					len(checkpoint.Data.Digest) != 64 ||
+					checkpoint.Data.Version != 1 ||
+					checkpoint.Data.EventCount != sourceRecords ||
+					checkpoint.Provenance.Component != "collector" ||
+					checkpoint.Provenance.Phase != "conclusion" ||
+					checkpoint.Provenance.Path != "usage/aw_session.jsonl" ||
+					checkpoint.Provenance.Index != sourceRecords ||
+					!tracked.read || tracked.last != '\n' ||
+					checkpoint.Data.Digest != hex.EncodeToString(sourceHash.Sum(nil)) {
+					return nil, fmt.Errorf("invalid unified session checkpoint at line %d", line)
+				}
+				checkpointSeen = true
+				continue
+			}
+		}
+		sourceHash.Write(rawLine)
+		sourceRecords++
 		if err := conversion.consume(raw, line); err != nil {
 			return nil, err
 		}

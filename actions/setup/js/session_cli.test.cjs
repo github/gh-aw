@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { sessionCLI, UnrecognizedSessionError } from "./session_cli.cjs";
 import { inspectSessionCheckpoint } from "./session_artifact.cjs";
 
@@ -48,6 +49,22 @@ describe("Session CLI adapter", () => {
     expect(sessionCLI(["markdown", file])).not.toContain("session.checkpoint");
     write("checkpointed.jsonl", content.replace("Original", "Modified"));
     for (const mode of ["normalize", "markdown"]) expect(() => sessionCLI([mode, file])).toThrow("digest mismatch");
+  });
+
+  it("renders legacy Agy records alongside a validated collector footer", () => {
+    const header = { type: "session.format", data: { version: 1 }, provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 0 } };
+    const legacy = { type: "session.checkpoint", data: { step_type: "checkpoint", step_index: 1 }, provenance: { component: "agent", phase: "agent", path: "agent-stdio.log", index: 0 } };
+    const prefix = `${JSON.stringify(header)}\n${JSON.stringify(legacy)}\n`;
+    const digest = createHash("sha256").update(prefix).digest("hex");
+    const footer = {
+      type: "session.checkpoint",
+      data: { algorithm: "sha256", digest, eventCount: 2, version: 1 },
+      provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 2 },
+    };
+    const file = write("legacy-checkpoint.jsonl", `${prefix}${JSON.stringify(footer)}\n`);
+    const markdown = sessionCLI(["markdown", file]);
+    expect(markdown).toContain("agy.checkpoint");
+    expect(markdown).not.toContain("session.checkpoint");
   });
 
   it("renders unified Markdown using the privacy-preserving shared summary", () => {

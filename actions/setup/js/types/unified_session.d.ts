@@ -1084,8 +1084,12 @@ export interface SessionCheckpointData {
   version: 1;
 }
 
+/** Opaque native checkpoint observation retained from the Agy transcript. */
+export type AgyCheckpointData = Record<string, JsonValue>;
+
 export interface UnifiedSessionEventDataMap {
   "session.checkpoint": SessionCheckpointData;
+  "agy.checkpoint": AgyCheckpointData;
   "context.coverage": ContextCoverageData;
   "context.inference": ContextInferenceData;
   "history.retrieval": HistoryRetrievalData;

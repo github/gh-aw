@@ -108,6 +108,28 @@ func TestRunGraderFromUnifiedSession(t *testing.T) {
 	}
 }
 
+func TestReadGraderPayloadVerifiesAndOmitsCheckpoint(t *testing.T) {
+	content := checkpointSessionForTest(sessionTestHeader + sessionTestAgentEvent)
+	payload, err := readGraderPayload(strings.NewReader(content), "test input")
+	require.NoError(t, err)
+	var events []json.RawMessage
+	require.NoError(t, json.Unmarshal(payload, &events))
+	require.Len(t, events, 2)
+
+	tampered := strings.Replace(content, "Session download works.", "edited content", 1)
+	_, err = readGraderPayload(strings.NewReader(tampered), "test input")
+	require.ErrorContains(t, err, "checkpoint digest does not match")
+
+	whitespaceTampered := strings.Replace(content, `"type":"assistant.message"`, ` "type":"assistant.message"`, 1)
+	_, err = readGraderPayload(strings.NewReader(whitespaceTampered), "test input")
+	require.ErrorContains(t, err, "checkpoint digest does not match")
+
+	legacy, err := readGraderPayload(strings.NewReader(sessionTestHeader+sessionTestAgentEvent), "historical input")
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(legacy, &events))
+	require.Len(t, events, 2)
+}
+
 func TestRunGraderRejectsCustomCode(t *testing.T) {
 	for _, entry := range []string{
 		"operational-value:\n    run: ../evaluator.sh",
