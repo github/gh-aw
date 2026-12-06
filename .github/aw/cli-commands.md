@@ -107,11 +107,11 @@ Initialize a repository for agentic workflows.
 ```bash
 gh aw init                              # Initialize with defaults (non-interactive)
 gh aw init --engine claude              # Skip Copilot-specific artifacts
-gh aw init --no-mcp                     # Skip MCP server integration (Copilot engine)
-gh aw init --no-agent                   # Skip custom agent creation (Copilot engine)
+gh aw init --engine copilot --no-mcp    # Skip MCP server integration
+gh aw init --no-skill                   # Skip dispatcher skill creation
 ```
 
-Creates `.github/skills/agentic-workflows/SKILL.md`. With the Copilot engine (default), also creates the custom agent (`.github/agents/agentic-workflows.md`) and enables MCP server integration — use `--no-mcp`/`--no-agent` to skip either. Non-Copilot engines skip both Copilot-specific artifacts automatically.
+Creates `.github/skills/agentic-workflows/SKILL.md` unless `--no-skill` is set, and removes both legacy Agentic Workflows agent filenames for every engine. The deprecated `--no-agent` flag does not prevent cleanup. With `--engine copilot`, it also enables MCP server integration unless `--no-mcp` is set.
 
 ---
 ### `gh aw doctor`
@@ -280,7 +280,7 @@ gh aw format --dir custom/workflows # Format workflows in a custom directory
 Upgrade the repository's agentic workflows configuration to the latest gh-aw version.
 
 ```bash
-gh aw upgrade               # Upgrade agent files + codemods + compile
+gh aw upgrade               # Refresh repository setup + codemods + compile
 gh aw upgrade -v            # Verbose output
 gh aw upgrade --no-fix      # Skip codemods and compilation
 gh aw upgrade --create-pull-request         # Open a PR with the upgrade changes (alias: --pr)

@@ -18,6 +18,124 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestLegacyDispatcherCleanupPreservesReferencedAgents(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		workflow string
+		content  string
+		preserve bool
+	}{
+		{"engine mapping", "nested/workflow.md", "---\nengine:\n  id: copilot\n  agent: 'agentic-workflows'\n---\n", true},
+		{"inline engine", "workflow.md", "---\nengine: {id: copilot, agent: agentic-workflows}\n---\n", true},
+		{"agent import", "workflow.md", "---\nimports: [../agents/agentic-workflows.md]\n---\n", true},
+		{"variant import", "workflow.md", "---\nimports: [../agents/agentic-workflows.agent.md]\n---\n", true},
+		{"compiled workflow", "workflow.lock.yml", "run: copilot --agent agentic-workflows\n", true},
+		{"compiled SDK workflow", "workflow.lock.yml", `args: '[\"--agent\",\"agentic-workflows\"]'` + "\n", true},
+		{"unrelated agent timeout", "workflow.lock.yml", "run: awf --agent-timeout 5\nGITHUB_COPILOT_INTEGRATION_ID: agentic-workflows\n", false},
+		{"malformed frontmatter", "workflow.md", "---\nengine: [agentic-workflows\n---\n", true},
+		{"skill reference", "workflow.md", "---\nengine: copilot\n---\nUse the agentic-workflows skill.\n", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			chdirForTest(t, dir)
+			require.NoError(t, exec.Command("git", "init", "--quiet").Run())
+			for _, name := range []string{legacyDispatcherAgentPath, legacyDispatcherAgentVariantPath} {
+				path := filepath.Join(dir, filepath.FromSlash(name))
+				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+				require.NoError(t, os.WriteFile(path, []byte("legacy\n"), 0o644))
+			}
+			path := filepath.Join(dir, ".github", "workflows", tt.workflow)
+			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+			require.NoError(t, os.WriteFile(path, []byte(tt.content), 0o644))
+			require.NoError(t, deleteLegacyDispatcherAgents(false))
+			for _, name := range []string{legacyDispatcherAgentPath, legacyDispatcherAgentVariantPath} {
+				path := filepath.Join(dir, filepath.FromSlash(name))
+				if tt.preserve {
+					assert.FileExists(t, path)
+				} else {
+					assert.NoFileExists(t, path)
+				}
+			}
+		})
+	}
+}
+
+func TestInitAndFixPreserveReferencedDispatcher(t *testing.T) {
+	for _, command := range []string{"init", "fix"} {
+		t.Run(command, func(t *testing.T) {
+			dir := t.TempDir()
+			chdirForTest(t, dir)
+			t.Setenv("CI", "true")
+			t.Setenv("GH_AW_WORKFLOWS_DIR", ".github/workflows")
+			withMockAWMarkdownFileList(t, []string{"create-agentic-workflow.md"}, nil)
+			require.NoError(t, exec.Command("git", "init", "--quiet").Run())
+			agent := filepath.Join(dir, filepath.FromSlash(legacyDispatcherAgentPath))
+			require.NoError(t, os.MkdirAll(filepath.Dir(agent), 0o755))
+			require.NoError(t, os.WriteFile(agent, []byte("legacy\n"), 0o644))
+			workflow := filepath.Join(dir, ".github", "workflows", "test.md")
+			require.NoError(t, os.MkdirAll(filepath.Dir(workflow), 0o755))
+			require.NoError(t, os.WriteFile(workflow, []byte("---\non: workflow_dispatch\nengine:\n  id: copilot\n  agent: agentic-workflows\n---\n"), 0o644))
+			run := func() error {
+				if command == "init" {
+					return InitRepository(InitOptions{Ctx: context.Background(), Quiet: true})
+				}
+				return RunFix(FixConfig{Ctx: context.Background(), Write: true})
+			}
+			_, stderr := captureOutput(t, run)
+			assert.Contains(t, stderr, "Remove engine.agent: agentic-workflows")
+			assert.FileExists(t, agent)
+			require.NoError(t, os.Remove(workflow))
+			require.NoError(t, run())
+			assert.NoFileExists(t, agent)
+		})
+	}
+}
+
+func TestLegacyDispatcherCleanupChecksCustomWorkflowDirectory(t *testing.T) {
+	for _, mode := range []string{"configured", "explicit", "configured from subdirectory"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			chdirForTest(t, dir)
+			require.NoError(t, exec.Command("git", "init", "--quiet").Run())
+			agent := filepath.Join(dir, filepath.FromSlash(legacyDispatcherAgentPath))
+			require.NoError(t, os.MkdirAll(filepath.Dir(agent), 0o755))
+			require.NoError(t, os.WriteFile(agent, []byte("legacy\n"), 0o644))
+			custom := filepath.Join(dir, "custom")
+			require.NoError(t, os.MkdirAll(custom, 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(custom, "test.md"), []byte("---\nengine: {agent: agentic-workflows}\n---\n"), 0o644))
+			switch mode {
+			case "configured from subdirectory":
+				subdir := filepath.Join(dir, "subdir")
+				require.NoError(t, os.MkdirAll(subdir, 0o755))
+				chdirForTest(t, subdir)
+				t.Setenv("GH_AW_WORKFLOWS_DIR", "custom")
+				require.NoError(t, deleteLegacyDispatcherAgents(false))
+			case "configured":
+				t.Setenv("GH_AW_WORKFLOWS_DIR", custom)
+				require.NoError(t, deleteLegacyDispatcherAgents(false))
+			default:
+				t.Setenv("GH_AW_WORKFLOWS_DIR", ".github/workflows")
+				require.NoError(t, deleteLegacyDispatcherAgents(false, custom))
+			}
+			assert.FileExists(t, agent)
+		})
+	}
+}
+
+func TestLegacyDispatcherCleanupRejectsSymlinkedWorkflowDirectory(t *testing.T) {
+	dir := t.TempDir()
+	chdirForTest(t, dir)
+	t.Setenv("GH_AW_WORKFLOWS_DIR", ".github/workflows")
+	require.NoError(t, exec.Command("git", "init", "--quiet").Run())
+	agent := filepath.Join(dir, filepath.FromSlash(legacyDispatcherAgentPath))
+	require.NoError(t, os.MkdirAll(filepath.Dir(agent), 0o755))
+	require.NoError(t, os.WriteFile(agent, []byte("legacy\n"), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "shared"), 0o755))
+	require.NoError(t, os.Symlink("../shared", filepath.Join(dir, ".github", "workflows")))
+	require.ErrorContains(t, deleteLegacyDispatcherAgents(false), "symlinked workflow directory")
+	assert.FileExists(t, agent)
+}
+
 // TestDeleteLegacyAgentFiles tests deletion of old agent files.
 func TestDeleteLegacyAgentFiles(t *testing.T) {
 	tests := []struct {
@@ -278,49 +396,6 @@ func TestDeleteOldTemplateFiles(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestBuildAgenticWorkflowsAgentContent(t *testing.T) {
-	t.Parallel()
-	tempDir := testutil.TempDir(t, "test-*")
-
-	content, err := buildAgenticWorkflowsAgentContent(tempDir)
-	if err != nil {
-		t.Fatalf("buildAgenticWorkflowsAgentContent() returned error: %v", err)
-	}
-
-	expected := agenticWorkflowsAgentTemplate
-	if content != expected {
-		t.Fatalf("Expected exact agent content:\n%s\ngot:\n%s", expected, content)
-	}
-	if strings.Contains(content, ".github/skills/agentic-workflows/SKILL.md") {
-		t.Fatalf("expected generated agent content to avoid skill cross-references:\n%s", content)
-	}
-	assert.Contains(t, content, ".github/aw/instructions.md")
-	assert.Contains(t, content, "target repository's overlay")
-}
-
-func TestCheckedInAgenticWorkflowsAgentMatchesGeneratedContent(t *testing.T) {
-	t.Parallel()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("Failed to locate test file")
-	}
-
-	gitRoot := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
-	expected, err := buildAgenticWorkflowsAgentContent(gitRoot)
-	if err != nil {
-		t.Fatalf("buildAgenticWorkflowsAgentContent() returned error: %v", err)
-	}
-
-	actual, err := os.ReadFile(filepath.Join(gitRoot, ".github", "agents", "agentic-workflows.md"))
-	if err != nil {
-		t.Fatalf("Failed to read checked-in agent file: %v", err)
-	}
-
-	if strings.TrimSpace(string(actual)) != strings.TrimSpace(expected) {
-		t.Fatalf("Checked-in agent file is out of sync with generated content\nexpected:\n%s\nactual:\n%s", expected, string(actual))
 	}
 }
 

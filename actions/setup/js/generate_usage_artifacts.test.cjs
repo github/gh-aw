@@ -18,6 +18,7 @@ describe("generate_usage_artifacts.cjs", () => {
   beforeEach(() => {
     previousEnv = { ...process.env };
     previousCore = global.core;
+    delete process.env.GH_AW_UAS_FILE_NAME;
   });
 
   afterEach(() => {
@@ -36,6 +37,8 @@ describe("generate_usage_artifacts.cjs", () => {
     const sessionPath = path.join(usageDirectory, "aw_session.jsonl");
     const summaryPath = path.join(tempDirectory, "step-summary.md");
     const detectionDirectory = path.join(tempDirectory, "threat-detection");
+    process.env.RUNNER_TEMP = tempDirectory;
+    process.env.GH_AW_UAS_FILE_NAME = "call-123-uas.jsonl";
     process.env.GITHUB_STEP_SUMMARY = summaryPath;
     process.env.GH_AW_SECRET_NAMES = "ASSEMBLY_TEST";
     process.env.SECRET_ASSEMBLY_TEST = "assembly-secret-fixture";
@@ -49,6 +52,7 @@ describe("generate_usage_artifacts.cjs", () => {
     fs.writeFileSync(path.join(detectionDirectory, "detection.log"), 'THREAT_DETECTION_RESULT:{"prompt_injection":true,"secret_leak":false,"malicious_patch":false,"reasons":["PRIVATE_DETECTOR_REASON"]}\n');
 
     const core = {
+      setOutput: vi.fn(),
       summary: { addDetails: vi.fn(), write: vi.fn().mockResolvedValue(undefined) },
       info: vi.fn(message => {
         if (!message.startsWith("=== Unified session ===")) return;
@@ -79,9 +83,13 @@ describe("generate_usage_artifacts.cjs", () => {
         await Promise.resolve();
         writeDetectionUsageResult(detectionDirectory, path.join(usageDirectory, "detection", "detection_result.json"));
       },
-      generateSession: () => generateUnifiedSession({ rootDir: tempDirectory }),
+      generateSession: options => generateUnifiedSession({ ...options, rootDir: tempDirectory }),
     });
 
+    expect(core.setOutput).toHaveBeenCalledExactlyOnceWith("uas_path", expect.any(String));
+    const [, downloadPath] = core.setOutput.mock.calls[0];
+    expect(path.basename(downloadPath)).toBe("call-123-uas.jsonl");
+    expect(fs.readFileSync(downloadPath)).toEqual(fs.readFileSync(sessionPath));
     const events = fs.readFileSync(sessionPath, "utf8").trim().split("\n").map(JSON.parse);
     const summary = fs.readFileSync(summaryPath, "utf8");
     expect(summary).toBe(`\n${generateCopilotCliStyleSummary(events)}\n`);
@@ -105,7 +113,10 @@ describe("generate_usage_artifacts.cjs", () => {
     fs.writeFileSync(path.join(tempDirectory, "nested", "session.jsonl"), "");
     fs.writeFileSync(path.join(tempDirectory, "summary.json"), "");
 
-    const core = { info: vi.fn(), warning: vi.fn() };
+    process.env.RUNNER_TEMP = tempDirectory;
+    process.env.GH_AW_UAS_FILE_NAME = "uas.jsonl";
+    fs.writeFileSync(path.join(tempDirectory, "aw_session.jsonl"), "stale session");
+    const core = { info: vi.fn(), warning: vi.fn(), setOutput: vi.fn() };
     const generateSummary = vi.fn().mockRejectedValue(new Error("summary failed"));
     const generateSession = vi.fn().mockRejectedValue("session failed");
 
@@ -120,7 +131,54 @@ describe("generate_usage_artifacts.cjs", () => {
     expect(generateSession).toHaveBeenCalledOnce();
     expect(core.warning).toHaveBeenCalledWith("Unable to generate usage activity summary: summary failed");
     expect(core.warning).toHaveBeenCalledWith("Unable to generate unified session: session failed");
-    expect(core.info.mock.calls.map(([file]) => file)).toEqual([path.join(tempDirectory, "nested", "session.jsonl"), path.join(tempDirectory, "summary.json")]);
+    expect(core.setOutput).not.toHaveBeenCalled();
+    expect(core.info.mock.calls.map(([file]) => file)).toEqual([path.join(tempDirectory, "aw_session.jsonl"), path.join(tempDirectory, "nested", "session.jsonl"), path.join(tempDirectory, "summary.json")]);
+  });
+
+  it("stages the hash-prefixed fallback session artifact", async () => {
+    tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "usage-artifacts-"));
+    const usageDirectory = path.join(tempDirectory, "usage");
+    const sessionPath = path.join(usageDirectory, "aw_session.jsonl");
+    fs.mkdirSync(usageDirectory);
+    fs.writeFileSync(sessionPath, "redacted session");
+    process.env.RUNNER_TEMP = tempDirectory;
+    process.env.GH_AW_UAS_FILE_NAME = "deadbeef-uas.jsonl";
+    const core = { info: vi.fn(), warning: vi.fn(), setOutput: vi.fn() };
+
+    await main({
+      core,
+      usageDirectory,
+      generateSummary: vi.fn(),
+      generateSession: ({ onSessionWritten }) => onSessionWritten(sessionPath),
+    });
+
+    expect(path.basename(core.setOutput.mock.calls[0][1])).toBe("deadbeef-uas.jsonl");
+    expect(core.warning).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a symlinked source", "uas.jsonl", true, "source must be a regular file"],
+    ["a path outside the staging directory", "../uas.jsonl", false, "Invalid unified session artifact filename"],
+  ])("does not publish %s", async (_name, fileName, symlink, warning) => {
+    tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "usage-artifacts-"));
+    const usageDirectory = path.join(tempDirectory, "usage");
+    fs.mkdirSync(usageDirectory);
+    const sessionPath = path.join(usageDirectory, "aw_session.jsonl");
+    const outside = path.join(tempDirectory, "outside.jsonl");
+    fs.writeFileSync(outside, "not a redacted session");
+    if (symlink) fs.symlinkSync(outside, sessionPath);
+    else fs.writeFileSync(sessionPath, "session");
+    process.env.RUNNER_TEMP = tempDirectory;
+    process.env.GH_AW_UAS_FILE_NAME = fileName;
+    const core = { info: vi.fn(), warning: vi.fn(), setOutput: vi.fn() };
+    await main({
+      core,
+      usageDirectory,
+      generateSummary: vi.fn(),
+      generateSession: ({ onSessionWritten }) => onSessionWritten(sessionPath),
+    });
+    expect(core.setOutput).not.toHaveBeenCalled();
+    expect(core.warning).toHaveBeenCalledWith(expect.stringContaining(warning));
   });
 
   it("reports a contextual error when the usage directory cannot be read", async () => {

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -22,7 +23,9 @@ type FileTracker struct {
 	CreatedFiles    []string
 	ModifiedFiles   []string
 	OriginalContent map[string][]byte // Store original content for rollback
+	OriginalMode    map[string]os.FileMode
 	gitRoot         string
+	deletedFiles    map[string]bool
 }
 
 // NewFileTracker creates a new file tracker
@@ -30,6 +33,7 @@ func NewFileTracker() *FileTracker {
 	fileTrackerLog.Print("Creating new file tracker")
 	return &FileTracker{
 		OriginalContent: make(map[string][]byte),
+		OriginalMode:    make(map[string]os.FileMode),
 	}
 }
 
@@ -79,6 +83,15 @@ func (ft *FileTracker) TrackModified(filePath string) {
 	ft.ModifiedFiles = append(ft.ModifiedFiles, absPath)
 }
 
+// TrackDeleted keeps a removed file available for rollback and stages tracked deletions.
+func (ft *FileTracker) TrackDeleted(filePath string) {
+	ft.TrackModified(filePath)
+	if ft.deletedFiles == nil {
+		ft.deletedFiles = make(map[string]bool)
+	}
+	ft.deletedFiles[ft.ModifiedFiles[len(ft.ModifiedFiles)-1]] = true
+}
+
 // GetAllFiles returns all tracked files (created and modified)
 func (ft *FileTracker) GetAllFiles() []string {
 	all := make([]string, 0, len(ft.CreatedFiles)+len(ft.ModifiedFiles))
@@ -98,6 +111,42 @@ func (ft *FileTracker) StageAllFiles(verbose bool) error {
 		return nil
 	}
 
+	if err := ft.ensureGitRoot(); err != nil {
+		return err
+	}
+	if len(ft.deletedFiles) > 0 {
+		deleted := make([]string, 0, len(ft.deletedFiles))
+		for path := range ft.deletedFiles {
+			deleted = append(deleted, path)
+		}
+		cmd := exec.Command("git", append([]string{"ls-files", "-z", "--"}, deleted...)...)
+		cmd.Dir = ft.gitRoot
+		output, err := cmd.Output()
+		if err != nil {
+			return fmt.Errorf("failed to inspect deleted files in git index: %w", err)
+		}
+		tracked := make(map[string]bool)
+		for path := range strings.SplitSeq(string(output), "\x00") {
+			if path != "" {
+				tracked[filepath.Join(ft.gitRoot, filepath.FromSlash(path))] = true
+			}
+		}
+		files := make([]string, 0, len(allFiles))
+		for _, path := range allFiles {
+			if ft.deletedFiles[path] && !tracked[path] {
+				if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+					continue
+				} else if err != nil {
+					return fmt.Errorf("failed to inspect deleted file %s: %w", path, err)
+				}
+			}
+			files = append(files, path)
+		}
+		allFiles = files
+	}
+	if len(allFiles) == 0 {
+		return nil
+	}
 	console.LogVerbose(verbose, fmt.Sprintf("Staging %d files...", len(allFiles)))
 	if verbose {
 		for _, file := range allFiles {
@@ -105,11 +154,8 @@ func (ft *FileTracker) StageAllFiles(verbose bool) error {
 		}
 	}
 
-	// Stage all files in a single git add command
-	if err := ft.ensureGitRoot(); err != nil {
-		return err
-	}
-	args := append([]string{"add"}, allFiles...)
+	// Stage all files in a single git add command.
+	args := append([]string{"add", "--"}, allFiles...)
 	cmd := exec.Command("git", args...)
 	cmd.Dir = ft.gitRoot
 	if err := cmd.Run(); err != nil {
@@ -162,7 +208,16 @@ func (ft *FileTracker) RollbackModifiedFiles(verbose bool) error {
 		// Restore original content if we have it
 		if originalContent, exists := ft.OriginalContent[file]; exists {
 			// Use owner-only read/write permissions (0600) for security best practices
-			if err := os.WriteFile(file, originalContent, constants.FilePermSensitive); err != nil {
+			var err error
+			if mode := ft.OriginalMode[file]; mode != 0 {
+				err = ft.restoreFileWithParents(file, originalContent, mode)
+			} else {
+				err = os.WriteFile(file, originalContent, constants.FilePermSensitive)
+				if os.IsNotExist(err) {
+					err = ft.restoreFileWithParents(file, originalContent, 0)
+				}
+			}
+			if err != nil {
 				errors = append(errors, fmt.Sprintf("failed to restore %s: %v", file, err))
 			}
 		} else {
@@ -176,6 +231,31 @@ func (ft *FileTracker) RollbackModifiedFiles(verbose bool) error {
 		return fmt.Errorf("rollback errors: %s", strings.Join(errors, "; "))
 	}
 
+	return nil
+}
+
+func (ft *FileTracker) restoreFileWithParents(file string, content []byte, mode os.FileMode) error {
+	if err := ft.ensureGitRoot(); err != nil {
+		return err
+	}
+	relative, err := filepath.Rel(ft.gitRoot, file)
+	if err != nil || !filepath.IsLocal(relative) {
+		return fmt.Errorf("cannot restore file outside repository: %s", file)
+	}
+	root, err := os.OpenRoot(ft.gitRoot)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := root.MkdirAll(filepath.Dir(relative), constants.DirPermPublic); err != nil {
+		return err
+	}
+	if err := root.WriteFile(relative, content, constants.FilePermSensitive); err != nil {
+		return err
+	}
+	if mode != 0 {
+		return root.Chmod(relative, mode)
+	}
 	return nil
 }
 

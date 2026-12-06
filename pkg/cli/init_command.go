@@ -26,14 +26,12 @@ engine selection or secret configuration.
 This command:
 - Configures .gitattributes to mark .lock.yml files as generated
 - Creates the dispatcher skill at .github/skills/agentic-workflows/SKILL.md
+- Removes legacy .github/agents/agentic-workflows.md and .github/agents/agentic-workflows.agent.md files when no workflows reference them
 - Removes old prompt files from .github/prompts/ if they exist
 - Configures VSCode settings (.vscode/settings.json)
 - Generates/updates .github/workflows/agentics-maintenance.yml if any workflows use the expires field for discussions or issues
 - Discovers local connector declarations/imports and consumer golden examples for offline setup guidance
 - Does not install connectors, select their tools/native methods, configure credentials, widen grants/network or enable webhook ingress
-
-With --engine copilot:
-- Creates the custom agent at .github/agents/agentic-workflows.md
 
 With --engine copilot (without --no-mcp):
 - Creates .github/workflows/copilot-setup-steps.yml with gh-aw installation steps
@@ -44,9 +42,6 @@ With --no-mcp flag:
 
 With --no-skill flag:
 - Skips creating the dispatcher skill
-
-With --no-agent flag:
-- Skips creating the custom agent
 
 With --no-gitattributes flag:
 - Skips updating .gitattributes
@@ -68,11 +63,10 @@ After running this command, you can:
 - Create new workflows from scratch with: ` + string(constants.CLIExtensionPrefix) + ` new <workflow-name>`,
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` init                                # Initialize repository with defaults
   ` + string(constants.CLIExtensionPrefix) + ` init -v                             # Initialize with verbose output
-  ` + string(constants.CLIExtensionPrefix) + ` init --engine copilot               # Add Copilot MCP and agent files
+  ` + string(constants.CLIExtensionPrefix) + ` init --engine copilot               # Add Copilot MCP configuration
   ` + string(constants.CLIExtensionPrefix) + ` init --engine claude                # Initialize for the Claude engine
   ` + string(constants.CLIExtensionPrefix) + ` init --no-mcp                       # Skip MCP configuration
   ` + string(constants.CLIExtensionPrefix) + ` init --no-skill                     # Skip dispatcher skill creation
-  ` + string(constants.CLIExtensionPrefix) + ` init --no-agent                     # Skip custom agent creation
   ` + string(constants.CLIExtensionPrefix) + ` init --no-gitattributes             # Skip .gitattributes configuration
   ` + string(constants.CLIExtensionPrefix) + ` init --codespaces                   # Configure Codespaces for current repo only
   ` + string(constants.CLIExtensionPrefix) + ` init --codespaces=repo1,repo2       # Codespaces with additional repos
@@ -131,7 +125,7 @@ After running this command, you can:
 				}
 			}
 
-			initCommandLog.Printf("Executing init command: verbose=%v, skill=%v, agent=%v, mcp=%v, codespaces=%v, codespaceEnabled=%v, completions=%v, createPR=%v", verbose, !noSkill, !noAgent, mcp, codespaceRepos, codespaceEnabled, completions, createPR)
+			initCommandLog.Printf("Executing init command: verbose=%v, skill=%v, mcp=%v, codespaces=%v, codespaceEnabled=%v, completions=%v, createPR=%v", verbose, !noSkill, mcp, codespaceRepos, codespaceEnabled, completions, createPR)
 			opts := InitOptions{
 				Ctx:              cmd.Context(),
 				Verbose:          verbose,
@@ -160,7 +154,8 @@ After running this command, you can:
 	addEngineFlag(cmd)
 	cmd.Flags().Bool("no-mcp", false, "Skip configuring gh-aw MCP server integration for GitHub Copilot Agent")
 	cmd.Flags().Bool("no-skill", false, "Skip creating the agentic-workflows dispatcher skill")
-	cmd.Flags().Bool("no-agent", false, "Skip creating the agentic-workflows custom agent")
+	cmd.Flags().Bool("no-agent", false, "Deprecated compatibility flag; the custom agent is no longer created")
+	_ = cmd.Flags().MarkHidden("no-agent")
 	cmd.Flags().Bool("no-gitattributes", false, "Skip updating .gitattributes file")
 	cmd.Flags().String("codespaces", "", "Create devcontainer.json for GitHub Codespaces with agentic workflow support. Specify comma-separated repository names in the same organization (e.g., repo1,repo2), or use without a value for the current repo only")
 	// Allow --codespaces without a value (e.g. "gh aw init --codespaces").

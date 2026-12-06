@@ -5,14 +5,14 @@ description: Recompute the measured data on the cracktro "Personas · Probe · P
 
 # Refresh: Personas · Probe · Patch
 
-Recompute with `personas-probe-patch.mjs`, then patch `deck.js`. Read-only on GitHub; edit only the files listed in step 5.
+Reproduce the historical snapshot with `personas-probe-patch.mjs`. The agent was retired; do not combine this cohort with the new skill experiment.
 
 ## Workflows mined
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| `.github/workflows/agent-persona-explorer.md` | `$REPO` | Explorer: role-plays personas, scores the `agentic-workflows` agent, runs the 8,000-byte prefix probe, files one report | `Agent Persona Exploration - ` issues (label `agent-research`); their closing PRs, classified by the files they change |
-| `.github/agents/agentic-workflows.md` | `$REPO` | The agent under test | File size in bytes (the probe reads the first 8,000) |
+| `.github/workflows/agent-persona-explorer.md` at `85e84e1b1056fa0aab725ac0f88270c95d3f47ed` | `$REPO` | Historical explorer: tests the `agentic-workflows` agent | `Agent Persona Exploration - ` issues (label `agent-research`); their closing PRs, classified by the files they change |
+| `.github/agents/agentic-workflows.md` at `f68ef6a73e5c7f7f7e2c144463d0e175b6ff4018` | `$REPO` | Historical agent under test | File size in bytes (the probe reads the first 8,000) |
 
 ## 1. Slide
 
@@ -32,21 +32,21 @@ Recompute with `personas-probe-patch.mjs`, then patch `deck.js`. Read-only on Gi
 
 ## 2. Window & snapshot
 
-- **All-time since issues.** Until 7 Jun 2026 the workflow posted discussions; the window starts at the first issue report (8 Jun 2026) and ends at the snapshot date. Roll it forward by passing today's date; the start stays fixed.
+- **Historical snapshot.** Until 7 Jun 2026 the workflow posted discussions; the window starts at the first issue report (8 Jun 2026) and ends on 15 Nov 2026. Do not roll it forward into the skill cohort.
 - Day counts are differences of UTC dates. Current value: 160 d (the newest report falls on the snapshot day).
 - **Cutoff:** everything is measured as of the end of the snapshot day (UTC). PRs merged later do not count as fixes or in author totals, and an issue counts as open unless its `closedAt` is before the cutoff, so re-running an old snapshot gives the same numbers.
 
 ## 3. Sources
 
 - Repository: gh-aw (public).
-- Workflow: `.github/workflows/agent-persona-explorer.md`, safe output `create-issue` with title prefix `Agent Persona Exploration - `, labels `agent-research`, `cookie`, `close-older-issues: true`.
-- Agent file: `.github/agents/agentic-workflows.md` in the current checkout (pull `main` first).
+- Workflow and agent: read the pinned Git revisions in the table above, not the current checkout. The checkout must contain these historical objects.
+- Historical safe output: `create-issue` with title prefix `Agent Persona Exploration - ` and `close-older-issues: true`.
 - The persona count comes from the numbered `**Role** - …` list in the workflow.
 
 ## 4. Queries
 
 ```bash
-node .github/skills/cracktro/refresh/personas-probe-patch.mjs 2026-11-15 > /tmp/ppx.json   # omit date = today; ~1 min; run from the repo root
+node .github/skills/cracktro/refresh/personas-probe-patch.mjs > "$TMPDIR/ppx.json"   # ~1 min; run from the repo root
 ```
 
 Output shape:
@@ -78,6 +78,8 @@ Sanity baseline at the 2026-11-15 snapshot:
 If the new numbers are lower than the baseline, suspect the query, not the data: check the label, the title filter and pagination first.
 
 ## 5. Update steps
+
+Use these steps only to correct the fixed historical snapshot when its evidence is wrong. A skill-cohort slide requires a separately measured story.
 
 1. **KPIs:** set the four `kpi()` values from `reports`, `fixed` (with `copilotPrs`), `guidance` and `agentBytes`.
 2. **Timeline:** replace `DAYS` and `CLS` with the two lines in `deck` (open reports are emitted as `x`); update the `160` axis span in `TX` and the month ticks (day offsets from `window[0]`, about 6 labels). Update the title counts from `reports`, `guidance` and `other`.

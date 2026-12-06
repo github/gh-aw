@@ -705,6 +705,8 @@ try {
 
 Require `new URL(variable)` calls to be wrapped in `try/catch`.
 
+An enclosing `try` protects synchronous IIFEs and callbacks passed as the first argument to known synchronous array methods such as `map` and `forEach`. This is a name-based approximation: custom methods with the same names are assumed synchronous. Other function boundaries, including async functions and promise callbacks, require their own `try/catch`, even when the promise is awaited.
+
 ### `require-decodeuricomponent-try-catch`
 
 Require `decodeURIComponent(...)` and `decodeURI(...)` on dynamic input to be wrapped in `try/catch`.
@@ -1421,8 +1423,9 @@ const states = result && typeof result === "object" ? Object.values(result.claim
 ```
 
 **Not flagged:**
-- A null/truthiness guard for the same value makes the conjunction fail for `null`, or an early-exit `if` in the same function exits for `null`/falsy values before the check.
+- A null/truthiness guard for the same value makes the conjunction fail for `null`, or a top-level early-exit `if` in the same function exits for `null`/falsy values before the check without an intervening write to the root, a computed key, or a member along the guarded path.
 - For identifiers without intervening writes, enclosing `if`/ternary branches and earlier exits in enclosing blocks, loops, or the program also guard the check. Guards can extend into nested function expressions when the binding is not reassigned.
 - A loose comparison against `undefined` (`value != undefined`) excludes `null`; strict comparisons (`!== undefined` or `=== undefined`) do not.
 - Other `typeof` comparisons such as `"string"` or `"function"`.
-- `typeof` operands that are not a plain identifier or non-computed member chain (calls, computed access).
+- Unsupported `typeof` operands, including call expressions (`typeof fn() === "object"`) and computed access with expression keys (`value[getKey()]`). Member chains with identifier or literal keys are supported; computed subjects and their guards are matched by source text (for example `value[key] != null && typeof value[key] === "object"`).
+- Intervening writes are tracked syntactically; mutations through aliases, arbitrary calls, and deferred generator execution are not analyzed.

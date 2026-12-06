@@ -254,8 +254,8 @@ func callConsumesCapturedStderr(pass *analysis.Pass, call *ast.CallExpr, object 
 	if call.Pos() <= after || call.Pos() >= before {
 		return false
 	}
-	if (isBuiltinCall(pass, call, "clear") || isBuiltinCall(pass, call, "copy") ||
-		isBuiltinCall(pass, call, "append")) &&
+	if (astutil.IsBuiltinCall(pass, call, "clear") || astutil.IsBuiltinCall(pass, call, "copy") ||
+		astutil.IsBuiltinCall(pass, call, "append")) &&
 		len(call.Args) > 0 && expressionUsesBufferBytes(pass, call.Args[0], object, aliases) { //nolint:uncheckedsliceindex // len(call.Args) is checked above
 		return true
 	}

@@ -109,6 +109,9 @@ safe-outputs:
       close-older-issues: true
       close-older-key: "smoke-copilot"
       labels: [automation, testing, "backlog:smoke-tests"]
+    create-issue-artifact:
+      target: "*"
+      max: 1
     create-discussion:
       category: announcements
       labels: [ai-generated]
@@ -172,7 +175,6 @@ safe-outputs:
 timeout-minutes: 8
 experiments:
   caveman: [yes, no]
-  subagent_model: [small, large]
 evals:
   - id: sandboxed_web_fetch
     question: Did the web-fetch MCP server return GitHub homepage content without using the shell or a browser?
@@ -261,6 +263,8 @@ Run these checks and mark each as ✅/❌:
      - Timestamp
      - Pull request author and assignees
 
+   Then call `create_issue_artifact` with `issue_number: "aw_smoke1"` and `artifact: {name: "Smoke test report", type: "generic", body: "Smoke Copilot run ${{ github.run_id }}"}`. The wildcard target is needed to reference the issue created in this run. A recorded call is not proof of publication; check the safe-output result after the run.
+
 2. **Set Issue Type** (**required**): Use the `set_issue_type` safe-output tool with `issue_number: "aw_smoke1"` (the temporary ID from step 1) and `issue_type: "Bug"` to set the type of the just-created smoke test issue.
 
 3. **Only if a `pull-request-number` appears in the `<github-context>` block**: Use the `add_comment` tool to add a **very brief** comment (max 5-10 lines) to that pull request — pass the pull-request-number explicitly as `item_number` (required; auto-targeting does not work for `workflow_dispatch` triggers) with:
@@ -278,7 +282,6 @@ If all tests pass and a `pull-request-number` appears in `<github-context>`:
 - Use the `remove_labels` safe-output tool to remove the label `smoke` from the pull request (pass the pull-request-number as `item_number`)
 ## agent: `file-summarizer`
 ---
-model: ${{ experiments.subagent_model }}
 description: Summarizes the content of a file in a few concise sentences
 ---
 You are a file summarization assistant. When given a file path, read the file and return a brief summary (2–4 sentences) describing its purpose and key contents. Be concise and factual.

@@ -1,15 +1,19 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"charm.land/huh/v2"
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/gitutil"
 )
 
@@ -42,6 +46,7 @@ type addInitializedFile struct {
 	displayPath     string
 	wasExisting     bool
 	originalContent []byte
+	originalMode    os.FileMode
 }
 
 func confirmAddRepositoryInitialization(ctx context.Context, engineOverride string, noGitattributes bool) (addRepositoryInitializationPlan, error) {
@@ -97,14 +102,47 @@ func ensureAddRepositoryInitializedFromPlan(ctx context.Context, markers []strin
 	if err != nil {
 		return nil, fmt.Errorf("failed to determine repository root for automatic initialization: %w", err)
 	}
+	root, err := os.OpenRoot(gitRoot)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open repository for automatic initialization: %w", err)
+	}
+	defer root.Close()
 
 	files := make([]addInitializedFile, 0, len(markers))
 	err = withWorkingDir(gitRoot, func() error {
 		for _, marker := range markers {
-			originalContent, readErr := os.ReadFile(marker)
+			var originalContent []byte
+			var readErr error
+			var originalMode os.FileMode
+			if info, statErr := root.Lstat(filepath.FromSlash(marker)); statErr == nil {
+				originalMode = info.Mode().Perm()
+			} else if !errors.Is(statErr, os.ErrNotExist) {
+				return fmt.Errorf("failed to inspect %s: %w", marker, statErr)
+			}
+			if isLegacyDispatcherAgentPath(marker) {
+				info, err := root.Lstat(filepath.FromSlash(marker))
+				if errors.Is(err, os.ErrNotExist) {
+					continue
+				}
+				if err != nil {
+					return fmt.Errorf("failed to inspect legacy agent %s: %w", marker, err)
+				}
+				if !info.Mode().IsRegular() {
+					return fmt.Errorf("failed to snapshot legacy agent %s: not a regular file", marker)
+				}
+				originalContent, readErr = root.ReadFile(filepath.FromSlash(marker))
+				if readErr != nil {
+					return fmt.Errorf("failed to snapshot legacy agent %s: %w", marker, readErr)
+				}
+			} else {
+				originalContent, readErr = os.ReadFile(marker)
+				if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+					return fmt.Errorf("failed to snapshot %s: %w", marker, readErr)
+				}
+			}
 			files = append(files, addInitializedFile{
 				path: filepath.Join(gitRoot, filepath.FromSlash(marker)), displayPath: filepath.ToSlash(marker),
-				wasExisting: readErr == nil, originalContent: originalContent,
+				wasExisting: readErr == nil, originalContent: originalContent, originalMode: originalMode,
 			})
 		}
 		if err := addInitRepository(InitOptions{
@@ -121,6 +159,159 @@ func ensureAddRepositoryInitializedFromPlan(ctx context.Context, markers []strin
 func ensureAddRepositoryInitialized(ctx context.Context, engineOverride string, verbose bool, noGitattributes bool) error {
 	_, err := ensureAddRepositoryInitializedWithDetails(ctx, engineOverride, verbose, noGitattributes)
 	return err
+}
+
+func addResolvedWorkflowsWithInitialization(ctx context.Context, sources []string, resolved *ResolvedWorkflows, opts AddOptions) error {
+	if !opts.CreatePR {
+		if err := ensureAddRepositoryInitialized(ctx, opts.EngineOverride, opts.Verbose, opts.NoGitattributes); err != nil {
+			return err
+		}
+		_, err := AddResolvedWorkflows(ctx, sources, resolved, opts)
+		return err
+	}
+	if err := PreflightCheckForCreatePR(opts.Verbose); err != nil {
+		return err
+	}
+	originalBranch, err := getCurrentBranch()
+	if err != nil {
+		return err
+	}
+	gitRoot, err := addFindGitRoot()
+	if err != nil {
+		return err
+	}
+	markers, err := addMissingInitMarkers(ctx, gitRoot, opts.EngineOverride)
+	if err != nil {
+		return fmt.Errorf("failed to inspect repository initialization state: %w", err)
+	}
+	if opts.NoGitattributes {
+		markers = slices.DeleteFunc(markers, func(path string) bool { return path == ".gitattributes" })
+	}
+	var initialized []addInitializedFile
+	if len(markers) > 0 {
+		if err := checkIgnoredAddInitFiles(ctx, gitRoot, markers, opts.EngineOverride); err != nil {
+			return err
+		}
+		initialized, err = ensureAddRepositoryInitializedFromPlan(ctx, markers, opts.EngineOverride, opts.Verbose, opts.NoGitattributes)
+	}
+	extra, inspectErr := snapshotAdditionalInitChanges(ctx, gitRoot, initialized)
+	initialized = append(initialized, extra...)
+	err = errors.Join(err, inspectErr)
+	changed := make([]addInitializedFile, 0, len(initialized))
+	for _, file := range initialized {
+		content, readErr := os.ReadFile(file.path)
+		if readErr == nil && (!file.wasExisting || !bytes.Equal(content, file.originalContent)) ||
+			errors.Is(readErr, os.ErrNotExist) && file.wasExisting {
+			changed = append(changed, file)
+		} else if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+			changed = append(changed, file)
+			err = errors.Join(err, fmt.Errorf("failed to inspect initialized file %s: %w", file.path, readErr))
+		}
+	}
+	tracker := NewFileTracker()
+	trackAddInitializedFiles(tracker, changed)
+	if err != nil {
+		return errors.Join(err, tracker.RollbackAllFiles(opts.Verbose))
+	}
+	opts.initializedFiles = changed
+	result, err := AddResolvedWorkflows(ctx, sources, resolved, opts)
+	if err != nil && (result == nil || result.PRURL == "") {
+		branch, branchErr := getCurrentBranch()
+		staged := exec.CommandContext(context.WithoutCancel(ctx), "git", "diff", "--cached", "--quiet")
+		staged.Dir = gitRoot
+		if branchErr == nil && branch == originalBranch && staged.Run() == nil {
+			err = errors.Join(err, tracker.RollbackAllFiles(opts.Verbose))
+		}
+	}
+	return err
+}
+
+func checkIgnoredAddInitFiles(ctx context.Context, gitRoot string, markers []string, engine string) error {
+	paths := append(slices.Clone(markers),
+		legacyDispatcherAgentPath, legacyDispatcherAgentVariantPath,
+		".github/agents/setup-agentic-workflows.agent.md",
+		".github/prompts/setup-agentic-workflows.prompt.md",
+		".github/workflows/aw.json",
+		filepath.Join(constants.GetWorkflowDir(), "agentics-maintenance.yml"),
+	)
+	if engine == "copilot" {
+		paths = append(paths,
+			".github/agents/create-agentic-workflow.agent.md",
+			".github/agents/debug-agentic-workflow.agent.md",
+			".github/agents/create-shared-agentic-workflow.agent.md",
+			".github/agents/create-shared-agentic-workflow.md",
+			".github/agents/create-agentic-workflow.md",
+			".github/agents/setup-agentic-workflows.md",
+			".github/agents/update-agentic-workflows.md",
+			".github/agents/upgrade-agentic-workflows.md",
+			".github/aw/upgrade-agentic-workflow.md",
+			".github/skills/agentic-workflow-designer",
+		)
+	}
+	cmd := exec.CommandContext(ctx, "git", append([]string{"ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--"}, paths...)...)
+	cmd.Dir = gitRoot
+	output, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("failed to inspect ignored initialization files: %w", err)
+	}
+	if len(output) != 0 {
+		return fmt.Errorf("cannot initialize for a pull request while ignored initialization files exist: %s; move or track them first", strings.ReplaceAll(strings.TrimSuffix(string(output), "\x00"), "\x00", ", "))
+	}
+	return nil
+}
+
+func snapshotAdditionalInitChanges(ctx context.Context, gitRoot string, initialized []addInitializedFile) ([]addInitializedFile, error) {
+	ctx = context.WithoutCancel(ctx)
+	known := make(map[string]bool, len(initialized))
+	for _, file := range initialized {
+		known[file.path] = true
+	}
+	cmd := exec.CommandContext(ctx, "git", "status", "--porcelain=v1", "-z", "--untracked-files=all")
+	cmd.Dir = gitRoot
+	output, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("failed to inspect initialization changes: %w", err)
+	}
+	var files []addInitializedFile
+	for entry := range strings.SplitSeq(string(output), "\x00") {
+		if len(entry) < 4 {
+			continue
+		}
+		relative := entry[3:]
+		if !filepath.IsLocal(relative) {
+			return files, fmt.Errorf("invalid initialization path %q", relative)
+		}
+		path := filepath.Join(gitRoot, relative)
+		if known[path] {
+			continue
+		}
+		file := addInitializedFile{path: path, displayPath: filepath.ToSlash(relative), wasExisting: entry[:2] != "??"}
+		if file.wasExisting {
+			mode := exec.CommandContext(ctx, "git", "ls-files", "--stage", "--", relative)
+			mode.Dir = gitRoot
+			modeOutput, modeErr := mode.Output()
+			if modeErr != nil {
+				return files, fmt.Errorf("failed to inspect initialized file %s: %w", relative, modeErr)
+			}
+			if strings.HasPrefix(string(modeOutput), "120000 ") {
+				restore := exec.CommandContext(ctx, "git", "restore", "--worktree", "--", relative)
+				restore.Dir = gitRoot
+				return files, errors.Join(fmt.Errorf("cannot safely track initialized symlink %s", relative), restore.Run())
+			}
+			file.originalMode = 0o644
+			if strings.HasPrefix(string(modeOutput), "100755 ") {
+				file.originalMode = 0o755
+			}
+			show := exec.CommandContext(ctx, "git", "show", ":"+filepath.ToSlash(relative))
+			show.Dir = gitRoot
+			file.originalContent, err = show.Output()
+			if err != nil {
+				return files, fmt.Errorf("failed to snapshot initialized file %s: %w", relative, err)
+			}
+		}
+		files = append(files, file)
+	}
+	return files, nil
 }
 
 func ensureAddRepositoryInitializedWithDetails(ctx context.Context, engineOverride string, verbose bool, noGitattributes bool) ([]string, error) {

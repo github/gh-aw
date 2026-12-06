@@ -70,7 +70,7 @@ There's also a quiet A/B experiment running in the background (since May 2026): 
 
 💡 **Usage tip**: If you're building or tuning a custom agent, `agent-persona-explorer`-style testing is a powerful way to surface blind spots — run it against your own agent to see how it handles requests from personas you didn't design for.
 
-→ [View the workflow on GitHub](https://github.com/github/gh-aw/blob/main/.github/workflows/agent-persona-explorer.md)
+→ [View the workflow at the time](https://github.com/github/gh-aw/blob/f503f30ede37c7b25d5694f84d826770dba1a4e5/.github/workflows/agent-persona-explorer.md)
 
 ---
 
