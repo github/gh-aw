@@ -138,8 +138,8 @@ for i in {1..10}; do
   fi
   
   # Check both host-loopback and the address used by Docker's host-gateway.
-  if curl -s -f "http://localhost:$GH_AW_MCP_SCRIPTS_PORT/health" > /dev/null 2>&1 &&
-    curl -s -f "http://$DOCKER_BRIDGE_GATEWAY:$GH_AW_MCP_SCRIPTS_PORT/health" > /dev/null 2>&1; then
+  if curl --noproxy '*' -s -f "http://localhost:$GH_AW_MCP_SCRIPTS_PORT/health" > /dev/null 2>&1 &&
+    curl --noproxy '*' -s -f "http://$DOCKER_BRIDGE_GATEWAY:$GH_AW_MCP_SCRIPTS_PORT/health" > /dev/null 2>&1; then
     echo "MCP Scripts server is ready on loopback and Docker bridge (attempt $i/10)"
     
     # Print the startup log for debugging
