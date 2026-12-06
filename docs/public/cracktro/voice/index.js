@@ -118,7 +118,7 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "agentic-sbom":["49daacae",41.65],
   "push-sdlc":["bb865b48",19.088],
   "connectors":["f8ab30ba",17.852],
-  "azure-intelligence-connectors":["3be618db",24.577],
+  "azure-intelligence-connectors":["8a3d1f88",33.911],
   "webhook-gateway":["f321318c",24.574],
   "central-agentic-ops":["0300d93c",13.106],
   "hyperscale-agentics":["c921cd1d",18.493],
