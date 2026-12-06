@@ -1196,12 +1196,12 @@ schedule: weekly
 
 # Weekly on specific day
 schedule: weekly on monday
-# Fuzzy: FUZZY:WEEKLY:1 * * 1
+# Fuzzy: FUZZY:WEEKLY:1 * * *
 # Might generate: 18 14 * * 1 (Monday 2:18 PM)
 
 # Weekly with time constraint
 schedule: weekly on friday around 17:00
-# Fuzzy: FUZZY:WEEKLY:5:AROUND:17:0 * * 5
+# Fuzzy: FUZZY:WEEKLY_AROUND:5:17:0 * * *
 # Might generate: 42 16 * * 5 (Friday 4:42 PM, within 4-6 PM)
 ```
 
@@ -1239,7 +1239,7 @@ schedule: daily between 9am utc+9 and 5pm utc+9
 # EST (UTC-5) afternoon meeting
 schedule: weekly on monday around 3pm utc-5
 # Converts to: weekly on monday around 20:00 (UTC)
-# Fuzzy: FUZZY:WEEKLY:1:AROUND:20:0 * * 1
+# Fuzzy: FUZZY:WEEKLY_AROUND:1:20:0 * * *
 
 # IST (UTC+5:30) morning standup
 schedule: daily around 9:30am utc+05:30
@@ -1500,6 +1500,7 @@ unsupported period types into supported schedules.
 
 ### Version 1.2.0 (Draft)
 
+- **Changed**: Named weekly placeholders use `FUZZY:WEEKLY:DAYS * * *` instead of `FUZZY:WEEKLY:DOW * * DOW`; consumers matching the old shape must accept the new day list and wildcard field.
 - **Changed**: Section 6.3.1 — Replaced flat hash-modulo-1440 daily scatter with a **622-entry weighted daily time slot pool** (BEST 02–05 UTC ×3, GOOD 10–12 UTC ×2, OK 19–23 UTC ×1)
 - **Changed**: Sections 6.3.5–6.3.6 — Weekly, bi-weekly, and tri-weekly scatter now uses the same weighted pool as the daily schedule
 - **Added**: Section 6.4 — **Peak Minutes Avoidance** documenting:

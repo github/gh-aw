@@ -409,6 +409,23 @@ func TestScatterScheduleWeeklyMorning(t *testing.T) {
 	}
 }
 
+func TestScatterScheduleWeeklyMorningDayList(t *testing.T) {
+	for _, days := range []string{"0", "6", "0,1,2,3,4,5,6"} {
+		t.Run("valid_"+days, func(t *testing.T) {
+			cron, err := ScatterSchedule("FUZZY:WEEKLY_MORNING:"+days+":morning * * *", "workflow")
+			require.NoError(t, err)
+			require.True(t, IsCronExpression(cron))
+			require.Equal(t, days, strings.Fields(cron)[4])
+		})
+	}
+	for _, days := range []string{"", "7", "-1", "10", "mon", "*", "1-5", "1,", ",1", "1,,2", "1,8"} {
+		t.Run("invalid_"+days, func(t *testing.T) {
+			_, err := ScatterSchedule("FUZZY:WEEKLY_MORNING:"+days+":morning * * *", "workflow")
+			require.Error(t, err)
+		})
+	}
+}
+
 func TestScatterScheduleWeeklyAround(t *testing.T) {
 	tests := []struct {
 		name               string

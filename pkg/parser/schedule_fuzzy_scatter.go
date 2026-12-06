@@ -444,6 +444,11 @@ func handleWeeklyMorning(fuzzyCron, workflowIdentifier string) (string, bool, er
 	if err != nil {
 		return "", true, err
 	}
+	for day := range strings.SplitSeq(parts[0], ",") {
+		if len(day) != 1 || day[0] < '0' || day[0] > '6' {
+			return "", true, fmt.Errorf("invalid weekday list in fuzzy weekly morning pattern: %q", parts[0])
+		}
+	}
 	start, end := 6, 12
 	switch parts[1] {
 	case "morning":

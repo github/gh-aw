@@ -109,9 +109,11 @@ Recompiling existing workflows changes their schedule once. In particular, `ever
 
 ### Weekly Schedules
 
-```aw wrap
-on:
-  schedule: weekly on tuesday and wednesday morning
+```yaml
+schedule: weekly                          # Scattered day/time
+schedule: weekly on monday                # Monday at scattered time
+schedule: weekly on monday around 09:00   # Monday 8am-10am
+schedule: weekly on tuesday and wednesday morning
 ```
 
 `weekly` scatters both the day and time. Specify days with `weekly on monday` or `weekly on tuesday and wednesday`. Full weekday names and three-letter abbreviations are accepted.
