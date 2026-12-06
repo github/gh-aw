@@ -1,5 +1,14 @@
 // @ts-check
 
+/**
+ * C# backend for the read-only LSP MCP server, using pinned Roslyn and .NET SDK mounts.
+ * Repository project files are never loaded: workspace queries use a generated source-only project
+ * over checkout `.cs` files against the .NET base library only. Repository MSBuild files, restore,
+ * analyzers, source generators, and `.editorconfig` are ignored, so package types and generated code
+ * are not resolved, duplicate type names across projects can conflict, and at most 5,000 files are
+ * included. A project load error makes C# unavailable rather than returning partial results.
+ */
+
 const fs = require("node:fs");
 const path = require("node:path");
 const { fileURLToPath, pathToFileURL } = require("node:url");

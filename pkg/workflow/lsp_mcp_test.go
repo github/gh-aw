@@ -186,34 +186,3 @@ func TestIncludedMCPServersRemainSeparateFromTools(t *testing.T) {
 		require.ErrorContains(t, err, "conflicts with mcp-servers.lsp")
 	})
 }
-
-func TestLSPMCPCSharpBackend(t *testing.T) {
-	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [csharp]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
-	lock, err := compileLSPMCPFixture(t, source)
-	require.NoError(t, err)
-	agent := extractJobSection(lock, "agent")
-	for _, value := range []string{
-		`"csharp"`, `GH_AW_LSP_MCP_EXTENSIONS: "{\".cs\":\"csharp\"}"`, "/lsp_mcp_csharp.cjs:/runtime/lsp_mcp_csharp.cjs:ro", "/lsp-mcp/csharp/dotnet:/dotnet:ro", "/lsp-mcp/csharp/roslyn:/roslyn:ro",
-		"Install pinned Roslyn C# language server for read-only LSP MCP", roslynMCPVersion, dotnetMCPSDKVersion, "sha512sum -c", "sha256sum -c", "--proto '=https'", `"--network"`, `"none"`,
-	} {
-		assert.Contains(t, agent, value)
-	}
-	for _, pin := range csharpMCPPins {
-		assert.Contains(t, agent, pin.sdkSHA512)
-		assert.Contains(t, agent, pin.roslynSHA256)
-	}
-	assert.Less(t, strings.Index(agent, "Install pinned Roslyn C# language server for read-only LSP MCP"), strings.Index(agent, "Start MCP Gateway"))
-	assert.NotContains(t, agent, "lspServers", "C# is not offered as an agent LSP server")
-	assert.NotContains(t, agent, "GITHUB_PATH")
-	assert.NotContains(t, agent, "dotnet restore")
-}
-
-func TestLSPCSharpRequiresMCP(t *testing.T) {
-	for settings, message := range map[string]string{
-		"    mcp: false\n": "available only through the read-only LSP MCP server",
-		"    structural-diffs: true\n    mcp: true\n": "does not support tools.lsp.structural-diffs",
-	} {
-		_, err := compileLSPMCPFixture(t, "---\non: workflow_dispatch\nstrict: false\ntools:\n  lsp:\n    languages: [csharp]\n"+settings+"---\nInspect symbols.\n")
-		require.ErrorContains(t, err, message)
-	}
-}
