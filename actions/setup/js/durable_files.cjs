@@ -39,7 +39,7 @@ function configuration(root) {
 }
 
 function noSymlinks(file, root) {
-  for (let current = file; current.startsWith(root); current = path.dirname(current)) {
+  for (let current = file; current === root || current.startsWith(root.endsWith(path.sep) ? root : root + path.sep); current = path.dirname(current)) {
     if (fs.lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error("Durable files must not contain symlinks");
     if (current === root) break;
   }

@@ -289,6 +289,15 @@ describe("engine-declared durable files", () => {
     expect(fs.existsSync(path.join(options.root, "outside"))).toBe(false);
   });
 
+  it("checks the root itself for symlinks", () => {
+    const options = fixture();
+    const alias = options.root + "-alias";
+    directories.push(alias);
+    fs.symlinkSync(options.root, alias);
+    vi.stubEnv("GH_AW_DURABLE_FILES", JSON.stringify([path.join(alias, "example/sessions")]));
+    expect(() => stageFiles({ ...options, root: alias })).toThrow("symlinks");
+  });
+
   it("refuses credentials rather than uploading native agent authentication", () => {
     const options = fixture();
     vi.stubEnv("EXAMPLE_API_KEY", "never-persist-this-credential");

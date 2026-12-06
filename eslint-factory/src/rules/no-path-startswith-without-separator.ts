@@ -32,7 +32,7 @@ export const noPathStartsWithoutSeparatorRule = createRule({
 
     function pathMember(name: string, module: string): string | null {
       if (name === "posix" || name === "win32") return name;
-      if (name === "sep" || PATH_METHODS.has(name)) return `${module}:${name}`;
+      if (name === "sep" || name === "dirname" || PATH_METHODS.has(name)) return `${module}:${name}`;
       return null;
     }
 
@@ -156,6 +156,44 @@ export const noPathStartsWithoutSeparatorRule = createRule({
       return false;
     }
 
+    function isPathDerived(node: TSESTree.Node, seen = new Set<TSESTree.Node>()): boolean {
+      if (pathCallMethod(node)) return true;
+      if (node.type !== "Identifier") return false;
+      const variable = ASTUtils.findVariable(sourceCode.getScope(node), node);
+      if (!variable || variable.defs.length !== 1) return false;
+      const def = variable.defs[0];
+      if (def.type !== "Variable" || def.node.id.type !== "Identifier" || !def.node.init || seen.has(def.node)) return false;
+      seen.add(def.node);
+      if (!isPathDerived(def.node.init, seen)) return false;
+      return variable.references.every(ref => {
+        if (!ref.isWrite() || ref.init) return true;
+        const value = ref.writeExpr;
+        return (
+          ref.identifier.parent.type === "AssignmentExpression" &&
+          ref.identifier.parent.operator === "=" &&
+          ref.identifier.parent.left === ref.identifier &&
+          value?.type === "CallExpression" &&
+          resolvePathBinding(value.callee)?.endsWith(":dirname") === true &&
+          value.arguments.length === 1 &&
+          value.arguments[0].type === "Identifier" &&
+          ASTUtils.findVariable(sourceCode.getScope(value.arguments[0]), value.arguments[0]) === variable
+        );
+      });
+    }
+
+    function isUnresolvedRoot(node: TSESTree.Node, seen = new Set<TSESTree.Node>()): boolean {
+      if (node.type === "MemberExpression") return true;
+      if (node.type !== "Identifier") return false;
+      const variable = ASTUtils.findVariable(sourceCode.getScope(node), node);
+      if (!variable || variable.defs.length !== 1 || variable.references.some(ref => ref.isWrite() && !ref.init)) return true;
+      const def = variable.defs[0];
+      if (def.type !== "Variable" || def.node.id.type !== "Identifier" || !def.node.init || seen.has(def.node)) return true;
+      seen.add(def.node);
+      const init = def.node.init;
+      if (init.type === "Literal" || ["module", "posix", "win32"].some(module => isPathSeparator(init, module))) return false;
+      return init.type === "Identifier" ? isUnresolvedRoot(init, seen) : !pathCallMethod(init);
+    }
+
     function suggestionPathModule(node: TSESTree.Node): string | null {
       if (node.type !== "CallExpression" || node.optional || node.callee.type !== "MemberExpression" || node.callee.computed || node.callee.optional) return null;
       const firstArgument = node.arguments[0];
@@ -176,7 +214,7 @@ export const noPathStartsWithoutSeparatorRule = createRule({
           return;
         }
         const arg = node.arguments[0];
-        if (arg && isBarePathValue(arg)) {
+        if (arg && (isBarePathValue(arg) || (isPathDerived(callee.object) && isUnresolvedRoot(arg)))) {
           const pathModule = suggestionPathModule(arg);
           context.report({
             node: arg,

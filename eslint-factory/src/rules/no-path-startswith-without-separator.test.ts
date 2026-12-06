@@ -127,6 +127,30 @@ describe("no-path-startswith-without-separator", () => {
     });
   });
 
+  it("reports unresolved roots only for path-derived receivers", () => {
+    ruleTester.run("no-path-startswith-without-separator", noPathStartsWithoutSeparatorRule, {
+      valid: [
+        `function f(file, root) { return path.resolve(file).startsWith(root + path.sep); }`,
+        `function f(file) { return path.resolve(file).startsWith(".."); }`,
+        `function f(name, prefix) { return name.startsWith(prefix); }`,
+        `function f(file) { const root = path.resolve(base) + path.sep; return path.resolve(file).startsWith(root); }`,
+        `function f(file) { const prefix = "example"; return path.resolve(file).startsWith(prefix); }`,
+        `function f(file, root) { let current = path.resolve(file); current = other; return current.startsWith(root); }`,
+        `function f(file, root) { let current = path.resolve(file); current += path.dirname(current); return current.startsWith(root); }`,
+        `function f(path, file, root) { return path.resolve(file).startsWith(root); }`,
+      ].map(code => `const path = require("path"); ${code}`),
+      invalid: [
+        `function f(file, root) { return path.resolve(file).startsWith(root); }`,
+        `function f(file, root) { for (let current = path.resolve(file); current.startsWith(root); current = path.dirname(current)) {} }`,
+        `function f(file, { root }) { const target = path.join(file); return target.startsWith(root); }`,
+        `function f(file, root) { const target = path.resolve(file); const alias = target; return alias.startsWith(root); }`,
+        `function f(file, opts) { const target = path.normalize(file); return target.startsWith(opts.root); }`,
+        `function f(file) { const root = getRoot(); return path.resolve(file).startsWith(root); }`,
+        `function f(file) { return path.resolve(file).startsWith(root); }`,
+      ].map(code => ({ code: `const path = require("path"); ${code}`, errors: [{ messageId: "noBarePathPrefix", suggestions: 0 }] })),
+    });
+  });
+
   it("resolves ES module imports", () => {
     const esmRuleTester = new RuleTester({ languageOptions: { ecmaVersion: 2022, sourceType: "module" } });
     esmRuleTester.run("no-path-startswith-without-separator", noPathStartsWithoutSeparatorRule, {
