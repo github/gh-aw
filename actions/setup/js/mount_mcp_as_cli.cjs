@@ -620,7 +620,9 @@ async function main() {
     if (!Array.isArray(selectedServers) || !selectedServers.every(name => typeof name === "string")) {
       throw new Error("GH_AW_MCP_CLI_MOUNT_SERVERS must be a JSON array of server names");
     }
-    servers = servers.filter(server => selectedServers.includes(server.name));
+    // Only the compiler-owned lsp server is gated by the selection; other manifest
+    // servers keep their existing discovery behavior.
+    servers = servers.filter(server => server.name !== "lsp" || selectedServers.includes("lsp"));
   }
 
   if (servers.length === 0) {

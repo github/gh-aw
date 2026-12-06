@@ -630,7 +630,7 @@ describe("mount_mcp_as_cli.cjs main() file permissions", () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-cli-mount-"));
     const manifestDir = path.join(tempDir, "gh-aw/mcp-cli");
     fs.mkdirSync(manifestDir, { recursive: true });
-    fs.writeFileSync(path.join(manifestDir, "manifest.json"), JSON.stringify({ servers: ["lsp", "safeoutputs"].map(name => ({ name, url: `http://127.0.0.1:${port}/mcp/${name}` })) }));
+    fs.writeFileSync(path.join(manifestDir, "manifest.json"), JSON.stringify({ servers: ["lsp", "playwright", "safeoutputs"].map(name => ({ name, url: `http://127.0.0.1:${port}/mcp/${name}` })) }));
     const env = {
       ...process.env,
       RUNNER_TEMP: tempDir,
@@ -653,9 +653,10 @@ require(${JSON.stringify(path.resolve("mount_mcp_as_cli.cjs"))}).main().catch(er
       const binDir = path.join(manifestDir, "bin");
       expect(mounted.stdout.trim()).toBe(binDir);
       expect(fs.existsSync(path.join(binDir, "safeoutputs"))).toBe(true);
+      expect(fs.existsSync(path.join(binDir, "playwright"))).toBe(true);
       expect(fs.existsSync(path.join(binDir, "lsp"))).toBe(selected);
       if (!selected) {
-        expect(requests.every(({ url }) => url === "/mcp/safeoutputs")).toBe(true);
+        expect(requests.some(({ url }) => url === "/mcp/lsp")).toBe(false);
         return;
       }
       expect(fs.statSync(path.join(binDir, "lsp")).mode & 0o777).toBe(0o700);
