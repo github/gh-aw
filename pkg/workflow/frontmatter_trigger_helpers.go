@@ -11,45 +11,43 @@ import (
 
 var frontmatterTriggerLog = logger.New("workflow:frontmatter_trigger_helpers")
 
-// inheritWorkflowCallModelDefault fills only a declared string input's missing
-// default, leaving the runtime model expression and explicit defaults unchanged.
-func inheritWorkflowCallModelDefault(frontmatter map[string]any, model, importedModel string) {
-	if strings.TrimSpace(importedModel) == "" || strings.Contains(importedModel, "${{") {
-		return
-	}
-	expression, ok := actionslanguageservice.WrappedExpression(model)
-	if !ok {
-		return
-	}
-	path, ok := actionslanguageservice.Reference(expression)
-	if !ok || len(path) != 2 || !strings.EqualFold(path[0], "inputs") {
-		return
-	}
+// resolveWorkflowCallImportDefaults resolves explicitly requested imported values
+// in workflow_call input defaults, leaving ordinary GitHub expressions unchanged.
+func resolveWorkflowCallImportDefaults(frontmatter map[string]any, importedModel string) error {
 	trigger, ok := extractOnTriggerMap(frontmatter, "workflow_call")
 	if !ok {
-		return
+		return nil
 	}
 	inputs, ok := trigger["inputs"].(map[string]any)
 	if !ok {
-		return
+		return nil
 	}
-	var matched any
-	found := false
 	for name, value := range inputs {
-		if strings.EqualFold(name, path[1]) {
-			if found {
-				return
-			}
-			matched, found = value, true
+		input, ok := value.(map[string]any)
+		if !ok {
+			continue
 		}
-	}
-	input, ok := matched.(map[string]any)
-	if !ok || input["type"] != "string" {
-		return
-	}
-	if _, explicit := input["default"]; !explicit {
+		defaultValue, ok := input["default"].(string)
+		if !ok {
+			continue
+		}
+		expression, ok := actionslanguageservice.WrappedExpression(defaultValue)
+		if !ok {
+			continue
+		}
+		path, ok := actionslanguageservice.Reference(expression)
+		if !ok || len(path) != 2 || path[0] != "imports" || path[1] != "model" {
+			continue
+		}
+		if input["type"] != "string" {
+			return fmt.Errorf("on.workflow_call.inputs.%s.default uses ${{ imports.model }} but the input type is not string", name)
+		}
+		if strings.TrimSpace(importedModel) == "" || strings.Contains(importedModel, "${{") {
+			return fmt.Errorf("on.workflow_call.inputs.%s.default uses ${{ imports.model }} but imported model is not a nonempty literal", name)
+		}
 		input["default"] = importedModel
 	}
+	return nil
 }
 
 // extractOnTriggerValue returns the raw value for on.<trigger> when the frontmatter

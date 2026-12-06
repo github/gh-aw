@@ -14,40 +14,37 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestInheritWorkflowCallModelDefault(t *testing.T) {
+func TestResolveWorkflowCallImportDefaults(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
-		model         string
-		importedModel string
-		input         string
 		trigger       string
+		input         string
+		importedModel string
 		wantDefault   any
 		wantPresent   bool
+		wantError     string
 	}{
-		{"direct reference", "${{ inputs.model }}", "copilot/gpt-6-luna", "type: string", "workflow_call", "copilot/gpt-6-luna", true},
-		{"bracket reference", "${{ inputs['model'] }}", "copilot/gpt-6-luna", "type: string", "workflow_call", "copilot/gpt-6-luna", true},
-		{"case-insensitive reference", "${{ inputs.MODEL }}", "copilot/gpt-6-luna", "type: string", "workflow_call", "copilot/gpt-6-luna", true},
-		{"case-insensitive bracket reference", "${{ inputs['MODEL'] }}", "copilot/gpt-6-luna", "type: string", "workflow_call", "copilot/gpt-6-luna", true},
-		{"case-insensitive explicit empty default", "${{ inputs.MODEL }}", "copilot/gpt-6-luna", "type: string\n        default: ''", "workflow_call", "", true},
-		{"explicit default", "${{ inputs.model }}", "copilot/gpt-6-luna", "type: string\n        default: explicit-model", "workflow_call", "explicit-model", true},
-		{"explicit empty default", "${{ inputs.model }}", "copilot/gpt-6-luna", "type: string\n        default: ''", "workflow_call", "", true},
-		{"explicit null default", "${{ inputs.model }}", "copilot/gpt-6-luna", "type: string\n        default: null", "workflow_call", nil, true},
-		{"no imported model", "${{ inputs.model }}", "", "type: string", "workflow_call", nil, false},
-		{"blank imported model", "${{ inputs.model }}", "  ", "type: string", "workflow_call", nil, false},
-		{"dynamic imported model", "${{ inputs.model }}", "${{ vars.MODEL }}", "type: string", "workflow_call", nil, false},
-		{"interpolated imported model", "${{ inputs.model }}", "copilot/${{ vars.MODEL }}", "type: string", "workflow_call", nil, false},
-		{"compound reference", "${{ inputs.model || 'fallback' }}", "copilot/gpt-6-luna", "type: string", "workflow_call", nil, false},
-		{"interpolated reference", "prefix-${{ inputs.model }}", "copilot/gpt-6-luna", "type: string", "workflow_call", nil, false},
-		{"literal model", "copilot/gpt-6-luna", "copilot/gpt-6-luna", "type: string", "workflow_call", nil, false},
-		{"other context", "${{ vars.model }}", "copilot/gpt-6-luna", "type: string", "workflow_call", nil, false},
-		{"undeclared input", "${{ inputs.other }}", "copilot/gpt-6-luna", "type: string", "workflow_call", nil, false},
-		{"non-string input", "${{ inputs.model }}", "copilot/gpt-6-luna", "type: boolean", "workflow_call", nil, false},
-		{"dispatch unchanged", "${{ inputs.model }}", "copilot/gpt-6-luna", "type: string", "workflow_dispatch", nil, false},
+		{name: "explicit import reference", trigger: "workflow_call", input: "type: string\n        default: ${{ imports.model }}", importedModel: "copilot/gpt-6-luna", wantDefault: "copilot/gpt-6-luna", wantPresent: true},
+		{name: "no implicit inheritance", trigger: "workflow_call", input: "type: string", importedModel: "copilot/gpt-6-luna"},
+		{name: "other GitHub expression unchanged", trigger: "workflow_call", input: "type: string\n        default: ${{ vars.MODEL }}", importedModel: "copilot/gpt-6-luna", wantDefault: "${{ vars.MODEL }}", wantPresent: true},
+		{name: "compound import expression unchanged", trigger: "workflow_call", input: "type: string\n        default: ${{ imports.model || 'fallback' }}", importedModel: "copilot/gpt-6-luna", wantDefault: "${{ imports.model || 'fallback' }}", wantPresent: true},
+		{name: "explicit literal default unchanged", trigger: "workflow_call", input: "type: string\n        default: explicit-model", importedModel: "copilot/gpt-6-luna", wantDefault: "explicit-model", wantPresent: true},
+		{name: "explicit empty default unchanged", trigger: "workflow_call", input: "type: string\n        default: ''", importedModel: "copilot/gpt-6-luna", wantDefault: "", wantPresent: true},
+		{name: "no imported model", trigger: "workflow_call", input: "type: string\n        default: ${{ imports.model }}", wantDefault: "${{ imports.model }}", wantPresent: true, wantError: "imported model is not a nonempty literal"},
+		{name: "blank imported model", trigger: "workflow_call", input: "type: string\n        default: ${{ imports.model }}", importedModel: "  ", wantDefault: "${{ imports.model }}", wantPresent: true, wantError: "imported model is not a nonempty literal"},
+		{name: "dynamic imported model", trigger: "workflow_call", input: "type: string\n        default: ${{ imports.model }}", importedModel: "${{ vars.MODEL }}", wantDefault: "${{ imports.model }}", wantPresent: true, wantError: "imported model is not a nonempty literal"},
+		{name: "non-string input", trigger: "workflow_call", input: "type: boolean\n        default: ${{ imports.model }}", importedModel: "copilot/gpt-6-luna", wantDefault: "${{ imports.model }}", wantPresent: true, wantError: "input type is not string"},
+		{name: "workflow dispatch unchanged", trigger: "workflow_dispatch", input: "type: string\n        default: ${{ imports.model }}", importedModel: "copilot/gpt-6-luna", wantDefault: "${{ imports.model }}", wantPresent: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var frontmatter map[string]any
 			require.NoError(t, yaml.Unmarshal([]byte(fmt.Sprintf("on:\n  %s:\n    inputs:\n      model:\n        %s\n", tc.trigger, tc.input)), &frontmatter))
-			inheritWorkflowCallModelDefault(frontmatter, tc.model, tc.importedModel)
+			err := resolveWorkflowCallImportDefaults(frontmatter, tc.importedModel)
+			if tc.wantError != "" {
+				require.ErrorContains(t, err, tc.wantError)
+			} else {
+				require.NoError(t, err)
+			}
 			trigger, ok := extractOnTriggerMap(frontmatter, tc.trigger)
 			require.True(t, ok)
 			inputs := trigger["inputs"].(map[string]any)
@@ -55,35 +52,25 @@ func TestInheritWorkflowCallModelDefault(t *testing.T) {
 			value, present := input["default"]
 			assert.Equal(t, tc.wantPresent, present)
 			assert.Equal(t, tc.wantDefault, value)
-			assert.Len(t, inputs, 1, "inheritance must not create inputs")
+			assert.Len(t, inputs, 1, "resolution must not create inputs")
 		})
 	}
 }
 
-func TestInheritWorkflowCallModelDefaultAmbiguousInput(t *testing.T) {
-	var frontmatter map[string]any
-	require.NoError(t, yaml.Unmarshal([]byte("on:\n  workflow_call:\n    inputs:\n      model:\n        type: string\n      MODEL:\n        type: string\n"), &frontmatter))
-	inheritWorkflowCallModelDefault(frontmatter, "${{ inputs.model }}", "copilot/gpt-6-luna")
-	trigger, ok := extractOnTriggerMap(frontmatter, "workflow_call")
-	require.True(t, ok)
-	inputs := trigger["inputs"].(map[string]any)
-	assert.NotContains(t, inputs["model"].(map[string]any), "default")
-	assert.NotContains(t, inputs["MODEL"].(map[string]any), "default")
-}
-
 func TestWorkflowCallImportedModelDefaultEndToEnd(t *testing.T) {
 	for _, tc := range []struct {
-		name        string
-		inputName   string
-		model       string
-		defaultYAML string
-		want        string
+		name            string
+		inputName       string
+		model           string
+		defaultYAML     string
+		want            string
+		wantPresent     bool
+		importedDefault bool
 	}{
-		{"model input", "model", "${{ inputs.model }}", "", ""},
-		{"custom input", "agent-model", "${{ inputs['agent-model'] }}", "", ""},
-		{"case-insensitive input", "model", "${{ inputs.MODEL }}", "", ""},
-		{"case-insensitive bracket input", "agent-model", "${{ inputs['AGENT-MODEL'] }}", "", ""},
-		{"explicit default", "model", "${{ inputs.model }}", "        default: copilot/gpt-6-luna\n", "copilot/gpt-6-luna"},
+		{name: "explicit imported model default", inputName: "model", model: "${{ inputs.model }}", defaultYAML: "        default: ${{ imports.model }}\n", wantPresent: true, importedDefault: true},
+		{name: "custom input name", inputName: "agent-model", model: "${{ inputs['agent-model'] }}", defaultYAML: "        default: ${{ imports.model }}\n", wantPresent: true, importedDefault: true},
+		{name: "no implicit default", inputName: "model", model: "${{ inputs.model }}"},
+		{name: "explicit default wins", inputName: "model", model: "${{ inputs.model }}", defaultYAML: "        default: explicit-model\n", want: "explicit-model", wantPresent: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testutil.TempDir(t, "workflow-call-model-default")
@@ -121,11 +108,15 @@ Test model override.
 				trigger, ok := extractOnTriggerMap(compiled, "workflow_call")
 				require.True(t, ok)
 				input := trigger["inputs"].(map[string]any)[tc.inputName].(map[string]any)
+				_, present := input["default"]
+				assert.Equal(t, tc.wantPresent, present)
 				want := tc.want
-				if want == "" {
+				if tc.importedDefault {
 					want = imported
 				}
-				assert.Equal(t, want, input["default"])
+				if tc.wantPresent {
+					assert.Equal(t, want, input["default"])
+				}
 				content, err := os.ReadFile(file)
 				require.NoError(t, err)
 				assert.Equal(t, source, string(content), "compilation must not rewrite the source")

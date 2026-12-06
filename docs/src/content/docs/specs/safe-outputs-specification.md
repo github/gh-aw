@@ -6693,7 +6693,7 @@ The dispatch credential MUST have `contents: write` on the selected repository. 
 
 The compiler generates a conditional reusable-workflow job for each configured worker. For a worker's declared `workflow_call` inputs, it MUST forward `payload` as the raw JSON transport only when declared and MUST emit a `with:` entry for each other input derived from the corresponding JSON payload property. The generated tool schema uses input definitions from the worker lock or YAML when available, otherwise from its Markdown source.
 
-A worker's [inherited model input default](/gh-aw/specs/model-alias-specification/#106-workflow-call-model-input-defaults) is a default on the compiled callee, not a transformation of the caller's payload. Since the generated job explicitly forwards declared inputs, an omitted tool argument MUST NOT be treated as equivalent to omitting the input from the reusable-workflow call. Existing forwarding behavior is unchanged by model-default inheritance. Compiler regression coverage includes `TestBuildCallWorkflowJobs_ForwardsDeclaredInputsFromPayload` and `TestWorkflowCallImportedModelDefaultEndToEnd`.
+A worker's [compiled model input default](/gh-aw/specs/model-alias-specification/#106-workflow-call-model-input-defaults) is a default on the callee, not a transformation of the caller's payload. Since the generated job explicitly forwards declared inputs, an omitted tool argument MUST NOT be treated as equivalent to omitting the input from the reusable-workflow call. Explicit `${{ imports.model }}` resolution does not change caller input forwarding. Compiler regression coverage includes `TestBuildCallWorkflowJobs_ForwardsDeclaredInputsFromPayload` and `TestWorkflowCallImportedModelDefaultEndToEnd`.
 
 ---
 
@@ -8825,7 +8825,7 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 
 **Version 1.39.5** (Draft):
 
-- **Clarified**: `call_workflow` forwards declared worker inputs explicitly; inherited callee model defaults do not change caller payload forwarding.
+- **Clarified**: `call_workflow` forwards declared worker inputs explicitly; resolving `${{ imports.model }}` in a callee input default does not change caller payload forwarding.
 
 **Version 1.39.4** (2026-12-04):
 

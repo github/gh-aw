@@ -7,9 +7,9 @@
 
 ## Context
 
-Shared fragments can set `model:` as the fleet-wide default agent model. Workflows that offer a runtime override bind `engine.model: ${{ inputs.model }}` and declare a `workflow_call` input. GitHub Actions applies an input's `default:` only when the caller omits the input, so each compiled lock needs a literal default.
+Shared fragments can set `model:` as the fleet-wide default agent model. Workflows that offer a runtime override bind `engine.model: ${{ inputs.model }}` and declare a `workflow_call` input. GitHub Actions applies an input's `default:` only when the caller omits the input, so each compiled lock needs a literal default. The workflow source should make the fragment-to-input relationship explicit.
 
-Before this PR, that literal default had to be copied into every reusable workflow. Changing the fleet model meant editing many workflow sources instead of one fragment and recompiling. Issue #80687 requests compile-time inheritance from the fragment, and the PR body states `Fixes #80687`.
+Before this PR, that literal default had to be copied into every reusable workflow. Changing the fleet model meant editing many workflow sources instead of one fragment and recompiling. Issue #80687 requests compile-time model defaults from fragments, and the PR body states `Fixes #80687`.
 
 Forces:
 
@@ -21,31 +21,31 @@ Forces:
 
 ## Decision
 
-At compile time, when the resolved agent model is exactly one `${{ inputs.<name> }}` or `${{ inputs['<name>'] }}` reference, and `<name>` is a declared `workflow_call` input of type `string` with no `default` key, fill that input's `default` with the imported model preference.
+At compile time, resolve an explicitly authored `default: ${{ imports.model }}` in a `workflow_call` input declaration to the selected imported model preference.
 
-- The candidate is the first nonempty imported model preference in discovery order: direct imports before nested imports, and top-level `model` before preference-only `engine.model` within a fragment. If that candidate is blank or dynamic, inheritance is skipped rather than trying later imports.
-- Any explicit `default` key wins, including `""` and `null`.
-- Input matching is case-insensitive; ambiguous names differing only by case do not match. Inheritance is skipped for dynamic or interpolated imported models, compound or prefixed references, undeclared inputs, non-string inputs, and `workflow_dispatch` triggers.
-- Inheritance never creates inputs, changes the runtime `inputs` binding, or affects caller-side expressions.
-- The step runs in `setupEngineAndImports` after the engine model is resolved and merged.
+- The candidate is the first nonempty imported model preference in discovery order: direct imports before nested imports, and top-level `model` before preference-only `engine.model` within a fragment.
+- The target input must be declared with type `string`. Missing, blank, or dynamic imported values cause compilation to fail when the expression is used.
+- Only the exact expression in a `workflow_call` input default is resolved. Other input defaults, runtime input bindings, caller-side expressions, and `workflow_dispatch` inputs are unchanged.
+- The step runs in `setupEngineAndImports` after imported model preferences are resolved.
 
 ## Alternatives Considered
 
 1. **Keep duplicating the model default in every workflow (status quo).** Rejected. Changing the fleet default still requires editing every workflow source, which is the problem issue #80687 describes.
-2. **Inherit only for an input literally named `model`.** Rejected in this PR, which accepts any input name, including bracket references such as `${{ inputs['agent-model'] }}`. Issue #80687 left this as an open question. A narrower rule is simpler to document, but it does not support fleets that use a different input name.
-3. **Document a manual convention or use caller-side expressions such as `fromJSON(...).model || '...'`.** Rejected. Caller-side expressions cannot read fragments at expression time, and issue #80687 places them out of scope.
+2. **Infer a default whenever `engine.model` references an input with no default.** Rejected. This is implicit and makes generated defaults difficult to discover from workflow source.
+3. **Use caller-side expressions such as `fromJSON(...).model || '...'`.** Rejected. Caller-side expressions cannot read imported fragment values at compile time, and issue #80687 places them out of scope.
 4. **Also fill `workflow_dispatch` input defaults.** Rejected in this PR, which leaves dispatch defaults unchanged. Dispatch defaults are not tied to the reusable-workflow override path that the issue targets.
 
 ## Consequences
 
 Positive:
 
-- One fragment edit and a recompile update the compiled `workflow_call` default for every workflow that binds `engine.model` to an input.
-- Explicit defaults and runtime overrides are preserved. The PR adds unit coverage for direct, bracket, explicit, empty, null, dispatch, and dynamic cases, plus end-to-end compilation that checks the source file is not rewritten.
+- The workflow source explicitly marks defaults that should resolve from imported model preferences.
+- One fragment edit and a recompile update each marked `workflow_call` default; runtime callers can still provide an override.
+- The PR adds unit coverage for exact expression resolution, no implicit behavior, explicit defaults, unsupported input types, missing/dynamic preferences, dispatch triggers, and end-to-end compilation that checks the source file is not rewritten.
 
 Negative:
 
-- The lock's input default can come from an imported file that the workflow source does not show, which may surprise authors who read only the workflow.
+- The resolved lock's input default comes from an imported file, though the workflow source explicitly identifies the dependency.
 - Precedence across several imports is first-nonempty in discovery order, so reordering imports can change the inherited default.
-- Dynamic model preferences do not inherit, so those workflows still need an explicit default.
-- The rule adds compile-time behavior that must be documented in `docs/src/content/docs/reference/imports.md` to remain discoverable.
+- Dynamic model preferences cannot be resolved as defaults, so using the expression with such a preference fails compilation.
+- The new compile-time expression must be documented as a specialized compiler feature.

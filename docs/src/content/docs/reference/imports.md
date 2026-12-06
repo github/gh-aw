@@ -375,26 +375,25 @@ Example — `tools.bash.allowed` merging:
 
 ### Model Input Defaults
 
-When the resolved agent model directly references a declared string `workflow_call` input, compilation fills its missing `default` from the imported model preference:
+Use the explicit `${{ imports.model }}` expression to set a `workflow_call` input default from the imported model preference:
 
 ```aw wrap
 imports:
-  - shared/defaults.md # Defines model: copilot/gpt-6-luna
+  - default.md
 on:
   workflow_call:
     inputs:
       model:
         type: string
+        default: ${{ imports.model }}
 engine:
   id: copilot
   model: ${{ inputs.model }}
 ```
 
-The compiled lock declares `on.workflow_call.inputs.model.default: copilot/gpt-6-luna`, while the agent retains the runtime input binding. Changing the fragment model and recompiling updates the default.
+If `default.md` declares `model: copilot/gpt-6-luna`, compilation replaces the `imports.model` expression with that literal value in the lock. The expression is an explicit opt-in; inputs without it are unchanged. Changing the fragment model and recompiling updates the default, while the agent retains the runtime input binding and callers can still override the value.
 
-Any input name is supported, including direct bracket references such as `${{ inputs['agent-model'] }}`. Input matching is case-insensitive; ambiguous names that differ only by case are not matched. Explicit input defaults, including an empty string or `null`, always win.
-
-The compiler selects the first nonempty imported model preference in discovery order (direct imports before nested imports); top-level `model` precedes preference-only `engine.model` within a fragment. The selected preference must be nonblank and literal. If it is blank or contains an expression, inheritance is skipped rather than falling back to a later import. Compound model expressions do not receive defaults. Inheritance does not create inputs, change `workflow_dispatch` defaults, or affect caller-side expressions.
+The selected value is the first nonempty imported model preference in discovery order (direct imports before nested imports); top-level `model` precedes preference-only `engine.model` within a fragment. The value must be a nonempty literal. If the expression is used without a literal imported model preference, compilation fails. Other defaults and `workflow_dispatch` inputs are not changed.
 
 ### Importing Steps
 

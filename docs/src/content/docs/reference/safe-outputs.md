@@ -1838,7 +1838,7 @@ on:
 
 Supported input types: `string`, `number`, `boolean`, `choice` (rendered as an enum).
 
-Because the generated call explicitly forwards every declared typed input, omitting an argument from the tool call is not the same as omitting the input from the reusable-workflow call. Do not rely on a worker's input default, including an [inherited model default](/gh-aw/reference/imports/#model-input-defaults), to supply a missing argument through `call-workflow`; provide the value explicitly.
+Because the generated call explicitly forwards every declared typed input, omitting an argument from the tool call is not the same as omitting the input from the reusable-workflow call. Do not rely on a worker's input default, including a [compiled model default](/gh-aw/reference/imports/#model-input-defaults), to supply a missing argument through `call-workflow`; provide the value explicitly.
 
 #### Validation Rules
 

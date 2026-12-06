@@ -69,7 +69,7 @@ This specification covers:
 - Encoding rules for URL-style query parameters on a model name
 - The alias map YAML format used in workflow frontmatter (`models:` key)
 - The multi-layer merge and recursive resolution algorithm
-- Inheritance of imported model preferences into reusable-workflow input defaults
+- Explicit resolution of imported model preferences in reusable-workflow input defaults
 - Semver-aware glob match ranking
 - Builtin aliases shipped with AWF
 - Normative validation rules applied at compile time and at runtime
@@ -704,11 +704,11 @@ When a resolved alias entry references another alias (e.g., `"" → sonnet`), th
 
 ### 10.6 Workflow Call Model Input Defaults
 
-When the resolved agent model is exactly a direct `inputs` reference and the referenced `workflow_call` input is declared with type `string` and has no `default` key, the compiler MUST set its compiled default to the selected imported model preference if that preference is nonblank and does not contain `${{`. Dot and bracket references are supported. Input names are matched case-insensitively; if more than one declaration matches, inheritance MUST be skipped.
+For an explicitly authored `default: ${{ imports.model }}` on a `workflow_call` input of type `string`, the compiler MUST replace the exact expression with the selected imported model preference. This compile-time reference is supported only in `workflow_call` input defaults; it MUST NOT be interpreted as a GitHub Actions runtime expression or applied implicitly to inputs that omit it.
 
-The selected preference is the first nonempty imported top-level `model` or preference-only `engine.model` in discovery order, with direct imports before nested imports and top-level `model` before `engine.model` within a fragment. If that selected preference is blank or contains an expression, the compiler MUST NOT use a later import as a fallback. An existing `default` key, including an empty string or `null`, MUST NOT be overwritten.
+The selected preference is the first nonempty imported top-level `model` or preference-only `engine.model` in discovery order, with direct imports before nested imports and top-level `model` before `engine.model` within a fragment. The selected value MUST be a nonempty literal without `${{`. If the expression is authored and no such value is available, compilation MUST fail instead of leaving an unresolved expression or silently choosing another model. A default that does not exactly match the supported expression is unchanged.
 
-The compiler MUST NOT create an input, alter the runtime model reference, populate a `workflow_dispatch` default, or modify caller-side expressions. Compound or interpolated model references, undeclared inputs, and non-string inputs MUST NOT inherit a default. Regression coverage is provided by `TestInheritWorkflowCallModelDefault`, `TestInheritWorkflowCallModelDefaultAmbiguousInput`, and `TestWorkflowCallImportedModelDefaultEndToEnd` in `pkg/workflow/compiler_workflow_call_test.go`.
+The compiler MUST NOT create inputs, alter the runtime model reference, populate a `workflow_dispatch` default, or modify caller-side expressions. Explicitly setting a workflow-call input default does not change the caller's payload or input forwarding. Regression coverage is provided by `TestResolveWorkflowCallImportDefaults` and `TestWorkflowCallImportedModelDefaultEndToEnd` in `pkg/workflow/compiler_workflow_call_test.go`.
 
 ---
 
@@ -1083,7 +1083,7 @@ Model parameters are compile-time configuration values and are not derived from 
 
 ### Version 1.17.1 (Draft)
 
-- **Specified**: Compile-time inheritance of imported model preferences into missing `workflow_call` input defaults (§10.6), including precedence and exclusions.
+- **Specified**: Explicit `${{ imports.model }}` resolution in `workflow_call` input defaults (§10.6), including precedence and invalid/missing preference behavior.
 
 ### Version 1.17.0 (Draft)
 
