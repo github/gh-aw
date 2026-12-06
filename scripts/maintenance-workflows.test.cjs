@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
-const { classify, main, pushDelete } = require("./delete-old-copilot-branches.cjs");
+const { classify, connection, discoverStateRoots, main, orderCandidates, pushDelete } = require("./delete-old-copilot-branches.cjs");
 
 const root = path.join(__dirname, "..");
 const cleanupScript = path.join(root, "scripts/delete-old-copilot-branches.sh");
@@ -62,7 +62,11 @@ if (tool === "date" && args.join(" ") === "+%s") {
   console.log(JSON.stringify(branch.state ? [{ number: 1, state: branch.state, headRefName: branch.name }] : []));
 } else if (tool === "gh" && args[0] === "api") {
   if (fixture.apiFailure) process.exit(1);
-  const json = JSON.stringify(fixture.releases);
+  const endpoint = args[args.length - 1];
+  const result = endpoint.includes("/rules/branches/") && fixture.rulePages ? fixture.rulePages
+    : endpoint.includes("/branches/") && fixture.branchProtection ? { protection: fixture.branchProtection }
+    : fixture.releases;
+  const json = JSON.stringify(result);
   const jq = args.indexOf("--jq");
   process.stdout.write(jq === -1 ? json : execFileSync("jq", ["-r", args[jq + 1]], { input: json }));
 } else {
@@ -121,84 +125,152 @@ function branch(name, state = "MERGED", age = 40, tip = sha) {
     : [];
   return { name, target: { oid: sha, committedDate: date(age) }, associatedPullRequests: { totalCount: prs.length, nodes: prs } };
 }
-const eligible = item => classify(item, "main", new Set(), "github/gh-aw", today);
+const workflowTree = "c".repeat(40);
+const roots = {
+  names: new Set(["master", "work-queue", "custom-state"]),
+  prefixes: new Set(["memory/", "assets/", "evals/", "experiments/", "ledgers/", "gh-aw-issue-projection/", "daily/", "custom-assets/"]),
+};
+const eligible = (item, open = new Set()) => classify(item, "main", open, "github/gh-aw", today, roots);
 
-test("cleanup requires matching head, age, complete PR history and preserves state branches", () => {
+test("classifies all branches while preserving open PRs, state roots and incomplete histories", () => {
   assert.equal(eligible(branch("docs/merged", "MERGED", 7)).reason, "merged");
-  assert.equal(eligible(branch("docs/recent-merge", "MERGED", 6)), null);
-  assert.equal(eligible(branch("docs/new-commit", "MERGED", 40, "b".repeat(40))), null);
-  assert.equal(eligible(branch("copilot/closed", "CLOSED", 30)).reason, "closed");
-  assert.equal(eligible(branch("copilot/closed", "CLOSED", 29)), null);
-  assert.equal(eligible(branch("copilot/no-pr", null, 90)).reason, "no PR");
-  assert.equal(eligible(branch("copilot/no-pr", null, 89)), null);
+  assert.equal(eligible(branch("docs/recent-merge", "MERGED", 6)).reason, "other");
+  assert.equal(eligible(branch("docs/new-commit", "MERGED", 40, "b".repeat(40))).reason, "other");
+  assert.equal(eligible(branch("copilot/closed", "CLOSED", 1)).reason, "closed");
+  assert.equal(eligible(branch("copilot/no-pr", null, 1)).reason, "no PR");
   assert.equal(eligible(branch("linter-miner/closed", "CLOSED", 30)).reason, "closed");
-  assert.equal(eligible(branch("linter-miner/no-pr", null, 90)).reason, "no PR");
-  assert.equal(eligible(branch("human/no-pr", null, 100)), null);
-  assert.equal(eligible(branch("human/closed", "CLOSED", 100)), null);
-  assert.equal(eligible(branch("memory/merged", "MERGED", 100)), null);
-  assert.equal(eligible(branch("assets/merged", "MERGED", 100)), null);
-  assert.equal(eligible(branch("evals/merged", "MERGED", 100)), null);
-  assert.equal(eligible(branch("experiments/merged", "MERGED", 100)), null);
-  assert.equal(eligible(branch("ledgers/merged", "MERGED", 100)), null);
-  assert.equal(eligible(branch("gh-aw-issue-projection/merged", "MERGED", 100)), null);
-  assert.equal(eligible(branch("daily/daily-code-metrics", "MERGED", 100)), null);
-  assert.equal(eligible(branch("master", "MERGED", 100)), null);
-  assert.equal(eligible(branch("main", "MERGED", 100)), null);
+  assert.equal(eligible(branch("human/no-pr", null, 1)).reason, "no PR");
+  assert.equal(eligible(branch("human/closed", "CLOSED", 1, "b".repeat(40))).reason, "closed");
+  for (const name of ["main", "master", "work-queue", "custom-state", "memory/x", "assets/x", "evals/x", "experiments/x", "ledgers/x", "gh-aw-issue-projection/x", "daily/x", "custom-assets/x"]) {
+    assert.equal(eligible(branch(name, "MERGED", 100)), null, name);
+  }
   const truncated = branch("docs/truncated");
   truncated.associatedPullRequests.totalCount++;
   assert.equal(eligible(truncated), null);
-  const open = branch("docs/open");
-  open.associatedPullRequests.nodes.push({ state: "OPEN", headRefName: open.name, headRepository: { nameWithOwner: "github/gh-aw" } });
-  open.associatedPullRequests.totalCount++;
-  assert.equal(eligible(open), null);
-  assert.equal(classify(branch("docs/base"), "main", new Set(["docs/base"]), "github/gh-aw", today), null);
+  assert.equal(eligible(branch("docs/open", "OPEN")), null);
+  assert.equal(eligible(branch("docs/base"), new Set(["docs/base"])), null);
+  const missingHead = branch("docs/missing-head");
+  missingHead.associatedPullRequests.nodes[0].headRepository = null;
+  assert.equal(eligible(missingHead), null);
 });
 
 function servicesFor(branches, options = {}) {
   const deleted = [];
   let openChecks = 0;
+  const protectedChecks = new Map();
   const services = {
-    inventory: () => ({ defaultBranch: "main", branches }),
-    openRefs: () => new Set(++openChecks > 1 ? options.newlyOpen || [] : []),
-    deletionProtected: (_, __, name) => (options.protected || []).includes(name),
+    repositoryInfo: () => ({ defaultBranch: "main" }),
+    checkoutTree: () => workflowTree,
+    discoverStateRoots: () => roots,
+    inventory: () => ({ branches, workflowsTree: options.inventoryTree || workflowTree }),
+    openRefs: () => ({
+      refs: new Set(++openChecks > 1 ? options.newlyOpen || [] : options.initialOpen || []),
+      workflowsTree: openChecks > 1 && options.changedTree ? "d".repeat(40) : workflowTree,
+    }),
+    loadPriorObservations: ({ now: observedNow }) => {
+      if (!options.priorAgeDays) return null;
+      const entries = branches
+        .map(item => classify(item, "main", new Set(), "github/gh-aw", observedNow, roots))
+        .filter(item => item && item.reason !== "merged")
+        .map(item => [item.name, { name: item.name, sha: item.sha, fingerprint: item.fingerprint, firstObservedAt: observedNow - options.priorAgeDays * day }]);
+      return { observedAt: observedNow - day, branches: new Map(entries) };
+    },
+    deletionProtected: (_, __, name) => {
+      protectedChecks.set(name, (protectedChecks.get(name) || 0) + 1);
+      return (options.protected || []).includes(name) || ((options.newlyProtected || []).includes(name) && protectedChecks.get(name) > 1);
+    },
     ref: (_, __, name) => options.changed?.[name] || branches.find(item => item.name === name),
     pushDelete: candidate => {
+      if (options.beforePush) options.beforePush(candidate);
       deleted.push(candidate.name);
     },
   };
   return { services, deleted };
 }
 
-test("cleanup previews without deleting, and deletes oldest eligible branches up to the cap", () => {
-  const branches = [branch("docs/new", "MERGED", 10), branch("docs/old", "MERGED", 30), branch("docs/blocked", "MERGED", 40)];
-  const fixture = servicesFor(branches, { protected: ["docs/blocked"] });
-  const env = { GITHUB_REPOSITORY: "github/gh-aw", MAX_BRANCHES: "1" };
+function stateEnv(t, extra = {}) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-branch-state-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  return { GITHUB_REPOSITORY: "github/gh-aw", BRANCH_GC_STATE_FILE: path.join(directory, "observations.json"), ...extra };
+}
+
+test("cleanup previews safely and prioritizes closed PRs under the cap", t => {
+  const branches = [branch("docs/merged", "MERGED", 40), branch("human/closed", "CLOSED", 30), branch("human/no-pr", null, 100), branch("docs/blocked", "CLOSED", 40)];
+  const fixture = servicesFor(branches, { protected: ["docs/blocked"], priorAgeDays: 15 });
+  const env = stateEnv(t, { MAX_BRANCHES: "1" });
   main([], env, fixture.services);
   assert.deepEqual(fixture.deleted, []);
   main(["--delete"], env, fixture.services);
-  assert.deepEqual(fixture.deleted, ["docs/old"]);
+  assert.deepEqual(fixture.deleted, ["human/closed"]);
+  const remaining = JSON.parse(fs.readFileSync(env.BRANCH_GC_STATE_FILE, "utf8")).branches.map(entry => entry.name);
+  assert.ok(!remaining.includes("human/closed"));
+  assert.ok(remaining.includes("human/no-pr"));
 });
 
-test("manual and scheduled cleanup only preview closed and no-PR automation branches", () => {
-  const branches = [branch("linter-miner/closed", "CLOSED", 50), branch("copilot/no-pr", null, 100), branch("docs/merged", "MERGED", 10)];
-  const manual = servicesFor(branches);
-  main(["--delete"], { GITHUB_REPOSITORY: "github/gh-aw" }, manual.services);
-  assert.deepEqual(manual.deleted, ["docs/merged"]);
-  const scheduled = servicesFor(branches);
-  main(["--delete", "--scheduled"], { GITHUB_REPOSITORY: "github/gh-aw" }, scheduled.services);
-  assert.deepEqual(scheduled.deleted, []);
+test("scheduled cleanup collects closed and no-PR branches outside automation prefixes", t => {
+  const branches = [branch("human/closed", "CLOSED", 50), branch("human/no-pr", null, 1), branch("docs/merged", "MERGED", 10), branch("work-queue", null, 100)];
+  const fixture = servicesFor(branches, { priorAgeDays: 15 });
+  main(["--delete", "--scheduled"], stateEnv(t), fixture.services);
+  assert.deepEqual(fixture.deleted, ["human/closed", "docs/merged", "human/no-pr"]);
 });
 
-test("scheduled deletion excludes broader policy and rechecks open PRs and changed tips", () => {
-  const branches = [branch("docs/merged"), branch("copilot/opened"), branch("copilot/changed"), branch("copilot/safe")];
-  const changed = branch("copilot/changed");
+test("the first run only deletes previously merged tips and starts observing other branches", t => {
+  const branches = [branch("human/closed", "CLOSED", 50), branch("human/no-pr", null, 100), branch("docs/merged", "MERGED", 10)];
+  const fixture = servicesFor(branches);
+  const env = stateEnv(t);
+  main(["--delete"], env, fixture.services);
+  assert.deepEqual(fixture.deleted, ["docs/merged"]);
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(env.BRANCH_GC_STATE_FILE, "utf8")).branches.map(entry => entry.name),
+    ["human/closed", "human/no-pr"]
+  );
+});
+
+test("a newly closed PR cannot inherit an older no-PR observation", t => {
+  const closed = branch("human/topic", "CLOSED", 1);
+  const before = eligible(branch("human/topic", null, 100));
+  const fixture = servicesFor([closed]);
+  fixture.services.loadPriorObservations = ({ now: observedNow }) => ({
+    observedAt: observedNow - day,
+    branches: new Map([[before.name, { name: before.name, sha: before.sha, fingerprint: before.fingerprint, firstObservedAt: observedNow - 20 * day }]]),
+  });
+  const env = stateEnv(t);
+  main(["--delete"], env, fixture.services);
+  assert.deepEqual(fixture.deleted, []);
+  const [entry] = JSON.parse(fs.readFileSync(env.BRANCH_GC_STATE_FILE, "utf8")).branches;
+  assert.ok(entry.firstObservedAt > today - day);
+});
+
+test("deletion rechecks open PRs, branch tips, PR state and deletion rules", t => {
+  const branches = [branch("docs/opened", "CLOSED"), branch("docs/changed", "CLOSED"), branch("docs/reopened", "CLOSED"), branch("docs/protected", "CLOSED"), branch("docs/safe", "CLOSED")];
+  const changed = branch("docs/changed", "CLOSED");
   changed.target.oid = "b".repeat(40);
-  const fixture = servicesFor(branches, { newlyOpen: ["copilot/opened"], changed: { "copilot/changed": changed } });
-  main(["--delete", "--scheduled"], { GITHUB_REPOSITORY: "github/gh-aw" }, fixture.services);
-  assert.deepEqual(fixture.deleted, ["copilot/safe"]);
+  const reopened = branch("docs/reopened", "OPEN");
+  const fixture = servicesFor(branches, { priorAgeDays: 15, newlyOpen: ["docs/opened"], changed: { "docs/changed": changed, "docs/reopened": reopened }, newlyProtected: ["docs/protected"] });
+  main(["--delete", "--scheduled"], stateEnv(t), fixture.services);
+  assert.deepEqual(fixture.deleted, ["docs/safe"]);
 });
 
-test("cleanup rejects invalid limits and surfaces API errors", () => {
+test("cleanup fails closed on changed configuration and leaves no state for a failed delete", t => {
+  const branches = [branch("human/closed", "CLOSED", 40)];
+  const wrongTree = servicesFor(branches, { priorAgeDays: 15, inventoryTree: "d".repeat(40) });
+  assert.throws(() => main(["--delete"], stateEnv(t), wrongTree.services), /configuration changed/);
+  assert.deepEqual(wrongTree.deleted, []);
+  const treeChanged = servicesFor(branches, { priorAgeDays: 15, changedTree: true });
+  assert.throws(() => main(["--delete"], stateEnv(t), treeChanged.services), /configuration changed/);
+  assert.deepEqual(treeChanged.deleted, []);
+  const env = stateEnv(t);
+  const pushFailed = servicesFor(branches, {
+    priorAgeDays: 15,
+    beforePush: () => {
+      assert.deepEqual(JSON.parse(fs.readFileSync(env.BRANCH_GC_STATE_FILE, "utf8")).branches, []);
+      throw new Error("push failed");
+    },
+  });
+  assert.throws(() => main(["--delete"], env, pushFailed.services), /push failed/);
+});
+
+test("cleanup rejects invalid limits and surfaces API errors", t => {
   const fixture = servicesFor([]);
   for (const limit of ["0", "-1", "3.5", "NaN", "1001"]) {
     assert.throws(() => main([], { GITHUB_REPOSITORY: "github/gh-aw", MAX_BRANCHES: limit }, fixture.services), /MAX_BRANCHES/);
@@ -206,13 +278,104 @@ test("cleanup rejects invalid limits and surfaces API errors", () => {
   fixture.services.inventory = () => {
     throw new Error("API failed");
   };
-  assert.throws(() => main(["--delete"], { GITHUB_REPOSITORY: "github/gh-aw" }, fixture.services), /API failed/);
+  assert.throws(() => main(["--delete"], stateEnv(t), fixture.services), /API failed/);
   const ruleFailure = servicesFor([branch("docs/merged")]);
   ruleFailure.services.deletionProtected = () => {
     throw new Error("rule lookup failed");
   };
-  assert.throws(() => main(["--delete"], { GITHUB_REPOSITORY: "github/gh-aw" }, ruleFailure.services), /rule lookup failed/);
+  assert.throws(() => main(["--delete"], stateEnv(t), ruleFailure.services), /rule lookup failed/);
   assert.deepEqual(ruleFailure.deleted, []);
+});
+
+test("inventory pagination rejects missing pages, duplicates and changed workflow trees", () => {
+  const page = (names, more, total = 2, tree = workflowTree) => ({
+    defaultBranchRef: { name: "main" },
+    object: { oid: tree, __typename: "Tree" },
+    refs: { totalCount: total, nodes: names.map(name => ({ name })), pageInfo: { hasNextPage: more } },
+  });
+  assert.deepEqual(
+    connection([page(["one"], true), page(["two"], false)], "refs", "main", item => item.name).nodes.map(item => item.name),
+    ["one", "two"]
+  );
+  assert.equal(connection([page(["one"], true), page(["two"], false, 3)], "refs", "main", item => item.name).nodes.length, 2);
+  assert.throws(() => connection([page(["one"], false)], "refs", "main", item => item.name), /incomplete/);
+  assert.throws(() => connection([page(["one"], true), page(["one"], false)], "refs", "main", item => item.name), /duplicates/);
+  assert.throws(() => connection([page(["one"], true), page(["two"], false, 2, "d".repeat(40))], "refs", "main", item => item.name), /changed/);
+});
+
+test("daily rotation and a protection-check budget prevent protected branches from starving the backlog", t => {
+  const candidates = Array.from({ length: 700 }, (_, i) => ({ name: `closed/${String(i).padStart(3, "0")}`, reason: "closed", since: 0 }));
+  const seen = new Set();
+  for (let dayNumber = 0; dayNumber < 4; dayNumber++) {
+    const ordered = orderCandidates([...candidates, { name: "merged", reason: "merged", since: 0 }], dayNumber * day);
+    assert.equal(ordered.at(-1).name, "merged");
+    for (const candidate of ordered.slice(0, 350)) seen.add(candidate.name);
+  }
+  assert.equal(seen.size, candidates.length);
+
+  const branches = candidates.slice(0, 400).map(candidate => branch(candidate.name, "CLOSED", 40));
+  const fixture = servicesFor(branches, { priorAgeDays: 15 });
+  let checks = 0;
+  fixture.services.deletionProtected = () => {
+    checks++;
+    return true;
+  };
+  t.mock.method(console, "log", () => {});
+  main(["--delete"], stateEnv(t), fixture.services);
+  assert.equal(checks, 350);
+  assert.deepEqual(fixture.deleted, []);
+});
+
+test("state root discovery handles configured names and prefixes and rejects ambiguous configuration", t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-state-roots-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const workflows = path.join(directory, ".github/workflows");
+  fs.mkdirSync(workflows, { recursive: true });
+  const file = path.join(workflows, "state.yml");
+  fs.writeFileSync(
+    file,
+    [
+      "env:",
+      "    GH_AW_MEMORY_BRANCH_NAME: 'custom-memory' # persistent",
+      '    GH_AW_ASSETS_BRANCH: "custom-assets/${{ github.workflow }}"',
+      "jobs:",
+      "  test:",
+      "    steps:",
+      "      - env:",
+      "          BRANCH_NAME: custom-state",
+      "          GH_AW_ASSETS_BRANCH: ${{ env.GH_AW_ASSETS_BRANCH }}",
+      "        run: |",
+      "          env: { BRANCH_NAME: not-a-workflow-env }",
+      "",
+    ].join("\n")
+  );
+  const configured = discoverStateRoots(directory);
+  for (const name of ["master", "work-queue", "custom-memory", "custom-state"]) assert.ok(configured.names.has(name), name);
+  assert.ok(configured.prefixes.has("custom-assets/"));
+  assert.ok(!configured.names.has("not-a-workflow-env"));
+  fs.writeFileSync(file, "env:\n  GH_AW_STATE_BRANCH: ${{ inputs.branch }}\n");
+  assert.throws(() => discoverStateRoots(directory), /Cannot resolve dynamic state branch/);
+  fs.writeFileSync(file, "env: {BRANCH_NAME: hidden-state}\n");
+  assert.throws(() => discoverStateRoots(directory), /Unsupported environment mapping/);
+});
+
+test("deletion checks every rules page and respects classic branch protection", t => {
+  const check = (fixture, name) =>
+    fixture.run(`node -e 'console.log(require(process.argv[1]).deletionProtected("github", "gh-aw", process.argv[2]))' "$SCRIPT" "$REF"`, {
+      SCRIPT: path.join(root, "scripts/delete-old-copilot-branches.cjs"),
+      REF: name,
+    });
+  const rules = harness(t, { rulePages: [[{ type: "required_signatures" }], [{ type: "deletion" }]] });
+  const deletedRule = check(rules, "feature/test");
+  assert.equal(deletedRule.status, 0, deletedRule.stderr);
+  assert.equal(deletedRule.stdout.trim(), "true");
+  assert.deepEqual(rules.calls(), [["gh", "api", "--paginate", "--slurp", "repos/github/gh-aw/rules/branches/feature%2Ftest?per_page=100"]]);
+  const classic = harness(t, { rulePages: [[]], branchProtection: { enabled: true } });
+  const protectedBranch = check(classic, "feature/test");
+  assert.equal(protectedBranch.status, 0, protectedBranch.stderr);
+  assert.equal(protectedBranch.stdout.trim(), "true");
+  const malformed = harness(t, { rulePages: [{ type: "deletion" }] });
+  assert.notEqual(check(malformed, "feature/test").status, 0);
 });
 
 test("conditional deletion passes shell-special branch names as literal git arguments", t => {
@@ -260,13 +423,18 @@ test("conditional deletion refuses a branch that moved after inspection", t => {
   assert.equal(git("ls-remote", "origin", "refs/heads/feature"), "");
 });
 
-test("maintenance workflow defaults to 100 and keeps scheduled scope narrower than manual deletion", () => {
+test("maintenance workflow persists observations and applies the same policy on schedule", () => {
   assert.match(maintenance, /default: 100/);
+  assert.match(maintenance, /actions: read/);
   assert.match(maintenance, /pull-requests: read/);
-  const deletion = step(maintenance, "Delete selected branches");
-  assert.match(deletion.section, /github.event.inputs.delete_branches == 'true' \|\| github.event_name == 'schedule'/);
-  assert.match(deletion.run, /--delete --scheduled/);
-  assert.match(deletion.run, /--delete\n/);
+  assert.match(maintenance, /github.run_attempt == 1/);
+  assert.match(maintenance, /name: Checkout default branch configuration[\s\S]*?persist-credentials: false/);
+  assert.match(maintenance, /name: Save branch observations[\s\S]*?observations_written == 'true'/);
+  const collection = step(maintenance, "Collect branches");
+  assert.match(collection.section, /BRANCH_GC_STATE_FILE:/);
+  assert.match(collection.run, /"\$EVENT_NAME" == "schedule" \|\| "\$DELETE_BRANCHES" == "true"/);
+  assert.match(collection.run, /--delete/);
+  assert.doesNotMatch(collection.run, /--scheduled/);
 });
 
 test("release selection transports shell-special tags through environment data", t => {
