@@ -49,6 +49,204 @@ describe("require-return-after-core-setfailed", () => {
     });
   });
 
+  it("checks break targets for post-loop and post-switch continuation", () => {
+    const loopBodies = ["for (;;)", "for (const x of xs)", "for (const x in xs)", "while (ok)"];
+    ruleTester.run("require-return-after-core-setfailed", requireReturnAfterCoreSetFailedRule, {
+      valid: [
+        ...loopBodies.map(loop => `function f() { ${loop} { if (bad) { core.setFailed("bad"); break; } } }`),
+        `function f() { do { core.setFailed("bad"); break; } while (ok); }`,
+        `function f() { for (;;) { core.setFailed("bad"); break; } function publishResults() {} ; }`,
+        `function f() { switch (x) { case 1: core.setFailed("bad"); break; case 2: publishResults(); } }`,
+        `function f() { for (;;) { core.setFailed("bad"); break; } } publishResults();`,
+        `function f() { outer: for (;;) { for (;;) { core.setFailed("bad"); break outer; } publishResults(); } }`,
+        `function f() { for (const x of xs) { core.setFailed("bad"); continue; } publishResults(); }`,
+      ],
+      invalid: [
+        ...loopBodies.map(loop => ({
+          code: `function f() { ${loop} { if (bad) { core.setFailed("bad"); break; } } publishResults(); }`,
+          errors: [
+            {
+              messageId: "missingReturnAfterSetFailed",
+              data: {
+                next: "post-loop code (ExpressionStatement on line 1)",
+                advice: "Add a return, throw, or process.exit(...) immediately after core.setFailed() to stop execution before this continuation.",
+              },
+              suggestions: [
+                {
+                  messageId: "addReturn",
+                  output: `function f() { ${loop} { if (bad) { core.setFailed("bad"); return; break; } } publishResults(); }`,
+                },
+              ],
+            },
+          ],
+        })),
+        {
+          code: `function f() {
+  switch (x) { case 1: core.setFailed("bad"); break; }
+  publishResults();
+}`,
+          errors: [
+            {
+              message:
+                "core.setFailed() does not stop execution — post-switch code (ExpressionStatement on line 3) still runs in a failed state. Add a return, throw, or process.exit(...) immediately after core.setFailed() to stop execution before this continuation.",
+              suggestions: [
+                {
+                  messageId: "addReturn",
+                  output: `function f() {
+  switch (x) { case 1: core.setFailed("bad"); return; break; }
+  publishResults();
+}`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          code: `function f() { for (;;) { if (bad) { core.setFailed("bad"); } break; } publishResults(); }`,
+          errors: [
+            {
+              messageId: "missingReturnAfterSetFailed",
+              suggestions: [
+                {
+                  messageId: "addReturn",
+                  output: `function f() { for (;;) { if (bad) { core.setFailed("bad"); return; } break; } publishResults(); }`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          code: `function f() { do { core.setFailed("bad"); break; } while (ok); publishResults(); }`,
+          errors: [
+            {
+              messageId: "missingReturnAfterSetFailed",
+              suggestions: [
+                {
+                  messageId: "addReturn",
+                  output: `function f() { do { core.setFailed("bad"); return; break; } while (ok); publishResults(); }`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          code: `function f() { outer: for (;;) { for (;;) { core.setFailed("bad"); break outer; } } publishResults(); }`,
+          errors: [
+            {
+              messageId: "missingReturnAfterSetFailed",
+              suggestions: [
+                {
+                  messageId: "addReturn",
+                  output: `function f() { outer: for (;;) { for (;;) { core.setFailed("bad"); return; break outer; } } publishResults(); }`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          code: `function f() { for (;;) { for (;;) { core.setFailed("bad"); break; } publishResults(); } }`,
+          errors: [
+            {
+              messageId: "missingReturnAfterSetFailed",
+              suggestions: [
+                {
+                  messageId: "addReturn",
+                  output: `function f() { for (;;) { for (;;) { core.setFailed("bad"); return; break; } publishResults(); } }`,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("names direct and outer-block continuations and explains withheld cleanup suggestions", () => {
+    ruleTester.run("require-return-after-core-setfailed", requireReturnAfterCoreSetFailedRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `function f() { core.setFailed("bad"); publishResults(); keepGoing(); }`,
+          errors: [
+            {
+              message:
+                "core.setFailed() does not stop execution — the next ExpressionStatement on line 1 still runs in a failed state. Add a control-transfer statement (for example: return, throw, or process.exit(...)) immediately after core.setFailed().",
+              suggestions: [
+                {
+                  messageId: "addReturn",
+                  output: `function f() { core.setFailed("bad"); return; publishResults(); keepGoing(); }`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          code: `function f() { if (bad) { core.setFailed("bad"); } publishResults(); }`,
+          errors: [
+            {
+              message:
+                "core.setFailed() does not stop execution — outer-block code (ExpressionStatement on line 1) still runs in a failed state. Add a return, throw, or process.exit(...) immediately after core.setFailed() to stop execution before this continuation.",
+              suggestions: [
+                {
+                  messageId: "addReturn",
+                  output: `function f() { if (bad) { core.setFailed("bad"); return; } publishResults(); }`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          code: `function f() { core.setFailed("bad"); cleanup(); }`,
+          errors: [
+            {
+              message:
+                "core.setFailed() does not stop execution — the next ExpressionStatement on line 1 still runs in a failed state. No return suggestion is offered because it would skip a possible cleanup call; preserve required cleanup, then return or throw before further work.",
+              suggestions: undefined,
+            },
+          ],
+        },
+        {
+          code: `for (;;) { core.setFailed("bad"); break; } publishResults();`,
+          errors: [
+            {
+              message:
+                "core.setFailed() does not stop execution — post-loop code (ExpressionStatement on line 1) still runs in a failed state. Add a return, throw, or process.exit(...) immediately after core.setFailed() to stop execution before this continuation.",
+              suggestions: undefined,
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("reports finally continuation after direct and nested breaks without an ineffective return suggestion", () => {
+    ruleTester.run("require-return-after-core-setfailed", requireReturnAfterCoreSetFailedRule, {
+      valid: [`function f() { try { for (;;) { core.setFailed("bad"); break; } } finally { function cleanup() {} ; } }`],
+      invalid: [
+        {
+          code: `function f() { try { for (;;) { core.setFailed("bad"); break; } } finally { publishResults(); } }`,
+          errors: [
+            {
+              message:
+                "core.setFailed() does not stop execution — post-loop code (ExpressionStatement on line 1) still runs in a failed state. No return suggestion is offered because finally still executes after return; preserve required cleanup and guard or move further work out of finally.",
+              suggestions: undefined,
+            },
+          ],
+        },
+        {
+          code: `function f() { try { switch (x) { case 1: if (bad) { core.setFailed("bad"); } break; } } finally { publishResults(); } }`,
+          errors: [
+            {
+              message:
+                "core.setFailed() does not stop execution — post-switch code (ExpressionStatement on line 1) still runs in a failed state. No return suggestion is offered because finally still executes after return; preserve required cleanup and guard or move further work out of finally.",
+              suggestions: undefined,
+            },
+          ],
+        },
+      ],
+    });
+  });
+
   it("invalid: core.setFailed followed by non-control-transfer statement", () => {
     ruleTester.run("require-return-after-core-setfailed", requireReturnAfterCoreSetFailedRule, {
       valid: [],
@@ -229,7 +427,7 @@ doMore();`,
       valid: [
         // continue ends the current iteration; the loop and any post-loop code
         // still run in a failed state. This is a known, documented limitation:
-        // the rule accepts break/continue to cover the common loop-guard pattern.
+        // the rule accepts continue to cover the common loop-guard pattern.
         `for (const x of items) { if (bad(x)) { core.setFailed(err); continue; } process(x); }`,
         `for (const x of items) { core.setFailed(err); continue; }`,
       ],

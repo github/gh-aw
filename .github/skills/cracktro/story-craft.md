@@ -22,6 +22,11 @@ in backticks; list the strongest first):
 | `trade-off` | an improvement with a measured cost (AIC, noise, review load) | the cost is assumed |
 | `unfinished` | the intent is not yet met and the data shows the gap | you need a happy ending |
 
+These story patterns describe what the evidence shows. How a data slide's visual states unfold (contrast,
+reveal, accumulation, overview-to-detail…) is the visual narrative pattern, chosen at stage 5 to serve them
+(`visual-language.md` §2); `accumulation` and `transformation` mean the same in both, applied to the plot or to
+the marks.
+
 Do not manufacture tension, success or causality. Correlation in time is "after", never "because", unless the
 ledger has an `impact` entry with `attribution`.
 

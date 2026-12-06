@@ -4,7 +4,7 @@
 
 ## Overview
 
-The `ctxutil` package centralizes context fallback conventions used across the repository. It currently exposes a single helper, `OrBackground`, for call sites that accept an optional context and need a non-nil `context.Context` before invoking context-aware APIs.
+The `ctxutil` package centralizes context fallback conventions used across the repository. `OrBackground` supplies a non-nil context for call sites that accept an optional context, while `StartOperation` and `WithOperationReporter` support reporting operation starts and completion errors through a context.
 
 ## Public API
 

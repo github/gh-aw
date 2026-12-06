@@ -3007,10 +3007,81 @@ For binary files or downloadable originals, use a path-based file-upload operati
 
 **Purpose**: Create one new [GitHub issue artifact](https://docs.github.com/en/rest/issues/artifacts?apiVersion=2026-03-10) on an existing issue. Experimental; opt in with `safe-outputs.create-issue-artifact`.
 
+**Default Max**: 1
+
+**Cross-Repository Support**: Yes
+
+**Mandatory**: No
+
+**MCP Tool Schema**:
+
+```json
+{
+  "name": "create_issue_artifact",
+  "description": "Experimental. Attach one new artifact to an existing GitHub issue without editing the issue or its existing artifacts. Provide artifact.name and exactly one of artifact.body or artifact.path. issue_number is required only for target: '*'.",
+  "inputSchema": {
+    "type": "object",
+    "required": ["artifact"],
+    "properties": {
+      "artifact": {
+        "type": "object",
+        "required": ["name"],
+        "oneOf": [{"required": ["body"]}, {"required": ["path"]}],
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
+          "type": {"type": "string", "enum": ["generic", "plan", "link", "embedded_html"], "default": "generic"},
+          "body": {"type": "string", "minLength": 1},
+          "path": {"type": "string", "pattern": "^/"}
+        },
+        "additionalProperties": false
+      },
+      "issue_number": {"type": ["integer", "string"]},
+      "repo": {"type": "string"}
+    },
+    "additionalProperties": false
+  }
+}
+```
+
+> **Note**: The schema above is abbreviated; the compiled tool definition also carries descriptions, the `secrecy` and `integrity` provenance fields used by all safe output tools, and a target requirement that makes `issue_number` mandatory when `target: "*"`.
+
+**Operational Semantics**:
+
 1. A call MUST supply one `artifact` object with `name`, optional `type` (`generic` by default, otherwise `plan`, `link`, or `embedded_html`), and exactly one of `body` or `path`. The MCP backend and privileged handler MUST enforce `max` (1–5 artifacts per run, default 1), `max-size` (default 1048576 UTF-8 bytes per body), and the non-empty `allowed-types` list (all supported types when omitted). A defaulted `generic` type is subject to the same allowlist. The MCP backend MUST apply the issue artifact file rules above and persist the complete body, never a file path or offload marker. The privileged handler MUST reject unresolved paths and enforce `max-size` both before and after sanitizing name and body.
 2. `target` defaults to `triggering`. Only wildcard targets MAY use the caller's `issue_number`, including a supported temporary issue ID. An unresolved temporary selector MUST defer before configured authorization; a resolved temporary ID MUST belong to the selected repository. Fixed and triggering selectors ignore caller issue numbers. The repository MUST pass the configured repository policy. Live execution MUST verify the target is an issue rather than a pull request.
 3. The detector MUST receive the complete structured output as evidence and be instructed to inspect the destination, name, format, and content as untrusted data. It MUST NOT fetch links or execute HTML to inspect them. Missing, invalid, or oversized evidence MUST NOT yield a clean verdict by omission. The handler manager MUST require a successful detection conclusion and apply WTD3 to warnings before authorizing or invoking this operation.
 4. The privileged handler MUST use the authorized destination and configured credential with `issues: write` to call `POST /repos/{owner}/{repo}/issues/{issue_number}/artifacts` with API version `2026-03-10`. It MUST NOT edit the issue or upsert an existing artifact, and MUST NOT retry an indeterminate POST. An applied result MUST report the artifact number and its API-returned URL when provided. Staged mode MUST NOT call the write API.
+
+**Configuration Parameters**:
+
+- `max`: Artifacts per run (1–5, default 1)
+- `max-size`: Maximum UTF-8 bytes per artifact body (default 1048576)
+- `allowed-types`: Non-empty list of permitted artifact types (all supported types when omitted)
+- `target`: Target issue selector (`triggering` by default, `*`, or a fixed issue number)
+- `target-repo`: Cross-repository target
+- `allowed-repos`: Cross-repo allowlist
+- `github-token` / `github-app`: Handler credential override
+- `staged`: Staged mode override
+
+**Security Requirements**:
+
+- Artifact name and body undergo full sanitization; HTML artifacts use `allowed-only` URL filtering
+- The MCP backend enforces the issue artifact file rules (workspace or `/tmp/gh-aw/agent` only, no symbolic or hard links, no `.git` components) before recording the request
+- Body size is enforced in UTF-8 bytes before and after sanitization; oversized content is rejected, never truncated
+- Repository and target authorization precede API access; the target MUST be an issue, not a pull request
+- Threat detection MUST succeed (and WTD3 MUST be applied to warnings) before the operation is invoked; the compiler requires an AI-engine threat detection job when this output is enabled
+- Indeterminate POST requests MUST NOT be retried
+
+**Required Permissions**:
+
+*GitHub Actions Token*:
+
+- `issues: write` - Issue artifact creation
+
+*GitHub App* (if using `safe-outputs.github-app` or `safe-outputs.create-issue-artifact.github-app` configuration):
+
+- `issues: write` - Issue artifact creation
+- `metadata: read` - Repository metadata (automatically granted)
 
 #### Type: add_comment
 

@@ -1,4 +1,7 @@
-import { RuleTester } from "eslint";
+import { Linter, RuleTester } from "eslint";
+import * as tsParser from "@typescript-eslint/parser";
+import path from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { noSingleCharStringReplaceRule } from "./no-single-char-string-replace";
 
@@ -32,6 +35,10 @@ describe("no-single-char-string-replace", () => {
         `const { sep } = { sep: "/" }; s.replace(sep, "-");`,
         `const sep = "/"; function f(sep) { s.replace(sep, "-"); }`,
         `const sep = "T"; d.toISOString().replace(sep, " ");`,
+        `new Wrapper().replace("-", "_");`,
+        `({ replace(a, b) {} }).replace("-", "_");`,
+        `42..replace("-", "_");`,
+        `// eslint-disable-next-line rule-to-test/no-single-char-string-replace -- The input has exactly one separator.\ns.replace("-", "_");`,
       ],
       invalid: [
         {
@@ -49,6 +56,14 @@ describe("no-single-char-string-replace", () => {
         {
           code: `d.toISOString().replace(".", "-");`,
           errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `d.toISOString().replaceAll(".", "-");` }] }],
+        },
+        {
+          code: `"a-b".replace("-", "_");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `"a-b".replaceAll("-", "_");` }] }],
+        },
+        {
+          code: "`a-b`.replace('-', '_');",
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: "`a-b`.replaceAll('-', '_');" }] }],
         },
         {
           code: "s.replace(`x`, r);",
@@ -124,5 +139,88 @@ describe("no-single-char-string-replace", () => {
         },
       ],
     });
+  });
+
+  it("checks wrapped receivers without type information", () => {
+    const tester = new RuleTester({ languageOptions: { parser: tsParser, ecmaVersion: 2022, sourceType: "module" } });
+    const expressions = ["(s as string)", "(<string>s)", "s!", "(s satisfies string)", "(await s)", "(condition ? a : b)", "(a ?? b)", "(obj?.value)", 'new String("a-a")'];
+    tester.run("no-single-char-string-replace", noSingleCharStringReplaceRule, {
+      valid: ['({ replace() {} } as object).replace("-", "_");', '(condition ? new Wrapper() : {}).replace("-", "_");', '(date.toISOString() as string).replace("T", " ");', '(await date.toISOString()).replace("T", " ");'],
+      invalid: expressions.map(expression => ({
+        code: `${expression}.replace("-", "_");`,
+        errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `${expression}.replaceAll("-", "_");` }] }],
+      })),
+    });
+  });
+
+  it("supports the documented suppression in the configured plugin", () => {
+    const linter = new Linter();
+    const config = {
+      plugins: { "gh-aw-custom": { rules: { "no-single-char-string-replace": noSingleCharStringReplaceRule } } },
+      rules: { "gh-aw-custom/no-single-char-string-replace": "error" as const },
+    };
+    expect(linter.verify('s.replace("-", "_");', config)).toHaveLength(1);
+    expect(linter.verify('// eslint-disable-next-line gh-aw-custom/no-single-char-string-replace -- One delimiter.\ns.replace("-", "_");', config)).toEqual([]);
+  });
+
+  it("uses type information when available", () => {
+    const filename = path.resolve("virtual-replace-test.ts");
+    const code = `
+      export {};
+      declare const wrapper: { replace(a: string, b: string): void };
+      declare const text: string;
+      declare const unknown: any;
+      declare const mixed: string | { replace(a: string, b: string): void };
+      declare const boxed: String;
+      declare const intersection: { replace(a: string, b: string): void } & { id: number };
+      declare const branded: string & { readonly brand: unique symbol };
+      declare const uncertain: unknown & { replace(a: string, b: string): void };
+      declare const condition: boolean;
+      class Text extends String {}
+      class DerivedText extends Text {}
+      declare const derived: DerivedText;
+      wrapper.replace("-", "_");
+      text.replace("-", "_");
+      unknown.replace("-", "_");
+      mixed.replace("-", "_");
+      ("a" + "b").replace("-", "_");
+      boxed.replace("-", "_");
+      intersection.replace("-", "_");
+      branded.replace("-", "_");
+      uncertain.replace("-", "_");
+      (condition ? "a-a" : "b-b").replace("-", "_");
+      new String("a-a").replace("-", "_");
+      derived.replace("-", "_");
+    `;
+    const options: ts.CompilerOptions = { target: ts.ScriptTarget.ES2022, strict: true };
+    const host = ts.createCompilerHost(options);
+    const originalGetSourceFile = host.getSourceFile.bind(host);
+    host.getSourceFile = (name, languageVersion, onError, shouldCreateNewSourceFile) =>
+      name === filename ? ts.createSourceFile(name, code, languageVersion, true) : originalGetSourceFile(name, languageVersion, onError, shouldCreateNewSourceFile);
+    const program = ts.createProgram([filename], options, host);
+    const linter = new Linter();
+    const messages = linter.verify(
+      code,
+      {
+        files: ["**/*.ts"],
+        languageOptions: { parser: tsParser, parserOptions: { programs: [program] } },
+        plugins: { test: { rules: { replace: noSingleCharStringReplaceRule } } },
+        rules: { "test/replace": "error" },
+      },
+      { filename }
+    );
+
+    expect(messages.map(message => code.split("\n")[message.line - 1].trim())).toEqual([
+      'text.replace("-", "_");',
+      'unknown.replace("-", "_");',
+      'mixed.replace("-", "_");',
+      '("a" + "b").replace("-", "_");',
+      'boxed.replace("-", "_");',
+      'branded.replace("-", "_");',
+      '(condition ? "a-a" : "b-b").replace("-", "_");',
+      'new String("a-a").replace("-", "_");',
+      'derived.replace("-", "_");',
+    ]);
+    expect(messages.every(message => message.messageId === "singleCharReplace")).toBe(true);
   });
 });
