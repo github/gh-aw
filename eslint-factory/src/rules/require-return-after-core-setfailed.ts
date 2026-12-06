@@ -44,10 +44,11 @@ function isControlTransfer(node: TSESTree.Statement): boolean {
  * are not immediately followed by a control-transfer statement.
  */
 function checkStatementList(stmts: TSESTree.Statement[], isSetFailed: (node: TSESTree.Statement) => boolean, report: (node: TSESTree.Statement, next: TSESTree.Statement) => void): void {
-  for (let i = 0; i < stmts.length; i++) {
-    const stmt = stmts[i];
+  const executableStmts = stmts.filter(isExecutableStatement);
+  for (let i = 0; i < executableStmts.length; i++) {
+    const stmt = executableStmts[i];
     if (!isSetFailed(stmt)) continue;
-    const next = stmts[i + 1];
+    const next = executableStmts[i + 1];
     if (next && !isControlTransfer(next)) {
       report(stmt, next);
     }
@@ -64,7 +65,9 @@ function isExecutableStatement(node: TSESTree.ProgramStatement): node is TSESTre
     // Hoisted declarations have no sequential runtime effect — not a continuation
     node.type !== AST_NODE_TYPES.FunctionDeclaration &&
     node.type !== AST_NODE_TYPES.TSInterfaceDeclaration &&
-    node.type !== AST_NODE_TYPES.TSTypeAliasDeclaration
+    node.type !== AST_NODE_TYPES.TSTypeAliasDeclaration &&
+    node.type !== AST_NODE_TYPES.TSDeclareFunction &&
+    node.type !== AST_NODE_TYPES.EmptyStatement
   );
 }
 
@@ -101,9 +104,9 @@ function findContinuationOutsideBlock(setFailedNode: TSESTree.Statement, ancesto
 
     let stmts: readonly TSESTree.Statement[] | null = null;
     if (ancestor.type === AST_NODE_TYPES.BlockStatement) {
-      stmts = ancestor.body;
+      stmts = ancestor.body.filter(isExecutableStatement);
     } else if (ancestor.type === AST_NODE_TYPES.SwitchCase) {
-      stmts = ancestor.consequent;
+      stmts = ancestor.consequent.filter(isExecutableStatement);
     } else if (ancestor.type === AST_NODE_TYPES.Program) {
       stmts = ancestor.body.filter(isExecutableStatement);
     }
@@ -322,7 +325,7 @@ export const requireReturnAfterCoreSetFailedRule = createRule({
         // Cross-block fall-through: when core.setFailed() is the last statement of
         // this block, check whether any enclosing block has subsequent statements.
         // Example (invalid): if (x) { core.setFailed(...); }  doMore();
-        const lastStmt = node.body[node.body.length - 1];
+        const lastStmt = node.body.filter(isExecutableStatement).at(-1);
         if (lastStmt && isCoreSetFailedStatement(lastStmt)) {
           checkNestedContinuation(lastStmt);
         }
@@ -345,7 +348,7 @@ export const requireReturnAfterCoreSetFailedRule = createRule({
         checkStatementList(node.consequent, isCoreSetFailedStatement, report);
         // Fall-through: when setFailed is the last consequent statement with no terminator,
         // execution falls through to the next case — same pattern as BlockStatement above.
-        const lastStmt = node.consequent[node.consequent.length - 1];
+        const lastStmt = node.consequent.filter(isExecutableStatement).at(-1);
         if (lastStmt && isCoreSetFailedStatement(lastStmt)) {
           checkNestedContinuation(lastStmt);
         }

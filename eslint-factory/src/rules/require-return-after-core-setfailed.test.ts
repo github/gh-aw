@@ -1,4 +1,5 @@
 import { RuleTester } from "eslint";
+import * as tsParser from "@typescript-eslint/parser";
 import { describe, expect, it } from "vitest";
 import { requireReturnAfterCoreSetFailedRule } from "./require-return-after-core-setfailed";
 
@@ -392,8 +393,56 @@ doMore();`,
       valid: [
         // FunctionDeclaration is hoisted and has no sequential runtime effect
         `core.setFailed("bad"); function helper() {}`,
+        `function main() { core.setFailed("bad"); function helper() {} }`,
+        `function g() { if (x) { core.setFailed("bad"); } function helper() {} }`,
       ],
       invalid: [],
+    });
+  });
+
+  it.each(["function helper() {}", "interface Helper {}", "type Helper = string;", "declare function helper(): void;", ";"])("skips non-executable siblings: %s", declaration => {
+    const tsRuleTester = new RuleTester({ languageOptions: { parser: tsParser, ecmaVersion: 2022, sourceType: "module" } });
+    tsRuleTester.run("require-return-after-core-setfailed", requireReturnAfterCoreSetFailedRule, {
+      valid: [
+        `core.setFailed("bad"); ${declaration}`,
+        `function f() { core.setFailed("bad"); ${declaration} }`,
+        `function f() { core.setFailed("bad"); ${declaration} return; doMore(); }`,
+        `function f() { if (x) { core.setFailed("bad"); } ${declaration} }`,
+        `function f() { if (x) { core.setFailed("bad"); } ${declaration} return; doMore(); }`,
+        `switch (x) { case 1: core.setFailed("bad"); ${declaration} }`,
+        `switch (x) { case 1: if (bad) { core.setFailed("bad"); } ${declaration} }`,
+        `switch (x) { case 1: core.setFailed("bad"); case 2: ${declaration} }`,
+      ],
+      invalid: [
+        {
+          code: `function f() { core.setFailed("bad"); ${declaration} doMore(); }`,
+          errors: [{ messageId: "missingReturnAfterSetFailed", suggestions: [{ messageId: "addReturn", output: `function f() { core.setFailed("bad"); ${declaration} return; doMore(); }` }] }],
+        },
+        {
+          code: `function f() { if (x) { core.setFailed("bad"); } ${declaration} doMore(); }`,
+          errors: [{ messageId: "missingReturnAfterSetFailed", suggestions: [{ messageId: "addReturn", output: `function f() { if (x) { core.setFailed("bad"); return; } ${declaration} doMore(); }` }] }],
+        },
+        {
+          code: `function f() { if (x) { core.setFailed("bad"); ${declaration} } doMore(); }`,
+          errors: [{ messageId: "missingReturnAfterSetFailed", suggestions: [{ messageId: "addReturn", output: `function f() { if (x) { core.setFailed("bad"); return; ${declaration} } doMore(); }` }] }],
+        },
+        {
+          code: `switch (x) { case 1: core.setFailed("bad"); ${declaration} doMore(); }`,
+          errors: [{ messageId: "missingReturnAfterSetFailed", suggestions: undefined }],
+        },
+        {
+          code: `switch (x) { case 1: if (bad) { core.setFailed("bad"); } ${declaration} doMore(); }`,
+          errors: [{ messageId: "missingReturnAfterSetFailed", suggestions: undefined }],
+        },
+        {
+          code: `switch (x) { case 1: core.setFailed("bad"); ${declaration} case 2: doMore(); }`,
+          errors: [{ messageId: "missingReturnAfterSetFailed", suggestions: undefined }],
+        },
+        {
+          code: `function f() { while (x) { core.setFailed("bad"); ${declaration} } }`,
+          errors: [{ messageId: "missingReturnAfterSetFailed", suggestions: [{ messageId: "addReturn", output: `function f() { while (x) { core.setFailed("bad"); return; ${declaration} } }` }] }],
+        },
+      ],
     });
   });
 
