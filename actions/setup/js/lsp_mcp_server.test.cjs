@@ -327,6 +327,11 @@ describe("read-only LSP MCP", () => {
   it("selects only known built-in backends", () => {
     expect(loadBackends([]).map(backend => backend.name)).toEqual(["typescript"]);
     expect(loadBackends(["go", "typescript"]).map(backend => backend.name)).toEqual(["go", "typescript"]);
+    const [markdown, yaml] = loadBackends(["markdown", "yaml"]);
+    expect(markdown).toMatchObject({ name: "markdown", extensions: { ".md": "markdown", ".markdown": "markdown" } });
+    expect(markdown.workspaceSymbols).not.toBe(false);
+    expect(markdown.references).not.toBe(false);
+    expect(yaml).toMatchObject({ name: "yaml", extensions: { ".yaml": "yaml", ".yml": "yaml" }, workspaceSymbols: false, references: false });
     expect(() => loadBackends(["python"])).toThrow("Unknown");
     expect(() => loadBackends(["go", "go"])).toThrow("Unknown");
   });
