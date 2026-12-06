@@ -133,6 +133,10 @@ pre-agent-steps:
       echo "Context file written to $CONTEXT ($(wc -l < "$CONTEXT") lines)"
 
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   cli-proxy: true
   github:
     mode: gh-proxy

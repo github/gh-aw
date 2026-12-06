@@ -24,6 +24,10 @@
     }
   ],
   "properties": {
+    "constants": {
+      "type": "object",
+      "description": "Compile-time literal values. YAML anchors declared here can be referenced by aliases in this workflow and workflows that import it. Constants are resolved before validation and are not emitted as a GitHub Actions field."
+    },
     "connectors": {
       "description": "Experimental. Declare third-party endpoints, credential secret names, resource grants and capability definitions directly in AW Markdown. Import normally and select capabilities from the main workflow.",
       "type": "object",
@@ -5613,6 +5617,12 @@
                 "worker": {
                   "type": "boolean",
                   "description": "Declare this workflow as a work-queue worker. Every pool may route Claims to it; it receives work_queue_assignment {version: 5, dispatch_id} when dispatched."
+                },
+                "schedule-pool": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                  "default": "default",
+                  "description": "Pool that receives the Work a scheduled run of this worker submits. Requires worker: true and on.schedule; the pool must be configured in aw.json work_queue.pools."
                 },
                 "issues": {
                   "description": "Workflow-level Issue projection setting; conflicts with aw.json work_queue.issues, which is preferred. Git remains authoritative; projection is best-effort.",

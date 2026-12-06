@@ -50,6 +50,7 @@ type WorkflowData struct {
 	FrontmatterName                string            // name field from frontmatter (for code scanning alert driver default)
 	FrontmatterEmoji               string            // emoji field from frontmatter (for display in footers and UI)
 	FrontmatterYAML                string            // raw frontmatter YAML content (rendered as comment in lock file for reference)
+	ResolvedFrontmatterYAML        string            // self-contained frontmatter for reparsing imported constant aliases
 	FrontmatterHash                string            // SHA-256 hash of frontmatter (computed before job building, used to derive stable heredoc delimiters)
 	BodyHash                       string            // SHA-256 hash of the markdown body (computed before job building)
 	FrontmatterFieldLines          map[string]int    // absolute 1-based line numbers of top-level frontmatter keys in the source file (populated by parser)

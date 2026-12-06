@@ -35,6 +35,31 @@ func TestDocumentRoundTrip(t *testing.T) {
 			assert.Equal(t, expected, document.FrontmatterResult(), "compiler view must preserve parser behavior")
 		})
 	}
+
+}
+
+func TestDocumentEmitPreservesConstantAnchors(t *testing.T) {
+	source := `---
+constants:
+  model: &fleet-model gpt-5
+  options: &options
+    count: &count 3
+model: *fleet-model
+---
+Prompt.
+`
+	document, err := Parse(source)
+	require.NoError(t, err)
+	document.Frontmatter["description"] = "Updated description"
+	document.Frontmatter["constants"].(map[string]any)["model"] = "gpt-5.1"
+	emitted, err := Emit(document)
+	require.NoError(t, err)
+	require.Contains(t, emitted, "&fleet-model gpt-5.1")
+	require.Contains(t, emitted, "&options")
+	require.Contains(t, emitted, "&count 3")
+	reparsed, err := Parse(emitted)
+	require.NoError(t, err)
+	require.Equal(t, document.Frontmatter, reparsed.Frontmatter)
 }
 
 func TestDocumentEnvironmentDeployment(t *testing.T) {

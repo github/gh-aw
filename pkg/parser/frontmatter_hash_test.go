@@ -3,6 +3,7 @@
 package parser
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -12,6 +13,87 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestFrontmatterHashInlinedFlagWithUnresolvedAlias(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		t.Run(strconv.FormatBool(enabled), func(t *testing.T) {
+			path := filepath.Join("workflows", "root.md")
+			content := fmt.Sprintf("---\nimports:\n  - missing.md\ninlined-imports: %t\nmodel: *imported\n---\nBody A\n", enabled)
+			reader := func(name string) ([]byte, error) {
+				if name != path {
+					return nil, os.ErrNotExist
+				}
+				return []byte(content), nil
+			}
+			hashA, err := ComputeFrontmatterHashFromFileWithReader(path, nil, reader)
+			require.NoError(t, err)
+			parsedHash, err := ComputeFrontmatterHashFromFileWithParsedFrontmatter(path, map[string]any{"inlined-imports": enabled}, nil, reader)
+			require.NoError(t, err)
+			require.Equal(t, parsedHash, hashA)
+			content = strings.Replace(content, "Body A", "Body B", 1)
+			hashB, err := ComputeFrontmatterHashFromFileWithReader(path, nil, reader)
+			require.NoError(t, err)
+			if enabled {
+				require.NotEqual(t, hashA, hashB)
+			} else {
+				require.Equal(t, hashA, hashB)
+			}
+		})
+	}
+}
+
+func TestFrontmatterHashInlinedFlagYAMLForms(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		frontmatter string
+		enabled     bool
+	}{
+		{"quoted key and comment", "\"inlined-imports\": true # enabled\nmodel: *missing", true},
+		{"single quoted key", "'inlined-imports': true\nmodel: *missing", true},
+		{"flow mapping", "{inlined-imports: true, model: *missing}", true},
+		{"boolean casing", "inlined-imports: TRUE\nmodel: *missing", true},
+		{"false comment", "inlined-imports: false # disabled\nmodel: *missing", false},
+		{"quoted string", "inlined-imports: 'true'\nmodel: *missing", false},
+		{"tagged string", "inlined-imports: !!str true\nmodel: *missing", false},
+		{"tagged boolean", "inlined-imports: !!bool true\nmodel: *missing", true},
+		{"anchored literal", "inlined-imports: &enabled true\nmodel: *missing", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join("workflows", "root.md")
+			content := "---\n" + tc.frontmatter + "\n---\nBody A\n"
+			reader := func(name string) ([]byte, error) {
+				if name != path {
+					return nil, os.ErrNotExist
+				}
+				return []byte(content), nil
+			}
+			hash, err := ComputeFrontmatterHashFromFileWithReader(path, nil, reader)
+			require.NoError(t, err)
+			expected, err := ComputeFrontmatterHashFromFileWithParsedFrontmatter(path, map[string]any{"inlined-imports": tc.enabled}, nil, reader)
+			require.NoError(t, err)
+			require.Equal(t, expected, hash)
+		})
+	}
+}
+
+func TestFrontmatterHashInlinedFlagUnresolvedAlias(t *testing.T) {
+	for _, tc := range []struct {
+		name, frontmatter, errorText string
+	}{
+		{"imported alias", "inlined-imports: *enabled\nmodel: *missing", "inlined-imports is an unresolved alias"},
+		{"local alias", "constants: {enabled: &enabled true}\ninlined-imports: *enabled\nmodel: *missing", "inlined-imports is an unresolved alias"},
+		{"merged alias", "<<: *defaults\nmodel: *missing", "inlined-imports may be inherited from a YAML merge"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			content := "---\n" + tc.frontmatter + "\n---\nBody\n"
+			reader := func(string) ([]byte, error) { return []byte(content), nil }
+			_, err := ComputeFrontmatterHashFromFileWithReader("workflow.md", nil, reader)
+			require.ErrorContains(t, err, tc.errorText)
+			_, err = ComputeFrontmatterHashFromFileWithParsedFrontmatter("workflow.md", map[string]any{"inlined-imports": true}, nil, reader)
+			require.NoError(t, err)
+		})
+	}
+}
 
 func TestMarshalSorted_Primitives(t *testing.T) {
 	tests := []struct {

@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"os"
+	"path/filepath"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
@@ -20,7 +21,7 @@ func extractInputsFromYAML(workflowPath, trigger string) (map[string]any, error)
 	return extractInputsFromParsedWorkflow(workflow, trigger), nil
 }
 
-func extractInputsFromMarkdown(mdPath, trigger string) (map[string]any, error) {
+func extractInputsFromMarkdown(mdPath, trigger string, caches ...*parser.ImportCache) (map[string]any, error) {
 	workflowInputsExtractorLog.Printf("Extracting inputs from markdown: path=%s, trigger=%s", mdPath, trigger)
 	content, err := os.ReadFile(mdPath) // #nosec G304 -- mdPath is validated via isPathWithinDir in findWorkflowFile
 	if err != nil {
@@ -28,8 +29,11 @@ func extractInputsFromMarkdown(mdPath, trigger string) (map[string]any, error) {
 		return nil, err
 	}
 
-	result, err := parser.ExtractFrontmatterFromContent(string(content))
-	if err != nil || result == nil {
+	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), optionalImportCache(caches)))
+	if err != nil {
+		return nil, err
+	}
+	if result == nil {
 		workflowInputsExtractorLog.Printf("No frontmatter extracted (err=%v), returning empty inputs", err)
 		return make(map[string]any), nil
 	}

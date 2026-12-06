@@ -230,7 +230,7 @@ func (c *Compiler) validateRequestContinuationRoute(data *WorkflowData, markdown
 		if hasWorkflowCallTrigger(data.On) {
 			return errors.New("safe-outputs.request-continuation.route: dispatch is not supported for workflow_call workflows; the follow-up must be dispatched by the repository that owns the target")
 		}
-		file, awContext, err := resolveRequestContinuationDispatchTarget(config.Workflow, markdownPath)
+		file, awContext, err := resolveRequestContinuationDispatchTarget(config.Workflow, markdownPath, c.getSharedImportCache())
 		if err != nil {
 			return err
 		}
@@ -249,7 +249,7 @@ func (c *Compiler) validateRequestContinuationRoute(data *WorkflowData, markdown
 // resolveRequestContinuationDispatchTarget resolves one local workflow ID with the
 // dispatch-workflow resolution order (.lock.yml, plain YAML, same-batch Markdown) and
 // checks it can be called with exactly gh_aw_continuation (plus compiler-filled aw_context).
-func resolveRequestContinuationDispatchTarget(name, markdownPath string) (string, bool, error) {
+func resolveRequestContinuationDispatchTarget(name, markdownPath string, caches ...*parser.ImportCache) (string, bool, error) {
 	field := "safe-outputs.request-continuation.workflow"
 	if name == "" || !requestContinuationWorkflowIDPattern.MatchString(name) || strings.Contains(name, "..") {
 		return "", false, fmt.Errorf("%s: must be one literal workflow ID in this repository", field)
@@ -265,20 +265,24 @@ func resolveRequestContinuationDispatchTarget(name, markdownPath string) (string
 	if !found {
 		return "", false, fmt.Errorf("%s: workflow %q not found in %s (checked %s.lock.yml, %s.yml, %s.yaml, %s.md)", field, name, constants.GetWorkflowDir(), name, name, name, name)
 	}
-	if err := rejectWorkQueueDispatchTarget(field, name, target); err != nil {
+	if err := rejectWorkQueueDispatchTarget(field, name, target, caches...); err != nil {
 		return "", false, err
 	}
-	if err := validateDispatchTargetRepresentations(field, name, target); err != nil {
+	if err := validateDispatchTargetRepresentations(field, name, target, caches...); err != nil {
 		return "", false, err
 	}
-	return name + extension, workflowHasAwContextInput(target, name), nil
+	awContext, err := workflowHasAwContextInput(target, name, caches...)
+	if err != nil {
+		return "", false, fmt.Errorf("%s: inspect %q: %w", field, name, err)
+	}
+	return name + extension, awContext, nil
 }
 
 // rejectWorkQueueDispatchTarget rejects a target whose source or compiled lock is a
 // work-queue workflow; queue work continues through the workqueue or issue route.
-func rejectWorkQueueDispatchTarget(field, name string, target *findWorkflowFileResult) error {
+func rejectWorkQueueDispatchTarget(field, name string, target *findWorkflowFileResult, caches ...*parser.ImportCache) error {
 	if target.mdExists {
-		queue, err := mdHasWorkQueueTools(target.mdPath)
+		queue, err := mdHasWorkQueueTools(target.mdPath, caches...)
 		if err != nil {
 			return fmt.Errorf("%s: inspect %q: %w", field, name, err)
 		}
@@ -301,7 +305,7 @@ func rejectWorkQueueDispatchTarget(field, name string, target *findWorkflowFileR
 // validateDispatchTargetRepresentations checks every representation that exists so a
 // stale compiled target cannot hide a changed source contract (and the source cannot
 // hide a stale compiled one).
-func validateDispatchTargetRepresentations(field, name string, target *findWorkflowFileResult) error {
+func validateDispatchTargetRepresentations(field, name string, target *findWorkflowFileResult, caches ...*parser.ImportCache) error {
 	type representation struct {
 		label  string
 		inputs func() (map[string]any, bool, error)
@@ -318,11 +322,11 @@ func validateDispatchTargetRepresentations(field, name string, target *findWorkf
 	}
 	if target.mdExists {
 		representations = append(representations, representation{"source " + filepath.Base(target.mdPath), func() (map[string]any, bool, error) {
-			dispatch, err := mdHasWorkflowDispatch(target.mdPath)
+			dispatch, err := mdHasWorkflowDispatch(target.mdPath, caches...)
 			if err != nil || !dispatch {
 				return nil, false, err
 			}
-			inputs, err := extractMDWorkflowDispatchInputs(target.mdPath)
+			inputs, err := extractMDWorkflowDispatchInputs(target.mdPath, caches...)
 			return inputs, true, err
 		}})
 	}
@@ -401,7 +405,7 @@ func (c *Compiler) workQueueWorkerContinuationRoute(mdPath string) (string, erro
 	if err != nil {
 		return "", err
 	}
-	result, err := parser.ExtractFrontmatterFromContent(string(content))
+	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), c.getSharedImportCache()))
 	if err != nil || result == nil {
 		return "", err
 	}
@@ -428,8 +432,11 @@ func (c *Compiler) workQueueWorkerContinuationRoute(mdPath string) (string, erro
 			return "", err
 		}
 	}
-	if config == nil || config.RequestContinuation == nil || config.RequestContinuation.parseError != nil {
+	if config == nil || config.RequestContinuation == nil {
 		return "", nil
+	}
+	if config.RequestContinuation.parseError != nil {
+		return "", config.RequestContinuation.parseError
 	}
 	return config.RequestContinuation.Route, nil
 }

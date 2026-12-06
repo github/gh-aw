@@ -33,7 +33,8 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 	if markdownPath == "" {
 		return nil, errors.New("workflow path is required to resolve engine imports")
 	}
-	result, err := parser.ExtractFrontmatterFromContent(content)
+	cleanPath := filepath.Clean(markdownPath)
+	result, err := parser.ExtractFrontmatterFromContent(content, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.getSharedImportCache()))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse workflow frontmatter: %w", err)
 	}
@@ -41,7 +42,6 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 	c.configureGHESCompatibility()
 	c.engineRegistry = NewEngineRegistry()
 	c.engineCatalog = NewEngineCatalog(c.engineRegistry)
-	cleanPath := filepath.Clean(markdownPath)
 	setup, err := c.resolveWorkflowEngine(result, cleanPath, []byte(content), filepath.Dir(cleanPath))
 	if err != nil {
 		return nil, err
