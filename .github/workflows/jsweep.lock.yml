@@ -985,7 +985,7 @@ jobs:
 
           mkdir -p "$HOME/.copilot"
           GH_AW_NODE=$(which node 2>/dev/null || command -v node 2>/dev/null || echo node)
-          cat << GH_AW_MCP_CONFIG_95cc63588dc739b5_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
+          cat << GH_AW_MCP_CONFIG_7c767fa0c072a4c1_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
           {
             "mcpServers": {
               "github": {
@@ -1032,8 +1032,8 @@ jobs:
                   "--user=65532:65532",
                   "--pids-limit=64",
                   "--cpus=1",
-                  "--memory=512m",
-                  "--memory-swap=512m",
+                  "--memory=1024m",
+                  "--memory-swap=1024m",
                   "--tmpfs",
                   "/tmp:rw,noexec,nosuid,nodev,size=32m",
                   "--workdir",
@@ -1106,7 +1106,7 @@ jobs:
               }
             }
           }
-          GH_AW_MCP_CONFIG_95cc63588dc739b5_EOF
+          GH_AW_MCP_CONFIG_7c767fa0c072a4c1_EOF
       - name: Mount MCP servers as CLIs
         id: mount-mcp-clis
         continue-on-error: true

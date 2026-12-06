@@ -495,6 +495,11 @@ it.skipIf(!gopls && !requiredLanguages.has("go"))(
     const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-go-"));
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-go-scratch-"));
     try {
+      // Disable the gopls telemetry sidecar before it can write to the fixture during cleanup.
+      const config = process.platform === "darwin" ? path.join(scratch, "Library", "Application Support") : scratch;
+      const telemetry = path.join(config, "go", "telemetry");
+      fs.mkdirSync(telemetry, { recursive: true });
+      fs.writeFileSync(path.join(telemetry, "mode"), "off\n");
       fs.mkdirSync(path.join(workspace, "greet"));
       fs.writeFileSync(path.join(workspace, "go.mod"), "module example.com/demo\n\ngo 1.21\n");
       const lib = "package greet\n\ntype Greeter struct{}\n\nfunc (Greeter) Greet(name string) string { return name }\n";

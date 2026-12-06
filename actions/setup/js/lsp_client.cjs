@@ -240,6 +240,7 @@ function launch(command, args, cwd, env, timeoutMs, budget = "process", onNotifi
   let nextId = 0;
   /** @type {Error | undefined} */
   let failure;
+  let exiting = false;
   let stdoutBytes = 0;
   let messageCount = 0;
   const header = Buffer.alloc(MAX_HEADER_BYTES);
@@ -248,7 +249,7 @@ function launch(command, args, cwd, env, timeoutMs, budget = "process", onNotifi
   let body;
   let bodyLength = 0;
   const decoder = new TextDecoder("utf-8", { fatal: true });
-  const stopped = new Promise(resolve => child.once("exit", resolve));
+  const stopped = new Promise(resolve => child.once("close", resolve));
   const deadline = budget === "process" ? setTimeout(() => fail("LSP deadline exceeded"), timeoutMs) : undefined;
 
   /** @param {string} reason */
@@ -346,7 +347,9 @@ function launch(command, args, cwd, env, timeoutMs, budget = "process", onNotifi
   child.once("error", () => fail("LSP server process failed"));
   child.stdin.on("error", () => fail("LSP request stream failed"));
   child.stdout.on("error", () => fail("LSP response stream failed"));
-  child.stdout.once("end", () => fail("LSP response stream closed"));
+  child.stdout.once("end", () => {
+    if (!exiting) fail("LSP response stream closed");
+  });
   child.stdout.on("data", chunk => {
     if (failure) return;
     try {
@@ -390,22 +393,23 @@ function launch(command, args, cwd, env, timeoutMs, budget = "process", onNotifi
 
   /** @param {boolean} initialized @param {string | undefined} openedUri */
   async function close(initialized, openedUri) {
-    if (failure) return;
     // A shutdown reply is optional for collection, and must not extend its deadline.
     let grace;
     try {
-      if (initialized) {
+      if (!failure && initialized) {
         grace = setTimeout(() => fail("LSP shutdown deadline exceeded"), SHUTDOWN_GRACE_MS);
         if (openedUri !== undefined) notify("textDocument/didClose", { textDocument: { uri: openedUri } });
         await request("shutdown");
         notify("exit");
-        await Promise.race([stopped, new Promise(resolve => child.stdout.once("close", resolve))]);
+        exiting = true;
+        await stopped;
       }
     } catch {
       // Transport failures are reflected in the affected evidence, not cleanup.
     } finally {
       clearTimeout(grace);
       fail("LSP client closed");
+      await stopped;
     }
   }
 

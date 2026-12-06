@@ -85,7 +85,8 @@ var lspMCPBackends = map[string]lspMCPBackend{
 		InstallSteps: func(data *WorkflowData) []GitHubActionStep {
 			return NewLSPManager(map[string]LSPServerConfig{"typescript": {}}).generateInstallSteps(nil, false, data.lspPins)
 		},
-		MemoryMB: 512,
+		// Snapshot queries can start a second language server while the workspace server is resident.
+		MemoryMB: 1024,
 		TmpfsMB:  32,
 		PIDs:     64,
 	},

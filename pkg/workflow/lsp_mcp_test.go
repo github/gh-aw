@@ -59,6 +59,8 @@ func TestLSPMCPCompilation(t *testing.T) {
 			for _, value := range []string{"Snapshot source for read-only LSP MCP", isolatedLSPImage, `"lsp": {`, `"list_symbols"`, `"get_symbol"`, `"find_symbol"`, `"find_references"`, `_WORKSPACE}:/workspace:ro"`, `"--network"`, `"none"`, `"--read-only"`, `"--pull=never"`, `/snapshot.json:ro`, `/typescript:ro`} {
 				assert.Contains(t, agent, value)
 			}
+			assert.Contains(t, agent, `"--memory=1024m"`)
+			assert.Contains(t, agent, `"--memory-swap=1024m"`)
 			assert.NotContains(t, agent, "/runtime/lsp_mcp_server.cjs:rw")
 			assert.NotContains(t, agent, "export GH_AW_MCP_CLI_SERVERS=")
 			switch engine {
@@ -143,7 +145,7 @@ func TestLSPMCPGoAndTypeScriptBackends(t *testing.T) {
 		`"/runtime/lsp_mcp_server.cjs",`, `"go",`, `"typescript"`,
 		"/lsp_mcp_common.cjs:/runtime/lsp_mcp_common.cjs:ro", "/lsp_mcp_go.cjs:/runtime/lsp_mcp_go.cjs:ro",
 		"/lsp_mcp_typescript.cjs:/runtime/lsp_mcp_typescript.cjs:ro", "/lsp-mcp/go/bin:/gopls:ro", "/lsp-mcp/go/goroot:/goroot:ro", "/typescript:ro",
-		`"--pids-limit=192"`, `"--memory=1536m"`, `"--memory-swap=1536m"`, "size=160m",
+		`"--pids-limit=192"`, `"--memory=2048m"`, `"--memory-swap=2048m"`, "size=160m",
 		"Install pinned gopls for read-only LSP MCP", "golang.org/x/tools/gopls@v" + goplsVersion, "GOTOOLCHAIN=local", "GOFLAGS= ",
 		"actions/setup-go",
 	} {
@@ -203,7 +205,7 @@ func TestLSPMCPPythonMixedBackends(t *testing.T) {
 		"/lsp_mcp_python_guard.cjs:/runtime/lsp_mcp_python_guard.cjs:ro",
 		"/lsp_mcp_typescript.cjs:/runtime/lsp_mcp_typescript.cjs:ro",
 		"/lsp-mcp/python:/pyright:ro", "/lsp-mcp/go/bin:/gopls:ro", "/typescript:ro",
-		`"--pids-limit=256"`, `"--memory=2048m"`, `"--memory-swap=2048m"`, "size=192m",
+		`"--pids-limit=256"`, `"--memory=2560m"`, `"--memory-swap=2560m"`, "size=192m",
 		"Install pinned gopls", "Install Python LSP MCP dependencies", "Install TypeScript LSP dependencies",
 	} {
 		assert.Contains(t, agent, value)

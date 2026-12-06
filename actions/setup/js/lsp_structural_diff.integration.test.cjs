@@ -95,7 +95,7 @@ function integrationTest(name, run, timeout, skip = false) {
   }
 }
 
-async function withWorkspace(run) {
+async function withWorkspace(run, languageId) {
   const root = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), "gh-aw-lsp-integration-"));
   try {
     const cwd = path.join(root, "workspace");
@@ -105,7 +105,9 @@ async function withWorkspace(run) {
       PATH: process.env.PATH,
       HOME: home,
       XDG_CONFIG_HOME: home,
+      APPDATA: home,
       TMPDIR: root,
+      NODE_DISABLE_COMPILE_CACHE: "1",
       GOENV: "off",
       GOPATH: path.join(home, "go"),
       GOCACHE: path.join(home, "go-build"),
@@ -114,6 +116,13 @@ async function withWorkspace(run) {
       GOTOOLCHAIN: "local",
       GOWORK: "off",
     };
+    if (languageId === "go") {
+      // Opt out in the isolated config so gopls cannot leave a telemetry sidecar writing during cleanup.
+      const config = process.platform === "darwin" ? path.join(home, "Library", "Application Support") : home;
+      const telemetry = path.join(config, "go", "telemetry");
+      await fs.mkdir(telemetry, { recursive: true });
+      await fs.writeFile(path.join(telemetry, "mode"), "off\n");
+    }
     return await run({ cwd, env });
   } finally {
     await fs.rm(root, { recursive: true, force: true });
@@ -124,7 +133,9 @@ async function collectSnapshot(server, command, text) {
   return withWorkspace(async ({ cwd, env }) => {
     const uri = pathToFileURL(path.join(cwd, server.file)).href;
     const python = server.languageId === "python";
-    const launch = python ? { command: "/usr/bin/env", prefix: ["PATH=/nonexistent", process.execPath, command], env: { HOME: env.HOME, TMPDIR: env.TMPDIR } } : { command, prefix: [], env };
+    const launch = python
+      ? { command: "/usr/bin/env", prefix: ["PATH=/nonexistent", process.execPath, command], env: { HOME: env.HOME, TMPDIR: env.TMPDIR, NODE_DISABLE_COMPILE_CACHE: env.NODE_DISABLE_COMPILE_CACHE } }
+      : { command, prefix: [], env };
     const evidence = await collectLspEvidence({
       command: launch.command,
       args: [...launch.prefix, ...server.args],
@@ -137,7 +148,7 @@ async function collectSnapshot(server, command, text) {
     });
     assert.deepEqual(await fs.readdir(cwd), [], "analysis should read the document overlay, not need a checkout or write a file");
     return { ...evidence, text };
-  });
+  }, server.languageId);
 }
 
 function assertReplay(changes) {
@@ -166,7 +177,7 @@ for (const server of realServers) {
         }
         const launch = { command, prefix: [], env };
         return execFileSync(launch.command, [...launch.prefix, server.versionArg], { cwd, env: { ...launch.env, ...server.env }, encoding: "utf8", timeout: 5000 }).trim();
-      });
+      }, server.languageId);
       if (typeof server.version === "string") assert.equal(version, server.version);
       else assert.match(version, server.version);
 

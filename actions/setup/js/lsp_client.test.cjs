@@ -1,4 +1,7 @@
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
@@ -15,7 +18,7 @@ function range(line, start, end) {
   return { start: { line, character: start }, end: { line, character: end } };
 }
 
-function mockServer({ uri, foreignUri, text, legend, mode }) {
+function mockServer({ uri, foreignUri, text, legend, mode, exitMarker }) {
   const assert = require("node:assert/strict");
   const separator = "\r\n\r\n";
   let buffer = Buffer.alloc(0);
@@ -54,7 +57,7 @@ function mockServer({ uri, foreignUri, text, legend, mode }) {
         return process.stdout.write(Buffer.concat(Array.from({ length: 513 }, () => frame({ method: "$/progress", params: {} }))));
       }
       const capabilities = { documentSymbolProvider: true, selectionRangeProvider: {}, referencesProvider: true, semanticTokensProvider: { full: { delta: true }, legend } };
-      if (mode === "reuse") return reply(id, { capabilities: { documentSymbolProvider: true } });
+      if (mode === "reuse" || mode === "exit-after-stdout") return reply(id, { capabilities: { documentSymbolProvider: true } });
       if (roslyn) {
         assert.deepEqual(params.capabilities.workspace, { configuration: true });
         return reply(id, { capabilities: { documentSymbolProvider: true, semanticTokensProvider: capabilities.semanticTokensProvider, referencesProvider: true } });
@@ -75,7 +78,7 @@ function mockServer({ uri, foreignUri, text, legend, mode }) {
       }
       return;
     }
-    if (mode === "reuse" || roslyn) {
+    if (mode === "reuse" || mode === "exit-after-stdout" || roslyn) {
       if (id === "roslyn-config" && method === undefined) {
         assert.deepEqual(message.result, Array(mode === "roslyn" ? 3 : 2).fill("false"));
         configured = mode === "roslyn";
@@ -101,7 +104,18 @@ function mockServer({ uri, foreignUri, text, legend, mode }) {
         assert.equal(openDocument, undefined);
         return reply(id, null);
       }
-      if (method === "exit") return process.exit(0);
+      if (method === "exit") {
+        if (mode === "exit-after-stdout") {
+          const fs = require("node:fs");
+          fs.closeSync(1);
+          setTimeout(() => {
+            fs.writeFileSync(exitMarker, "");
+            process.exit(0);
+          }, 30);
+          return;
+        }
+        return process.exit(0);
+      }
       assert.fail("Unexpected reusable-session method");
     }
     if (method === "textDocument/didOpen") {
@@ -293,6 +307,24 @@ describe("collectLspEvidence", () => {
     const start = performance.now();
     expect((await collect("hung-shutdown", 6000)).coverage).toEqual(allCollected);
     expect(performance.now() - start).toBeLessThan(3000);
+  });
+
+  it("waits for the child to finish shutdown after it closes stdout", async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "lsp-shutdown-"));
+    try {
+      const exitMarker = join(scratch, "exiting");
+      const evidence = await collectLspEvidence({
+        command: process.execPath,
+        args: ["-e", `(${mockServer.toString()})(${JSON.stringify({ mode: "exit-after-stdout", exitMarker })})`],
+        uri,
+        languageId: "fake",
+        text,
+      });
+      expect(evidence.coverage.symbols).toBe("collected");
+      expect(existsSync(exitMarker)).toBe(true);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
   });
 });
 
