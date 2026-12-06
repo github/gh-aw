@@ -38,6 +38,7 @@ const SUITE_IDS = Object.freeze([
   "lsp-integration-markdown",
   "lsp-integration-java",
   "lsp-integration-rust",
+  "lsp-integration-csharp",
 ]);
 const JOB_DEPENDENCIES = Object.freeze({
   test: Object.freeze(["verify-integration-build"]),

@@ -177,7 +177,7 @@ jobs:
       run: |
         node <<'NODE'
         const fs = require('node:fs');
-        const known = ['front-door-conformance', 'verify-integration-build', 'test', 'test-slow', 'impacted-go-tests', 'native-javascript-tests', 'build', 'build-wasm', 'validate-yaml', 'check-validator-sizes', 'lint-go-format', 'lint-go-golangci', 'lint-go-govulncheck', 'lint-go-custom', 'lint-error-messages', 'actions-build', 'fuzz', 'security', 'security-scan', 'mcp-server-compile-test', 'cross-platform-build', 'alpine-container-test', 'safe-outputs-conformance', 'lsp-integration-go', 'lsp-integration-typescript', 'lsp-integration-javascript', 'lsp-integration-python', 'lsp-integration-yaml', 'lsp-integration-markdown', 'lsp-integration-java', 'lsp-integration-rust'];
+        const known = ['front-door-conformance', 'verify-integration-build', 'test', 'test-slow', 'impacted-go-tests', 'native-javascript-tests', 'build', 'build-wasm', 'validate-yaml', 'check-validator-sizes', 'lint-go-format', 'lint-go-golangci', 'lint-go-govulncheck', 'lint-go-custom', 'lint-error-messages', 'actions-build', 'fuzz', 'security', 'security-scan', 'mcp-server-compile-test', 'cross-platform-build', 'alpine-container-test', 'safe-outputs-conformance', 'lsp-integration-go', 'lsp-integration-typescript', 'lsp-integration-javascript', 'lsp-integration-python', 'lsp-integration-yaml', 'lsp-integration-markdown', 'lsp-integration-java', 'lsp-integration-rust', 'lsp-integration-csharp'];
         const dependencies = {test: ['verify-integration-build'], 'test-slow': ['verify-integration-build'], security: ['build'], 'security-scan': ['build'], 'cross-platform-build': ['build']};
         let suiteIds = '';
         try {
@@ -3187,6 +3187,8 @@ jobs:
       run: node scripts/lsp-integration.cjs run python
     - name: Replay structural capture and offline analysis
       run: node scripts/lsp-integration.cjs structural python
+    - name: Replay read-only LSP MCP container
+      run: node scripts/lsp-integration.cjs mcp python
 
   lsp-integration-yaml:
     name: LSP integration (YAML)
@@ -3333,6 +3335,8 @@ jobs:
       run: node scripts/lsp-integration.cjs provision java
     - name: Run required real-server tests
       run: node scripts/lsp-integration.cjs run java
+    - name: Replay read-only LSP MCP container
+      run: node scripts/lsp-integration.cjs mcp java
 
   lsp-integration-rust:
     name: LSP integration (Rust)
@@ -3379,6 +3383,47 @@ jobs:
       run: node scripts/lsp-integration.cjs provision rust
     - name: Run required real-server tests
       run: node scripts/lsp-integration.cjs run rust
+    - name: Replay read-only LSP MCP container
+      run: node scripts/lsp-integration.cjs mcp rust
+
+  lsp-integration-csharp:
+    name: LSP integration (C#)
+    needs: [checkout-cache, front-door-decision]
+    if: always() && !cancelled() && needs.checkout-cache.result == 'success' && (github.event_name != 'pull_request' || needs.front-door-decision.result != 'success' || !needs.front-door-decision.outputs.suite_ids || contains(fromJSON(needs.front-door-decision.outputs.suite_ids), 'lsp-integration-csharp') || contains(fromJSON(needs.checkout-cache.outputs.lsp-languages), 'csharp'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    concurrency:
+      group: ci-${{ github.ref }}-lsp-integration-csharp
+      cancel-in-progress: true
+    steps:
+    - name: Restore checkout
+      id: restore-checkout
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+      with:
+        path: .
+        key: checkout-cgo-${{ github.run_id }}-${{ github.sha }}
+    - name: Checkout on cache miss
+      if: steps.restore-checkout.outputs.cache-hit != 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 2
+        persist-credentials: false
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5   # v6
+      with:
+        go-version-file: go.mod
+        cache: true
+    - name: Set up Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1   # v6
+      with:
+        node-version: "24"
+    - name: Compile LSP fixtures with gh-aw
+      run: node scripts/lsp-integration.cjs plan csharp
+    - name: Replay read-only LSP MCP container
+      run: node scripts/lsp-integration.cjs mcp csharp
 
   summarize-timing:
     name: Summarize workflow timing
@@ -3418,6 +3463,7 @@ jobs:
     - lsp-integration-markdown
     - lsp-integration-java
     - lsp-integration-rust
+    - lsp-integration-csharp
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

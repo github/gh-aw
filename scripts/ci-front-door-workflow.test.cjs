@@ -94,7 +94,7 @@ test("LSP integration jobs run per language from the deterministic filter or the
   assert.match(jobs["checkout-cache"], /^      lsp-languages: \$\{\{ steps\.lsp\.outputs\.lsp-languages \|\| '\[\]' \}\}$/m);
   assert.match(jobs["checkout-cache"], /^      run: node scripts\/lsp-integration\.cjs select$/m);
   assert.match(jobs["front-door-conformance"], /^        node --test scripts\/lsp-integration\.test\.cjs$/m);
-  for (const [language, { structural, mcp }] of Object.entries(LANGUAGES)) {
+  for (const [language, { structural, mcp, prefixes }] of Object.entries(LANGUAGES)) {
     const id = `lsp-integration-${language}`;
     const job = jobs[id];
     const other = language === "go" ? "rust" : "go";
@@ -103,7 +103,10 @@ test("LSP integration jobs run per language from the deterministic filter or the
     assert.equal(evaluate(condition(job), { suites: '["test"]', lspLanguages: JSON.stringify([other]) }), false, id);
     assert.equal(evaluate(condition(job), { suites: JSON.stringify(["test", id]) }), true, id);
     assert.equal(evaluate(condition(job), { event: "push", suites: "" }), true, id);
-    for (const command of ["plan", "provision", "run"]) assert.match(job, new RegExp(`^      run: node scripts/lsp-integration\\.cjs ${command} ${language}$`, "m"), id);
+    assert.match(job, new RegExp(`^      run: node scripts/lsp-integration\\.cjs plan ${language}$`, "m"), id);
+    for (const command of ["provision", "run"]) {
+      assert.equal(new RegExp(`^      run: node scripts/lsp-integration\\.cjs ${command} ${language}$`, "m").test(job), prefixes.length > 0, id);
+    }
     assert.equal(new RegExp(`lsp-integration\\.cjs structural ${language}$`, "m").test(job), structural, id);
     assert.equal(new RegExp(`lsp-integration\\.cjs mcp ${language}$`, "m").test(job), mcp, id);
     assert.doesNotMatch(job, /continue-on-error/, id);

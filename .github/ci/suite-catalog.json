@@ -109,7 +109,7 @@
     },
     {
       "id": "lsp-integration-python",
-      "description": "Compile LSP fixtures with gh-aw, provision real servers from the compiled steps, and require native agent and structural-diff paths with the pinned Pyright server (no MCP backend) to pass (scripts/lsp-integration.cjs python).",
+      "description": "Compile LSP fixtures and require native agent, structural-diff, and read-only MCP paths with the pinned Pyright server to pass (scripts/lsp-integration.cjs python).",
       "historical_duration_seconds": null,
       "mandatory": false
     },
@@ -127,13 +127,19 @@
     },
     {
       "id": "lsp-integration-java",
-      "description": "Compile LSP fixtures with gh-aw, provision real servers from the compiled steps, and require the native agent path with the pinned Eclipse JDT Language Server (no structural or registered MCP backend) to pass (scripts/lsp-integration.cjs java).",
+      "description": "Compile LSP fixtures and require native agent and read-only MCP paths with the pinned Eclipse JDT Language Server to pass (scripts/lsp-integration.cjs java).",
       "historical_duration_seconds": null,
       "mandatory": false
     },
     {
       "id": "lsp-integration-rust",
-      "description": "Compile LSP fixtures with gh-aw, provision real servers from the compiled steps, and require the native agent path and the offline production-sandbox structural acceptance gate with the pinned rust-analyzer release (no registered MCP backend) to pass (scripts/lsp-integration.cjs rust).",
+      "description": "Compile LSP fixtures and require the offline sandbox acceptance gate and read-only MCP replay with pinned rust-analyzer to pass (scripts/lsp-integration.cjs rust).",
+      "historical_duration_seconds": null,
+      "mandatory": false
+    },
+    {
+      "id": "lsp-integration-csharp",
+      "description": "Compile and run the read-only C# LSP MCP container with pinned Roslyn and .NET, checking document and workspace symbols and cross-file references (scripts/lsp-integration.cjs csharp).",
       "historical_duration_seconds": null,
       "mandatory": false
     }

@@ -54,7 +54,7 @@ const realServers = [
     addition: "privateFixtureSymbol:\n  value: 2\n",
   },
   {
-    // The agent install is `rustup component add rust-analyzer`, so the version follows the runner toolchain.
+    // The compiled native install uses the runner's rustup toolchain.
     languageId: "rust",
     variable: "GH_AW_TEST_RUST_ANALYZER",
     version: /^rust-analyzer \d+\.\d+\.\d+ \(/,
@@ -205,8 +205,11 @@ integrationTest(
   "rust: produces symbol-backed edits in the production offline sandbox",
   async () => {
     assert(path.isAbsolute(rustArchive), "GH_AW_TEST_RUST_ANALYZER_ARCHIVE must be an absolute path");
+    const pins = await fs.readFile(path.join(__dirname, "../../../pkg/workflow/lsp_mcp_rust.go"), "utf8");
+    const digest = pins.match(/\brustLSPSHA256\s*=\s*"([a-f0-9]{64})"/u)?.[1];
+    assert(digest, "could not locate the pinned rust-analyzer digest");
     const archive = await fs.readFile(rustArchive);
-    assert.equal(createHash("sha256").update(archive).digest("hex"), "15adb90cfe2abc96b96806de31f644e3230cc47e632c3da9af1912d0f53f1ba7", "expected the rust-analyzer 2026-11-30 x86_64 Linux GNU release archive");
+    assert.equal(createHash("sha256").update(archive).digest("hex"), digest, "expected the pinned rust-analyzer x86_64 Linux GNU release archive");
     assert.equal(`${process.platform}/${process.arch}`, "linux/x64", "Rust acceptance requires the production runner platform");
     const compiler = await fs.readFile(path.join(__dirname, "../../../pkg/workflow/lsp_mcp.go"), "utf8");
     const image = compiler.match(/\bisolatedLSPImage\s*=\s*"([^"]+@sha256:[a-f0-9]{64})"/u)?.[1];

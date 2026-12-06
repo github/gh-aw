@@ -665,18 +665,19 @@ list, plus job wiring and tests. Never invent historical durations.
 ### LSP integration jobs
 
 `cgo.yml` runs one `lsp-integration-<language>` job per built-in LSP language.
-Each job compiles fixture workflows with the real compiler, replays the rendered
-install steps to provision the pinned server, and runs the real-server tests with
-`GH_AW_LSP_INTEGRATION_REQUIRED` set, so a missing server fails instead of skipping.
+Each job compiles fixture workflows with the real compiler and replays the rendered
+install steps. Jobs with native tests set `GH_AW_LSP_INTEGRATION_REQUIRED`, so a
+missing server fails instead of skipping.
 
 | Job | Native tests | Structural replay | MCP replay |
 |---|---|---|---|
 | `go` | yes | yes | yes |
 | `typescript`, `javascript` (shared server) | yes | yes | yes |
-| `python` | yes | yes | no backend |
+| `python` | yes | yes | yes |
 | `yaml`, `markdown` | yes | yes | yes |
-| `java` | yes (JDT LS) | not supported | pending registration |
-| `rust` | yes (rustup `rust-analyzer`), plus pinned release in the offline sandbox | not supported | pending registration |
+| `java` | yes (JDT LS) | not supported | yes |
+| `rust` | yes (`rustup`), plus pinned offline sandbox acceptance | not supported | yes |
+| `csharp` | MCP-only | not supported | yes |
 
 Structural and MCP replays need Linux and Docker. The front door can add these
 jobs but never removes them: `node scripts/lsp-integration.cjs select` maps the

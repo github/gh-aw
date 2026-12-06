@@ -514,9 +514,10 @@ it.skipIf(!gopls && !requiredLanguages.has("go"))(
 );
 
 const pyright = process.env.GH_AW_TEST_PYRIGHT_LSP;
-it.skipIf(!pyright)(
-  "routes Python and stub symbol tools to the pinned Pyright server",
+it.skipIf(!pyright && process.env.GH_AW_LSP_INTEGRATION_REQUIRED !== "python")(
+  "python mcp: routes Python and stub symbol tools to the pinned Pyright server",
   async () => {
+    expect(pyright, "GH_AW_TEST_PYRIGHT_LSP must point to the pinned Pyright server").toBeTruthy();
     const { documentSymbols: pythonSymbols, openProject: openPythonProject } = require("./lsp_mcp_python.cjs");
     for (const [extension, body] of [
       [".py", "class Greeter:\n    def greet(self, name: str) -> str:\n        return name\n"],

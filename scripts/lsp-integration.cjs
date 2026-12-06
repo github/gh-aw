@@ -40,12 +40,7 @@ const TYPESCRIPT_PATHS = [
   /^scripts\/update-typescript-lsp\.sh$/,
 ];
 
-/**
- * Support on this branch. `structural` and `mcp` mirror the compiler's enabled
- * backends. Java and Rust MCP runtime pieces are not compiler-registered yet,
- * so their jobs cover only the native agent servers (Rust also its pinned
- * release archive in the offline sandbox gate).
- */
+// The replay modes mirror the compiler's enabled consumers.
 const LANGUAGES = {
   go: {
     structural: true,
@@ -71,7 +66,14 @@ const LANGUAGES = {
     variable: "GH_AW_TEST_TYPESCRIPT_LSP",
     binary: "typescript-language-server",
   },
-  python: { structural: true, mcp: false, prefixes: ["sample.py: ", "sample.pyi: "], paths: [], variable: "GH_AW_TEST_PYRIGHT_LSP", binary: "pyright-langserver" },
+  python: {
+    structural: true,
+    mcp: true,
+    prefixes: ["sample.py: ", "sample.pyi: ", "python mcp: "],
+    paths: [...MCP_PATHS, /^actions\/setup\/js\/lsp_mcp_python(?:_guard|\.test)?\.cjs$/, /^pkg\/workflow\/lsp_mcp_python\.go$/],
+    variable: "GH_AW_TEST_PYRIGHT_LSP",
+    binary: "pyright-langserver",
+  },
   yaml: {
     structural: true,
     mcp: true,
@@ -97,29 +99,36 @@ const LANGUAGES = {
   },
   java: {
     structural: false,
-    mcp: false,
+    mcp: true,
     prefixes: ["java: "],
-    paths: [/^pkg\/workflow\/lsp_java\.go$/, /^actions\/setup\/sh\/(install_java_lsp|run_java_lsp|release_integrity)\.sh$/],
+    paths: [...MCP_PATHS, /^pkg\/workflow\/lsp_(?:mcp_)?java\.go$/, /^actions\/setup\/js\/lsp_mcp_java(?:\.test)?\.cjs$/, /^actions\/setup\/sh\/(install_java_lsp|run_java_lsp|release_integrity)\.sh$/],
     variable: "GH_AW_TEST_JAVA_LSP",
     binary: "gh-aw-jdtls",
   },
   rust: {
     structural: false,
-    mcp: false,
+    mcp: true,
     prefixes: ["rust: "],
-    paths: [/^pkg\/workflow\/lsp_mcp_rust\.go$/],
+    paths: [...MCP_PATHS, /^pkg\/workflow\/lsp_mcp_rust\.go$/, /^actions\/setup\/js\/lsp_mcp_rust(?:\.test)?\.cjs$/, /^actions\/setup\/sh\/install_rust_lsp\.sh$/],
     variable: "GH_AW_TEST_RUST_ANALYZER",
     binary: "rust-analyzer",
+  },
+  csharp: {
+    structural: false,
+    mcp: true,
+    prefixes: [],
+    paths: [...MCP_PATHS, /^actions\/setup\/js\/lsp_mcp_csharp(?:\.test)?\.cjs$/],
   },
 };
 const ALL = Object.keys(LANGUAGES);
 
-/** The Rust acceptance gate runs the compiler's pinned release archive in the production sandbox. */
+// The Rust acceptance gate runs the compiler's pinned release archive in the production sandbox.
 function rustArchive() {
-  const source = fs.readFileSync(path.join(ROOT, "pkg/workflow/lsp_mcp_rust.go"), "utf8");
+  const file = path.join(ROOT, "pkg/workflow/lsp_mcp_rust.go");
+  const source = fs.readFileSync(file, "utf8");
   const version = /\brustLSPVersion\s*=\s*"(\d{4}-\d{2}-\d{2})"/.exec(source)?.[1];
   const sha256 = /\brustLSPSHA256\s*=\s*"([a-f0-9]{64})"/.exec(source)?.[1];
-  if (!version || !sha256) throw new Error("Could not locate the pinned rust-analyzer release in pkg/workflow/lsp_mcp_rust.go");
+  if (!version || !sha256) throw new Error(`Could not locate the pinned rust-analyzer release in ${file}`);
   return { url: `https://github.com/rust-lang/rust-analyzer/releases/download/${version}/rust-analyzer-x86_64-unknown-linux-gnu.gz`, sha256 };
 }
 
@@ -517,9 +526,9 @@ function requireLanguage(language) {
 
 /** Emits the toolchain versions the compiler pins, for the job's setup actions. @param {string} language */
 function plan(language) {
-  const { structural, mcp } = requireLanguage(language);
+  const { structural, mcp, prefixes } = requireLanguage(language);
   const steps = [
-    ...parseSteps(compileFixture(language, "agent"), "agent"),
+    ...(prefixes.length ? parseSteps(compileFixture(language, "agent"), "agent") : []),
     ...(structural ? parseSteps(compileFixture(language, "structural"), "structural_diffs") : []),
     ...(mcp ? parseSteps(compileFixture(language, "mcp"), "agent") : []),
   ];
@@ -544,6 +553,7 @@ const AGENT_INSTALL = /^(Setup (Go|Node\.js)|Capture GOROOT for AWF chroot mode|
 /** Replays the agent job's rendered installs and exports the provisioned server. @param {string} language */
 async function provision(language) {
   const config = requireLanguage(language);
+  if (!config.prefixes.length) throw new Error(`${language} is MCP-only; use the mcp replay to provision and test it`);
   const steps = parseSteps(compileFixture(language, "agent"), "agent").filter(step => AGENT_INSTALL.test(step.name));
   if (!steps.some(step => step.name.startsWith("Install "))) throw new Error(`Compiled ${language} agent job has no LSP install step`);
   const runnerTemp = freshDir(`agent-${language}`);
@@ -551,12 +561,10 @@ async function provision(language) {
   const env = replay(steps, { runnerTemp, workspace: freshDir(`workspace-${language}`) });
 
   if (language === "rust") {
-    // The agent's PATH entry is a rustup proxy; test the toolchain binary the compiled install added.
-    const resolved = spawnSync("rustup", ["which", "rust-analyzer"], { env, encoding: "utf8" });
-    const binary = resolved.status === 0 ? resolved.stdout.trim() : "";
-    if (!binary || !fs.existsSync(binary)) throw new Error(`rustup did not provision rust-analyzer: ${(resolved.stderr || resolved.error?.message || "").trim()}`);
+    // The PATH entry can be a rustup proxy; test the installed toolchain binary.
+    const binary = capture(env, "rustup", ["which", "rust-analyzer"]);
+    if (!binary || !fs.existsSync(binary)) throw new Error("rustup did not provision rust-analyzer");
     exportValue(config.variable, binary);
-    // The offline sandbox acceptance gate runs the compiler's pinned release archive.
     const pinned = rustArchive();
     const archive = path.join(stateDir(), "rust-analyzer.gz");
     execFileSync("curl", ["--disable", "--proto", "=https", "--proto-redir", "=https", "-fsSL", "--max-time", "120", pinned.url, "-o", archive], { stdio: "inherit" });
@@ -625,6 +633,7 @@ const testNamePattern = prefixes => `(?:^|\\s)(?:${prefixes.map(escapeRegExp).jo
 /** @param {string} language */
 function run(language) {
   const { prefixes } = requireLanguage(language);
+  if (!prefixes.length) throw new Error(`${language} is MCP-only; use the mcp replay to provision and test it`);
   const output = path.join(freshDir(`vitest-${language}`), "report.json");
   const pattern = testNamePattern(prefixes);
   const cwd = path.join(SETUP, "js");
@@ -725,7 +734,7 @@ const TYPESCRIPT_MCP = /** @param {string} extension */ extension => ({
 /**
  * Expected answers mirror the pinned-server unit tests in lsp_mcp_server.test.cjs and
  * lsp_mcp_backends.test.cjs, here served through the compiled container instead.
- * @type {Record<string, {files: Record<string,string>, install: string[], list: [string, string[]], find?: {args: Record<string, unknown>, symbol: [string, {line: number, character: number}], references?: unknown[]}}>}
+ * @type {Record<string, {files: Record<string,string>, install: string[], list: [string, string[]], find?: {args: Record<string, unknown>, symbol: [string, {line: number, character: number}], references?: unknown[]}, workspaceCheck?: {query: string, path: string, name: string, referencePath: string, waitForIndex?: boolean}}>}
  */
 const MCP_FIXTURES = {
   go: {
@@ -740,6 +749,42 @@ const MCP_FIXTURES = {
   },
   typescript: TYPESCRIPT_MCP("ts"),
   javascript: TYPESCRIPT_MCP("js"),
+  python: {
+    files: {
+      "api.py": "class Greeter:\n    def greet(self, name: str) -> str:\n        return name\n",
+      "usage.py": 'from api import Greeter\ninstance = Greeter()\ninstance.greet("Ada")\n',
+    },
+    install: ["Setup Node.js", "Install Python LSP MCP dependencies"],
+    list: ["api.py", ["Greeter", "greet"]],
+    find: { args: { query: "greet", path: "api.py", kind: 6 }, symbol: ["api.py", { line: 1, character: 8 }], references: [reference("usage.py", 2, 9, 14)] },
+  },
+  java: {
+    files: {
+      "src/example/Greeter.java": "package example;\n\npublic class Greeter {}\n",
+      "src/example/Usage.java": "package example;\n\nclass Usage { Greeter greeter; }\n",
+    },
+    install: ["Install Java language server for read-only LSP MCP"],
+    list: ["src/example/Greeter.java", ["Greeter"]],
+    workspaceCheck: { query: "Greeter", path: "src/example/Greeter.java", name: "Greeter", referencePath: "src/example/Usage.java" },
+  },
+  rust: {
+    files: {
+      "src/lib.rs": "mod shapes;\npub fn area() -> u32 { shapes::square(2) }\n",
+      "src/shapes.rs": "pub fn square(side: u32) -> u32 { side * side }\n",
+    },
+    install: ["Install pinned read-only Rust LSP"],
+    list: ["src/shapes.rs", ["square"]],
+    workspaceCheck: { query: "square", path: "src/shapes.rs", name: "square", referencePath: "src/lib.rs", waitForIndex: true },
+  },
+  csharp: {
+    files: {
+      "Greeter.cs": "public class Greeter {}\n",
+      "Usage.cs": "internal class Usage { private Greeter? greeter; }\n",
+    },
+    install: ["Install pinned Roslyn C# language server for read-only LSP MCP"],
+    list: ["Greeter.cs", ["Greeter"]],
+    workspaceCheck: { query: "Greeter", path: "Greeter.cs", name: "Greeter", referencePath: "Usage.cs" },
+  },
   markdown: {
     files: {
       "README.md": "# Project Title\n\nSee [setup](docs/setup.md#install-steps).\n\n## Usage\n\nRefer to [the usage](#usage) section.\n",
@@ -843,6 +888,8 @@ async function mcp(language) {
       fixture.list[1],
       "list_symbols"
     );
+    const listedSymbol = listed.symbols.find((/** @type {{name: string}} */ symbol) => symbol.name === fixture.list[1][0]);
+    assertEqual((await callTool(request, "get_symbol", { id: listedSymbol.id })).symbol, listedSymbol, "get_symbol");
     if (fixture.find) {
       const { symbols } = await callTool(request, "find_symbol", fixture.find.args);
       assertEqual(
@@ -854,6 +901,25 @@ async function mcp(language) {
         const { references } = await callTool(request, "find_references", { id: symbols[0].id });
         assertEqual(references, fixture.find.references, "find_references");
       }
+    }
+    if (fixture.workspaceCheck) {
+      const check = fixture.workspaceCheck;
+      let matches;
+      // Rust can answer before its asynchronous index is populated.
+      for (let attempt = 0; ; attempt++) {
+        const { symbols, unavailable } = await callTool(request, "find_symbol", { query: check.query });
+        if (unavailable?.length) throw new Error(`find_symbol reported backend unavailable: ${JSON.stringify(unavailable)}`);
+        matches = symbols.filter((/** @type {{path: string, name: string}} */ symbol) => symbol.path === check.path && symbol.name.endsWith(check.name));
+        if (matches.length || !check.waitForIndex || attempt >= 20) break;
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+      assertEqual(matches.length, 1, `find_symbol ${check.path}:${check.name}`);
+      const { references } = await callTool(request, "find_references", { id: matches[0].id });
+      assertEqual(
+        references.map((/** @type {{path: string}} */ item) => item.path),
+        [check.referencePath],
+        "find_references paths"
+      );
     }
     console.log(`${language}: read-only LSP MCP container answered compiled symbol queries`);
   } finally {

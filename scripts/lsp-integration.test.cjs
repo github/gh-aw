@@ -25,11 +25,11 @@ const {
 const ALL = Object.keys(LANGUAGES);
 const MCP = ALL.filter(language => LANGUAGES[language].mcp);
 
-test("supported languages exclude removed Ruby and keep pending MCP backends disabled", () => {
-  assert.deepEqual(ALL, ["go", "typescript", "javascript", "python", "yaml", "markdown", "java", "rust"]);
-  assert.deepEqual(MCP, ["go", "typescript", "javascript", "yaml", "markdown"]);
-  assert.equal(LANGUAGES.java.mcp, false);
-  assert.equal(LANGUAGES.rust.mcp, false);
+test("every supported language exercises MCP, with C# isolated from native and structural replay", () => {
+  assert.deepEqual(ALL, ["go", "typescript", "javascript", "python", "yaml", "markdown", "java", "rust", "csharp"]);
+  assert.deepEqual(MCP, ALL);
+  assert.deepEqual(LANGUAGES.csharp.prefixes, []);
+  assert.equal(LANGUAGES.csharp.structural, false);
 });
 
 test("shared LSP runtime, client, compiler, and CI changes select every language", () => {
@@ -56,6 +56,9 @@ test("language-specific changes narrow the selection", () => {
   assert.deepEqual(selectLanguages(["actions/setup/js/lsp_mcp_yaml.cjs"]), ["yaml"]);
   assert.deepEqual(selectLanguages(["pkg/workflow/lsp_mcp_backends.go"]), ["yaml", "markdown"]);
   assert.deepEqual(selectLanguages(["pkg/workflow/lsp_markdown.go"]), ["markdown"]);
+  assert.deepEqual(selectLanguages(["actions/setup/js/lsp_mcp_python_guard.cjs"]), ["python"]);
+  assert.deepEqual(selectLanguages(["pkg/workflow/lsp_mcp_rust.go"]), ["rust"]);
+  assert.deepEqual(selectLanguages(["actions/setup/js/lsp_mcp_csharp.cjs"]), ["csharp"]);
   assert.deepEqual(selectLanguages(["actions/setup/sh/install_java_lsp.sh"]), ["java"]);
   assert.deepEqual(selectLanguages(["pkg/workflow/lsp_mcp_rust.go"]), ["rust"]);
   assert.deepEqual(selectLanguages(["actions/setup/sh/release_integrity.sh"]), ["typescript", "javascript", "yaml", "java"]);
