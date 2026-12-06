@@ -238,7 +238,7 @@ func TestNativeBuiltinGradersCoverDefaultRegistry(t *testing.T) {
 func TestNativeGatewayDeduplicationScalesLinearly(t *testing.T) {
 	const callCount = 20_000
 	events := make([]nativeSessionEvent, 0, callCount*3)
-	for index := 0; index < callCount; index++ {
+	for index := range callCount {
 		id := strconv.Itoa(index)
 		provenance := map[string]any{"component": "agent", "phase": "agent", "path": "agent.jsonl"}
 		events = append(events,

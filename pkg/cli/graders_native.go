@@ -6,7 +6,7 @@ import (
 	"io"
 	"math"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -493,7 +493,7 @@ func nativeToolCalls(events []nativeSessionEvent) []nativeToolCall {
 	matchedNative := make([]bool, nativeCallCount)
 	nativeByCorrelationID := make(map[string][]int)
 	nativeByCorrelationName := make(map[string][]int)
-	for index := 0; index < nativeCallCount; index++ {
+	for index := range nativeCallCount {
 		native := calls[index]
 		if native.id != "" {
 			key := nativeCrossSourceIDKey(native.attemptScope, native.id, native.name, native.serverName)
@@ -695,11 +695,20 @@ func nativeAttemptScopes(events []nativeSessionEvent) map[string]string {
 			invocation: invocation, strategy: nativeString(event.Data["strategy"]), number: number, order: index,
 		})
 	}
-	sort.SliceStable(attempts, func(i, j int) bool {
-		if attempts[i].number == attempts[j].number {
-			return attempts[i].order < attempts[j].order
+	slices.SortStableFunc(attempts, func(first, second attempt) int {
+		if first.number < second.number {
+			return -1
 		}
-		return attempts[i].number < attempts[j].number
+		if first.number > second.number {
+			return 1
+		}
+		if first.order < second.order {
+			return -1
+		}
+		if first.order > second.order {
+			return 1
+		}
+		return 0
 	})
 	resolved := make(map[string]string, len(attempts))
 	previous := make(map[string]string)
