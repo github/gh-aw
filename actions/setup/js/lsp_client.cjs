@@ -608,6 +608,7 @@ async function openLspProject({ command, args, cwd, env, rootUri, initialization
     diagnosisWaiters.delete(params.uri);
   });
   let initialized = false;
+  let supportsReferences = false;
   try {
     const result = await client.request("initialize", {
       processId: process.pid,
@@ -625,7 +626,8 @@ async function openLspProject({ command, args, cwd, env, rootUri, initialization
     initialized = true;
     const { capabilities } = result;
     if (capabilities.positionEncoding !== undefined && capabilities.positionEncoding !== "utf-16") throw new Error("Unsupported LSP position encoding");
-    if (!isProvider(capabilities.workspaceSymbolProvider) || !isProvider(capabilities.referencesProvider)) throw new Error("LSP workspace queries are unsupported");
+    if (!isProvider(capabilities.workspaceSymbolProvider)) throw new Error("LSP workspace queries are unsupported");
+    supportsReferences = isProvider(capabilities.referencesProvider);
   } catch (error) {
     await client.close(initialized, undefined);
     throw error;
@@ -633,6 +635,8 @@ async function openLspProject({ command, args, cwd, env, rootUri, initialization
   let version = 0;
   return {
     alive: client.alive,
+    // Some backends (for example, parser-only servers) offer symbols without semantic references.
+    supportsReferences,
     /** @param {{uri: string, languageId: string, text: string}} document */
     open({ uri, languageId, text }) {
       diagnosed.delete(uri);
@@ -671,6 +675,7 @@ async function openLspProject({ command, args, cwd, env, rootUri, initialization
     },
     /** @param {string} uri @param {Position} position */
     async references(uri, position) {
+      if (!supportsReferences) throw new Error("LSP references are unsupported");
       return asArray(await client.request("textDocument/references", { textDocument: { uri }, position, context: { includeDeclaration: false } })).map(readLocation);
     },
     close: () => client.close(initialized, undefined),

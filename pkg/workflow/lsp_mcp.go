@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -16,6 +17,92 @@ const lspMCPMinGatewayVersion = "v0.5.17"
 const isolatedLSPImage = "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f"
 
 var lspMCPTools = []string{"list_symbols", "get_symbol", "find_symbol", "find_references"}
+
+// lspMCPLanguageList names the tools.lsp.languages values that tools.lsp.mcp supports.
+const lspMCPLanguageList = "typescript, javascript, or go"
+
+// goplsMCPVersion pins gopls for the read-only MCP backend. It must build with the default Go toolchain.
+const goplsMCPVersion = "0.24.0"
+const goplsMCPDir = constants.GhAwRootDirShell + "/lsp-mcp/go"
+
+// lspMCPBackend describes a built-in language backend of the read-only LSP MCP server. The key in
+// lspMCPBackends is both the tools.lsp.languages built-in key and the runtime backend name passed
+// to lsp_mcp_server.cjs. Each backend is launched only from trusted, read-only mounts.
+type lspMCPBackend struct {
+	// RuntimeFiles are setup-action scripts mounted read-only at /runtime/<file>.
+	RuntimeFiles []string
+	// Mounts returns read-only tool mounts produced by InstallSteps outside the checkout.
+	Mounts func(*WorkflowData) []string
+	// InstallSteps provision the pinned server before the MCP gateway starts.
+	InstallSteps func(*WorkflowData) []GitHubActionStep
+	// RuntimeID is a runtime manager ID that InstallSteps require.
+	RuntimeID string
+	// Container budget contributed by this backend; budgets of enabled backends are summed.
+	MemoryMB, TmpfsMB, PIDs int
+}
+
+var lspMCPBackends = map[string]lspMCPBackend{
+	"go": {
+		RuntimeFiles: []string{"lsp_mcp_go.cjs"},
+		Mounts: func(*WorkflowData) []string {
+			return []string{goplsMCPDir + "/bin:/gopls:ro", goplsMCPDir + "/goroot:/goroot:ro"}
+		},
+		InstallSteps: func(*WorkflowData) []GitHubActionStep { return []GitHubActionStep{goplsMCPInstallStep()} },
+		RuntimeID:    "go",
+		MemoryMB:     1024,
+		TmpfsMB:      128,
+		PIDs:         128,
+	},
+	"typescript": {
+		RuntimeFiles: []string{"lsp_mcp_typescript.cjs"},
+		Mounts:       func(*WorkflowData) []string { return []string{typescriptLSPDir + ":/typescript:ro"} },
+		InstallSteps: func(data *WorkflowData) []GitHubActionStep {
+			return NewLSPManager(map[string]LSPServerConfig{"typescript": {}}).generateInstallSteps(nil, false, data.lspPins)
+		},
+		MemoryMB: 512,
+		TmpfsMB:  32,
+		PIDs:     64,
+	},
+}
+
+// goplsMCPInstallStep builds pinned gopls with the trusted runner toolchain in a directory outside
+// the checkout, so repository go.mod, go.work, toolchain directives, and env files do not apply.
+// It links the toolchain's GOROOT next to gopls for a fixed read-only mount.
+func goplsMCPInstallStep() GitHubActionStep {
+	return GitHubActionStep{
+		"      - name: Install pinned gopls for read-only LSP MCP",
+		"        shell: bash --noprofile --norc -eo pipefail {0}",
+		"        timeout-minutes: 10",
+		"        env:",
+		"          BASH_ENV: ''",
+		"        run: |",
+		`          root="` + goplsMCPDir + `"`,
+		`          rm -rf "$root"`,
+		`          mkdir -p "$root/bin" "$root/build"`,
+		`          cd "$root/build"`,
+		`          go_root="$(env -u GOROOT -u GOFLAGS GOENV=off GOWORK=off GOTOOLCHAIN=local go env GOROOT)"`,
+		`          if [[ ! "$go_root" =~ ^/[A-Za-z0-9._/+-]+$ || ! -x "$go_root/bin/go" ]]; then`,
+		`            echo "::error::tools.lsp.mcp could not locate a trusted Go toolchain"`,
+		`            exit 1`,
+		`          fi`,
+		`          env -u GOROOT GOBIN="$root/bin" GOPATH="$root/build/gopath" GOMODCACHE="$root/build/gopath/pkg/mod" GOCACHE="$root/build/cache" \`,
+		`            GOENV=off GOWORK=off GOTOOLCHAIN=local GOFLAGS= CGO_ENABLED=0 GOPRIVATE= GONOPROXY= GONOSUMDB= GOINSECURE= \`,
+		`            GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org "$go_root/bin/go" install golang.org/x/tools/gopls@v` + goplsMCPVersion,
+		`          ln -s "$go_root" "$root/goroot"`,
+		`          cd "$root"`,
+		`          chmod -R u+w "$root/build"`,
+		`          rm -rf "$root/build"`,
+	}
+}
+
+// enabledLSPMCPBackends returns the enabled backends in their stable, sorted order.
+func enabledLSPMCPBackends(data *WorkflowData) []lspMCPBackend {
+	backends := make([]lspMCPBackend, 0, len(data.lspMCPBackends))
+	for _, name := range data.lspMCPBackends {
+		backends = append(backends, lspMCPBackends[name])
+	}
+	return backends
+}
 
 var lspMCPCheckoutPathPattern = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
 
@@ -97,9 +184,15 @@ func agentLSPInstallSteps(data *WorkflowData) []GitHubActionStep {
 	if len(data.lspMCPExtensions) == 0 {
 		return manager.GenerateInstallSteps(data)
 	}
-	delete(manager.servers, "typescript")
-	pinnedTypeScript := NewLSPManager(map[string]LSPServerConfig{"typescript": {}})
-	return append(manager.GenerateInstallSteps(data), pinnedTypeScript.generateInstallSteps(nil, false, data.lspPins)...)
+	// The pinned MCP TypeScript install also serves the agent's TypeScript server.
+	if slices.Contains(data.lspMCPBackends, "typescript") {
+		delete(manager.servers, "typescript")
+	}
+	steps := manager.GenerateInstallSteps(data)
+	for _, backend := range enabledLSPMCPBackends(data) {
+		steps = append(steps, backend.InstallSteps(data)...)
+	}
+	return steps
 }
 
 func (c *Compiler) generateLSPMCPSnapshotStep(yaml *strings.Builder, data *WorkflowData) error {
@@ -130,23 +223,39 @@ func renderLSPMCP(yaml *strings.Builder, data *WorkflowData, isLast bool) error 
 	if err != nil {
 		return err
 	}
+	entrypointArgs := []any{"/runtime/lsp_mcp_server.cjs"}
+	mounts := []any{
+		SetupActionDestinationShell + "/lsp_mcp_server.cjs:/runtime/lsp_mcp_server.cjs:ro",
+		SetupActionDestinationShell + "/lsp_mcp_common.cjs:/runtime/lsp_mcp_common.cjs:ro",
+		SetupActionDestinationShell + "/lsp_client.cjs:/runtime/lsp_client.cjs:ro",
+		lspMCPSnapshot + ":/snapshot.json:ro",
+	}
+	memoryMB, tmpfsMB, pids := 0, 0, 0
+	for i, backend := range enabledLSPMCPBackends(data) {
+		entrypointArgs = append(entrypointArgs, data.lspMCPBackends[i])
+		for _, file := range backend.RuntimeFiles {
+			mounts = append(mounts, SetupActionDestinationShell+"/"+file+":/runtime/"+file+":ro")
+		}
+		for _, mount := range backend.Mounts(data) {
+			mounts = append(mounts, mount)
+		}
+		memoryMB += backend.MemoryMB
+		tmpfsMB += backend.TmpfsMB
+		pids += backend.PIDs
+	}
+	mounts = append(mounts, workspaceMount)
+	memory := fmt.Sprintf("%dm", memoryMB)
 	yaml.WriteString("              \"lsp\": {\n")
 	err = renderSharedMCPConfig(yaml, lspMCPServerName, map[string]any{
 		"type":           "stdio",
 		"container":      data.isolatedLSPImage(),
 		"entrypoint":     "/usr/local/bin/node",
-		"entrypointArgs": []any{"/runtime/lsp_mcp_server.cjs"},
-		"mounts": []any{
-			SetupActionDestinationShell + "/lsp_mcp_server.cjs:/runtime/lsp_mcp_server.cjs:ro",
-			SetupActionDestinationShell + "/lsp_client.cjs:/runtime/lsp_client.cjs:ro",
-			lspMCPSnapshot + ":/snapshot.json:ro",
-			typescriptLSPDir + ":/typescript:ro",
-			workspaceMount,
-		},
+		"entrypointArgs": entrypointArgs,
+		"mounts":         mounts,
 		"args": []any{
 			"--pull=never", "--network", "none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-			"--user=65532:65532", "--pids-limit=64", "--cpus=1", "--memory=512m", "--memory-swap=512m",
-			"--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=32m", "--workdir", "/tmp",
+			"--user=65532:65532", fmt.Sprintf("--pids-limit=%d", pids), "--cpus=1", "--memory=" + memory, "--memory-swap=" + memory,
+			"--tmpfs", fmt.Sprintf("/tmp:rw,noexec,nosuid,nodev,size=%dm", tmpfsMB), "--workdir", "/tmp",
 		},
 		"allowed": lspMCPTools,
 	}, MCPConfigRenderer{Format: "json", IndentLevel: "                ", RequiresCopilotFields: true})

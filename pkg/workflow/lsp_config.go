@@ -32,6 +32,7 @@ type resolvedWorkflowLSP struct {
 	agentServers        map[string]LSPServerConfig
 	analysisServers     map[string]LSPServerConfig
 	mcpExtensions       map[string]string
+	mcpBackends         []string
 	structuralDiffs     bool
 	structuralDiffFiles *LSPStructuralDiffConfig
 	agentConfigPath     string
@@ -121,14 +122,16 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 	}
 	if config.MCP {
 		if len(builtins) == 0 {
-			return resolvedWorkflowLSP{}, errors.New("tools.lsp.mcp requires at least one language in tools.lsp.languages: typescript or javascript")
+			return resolvedWorkflowLSP{}, errors.New("tools.lsp.mcp requires at least one language in tools.lsp.languages: " + lspMCPLanguageList)
 		}
+		result.mcpExtensions = make(map[string]string)
 		for _, key := range sliceutil.SortedKeys(builtins) {
-			if key != "typescript" {
-				return resolvedWorkflowLSP{}, fmt.Errorf("tools.lsp.mcp cannot safely run the %q language server; select only typescript or javascript, or set mcp: false", key)
+			if _, ok := lspMCPBackends[key]; !ok {
+				return resolvedWorkflowLSP{}, fmt.Errorf("tools.lsp.mcp cannot safely run the %q language server; select only %s, or set mcp: false", key, lspMCPLanguageList)
 			}
+			result.mcpBackends = append(result.mcpBackends, key)
+			maps.Copy(result.mcpExtensions, builtins[key].FileExtensions)
 		}
-		result.mcpExtensions = maps.Clone(builtins["typescript"].FileExtensions)
 	}
 	if result.structuralDiffs {
 		result.analysisServers = make(map[string]LSPServerConfig, len(builtins))
