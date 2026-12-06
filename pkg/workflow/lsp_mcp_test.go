@@ -3,6 +3,7 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -33,6 +34,16 @@ func compileLSPMCPFixtureWithInclude(t *testing.T, source, include string) (stri
 	}
 	lock, err := os.ReadFile(stringutil.MarkdownToLockFile(file))
 	return string(lock), err
+}
+
+func requireLSPMCPExtensions(t *testing.T, agent, expected string) {
+	t.Helper()
+	_, value, ok := strings.Cut(agent, "GH_AW_LSP_MCP_EXTENSIONS: ")
+	require.True(t, ok)
+	quoted, _, _ := strings.Cut(value, "\n")
+	extensions, err := strconv.Unquote(strings.TrimSpace(quoted))
+	require.NoError(t, err)
+	require.JSONEq(t, expected, extensions)
 }
 
 func TestLSPMCPCompilation(t *testing.T) {
@@ -85,6 +96,87 @@ func TestLSPMCPGoAndTypeScriptBackends(t *testing.T) {
 	assert.NotContains(t, goAgent, "Install TypeScript LSP dependencies")
 	assert.NotContains(t, goAgent, "/typescript:ro")
 	assert.Contains(t, goAgent, `"--memory=1024m"`)
+}
+
+func TestLSPMCPPythonBackend(t *testing.T) {
+	for _, engine := range []string{"copilot", "claude", "codex"} {
+		t.Run(engine, func(t *testing.T) {
+			source := "---\non: workflow_dispatch\nstrict: false\nengine: " + engine + "\ntools:\n  github: false\n  lsp:\n    languages: [python]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+			lock, err := compileLSPMCPFixture(t, source)
+			require.NoError(t, err)
+			agent := extractJobSection(lock, "agent")
+			for _, value := range []string{
+				`"/runtime/lsp_mcp_server.cjs",`, `"python"`,
+				"/lsp_mcp_common.cjs:/runtime/lsp_mcp_common.cjs:ro",
+				"/lsp_mcp_python.cjs:/runtime/lsp_mcp_python.cjs:ro",
+				"/lsp_mcp_python_guard.cjs:/runtime/lsp_mcp_python_guard.cjs:ro",
+				"/lsp-mcp/python:/pyright:ro", "_WORKSPACE}:/workspace:ro", "/snapshot.json:ro",
+				"Install Python LSP MCP dependencies", "npm pack --ignore-scripts --silent pyright@1.1.399",
+				pythonLSPMCPArchiveSHA512, "sha512sum -c -", "--offline --omit=optional --ignore-scripts",
+				"NPM_CONFIG_IGNORE_SCRIPTS: 'true'", "Setup Node.js",
+				`"--network"`, `"none"`, `"--read-only"`, `"--pull=never"`,
+				`"--pids-limit=64"`, `"--memory=512m"`, `"--memory-swap=512m"`, "size=32m",
+			} {
+				assert.True(t, strings.Contains(agent, value), "generated agent is missing %q", value)
+			}
+			requireLSPMCPExtensions(t, agent, `{".py":"python",".pyi":"python"}`)
+			assert.NotContains(t, agent, "lspServers")
+			assert.NotContains(t, agent, "Install TypeScript LSP dependencies")
+			assert.NotContains(t, agent, "Install pinned gopls")
+			assert.Less(t, strings.Index(agent, "Install Python LSP MCP dependencies"), strings.Index(agent, "Start MCP Gateway"))
+		})
+	}
+}
+
+func TestLSPMCPPythonMixedBackends(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nstrict: false\ntools:\n  github: false\n  lsp:\n    languages: [python, javascript, go]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
+	lock, err := compileLSPMCPFixture(t, source)
+	require.NoError(t, err)
+	agent := extractJobSection(lock, "agent")
+	for _, value := range []string{
+		`"go",`, `"python",`, `"typescript"`,
+		"/lsp_mcp_go.cjs:/runtime/lsp_mcp_go.cjs:ro",
+		"/lsp_mcp_python.cjs:/runtime/lsp_mcp_python.cjs:ro",
+		"/lsp_mcp_python_guard.cjs:/runtime/lsp_mcp_python_guard.cjs:ro",
+		"/lsp_mcp_typescript.cjs:/runtime/lsp_mcp_typescript.cjs:ro",
+		"/lsp-mcp/python:/pyright:ro", "/lsp-mcp/go/bin:/gopls:ro", "/typescript:ro",
+		`"--pids-limit=256"`, `"--memory=2048m"`, `"--memory-swap=2048m"`, "size=192m",
+		"Install pinned gopls", "Install Python LSP MCP dependencies", "Install TypeScript LSP dependencies",
+	} {
+		assert.True(t, strings.Contains(agent, value), "generated agent is missing %q", value)
+	}
+	requireLSPMCPExtensions(t, agent, `{".go":"go",".py":"python",".pyi":"python",".js":"javascript",".jsx":"javascriptreact",".mjs":"javascript",".cjs":"javascript"}`)
+	assert.Less(t, strings.Index(agent, `"go",`), strings.Index(agent, `"python",`))
+	assert.Less(t, strings.Index(agent, `"python",`), strings.Index(agent, `"typescript"`))
+}
+
+func TestLSPMCPPythonIgnoresNativeOverrides(t *testing.T) {
+	const source = `---
+on: workflow_dispatch
+engine: copilot
+tools:
+  lsp:
+    languages: [python]
+    mcp: true
+    servers:
+      python:
+        command: custom-python-server
+        args: ["--project-config"]
+        version: "1.1.398"
+        fileExtensions:
+          ".py": python
+---
+Inspect symbols.
+`
+	lock, err := compileLSPMCPFixture(t, source)
+	require.NoError(t, err)
+	agent := extractJobSection(lock, "agent")
+	assert.Contains(t, agent, `npm install -g pyright@1.1.398`)
+	assert.Contains(t, agent, `"command":"custom-python-server"`)
+	assert.Contains(t, agent, `npm pack --ignore-scripts --silent pyright@1.1.399`)
+	assert.Contains(t, agent, pythonLSPMCPArchiveSHA512)
+	requireLSPMCPExtensions(t, agent, `{".py":"python",".pyi":"python"}`)
+	assert.Contains(t, agent, "/lsp_mcp_python_guard.cjs:/runtime/lsp_mcp_python_guard.cjs:ro")
 }
 
 func TestLSPMCPDoesNotReplaceOtherConsumers(t *testing.T) {

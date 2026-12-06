@@ -327,7 +327,8 @@ describe("read-only LSP MCP", () => {
   it("selects only known built-in backends", () => {
     expect(loadBackends([]).map(backend => backend.name)).toEqual(["typescript"]);
     expect(loadBackends(["go", "typescript"]).map(backend => backend.name)).toEqual(["go", "typescript"]);
-    expect(() => loadBackends(["python"])).toThrow("Unknown");
+    expect(loadBackends(["python", "typescript"]).map(backend => backend.name)).toEqual(["python", "typescript"]);
+    expect(() => loadBackends(["ruby"])).toThrow("Unknown");
     expect(() => loadBackends(["go", "go"])).toThrow("Unknown");
   });
 
@@ -429,6 +430,72 @@ it.skipIf(!gopls)(
     } finally {
       fs.rmSync(workspace, { force: true, recursive: true });
       fs.rmSync(scratch, { force: true, recursive: true });
+    }
+  },
+  90000
+);
+
+const pyright = process.env.GH_AW_TEST_PYRIGHT_LSP;
+it.skipIf(!pyright)(
+  "routes Python and stub symbol tools to the pinned Pyright server",
+  async () => {
+    const { documentSymbols: pythonSymbols, openProject: openPythonProject } = require("./lsp_mcp_python.cjs");
+    for (const [extension, body] of [
+      [".py", "class Greeter:\n    def greet(self, name: str) -> str:\n        return name\n"],
+      [".pyi", "class Greeter:\n    def greet(self, name: str) -> str: ...\n"],
+    ]) {
+      const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-python-workspace-"));
+      const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-python-scratch-"));
+      const filename = `api${extension}`;
+      const usage = 'from api import Greeter\ninstance = Greeter()\ninstance.greet("Ada")\n';
+      fs.writeFileSync(path.join(workspace, filename), body);
+      fs.writeFileSync(path.join(workspace, "usage.py"), usage);
+      const backend = {
+        ...loadBackends(["python"])[0],
+        documentSymbols: document => pythonSymbols(document, scratch, pyright),
+        openProject: root => openPythonProject(root, scratch, pyright),
+      };
+      const call = createSymbolSession([{ path: filename, languageId: "python", text: body }], undefined, { workspace, backends: [backend] });
+      call.warm();
+      try {
+        const listed = await call("list_symbols", { path: filename });
+        expect(listed.symbols.map(symbol => symbol.name)).toEqual(expect.arrayContaining(["Greeter", "greet"]));
+        const greet = listed.symbols.find(symbol => symbol.name === "greet");
+        expect(greet).toBeDefined();
+        expect((await call("get_symbol", { id: greet.id })).symbol).toEqual(greet);
+        const found = await call("find_symbol", { query: "greet", path: filename, kind: 6 });
+        expect(found.symbols.map(symbol => [symbol.path, symbol.name])).toEqual([[filename, "greet"]]);
+        const expected = [{ path: "usage.py", range: { start: { line: 2, character: 9 }, end: { line: 2, character: 14 } } }];
+        expect((await call("find_references", { id: greet.id })).references).toEqual(expected);
+        if (extension === ".py") {
+          fs.writeFileSync(path.join(workspace, "usage.py"), `${usage}\ndef live_marker():\n    instance.greet("Grace")\n`);
+          expect((await call("find_symbol", { query: "live_marker", path: "usage.py", kind: 12 })).symbols.map(symbol => symbol.name)).toEqual(["live_marker"]);
+          expected.push({ path: "usage.py", range: { start: { line: 5, character: 13 }, end: { line: 5, character: 18 } } });
+
+          fs.writeFileSync(path.join(workspace, filename), `${body}\ndef live_definition():\n    pass\n`);
+          expect((await call("list_symbols", { path: filename })).symbols).toEqual(listed.symbols);
+          expect((await call("find_symbol", { query: "live_definition", path: filename, kind: 12 })).symbols.map(symbol => symbol.name)).toEqual(["live_definition"]);
+
+          fs.writeFileSync(path.join(workspace, "added.py"), "def new_file_symbol():\n    pass\n");
+          expect((await call("find_symbol", { query: "new_file_symbol", path: "added.py", kind: 12 })).symbols.map(symbol => symbol.name)).toEqual(["new_file_symbol"]);
+          fs.unlinkSync(path.join(workspace, "added.py"));
+          expect((await call("find_symbol", { query: "new_file", path: "added.py", kind: 12 })).symbols).toEqual([]);
+
+          fs.writeFileSync(path.join(scratch, "outside.py"), "def outside_symbol():\n    pass\n");
+          fs.symlinkSync(path.join(scratch, "outside.py"), path.join(workspace, "escape.py"));
+          expect((await call("find_symbol", { query: "outside_symbol" })).symbols).toEqual([]);
+        }
+        expect((await call("find_references", { id: found.symbols[0].id })).references).toEqual(expected);
+        if (extension === ".py") {
+          const content = Buffer.alloc(1024 * 1024, 0x20);
+          for (let index = 0; index < 9; index++) fs.writeFileSync(path.join(workspace, `large${index}.py`), content);
+          await expect(call("find_symbol", { query: "budget_check" })).rejects.toThrow("Python workspace changes exceed the source synchronization limit");
+        }
+      } finally {
+        await call.close();
+        fs.rmSync(workspace, { force: true, recursive: true });
+        fs.rmSync(scratch, { force: true, recursive: true });
+      }
     }
   },
   90000
