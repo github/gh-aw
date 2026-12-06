@@ -43,6 +43,8 @@ JSON, including when reusing a cached report. Job- and step-only audits do not
 export a full-run inventory. A CycloneDX SBOM still describes compile-time
 dependencies; the [Unified Agent Session (UAS)](/gh-aw/specs/unified-agent-session-specification/)
 describes execution history; the AgBOM describes runtime components and usage.
+The [ACS AgBOM implementation specification](/gh-aw/specs/acs-agbom-implementation-specification/)
+defines the producer and consumer requirements for this export.
 
 Audit verifies the checkpoint on the original UAS bytes before projecting the
 inventory. A missing checkpoint is `unverified`; an invalid checkpoint prevents
