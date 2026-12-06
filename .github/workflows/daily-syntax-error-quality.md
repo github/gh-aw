@@ -11,7 +11,8 @@ if: >
   fromJSON(github.event.inputs.aw_context || '{}').event_type != 'push'
 concurrency:
   group: "daily-syntax-error-quality-${{ github.ref }}"
-  cancel-in-progress: true
+  cancel-in-progress: false
+  queue: max
 permissions:
   contents: read
   issues: read

@@ -43,6 +43,9 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 	if !isScheduledWorkQueueWorker(data) {
 		return nil
 	}
+	if _, exists := data.Jobs[workQueueScheduleJobName]; exists {
+		return fmt.Errorf("jobs.%s is compiler-owned and cannot be customized for scheduled workers", workQueueScheduleJobName)
+	}
 	workQueueScheduleJobLog.Print("Adding scheduled work submission job")
 
 	setupActionRef := c.resolveActionReference("./actions/setup", data)
@@ -110,8 +113,30 @@ func (c *Compiler) guardWorkQueueScheduleJobs(data *WorkflowData) error {
 		return nil
 	}
 	jobs := c.jobManager.GetAllJobs()
-	if _, exists := jobs[workQueueScheduleJobName]; !exists {
+	schedule, exists := jobs[workQueueScheduleJobName]
+	if !exists {
 		return nil
+	}
+
+	if activation, exists := jobs[string(constants.ActivationJobName)]; exists {
+		schedule.Needs = slices.Clone(activation.Needs)
+		schedule.Environment = activation.Environment
+		condition := ConditionNode(BuildEventTypeEquals("schedule"))
+		if activation.If != "" {
+			existing := stripExpressionWrapper(activation.If)
+			if !isGatewayProvenanceCondition(existing) {
+				return errors.New("jobs.activation.if must be one GitHub Actions expression, not interpolated text; use one complete ${{ }} wrapper or omit the wrapper")
+			}
+			condition = BuildAnd(condition, &ExpressionNode{Expression: existing})
+		}
+		if c.dryRun {
+			condition = BuildAnd(condition, &ExpressionNode{Expression: "!always()"})
+		}
+		schedule.If = RenderCondition(condition)
+		schedule.actionsCondition = true
+	}
+	if err := c.jobManager.ValidateDependencies(); err != nil {
+		return fmt.Errorf("scheduled work queue job dependencies are invalid: %w", err)
 	}
 
 	exempt := map[string]struct{}{}
