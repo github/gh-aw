@@ -49,6 +49,54 @@ describe("require-return-after-core-setfailed", () => {
     });
   });
 
+  it("recognizes setFailed in expression positions without unsafe suggestions", () => {
+    const expressions = [
+      `ok || core.setFailed("bad")`,
+      `ok && core.setFailed("bad")`,
+      `ok ?? core.setFailed("bad")`,
+      `ok && core.setFailed("bad") || other()`,
+      `core.setFailed("bad") && other()`,
+      `cond ? core.setFailed("a") : core.setFailed("b")`,
+      `cond ? core.setFailed("a") : other()`,
+      `cond ? other() : core.setFailed("b")`,
+      `core.setFailed?.("bad")`,
+      `core?.setFailed("bad")`,
+      `(core.setFailed("bad"), x)`,
+      `(x, core.setFailed("bad"))`,
+      `ok && (cond ? core.setFailed?.("bad") : (x, core["setFailed"]("bad")))`,
+      `ok && c.setFailed("bad")`,
+      `ok && fail("bad")`,
+    ];
+    const bindings = `const c = core; const { setFailed: fail } = core;`;
+    ruleTester.run("require-return-after-core-setfailed", requireReturnAfterCoreSetFailedRule, {
+      valid: [
+        ...expressions.flatMap(expression => [
+          `function f() { ${bindings} ${expression}; return; }`,
+          `function f() { ${bindings} ${expression}; throw new Error("bad"); }`,
+          `function f() { ${bindings} if (x) { ${expression}; } return; }`,
+          `function f() { ${bindings} if (x) { ${expression}; } throw new Error("bad"); }`,
+          `function f() { ${bindings} ${expression}; }`,
+        ]),
+        `function f() { ok && other.setFailed("bad"); doMore(); }`,
+        `function f() { cond ? other.setFailed("bad") : other(); doMore(); }`,
+        `function f() { other.setFailed?.("bad"); doMore(); }`,
+        `function f() { (other.setFailed("bad"), x); doMore(); }`,
+      ],
+      invalid: expressions.flatMap(expression =>
+        [
+          `function f() { ${bindings} ${expression}; doMore(); keepGoing(); }`,
+          `function f() { ${bindings} if (x) { ${expression}; } doMore(); }`,
+          `function f() { ${bindings} if (x) ${expression}; doMore(); }`,
+          `function f() { ${bindings} while (x) { ${expression}; } }`,
+          `function f() { ${bindings} switch (x) { case 1: ${expression}; case 2: doMore(); } }`,
+        ].map(code => ({
+          code,
+          errors: [{ messageId: "missingReturnAfterSetFailed", suggestions: undefined }],
+        }))
+      ),
+    });
+  });
+
   it("invalid: core.setFailed followed by non-control-transfer statement", () => {
     ruleTester.run("require-return-after-core-setfailed", requireReturnAfterCoreSetFailedRule, {
       valid: [],

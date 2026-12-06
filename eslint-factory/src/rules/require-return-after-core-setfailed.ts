@@ -180,10 +180,25 @@ export const requireReturnAfterCoreSetFailedRule = createRule({
      *  - Computed string literal: core["setFailed"](...)
      *  - Aliased object: const c = core; c.setFailed(...)
      *  - Destructured binding: const { setFailed } = core; setFailed(...)
+     *  - Optional calls, logical operands, conditional branches, and sequences
      */
     function isCoreSetFailedStatement(node: TSESTree.Statement): node is TSESTree.ExpressionStatement {
-      if (node.type !== AST_NODE_TYPES.ExpressionStatement) return false;
-      const expr = node.expression;
+      return node.type === AST_NODE_TYPES.ExpressionStatement && isCoreSetFailedExpression(node.expression);
+    }
+
+    function isCoreSetFailedExpression(expr: TSESTree.Expression): boolean {
+      if (expr.type === AST_NODE_TYPES.ChainExpression) {
+        return isCoreSetFailedExpression(expr.expression);
+      }
+      if (expr.type === AST_NODE_TYPES.LogicalExpression) {
+        return isCoreSetFailedExpression(expr.left) || isCoreSetFailedExpression(expr.right);
+      }
+      if (expr.type === AST_NODE_TYPES.ConditionalExpression) {
+        return isCoreSetFailedExpression(expr.consequent) || isCoreSetFailedExpression(expr.alternate);
+      }
+      if (expr.type === AST_NODE_TYPES.SequenceExpression) {
+        return expr.expressions.some(isCoreSetFailedExpression);
+      }
       if (expr.type !== AST_NODE_TYPES.CallExpression) return false;
       const callee = expr.callee;
 
@@ -225,7 +240,7 @@ export const requireReturnAfterCoreSetFailedRule = createRule({
         node,
         messageId: "missingReturnAfterSetFailed",
         suggest:
-          isInsideFunctionLike(node) && !isBlockTerminalCallCleanup
+          isInsideFunctionLike(node) && isCallExpressionStatement(node) && !isBlockTerminalCallCleanup
             ? [
                 {
                   messageId: "addReturn",
@@ -261,37 +276,38 @@ export const requireReturnAfterCoreSetFailedRule = createRule({
       context.report({
         node,
         messageId: "missingReturnAfterSetFailed",
-        suggest: isInsideFunctionLike(node)
-          ? [
-              {
-                messageId: "addReturn",
-                fix(fixer) {
-                  const directControlBodyContainer = getDirectControlBodyContainer(node);
-                  if (directControlBodyContainer !== null) {
-                    return fixer.replaceText(node, `{ ${sourceCode.getText(node)} return; }`);
-                  }
+        suggest:
+          isInsideFunctionLike(node) && isCallExpressionStatement(node)
+            ? [
+                {
+                  messageId: "addReturn",
+                  fix(fixer) {
+                    const directControlBodyContainer = getDirectControlBodyContainer(node);
+                    if (directControlBodyContainer !== null) {
+                      return fixer.replaceText(node, `{ ${sourceCode.getText(node)} return; }`);
+                    }
 
-                  const nextTokenOrComment = sourceCode.getTokenAfter(node, { includeComments: true });
-                  const hasTrailingCommentOnSameLine =
-                    nextTokenOrComment !== null && (nextTokenOrComment.type === AST_TOKEN_TYPES.Line || nextTokenOrComment.type === AST_TOKEN_TYPES.Block) && nextTokenOrComment.loc.start.line === node.loc.end.line;
-                  if (hasTrailingCommentOnSameLine) {
+                    const nextTokenOrComment = sourceCode.getTokenAfter(node, { includeComments: true });
+                    const hasTrailingCommentOnSameLine =
+                      nextTokenOrComment !== null && (nextTokenOrComment.type === AST_TOKEN_TYPES.Line || nextTokenOrComment.type === AST_TOKEN_TYPES.Block) && nextTokenOrComment.loc.start.line === node.loc.end.line;
+                    if (hasTrailingCommentOnSameLine) {
+                      const line = sourceCode.lines[node.loc.start.line - 1] ?? "";
+                      const indent = /^(\s*)/.exec(line)?.[1] ?? "";
+                      return fixer.insertTextAfter(nextTokenOrComment, `\n${indent}return;`);
+                    }
+
+                    const nextToken = sourceCode.getTokenAfter(node);
+                    if (nextToken && nextToken.loc.start.line === node.loc.end.line) {
+                      // Next token (e.g. closing '}') is on the same line — insert inline
+                      return fixer.insertTextAfter(node, " return;");
+                    }
                     const line = sourceCode.lines[node.loc.start.line - 1] ?? "";
                     const indent = /^(\s*)/.exec(line)?.[1] ?? "";
-                    return fixer.insertTextAfter(nextTokenOrComment, `\n${indent}return;`);
-                  }
-
-                  const nextToken = sourceCode.getTokenAfter(node);
-                  if (nextToken && nextToken.loc.start.line === node.loc.end.line) {
-                    // Next token (e.g. closing '}') is on the same line — insert inline
-                    return fixer.insertTextAfter(node, " return;");
-                  }
-                  const line = sourceCode.lines[node.loc.start.line - 1] ?? "";
-                  const indent = /^(\s*)/.exec(line)?.[1] ?? "";
-                  return fixer.insertTextAfter(node, `\n${indent}return;`);
+                    return fixer.insertTextAfter(node, `\n${indent}return;`);
+                  },
                 },
-              },
-            ]
-          : undefined,
+              ]
+            : undefined,
       });
     }
 
