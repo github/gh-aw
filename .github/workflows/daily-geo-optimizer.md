@@ -177,6 +177,8 @@ jobs:
             > /tmp/gh-aw/agent/geo-optimizer/docs-ai-discovery-verification.json
 
       - name: Write audit metadata
+        network:
+          allowed: []
         run: |
           python3 - <<'EOF'
           import datetime
