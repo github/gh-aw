@@ -72,6 +72,7 @@ imports:
 timeout-minutes: 20
 strict: true
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: architecture_analyzed

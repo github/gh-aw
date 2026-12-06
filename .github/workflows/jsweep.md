@@ -60,6 +60,8 @@ timeout-minutes: 20
 strict: true
 
 
+features:
+  system-prompt: lazy
 ---
 
 # jsweep - JavaScript Unbloater

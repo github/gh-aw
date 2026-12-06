@@ -64,6 +64,7 @@ imports:
   - shared/otlp.md
 timeout-minutes: 45
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: sessions_analyzed

@@ -50,6 +50,8 @@ post-steps:
           copilotInventory: true,
           resolutionRoles: [],
         });
+features:
+  system-prompt: lazy
 ---
 
 # Codex Auto Smoke Test

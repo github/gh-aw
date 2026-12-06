@@ -42,6 +42,7 @@ safe-outputs:
     max: 1
 timeout-minutes: 5
 features:
+  system-prompt: lazy
   gh-aw-detection: false
 sandbox:
   agent:

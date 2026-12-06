@@ -46,6 +46,8 @@ tools:
     - default
     - actions
 tracker-id: ubuntu-image-analyzer
+features:
+  system-prompt: lazy
 ---
 # Ubuntu Actions Image Analyzer
 

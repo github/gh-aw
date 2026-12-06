@@ -40,6 +40,8 @@ imports:
 
   - shared/otlp.md
   - shared/reporting.md
+features:
+  system-prompt: lazy
 ---
 
 # GitHub MCP Remote Server Tools Report Generator

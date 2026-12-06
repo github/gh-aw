@@ -64,6 +64,8 @@ evals:
     question: When a refactoring issue is proposed, does it cite observed code from the supplied function packet that supports the recommendation? Return UNKNOWN when no issue is proposed.
   - id: no-finding-preserves-issues
     question: When no replacement issue is requested, does the agent refrain from requesting closure of existing refactoring issues? Return UNKNOWN when a replacement issue is requested.
+features:
+  system-prompt: lazy
 ---
 
 # Semantic Function Refactoring: Read-Only Analysis

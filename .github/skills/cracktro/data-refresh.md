@@ -76,4 +76,5 @@ Show evidence excerpts are not measured data: add, check and re-pin them with `r
 | Continuous Web Accessibility | `refresh/continuous-web-accessibility.md` |
 | Road to GA | `refresh/road-to-ga.md` |
 | Instrument · Debug · Repeat | `refresh/instrument-debug-repeat.md` |
+| Grade the session, not just the answer | `refresh/grade-the-session-not-just-the-answer.md` |
 

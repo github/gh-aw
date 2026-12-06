@@ -30,6 +30,8 @@ imports:
       expires: 1d
 
   - shared/otlp.md
+features:
+  system-prompt: lazy
 ---
 
 # Lockfile Statistics Analysis Agent

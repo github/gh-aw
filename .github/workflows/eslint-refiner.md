@@ -99,6 +99,8 @@ evals:
     question: Did the agent analyze ESLint diagnostics trends to identify rule refinement opportunities?
   - id: refinements_reported
     question: Did the agent report actionable ESLint rule refinements or explain why no refinement was needed?
+features:
+  system-prompt: lazy
 ---
 
 # ESLint Refiner

@@ -55,6 +55,8 @@ safe-outputs:
 
 timeout-minutes: 10
 strict: true
+features:
+  system-prompt: lazy
 ---
 
 # Windows Runner Integration Test

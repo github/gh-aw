@@ -77,6 +77,7 @@ evals:
   - id: noop_when_unneeded
     question: If the tests were already covered, the run was blocked, or a duplicate existed, did the agent call noop and explain why? Return UNKNOWN when this scenario did not apply.
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 ---
 

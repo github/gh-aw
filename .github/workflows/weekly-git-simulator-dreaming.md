@@ -125,6 +125,7 @@ safe-outputs:
   noop:
 timeout-minutes: 15
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: dreaming-evidence

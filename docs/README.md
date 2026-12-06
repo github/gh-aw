@@ -91,7 +91,8 @@ slides carries a "Research prototype" badge.
 Clicking a slide never changes it; on touch screens, swipe left/right to step, up/down to walk a column or switch bands, and pinch in to zoom out to the slide map.
 Cmd+Left/Right on macOS or Alt+Left/Right on Windows and Linux (and the dock's ‹ › buttons) move between the slides of the main line in reading
 order and wrap between bands, never through a slide's in-slide steps; Right/Space/Enter (and Left/Backspace)
-play a slide's in-slide steps first and then move on, and Page Down (or Shift+Down) moves to the
+play a slide's in-slide steps first and then move on (a faint row of pips at the bottom of the screen counts
+the current slide's steps and dims once the last one is shown, so → is about to change slide), and Page Down (or Shift+Down) moves to the
 first slide of the band below, while Page Up (or Shift+Up) moves to the band above like a text cursor:
 it keeps the horizontal position (clamped to the band's length) until
 Left/Right or a jump moves it. Shift+Home (or the first ⟪ button on small screens) returns to the

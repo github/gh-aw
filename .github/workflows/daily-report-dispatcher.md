@@ -60,6 +60,8 @@ steps:
         core.info(`Daily report cohort ${plan.date}: ${plan.selected.join(", ")}`);
 timeout-minutes: 15
 strict: true
+features:
+  system-prompt: lazy
 ---
 
 # Daily Discussion Report Dispatcher

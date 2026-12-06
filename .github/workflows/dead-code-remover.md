@@ -77,6 +77,8 @@ steps:
         cat /tmp/gh-aw/agent/dead-code-analysis-errors.txt
       fi
 
+features:
+  system-prompt: lazy
 ---
 
 # Dead Code Removal Agent

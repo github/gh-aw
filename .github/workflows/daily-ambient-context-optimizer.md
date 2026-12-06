@@ -163,6 +163,7 @@ imports:
   - shared/otlp.md
   - shared/reporting.md
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: workflow_runs_sampled
