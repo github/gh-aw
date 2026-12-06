@@ -117,3 +117,105 @@ func TestCompileConstantsDoesNotBypassImportValidation(t *testing.T) {
 	_, err := workflow.NewCompiler().ParseWorkflowString("---\non: workflow_dispatch\nimports: [shared/wrapper.md]\nengine: copilot\n---\nPrompt.\n", filepath.Join(root, "agent.md"))
 	require.ErrorContains(t, err, "toolz")
 }
+
+func TestCompileConstantsResolutionMatrix(t *testing.T) {
+	tests := []struct {
+		name      string
+		fragments map[string]string
+		extra     string
+		inputs    string
+		defaults  map[string]any
+	}{
+		{
+			name:  "local values",
+			extra: "constants: {text: &text hello, number: &number 42, flag: &flag false}\n",
+			inputs: "      text: {type: string, default: *text}\n" +
+				"      number: {type: number, default: *number}\n" +
+				"      flag: {type: boolean, default: *flag}\n",
+			defaults: map[string]any{"text": "hello", "number": uint64(42), "flag": false},
+		},
+		{
+			name: "direct imports and explicit default",
+			fragments: map[string]string{
+				"defaults.md": "constants: {value: &shared imported}\n",
+			},
+			extra: "imports: [defaults.md]\n",
+			inputs: "      inherited: {type: string, default: *shared}\n" +
+				"      explicit: {type: string, default: local}\n",
+			defaults: map[string]any{"inherited": "imported", "explicit": "local"},
+		},
+		{
+			name: "nested diamond imports",
+			fragments: map[string]string{
+				"base.md":  "constants: {value: &shared nested}\n",
+				"left.md":  "imports: [base.md]\n",
+				"right.md": "imports: [base.md]\n",
+			},
+			extra:    "imports: [left.md, right.md]\n",
+			inputs:   "      inherited: {type: string, default: *shared}\n",
+			defaults: map[string]any{"inherited": "nested"},
+		},
+		{
+			name: "nested re-export",
+			fragments: map[string]string{
+				"base.md":    "constants: {value: &base nested}\n",
+				"wrapper.md": "imports: [base.md]\nconstants: {values: &exported {FLEET_VALUE: *base}}\n",
+			},
+			extra:    "imports: [wrapper.md]\nenv: *exported\n",
+			inputs:   "      inherited: {type: string, default: *base}\n",
+			defaults: map[string]any{"inherited": "nested"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := testutil.TempDir(t, "compile-constants-matrix-*")
+			for name, fragment := range tt.fragments {
+				require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("---\n"+fragment+"---\n"), 0600))
+			}
+			source := "---\n" + tt.extra + "on:\n  workflow_call:\n    inputs:\n" + tt.inputs +
+				"engine: copilot\npermissions: {contents: read}\nnetwork: defaults\n---\nPrompt.\n"
+			path := filepath.Join(dir, "agent.md")
+			require.NoError(t, os.WriteFile(path, []byte(source), 0600))
+			require.NoError(t, workflow.NewCompiler().CompileWorkflow(path))
+			content, err := os.ReadFile(filepath.Join(dir, "agent.lock.yml"))
+			require.NoError(t, err)
+			var lock map[string]any
+			require.NoError(t, yaml.Unmarshal(content, &lock))
+			inputs := lock["on"].(map[string]any)["workflow_call"].(map[string]any)["inputs"].(map[string]any)
+			for name, expected := range tt.defaults {
+				require.Equal(t, expected, inputs[name].(map[string]any)["default"], name)
+			}
+			require.NotContains(t, lock, "constants")
+			if tt.name == "nested re-export" {
+				require.Contains(t, string(content), "FLEET_VALUE: nested")
+			}
+		})
+	}
+}
+
+func TestCompileConstantsResolutionErrors(t *testing.T) {
+	tests := []struct {
+		name, fragment, extra, input, want string
+	}{
+		{"missing alias", "constants: {value: &value hello}", "", "*missing", "missing"},
+		{"private anchor", "model: &value hello", "", "*value", "value"},
+		{"duplicate exports", "constants: {value: &value hello}", "constants: {other: &value local}\n", "*value", "duplicate constant anchor"},
+		{"runtime expression", "constants: {value: &value '${{ inputs.text }}'}", "", "*value", "compile-time literals"},
+		{"nested runtime expression", "constants: {value: &value {nested: '${{ inputs.text }}'}}", "", "hello", "compile-time literals"},
+		{"invalid constants", "constants: [hello]", "", "hello", "constants must be a mapping"},
+		{"cyclic constant", "constants: {value: &value {self: *value}}", "", "*value", "resolving constants"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := testutil.TempDir(t, "compile-invalid-constants-*")
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "defaults.md"), []byte("---\n"+tt.fragment+"\n---\n"), 0600))
+			source := "---\nimports: [defaults.md]\n" + tt.extra + "on:\n  workflow_call:\n    inputs:\n      text: {type: string, default: " + tt.input + "}\n" +
+				"engine: copilot\npermissions: {contents: read}\nnetwork: defaults\n---\nPrompt.\n"
+			path := filepath.Join(dir, "agent.md")
+			require.NoError(t, os.WriteFile(path, []byte(source), 0600))
+			err := workflow.NewCompiler().CompileWorkflow(path)
+			require.ErrorContains(t, err, tt.want)
+			require.NoFileExists(t, filepath.Join(dir, "agent.lock.yml"))
+		})
+	}
+}
