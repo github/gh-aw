@@ -2643,31 +2643,40 @@
   .atk-legend.l { left: 110px; }
   .atk-legend.m { left: 620px; }
 
-  /* --- compiler hardening --- */
-  .ch-slide { --lg: #3fb950; }
+  /* --- compiler hardening: six static gates around the lock file (.ch-k/.ch-v/.ch-c/.ch-p are shared with #compiler-normalization) --- */
+  .ch-slide { --lg: #79c0ff; }
+  .ch-slide .slide-head h2 { font-size: 80px; line-height: 1; }
   .ch-cv { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; }
-  .ch-file { position: absolute; left: 110px; width: 520px; border-radius: 16px; background: #0d1117f2; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000, 0 0 50px -28px color-mix(in srgb, var(--c) 33%, transparent); overflow: hidden; opacity: 0; }
-  .active .ch-file { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 500ms + 300ms); }
-  .ch-file .cm-tab { height: 44px; font-size: 18px; }
-  .ch-file .cm-tab .sv { color: var(--c); }
-  .ch-file pre { margin: 0; padding: 12px 22px 16px; font: 500 18px/25px var(--mono); color: #d1d7e0; white-space: pre; }
-  .ch-file pre span { display: block; }
   .ch-k { color: #ff7b72; } .ch-v { color: #a5d6ff; } .ch-c { color: #656c76; } .ch-p { color: #f0f6fc; font-family: var(--sans); font-weight: 600; }
-  .ch-file pre .ch-g { margin: 0 -22px; padding: 0 22px; background: #3fb95014; box-shadow: inset 3px 0 #3fb950; }
-  .ch-cmd { position: absolute; left: 110px; top: 712px; width: 520px; display: flex; align-items: center; gap: 12px; font: 600 17px/1 var(--mono); color: #3fb950; opacity: 0; }
+  .ch-md { position: absolute; left: 110px; top: 560px; width: 250px; border-radius: 14px; background: #0d1117f2; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; opacity: 0; }
+  .active .ch-md { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .3s; }
+  .ch-md .cm-tab { height: 40px; font-size: 16px; }
+  .ch-md .cm-tab .sv { color: #9198a1; }
+  .ch-md pre { margin: 0; padding: 10px 18px 14px; font: 500 16px/24px var(--mono); color: #9198a1; white-space: pre; }
+  .ch-md pre b { color: #d1d7e0; font-weight: 600; }
+  .ch-cmd { position: absolute; left: 110px; top: 816px; width: 250px; font: 600 17px/1 var(--mono); color: #79c0ff; opacity: 0; }
   .ch-cmd b { color: #9198a1; font-weight: 500; }
-  .active .ch-cmd { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .7s; }
-  .ch-legend { position: absolute; left: 1340px; top: 296px; width: 480px; display: flex; flex-direction: column; gap: 10px; }
-  .ch-row { display: grid; grid-template-columns: 46px 1fr auto; column-gap: 14px; align-items: center; padding: 11px 18px; border-radius: 14px;
-    background: #0d1117f8; border: 1px solid #3d444d; opacity: 0; transition: border-color .4s, box-shadow .4s, background .4s; }
-  .active .ch-row { animation: rise .7s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 110ms + 600ms); }
-  .ch-row.hit { border-color: var(--c); box-shadow: 0 0 34px -8px color-mix(in srgb, var(--c) 33%, transparent); background: color-mix(in srgb, var(--c) 12%, #0d1117e6); transition: none; }
-  .ch-row i { grid-row: span 2; font: 700 22px/1 var(--mono); color: var(--c); font-style: normal; }
-  .ch-row b { font-size: 25px; line-height: 1.15; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
-  .ch-row span { font: 500 14px/1.35 var(--mono); color: #9198a1; }
-  .ch-row em { grid-row: span 2; grid-column: 3; font: 700 26px/1 var(--mono); font-style: normal; color: var(--c); font-variant-numeric: tabular-nums; min-width: 2.2em; text-align: right; }
-  .ch-scan { position: absolute; left: 1340px; top: 928px; width: 480px; font: 500 15px/1 var(--mono); letter-spacing: .08em; color: #9198a1; text-align: center; opacity: 0; }
-  .active .ch-scan { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1.4s; }
+  .active .ch-cmd { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .6s; }
+  .ch-lint { position: absolute; left: 110px; top: 862px; width: 400px; font: 500 15px/1.45 var(--mono); color: #9198a1; opacity: 0; }
+  .ch-lint b { color: #79c0ff; font-weight: 600; }
+  .ch-lint span { display: block; margin-top: 6px; color: #656c76; white-space: nowrap; }
+  .active .ch-lint { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .9s; }
+  .ch-legend { position: absolute; left: 1180px; top: 330px; width: 640px; display: flex; flex-direction: column; gap: 8px; }
+  .ch-row { display: grid; grid-template-columns: 40px 1fr auto; column-gap: 14px; row-gap: 4px; align-items: center; padding: 10px 16px; border-radius: 12px;
+    background: #0d1117f0; border: 1px solid #3d444d; opacity: 0; transform: translateX(24px); transition: opacity .5s, transform .5s cubic-bezier(.2,.9,.2,1), border-color .3s, background-color .3s; }
+  .ch-row.on { opacity: 1; transform: none; }
+  .ch-row.hit { border-color: #4493f8; background-color: #4493f81f; }
+  .ch-row.no { border-color: #db6d28; background-color: #db6d281f; }
+  .ch-glyph { grid-row: span 2; width: 40px; height: 40px; }
+  .ch-glyph svg { display: block; width: 40px; height: 40px; }
+  .ch-row b { font-size: 24px; line-height: 1.1; color: #f0f6fc; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
+  .ch-row code { justify-self: end; white-space: nowrap; font: 500 13px/1 var(--mono); color: #79c0ff; letter-spacing: .02em; }
+  .ch-row .ch-sub { grid-column: 2 / 4; font: 500 15px/1.3 var(--mono); color: #9198a1; }
+  .ch-msg { position: absolute; left: 1180px; top: 846px; width: 640px; opacity: 0; transform: translateY(16px); transition: opacity .6s, transform .6s cubic-bezier(.2,.9,.2,1); }
+  .ch-msg.on { opacity: 1; transform: none; }
+  .ch-msg p { margin: 0; font-size: 34px; line-height: 1.15; color: #f0f6fc; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
+  .ch-msg p em { font-style: normal; color: #79c0ff; }
+  .ch-msg small { display: block; margin-top: 14px; font: 500 15px/1.4 var(--mono); color: #9198a1; }
 
   /* --- compiler normalization --- */
   .nz { --lg: #79c0ff; }
@@ -8197,95 +8206,65 @@
     });
   }
 
-  // Supply chain hardening: the compiler threat detection spec as concentric layers around the lock file
+  // Supply chain hardening: six families of the compiler's static checks (CTR rules) as rings around the lock file; a workflow that fails one is never compiled into a lock
   {
     resetIndex();
-    const CX = 975,
-      CY = 650,
-      CORE = 92;
-    // outermost layer first: attacks pierce until the layer whose rules catch them
-    const layers = [
-      ["Trigger admission", "fork PRs · PR target · bot sync", "CTR-008 · 027 · 034", "#aff5b4"],
-      ["Expression safety", "untrusted ${{ }} → env vars", "CTR-006 · 010 · 026", "#7ee787"],
-      ["Pinned supply chain", "SHA pins · manifest drift", "CTR-002 · 016 · 018", "#56d364"],
-      ["Package & arg hygiene", "install scripts · arg injection", "CTR-013 · 014 · 022", "#46c45a"],
-      ["Least privilege", "read-only token · safe outputs", "CTR-001 · 005 · 015", "#3fb950"],
-      ["Secret & content scans", "secret sinks · markdown · imports", "CTR-007 · 017 · 020", "#2ea043"],
-    ].map(([title, sub, ids, c], i) => ({ title, sub, ids, c, r: 330 - i * 40, flash: 0, n: 0, rot: Math.random() * 6 }));
-    const attacks = [
-      [0, "fork PR pwn request"],
-      [0, "pull_request_target + secrets"],
-      [0, "spoofed bot sync"],
-      [1, "${{ github.event.issue.title }}"],
-      [1, "timeout-minutes: ${{ … }}"],
-      [1, "multiline expression"],
-      [2, "tag moved: @v4"],
-      [2, "unpinned action"],
-      [2, "new secret vs manifest"],
-      [3, "npm postinstall"],
-      [3, "--upload-pack=evil"],
-      [3, "-rf as package name"],
-      [4, "contents: write"],
-      [4, "direct push to main"],
-      [4, "labels: *"],
-      [5, "echo ${{ secrets.TOKEN }}"],
-      [5, "hidden prompt in markdown"],
-      [5, "conditional import swap"],
-    ];
-    const rows = layers.map((l, i) => h("div", { class: "ch-row", "--c": l.c, "--i": i }, h("i", {}, String(i + 1).padStart(2, "0")), h("b", {}, l.title), h("em", {}, "0"), h("span", {}, l.sub, h("br"), l.ids)));
-    const line = (...parts) =>
-      h(
-        "span",
-        { class: parts[0] === "g" ? "ch-g" : "" },
-        parts.filter(p => p !== "g").map(([cls, t]) => (cls ? h("span", { class: cls, style: { display: "inline" } }, t) : t))
-      );
+    const CX = 770,
+      CY = 670,
+      CORE = 80,
+      X0 = 372,
+      LAST = 4;
+    // outermost ring first; `at` is the step that lights it
+    const gates = [
+      ["Trigger admission", "fork PRs · pull_request_target · bot sync", "CTR-008 · CTR-027 · CTR-034"],
+      ["Expression safety", "untrusted ${{ }} kept out of shell text", "CTR-006 · CTR-010 · CTR-026"],
+      ["Pinned actions", "tags resolved to SHAs · manifest drift", "CTR-002 · CTR-016 · CTR-018"],
+      ["Packages & arguments", "install scripts · flag-like names · git args", "CTR-013 · CTR-014 · CTR-022"],
+      ["Least privilege", "no write token · writes go through safe outputs", "CTR-001 · CTR-005 · CTR-015"],
+      ["Secret & content scans", "secret placement · hidden markdown · imports", "CTR-007 · CTR-017 · CTR-020"],
+    ].map(([title, sub, ids], i) => ({ title, sub, ids, i, at: 1 + (i >> 1), r: 310 - i * 40, flash: 0, bad: 0, rot: i * 1.3, hit: "" }));
+    const glyph = i => {
+      const g = h("span", { class: "ch-glyph" });
+      g.innerHTML =
+        `<svg viewBox="0 0 40 40" aria-hidden="true">` +
+        gates.map((_, j) => `<circle cx="20" cy="20" r="${19 - j * 3}" fill="none" stroke="${j === i ? "#79c0ff" : "#3d444d"}" stroke-width="${j === i ? 2.6 : 1.4}"/>`).join("") +
+        `<circle cx="20" cy="20" r="2" fill="#9198a1"/></svg>`;
+      return g;
+    };
+    const rows = gates.map(g => h("div", { class: "ch-row" }, glyph(g.i), h("b", {}, g.title), h("code", {}, g.ids), h("span", { class: "ch-sub" }, g.sub)));
+    const msg = h(
+      "div",
+      { class: "ch-msg" },
+      h("p", {}, "Fail any gate and the compiler ", h("em", {}, "writes no lock"), ": the unsafe version never runs."),
+      h("small", {}, "strict mode, the default · rules from the compiler threat detection spec · ↓ below: the compiler and the linter on one workflow")
+    );
     const md = h(
       "div",
-      { class: "ch-file", "--c": "#9198a1", "--i": 0, style: { top: "296px" } },
-      h("div", { class: "cm-tab" }, "triage.md", h("span", { class: "sv" }, "AUTHORED")),
-      h(
-        "pre",
-        {},
-        line([null, "---"]),
-        line(["ch-k", "on"], [null, ":"]),
-        line(["ch-k", "  issues"], [null, ": "], ["ch-v", "{ types: [opened] }"]),
-        line(["ch-k", "permissions"], [null, ": "], ["ch-v", "read-all"]),
-        line(["ch-k", "strict"], [null, ": "], ["ch-v", "true"]),
-        line(["ch-k", "safe-outputs"], [null, ":"]),
-        line(["ch-k", "  add-labels"], [null, ": "], ["ch-v", "{ allowed: [bug] }"]),
-        line([null, "---"]),
-        line(["ch-p", "Triage issue #${{ github.event.issue.number }}"]),
-        line(["ch-p", "and label it."])
-      )
+      { class: "ch-md" },
+      h("div", { class: "cm-tab" }, "workflow.md", h("span", { class: "sv" }, "AUTHORED")),
+      h("pre", {}, "---\n", h("b", {}, "on"), ": …\n", h("b", {}, "permissions"), ": …\n", h("b", {}, "tools"), ": …\n", h("b", {}, "safe-outputs"), ": …\n---\nPrompt in Markdown")
     );
-    const cmd = h("div", { class: "ch-cmd", style: { top: "640px" } }, h("b", {}, "$"), "gh aw compile --strict", h("b", {}, "↓"));
-    const lock = h(
+    const cmd = h("div", { class: "ch-cmd" }, h("b", {}, "$"), " gh aw compile");
+    const lint = h(
       "div",
-      { class: "ch-file", "--c": "#3fb950", "--i": 1, style: { top: "684px" } },
-      h("div", { class: "cm-tab" }, "triage.lock.yml", h("span", { class: "sv" }, "HARDENED")),
-      h(
-        "pre",
-        {},
-        line("g", ["ch-k", "uses"], [null, ": "], ["ch-v", "actions/checkout@de0fac2"], ["ch-c", " # v6"]),
-        line("g", ["ch-k", "permissions"], [null, ": "], ["ch-v", "{ issues: read }"]),
-        line("g", ["ch-k", "env"], [null, ": "], ["ch-v", "{ ISSUE_NUMBER: ${{ … }} }"]),
-        line("g", ["ch-k", "persist-credentials"], [null, ": "], ["ch-v", "false"]),
-        line("g", ["ch-k", "needs"], [null, ": "], ["ch-v", "[agent, detection]"]),
-        line("g", ["ch-k", "timeout-minutes"], [null, ": "], ["ch-v", "20"])
-      )
+      { class: "ch-lint" },
+      h("b", {}, "+ built-in AW lint"),
+      " checks the Actions and AW syntax trees; a lint error fails the compile",
+      h("span", {}, "gh aw lint runs it on its own"),
+      h("span", {}, "opt-in: --actionlint --zizmor --poutine")
     );
     const cv = h("canvas", { class: "ch-cv", width: 1920, height: 1080 });
     const ctx = cv.getContext("2d");
-    let shots = [],
-      bits = [],
-      pops = [],
-      flow = [],
+    let step = 0,
       last = 0,
       spawn = 0,
-      total = 0,
-      deck = [];
-    // Canvas shadows re-blur their whole bounds on every draw (each ring is ~700px square), which saturated the
-    // main thread. Static glows are baked once into sprites; the rotating rings get faint wider strokes instead.
+      sent = 0,
+      written = 0,
+      files = [],
+      pops = [],
+      sprites;
+    // Canvas shadows re-blur their whole bounds on every draw (each ring is ~600px square), which saturated the
+    // main thread. Every glow is baked once into a sprite; the rotating rings get faint wider strokes instead.
     const bake = (w, hh, paint) => {
       const c = document.createElement("canvas");
       c.width = w;
@@ -8293,99 +8272,97 @@
       paint(c.getContext("2d"));
       return c;
     };
-    const flowDots = {};
-    const flowDot = col =>
-      (flowDots[col] ||= bake(48, 48, g => {
-        g.fillStyle = col;
-        g.shadowColor = col + "55";
-        g.shadowBlur = 10;
-        g.fillRect(20, 20, 8, 8);
-      }));
-    const SHOT = 34; // dot radius plus the reach of its blur
-    let shotSprite;
-    const shotDot = () =>
-      (shotSprite ||= bake(SHOT * 2 + 40, SHOT * 2, g => {
-        g.fillStyle = "#ff7b72";
-        g.shadowColor = "#f8514955";
-        g.shadowBlur = 16;
+    const TW = 44,
+      CS = 150,
+      CORE_STEPS = 7;
+    const doc = (fill, glow) =>
+      bake(TW, TW, g => {
+        g.fillStyle = fill;
+        g.shadowColor = glow;
+        g.shadowBlur = 12;
         g.beginPath();
-        g.arc(SHOT, SHOT, 7, 0, 7);
+        g.moveTo(13, 9);
+        g.lineTo(26, 9);
+        g.lineTo(32, 15);
+        g.lineTo(32, 35);
+        g.lineTo(13, 35);
+        g.closePath();
         g.fill();
-        g.strokeStyle = "#f8514966";
-        g.lineWidth = 2;
-        g.beginPath();
-        g.moveTo(SHOT, SHOT);
-        g.lineTo(SHOT + 40, SHOT);
-        g.stroke();
-      }));
-    // the core's glow pulses its blur from 18 to 36: one baked sprite per step (2.6px apart)
-    const CS = 160,
-      CORE_STEPS = 7,
-      cores = [];
-    const coreSprite = pulse => {
-      const k = Math.round(pulse * CORE_STEPS);
-      return (cores[k] ||= bake(CS * 2, CS * 2, g => {
+        g.shadowBlur = 0;
+        g.fillStyle = "#0d1117";
+        g.fillRect(16, 20, 12, 2);
+        g.fillRect(16, 25, 12, 2);
+        g.fillRect(16, 30, 8, 2);
+      });
+    // the core's glow pulses its blur from 18 to 36: one baked sprite per step
+    const core = k =>
+      bake(CS * 2, CS * 2, g => {
         const gr = g.createRadialGradient(CS, CS, 10, CS, CS, CORE + 40);
-        gr.addColorStop(0, "#3fb95055");
-        gr.addColorStop(0.7, "#3fb95018");
-        gr.addColorStop(1, "#3fb95000");
+        gr.addColorStop(0, "#4493f855");
+        gr.addColorStop(0.7, "#4493f818");
+        gr.addColorStop(1, "#4493f800");
         g.fillStyle = gr;
         g.beginPath();
         g.arc(CS, CS, CORE + 40, 0, 7);
         g.fill();
         g.fillStyle = "#0d1117";
-        g.strokeStyle = "#3fb950";
+        g.strokeStyle = "#4493f8";
         g.lineWidth = 3;
-        g.shadowColor = "#3fb95055";
+        g.shadowColor = "#4493f855";
         g.shadowBlur = 18 + (k / CORE_STEPS) * 18;
         g.beginPath();
         g.arc(CS, CS, CORE, 0, 7);
         g.fill();
         g.stroke();
-      }));
+      });
+    const bakeAll = () => ({ ok: doc("#79c0ff", "#4493f8aa"), no: doc("#ffa657", "#db6d28aa"), core: Array.from({ length: CORE_STEPS + 1 }, (_, k) => core(k)) });
+    const show = () => {
+      gates.forEach((g, i) => (step >= g.at ? rows[i].classList.add("on") : rows[i].classList.remove("on")));
+      step >= LAST ? msg.classList.add("on") : msg.classList.remove("on");
+    };
+    const mark = (g, cls) => {
+      if (g.hit === cls) return;
+      if (g.hit) rows[g.i].classList.remove(g.hit);
+      if (cls) rows[g.i].classList.add(cls);
+      g.hit = cls;
+    };
+    const reset = s => {
+      step = s;
+      last = spawn = sent = written = 0;
+      files = [];
+      pops = [];
+      gates.forEach(g => {
+        g.flash = g.bad = 0;
+        mark(g, "");
+      });
+      show();
     };
     const draw = t => {
+      sprites ||= bakeAll();
       ctx.clearRect(0, 0, 1920, 1080);
-      // compile path: triage.md → core → triage.lock.yml
+      // the compile path: workflow.md → every ring → the core
       ctx.setLineDash([4, 10]);
       ctx.lineWidth = 2;
-      ctx.strokeStyle = "#ffffff22";
+      ctx.strokeStyle = step >= LAST ? "#79c0ff55" : "#ffffff22";
       ctx.beginPath();
-      ctx.moveTo(630, 470);
-      ctx.quadraticCurveTo(800, 470, CX - CORE, CY - 20);
-      ctx.moveTo(CX - CORE, CY + 20);
-      ctx.quadraticCurveTo(800, 830, 630, 830);
+      ctx.moveTo(X0, CY);
+      ctx.lineTo(CX - CORE, CY);
       ctx.stroke();
-      ctx.setLineDash([]);
-      for (const f of flow) {
-        const p = f.p,
-          q = 1 - p;
-        let x, y, col;
-        if (f.out) {
-          x = q * q * (CX - CORE) + 2 * q * p * 800 + p * p * 630;
-          y = q * q * (CY + 20) + 2 * q * p * 830 + p * p * 830;
-          col = "#3fb950";
-        } else {
-          x = q * q * 630 + 2 * q * p * 800 + p * p * (CX - CORE);
-          y = q * q * 470 + 2 * q * p * 470 + p * p * (CY - 20);
-          col = "#9198a1";
-        }
-        ctx.drawImage(flowDot(col), x - 24, y - 24);
-      }
-      // layers: rotating dashed shells that flare when they catch something
-      layers.forEach((l, i) => {
-        const alpha = 0.28 + l.flash * 0.72,
-          width = 3 + l.flash * 4,
-          sigma = (8 + l.flash * 30) / 2,
+      // gates: rotating dashed rings; a lit ring is brighter and flares when a file passes it
+      gates.forEach((g, i) => {
+        const lit = step >= g.at,
+          alpha = (lit ? 0.5 : 0.12) + g.flash * 0.5,
+          width = (lit ? 3 : 2) + g.flash * 3,
+          sigma = (8 + g.flash * 24) / 2,
           halo = [width + sigma * 1.5, width + sigma * 3.5];
         ctx.save();
         ctx.translate(CX, CY);
-        ctx.rotate(l.rot + t * 0.00012 * (i % 2 ? -1 : 1) * (1 + i * 0.25));
-        ctx.strokeStyle = l.c;
-        ctx.setLineDash([l.r * 0.42, 14 + i * 3]);
+        ctx.rotate(g.rot + t * 0.00012 * (i % 2 ? -1 : 1) * (1 + i * 0.25));
+        ctx.strokeStyle = lit ? "#79c0ff" : "#9198a1";
+        ctx.setLineDash([g.r * 0.42, 14 + i * 3]);
         ctx.beginPath();
-        ctx.arc(0, 0, l.r, 0, Math.PI * 2);
-        // glow: the line's ink at the old shadow's 1/3 alpha, spread over two wider strokes like a blur
+        ctx.arc(0, 0, g.r, 0, Math.PI * 2);
+        // glow: the line's ink at a third of its alpha, spread over two wider strokes like a blur
         ctx.globalAlpha = (alpha * width) / 3 / (halo[0] + halo[1]);
         for (const w of halo) {
           ctx.lineWidth = w;
@@ -8395,160 +8372,134 @@
         ctx.lineWidth = width;
         ctx.stroke();
         ctx.restore();
-        const a = -Math.PI / 2 - 0.62;
-        const bx = CX + Math.cos(a) * l.r,
-          by = CY + Math.sin(a) * l.r;
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = "#0d1117";
-        ctx.beginPath();
-        ctx.arc(bx, by, 15, 0, 7);
-        ctx.fill();
-        ctx.strokeStyle = l.c;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        ctx.fillStyle = l.c;
-        ctx.font = `700 14px ${font("mono")}`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(String(i + 1), bx, by + 1);
       });
       ctx.setLineDash([]);
-      // core: the hardened lock file
-      const pulse = 0.5 + 0.5 * Math.sin(t / 420);
-      ctx.drawImage(coreSprite(pulse), CX - CS, CY - CS);
+      ctx.globalAlpha = 1;
+      // core: the lock file, written only once every gate passes
+      const pulse = 0.5 + 0.5 * Math.sin(t / 420),
+        on = step >= LAST && written > 0;
+      ctx.globalAlpha = on ? 1 : 0.35;
+      ctx.drawImage(sprites.core[Math.round(pulse * CORE_STEPS)], CX - CS, CY - CS);
+      ctx.globalAlpha = 1;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillStyle = "#3fb950";
-      ctx.font = `600 15px ${font("mono")}`;
-      ctx.fillText(".lock.yml", CX, CY - 34);
-      ctx.fillStyle = "#f0f6fc";
-      ctx.font = `800 46px ${font("display")}`;
-      ctx.fillText(String(total), CX, CY + 4);
-      ctx.fillStyle = "#9198a1";
+      ctx.fillStyle = on ? "#79c0ff" : "#9198a1";
+      ctx.font = `700 19px ${font("mono")}`;
+      ctx.fillText(".lock.yml", CX, CY - 10);
       ctx.font = `600 13px ${font("mono")}`;
-      ctx.fillText("BLOCKED", CX, CY + 40);
-      // incoming attacks
-      ctx.textBaseline = "middle";
-      for (const s of shots) {
-        const x = CX + Math.cos(s.a) * s.d,
-          y = CY + Math.sin(s.a) * s.d;
-        ctx.globalAlpha = Math.min(1, (s.d0 - s.d) / 50 + 0.15);
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(s.a);
-        ctx.drawImage(shotDot(), -SHOT, -SHOT);
-        ctx.restore();
-        ctx.fillStyle = "#ff7b72";
-        ctx.font = `500 17px ${font("mono")}`;
-        const right = Math.cos(s.a) >= 0;
-        ctx.textAlign = right ? "left" : "right";
-        ctx.fillText(s.label, x + (right ? 16 : -16), y - 16);
+      ctx.fillText(on ? "WRITTEN ✓" : "NOT WRITTEN", CX, CY + 18);
+      // files on their way in; a refused one turns orange and falls out of the path
+      for (const f of files) {
+        ctx.globalAlpha = f.out ? Math.max(0, 1 - f.fall / 120) : 1;
+        ctx.drawImage(f.out ? sprites.no : sprites.ok, f.x - TW / 2, CY - TW / 2 + f.fall);
       }
       ctx.globalAlpha = 1;
-      for (const b of bits) {
-        ctx.globalAlpha = Math.max(0, b.life);
-        ctx.fillStyle = b.c;
-        ctx.fillRect(b.x - 2, b.y - 2, 4, 4);
-      }
-      ctx.textAlign = "center";
-      ctx.font = `700 16px ${font("mono")}`;
       for (const p of pops) {
         ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 2));
-        ctx.fillStyle = p.c;
+        ctx.fillStyle = p.no ? "#ffa657" : "#79c0ff";
+        ctx.font = p.no ? `700 16px ${font("mono")}` : `700 18px ${font("mono")}`;
+        if (p.no) {
+          const w = ctx.measureText(p.text).width + 16;
+          // keep the refusal clear of the workflow.md card
+          p.x = Math.max(p.x, X0 + 24 + w / 2);
+          ctx.save();
+          ctx.globalAlpha *= 0.85;
+          ctx.fillStyle = "#0d1117";
+          ctx.fillRect(p.x - w / 2, p.y - 13, w, 26);
+          ctx.restore();
+          ctx.fillStyle = "#ffa657";
+        }
         ctx.fillText(p.text, p.x, p.y);
       }
       ctx.globalAlpha = 1;
     };
     slides.push({
+      id: "supply-chain-hardening",
       group: "security",
       key: "supply-chain",
       notes:
-        "What: The compiler's static checks as layers around a workflow: trigger admission for forks and bots, untrusted ${{ }} expressions moved into environment variables, actions pinned to commit SHAs, package hygiene, least privilege, and scans for secrets and hidden instructions. The attacks are simulated and the SHA is shortened for illustration.\nWhy: Problems in the authored file are rejected before anything runs; the runtime sandbox is a separate layer.\nWhen: These always run at compile time; strict mode turns warnings into errors, and actionlint, zizmor or poutine add extra scanning.",
-      enter() {
-        shots = [];
-        bits = [];
-        pops = [];
-        flow = [];
-        deck = [];
-        last = spawn = total = 0;
-        layers.forEach((l, i) => {
-          l.flash = 0;
-          l.n = 0;
-          rows[i].querySelector("em").textContent = "0";
-          rows[i].classList.remove("hit");
-        });
+        "What: Before a workflow can run, gh aw compile checks the authored file. The six rings group real rules from the compiler threat detection spec: trigger admission, expression safety, pinned actions, package and argument hygiene, least privilege, and secret and content scans; each row names example rule IDs, and the grouping into six is ours. The compile also runs the built-in AW linter over the Actions and AW syntax trees and fails on lint errors; gh aw lint runs the same checks without compiling. The moving files are a schematic, not measured runs.\nWhy: A file that fails a gate is never compiled into a lock file, so the unsafe version never runs; some gates instead write a guard or a rewrite into the lock.\nWhen: Every compile. Strict mode is the default and turns warnings into errors; --no-lint skips the built-in lint, and --actionlint, --zizmor and --poutine add extra scanners.",
+      enter(dir) {
+        reset(dir < 0 ? LAST : 0);
+      },
+      steps: () => [step, LAST],
+      onNext() {
+        if (step >= LAST) return false;
+        step++;
+        for (const g of gates) if (g.at === step) g.flash = 1;
+        show();
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        reset(step - 1);
+        return true;
       },
       tick(t) {
         const dt = last ? Math.min(50, t - last) : 16;
         last = t;
-        if (t - spawn > 520) {
+        if (step >= LAST && t - spawn > 760) {
           spawn = t;
-          if (!deck.length) deck = attacks.map((_, i) => i).sort(() => Math.random() - 0.5);
-          const [k, label] = attacks[deck.pop()];
-          // stay clear of the file cards on the left
-          const a = -Math.PI * 0.62 + Math.random() * Math.PI * 1.24;
-          // start off-screen-ish, but below the heading and above the slide chrome
-          const sn = Math.sin(a),
-            d0 = Math.min(600, sn < 0 ? (CY - 300) / -sn : (1030 - CY) / Math.max(0.01, sn));
-          shots.push({ a, d: d0, d0, k, label, v: 0.24 + Math.random() * 0.08 });
-          if (Math.random() < 0.8) flow.push({ p: 0, out: false });
+          // every third file breaks one gate, taking each gate in turn
+          const k = sent % 3 === 2 ? ((sent / 3) | 0) % gates.length : -1;
+          files.push({ x: X0, k, next: 0, out: false, fall: 0 });
+          sent++;
         }
-        for (const s of shots) {
-          s.d -= dt * s.v;
-          const l = layers[s.k];
-          if (s.d <= l.r) {
-            s.dead = true;
-            l.flash = 1;
-            l.n++;
-            total++;
-            const row = rows[s.k];
-            row.querySelector("em").textContent = String(l.n);
-            row.classList.add("hit");
-            clearTimeout(row._t);
-            row._t = setTimeout(() => row.classList.remove("hit"), 260);
-            const x = CX + Math.cos(s.a) * l.r,
-              y = CY + Math.sin(s.a) * l.r;
-            for (let j = 0; j < 16; j++) {
-              const ang = s.a + (Math.random() - 0.5) * 2.4,
-                sp = 0.08 + Math.random() * 0.25;
-              bits.push({ x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, life: 1, c: j % 3 ? l.c : "#ff7b72" });
+        for (const f of files) {
+          if (f.out) {
+            f.fall += dt * 0.12;
+            continue;
+          }
+          f.x += dt * 0.3;
+          const g = gates[f.next];
+          if (g && f.x >= CX - g.r) {
+            if (g.i === f.k) {
+              f.out = true;
+              g.bad = 1;
+              pops.push({ x: CX - g.r, y: CY + 52, text: `✕ ${g.title}`, no: true, life: 1.4 });
+            } else {
+              g.flash = 1;
+              pops.push({ x: CX - g.r, y: CY - 30, text: "✓", no: false, life: 0.7 });
+              f.next++;
             }
-            pops.push({ x: x + Math.cos(s.a) * 34, y: y + Math.sin(s.a) * 34, text: l.ids.split(" · ")[0] + " ✓", c: l.c, life: 1 });
+          } else if (!g && f.x >= CX - CORE) {
+            f.done = true;
+            written++;
           }
         }
-        shots = shots.filter(s => !s.dead);
-        for (const b of bits) {
-          b.x += b.vx * dt;
-          b.y += b.vy * dt;
-          b.life -= dt / 700;
-        }
-        bits = bits.filter(b => b.life > 0);
+        files = files.filter(f => !f.done && f.fall < 120);
         for (const p of pops) {
-          p.y -= dt * 0.03;
+          p.y -= dt * (p.no ? 0.01 : 0.03);
           p.life -= dt / 1300;
         }
         pops = pops.filter(p => p.life > 0);
-        for (const f of flow) {
-          f.p += dt / 1100;
-          if (f.p >= 1 && !f.out) {
-            f.out = true;
-            f.p = 0;
-          }
+        for (const g of gates) {
+          g.flash = Math.max(0, g.flash - dt / 600);
+          g.bad = Math.max(0, g.bad - dt / 900);
+          mark(g, g.bad > 0.3 ? "no" : g.flash > 0.4 ? "hit" : "");
         }
-        flow = flow.filter(f => !(f.out && f.p >= 1));
-        for (const l of layers) l.flash = Math.max(0, l.flash - dt / 600);
         draw(t);
+      },
+      still() {
+        reset(LAST);
+        written = 1;
+        draw(2000);
       },
       el: h(
         "section",
         { class: "slide ch-slide" },
         cv,
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Compiler threat detection spec"), h("h2", {}, letters("Supply chain "), letters("hardening", "l-grad"))),
+        h(
+          "div",
+          { class: "slide-head" },
+          h("div", { class: "kicker" }, "Compile time · before any run"),
+          h("h2", {}, letters("Six static gates stand between "), h("br"), letters("Markdown and "), letters("a runnable lock", "l-grad"))
+        ),
         md,
         cmd,
-        lock,
+        lint,
         h("div", { class: "ch-legend" }, rows),
-        h("div", { class: "ch-scan" }, "+ --validate · actionlint · zizmor · poutine")
+        msg
       ),
     });
   }
