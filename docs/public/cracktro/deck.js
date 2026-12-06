@@ -3542,46 +3542,56 @@
   @keyframes xp-stamp { from { transform: scale(1.8) rotate(-6deg); opacity: 0; } }
   .xp-why { position: absolute; left: 30px; bottom: 34px; width: 640px; font: 500 18px/1.3 var(--sans); color: #9198a1; }
 
-  /* --- the grader catalog (gcat-) --- */
-  /* one purple accent; research vs engineering-native also differ by glyph and label, never colour alone */
-  .gcat { --lg: #d2a8ff; --r: #d2a8ff; --n: #9198a1; }
+  /* --- the grader catalog (gcat-): a recorded agent session graded by a unit chart of built-in graders --- */
+  /* one accent (blue) on neutral greys; defaults carry a white ring as the non-colour cue */
+  .gcat { --lg: #79c0ff; --r: #79c0ff; --n: #9198a1; }
   .gcat .slide-head { top: 60px; }
-  .gcat .slide-head h2 { font-size: 84px; }
-  .gcat-say { position: absolute; left: 110px; top: 206px; width: 1700px; margin: 0; font: 500 26px/1.25 var(--sans); color: #d1d7e0; }
+  .gcat .slide-head h2 { font-size: 78px; }
+  .gcat-say { position: absolute; left: 110px; top: 196px; width: 1700px; margin: 0; font: 500 28px/1.3 var(--sans); color: #d1d7e0; }
   .gcat-say b { color: #f0f6fc; }
-  .gcat-lens { position: absolute; right: 110px; top: 92px; display: flex; gap: 10px; }
-  .gcat-lens button, .gcat-x { font: 600 17px/1 var(--mono); color: #d1d7e0; background: #161b22; border: 1px solid #3d444d; border-radius: 99px; padding: 10px 16px; cursor: pointer; }
-  .gcat-lens button[aria-pressed="true"] { color: #0d1117; background: var(--r); border-color: var(--r); }
-  .gcat-lens button:focus-visible, .gcat-c:focus-visible, .gcat-x:focus-visible { outline: 3px solid #f0f6fc; outline-offset: 2px; }
-  .gcat-key { position: absolute; right: 110px; top: 152px; display: flex; gap: 18px; font: 500 16px/1 var(--mono); color: #9198a1; }
-  .gcat-key i { font: 700 20px/1 var(--sans); font-style: normal; color: var(--r); margin-right: 6px; }
-  .gcat-key span:nth-child(n + 4) i { color: var(--n); }
-  .gcat-grid { position: absolute; left: 110px; top: 268px; width: 1700px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 18px; }
-  .gcat-col { opacity: 0; }
-  .active .gcat-col { animation: rise .7s cubic-bezier(.2,.9,.2,1) both; animation-delay: calc(.25s + var(--i) * .09s); }
-  .gcat-col h3 { margin: 0 0 10px; padding-bottom: 8px; border-bottom: 2px solid #3d444d; font: 700 19px/1.15 var(--sans); color: #f0f6fc; min-height: 44px; }
-  .gcat-col h3 small { display: block; margin-top: 4px; font: 500 14px/1 var(--mono); color: #9198a1; letter-spacing: .04em; }
-  .gcat-c { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin: 0 0 6px; padding: 7px 10px; box-sizing: border-box; text-align: left; border-radius: 9px; background: #161b22d8; border: 1px solid #3d444d;
-    font: 600 18px/1.15 var(--sans); color: #e6edf3; cursor: pointer; transition: opacity .35s, border-color .35s, background .35s; }
-  .gcat-c > i { flex: none; width: 18px; font: 700 20px/1 var(--sans); font-style: normal; color: var(--r); text-align: center; }
-  .gcat-c.related > i, .gcat-c.native > i { color: var(--n); }
-  .gcat-c > span { flex: 1; }
-  .gcat-c > b { flex: none; font: 700 12px/1.4 var(--mono); letter-spacing: .06em; color: #0d1117; background: #d1d7e0; border-radius: 4px; padding: 0 5px; }
-  .gcat-c:hover { border-color: var(--r); }
-  /* lenses dim what they do not select; the selected chips keep a solid border */
-  .gcat[data-lens] .gcat-c { opacity: .3; }
-  .gcat[data-lens="def"] .gcat-c.def, .gcat[data-lens="res"] .gcat-c.res, .gcat[data-lens="rel"] .gcat-c.related, .gcat[data-lens="nat"] .gcat-c.native { opacity: 1; border-color: #f0f6fc; background: #21262d; }
-  .gcat-foot { position: absolute; left: 110px; right: 110px; bottom: 118px; margin: 0; font: 500 18px/1.3 var(--mono); color: #9198a1; }
+  .gcat-chart { position: absolute; left: 110px; top: 290px; width: 1700px; height: 620px; }
+  .gcat-strip { position: absolute; left: 0; top: 30px; width: 1700px; height: 56px; border-bottom: 2px solid #3d444d; }
+  .gcat-strip i { position: absolute; bottom: 0; width: 7px; height: 26px; border-radius: 2px 2px 0 0; background: #656c76; transform-origin: bottom; animation: gcat-tick .5s calc(var(--i) * 6ms) both; }
+  .gcat-strip i.k-request { height: 44px; background: #9198a1; }
+  .gcat-strip i.k-tool { height: 34px; }
+  .gcat-strip i.k-retry, .gcat-strip i.k-compaction { height: 50px; background: #d1d7e0; }
+  .gcat-strip i.k-output { height: 56px; background: #f0f6fc; }
+  @keyframes gcat-tick { from { transform: scaleY(0); } }
+  .gcat-sl { position: absolute; left: 0; top: -30px; font: 600 18px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #9198a1; }
+  .gcat-u { position: absolute; left: 0; top: 0; width: 44px; height: 44px; padding: 0; border-radius: 7px; cursor: pointer;
+    background: #21262d; border: 2px solid #3d444d;
+    transition: transform .9s cubic-bezier(.2,.9,.2,1) calc(var(--d) * 9ms), background .45s, border-color .45s, opacity .45s, box-shadow .45s; }
+  .gcat-u:hover { border-color: #f0f6fc; }
+  .gcat-u:focus-visible, .gcat-x:focus-visible { outline: 3px solid #f0f6fc; outline-offset: 2px; }
+  .gcat:not([data-step="0"]) .gcat-u { background: #1f6feb66; border-color: #4493f8; }
+  .gcat[data-step="2"] .gcat-u { background: #79c0ff; border-color: #cae8ff; box-shadow: 0 0 18px 2px #79c0ff66; }
+  .gcat[data-step="3"] .gcat-u:not(.def) { opacity: .22; }
+  .gcat[data-step="3"] .gcat-u.def, .gcat[data-step="4"] .gcat-u.def { box-shadow: 0 0 0 3px #0d1117, 0 0 0 6px #f0f6fc; }
+  .gcat-base { position: absolute; left: 0; width: 1700px; height: 2px; background: #3d444d; opacity: 0; transition: opacity .5s .5s; }
+  .gcat-lab { position: absolute; display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: baseline; opacity: 0; transform: translateY(10px);
+    transition: opacity .5s calc(.55s + var(--i) * .08s), transform .5s calc(.55s + var(--i) * .08s); }
+  .gcat-lab b { font: 700 36px/1 var(--sans); color: #f0f6fc; }
+  .gcat-lab span { font: 600 17px/1.15 var(--sans); white-space: nowrap; color: #f0f6fc; }
+  .gcat-lab small { grid-column: 1 / -1; margin-top: 6px; font: 500 15px/1.3 var(--mono); color: #9198a1; }
+  .gcat:not([data-step="0"]) .gcat-base, .gcat:not([data-step="0"]) .gcat-lab { opacity: 1; transform: none; }
+  .gcat[data-step="3"] .gcat-lab b { color: #9198a1; }
+  .gcat-call { position: absolute; box-sizing: border-box; padding: 16px 22px; border-radius: 12px; background: #0d1117; border: 2px solid var(--r); opacity: 0; transform: translateY(8px); transition: opacity .45s .3s, transform .45s .3s; pointer-events: none; }
+  .gcat-call b { display: block; font: 700 44px/1.05 var(--sans); color: var(--r); }
+  .gcat-call span { display: block; margin-top: 6px; font: 500 21px/1.3 var(--sans); color: #d1d7e0; }
+  .gcat-call.def { border-color: #f0f6fc; }
+  .gcat-call.def b { font-size: 32px; color: #f0f6fc; }
+  .gcat[data-step="2"] .gcat-call.peak, .gcat[data-step="3"] .gcat-call.def { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { .gcat-u, .gcat-lab, .gcat-base, .gcat-call { transition: none; } .gcat-strip i { animation: none; } }
+  .gcat-foot { position: absolute; left: 110px; right: 110px; bottom: 96px; margin: 0; font: 500 18px/1.3 var(--mono); color: #9198a1; }
   .gcat-foot b, .gcat-foot code { color: #f0f6fc; font-weight: 600; }
-  /* the expanded grader: a large card over the grid */
   .gcat-d { position: absolute; z-index: 5; left: 160px; top: 250px; width: 1600px; max-height: 700px; box-sizing: border-box; padding: 34px 44px; border-radius: 22px; background: #0d1117; border: 2px solid var(--r);
     box-shadow: 0 40px 120px -30px #000; display: none; overflow: hidden; }
   .gcat-d.on { display: block; animation: gcat-pop .35s cubic-bezier(.2,.9,.2,1); }
   @keyframes gcat-pop { from { transform: translateY(18px) scale(.985); } }
   .gcat-d header { display: flex; align-items: baseline; gap: 20px; flex-wrap: wrap; }
   .gcat-d h3 { margin: 0; font: 700 48px/1.05 var(--sans); color: #f0f6fc; }
-  .gcat-d code { font: 500 22px/1 var(--mono); color: #d2a8ff; }
-  .gcat-x { margin-left: auto; }
+  .gcat-d code { font: 500 22px/1 var(--mono); color: var(--r); }
+  .gcat-x { margin-left: auto; font: 600 17px/1 var(--mono); color: #d1d7e0; background: #161b22; border: 1px solid #3d444d; border-radius: 99px; padding: 10px 16px; cursor: pointer; }
   .gcat-tags { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 18px; }
   .gcat-tags span { font: 600 16px/1 var(--mono); padding: 7px 11px; border-radius: 8px; border: 1px solid #3d444d; color: #d1d7e0; }
   .gcat-tags span.p { color: #0d1117; background: var(--r); border-color: var(--r); }
@@ -3591,7 +3601,7 @@
   .gcat-d dd { margin: 0; font: 500 23px/1.32 var(--sans); color: #e6edf3; }
   .gcat-d dd code { font-size: 20px; color: #f0f6fc; }
   .gcat-d dd cite { display: block; font-style: italic; color: #f0f6fc; }
-  .gcat-d dd small { display: block; margin-top: 4px; font: 500 18px/1.3 var(--mono); color: #d2a8ff; }
+  .gcat-d dd small { display: block; margin-top: 4px; font: 500 18px/1.3 var(--mono); color: var(--r); }
   .gcat-d dd em { display: block; margin-top: 6px; font-style: normal; color: #d1d7e0; }
   .gcat-y { margin: 0; padding: 12px 18px; border-radius: 10px; background: #161b22; border: 1px solid #3d444d; font: 500 19px/1.35 var(--mono); color: #f0f6fc; white-space: pre; }
 
@@ -18830,9 +18840,9 @@
     });
   }
 
-  // The Grader Catalog: every built-in grader in actions/setup/js/builtin_graders.json, grouped by what it measures, each expandable to its unit, formula, Unified Agent Session evidence and research provenance (from docs/src/content/docs/experimental/grader-catalog.md and grader-registry-inventory.md)
+  // The Grader Catalog: grading agent sessions. A schematic recorded session above a unit chart of every built-in grader in actions/setup/js/builtin_graders.json, one cell each, sorted by the question it asks of the session (cost, tools, recovery, policy, behaviour, dynamics, memory); none calls a model; the defaults are ringed; each cell opens its unit, formula, session records and source (docs/src/content/docs/experimental/grader-catalog.md, context-research-graders.md, grader-registry-inventory.md)
   {
-    const CATS = ["Efficiency & economics", "Tool usage", "Reliability & recovery", "Security & policy", "Behavioral quality", "Execution dynamics"];
+    const CATS = ["Efficiency & economics", "Tool usage", "Reliability & recovery", "Security & policy", "Behavioral quality", "Execution dynamics", "Context & memory"];
     // provenance classes use the grader catalog's vocabulary; "related" is a native metric whose doc cites related work only
     const PROV = {
       direct: ["◆", "Direct", "Computes the published metric."],
@@ -18878,17 +18888,17 @@
         "The paper observes working-set rebuild cost; the single-run sum ÷ max ratio is gh-aw's own definition.",
       ],
       [
-        "peak-context-tokens",
-        "Peak Context Tokens",
+        "peak-context-input-tokens",
+        "Peak Context Input Tokens",
         0,
         "inspired",
         0,
-        "The largest logical prompt the agent sent.",
+        "The largest logical prompt the agent sent, at dispatch.",
         "tokens · " + DIAG,
-        "Max logical input tokens over recorded requests.",
+        "Max logical input tokens over recorded requests; neither the context window nor cumulative usage.",
         PROXY,
-        R3,
-        "Motivated by the paper's context-size observations; not a reported metric there.",
+        [R3[0], R3[1] + " §2 Figure 2, Appendix C Table 18"],
+        "The paper reports per-rollout input volume, not peak context.",
       ],
       [
         "subagent-token-ratio",
@@ -19364,77 +19374,166 @@
         "The paper compares harness depth; the per-run maximum is gh-aw's.",
       ],
     ];
+    const NV = ["You don't need long context", "arXiv:2611.05306v1"],
+      FG = ["Forget Freely, Grep Later: Lossless, Index-Free Memory for Long-Horizon LLM Agents", "arXiv:2611.25123v1"];
+    const CTXU = [
+      "Per-call inference usage receipts, cached input counted once (context research evidence)",
+      "Compaction attempt receipts: start, outcome, pre- and post-compaction sizes",
+      "Historical retrieval receipts: attempt, matches, evidence tokens, truncation",
+    ];
+    const CTXR = {
+      adapted: "The paper measures this directly; gh-aw computes it over a different population or boundary.",
+      inspired: "A new operational estimator motivated by the paper; not a published measurement.",
+    };
+    // context research graders (docs/src/content/docs/experimental/context-research-graders.md): [id, name, family, provenance, paper (0 = NV, 1 = FG), measures, unit, computed, section]
+    const CTX = [
+      ["peak-context-tokens", "Peak Context Tokens", 0, "adapted", 0, "Maximum cached-inclusive input plus generated output across inference calls.", "tokens", "Maximum input plus output across calls, in tokens.", "§2.4.1, §5"],
+      ["mean-context-tokens", "Mean Context Tokens", 0, "inspired", 0, "Arithmetic mean of cached-inclusive inference input lengths.", "tokens", "Arithmetic mean inference input, in tokens.", "§2.4.1, §3"],
+      ["p95-context-tokens", "P95 Context Tokens", 0, "inspired", 0, "Nearest-rank 95th percentile of cached-inclusive inference input lengths.", "tokens", "Nearest-rank 95th percentile inference input, in tokens.", "§2.4.1, §3"],
+      ["total-conversation-tokens", "Total Conversation Tokens", 0, "adapted", 0, "Sum of final observed context lengths across task context segments.", "tokens", "Sum of the last measured call length in each distinct task segment, in tokens.", "§2.4.1, Appendix C"],
+      ["context-depth-work", "Context Depth Work", 0, "inspired", 0, "Cumulative context-depth-weighted output generation.", "token²", "Sum of input × output + output × (output − 1) / 2 over calls, in token².", "§1 and §2.5"],
+      ["output-weighted-context-depth", "Output-Weighted Context Depth", 0, "inspired", 0, "Context-depth work divided by total generated tokens.", "tokens", "Context-depth work divided by generated tokens, in tokens.", "§1 and §2.5"],
+      ["context-window-utilization", "Context Window Utilization", 0, "inspired", 0, "Maximum observed inference context occupancy relative to effective model capacity.", "ratio", "Maximum fraction of effective model capacity occupied by input plus output.", "§1 and §2.4.1"],
+      ["context-growth-rate", "Context Growth Rate", 0, "inspired", 0, "Mean net input context growth per consecutive task call within a segment.", "tokens/call", "Mean signed difference between consecutive input lengths within the same task segment, in tokens per transition.", "§2.4.1, §3"],
+      ["compaction-count", "Compaction Count", 1, "adapted", 0, "Number of successfully applied compactions.", "events", "Successful applied compactions.", "§5, Appendix C Table 3"],
+      ["compaction-failure-rate", "Compaction Failure Rate", 1, "inspired", 0, "Failed compaction attempts divided by all compaction attempts.", "ratio", "Failures divided by all compaction attempts.", "§5"],
+      ["compaction-overhead-ratio", "Compaction Overhead Ratio", 1, "inspired", 1, "Share of inference input and output tokens processed specifically for compaction.", "ratio", "Compaction inference input plus output divided by all inference input plus output.", "§4.4, §5.4"],
+      ["compaction-retention-ratio", "Compaction Retention Ratio", 1, "inspired", 0, "Sum of post-compaction sizes divided by sum of pre-compaction sizes.", "ratio", "Sum of post-sizes divided by sum of pre-sizes for successful compactions.", "§2.4.1, §5"],
+      ["compaction-tokens-reclaimed", "Compaction Tokens Reclaimed", 1, "inspired", 0, "Sum of positive pre-to-post context token reductions.", "tokens", "Sum of positive pre-to-post token reductions for successful compactions.", "§2.4.1, §5"],
+      ["actions-per-compaction", "Actions per Compaction", 1, "inspired", 0, "Completed task-tool actions divided by successful compactions.", "actions", "Completed task-tool actions divided by successful compactions.", "§2.4.1, §5"],
+      ["compaction-summary-tokens", "Compaction Summary Tokens", 1, "inspired", 1, "Tokens generated specifically for compaction summaries.", "tokens", "Total tokens known to have been generated for compaction summaries.", "§3.1, §4.4"],
+      ["post-compaction-repetition-rate", "Post-Compaction Repetition Rate", 1, "inspired", 0, "Share of eligible post-compaction actions equivalent to an action before the boundary.", "ratio", "Fraction of eligible actions in the following window that match an eligible action in the preceding window for that scope.", "§3.1, §5"],
+      ["compaction-latency", "Compaction Latency", 1, "inspired", 0, "Total measured duration of compaction attempts.", "ms", "Sum of measured attempt durations, in milliseconds.", "§1, §2.5, §5"],
+      ["history-retrieval-count", "History Retrieval Count", 2, "adapted", 1, "Number of explicitly instrumented historical retrieval attempts.", "calls", "Historical retrieval attempts.", "§3.2, §5.4"],
+      ["history-retrieval-hit-rate", "History Retrieval Hit Rate", 2, "inspired", 1, "Share of historical retrieval attempts that succeed with at least one match.", "ratio", "Successful attempts with at least one match divided by all attempts.", "§3.2, §4.4"],
+      ["history-retrieval-failure-rate", "History Retrieval Failure Rate", 2, "inspired", 1, "Share of historical retrieval attempts that fail.", "ratio", "Failed attempts divided by all attempts.", "§3.2, Appendix B"],
+      ["history-retrieval-tokens", "History Retrieval Tokens", 2, "inspired", 1, "Historical evidence tokens returned to the agent.", "tokens", "Historical evidence tokens returned to the agent.", "§3.2, §5.4"],
+      ["history-retrieval-overhead", "History Retrieval Overhead", 2, "inspired", 1, "Explicitly attributed historical evidence tokens divided by all inference input tokens.", "ratio", "Explicitly attributed evidence tokens divided by all inference input tokens.", "§4.4, §5.4"],
+      ["history-retrieval-redundancy-rate", "History Retrieval Redundancy Rate", 2, "inspired", 1, "Share of returned evidence identifiers already returned in the same agent conversation.", "ratio", "Fraction of returned evidence identifiers previously seen in the same agent conversation.", "§3.2, Appendix B"],
+      ["history-retrieval-latency", "History Retrieval Latency", 2, "inspired", 1, "Total measured duration of historical retrieval attempts.", "ms", "Sum of measured attempt durations, in milliseconds.", "§5.3, Appendix F"],
+      ["history-retrieval-truncation-rate", "History Retrieval Truncation Rate", 2, "inspired", 1, "Share of historical retrieval attempts with explicitly truncated results.", "ratio", "Attempts with truncated results divided by all attempts.", "§3.2, Appendix B"],
+      ["post-compaction-recall-rate", "Post-Compaction Recall Rate", 2, "inspired", 1, "Share of successful compactions followed by a historical retrieval attempt within the action window.", "ratio", "Fraction of successful compactions followed by a retrieval attempt in the same scope within the action window.", "§3.1, §3.2"],
+      ["history-retrieval-depth", "History Retrieval Depth", 2, "inspired", 1, "Mean source-local event distance from retrieval to returned evidence.", "events", "Mean distance in source-local events from a retrieval to the evidence returned.", "§3.2, §5.3"],
+    ];
+    CTX.forEach(c => G.push([c[0], c[1], 6, c[3], 0, c[5], c[6] + " · " + DIAG, c[7], CTXU[c[2]], [(c[4] ? FG : NV)[0], (c[4] ? FG : NV)[1] + " " + c[8]], CTXR[c[3]]]));
+    // one column per question a grader asks of the recorded session, cheapest signals first and memory last
+    const Q = [
+      ["What did it cost?", "model requests"],
+      ["Did its tools work?", "tool calls"],
+      ["Did it recover?", "retries, attempts"],
+      ["Did it stay in bounds?", "network, steps, outputs"],
+      ["Did it behave well?", "trajectory steps"],
+      ["How did it move?", "steps, subagents"],
+      ["What did it remember?", "usage, compaction, retrieval"],
+    ];
     const RES = new Set(["direct", "adapted", "inspired"]);
-    const count = f => G.filter(f).length;
-    const nDef = count(g => g[4]),
-      nRes = count(g => RES.has(g[3])),
-      nRel = count(g => g[3] === "related"),
-      nNat = count(g => g[3] === "native");
-    const LENSES = [
-      ["", "All " + G.length],
-      ["def", "Defaults " + nDef],
-      ["res", "Research " + nRes],
-      ["rel", "Related " + nRel],
-      ["nat", "Native " + nNat],
-    ];
+    const cols = CATS.map((_, k) => G.filter(g => g[2] === k).sort((a, b) => b[4] - a[4]));
+    const N = G.length,
+      defs = G.filter(g => g[4]),
+      nModel = 0;
+    // geometry in chart units (chart box 1700 × 620 at stage 110, 290; the session strip fills the top 90)
+    const C = 44,
+      P = 52,
+      WIDE = 4,
+      CW = WIDE * P - (P - C),
+      GAP = (1700 - CATS.length * CW) / (CATS.length - 1),
+      BASE = 470,
+      BLOCK = 11;
+    const colX = k => k * (CW + GAP);
+    const sorted = cols.flat();
+    const blockRows = Math.ceil(N / BLOCK),
+      blockX = (1700 - (BLOCK * P - (P - C))) / 2;
+    const at = (g, sortedView) => {
+      if (!sortedView) {
+        const i = sorted.indexOf(g);
+        return [blockX + (i % BLOCK) * P, BASE - C - (blockRows - 1 - Math.floor(i / BLOCK)) * P];
+      }
+      const k = g[2],
+        i = cols[k].indexOf(g);
+      return [colX(k) + (i % WIDE) * P, BASE - C - Math.floor(i / WIDE) * P];
+    };
+    // schematic session strip: one tick per record, kinds in a plausible order (not a real run)
+    const KINDS = ["request", "tool", "step", "network", "retry", "compaction", "retrieval", "output"];
+    const strip = h("div", { class: "gcat-strip", "aria-hidden": "true" }, h("span", { class: "gcat-sl" }, "one agent session, recorded (schematic)"));
+    {
+      let s = 7;
+      const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+      const n = 150;
+      for (let i = 0; i < n; i++) {
+        const r = rnd();
+        const kind = i === n - 1 ? "output" : r < 0.3 ? "request" : r < 0.6 ? "tool" : r < 0.8 ? "step" : r < 0.88 ? "network" : r < 0.93 ? "retrieval" : r < 0.97 ? "retry" : "compaction";
+        strip.append(h("i", { class: "k-" + kind, style: `left:${(i * 1700) / n}px; --i:${i}` }));
+      }
+    }
     const SAY = [
-      `<b>${G.length} deterministic graders</b> read one Unified Agent Session. Open any grader for its formula and source.`,
-      `<b>${nDef} defaults</b> run whenever grading is on: tool health, retries, loops, cost and output.`,
-      `<b>${nRes} research-derived</b>: direct, adapted or inspired from a cited paper, each relationship stated.`,
-      "",
-      "",
-      `<b>${nNat} engineering-native</b> and <b>${nRel}</b> that only cite related work: labelled, not dressed up as science.`,
-      "Agentic engineering is empirical: <b>measure the run, cite the method, then decide.</b>",
+      "Every agent run leaves a record: each model request, tool call, retry and network hit, kept as <b>one Unified Agent Session</b>.",
+      `<b>${N} built-in graders</b> read that record. Each asks one question about <b>how the agent worked</b>, not just what it shipped.`,
+      `<b>${nModel} of ${N}</b> call a model. Every score is computed from the recorded session, so the same run always gets the same grades.`,
+      `<b>${defs.length} grade every run by default</b>: cost, tool success, loops, retries and artifacts. The other ${N - defs.length} are opt-in.`,
+      "A pass on the answer hides how the agent got there. <b>Open any cell</b> for its formula and the session records it reads.",
     ];
-    // step → [lens, opened grader]
-    const STEPS = [
-      ["", ""],
-      ["def", ""],
-      ["res", ""],
-      ["res", "working-set-rebuild-factor"],
-      ["res", "grounding-accuracy"],
-      ["nat", ""],
-      ["", ""],
-    ];
+    const LAST = SAY.length - 1;
     let step = 0,
-      lens = "",
       openId = "",
       manual = false;
-    const sec = h("section", { class: "slide gcat", "aria-label": "The Grader Catalog" });
+    const sec = h("section", { class: "slide gcat", "aria-label": "Grade the session, not just the answer: built-in graders by the question they ask of an agent session" });
     const say = h("p", { class: "gcat-say", "aria-live": "polite" });
-    const lensBtns = LENSES.map(([k, label]) => h("button", { type: "button", "aria-pressed": "false", title: "Highlight: " + label, onclick: e => (e.stopPropagation(), setLens(k)) }, label));
-    const chips = new Map();
-    const cols = CATS.map((name, ci) => {
-      const gs = G.filter(g => g[2] === ci);
-      return h(
-        "div",
-        { class: "gcat-col", style: "--i:" + ci, role: "group", "aria-label": name + ", " + gs.length + " graders" },
-        h("h3", {}, name, h("small", {}, gs.length + " graders")),
-        ...gs.map(g => {
-          const p = PROV[g[3]];
-          const b = h(
-            "button",
-            {
-              type: "button",
-              class: "gcat-c " + g[3] + (RES.has(g[3]) ? " res" : "") + (g[4] ? " def" : ""),
-              "aria-expanded": "false",
-              "aria-controls": "gcat-detail",
-              "aria-label": `${g[1]}: ${p[1]}${g[4] ? ", default" : ""}. Show details`,
-              onclick: e => (e.stopPropagation(), open(g[0], true)),
-            },
-            h("i", { "aria-hidden": "true" }, p[0]),
-            h("span", {}, g[1]),
-            g[4] ? h("b", { "aria-hidden": "true" }, "DEF") : null
-          );
-          chips.set(g[0], b);
-          return b;
-        })
-      );
+    const chart = h("div", { class: "gcat-chart", role: "group" });
+    const cells = new Map();
+    sorted.forEach((g, i) => {
+      const b = h("button", {
+        type: "button",
+        class: "gcat-u" + (g[4] ? " def" : ""),
+        style: "--d:" + i,
+        "aria-expanded": "false",
+        "aria-controls": "gcat-detail",
+        "aria-label": `${g[1]}: ${CATS[g[2]]}${g[4] ? ", runs by default" : ""}. Show details`,
+        title: g[1] + " · " + CATS[g[2]],
+        onclick: e => (e.stopPropagation(), open(g[0], true)),
+      });
+      cells.set(g[0], b);
+      chart.append(b);
     });
+    const labels = Q.map(([q, reads], k) =>
+      h(
+        "div",
+        { class: "gcat-lab", style: `left:${colX(k)}px; top:${BASE + 16}px; width:${CW + GAP - 14}px; --i:${k}` },
+        h("b", {}, String(cols[k].length)),
+        h("span", {}, q),
+        h("small", { title: CATS[k] }, "reads " + reads)
+      )
+    );
+    const base = h("div", { class: "gcat-base", style: `top:${BASE + 6}px` });
+    const callModel = h(
+      "div",
+      { class: "gcat-call peak", style: `left:${colX(0)}px; top:140px; width:${colX(4) - GAP}px` },
+      h("b", {}, `${nModel} of ${N}`),
+      h("span", {}, "graders call a model. Same session in, same scores out.")
+    );
+    const callDef = h(
+      "div",
+      { class: "gcat-call def", style: `left:${colX(0)}px; top:160px; width:${colX(4) - GAP}px` },
+      h("b", {}, `${defs.length} run on every session`),
+      h("span", {}, "ringed cells grade each run unless you opt out; the rest you switch on")
+    );
+    chart.append(strip, base, ...labels, callModel, callDef);
     const detail = h("div", { class: "gcat-d", id: "gcat-detail", role: "region", "aria-label": "Grader details" });
+    const ALT = [
+      `A schematic agent session as a strip of record ticks, above ${N} grader cells in one block.`,
+      `${N} grader cells in ${CATS.length} columns by the question they ask of the session: ${Q.map((q, k) => cols[k].length + " " + q[0]).join(", ")}`,
+      `All ${N} cells highlighted with a callout: ${nModel} of ${N} graders call a model.`,
+      `The ${defs.length} default graders are ringed; the other ${N - defs.length} are dimmed as opt-in.`,
+      `All ${N} cells in question columns; select any cell to open its formula and the records it reads.`,
+    ];
+    function place(sortedView) {
+      for (const g of G) {
+        const [x, y] = at(g, sortedView);
+        cells.get(g[0]).style.transform = `translate(${x}px, ${y}px)`;
+      }
+    }
     const close = () => {
       if (!openId) return;
-      const was = chips.get(openId);
+      const was = cells.get(openId);
       was.setAttribute("aria-expanded", "false");
       detail.classList.remove("on");
       if (manual && detail.contains(document.activeElement)) was.focus();
@@ -19459,7 +19558,7 @@
         h(
           "div",
           { class: "gcat-tags" },
-          h("span", { class: "p" + (g[3] === "native" || g[3] === "related" ? " nat" : "") }, p[0] + " " + p[1]),
+          h("span", { class: "p" }, Q[g[2]][0]),
           h("span", {}, CATS[g[2]]),
           g[4] ? h("span", {}, "runs by default") : null,
           h("span", {}, "deterministic · no model call")
@@ -19470,55 +19569,71 @@
           ...row("Measures", g[5]),
           ...row("Unit", g[6]),
           ...row("Computed", g[7]),
-          ...row("UAS data", g[8]),
+          ...row("Session data", g[8]),
           ...row("Frontmatter", h("pre", { class: "gcat-y", "aria-label": "Workflow frontmatter" }, yaml(g))),
-          ...(g[9] ? row("Research", h("cite", {}, g[9][0]), h("small", {}, g[9][1]), h("em", {}, p[1] + ": " + g[10])) : row("Research", h("em", {}, "None cited. " + p[2])))
+          ...(g[9] ? row("Research", h("cite", {}, g[9][0]), h("small", {}, g[9][1]), h("em", {}, p[1] + ": " + g[10])) : row("Research", h("em", {}, (RES.has(g[3]) ? "" : "None cited. ") + p[2])))
         )
       );
       detail.setAttribute("aria-labelledby", "gcat-dh");
       detail.classList.add("on");
-      chips.get(id).setAttribute("aria-expanded", "true");
+      cells.get(id).setAttribute("aria-expanded", "true");
       openId = id;
       manual = !!byUser;
       if (byUser) x.focus();
     }
-    function setLens(k) {
-      lens = k;
-      if (k) sec.dataset.lens = k;
-      else delete sec.dataset.lens;
-      lensBtns.forEach((b, i) => b.setAttribute("aria-pressed", String(LENSES[i][0] === k)));
-    }
     function apply() {
-      const [l, o] = STEPS[step];
-      setLens(l);
-      if (o) open(o, false);
-      else close();
-      if (SAY[step]) say.innerHTML = SAY[step];
+      sec.dataset.step = String(step);
+      place(step > 0);
+      say.innerHTML = SAY[step];
+      chart.setAttribute("aria-label", ALT[step]);
+      if (!manual) close();
     }
     sec.append(
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Experimental · built-in graders · one session, many measurements"), h("h2", {}, letters("The Grader Catalog", "l-grad"))),
-      h("div", { class: "gcat-lens", role: "group", "aria-label": "Highlight graders" }, ...lensBtns),
-      h("div", { class: "gcat-key", "aria-hidden": "true" }, ...Object.values(PROV).map(([g, label]) => h("span", {}, h("i", {}, g), label.toLowerCase()))),
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Experimental · built-in graders · Unified Agent Session"), h("h2", {}, letters("Grade the session, not just the answer", "l-grad"))),
       say,
-      h("div", { class: "gcat-grid" }, ...cols),
+      chart,
       detail,
-      h("p", { class: "gcat-foot" }, h("b", {}, "Deterministic"), " · computed in conclusion from one Unified Agent Session · built-ins never call a model · configure under ", h("code", {}, "graders:"), " in workflow frontmatter")
+      h(
+        "p",
+        { class: "gcat-foot" },
+        h("b", {}, "Measured"),
+        ` · one cell = one built-in grader · snapshot 6 Dec 2026 · `,
+        h("code", {}, "builtin_graders.json"),
+        " · session strip schematic"
+      )
     );
     slides.push({
+      id: "the-grader-catalog",
       group: "engineering",
       under: "experiments",
+      evidence: {
+        kind: "markdown",
+        title: "Graders read one recorded session",
+        file: "docs/src/content/docs/experimental/grader-catalog.md",
+        first: 6,
+        lines: [
+          "This catalog distinguishes measurements available in one redacted Unified Agent",
+          "Session (UAS) from measurements that need new instrumentation. A recorded",
+          "event is evidence about the observation it represents, not evidence that the",
+          "collector saw every operation. A child invocation in the same trace is in",
+          "scope; fetching another run is not.",
+        ],
+        mark: [6, 7],
+        note: "Every built-in grader is a deterministic function of one session's records; questions that need inference, ground truth or another run are excluded from the catalog.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/grader-catalog.md?plain=1#L6-L10",
+      },
       notes:
-        "What: Every built-in grader, grouped by what it measures. Each card shows the unit, the formula, the Unified Agent Session records it reads and, where one exists, the paper behind it with the relationship: direct, adapted, inspired, related work only, or engineering-native. The Frontmatter row is the exact graders block: ten defaults run unless set to enabled false, every other built-in is opted in by id. Sources are the registry and the grader catalog docs; several paper matches are retrospective.\nWhy: Experiments need numbers you can explain, and honest provenance stops a metric borrowing authority it has not earned.\nWhen: Pick graders before running an experiment, and open a card when someone asks what a number means.",
+        "What: An agent run leaves a recorded Unified Agent Session: model requests, tool calls, retries, network hits, trajectory steps, compaction and retrieval. Every built-in grader is one cell, sorted by the question it asks of that record: cost, tools, recovery, policy, behaviour, dynamics and memory. None calls a model, so the same session always gets the same scores. A handful run by default; the rest are opt-in. Click any cell for its unit, formula, the session records it reads, frontmatter and any research source. Counts come from the grader registry and catalog docs; the session strip is schematic.\nWhy: A pass or fail on the output hides how the agent got there. Deterministic session grades explain cost, failures and drift, and they are reproducible enough to compare experiment variants.\nWhen: Pick graders before running an experiment, and open a cell when someone asks what a number means or which records it came from.",
       el: sec,
-      enter() {
-        step = 0;
+      enter(dir) {
         manual = false;
         close();
+        step = dir < 0 ? LAST : 0;
         apply();
       },
       onNext() {
         if (manual && openId) return (close(), true);
-        if (step >= STEPS.length - 1) return false;
+        if (step >= LAST) return false;
         step++;
         apply();
         return true;
