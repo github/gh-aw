@@ -188,12 +188,13 @@ With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), ser
 
 | Language selector | Server | File extensions | Structural diffs |
 |---|---|---|---|
+| `csharp` | Roslyn (read-only MCP only) | `.cs` | No |
 | `go` | gopls | `.go` | Yes |
-| `java` | Eclipse JDT LS | `.java` | Yes |
+| `java` | Eclipse JDT LS | `.java` | No |
 | `javascript` | TypeScript Language Server | `.js`, `.jsx`, `.mjs`, `.cjs` | Yes |
 | `markdown` | Marksman | `.md`, `.markdown` | Yes |
 | `python` | Pyright | `.py`, `.pyi` | Yes |
-| `rust` | rust-analyzer | `.rs` | Yes |
+| `rust` | rust-analyzer | `.rs` | No |
 | `typescript` | TypeScript Language Server | `.ts`, `.tsx`, `.mts`, `.cts` | Yes |
 | `yaml` | YAML Language Server | `.yaml`, `.yml` | Yes |
 
@@ -254,7 +255,9 @@ tools:
 
 IDs remain valid across agent turns served by the same MCP backend session. If the backend reconnects or restarts, or a new run starts, list symbols again; old IDs return an error. `list_symbols` locations refer to a snapshot taken before the agent starts and do not reflect edits made during the run. `find_symbol` and `find_references` read the live checkout, mounted read-only, so they see edits; ranges from `list_symbols` IDs can be stale relative to it.
 
-JavaScript, TypeScript, Go, Java, Markdown, Python, Rust, and YAML are supported; select any combination that your runner supports. Native `servers` overrides are never used by MCP. `list_symbols` indexes individual snapshot files without repository configs. Workspace queries read language configuration and sources from the read-only checkout, without plug-ins or network access, and return only source locations of the selected languages inside the checkout. Go uses a pinned gopls built by the runner's Go toolchain before the agent starts; module dependencies are not downloaded, so symbols from dependencies outside the checkout are not resolved. Markdown uses pinned Marksman: workspace queries need a `.git` directory or `.marksman.toml` at the checkout root, and `find_references` returns links to a heading. YAML uses pinned yaml-language-server with schema fetching and validation disabled; it supports only `list_symbols` and `get_symbol`, and `find_symbol` and `find_references` return a "not supported for yaml files" error. `find_symbol` searches selected backends that support workspace queries and reports any language whose server failed under `unavailable`. The server cannot run commands or edit files. The snapshot contains only tracked source files from the primary checkout and skips hidden paths, dependency folders, links, files over 128 KiB, and content that matches secret screening. It is limited to 2,000 files or 8 MiB, and a backend session can attempt to index at most 32 documents and run at most 128 workspace queries across languages.
+C#, JavaScript, TypeScript, Go, Java, Markdown, Python, Rust, and YAML are supported; select any combination that your runner supports. Native `servers` overrides are never used by MCP. `list_symbols` indexes individual snapshot files without repository configs. Workspace queries read language configuration and sources from the read-only checkout, without plug-ins or network access, and return only source locations of the selected languages inside the checkout. Go uses a pinned gopls built by the runner's Go toolchain before the agent starts; module dependencies are not downloaded, so symbols from dependencies outside the checkout are not resolved. Markdown uses pinned Marksman: workspace queries need a `.git` directory or `.marksman.toml` at the checkout root, and `find_references` returns links to a heading. YAML uses pinned yaml-language-server with schema fetching and validation disabled; it supports only `list_symbols` and `get_symbol`, and `find_symbol` and `find_references` return a "not supported for yaml files" error. `find_symbol` searches selected backends that support workspace queries and reports any language whose server failed under `unavailable`. The server cannot run commands or edit files. The snapshot contains only tracked source files from the primary checkout and skips hidden paths, dependency folders, links, files over 128 KiB, and content that matches secret screening. It is limited to 2,000 files or 8 MiB, and a backend session can attempt to index at most 32 documents and run at most 128 workspace queries across languages.
+
+C# is MCP-only and requires `mcp: true`. Roslyn uses the pinned .NET SDK and a generated project containing up to 5,000 source files. It doesn't load checkout projects, restore packages, or run analyzers or source generators. Package types and generated code are not resolved, and duplicate type names across checkout projects may conflict.
 
 Java uses the pinned JDT LS and private JDK. The MCP backend indexes source roots through a synthetic project without importing repository builds or running annotation processors.
 

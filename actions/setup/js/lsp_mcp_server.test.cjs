@@ -391,7 +391,7 @@ describe("read-only LSP MCP", () => {
     expect(markdown.workspaceSymbols).not.toBe(false);
     expect(markdown.references).not.toBe(false);
     expect(yaml).toMatchObject({ name: "yaml", extensions: { ".yaml": "yaml", ".yml": "yaml" }, workspaceSymbols: false, references: false });
-    expect(loadBackends(["java", "python", "rust", "typescript"]).map(backend => backend.name)).toEqual(["java", "python", "rust", "typescript"]);
+    expect(loadBackends(["csharp", "java", "python", "rust", "typescript"]).map(backend => backend.name)).toEqual(["csharp", "java", "python", "rust", "typescript"]);
     expect(() => loadBackends(["ruby"])).toThrow("Unknown");
     expect(() => loadBackends(["go", "go"])).toThrow("Unknown");
   });

@@ -33,6 +33,7 @@ const MAX_SYMBOL_KIND = 26;
  * @type {Record<string, () => import("./lsp_mcp_common.cjs").LspMcpBackend>}
  */
 const BACKENDS = {
+  csharp: () => require("./lsp_mcp_csharp.cjs").backend,
   go: () => require("./lsp_mcp_go.cjs").backend,
   java: () => require("./lsp_mcp_java.cjs").backend,
   markdown: () => require("./lsp_mcp_markdown.cjs").backend,
