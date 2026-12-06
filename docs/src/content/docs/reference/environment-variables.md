@@ -213,6 +213,7 @@ These variables configure the `gh aw` CLI tool. Set them in your local shell env
 | `GH_AW_ACTION_MODE` | auto-detected | Overrides how JavaScript is embedded in compiled workflows. Valid values: `dev`, `release`, `script`, `action`. When unset, the CLI auto-detects the appropriate mode. |
 | `GH_AW_FEATURES` | empty | Comma-separated list of experimental feature flags to enable globally. Values in workflow `features:` frontmatter take precedence over this variable. |
 | `GH_AW_MAX_CONCURRENT_DOWNLOADS` | `10` | Maximum number of parallel log and artifact downloads for `gh aw logs`. Valid range: `1`–`100`. |
+| `GH_AW_MAX_RAW_DOWNLOAD_BYTES` | `10485760` (10 MiB) | Maximum response body size for the `raw.githubusercontent.com` file download fallback. Accepts a positive integer in bytes. Unset or invalid values use the default. Does not apply to GitHub API or Git downloads. |
 | `GH_AW_MCP_SERVER` | unset | Disables the automatic update check. Set automatically when `gh aw` runs as an MCP server subprocess. |
 
 **Enabling debug logging:**
