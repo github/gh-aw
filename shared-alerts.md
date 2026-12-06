@@ -416,3 +416,9 @@
 - ai-moderator open-tracker search is integrity-filtered (10 of 10 removed), so it is inconclusive.
 - Verdicts: Matt Pocock KEEP (90.7%); Impeccable KEEP (2/2, insufficient data); Design Decision Gate KEEP (88.2%). The self-check gaps are low priority.
 - No new issue filed. Weekly discussion due 2026-12-06.
+
+## Update — 2026-12-06 (Workflow Health Manager)
+- **Stale attribution removed:** eslint-monster and eslint-refiner were attributed to #83896, which closed NOT_PLANNED on 12-05 14:40Z. Both still fail on workflow_dispatch at 12-05 10:58–10:59Z. Only open tracker: #84346. Root cause unverified (logs HTTP 403).
+- Tier counts reproduce from `metrics/latest.json` (non-command 306: Critical 5, Warning 1, Healthy 20, Low 148, Inactive 132; command 69: Critical 1, Healthy 8, Low 37, Inactive 23).
+- Covered by open trackers: git-simulator (#84903), visual-regression-checker (#84840, #84823, #84843, #84814), auto-triage-issues (#83741), ai-moderator P1 (#84560), smoke-copilot (Issue Group trackers).
+- add_comment to #84346 rejected from this schedule-triggered workflow (no triggering target). Evidence carried in the dashboard instead.

@@ -1,4 +1,21 @@
-# Workflow Health Manager — 2026-12-05 (metrics snapshot 2026-12-05T03:01Z)
+# Workflow Health Manager — 2026-12-06 (metrics snapshot 2026-12-06T03:03Z)
+
+- Window: 2026-12-05T02:37Z–2026-12-06T02:37Z. `collection_status: partial`. Logs HTTP 403 (DIFC). Compile status unavailable (install-only).
+- Inventory: 375 executable, 375 locks, 0 missing. Metrics 375 entries.
+- Non-command cohort 306: Critical 5, Warning 1, Healthy 20, Low-sample 148, Inactive 132. Sum 306. Recomputed from `metrics/latest.json`.
+- Command/mention 69 (activated-run scoring): Critical 1 (smoke-copilot 0/2, covered by open Smoke Copilot trackers), Healthy 8, Low-sample 37, Inactive 23 (command gating for 5 with no activated runs). Sum 69.
+- Non-comparable to 2026-12-05 (window and cohort differ). Daily snapshots 12-03 and 12-04 missing, so 7/30-day trends are unavailable.
+- Critical non-command, with tracker status:
+  - eslint-monster 0/6 and eslint-refiner 0/6. Still fail on workflow_dispatch at 12-05 10:58–10:59Z (runs 47512091362, 47512085025). #83896 closed NOT_PLANNED 12-05 14:40Z, so the stale attribution is removed. Only open tracker: #84346 (agent-performance). Comment via add_comment rejected (schedule trigger). Evidence folded into the 12-06 dashboard.
+  - daily-safeoutputs-git-simulator 0/2 snapshot. Covered by #84903 (open).
+  - visual-regression-checker 1/7. Covered by open #84840, #84823, #84843, #84814.
+  - auto-triage-issues 2/7. Covered by #83741 (open).
+- Warning: ai-moderator 56/72. P1 #84560 (open).
+- Self-workflow (workflow-health-manager) failed 12-04 and 12-05 scheduled runs. Covered by group #84561 (open).
+- Dashboard: "Workflow Health Dashboard - 2026-12-06" published this run. Supersedes 2026-12-05 (#84563).
+
+## Prior run (2026-12-05, metrics snapshot 2026-12-05T03:01Z), superseded
+
 
 - Window: 2026-12-04T02:37Z–2026-12-05T02:37Z. `collection_status: partial` (22.7 of 24 h). Run counts from GitHub API fallback; logs (HTTP 403 DIFC), safe outputs, tokens, cost unavailable.
 - Inventory: 375 executable, 375 locks, 0 missing. Metrics 375 entries, none extra. Compile status unavailable (`compile-validate.txt` is install-only).
