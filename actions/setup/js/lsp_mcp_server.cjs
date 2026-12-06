@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { fileURLToPath, pathToFileURL } = require("node:url");
-const { collectLspDocumentSymbols, openLspProject } = require("./lsp_client.cjs");
+const { LspMcpUnavailableError, isRecord, isSourcePath, MAX_PATH_LENGTH } = require("./lsp_mcp_common.cjs");
 
 const MAX_FILE_BYTES = 128 * 1024;
 const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024;
@@ -12,16 +12,11 @@ const MAX_SNAPSHOT_FILES = 2000;
 const MAX_INDEXED_FILES = 32;
 const MAX_SYMBOLS = 500;
 const PAGE_SIZE = 50;
-const MAX_PATH_LENGTH = 512;
 const MAX_REQUEST_BYTES = 16 * 1024;
 const PROTOCOLS = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
-const LANGUAGES = new Set(["typescript", "typescriptreact", "javascript", "javascriptreact"]);
 const ID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
-const TS_ROOT = "/typescript/node_modules";
 const WORKSPACE_ROOT = "/workspace";
 const MAX_WORKSPACE_FILE_BYTES = 1024 * 1024;
-const MAX_WALK_ENTRIES = 50000;
-const MAX_PROJECTS = 8;
 const MAX_PROJECT_STARTS = 3;
 const MAX_WORKSPACE_QUERIES = 128;
 const MAX_QUERY_LENGTH = 256;
@@ -31,40 +26,30 @@ const CALL_DEADLINE_MS = 40000;
 const STARTUP_RETRY = "LSP workspace server is still loading the project; retry shortly";
 const QUERY_RETRY = "LSP workspace query is still running; retry shortly";
 const MAX_SYMBOL_KIND = 26;
-const EXTENSION_LANGUAGES = new Map([
-  [".ts", "typescript"],
-  [".mts", "typescript"],
-  [".cts", "typescript"],
-  [".tsx", "typescriptreact"],
-  [".js", "javascript"],
-  [".mjs", "javascript"],
-  [".cjs", "javascript"],
-  [".jsx", "javascriptreact"],
-]);
-const PROJECT_CONFIGS = ["tsconfig.json", "jsconfig.json"];
+
+/**
+ * Built-in backends, selected by the compiler through fixed entrypoint arguments. Each module is
+ * loaded only when enabled, so a backend's trusted tool mount is needed only for enabled languages.
+ * @type {Record<string, () => import("./lsp_mcp_common.cjs").LspMcpBackend>}
+ */
+const BACKENDS = {
+  go: () => require("./lsp_mcp_go.cjs").backend,
+  typescript: () => require("./lsp_mcp_typescript.cjs").backend,
+};
+
+/** @param {string[]} names */
+function loadBackends(names) {
+  const selected = names.length ? names : ["typescript"];
+  if (new Set(selected).size !== selected.length || selected.some(name => !Object.hasOwn(BACKENDS, name))) throw new Error("Unknown LSP MCP backend");
+  return selected.map(name => BACKENDS[name]());
+}
 
 class ToolError extends Error {}
-
-/** @param {unknown} value @returns {value is Record<string, unknown>} */
-function isRecord(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-/** @param {unknown} value @returns {value is string} */
-function isSourcePath(value) {
-  return (
-    typeof value === "string" &&
-    value.length > 0 &&
-    value.length <= MAX_PATH_LENGTH &&
-    !/[\x00-\x1f\x7f\\:]/u.test(value) &&
-    value.split("/").every(part => part && !part.startsWith(".") && !["node_modules", "vendor"].includes(part.toLowerCase()))
-  );
-}
 
 const tools = [
   {
     name: "list_symbols",
-    description: "List document symbols and opaque IDs in a tracked TypeScript or JavaScript file from the start-of-session snapshot.",
+    description: "List document symbols and opaque IDs in a tracked source file from the start-of-session snapshot.",
     inputSchema: {
       type: "object",
       properties: { path: { type: "string", maxLength: MAX_PATH_LENGTH, description: "Path relative to the primary checkout" }, offset: { type: "integer", minimum: 0, maximum: MAX_SYMBOLS } },
@@ -86,7 +71,7 @@ const tools = [
   },
   {
     name: "find_symbol",
-    description: "Search TypeScript and JavaScript symbols by name across the live primary checkout. Returns opaque IDs usable with get_symbol and find_references.",
+    description: "Search symbols by name across the live primary checkout in every enabled language. Returns opaque IDs usable with get_symbol and find_references.",
     inputSchema: {
       type: "object",
       properties: {
@@ -113,11 +98,14 @@ const tools = [
   },
 ];
 
-/** @typedef {{path: string, languageId: string, text: string}} Source */
+/** @typedef {import("./lsp_mcp_common.cjs").Source} Source */
+/** @typedef {import("./lsp_mcp_common.cjs").LspMcpBackend} LspMcpBackend */
+/** @typedef {import("./lsp_mcp_common.cjs").ProjectState} ProjectState */
+/** @typedef {import("./lsp_mcp_common.cjs").LspProject} LspProject */
 /** @typedef {{id: string, path: string, name: string, kind: number, range: import("./lsp_client.cjs").Range, selectionRange: import("./lsp_client.cjs").Range, parent_id?: string}} SymbolEntry */
 
-/** @param {unknown} snapshot */
-function readSources(snapshot) {
+/** @param {unknown} snapshot @param {Set<string>} languages */
+function readSources(snapshot, languages) {
   if (!Array.isArray(snapshot) || snapshot.length > MAX_SNAPSHOT_FILES) throw new Error("Invalid source snapshot");
   /** @type {Map<string, Source>} */
   const sources = new Map();
@@ -126,7 +114,7 @@ function readSources(snapshot) {
       !isRecord(source) ||
       !isSourcePath(source.path) ||
       typeof source.languageId !== "string" ||
-      !LANGUAGES.has(source.languageId) ||
+      !languages.has(source.languageId) ||
       typeof source.text !== "string" ||
       Buffer.byteLength(source.text) > MAX_FILE_BYTES ||
       source.text.includes("\0") ||
@@ -139,24 +127,7 @@ function readSources(snapshot) {
   return sources;
 }
 
-/** @param {Source} source */
-function documentSymbols(source, toolRoot = TS_ROOT, scratch = "/tmp") {
-  return collectLspDocumentSymbols({
-    command: `${toolRoot}/.bin/typescript-language-server`,
-    args: ["--stdio"],
-    cwd: scratch,
-    env: { HOME: scratch, TMPDIR: scratch, PATH: `${path.dirname(process.execPath)}:/usr/local/bin:/usr/bin:/bin` },
-    uri: `file:///virtual/document${path.posix.extname(source.path).toLowerCase()}`,
-    languageId: source.languageId,
-    text: source.text,
-    initializationOptions: {
-      disableAutomaticTypingAcquisition: true,
-      tsserver: { path: `${toolRoot}/typescript/lib/tsserver.js` },
-    },
-  });
-}
-
-/** @param {Source} source @param {Awaited<ReturnType<typeof documentSymbols>>} symbols */
+/** @param {Source} source @param {any[]} symbols */
 function indexSymbols(source, symbols) {
   /** @type {SymbolEntry[]} */
   const entries = [];
@@ -185,62 +156,8 @@ function indexSymbols(source, symbols) {
   return { entries, truncated };
 }
 
-/** @param {string} relative */
-function languageOf(relative) {
-  return EXTENSION_LANGUAGES.get(path.posix.extname(relative).toLowerCase());
-}
-
-/** @param {string} relative */
-function isWorkspaceSource(relative) {
-  return isSourcePath(relative) && languageOf(relative) !== undefined;
-}
-
-/**
- * Choose one source file per TypeScript/JavaScript project so the server loads each project.
- * The walk is breadth-first, bounded, and skips links, hidden, vendored, and dependency trees.
- * @param {string} workspace
- */
-function findProjectAnchors(workspace) {
-  /** @type {string[]} */
-  const projectDirs = [];
-  /** @type {string[]} */
-  const sources = [];
-  const queue = [""];
-  let seen = 0;
-  while (queue.length && seen < MAX_WALK_ENTRIES) {
-    const dir = queue.shift() ?? "";
-    let entries;
-    try {
-      entries = fs.readdirSync(path.join(workspace, dir), { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    for (const entry of entries) {
-      if (++seen > MAX_WALK_ENTRIES) break;
-      const relative = dir ? `${dir}/${entry.name}` : entry.name;
-      if (!isSourcePath(relative)) continue;
-      if (entry.isDirectory()) queue.push(relative);
-      else if (entry.isFile() && PROJECT_CONFIGS.includes(entry.name) && !projectDirs.includes(dir)) projectDirs.push(dir);
-      else if (entry.isFile() && languageOf(relative) && !/\.d\.[cm]?ts$/iu.test(relative)) sources.push(relative);
-    }
-  }
-  /** @type {string[]} */
-  const anchors = [];
-  /** @param {string} source */
-  const projectOf = source => projectDirs.filter(dir => !dir || source.startsWith(`${dir}/`)).reduce((a, b) => (b.length > a.length ? b : a), "");
-  for (const dir of projectDirs) {
-    const anchor = sources.find(source => projectOf(source) === dir);
-    if (anchor && !anchors.includes(anchor)) anchors.push(anchor);
-    if (anchors.length >= MAX_PROJECTS) break;
-  }
-  if (!anchors.length && sources.length) anchors.push(sources[0]);
-  return anchors;
-}
-
 /** @param {string} workspace @param {string} relative @returns {string | undefined} */
 function readWorkspaceFile(workspace, relative) {
-  if (!isWorkspaceSource(relative)) return undefined;
   let fd;
   try {
     const real = fs.realpathSync(path.join(workspace, relative));
@@ -280,36 +197,33 @@ function positionOf(starts, offset) {
 }
 
 /**
- * Open the live checkout as one long-lived TypeScript project server.
- * @param {string} workspace
+ * @typedef {{
+ *   workspace?: string,
+ *   backends?: LspMcpBackend[],
+ *   openProject?: (workspace: string, backend: LspMcpBackend) => Promise<ProjectState>,
+ *   callDeadlineMs?: number,
+ * }} SessionOptions
  */
-async function openTypeScriptProject(workspace = WORKSPACE_ROOT, toolRoot = TS_ROOT, scratch = "/tmp") {
-  const anchors = findProjectAnchors(workspace);
-  if (!anchors.length) throw new Error("No TypeScript or JavaScript sources in the workspace");
-  const project = await openLspProject({
-    command: `${toolRoot}/.bin/typescript-language-server`,
-    args: ["--stdio"],
-    cwd: scratch,
-    env: { HOME: scratch, TMPDIR: scratch, PATH: `${path.dirname(process.execPath)}:/usr/local/bin:/usr/bin:/bin` },
-    rootUri: pathToFileURL(workspace).href,
-    initializationOptions: {
-      disableAutomaticTypingAcquisition: true,
-      tsserver: { path: `${toolRoot}/typescript/lib/tsserver.js` },
-    },
-  });
-  return { project, anchors };
-}
-
-/** @typedef {Awaited<ReturnType<typeof openTypeScriptProject>>} ProjectState */
 
 /**
+ * Serve read-only symbol tools over one or more language backends. Snapshot listing routes by file
+ * extension; workspace search fans out to every backend; references route to the symbol's backend.
  * @param {unknown} snapshot
- * @param {{workspace?: string, openProject?: (workspace: string) => Promise<ProjectState>, callDeadlineMs?: number}} [options]
+ * @param {(source: Source) => Promise<any[]>} [collect] Overrides each backend's snapshot document symbols.
+ * @param {SessionOptions} [options]
  */
-function createSymbolSession(snapshot, collect = documentSymbols, options = {}) {
-  const { workspace = WORKSPACE_ROOT, openProject = openTypeScriptProject, callDeadlineMs = CALL_DEADLINE_MS } = options;
-  const sources = readSources(snapshot);
-  /** @type {Map<string, Awaited<ReturnType<typeof indexSymbols>>>} */
+function createSymbolSession(snapshot, collect, options = {}) {
+  const { workspace = WORKSPACE_ROOT, backends = [BACKENDS.typescript()], openProject = (root, backend) => backend.openProject(root), callDeadlineMs = CALL_DEADLINE_MS } = options;
+  /** @type {Map<string, {backend: LspMcpBackend, languageId: string}>} */
+  const languages = new Map();
+  for (const backend of backends) {
+    for (const [extension, languageId] of Object.entries(backend.extensions)) {
+      if (languages.has(extension.toLowerCase())) throw new Error("Overlapping LSP MCP backend extensions");
+      languages.set(extension.toLowerCase(), { backend, languageId });
+    }
+  }
+  const sources = readSources(snapshot, new Set([...languages.values()].map(language => language.languageId)));
+  /** @type {Map<string, ReturnType<typeof indexSymbols>>} */
   const indexed = new Map();
   /** @type {Map<string, SymbolEntry>} */
   const ids = new Map();
@@ -318,13 +232,26 @@ function createSymbolSession(snapshot, collect = documentSymbols, options = {}) 
   const found = new Map();
   /** @type {Map<string, Promise<{entries: {path: string, range: import("./lsp_client.cjs").Range}[], truncated: boolean}>>} */
   const referenced = new Map();
-  let loading = false;
-  /** @type {Promise<ProjectState> | undefined} */
-  let projectState;
-  let launches = 0;
   let queries = 0;
-  /** @type {Set<string>} */
-  const opened = new Set();
+  /** @typedef {{state: Promise<ProjectState> | undefined, loading: boolean, launches: number, opened: Set<string>}} ProjectSlot */
+  /** @type {Map<LspMcpBackend, ProjectSlot>} */
+  const projects = new Map(backends.map(backend => [backend, { state: undefined, loading: false, launches: 0, opened: new Set() }]));
+
+  /** @param {LspMcpBackend} backend @returns {ProjectSlot} */
+  function slotOf(backend) {
+    const slot = projects.get(backend);
+    if (!slot) throw new ToolError("LSP workspace server is unavailable for this session");
+    return slot;
+  }
+
+  /** @param {LspMcpBackend} backend @param {LspProject} project @param {string} uri */
+  const ready = (backend, project, uri) => (backend.ready ? backend.ready(project, uri, PROJECT_LOAD_WAIT_MS) : project.analyzed(uri, PROJECT_LOAD_WAIT_MS));
+
+  /** @param {LspMcpBackend} backend */
+  const needsWorkspace = backend => backend.workspaceSymbols !== false || backend.references !== false;
+
+  /** @param {string} relative */
+  const languageOf = relative => languages.get(path.posix.extname(relative).toLowerCase());
 
   /** @param {string} relative */
   const uriOf = relative => pathToFileURL(path.join(workspace, relative)).href;
@@ -338,67 +265,71 @@ function createSymbolSession(snapshot, collect = documentSymbols, options = {}) 
       return undefined;
     }
     const relative = path.relative(workspace, absolute).split(path.sep).join("/");
-    return !path.isAbsolute(relative) && isWorkspaceSource(relative) ? relative : undefined;
+    return !path.isAbsolute(relative) && isSourcePath(relative) && languageOf(relative) ? relative : undefined;
   }
 
   /** @param {string} relative */
-  function documentOf(relative) {
-    const text = readWorkspaceFile(workspace, relative);
-    if (text === undefined) throw new ToolError("File is not available in the workspace");
-    return { uri: uriOf(relative), languageId: languageOf(relative) ?? "typescript", text };
+  function readSource(relative) {
+    return isSourcePath(relative) && languageOf(relative) ? readWorkspaceFile(workspace, relative) : undefined;
   }
 
-  /** @param {ProjectState["project"]} project @param {string} relative */
-  function refresh(project, relative) {
-    const document = documentOf(relative);
+  /** @param {LspMcpBackend} backend @param {ProjectState["project"]} project @param {string} relative */
+  function refresh(backend, project, relative) {
+    const language = languageOf(relative);
+    const text = readSource(relative);
+    if (!language || language.backend !== backend || text === undefined) throw new ToolError("File is not available in the workspace");
+    const document = { uri: uriOf(relative), languageId: language.languageId, text };
+    const { opened } = slotOf(backend);
     if (opened.has(document.uri)) project.change(document);
     else project.open(document);
     opened.add(document.uri);
     return document;
   }
 
-  function startProject() {
-    if (!projectState) {
-      if (launches >= MAX_PROJECT_STARTS) throw new ToolError("LSP workspace server is unavailable for this session");
-      launches++;
-      loading = true;
-      opened.clear();
-      const pending = openProject(workspace).then(async state => {
+  /** @param {LspMcpBackend} backend */
+  function startProject(backend) {
+    const slot = slotOf(backend);
+    if (!slot.state) {
+      if (slot.launches >= MAX_PROJECT_STARTS) throw new ToolError("LSP workspace server is unavailable for this session");
+      slot.launches++;
+      slot.loading = true;
+      slot.opened.clear();
+      const pending = openProject(workspace, backend).then(async state => {
         const uris = [];
         for (const anchor of state.anchors) {
           try {
-            uris.push(refresh(state.project, anchor).uri);
+            uris.push(refresh(backend, state.project, anchor).uri);
           } catch {
             // An unreadable anchor only reduces project coverage.
           }
         }
-        await Promise.all(uris.map(uri => state.project.analyzed(uri, PROJECT_LOAD_WAIT_MS)));
+        await Promise.all(uris.map(uri => ready(backend, state.project, uri)));
         return state;
       });
       pending.then(
         () => {
-          if (projectState === pending) loading = false;
+          if (slot.state === pending) slot.loading = false;
         },
         () => {
-          if (projectState === pending) {
-            projectState = undefined;
-            loading = false;
+          if (slot.state === pending) {
+            slot.state = undefined;
+            slot.loading = false;
           }
         }
       );
-      projectState = pending;
+      slot.state = pending;
     }
-    return projectState;
+    return slot.state;
   }
 
   /**
    * Shares one in-flight query per key and bounds how long a tool call waits for it, so slow
    * project loading returns a retryable error instead of hitting the gateway's tool timeout.
    * @template T
-   * @param {Map<string, Promise<T>>} cache @param {string} key @param {() => Promise<T>} start
+   * @param {Map<string, Promise<T>>} cache @param {string} key @param {LspMcpBackend} backend @param {() => Promise<T>} start
    * @returns {Promise<T>}
    */
-  function bounded(cache, key, start) {
+  function bounded(cache, key, backend, start) {
     let pending = cache.get(key);
     if (!pending) {
       const created = start();
@@ -411,36 +342,107 @@ function createSymbolSession(snapshot, collect = documentSymbols, options = {}) 
     /** @type {ReturnType<typeof setTimeout> | undefined} */
     let timer;
     const deadline = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new ToolError(loading ? STARTUP_RETRY : QUERY_RETRY)), callDeadlineMs);
+      timer = setTimeout(() => reject(new ToolError(projects.get(backend)?.loading ? STARTUP_RETRY : QUERY_RETRY)), callDeadlineMs);
     });
     return Promise.race([pending, deadline]).finally(() => clearTimeout(timer));
   }
 
   /**
    * @template T
-   * @param {(state: ProjectState) => Promise<T>} run @param {string} failure
+   * @param {LspMcpBackend} backend @param {(state: ProjectState) => Promise<T>} run @param {string} failure
    */
-  async function withProject(run, failure) {
+  async function withProject(backend, run, failure) {
     if (queries >= MAX_WORKSPACE_QUERIES) throw new ToolError(`LSP session has reached its ${MAX_WORKSPACE_QUERIES}-query workspace limit`);
     queries++;
+    const slot = slotOf(backend);
     /** @type {ProjectState | undefined} */
     let state;
     try {
-      state = await startProject();
+      state = await startProject(backend);
       return await run(state);
     } catch (error) {
       if (state && !state.project.alive()) {
-        projectState = undefined;
+        slot.state = undefined;
         await state.project.close();
       }
-      throw error instanceof ToolError ? error : new ToolError(failure);
+      if (error instanceof ToolError) throw error;
+      throw new ToolError(error instanceof LspMcpUnavailableError ? error.message : failure);
     }
   }
 
   /** @param {Map<string, string | undefined>} texts @param {string} relative */
   function cachedText(texts, relative) {
-    if (!texts.has(relative)) texts.set(relative, readWorkspaceFile(workspace, relative));
+    if (!texts.has(relative)) texts.set(relative, readSource(relative));
     return texts.get(relative);
+  }
+
+  /**
+   * Locate the symbol's name inside its range. Some servers qualify workspace symbol names
+   * (`pkg.Func`, `Type.Method`), so fall back to the last segment.
+   * @param {string} text @param {number} start @param {number} end @param {string} name
+   */
+  function nameOffset(text, start, end, name) {
+    const candidates = [name, name.split(".").at(-1) ?? ""];
+    for (const candidate of candidates) {
+      if (!candidate) continue;
+      const escaped = candidate.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+      const match = new RegExp(`(?<![\\p{L}\\p{N}_$])${escaped}(?![\\p{L}\\p{N}_$])`, "u").exec(text.slice(start, end));
+      if (match) return { index: start + match.index, length: candidate.length };
+    }
+    return undefined;
+  }
+
+  /**
+   * @param {LspMcpBackend} backend @param {string} query @param {string | undefined} scope @param {number | undefined} kind
+   * @returns {Promise<{entries: SymbolEntry[], truncated: boolean}>}
+   */
+  function searchBackend(backend, query, scope, kind) {
+    const key = JSON.stringify([backend.name, query, scope ?? null, kind ?? null]);
+    return bounded(found, key, backend, async () => {
+      const symbols = await withProject(
+        backend,
+        async ({ project, anchors }) => {
+          const results = [];
+          // A server may search only the projects of its most recently opened file, so visit each project in turn.
+          for (const anchor of anchors) {
+            refresh(backend, project, anchor);
+            results.push(...(await project.workspaceSymbols(query)));
+          }
+          return results;
+        },
+        "Language server could not find workspace symbols"
+      );
+      /** @type {SymbolEntry[]} */
+      const entries = [];
+      const seen = new Set();
+      /** @type {Map<string, string | undefined>} */
+      const texts = new Map();
+      let truncated = false;
+      for (const symbol of symbols) {
+        const relative = pathOf(symbol.location.uri);
+        if (!relative || languageOf(relative)?.backend !== backend || (scope && relative !== scope && !relative.startsWith(`${scope}/`)) || (kind !== undefined && symbol.kind !== kind)) continue;
+        const { range } = symbol.location;
+        const identity = JSON.stringify([relative, range, symbol.name, symbol.kind]);
+        if (seen.has(identity)) continue;
+        const text = cachedText(texts, relative);
+        if (text === undefined) continue;
+        const starts = lineStarts(text);
+        const start = offsetOf(starts, text, range.start);
+        const end = offsetOf(starts, text, range.end);
+        if (start < 0 || end < start) continue;
+        if (entries.length >= MAX_SYMBOLS) {
+          truncated = true;
+          break;
+        }
+        seen.add(identity);
+        const name = nameOffset(text, start, end, symbol.name);
+        const selectionRange = name ? { start: positionOf(starts, name.index), end: positionOf(starts, name.index + name.length) } : range;
+        const entry = { id: randomUUID(), path: relative, name: symbol.name.slice(0, 256), kind: symbol.kind, range, selectionRange };
+        entries.push(entry);
+        ids.set(entry.id, entry);
+      }
+      return { entries, truncated };
+    });
   }
 
   /** @param {Record<string, unknown>} args */
@@ -463,52 +465,36 @@ function createSymbolSession(snapshot, collect = documentSymbols, options = {}) 
       throw new ToolError("Expected a symbol query, optional checkout-relative path prefix, optional symbol kind, and an optional valid offset");
     }
     const scope = typeof prefix === "string" ? prefix.replace(/\/$/u, "") : undefined;
-    const key = JSON.stringify([query, scope ?? null, kind ?? null]);
-    const record = await bounded(found, key, async () => {
-      const symbols = await withProject(async ({ project, anchors }) => {
-        const results = [];
-        // The server searches the projects of its most recently opened file, so visit each project in turn.
-        for (const anchor of anchors) {
-          refresh(project, anchor);
-          results.push(...(await project.workspaceSymbols(query)));
-        }
-        return results;
-      }, "Language server could not find workspace symbols");
-      /** @type {SymbolEntry[]} */
-      const entries = [];
-      const seen = new Set();
-      /** @type {Map<string, string | undefined>} */
-      const texts = new Map();
-      let truncated = false;
-      for (const symbol of symbols) {
-        const relative = pathOf(symbol.location.uri);
-        if (!relative || (scope && relative !== scope && !relative.startsWith(`${scope}/`)) || (kind !== undefined && symbol.kind !== kind)) continue;
-        const { range } = symbol.location;
-        const identity = JSON.stringify([relative, range, symbol.name, symbol.kind]);
-        if (seen.has(identity)) continue;
-        const text = cachedText(texts, relative);
-        if (text === undefined) continue;
-        const starts = lineStarts(text);
-        const start = offsetOf(starts, text, range.start);
-        const end = offsetOf(starts, text, range.end);
-        if (start < 0 || end < start) continue;
-        if (entries.length >= MAX_SYMBOLS) {
-          truncated = true;
-          break;
-        }
-        seen.add(identity);
-        const escaped = symbol.name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-        const match = symbol.name ? new RegExp(`(?<![\\p{L}\\p{N}_$])${escaped}(?![\\p{L}\\p{N}_$])`, "u").exec(text.slice(start, end)) : null;
-        const name = match ? match.index : -1;
-        const selectionRange = name < 0 ? range : { start: positionOf(starts, start + name), end: positionOf(starts, start + name + symbol.name.length) };
-        const entry = { id: randomUUID(), path: relative, name: symbol.name.slice(0, 256), kind: symbol.kind, range, selectionRange };
-        entries.push(entry);
-        ids.set(entry.id, entry);
+    // A file scope only needs the backend that owns that file.
+    const owner = scope ? languageOf(scope)?.backend : undefined;
+    const searchable = (owner ? [owner] : backends).filter(backend => backend.workspaceSymbols !== false);
+    if (!searchable.length) {
+      const names = (owner ? [owner] : backends).map(backend => backend.name).join(", ");
+      throw new ToolError(`find_symbol is not supported for ${names} files`);
+    }
+    const selected = searchable;
+    const settled = await Promise.allSettled(selected.map(backend => searchBackend(backend, query, scope, /** @type {number | undefined} */ kind)));
+    /** @type {SymbolEntry[]} */
+    const entries = [];
+    /** @type {{language: string, error: string}[]} */
+    const unavailable = [];
+    let truncated = false;
+    settled.forEach((result, index) => {
+      if (result.status === "fulfilled") {
+        entries.push(...result.value.entries);
+        truncated ||= result.value.truncated;
+      } else {
+        unavailable.push({ language: selected[index].name, error: result.reason instanceof ToolError ? result.reason.message : "Language server could not find workspace symbols" });
       }
-      return { entries, truncated };
     });
+    // Report a single backend's failure as before; with several, keep the available results.
+    if (unavailable.length === selected.length) throw new ToolError(unavailable[0].error);
+    if (entries.length > MAX_SYMBOLS) {
+      entries.length = MAX_SYMBOLS;
+      truncated = true;
+    }
     const next = offset + PAGE_SIZE;
-    return { symbols: record.entries.slice(offset, next), next_offset: next < record.entries.length ? next : null, truncated: record.truncated };
+    return { symbols: entries.slice(offset, next), next_offset: next < entries.length ? next : null, truncated, ...(unavailable.length ? { unavailable } : {}) };
   }
 
   /** @param {Record<string, unknown>} args */
@@ -519,21 +505,31 @@ function createSymbolSession(snapshot, collect = documentSymbols, options = {}) 
     }
     const symbol = ids.get(args.id);
     if (!symbol) throw new ToolError("Unknown or stale symbol ID; call list_symbols or find_symbol again");
-    const record = await bounded(referenced, symbol.id, async () => {
-      const locations = await withProject(async ({ project, anchors }) => {
-        const loaded = opened.has(uriOf(symbol.path));
-        const document = refresh(project, symbol.path);
-        try {
-          // A newly opened file may belong to a project the server has not loaded yet.
-          if (!loaded) await project.analyzed(document.uri, PROJECT_LOAD_WAIT_MS);
-          return await project.references(document.uri, symbol.selectionRange.start);
-        } finally {
-          if (!anchors.includes(symbol.path) && project.alive()) {
-            project.closeDocument(document.uri);
-            opened.delete(document.uri);
+    const backend = languageOf(symbol.path)?.backend;
+    if (!backend) throw new ToolError("File is not available in the workspace");
+    const unsupported = `find_references is not supported for ${backend.name} files`;
+    if (backend.references === false) throw new ToolError(unsupported);
+    const record = await bounded(referenced, symbol.id, backend, async () => {
+      const locations = await withProject(
+        backend,
+        async ({ project, anchors }) => {
+          if (project.supportsReferences === false) throw new ToolError(unsupported);
+          const { opened } = slotOf(backend);
+          const loaded = opened.has(uriOf(symbol.path));
+          const document = refresh(backend, project, symbol.path);
+          try {
+            // A newly opened file may belong to a project the server has not loaded yet.
+            if (!loaded) await ready(backend, project, document.uri);
+            return await project.references(document.uri, symbol.selectionRange.start);
+          } finally {
+            if (!anchors.includes(symbol.path) && project.alive()) {
+              project.closeDocument(document.uri);
+              opened.delete(document.uri);
+            }
           }
-        }
-      }, "Language server could not find references");
+        },
+        "Language server could not find references"
+      );
       /** @type {{path: string, range: import("./lsp_client.cjs").Range}[]} */
       const entries = [];
       const seen = new Set();
@@ -580,13 +576,14 @@ function createSymbolSession(snapshot, collect = documentSymbols, options = {}) 
       throw new ToolError("Expected a checkout-relative source path and an optional valid offset");
     }
     const source = sources.get(args.path);
-    if (!source) throw new ToolError("File is not available in the LSP source snapshot");
+    const language = source && languageOf(source.path);
+    if (!source || !language) throw new ToolError("File is not available in the LSP source snapshot");
     let record = indexed.get(source.path);
     if (!record) {
       if (attempts >= MAX_INDEXED_FILES) throw new ToolError(`LSP session has reached its ${MAX_INDEXED_FILES}-request indexing limit`);
       attempts++;
       try {
-        record = indexSymbols(source, await collect(source));
+        record = indexSymbols(source, await (collect ? collect(source) : language.backend.documentSymbols(source)));
       } catch {
         throw new ToolError("Language server could not list document symbols");
       }
@@ -597,18 +594,24 @@ function createSymbolSession(snapshot, collect = documentSymbols, options = {}) 
     return { symbols: record.entries.slice(offset, next), next_offset: next < record.entries.length ? next : null, truncated: record.truncated };
   }
 
-  /** Start the workspace server without waiting so it preloads while the agent starts. */
+  /** Start every workspace server without waiting so they preload while the agent starts. */
   call.warm = () => {
-    try {
-      startProject().catch(() => {});
-    } catch {
-      // The first tool call reports the unavailable server.
+    for (const backend of backends.filter(needsWorkspace)) {
+      try {
+        startProject(backend).catch(() => {});
+      } catch {
+        // The first tool call reports the unavailable server.
+      }
     }
   };
   call.close = async () => {
-    const pending = projectState;
-    projectState = undefined;
-    if (pending) await pending.then(state => state.project.close()).catch(() => {});
+    await Promise.all(
+      [...projects.values()].map(async slot => {
+        const pending = slot.state;
+        slot.state = undefined;
+        if (pending) await pending.then(state => state.project.close()).catch(() => {});
+      })
+    );
   };
   return call;
 }
@@ -696,7 +699,7 @@ async function main() {
   } finally {
     fs.closeSync(fd);
   }
-  const session = createSymbolSession(snapshot);
+  const session = createSymbolSession(snapshot, undefined, { backends: loadBackends(process.argv.slice(2)) });
   session.warm();
   try {
     await serve(session);
@@ -712,4 +715,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createSymbolSession, documentSymbols, findProjectAnchors, openTypeScriptProject, serve, isSourcePath, MAX_FILE_BYTES, MAX_SNAPSHOT_BYTES, MAX_SNAPSHOT_FILES };
+module.exports = { BACKENDS, createSymbolSession, loadBackends, serve, isSourcePath, MAX_FILE_BYTES, MAX_SNAPSHOT_BYTES, MAX_SNAPSHOT_FILES };
