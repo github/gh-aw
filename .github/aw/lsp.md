@@ -14,7 +14,7 @@ tools:
     languages: [bash, python, ruby, rust]
 ```
 
-Agent LSP is enabled by default. `structural-diffs: true` only accepts `bash`, `go`, `javascript`, `markdown`, `python`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
+Agent LSP is enabled by default. `structural-diffs: true` only accepts `go`, `javascript`, `markdown`, `python`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. Bash remains available for native agent LSP only. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
 
 Rust remains agent-only until the standalone analyzer produces symbol-backed edits in the pinned Linux sandbox. The opt-in acceptance test uses the [rust-analyzer 2026-11-30 Linux x86-64 GNU archive](https://github.com/rust-lang/rust-analyzer/releases/download/2026-11-30/rust-analyzer-x86_64-unknown-linux-gnu.gz) and verifies its SHA-256 before extraction. On an x86-64 Linux runner with the compiler's pinned analysis image already loaded in Docker, run:
 
@@ -69,8 +69,6 @@ For the server keys below, the compiler injects the install step automatically. 
 | `yaml` | `1.15.0` | `npm install -g --ignore-scripts yaml-language-server@1.15.0` | `yaml-language-server` |
 
 The built-in TypeScript server does not resolve versions at runtime. To use a different version, configure a custom server and install it from your own lockfile.
-
-For structural analysis only, Bash uses `npm ci --ignore-scripts` with the bundled lockfile, independent of the agent's Bash LSP version and runtime settings.
 
 The Markdown server runs `marksman server` for `.md` and `.markdown`. Installation supports glibc Linux (including WSL) and macOS on x64 and ARM64. Structural analysis uses heading evidence from each isolated snapshot without following links or examining fenced code as another language.
 

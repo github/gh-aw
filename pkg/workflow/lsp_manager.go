@@ -139,8 +139,6 @@ func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated b
 
 		var step GitHubActionStep
 		switch {
-		case isolated && language == "bash":
-			step = generateBashLSPAnalysisInstallStep(spec.StepName)
 		case language == "typescript":
 			step = appendNpmLSPInstallPolicy(generateTypeScriptLSPInstallStep(), runInstallScripts, cooldownEnabled)
 			if workflowData != nil && isWindowsWSLRunner(workflowData.RunsOn) {
@@ -301,8 +299,6 @@ var lspInstallSpecs = map[string]lspInstallSpec{
 	"bash": {
 		Command:            "bash-language-server",
 		Args:               []string{"start"},
-		AnalysisCommand:    "/usr/bin/env",
-		AnalysisArgs:       bashLSPAnalysisArgs,
 		Languages:          map[string]map[string]string{"bash": {".sh": "shellscript", ".bash": "shellscript", ".command": "shellscript"}},
 		StepName:           "Install Bash LSP dependencies",
 		NpmPackages:        []string{"bash-language-server"},

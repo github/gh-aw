@@ -10,29 +10,9 @@ const { gunzipSync } = require("node:zlib");
 const { collectLspEvidence } = require("./lsp_client.cjs");
 const { sandboxCommand } = require("./lsp_structural_analysis.cjs");
 const { diffStructuralSnapshots } = require("./lsp_structural_diff.cjs");
-const bashPin = require("../bash-lsp/package.json").dependencies["bash-language-server"];
 const typescriptPin = require("../typescript-lsp/package.json").dependencies["typescript-language-server"];
 
 const realServers = [
-  {
-    languageId: "shellscript",
-    variable: "GH_AW_TEST_BASH_LSP",
-    version: bashPin,
-    args: ["start"],
-    versionArg: "--version",
-    file: "sample.sh",
-    before: 'keep() {\n  printf "%s\\n" "$1"\n}\nprintf "not executed" > "$HOME/ran"\n',
-    addition: '\nprivateFixtureSymbol() {\n  keep "$1"\n}\n',
-    async launch(command, cwd, env) {
-      const cli = await fs.realpath(command);
-      const packageRoot = path.resolve(path.dirname(cli), "../../..");
-      return {
-        command: process.execPath,
-        prefix: ["--permission", `--allow-fs-read=${packageRoot}`, cli],
-        env: { HOME: env.HOME, PATH: cwd, BACKGROUND_ANALYSIS_MAX_FILES: "0", EXPLAINSHELL_ENDPOINT: "", SHELLCHECK_PATH: "", SHFMT_PATH: "" },
-      };
-    },
-  },
   {
     languageId: "go",
     variable: "GH_AW_TEST_GOPLS",
@@ -121,11 +101,7 @@ async function collectSnapshot(server, command, text) {
   return withWorkspace(async ({ cwd, env }) => {
     const uri = pathToFileURL(path.join(cwd, server.file)).href;
     const python = server.languageId === "python";
-    const launch = python
-      ? { command: "/usr/bin/env", prefix: ["PATH=/nonexistent", process.execPath, command], env: { HOME: env.HOME, TMPDIR: env.TMPDIR } }
-      : server.launch
-        ? await server.launch(command, cwd, env)
-        : { command, prefix: [], env };
+    const launch = python ? { command: "/usr/bin/env", prefix: ["PATH=/nonexistent", process.execPath, command], env: { HOME: env.HOME, TMPDIR: env.TMPDIR } } : { command, prefix: [], env };
     const evidence = await collectLspEvidence({
       command: launch.command,
       args: [...launch.prefix, ...server.args],
@@ -134,10 +110,9 @@ async function collectSnapshot(server, command, text) {
       uri,
       languageId: server.languageId,
       text,
-      timeoutMs: server.timeoutMs ?? (python || server.launch ? 6000 : 12000),
+      timeoutMs: server.timeoutMs ?? (python ? 6000 : 12000),
     });
     assert.deepEqual(await fs.readdir(cwd), [], "analysis should read the document overlay, not need a checkout or write a file");
-    if (server.launch) assert.deepEqual(await fs.readdir(env.HOME), [], "Bash analysis must not execute the snapshot");
     return { ...evidence, text };
   });
 }
@@ -162,7 +137,7 @@ for (const server of realServers) {
           const args = [path.join(path.dirname(command), server.versionCommand), server.versionArg];
           return execFileSync(process.execPath, args, { cwd, env, encoding: "utf8", timeout: 5000 }).trim();
         }
-        const launch = server.launch ? await server.launch(command, cwd, env) : { command, prefix: [], env };
+        const launch = { command, prefix: [], env };
         return execFileSync(launch.command, [...launch.prefix, server.versionArg], { cwd, env: { ...launch.env, ...server.env }, encoding: "utf8", timeout: 5000 }).trim();
       });
       if (typeof server.version === "string") assert.equal(version, server.version);
@@ -172,10 +147,6 @@ for (const server of realServers) {
       const after = await collectSnapshot(server, command, server.before + server.addition);
       assert.equal(before.coverage.symbols, "collected");
       assert.equal(after.coverage.symbols, "collected");
-      if (server.launch) {
-        assert.equal(after.coverage.references, "collected");
-        assert(after.references.length > 0, "Bash should report at least one same-document reference");
-      }
       assert(
         before.symbols.some(symbol => symbol.name === "keep"),
         "base snapshot must have real LSP symbol evidence"

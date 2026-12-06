@@ -54,7 +54,8 @@ Sections 2–6 are normative except text explicitly marked informative. Other se
 | Built-in language selectors | Native Copilot | Read-only MCP | Structural analysis |
 | --- | --- | --- | --- |
 | `javascript`, `typescript` | Yes | Yes | Yes |
-| `bash`, `go`, `markdown`, `python`, `yaml` | Yes | No | Yes |
+| `bash` | Yes | No | No |
+| `go`, `markdown`, `python`, `yaml` | Yes | No | Yes |
 | `java`, `ruby`, `rust` | Yes | No | No |
 
 `javascript` and `typescript` share one server installation and contribute their own extension mappings. An unknown selector fails compilation. Native custom servers are defined under `servers`, not `languages`.
@@ -63,7 +64,7 @@ Sections 2–6 are normative except text explicitly marked informative. Other se
 
 **C5.** The compiler MUST use registry defaults for structural analysis and MCP, not native commands, arguments, extensions, or version overrides. Native Copilot receives its own `lspServers` configuration and install steps for recognized server keys; custom keys do not receive a built-in installer. Native capabilities depend on the engine and server, including whether the server offers operations that edit files. MCP's read-only requirements do not constrain native tools.
 
-The built-in TypeScript installer MUST use the bundled npm lockfile (`typescript` 6.0.3 and `typescript-language-server` 6.1.0 at this revision). Native TypeScript accepts only the bundled server version if specified. The isolated Bash installer uses its separate bundled lockfile. Markdown installation verifies the pinned Marksman binary's SHA-256 digest. Native Java installation verifies both the pinned Eclipse JDT LS and private JDK archives before extraction. Other registry entries use pinned package defaults where defined; native overrides for supported built-ins MUST pass version validation. Rust native provisioning uses the active rustup toolchain. A direct package version pin is not a claim that all transitive dependencies are locked. Provisioning can require network access; it is distinct from offline execution.
+The built-in TypeScript installer MUST use the bundled npm lockfile (`typescript` 6.0.3 and `typescript-language-server` 6.1.0 at this revision). Native TypeScript accepts only the bundled server version if specified. Markdown installation verifies the pinned Marksman binary's SHA-256 digest. Native Java installation verifies both the pinned Eclipse JDT LS and private JDK archives before extraction. Other registry entries use pinned package defaults where defined; native overrides for supported built-ins MUST pass version validation. Rust native provisioning uses the active rustup toolchain. A direct package version pin is not a claim that all transitive dependencies are locked. Provisioning can require network access; it is distinct from offline execution.
 
 ## 4. Read-only MCP
 
