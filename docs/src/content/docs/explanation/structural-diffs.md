@@ -19,8 +19,6 @@ Standard [LSP](https://microsoft.github.io/language-server-protocol/) can expose
 
 For Python, Pyright analyzes `.py` and `.pyi` snapshots without a Python interpreter, project configuration, or installed project packages. It provides document symbols but does not advertise semantic tokens or selection ranges in this mode.
 
-Ruby's Solargraph integration is agent-only. Its agent installer pins the server release, not the full gem dependency set or the Ruby ABI for native extensions. Solargraph workspace indexing can also evaluate gemspecs, inspect Bundler manifests, and load configured plugins. None of that project context is available to structural analysis.
-
 Java is available for native agent LSP only. Eclipse JDT LS can return symbols for standalone files, but Java structural diffs are disabled until its syntax-only mode is verified in the bounded offline analysis container. No Java source snapshots are captured or transferred for structural analysis.
 
 For `.md` and `.markdown`, Marksman supplies heading symbols from the document snapshot. Analysis does not follow links, load project configuration, render Markdown, or interpret fenced code as another language. Edits without usable structural evidence use textual fallback.

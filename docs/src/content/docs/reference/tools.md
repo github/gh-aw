@@ -193,7 +193,6 @@ With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), ser
 | `javascript` | TypeScript Language Server | `.js`, `.jsx`, `.mjs`, `.cjs` | Yes |
 | `markdown` | Marksman | `.md`, `.markdown` | Yes |
 | `python` | Pyright | `.py`, `.pyi` | Yes |
-| `ruby` | Solargraph | `.rb`, `.rake`, `.gemspec` | No |
 | `rust` | rust-analyzer | `.rs` | No |
 | `typescript` | TypeScript Language Server | `.ts`, `.tsx`, `.mts`, `.cts` | Yes |
 | `yaml` | YAML Language Server | `.yaml`, `.yml` | Yes |

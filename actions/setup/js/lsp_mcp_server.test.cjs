@@ -209,9 +209,9 @@ describe("read-only LSP MCP", () => {
     try {
       fs.writeFileSync(path.join(workspace, "app.ts"), "export const Shared = 1;\n");
       fs.writeFileSync(path.join(workspace, "main.go"), "package main\n\nfunc Shared() {}\n");
-      fs.writeFileSync(path.join(workspace, "lib.rb"), "def shared; end\n");
+      fs.writeFileSync(path.join(workspace, "lib.lua"), "local shared = 1\n");
       const uri = relative => `file://${path.join(workspace, relative)}`;
-      const fakeProject = (relative, name, start, line = 0, foreign = "lib.rb") => ({
+      const fakeProject = (relative, name, start, line = 0, foreign = "lib.lua") => ({
         alive: () => true,
         open: vi.fn(),
         change: vi.fn(),
@@ -226,10 +226,13 @@ describe("read-only LSP MCP", () => {
         supportsReferences: true,
         close: vi.fn(async () => {}),
       });
-      const projects = { typescript: fakeProject("app.ts", "Shared", 13), go: fakeProject("main.go", "main.Shared", 5, 2), ruby: fakeProject("lib.rb", "shared", 4, 0, "app.ts") };
+      const projects = { typescript: fakeProject("app.ts", "Shared", 13), go: fakeProject("main.go", "main.Shared", 5, 2), lua: fakeProject("lib.lua", "shared", 6, 0, "app.ts") };
       const backend = (name, extensions, extra = {}) => ({ name, extensions, documentSymbols: vi.fn(async () => [declaration(name)]), openProject: vi.fn(), ...extra });
-      const backends = [backend("go", { ".go": "go" }), backend("ruby", { ".rb": "ruby" }, { references: false }), backend("typescript", { ".ts": "typescript" })];
-      const openProject = vi.fn(async (_root, selected) => ({ project: projects[selected.name], anchors: [Object.keys(selected.extensions)[0] === ".go" ? "main.go" : Object.keys(selected.extensions)[0] === ".rb" ? "lib.rb" : "app.ts"] }));
+      const backends = [backend("go", { ".go": "go" }), backend("lua", { ".lua": "lua" }, { references: false }), backend("typescript", { ".ts": "typescript" })];
+      const openProject = vi.fn(async (_root, selected) => ({
+        project: projects[selected.name],
+        anchors: [Object.keys(selected.extensions)[0] === ".go" ? "main.go" : Object.keys(selected.extensions)[0] === ".lua" ? "lib.lua" : "app.ts"],
+      }));
       const snapshot = [source, { path: "main.go", languageId: "go", text: "package main" }];
       const call = createSymbolSession(snapshot, undefined, { workspace, backends, openProject });
       expect((await call("list_symbols", { path: "main.go" })).symbols).toMatchObject([{ name: "go" }]);
@@ -240,23 +243,23 @@ describe("read-only LSP MCP", () => {
       const found = await call("find_symbol", { query: "shared" });
       expect(found.symbols.map(symbol => [symbol.path, symbol.name, symbol.selectionRange.start])).toEqual([
         ["main.go", "main.Shared", { line: 2, character: 5 }],
-        ["lib.rb", "shared", { line: 0, character: 4 }],
+        ["lib.lua", "shared", { line: 0, character: 6 }],
         ["app.ts", "Shared", { line: 0, character: 13 }],
       ]);
       expect(found).not.toHaveProperty("unavailable");
-      const [goSymbol, rubySymbol, tsSymbol] = found.symbols;
+      const [goSymbol, luaSymbol, tsSymbol] = found.symbols;
       expect((await call("find_references", { id: goSymbol.id })).references).toEqual([{ path: "main.go", range: range(0, 1) }]);
       expect(projects.go.references).toHaveBeenCalledWith(uri("main.go"), { line: 2, character: 5 });
-      await expect(call("find_references", { id: rubySymbol.id })).rejects.toThrow("find_references is not supported for ruby files");
-      expect(projects.ruby.references).not.toHaveBeenCalled();
+      await expect(call("find_references", { id: luaSymbol.id })).rejects.toThrow("find_references is not supported for lua files");
+      expect(projects.lua.references).not.toHaveBeenCalled();
       projects.typescript.supportsReferences = false;
       await expect(call("find_references", { id: tsSymbol.id })).rejects.toThrow("find_references is not supported for typescript files");
 
       expect((await call("find_symbol", { query: "x", path: "app.ts" })).symbols).toMatchObject([{ path: "app.ts" }]);
       expect(projects.go.workspaceSymbols).toHaveBeenCalledOnce();
-      projects.ruby.workspaceSymbols.mockRejectedValueOnce(new Error("crash"));
+      projects.lua.workspaceSymbols.mockRejectedValueOnce(new Error("crash"));
       const partial = await call("find_symbol", { query: "other" });
-      expect(partial.unavailable).toEqual([{ language: "ruby", error: "Language server could not find workspace symbols" }]);
+      expect(partial.unavailable).toEqual([{ language: "lua", error: "Language server could not find workspace symbols" }]);
       expect(partial.symbols.map(symbol => symbol.path)).toEqual(["main.go", "app.ts"]);
       await call.close();
       for (const project of Object.values(projects)) expect(project.close).toHaveBeenCalledOnce();

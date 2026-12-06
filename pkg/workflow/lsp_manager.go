@@ -226,12 +226,6 @@ func generateNonNpmLSPInstallStep(language string, spec lspInstallSpec, effectiv
 		} else {
 			installCmd = "go install golang.org/x/tools/gopls@latest"
 		}
-	case "ruby":
-		if ver != "" {
-			installCmd = "gem install solargraph -v " + ver
-		} else {
-			installCmd = "gem install solargraph"
-		}
 	default:
 		installCmd = "rustup component add rust-analyzer"
 	}
@@ -332,14 +326,6 @@ var lspInstallSpecs = map[string]lspInstallSpec{
 		NpmPackages:        []string{"pyright"},
 		NpmPackageVersions: map[string]string{"pyright": "1.1.399"},
 		RuntimeID:          "node",
-	},
-	"ruby": {
-		Command:        "solargraph",
-		Args:           []string{"stdio"},
-		Languages:      map[string]map[string]string{"ruby": {".rb": "ruby", ".rake": "ruby", ".gemspec": "ruby"}},
-		StepName:       "Install Ruby LSP dependencies",
-		DefaultVersion: "0.50.0",
-		RuntimeID:      "ruby",
 	},
 	"rust": {
 		Command:   "rust-analyzer",

@@ -78,7 +78,7 @@ permissions:
 engine: copilot
 tools:
   lsp:
-    languages: [java, python, ruby, rust]
+    languages: [java, python, rust]
 ---
 Inspect the code.
 `
@@ -93,7 +93,6 @@ Inspect the code.
 	}{
 		{"java", `"java":{"command":"gh-aw-jdtls","fileExtensions":{".java":"java"}}`, "/install_java_lsp.sh"},
 		{"python", `"python":{"command":"pyright-langserver","args":["--stdio"],"fileExtensions":{".py":"python",".pyi":"python"}}`, "npm install -g pyright@1.1.399"},
-		{"ruby", `"ruby":{"command":"solargraph","args":["stdio"],"fileExtensions":{".gemspec":"ruby",".rake":"ruby",".rb":"ruby"}}`, "gem install solargraph -v 0.50.0"},
 		{"rust", `"rust":{"command":"rust-analyzer","fileExtensions":{".rs":"rust"}}`, "rustup component add rust-analyzer"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -103,7 +102,7 @@ Inspect the code.
 		})
 	}
 	require.Equal(t, 1, strings.Count(agent, "- name: Setup Node.js\n"))
-	require.Equal(t, 1, strings.Count(agent, "- name: Setup Ruby\n"))
+	require.NotContains(t, agent, "Setup Ruby")
 	require.Equal(t, 1, strings.Count(agent, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'"))
 	require.Contains(t, agent, javaLSPBinDir+`:$PATH`)
 	require.NotContains(t, agent, "name: Setup Java")
@@ -111,7 +110,7 @@ Inspect the code.
 }
 
 func TestResolveWorkflowLSPRejectsAgentOnlyStructuralSelections(t *testing.T) {
-	for _, language := range []string{"java", "ruby", "rust"} {
+	for _, language := range []string{"java", "rust"} {
 		t.Run(language, func(t *testing.T) {
 			_, err := resolveLSPToolConfig(LSPToolConfig{
 				Languages:       []string{"go", language},
@@ -143,6 +142,7 @@ func TestResolveWorkflowLSPRejectsInvalidConfiguration(t *testing.T) {
 		{name: "unknown language", config: map[string]any{"languages": []any{"unregistered"}}, message: `unknown language "unregistered"`},
 		{name: "removed Bash built-in", config: map[string]any{"languages": []any{"bash"}}, message: `unknown language "bash"`},
 		{name: "removed PHP built-in", config: map[string]any{"languages": []any{"php"}}, message: `unknown language "php"`},
+		{name: "removed Ruby built-in", config: map[string]any{"languages": []any{"ruby"}}, message: `unknown language "ruby"`},
 		{name: "removed PHP structural selection", config: map[string]any{"languages": []any{"php"}, "structural-diffs": true}, message: `unknown language "php"`},
 		{name: "no languages for analysis", config: map[string]any{"structural-diffs": true}, message: "requires at least one language"},
 		{
@@ -260,7 +260,6 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 			"structural-diffs": true,
 			"servers": map[string]any{
 				"python": map[string]any{"command": "pyright-langserver", "args": []any{"--stdio"}, "version": "1.1.398", "fileExtensions": map[string]any{".py": "python"}},
-				"ruby":   map[string]any{"command": "solargraph", "args": []any{"stdio"}, "version": "0.48.0", "fileExtensions": map[string]any{".rb": "ruby"}},
 				"yaml":   map[string]any{"command": "custom-yaml", "version": "1.16.0", "fileExtensions": map[string]any{".yml": "yaml"}},
 			},
 		},
@@ -271,14 +270,11 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 	settings := buildCopilotSettingsContent(data)
 	require.Contains(t, settings, `"command":"custom-yaml"`)
 	require.Contains(t, settings, `"command":"pyright-langserver"`)
-	require.Contains(t, settings, `"ruby":{"command":"solargraph","args":["stdio"],"fileExtensions":{".rb":"ruby"},"version":"0.48.0"}`)
 	require.NotContains(t, settings, `".yaml"`)
 	agentSteps := stepsToString(NewLSPManager(data.LSP).GenerateInstallSteps(data))
 	require.Contains(t, agentSteps, "yaml-language-server@1.16.0")
 	require.Contains(t, agentSteps, "pyright@1.1.398")
-	require.Contains(t, agentSteps, "gem install solargraph -v 0.48.0")
 	require.NotContains(t, resolved.analysisServers, "python")
-	require.NotContains(t, resolved.analysisServers, "ruby")
 	require.Equal(t, "/tools/bin/yaml-language-server", resolved.analysisServers["yaml"].Command)
 	require.Contains(t, resolved.analysisServers["yaml"].FileExtensions, ".yaml")
 	data.LSPAnalysisServers = resolved.analysisServers
@@ -287,8 +283,6 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 	require.Contains(t, analysisSteps, "yaml-language-server@1.15.0")
 	require.NotContains(t, analysisSteps, "yaml-language-server@1.16.0")
 	require.NotContains(t, analysisSteps, "pyright")
-	require.NotContains(t, analysisSteps, "Setup Ruby")
-	require.NotContains(t, analysisSteps, "solargraph")
 	data.AI = "codex"
 	require.ErrorContains(t, NewCompiler().validateLSPSupport(data), "set tools.lsp.agent: false")
 }

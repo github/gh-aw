@@ -11,7 +11,7 @@ Use `tools.lsp.languages` to select built-in servers without specifying commands
 ```yaml
 tools:
   lsp:
-    languages: [python, ruby, rust]
+    languages: [python, rust]
 ```
 
 Agent LSP is enabled by default. `structural-diffs: true` only accepts `go`, `javascript`, `markdown`, `python`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
@@ -62,7 +62,6 @@ For the server keys below, the compiler injects the install step automatically. 
 | `java` | `1.63.0` | Verify and unpack pinned Eclipse JDT LS and Temurin JDK 25 archives on Linux x64 or ARM64 | `gh-aw-jdtls` |
 | `markdown` | `2026-02-08` | Download and SHA-256 verify the pinned Marksman release binary | `marksman` |
 | `python` | `1.1.399` | `npm install -g --ignore-scripts pyright@1.1.399` | `pyright-langserver` |
-| `ruby` | `0.50.0` | `gem install solargraph -v 0.50.0` | `solargraph` |
 | `rust` | n/a | `rustup component add rust-analyzer` | `rust-analyzer` |
 | `typescript` | `6.0.3` / `6.1.0` | `npm ci` with the compiler's bundled lockfile | `typescript-language-server` |
 | `yaml` | `1.15.0` | `npm install -g --ignore-scripts yaml-language-server@1.15.0` | `yaml-language-server` |
@@ -194,7 +193,6 @@ Installing LSP servers requires network access to the appropriate package regist
 |---|---|
 | `python`, `typescript`, `yaml` | `node` |
 | `go` | `go` |
-| `ruby` | `ruby` |
 | `rust` | `rust` |
 
 ```yaml
